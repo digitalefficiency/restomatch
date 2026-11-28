@@ -623,20 +623,30 @@ export async function loadDecided(
     .where(where)
     .orderBy(desc(discrepancies.resolvedAt), desc(discrepancies.id))
     .limit(DECIDED_MAX_ROWS);
-  const [counted] = await db
-    .select({ n: sql<number>`count(*)::int` })
+  // The head (count and ₪) covers every decision of the period, beyond the rows' cap: one
+  // light read of the same set, and the decisions' records from it.
+  const all = await db
+    .select({
+      id: discrepancies.id,
+      invoiceId: matchRuns.invoiceId,
+      type: discrepancies.type,
+      status: discrepancies.resolutionStatus,
+      resolvedAt: discrepancies.resolvedAt,
+      resolvedBy: discrepancies.resolvedBy,
+      deltaAmount: discrepancies.deltaAmount,
+    })
     .from(discrepancies)
     .innerJoin(matchRuns, and(eq(matchRuns.id, discrepancies.matchRunId), eq(matchRuns.restaurantId, rid)))
     .leftJoin(invoices, and(eq(invoices.id, matchRuns.invoiceId), eq(invoices.restaurantId, rid)))
     .where(where);
 
-  const decided = rows
+  const decided = all
     .filter((r) => r.resolvedAt != null && r.invoiceId != null)
     .map((r) => ({
       id: r.id,
       invoiceId: r.invoiceId!,
       type: String(r.type),
-      status: String(r.resolutionStatus),
+      status: String(r.status),
       resolvedAt: r.resolvedAt!,
       resolvedBy: r.resolvedBy,
       deltaAmount: r.deltaAmount,
@@ -648,12 +658,12 @@ export async function loadDecided(
     rid,
     rows.map((r) => ({ ...r, type: String(r.type), severity: String(r.severity), resolutionStatus: String(r.resolutionStatus) })),
   );
-  const out: DecidedRow[] = [];
   const amountAgorot = { excl: 0, incl: 0, vat: 0 };
+  for (const d of records.values()) amountAgorot[d.basis] += d.amountAgorot;
+  const out: DecidedRow[] = [];
   for (const { resolvedAt: _at, resolvedBy: _by, ...r } of rows) {
     const decision = records.get(r.id);
     if (!decision) continue;
-    amountAgorot[decision.basis] += decision.amountAgorot;
     const claimed = (decision.result === 'credit' || decision.result === 'duplicate_held') && decision.amountAgorot > 0;
     // A PO line from another tenant is never joined (its PO join is tenant-scoped): no orphan facts.
     const po = r.poId ? r : { ...r, qtyOrdered: null, orderedUnit: null, unitPriceExpected: null, poRef: null, poDate: null };
@@ -671,5 +681,5 @@ export async function loadDecided(
       decision,
     });
   }
-  return { rows: out, count: Math.max(counted?.n ?? 0, out.length), amountAgorot };
+  return { rows: out, count: records.size, amountAgorot };
 }

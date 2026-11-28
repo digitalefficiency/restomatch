@@ -778,24 +778,41 @@ export async function loadPassOns(
   const escalated = gaps.filter((g) => g.status === 'escalated');
   const out = new Map<string, PassOnFact>();
   if (escalated.length === 0) return out;
-  const rows: Array<{ entityId: string | null; at: Date; after: unknown; userId: string | null }> = [];
+  const trail: Array<{ id: string; action: string; entityId: string | null; at: Date; before: unknown; after: unknown; userId: string | null }> = [];
   for (let at = 0; at < escalated.length; at += 500) {
     const chunk = escalated.slice(at, at + 500).map((g) => g.id);
-    rows.push(
+    trail.push(
       ...(await db
-        .select({ entityId: auditLog.entityId, at: auditLog.at, after: auditLog.after, userId: auditLog.userId })
+        .select({
+          id: auditLog.id,
+          action: auditLog.action,
+          entityId: auditLog.entityId,
+          at: auditLog.at,
+          before: auditLog.before,
+          after: auditLog.after,
+          userId: auditLog.userId,
+        })
         .from(auditLog)
         .where(
           and(
             eq(auditLog.restaurantId, restaurantId),
             eq(auditLog.entityType, 'discrepancy'),
-            eq(auditLog.action, 'discrepancy.escalated'),
+            inArray(auditLog.action, ['discrepancy.escalated', 'discrepancy.reopened']),
             inArray(auditLog.entityId, chunk),
           ),
         )
         .orderBy(desc(auditLog.at), desc(auditLog.id))),
     );
   }
+  // A pass-on taken back (`approvals.reopen` writes `before.undoes` = the escalation's audit id)
+  // is none: its append-only row stays, so it is skipped here.
+  const undone = new Set(
+    trail
+      .filter((r) => r.action === 'discrepancy.reopened')
+      .map((r) => (r.before as { undoes?: unknown } | null)?.undoes)
+      .filter((v): v is string => typeof v === 'string'),
+  );
+  const rows = trail.filter((r) => r.action === 'discrepancy.escalated' && !undone.has(r.id));
   const byGap = new Map<string, typeof rows>();
   for (const r of rows) {
     if (!r.entityId) continue;
@@ -1153,7 +1170,10 @@ export function decisionRecordOf(gap: DecidedGap, audit: DecisionAudit | undefin
       : reasonCode === 'reviewed'
         ? 'reviewed'
         : 'as_billed';
-  const typed = !accepted && a && typeof a.after.reason === 'string' && (reasonCode === 'other' || reasonCode == null) ? a.after.reason.trim() : '';
+  const said = !accepted && a && typeof a.after.reason === 'string' && (reasonCode === 'other' || reasonCode == null) ? a.after.reason.trim() : '';
+  // approvals.decideMany stores the code itself as `reason` when nothing was typed
+  // (routers/approvals.ts: `input.reason ?? input.reasonCode`): that is not a person's words.
+  const typed = said !== '' && said !== reasonCode ? said : '';
   const recorded = a && typeof a.after.amountAgorot === 'number' && Number.isFinite(a.after.amountAgorot) ? Math.round(a.after.amountAgorot) : null;
   return {
     gapId: gap.id,

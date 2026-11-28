@@ -722,7 +722,8 @@ export const invoicesRouter = router({
       /** The last decision a person took on one of its gaps (as on the list row); null when none. */
       lastDecision: (money ? ((await lastDecisionsFor(ctx.db, ctx.session, [inv.id])).get(inv.id) ?? null) : null) as DecisionRecord | null,
       /** The rows the approvals desk shows for this invoice (`openCount` also counts the ₪0 twin and keeps its value). */
-      queueOpenCount: (money ? findings.filter(isQueueRow).length : null) as number | null,
+      // The same definition as `holding.openCount` (the desk's rows on every run of the invoice).
+      queueOpenCount: (money ? (holding?.openCount ?? 0) : null) as number | null,
       /** Held, payable, paid or being read, in the pay run's terms, with the reasons. */
       payment: (state && facts
         ? paymentOf(state, facts, ctx.session.role, missingVatAgorot == null ? null : missingVatAgorot / 100)
