@@ -35,9 +35,11 @@ export function severityDot(
   worst: GapSeverity | null,
   opts: { decided?: boolean; waits?: boolean } = {},
 ): 'block' | 'warn' | 'done' | null {
-  void worst;
-  void opts;
-  return null; // slice 4
+  if (opts.decided) return 'done';
+  if (opts.waits || worst == null) return null;
+  // An open gap waits for a person: red when it blocks payment, amber otherwise (an open
+  // gap at the level "מידע" still waits for a decision, and no dot has a third colour).
+  return worst === 'block' ? 'block' : 'warn';
 }
 
 /** The key of a state's word in the `invoices` messages (the frozen group `state`). */
@@ -45,15 +47,38 @@ export function stateKey<S extends InvoiceState>(state: S): `state.${S}` {
   return `state.${state}`;
 }
 
+const QUIET: Readonly<StateLook> = Object.freeze({ tone: 'quiet', pill: false, icon: null });
+
 /**
  * How a state is drawn. `worstSeverity` is the worst severity of the invoice's open gaps
  * (`holding.worstSeverity`), which colours "פער פתוח": red when one blocks payment, amber when
  * all are warnings.
  */
 export function stateLook(state: InvoiceState, worstSeverity: GapSeverity | null): StateLook {
-  void state;
-  void worstSeverity;
-  return { tone: 'quiet', pill: false, icon: null }; // slice 4
+  switch (state) {
+    case 'flagged_open':
+      return { tone: worstSeverity === 'block' ? 'block' : 'warn', pill: true, icon: null };
+    case 'held_duplicate':
+      return { tone: 'block', pill: true, icon: null };
+    case 'in_ocr':
+    case 'awaiting_count':
+    case 'awaiting_link':
+      // Pending is never a warning: grey, with a clock.
+      return { tone: 'wait', pill: true, icon: 'clock' };
+    case 'claim_open':
+      // A fresh credit request is neutral, never green.
+      return { tone: 'credit', pill: true, icon: 'credit' };
+    case 'clean':
+    case 'approved':
+    case 'paid':
+      return { ...QUIET };
+    default: {
+      // A new canonical state must choose its look here (pull request 190 adds one).
+      const undrawn: never = state;
+      void undrawn;
+      return { ...QUIET };
+    }
+  }
 }
 
 /**
@@ -67,8 +92,7 @@ export function ddmmyyyy(value: Date | string | null | undefined, locale: Locale
 
 /** dd.MM.yyyy · HH:mm on the restaurant's calendar and clock (`timeZone`). */
 export function ddmmyyyyHHmm(value: Date | string | null | undefined, locale: Locale, timeZone: string): string {
-  void value;
-  void locale;
-  void timeZone;
-  return ''; // slice 4
+  if (value == null || value === '') return '';
+  const time = formatDate(value, locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone });
+  return `${ddmmyyyy(value, locale, timeZone)} · ${time}`;
 }
