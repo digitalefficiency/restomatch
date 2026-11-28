@@ -116,7 +116,8 @@ export interface GapReason {
   /**
    * `medium` only: the restaurant's ₪ band before VAT today (cumulativeMediumAmountMin,
    * cumulativeLargeAmount), integer agorot, and only when running the rules again on the
-   * stored facts with today's thresholds returns `cumulative-medium` by its amount clause.
+   * stored facts with today's thresholds returns `cumulative-medium` by its amount clause, and
+   * every gap of the run is priced before VAT (so the words "לפני מע״מ" hold).
    */
   bandAgorot: { min: number; max: number } | null;
 }
@@ -334,12 +335,36 @@ export interface ReasonFacts {
   invoiceTotal: string | null;
   /** The run has an order. */
   runHasPo: boolean;
+  /**
+   * Every gap of the run is priced before VAT (no duplicate, unordered arrival or VAT
+   * mismatch, whose ₪ are incl. VAT or VAT): only then is the run's cumulative ₪ "לפני מע״מ"
+   * as the medium band's approved words say.
+   */
+  runAllExcl: boolean;
+}
+
+/**
+ * The runs among `runIds` whose every gap row (also the ₪0 twin and what the engine closed:
+ * `total_discrepancy_amount` sums them all) is priced before VAT (`gapBasisOf`).
+ */
+export async function runsAllBeforeVat(db: Database, restaurantId: string, runIds: readonly string[]): Promise<Set<string>> {
+  const ids = [...new Set(runIds)];
+  const mixed = new Set<string>();
+  for (let at = 0; at < ids.length; at += 500) {
+    const rows = await db
+      .selectDistinct({ runId: discrepancies.matchRunId, type: discrepancies.type })
+      .from(discrepancies)
+      .where(and(eq(discrepancies.restaurantId, restaurantId), inArray(discrepancies.matchRunId, ids.slice(at, at + 500))));
+    for (const r of rows) if (gapBasisOf(String(r.type)) !== 'excl') mixed.add(r.runId);
+  }
+  return new Set(ids.filter((id) => !mixed.has(id)));
 }
 
 /** One open gap as the readers of this module see it. */
 export interface OpenGap extends ReasonFacts {
   id: string;
   invoiceId: string;
+  matchRunId: string;
   status: string;
   /** `requires_role` as stored (null = unrouted). */
   routing: UserRole | null;
@@ -368,6 +393,7 @@ export async function loadOpenGaps(
       .select({
         id: discrepancies.id,
         invoiceId: matchRuns.invoiceId,
+        matchRunId: discrepancies.matchRunId,
         type: discrepancies.type,
         severity: discrepancies.severity,
         status: discrepancies.resolutionStatus,
@@ -402,8 +428,14 @@ export async function loadOpenGaps(
         type: String(r.type),
         severity: String(r.severity),
         runHasPo: runPoId != null,
+        runAllExcl: true, // set below for the gaps whose band it can prove
       });
     }
+  }
+  const medium = out.filter((g) => g.ruleId === 'cumulative-medium');
+  if (medium.length) {
+    const allExcl = await runsAllBeforeVat(db, restaurantId, medium.map((g) => g.matchRunId));
+    for (const g of medium) g.runAllExcl = allExcl.has(g.matchRunId);
   }
   return out;
 }
@@ -672,8 +704,9 @@ function isBaselineGap(toleranceUsed: string | null): boolean {
  *    running the approval rules again cannot prove it.
  *  - `medium` (cumulative-medium): today's ₪ band, when running the engine's pure rules with
  *    today's thresholds on the stored facts (the run's cumulative ₪, the invoice total) returns
- *    `cumulative-medium` again AND the cumulative ₪ is inside the band (its amount clause):
- *    a gap the percentage band routed prints no ₪.
+ *    `cumulative-medium` again AND the cumulative ₪ is inside the band (its amount clause)
+ *    AND every gap of the run is priced before VAT: a gap the percentage band routed, or a
+ *    run whose total mixes in a duplicate's, an arrival's or a VAT mismatch's ₪, prints no ₪.
  * Every other kind carries no number.
  */
 export function provenReason(f: ReasonFacts, settings: AreaSettings): GapReason {
@@ -704,6 +737,7 @@ export function provenReason(f: ReasonFacts, settings: AreaSettings): GapReason 
       buildRules(settings.thresholds),
     );
     if (again.ruleId !== 'cumulative-medium') return base;
+    if (!f.runAllExcl) return base;
     const cumulative = agorotOf(total);
     const min = agorotOf(settings.thresholds.cumulativeMediumAmountMin);
     const max = agorotOf(settings.thresholds.cumulativeLargeAmount);
@@ -939,6 +973,7 @@ export async function gapFactsOf(
       .where(and(eq(matchRuns.restaurantId, restaurantId), inArray(matchRuns.id, runIds.slice(at, at + 500))));
     for (const r of found) runs.set(r.id, { runTotal: r.runTotal, invoiceTotal: r.invoiceTotal, runHasPo: r.poId != null });
   }
+  const allExcl = await runsAllBeforeVat(db, restaurantId, runIds);
   const passOns = await loadPassOns(
     db,
     restaurantId,
@@ -952,7 +987,13 @@ export async function gapFactsOf(
       if (!row) return reasonOfRule(r.ruleId, r.type);
       const run = runs.get(row.matchRunId);
       return provenReason(
-        { ...row, runTotal: run?.runTotal ?? null, invoiceTotal: run?.invoiceTotal ?? null, runHasPo: run?.runHasPo ?? false },
+        {
+          ...row,
+          runTotal: run?.runTotal ?? null,
+          invoiceTotal: run?.invoiceTotal ?? null,
+          runHasPo: run?.runHasPo ?? false,
+          runAllExcl: allExcl.has(row.matchRunId),
+        },
         settings,
       );
     },

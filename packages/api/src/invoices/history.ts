@@ -41,6 +41,7 @@ import {
   gapFactsOf,
   loadAreaSettings,
   provenReason,
+  runsAllBeforeVat,
   type AgorotByBasis,
   type DecisionRecord,
   type GapReason,
@@ -404,6 +405,7 @@ export async function loadInvoiceHistory(
   }
 
   const runOf = new Map(runs.map((r) => [r.id, r]));
+  const allExcl = await runsAllBeforeVat(db, rid, runs.map((r) => r.id));
   let carriedSeen = false;
   for (const g of gaps) {
     const run = runOf.get(g.matchRunId);
@@ -429,6 +431,7 @@ export async function loadInvoiceHistory(
         runTotal: run?.runTotal ?? null,
         invoiceTotal: inv.totalInclVat,
         runHasPo: run?.poId != null,
+        runAllExcl: allExcl.has(g.matchRunId),
       },
       settings,
     );
@@ -547,8 +550,7 @@ export async function loadDecided(
 ): Promise<DecidedList> {
   const rid = session.restaurantId;
   const f = opts.filters ?? {};
-  const empty: DecidedList = { rows: [], count: 0, amountAgorot: { excl: 0, incl: 0, vat: 0 } };
-  if (f.invoiceIds && f.invoiceIds.length === 0) return empty;
+  // An empty filter list filters nothing, as the desk's other reads treat it (approvals/awaiting.ts).
   const { timeZone } = await loadAreaSettings(db, rid);
   const { from, to } = periodBounds(opts.period, opts.now ?? new Date(), timeZone);
   const where = and(
