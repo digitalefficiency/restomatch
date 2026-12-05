@@ -105,6 +105,7 @@ export const he = {
   },
   decision: {
     approve: 'בקשת זיכוי · {amount}',
+    approveClaimed: 'אשרו · כבר בבקשת זיכוי',
     reject: 'שלמו כפי שחויב',
     escalate: 'העבירו לבעלים',
     approved: 'נוסף לבקשת הזיכוי',

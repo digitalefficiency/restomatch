@@ -42,6 +42,7 @@ const CLAIM_COLUMNS = [
   'item',
   'status',
   'claimed_ils',
+  'requested_ils',
   'credited_ils',
   'outstanding_ils',
   'claimed_at',
@@ -76,6 +77,9 @@ export async function recoveryExportRows(db: Database, restaurantId: string, fil
     c.discrepancyType,
     c.productName ?? c.lineDescription ?? '',
     c.status,
+    // claimed_ils = the desk's basis (capped share, never below what came back), so Σ = the desk;
+    // requested_ils = the stored amount the claim asked for (G-14 Q3 round 7, item 5).
+    ils(c.cappedAgorot ?? c.amountAgorot),
     ils(c.amountAgorot),
     ils(c.creditedAgorot),
     ils(c.outstandingAgorot),
@@ -100,6 +104,15 @@ export async function recoveryExportRows(db: Database, restaurantId: string, fil
   return { claimRows, historyRows, count: claims.length };
 }
 
+/**
+ * The money columns of a sheet, by name (every `*_ils` column): numeric cells with #,##0.00, so a
+ * spreadsheet SUM works. Derived from the header so an inserted column can never shift them
+ * (G-14 Q3 round 8: requested_ils pushed outstanding_ils past a hard-coded index).
+ */
+export function moneyColumns(head: readonly string[]): number[] {
+  return head.flatMap((c, i) => (c.endsWith('_ils') ? [i] : []));
+}
+
 const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 const csv = (head: readonly string[], rows: string[][]) => [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
 
@@ -122,8 +135,8 @@ export async function exportRecovery(
     for (const r of rows) ws.addRow(r.map((v, i) => (money.includes(i) && v !== '' ? Number(v) : v)));
     for (const i of money) ws.getColumn(i + 1).numFmt = '#,##0.00';
   };
-  add('claims', CLAIM_COLUMNS, claimRows, [6, 7, 8]);
-  add('history', HISTORY_COLUMNS, historyRows, [4]);
+  add('claims', CLAIM_COLUMNS, claimRows, moneyColumns(CLAIM_COLUMNS));
+  add('history', HISTORY_COLUMNS, historyRows, moneyColumns(HISTORY_COLUMNS));
   const buf = Buffer.from(await wb.xlsx.writeBuffer());
   return {
     filename: `recovery-${stamp}.xlsx`,
