@@ -116,7 +116,8 @@ export function claimTasks(claims: readonly ClaimLike[], now: Date, today: strin
 }
 
 export interface VatLike {
-  totalVatAtRisk: number;
+  /** null for a role without ₪ (G-07 strip). Only owner / bookkeeper collect this source. */
+  totalVatAtRisk: number | null;
   rows: { invoiceId: string; daysLeft: number; deductionDeadline: string }[];
 }
 
@@ -129,7 +130,7 @@ export function vatTasks(v: VatLike | null): Task[] {
       type: 'allocation_missing',
       entityId: v.rows.length === 1 ? v.rows[0]!.invoiceId : 'vat:open',
       title: 'allocationMissing',
-      ilsAgorot: toAgorot(v.totalVatAtRisk),
+      ilsAgorot: v.totalVatAtRisk === null ? null : toAgorot(v.totalVatAtRisk),
       count: v.rows.length,
       blocking: 0,
       tier: 'T2',
