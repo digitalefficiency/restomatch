@@ -25,7 +25,7 @@ export const he = {
     default: 'ברירת מחדל',
     custom: 'הותאם',
     approvalsTitle: 'מה עובר לאישור',
-    largeInvoiceWithoutPo: 'חשבונית בלי הזמנה מעל {a} עוברת לאישור הבעלים',
+    largeInvoiceWithoutPo: 'חשבונית בלי הזמנה של {a} ומעלה: לאישור הבעלים',
     payApprovalOverAmount: 'תשלום מ-{a} ומעלה, או לספק חדש: לאישור הבעלים',
     unorderedItemSignificant: 'פריט שלא הוזמן עם פער מעל {a} עובר לאישור הבעלים',
     cumulativeLarge: 'פערים בחשבונית מעל {a} או מעל {b} מהסכום עוברים לאישור הבעלים',
