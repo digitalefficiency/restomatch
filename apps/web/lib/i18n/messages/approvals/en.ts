@@ -102,6 +102,7 @@ export const en: Shape<typeof he> = {
   },
   decision: {
     approve: 'Request {amount} credit',
+    approveClaimed: 'Approve · already claimed',
     reject: 'Pay as billed',
     escalate: 'Send to owner',
     approved: 'Added to credit request',
