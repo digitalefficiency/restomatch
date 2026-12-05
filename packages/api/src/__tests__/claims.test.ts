@@ -32,11 +32,18 @@ function referenceLetterLines(inv: LeakBreakdownInvoice): Array<{ id: string; am
   const out: Array<{ id: string; amount: number }> = [];
   if (inv.pendingLink) return out;
   let invClaimed = 0;
-  for (const l of inv.lines) {
-    if (!l.countsAsLeak || !REF_CLAIMABLE.has(l.resolutionStatus)) continue;
-    const amount = Math.min(Math.abs(l.deltaAmount), Math.max(0, inv.leakIls - invClaimed));
+  // G-14 Q3: the leak ledger's tiers — decided claims, then waivers (rejected: they hold their
+  // share of the cap, never emitted), then undecided; inside a tier (created_at, id).
+  const tier = (l: LeakBreakdownLine) =>
+    l.resolutionStatus === 'open' || l.resolutionStatus === 'escalated' ? 2 : REF_CLAIMABLE.has(l.resolutionStatus) ? 0 : 1;
+  const ordered = inv.lines
+    .filter((l) => l.countsAsLeak)
+    .sort((x, y) => tier(x) - tier(y) || x.discrepancyId.localeCompare(y.discrepancyId));
+  for (const l of ordered) {
+    const amount = Math.min(Math.abs(l.deltaAmount), Math.max(0, Math.round((inv.leakIls - invClaimed) * 100) / 100));
     if (amount <= 0) continue;
-    invClaimed += amount;
+    invClaimed = Math.round((invClaimed + amount) * 100) / 100;
+    if (tier(l) === 1) continue;
     out.push({ id: l.discrepancyId, amount });
   }
   return out;
@@ -142,25 +149,37 @@ describe('W2-03 claims rule — a paid invoice keeps its claims', () => {
     expect(sumClaims(paid)).toBe(40);
   });
 
-  it('claimedIds skips a line that already holds a claim, and frees the cap', () => {
+  it('G-14 Q3: a persisted line reads the ledger allocation — a live claim is "claimed" at what is outstanding, never undecided', () => {
+    const led = (tier: 1 | 2 | 3, effect: 'claim' | 'waive' | 'undecided', cappedAgorot: number, claim?: { status: 'claimed' | 'credited' | 'written_off' | 'disputed'; amount: number; credited?: number }) => ({
+      tier,
+      effect,
+      cappedAgorot,
+      claimStatus: claim?.status ?? null,
+      claimAmountAgorot: claim?.amount ?? null,
+      creditedAgorot: claim?.credited ?? 0,
+      liveClaim: claim != null && !(claim.status === 'written_off' && (claim.credited ?? 0) === 0),
+    });
     const lines = [
-      line({ discrepancyId: 'a', resolutionStatus: 'accepted', deltaAmount: 30 }),
-      line({ discrepancyId: 'b', resolutionStatus: 'accepted', deltaAmount: 30 }),
+      // accepted ₪10 holding a live ₪3 claim; a disputed ₪6 claim on a reopened (open) row
+      line({ discrepancyId: 'a', resolutionStatus: 'accepted', deltaAmount: 10, ledger: led(1, 'claim', 300, { status: 'claimed', amount: 300 }) }),
+      line({ discrepancyId: 'd', resolutionStatus: 'open', deltaAmount: 6, ledger: led(1, 'undecided', 600, { status: 'disputed', amount: 600 }) }),
+      // a credited claim with ₪1 back; a written-off one with ₪2 back (nothing left to ask)
+      line({ discrepancyId: 'c', resolutionStatus: 'resolved', deltaAmount: 5, ledger: led(1, 'claim', 500, { status: 'credited', amount: 500, credited: 100 }) }),
+      line({ discrepancyId: 'w', resolutionStatus: 'accepted', deltaAmount: 4, ledger: led(1, 'claim', 400, { status: 'written_off', amount: 400, credited: 200 }) }),
+      // rejected (waived); open, with what the cap left
+      line({ discrepancyId: 'r', resolutionStatus: 'rejected', deltaAmount: 7, ledger: led(2, 'waive', 700) }),
+      line({ discrepancyId: 'o', resolutionStatus: 'open', deltaAmount: 9, ledger: led(3, 'undecided', 250) }),
+      // outside the ledger (not counting)
+      line({ discrepancyId: 'x', resolutionStatus: 'open', deltaAmount: 9, countsAsLeak: false, ledger: null }),
     ];
-    const inv = invoice({ lines, leakIls: 40 });
-    expect(claimableLines(inv).map((c) => [c.line.discrepancyId, c.amount])).toEqual([
-      ['a', 30],
-      ['b', 10],
+    // leakIls is ignored for persisted lines: the allocator already capped every line.
+    const out = claimableLines(invoice({ lines, leakIls: 1 }));
+    expect(out.map((c) => [c.line.discrepancyId, c.amount, c.undecided, c.claimed])).toEqual([
+      ['a', 3, false, true],
+      ['d', 6, false, true],
+      ['c', 4, false, true],
+      ['o', 2.5, true, false],
     ]);
-    expect(claimableLines(inv, { claimedIds: new Set(['a']) }).map((c) => [c.line.discrepancyId, c.amount])).toEqual([
-      ['b', 30],
-    ]);
-  });
-
-  it('a written-off claim does not skip (the caller leaves it out of claimedIds)', () => {
-    const lines = [line({ discrepancyId: 'a', resolutionStatus: 'accepted', deltaAmount: 30 })];
-    // The written-off claim on 'a' is not in the set ⇒ 'a' is claimable again.
-    expect(claimableLines(invoice({ lines, leakIls: 30 }), { claimedIds: new Set(['zz']) })).toHaveLength(1);
   });
 
   it('the cap is still per invoice, paid or not', () => {
@@ -177,10 +196,11 @@ describe('W2-03 claims rule — a paid invoice keeps its claims', () => {
       line({ discrepancyId: 'e', resolutionStatus: 'escalated', deltaAmount: 5 }),
       line({ discrepancyId: 'a', resolutionStatus: 'accepted', deltaAmount: 5 }),
     ];
+    // G-14 Q3: decided lines come first (they take the cap first); inside a tier (created_at, id).
     expect(claimableLines(invoice({ lines, leakIls: 15 })).map((c) => [c.line.discrepancyId, c.undecided])).toEqual([
-      ['o', true],
-      ['e', true],
       ['a', false],
+      ['e', true],
+      ['o', true],
     ]);
   });
 
@@ -217,24 +237,18 @@ describe('W2-03 M5 — the one claimable rule (shared with recovery CLAIMABLE_FI
   });
 });
 
-describe('G-14 Q1 — decided lines take the cap first (decision 18)', () => {
+describe('G-14 Q1 — decided lines take the cap first (decision 18), one allocator', () => {
   const inv = () =>
     invoice({
       leakIls: 50,
       lines: [
-        // Biggest first: the open ₪40 used to take the cap ahead of the decided ₪30.
+        // Biggest first in the breakdown: the open ₪40 used to take the cap ahead of the decided ₪30.
         line({ discrepancyId: 'open', resolutionStatus: 'open', deltaAmount: 40 }),
         line({ discrepancyId: 'acc', resolutionStatus: 'accepted', deltaAmount: 30 }),
       ],
     });
-  it('default order is unchanged (|Δ| order, undecided can take cap first)', () => {
-    expect(claimableLines(inv()).map((c) => [c.line.discrepancyId, c.amount])).toEqual([
-      ['open', 40],
-      ['acc', 10],
-    ]);
-  });
-  it('decidedFirst: the decided line gets its full ₪, the open one what is left', () => {
-    expect(claimableLines(inv(), { decidedFirst: true }).map((c) => [c.line.discrepancyId, c.amount, c.undecided])).toEqual([
+  it('the one allocator gives the decided line its full ₪ first; the open one gets what is left', () => {
+    expect(claimableLines(inv()).map((c) => [c.line.discrepancyId, c.amount, c.undecided])).toEqual([
       ['acc', 30, false],
       ['open', 20, true],
     ]);
@@ -244,6 +258,41 @@ describe('G-14 Q1 — decided lines take the cap first (decision 18)', () => {
   });
   it('the pay run credits the decided ₪ in full; the open gap is the held "in dispute" ₪', () => {
     expect(payRunStatusOf(inv())).toMatchObject({ status: 'hold', creditIls: 30, pendingIls: 20 });
+  });
+});
+
+describe('G-14 Q3 — claimableLines splits the cap in the leak ledger\'s tiers', () => {
+  it('a waiver (rejected / tolerated) holds its share of the cap; undecided gets only what is left', () => {
+    const inv = invoice({
+      leakIls: 8,
+      lines: [
+        line({ discrepancyId: 'rej', resolutionStatus: 'rejected', deltaAmount: 4 }),
+        line({ discrepancyId: 'open', resolutionStatus: 'open', deltaAmount: 5 }),
+      ],
+    });
+    expect(claimableLines(inv).map((c) => [c.line.discrepancyId, c.amount, c.undecided])).toEqual([['open', 4, true]]);
+    expect(payRunStatusOf(inv)).toMatchObject({ pendingIls: 4, creditIls: 0 });
+    const tol = invoice({
+      leakIls: 8,
+      lines: [
+        line({ discrepancyId: 'tol', resolutionStatus: 'accepted', deltaAmount: 4, tolerated: true }),
+        line({ discrepancyId: 'open', resolutionStatus: 'open', deltaAmount: 5 }),
+      ],
+    });
+    expect(claimableLines(tol).map((c) => c.amount)).toEqual([4]);
+  });
+  it('inside a tier the order is (created_at, id), not |Δ|', () => {
+    const inv = invoice({
+      leakIls: 10,
+      lines: [
+        line({ discrepancyId: 'z', resolutionStatus: 'accepted', deltaAmount: 9, createdAt: '2026-10-02T00:00:00.000Z' }),
+        line({ discrepancyId: 'y', resolutionStatus: 'accepted', deltaAmount: 6, createdAt: '2026-10-01T00:00:00.000Z' }),
+      ],
+    });
+    expect(claimableLines(inv).map((c) => [c.line.discrepancyId, c.amount])).toEqual([
+      ['y', 6],
+      ['z', 4],
+    ]);
   });
 });
 
@@ -377,7 +426,7 @@ describe('ask "what to claim" (claimableData / offline claimWeek) = the claims r
     });
     const c = claimableData([inv]);
     expect(c.lines.map((l) => l.type)).not.toContain('MISSING_ON_INVOICE');
-    // G-14 Q1 (decision 18): the decided ₪5 takes the cap first; the open lines get what is left.
+    // G-14 Q3: the decided ₪5 takes the cap first; the open lines get what is left.
     expect(c.lines.map((l) => l.amountIls)).toEqual([40, 5]);
     expect(c.totalIls).toBe(45);
     // W2-03 (owner decision): a paid invoice KEEPS its claims — same lines as unpaid.

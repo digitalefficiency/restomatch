@@ -232,7 +232,12 @@ export interface ConsolidatedProposal {
   /** G-04 §9 review items (other month · not in the system · billed twice). */
   reviewItems?: ConsolidatedReviewItem[];
   /** matched = nothing counts as leak; differences = something does; no_delivery_notes = nothing to cross-match. */
-  status: 'matched' | 'differences' | 'no_delivery_notes';
+  /**
+   * 'pending' (G-04 Q6, owner decision 11.11 (ב)): nothing to claim and nothing
+   * blocks, but a listed note is still being counted, so the ריכוז is neutral
+   * "ממתינה" until counting ends, never green "תואמת".
+   */
+  status: 'matched' | 'pending' | 'differences' | 'no_delivery_notes';
 }
 
 const ag = (v: number) => Math.round(v * 100);
@@ -296,10 +301,14 @@ export function claimSplit(
     seen.add(f.key);
     return true;
   });
+  // The allocator splits a binding cap in (createdAt, id) order inside a tier. A proposal's
+  // findings are all undecided, so a monotonic createdAt keeps the biggest-first order the
+  // excl / incl VAT split has always used (a padded id breaks no tie either).
   const lines = [...unique]
     .sort((a, b) => Math.abs(b.deltaAmount) - Math.abs(a.deltaAmount))
     .map((f, i) => ({
-      discrepancyId: f.key ?? `proposal-${i}`,
+      discrepancyId: f.key ?? `proposal-${String(i).padStart(6, '0')}`,
+      createdAt: new Date(PROPOSAL_EPOCH + i).toISOString(),
       type: f.type,
       severity: f.severity,
       resolutionStatus: 'open',
@@ -335,6 +344,9 @@ export function claimSplit(
     inclIls: sumClaims(claimed.filter((c) => c.basis !== 'excl')),
   };
 }
+
+/** createdAt of a proposal's first line (any fixed instant: only the order matters). */
+const PROPOSAL_EPOCH = Date.UTC(2000, 0, 1);
 
 /** The claimable ₪ of the cross-match (claimSplit's total). */
 export function claimableIls(
@@ -829,6 +841,7 @@ export function buildConsolidatedProposal(args: {
       })),
   ];
   const blocked = reviewItems.some((r) => r.blocksMatched);
+  const pendingNotes = [...pendingAg].filter(([number]) => !missingNumbers.has(number)).map(([number, a]) => ({ number, billedIls: ils(a) }));
   const claim = claimSplit(findings, args.base.invoice.totalInclVat);
   const leakAg = ag(claim.totalIls);
 
@@ -844,7 +857,7 @@ export function buildConsolidatedProposal(args: {
     // G-14 Q1 (decision 18): nothing in a proposal is decided yet — it is "to decide", not asked.
     claim: { exclIls: 0, inclIls: 0 },
     toDecide: { exclIls: claim.exclIls, inclIls: claim.inclIls },
-    pendingNotes: [...pendingAg].filter(([number]) => !missingNumbers.has(number)).map(([number, a]) => ({ number, billedIls: ils(a) })),
+    pendingNotes,
     reviewItems,
     totals: {
       deliveryNotesIls: ils(deliveryNotesAg),
@@ -855,12 +868,15 @@ export function buildConsolidatedProposal(args: {
     },
     // Never "matched" while the invoice bills more than the notes are worth at PO prices.
     // What a not-yet-received note bills is pending, not "billed above the notes".
+    // A note still being counted keeps it neutral "pending" (Q6), never "matched".
     status:
-      notes.length === 0
+      notes.length === 0 && pendingNotes.length === 0
         ? 'no_delivery_notes'
         : leakAg > 0 || blocked || subtotalAg - pendingTotalAg > deliveryNotesAg
           ? 'differences'
-          : 'matched',
+          : pendingNotes.length > 0
+            ? 'pending'
+            : 'matched',
   };
 }
 

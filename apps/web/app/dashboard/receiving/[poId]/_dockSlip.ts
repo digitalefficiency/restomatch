@@ -24,7 +24,8 @@ export interface EngineSlipLine {
   lineDescriptionEn: string | null;
   expected: number | null;
   actual: number | null;
-  amountIls: number;
+  /** null for a role without ₪ (G-07 strip; H-11 slice b types it honestly). Shown only with showMoney. */
+  amountIls: number | null;
   /** G-14 Q1: still open / escalated — shown as "to decide", never in the total asked (null for a receiver). */
   undecided?: boolean | null;
 }
@@ -116,7 +117,7 @@ export function buildSlipLines(
       unit: line.invoiceUnit ?? line.poUnit,
       poPrice: line.poUnitPrice,
       invoicePrice: line.invoiceUnitPrice,
-      amountIls: mine.length ? sumIls(mine.map((e) => e.amountIls)) : null,
+      amountIls: mine.length ? sumIls(mine.map((e) => e.amountIls ?? 0)) : null,
       toDecideIls: undecidedIls(mine),
     });
   }
@@ -145,7 +146,7 @@ export function buildSlipLines(
 /** Σ of the undecided engine amounts (null when none is undecided). */
 function undecidedIls(lines: EngineSlipLine[]): number | null {
   const open = lines.filter((e) => e.undecided);
-  return open.length ? sumIls(open.map((e) => e.amountIls)) : null;
+  return open.length ? sumIls(open.map((e) => e.amountIls ?? 0)) : null;
 }
 
 /** G-14 Q1 (decision 18): the slip's totals — asked (decided) vs to decide (open gaps). */

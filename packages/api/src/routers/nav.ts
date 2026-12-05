@@ -1,10 +1,14 @@
 import { z } from 'zod';
 import { isFeatureOn } from '../lib/featureGate';
 import { memberProcedure, router, userScopedProcedure } from '../trpc';
-import { foldBadges } from '../tasks/badges';
+import { connectionsBadge, foldBadges, linkBadge } from '../tasks/badges';
+import { integrationsRouter } from './integrations';
+import { buildLinkQueue, summarizeLinkQueue } from '../catalog/linkQueue';
+import { loadLinkQueueCandidates } from '../catalog/linkQueueLoad';
 import { collectTasks } from '../tasks/collect';
 import { WHERE_IS_KINDS, whereIs } from '../tasks/whereIs';
 import { priceAlertsRouter } from './priceAlerts';
+import { payRunRouter } from './payRun';
 import { recoveryRouter } from './recovery';
 
 /**
@@ -38,6 +42,40 @@ export const navRouter = router({
         badges.claims = { ...badges.claims, ilsAgorot: owed > 0 ? owed : null, money: 'owed' };
       } catch {
         failed.push('claimsOwed');
+      }
+    }
+    // The pay-run badge shows the ₪ of the page the nav item opens: the full unpaid desk
+    // (payRun.list(), unwindowed) — not the home row's month figure (review of #384).
+    if (finance && (await isFeatureOn(ctx.db, rid, 'payRun'))) {
+      try {
+        const desk = await payRunRouter.createCaller(sub).list();
+        const agorot = Math.round(desk.totals.payableIls * 100);
+        if (desk.enabled && agorot > 0) {
+          badges.payRun = { ...(badges.payRun ?? { block: false, tone: 'neutral' as const }), count: desk.totals.payableCount, ilsAgorot: agorot };
+        } else delete badges.payRun;
+      } catch {
+        failed.push('payRun');
+      }
+    }
+    // W3-07a · "חיבורים": a dot only while a connection needs action (owner + manager,
+    // who see the procurement section; flag `integrations`).
+    if ((ctx.session.role === 'owner' || ctx.session.role === 'manager') && (await isFeatureOn(ctx.db, rid, 'integrations'))) {
+      try {
+        const providers = await integrationsRouter.createCaller(sub).procurementProviders();
+        const dot = connectionsBadge(providers.filter((p) => p.syncStale).length);
+        if (dot) badges.connections = dot;
+      } catch {
+        failed.push('connections');
+      }
+    }
+    // W3-10 · "N לקישור · ₪X עוד לא נבדקו": the one לקשר queue's summary, neutral
+    // always. It carries ₪, so only owner / manager / bookkeeper get it.
+    if (finance) {
+      try {
+        const link = linkBadge(summarizeLinkQueue(buildLinkQueue(await loadLinkQueueCandidates(ctx.db, rid))), finance);
+        if (link) badges.link = link;
+      } catch {
+        failed.push('link');
       }
     }
     return { badges, failed };

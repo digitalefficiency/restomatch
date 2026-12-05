@@ -61,6 +61,8 @@ export const nav: Shape<typeof he> = {
     integrations: 'الربط',
     settings: 'الإعدادات',
     automations: 'الأتمتة',
+    notificationSettings: 'الإشعارات', // review
+    share: 'مشاركة', // review
   },
   bar: {
     today: 'اليوم',
@@ -101,6 +103,8 @@ export const nav: Shape<typeof he> = {
     platformAdmin: 'لوحة المنصة',
     help: 'مساعدة',
     accessibility: 'بيان إمكانية الوصول',
+    privacy: 'سياسة الخصوصية',
+    terms: 'شروط الاستخدام',
     contact: 'اتصل بنا',
     support: 'المساعدة وإمكانية الوصول',
     keyboardHint: 'Ctrl+B للطي',
@@ -135,6 +139,7 @@ export const nav: Shape<typeof he> = {
     items: '{count} عناصر',
     atRisk: '{amount} معرّض للخطر',
     owed: '{amount} أرصدة دائنة مفتوحة',
+    unchecked: '{amount} لم يُفحص بعد',
     blocking: 'يوقف الدفع',
   },
   bell: {

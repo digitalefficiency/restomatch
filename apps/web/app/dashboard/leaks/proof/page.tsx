@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { heroWithMoney } from '@/lib/heroMoney';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ArrowLeft, FileText, Hourglass, ListChecks, Scale, Sigma } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
@@ -19,6 +20,7 @@ import { leakWhyLabels } from '../why-labels';
 import { HubTabs } from '../hub-tabs';
 import { approvedNotClaimed, sumAgora } from '../claims/letters';
 import { ALL_CLAIMS } from '../../recovery/logic';
+import { SHOW_CAUGHT_BEFORE_PAYMENT } from '@/lib/caughtGate';
 
 /**
  * "How did we get to ₪X?" (flag `leakProof`): a print-friendly sheet that
@@ -49,11 +51,13 @@ export default async function LeakProofPage({
     getT(leakProofNs),
     getT(approvalsNs),
     getLocale(),
-    caller.owner.leakHero({ monthOffset }),
+    caller.owner.leakHero({ monthOffset }).then(heroWithMoney),
     // The whole month (pending rows sort last, and a pending invoice can still
     // carry leak) so the top 5 can never miss a catch.
     caller.owner.leakBreakdown({ monthOffset, limit: 200 }),
   ]);
+  // H-11: leakBreakdown is finance-only, so the hero always carries its ₪ here.
+  if (!hero) notFound();
   const proof = buildProof(hero, breakdown);
   // On screen, the catches + "and N more" add up to the number, to the agora.
   const topIls = sumAgora(proof.top.map((c) => c.leakIls));
@@ -247,11 +251,13 @@ export default async function LeakProofPage({
 
       {/* T3 — the good news, with the hero's own definitions. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
-        <Card padding="lg" data-testid="proof-caught">
-          <h2 className="text-sm font-bold text-ink">{t('caughtTitle')}</h2>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-gold">{exact(hero.caughtBeforePaymentIls)}</p>
-          <p className="mt-1 text-xs text-muted">{t('caught', { amount: exact(hero.caughtBeforePaymentIls) })}</p>
-        </Card>
+        {SHOW_CAUGHT_BEFORE_PAYMENT ? (
+          <Card padding="lg" data-testid="proof-caught">
+            <h2 className="text-sm font-bold text-ink">{t('caughtTitle')}</h2>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-gold">{exact(hero.caughtBeforePaymentIls)}</p>
+            <p className="mt-1 text-xs text-muted">{t('caught', { amount: exact(hero.caughtBeforePaymentIls) })}</p>
+          </Card>
+        ) : null}
         <Card padding="lg" data-testid="proof-recovered">
           <h2 className="text-sm font-bold text-ink">{t('recoveredTitle')}</h2>
           <p className="mt-1 text-2xl font-bold tabular-nums text-primary">{exact(hero.recoveredIls)}</p>

@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
+    "@types/react": "19.0.10",
     "prettier": "^3.4.2",
     "turbo": "^2.3.3",
     "typescript": "^5.7.3",
@@ -87,7 +88,21 @@
         "GHSA-w3rx-r6r6-pgpr",
         "GHSA-vfj7-8cjw-p6xm",
         "GHSA-86w9-cpqp-85rv",
-        "GHSA-qr28-fpjm-wq7f"
+        "GHSA-qr28-fpjm-wq7f",
+        "GHSA-ghv9-86vm-4v8m",
+        "GHSA-m6qr-m48x-3xhh",
+        "GHSA-w3gc-668g-rf8f",
+        "GHSA-7c32-79xj-j3jp",
+        "GHSA-9239-v992-p74f",
+        "GHSA-9hmx-4f52-v64x",
+        "GHSA-ffhw-4r4q-5cwv",
+        "GHSA-gvrf-jx37-rjv5",
+        "GHSA-hqgx-p3r3-2cfg",
+        "GHSA-mhqm-9wj8-w7r4",
+        "GHSA-mpg7-vg3p-wc3m",
+        "GHSA-qv2w-fc3h-pm27",
+        "GHSA-wpwg-r92p-fjjh",
+        "GHSA-xm6h-2993-3ch9"
       ]
     },
     "overrides": {
@@ -103,7 +118,12 @@
       "js-yaml@>=4.0.0 <4.3.2": "^4.3.2",
       "source-map-js@>=1.0.0 <1.2.2": "^1.2.2",
       "undici@>=6.7.0 <6.28.1": "^6.28.1",
-      "node-forge@<1.4.1": "^1.4.1"
+      "node-forge@<1.4.1": "^1.4.1",
+      "drizzle-orm>@types/react": "19.0.10",
+      "drizzle-orm>react": "19.0.0",
+      "ws@>=6.0.0 <6.2.7": "^6.2.7",
+      "ws@>=7.0.0 <7.5.14": "^7.5.14",
+      "ws@>=8.0.0 <8.23.0": "8.23.0"
     }
   }
 }

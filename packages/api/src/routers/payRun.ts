@@ -3,7 +3,9 @@ import { z } from 'zod';
 import {
   AWAITING_QUESTION_SQL,
   LEAK_EXCLUDED_TYPES,
-  computeLeakBreakdown,
+  LEAK_FILTER,
+  TOLERATED_SQL,
+  computeInvoicesLeak,
   computeLeakHero,
   scanAwaitingCountSql,
   type LeakBreakdownInvoice,
@@ -32,12 +34,6 @@ import { featureEnabled } from '../lib/features';
 import { canActOn } from '../lib/roles';
 import { vatAtRisk } from '../vat/vatAtRisk';
 
-/** 'YYYY-MM-DD' ± n calendar days (pure calendar counting). */
-function shiftDay(day: string, n: number): string {
-  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
-}
 import { financeProcedure, router } from '../trpc';
 import { acknowledgedFlagsSchema, assertPreflightClear, makePreflightProcedures } from '../payRun/procedures';
 
@@ -66,7 +62,7 @@ const NOT_A_CREDIT_SQL = sql.join(
  *
  * "Not paid" is `invoices.status <> 'paid'` — the app has no payment rail; the
  * UI says "not marked as paid". No new leak math: the month bounds and the
- * per-invoice capped leak come from computeLeakHero / computeLeakBreakdown.
+ * per-invoice capped leak come from computeLeakHero / computeInvoicesLeak.
  * Finance roles only (owner / manager / bookkeeper), like the leak drill-down.
  */
 
@@ -141,6 +137,13 @@ export interface PayRunResult {
   totals: {
     invoices: number;
     payIls: number;
+    /**
+     * What the pay-run page (payRun.list, same month) lets you pay: Σ totals incl. VAT of the
+     * invoices with no hold — 'pay' AND 'claim' (a credit still asked for doesn't stop the
+     * payment; list keeps those rows selectable). The home row shows THIS, never payIls alone.
+     */
+    payableIls: number;
+    payableCount: number;
     holdIls: number;
     claimIls: number;
     creditIls: number;
@@ -158,7 +161,7 @@ const CLAIMABLE_DUP = new Set<string>(DUPLICATE_HOLDING);
 
 const ag = (v: number) => Math.round(v * 100);
 const ils = (a: number) => a / 100;
-const EMPTY_TOTALS = { invoices: 0, payIls: 0, holdIls: 0, claimIls: 0, creditIls: 0, pendingIls: 0, linkIls: 0, linkCount: 0 };
+const EMPTY_TOTALS = { invoices: 0, payIls: 0, payableIls: 0, payableCount: 0, holdIls: 0, claimIls: 0, creditIls: 0, pendingIls: 0, linkIls: 0, linkCount: 0 };
 
 type Row = Record<string, unknown>;
 const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : ((res as { rows?: Row[] }).rows ?? []));
@@ -174,9 +177,10 @@ export function payRunStatusOf(b: LeakBreakdownInvoice | null): {
   creditIls: number;
 } {
   if (!b) return { status: 'pay', duplicate: false, duplicateIls: 0, claims: [], pendingIls: 0, creditIls: 0 };
-  // G-14 Q1 (decision 18): decided lines take the invoice cap first, so the credit to ask
-  // is never squeezed by a gap nobody decided yet; open lines get what is left ("in dispute").
-  const lines = claimableLines(b, { decidedFirst: true });
+  const lines = claimableLines(b);
+  // G-14 Q3: to decide vs credit by the allocator's tier, not by status — a line holding a live
+  // claim credits what is still outstanding on it, whatever its resolution status (one "claimed").
+  const undecidedIds = new Set(lines.filter((c) => c.undecided).map((c) => c.line.discrepancyId));
   const claims = lines.map(({ line, amount, basis }) => ({
     discrepancyId: line.discrepancyId,
     type: line.type,
@@ -194,8 +198,8 @@ export function payRunStatusOf(b: LeakBreakdownInvoice | null): {
   const duplicate = b.lines.some((l) => l.countsAsLeak && isDup(l) && CLAIMABLE_DUP.has(l.resolutionStatus));
   const duplicateIls = sumClaims(claims.filter(isDup));
   const rest = claims.filter((c) => !isDup(c));
-  const pendingIls = sumClaims(rest.filter((c) => OPEN.has(c.resolutionStatus)));
-  const creditIls = sumClaims(rest.filter((c) => !OPEN.has(c.resolutionStatus)));
+  const pendingIls = sumClaims(rest.filter((c) => undecidedIds.has(c.discrepancyId)));
+  const creditIls = sumClaims(rest.filter((c) => !undecidedIds.has(c.discrepancyId)));
   // An open / escalated leak finding holds the invoice, even one whose ₪ the cap already used up —
   // but, like the claimable rule, only a real one: a ₪0 line (the engine's QTY_SHORT "twin" of a
   // billed QTY_OVER) or a non-leak line never keeps an invoice on hold.
@@ -221,8 +225,14 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
                  AND COALESCE(i.ocr_payload -> 'raw' ->> 'kind', '') <> 'consolidated') AS review_held,
                COALESCE(i.total_incl_vat, 0) AS total_incl, COALESCE(i.total_excl_vat, 0) AS total_excl,
                i.supplier_id, s.name AS supplier_name, s.name_en AS supplier_name_en,
-               -- Safety net for an invoice past the breakdown's 200-row window: any open
-               -- warn/block finding still holds it (never shown as payable by omission).
+               -- G-14 Q3: does it have any leak line? Only those need the per-invoice leak batch.
+               EXISTS (
+                 SELECT 1 FROM match_runs mr1
+                 JOIN discrepancies d ON d.match_run_id = mr1.id AND d.restaurant_id = ${rid}
+                 WHERE mr1.invoice_id = i.id AND mr1.restaurant_id = ${rid} AND ${LEAK_FILTER}
+               ) AS has_leak,
+               -- Guard for an id the leak batch does not return (it returns every listed id with a
+               -- leak line): any open warn/block finding still holds it (never payable by omission).
                EXISTS (
                  SELECT 1 FROM match_runs mr2
                  JOIN discrepancies d ON d.match_run_id = mr2.id AND d.restaurant_id = ${rid}
@@ -230,8 +240,8 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
                    AND d.severity IN ('warn','block') AND ${discrepancyDecidableSql(sql`d.resolution_status`)}
                    AND d.type NOT IN (${LEAK_EXCLUDED_SQL}) AND ABS(d.delta_amount) > 0
                ) AS has_open,
-               -- …and accepted real findings still ask for a credit (Σ |Δ|, capped at the
-               -- invoice total like the hero's per-invoice cap), never "can pay".
+               -- …and accepted real findings (not tolerated) still ask for a credit (Σ |Δ|, capped
+               -- at the invoice total), never "can pay" — same guard.
                (
                  SELECT LEAST(COALESCE(SUM(ABS(d.delta_amount)), 0), COALESCE(i.total_incl_vat, 0))
                  FROM match_runs mr3
@@ -239,6 +249,8 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
                  WHERE mr3.invoice_id = i.id AND mr3.restaurant_id = ${rid}
                    AND d.severity IN ('warn','block') AND ${statusInSql(sql`d.resolution_status`, CLAIMABLE_DECIDED_STATUSES)}
                    AND d.type NOT IN (${NOT_A_CREDIT_SQL}) AND ABS(d.delta_amount) > 0
+                   -- G-14 Q3 / owner M7: a tolerance row the engine auto-approved is waived.
+                   AND NOT ${TOLERATED_SQL}
                ) AS accepted_ils,
                -- …a non-waived duplicate copy is held ("don't pay this copy"); its ₪ is the copy's total.
                (
@@ -303,8 +315,9 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
 /** One SQL row (+ its breakdown entry, if any) → its pay-run invoice. Shared by `month` and `list`. */
 function invoiceOfRow(row: Row, b: LeakBreakdownInvoice | null): PayRunInvoice {
   const s = payRunStatusOf(b);
-  // Past the breakdown's 200-row window (known limit, not reached by the demo): an open
-  // real finding still holds the invoice; an unmatched one waits for its link.
+  // Guard: an invoice the leak batch did not return (G-14 Q3: every listed invoice with a leak
+  // line is in it, so normally none): an open real finding still holds it; an unmatched one
+  // waits for its link.
   if (!b && row.has_open === true) s.status = 'hold';
   if (!b && Number(row.accepted_ils ?? 0) > 0) {
     s.creditIls = Math.round(Number(row.accepted_ils) * 100) / 100;
@@ -545,11 +558,25 @@ const ITEM = z.object({
   /** The status the client saw; a stale one is a CONFLICT (G-05 `expectedFrom`). */
   expectedStatus: z.enum(invoiceStatus.enumValues),
 });
+/**
+ * The payment methods mark-paid accepts — exactly H-03's signed 0072 `invoices_payment_method_check`
+ * and G-05's `PAYMENT_METHODS` (lifecycle/machines.ts). A parity test pins the two together.
+ * 'offset' = a supplier credit used as payment.
+ */
+export const PAY_RUN_PAYMENT_METHODS = ['bank_transfer', 'check', 'cash', 'card', 'offset', 'other'] as const;
+export type PayRunPaymentMethod = (typeof PAY_RUN_PAYMENT_METHODS)[number];
+/** Legacy spellings a stale client may still send; normalised before validation. */
+const LEGACY_PAYMENT_METHOD: Record<string, PayRunPaymentMethod> = { credit_card: 'card' };
+export const paymentMethodInput = z.preprocess(
+  (v) => (typeof v === 'string' && v in LEGACY_PAYMENT_METHOD ? LEGACY_PAYMENT_METHOD[v] : v),
+  z.enum(PAY_RUN_PAYMENT_METHODS),
+);
+
 const MARK_PAID_INPUT = z.object({
   items: z.array(ITEM).min(1).max(200),
   /** 'YYYY-MM-DD' Israeli day the payment went out. */
   paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  method: z.enum(['bank_transfer', 'check', 'cash', 'credit_card', 'other']),
+  method: paymentMethodInput,
   reference: z.string().trim().max(120).optional(),
   /** AU-14: the soft pre-flight flags the person ticked in the confirm dialog, per invoice. */
   acknowledgedFlags: acknowledgedFlagsSchema,
@@ -674,23 +701,13 @@ export const payRunRouter = router({
       }
       const raw = rowsOf(await ctx.db.execute(unpaidInvoicesSql(rid, window)));
 
-      // Per-invoice capped leak for every listed invoice. INTERIM (TODO(W2-09a)): a custom
-      // view over the rows' span; swap for the batch `computeInvoicesLeak` when it lands.
-      // Past its 200-row window the SQL safety net above still holds / credits the row.
+      // Per-invoice capped leak for every listed invoice WITH a leak line (G-14 Q3: the batch
+      // computeInvoicesLeak, no 200-row window; an invoice with no leak line has nothing to cap,
+      // exactly as before), so each row's claim ₪ comes from the same lines and rules as the
+      // letters (claimableLines: tolerated rows waived, M7).
       let byInvoice = new Map<string, LeakBreakdownInvoice>();
-      if (raw.length) {
-        const days = raw.map((r) => jerusalemDayKey(iso(r.at))!).sort();
-        const breakdown = await computeLeakBreakdown(ctx.db, rid, {
-          limit: 200,
-          view: {
-            period: 'custom',
-            from: shiftDay(days[0]!, -1),
-            to: shiftDay(days[days.length - 1]!, 1),
-            now,
-          },
-        });
-        byInvoice = new Map(breakdown.map((b) => [b.invoiceId, b]));
-      }
+      const leaky = raw.filter((r) => r.has_leak === true).map((r) => String(r.id));
+      if (leaky.length) byInvoice = await computeInvoicesLeak(ctx.db, rid, leaky);
 
       // "חסר מספר הקצאה" hold — read-only reuse of vatAtRisk().
       const vat = await vatAtRisk(ctx.db, rid, 'all', { now });
@@ -865,19 +882,36 @@ export async function computePayRunMonth(
     };
   }
   const hero = await computeLeakHero(db, rid, { monthOffset });
-  const breakdown = await computeLeakBreakdown(db, rid, { monthOffset, limit: 200 });
-  const byInvoice = new Map(breakdown.map((b) => [b.invoiceId, b]));
-
   // The month's invoices not marked paid (matched, or read but waiting for a PO link) — same
   // date rule as the hero.
   const res = await db.execute(
     unpaidInvoicesSql(rid, { start: hero.monthStart, end: hero.monthEnd }),
   );
+  // G-14 Q3: every listed invoice's leak from the batch (no 200-row window).
+  const byInvoice = await computeInvoicesLeak(
+    db,
+    rid,
+    rowsOf(res).filter((r) => r.has_leak === true).map((r) => String(r.id)),
+  );
+
+  // "חסר מספר הקצאה": the same vatAtRisk() hold payRun.list applies (holdReasonsOf
+  // `missing_allocation`), so the home row / chain strip never count as payable what the
+  // pay-run page refuses to pay (MF-24950, train-C #321 gap).
+  const vat = await vatAtRisk(db, rid, 'all');
+  const vatByInvoice = new Map(vat.rows.map((r) => [r.invoiceId, r.vatAtRisk]));
 
   const groups = new Map<string, PayRunSupplier & { a: Record<string, number> }>();
   for (const row of rowsOf(res)) {
     const id = String(row.id);
-    const inv = invoiceOfRow(row, byInvoice.get(id) ?? null);
+    let inv = invoiceOfRow(row, byInvoice.get(id) ?? null);
+    if (
+      !inv.pendingLink &&
+      !inv.duplicate &&
+      (inv.status === 'pay' || inv.status === 'claim') &&
+      (vatByInvoice.get(id) ?? 0) > 0
+    ) {
+      inv = { ...inv, status: 'hold' };
+    }
     const key = row.supplier_id == null ? '' : String(row.supplier_id);
     let g = groups.get(key);
     if (!g) {
@@ -937,6 +971,11 @@ export async function computePayRunMonth(
     totals: {
       invoices: t.invoices,
       payIls: ils(t.pay),
+      payableIls: ils(t.pay + t.claim),
+      payableCount: suppliers.reduce(
+        (n, sp) => n + sp.invoices.filter((i) => !(i.pendingLink && !i.duplicate) && (i.status === 'pay' || i.status === 'claim')).length,
+        0,
+      ),
       holdIls: ils(t.hold),
       claimIls: ils(t.claim),
       creditIls: ils(t.credit),
