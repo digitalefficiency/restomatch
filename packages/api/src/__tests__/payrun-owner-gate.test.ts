@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createDb, discrepancies, eq, invoiceLines, invoices, matchRuns, memberships, purchaseOrders, restaurants, suppliers, testDbUrl, users, type Database } from '@restomatch/db';
+import { auditLog, createDb, discrepancies, eq, goodsReceipts, invoiceLines, invoices, matchRuns, memberships, purchaseOrders, restaurants, suppliers, testDbUrl, users, type Database } from '@restomatch/db';
 import { appRouter } from '../index';
+import { assertOwnerPayApprovals } from '../routers/payRun';
 import type { AppContext, Session } from '../context';
 import { resetDb, seedPlans, seedTenant, type Tenant } from './fixtures';
 
@@ -265,6 +266,98 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
       .returning({ id: purchaseOrders.id });
     await db.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: item.invoiceId, poId: po!.id, overallStatus: 'clean', totalDiscrepancyAmount: '0' });
     await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+  });
+
+  // ── review 3 of #380 ──
+  const ocrPayload = (total: number, extra: Record<string, unknown> = {}) => ({
+    provider: 'reconciled' as const,
+    raw: { reconciled: { totals: { total } }, ...extra },
+  });
+  async function audit(userId: string, action: string, invoiceId: string, before: object = {}, after: object = {}) {
+    await db.insert(auditLog).values({ restaurantId: A.restaurantId, userId, action, entityType: 'invoice', entityId: invoiceId, before, after });
+  }
+
+  it('retake by a non-owner, then an OCR re-read of a substituted ₪900 photo ⇒ still owner only', async () => {
+    const mgr = await managerUser();
+    const item = await invoice('8260.00', 'matched', A.supplierId, 8260);
+    await audit(mgr, 'receiving.invoice_retaken', item.invoiceId, { status: 'matched' }, { status: 'ocr_pending' });
+    // The re-read of the new photo: header and OCR both ₪900.
+    await db.update(invoices).set({ totalInclVat: '900.00', ocrPayload: ocrPayload(900) }).where(eq(invoices.id, item.invoiceId));
+    await expect(markPaid('manager', item, ['possible_duplicate'], mgr)).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
+  });
+
+  it('…the same retake by the OWNER is trusted (₪900 ⇒ a manager may mark it)', async () => {
+    const item = await invoice('8260.00', 'matched', A.supplierId, 8260);
+    await audit(A.ownerUserId, 'receiving.invoice_retaken', item.invoiceId, { status: 'matched' }, { status: 'ocr_pending' });
+    await db.update(invoices).set({ totalInclVat: '900.00', ocrPayload: ocrPayload(900) }).where(eq(invoices.id, item.invoiceId));
+    await expect(markPaid('manager', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+  });
+
+  it('a re-OCR request (G-09 invoice.reocr_requested) by a non-owner ⇒ owner only', async () => {
+    const mgr = await managerUser();
+    const item = await invoice('900.00', 'matched', A.supplierId, 900);
+    await audit(mgr, 'invoice.reocr_requested', item.invoiceId);
+    await expect(markPaid('manager', item, false, mgr)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('with a (misread) OCR total, a manager lowering a line down to it ⇒ owner only', async () => {
+    const mgr = await managerUser();
+    const item = await invoice('9440.00', 'matched', A.supplierId, 900); // OCR misread ₪900
+    const l = await line(item.invoiceId, '8000.00');
+    await asManager(mgr).receiving.updateInvoiceLine({ lineId: l, patch: { lineTotal: 700, unitPriceBilled: 700 } });
+    await db.update(invoices).set({ totalInclVat: '826.00' }).where(eq(invoices.id, item.invoiceId));
+    await expect(markPaid('manager', item, ['possible_duplicate'], mgr)).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
+  });
+
+  it("with a (misread) OCR total, a manager lowering the owner's corrected header ⇒ owner only (high-water)", async () => {
+    const mgr = await managerUser();
+    const item = await invoice('900.00', 'matched', A.supplierId, 900); // OCR misread ₪900
+    const owner = appRouter.createCaller({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } });
+    await owner.receiving.updateInvoiceHeader({ invoiceId: item.invoiceId, patch: { totalExclVat: 7627.12, vatAmount: 1372.88, totalInclVat: 9000 } });
+    await asManager(mgr).receiving.updateInvoiceHeader({ invoiceId: item.invoiceId, patch: { totalExclVat: 762.71, vatAmount: 137.29, totalInclVat: 900 } });
+    await expect(markPaid('manager', item, ['possible_duplicate'], mgr)).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
+  });
+
+  it("…the owner's own downward correction is trusted (₪9,000 misread → ₪900)", async () => {
+    const item = await invoice('9000.00', 'matched', A.supplierId, 9000);
+    const owner = appRouter.createCaller({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } });
+    await owner.receiving.updateInvoiceHeader({ invoiceId: item.invoiceId, patch: { totalExclVat: 762.71, vatAmount: 137.29, totalInclVat: 900 } });
+    await db.update(invoices).set({ ocrPayload: ocrPayload(900) }).where(eq(invoices.id, item.invoiceId));
+    await expect(markPaid('manager', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+  });
+
+  it("Σ lines VAT ignores a line's own rate (the header's rule): exempt supplier ₪4,300 + a 0.18 line ⇒ passes", async () => {
+    await db.update(suppliers).set({ vatRate: '0' }).where(eq(suppliers.id, A.supplierId));
+    const item = await invoice('4300.00', 'matched');
+    await line(item.invoiceId, '4300.00', '0.18');
+    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+  });
+
+  it("Σ lines VAT: the PO comes from the scan's receipt stamp when no run has one (invoiceOrderRef)", async () => {
+    const [po] = await db
+      .insert(purchaseOrders)
+      .values({ restaurantId: A.restaurantId, supplierId: A.supplierId, status: 'closed', source: 'manual', vatRate: '0' })
+      .returning({ id: purchaseOrders.id });
+    const [gr] = await db.insert(goodsReceipts).values({ restaurantId: A.restaurantId, poId: po!.id }).returning({ id: goodsReceipts.id });
+    const item = await invoice('4300.00', 'matched');
+    await db.update(invoices).set({ ocrPayload: { provider: 'reconciled', raw: { scanGrId: gr!.id } } }).where(eq(invoices.id, item.invoiceId));
+    await line(item.invoiceId, '4300.00');
+    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+  });
+
+  it('200 invoices: one batched audit read; the gate stays fast', async () => {
+    const mgr = await managerUser();
+    const map = new Map<string, string>();
+    for (let i = 0; i < 200; i++) {
+      const it = await invoice((100 + i).toFixed(2), 'matched');
+      map.set(it.invoiceId, 'matched');
+      if (i % 20 === 0) await audit(A.ownerUserId, 'receiving.invoice_header_updated', it.invoiceId, { totalInclVat: '100.00' }, { totalInclVat: (100 + i).toFixed(2) });
+    }
+    const t0 = performance.now();
+    await assertOwnerPayApprovals(db, { restaurantId: A.restaurantId, role: 'manager' }, map);
+    const ms = performance.now() - t0;
+    expect(ms).toBeLessThan(15_000);
+    void mgr;
   });
 
   it('flag off ⇒ NOT_IMPLEMENTED before the gate, even for a manager on ₪5,000+', async () => {
