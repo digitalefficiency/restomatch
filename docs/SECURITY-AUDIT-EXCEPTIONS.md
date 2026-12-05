@@ -163,3 +163,21 @@ Newly **baselined**:
 | GHSA | Package | Sev | Why acceptable, and until when |
 |---|---|---|---|
 | GHSA-qr28-fpjm-wq7f | decode-uri-component ≤0.5.0 (via `expo-router` → `query-string@7`) | high | The only fix is 0.5.1, which is ESM-only, while its consumer `query-string@7` is CommonJS. Forcing it would risk breaking the Expo router at runtime for no deployed benefit. Reached only through the frozen `apps/mobile` app, which is not in the deployed surface. **Expires** when `apps/mobile` is removed or unfrozen (then upgrade `expo-router`). |
+
+
+## 2026-12-05 refresh
+
+Fourteen new high/critical advisories turned the gate red on `main` (4eb2c8a5) and on every branch. All of them are reached only through the frozen `apps/mobile` Expo tree (`expo` → `@expo/cli`, `react-native` → `metro` / `@react-native/dev-middleware`, `react-devtools-core`), which is not deployed. Nothing in `apps/web`, `apps/worker` or `packages/*` depends on these packages.
+
+| Package | Fix |
+|---|---|
+| ws 6.x / 7.x / 8.x (GHSA-37g9-w4hg-h9qr, via `@expo/cli`, `metro`, `react-native`, `react-devtools-core`) | **Fixed**: `pnpm.overrides` `ws@>=6.0.0 <6.2.7` → `^6.2.7`, `ws@>=7.0.0 <7.5.14` → `^7.5.14`, `ws@>=8.0.0 <8.23.0` → `8.23.0`. Patch releases within each major. 8.x is pinned to 8.23.0 (published 2026-11-12) rather than 8.23.1 (2026-11-27), so as not to pull in a release under two weeks old. |
+
+Newly **baselined**:
+
+| GHSA | Package | Sev | Why acceptable, and until when |
+|---|---|---|---|
+| GHSA-ghv9-86vm-4v8m | cross-spawn 6.0.x / 7.0.x (via `@expo/cli` → `@expo/spawn-async`, and `internal-ip` → `default-gateway` → `execa`) | critical | Command injection when spawning on **Windows** from the Expo dev CLI. CI and production run Linux, and the mobile app is frozen. Every fix (6.0.7, 6.0.8, 7.1.0, 7.1.1) was published on 2026-11-28, under two weeks before this refresh, so it is not adopted yet. **Expires 2026-12-19**: then replace these three entries with overrides `cross-spawn@<6.0.8` → `^6.0.8` and `cross-spawn@>=7.0.0 <7.1.1` → `^7.1.1`. |
+| GHSA-m6qr-m48x-3xhh | cross-spawn (as above) | high | as above |
+| GHSA-w3gc-668g-rf8f | cross-spawn (as above) | high | as above |
+| GHSA-7c32-79xj-j3jp, GHSA-9239-v992-p74f, GHSA-9hmx-4f52-v64x, GHSA-ffhw-4r4q-5cwv, GHSA-gvrf-jx37-rjv5, GHSA-hqgx-p3r3-2cfg, GHSA-mhqm-9wj8-w7r4, GHSA-mpg7-vg3p-wc3m, GHSA-qv2w-fc3h-pm27, GHSA-wpwg-r92p-fjjh, GHSA-xm6h-2993-3ch9 | tar <8.0.0 (via `@expo/cli`) | high | Archive-extraction issues in the Expo dev CLI, which extracts only templates it downloads itself. The only fix is tar 8, a major version that `@expo/cli@0.22` does not declare, and forcing it could break the frozen CLI for no deployed benefit. **Expires** when `apps/mobile` is removed or unfrozen (then upgrade `expo`). |
