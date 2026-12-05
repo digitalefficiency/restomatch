@@ -62,6 +62,8 @@ export const nav: Shape<typeof he> = {
     integrations: 'ምትእስሳራት',
     settings: 'ቅጥዕታት',
     automations: 'ኣውቶሜሽን',
+    notificationSettings: 'መፍለጢታት', // review
+    share: 'ምክፋል', // review
   },
   bar: {
     today: 'ሎሚ',
@@ -138,6 +140,7 @@ export const nav: Shape<typeof he> = {
     items: '{count} ኣቕሓታት',
     atRisk: '{amount} ኣብ ሓደጋ',
     owed: '{amount} ክፉት ክረዲት',
+    unchecked: '{amount} ገና ኣይተፈተሸን',
     blocking: 'ክፍሊት የዕግት',
   },
   bell: {

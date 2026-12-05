@@ -61,6 +61,8 @@ export const en: Shape<typeof he> = {
     settings: 'Settings',
     close: 'Month close',
     automations: 'Automations',
+    notificationSettings: 'Notifications',
+    share: 'Share',
   },
   bar: {
     today: 'Today',
@@ -138,6 +140,7 @@ export const en: Shape<typeof he> = {
     items: '{count} items',
     atRisk: '{amount} at risk',
     owed: '{amount} open credits',
+    unchecked: '{amount} not checked yet',
     blocking: 'blocking payment',
   },
   bell: {

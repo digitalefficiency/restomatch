@@ -62,6 +62,8 @@ export const nav: Shape<typeof he> = {
     integrations: 'Интеграции',
     settings: 'Настройки',
     automations: 'Автоматизации',
+    notificationSettings: 'Уведомления', // review
+    share: 'Поделиться', // review
   },
   bar: {
     today: 'Сегодня',
@@ -138,6 +140,7 @@ export const nav: Shape<typeof he> = {
     items: '{count} шт.',
     atRisk: '{amount} под риском',
     owed: '{amount} открытые кредиты',
+    unchecked: '{amount} ещё не проверено',
     blocking: 'блокирует оплату',
   },
   bell: {

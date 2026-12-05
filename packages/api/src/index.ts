@@ -203,10 +203,14 @@ export {
 } from './catalog/parse';
 export {
   commitCatalogRows,
+  recordImportSummary,
+  storedBasis,
+  IMPORT_CHUNK_AUDIT_ACTION,
   type CommitArgs,
   type CommitResult,
   type AmbiguousRow,
 } from './catalog/commit';
+export { finalizeFailedImport, LIVE_IMPORT_CUTOFF_MINUTES } from './catalog/importLifecycle';
 // G-08 kill switch: release invoices held for order questions (admin + worker script).
 export { releaseOrderQuestionHolds } from './routers/mapping';
 // G-08: the shared "open question" rules (mapping router, match job, OCR job).
@@ -281,6 +285,8 @@ export {
   DEFAULT_WINDOW_DAYS,
 } from './priceAlerts/detect';
 export { priceAlertEmail } from './priceAlerts/email';
+// W3-10: the worker's import tests check what AU-13 will announce for a chunked import.
+export { pendingListDiffs } from './priceAlerts/priceListDiff';
 export * as leakCheck from './leakCheck';
 export * as claimPortal from './claimPortal';
 export {
@@ -439,6 +445,8 @@ export { SKIPPED_NO_PROVIDER, providerConfigured, supplierMessageState, type Sup
 export { settleDocumentPages, windowCloseGate, WINDOW_MAX_ATTEMPTS, multiPageEnabled, signObjectRef, toObjectRef, REMATCH_PENDING_KEY, resolvePageFlag } from './documents';
 export { pageOnHoldSql, PARTIAL_PAGE_REASONS } from './documents/holds';
 export * from './briefs';
+// W3-09 / AU-11 order autopilot (worker: prepared drafts + failed-send rescue at 09:00).
+export * from './orders/autopilot';
 export * from './notifications/sendWindow';
 export { awaitingDecision, awaitingDecisionDetail, type AwaitingDecision } from './approvals/awaiting';
 export { notify, notifyEffect, resolveAudience, type Address, type Audience } from './notifications/notify';
