@@ -51,3 +51,14 @@ export function loginEndsAtMs(loginAtMs: number | undefined, rememberMe: boolean
   if (typeof loginAtMs !== 'number' || !Number.isFinite(loginAtMs)) return undefined;
   return loginAtMs + sessionLifetime(rememberMe).tokenTtlSec * 1000;
 }
+
+/**
+ * `session.loginEndsAt` for any token. A token minted before B.5 (2026-10-24)
+ * carries no `loginAt`: the jwt callback skips the absolute cap for it and it
+ * lives on Auth.js's sliding 30-day maxAge, so it gets main's sliding
+ * behaviour here, one short window from now on every session read, never a
+ * frozen end that would refuse a still-signed-in receiver the offline board.
+ */
+export function sessionLoginEndsAt(loginAtMs: number | undefined, rememberMe: boolean, nowMs: number): number {
+  return loginEndsAtMs(loginAtMs, rememberMe) ?? nowMs + SESSION_TTL_SHORT_SEC * 1000;
+}

@@ -160,15 +160,15 @@ function knownExpMs(expires: string | number | Date | null | undefined): number 
   return Number.isFinite(t) ? t : undefined;
 }
 
-/** The short login window: the most an unknown expiry may assume, and only when there is no stamp to keep. */
+/** One short login window (1 day): the cap on what an unknown expiry may assume. */
 const UNKNOWN_EXP_MS = 24 * 3600 * 1000;
 
 /**
- * The owner stamp's `exp`. A known login end (`session.loginEndsAt`) wins. An
- * unknown one never pushes this user's existing stamp later: it keeps that
- * stamp's `exp` (a mount that does not know the login end, such as a screen
- * outside the dashboard, must not keep the offline board alive past the real
- * login). Only with no stamp of this user does it assume one short window from now.
+ * The owner stamp's `exp`. Every mount passes `session.loginEndsAt` (a required
+ * prop; the server gives legacy tokens a sliding end too), so the known end
+ * wins. The unknown branch is a defensive fallback only: it never pushes this
+ * user's existing stamp later (it keeps that `exp`, capped at one short window
+ * from now) and, with no stamp of this user, assumes one short window.
  */
 async function stampExp(userId: string, expires: string | number | Date | null | undefined, cache: { match(key: string): Promise<Response | undefined> }): Promise<number> {
   const known = knownExpMs(expires);

@@ -41,7 +41,7 @@ import { clearLoginFailures, enforceLoginLimit, enforceMagicLinkLimit, refundLog
 import {
   SESSION_TTL_LONG_SEC,
   isSessionExpired,
-  loginEndsAtMs,
+  sessionLoginEndsAt,
 } from './lib/sessionLifetime';
 
 declare module 'next-auth' {
@@ -55,8 +55,9 @@ declare module 'next-auth' {
     } & DefaultSession['user'];
     /**
      * Epoch ms this login really ends (loginAt + its remember-me window), unlike
-     * `expires`, which Auth.js always slides to now + 30d. W3-03b: the
-     * parked-share owner stamp lapses with it.
+     * `expires`, which Auth.js always slides to now + 30d. A legacy token with
+     * no loginAt slides one short window from now. W3-03b: the parked-share
+     * owner stamp and the offline receiving board lapse with it.
      */
     loginEndsAt?: number;
   }
@@ -449,7 +450,7 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         session.user.restaurantId = t.restaurantId ?? null;
         session.user.role = t.role ?? null;
         session.user.twoFactorPending = t.twoFactorPending === true;
-        session.loginEndsAt = loginEndsAtMs(t.loginAt, t.rememberMe === true);
+        session.loginEndsAt = sessionLoginEndsAt(t.loginAt, t.rememberMe === true, Date.now());
       }
       return session;
     },

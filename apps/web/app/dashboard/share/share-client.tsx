@@ -17,7 +17,7 @@ export function ShareClient({
   orderCapture,
   canReceive,
   userId,
-  sessionExpires = null,
+  sessionExpires,
 }: {
   id: string | null;
   fallback: { title: string; text: string; url: string };
@@ -26,8 +26,8 @@ export function ShareClient({
   canReceive: boolean;
   /** Another user's parked shares are wiped before anything is read (shared phone). */
   userId: string | null;
-  /** When this login really ends (`session.loginEndsAt`, epoch ms): the owner stamp lapses with it. */
-  sessionExpires?: number | null;
+  /** When this login really ends (`session.loginEndsAt`, epoch ms): the owner stamp lapses with it. Required. */
+  sessionExpires: number | null;
 }) {
   const t = useT(common);
   const router = useRouter();

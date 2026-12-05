@@ -58,6 +58,31 @@ export async function purgeSignedOutSnapshot(): Promise<void> {
   await dropShareOwner();
 }
 
+export type SessionProbe = () => Promise<Response>;
+const probeSession: SessionProbe = () => fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin' });
+
+/**
+ * The signed-out sign-in screen's purge, confirmed with the server at the
+ * moment it runs: a client-side router can replay a cached signed-out render
+ * (Back after a soft navigation) while this person is signed in again in
+ * another tab, and that must not wipe their live snapshot. Purges only when
+ * the server answers with no user; an error, a non-OK answer or a session
+ * keeps everything. Returns whether it purged. Never throws.
+ */
+export async function purgeSnapshotIfSignedOut(probe: SessionProbe = probeSession): Promise<boolean> {
+  try {
+    const res = await probe();
+    if (!res.ok) return false;
+    const body = (await res.json().catch(() => undefined)) as { user?: unknown } | null | undefined;
+    if (body === undefined) return false; // unreadable: not a confirmed sign-out
+    if (body && typeof body === 'object' && body.user) return false;
+  } catch {
+    return false;
+  }
+  await purgeSignedOutSnapshot();
+  return true;
+}
+
 /**
  * The signed-in user is not the snapshot's owner (another user signed in on
  * this device, even without our sign-out): wipe it before anything can read it.

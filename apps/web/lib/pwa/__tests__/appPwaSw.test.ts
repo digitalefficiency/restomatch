@@ -6,10 +6,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { GET } from '../../../app/receiver-sw.js/route';
 import { POST as receivePost, GET as receiveGet } from '../../../app/dashboard/share/receive/route';
 import { claimSharesFor, dropShareOwner, readShare, routeShare, shareText, takeShareFiles, isShareId, type CacheLike, type CacheStorageLike } from '../shareInbox';
-import { purgeFieldSnapshot, purgeSignedOutSnapshot } from '../fieldSnapshot';
+import { purgeFieldSnapshot, purgeSignedOutSnapshot, purgeSnapshotIfSignedOut } from '../fieldSnapshot';
 import { MANIFEST_BASE } from '../manifest';
 import { canFollowPath } from '../../nav/visibility';
-import { loginEndsAtMs, SESSION_TTL_LONG_SEC } from '../../sessionLifetime';
+import { loginEndsAtMs, sessionLoginEndsAt, SESSION_TTL_LONG_SEC, SESSION_TTL_SHORT_SEC } from '../../sessionLifetime';
 
 const ORIGIN = 'https://app.test';
 /** A live session's expiry (the owner stamp lapses with it). */
@@ -356,6 +356,62 @@ describe('the login stamp never outlives the login (W3-03b follow-up)', () => {
     const body = await (await launch(w))!.text();
     expect(body).toContain('href="/dashboard?source=pwa"');
     expect(body).not.toContain('/dashboard/receiving');
+  });
+
+  it('a legacy session (a token with no loginAt) keeps the board live on day 1 and on day 2', async () => {
+    const now = Date.now();
+    expect(sessionLoginEndsAt(undefined, false, now)).toBe(now + SESSION_TTL_SHORT_SEC * 1000);
+    expect(sessionLoginEndsAt(now - 1000, false, now)).toBe(now - 1000 + SESSION_TTL_SHORT_SEC * 1000); // a real login end wins
+    const w = await loadWorker(`${ORIGIN}/dashboard`, async () => Promise.reject(new TypeError('offline')));
+    await (await w.caches.open('rm-receiver-v2')).put('/pwa/offline.html', new Response(html()));
+    const api = w.caches.api as unknown as CacheStorageLike;
+    await board(w, 'legacy-user');
+    // Day 1 (25 h ago): the session read gave a sliding end, one short window from then.
+    const day1 = now - 25 * 3600_000;
+    await claimSharesFor('legacy-user', sessionLoginEndsAt(undefined, false, day1), api);
+    expect((await stampOf(w))!.exp).toBeLessThan(now); // that window alone has run out
+    // Day 2 (now): still signed in (the token slides on maxAge); the mount's session read slides the end too.
+    await claimSharesFor('legacy-user', sessionLoginEndsAt(undefined, false, now), api);
+    expect((await stampOf(w))!.exp).toBe(now + SESSION_TTL_SHORT_SEC * 1000);
+    expect(await (await launch(w))!.text()).toContain('href="/dashboard/receiving?source=pwa"');
+  });
+
+  it('the signed-out purge asks the server first: a session present (a replayed cached render) never purges', async () => {
+    const json = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    const setup = async () => {
+      const w = await loadWorker();
+      const api = w.caches.api as unknown as CacheStorageLike;
+      await claimSharesFor('user-a', Date.now() + 20 * 24 * 3600_000, api);
+      await board(w, 'user-a');
+      return w;
+    };
+    const run = async (w: Awaited<ReturnType<typeof loadWorker>>, probe: () => Promise<Response>) => {
+      vi.stubGlobal('caches', w.caches.api);
+      try {
+        return await purgeSnapshotIfSignedOut(probe);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    // Signed in again elsewhere (or a server error, or no network): everything stays.
+    for (const probe of [
+      json({ user: { id: 'user-a', email: 'a@x.test' }, expires: '2027-01-01' }),
+      json({ error: 'x' }, 500),
+      async () => Promise.reject(new TypeError('Failed to fetch')),
+      async () => new Response('<html>not json</html>', { status: 200 }),
+    ]) {
+      const w = await setup();
+      expect(await run(w, probe)).toBe(false);
+      expect(w.caches.stores.has('rm-receiver-snapshot-v1')).toBe(true);
+      expect((await stampOf(w))?.userId).toBe('user-a');
+    }
+    // The server confirms nobody is signed in (Auth.js answers null or {}): the board and the stamp go.
+    for (const probe of [json(null), json({})]) {
+      const w = await setup();
+      expect(await run(w, probe)).toBe(true);
+      expect(w.caches.stores.has('rm-receiver-snapshot-v1')).toBe(false);
+      expect(await stampOf(w)).toBeNull();
+    }
   });
 
   it('dropShareOwner never creates the share cache and never throws', async () => {
