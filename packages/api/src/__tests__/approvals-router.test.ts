@@ -1055,6 +1055,31 @@ describe('G-14 Q3 round 3: one allocator — live claims first, on every screen'
     expect(moneyColumns((history.getRow(1).values as unknown[]).slice(1).map(String))).toEqual([4]);
   });
 
+  it('G-14 Q1 M1: a binding cap — the ₪ asked is the same on letters, pay run, supplier ledger and dock slip (decided first)', async () => {
+    const { computeInvoiceLeak } = await import('@restomatch/charts');
+    const { payRunStatusOf } = await import('../routers/payRun');
+    const { claimableLines, decidedClaimLines, sumClaims } = await import('../lib/claims');
+    const { computeSupplierLedger } = await import('../ledger/ledger');
+    const s = await seed();
+    const [sup] = await db.insert(suppliers).values({ restaurantId: s.restaurantId, name: 'ספק תקרה' }).returning();
+    const { invoiceId, matchRunId } = await run(s, '10.00');
+    await db.update(invoices).set({ supplierId: sup!.id }).where(eq(invoices.id, invoiceId));
+    // ₪16 of gaps on a ₪10 invoice: the open ₪8 is biggest-first in the breakdown, the decided ₪8 still takes the cap first.
+    await insertD(s, { matchRunId, deltaAmount: '8.00', createdAt: new Date(Date.UTC(2026, 9, 1, 8, 0, 1)) });
+    await insertD(s, { matchRunId, type: 'QTY_SHORT', deltaAmount: '8.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId, createdAt: new Date(Date.UTC(2026, 9, 1, 8, 0, 2)) });
+    const leak = (await computeInvoiceLeak(db, s.restaurantId, invoiceId))!;
+    const letters = sumClaims(decidedClaimLines(leak)); // apps/web letters.ts: claimableLines minus undecided / claimed
+    const pay = payRunStatusOf(leak);
+    const slip = claimableLines(leak); // receiving.dockSlip: the same lines, asked = Σ decided (web slipTotals)
+    const slipAsked = sumClaims(slip.filter((c) => !c.undecided));
+    const slipToDecide = sumClaims(slip.filter((c) => c.undecided));
+    const ledger = await computeSupplierLedger(db, s.restaurantId, sup!.id, 1);
+    expect(letters).toBe(8);
+    expect(pay).toMatchObject({ creditIls: 8, pendingIls: 2 });
+    expect([slipAsked, slipToDecide]).toEqual([8, 2]);
+    expect(ledger.months.find((m) => m.current)!.creditsAskedAgorot).toBe(800);
+  });
+
   it('the hand-built mirror (lines without a ledger row: a ריכוז proposal) = the SQL allocator when no claim is involved', async () => {
     const { computeInvoiceLeak } = await import('@restomatch/charts');
     const { claimableLines } = await import('../lib/claims');
