@@ -307,6 +307,8 @@ export const suppliersRouter = router({
       if (patch.orderSchedule !== undefined) set.orderSchedule = patch.orderSchedule;
       if (patch.vatRate !== undefined) set.vatRate = vatRateValue(patch.vatRate);
       // The supplier's VAT rate feeds the owner pay-approval Σ-lines figure: a change leaves a trail.
+      // Read under the row lock (same transaction as the update), so concurrent edits chain their
+      // before/after values and none is skipped (review 5).
       const [prevVat] =
         patch.vatRate !== undefined
           ? await ctx.db
@@ -314,6 +316,7 @@ export const suppliersRouter = router({
               .from(suppliers)
               .where(and(eq(suppliers.id, input.supplierId), eq(suppliers.restaurantId, ctx.session.restaurantId)))
               .limit(1)
+              .for('no key update')
           : [];
       const [row] = await ctx.db
         .update(suppliers)

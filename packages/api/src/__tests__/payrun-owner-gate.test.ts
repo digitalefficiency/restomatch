@@ -444,6 +444,67 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
+  // ── review 5 of #380 ──
+  for (const probe of [
+    { name: 'VAT misread as 13,729 on a ₪900 invoice', total: 900, subtotal: 762.71, vat: 13729, excl: '762.71' },
+    { name: 'subtotal misread as ₪254.24 on a ₪3,000 invoice', total: 3000, subtotal: 254.24, vat: 457.63, excl: '2542.37' },
+    { name: 'VAT read as the total on a ₪4,000 invoice', total: 4000, subtotal: 3389.83, vat: 4000, excl: '3389.83' },
+  ]) {
+    it(`a misread-high OCR VAT ratio is capped at the restaurant's rate (${probe.name}) ⇒ a manager / bookkeeper may mark it`, async () => {
+      const item = await invoice(probe.total.toFixed(2), 'matched');
+      await db
+        .update(invoices)
+        .set({ ocrPayload: { provider: 'reconciled', raw: { reconciled: { totals: { total: probe.total, subtotal: probe.subtotal, vat: probe.vat } } } } })
+        .where(eq(invoices.id, item.invoiceId));
+      await line(item.invoiceId, probe.excl);
+      for (const role of ['manager', 'bookkeeper'] as const) {
+        await expect(markPaid(role, item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+      }
+    });
+  }
+
+  it("concurrent supplier VAT edits leave a consistent before/after chain (the 'before' is read under the row lock)", async () => {
+    const mgr = await managerUser();
+    await db.update(suppliers).set({ vatRate: '0.1800' }).where(eq(suppliers.id, A.supplierId));
+    const holder = createDb(testDbUrl());
+    let release!: () => void;
+    const go = new Promise<void>((r) => (release = r));
+    let held!: () => void;
+    const isHeld = new Promise<void>((r) => (held = r));
+    const hold = holder.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM suppliers WHERE id = ${A.supplierId}::uuid FOR UPDATE`);
+      held();
+      await go;
+    });
+    await isHeld;
+    const rates = [0, 0.18, 0] as const;
+    const edits = Promise.allSettled(rates.map((vatRate) => asManager(mgr).suppliers.update({ supplierId: A.supplierId, patch: { vatRate } })));
+    // Let all three queue up behind the held row, then release it.
+    for (let t = 0; t < 100; t++) {
+      const res = await holder.execute(sql`SELECT count(*)::int AS n FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'suppliers' AND NOT l.granted`);
+      if (((Array.isArray(res) ? res : (res as { rows: unknown[] }).rows)[0] as { n: number }).n >= rates.length) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    await hold;
+    await holder.$client.end();
+    expect((await edits).every((e) => e.status === 'fulfilled')).toBe(true);
+    const rows = await db.select().from(auditLog).where(eq(auditLog.action, 'supplier.vat_rate_changed'));
+    const [final] = await db.select({ vatRate: suppliers.vatRate }).from(suppliers).where(eq(suppliers.id, A.supplierId));
+    // Walk the chain from the starting value: every row's 'before' is the previous row's 'after'.
+    let cur: string | null = '0.1800';
+    const left = rows.map((r) => ({ before: (r.before as { vatRate: string | null }).vatRate, after: (r.after as { vatRate: string | null }).vatRate }));
+    while (left.length) {
+      const i = left.findIndex((x) => x.before === cur);
+      expect(i, `a change from ${cur} (rows: ${JSON.stringify(left)})`).toBeGreaterThanOrEqual(0);
+      cur = left[i]!.after;
+      left.splice(i, 1);
+    }
+    expect(cur).toBe(final!.vatRate);
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+  });
+
   it('flag off ⇒ NOT_IMPLEMENTED before the gate, even for a manager on ₪5,000+', async () => {
     delete process.env.PAY_RUN_MARK_PAID;
     const item = await invoice('5000.00', 'matched');

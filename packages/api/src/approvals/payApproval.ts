@@ -33,6 +33,7 @@ import {
 import { TRPCError } from '@trpc/server';
 import { appError } from '../errors';
 import { firstVatRate } from '../match/buildMatchInput';
+import { vatRateOf } from '../lib/vat';
 import { scanOwnerReceipt } from '../receiving/matchTriggers';
 import { evaluatePayApproval, resolvePayApprovalThresholds, type PayApprovalDecision } from './engine';
 
@@ -211,9 +212,10 @@ function ocrVatRatio(ocrPayload: unknown): number | null {
 }
 
 /**
- * Σ lines incl. VAT as our own header would compute it (receiving recomputeInvoiceTotals) — but
- * never at a rate below the one printed on the document (review 4: the supplier / PO rate is
- * editable with no invoice trail, so a 0 rate must not lower the raiser under the OCR's own VAT).
+ * Σ lines incl. VAT as our own header would compute it (receiving recomputeInvoiceTotals) — but,
+ * when the OCR read the document's VAT and subtotal, never at a rate below that printed ratio
+ * (review 4: the supplier / PO rate is editable with no invoice trail), capped at the
+ * restaurant's rate (review 5: a misread-high ratio must not pin the invoice to the owner).
  */
 async function linesTotalInclVat(
   db: Database,
@@ -258,8 +260,12 @@ async function linesTotalInclVat(
         .limit(1)
     : [];
   // ONE invoice rate (the engine's rule): PO → supplier → restaurant → default. Never a line's own.
-  // Floored at the OCR's printed VAT ratio, so an untracked rate edit can't lower the raiser.
-  const rate = Math.max(firstVatRate(po?.vatRate ?? null, sup?.vatRate ?? null, restaurantVatRate), ocrVatRatio(inv.ocrPayload) ?? 0);
+  // Floored at the OCR's printed VAT ratio, so an untracked rate edit can't lower the raiser — and
+  // that floor is capped at the restaurant's rate (18% default), so a misread-high VAT or subtotal
+  // left in ocr_payload can't keep the invoice owner-only for good (review 5).
+  const ocrRatio = ocrVatRatio(inv.ocrPayload);
+  const ocrFloor = ocrRatio == null ? 0 : Math.min(ocrRatio, vatRateOf(restaurantVatRate));
+  const rate = Math.max(firstVatRate(po?.vatRate ?? null, sup?.vatRate ?? null, restaurantVatRate), ocrFloor);
   const exclAgorot = Math.round(Number(l.excl) * 100);
   return (exclAgorot + Math.round(exclAgorot * rate)) / 100;
 }
