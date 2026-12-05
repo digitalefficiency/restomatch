@@ -231,7 +231,7 @@ export default async function InvoiceCockpitPage({
                 ) : null}
               </div>
             ) : null}
-            {vatRow && tv ? (
+            {vatRow && vatRow.vatAtRisk !== null && tv ? (
               <div
                 role="note"
                 data-testid="invoice-vat-at-risk"

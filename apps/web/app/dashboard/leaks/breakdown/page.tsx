@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { permanentRedirect } from 'next/navigation';
+import { heroWithMoney } from '@/lib/heroMoney';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { ArrowRight, ExternalLink, FileBarChart, FileCheck2, FileText, Hourglass, Info } from 'lucide-react';
 import { WhyLine, whySegments } from '@/lib/components/flags';
 import { auth } from '@/auth';
@@ -78,7 +79,9 @@ export default async function LeakBreakdownPage({
     caller.owner.viewOptions(),
   ]);
   const proofOn = (await caller.recovery.flags().catch(() => null))?.leakProof ?? false;
-  const hero = summary.current;
+  // H-11: leakBreakdown above is finance-only, so the hero always carries its ₪ here.
+  const hero = heroWithMoney(summary.current);
+  if (!hero) notFound();
   const compact = view.density === 'compact';
 
   const ils = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });

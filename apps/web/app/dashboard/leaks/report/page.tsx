@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { heroWithMoney } from '@/lib/heroMoney';
 import { permanentRedirect } from 'next/navigation';
 import { legacyPeriodRedirect, monthParams } from '../period-url';
 import { ReportExportButtons } from './ExportButtons';
@@ -101,7 +102,7 @@ export default async function LeakReportPage({
         ? Promise.resolve(null)
         : openMonth
           ? // Still running: the same to-date stretch of the comparison period.
-            caller.owner.leakSummary({ view: { period: 'this_month' }, compare: view.compare }).then((s) => s.previous)
+            caller.owner.leakSummary({ view: { period: 'this_month' }, compare: view.compare }).then((s) => (s.previous ? heroWithMoney(s.previous) : null))
           : caller.owner.leakReport({ month: compareMonth }).then((p) => p.hero),
     ]);
     report = r;

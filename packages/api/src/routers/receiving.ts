@@ -494,7 +494,8 @@ export const receivingRouter = router({
          * waiting. null while a run may still land.
          */
         holdReason: 'settled' | 'awaiting_review' | 'claim_in_progress' | null;
-        totalIls: number;
+        /** null for a role without ₪ (G-07 strip; H-11 slice b types it honestly). */
+        totalIls: number | null;
         lines: Array<{
           discrepancyId: string;
           type: string;
@@ -507,7 +508,8 @@ export const receivingRouter = router({
           lineDescriptionEn: string | null;
           expected: number | null;
           actual: number | null;
-          amountIls: number;
+          /** null for a role without ₪ (G-07 strip). */
+          amountIls: number | null;
         }>;
       } = { receiptClosed, ready: false, holdReason: null, totalIls: 0, lines: [] };
 

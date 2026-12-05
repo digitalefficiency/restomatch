@@ -167,7 +167,7 @@ export default async function MonthReportPage({
       prevOffset >= -24 ? caller.owner.leakHero({ monthOffset: prevOffset }).catch(() => null) : Promise.resolve(null),
       needSuppliers ? caller.monthlyReport.breakdown({ month }).catch(() => null) : Promise.resolve(null),
     ]);
-    const delta = deltaOf(data.leakAgorot, prevHero ? toAgorot(prevHero.leakIls) : null);
+    const delta = deltaOf(data.leakAgorot, prevHero && prevHero.leakIls !== null ? toAgorot(prevHero.leakIls) : null);
     const prevName = formatDate(`${previousMonth(month)}-15T12:00:00Z`, locale, { month: 'long' });
     const steps = nextSteps(data.nextActions, { month, thisMonth, suppliers: live?.bySupplier });
     const undecided = data.nextActions.find((a) => a.code === 'decideOpen');
