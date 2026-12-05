@@ -40,7 +40,7 @@ import { featureEnabled } from '../lib/features';
 import { isFeatureOn } from '../lib/featureGate';
 import { computeRecoverySummary } from '../recovery/service';
 import { computeQueueSummary } from './approvals';
-import { computePayRunMonth, computePayRunPayable } from './payRun';
+import { computePayRunMonth, computePayRunPayable, payableOfMonth } from './payRun';
 import { authedProcedure, router } from '../trpc';
 import { hasNoControlChars, NO_CONTROL_CHARS_MESSAGE } from '../lib/text';
 
@@ -577,13 +577,17 @@ export interface BranchApprovals {
 export interface BranchPayRun {
   /** The branch has the pay run off: no numbers (never a fake ₪0). */
   enabled: boolean;
-  /** That branch's own payRun.month totals for the invoice month (month 0 when the window is 'all'). */
-  invoices: number;
-  payIls: number;
-  holdIls: number;
-  claimIls: number;
-  creditIls: number;
-  linkIls: number;
+  /**
+   * That branch's own payRun.month totals for the invoice month — set for a month window
+   * (`monthOffset` 0 | -1), absent under 'all' (the strip never shows them; skipping the month
+   * read halves the per-branch cost, review 4 of #384).
+   */
+  invoices?: number;
+  payIls?: number;
+  holdIls?: number;
+  claimIls?: number;
+  creditIls?: number;
+  linkIls?: number;
   /**
    * What that branch's pay-run PAGE lets you pay, and what it holds (link / count / question /
    * review included) — computePayRunPayable over the SAME window as the page showing the strip
@@ -628,14 +632,16 @@ export function byBranchTotals(rows: ByBranchRow[], kind: ByBranchKind): ByBranc
   const on = oks.filter((r) => r.payRun?.enabled);
   if (on.length === 0) return { approvals: null, payRun: null, partial };
   const t = { invoices: 0, pay: 0, hold: 0, claim: 0, credit: 0, link: 0, payable: 0, payableCount: 0, held: 0, heldCount: 0 };
+  // Month fields only when every summed row carries them (a month window); never a fake ₪0.
+  const month = on.every((r) => r.payRun!.invoices !== undefined);
   for (const r of on) {
     const p = r.payRun!;
-    t.invoices += p.invoices;
-    t.pay += toAg(p.payIls);
-    t.hold += toAg(p.holdIls);
-    t.claim += toAg(p.claimIls);
-    t.credit += toAg(p.creditIls);
-    t.link += toAg(p.linkIls);
+    t.invoices += p.invoices ?? 0;
+    t.pay += toAg(p.payIls ?? 0);
+    t.hold += toAg(p.holdIls ?? 0);
+    t.claim += toAg(p.claimIls ?? 0);
+    t.credit += toAg(p.creditIls ?? 0);
+    t.link += toAg(p.linkIls ?? 0);
     t.payable += toAg(p.payableIls);
     t.payableCount += p.payableCount;
     t.held += toAg(p.heldIls);
@@ -644,12 +650,16 @@ export function byBranchTotals(rows: ByBranchRow[], kind: ByBranchKind): ByBranc
   return {
     approvals: null,
     payRun: {
-      invoices: t.invoices,
-      payIls: t.pay / 100,
-      holdIls: t.hold / 100,
-      claimIls: t.claim / 100,
-      creditIls: t.credit / 100,
-      linkIls: t.link / 100,
+      ...(month
+        ? {
+            invoices: t.invoices,
+            payIls: t.pay / 100,
+            holdIls: t.hold / 100,
+            claimIls: t.claim / 100,
+            creditIls: t.credit / 100,
+            linkIls: t.link / 100,
+          }
+        : {}),
       payableIls: t.payable / 100,
       payableCount: t.payableCount,
       heldIls: t.held / 100,
@@ -785,9 +795,15 @@ export const chainRouter = router({
                 payRun: null,
               };
             }
-            const window = input.monthOffset === 'all' ? undefined : input.monthOffset;
-            const p = await computePayRunMonth(tx, b.restaurantId, window ?? 0, ms.lens);
-            const page = await computePayRunPayable(tx, b.restaurantId, ms.lens, window);
+            // ONE pay-run read per branch (review 4 of #384). All unpaid: the page's figure
+            // only. A month window: the month totals, with payable / held derived from them
+            // (payableOfMonth — the same rule as payRun.list(window).totals).
+            if (input.monthOffset === 'all') {
+              const page = await computePayRunPayable(tx, b.restaurantId, ms.lens);
+              return { status: 'ok', ...base, approvals: null, payRun: { ...page } };
+            }
+            const p = await computePayRunMonth(tx, b.restaurantId, input.monthOffset, ms.lens);
+            const page = payableOfMonth(p);
             return {
               status: 'ok',
               ...base,

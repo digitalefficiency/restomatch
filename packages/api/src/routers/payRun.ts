@@ -459,6 +459,23 @@ export async function computePayRunPayable(
   return { enabled: true, payableIls: ils(a.payable), payableCount, heldIls: ils(a.held), heldCount };
 }
 
+/**
+ * Payable / held from ONE payRun.month result — for readers that already hold the month (chain
+ * strip under a month window, review 4 of #384). The month classifies by the same rule as
+ * holdReasonsOf (pay | claim with no link wait and no VAT at risk), so payable = pay + claim and
+ * held = hold + link. Pinned against payRun.list(window).totals in payrun-month-vat-hold.test.ts.
+ */
+export function payableOfMonth(m: PayRunResult): PayRunPayable {
+  const t = m.totals;
+  return {
+    enabled: m.enabled,
+    payableIls: t.payableIls,
+    payableCount: t.payableCount,
+    heldIls: ils(ag(t.holdIls) + ag(t.linkIls)),
+    heldCount: t.invoices - t.payableCount,
+  };
+}
+
 async function flagOn(db: Database, rid: string): Promise<boolean> {
   const [r] = await db
     .select({ settings: restaurants.settings })
