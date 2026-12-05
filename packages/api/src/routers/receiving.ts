@@ -74,11 +74,24 @@ import { isFeatureOn } from '../lib/featureGate';
 import { dockPriceContext, type DockPriceContextLine } from '../dockPriceContext/service';
 import { readConsolidatedRaw } from '../match/consolidated';
 import { invoiceQuestionCount } from '../catalog/linkQuestions';
+import { notifyBackorderDraft, prepareBackorderDraft } from '../orders/autopilot';
 
-/** A dock price line as priceContext returns it: the prices are null for staff roles (H-11). */
-type DockPriceContextView = Omit<DockPriceContextLine, 'billedUnitPrice' | 'usualUnitPrice'> & {
+/**
+ * A dock price line as priceContext returns it. For a role without ₪ (H-11) the
+ * prices, the % over usual and the invoice count are null; `priceHigher` and
+ * `aboveUsual` stay.
+ */
+type DockPriceContextView = Omit<DockPriceContextLine, 'billedUnitPrice' | 'usualUnitPrice' | 'pctVsUsual' | 'samples'> & {
   billedUnitPrice: number | null;
   usualUnitPrice: number | null;
+  pctVsUsual: number | null;
+  samples: number | null;
+  /**
+   * The billed price is above the usual (p50) price: `pctVsUsual > 0`, computed on
+   * the server so a role without the % still gets the same answer. `priceHigher`
+   * alone is not enough: the matcher also flags against the PO price or the p90.
+   */
+  aboveUsual: boolean;
 };
 
 const DEFAULT_TZ = 'Asia/Jerusalem';
@@ -1780,7 +1793,7 @@ export const receivingRouter = router({
    * List invoices awaiting OCR / human review for the receiving screen.
    */
   pendingInvoices: memberProcedure.query(async ({ ctx }) => {
-    return ctx.db
+    const rows = await ctx.db
       .select({
         id: invoices.id,
         invoiceNumber: invoices.invoiceNumber,
@@ -1805,6 +1818,10 @@ export const receivingRouter = router({
         ),
       )
       .orderBy(desc(invoices.createdAt));
+    // H-11 owner Q2(א), 11.11: the invoice image has ₪ printed on it, so the chef
+    // gets no link to it. The receiver keeps it (he photographed the invoice).
+    if (ctx.session.role !== 'chef') return rows;
+    return rows.map((r) => ({ ...r, rawImageUrl: null }));
   }),
   /**
    * Flag `dockPriceContext`: "your usual price" (90-day p50 from this
@@ -1817,11 +1834,16 @@ export const receivingRouter = router({
     .query(async ({ ctx, input }) => {
       const enabled = await isFeatureOn(ctx.db, ctx.session.restaurantId, 'dockPriceContext');
       if (!enabled || !input.invoiceId) return { enabled, lines: [] as DockPriceContextView[] };
-      const lines: DockPriceContextView[] = await dockPriceContext(ctx.db, ctx.session.restaurantId, input.invoiceId);
-      // H-11 strip (slice c): the receiver keeps the non-₪ signal ("מחיר גבוה
-      // מהרגיל": priceHigher, %, samples), never the prices themselves.
+      const lines: DockPriceContextView[] = (
+        await dockPriceContext(ctx.db, ctx.session.restaurantId, input.invoiceId)
+      ).map((l) => ({ ...l, aboveUsual: l.pctVsUsual > 0 }));
+      // H-11 strip (slice c + owner Q1(ב), 14.11): the receiver keeps only the
+      // yes/no behind "מחיר גבוה מהרגיל" (priceHigher, aboveUsual): no prices, no %, no count.
       if (!seesNoMoney(ctx.session.role)) return { enabled, lines };
-      return { enabled, lines: lines.map((l) => ({ ...l, billedUnitPrice: null, usualUnitPrice: null })) };
+      return {
+        enabled,
+        lines: lines.map((l) => ({ ...l, billedUnitPrice: null, usualUnitPrice: null, pctVsUsual: null, samples: null })),
+      };
     }),
 });
 
@@ -2100,6 +2122,7 @@ async function submitReceiptOnce(
     },
   });
   await rematchAfterCount(db, session.restaurantId, receipt, input.invoiceIds ?? [], wasOpen);
+  if (newStatus === 'partial' && receipt.poId) await backorderAfterPartial(db, session.restaurantId, receipt.id);
   return receipt;
 }
 
@@ -2680,4 +2703,37 @@ async function recomputeAndRematch(
   const totals = owned ? await recomputeInvoiceTotals(ctx.db, ctx.session.restaurantId, inv) : null;
   if (!totals) return { totals: null, rematch: await rematchAfterEdit(ctx, inv.id) };
   return rematchThenSettleHeader(ctx, inv, owned, totals);
+}
+
+/**
+ * W3-09 / AU-11 b: a receipt closed short leaves a backorder draft with the
+ * missing units (never the ones the supplier billed). In its own savepoint:
+ * a failure here is logged and never voids the closed receipt. Nothing is sent
+ * to the supplier; the orderers get a notice with the draft.
+ */
+async function backorderAfterPartial(db: Database, restaurantId: string, grId: string): Promise<void> {
+  try {
+    await db.transaction(async (sp) => {
+      const tx = sp as unknown as Database;
+      const r = await prepareBackorderDraft(tx, { restaurantId, goodsReceiptId: grId, now: new Date() });
+      if (r.status !== 'created') return;
+      const [row] = await tx
+        .select({ fromPoId: goodsReceipts.poId, supplierName: suppliers.name })
+        .from(goodsReceipts)
+        .innerJoin(purchaseOrders, eq(purchaseOrders.id, goodsReceipts.poId))
+        .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
+        .where(and(eq(goodsReceipts.id, grId), eq(goodsReceipts.restaurantId, restaurantId)))
+        .limit(1);
+      if (!row?.fromPoId) return;
+      await notifyBackorderDraft(tx, {
+        restaurantId,
+        draftPoId: r.poId,
+        fromPoId: row.fromPoId,
+        supplierName: row.supplierName,
+        missing: r.lineCount,
+      });
+    });
+  } catch (err) {
+    console.error(`[receiving] backorder draft for gr=${grId} failed — the receipt stands`, err);
+  }
 }
