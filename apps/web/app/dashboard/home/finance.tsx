@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { heroWithMoney } from '@/lib/heroMoney';
 import { ArrowLeft } from 'lucide-react';
 import type { UserRole } from '@restomatch/db';
 import { canSeeRoute } from '@/lib/roles';
@@ -153,10 +154,15 @@ async function Hero(ctx: Ctx) {
   const { role, t, tr, locale } = ctx;
   const canDrill = canSeeRoute(role, '/dashboard/leaks');
   // The home has no view toolbar any more (IA rule 7): the hero is always this month, owner.leakHero.
-  const [{ current, previous }, flags] = await Promise.all([
+  const [pair, flags] = await Promise.all([
     loadHeroPair(JSON.stringify(toViewInput(DEFAULT_VIEW)), 'prev', true),
     loadRecoveryFlags(),
   ]);
+  // H-11: this is the finance home (owner / manager / bookkeeper), so the hero carries its ₪;
+  // a stripped copy renders nothing rather than ₪0.
+  const current = heroWithMoney(pair.current);
+  if (!current) return null;
+  const previous = pair.previous ? heroWithMoney(pair.previous) : null;
   const ils = (v: number) => formatIls(v, { locale });
   const n = (v: number) => formatNumber(v, locale);
   const state = leakHeroState(current);

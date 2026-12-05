@@ -86,9 +86,9 @@ describe('receiving.dockSlip on the demo seed', () => {
       const slip = await caller().receiving.dockSlip({ grId: r.grId!, invoiceId: r.invoiceId! });
       if (!slip.enabled) throw new Error('flag off');
       expect(slip.engine.ready).toBe(true);
-      const agorot = Math.round(slip.engine.totalIls * 100);
+      const agorot = Math.round(slip.engine.totalIls! * 100); // owner caller: ₪ present
       // Σ lines = total, exactly.
-      expect(slip.engine.lines.reduce((s, l) => s + Math.round(l.amountIls * 100), 0)).toBe(agorot);
+      expect(slip.engine.lines.reduce((s, l) => s + Math.round(l.amountIls! * 100), 0)).toBe(agorot);
       const letter = letterByInvoice.get(r.invoiceId!);
       if (letter !== undefined) {
         expect(agorot, `invoice ${r.invoiceId}`).toBe(letter);
