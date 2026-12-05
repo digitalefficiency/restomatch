@@ -27,6 +27,7 @@ import {
   formatIlsAgorot,
   REMATCH_PENDING_KEY,
   pageOnHoldSql,
+  GROUP_TOTAL_TOLERANCE_ILS,
   findingIdentity,
   briefOptionOn,
   matchAlertBrief,
@@ -315,12 +316,20 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
             and m.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = i.id::text) end) as group_now`;
   const groupNowSql =
     builtGroup.length === 0
-      ? sql`${groupNow}, false as group_held`
+      ? sql`${groupNow}, false as group_held, false as group_lines_short`
       : sql`${groupNow},
             exists (select 1 from invoices m
                      where m.restaurant_id = i.restaurant_id
                        and m.id = any(${sql`array[${sql.join(builtGroup.map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`})
-                       and ${pageOnHoldSql('m', sql`array[${sql.join([invoiceId, ...builtGroup].map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`)}) as group_held`;
+                       and ${pageOnHoldSql('m', sql`array[${sql.join([invoiceId, ...builtGroup].map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`)}) as group_held,
+            -- round 16 (#2): the document's lines fall short of the carrier's printed total
+            -- (a line under-read / dropped since the answer): its match would read the
+            -- misread as a TOTAL_MISMATCH leak — wait for a person instead
+            (i.total_excl_vat is not null and
+             (select coalesce(sum(il.line_total), 0) from invoice_lines il join invoices li on li.id = il.invoice_id
+               where li.restaurant_id = i.restaurant_id
+                 and li.id = any(${sql`array[${sql.join([invoiceId, ...builtGroup].map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`}))
+               + ${sql.raw(String(GROUP_TOTAL_TOLERANCE_ILS))} < i.total_excl_vat) as group_lines_short`;
   const persisted = await db.transaction(async (rawTx) => {
     const tx = rawTx as unknown as Database;
     // K: a retake (registerInvoice) may have sent the invoice back to OCR while
@@ -377,6 +386,7 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
       included: boolean;
       group_now: string[];
       group_held: boolean;
+      group_lines_short: boolean;
     }>;
     if (!race || race.status === 'ocr_pending') return 'ocr_pending' as const;
     // G-09 (round 12 #7): "checked together" into another invoice while this job was
@@ -389,6 +399,7 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
     // Round 14 (M3): a page of the document put on hold for a person since the answer
     // (a failed re-read, a supplier mismatch, a link) — its lines wait, the whole match waits.
     if (race.group_held) return 'awaiting_review' as const;
+    if (race.group_lines_short) return 'awaiting_review' as const;
     if ((race.link_held || race.hand_entered) && race.unlinked) return 'awaiting_review' as const;
     if (race.status === 'parsed' && race.question_reason) return 'awaiting_review' as const;
     if (priorRun && !race.has_run) return 'awaiting_review' as const;

@@ -139,6 +139,8 @@ export const en: Shape<typeof he> = {
     reocr_pending: 'The invoice is still being re-read — try again in a minute',
     member_gone: 'One of these invoices no longer exists, so the answer stays',
     numbers_differ: 'These pages print different invoice numbers, fix the number first',
+    carrier_totals_unreconciled: "The invoice you picked doesn't add up (before VAT, VAT and total), fix its totals first",
+    group_lines_short: "The document's lines add up to less than the total it prints, a line is missing or misread, fix the lines first",
     member_on_hold: 'One of these invoices still waits for a review, finish it first',
     carrier_total_short: "The invoice you picked prints less than the document's lines",
     too_large: 'The document would be too large to attach this page',

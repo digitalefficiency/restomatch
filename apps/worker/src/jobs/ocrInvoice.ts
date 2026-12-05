@@ -10,6 +10,7 @@ import {
   scanReceiptToStamp,
   settleDocumentPages,
   multiPageEnabled,
+  REMATCH_PENDING_KEY,
   withScanGrId,
 } from '@restomatch/api';
 import { decideLink, matchProductTopN, MockEmbeddingProvider, type EmbeddingProvider } from '@restomatch/catalog'; // G-08 link
@@ -629,6 +630,23 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
       }
     }
     // end G-09 settle
+
+    // G-09 (round 16, optional b): a page "checked together" into a carrier was read again —
+    // its lines changed, so the CARRIER's document must be matched again, whatever this read
+    // says about review (a page held for review never reaches the match job that would stamp
+    // it). Stamped durably (the sweep retries it; the carrier's re-match waits while the page
+    // is held, then runs); never a carrier signed off or paid, nor one itself included.
+    await db
+      .execute(sql`
+        update invoices c
+           set ocr_payload = jsonb_set(c.ocr_payload, ${`{raw,${REMATCH_PENDING_KEY}}`}::text[], to_jsonb(now()), true), updated_at = now()
+          from invoices m
+         where m.id = ${job.data.invoiceId}::uuid and m.restaurant_id = ${job.data.restaurantId}
+           and (m.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+           and c.id = (m.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId')::uuid and c.restaurant_id = m.restaurant_id
+           and jsonb_typeof(c.ocr_payload -> 'raw') = 'object'
+           and c.status not in ('approved', 'paid') and not coalesce((c.ocr_payload -> 'raw') ? 'paidWith', false)`)
+      .catch((e) => console.warn(`[ocr-invoice] G-09 carrier re-match stamp failed for invoice=${job.data.invoiceId} (its match job stamps it)`, e));
 
     // Chain into the 3-way PO↔invoice match when OCR is confident enough to
     // auto-proceed. Low-confidence (parsed / needs-review) invoices wait for a

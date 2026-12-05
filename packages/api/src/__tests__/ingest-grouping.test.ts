@@ -2955,8 +2955,8 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
   const statusOf = async (invoiceId: string) => (await ownerDb.select().from(invoices).where(eq(invoices.id, invoiceId)))[0]?.status;
   const answer = async (page: string, payable: string, extra: { acceptShortTotal?: boolean; withInvoiceId?: string } = {}) =>
     owner().ingest.resolvePageFlag({ documentId: (await docOf(page)).id, action: 'checked_together', payableInvoiceId: payable, ...extra });
-  const chain = async (tag: string, number: string, n = 2) => {
-    const ids = await pages(n, tag);
+  const chain = async (tag: string, number: string, n = 2, startMin = 0) => {
+    const ids = await pages(n, tag, 1, startMin);
     const p1 = ids[0]!;
     await ocr(p1, { ...ACME, invoiceNumber: number, lines: [{ qty: '1', total: '400.00', desc: 'עגבניות שרי ארגז' }] });
     const [r1] = await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p1, grId: A.grId, overallStatus: 'clean' }).returning();
@@ -3039,17 +3039,31 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
     for (const g of after.excluded) expect(g.invoiceIds).not.toContain(p1);
   });
 
-  it('M5 (a): pages printing two different numbers are refused (numbers_differ); the head page\'s number wins over a carrier re-read', async () => {
+  it('M5 (a): pages printing two different numbers are refused (numbers_differ); the carrier\'s own number (a person\'s correction) wins', async () => {
     const { p1: q1, p2: q2 } = await chain('r15m5n2', 'A-1518');
     await answer(q2, q2);
     await ownerDb.update(invoices).set({ invoiceDate: day }).where(inArray(invoices.id, [q1, q2]));
-    await ownerDb.update(invoices).set({ invoiceNumber: 'A-1518-B' }).where(eq(invoices.id, q2)); // the carrier read again
-    const { rows } = await fetchInvoices(ownerDb, A.restaurantId, ...NOV);
-    expect(rows.find((r) => r.id === q2)!.invoiceNumber).toBe('A-1518');
+    // a continuation carrier prints no number: the file carries page 1's
+    expect((await fetchInvoices(ownerDb, A.restaurantId, ...NOV)).rows.find((r) => r.id === q2)!.invoiceNumber).toBe('A-1518');
+    // round 16 #5: a person corrects the carrier's number — the file carries the correction
+    await ownerDb.update(invoices).set({ invoiceNumber: 'A-1518-C' }).where(eq(invoices.id, q2));
+    expect((await fetchInvoices(ownerDb, A.restaurantId, ...NOV)).rows.find((r) => r.id === q2)!.invoiceNumber).toBe('A-1518-C');
     const { p2 } = await chain('r15m5n', 'A-1517');
     await ownerDb.update(invoices).set({ invoiceNumber: 'B-77' }).where(eq(invoices.id, p2));
     await expect(answer(p2, p2)).rejects.toMatchObject({ message: 'numbers_differ' });
     expect((await rawOf(p2)).carrierOf).toBeUndefined();
+  });
+
+  it('round 16 #4: numbers_differ compares numbers as settle does — spacing, dashes, case and leading zeros are one number', async () => {
+    for (const [k, [a, b]] of ([['B-100', 'B 100'], ['B-200', 'B-0200'], ['INV7781', 'inv7781']] as const).entries()) {
+      const { p1, p2 } = await chain(`r16n4-${k}`, a, 2, 600 + k * 240); // its own arrival window
+      await ownerDb.update(invoices).set({ invoiceNumber: b }).where(eq(invoices.id, p2));
+      await answer(p2, p2);
+      expect((await rawOf(p1)).paidWith).toEqual({ invoiceId: p2 });
+    }
+    const { p2 } = await chain('r16n4-diff', 'B-300', 2, 600 + 3 * 240);
+    await ownerDb.update(invoices).set({ invoiceNumber: 'B-301' }).where(eq(invoices.id, p2));
+    await expect(answer(p2, p2)).rejects.toMatchObject({ message: 'numbers_differ' });
   });
 
   it('M5 (b): a carrier accepted as short of its pages is named in the preview (shortTotal)', async () => {
@@ -3079,7 +3093,73 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
       expect((await ownerDb.select().from(matchRuns).where(eq(matchRuns.invoiceId, p2))).map((r) => r.id)).toEqual([kept!.id]);
     }
   });
+
+  /** Park the carrier 'parsed' with the OCR's own-totals code and its printed totals. */
+  const parkCarrier = async (id: string, t: { excl: string; vat: string; incl: string }, code: string | null) => {
+    await ownerDb
+      .update(invoices)
+      .set({
+        status: 'parsed',
+        totalExclVat: t.excl,
+        vatAmount: t.vat,
+        totalInclVat: t.incl,
+        ocrPayload: sql`jsonb_set(jsonb_set(${invoices.ocrPayload}, '{raw,reviewReasons}', ${JSON.stringify(['checks', 'confidence', 'missing_invoice_number', 'continues_on_another_page', ...(code ? [code] : [])])}::jsonb, true),
+                         '{raw,checks}', ${JSON.stringify({ passed: false, reasons: ['missing_invoice_number', 'continues_on_another_page', ...(code ? [code] : [])], score: 0.5 })}::jsonb, true)`,
+      })
+      .where(eq(invoices.id, id));
+  };
+
+  it('round 16 #1: a payable whose OWN VAT or total is misread is refused (carrier_totals_unreconciled); a clean one is answered', async () => {
+    const { p1: v1, p2: v2 } = await chain('r16n1v', 'A-1611', 2, 1600);
+    await parkCarrier(v2, { excl: '1000.00', vat: '280.00', incl: '1280.00' }, 'vat_mismatch'); // VAT 180 read as 280
+    await expect(answer(v2, v2)).rejects.toMatchObject({ message: 'carrier_totals_unreconciled' });
+    expect((await rawOf(v1)).paidWith).toBeUndefined();
+    const { p2: t2 } = await chain('r16n1t', 'A-1612', 2, 1700);
+    await parkCarrier(t2, { excl: '1000.00', vat: '180.00', incl: '1280.00' }, 'total_mismatch'); // total 1180 read as 1280
+    await expect(answer(t2, t2)).rejects.toMatchObject({ message: 'carrier_totals_unreconciled' });
+    // control: the same page with totals that add up — answered, released to the matcher
+    const { p1: c1, p2: c2 } = await chain('r16n1c', 'A-1613', 2, 1800);
+    await parkCarrier(c2, { excl: '1000.00', vat: '180.00', incl: '1180.00' }, null);
+    await answer(c2, c2);
+    expect((await rawOf(c1)).paidWith).toEqual({ invoiceId: c2 });
+    expect(await statusOf(c2)).toBe('matched');
+  });
+
+  it('round 16 #1: on a page that is NOT the payable, a VAT / total mismatch stays partial (answerable)', async () => {
+    const { p1, p2 } = await chain('r16n1m', 'A-1614', 2, 1900);
+    await parkP1(p1, { reviewReasons: ['checks', 'vat_mismatch', 'total_mismatch'], checks: { passed: false, reasons: ['vat_mismatch', 'total_mismatch'], score: 0.5 }, modelConfidence: 0.95 });
+    await answer(p2, p2);
+    expect((await rawOf(p1)).paidWith).toEqual({ invoiceId: p2 });
+  });
+
+  it('round 16 #2: lines SHORT of the printed total (under-read, dropped line) are refused (group_lines_short); over-read stays carrier_total_short', async () => {
+    const { p1: u1, p2: u2 } = await chain('r16n2u', 'A-1621', 2, 2000);
+    await ownerDb.update(invoiceLines).set({ lineTotal: '500.00', unitPriceBilled: '500.00' }).where(eq(invoiceLines.invoiceId, u2)); // ₪600 read as ₪500
+    await expect(answer(u2, u2)).rejects.toMatchObject({ message: 'group_lines_short' });
+    await expect(answer(u2, u2, { acceptShortTotal: true })).rejects.toMatchObject({ message: 'group_lines_short' });
+    expect((await rawOf(u1)).paidWith).toBeUndefined();
+    const { p1: d1, p2: d2 } = await chain('r16n2d', 'A-1622', 2, 2100);
+    await ownerDb.delete(invoiceLines).where(eq(invoiceLines.invoiceId, d1)); // page 1's line dropped
+    await expect(answer(d2, d2)).rejects.toMatchObject({ message: 'group_lines_short' });
+    const { p2: o2 } = await chain('r16n2o', 'A-1623', 2, 2200);
+    await ownerDb.update(invoiceLines).set({ lineTotal: '700.00', unitPriceBilled: '700.00' }).where(eq(invoiceLines.invoiceId, o2)); // over-read
+    await expect(answer(o2, o2)).rejects.toMatchObject({ message: 'carrier_total_short' });
+  });
+
+  it('round 16 #3: a malformed raw.paidWith is no carrier link — the invoice is exported as itself, and nothing fails', async () => {
+    const [x] = await pages(1, 'r16n3-bad', 1, 2400);
+    await writeOcr(x!, { ...ACME, invoiceNumber: 'A-1631' });
+    await ownerDb
+      .update(invoices)
+      .set({ invoiceDate: day, ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{raw,paidWith}', '{"invoiceId":"not-a-uuid"}'::jsonb, true)` })
+      .where(eq(invoices.id, x!));
+    const { rows } = await fetchInvoices(ownerDb, A.restaurantId, ...NOV);
+    expect(rows.map((r) => r.id)).toContain(x);
+    const preview = await computeExportPreview(ownerDb, A.restaurantId, ...NOV);
+    expect(preview.invoiceCount).toBe(rows.length);
+  });
 });
+
 
 describe('round 15 #5 · the FK-violation test reads a wrapped cause too', () => {
   it('23503 on the error or on its cause; anything else is not', async () => {

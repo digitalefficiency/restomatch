@@ -25,6 +25,21 @@ export const PARTIAL_PAGE_REASONS = [
 
 const PARTIAL = sql.raw(`array[${PARTIAL_PAGE_REASONS.map((r) => `'${r}'`).join(', ')}]`);
 
+/**
+ * G-09 (round 16 #2): the gap allowed between a carrier's printed total before VAT and the
+ * sum of its document's lines, in EITHER direction — the matching engine's own rounding
+ * allowance (₪0.10, engine TOTAL_TOLERANCE_ILS): any larger gap would be saved as a
+ * TOTAL_MISMATCH that is really a misread, never a leak.
+ */
+export const GROUP_TOTAL_TOLERANCE_ILS = 0.1;
+
+/**
+ * G-09 (round 16 #1): the checks that compare ONLY a page's own printed subtotal / VAT /
+ * total with each other. On a page that is not the payable they are partial (its totals
+ * may be the document's or nothing); on the payable they ARE the document's totals.
+ */
+export const OWN_TOTALS_REASONS = ['vat_mismatch', 'total_mismatch'] as const;
+
 /** The OCR's own default review threshold (@restomatch/ocr DEFAULT_REVIEW_THRESHOLD). */
 const DEFAULT_REVIEW_THRESHOLD = 0.85;
 

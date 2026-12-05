@@ -286,5 +286,14 @@ describe('round 12 · checked together, through the worker', () => {
     expect(again.skipped).toBe('awaiting_review');
     expect((await runsOf(p2)).map((r) => r.id)).toEqual([kept!.id]);
   });
+
+  it('round 16 #2: a line under-read since the answer holds the carrier\'s re-match (never a TOTAL_MISMATCH for a misread)', async () => {
+    const { p2, documentId } = await pair('A-1636');
+    await answerDoc(documentId, p2);
+    await db.update(invoiceLines).set({ lineTotal: '500.00', unitPriceBilled: '500.00' }).where(eq(invoiceLines.invoiceId, p2));
+    const out = await matchInvoiceForJob(db, { restaurantId: rid, invoiceId: p2, rematch: true });
+    expect(out.skipped).toBe('awaiting_review');
+    expect(await runsOf(p2)).toHaveLength(0);
+  });
 });
 

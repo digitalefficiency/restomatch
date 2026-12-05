@@ -21,6 +21,8 @@ export const REFUSALS = [
   'member_on_hold',
   'member_gone',
   'numbers_differ',
+  'carrier_totals_unreconciled',
+  'group_lines_short',
 ] as const;
 export type Refusal = (typeof REFUSALS)[number];
 
