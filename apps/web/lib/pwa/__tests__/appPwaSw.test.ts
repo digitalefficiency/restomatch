@@ -5,8 +5,8 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { GET } from '../../../app/receiver-sw.js/route';
 import { POST as receivePost, GET as receiveGet } from '../../../app/dashboard/share/receive/route';
-import { claimSharesFor, readShare, routeShare, shareText, takeShareFiles, isShareId, type CacheLike, type CacheStorageLike } from '../shareInbox';
-import { purgeFieldSnapshot } from '../fieldSnapshot';
+import { claimSharesFor, dropShareOwner, readShare, routeShare, shareText, takeShareFiles, isShareId, type CacheLike, type CacheStorageLike } from '../shareInbox';
+import { purgeFieldSnapshot, purgeSignedOutSnapshot } from '../fieldSnapshot';
 import { MANIFEST_BASE } from '../manifest';
 import { canFollowPath } from '../../nav/visibility';
 import { loginEndsAtMs, SESSION_TTL_LONG_SEC } from '../../sessionLifetime';
@@ -280,6 +280,89 @@ describe('share target in the worker (W3-03b)', () => {
     expect(await readShare('nope')).toBeNull();
     expect(shareText({ title: 'a', text: 'a', url: ' ' })).toBe('a');
     expect(routeShare(null)).toEqual({ kind: 'empty' });
+  });
+});
+
+describe('the login stamp never outlives the login (W3-03b follow-up)', () => {
+  const stampOf = async (w: Awaited<ReturnType<typeof loadWorker>>) => {
+    const r = await (await w.caches.open('rm-share-v1')).match('/__share/owner');
+    return r ? ((await r.json()) as { userId: string; exp: number }) : null;
+  };
+  const html = () => readFileSync(join(__dirname, '../../../public/pwa/offline.html'), 'utf8');
+  const board = async (w: Awaited<ReturnType<typeof loadWorker>>, userId: string) => {
+    const snap = await w.caches.open('rm-receiver-snapshot-v1');
+    await snap.put('/dashboard/receiving', new Response('<html>board</html>'));
+    await snap.put('/dashboard/receiving/__snapshot-owner', new Response(`${userId}:rest-1`));
+  };
+  const launch = (w: Awaited<ReturnType<typeof loadWorker>>) =>
+    w.run('fetch', { request: { url: `${ORIGIN}/dashboard`, method: 'GET', mode: 'navigate' } });
+
+  it('an unknown expiry (a mount outside the dashboard) never pushes this user\'s stamp later', async () => {
+    const w = await loadWorker();
+    const api = w.caches.api as unknown as CacheStorageLike;
+    const loginEnds = Date.now() + 5 * 60_000;
+    await claimSharesFor('user-a', loginEnds, api); // the dashboard: the real login end
+    await claimSharesFor('user-a', null, api); // the signed-in /login screen without it
+    expect((await stampOf(w))?.exp).toBe(loginEnds);
+    await claimSharesFor('user-a', undefined, api);
+    expect((await stampOf(w))?.exp).toBe(loginEnds);
+    // A known, later end (signed in again) does move it.
+    await claimSharesFor('user-a', loginEnds + 3600_000, api);
+    expect((await stampOf(w))?.exp).toBe(loginEnds + 3600_000);
+    // Another user's stamp is never kept: the unknown case starts a short window for the new user.
+    await claimSharesFor('user-b', null, api);
+    const b = await stampOf(w);
+    expect(b?.userId).toBe('user-b');
+    expect(b!.exp).toBeLessThanOrEqual(Date.now() + 24 * 3600_000);
+  });
+
+  it('regression: a signed-in /login visit, then the login lapses → no board offline', async () => {
+    const w = await loadWorker(`${ORIGIN}/dashboard`, async () => Promise.reject(new TypeError('offline')));
+    await (await w.caches.open('rm-receiver-v2')).put('/pwa/offline.html', new Response(html()));
+    const api = w.caches.api as unknown as CacheStorageLike;
+    await board(w, 'user-a');
+    const loginEnds = Date.now() - 1; // A's login (no remember-me) has just run out
+    await claimSharesFor('user-a', loginEnds, api); // A was on the dashboard
+    await claimSharesFor('user-a', null, api); // then on the signed-in /login screen (no loginEndsAt)
+    expect((await stampOf(w))?.exp).toBe(loginEnds);
+    const body = await (await launch(w))!.text();
+    expect(body).toContain('href="/dashboard?source=pwa"');
+    expect(body).not.toContain('/dashboard/receiving');
+  });
+
+  it('the signed-out sign-in screen drops the snapshot and the login stamp, never the parked shares', async () => {
+    const w = await loadWorker(`${ORIGIN}/dashboard`, async () => Promise.reject(new TypeError('offline')));
+    await (await w.caches.open('rm-receiver-v2')).put('/pwa/offline.html', new Response(html()));
+    const api = w.caches.api as unknown as CacheStorageLike;
+    // A remembered login revoked server-side ("sign out everywhere"): the stamp would still be live for weeks.
+    await claimSharesFor('user-a', Date.now() + 20 * 24 * 3600_000, api);
+    await board(w, 'user-a');
+    const form = new FormData();
+    form.set('text', 'נשמר בטלפון');
+    const res = (await w.run('fetch', { request: shareRequest(form) }))!;
+    const id = new URL(res.headers.get('location')!, ORIGIN).searchParams.get('id');
+    expect(await (await launch(w))!.text()).toContain('href="/dashboard/receiving?source=pwa"');
+
+    vi.stubGlobal('caches', w.caches.api);
+    try {
+      await purgeSignedOutSnapshot();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(w.caches.stores.has('rm-receiver-snapshot-v1')).toBe(false);
+    expect(await stampOf(w)).toBeNull();
+    const open = async () => (await w.caches.open('rm-share-v1')) as unknown as CacheLike;
+    expect((await readShare(id, open))?.owner).toBe('user-a'); // still A's, claimed or dropped at the next sign-in
+    const body = await (await launch(w))!.text();
+    expect(body).toContain('href="/dashboard?source=pwa"');
+    expect(body).not.toContain('/dashboard/receiving');
+  });
+
+  it('dropShareOwner never creates the share cache and never throws', async () => {
+    const w = await loadWorker();
+    await dropShareOwner(w.caches.api as unknown as CacheStorageLike);
+    expect(w.caches.stores.has('rm-share-v1')).toBe(false);
+    await dropShareOwner(null);
   });
 });
 

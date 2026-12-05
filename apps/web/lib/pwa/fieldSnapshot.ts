@@ -12,7 +12,7 @@
  * - nothing but same-origin `/dashboard/receiving` GET pages ever goes in.
  */
 
-import { purgeShares } from './shareInbox';
+import { dropShareOwner, purgeShares } from './shareInbox';
 
 export const SNAPSHOT_CACHE = 'rm-receiver-snapshot-v1';
 /** Synthetic entry that names the snapshot's owner (`<userId>:<restaurantId>`). */
@@ -40,6 +40,22 @@ export async function purgeFieldSnapshot(): Promise<void> {
     /* storage blocked */
   }
   await purgeShares();
+}
+
+/**
+ * The server says nobody is signed in (the signed-out sign-in screen, online):
+ * the session ended without our sign-out (it lapsed, or was revoked: "sign out
+ * everywhere", a password change). The snapshot goes, and so does the login
+ * stamp the worker checks before it serves any snapshot offline. Parked shares
+ * stay (each is owner-stamped; the next sign-in claims or drops them).
+ */
+export async function purgeSignedOutSnapshot(): Promise<void> {
+  try {
+    await cachesApi()?.delete(SNAPSHOT_CACHE);
+  } catch {
+    /* storage blocked */
+  }
+  await dropShareOwner();
 }
 
 /**

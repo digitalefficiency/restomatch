@@ -234,3 +234,52 @@ test("the previous user's board never shows offline: lapsed login, no login stam
   }
   await cleanUp(page);
 });
+
+test('a signed-in /login visit never pushes the offline-board gate past the real login end', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/dashboard/settings/notifications');
+  const onDashboard = await loginStamp(page);
+  // The signed-in "continue / switch user" screen mounts the session guard too.
+  await page.goto('/login');
+  await expect(page.locator('form[data-rm-logout]')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const afterLogin = await loginStamp(page);
+  expect(afterLogin.userId).toBe(onDashboard.userId);
+  // Same login, same end: never "now + 24 h".
+  expect(afterLogin.exp).toBe(onDashboard.exp);
+});
+
+test('the signed-out sign-in screen drops a lapsed or revoked session’s board: offline it is never served', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await page.goto('/dashboard/settings/notifications');
+  await registerBoth(page);
+  const me = await loginStamp(page);
+  await putBoard(page, me.userId);
+  // The session ends without our sign-out (lapsed, or "sign out everywhere"): the cookie stops working.
+  const saved = await context.cookies();
+  await context.clearCookies();
+  try {
+    await page.goto('/login');
+    await expect(page.locator('#password')).toBeVisible(); // the signed-out screen
+    await expect
+      .poll(() => page.evaluate(async () => ({
+        snapshot: (await caches.keys()).includes('rm-receiver-snapshot-v1'),
+        stamp: Boolean(await caches.match('/__share/owner', { cacheName: 'rm-share-v1' })),
+      })), { timeout: 30_000 })
+      .toEqual({ snapshot: false, stamp: false });
+    await context.setOffline(true);
+    try {
+      await page.goto('/dashboard?source=pwa');
+      await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' })).toBeVisible();
+      await expect(page.locator('a.retry')).toHaveAttribute('href', '/dashboard?source=pwa');
+      await page.goto('/dashboard/receiving?source=pwa');
+      await expect(page.getByRole('heading', { name: 'לוח הקבלה (שמור)' })).toHaveCount(0);
+    } finally {
+      await context.setOffline(false);
+    }
+  } finally {
+    await context.addCookies(saved);
+  }
+  await page.goto('/dashboard/settings/notifications');
+  await cleanUp(page);
+});

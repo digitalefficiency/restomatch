@@ -154,10 +154,46 @@ export async function purgeShares(api: CacheStorageLike | null = storage()): Pro
 
 const pathOf = (k: Request | string) => new URL(typeof k === 'string' ? k : k.url, 'https://x').pathname;
 
-/** Login end → epoch ms (the owner stamp's `exp`); unknown → one day from now (the short login window). */
-function expMs(expires: string | number | Date | null | undefined): number {
+/** Login end → epoch ms, or undefined when the caller does not know it. */
+function knownExpMs(expires: string | number | Date | null | undefined): number | undefined {
   const t = expires instanceof Date ? expires.getTime() : typeof expires === 'number' ? expires : expires ? Date.parse(expires) : NaN;
-  return Number.isFinite(t) ? t : Date.now() + 24 * 3600 * 1000;
+  return Number.isFinite(t) ? t : undefined;
+}
+
+/** The short login window: the most an unknown expiry may assume, and only when there is no stamp to keep. */
+const UNKNOWN_EXP_MS = 24 * 3600 * 1000;
+
+/**
+ * The owner stamp's `exp`. A known login end (`session.loginEndsAt`) wins. An
+ * unknown one never pushes this user's existing stamp later: it keeps that
+ * stamp's `exp` (a mount that does not know the login end, such as a screen
+ * outside the dashboard, must not keep the offline board alive past the real
+ * login). Only with no stamp of this user does it assume one short window from now.
+ */
+async function stampExp(userId: string, expires: string | number | Date | null | undefined, cache: { match(key: string): Promise<Response | undefined> }): Promise<number> {
+  const known = knownExpMs(expires);
+  if (known !== undefined) return known;
+  const prev = await cache.match(SHARE_OWNER_PATH).catch(() => undefined);
+  const stamp = prev ? ((await prev.json().catch(() => null)) as { userId?: unknown; exp?: unknown } | null) : null;
+  if (stamp && stamp.userId === userId && typeof stamp.exp === 'number' && Number.isFinite(stamp.exp)) {
+    return Math.min(stamp.exp, Date.now() + UNKNOWN_EXP_MS);
+  }
+  return Date.now() + UNKNOWN_EXP_MS;
+}
+
+/**
+ * Signed out (the server rendered the signed-out sign-in screen while online):
+ * nobody's login stamp stays on this phone, so the worker serves no receiving
+ * snapshot offline even if the session ended without our sign-out (lapsed, or
+ * revoked server-side). Parked shares stay: each carries its own owner. Never throws.
+ */
+export async function dropShareOwner(api: CacheStorageLike | null = storage()): Promise<void> {
+  try {
+    if (!api || !(await api.keys()).includes(SHARE_CACHE)) return;
+    await (await api.open(SHARE_CACHE)).delete(SHARE_OWNER_PATH);
+  } catch {
+    /* storage blocked */
+  }
 }
 
 /**
@@ -166,8 +202,9 @@ function expMs(expires: string | number | Date | null | undefined): number {
  * 1. each share stamped with another user is deleted (meta + files);
  * 2. each unstamped share (parked while signed out) is stamped `userId`;
  * 3. `/__share/owner` := {userId, exp} (`exp` = when the login really ends:
- *    `session.loginEndsAt`, not Auth.js's sliding `expires`), so the
- *    worker stamps new shares with this user until the session runs out.
+ *    `session.loginEndsAt`, not Auth.js's sliding `expires`; unknown → this
+ *    user's existing `exp`, never later), so the worker stamps new shares
+ *    with this user until the session runs out.
  * Deletions come first: a failed stamp write never skips the purge. Returns
  * whether it deleted anything. Never throws.
  */
@@ -200,8 +237,9 @@ export async function claimSharesFor(
     /* storage blocked: nothing to read either */
   }
   try {
-    const stamp = JSON.stringify({ userId, exp: expMs(expires) });
-    await (await api.open(SHARE_CACHE)).put(SHARE_OWNER_PATH, new Response(stamp, { headers: { 'content-type': 'application/json' } }));
+    const cache = await api.open(SHARE_CACHE);
+    const stamp = JSON.stringify({ userId, exp: await stampExp(userId, expires, cache) });
+    await cache.put(SHARE_OWNER_PATH, new Response(stamp, { headers: { 'content-type': 'application/json' } }));
   } catch {
     /* the next mount writes it */
   }
