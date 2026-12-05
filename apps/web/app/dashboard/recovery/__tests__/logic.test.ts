@@ -9,6 +9,7 @@ import {
   countdownOf,
   followUps,
   isAwaitingChaseWeb,
+  basisOf,
   isCappedAway,
   funnelOf,
   hamiltonShekels,
@@ -297,5 +298,12 @@ describe('isCappedAway — the web and api twins agree (G-14 Q3 round 7)', () =>
   it.each(CAPPED_AWAY_CASES)('$why → $cappedAway', ({ claim, cappedAway }) => {
     expect(isCappedAway(claim)).toBe(cappedAway);
     expect(isCappedAwayApi(claim)).toBe(cappedAway);
+  });
+});
+
+describe('basisOf — what the tracker headlines when nothing is owed (round 8)', () => {
+  it('a credited capped claim headlines its ₪2 basis, not its ₪8 stored amount; no capped share → stored', () => {
+    expect(basisOf({ amountAgorot: 800, cappedAgorot: 200 })).toBe(200);
+    expect(basisOf({ amountAgorot: 800 })).toBe(800);
   });
 });

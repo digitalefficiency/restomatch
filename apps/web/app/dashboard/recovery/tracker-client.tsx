@@ -21,6 +21,7 @@ import { ClaimPeek } from './claim-peek';
 import { ExportButtons } from './export-buttons';
 import {
   CLOSED,
+  basisOf,
   isCappedAway,
   CONFIRMED_MOVES,
   batchMoves,
@@ -339,12 +340,14 @@ export function TrackerClient({
   const amountCell = (c: Claim) => (
     <>
       {/* R5-4: an open claim the invoice cap left at ₪0 shows ₪0 "of ₪X (cap reached)", never its stored ₪. */}
+      {/* Nothing owed: headline the claim's basis (its capped share, never below what came back —
+          the desk's figure), with "מתוך ₪X" when that differs from the stored amount (round 8, item 3). */}
       <span className="font-semibold tabular-nums text-ink" data-testid={isCappedAway(c) ? 'claim-capped-away' : undefined}>
-        {ils(c.outstandingAgorot > 0 || isCappedAway(c) ? c.outstandingAgorot : c.amountAgorot)}
+        {ils(c.outstandingAgorot > 0 || isCappedAway(c) ? c.outstandingAgorot : basisOf(c))}
       </span>
       {isCappedAway(c) ? (
         <span className="block text-xs text-muted">{t('tracker.cappedAway', { amount: ils(c.amountAgorot) })}</span>
-      ) : c.outstandingAgorot > 0 && c.outstandingAgorot !== c.amountAgorot ? (
+      ) : (c.outstandingAgorot > 0 ? c.outstandingAgorot : basisOf(c)) !== c.amountAgorot ? (
         <span className="block text-xs text-muted">{t('tracker.ofClaimed', { amount: ils(c.amountAgorot) })}</span>
       ) : null}
       {c.creditedAgorot > 0 ? (

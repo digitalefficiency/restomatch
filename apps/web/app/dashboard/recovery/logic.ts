@@ -57,6 +57,11 @@ export function isCappedAway(c: {
   );
 }
 
+/** What a claim stands for on the desk's basis: its capped share, never below what came back (api cappedAgorot). */
+export function basisOf(c: { amountAgorot: number; cappedAgorot?: number }): number {
+  return c.cappedAgorot ?? c.amountAgorot;
+}
+
 /** Moves that need a deliberate confirm (they end the claim): never a deferred one-tap. */
 export const CONFIRMED_MOVES: readonly RecoveryStatus[] = ['written_off', 'recovered'];
 

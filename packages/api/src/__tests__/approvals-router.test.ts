@@ -1024,6 +1024,37 @@ describe('G-14 Q3 round 3: one allocator — live claims first, on every screen'
     expect(payRunStatusOf(await computeInvoiceLeak(db, s.restaurantId, invoiceId)).status).toBe('hold');
   });
 
+  it('round 8 #1: the XLSX export writes every *_ils column as a number with #,##0.00 (a SUM of "still owed" works)', async () => {
+    const { exportRecovery, moneyColumns } = await import('../recovery/export');
+    const ExcelJS = (await import('exceljs')).default;
+    const s = await seed();
+    const { invoiceId, matchRunId } = await run(s, '20.00');
+    const d = await insertD(s, { matchRunId, deltaAmount: '8.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId });
+    await db.insert(recoveryClaims).values({ restaurantId: s.restaurantId, discrepancyId: d.id, invoiceId, amountAgorot: 800, creditedAgorot: 300, status: 'credited' });
+    const out = await exportRecovery(db, s.restaurantId, { format: 'xlsx' });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(out.base64, 'base64') as never);
+    const claims = wb.getWorksheet('claims')!;
+    const head = (claims.getRow(1).values as unknown[]).slice(1).map(String);
+    const money = moneyColumns(head);
+    expect(head.filter((h) => h.endsWith('_ils'))).toEqual(['claimed_ils', 'requested_ils', 'credited_ils', 'outstanding_ils']);
+    expect(money).toHaveLength(4);
+    expect(claims.rowCount).toBeGreaterThan(1);
+    for (let r = 2; r <= claims.rowCount; r += 1) {
+      for (const i of money) {
+        const cell = claims.getRow(r).getCell(i + 1);
+        expect(typeof cell.value, `${head[i]} row ${r}`).toBe('number');
+        expect(cell.numFmt, `${head[i]} row ${r}`).toBe('#,##0.00');
+      }
+    }
+    const row = claims.getRow(2);
+    expect(row.getCell(head.indexOf('outstanding_ils') + 1).value).toBe(5);
+    expect(row.getCell(head.indexOf('credited_ils') + 1).value).toBe(3);
+    // The history sheet's money column is derived the same way.
+    const history = wb.getWorksheet('history')!;
+    expect(moneyColumns((history.getRow(1).values as unknown[]).slice(1).map(String))).toEqual([4]);
+  });
+
   it('the hand-built mirror (lines without a ledger row: a ריכוז proposal) = the SQL allocator when no claim is involved', async () => {
     const { computeInvoiceLeak } = await import('@restomatch/charts');
     const { claimableLines } = await import('../lib/claims');

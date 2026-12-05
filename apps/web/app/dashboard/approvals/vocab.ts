@@ -150,7 +150,10 @@ export function decisionActions(type: string, claimable = true, claimed = false)
     ];
   }
   return [
-    { kind: 'approve', procedure: 'approve', label: 'decision.approve', done: 'decision.approved', withAmount: !claimed },
+    // A claimed row asks nothing new: its own label, no {amount} (round 8, item 2).
+    claimed
+      ? { kind: 'approve', procedure: 'approve', label: 'decision.approveClaimed', done: 'decision.approved', withAmount: false }
+      : { kind: 'approve', procedure: 'approve', label: 'decision.approve', done: 'decision.approved', withAmount: true },
     { kind: 'reject', procedure: 'reject', label: 'decision.reject', done: 'decision.rejected' },
   ];
 }

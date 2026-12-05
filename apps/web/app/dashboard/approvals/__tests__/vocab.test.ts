@@ -348,6 +348,16 @@ describe('G-14 Q3 round 7: a row holding a live claim keeps its real verbs at â‚
   });
   it('a claimed price row approves without a â‚ª (nothing new to claim)', () => {
     const [approve] = decisionActions('PRICE_HIGHER', false, true);
-    expect(approve).toMatchObject({ kind: 'approve', withAmount: false });
+    expect(approve).toMatchObject({ kind: 'approve', withAmount: false, label: 'decision.approveClaimed' });
+  });
+  it('round 8: every label a claimed row can show renders with no raw {placeholder} (he + en)', () => {
+    for (const [locale, t] of [['he', he], ['en', en]] as const) {
+      for (const type of ['PRICE_HIGHER', 'QTY_SHORT', 'QTY_OVER', 'VAT_MISMATCH', 'DUPLICATE_INVOICE']) {
+        for (const a of decisionActions(type, false, true)) {
+          if ('withAmount' in a && a.withAmount) continue; // the {amount} template is filled by the caller
+          expect(t(a.label as never), `${locale} ${type} ${a.kind}`).not.toContain('{');
+        }
+      }
+    }
   });
 });

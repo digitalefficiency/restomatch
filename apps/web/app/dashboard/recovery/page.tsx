@@ -85,7 +85,9 @@ export default async function RecoveryPage({
   };
   // No tab asked: "מעקב" — unless nothing is out with suppliers yet and requests wait to be sent,
   // then "לשליחה" (never land the owner on an empty list while there is something to do).
-  const defaultView: 'send' | 'track' = tabCount.track === 0 && tabCount.send > 0 ? 'send' : 'track';
+  // Capped-away ₪0 rows are tracked but need nothing: they never pull the default away from "to send".
+  const actionableTracked = claims.filter((c) => !['claimed', 'recovered', 'written_off'].includes(c.status) && !isCappedAway(c)).length;
+  const defaultView: 'send' | 'track' = actionableTracked === 0 && tabCount.send > 0 ? 'send' : 'track';
   const view = asked ?? defaultView;
 
   return (
