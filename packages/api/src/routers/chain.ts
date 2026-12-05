@@ -41,6 +41,7 @@ import { isFeatureOn } from '../lib/featureGate';
 import { computeRecoverySummary } from '../recovery/service';
 import { computeQueueSummary } from './approvals';
 import { computePayRunMonth, computePayRunPayable, payableOfMonth } from './payRun';
+import { withJitOff } from '../payRun/jit';
 import { authedProcedure, router } from '../trpc';
 import { hasNoControlChars, NO_CONTROL_CHARS_MESSAGE } from '../lib/text';
 
@@ -798,11 +799,12 @@ export const chainRouter = router({
             // ONE pay-run read per branch (review 4 of #384). All unpaid: the page's figure
             // only. A month window: the month totals, with payable / held derived from them
             // (payableOfMonth — the same rule as payRun.list(window).totals).
+            // JIT off for the read itself (withJitOff: a savepoint inside this branch's transaction).
             if (input.monthOffset === 'all') {
-              const page = await computePayRunPayable(tx, b.restaurantId, ms.lens);
+              const page = await withJitOff(tx, (t) => computePayRunPayable(t, b.restaurantId, ms.lens));
               return { status: 'ok', ...base, approvals: null, payRun: { ...page } };
             }
-            const p = await computePayRunMonth(tx, b.restaurantId, input.monthOffset, ms.lens);
+            const p = await withJitOff(tx, (t) => computePayRunMonth(t, b.restaurantId, input.monthOffset as 0 | -1, ms.lens));
             const page = payableOfMonth(p);
             return {
               status: 'ok',

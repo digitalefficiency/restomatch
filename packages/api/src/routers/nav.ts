@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { sql, withRestaurant } from '@restomatch/db';
 import { isFeatureOn } from '../lib/featureGate';
 import { memberProcedure, router, userScopedProcedure } from '../trpc';
 import { connectionsBadge, foldBadges, linkBadge } from '../tasks/badges';
@@ -10,13 +9,8 @@ import { collectTasks } from '../tasks/collect';
 import { WHERE_IS_KINDS, whereIs } from '../tasks/whereIs';
 import { priceAlertsRouter } from './priceAlerts';
 import { computePayRunPayable } from './payRun';
+import { withJitOff } from '../payRun/jit';
 import { recoveryRouter } from './recovery';
-
-/** First row of a raw `execute()` result (postgres-js array or pg `{ rows }`). */
-function firstRow(res: unknown): Record<string, string> | undefined {
-  const rows = Array.isArray(res) ? res : (res as { rows?: unknown[] }).rows;
-  return rows?.[0] as Record<string, string> | undefined;
-}
 
 /**
  * Navigation helpers (W2-08).
@@ -54,20 +48,13 @@ export const navRouter = router({
     // The pay-run badge shows the ₪ of the page the nav item opens: the full unpaid desk —
     // computePayRunPayable(), the same rule and rows as payRun.list().totals without building
     // the rows (review of #384) — not the home row's month figure. A failed read drops the
-    // badge (never a stale month ₪) and is reported. It runs in a SAVEPOINT (as the old
-    // createCaller path did): a DB-level error (statement timeout, cancel, SQL error) rolls back
-    // only this read, so the other badges and the commit survive (review 4 of #384). JIT is off
-    // for this read only (the full-span breakdown is several seconds slower under JIT on a large
-    // tenant); the previous value is restored before the savepoint is released.
+    // badge (never a stale month ₪) and is reported. withJitOff runs it in a SAVEPOINT (as the
+    // old createCaller path did): a DB-level error (statement timeout, cancel, SQL error) rolls
+    // back only this read, so the other badges and the commit survive (review 4 of #384), and
+    // JIT is off for this read only.
     if (finance && (await isFeatureOn(ctx.db, rid, 'payRun'))) {
       try {
-        const desk = await withRestaurant(ctx.db, rid, async (tx) => {
-          const jit = await tx.execute(sql`select current_setting('jit') as old, set_config('jit', 'off', true)`);
-          const old = firstRow(jit)?.old ?? 'on';
-          const out = await computePayRunPayable(tx, rid, ctx.session.role);
-          await tx.execute(sql`select set_config('jit', ${old}, true)`);
-          return out;
-        });
+        const desk = await withJitOff(ctx.db, (tx) => computePayRunPayable(tx, rid, ctx.session.role));
         const agorot = Math.round(desk.payableIls * 100);
         if (desk.enabled && agorot > 0) {
           badges.payRun = {
