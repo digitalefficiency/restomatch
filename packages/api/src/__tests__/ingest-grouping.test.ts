@@ -2669,7 +2669,8 @@ describe('round 12 · "checked together": the carrier\'s own stamp, an exact und
     const [run] = await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p2, grId: A.grId, overallStatus: 'minor' }).returning();
     const [gap] = await ownerDb
       .insert(discrepancies)
-      .values({ matchRunId: run!.id, restaurantId: A.restaurantId, type: 'PRICE_HIGHER', severity: 'warn', invoiceLineId: line!.id, resolutionStatus: 'accepted' })
+      // a ₪10 gap: the letter asks for the claim's share of it (G-14 Q3 owed cap, from main)
+      .values({ matchRunId: run!.id, restaurantId: A.restaurantId, type: 'PRICE_HIGHER', severity: 'warn', invoiceLineId: line!.id, resolutionStatus: 'accepted', deltaAmount: '10.00' })
       .returning();
     const [carrier] = await ownerDb.select().from(invoices).where(eq(invoices.id, p2));
     const [claim] = await ownerDb
