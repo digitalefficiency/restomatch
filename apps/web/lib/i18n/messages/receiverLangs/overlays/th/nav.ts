@@ -138,6 +138,7 @@ export const nav: Shape<typeof he> = {
     atRisk: '{amount} มีความเสี่ยง',
     owed: '{amount} เครดิตที่ค้างอยู่',
     unchecked: '{amount} ยังไม่ได้ตรวจ',
+    payable: '{amount} พร้อมจ่าย',
     blocking: 'ระงับการชำระเงิน',
   },
   bell: {

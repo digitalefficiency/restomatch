@@ -276,6 +276,7 @@ function NavBadge({ value, dot = false }: { value?: NavBadgeValue; dot?: boolean
     atRisk: (amount) => t('badge.atRisk', { amount }),
     owed: (amount) => t('badge.owed', { amount }),
     unchecked: (amount) => t('badge.unchecked', { amount }),
+    payable: (amount) => t('badge.payable', { amount }),
     blocking: t('badge.blocking'),
   }).replace(/^,\s*/, '');
   if (dot) {
@@ -328,6 +329,7 @@ function BadgeSr({ id, label, value }: { id: string; label: string; value?: NavB
     atRisk: (amount) => t('badge.atRisk', { amount }),
     owed: (amount) => t('badge.owed', { amount }),
     unchecked: (amount) => t('badge.unchecked', { amount }),
+    payable: (amount) => t('badge.payable', { amount }),
     blocking: t('badge.blocking'),
   });
   return (

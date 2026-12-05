@@ -266,7 +266,11 @@ export default async function PayRunPage({
       />
 
       {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). */}
-      <BranchStrip kind="payRun" then="/dashboard/approvals/pay-run" />
+      <BranchStrip
+        kind="payRun"
+        monthOffset={monthOffset}
+        then={monthOffset === undefined ? '/dashboard/approvals/pay-run' : `/dashboard/approvals/pay-run?m=${monthOffset}`}
+      />
 
       {/* All open / this invoice month / last invoice month. */}
       <nav

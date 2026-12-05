@@ -21,9 +21,21 @@ export const payRunMonth = procedureTool<{ previous?: boolean }>({
   toInput: (i) => ({ monthOffset: i.previous ? -1 : 0 }),
   post: (r) => {
     const o = obj(r);
+    const t = obj(o.totals);
     return {
       enabled: o.enabled,
-      totals: o.totals,
+      // Only the figures the facts and the page use (no payIls / claimIls: those are not what
+      // the page lets you pay, and the model must not quote them).
+      totals: {
+        invoices: t.invoices,
+        payableIls: t.payableIls,
+        payableCount: t.payableCount,
+        holdIls: t.holdIls,
+        creditIls: t.creditIls,
+        pendingIls: t.pendingIls,
+        linkIls: t.linkIls,
+        linkCount: t.linkCount,
+      },
       suppliers: arr(o.suppliers)
         .slice(0, 8)
         .map((s) => ({
@@ -43,14 +55,17 @@ export const payRunMonth = procedureTool<{ previous?: boolean }>({
     if (!p.enabled) return ['ריצת התשלומים אינה פעילה במסעדה הזו.'];
     const t = obj(p.totals);
     const month = i?.previous ? 'בחודש שעבר' : 'החודש';
+    const linkCount = Number(t.linkCount) || 0;
+    // ≤ 4 lines: a grounded answer keeps only the first four facts (agent/index.ts).
     const lines = [
       `${count(t.invoices)} חשבוניות ${month}`,
       // Same words and figures as the pay-run page (payRun.list totals for this month).
       `ניתן לשלם: ${money(t.payableIls)}`,
-      `בהמתנה: ${money(t.holdIls)} (בלי חשבוניות שממתינות לקישור להזמנה)`,
+      linkCount > 0
+        ? `בהמתנה: ${money(t.holdIls)} · ועוד ${count(linkCount)} ממתינות לקישור להזמנה: ${money(t.linkIls)}`
+        : `בהמתנה: ${money(t.holdIls)}`,
       `זיכוי לבקש: ${money(t.creditIls)}`,
     ];
-    if ((Number(t.linkCount) || 0) > 0) lines.push(`ממתינות לקישור להזמנה: ${count(t.linkCount)} · ${money(t.linkIls)}`);
     return lines;
   },
 });
