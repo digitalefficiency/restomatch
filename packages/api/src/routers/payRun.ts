@@ -31,7 +31,7 @@ import {
   type DueDateSource,
 } from '../lib/dueDate';
 import { featureEnabled } from '../lib/features';
-import { assertCanApproveForPayment, loadPayApprovalAuditFacts } from '../approvals/payApproval';
+import { assertCanApproveForPayment, loadPayApprovalAuditFacts, loadPayApprovalShared } from '../approvals/payApproval';
 import { appError, resolveAppError } from '../errors';
 import { canActOn } from '../lib/roles';
 import { vatAtRisk } from '../vat/vatAtRisk';
@@ -605,11 +605,20 @@ export async function assertOwnerPayApprovals(
   who: { restaurantId: string; role: UserRole },
   statusById: ReadonlyMap<string, string>,
 ): Promise<void> {
-  // One audit read for the whole batch (review 3 of #380), then the rule per item.
+  // One audit read for the whole batch (review 3 of #380) — after FOR SHARE on the batch's
+  // invoice rows, in this transaction (review 4: no figure edit can land between the facts and
+  // the figures) — and the per-restaurant inputs once; then the rule per item.
   const facts = await loadPayApprovalAuditFacts(db, who.restaurantId, [...statusById.keys()]);
+  const shared = await loadPayApprovalShared(db, who.restaurantId);
   for (const invoiceId of statusById.keys()) {
     try {
-      await assertCanApproveForPayment(db, who, invoiceId, facts.get(invoiceId) ?? { editedByNonOwner: false, untrusted: false, highWater: null });
+      await assertCanApproveForPayment(
+        db,
+        who,
+        invoiceId,
+        facts.get(invoiceId.toLowerCase()) ?? { editedByNonOwner: false, untrusted: false, highWater: null },
+        shared,
+      );
     } catch (e) {
       // The code alone: no amount, threshold or reason travels to a role that may not act.
       if (resolveAppError(e as TRPCError)?.appCode === 'payment.ownerApprovalRequired')

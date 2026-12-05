@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { auditLog, createDb, discrepancies, eq, goodsReceipts, invoiceLines, invoices, matchRuns, memberships, purchaseOrders, restaurants, suppliers, testDbUrl, users, type Database } from '@restomatch/db';
+import { auditLog, createDb, discrepancies, eq, goodsReceipts, invoiceLines, invoices, matchRuns, memberships, purchaseOrders, restaurants, sql, suppliers, testDbUrl, users, type Database } from '@restomatch/db';
 import { appRouter } from '../index';
 import { assertOwnerPayApprovals } from '../routers/payRun';
+import { payApprovalFor } from '../approvals/payApproval';
 import type { AppContext, Session } from '../context';
 import { resetDb, seedPlans, seedTenant, type Tenant } from './fixtures';
 
@@ -318,12 +319,19 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     await expect(markPaid('manager', item, ['possible_duplicate'], mgr)).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
   });
 
-  it("…the owner's own downward correction is trusted (₪9,000 misread → ₪900)", async () => {
+  it("an owner correction is trusted only when no higher figure remains: no OCR total, owner lowers ₪9,000 → ₪900 ⇒ a manager may mark it", async () => {
+    const item = await invoice('9000.00', 'matched');
+    const owner = appRouter.createCaller({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } });
+    await owner.receiving.updateInvoiceHeader({ invoiceId: item.invoiceId, patch: { totalExclVat: 762.71, vatAmount: 137.29, totalInclVat: 900 } });
+    await expect(markPaid('manager', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+  });
+
+  it('…but with a higher OCR total still on the invoice (₪9,000 read, owner corrects to ₪900) it stays owner only — fail closed; the owner can still pay it', async () => {
     const item = await invoice('9000.00', 'matched', A.supplierId, 9000);
     const owner = appRouter.createCaller({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } });
     await owner.receiving.updateInvoiceHeader({ invoiceId: item.invoiceId, patch: { totalExclVat: 762.71, vatAmount: 137.29, totalInclVat: 900 } });
-    await db.update(invoices).set({ ocrPayload: ocrPayload(900) }).where(eq(invoices.id, item.invoiceId));
-    await expect(markPaid('manager', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
+    await expect(markPaid('owner', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
   });
 
   it("Σ lines VAT ignores a line's own rate (the header's rule): exempt supplier ₪4,300 + a 0.18 line ⇒ passes", async () => {
@@ -358,6 +366,82 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     const ms = performance.now() - t0;
     expect(ms).toBeLessThan(15_000);
     void mgr;
+  });
+
+  // ── review 4 of #380 ──
+  it('TOCTOU: a manager edit committed while the 200-item gate runs is seen (FOR SHARE on the batch rows)', async () => {
+    const mgr = await managerUser();
+    const map = new Map<string, string>();
+    for (let i = 0; i < 199; i++) map.set((await invoice((100 + i).toFixed(2), 'matched')).invoiceId, 'matched');
+    const target = await invoice('5900.00', 'matched'); // last in the batch
+    const l = await line(target.invoiceId, '5000.00');
+    map.set(target.invoiceId, 'matched');
+
+    const writerDb = createDb(testDbUrl());
+    let release!: () => void;
+    const go = new Promise<void>((r) => (release = r));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((r) => (locked = r));
+    // The manager's edits (updateInvoiceLine + updateInvoiceHeader), committed only on `go`.
+    const writer = writerDb.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM invoices WHERE id = ${target.invoiceId}::uuid FOR NO KEY UPDATE`);
+      await tx.update(invoiceLines).set({ lineTotal: '100.00', unitPriceBilled: '100.00' }).where(eq(invoiceLines.id, l));
+      await tx.update(invoices).set({ totalInclVat: '118.00' }).where(eq(invoices.id, target.invoiceId));
+      await tx.insert(auditLog).values([
+        { restaurantId: A.restaurantId, userId: mgr, action: 'receiving.invoice_line_updated', entityType: 'invoice_line', entityId: l,
+          before: { invoiceId: target.invoiceId, lineTotal: '5000.00', totals: { totalInclVat: 5900 } },
+          after: { invoiceId: target.invoiceId, lineTotal: '100.00', totals: { totalInclVat: 118 } } },
+        { restaurantId: A.restaurantId, userId: mgr, action: 'receiving.invoice_header_updated', entityType: 'invoice', entityId: target.invoiceId,
+          before: { totalInclVat: '5900.00' }, after: { totalInclVat: '118.00' } },
+      ]);
+      locked();
+      await go;
+    });
+    await isLocked;
+    const gate = db.transaction((tx) =>
+      assertOwnerPayApprovals(tx as unknown as Database, { restaurantId: A.restaurantId, role: 'manager' }, map),
+    );
+    const settled = gate.then(() => 'passed', (e: unknown) => e);
+    // Commit the edit once the gate waits on the row lock (or after 150 ms if it never does).
+    for (let t = 0; t < 30; t++) {
+      const res = await writerDb.execute(sql`SELECT count(*)::int AS n FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'invoices' AND NOT l.granted`);
+      const n = (Array.isArray(res) ? res : (res as { rows: unknown[] }).rows)[0] as { n: number };
+      if (n.n > 0) break;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    release();
+    await writer;
+    await writerDb.$client.end();
+    expect(await settled).toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
+  });
+
+  it('Σ lines are never raised at a rate below the VAT printed on the document (supplier rate edited to 0, no invoice trail)', async () => {
+    const mgr = await managerUser();
+    // OCR misread the total as ₪507.40 but read the VAT ratio (77.40 / 430.00 = 18%); one ₪4,300 line.
+    const item = await invoice('507.40', 'matched');
+    await db
+      .update(invoices)
+      .set({ ocrPayload: { provider: 'reconciled', raw: { reconciled: { totals: { total: 507.4, subtotal: 430, vat: 77.4 } } } } })
+      .where(eq(invoices.id, item.invoiceId));
+    await line(item.invoiceId, '4300.00');
+    await expect(markPaid('manager', item, false, mgr)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    // The manager zeroes the supplier's rate: still owner only, and the change leaves an audit row.
+    await asManager(mgr).suppliers.update({ supplierId: A.supplierId, patch: { vatRate: 0 } });
+    await expect(markPaid('manager', item, false, mgr)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    const trail = await db.select().from(auditLog).where(eq(auditLog.action, 'supplier.vat_rate_changed'));
+    expect(trail).toHaveLength(1);
+    expect(trail[0]).toMatchObject({ userId: mgr, entityId: A.supplierId, after: { vatRate: '0.0000' } });
+  });
+
+  it('an upper-case invoice id still finds its audit facts (uuid, not text)', async () => {
+    const mgr = await managerUser();
+    const item = await invoice('900.00', 'matched', A.supplierId, 900);
+    await audit(mgr, 'receiving.invoice_retaken', item.invoiceId, { status: 'matched' }, { status: 'ocr_pending' });
+    const upper = item.invoiceId.toUpperCase();
+    expect((await payApprovalFor(db, A.restaurantId, upper))?.requiresOwner).toBe(true);
+    await expect(
+      db.transaction((tx) => assertOwnerPayApprovals(tx as unknown as Database, { restaurantId: A.restaurantId, role: 'manager' }, new Map([[upper, 'matched']]))),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   it('flag off ⇒ NOT_IMPLEMENTED before the gate, even for a manager on ₪5,000+', async () => {

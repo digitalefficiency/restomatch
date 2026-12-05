@@ -114,9 +114,19 @@ const finite = (v: unknown): number | null => {
 };
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /**
  * The figure-changing audit facts of a BATCH of invoices: one audit_log read driven by the
  * restaurant (restaurant_at_idx) and one owners read, instead of a scan per invoice (review 3).
+ *
+ * MUST run in the caller's transaction, before that transaction reads the invoices' figures:
+ * it first takes FOR SHARE on the batch's invoice rows (review 4 — TOCTOU). Every figure writer
+ * locks the invoice row (header / line add / delete / retake: FOR NO KEY UPDATE; line update:
+ * the joined invoice row; re-OCR: the lifecycle kernel's FOR UPDATE), so an edit in flight either
+ * commits before this read — its audit row is seen — or waits for the caller's transaction.
+ * Ids match case-insensitively (a z.string().uuid() input may be upper case); the map is keyed
+ * by the lower-case id.
  */
 export async function loadPayApprovalAuditFacts(
   db: Database,
@@ -124,9 +134,16 @@ export async function loadPayApprovalAuditFacts(
   invoiceIds: readonly string[],
 ): Promise<Map<string, PayApprovalAuditFacts>> {
   const out = new Map<string, PayApprovalAuditFacts>();
-  const ids = [...new Set(invoiceIds)];
+  const ids = [...new Set(invoiceIds.map((x) => x.toLowerCase()))].filter((x) => UUID_RE.test(x));
   if (!ids.length) return out;
-  const key = sql`coalesce(a.before ->> 'invoiceId', a.after ->> 'invoiceId', a.entity_id::text)`;
+  await db.execute(sql`
+    SELECT i.id FROM invoices i
+    WHERE i.restaurant_id = ${restaurantId}
+      AND i.id IN (${sql.join(ids.map((x) => sql`${x}::uuid`), sql`, `)})
+    ORDER BY i.id
+    FOR SHARE OF i
+  `);
+  const key = sql`lower(coalesce(a.before ->> 'invoiceId', a.after ->> 'invoiceId', a.entity_id::text))`;
   const res = await db.execute(sql`
     SELECT ${key} AS invoice_id, a.action, a.user_id, a.before, a.after
     FROM audit_log a
@@ -167,11 +184,42 @@ export async function loadPayApprovalAuditFacts(
   return out;
 }
 
-/** Σ lines incl. VAT exactly as our own header would compute it (receiving recomputeInvoiceTotals). */
+/** The per-restaurant inputs of the rule — read ONCE per batch (review 4), not per invoice. */
+export interface PayApprovalShared {
+  thresholds: PayApprovalInputs['thresholds'];
+  restaurantVatRate: string | null;
+}
+
+export async function loadPayApprovalShared(db: Database, restaurantId: string): Promise<PayApprovalShared> {
+  const [r] = await db
+    .select({ settings: restaurants.settings, vatRate: restaurants.vatRate })
+    .from(restaurants)
+    .where(eq(restaurants.id, restaurantId))
+    .limit(1);
+  return {
+    thresholds: resolvePayApprovalThresholds((r?.settings?.approvalThresholds ?? null) as Record<string, unknown> | null),
+    restaurantVatRate: r?.vatRate ?? null,
+  };
+}
+
+/** The VAT ratio the OCR read off the document itself (totals.vat / totals.subtotal), if any. */
+function ocrVatRatio(ocrPayload: unknown): number | null {
+  const t = obj(obj(obj(obj(ocrPayload).raw).reconciled).totals);
+  const vat = typeof t.vat === 'number' ? t.vat : null;
+  const sub = typeof t.subtotal === 'number' ? t.subtotal : null;
+  return vat != null && sub != null && sub > 0 && vat >= 0 ? vat / sub : null;
+}
+
+/**
+ * Σ lines incl. VAT as our own header would compute it (receiving recomputeInvoiceTotals) — but
+ * never at a rate below the one printed on the document (review 4: the supplier / PO rate is
+ * editable with no invoice trail, so a 0 rate must not lower the raiser under the OCR's own VAT).
+ */
 async function linesTotalInclVat(
   db: Database,
   restaurantId: string,
   inv: { id: string; supplierId: string | null; ocrPayload: unknown; source: string | null },
+  restaurantVatRate: string | null,
 ): Promise<number | null> {
   const [l] = (await db
     .select({ excl: sql<string | null>`sum(${invoiceLines.lineTotal})::text`, n: sql<number>`count(*)::int` })
@@ -209,9 +257,9 @@ async function linesTotalInclVat(
         .where(and(eq(suppliers.id, inv.supplierId), eq(suppliers.restaurantId, restaurantId)))
         .limit(1)
     : [];
-  const [rest] = await db.select({ vatRate: restaurants.vatRate }).from(restaurants).where(eq(restaurants.id, restaurantId)).limit(1);
   // ONE invoice rate (the engine's rule): PO → supplier → restaurant → default. Never a line's own.
-  const rate = firstVatRate(po?.vatRate ?? null, sup?.vatRate ?? null, rest?.vatRate ?? null);
+  // Floored at the OCR's printed VAT ratio, so an untracked rate edit can't lower the raiser.
+  const rate = Math.max(firstVatRate(po?.vatRate ?? null, sup?.vatRate ?? null, restaurantVatRate), ocrVatRatio(inv.ocrPayload) ?? 0);
   const exclAgorot = Math.round(Number(l.excl) * 100);
   return (exclAgorot + Math.round(exclAgorot * rate)) / 100;
 }
@@ -222,6 +270,7 @@ export async function loadPayApprovalInputs(
   restaurantId: string,
   invoiceId: string,
   facts?: PayApprovalAuditFacts,
+  shared?: PayApprovalShared,
 ): Promise<PayApprovalInputs | null> {
   const [inv] = await db
     .select({
@@ -238,22 +287,21 @@ export async function loadPayApprovalInputs(
     .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId)))
     .limit(1);
   if (!inv) return null;
-  const f = facts ?? (await loadPayApprovalAuditFacts(db, restaurantId, [invoiceId])).get(invoiceId) ?? NO_FACTS;
-  const [r] = await db
-    .select({ settings: restaurants.settings })
-    .from(restaurants)
-    .where(eq(restaurants.id, restaurantId))
-    .limit(1);
-  const thresholds = resolvePayApprovalThresholds(
-    (r?.settings?.approvalThresholds ?? null) as Record<string, unknown> | null,
-  );
+  // Keyed by the row's own id (never the caller's spelling of it — review 4).
+  const f = facts ?? (await loadPayApprovalAuditFacts(db, restaurantId, [inv.id])).get(inv.id.toLowerCase()) ?? NO_FACTS;
+  const { thresholds, restaurantVatRate } = shared ?? (await loadPayApprovalShared(db, restaurantId));
   // An invoice with no supplier yet has no history: it counts as a new supplier.
   const supplierPriorInvoices = inv.supplierId
     ? await priorPaidInvoices(db, restaurantId, inv.supplierId, invoiceId)
     : 0;
   const header = finite(inv.total);
   const ocr = finite(inv.ocrTotal);
-  const lines = await linesTotalInclVat(db, restaurantId, { id: inv.id, supplierId: inv.supplierId, ocrPayload: inv.ocrPayload, source: inv.source });
+  const lines = await linesTotalInclVat(
+    db,
+    restaurantId,
+    { id: inv.id, supplierId: inv.supplierId, ocrPayload: inv.ocrPayload, source: inv.source },
+    restaurantVatRate,
+  );
   // Known only from a header or the OCR's document total; Σ lines and the audit high-water mark
   // may RAISE the figure, never be its only basis. Non-owner edits never lower it; with no OCR
   // total they are not trusted at all; a non-owner retake / re-read / lowered or removed line
@@ -269,8 +317,9 @@ export async function payApprovalFor(
   restaurantId: string,
   invoiceId: string,
   facts?: PayApprovalAuditFacts,
+  shared?: PayApprovalShared,
 ): Promise<(PayApprovalDecision & { inputs: PayApprovalInputs }) | null> {
-  const inputs = await loadPayApprovalInputs(db, restaurantId, invoiceId, facts);
+  const inputs = await loadPayApprovalInputs(db, restaurantId, invoiceId, facts, shared);
   if (!inputs) return null;
   return {
     // An unknown amount fails closed: compared as +∞, i.e. "over the amount" → owner only.
@@ -295,8 +344,10 @@ export async function assertCanApproveForPayment(
   invoiceId: string,
   /** A batch caller passes the prefetched audit facts (loadPayApprovalAuditFacts) for this invoice. */
   facts?: PayApprovalAuditFacts,
+  /** …and the per-restaurant inputs (loadPayApprovalShared), read once per batch. */
+  shared?: PayApprovalShared,
 ): Promise<PayApprovalDecision> {
-  const decision = await payApprovalFor(db, ctx.restaurantId, invoiceId, facts);
+  const decision = await payApprovalFor(db, ctx.restaurantId, invoiceId, facts, shared);
   if (!decision) throw new TRPCError({ code: 'NOT_FOUND', message: 'invoice not found' });
   if (decision.requiresOwner && ctx.role !== 'owner') {
     throw appError(

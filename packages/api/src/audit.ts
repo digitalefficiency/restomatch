@@ -117,7 +117,9 @@ export type AuditAction =
   | 'contracts.price_set'
   | 'contracts.prices_locked'
   | 'price_alert.dismissed'
-  | 'price_alert.reopened';
+  | 'price_alert.reopened'
+  // Supplier VAT rate (the owner pay-approval raiser reads it — review 4 of #380)
+  | 'supplier.vat_rate_changed';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */
