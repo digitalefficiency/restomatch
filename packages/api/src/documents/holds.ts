@@ -25,6 +25,9 @@ export const PARTIAL_PAGE_REASONS = [
 
 const PARTIAL = sql.raw(`array[${PARTIAL_PAGE_REASONS.map((r) => `'${r}'`).join(', ')}]`);
 
+/** The OCR's own default review threshold (@restomatch/ocr DEFAULT_REVIEW_THRESHOLD). */
+const DEFAULT_REVIEW_THRESHOLD = 0.85;
+
 /**
  * Boolean SQL: invoice `a` (an alias of invoices) is on hold for a person. `group` is a
  * uuid[] SQL expression of the document's invoices (carrier + pages): a duplicate stamp
@@ -36,6 +39,16 @@ const PARTIAL = sql.raw(`array[${PARTIAL_PAGE_REASONS.map((r) => `'${r}'`).join(
  *  - 'parsed' for a review reason beyond the partial-page ones, for a duplicate stamp
  *    naming an invoice OUTSIDE the document, or for no recorded reason at all (unless its
  *    only stamp names a page of the document).
+ *
+ * Round 15 N5 — the OCR pipeline's own summary codes on a real page:
+ *  - 'checks' (any check failed) is partial only when raw.checks.reasons is a non-empty
+ *    list of partial-page codes; an unknown / missing checks list keeps it a hold;
+ *  - 'confidence' is partial only when the checks cap alone pulled the score under the
+ *    threshold: the recorded pre-cap model confidence (raw.modelConfidence) still meets
+ *    the threshold it was judged against (raw.reviewThreshold, else 0.85). A doubtful
+ *    read — or a page read before that was recorded — stays a hold;
+ *  - 'lowLines', 'unlinked' and every other code stay holds;
+ *  - a page still being read (ocr_pending) is a hold: nobody has seen it yet.
  */
 export function pageOnHoldSql(alias: string, group: SQL): SQL {
   const a = sql.raw(alias);
@@ -44,6 +57,13 @@ export function pageOnHoldSql(alias: string, group: SQL): SQL {
   const stampOf = sql`(${a}.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'invoiceId')`;
   const stamped = sql`(${a}.ocr_payload -> 'raw' -> 'duplicateOf') is not null`;
   const stampInGroup = sql`(${stampOf} is not null and ${stampOf} ~* '^[0-9a-f-]{36}$' and ${stampOf}::uuid = any(${group}))`;
+  const checksList = sql`(case when jsonb_typeof(${a}.ocr_payload -> 'raw' -> 'checks' -> 'reasons') = 'array' then ${a}.ocr_payload -> 'raw' -> 'checks' -> 'reasons' end)`;
+  const checksPartial = sql`(coalesce(jsonb_array_length(${checksList}), 0) > 0
+    and not exists (select 1 from jsonb_array_elements_text(${checksList}) c(code) where c.code <> all(${PARTIAL})))`;
+  const num = (key: string) =>
+    sql`(case when jsonb_typeof(${a}.ocr_payload -> 'raw' -> ${sql.raw(`'${key}'`)}) = 'number' then (${a}.ocr_payload -> 'raw' ->> ${sql.raw(`'${key}'`)})::numeric end)`;
+  const confidenceOnlyCapped = sql`(${checksPartial} and ${num('modelConfidence')} is not null
+    and ${num('modelConfidence')} >= coalesce(${num('reviewThreshold')}, ${sql.raw(String(DEFAULT_REVIEW_THRESHOLD))}))`;
   return sql`(
     ((coalesce(${a}.ocr_payload ? 'linkReleasedAt', false)
        or coalesce(${a}.ocr_payload -> 'raw' -> 'reviewReasons', '[]'::jsonb) ?| array['unlinked', 'unlinkedPo']
@@ -51,8 +71,12 @@ export function pageOnHoldSql(alias: string, group: SQL): SQL {
        or coalesce(${a}.ocr_payload -> 'raw' -> 'ocrFailed' = 'true'::jsonb, false))
      and exists (select 1 from invoice_lines hl where hl.invoice_id = ${a}.id and hl.product_id is null
                   and not (coalesce(${a}.ocr_payload -> 'chargeLineIds', '[]'::jsonb) ? hl.id::text)))
+    or ${a}.status = 'ocr_pending'
     or (${a}.status = 'parsed' and (
-          exists (select 1 from jsonb_array_elements_text(${reasons}) r(code) where r.code <> all(${PARTIAL}))
+          exists (select 1 from jsonb_array_elements_text(${reasons}) r(code)
+                   where r.code <> all(${PARTIAL})
+                     and not (r.code = 'checks' and ${checksPartial})
+                     and not (r.code = 'confidence' and ${confidenceOnlyCapped}))
           or (${stamped} and not ${stampInGroup})
           or (jsonb_array_length(${reasons}) = 0 and not (${stamped} and ${stampInGroup}))
         ))

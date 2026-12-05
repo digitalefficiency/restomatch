@@ -23,7 +23,7 @@ import {
 import { queueSql } from '@restomatch/queue';
 import { resolvePageFlag } from '@restomatch/api';
 import { matchInvoiceForJob } from '../jobs/matchInvoice';
-import { runGroupRematchSweep } from '../jobs/ocrSweep';
+import { OCR_SWEEP_BATCH, REMATCH_TRIED_KEY, runGroupRematchSweep } from '../jobs/ocrSweep';
 
 /** One shot, AFTER the job assembled its input and before it persists (the #7 window). */
 const h = vi.hoisted(() => ({ afterBuild: null as null | (() => Promise<void>) }));
@@ -253,4 +253,38 @@ describe('round 12 · checked together, through the worker', () => {
       SELECT payload FROM job_queue WHERE queue = 'match-invoice' AND payload->>'invoiceId' = ${stale}`;
     expect(jobs.map((j) => j.payload.rematch)).toEqual([true]);
   });
+
+  it('round 15 N3: stamps that keep skipping never starve a lost re-match — the sweep takes the least recently tried first', async () => {
+    const now = new Date();
+    const at = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();
+    // a full batch of OLDER stamps (each skipping for a passing reason), then the lost one
+    const old: string[] = [];
+    for (let k = 0; k < OCR_SWEEP_BATCH + 5; k++) {
+      old.push(await invoice({ number: `S-${k}`, status: 'matched', line: '10.00', raw: { groupRematchPending: at(600 - k) } }));
+    }
+    const lost = await invoice({ number: 'S-LOST', status: 'matched', line: '10.00', raw: { groupRematchPending: at(30) } });
+    const first = await runGroupRematchSweep(qsql, now);
+    expect(first).not.toContain(lost);
+    // every pick is stamped as tried
+    expect(typeof (await rawOf(first[0]!))[REMATCH_TRIED_KEY]).toBe('string');
+    // the next sweep (the old ones skipped again, none cleared) reaches the lost one
+    const second = await runGroupRematchSweep(qsql, now);
+    expect(second).toContain(lost);
+    expect(second.filter((id) => first.includes(id))).toEqual([]);
+    await db.execute(sql`update invoices set ocr_payload = jsonb_set(ocr_payload, '{raw}', (ocr_payload -> 'raw') - 'groupRematchPending')
+                          where restaurant_id = ${rid}::uuid and id = any(string_to_array(${[...old, lost].join(',')}, ',')::uuid[])`);
+  });
+
+  it('round 15: an included page REOPENED (read again) after the carrier\'s match holds its re-match — skipped, the earlier run kept', async () => {
+    const { p1, p2, documentId } = await pair('A-1535');
+    await answerDoc(documentId, p2);
+    const first = await matchInvoiceForJob(db, { restaurantId: rid, invoiceId: p2, rematch: true });
+    expect(first.persisted).not.toBeNull();
+    const [kept] = await runsOf(p2);
+    await db.update(invoices).set({ status: 'ocr_pending' }).where(eq(invoices.id, p1));
+    const again = await matchInvoiceForJob(db, { restaurantId: rid, invoiceId: p2, rematch: true });
+    expect(again.skipped).toBe('awaiting_review');
+    expect((await runsOf(p2)).map((r) => r.id)).toEqual([kept!.id]);
+  });
 });
+

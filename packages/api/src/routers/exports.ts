@@ -186,24 +186,18 @@ export async function fetchInvoices(
   const tz = restaurant?.timezone || DEFAULT_EXPORT_TZ;
   const { start: fromDate, end: toDate } = exportPeriodBounds(from, to, tz);
   const notDuplicate = sql`not exists ${unacceptedDuplicate(db, restaurantId)}`;
-  // G-09 (round 14 M5): a page "checked together" into another invoice of the same document
-  // is exported once, AS its carrier — never its own row (the hero, pay run and close count
-  // it there too). A carrier without a number of its own (a continuation) carries the number
-  // its document printed first (its earliest page).
-  const notIncluded = sql`not ${includedInLiveCarrierSql('invoices')}`;
-  const documentNumber = sql<string | null>`coalesce(${invoices.invoiceNumber}, (
-    select m.invoice_number from invoices m
-     where m.restaurant_id = ${invoices.restaurantId} and m.invoice_number is not null
-       and jsonb_typeof(${invoices.ocrPayload} -> 'raw' -> 'carrierOf') = 'array'
-       and m.id = any(array(select jsonb_array_elements_text(${invoices.ocrPayload} -> 'raw' -> 'carrierOf'))::uuid[])
-       and m.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = ${invoices.id}::text
-     order by m.created_at, m.id limit 1))`;
+  // G-09 (round 14 M5 / round 15): a page "checked together" into another invoice of the same
+  // document is exported once, AS its carrier — never its own row; the carrier carries the
+  // document's number and date (documentNumberSql / documentDateSql).
+  const notIncluded = notIncludedSql;
+  const documentNumber = documentNumberSql;
+  const documentDate = documentDateSql;
   const rows = await db
     .select({
       id: invoices.id,
       supplierId: invoices.supplierId,
       invoiceNumber: documentNumber,
-      invoiceDate: invoices.invoiceDate,
+      invoiceDate: documentDate,
       supplierName: suppliers.name,
       supplierBusinessId: suppliers.businessId,
       supplierVatRate: suppliers.vatRate,
@@ -212,6 +206,8 @@ export async function fetchInvoices(
       totalInclVat: invoices.totalInclVat,
       status: invoices.status,
       ocrConfidence: invoices.ocrConfidence,
+      /** G-09: the pages a carrier holds (live members only); null for an ordinary invoice. */
+      carrierOf: sql<string[] | null>`(select array_agg(m.id::text order by m.created_at, m.id) from invoices m where ${carrierMemberSql})`,
     })
     .from(invoices)
     .leftJoin(
@@ -222,13 +218,13 @@ export async function fetchInvoices(
       and(
         eq(invoices.restaurantId, restaurantId),
         inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]),
-        gte(invoices.invoiceDate, fromDate),
-        lte(invoices.invoiceDate, toDate),
+        sql`${documentDate} >= ${fromDate.toISOString()}::timestamptz`,
+        sql`${documentDate} <= ${toDate.toISOString()}::timestamptz`,
         notDuplicate,
         notIncluded,
       ),
     )
-    .orderBy(invoices.invoiceDate);
+    .orderBy(documentDate, invoices.id);
 
   // Checked invoices with no invoice date (OCR missed it) can't be placed in a
   // period, so no export carries them. Count the ones created in this period so
@@ -240,14 +236,45 @@ export async function fetchInvoices(
       and(
         eq(invoices.restaurantId, restaurantId),
         inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]),
-        isNull(invoices.invoiceDate),
+        sql`${documentDate} is null`,
         gte(invoices.createdAt, fromDate),
         lte(invoices.createdAt, toDate),
         notDuplicate,
+        notIncluded,
       ),
     );
   return { rows, tz, undatedCount: Number(undated?.n ?? 0) };
 }
+
+/**
+ * G-09 · the pages a carrier recorded as its document (raw.carrierOf, by id) that still
+ * point back at it (raw.paidWith) — `m` is the member alias, `invoices` the carrier.
+ */
+const carrierMemberSql = sql`(m.restaurant_id = ${invoices.restaurantId}
+       and jsonb_typeof(${invoices.ocrPayload} -> 'raw' -> 'carrierOf') = 'array'
+       and m.id = any(array(select jsonb_array_elements_text(${invoices.ocrPayload} -> 'raw' -> 'carrierOf'))::uuid[])
+       and m.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = ${invoices.id}::text)`;
+
+/** G-09 (round 14 M5): not a page included in a live carrier (exported as that carrier). */
+export const notIncludedSql = sql`not ${includedInLiveCarrierSql('invoices')}`;
+
+/**
+ * G-09 (round 15 M5): the number the document printed — its head page's (the earliest page
+ * of the carrier's group that printed one), else the carrier's own. The answer refuses a
+ * group whose pages print different numbers (numbers_differ), so this never picks between two.
+ */
+export const documentNumberSql = sql<string | null>`coalesce((
+    select m.invoice_number from invoices m where ${carrierMemberSql} and m.invoice_number is not null
+     order by m.created_at, m.id limit 1), ${invoices.invoiceNumber})`;
+
+/**
+ * G-09 (round 15 M5): the document's date — the carrier's own, else its earliest dated page
+ * (a continuation carrier rarely prints a date). Places it in a period, orders the file and
+ * is the date the file carries; an undated carrier with a dated page is never "undated".
+ */
+export const documentDateSql = sql<Date | null>`coalesce(${invoices.invoiceDate}, (
+    select m.invoice_date from invoices m where ${carrierMemberSql} and m.invoice_date is not null
+     order by m.created_at, m.id limit 1))`.mapWith(invoices.invoiceDate);
 
 /**
  * Correlated subquery: the invoice's LATEST match run flagged it

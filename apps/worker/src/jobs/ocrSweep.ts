@@ -308,6 +308,9 @@ export async function runOcrSweep(
   return result;
 }
 
+/** Round 15 (N3): when the sweep last re-enqueued this invoice's group re-match. */
+export const REMATCH_TRIED_KEY = 'groupRematchTriedAt';
+
 /**
  * G-09 (rounds 12/13 #9/#8): a "checked together" re-match whose enqueue was lost — the
  * answer stamped raw.groupRematchPending in its own transaction; the job clears it once a
@@ -320,18 +323,32 @@ export async function runGroupRematchSweep(sql: Sql, now = new Date()): Promise<
   const tenants = await sql<Array<{ id: string }>>`
     SELECT id FROM restaurants WHERE coalesce(settings -> 'features', '{}'::jsonb) ? 'multiPage'`;
   if (tenants.length === 0) return [];
-  // Round 14 (N3/m12): by restaurant (the index — a uuid[], never a ::text cast), oldest stamp
-  // first, and never an invoice whose re-match is skipped for good (signed off, paid, or
-  // itself included elsewhere): a stuck stamp can't starve a genuinely lost re-match.
+  // Round 14 (N3/m12): by restaurant (the index — a uuid[], never a ::text cast), and never an
+  // invoice whose re-match is skipped for good (signed off, paid, or itself included elsewhere).
+  // Round 15 (N3): every pick is stamped (raw.groupRematchTriedAt) and the batch takes the
+  // LEAST RECENTLY TRIED first, a tried one only again after the retry window — so stamps
+  // that skip for a legitimate, passing reason (a held group, an open receipt, a claim in
+  // progress) rotate to the back instead of filling every batch ahead of a lost re-match.
   const pending = await sql<Array<{ id: string; restaurant_id: string }>>`
-    SELECT i.id, i.restaurant_id FROM invoices i
-     WHERE i.restaurant_id = ANY(string_to_array(${tenants.map((t) => t.id).join(',')}, ',')::uuid[])
-       AND (i.ocr_payload -> 'raw') ? ${REMATCH_PENDING_KEY}
-       AND (i.ocr_payload -> 'raw' ->> ${REMATCH_PENDING_KEY})::timestamptz < ${before}
-       AND i.status NOT IN ('approved', 'paid')
-       AND NOT coalesce((i.ocr_payload -> 'raw') ? 'paidWith', false)
-     ORDER BY (i.ocr_payload -> 'raw' ->> ${REMATCH_PENDING_KEY})::timestamptz
-     LIMIT ${OCR_SWEEP_BATCH}`;
+    WITH picked AS (
+      SELECT i.id FROM invoices i
+       WHERE i.restaurant_id = ANY(string_to_array(${tenants.map((t) => t.id).join(',')}, ',')::uuid[])
+         AND (i.ocr_payload -> 'raw') ? ${REMATCH_PENDING_KEY}
+         AND (i.ocr_payload -> 'raw' ->> ${REMATCH_PENDING_KEY})::timestamptz < ${before}
+         AND (NOT ((i.ocr_payload -> 'raw') ? ${REMATCH_TRIED_KEY})
+              OR (i.ocr_payload -> 'raw' ->> ${REMATCH_TRIED_KEY})::timestamptz < ${before})
+         AND i.status NOT IN ('approved', 'paid')
+         AND NOT coalesce((i.ocr_payload -> 'raw') ? 'paidWith', false)
+       ORDER BY greatest((i.ocr_payload -> 'raw' ->> ${REMATCH_PENDING_KEY})::timestamptz,
+                         coalesce((i.ocr_payload -> 'raw' ->> ${REMATCH_TRIED_KEY})::timestamptz, '-infinity'::timestamptz)),
+                i.id
+       LIMIT ${OCR_SWEEP_BATCH}
+       FOR UPDATE OF i SKIP LOCKED)
+    UPDATE invoices u
+       SET ocr_payload = jsonb_set(u.ocr_payload, ${`{raw,${REMATCH_TRIED_KEY}}`}::text[], to_jsonb(${now}::timestamptz), true)
+      FROM picked
+     WHERE u.id = picked.id
+    RETURNING u.id, u.restaurant_id`;
   const requeued: string[] = [];
   for (const inv of pending) {
     const inserted = await insertJob(

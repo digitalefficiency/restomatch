@@ -59,6 +59,14 @@ export function ExportPreview({ from, to }: { from: string; to: string }) {
           </Link>
         </p>
       ) : null}
+      {p.shortTotal && p.shortTotal.count > 0 && p.shortTotal.invoiceIds[0] ? (
+        <p className="mt-3 text-xs text-muted" data-testid="export-preview-short" data-record>
+          {t('preview.shortTotal', { count: n(p.shortTotal.count) })}{' '}
+          <Link href={`/dashboard/invoices/${p.shortTotal.invoiceIds[0]}`} className="text-primary underline-offset-2 hover:underline">
+            {t('preview.fix')}
+          </Link>
+        </p>
+      ) : null}
     </section>
   );
 }

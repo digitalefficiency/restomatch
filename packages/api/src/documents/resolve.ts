@@ -109,6 +109,15 @@ export async function carrierCoverage(
   return new Map(rows.map((r) => [r.id, { ok: r.ok, printed: r.printed === null ? null : Number(r.printed), lines: Number(r.lines) }]));
 }
 
+/**
+ * Round 15 (#5): a foreign-key violation (23503), whether the driver error itself or one a
+ * wrapper (drizzle's query error) carries as its cause — the codebase's rule (contracts.ts).
+ */
+export function isForeignKeyViolation(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === '23503' || e?.cause?.code === '23503';
+}
+
 /** Round 12 (#6): answers and undos of one restaurant run one at a time. */
 async function lockTogether(tx: Database, restaurantId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'g09.checked_together:' + restaurantId}, 0))`);
@@ -351,7 +360,7 @@ export async function resolvePageFlag(
               await (sp as unknown as Database).execute(sql`insert into ${discrepancies} select * from jsonb_populate_record(null::discrepancies, ${row})`);
             });
           } catch (err) {
-            if ((err as { code?: string }).code !== '23503') throw err;
+            if (!isForeignKeyViolation(err)) throw err;
             await tx.execute(sql`insert into ${discrepancies} select * from jsonb_populate_record(null::discrepancies, ${row} || '{"resolved_by": null}'::jsonb)`);
           }
         }
@@ -535,7 +544,7 @@ export async function resolvePageFlag(
       }
       const memberList = sql.join(memberIds.map((id) => sql`${id}::uuid`), sql`, `);
       const rows = (await tx.execute(sql`
-        select i.id::text as id, i.status, i.supplier_id::text as supplier_id,
+        select i.id::text as id, i.status, i.supplier_id::text as supplier_id, i.invoice_number,
                i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' as paid_with,
                (i.ocr_payload -> 'raw' -> 'duplicateOf') is not null as dup_stamp,
                i.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'invoiceId' as dup_of,
@@ -552,6 +561,7 @@ export async function resolvePageFlag(
         id: string;
         status: string;
         supplier_id: string | null;
+        invoice_number: string | null;
         paid_with: string | null;
         dup_stamp: boolean;
         dup_of: string | null;
@@ -582,6 +592,11 @@ export async function resolvePageFlag(
       // the one review this answer itself settles.
       if (rows.some((r) => r.on_hold)) throw new TRPCError({ code: 'CONFLICT', message: 'member_on_hold' });
       if (rows.some((r) => r.status === 'paid' && r.id !== payable)) throw new TRPCError({ code: 'CONFLICT', message: 'already_paid' });
+      // Round 15 (M5 a): one document prints ONE number. Pages that print two different ones
+      // are two documents (or a misread) — never folded together, whose number would the
+      // accounting export book? A person fixes the number first.
+      const numbers = new Set(rows.map((r) => r.invoice_number?.trim()).filter((n): n is string => !!n));
+      if (numbers.size > 1) throw new TRPCError({ code: 'CONFLICT', message: 'numbers_differ' });
       const marked = memberIds.filter((id) => id !== payable);
       const markedList = sql.join(marked.map((id) => sql`${id}::uuid`), sql`, `);
       // Round 12 (#3/#9): the carrier is matched again on the whole document and its undo

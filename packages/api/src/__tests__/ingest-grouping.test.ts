@@ -42,6 +42,7 @@ import { resolvePageFlag, REMATCH_PENDING_KEY } from '../documents/resolve';
 import { rematchHoldReason } from '../receiving/matchTriggers';
 import { buildClaimLetters } from '../recovery/letters';
 import { fetchInvoices } from '../routers/exports';
+import { computeExportPreview } from '../exports/preview';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
 import { toObjectRef } from '../documents/objectRef';
@@ -156,6 +157,8 @@ interface OcrHead {
   totalExclVat?: string;
   /** raw.reviewReasons the read wrote (round 9: reasons can outlive their hold). */
   reviewReasons?: string[];
+  /** Further raw keys the real read writes (checks, modelConfidence, reviewThreshold). */
+  rawExtra?: Record<string, unknown>;
 }
 const ACME: OcrHead = { supplierName: 'תנובה בע"מ', businessId: '51-000123-4', invoiceNumber: 'A-100' };
 const OTHER: OcrHead = { supplierName: 'שטראוס', businessId: '52-999888-7', invoiceNumber: 'S-7' };
@@ -188,6 +191,7 @@ async function writeOcr(invoiceId: string, head: OcrHead): Promise<void> {
         reconciled: { supplier: { name: head.supplierName, businessId: head.businessId }, invoiceNumber: head.invoiceNumber },
         ...(head.duplicateOf ? { duplicateOf: head.duplicateOf } : {}),
         ...(head.reviewReasons ? { reviewReasons: head.reviewReasons } : {}),
+        ...(head.rawExtra ?? {}),
       };
   await ownerDb
     .update(invoices)
@@ -371,7 +375,22 @@ const pages = async (n: number, tag: string, gapMin = 1, startMin = 0) => {
  * per-document checks park it 'parsed' with the page-level reasons — exactly the pages
  * settle asks about.
  */
-const NOHEAD: OcrHead = { invoiceNumber: null, status: 'parsed', reviewReasons: ['missing_invoice_number', 'continues_on_another_page'] };
+/**
+ * A continuation page exactly as the real read stores it (round 15 N5): the pipeline's
+ * summary codes 'checks' (a check failed) and 'confidence' (the checks cap pulled the
+ * score to 0.5) next to the checks' own partial-page codes; the model itself was sure.
+ */
+const NOHEAD: OcrHead = {
+  invoiceNumber: null,
+  status: 'parsed',
+  reviewReasons: ['checks', 'confidence', 'missing_invoice_number', 'continues_on_another_page'],
+  rawExtra: {
+    confidence: 0.5,
+    modelConfidence: 0.95,
+    reviewThreshold: 0.85,
+    checks: { passed: false, reasons: ['missing_invoice_number', 'continues_on_another_page'], issues: [], score: 0.5, vatRateUsed: 0.18 },
+  },
+};
 const linesOf = async (id: string) => ownerDb.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id));
 
 describe('review fixes: false-leak paths (CRITICAL-1/2, HIGH-1)', () => {
@@ -2918,5 +2937,157 @@ describe('round 14 · "checked together": re-read carriers, chains, hand-typed p
     expect(ids).toContain(p2);
     expect(ids).not.toContain(p1);
     expect(rows.rows.find((r) => r.id === p2)!.invoiceNumber).toBe('A-1405X');
+  });
+});
+
+describe('round 15 · "checked together": real OCR summary codes, document date, export groups', () => {
+  beforeEach(() => {
+    matchCalls = [];
+    ocrCalls = [];
+  });
+  const owner = () =>
+    appRouter.createCaller({ db: ownerDb, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } } as AppContext);
+  const docOf = async (invoiceId: string) => (await ownerDb.select().from(ingestDocuments).where(eq(ingestDocuments.invoiceId, invoiceId)))[0]!;
+  const rawOf = async (invoiceId: string) => {
+    const [inv] = await ownerDb.select().from(invoices).where(eq(invoices.id, invoiceId));
+    return ((inv?.ocrPayload as { raw?: Record<string, unknown> } | null)?.raw ?? {}) as Record<string, unknown>;
+  };
+  const statusOf = async (invoiceId: string) => (await ownerDb.select().from(invoices).where(eq(invoices.id, invoiceId)))[0]?.status;
+  const answer = async (page: string, payable: string, extra: { acceptShortTotal?: boolean; withInvoiceId?: string } = {}) =>
+    owner().ingest.resolvePageFlag({ documentId: (await docOf(page)).id, action: 'checked_together', payableInvoiceId: payable, ...extra });
+  const chain = async (tag: string, number: string, n = 2) => {
+    const ids = await pages(n, tag);
+    const p1 = ids[0]!;
+    await ocr(p1, { ...ACME, invoiceNumber: number, lines: [{ qty: '1', total: '400.00', desc: 'עגבניות שרי ארגז' }] });
+    const [r1] = await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p1, grId: A.grId, overallStatus: 'clean' }).returning();
+    for (const [k, id] of ids.slice(1).entries()) {
+      const total = String(400 + 600 * (k + 1));
+      await ocr(id, { ...NOHEAD, lines: [{ qty: '1', total: '600.00', desc: `מלפפונים ארגז ${k}` }], totalExclVat: `${total}.00`, totalInclVat: `${total}.00` });
+    }
+    return { p1, p2: ids[1]!, p3: ids[2] ?? null, r1: r1! };
+  };
+  /** Park page 1 'parsed' with a real read's raw (the NOHEAD shape, overridden). */
+  const parkP1 = async (p1: string, raw: Record<string, unknown>) =>
+    ownerDb
+      .update(invoices)
+      .set({ status: 'parsed', ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{raw}', (${invoices.ocrPayload} -> 'raw') || ${JSON.stringify(raw)}::jsonb, true)` })
+      .where(eq(invoices.id, p1));
+
+  it('N5: a continuation exactly as the real read stores it (checks + confidence capped by the checks) is answerable', async () => {
+    const { p1, p2 } = await chain('r15n5', 'A-1505');
+    expect((await rawOf(p2)).reviewReasons).toEqual(['checks', 'confidence', 'missing_invoice_number', 'continues_on_another_page']);
+    await answer(p2, p2);
+    expect((await rawOf(p1)).paidWith).toEqual({ invoiceId: p2 });
+    expect(await statusOf(p2)).toBe('matched');
+  });
+
+  it('N5: a doubtful read (the model itself under the threshold) stays member_on_hold', async () => {
+    const { p1, p2 } = await chain('r15n5low', 'A-1506');
+    await parkP1(p1, { ...NOHEAD.rawExtra, modelConfidence: 0.6, confidence: 0.5, reviewReasons: ['checks', 'confidence', 'continues_on_another_page'] });
+    await expect(answer(p2, p2)).rejects.toMatchObject({ message: 'member_on_hold' });
+    expect((await rawOf(p1)).paidWith).toBeUndefined();
+  });
+
+  it('N5: no recorded pre-cap confidence, a checks list beyond the partial codes, or "checks" with no list — each stays a hold', async () => {
+    const cases: Array<Record<string, unknown>> = [
+      { reviewReasons: ['checks', 'confidence', 'continues_on_another_page'], modelConfidence: null },
+      { reviewReasons: ['checks'], checks: { passed: false, reasons: ['continues_on_another_page', 'supplier_id_invalid'], score: 0.5 } },
+      { reviewReasons: ['checks', 'continues_on_another_page'], checks: null },
+      { reviewReasons: ['lowLines', 'continues_on_another_page'] },
+    ];
+    for (const [k, raw] of cases.entries()) {
+      const { p1, p2 } = await chain(`r15n5c${k}`, `A-157${k}`);
+      await parkP1(p1, { ...NOHEAD.rawExtra, ...raw });
+      await expect(answer(p2, p2)).rejects.toMatchObject({ message: 'member_on_hold' });
+    }
+  });
+
+  const NOV = ['2026-11-01', '2026-11-30'] as const;
+  const day = new Date('2026-11-10T10:00:00Z');
+
+  it('M5: an UNDATED carrier takes its page 1 date — in the period, in the file at that date, never "undated"', async () => {
+    const { p1, p2 } = await chain('r15m5d', 'A-1515');
+    await answer(p2, p2);
+    await ownerDb.update(invoices).set({ invoiceDate: day }).where(eq(invoices.id, p1));
+    await ownerDb.update(invoices).set({ invoiceDate: null }).where(eq(invoices.id, p2));
+    const { rows, undatedCount } = await fetchInvoices(ownerDb, A.restaurantId, ...NOV);
+    const row = rows.find((r) => r.id === p2);
+    expect(row).toBeDefined();
+    expect((row!.invoiceDate as Date).toISOString()).toBe(day.toISOString());
+    expect(row!.invoiceNumber).toBe('A-1515');
+    expect(rows.map((r) => r.id)).not.toContain(p1);
+    const preview = await computeExportPreview(ownerDb, A.restaurantId, ...NOV);
+    const undated = preview.excluded.find((g) => g.reason === 'undated');
+    expect(undated?.invoiceIds ?? []).not.toContain(p2);
+    expect(undatedCount).toBe(undated?.count ?? 0);
+  });
+
+  it('M5: an included page is in no preview group and no undated count (the file\'s own rule)', async () => {
+    const { p1, p2 } = await chain('r15m5g', 'A-1516');
+    await answer(p2, p2);
+    // both undated, created now (in the current month): only the carrier is "undated"
+    await ownerDb.update(invoices).set({ invoiceDate: null }).where(inArray(invoices.id, [p1, p2]));
+    const now = new Date();
+    const month = [`${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`, `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-28`] as const;
+    const before = await computeExportPreview(ownerDb, A.restaurantId, ...month);
+    const ids = (r: string) => before.excluded.find((g) => g.reason === r)?.invoiceIds ?? [];
+    expect(ids('undated')).toContain(p2);
+    expect(ids('undated')).not.toContain(p1);
+    // the included page parked for review, or stamped a duplicate: still in no group
+    await ownerDb.update(invoices).set({ status: 'parsed' }).where(eq(invoices.id, p1));
+    const after = await computeExportPreview(ownerDb, A.restaurantId, ...month);
+    for (const g of after.excluded) expect(g.invoiceIds).not.toContain(p1);
+  });
+
+  it('M5 (a): pages printing two different numbers are refused (numbers_differ); the head page\'s number wins over a carrier re-read', async () => {
+    const { p1: q1, p2: q2 } = await chain('r15m5n2', 'A-1518');
+    await answer(q2, q2);
+    await ownerDb.update(invoices).set({ invoiceDate: day }).where(inArray(invoices.id, [q1, q2]));
+    await ownerDb.update(invoices).set({ invoiceNumber: 'A-1518-B' }).where(eq(invoices.id, q2)); // the carrier read again
+    const { rows } = await fetchInvoices(ownerDb, A.restaurantId, ...NOV);
+    expect(rows.find((r) => r.id === q2)!.invoiceNumber).toBe('A-1518');
+    const { p2 } = await chain('r15m5n', 'A-1517');
+    await ownerDb.update(invoices).set({ invoiceNumber: 'B-77' }).where(eq(invoices.id, p2));
+    await expect(answer(p2, p2)).rejects.toMatchObject({ message: 'numbers_differ' });
+    expect((await rawOf(p2)).carrierOf).toBeUndefined();
+  });
+
+  it('M5 (b): a carrier accepted as short of its pages is named in the preview (shortTotal)', async () => {
+    const { p1, p2 } = await chain('r15m5s', 'A-1519');
+    await answer(p2, p1, { acceptShortTotal: true }); // page 1 (₪400) carries ₪1,000 of lines
+    await ownerDb.update(invoices).set({ invoiceDate: day, totalExclVat: '400.00', totalInclVat: '472.00' }).where(eq(invoices.id, p1));
+    const preview = await computeExportPreview(ownerDb, A.restaurantId, ...NOV);
+    expect(preview.shortTotal.invoiceIds).toContain(p1);
+    const { p1: f1, p2: f2 } = await chain('r15m5s2', 'A-1520');
+    await answer(f2, f2); // the last page prints the whole document: covered
+    await ownerDb.update(invoices).set({ invoiceDate: day }).where(inArray(invoices.id, [f1, f2]));
+    expect((await computeExportPreview(ownerDb, A.restaurantId, ...NOV)).shortTotal.invoiceIds).not.toContain(f2);
+  });
+
+  it('round 15: a manual re-match of a carrier waits while one of its pages is held (read again, or parked) — the earlier run kept', async () => {
+    const { p1, p2 } = await chain('r15rr', 'A-1525');
+    await answer(p2, p2);
+    const [kept] = await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p2, grId: A.grId, overallStatus: 'clean' }).returning();
+    await ownerDb.update(invoiceLines).set({ productId: A.productId }).where(inArray(invoiceLines.invoiceId, [p1, p2]));
+    for (const status of ['ocr_pending', 'parsed'] as const) {
+      await ownerDb.update(invoices).set({ status }).where(eq(invoices.id, p1));
+      if (status === 'parsed') await parkP1(p1, { reviewReasons: ['supplier_id_mismatch'] });
+      await expect(owner().match.runForInvoice({ invoiceId: p2 })).rejects.toMatchObject({
+        code: 'PRECONDITION_FAILED',
+        cause: { appCode: 'invoice.pageQuestionOpen' },
+      });
+      expect((await ownerDb.select().from(matchRuns).where(eq(matchRuns.invoiceId, p2))).map((r) => r.id)).toEqual([kept!.id]);
+    }
+  });
+});
+
+describe('round 15 #5 · the FK-violation test reads a wrapped cause too', () => {
+  it('23503 on the error or on its cause; anything else is not', async () => {
+    const { isForeignKeyViolation } = await import('../documents/resolve');
+    expect(isForeignKeyViolation({ code: '23503' })).toBe(true);
+    expect(isForeignKeyViolation(Object.assign(new Error('Failed query'), { cause: { code: '23503' } }))).toBe(true);
+    expect(isForeignKeyViolation({ code: '23505' })).toBe(false);
+    expect(isForeignKeyViolation({ cause: { code: '42P01' } })).toBe(false);
+    expect(isForeignKeyViolation(null)).toBe(false);
   });
 });

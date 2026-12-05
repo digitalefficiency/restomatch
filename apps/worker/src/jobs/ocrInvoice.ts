@@ -483,6 +483,15 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
       {
         reconciled: r,
         confidence: result.confidence,
+        // G-09 (round 15 N5): the pre-cap model confidence + the threshold it was judged
+        // against — so a page held only because the checks cap pulled it under the
+        // threshold reads as a partial page, not a doubtful read (documents/holds.ts).
+        ...(typeof (result as { modelConfidence?: unknown }).modelConfidence === 'number'
+          ? { modelConfidence: (result as { modelConfidence: number }).modelConfidence }
+          : {}),
+        ...(typeof (result as { reviewThreshold?: unknown }).reviewThreshold === 'number'
+          ? { reviewThreshold: (result as { reviewThreshold: number }).reviewThreshold }
+          : {}),
         conflicts: result.conflicts,
         needsHumanReview: result.needsHumanReview,
         kind: facts.kind,

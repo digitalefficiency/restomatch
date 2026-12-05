@@ -204,6 +204,14 @@ describe('processOcrInvoice persistence (DB)', () => {
     expect(JSON.stringify(r).split('"עגבניות"').length - 1).toBe(1); // the line text appears once
   });
 
+  it('G-09 round 15 N5: raw keeps the pre-cap model confidence and the threshold it was judged against', async () => {
+    const id = await newInvoice();
+    await run(id);
+    const r = await raw(id);
+    expect(r).toMatchObject({ modelConfidence: expect.any(Number), reviewThreshold: 0.85 });
+    expect(r.confidence as number).toBeLessThanOrEqual(r.modelConfidence as number);
+  });
+
   it('a real consolidated invoice: top-level kind / period / notes, parsed, NO single-PO match; the cross-match proposal is available', async () => {
     h.result = consolidated;
     const id = await newInvoice();
