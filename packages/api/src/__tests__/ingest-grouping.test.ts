@@ -2816,7 +2816,11 @@ describe('round 13 · "checked together": held pages, the own-group stamp, an FK
       const results = await Promise.allSettled([answer(p2, p2, { acceptShortTotal: true }), answer(p3!, p3!, { acceptShortTotal: true })]);
       const errors = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected').map((r) => String((r.reason as Error).message));
       expect(errors.filter((m) => /deadlock/i.test(m))).toEqual([]);
-      expect(errors).toEqual([]);
+      // Round 16 (#2): p3 answered FIRST sees only [p2, p3] — ₪1,200 of lines under its printed
+      // ₪1,600 (page 1 not yet joined): refused (group_lines_short), never a deadlock. Once
+      // p2's answer has joined page 1, the same answer goes through.
+      expect(errors.filter((m) => m !== 'group_lines_short')).toEqual([]);
+      if (results[1]!.status === 'rejected') await answer(p3!, p3!, { acceptShortTotal: true });
       const marks = await Promise.all([p1, p2, p3!].map(async (id) => (await rawOf(id)).paidWith ?? null));
       expect(marks.filter((m) => m === null)).toHaveLength(1);
     }
