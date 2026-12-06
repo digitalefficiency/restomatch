@@ -9,7 +9,7 @@ width and language.
 | Set | Build | Taken |
 | --- | --- | --- |
 | `before/` | main's pay run: `195a2535` (main `45d8ad18` with INV-00 `6a2a2322` merged; the pay-run files are main's) | 06.12.2026, about 12:17 UTC |
-| `after/` | this branch, the commit named in the pull request's "Evidence" | 06.12.2026, see the pull request |
+| `after/` | this branch at `f5b97f26` (main `25424f0a` merged; the lab re-created, migrated and reseeded on it) | 06.12.2026, about 13:56 UTC |
 
 Files: `payrun-<owner|manager|bookkeeper>-he-<1440|390>.png`, the owner in English at both widths
 (`payrun-owner-en-*.png`), the owner at 1280 and 1024 (`payrun-owner-he-1280.png`, `-1024.png`), and the
