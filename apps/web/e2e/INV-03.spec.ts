@@ -176,6 +176,7 @@ function agorotOf(text: string): number {
 
 interface GroupInfo {
   id: string;
+  dot: string;
   count: number;
   sum: number;
   rows: string[];
@@ -190,6 +191,7 @@ async function groupsOf(page: Page): Promise<GroupInfo[]> {
       const decide = g.querySelector<HTMLAnchorElement>('[data-testid="payrun-decide"]');
       return {
         id: g.getAttribute('data-group') ?? '',
+        dot: g.getAttribute('data-dot') ?? '',
         countText: g.querySelector('[data-testid="payrun-group-count"]')?.textContent ?? '0',
         sumText: g.querySelector('[data-testid="payrun-group-sum"]')?.textContent ?? '',
         rows: [...g.querySelectorAll('[data-testid="payrun-invoice"]')].map((r) => r.getAttribute('data-invoice') ?? ''),
@@ -201,6 +203,7 @@ async function groupsOf(page: Page): Promise<GroupInfo[]> {
   );
   return raw.map((g) => ({
     id: g.id,
+    dot: g.dot,
     count: Number(g.countText.replace(/[^\d]/g, '') || '0'),
     sum: g.sumText ? agorotOf(g.sumText) : 0,
     rows: g.rows,
@@ -283,6 +286,24 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   );
   // The carrier itself can be paid.
   await expect(page.locator(`[data-testid="payrun-payable-table"] [data-invoice="${ids.car}"]`)).toHaveCount(1);
+
+  // The dots: a decision group is red or amber by its gaps, the allocation group amber, the link and the last group grey.
+  for (const g of groups) {
+    if (['mine', 'owner', 'manager', 'bookkeeper'].includes(g.id)) expect(['block', 'warn']).toContain(g.dot);
+    else expect(g.dot).toBe(g.id === 'alloc' ? 'warn' : 'neutral');
+  }
+  // "ממתינות לשיוך" offers no decision; every row of "חסר מספר הקצאה" asks the supplier for the number.
+  const link = page.locator('[data-testid="payrun-group"][data-group="link"]');
+  if (await link.count()) await expect(link.locator('[data-testid^="payrun-decide"], [data-testid="payrun-readonly"]')).toHaveCount(0);
+  for (const status of await page.locator('[data-testid="payrun-group"][data-group="alloc"] [data-testid="payrun-status"]').allInnerTexts()) {
+    expect(status).toContain('בקשו את המספר מהספק');
+  }
+  // An included invoice prints no ₪ (its ₪ is its carrier's); a held row's basis is there for a screen reader at a desk.
+  expect(await page.locator(`[data-testid="payrun-included"][data-invoice="${ids.inc}"]`).innerText()).not.toContain('₪');
+  expect(await page.locator('[data-testid="payrun-group"] [data-testid="payrun-invoice"]').first().textContent()).toContain('כולל מע״מ');
+  // Nothing records a payment, so nothing says an invoice was paid (the flag is off); "שולם כפי שחויב" and
+  // "שמשולמת" are a gap's decision and an included invoice's carrier.
+  expect(await page.locator('main').innerText()).not.toMatch(/שולמה|שולמו|כשולם/);
 
   // Decision 6 in words: while a decision group holds an invoice, the sentence sums it ("… מחזיק …").
   const sentence = await page.getByTestId('payrun-sentence').innerText();
@@ -387,6 +408,33 @@ test('owner at 390: 44 px targets, target-size (wcag22aa) and axe clean, with th
   expect(await axeViolations(page)).toEqual([]);
   expect(await axeViolations(page, ['wcag22aa'])).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.context().close();
+});
+
+test('the owner at 1280 and 1024: no horizontal scroll', async ({ browser, baseURL }) => {
+  for (const width of [1280, 1024]) {
+    const { page } = await open(browser, baseURL!, 'owner', 'he', { viewport: { width, height: 900 } });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${width}`).toBeLessThanOrEqual(0);
+    await page.context().close();
+  }
+});
+
+test('the export: the ten columns, one line per held, included and payable invoice', async ({ browser, baseURL }) => {
+  const { page } = await open(browser, baseURL!, 'owner', 'he', DESK);
+  await expect(page.getByTestId('payrun-csv')).toHaveText('ייצוא להנהלת החשבונות');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('payrun-csv').click()]);
+  const text = readFileSync((await download.path())!, 'utf8').replace(/^\uFEFF/, '');
+  const lines = text.split('\r\n');
+  expect(lines[0]).toBe(
+    ['ספק', 'מספר חשבונית', 'תאריך', 'לתשלום עד', 'קבוצה', 'סיבה או הערה', 'סכום החשבונית (כולל מע״מ)', 'פער פתוח, ₪ לפני מע״מ', 'פער פתוח, ₪ כולל מע״מ', 'פער פתוח, ₪ מע״מ']
+      .map((h) => (/[",]/.test(h) ? `"${h.replace(/"/g, '""')}"` : h))
+      .join(','),
+  );
+  const held = await page.locator('[data-testid="payrun-group"] [data-testid="payrun-invoice"]').count();
+  const included = await page.locator('[data-testid="payrun-included"]').count();
+  const payable = await page.locator('[data-testid="payrun-payable-table"] tbody [data-testid="payrun-invoice"]').count();
+  expect(lines.length - 1).toBe(held + included + payable);
+  expect(text).not.toMatch(/[\u200e\u200f\u2066-\u2069]/);
   await page.context().close();
 });
 

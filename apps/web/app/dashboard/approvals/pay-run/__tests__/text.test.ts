@@ -18,6 +18,7 @@ import {
   totalText,
   type Ctx,
 } from '../text';
+import { countWords } from '@/lib/copy/words';
 import { claim, decisionHold, demo, DEMO_NOW, entry, holding, row, TZ } from './fixtures';
 
 const strip = (s: string) => s.replace(/[\u2068\u2069]/g, '').replace(/\u00a0/g, ' ');
@@ -329,12 +330,28 @@ describe('the note of a decided gap on a payable row', () => {
     expect(decidedToday(at('2026-10-25T22:01:00Z'), he)).toBe(false); // 00:01 the next day
   });
 
+  it('a credit on a row whose holding could not be read: the credit words only, with no "when"', () => {
+    expect(strip(noteText({ row: creditRow(3870), decision: null }, he)!)).toBe(`${ilsHe(38.7)} בבקשת זיכוי, לפני מע״מ`);
+  });
+
   it('no decision and no credit, no note', () => {
     expect(noteText({ row: row({ number: 'N-1', total: 1 }), decision: null }, he)).toBeNull();
   });
 });
 
 describe('the credit line', () => {
+  it('its forms stay within two words of each other (W2-16 counts this line whichever form shows)', () => {
+    const line = (credit: Parameters<typeof creditLineAmount>[0]) => `${he.t('desk.credit')}: ${creditLineAmount(credit, he)}`;
+    const zero = countWords(he.t('desk.zeroCredit'));
+    for (const credit of [
+      { agorot: 12000, byBasis: { excl: 12000, incl: 0, vat: 0 } },
+      { agorot: 13700, byBasis: { excl: 12000, incl: 0, vat: 1700 } },
+      { agorot: 13700, byBasis: null },
+    ]) {
+      expect(Math.abs(countWords(line(credit)) - zero)).toBeLessThanOrEqual(2);
+    }
+  });
+
   it('states its basis, a part per basis, or that the bases differ', () => {
     expect(strip(creditLineAmount({ agorot: 12000, byBasis: { excl: 12000, incl: 0, vat: 0 } }, he)!)).toBe(`${ilsHe(120)} לפני מע״מ`);
     expect(strip(creditLineAmount({ agorot: 13700, byBasis: { excl: 12000, incl: 0, vat: 1700 } }, he)!)).toBe(`${ilsHe(120)} לפני מע״מ · ${ilsHe(17)} מע״מ`);
@@ -387,6 +404,10 @@ describe('the export: what the screen shows, with the reason and the basis of ev
     expect(groupFileTitle(m.groups[0]!, 'owner', he)).toBe('מחכות להחלטה של הבעלים');
     expect(groupFileTitle(m.groups[1]!, 'owner', he)).toBe('מחכות להחלטה של הניהול');
     expect(groupFileTitle(m.groups[0]!, 'owner', en)).toBe('Waiting for a decision by the owner');
+    const dup = row({ number: 'DUP-8', total: 500, holds: [{ kind: 'duplicate', ils: 500 }] });
+    const bm = buildPayRun([dup], new Map([[dup.invoiceId, entry(dup, holding({ role: 'bookkeeper', viewer: 'bookkeeper', since: '2026-10-20T08:00:00Z', incl: 50000, kind: 'duplicate' }))]]));
+    expect(groupFileTitle(bm.groups[0]!, 'bookkeeper', en)).toBe('Waiting for a decision by bookkeeping');
+    expect(groupTitle({ ...bm.groups[0]!, count: 3 }, 'bookkeeper', en)).toBe('Waiting for your decision');
   });
 
   it('a payable row: its note, its total, no open gap', () => {
@@ -395,6 +416,27 @@ describe('the export: what the screen shows, with the reason and the basis of ev
     expect(r).toMatchObject({ invoice: 'BR-24121', group: 'ניתן לשלם', total: 596.18, openExcl: '' });
     expect(String(r.reason)).toBe(`${ilsHe(38.7).replace(/\u200f|\u200e/g, '')} בבקשת זיכוי, לפני מע״מ · הוחלט היום`);
     expect(MARKS.test(String(r.reason))).toBe(false);
+  });
+
+  it('an undecided duplicate puts its open ₪ in the "including VAT" column only; a gap on two bases fills both', () => {
+    const dup = row({ number: 'DUP-9', total: 1170, holds: [{ kind: 'duplicate', ils: 1170 }] });
+    const two = row({ number: 'TWO-9', total: 900, holds: [decisionHold(), { kind: 'missing_allocation', vatIls: 61 }] });
+    const mm = buildPayRun(
+      [dup, two],
+      new Map([
+        [dup.invoiceId, entry(dup, holding({ role: 'bookkeeper', viewer: 'owner', since: '2026-10-20T08:00:00Z', incl: 117000, kind: 'duplicate' }))],
+        [two.invoiceId, entry(two, holding({ role: 'owner', viewer: 'owner', since: '2026-10-21T08:00:00Z', excl: 5000, vat: 900 }))],
+      ]),
+    );
+    const csvOf = (n: string) => {
+      const g = mm.groups.find((x) => x.rows.some((r) => r.row.invoiceNumber === n))!;
+      return heldCsvRow(g.rows.find((r) => r.row.invoiceNumber === n)!, g, groupFileTitle(g, 'owner', he), 'ספק', he);
+    };
+    expect(csvOf('DUP-9')).toMatchObject({ openExcl: '', openIncl: 1170, openVat: '' });
+    const t = csvOf('TWO-9');
+    expect(t).toMatchObject({ openExcl: 50, openIncl: '', openVat: 9 });
+    // The second reason is said in the reason cell too.
+    expect(String(t.reason)).toContain('חסר מספר הקצאה');
   });
 
   it('a negative amount stays a number (never a text cell)', () => {

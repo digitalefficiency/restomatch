@@ -39,11 +39,12 @@ export function HeldGroups({
         {groups.map((g) => {
           const title = groupTitle(g, viewer, ctx);
           return (
+            // Not named: seven named sections would be seven region landmarks; the h3 gives the structure.
             <section
               key={g.id}
-              aria-labelledby={`payrun-group-${g.id}`}
               data-testid="payrun-group"
               data-group={g.id}
+              data-dot={g.dot}
               className="rounded-card border border-line-rule bg-surface shadow-e1"
             >
               <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1">

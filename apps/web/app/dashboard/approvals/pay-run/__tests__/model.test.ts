@@ -255,6 +255,21 @@ describe('the cases the mock-up does not draw', () => {
     expect(m.groups[0]!.action).toMatchObject({ kind: 'decide', filled: true });
   });
 
+  it('an owner-led invoice with an unrouted second gap, seen by the manager: the owner\'s group, deciding the gap INV-00 names (decideGapId), filled as the first', () => {
+    const r = row({ number: 'UR-1', total: 640, holds: [decisionHold()] });
+    // INV-00: the leading gap is the owner's; the unrouted one reads as the manager's, so the manager may decide it.
+    const h = { ...holding({ role: 'owner', viewer: 'manager', since: '2026-10-18T08:00:00Z', excl: 2500, count: 2, canAct: true }), mine: false, leadingGapId: 'owner-gap', decideGapId: 'unrouted-gap' };
+    const m = buildPayRun([r], new Map([[r.invoiceId, entry(r, h)]]));
+    expect(m.groups.map((g) => g.id)).toEqual(['owner']);
+    expect(m.groups[0]!.action).toEqual({ kind: 'decide', invoiceId: r.invoiceId, gapId: 'unrouted-gap', filled: true });
+  });
+
+  it('an owner whose only decision group is the manager\'s gets that group\'s "להחלטה" filled', () => {
+    const r = row({ number: 'MO-1', total: 300, holds: [decisionHold()] });
+    const m = buildPayRun([r], new Map([[r.invoiceId, entry(r, holding({ role: 'manager', viewer: 'owner', since: '2026-10-20T08:00:00Z', excl: 900 }))]]));
+    expect(m.groups.map((g) => [g.id, g.action?.kind, g.action?.kind === 'decide' && g.action.filled])).toEqual([['manager', 'decide', true]]);
+  });
+
   it('an invoice with gaps at two roles sits where invoices.holding puts it (its leading role, or the viewer\'s own)', () => {
     const r = row({ number: 'TWO-1', total: 500, holds: [decisionHold()] });
     const forViewer = (viewer: GapRole, role: GapRole, mine: boolean) =>

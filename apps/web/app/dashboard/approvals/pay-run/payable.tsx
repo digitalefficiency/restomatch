@@ -39,7 +39,7 @@ export function PayableTable({
     <>
       {/* Desk (≥1024 px). */}
       <div className="hidden overflow-hidden rounded-card border border-line-rule bg-surface shadow-e1 lg:block">
-        <table className="w-full table-fixed text-cell" data-testid="payrun-payable-table">
+        <table className="w-full table-fixed text-cell" aria-labelledby="payrun-payable-title" data-testid="payrun-payable-table">
           <colgroup>
             <col className="w-12" />
             <col className="w-[22%]" />
