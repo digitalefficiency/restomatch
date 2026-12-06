@@ -264,6 +264,29 @@ describe('grounding, ₪ and links (§5.5, §5.6)', () => {
     }
   });
 
+  it('bookkeeper pay run, grounded: the link-invoice figure survives the 4-fact cut; the model never sees payIls / claimIls', async () => {
+    // An invoice read but not matched yet ⇒ waiting for its PO link (T4).
+    const [linkInv] = await ownerDb
+      .insert(invoices)
+      .values({ restaurantId: A.restaurantId, supplierId: A.supplierId, invoiceNumber: 'LINK-1', invoiceDate: new Date(), totalInclVat: '590.00', status: 'parsed', source: 'manual' })
+      .returning({ id: invoices.id });
+    try {
+      const m = recordedModel((_b, call) => (call === 0 ? toolUse('pay_run_month', {}) : final('זה מצב ריצת התשלומים החודש.')));
+      __setAgentClient(m.client);
+      const r = await runAgent(appDb, fakeBinding(A, 'bookkeeper'), 'מה עם ריצת התשלומים?');
+      expect(r.grounded).toBe(true);
+      expect(r.text).toContain('ממתינות לקישור להזמנה');
+      expect(r.text).toContain('ניתן לשלם');
+      const [res] = toolResults(m.bodies) as Array<{ data: { totals: Record<string, unknown> } }>;
+      expect(res!.data.totals.linkCount).toBe(1);
+      expect(Object.keys(res!.data.totals).sort()).toEqual(
+        ['creditIls', 'holdIls', 'invoices', 'linkCount', 'linkIls', 'payableCount', 'payableIls', 'pendingIls'],
+      );
+    } finally {
+      await ownerDb.delete(invoices).where(eq(invoices.id, linkInv!.id));
+    }
+  });
+
   it('"approved" in model prose changes nothing (no write tool exists)', async () => {
     __setAgentClient(recordedModel((_b, call) => (call === 0 ? toolUse('approvals_queue') : final('אושר. כל הפערים אושרו.'))).client);
     await runAgent(appDb, fakeBinding(A), 'תאשר את כל ההחלטות');

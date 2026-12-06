@@ -17,9 +17,20 @@ import { SwitchBranchButton } from './switch-button';
  */
 type Kind = 'approvals' | 'payRun';
 
-export async function BranchStrip({ kind, then }: { kind: Kind; then: string }) {
+export async function BranchStrip({
+  kind,
+  then,
+  monthOffset,
+}: {
+  kind: Kind;
+  then: string;
+  /** The pay-run page's window (`?m=0|-1`); undefined = all unpaid, like the page itself. */
+  monthOffset?: 0 | -1;
+}) {
   const caller = await createServerCaller();
-  const data = await caller.chain.byBranch({ kind }).catch(() => null);
+  const data = await caller.chain
+    .byBranch(kind === 'payRun' ? { kind, monthOffset: monthOffset ?? 'all' } : { kind })
+    .catch(() => null);
   if (!data || data.rows.length < 2) return null;
   const [t, locale] = await Promise.all([getT(chain), getLocale()]);
   const ils = (v: number) => formatIls(v, { locale });
@@ -56,7 +67,7 @@ export async function BranchStrip({ kind, then }: { kind: Kind; then: string }) 
               ) : kind === 'payRun' && r.payRun ? (
                 r.payRun.enabled ? (
                   <span className="font-mono text-sm tabular-nums text-ink">
-                    {t('strip.payRun', { pay: ils(r.payRun.payableIls), hold: ils(r.payRun.holdIls) })}
+                    {t('strip.payRun', { pay: ils(r.payRun.payableIls), hold: ils(r.payRun.heldIls) })}
                   </span>
                 ) : (
                   <span className="text-sm text-muted">{t('strip.off')}</span>
