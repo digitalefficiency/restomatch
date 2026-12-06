@@ -1000,6 +1000,43 @@ describe('approve the whole invoice (§5.8)', () => {
   });
 });
 
+// ── INV-04 slice 6 · a gap passed on ───────────────────────────────────────────────────────────────────────────
+describe('INV-04 slice 6 · a gap passed on: by whom and when, the note for the owner', () => {
+  const passedOn = row({
+    ...BASE,
+    requiredRole: 'owner',
+    waitingOn: 'owner',
+    routing: 'owner',
+    resolutionStatus: 'escalated',
+    message: 'הספק התקשר, נא להחליט',
+    passedOn: { byRole: 'manager', at: new Date('2026-10-22T07:05:00.000Z'), waitedDays: 2, carried: false },
+  });
+
+  it('every viewer reads "הועבר לבעלים · ניהול · {date · time}" in the restaurant\'s zone', () => {
+    expect(text(byTestId(panel(ctl(passedOn)), 'desk-passed-on'))).toBe('הועבר לבעלים · ניהול · 22.10.2026 · 10:05');
+    const forManager = panel(ctl({ ...passedOn, canAct: false }), { viewerRole: 'manager' });
+    expect(text(byTestId(forManager, 'desk-passed-on'))).toBe('הועבר לבעלים · ניהול · 22.10.2026 · 10:05');
+    // Carried through a re-match: the role alone.
+    const carried = { ...passedOn, passedOn: { byRole: 'manager' as const, at: null, waitedDays: null, carried: true } };
+    expect(text(byTestId(panel(ctl(carried)), 'desk-passed-on'))).toBe('הועבר לבעלים · ניהול');
+  });
+
+  it('the owner reads the note ("ההערה לבעלים: …"); the manager who passed it does not, and reads the sentence instead of buttons', () => {
+    expect(text(byTestId(panel(ctl(passedOn)), 'desk-passed-on-note'))).toBe('ההערה לבעלים: הספק התקשר, נא להחליט');
+    const forManager = panel(ctl({ ...passedOn, canAct: false }), { viewerRole: 'manager' });
+    expect(byTestId(forManager, 'desk-passed-on-note')).toBe('');
+    expect(text(byTestId(bar(ctl({ ...passedOn, canAct: false }), { viewerRole: 'manager' }), 'gap-readonly'))).toBe(
+      'ההחלטה אצל הבעלים, ואין צורך בפעולה מצדכם.',
+    );
+  });
+
+  it('no line for a gap that was never passed on, or one with no role recorded', () => {
+    expect(byTestId(panel(ctl(BASE)), 'desk-passed-on')).toBe('');
+    const noRole = { ...passedOn, passedOn: { byRole: null, at: null, waitedDays: null, carried: false } };
+    expect(byTestId(panel(ctl(noRole)), 'desk-passed-on')).toBe('');
+  });
+});
+
 // ── INV-04 slice 5 · the row: the days it has waited, and why ─────────────────────────────────────────────────────
 describe('INV-04 slice 5 · a queue row: its days and its why line', () => {
   const rowHtml = (r: QueueItem, locale: 'he' | 'en' = 'he') =>

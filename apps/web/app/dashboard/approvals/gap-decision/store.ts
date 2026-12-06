@@ -153,6 +153,7 @@ const SETTLING: ReadonlySet<DeskAction['type']> = new Set<DeskAction['type']>([
   'elsewhere/hide',
   'ask/close',
   'escalate/close',
+  'pass/keep',
 ]);
 
 /** After the undo's cap (or a failed undo's text time) the store ends it by itself, when no undo message did: a little

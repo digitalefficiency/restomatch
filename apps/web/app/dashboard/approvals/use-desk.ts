@@ -8,7 +8,7 @@ import { approvals } from '@/lib/i18n/messages/approvals';
 import { singleKeysEnabled } from '@/lib/prefs';
 import { useTableUrlState } from '@/lib/components/table/useTableUrlState';
 import { batchBasisBlock, decisionBlockOf, remainingAfter } from './desk-facts';
-import { groupsOf, nextAfterDecision, orderedRows, serverOpenTotal } from './desk-groups';
+import { gapRoleOf, groupsOf, nextAfterDecision, orderedRows, serverOpenTotal } from './desk-groups';
 import {
   BATCH_KEY,
   PAGE,
@@ -172,6 +172,8 @@ export function useDesk(input: DeskControllerInput): DeskController {
   const batchAttempt = useRef<{ key: string; id: string } | null>(null);
   /** Counts announcements: one built later (when the next page lands) never replaces a newer one. */
   const announceSeq = useRef(0);
+  /** INV-04 slice 6: the gaps passed on here and kept as rows (their undo reads them again). */
+  const keptPassOns = useRef(new Set<string>());
   /** A read-only refusal's sentence, set a moment after the announcer is emptied (refuse()). */
   const refuseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -262,6 +264,8 @@ export function useDesk(input: DeskControllerInput): DeskController {
       pending.current.delete(d.id);
       // The owner on another role's gap: the first sentence ends with "החלטתם במקום …" (never on a pass-on).
       const inPlace = procedure === 'escalate' ? null : inPlaceEnding(d, viewerRole, locale);
+      // INV-04 slice 6: a gap passed on stays a row, the owner's now, read-only to the role that passed it.
+      if (procedure === 'escalate') void keepPassedOn(d);
       const remaining = remainingAfter(ctx?.countBefore ?? 0);
       const page = ctx?.nextPage ?? null;
       if (page) {
@@ -430,6 +434,9 @@ export function useDesk(input: DeskControllerInput): DeskController {
       onUndone: ({ ids }) => {
         const first = ids[0];
         if (!first) return;
+        // A pass-on undone: the server put the gap back where it was; read it again (it was kept as the owner's row).
+        const passed = ids.filter((id) => keptPassOns.current.delete(id));
+        if (passed.length > 0) void rereadRows(passed);
         writeSel(first);
         setFocus({ to: 'row', id: first });
         announce(t('undo.undone'));
@@ -604,6 +611,36 @@ export function useDesk(input: DeskControllerInput): DeskController {
   /** Another loaded gap is still open (the others' gaps, which the viewer may only read, among them). */
   function othersOpen(decidedId: string): boolean {
     return liveRows(stateRef.current).some((x) => x.id !== decidedId);
+  }
+
+  /** The server's rows of these gaps' invoices (one read per invoice), or none when it does not answer. */
+  async function serverRowsOf(ids: readonly string[]): Promise<QueueItem[]> {
+    const invoiceIds = [
+      ...new Set(ids.map((id) => stateRef.current.items.find((x) => x.id === id)?.invoiceId).filter((x): x is string => !!x)),
+    ];
+    if (invoiceIds.length === 0) return [];
+    try {
+      const rows = await utils.approvals.myQueue.fetch({ limit: PAGE, invoiceIds, scope: 'all' }, { staleTime: 0 });
+      return rows.filter((r) => ids.includes(r.id));
+    } catch {
+      return [];
+    }
+  }
+
+  /** INV-04 slice 6: the gap passed on, as the server now has it (the owner's, `passedOn`, the note); with no answer,
+   *  the facts the pass-on set. */
+  async function keepPassedOn(d: QueueItem): Promise<void> {
+    const [row] = await serverRowsOf([d.id]);
+    const st = stateRef.current;
+    if (!st.done.has(d.id) && !st.hidden.has(d.id)) return; // undone meanwhile: the row is back as it was
+    keptPassOns.current.add(d.id);
+    dispatch({ type: 'pass/keep', id: d.id, row: row ?? passedOnFacts(d, viewerRole) });
+  }
+
+  /** A pass-on undone: the server's rows again (routing, `canAct`, no `passedOn`). */
+  async function rereadRows(ids: readonly string[]): Promise<void> {
+    const rows = await serverRowsOf(ids);
+    if (rows.length > 0) dispatch({ type: 'rows/put', rows, release: true });
   }
 
   /* ───────────────────────── the bar's actions ───────────────────────── */
@@ -787,6 +824,21 @@ export function useDesk(input: DeskControllerInput): DeskController {
     focusHeading,
     refuse,
     consumeFocus: () => setFocus(null),
+  };
+}
+
+/** A passed-on gap's facts when the server's row did not come: the owner's now, read-only to anyone else. */
+function passedOnFacts(d: QueueItem, viewerRole: string | null): QueueItem {
+  const now = new Date();
+  return {
+    ...d,
+    requiredRole: 'owner',
+    waitingOn: 'owner',
+    routing: 'owner',
+    resolutionStatus: 'escalated',
+    canAct: viewerRole === 'owner',
+    since: now,
+    passedOn: { byRole: gapRoleOf(viewerRole), at: now, waitedDays: null, carried: false },
   };
 }
 

@@ -16,7 +16,8 @@ import { formatDay } from '@/lib/components/money/format';
 import { MatchTable, type MatchCellView } from '@/lib/components/desk/MatchTable';
 import { CalcCard, FactCard } from './calc-line';
 import { blockText } from './gap-decision/words';
-import { gapLine, gapOfQueueRow, mayDecideTooText, waitDays, waitText } from '@/lib/invoices/words';
+import { gapLine, gapOfQueueRow, mayDecideTooText, roleWord, waitDays, waitText } from '@/lib/invoices/words';
+import { ddmmyyyyHHmm } from '@/lib/invoices/state';
 import { gapRoleOf } from './desk-groups';
 import { GapClaimNote } from './gap-decision/views';
 import { DecisionBar, GroupApprove, claimNoteShown } from './decision-bar';
@@ -148,6 +149,7 @@ export function EvidencePanel({
           >
             <EvidenceTitle g={g} />
             <WhoLine g={g} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
+            <PassedOnLines g={g} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
             <Proof g={g} doc={doc} mode={mode} compact={compact} />
             <ClaimNote g={g} />
             <div data-pane="document">
@@ -325,6 +327,49 @@ function WhoLine({
         </span>
       ) : null}
     </p>
+  );
+}
+
+/**
+ * INV-04 slice 6 (SPEC §5.3): a gap passed on says by which role and when ("הועבר לבעלים · ניהול · 03.12.2026 · 14:05";
+ * the role alone when the time is not known), for every viewer: the bookkeeper's pass-on has no phrase of its own
+ * (SPEC §8.18). The owner reads the note that came with it ("ההערה לבעלים: …", the note isolated).
+ */
+function PassedOnLines({
+  g,
+  viewerRole,
+  open,
+  timeZone,
+}: {
+  g: QueueItem;
+  viewerRole: string | null;
+  open: boolean;
+  timeZone: string;
+}) {
+  const t = useT(approvals);
+  const locale = useLocale();
+  const p = g.passedOn;
+  if (!open || !p || !p.byRole) return null;
+  const result = t('decision.escalated');
+  const role = roleWord(p.byRole, 'bare', locale);
+  const line = p.at
+    ? t('desk.passedOn.line', { result, role, when: ddmmyyyyHHmm(p.at, locale, timeZone) })
+    : t('desk.passedOn.lineNoTime', { result, role });
+  const note = viewerRole === 'owner' && g.message ? g.message : null;
+  return (
+    <>
+      <p data-testid="desk-passed-on" className="mt-1 text-body-sm text-fg-secondary">
+        {line}
+      </p>
+      {note ? (
+        <p data-testid="desk-passed-on-note" className="mt-0.5 text-body-sm text-fg">
+          <Template
+            text={t('desk.passedOn.note', { role: roleWord('owner', 'to', locale) })}
+            values={{ note: <bdi>{note}</bdi> }}
+          />
+        </p>
+      ) : null}
+    </>
   );
 }
 

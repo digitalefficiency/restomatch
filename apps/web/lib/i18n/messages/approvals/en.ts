@@ -61,7 +61,7 @@ export const en: Shape<typeof he> = {
     historyRetry: 'Try again',
     historyCreated: 'Opened',
     escalateTitle: 'Send to owner',
-    escalateDescription: 'The owners get a message with the amount and the supplier, and you keep seeing it under "waiting for the owner"',
+    escalateDescription: 'The owners get a message with the amount and the supplier, and the gap moves to them',
     /** INV-04 (S9): the pass-on sheet where there is no queue (the invoice screen): no "waiting for the owner". */
     escalateDescriptionNoQueue: 'The owners get a message with the amount and the supplier.',
     escalateNote: 'Note for the owner (optional)',
@@ -229,6 +229,11 @@ export const en: Shape<typeof he> = {
     actions: {
       back: 'Back',
       claim: 'Request a credit',
+    },
+    passedOn: {
+      line: '{result} · {role} · {when}',
+      lineNoTime: '{result} · {role}',
+      note: 'The note {role}: {note}',
     },
     group: {
       more: '{count, plural, =1 {1 more gap on this invoice} other {# more gaps on this invoice}}',

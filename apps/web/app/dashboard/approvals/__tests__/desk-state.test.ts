@@ -674,3 +674,39 @@ describe('INV-04: adjustSummary and an unrouted gap', () => {
     expect(adjustSummary(after, u, 1)).toEqual(summary);
   });
 });
+
+describe('INV-04 slice 6: a gap passed on stays a row (pass/keep)', () => {
+  const passed = (s: DeskState, id: string) =>
+    row({ ...s.items.find((x) => x.id === id)!, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', resolutionStatus: 'escalated', canAct: false });
+  const esc = (id: string): DeskAction => ({ type: 'decide/start', ids: [id], how: 'pointer', result: 'הועבר לבעלים' });
+
+  it('out of done, its server row in place, never hidden on expiry or by a newer decision\'s settle', () => {
+    let s = run(s0(), esc('C'), ok('C'));
+    const server = passed(s, 'C');
+    s = run(s, { type: 'pass/keep', id: 'C', row: server });
+    expect(s.done.has('C')).toBe(false);
+    expect(s.items.find((x) => x.id === 'C')).toBe(server);
+    expect(stateOf(s, 'C')).toBe('open');
+    s = run(s, { type: 'undo/expire' });
+    expect(stateOf(s, 'C')).toBe('open');
+    s = run(s, start('A'), ok('A', 2_000)); // a newer decision settles: the passed-on row stays
+    expect(stateOf(s, 'C')).toBe('open');
+  });
+
+  it('the summary keeps what the decision took (the gap left the passer\'s routing); undo/ok then leaves it alone', () => {
+    const decided = run(s0(), esc('C'), ok('C'));
+    const kept = run(decided, { type: 'pass/keep', id: 'C', row: passed(decided, 'C') });
+    expect(kept.summary).toEqual(decided.summary);
+    const undone = run(kept, { type: 'undo/ok', ids: ['C'], sentAt: 1_000, how: 'keyboard' });
+    expect(undone.summary).toEqual(decided.summary); // the server's summary and row come back by a read
+    expect(undone.undo).toBeNull();
+  });
+
+  it('a hidden passed-on row comes back; a gap neither done nor hidden (undone meanwhile) is left as it is', () => {
+    const expired = run(s0(), esc('C'), ok('C'), { type: 'undo/expire' });
+    expect(stateOf(expired, 'C')).toBe('hidden');
+    expect(stateOf(run(expired, { type: 'pass/keep', id: 'C' }), 'C')).toBe('open');
+    const s = s0();
+    expect(run(s, { type: 'pass/keep', id: 'C', row: passed(s, 'C') })).toBe(s);
+  });
+});

@@ -18,7 +18,9 @@ import { gapHe } from '../lib/i18n/messages/invoices/gap';
  * gap is never decided.
  *   INV04-A · A-O QTY_OVER block Δ60 (the owner's), A-M PRICE_HIGHER warn Δ25 (the manager's), A-K DUPLICATE_INVOICE
  *             block Δ1180 (the bookkeeper's): one gap in each role's group;
- *   INV04-F · F-O PRICE_HIGHER warn Δ20 (the owner's), the invoice's only gap: deciding it empties the filtered desk.
+ *   INV04-F · F-O PRICE_HIGHER warn Δ20 (the owner's), the invoice's only gap: deciding it empties the filtered desk;
+ *   INV04-P · P-M PRICE_HIGHER warn Δ20 (the manager's), made 3 days ago: the manager passes it on;
+ *   INV04-D · D-K DUPLICATE_INVOICE block Δ1180 (bookkeeping's): the bookkeeper may pass a duplicate on.
  *
  * Counts, sums and days are read from the API as the same viewer (`approvals.queueSummary`), never typed here; words
  * come from the message files.
@@ -33,15 +35,15 @@ const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core
 test.use({ storageState: OWNER_STATE, viewport: DESKTOP });
 
 type Role = 'owner' | 'manager' | 'bookkeeper';
-type GapKey = 'AO' | 'AM' | 'AK' | 'FO';
+type GapKey = 'AO' | 'AM' | 'AK' | 'FO' | 'PM' | 'DK';
 interface Fx {
-  inv: Record<'A' | 'F', string>;
+  inv: Record<'A' | 'F' | 'P' | 'D', string>;
   gap: Record<GapKey, string>;
 }
 let fx: Fx;
 
 /** Where each fixture gap is routed when the fixture is fresh (beforeEach puts it back). */
-const ROUTED: Record<GapKey, Role> = { AO: 'owner', AM: 'manager', AK: 'bookkeeper', FO: 'owner' };
+const ROUTED: Record<GapKey, Role> = { AO: 'owner', AM: 'manager', AK: 'bookkeeper', FO: 'owner', PM: 'manager', DK: 'bookkeeper' };
 /** INV04-A's gap in each role's group. */
 const A_GAP: Record<Role, GapKey> = { owner: 'AO', manager: 'AM', bookkeeper: 'AK' };
 /** The groups' order for each viewer: the own group first, then the others in the places' order (SPEC §5.2). */
@@ -102,13 +104,13 @@ test.beforeAll(async () => {
       severity: 'block' | 'warn',
       delta: number,
       role: Role,
-      o: { exp?: number; act?: number; tol?: string; il?: string; rule?: string },
+      o: { exp?: number; act?: number; tol?: string; il?: string; rule?: string; ageDays?: number },
     ) => {
       const [d] = await sql<{ id: string }[]>`
         insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, expected_value, actual_value,
-          tolerance_used, requires_role, resolution_status, invoice_line_id, rule_id)
+          tolerance_used, requires_role, resolution_status, invoice_line_id, rule_id, created_at)
         values (${mr}, ${rid}, ${type}, ${severity}, ${delta}, ${o.exp ?? null}, ${o.act ?? null}, ${o.tol ?? null}, ${role},
-          'open', ${o.il ?? null}, ${o.rule ?? TAG})
+          'open', ${o.il ?? null}, ${o.rule ?? TAG}, now() - make_interval(days => ${o.ageDays ?? 0}))
         returning id`;
       return d!.id;
     };
@@ -139,7 +141,18 @@ test.beforeAll(async () => {
       il: await line(invF, 'חלב 3%', 10, 'ליטר', 6),
     });
 
-    fx = { inv: { A: invA, F: invF }, gap: { AO, AM, AK, FO } };
+    const invP = await invoice('INV04-P');
+    const PM = await gap(await run(invP, 'major'), 'PRICE_HIGHER', 'warn', 20, 'manager', {
+      exp: 4,
+      act: 6,
+      tol: PRICE_TOL,
+      il: await line(invP, 'שמנת מתוקה', 10, 'ליטר', 6),
+      ageDays: 3,
+    });
+    const invD = await invoice('INV04-D');
+    const DK = await gap(await run(invD, 'blocked'), 'DUPLICATE_INVOICE', 'block', 1180, 'bookkeeper', {});
+
+    fx = { inv: { A: invA, F: invF, P: invP, D: invD }, gap: { AO, AM, AK, FO, PM, DK } };
   } finally {
     await sql.end();
   }
@@ -268,6 +281,18 @@ async function sent(page: Page, act: () => Promise<unknown>) {
 }
 
 const ev = (p: Page) => p.getByTestId('approval-evidence');
+
+/** A fixture gap as the database has it now. */
+async function dbRow(id: string): Promise<{ requires_role: string | null; resolution_status: string }> {
+  const sql = e2eSql();
+  try {
+    const [r] = await sql<{ requires_role: string | null; resolution_status: string }[]>`
+      select requires_role, resolution_status from discrepancies where id = ${id}`;
+    return r!;
+  } finally {
+    await sql.end();
+  }
+}
 
 /** Without the bidi isolates and marks (U+2066-2069, U+200E, U+200F), spaces (NBSP included) as one space (DS3-04). */
 const plainText = (text: string | null) =>
@@ -588,5 +613,72 @@ test.describe('A2 · why each gap is where it is, and what the head says', () =>
     await sent(page, () => page.getByTestId('decide-approve').click());
     await expect(page.getByTestId('approvals-summary-line')).toHaveText(apHe.desk.head.empty);
     await expect(page.getByTestId('approvals-summary-invoices')).toHaveCount(0);
+  });
+});
+
+/* ───────────── A5 · the pass-on: kept, read-only, named; the owner reads the note (slice 6) ───────────── */
+
+test.describe('A5 · a gap passed to the owner', () => {
+  test('the manager passes P-M on: it stays, in the owner\'s group, read-only, with the pass-on phrase and "מהיום"; undo puts it back; the owner reads the note', async ({
+    browser,
+  }) => {
+    const { ctx, page } = await pageAs(browser, 'manager');
+    const note = 'הספק ביקש לדבר עם הבעלים';
+    try {
+      const calls = recordTrpc(page);
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.P}&sel=${fx.gap.PM}`);
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.PM);
+      // Pass it on with a note: the sheet's own words, then a written note.
+      await page.getByTestId('decide-escalate').click();
+      const sheet = page.getByRole('dialog');
+      await expect(sheet).toContainText(apHe.desk.escalateDescription);
+      await sheet.locator('textarea').fill(note);
+      await sent(page, () => page.getByTestId('escalate-send').click());
+      expect(decisions(calls).at(-1)).toMatchObject({ path: 'approvals.escalate', input: { discrepancyId: fx.gap.PM } });
+      // It stays, now the owner's, read-only to the manager: the sentence, the pass-on phrase, the days from today.
+      const owner = page.getByTestId('desk-group-owner');
+      const rowPM = owner.locator(`[data-testid="approval-row"][data-id="${fx.gap.PM}"]`);
+      await expect(rowPM).toHaveCount(1);
+      await expect(rowPM.getByTestId('row-why')).toContainText(gapHe.reason.passedOnByManager.split('{days')[0]!.trim());
+      await expect(rowPM).toContainText(gapHe.wait.today);
+      await rowPM.locator('[data-row-id]').click();
+      await expect(page.getByTestId('gap-readonly')).toHaveText(notYours('owner'));
+      // Undo inside the window: back with the manager, with its buttons.
+      await page.getByTestId('approvals-undo-button').click();
+      const mine = page.getByTestId('desk-group-manager');
+      await expect(mine.locator(`[data-testid="approval-row"][data-id="${fx.gap.PM}"]`)).toHaveCount(1);
+      await expect.poll(async () => (await dbRow(fx.gap.PM)).requires_role).toBe('manager');
+      // Pass it on again and let it settle.
+      await mine.locator(`[data-row-id="${fx.gap.PM}"]`).click();
+      await page.getByTestId('decide-escalate').click();
+      await page.getByRole('dialog').locator('textarea').fill(note);
+      await sent(page, () => page.getByTestId('escalate-send').click());
+      await expect.poll(async () => (await dbRow(fx.gap.PM)).requires_role).toBe('owner');
+    } finally {
+      await ctx.close();
+    }
+    // The owner, on the same gap: the note, by whom and when, and the buttons.
+    const owner = await pageAs(browser, 'owner');
+    try {
+      await open(owner.page, `/dashboard/approvals?invoice=${fx.inv.P}&sel=${fx.gap.PM}`);
+      await expect(ev(owner.page)).toHaveAttribute('data-id', fx.gap.PM);
+      await expect(ev(owner.page).getByTestId('desk-passed-on-note')).toContainText(note);
+      await expect(ev(owner.page).getByTestId('desk-passed-on')).toContainText(apHe.decision.escalated);
+      await expect(ev(owner.page).getByTestId('desk-passed-on')).toContainText(gapHe.role.manager.bare);
+      await expect(owner.page.getByTestId('decide-approve')).toBeVisible();
+    } finally {
+      await owner.ctx.close();
+    }
+  });
+
+  test('the bookkeeper may pass a duplicate on (D-K)', async ({ browser }) => {
+    const { ctx, page } = await pageAs(browser, 'bookkeeper');
+    try {
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.D}`);
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.DK);
+      await expect(page.getByTestId('decide-escalate')).toBeVisible();
+    } finally {
+      await ctx.close();
+    }
   });
 });

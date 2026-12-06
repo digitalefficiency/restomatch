@@ -158,6 +158,10 @@ export type DeskAction =
    *  facts are not the ones it handed last) the handed ids' `hidden` and `elsewhere` marks go, so the server's new row
    *  shows. A `done` mark never goes: its decision is in flight or its undo is live. */
   | { type: 'rows/put'; rows: QueueItem[]; release?: boolean }
+  /** INV-04 slice 6: a gap the viewer passed on stays a row (SPEC §5.3): out of `done`, so no settle or expiry hides
+   *  it, and its server row in place (the owner's now: read-only to the passer). The summary keeps what the decision
+   *  took: the gap left the passer's routing. */
+  | { type: 'pass/keep'; id: string; row?: QueueItem }
   /** INV-04 (S9): rows no view shows any more: forgotten with their notes and marks, except an id `keepsRow` keeps. */
   | { type: 'rows/forget'; ids: string[] };
 
@@ -793,6 +797,18 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
       return { ...s, announcement: a.text };
     case 'nav':
       return { ...s, asking: null, motion: a.motion, focus: a.focus === undefined ? s.focus : a.focus };
+    case 'pass/keep': {
+      if (!s.done.has(a.id) && !s.hidden.has(a.id)) return s;
+      const done = new Map(s.done);
+      done.delete(a.id);
+      const row = a.row;
+      return {
+        ...s,
+        done,
+        hidden: s.hidden.has(a.id) ? withoutIds(s.hidden, [a.id]) : s.hidden,
+        items: row ? s.items.map((x) => (x.id === a.id ? row : x)) : s.items,
+      };
+    }
     case 'rows/put': {
       const handed = new Map<string, QueueItem>();
       for (const r of a.rows) handed.set(r.id, r);

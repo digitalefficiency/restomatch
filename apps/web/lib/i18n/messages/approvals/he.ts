@@ -64,7 +64,7 @@ export const he = {
     historyRetry: 'נסו שוב',
     historyCreated: 'נפתח',
     escalateTitle: 'העברה לבעלים',
-    escalateDescription: 'הבעלים יקבלו הודעה עם הסכום והספק, והפער יישאר אצלך תחת "ממתין לבעלים"',
+    escalateDescription: 'הבעלים יקבלו הודעה עם הסכום והספק, והפער יעבור אליהם',
     /** INV-04 (S9): the pass-on sheet where there is no queue (the invoice screen): no "waiting for the owner". */
     escalateDescriptionNoQueue: 'הבעלים יקבלו הודעה עם הסכום והספק.',
     escalateNote: 'הערה לבעלים (לא חובה)',
@@ -231,6 +231,11 @@ export const he = {
     actions: {
       back: 'חזרה',
       claim: 'בקשת זיכוי',
+    },
+    passedOn: {
+      line: '{result} · {role} · {when}',
+      lineNoTime: '{result} · {role}',
+      note: 'ההערה {role}: {note}',
     },
     group: {
       more: '{count, plural, =1 {עוד פער אחד בחשבונית} other {עוד # פערים בחשבונית}}',

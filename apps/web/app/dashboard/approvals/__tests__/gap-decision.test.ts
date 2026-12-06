@@ -1427,6 +1427,26 @@ describe('the toast\'s clock continues from the view before it', () => {
   });
 });
 
+describe('INV-04 slice 6: pass/keep is a settling action of the tab store', () => {
+  it('a kept pass-on of a gap no view shows any more stays while its undo lives, then is forgotten like a settled decision', async () => {
+    const store = createGapStore();
+    const held = () => store.getState().items.some((x) => x.id === MANAGERS.id);
+    const v = view(store, MANAGERS.id);
+    store.put(MANAGERS);
+    store.dispatch({ type: 'decide/start', ids: [MANAGERS.id], how: 'pointer', result: 'הועבר לבעלים' });
+    const sentAt = Date.now();
+    const undo = { text: 'הועבר לבעלים', sentAt, capAt: sentAt + UNDO_CAP_MS, instant: true, failed: false, busy: false, ids: [MANAGERS.id], bulk: false };
+    store.dispatch({ type: 'decide/ok', ids: [MANAGERS.id], undo });
+    v.unmount();
+    store.dispatch({ type: 'pass/keep', id: MANAGERS.id, row: { ...MANAGERS, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false } });
+    await flush();
+    expect(held()).toBe(true); // its undo is live: "בטלו" can still bring it back
+    store.dispatch({ type: 'undo/expire', sentAt });
+    await flush();
+    expect(held()).toBe(false);
+  });
+});
+
 describe('INV-04 slice 4: the owner deciding another role\'s gap', () => {
   const BOOKS = row({ id: '1f9e8d7c-6b5a-4493-8281-7a6f5e4d3c2b', requiredRole: 'bookkeeper', waitingOn: 'bookkeeper', routing: 'bookkeeper' });
   const UNROUTED = row({ id: '2a0f9e8d-7c6b-4504-9392-8b7a6f5e4d3c', requiredRole: null, waitingOn: 'unrouted', routing: 'manager' });
