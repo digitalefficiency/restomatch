@@ -17,16 +17,19 @@ import { isTypingTarget, useMediaQuery } from '@/lib/components/desk';
 import { InvoiceScanViewer, type ScanViewerCopy } from '@/lib/components/invoice';
 import { DocumentFlow, type FlowNode } from '@/lib/components/documents';
 import { singleKeysEnabled } from '@/lib/prefs';
-import type { InvoiceDetail, InvoiceHistory, QueueRow } from '@/lib/invoices/types';
-import { amountText } from '@/lib/invoices/words';
+import { useNavViewer } from '@/lib/nav/NavProvider';
+import { orderGaps } from '@/lib/invoices/places';
+import type { GapRole, InvoiceDetail, InvoiceHistory, QueueRow } from '@/lib/invoices/types';
+import { AREA_TIME_ZONE, amountText, gapResultText, roleWord } from '@/lib/invoices/words';
 import { STATE_TONE, ddmmyyyy, type InvoiceStateKey } from '../(register)/columns';
 import { DocDialog } from './doc-dialog';
 import { DocFrame, type FrameHandle } from './frame';
 import { GapActions } from './gap-actions';
+import { GapCard, PinnedBar, type CardData } from './gap-card';
 import { LookFor } from './look-for';
 import { PhoneWindow } from './phone-window';
 import { createScreen, type ScreenController } from './screen-controller';
-import { currentGapId, decisionOf, findingOf, lookForOf, lineOfGap, steppingOn } from './screen-model';
+import { cardOrder, currentGapId, decidedGaps, decisionOf, findingOf, lookForOf, lineOfGap, steppingOn } from './screen-model';
 
 export type { CockpitFrom } from './screen-model';
 
@@ -140,6 +143,12 @@ export function Cockpit({
   const [stepHeld, setStepHeld] = useState(false);
   const [said, setSaid] = useState('');
   const frameRef = useRef<FrameHandle>(null);
+  // The data pane (a desk with a document), for the pinned bar's observer; read once it is mounted.
+  const [pane, setPane] = useState<HTMLElement | null>(null);
+  const hasDoc = scan != null;
+  useEffect(() => {
+    setPane(wide && hasDoc ? (frameRef.current?.dataPane ?? null) : null);
+  }, [wide, hasDoc]);
   const dataTopRef = useRef<HTMLDivElement>(null);
   const utils = trpc.useUtils();
 
@@ -224,6 +233,28 @@ export function Cockpit({
   const skuMap = useMemo(() => new Map(Object.entries(skuByLine)), [skuByLine]);
   const lookFor = lookForOf(d, skuMap, current);
   const currentLine = lineOfGap(d, current);
+
+  // ── The gap cards (SPEC §4.5): one per open gap of the desk's row set, decided ones after them ──
+  const navRole = useNavViewer()?.role;
+  const viewer: GapRole | null = navRole === 'owner' || navRole === 'manager' || navRole === 'bookkeeper' ? navRole : null;
+  const kept = useRef<{ invoice: string; order: string[] } | null>(null);
+  const refs = cardOrder(
+    orderGaps(queueRows ?? [], viewer ?? 'owner').map((r) => r.id),
+    showMoney ? decidedGaps(d) : [],
+    kept.current?.invoice === d.id ? kept.current.order : null,
+  );
+  // The order the visit first drew is kept: a card decided in place does not jump until the next load.
+  if (kept.current?.invoice !== d.id) kept.current = { invoice: d.id, order: refs.map((r) => r.id) };
+  const gapCards: CardData[] = refs.map((c) => ({
+    id: c.id,
+    row: c.open ? (queueRows?.find((r) => r.id === c.id) ?? null) : null,
+    decision: c.open ? null : decisionOf(d, c.id),
+    finding: findingOf(d, c.id),
+    line: lineOfGap(d, c.id),
+  }));
+  const now = new Date();
+  // The restaurant's own calendar; the area's zone when the payload carries none.
+  const timeZone = d.timeZone ?? AREA_TIME_ZONE;
 
   // [ / ] step through the originating register tab (KeyboardEvent.code; inactive in inputs). Only
   // from the list (SPEC §4.3), never while the whole-screen dialog is open, while the stepping is held
@@ -436,6 +467,44 @@ export function Cockpit({
       ? amountText(Math.abs(currentFinding.deltaAgorot), currentFinding.basis, locale)
       : null;
 
+  const barText = currentRow
+    ? gapAmount
+      ? currentLine?.name
+        ? tx('screen.bar.open', { amount: gapAmount, item: currentLine.name })
+        : tx('screen.bar.openNoItem', { amount: gapAmount })
+      : (currentLine?.name ?? '')
+    : currentDecision && currentDecision.amountAgorot > 0
+      ? tx('screen.bar.decided', {
+          result: gapResultText(currentDecision.result, locale) ?? '',
+          amount: amountText(currentDecision.amountAgorot, currentDecision.basis, locale),
+        })
+      : (currentDecision ? (gapResultText(currentDecision.result, locale) ?? '') : '');
+  const decidedFoot = currentDecision
+    ? [gapResultText(currentDecision.result, locale), currentDecision.role ? roleWord(currentDecision.role, 'bare', locale) : null]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
+
+  const cardsSection =
+    showMoney && gapCards.length > 0 ? (
+      <div className="space-y-3" data-testid="gap-cards">
+        {gapCards.map((c) => (
+          <GapCard
+            key={c.id}
+            card={c}
+            viewer={viewer}
+            current={c.id === current}
+            locale={locale}
+            now={now}
+            timeZone={timeZone}
+            showMoney={showMoney}
+            features={features}
+            screen={screen}
+          />
+        ))}
+      </div>
+    ) : null;
+
   const linesPane = (
     <div className="min-w-0 space-y-4">
       {d.duplicateOf ? (
@@ -473,7 +542,19 @@ export function Cockpit({
   // The data, in the same order at a desk and on a phone.
   const dataColumn = (
     <div ref={dataTopRef} className="min-w-0 space-y-4 scroll-mt-20">
+      {wide && scan && current && gapCards.some((c) => c.id === current) ? (
+        <PinnedBar
+          pane={pane}
+          cardId={current}
+          text={barText}
+          row={currentRow}
+          decision={currentDecision}
+          features={features}
+          screen={screen}
+        />
+      ) : null}
       {notes}
+      {cardsSection}
       {aside}
       {linesPane}
       {/* At a desk the message about a decision stands at the foot of the data pane (S7, `message`). */}
@@ -568,7 +649,12 @@ export function Cockpit({
       </header>
       {wide ? (
         scan ? (
-          <DocFrame ref={frameRef} dir={dir} data={dataColumn} doc={docPane} />
+          <DocFrame
+            ref={frameRef}
+            dir={dir}
+            data={dataColumn}
+            doc={docPane}
+          />
         ) : (
           // No document stored: one quiet line, and the data takes the width (at most 880 px).
           <div className="max-w-[55rem] space-y-4">
@@ -607,6 +693,11 @@ export function Cockpit({
                 {gapAmount ? (
                   <p data-testid="doc-dialog-gap" className="text-sub text-ink">
                     {tx('screen.gap.amount', { amount: gapAmount })}
+                  </p>
+                ) : null}
+                {decidedFoot ? (
+                  <p data-testid="doc-dialog-decided" className="text-sub text-muted">
+                    {decidedFoot}
                   </p>
                 ) : null}
                 <GapActions gap={currentRow} decided={currentDecision} slot="dialog" features={features} screen={screen} />

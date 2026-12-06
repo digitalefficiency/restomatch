@@ -85,3 +85,139 @@ export function templateParts(tpl: string): Array<{ text: string } | { slot: str
   if (last < tpl.length) out.push({ text: tpl.slice(last) });
   return out;
 }
+
+// ── The gap card's evidence (SPEC §4.5) ─────────────────────────────────────────────────────────
+
+/** How a gap's numbers are drawn: a quantity pair, a price pair, or no pair (the amount only). */
+export type GapKind = 'qty' | 'price' | 'other';
+
+export function gapKindOf(type: string): GapKind {
+  if (type.startsWith('PRICE_')) return 'price';
+  if (type.startsWith('QTY_')) return 'qty';
+  return 'other';
+}
+
+export interface QtyEvidence {
+  kind: 'qty';
+  ordered: number | null;
+  received: number | null;
+  billed: number | null;
+  unit: string | null;
+  /** Billed less received ("חויבו 3 ק״ג יותר"); null when either is unknown or nobody counted. */
+  diff: number | null;
+  notCounted: boolean;
+}
+
+export interface PriceEvidence {
+  kind: 'price';
+  /** Unit prices before VAT, in shekels as the server returns them. */
+  expected: number | null;
+  actual: number | null;
+  qty: number | null;
+  unit: string | null;
+  /** The rise as a share of the expected price ("10.0% יותר"); null when it cannot be told. */
+  rise: number | null;
+}
+
+export type Evidence = QtyEvidence | PriceEvidence;
+
+/** The numbers that disagree, from the invoice's own line and finding; null for a gap with no pair. */
+export function evidenceOf(line: DetailLine | null, f: Pick<DetailFinding, 'type' | 'expected' | 'actual'>): Evidence | null {
+  const kind = gapKindOf(f.type);
+  if (kind === 'qty' && line) {
+    const known = line.qtyBilled != null && line.qtyReceived != null && !line.notCounted;
+    return {
+      kind: 'qty',
+      ordered: line.qtyOrdered ?? null,
+      received: line.notCounted ? null : (line.qtyReceived ?? null),
+      billed: line.qtyBilled ?? null,
+      unit: line.unit ?? null,
+      diff: known ? roundQty(line.qtyBilled! - line.qtyReceived!) : null,
+      notCounted: line.notCounted,
+    };
+  }
+  if (kind === 'price') {
+    const expected = f.expected ?? line?.expectedPrice ?? null;
+    const actual = f.actual ?? line?.unitPriceBilled ?? null;
+    return {
+      kind: 'price',
+      expected,
+      actual,
+      qty: line?.qtyBilled ?? null,
+      unit: line?.unit ?? null,
+      rise: expected != null && actual != null && expected > 0 ? (priceUnits(actual) - priceUnits(expected)) / priceUnits(expected) : null,
+    };
+  }
+  return null;
+}
+
+/** Quantities in thousandths (the reading keeps three decimals), to stay clear of float noise. */
+const roundQty = (q: number) => Math.round(q * 1000) / 1000;
+/** Unit prices in price units (1/100 agora, the money domain's scale-4), as integers. */
+const priceUnits = (p: number) => Math.round(p * 10000);
+
+export interface Arithmetic {
+  qty: number;
+  unit: string | null;
+  /** The unit price the quantity multiplies, in shekels (a price gap: the rise per unit). */
+  unitPrice: number;
+}
+
+/**
+ * The arithmetic beside the amount ("3 ק״ג × ₪12.90"), only when it gives the gap's own amount to the
+ * agora (half up, as the money domain rounds a price × quantity): the screen never prints a sum that
+ * disagrees with the server's figure. Integer price units and thousandths, never float money.
+ */
+export function arithmeticOf(ev: Evidence | null, line: DetailLine | null, deltaAgorot: number | null): Arithmetic | null {
+  if (!ev || deltaAgorot == null || deltaAgorot === 0) return null;
+  let qty: number | null = null;
+  let units: number | null = null;
+  if (ev.kind === 'qty') {
+    if (ev.diff == null || line?.unitPriceBilled == null) return null;
+    qty = Math.abs(ev.diff);
+    units = priceUnits(line.unitPriceBilled);
+  } else {
+    if (ev.expected == null || ev.actual == null || ev.qty == null) return null;
+    qty = ev.qty;
+    units = Math.abs(priceUnits(ev.actual) - priceUnits(ev.expected));
+  }
+  if (!(qty > 0) || !(units > 0)) return null;
+  const milli = Math.round(qty * 1000);
+  const agorot = Math.round((milli * units) / 100_000);
+  if (agorot !== Math.abs(deltaAgorot)) return null;
+  return { qty, unit: ev.unit, unitPrice: units / 10000 };
+}
+
+// ── The cards: one per open gap of the desk's row set, decided ones after them ─────────────────
+
+export interface CardRef {
+  id: string;
+  open: boolean;
+}
+
+/**
+ * The cards and their order (SPEC §4.5, §8 point 11): the open gaps are the queue's own rows, in the
+ * shared order the caller gives (`orderGaps`, INV-00), so the ₪0 twin is never a card and the count
+ * equals the desk's; a decided gap stays as a calm card after them, newest decision first. `kept` is
+ * the order the visit first drew: a card decided in place keeps its slot until the next load, and a
+ * gap that is new appears after the cards already drawn.
+ */
+export function cardOrder(
+  openIds: readonly string[],
+  decided: ReadonlyArray<{ id: string; at: Date | string }>,
+  kept: readonly string[] | null,
+): CardRef[] {
+  const openSet = new Set(openIds);
+  const decidedByTime = [...decided].sort((a, b) => +new Date(b.at) - +new Date(a.at)).map((d) => d.id);
+  const fresh = [...openIds, ...decidedByTime.filter((id) => !openSet.has(id))];
+  if (!kept) return fresh.map((id) => ({ id, open: openSet.has(id) }));
+  const present = new Set(fresh);
+  const order = [...kept.filter((id) => present.has(id)), ...fresh.filter((id) => !kept.includes(id))];
+  return order.map((id) => ({ id, open: openSet.has(id) }));
+}
+
+/** Every decided gap of the invoice (a person's decision, as `invoices.detail` returns it). */
+export function decidedGaps(d: Pick<InvoiceDetail, 'lines' | 'headerFindings'>): Array<{ id: string; at: Date | string; decision: DecisionRecord }> {
+  const all = [...d.lines.flatMap((l) => l.findings), ...d.headerFindings];
+  return all.filter((f) => f.decision != null).map((f) => ({ id: f.id, at: f.decision!.at, decision: f.decision! }));
+}

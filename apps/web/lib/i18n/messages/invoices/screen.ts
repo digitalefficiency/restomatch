@@ -37,6 +37,29 @@ export const screenHe = {
     open: 'פתחו את המסמך',
     aria: { label: 'פתחו את המסמך במסך מלא' },
   },
+  /** The gap card, "הפער וההחלטה" (SPEC §4.5). The kind of gap is the desk's own word (`approvals` types). */
+  card: {
+    amount: 'הפער',
+    billedMore: 'חויבו {qty} יותר',
+    billedLess: 'חויבו {qty} פחות',
+    higherBy: '{pct} יותר',
+    lowerBy: '{pct} פחות',
+    quantity: 'כמות',
+    pricesBasis: 'המחירים ליחידה, לפני מע״מ.',
+    arithmetic: '{qty} × {price}',
+    /** The effect line of a decided gap, from `invoices.detail` (INV-05 writes none of these). */
+    effect: {
+      credit: '{amount} נוספו לבקשת הזיכוי לספק.',
+      asBilled: 'הפער נסגר בלי בקשת זיכוי.',
+    },
+    aria: { label: 'הפער וההחלטה' },
+  },
+  /** The pinned amount at the data pane's head once the card's numbers scrolled away (a desk). */
+  bar: {
+    open: 'הפער · {amount} · {item}',
+    openNoItem: 'הפער · {amount}',
+    decided: '{result} · {amount}',
+  },
   /** A gap's amount with its VAT basis (`amountText()`), alone or with its item (the dock, the dialog's foot). */
   gap: {
     amount: 'הפער {amount}',
@@ -85,6 +108,26 @@ export const screenEn: Shape<typeof screenHe> = {
   window: {
     open: 'Open the document',
     aria: { label: 'Open the document full screen' },
+  },
+  card: {
+    amount: 'The gap',
+    billedMore: '{qty} more billed',
+    billedLess: '{qty} less billed',
+    higherBy: '{pct} higher',
+    lowerBy: '{pct} lower',
+    quantity: 'Quantity',
+    pricesBasis: 'Unit prices, before VAT.',
+    arithmetic: '{qty} × {price}',
+    effect: {
+      credit: '{amount} added to the credit request to the supplier.',
+      asBilled: 'The gap closed without a credit request.',
+    },
+    aria: { label: 'The gap and the decision' },
+  },
+  bar: {
+    open: 'The gap · {amount} · {item}',
+    openNoItem: 'The gap · {amount}',
+    decided: '{result} · {amount}',
   },
   gap: {
     amount: 'The gap {amount}',
