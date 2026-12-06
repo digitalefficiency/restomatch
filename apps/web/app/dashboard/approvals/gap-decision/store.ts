@@ -124,6 +124,22 @@ export function createDecisionStore(init: DeskState, opts: { server?: 'live' | '
   };
 }
 
+/** Two values of a queue row's field are the same: the same value, the same instant, or the same plain content. */
+function sameValue(x: unknown, y: unknown): boolean {
+  if (Object.is(x, y)) return true;
+  if (x instanceof Date && y instanceof Date) return x.getTime() === y.getTime();
+  if (x != null && y != null && typeof x === 'object' && typeof y === 'object') return JSON.stringify(x) === JSON.stringify(y);
+  return false;
+}
+
+/** Every field of two rows is the same (a copy of a row, or the same row read again). */
+function sameRowContent(a: QueueItem, b: QueueItem): boolean {
+  const x = a as unknown as Record<string, unknown>;
+  const y = b as unknown as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) if (!sameValue(x[k], y[k])) return false;
+  return true;
+}
+
 /** The transitions after which a row may have become forgettable (its decision settled, failed or was taken back, its
  *  question or sheet closed): the store looks again, after the commit, for rows no view shows. Never after `rows/put`
  *  — a host's row is wanted until its view mounts. */
@@ -372,12 +388,16 @@ export function createGapStore(opts: GapStoreOptions = {}): GapStore {
       const held = base.getState().items.find((x) => x.id === row.id);
       // What the host handed last; a row that reached the store another way counts as handed as it is held.
       const last = handed.get(row.id) ?? held;
-      handed.set(row.id, row);
       if (held && last && sameDecisionFacts(last, row)) {
-        // Nothing new about the decision. A held row no refusal patched takes the newer object (its other fields).
-        if (held === last && held !== row) store.dispatch({ type: 'rows/put', rows: [row] });
+        // Nothing new about the decision. A held row no refusal patched takes the host's row when another of its
+        // fields changed — never for a mere copy, so a host that hands a fresh object on every render never loops.
+        if (held === last && !sameRowContent(held, row)) {
+          handed.set(row.id, row);
+          store.dispatch({ type: 'rows/put', rows: [row] });
+        }
         return;
       }
+      handed.set(row.id, row);
       store.dispatch({ type: 'rows/put', rows: [row], release: held != null });
     },
     undoClock(sentAt) {

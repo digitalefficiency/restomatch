@@ -939,9 +939,9 @@ describe('put: the store keeps the last row handed for each gap and takes a new 
     const { deps } = gapDeps(store);
     const v = view(store, BASE.id);
     store.put(BASE);
-    const copy = { ...BASE };
-    store.put(copy); // unpatched, the same facts: the newer object, for its other fields
-    expect(store.getState().items[0]).toBe(copy);
+    const renamed = { ...BASE, supplierName: 'משקאות שטיינברג בע״מ' };
+    store.put(renamed); // unpatched, the same facts, another field changed: taken, for that field
+    expect(store.getState().items[0]).toBe(renamed);
     h.answer = () => Promise.reject(conflict('approvals.amountChanged:{"seenAgorot":10480,"nowAgorot":9000}'));
     gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
     await flush();
@@ -953,6 +953,18 @@ describe('put: the store keeps the last row handed for each gap and takes a new 
     expect(store.getState().items[0]).toBe(fresh);
     expect(gapViewOfFn(store.getState(), fresh, 'owner').state).toBe('open');
     v.unmount();
+  });
+
+  it('a host that hands a fresh copy of the row on every render never loops: a copy changes nothing and notifies nobody', () => {
+    const store = createGapStore();
+    store.put(BASE);
+    const held = store.getState().items[0];
+    const listener = vi.fn();
+    const off = store.subscribe(listener);
+    for (let i = 0; i < 5; i++) store.put({ ...BASE, createdAt: new Date(BASE.createdAt), reason: { ...BASE.reason } });
+    expect(listener).not.toHaveBeenCalled();
+    expect(store.getState().items[0]).toBe(held);
+    off();
   });
 
   it('the question stays open across a remount with the same facts and closes when the facts change (why "data")', () => {
