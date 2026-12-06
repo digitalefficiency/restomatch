@@ -204,6 +204,14 @@ describe('processOcrInvoice persistence (DB)', () => {
     expect(JSON.stringify(r).split('"עגבניות"').length - 1).toBe(1); // the line text appears once
   });
 
+  it('G-09 round 15 N5: raw keeps the pre-cap model confidence and the threshold it was judged against', async () => {
+    const id = await newInvoice();
+    await run(id);
+    const r = await raw(id);
+    expect(r).toMatchObject({ modelConfidence: expect.any(Number), reviewThreshold: 0.85 });
+    expect(r.confidence as number).toBeLessThanOrEqual(r.modelConfidence as number);
+  });
+
   it('a real consolidated invoice: top-level kind / period / notes, parsed, NO single-PO match; the cross-match proposal is available', async () => {
     h.result = consolidated;
     const id = await newInvoice();
@@ -353,6 +361,18 @@ describe('processOcrInvoice persistence (DB)', () => {
     await run(id);
     expect((await row(id)).status).toBe('parsed');
     expect(await matchJobs(id)).toHaveLength(0);
+  });
+
+  it('G-09 round 16 (b): an included page read again — even one parked for review — stamps its carrier for a group re-match', async () => {
+    h.result = { ...base, confidence: 0.4, lines: [{ ...base.lines[0]!, confidence: 0.1 }] };
+    const carrier = await newInvoice();
+    await db.update(invoices).set({ status: 'matched', ocrPayload: { provider: 'stub', raw: {} } as never }).where(eq(invoices.id, carrier));
+    const page = await newInvoice();
+    await db.update(invoices).set({ ocrPayload: { provider: 'stub', raw: { paidWith: { invoiceId: carrier } } } as never }).where(eq(invoices.id, page));
+    await run(page);
+    expect((await row(page)).status).toBe('parsed');
+    expect((await raw(page)).paidWith).toEqual({ invoiceId: carrier });
+    expect(typeof (await raw(carrier)).groupRematchPending).toBe('string');
   });
 
   it('header + lines in one transaction guarded by ocr_pending: a read that lands meanwhile is never overwritten', async () => {

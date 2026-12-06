@@ -93,6 +93,8 @@ const BASE: QueueItem = {
   poDate: new Date('2026-10-14T06:00:00.000Z'),
   claimable: true,
   claimAgorot: 10480,
+  claimed: false,
+  pageQuestion: false,
   canAct: true,
   waitingOn: 'owner',
 };
@@ -281,6 +283,7 @@ const SUMMARY: QueueSummary = {
   vatIls: 0,
   toDecide: { count: 4, amountIls: 296 },
   toReview: { count: 0 },
+  pageHeld: { count: 0 },
   others: { count: 0, amountIls: 0, byRole: [] },
 };
 
@@ -700,9 +703,42 @@ describe('the decision bar variants', () => {
     expect(classOf(html, 'data-desk-primary=""')).toContain('bg-primary-bold');
   });
 
-  it('blockText is #190\'s seam: no block today', () => {
-    expect(blockText(null, ((k: string) => k) as never)).toBeNull();
-    expect(blockText({ kind: 'pageQuestion', invoiceId: 'inv-1' }, ((k: string) => k) as never)).toBeNull();
+  it('blockText: the page question in main\'s three card keys, linked to the invoice\'s compare page (#190)', () => {
+    const t = ((k: string) => k) as never;
+    expect(blockText(null, t)).toBeNull();
+    expect(blockText({ kind: 'pageQuestion', invoiceId: 'inv-1' }, t)).toEqual({
+      title: 'card.pageQuestion',
+      body: 'card.pageQuestionBody',
+      cta: 'card.pageQuestionCta',
+      href: '/dashboard/inbox/compare?invoice=inv-1',
+    });
+  });
+
+  it('a row with an open page question: the panel offers no decision, only the note and its link (G-09)', () => {
+    const html = panel(ctl(row({ pageQuestion: true })));
+    expect(byTestId(html, 'decision-bar')).toContain('data-variant="blocked"');
+    const note = byTestId(html, 'dq-page-question');
+    expect(note).toMatch(/^<div role="note" data-testid="dq-page-question"/);
+    expect(text(note)).toContain('עמוד פתוח');
+    expect(text(note)).toContain('עמוד של החשבונית הזאת עדיין פתוח בתיבת הקליטה, החליטו עליו קודם');
+    expect(text(note)).toContain('להחלטה על העמוד');
+    expect(note).toContain('href="/dashboard/inbox/compare?invoice=inv-1"');
+    expect(byTestId(html, 'decide-approve')).toBe('');
+    expect(byTestId(html, 'decide-reject')).toBe('');
+    // the same row without the question is decided as usual
+    expect(byTestId(panel(ctl(BASE)), 'decide-approve')).not.toBe('');
+  });
+
+  it('a claimed row (reopened, already in a credit request): its own approve, no amount; pay stays (G-14 Q3)', () => {
+    const html = bar(ctl(row({ claimable: false, claimed: true, claimAgorot: 0 })));
+    expect(byTestId(html, 'decision-bar')).toContain('data-variant="claim"');
+    expect(text(byTestId(html, 'decide-approve'))).toBe('אשרו · כבר בבקשת זיכוי1');
+    expect(byTestId(html, 'decide-approve')).not.toMatch(/₪|<bdi class="num/);
+    expect(text(byTestId(html, 'decide-reject'))).toBe('שלמו כפי שחויב2');
+    expect(byTestId(html, 'decide-review')).toBe(''); // never "mark as reviewed" (it would waive the claim)
+    expect(byTestId(html, 'desk-claim-note')).toBe('');
+    // not claimable and not claimed → the review check, as before
+    expect(byTestId(bar(ctl(row({ claimable: false, claimed: false, claimAgorot: 0 }))), 'decide-review')).not.toBe('');
   });
 
   it('a selection at ≥1280: the BatchBar has the one filled primary, so no bar primary is filled (R13)', () => {

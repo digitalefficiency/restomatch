@@ -75,6 +75,8 @@ const BASE: QueueItem = {
   poDate: null,
   claimable: true,
   claimAgorot: 10480,
+  claimed: false,
+  pageQuestion: false,
   canAct: true,
   waitingOn: 'owner',
 };

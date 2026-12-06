@@ -1031,26 +1031,38 @@ describe('costOf (what paying as billed costs)', () => {
 
 // ── 9 ──────────────────────────────────────────────────────────────────────────────────────────
 describe('decision kinds and bases for all 12 types', () => {
-  it('barKindOf follows vocab.decisionActions for 12 types × claimable true/false', () => {
-    const expected = (type: GapType, claimable: boolean): BarKind =>
+  it('barKindOf follows vocab.decisionActions for 12 types × claimable × claimed', () => {
+    // A claimed row (reopened, it already holds a live claim) keeps its type's verbs at ₪0: never "mark as reviewed",
+    // which would waive it (G-14 Q3 round 7) — its approve names no amount (round 8).
+    const expected = (type: GapType, claimable: boolean, claimed: boolean): BarKind =>
       type === 'UNORDERED_ARRIVAL'
         ? 'link'
-        : type === 'PRICE_LOWER' || type === 'MISSING_ON_INVOICE' || !claimable
+        : type === 'PRICE_LOWER' || type === 'MISSING_ON_INVOICE' || (!claimable && !claimed)
           ? 'review'
           : type === 'DUPLICATE_INVOICE'
             ? 'duplicate'
             : 'claimPay';
     for (const type of ALL_TYPES) {
       for (const claimable of [true, false]) {
-        const kind = barKindOf({ type, claimable });
-        expect(kind, `${type} claimable=${claimable}`).toBe(expected(type, claimable));
-        // …and the actions vocab.ts offers for that row are exactly that bar
-        const actions = decisionActions(type, claimable);
-        const shape = actions.map((a) => (a.kind === 'approve' ? `approve:${a.withAmount}` : a.kind));
-        const want = { link: ['link'], review: ['review'], duplicate: ['approve:false', 'reject'], claimPay: ['approve:true', 'reject'] }[kind];
-        expect(shape, `${type} claimable=${claimable}`).toEqual(want);
+        for (const claimed of [false, true]) {
+          const at = `${type} claimable=${claimable} claimed=${claimed}`;
+          const kind = barKindOf({ type, claimable, claimed });
+          expect(kind, at).toBe(expected(type, claimable, claimed));
+          // …and the actions vocab.ts offers for that row are exactly that bar
+          const actions = decisionActions(type, claimable, claimed);
+          const shape = actions.map((a) => (a.kind === 'approve' ? `approve:${a.withAmount}` : a.kind));
+          const want = {
+            link: ['link'],
+            review: ['review'],
+            duplicate: ['approve:false', 'reject'],
+            claimPay: [claimed ? 'approve:false' : 'approve:true', 'reject'],
+          }[kind];
+          expect(shape, at).toEqual(want);
+        }
       }
     }
+    // `claimed` left out reads as vocab's default (false)
+    expect(barKindOf({ type: 'PRICE_HIGHER', claimable: false })).toBe('review');
   });
 
   it('evidenceKindOf, amountBasisOf and batchBasisBlock', () => {
@@ -1085,9 +1097,11 @@ describe('effect, block seam, remaining', () => {
     expect(effectOf({ claimable: false, invoiceStatus: 'paid' })).toBeNull();
   });
 
-  it('decisionBlockOf is #190’s seam: null today', () => {
+  it('decisionBlockOf: an open page question of the invoice blocks the decision (G-09, #190)', () => {
+    expect(decisionBlockOf({ invoiceId: 'inv-1', pageQuestion: true })).toEqual({ kind: 'pageQuestion', invoiceId: 'inv-1' });
+    expect(decisionBlockOf({ invoiceId: 'inv-1', pageQuestion: false })).toBeNull();
     expect(decisionBlockOf({ invoiceId: 'inv-1' })).toBeNull();
-    expect(decisionBlockOf({ invoiceId: null })).toBeNull();
+    expect(decisionBlockOf({ invoiceId: null, pageQuestion: true })).toBeNull(); // no invoice, no page to link to
   });
 
   it('remainingAfter(0..3) → 0, 0, 1, 2', () => {

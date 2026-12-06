@@ -142,7 +142,10 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
           className={BTN[mode]}
           onClick={onClaim}
         >
-          {note?.kind === 'none' ? (
+          {g.claimed ? (
+            // Already in a credit request (reopened): it asks nothing new — main's label, no {amount} (G-14 Q3 r8).
+            t('decision.approveClaimed')
+          ) : note?.kind === 'none' ? (
             // R5: a ₪0 claim (a pending order link, the cap used up) is never printed; the input stays seenClaimAgorot 0.
             t('desk.actions.claim')
           ) : (

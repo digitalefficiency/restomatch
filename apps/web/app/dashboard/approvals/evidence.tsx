@@ -42,16 +42,18 @@ type T = Translator<typeof approvalsHe>;
 type Locale = 'he' | 'en';
 
 /**
- * #190 seam (DS3-04 spec §0 Q10, §2.9): the words of a decision block. Today the only block is the page question,
- * and its branch is empty until #190 lands.
+ * The words of a decision block (DS3-04 spec §0 Q10, §2.9). The only block is G-09's page question (#190): its three
+ * `card.pageQuestion*` keys and the compare page of that invoice.
  */
 export function blockText(block: DecisionBlock | null, t: T): DecisionBlockText | null {
   switch (block?.kind) {
     case 'pageQuestion':
-      // TODO(#190): { title, body, cta } from its three card.pageQuestion* keys and
-      // href `/dashboard/inbox/compare?invoice=${block.invoiceId}`.
-      void t;
-      return null;
+      return {
+        title: t('card.pageQuestion'),
+        body: t('card.pageQuestionBody'),
+        cta: t('card.pageQuestionCta'),
+        href: `/dashboard/inbox/compare?invoice=${block.invoiceId}`,
+      };
     default:
       return null;
   }

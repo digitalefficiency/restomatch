@@ -75,6 +75,8 @@ const BASE: QueueItem = {
   poDate: null,
   claimable: true,
   claimAgorot: 10480,
+  claimed: false,
+  pageQuestion: false,
   canAct: true,
   waitingOn: 'owner',
 };
@@ -341,6 +343,7 @@ describe('a batch over the rows still open restores exactly what it marked (batc
     vatIls: 0,
     toDecide: { count: 3, amountIls: 163 },
     toReview: { count: 0 },
+    pageHeld: { count: 0 },
     others: { count: 0, amountIls: 0, byRole: [] },
   };
   const run = (s: DeskState, ...actions: DeskAction[]) => actions.reduce(deskReducer, s);
