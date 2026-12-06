@@ -82,6 +82,19 @@ export function LinesSection({
   }, [rows]);
 
   const { shown, hidden, switchable } = visibleLines(rows, all);
+  // Whether the table is wider than its box (the data pane's width): measured, since only content decides.
+  const [scrollBox, setScrollBox] = useState<HTMLDivElement | null>(null);
+  const [overflowX, setOverflowX] = useState(false);
+  useEffect(() => {
+    const table = scrollBox?.querySelector('table');
+    if (!scrollBox || !table || typeof ResizeObserver === 'undefined') return;
+    const check = () => setOverflowX(table.offsetWidth > scrollBox.clientWidth);
+    const ro = new ResizeObserver(check);
+    ro.observe(scrollBox);
+    ro.observe(table);
+    check();
+    return () => ro.disconnect();
+  }, [scrollBox]);
   const qty = (v: number | null) => (v == null ? null : formatNumber(v, locale, { maximumFractionDigits: 3 }));
   const date = (v: Date | string | null | undefined) => ddmmyyyy(v, locale, timeZone);
   const symbol = symbolInHeads ? 'header' : 'inline';
@@ -110,7 +123,7 @@ export function LinesSection({
 
   const m = d.match;
   const groupHead = (label: string, href: string | null, small: React.ReactNode, colSpan?: number) => (
-    <th scope="colgroup" colSpan={colSpan} className="border-s border-line-rule px-1.5 pb-1 pt-0 text-start align-bottom font-normal">
+    <th scope="colgroup" colSpan={colSpan} className="border-s border-line-rule px-1 pb-1 pt-0 text-start align-bottom font-normal">
       {href ? (
         <Link href={href} className={cn('inline-flex min-h-6 items-center text-sub font-medium text-ink underline-offset-4 hover:underline', FOCUS)}>
           {label}
@@ -125,7 +138,7 @@ export function LinesSection({
     <th
       scope="col"
       className={cn(
-        'border-b border-line px-1.5 pb-2 align-bottom text-caption font-medium text-muted',
+        'border-b border-line px-1 pb-2 align-bottom text-caption font-medium text-muted',
         end ? 'text-right' : 'text-start',
         groupStart && 'border-s border-line-rule',
         framed && all && 'sticky z-[1] bg-surface',
@@ -135,12 +148,23 @@ export function LinesSection({
       {label}
     </th>
   );
-  const cell = cn('px-1.5 align-top', dense ? 'py-1' : 'py-2');
+  const cell = cn('px-1 align-top', dense ? 'py-1' : 'py-2');
   const off = 'font-semibold text-ink';
 
   const table = (
-    // Columns sized by their content (no fixed shares): at the narrowest data pane (448 px) the dates of
-    // the group heads and the amounts keep their width and the item's name wraps.
+    // The table's own box. Where its content is wider than the data pane even so (four-digit sums beside a
+    // long reference at the 448 px floor), the table scrolls inside it and the pane never does (SPEC §2.5),
+    // a stop the keyboard reaches. Only then: a scroller would hold the head that stays under the pinned
+    // amount, since a sticky head sticks to its nearest scroller.
+    <div
+      ref={setScrollBox}
+      data-testid="cockpit-lines-scroll"
+      data-overflow={overflowX ? 'x' : undefined}
+      className={cn(overflowX && 'overflow-x-auto')}
+      {...(overflowX ? { tabIndex: 0, role: 'region', 'aria-labelledby': 'invoice-lines-title', 'data-focus': 'inset' } : {})}
+    >
+    {/* Columns sized by their content (no fixed shares): at the narrowest data pane (448 px) the dates of
+        the group heads and the amounts keep their width and the item's name wraps. */}
     <table data-testid="cockpit-lines" className={cn('w-full border-collapse', dense ? 'text-caption' : 'text-sub')}>
       <caption className="sr-only">{t('screen.lines.title')}</caption>
       <thead>
@@ -148,9 +172,9 @@ export function LinesSection({
           <td />
           {groupHead(t('cockpit.flow.po'), m?.poId ? `/dashboard/orders/${m.poId}` : null, m?.poRef || d.orderSentAt ? (
             <>
-              {/* The reference and the day each stay whole; the line may break between them, so a long
-                  reference never widens the table past the data pane's 448 px. */}
-              {m?.poRef ? <bdi dir="ltr" className="inline-block whitespace-nowrap">{m.poRef}</bdi> : null}
+              {/* The day stays whole; the line breaks between the reference and the day, and inside a long
+                  reference where it must, so the reference never widens the table past the data pane's 448 px. */}
+              {m?.poRef ? <bdi dir="ltr" className="inline-block [overflow-wrap:anywhere]">{m.poRef}</bdi> : null}
               {m?.poRef && d.orderSentAt ? ' · ' : null}
               {d.orderSentAt ? <bdi dir="ltr" className="num inline-block whitespace-nowrap">{date(d.orderSentAt)}</bdi> : null}
             </>
@@ -188,7 +212,7 @@ export function LinesSection({
               data-hit={r.hit ?? undefined}
               className={cn('scroll-mt-28 border-b border-line-rule target:outline target:outline-2 target:-outline-offset-2 target:outline-info', r.hit && TINT[r.hit])}
             >
-              <td className={cn(cell, 'min-w-[4.5rem] break-words text-ink', r.hit && 'font-medium')}>
+              <td className={cn(cell, 'break-words text-ink', r.hit && 'font-medium')}>
                 {l.name}
                 {reviewMark(l)}
               </td>
@@ -217,6 +241,7 @@ export function LinesSection({
         })}
       </tbody>
     </table>
+    </div>
   );
 
   const label = 'text-caption text-muted';

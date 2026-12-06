@@ -342,6 +342,15 @@ export function placeOf(rows: readonly PlaceRowInput[], viewer: GapRole, view: V
   return { index: w.index + 1, total: w.total, prevId: w.prevId, nextId: w.nextId, gaps };
 }
 
+/**
+ * Whether the phone's dock stands (the amount, its caption and the action): on a phone, outside the
+ * reading correction, for the screen's current open gap when the viewer may act on it, unless a slot
+ * hid it (`screen.hideDock`, for INV-05's sheet).
+ */
+export function dockShown(s: { wide: boolean; editing: boolean; canAct: boolean; hidden: boolean }): boolean {
+  return !s.wide && !s.editing && s.canAct && !s.hidden;
+}
+
 export interface StepKey {
   code: string;
   ctrlKey: boolean;

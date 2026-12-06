@@ -177,7 +177,8 @@ test('cockpit on a phone: one column, the line rows, the window or one calm line
   await page.goto(`/dashboard/invoices/${id}`);
   await expect(page.getByTestId('cockpit-line-cards')).toBeVisible();
   // INV-01: no "מסמך | שורות" switch; a stored document → the window onto it; none → one calm line.
-  await expect(page.getByRole('button', { name: 'שורות', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'שורות', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'מסמך', exact: true })).toHaveCount(0);
   const hasDoc = (await page.getByTestId('cockpit-no-doc').count()) === 0;
   if (hasDoc) await expect(page.getByTestId('doc-window')).toBeVisible();
   else {

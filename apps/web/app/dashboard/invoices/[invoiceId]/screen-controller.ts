@@ -109,14 +109,14 @@ export function createScreen<T>(fx: ScreenEffects<T>): ScreenController {
         }
         if (seq !== latest) return; // a newer refresh replaced this one: it draws, and settles us
         inFlight = null;
+        // The read came back: the "couldn't load" line goes in the same render as what it draws, so once the
+        // draw has landed the line (and a "נסו שוב" in it) is gone, and the caller sees it gone.
+        fx.setFailed(false);
         try {
           await fx.draw(value);
         } finally {
           // A refresh that started while this one drew settles everyone when it draws.
-          if (seq === latest) {
-            fx.setFailed(false);
-            settleAll();
-          }
+          if (seq === latest) settleAll();
         }
       })();
       return done;

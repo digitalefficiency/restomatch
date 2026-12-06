@@ -95,6 +95,17 @@ describe('placeOf: "חשבונית N מתוך M שנמצא בהן פער"', () =
   it('is null for an invoice the month does not hold', () => {
     expect(placeOf(rows, 'owner', null, 'elsewhere')).toBeNull();
   });
+
+  it('an included invoice opened from the list has no place: no line, no buttons, no keys (acceptance 12)', () => {
+    // The demo has no such invoice: a unit case on a fixture.
+    const withIncluded = [...rows, row('i1', null, { tab: 'included', state: 'included' } as Partial<PlaceRowInput>)];
+    expect(placeOf(withIncluded, 'owner', null, 'i1')).toBeNull();
+    expect(placeOf(withIncluded, 'owner', 'review', 'i1')).toBeNull();
+    expect(stepTarget('next', placeOf(withIncluded, 'owner', null, 'i1'), false)).toBeNull();
+    expect(stepTarget('prev', placeOf(withIncluded, 'owner', null, 'i1'), false)).toBeNull();
+    // and the month walked from another invoice leaves it out
+    expect(placeOf(withIncluded, 'owner', null, 'k1')?.total).toBe(rows.length);
+  });
 });
 
 describe('headerFacts: the total with its basis, and the days left by the Israeli day', () => {

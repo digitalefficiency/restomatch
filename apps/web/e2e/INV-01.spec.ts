@@ -183,9 +183,17 @@ test.afterAll(async () => {
 });
 
 /** A demo invoice whose open gap is routed to `role` — read only, never decided. */
-async function demoInvoiceWithGapOf(role: 'owner' | 'manager'): Promise<string> {
+async function demoInvoiceWithGapOf(role: 'owner' | 'manager', opts: { cleanLine?: boolean } = {}): Promise<string> {
   const sql = e2eSql();
   try {
+    // `cleanLine`: the invoice also has a line with no open gap (so the lines switch is drawn).
+    const clean = opts.cleanLine
+      ? sql`and exists (
+          select 1 from invoice_lines l where l.invoice_id = i.id and not exists (
+            select 1 from match_runs m2 join discrepancies d2 on d2.match_run_id = m2.id
+            where m2.invoice_id = i.id and d2.invoice_line_id = l.id
+              and d2.resolution_status in ('open', 'escalated') and abs(d2.delta_amount) > 0))`
+      : sql``;
     const [row] = await sql<{ id: string }[]>`
       select i.id from invoices i
       join restaurants r on r.id = i.restaurant_id
@@ -194,6 +202,7 @@ async function demoInvoiceWithGapOf(role: 'owner' | 'manager'): Promise<string> 
       where r.name = ${DEMO_RESTAURANT_NAME} and i.status <> 'paid' and i.invoice_number not like 'INV01-%'
         and d.resolution_status in ('open', 'escalated') and abs(d.delta_amount) > 0 and d.requires_role = ${role}
         and coalesce(i.ocr_payload -> 'raw' ->> 'kind', '') <> 'consolidated'
+        ${clean}
       order by i.invoice_date desc, i.id
       limit 1`;
     if (!row) throw new Error(`no demo invoice with an open gap of the ${role}`);
@@ -300,6 +309,22 @@ for (const c of [
       expect(await canvas.evaluate((el) => el.scrollTop)).toBe(0);
     }
     expect(await axe(page)).toEqual([]);
+    // The data pane never scrolls sideways (SPEC §2.5): the lines table holds a remainder in a box of its
+    // own, a stop the keyboard reaches. At the floor, four-digit sums written into its cells prove it.
+    const pane = page.getByTestId('invoice-data-pane');
+    const sideways = () => pane.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(await sideways()).toBeLessThanOrEqual(0);
+    const box = page.getByTestId('cockpit-lines-scroll');
+    await expect(box).not.toHaveAttribute('data-overflow', 'x');
+    if (c.floor) {
+      await page.getByTestId('cockpit-lines').evaluate((table) => {
+        for (const row of table.querySelectorAll('tbody tr')) for (const td of [...row.querySelectorAll('td')].slice(-3)) td.textContent = '₪12,345.6789';
+      });
+      await expect(box).toHaveAttribute('data-overflow', 'x');
+      await expect(box).toHaveAttribute('tabindex', '0');
+      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+      expect(await sideways()).toBeLessThanOrEqual(0);
+    }
     await page.context().close();
   });
 }
@@ -535,7 +560,9 @@ test('no decision control exists on this screen in INV-01', async ({ browser }) 
   // pinned bar's way back to the card.
   await expect(page.locator('[data-testid=gap-actions] button:not([data-testid=gap-bar-button])')).toHaveCount(0);
   await expect(page.locator('[data-testid=gap-actions] form')).toHaveCount(0);
-  for (const words of ['לבקשת הזיכוי', 'שולם כפי שחויב', 'העבירו לבעלים', 'סמנו כנבדק']) {
+  // The desk's controls by their own names (messages/approvals: decision.approve "בקשת זיכוי · {amount}",
+  // decision.reject "שלמו כפי שחויב"), and the pass-on and the review mark.
+  for (const words of ['בקשת זיכוי ·', 'שלמו כפי שחויב', 'העבירו לבעלים', 'סמנו כנבדק']) {
     await expect(page.getByRole('button', { name: words })).toHaveCount(0);
   }
   await page.context().close();
@@ -569,12 +596,11 @@ test('the payment block: held by the gap alone, the sums, the check with no perc
   await page.goto(`/dashboard/invoices/${own.owner.id}`);
   const block = page.getByTestId('invoice-payment');
   await expect(block.getByRole('heading', { name: 'התשלום' })).toBeVisible();
-  await expect(block.getByTestId('invoice-payment-status')).toHaveText(/בהשהיה|ניתן לשלם/);
-  if ((await block.getByTestId('invoice-payment-status').getAttribute('data-status')) === 'held') {
-    // "תשחרר" only when the open gap is the only reason (invoices.detail.payment says so).
-    const line = (await block.getByTestId('invoice-payment-line').textContent()) ?? '';
-    if (line.includes('תשחרר')) expect(line).toBe('ההחלטה על הפער תשחרר את החשבונית לתשלום.');
-  }
+  // The spec's own invoice: one open block gap and nothing else holding it (no other reason: a match run,
+  // no unordered arrival, under the allocation threshold), so held by the gap alone, and it says so.
+  await expect(block.getByTestId('invoice-payment-status')).toHaveAttribute('data-status', 'held');
+  await expect(block.getByTestId('invoice-payment-status')).toHaveText('בהשהיה');
+  await expect(block.getByTestId('invoice-payment-line')).toHaveText('ההחלטה על הפער תשחרר את החשבונית לתשלום.');
   await expect(block.getByTestId('invoice-payment-sums')).toContainText('לפני מע״מ');
   await expect(block.getByTestId('invoice-payment-sums')).toContainText('כולל מע״מ');
   await expect(block.getByTestId('invoice-payment-checks')).not.toContainText('%');
@@ -587,7 +613,7 @@ test('the payment block: held by the gap alone, the sums, the check with no perc
 });
 
 test('the lines by the three documents: the gap lines by default for the owner, every line and ₪ in the heads for the bookkeeper', async ({ browser }) => {
-  const id = await demoInvoiceWithGapOf('owner');
+  const id = await demoInvoiceWithGapOf('owner', { cleanLine: true });
   const owner = await signedIn(browser, 'owner');
   await owner.goto(`/dashboard/invoices/${id}`);
   const lines = owner.getByTestId('invoice-lines');
@@ -595,10 +621,12 @@ test('the lines by the three documents: the gap lines by default for the owner, 
   await expect(lines).toContainText('המחירים והפער לפני מע״מ');
   const table = owner.getByTestId('cockpit-lines');
   for (const group of ['הזמנה', 'קבלת סחורה', 'חשבונית']) await expect(table.locator('thead th[scope=colgroup]', { hasText: group })).toHaveCount(1);
-  const switchAll = owner.locator('[data-testid=invoice-lines-switch] button').nth(1);
-  const total = (await switchAll.count()) ? await switchAll.textContent() : null;
-  if (total) {
-    // "כל N השורות": the gap lines alone, and how many more there are.
+  // The invoice has a line with no gap, so the switch is there: "כל N השורות", the gap lines alone, and how
+  // many more there are.
+  const switchAll = owner.getByTestId('invoice-lines-switch').getByRole('radio').nth(1);
+  await expect(switchAll).toHaveCount(1);
+  {
+    const total = (await switchAll.textContent()) ?? '';
     const n = Number(total.replace(/\D/g, ''));
     const shown = await table.locator('tbody tr').count();
     await expect(owner.getByTestId('invoice-lines-more')).toHaveText(n - shown === 1 ? 'ועוד שורה אחת בלי פער.' : `ועוד ${n - shown} שורות בלי פער.`);
@@ -625,8 +653,18 @@ test('what happened: newest first, a role beside every act, never a name', async
   await page.goto(`/dashboard/invoices/${await demoInvoiceWithGapOf('owner')}`);
   const history = page.getByTestId('invoice-history');
   await expect(history.getByRole('heading', { name: 'מה קרה עם החשבונית' })).toBeVisible();
-  expect(await history.getByTestId('invoice-history-item').count()).toBeGreaterThan(1);
+  const items = history.getByTestId('invoice-history-item');
+  expect(await items.count()).toBeGreaterThan(1);
   await expect(history).toContainText('הפער הגיע ל');
+  // Newest first: each act's time (dd.MM.yyyy · HH:mm on the restaurant's clock) is not after the one above.
+  const stamps = (await items.evaluateAll((lis) => lis.map((li) => li.querySelector('bdi.num')?.textContent ?? '')))
+    .map((text) => /(\d{2})\.(\d{2})\.(\d{4})\D+(\d{2}):(\d{2})/.exec(text))
+    .filter((m): m is RegExpExecArray => m != null)
+    .map((m) => `${m[3]}${m[2]}${m[1]}${m[4]}${m[5]}`);
+  expect(stamps.length).toBeGreaterThan(1);
+  for (let i = 1; i < stamps.length; i += 1) expect(stamps[i]! <= stamps[i - 1]!).toBe(true);
+  // A role beside the acts the product records one for (the system's say so), never a name.
+  await expect(history).toContainText('· המערכת');
   await expect(history).not.toContainText('@');
   await expect(history).not.toContainText('משתמש אחר');
   await page.context().close();
@@ -642,8 +680,9 @@ test('a phone (390): one column, the window onto the document, the dock above th
   await expect(win).toBeVisible();
   expect((await win.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expect(page.getByTestId('look-for-caption')).toHaveText('תמונה · חפשו במסמך: עגבניות שרי, מק״ט 10129');
-  // No "מסמך | שורות" switch.
-  await expect(page.getByRole('button', { name: 'שורות', exact: true })).toHaveCount(0);
+  // No "מסמך | שורות" switch: it was the shared SegmentedControl, whose options are radios.
+  await expect(page.getByRole('radio', { name: 'שורות', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'מסמך', exact: true })).toHaveCount(0);
   // The dock: the amount with its basis and the item, the button to the desk, above the bottom bar.
   const dock = page.getByTestId('gap-dock');
   await expect(dock).toBeVisible();
@@ -652,15 +691,20 @@ test('a phone (390): one column, the window onto the document, the dock above th
   // The dock's action (what it draws is the next test's: S6) is a 44 px target.
   const action = dock.locator('[data-testid=gap-actions][data-slot=dock]').locator('a, button').first();
   expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  const bar = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rm-bottomnav-h')) || 0);
+  const barBox = (await page.getByTestId('bottom-bar').boundingBox())!;
   const dockBox = (await dock.boundingBox())!;
-  expect(dockBox.y + dockBox.height).toBeLessThanOrEqual(PHONE.height - bar + 1);
+  expect(barBox.height).toBeGreaterThan(0);
+  expect(dockBox.y + dockBox.height).toBeLessThanOrEqual(barBox.y + 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width + 1);
   // The whole screen opens from the window, at a readable size; its controls are 44 px.
   await win.click();
   await expect(page.getByTestId('doc-dialog')).toHaveAttribute('open', '');
   expect((await page.getByTestId('doc-dialog-close').boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  expect(Number((await page.getByTestId('doc-dialog-viewer').getByTestId('viewer-size').textContent())!.replace(/\D/g, ''))).toBeGreaterThan(100);
+  // The reading size is set once the picture has loaded (its natural width decides it): waited for.
+  const dialogViewer = page.getByTestId('doc-dialog-viewer');
+  await expect(dialogViewer.getByTestId('viewer-picture')).toBeVisible();
+  await expect(dialogViewer.getByTestId('viewer-fit')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => Number(((await dialogViewer.getByTestId('viewer-size').textContent()) ?? '').replace(/\D/g, ''))).toBeGreaterThan(100);
   expect(await axe(page)).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(win).toBeFocused();
@@ -691,15 +735,26 @@ test('stepping from the list only: [ and ] walk the place, silent while typing a
   const forward = await next.isEnabled();
   expect(forward || (await prev.isEnabled()), 'the month holds a neighbour to step to').toBe(true);
   const key = forward ? 'BracketRight' : 'BracketLeft';
-  // Typing in a field does not step.
-  const field = page.locator('header input, main input').first();
-  if (await field.count()) {
-    await field.focus();
-    await page.keyboard.press(key);
-    await page.waitForTimeout(500);
-    await expect(page).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
-    await field.blur();
-  }
+  // Typing in a field does not step. No field of the page is open by default (the reading correction and
+  // the allocation field draw theirs on demand), so one is put in the data column for the press.
+  await page.getByTestId('invoice-lines').evaluate((el) => {
+    const input = document.createElement('input');
+    input.setAttribute('data-testid', 'typing-probe');
+    input.setAttribute('aria-label', 'probe');
+    el.prepend(input);
+  });
+  const field = page.getByTestId('typing-probe');
+  await field.focus();
+  await page.keyboard.press(key);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+  await expect(field).toHaveValue(key === 'BracketRight' ? ']' : '[');
+  await field.evaluate((el) => el.remove());
+  // The document's width survives a step and is forgotten on a reload (SPEC §4.1, decision 15).
+  const divider = page.getByTestId('invoice-divider');
+  await divider.focus();
+  await page.keyboard.press('Home');
+  await expect(divider).toHaveAttribute('aria-valuenow', '34');
   const railOf = () => page.locator('#rm-app').getAttribute('data-rail');
   const railBefore = await railOf();
   const titleBefore = (await page.getByTestId('cockpit-title').textContent()) ?? '';
@@ -711,16 +766,18 @@ test('stepping from the list only: [ and ] walk the place, silent while typing a
   await expect(page.getByTestId('cockpit-title')).not.toHaveText(titleBefore);
   await expect(page.getByTestId('cockpit-title')).toBeFocused();
   await expect(page.getByTestId('invoice-place')).toBeVisible();
-  // The side menu's own "[" yields on this page (pull request 349, lib/hotkeys.ts `yieldsBracket`): one
-  // press of "[" steps to the previous invoice and does not move the menu.
-  if (key === 'BracketRight') {
-    await page.keyboard.press('BracketLeft');
-    await expect(page).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
-    await expect(page.getByTestId('cockpit-title')).toHaveText(titleBefore);
-    await expect(page.getByTestId('cockpit-title')).toBeFocused();
-  }
+  // Back to the first invoice. The side menu's own "[" yields on this page (pull request 349,
+  // lib/hotkeys.ts `yieldsBracket`): one press of "[" steps to the previous invoice and does not move the
+  // menu. The document's width came along through both steps (the neighbour may have no file to frame).
+  await page.keyboard.press(key === 'BracketRight' ? 'BracketLeft' : 'BracketRight');
+  await expect(page).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+  await expect(page.getByTestId('cockpit-title')).toHaveText(titleBefore);
+  await expect(page.getByTestId('cockpit-title')).toBeFocused();
+  await expect(page.getByTestId('invoice-divider')).toHaveAttribute('aria-valuenow', '34');
   expect(await railOf()).toBe(railBefore);
   expect((await page.context().cookies()).find((k) => k.name === 'rm_nav_rail')?.value ?? '0').not.toBe('1');
+  await page.reload();
+  await expect(page.getByTestId('invoice-divider')).toHaveAttribute('aria-valuenow', tenth(Math.min(58, stopOf(await frameWidth(page)))));
   await page.context().close();
 
   // Single keys switched off: the keys are silent (the buttons still work).

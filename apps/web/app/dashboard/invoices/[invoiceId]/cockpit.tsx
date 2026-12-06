@@ -34,6 +34,7 @@ import {
   currentGapId,
   decidedGaps,
   decisionOf,
+  dockShown,
   evidenceOf,
   findingOf,
   headerFacts,
@@ -626,7 +627,7 @@ export function Cockpit({
 
   // The phone's dock: never while the reading correction is open (it would cover the edit rows).
   const dock =
-    !wide && !editing && currentRow && currentRow.canAct && !dockHidden ? (
+    currentRow && dockShown({ wide, editing, canAct: currentRow.canAct, hidden: dockHidden }) ? (
       <section
         aria-label={tx('screen.dock.aria.label')}
         data-testid="gap-dock"

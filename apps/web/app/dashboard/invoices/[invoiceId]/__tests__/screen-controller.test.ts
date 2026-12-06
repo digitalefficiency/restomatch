@@ -1,6 +1,7 @@
 // INV-01 · the members of `screen` that gap-actions.tsx receives (WORKPLAN S7; acceptance 14).
 import { describe, expect, it, vi } from 'vitest';
 import { createScreen, type Focusable, type ScreenEffects } from '../screen-controller';
+import { dockShown } from '../screen-model';
 
 function harness<T>(read: (signal: AbortSignal) => Promise<T>) {
   const drawn: T[] = [];
@@ -142,6 +143,36 @@ describe('refresh: a request of its own each time, the last answer shown', () =>
     expect(h.drawn).toEqual([]);
   });
 
+  it('takes the "couldn\'t load" line away with the draw, so a retry button in it is gone once the draw lands', async () => {
+    const reads = deferredReads();
+    const seen: Array<{ drawn: string; failed: boolean }> = [];
+    let failed = false;
+    const fx: ScreenEffects<string> = {
+      closeDialog: () => {},
+      scrollDataTop: () => {},
+      currentCard: () => null,
+      focus: () => {},
+      read: reads.read,
+      draw: (v) => void seen.push({ drawn: v, failed }),
+      setFailed: (on) => void (failed = on),
+      setStepHeld: () => {},
+      setDockHidden: () => {},
+      announce: () => {},
+    };
+    const screen = createScreen(fx);
+    const first = screen.refresh();
+    reads.calls[0]!.reject(new Error('offline'));
+    await first;
+    expect(failed).toBe(true);
+    const again = screen.refresh();
+    reads.calls[1]!.resolve('again');
+    await again;
+    // The line was already down when the screen drew: React commits both in one render, so the retry
+    // that awaited this call finds its button gone (and focuses the card) instead of saying "couldn't load".
+    expect(seen).toEqual([{ drawn: 'again', failed: false }]);
+    expect(failed).toBe(false);
+  });
+
   it('a newer server read takes away the "couldn\'t load" line an earlier refresh raised', async () => {
     const d = deferredReads();
     const h = harness(d.read);
@@ -233,5 +264,36 @@ describe('holdStep, hideDock, say', () => {
     const h = harness(async () => 'x');
     h.screen.say('ההחלטה בוטלה.');
     expect(h.announced).toEqual(['ההחלטה בוטלה.']);
+  });
+});
+
+describe('hideDock: the dock and its caption go, and come back (acceptance 14)', () => {
+  it('through the screen, by the gate the cockpit draws the dock with', () => {
+    let hidden = false;
+    const screen = createScreen<null>({
+      closeDialog: () => {},
+      scrollDataTop: () => {},
+      currentCard: () => null,
+      focus: () => {},
+      read: async () => null,
+      draw: () => {},
+      setFailed: () => {},
+      setStepHeld: () => {},
+      setDockHidden: (on) => void (hidden = on),
+      announce: () => {},
+    });
+    const shown = () => dockShown({ wide: false, editing: false, canAct: true, hidden });
+    expect(shown()).toBe(true);
+    screen.hideDock(true);
+    expect(shown()).toBe(false);
+    screen.hideDock(false);
+    expect(shown()).toBe(true);
+  });
+
+  it('never at a desk, in the reading correction, or for a role that may not act', () => {
+    const phone = { wide: false, editing: false, canAct: true, hidden: false };
+    expect(dockShown({ ...phone, wide: true })).toBe(false);
+    expect(dockShown({ ...phone, editing: true })).toBe(false);
+    expect(dockShown({ ...phone, canAct: false })).toBe(false);
   });
 });
