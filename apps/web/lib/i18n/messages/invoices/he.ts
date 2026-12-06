@@ -184,7 +184,7 @@ export const he = {
       approvals: 'אישורים',
       payRun: 'תשלומים',
       inbox: 'תיבה נכנסת',
-      register: 'חשבוניות',
+      register: 'לרשימת החשבוניות',
       leaks: 'דליפה',
     },
     doc: 'מסמך',

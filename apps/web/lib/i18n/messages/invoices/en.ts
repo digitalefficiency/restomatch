@@ -183,7 +183,7 @@ export const en: Shape<typeof he> = {
       approvals: 'Approvals',
       payRun: 'Payments',
       inbox: 'Inbox',
-      register: 'Invoices',
+      register: 'To the invoice list',
       leaks: 'Leak',
     },
     doc: 'Document',

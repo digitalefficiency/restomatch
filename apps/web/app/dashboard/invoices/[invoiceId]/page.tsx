@@ -165,7 +165,6 @@ export default async function InvoiceCockpitPage({
       claim: t('cockpit.flow.claim'),
       missing: t('cockpit.flow.missing'),
     },
-    state: detail.state ? t(`state.${detail.state}`) : null,
     findingType: Object.fromEntries([...types].map((ty) => [ty, discrepancyLabel(ta, ty)])),
     tolerance: Object.fromEntries([...tolerances].filter(Boolean).map((x) => [x, t('cockpit.tolerance', { t: toleranceLabel(ta, x) })])),
     resolution: Object.fromEntries([...statuses].map((s) => [s, resolutionLabel(ta, s)])),

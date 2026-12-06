@@ -1,4 +1,7 @@
-import type { DecisionRecord, DetailFinding, DetailLine, InvoiceDetail } from '@/lib/invoices/types';
+import type { Locale } from '@/lib/i18n/config';
+import { inView, viewPlaces, walk, type PlaceRowInput, type ViewParam } from '@/lib/invoices/places';
+import type { DecisionRecord, DetailFinding, DetailLine, GapRole, InvoiceDetail, PayBy, PlaceId } from '@/lib/invoices/types';
+import { payByRemainderText } from '@/lib/invoices/words';
 
 /**
  * INV-01 · the invoice screen's pure model: which gap the single places of the screen speak for, the
@@ -220,4 +223,94 @@ export function cardOrder(
 export function decidedGaps(d: Pick<InvoiceDetail, 'lines' | 'headerFindings'>): Array<{ id: string; at: Date | string; decision: DecisionRecord }> {
   const all = [...d.lines.flatMap((l) => l.findings), ...d.headerFindings];
   return all.filter((f) => f.decision != null).map((f) => ({ id: f.id, at: f.decision!.at, decision: f.decision! }));
+}
+
+// ── The header and the stepping (SPEC §4.3, WORKPLAN S4) ───────────────────────────────────────────
+
+/** The places of invoices with an open gap of a role: walking one of them, the place line says "שנמצא בהן פער". */
+const GAP_PLACES: readonly PlaceId[] = ['r-owner', 'r-manager', 'r-bookkeeper'];
+
+export interface PlacePosition {
+  /** The invoice's place among the walked invoices, from 1. */
+  index: number;
+  total: number;
+  prevId: string | null;
+  nextId: string | null;
+  /** The walked invoices are a place of invoices with a gap: the line ends "שנמצא בהן פער". */
+  gaps: boolean;
+}
+
+/**
+ * Where the invoice stands among the invoices `[` and `]` walk: the rows of the view the person came
+ * from, in the list's order (INV-00's `walk`), or the whole month when the invoice is not in that view.
+ * Null when the invoice is not among the month's rows (no place to say, nothing to step to).
+ */
+export function placeOf(rows: readonly PlaceRowInput[], viewer: GapRole, view: ViewParam | null, currentId: string): PlacePosition | null {
+  const w = walk(rows, viewer, view, currentId);
+  if (w.index < 0) return null;
+  const row = rows.find((r) => r.id === currentId);
+  const places = viewPlaces(row && inView(row, view) ? view : null);
+  const gaps = places != null && places.length > 0 && places.every((p) => GAP_PLACES.includes(p));
+  return { index: w.index + 1, total: w.total, prevId: w.prevId, nextId: w.nextId, gaps };
+}
+
+export interface StepKey {
+  code: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+}
+
+/**
+ * Which way a key steps (`KeyboardEvent.code`, so a Hebrew layout works): `[` to the previous invoice,
+ * `]` to the next. Silent with a modifier, while typing, while the whole-screen dialog is open and when
+ * the person switched single keys off.
+ */
+export function stepAction(e: StepKey, s: { typing: boolean; singleKeys: boolean; dialogOpen: boolean }): 'prev' | 'next' | null {
+  if (e.ctrlKey || e.metaKey || e.altKey || s.typing || !s.singleKeys || s.dialogOpen) return null;
+  if (e.code === 'BracketLeft') return 'prev';
+  if (e.code === 'BracketRight') return 'next';
+  return null;
+}
+
+/**
+ * The invoice a step goes to, for the keys and for the two buttons alike: none at an end, and none while
+ * the stepping is held (`screen.holdStep(true)`, S7).
+ */
+export function stepTarget(dir: 'prev' | 'next' | null, place: Pick<PlacePosition, 'prevId' | 'nextId'> | null, held: boolean): string | null {
+  if (!dir || !place || held) return null;
+  return dir === 'prev' ? place.prevId : place.nextId;
+}
+
+/** A calendar day 'YYYY-MM-DD' as dd.MM.yyyy (both locales), with no time zone to move it. */
+export function calendarDay(date: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+}
+
+export interface HeaderFacts {
+  /** "סכום החשבונית", including VAT, integer agorot; null when unknown or not to be shown (never ₪0). */
+  totalAgorot: number | null;
+  /** "לתשלום עד": the pay run's own date and its quiet remainder; null when there is no date to pay by. */
+  payBy: { date: string; remainder: string | null } | null;
+}
+
+/**
+ * The money facts of the header (SPEC §4.3): the total with "כולל מע״מ", and "לתשלום עד" with "נותרו N
+ * ימים" counted by the restaurant's calendar day (`timeZone`). A paid invoice keeps its date and loses
+ * the remainder; a page included in another invoice is not paid on its own, so it has no date to pay by.
+ */
+export function headerFacts(
+  d: Pick<InvoiceDetail, 'totalInclVatAgorot' | 'payBy' | 'state'>,
+  now: Date,
+  locale: Locale,
+  timeZone: string,
+): HeaderFacts {
+  const payBy: PayBy | null = d.state === 'included' ? null : d.payBy;
+  return {
+    totalAgorot: d.totalInclVatAgorot ?? null,
+    payBy: payBy
+      ? { date: calendarDay(payBy.date), remainder: d.state === 'paid' ? null : payByRemainderText(payBy, now, locale, timeZone) }
+      : null,
+  };
 }

@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, FileWarning, FileX, Pencil, X } from 'lucide-react';
+import { FileWarning, FileX, Pencil, X } from 'lucide-react';
 import type { Locale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
 import { useDir, useT } from '@/lib/i18n/client';
@@ -12,24 +11,36 @@ import { formatIls } from '@/lib/money';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/components/cn';
 import { Banner, StatusChip } from '@/lib/components/feedback';
-import { Token } from '@/lib/components/money';
 import { isTypingTarget, useMediaQuery } from '@/lib/components/desk';
 import { InvoiceScanViewer, type ScanViewerCopy } from '@/lib/components/invoice';
-import { DocumentFlow, type FlowNode } from '@/lib/components/documents';
 import { singleKeysEnabled } from '@/lib/prefs';
 import { useNavViewer } from '@/lib/nav/NavProvider';
-import { orderGaps } from '@/lib/invoices/places';
+import { orderGaps, parseView } from '@/lib/invoices/places';
+import { ddmmyyyy } from '@/lib/invoices/state';
 import type { GapRole, InvoiceDetail, InvoiceHistory, QueueRow } from '@/lib/invoices/types';
 import { AREA_TIME_ZONE, amountText, gapResultText, roleWord } from '@/lib/invoices/words';
-import { STATE_TONE, ddmmyyyy, type InvoiceStateKey } from '../(register)/columns';
 import { DocDialog } from './doc-dialog';
 import { DocFrame, type FrameHandle, type FrameLayout } from './frame';
 import { GapActions } from './gap-actions';
 import { GapCard, PinnedBar, type CardData } from './gap-card';
+import { InvoiceHeader } from './header';
 import { LookFor } from './look-for';
 import { PhoneWindow } from './phone-window';
 import { createScreen, type ScreenController } from './screen-controller';
-import { cardOrder, currentGapId, decidedGaps, decisionOf, findingOf, lookForOf, lineOfGap, steppingOn } from './screen-model';
+import {
+  cardOrder,
+  currentGapId,
+  decidedGaps,
+  decisionOf,
+  findingOf,
+  headerFacts,
+  lineOfGap,
+  lookForOf,
+  placeOf,
+  stepAction,
+  stepTarget,
+  steppingOn,
+} from './screen-model';
 
 export type { CockpitFrom } from './screen-model';
 
@@ -61,7 +72,6 @@ export interface CockpitCopy {
   next: string;
   keysHint: string;
   flow: { label: string; po: string; gr: string; invoice: string; claim: string; missing: string };
-  state: string | null;
   findingType: Record<string, string>;
   tolerance: Record<string, string>;
   resolution: Record<string, string>;
@@ -302,56 +312,50 @@ export function Cockpit({
   // The restaurant's own calendar; the area's zone when the payload carries none.
   const timeZone = d.timeZone ?? AREA_TIME_ZONE;
 
-  // [ / ] step through the originating register tab (KeyboardEvent.code; inactive in inputs). Only
-  // from the list (SPEC §4.3), never while the whole-screen dialog is open, while the stepping is held
-  // (S7), or when single keys are switched off.
+  // The place among the invoices and `[` / `]` (SPEC §4.3, S4): only from the list (`from=register`),
+  // walking the place the person came from (`view`, `month`) in the list's order (INV-00's `places.ts`).
+  // Silent while typing, while the whole-screen dialog is open and with single keys off; the keys and
+  // the two buttons do nothing while the stepping is held (S7).
   const stepping = steppingOn(fromParam, showMoney);
-  const queue = trpc.invoices.list.useQuery({ monthOffset: queueMonth }, { enabled: stepping, staleTime: 60_000 });
-  const siblings = useMemo(() => {
-    const rows = queue.data?.rows ?? [];
-    const tab = view ?? 'review';
-    const inTab = rows.filter((r) => (tab === 'noAllocation' ? !r.hasAllocation && r.state !== 'in_ocr' : r.tab === tab));
-    const list = inTab.some((r) => r.id === d.id) ? inTab : rows;
-    const i = list.findIndex((r) => r.id === d.id);
-    const href = (id: string) =>
-      `/dashboard/invoices/${id}?from=register${view ? `&view=${encodeURIComponent(view)}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}`;
-    return {
-      prev: i > 0 ? href(list[i - 1]!.id) : null,
-      next: i >= 0 && i < list.length - 1 ? href(list[i + 1]!.id) : null,
-    };
-  }, [queue.data, d.id, view, queueMonth]);
-  const go = useCallback(
-    (href: string | null) => {
-      if (!href || screen.stepHeld()) return;
-      router.push(href);
-    },
-    [router, screen],
+  const list = trpc.invoices.list.useQuery({ monthOffset: queueMonth }, { enabled: stepping, staleTime: 60_000 });
+  const place = useMemo(
+    () => (stepping && list.data ? placeOf(list.data.rows, viewer ?? 'owner', parseView(view), d.id) : null),
+    [stepping, list.data, viewer, view, d.id],
   );
+  const stepHref = useCallback(
+    (id: string) =>
+      `/dashboard/invoices/${id}?from=register${view ? `&view=${encodeURIComponent(view)}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}`,
+    [view, queueMonth],
+  );
+  const step = useCallback(
+    (to: 'prev' | 'next' | null) => {
+      const id = stepTarget(to, place, screen.stepHeld());
+      if (id) router.push(stepHref(id));
+      return id != null;
+    },
+    [place, screen, router, stepHref],
+  );
+  useEffect(() => {
+    if (!place) return;
+    for (const id of [place.prevId, place.nextId]) if (id) router.prefetch(stepHref(id));
+  }, [place, router, stepHref]);
   useEffect(() => {
     if (!stepping) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-      if (dialogOpen || screen.stepHeld() || !singleKeysEnabled()) return;
-      if (e.code === 'BracketLeft' && siblings.prev) go(siblings.prev);
-      if (e.code === 'BracketRight' && siblings.next) go(siblings.next);
+      if (e.defaultPrevented) return;
+      const to = stepAction(e, { typing: isTypingTarget(e.target), singleKeys: singleKeysEnabled(), dialogOpen });
+      if (to && step(to)) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [stepping, siblings, go, dialogOpen, screen]);
+  }, [stepping, step, dialogOpen]);
 
   const openFindings = [...d.lines.flatMap((l) => l.findings), ...d.headerFindings].filter((f) => OPEN.has(f.resolutionStatus));
-  const flow: FlowNode[] = [
-    { key: 'po', label: t.flow.po, href: d.match?.poId ? `/dashboard/orders/${d.match.poId}` : null },
-    { key: 'gr', label: t.flow.gr, href: d.match?.grId && d.match.poId ? `/dashboard/receiving/${d.match.poId}` : null },
-    { key: 'invoice', label: t.flow.invoice, href: null, current: true },
-    {
-      key: 'claim',
-      label: t.flow.claim,
-      href: d.state === 'claim_open' && d.supplierId ? `/dashboard/leaks/claims?sup=${d.supplierId}` : null,
-    },
-  ];
-  const BackIcon = locale === 'he' ? ArrowRight : ArrowLeft;
-  const tone = d.state ? STATE_TONE[d.state as InvoiceStateKey] : null;
+  // A page included in another invoice (pull request 190): one link to the invoice that is paid.
+  const carrierId = d.state === 'included' ? (d.payment?.includedIn ?? null) : null;
+  const includedHref = carrierId
+    ? `/dashboard/invoices/${carrierId}${fromParam ? `?from=${encodeURIComponent(fromParam)}${view ? `&view=${encodeURIComponent(view)}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}` : ''}`
+    : null;
 
   const reconcile = d.reconciliation
     ? fill(t.reconcileTemplate, {
@@ -387,7 +391,7 @@ export function Cockpit({
         <bdi>{price(l.expectedPrice)}</bdi>
         <span className="text-xs text-muted">
           {l.expectedPriceSource ? t.source[l.expectedPriceSource] : ''}
-          {l.expectedPriceAt ? ` · ${ddmmyyyy(l.expectedPriceAt, locale)}` : ''}
+          {l.expectedPriceAt ? ` · ${ddmmyyyy(l.expectedPriceAt, locale, timeZone)}` : ''}
         </span>
       </span>
     );
@@ -726,53 +730,26 @@ export function Cockpit({
           }
         />
       ) : null}
-      <nav aria-label={t.back} className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <Link href={t.fromHref} className={cn('inline-flex items-center gap-1 font-semibold text-primary', FOCUS)} data-testid="cockpit-back">
-          <BackIcon className="h-4 w-4" aria-hidden="true" />
-          {t.fromLabel}
-        </Link>
-        {stepping ? (
-          <span className="flex items-center gap-2">
-            {siblings.prev ? (
-              <Link
-                href={siblings.prev}
-                onClick={(e) => {
-                  if (stepHeld) e.preventDefault();
-                }}
-                aria-disabled={stepHeld || undefined}
-                className={cn('text-primary underline-offset-4 hover:underline', FOCUS)}
-                aria-keyshortcuts="BracketLeft"
-              >
-                {t.prev}
-              </Link>
-            ) : null}
-            {siblings.next ? (
-              <Link
-                href={siblings.next}
-                onClick={(e) => {
-                  if (stepHeld) e.preventDefault();
-                }}
-                aria-disabled={stepHeld || undefined}
-                className={cn('text-primary underline-offset-4 hover:underline', FOCUS)}
-                aria-keyshortcuts="BracketRight"
-              >
-                {t.next}
-              </Link>
-            ) : null}
-          </span>
-        ) : null}
-      </nav>
-      <header className="mb-4 space-y-2">
-        <h1 className="text-2xl font-semibold text-ink" data-testid="cockpit-title">{title}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          {d.state && tone && t.state ? <StatusChip tone={tone.tone} emphasis={tone.emphasis} label={t.state} /> : null}
-          {d.invoiceNumber ? <Token kind="invoice" value={d.invoiceNumber} /> : null}
-          {d.invoiceDate ? <span>{ddmmyyyy(d.invoiceDate, locale)}</span> : null}
-          {showMoney && d.totalInclVatAgorot != null ? <bdi className="font-semibold text-ink">{ils(d.totalInclVatAgorot)}</bdi> : null}
-          {d.match?.poRef ? <Token kind="po" value={d.match.poRef} /> : null}
-        </div>
-        <DocumentFlow nodes={flow} label={t.flow.label} missing={t.flow.missing} />
-      </header>
+      <InvoiceHeader
+        back={{ href: t.fromHref, label: t.fromLabel, name: t.back }}
+        stepping={stepping}
+        place={place}
+        held={stepHeld}
+        onStep={(to) => void step(to)}
+        number={invoiceNumber}
+        supplier={supplierName}
+        fallbackTitle={title}
+        state={d.state}
+        worstSeverity={d.holding?.worstSeverity ?? null}
+        includedHref={includedHref}
+        facts={headerFacts(d, now, locale, timeZone)}
+        invoiceDate={ddmmyyyy(d.invoiceDate, locale, timeZone)}
+        showMoney={showMoney}
+        locale={locale}
+        dir={dir}
+        prevLabel={t.prev}
+        nextLabel={t.next}
+      />
       <DocFrame ref={frameRef} layout={layout} dir={dir} data={dataColumn} doc={layout === 'frame' ? docPane : null} />
       {scan && (wide || !pdf) ? (
         // A phone's frame may not draw a PDF: there the window shows a calm line and the link instead.

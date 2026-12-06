@@ -8,6 +8,14 @@ import type { Shape } from '../../translate';
  * from here. Keys under an `aria` segment are names for assistive technology.
  */
 export const screenHe = {
+  /** The top row and the header (SPEC §4.3). The state's word is the frozen `state` group's. */
+  header: {
+    /** "חשבונית 1 מתוך 4 שנמצא בהן פער": the words around the numbers stay for a screen reader on a phone. */
+    place: { word: 'חשבונית', of: '{i} מתוך {n}', gaps: 'שנמצא בהן פער' },
+    facts: { total: 'סכום החשבונית', date: 'תאריך החשבונית', payBy: 'לתשלום עד' },
+    /** A page included in another invoice (pull request 190): the invoice that is paid, as the pay run says it. */
+    includedLink: 'לחשבונית שמשולמת',
+  },
   /** The divider between the data and the document (SPEC §4.4). */
   divider: {
     tip: 'גררו לשינוי רוחב המסמך',
@@ -86,6 +94,11 @@ export const screenHe = {
 };
 
 export const screenEn: Shape<typeof screenHe> = {
+  header: {
+    place: { word: 'Invoice', of: '{i} of {n}', gaps: 'with a gap' },
+    facts: { total: 'Invoice total', date: 'Invoice date', payBy: 'Pay by' },
+    includedLink: 'To the invoice that is paid',
+  },
   divider: {
     tip: "Drag to change the document's width",
     aria: { label: 'Document width' },
