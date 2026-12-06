@@ -6,13 +6,14 @@ function harness<T>(read: (signal: AbortSignal) => Promise<T>) {
   const drawn: T[] = [];
   const announced: string[] = [];
   const card: Focusable & { focused: number } = { focused: 0, focus: () => void (card.focused += 1) };
-  const state = { dialogOpen: true, scrolledTop: 0, stepHeld: false, dockHidden: false };
+  const state = { dialogOpen: true, scrolledTop: 0, stepHeld: false, dockHidden: false, failed: false };
   const fx: ScreenEffects<T> = {
     closeDialog: () => void (state.dialogOpen = false),
     scrollDataTop: () => void (state.scrolledTop += 1),
     currentCard: () => card,
     read,
     draw: (v) => void drawn.push(v),
+    setFailed: (on) => void (state.failed = on),
     setStepHeld: (on) => void (state.stepHeld = on),
     setDockHidden: (on) => void (state.dockHidden = on),
     announce: (t) => void announced.push(t),
@@ -84,13 +85,82 @@ describe('refresh: a request of its own each time, the last answer shown', () =>
     expect(h.drawn).toEqual(['second']);
   });
 
-  it("rejects with the newest read's failure, and draws nothing", async () => {
+  it("resolves on the newest read's failure, draws nothing, and says it could not load", async () => {
     const d = deferredReads();
     const h = harness(d.read);
     const p = h.screen.refresh();
     d.calls[0]!.reject(new Error('offline'));
-    await expect(p).rejects.toThrow('offline');
+    await expect(p).resolves.toBeUndefined();
     expect(h.drawn).toEqual([]);
+    expect(h.state.failed).toBe(true);
+    // the next good read draws and takes the line away
+    const q = h.screen.refresh();
+    d.calls[1]!.resolve('again');
+    await q;
+    expect(h.drawn).toEqual(['again']);
+    expect(h.state.failed).toBe(false);
+  });
+
+  it("an older read's failure after a newer call says nothing", async () => {
+    const d = deferredReads();
+    const h = harness(d.read);
+    void h.screen.refresh();
+    const second = h.screen.refresh();
+    d.calls[0]!.reject(new Error('aborted'));
+    d.calls[1]!.resolve('second');
+    await second;
+    expect(h.state.failed).toBe(false);
+    expect(h.drawn).toEqual(['second']);
+  });
+
+  it('a newer server read cancels the read in flight, which then never draws, and settles the waiting call', async () => {
+    const d = deferredReads();
+    const h = harness(d.read);
+    let settled = false;
+    const p = h.screen.refresh().then(() => void (settled = true));
+    h.screen.supersede();
+    expect(d.calls[0]!.signal.aborted).toBe(true);
+    await p;
+    expect(settled).toBe(true);
+    d.calls[0]!.resolve('stale');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.drawn).toEqual([]);
+  });
+
+  it('a call made while an older one is drawing waits for its own draw', async () => {
+    let finishDraw: () => void = () => {};
+    const drawn: string[] = [];
+    const reads = deferredReads();
+    const fx: ScreenEffects<string> = {
+      closeDialog: () => {},
+      scrollDataTop: () => {},
+      currentCard: () => null,
+      read: reads.read,
+      draw: (v) =>
+        new Promise<void>((r) => {
+          drawn.push(v);
+          finishDraw = r;
+        }),
+      setFailed: () => {},
+      setStepHeld: () => {},
+      setDockHidden: () => {},
+      announce: () => {},
+    };
+    const screen = createScreen(fx);
+    void screen.refresh();
+    reads.calls[0]!.resolve('first');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(drawn).toEqual(['first']);
+    let secondSettled = false;
+    const second = screen.refresh().then(() => void (secondSettled = true));
+    finishDraw(); // the first draw commits
+    await new Promise((r) => setTimeout(r, 0));
+    expect(secondSettled).toBe(false);
+    reads.calls[1]!.resolve('second');
+    await new Promise((r) => setTimeout(r, 0));
+    finishDraw();
+    await second;
+    expect(drawn).toEqual(['first', 'second']);
   });
 
   it('settles after the drawing is done', async () => {
@@ -101,6 +171,7 @@ describe('refresh: a request of its own each time, the last answer shown', () =>
       currentCard: () => null,
       read: async () => 'v',
       draw: () => new Promise<void>((r) => setTimeout(() => (order.push('drawn'), r()), 5)),
+      setFailed: () => {},
       setStepHeld: () => {},
       setDockHidden: () => {},
       announce: () => {},

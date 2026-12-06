@@ -28,12 +28,13 @@ export function DocDialog({
   mimeType,
   docKey,
   viewerCopy,
-  kind,
   lookFor,
   narrow,
   singleKeys,
   message,
   foot,
+  live,
+  onFailed,
 }: {
   open: boolean;
   onClose: () => void;
@@ -42,7 +43,6 @@ export function DocDialog({
   mimeType: string | null;
   docKey: string;
   viewerCopy: ScanViewerCopy;
-  kind: string;
   lookFor: LookForFacts | null;
   /** Under a 1024 px window: no reading-width cap, the reading size of a phone. */
   narrow: boolean;
@@ -51,6 +51,13 @@ export function DocDialog({
   message: React.ReactNode;
   /** The gap in one line and the action (gap-actions `dialog`). */
   foot: React.ReactNode;
+  /**
+   * The screen's one announcer while the dialog is open: `showModal()` makes the rest of the page inert,
+   * so a live region outside the dialog would say nothing.
+   */
+  live?: React.ReactNode;
+  /** The picture could not load: the screen may fetch a new address. */
+  onFailed?: () => void;
 }) {
   const t = useT(invoices);
   const ref = useRef<HTMLDialogElement>(null);
@@ -149,6 +156,7 @@ export function DocDialog({
             variant="dialog"
             readingCap={!narrow}
             singleKeys={singleKeys}
+            onFailed={onFailed}
             className="min-h-0 flex-1"
           />
           {message}
@@ -161,7 +169,7 @@ export function DocDialog({
               {foot}
             </div>
           </footer>
-          <span className="sr-only">{kind}</span>
+          {live}
         </div>
       ) : null}
     </dialog>

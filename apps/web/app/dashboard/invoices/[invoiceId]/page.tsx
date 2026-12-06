@@ -5,7 +5,7 @@ import { FileWarning } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Badge, LinkButton } from '@/lib/components';
-import { Banner, StatusChip } from '@/lib/components/feedback';
+import { StatusChip } from '@/lib/components/feedback';
 import { formatDate } from '@/lib/i18n/format';
 import { vat } from '@/lib/i18n/messages/vat';
 import { enabledFeatures } from '@/lib/ingest/features';
@@ -88,8 +88,10 @@ export default async function InvoiceCockpitPage({
   const canRematch = finance;
 
   const features = restaurantId ? await enabledFeatures(restaurantId) : [];
+  // One read of the invoice: the correction, the SKUs and the stored file's path all come from it.
+  const invoiceRead = caller.receiving.getInvoice({ invoiceId });
   const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, scan, needsRes, queueRes, historyRes] = await Promise.all([
-    caller.receiving.getInvoice({ invoiceId }),
+    invoiceRead,
     // Wave-1 line badges — {} when the flag/role is off.
     overContractBadgesForInvoice(invoiceId),
     dockPriceNotesForInvoice(invoiceId),
@@ -98,10 +100,10 @@ export default async function InvoiceCockpitPage({
     // in-shell error with retry, never a silent "nothing here" (approvals-45).
     finance && features.includes('vatAtRisk') ? settled(caller.owner.vatAtRisk({ period: 'all', invoiceId })) : Promise.resolve(null),
     finance && detail.consolidated ? settled(caller.consolidated.proposal({ invoiceId })) : Promise.resolve(null),
+    // A file that cannot be resolved is null here; the screen then says it cannot show it (with a
+    // retry), never "no file" (`detail.hasImage` stays true).
     detail.hasImage && restaurantId
-      ? resolveScan(invoiceId, restaurantId, async () => (await caller.receiving.getInvoice({ invoiceId })).rawImageUrl ?? null).catch(
-          () => null,
-        )
+      ? resolveScan(invoiceId, restaurantId, async () => (await invoiceRead).rawImageUrl ?? null).catch(() => null)
       : Promise.resolve(null),
     // #222: a held invoice says why (S13 review reasons; link-only holds are G-08's). No ₪; finance roles only.
     finance ? settled(caller.invoices.needsLines()) : Promise.resolve(null),
@@ -174,19 +176,10 @@ export default async function InvoiceCockpitPage({
 
   return (
     <div>
-      {partialError ? (
-        <Banner
-          tone="neutral"
-          title={t('cockpit.loadError')}
-          className="mb-4"
-          action={
-            <a href={`/dashboard/invoices/${invoiceId}?from=${from}`} className="text-sm font-semibold text-primary underline underline-offset-4">
-              {t('cockpit.retry')}
-            </a>
-          }
-        />
-      ) : null}
       <Cockpit
+        loadFailed={partialError}
+        retryHref={`/dashboard/invoices/${invoiceId}?from=${from}`}
+        nowIso={new Date().toISOString()}
         notes={
           pageQuestion ? (
         // G-09: a page of this invoice waits for a person in the inbox — held until answered.
@@ -205,7 +198,9 @@ export default async function InvoiceCockpitPage({
         }
         detail={detail}
         queue={valueOf(queueRes) ?? null}
+        queueFailed={queueRes?.ok === false}
         history={valueOf(historyRes) ?? null}
+        historyFailed={historyRes?.ok === false}
         skuByLine={Object.fromEntries(invoice.lines.map((l) => [l.id, l.supplierSku ?? null]))}
         features={features}
         supplierName={supplier ?? ''}

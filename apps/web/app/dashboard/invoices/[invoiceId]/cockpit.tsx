@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, FileX, Pencil, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileWarning, FileX, Pencil, X } from 'lucide-react';
 import type { Locale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
 import { useDir, useT } from '@/lib/i18n/client';
@@ -11,7 +11,7 @@ import { invoices } from '@/lib/i18n/messages/invoices';
 import { formatIls } from '@/lib/money';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/components/cn';
-import { StatusChip } from '@/lib/components/feedback';
+import { Banner, StatusChip } from '@/lib/components/feedback';
 import { Token } from '@/lib/components/money';
 import { isTypingTarget, useMediaQuery } from '@/lib/components/desk';
 import { InvoiceScanViewer, type ScanViewerCopy } from '@/lib/components/invoice';
@@ -23,7 +23,7 @@ import type { GapRole, InvoiceDetail, InvoiceHistory, QueueRow } from '@/lib/inv
 import { AREA_TIME_ZONE, amountText, gapResultText, roleWord } from '@/lib/invoices/words';
 import { STATE_TONE, ddmmyyyy, type InvoiceStateKey } from '../(register)/columns';
 import { DocDialog } from './doc-dialog';
-import { DocFrame, type FrameHandle } from './frame';
+import { DocFrame, type FrameHandle, type FrameLayout } from './frame';
 import { GapActions } from './gap-actions';
 import { GapCard, PinnedBar, type CardData } from './gap-card';
 import { LookFor } from './look-for';
@@ -70,8 +70,18 @@ export interface CockpitCopy {
 /** What `screen.refresh()` reads again: the cards, the history, the state word and the payment block. */
 interface ScreenData {
   detail: Detail;
+  /** The invoice's open gaps; null when they are not asked (a role that may not read the queue) or the read failed. */
   queue: QueueRow[] | null;
+  /** The queue was asked and could not be read: the cards say so, never "no gap" (G-16). */
+  queueFailed: boolean;
   history: InvoiceHistory | null;
+  historyFailed: boolean;
+}
+
+/** A client read, with the server render it was read against (`fresh` is drawn only over that one). */
+interface Fresh {
+  base: ScreenData;
+  data: ScreenData;
 }
 
 const fill = (tpl: string, vars: Record<string, string | number>) =>
@@ -82,7 +92,12 @@ const OPEN = new Set(['open', 'escalated']);
 export function Cockpit({
   detail: initialDetail,
   queue: initialQueue = null,
+  queueFailed: initialQueueFailed = false,
   history: initialHistory = null,
+  historyFailed: initialHistoryFailed = false,
+  loadFailed = false,
+  retryHref,
+  nowIso,
   skuByLine = {},
   features = [],
   title,
@@ -104,8 +119,16 @@ export function Cockpit({
   detail: Detail;
   /** The invoice's open gaps: `approvals.myQueue({ scope: 'all', invoiceIds: [id] })` (finance roles; null otherwise). */
   queue?: QueueRow[] | null;
+  /** The queue was asked for and its read failed. */
+  queueFailed?: boolean;
   /** The invoice's story: `invoices.history` (finance roles; null otherwise). */
   history?: InvoiceHistory | null;
+  historyFailed?: boolean;
+  /** A read of the server's render failed: the partial-load banner, with a retry that loads the page again. */
+  loadFailed?: boolean;
+  retryHref: string;
+  /** The server's clock at render: the first paint words the day as the server did (no hydration mismatch). */
+  nowIso: string;
   /** The supplier's SKU per invoice line, as the reading stored it (`receiving.getInvoice`). */
   skuByLine?: Record<string, string | null>;
   /** The restaurant's enabled features, as plain strings (`enabledFeatures()` runs on the server). */
@@ -134,28 +157,44 @@ export function Cockpit({
   const tx = useT(invoices);
   const dir = useDir();
   const wide = useMediaQuery('(min-width: 1024px)');
-  const [data, setData] = useState<ScreenData>({ detail: initialDetail, queue: initialQueue, history: initialHistory });
+  // What the server rendered, and what a client read drew over it. A newer server render (the reading
+  // correction's `router.refresh()`, a new invoice) replaces any client read: `fresh` is drawn only over
+  // the render it was read against. Nothing here is keyed by data, so the open editor stays open.
+  const server = useMemo<ScreenData>(
+    () => ({
+      detail: initialDetail,
+      queue: initialQueue,
+      queueFailed: initialQueueFailed,
+      history: initialHistory,
+      historyFailed: initialHistoryFailed,
+    }),
+    [initialDetail, initialQueue, initialQueueFailed, initialHistory, initialHistoryFailed],
+  );
+  const [fresh, setFresh] = useState<Fresh | null>(null);
+  const data = fresh && fresh.base === server ? fresh.data : server;
+  const liveServer = useRef(server);
+  liveServer.current = server;
   const d = data.detail;
   const queueRows = data.queue;
   const [editing, setEditing] = useState(startEditing);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dockHidden, setDockHidden] = useState(false);
   const [stepHeld, setStepHeld] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [said, setSaid] = useState('');
   const frameRef = useRef<FrameHandle>(null);
+  const hasDoc = scan != null;
+  const layout: FrameLayout = wide ? (hasDoc ? 'frame' : 'single') : 'phone';
   // The data pane (a desk with a document), for the pinned bar's observer; read once it is mounted.
   const [pane, setPane] = useState<HTMLElement | null>(null);
-  const hasDoc = scan != null;
   useEffect(() => {
-    setPane(wide && hasDoc ? (frameRef.current?.dataPane ?? null) : null);
-  }, [wide, hasDoc]);
+    setPane(layout === 'frame' ? (frameRef.current?.dataPane ?? null) : null);
+  }, [layout]);
   const dataTopRef = useRef<HTMLDivElement>(null);
   const utils = trpc.useUtils();
-
-  // A new invoice (`[` / `]`, a link) starts from its own server read.
-  useEffect(() => {
-    setData({ detail: initialDetail, queue: initialQueue, history: initialHistory });
-  }, [initialDetail, initialQueue, initialHistory]);
+  // The first paint uses the server's clock; after it, this browser's.
+  const [now, setNow] = useState(() => new Date(nowIso));
+  useEffect(() => setNow(new Date()), []);
 
   const ils = (agorot: number | null) => (agorot == null ? null : formatIls(agorot / 100, { maximumFractionDigits: 2, locale }));
   const price = (v: number | null) => (v == null ? null : formatIls(v, { maximumFractionDigits: 2, locale }));
@@ -186,33 +225,37 @@ export function Cockpit({
     drawn.current = [];
     for (const settle of waiting) settle();
   }, [drawTick]);
-  const live = useRef({ wide, current: null as string | null });
-  const screenRef = useRef<ReturnType<typeof createScreen<ScreenData>> | null>(null);
+  const live = useRef({ layout, current: null as string | null, showMoney });
+  const screenRef = useRef<ScreenController | null>(null);
   if (!screenRef.current) {
-    screenRef.current = createScreen<ScreenData>({
+    screenRef.current = createScreen<Fresh>({
       closeDialog: () => setDialogOpen(false),
       scrollDataTop: () => {
         const pane = frameRef.current?.dataPane;
-        if (live.current.wide && pane) pane.scrollTo({ top: 0 });
+        if (live.current.layout === 'frame' && pane) pane.scrollTo({ top: 0 });
         else dataTopRef.current?.scrollIntoView({ block: 'start' });
       },
       currentCard: () =>
         live.current.current ? document.querySelector<HTMLElement>(`[data-gap-card="${CSS.escape(live.current.current)}"]`) : null,
+      // The client's tRPC calls bypass the query cache (no 30-second staleness) and abort with `signal`.
       read: async (signal) => {
-        const invoiceId = initialDetail.id;
+        const base = liveServer.current;
+        const invoiceId = base.detail.id;
+        const money = live.current.showMoney;
         const [detail, queue, history] = await Promise.all([
           utils.client.invoices.detail.query({ invoiceId }, { signal }),
-          showMoney ? utils.client.approvals.myQueue.query({ scope: 'all', invoiceIds: [invoiceId], limit: 100 }, { signal }) : null,
-          showMoney ? utils.client.invoices.history.query({ invoiceId }, { signal }) : null,
+          money ? utils.client.approvals.myQueue.query({ scope: 'all', invoiceIds: [invoiceId], limit: 100 }, { signal }) : null,
+          money ? utils.client.invoices.history.query({ invoiceId }, { signal }) : null,
         ]);
-        return { detail, queue, history } as ScreenData;
+        return { base, data: { detail, queue, queueFailed: false, history, historyFailed: false } };
       },
       draw: (next) =>
         new Promise<void>((resolve) => {
           drawn.current.push(resolve);
-          setData(next);
+          setFresh(next);
           setDrawTick((n) => n + 1);
         }),
+      setFailed: setRefreshFailed,
       setStepHeld,
       setDockHidden,
       announce: (text) => {
@@ -223,10 +266,14 @@ export function Cockpit({
     });
   }
   const screen: ScreenController = screenRef.current;
+  // A newer server render: the client read in flight never draws over it.
+  useEffect(() => {
+    screen.supersede();
+  }, [server, screen]);
 
   // ── The screen's current gap (S7, SPEC §8 point 11) ──────────────────────────────────────────
   const current = currentGapId(d);
-  live.current = { wide, current };
+  live.current = { layout, current, showMoney };
   const currentRow = current ? (queueRows?.find((r) => r.id === current) ?? null) : null;
   const currentDecision = currentRow ? null : decisionOf(d, current);
   const currentFinding = findingOf(d, current);
@@ -252,7 +299,6 @@ export function Cockpit({
     finding: findingOf(d, c.id),
     line: lineOfGap(d, c.id),
   }));
-  const now = new Date();
   // The restaurant's own calendar; the area's zone when the payload carries none.
   const timeZone = d.timeZone ?? AREA_TIME_ZONE;
 
@@ -463,7 +509,7 @@ export function Cockpit({
 
   // The gap in one line at the foot of the whole-screen dialog, and its amount with its VAT basis.
   const gapAmount =
-    showMoney && currentFinding?.deltaAgorot != null && currentFinding.basis
+    showMoney && currentFinding?.deltaAgorot && currentFinding.basis
       ? amountText(Math.abs(currentFinding.deltaAgorot), currentFinding.basis, locale)
       : null;
 
@@ -485,8 +531,19 @@ export function Cockpit({
         .join(' · ')
     : null;
 
-  const cardsSection =
-    showMoney && gapCards.length > 0 ? (
+  // A queue that could not be read: one calm line in the cards' place, never "no gap" (G-16).
+  const cardsSection = data.queueFailed ? (
+    <p data-testid="gap-cards-failed" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-line-rule bg-surface-2 px-3 py-2 text-sub text-muted">
+      <span>{tx('screen.card.notLoaded')}</span>
+      <button
+        type="button"
+        onClick={() => void screen.refresh()}
+        className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11', FOCUS)}
+      >
+        {tx('cockpit.retry')}
+      </button>
+    </p>
+  ) : showMoney && gapCards.length > 0 ? (
       <div className="space-y-3" data-testid="gap-cards">
         {gapCards.map((c) => (
           <GapCard
@@ -539,10 +596,51 @@ export function Cockpit({
     </div>
   );
 
-  // The data, in the same order at a desk and on a phone.
+  // The file stored with the invoice could not be shown (its address could not be made, or expired
+  // twice): one calm line and a retry; never "no file" for an invoice that has one.
+  const cannotShow =
+    d.hasImage && !scan ? (
+      <p data-testid="viewer-cannot-show" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border border-line-rule bg-surface-2 px-3 py-2 text-sub text-muted">
+        <span className="flex min-w-0 items-start gap-2">
+          <FileWarning className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {tx('screen.viewer.cannotShow')}
+        </span>
+        <button
+          type="button"
+          onClick={() => router.refresh()}
+          className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11', FOCUS)}
+        >
+          {tx('cockpit.retry')}
+        </button>
+      </p>
+    ) : null;
+  // A picture that does not load is most often a signed address that expired: one fresh server render
+  // makes a new one (once per invoice; a second failure shows the calm line).
+  const retried = useRef<string | null>(null);
+  const onScanFailed = useCallback(() => {
+    if (retried.current === d.id) return;
+    retried.current = d.id;
+    router.refresh();
+  }, [d.id, router]);
+
+  // The document's place in the data column: the phone's window, or the quiet line of a desk with no
+  // document. At a desk with a document it has its own pane.
+  const docSlot =
+    layout === 'frame' ? null : scan ? (
+      layout === 'phone' ? (
+        <PhoneWindow key={scan.src} src={scan.src} pdf={pdf} kind={kind} lookFor={lookFor} onOpen={() => setDialogOpen(true)} onFailed={onScanFailed} />
+      ) : null
+    ) : (
+      (cannotShow ?? noDoc)
+    );
+
+  // The data, in the same order at a desk and on a phone, in one element that every layout keeps: its
+  // children hold their places (a null keeps a place), so nothing in it mounts again when the layout
+  // changes. The page question's note heads it (pull request 190): above the gap card at a desk, under
+  // the header on a phone.
   const dataColumn = (
     <div ref={dataTopRef} className="min-w-0 space-y-4 scroll-mt-20">
-      {wide && scan && current && gapCards.some((c) => c.id === current) ? (
+      {layout === 'frame' && !editing && current && gapCards.some((c) => c.id === current) ? (
         <PinnedBar
           pane={pane}
           cardId={current}
@@ -554,6 +652,7 @@ export function Cockpit({
         />
       ) : null}
       {notes}
+      {docSlot}
       {cardsSection}
       {aside}
       {linesPane}
@@ -571,16 +670,17 @@ export function Cockpit({
         docKey={d.id}
         onOpenFull={() => setDialogOpen(true)}
         singleKeys={singleKeysEnabled}
+        onFailed={onScanFailed}
         className="min-h-0 flex-1"
       />
       {lookFor ? <LookFor facts={lookFor} variant="line" className="shrink-0 border-t border-line-rule px-3 py-2" /> : null}
     </div>
   ) : null;
 
+  // The phone's dock: never while the reading correction is open (it would cover the edit rows).
   const dock =
-    !wide && currentRow && currentRow.canAct && !dockHidden ? (
-      <div
-        role="group"
+    !wide && !editing && currentRow && currentRow.canAct && !dockHidden ? (
+      <section
         aria-label={tx('screen.dock.aria.label')}
         data-testid="gap-dock"
         className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-rule bg-surface px-4 py-3 shadow-e2"
@@ -595,11 +695,37 @@ export function Cockpit({
         <div className="min-w-0 flex-1">
           <GapActions gap={currentRow} decided={null} slot="dock" features={features} screen={screen} />
         </div>
-      </div>
+      </section>
     ) : null;
+
+  const announcer = (
+    <p role="status" data-testid="invoice-announcer" className="sr-only">
+      {said}
+    </p>
+  );
+  const loadError = refreshFailed || loadFailed;
 
   return (
     <div className="pb-24 lg:pb-8">
+      {loadError ? (
+        // A read failed: "couldn't load" with a retry, never ₪0 or "nothing here" (G-16).
+        <Banner
+          tone="neutral"
+          title={tx('cockpit.loadError')}
+          className="mb-4"
+          action={
+            refreshFailed ? (
+              <button type="button" onClick={() => void screen.refresh()} className="text-sm font-semibold text-primary underline underline-offset-4">
+                {tx('cockpit.retry')}
+              </button>
+            ) : (
+              <a href={retryHref} className="text-sm font-semibold text-primary underline underline-offset-4">
+                {tx('cockpit.retry')}
+              </a>
+            )
+          }
+        />
+      ) : null}
       <nav aria-label={t.back} className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
         <Link href={t.fromHref} className={cn('inline-flex items-center gap-1 font-semibold text-primary', FOCUS)} data-testid="cockpit-back">
           <BackIcon className="h-4 w-4" aria-hidden="true" />
@@ -647,31 +773,7 @@ export function Cockpit({
         </div>
         <DocumentFlow nodes={flow} label={t.flow.label} missing={t.flow.missing} />
       </header>
-      {wide ? (
-        scan ? (
-          <DocFrame
-            ref={frameRef}
-            dir={dir}
-            data={dataColumn}
-            doc={docPane}
-          />
-        ) : (
-          // No document stored: one quiet line, and the data takes the width (at most 880 px).
-          <div className="max-w-[55rem] space-y-4">
-            {noDoc}
-            {dataColumn}
-          </div>
-        )
-      ) : (
-        <div className="space-y-4">
-          {scan ? (
-            <PhoneWindow src={scan.src} pdf={pdf} kind={kind} lookFor={lookFor} onOpen={() => setDialogOpen(true)} />
-          ) : (
-            noDoc
-          )}
-          {dataColumn}
-        </div>
-      )}
+      <DocFrame ref={frameRef} layout={layout} dir={dir} data={dataColumn} doc={layout === 'frame' ? docPane : null} />
       {scan && (wide || !pdf) ? (
         // A phone's frame may not draw a PDF: there the window shows a calm line and the link instead.
         <DocDialog
@@ -682,10 +784,11 @@ export function Cockpit({
           mimeType={scan.mimeType}
           docKey={d.id}
           viewerCopy={viewerCopy}
-          kind={kind}
           lookFor={lookFor}
           narrow={!wide}
           singleKeys={singleKeysEnabled}
+          onFailed={onScanFailed}
+          live={dialogOpen ? announcer : null}
           message={dialogOpen ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
           foot={
             current ? (
@@ -707,15 +810,17 @@ export function Cockpit({
         />
       ) : null}
       {!wide ? (
-        // On a phone the message stands directly above the dock (above the bottom bar when there is no dock).
-        <div className="sticky bottom-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px))] z-action-bar -mx-4 mt-4">
+        // On a phone the message stands directly above the dock (above the bottom bar when there is no
+        // dock). The bar's height already holds the safe area; with the bar off, the safe area itself.
+        <div
+          className="sticky z-action-bar -mx-4 mt-4"
+          style={{ bottom: 'calc(max(var(--rm-bottomnav-h, 0px), env(safe-area-inset-bottom)) + var(--consent-h, 0px))' }}
+        >
           <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} />
           {dock}
         </div>
       ) : null}
-      <p role="status" data-testid="invoice-announcer" className="sr-only">
-        {said}
-      </p>
+      {dialogOpen ? null : announcer}
       {stepping ? <p className="sr-only">{t.keysHint}</p> : null}
     </div>
   );

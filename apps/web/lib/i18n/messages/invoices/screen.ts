@@ -47,6 +47,8 @@ export const screenHe = {
     quantity: 'כמות',
     pricesBasis: 'המחירים ליחידה, לפני מע״מ.',
     arithmetic: '{qty} × {price}',
+    /** The open gaps could not be read: in the cards' place, with a retry (never "no gap"). */
+    notLoaded: 'הפערים לא נטענו.',
     /** The effect line of a decided gap, from `invoices.detail` (INV-05 writes none of these). */
     effect: {
       credit: '{amount} נוספו לבקשת הזיכוי לספק.',
@@ -118,6 +120,7 @@ export const screenEn: Shape<typeof screenHe> = {
     quantity: 'Quantity',
     pricesBasis: 'Unit prices, before VAT.',
     arithmetic: '{qty} × {price}',
+    notLoaded: 'The gaps did not load.',
     effect: {
       credit: '{amount} added to the credit request to the supplier.',
       asBilled: 'The gap closed without a credit request.',

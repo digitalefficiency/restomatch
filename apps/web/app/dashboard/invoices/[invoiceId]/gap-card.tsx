@@ -74,7 +74,8 @@ export function GapCard({
   const severity = (row?.severity ?? finding?.severity ?? 'warn') as 'block' | 'warn' | 'info';
   const mine = open && viewer != null && row.waitingOn === viewer;
   const ev = finding ? evidenceOf(line, finding) : null;
-  const delta = showMoney && finding?.deltaAgorot != null ? Math.abs(finding.deltaAgorot) : null;
+  // A gap with no amount (none recorded, or zero) prints no amount: never ₪0.
+  const delta = showMoney && finding?.deltaAgorot ? Math.abs(finding.deltaAgorot) : null;
   const basis = finding?.basis ?? 'excl';
   const math = arithmeticOf(ev, line, delta);
   const item = line?.name ?? row?.productName ?? row?.lineDescription ?? null;
@@ -179,8 +180,8 @@ function EvidencePair({ ev, locale, decided }: { ev: Evidence; locale: Locale; d
     <div data-testid="gap-evidence" data-kind="price" className="flex flex-wrap items-start gap-3">
       <div className="min-w-0 space-y-1">
         <dl className={pair}>
-          {cell(t('cockpit.expected'), ev.expected != null ? <Money value={ev.expected} context="line" /> : null, !decided)}
-          {cell(t('cockpit.invoicePrice'), ev.actual != null ? <Money value={ev.actual} context="line" /> : null, !decided)}
+          {cell(t('cockpit.expected'), ev.expected != null ? <Money value={ev.expected} context="unit" /> : null, !decided)}
+          {cell(t('cockpit.invoicePrice'), ev.actual != null ? <Money value={ev.actual} context="unit" /> : null, !decided)}
         </dl>
         {ev.rise != null && ev.rise !== 0 ? (
           <p data-testid="gap-diff" className="text-sub font-medium text-ink">
@@ -207,7 +208,7 @@ function ArithmeticText({ math, locale }: { math: Arithmetic; locale: Locale }) 
             {qtyText(math.qty, math.unit, locale)}
           </span>
         ) : (
-          <Money key={i} value={math.unitPrice} context="line" className="text-muted" />
+          <Money key={i} value={math.unitPrice} context="unit" className="text-muted" />
         ),
       )}
     </span>

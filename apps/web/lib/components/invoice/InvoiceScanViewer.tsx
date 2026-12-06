@@ -31,7 +31,10 @@ export interface ScanViewerCopy {
   kindImage: string;
   /** "PDF". */
   kindPdf: string;
-  /** "PDF · עמוד {page} מתוך {count}", used only when a page count is given. */
+  /**
+   * "PDF · עמוד {page} מתוך {count}", used only when a page count is given (SPEC §4.2: the page the
+   * frame opens on, 1; none reaches the invoice screen today). `INV-06` reuses the key.
+   */
   kindPdfPages: string;
   /** The toolbar's name: "כלי המסמך". */
   toolbar: string;
@@ -77,6 +80,8 @@ export interface ScanViewerProps {
   onOpenFull?: () => void;
   /** Read at key time: the personal switch for single-character keys. */
   singleKeys: () => boolean;
+  /** The picture could not load (most often its short-lived address expired): the host may fetch a new one. */
+  onFailed?: () => void;
   className?: string;
 }
 
@@ -92,7 +97,7 @@ const TOOL =
  * and never stored; when the picture cannot load again one calm line says so, never a broken image.
  */
 export const InvoiceScanViewer = forwardRef<ScanViewerHandle, ScanViewerProps>(function InvoiceScanViewer(
-  { src, mimeType, pageCount = null, copy, docKey, variant = 'pane', readingCap = false, onOpenFull, singleKeys, className },
+  { src, mimeType, pageCount = null, copy, docKey, variant = 'pane', readingCap = false, onOpenFull, singleKeys, onFailed, className },
   ref,
 ) {
   const pdf = mimeType === 'application/pdf';
@@ -339,7 +344,15 @@ export const InvoiceScanViewer = forwardRef<ScanViewerHandle, ScanViewerProps>(f
           {copy.cannotShow}
         </p>
       ) : pdf ? (
-        <iframe src={src} title={copy.frame} sandbox="allow-same-origin" className="min-h-0 w-full flex-1 border-0 bg-surface-2" />
+        // Inside the whole-screen dialog the frame takes no Tab stop: keys pressed inside a frame never
+        // reach the dialog (its Tab wrap, its Escape).
+        <iframe
+          src={src}
+          title={copy.frame}
+          sandbox="allow-same-origin"
+          tabIndex={variant === 'dialog' ? -1 : undefined}
+          className="min-h-0 w-full flex-1 border-0 bg-surface-2"
+        />
       ) : (
         <div
           ref={canvasRef}
@@ -373,7 +386,10 @@ export const InvoiceScanViewer = forwardRef<ScanViewerHandle, ScanViewerProps>(f
               draggable={false}
               data-testid="viewer-picture"
               onLoad={(e) => setNatural({ width: e.currentTarget.naturalWidth || 1, height: e.currentTarget.naturalHeight || 1 })}
-              onError={() => setFailed(true)}
+              onError={() => {
+                setFailed(true);
+                onFailed?.();
+              }}
               className={cn('block max-w-none bg-surface shadow-e1', layout ? 'absolute start-0 top-0' : 'w-full')}
               style={
                 layout

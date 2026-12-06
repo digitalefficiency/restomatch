@@ -18,6 +18,7 @@ export function PhoneWindow({
   kind,
   lookFor,
   onOpen,
+  onFailed,
 }: {
   src: string;
   pdf: boolean;
@@ -25,6 +26,8 @@ export function PhoneWindow({
   kind: string;
   lookFor: LookForFacts | null;
   onOpen: () => void;
+  /** The picture could not load (most often its short-lived address expired): the screen may fetch a new one. */
+  onFailed?: () => void;
 }) {
   const t = useT(invoices);
   const [failed, setFailed] = useState(false);
@@ -70,7 +73,16 @@ export function PhoneWindow({
         className="relative block h-[9.75rem] w-full overflow-hidden rounded-card border border-line-rule bg-surface-2 text-start"
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed address of a private scan */}
-        <img src={src} alt="" aria-hidden="true" className="pointer-events-none block w-full" onError={() => setFailed(true)} />
+        <img
+          src={src}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none block w-full"
+          onError={() => {
+            setFailed(true);
+            onFailed?.();
+          }}
+        />
         <span className="absolute bottom-2 start-2 inline-flex min-h-8 items-center gap-1 rounded-pill bg-surface px-3 text-sub font-medium text-ink shadow-e2">
           <Maximize2 className="h-4 w-4" aria-hidden="true" />
           {t('screen.window.open')}

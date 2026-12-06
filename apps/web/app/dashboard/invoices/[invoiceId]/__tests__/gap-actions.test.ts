@@ -22,7 +22,7 @@ const INVOICE = '7c1d7f0e-1a1b-4c1d-8e1f-000000000001';
 const GAP = '7c1d7f0e-1a1b-4c1d-8e1f-0000000000aa';
 
 /** A queue row with the fields gap-actions reads (the rest of the row is the desk's evidence). */
-const row = (over: Partial<Pick<QueueRow, 'canAct' | 'routing' | 'waitingOn'>>): QueueRow =>
+const row = (over: Partial<Pick<QueueRow, 'canAct' | 'routing' | 'waitingOn' | 'pageQuestion'>>): QueueRow =>
   ({ id: GAP, invoiceId: INVOICE, canAct: true, routing: 'owner', waitingOn: 'owner', ...over }) as unknown as QueueRow;
 
 const decided = { gapId: GAP, result: 'credit', role: 'owner' } as unknown as DecisionRecord;
@@ -34,6 +34,7 @@ const screen = { ...createScreen({
   currentCard: () => null,
   read: async () => null,
   draw: () => {},
+  setFailed: () => {},
   setStepHeld: () => {},
   setDockHidden: () => {},
   announce: () => {},
@@ -67,6 +68,14 @@ describe('a role that may decide (canAct): "להחלטה" to the desk', () => {
     expect(dock).toContain('bg-primary-bold');
     const dialog = render({ gap: row({}), decided: null, slot: 'dialog' });
     expect(dialog).toContain('data-testid="cockpit-decide-dialog"');
+  });
+
+  it('while a page of the invoice waits in the inbox, no slot fills its button (the note\'s is the one filled)', () => {
+    for (const slot of ['card', 'dock', 'dialog'] as const) {
+      const html = render({ gap: row({ canAct: true, pageQuestion: true }), decided: null, slot });
+      expect(html).toContain('>להחלטה<');
+      expect(html).not.toContain('bg-primary-bold');
+    }
   });
 
   it('the owner on the manager\'s gap may decide too (the server says so with canAct)', () => {

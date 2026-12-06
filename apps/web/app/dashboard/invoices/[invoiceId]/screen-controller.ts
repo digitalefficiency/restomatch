@@ -6,14 +6,20 @@
  * - `toTop(focus?)` takes the data pane to its top and puts the focus on the element it is given, or
  *   on the current gap's card.
  * - `refresh()` reads the cards, the history, the state word and the payment block again and settles
- *   when they are drawn. Every call starts a request of its own: it cancels the one in flight and
- *   never joins it, and only the last call's answer is shown (the two rules of
+ *   when they are drawn (after React has committed them, so a focus move that follows lands on the new
+ *   DOM). Every call starts a request of its own: it cancels the one in flight and never joins it, and
+ *   only the last call's answer is shown (the two rules of
  *   `apps/web/app/dashboard/approvals/summaryRefresh.ts`, the lesson of pull request 360). A call that
- *   a newer one replaced settles with the newer one.
+ *   a newer one replaced settles with the newer one. It never rejects: when the read fails, what is
+ *   drawn stays, the screen says "חלק מהנתונים לא נטען." with a retry, and the promise resolves — the
+ *   caller needs no try/catch (G-16: a failed read is never "nothing here").
+ *   It lives beside the server's own render: the reading correction's `router.refresh()` draws a newer
+ *   server read, which replaces anything `refresh()` drew and any read still in flight.
  * - `holdStep(on)` holds the stepping between invoices: while on, `[`, `]` and the previous and next
  *   buttons do nothing.
  * - `hideDock(on)` removes the phone's dock with its caption, and puts it back.
- * - `say(text)` speaks a line through the screen's one announcer.
+ * - `say(text)` speaks a line through the screen's one announcer (inside the whole-screen dialog while
+ *   it is open, where the rest of the page is inert).
  */
 export interface Screen {
   closeDialog(): void;
@@ -39,6 +45,8 @@ export interface ScreenEffects<T> {
   read(signal: AbortSignal): Promise<T>;
   /** Draw what was read; settles once it is drawn. */
   draw(value: T): Promise<void> | void;
+  /** Raise (true) or lower (false) the "couldn't load" line with its retry. */
+  setFailed(on: boolean): void;
   setStepHeld(on: boolean): void;
   setDockHidden(on: boolean): void;
   announce(text: string): void;
@@ -47,22 +55,25 @@ export interface ScreenEffects<T> {
 export interface ScreenController extends Screen {
   /** Whether the stepping is held now (the `[`/`]` handler and the buttons read it at press time). */
   stepHeld(): boolean;
+  /**
+   * A newer server read was drawn (new props after `router.refresh()` or a navigation): the read in
+   * flight is cancelled and will not draw, and the calls waiting on it settle, since the newer data is
+   * what the screen now shows.
+   */
+  supersede(): void;
 }
 
 export function createScreen<T>(fx: ScreenEffects<T>): ScreenController {
   let held = false;
   let latest = 0;
   let inFlight: AbortController | null = null;
-  // Calls a newer refresh replaced: they settle with the newest one.
-  let waiting: Array<{ resolve: () => void; reject: (e: unknown) => void }> = [];
+  // Calls not yet settled: they settle together, with the newest call (or a newer server read).
+  let waiting: Array<() => void> = [];
 
-  const settle = (err: unknown | null) => {
+  const settleAll = () => {
     const all = waiting;
     waiting = [];
-    for (const w of all) {
-      if (err == null) w.resolve();
-      else w.reject(err);
-    }
+    for (const resolve of all) resolve();
   };
 
   return {
@@ -77,20 +88,28 @@ export function createScreen<T>(fx: ScreenEffects<T>): ScreenController {
       inFlight?.abort();
       const ac = new AbortController();
       inFlight = ac;
-      const done = new Promise<void>((resolve, reject) => waiting.push({ resolve, reject }));
+      const done = new Promise<void>((resolve) => waiting.push(resolve));
       void (async () => {
+        let value: T;
         try {
-          const value = await fx.read(ac.signal);
-          if (seq !== latest) return; // a newer refresh replaced this one: it draws, and settles us
-          await fx.draw(value);
-          if (seq === latest) {
-            inFlight = null;
-            settle(null);
-          }
-        } catch (err) {
-          if (seq !== latest) return; // cancelled by a newer refresh
+          value = await fx.read(ac.signal);
+        } catch {
+          if (seq !== latest) return; // cancelled by a newer refresh or a newer server read
           inFlight = null;
-          settle(err);
+          fx.setFailed(true); // what is drawn stays; the screen says it could not load
+          settleAll();
+          return;
+        }
+        if (seq !== latest) return; // a newer refresh replaced this one: it draws, and settles us
+        inFlight = null;
+        try {
+          await fx.draw(value);
+        } finally {
+          // A refresh that started while this one drew settles everyone when it draws.
+          if (seq === latest) {
+            fx.setFailed(false);
+            settleAll();
+          }
         }
       })();
       return done;
@@ -106,5 +125,11 @@ export function createScreen<T>(fx: ScreenEffects<T>): ScreenController {
       fx.announce(text);
     },
     stepHeld: () => held,
+    supersede() {
+      latest += 1;
+      inFlight?.abort();
+      inFlight = null;
+      settleAll();
+    },
   };
 }

@@ -86,17 +86,22 @@ export function GapActions({ gap, decided, slot, features, screen }: GapActionsP
   }
 
   const testId = slot === 'card' ? 'cockpit-decide' : slot === 'dock' ? 'cockpit-decide-dock' : 'cockpit-decide-dialog';
+  // A page of the invoice waits in the inbox (G-09): the server refuses the decision until it is
+  // answered, and the one filled button on the screen is the page question's own (its note heads the
+  // data). This button stays, quiet.
+  const quiet = gap.pageQuestion === true;
   return (
     <div data-testid="gap-actions" data-slot={slot} data-gap={gap.id}>
       <LinkButton
         href={deskHrefOf(gap)}
         data-testid={testId}
-        variant={slot === 'card' ? 'secondary' : 'primary'}
+        variant={slot === 'card' || quiet ? 'secondary' : 'primary'}
         fullWidth={slot === 'dock'}
         className={cn(
           // One filled button per viewport: in a card the button is filled only on the current gap's
           // card at a desk (the card says so with data-current); on a phone the dock's is the filled one.
           slot === 'card' &&
+            !quiet &&
             'lg:group-data-[current=true]/card:border-transparent lg:group-data-[current=true]/card:bg-primary-bold lg:group-data-[current=true]/card:text-on-bold lg:group-data-[current=true]/card:hover:bg-primary-bold-hover',
         )}
       >
