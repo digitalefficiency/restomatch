@@ -5,9 +5,11 @@
  * live here too, so they are tested field by field: the six mutations' inputs (spec §5.4, typed against the router)
  * and where `?sel=` returns after a failure.
  *
- * Rows are never removed: a decided row is `done` while its undo lives, then `hidden`, so a failure or an undo puts it
- * back exactly where it was (server order is never changed). Every summary move goes through `adjustSummary`, in
- * integer agorot, and a rollback adds back exactly what the start took away (R11: `decideMany` is atomic).
+ * The desk never removes a row: a decided row is `done` while its undo lives, then `hidden`, so a failure or an undo
+ * puts it back exactly where it was (server order is never changed). Only a host with no queue (INV-04, the exported
+ * decision's store) forgets rows, with `rows/forget`, once no view of it shows them and `keepsRow` lets them go. Every
+ * summary move goes through `adjustSummary`, in integer agorot, and a rollback adds back exactly what the start took
+ * away (R11: `decideMany` is atomic).
  */
 import type { inferRouterInputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api'; // type-only (G-16 client-api-value-import safe)
@@ -24,6 +26,7 @@ import type {
   QueueItem,
   QueueRowView,
   QueueSummary,
+  ReasonsDraft,
   RowNote,
   RowState,
   UndoView,
@@ -75,7 +78,9 @@ export interface DeskState {
   /** Per row: the decision "נסו שוב" repeats (only after an error outcome). */
   retry: Readonly<Record<string, RetryInfo>>;
   /** The reasons row (R9): it belongs to one gap and closes on every select / move / nav and on a decision. */
-  asking: { id: string; origin: Origin } | null;
+  /** INV-04: `draft` (optional) is the reasons row's draft of a host with no queue (`ask/draft`); the desk's row keeps
+   *  its own. */
+  asking: { id: string; origin: Origin; draft?: ReasonsDraft } | null;
   undo: UndoView | null;
   announcement: string;
   /** The bulk selection (desk at ≥ 1280 px only). */
@@ -128,10 +133,15 @@ export type DeskAction =
   /** `why` (INV-04, optional, the reducer ignores it): 'nav' when the question closes because the shown gap changed
    *  from outside (R9) — not "חזרה" — so a host does not move focus for it. */
   | { type: 'ask/close'; why?: 'nav' }
+  /** INV-04: the open question's draft ("אחר" open, its words), for a host with no queue. Nothing when no question is
+   *  open. Pressing "שלמו כפי שחויב" again on the same gap keeps it. */
+  | { type: 'ask/draft'; draft: ReasonsDraft }
   | { type: 'check/toggle'; id: string }
   | { type: 'check/clear' }
   | { type: 'escalate/open'; id: string; origin: Origin }
-  | { type: 'escalate/close' }
+  /** `why` (INV-04, optional, the reducer ignores it): 'sent' when the sheet closes as its pass-on is sent, 'nav' when
+   *  no view shows its gap any more; without it, the sheet was closed without sending. */
+  | { type: 'escalate/close'; why?: 'nav' | 'sent' }
   | { type: 'keys/open'; open: boolean }
   | { type: 'elsewhere/hide'; id: string }
   | { type: 'focus/set'; focus: FocusIntent | null }
@@ -140,12 +150,13 @@ export type DeskAction =
    *  first (R9); the motion and, when given, the focus intent are set. */
   | { type: 'nav'; motion: Motion; focus?: FocusIntent | null }
   /** INV-04 (S9): a host with no queue hands the rows it shows (the gap's row is given, never fetched). A new id is
-   *  appended; a known id takes the handed row (the host read the server since); when the gap whose question is open
-   *  comes with other facts, the question closes ("the question closes whenever the data changes", SPEC §2.7). No row
-   *  is reordered and no mark (done, hidden, elsewhere) is cleared. */
-  | { type: 'rows/put'; rows: QueueItem[] }
-  /** INV-04 (S9): rows no view shows any more and nothing about them is live: forgotten with their marks, so a stale
-   *  "decided" never outlives its views. An id in flight, decided with its undo live, asked or passed on stays. */
+   *  appended; a known id takes the handed row; when the gap whose question is open comes with other facts, the
+   *  question closes ("the question closes whenever the data changes", SPEC §2.7). No row is reordered. Without
+   *  `release` no mark is cleared. With it (the store's `put`: the host read the server since, and the gap's decision
+   *  facts are not the ones it handed last) the handed ids' `hidden` and `elsewhere` marks go, so the server's new row
+   *  shows. A `done` mark never goes: its decision is in flight or its undo is live. */
+  | { type: 'rows/put'; rows: QueueItem[]; release?: boolean }
+  /** INV-04 (S9): rows no view shows any more: forgotten with their notes and marks, except an id `keepsRow` keeps. */
   | { type: 'rows/forget'; ids: string[] };
 
 export function initDeskState(input: Pick<DeskControllerInput, 'initial' | 'initialSummary'>): DeskState {
@@ -210,6 +221,25 @@ export function isOpenRow(s: DeskState, id: string): boolean {
 
 export function liveRows(s: DeskState): QueueItem[] {
   return s.items.filter((x) => openId(s, x.id));
+}
+
+/**
+ * INV-04: whether a host with no queue must keep `id`'s row when no view shows it. It keeps a row while a decision on
+ * it is in flight or its undo is live (`done`), while its question or its pass-on sheet is open, and once it is
+ * `hidden` (decided here and settled, or put aside). A hidden row is a tombstone: a stale copy of the gap handed
+ * again, with the facts handed before, must not show it open. The rest (a refusal's note and patch, "already decided
+ * elsewhere") lives while a view of the gap is mounted, across its remounts, and is forgotten with the row once none
+ * is: when the host shows the gap again it hands the server's row, and the server refuses a stale decision again.
+ */
+export function keepsRow(s: DeskState, id: string): boolean {
+  return (
+    s.inFlight.has(id) ||
+    s.done.has(id) ||
+    s.hidden.has(id) ||
+    s.asking?.id === id ||
+    s.escalateFor?.id === id ||
+    s.undo?.ids.includes(id) === true
+  );
 }
 
 /** open | done | elsewhere; null for a hidden or unknown row. */
@@ -683,9 +713,13 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
     }
     case 'loadMore/busy':
       return s.loadingMore === a.busy ? s : { ...s, loadingMore: a.busy };
-    case 'ask/open':
+    case 'ask/open': {
       if (!isOpenRow(s, a.id)) return s;
-      return { ...s, asking: { id: a.id, origin: a.origin } };
+      const draft = s.asking?.id === a.id ? s.asking.draft : undefined;
+      return { ...s, asking: draft ? { id: a.id, origin: a.origin, draft } : { id: a.id, origin: a.origin } };
+    }
+    case 'ask/draft':
+      return s.asking ? { ...s, asking: { ...s.asking, draft: a.draft } } : s;
     case 'ask/close':
       return s.asking ? { ...s, asking: null } : s;
     case 'check/toggle': {
@@ -731,16 +765,22 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
       });
       const known = new Set(s.items.map((x) => x.id));
       const fresh = [...handed.values()].filter((r) => !known.has(r.id));
-      if (!changed && fresh.length === 0) return s;
+      const ids = [...handed.keys()];
+      const released = a.release === true && ids.some((id) => s.hidden.has(id) || s.elsewhere.has(id));
+      if (!changed && fresh.length === 0 && !released) return s;
       const askedRow = s.asking ? rowOf(s, s.asking.id) : undefined;
       const askedNow = s.asking ? handed.get(s.asking.id) : undefined;
       const askingStays = !askedRow || !askedNow || sameDecisionFacts(askedRow, askedNow);
-      return { ...s, items: fresh.length > 0 ? [...items, ...fresh] : items, asking: askingStays ? s.asking : null };
+      const next: DeskState = {
+        ...s,
+        items: fresh.length > 0 ? [...items, ...fresh] : items,
+        asking: askingStays ? s.asking : null,
+      };
+      if (!released) return next;
+      return { ...next, hidden: withoutIds(s.hidden, ids), elsewhere: new Map([...s.elsewhere].filter(([id]) => !handed.has(id))) };
     }
     case 'rows/forget': {
-      const live = (id: string) =>
-        s.inFlight.has(id) || s.done.has(id) || s.asking?.id === id || s.escalateFor?.id === id || s.undo?.ids.includes(id) === true;
-      const gone = new Set(a.ids.filter((id) => !live(id) && s.items.some((x) => x.id === id)));
+      const gone = new Set(a.ids.filter((id) => !keepsRow(s, id) && s.items.some((x) => x.id === id)));
       if (gone.size === 0) return s;
       const elsewhere = new Map([...s.elsewhere].filter(([id]) => !gone.has(id)));
       return {

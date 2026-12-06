@@ -1,8 +1,8 @@
 /**
  * INV-04 · the intents of a host with no queue (WORKPLAN S9), wired to the views that registered in its store: each
- * event of a decision reaches ONE mounted view — the one whose press started it while it is mounted, else another
- * view of the same gap, else the view of no gap (the undo message); with none mounted it is dropped. The React hooks
- * (`use-gap-decision.ts`) call these; tests call them too. Pure of React.
+ * event of a decision reaches ONE mounted view — the one whose press started it while it is mounted, else the newest
+ * view of the same gap, else the view of no gap that presents the message (the newest); with none mounted it is
+ * dropped. The React hooks (`use-gap-decision.ts`) call these; tests call them too. Pure of React.
  */
 import type { How, Origin, QueueItem } from '../desk-types';
 import type { WaiveReason } from '../vocab';
@@ -19,7 +19,8 @@ import {
   type IntentHost,
 } from './intents';
 import { endUndo, runDecision, runUndo, type DecisionDeps, type SentEvent } from './runner';
-import { ensureRow, type GapStore, type MountRef } from './store';
+import type { UndoClock } from '@/lib/components/desk/undoTimer';
+import type { GapStore, MountRef } from './store';
 import type { GapCallbacks, GapEvent } from './types';
 import type { GapDecisionIntents, GapMessageIntents } from './view';
 import { refusalText, undoneLine } from './words';
@@ -27,8 +28,8 @@ import { refusalText, undoneLine } from './words';
 /** What a host with no queue decides through: the shared deps over a store whose views register. */
 export type GapDeps = DecisionDeps & { store: GapStore };
 
-/** Delivers one event to one live view: `from` while it is mounted, else another view of the gap, else the view of no
- *  gap. */
+/** Delivers one event to one live view: `from` while it is mounted, else the newest view of the gap, else the view of
+ *  no gap that presents the message. */
 export function deliverer(store: GapStore, from: MountRef) {
   return function deliver<K extends keyof GapCallbacks>(
     gapId: string | null,
@@ -66,11 +67,12 @@ export function intentHost(deps: GapDeps, from: MountRef): IntentHost {
 }
 
 /** The intents of one view of `gap` (registered as `from`). The host's row goes into the store before an action needs
- *  it (a decision reads its row there). */
+ *  it (a decision reads its row there), through `put`: a row the store holds with the same facts stays as it is (a
+ *  refusal's patch included). */
 export function gapIntentsFor(deps: GapDeps, from: MountRef, gap: QueueItem): GapDecisionIntents {
   const { store } = deps;
   const host = intentHost(deps, from);
-  const ready = () => ensureRow(store, gap);
+  const ready = () => store.put(gap);
   return {
     claim(how: How, origin: Origin) {
       ready();
@@ -89,7 +91,8 @@ export function gapIntentsFor(deps: GapDeps, from: MountRef, gap: QueueItem): Ga
     },
     requestEscalate(origin: Origin) {
       ready();
-      requestEscalate(deps, gap.id, origin);
+      store.noteAsker(from);
+      if (!requestEscalate(deps, gap.id, origin)) store.noteAsker(null);
     },
     retry(how?: How) {
       retryDecision(deps, host, gap.id, how);
@@ -97,11 +100,15 @@ export function gapIntentsFor(deps: GapDeps, from: MountRef, gap: QueueItem): Ga
     hideElsewhere() {
       hideElsewhere(deps, gap.id);
     },
+    draftReasons(draft) {
+      if (store.getState().asking?.id === gap.id) store.dispatch({ type: 'ask/draft', draft });
+    },
   };
 }
 
 /** The intents of the view of no gap (registered as `from`): the undo message and the pass-on sheet. `shownUndoAt` is
- *  the `sentAt` of the undo that view draws (its expiry ends that one, never a newer one). */
+ *  the `sentAt` of the undo that view draws (its expiry ends that one, never a newer one, and its toast's clock is kept
+ *  for that one). */
 export function messageIntentsFor(deps: GapDeps, from: MountRef, shownUndoAt: number | undefined): GapMessageIntents {
   const { store, t } = deps;
   const deliver = deliverer(store, from);
@@ -124,6 +131,9 @@ export function messageIntentsFor(deps: GapDeps, from: MountRef, shownUndoAt: nu
     },
     closeEscalate() {
       closeEscalate(deps);
+    },
+    noteUndoClock(clock: UndoClock) {
+      if (shownUndoAt !== undefined) store.noteUndoClock(shownUndoAt, clock);
     },
   };
 }

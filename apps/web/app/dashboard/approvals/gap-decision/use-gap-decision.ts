@@ -15,7 +15,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } fro
 import { trpc } from '@/lib/trpc/client';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
-import { sameDecisionFacts } from '../desk-state';
 import type { QueueItem } from '../desk-types';
 import { gapIntentsFor, messageIntentsFor, type GapDeps } from './host';
 import type { DecisionTransport } from './runner';
@@ -42,7 +41,7 @@ export function useDecisionTransport(): DecisionTransport {
 }
 
 /** The store, its state, the shared deps and this view's registration. */
-function useGapHost(gapId: string | null, callbacks: GapCallbacks, viewerRole: string | null, given?: GapStore) {
+function useGapHost(gapId: string | null, callbacks: GapCallbacks, viewerRole: string | null, given?: GapStore, modal = false) {
   const store = given ?? gapDecisionStore();
   const t = useT(approvals);
   const locale = useLocale();
@@ -53,7 +52,7 @@ function useGapHost(gapId: string | null, callbacks: GapCallbacks, viewerRole: s
     ref.current = callbacks;
   });
   // Registered before the first paint: the message's presenter is settled before anything is drawn twice.
-  useLayoutEffect(() => store.mount(gapId, ref), [store, gapId, ref]);
+  useLayoutEffect(() => store.mount(gapId, ref, { modal }), [store, gapId, ref, modal]);
   const deps: GapDeps = { store, transport, t, locale, viewerRole };
   return { store, state, ref, deps };
 }
@@ -76,15 +75,12 @@ export function useGapDecision(input: UseGapDecisionInput): GapDecision {
   const { gap, viewerRole } = input;
   const { store, state, ref, deps } = useGapHost(gap.id, input, viewerRole, input.store);
 
-  // The host's row goes into the store when its facts change; the same facts never twice, so a refusal's patch (the
-  // new claim) survives the host's re-renders until the host reads the server again.
-  const handed = useRef<QueueItem | null>(null);
-  useEffect(() => {
-    const last = handed.current;
-    const held = store.getState().items.some((x) => x.id === gap.id);
-    if (held && last && last.id === gap.id && sameDecisionFacts(last, gap)) return;
-    handed.current = gap;
-    store.dispatch({ type: 'rows/put', rows: [gap] });
+  // The host's row goes into the store (after this view registered, before the first paint). The store keeps the last
+  // row handed for the gap and takes a new one only when its decision facts differ, whichever view hands it: a
+  // refusal's patch (the new claim), an "already decided" mark and a decided gap survive the host's re-renders and the
+  // dock's and the dialog's remounts until the host reads the server again.
+  useLayoutEffect(() => {
+    store.put(gap);
   }, [store, gap]);
 
   return { ...gapViewOf(state, gap, viewerRole), ...gapIntentsFor(deps, ref, gap) };
@@ -92,6 +88,9 @@ export function useGapDecision(input: UseGapDecisionInput): GapDecision {
 
 export interface UseGapMessageInput extends GapCallbacks {
   viewerRole: string | null;
+  /** This view is inside an open modal dialog (the invoice screen's whole-screen dialog, which makes the page behind it
+   *  inert): while it is mounted it presents the message, whichever view of no gap mounted last. Default false. */
+  modal?: boolean;
   store?: GapStore;
 }
 
@@ -101,8 +100,9 @@ export interface UseGapMessageInput extends GapCallbacks {
  * (`reopen`), never after the cap; the line after an undo is the one without "הפער חזר לתור".
  */
 export function useGapMessage(input: UseGapMessageInput): GapMessage {
-  const { store, state, ref, deps } = useGapHost(null, input, input.viewerRole, input.store);
-  // The newest view of no gap presents; while none is registered yet (before the first commit), each may.
+  const { store, state, ref, deps } = useGapHost(null, input, input.viewerRole, input.store, input.modal === true);
+  // One view of no gap presents (the dialog's, else the newest); while none is registered yet (before the first
+  // commit), each may.
   const present = useSyncExternalStore(
     store.subscribe,
     () => {
@@ -111,5 +111,11 @@ export function useGapMessage(input: UseGapMessageInput): GapMessage {
     },
     () => true,
   );
-  return { ...messageViewOf(state), ...messageIntentsFor(deps, ref, state.undo?.sentAt), present };
+  const sentAt = state.undo?.sentAt;
+  return {
+    ...messageViewOf(state),
+    ...messageIntentsFor(deps, ref, sentAt),
+    present,
+    undoClock: sentAt === undefined ? null : store.undoClock(sentAt),
+  };
 }

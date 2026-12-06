@@ -34,7 +34,9 @@ import {
   type GapStore,
   type MountRef,
 } from '../gap-decision';
-import { NO_QUEUE_SUMMARY } from '../gap-decision/store';
+import { NO_QUEUE_SUMMARY, SELF_EXPIRY_GRACE_MS } from '../gap-decision/store';
+import { UNDO_FAILED_MS } from '../undo-window';
+import { continueUndoClock, startUndoClock } from '@/lib/components/desk/undoTimer';
 import { gapViewOf as gapViewOfFn } from '../gap-decision/view';
 import type { DeskController } from '../desk-types';
 
@@ -169,7 +171,7 @@ function gapDeps(store: GapStore, viewerRole: string | null = 'owner') {
 }
 
 /** A view registered in `store`, with spies for every callback. */
-function view(store: GapStore, gapId: string | null) {
+function view(store: GapStore, gapId: string | null, opts?: { modal?: boolean }) {
   const cb = {
     onSent: vi.fn(),
     onDecided: vi.fn(),
@@ -177,9 +179,10 @@ function view(store: GapStore, gapId: string | null) {
     onUndone: vi.fn(),
     onUndoExpired: vi.fn(),
     onAsk: vi.fn(),
+    onSheet: vi.fn(),
   };
   const ref: MountRef = { current: cb };
-  const unmount = store.mount(gapId, ref);
+  const unmount = store.mount(gapId, ref, opts);
   return { ref, cb, unmount };
 }
 
@@ -504,20 +507,29 @@ describe('each event reaches one mounted view', () => {
 // ── 4 · the store of a host with no queue ──────────────────────────────────────────────────────────────────────
 
 describe('the store of a host with no queue', () => {
-  it('forgets a gap once no view shows it and nothing about it is live (a stale "decided" never outlives it)', async () => {
-    const store = createGapStore();
+  it('keeps a gap decided here as hidden once no view shows it: a stale copy handed again stays decided, the server\'s row with other facts shows it again', async () => {
+    const store = createGapStore({ selfExpiry: false });
     const { deps } = gapDeps(store);
     const v = view(store, BASE.id);
+    store.put(BASE);
     gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
     await flush();
     v.unmount();
+    v.unmount(); // a second unregister is harmless
+    await flush();
     expect(store.getState().items.some((x) => x.id === BASE.id)).toBe(true); // its undo is live: kept
     store.dispatch({ type: 'undo/expire' });
-    v.unmount(); // a second unregister is harmless; the prune after the expiry forgets it
+    await flush();
+    expect(store.getState().hidden.has(BASE.id)).toBe(true); // decided and settled: a tombstone, not forgotten
+    // Back to the invoice on a cached page: the same row again. The gap stays decided: no live buttons.
     const again = view(store, BASE.id);
+    store.put({ ...BASE });
+    expect(gapViewOfFn(store.getState(), BASE, 'owner').state).toBeNull();
+    // The host read the server and the gap came with other facts: the mark goes and the server's row shows.
+    const fresh = row({ claimAgorot: 9000 });
+    store.put(fresh);
+    expect(gapViewOfFn(store.getState(), fresh, 'owner')).toMatchObject({ state: 'open', row: fresh });
     again.unmount();
-    expect(store.getState().items.some((x) => x.id === BASE.id)).toBe(false);
-    expect(store.getState().hidden.has(BASE.id)).toBe(false);
   });
 
   it('a handed row replaces the store\'s and never clears a mark; rows/forget skips what is live', () => {
@@ -862,25 +874,356 @@ describe('nextToDecide: withInvoice', () => {
   });
 });
 
-// ── 15 · no stale "decided" mark outlives its views ─────────────────────────────────────────────────────────────
+// ── 15 · when no view shows a gap any more ──────────────────────────────────────────────────────────────────────
 
-describe('a gap decided here and settled while no view shows it is forgotten', () => {
-  it('the undo ended by the message\'s view (not the store\'s own timer) forgets the gap whose views are gone', async () => {
+describe('when no view shows a gap any more', () => {
+  it('after the commit: a gap that carries nothing is forgotten; a decided one stays hidden once the message\'s view ends its undo', async () => {
     const store = createGapStore({ selfExpiry: false });
     const { deps } = gapDeps(store);
     const v = view(store, BASE.id);
+    const m = view(store, MANAGERS.id);
     const msg = view(store, null);
+    store.put(BASE);
+    store.put(MANAGERS);
     gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
     await flush();
     v.unmount(); // the person moved to another invoice; the message travels
+    m.unmount();
+    expect(store.getState().items.some((x) => x.id === MANAGERS.id)).toBe(true); // never inside a cleanup
+    await flush();
+    expect(store.getState().items.some((x) => x.id === MANAGERS.id)).toBe(false); // nothing about it: forgotten
     expect(store.getState().items.some((x) => x.id === BASE.id)).toBe(true); // its undo is live
     messageIntentsFor(deps, msg.ref, store.getState().undo!.sentAt).expireUndo({ hadFocus: false });
-    expect(store.getState().items.some((x) => x.id === BASE.id)).toBe(false);
-    expect(store.getState().hidden.has(BASE.id)).toBe(false);
-    // Shown again later (reopened elsewhere): its view reads the host's row as open, nothing of the old decision.
-    const again = view(store, BASE.id);
-    const d = gapViewOfFn(store.getState(), BASE, 'owner');
-    expect(d.state).toBe('open');
-    again.unmount();
+    await flush();
+    expect(store.getState().hidden.has(BASE.id)).toBe(true);
+    expect(store.getState().items.some((x) => x.id === BASE.id)).toBe(true);
   });
 });
+
+// ── 16 · the rows a host hands: the last one per gap; remounts change nothing ─────────────────────────────────
+
+describe('put: the store keeps the last row handed for each gap and takes a new one only with other facts', () => {
+  const conflict = (message: string) => Object.assign(new Error(message), { data: { code: 'CONFLICT' }, message });
+  const decided = (o: Record<string, unknown> = {}) =>
+    `approvals.decided:${JSON.stringify({ status: 'accepted', role: 'manager', name: null, at: null, self: false, ...o })}`;
+
+  it('a refusal\'s patch survives the dock put back with the host\'s old row, and the next press sends the new claim', async () => {
+    const store = createGapStore();
+    const { deps, transport } = gapDeps(store);
+    const card = view(store, BASE.id);
+    let dock = view(store, BASE.id);
+    store.put(BASE);
+    h.answer = () => Promise.reject(conflict('approvals.amountChanged:{"seenAgorot":10480,"nowAgorot":9000}'));
+    gapIntentsFor(deps, dock.ref, BASE).claim('pointer', 'bar');
+    await flush();
+    expect(store.getState().items[0]!.claimAgorot).toBe(9000);
+    // "שלמו כפי שחויב" hides the dock and "חזרה" puts it back: a new mount hands the host's old row again (a host
+    // that copies its row hands the same facts in another object).
+    dock.unmount();
+    dock = view(store, BASE.id);
+    store.put(BASE);
+    store.put({ ...BASE });
+    await flush();
+    expect(store.getState().items[0]!.claimAgorot).toBe(9000);
+    expect(store.getState().notes[BASE.id]).toEqual({ kind: 'amountChanged', amountAgorot: 9000 });
+    h.answer = () => Promise.resolve({});
+    gapIntentsFor(deps, dock.ref, BASE).claim('pointer', 'bar');
+    expect(transport.calls.at(-1)!.input).toEqual({ ...approveInput(BASE), seenClaimAgorot: 9000 });
+    await flush();
+    card.unmount();
+    dock.unmount();
+  });
+
+  it('the server\'s row with other facts replaces a patched one; a row with the same facts is taken only when unpatched', async () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const v = view(store, BASE.id);
+    store.put(BASE);
+    const copy = { ...BASE };
+    store.put(copy); // unpatched, the same facts: the newer object, for its other fields
+    expect(store.getState().items[0]).toBe(copy);
+    h.answer = () => Promise.reject(conflict('approvals.amountChanged:{"seenAgorot":10480,"nowAgorot":9000}'));
+    gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+    await flush();
+    const patched = store.getState().items[0]!;
+    store.put({ ...BASE });
+    expect(store.getState().items[0]).toBe(patched);
+    const fresh = row({ claimAgorot: 9000 });
+    store.put(fresh);
+    expect(store.getState().items[0]).toBe(fresh);
+    expect(gapViewOfFn(store.getState(), fresh, 'owner').state).toBe('open');
+    v.unmount();
+  });
+
+  it('the question stays open across a remount with the same facts and closes when the facts change (why "data")', () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const card = view(store, BASE.id);
+    store.put(BASE);
+    gapIntentsFor(deps, card.ref, BASE).openReasons('pointer', 'bar');
+    expect(store.getState().asking?.id).toBe(BASE.id);
+    const dock = view(store, BASE.id);
+    store.put({ ...BASE });
+    expect(store.getState().asking?.id).toBe(BASE.id);
+    store.put(row({ claimAgorot: 9000 }));
+    expect(store.getState().asking).toBeNull();
+    expect(card.cb.onAsk).toHaveBeenLastCalledWith(false, { gapId: BASE.id, origin: 'bar', why: 'data' });
+    card.unmount();
+    dock.unmount();
+  });
+
+  it('"already decided" survives a remount; the server\'s row with other facts releases it', async () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    let v = view(store, BASE.id);
+    store.put(BASE);
+    h.answer = () => Promise.reject(conflict(decided()));
+    gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+    await flush();
+    expect(gapViewOfFn(store.getState(), BASE, 'owner').state).toBe('elsewhere');
+    v.unmount();
+    v = view(store, BASE.id);
+    store.put(BASE);
+    await flush();
+    expect(gapViewOfFn(store.getState(), BASE, 'owner').state).toBe('elsewhere');
+    store.put(row({ claimAgorot: 9000 }));
+    expect(gapViewOfFn(store.getState(), BASE, 'owner').state).toBe('open');
+    v.unmount();
+  });
+
+  it('a view replaced in one commit keeps its gap\'s note; leaving forgets it, and the gap shown again is the host\'s row', async () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const a = view(store, BASE.id);
+    store.put(BASE);
+    h.answer = () => Promise.reject(new Error('network'));
+    gapIntentsFor(deps, a.ref, BASE).claim('pointer', 'bar');
+    await flush();
+    expect(store.getState().notes[BASE.id]).toEqual({ kind: 'error' });
+    a.unmount();
+    const b = view(store, BASE.id); // the re-keyed card, in the same commit
+    await flush();
+    expect(store.getState().notes[BASE.id]).toEqual({ kind: 'error' });
+    expect(store.getState().retry[BASE.id]).toBeDefined();
+    b.unmount();
+    await flush();
+    expect(store.getState().items.some((x) => x.id === BASE.id)).toBe(false);
+    expect(store.getState().notes[BASE.id]).toBeUndefined();
+    const c = view(store, BASE.id);
+    store.put(BASE);
+    expect(gapViewOfFn(store.getState(), BASE, 'owner')).toMatchObject({ state: 'open', note: null });
+    c.unmount();
+  });
+
+  it('leaving a gap closes its question and its pass-on sheet (why "nav"), told to the message\'s view', async () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store, 'manager');
+    const msg = view(store, null);
+    const card = view(store, MANAGERS.id);
+    store.put(MANAGERS);
+    gapIntentsFor(deps, card.ref, MANAGERS).openReasons('pointer', 'bar');
+    card.unmount();
+    expect(store.getState().asking?.id).toBe(MANAGERS.id); // never inside a cleanup
+    await flush();
+    expect(store.getState().asking).toBeNull();
+    expect(msg.cb.onAsk).toHaveBeenCalledWith(false, { gapId: MANAGERS.id, origin: 'bar', why: 'nav' });
+    const again = view(store, MANAGERS.id);
+    store.put(MANAGERS);
+    gapIntentsFor(deps, again.ref, MANAGERS).requestEscalate('bar');
+    expect(store.getState().escalateFor?.id).toBe(MANAGERS.id);
+    again.unmount();
+    await flush();
+    expect(store.getState().escalateFor).toBeNull();
+    expect(msg.cb.onSheet).toHaveBeenCalledWith(false, { gapId: MANAGERS.id, origin: 'bar', why: 'nav' });
+    msg.unmount();
+  });
+
+  it('key 2 on a review, a link or a held gap opens no question and tells nobody (focus moves only on onAsk)', () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const rows = [
+      row({ id: 'r-review', type: 'PRICE_LOWER', claimable: false, claimAgorot: 0 }),
+      row({ id: 'r-link', type: 'UNORDERED_ARRIVAL', claimable: false, claimAgorot: 0 }),
+      row({ id: 'r-held', pageQuestion: true }),
+    ];
+    for (const g of rows) {
+      const v = view(store, g.id);
+      store.put(g);
+      gapIntentsFor(deps, v.ref, g).openReasons('key', 'queue');
+      expect(store.getState().asking).toBeNull();
+      expect(v.cb.onAsk).not.toHaveBeenCalled();
+      v.unmount();
+    }
+  });
+});
+
+// ── 17 · events, the presenter, the pass-on sheet, a failed undo ─────────────────────────────────────────────
+
+describe('an event whose gap no view shows goes to the view of no gap that presents', () => {
+  it('the newest, or the one inside the open dialog even when the page\'s view mounted again behind it', async () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const pane = view(store, null);
+    const dialog = view(store, null, { modal: true });
+    const pane2 = view(store, null); // the page's view mounted again behind the dialog (the layouts swap at 1024 px)
+    expect(store.presenter()).toBe(dialog.ref);
+    const v = view(store, BASE.id);
+    store.put(BASE);
+    gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+    v.unmount(); // left before the answer
+    await flush();
+    expect(dialog.cb.onDecided).toHaveBeenCalledTimes(1);
+    expect(pane.cb.onDecided).not.toHaveBeenCalled();
+    expect(pane2.cb.onDecided).not.toHaveBeenCalled();
+    dialog.unmount();
+    expect(store.presenter()).toBe(pane2.ref);
+    pane.unmount();
+    pane2.unmount();
+  });
+});
+
+describe('onSheet: the pass-on sheet opened (to the view that pressed) and closed, with why', () => {
+  it('opened, back (closed without sending), decided (sent)', async () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store, 'manager');
+    const msg = view(store, null);
+    const card = view(store, MANAGERS.id);
+    store.put(MANAGERS);
+    const d = gapIntentsFor(deps, card.ref, MANAGERS);
+    d.requestEscalate('bar');
+    expect(card.cb.onSheet).toHaveBeenCalledWith(true, { gapId: MANAGERS.id, origin: 'bar', why: 'opened' });
+    messageIntentsFor(deps, msg.ref, undefined).closeEscalate();
+    expect(card.cb.onSheet).toHaveBeenLastCalledWith(false, { gapId: MANAGERS.id, origin: 'bar', why: 'back' });
+    d.requestEscalate('bar');
+    messageIntentsFor(deps, msg.ref, undefined).escalate('מחיר חריג', 'pointer');
+    expect(card.cb.onSheet).toHaveBeenLastCalledWith(false, { gapId: MANAGERS.id, origin: 'bar', why: 'decided' });
+    expect(card.cb.onSheet).toHaveBeenCalledTimes(4);
+    expect(msg.cb.onSheet).not.toHaveBeenCalled();
+    await flush();
+    card.unmount();
+    msg.unmount();
+  });
+
+  it('a pass-on the store refuses (the owner) notes no opener for the next press', () => {
+    const store = createGapStore();
+    const owner = gapDeps(store, 'owner');
+    const manager = gapDeps(store, 'manager');
+    const a = view(store, MANAGERS.id);
+    const b = view(store, MANAGERS.id);
+    store.put(MANAGERS);
+    gapIntentsFor(owner.deps, a.ref, MANAGERS).requestEscalate('bar'); // refused: nothing opens, nothing noted
+    gapIntentsFor(manager.deps, b.ref, MANAGERS).requestEscalate('bar');
+    expect(b.cb.onSheet).toHaveBeenCalledWith(true, { gapId: MANAGERS.id, origin: 'bar', why: 'opened' });
+    expect(a.cb.onSheet).not.toHaveBeenCalled();
+    a.unmount();
+    b.unmount();
+  });
+});
+
+describe('a failed undo ends by itself when no message ends it', () => {
+  it('after its text time and the grace; its gap stays decided', async () => {
+    vi.useFakeTimers({ now: new Date('2026-10-25T10:00:00.000Z') });
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const v = view(store, BASE.id);
+    const msg = view(store, null);
+    store.put(BASE);
+    gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+    await vi.advanceTimersByTimeAsync(0);
+    h.answer = () => Promise.reject(Object.assign(new Error('forbidden'), { data: { code: 'FORBIDDEN' } }));
+    messageIntentsFor(deps, msg.ref, store.getState().undo!.sentAt).undoLast('pointer');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().undo?.failed).toBe(true);
+    msg.unmount(); // the person left before the answer: no toast ends it
+    v.unmount();
+    await vi.advanceTimersByTimeAsync(UNDO_FAILED_MS);
+    expect(store.getState().undo).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(SELF_EXPIRY_GRACE_MS + 1);
+    expect(store.getState().undo).toBeNull();
+    expect(store.getState().hidden.has(BASE.id)).toBe(true);
+  });
+});
+
+// ── 18 · the reasons draft, and the toast's clock ───────────────────────────────────────────────────────────────
+
+describe('the reasons draft lives in the store of a host with no queue', () => {
+  it('a view mounted again shows it as typed; "שלמו כפי שחויב" again keeps it; closing drops it; another gap cannot write it', () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const card = view(store, BASE.id);
+    store.put(BASE);
+    store.put(MANAGERS);
+    const d1 = gapIntentsFor(deps, card.ref, BASE);
+    d1.openReasons('pointer', 'bar');
+    d1.draftReasons!({ otherOpen: true, text: 'סוכם בטלפון' });
+    const again = view(store, BASE.id); // the card mounted again (the layouts swap)
+    const d = { ...gapViewOfFn(store.getState(), BASE, 'owner'), ...gapIntentsFor(deps, again.ref, BASE) };
+    expect(d.asking).toEqual({ origin: 'bar', draft: { otherOpen: true, text: 'סוכם בטלפון' } });
+    expect(render(el(GapReasons, { d, layout: 'card', singleKeys: false }))).toContain('סוכם בטלפון</textarea>');
+    d1.openReasons('pointer', 'bar'); // pressed again while open
+    expect(store.getState().asking?.draft).toEqual({ otherOpen: true, text: 'סוכם בטלפון' });
+    gapIntentsFor(deps, card.ref, MANAGERS).draftReasons!({ otherOpen: false, text: 'x' });
+    expect(store.getState().asking?.draft).toEqual({ otherOpen: true, text: 'סוכם בטלפון' });
+    d1.closeReasons();
+    d1.openReasons('pointer', 'bar');
+    expect(store.getState().asking?.draft).toBeUndefined();
+    card.unmount();
+    again.unmount();
+  });
+
+  it('the desk\'s bar keeps its own draft (no draft intent): the reasons row there is uncontrolled, as DS3-04\'s', () => {
+    const c = {
+      mode: 'desk',
+      rows: [{ row: BASE, state: 'open', result: null, current: true, checked: false, roving: true }],
+      live: [BASE],
+      current: BASE,
+      currentState: 'open',
+      note: null,
+      elsewhereText: null,
+      asking: { id: BASE.id, origin: 'bar' },
+      undo: null,
+      selection: { ids: new Set<string>(), rows: [], sumAgorot: 0, disabled: true, reason: null, note: null, busy: false },
+      escalateFor: null,
+    } as unknown as DeskController;
+    const d = gapDecisionOf(c, 'owner')!;
+    expect(d.draftReasons).toBeUndefined();
+    expect(d.asking).toEqual({ origin: 'bar' });
+  });
+});
+
+describe('the toast\'s clock continues from the view before it', () => {
+  it('its pause, at least 800 ms, never past the cap; a first mount starts as before', () => {
+    const cap = 13_000;
+    const paused = { endsAt: 9_000, capAt: cap, paused: true, remaining: 5_000, visibleMs: 10_000 };
+    expect(continueUndoClock(paused, 1_000, 6_000, cap, 10_000)).toMatchObject({ endsAt: 11_000, paused: false });
+    const running = { endsAt: 6_100, capAt: cap, paused: false, remaining: 100, visibleMs: 10_000 };
+    expect(continueUndoClock(running, 1_000, 6_000, cap, 10_000).endsAt).toBe(6_800);
+    expect(continueUndoClock({ ...paused, remaining: 9_000 }, 1_000, 6_000, cap, 10_000).endsAt).toBe(cap);
+    expect(continueUndoClock(null, 1_000, 4_000, cap, 10_000).endsAt).toBe(11_000);
+    expect(continueUndoClock(undefined, 5_000, 5_000, cap, 10_000)).toEqual(startUndoClock(5_000, cap, 10_000));
+    expect(continueUndoClock({ ...paused, capAt: 99_000 }, 1_000, 4_000, cap, 10_000).endsAt).toBe(11_000);
+  });
+
+  it('the store keeps the clock for its own undo only, and the message hands it to the toast', async () => {
+    const store = createGapStore();
+    const c = startUndoClock(0, 12_000, 10_000);
+    store.noteUndoClock(5, c);
+    expect(store.undoClock(5)).toBe(c);
+    expect(store.undoClock(6)).toBeNull();
+    const { deps } = gapDeps(store);
+    const v = view(store, BASE.id);
+    const msg = view(store, null);
+    store.put(BASE);
+    gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+    await flush();
+    const sentAt = store.getState().undo!.sentAt;
+    const left = { ...c, capAt: store.getState().undo!.capAt, paused: true, remaining: 4_000 };
+    messageIntentsFor(deps, msg.ref, sentAt).noteUndoClock!(left);
+    expect(store.undoClock(sentAt)).toBe(left);
+    messageIntentsFor(deps, msg.ref, undefined).noteUndoClock!(c); // no undo drawn: nothing kept
+    expect(store.undoClock(sentAt)).toBe(left);
+    v.unmount();
+    msg.unmount();
+  });
+});
+

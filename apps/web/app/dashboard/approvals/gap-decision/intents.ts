@@ -112,7 +112,7 @@ export function requestEscalate(deps: DecisionDeps, id: string, origin: Origin):
 export function sendEscalation(deps: DecisionDeps, host: IntentHost, note: string | undefined, how?: How): void {
   const s = deps.store.getState();
   const e = s.escalateFor;
-  deps.store.dispatch({ type: 'escalate/close' });
+  deps.store.dispatch({ type: 'escalate/close', why: e ? 'sent' : undefined });
   if (!e) return;
   const row = s.items.find((x) => x.id === e.id);
   if (row) {

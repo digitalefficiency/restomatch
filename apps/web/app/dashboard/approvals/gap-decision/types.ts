@@ -1,9 +1,11 @@
 /**
  * INV-04 · the host's callbacks of the exported decision (WORKPLAN S9: `onDecided`, `onUndone`, `onFailed`,
- * `onAsk(open)`, plus `onSent` for the moment a decision shows and `onUndoExpired` for focus when the undo message
- * ends) and their events. Each event is delivered ONCE: to the view whose press started it while that view is
- * mounted, else to another mounted view of the same gap, else to a mounted view of no gap (the undo message); with
- * none mounted it is dropped. Types only.
+ * `onAsk(open)`, plus `onSent` for the moment a decision shows, `onSheet(open)` for the pass-on sheet and
+ * `onUndoExpired` for focus when the undo message ends) and their events. Each event is delivered ONCE: to the view
+ * whose press started it while that view is mounted, else to the newest mounted view of the same gap, else to the
+ * view of no gap that presents the message (the newest); with none mounted it is dropped. A view of no gap can so get
+ * an event about a gap its screen does not show (the host left it while the request ran): the event's row says which
+ * invoice it is on. Types only.
  */
 import type { DeskState, FailureOutcome } from '../desk-state';
 import type { How, Origin, QueueItem } from '../desk-types';
@@ -63,13 +65,18 @@ export interface GapCallbacks {
   /** The reasons question opened (true) or closed (false) for `gapId`, with why: the host moves focus by it (open:
    *  to the first reason; closed by 'back': to "שלמו כפי שחויב"; closed by 'decided': where the decision sends it). */
   onAsk?(open: boolean, e: AskEvent): void;
+  /** The pass-on sheet ("העבירו לבעלים") opened (true) or closed (false) for `gapId`, with why ('decided': the pass-on
+   *  was sent). The sheet is drawn by the view of no gap that presents the message; the opening goes to the view whose
+   *  button was pressed, so a host can make room for it first (the invoice screen closes its whole-screen dialog). */
+  onSheet?(open: boolean, e: SheetEvent): void;
 }
 
 /**
- * Why the question opened or closed. Opened: 'opened', or 'again' ("שלמו כפי שחויב" pressed while it is open — the
- * reason already typed stays). Closed: 'back' ("חזרה", Escape), 'decided' (a reason was picked: the decision is sent),
- * 'replaced' (another gap's question or decision), 'data' (the gap came with other facts, or left), 'nav' (the host
- * moved to another gap), 'other'.
+ * Why the question (or the pass-on sheet) opened or closed. Opened: 'opened', or 'again' (pressed while it is open —
+ * the reason already typed stays). Closed: 'back' ("חזרה", Escape, the sheet's close), 'decided' (a reason was picked,
+ * or the pass-on was sent: the decision is sent), 'replaced' (another gap's question, sheet or decision), 'data' (the
+ * gap came with other facts, or left), 'nav' (the host moved to another gap, or no view shows the gap any more),
+ * 'other'.
  */
 export type AskWhy = 'opened' | 'again' | 'back' | 'decided' | 'replaced' | 'data' | 'nav' | 'other';
 
@@ -79,3 +86,6 @@ export interface AskEvent {
   origin: Origin;
   why: AskWhy;
 }
+
+/** The pass-on sheet's event: the same fields as the question's. */
+export type SheetEvent = AskEvent;

@@ -17,7 +17,7 @@ import { UndoToast } from '@/lib/components/desk/UndoToast';
 import { useLocale } from '@/lib/i18n/client';
 import { amountBasisOf, barKindOf, claimNoteOf } from '../desk-facts';
 import { basisText, ilsText } from '../desk-text';
-import type { DeskMode, How, QueueItem } from '../desk-types';
+import type { DeskMode, How, QueueItem, ReasonsDraft } from '../desk-types';
 import { ReasonsRow } from '../reasons';
 import { Template } from '../rich-message';
 import { EscalateSheet } from '../sheets';
@@ -328,6 +328,8 @@ export interface GapReasonsProps {
  */
 export function GapReasons({ d, layout, singleKeys }: GapReasonsProps) {
   if (!d.asking) return null;
+  // A host with no queue keeps the draft in its store (a remounted view shows it as typed); the desk's row keeps its own.
+  const held = d.draftReasons ? { draft: d.asking.draft ?? NO_DRAFT, onDraft: d.draftReasons } : {};
   return (
     <ReasonsRow
       g={d.row}
@@ -335,9 +337,13 @@ export function GapReasons({ d, layout, singleKeys }: GapReasonsProps) {
       singleKeys={singleKeys}
       onPick={(code, reason, how) => d.pay(code, reason, how)}
       onBack={() => d.closeReasons()}
+      {...held}
     />
   );
 }
+
+/** The question's draft before anything is typed. */
+const NO_DRAFT: ReasonsDraft = { otherOpen: false, text: '' };
 
 /**
  * The claim note (DS3-04 §4.4 ClaimNote): on a claim whose credit differs from the gap's |Δ| (the invoice's cap, or a
@@ -399,8 +405,8 @@ export interface GapUndoMessageProps {
 export function GapUndoMessage({ m, placement = 'bar', keyHint = false }: GapUndoMessageProps) {
   const t = useT(approvals);
   const u = m.undo;
-  // One message per store: only the newest view of no gap draws it; when that view leaves, the next one continues the
-  // same 10 s (`startedAt`), and the 12 s cap never moves.
+  // One message per store: only the presenting view of no gap draws it; when that view leaves, the next one continues
+  // its clock (`handed`, the pause included, else the 10 s from `startedAt`), and the 12 s cap never moves.
   if (!u || !m.present) return null;
   return (
     <UndoToast
@@ -415,6 +421,8 @@ export function GapUndoMessage({ m, placement = 'bar', keyHint = false }: GapUnd
       keyHint={keyHint}
       placement={placement}
       startedAt={u.shownAt}
+      handed={m.undoClock ?? null}
+      onClock={m.noteUndoClock}
       // The toast hands its click event to onUndo: a keyboard-activated "בטלו" (detail 0) never animates.
       onUndo={(e?: unknown) => m.undoLast(howOfToast(e))}
       onExpire={(info) => m.expireUndo(info)}

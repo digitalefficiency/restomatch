@@ -11,15 +11,21 @@
  *   the question belongs `<GapReasons d={d} layout="card" singleKeys={false} />` (it draws only while `d.asking`),
  *   with `<GapNotes d={d} />` for a refusal's note (draw it in one view of the gap) and `<GapClaimNote row={d.row}
  *   id="…" />` + `claimDescribedBy` where the claim differs from the gap;
- * - for no gap (the slot `message`, mounted in up to two places): `const m = useGapMessage({ viewerRole, onUndone,
- *   onUndoExpired })`, then `<GapUndoMessage m={m} />` and `<GapEscalateSheet m={m} />` — the newest mounted view
- *   presents them, the others draw nothing, and a remount continues the same 10 s;
- * - focus: `onAsk(open, { why })` says when the question opened or closed and why; `focusTargetIn(root, …)` finds the
- *   first reason, "שלמו כפי שחויב", the primary or "בטלו" inside the host's own container;
+ * - for no gap (the slot `message`, mounted in up to two places): `const m = useGapMessage({ viewerRole, modal,
+ *   onUndone, onUndoExpired })` (`modal: true` for the view inside the whole-screen dialog), then `<GapUndoMessage
+ *   m={m} />` and `<GapEscalateSheet m={m} />` — one view presents them (the dialog's, else the newest), the others
+ *   draw nothing, and the next one continues the undo's clock (its pause included);
+ * - focus: `onAsk(open, { why })` says when the question opened or closed and why, `onSheet(open, { why })` the same
+ *   for the pass-on sheet (open it, then make room: close the dialog); `focusTargetIn(root, …)` finds the first
+ *   reason, the "אחר" field, "שלמו כפי שחויב", the primary or "בטלו" inside the host's own container;
  * - the next gap the viewer may decide: `nextToDecide(rows, viewerRole, { withInvoice: true })` over
  *   `approvals.myQueue({ scope: 'all' })`.
- * Every view of one gap shows one state (the tab's store); each event reaches one mounted view (types.ts). Nothing here
- * reads or writes the host's page: not its address, not a queue's paging, not `queueSummary`.
+ * Every view of one gap shows one state (the tab's store); each event reaches one mounted view (types.ts). The store
+ * keeps the last row handed for each gap and takes a new one only with other decision facts, so a view mounted again
+ * with the host's old row changes nothing (a refusal's patch, "already decided", the typed reason stay); when no view
+ * shows a gap any more, its question and sheet close and what it carried is forgotten, except a gap decided here,
+ * which stays decided against a stale copy of the page (store.ts). Nothing here reads or writes the host's page: not
+ * its address, not a queue's paging, not `queueSummary`.
  *
  * Slice 1 exports the working parts; the read-only sentence for a gap the viewer may not decide joins in slice 3
  * (until then `GapActions` draws nothing for it).
@@ -30,7 +36,17 @@ export { useGapDecision, useGapMessage, useDecisionTransport } from './use-gap-d
 export type { UseGapDecisionInput, UseGapMessageInput } from './use-gap-decision';
 export type { GapDecision, GapDecisionView, GapDecisionIntents, GapMessage, GapMessageView, GapMessageIntents } from './view';
 export { gapViewOf, messageViewOf } from './view';
-export type { GapCallbacks, GapEvent, GapSentEvent, GapDecidedEvent, GapFailedEvent, GapUndoneEvent, AskEvent, AskWhy } from './types';
+export type {
+  GapCallbacks,
+  GapEvent,
+  GapSentEvent,
+  GapDecidedEvent,
+  GapFailedEvent,
+  GapUndoneEvent,
+  AskEvent,
+  AskWhy,
+  SheetEvent,
+} from './types';
 
 // The views.
 export {

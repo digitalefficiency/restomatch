@@ -192,3 +192,10 @@ export interface DeskViewProps {
   filteredNote?: string;
   viewerRole: string | null;
 }
+
+/** INV-04: the reasons row's draft — "אחר" open, and its words. A host with no queue keeps it in its store, so a view of
+ *  the gap mounted again (the invoice screen's layouts swap at 1024 px) shows the question as it was typed. */
+export interface ReasonsDraft {
+  otherOpen: boolean;
+  text: string;
+}
