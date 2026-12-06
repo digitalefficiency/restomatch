@@ -1,7 +1,9 @@
 import type { Locale } from '@/lib/i18n/config';
+import { invoices } from '@/lib/i18n/messages/invoices';
+import { createTranslator, type Translator } from '@/lib/i18n/translate';
 import { inView, viewPlaces, walk, type PlaceRowInput, type ViewParam } from '@/lib/invoices/places';
-import type { DecisionRecord, DetailFinding, DetailLine, GapRole, InvoiceDetail, PayBy, PlaceId } from '@/lib/invoices/types';
-import { payByRemainderText } from '@/lib/invoices/words';
+import type { DecisionRecord, DetailFinding, DetailLine, GapRole, HoldReasonCode, InvoiceDetail, PayBy, PlaceId } from '@/lib/invoices/types';
+import { awaitingLinkText, payByRemainderText } from '@/lib/invoices/words';
 
 /**
  * INV-01 · the invoice screen's pure model: which gap the single places of the screen speak for, the
@@ -313,4 +315,117 @@ export function headerFacts(
       ? { date: calendarDay(payBy.date), remainder: d.state === 'paid' ? null : payByRemainderText(payBy, now, locale, timeZone) }
       : null,
   };
+}
+
+// ── The payment block (SPEC §4.6) ──────────────────────────────────────────────────────────────────
+
+type InvoicesT = Translator<(typeof invoices)['he']>;
+const translators = new Map<Locale, InvoicesT>();
+function tr(locale: Locale): InvoicesT {
+  let t = translators.get(locale);
+  if (!t) {
+    t = createTranslator(locale, invoices);
+    translators.set(locale, t);
+  }
+  return t;
+}
+
+export interface PaymentWords {
+  /** "בהשהיה" (a grey pill with a clock), "ניתן לשלם" (a quiet word), paid or being read; null when unknown. */
+  status: { key: 'held' | 'payable' | 'paid' | 'reading'; text: string; pill: boolean } | null;
+  /** The one sentence under the status, or null. */
+  line: string | null;
+  /** The check of the lines (no percentage) and the allocation line, each a calm line with a tick. */
+  checks: Array<{ key: 'lines' | 'allocation'; text: string }>;
+}
+
+/**
+ * What a hold reason says in the block's own line. A reason another part of the screen already says
+ * is said there only, once: the page question's note (`page_question`), the header's state word and
+ * its link (`included_in`), the held-reasons note (`awaiting_review`) and the VAT note or the
+ * allocation field (`missing_allocation`). The decision alone has its own sentence (`onlyOpenGap`).
+ */
+function holdReasonText(code: HoldReasonCode, consolidated: boolean, locale: Locale): string | null {
+  const t = tr(locale);
+  switch (code) {
+    case 'decision':
+      return t('screen.payment.reason.decision');
+    case 'duplicate':
+      return t('state.held_duplicate');
+    case 'pending_link':
+      return awaitingLinkText(consolidated, locale);
+    case 'awaiting_count':
+      return t('state.awaiting_count');
+    case 'awaiting_question':
+      return t('screen.payment.reason.question');
+    case 'note_billed_twice':
+      return t('screen.payment.reason.noteBilledTwice');
+    case 'awaiting_review':
+    case 'missing_allocation':
+    case 'page_question':
+    case 'included_in':
+      return null;
+    default: {
+      // A new hold of the pay run must choose its words here.
+      const unworded: never = code;
+      void unworded;
+      return null;
+    }
+  }
+}
+
+/**
+ * The words of the payment block, from the pay run's own facts (`invoices.detail.payment`, INV-00):
+ * - held: "ההחלטה על הפער תשחרר את החשבונית לתשלום." only when the open gap is the only reason
+ *   (`onlyOpenGap`); otherwise the reasons not said elsewhere on the screen;
+ * - payable with no open gap: "אין פער פתוח, והחשבונית בין אלה שניתן לשלם.";
+ * - the check with no percentage (an invoice with no VAT never reads "18%"); none before a match;
+ * - the allocation line: "not required" always; the number or "missing" only where the allocation
+ *   field is not mounted (where it is, the field says them, and stays right the moment it saves).
+ */
+export function paymentWords(
+  d: Pick<InvoiceDetail, 'payment' | 'allocation' | 'reconciliation' | 'queueOpenCount' | 'consolidated'>,
+  opts: { fieldMounted: boolean; locale: Locale },
+): PaymentWords {
+  const t = tr(opts.locale);
+  const p = d.payment;
+  const status: PaymentWords['status'] = !p
+    ? null
+    : p.status === 'held'
+      ? { key: 'held', text: t('screen.payment.held'), pill: true }
+      : p.status === 'payable'
+        ? { key: 'payable', text: t('screen.payment.payable'), pill: false }
+        : p.status === 'paid'
+          ? { key: 'paid', text: t('state.paid'), pill: false }
+          : { key: 'reading', text: t('state.in_ocr'), pill: true };
+
+  let line: string | null = null;
+  if (p?.status === 'held') {
+    line = p.onlyOpenGap
+      ? t('screen.payment.onlyOpenGap')
+      : p.reasons.map((r) => holdReasonText(r, d.consolidated, opts.locale)).filter((x): x is string => !!x).join(' · ') || null;
+  } else if (p?.status === 'payable' && (d.queueOpenCount ?? 0) === 0) {
+    line = t('screen.payment.nothingHolds');
+  }
+
+  const checks: PaymentWords['checks'] = [];
+  const r = d.reconciliation;
+  if (r) {
+    const key = r.linesMatchSubtotal ? (r.vatMatches ? 'ok' : 'vatOff') : r.vatMatches ? 'linesOff' : 'bothOff';
+    checks.push({ key: 'lines', text: t(`screen.payment.check.${key}`) });
+  }
+  const a = d.allocation;
+  if (a) {
+    const text = !a.required
+      ? t('screen.payment.allocation.notRequired')
+      : opts.fieldMounted
+        ? null
+        : a.missing
+          ? t('screen.payment.allocation.missing')
+          : a.number
+            ? t('screen.payment.allocation.number', { number: a.number })
+            : t('screen.payment.allocation.missing');
+    if (text) checks.push({ key: 'allocation', text });
+  }
+  return { status, line, checks };
 }

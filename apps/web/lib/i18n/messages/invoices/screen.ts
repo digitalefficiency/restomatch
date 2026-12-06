@@ -16,6 +16,32 @@ export const screenHe = {
     /** A page included in another invoice (pull request 190): the invoice that is paid, as the pay run says it. */
     includedLink: 'לחשבונית שמשולמת',
   },
+  /** The payment block, "התשלום" (SPEC §4.6), in the pay run's terms (`invoices.detail.payment`). */
+  payment: {
+    title: 'התשלום',
+    held: 'בהשהיה',
+    payable: 'ניתן לשלם',
+    onlyOpenGap: 'ההחלטה על הפער תשחרר את החשבונית לתשלום.',
+    nothingHolds: 'אין פער פתוח, והחשבונית בין אלה שניתן לשלם.',
+    /** A hold among others; a hold another part of the screen says is said there only. */
+    reason: {
+      decision: 'פער פתוח מחכה להחלטה',
+      question: 'שאלה על פריט מחכה לתשובה',
+      noteBilledTwice: 'אפשר שתעודת משלוח חויבה פעמיים',
+    },
+    /** The check of the lines, with no percentage (an invoice with no VAT never reads "18%"). */
+    check: {
+      ok: 'השורות מסתכמות בסכום שלפני מע״מ, והמע״מ תואם.',
+      vatOff: 'השורות מסתכמות בסכום שלפני מע״מ, והמע״מ אינו תואם.',
+      linesOff: 'השורות אינן מסתכמות בסכום שלפני מע״מ, והמע״מ תואם.',
+      bothOff: 'השורות אינן מסתכמות בסכום שלפני מע״מ, והמע״מ אינו תואם.',
+    },
+    allocation: {
+      notRequired: 'מספר הקצאה לא נדרש בסכום הזה.',
+      number: 'מספר הקצאה {number}',
+      missing: 'חסר מספר הקצאה.',
+    },
+  },
   /** The divider between the data and the document (SPEC §4.4). */
   divider: {
     tip: 'גררו לשינוי רוחב המסמך',
@@ -98,6 +124,29 @@ export const screenEn: Shape<typeof screenHe> = {
     place: { word: 'Invoice', of: '{i} of {n}', gaps: 'with a gap' },
     facts: { total: 'Invoice total', date: 'Invoice date', payBy: 'Pay by' },
     includedLink: 'To the invoice that is paid',
+  },
+  payment: {
+    title: 'Payment',
+    held: 'On hold',
+    payable: 'Can be paid',
+    onlyOpenGap: 'Deciding the gap releases the invoice for payment.',
+    nothingHolds: 'No open gap; the invoice is among those that can be paid.',
+    reason: {
+      decision: 'An open gap waits for a decision',
+      question: 'A question about an item waits for an answer',
+      noteBilledTwice: 'A delivery note may be billed twice',
+    },
+    check: {
+      ok: 'The lines add up to the pre-VAT total, and VAT matches.',
+      vatOff: 'The lines add up to the pre-VAT total, but VAT does not match.',
+      linesOff: 'The lines do not add up to the pre-VAT total, but VAT matches.',
+      bothOff: 'The lines and VAT both differ from the invoice totals.',
+    },
+    allocation: {
+      notRequired: 'No allocation number is needed for this amount.',
+      number: 'Allocation number {number}',
+      missing: 'The allocation number is missing.',
+    },
   },
   divider: {
     tip: "Drag to change the document's width",

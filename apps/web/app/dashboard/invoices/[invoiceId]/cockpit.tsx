@@ -25,6 +25,7 @@ import { GapActions } from './gap-actions';
 import { GapCard, PinnedBar, type CardData } from './gap-card';
 import { InvoiceHeader } from './header';
 import { LookFor } from './look-for';
+import { PaymentBlock } from './payment-block';
 import { PhoneWindow } from './phone-window';
 import { createScreen, type ScreenController } from './screen-controller';
 import {
@@ -63,8 +64,6 @@ export interface CockpitCopy {
   headerFindings: string;
   review: string;
   lowConfidence: string;
-  reconcileTemplate: string;
-  reconcileUnknown: string;
   editMode: string;
   exitEdit: string;
   duplicateTemplate: string;
@@ -122,7 +121,10 @@ export function Cockpit({
   showMoney,
   canRematch,
   notes,
-  aside,
+  fieldMounted = false,
+  paymentNotes = null,
+  allocationField = null,
+  consolidated = null,
   editor,
   startEditing = false,
 }: {
@@ -158,7 +160,14 @@ export function Cockpit({
   canRematch: boolean;
   /** Notes drawn at the top of the data (G-09's page question). */
   notes?: React.ReactNode;
-  aside: React.ReactNode;
+  /** The allocation field is mounted in `allocationField` (the feature `vatAtRisk`, a finance role). */
+  fieldMounted?: boolean;
+  /** Today's held-reasons note and VAT note, built on the server; the payment block draws them. */
+  paymentNotes?: React.ReactNode;
+  /** The named wrapper with the allocation field's one mount; the payment block ends with it. */
+  allocationField?: React.ReactNode;
+  /** A consolidated invoice's cross-match (the consolidated panel, kept): after the payment block. */
+  consolidated?: React.ReactNode;
   editor: React.ReactNode;
   /** Open in edit mode: the read failed, is still running, or found no lines — adding lines IS the job here (#216). */
   startEditing?: boolean;
@@ -351,19 +360,13 @@ export function Cockpit({
   }, [stepping, step, dialogOpen]);
 
   const openFindings = [...d.lines.flatMap((l) => l.findings), ...d.headerFindings].filter((f) => OPEN.has(f.resolutionStatus));
+  const facts = headerFacts(d, now, locale, timeZone);
   // A page included in another invoice (pull request 190): one link to the invoice that is paid.
   const carrierId = d.includedIn?.invoiceId ?? null;
   const includedHref = carrierId
     ? `/dashboard/invoices/${carrierId}${fromParam ? `?from=${encodeURIComponent(fromParam)}${view ? `&view=${encodeURIComponent(view)}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}` : ''}`
     : null;
 
-  const reconcile = d.reconciliation
-    ? fill(t.reconcileTemplate, {
-        lines: d.reconciliation.linesMatchSubtotal ? '✓' : '✗',
-        vat: d.vatRate != null ? formatNumber(d.vatRate * 100, locale, { maximumFractionDigits: 2 }) : '',
-        vatOk: d.reconciliation.vatMatches ? '✓' : '✗',
-      })
-    : t.reconcileUnknown;
 
   const findingRow = (f: Finding) => (
     <li key={f.id} className="flex flex-wrap items-center gap-2 text-sm" data-testid="cockpit-finding">
@@ -573,7 +576,6 @@ export function Cockpit({
           {fill(t.duplicateTemplate, { number: d.duplicateOf.invoiceNumber })}
         </p>
       ) : null}
-      <p className="text-sm text-muted" data-testid="cockpit-reconcile">{reconcile}</p>
       {wide ? table : cards}
       {d.headerFindings.length ? (
         <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
@@ -658,7 +660,16 @@ export function Cockpit({
       {notes}
       {docSlot}
       {cardsSection}
-      {aside}
+      <PaymentBlock
+        detail={d}
+        payBy={facts.payBy}
+        fieldMounted={fieldMounted}
+        notes={paymentNotes}
+        field={allocationField}
+        showMoney={showMoney}
+        locale={locale}
+      />
+      {consolidated}
       {linesPane}
       {/* At a desk the message about a decision stands at the foot of the data pane (S7, `message`). */}
       {wide ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
@@ -742,7 +753,7 @@ export function Cockpit({
         state={d.state}
         worstSeverity={d.holding?.worstSeverity ?? null}
         includedHref={includedHref}
-        facts={headerFacts(d, now, locale, timeZone)}
+        facts={facts}
         invoiceDate={ddmmyyyy(d.invoiceDate, locale, timeZone)}
         showMoney={showMoney}
         locale={locale}

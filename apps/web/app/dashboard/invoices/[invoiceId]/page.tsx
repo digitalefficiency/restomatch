@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { FileWarning } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Badge, LinkButton } from '@/lib/components';
-import { StatusChip } from '@/lib/components/feedback';
+import { StatusChip, StatusDot } from '@/lib/components/feedback';
 import { formatDate } from '@/lib/i18n/format';
 import { vat } from '@/lib/i18n/messages/vat';
 import { enabledFeatures } from '@/lib/ingest/features';
@@ -119,6 +118,7 @@ export default async function InvoiceCockpitPage({
   // A failed read is "couldn't load" (neutral T4 + retry), never ₪0 / "nothing at risk" / "not held" (G-16).
   const partialError = anyFailed(vatRes, proposalRes, needsRes, queueRes, historyRes);
   const held = valueOf(needsRes)?.rows.find((r) => r.id === invoiceId && r.reviewReasons.length > 0) ?? null;
+  const fieldMounted = finance && features.includes('vatAtRisk');
 
   const from: CockpitFrom = FROM.includes(sp.from as CockpitFrom) ? (sp.from as CockpitFrom) : 'register';
   const supplier = locale === 'en' && detail.supplierNameEn ? detail.supplierNameEn : detail.supplierName;
@@ -149,8 +149,6 @@ export default async function InvoiceCockpitPage({
     headerFindings: t('cockpit.headerFindings'),
     review: t('cockpit.review'),
     lowConfidence: t('cockpit.lowConfidence'),
-    reconcileTemplate: t('cockpit.reconcile', { lines: '{lines}', vat: '{vat}', vatOk: '{vatOk}' }),
-    reconcileUnknown: t('cockpit.reconcileUnknown'),
     editMode: t('cockpit.editMode'),
     exitEdit: t('cockpit.exitEdit'),
     duplicateTemplate: t('cockpit.duplicate', { number: '{number}' }),
@@ -183,9 +181,10 @@ export default async function InvoiceCockpitPage({
           pageQuestion ? (
         // G-09: a page of this invoice waits for a person in the inbox — held until answered.
         <div
+          key="page-question"
           role="note"
           data-testid="invoice-page-question"
-          className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-warn/40 bg-surface p-4 shadow-card"
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-warn/40 bg-surface p-4 shadow-card"
         >
           <Badge tone={pageQuestion.flag === 'page_duplicate' ? 'danger-solid' : 'warning-solid'}>{t('pageQuestion.badge')}</Badge>
           <p className="min-w-0 flex-1 text-sm text-ink">{t('pageQuestion.body')}</p>
@@ -216,66 +215,68 @@ export default async function InvoiceCockpitPage({
         // Open in edit mode while there is nothing to decide yet: still being read, or no lines
         // (a failed read that a person has already completed opens on the lines, like #222's list).
         startEditing={invoice.status === 'ocr_pending' || invoice.lines.length === 0}
-        aside={
-          <>
-            {held ? (
-              <div role="note" data-testid="invoice-held-reasons" className="mb-4 rounded-2xl border border-line bg-surface-2 p-4">
-                {/* The bookkeeper can't edit here — the owner or manager reviews it. */}
-                <p className="text-sm font-semibold text-ink">{t(canEdit ? 'needsLines.heldTitle' : 'needsLines.heldTitleReadOnly')}</p>
-                <ul className="mt-2 flex flex-wrap gap-1">
-                  {holdReasonKeys(held.reviewReasons).map((k) => (
-                    <li key={k}>
-                      <StatusChip tone="neutral" emphasis="subtle" shape="control" icon={null} label={t(`needsLines.held.${k}`)} />
-                    </li>
-                  ))}
-                </ul>
-                {/* Owner/manager only: the bookkeeper can't open the supplier pages. */}
-                {canEdit && held.supplierId && held.reviewReasons.includes('supplier_id_mismatch') ? (
-                  <Link
-                    href={`/dashboard/suppliers/${held.supplierId}`}
-                    data-testid="invoice-held-supplier-link"
-                    className="mt-2 inline-block text-sm font-semibold text-primary underline underline-offset-4"
-                  >
-                    {t('needsLines.supplierDetails')}
-                  </Link>
-                ) : null}
-              </div>
-            ) : null}
-            {vatRow && vatRow.vatAtRisk !== null && tv ? (
-              <div
-                role="note"
-                data-testid="invoice-vat-at-risk"
-                className="mb-4 flex flex-wrap items-start gap-3 rounded-2xl border border-warn/40 bg-surface p-4 shadow-card"
-              >
-                <FileWarning className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <Badge tone="warning-solid">{tv('invoice.badge', { amount: formatIls(vatRow.vatAtRisk, { locale }) })}</Badge>
-                  <p className="mt-2 text-sm text-ink">{vatRow.allocationNumber ? tv('invoice.invalid') : tv('invoice.missing')}</p>
-                  <p className="mt-0.5 text-xs text-muted">
-                    {vatRow.daysLeft >= 0
-                      ? tv('invoice.deadline', { date: formatDate(vatRow.deductionDeadline, locale) })
-                      : tv('invoice.closed', { date: formatDate(vatRow.deductionDeadline, locale) })}
-                  </p>
+        fieldMounted={fieldMounted}
+        // Today's held-reasons note and VAT note, inside the payment block (their test ids kept).
+        paymentNotes={
+          held || (vatRow && vatRow.vatAtRisk !== null && tv) ? (
+            <div key="payment-notes" className="space-y-2.5">
+              {held ? (
+                <div role="note" data-testid="invoice-held-reasons" className="rounded-control bg-surface-2 px-3 py-2.5">
+                  {/* The bookkeeper can't edit here — the owner or manager reviews it. */}
+                  <p className="text-sub font-semibold text-ink">{t(canEdit ? 'needsLines.heldTitle' : 'needsLines.heldTitleReadOnly')}</p>
+                  <ul className="mt-2 flex flex-wrap gap-1">
+                    {holdReasonKeys(held.reviewReasons).map((k) => (
+                      <li key={k}>
+                        <StatusChip tone="neutral" emphasis="subtle" shape="control" icon={null} label={t(`needsLines.held.${k}`)} />
+                      </li>
+                    ))}
+                  </ul>
+                  {/* Owner/manager only: the bookkeeper can't open the supplier pages. */}
+                  {canEdit && held.supplierId && held.reviewReasons.includes('supplier_id_mismatch') ? (
+                    <Link
+                      href={`/dashboard/suppliers/${held.supplierId}`}
+                      data-testid="invoice-held-supplier-link"
+                      className="mt-2 inline-flex min-h-6 items-center text-sub font-semibold text-primary underline underline-offset-4 max-lg:min-h-11"
+                    >
+                      {t('needsLines.supplierDetails')}
+                    </Link>
+                  ) : null}
                 </div>
-              </div>
-            ) : null}
-            {/* AU-08 (A13): the allocation-number field — behind vatAtRisk, finance roles (writes: owner + bookkeeper, server-checked). */}
-            {finance && features.includes('vatAtRisk') ? (
-              <div className="mb-4">
-                <AllocationField invoiceId={invoiceId} />
-              </div>
-            ) : null}
-            {/* A חשבונית מרכזת: its cross-match first — that is the job on this page. */}
-            {proposal ? (
-              <ConsolidatedPanel
-                proposal={proposal}
-                t={tc}
-                locale={locale}
-                supplierName={invoice.supplierName}
-                invoiceNumber={invoice.invoiceNumber}
-              />
-            ) : null}
-          </>
+              ) : null}
+              {vatRow && vatRow.vatAtRisk !== null && tv ? (
+                // A missing allocation number waits for an action: an amber dot, and the ₪ in ink (SPEC §2.3).
+                <div role="note" data-testid="invoice-vat-at-risk" className="flex items-start gap-2.5 rounded-control bg-surface-2 px-3 py-2.5">
+                  <StatusDot tone="warn" className="mt-1.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sub font-semibold text-ink">{tv('invoice.badge', { amount: formatIls(vatRow.vatAtRisk, { locale }) })}</p>
+                    <p className="mt-0.5 text-sub text-ink">{vatRow.allocationNumber ? tv('invoice.invalid') : tv('invoice.missing')}</p>
+                    <p className="mt-0.5 text-caption text-muted">
+                      {vatRow.daysLeft >= 0
+                        ? tv('invoice.deadline', { date: formatDate(vatRow.deductionDeadline, locale) })
+                        : tv('invoice.closed', { date: formatDate(vatRow.deductionDeadline, locale) })}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null
+        }
+        // AU-08 (A13): the allocation-number field's one mount (pull request 341), moved unchanged into the
+        // payment block's named wrapper — behind vatAtRisk, finance roles (writes: owner + bookkeeper).
+        allocationField={
+          fieldMounted ? (
+            // Keyed, as every node the page hands the screen: React checks the keys of a node a server
+            // component passes down when the client draws it beside others.
+            <div key="allocation-slot" data-testid="invoice-allocation-slot">
+              <AllocationField invoiceId={invoiceId} />
+            </div>
+          ) : null
+        }
+        // A חשבונית מרכזת: its cross-match, after the gap cards and the payment block.
+        consolidated={
+          proposal ? (
+            <ConsolidatedPanel key="consolidated" proposal={proposal} t={tc} locale={locale} supplierName={invoice.supplierName} invoiceNumber={invoice.invoiceNumber} />
+          ) : null
         }
         editor={
           <InvoiceCorrection
