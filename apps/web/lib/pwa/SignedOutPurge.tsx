@@ -14,7 +14,10 @@ import { purgeSnapshotIfSignedOut } from './fieldSnapshot';
  */
 export function SignedOutPurge() {
   useEffect(() => {
-    void purgeSnapshotIfSignedOut();
+    // The screen may leave (a sign-in) before the answer: never purge after that.
+    const ctrl = new AbortController();
+    void purgeSnapshotIfSignedOut(undefined, ctrl.signal);
+    return () => ctrl.abort();
   }, []);
   return null;
 }

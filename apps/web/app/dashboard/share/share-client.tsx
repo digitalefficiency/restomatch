@@ -18,6 +18,7 @@ export function ShareClient({
   canReceive,
   userId,
   sessionExpires,
+  loginKey,
 }: {
   id: string | null;
   fallback: { title: string; text: string; url: string };
@@ -28,6 +29,8 @@ export function ShareClient({
   userId: string | null;
   /** When this login really ends (`session.loginEndsAt`, epoch ms): the owner stamp lapses with it. Required. */
   sessionExpires: number | null;
+  /** Which login this is (`session.loginKey`). Required. */
+  loginKey: string | null;
 }) {
   const t = useT(common);
   const router = useRouter();
@@ -38,7 +41,7 @@ export function ShareClient({
     let live = true;
     void (async () => {
       // No session id → nothing parked is shown (never another user's share).
-      if (userId) await claimSharesFor(userId, sessionExpires);
+      if (userId) await claimSharesFor(userId, { endsAt: sessionExpires, key: loginKey });
       const found = id && userId ? await readShare(id) : null;
       // Only a share stamped with this user (the claim stamps unowned ones), never on trust.
       const parked = found && found.owner === userId ? found : null;

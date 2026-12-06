@@ -42,6 +42,7 @@ import {
   SESSION_TTL_LONG_SEC,
   isSessionExpired,
   sessionLoginEndsAt,
+  sessionLoginKey,
 } from './lib/sessionLifetime';
 
 declare module 'next-auth' {
@@ -60,6 +61,8 @@ declare module 'next-auth' {
      * owner stamp and the offline receiving board lapse with it.
      */
     loginEndsAt?: number;
+    /** Which login this is (sign-in epoch ms, or 'legacy'): a stale page of the same login never moves the stamp earlier. */
+    loginKey?: string;
   }
 }
 
@@ -451,6 +454,7 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         session.user.role = t.role ?? null;
         session.user.twoFactorPending = t.twoFactorPending === true;
         session.loginEndsAt = sessionLoginEndsAt(t.loginAt, t.rememberMe === true, Date.now());
+        session.loginKey = sessionLoginKey(t.loginAt);
       }
       return session;
     },

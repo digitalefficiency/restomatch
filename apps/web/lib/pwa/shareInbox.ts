@@ -170,14 +170,24 @@ const UNKNOWN_EXP_MS = 24 * 3600 * 1000;
  * user's existing stamp later (it keeps that `exp`, capped at one short window
  * from now) and, with no stamp of this user, assumes one short window.
  */
-async function stampExp(userId: string, expires: string | number | Date | null | undefined, cache: { match(key: string): Promise<Response | undefined> }): Promise<number> {
-  const known = knownExpMs(expires);
-  if (known !== undefined) return known;
+async function stampExp(
+  userId: string,
+  expires: string | number | Date | null | undefined,
+  loginKey: string | undefined,
+  cache: { match(key: string): Promise<Response | undefined> },
+): Promise<number> {
   const prev = await cache.match(SHARE_OWNER_PATH).catch(() => undefined);
-  const stamp = prev ? ((await prev.json().catch(() => null)) as { userId?: unknown; exp?: unknown } | null) : null;
-  if (stamp && stamp.userId === userId && typeof stamp.exp === 'number' && Number.isFinite(stamp.exp)) {
-    return Math.min(stamp.exp, Date.now() + UNKNOWN_EXP_MS);
+  const stamp = prev ? ((await prev.json().catch(() => null)) as { userId?: unknown; exp?: unknown; login?: unknown } | null) : null;
+  const prevExp = stamp && stamp.userId === userId && typeof stamp.exp === 'number' && Number.isFinite(stamp.exp) ? stamp.exp : undefined;
+  const known = knownExpMs(expires);
+  if (known !== undefined) {
+    // The same login (same user, same login key): a stale page (a day-1
+    // snapshot hydrating on day 2 with a legacy token's older sliding end)
+    // never moves a later stamp earlier. A new login or another user overwrites.
+    const sameLogin = prevExp !== undefined && loginKey !== undefined && stamp!.login === loginKey;
+    return sameLogin ? Math.max(known, prevExp) : known;
   }
+  if (prevExp !== undefined) return Math.min(prevExp, Date.now() + UNKNOWN_EXP_MS);
   return Date.now() + UNKNOWN_EXP_MS;
 }
 
@@ -201,18 +211,28 @@ export async function dropShareOwner(api: CacheStorageLike | null = storage()): 
  * before the share page reads:
  * 1. each share stamped with another user is deleted (meta + files);
  * 2. each unstamped share (parked while signed out) is stamped `userId`;
- * 3. `/__share/owner` := {userId, exp} (`exp` = when the login really ends:
- *    `session.loginEndsAt`, not Auth.js's sliding `expires`; unknown → this
- *    user's existing `exp`, never later), so the worker stamps new shares
- *    with this user until the session runs out.
+ * 3. `/__share/owner` := {userId, exp, login} (`exp` = when the login really
+ *    ends: `session.loginEndsAt`, not Auth.js's sliding `expires`; within the
+ *    same login, never earlier than the stamp already there; unknown → this
+ *    user's existing `exp`, never later), so the worker stamps new shares with
+ *    this user until the session runs out.
  * Deletions come first: a failed stamp write never skips the purge. Returns
  * whether it deleted anything. Never throws.
  */
+/** The login a mount runs under: its real end (`session.loginEndsAt`) and its key (`session.loginKey`). */
+export interface LoginEnd {
+  endsAt: number | null;
+  key: string | null;
+}
+
 export async function claimSharesFor(
   userId: string,
-  expires?: string | number | Date | null,
+  login?: LoginEnd | string | number | Date | null,
   api: CacheStorageLike | null = storage(),
 ): Promise<boolean> {
+  const isLogin = !!login && typeof login === 'object' && !(login instanceof Date);
+  const expires = isLogin ? (login as LoginEnd).endsAt : (login as string | number | Date | null | undefined);
+  const loginKey = isLogin ? ((login as LoginEnd).key ?? undefined) : undefined;
   if (!api || !userId) return false;
   let purged = false;
   try {
@@ -238,7 +258,7 @@ export async function claimSharesFor(
   }
   try {
     const cache = await api.open(SHARE_CACHE);
-    const stamp = JSON.stringify({ userId, exp: await stampExp(userId, expires, cache) });
+    const stamp = JSON.stringify({ userId, exp: await stampExp(userId, expires, loginKey, cache), ...(loginKey ? { login: loginKey } : {}) });
     await cache.put(SHARE_OWNER_PATH, new Response(stamp, { headers: { 'content-type': 'application/json' } }));
   } catch {
     /* the next mount writes it */

@@ -58,24 +58,29 @@ export async function purgeSignedOutSnapshot(): Promise<void> {
   await dropShareOwner();
 }
 
-export type SessionProbe = () => Promise<Response>;
-const probeSession: SessionProbe = () => fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin' });
+export type SessionProbe = (signal?: AbortSignal) => Promise<Response>;
+const probeSession: SessionProbe = (signal) => fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin', signal });
 
 /**
  * The signed-out sign-in screen's purge, confirmed with the server at the
  * moment it runs: a client-side router can replay a cached signed-out render
  * (Back after a soft navigation) while this person is signed in again in
  * another tab, and that must not wipe their live snapshot. Purges only when
- * the server answers with no user; an error, a non-OK answer or a session
- * keeps everything. Returns whether it purged. Never throws.
+ * the server answers without a user id (null, {}, or a capped/revoked token's
+ * {"user":{}}); an error, a non-OK answer, an unreadable body or a session
+ * with a user id keeps everything. Returns whether it purged. Never throws.
  */
-export async function purgeSnapshotIfSignedOut(probe: SessionProbe = probeSession): Promise<boolean> {
+export async function purgeSnapshotIfSignedOut(probe: SessionProbe = probeSession, signal?: AbortSignal): Promise<boolean> {
   try {
-    const res = await probe();
+    const res = await probe(signal);
+    if (signal?.aborted) return false; // the sign-in screen left before the answer
     if (!res.ok) return false;
-    const body = (await res.json().catch(() => undefined)) as { user?: unknown } | null | undefined;
+    const body = (await res.json().catch(() => undefined)) as { user?: { id?: unknown } | null } | null | undefined;
     if (body === undefined) return false; // unreadable: not a confirmed sign-out
-    if (body && typeof body === 'object' && body.user) return false;
+    // Live only with a user id. A capped or revoked token keeps its cookie and
+    // Auth.js still answers {"user":{},"expires":…}: that is signed out.
+    const id = body && typeof body === 'object' ? body.user?.id : undefined;
+    if (typeof id === 'string' && id !== '') return false;
   } catch {
     return false;
   }

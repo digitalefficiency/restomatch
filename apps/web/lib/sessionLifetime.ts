@@ -62,3 +62,12 @@ export function loginEndsAtMs(loginAtMs: number | undefined, rememberMe: boolean
 export function sessionLoginEndsAt(loginAtMs: number | undefined, rememberMe: boolean, nowMs: number): number {
   return loginEndsAtMs(loginAtMs, rememberMe) ?? nowMs + SESSION_TTL_SHORT_SEC * 1000;
 }
+
+/**
+ * Which login this is, for state that must follow one login: the epoch ms of
+ * sign-in, or 'legacy' for a token minted before B.5 (no loginAt). Two reads
+ * of the same login give the same key; a new sign-in gives a new one.
+ */
+export function sessionLoginKey(loginAtMs: number | undefined): string {
+  return typeof loginAtMs === 'number' && Number.isFinite(loginAtMs) ? String(loginAtMs) : 'legacy';
+}

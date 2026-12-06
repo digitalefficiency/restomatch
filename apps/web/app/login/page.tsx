@@ -191,7 +191,7 @@ export default async function LoginPage({ searchParams }: PageProps) {
             before deleting any). The guard uploads through tRPC, and /login
             sits outside the dashboard's provider, so it brings its own. */}
         <TrpcProvider>
-          <PwaSessionGuard userId={session!.user!.id!} sessionExpires={session?.loginEndsAt ?? null} />
+          <PwaSessionGuard userId={session!.user!.id!} sessionExpires={session?.loginEndsAt ?? null} loginKey={session?.loginKey ?? null} />
           <form action={switchUserAction} className="mt-3" {...{ [LOGOUT_FORM_ATTR]: '' }}>
             <SubmitButton variant="secondary" className="min-h-12 w-full text-base">
               {t('signin.switchUser')}

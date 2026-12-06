@@ -396,6 +396,7 @@ describe('the login stamp never outlives the login (W3-03b follow-up)', () => {
     // Signed in again elsewhere (or a server error, or no network): everything stays.
     for (const probe of [
       json({ user: { id: 'user-a', email: 'a@x.test' }, expires: '2027-01-01' }),
+      json({ user: { id: 'user-a', twoFactorPending: true }, expires: '2027-01-01' }), // mid sign-in, 2FA pending
       json({ error: 'x' }, 500),
       async () => Promise.reject(new TypeError('Failed to fetch')),
       async () => new Response('<html>not json</html>', { status: 200 }),
@@ -405,13 +406,62 @@ describe('the login stamp never outlives the login (W3-03b follow-up)', () => {
       expect(w.caches.stores.has('rm-receiver-snapshot-v1')).toBe(true);
       expect((await stampOf(w))?.userId).toBe('user-a');
     }
-    // The server confirms nobody is signed in (Auth.js answers null or {}): the board and the stamp go.
-    for (const probe of [json(null), json({})]) {
+    // The server confirms nobody is signed in: null, {}, or a capped/revoked token that keeps its cookie
+    // (Auth.js 0.41 answers {"user":{},"expires":…} for it). The board and the stamp go.
+    for (const probe of [json(null), json({}), json({ user: {}, expires: '2027-01-01T00:00:00.000Z' })]) {
       const w = await setup();
       expect(await run(w, probe)).toBe(true);
       expect(w.caches.stores.has('rm-receiver-snapshot-v1')).toBe(false);
       expect(await stampOf(w)).toBeNull();
     }
+  });
+
+  it('the purge stops when the sign-in screen leaves before the answer', async () => {
+    const w = await loadWorker();
+    const api = w.caches.api as unknown as CacheStorageLike;
+    await claimSharesFor('user-a', Date.now() + 3600_000, api);
+    await board(w, 'user-a');
+    const ctrl = new AbortController();
+    vi.stubGlobal('caches', w.caches.api);
+    try {
+      const done = purgeSnapshotIfSignedOut(async () => {
+        ctrl.abort();
+        return new Response('null', { status: 200 });
+      }, ctrl.signal);
+      expect(await done).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(w.caches.stores.has('rm-receiver-snapshot-v1')).toBe(true);
+  });
+
+  it('a stale page of the same login (an older sliding end) never moves a later live stamp earlier', async () => {
+    const w = await loadWorker(`${ORIGIN}/dashboard`, async () => Promise.reject(new TypeError('offline')));
+    await (await w.caches.open('rm-receiver-v2')).put('/pwa/offline.html', new Response(html()));
+    const api = w.caches.api as unknown as CacheStorageLike;
+    await board(w, 'legacy-user');
+    const now = Date.now();
+    const fresh = now + 12 * 3600_000; // day 2, 20:00: the live page's sliding end
+    const stale = now + 1 * 3600_000; // day 2, 08:00: a day-1 snapshot hydrating offline
+    await claimSharesFor('legacy-user', { endsAt: fresh, key: 'legacy' }, api);
+    await claimSharesFor('legacy-user', { endsAt: stale, key: 'legacy' }, api);
+    expect((await stampOf(w))!.exp).toBe(fresh);
+    expect(await (await launch(w))!.text()).toContain('href="/dashboard/receiving?source=pwa"');
+    // A known end that is later still moves it (the next live read).
+    await claimSharesFor('legacy-user', { endsAt: fresh + 1000, key: 'legacy' }, api);
+    expect((await stampOf(w))!.exp).toBe(fresh + 1000);
+  });
+
+  it('a new login of the same user resets the stamp; another user always overwrites', async () => {
+    const w = await loadWorker();
+    const api = w.caches.api as unknown as CacheStorageLike;
+    const now = Date.now();
+    await claimSharesFor('user-a', { endsAt: now + 20 * 24 * 3600_000, key: String(now - 1000) }, api); // remembered login
+    await claimSharesFor('user-a', { endsAt: now + 24 * 3600_000, key: String(now) }, api); // signed in again, not remembered
+    expect((await stampOf(w))!.exp).toBe(now + 24 * 3600_000);
+    await claimSharesFor('user-b', { endsAt: now + 3600_000, key: String(now) }, api);
+    const b = (await stampOf(w))!;
+    expect([b.userId, b.exp]).toEqual(['user-b', now + 3600_000]);
   });
 
   it('dropShareOwner never creates the share cache and never throws', async () => {
