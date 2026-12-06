@@ -294,7 +294,9 @@ test('security: the receiver\'s snapshot holds no ₪; sign-out purges it', asyn
     expect(html).not.toMatch(/totalEstimated\\?"\s*:\s*\\?"?\d/);
   }
 
-  await page.locator('form[data-rm-logout]').first().evaluate((f: HTMLFormElement) => f.requestSubmit());
+  // DS3-02: sign-out lives in the phone's "עוד" drawer; open it first.
+  await page.getByTestId('bottom-bar').locator('button[aria-controls="dashboard-drawer"]').click();
+  await page.locator('#dashboard-drawer form[data-rm-logout]').first().evaluate((f: HTMLFormElement) => f.requestSubmit());
   // Signed out (the app lands on its public home): the receiver's snapshot is gone from the device.
   await page.waitForURL((u) => !u.pathname.startsWith('/dashboard'), { timeout: 30_000 });
   expect(await page.evaluate(async () => (await caches.keys()).includes('rm-receiver-snapshot-v1'))).toBe(false);

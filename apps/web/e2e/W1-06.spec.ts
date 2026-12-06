@@ -822,7 +822,9 @@ test('sign-out with a queued invoice photo offline: a sheet names the count; "wa
     { userId, restaurantId },
   );
   await context.setOffline(true);
-  const form = page.locator('form[data-rm-logout]').first();
+  // DS3-02: sign-out lives in the phone's "עוד" drawer; open it first.
+  await page.getByTestId('bottom-bar').locator('button[aria-controls="dashboard-drawer"]').click();
+  const form = page.locator('#dashboard-drawer form[data-rm-logout]').first();
   await form.evaluate((f: HTMLFormElement) => f.requestSubmit());
   const sheet = page.getByTestId('logout-queue-sheet');
   await expect(sheet).toBeVisible();
