@@ -416,7 +416,7 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
     ) as Record<(typeof PAYMENT_TABLES)[number], boolean>;
     await db.execute(sql`CREATE TABLE IF NOT EXISTS payments (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), restaurant_id uuid NOT NULL, supplier_id uuid NOT NULL,
-      paid_on date NOT NULL, amount_agorot bigint NOT NULL)`);
+      paid_on date NOT NULL, amount_agorot bigint NOT NULL, method varchar(16) NOT NULL)`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS payment_invoices (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), restaurant_id uuid NOT NULL, payment_id uuid NOT NULL,
       invoice_id uuid NOT NULL, amount_agorot bigint NOT NULL)`);
@@ -425,8 +425,8 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
       amount_agorot bigint NOT NULL)`);
     try {
       const pay = async (on: string, inv: string, agorot: number) => {
-        const [p] = (await db.execute(sql`INSERT INTO payments (restaurant_id, supplier_id, paid_on, amount_agorot)
-          VALUES (${rid}, ${sup!.supplier_id}, ${on}::date, ${agorot}) RETURNING id`)) as unknown as Array<{ id: string }>;
+        const [p] = (await db.execute(sql`INSERT INTO payments (restaurant_id, supplier_id, paid_on, amount_agorot, method)
+          VALUES (${rid}, ${sup!.supplier_id}, ${on}::date, ${agorot}, 'bank_transfer') RETURNING id`)) as unknown as Array<{ id: string }>;
         await db.execute(sql`INSERT INTO payment_invoices (restaurant_id, payment_id, invoice_id, amount_agorot)
           VALUES (${rid}, ${p!.id}, ${inv}, ${agorot})`);
       };
