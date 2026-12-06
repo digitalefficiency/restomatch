@@ -23,8 +23,8 @@ export const MANIFEST_BASE = {
   scope: '/dashboard',
   display: 'standalone',
   orientation: 'portrait',
-  background_color: '#F6F8F7',
-  theme_color: '#F6F8F7',
+  background_color: '#F8FBF9',
+  theme_color: '#F8FBF9',
   categories: ['business', 'productivity'],
   share_target: {
     action: '/dashboard/share/receive',
