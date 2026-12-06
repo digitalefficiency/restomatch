@@ -6,6 +6,7 @@ import { invoiceStatesOf } from '../invoices';
 import { jerusalemDayKey } from '../lib/dueDate';
 import { payRunTasks } from '../tasks/sources';
 import { payRunMonth } from '../agent/tools/bookkeeper';
+import { computePayRunMonth, computePayRunPayable, payableOfMonth } from '../routers/payRun';
 import { money } from '../agent/render';
 import { resetDb, seedPlans, seedTenant, type Tenant } from './fixtures';
 
@@ -179,6 +180,48 @@ describe('other readers of the pay-run totals show the page they open (review of
     expect(desk.totals.payableIls).toBe(3540);
     expect(badges.payRun?.ilsAgorot).toBe(354000);
     expect(badges.payRun?.count).toBe(desk.totals.payableCount);
+    // Named as what it is (hover / aria "ניתן לשלם"), not "בסיכון".
+    expect(badges.payRun?.money).toBe('payable');
+  });
+
+  it('computePayRunPayable (nav badge, chain strip) == payRun.list(window).totals for every window', async () => {
+    await invoice({ exVat: '2000.00', vat: '360.00', number: 'LM-1', day: LAST_MONTH });
+    await invoice({ exVat: '1000.00', vat: '180.00', number: 'TM-1' });
+    await invoice({ exVat: '1000.00', vat: '180.00', number: 'CL-1', acceptedDelta: '50.00' });
+    await invoice({ exVat: '6240.00', vat: '1123.20', alloc: null, number: 'MF-1' });
+    const c = caller();
+    for (const monthOffset of [undefined, 0, -1] as const) {
+      const page = await c.payRun.list(monthOffset === undefined ? undefined : { monthOffset });
+      const fast = await computePayRunPayable(db, A.restaurantId, 'owner', monthOffset);
+      expect(fast, `window ${String(monthOffset)}`).toEqual({
+        enabled: true,
+        payableIls: page.totals.payableIls,
+        payableCount: page.totals.payableCount,
+        heldIls: page.totals.heldIls,
+        heldCount: page.totals.heldCount,
+      });
+    }
+  });
+
+  it('payableOfMonth (chain strip under ?m=0|-1, one read per branch) == payRun.list(window).totals', async () => {
+    await invoice({ exVat: '2000.00', vat: '360.00', number: 'LM-1', day: LAST_MONTH });
+    await invoice({ exVat: '1000.00', vat: '180.00', number: 'TM-1' });
+    await invoice({ exVat: '1000.00', vat: '180.00', number: 'CL-1', acceptedDelta: '50.00' });
+    await invoice({ exVat: '6240.00', vat: '1123.20', alloc: null, number: 'MF-1' });
+    await invoice({ exVat: '6240.00', vat: '1123.20', alloc: null, number: 'LM-VAT', day: LAST_MONTH });
+    const c = caller();
+    for (const monthOffset of [0, -1] as const) {
+      const page = await c.payRun.list({ monthOffset });
+      const derived = payableOfMonth(await computePayRunMonth(db, A.restaurantId, monthOffset, 'owner'));
+      expect(derived, `window ${monthOffset}`).toEqual({
+        enabled: true,
+        payableIls: page.totals.payableIls,
+        payableCount: page.totals.payableCount,
+        heldIls: page.totals.heldIls,
+        heldCount: page.totals.heldCount,
+      });
+      expect(page.totals.heldCount, `window ${monthOffset} has a held row`).toBeGreaterThan(0);
+    }
   });
 
   it('nav badge appears for last month alone (the home row does not — it is this month only)', async () => {

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CircleCheck, PauseCircle, ReceiptText } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
@@ -265,8 +266,15 @@ export default async function PayRunPage({
         }
       />
 
-      {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). */}
-      <BranchStrip kind="payRun" then="/dashboard/approvals/pay-run" />
+      {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). It streams
+          in on its own (one pay-run read per branch), so it never holds up the page (review 4 of #384). */}
+      <Suspense fallback={null}>
+        <BranchStrip
+          kind="payRun"
+          monthOffset={monthOffset}
+          then={monthOffset === undefined ? '/dashboard/approvals/pay-run' : `/dashboard/approvals/pay-run?m=${monthOffset}`}
+        />
+      </Suspense>
 
       {/* All open / this invoice month / last invoice month. */}
       <nav

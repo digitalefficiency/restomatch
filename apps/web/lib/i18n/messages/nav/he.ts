@@ -144,6 +144,7 @@ export const he = {
     atRisk: '{amount} בסיכון',
     owed: '{amount} זיכויים פתוחים',
     unchecked: '{amount} עוד לא נבדקו',
+    payable: '{amount} ניתן לשלם',
     blocking: 'חוסם תשלום',
   },
   bell: {
