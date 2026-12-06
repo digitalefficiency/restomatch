@@ -479,13 +479,23 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     await isHeld;
     const rates = [0, 0.18, 0] as const;
     const edits = Promise.allSettled(rates.map((vatRate) => asManager(mgr).suppliers.update({ supplierId: A.supplierId, patch: { vatRate } })));
-    // Let all three queue up behind the held row, then release it.
-    for (let t = 0; t < 100; t++) {
-      const res = await holder.execute(sql`SELECT count(*)::int AS n FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'suppliers' AND NOT l.granted`);
-      if (((Array.isArray(res) ? res : (res as { rows: unknown[] }).rows)[0] as { n: number }).n >= rates.length) break;
-      await new Promise((r) => setTimeout(r, 10));
+    // Let all three queue up behind the held row (each backend waiting on a lock — the first on
+    // the holder's transaction id, the others on the tuple), then release it. A poll that times
+    // out FAILS the test rather than releasing early.
+    let waiting = 0;
+    for (let t = 0; t < 500 && waiting < rates.length; t++) {
+      const res = await holder.execute(
+        sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`,
+      );
+      waiting = ((Array.isArray(res) ? res : (res as { rows: unknown[] }).rows)[0] as { n: number }).n;
+      if (waiting < rates.length) await new Promise((r) => setTimeout(r, 10));
     }
-    await new Promise((r) => setTimeout(r, 50));
+    if (waiting < rates.length) {
+      release();
+      await hold;
+      await holder.$client.end();
+      throw new Error(`only ${waiting} of ${rates.length} supplier edits reached the row lock`);
+    }
     release();
     await hold;
     await holder.$client.end();

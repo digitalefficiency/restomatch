@@ -1,6 +1,6 @@
 import { testDbUrl } from '@restomatch/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { and, createDb, eq, goodsReceipts, poLines, productAliases, purchaseOrders } from '@restomatch/db';
+import { and, auditLog, createDb, eq, goodsReceipts, poLines, productAliases, purchaseOrders, suppliers } from '@restomatch/db';
 import type { NormalizedPurchaseOrder } from '@restomatch/types';
 import { importPurchaseOrder } from '../orders/importPo';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
@@ -74,6 +74,19 @@ describe('importPurchaseOrder', () => {
     expect(lines.map((l) => l.supplierSku).sort()).toEqual(['100026', '300099']);
     // Hebrew units preserved verbatim.
     expect(lines.find((l) => l.supplierSku === '300099')?.unit).toBe('יח׳');
+  });
+
+  it("a VAT backfill on an existing supplier (NULL → the PO's rate) writes supplier.vat_rate_changed with before/after (#380)", async () => {
+    await db.update(suppliers).set({ vatRate: null }).where(eq(suppliers.id, t.supplierId));
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized({ metadata: { vatRate: 0, totalInclVat: 1038 } }), createdBy: t.ownerUserId });
+    const [sup] = await db.select({ vatRate: suppliers.vatRate }).from(suppliers).where(eq(suppliers.id, t.supplierId));
+    expect(sup?.vatRate).toBe('0.0000');
+    const rows = await db.select().from(auditLog).where(and(eq(auditLog.action, 'supplier.vat_rate_changed'), eq(auditLog.entityId, t.supplierId)));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ userId: t.ownerUserId, entityType: 'supplier', before: { vatRate: null }, after: { vatRate: '0.0000' } });
+    // A re-import finds the rate already set: no second row.
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized({ metadata: { vatRate: 0, totalInclVat: 1038 } }), createdBy: t.ownerUserId });
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'supplier.vat_rate_changed'))).toHaveLength(1);
   });
 
   it('is idempotent: re-importing the same order updates in place, never duplicates', async () => {
