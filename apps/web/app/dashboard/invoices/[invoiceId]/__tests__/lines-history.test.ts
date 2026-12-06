@@ -7,7 +7,7 @@ import { chainOf, historyItems, lineRows, visibleLines } from '../screen-model';
 const finding = (over: Partial<DetailFinding>): DetailFinding =>
   ({ id: 'g1', type: 'QTY_OVER', severity: 'block', resolutionStatus: 'open', deltaAgorot: 3870, basis: 'excl', decision: null, ...over }) as DetailFinding;
 const line = (id: string, findings: DetailFinding[] = []): DetailLine =>
-  ({ id, name: id, qtyOrdered: 1, qtyReceived: 1, qtyBilled: 1, unit: null, unitPriceBilled: 1, expectedPrice: 1, notCounted: false, ocrConfidenceLine: 1, findings }) as DetailLine;
+  ({ id, name: id, qtyOrdered: 1, qtyReceived: 1, qtyBilled: 1, unit: null, unitPriceBilled: 1, expectedPrice: 1, notCounted: false, ocrConfidenceLine: 1, findings }) as unknown as DetailLine;
 const decision = (over: Partial<DecisionRecord> = {}): DecisionRecord =>
   ({ gapId: 'g9', result: 'credit', role: 'owner', inPlaceOf: null, at: new Date('2026-12-06T08:00:00Z'), amountAgorot: 3870, basis: 'excl', reasonCode: null, reasonText: null, ...over }) as DecisionRecord;
 
@@ -15,7 +15,7 @@ describe('lineRows: a row is a gap row only for one of the screen\'s gaps', () =
   const d = {
     lines: [
       line('tomatoes', [finding({ id: 'g1', type: 'QTY_OVER' })]),
-      line('oil', [finding({ id: 'g2', type: 'PRICE_INCREASE', severity: 'warn', deltaAgorot: 5000 })]),
+      line('oil', [finding({ id: 'g2', type: 'PRICE_HIGHER', severity: 'warn', deltaAgorot: 5000 })]),
       // The ₪0 twin: a finding that is not a row of the desk's queue and not decided.
       line('onions', [finding({ id: 'twin', deltaAgorot: 0 })]),
       line('lemons', [finding({ id: 'g9', decision: decision() })]),
