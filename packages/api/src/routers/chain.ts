@@ -701,7 +701,7 @@ export const chainRouter = router({
       const results = await mapLimit(branches, BRANCH_CONCURRENCY, async (b): Promise<MatrixInput> => {
         try {
           return await inBranch(ctx.db, ctx.session.userId, b.restaurantId, async (tx) => {
-            const snapshot = await computeBranchSnapshot(tx, b.restaurantId, b.name, { spec, compare, trendMonths: 6 });
+            const snapshot = await withJitOff(tx, (t) => computeBranchSnapshot(t, b.restaurantId, b.name, { spec, compare, trendMonths: 6 }));
             return { ok: true as const, snapshot, extras: await matrixExtras(tx, b.restaurantId) };
           });
         } catch (err) {
@@ -733,7 +733,7 @@ export const chainRouter = router({
       const b = ms.branches[0]!;
       const spec = input.view ?? { period: 'this_month' as const };
       return inBranch(ctx.db, ctx.session.userId, b.restaurantId, async (tx) => {
-        const snapshot = await computeBranchSnapshot(tx, b.restaurantId, b.name, { spec, trendMonths: 1 });
+        const snapshot = await withJitOff(tx, (t) => computeBranchSnapshot(t, b.restaurantId, b.name, { spec, trendMonths: 1 }));
         const invoices = await computeLeakBreakdown(tx, b.restaurantId, { view: spec, limit: 3 });
         return {
           restaurantId: b.restaurantId,
@@ -877,7 +877,7 @@ export const chainRouter = router({
       ].slice(0, MAX_CHAIN_BRANCHES);
       const perBranch = await mapLimit(branches, BRANCH_CONCURRENCY, (b) =>
         inBranch(ctx.db, ctx.session.userId, b.restaurantId, async (tx) => {
-          const snapshot = await computeBranchSnapshot(tx, b.restaurantId, b.name, { spec, compare, trendMonths: 6 });
+          const snapshot = await withJitOff(tx, (t) => computeBranchSnapshot(t, b.restaurantId, b.name, { spec, compare, trendMonths: 6 }));
           // The disparity panel follows the selected period (the branch's own bounds).
           const prices = gate.priceDisparity
             ? await computeBranchPriceLines(tx, b.restaurantId, b.name, {

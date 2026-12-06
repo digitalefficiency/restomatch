@@ -1673,6 +1673,41 @@ describe('round 7 · R4: an open page question holds approvals (its invoice and 
     await owner().ingest.resolvePageFlag({ documentId: d2!.id, action: 'separate' });
     await expect(owner().approvals.approve({ discrepancyId: gap!.id })).resolves.toBeTruthy();
   });
+
+  it('round 21 (III.1): decideMany refuses the WHOLE batch when any row waits for a page question — accepted and rejected — and decides both once the page is answered', async () => {
+    // a free finding on an invoice of its own
+    const [f1] = await pages(1, 'r21free', 1, 6000);
+    await ocr(f1!, { ...ACME, invoiceNumber: 'A-2101' });
+    const [fr] = await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: f1!, grId: A.grId, overallStatus: 'minor' }).returning();
+    const [free] = await ownerDb
+      .insert(discrepancies)
+      .values({ matchRunId: fr!.id, restaurantId: A.restaurantId, type: 'PRICE_HIGHER', severity: 'warn', requiresRole: 'manager', deltaAmount: '3.00' })
+      .returning();
+    // a held finding: page 1 of a 2-page document whose page 2 is page_merge_blocked
+    const [p1, p2] = await pages(2, 'r21held', 1, 6200);
+    await ocr(p1!, { ...ACME, invoiceNumber: 'A-2102' });
+    const [hr] = await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p1!, grId: A.grId, overallStatus: 'minor' }).returning();
+    const [held] = await ownerDb
+      .insert(discrepancies)
+      .values({ matchRunId: hr!.id, restaurantId: A.restaurantId, type: 'PRICE_HIGHER', severity: 'warn', requiresRole: 'manager', deltaAmount: '4.00' })
+      .returning();
+    expect(await ocr(p2!, NOHEAD)).toMatchObject({ flagged: [{ invoiceId: p2, reason: 'page_merge_blocked' }] });
+    const statusOf = async (id: string) => (await ownerDb.select().from(discrepancies).where(eq(discrepancies.id, id)))[0]!.resolutionStatus;
+    const items = [free!, held!].map((d) => ({ discrepancyId: d.id, expectedStatus: 'open' as const }));
+    for (const [k, decision] of (['accepted', 'rejected'] as const).entries()) {
+      await expect(
+        owner().approvals.decideMany({ items, decision, ...(decision === 'rejected' ? { reason: 'x' } : {}), clientMutationId: `r21-many-held-${k}` }),
+      ).rejects.toMatchObject({ code: 'CONFLICT', cause: { appCode: 'invoice.pageQuestionOpen' } });
+      expect(await statusOf(free!.id), decision).toBe('open');
+      expect(await statusOf(held!.id), decision).toBe('open');
+    }
+    // the person answers the page ("separate") → the batch goes through, both rows decided
+    const [d2] = await ownerDb.select().from(ingestDocuments).where(eq(ingestDocuments.invoiceId, p2!));
+    await owner().ingest.resolvePageFlag({ documentId: d2!.id, action: 'separate' });
+    await owner().approvals.decideMany({ items, decision: 'accepted', clientMutationId: 'r21-many-held-ok' });
+    expect(await statusOf(free!.id)).not.toBe('open');
+    expect(await statusOf(held!.id)).not.toBe('open');
+  });
 });
 
 describe('round 7 · R6–R9', () => {

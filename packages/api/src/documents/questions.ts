@@ -80,11 +80,17 @@ export function openPageQuestionSql(rid: string, invoiceId: SQL, opts: { single?
     ${ownQuestionSql(rid, invoiceId)}
     OR EXISTS (
       SELECT 1 FROM invoices me
-        JOIN invoices c ON c.restaurant_id = me.restaurant_id
-                       AND c.id = coalesce(${uuidOrNullSql(sql`me.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}, me.id)
+        -- round 21 (I): the leaky expressions (regex, casts, jsonb text) sit behind OFFSET 0
+        -- laterals, so under RLS (restomatch_app) every join is a leakproof Var = Var primary-key
+        -- probe — a non-leakproof expression in a join condition can't become an index condition
+        -- below the RLS barrier, and the planner scanned the tenant's invoices per grouped row
+        CROSS JOIN LATERAL (SELECT coalesce(${uuidOrNullSql(sql`me.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}, me.id) AS cid OFFSET 0) k
+        JOIN invoices c ON c.restaurant_id = me.restaurant_id AND c.id = k.cid
         CROSS JOIN LATERAL (SELECT c.id AS id UNION SELECT unnest(${uuidArraySql(sql`c.ocr_payload -> 'raw' -> 'carrierOf'`)})) g
-        JOIN invoices gm ON gm.restaurant_id = c.restaurant_id AND gm.id = g.id
-                        AND (gm.id = c.id OR gm.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text)
+        CROSS JOIN LATERAL (SELECT gm.id FROM invoices gm
+                             WHERE gm.restaurant_id = c.restaurant_id AND gm.id = g.id
+                               AND (gm.id = c.id OR gm.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text)
+                             OFFSET 0) gm
        WHERE me.restaurant_id = ${rid} AND me.id = ${invoiceId}
          AND (me.ocr_payload -> 'raw' ? 'paidWith' OR jsonb_typeof(me.ocr_payload -> 'raw' -> 'carrierOf') = 'array')
          AND gm.id <> me.id
