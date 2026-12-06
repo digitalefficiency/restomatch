@@ -208,7 +208,7 @@ export async function importPurchaseOrder(
     // G-04 Q4: a draft promoted to 'sent' is a new send — stamp it, so its
     // re-match dedupe key differs from any earlier send of this PO.
     const promotes = existing.status === 'draft' && status === 'sent';
-    await db
+    const [updatedPo] = await db
       .update(purchaseOrders)
       .set({
         supplierId,
@@ -221,11 +221,15 @@ export async function importPurchaseOrder(
         buyerName,
         updatedAt: new Date(),
       })
-      .where(and(eq(purchaseOrders.id, poId), eq(purchaseOrders.restaurantId, restaurantId)));
+      .where(and(eq(purchaseOrders.id, poId), eq(purchaseOrders.restaurantId, restaurantId)))
+      .returning({ vatRate: purchaseOrders.vatRate });
     // The PO's VAT rate outranks the supplier's in the owner pay-approval Σ-lines figure: a
     // re-import that changes it leaves the same trail as a supplier rate change (#380 r7).
+    // Compared on the STORED value (numeric(5,4)), so a parse that rounds to the same rate is
+    // no change, and both sides are logged in the DB form (as suppliers.update does).
     const prevVat = existing.vatRate ?? null;
-    if ((prevVat === null) !== (vatRateStr === null) || (prevVat !== null && vatRateStr !== null && Number(prevVat) !== Number(vatRateStr))) {
+    const nextVat = updatedPo?.vatRate ?? null;
+    if (prevVat !== nextVat) {
       await recordAudit(db, {
         restaurantId,
         userId: args.createdBy ?? null,
@@ -233,7 +237,7 @@ export async function importPurchaseOrder(
         entityType: 'purchase_order',
         entityId: poId,
         before: { vatRate: prevVat },
-        after: { vatRate: vatRateStr },
+        after: { vatRate: nextVat },
       });
     }
     // Upsert by line key: unchanged lines keep their ids (anything pointing at

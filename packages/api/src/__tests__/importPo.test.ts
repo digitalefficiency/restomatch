@@ -102,8 +102,16 @@ describe('importPurchaseOrder', () => {
     const rows = await poRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ userId: t.ownerUserId, entityType: 'purchase_order', entityId: first.poId });
-    expect(Number((rows[0]!.before as { vatRate: string }).vatRate)).toBe(0.18);
-    expect(Number((rows[0]!.after as { vatRate: string }).vatRate)).toBe(0);
+    expect(rows[0]).toMatchObject({ before: { vatRate: '0.1800' }, after: { vatRate: '0.0000' } });
+    // Back to 18%, then 0.18004 (stored as 0.1800 again): only the real change is logged.
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized(), createdBy: t.ownerUserId });
+    expect(await poRows()).toHaveLength(2);
+    await importPurchaseOrder(db, {
+      restaurantId: t.restaurantId,
+      normalized: makeNormalized({ metadata: { vatRate: 0.18004, totalInclVat: Math.round(1038 * 1.18004 * 100) / 100 } }),
+      createdBy: t.ownerUserId,
+    });
+    expect(await poRows()).toHaveLength(2);
   });
 
   it('is idempotent: re-importing the same order updates in place, never duplicates', async () => {
