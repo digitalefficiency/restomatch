@@ -28,6 +28,7 @@ import {
   type NextStep,
 } from './logic';
 import { rich } from './rich';
+import { WhatsAppPreview } from './whatsapp-preview';
 import '../report.css';
 
 /**
@@ -64,7 +65,8 @@ export default async function MonthReportPage({
     caller.monthlyReport.preview({ month, locale: 'he' }),
   ]);
   // The e-mail / WhatsApp text in the viewer's language (the snapshot data is the same).
-  const sentPreview = tab === 'sent' && locale !== 'he' ? await caller.monthlyReport.preview({ month, locale }) : preview;
+  const sentLocale = tab === 'sent' ? locale : 'he';
+  const sentPreview = sentLocale !== 'he' ? await caller.monthlyReport.preview({ month, locale: sentLocale }) : preview;
   const { data, frozen } = preview;
 
   const status = statusOf({ frozen, generatedAt: data.generatedAt }, now);
@@ -165,7 +167,7 @@ export default async function MonthReportPage({
       prevOffset >= -24 ? caller.owner.leakHero({ monthOffset: prevOffset }).catch(() => null) : Promise.resolve(null),
       needSuppliers ? caller.monthlyReport.breakdown({ month }).catch(() => null) : Promise.resolve(null),
     ]);
-    const delta = deltaOf(data.leakAgorot, prevHero ? toAgorot(prevHero.leakIls) : null);
+    const delta = deltaOf(data.leakAgorot, prevHero && prevHero.leakIls !== null ? toAgorot(prevHero.leakIls) : null);
     const prevName = formatDate(`${previousMonth(month)}-15T12:00:00Z`, locale, { month: 'long' });
     const steps = nextSteps(data.nextActions, { month, thisMonth, suppliers: live?.bySupplier });
     const undecided = data.nextActions.find((a) => a.code === 'decideOpen');
@@ -179,7 +181,7 @@ export default async function MonthReportPage({
           <div className="flex items-start gap-3">
             <Sigma className="mt-2 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-ink">{t('proof.numberTitle')}</h2>
+              <h2 className="text-sm font-semibold text-ink">{t('proof.numberTitle')}</h2>
               <p className="mt-1 text-ink" data-testid="report-number" data-agorot={data.leakAgorot}>
                 <Money agorot={data.leakAgorot} context="hero" decimals={2} state={data.leakAgorot > 0 ? 'leak' : 'zero'} locale={locale} />
               </p>
@@ -215,7 +217,7 @@ export default async function MonthReportPage({
           <div className="flex items-start gap-3">
             <Hourglass className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-ink">{t('proof.pendingTitle')}</h2>
+              <h2 className="text-sm font-semibold text-ink">{t('proof.pendingTitle')}</h2>
               <p className="mt-1 text-sm text-muted">
                 {data.pendingLinkCount > 0 ? t('proof.pending', { count: num(data.pendingLinkCount) }) : t('proof.pendingNone')}
               </p>
@@ -225,7 +227,7 @@ export default async function MonthReportPage({
 
         {/* What happened to the money: T3 calm good news, T4 neutral for what is still open. */}
         <section aria-labelledby="report-money">
-          <h2 id="report-money" className="mb-3 text-base font-bold text-ink">
+          <h2 id="report-money" className="mb-3 text-base font-semibold text-ink">
             {t('proof.moneyTitle')}
           </h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="report-money-states">
@@ -262,7 +264,7 @@ export default async function MonthReportPage({
 
         {/* Next steps: T2 rows (₪ + one verb link); "all clear" is calm. */}
         <section aria-labelledby="report-next" data-testid="report-next">
-          <h2 id="report-next" className="mb-3 text-base font-bold text-ink">
+          <h2 id="report-next" className="mb-3 text-base font-semibold text-ink">
             {t('proof.nextTitle')}
           </h2>
           <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
@@ -277,7 +279,7 @@ export default async function MonthReportPage({
           <div className="flex items-start gap-3">
             <ListChecks className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-ink">{t('proof.rulesTitle')}</h2>
+              <h2 className="text-sm font-semibold text-ink">{t('proof.rulesTitle')}</h2>
               <p className="mt-1 text-sm text-muted">{t('proof.rules')}</p>
               <Link
                 href={`/dashboard/leaks/breakdown${offset ? `?m=${offset}` : ''}`}
@@ -314,7 +316,7 @@ export default async function MonthReportPage({
         </span>
         <span className="flex shrink-0 items-center gap-3">
           {step.agorot != null ? (
-            <span className="text-sm font-bold text-ink">
+            <span className="text-sm font-semibold text-ink">
               <Money agorot={step.agorot} context="line" locale={locale} />
             </span>
           ) : null}
@@ -370,7 +372,7 @@ export default async function MonthReportPage({
 
         {bySupplier.length > 0 ? (
           <section aria-labelledby="report-by-supplier">
-            <h2 id="report-by-supplier" className="mb-2 text-base font-bold text-ink">
+            <h2 id="report-by-supplier" className="mb-2 text-base font-semibold text-ink">
               {t('by.supplierTitle')}
             </h2>
             <div className="overflow-x-auto rounded-card border border-line bg-surface" tabIndex={0} role="region" aria-labelledby="report-by-supplier">
@@ -413,7 +415,7 @@ export default async function MonthReportPage({
                 <tfoot>
                   <tr>
                     <th scope="row" className="py-2 pe-3 ps-4 text-start font-semibold text-ink">{t('by.total')}</th>
-                    <td className="py-2 pe-3 text-end font-bold text-ink" data-testid="report-supplier-total" data-agorot={supplierTotal.sumAgorot}>
+                    <td className="py-2 pe-3 text-end font-semibold text-ink" data-testid="report-supplier-total" data-agorot={supplierTotal.sumAgorot}>
                       <Money agorot={supplierTotal.sumAgorot} context="line" locale={locale} />
                     </td>
                     <td colSpan={3} />
@@ -427,7 +429,7 @@ export default async function MonthReportPage({
         {report.byType.length > 0 ? (
           <section aria-labelledby="report-by-type">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="report-by-type" className="text-base font-bold text-ink">
+              <h2 id="report-by-type" className="text-base font-semibold text-ink">
                 {t('by.typeTitle')}
               </h2>
               <Link href={breakdown} data-print-hide className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline">
@@ -463,7 +465,7 @@ export default async function MonthReportPage({
                   <tr>
                     <th scope="row" className="py-2 pe-3 ps-4 text-start font-semibold text-ink">{t('by.total')}</th>
                     <td />
-                    <td className="py-2 pe-4 text-end font-bold text-ink" data-testid="report-type-total" data-agorot={typeTotal.sumAgorot}>
+                    <td className="py-2 pe-4 text-end font-semibold text-ink" data-testid="report-type-total" data-agorot={typeTotal.sumAgorot}>
                       <Money agorot={typeTotal.sumAgorot} context="line" locale={locale} />
                     </td>
                   </tr>
@@ -494,7 +496,7 @@ export default async function MonthReportPage({
       <div className="space-y-6" data-testid="report-sent">
         <Card padding="lg">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
               <Mail className="h-4 w-4 text-muted" aria-hidden="true" />
               {t('sent.emailTitle')}
             </h2>
@@ -541,21 +543,15 @@ export default async function MonthReportPage({
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
           <Card padding="lg">
-            <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
               <MessageCircle className="h-4 w-4 text-muted" aria-hidden="true" />
               {t('sent.whatsappTitle')}
             </h2>
-            <pre
-              dir={locale === 'he' ? 'rtl' : 'ltr'}
-              className="mt-3 max-w-md whitespace-pre-wrap rounded-2xl rounded-ss-sm bg-surface-2 p-4 font-sans text-sm leading-relaxed text-ink"
-              data-testid="report-whatsapp"
-            >
-              {whatsapp}
-            </pre>
+            <WhatsAppPreview text={whatsapp} locale={sentLocale} />
             <p className="mt-2 text-xs text-muted">{t('sent.whatsappNote')}</p>
           </Card>
           <Card padding="lg">
-            <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
               <Download className="h-4 w-4 text-muted" aria-hidden="true" />
               {t('sent.pdfTitle')}
             </h2>

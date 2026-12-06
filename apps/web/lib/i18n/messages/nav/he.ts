@@ -5,7 +5,7 @@
  */
 export const he = {
   mainLabel: 'ניווט ראשי',
-  mobileLabel: 'ניווט מהיר',
+  mobileLabel: 'ניווט תחתון',
   skipToContent: 'דילוג לתוכן',
   /** One label per registry route (`lib/nav/routes/*.ts`): nav label = page title. */
   links: {
@@ -14,16 +14,18 @@ export const he = {
     labTokens: 'מעבדת עיצוב',
     labDesk: 'מעבדת טבלאות',
     labDeskRow: 'שורה',
+    labKit: 'מעבדת רכיבים',
     approvals: 'אישורים',
     approvalInvoice: 'החלטה על חשבונית',
     payRun: 'ריצת תשלומים',
     inbox: 'חשבוניות נכנסות',
     invoices: 'חשבוניות',
     invoiceDetail: 'חשבונית',
+    inboxCompare: 'השוואת חשבוניות',
     leaks: 'דליפה',
     leaksBreakdown: 'פירוק הדליפה',
     leaksProof: 'הוכחת הדליפה',
-    leaksReport: 'דוח דליפות להדפסה',
+    leaksReport: 'דוח הדליפה להדפסה',
     claims: 'בקשות זיכוי',
     recovery: 'מעקב זיכויים',
     suppliers: 'ספקים',
@@ -63,6 +65,8 @@ export const he = {
     settings: 'הגדרות',
     close: 'סגירת חודש',
     automations: 'אוטומציות',
+    notificationSettings: 'התראות',
+    share: 'שיתוף',
   },
   /** Bottom-bar labels: short, never truncated at 360 px. */
   bar: {
@@ -82,7 +86,7 @@ export const he = {
   groups: {
     top: 'ראשי',
     money: 'כסף',
-    leaks: 'דליפה ומחירים',
+    leaks: 'ניתוח',
     procure: 'רכש',
     kitchen: 'מטבח',
     chain: 'רשת',
@@ -104,7 +108,9 @@ export const he = {
     platformAdmin: 'קונסולת פלטפורמה',
     help: 'עזרה',
     accessibility: 'הצהרת נגישות',
-    contact: 'צור קשר',
+    privacy: 'מדיניות פרטיות',
+    terms: 'תנאי שימוש',
+    contact: 'צרו קשר',
     support: 'עזרה ונגישות',
     keyboardHint: 'Ctrl+B לכיווץ',
   },
@@ -139,6 +145,8 @@ export const he = {
     items: '{count} פריטים',
     atRisk: '{amount} בסיכון',
     owed: '{amount} זיכויים פתוחים',
+    unchecked: '{amount} עוד לא נבדקו',
+    payable: '{amount} ניתן לשלם',
     blocking: 'חוסם תשלום',
   },
   bell: {

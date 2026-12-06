@@ -19,7 +19,7 @@ export default async function AskPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <header className="mb-6">
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-ink">
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-ink">
           <Sparkles className="h-6 w-6 text-primary" aria-hidden="true" />
           {t('title')}
         </h1>

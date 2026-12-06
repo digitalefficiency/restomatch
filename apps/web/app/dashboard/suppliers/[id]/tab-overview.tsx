@@ -69,7 +69,7 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
   return (
     <div className="space-y-6" data-testid="supplier-overview">
       <section aria-labelledby="act-now" className="space-y-3">
-        <h2 id="act-now" className="text-lg font-bold text-ink">
+        <h2 id="act-now" className="text-base font-semibold text-ink">
           {t('overview.actNowTitle')}
         </h2>
         {cards.length === 0 ? (
@@ -82,7 +82,7 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
                   <Badge tone={c.tone === 'danger' ? 'danger-solid' : 'warning-solid'} className="self-start">
                     {c.label}
                   </Badge>
-                  <ServerMoney agorot={c.agorot} decimals={0} locale={locale} unavailableText={t('overview.unavailable')} className="text-metric-lg text-2xl font-bold" />
+                  <ServerMoney agorot={c.agorot} decimals={0} locale={locale} unavailableText={t('overview.unavailable')} className="text-metric-lg text-2xl font-semibold" />
                   {c.count != null ? (
                     <span className="text-xs text-subtle">
                       {c.count === 1 ? t('overview.lineOne') : t('overview.lines', { count: c.count })}

@@ -82,7 +82,7 @@ export default async function SupplierLeakCardPrintPage({ params }: { params: Pr
         className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-8 shadow-card"
       >
         <header className="mb-6 border-b border-line pb-4">
-          <h1 className="text-2xl font-extrabold text-ink">{th('leakCard.printTitle')}</h1>
+          <h1 className="text-2xl font-semibold text-ink">{th('leakCard.printTitle')}</h1>
           <p className="mt-1 text-sm text-muted">{th('leakCard.printSubtitle', { supplier: name, restaurant })}</p>
         </header>
         <LeakCardBody card={card} supplierId={id} locale="he" t={th} ta={tah} print />

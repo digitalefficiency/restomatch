@@ -331,7 +331,7 @@ export function OrderDetail({
             </div>
             <div>
               <dt className="text-xs text-subtle">{t('detail.total')}</dt>
-              <dd className="text-lg font-bold tabular-nums text-ink" data-testid="order-total">
+              <dd className="text-xl font-semibold tabular-nums text-ink" data-testid="order-total">
                 {money(po.totalEstimated)}
               </dd>
               {excludes ? (

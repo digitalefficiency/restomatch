@@ -24,7 +24,7 @@ import {
 import { needsRoleConfirm } from './role-change';
 
 type TeamData = inferRouterOutputs<AppRouter>['team']['list'];
-type ActionResult = { ok: boolean; message: string; shareLink?: string; shareText?: string };
+type ActionResult = { ok: boolean; message: string; shareLink?: string; shareText?: string; shareQr?: string };
 /** '' = no preference (follow the device / Hebrew default). */
 type LocaleChoice = '' | Locale;
 
@@ -238,6 +238,18 @@ export function TeamClient({
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
                 {t('invite.whatsapp')}
               </a>
+              {status.shareQr ? (
+                // The worker scans the join link straight off the owner's screen.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={status.shareQr}
+                  alt={t('invite.qrAlt')}
+                  width={160}
+                  height={160}
+                  className="rounded-lg border border-line bg-white p-1"
+                  data-testid="invite-qr"
+                />
+              ) : null}
             </span>
           ) : null}
         </Card>
@@ -245,7 +257,7 @@ export function TeamClient({
 
       {canManage ? (
         <Card flow elevated padding="lg">
-          <h3 className="mb-1 text-lg font-bold text-ink">{t('invite.title')}</h3>
+          <h3 className="mb-1 text-base font-semibold text-ink">{t('invite.title')}</h3>
           <p className="mb-5 text-sm text-muted">{t('invite.subtitle')}</p>
           <form onSubmit={onInvite} className="flex flex-wrap items-end gap-3">
             <Field label={t('invite.email')} htmlFor="invite-email" className="min-w-[16rem] flex-1">
@@ -306,7 +318,7 @@ export function TeamClient({
       )}
 
       <Card flow elevated padding="lg">
-        <h3 className="mb-4 text-lg font-bold text-ink">{t('members.title')}</h3>
+        <h3 className="mb-4 text-base font-semibold text-ink">{t('members.title')}</h3>
         {initial.members.length === 0 ? (
           <EmptyState title={t('empty.title')} description={t('empty.description')} />
         ) : (
@@ -428,7 +440,7 @@ export function TeamClient({
 
       {initial.invites.some((i) => !hiddenInvites.has(i.id)) ? (
         <Card flow elevated padding="lg">
-          <h3 className="mb-4 text-lg font-bold text-ink">{t('pending.title')}</h3>
+          <h3 className="mb-4 text-base font-semibold text-ink">{t('pending.title')}</h3>
           <ul className="divide-y divide-line">
             {initial.invites.filter((inv) => !hiddenInvites.has(inv.id)).map((inv) => (
               <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -474,7 +486,7 @@ export function TeamClient({
       ) : null}
       {canManage && others.length > 0 ? (
         <Card flow elevated padding="lg" className="border-danger/40" data-testid="transfer-ownership">
-          <h3 className="mb-1 text-lg font-bold text-ink">{t('transfer.title')}</h3>
+          <h3 className="mb-1 text-base font-semibold text-ink">{t('transfer.title')}</h3>
           <p className="mb-4 text-sm text-muted">{t('transfer.body')}</p>
           <div className="flex flex-wrap items-end gap-3">
             <Field label={t('transfer.to')} htmlFor="transfer-to" className="min-w-[14rem] flex-1">

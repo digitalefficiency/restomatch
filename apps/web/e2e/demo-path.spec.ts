@@ -421,11 +421,26 @@ test('A · landing + 60-second promo (logged out)', async ({ page }, info) => {
       await expect(page.locator('main a[href^="/showcase"]').first()).toBeVisible();
       return;
     }
+    if (isPhone(info)) {
+      // #320: the film is 16:9 only — below sm it would play ~360 px wide, so phones get the
+      // /showcase link instead of the Watch button (until a 9:16 cut exists).
+      await expect(page.getByRole('button', { name: t.hero.ctaWatch })).toBeHidden();
+      await expect(page.getByRole('link', { name: t.hero.ctaDemo })).toBeVisible();
+      return;
+    }
     await page.getByRole('button', { name: t.hero.ctaWatch }).click();
     const dialog = page.getByRole('dialog', { name: t.hero.watchTitle });
     await expect(dialog).toBeVisible();
     const video = dialog.locator('video');
     await expect(video).toHaveCount(1);
+    // the silent film's text alternative and the real next step (footer CTA) are in the dialog
+    const transcriptId = await video.getAttribute('aria-describedby');
+    expect(transcriptId, 'promo <video aria-describedby>').toBeTruthy();
+    await expect(dialog.locator(`[id="${transcriptId}"] li`).first()).toBeAttached();
+    // 1366×768 with the transcript OPEN (the dialog now scrolls): the footer CTA stays on screen
+    await dialog.getByRole('button', { name: t.hero.watchTranscript }).click();
+    await expect(dialog.locator(`[id="${transcriptId}"]`)).toBeVisible();
+    await expect(dialog.getByRole('link', { name: t.hero.ctaPrimary })).toBeInViewport({ ratio: 1 });
     const src = await video.getAttribute('src');
     expect(src, 'promo <video src>').toBeTruthy();
     const media = await page.request.get(src!, { headers: { Range: 'bytes=0-1023' } });
@@ -455,7 +470,8 @@ test('B · owner: hero ₪, leak detective, approvals, claims, report, chain, br
 
   await test.step('login → /dashboard of the main branch', async () => {
     await login(page, BASE!, OWNER, L);
-    await expect(page.locator('header').first()).toContainText(MAIN_BRANCH);
+    // DS3-02: the branch heads the side menu (a top-level <aside>, no longer inside the page <header>).
+    await expect(page.getByTestId('sidebar')).toContainText(MAIN_BRANCH);
     await checkScreen(page, errors, L, 'B1-login-dashboard');
   });
 
@@ -476,16 +492,21 @@ test('B · owner: hero ₪, leak detective, approvals, claims, report, chain, br
     n.spend = num(await hero.getByTestId('leak-hero-base').innerText());
     // The split boxes are desktop-only (the phone reads them as one sentence): read the DOM text.
     // The hero split is by payment status (unpaid / paid invoices) and adds up to the hero.
-    n.unpaid = num((await hero.getByTestId('hero-unpaid').textContent())!.replace(m.overview.hero.unpaid, ''));
-    n.paid = num((await hero.getByTestId('hero-paid').textContent())!.replace(m.overview.hero.paid, ''));
+    // DS3-03: with one part at exactly ₪0 the split is one sentence (hero-split-single) and has no figures to read.
+    if ((await hero.getByTestId('hero-split-single').count()) === 0) {
+      n.unpaid = num((await hero.getByTestId('hero-unpaid').textContent())!.replace(m.overview.hero.unpaid, ''));
+      n.paid = num((await hero.getByTestId('hero-paid').textContent())!.replace(m.overview.hero.paid, ''));
+    }
     // "מחכה לך": the decisions waiting for the viewer, in ₪ and count (the old count-only KPI is gone).
-    n.pendingApprovals = num(await page.getByTestId('needs-decide-sub').innerText());
+    // DS3-03: one gap reads "פער אחד" (needs.decideGaps, an ICU plural) — no digit to read.
+    const decideSub = await page.getByTestId('needs-decide-sub').innerText();
+    n.pendingApprovals = /^\s*פער אחד/.test(decideSub.replace(BIDI, ' ')) ? 1 : num(decideSub);
     n.decide = num(await page.getByTestId('needs-decide-value').innerText());
     expect(n.leak, 'hero leak > 0 (the demo needs a number)').toBeGreaterThan(0);
     // The % is leak ÷ spend, rounded to one decimal (no target line: R-14 default).
     expect(Math.abs(n.pct - Math.round((n.leak / n.spend) * 1000) / 10), `hero % (${n.pct}) vs ₪${n.leak} ÷ ₪${n.spend}`).toBeLessThanOrEqual(0.1);
     // The leak splits into "on unpaid invoices" + "on paid invoices" (by payment status).
-    expect(Math.abs(n.unpaid + n.paid - n.leak), `unpaid ₪${n.unpaid} + paid ₪${n.paid} vs leak ₪${n.leak}`).toBeLessThanOrEqual(1);
+    if (n.unpaid !== undefined && n.paid !== undefined) expect(Math.abs(n.unpaid + n.paid - n.leak), `unpaid ₪${n.unpaid} + paid ₪${n.paid} vs leak ₪${n.leak}`).toBeLessThanOrEqual(1); // DS3-03: only in the two-part form
     await checkScreen(page, errors, L, 'B2-hero');
   });
 
