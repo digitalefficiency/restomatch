@@ -1,0 +1,394 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
+import { e2eSql } from './helpers';
+import { he as apHe } from '../lib/i18n/messages/approvals/he';
+import { he as viewsHe } from '../lib/i18n/messages/views/he';
+import { gapHe } from '../lib/i18n/messages/invoices/gap';
+
+/**
+ * INV-04 · approvals by role (WORKPLAN INV-04; SPEC §5), on the seeded demo restaurant: the owner's saved session, the
+ * manager and the bookkeeper signed in once each with the seeded password (Auth.js's own endpoints, as DS3-04 does:
+ * no magic link, no extra member), their sessions kept for the file.
+ *
+ * Fixture (invoices `INV04-*`, the cleanup key for every row; `rule_id 'e2e-INV-04'`, except A-O's 'severity-block',
+ * the rule its "why" line reads; the demo restaurant's first supplier by name), created and removed here. Every
+ * scenario opens `?invoice=` or `?sel=`, and a decision is pressed only once the evidence shows a fixture gap: a demo
+ * gap is never decided.
+ *   INV04-A · A-O QTY_OVER block Δ60 (the owner's), A-M PRICE_HIGHER warn Δ25 (the manager's), A-K DUPLICATE_INVOICE
+ *             block Δ1180 (the bookkeeper's): one gap in each role's group;
+ *   INV04-F · F-O PRICE_HIGHER warn Δ20 (the owner's), the invoice's only gap: deciding it empties the filtered desk.
+ *
+ * Counts, sums and days are read from the API as the same viewer (`approvals.queueSummary`), never typed here; words
+ * come from the message files.
+ */
+
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const TAG = 'e2e-INV-04';
+const PASSWORD = process.env.DEMO_PASSWORD ?? 'RestoMatch-Demo-2026!';
+const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+
+test.use({ storageState: OWNER_STATE, viewport: DESKTOP });
+
+type Role = 'owner' | 'manager' | 'bookkeeper';
+type GapKey = 'AO' | 'AM' | 'AK' | 'FO';
+interface Fx {
+  inv: Record<'A' | 'F', string>;
+  gap: Record<GapKey, string>;
+}
+let fx: Fx;
+
+/** Where each fixture gap is routed when the fixture is fresh (beforeEach puts it back). */
+const ROUTED: Record<GapKey, Role> = { AO: 'owner', AM: 'manager', AK: 'bookkeeper', FO: 'owner' };
+/** INV04-A's gap in each role's group. */
+const A_GAP: Record<Role, GapKey> = { owner: 'AO', manager: 'AM', bookkeeper: 'AK' };
+/** The groups' order for each viewer: the own group first, then the others in the places' order (SPEC §5.2). */
+const ORDER: Record<Role, Role[]> = {
+  owner: ['owner', 'manager', 'bookkeeper'],
+  manager: ['manager', 'owner', 'bookkeeper'],
+  bookkeeper: ['bookkeeper', 'owner', 'manager'],
+};
+
+type Sql = ReturnType<typeof e2eSql>;
+
+/** Everything the fixture made, and what the decisions wrote, in FK order; the gaps found through their invoices. */
+async function cleanup(sql: Sql) {
+  const invoices = sql`select id from invoices where invoice_number like 'INV04-%'`;
+  const gaps = sql`select d.id from discrepancies d join match_runs m on m.id = d.match_run_id where m.invoice_id in (${invoices})`;
+  await sql`delete from recovery_events where claim_id in (
+    select id from recovery_claims where discrepancy_id in (${gaps}) or invoice_id in (${invoices}))`;
+  await sql`delete from recovery_claims where discrepancy_id in (${gaps}) or invoice_id in (${invoices})`;
+  await sql`delete from notifications_outbox where related_entity_id in (${gaps})`;
+  await sql`delete from activity_events where entity_id in (${gaps})`;
+  await sql`delete from audit_log where entity_id in (${gaps})`;
+  await sql`delete from discrepancies where id in (${gaps})`;
+  await sql`delete from match_runs where invoice_id in (${invoices})`;
+  await sql`delete from invoice_lines where invoice_id in (${invoices})`;
+  await sql`delete from invoices where invoice_number like 'INV04-%'`;
+}
+
+test.beforeAll(async () => {
+  const sql = e2eSql();
+  try {
+    await cleanup(sql); // a crashed run's leftovers
+    const [r] = await sql<{ id: string }[]>`select id from restaurants where name = ${DEMO_RESTAURANT_NAME} limit 1`;
+    const rid = r!.id;
+    const [sup] = await sql<{ id: string }[]>`select id from suppliers where restaurant_id = ${rid} order by name limit 1`;
+    const invoice = async (n: string) => {
+      const [inv] = await sql<{ id: string }[]>`
+        insert into invoices (restaurant_id, supplier_id, invoice_number, invoice_date, due_date, total_excl_vat, total_incl_vat,
+          status, source)
+        values (${rid}, ${sup!.id}, ${n}, now() - interval '5 days', now() + interval '20 days', 1000, 1180, 'matched', 'manual')
+        returning id`;
+      return inv!.id;
+    };
+    const line = async (inv: string, item: string, qty: number, unit: string, price: number) => {
+      const [l] = await sql<{ id: string }[]>`
+        insert into invoice_lines (invoice_id, raw_description, qty_billed, unit, unit_price_billed, line_total)
+        values (${inv}, ${item}, ${qty}, ${unit}, ${price}, ${qty * price}) returning id`;
+      return l!.id;
+    };
+    const run = async (inv: string, status: string) => {
+      const [m] = await sql<{ id: string }[]>`
+        insert into match_runs (restaurant_id, invoice_id, overall_status, total_discrepancy_amount)
+        values (${rid}, ${inv}, ${status}, 0) returning id`;
+      return m!.id;
+    };
+    const gap = async (
+      mr: string,
+      type: string,
+      severity: 'block' | 'warn',
+      delta: number,
+      role: Role,
+      o: { exp?: number; act?: number; tol?: string; il?: string; rule?: string },
+    ) => {
+      const [d] = await sql<{ id: string }[]>`
+        insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, expected_value, actual_value,
+          tolerance_used, requires_role, resolution_status, invoice_line_id, rule_id)
+        values (${mr}, ${rid}, ${type}, ${severity}, ${delta}, ${o.exp ?? null}, ${o.act ?? null}, ${o.tol ?? null}, ${role},
+          'open', ${o.il ?? null}, ${o.rule ?? TAG})
+        returning id`;
+      return d!.id;
+    };
+    const PRICE_TOL = 'price: ±2% or ₪5';
+
+    const invA = await invoice('INV04-A');
+    const mrA = await run(invA, 'blocked');
+    const AO = await gap(mrA, 'QTY_OVER', 'block', 60, 'owner', {
+      exp: 5,
+      act: 8,
+      tol: 'billed quantity exceeds received quantity',
+      il: await line(invA, 'גבינת פטה', 8, 'ק״ג', 20),
+      rule: 'severity-block',
+    });
+    const AM = await gap(mrA, 'PRICE_HIGHER', 'warn', 25, 'manager', {
+      exp: 10,
+      act: 12.5,
+      tol: PRICE_TOL,
+      il: await line(invA, 'קמח לבן', 10, 'שק', 12.5),
+    });
+    const AK = await gap(mrA, 'DUPLICATE_INVOICE', 'block', 1180, 'bookkeeper', {});
+
+    const invF = await invoice('INV04-F');
+    const FO = await gap(await run(invF, 'major'), 'PRICE_HIGHER', 'warn', 20, 'owner', {
+      exp: 4,
+      act: 6,
+      tol: PRICE_TOL,
+      il: await line(invF, 'חלב 3%', 10, 'ליטר', 6),
+    });
+
+    fx = { inv: { A: invA, F: invF }, gap: { AO, AM, AK, FO } };
+  } finally {
+    await sql.end();
+  }
+});
+
+test.beforeEach(async ({ context }) => {
+  const sql = e2eSql();
+  try {
+    const ids = Object.values(fx.gap);
+    await sql`delete from recovery_events where claim_id in (select id from recovery_claims where discrepancy_id in ${sql(ids)})`;
+    await sql`delete from recovery_claims where discrepancy_id in ${sql(ids)}`;
+    await sql`delete from notifications_outbox where related_entity_id in ${sql(ids)}`;
+    await sql`delete from activity_events where entity_id in ${sql(ids)}`;
+    await sql`delete from audit_log where entity_id in ${sql(ids)}`;
+    for (const [key, role] of Object.entries(ROUTED) as [GapKey, Role][]) {
+      await sql`
+        update discrepancies set resolution_status = 'open', resolved_by = null, resolved_at = null, resolution_note = null,
+          requires_role = ${role}
+        where id = ${fx.gap[key]}`;
+    }
+  } finally {
+    await sql.end();
+  }
+  await setCookies(context);
+});
+
+test.afterAll(async () => {
+  const sql = e2eSql();
+  try {
+    await cleanup(sql);
+  } finally {
+    await sql.end();
+  }
+});
+
+/* ───────────────────────────── helpers ───────────────────────────── */
+
+async function setCookies(context: BrowserContext) {
+  const url = test.info().project.use.baseURL!;
+  await context.addCookies([
+    { name: 'rm_locale', value: 'he', url },
+    { name: 'rm_cookie_consent', value: 'necessary', url },
+  ]);
+}
+
+/** The seeded demo password through Auth.js's own endpoints (W1-04:26-39): no magic link, no extra member. */
+async function signIn(page: Page, email: string): Promise<void> {
+  const csrf = (await (await page.request.get('/api/auth/csrf')).json()) as { csrfToken: string };
+  const res = await page.request.post('/api/auth/callback/credentials', {
+    form: { email, password: PASSWORD, rememberMe: 'false', csrfToken: csrf.csrfToken, callbackUrl: '/dashboard' },
+    maxRedirects: 0,
+  });
+  expect(res.status(), `password sign-in for ${email}`).toBeLessThan(400);
+}
+
+type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>;
+/** One sign-in per role for the file (the shared sign-in budget, e2e/helpers.ts). */
+const states = new Map<Role, StorageState>();
+
+async function stateFor(browser: Browser, role: Role): Promise<StorageState | string> {
+  if (role === 'owner') return OWNER_STATE;
+  const known = states.get(role);
+  if (known) return known;
+  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL! });
+  try {
+    await signIn(await ctx.newPage(), `${role}@kfar-hazeitim.test`);
+    const state = await ctx.storageState();
+    states.set(role, state);
+    return state;
+  } finally {
+    await ctx.close();
+  }
+}
+
+/** A fresh context signed in as `role`, in Hebrew, consent given. */
+async function pageAs(browser: Browser, role: Role, viewport = DESKTOP): Promise<{ ctx: BrowserContext; page: Page }> {
+  const ctx = await browser.newContext({
+    baseURL: test.info().project.use.baseURL!,
+    viewport,
+    storageState: await stateFor(browser, role),
+  });
+  await setCookies(ctx);
+  return { ctx, page: await ctx.newPage() };
+}
+
+/** `approvals.queueSummary` as the page's viewer (its cookies), under the given invoices. */
+async function queueSummaryOf(page: Page, invoiceIds: string[]) {
+  const input = encodeURIComponent(JSON.stringify({ json: { invoiceIds } }));
+  const res = await page.request.get(`/api/trpc/approvals.queueSummary?input=${input}`);
+  expect(res.ok(), 'approvals.queueSummary').toBe(true);
+  type Entry = { role: Role; count: number; openAgorot: { excl: number; incl: number; vat: number }; mine: boolean; canAct: boolean };
+  return ((await res.json()) as { result: { data: { json: { byRouting: Entry[] } } } }).result.data.json;
+}
+
+const DECISION_RE = /\/api\/trpc\/[^?]*approvals\.(approve|reject|escalate|decideMany|reopen|reopenMany)\b/;
+/** Do it and wait for the decision's response. */
+async function sent(page: Page, act: () => Promise<unknown>) {
+  const response = page.waitForResponse((r) => DECISION_RE.test(r.url()));
+  await act();
+  await response;
+}
+
+const ev = (p: Page) => p.getByTestId('approval-evidence');
+
+async function notBody(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement != null && document.activeElement !== document.body))
+    .toBe(true);
+}
+
+/** The desk has hydrated: React's fiber sits on its last control. */
+async function hydrated(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const el = document.querySelector('[data-testid="decision-bar"]') ?? document.querySelector('[data-desk]');
+        return el != null && Object.keys(el).some((k) => k.startsWith('__reactFiber'));
+      }),
+    )
+    .toBe(true);
+  await page.waitForTimeout(150);
+}
+
+async function open(page: Page, url: string) {
+  await page.goto(url);
+  await expect(ev(page)).toBeVisible();
+  await hydrated(page);
+}
+
+async function axeSerious(page: Page): Promise<string[]> {
+  await page.addScriptTag({ content: AXE_SOURCE });
+  return page.evaluate(async () => {
+    const w = window as unknown as {
+      axe: { run: (c: unknown, o: unknown) => Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> };
+    };
+    const res = await w.axe.run(
+      // `next dev`'s overlay and the lab worker banner are not part of this package.
+      { exclude: [['nextjs-portal'], ['[data-testid="worker-status"]']] },
+      { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } },
+    );
+    return res.violations
+      .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+      .map((v) => `${v.id} @ ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+  });
+}
+
+/* ─────────────────── A1 · every open gap, in groups by who decides (slice 2) ─────────────────── */
+
+test.describe('A1 · every open gap, in groups by who decides', () => {
+  for (const viewer of ['owner', 'manager', 'bookkeeper'] as const) {
+    test(`${viewer}: own group first, then the places' order; heads print the server's counts and ₪; no "ממתין לאחרים"`, async ({
+      browser,
+    }) => {
+      const { ctx, page } = await pageAs(browser, viewer);
+      try {
+        await open(page, `/dashboard/approvals?invoice=${fx.inv.A}`);
+        const summary = await queueSummaryOf(page, [fx.inv.A]);
+        // The groups are the sections (DS3-04's "עוד פער אחד בחשבונית" line is `desk-group-more`).
+        const groups = page.locator('section[data-testid^="desk-group-"]');
+        await expect(groups).toHaveCount(ORDER[viewer].length);
+        for (const [i, role] of ORDER[viewer].entries()) {
+          const g = groups.nth(i);
+          const entry = summary.byRouting.find((e) => e.role === role);
+          expect(entry, `byRouting has the ${role}'s gap`).toBeTruthy();
+          await expect(g).toHaveAttribute('data-testid', `desk-group-${role}`);
+          await expect(g).toHaveAttribute('data-count', String(entry!.count));
+          await expect(g).toHaveAttribute('data-open-excl', String(entry!.openAgorot.excl));
+          await expect(g).toHaveAttribute('data-open-incl', String(entry!.openAgorot.incl));
+          await expect(g).toHaveAttribute('data-open-vat', String(entry!.openAgorot.vat));
+          await expect(g).toHaveAttribute('data-mine', String(entry!.mine));
+          await expect(g).toHaveAttribute('data-can-act', String(entry!.canAct));
+          expect(entry!.mine).toBe(role === viewer);
+          // The head: with whom (INV-00's words: "אצלכם" for the viewer's own) and the server's count.
+          const head = g.locator('h3');
+          await expect(head).toContainText(role === viewer ? gapHe.who.mine : gapHe.who[role]);
+          await expect(head.locator('.num').first()).toHaveText(String(entry!.count));
+          // The gap routed there is a row of that group, every role's alike (read-only ones included).
+          const id = fx.gap[A_GAP[role]];
+          await expect(g.locator(`[data-testid="approval-row"][data-id="${id}"]`)).toHaveCount(1);
+        }
+        // The box "ממתין לאחרים" is gone: the others' gaps are rows of their groups.
+        await expect(page.getByTestId('approvals-others')).toHaveCount(0);
+        await expect(page.locator('[data-testid="approval-row"]')).toHaveCount(3);
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+});
+
+/* ─────────── A12 · opened on one invoice: the filter is visible and clears in one press (slice 2) ─────────── */
+
+test.describe('A12 · opened on one invoice', () => {
+  test('manager: `sel` picks another role\'s gap; the chip names the invoice and one press clears it, `sel` kept, focus kept', async ({
+    browser,
+  }) => {
+    const { ctx, page } = await pageAs(browser, 'manager');
+    try {
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AO}`);
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO); // the owner's gap, read by the manager
+      const chip = page.getByTestId('desk-invoice-filter');
+      await expect(chip).toBeVisible();
+      await expect(chip).toHaveAttribute('role', 'group');
+      await expect(chip).toHaveAccessibleName(viewsHe.filteredNote);
+      await expect(chip).toContainText('INV04-A');
+      const clear = chip.getByTestId('desk-invoice-filter-clear');
+      await expect(clear).toHaveText(viewsHe.toolbar.clearFilters);
+      expect((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await clear.focus();
+      await clear.press('Enter');
+      await expect(page).toHaveURL((u) => !u.searchParams.has('invoice') && u.searchParams.get('sel') === fx.gap.AO);
+      await expect(chip).toHaveCount(0);
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+      // Focus is handed to the desk's roving row (the current gap's cell), never left on body.
+      await notBody(page);
+      await expect(page.locator(':focus')).toHaveAttribute('data-row-id', fx.gap.AO);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('owner: the invoice\'s last gap decided → its filtered note, never "הכול מטופל"; the way out clears every filter', async ({
+    page,
+  }) => {
+    await open(page, `/dashboard/approvals?invoice=${fx.inv.F}`);
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.FO);
+    await sent(page, () => page.getByTestId('decide-approve').click());
+    const empty = page.getByTestId('approvals-empty');
+    await expect(empty).toBeVisible();
+    await expect(empty).not.toContainText(apHe.empty.title);
+    await expect(empty.locator('[role="heading"][aria-level="2"]')).toHaveText(apHe.desk.landingDone);
+    await expect(empty).toContainText(viewsHe.filteredNote);
+    await empty.getByTestId('approvals-empty-clear').click();
+    await expect(page).toHaveURL((u) => !u.searchParams.has('invoice'));
+    await expect(page.getByTestId('approvals-empty')).toHaveCount(0); // the demo's gaps are open: the desk is not empty
+    await notBody(page);
+  });
+
+  test.describe('at 390', () => {
+    test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
+    test('the chip stays out of the folded filters, its clear is a 44 px target, axe clean', async ({ page }) => {
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.A}`);
+      const chip = page.getByTestId('desk-invoice-filter');
+      await expect(chip).toBeVisible();
+      await expect(page.locator('#approvals-filters')).toBeHidden(); // the toolbar is folded; the chip is not in it
+      expect((await chip.getByTestId('desk-invoice-filter-clear').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const width = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(width).toBeLessThanOrEqual(PHONE.width);
+      expect(await axeSerious(page)).toEqual([]);
+    });
+  });
+});

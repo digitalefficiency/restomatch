@@ -11,12 +11,12 @@ import { e2eSql } from './helpers';
  * (layout effects), the host's row handed to the tab's store, the presenter, the undo's clock across a remount, a real
  * refusal followed by the dock's remount, and React's strict double mount (`next dev`).
  *
- * Fixture (`rule_id 'e2e-INV-04'`, invoices `INV04-*`, the demo restaurant's first supplier by name), created and
- * removed here: INV04-A · A1 PRICE_HIGHER warn Δ20 (claim ₪20.00, the owner's); INV04-B · B1 the same.
+ * Fixture (`rule_id 'e2e-INV-04-harness'`, invoices `INV04H-*`, apart from INV-04.spec.ts's, the demo restaurant's first supplier by name), created and
+ * removed here: INV04H-A · A1 PRICE_HIGHER warn Δ20 (claim ₪20.00, the owner's); INV04H-B · B1 the same.
  */
 
 const DESKTOP = { width: 1440, height: 900 };
-const TAG = 'e2e-INV-04';
+const TAG = 'e2e-INV-04-harness';
 
 test.use({ storageState: OWNER_STATE, viewport: DESKTOP });
 
@@ -31,7 +31,7 @@ type Sql = ReturnType<typeof e2eSql>;
 /** Everything the fixture made, and what the decisions wrote, in FK order. */
 async function cleanup(sql: Sql) {
   const gaps = sql`select id from discrepancies where rule_id = ${TAG}`;
-  const invoices = sql`select id from invoices where invoice_number like 'INV04-%'`;
+  const invoices = sql`select id from invoices where invoice_number like 'INV04H-%'`;
   await sql`delete from recovery_events where claim_id in (
     select id from recovery_claims where discrepancy_id in (${gaps}) or invoice_id in (${invoices}))`;
   await sql`delete from recovery_claims where discrepancy_id in (${gaps}) or invoice_id in (${invoices})`;
@@ -41,7 +41,7 @@ async function cleanup(sql: Sql) {
   await sql`delete from discrepancies where rule_id = ${TAG}`;
   await sql`delete from match_runs where invoice_id in (${invoices})`;
   await sql`delete from invoice_lines where invoice_id in (${invoices})`;
-  await sql`delete from invoices where invoice_number like 'INV04-%'`;
+  await sql`delete from invoices where invoice_number like 'INV04H-%'`;
 }
 
 test.beforeAll(async () => {
@@ -70,8 +70,8 @@ test.beforeAll(async () => {
         returning id`;
       return { inv: inv!.id, gap: gap!.id };
     };
-    const a = await make('INV04-A');
-    const b = await make('INV04-B');
+    const a = await make('INV04H-A');
+    const b = await make('INV04H-B');
     fx = { inv: { A: a.inv, B: b.inv }, gap: { A1: a.gap, B1: b.gap } };
   } finally {
     await sql.end();
