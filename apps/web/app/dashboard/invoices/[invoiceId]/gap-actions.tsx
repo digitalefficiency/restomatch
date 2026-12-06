@@ -98,6 +98,8 @@ export function GapActions({ gap, decided, slot, features, screen }: GapActionsP
         variant={slot === 'card' || quiet ? 'secondary' : 'primary'}
         fullWidth={slot === 'dock'}
         className={cn(
+          // 44 px targets under a 1024 px window (a phone or a tablet), whatever the pointer says.
+          'max-lg:min-h-11',
           // One filled button per viewport: in a card the button is filled only on the current gap's
           // card at a desk (the card says so with data-current); on a phone the dock's is the filled one.
           slot === 'card' &&

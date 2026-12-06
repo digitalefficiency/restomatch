@@ -47,16 +47,14 @@ export function PaymentBlock({
   const words = paymentWords(d, { fieldMounted, locale });
   const sums: Array<{ key: string; label: string; value: React.ReactNode; total?: boolean }> = [];
   if (payBy) {
+    // The date alone: its remainder ("נותרו N ימים") is the header's, said once.
     sums.push({
       key: 'pay-by',
       label: t('screen.header.facts.payBy'),
       value: (
-        <span className="flex flex-wrap items-baseline gap-x-1.5">
-          <bdi dir="ltr" className="num">
-            {payBy.date}
-          </bdi>
-          {payBy.remainder ? <small className="text-caption font-normal text-muted">{payBy.remainder}</small> : null}
-        </span>
+        <bdi dir="ltr" className="num">
+          {payBy.date}
+        </bdi>
       ),
     });
   }

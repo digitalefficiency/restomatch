@@ -142,7 +142,7 @@ export function DocDialog({
               title={t('screen.dialog.aria.close')}
               data-testid="doc-dialog-close"
               onClick={() => ref.current?.close()}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-muted transition-colors duration-micro ease-standard hover:bg-surface-hover hover:text-ink [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-muted transition-colors duration-micro ease-standard hover:bg-surface-hover hover:text-ink max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>

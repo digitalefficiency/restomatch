@@ -405,7 +405,7 @@ export function Cockpit({
       <button
         type="button"
         onClick={() => void screen.refresh()}
-        className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11', FOCUS)}
+        className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11', FOCUS)}
       >
         {tx('cockpit.retry')}
       </button>
@@ -488,7 +488,7 @@ export function Cockpit({
         <button
           type="button"
           onClick={() => router.refresh()}
-          className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11', FOCUS)}
+          className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11', FOCUS)}
         >
           {tx('cockpit.retry')}
         </button>
@@ -508,7 +508,10 @@ export function Cockpit({
   const docSlot =
     layout === 'frame' ? null : scan ? (
       layout === 'phone' ? (
-        <PhoneWindow key={scan.src} src={scan.src} pdf={pdf} kind={kind} lookFor={lookFor} onOpen={() => setDialogOpen(true)} onFailed={onScanFailed} />
+        // Hidden by CSS at a desk too: the first paint follows the server's phone snapshot.
+        <div className="lg:hidden">
+          <PhoneWindow key={scan.src} src={scan.src} pdf={pdf} kind={kind} lookFor={lookFor} onOpen={() => setDialogOpen(true)} onFailed={onScanFailed} />
+        </div>
       ) : null
     ) : (
       (cannotShow ?? noDoc)
@@ -677,7 +680,8 @@ export function Cockpit({
         // On a phone the message stands directly above the dock (above the bottom bar when there is no
         // dock). The bar's height already holds the safe area; with the bar off, the safe area itself.
         <div
-          className="sticky z-action-bar -mx-4 mt-4"
+          // `lg:hidden`: never at a desk, also in the first paint, which follows the server's phone snapshot.
+          className="sticky z-action-bar -mx-4 mt-4 lg:hidden"
           style={{ bottom: 'calc(max(var(--rm-bottomnav-h, 0px), env(safe-area-inset-bottom)) + var(--consent-h, 0px))' }}
         >
           <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} />

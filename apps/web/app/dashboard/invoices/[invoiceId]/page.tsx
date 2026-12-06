@@ -5,7 +5,6 @@ import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Badge, LinkButton } from '@/lib/components';
 import { StatusChip, StatusDot } from '@/lib/components/feedback';
-import { formatDate } from '@/lib/i18n/format';
 import { vat } from '@/lib/i18n/messages/vat';
 import { enabledFeatures } from '@/lib/ingest/features';
 import { formatIls } from '@/lib/money';
@@ -209,18 +208,12 @@ export default async function InvoiceCockpitPage({
                 </div>
               ) : null}
               {vatRow && vatRow.vatAtRisk !== null && tv ? (
-                // A missing allocation number waits for an action: an amber dot, and the ₪ in ink (SPEC §2.3).
-                <div role="note" data-testid="invoice-vat-at-risk" className="flex items-start gap-2.5 rounded-control bg-surface-2 px-3 py-2.5">
-                  <StatusDot tone="warn" className="mt-1.5" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sub font-semibold text-ink">{tv('invoice.badge', { amount: formatIls(vatRow.vatAtRisk, { locale }) })}</p>
-                    <p className="mt-0.5 text-sub text-ink">{vatRow.allocationNumber ? tv('invoice.invalid') : tv('invoice.missing')}</p>
-                    <p className="mt-0.5 text-caption text-muted">
-                      {vatRow.daysLeft >= 0
-                        ? tv('invoice.deadline', { date: formatDate(vatRow.deductionDeadline, locale) })
-                        : tv('invoice.closed', { date: formatDate(vatRow.deductionDeadline, locale) })}
-                    </p>
-                  </div>
+                // A missing allocation number waits for an action: an amber dot, and the ₪ at risk in ink
+                // (SPEC §2.3). The note is drawn only where the allocation field is mounted (the same
+                // feature and roles), and the field says the number's state and the deadline: said once.
+                <div role="note" data-testid="invoice-vat-at-risk" className="flex items-center gap-2.5 rounded-control bg-surface-2 px-3 py-2.5">
+                  <StatusDot tone="warn" />
+                  <p className="min-w-0 flex-1 text-sub font-semibold text-ink">{tv('invoice.badge', { amount: formatIls(vatRow.vatAtRisk, { locale }) })}</p>
                 </div>
               ) : null}
             </div>

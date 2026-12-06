@@ -86,7 +86,7 @@ export interface ScanViewerProps {
 }
 
 const TOOL =
-  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-muted transition-colors duration-micro ease-standard hover:bg-surface-hover hover:text-ink aria-disabled:cursor-default aria-disabled:text-subtle aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-pressed:text-ink [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
+  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-muted transition-colors duration-micro ease-standard hover:bg-surface-hover hover:text-ink aria-disabled:cursor-default aria-disabled:text-subtle aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-pressed:text-ink max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
 
 /**
  * INV-01 · the supplier's document (SPEC §4.4). An image: fit to width, 50 to 400 % kept as a
@@ -332,7 +332,7 @@ export const InvoiceScanViewer = forwardRef<ScanViewerHandle, ScanViewerProps>(f
           target="_blank"
           rel="noopener noreferrer"
           data-testid="viewer-open-original"
-          className="inline-flex min-h-9 items-center gap-1 rounded-control px-2 text-sub font-medium text-primary underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-11"
+          className="inline-flex min-h-9 items-center gap-1 rounded-control px-2 text-sub font-medium text-primary underline-offset-4 hover:underline max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11"
         >
           <ExternalLink className="h-4 w-4" aria-hidden="true" />
           {copy.openOriginal}
