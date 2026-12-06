@@ -71,12 +71,29 @@ describe('a role that may decide (canAct): "להחלטה" to the desk', () => {
     expect(dialog).toContain('data-testid="cockpit-decide-dialog"');
   });
 
-  it('while a page of the invoice waits in the inbox, no slot fills its button (the note\'s is the one filled)', () => {
+  it('while a page of the invoice waits in the inbox, a quiet link to the page stands in place of "להחלטה" (S7)', () => {
     for (const slot of ['card', 'dock', 'dialog'] as const) {
       const html = render({ gap: row({ canAct: true, pageQuestion: true }), decided: null, slot });
-      expect(html).toContain('>להחלטה<');
+      expect(html).toContain('data-testid="gap-page-question"');
+      expect(html).toContain(`href="/dashboard/inbox/compare?invoice=${INVOICE}"`);
+      expect(html).toContain('>להחלטה על העמוד<');
+      // never a way to the desk on such a gap, and never filled (the note's button is the one filled)
+      expect(html).not.toContain('cockpit-decide');
+      expect(html).not.toContain('/dashboard/approvals');
       expect(html).not.toContain('bg-primary-bold');
     }
+  });
+
+  it('a role that may not decide keeps its sentence on such a gap (and has no dock)', () => {
+    const card = render({ gap: row({ canAct: false, pageQuestion: true }), decided: null, slot: 'card' });
+    expect(card).toContain('data-testid="gap-readonly"');
+    expect(card).not.toContain('gap-page-question');
+    expect(render({ gap: row({ canAct: false, pageQuestion: true }), decided: null, slot: 'dock' })).toBe('');
+  });
+
+  it('the link to the page in English is main\'s words', () => {
+    const html = render({ gap: row({ canAct: true, pageQuestion: true }), decided: null, slot: 'card' }, 'en');
+    expect(html).toContain('>Decide on the page<');
   });
 
   it('the owner on the manager\'s gap may decide too (the server says so with canAct)', () => {

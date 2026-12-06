@@ -1,5 +1,6 @@
 import type { Locale } from '@/lib/i18n/config';
 import { invoices } from '@/lib/i18n/messages/invoices';
+import { payRun } from '@/lib/i18n/messages/payRun';
 import { createTranslator, type Translator } from '@/lib/i18n/translate';
 import { inView, viewPlaces, walk, type PlaceRowInput, type ViewParam } from '@/lib/invoices/places';
 import { ddmmyyyy, ddmmyyyyHHmm } from '@/lib/invoices/state';
@@ -386,6 +387,17 @@ export function headerFacts(
 // ── The payment block (SPEC §4.6) ──────────────────────────────────────────────────────────────────
 
 type InvoicesT = Translator<(typeof invoices)['he']>;
+type PayRunT = Translator<(typeof payRun)['he']>;
+const payRunTranslators = new Map<Locale, PayRunT>();
+/** The pay run's own words for a hold it already names (SPEC §4.6: "that reason, in today's words"). */
+function payRunTr(locale: Locale): PayRunT {
+  let t = payRunTranslators.get(locale);
+  if (!t) {
+    t = createTranslator(locale, payRun);
+    payRunTranslators.set(locale, t);
+  }
+  return t;
+}
 const translators = new Map<Locale, InvoicesT>();
 function tr(locale: Locale): InvoicesT {
   let t = translators.get(locale);
@@ -409,10 +421,12 @@ export interface PaymentWords {
 }
 
 /**
- * What a hold reason says in the block's own line. A reason another part of the screen already says
- * is said there only, once: the page question's note (`page_question`), the header's state word and
- * its link (`included_in`), the held-reasons note (`awaiting_review`) and the VAT note or the
- * allocation field (`missing_allocation`). The decision alone has its own sentence (`onlyOpenGap`).
+ * What a hold reason says in the block's own line. A reason another part of the screen says in full is
+ * said there only: the held-reasons note (`awaiting_review`) and the VAT note or the allocation field
+ * (`missing_allocation`). The two holds of pull request 190, a page open in the inbox (`page_question`)
+ * and an invoice included in another (`included_in`), are said briefly here too (SPEC §4.6: such an
+ * invoice is held and never reads "ניתן לשלם"); the note and the header's link say the rest. The
+ * decision alone has its own sentence (`onlyOpenGap`).
  */
 function holdReasonText(code: HoldReasonCode, consolidated: boolean, locale: Locale): string | null {
   const t = tr(locale);
@@ -426,13 +440,15 @@ function holdReasonText(code: HoldReasonCode, consolidated: boolean, locale: Loc
     case 'awaiting_count':
       return t('state.awaiting_count');
     case 'awaiting_question':
-      return t('screen.payment.reason.question');
+      return payRunTr(locale)('holdShort.awaitingQuestion');
     case 'note_billed_twice':
-      return t('screen.payment.reason.noteBilledTwice');
+      return payRunTr(locale)('holdShort.noteBilledTwice');
+    case 'page_question':
+      return t('screen.payment.reason.pageQuestion');
+    case 'included_in':
+      return t('screen.payment.reason.includedIn');
     case 'awaiting_review':
     case 'missing_allocation':
-    case 'page_question':
-    case 'included_in':
       return null;
     default: {
       // A new hold of the pay run must choose its words here.

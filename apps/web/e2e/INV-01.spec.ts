@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -62,12 +62,20 @@ async function sessionOf(browser: Browser, role: string): Promise<StorageState> 
   return state;
 }
 
-async function signedIn(browser: Browser, role: string, lang: 'he' | 'en' = 'he', viewport = DESK, opts: { reducedMotion?: 'reduce' } = {}) {
+async function signedIn(
+  browser: Browser,
+  role: string,
+  lang: 'he' | 'en' = 'he',
+  viewport = DESK,
+  opts: { reducedMotion?: 'reduce'; rail?: boolean } = {},
+) {
   const context = await browser.newContext({ viewport, reducedMotion: opts.reducedMotion, storageState: await sessionOf(browser, role) });
   const base = test.info().project.use.baseURL!;
   await context.addCookies([
     { name: 'rm_cookie_consent', value: 'necessary', url: base },
     { name: 'rm_locale', value: lang, url: base },
+    // The person chose the side menu's rail (honoured from 1280 px; under it the menu is the rail anyway).
+    ...(opts.rail ? [{ name: 'rm_nav_rail', value: '1', url: base }] : []),
   ]);
   return context.newPage();
 }
@@ -121,11 +129,14 @@ test.beforeAll(async () => {
       // A file of the invoice, in the dev-only local scan storage (as scans.upload writes it with no storage provider).
       const scanId = `scan-inv01${kind}-${randomBytes(4).toString('hex')}`;
       const dir = join(scanDir(), r!.id);
-      mkdirSync(dir, { recursive: true });
-      copyFileSync(join(FIXTURES, `invoice.${kind}`), join(dir, `${scanId}.${kind}`));
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      // In a shared temporary folder: new files only (never one that is already there), readable by
+      // this user alone; the dev server runs as the same user.
+      copyFileSync(join(FIXTURES, `invoice.${kind}`), join(dir, `${scanId}.${kind}`), constants.COPYFILE_EXCL);
       writeFileSync(
         join(dir, `${scanId}.json`),
         JSON.stringify({ scanId, restaurantId: r!.id, mimeType: MIME[kind], ext: kind, supplierName: null, createdAt: new Date().toISOString() }),
+        { mode: 0o600, flag: 'wx' },
       );
       stored.push(join(dir, `${scanId}.${kind}`), join(dir, `${scanId}.json`));
       const [inv] = await sql<{ id: string; off: number }[]>`
@@ -194,8 +205,10 @@ async function demoInvoiceWithGapOf(role: 'owner' | 'manager'): Promise<string> 
 
 const frameWidth = (page: Page) => page.getByTestId('invoice-frame').evaluate((el) => el.clientWidth);
 const width = (page: Page, testId: string) => page.getByTestId(testId).evaluate((el) => el.getBoundingClientRect().width);
-/** The document's widest share where the data pane keeps 448 px (divider-math.ts `docStop`). */
-const stopOf = (w: number) => Math.max(34, Math.min(62, Math.floor(((w - 468) / w) * 100)));
+/** The document's widest share where the data pane keeps 448 px, exact (divider-math.ts `docStop`). */
+const stopOf = (w: number) => Math.max(34, Math.min(62, Math.floor(((w - 468) / w) * 100 * 10_000) / 10_000));
+/** A share as `aria-valuenow` reports it: to a tenth of a percent. */
+const tenth = (v: number) => String(Math.round(v * 10) / 10);
 const SCAN = (kind: Kind) => new RegExp(`/scans/scan-inv01${kind}-[0-9a-f]{8}/file$`);
 
 test('desk 1440: two panes, the document at the end edge 58 %, the divider moves, stops and resets (owner, JPEG)', async ({ browser }) => {
@@ -210,32 +223,32 @@ test('desk 1440: two panes, the document at the end edge 58 %, the divider moves
   const divider = page.getByTestId('invoice-divider');
   const stop = stopOf(await frameWidth(page));
   const start = Math.min(58, stop);
-  await expect(divider).toHaveAttribute('aria-valuemax', String(stop));
-  await expect(divider).toHaveAttribute('aria-valuenow', String(start));
-  await expect(divider).toHaveAttribute('aria-valuetext', `${start}%`);
+  await expect(divider).toHaveAttribute('aria-valuemax', tenth(stop));
+  await expect(divider).toHaveAttribute('aria-valuenow', tenth(start));
+  await expect(divider).toHaveAttribute('aria-valuetext', `${tenth(start)}%`);
   // The arrows move it by 2; Home and End go to its ends; Enter resets it.
   await divider.focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(divider).toHaveAttribute('aria-valuenow', String(start - 2));
+  await expect(divider).toHaveAttribute('aria-valuenow', tenth(start - 2));
   await page.keyboard.press('Home');
   await expect(divider).toHaveAttribute('aria-valuenow', '34');
   await page.keyboard.press('End');
-  await expect(divider).toHaveAttribute('aria-valuenow', String(stop));
+  await expect(divider).toHaveAttribute('aria-valuenow', tenth(stop));
   // The data pane never goes under 448 px.
   expect(await width(page, 'invoice-data-pane')).toBeGreaterThanOrEqual(447.5);
   await page.keyboard.press('Enter');
-  await expect(divider).toHaveAttribute('aria-valuenow', String(start));
+  await expect(divider).toHaveAttribute('aria-valuenow', tenth(start));
   // A double press resets it too.
   await page.keyboard.press('Home');
   await divider.dblclick();
-  await expect(divider).toHaveAttribute('aria-valuenow', String(start));
+  await expect(divider).toHaveAttribute('aria-valuenow', tenth(start));
   // Dragged toward the start edge, the document widens up to its stop and no further.
   const box = (await divider.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + 400, box.y + box.height / 2, { steps: 8 });
   await page.mouse.up();
-  await expect(divider).toHaveAttribute('aria-valuenow', String(stop));
+  await expect(divider).toHaveAttribute('aria-valuenow', tenth(stop));
   expect(await width(page, 'invoice-data-pane')).toBeGreaterThanOrEqual(447.5);
   // "חפשו במסמך" under the viewer, the SKU isolated; nothing speaks of a mark (step one only).
   await expect(page.getByTestId('look-for')).toHaveText('חפשו במסמך: עגבניות שרי, מק״ט 10129.');
@@ -245,17 +258,38 @@ test('desk 1440: two panes, the document at the end edge 58 %, the divider moves
   await page.context().close();
 });
 
-for (const vw of [1280, 1024]) {
-  test(`desk ${vw}: still two panes; the 448 px floor gives the document its stop (manager, PNG)`, async ({ browser }) => {
-    const page = await signedIn(browser, 'manager', 'he', { width: vw, height: 900 });
+// The side menu of pull request 349: the 64 px rail from 1024 to 1279 px, the 248 px panel from 1280 px
+// unless the person chose the rail (SPEC §4.1: frames of 896, 968 and 1,152 px, without a scrollbar).
+for (const c of [
+  { vw: 1280, rail: false, menu: 248, floor: true, name: '1280 beside the panel: the floor stops the document (500 px)' },
+  { vw: 1280, rail: true, menu: 64, floor: false, name: '1280 beside the rail: 58 % is reached' },
+  { vw: 1024, rail: false, menu: 64, floor: true, name: '1024 beside the rail: the floor stops the document (428 px)' },
+]) {
+  test(`desk ${c.name} (manager, PNG)`, async ({ browser }) => {
+    const page = await signedIn(browser, 'manager', 'he', { width: c.vw, height: 900 }, { rail: c.rail });
     await page.goto(`/dashboard/invoices/${own.manager.id}`);
     await expect(page.getByTestId('invoice-frame')).toBeVisible();
-    const stop = stopOf(await frameWidth(page));
-    // The floor and the stop it gives — never a fixed 58 here.
+    // Two panes at 1024 and at 1280, the rail or the panel beside them.
+    await expect(page.getByTestId('invoice-frame')).toHaveAttribute('data-layout', 'frame');
+    expect(Math.round(await width(page, 'sidebar'))).toBe(c.menu);
+    const frame = await frameWidth(page);
+    const stop = stopOf(frame);
     const divider = page.getByTestId('invoice-divider');
-    await expect(divider).toHaveAttribute('aria-valuemax', String(stop));
-    await expect(divider).toHaveAttribute('aria-valuenow', String(Math.min(58, stop)));
-    expect(await width(page, 'invoice-data-pane')).toBeGreaterThanOrEqual(447.5);
+    // The floor and the stop it gives — never a fixed 58 where the floor comes first.
+    await expect(divider).toHaveAttribute('aria-valuemax', tenth(stop));
+    await expect(divider).toHaveAttribute('aria-valuenow', tenth(Math.min(58, stop)));
+    const docPane = await width(page, 'invoice-doc-pane');
+    const dataPane = await width(page, 'invoice-data-pane');
+    console.log(`[INV-01 frame] ${c.vw} ${c.rail ? 'rail' : c.menu === 248 ? 'panel' : 'rail'}: frame ${frame} px · document ${docPane.toFixed(1)} px · data ${dataPane.toFixed(1)} px`);
+    expect(dataPane).toBeGreaterThanOrEqual(447.5);
+    if (c.floor) {
+      // At the floor the data pane is 448 px and the document has the rest, to the pixel.
+      expect(stop).toBeLessThan(58);
+      expect(Math.abs(docPane - (frame - 448 - 20))).toBeLessThanOrEqual(1);
+    } else {
+      expect(stop).toBeGreaterThanOrEqual(58);
+      await expect(divider).toHaveAttribute('aria-valuenow', '58');
+    }
     // A pane too narrow to read the page fitted opens at a reading size, the head of the page in sight.
     const canvas = page.getByTestId('viewer-canvas');
     await expect(page.getByTestId('viewer-picture')).toBeVisible();
@@ -353,6 +387,23 @@ test('a PDF: the sandboxed frame in the pane, "PDF" and "פתחו את המקו�
   // No page count reaches this page: the toolbar says "PDF" alone, never "עמוד N מתוך M".
   await expect(viewer.getByTestId('viewer-kind')).not.toContainText('מתוך');
   expect(requests.filter((u) => /pdf(\.min)?\.(m?js)|pdfjs|pdf\.worker/i.test(u))).toEqual([]);
+  // The whole screen on a PDF: its frame is no Tab stop (keys pressed inside a frame never reach the
+  // dialog), so Shift+Tab from the first stop lands on the last real one, and Tab comes round again.
+  await viewer.getByTestId('viewer-full').click();
+  await expect(page.getByTestId('doc-dialog-close')).toBeFocused();
+  const focusIn = () =>
+    page.evaluate(() => ({
+      tag: document.activeElement?.tagName ?? '',
+      inside: !!document.activeElement?.closest('[data-testid=doc-dialog]'),
+    }));
+  await page.keyboard.press('Shift+Tab');
+  const back = await focusIn();
+  expect(back.inside).toBe(true);
+  expect(back.tag).not.toBe('IFRAME');
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('doc-dialog-close')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(viewer.getByTestId('viewer-full')).toBeFocused();
   expect(errors.filter((e) => !FRAME_REFUSED.test(e))).toEqual([]);
   await page.context().close();
 
@@ -380,7 +431,8 @@ test('the whole screen is a real dialog: from the toolbar, Escape and its button
   }
   // Its foot: "חפשו במסמך" and "להחלטה" to the desk on this gap.
   await expect(page.getByTestId('look-for-dialog')).toHaveText('חפשו במסמך: עגבניות שרי, מק״ט 10129.');
-  await expect(page.getByTestId('cockpit-decide-dialog')).toHaveAttribute('href', `/dashboard/approvals?invoice=${own.owner.id}&sel=${own.owner.gapId}`);
+  // The action's place at the foot, for the screen's current gap (what it draws is the next test's: S6).
+  await expect(page.getByTestId('doc-dialog-foot').locator(`[data-testid=gap-actions][data-slot=dialog][data-gap="${own.owner.gapId}"]`)).toHaveCount(1);
   // The viewer's keys act anywhere in the dialog.
   await page.getByTestId('doc-dialog-close').focus();
   await page.keyboard.press('Shift+Equal');
@@ -436,6 +488,18 @@ test('the gap card and the button to the desk (S7, S8): "להחלטה" carries t
   await bookkeeper.goto(`/dashboard/invoices/${own.manager.id}`);
   await expect(bookkeeper.locator('[data-current=true] [data-testid=gap-readonly]')).toHaveText('ההחלטה אצל הניהול, ואין צורך בפעולה מצדכם.');
   await bookkeeper.context().close();
+  // The same button at the foot of the whole screen, and in the phone's dock.
+  const desk = await signedIn(browser, 'owner');
+  await desk.goto(`/dashboard/invoices/${own.owner.id}`);
+  await desk.getByTestId('viewer-full').click();
+  await expect(desk.getByTestId('cockpit-decide-dialog')).toHaveAttribute('href', `/dashboard/approvals?invoice=${own.owner.id}&sel=${own.owner.gapId}`);
+  await desk.context().close();
+  const phone = await signedIn(browser, 'owner', 'he', PHONE);
+  await phone.goto(`/dashboard/invoices/${own.owner.id}`);
+  const dockButton = phone.getByTestId('cockpit-decide-dock');
+  await expect(dockButton).toHaveAttribute('href', `/dashboard/approvals?invoice=${own.owner.id}&sel=${own.owner.gapId}`);
+  expect((await dockButton.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await phone.context().close();
 });
 
 test('the count of open gaps equals the desk\'s for the demo invoices (the ₪0 twin is never a gap)', async ({ browser }) => {
@@ -585,8 +649,9 @@ test('a phone (390): one column, the window onto the document, the dock above th
   await expect(dock).toBeVisible();
   await expect(page.getByTestId('gap-dock-caption')).toContainText('לפני מע״מ');
   await expect(page.getByTestId('gap-dock-caption')).toContainText('עגבניות שרי');
-  const button = page.getByTestId('cockpit-decide-dock');
-  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // The dock's action (what it draws is the next test's: S6) is a 44 px target.
+  const action = dock.locator('[data-testid=gap-actions][data-slot=dock]').locator('a, button').first();
+  expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const bar = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rm-bottomnav-h')) || 0);
   const dockBox = (await dock.boundingBox())!;
   expect(dockBox.y + dockBox.height).toBeLessThanOrEqual(PHONE.height - bar + 1);
@@ -635,12 +700,23 @@ test('stepping from the list only: [ and ] walk the place, silent while typing a
     await expect(page).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
     await field.blur();
   }
+  const railOf = () => page.locator('#rm-app').getAttribute('data-rail');
+  const railBefore = await railOf();
   await page.locator('h1').click();
   await page.keyboard.press(key);
   await expect(page).not.toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
   await expect(page).toHaveURL(/from=register/);
   // The step focuses the new invoice's title.
   await expect(page.getByTestId('cockpit-title')).toBeFocused();
+  // The side menu's own "[" yields on this page (pull request 349, lib/hotkeys.ts `yieldsBracket`): one
+  // press of "[" steps to the previous invoice and does not move the menu.
+  if (key === 'BracketRight') {
+    await page.keyboard.press('BracketLeft');
+    await expect(page).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+    await expect(page.getByTestId('cockpit-title')).toBeFocused();
+  }
+  expect(await railOf()).toBe(railBefore);
+  expect((await page.context().cookies()).find((k) => k.name === 'rm_nav_rail')?.value ?? '0').not.toBe('1');
   await page.context().close();
 
   // Single keys switched off: the keys are silent (the buttons still work).

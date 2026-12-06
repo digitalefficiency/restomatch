@@ -23,11 +23,12 @@ export const screenHe = {
     payable: 'ניתן לשלם',
     onlyOpenGap: 'ההחלטה על הפער תשחרר את החשבונית לתשלום.',
     nothingHolds: 'אין פער פתוח, והחשבונית בין אלה שניתן לשלם.',
-    /** A hold among others; a hold another part of the screen says is said there only. */
+    /** A hold among others, in this screen's words; a hold the pay run names in its own words is said in those. */
     reason: {
       decision: 'פער פתוח מחכה להחלטה',
-      question: 'שאלה על פריט מחכה לתשובה',
-      noteBilledTwice: 'אפשר שתעודת משלוח חויבה פעמיים',
+      /** The two holds of pull request 190 (SPEC §4.6: held, never "ניתן לשלם"), said briefly. */
+      pageQuestion: 'עמוד פתוח בתיבת הקליטה',
+      includedIn: 'משולמת במסגרת חשבונית אחרת',
     },
     /** The check of the lines, with no percentage (an invoice with no VAT never reads "18%"). */
     check: {
@@ -85,6 +86,8 @@ export const screenHe = {
     undonePassOn: 'ההעברה בוטלה',
     /** The flag beside the role when the person reading did it. */
     you: 'אתם',
+    /** Before an entry added since the screen first drew it (read aloud only). */
+    fresh: 'חדש',
     rematched: 'החשבונית הותאמה מחדש, ולכן חלק מהפרטים הישנים חסרים.',
   },
   /** The phone's chain of documents above the history (SPEC §4.8). The names are `cockpit.flow`'s. */
@@ -117,6 +120,12 @@ export const screenHe = {
   /** The whole-screen document (SPEC §4.4). */
   dialog: {
     aria: { label: 'המסמך מהספק במסך מלא', close: 'סגרו את המסמך' },
+    /** The gap in one line at the foot (SPEC §4.4): the two numbers the engine compared. */
+    line: {
+      billed: 'חויבו {billed}, התקבלו {received}',
+      received: 'הוזמנו {ordered}, התקבלו {received}',
+      price: 'מחיר צפוי {expected}, בחשבונית {actual}',
+    },
   },
   /** The phone's window onto the document (SPEC §4.1). */
   window: {
@@ -188,8 +197,8 @@ export const screenEn: Shape<typeof screenHe> = {
     nothingHolds: 'No open gap; the invoice is among those that can be paid.',
     reason: {
       decision: 'An open gap waits for a decision',
-      question: 'A question about an item waits for an answer',
-      noteBilledTwice: 'A delivery note may be billed twice',
+      pageQuestion: 'A page is open in the inbox',
+      includedIn: 'Paid as part of another invoice',
     },
     check: {
       ok: 'The lines add up to the pre-VAT total, and VAT matches.',
@@ -241,6 +250,7 @@ export const screenEn: Shape<typeof screenHe> = {
     undoneDecision: 'The decision was undone',
     undonePassOn: 'The pass-on was undone',
     you: 'you',
+    fresh: 'New',
     rematched: 'The invoice was matched again, so some older details are missing.',
   },
   chain: {
@@ -269,6 +279,11 @@ export const screenEn: Shape<typeof screenHe> = {
   },
   dialog: {
     aria: { label: "The supplier's document, full screen", close: 'Close the document' },
+    line: {
+      billed: '{billed} billed, {received} received',
+      received: '{ordered} ordered, {received} received',
+      price: 'Expected {expected}, invoiced {actual}',
+    },
   },
   window: {
     open: 'Open the document',

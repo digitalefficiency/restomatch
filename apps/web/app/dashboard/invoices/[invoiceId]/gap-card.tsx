@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { translateUnit } from '@restomatch/translate/units';
 import { cn } from '@/lib/components/cn';
@@ -93,7 +93,8 @@ export function GapCard({
         !open
           ? 'border border-line-rule'
           : mine
-            ? 'ring-2 ring-fg'
+            ? // the viewer's own card: a 2 px ink outline (SPEC §2.3), kept as the system's highlight in forced colours
+              'ring-2 ring-fg forced-colors:outline forced-colors:outline-2 forced-colors:outline-[color:Highlight]'
             : severity === 'block'
               ? 'border border-danger-subtle'
               : 'border border-warn-subtle',
@@ -217,6 +218,48 @@ function EvidencePair({ ev, locale, decided }: { ev: Evidence; locale: Locale; d
   );
 }
 
+/**
+ * The gap in one line, for the foot of the whole-screen dialog (SPEC §4.4): the two numbers the engine
+ * compared ("חויבו 9.5 ק״ג, התקבלו 6.5 ק״ג"; "הוזמנו 10 ק״ג, התקבלו 13 ק״ג"; "מחיר צפוי ₪11.50, בחשבונית
+ * ₪12.90"). Nothing for a gap with no pair, or with one of the two unknown.
+ */
+export function GapLine({ ev, locale }: { ev: Evidence | null; locale: Locale }) {
+  const t = useT(invoices);
+  if (!ev) return null;
+  let key: 'screen.dialog.line.billed' | 'screen.dialog.line.received' | 'screen.dialog.line.price';
+  let slots: Record<string, React.ReactNode>;
+  if (ev.kind === 'qty') {
+    const received = qtyText(ev.received, ev.unit, locale);
+    const other = ev.compare === 'billed' ? qtyText(ev.billed, ev.unit, locale) : qtyText(ev.ordered, ev.unit, locale);
+    if (received == null || other == null) return null;
+    key = ev.compare === 'billed' ? 'screen.dialog.line.billed' : 'screen.dialog.line.received';
+    slots = { received, [ev.compare === 'billed' ? 'billed' : 'ordered']: other };
+  } else {
+    if (ev.expected == null || ev.actual == null) return null;
+    key = 'screen.dialog.line.price';
+    slots = {
+      expected: <Money value={ev.expected} context="unit" />,
+      actual: <Money value={ev.actual} context="unit" />,
+    };
+  }
+  const tpl = t(key, Object.fromEntries(Object.keys(slots).map((k) => [k, `{${k}}`])));
+  return (
+    <p data-testid="doc-dialog-gap-line" className="text-sub text-ink">
+      {templateParts(tpl).map((p, i) =>
+        'text' in p ? (
+          <span key={i}>{p.text}</span>
+        ) : typeof slots[p.slot] === 'string' ? (
+          <span key={i} className="num">
+            {slots[p.slot]}
+          </span>
+        ) : (
+          <span key={i}>{slots[p.slot]}</span>
+        ),
+      )}
+    </p>
+  );
+}
+
 /** "3 ק״ג × ₪12.90", only when it gives the gap's own amount (screen-model.ts `arithmeticOf`). */
 function ArithmeticText({ math, locale }: { math: Arithmetic; locale: Locale }) {
   const t = useT(invoices);
@@ -280,7 +323,11 @@ export function PinnedBar({
   features,
   screen,
 }: {
-  pane: HTMLElement | null;
+  /**
+   * Where the card scrolls: the data pane at a desk with a document (null until it is mounted), or
+   * `'page'` at a desk with none, where the page itself scrolls under the shell's sticky top bar.
+   */
+  pane: HTMLElement | null | 'page';
   cardId: string;
   text: string;
   row: QueueRow | null;
@@ -290,47 +337,58 @@ export function PinnedBar({
 }) {
   const [stuck, setStuck] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
+  const el = pane === 'page' ? null : pane;
+  const ready = pane === 'page' || pane != null;
+  // The top edge the card's numbers scroll past: the pane's, or the bottom of the shell's top bar.
+  const topEdge = useCallback(
+    () => (el ? el.getBoundingClientRect().top : parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--chrome-header-h')) || 0),
+    [el],
+  );
+  const evidenceOf = useCallback(
+    () => (el ?? document).querySelector(`[data-gap-card="${CSS.escape(cardId)}"] [data-gap-evidence]`),
+    [el, cardId],
+  );
 
   useEffect(() => {
-    if (!pane) return;
-    const evidence = pane.querySelector(`[data-gap-card="${CSS.escape(cardId)}"] [data-gap-evidence]`);
+    if (!ready) return;
+    const evidence = evidenceOf();
     if (!evidence) return;
     const io = new IntersectionObserver(
       ([entry]) => {
         if (!entry) return;
-        const top = entry.rootBounds?.top ?? pane.getBoundingClientRect().top;
+        const top = el ? (entry.rootBounds?.top ?? topEdge()) : topEdge();
         const on = !entry.isIntersecting && entry.boundingClientRect.bottom < top + 6;
         if (!on && bar.current?.contains(document.activeElement)) return;
         setStuck(on);
       },
-      { root: pane, threshold: 0 },
+      { root: el, rootMargin: el ? '0px' : `-${Math.round(topEdge())}px 0px 0px 0px`, threshold: 0 },
     );
     io.observe(evidence);
     return () => io.disconnect();
-  }, [pane, cardId]);
+  }, [ready, el, evidenceOf, topEdge]);
 
   // The lines' head stays under the bar while it is shown (SPEC §4.7): the pane learns its height.
   useEffect(() => {
-    if (!pane) return;
-    pane.style.setProperty('--inv-pin-h', stuck && bar.current ? `${bar.current.offsetHeight}px` : '0px');
-  }, [pane, stuck]);
+    if (!el) return;
+    el.style.setProperty('--inv-pin-h', stuck && bar.current ? `${bar.current.offsetHeight}px` : '0px');
+  }, [el, stuck]);
   useEffect(
     () => () => {
-      pane?.style.removeProperty('--inv-pin-h');
+      el?.style.removeProperty('--inv-pin-h');
     },
-    [pane],
+    [el],
   );
 
   return (
-    <div className="sticky top-0 z-10 h-0" data-testid="gap-pinned">
+    <div className="sticky z-10 h-0" style={{ top: el ? 0 : 'var(--chrome-header-h, 0px)' }} data-testid="gap-pinned">
       <div
         ref={bar}
         hidden={!stuck}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
             // Released once the focus leaves it, if the card is back in sight.
-            const evidence = pane?.querySelector(`[data-gap-card="${CSS.escape(cardId)}"] [data-gap-evidence]`);
-            if (evidence && pane && evidence.getBoundingClientRect().bottom >= pane.getBoundingClientRect().top + 6) setStuck(false);
+            const evidence = evidenceOf();
+            if (evidence && evidence.getBoundingClientRect().bottom >= topEdge() + 6) setStuck(false);
           }
         }}
         className={cn('items-center gap-3 rounded-b-card border border-t-0 border-line-rule bg-surface px-3 py-1.5 shadow-e2', stuck ? 'flex' : 'hidden')}

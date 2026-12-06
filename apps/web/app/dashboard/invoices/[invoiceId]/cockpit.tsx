@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileWarning, FileX, Pencil, X } from 'lucide-react';
 import type { Locale } from '@/lib/i18n/config';
@@ -9,7 +9,7 @@ import { invoices } from '@/lib/i18n/messages/invoices';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/components/cn';
 import { Banner } from '@/lib/components/feedback';
-import { isTypingTarget, useMediaQuery } from '@/lib/components/desk';
+import { isTypingTarget, useActionBarHeight, useMediaQuery } from '@/lib/components/desk';
 import { InvoiceScanViewer, type ScanViewerCopy } from '@/lib/components/invoice';
 import { singleKeysEnabled, usePrefs } from '@/lib/prefs';
 import { useNavViewer } from '@/lib/nav/NavProvider';
@@ -20,7 +20,7 @@ import { AREA_TIME_ZONE, amountText, gapResultText, roleWord } from '@/lib/invoi
 import { DocDialog } from './doc-dialog';
 import { DocFrame, type FrameHandle, type FrameLayout } from './frame';
 import { GapActions } from './gap-actions';
-import { GapCard, PinnedBar, type CardData } from './gap-card';
+import { GapCard, GapLine, PinnedBar, type CardData } from './gap-card';
 import { InvoiceHeader, focusTitleAfterStep } from './header';
 import { DocumentChain, HistorySection } from './history';
 import { LookFor } from './look-for';
@@ -34,6 +34,7 @@ import {
   currentGapId,
   decidedGaps,
   decisionOf,
+  evidenceOf,
   findingOf,
   headerFacts,
   lineOfGap,
@@ -280,6 +281,41 @@ export function Cockpit({
     screen.supersede();
   }, [server, screen]);
 
+  // After "נסו שוב": when what failed is drawn, the button is gone with its line, and the focus goes to the
+  // current gap's card, else the title (SPEC §2.6: never left on the page's body); when it failed again,
+  // the screen says so through its announcer (the banner is no live region).
+  const afterRetry = useCallback(
+    (button: HTMLElement) => {
+      if (button.isConnected) {
+        screen.say(tx('cockpit.loadError'));
+        return;
+      }
+      const id = live.current.current;
+      const card = id ? document.querySelector<HTMLElement>(`[data-gap-card="${CSS.escape(id)}"]`) : null;
+      (card ?? document.querySelector<HTMLElement>('[data-testid="cockpit-title"]'))?.focus();
+    },
+    [screen, tx],
+  );
+  const retryRead = useCallback(
+    async (e: React.MouseEvent<HTMLButtonElement>) => {
+      const button = e.currentTarget;
+      await screen.refresh();
+      afterRetry(button);
+    },
+    [screen, afterRetry],
+  );
+  // The file's retry is a server render: the transition says when it has landed.
+  const [refreshing, startRefresh] = useTransition();
+  const fileRetry = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (refreshing || !fileRetry.current) return;
+    const button = fileRetry.current;
+    fileRetry.current = null;
+    if (button.isConnected) return; // still not shown: the calm line and its button stay, with the focus
+    const opener = document.querySelector<HTMLElement>('[data-testid="viewer-full"], [data-testid="doc-window-open"]');
+    (opener ?? document.querySelector<HTMLElement>('[data-testid="cockpit-title"]'))?.focus();
+  }, [refreshing]);
+
   // ── The screen's current gap (S7, SPEC §8 point 11) ──────────────────────────────────────────
   const current = currentGapId(d);
   live.current = { layout, current, showMoney };
@@ -417,7 +453,7 @@ export function Cockpit({
       <span>{tx('screen.card.notLoaded')}</span>
       <button
         type="button"
-        onClick={() => void screen.refresh()}
+        onClick={(e) => void retryRead(e)}
         className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11', FOCUS)}
       >
         {tx('cockpit.retry')}
@@ -500,7 +536,10 @@ export function Cockpit({
         </span>
         <button
           type="button"
-          onClick={() => router.refresh()}
+          onClick={(e) => {
+            fileRetry.current = e.currentTarget;
+            startRefresh(() => router.refresh());
+          }}
           className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11', FOCUS)}
         >
           {tx('cockpit.retry')}
@@ -536,9 +575,10 @@ export function Cockpit({
   // the header on a phone.
   const dataColumn = (
     <div ref={dataTopRef} className="min-w-0 space-y-4 scroll-mt-20">
-      {layout === 'frame' && !editing && current && gapCards.some((c) => c.id === current) ? (
+      {layout !== 'phone' && !editing && current && gapCards.some((c) => c.id === current) ? (
         <PinnedBar
-          pane={pane}
+          // At a desk with a document the card scrolls in the data pane; with none, in the page itself.
+          pane={layout === 'frame' ? pane : 'page'}
           cardId={current}
           text={barText}
           row={currentRow}
@@ -605,6 +645,11 @@ export function Cockpit({
       </section>
     ) : null;
 
+  // The foot publishes its height as `--rm-actionbar-h` while the dock shows (the product's scroll padding
+  // keeps a focused control above it: W1-01 "focus not obscured").
+  const phoneFootRef = useRef<HTMLDivElement>(null);
+  useActionBarHeight(phoneFootRef, !wide && dock != null);
+
   const announcer = (
     <p role="status" data-testid="invoice-announcer" className="sr-only">
       {said}
@@ -622,11 +667,15 @@ export function Cockpit({
           className="mb-4"
           action={
             refreshFailed ? (
-              <button type="button" onClick={() => void screen.refresh()} className="text-sm font-semibold text-primary underline underline-offset-4">
+              <button
+                type="button"
+                onClick={(e) => void retryRead(e)}
+                className="inline-flex min-h-6 items-center text-sm font-semibold text-primary underline underline-offset-4 max-lg:min-h-11"
+              >
                 {tx('cockpit.retry')}
               </button>
             ) : (
-              <a href={retryHref} className="text-sm font-semibold text-primary underline underline-offset-4">
+              <a href={retryHref} className="inline-flex min-h-6 items-center text-sm font-semibold text-primary underline underline-offset-4 max-lg:min-h-11">
                 {tx('cockpit.retry')}
               </a>
             )
@@ -659,7 +708,18 @@ export function Cockpit({
         <DocDialog
           open={dialogOpen}
           onClose={() => setDialogOpen(false)}
-          title={title}
+          title={
+            invoiceNumber ? (
+              <>
+                <bdi dir="ltr" className="num">
+                  {invoiceNumber}
+                </bdi>
+                {` · ${supplierName}`}
+              </>
+            ) : (
+              title
+            )
+          }
           src={scan.src}
           mimeType={scan.mimeType}
           docKey={d.id}
@@ -674,6 +734,8 @@ export function Cockpit({
           foot={
             current ? (
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                {/* The gap in one line, then its amount (SPEC §4.4); the action last. */}
+                <GapLine ev={currentFinding ? evidenceOf(currentLine, currentFinding) : null} locale={locale} />
                 {gapAmount ? (
                   <p data-testid="doc-dialog-gap" className="text-sub text-ink">
                     {tx('screen.gap.amount', { amount: gapAmount })}
@@ -694,6 +756,7 @@ export function Cockpit({
         // On a phone the message stands directly above the dock (above the bottom bar when there is no
         // dock). The bar's height already holds the safe area; with the bar off, the safe area itself.
         <div
+          ref={phoneFootRef}
           // `lg:hidden`: never at a desk, also in the first paint, which follows the server's phone snapshot.
           className="sticky z-action-bar -mx-4 mt-4 lg:hidden"
           style={{ bottom: 'calc(max(var(--rm-bottomnav-h, 0px), env(safe-area-inset-bottom)) + var(--consent-h, 0px))' }}

@@ -103,7 +103,8 @@ export const DocFrame = forwardRef<FrameHandle, { layout: FrameLayout; data: Rea
           className={cn(
             'min-w-0',
             // The pinned bar stands at the pane's head: a focus move or a scroll into view stops under it.
-            framed && 'min-h-0 scroll-pt-14 overflow-y-auto overscroll-auto pe-1 print:overflow-visible',
+            // 4 px inside every edge: the 2 px focus outline, drawn 2 px out, is not cut by the pane's scroll.
+            framed && 'min-h-0 scroll-pt-14 overflow-y-auto overscroll-auto p-1 print:overflow-visible',
           )}
         >
           {data}

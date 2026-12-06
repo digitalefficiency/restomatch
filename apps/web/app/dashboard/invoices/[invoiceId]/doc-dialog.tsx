@@ -65,7 +65,8 @@ export function DocDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  title: string;
+  /** The invoice's number (isolated, left to right) and its supplier. */
+  title: React.ReactNode;
   src: string;
   mimeType: string | null;
   docKey: string;

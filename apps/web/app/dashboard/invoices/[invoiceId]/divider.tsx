@@ -2,7 +2,7 @@
 
 import { useRef } from 'react';
 import { cn } from '@/lib/components/cn';
-import { DOC_MIN, docFromPointer, docValueText, dividerKey, defaultDoc, type Dir } from './divider-math';
+import { DOC_MIN, docFromPointer, docValueNow, docValueText, dividerKey, defaultDoc, type Dir } from './divider-math';
 
 /**
  * INV-01 · the divider between the data and the document (SPEC §4.4): a vertical separator named
@@ -46,8 +46,8 @@ export function Divider({
       aria-label={label}
       aria-controls={controls}
       aria-valuemin={DOC_MIN}
-      aria-valuemax={stop}
-      aria-valuenow={value}
+      aria-valuemax={docValueNow(stop)}
+      aria-valuenow={docValueNow(value)}
       aria-valuetext={docValueText(value)}
       title={tip}
       data-testid="invoice-divider"
@@ -88,8 +88,12 @@ export function Divider({
       )}
     >
       {/* the line, and the 32 px grip on it; the whole line darkens on hover, while dragged and on focus */}
-      <span aria-hidden="true" className="absolute inset-y-2.5 w-0.5 rounded-pill bg-line-rule transition-colors duration-short ease-standard group-hover:bg-line-strong group-focus-visible:bg-line-strong" />
-      <span aria-hidden="true" className="relative h-8 w-0.5 rounded-pill bg-line-strong" />
+      {/* In forced colours the line and the grip keep the system's text colour (a background alone would go). */}
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-2.5 w-0.5 rounded-pill bg-line-rule transition-colors duration-short ease-standard group-hover:bg-line-strong group-focus-visible:bg-line-strong forced-colors:bg-[GrayText]"
+      />
+      <span aria-hidden="true" className="relative h-8 w-0.5 rounded-pill bg-line-strong forced-colors:bg-[CanvasText]" />
     </div>
   );
 }

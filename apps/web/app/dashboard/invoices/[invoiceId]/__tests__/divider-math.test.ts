@@ -12,21 +12,41 @@ import {
   defaultDoc,
   docFromPointer,
   docStop,
+  docValueNow,
   docValueText,
   dividerKey,
   shownDoc,
 } from '../divider-math';
 
-// The content box beside a 248 px side menu and 32 px gutters (nav.tsx:203, layout.tsx:233).
-const FRAME = { w1440: 1440 - 248 - 64, w1280: 1280 - 248 - 64, w1024: 1024 - 248 - 64 };
-const dataPx = (frame: number, doc: number) => frame - (frame * doc) / 100 - GUTTER_PX;
+// The content box beside the side menu (pull request 349: the 64 px rail from 1024 to 1279 px, the 248 px
+// panel from 1280 px unless the person chose the rail) and 32 px gutters (SPEC §4.1).
+const FRAME = {
+  w1440: 1440 - 248 - 64,
+  w1280panel: 1280 - 248 - 64,
+  w1280rail: 1280 - 64 - 64,
+  w1024rail: 1024 - 64 - 64,
+};
+const docPx = (frame: number, doc: number) => (frame * doc) / 100;
+const dataPx = (frame: number, doc: number) => frame - docPx(frame, doc) - GUTTER_PX;
 
 describe('docStop: the widest share the 448 px data floor allows', () => {
-  it('reaches 58 % at a 1440 px window, stops under it at 1280 and at 34 % at 1024 (side menu open)', () => {
-    expect(FRAME).toEqual({ w1440: 1128, w1280: 968, w1024: 712 });
-    expect(docStop(FRAME.w1440)).toBe(58);
-    expect(docStop(FRAME.w1280)).toBe(51);
-    expect(docStop(FRAME.w1024)).toBe(DOC_MIN);
+  it('stops the document at 428 px beside the rail at 1024 and at 500 px beside the panel at 1280 (SPEC §4.1)', () => {
+    expect(FRAME).toEqual({ w1440: 1128, w1280panel: 968, w1280rail: 1152, w1024rail: 896 });
+    // the floor, to the pixel: the data pane is 448 px and the document has the rest
+    expect(docPx(FRAME.w1024rail, docStop(FRAME.w1024rail))).toBeCloseTo(428, 0);
+    expect(dataPx(FRAME.w1024rail, docStop(FRAME.w1024rail))).toBeGreaterThanOrEqual(DATA_FLOOR_PX);
+    expect(docPx(FRAME.w1280panel, docStop(FRAME.w1280panel))).toBeCloseTo(500, 0);
+    expect(dataPx(FRAME.w1280panel, docStop(FRAME.w1280panel))).toBeGreaterThanOrEqual(DATA_FLOOR_PX);
+    // just under 48 % and just under 52 %
+    expect(docStop(FRAME.w1024rail)).toBeGreaterThan(47.7);
+    expect(docStop(FRAME.w1024rail)).toBeLessThan(48);
+    expect(docStop(FRAME.w1280panel)).toBeGreaterThan(51.6);
+    expect(docStop(FRAME.w1280panel)).toBeLessThan(52);
+  });
+
+  it('lets 58 % be reached at 1280 beside the rail and at 1440 beside the panel', () => {
+    expect(docStop(FRAME.w1280rail)).toBeGreaterThan(DOC_DEFAULT);
+    expect(docStop(FRAME.w1440)).toBeGreaterThan(DOC_DEFAULT);
   });
 
   it('never lets the data pane go under the floor while the stop is above 34 %', () => {
@@ -48,15 +68,17 @@ describe('docStop: the widest share the 448 px data floor allows', () => {
 describe('the default and the reset', () => {
   it('rest at 58 %, or at the widest stop where the floor comes first', () => {
     expect(defaultDoc(docStop(FRAME.w1440))).toBe(DOC_DEFAULT);
-    expect(defaultDoc(docStop(FRAME.w1280))).toBe(51);
-    expect(defaultDoc(docStop(FRAME.w1024))).toBe(34);
+    expect(defaultDoc(docStop(FRAME.w1280rail))).toBe(DOC_DEFAULT);
+    expect(defaultDoc(docStop(FRAME.w1280panel))).toBe(docStop(FRAME.w1280panel));
+    expect(defaultDoc(docStop(FRAME.w1024rail))).toBe(docStop(FRAME.w1024rail));
   });
 
-  it('clamps any value into 34 … stop, in whole percent', () => {
+  it('clamps any value into 34 … stop: a whole percent, or the stop itself', () => {
     expect(clampDoc(70, 58)).toBe(58);
     expect(clampDoc(10, 58)).toBe(34);
     expect(clampDoc(45.6, 58)).toBe(46);
     expect(clampDoc(Number.NaN, 62)).toBe(58);
+    expect(clampDoc(50, 47.7678)).toBe(47.7678);
   });
 });
 
@@ -74,8 +96,12 @@ describe('dividerKey: the arrows move it in their own direction', () => {
   it('Home and End go to the stops, Enter back to the default; other keys are not taken', () => {
     expect(dividerKey(50, 'Home', 'rtl', 58)).toBe(DOC_MIN);
     expect(dividerKey(50, 'End', 'rtl', 51)).toBe(51);
+    expect(dividerKey(40, 'End', 'rtl', 47.7678)).toBe(47.7678);
     expect(dividerKey(40, 'Enter', 'rtl', 62)).toBe(DOC_DEFAULT);
     expect(dividerKey(40, 'Enter', 'rtl', 51)).toBe(51);
+    // from the exact stop the arrows go on in whole percents
+    expect(dividerKey(47.7678, 'ArrowLeft', 'rtl', 47.7678)).toBe(46);
+    expect(dividerKey(46, 'ArrowRight', 'rtl', 47.7678)).toBe(47.7678);
     expect(dividerKey(40, 'KeyA', 'rtl', 58)).toBeNull();
     expect(dividerKey(40, ' ', 'rtl', 58)).toBeNull();
   });
@@ -113,7 +139,9 @@ describe('the place a person chose, for the tab only', () => {
     expect(chosenDoc()).toBe(60);
   });
 
-  it('says the value as a screen reader hears it', () => {
+  it('says the value as a screen reader hears it, to a tenth of a percent', () => {
     expect(docValueText(58)).toBe('58%');
+    expect(docValueText(47.7678)).toBe('47.8%');
+    expect(docValueNow(51.6528)).toBe(51.7);
   });
 });

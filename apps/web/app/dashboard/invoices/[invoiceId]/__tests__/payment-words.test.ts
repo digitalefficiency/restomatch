@@ -28,13 +28,34 @@ describe('the status and its one sentence', () => {
     expect(w.line).not.toContain('תשחרר');
   });
 
-  it('a reason the screen says elsewhere is not said again (page question, included page, VAT, review)', () => {
+  it('a reason the screen says in full elsewhere is not said again (VAT, review)', () => {
     const w = paymentWords(
-      detail({ payment: { status: 'held', reasons: ['page_question', 'included_in', 'missing_allocation', 'awaiting_review'], onlyOpenGap: false } as InvoiceDetail['payment'] }),
+      detail({ payment: { status: 'held', reasons: ['missing_allocation', 'awaiting_review'], onlyOpenGap: false } as InvoiceDetail['payment'] }),
       off,
     );
     expect(w.status?.key).toBe('held');
     expect(w.line).toBeNull();
+  });
+
+  it('a page open in the inbox and an included invoice are held, each said briefly (SPEC §4.6)', () => {
+    const w = paymentWords(
+      detail({ payment: { status: 'held', reasons: ['page_question', 'included_in', 'awaiting_review'], onlyOpenGap: false } as InvoiceDetail['payment'] }),
+      off,
+    );
+    expect(w.status).toMatchObject({ key: 'held', text: 'בהשהיה' });
+    expect(w.line).toBe('עמוד פתוח בתיבת הקליטה · משולמת במסגרת חשבונית אחרת');
+    const en = paymentWords(
+      detail({ payment: { status: 'held', reasons: ['included_in'], onlyOpenGap: false } as InvoiceDetail['payment'] }),
+      { fieldMounted: false, locale: 'en' },
+    );
+    expect(en.line).toBe('Paid as part of another invoice');
+  });
+
+  it('a hold the pay run already names is said in the pay run\'s own words', () => {
+    const held = (reasons: string[]) => ({ status: 'held', reasons, onlyOpenGap: false }) as unknown as InvoiceDetail['payment'];
+    expect(paymentWords(detail({ payment: held(['awaiting_question']) }), off).line).toBe('שאלה פתוחה');
+    expect(paymentWords(detail({ payment: held(['note_billed_twice']) }), off).line).toBe('אפשר שחויב פעמיים');
+    expect(paymentWords(detail({ payment: held(['awaiting_question']) }), { fieldMounted: false, locale: 'en' }).line).toBe('Open question');
   });
 
   it('a pending link says the order (or the delivery notes of a consolidated invoice)', () => {

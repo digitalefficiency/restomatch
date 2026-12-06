@@ -366,6 +366,8 @@ export const InvoiceScanViewer = forwardRef<ScanViewerHandle, ScanViewerProps>(f
           tabIndex={0}
           role="group"
           aria-label={copy.canvas}
+          // the canvas fills a clipped pane: its focus outline is drawn inside it (globals.css)
+          data-focus="inset"
           data-testid="viewer-canvas"
           onScroll={remember}
           onPointerDown={onPointerDown}

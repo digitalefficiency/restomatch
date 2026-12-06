@@ -57,10 +57,14 @@ export function HistorySection({
               >
                 <span
                   aria-hidden="true"
-                  className={cn('row-span-3 mt-[0.3125rem] size-2 rounded-full', fresh ? 'bg-fg' : 'bg-line-strong')}
+                  className={cn(
+                    'row-span-3 mt-[0.3125rem] size-2 rounded-full',
+                    // forced colours drop backgrounds: the dots keep system colours, the new one the highlight
+                    fresh ? 'bg-fg forced-colors:bg-[Highlight]' : 'bg-line-strong forced-colors:bg-[CanvasText]',
+                  )}
                 />
                 {i < items.length - 1 ? (
-                  <span aria-hidden="true" className="absolute start-[0.21875rem] top-[0.9375rem] -bottom-[0.1875rem] w-px bg-line-rule" />
+                  <span aria-hidden="true" className="absolute start-[0.21875rem] top-[0.9375rem] -bottom-[0.1875rem] w-px bg-line-rule forced-colors:bg-[GrayText]" />
                 ) : null}
                 {item.at ? (
                   <span className="col-start-2 text-caption text-muted">
@@ -70,6 +74,8 @@ export function HistorySection({
                   </span>
                 ) : null}
                 <span className="col-start-2 text-sub text-ink">
+                  {/* What is new since the screen first drew it is said, not only shown by the dot. */}
+                  {fresh ? <span className="sr-only">{`${t('screen.history.fresh')}: `}</span> : null}
                   {item.text}
                   {item.by ? (
                     <small className="text-caption text-muted">

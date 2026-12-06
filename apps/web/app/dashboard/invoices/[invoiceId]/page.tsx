@@ -126,12 +126,17 @@ export default async function InvoiceCockpitPage({
     if (typeof v === 'string' && v) again.set(k, v);
   }
   const retryQuery = again.toString();
+  const back = new URLSearchParams();
+  if (typeof sp.view === 'string' && sp.view) back.set('view', sp.view);
+  if (typeof sp.month === 'string' && /^-?\d+$/.test(sp.month)) back.set('month', sp.month);
+  const listQuery = back.toString();
   const supplier = locale === 'en' && detail.supplierNameEn ? detail.supplierNameEn : detail.supplierName;
 
   const copy: CockpitCopy = {
     back: t('cockpit.back'),
     fromLabel: t(`cockpit.from.${from}`),
-    fromHref: FROM_HREF[from] + (from === 'register' && sp.view ? `?view=${encodeURIComponent(sp.view)}` : ''),
+    // Back to the list's own place: its view and its month, as the list's links carry them.
+    fromHref: FROM_HREF[from] + (from === 'register' && listQuery ? `?${listQuery}` : ''),
     editMode: t('cockpit.editMode'),
     exitEdit: t('cockpit.exitEdit'),
     duplicateTemplate: t('cockpit.duplicate', { number: '{number}' }),

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/components/cn';
+import { SegmentedControl } from '@/lib/components/form';
 import { Money } from '@/lib/components/money';
 import type { Locale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
@@ -113,13 +114,13 @@ export function LinesSection({
   const groupHead = (label: string, href: string | null, small: React.ReactNode, colSpan?: number) => (
     <th scope="colgroup" colSpan={colSpan} className="border-s border-line-rule px-1.5 pb-1 pt-0 text-start align-bottom font-normal">
       {href ? (
-        <Link href={href} className={cn('text-sub font-medium text-ink underline-offset-4 hover:underline', FOCUS)}>
+        <Link href={href} className={cn('inline-flex min-h-6 items-center text-sub font-medium text-ink underline-offset-4 hover:underline', FOCUS)}>
           {label}
         </Link>
       ) : (
         <span className="text-sub font-medium text-ink">{label}</span>
       )}
-      {small ? <small className="block whitespace-nowrap text-caption text-muted">{small}</small> : null}
+      {small ? <small className="block text-caption text-muted">{small}</small> : null}
     </th>
   );
   const head = (label: string, end: boolean, groupStart = false) => (
@@ -142,24 +143,26 @@ export function LinesSection({
   const table = (
     // Columns sized by their content (no fixed shares): at the narrowest data pane (448 px) the dates of
     // the group heads and the amounts keep their width and the item's name wraps.
-    <table data-testid="cockpit-lines" className={cn('w-full border-collapse', dense ? 'text-caption' : 'text-[0.8125rem] leading-5')}>
+    <table data-testid="cockpit-lines" className={cn('w-full border-collapse', dense ? 'text-caption' : 'text-sub')}>
       <caption className="sr-only">{t('screen.lines.title')}</caption>
       <thead>
         <tr>
           <td />
           {groupHead(t('cockpit.flow.po'), m?.poId ? `/dashboard/orders/${m.poId}` : null, m?.poRef || d.orderSentAt ? (
             <>
-              {m?.poRef ? <bdi dir="ltr">{m.poRef}</bdi> : null}
+              {/* The reference and the day each stay whole; the line may break between them, so a long
+                  reference never widens the table past the data pane's 448 px. */}
+              {m?.poRef ? <bdi dir="ltr" className="inline-block whitespace-nowrap">{m.poRef}</bdi> : null}
               {m?.poRef && d.orderSentAt ? ' · ' : null}
-              {d.orderSentAt ? <bdi dir="ltr" className="num">{date(d.orderSentAt)}</bdi> : null}
+              {d.orderSentAt ? <bdi dir="ltr" className="num inline-block whitespace-nowrap">{date(d.orderSentAt)}</bdi> : null}
             </>
           ) : null)}
           {groupHead(
             t('cockpit.flow.gr'),
             m?.grId && m.poId ? `/dashboard/receiving/${m.poId}` : null,
-            m?.grReceivedAt ? <bdi dir="ltr" className="num">{date(m.grReceivedAt)}</bdi> : null,
+            m?.grReceivedAt ? <bdi dir="ltr" className="num inline-block whitespace-nowrap">{date(m.grReceivedAt)}</bdi> : null,
           )}
-          {groupHead(t('cockpit.flow.invoice'), null, d.invoiceDate ? <bdi dir="ltr" className="num">{date(d.invoiceDate)}</bdi> : null, showMoney ? 2 : 1)}
+          {groupHead(t('cockpit.flow.invoice'), null, d.invoiceDate ? <bdi dir="ltr" className="num inline-block whitespace-nowrap">{date(d.invoiceDate)}</bdi> : null, showMoney ? 2 : 1)}
           {showMoney ? <td colSpan={2} className="border-s border-line-rule" /> : null}
         </tr>
         <tr>
@@ -290,22 +293,17 @@ export function LinesSection({
         {showMoney ? <span className="text-sub text-muted">{t('screen.lines.basis')}</span> : null}
         <span className="flex-1" />
         {switchable ? (
-          <div role="group" aria-label={t('screen.lines.switch.aria.label')} className="inline-flex rounded-control bg-surface-2 p-0.5" data-testid="invoice-lines-switch">
-            {[false, true].map((value) => (
-              <button
-                key={String(value)}
-                type="button"
-                aria-pressed={all === value}
-                onClick={() => choose(value)}
-                className={cn(
-                  'inline-flex h-7 items-center rounded-[0.375rem] px-2.5 text-sub font-medium text-muted transition-colors duration-micro ease-standard max-lg:h-11 max-lg:px-4',
-                  all === value && 'bg-surface text-ink shadow-e1 ring-[1.5px] ring-inset ring-fg',
-                  FOCUS,
-                )}
-              >
-                {value ? t('screen.lines.switch.allButton', { count: rows.length }) : t('screen.lines.switch.gapsButton')}
-              </button>
-            ))}
+          <div data-testid="invoice-lines-switch">
+            <SegmentedControl
+              label={t('screen.lines.switch.aria.label')}
+              size="sm"
+              value={all ? 'all' : 'gaps'}
+              onChange={(v) => choose(v === 'all')}
+              options={[
+                { value: 'gaps', label: t('screen.lines.switch.gapsButton') },
+                { value: 'all', label: t('screen.lines.switch.allButton', { count: rows.length }) },
+              ]}
+            />
           </div>
         ) : null}
       </div>

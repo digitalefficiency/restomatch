@@ -30,6 +30,11 @@ export interface GapActionsProps {
   screen: Screen;
 }
 
+/** The page open in the inbox (pull request 190): the comparison of the invoice's pages. */
+export function pageQuestionHrefOf(gap: Pick<QueueRow, 'invoiceId'>): string {
+  return `/dashboard/inbox/compare?invoice=${encodeURIComponent(gap.invoiceId ?? '')}`;
+}
+
 /** The desk's address for one gap (S8): `?invoice=` narrows the desk to the invoice, `&sel=` picks the gap. */
 export function deskHrefOf(gap: Pick<QueueRow, 'id' | 'invoiceId'>): string {
   const p = new URLSearchParams();
@@ -85,17 +90,32 @@ export function GapActions({ gap, decided, slot, features, screen }: GapActionsP
     );
   }
 
+  // A page of the invoice waits in the inbox (pull request 190; S7): the server refuses a claim and a
+  // pay-as-billed on its gaps, so nothing here sends the person to decide one. In place of "להחלטה", a
+  // quiet link to the page, never filled: the page question's note heads the data and holds the
+  // screen's one filled button. (A role that may not decide kept its sentence above.)
+  if (gap.pageQuestion === true) {
+    return (
+      <div data-testid="gap-actions" data-slot={slot} data-gap={gap.id}>
+        <LinkButton
+          href={pageQuestionHrefOf(gap)}
+          data-testid="gap-page-question"
+          variant="tertiary"
+          className="min-h-8 px-0 max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        >
+          {t('pageQuestion.cta')}
+        </LinkButton>
+      </div>
+    );
+  }
+
   const testId = slot === 'card' ? 'cockpit-decide' : slot === 'dock' ? 'cockpit-decide-dock' : 'cockpit-decide-dialog';
-  // A page of the invoice waits in the inbox (G-09): the server refuses the decision until it is
-  // answered, and the one filled button on the screen is the page question's own (its note heads the
-  // data). This button stays, quiet.
-  const quiet = gap.pageQuestion === true;
   return (
     <div data-testid="gap-actions" data-slot={slot} data-gap={gap.id}>
       <LinkButton
         href={deskHrefOf(gap)}
         data-testid={testId}
-        variant={slot === 'card' || quiet ? 'secondary' : 'primary'}
+        variant={slot === 'card' ? 'secondary' : 'primary'}
         fullWidth={slot === 'dock'}
         className={cn(
           // 44 px targets under a 1024 px window (a phone or a tablet), whatever the pointer says.
@@ -103,7 +123,6 @@ export function GapActions({ gap, decided, slot, features, screen }: GapActionsP
           // One filled button per viewport: in a card the button is filled only on the current gap's
           // card at a desk (the card says so with data-current); on a phone the dock's is the filled one.
           slot === 'card' &&
-            !quiet &&
             'lg:group-data-[current=true]/card:border-transparent lg:group-data-[current=true]/card:bg-primary-bold lg:group-data-[current=true]/card:text-on-bold lg:group-data-[current=true]/card:hover:bg-primary-bold-hover',
         )}
       >

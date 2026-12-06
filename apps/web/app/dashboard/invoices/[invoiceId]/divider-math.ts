@@ -1,11 +1,13 @@
 /**
  * INV-01 · the divider between the data and the document (SPEC §4.1, §4.4). Pure.
  *
- * The value is the document's share of the frame's width, in whole percent. It runs from 34 % to
- * 62 % and stops earlier where the data pane would go under 448 px; the default and the reset are
- * 58 %, or the widest stop the floor allows when the floor is reached first. Whole percents keep
- * `aria-valuenow` true to what is drawn: the document is exactly that share, and the data pane keeps
- * its floor (at a 1280 px window with the side menu open the frame is 968 px: the stop is 51 %).
+ * The value is the document's share of the frame's width, in percent. It runs from 34 % to 62 % and
+ * stops earlier where the data pane would go under 448 px: that stop is exact (the data pane keeps its
+ * floor to the pixel), and the default and the reset are 58 %, or that stop when the floor is reached
+ * first. Beside the 64 px rail at a 1024 px window the frame is 896 px and the document stops at 428 px
+ * (just under 48 %); at 1280 with the 248 px panel the frame is 968 px and it stops at 500 px (just
+ * under 52 %); at 1280 with the rail, and at 1440, 58 % is reached. The arrows move it in whole percents.
+ * `aria-valuenow` and `aria-valuetext` say the share to a tenth of a percent.
  */
 export const DOC_MIN = 34;
 export const DOC_MAX = 62;
@@ -19,14 +21,18 @@ export const ARROW_STEP = 2;
 
 export type Dir = 'rtl' | 'ltr';
 
-/** The widest share the 448 px floor allows on a frame `framePx` wide, between 34 and 62. */
+/**
+ * The widest share the 448 px floor allows on a frame `framePx` wide, between 34 and 62: exact, to a
+ * ten-thousandth of a percent rounded down, so the data pane is never a fraction under its floor.
+ */
 export function docStop(framePx: number): number {
   if (!Number.isFinite(framePx) || framePx <= 0) return DOC_MIN;
-  const byFloor = Math.floor(((framePx - DATA_FLOOR_PX - GUTTER_PX) / framePx) * 100);
+  const exact = ((framePx - DATA_FLOOR_PX - GUTTER_PX) / framePx) * 100;
+  const byFloor = Math.floor(exact * 10_000) / 10_000;
   return Math.max(DOC_MIN, Math.min(DOC_MAX, byFloor));
 }
 
-/** A share kept inside 34 … the stop, in whole percent. */
+/** A share kept inside 34 … the stop: a whole percent, or the stop itself. */
 export function clampDoc(value: number, stop: number): number {
   const v = Number.isFinite(value) ? Math.round(value) : DOC_DEFAULT;
   return Math.max(DOC_MIN, Math.min(Math.max(DOC_MIN, stop), v));
@@ -70,9 +76,14 @@ export function docFromPointer(clientX: number, rect: { left: number; right: num
   return (docPx / rect.width) * 100;
 }
 
-/** "58%": what a screen reader hears (`aria-valuetext`). */
+/** The share to a tenth of a percent, as `aria-valuenow` reports it (47.767… → 47.8). */
+export function docValueNow(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/** "58%", "47.8%": what a screen reader hears (`aria-valuetext`). */
 export function docValueText(value: number): string {
-  return `${value}%`;
+  return `${docValueNow(value)}%`;
 }
 
 // ── The place a person chose, for the browser tab only ─────────────────────────────────────
