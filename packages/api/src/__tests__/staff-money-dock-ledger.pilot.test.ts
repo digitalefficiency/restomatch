@@ -78,6 +78,9 @@ describe('PILOT receiving.dockSlip — the receiver gets the quantities, never t
     if (!slip.enabled || !owner.enabled) throw new Error('dockSlip flag off');
     expect(slip.engine.totalIls).toBeNull();
     expect(slip.engine.lines).toHaveLength(owner.engine.lines.length);
+    // G-14 Q1: the fixture's finding is still open — the owner's slip says so; the receiver gets no decision state.
+    expect(owner.engine.lines.find((l) => l.discrepancyId === A.discrepancyId)!.undecided).toBe(true);
+    for (const l of slip.engine.lines) expect(l.undecided).toBeNull();
     for (const l of slip.engine.lines) {
       expect(l.amountIls).toBeNull();
       expect(Object.keys(l).sort()).toEqual(Object.keys(owner.engine.lines[0]!).sort());

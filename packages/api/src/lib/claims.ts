@@ -17,6 +17,10 @@ import { OPEN_STATUSES } from '../recovery/lifecycle';
  *    first (at the claim's amount), then decided rows (claims before waivers), then undecided
  *    rows get what is left; (created_at, id) inside a tier. The owner-signed rule (G-14, 11.11
  *    line 17): "קודם דרישות זיכוי קיימות…, אחר כך פערים שהוחלטו, ולפערים שלא הוחלטו נשאר מה שנשאר".
+ *    A DUPLICATE_INVOICE line is ordered like any other line of its tier (no special place): its
+ *    ₪ is the copy's total incl. VAT, and the pay run keeps it out of credit / pending (the action
+ *    is "don't pay the copy") — but it still takes its share of the cap in the same order, so every
+ *    consumer splits the remainder identically (G-14 Q1 review M1).
  *    A line holding a live claim is emitted `claimed` at what is still outstanding on it
  *    (its capped ₪ less what was credited, while the claim is open; ₪0 once it is recovered or
  *    written off) — never `undecided`, whatever its resolution status.
@@ -186,4 +190,13 @@ function handBuiltLines(inv: LeakBreakdownInvoice, askable: (l: LeakBreakdownLin
 /** Σ of claim amounts, rounded to the agora (as the letters' totals). */
 export function sumClaims(lines: ReadonlyArray<{ amount: number }>): number {
   return Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
+}
+
+/**
+ * G-14 Q1 (decision 18): the lines that may be ASKED ("אפשר לבקש / זיכויים שנדרשו") — the
+ * allocator's decided claims and live claims, never an undecided gap. One allocator, so the cap is
+ * already split decided-first (the leak ledger's tiers); this is only the filter.
+ */
+export function decidedClaimLines(inv: LeakBreakdownInvoice): ClaimLine[] {
+  return claimableLines(inv).filter((c) => !c.undecided);
 }

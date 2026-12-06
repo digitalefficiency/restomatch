@@ -5,6 +5,7 @@ import {
   CLAIMABLE_DECIDED_STATUSES,
   NEVER_CLAIMABLE_TYPES,
   claimableLines,
+  decidedClaimLines,
   isClaimable,
   isDecidedClaim,
   isNeverClaimable,
@@ -233,6 +234,30 @@ describe('W2-03 M5 — the one claimable rule (shared with recovery CLAIMABLE_FI
   it('a resolved claim is a credit to ask for in the pay run, not a hold', () => {
     const inv = invoice({ lines: [line({ discrepancyId: 'r', resolutionStatus: 'resolved', deltaAmount: 30 })], leakIls: 30 });
     expect(payRunStatusOf(inv)).toMatchObject({ status: 'claim', creditIls: 30, pendingIls: 0 });
+  });
+});
+
+describe('G-14 Q1 — decided lines take the cap first (decision 18), one allocator', () => {
+  const inv = () =>
+    invoice({
+      leakIls: 50,
+      lines: [
+        // Biggest first in the breakdown: the open ₪40 used to take the cap ahead of the decided ₪30.
+        line({ discrepancyId: 'open', resolutionStatus: 'open', deltaAmount: 40 }),
+        line({ discrepancyId: 'acc', resolutionStatus: 'accepted', deltaAmount: 30 }),
+      ],
+    });
+  it('the one allocator gives the decided line its full ₪ first; the open one gets what is left', () => {
+    expect(claimableLines(inv()).map((c) => [c.line.discrepancyId, c.amount, c.undecided])).toEqual([
+      ['acc', 30, false],
+      ['open', 20, true],
+    ]);
+  });
+  it('decidedClaimLines: "אפשר לבקש" never includes an open gap', () => {
+    expect(decidedClaimLines(inv()).map((c) => [c.line.discrepancyId, c.amount])).toEqual([['acc', 30]]);
+  });
+  it('the pay run credits the decided ₪ in full; the open gap is the held "in dispute" ₪', () => {
+    expect(payRunStatusOf(inv())).toMatchObject({ status: 'hold', creditIls: 30, pendingIls: 20 });
   });
 });
 
