@@ -127,11 +127,13 @@ export function monthInvoicesCte(restaurantId: string, now: Date, offset: number
         (NOT bool_or(mr.id IS NOT NULL)) AND inv.counting AS awaiting_count,
         (NOT bool_or(mr.id IS NOT NULL)) AND inv.question AS awaiting_question,
         COALESCE(bool_or(${LIVE_DUPLICATE}), false) AND ${originalChecked(restaurantId, sql`inv.id`)} AS dup_copy,
-        inv.included
+        -- round 21 (II): an aggregate, never a GROUP BY key (inv.id already determines it) — as a
+        -- key it doubled the group estimate and priced the hero past the JIT optimize threshold
+        bool_or(inv.included) AS included
       FROM inv
       LEFT JOIN match_runs mr ON mr.invoice_id = inv.id AND mr.restaurant_id = ${restaurantId}
       LEFT JOIN discrepancies d ON d.match_run_id = mr.id AND d.restaurant_id = ${restaurantId}
-      GROUP BY inv.id, inv.status, inv.total_incl_vat, inv.total_excl_vat, inv.counting, inv.question, inv.included
+      GROUP BY inv.id, inv.status, inv.total_incl_vat, inv.total_excl_vat, inv.counting, inv.question
     )`;
 }
 

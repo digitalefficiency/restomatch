@@ -27,16 +27,33 @@ export function openFlagSql(alias: string): SQL {
  * Shared by the approvals queue, the pay run and ingest.pageQuestionOf.
  */
 function ownQuestionSql(rid: string, invoiceId: SQL): SQL {
-  const one = sql.join(PAGE_ONE_FLAGS.map((f) => sql`${f}`), sql`, `);
   return sql`(
     EXISTS (SELECT 1 FROM ingest_documents q
              WHERE q.restaurant_id = ${rid} AND q.invoice_id = ${invoiceId}
                AND ${openFlagSql('q')})
-    OR EXISTS (
-      SELECT 1 FROM ingest_documents q
-        JOIN invoices qi ON qi.id = q.invoice_id AND qi.restaurant_id = q.restaurant_id
-       WHERE q.restaurant_id = ${rid} AND ${openFlagSql('q')} AND q.error IN (${one})
-         AND ${pageOfIncludesSql('qi', invoiceId)}))`;
+    -- round 20 (G): false, never NULL, for a NULL id (a run without an invoice)
+    OR coalesce((${invoiceId})::text IN (${openPageOneHeadsSql(rid)}), false))`;
+}
+
+/**
+ * Round 19 (A): every invoice an OPEN page-one question names as its page 1 (raw.pageOf: its
+ * head, or among its heads) — UNCORRELATED, so the planner hashes it once per statement and
+ * probes it per row. Written per row (a join on the open flags filtered by each invoice's
+ * id) it scanned the tenant's document rows once per invoice: O(N²) on a pay-run desk.
+ */
+function openPageOneHeadsSql(rid: string): SQL {
+  const one = sql.join(PAGE_ONE_FLAGS.map((f) => sql`${f}`), sql`, `);
+  // Round 20 (F): the page's own invoice by primary key (LATERAL … OFFSET 0 keeps the planner
+  // from a Nested Loop over every invoice of the tenant, which it chose on a 1-row estimate).
+  return sql`SELECT h.id FROM ingest_documents q
+        CROSS JOIN LATERAL (SELECT qi.ocr_payload FROM invoices qi
+                             WHERE qi.id = q.invoice_id AND qi.restaurant_id = q.restaurant_id OFFSET 0) qi
+        CROSS JOIN LATERAL (
+          SELECT qi.ocr_payload -> 'raw' -> 'pageOf' ->> 'invoiceId' AS id
+          UNION
+          SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(qi.ocr_payload -> 'raw' -> 'pageOf' -> 'invoiceIds') = 'array'
+                                                THEN qi.ocr_payload -> 'raw' -> 'pageOf' -> 'invoiceIds' ELSE '[]'::jsonb END)) h
+       WHERE q.restaurant_id = ${rid} AND q.error IN (${one}) AND ${openFlagSql('q')} AND h.id IS NOT NULL`;
 }
 
 /**
@@ -51,21 +68,34 @@ function ownQuestionSql(rid: string, invoiceId: SQL): SQL {
  * compare against every invoice of the tenant (a pay-run desk over a tenant's whole unpaid
  * history ran into the statement timeout).
  */
-export function openPageQuestionSql(rid: string, invoiceId: SQL): SQL {
+export function openPageQuestionSql(rid: string, invoiceId: SQL, opts: { single?: boolean } = {}): SQL {
+  // Round 20: `single` — the caller asks about ONE invoice (a decision's guard): OFFSET 0 keeps
+  // the group EXISTS a per-row probe (an invoice outside any group stops at its own primary
+  // key) instead of the hashed scan of every group of the tenant the planner prefers for many
+  // rows (a desk, a queue count), where one hashed scan IS the cheaper plan.
+  // Round 19 (A): the group's ids come from a LATERAL list (the carrier, then its recorded
+  // pages), each joined by primary key — an OR inside the join condition kept the planner from
+  // probing, and it evaluated the question for every invoice of the tenant.
   return sql`(
     ${ownQuestionSql(rid, invoiceId)}
     OR EXISTS (
       SELECT 1 FROM invoices me
-        JOIN invoices c ON c.restaurant_id = me.restaurant_id
-                       AND c.id = coalesce(${uuidOrNullSql(sql`me.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}, me.id)
-        JOIN invoices gm ON gm.restaurant_id = c.restaurant_id
-                        AND (gm.id = c.id
-                             OR (gm.id = ANY(${uuidArraySql(sql`c.ocr_payload -> 'raw' -> 'carrierOf'`)})
-                                 AND gm.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text))
+        -- round 21 (I): the leaky expressions (regex, casts, jsonb text) sit behind OFFSET 0
+        -- laterals, so under RLS (restomatch_app) every join is a leakproof Var = Var primary-key
+        -- probe — a non-leakproof expression in a join condition can't become an index condition
+        -- below the RLS barrier, and the planner scanned the tenant's invoices per grouped row
+        CROSS JOIN LATERAL (SELECT coalesce(${uuidOrNullSql(sql`me.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}, me.id) AS cid OFFSET 0) k
+        JOIN invoices c ON c.restaurant_id = me.restaurant_id AND c.id = k.cid
+        CROSS JOIN LATERAL (SELECT c.id AS id UNION SELECT unnest(${uuidArraySql(sql`c.ocr_payload -> 'raw' -> 'carrierOf'`)})) g
+        CROSS JOIN LATERAL (SELECT gm.id FROM invoices gm
+                             WHERE gm.restaurant_id = c.restaurant_id AND gm.id = g.id
+                               AND (gm.id = c.id OR gm.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text)
+                             OFFSET 0) gm
        WHERE me.restaurant_id = ${rid} AND me.id = ${invoiceId}
          AND (me.ocr_payload -> 'raw' ? 'paidWith' OR jsonb_typeof(me.ocr_payload -> 'raw' -> 'carrierOf') = 'array')
          AND gm.id <> me.id
-         AND ${ownQuestionSql(rid, sql`gm.id`)}))`;
+         AND ${ownQuestionSql(rid, sql`gm.id`)}
+       ${opts.single ? sql`OFFSET 0` : sql``}))`;
 }
 
 const UUID_RE = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
