@@ -113,7 +113,19 @@ function resolve(intent: FocusIntent, ctx: ResolveCtx): HTMLElement | null {
   }
 }
 
-export function DeskView({ c, doc, mode, density, singleKeys, wide, filtered, filteredNote, viewerRole }: DeskViewProps) {
+export function DeskView({
+  c,
+  doc,
+  mode,
+  density,
+  singleKeys,
+  wide,
+  filtered,
+  filteredTitle,
+  filteredNote,
+  clearAction,
+  viewerRole,
+}: DeskViewProps) {
   const t = useT(approvals);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const { onRowsKeyDown, onEvidenceKeyDown } = useDeskKeys(c, { mode, wide });
@@ -166,7 +178,9 @@ export function DeskView({ c, doc, mode, density, singleKeys, wide, filtered, fi
           singleKeys={singleKeys}
           wide={wide}
           filtered={filtered}
+          filteredTitle={filteredTitle}
           filteredNote={filteredNote}
+          clearAction={clearAction}
           onEvidenceKeyDown={onEvidenceKeyDown}
           viewerRole={viewerRole}
         />

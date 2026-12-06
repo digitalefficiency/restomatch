@@ -189,7 +189,10 @@ export interface DeskViewProps {
   singleKeys: boolean;
   wide: boolean;
   filtered: boolean;
+  /** INV-04: the filtered empty state's title and its way out (`DeskEmpty`). */
+  filteredTitle?: string;
   filteredNote?: string;
+  clearAction?: React.ReactNode;
   viewerRole: string | null;
 }
 

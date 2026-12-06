@@ -45,7 +45,9 @@ export default async function ApprovalInvoicePage({ params }: { params: Promise<
         initialSummary={summary}
         filters={filters}
         filtered
-        filteredNote={t('desk.landingDone')}
+        // INV-04 (SPEC §5.5): the empty landing's title is "כל הפערים בחשבונית טופלו" (never "הכול מטופל"); it was the
+        // description, and is not said twice. No way out in the state: the header links back to the queue.
+        filteredTitle={t('desk.landingDone')}
         viewerRole={viewerRole}
         // #418: the server's clock for this render — the deadline days hydrate unchanged.
         nowMs={Date.now()}

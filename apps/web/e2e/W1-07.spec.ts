@@ -156,7 +156,9 @@ test.describe('phone 390×844', () => {
   test('the first decision is above the fold: stacked full-width buttons, filters folded, ₪ left of its digits', async ({ page }) => {
     const errors = collectPageErrors(page);
     await setLocale(page, 'he');
-    await page.goto('/dashboard/approvals');
+    // INV-04: the desk lists every open gap, own group first, the longest wait first, so the demo's older gaps would
+    // come first; the fixture's invoice is opened as "להחלטה" opens it (`?invoice=`), its beer keg the oldest gap.
+    await page.goto(`/dashboard/approvals?invoice=${fx.invoiceId}`);
     // One gap at a time on a phone (DS3-04): the first gap is the fixture's beer keg.
     await expect(evidence(page)).toHaveAttribute('data-id', fx.priceId);
     await expect(evidence(page)).toContainText('בירה מהחבית');
@@ -204,7 +206,7 @@ test.describe('phone 390×844', () => {
 
   test('approve: optimistic exit, focus to the next card, 10 s undo that really reopens', async ({ page }) => {
     await setLocale(page, 'he');
-    await page.goto('/dashboard/approvals');
+    await page.goto(`/dashboard/approvals?invoice=${fx.invoiceId}`);
     const before = Number(await page.getByTestId('approvals-summary-line').locator('bdi').first().textContent());
     // The bar's claim (DS3-04: the buttons live in the decision bar).
     await expect(evidence(page)).toHaveAttribute('data-id', fx.priceId);
@@ -256,7 +258,7 @@ test.describe('phone 390×844', () => {
 
   test('a stale card names who decided instead of overwriting', async ({ page }) => {
     await setLocale(page, 'he');
-    await page.goto('/dashboard/approvals');
+    await page.goto(`/dashboard/approvals?invoice=${fx.invoiceId}`);
     // The evidence of the one gap shown (DS3-04), the fixture's beer keg.
     await expect(evidence(page)).toHaveAttribute('data-id', fx.priceId);
     await expect(evidence(page)).toContainText('בירה מהחבית');

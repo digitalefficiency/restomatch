@@ -92,7 +92,10 @@ export interface EvidencePanelProps {
   singleKeys: boolean;
   wide: boolean;
   filtered: boolean;
+  /** INV-04: the filtered empty state's title and its way out (`DeskEmpty`). */
+  filteredTitle?: string;
   filteredNote?: string;
+  clearAction?: React.ReactNode;
   onEvidenceKeyDown: React.KeyboardEventHandler<HTMLElement>;
   /** The decision bar's quiet escalate needs it (canEscalate: the owner never sees it). */
   viewerRole: string | null;
@@ -113,7 +116,9 @@ export function EvidencePanel({
   singleKeys,
   wide,
   filtered,
+  filteredTitle,
   filteredNote,
+  clearAction,
   onEvidenceKeyDown,
   viewerRole,
 }: EvidencePanelProps) {
@@ -153,7 +158,13 @@ export function EvidencePanel({
       ) : c.loadingNext ? (
         <EvidenceLoading mode={mode} />
       ) : (
-        <DeskEmpty filtered={filtered} filteredNote={filteredNote} mode={mode} />
+        <DeskEmpty
+          filtered={filtered}
+          filteredTitle={filteredTitle}
+          filteredNote={filteredNote}
+          clearAction={clearAction}
+          mode={mode}
+        />
       )}
       <DecisionBar c={c} mode={mode} singleKeys={singleKeys} wide={wide} viewerRole={viewerRole} blocked={blocked} />
       {/* Below 1024 px the bar is fixed: keep its height free so the last line is never under it. */}

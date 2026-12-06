@@ -1,0 +1,133 @@
+'use client';
+
+/**
+ * INV-04 slice 2 · the desk opened on one invoice (`?invoice=`, where "להחלטה" of the other screens lands; SPEC §5.5):
+ * the filter is visible and is cleared in one press. The chip names the invoice ("חשבונית 1042", the number isolated)
+ * from the first loaded row of that invoice, or says "מוצג לפי הסינון" alone when none is loaded (all of them decided,
+ * or an id that matches nothing). Its one button, "ניקוי הסינון", replaces the address with the same one minus
+ * `invoice` (`sel`, the view keys and `d` stay; page.tsx builds it). It is never folded into the phone's filters
+ * disclosure, which hides the toolbar on a phone (filters.tsx).
+ *
+ * Focus after a clear: the page's route focus reacts to the pathname only (lib/nav/useRouteFocus.ts), and the desk
+ * remounts under its new filters (page.tsx keys it by them), so the pressed button is gone and focus would fall to
+ * body. The chip stays mounted across the same-route navigation (it renders nothing without an invoice), so it hands
+ * focus over once the page renders the new filters: the desk's roving row (wide), else the decision bar's primary,
+ * the empty state, the gap's heading, else the page's h1. The empty state's "ניקוי הסינון" (`ClearFilterButton`)
+ * clears the same way, and the chip, still mounted, hands focus over for it too.
+ */
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { X } from 'lucide-react';
+import { Button } from '@/lib/components/Button';
+import { useT } from '@/lib/i18n/client';
+import { approvals } from '@/lib/i18n/messages/approvals';
+import { PAGE_H1_SELECTOR } from '@/lib/nav/useRouteFocus';
+import { Template } from './rich-message';
+
+/** A clear asked for (the address and when); the next filters the page renders consume it. */
+let pending: { href: string; at: number } | null = null;
+/** A clear whose page has not rendered by then (a lost request) never steals focus later. */
+const PENDING_MS = 10_000;
+
+/** There and usable: connected, not disabled, not hidden by `display: none` (as desk-view.tsx). */
+function usable(el: Element | null): el is HTMLElement {
+  if (!(el instanceof HTMLElement) || !el.isConnected) return false;
+  if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return false;
+  return el.getClientRects().length > 0;
+}
+
+const TARGETS = [
+  '[data-desk] [data-row-id][tabindex="0"]',
+  '[data-desk] [data-desk-primary]',
+  '[data-desk] [data-desk-empty]',
+  '[data-desk] [data-desk-heading]',
+] as const;
+
+/** Focus after a clear, never body: the first usable target, else the page's h1 (made focusable as RouteFocus does). */
+export function focusAfterClear(doc: Document = document): HTMLElement | null {
+  for (const sel of TARGETS) {
+    const el = doc.querySelector(sel);
+    if (usable(el)) {
+      el.focus({ preventScroll: true });
+      if (doc.activeElement === el) return el;
+    }
+  }
+  const h1 = doc.querySelector<HTMLElement>(PAGE_H1_SELECTOR);
+  if (!h1) return null;
+  if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
+  h1.focus({ preventScroll: true });
+  return doc.activeElement === h1 ? h1 : null;
+}
+
+function useClear(): (href: string) => void {
+  const router = useRouter();
+  return (href) => {
+    pending = { href, at: Date.now() };
+    router.replace(href, { scroll: false });
+  };
+}
+
+export function InvoiceFilter({
+  invoiceId,
+  invoiceNumber,
+  clearHref,
+  filterKey,
+  label,
+  clearLabel,
+}: {
+  /** The `?invoice=` the desk is narrowed to; null renders nothing (the chip stays mounted for the focus handoff). */
+  invoiceId: string | null;
+  /** That invoice's number, from its first loaded row; null when none is loaded. */
+  invoiceNumber: string | null;
+  /** The current address minus `invoice`. */
+  clearHref: string;
+  /** The filters the page rendered (the desk's remount key): a change after a clear hands focus over. */
+  filterKey: string;
+  /** views:filteredNote, "מוצג לפי הסינון": the group's name, and its text when no number is known. */
+  label: string;
+  /** views:toolbar.clearFilters, "ניקוי הסינון". */
+  clearLabel: string;
+}) {
+  const t = useT(approvals);
+  const clear = useClear();
+  useEffect(() => {
+    const asked = pending;
+    if (!asked) return;
+    pending = null;
+    if (Date.now() - asked.at > PENDING_MS) return;
+    focusAfterClear();
+  }, [filterKey]);
+  if (!invoiceId) return null;
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      data-testid="desk-invoice-filter"
+      data-invoice-id={invoiceId}
+      className="mb-3 inline-flex max-w-full flex-wrap items-center gap-x-2 rounded-full border border-line bg-surface ps-4 pe-1 text-body-sm text-fg"
+    >
+      <span className="min-w-0 truncate py-2">
+        {invoiceNumber ? <Template text={t('card.invoice')} values={{ number: invoiceNumber }} /> : label}
+      </span>
+      <button
+        type="button"
+        onClick={() => clear(clearHref)}
+        data-testid="desk-invoice-filter-clear"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-medium text-fg-secondary outline-none hover:bg-surface-sunken hover:text-fg focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+        {clearLabel}
+      </button>
+    </div>
+  );
+}
+
+/** The empty state's way out ("ניקוי הסינון", SPEC §5.5): the same clear, every filter at once (page.tsx's href). */
+export function ClearFilterButton({ href, label }: { href: string; label: string }) {
+  const clear = useClear();
+  return (
+    <Button variant="secondary" size="sm" className="touch-target" onClick={() => clear(href)} data-testid="approvals-empty-clear">
+      {label}
+    </Button>
+  );
+}

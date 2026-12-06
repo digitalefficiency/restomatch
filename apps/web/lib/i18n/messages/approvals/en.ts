@@ -5,7 +5,6 @@ export const en: Shape<typeof he> = {
   title: 'Approvals queue',
   empty: {
     title: 'All handled',
-    description: 'Nothing is waiting for your decision.',
     clearTitle: 'All handled',
     clearDescription: 'New discrepancies will show up here.',
   },
@@ -87,6 +86,7 @@ export const en: Shape<typeof he> = {
     keysClose: 'Close',
     landingTitle: 'Decide an invoice',
     landingDone: 'Every gap on this invoice is handled',
+    emptyFiltered: 'No open gap in this filter',
     landingBack: 'Back to the queue',
     landingLeft: '{count} left on this invoice',
     head: {

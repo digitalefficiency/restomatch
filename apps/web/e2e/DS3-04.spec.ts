@@ -742,7 +742,7 @@ test.describe('6 · every decision calls the same procedure with the same input'
 /* ───────────────────────────── 7 · empty ───────────────────────────── */
 
 test.describe('7 · the empty state', () => {
-  test('desk: the last gap decided by keyboard → "הכול מטופל", filtered, a level-2 heading, focus on it', async ({ page }) => {
+  test('desk: the last gap decided by keyboard → the filtered note (never "הכול מטופל"), a level-2 heading, focus on it', async ({ page }) => {
     await open(page, `/dashboard/approvals?invoice=${fx.inv.E}`);
     await expect(ev(page)).toHaveAttribute('data-id', fx.gap.E1);
     await sent(page, () => page.getByTestId('decide-approve').click());
@@ -753,8 +753,12 @@ test.describe('7 · the empty state', () => {
     await expect(head).toHaveText('אין פערים פתוחים');
     await expect(head).toHaveAttribute('data-count', '0');
     const empty = page.getByTestId('approvals-empty');
-    await expect(empty).toContainText('הכול מטופל');
+    // INV-04 (SPEC §5.5): a filtered view never says "הכול מטופל" (gaps may be open outside the filter); one invoice
+    // and nothing else is "כל הפערים בחשבונית טופלו", with the filter's note and its way out.
+    await expect(empty).not.toContainText('הכול מטופל');
+    await expect(empty.locator('[role="heading"][aria-level="2"]')).toHaveText('כל הפערים בחשבונית טופלו');
     await expect(empty).toContainText('מוצג לפי הסינון');
+    await expect(empty.getByTestId('approvals-empty-clear')).toHaveText('ניקוי הסינון');
     await expect(empty.locator('[role="heading"][aria-level="2"]')).toHaveCount(1);
     await expect(page.locator('[data-desk-empty]')).toBeFocused();
   });
@@ -775,8 +779,9 @@ test.describe('7 · the empty state', () => {
       await page.clock.runFor(13_000);
       await expect(toast(page)).toHaveCount(0);
       const empty = page.getByTestId('approvals-empty');
-      await expect(empty).toContainText('הכול מטופל');
-      await expect(empty).toContainText('כל הפערים בחשבונית טופלו');
+      // INV-04: the landing is one invoice: its words are the title now, never "הכול מטופל".
+      await expect(empty).not.toContainText('הכול מטופל');
+      await expect(empty.locator('[role="heading"][aria-level="2"]')).toHaveText('כל הפערים בחשבונית טופלו');
       await notBody(page);
       await expect(page.locator('[data-desk-empty]')).toBeFocused();
     });

@@ -10,6 +10,8 @@ import { approvals } from '@/lib/i18n/messages/approvals';
 import { views as viewsNs } from '@/lib/i18n/messages/views';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { ApprovalsList, FiltersDisclosure, type QueueFilters } from './list';
+import { ClearFilterButton, InvoiceFilter } from './invoice-filter';
+import { FILTER_KEYS, hrefWithout } from './filter-href';
 import { ApprovalsSkeleton } from './skeleton';
 import { BranchStrip } from '../chain/branch-strip';
 import { discrepancyLabel, displayName, severityLabel } from './vocab';
@@ -114,6 +116,17 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
       {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). */}
       <BranchStrip kind="approvals" then="/dashboard/approvals" />
 
+      {/* INV-04 (SPEC §5.5): the desk opened on one invoice says so and clears in one press. Always mounted (it renders
+          nothing without `?invoice=`), so it hands focus over after a clear (invoice-filter.tsx). */}
+      <InvoiceFilter
+        invoiceId={invoiceParam}
+        invoiceNumber={queue.find((d) => d.invoiceId === invoiceParam)?.invoiceNumber ?? null}
+        clearHref={hrefWithout(sp, ['invoice'])}
+        filterKey={JSON.stringify(filters)}
+        label={tv('filteredNote')}
+        clearLabel={tv('toolbar.clearFilters')}
+      />
+
       {showToolbar ? (
         <FiltersDisclosure active={activeFilters}>
           <ViewToolbar
@@ -156,7 +169,11 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         initialSummary={summary}
         filters={filters}
         filtered={filtered}
+        // INV-04 (SPEC §5.5): a filtered view never says "הכול מטופל". One invoice and nothing else: "כל הפערים בחשבונית
+        // טופלו"; any view filter: "אין פער פתוח בסינון הזה" (a view filter may hide the invoice's other gaps).
+        filteredTitle={invoiceParam && !hasFilters(filterView) ? t('desk.landingDone') : t('desk.emptyFiltered')}
         filteredNote={tv('filteredNote')}
+        clearAction={<ClearFilterButton href={hrefWithout(sp, FILTER_KEYS)} label={tv('toolbar.clearFilters')} />}
         density={view.density}
         viewerRole={viewerRole}
         // #418: the server's clock for this render — the deadline days hydrate unchanged.

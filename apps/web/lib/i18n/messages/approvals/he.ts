@@ -8,7 +8,6 @@ export const he = {
   title: 'תור אישורים',
   empty: {
     title: 'הכול מטופל',
-    description: 'אין פערים שמחכים להחלטה שלך.',
     clearTitle: 'הכול מטופל',
     clearDescription: 'פערים חדשים יופיעו כאן.',
   },
@@ -90,6 +89,7 @@ export const he = {
     keysClose: 'סגירה',
     landingTitle: 'החלטה על חשבונית',
     landingDone: 'כל הפערים בחשבונית טופלו',
+    emptyFiltered: 'אין פער פתוח בסינון הזה',
     landingBack: 'לתור האישורים',
     landingLeft: 'נותרו {count} בחשבונית',
     head: {

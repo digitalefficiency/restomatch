@@ -14,35 +14,65 @@ import { EmptyState } from '@/lib/components/EmptyState';
 import type { DeskMode } from './desk-types';
 
 /**
- * "הכול מטופל" + one description: the filter's note when a filter is set (the landing passes `desk.landingDone`),
- * else "פערים חדשים יופיעו כאן". INV-04 slice 2: the desk lists every open gap, the other roles' too, so an empty desk
- * has nothing waiting for anyone and the old "waiting for others" line is gone. Not `data-record`: it is the page's own
- * words.
+ * Unfiltered: "הכול מטופל" + "פערים חדשים יופיעו כאן". INV-04 slice 2: the desk lists every open gap, the other roles'
+ * too, so an unfiltered empty desk has nothing waiting for anyone; the old "waiting for others" lines are gone.
+ *
+ * Filtered (a view filter, or `?invoice=`; SPEC §5.5): never "הכול מטופל", while gaps may be open outside the filter.
+ * The title is the filter's own (`filteredTitle`: "כל הפערים בחשבונית טופלו" for one invoice, "אין פער פתוח בסינון
+ * הזה" for the view filters), the description is the filter's note ("מוצג לפי הסינון"), and `clearAction` is the way
+ * out ("ניקוי הסינון"): with it the state is "hidden by a filter" (`no-results`, grey); without one (the one-invoice
+ * landing, whose header links back to the queue) it stays the calm inbox zero.
+ *
+ * Not `data-record`: it is the page's own words.
  */
 export function DeskEmpty({
   filtered,
+  filteredTitle,
   filteredNote,
+  clearAction,
 }: {
   filtered: boolean;
+  /** The filtered state's title (default `desk.emptyFiltered`). */
+  filteredTitle?: string;
   filteredNote?: string;
-  /** desk | single: the same calm state in both (the landing's words arrive as `filteredNote`). */
+  /** The filtered state's way out: a "ניקוי הסינון" control (page.tsx). */
+  clearAction?: React.ReactNode;
+  /** desk | single: the same calm state in both. */
   mode: DeskMode;
 }) {
   const t = useT(approvals);
-  const description = filtered ? (filteredNote ?? t('empty.description')) : t('empty.clearDescription');
+  const title = filtered ? (filteredTitle ?? t('desk.emptyFiltered')) : t('empty.title');
+  const heading = (
+    <span role="heading" aria-level={2}>
+      {title}
+    </span>
+  );
   return (
-    <div tabIndex={-1} data-desk-empty="" data-testid="approvals-empty" className="py-16">
-      <EmptyState
-        kind="inbox-zero"
-        variant="inline"
-        align="center"
-        title={
-          <span role="heading" aria-level={2}>
-            {t('empty.title')}
-          </span>
-        }
-        description={description}
-      />
+    <div
+      tabIndex={-1}
+      data-desk-empty=""
+      data-testid="approvals-empty"
+      data-filtered={filtered ? 'true' : undefined}
+      className="py-16"
+    >
+      {filtered && clearAction ? (
+        <EmptyState
+          kind="no-results"
+          variant="inline"
+          align="center"
+          title={heading}
+          description={filteredNote}
+          action={clearAction}
+        />
+      ) : (
+        <EmptyState
+          kind="inbox-zero"
+          variant="inline"
+          align="center"
+          title={heading}
+          description={filtered ? filteredNote : t('empty.clearDescription')}
+        />
+      )}
     </div>
   );
 }

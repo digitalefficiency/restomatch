@@ -570,6 +570,42 @@ describe('the evidence top line and body', () => {
     expect(byTestId(html, 'decision-bar')).toBe(''); // no gap and no toast: no bar
   });
 
+  it('INV-04 (SPEC §5.5): unfiltered, "הכול מטופל" and "פערים חדשים יופיעו כאן" (the calm inbox zero)', () => {
+    const empty = byTestId(panel(ctl(null)), 'approvals-empty');
+    expect(empty).toContain('data-empty-kind="inbox-zero"');
+    expect(empty).not.toContain('data-filtered');
+    expect(text(empty)).toContain('פערים חדשים יופיעו כאן.');
+    expect(text(empty)).not.toContain('ממתין'); // the "waiting for others" lines are gone
+  });
+
+  it('INV-04 (SPEC §5.5): filtered, never "הכול מטופל": the filter\'s title, its note and the way out', () => {
+    const clear = h('button', { type: 'button', 'data-testid': 'approvals-empty-clear' }, 'ניקוי הסינון');
+    const html = panel(ctl(null), {
+      filtered: true,
+      filteredTitle: 'כל הפערים בחשבונית טופלו',
+      filteredNote: 'מוצג לפי הסינון',
+      clearAction: clear,
+    });
+    const empty = byTestId(html, 'approvals-empty');
+    expect(empty).toContain('data-desk-empty=""');
+    expect(empty).toContain('data-filtered="true"');
+    expect(empty).toContain('data-empty-kind="no-results"'); // hidden by a filter: grey, with the way out
+    expect(outer(empty, 'role="heading"')).toBe('<span role="heading" aria-level="2">כל הפערים בחשבונית טופלו</span>');
+    expect(text(empty)).toContain('מוצג לפי הסינון');
+    expect(text(empty)).not.toContain('הכול מטופל');
+    expect(byTestId(empty, 'approvals-empty-clear')).toContain('ניקוי הסינון');
+    // No title given (a view filter): "אין פער פתוח בסינון הזה".
+    const generic = byTestId(panel(ctl(null), { filtered: true, filteredNote: 'מוצג לפי הסינון', clearAction: clear }), 'approvals-empty');
+    expect(outer(generic, 'role="heading"')).toBe('<span role="heading" aria-level="2">אין פער פתוח בסינון הזה</span>');
+  });
+
+  it('INV-04: the one-invoice landing (no way out in the state): its title, no description, still never "הכול מטופל"', () => {
+    const empty = byTestId(panel(ctl(null), { mode: 'single', filtered: true, filteredTitle: 'כל הפערים בחשבונית טופלו' }), 'approvals-empty');
+    expect(empty).toContain('data-empty-kind="inbox-zero"');
+    expect(text(empty)).toBe('כל הפערים בחשבונית טופלו');
+    expect(empty).not.toContain('approvals-empty-clear');
+  });
+
   it('no current gap while the next page loads: the evidence shape, never "הכול מטופל"', () => {
     const html = panel(ctl(null, { loadingNext: true, hasMore: true, loadingMore: true }));
     expect(byTestId(html, 'approvals-empty')).toBe('');

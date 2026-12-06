@@ -25,6 +25,9 @@ interface ApprovalsListProps {
   filtered?: boolean;
   /** The views namespace's "no rows match these filters" line. */
   filteredNote?: string;
+  /** INV-04: the filtered empty state's title ("כל הפערים בחשבונית טופלו" for one invoice) and its way out. */
+  filteredTitle?: string;
+  clearAction?: React.ReactNode;
   /** The server's `view.density`: the address `d`, else the device preference (`viewDefaults`). */
   density?: 'comfortable' | 'compact';
   /** The signed-in member's role (hides "escalate to owner" for the owner). */
@@ -49,6 +52,8 @@ function ApprovalsDesk({
   filters = {},
   filtered = false,
   filteredNote,
+  filteredTitle,
+  clearAction,
   density = 'comfortable',
   viewerRole = null,
   landing = false,
@@ -69,7 +74,9 @@ function ApprovalsDesk({
       singleKeys={singleKeys}
       wide={wide}
       filtered={filtered}
+      filteredTitle={filteredTitle}
       filteredNote={filteredNote}
+      clearAction={clearAction}
       viewerRole={viewerRole}
     />
   );
