@@ -1,5 +1,6 @@
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
+import type { Status as ResolutionStatus } from '@/lib/components/views/state';
 import type {
   AgorotByBasis,
   DecisionRecord,
@@ -176,8 +177,13 @@ export interface PayRunModel {
 /** ₪ (a shekel number at agora precision, as `payRun.list` returns it) → integer agorot. */
 export const agorotOf = (ils: number): number => Math.round(ils * 100);
 
-/** A claim line still waiting for a decision (the server's `UNDECIDED_STATUSES`): pending, not credit. */
-const UNDECIDED_CLAIM = new Set<string>(['open', 'escalated']);
+/**
+ * A claim line still waiting for a decision: pending, not credit. The server's `UNDECIDED_STATUSES`
+ * (= the lifecycle's `DISCREPANCY_DECIDABLE`), which `@restomatch/api` does not export (asked of INV-00
+ * in the pull request); typed against the web's resolution statuses, so a renamed status fails the build.
+ */
+export const UNDECIDED_CLAIM_STATUSES = ['open', 'escalated'] as const satisfies readonly ResolutionStatus[];
+const UNDECIDED_CLAIM = new Set<string>(UNDECIDED_CLAIM_STATUSES);
 
 /**
  * A row's credit (`creditIls`) by VAT basis, integer agorot. The server sums the claim lines that
