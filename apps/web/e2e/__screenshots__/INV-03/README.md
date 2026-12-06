@@ -9,7 +9,7 @@ width and language.
 | Set | Build | Taken |
 | --- | --- | --- |
 | `before/` | main's pay run: `195a2535` (main `45d8ad18` with INV-00 `6a2a2322` merged; the pay-run files are main's) | 06.12.2026, about 12:17 UTC |
-| `after/` | this branch at `f5b97f26` (main `25424f0a` merged; the lab re-created, migrated and reseeded on it) | 06.12.2026, about 13:56 UTC |
+| `after/` | this branch at `f65ea526` (main `25424f0a` and INV-00 `fb6bd8a1` merged; the lab re-created, migrated and reseeded at `f5b97f26`, rebuilt at `f65ea526`) | 06.12.2026, about 14:37 UTC |
 
 Files: `payrun-<owner|manager|bookkeeper>-he-<1440|390>.png`, the owner in English at both widths
 (`payrun-owner-en-*.png`), the owner at 1280 and 1024 (`payrun-owner-he-1280.png`, `-1024.png`), and the
@@ -21,3 +21,8 @@ groups ₪3,621.50 + ₪6,527.43 + ₪3,603.32 + ₪7,363.20 = ₪21,115.45; "ל
 and the manager (own group), secondary on the owner's view of the manager's group, and "לקריאה בלבד" for the
 bookkeeper, whose desk table carries "סכום, ₪ כולל מע״מ" once in its head. No horizontal scroll at 1440,
 1280, 1024 or 390.
+
+Against the set taken at `f5b97f26` (13:56 UTC), two pictures changed, as intended: at 1024 (he) and 390 (en)
+the allocation line now wraps before "₪1,123.20", which stays on one line with "מע״מ" / "VAT". The later fixes
+(a row's link in every group, the export's credit columns, unknown totals in the sums and the sentence) draw
+nothing on the demo's figures; the unit tests and `INV-03.spec.ts` cover them.
