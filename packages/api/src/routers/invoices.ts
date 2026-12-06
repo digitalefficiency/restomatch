@@ -46,6 +46,7 @@ import {
   isQueueRow,
   lastDecisionsFor,
   monthOpenOf,
+  pageQuestionInvoices,
   placeOf,
   type DecidedGap,
   type DecisionRecord,
@@ -69,6 +70,7 @@ import {
   payByOf,
   paymentOf,
   type Allocation,
+  type IncludedIn,
   type PaymentFacts,
   type PayBy,
   type Payment,
@@ -161,14 +163,15 @@ export interface InvoiceListRow extends RegisterRow {
   /** The last decision a person took on one of its gaps; null when none (what the system closed is never one). */
   lastDecision: DecisionRecord | null;
   /**
-   * Its place in the month, for the caller's role (every invoice in exactly one place). Null for
-   * an `included` invoice (G-09): its place is open, and it is in no place (see PLACE_IDS).
+   * Its place in the month, for the caller's role (every invoice that carries money in exactly one
+   * place). Null for an `included` invoice (G-09): it carries none of its own and is in no place
+   * (see PLACE_IDS). The one retype after the contract's slice 0 (was `PlaceId`).
    */
   place: PlaceId | null;
   /**
    * The pay run holds it for a missing or malformed allocation number (`vatAtRisk()`), the pay
-   * run's own rule: never an invoice the pay run counts inside its carrier (`included_in` is then
-   * its only hold, `holdReasonsOf`).
+   * run's own rule. Never an `included` invoice, nor one the pay run counts inside its carrier
+   * (the lead's decision of 06.12.2026: `vatAtRisk()` still lists such a page).
    */
   allocationMissing: boolean;
   /**
@@ -179,6 +182,12 @@ export interface InvoiceListRow extends RegisterRow {
   allocationRequestedAt: Date | null;
   /** The pay run's date (`computeDueDate`), or null when it is unknown. `dueDate` stays the date a person typed. */
   payBy: PayBy | null;
+  /**
+   * A page of it (or of its document) waits for a person in the inbox (G-09): the server refuses
+   * to approve or waive its gaps until the page is answered, so no screen sends a person to
+   * decide them (the list's "להחלטה" skips it). As `invoices.holding` and `invoices.detail` say.
+   */
+  pageQuestionOpen: boolean;
 }
 
 /** Israel calendar day of an invoice date (the VAT threshold is by invoice date). */
@@ -264,8 +273,8 @@ function countTabs(
  * INV-00 · the list rows' new facts, from the area's one definition: `holding`
  * (`holdingsFor`), `lastDecision` (`lastDecisionsFor`), `allocationMissing` and
  * `allocationRequestedAt` (the pay run's `vatAtRisk()` call), `payBy` (`computeDueDate`) and
- * the `place` they put the row in; the places of the month, which partition it (an
- * `included` page aside: its place is open); and the
+ * the `place` they put the row in; the places of the month, which partition its invoices that
+ * carry money (an `included` page is in none); and the
  * month's open gaps by routing (`open`), from the desk's own ₪ read once for the month.
  */
 async function listRowsOf(
@@ -279,11 +288,12 @@ async function listRowsOf(
   const decisions = ids.length ? await lastDecisionsFor(db, session, ids) : new Map<string, DecisionRecord>();
   const atRisk = ids.length ? await allocationAtRisk(db, session.restaurantId) : new Map<string, { vatAgorot: number; requestedAt: Date | null }>();
   const facts = ids.length ? await loadPaymentFacts(db, session.restaurantId, ids) : new Map<string, PaymentFacts>();
+  const paged = ids.length ? await pageQuestionInvoices(db, session.restaurantId, ids) : new Set<string>();
   const out: InvoiceListRow[] = rows.map((r) => {
     const holding = holdings.get(r.id) ?? null;
     const f = facts.get(r.id);
-    // The pay run's rule: an invoice it counts inside its carrier is held for that alone.
-    const risk = f && paidWithOf(f) !== null ? undefined : atRisk.get(r.id);
+    // Never for an included page, nor one the pay run counts inside its carrier (held for that alone).
+    const risk = r.state === 'included' || (f && paidWithOf(f) !== null) ? undefined : atRisk.get(r.id);
     return {
       ...r,
       holding,
@@ -292,13 +302,14 @@ async function listRowsOf(
       allocationMissing: risk !== undefined,
       allocationRequestedAt: risk?.requestedAt ?? null,
       payBy: f ? payByOf(f.invoiceAt, f.supplierTerms, f.dueDate, f.printedDueDate) : null,
+      pageQuestionOpen: paged.has(r.id),
     };
   });
   return {
     rows: out,
     places: placesOf(out),
-    // An `included` page is counted at its carrier, as the register's tabs count it (countTabs).
-    allocationMissing: out.filter((r) => r.allocationMissing && r.state !== 'included').length,
+    // The row flag's count (never an `included` page: its flag is false).
+    allocationMissing: out.filter((r) => r.allocationMissing).length,
     open: month?.open ?? { count: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, byRouting: [] },
   };
 }
@@ -442,8 +453,8 @@ export const invoicesRouter = router({
         /**
          * INV-00 · the places of the month for the caller's role, every place with its count (zeros
          * included), in the order of PLACE_IDS; the screens order them (`apps/web/lib/invoices/places.ts`).
-         * They partition the month (all rows, whatever `tab` filtered), an `included` page aside:
-         * its place is open (`place` null), and it is in no place's count or sum.
+         * They partition the month's rows that carry money (all rows, whatever `tab` filtered): an
+         * `included` page (`place` null) is in no place's count or sum.
          */
         places: area.places,
         /**
@@ -671,8 +682,13 @@ export const invoicesRouter = router({
     const facts = money ? (await loadPaymentFacts(ctx.db, rid, [inv.id], { pageQuestion: true })).get(inv.id) : undefined;
     // The pay run's own call (`vatAtRisk()` over the restaurant, as `payRun.list` reads it), so
     // the list, this screen and the pay run agree on the same invoice.
-    // An invoice the pay run counts inside its carrier (G-09) is held for that alone, never for its number.
-    const risk = facts && paidWithOf(facts) === null ? (await allocationAtRisk(ctx.db, rid)).get(inv.id) : undefined;
+    // The pay run's own `vatAtRisk()` entry: the payment block's input, as `payRun.list` passes it
+    // (a page counted inside a live carrier is held for that alone by `holdReasonsOf`).
+    const payRunRisk = facts ? (await allocationAtRisk(ctx.db, rid)).get(inv.id) : undefined;
+    // The allocation block: never missing a number for an included page, nor for one the pay run
+    // counts inside its carrier (the lead's decision of 06.12.2026), though the pay run may still
+    // hold a broken chain for it.
+    const risk = state?.state === 'included' || (facts && paidWithOf(facts) !== null) ? undefined : payRunRisk;
     const missingVatAgorot = risk?.vatAgorot ?? null;
     const types = new Set(findings.map((f) => f.type));
     return {
@@ -752,7 +768,7 @@ export const invoicesRouter = router({
       queueOpenCount: (money ? (holding?.openCount ?? 0) : null) as number | null,
       /** Held, payable, paid or being read, in the pay run's terms, with the reasons. */
       payment: (state && facts && facts.openPage != null
-        ? paymentOf(state, { ...facts, openPage: facts.openPage }, ctx.session.role, missingVatAgorot == null ? null : missingVatAgorot / 100)
+        ? paymentOf(state, { ...facts, openPage: facts.openPage }, ctx.session.role, payRunRisk ? payRunRisk.vatAgorot / 100 : null)
         : null) as Payment | null,
       /** The allocation number: required, the number, valid, missing (the pay run's rule), the VAT at risk. */
       allocation: (facts
@@ -770,6 +786,18 @@ export const invoicesRouter = router({
        * of this screen is counted on. Null without money.view, like every INV-00 field.
        */
       timeZone: (money ? await areaTimeZone(ctx.db, rid) : null) as string | null,
+      /**
+       * The invoice this page was "checked together" into (G-09), whose total pays it: the stored
+       * reading's `paidWith`, an invoice of this restaurant, with its number; null when none.
+       * INV-01 links to it. Null without money.view.
+       */
+      includedIn: (money ? (facts?.carrier ?? null) : null) as IncludedIn | null,
+      /**
+       * A page of it (or of its document) waits for a person in the inbox (G-09): the server
+       * refuses to approve or waive its gaps until the page is answered, so no screen sends a
+       * person to decide them. Null without money.view.
+       */
+      pageQuestionOpen: (money ? (facts?.openPage ?? false) : null) as boolean | null,
     };
   }),
   /**
@@ -860,6 +888,7 @@ export const invoicesRouter = router({
       const holdings = await holdingsFor(ctx.db, ctx.session, ids);
       const decisions = await lastDecisionsFor(ctx.db, ctx.session, ids);
       const timeZone = await areaTimeZone(ctx.db, ctx.session.restaurantId);
+      const paged = await pageQuestionInvoices(ctx.db, ctx.session.restaurantId, ids);
       const byId = new Map(own.map((r) => [r.id, r]));
       return asked
         .filter((id) => byId.has(id))
@@ -869,6 +898,7 @@ export const invoicesRouter = router({
           lastDecision: decisions.get(id) ?? null,
           consolidated: readConsolidatedRaw(byId.get(id)!.ocrPayload) !== null,
           timeZone,
+          pageQuestionOpen: paged.has(id),
         }));
     }),
 

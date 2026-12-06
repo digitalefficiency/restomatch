@@ -182,14 +182,6 @@ export interface Holding {
    * warning, the longest wait first), or null. Every "להחלטה" links here, never to `leadingGapId`.
    */
   decideGapId: string | null;
-  /**
-   * A page of the invoice (or of its document) waits for a person in the inbox (G-09,
-   * `openPageQuestionSql`, as the queue row's `pageQuestion`): the server refuses to approve or
-   * waive its gaps until the page is answered (passing one on stays possible). `canAct` and
-   * `decideGapId` stay the role's, as on the queue row; "להחלטה" skips such an invoice
-   * (`firstToDecide` in apps/web/lib/invoices/places.ts).
-   */
-  pageQuestion: boolean;
   /** The leading gap's own severity: the orders and the leading gap's level read this. */
   severity: GapSeverity;
   /** The worst severity among the invoice's open gaps: the state pill and the dots read this. */
@@ -248,7 +240,8 @@ export interface DecisionRecord {
 }
 
 /**
- * Where an invoice of the month is, for the viewer: every invoice in exactly one place.
+ * Where an invoice of the month is, for the viewer: every invoice that carries money in exactly
+ * one place (an `included` page carries none: see below).
  *  - `r-owner`, `r-manager`, `r-bookkeeper` · an open gap of the desk's row set holds it (open
  *    or escalated, not the ₪0 twin), with the role of its `holding`, in any state but paid and
  *    the waiting states (the viewer's own role's place is "אצלכם"; a gap with no routed role
@@ -263,18 +256,17 @@ export interface DecisionRecord {
  * The order the screens show them in, and the aliases of the old `view` tab ids, are
  * `apps/web/lib/invoices/places.ts`.
  *
- * OPEN · an `included` invoice (G-09, #190: "checked together" into another invoice of its
- * document, whose ₪ is the carrier's) has no place yet: its row's `place` is null and it is in
- * no place's count or sum, as the register leaves it out of every tab and total. Which place it
- * takes is the lead's word (the handoff's correction, CHANGES.md on the handoff branch
- * `claude/admiring-faraday-3oxulo`, not written yet), not this code's.
+ * An `included` invoice (G-09, #190: "checked together" into another invoice of its document,
+ * whose ₪ is the carrier's) has no place: its row's `place` is null and it is in no place's
+ * count or sum, as main's register draws it in no tab and no total (the lead's decision of
+ * 06.12.2026, recorded in the handoff's CHANGES.md). It has no match run, so no gap.
  */
 export const PLACE_IDS = ['r-owner', 'r-manager', 'r-bookkeeper', 'wait', 'dup', 'alloc', 'ok', 'paid'] as const;
 export type PlaceId = (typeof PLACE_IDS)[number];
 
 /**
- * One place of the month, for the viewer. The places partition the month's invoices, an
- * `included` page aside (its place is open: `place` null, in no place).
+ * One place of the month, for the viewer. The places partition the month's invoices that carry
+ * money: an `included` page is in none (`place` null).
  */
 export interface PlaceSummary {
   id: PlaceId;
@@ -509,12 +501,12 @@ export function worstSeverityOf(gaps: readonly OpenGap[]): GapSeverity | null {
 /**
  * Pure: the place of one invoice of the month for the viewer (see PLACE_IDS). `holdingRole`
  * is the role of the invoice's holding for this viewer (null when it has no open gap). Null for
- * an `included` invoice: its place is open (see PLACE_IDS).
+ * an `included` invoice, which carries no money of its own (see PLACE_IDS).
  */
 export function placeOf(state: InvoiceState, holdingRole: GapRole | null, allocationMissing: boolean): PlaceId | null {
   switch (state) {
     case 'included':
-      // OPEN (G-09): no place until the lead decides one; counted at its carrier meanwhile.
+      // G-09: no place; its ₪ is counted at its carrier (the lead's decision, 06.12.2026).
       return null;
     case 'paid':
       return 'paid';
@@ -596,6 +588,12 @@ export interface InvoiceHoldingEntry {
    * "today" of this entry is counted on. Pass it to the words module.
    */
   timeZone: string;
+  /**
+   * A page of the invoice (or of its document) waits for a person in the inbox (G-09): the server
+   * refuses to approve or waive its gaps until the page is answered, so no screen sends a person
+   * to decide them (`pageQuestionInvoices`, the queue row's `pageQuestion`).
+   */
+  pageQuestionOpen: boolean;
 }
 
 /** At most this many ids per `invoices.holding` call (the pay run asks in chunks). */
@@ -953,7 +951,6 @@ export async function holdingsFor(
   const since = (g: OpenGap) => passOns.get(g.id)?.at ?? g.createdAt;
   const grouped = byInvoice(gaps);
   const agorot = opts.agorot ?? (await openAgorotByInvoice(db, session, [...grouped.keys()]));
-  const paged = await pageQuestionInvoices(db, session.restaurantId, [...grouped.keys()]);
   for (const [invoiceId, list] of grouped) {
     const lead = leadingGap(list, session.role, since)!;
     const decide = decideGap(list, session.role, since);
@@ -967,7 +964,6 @@ export async function holdingsFor(
       since: since(lead),
       leadingGapId: lead.id,
       decideGapId: decide?.id ?? null,
-      pageQuestion: paged.has(invoiceId),
       severity: sev,
       worstSeverity: worstSeverityOf(list)!,
       openCount: list.length,
@@ -982,9 +978,10 @@ export async function holdingsFor(
 /**
  * The invoices among `invoiceIds` (this restaurant's) with a page waiting for a person in the
  * inbox (G-09): `openPageQuestionSql`, the rule the queue row's `pageQuestion`, the decision
- * guard and the pay run's page hold read.
+ * guard and the pay run's page hold read. While it holds, the server refuses to approve or
+ * waive the invoice's gaps (passing one on stays possible): the reads' `pageQuestionOpen`.
  */
-async function pageQuestionInvoices(db: Database, restaurantId: string, invoiceIds: readonly string[]): Promise<Set<string>> {
+export async function pageQuestionInvoices(db: Database, restaurantId: string, invoiceIds: readonly string[]): Promise<Set<string>> {
   const out = new Set<string>();
   const ids = [...new Set(invoiceIds)];
   for (let at = 0; at < ids.length; at += 500) {

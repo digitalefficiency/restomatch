@@ -1050,6 +1050,37 @@ describe('INV-00 · holding: with whom, since when, why (fixtures, RLS app role)
       expect(await callerOn(appDb, B, 'owner').invoices.holding({ invoiceIds: Object.values(inv) })).toEqual([]);
       expect(await callerOn(appDb, A, 'owner').invoices.holding({ invoiceIds: [B.invoiceId] })).toEqual([]);
     });
+
+    it("G-09: an included page of the caller's answers holding null and lastDecision null, with no page question; a foreign id beside it stays absent", async () => {
+      // A carrier and a page "checked together" into it: the page has no match run of its own.
+      const base = {
+        restaurantId: A.restaurantId,
+        supplierId: A.supplierId,
+        invoiceDate: restaurantTodayAt(12, { now: NOW }),
+        totalExclVat: '100.00',
+        vatAmount: '18.00',
+        totalInclVat: '118.00',
+        source: 'photo' as const,
+        createdBy: A.ownerUserId,
+      };
+      const [carrier] = await ownerDb.insert(invoices).values({ ...base, invoiceNumber: 'HLD-carrier', status: 'matched' }).returning({ id: invoices.id });
+      const [page] = await ownerDb
+        .insert(invoices)
+        .values({ ...base, invoiceNumber: 'HLD-page', status: 'parsed', ocrPayload: { raw: { paidWith: { invoiceId: carrier!.id } } } as never })
+        .returning({ id: invoices.id });
+      try {
+        for (const role of ROLES) {
+          const c = callerOn(appDb, A, role);
+          expect(await c.invoices.holding({ invoiceIds: [page!.id, B.invoiceId] }), role).toEqual([
+            { invoiceId: page!.id, holding: null, lastDecision: null, consolidated: false, timeZone: expect.any(String), pageQuestionOpen: false },
+          ]);
+          const d = await c.invoices.detail({ invoiceId: page!.id });
+          expect([d.state, d.holding, d.lastDecision, d.queueOpenCount, d.pageQuestionOpen], role).toEqual(['included', null, null, 0, false]);
+        }
+      } finally {
+        await ownerDb.delete(invoices).where(inArray(invoices.id, [page!.id, carrier!.id]));
+      }
+    });
   });
 });
 

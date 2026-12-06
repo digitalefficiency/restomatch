@@ -283,6 +283,10 @@ describe('INV-00 · invoices.list places, open gaps and allocationMissing', () =
     // Its only open gap is a ₪0 UNIT_MISMATCH (not the twin): no leak, still a gap of the desk's row set.
     run = await addInvoice('unitZero');
     await addGap(ownerDb, LA, run!, { type: 'UNIT_MISMATCH', deltaAmount: '0' });
+    // G-09: a page "checked together" into a carrier: no match run of its own (the carrier's run
+    // holds the document), above the threshold with no number.
+    await addInvoice('carrier');
+    await addInvoice('includedPage', { status: 'parsed', run: false, excl: above, ocrPayload: { raw: { paidWith: { invoiceId: id.carrier } } } });
     // The missing number was asked of the supplier for one of the two (the allocation chase's own write).
     await ownerDb.update(restaurants).set({ settings: { features: { vatAtRisk: true } } as never }).where(eq(restaurants.id, LA.restaurantId));
     await callerOn(appDb, LA, 'owner').vat.markRequested({
@@ -319,7 +323,10 @@ describe('INV-00 · invoices.list places, open gaps and allocationMissing', () =
     consolidated: every('wait'),
     unrouted: every('r-manager'),
     unitZero: every('r-manager'),
+    carrier: every('ok'),
   };
+  /** The rows with no place: a page included in another invoice carries no money of its own. */
+  const UNPLACED = new Set(['includedPage']);
   const nameOf = (x: string) => Object.entries(id).find(([, v]) => v === x)?.[0] ?? x;
   const sumAgorot = (xs: ReadonlyArray<AgorotByBasis>): AgorotByBasis =>
     xs.reduce((s, a) => ({ excl: s.excl + a.excl, incl: s.incl + a.incl, vat: s.vat + a.vat }), { excl: 0, incl: 0, vat: 0 });
@@ -329,9 +336,13 @@ describe('INV-00 · invoices.list places, open gaps and allocationMissing', () =
       const r = await callerOn(appDb, LA, role).invoices.list({});
       expect(r.rows.map((x) => x.id).sort(), role).toEqual(Object.values(id).sort());
       expect(r.places.map((p) => p.id), role).toEqual([...PLACE_IDS]);
-      expect(r.places.reduce((n, p) => n + p.count, 0), role).toBe(r.rows.length);
-      expect(r.places.reduce((n, p) => n + p.totalInclVatAgorot, 0), role).toBe(r.rows.reduce((n, x) => n + x.totalInclVatAgorot, 0));
-      for (const x of r.rows) expect(PLACE_IDS as readonly string[], `${role} ${nameOf(x.id)}`).toContain(x.place);
+      // The places partition the rows that carry money: every row but an included page.
+      const placed = r.rows.filter((x) => !UNPLACED.has(nameOf(x.id)));
+      expect(placed.length, role).toBe(r.rows.length - UNPLACED.size);
+      expect(r.places.reduce((n, p) => n + p.count, 0), role).toBe(placed.length);
+      expect(r.places.reduce((n, p) => n + p.totalInclVatAgorot, 0), role).toBe(placed.reduce((n, x) => n + x.totalInclVatAgorot, 0));
+      for (const x of placed) expect(PLACE_IDS as readonly string[], `${role} ${nameOf(x.id)}`).toContain(x.place);
+      for (const x of r.rows) if (UNPLACED.has(nameOf(x.id))) expect([nameOf(x.id), x.place], role).toEqual([nameOf(x.id), null]);
       const SEV = { block: 0, warn: 1, info: 2 } as const;
       for (const p of r.places) {
         const inPlace = r.rows.filter((x) => x.place === p.id);
@@ -389,7 +400,10 @@ describe('INV-00 · invoices.list places, open gaps and allocationMissing', () =
     for (const role of ROLES) {
       const { rows } = await callerOn(appDb, LA, role).invoices.list({});
       const got = Object.fromEntries(rows.map((x) => [nameOf(x.id), x.place]));
-      expect(got, role).toEqual(Object.fromEntries(Object.entries(PLACE).map(([k, v]) => [k, v[role]])));
+      expect(got, role).toEqual({
+        ...Object.fromEntries(Object.entries(PLACE).map(([k, v]) => [k, v[role]])),
+        ...Object.fromEntries([...UNPLACED].map((k) => [k, null])),
+      });
     }
     const { rows } = await callerOn(appDb, LA, 'owner').invoices.list({});
     const row = (name: string) => rows.find((x) => x.id === id[name])!;
@@ -434,8 +448,9 @@ describe('INV-00 · invoices.list places, open gaps and allocationMissing', () =
       expect(r.counts.allocationMissing, role).toBe(flagged.length);
       expect(await c.invoices.counts({}), role).toEqual(r.counts);
       expect(r.places.find((p) => p.id === 'alloc')!.count, role).toBe(2);
-      // `noAllocation` is unchanged: every invoice with no number and out of OCR, malformed or not required alike.
-      expect(r.counts.noAllocation, role).toBe(r.rows.filter((x) => !x.hasAllocation && x.state !== 'in_ocr').length);
+      // `noAllocation` is main's: every invoice with no number, out of OCR and not an included page,
+      // malformed or not required alike.
+      expect(r.counts.noAllocation, role).toBe(r.rows.filter((x) => !x.hasAllocation && x.state !== 'in_ocr' && x.state !== 'included').length);
     }
     const { rows, counts } = await callerOn(appDb, LA, 'owner').invoices.list({});
     const row = (name: string) => rows.find((x) => x.id === id[name])!;
@@ -550,6 +565,42 @@ describe('INV-00 · invoices.list places, open gaps and allocationMissing', () =
     }
   });
 
+  it('an included page (no match run): in the rows only with no tab; in no tab, count, total or place; holding and lastDecision null; never missing its number, even above the threshold', async () => {
+    for (const role of ROLES) {
+      const c = callerOn(appDb, LA, role);
+      const all = await c.invoices.list({});
+      const page = all.rows.find((x) => x.id === id.includedPage)!;
+      expect(page, role).toMatchObject({
+        state: 'included',
+        tab: 'included',
+        place: null,
+        holding: null,
+        lastDecision: null,
+        allocationRequired: true,
+        hasAllocation: false,
+        allocationMissing: false,
+        allocationRequestedAt: null,
+        pageQuestionOpen: false,
+      });
+      for (const tab of REGISTER_TABS) expect((await c.invoices.list({ tab })).rows.map((x) => x.id), `${role} ${tab}`).not.toContain(id.includedPage);
+      // Never summed, never counted: the totals, the places and the five state tabs leave it out.
+      const money = all.rows.filter((x) => x.id !== id.includedPage);
+      expect(all.totals, role).toEqual({
+        totalInclVatAgorot: money.reduce((n, x) => n + x.totalInclVatAgorot, 0),
+        gapAgorot: money.reduce((n, x) => n + x.gapAgorot, 0),
+      });
+      expect(all.places.reduce((n, p) => n + p.count, 0), role).toBe(money.length);
+      expect(all.counts.review + all.counts.awaiting + all.counts.matched + all.counts.held + all.counts.paid, role).toBe(money.length);
+      expect(all.counts.noAllocation, role).toBe(money.filter((x) => !x.hasAllocation && x.state !== 'in_ocr').length);
+      // Its own detail: never missing a number; the carrier named, with its number.
+      const d = await c.invoices.detail({ invoiceId: id.includedPage! });
+      expect([d.allocation?.missing, d.allocation?.vatAtRiskAgorot, d.includedIn], role).toEqual([false, null, { invoiceId: id.carrier, number: 'REG-carrier' }]);
+      expect(d.payment, role).toEqual({ status: 'held', reasons: ['included_in'], onlyOpenGap: false });
+      // The carrier is an ordinary invoice of the month, in its place.
+      expect(all.rows.find((x) => x.id === id.carrier)!.place, role).toBe('ok');
+    }
+  });
+
   it('a tab filters the rows, never the places, the open gaps or the counts', async () => {
     const c = callerOn(appDb, LA, 'manager');
     const all = await c.invoices.list({});
@@ -559,7 +610,7 @@ describe('INV-00 · invoices.list places, open gaps and allocationMissing', () =
       expect(r.open, tab).toEqual(all.open);
       expect(r.counts, tab).toEqual(all.counts);
       expect(r.rows.map((x) => x.id), tab).toEqual(
-        all.rows.filter((x) => (tab === 'noAllocation' ? !x.hasAllocation && x.state !== 'in_ocr' : x.tab === tab)).map((x) => x.id),
+        all.rows.filter((x) => (tab === 'noAllocation' ? !x.hasAllocation && x.state !== 'in_ocr' && x.state !== 'included' : x.tab === tab)).map((x) => x.id),
       );
       // Each visible row is the same row as in the whole month.
       for (const x of r.rows) expect(x, `${tab} ${nameOf(x.id)}`).toEqual(all.rows.find((y) => y.id === x.id));

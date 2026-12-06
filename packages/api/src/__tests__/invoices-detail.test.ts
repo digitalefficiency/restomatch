@@ -258,8 +258,10 @@ describe('INV-00 · invoices.holding and the new fields of invoices.detail', () 
       const out = await c.invoices.holding({ invoiceIds: ask });
       expect(out.map((e) => nameOf(e.invoiceId))).toEqual(['escalated', 'seeded', 'consolidated', 'old', 'clean']);
       for (const e of out) {
-        expect(Object.keys(e).sort(), nameOf(e.invoiceId)).toEqual(['consolidated', 'holding', 'invoiceId', 'lastDecision', 'timeZone']);
+        expect(Object.keys(e).sort(), nameOf(e.invoiceId)).toEqual(['consolidated', 'holding', 'invoiceId', 'lastDecision', 'pageQuestionOpen', 'timeZone']);
         expect(e.timeZone).toBe(zone);
+        // No page of these invoices waits in the inbox (invoice-payment.test.ts holds the cases that do).
+        expect(e.pageQuestionOpen, nameOf(e.invoiceId)).toBe(false);
         expect(e.consolidated, nameOf(e.invoiceId)).toBe(e.invoiceId === id.consolidated);
       }
       const of = (name: string) => out.find((e) => e.invoiceId === id[name])!;
@@ -427,12 +429,14 @@ describe('INV-00 · invoices.holding and the new fields of invoices.detail', () 
     it('the receiver: every new field is null, and so is each finding\'s routing, routed, reason, since, passedOn, decision and basis', async () => {
       const owner = callerOn(appDb, HA, 'owner');
       const receiver = callerOn(appDb, HA, 'receiver');
-      const NEW_FIELDS = ['holding', 'lastDecision', 'queueOpenCount', 'payment', 'allocation', 'payBy', 'orderSentAt', 'timeZone'] as const;
+      const NEW_FIELDS = ['holding', 'lastDecision', 'queueOpenCount', 'payment', 'allocation', 'payBy', 'orderSentAt', 'timeZone', 'pageQuestionOpen'] as const;
       const FINDING_FIELDS = ['routing', 'routed', 'reason', 'since', 'passedOn', 'decision', 'basis'] as const;
       const filled = new Set<string>();
       for (const x of Object.values(id)) {
         const d = await receiver.invoices.detail({ invoiceId: x });
         for (const k of NEW_FIELDS) expect(d[k], `${nameOf(x)}.${k}`).toBeNull();
+        // `includedIn` too (filled only for an included page: invoice-payment and invoices-register hold those).
+        expect(d.includedIn, `${nameOf(x)}.includedIn`).toBeNull();
         for (const f of findingsOf(d)) {
           const fx = f as unknown as Record<string, unknown>;
           for (const k of FINDING_FIELDS) expect(fx[k], `${nameOf(x)} finding ${f.id}.${k}`).toBeNull();
