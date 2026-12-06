@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
+import { decode, encode } from 'next-auth/jwt';
 
 /**
  * W3-03b · the app-wide PWA, without the receiving pages (released later):
@@ -232,5 +233,86 @@ test("the previous user's board never shows offline: lapsed login, no login stam
     // Back on a page the workers do not answer (settings), ready for the next case.
     await page.goto('/dashboard/settings/notifications');
   }
+  await cleanUp(page);
+});
+
+test('a signed-in /login visit never pushes the offline-board gate past the real login end', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/dashboard/settings/notifications');
+  const onDashboard = await loginStamp(page);
+  // The signed-in "continue / switch user" screen mounts the session guard too.
+  await page.goto('/login');
+  await expect(page.locator('form[data-rm-logout]')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const afterLogin = await loginStamp(page);
+  expect(afterLogin.userId).toBe(onDashboard.userId);
+  // Same login, same end: never "now + 24 h".
+  expect(afterLogin.exp).toBe(onDashboard.exp);
+});
+
+test('a lapsed session that keeps its cookie lands on the signed-out sign-in screen, which drops its board', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await page.goto('/dashboard/settings/notifications');
+  await registerBoth(page);
+  const me = await loginStamp(page);
+  await putBoard(page, me.userId);
+  // A real lapse keeps the cookie: the same token, signed in 25 h ago without "remember me".
+  // The jwt callback empties it, and Auth.js answers {"user":{},"expires":…}, not null.
+  const saved = await context.cookies();
+  const base = test.info().project.use.baseURL!;
+  const name = 'authjs.session-token';
+  const current = saved.find((c) => c.name === name);
+  expect(current, 'the receiver session cookie').toBeTruthy();
+  const secret = process.env.AUTH_SECRET ?? 'e2e-only-secret-32-characters-long!!';
+  const token = await decode({ token: current!.value, secret, salt: name });
+  expect(token?.userId ?? token?.sub).toBeTruthy();
+  const lapsed = await encode({ token: { ...token, loginAt: Date.now() - 25 * 3600_000, rememberMe: false }, secret, salt: name });
+  await context.addCookies([{ name, value: lapsed, url: base, httpOnly: true, sameSite: 'Lax' }]);
+  try {
+    const answer = await (await page.request.get('/api/auth/session')).json();
+    expect(answer?.user?.id ?? null).toBeNull(); // signed out per the server, cookie still there
+    await page.goto('/login');
+    await expect(page.locator('#password')).toBeVisible(); // the signed-out screen
+    await expect
+      .poll(() => page.evaluate(async () => ({
+        snapshot: (await caches.keys()).includes('rm-receiver-snapshot-v1'),
+        stamp: Boolean(await caches.match('/__share/owner', { cacheName: 'rm-share-v1' })),
+      })), { timeout: 30_000 })
+      .toEqual({ snapshot: false, stamp: false });
+    await context.setOffline(true);
+    try {
+      await page.goto('/dashboard?source=pwa');
+      await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' })).toBeVisible();
+      await expect(page.locator('a.retry')).toHaveAttribute('href', '/dashboard?source=pwa');
+      await page.goto('/dashboard/receiving?source=pwa');
+      await expect(page.getByRole('heading', { name: 'לוח הקבלה (שמור)' })).toHaveCount(0);
+    } finally {
+      await context.setOffline(false);
+    }
+  } finally {
+    await context.clearCookies();
+    await context.addCookies(saved);
+  }
+  await page.goto('/dashboard/settings/notifications');
+  await cleanUp(page);
+});
+
+test("a live session's server answer carries a user id, so the signed-out purge keeps its board", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/dashboard/settings/notifications');
+  await registerBoth(page);
+  const me = await loginStamp(page);
+  await putBoard(page, me.userId);
+  // The signed-out purge asks the server; for a live session the answer has a user id (purgeSnapshotIfSignedOut keeps).
+  const purged = await page.evaluate(async () => {
+    const res = await fetch('/api/auth/session', { cache: 'no-store' });
+    const body = await res.json();
+    return !(body && body.user && typeof body.user.id === 'string' && body.user.id);
+  });
+  expect(purged).toBe(false);
+  await page.goto('/dashboard/settings/notifications');
+  expect(
+    await page.evaluate(async () => (await caches.keys()).includes('rm-receiver-snapshot-v1')),
+  ).toBe(true);
   await cleanUp(page);
 });

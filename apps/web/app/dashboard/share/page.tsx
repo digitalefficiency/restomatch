@@ -30,6 +30,7 @@ export default async function SharePage({
       canReceive={role === 'owner' || role === 'manager' || role === 'receiver'}
       userId={session?.user?.id ?? null}
       sessionExpires={session?.loginEndsAt ?? null}
+      loginKey={session?.loginKey ?? null}
     />
   );
 }
