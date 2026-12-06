@@ -46,7 +46,7 @@ export interface SlipLine {
   invoicePrice: number | null;
   /** Engine ₪ for this line; null = no engine discrepancy → quantities only. */
   amountIls: number | null;
-  /** G-14 Q1: the part of amountIls nobody decided yet (null = none) — "לבירור", never asked. */
+  /** G-14 Q1: the part of amountIls nobody decided yet (null = none) — "טרם הוחלט", never asked. */
   toDecideIls: number | null;
 }
 
