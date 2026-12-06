@@ -133,6 +133,7 @@ export {
   buildRules,
   DEFAULT_RULES,
   DEFAULT_APPROVAL_THRESHOLDS,
+  DEFAULT_PAY_APPROVAL_THRESHOLDS,
   resolveApprovalThresholds,
   decisionMessage,
   type ApprovalContext,
