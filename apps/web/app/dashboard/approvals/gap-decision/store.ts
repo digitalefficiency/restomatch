@@ -231,6 +231,10 @@ export function createGapStore(opts: GapStoreOptions = {}): GapStore {
   let nextAsker: MountRef | null = null;
   let toastClock: { sentAt: number; clock: UndoClock } | null = null;
   let pruneQueued = false;
+  /** Gaps whose undo failed without a server answer: whether they are decided is not known, so the next row the host
+   *  hands for one is taken whatever its facts (a decided gap stays hidden otherwise, even when its reopen went
+   *  through). */
+  const uncertain = new Set<string>();
 
   /** The newest live view of `key`. */
   const newest = (key: string): MountRef | null => {
@@ -270,16 +274,28 @@ export function createGapStore(opts: GapStoreOptions = {}): GapStore {
     });
   }
 
-  /** Arms (or disarms) the self-expiry of the live undo: at its cap, or a failed undo after its text time. */
+  /** The view of no gap that presents the message: the newest inside an open modal, else the newest. */
+  function presenterOf(): MountRef | null {
+    const none = views.get('') ?? [];
+    for (let i = none.length - 1; i >= 0; i--) if (modal.has(none[i]!)) return none[i]!;
+    return none[none.length - 1] ?? null;
+  }
+
+  /**
+   * Arms (or disarms) the self-expiry of the live undo: a little after its cap; a failed undo after its text time,
+   * but only while no view presents it — a toast ends the text it shows, counted from its own mount, and a toast
+   * mounted again during the text (the dialog opened or closed) must not be cut short by the store.
+   */
   function watchUndo(): void {
     if (!selfExpiry) return;
     const u = base.getState().undo;
-    const key = u ? `${u.sentAt}${u.failed ? ':failed' : ''}` : null;
+    const shown = u?.failed === true && presenterOf() != null;
+    const key = u ? `${u.sentAt}${u.failed ? (shown ? ':failed:shown' : ':failed') : ''}` : null;
     if (key === timedFor) return;
     if (expiryTimer) clearTimeout(expiryTimer);
     expiryTimer = null;
     timedFor = key;
-    if (u == null || typeof setTimeout === 'undefined') return;
+    if (u == null || shown || typeof setTimeout === 'undefined') return;
     const sentAt = u.sentAt;
     const wait = u.failed ? UNDO_FAILED_MS + SELF_EXPIRY_GRACE_MS : Math.max(0, u.capAt + SELF_EXPIRY_GRACE_MS - Date.now());
     expiryTimer = setTimeout(() => {
@@ -324,6 +340,7 @@ export function createGapStore(opts: GapStoreOptions = {}): GapStore {
   }
 
   function changed(): void {
+    watchUndo(); // the presenter may have changed: a failed undo's text is the store's to end only when none shows it
     for (const l of [...registry]) l();
   }
 
@@ -342,6 +359,7 @@ export function createGapStore(opts: GapStoreOptions = {}): GapStore {
       const before = base.getState();
       base.dispatch(action);
       const after = base.getState();
+      if (action.type === 'undo/fail' && action.unknown) for (const id of before.undo?.ids ?? []) uncertain.add(id);
       watchUndo();
       announceAsking(before.asking, after.asking, action);
       announceSheet(before.escalateFor, after.escalateFor, action);
@@ -376,19 +394,20 @@ export function createGapStore(opts: GapStoreOptions = {}): GapStore {
       return (gapId == null ? null : newest(gapId)) ?? store.presenter();
     },
     mounted,
-    presenter() {
-      const none = views.get('') ?? [];
-      for (let i = none.length - 1; i >= 0; i--) if (modal.has(none[i]!)) return none[i]!;
-      return none[none.length - 1] ?? null;
-    },
+    presenter: presenterOf,
     noteAsker(ref) {
       nextAsker = ref;
     },
     put(row) {
-      const held = base.getState().items.find((x) => x.id === row.id);
+      const s = base.getState();
+      const held = s.items.find((x) => x.id === row.id);
       // What the host handed last; a row that reached the store another way counts as handed as it is held.
       const last = handed.get(row.id) ?? held;
-      if (held && last && sameDecisionFacts(last, row)) {
+      // After an undo whose answer was lost, the host's next row is taken whatever its facts (once its decision has
+      // settled: a done mark is never released).
+      const unsure = uncertain.has(row.id) && !s.done.has(row.id);
+      if (unsure) uncertain.delete(row.id);
+      if (!unsure && held && last && sameDecisionFacts(last, row)) {
         // Nothing new about the decision. A held row no refusal patched takes the host's row when another of its
         // fields changed — never for a mere copy, so a host that hands a fresh object on every render never loops.
         if (held === last && !sameRowContent(held, row)) {

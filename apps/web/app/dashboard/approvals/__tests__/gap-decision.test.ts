@@ -1134,6 +1134,62 @@ describe('onSheet: the pass-on sheet opened (to the view that pressed) and close
   });
 });
 
+describe('a failed undo\'s text is the toast\'s to end while one shows it', () => {
+  it('with a view presenting, the store never cuts it short (a toast mounted again counts from its own mount); without one, it ends it', async () => {
+    vi.useFakeTimers({ now: new Date('2026-10-25T10:00:00.000Z') });
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const v = view(store, BASE.id);
+    const msg = view(store, null);
+    store.put(BASE);
+    gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+    await vi.advanceTimersByTimeAsync(0);
+    h.answer = () => Promise.reject(Object.assign(new Error('forbidden'), { data: { code: 'FORBIDDEN' } }));
+    messageIntentsFor(deps, msg.ref, store.getState().undo!.sentAt).undoLast('pointer');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().undo?.failed).toBe(true);
+    await vi.advanceTimersByTimeAsync(UNDO_FAILED_MS + SELF_EXPIRY_GRACE_MS + 1_000);
+    expect(store.getState().undo?.failed).toBe(true); // shown: the toast ends it, not the store
+    msg.unmount(); // no view presents it any more
+    await vi.advanceTimersByTimeAsync(UNDO_FAILED_MS);
+    expect(store.getState().undo).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(SELF_EXPIRY_GRACE_MS + 1);
+    expect(store.getState().undo).toBeNull();
+    v.unmount();
+  });
+});
+
+describe('an undo whose answer was lost: whether the gap is decided is not known', () => {
+  it('after a network failure the host\'s next row is taken whatever its facts; after a server refusal the gap stays decided', async () => {
+    for (const [why, error, shows] of [
+      ['network', new Error('fetch failed'), 'open'],
+      ['refused', Object.assign(new Error('forbidden'), { data: { code: 'FORBIDDEN' } }), null],
+    ] as const) {
+      const store = createGapStore({ selfExpiry: false });
+      const { deps } = gapDeps(store);
+      const v = view(store, BASE.id);
+      const msg = view(store, null);
+      store.put(BASE);
+      h.answer = () => Promise.resolve({});
+      gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+      await flush();
+      const sentAt = store.getState().undo!.sentAt;
+      h.answer = () => Promise.reject(error);
+      messageIntentsFor(deps, msg.ref, sentAt).undoLast('pointer');
+      await flush();
+      expect(store.getState().undo?.failed, why).toBe(true);
+      store.put({ ...BASE }); // while the failed text shows the gap is still done: nothing released yet
+      expect(store.getState().done.has(BASE.id), why).toBe(true);
+      messageIntentsFor(deps, msg.ref, sentAt).expireUndo({ hadFocus: false });
+      expect(store.getState().hidden.has(BASE.id), why).toBe(true);
+      store.put({ ...BASE }); // the host reads the server again: the gap is open with the same facts
+      expect(gapViewOfFn(store.getState(), BASE, 'owner').state, why).toBe(shows);
+      v.unmount();
+      msg.unmount();
+    }
+  });
+});
+
 describe('a failed undo ends by itself when no message ends it', () => {
   it('after its text time and the grace; its gap stays decided', async () => {
     vi.useFakeTimers({ now: new Date('2026-10-25T10:00:00.000Z') });
@@ -1218,7 +1274,8 @@ describe('GapReasons: controlled only with a draft intent', () => {
     const controlled = render(el(GapReasons, { d: { ...shown, ...intents }, layout: 'card', singleKeys: false }));
     expect(controlled).toContain('נוסח חופשי</textarea>');
     expect(controlled).toContain('aria-pressed="true"');
-    const { draftReasons: _none, ...deskLike } = intents;
+    const deskLike = { ...intents };
+    delete deskLike.draftReasons;
     const own = render(el(GapReasons, { d: { ...shown, ...deskLike }, layout: 'card', singleKeys: false }));
     expect(own).not.toContain('<textarea');
     expect(own).toContain('aria-pressed="false"');
@@ -1227,6 +1284,25 @@ describe('GapReasons: controlled only with a draft intent', () => {
 });
 
 describe('the toast\'s clock continues from the view before it', () => {
+  it('through useGapMessage: the clock the store keeps for the live undo reaches the toast', async () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const v = view(store, BASE.id);
+    store.put(BASE);
+    gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+    await flush();
+    const u = store.getState().undo!;
+    store.noteUndoClock(u.sentAt, { endsAt: 0, capAt: u.capAt, paused: true, remaining: 4_000, visibleMs: UNDO_VISIBLE_MS });
+    function Message() {
+      const m = useGapMessage({ viewerRole: 'owner', store });
+      return el(GapUndoMessage, { m });
+    }
+    const html = render(el(Message));
+    expect(html).toContain('data-undo-state="running"');
+    expect(html).toContain('data-undo-left-ms="4000"');
+    v.unmount();
+  });
+
   it('GapUndoMessage hands the kept clock to the toast: a paused clock resumes with its time left, not a fresh 10 s', async () => {
     const store = createGapStore();
     const { deps } = gapDeps(store);

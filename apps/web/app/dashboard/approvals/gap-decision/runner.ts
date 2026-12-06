@@ -187,8 +187,10 @@ export function runUndo(deps: DecisionDeps, how: How, hooks: UndoHooks = {}): 's
       store.dispatch({ type: 'undo/ok', ids: u.ids, sentAt: u.sentAt, how });
       hooks.onUndone?.({ ids: u.ids, how });
     },
-    () => {
-      store.dispatch({ type: 'undo/fail', sentAt: u.sentAt, text: t('undo.failed') });
+    (err: unknown) => {
+      // No server code (a refusal carries one): the reopen may have gone through, the answer was lost.
+      const unknown = (err as { data?: { code?: unknown } } | null)?.data?.code == null;
+      store.dispatch({ type: 'undo/fail', sentAt: u.sentAt, text: t('undo.failed'), unknown });
       hooks.onUndoFailed?.();
     },
   );

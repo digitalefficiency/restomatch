@@ -123,7 +123,9 @@ export type DeskAction =
   | { type: 'batch/fail'; ids: string[]; origin: BatchOrigin; note: string }
   | { type: 'undo/start'; sentAt: number }
   | { type: 'undo/ok'; ids: string[]; sentAt: number; how: How }
-  | { type: 'undo/fail'; sentAt: number; text: string }
+  /** `unknown` (INV-04, optional, the reducer ignores it): the reopen failed without a server answer (the network), so
+   *  whether it went through is not known. */
+  | { type: 'undo/fail'; sentAt: number; text: string; unknown?: boolean }
   | { type: 'undo/expire'; sentAt?: number }
   | { type: 'summary/set'; summary: QueueSummary }
   | { type: 'rows/append'; rows: QueueItem[]; hasMore: boolean }
