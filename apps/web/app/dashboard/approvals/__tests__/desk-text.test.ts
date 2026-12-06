@@ -15,7 +15,10 @@ import {
   headLines,
   ilsText,
   itemName,
-  nextLineText,
+  hintText,
+  keysAllowed,
+  keysSrText,
+  mayDecideCount,
   qtyText,
   rowSub,
   rowTitle,
@@ -239,20 +242,33 @@ describe('costText: the reasons row cost line, every form', () => {
   });
 });
 
-describe('nextLineText: what comes after this decision', () => {
-  it('desk: 4/3/2/1 open gaps', () => {
-    expect(plain(nextLineText(he, 4, 'desk'))).toBe('אחרי ההחלטה עוברים לבא בתור, נשארו עוד 3');
-    expect(plain(nextLineText(he, 3, 'desk'))).toBe('אחרי ההחלטה עוברים לבא בתור, נשארו עוד 2');
-    expect(plain(nextLineText(he, 2, 'desk'))).toBe('אחרי ההחלטה עוברים לבא בתור, נשאר עוד פער אחד');
-    expect(plain(nextLineText(he, 1, 'desk'))).toBe('זה הפער האחרון');
-    expect(plain(nextLineText(he, 0, 'desk'))).toBe('זה הפער האחרון');
-    expect(nextLineText(en, 4, 'desk')).toBe('After you decide, the next gap comes up, 3 left');
+describe('INV-04 slice 10 · hintText: what is left for the viewer after this gap (SPEC §5.3)', () => {
+  const routing = (role: 'owner' | 'manager' | 'bookkeeper', count: number, canAct: boolean) => ({
+    role,
+    count,
+    unroutedCount: 0,
+    openAgorot: { excl: 0, incl: 0, vat: 0 },
+    mine: false,
+    canAct,
   });
-  it('landing: the gaps left on this invoice', () => {
-    expect(plain(nextLineText(he, 3, 'single'))).toBe('אחרי ההחלטה נשארו עוד 2 פערים בחשבונית');
-    expect(plain(nextLineText(he, 2, 'single'))).toBe('אחרי ההחלטה נשאר עוד פער אחד בחשבונית');
-    expect(plain(nextLineText(he, 1, 'single'))).toBe('זה הפער האחרון בחשבונית');
-    expect(nextLineText(en, 1, 'single')).toBe('This is the last gap on this invoice');
+  const own = { waitingOn: 'owner' as const, canAct: true };
+
+  it('the server\'s count over the routings the viewer may decide, less this gap: never the loaded rows', () => {
+    const owner = { byRouting: [routing('owner', 3, true), routing('manager', 2, true)] };
+    expect(plain(hintText(he, owner, own, 'owner'))).toBe('אחריו נשארים עוד 4 פערים');
+    const manager = { byRouting: [routing('manager', 2, true), routing('owner', 3, false)] };
+    expect(plain(hintText(he, manager, { waitingOn: 'manager', canAct: true }, 'manager'))).toBe('אחריו נשאר עוד פער אחד');
+    expect(mayDecideCount(manager)).toBe(2);
+  });
+
+  it('nothing left: "הפער האחרון שמחכה לכם" on the viewer\'s own gap, else "הפער האחרון שנשאר פתוח"; never "זה הפער האחרון"', () => {
+    const last = { byRouting: [routing('owner', 1, true), routing('bookkeeper', 4, false)] };
+    expect(plain(hintText(he, last, own, 'owner'))).toBe('הפער האחרון שמחכה לכם');
+    const ownersLast = { byRouting: [routing('manager', 1, true)] };
+    expect(plain(hintText(he, ownersLast, { waitingOn: 'manager', canAct: true }, 'owner'))).toBe('הפער האחרון שנשאר פתוח');
+    expect(plain(hintText(he, last, own, 'owner'))).not.toContain('זה הפער האחרון');
+    expect(hintText(en, { byRouting: [routing('owner', 3, true)] }, own, 'owner')).toBe('After it, 2 more gaps are left');
+    expect(hintText(en, last, own, 'owner')).toBe('The last gap waiting for you');
   });
 });
 
@@ -443,5 +459,44 @@ describe('units and quantities', () => {
     expect(qtyText('he', 95000n, 'ק״ג')).toBe('9.5 ק״ג');
     expect(qtyText('en', 12340n, 'ק״ג')).toBe('1.234 kg');
     expect(qtyText('he', 20000n, null)).toBe('2');
+  });
+});
+
+describe('INV-04 slice 10 · keysAllowed and keysSrText: only what the current row allows (SPEC §5.2)', () => {
+  const gap = (o: Partial<QueueItem>) => ({ ...BASE, ...o }) as QueueItem;
+  const undo = { text: 'x', sentAt: 1, capAt: 13_000, instant: true, failed: false, busy: false, ids: ['x'], bulk: false };
+  const c = (current: QueueItem | null, o: { state?: 'open' | 'done' | 'elsewhere'; undo?: typeof undo | null } = {}) => ({
+    current,
+    currentState: current ? (o.state ?? 'open') : null,
+    undo: o.undo ?? null,
+  });
+
+  it('the owner on a claim gap: 1 and 2; never 3; Z only while an undo is live, never after it failed', () => {
+    const own = gap({ requiredRole: 'owner', waitingOn: 'owner', canAct: true });
+    expect(keysAllowed(c(own), 'owner')).toEqual({ decide: 'claimPay', escalate: false, undo: false });
+    expect(keysAllowed(c(own, { undo }), 'owner').undo).toBe(true);
+    expect(keysAllowed(c(own, { undo: { ...undo, failed: true } }), 'owner').undo).toBe(false);
+  });
+
+  it('the manager: 3 on its own gap (where canEscalate allows it), nothing to decide on the owner\'s; a page question stops 1 and 2, not 3', () => {
+    const mine = gap({ requiredRole: 'manager', waitingOn: 'manager', canAct: true });
+    expect(keysAllowed(c(mine), 'manager')).toEqual({ decide: 'claimPay', escalate: true, undo: false });
+    const owners = gap({ requiredRole: 'owner', waitingOn: 'owner', canAct: false });
+    expect(keysAllowed(c(owners), 'manager')).toEqual({ decide: null, escalate: false, undo: false });
+    const held = gap({ requiredRole: 'manager', waitingOn: 'manager', canAct: true, pageQuestion: true, invoiceId: 'inv' });
+    expect(keysAllowed(c(held), 'manager')).toEqual({ decide: null, escalate: true, undo: false });
+    expect(keysAllowed(c(null), 'manager')).toEqual({ decide: null, escalate: false, undo: false });
+    expect(keysAllowed(c(mine, { state: 'elsewhere' }), 'manager').decide).toBeNull();
+  });
+
+  it('the sentence says the same keys, in order', () => {
+    expect(plain(keysSrText(he, 'he', { decide: 'claimPay', escalate: true, undo: true }))).toBe(
+      'מקשי J ו־K למעבר, 1 לבקשת זיכוי, 2 לתשלום כפי שחויב, 3 להעברה לבעלים, Z לביטול',
+    );
+    expect(plain(keysSrText(he, 'he', { decide: null, escalate: false, undo: false }))).toBe('מקשי J ו־K למעבר');
+    expect(plain(keysSrText(he, 'he', { decide: 'duplicate', escalate: false, undo: false }))).toBe(
+      'מקשי J ו־K למעבר, 1 לעצירת התשלום על העותק, 2 לתשלום',
+    );
+    expect(keysSrText(en, 'en', { decide: 'link', escalate: false, undo: true })).toBe('J and K move, 1 links it to an order, Z undoes');
   });
 });

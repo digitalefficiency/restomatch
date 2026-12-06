@@ -508,3 +508,23 @@ describe('INV-04 slice 3: a decision key on a gap the viewer may not decide says
     expect(e.preventDefault).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('INV-04 slice 10 · Home / End / PageUp / PageDown in the rows', () => {
+  it('jump from the focused row, the default prevented; with single keys off too; nothing from the evidence', () => {
+    const dom = deskDom();
+    const jump = vi.fn();
+    const c = controller({ jump });
+    const home = keydown('Home', dom.B.cell, dom.rows);
+    rowsKeyDown(home, c, DESK);
+    expect(jump).toHaveBeenCalledWith('first', 'B');
+    expect(home.preventDefault).toHaveBeenCalled();
+    store.singleKeys = false;
+    rowsKeyDown(keydown('PageDown', dom.A.cell, dom.rows), c, DESK);
+    expect(jump).toHaveBeenLastCalledWith('pageDown', 'A');
+    store.singleKeys = true;
+    rowsKeyDown(keydown('End', dom.A.cell, dom.rows, { ctrlKey: true }), c, DESK);
+    expect(jump).toHaveBeenCalledTimes(2);
+    evidenceKeyDown(keydown('Home', dom.heading, dom.evidence), c, DESK);
+    expect(jump).toHaveBeenCalledTimes(2);
+  });
+});

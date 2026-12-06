@@ -8,7 +8,7 @@ import { I18nProvider } from '@/lib/i18n/client';
 import { BILLED_OVER_RECEIVED } from '../desk-facts';
 import { EvidencePanel, blockText, type EvidencePanelProps } from '../evidence';
 import { DecisionBar, type DecisionBarProps, type DecisionBlockText } from '../decision-bar';
-import { NowProvider, QueueRow } from '../queue';
+import { KeysLegend, NowProvider, QueueRow } from '../queue';
 import { DecidedSection, decidedResultText } from '../decided';
 import { he as apHe } from '@/lib/i18n/messages/approvals/he';
 import { gapHe } from '@/lib/i18n/messages/invoices/gap';
@@ -579,10 +579,21 @@ describe('the evidence top line and body', () => {
     const others = { count: 3, amountIls: 120, byRole: [{ role: 'owner', count: 3, amountIls: 120 }] };
     const empty = byTestId(panel(ctl(null, { summary: { ...SUMMARY, others } })), 'approvals-empty');
     expect(empty).toContain('data-empty-kind="inbox-zero"');
+    // INV-04 slice 10: in calm grey, never the green of DS3's inbox zero.
+    expect(classOf(empty, 'data-testid="approvals-empty-mark"')).toContain('bg-surface-sunken');
+    expect(empty).not.toContain('bg-ok-subtle');
     expect(empty).not.toContain('data-filtered');
     expect(text(empty)).toContain('פערים חדשים יופיעו כאן.');
     expect(text(empty)).not.toContain('ממתינים'); // the "waiting for others" lines are gone
     expect(text(empty)).not.toContain('120');
+  });
+
+  it('INV-04 slice 10: "הכול מטופל" only when the server counts no open gap for anyone; else "אין פער שמחכה לכם."', () => {
+    const open = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 2, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: false, canAct: false }] };
+    const empty = byTestId(panel(ctl(null, { summary: open })), 'approvals-empty');
+    expect(text(empty)).not.toContain('הכול מטופל');
+    expect(text(outer(empty, 'role="heading"'))).toBe('אין פער שמחכה לכם.');
+    expect(text(empty)).not.toContain('פערים חדשים יופיעו כאן.');
   });
 
   it('INV-04 (SPEC §5.5): filtered, never "הכול מטופל": the filter\'s title, its note and the way out', () => {
@@ -736,8 +747,10 @@ describe('the decision bar variants', () => {
     expect(byTestId(html, 'decide-reject')).toContain('aria-keyshortcuts="2"');
     // the claim button's first <bdi> is the money (one text node: the W1-07 ₪ checks)
     expect(byTestId(html, 'decide-approve')).toMatch(/<bdi class="num whitespace-nowrap"[^>]*>[^<]*104\.80[^<]*<\/bdi>/);
-    expect(text(byTestId(html, 'desk-next-line'))).toBe('אחרי ההחלטה עוברים לבא בתור, נשארו עוד 3');
     expect(byTestId(html, 'decide-escalate')).toBe(''); // the owner never escalates
+    // INV-04 slice 10: the hint counts what the viewer may decide (the server's byRouting), less this gap.
+    const four = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 4, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: true, canAct: true }] };
+    expect(text(byTestId(bar(ctl(BASE, { summary: four })), 'desk-next-line'))).toBe('אחריו נשארים עוד 3 פערים');
   });
 
   it('INV-04 slice 3, read-only: the sentence in place of every button, no pass-on, no hint (SPEC §2.7)', () => {
@@ -931,7 +944,9 @@ describe('the decision bar variants', () => {
     }
     const body = byTestId(panel(ctl(BASE), { mode: 'single' }), 'approval-evidence');
     expect(byTestId(body, 'match-table')).not.toContain('xl:');
-    expect(text(byTestId(bar(ctl(BASE), { mode: 'single' }), 'desk-next-line'))).toBe('אחרי ההחלטה נשארו עוד 3 פערים בחשבונית');
+    // INV-04 slice 10: the landing says what the desk says (it is narrowed to one invoice, and so are the counts).
+    const four = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 4, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: true, canAct: true }] };
+    expect(text(byTestId(bar(ctl(BASE, { summary: four }), { mode: 'single' }), 'desk-next-line'))).toBe('אחריו נשארים עוד 3 פערים');
   });
 
   it('notes: a status line for a changed amount (with its basis), an alert with retry for an error, never a red ₪', () => {
@@ -1203,5 +1218,18 @@ describe('INV-04 slice 7 · "הוחלט היום": its rows, a picked gap\'s gre
     expect(byTestId(html, 'decided-bar')).not.toBe('');
     // An open gap of the same kind keeps its warning tint (control).
     expect(panel(ctl(row({ id: 'open', severity: 'warn', invoiceLineId: 'line-1' })))).toContain('bg-warn-subtle');
+  });
+});
+
+// ── INV-04 slice 10 · the keys legend by the current row ──────────────────────────────────────────────────────────
+describe('INV-04 slice 10 · the keys legend draws only what the current row allows', () => {
+  const legend = (keys: { decide: 'claimPay' | 'duplicate' | 'review' | 'link' | null; escalate: boolean; undo: boolean }) =>
+    text(render(h(KeysLegend, { singleKeys: true, asking: false, keys, onOpenHelp: noop })));
+  it('J K always; 1 and 2 by the bar\'s kind; 3 "לבעלים" where allowed; Z only while an undo is live', () => {
+    expect(legend({ decide: null, escalate: false, undo: false })).toBe('JKמעבר');
+    expect(legend({ decide: 'claimPay', escalate: true, undo: true })).toBe('JKמעבר1בקשת זיכוי2כפי שחויב3לבעליםZביטול');
+    expect(legend({ decide: 'duplicate', escalate: false, undo: false })).toBe('JKמעבר1אל תשלמו2שלמו');
+    expect(legend({ decide: 'review', escalate: false, undo: false })).toBe('JKמעבר1סמנו כנבדק');
+    expect(legend({ decide: 'link', escalate: false, undo: false })).toBe('JKמעבר1שייכו להזמנה');
   });
 });

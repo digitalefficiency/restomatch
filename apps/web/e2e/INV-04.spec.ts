@@ -858,3 +858,76 @@ test.describe('A8 · the card "מי מחליט על מה"', () => {
   }
 });
 
+/* ───────────── A10 · Home / End / PageUp / PageDown; the legend by the current row (slice 10) ───────────── */
+
+test.describe('A10 · the keys of the list, and the legend by the current row', () => {
+  test('owner at ?invoice=A: End, Home, PageDown and PageUp walk A-O, A-M, A-K; the legend says what each row allows', async ({ page }) => {
+    await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AO}`);
+    const legend = page.getByTestId('desk-keys-legend');
+    const cell = (id: string) => page.locator(`[data-row-id="${id}"]`);
+    await cell(fx.gap.AO).focus();
+    await page.keyboard.press('End');
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AK);
+    await expect(cell(fx.gap.AK)).toBeFocused();
+    // The duplicate (bookkeeping's, the owner may decide): its own two keys; no 3 for the owner; no Z with no undo.
+    await expect(legend).toContainText(apHe.desk.legend.hold);
+    await expect(legend).toContainText(apHe.desk.legend.payDuplicate);
+    await expect(legend).not.toContainText(apHe.desk.legend.undo);
+    await page.keyboard.press('Home');
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+    await expect(legend).toContainText(apHe.desk.legend.claim);
+    await expect(legend).toContainText(apHe.desk.legend.pay);
+    await page.keyboard.press('PageDown');
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AK);
+    await page.keyboard.press('PageUp');
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+    // The rows' description says the same keys.
+    await expect(page.locator('#desk-keys-sr')).toHaveText(
+      plainText(`${apHe.desk.sr.keys.move}, ${apHe.desk.sr.keys.claimPay}`),
+    );
+  });
+
+  test('manager: 3 "לבעלים" on its own gap; on the owner\'s gap only J K', async ({ browser }) => {
+    const { ctx, page } = await pageAs(browser, 'manager');
+    try {
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AM}`);
+      const legend = page.getByTestId('desk-keys-legend');
+      await expect(legend).toContainText(gapHe.role.owner.to);
+      await page.locator(`[data-row-id="${fx.gap.AO}"]`).click();
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+      await expect(legend).not.toContainText(apHe.desk.legend.claim);
+      await expect(legend).not.toContainText(gapHe.role.owner.to);
+      await expect(legend).toContainText(apHe.desk.legend.move);
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+/* ───────────── A11 · the phone (slice 10) ───────────── */
+
+test.describe('A11 · 390 px: one gap at a time, the who line, the sentence, no horizontal scroll', () => {
+  test('manager at ?invoice=A&sel=A-O: the who line and the link (44 px), the read-only sentence in the bar, prev/next 44 px', async ({
+    browser,
+  }) => {
+    const { ctx, page } = await pageAs(browser, 'manager', PHONE);
+    try {
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AO}`);
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+      await expect(page.getByTestId('desk-who')).toBeVisible();
+      await expect(page.getByTestId('gap-readonly')).toBeVisible();
+      await expect(page.locator('[data-testid^="decide-"]:visible')).toHaveCount(0);
+      for (const id of ['desk-prev', 'desk-next', 'desk-who-decides']) {
+        const box = await page.getByTestId(id).boundingBox();
+        expect(box!.height, id).toBeGreaterThanOrEqual(44);
+      }
+      await expect(page.getByTestId('desk-position')).toContainText('מתוך');
+      const width = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(width).toBeLessThanOrEqual(PHONE.width);
+      expect(await axeSerious(page)).toEqual([]);
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+

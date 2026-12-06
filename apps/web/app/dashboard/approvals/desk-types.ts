@@ -164,6 +164,9 @@ export interface DeskController {
   /** INV-04 slice 3: a decision key on a gap the viewer may not decide says its sentence (the announcer) and nudges
    *  it. Optional for plain-object controllers; useDesk always sets it. */
   refuse?(): void;
+  /** INV-04 slice 10: Home / End / PageUp / PageDown from the rows: the first or last gap, three up or down, over every
+   *  group (`from`: the row that has focus). Optional for plain-object controllers; useDesk always sets it. */
+  jump?(to: 'first' | 'last' | 'pageUp' | 'pageDown', from?: string): void;
   consumeFocus(): void;
 }
 /** `wide` = useMediaQuery('(min-width: 1280px)', true), computed once in list.tsx: the controller clears the bulk

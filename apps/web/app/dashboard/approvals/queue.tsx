@@ -40,7 +40,7 @@ import { BatchBar } from '@/lib/components/table/BatchBar';
 import { DecidedSection } from './decided';
 import { batchBasisBlock, deltaAgorot, tierOf } from './desk-facts';
 import { serverOpenTotal } from './desk-groups';
-import { rowSub, rowTitle, sentenceCase } from './desk-text';
+import { keysAllowed, keysSrText, rowSub, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
 import type { DeskController, DeskGroupView, DeskMode, How, QueueItem, QueueRowView } from './desk-types';
 import { Template } from './rich-message';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
@@ -116,6 +116,7 @@ export function QueueColumn({
   singleKeys,
   wide,
   onRowsKeyDown,
+  viewerRole = null,
 }: {
   c: DeskController;
   mode: DeskMode;
@@ -123,9 +124,13 @@ export function QueueColumn({
   singleKeys: boolean;
   wide: boolean;
   onRowsKeyDown: React.KeyboardEventHandler<HTMLElement>;
+  /** INV-04 slice 10: the legend says what the current row allows (key 3 where `canEscalate` allows it). */
+  viewerRole?: string | null;
 }) {
   const t = useT(approvals);
+  const locale = useLocale();
   const today = useRenderNow();
+  const keys = keysAllowed(c, viewerRole);
   const desk = mode === 'desk';
   const undo = c.undo;
   const selection = c.selection;
@@ -135,7 +140,7 @@ export function QueueColumn({
         {t('desk.sr.queue')}
       </h2>
       <p id="desk-keys-sr" className="sr-only">
-        {t(singleKeys ? 'desk.sr.keysOn' : 'desk.sr.keysOff')}
+        {singleKeys ? keysSrText(t, locale, keys) : t('desk.sr.keysOff')}
       </p>
       <p id="desk-batch-block-sr" className="sr-only">
         {t('desk.batchBlock')}
@@ -207,9 +212,9 @@ export function QueueColumn({
           onExpire={(info) => c.expireUndo(info)}
         />
       ) : null}
-      {/* Nothing to decide and nothing to undo: no keys to teach (the calm empty state stays calm). */}
-      {desk && (c.live.length > 0 || c.undo != null) ? (
-        <KeysLegend singleKeys={singleKeys} asking={c.asking != null} onOpenHelp={() => c.setKeysOpen(true)} />
+      {/* Nothing to walk and nothing to undo: no keys to teach (the calm empty state stays calm). */}
+      {desk && (c.live.length > 0 || c.undo != null || (c.decidedGroup?.rows.length ?? 0) > 0) ? (
+        <KeysLegend singleKeys={singleKeys} asking={c.asking != null} keys={keys} onOpenHelp={() => c.setKeysOpen(true)} />
       ) : null}
     </section>
   );
@@ -500,6 +505,9 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
 
 /* ───────────────────────────── the keys legend ───────────────────────────── */
 
+/** DS3-04's legend (J K, 1, 2, Z) for a caller that hands no row facts. */
+const DS3_KEYS: KeysAllowed = { decide: 'claimPay', escalate: false, undo: true };
+
 /**
  * The keys legend at the queue's foot (§4.3; desk mode, from 1024 px as today's keys button, P11d). The caps and
  * words are `aria-hidden` (the grids are described by `#desk-keys-sr`); the help button sits outside that wrapper
@@ -508,13 +516,18 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
 export function KeysLegend({
   singleKeys,
   asking,
+  keys = DS3_KEYS,
   onOpenHelp,
 }: {
   singleKeys: boolean;
   asking: boolean;
+  /** INV-04 slice 10: what the current row allows (`keysAllowed`); DS3-04's full legend without it. */
+  keys?: KeysAllowed;
   onOpenHelp: () => void;
 }) {
   const t = useT(approvals);
+  const locale = useLocale();
+  const k = keys;
   return (
     <div
       data-testid="desk-keys-legend"
@@ -535,18 +548,35 @@ export function KeysLegend({
               <Kbd>K</Kbd>
               {t('desk.legend.move')}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <Kbd>1</Kbd>
-              {t('desk.legend.claim')}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Kbd>2</Kbd>
-              {t('desk.legend.pay')}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Kbd>Z</Kbd>
-              {t('desk.legend.undo')}
-            </span>
+            {k.decide === 'claimPay' || k.decide === 'duplicate' ? (
+              <>
+                <span className="inline-flex items-center gap-1">
+                  <Kbd>1</Kbd>
+                  {t(k.decide === 'duplicate' ? 'desk.legend.hold' : 'desk.legend.claim')}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Kbd>2</Kbd>
+                  {t(k.decide === 'duplicate' ? 'desk.legend.payDuplicate' : 'desk.legend.pay')}
+                </span>
+              </>
+            ) : k.decide === 'review' || k.decide === 'link' ? (
+              <span className="inline-flex items-center gap-1">
+                <Kbd>1</Kbd>
+                {t(k.decide === 'review' ? 'decision.reviewed' : 'decision.link')}
+              </span>
+            ) : null}
+            {k.escalate ? (
+              <span className="inline-flex items-center gap-1">
+                <Kbd>3</Kbd>
+                {roleWord('owner', 'to', locale)}
+              </span>
+            ) : null}
+            {k.undo ? (
+              <span className="inline-flex items-center gap-1">
+                <Kbd>Z</Kbd>
+                {t('desk.legend.undo')}
+              </span>
+            ) : null}
           </>
         )}
       </div>

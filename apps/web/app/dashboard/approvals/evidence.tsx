@@ -18,7 +18,7 @@ import { CalcCard, FactCard } from './calc-line';
 import { blockText } from './gap-decision/words';
 import { gapLine, gapOfQueueRow, mayDecideTooText, resultText, roleWord, waitDays, waitText } from '@/lib/invoices/words';
 import { ddmmyyyyHHmm } from '@/lib/invoices/state';
-import { gapRoleOf } from './desk-groups';
+import { gapRoleOf, serverOpenTotal } from './desk-groups';
 import { GapClaimNote } from './gap-decision/views';
 import { WhoDecidesLink } from './who-decides-card';
 import type { WhoDecidesData } from './who-decides';
@@ -189,6 +189,7 @@ export function EvidencePanel({
           // Clearing remounts the desk under its new filters, and the live undo would go with it: the way out shows once
           // the undo has ended.
           clearAction={c.undo ? null : clearAction}
+          openTotal={serverOpenTotal(c.summary)}
           mode={mode}
         />
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deskActionOf, deskKeyOf, isTypingTarget, moveIndex, type DeskActionOptions, type KeyLike } from '../keys';
+import { deskActionOf, deskJumpOf, deskKeyOf, isTypingTarget, moveIndex, type DeskActionOptions, type KeyLike } from '../keys';
 
 describe('desk keys bind by KeyboardEvent.code', () => {
   it('J/K work on a Hebrew layout (key = ח/ל, code = KeyJ/KeyK)', () => {
@@ -161,5 +161,24 @@ describe('deskActionOf (the approvals desk)', () => {
     expect(act({ code: 'KeyX', target: checkbox })).toBe('select');
     expect(act({ code: 'KeyJ', target: checkbox })).toBe('next');
     expect(act({ code: 'Digit1', target: target({ tagName: 'BUTTON' }) })).toBe('claim');
+  });
+});
+
+describe('INV-04 slice 10 · deskJumpOf: Home / End / PageUp / PageDown in the rows', () => {
+  const k = (code: string, o: Partial<KeyLike> = {}): KeyLike => ({ code, ...o });
+  it('by code, in the rows only', () => {
+    expect(deskJumpOf(k('Home'), { region: 'rows' })).toBe('first');
+    expect(deskJumpOf(k('End'), { region: 'rows' })).toBe('last');
+    expect(deskJumpOf(k('PageUp'), { region: 'rows' })).toBe('pageUp');
+    expect(deskJumpOf(k('PageDown'), { region: 'rows' })).toBe('pageDown');
+    expect(deskJumpOf(k('Home'), { region: 'evidence' })).toBeNull();
+    expect(deskJumpOf(k('KeyJ'), { region: 'rows' })).toBeNull();
+  });
+  it('never with a modifier, never while typing', () => {
+    for (const o of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }]) {
+      expect(deskJumpOf(k('End', o), { region: 'rows' })).toBeNull();
+    }
+    const input = { tagName: 'INPUT', type: 'text' } as unknown as EventTarget;
+    expect(deskJumpOf(k('Home', { target: input }), { region: 'rows' })).toBeNull();
   });
 });

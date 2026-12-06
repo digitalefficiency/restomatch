@@ -100,10 +100,12 @@ const KEY_LINES_ON = [
   'desk.keySelect',
   'desk.keyEvidence',
   'desk.keyEscalate',
+  'desk.keyJump',
+  'desk.keyPage',
   'desk.keyHelp',
 ] as const;
 /** Keys off: the other lines name keys that do nothing then (R20); arrows and Esc still work. */
-const KEY_LINES_OFF = ['desk.legend.keysOff', 'desk.keyEsc'] as const;
+const KEY_LINES_OFF = ['desk.legend.keysOff', 'desk.keyJump', 'desk.keyPage', 'desk.keyEsc'] as const;
 
 /**
  * "קיצורי מקלדת" (`?`, or the legend's keys button). What it lists follows the single-key preference as drawn

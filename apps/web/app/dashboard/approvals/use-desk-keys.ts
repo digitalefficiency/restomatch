@@ -1,6 +1,6 @@
 'use client';
 
-import { deskActionOf, type DeskAction, type KeyLike } from '@/lib/components/desk/keys';
+import { deskActionOf, type DeskAction, type KeyLike, deskJumpOf } from '@/lib/components/desk/keys';
 import { singleKeysEnabled } from '@/lib/prefs';
 import type { DeskController, DeskMode } from './desk-types';
 
@@ -83,6 +83,13 @@ export function rowsKeyDown(e: DeskKeyEvent, c: DeskController, o: DeskKeysOptio
     region: 'rows',
   });
   const id = rowIdOf(target);
+  // INV-04 slice 10: Home / End / PageUp / PageDown walk the rows, whatever the single-key preference.
+  const jump = deskJumpOf(e, { region: 'rows' });
+  if (jump && c.jump) {
+    c.jump(jump, id ?? undefined);
+    e.preventDefault();
+    return;
+  }
   const onCurrent = id != null && id === c.current?.id;
   // A decision key on a gap the viewer may not decide says why (the controller's announcer) and decides nothing.
   if (action != null && DECISION_KEYS.has(action) && onCurrent && readOnlyCurrent(c)) {

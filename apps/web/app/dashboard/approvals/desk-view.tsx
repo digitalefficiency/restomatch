@@ -171,7 +171,7 @@ export function DeskView({
         <p className="sr-only" role="status" aria-live="polite" data-testid="approvals-announcer">
           {c.announcement}
         </p>
-        <QueueColumn c={c} mode={mode} singleKeys={singleKeys} wide={wide} onRowsKeyDown={onRowsKeyDown} />
+        <QueueColumn c={c} mode={mode} singleKeys={singleKeys} wide={wide} onRowsKeyDown={onRowsKeyDown} viewerRole={viewerRole} />
         <EvidencePanel
           c={c}
           doc={doc}

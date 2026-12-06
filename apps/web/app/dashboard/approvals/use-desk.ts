@@ -38,7 +38,7 @@ import {
   type BatchOrigin,
   type DecisionError,
 } from './desk-state';
-import { announceDecided, announceDecidedNoNext, announceNoneMine, batchToastText, ilsText } from './desk-text';
+import { announceDecided, announceDecidedNoNext, announceNoneMine, batchToastText, ilsText, mayDecideCount } from './desk-text';
 import type {
   DecidedGroupView,
   DecidedList,
@@ -273,7 +273,8 @@ export function useDesk(input: DeskControllerInput): DeskController {
       const nextId = nextAfterDecision(st, viewerRole, [d.id]);
       const ctx: DecisionCtx = {
         next: nextId ? (st.items.find((x) => x.id === nextId) ?? null) : null,
-        countBefore: st.summary.count,
+        // INV-04 slice 10: the gaps the viewer may decide, as the bar's hint counts them.
+        countBefore: mayDecideCount(st.summary),
         advance: currentRef.current?.id === d.id,
         awaitingPage: nextId == null && st.hasMore,
         landedOn: nextId,
@@ -646,6 +647,34 @@ export function useDesk(input: DeskControllerInput): DeskController {
     nudgeReadOnly();
   }
 
+  /**
+   * INV-04 slice 10: Home / End / PageUp / PageDown (SPEC §5.2), over the rows J/K walk: the open rows in the desk's
+   * order, then "הוחלט היום". While the server holds more open gaps the decided rows wait behind them (as J/K): End is
+   * then the last loaded open row. Focus follows the row, as for J/K from the rows.
+   */
+  function jump(to: 'first' | 'last' | 'pageUp' | 'pageDown', from?: string): void {
+    const st = stateRef.current;
+    const open = orderedRows(st, viewerRole)
+      .filter((x) => isOpenRow(st, x.id))
+      .map((x) => x.id);
+    const decided = decidedIdsNow();
+    const fromId = from ?? pickedRef.current;
+    const fromDecided = fromId != null && decided.includes(fromId);
+    const seq = st.hasMore && !fromDecided ? open : [...open, ...decided];
+    if (seq.length === 0) return;
+    const at = fromId != null ? seq.indexOf(fromId) : -1;
+    const base = at >= 0 ? at : to === 'pageDown' ? -1 : seq.length;
+    const target =
+      to === 'first'
+        ? seq[0]
+        : to === 'last'
+          ? seq[seq.length - 1]
+          : seq[Math.max(0, Math.min(seq.length - 1, base + (to === 'pageDown' ? PAGE_STEP : -PAGE_STEP)))];
+    if (!target || target === pickedRef.current) return;
+    if (st.asking) dispatch({ type: 'ask/close' });
+    go(target, null, { to: 'row', id: target });
+  }
+
   /** Another loaded gap is still open (the others' gaps, which the viewer may only read, among them). */
   function othersOpen(decidedId: string): boolean {
     return liveRows(stateRef.current).some((x) => x.id !== decidedId);
@@ -883,6 +912,7 @@ export function useDesk(input: DeskControllerInput): DeskController {
     },
     focusHeading,
     refuse,
+    jump,
     consumeFocus: () => setFocus(null),
   };
 }
@@ -901,6 +931,9 @@ function passedOnFacts(d: QueueItem, viewerRole: string | null): QueueItem {
     passedOn: { byRole: gapRoleOf(viewerRole), at: now, waitedDays: null, carried: false },
   };
 }
+
+/** PageUp / PageDown step three gaps (the reference's own step). */
+const PAGE_STEP = 3;
 
 /** The pause between emptying the announcer and the sentence: long enough for a screen reader to hear a change. */
 const REANNOUNCE_MS = 60;

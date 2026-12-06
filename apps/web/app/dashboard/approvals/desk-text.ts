@@ -10,15 +10,17 @@ import type { Translator } from '@/lib/i18n/translate';
 import { translateUnit } from '@restomatch/translate/units';
 import {
   amountBasisOf,
+  barKindOf,
   costOf,
+  decisionBlockOf,
   deltaAgorot,
-  remainingAfter,
   toNumber4,
   type AmountBasis,
+  type BarKind,
 } from './desk-facts';
-import type { DeskMode, QueueItem, QueueSummary } from './desk-types';
-import { amountText, countInvoicesText, openAmountText, withWhom } from '@/lib/invoices/words';
-import { discrepancyLabel, displayName } from './vocab';
+import type { DeskController, QueueItem, QueueSummary } from './desk-types';
+import { amountText, countInvoicesText, openAmountText, roleWord, withWhom } from '@/lib/invoices/words';
+import { canEscalate, discrepancyLabel, displayName } from './vocab';
 
 type T = Translator<typeof approvalsHe>;
 type Locale = 'he' | 'en';
@@ -89,9 +91,60 @@ export function costText(t: T, locale: Locale, cost: ReturnType<typeof costOf>, 
   });
 }
 
-/** The bar's next line: what comes after this decision (desk) or what is left on this invoice (landing). */
-export function nextLineText(t: T, summaryCount: number, mode: DeskMode): string {
-  return t(mode === 'single' ? 'desk.next.landing' : 'desk.next.line', { count: remainingAfter(summaryCount) });
+/** INV-04 slice 10 · what the current row allows, for the keys legend and the screen reader's list name (SPEC §5.2). */
+export interface KeysAllowed {
+  /** 1 (and 2): the bar's kind, when the current gap is open, the viewer may decide it and no page question holds it. */
+  decide: BarKind | null;
+  /** 3, where `canEscalate` allows it (a page question does not stop a pass-on). */
+  escalate: boolean;
+  /** Z, while a decision can be taken back. */
+  undo: boolean;
+}
+
+/** The keys the current row allows: decided from the same facts the bar draws (`barKindOf`, `decisionBlockOf`). */
+export function keysAllowed(
+  c: Pick<DeskController, 'current' | 'currentState' | 'undo'>,
+  viewerRole: string | null,
+): KeysAllowed {
+  const g = c.current;
+  const canAct = g != null && c.currentState === 'open' && g.canAct !== false;
+  return {
+    decide: g && canAct && !decisionBlockOf(g) ? barKindOf(g) : null,
+    escalate: g != null && canAct && canEscalate(g.requiredRole, viewerRole),
+    undo: c.undo != null && !c.undo.failed,
+  };
+}
+
+/** The rows' accessible description (`#desk-keys-sr`): the same keys as the legend, in one sentence. */
+export function keysSrText(t: T, locale: Locale, k: KeysAllowed): string {
+  const parts = [t('desk.sr.keys.move')];
+  if (k.decide) parts.push(t(`desk.sr.keys.${k.decide}`));
+  if (k.escalate) parts.push(t('desk.sr.keys.escalate', { role: roleWord('owner', 'to', locale) }));
+  if (k.undo) parts.push(t('desk.sr.keys.undo'));
+  return parts.join(', ');
+}
+
+/** INV-04 slice 10: the gaps the viewer may decide, the server's count over the routings it may decide
+ *  (`queueSummary.byRouting`, `canAct`), never the loaded rows. Under `?invoice=` it is that invoice's. */
+export function mayDecideCount(summary: Pick<QueueSummary, 'byRouting'>): number {
+  return summary.byRouting.reduce((n, e) => n + (e.canAct ? e.count : 0), 0);
+}
+
+/**
+ * INV-04 slice 10 · the bar's hint (SPEC §5.3): what is left for the viewer after this gap. "אחריו נשארים עוד 2 פערים" /
+ * "אחריו נשאר עוד פער אחד"; nothing left: "הפער האחרון שמחכה לכם" on a gap that waits for the viewer, else "הפער האחרון
+ * שנשאר פתוח" (the owner on the manager's last gap). The landing says the same: it is narrowed to one invoice, and so is
+ * the count. Never "זה הפער האחרון" while others' gaps stay open.
+ */
+export function hintText(
+  t: T,
+  summary: Pick<QueueSummary, 'byRouting'>,
+  row: Pick<QueueItem, 'waitingOn' | 'canAct'>,
+  viewerRole: string | null,
+): string {
+  const left = Math.max(0, mayDecideCount(summary) - (row.canAct !== false ? 1 : 0));
+  if (left > 0) return t('desk.hint.left', { count: left });
+  return row.waitingOn === viewerRole ? t('desk.hint.lastMine') : t('desk.hint.lastOpen');
 }
 
 /** R7: the basis word beside an amount: excl "לפני מע״מ", vat "סכום המע״מ עצמו", incl "כולל מע״מ". */

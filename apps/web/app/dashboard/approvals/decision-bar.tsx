@@ -9,7 +9,7 @@ import { UndoToast } from '@/lib/components/desk/UndoToast';
 import { useActionBarHeight } from '@/lib/components/desk/useActionBarHeight';
 import { DecidedBarContent } from './decided';
 import { barKindOf, batchBasisBlock, claimNoteOf, decisionBlockOf } from './desk-facts';
-import { ilsText, nextLineText } from './desk-text';
+import { hintText, ilsText } from './desk-text';
 import type { DeskController, DeskMode, How, QueueItem } from './desk-types';
 import type { GapDecision } from './gap-decision/view';
 import { GapActions, GapNotes, GapReasons, variantOf, type DecisionBlockText } from './gap-decision/views';
@@ -162,7 +162,7 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
           <span aria-hidden="true" className={SPACER[mode]} />
           {variant !== 'blocked' && variant !== 'conflict' && variant !== 'readOnly' ? (
             <p data-testid="desk-next-line" className={NEXT_LINE[mode]}>
-              {nextLineText(t, c.summary.count, mode)}
+              {hintText(t, c.summary, d.row, viewerRole)}
             </p>
           ) : null}
         </>

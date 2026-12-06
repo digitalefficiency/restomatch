@@ -86,6 +86,9 @@ export const he = {
     keyEscalate: '3 · העברה לבעלים',
     keyUndo: 'Z · ביטול ההחלטה האחרונה',
     keyHelp: '? · העזרה הזו',
+    /** INV-04 slice 10: the list's platform keys, whatever the single-key preference. */
+    keyJump: 'Home / End · הפער הראשון והאחרון',
+    keyPage: 'PageUp / PageDown · שלושה פערים',
     keysClose: 'סגירה',
     landingTitle: 'החלטה על חשבונית',
     landingDone: 'כל הפערים בחשבונית טופלו',
@@ -126,7 +129,16 @@ export const he = {
     },
     sr: {
       queue: 'פערים שמחכים להחלטה',
-      keysOn: 'מקשי J ו־K למעבר, 1 לבקשת זיכוי, 2 לתשלום כפי שחויב, Z לביטול',
+      /** INV-04 slice 10: the rows' accessible description, by what the current row allows (SPEC §5.2). */
+      keys: {
+        move: 'מקשי J ו־K למעבר',
+        claimPay: '1 לבקשת זיכוי, 2 לתשלום כפי שחויב',
+        duplicate: '1 לעצירת התשלום על העותק, 2 לתשלום',
+        review: '1 לסימון כנבדק',
+        link: '1 לשיוך להזמנה',
+        escalate: '3 להעברה {role}',
+        undo: 'Z לביטול',
+      },
       keysOff: 'החצים עוברים בין הפערים',
       tableCaption: 'השוואה בין מה שהוזמן, מה שהתקבל ומה שחויב',
       paperCaption: 'שורות החשבונית',
@@ -207,10 +219,11 @@ export const he = {
       arrival: 'סה״כ החשבונית, כולל מע״מ: {amount}',
       unit: 'בחשבונית {billed}, בהזמנה {ordered}',
     },
-    next: {
-      line: '{count, plural, =0 {זה הפער האחרון} =1 {אחרי ההחלטה עוברים לבא בתור, נשאר עוד פער אחד} other {אחרי ההחלטה עוברים לבא בתור, נשארו עוד #}}',
-      landing:
-        '{count, plural, =0 {זה הפער האחרון בחשבונית} =1 {אחרי ההחלטה נשאר עוד פער אחד בחשבונית} other {אחרי ההחלטה נשארו עוד # פערים בחשבונית}}',
+    /** INV-04 slice 10 · the bar's hint (SPEC §5.3): what is left for the viewer after this gap. */
+    hint: {
+      left: '{count, plural, =1 {אחריו נשאר עוד פער אחד} other {אחריו נשארים עוד # פערים}}',
+      lastMine: 'הפער האחרון שמחכה לכם',
+      lastOpen: 'הפער האחרון שנשאר פתוח',
     },
     cost: {
       priceOrder: 'תשלמו ל{supplier} {amount} לפני מע״מ מעל המחיר שבהזמנה.',
@@ -266,6 +279,9 @@ export const he = {
       move: 'מעבר',
       claim: 'בקשת זיכוי',
       pay: 'כפי שחויב',
+      /** INV-04 slice 10: a duplicate's two keys. */
+      hold: 'אל תשלמו',
+      payDuplicate: 'שלמו',
       undo: 'ביטול',
       asking: 'חזרה בלי להחליט',
       keysOff: 'קיצורים בתו אחד כבויים, החצים עוברים בין הפערים',

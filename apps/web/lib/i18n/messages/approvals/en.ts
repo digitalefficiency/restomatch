@@ -83,6 +83,8 @@ export const en: Shape<typeof he> = {
     keyEscalate: '3 · send to owner',
     keyUndo: 'Z · undo the last decision',
     keyHelp: '? · this help',
+    keyJump: 'Home / End · the first and the last gap',
+    keyPage: 'PageUp / PageDown · three gaps',
     keysClose: 'Close',
     landingTitle: 'Decide an invoice',
     landingDone: 'Every gap on this invoice is handled',
@@ -124,7 +126,15 @@ export const en: Shape<typeof he> = {
     },
     sr: {
       queue: 'Gaps waiting for a decision',
-      keysOn: 'J and K move, 1 requests a credit, 2 pays as billed, Z undoes',
+      keys: {
+        move: 'J and K move',
+        claimPay: '1 requests a credit, 2 pays as billed',
+        duplicate: '1 stops paying the copy, 2 pays it',
+        review: '1 marks it as checked',
+        link: '1 links it to an order',
+        escalate: '3 sends it {role}',
+        undo: 'Z undoes',
+      },
       keysOff: 'The arrow keys move between gaps',
       tableCaption: 'What was ordered, received and billed',
       paperCaption: 'Invoice lines',
@@ -205,10 +215,10 @@ export const en: Shape<typeof he> = {
       arrival: 'The invoice total, incl. VAT: {amount}',
       unit: '{billed} on the invoice, {ordered} on the order',
     },
-    next: {
-      line: '{count, plural, =0 {This is the last gap} =1 {After you decide, the next gap comes up, 1 left} other {After you decide, the next gap comes up, # left}}',
-      landing:
-        '{count, plural, =0 {This is the last gap on this invoice} =1 {After you decide, 1 gap is left on this invoice} other {After you decide, # gaps are left on this invoice}}',
+    hint: {
+      left: '{count, plural, =1 {After it, one more gap is left} other {After it, # more gaps are left}}',
+      lastMine: 'The last gap waiting for you',
+      lastOpen: 'The last gap still open',
     },
     cost: {
       priceOrder: 'You will pay {supplier} {amount} before VAT above the order price.',
@@ -259,6 +269,8 @@ export const en: Shape<typeof he> = {
       noReceipt: 'No linked goods receipt',
     },
     legend: {
+      hold: 'Do not pay',
+      payDuplicate: 'Pay',
       move: 'move',
       claim: 'credit request',
       pay: 'as billed',
