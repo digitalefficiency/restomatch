@@ -439,7 +439,7 @@ export default async function PayRunPage({
                 >
                   <h2
                     id={`bucket-${bucket}`}
-                    className="mb-2 flex items-baseline gap-2 text-base font-bold text-ink"
+                    className="mb-2 flex items-baseline gap-2 text-base font-semibold text-ink"
                   >
                     {t(`bucket.${bucket}`)}
                     <span className="text-sm font-normal text-muted">

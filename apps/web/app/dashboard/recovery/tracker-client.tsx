@@ -305,7 +305,8 @@ export function TrackerClient({
         {step && !isCappedAway(c) ? (
           <Button
             size="sm"
-            variant={status === 'claimed' ? 'primary' : 'secondary'}
+            // One filled button per screen: the batch send above the table is it; row steps stay outlined.
+            variant="secondary"
             disabled={pending}
             aria-label={`${step.kind === 'credit' ? t('step.credit') : t(`step.${step.to as 'letter_sent' | 'recovered' | 'claimed'}`)} · ${name}`}
             onClick={() => (step.kind === 'credit' ? openCredit(c.supplierId) : request([c.id], step.to as Move))}
@@ -327,7 +328,7 @@ export function TrackerClient({
         <Badge tone={TONE[status]}>{t(`status.${status}`)}</Badge>
         {cd ? (
           <span data-testid="countdown" data-tone={cd.tone}>
-            <Badge tone={cd.tone === 'danger' ? 'danger' : cd.tone === 'warn' ? 'warning' : 'neutral'}>{countdownText(cd)}</Badge>
+            <Badge tone={cd.tone === 'neutral' ? 'neutral' : 'warning'}>{countdownText(cd)}</Badge>
           </span>
         ) : null}
         {c.recoveredAt && status === 'recovered' ? (
@@ -397,7 +398,7 @@ export function TrackerClient({
 
       <Card padding="lg" id="claims">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-ink" id="claims-title">
+          <h2 className="text-sm font-semibold text-ink" id="claims-title">
             {t('tracker.claimsTitle')}
           </h2>
           <ExportButtons />
@@ -520,7 +521,7 @@ export function TrackerClient({
                 const first = g.claims[0]!;
                 return (
                   <section key={g.key} aria-label={supplierOf(first)}>
-                    <h3 className="sticky top-[var(--rm-header-h,4rem)] z-20 flex items-baseline justify-between gap-2 border-b border-line bg-surface py-2 text-sm font-bold text-ink">
+                    <h3 className="sticky top-[var(--rm-header-h,4rem)] z-20 flex items-baseline justify-between gap-2 border-b border-line bg-surface py-2 text-sm font-semibold text-ink">
                       <span className="min-w-0 truncate">
                         {supplierOf(first)} · {formatNumber(g.claims.length, locale)}
                       </span>
@@ -544,7 +545,7 @@ export function TrackerClient({
                               />
                             </label>
                             <span className="min-w-0 flex-1 font-medium text-ink">{itemOf(c)}</span>
-                            <span className="shrink-0 text-end text-lg font-bold tabular-nums text-ink">{amountCell(c)}</span>
+                            <span className="shrink-0 text-end text-xl font-semibold tabular-nums text-ink">{amountCell(c)}</span>
                           </div>
                           <div className="flex flex-wrap items-center gap-2 ps-8 text-xs text-muted">
                             <bdi dir="ltr" className="whitespace-nowrap font-mono">{c.invoiceNumber ?? '—'}</bdi>
@@ -568,7 +569,7 @@ export function TrackerClient({
 
       {suggestions.length > 0 ? (
         <Card padding="lg" id="credit-suggestions">
-          <h2 className="text-sm font-bold text-ink">{t('tracker.suggestionsTitle')}</h2>
+          <h2 className="text-sm font-semibold text-ink">{t('tracker.suggestionsTitle')}</h2>
           <p className="mt-1 text-xs text-muted">{t('tracker.suggestionsHint')}</p>
           <ul className="mt-3 divide-y divide-line/60" data-record="">
             {suggestions.map((s) => {
@@ -604,7 +605,7 @@ export function TrackerClient({
 
       {creditable.length > 0 ? (
         <Card padding="lg">
-          <h2 className="text-sm font-bold text-ink">{t('tracker.creditNote')}</h2>
+          <h2 className="text-sm font-semibold text-ink">{t('tracker.creditNote')}</h2>
           <p className="mt-1 text-xs text-muted">{t('tracker.creditNoteHint')}</p>
           <ul className="mt-2 divide-y divide-line/60" data-record="">
             {creditable.map((g) => (

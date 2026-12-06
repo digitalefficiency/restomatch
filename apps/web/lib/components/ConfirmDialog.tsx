@@ -70,7 +70,7 @@ export function ConfirmDialog({
     >
       {open && (
         <div className="space-y-3 p-5">
-          <h2 id={titleId} className="text-base font-bold text-ink">
+          <h2 id={titleId} className="text-base font-semibold text-ink">
             {title}
           </h2>
           {body || amount !== undefined || party ? (
