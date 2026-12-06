@@ -84,6 +84,8 @@ export const PILOT_FEATURE_KEYS = [
   'orderPricesOut',
   'supplierConfirm',
   'dockPriceContext',
+  // DS3-05: count before the photo, quantity field empty — not on for the pilot (owner decision open).
+  'dockCountFirst',
   'orderCapture',
   'leakProof',
   'vatAtRisk',
@@ -92,6 +94,8 @@ export const PILOT_FEATURE_KEYS = [
   'inventoryCount',
   // G-08: default ON (a pilot config may set it false — the order-question kill switch).
   'orderQuestions',
+  // G-09: multi-page documents — strict opt-in, only after its re-review is signed off.
+  'multiPage',
 ] as const;
 export type PilotFeatureKey = (typeof PILOT_FEATURE_KEYS)[number];
 

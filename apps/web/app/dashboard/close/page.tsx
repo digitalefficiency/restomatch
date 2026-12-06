@@ -16,6 +16,13 @@ import { buildSteps, currentMonth, MAX_MONTHS_BACK, progress, resolveMonth, shif
 /** Owner and bookkeeper close the month; the manager reads it. Receiver and chef see no purchase ₪ (§7). */
 const CLOSE_ROLES = new Set(['owner', 'manager', 'bookkeeper']);
 
+/** H-11: a VAT row with its ₪ (a role without ₪ gets them null; the close is finance-only, so all rows pass). */
+function hasVatMoney<R extends { totalExclVat: number | null; vatAtRisk: number | null; thresholdIls: number | null }>(
+  r: R,
+): r is R & { totalExclVat: number; vatAtRisk: number; thresholdIls: number } {
+  return r.totalExclVat !== null && r.vatAtRisk !== null && r.thresholdIls !== null;
+}
+
 const TONE: Record<StepState, { tone: StatusTone; emphasis: 'bold' | 'subtle' }> = {
   todo: { tone: 'warn', emphasis: 'bold' }, // T2
   done: { tone: 'success', emphasis: 'subtle' }, // T3
@@ -71,7 +78,8 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
     deliveryNotes: checklist.deliveryNotes,
     gaps: decide ? { count: decide.count, amountIls: decide.amountIls } : null,
     claims: unsent ? { count: unsent.count, amountIls: unsent.agorot / 100 } : null,
-    vat: vat ? { count: vat.count, amountIls: vat.totalVatAtRisk } : null,
+    // H-11: a role without ₪ gets a null total; the close is finance-only, so this never fires.
+    vat: vat && vat.totalVatAtRisk !== null ? { count: vat.count, amountIls: vat.totalVatAtRisk } : null,
   });
   const { done, total, open } = progress(steps);
 
@@ -102,7 +110,7 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
           ) : (
             <span className="h-10 w-10" aria-hidden />
           )}
-          <h2 className="min-w-40 text-center text-lg font-bold text-ink" data-testid="close-month">
+          <h2 className="min-w-40 text-center text-base font-semibold text-ink" data-testid="close-month">
             {monthName}
           </h2>
           {hasNext ? (
@@ -138,14 +146,14 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
               <span
                 aria-hidden
                 className={cn(
-                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-bold tabular-nums',
+                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums',
                   st.state === 'todo' ? 'border-ink text-ink' : 'border-line text-muted',
                 )}
               >
                 {n(i + 1)}
               </span>
               <div className="min-w-0 flex-1 basis-56">
-                <p className="flex flex-wrap items-center gap-2 font-bold text-ink">
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
                   {t(`${copyKey}.title`)}
                   <StatusChip tone={tone.tone} emphasis={tone.emphasis} label={t(`close.state.${st.state}`)} />
                 </p>
@@ -186,7 +194,7 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
       {vat && vat.currentThresholdIls != null ? (
         <div id="vat-at-risk" className="mt-6 scroll-mt-24 [&>section]:mt-0">
           <VatAtRiskCard
-            rows={vat.rows}
+            rows={vat.rows.filter(hasVatMoney)}
             total={vat.totalVatAtRisk ?? 0}
             thresholdIls={vat.currentThresholdIls}
             restaurantName={active.restaurantName}

@@ -54,7 +54,7 @@ export default function DashboardError({
     <section aria-labelledby="dashboard-error-title" data-testid="dashboard-error" className="mx-auto max-w-xl">
       <Card padding="lg" className="space-y-4">
         <div>
-          <h1 id="dashboard-error-title" className="text-2xl font-bold text-ink">
+          <h1 id="dashboard-error-title" className="text-2xl font-semibold text-ink">
             {t('shell.error.title')}
           </h1>
           <p className="mt-1.5 text-base text-muted" role="alert">

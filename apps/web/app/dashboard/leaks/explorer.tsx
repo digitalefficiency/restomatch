@@ -1,4 +1,5 @@
 import { Droplets, FileWarning, Percent, Receipt } from 'lucide-react';
+import { heroWithMoney } from '@/lib/heroMoney';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
@@ -53,8 +54,11 @@ export async function LeakExplorer({ view }: { view: ViewState }) {
     const qs = q.toString();
     return `/dashboard/leaks/breakdown${qs ? `?${qs}` : ''}`;
   };
-  const cur = summary.current;
-  const prev = summary.previous && summary.previous.invoiceCount > 0 ? summary.previous : null;
+  // H-11: a stripped (no-₪) summary never reaches this finance view; if it did, render nothing.
+  const cur = heroWithMoney(summary.current);
+  if (!cur) return null;
+  const prevMoney = summary.previous ? heroWithMoney(summary.previous) : null;
+  const prev = prevMoney && prevMoney.invoiceCount > 0 ? prevMoney : null;
   // A comparison period with almost no data gets a calm ₪ difference, not a % alarm.
   const thinBase = prev ? isThinBase(cur.spendIls, prev.spendIls) : false;
   const whole = (v: number) => formatIls(v, { locale });
@@ -181,7 +185,7 @@ export async function LeakExplorer({ view }: { view: ViewState }) {
                                 label={`${name} ${amount}`}
                                 className={cn(
                                   'inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-semibold ring-1 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:px-2.5',
-                                  d.deltaAgorot > 0 ? 'bg-danger/10 text-danger ring-danger/30' : 'bg-primary/10 text-primary ring-primary/30',
+                                  d.deltaAgorot > 0 ? 'bg-surface-2 text-ink ring-line' : 'bg-primary/10 text-primary ring-primary/30',
                                 )}
                               >
                                 <bdi className="tabular-nums">{amount}</bdi> {name}
@@ -300,7 +304,7 @@ function Tile({
         <p className="text-sm font-semibold text-subtle">{label}</p>
       </div>
       <p
-        className={cn('mt-1.5 font-bold tabular-nums text-ink', calm ? 'text-base' : hero ? 'text-3xl font-extrabold' : 'text-2xl')}
+        className={cn('mt-1.5 font-semibold tabular-nums text-ink', calm ? 'text-base' : hero ? 'text-[28px] font-semibold' : 'text-2xl')}
         title={title}
         data-testid={testId}
         data-amount={amount}

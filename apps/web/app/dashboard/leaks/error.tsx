@@ -15,7 +15,7 @@ export default function LeaksError({ reset }: { error: Error & { digest?: string
   return (
     <div role="alert" className="mx-auto max-w-lg rounded-2xl border border-line bg-surface p-6 text-center shadow-card" data-testid="leaks-error">
       <AlertCircle className="mx-auto h-8 w-8 text-warn" aria-hidden="true" />
-      <h1 className="mt-3 text-lg font-bold text-ink">{t('hub.error.title')}</h1>
+      <h1 className="mt-3 text-base font-semibold text-ink">{t('hub.error.title')}</h1>
       <p className="mt-1 text-sm text-muted">{t('hub.error.body')}</p>
       <p className="mt-1 text-sm font-semibold text-ink">{t('states.unavailable')}</p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">

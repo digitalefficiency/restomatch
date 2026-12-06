@@ -23,6 +23,7 @@ import { appError } from '../errors';
 import { usagePeriod } from '../entitlements';
 import { DEFAULT_ON_FEATURES, FEATURE_KEYS, featureEnabled, type FeatureKey } from '../lib/features';
 import { releaseOrderQuestionHolds } from './mapping';
+import { multiPageEnabled } from '../ingest/grouping';
 import { automationKpis as computeAutomationKpis, AUTOMATION_MAX_WEEKS } from '@restomatch/charts';
 
 const PlanKeyEnum = z.enum(['trial', 'basic', 'pro', 'chain']);
@@ -96,7 +97,8 @@ function featureState(settings: unknown) {
     all: stored.all === true,
     /** On unless stored false (G-08 orderQuestions) — what an unticked, never-saved box means. */
     defaultOn: [...DEFAULT_ON_FEATURES] as string[],
-    effective: Object.fromEntries(FEATURE_KEYS.map((k) => [k, featureEnabled(settings, k)])) as Record<
+    // G-09: multiPage is strict (features.all never turns it on; env kill switches) — show what is really in effect.
+    effective: Object.fromEntries(FEATURE_KEYS.map((k) => [k, k === 'multiPage' ? multiPageEnabled(settings) : featureEnabled(settings, k)])) as Record<
       FeatureKey,
       boolean
     >,
@@ -416,11 +418,12 @@ export const adminRouter = router({
       z.object({
         restaurantId: z.string().uuid(),
         features: FeaturePatchSchema,
-        // Optional until AU-01's FeaturesPanel sends it (W3-07a carve-out); then required.
+        // Runtime-required like the other admin writes (AU-01's panel sends it).
         reason: AdminReason.optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const reason = requireReason(input.reason);
       let orderQuestionsOff = false;
       const out = await ctx.db.transaction(async (tx) => {
         const [r] = await tx
@@ -452,7 +455,7 @@ export const adminRouter = router({
           entityType: 'restaurant',
           entityId: r.id,
           before,
-          after: input.reason ? { ...after, reason: input.reason } : after,
+          after: { ...after, reason },
         });
         return { features: featureState(updated?.settings) };
       });

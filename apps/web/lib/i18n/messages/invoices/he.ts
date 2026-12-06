@@ -76,6 +76,11 @@ export const he = {
     major: 'פערים חמורים',
     blocked: 'חוסם',
   },
+  pageQuestion: {
+    badge: 'עמוד פתוח',
+    body: 'עמוד של החשבונית פתוח בתיבת הקליטה, אל תאשרו לתשלום לפני ההחלטה',
+    cta: 'להחלטה על העמוד',
+  },
   needsLines: {
     title: 'חשבוניות שממתינות לכם',
     subtitle: 'חשבוניות שהקריאה שלהן לא הושלמה, או שעצרנו לבדיקה. ליד כל אחת כתוב למה.',
@@ -168,6 +173,7 @@ export const he = {
     flagged_open: 'פער פתוח',
     claim_open: 'לבקשת זיכוי',
     held_duplicate: 'כפולה אפשרית',
+    included: 'נכלל בחשבונית אחרת',
     approved: 'אושרה לתשלום',
     paid: 'שולמה',
   },
@@ -193,6 +199,7 @@ export const he = {
     zoom: 'זום {pct}%',
     ordered: 'הוזמן',
     received: 'התקבל',
+    notCounted: 'לא נספר',
     billed: 'חויב',
     expected: 'מחיר צפוי',
     expectedSource: { po_price: 'הזמנה', receipt: 'קבלת סחורה', invoice: 'חשבונית' },

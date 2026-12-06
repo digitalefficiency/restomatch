@@ -12,7 +12,7 @@ export default function RecoveryError({ reset }: { error: Error & { digest?: str
   return (
     <div role="alert" className="mx-auto max-w-lg rounded-2xl border border-line bg-surface p-6 text-center shadow-card" data-testid="recovery-error">
       <AlertCircle className="mx-auto h-8 w-8 text-warn" aria-hidden="true" />
-      <h1 className="mt-3 text-lg font-bold text-ink">{t('tracker.errorTitle')}</h1>
+      <h1 className="mt-3 text-base font-semibold text-ink">{t('tracker.errorTitle')}</h1>
       <p className="mt-1 text-sm text-muted">{t('tracker.errorBody')}</p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         <Button onClick={reset} className="min-h-11">

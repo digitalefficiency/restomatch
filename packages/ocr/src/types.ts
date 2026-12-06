@@ -82,6 +82,15 @@ export interface OcrPipelineResult {
     claude: InvoiceOcrResult;
   };
   confidence: number;
+  /**
+   * G-09 · the model's own confidence BEFORE the checks gate capped it (confidence =
+   * min(modelConfidence, checks.score)). Lets a reader tell "the model was unsure" from
+   * "a check failed, so the score was capped" — a page of a longer document fails the
+   * whole-document checks, which caps it, without the read itself being doubtful.
+   */
+  modelConfidence?: number;
+  /** The threshold 'confidence' was judged against (the owner's, or the default). */
+  reviewThreshold?: number;
   needsHumanReview: boolean;
   conflicts: OcrConflict[];
   /** Arithmetic gate + ח״פ + document flags (./checks). Any reason ⇒ needsHumanReview. */

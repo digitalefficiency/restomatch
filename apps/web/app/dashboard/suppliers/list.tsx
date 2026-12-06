@@ -55,7 +55,7 @@ export function SuppliersList({ initial }: { initial: Scorecard[] }) {
               <div className="min-w-0">
                 <Link
                   href={`/dashboard/suppliers/${s.supplierId}`}
-                  className="truncate text-lg font-bold tracking-tight text-ink underline-offset-4 hover:text-primary hover:underline"
+                  className="truncate text-base font-semibold tracking-tight text-ink underline-offset-4 hover:text-primary hover:underline"
                 >
                   {locale === 'en' && s.supplierNameEn ? s.supplierNameEn : s.supplierName}
                 </Link>
@@ -110,7 +110,7 @@ function Row({
   return (
     <div className="flex items-center justify-between">
       <dt className="text-sm text-muted">{label}</dt>
-      <dd className={`font-mono text-base font-bold tabular-nums ${color}`} dir="ltr">
+      <dd className={`font-mono text-base font-semibold tabular-nums ${color}`} dir="ltr">
         {value}
       </dd>
     </div>
