@@ -264,7 +264,8 @@ function countTabs(
  * INV-00 · the list rows' new facts, from the area's one definition: `holding`
  * (`holdingsFor`), `lastDecision` (`lastDecisionsFor`), `allocationMissing` and
  * `allocationRequestedAt` (the pay run's `vatAtRisk()` call), `payBy` (`computeDueDate`) and
- * the `place` they put the row in; the places of the month, which partition it; and the
+ * the `place` they put the row in; the places of the month, which partition it (an
+ * `included` page aside: its place is open); and the
  * month's open gaps by routing (`open`), from the desk's own ₪ read once for the month.
  */
 async function listRowsOf(
@@ -441,7 +442,8 @@ export const invoicesRouter = router({
         /**
          * INV-00 · the places of the month for the caller's role, every place with its count (zeros
          * included), in the order of PLACE_IDS; the screens order them (`apps/web/lib/invoices/places.ts`).
-         * They partition the month (all rows, whatever `tab` filtered).
+         * They partition the month (all rows, whatever `tab` filtered), an `included` page aside:
+         * its place is open (`place` null), and it is in no place's count or sum.
          */
         places: area.places,
         /**

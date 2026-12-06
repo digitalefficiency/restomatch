@@ -271,7 +271,10 @@ export interface DecisionRecord {
 export const PLACE_IDS = ['r-owner', 'r-manager', 'r-bookkeeper', 'wait', 'dup', 'alloc', 'ok', 'paid'] as const;
 export type PlaceId = (typeof PLACE_IDS)[number];
 
-/** One place of the month, for the viewer. The places partition the month. */
+/**
+ * One place of the month, for the viewer. The places partition the month's invoices, an
+ * `included` page aside (its place is open: `place` null, in no place).
+ */
 export interface PlaceSummary {
   id: PlaceId;
   /** Invoices in the place. */

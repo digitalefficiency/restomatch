@@ -29,7 +29,8 @@ export type HoldReasonCode = HoldReason['kind'];
  * `held` · the pay run holds it (`payRun.list` returns a hold: the reasons say why);
  * `payable` · unpaid and nothing holds it;
  * `paid` · marked paid (`invoices.status = 'paid'`, which nothing writes for a real restaurant yet);
- * `reading` · still being read (`in_ocr`): the pay run does not list it yet.
+ * `reading` · still being read (`invoices.status = 'ocr_pending'`, the state `in_ocr` or a page
+ *   read again): the pay run does not list it yet.
  */
 export type PaymentStatus = 'held' | 'payable' | 'paid' | 'reading';
 
@@ -242,7 +243,9 @@ export function paymentOf(
   missingAllocationVatIls: number | null,
 ): Payment {
   if (state.state === 'paid') return { status: 'paid', reasons: [], onlyOpenGap: false };
-  if (state.state === 'in_ocr') return { status: 'reading', reasons: [], onlyOpenGap: false };
+  // Being read: the pay run lists no invoice in OCR (`ocr_pending`), whatever its state says — a
+  // page included in another invoice, or a receiving scan, being read again stays in its state.
+  if (state.state === 'in_ocr' || facts.invStatus === 'ocr_pending') return { status: 'reading', reasons: [], onlyOpenGap: false };
   const reasons = holdReasonsOf(holdInputsOf(state, facts, viewerRole, missingAllocationVatIls)).map((h) => h.kind);
   return {
     status: reasons.length > 0 ? 'held' : 'payable',

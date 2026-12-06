@@ -16,7 +16,7 @@ export type InvoiceListCounts = InvoiceListOutput['counts'];
 /** One place of the month for the caller (`places[]`), in `PLACE_IDS` order as the server sends it. */
 export type PlaceSummary = InvoiceListOutput['places'][number];
 export type PlaceId = PlaceSummary['id'];
-/** The nine canonical invoice states (`invoices/state.ts`). */
+/** The ten canonical invoice states (`invoices/state.ts`; #190 added `included`). */
 export type InvoiceState = InvoiceListRow['state'];
 /** The month's open gaps, their ₪ and routings (`invoices.list.open`): the opening sentence reads these. */
 export type MonthOpenGaps = InvoiceListOutput['open'];
