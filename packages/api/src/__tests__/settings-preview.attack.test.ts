@@ -225,12 +225,16 @@ describe('DS3-06 settings.previewThresholds', () => {
     expect(JSON.stringify(p)).not.toMatch(/[עג][גב][בנ]?י[הו]ת? B/);
   });
 
-  it('the unit tolerance: billing over received stops blocking, but the units move to the short gap — still open', async () => {
+  it('the unit tolerance: billing over received stops blocking; its units move to an info short gap that is acknowledged, not opened', async () => {
     // Engine: with 10 units of tolerance, 5 kg billed over 5 received is no QTY_OVER block; the line's
-    // QTY_SHORT now carries those 5 kg (info, queued by the cumulative rule). The quantity unit stays open.
+    // QTY_SHORT now carries those 5 kg at info severity. Since G-15 (main, 122ae2de + 551c5064) an info
+    // row is not a leak row, so `non-leak-acknowledge` auto-approves it with no ₪: it is no longer open.
+    // The preview mirrors persist's routing, so the stored QTY_OVER (₪50) is one gap that would not open.
     const p = await owner(A).settings.previewThresholds({ tolerances: { qtyAbsolute: 10 } });
-    expect(p.notOpenedCount).toBe(0);
-    expect(p.wouldOpen).toBe(4);
+    expect(p.notOpenedCount).toBe(1);
+    expect(p.notOpenedAgorot).toBe(5000);
+    expect(p.notOpened).toEqual([{ label: 'עגבניה A', labelEn: null, amountAgorot: 5000 }]);
+    expect(p.wouldOpen).toBe(3);
     expect(p.wouldBlock).toBe(1); // only the price gap still blocks (+17.6 % ≥ 10 %)
   });
 
