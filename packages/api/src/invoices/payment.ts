@@ -12,10 +12,15 @@ import type { InvoiceStateRow } from './state';
  * list rows (`allocationMissing`, `payBy`). Reads only; `routers/payRun.ts` is never edited.
  *
  *  - `payment` is built from the canonical state (`invoices/state.ts`, whose parity with the
- *    pay run is pinned there) and the pay run's own pure `holdReasonsOf()`;
+ *    pay run is pinned there) and the pay run's own pure `holdReasonsOf()`, with the three holds
+ *    the pay run takes from outside the state, read as it reads them: VAT at risk (`vatAtRisk()`),
+ *    an open page question (`openPageQuestionSql`) and a page included in another invoice
+ *    (`paidWith` with its carrier check);
  *  - `allocation.missing` / `allocationMissing` is the pay run's rule, from `vatAtRisk()`: a
  *    malformed number counts as missing; a credit, an invoice being read and a held duplicate
- *    copy are left out. It is NOT `allocationRequired && !hasAllocation`;
+ *    copy are left out, and so is an `included` page (its ₪ is its carrier's; the lead's
+ *    decision of 06.12.2026, though `vatAtRisk()` still lists it). It is NOT
+ *    `allocationRequired && !hasAllocation`;
  *  - `payBy` is the pay run's own date, `computeDueDate()` (`lib/dueDate.ts`), called with the
  *    invoice's date, the supplier's terms, `invoices.due_date` and the printed due date, as
  *    `payRun.list` calls it. The list row's existing `dueDate` keeps its value (only the date
@@ -45,12 +50,14 @@ export interface Payment {
    * copy held; a decision does not link an invoice).
    */
   onlyOpenGap: boolean;
-  /**
-   * The invoice whose total pays this one (G-09: "checked together" into it; the pay run's
-   * `included_in` hold carries it): an invoice id of the same restaurant, never a person. Null
-   * unless `reasons` is `['included_in']`.
-   */
-  includedIn: string | null;
+}
+
+/** The invoice a page was "checked together" into (G-09), whose total pays it. */
+export interface IncludedIn {
+  /** An invoice id of the same restaurant (never a person). */
+  invoiceId: string;
+  /** Its number as read, or null. */
+  number: string | null;
 }
 
 /** The allocation number (מספר הקצאה) of one invoice. */
@@ -119,23 +126,34 @@ export interface PaymentFacts {
   allocationNumber: string | null;
   totalExclVat: string | null;
   invoiceDate: Date | null;
-  /** G-09: a page of this invoice (or of its document) waits for a person in the inbox (`openPageQuestionSql`). */
-  openPage: boolean;
+  /**
+   * G-09: a page of this invoice (or of its document) waits for a person in the inbox
+   * (`openPageQuestionSql`); null when not read (`loadPaymentFacts` reads it only on request: the
+   * payment block needs it, the list's other facts do not).
+   */
+  openPage: boolean | null;
   /** G-09: the invoice it was "checked together" into (`ocr_payload.raw.paidWith.invoiceId`, as stored); null when none. */
   paidWith: string | null;
   /** That carrier exists in this restaurant and is not itself included in another (the pay run's `carrier_ok`). */
   carrierOk: boolean;
+  /** The carrier as stored in this restaurant (whatever its own state), or null: `invoices.detail.includedIn`. */
+  carrier: IncludedIn | null;
 }
 
 type Row = Record<string, unknown>;
 const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : ((res as { rows?: Row[] }).rows ?? []));
 const dateOf = (v: unknown): Date | null => (v == null ? null : v instanceof Date ? v : new Date(String(v)));
 
-/** The payment facts of the given invoices (the same columns `payRun.list` reads). Foreign ids are absent. */
+/**
+ * The payment facts of the given invoices (the same columns `payRun.list` reads). Foreign ids are
+ * absent. The open page question is read only with `pageQuestion: true` (the payment block's
+ * need), so a month's list does not evaluate it for every row.
+ */
 export async function loadPaymentFacts(
   db: Database,
   restaurantId: string,
   invoiceIds: readonly string[],
+  opts: { pageQuestion?: boolean } = {},
 ): Promise<Map<string, PaymentFacts>> {
   const out = new Map<string, PaymentFacts>();
   const ids = [...new Set(invoiceIds)];
@@ -152,14 +170,17 @@ export async function loadPaymentFacts(
              i.allocation_number, i.total_excl_vat, i.invoice_date,
              -- G-09, as payRun.list reads them (unpaidInvoicesSql): an open page question, the
              -- carrier it was checked together into, and whether that carrier is live and payable.
-             ${openPageQuestionSql(restaurantId, sql`i.id`)} AS open_page,
+             ${opts.pageQuestion ? sql`${openPageQuestionSql(restaurantId, sql`i.id`)}` : sql`NULL::boolean`} AS open_page,
              i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' AS paid_with,
              EXISTS (SELECT 1 FROM invoices c
                       WHERE c.restaurant_id = ${restaurantId}
                         AND c.id = ${uuidOrNullSql(sql`i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}
-                        AND (c.ocr_payload -> 'raw' -> 'paidWith') IS NULL) AS carrier_ok
+                        AND (c.ocr_payload -> 'raw' -> 'paidWith') IS NULL) AS carrier_ok,
+             carrier.id AS carrier_id, carrier.invoice_number AS carrier_number
       FROM invoices i
       LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${restaurantId}
+      LEFT JOIN invoices carrier ON carrier.restaurant_id = ${restaurantId}
+        AND carrier.id = ${uuidOrNullSql(sql`i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}
       WHERE i.restaurant_id = ${restaurantId}
         AND i.id IN (${sql.join(chunk.map((id) => sql`${id}::uuid`), sql`, `)})
     `);
@@ -176,17 +197,18 @@ export async function loadPaymentFacts(
         allocationNumber: r.allocation_number == null ? null : String(r.allocation_number),
         totalExclVat: r.total_excl_vat == null ? null : String(r.total_excl_vat),
         invoiceDate: dateOf(r.invoice_date),
-        openPage: r.open_page === true,
+        openPage: r.open_page == null ? null : r.open_page === true,
         paidWith: r.paid_with == null ? null : String(r.paid_with),
         carrierOk: r.carrier_ok === true,
+        carrier: r.carrier_id == null ? null : { invoiceId: String(r.carrier_id), number: r.carrier_number == null ? null : String(r.carrier_number) },
       });
     }
   }
   return out;
 }
 
-/** The facts the pay run's hold inputs read beside the canonical state. */
-export type HoldFacts = Pick<PaymentFacts, 'invStatus' | 'reviewHeld' | 'question' | 'openPage' | 'paidWith' | 'carrierOk'>;
+/** The facts the pay run's hold inputs read beside the canonical state (the open page question read). */
+export type HoldFacts = Pick<PaymentFacts, 'invStatus' | 'reviewHeld' | 'question' | 'paidWith' | 'carrierOk'> & { openPage: boolean };
 
 /**
  * Pure: the invoice whose total the pay run counts this one in (G-09, "checked together"), or
@@ -248,20 +270,15 @@ export function paymentOf(
   viewerRole: UserRole,
   missingAllocationVatIls: number | null,
 ): Payment {
-  if (state.state === 'paid') return { status: 'paid', reasons: [], onlyOpenGap: false, includedIn: null };
+  if (state.state === 'paid') return { status: 'paid', reasons: [], onlyOpenGap: false };
   // Being read: the pay run lists no invoice in OCR (`ocr_pending`), whatever its state says — a
   // page included in another invoice, or a receiving scan, being read again stays in its state.
-  if (state.state === 'in_ocr' || facts.invStatus === 'ocr_pending') {
-    return { status: 'reading', reasons: [], onlyOpenGap: false, includedIn: null };
-  }
-  const holds = holdReasonsOf(holdInputsOf(state, facts, viewerRole, missingAllocationVatIls));
-  const reasons = holds.map((h) => h.kind);
-  const included = holds.find((h): h is Extract<HoldReason, { kind: 'included_in' }> => h.kind === 'included_in');
+  if (state.state === 'in_ocr' || facts.invStatus === 'ocr_pending') return { status: 'reading', reasons: [], onlyOpenGap: false };
+  const reasons = holdReasonsOf(holdInputsOf(state, facts, viewerRole, missingAllocationVatIls)).map((h) => h.kind);
   return {
     status: reasons.length > 0 ? 'held' : 'payable',
     reasons,
     onlyOpenGap: reasons.length === 1 && reasons[0] === 'decision',
-    includedIn: included?.invoiceId ?? null,
   };
 }
 

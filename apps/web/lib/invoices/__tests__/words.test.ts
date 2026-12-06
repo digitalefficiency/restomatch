@@ -155,7 +155,6 @@ function demoRow(g: DemoGap, viewer: GapRole): InvoiceListRow {
     since: new Date(g.since),
     leadingGapId: gapId,
     decideGapId: canAct ? gapId : null,
-    pageQuestion: false,
     severity: g.severity,
     worstSeverity: g.severity,
     openCount: 1,
@@ -184,6 +183,7 @@ function demoRow(g: DemoGap, viewer: GapRole): InvoiceListRow {
     allocationMissing: false,
     allocationRequestedAt: null,
     payBy: { date: g.payBy, source: 'agreed' },
+    pageQuestionOpen: false,
   };
 }
 
