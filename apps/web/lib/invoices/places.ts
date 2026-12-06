@@ -192,21 +192,23 @@ export type PlaceRowInput = Pick<
 /**
  * Is the row in the view? A place id matches its place. An old tab id keeps the set it had:
  * `review`, `awaiting`, `matched`, `held` and `paid` their places (`viewPlaces`);
- * `noAllocation` its old set, every invoice with no number that is not being read
- * (`!hasAllocation && state !== 'in_ocr'`, the set `counts.noAllocation` counts); `lines` and
- * `intake` match no list row, so `walk` falls back to the whole month.
+ * `noAllocation` its old set, every invoice with no number that is not being read and not a
+ * page included in another invoice (`!hasAllocation && state !== 'in_ocr' && state !==
+ * 'included'`, the set `counts.noAllocation` counts); `lines` and `intake` match no list row,
+ * so `walk` falls back to the whole month. An `included` row (G-09) has no place yet (`place`
+ * null): only the whole month shows it, as the register shows it under no tab.
  */
 export function inView(row: PlaceRowInput, view: ViewParam | null): boolean {
   if (view == null) return true;
   if (isPlaceId(view)) return row.place === view;
   switch (view) {
     case 'noAllocation':
-      return !row.hasAllocation && row.state !== 'in_ocr';
+      return !row.hasAllocation && row.state !== 'in_ocr' && row.state !== 'included';
     case 'lines':
     case 'intake':
       return false;
     default:
-      return OLD_VIEW_PLACES[view].includes(row.place);
+      return row.place != null && OLD_VIEW_PLACES[view].includes(row.place);
   }
 }
 
@@ -239,8 +241,12 @@ const newestFirst = (a: Date | string | null | undefined, b: Date | string | nul
 };
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The group of a row in the list's order for `viewer` (0 = the viewer's own gaps). */
+/**
+ * The group of a row in the list's order for `viewer` (0 = the viewer's own gaps). A row with no
+ * place (an `included` page, G-09: its place is open) comes last until its place is decided.
+ */
 function rowGroup(row: PlaceRowInput, viewer: GapRole): number {
+  if (row.place == null) return 7;
   const role = roleOfPlace(row.place);
   if (role) return role === viewer ? 0 : 1;
   switch (row.place) {
@@ -262,7 +268,8 @@ function rowGroup(row: PlaceRowInput, viewer: GapRole): number {
 /**
  * The order of rows (not a sort the person picks): the viewer's gaps, then others' (blocking
  * before warning, the longest wait first); then waiting; then a copy held as a duplicate; then
- * missing an allocation number; then no open gap; then paid; newest first inside each.
+ * missing an allocation number; then no open gap; then paid; then a row with no place yet (an
+ * `included` page); newest first inside each.
  */
 export function orderRows<R extends PlaceRowInput>(rows: readonly R[], viewer: GapRole): R[] {
   return [...rows].sort((a, b) => {
@@ -364,7 +371,8 @@ export function walk(rows: readonly PlaceRowInput[], viewer: GapRole, view: View
 /**
  * The states a place can hold (documentation, and a check in the tests). A role place holds any
  * state but paid and the waiting ones: an open gap of the desk's row set stays with its role
- * even when the canonical state does not count it as a leak.
+ * even when the canonical state does not count it as a leak. No place holds `included` (G-09):
+ * its place is open (the row's `place` is null) until the lead decides it.
  */
 export const PLACE_STATES: Readonly<Record<PlaceId, readonly InvoiceState[]>> = {
   'r-owner': ['flagged_open', 'held_duplicate', 'clean', 'claim_open', 'approved'],

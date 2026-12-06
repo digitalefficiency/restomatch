@@ -6,6 +6,9 @@ import {
   discrepancies,
   eq,
   inArray,
+  ingestChannels,
+  ingestDocuments,
+  ingestMessages,
   invoiceLines,
   invoices,
   matchRuns,
@@ -65,6 +68,14 @@ const EXPECTED_HOLDS: Record<string, string[]> = {
   approved: [],
   zeroTwin: [],
   missingOnInvoice: [],
+  // G-09: a page checked together into a live carrier is held for that alone (its ₪ is the
+  // carrier's), though it is above the threshold with no number; the carrier itself is payable.
+  carrier: [],
+  included: ['included_in'],
+  // A carrier that is itself included elsewhere is an open question: a page hold, never "included in".
+  brokenCarrier: ['page_question', 'missing_allocation'],
+  // A page of it waits for a person in the inbox.
+  pageOpen: ['page_question'],
 };
 const ROLES = ['owner', 'manager', 'bookkeeper'] as const satisfies ReadonlyArray<UserRole>;
 
@@ -212,6 +223,33 @@ beforeAll(async () => {
   await addInvoice('paid', { status: 'paid', excl: above, supplierId: termsSupplierId });
   // Still being read, above the threshold with no number.
   await addInvoice('ocr', { status: 'ocr_pending', run: false, excl: above });
+  // G-09 · multi-page documents (#190). A page "checked together" into a live carrier, above the
+  // threshold with no number; a page whose carrier is itself included (a broken chain); and an
+  // invoice one of whose pages waits for a person in the inbox (an open page flag).
+  const carrier = await addInvoice('carrier');
+  await addInvoice('included', { excl: above, ocrPayload: { raw: { paidWith: { invoiceId: carrier.invoiceId } } } });
+  await addInvoice('brokenCarrier', { excl: above, ocrPayload: { raw: { paidWith: { invoiceId: inv.included } } } });
+  const paged = await addInvoice('pageOpen');
+  const [channel] = await ownerDb
+    .insert(ingestChannels)
+    .values({ restaurantId: A.restaurantId, kind: 'whatsapp', tokenHash: 'inv-payment-page-channel', tokenHint: 'py' })
+    .returning({ id: ingestChannels.id });
+  const [message] = await ownerDb
+    .insert(ingestMessages)
+    .values({
+      restaurantId: A.restaurantId,
+      channelId: channel!.id,
+      kind: 'whatsapp',
+      provider: 'stub',
+      providerMessageId: 'inv-payment-page-1',
+      sender: '+972500000001',
+      senderAllowed: true,
+      status: 'accepted',
+    })
+    .returning({ id: ingestMessages.id });
+  await ownerDb
+    .insert(ingestDocuments)
+    .values({ restaurantId: A.restaurantId, messageId: message!.id, invoiceId: paged.invoiceId, status: 'registered', error: 'page_other_invoice' });
 
   // The number was asked of the supplier for two of them (the allocation chase's own write).
   await callerOn(appDb, A, 'owner').vat.markRequested({
@@ -263,6 +301,11 @@ describe('the fixture, as the pay run reads it', () => {
       missingOnInvoice: 'clean',
       paid: 'paid',
       ocr: 'in_ocr',
+      carrier: 'clean',
+      included: 'included',
+      // Its carrier exists, so the canonical state says included; the pay run reads the chain as open.
+      brokenCarrier: 'included',
+      pageOpen: 'clean',
     });
   });
 });
@@ -489,4 +532,35 @@ describe('payBy: the pay run\'s own date and its source; the row\'s dueDate stay
     expect(rows.get(inv.dup!)!.dueDate).toEqual(dupDueDate);
     for (const name of ['noRun', 'clean', 'paid', 'allocMissing', 'gap']) expect(rows.get(inv[name]!)!.dueDate, name).toBeNull();
   });
+});
+
+describe('G-09 · a page included in another invoice, on the list (its place is open)', () => {
+  it('has no place and sits in no place’s count or sum; the allocationMissing count leaves it out, as the register’s tabs do', async () => {
+    for (const role of ROLES) {
+      const c = callerOn(appDb, A, role);
+      const list = await c.invoices.list({});
+      const rows = new Map(list.rows.map((r) => [r.id, r]));
+      const included = rows.get(inv.included!)!;
+      const broken = rows.get(inv.brokenCarrier!)!;
+      // Shown in the month, with no place (the lead decides it: CHANGES.md), never summed.
+      expect([included.state, included.tab, included.place], role).toEqual(['included', 'included', null]);
+      expect([broken.state, broken.place], role).toEqual(['included', null]);
+      // Every other row has a place; the places partition them, and only them.
+      const placed = list.rows.filter((r) => r.state !== 'included');
+      expect(placed.every((r) => r.place !== null), role).toBe(true);
+      expect(list.places.reduce((n, p) => n + p.count, 0), role).toBe(placed.length);
+      expect(list.places.reduce((n, p) => n + p.totalInclVatAgorot, 0), role).toBe(
+        placed.reduce((n, r) => n + r.totalInclVatAgorot, 0),
+      );
+      for (const p of list.places) expect(p.byState.included, `${role} ${p.id}`).toBe(0);
+      // The pay run holds the live carrier's page for that alone: not for its number, though its VAT is at risk.
+      expect(included.allocationMissing, role).toBe(false);
+      // The broken chain is held for its number as the pay run holds it, yet counted at its carrier.
+      expect(broken.allocationMissing, role).toBe(true);
+      expect(list.counts.allocationMissing, role).toBe(list.rows.filter((r) => r.allocationMissing && r.state !== 'included').length);
+      expect((await c.invoices.counts({})).allocationMissing, role).toBe(list.counts.allocationMissing);
+      // As the register counts it: in no tab, and out of the money totals.
+      expect(list.counts.noAllocation, role).toBe(list.rows.filter((r) => !r.hasAllocation && r.state !== 'in_ocr' && r.state !== 'included').length);
+    }
+  }, 120_000);
 });

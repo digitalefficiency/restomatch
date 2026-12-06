@@ -252,6 +252,11 @@ export interface DecisionRecord {
  *  - `paid` · marked paid (`invoices.status = 'paid'`)
  * The order the screens show them in, and the aliases of the old `view` tab ids, are
  * `apps/web/lib/invoices/places.ts`.
+ *
+ * OPEN · an `included` invoice (G-09, #190: "checked together" into another invoice of its
+ * document, whose ₪ is the carrier's) has no place yet: its row's `place` is null and it is in
+ * no place's count or sum, as the register leaves it out of every tab and total. Which place it
+ * takes is the lead's word (the handoff's correction, `docs/ux/inv/CHANGES.md`), not this code's.
  */
 export const PLACE_IDS = ['r-owner', 'r-manager', 'r-bookkeeper', 'wait', 'dup', 'alloc', 'ok', 'paid'] as const;
 export type PlaceId = (typeof PLACE_IDS)[number];
@@ -489,10 +494,14 @@ export function worstSeverityOf(gaps: readonly OpenGap[]): GapSeverity | null {
 
 /**
  * Pure: the place of one invoice of the month for the viewer (see PLACE_IDS). `holdingRole`
- * is the role of the invoice's holding for this viewer (null when it has no open gap).
+ * is the role of the invoice's holding for this viewer (null when it has no open gap). Null for
+ * an `included` invoice: its place is open (see PLACE_IDS).
  */
-export function placeOf(state: InvoiceState, holdingRole: GapRole | null, allocationMissing: boolean): PlaceId {
+export function placeOf(state: InvoiceState, holdingRole: GapRole | null, allocationMissing: boolean): PlaceId | null {
   switch (state) {
+    case 'included':
+      // OPEN (G-09): no place until the lead decides one; counted at its carrier meanwhile.
+      return null;
     case 'paid':
       return 'paid';
     case 'in_ocr':
@@ -513,7 +522,7 @@ export function placeOf(state: InvoiceState, holdingRole: GapRole | null, alloca
       if (holdingRole) return `r-${holdingRole}`;
       return allocationMissing ? 'alloc' : 'ok';
     default: {
-      // A new canonical state must choose its place here (pull request 190 adds one).
+      // A new canonical state must choose its place here.
       const unplaced: never = state;
       throw new Error(`placeOf: no place for state ${String(unplaced)}`);
     }

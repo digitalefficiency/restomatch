@@ -1,5 +1,6 @@
 import { AWAITING_QUESTION_SQL } from '@restomatch/charts';
 import { sql, type Database, type UserRole } from '@restomatch/db';
+import { openPageQuestionSql, uuidOrNullSql } from '../documents/questions';
 import { computeDueDate, type DateInput, type DueDateSource } from '../lib/dueDate';
 import { holdReasonsOf, type HoldInputs, type HoldReason, type PayRunStatus } from '../routers/payRun';
 import { isValidAllocationNumber, vatAtRisk } from '../vat/vatAtRisk';
@@ -111,6 +112,12 @@ export interface PaymentFacts {
   allocationNumber: string | null;
   totalExclVat: string | null;
   invoiceDate: Date | null;
+  /** G-09: a page of this invoice (or of its document) waits for a person in the inbox (`openPageQuestionSql`). */
+  openPage: boolean;
+  /** G-09: the invoice it was "checked together" into (`ocr_payload.raw.paidWith.invoiceId`, as stored); null when none. */
+  paidWith: string | null;
+  /** That carrier exists in this restaurant and is not itself included in another (the pay run's `carrier_ok`). */
+  carrierOk: boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -135,7 +142,15 @@ export async function loadPaymentFacts(
              ${AWAITING_QUESTION_SQL} AS question,
              s.payment_terms, i.due_date, COALESCE(i.invoice_date, i.created_at) AS invoice_at,
              i.ocr_payload -> 'raw' ->> 'printedDueDate' AS printed_due_date,
-             i.allocation_number, i.total_excl_vat, i.invoice_date
+             i.allocation_number, i.total_excl_vat, i.invoice_date,
+             -- G-09, as payRun.list reads them (unpaidInvoicesSql): an open page question, the
+             -- carrier it was checked together into, and whether that carrier is live and payable.
+             ${openPageQuestionSql(restaurantId, sql`i.id`)} AS open_page,
+             i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' AS paid_with,
+             EXISTS (SELECT 1 FROM invoices c
+                      WHERE c.restaurant_id = ${restaurantId}
+                        AND c.id = ${uuidOrNullSql(sql`i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}
+                        AND (c.ocr_payload -> 'raw' -> 'paidWith') IS NULL) AS carrier_ok
       FROM invoices i
       LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${restaurantId}
       WHERE i.restaurant_id = ${restaurantId}
@@ -154,21 +169,36 @@ export async function loadPaymentFacts(
         allocationNumber: r.allocation_number == null ? null : String(r.allocation_number),
         totalExclVat: r.total_excl_vat == null ? null : String(r.total_excl_vat),
         invoiceDate: dateOf(r.invoice_date),
+        openPage: r.open_page === true,
+        paidWith: r.paid_with == null ? null : String(r.paid_with),
+        carrierOk: r.carrier_ok === true,
       });
     }
   }
   return out;
 }
 
+/** The facts the pay run's hold inputs read beside the canonical state. */
+export type HoldFacts = Pick<PaymentFacts, 'invStatus' | 'reviewHeld' | 'question' | 'openPage' | 'paidWith' | 'carrierOk'>;
+
+/**
+ * Pure: the invoice whose total the pay run counts this one in (G-09, "checked together"), or
+ * null: `paidWith` while its carrier is live and payable, as `invoiceOfRow` reads it. A carrier
+ * that is gone or itself included is an open question for the pay run (a page hold), never this.
+ */
+export function paidWithOf(facts: Pick<PaymentFacts, 'paidWith' | 'carrierOk'>): string | null {
+  return facts.paidWith != null && facts.carrierOk ? facts.paidWith : null;
+}
+
 /**
  * Pure: the pay run's hold inputs for one invoice, built from the canonical state's flags
  * (their parity with the pay run is pinned in invoices/state.ts) the way `payRun.list` builds
- * them (`invoiceOfRow`). Only the hold KINDS are read from `holdReasonsOf`, so the amounts and
- * the decision's role and days are left neutral.
+ * them (`invoiceOfRow`, `classifyPayRunRow`). Only the hold KINDS are read from `holdReasonsOf`,
+ * so the amounts and the decision's role and days are left neutral.
  */
 export function holdInputsOf(
   state: InvoiceStateRow,
-  facts: Pick<PaymentFacts, 'invStatus' | 'reviewHeld' | 'question'>,
+  facts: HoldFacts,
   viewerRole: UserRole,
   missingAllocationVatIls: number | null,
 ): HoldInputs {
@@ -177,7 +207,12 @@ export function holdInputsOf(
   const awaitingReview =
     !awaitingCount && !awaitingQuestion && !state.checked && facts.invStatus === 'parsed' && facts.reviewHeld && !state.duplicate;
   const pendingLink = !awaitingCount && !awaitingQuestion && !awaitingReview && state.pendingLink;
-  const hold = state.duplicate || pendingLink || awaitingCount || awaitingQuestion || awaitingReview || state.openFinding;
+  // G-09 (invoiceOfRow): an open page question holds it; so does a carrier, live or broken
+  // (a broken one reads as a page question, never as "included").
+  const brokenCarrier = facts.paidWith != null && !facts.carrierOk;
+  const hold =
+    state.duplicate || pendingLink || awaitingCount || awaitingQuestion || awaitingReview || state.openFinding ||
+    facts.openPage || facts.paidWith != null;
   const status: PayRunStatus = hold ? 'hold' : state.acceptedFinding ? 'claim' : 'pay';
   return {
     status,
@@ -194,13 +229,15 @@ export function holdInputsOf(
     viewerRole,
     missingAllocationVatIls,
     noteBilledTwiceIls: null,
+    openPageQuestion: facts.openPage || brokenCarrier,
+    paidWith: paidWithOf(facts),
   };
 }
 
 /** Pure: the payment block of one invoice (see `Payment`). */
 export function paymentOf(
   state: InvoiceStateRow,
-  facts: Pick<PaymentFacts, 'invStatus' | 'reviewHeld' | 'question'>,
+  facts: HoldFacts,
   viewerRole: UserRole,
   missingAllocationVatIls: number | null,
 ): Payment {

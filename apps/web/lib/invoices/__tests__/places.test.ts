@@ -63,7 +63,7 @@ function holdingOf(id: string, gap: Gap, viewer: GapRole): Holding {
 
 interface Spec {
   id: string;
-  place: PlaceId;
+  place: PlaceId | null;
   state: InvoiceState;
   invoiceDate: string | null;
   hasAllocation: boolean;
@@ -80,6 +80,7 @@ const TAB: Record<InvoiceState, PlaceRowInput['tab']> = {
   awaiting_count: 'held',
   held_duplicate: 'held',
   paid: 'paid',
+  included: 'included',
 };
 
 const MONTH: readonly Spec[] = [
@@ -117,7 +118,11 @@ const ids = (rows: readonly { id: string }[]) => rows.map((r) => r.id);
 describe('the fixture month', () => {
   it('has an invoice in every place, each in a state its place may hold', () => {
     expect(new Set(MONTH.map((s) => s.place))).toEqual(new Set(PLACE_IDS));
-    for (const s of MONTH) expect(PLACE_STATES[s.place], s.id).toContain(s.state);
+    for (const s of MONTH) expect(PLACE_STATES[s.place!], s.id).toContain(s.state);
+  });
+
+  it('no place holds a page included in another invoice (G-09: its place is open)', () => {
+    for (const id of PLACE_IDS) expect(PLACE_STATES[id], id).not.toContain('included');
   });
 });
 
@@ -157,6 +162,7 @@ describe('places', () => {
       held_duplicate: 0,
       approved: 0,
       paid: 0,
+      included: 0,
     },
   });
 
@@ -334,6 +340,44 @@ describe('the walk of [ and ]', () => {
   it('an invoice that is not in the month stands nowhere', () => {
     expect(walk(month, 'owner', 'review', 'nope')).toEqual({ index: -1, total: WHOLE.length, prevId: null, nextId: null });
     expect(walk([], 'owner', null, 'A')).toEqual({ index: -1, total: 0, prevId: null, nextId: null });
+  });
+});
+
+describe('a page included in another invoice (G-09): its place is open', () => {
+  // The server sends `place: null` for it and counts it in no place (holding.ts PLACE_IDS).
+  const included = (): PlaceRowInput => ({
+    id: 'O',
+    place: null,
+    tab: 'included',
+    state: 'included',
+    invoiceDate: new Date('2026-10-25T00:00:00+03:00'),
+    holding: null,
+    hasAllocation: false,
+    allocationMissing: false,
+  });
+
+  it('only the whole month shows it: no place id and no old tab id, not even "noAllocation"', () => {
+    const row = included();
+    expect(inView(row, null)).toBe(true);
+    for (const id of PLACE_IDS) expect(inView(row, id), id).toBe(false);
+    for (const v of OLD_VIEWS) expect(inView(row, v), v).toBe(false);
+  });
+
+  it('comes last in the list’s order for every viewer (after paid), newest first among its kind', () => {
+    for (const viewer of ROLES) {
+      const rows = [included(), ...monthFor(viewer)];
+      expect(ids(orderRows(rows, viewer)).at(-1), viewer).toBe('O');
+      expect(ids(orderRows(rows, viewer)).slice(0, -1), viewer).toEqual(ids(orderRows(monthFor(viewer), viewer)));
+    }
+  });
+
+  it('the walk from it falls back to the whole month, where it stands last', () => {
+    const rows = [included(), ...monthFor('owner')];
+    const whole = ['A', 'B', 'E', 'D', 'C', 'G', 'F', 'H', 'I', 'J', 'L', 'N', 'K', 'M', 'O'];
+    expect(walk(rows, 'owner', 'ok', 'O')).toEqual({ index: 14, total: whole.length, prevId: 'M', nextId: null });
+    expect(walk(rows, 'owner', 'noAllocation', 'O')).toEqual({ index: 14, total: whole.length, prevId: 'M', nextId: null });
+    // A view the page is not in keeps its own rows.
+    expect(walk(rows, 'owner', 'noAllocation', 'F')).toEqual({ index: 1, total: 5, prevId: 'E', nextId: 'I' });
   });
 });
 

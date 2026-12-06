@@ -697,8 +697,11 @@ describe('INV-00 · holding: with whom, since when, why (fixtures, RLS app role)
           expect([role, name, x.openAgorot], 'openAgorot').toEqual([role, name, desk.agorot]);
           expect([role, name, x.openCount], 'openCount').toEqual([role, name, desk.count]);
         }
-        // The cap binds: ₪60 of the open ₪90 (Σ|Δ| of the open rows would say ₪90).
-        expect(h.capped!.openAgorot, `${role} capped`).toEqual({ excl: 6000, incl: 0, vat: 0 });
+        // The cap binds, by the one allocator (G-14 Q3, lib/claims.ts): of the ₪100 cap the
+        // decided claim (cap50) takes ₪50, the waiver (capWaived) holds its ₪7, and the undecided
+        // rows get what is left, oldest first: ₪43 of cap60, ₪0 of cap30. Σ|Δ| of the open rows
+        // would say ₪90.
+        expect(h.capped!.openAgorot, `${role} capped`).toEqual({ excl: 4300, incl: 0, vat: 0 });
         expect(h.capped!.openCount, `${role} capped`).toBe(2);
         // The bases stay apart: a duplicate is incl. VAT, a VAT mismatch is the VAT itself.
         expect(h.bases!.openAgorot, `${role} bases`).toEqual({ excl: 3000, incl: 0, vat: 1700 });
