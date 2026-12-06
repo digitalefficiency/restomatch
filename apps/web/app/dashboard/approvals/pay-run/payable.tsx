@@ -1,0 +1,175 @@
+import { Money, cn } from '@/lib/components';
+import { NUM_ALIGN } from '@/lib/components/money/format';
+import { unknownCount, type PayableRow } from './model';
+import { DueCell, InvoiceNumber, SupplierName } from './rows';
+import { RowCheck } from './selection';
+import { decidedToday, dueText, noteText, totalText, type Ctx } from './text';
+
+/**
+ * INV-03 · "ניתן לשלם": one table in due-date order with a totals row (SPEC §6.4). Today's five due
+ * sections go as headings; every row keeps its due date and its notices. The bookkeeper's compact
+ * rows at a desk carry ₪ once, in the column head (`symbol="header"`); everyone else gets ₪
+ * beside every amount, and a phone always does. A row decided today is tinted grey.
+ */
+export function PayableTable({
+  rows,
+  totalAgorot,
+  count,
+  figuresOnly,
+  ctx,
+  supplierOf,
+}: {
+  rows: PayableRow[];
+  totalAgorot: number;
+  /** `payRun.list`'s own payable count. */
+  count: number;
+  /** The bookkeeper's compact table at a desk: ₪ once in the amount's head, figures alone in the cells. */
+  figuresOnly: boolean;
+  ctx: Ctx;
+  supplierOf: (row: PayableRow) => string;
+}) {
+  const { t, locale } = ctx;
+  const items = rows.map((p) => ({ p, due: dueText(p.row, ctx), note: noteText(p, ctx), today: decidedToday(p.decision, ctx) }));
+  // An unknown total (the server sends 0 for none) is never printed as ₪0.
+  const amount = (p: PayableRow, symbol: 'inline' | 'header') =>
+    p.agorot === 0 ? <span className="text-fg-tertiary">{t('payable.unknown')}</span> : <Money agorot={p.agorot} context="line" locale={locale} symbol={symbol} />;
+  const hasNotes = items.some((i) => i.note);
+  // Rows without a total (the server sends 0): all of them → "לא זמין"; some → "+ N ללא סכום ידוע".
+  const unknown = unknownCount(rows);
+  const totalUnknown = rows.length > 0 && unknown === rows.length;
+  const plus = unknown > 0 && !totalUnknown ? t('payable.plusUnknown', { count: unknown }) : null;
+  const total = totalText(count, ctx);
+  return (
+    <>
+      {/* Desk (≥1024 px). */}
+      <div className="hidden overflow-hidden rounded-card border border-line-rule bg-surface shadow-e1 lg:block">
+        <table className="w-full table-fixed text-cell" aria-labelledby="payrun-payable-title" data-testid="payrun-payable-table">
+          <colgroup>
+            <col className="w-12" />
+            <col className="w-[22%]" />
+            <col className="w-[14%]" />
+            <col className="w-[22%]" />
+            <col />
+            <col className="w-[15%]" />
+          </colgroup>
+          <thead className="border-b border-line text-caption font-medium text-fg-tertiary">
+            <tr>
+              <th scope="col" className="px-3 py-2">
+                <span className="sr-only">{t('payable.select')}</span>
+              </th>
+              <th scope="col" className="px-3 py-2 text-start font-medium">
+                {t('payable.supplier')}
+              </th>
+              <th scope="col" className="px-3 py-2 text-start font-medium">
+                {t('payable.number')}
+              </th>
+              <th scope="col" className="px-3 py-2 text-start font-medium">
+                {t('payable.due')}
+              </th>
+              <th scope="col" className="px-3 py-2 text-start font-medium">
+                {hasNotes ? t('payable.note') : <span className="sr-only">{t('payable.note')}</span>}
+              </th>
+              <th scope="col" className={cn('px-3 py-2 font-medium', NUM_ALIGN)}>
+                {figuresOnly ? t('payable.amountDense') : t('payable.amount')}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line-rule">
+            {items.map(({ p, due, note, today }) => (
+              <tr
+                key={p.row.invoiceId}
+                data-row=""
+                data-testid="payrun-invoice"
+                data-status="pay"
+                data-invoice={p.row.invoiceId}
+                data-due={p.row.dueDate ?? ''}
+                className={cn('align-baseline', today && 'bg-surface-sunken')}
+              >
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1">
+                  {/* A 24 px target at a desk (DS3 §5), 44 px on a coarse pointer (globals: a label holding a checkbox). */}
+                  <label className="touch-target inline-flex min-h-6 min-w-6 items-center justify-center">
+                    <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} />
+                  </label>
+                </td>
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-fg">
+                  <SupplierName name={supplierOf(p)} className="block font-medium" />
+                </td>
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1">
+                  <InvoiceNumber row={p.row} />
+                </td>
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-fg-secondary">
+                  <DueCell due={due} row={p.row} unknownLabel={t('due.unknown')} />
+                </td>
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-sub text-fg-secondary" data-testid="payrun-status">
+                  {note}
+                </td>
+                <td className={cn('whitespace-nowrap px-3 py-2 text-fg group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1', NUM_ALIGN)}>{amount(p, figuresOnly ? 'header' : 'inline')}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t-4 border-double border-fg font-semibold text-fg" data-testid="payrun-total">
+              <td colSpan={5} className="px-3 pb-2 pt-2.5 text-start">
+                {total}
+              </td>
+              <td className={cn('whitespace-nowrap px-3 pb-2 pt-2.5', NUM_ALIGN)}>
+                {totalUnknown ? (
+                  <span className="font-normal text-fg-tertiary">{t('payable.unknown')}</span>
+                ) : (
+                  <Money agorot={totalAgorot} context="line" locale={locale} symbol={figuresOnly ? 'header' : 'inline'} />
+                )}
+                {plus ? <span className="block text-caption font-normal text-fg-tertiary">{plus}</span> : null}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {/* Tablet and phone (<1024 px): cards; ₪ and "כולל מע״מ" after every amount; density is fixed. */}
+      <div className="rounded-card border border-line-rule bg-surface px-4 shadow-e1 lg:hidden">
+        <ul data-record="" className="divide-y divide-line-rule">
+          {items.map(({ p, due, note, today }) => (
+            <li
+              key={p.row.invoiceId}
+              data-row=""
+              data-testid="payrun-invoice"
+              data-status="pay"
+              data-invoice={p.row.invoiceId}
+              data-due={p.row.dueDate ?? ''}
+              className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2.5 text-row-title', today && 'bg-surface-sunken')}
+            >
+              <SupplierName name={supplierOf(p)} className="font-medium text-fg" />
+              <span className={cn('whitespace-nowrap text-fg', NUM_ALIGN)}>
+                {amount(p, 'inline')}
+                {p.agorot === 0 ? null : <span className="ms-1 text-caption text-fg-secondary">{t('basis.incl')}</span>}
+              </span>
+              <span className="col-span-2 flex flex-wrap gap-x-3 text-row-sub text-fg-secondary">
+                {/* A link inside its own line of text, not a flex item (a flex item is a block, and a block link needs 44 px). */}
+                <span>
+                  <InvoiceNumber row={p.row} />
+                </span>
+                <DueCell due={due} row={p.row} unknownLabel={t('due.unknown')} />
+              </span>
+              {note ? (
+                <span className="col-span-2 text-row-sub text-fg-secondary" data-testid="payrun-status">
+                  {note}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        <p
+          className="flex items-baseline justify-between gap-3 border-t-4 border-double border-fg py-2.5 font-semibold text-fg"
+          data-testid="payrun-total-phone"
+        >
+          <span>{total}</span>
+          <span className="whitespace-nowrap">
+            {totalUnknown ? <span className="font-normal text-fg-tertiary">{t('payable.unknown')}</span> : <Money agorot={totalAgorot} context="line" locale={locale} />}
+            <span className="ms-1 text-caption font-normal text-fg-secondary">{t('basis.incl')}</span>
+            {plus ? <span className="block text-caption font-normal text-fg-tertiary">{plus}</span> : null}
+          </span>
+        </p>
+      </div>
+    </>
+  );
+}

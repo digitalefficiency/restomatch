@@ -154,7 +154,8 @@ export function PayRunSelection({
       <BatchBar
         className="mb-3"
         count={chosen.length}
-        sum={{ kind: 'sum', sumAgorot, unknownCount: 0 }}
+        // A row whose total is unknown (the server sends 0) is counted as "+N", never summed as ₪0.
+        sum={{ kind: 'sum', sumAgorot, unknownCount: chosen.filter((r) => r.agorot === 0).length }}
         onClear={clear}
         actions={[
           ...(markPaidEnabled
@@ -162,7 +163,8 @@ export function PayRunSelection({
                 {
                   id: 'mark',
                   label: t('batch.markPaid'),
-                  primary: true,
+                  // A paying action is never the filled button (SPEC §6.6; DS3 §5).
+                  primary: false,
                   onRun: () => setDialog('mark'),
                 },
               ]
@@ -288,7 +290,8 @@ function MarkPaidDialog({
           <Button type="button" variant="secondary" onClick={onCancel} autoFocus>
             {t('batch.cancel')}
           </Button>
-          <Button type="submit" loading={busy}>
+          {/* Records a payment: never the filled button (SPEC §6.6). */}
+          <Button type="submit" variant="secondary" loading={busy}>
             {t('batch.confirm')}
           </Button>
         </div>

@@ -82,7 +82,7 @@ export const BASELINE_0711: Record<string, Allowance> = {
   'count-manager-phone': {},
   'home-bookkeeper-desk': { blocks: 7, numbers: 50, words: 190 },
   'home-bookkeeper-phone': { numbers: 18, words: 78 },
-  'pay-run-bookkeeper-desk': { primaryPerFold: 2, numbersPerRow: 7, minRowsDesk: 5 },
+  'pay-run-bookkeeper-desk': { numbersPerRow: 7, minRowsDesk: 5 },
   'inbox-bookkeeper-desk': { minRowsDesk: 2 },
   'ledger-bookkeeper-desk': { t2: 21, t2PerRow: 4 },
   'exports-bookkeeper-desk': { primaryPerFold: 2 },
