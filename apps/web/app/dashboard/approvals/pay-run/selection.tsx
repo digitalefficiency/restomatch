@@ -154,7 +154,8 @@ export function PayRunSelection({
       <BatchBar
         className="mb-3"
         count={chosen.length}
-        sum={{ kind: 'sum', sumAgorot, unknownCount: 0 }}
+        // A row whose total is unknown (the server sends 0) is counted as "+N", never summed as ₪0.
+        sum={{ kind: 'sum', sumAgorot, unknownCount: chosen.filter((r) => r.agorot === 0).length }}
         onClear={clear}
         actions={[
           ...(markPaidEnabled
