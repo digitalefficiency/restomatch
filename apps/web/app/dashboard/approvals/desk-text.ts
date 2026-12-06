@@ -27,6 +27,12 @@ type Locale = 'he' | 'en';
 /** The row facts the names read (a QueueItem satisfies it). */
 type NamedRow = Pick<QueueItem, 'productName' | 'productNameEn' | 'lineDescription' | 'lineDescriptionEn'>;
 
+/** A label inside a sentence: English starts it lower-case (INV-00's "With you" → "3 gaps with you"); Hebrew has no
+ *  case. */
+export function midSentence(label: string, locale: Locale): string {
+  return locale === 'en' && label ? label.charAt(0).toLowerCase() + label.slice(1) : label;
+}
+
 /** The catalog product's name, else the invoice line's own text. (Moved from list.tsx:1572-1577.) */
 export function itemName(locale: Locale, d: NamedRow): string {
   return (
@@ -280,7 +286,7 @@ export function headLines(
   let mine: string;
   if (own && own.count > 0) {
     const gaps = t('desk.head.gaps', { count: own.count, n: formatNumber(own.count, locale) });
-    const who = withWhom({ role: own.role, mine: true }, locale);
+    const who = midSentence(withWhom({ role: own.role, mine: true }, locale), locale);
     const amount = openAmountText(own.openAgorot, locale);
     mine = amount ? t('desk.head.mine', { gaps, who, amount }) : t('desk.head.mineNoSum', { gaps, who });
   } else {

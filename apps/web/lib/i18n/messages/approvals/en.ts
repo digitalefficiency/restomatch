@@ -94,8 +94,8 @@ export const en: Shape<typeof he> = {
     head: {
       gaps: '{count, plural, =1 {1 gap} other {{n} gaps}}',
       // INV-00's "With you" is title case (a label); inside the sentence it is written here.
-      mine: '{gaps} with you, {amount}.',
-      mineNoSum: '{gaps} with you.',
+      mine: '{gaps} {who}, {amount}.',
+      mineNoSum: '{gaps} {who}.',
       noneMine: 'No gap is waiting for you.',
       invoices: '{invoices} with an open gap, {amount}.',
       empty: 'No open gaps.',

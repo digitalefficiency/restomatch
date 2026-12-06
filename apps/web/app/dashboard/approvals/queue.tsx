@@ -40,7 +40,7 @@ import { BatchBar } from '@/lib/components/table/BatchBar';
 import { DecidedSection } from './decided';
 import { batchBasisBlock, deltaAgorot, tierOf } from './desk-facts';
 import { serverOpenTotal } from './desk-groups';
-import { keysAllowed, keysSrText, rowSub, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
+import { keysAllowed, keysSrText, midSentence, rowSub, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
 import type { DeskController, DeskGroupView, DeskMode, How, QueueItem, QueueRowView } from './desk-types';
 import { Template } from './rich-message';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
@@ -271,7 +271,8 @@ export function QueueHead({ c, mode }: { c: DeskController; mode: DeskMode }) {
             text={t(amount ? 'desk.head.mine' : 'desk.head.mineNoSum')}
             values={{
               gaps,
-              who: withWhom({ role: own.role, mine: true }, locale),
+              // INV-00's "With you" is a label; inside the English sentence it starts lower-case ("3 gaps with you").
+              who: midSentence(withWhom({ role: own.role, mine: true }, locale), locale),
               // One text node: the basis words with their amounts.
               amount: amount ? (
                 <b data-testid="summary-mine-amount" className="font-medium text-fg">
