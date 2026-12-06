@@ -21,9 +21,10 @@ export interface NavBadge {
    * What the ₪ means, so the UI names it: 'atRisk' (the sum of the tasks),
    * 'owed' (claims: the recovery page's own "זיכויים פתוחים" figure — train C review)
    * or 'unchecked' (link: invoice spend not price-checked yet because its line has
-   * no product — neither at risk nor owed; W3-10).
+   * no product — neither at risk nor owed; W3-10) or 'payable' (pay run: what the page it opens
+   * lets you pay).
    */
-  money?: 'atRisk' | 'owed' | 'unchecked';
+  money?: 'atRisk' | 'owed' | 'unchecked' | 'payable';
 }
 
 /** Which badge a task type adds into. `waiting_on_others` adds into none: it is not mine. */

@@ -8,7 +8,8 @@ import { loadLinkQueueCandidates } from '../catalog/linkQueueLoad';
 import { collectTasks } from '../tasks/collect';
 import { WHERE_IS_KINDS, whereIs } from '../tasks/whereIs';
 import { priceAlertsRouter } from './priceAlerts';
-import { payRunRouter } from './payRun';
+import { computePayRunPayable } from './payRun';
+import { withJitOff } from '../payRun/jit';
 import { recoveryRouter } from './recovery';
 
 /**
@@ -44,16 +45,27 @@ export const navRouter = router({
         failed.push('claimsOwed');
       }
     }
-    // The pay-run badge shows the ₪ of the page the nav item opens: the full unpaid desk
-    // (payRun.list(), unwindowed) — not the home row's month figure (review of #384).
+    // The pay-run badge shows the ₪ of the page the nav item opens: the full unpaid desk —
+    // computePayRunPayable(), the same rule and rows as payRun.list().totals without building
+    // the rows (review of #384) — not the home row's month figure. A failed read drops the
+    // badge (never a stale month ₪) and is reported. withJitOff runs it in a SAVEPOINT (as the
+    // old createCaller path did): a DB-level error (statement timeout, cancel, SQL error) rolls
+    // back only this read, so the other badges and the commit survive (review 4 of #384), and
+    // JIT is off for this read only.
     if (finance && (await isFeatureOn(ctx.db, rid, 'payRun'))) {
       try {
-        const desk = await payRunRouter.createCaller(sub).list();
-        const agorot = Math.round(desk.totals.payableIls * 100);
+        const desk = await withJitOff(ctx.db, (tx) => computePayRunPayable(tx, rid, ctx.session.role));
+        const agorot = Math.round(desk.payableIls * 100);
         if (desk.enabled && agorot > 0) {
-          badges.payRun = { ...(badges.payRun ?? { block: false, tone: 'neutral' as const }), count: desk.totals.payableCount, ilsAgorot: agorot };
+          badges.payRun = {
+            ...(badges.payRun ?? { block: false, tone: 'neutral' as const }),
+            count: desk.payableCount,
+            ilsAgorot: agorot,
+            money: 'payable',
+          };
         } else delete badges.payRun;
       } catch {
+        delete badges.payRun;
         failed.push('payRun');
       }
     }
