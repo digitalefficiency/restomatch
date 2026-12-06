@@ -1,89 +1,147 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import type { inferRouterOutputs } from '@trpc/server';
-import type { AppRouter } from '@restomatch/api';
-import { ArrowLeft, ArrowRight, FileX, Pencil, X } from 'lucide-react';
+import { FileWarning, FileX, Pencil, X } from 'lucide-react';
 import type { Locale } from '@/lib/i18n/config';
-import { formatNumber } from '@/lib/i18n/format';
-import { formatIls } from '@/lib/money';
+import { useDir, useT } from '@/lib/i18n/client';
+import { invoices } from '@/lib/i18n/messages/invoices';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/components/cn';
-import { StatusChip } from '@/lib/components/feedback';
-import { SegmentedControl } from '@/lib/components/form';
-import { Token } from '@/lib/components/money';
-import { isTypingTarget, useMediaQuery } from '@/lib/components/desk';
-import { InvoiceScanViewer } from '@/lib/components/invoice';
-import { DocumentFlow, type FlowNode } from '@/lib/components/documents';
-import { STATE_TONE, ddmmyyyy, type InvoiceStateKey } from '../(register)/columns';
+import { Banner } from '@/lib/components/feedback';
+import { isTypingTarget, useActionBarHeight, useMediaQuery } from '@/lib/components/desk';
+import { InvoiceScanViewer, type ScanViewerCopy } from '@/lib/components/invoice';
+import { singleKeysEnabled, usePrefs } from '@/lib/prefs';
+import { useNavViewer } from '@/lib/nav/NavProvider';
+import { orderGaps, parseView } from '@/lib/invoices/places';
+import { ddmmyyyy } from '@/lib/invoices/state';
+import type { GapRole, InvoiceDetail, InvoiceHistory, QueueRow } from '@/lib/invoices/types';
+import { AREA_TIME_ZONE, amountText, gapResultText, roleWord } from '@/lib/invoices/words';
+import { DocDialog } from './doc-dialog';
+import { DocFrame, type FrameHandle, type FrameLayout } from './frame';
+import { GapActions } from './gap-actions';
+import { GapCard, GapLine, PinnedBar, type CardData } from './gap-card';
+import { InvoiceHeader, focusTitleAfterStep } from './header';
+import { DocumentChain, HistorySection } from './history';
+import { LookFor } from './look-for';
+import { LinesSection } from './lines';
+import { PaymentBlock } from './payment-block';
+import { PhoneWindow } from './phone-window';
+import { createScreen, type Focusable, type ScreenController } from './screen-controller';
+import {
+  cardOrder,
+  chainOf,
+  currentGapId,
+  decidedGaps,
+  decisionOf,
+  dockShown,
+  evidenceOf,
+  findingOf,
+  headerFacts,
+  lineOfGap,
+  lineRows,
+  lookForOf,
+  placeOf,
+  stepAction,
+  stepTarget,
+  steppingOn,
+} from './screen-model';
 
-type Detail = inferRouterOutputs<AppRouter>['invoices']['detail'];
-type Line = Detail['lines'][number];
-type Finding = Line['findings'][number];
-export type CockpitFrom = 'approvals' | 'payRun' | 'inbox' | 'register' | 'leaks';
+export type { CockpitFrom } from './screen-model';
 
-/** Below this OCR line confidence a value carries "לבדיקה" (approvals-46). */
-export const OCR_REVIEW_BELOW = 0.8;
+type Detail = InvoiceDetail;
+
+export { OCR_REVIEW_BELOW } from './lines';
 
 export interface CockpitCopy {
+  /** The top row's name for assistive technology ("חזרה"). */
   back: string;
+  /** The back link's words by origin, and its address. */
   fromLabel: string;
   fromHref: string;
-  doc: string;
-  lines: string;
-  segLabel: string;
-  viewer: { title: string; zoomIn: string; zoomOut: string; rotate: string; zoomTemplate: string; openOriginal: string; noDoc: string };
-  col: { item: string; ordered: string; received: string; billed: string; expected: string; invoicePrice: string; gap: string };
-  /** G-04 Q3: a closed receipt's line nobody counted — read-only, neutral, no ₪. */
-  notCounted: string;
-  source: Record<'po_price' | 'receipt' | 'invoice', string>;
-  decideTemplate: string;
-  decideOneTemplate: string;
-  noGaps: string;
-  headerFindings: string;
-  review: string;
-  lowConfidence: string;
-  reconcileTemplate: string;
-  reconcileUnknown: string;
   editMode: string;
   exitEdit: string;
   duplicateTemplate: string;
+  /** The previous and next invoice ("החשבונית הקודמת", "החשבונית הבאה"): the two icon buttons' names. */
   prev: string;
   next: string;
   keysHint: string;
-  flow: { label: string; po: string; gr: string; invoice: string; claim: string; missing: string };
-  state: string | null;
-  findingType: Record<string, string>;
-  tolerance: Record<string, string>;
-  resolution: Record<string, string>;
+}
+
+/** What `screen.refresh()` reads again: the cards, the history, the state word and the payment block. */
+interface ScreenData {
+  detail: Detail;
+  /** The invoice's open gaps; null when they are not asked (a role that may not read the queue) or the read failed. */
+  queue: QueueRow[] | null;
+  /** The queue was asked and could not be read: the cards say so, never "no gap" (G-16). */
+  queueFailed: boolean;
+  history: InvoiceHistory | null;
+  historyFailed: boolean;
+}
+
+/** A client read, with the server render it was read against (`fresh` is drawn only over that one). */
+interface Fresh {
+  base: ScreenData;
+  data: ScreenData;
 }
 
 const fill = (tpl: string, vars: Record<string, string | number>) =>
   tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`));
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info';
-const OPEN = new Set(['open', 'escalated']);
 
 export function Cockpit({
-  detail: d,
+  detail: initialDetail,
+  queue: initialQueue = null,
+  queueFailed: initialQueueFailed = false,
+  history: initialHistory = null,
+  historyFailed: initialHistoryFailed = false,
+  loadFailed = false,
+  retryHref,
+  nowIso,
+  skuByLine = {},
+  features = [],
   title,
+  supplierName,
+  invoiceNumber,
   locale,
-  from,
+  fromParam = null,
   view,
   queueMonth = 0,
   copy: t,
   scan,
   showMoney,
   canRematch,
-  aside,
+  notes,
+  fieldMounted = false,
+  paymentNotes = null,
+  allocationField = null,
+  consolidated = null,
   editor,
   startEditing = false,
 }: {
   detail: Detail;
+  /** The invoice's open gaps: `approvals.myQueue({ scope: 'all', invoiceIds: [id] })` (finance roles; null otherwise). */
+  queue?: QueueRow[] | null;
+  /** The queue was asked for and its read failed. */
+  queueFailed?: boolean;
+  /** The invoice's story: `invoices.history` (finance roles; null otherwise). */
+  history?: InvoiceHistory | null;
+  historyFailed?: boolean;
+  /** A read of the server's render failed: the partial-load banner, with a retry that loads the page again. */
+  loadFailed?: boolean;
+  retryHref: string;
+  /** The server's clock at render: the first paint words the day as the server did (no hydration mismatch). */
+  nowIso: string;
+  /** The supplier's SKU per invoice line, as the reading stored it (`receiving.getInvoice`). */
+  skuByLine?: Record<string, string | null>;
+  /** The restaurant's enabled features, as plain strings (`enabledFeatures()` runs on the server). */
+  features?: readonly string[];
   title: string;
+  supplierName: string;
+  invoiceNumber: string | null;
   locale: Locale;
-  from: CockpitFrom;
+  /** `from` exactly as the address has it (stepping exists only for `register`). */
+  fromParam?: string | null;
   view: string | null;
   /** The register month the [ / ] queue steps through (the invoice's own month by default). */
   queueMonth?: number;
@@ -91,28 +149,63 @@ export function Cockpit({
   scan: { src: string; mimeType: string } | null;
   showMoney: boolean;
   canRematch: boolean;
-  aside: React.ReactNode;
+  /** Notes drawn at the top of the data (G-09's page question). */
+  notes?: React.ReactNode;
+  /** The allocation field is mounted in `allocationField` (the feature `vatAtRisk`, a finance role). */
+  fieldMounted?: boolean;
+  /** Today's held-reasons note and VAT note, built on the server; the payment block draws them. */
+  paymentNotes?: React.ReactNode;
+  /** The named wrapper with the allocation field's one mount; the payment block ends with it. */
+  allocationField?: React.ReactNode;
+  /** A consolidated invoice's cross-match (the consolidated panel, kept): after the payment block. */
+  consolidated?: React.ReactNode;
   editor: React.ReactNode;
   /** Open in edit mode: the read failed, is still running, or found no lines — adding lines IS the job here (#216). */
   startEditing?: boolean;
 }) {
   const router = useRouter();
+  const tx = useT(invoices);
+  const dir = useDir();
   const wide = useMediaQuery('(min-width: 1024px)');
-  const [pane, setPane] = useState<'doc' | 'lines'>('lines');
+  const prefs = usePrefs();
+  // What the server rendered, and what a client read drew over it. A newer server render (the reading
+  // correction's `router.refresh()`, a new invoice) replaces any client read: `fresh` is drawn only over
+  // the render it was read against. Nothing here is keyed by data, so the open editor stays open.
+  const server = useMemo<ScreenData>(
+    () => ({
+      detail: initialDetail,
+      queue: initialQueue,
+      queueFailed: initialQueueFailed,
+      history: initialHistory,
+      historyFailed: initialHistoryFailed,
+    }),
+    [initialDetail, initialQueue, initialQueueFailed, initialHistory, initialHistoryFailed],
+  );
+  const [fresh, setFresh] = useState<Fresh | null>(null);
+  const data = fresh && fresh.base === server ? fresh.data : server;
+  const liveServer = useRef(server);
+  liveServer.current = server;
+  const d = data.detail;
+  const queueRows = data.queue;
   const [editing, setEditing] = useState(startEditing);
-  const ils = (agorot: number | null) => (agorot == null ? null : formatIls(agorot / 100, { maximumFractionDigits: 2, locale }));
-  const price = (v: number | null) => (v == null ? null : formatIls(v, { maximumFractionDigits: 2, locale }));
-  const qty = (v: number | null) => (v == null ? null : formatNumber(v, locale, { maximumFractionDigits: 3 }));
-  // G-04 Q3: a closed receipt's line nobody counted has no quantity check — say so
-  // (neutral tag, no ₪), never a "received 0" that reads like a shortage.
-  const receivedCell = (l: Line) =>
-    l.notCounted ? (
-      <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted" data-testid="line-not-counted">
-        {t.notCounted}
-      </span>
-    ) : (
-      <bdi>{qty(l.qtyReceived)}</bdi>
-    );
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dockHidden, setDockHidden] = useState(false);
+  const [stepHeld, setStepHeld] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [said, setSaid] = useState('');
+  const frameRef = useRef<FrameHandle>(null);
+  const hasDoc = scan != null;
+  const layout: FrameLayout = wide ? (hasDoc ? 'frame' : 'single') : 'phone';
+  // The data pane (a desk with a document), for the pinned bar's observer; read once it is mounted.
+  const [pane, setPane] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setPane(layout === 'frame' ? (frameRef.current?.dataPane ?? null) : null);
+  }, [layout]);
+  const dataTopRef = useRef<HTMLDivElement>(null);
+  const utils = trpc.useUtils();
+  // The first paint uses the server's clock; after it, this browser's.
+  const [now, setNow] = useState(() => new Date(nowIso));
+  useEffect(() => setNow(new Date()), []);
 
   // English names (receiver legacy): filled in the background, never before the first paint (approvals-48).
   const ensureEnglish = trpc.receiving.ensureEnglish.useMutation();
@@ -121,216 +214,307 @@ export function Cockpit({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per invoice
   }, [d.id, locale]);
 
-  // [ / ] step through the originating register tab (KeyboardEvent.code; inactive in inputs).
-  const queue = trpc.invoices.list.useQuery({ monthOffset: queueMonth }, { enabled: from === 'register' && showMoney, staleTime: 60_000 });
-  const siblings = useMemo(() => {
-    const rows = queue.data?.rows ?? [];
-    const tab = view ?? 'review';
-    const inTab = rows.filter((r) =>
-      tab === 'noAllocation' ? !r.hasAllocation && r.state !== 'in_ocr' : r.tab === tab,
-    );
-    const list = inTab.some((r) => r.id === d.id) ? inTab : rows;
-    const i = list.findIndex((r) => r.id === d.id);
-    const href = (id: string) =>
-      `/dashboard/invoices/${id}?from=register${view ? `&view=${view}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}`;
-    return {
-      prev: i > 0 ? href(list[i - 1]!.id) : null,
-      next: i >= 0 && i < list.length - 1 ? href(list[i + 1]!.id) : null,
-    };
-  }, [queue.data, d.id, view, queueMonth]);
+  // ── The screen's services for gap-actions.tsx (S7) ───────────────────────────────────────────
+  const drawn = useRef<Array<() => void>>([]);
+  const [drawTick, setDrawTick] = useState(0);
   useEffect(() => {
+    const waiting = drawn.current;
+    drawn.current = [];
+    for (const settle of waiting) settle();
+  }, [drawTick]);
+  const live = useRef({ layout, current: null as string | null, showMoney });
+  // A focus asked for while the whole-screen dialog is still open (`closeDialog()` then `toTop(el)`):
+  // the page behind is inert until the dialog closes, so the dialog puts the focus there when it does.
+  const focusAfterDialog = useRef<Focusable | null>(null);
+  const takeFocusAfterDialog = useCallback(() => {
+    const target = focusAfterDialog.current;
+    focusAfterDialog.current = null;
+    return target;
+  }, []);
+  const screenRef = useRef<ScreenController | null>(null);
+  if (!screenRef.current) {
+    screenRef.current = createScreen<Fresh>({
+      closeDialog: () => setDialogOpen(false),
+      focus: (target) => {
+        const dialog = document.querySelector<HTMLDialogElement>('dialog[data-testid="doc-dialog"]');
+        const inside = dialog && target instanceof Node && dialog.contains(target);
+        if (dialog?.open && !inside) focusAfterDialog.current = target;
+        else target.focus({ preventScroll: true });
+      },
+      scrollDataTop: () => {
+        const pane = frameRef.current?.dataPane;
+        if (live.current.layout === 'frame' && pane) pane.scrollTo({ top: 0 });
+        else dataTopRef.current?.scrollIntoView({ block: 'start' });
+      },
+      currentCard: () =>
+        live.current.current ? document.querySelector<HTMLElement>(`[data-gap-card="${CSS.escape(live.current.current)}"]`) : null,
+      // The client's tRPC calls bypass the query cache (no 30-second staleness) and abort with `signal`.
+      read: async (signal) => {
+        const base = liveServer.current;
+        const invoiceId = base.detail.id;
+        const money = live.current.showMoney;
+        const [detail, queue, history] = await Promise.all([
+          utils.client.invoices.detail.query({ invoiceId }, { signal }),
+          money ? utils.client.approvals.myQueue.query({ scope: 'all', invoiceIds: [invoiceId], limit: 100 }, { signal }) : null,
+          money ? utils.client.invoices.history.query({ invoiceId }, { signal }) : null,
+        ]);
+        return { base, data: { detail, queue, queueFailed: false, history, historyFailed: false } };
+      },
+      draw: (next) =>
+        new Promise<void>((resolve) => {
+          drawn.current.push(resolve);
+          setFresh(next);
+          setDrawTick((n) => n + 1);
+        }),
+      setFailed: setRefreshFailed,
+      setStepHeld,
+      setDockHidden,
+      announce: (text) => {
+        // Cleared first, so the same words twice are spoken twice.
+        setSaid('');
+        requestAnimationFrame(() => setSaid(text));
+      },
+    });
+  }
+  const screen: ScreenController = screenRef.current;
+  // A newer server render: the client read in flight never draws over it.
+  useEffect(() => {
+    screen.supersede();
+  }, [server, screen]);
+
+  // After "נסו שוב": when what failed is drawn, the button is gone with its line, and the focus goes to the
+  // current gap's card, else the title (SPEC §2.6: never left on the page's body); when it failed again,
+  // the screen says so through its announcer (the banner is no live region).
+  const afterRetry = useCallback(
+    (button: HTMLElement) => {
+      if (button.isConnected) {
+        screen.say(tx('cockpit.loadError'));
+        return;
+      }
+      const id = live.current.current;
+      const card = id ? document.querySelector<HTMLElement>(`[data-gap-card="${CSS.escape(id)}"]`) : null;
+      (card ?? document.querySelector<HTMLElement>('[data-testid="cockpit-title"]'))?.focus();
+    },
+    [screen, tx],
+  );
+  const retryRead = useCallback(
+    async (e: React.MouseEvent<HTMLButtonElement>) => {
+      const button = e.currentTarget;
+      await screen.refresh();
+      afterRetry(button);
+    },
+    [screen, afterRetry],
+  );
+  // The file's retry is a server render: the transition says when it has landed.
+  const [refreshing, startRefresh] = useTransition();
+  const fileRetry = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (refreshing || !fileRetry.current) return;
+    const button = fileRetry.current;
+    fileRetry.current = null;
+    if (button.isConnected) return; // still not shown: the calm line and its button stay, with the focus
+    const opener = document.querySelector<HTMLElement>('[data-testid="viewer-full"], [data-testid="doc-window-open"]');
+    (opener ?? document.querySelector<HTMLElement>('[data-testid="cockpit-title"]'))?.focus();
+  }, [refreshing]);
+
+  // ── The screen's current gap (S7, SPEC §8 point 11) ──────────────────────────────────────────
+  const current = currentGapId(d);
+  live.current = { layout, current, showMoney };
+  const currentRow = current ? (queueRows?.find((r) => r.id === current) ?? null) : null;
+  const currentDecision = currentRow ? null : decisionOf(d, current);
+  const currentFinding = findingOf(d, current);
+  const skuMap = useMemo(() => new Map(Object.entries(skuByLine)), [skuByLine]);
+  const lookFor = lookForOf(d, skuMap, current);
+  const currentLine = lineOfGap(d, current);
+
+  // ── The gap cards (SPEC §4.5): one per open gap of the desk's row set, decided ones after them ──
+  const navRole = useNavViewer()?.role;
+  const viewer: GapRole | null = navRole === 'owner' || navRole === 'manager' || navRole === 'bookkeeper' ? navRole : null;
+  const kept = useRef<{ invoice: string; order: string[] } | null>(null);
+  const refs = cardOrder(
+    orderGaps(queueRows ?? [], viewer ?? 'owner').map((r) => r.id),
+    showMoney ? decidedGaps(d) : [],
+    kept.current?.invoice === d.id ? kept.current.order : null,
+  );
+  // The order the visit first drew is kept: a card decided in place does not jump until the next load.
+  if (kept.current?.invoice !== d.id) kept.current = { invoice: d.id, order: refs.map((r) => r.id) };
+  const gapCards: CardData[] = refs.map((c) => ({
+    id: c.id,
+    row: c.open ? (queueRows?.find((r) => r.id === c.id) ?? null) : null,
+    decision: c.open ? null : decisionOf(d, c.id),
+    finding: findingOf(d, c.id),
+    line: lineOfGap(d, c.id),
+  }));
+  // The restaurant's own calendar; the area's zone when the payload carries none.
+  const timeZone = d.timeZone ?? AREA_TIME_ZONE;
+
+  // The place among the invoices and `[` / `]` (SPEC §4.3, S4): only from the list (`from=register`),
+  // walking the place the person came from (`view`, `month`) in the list's order (INV-00's `places.ts`).
+  // Silent while typing, while the whole-screen dialog is open and with single keys off; the keys and
+  // the two buttons do nothing while the stepping is held (S7).
+  const stepping = steppingOn(fromParam, showMoney);
+  const list = trpc.invoices.list.useQuery({ monthOffset: queueMonth }, { enabled: stepping, staleTime: 60_000 });
+  const place = useMemo(
+    () => (stepping && list.data ? placeOf(list.data.rows, viewer ?? 'owner', parseView(view), d.id) : null),
+    [stepping, list.data, viewer, view, d.id],
+  );
+  const stepHref = useCallback(
+    (id: string) =>
+      `/dashboard/invoices/${id}?from=register${view ? `&view=${encodeURIComponent(view)}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}`,
+    [view, queueMonth],
+  );
+  const step = useCallback(
+    (to: 'prev' | 'next' | null) => {
+      const id = stepTarget(to, place, screen.stepHeld());
+      if (id) {
+        focusTitleAfterStep();
+        router.push(stepHref(id));
+      }
+      return id != null;
+    },
+    [place, screen, router, stepHref],
+  );
+  // No prefetch of the neighbours: `router.prefetch` keeps a full render of this dynamic page for five
+  // minutes (Next's `staleTimes.static`), so a step could draw a gap decided on the desk meanwhile as
+  // still open. A step shows `loading.tsx` and then the invoice as it is now.
+  useEffect(() => {
+    if (!stepping) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-      if (e.code === 'BracketLeft' && siblings.prev) router.push(siblings.prev);
-      if (e.code === 'BracketRight' && siblings.next) router.push(siblings.next);
+      if (e.defaultPrevented) return;
+      const to = stepAction(e, { typing: isTypingTarget(e.target), singleKeys: singleKeysEnabled(), dialogOpen });
+      if (to && step(to)) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [siblings, router]);
+  }, [stepping, step, dialogOpen]);
 
-  const openFindings = [...d.lines.flatMap((l) => l.findings), ...d.headerFindings].filter((f) => OPEN.has(f.resolutionStatus));
-  const flow: FlowNode[] = [
-    { key: 'po', label: t.flow.po, href: d.match?.poId ? `/dashboard/orders/${d.match.poId}` : null },
-    { key: 'gr', label: t.flow.gr, href: d.match?.grId && d.match.poId ? `/dashboard/receiving/${d.match.poId}` : null },
-    { key: 'invoice', label: t.flow.invoice, href: null, current: true },
-    {
-      key: 'claim',
-      label: t.flow.claim,
-      href: d.state === 'claim_open' && d.supplierId ? `/dashboard/leaks/claims?sup=${d.supplierId}` : null,
-    },
-  ];
-  const BackIcon = locale === 'he' ? ArrowRight : ArrowLeft;
-  const tone = d.state ? STATE_TONE[d.state as InvoiceStateKey] : null;
+  const facts = headerFacts(d, now, locale, timeZone);
+  // A page included in another invoice (pull request 190): one link to the invoice that is paid.
+  const carrierId = d.includedIn?.invoiceId ?? null;
+  const includedHref = carrierId
+    ? `/dashboard/invoices/${carrierId}${fromParam ? `?from=${encodeURIComponent(fromParam)}${view ? `&view=${encodeURIComponent(view)}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}` : ''}`
+    : null;
 
-  const reconcile = d.reconciliation
-    ? fill(t.reconcileTemplate, {
-        lines: d.reconciliation.linesMatchSubtotal ? '✓' : '✗',
-        vat: d.vatRate != null ? formatNumber(d.vatRate * 100, locale, { maximumFractionDigits: 2 }) : '',
-        vatOk: d.reconciliation.vatMatches ? '✓' : '✗',
-      })
-    : t.reconcileUnknown;
-
-  const findingRow = (f: Finding) => (
-    <li key={f.id} className="flex flex-wrap items-center gap-2 text-sm" data-testid="cockpit-finding">
-      <StatusChip
-        tone={OPEN.has(f.resolutionStatus) ? (f.severity === 'block' ? 'danger' : 'warn') : 'neutral'}
-        emphasis={OPEN.has(f.resolutionStatus) ? 'bold' : 'subtle'}
-        label={t.findingType[f.type] ?? f.type}
-      />
-      {showMoney && f.deltaAgorot != null ? (
-        <bdi className="font-semibold text-ink">{ils(Math.abs(f.deltaAgorot))}</bdi>
-      ) : null}
-      {f.toleranceUsed && t.tolerance[f.toleranceUsed] ? <span className="text-muted">{t.tolerance[f.toleranceUsed]}</span> : null}
-      <span className="text-muted">· {t.resolution[f.resolutionStatus] ?? f.resolutionStatus}</span>
-    </li>
-  );
-
-  const lowConf = (l: Line) => l.ocrConfidenceLine != null && l.ocrConfidenceLine < OCR_REVIEW_BELOW;
-  const reviewMark = (
-    <span className="ms-1 inline-flex rounded-full border border-warn/50 px-1.5 text-xs font-semibold text-warn" title={t.lowConfidence}>
-      {t.review}
-      <span className="sr-only"> · {t.lowConfidence}</span>
-    </span>
-  );
-  const expectedCell = (l: Line) =>
-    l.expectedPrice == null ? null : (
-      <span className="inline-flex flex-col items-end">
-        <bdi>{price(l.expectedPrice)}</bdi>
-        <span className="text-xs text-muted">
-          {l.expectedPriceSource ? t.source[l.expectedPriceSource] : ''}
-          {l.expectedPriceAt ? ` · ${ddmmyyyy(l.expectedPriceAt, locale)}` : ''}
-        </span>
-      </span>
-    );
-  const lineGap = (l: Line) => {
-    const s = l.findings.reduce((a, f) => a + Math.abs(f.deltaAgorot ?? 0), 0);
-    return s > 0 ? s : null;
-  };
-
-  const table = (
-    <div className="rounded-2xl border border-line bg-surface shadow-card" data-testid="cockpit-lines">
-      <table className="w-full table-fixed text-sm">
-        <caption className="sr-only">{t.lines}</caption>
-        <thead>
-          <tr className="border-b border-line text-xs text-muted">
-            <th scope="col" className="w-[28%] px-3 py-2 text-start font-medium">{t.col.item}</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.ordered}</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.received}</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.billed}</th>
-            {showMoney ? (
-              <>
-                <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.expected}</th>
-                <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.invoicePrice}</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">{t.col.gap}</th>
-              </>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {d.lines.map((l) => {
-            const flagged = l.findings.length > 0;
-            return (
-              <FragmentRows key={l.id}>
-                <tr id={`line-${l.id}`} className={cn('scroll-mt-28 border-b border-line/60 align-top target:bg-surface-2', flagged && 'bg-warn-subtle/40')}>
-                  <td className="break-words px-3 py-2 text-ink">
-                    {l.name}
-                    {lowConf(l) ? reviewMark : null}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-muted"><bdi>{qty(l.qtyOrdered)}</bdi></td>
-                  <td className="px-2 py-2 text-right tabular-nums text-muted">{receivedCell(l)}</td>
-                  <td className="px-2 py-2 text-right tabular-nums text-ink"><bdi>{qty(l.qtyBilled)}</bdi></td>
-                  {showMoney ? (
-                    <>
-                      <td className="px-2 py-2 text-right tabular-nums">{expectedCell(l)}</td>
-                      <td className="px-2 py-2 text-right tabular-nums text-ink"><bdi>{price(l.unitPriceBilled)}</bdi></td>
-                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-ink"><bdi>{ils(lineGap(l))}</bdi></td>
-                    </>
-                  ) : null}
-                </tr>
-                {flagged ? (
-                  <tr className="border-b border-line/60 bg-warn-subtle/40">
-                    <td colSpan={showMoney ? 7 : 4} className="px-3 pb-3">
-                      <ul className="space-y-1">{l.findings.map(findingRow)}</ul>
-                    </td>
-                  </tr>
-                ) : null}
-              </FragmentRows>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-
-  const cards = (
-    <ul className="space-y-3" data-testid="cockpit-line-cards">
-      {d.lines.map((l) => (
-        <li key={l.id} id={`line-${l.id}`} className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-          <div className="flex items-start justify-between gap-3">
-            <p className="min-w-0 break-words font-medium text-ink">
-              {l.name}
-              {lowConf(l) ? reviewMark : null}
-            </p>
-            {showMoney && lineGap(l) != null ? (
-              <bdi className="shrink-0 text-right font-semibold text-ink">{ils(lineGap(l))}</bdi>
-            ) : null}
-          </div>
-          <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
-            <div><dt className="text-muted">{t.col.ordered}</dt><dd className="text-right text-sm"><bdi>{qty(l.qtyOrdered)}</bdi></dd></div>
-            <div><dt className="text-muted">{t.col.received}</dt><dd className="text-right text-sm">{receivedCell(l)}</dd></div>
-            <div><dt className="text-muted">{t.col.billed}</dt><dd className="text-right text-sm"><bdi>{qty(l.qtyBilled)}</bdi></dd></div>
-            {showMoney ? (
-              <>
-                <div className="col-span-2"><dt className="text-muted">{t.col.expected}</dt><dd className="text-right text-sm">{expectedCell(l)}</dd></div>
-                <div><dt className="text-muted">{t.col.invoicePrice}</dt><dd className="text-right text-sm"><bdi>{price(l.unitPriceBilled)}</bdi></dd></div>
-              </>
-            ) : null}
-          </dl>
-          {l.findings.length ? <ul className="mt-2 space-y-1">{l.findings.map(findingRow)}</ul> : null}
-        </li>
-      ))}
-    </ul>
-  );
 
   // No stored document: one calm line, never an empty box that takes a third of the screen.
   const noDoc = (
     <p data-testid="cockpit-no-doc" className="flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
       <FileX className="h-4 w-4 shrink-0" aria-hidden="true" />
-      {t.viewer.noDoc}
+      {tx('cockpit.noDoc')}
     </p>
   );
-  const viewer = !scan ? noDoc : (
-    <InvoiceScanViewer
-      src={scan?.src ?? null}
-      mimeType={scan?.mimeType ?? null}
-      className={!scan ? 'min-h-0' : wide ? 'sticky top-20 h-[calc(100dvh-7rem)]' : 'h-[70dvh]'}
-      copy={{ ...t.viewer, zoom: (pct) => fill(t.viewer.zoomTemplate, { pct }) }}
-    />
-  );
 
+  const pdf = scan?.mimeType === 'application/pdf';
+  const kind = pdf ? tx('screen.viewer.kind.pdf') : tx('screen.viewer.kind.image');
+  const viewerCopy: ScanViewerCopy = {
+    kindImage: tx('screen.viewer.kind.image'),
+    kindPdf: tx('screen.viewer.kind.pdf'),
+    kindPdfPages: tx('screen.viewer.kind.pdfPages', { page: '{page}', count: '{count}' }),
+    toolbar: tx('screen.viewer.aria.toolbar'),
+    zoomOut: tx('cockpit.zoomOut'),
+    zoomIn: tx('cockpit.zoomIn'),
+    size: tx('screen.viewer.aria.size'),
+    fit: tx('screen.viewer.aria.fit'),
+    turn: tx('screen.viewer.aria.turn'),
+    full: tx('screen.viewer.aria.full'),
+    openOriginal: tx('cockpit.openOriginal'),
+    canvas: tx('screen.viewer.aria.canvas'),
+    picture: tx('screen.viewer.aria.picture', { supplier: supplierName, number: invoiceNumber ?? '' }),
+    frame: tx('screen.viewer.aria.frame'),
+    cannotShow: tx('screen.viewer.cannotShow'),
+  };
+
+  // The gap in one line at the foot of the whole-screen dialog, and its amount with its VAT basis.
+  const gapAmount =
+    showMoney && currentFinding?.deltaAgorot && currentFinding.basis
+      ? amountText(Math.abs(currentFinding.deltaAgorot), currentFinding.basis, locale)
+      : null;
+
+  const barText = currentRow
+    ? gapAmount
+      ? currentLine?.name
+        ? tx('screen.bar.open', { amount: gapAmount, item: currentLine.name })
+        : tx('screen.bar.openNoItem', { amount: gapAmount })
+      : (currentLine?.name ?? '')
+    : currentDecision && currentDecision.amountAgorot > 0
+      ? tx('screen.bar.decided', {
+          result: gapResultText(currentDecision.result, locale) ?? '',
+          amount: amountText(currentDecision.amountAgorot, currentDecision.basis, locale),
+        })
+      : (currentDecision ? (gapResultText(currentDecision.result, locale) ?? '') : '');
+  const decidedFoot = currentDecision
+    ? [gapResultText(currentDecision.result, locale), currentDecision.role ? roleWord(currentDecision.role, 'bare', locale) : null]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
+
+  // A queue that could not be read: one calm line in the cards' place, never "no gap" (G-16).
+  const cardsSection = data.queueFailed ? (
+    <p data-testid="gap-cards-failed" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-line-rule bg-surface-2 px-3 py-2 text-sub text-muted">
+      <span>{tx('screen.card.notLoaded')}</span>
+      <button
+        type="button"
+        onClick={(e) => void retryRead(e)}
+        className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11', FOCUS)}
+      >
+        {tx('cockpit.retry')}
+      </button>
+    </p>
+  ) : showMoney && gapCards.length > 0 ? (
+      <div className="space-y-3" data-testid="gap-cards">
+        {gapCards.map((c) => (
+          <GapCard
+            key={c.id}
+            card={c}
+            viewer={viewer}
+            current={c.id === current}
+            locale={locale}
+            now={now}
+            timeZone={timeZone}
+            showMoney={showMoney}
+            features={features}
+            screen={screen}
+          />
+        ))}
+      </div>
+    ) : null;
+
+  // The lines by the three documents (SPEC §4.7): every line with its gap state from the screen's own
+  // gaps (the queue's open rows and the decided ones), so the ₪0 twin never tints a row.
+  const rows = lineRows(
+    d,
+    new Map((queueRows ?? []).map((r) => [r.id, r.severity as 'block' | 'warn' | 'info'])),
+    new Set(showMoney ? decidedGaps(d).map((g) => g.id) : []),
+  );
+  const dense = wide && prefs.appliedDensity === 'compact';
   const linesPane = (
     <div className="min-w-0 space-y-4">
       {d.duplicateOf ? (
-        <p role="alert" data-testid="invoice-duplicate-notice" className="rounded-xl border border-danger/40 bg-danger-subtle px-3 py-2 text-sm font-semibold text-danger">
+        <p role="alert" data-testid="invoice-duplicate-notice" className="rounded-control border border-danger-subtle bg-danger-subtle px-3 py-2 text-sub font-semibold text-ink">
           {fill(t.duplicateTemplate, { number: d.duplicateOf.invoiceNumber })}
         </p>
       ) : null}
-      <p className="text-sm text-muted" data-testid="cockpit-reconcile">{reconcile}</p>
-      {wide ? table : cards}
-      {d.headerFindings.length ? (
-        <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-          <h2 className="mb-2 text-sm font-semibold text-ink">{t.headerFindings}</h2>
-          <ul className="space-y-1">{d.headerFindings.map(findingRow)}</ul>
-        </section>
+      {d.lines.length > 0 ? (
+        <LinesSection
+          rows={rows}
+          detail={d}
+          showMoney={showMoney}
+          wide={wide}
+          framed={layout === 'frame'}
+          dense={dense}
+          symbolInHeads={dense && viewer === 'bookkeeper'}
+          allByDefault={wide && viewer === 'bookkeeper'}
+          locale={locale}
+          timeZone={timeZone}
+        />
       ) : null}
-      {openFindings.length === 0 ? <p className="text-sm text-muted">{t.noGaps}</p> : null}
       {canRematch ? (
         <div className="space-y-3">
           <button
             type="button"
             aria-pressed={editing}
             onClick={() => setEditing((v) => !v)}
-            className={cn('inline-flex h-10 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 text-sm font-semibold text-ink hover:bg-surface-2', FOCUS)}
+            className={cn('inline-flex h-10 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body-sm font-semibold text-ink hover:bg-surface-2', FOCUS)}
             data-testid="cockpit-edit-toggle"
           >
             {editing ? <X className="h-4 w-4" aria-hidden="true" /> : <Pencil className="h-4 w-4" aria-hidden="true" />}
@@ -342,92 +526,248 @@ export function Cockpit({
     </div>
   );
 
-  // The sticky "decide" FAB sits above the bottom nav / consent bar: reserve its height (min-h-12)
-  // plus that offset below the content, so it never covers the last gap note at the bottom.
-  const fab = showMoney && openFindings.length > 0 && !editing;
-  return (
-    <div
-      className={
-        fab
-          ? 'pb-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px)+env(safe-area-inset-bottom)+0.75rem+3rem+1rem)]'
-          : 'pb-24'
-      }
-    >
-      <nav aria-label={t.back} className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <Link href={t.fromHref} className={cn('inline-flex items-center gap-1 font-semibold text-primary', FOCUS)} data-testid="cockpit-back">
-          <BackIcon className="h-4 w-4" aria-hidden="true" />
-          {t.fromLabel}
-        </Link>
-        {from === 'register' ? (
-          <span className="flex items-center gap-2">
-            {siblings.prev ? <Link href={siblings.prev} className={cn('text-primary underline-offset-4 hover:underline', FOCUS)} aria-keyshortcuts="BracketLeft">{t.prev}</Link> : null}
-            {siblings.next ? <Link href={siblings.next} className={cn('text-primary underline-offset-4 hover:underline', FOCUS)} aria-keyshortcuts="BracketRight">{t.next}</Link> : null}
-          </span>
-        ) : null}
-      </nav>
-      <header className="mb-4 space-y-2">
-        <h1 className="text-2xl font-semibold text-ink" data-testid="cockpit-title">{title}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          {d.state && tone && t.state ? <StatusChip tone={tone.tone} emphasis={tone.emphasis} label={t.state} /> : null}
-          {d.invoiceNumber ? <Token kind="invoice" value={d.invoiceNumber} /> : null}
-          {d.invoiceDate ? <span>{ddmmyyyy(d.invoiceDate, locale)}</span> : null}
-          {showMoney && d.totalInclVatAgorot != null ? <bdi className="font-semibold text-ink">{ils(d.totalInclVatAgorot)}</bdi> : null}
-          {d.match?.poRef ? <Token kind="po" value={d.match.poRef} /> : null}
+  // The file stored with the invoice could not be shown (its address could not be made, or expired
+  // twice): one calm line and a retry; never "no file" for an invoice that has one.
+  const cannotShow =
+    d.hasImage && !scan ? (
+      <p data-testid="viewer-cannot-show" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border border-line-rule bg-surface-2 px-3 py-2 text-sub text-muted">
+        <span className="flex min-w-0 items-start gap-2">
+          <FileWarning className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {tx('screen.viewer.cannotShow')}
+        </span>
+        <button
+          type="button"
+          onClick={(e) => {
+            fileRetry.current = e.currentTarget;
+            startRefresh(() => router.refresh());
+          }}
+          className={cn('inline-flex min-h-8 items-center font-medium text-primary underline-offset-4 hover:underline max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11', FOCUS)}
+        >
+          {tx('cockpit.retry')}
+        </button>
+      </p>
+    ) : null;
+  // A picture that does not load is most often a signed address that expired: one fresh server render
+  // makes a new one (once per invoice; a second failure shows the calm line).
+  const retried = useRef<string | null>(null);
+  const onScanFailed = useCallback(() => {
+    if (retried.current === d.id) return;
+    retried.current = d.id;
+    router.refresh();
+  }, [d.id, router]);
+
+  // The document's place in the data column: the phone's window, or the quiet line of a desk with no
+  // document. At a desk with a document it has its own pane.
+  const docSlot =
+    layout === 'frame' ? null : scan ? (
+      layout === 'phone' ? (
+        // Hidden by CSS at a desk too: the first paint follows the server's phone snapshot.
+        <div className="lg:hidden">
+          <PhoneWindow key={scan.src} src={scan.src} pdf={pdf} kind={kind} lookFor={lookFor} onOpen={() => setDialogOpen(true)} onFailed={onScanFailed} />
         </div>
-        <DocumentFlow nodes={flow} label={t.flow.label} missing={t.flow.missing} />
-      </header>
-      {aside}
-      {wide && !scan ? (
-        // No document stored: the lines take the full width; the empty viewer would only push them aside.
-        <div className="space-y-3">
-          {viewer}
-          {linesPane}
-        </div>
-      ) : wide ? (
-        <div className="grid grid-cols-[44fr_56fr] gap-4">
-          {viewer}
-          {linesPane}
-        </div>
-      ) : !scan ? (
-        // Phone, no document: nothing to switch to — the one-line note, then the lines.
-        <div className="space-y-3">
-          {noDoc}
-          {linesPane}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <SegmentedControl
-            label={t.segLabel}
-            value={pane}
-            onChange={setPane}
-            options={[
-              { value: 'doc', label: t.doc },
-              { value: 'lines', label: t.lines },
-            ]}
-          />
-          {pane === 'doc' ? viewer : linesPane}
-        </div>
-      )}
-      {/* One primary action: while editing, saving is the action — the sticky "decide" CTA
-          would float over the edit rows (axe target-size). */}
-      {fab ? (
-        <div className="sticky bottom-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px)+env(safe-area-inset-bottom)+0.75rem)] z-10 mt-4 flex justify-center">
-          <Link
-            href={`/dashboard/approvals?invoice=${d.id}`}
-            data-testid="cockpit-decide"
-            className={cn('inline-flex min-h-12 items-center rounded-xl bg-primary px-5 text-base font-semibold text-on-primary shadow-card hover:brightness-110', FOCUS)}
-          >
-            {openFindings.length === 1
-              ? fill(t.decideOneTemplate, { amount: ils(d.openGapAgorot ?? 0) ?? '' })
-              : fill(t.decideTemplate, { count: openFindings.length, amount: ils(d.openGapAgorot ?? 0) ?? '' })}
-          </Link>
-        </div>
+      ) : null
+    ) : (
+      (cannotShow ?? noDoc)
+    );
+
+  // The data, in the same order at a desk and on a phone, in one element that every layout keeps: its
+  // children hold their places (a null keeps a place), so nothing in it mounts again when the layout
+  // changes. The page question's note heads it (pull request 190): above the gap card at a desk, under
+  // the header on a phone.
+  const dataColumn = (
+    <div ref={dataTopRef} className="min-w-0 space-y-4 scroll-mt-20">
+      {layout !== 'phone' && !editing && current && gapCards.some((c) => c.id === current) ? (
+        <PinnedBar
+          // At a desk with a document the card scrolls in the data pane; with none, in the page itself.
+          pane={layout === 'frame' ? pane : 'page'}
+          cardId={current}
+          text={barText}
+          row={currentRow}
+          decision={currentDecision}
+          features={features}
+          screen={screen}
+        />
       ) : null}
-      <p className="sr-only">{t.keysHint}</p>
+      {notes}
+      {docSlot}
+      {cardsSection}
+      <PaymentBlock
+        detail={d}
+        payBy={facts.payBy}
+        fieldMounted={fieldMounted}
+        notes={paymentNotes}
+        field={allocationField}
+        showMoney={showMoney}
+        locale={locale}
+      />
+      {consolidated}
+      {linesPane}
+      {layout === 'phone' ? <DocumentChain nodes={chainOf(d, now, locale, timeZone)} /> : null}
+      {showMoney ? <HistorySection history={data.history} failed={data.historyFailed} locale={locale} timeZone={timeZone} /> : null}
+      {/* At a desk the message about a decision stands at the foot of the data pane (S7, `message`). */}
+      {wide ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
     </div>
   );
-}
 
-function FragmentRows({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+  const docPane = scan ? (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-line-rule bg-surface shadow-e1">
+      <InvoiceScanViewer
+        src={scan.src}
+        mimeType={scan.mimeType}
+        copy={viewerCopy}
+        docKey={d.id}
+        onOpenFull={() => setDialogOpen(true)}
+        singleKeys={singleKeysEnabled}
+        onFailed={onScanFailed}
+        className="min-h-0 flex-1"
+      />
+      {lookFor ? <LookFor facts={lookFor} variant="line" className="shrink-0 border-t border-line-rule px-3 py-2" /> : null}
+    </div>
+  ) : null;
+
+  // The phone's dock: never while the reading correction is open (it would cover the edit rows).
+  const dock =
+    currentRow && dockShown({ wide, editing, canAct: currentRow.canAct, hidden: dockHidden }) ? (
+      <section
+        aria-label={tx('screen.dock.aria.label')}
+        data-testid="gap-dock"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-rule bg-surface px-4 py-3 shadow-e2"
+      >
+        <p data-testid="gap-dock-caption" className="min-w-0 flex-[1_1_100%] text-sub text-ink">
+          {gapAmount
+            ? currentLine?.name
+              ? tx('screen.gap.amountItem', { amount: gapAmount, item: currentLine.name })
+              : tx('screen.gap.amount', { amount: gapAmount })
+            : currentLine?.name}
+        </p>
+        <div className="min-w-0 flex-1">
+          <GapActions gap={currentRow} decided={null} slot="dock" features={features} screen={screen} />
+        </div>
+      </section>
+    ) : null;
+
+  // The foot publishes its height as `--rm-actionbar-h` while the dock shows (the product's scroll padding
+  // keeps a focused control above it: W1-01 "focus not obscured").
+  const phoneFootRef = useRef<HTMLDivElement>(null);
+  useActionBarHeight(phoneFootRef, !wide && dock != null);
+
+  const announcer = (
+    <p role="status" data-testid="invoice-announcer" className="sr-only">
+      {said}
+    </p>
+  );
+  const loadError = refreshFailed || loadFailed;
+
+  return (
+    <div className="pb-24 lg:pb-8">
+      {loadError ? (
+        // A read failed: "couldn't load" with a retry, never ₪0 or "nothing here" (G-16).
+        <Banner
+          tone="neutral"
+          title={tx('cockpit.loadError')}
+          className="mb-4"
+          action={
+            refreshFailed ? (
+              <button
+                type="button"
+                onClick={(e) => void retryRead(e)}
+                className="inline-flex min-h-6 items-center text-sm font-semibold text-primary underline underline-offset-4 max-lg:min-h-11"
+              >
+                {tx('cockpit.retry')}
+              </button>
+            ) : (
+              <a href={retryHref} className="inline-flex min-h-6 items-center text-sm font-semibold text-primary underline underline-offset-4 max-lg:min-h-11">
+                {tx('cockpit.retry')}
+              </a>
+            )
+          }
+        />
+      ) : null}
+      <InvoiceHeader
+        back={{ href: t.fromHref, label: t.fromLabel, name: t.back }}
+        stepping={stepping}
+        place={place}
+        held={stepHeld}
+        onStep={(to) => void step(to)}
+        number={invoiceNumber}
+        supplier={supplierName}
+        fallbackTitle={title}
+        state={d.state}
+        worstSeverity={d.holding?.worstSeverity ?? null}
+        includedHref={includedHref}
+        facts={facts}
+        invoiceDate={ddmmyyyy(d.invoiceDate, locale, timeZone)}
+        showMoney={showMoney}
+        locale={locale}
+        dir={dir}
+        prevLabel={t.prev}
+        nextLabel={t.next}
+      />
+      <DocFrame ref={frameRef} layout={layout} dir={dir} data={dataColumn} doc={layout === 'frame' ? docPane : null} />
+      {scan && (wide || !pdf) ? (
+        // A phone's frame may not draw a PDF: there the window shows a calm line and the link instead.
+        <DocDialog
+          open={dialogOpen}
+          onClose={() => setDialogOpen(false)}
+          title={
+            invoiceNumber ? (
+              <>
+                <bdi dir="ltr" className="num">
+                  {invoiceNumber}
+                </bdi>
+                {` · ${supplierName}`}
+              </>
+            ) : (
+              title
+            )
+          }
+          src={scan.src}
+          mimeType={scan.mimeType}
+          docKey={d.id}
+          viewerCopy={viewerCopy}
+          lookFor={lookFor}
+          narrow={!wide}
+          singleKeys={singleKeysEnabled}
+          onFailed={onScanFailed}
+          takeFocus={takeFocusAfterDialog}
+          live={dialogOpen ? announcer : null}
+          message={dialogOpen ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
+          foot={
+            current ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                {/* The gap in one line, then its amount (SPEC §4.4); the action last. */}
+                <GapLine ev={currentFinding ? evidenceOf(currentLine, currentFinding, currentRow?.orderedUnit ?? null) : null} locale={locale} />
+                {gapAmount ? (
+                  <p data-testid="doc-dialog-gap" className="text-sub text-ink">
+                    {tx('screen.gap.amount', { amount: gapAmount })}
+                  </p>
+                ) : null}
+                {decidedFoot ? (
+                  <p data-testid="doc-dialog-decided" className="text-sub text-muted">
+                    {decidedFoot}
+                  </p>
+                ) : null}
+                <GapActions gap={currentRow} decided={currentDecision} slot="dialog" features={features} screen={screen} />
+              </div>
+            ) : null
+          }
+        />
+      ) : null}
+      {!wide ? (
+        // On a phone the message stands directly above the dock (above the bottom bar when there is no
+        // dock). The bar's height already holds the safe area; with the bar off, the safe area itself.
+        <div
+          ref={phoneFootRef}
+          // `lg:hidden`: never at a desk, also in the first paint, which follows the server's phone snapshot.
+          className="sticky z-action-bar -mx-4 mt-4 lg:hidden"
+          style={{ bottom: 'calc(max(var(--rm-bottomnav-h, 0px), env(safe-area-inset-bottom)) + var(--consent-h, 0px))' }}
+        >
+          <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} />
+          {dock}
+        </div>
+      ) : null}
+      {dialogOpen ? null : announcer}
+      {stepping ? <p className="sr-only">{t.keysHint}</p> : null}
+    </div>
+  );
 }
