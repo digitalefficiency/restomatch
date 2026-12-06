@@ -35,12 +35,19 @@ type Sheet =
  */
 export function PwaSessionGuard({
   userId,
-  sessionExpires = null,
+  sessionExpires,
+  loginKey,
   appPwa = false,
 }: {
   userId: string;
-  /** W3-03b: when this login really ends (`session.loginEndsAt`, epoch ms); the parked-share owner stamp lapses with it. */
-  sessionExpires?: number | null;
+  /** W3-03b: which login this is (`session.loginKey`); a stale page of the same login never moves the stamp earlier. Required. */
+  loginKey: string | null;
+  /**
+   * W3-03b: when this login really ends (`session.loginEndsAt`, epoch ms); the
+   * login stamp the offline board is gated on lapses with it. Required, so no
+   * mount falls back to an unknown expiry by default; pass the session's value.
+   */
+  sessionExpires: number | null;
   /** W3-03b: the app-wide PWA shell (manifest, worker, install sheet, badge). Off by default. */ appPwa?: boolean;
 }) {
   const t = useT(receivingDelivery);
@@ -51,8 +58,8 @@ export function PwaSessionGuard({
   useEffect(() => {
     void purgeSnapshotIfNotOwner(userId);
     // …and another user's parked shares (W3-03b); this user's are stamped as theirs.
-    void claimSharesFor(userId, sessionExpires);
-  }, [userId, sessionExpires]);
+    void claimSharesFor(userId, { endsAt: sessionExpires, key: loginKey });
+  }, [userId, sessionExpires, loginKey]);
   const photosOnlyRef = useRef(true);
   const [sheet, setSheet] = useState<Sheet>(null);
   const answerRef = useRef<((c: LogoutChoice) => void) | null>(null);

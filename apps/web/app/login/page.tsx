@@ -18,6 +18,7 @@ import { passkeysEnabled } from '../(auth)/_lib/passkeys';
 import { OutsideSubmitButton } from '../(auth)/_components/OutsideSubmitButton';
 import { SubmitButton } from '../(auth)/_components/SubmitButton';
 import { PwaSessionGuard } from '@/lib/pwa/PwaSessionGuard';
+import { SignedOutPurge } from '@/lib/pwa/SignedOutPurge';
 import { TrpcProvider } from '@/lib/trpc/client';
 import { LOGOUT_FORM_ATTR } from '@/lib/pwa/offlineQueue';
 import { clearHint, readHint, writeHint } from './hint';
@@ -190,7 +191,7 @@ export default async function LoginPage({ searchParams }: PageProps) {
             before deleting any). The guard uploads through tRPC, and /login
             sits outside the dashboard's provider, so it brings its own. */}
         <TrpcProvider>
-          <PwaSessionGuard userId={session!.user!.id!} />
+          <PwaSessionGuard userId={session!.user!.id!} sessionExpires={session?.loginEndsAt ?? null} loginKey={session?.loginKey ?? null} />
           <form action={switchUserAction} className="mt-3" {...{ [LOGOUT_FORM_ATTR]: '' }}>
             <SubmitButton variant="secondary" className="min-h-12 w-full text-base">
               {t('signin.switchUser')}
@@ -204,6 +205,8 @@ export default async function LoginPage({ searchParams }: PageProps) {
   return (
     <AuthShell>
       <h1 className="mb-6 text-2xl font-bold text-ink">{t('login.title')}</h1>
+      {/* Signed out per the server: a lapsed or revoked session's offline receiving board goes (W3-03b). */}
+      <SignedOutPurge />
 
       <QueuedPhotosNote />
 
