@@ -141,6 +141,7 @@ export const nav: Shape<typeof he> = {
     atRisk: '{amount} ኣብ ሓደጋ',
     owed: '{amount} ክፉት ክረዲት',
     unchecked: '{amount} ገና ኣይተፈተሸን',
+    payable: '{amount} ንኽኽፈል ድሉው',
     blocking: 'ክፍሊት የዕግት',
   },
   bell: {

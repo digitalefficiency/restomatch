@@ -43,6 +43,7 @@ import { rematchHoldReason } from '../receiving/matchTriggers';
 import { buildClaimLetters } from '../recovery/letters';
 import { fetchInvoices } from '../routers/exports';
 import { computeExportPreview } from '../exports/preview';
+import { computePayRunPayable } from '../routers/payRun';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
 import { toObjectRef } from '../documents/objectRef';
@@ -3162,6 +3163,31 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
     expect(rows.map((r) => r.id)).toContain(x);
     const preview = await computeExportPreview(ownerDb, A.restaurantId, ...NOV);
     expect(preview.invoiceCount).toBe(rows.length);
+  });
+
+  it('merge with main (#392 nav badge): computePayRunPayable counts an included page\'s ₪ once, at its carrier — as payRun.list does', async () => {
+    const [rest] = await ownerDb.select({ settings: restaurants.settings }).from(restaurants).where(eq(restaurants.id, A.restaurantId));
+    const saved = rest!.settings as { features?: Record<string, unknown> };
+    const [p1, p2] = await pages(2, 'r16pay', 1, 2600);
+    await writeOcr(p1!, { ...ACME, invoiceNumber: 'A-1661', totalInclVat: '472.00' });
+    await writeOcr(p2!, { ...ACME, invoiceNumber: 'A-1662', totalInclVat: '1170.00' });
+    await ownerDb.update(invoices).set({ ocrPayload: { raw: { paidWith: { invoiceId: p2 } } } as never }).where(eq(invoices.id, p1!));
+    try {
+      await ownerDb
+        .update(restaurants)
+        .set({ settings: { ...saved, features: { ...(saved.features ?? {}), payRun: true } } as never })
+        .where(eq(restaurants.id, A.restaurantId));
+      const list = (await owner().payRun.list()).totals;
+      const badge = await withRestaurant(appDb, A.restaurantId, (tx) => computePayRunPayable(tx, A.restaurantId, 'owner'));
+      expect({ payableIls: badge.payableIls, payableCount: badge.payableCount, heldIls: badge.heldIls, heldCount: badge.heldCount }).toEqual({
+        payableIls: list.payableIls,
+        payableCount: list.payableCount,
+        heldIls: list.heldIls,
+        heldCount: list.heldCount,
+      });
+    } finally {
+      await ownerDb.update(restaurants).set({ settings: saved as never }).where(eq(restaurants.id, A.restaurantId));
+    }
   });
 });
 

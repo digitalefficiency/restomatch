@@ -12,7 +12,7 @@
  * - nothing but same-origin `/dashboard/receiving` GET pages ever goes in.
  */
 
-import { purgeShares } from './shareInbox';
+import { dropShareOwner, purgeShares } from './shareInbox';
 
 export const SNAPSHOT_CACHE = 'rm-receiver-snapshot-v1';
 /** Synthetic entry that names the snapshot's owner (`<userId>:<restaurantId>`). */
@@ -40,6 +40,52 @@ export async function purgeFieldSnapshot(): Promise<void> {
     /* storage blocked */
   }
   await purgeShares();
+}
+
+/**
+ * The server says nobody is signed in (the signed-out sign-in screen, online):
+ * the session ended without our sign-out (it lapsed, or was revoked: "sign out
+ * everywhere", a password change). The snapshot goes, and so does the login
+ * stamp the worker checks before it serves any snapshot offline. Parked shares
+ * stay (each is owner-stamped; the next sign-in claims or drops them).
+ */
+export async function purgeSignedOutSnapshot(): Promise<void> {
+  try {
+    await cachesApi()?.delete(SNAPSHOT_CACHE);
+  } catch {
+    /* storage blocked */
+  }
+  await dropShareOwner();
+}
+
+export type SessionProbe = (signal?: AbortSignal) => Promise<Response>;
+const probeSession: SessionProbe = (signal) => fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin', signal });
+
+/**
+ * The signed-out sign-in screen's purge, confirmed with the server at the
+ * moment it runs: a client-side router can replay a cached signed-out render
+ * (Back after a soft navigation) while this person is signed in again in
+ * another tab, and that must not wipe their live snapshot. Purges only when
+ * the server answers without a user id (null, {}, or a capped/revoked token's
+ * {"user":{}}); an error, a non-OK answer, an unreadable body or a session
+ * with a user id keeps everything. Returns whether it purged. Never throws.
+ */
+export async function purgeSnapshotIfSignedOut(probe: SessionProbe = probeSession, signal?: AbortSignal): Promise<boolean> {
+  try {
+    const res = await probe(signal);
+    if (signal?.aborted) return false; // the sign-in screen left before the answer
+    if (!res.ok) return false;
+    const body = (await res.json().catch(() => undefined)) as { user?: { id?: unknown } | null } | null | undefined;
+    if (body === undefined) return false; // unreadable: not a confirmed sign-out
+    // Live only with a user id. A capped or revoked token keeps its cookie and
+    // Auth.js still answers {"user":{},"expires":…}: that is signed out.
+    const id = body && typeof body === 'object' ? body.user?.id : undefined;
+    if (typeof id === 'string' && id !== '') return false;
+  } catch {
+    return false;
+  }
+  await purgeSignedOutSnapshot();
+  return true;
 }
 
 /**

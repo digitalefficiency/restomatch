@@ -389,6 +389,123 @@ function invoiceOfRow(row: Row, b: LeakBreakdownInvoice | null): PayRunInvoice {
   };
 }
 
+/**
+ * Everything the pay run reads for one restaurant (optionally one invoice month): the unpaid
+ * rows, their capped-leak breakdown and the VAT-at-risk map (read ONCE per request). Shared by
+ * `list` and `computePayRunPayable`, so the page and the nav badge classify the same rows.
+ */
+async function loadPayRunInputs(db: Database, rid: string, monthOffset: 0 | -1 | undefined, now: Date) {
+  let window: { start: string; end: string } | null = null;
+  if (monthOffset !== undefined) {
+    const hero = await computeLeakHero(db, rid, { monthOffset, now });
+    window = { start: hero.monthStart, end: hero.monthEnd };
+  }
+  const raw = rowsOf(await db.execute(unpaidInvoicesSql(rid, window)));
+  // Per-invoice capped leak for every listed invoice WITH a leak line (G-14 Q3: the batch
+  // computeInvoicesLeak, no 200-row window; an invoice with no leak line has nothing to cap),
+  // so each row's claim ₪ comes from the same lines and rules as the letters.
+  let byInvoice = new Map<string, LeakBreakdownInvoice>();
+  const leaky = raw.filter((r) => r.has_leak === true).map((r) => String(r.id));
+  if (leaky.length) byInvoice = await computeInvoicesLeak(db, rid, leaky);
+  // "חסר מספר הקצאה" hold — read-only reuse of vatAtRisk(), only when there is a row to hold.
+  const vatByInvoice = raw.length
+    ? new Map((await vatAtRisk(db, rid, 'all', { now })).rows.map((r) => [r.invoiceId, r.vatAtRisk]))
+    : new Map<string, number>();
+  return { window, raw, byInvoice, vatByInvoice };
+}
+
+/** One unpaid row → its invoice + hold reasons (empty = payable). The ONE payable rule. */
+function classifyPayRunRow(
+  row: Row,
+  byInvoice: Map<string, LeakBreakdownInvoice>,
+  vatByInvoice: Map<string, number>,
+  viewerRole: UserRole,
+  today: string,
+): { inv: PayRunInvoice; holds: HoldReason[] } {
+  const inv = invoiceOfRow(row, byInvoice.get(String(row.id)) ?? null);
+  const openSince = row.open_since == null ? null : jerusalemDayKey(iso(row.open_since));
+  const holds = holdReasonsOf({
+    status: inv.status,
+    pendingLink: inv.pendingLink,
+    awaitingCount: inv.awaitingCount,
+    awaitingQuestion: inv.awaitingQuestion,
+    awaitingReview: inv.awaitingReview,
+    duplicate: inv.duplicate,
+    duplicateIls: inv.duplicateIls,
+    pendingIls: inv.pendingIls,
+    totalInclVat: inv.totalInclVat,
+    openRole: (row.open_role as UserRole | null) ?? null,
+    openDays: openSince ? Math.max(0, daysFrom(openSince, today)) : null,
+    viewerRole,
+    missingAllocationVatIls: vatByInvoice.get(inv.invoiceId) ?? null,
+    // TODO(G-04 addendum): read the consolidated proposal's `note_billed_twice` overlap ₪.
+    noteBilledTwiceIls: null,
+    // G-09: a page question still open in the inbox, and a page "checked together" into its carrier
+    openPageQuestion: inv.openPageQuestion,
+    paidWith: inv.paidWith,
+  });
+  return { inv, holds };
+}
+
+export interface PayRunPayable {
+  enabled: boolean;
+  payableIls: number;
+  payableCount: number;
+  /** Σ totals incl. VAT of rows with any hold (link / count / question / review included). */
+  heldIls: number;
+  heldCount: number;
+}
+
+/**
+ * What the pay-run page lets you pay — `payRun.list(window).totals` without building rows (no
+ * due dates, terms checks or sort). The nav badge and the chain strip read THIS, so they show
+ * the figure of the page they open. Runs inside the caller's RLS transaction.
+ */
+export async function computePayRunPayable(
+  db: Database,
+  rid: string,
+  role: UserRole,
+  monthOffset?: 0 | -1,
+  now: Date = new Date(),
+): Promise<PayRunPayable> {
+  if (!(await flagOn(db, rid))) return { enabled: false, payableIls: 0, payableCount: 0, heldIls: 0, heldCount: 0 };
+  const today = jerusalemDayKey(now)!;
+  const { raw, byInvoice, vatByInvoice } = await loadPayRunInputs(db, rid, monthOffset, now);
+  const a = { payable: 0, held: 0 };
+  let payableCount = 0;
+  let heldCount = 0;
+  for (const row of raw) {
+    const { inv, holds } = classifyPayRunRow(row, byInvoice, vatByInvoice, role, today);
+    // G-09 (round 9): included in another invoice — its ₪ counted once, at the carrier (payRun.list's rule)
+    if (inv.paidWith) continue;
+    if (holds.length === 0) {
+      a.payable += ag(inv.totalInclVat);
+      payableCount += 1;
+    } else {
+      a.held += ag(inv.totalInclVat);
+      heldCount += 1;
+    }
+  }
+  return { enabled: true, payableIls: ils(a.payable), payableCount, heldIls: ils(a.held), heldCount };
+}
+
+/**
+ * Payable / held from ONE payRun.month result — for readers that already hold the month (chain
+ * strip under a month window, review 4 of #384). The month classifies by the same rule as
+ * holdReasonsOf (pay | claim with no link wait and no VAT at risk), so payable = pay + claim and
+ * held = hold + link. Pinned against payRun.list(window).totals in payrun-month-vat-hold.test.ts.
+ */
+export function payableOfMonth(m: PayRunResult): PayRunPayable {
+  const t = m.totals;
+  return {
+    enabled: m.enabled,
+    payableIls: t.payableIls,
+    payableCount: t.payableCount,
+    heldIls: ils(ag(t.holdIls) + ag(t.linkIls)),
+    heldCount: t.invoices - t.payableCount,
+  };
+}
+
 async function flagOn(db: Database, rid: string): Promise<boolean> {
   const [r] = await db
     .select({ settings: restaurants.settings })
@@ -729,27 +846,10 @@ export const payRunRouter = router({
       };
       if (!(await flagOn(ctx.db, rid))) return base;
 
-      let window: { start: string; end: string } | null = null;
-      if (input?.monthOffset !== undefined) {
-        const hero = await computeLeakHero(ctx.db, rid, { monthOffset: input.monthOffset, now });
-        window = { start: hero.monthStart, end: hero.monthEnd };
-      }
-      const raw = rowsOf(await ctx.db.execute(unpaidInvoicesSql(rid, window)));
-
-      // Per-invoice capped leak for every listed invoice WITH a leak line (G-14 Q3: the batch
-      // computeInvoicesLeak, no 200-row window; an invoice with no leak line has nothing to cap,
-      // exactly as before), so each row's claim ₪ comes from the same lines and rules as the
-      // letters (claimableLines: tolerated rows waived, M7).
-      let byInvoice = new Map<string, LeakBreakdownInvoice>();
-      const leaky = raw.filter((r) => r.has_leak === true).map((r) => String(r.id));
-      if (leaky.length) byInvoice = await computeInvoicesLeak(ctx.db, rid, leaky);
-
-      // "חסר מספר הקצאה" hold — read-only reuse of vatAtRisk().
-      const vat = await vatAtRisk(ctx.db, rid, 'all', { now });
-      const vatByInvoice = new Map(vat.rows.map((r) => [r.invoiceId, r.vatAtRisk]));
+      const { window, raw, byInvoice, vatByInvoice } = await loadPayRunInputs(ctx.db, rid, input?.monthOffset, now);
 
       const rows: PayRunRow[] = raw.map((row) => {
-        const inv = invoiceOfRow(row, byInvoice.get(String(row.id)) ?? null);
+        const { inv, holds } = classifyPayRunRow(row, byInvoice, vatByInvoice, ctx.session.role, today);
         const due = computeDueDate(
           row.at as Date | string,
           row.payment_terms as string | null,
@@ -758,26 +858,6 @@ export const payRunRouter = router({
             printedDueDate: (row.printed_due_date as string | null) ?? null,
           },
         );
-        const openSince = row.open_since == null ? null : jerusalemDayKey(iso(row.open_since));
-        const holds = holdReasonsOf({
-          status: inv.status,
-          pendingLink: inv.pendingLink,
-          awaitingCount: inv.awaitingCount,
-          awaitingQuestion: inv.awaitingQuestion,
-          awaitingReview: inv.awaitingReview,
-          duplicate: inv.duplicate,
-          duplicateIls: inv.duplicateIls,
-          pendingIls: inv.pendingIls,
-          totalInclVat: inv.totalInclVat,
-          openRole: (row.open_role as UserRole | null) ?? null,
-          openDays: openSince ? Math.max(0, daysFrom(openSince, today)) : null,
-          viewerRole: ctx.session.role,
-          missingAllocationVatIls: vatByInvoice.get(inv.invoiceId) ?? null,
-          // TODO(G-04 addendum): read the consolidated proposal's `note_billed_twice` overlap ₪.
-          noteBilledTwiceIls: null,
-          openPageQuestion: inv.openPageQuestion,
-          paidWith: inv.paidWith,
-        });
         return {
           ...inv,
           invoiceStatus: String(row.inv_status ?? ''),

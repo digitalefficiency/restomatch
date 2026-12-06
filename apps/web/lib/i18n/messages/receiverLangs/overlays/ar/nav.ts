@@ -141,6 +141,7 @@ export const nav: Shape<typeof he> = {
     atRisk: '{amount} معرّض للخطر',
     owed: '{amount} أرصدة دائنة مفتوحة',
     unchecked: '{amount} لم يُفحص بعد',
+    payable: '{amount} جاهز للدفع',
     blocking: 'يوقف الدفع',
   },
   bell: {

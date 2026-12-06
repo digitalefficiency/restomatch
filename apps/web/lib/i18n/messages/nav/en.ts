@@ -141,6 +141,7 @@ export const en: Shape<typeof he> = {
     atRisk: '{amount} at risk',
     owed: '{amount} open credits',
     unchecked: '{amount} not checked yet',
+    payable: '{amount} ready to pay',
     blocking: 'blocking payment',
   },
   bell: {
