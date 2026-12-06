@@ -16,6 +16,7 @@ export function PayRunTiles({
   payable,
   held,
   basis,
+  unknown,
   sentence,
 }: {
   locale: Locale;
@@ -23,6 +24,8 @@ export function PayRunTiles({
   held: { label: string; count: number; agorot: number };
   /** "כולל מע״מ". */
   basis: string;
+  /** "לא זמין": a tile whose invoices' totals are all unknown (the server sends 0) is never ₪0. */
+  unknown: string;
   sentence: SentenceText;
 }) {
   return (
@@ -30,8 +33,8 @@ export function PayRunTiles({
       data-testid="payrun-kpis"
       className="mb-2 grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_minmax(0,1fr)] lg:items-center"
     >
-      <Tile testId="payrun-tile-payable" locale={locale} {...payable} basis={basis} />
-      <Tile testId="payrun-tile-held" locale={locale} {...held} basis={basis} />
+      <Tile testId="payrun-tile-payable" locale={locale} {...payable} basis={basis} unknown={unknown} />
+      <Tile testId="payrun-tile-held" locale={locale} {...held} basis={basis} unknown={unknown} />
       <p data-testid="payrun-sentence" className="col-span-full text-body text-fg lg:col-span-1 lg:ps-3">
         <Emphasized text={sentence.text} parts={sentence.amounts} />
       </p>
@@ -46,6 +49,7 @@ function Tile({
   count,
   agorot,
   basis,
+  unknown,
 }: {
   testId: string;
   locale: Locale;
@@ -53,6 +57,7 @@ function Tile({
   count: number;
   agorot: number;
   basis: string;
+  unknown: string;
 }) {
   return (
     <div data-testid={testId} className="flex min-w-0 flex-col gap-0.5 rounded-card border border-line-rule bg-surface px-4 py-3 shadow-e1">
@@ -62,7 +67,7 @@ function Tile({
       </span>
       {/* Two decimals: the home compares this figure's digits with its own "to pay" row (W1-05). */}
       <span className={cn('block text-title-lg text-fg max-lg:text-title-md', NUM_ALIGN)}>
-        <Money agorot={agorot} context="line" decimals={2} locale={locale} />
+        {agorot === 0 && count > 0 ? <span className="text-fg-tertiary">{unknown}</span> : <Money agorot={agorot} context="line" decimals={2} locale={locale} />}
       </span>
       <span className="text-caption text-fg-tertiary">{basis}</span>
     </div>

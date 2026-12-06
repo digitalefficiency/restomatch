@@ -109,7 +109,11 @@ export function PayableTable({
                 {total}
               </td>
               <td className={cn('whitespace-nowrap px-3 pb-2 pt-2.5', NUM_ALIGN)}>
-                <Money agorot={totalAgorot} context="line" locale={locale} symbol={figuresOnly ? 'header' : 'inline'} />
+                {totalAgorot === 0 ? (
+                  <span className="font-normal text-fg-tertiary">{t('payable.unknown')}</span>
+                ) : (
+                  <Money agorot={totalAgorot} context="line" locale={locale} symbol={figuresOnly ? 'header' : 'inline'} />
+                )}
               </td>
             </tr>
           </tfoot>
@@ -155,7 +159,7 @@ export function PayableTable({
         >
           <span>{total}</span>
           <span className="whitespace-nowrap">
-            <Money agorot={totalAgorot} context="line" locale={locale} />
+            {totalAgorot === 0 ? <span className="font-normal text-fg-tertiary">{t('payable.unknown')}</span> : <Money agorot={totalAgorot} context="line" locale={locale} />}
             <span className="ms-1 text-caption font-normal text-fg-secondary">{t('basis.incl')}</span>
           </span>
         </p>

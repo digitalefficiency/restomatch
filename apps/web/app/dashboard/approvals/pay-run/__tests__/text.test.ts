@@ -6,6 +6,7 @@ import {
   creditLineAmount,
   csvColumns,
   decidedToday,
+  rowActionOf,
   dueText,
   groupFileTitle,
   groupTitle,
@@ -23,6 +24,8 @@ import { claim, decisionHold, demo, DEMO_NOW, entry, holding, row, TZ } from './
 
 const strip = (s: string) => s.replace(/[\u2068\u2069]/g, '').replace(/\u00a0/g, ' ');
 const ilsHe = (v: number) => strip(formatIls(v, { locale: 'he', maximumFractionDigits: 2 }));
+/** ₪ in an export cell: no direction marks (the CSV's `plain`). */
+const csvIls = (v: number) => ilsHe(v).replace(/[\u200e\u200f]/g, '');
 const he: Ctx = { t: payRunT('he'), locale: 'he', now: DEMO_NOW, timeZone: TZ, today: '2026-10-25' };
 const en: Ctx = { t: payRunT('en'), locale: 'en', now: DEMO_NOW, timeZone: TZ, today: '2026-10-25' };
 /** A payable row with a credit of `excl` agorot before VAT (and `vat` on VAT), as `payRun.list` returns it. */
@@ -245,6 +248,24 @@ describe('rows the mock-up does not draw', () => {
 
 const d14 = () => row({ number: 'D-14', total: 1, due: '2026-11-14', bucket: 'later', daysToDue: 20 });
 
+describe('the one link a held row keeps, in any group', () => {
+  it('is chosen over all its reasons in main\'s order: the carrier, the open page, the questions, the reading', () => {
+    expect(rowActionOf({ first: { kind: 'included_in', invoiceId: 'c' }, others: [] }, true)).toBe('carrier');
+    expect(rowActionOf({ first: { kind: 'page_question' }, others: [{ kind: 'awaiting_question' }] }, true)).toBe('inbox');
+    // A second reason keeps its link (it was read from the first reason only).
+    expect(rowActionOf({ first: { kind: 'note_billed_twice', ils: 5 }, others: [{ kind: 'awaiting_review' }] }, true)).toBe('invoice');
+    expect(rowActionOf({ first: { kind: 'note_billed_twice', ils: 5 }, others: [{ kind: 'awaiting_question' }] }, true)).toBe('questions');
+    // The bookkeeper answers no question (payRun.list's canAnswer).
+    expect(rowActionOf({ first: { kind: 'awaiting_question' }, others: [] }, false)).toBeNull();
+    expect(rowActionOf({ first: { kind: 'duplicate', ils: 500 }, others: [] }, true)).toBeNull();
+    // The server's own order puts several flags on one invoice (holdReasonsOf): each keeps its link.
+    expect(rowActionOf({ first: { kind: 'awaiting_count' }, others: [{ kind: 'awaiting_question' }] }, true)).toBe('questions');
+    expect(rowActionOf({ first: { kind: 'awaiting_count' }, others: [{ kind: 'awaiting_question' }] }, false)).toBeNull();
+    expect(rowActionOf({ first: { kind: 'pending_link' }, others: [{ kind: 'awaiting_review' }] }, true)).toBe('invoice');
+    expect(rowActionOf({ first: { kind: 'duplicate', ils: 500 }, others: [{ kind: 'awaiting_question' }] }, true)).toBe('questions');
+  });
+});
+
 describe('the due date', () => {
   it('reads "היום האחרון" on the day and "באיחור" once it has passed; nothing without a date', () => {
     expect(dueText(row({ number: 'D-0', total: 1, due: '2026-10-25', bucket: 'this_week', daysToDue: 0 }), he).rest).toBe('היום האחרון');
@@ -376,6 +397,8 @@ describe('the export: what the screen shows, with the reason and the basis of ev
       'פער פתוח, ₪ לפני מע״מ',
       'פער פתוח, ₪ כולל מע״מ',
       'פער פתוח, ₪ מע״מ',
+      'זיכוי לבקש, ₪ לפני מע״מ',
+      'זיכוי לבקש, ₪ מע״מ',
     ]);
   });
 
@@ -396,6 +419,8 @@ describe('the export: what the screen shows, with the reason and the basis of ev
       openExcl: 38.7,
       openIncl: '',
       openVat: '',
+      creditExcl: '',
+      creditVat: '',
     });
     expect(Object.values(r).some((v) => typeof v === 'string' && MARKS.test(v))).toBe(false);
   });
@@ -413,7 +438,7 @@ describe('the export: what the screen shows, with the reason and the basis of ev
   it('a payable row: its note, its total, no open gap', () => {
     const p = { ...m.payable[0]!, row: { ...m.payable[0]!.row, creditIls: 38.7, claims: [claim({ amount: 38.7, basis: 'excl' })] }, decision: decision() };
     const r = payableCsvRow(p, 'ניתן לשלם', 'מאפיית ברנר', he);
-    expect(r).toMatchObject({ invoice: 'BR-24121', group: 'ניתן לשלם', total: 596.18, openExcl: '' });
+    expect(r).toMatchObject({ invoice: 'BR-24121', group: 'ניתן לשלם', total: 596.18, openExcl: '', creditExcl: 38.7, creditVat: '' });
     expect(String(r.reason)).toBe(`${ilsHe(38.7).replace(/\u200f|\u200e/g, '')} בבקשת זיכוי, לפני מע״מ · הוחלט היום`);
     expect(MARKS.test(String(r.reason))).toBe(false);
   });
@@ -437,6 +462,37 @@ describe('the export: what the screen shows, with the reason and the basis of ev
     expect(t).toMatchObject({ openExcl: 50, openIncl: '', openVat: 9 });
     // The second reason is said in the reason cell too.
     expect(String(t.reason)).toContain('חסר מספר הקצאה');
+  });
+
+  it('main\'s credit column, by basis; nothing when the split cannot be proved', () => {
+    const two = creditRow(10000, 1700);
+    const mm = buildPayRun([two], new Map());
+    expect(payableCsvRow(mm.payable[0]!, 'ניתן לשלם', 'ספק', he)).toMatchObject({ creditExcl: 100, creditVat: 17 });
+    const bad = row({ number: 'CR-8', total: 500, creditIls: 30, claims: [claim({ amount: 30, basis: 'excl', resolutionStatus: 'open' }), claim({ amount: 5, basis: 'vat' })] });
+    const mb = buildPayRun([bad], new Map());
+    const b = payableCsvRow(mb.payable[0]!, 'ניתן לשלם', 'ספק', he);
+    expect(b).toMatchObject({ creditExcl: '', creditVat: '' });
+    // The columns stay empty, and the note says the whole credit with no basis guessed.
+    expect(String(b.reason)).toContain(`${csvIls(30)} בבקשת זיכוי, בסיסי מע״מ שונים`);
+  });
+
+  it('a held row\'s credit: in its columns when the basis is proved, else in its words (never left out)', () => {
+    const one = row({ number: 'HC-1', total: 700, creditIls: 38.7, holds: [{ kind: 'awaiting_review' }], claims: [claim({ amount: 38.7, basis: 'excl' })] });
+    const mixed = row({
+      number: 'HC-2',
+      total: 700,
+      creditIls: 30,
+      holds: [{ kind: 'awaiting_review' }],
+      claims: [claim({ amount: 30, basis: 'excl', resolutionStatus: 'open' }), claim({ amount: 5, basis: 'vat', type: 'VAT_MISMATCH' })],
+    });
+    const mm = buildPayRun([one, mixed], new Map());
+    const g = mm.groups.find((x) => x.id === 'other')!;
+    const csvOf = (n: string) => heldCsvRow(g.rows.find((r) => r.row.invoiceNumber === n)!, g, 'מסיבות אחרות', 'ספק', he);
+    expect(csvOf('HC-1')).toMatchObject({ creditExcl: 38.7, creditVat: '' });
+    expect(String(csvOf('HC-1').reason)).not.toContain('זיכוי');
+    const m2 = csvOf('HC-2');
+    expect(m2).toMatchObject({ creditExcl: '', creditVat: '' });
+    expect(String(m2.reason)).toContain(`לבדיקה · ${csvIls(30)} בבקשת זיכוי, בסיסי מע״מ שונים`);
   });
 
   it('a negative amount stays a number (never a text cell)', () => {

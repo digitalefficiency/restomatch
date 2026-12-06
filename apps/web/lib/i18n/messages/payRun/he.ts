@@ -66,11 +66,12 @@ export const he = {
     awaitingCount: 'ממתינה לספירת קבלת הסחורה',
     awaitingQuestion: 'מחכה לשאלה: זה אותו מוצר?',
     awaitingReview: 'לבדיקה',
-    missingAllocation: 'חסר מספר הקצאה · {vat} מע״מ · בקשו מהספק',
+    missingAllocation: 'חסר מספר הקצאה · {vat}\u00a0מע״מ · בקשו מהספק',
     // Dormant: the server sends no `note_billed_twice` until G-04's addendum; its basis is to be named then.
     noteBilledTwice: 'אפשר שחויב פעמיים · {amount}',
     decisionNoRole: 'ממתינה להחלטה על פער',
-    allocAsk: 'בקשו את המספר מהספק, כדי לקזז {vat} מע״מ.',
+    // The no-break space keeps the amount on one line with its basis.
+    allocAsk: 'בקשו את המספר מהספק, כדי לקזז {vat}\u00a0מע״מ.',
   },
   holdShort: {
     pageQuestion: 'עמוד פתוח',
@@ -107,6 +108,8 @@ export const he = {
     openExcl: 'פער פתוח, ₪ לפני מע״מ',
     openIncl: 'פער פתוח, ₪ כולל מע״מ',
     openVat: 'פער פתוח, ₪ מע״מ',
+    creditExcl: 'זיכוי לבקש, ₪ לפני מע״מ',
+    creditVat: 'זיכוי לבקש, ₪ מע״מ',
   },
   empty: 'אין חשבוניות פתוחות ב{month}.',
   emptyAll: 'אין חשבוניות פתוחות.',

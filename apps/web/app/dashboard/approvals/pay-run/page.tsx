@@ -192,6 +192,7 @@ export default async function PayRunPage({
         payable={{ label: t('desk.payable'), count: data.totals.payableCount, agorot: agorotOf(data.totals.payableIls) }}
         held={{ label: t('desk.held'), count: data.totals.heldCount, agorot: agorotOf(data.totals.heldIls) }}
         basis={t('basis.incl')}
+        unknown={t('payable.unknown')}
         sentence={sentenceText(model.sentence, ctx)}
       />
 

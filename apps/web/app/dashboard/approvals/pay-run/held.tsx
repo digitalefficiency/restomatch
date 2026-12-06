@@ -5,7 +5,7 @@ import type { GapRole } from '@/lib/invoices/types';
 import { countInvoicesText, levelText, readOnlyText } from '@/lib/invoices/words';
 import type { Group, GroupDot, HeldRow } from './model';
 import { DueCell, InvoiceNumber, SupplierName } from './rows';
-import { dueText, groupTitle, rowWhy, type Ctx } from './text';
+import { dueText, groupTitle, rowActionOf, rowWhy, type Ctx } from './text';
 
 const DOT: Readonly<Record<GroupDot, 'leak' | 'warn' | 'neutral'>> = { block: 'leak', warn: 'warn', neutral: 'neutral' };
 
@@ -63,7 +63,12 @@ export function HeldGroups({
                       <span className="sr-only">{countInvoicesText(g.count, ctx.locale)}</span>
                     </span>
                     <span className="inline-flex items-baseline gap-1 text-body-sm font-medium text-fg" data-testid="payrun-group-sum">
-                      <Money agorot={g.sumAgorot} context="line" decimals={2} locale={ctx.locale} />
+                      {/* Every row's total unknown (the server sends 0): never ₪0. */}
+                      {g.sumAgorot === 0 ? (
+                        <span className="font-normal text-fg-tertiary">{t('payable.unknown')}</span>
+                      ) : (
+                        <Money agorot={g.sumAgorot} context="line" decimals={2} locale={ctx.locale} />
+                      )}
                       <span className="text-caption font-normal text-fg-tertiary">{t('basis.incl')}</span>
                     </span>
                   </>
@@ -130,7 +135,11 @@ function GroupActionView({ group, ctx }: { group: Group; ctx: Ctx }) {
   );
 }
 
-/** The one action a row of the last group keeps (today's): the open page, the carrier, the questions, the reading. */
+/**
+ * The one action a held row keeps, in any group, chosen over all its reasons in main's order
+ * (`rowActionOf`): the carrier, the open page, the questions, the reading. Always secondary: the
+ * one filled button is a decision group's "להחלטה", in its head.
+ */
 function RowAction({ row, ctx, canAnswer }: { row: HeldRow; ctx: Ctx; canAnswer: boolean }) {
   const r = row.row;
   const link = (href: string, label: string, testId: string) => (
@@ -138,15 +147,15 @@ function RowAction({ row, ctx, canAnswer }: { row: HeldRow; ctx: Ctx; canAnswer:
       {label}
     </LinkButton>
   );
-  switch (row.first.kind) {
-    case 'included_in':
-      return link(`/dashboard/invoices/${row.first.invoiceId}`, ctx.t('table.openCarrier'), 'payrun-carrier');
-    case 'page_question':
+  switch (rowActionOf(row, canAnswer)) {
+    case 'carrier':
+      return row.first.kind === 'included_in' ? link(`/dashboard/invoices/${row.first.invoiceId}`, ctx.t('table.openCarrier'), 'payrun-carrier') : null;
+    case 'inbox':
       // Main draws it filled; here the one filled button is a decision group's "להחלטה" (SPEC §6.3).
       return link(`/dashboard/inbox/compare?invoice=${r.invoiceId}`, ctx.t('table.toInbox'), 'payrun-to-inbox');
-    case 'awaiting_question':
-      return canAnswer ? link('/dashboard/catalog/mapping', ctx.t('table.toQuestions'), 'payrun-to-questions') : null;
-    case 'awaiting_review':
+    case 'questions':
+      return link('/dashboard/catalog/mapping', ctx.t('table.toQuestions'), 'payrun-to-questions');
+    case 'invoice':
       return link(`/dashboard/invoices/${r.invoiceId}`, ctx.t('table.openInvoice'), 'payrun-open-invoice');
     default:
       return null;
@@ -170,7 +179,7 @@ function HeldRowView({
 }) {
   const why = rowWhy(row, group, ctx);
   const due = dueText(row.row, ctx);
-  const action = group.kind === 'other' ? RowAction({ row, ctx, canAnswer }) : null;
+  const action = RowAction({ row, ctx, canAnswer });
   return (
     <li
       data-row=""

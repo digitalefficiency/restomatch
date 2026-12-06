@@ -318,7 +318,22 @@ export function totalText(count: number, c: Pick<Ctx, 't' | 'locale'>): string {
 
 // ── the export ───────────────────────────────────────────────────────────────────────────────
 
-export const CSV_KEYS = ['supplier', 'invoice', 'date', 'due', 'group', 'reason', 'total', 'openExcl', 'openIncl', 'openVat'] as const;
+export const CSV_KEYS = [
+  'supplier',
+  'invoice',
+  'date',
+  'due',
+  'group',
+  'reason',
+  'total',
+  'openExcl',
+  'openIncl',
+  'openVat',
+  // Main's "זיכוי לבקש", by basis: a credit line is before VAT or the VAT itself. The two incl. types,
+  // a duplicate copy and an unordered arrival, are never a credit (packages/api/src/lib/claims.ts).
+  'creditExcl',
+  'creditVat',
+] as const;
 
 export function csvColumns(t: PayRunT): CsvColumn[] {
   return CSV_KEYS.map((key) => ({ key, label: t(`csv.${key}`) }));
@@ -341,27 +356,46 @@ function ymdIn(iso: string, timeZone: string): string {
   return dayKeyIn(iso, timeZone);
 }
 
+/**
+ * The credit to ask for, for the export: by basis in its two columns; when the split cannot be
+ * proved (or would need an incl. column), both stay empty and `words` says the whole credit as the
+ * screen does ("₪137.00 בבקשת זיכוי, בסיסי מע״מ שונים"), so no credit is ever left out of the file.
+ */
+function creditCells(row: PayRunRow, c: Pick<Ctx, 't' | 'locale'>): { creditExcl: number | ''; creditVat: number | ''; words: string | null } {
+  const agorot = Math.round(row.creditIls * 100);
+  if (agorot <= 0) return { creditExcl: '', creditVat: '', words: null };
+  const split = creditByBasis(row);
+  if (!split || split.incl > 0) return { creditExcl: '', creditVat: '', words: creditWords(split, agorot, c) };
+  return { creditExcl: dec(split.excl), creditVat: dec(split.vat), words: null };
+}
+
 /** One CSV line of a held row: the group it sits in, why, and every amount with its basis in its column head. */
 export function heldCsvRow(row: HeldRow, group: Group, groupName: string, supplier: string, c: Ctx): CsvRow {
   const why = rowWhy(row, group, c);
   const included = row.first.kind === 'included_in';
-  const open = group.kind === 'decision' ? row.holding?.openAgorot : undefined;
+  // Every open gap of a held row, whatever placed it (as main's "ממתין להחלטה" column did).
+  const open = row.holding?.openAgorot;
+  const credit = creditCells(row.row, c);
   return {
     supplier,
     invoice: row.row.invoiceNumber ?? '',
     date: ymdIn(row.row.invoiceDate, c.timeZone),
     due: row.row.dueDate ?? '',
     group: plain(groupName),
-    reason: plain([why.line, why.sub, why.also].filter(Boolean).join(' · ')),
+    reason: plain([why.line, why.sub, why.also, credit.words].filter(Boolean).join(' · ')),
     // An included invoice's ₪ is its carrier's: never summed, so no amount here either.
     total: included ? '' : dec(row.agorot),
     openExcl: dec(open?.excl),
     openIncl: dec(open?.incl),
     openVat: dec(open?.vat),
+    creditExcl: credit.creditExcl,
+    creditVat: credit.creditVat,
   };
 }
 
 export function payableCsvRow(p: PayableRow, groupName: string, supplier: string, c: Ctx): CsvRow {
+  // The note already says a credit the columns cannot carry.
+  const credit = creditCells(p.row, c);
   return {
     supplier,
     invoice: p.row.invoiceNumber ?? '',
@@ -373,5 +407,23 @@ export function payableCsvRow(p: PayableRow, groupName: string, supplier: string
     openExcl: '',
     openIncl: '',
     openVat: '',
+    creditExcl: credit.creditExcl,
+    creditVat: credit.creditVat,
   };
+}
+
+/**
+ * The one link a held row keeps, in whatever group it sits, over all its reasons in main's order: an
+ * included invoice's carrier, an open page, a question (for a role that answers it), a held reading.
+ * A reason the mock-up does not draw keeps its action (INV-03 acceptance 9), wherever its row is.
+ */
+export type RowActionKind = 'carrier' | 'inbox' | 'questions' | 'invoice';
+
+export function rowActionOf(row: Pick<HeldRow, 'first' | 'others'>, canAnswer: boolean): RowActionKind | null {
+  if (row.first.kind === 'included_in') return 'carrier';
+  const kinds = new Set([row.first.kind, ...row.others.map((h) => h.kind)]);
+  if (kinds.has('page_question')) return 'inbox';
+  if (kinds.has('awaiting_question') && canAnswer) return 'questions';
+  if (kinds.has('awaiting_review')) return 'invoice';
+  return null;
 }
