@@ -7,6 +7,7 @@ import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api'; // type-only (G-16 client-api-value-import safe)
 import type { DecidedEvidenceKey } from '@/lib/invoices/types';
 import type { WaiveReason } from './vocab';
+import type { WhoDecidesData } from './who-decides';
 
 export type QueueItem = inferRouterOutputs<AppRouter>['approvals']['myQueue'][number];
 export type QueueSummary = inferRouterOutputs<AppRouter>['approvals']['queueSummary'];
@@ -217,6 +218,8 @@ export interface DeskViewProps {
   filteredNote?: string;
   clearAction?: React.ReactNode;
   viewerRole: string | null;
+  /** INV-04 slice 8: the card "מי מחליט על מה", opened from the who line (none without it). */
+  whoDecides?: WhoDecidesData | null;
 }
 
 /** INV-04: the reasons row's draft — "אחר" open, and its words. A host with no queue keeps it in its store, so a view of

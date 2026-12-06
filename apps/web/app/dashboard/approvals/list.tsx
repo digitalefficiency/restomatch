@@ -13,6 +13,7 @@ import { DeskView } from './desk-view';
 import { NowProvider } from './queue';
 import { useDesk } from './use-desk';
 import { useGapDocument } from './use-gap-document';
+import type { WhoDecidesData } from './who-decides';
 
 export { FiltersDisclosure } from './filters';
 export type { QueueFilters, QueueSummary } from './desk-types';
@@ -22,6 +23,8 @@ interface ApprovalsListProps {
   initialSummary: QueueSummary;
   /** INV-04 slice 7: today's decisions under the same filters ("הוחלט היום"); null when that read failed. */
   initialDecided?: DecidedList | null;
+  /** INV-04 slice 8: the card "מי מחליט על מה" (null when the settings read failed: no link then). */
+  whoDecides?: WhoDecidesData | null;
   filters?: QueueFilters;
   /** A view filter is set (the empty state then says so). */
   filtered?: boolean;
@@ -52,6 +55,7 @@ function ApprovalsDesk({
   initial,
   initialSummary,
   initialDecided = null,
+  whoDecides = null,
   filters = {},
   filtered = false,
   filteredNote,
@@ -82,6 +86,7 @@ function ApprovalsDesk({
       filteredNote={filteredNote}
       clearAction={clearAction}
       viewerRole={viewerRole}
+      whoDecides={whoDecides}
     />
   );
 }

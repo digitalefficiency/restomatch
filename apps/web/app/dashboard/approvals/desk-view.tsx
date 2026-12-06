@@ -125,6 +125,7 @@ export function DeskView({
   filteredNote,
   clearAction,
   viewerRole,
+  whoDecides = null,
 }: DeskViewProps) {
   const t = useT(approvals);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -184,6 +185,7 @@ export function DeskView({
           clearAction={clearAction}
           onEvidenceKeyDown={onEvidenceKeyDown}
           viewerRole={viewerRole}
+          whoDecides={whoDecides}
         />
       </div>
       {/* Outside both regions: a dialog's keys never reach the desk handlers (§4.2). */}

@@ -20,6 +20,8 @@ import { gapLine, gapOfQueueRow, mayDecideTooText, resultText, roleWord, waitDay
 import { ddmmyyyyHHmm } from '@/lib/invoices/state';
 import { gapRoleOf } from './desk-groups';
 import { GapClaimNote } from './gap-decision/views';
+import { WhoDecidesLink } from './who-decides-card';
+import type { WhoDecidesData } from './who-decides';
 import { DecisionBar, GroupApprove, claimNoteShown } from './decision-bar';
 import {
   decisionBlockOf,
@@ -102,6 +104,8 @@ export interface EvidencePanelProps {
   onEvidenceKeyDown: React.KeyboardEventHandler<HTMLElement>;
   /** The decision bar's quiet escalate needs it (canEscalate: the owner never sees it). */
   viewerRole: string | null;
+  /** INV-04 slice 8: the card "מי מחליט על מה", opened from the who line. */
+  whoDecides?: WhoDecidesData | null;
 }
 
 /**
@@ -124,6 +128,7 @@ export function EvidencePanel({
   clearAction,
   onEvidenceKeyDown,
   viewerRole,
+  whoDecides = null,
 }: EvidencePanelProps) {
   const t = useT(approvals);
   const cur = c.current;
@@ -153,7 +158,13 @@ export function EvidencePanel({
           >
             <EvidenceTitle g={g} />
             {cur ? (
-              <WhoLine g={cur} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
+              <WhoLine
+                g={cur}
+                viewerRole={viewerRole}
+                open={c.currentState === 'open'}
+                timeZone={c.summary.timeZone}
+                whoDecides={whoDecides}
+              />
             ) : null}
             {cur ? (
               <PassedOnLines g={cur} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
@@ -309,19 +320,22 @@ export function EvidenceTop({ c, mode }: { c: DeskController; mode: DeskMode }) 
 /** The gap's type as the panel's heading (focus target of Enter / O, never on mount), then item, supplier, invoice. */
 /**
  * INV-04 · the who line under the title (SPEC §2.2, §5.3), for an open gap: with whom it is, since when, and why
- * ("אצל הניהול · 3 ימים · כי …", INV-00's `gapLine` on the restaurant's calendar and the render's one clock), and for
- * the owner on another role's gap "גם אתם רשאים להחליט". Not in the bar: the bar's golden markup stays as it is.
+ * ("אצל הניהול · 3 ימים · כי …", INV-00's `gapLine` on the restaurant's calendar and the render's one clock), for
+ * the owner on another role's gap "גם אתם רשאים להחליט", and the link "מי מחליט על מה" (slice 8). Not in the bar: the
+ * bar's golden markup stays as it is.
  */
 function WhoLine({
   g,
   viewerRole,
   open,
   timeZone,
+  whoDecides,
 }: {
   g: QueueItem;
   viewerRole: string | null;
   open: boolean;
   timeZone: string;
+  whoDecides: WhoDecidesData | null;
 }) {
   const locale = useLocale();
   const today = useRenderNow();
@@ -340,6 +354,7 @@ function WhoLine({
           {mayDecideTooText(locale)}
         </span>
       ) : null}
+      {whoDecides ? <WhoDecidesLink data={whoDecides} /> : null}
     </p>
   );
 }

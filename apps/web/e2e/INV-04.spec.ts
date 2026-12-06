@@ -307,6 +307,21 @@ async function sent(page: Page, act: () => Promise<unknown>) {
 
 const ev = (p: Page) => p.getByTestId('approval-evidence');
 
+/** `settings.effective` as the page's viewer reads it: the card's numbers (amounts in ₪, percents as fractions). */
+async function settingsEffective(page: Page) {
+  const res = await page.request.get('/api/trpc/settings.effective');
+  expect(res.ok(), 'settings.effective').toBe(true);
+  type V = Record<string, { value: number }>;
+  const d = ((await res.json()) as { result: { data: { json: { approvalThresholds: V; tolerances: V } } } }).result.data.json;
+  return {
+    large: d.approvalThresholds.cumulativeLargeAmount!.value,
+    largePct: d.approvalThresholds.cumulativeLargePct!.value,
+    medium: d.approvalThresholds.cumulativeMediumAmountMin!.value,
+    mediumPct: d.approvalThresholds.cumulativeMediumPctMin!.value,
+    blockPct: d.tolerances.blockPricePercent!.value,
+  };
+}
+
 /** A fixture gap as the database has it now. */
 async function dbRow(id: string): Promise<{ requires_role: string | null; resolution_status: string }> {
   const sql = e2eSql();
@@ -791,3 +806,55 @@ test.describe('A6 · "הוחלט היום"', () => {
     }
   });
 });
+
+/* ───────────── A8 · the card "מי מחליט על מה" (slice 8) ───────────── */
+
+test.describe('A8 · the card "מי מחליט על מה"', () => {
+  const pct = (fraction: number) => `${Math.round(fraction * 1000) / 10}%`;
+  for (const [label, viewport] of [
+    ['1440', DESKTOP],
+    ['390', PHONE],
+  ] as const) {
+    test(`${label}: opened from the who line; the engine's order with the restaurant's numbers; the base once; Escape closes and focus returns; axe`, async ({
+      browser,
+    }) => {
+      const { ctx, page } = await pageAs(browser, 'owner', viewport);
+      try {
+        await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AO}`);
+        await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+        const link = ev(page).getByTestId('desk-who-decides');
+        const box = await link.boundingBox();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        await link.click();
+        const card = page.locator('dialog[open]');
+        await expect(card).toBeVisible();
+        await expect(card.getByRole('heading', { name: apHe.whoDecides.title })).toBeVisible();
+        await expect(card.getByTestId('who-decides-base')).toHaveText(apHe.whoDecides.base);
+        const ids = await card.locator('[data-rule-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-rule-id')));
+        expect(ids).toEqual(['duplicate-invoice', 'severity-block', 'cumulative-large', 'cumulative-medium', 'minor-info', 'fallback']);
+        // The restaurant's numbers, read from the server as the same viewer: never typed here.
+        const eff = await settingsEffective(page);
+        const row = (id: string) => card.locator(`[data-rule-id="${id}"]`);
+        await expect(row('cumulative-large')).toContainText(String(eff.large));
+        await expect(row('cumulative-large')).toContainText(pct(eff.largePct));
+        await expect(row('cumulative-medium')).toContainText(String(eff.medium));
+        await expect(row('cumulative-medium')).toContainText(pct(eff.mediumPct));
+        await expect(card.getByTestId('who-decides-blocks')).toContainText(pct(eff.blockPct));
+        await expect(row('duplicate-invoice')).toContainText(gapHe.role.bookkeeper.bare);
+        await expect(row('cumulative-medium')).toContainText(gapHe.role.manager.bare);
+        // axe on the open card (at 390 it is the bottom sheet).
+        expect(await axeSerious(page, 'dialog[open]')).toEqual([]);
+        if (viewport === PHONE) {
+          const width = await page.evaluate(() => document.documentElement.scrollWidth);
+          expect(width).toBeLessThanOrEqual(PHONE.width);
+        }
+        await page.keyboard.press('Escape');
+        await expect(card).toHaveCount(0);
+        await expect(link).toBeFocused();
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+});
+

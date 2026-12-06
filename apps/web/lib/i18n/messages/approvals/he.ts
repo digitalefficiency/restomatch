@@ -472,4 +472,39 @@ export const he = {
     'minor-info': 'הפרש זניח — אושר אוטומטית',
     fallback: 'ברירת מחדל — מנהל',
   },
+  /**
+   * INV-04 slice 8 · the card "מי מחליט על מה" (SPEC §5.4). `base` is the one copy of the base sentence: the settings
+   * screen (DS3-06) is asked to print `approvals:whoDecides.base`, never a second text. The rows' numbers are the
+   * restaurant's (settings.effective); the two lists are the matching engine's facts (packages/matching/src/engine.ts:
+   * the blocking severities, PRICE_LOWER and the small quantity deviations at `info`).
+   */
+  whoDecides: {
+    title: 'מי מחליט על מה',
+    lede: 'כל פער מגיע לתפקיד שמחליט עליו, והכלל הראשון שמתאים קובע.',
+    base: 'הסכומים לפני מע״מ, והאחוז מסכום החשבונית כולל מע״מ.',
+    colFound: 'מה נמצא',
+    colWho: 'אצל מי',
+    rows: {
+      duplicate: 'חשבונית שנראית כפולה',
+      blocking: 'פער שחוסם תשלום',
+      large: 'הפערים בחשבונית מעל {amount}, או מעל {percent}',
+      medium: 'הפערים בחשבונית בין {min} ל־{max}, או בין {pctMin} ל־{pctMax}',
+      info: 'פער ברמת {level}, כשהפערים בחשבונית עד {amount} ועד {percent}',
+      fallback: 'כל פער אחר, גם אזהרה קטנה',
+    },
+    auto: 'נסגר לבד',
+    blocksTitle: 'מה חוסם תשלום',
+    blocks: {
+      overReceived: 'חיוב על יותר ממה שהתקבל',
+      priceRise: 'מחיר שעלה ב־{percent} ומעלה',
+      noOrder: 'פריט או חשבונית בלי הזמנה',
+      total: 'סכום שלא תואם לשורות',
+    },
+    infoTitle: 'מה נחשב מידע',
+    info: {
+      qty: 'סטייה קטנה בכמות',
+    },
+    noteOwner: '{owner} יכולים להחליט גם על פער שהגיע {manager} או {bookkeeper}.',
+    noteSettings: 'את הסכומים והאחוזים משנים {owner} במסך ההגדרות.',
+  },
 };

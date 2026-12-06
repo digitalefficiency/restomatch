@@ -13,6 +13,7 @@ import { ApprovalsList, FiltersDisclosure, type QueueFilters } from './list';
 import { ClearFilterButton, InvoiceFilter } from './invoice-filter';
 import { FILTER_KEYS, filteredTitleKey } from './filter-href';
 import { ApprovalsSkeleton } from './skeleton';
+import { whoDecidesData } from './who-decides-data';
 import { BranchStrip } from '../chain/branch-strip';
 import { discrepancyLabel, displayName, severityLabel } from './vocab';
 
@@ -66,7 +67,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
     getT(payRunNs),
     getLocale(),
   ]);
-  const [queue, summary, decided, options, session, memberships] = await Promise.all([
+  const [queue, summary, decided, effective, options, session, memberships] = await Promise.all([
     // INV-04 slice 2: every open gap, the other roles' too (read-only); never part of `filters` (they key the remount
     // and feed queueSummary).
     caller.approvals.myQueue({ limit: 50, ...filters, scope: 'all' }),
@@ -74,6 +75,8 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
     caller.approvals.queueSummary(filters),
     // INV-04 slice 7: "הוחלט היום" under the same filters (INV-00); without it the desk draws no such group.
     caller.approvals.decided({ period: 'today', ...filters }).catch(() => null),
+    // INV-04 slice 8: the card "מי מחליט על מה" (the restaurant's numbers, the engine's order).
+    caller.settings.effective().catch(() => null),
     caller.owner.viewOptions(),
     auth(),
     caller.onboarding.myMemberships(),
@@ -169,6 +172,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         initial={queue}
         initialSummary={summary}
         initialDecided={decided}
+        whoDecides={effective ? whoDecidesData(effective) : null}
         filters={filters}
         filtered={filtered}
         // INV-04 (SPEC §5.5): a filtered view never says "הכול מטופל". One invoice and nothing else: "כל הפערים בחשבונית

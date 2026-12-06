@@ -468,4 +468,33 @@ export const en: Shape<typeof he> = {
     'minor-info': 'Negligible difference — auto-approved',
     fallback: 'Default — manager',
   },
+  whoDecides: {
+    title: 'Who decides what',
+    lede: 'The first rule that fits decides who gets a gap.',
+    base: 'Amounts are before VAT; percentages are of the invoice total incl. VAT.',
+    colFound: 'What was found',
+    colWho: 'With whom',
+    rows: {
+      duplicate: 'An invoice that looks like a duplicate',
+      blocking: 'A gap that blocks payment',
+      large: 'Invoice gaps over {amount}, or over {percent}',
+      medium: 'Invoice gaps between {min} and {max}, or {pctMin} and {pctMax}',
+      info: 'An {level} gap, when the invoice gaps are up to {amount} and {percent}',
+      fallback: 'Any other gap, a small warning too',
+    },
+    auto: 'Closes by itself',
+    blocksTitle: 'What blocks payment',
+    blocks: {
+      overReceived: 'Billed for more than was received',
+      priceRise: 'A price that rose by {percent} or more',
+      noOrder: 'An item or an invoice with no order',
+      total: 'A total that does not match the lines',
+    },
+    infoTitle: 'What counts as information',
+    info: {
+      qty: 'A small quantity deviation',
+    },
+    noteOwner: 'A gap sent {manager} or {bookkeeper} can also be decided by {owner}.',
+    noteSettings: 'The amounts and percentages are set by {owner} in the settings.',
+  },
 };
