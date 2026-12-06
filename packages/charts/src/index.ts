@@ -18,13 +18,16 @@ export {
 export {
   computeInvoiceLeak,
   computeInvoicesLeak,
+  computeLineAllocation,
   computeLeakBreakdown,
   computeLeakHero,
   expectedSourceOf,
+  includedInLiveCarrierSql,
   invoiceLeakStateCte,
   monthInvoicesCte,
   type LeakBreakdownInvoice,
   type LeakBreakdownLine,
+  type LineLedger,
   type LeakExpectedSource,
   type LeakHero,
   type LeakHeroOptions,
@@ -125,6 +128,7 @@ export {
   computeLeakPartition,
   heroLeakByInvoice,
   partitionOf,
+  invoiceAllocationSql,
   type LeakLedgerRow,
   type LeakPartition,
   type PaidSource,
@@ -132,3 +136,4 @@ export {
 export { METRICS, METRIC_IDS, PAID_SOURCE, metricValue, type MetricDef, type MetricId, type MetricValue } from './metrics';
 // `Coverage` is period.ts's (train C); W3-09's order-coverage placeholder is exported under Order*.
 export { emptyCoverage, type Coverage as OrderCoverage, type CoverageRow as OrderCoverageRow } from './coverage';
+export { uuidOrNull } from './included';

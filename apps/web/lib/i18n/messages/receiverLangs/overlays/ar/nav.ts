@@ -18,6 +18,7 @@ export const nav: Shape<typeof he> = {
     inbox: 'الفواتير الواردة',
     invoices: 'الفواتير',
     invoiceDetail: 'فاتورة',
+    inboxCompare: 'مقارنة الفواتير',
     leaks: 'الخسائر',
     leaksBreakdown: 'تفصيل الخسائر',
     leaksProof: 'إثبات الخسائر',
@@ -61,6 +62,8 @@ export const nav: Shape<typeof he> = {
     integrations: 'الربط',
     settings: 'الإعدادات',
     automations: 'الأتمتة',
+    notificationSettings: 'الإشعارات', // review
+    share: 'مشاركة', // review
   },
   bar: {
     today: 'اليوم',
@@ -138,6 +141,7 @@ export const nav: Shape<typeof he> = {
     atRisk: '{amount} معرّض للخطر',
     owed: '{amount} أرصدة دائنة مفتوحة',
     unchecked: '{amount} لم يُفحص بعد',
+    payable: '{amount} جاهز للدفع',
     blocking: 'يوقف الدفع',
   },
   bell: {

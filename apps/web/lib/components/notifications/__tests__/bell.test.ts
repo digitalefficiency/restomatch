@@ -38,6 +38,15 @@ describe('nav badge aria and caps (W2-08 §5.3)', () => {
     const claims = badgeAria('זיכויים', { count: 3, ilsAgorot: 142_300, block: false, tone: 'neutral', money: 'owed' }, 'he', words);
     expect(claims).toContain('זיכויים פתוחים');
     expect(claims).not.toContain('בסיכון');
+    // The pay-run badge names its ₪ as the desk does ("ניתן לשלם"), never "בסיכון" (#384).
+    const pay = badgeAria(
+      'ריצת תשלומים',
+      { count: 2, ilsAgorot: 118_000, block: false, tone: 'neutral', money: 'payable' },
+      'he',
+      { ...words, payable: (a: string) => `${a} ניתן לשלם` },
+    );
+    expect(pay).toContain('ניתן לשלם');
+    expect(pay).not.toContain('בסיכון');
   });
   it('caps at 99+', () => {
     expect(cappedCount(150, 'en')).toBe('99+');
