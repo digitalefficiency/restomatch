@@ -162,7 +162,8 @@ export function PayRunSelection({
                 {
                   id: 'mark',
                   label: t('batch.markPaid'),
-                  primary: true,
+                  // A paying action is never the filled button (SPEC §6.6; DS3 §5).
+                  primary: false,
                   onRun: () => setDialog('mark'),
                 },
               ]
