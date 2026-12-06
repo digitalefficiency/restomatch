@@ -40,8 +40,8 @@ export function rolePlace(role: GapRole): PlaceId {
   return `r-${role}`;
 }
 
-/** The role of a role place, or null for any other place. */
-export function roleOfPlace(id: PlaceId): GapRole | null {
+/** The role of a role place, or null for any other place or for no place (an `included` page). */
+export function roleOfPlace(id: PlaceId | null): GapRole | null {
   return id === 'r-owner' ? 'owner' : id === 'r-manager' ? 'manager' : id === 'r-bookkeeper' ? 'bookkeeper' : null;
 }
 
@@ -94,10 +94,12 @@ function tr(locale: Locale): InvoicesT {
 /**
  * A place's name (SPEC §3.4): a role place through `withWhom` ("אצלכם" for the viewer's own,
  * "אצל הבעלים", …), the others "ממתינות לשיוך", "כפולה אפשרית" (the frozen
- * `state.held_duplicate`), "חסר מספר הקצאה", "בלי פער פתוח", "שולמו".
+ * `state.held_duplicate`), "חסר מספר הקצאה", "בלי פער פתוח", "שולמו"; '' for no place.
  */
-export function placeName(id: PlaceId, viewer: GapRole, locale: Locale): string {
+export function placeName(id: PlaceId | null, viewer: GapRole, locale: Locale): string {
   const who = (role: GapRole) => withWhom({ role, mine: role === viewer }, locale);
+  // No place (an `included` page, G-09): no name; the screens draw it in no place.
+  if (id == null) return '';
   switch (id) {
     case 'r-owner':
       return who('owner');
@@ -124,8 +126,10 @@ export function placeName(id: PlaceId, viewer: GapRole, locale: Locale): string 
 }
 
 /** The dot before a place's name: red when one of its gaps blocks payment, amber when it waits for a person, else none. */
-export function placeDot(place: Pick<PlaceSummary, 'id' | 'worstSeverity' | 'count'>): Exclude<GapSeverity, 'info'> | null {
-  if (!(place.count > 0)) return null;
+export function placeDot(
+  place: Pick<PlaceSummary, 'worstSeverity' | 'count'> & { id: PlaceId | null },
+): Exclude<GapSeverity, 'info'> | null {
+  if (place.id == null || !(place.count > 0)) return null;
   switch (place.id) {
     case 'r-owner':
     case 'r-manager':
@@ -186,29 +190,31 @@ export function viewPlaces(view: ViewParam | null): PlaceId[] | null {
 /** What a row needs for the views and the order. */
 export type PlaceRowInput = Pick<
   InvoiceListRow,
-  'id' | 'place' | 'tab' | 'state' | 'invoiceDate' | 'holding' | 'hasAllocation' | 'allocationMissing'
+  'id' | 'place' | 'tab' | 'state' | 'invoiceDate' | 'holding' | 'hasAllocation' | 'allocationMissing' | 'pageQuestionOpen'
 >;
 
 /**
- * Is the row in the view? A place id matches its place. An old tab id keeps the set it had:
- * `review`, `awaiting`, `matched`, `held` and `paid` their places (`viewPlaces`);
- * `noAllocation` its old set, every invoice with no number that is not being read and not a
- * page included in another invoice (`!hasAllocation && state !== 'in_ocr' && state !==
- * 'included'`, the set `counts.noAllocation` counts); `lines` and `intake` match no list row,
- * so `walk` falls back to the whole month. An `included` row (G-09) has no place yet (`place`
- * null): only the whole month shows it, as the register shows it under no tab.
+ * Is the row in the view? A row with no place (an `included` page, G-09: its ₪ is its carrier's)
+ * is in none, the whole month included, as main's register draws it in no tab (the lead's
+ * decision of 06.12.2026). Otherwise the whole month (null) holds every row; a place id matches
+ * its place; an old tab id keeps the set it had: `review`, `awaiting`, `matched`, `held` and
+ * `paid` their places (`viewPlaces`); `noAllocation` its old set, every invoice with no number
+ * that is not being read (`!hasAllocation && state !== 'in_ocr'`, the set `counts.noAllocation`
+ * counts, which leaves an included page out too); `lines` and `intake` match no list row, so
+ * `walk` falls back to the whole month.
  */
 export function inView(row: PlaceRowInput, view: ViewParam | null): boolean {
+  if (row.place == null) return false;
   if (view == null) return true;
   if (isPlaceId(view)) return row.place === view;
   switch (view) {
     case 'noAllocation':
-      return !row.hasAllocation && row.state !== 'in_ocr' && row.state !== 'included';
+      return !row.hasAllocation && row.state !== 'in_ocr';
     case 'lines':
     case 'intake':
       return false;
     default:
-      return row.place != null && OLD_VIEW_PLACES[view].includes(row.place);
+      return OLD_VIEW_PLACES[view].includes(row.place);
   }
 }
 
@@ -243,7 +249,7 @@ const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * The group of a row in the list's order for `viewer` (0 = the viewer's own gaps). A row with no
- * place (an `included` page, G-09: its place is open) comes last until its place is decided.
+ * place (an `included` page, G-09) comes last; the views and the walk never show it anyway.
  */
 function rowGroup(row: PlaceRowInput, viewer: GapRole): number {
   if (row.place == null) return 7;
@@ -317,9 +323,9 @@ export function orderGaps<R extends Pick<QueueRow, 'id' | 'severity' | 'since' |
 /**
  * The first gap the viewer may decide across the given rows (the list's "להחלטה"): rows whose
  * `holding.canAct`, own routing first, then the leading gap's level and wait; its
- * `holding.decideGapId`. An invoice with a page waiting in the inbox (`holding.pageQuestion`,
- * G-09) is skipped: the server refuses its decisions until the page is answered. Null when the
- * viewer may decide none.
+ * `holding.decideGapId`. An invoice with a page waiting in the inbox (`pageQuestionOpen`, G-09)
+ * is skipped: the server refuses its decisions until the page is answered. Null when the viewer
+ * may decide none.
  */
 export function firstToDecide(rows: readonly PlaceRowInput[], viewer: GapRole): { invoiceId: string; gapId: string } | null {
   // Each row's `holding` is already the viewer's (`mine`, `canAct` and `decideGapId` are the
@@ -327,7 +333,7 @@ export function firstToDecide(rows: readonly PlaceRowInput[], viewer: GapRole): 
   void viewer;
   const candidates = rows.flatMap((row) => {
     const h = row.holding;
-    return h && h.canAct && h.decideGapId != null && !h.pageQuestion ? [{ invoiceId: row.id, gapId: h.decideGapId, h }] : [];
+    return h && h.canAct && h.decideGapId != null && !row.pageQuestionOpen ? [{ invoiceId: row.id, gapId: h.decideGapId, h }] : [];
   });
   candidates.sort(
     (a, b) =>
@@ -353,14 +359,16 @@ export interface WalkPosition {
 
 /**
  * The list `[` and `]` walk on the invoice screen: the rows of the view the person came from,
- * in the list's order; the whole month when the current invoice is not in that view.
+ * in the list's order; the whole month when the current invoice is not in that view. A row with
+ * no place (an `included` page) is never a stop and never counted.
  */
 export function walk(rows: readonly PlaceRowInput[], viewer: GapRole, view: ViewParam | null, currentId: string): WalkPosition {
+  const placed = rows.filter((r) => r.place != null);
   const inThisView = orderRows(
-    rows.filter((r) => inView(r, view)),
+    placed.filter((r) => inView(r, view)),
     viewer,
   );
-  const list = inThisView.some((r) => r.id === currentId) ? inThisView : orderRows(rows, viewer);
+  const list = inThisView.some((r) => r.id === currentId) ? inThisView : orderRows(placed, viewer);
   const index = list.findIndex((r) => r.id === currentId);
   return {
     index,
@@ -374,7 +382,7 @@ export function walk(rows: readonly PlaceRowInput[], viewer: GapRole, view: View
  * The states a place can hold (documentation, and a check in the tests). A role place holds any
  * state but paid and the waiting ones: an open gap of the desk's row set stays with its role
  * even when the canonical state does not count it as a leak. No place holds `included` (G-09):
- * its place is open (the row's `place` is null) until the lead decides it.
+ * it has no place (the row's `place` is null), by the lead's decision of 06.12.2026.
  */
 export const PLACE_STATES: Readonly<Record<PlaceId, readonly InvoiceState[]>> = {
   'r-owner': ['flagged_open', 'held_duplicate', 'clean', 'claim_open', 'approved'],

@@ -12,10 +12,15 @@ import type { InvoiceStateRow } from './state';
  * list rows (`allocationMissing`, `payBy`). Reads only; `routers/payRun.ts` is never edited.
  *
  *  - `payment` is built from the canonical state (`invoices/state.ts`, whose parity with the
- *    pay run is pinned there) and the pay run's own pure `holdReasonsOf()`;
+ *    pay run is pinned there) and the pay run's own pure `holdReasonsOf()`, with the three holds
+ *    the pay run takes from outside the state, read as it reads them: VAT at risk (`vatAtRisk()`),
+ *    an open page question (`openPageQuestionSql`) and a page included in another invoice
+ *    (`paidWith` with its carrier check);
  *  - `allocation.missing` / `allocationMissing` is the pay run's rule, from `vatAtRisk()`: a
  *    malformed number counts as missing; a credit, an invoice being read and a held duplicate
- *    copy are left out. It is NOT `allocationRequired && !hasAllocation`;
+ *    copy are left out, and so is an `included` page (its ₪ is its carrier's; the lead's
+ *    decision of 06.12.2026, though `vatAtRisk()` still lists it) and a paid invoice (the pay
+ *    run never lists it). It is NOT `allocationRequired && !hasAllocation`;
  *  - `payBy` is the pay run's own date, `computeDueDate()` (`lib/dueDate.ts`), called with the
  *    invoice's date, the supplier's terms, `invoices.due_date` and the printed due date, as
  *    `payRun.list` calls it. The list row's existing `dueDate` keeps its value (only the date
@@ -45,12 +50,14 @@ export interface Payment {
    * copy held; a decision does not link an invoice).
    */
   onlyOpenGap: boolean;
-  /**
-   * The invoice whose total pays this one (G-09: "checked together" into it; the pay run's
-   * `included_in` hold carries it): an invoice id of the same restaurant, never a person. Null
-   * unless `reasons` is `['included_in']`.
-   */
-  includedIn: string | null;
+}
+
+/** The invoice a page was "checked together" into (G-09), whose total pays it. */
+export interface IncludedIn {
+  /** An invoice id of the same restaurant (never a person). */
+  invoiceId: string;
+  /** Its number as read, or null. */
+  number: string | null;
 }
 
 /** The allocation number (מספר הקצאה) of one invoice. */
@@ -129,6 +136,8 @@ export interface PaymentFacts {
   paidWith: string | null;
   /** That carrier exists in this restaurant and is not itself included in another (the pay run's `carrier_ok`). */
   carrierOk: boolean;
+  /** The carrier as stored in this restaurant (whatever its own state), or null: `invoices.detail.includedIn`. */
+  carrier: IncludedIn | null;
 }
 
 type Row = Record<string, unknown>;
@@ -166,9 +175,12 @@ export async function loadPaymentFacts(
              EXISTS (SELECT 1 FROM invoices c
                       WHERE c.restaurant_id = ${restaurantId}
                         AND c.id = ${uuidOrNullSql(sql`i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}
-                        AND (c.ocr_payload -> 'raw' -> 'paidWith') IS NULL) AS carrier_ok
+                        AND (c.ocr_payload -> 'raw' -> 'paidWith') IS NULL) AS carrier_ok,
+             carrier.id AS carrier_id, carrier.invoice_number AS carrier_number
       FROM invoices i
       LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${restaurantId}
+      LEFT JOIN invoices carrier ON carrier.restaurant_id = ${restaurantId}
+        AND carrier.id = ${uuidOrNullSql(sql`i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}
       WHERE i.restaurant_id = ${restaurantId}
         AND i.id IN (${sql.join(chunk.map((id) => sql`${id}::uuid`), sql`, `)})
     `);
@@ -188,6 +200,7 @@ export async function loadPaymentFacts(
         openPage: r.open_page == null ? null : r.open_page === true,
         paidWith: r.paid_with == null ? null : String(r.paid_with),
         carrierOk: r.carrier_ok === true,
+        carrier: r.carrier_id == null ? null : { invoiceId: String(r.carrier_id), number: r.carrier_number == null ? null : String(r.carrier_number) },
       });
     }
   }
@@ -257,20 +270,15 @@ export function paymentOf(
   viewerRole: UserRole,
   missingAllocationVatIls: number | null,
 ): Payment {
-  if (state.state === 'paid') return { status: 'paid', reasons: [], onlyOpenGap: false, includedIn: null };
+  if (state.state === 'paid') return { status: 'paid', reasons: [], onlyOpenGap: false };
   // Being read: the pay run lists no invoice in OCR (`ocr_pending`), whatever its state says — a
   // page included in another invoice, or a receiving scan, being read again stays in its state.
-  if (state.state === 'in_ocr' || facts.invStatus === 'ocr_pending') {
-    return { status: 'reading', reasons: [], onlyOpenGap: false, includedIn: null };
-  }
-  const holds = holdReasonsOf(holdInputsOf(state, facts, viewerRole, missingAllocationVatIls));
-  const reasons = holds.map((h) => h.kind);
-  const included = holds.find((h): h is Extract<HoldReason, { kind: 'included_in' }> => h.kind === 'included_in');
+  if (state.state === 'in_ocr' || facts.invStatus === 'ocr_pending') return { status: 'reading', reasons: [], onlyOpenGap: false };
+  const reasons = holdReasonsOf(holdInputsOf(state, facts, viewerRole, missingAllocationVatIls)).map((h) => h.kind);
   return {
     status: reasons.length > 0 ? 'held' : 'payable',
     reasons,
     onlyOpenGap: reasons.length === 1 && reasons[0] === 'decision',
-    includedIn: included?.invoiceId ?? null,
   };
 }
 
@@ -280,8 +288,9 @@ export function paymentOf(
  * newest invoices, a known limit): the VAT at risk in integer agorot and when the number was
  * last asked of the supplier. The pay run holds an unpaid invoice for exactly these, but for a
  * page counted inside a live carrier (G-09: `vatAtRisk()` still lists it; the pay run's only hold
- * for it is `included_in`), which the callers drop with `paidWithOf`. A paid one keeps its flag
- * while its VAT stays at risk (the pay run never lists it).
+ * for it is `included_in`), which the callers drop with `paidWithOf`. `vatAtRisk()` also lists a
+ * paid invoice whose VAT stays at risk; the pay run never lists a paid one, so the callers drop
+ * it too (`allocationMissing` is true exactly where the pay run holds the invoice for its number).
  */
 export async function allocationAtRisk(
   db: Database,

@@ -3,6 +3,9 @@ import {
   discrepancies,
   eq,
   inArray,
+  ingestChannels,
+  ingestDocuments,
+  ingestMessages,
   invoiceLines,
   invoices,
   matchRuns,
@@ -460,13 +463,15 @@ describe('approvals.decided · a person\'s decisions of the period', () => {
     expect(out.rows.some((r) => !live.has(r.id))).toBe(true);
     // The keys that follow the gap's state rather than its evidence (`claimed`: a live claim now).
     const STATE = new Set(['resolutionStatus', 'message', 'requiredRole', 'waitingOn', 'routing', 'canAct', 'claimable', 'claimAgorot', 'claimed']);
+    // Not carried by this new read: the stored Hebrew rule text (`reason` carries the rule).
+    const NOT_CARRIED = new Set(['ruleName']);
     for (const r of out.rows) {
       const q = queueBefore.get(r.id);
       expect(q, r.id).toBeDefined();
       const rowKeys = new Set(Object.keys(r));
       for (const k of Object.keys(q!)) expect(rowKeys.has(k), `decided row lacks the queue key ${k}`).toBe(true);
       for (const k of Object.keys(q!)) {
-        if (STATE.has(k)) continue;
+        if (STATE.has(k) || NOT_CARRIED.has(k)) continue;
         expect((r as unknown as Record<string, unknown>)[k], `${k} of ${r.id}`).toEqual((q as unknown as Record<string, unknown>)[k]);
       }
       const claimed = r.decision.result === 'credit' || r.decision.result === 'duplicate_held';
@@ -480,8 +485,9 @@ describe('approvals.decided · a person\'s decisions of the period', () => {
         claimable: claimed && r.decision.amountAgorot > 0,
         claimAgorot: claimed ? r.decision.amountAgorot : 0,
         claimed: live.has(r.id),
-        // No page of these invoices waits in the inbox.
+        // No page of these invoices waits in the inbox (yet: see below).
         pageQuestion: false,
+        ruleName: null,
       });
     }
     const byId = new Map(out.rows.map((r) => [r.id, r]));
@@ -522,6 +528,39 @@ describe('approvals.decided · a person\'s decisions of the period', () => {
       expect({ count: written.count, amountAgorot: written.amountAgorot }).toEqual({ count: out.count, amountAgorot: out.amountAgorot });
     } finally {
       await ownerDb.update(recoveryClaims).set({ status: claim!.status }).where(eq(recoveryClaims.id, claim!.id));
+    }
+
+    // `pageQuestion` reads the inbox now, as the queue row does: a page of inv3 waiting for a person
+    // turns it on for that invoice's decided row alone.
+    const [channel] = await ownerDb
+      .insert(ingestChannels)
+      .values({ restaurantId: A.restaurantId, kind: 'whatsapp', tokenHash: 'approvals-decided-page', tokenHint: 'dc' })
+      .returning({ id: ingestChannels.id });
+    const [message] = await ownerDb
+      .insert(ingestMessages)
+      .values({
+        restaurantId: A.restaurantId,
+        channelId: channel!.id,
+        kind: 'whatsapp',
+        provider: 'stub',
+        providerMessageId: 'approvals-decided-page-1',
+        sender: '+972500000002',
+        senderAllowed: true,
+        status: 'accepted',
+      })
+      .returning({ id: ingestMessages.id });
+    const [doc] = await ownerDb
+      .insert(ingestDocuments)
+      .values({ restaurantId: A.restaurantId, messageId: message!.id, invoiceId: inv3.invoiceId, status: 'registered', error: 'page_other_invoice' })
+      .returning({ id: ingestDocuments.id });
+    try {
+      const paged = await decidedOf(A, 'owner', { period: 'today' });
+      expect(paged.rows.filter((r) => r.pageQuestion).map((r) => r.id)).toEqual([d.vat]);
+      expect({ ...paged.rows.find((r) => r.id === d.vat)!, pageQuestion: false }).toEqual(byId.get(d.vat));
+    } finally {
+      await ownerDb.delete(ingestDocuments).where(eq(ingestDocuments.id, doc!.id));
+      await ownerDb.delete(ingestMessages).where(eq(ingestMessages.id, message!.id));
+      await ownerDb.delete(ingestChannels).where(eq(ingestChannels.id, channel!.id));
     }
   });
 

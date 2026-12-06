@@ -22,7 +22,7 @@ import type { AppContext } from '../context';
 import { daysBetweenIn } from '../invoices';
 import { dueDateFromTerms, parsePaymentTerms } from '../lib/dueDate';
 import type { HoldReason } from '../routers/payRun';
-import { allocationThreshold } from '../vat/vatAtRisk';
+import { allocationThreshold, vatAtRisk } from '../vat/vatAtRisk';
 import { resetDb } from './fixtures';
 import { addGap, type Desk } from './approvals-desk.fixtures';
 import { areaDbs, callerOn, seedTwo } from './invoice-area.fixtures';
@@ -48,6 +48,10 @@ const inv: Record<string, string> = {};
 const EXPECTED_HOLDS: Record<string, string[]> = {
   gap: ['decision'],
   escalated: ['decision'],
+  // Several open gaps of one routing (the manager's), none passed on.
+  twoWarns: ['decision'],
+  blockOlder: ['decision'],
+  blockNewer: ['decision'],
   mixed: ['decision', 'missing_allocation'],
   // A held copy is left out of the allocation rule, though it is above the threshold with no number.
   dup: ['duplicate'],
@@ -172,6 +176,19 @@ beforeAll(async () => {
   const escGap = await addGap(ownerDb, A, esc.matchRunId!, { deltaAmount: '70.00' });
   await deskCaller(A, 'manager').approvals.escalate({ discrepancyId: escGap });
   await ownerDb.update(discrepancies).set({ createdAt: restaurantDaysAgo(5) }).where(eq(discrepancies.id, escGap));
+  // Several open gaps of one routing (the manager's), none passed on: two warnings (6 and 2 days
+  // old); a blocking gap older than a warning (4 and 1); an older warning beside a newer blocking gap
+  // (7 and 2), where the contract's leading gap (blocking first) is not the oldest finding.
+  const several = async (name: string, gaps: Array<{ days: number; severity: 'warn' | 'block'; delta: string }>) => {
+    const created = await addInvoice(name);
+    for (const g of gaps) {
+      const id = await addGap(ownerDb, A, created.matchRunId!, { deltaAmount: g.delta, severity: g.severity });
+      await ownerDb.update(discrepancies).set({ createdAt: restaurantDaysAgo(g.days) }).where(eq(discrepancies.id, id));
+    }
+  };
+  await several('twoWarns', [{ days: 6, severity: 'warn', delta: '20.00' }, { days: 2, severity: 'warn', delta: '30.00' }]);
+  await several('blockOlder', [{ days: 4, severity: 'block', delta: '25.00' }, { days: 1, severity: 'warn', delta: '15.00' }]);
+  await several('blockNewer', [{ days: 7, severity: 'warn', delta: '35.00' }, { days: 2, severity: 'block', delta: '45.00' }]);
   // An open gap AND a missing allocation number: two holds, in the pay run's order.
   const mixed = await addInvoice('mixed', { excl: above });
   await addGap(ownerDb, A, mixed.matchRunId!, { deltaAmount: '60.00' });
@@ -359,19 +376,18 @@ describe('invoices.detail.payment = the pay run (parity, every unpaid invoice th
         const name = nameOf(p.invoiceId);
         const d = await c.invoices.detail({ invoiceId: p.invoiceId });
         const kinds = kindsOf(p.holds);
-        const included = p.holds.find((h): h is Extract<HoldReason, { kind: 'included_in' }> => h.kind === 'included_in');
         expect(d.payment, name).toEqual({
           status: kinds.length > 0 ? 'held' : 'payable',
           reasons: kinds,
           onlyOpenGap: kinds.length === 1 && kinds[0] === 'decision',
-          // The carrier the pay run names for an included page (an invoice id of this restaurant).
-          includedIn: included?.invoiceId ?? null,
         });
         const payBy = p.dueSource === 'unknown' ? null : { date: p.dueDate, source: p.dueSource };
         expect(d.payBy, name).toEqual(payBy);
         const row = rowOf.get(p.invoiceId);
         expect(row, name).toBeDefined();
-        expect(row!.allocationMissing, name).toBe(kinds.includes('missing_allocation'));
+        // The pay run's missing_allocation hold, but never on an included page (the lead's decision,
+        // 06.12.2026): a broken chain is held for its number by the pay run, not by the area.
+        expect(row!.allocationMissing, name).toBe(row!.state !== 'included' && kinds.includes('missing_allocation'));
         expect(row!.payBy, name).toEqual(payBy);
         // The detail's allocation block reads the same rule as the row.
         expect(d.allocation?.missing, name).toBe(row!.allocationMissing);
@@ -409,6 +425,26 @@ describe('invoices.detail.payment = the pay run (parity, every unpaid invoice th
         });
       }
       expect(decision('gap').days, role).toBe(3);
+      // Several gaps of one routing: the holding's leading gap is blocking first, then the oldest
+      // (WORKPLAN, "The leading gap"); the pay run counts from the oldest open finding. They agree
+      // where the leading gap is that finding…
+      for (const [name, days] of [['twoWarns', 6], ['blockOlder', 4]] as const) {
+        const h = (await c.invoices.detail({ invoiceId: inv[name]! })).holding!;
+        const hold = decision(name);
+        expect({ role: hold.waitingFor, days: hold.days, canAct: hold.canAct }, `${role} ${name}`).toEqual({
+          role: h.role,
+          days: daysBetweenIn(h.since, new Date(), zone),
+          canAct: h.canAct,
+        });
+        expect(hold.days, `${role} ${name}`).toBe(days);
+      }
+      // …and differ where a newer blocking gap leads beside an older warning: the holding counts the
+      // blocking gap's 2 days, the pay run the warning's 7. The contract's two rules disagree here;
+      // the pull request asks the lead which one wins (as built: the leading gap's).
+      const hb = (await c.invoices.detail({ invoiceId: inv.blockNewer! })).holding!;
+      const pb = decision('blockNewer');
+      expect([pb.waitingFor, pb.days], role).toEqual([hb.role, 7]);
+      expect([hb.severity, daysBetweenIn(hb.since, new Date(), zone)], role).toEqual(['block', 2]);
       // Passed on: the same role, but the pay run counts from the gap's creation and the holding from the pass-on.
       const h = (await c.invoices.detail({ invoiceId: inv.escalated! })).holding!;
       const hold = decision('escalated');
@@ -442,19 +478,21 @@ describe('payment outside the pay run', () => {
     expect(listed.has(inv.paid!)).toBe(false);
     expect(listed.has(inv.ocr!)).toBe(false);
     expect(listed.has(inv.includedReread!)).toBe(false);
-    expect((await c.invoices.detail({ invoiceId: inv.paid! })).payment).toEqual({ status: 'paid', reasons: [], onlyOpenGap: false, includedIn: null });
-    expect((await c.invoices.detail({ invoiceId: inv.ocr! })).payment).toEqual({ status: 'reading', reasons: [], onlyOpenGap: false, includedIn: null });
+    expect((await c.invoices.detail({ invoiceId: inv.paid! })).payment).toEqual({ status: 'paid', reasons: [], onlyOpenGap: false });
+    expect((await c.invoices.detail({ invoiceId: inv.ocr! })).payment).toEqual({ status: 'reading', reasons: [], onlyOpenGap: false });
     // Read again while included in another invoice: being read, whatever its state says.
     const reread = await c.invoices.detail({ invoiceId: inv.includedReread! });
-    expect([reread.state, reread.payment]).toEqual(['included', { status: 'reading', reasons: [], onlyOpenGap: false, includedIn: null }]);
+    expect([reread.state, reread.payment]).toEqual(['included', { status: 'reading', reasons: [], onlyOpenGap: false }]);
     expect(reread.allocation?.missing).toBe(false);
   });
 
-  it('a paid invoice keeps its missing number while its VAT is at risk; a read in progress is never missing one', async () => {
+  it('a paid invoice is never missing a number (the pay run lists none), though vatAtRisk() lists it; nor is a read in progress', async () => {
     const c = callerOn(appDb, A, 'owner');
     const rows = new Map((await c.invoices.list({})).rows.map((r) => [r.id, r]));
-    expect(rows.get(inv.paid!)!.allocationMissing).toBe(true);
-    expect((await c.invoices.detail({ invoiceId: inv.paid! })).allocation?.missing).toBe(true);
+    // Premise: vatAtRisk() itself lists it (above the threshold, no number).
+    expect((await vatAtRisk(ownerDb, A.restaurantId, 'all')).rows.map((r) => r.invoiceId)).toContain(inv.paid);
+    expect([rows.get(inv.paid!)!.allocationMissing, rows.get(inv.paid!)!.allocationRequestedAt]).toEqual([false, null]);
+    expect((await c.invoices.detail({ invoiceId: inv.paid! })).allocation).toMatchObject({ required: true, missing: false, vatAtRiskAgorot: null });
     // Being read: above the threshold (required), yet left out of the pay run's rule.
     expect(rows.get(inv.ocr!)!.allocationMissing).toBe(false);
     expect((await c.invoices.detail({ invoiceId: inv.ocr! })).allocation).toMatchObject({ required: true, missing: false });
@@ -517,7 +555,7 @@ describe('invoices.detail.allocation', () => {
   it('exactly at the threshold: neither required nor missing (the rule is "above")', async () => {
     const d = await callerOn(appDb, A, 'owner').invoices.detail({ invoiceId: inv.atThreshold! });
     expect(d.allocation).toEqual({ required: false, number: null, valid: false, missing: false, vatAtRiskAgorot: null, requestedAt: null });
-    expect(d.payment).toEqual({ status: 'payable', reasons: [], onlyOpenGap: false, includedIn: null });
+    expect(d.payment).toEqual({ status: 'payable', reasons: [], onlyOpenGap: false });
   });
 
   it('a credit invoice is never missing a number; one under the threshold is not required to carry one', async () => {
@@ -579,33 +617,35 @@ describe('payBy: the pay run\'s own date and its source; the row\'s dueDate stay
   });
 });
 
-describe('G-09 · a page waiting in the inbox: the holding says so, as the queue row does', () => {
-  it('holding.pageQuestion on the list, the detail and invoices.holding; canAct and decideGapId stay the role’s; nothing else is page-held', async () => {
+describe('G-09 · a page waiting in the inbox: pageQuestionOpen on every read, as the queue row says', () => {
+  it('the list rows, invoices.holding and invoices.detail say it for the page-held invoices only; canAct and decideGapId stay the role’s; the receiver reads null', async () => {
+    // Its own page (pageOpen, groupPage) or a page of its document (groupCarrier, by the group rule).
+    const PAGED = new Set([inv.pageOpen!, inv.groupPage!, inv.groupCarrier!]);
     for (const role of ROLES) {
       const c = callerOn(appDb, A, role);
       const list = await c.invoices.list({});
+      expect(new Set(list.rows.filter((r) => r.pageQuestionOpen).map((r) => r.id)), role).toEqual(PAGED);
       const row = list.rows.find((r) => r.id === inv.pageOpen)!;
       const may = role !== 'bookkeeper';
-      expect(row.holding, role).toMatchObject({
-        role: 'manager',
-        pageQuestion: true,
-        canAct: may,
-        decideGapId: may ? pageGap : null,
-        leadingGapId: pageGap,
-      });
-      expect((await c.invoices.detail({ invoiceId: inv.pageOpen! })).holding, role).toEqual(row.holding);
-      const [entry] = await c.invoices.holding({ invoiceIds: [inv.pageOpen!] });
-      expect(entry!.holding, role).toEqual(row.holding);
+      // The holding is the role's, as on the queue row: only "להחלטה" must not send anyone there.
+      expect(row.holding, role).toMatchObject({ role: 'manager', canAct: may, decideGapId: may ? pageGap : null, leadingGapId: pageGap });
+      const entries = await c.invoices.holding({ invoiceIds: list.rows.map((r) => r.id) });
+      for (const e of entries) expect([nameOf(e.invoiceId), e.pageQuestionOpen], role).toEqual([nameOf(e.invoiceId), PAGED.has(e.invoiceId)]);
+      for (const name of ['pageOpen', 'groupCarrier', 'clean', 'included']) {
+        const d = await c.invoices.detail({ invoiceId: inv[name]! });
+        expect([name, d.pageQuestionOpen], role).toEqual([name, PAGED.has(inv[name]!)]);
+      }
       // The desk's row of the same gap says the same.
       const q = (await c.approvals.myQueue({ scope: 'all', limit: 100 })).find((x) => x.id === pageGap)!;
       expect([q.pageQuestion, q.canAct], role).toEqual([true, may]);
-      // No other invoice of the month is page-held.
-      for (const r of list.rows) if (r.id !== inv.pageOpen && r.holding) expect(r.holding.pageQuestion, `${role} ${nameOf(r.id)}`).toBe(false);
     }
+    // The receiver reads invoices.detail: every new field null.
+    const r = await callerOn(appDb, A, 'receiver').invoices.detail({ invoiceId: inv.pageOpen! });
+    expect([r.pageQuestionOpen, r.includedIn]).toEqual([null, null]);
   }, 120_000);
 });
 
-describe('G-09 · a page included in another invoice, on the list (its place is open)', () => {
+describe('G-09 · a page included in another invoice, on the list: no place, never summed, never missing a number', () => {
   it('has no place and sits in no place’s count or sum; the allocationMissing count leaves it out, as the register’s tabs do', async () => {
     for (const role of ROLES) {
       const c = callerOn(appDb, A, role);
@@ -613,7 +653,7 @@ describe('G-09 · a page included in another invoice, on the list (its place is 
       const rows = new Map(list.rows.map((r) => [r.id, r]));
       const included = rows.get(inv.included!)!;
       const broken = rows.get(inv.brokenCarrier!)!;
-      // Shown in the month, with no place (the lead decides it: CHANGES.md), never summed.
+      // In the month's rows, with no place (it carries no money of its own), never summed.
       expect([included.state, included.tab, included.place], role).toEqual(['included', 'included', null]);
       expect([broken.state, broken.place], role).toEqual(['included', null]);
       // A page whose carrier is gone is no included page: it waits for its link and is counted.
@@ -632,10 +672,21 @@ describe('G-09 · a page included in another invoice, on the list (its place is 
       for (const p of list.places) expect(p.byState.included, `${role} ${p.id}`).toBe(0);
       // The pay run holds the live carrier's page for that alone: not for its number, though its VAT is at risk.
       expect(included.allocationMissing, role).toBe(false);
-      // The broken chain is held for its number as the pay run holds it, yet counted at its carrier.
-      expect(broken.allocationMissing, role).toBe(true);
-      expect(list.counts.allocationMissing, role).toBe(list.rows.filter((r) => r.allocationMissing && r.state !== 'included').length);
+      // Nor the broken chain, though the pay run holds it for its number (the lead's decision): no
+      // included page is ever missing one, on the row, in the count or on the detail.
+      expect([broken.allocationMissing, broken.allocationRequestedAt], role).toEqual([false, null]);
+      for (const r of list.rows) if (r.state === 'included') expect([nameOf(r.id), r.allocationMissing], role).toEqual([nameOf(r.id), false]);
+      const brokenDetail = await c.invoices.detail({ invoiceId: inv.brokenCarrier! });
+      expect([brokenDetail.allocation?.missing, brokenDetail.allocation?.vatAtRiskAgorot], role).toEqual([false, null]);
+      expect(list.counts.allocationMissing, role).toBe(list.rows.filter((r) => r.allocationMissing).length);
       expect((await c.invoices.counts({})).allocationMissing, role).toBe(list.counts.allocationMissing);
+      // invoices.detail.includedIn: the stored paidWith's invoice in this restaurant, with its number
+      // (whatever that carrier's own state); none for a gone or malformed carrier, or a plain invoice.
+      const includedIn = async (name: string) => (await c.invoices.detail({ invoiceId: inv[name]! })).includedIn;
+      expect(await includedIn('included'), role).toEqual({ invoiceId: inv.carrier, number: 'PAY-carrier' });
+      expect(await includedIn('brokenCarrier'), role).toEqual({ invoiceId: inv.included, number: 'PAY-included' });
+      expect(await includedIn('groupPage'), role).toEqual({ invoiceId: inv.groupCarrier, number: 'PAY-groupCarrier' });
+      for (const name of ['carrierGone', 'carrierMalformed', 'clean', 'carrier']) expect([name, await includedIn(name)], role).toEqual([name, null]);
       // As the register counts it: in no tab, and out of the money totals.
       expect(list.counts.noAllocation, role).toBe(list.rows.filter((r) => !r.hasAllocation && r.state !== 'in_ocr' && r.state !== 'included').length);
     }

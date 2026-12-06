@@ -52,7 +52,6 @@ function holdingOf(id: string, gap: Gap, viewer: GapRole): Holding {
     since: new Date(gap.since),
     leadingGapId: `g${id}`,
     decideGapId: canAct ? `g${id}` : null,
-    pageQuestion: false,
     severity: gap.severity,
     worstSeverity: gap.severity,
     openCount: 1,
@@ -112,6 +111,7 @@ function monthFor(viewer: GapRole): PlaceRowInput[] {
     holding: s.gap ? holdingOf(s.id, s.gap, viewer) : null,
     hasAllocation: s.hasAllocation,
     allocationMissing: s.place === 'alloc',
+    pageQuestionOpen: false,
   }));
 }
 const ids = (rows: readonly { id: string }[]) => rows.map((r) => r.id);
@@ -344,7 +344,7 @@ describe('the walk of [ and ]', () => {
   });
 });
 
-describe('a page included in another invoice (G-09): its place is open', () => {
+describe('a page included in another invoice (G-09): no place, drawn nowhere, never walked', () => {
   // The server sends `place: null` for it and counts it in no place (holding.ts PLACE_IDS).
   const included = (): PlaceRowInput => ({
     id: 'O',
@@ -355,30 +355,32 @@ describe('a page included in another invoice (G-09): its place is open', () => {
     holding: null,
     hasAllocation: false,
     allocationMissing: false,
+    pageQuestionOpen: false,
   });
 
-  it('only the whole month shows it: no place id and no old tab id, not even "noAllocation"', () => {
+  it('is in no view: not the whole month, no place id, no old tab id (not even "noAllocation")', () => {
     const row = included();
-    expect(inView(row, null)).toBe(true);
+    expect(inView(row, null)).toBe(false);
     for (const id of PLACE_IDS) expect(inView(row, id), id).toBe(false);
     for (const v of OLD_VIEWS) expect(inView(row, v), v).toBe(false);
   });
 
-  it('comes last in the list’s order for every viewer (after paid), newest first among its kind', () => {
+  it('is never a stop of the walk and never counted in it, from any view; from it, there is nowhere to go', () => {
+    const rows = [included(), ...monthFor('owner')];
+    expect(walk(rows, 'owner', null, 'K')).toEqual(walk(monthFor('owner'), 'owner', null, 'K'));
+    expect(walk(rows, 'owner', 'noAllocation', 'F')).toEqual({ index: 1, total: 5, prevId: 'E', nextId: 'I' });
+    expect(walk(rows, 'owner', 'ok', 'O')).toEqual({ index: -1, total: 14, prevId: null, nextId: null });
+  });
+
+  it('comes last if a list orders it anyway; it has no place name and no dot', () => {
     for (const viewer of ROLES) {
       const rows = [included(), ...monthFor(viewer)];
       expect(ids(orderRows(rows, viewer)).at(-1), viewer).toBe('O');
       expect(ids(orderRows(rows, viewer)).slice(0, -1), viewer).toEqual(ids(orderRows(monthFor(viewer), viewer)));
+      expect(placeName(null, viewer, 'he'), viewer).toBe('');
     }
-  });
-
-  it('the walk from it falls back to the whole month, where it stands last', () => {
-    const rows = [included(), ...monthFor('owner')];
-    const whole = ['A', 'B', 'E', 'D', 'C', 'G', 'F', 'H', 'I', 'J', 'L', 'N', 'K', 'M', 'O'];
-    expect(walk(rows, 'owner', 'ok', 'O')).toEqual({ index: 14, total: whole.length, prevId: 'M', nextId: null });
-    expect(walk(rows, 'owner', 'noAllocation', 'O')).toEqual({ index: 14, total: whole.length, prevId: 'M', nextId: null });
-    // A view the page is not in keeps its own rows.
-    expect(walk(rows, 'owner', 'noAllocation', 'F')).toEqual({ index: 1, total: 5, prevId: 'E', nextId: 'I' });
+    expect(roleOfPlace(null)).toBeNull();
+    expect(placeDot({ id: null, count: 1, worstSeverity: 'block' })).toBeNull();
   });
 });
 
@@ -482,9 +484,9 @@ describe('the first gap to decide (the list’s "להחלטה")', () => {
 
   it('an invoice with a page waiting in the inbox is skipped (G-09: the server refuses its decisions), the next one is first', () => {
     const month = monthFor('owner');
-    const held = month.map((r) => (r.id === 'A' && r.holding ? { ...r, holding: { ...r.holding, pageQuestion: true } } : r));
+    const held = month.map((r) => (r.id === 'A' ? { ...r, pageQuestionOpen: true } : r));
     // A stays the owner's and may still be passed on (`canAct` is the role's), but "להחלטה" goes to B.
-    expect(held.find((r) => r.id === 'A')!.holding).toMatchObject({ canAct: true, decideGapId: 'gA', pageQuestion: true });
+    expect(held.find((r) => r.id === 'A')!.holding).toMatchObject({ canAct: true, decideGapId: 'gA' });
     expect(firstToDecide(held, 'owner')).toEqual({ invoiceId: 'B', gapId: 'gB' });
     expect(firstToDecide(held.filter((r) => r.id === 'A'), 'owner')).toBeNull();
   });

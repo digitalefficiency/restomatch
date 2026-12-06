@@ -24,6 +24,8 @@ import { buildRules, evaluateApproval, resolveApprovalThresholds, type ApprovalC
 import {
   areaTimeZoneOf,
   daysBetweenIn,
+  DEFAULT_AREA_TIME_ZONE,
+  HOLDING_MAX_IDS,
   holdingsFor,
   type AgorotByBasis,
   type GapSeverity,
@@ -684,6 +686,34 @@ describe('INV-00 · holding: with whom, since when, why (fixtures, RLS app role)
       expect(dOnly.queueOpenCount).toBe(0);
     });
 
+    it("queueSummary.invoices counts the restaurant's invoices that have a holding, with their total incl. VAT; its timeZone is the restaurant's; a filter narrows it", async () => {
+      // Every invoice of A (the fixture's and seedTwo's own), its total, and whether any reader sees a holding.
+      const all = await ownerDb
+        .select({ id: invoices.id, total: invoices.totalInclVat })
+        .from(invoices)
+        .where(eq(invoices.restaurantId, A.restaurantId));
+      const [rest] = await ownerDb.select({ tz: restaurants.timezone }).from(restaurants).where(eq(restaurants.id, A.restaurantId));
+      for (const role of ROLES) {
+        const c = callerOn(appDb, A, role);
+        const held = new Set<string>();
+        for (let at = 0; at < all.length; at += HOLDING_MAX_IDS) {
+          const entries = await c.invoices.holding({ invoiceIds: all.slice(at, at + HOLDING_MAX_IDS).map((r) => r.id) });
+          for (const e of entries) if (e.holding) held.add(e.invoiceId);
+        }
+        const totalOf = (ids: ReadonlySet<string>) =>
+          all.filter((r) => ids.has(r.id)).reduce((n, r) => n + Math.round(Number(r.total ?? 0) * 100), 0);
+        const s = await c.approvals.queueSummary({});
+        expect(s.invoices, role).toEqual({ count: held.size, totalInclVatAgorot: totalOf(held) });
+        expect(s.timeZone, role).toBe(rest!.tz ?? DEFAULT_AREA_TIME_ZONE);
+        // The desk's filters narrow it like the rest of the summary: one invoice, then a foreign id.
+        const one = new Set([inv.capped!]);
+        expect((await c.approvals.queueSummary({ invoiceIds: [inv.capped!] })).invoices, role).toEqual({ count: 1, totalInclVatAgorot: totalOf(one) });
+        expect((await c.approvals.queueSummary({ invoiceIds: [B.invoiceId] })).invoices, role).toEqual({ count: 0, totalInclVatAgorot: 0 });
+      }
+      // Premise: the fixture holds invoices with and without an open gap.
+      expect(all.length).toBeGreaterThan(5);
+    }, 120_000);
+
     it("openAgorot is the desk's own ₪ for the invoice by VAT basis (awaitingDecisionDetail, scope 'all': the letters' rule, capped per invoice), never a sum of its own; openCount is the desk's row count", async () => {
       for (const role of ROLES) {
         const h = await holdingsAs(role);
@@ -1049,6 +1079,37 @@ describe('INV-00 · holding: with whom, since when, why (fixtures, RLS app role)
     it("B's caller gets no entry for A's invoices, and A's none for B's", async () => {
       expect(await callerOn(appDb, B, 'owner').invoices.holding({ invoiceIds: Object.values(inv) })).toEqual([]);
       expect(await callerOn(appDb, A, 'owner').invoices.holding({ invoiceIds: [B.invoiceId] })).toEqual([]);
+    });
+
+    it("G-09: an included page of the caller's answers holding null and lastDecision null, with no page question; a foreign id beside it stays absent", async () => {
+      // A carrier and a page "checked together" into it: the page has no match run of its own.
+      const base = {
+        restaurantId: A.restaurantId,
+        supplierId: A.supplierId,
+        invoiceDate: restaurantTodayAt(12, { now: NOW }),
+        totalExclVat: '100.00',
+        vatAmount: '18.00',
+        totalInclVat: '118.00',
+        source: 'photo' as const,
+        createdBy: A.ownerUserId,
+      };
+      const [carrier] = await ownerDb.insert(invoices).values({ ...base, invoiceNumber: 'HLD-carrier', status: 'matched' }).returning({ id: invoices.id });
+      const [page] = await ownerDb
+        .insert(invoices)
+        .values({ ...base, invoiceNumber: 'HLD-page', status: 'parsed', ocrPayload: { raw: { paidWith: { invoiceId: carrier!.id } } } as never })
+        .returning({ id: invoices.id });
+      try {
+        for (const role of ROLES) {
+          const c = callerOn(appDb, A, role);
+          expect(await c.invoices.holding({ invoiceIds: [page!.id, B.invoiceId] }), role).toEqual([
+            { invoiceId: page!.id, holding: null, lastDecision: null, consolidated: false, timeZone: expect.any(String), pageQuestionOpen: false },
+          ]);
+          const d = await c.invoices.detail({ invoiceId: page!.id });
+          expect([d.state, d.holding, d.lastDecision, d.queueOpenCount, d.pageQuestionOpen], role).toEqual(['included', null, null, 0, false]);
+        }
+      } finally {
+        await ownerDb.delete(invoices).where(inArray(invoices.id, [page!.id, carrier!.id]));
+      }
     });
   });
 });
