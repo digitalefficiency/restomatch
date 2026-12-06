@@ -8,17 +8,19 @@ import type { DueText } from './text';
 export function InvoiceNumber({ row, className }: { row: PayRunRow; className?: string }) {
   return (
     <Link href={`/dashboard/invoices/${row.invoiceId}`} className={cn('text-fg-secondary underline-offset-2 hover:text-fg hover:underline', className)}>
-      <bdi className="num">{row.invoiceNumber ?? '—'}</bdi>
+      <bdi dir="ltr" className="num">
+        {row.invoiceNumber ?? '—'}
+      </bdi>
     </Link>
   );
 }
 
-/** The supplier's name in the viewer's language, marked as Hebrew when it is. */
+/** The supplier's name in the viewer's language, isolated (a Latin name keeps its own direction), marked as Hebrew when it is. */
 export function SupplierName({ name, className }: { name: string; className?: string }) {
   return (
-    <span className={cn('min-w-0 truncate', className)} {...originalProps(name)}>
+    <bdi className={cn('min-w-0 truncate', className)} {...originalProps(name)}>
       {name}
-    </span>
+    </bdi>
   );
 }
 
@@ -38,8 +40,10 @@ export function DueCell({
   return (
     <span className="block min-w-0">
       {due.date ? (
-        <span className="whitespace-nowrap">
-          <bdi className="num">{due.date}</bdi>
+        <span>
+          <bdi dir="ltr" className="num whitespace-nowrap">
+            {due.date}
+          </bdi>
           {due.rest ? <span className="text-caption text-fg-tertiary"> · {due.rest}</span> : null}
         </span>
       ) : row.supplierKey ? (

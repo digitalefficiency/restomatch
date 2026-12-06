@@ -7,7 +7,7 @@ import { decidedToday, dueText, noteText, totalText, type Ctx } from './text';
 
 /**
  * INV-03 · "ניתן לשלם": one table in due-date order with a totals row (SPEC §6.4). Today's five due
- * sections go as headings; every row keeps its due date and its notices. The bookkeeper's dense
+ * sections go as headings; every row keeps its due date and its notices. The bookkeeper's compact
  * rows at a desk carry ₪ once, in the column head (`symbol="header"`); everyone else gets ₪
  * beside every amount, and a phone always does. A row decided today is tinted grey.
  */
@@ -15,7 +15,7 @@ export function PayableTable({
   rows,
   totalAgorot,
   count,
-  dense,
+  figuresOnly,
   ctx,
   supplierOf,
 }: {
@@ -23,7 +23,8 @@ export function PayableTable({
   totalAgorot: number;
   /** `payRun.list`'s own payable count. */
   count: number;
-  dense: boolean;
+  /** The bookkeeper's compact table at a desk: ₪ once in the amount's head, figures alone in the cells. */
+  figuresOnly: boolean;
   ctx: Ctx;
   supplierOf: (row: PayableRow) => string;
 }) {
@@ -65,7 +66,7 @@ export function PayableTable({
                 {hasNotes ? t('payable.note') : <span className="sr-only">{t('payable.note')}</span>}
               </th>
               <th scope="col" className={cn('px-3 py-2 font-medium', NUM_ALIGN)}>
-                {dense ? t('payable.amountDense') : t('payable.amount')}
+                {figuresOnly ? t('payable.amountDense') : t('payable.amount')}
               </th>
             </tr>
           </thead>
@@ -80,32 +81,35 @@ export function PayableTable({
                 data-due={p.row.dueDate ?? ''}
                 className={cn('align-baseline', today && 'bg-surface-sunken')}
               >
-                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1">
-                  <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} />
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1">
+                  {/* A 24 px target at a desk (DS3 §5), 44 px on a coarse pointer (globals: a label holding a checkbox). */}
+                  <label className="touch-target inline-flex min-h-6 min-w-6 items-center justify-center">
+                    <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} />
+                  </label>
                 </td>
-                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1 text-fg">
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-fg">
                   <SupplierName name={supplierOf(p)} className="block font-medium" />
                 </td>
-                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1">
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1">
                   <InvoiceNumber row={p.row} />
                 </td>
-                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1 text-fg-secondary">
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-fg-secondary">
                   <DueCell due={due} row={p.row} unknownLabel={t('due.unknown')} />
                 </td>
-                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1 text-sub text-fg-secondary" data-testid="payrun-status">
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-sub text-fg-secondary" data-testid="payrun-status">
                   {note}
                 </td>
-                <td className={cn('whitespace-nowrap px-3 py-2 text-fg group-data-[density=compact]/payrun:py-1', NUM_ALIGN)}>{amount(p, dense ? 'header' : 'inline')}</td>
+                <td className={cn('whitespace-nowrap px-3 py-2 text-fg group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1', NUM_ALIGN)}>{amount(p, figuresOnly ? 'header' : 'inline')}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr className="border-t-[3px] border-double border-fg font-semibold text-fg" data-testid="payrun-total">
+            <tr className="border-t-4 border-double border-fg font-semibold text-fg" data-testid="payrun-total">
               <td colSpan={5} className="px-3 pb-2 pt-2.5 text-start">
                 {total}
               </td>
               <td className={cn('whitespace-nowrap px-3 pb-2 pt-2.5', NUM_ALIGN)}>
-                <Money agorot={totalAgorot} context="line" locale={locale} symbol={dense ? 'header' : 'inline'} />
+                <Money agorot={totalAgorot} context="line" locale={locale} symbol={figuresOnly ? 'header' : 'inline'} />
               </td>
             </tr>
           </tfoot>
@@ -146,7 +150,7 @@ export function PayableTable({
           ))}
         </ul>
         <p
-          className="flex items-baseline justify-between gap-3 border-t-[3px] border-double border-fg py-2.5 font-semibold text-fg"
+          className="flex items-baseline justify-between gap-3 border-t-4 border-double border-fg py-2.5 font-semibold text-fg"
           data-testid="payrun-total-phone"
         >
           <span>{total}</span>

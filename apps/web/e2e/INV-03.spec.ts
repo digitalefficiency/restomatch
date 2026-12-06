@@ -123,22 +123,48 @@ async function open(browser: Browser, baseURL: string, role: Role, locale: 'he' 
   return { page, status: res?.status() ?? 0 };
 }
 
-async function axeSerious(page: Page): Promise<string[]> {
-  await page.addScriptTag({ content: AXE_SOURCE });
-  return page.evaluate(async () => {
+/**
+ * Every axe violation at every impact level on the screen's own content (a11y.spec's tags; `wcag22aa`
+ * adds W3-01's target-size). The shared sidebar is DS3-02's (lib/nav/shell): on main its support links
+ * already fail label-content-name-mismatch ("תנאים" shown, "תנאי שימוש" named), reported in the pull
+ * request; a11y.spec.ts covers the shell.
+ */
+async function axeViolations(page: Page, tags: string[] = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']): Promise<string[]> {
+  if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ content: AXE_SOURCE });
+  return page.evaluate(async (values) => {
     const w = window as unknown as {
       axe: { run: (c: unknown, o: unknown) => Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> };
     };
-    // The screen's own content. The shared sidebar is DS3-02's (lib/nav/shell): on main its support
-    // links already fail label-content-name-mismatch ("תנאים" shown, "תנאי שימוש" named), reported in
-    // the pull request; a11y.spec.ts covers the shell.
     const res = await w.axe.run(
       { exclude: [['nextjs-portal'], ['#main-content [role=status]'], ['[data-testid="sidebar"]']] },
-      { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } },
+      { runOnly: { type: 'tag', values } },
     );
-    return res.violations
-      .filter((v) => v.impact === 'critical' || v.impact === 'serious')
-      .flatMap((v) => v.nodes.map((n) => `${v.id} @ ${n.target.join(' ')}`));
+    return res.violations.flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}) @ ${n.target.join(' ')}`));
+  }, tags);
+}
+
+/** a11y.spec's touch-target rule, on the screen's content: 44×44, links inside running text exempt. */
+async function smallTouchTargets(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const main = document.querySelector('main') ?? document.body;
+    const sel = 'button, select, summary, input, textarea, [role=button], [role=radio], [role=tab], a[href]';
+    return [...main.querySelectorAll<HTMLElement>(sel)]
+      .filter((el) => {
+        const s = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        if (r.width <= 1 || r.height <= 1 || s.visibility === 'hidden' || el.closest('.sr-only')) return false;
+        if (el.closest('nextjs-portal')) return false;
+        if (el.tagName === 'A' && s.display === 'inline') return false;
+        if (el instanceof HTMLInputElement && ['hidden', 'file'].includes(el.type)) return false;
+        if (el instanceof HTMLInputElement && ['checkbox', 'radio'].includes(el.type)) {
+          if ([...(el.labels ?? [])].some((l) => l.getBoundingClientRect().height >= 44)) return false;
+        }
+        return r.width < 44 || r.height < 44;
+      })
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${Math.round(r.width)}×${Math.round(r.height)} ${el.outerHTML.slice(0, 100)}`;
+      });
   });
 }
 
@@ -270,7 +296,8 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   await expect(page.getByRole('button', { name: /סמנו כשולם/ })).toHaveCount(0);
   // At most one filled primary on the page (a decision group's "להחלטה"), never the export or a row's link.
   expect(await page.locator('main .bg-primary-bold').count()).toBeLessThanOrEqual(1);
-  expect(await axeSerious(page)).toEqual([]);
+  expect(await axeViolations(page)).toEqual([]);
+  expect(await axeViolations(page, ['wcag22aa'])).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.context().close();
 });
@@ -309,6 +336,17 @@ test('bookkeeper at 1440: its own duplicate first with the only filled button; d
   await page.context().close();
 });
 
+test('the owner never gets ₪ in the column head, whatever density was chosen', async ({ browser, baseURL }) => {
+  const { page } = await open(browser, baseURL!, 'owner', 'he', DESK);
+  await page.context().addCookies([{ name: 'rm_density', value: 'compact', url: baseURL! }]);
+  await page.reload();
+  const table = page.getByTestId('payrun-payable-table');
+  await expect(table.locator('thead')).toContainText('סכום כולל מע״מ');
+  await expect(table.locator('thead')).not.toContainText('₪');
+  expect(await table.locator('tbody [data-testid="payrun-invoice"]').first().locator('td').nth(5).innerText()).toContain('₪');
+  await page.context().close();
+});
+
 test('"להחלטה" opens the desk on the invoice and the gap', async ({ browser, baseURL }) => {
   const { page } = await open(browser, baseURL!, 'bookkeeper', 'he', DESK);
   const decide = page.locator('[data-testid="payrun-decide"][data-filled="true"]');
@@ -335,16 +373,20 @@ test('phone 390: tiles two in a row, rows stacked, every amount with ₪ and "כ
   }
   const heldRow = page.locator('[data-testid="payrun-group"] [data-testid="payrun-invoice"]').first();
   if (await heldRow.count()) expect(await heldRow.innerText()).toContain('כולל מע״מ');
-  // Buttons and links that act are at least 44 px high.
-  const small = await page.locator('main a[data-testid^="payrun-"], main button').evaluateAll((els) =>
-    els.filter((e) => {
-      const r = e.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && r.height < 44 && getComputedStyle(e).display !== 'inline';
-    }).length,
-  );
-  expect(small).toBe(0);
+  // Every control and every link that is not inside running text is at least 44×44 (a11y.spec's rule).
+  expect(await smallTouchTargets(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  expect(await axeSerious(page)).toEqual([]);
+  expect(await axeViolations(page)).toEqual([]);
+  await page.context().close();
+});
+
+test('owner at 390: 44 px targets, target-size (wcag22aa) and axe clean, with the open page\'s link', async ({ browser, baseURL }) => {
+  const { page } = await open(browser, baseURL!, 'owner', 'he', PHONE);
+  await expect(page.locator(`[data-invoice="${ids.page}"] [data-testid="payrun-to-inbox"]`)).toBeVisible();
+  expect(await smallTouchTargets(page)).toEqual([]);
+  expect(await axeViolations(page)).toEqual([]);
+  expect(await axeViolations(page, ['wcag22aa'])).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.context().close();
 });
 
@@ -354,7 +396,7 @@ test('English at 1440: the same screen in English, axe-clean', async ({ browser,
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pay run');
   await expect(page.getByRole('heading', { level: 2, name: 'Why invoices are on hold' })).toBeVisible();
   await expect(page.getByTestId('payrun-sentence')).toContainText(/hold|No gap holds an invoice/);
-  expect(await axeSerious(page)).toEqual([]);
+  expect(await axeViolations(page)).toEqual([]);
   await page.context().close();
 });
 

@@ -17,9 +17,9 @@ export const he = {
     filterLabel: 'סינון לפי חודש חשבונית',
     payable: 'ניתן לשלם',
     held: 'בהשהיה',
-    credit: 'זיכויים לקזז לפני תשלום',
-    creditHint: 'מפערים שהוחלט לבקש עליהם זיכוי',
-    zeroCredit: 'אין זיכויים לבקש.',
+    /** The two forms stay within two words of each other: W2-16 counts this line whichever form shows. */
+    credit: 'זיכויים לקזז',
+    zeroCredit: 'אין זיכויים לקזז.',
   },
   /** After INV-00's "פער של ₪X לפני מע״מ" / "פערים של …" (`gapsOfText`) or "N פערים" (`countGapsText`). */
   sentence: {

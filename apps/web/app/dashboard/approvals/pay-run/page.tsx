@@ -1,11 +1,12 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ReceiptText } from 'lucide-react';
+import { ReceiptText } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { EmptyState, SectionHeader, cn } from '@/lib/components';
+import { DirIcon } from '@/lib/components/icon/Icon';
 import { viewDefaults } from '@/lib/components/views/defaults';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
@@ -77,7 +78,7 @@ export default async function PayRunPage({
       href="/dashboard/approvals"
       className="mb-3 -ms-2 touch-target inline-flex items-center gap-1 rounded-control px-2 py-1 text-sm font-medium text-muted hover:text-ink"
     >
-      <ArrowRight className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
+      <DirIcon kind="back" />
       {t('back')}
     </Link>
   );
@@ -100,6 +101,9 @@ export default async function PayRunPage({
   const viewer: GapRole = role === 'manager' || role === 'bookkeeper' ? role : 'owner';
   // Dense rows by default for the bookkeeper at a desk, else the stored choice; regular on a touch device.
   const dense = (await viewDefaults(role)).density === 'compact';
+  // ₪ once in the column head is the bookkeeper's compact table only (owner decision D8): the owner
+  // and the manager get ₪ beside every amount, whatever density they chose.
+  const figuresOnly = role === 'bookkeeper' && dense;
 
   const model = buildPayRun(data.rows, entries);
   // The tiles print the server's totals and the groups the model's sums: they must agree to the agora.
@@ -165,7 +169,7 @@ export default async function PayRunPage({
       </Suspense>
 
       {/* All open / this invoice month / last invoice month. */}
-      <nav aria-label={t('desk.filterLabel')} className="mb-5 inline-flex rounded-card border border-line-rule bg-surface-sunken p-0.5 text-body-sm">
+      <nav aria-label={t('desk.filterLabel')} className="mb-5 inline-flex rounded-control border border-line-rule bg-surface-sunken p-0.5 text-body-sm">
         {([undefined, 0, -1] as const).map((m) => (
           // A plain document link: same-route search-param soft navigations stalled under a loading boundary.
           <a
@@ -174,7 +178,7 @@ export default async function PayRunPage({
             aria-current={m === monthOffset ? 'page' : undefined}
             data-testid={m === undefined ? 'payrun-month-all' : `payrun-month-${m === 0 ? 'this' : 'last'}`}
             className={cn(
-              'touch-target inline-flex items-center rounded-control px-3 py-1 font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
+              'touch-target inline-flex items-center rounded-control px-3 py-1 font-medium transition-colors',
               m === monthOffset ? 'bg-surface text-fg shadow-e1' : 'text-fg-secondary hover:text-fg',
             )}
           >
@@ -196,7 +200,7 @@ export default async function PayRunPage({
       <p className="mb-2 text-sub text-fg-secondary" data-testid="payrun-credit">
         {credit ? (
           <>
-            {t('desk.credit')}: <bdi className="num font-medium text-fg">{credit}</bdi> · {t('desk.creditHint')}
+            {t('desk.credit')}: <bdi className="num font-medium text-fg">{credit}</bdi>
           </>
         ) : (
           t('desk.zeroCredit')
@@ -237,7 +241,7 @@ export default async function PayRunPage({
                   rows={model.payable}
                   totalAgorot={model.payableAgorot}
                   count={data.totals.payableCount}
-                  dense={dense}
+                  figuresOnly={figuresOnly}
                   ctx={ctx}
                   supplierOf={supplierOf}
                 />

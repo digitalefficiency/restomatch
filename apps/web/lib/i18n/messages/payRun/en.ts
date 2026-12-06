@@ -12,9 +12,8 @@ export const en = {
     filterLabel: 'Filter by invoice month',
     payable: 'Can pay',
     held: 'On hold',
-    credit: 'Credits to offset before paying',
-    creditHint: 'From gaps you decided to ask a credit for',
-    zeroCredit: 'No credits to ask for.',
+    credit: 'Credits to offset',
+    zeroCredit: 'No credits to offset.',
   },
   sentence: {
     // The verb's branches end in their space: a bare `{holds}` would read as a placeholder.

@@ -2,7 +2,7 @@ import { LinkButton, Money, StatusDot, cn } from '@/lib/components';
 import { NUM_ALIGN } from '@/lib/components/money/format';
 import { formatNumber } from '@/lib/i18n/format';
 import type { GapRole } from '@/lib/invoices/types';
-import { readOnlyText } from '@/lib/invoices/words';
+import { countInvoicesText, levelText, readOnlyText } from '@/lib/invoices/words';
 import type { Group, GroupDot, HeldRow } from './model';
 import { DueCell, InvoiceNumber, SupplierName } from './rows';
 import { dueText, groupTitle, rowWhy, type Ctx } from './text';
@@ -46,15 +46,20 @@ export function HeldGroups({
               data-group={g.id}
               className="rounded-card border border-line-rule bg-surface shadow-e1"
             >
-              <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 group-data-[density=compact]/payrun:min-h-9 group-data-[density=compact]/payrun:py-1">
+              <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1">
                 <StatusDot tone={DOT[g.dot]} />
+                {/* The dot is never the only sign: a decision group says its level in words (INV-00's). */}
+                {g.kind === 'decision' ? <span className="sr-only">{levelText(g.dot === 'block' ? 'block' : 'warn', ctx.locale)}</span> : null}
                 <h3 id={`payrun-group-${g.id}`} className="text-body-sm font-semibold text-fg">
                   {title}
                 </h3>
                 {g.count > 0 ? (
                   <>
-                    <span className="num text-body-sm text-fg-tertiary" data-testid="payrun-group-count">
-                      {formatNumber(g.count, ctx.locale)}
+                    <span className="num text-body-sm text-fg-tertiary">
+                      <span aria-hidden="true" data-testid="payrun-group-count">
+                        {formatNumber(g.count, ctx.locale)}
+                      </span>
+                      <span className="sr-only">{countInvoicesText(g.count, ctx.locale)}</span>
                     </span>
                     <span className="inline-flex items-baseline gap-1 text-body-sm font-medium text-fg" data-testid="payrun-group-sum">
                       <Money agorot={g.sumAgorot} context="line" decimals={2} locale={ctx.locale} />
@@ -172,7 +177,7 @@ function HeldRowView({
       data-status="hold"
       data-invoice={row.row.invoiceId}
       className={cn(
-        'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2 text-row-title group-data-[density=compact]/payrun:py-1',
+        'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2 text-row-title group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1',
         'lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,2.6fr)_minmax(0,1fr)] lg:items-baseline',
         included && 'border-t border-dashed border-line-rule',
       )}
@@ -187,7 +192,8 @@ function HeldRowView({
         ) : (
           <>
             <Money agorot={row.agorot} context="line" locale={ctx.locale} />
-            <span className="ms-1 text-caption text-fg-secondary lg:hidden">{ctx.t('basis.incl')}</span>
+            {/* At a desk the group head's "כולל מע״מ" stands for its rows (SPEC §6.3); a screen reader hears it on every row. */}
+            <span className="ms-1 text-caption text-fg-secondary lg:sr-only">{ctx.t('basis.incl')}</span>
           </>
         )}
       </span>

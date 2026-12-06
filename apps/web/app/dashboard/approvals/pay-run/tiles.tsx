@@ -28,7 +28,7 @@ export function PayRunTiles({
   return (
     <div
       data-testid="payrun-kpis"
-      className="mb-2 grid grid-cols-2 gap-3 max-[22rem]:grid-cols-1 lg:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_minmax(0,1fr)] lg:items-center"
+      className="mb-2 grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_minmax(0,1fr)] lg:items-center"
     >
       <Tile testId="payrun-tile-payable" locale={locale} {...payable} basis={basis} />
       <Tile testId="payrun-tile-held" locale={locale} {...held} basis={basis} />
