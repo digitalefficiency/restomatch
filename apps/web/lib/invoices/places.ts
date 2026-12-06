@@ -317,7 +317,9 @@ export function orderGaps<R extends Pick<QueueRow, 'id' | 'severity' | 'since' |
 /**
  * The first gap the viewer may decide across the given rows (the list's "להחלטה"): rows whose
  * `holding.canAct`, own routing first, then the leading gap's level and wait; its
- * `holding.decideGapId`. Null when the viewer may decide none.
+ * `holding.decideGapId`. An invoice with a page waiting in the inbox (`holding.pageQuestion`,
+ * G-09) is skipped: the server refuses its decisions until the page is answered. Null when the
+ * viewer may decide none.
  */
 export function firstToDecide(rows: readonly PlaceRowInput[], viewer: GapRole): { invoiceId: string; gapId: string } | null {
   // Each row's `holding` is already the viewer's (`mine`, `canAct` and `decideGapId` are the
@@ -325,7 +327,7 @@ export function firstToDecide(rows: readonly PlaceRowInput[], viewer: GapRole): 
   void viewer;
   const candidates = rows.flatMap((row) => {
     const h = row.holding;
-    return h && h.canAct && h.decideGapId != null ? [{ invoiceId: row.id, gapId: h.decideGapId, h }] : [];
+    return h && h.canAct && h.decideGapId != null && !h.pageQuestion ? [{ invoiceId: row.id, gapId: h.decideGapId, h }] : [];
   });
   candidates.sort(
     (a, b) =>

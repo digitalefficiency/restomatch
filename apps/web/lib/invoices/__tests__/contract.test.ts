@@ -14,7 +14,7 @@ const decidedIsAQueueRow = (d: DecidedRow): Pick<QueueRow, DecidedEvidenceKey> =
 type MustShare = 'id' | 'type' | 'severity' | 'resolutionStatus' | 'requiredRole' | 'deltaAmount' | 'expectedValue'
   | 'actualValue' | 'toleranceUsed' | 'ruleId' | 'productName' | 'supplierName' | 'invoiceNumber' | 'invoiceId'
   | 'qtyBilled' | 'qtyOrdered' | 'qtyReceived' | 'poRef' | 'poDate' | 'claimAgorot' | 'canAct' | 'waitingOn'
-  | 'reason' | 'passedOn' | 'routing' | 'since' | 'claimBasis';
+  | 'reason' | 'passedOn' | 'routing' | 'since' | 'claimBasis' | 'claimed' | 'pageQuestion';
 const sharesEveryEvidenceKey: Exclude<MustShare, DecidedEvidenceKey> extends never ? true : never = true;
 void sharesEveryEvidenceKey;
 const leadingIsNotTheLink = (h: Holding): [string, string | null] => [h.leadingGapId, h.decideGapId];

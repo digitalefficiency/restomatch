@@ -52,6 +52,7 @@ function holdingOf(id: string, gap: Gap, viewer: GapRole): Holding {
     since: new Date(gap.since),
     leadingGapId: `g${id}`,
     decideGapId: canAct ? `g${id}` : null,
+    pageQuestion: false,
     severity: gap.severity,
     worstSeverity: gap.severity,
     openCount: 1,
@@ -477,5 +478,14 @@ describe('the first gap to decide (the list’s "להחלטה")', () => {
     const base = monthFor('owner')[0]!;
     const broken: PlaceRowInput = { ...base, id: 'Q', holding: { ...base.holding!, canAct: true, decideGapId: null } };
     expect(firstToDecide([broken], 'owner')).toBeNull();
+  });
+
+  it('an invoice with a page waiting in the inbox is skipped (G-09: the server refuses its decisions), the next one is first', () => {
+    const month = monthFor('owner');
+    const held = month.map((r) => (r.id === 'A' && r.holding ? { ...r, holding: { ...r.holding, pageQuestion: true } } : r));
+    // A stays the owner's and may still be passed on (`canAct` is the role's), but "להחלטה" goes to B.
+    expect(held.find((r) => r.id === 'A')!.holding).toMatchObject({ canAct: true, decideGapId: 'gA', pageQuestion: true });
+    expect(firstToDecide(held, 'owner')).toEqual({ invoiceId: 'B', gapId: 'gB' });
+    expect(firstToDecide(held.filter((r) => r.id === 'A'), 'owner')).toBeNull();
   });
 });

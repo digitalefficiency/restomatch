@@ -9,12 +9,14 @@ import {
   isNotNull,
   matchRuns,
   restaurants,
+  sql,
   type Database,
   type UserRole,
 } from '@restomatch/db';
 import { notZeroShortTwin } from '@restomatch/charts';
 import { resolveTolerances } from '@restomatch/matching';
 import { awaitingDecisionDetail } from '../approvals/awaiting';
+import { openPageQuestionSql } from '../documents/questions';
 import { buildRules, evaluateApproval, resolveApprovalThresholds, type ApprovalThresholds } from '../approvals/engine';
 import { vatBasisOf, type VatBasis } from '../lib/claims';
 import type { WAIVE_REASON_CODES } from '../routers/approvals';
@@ -180,6 +182,14 @@ export interface Holding {
    * warning, the longest wait first), or null. Every "להחלטה" links here, never to `leadingGapId`.
    */
   decideGapId: string | null;
+  /**
+   * A page of the invoice (or of its document) waits for a person in the inbox (G-09,
+   * `openPageQuestionSql`, as the queue row's `pageQuestion`): the server refuses to approve or
+   * waive its gaps until the page is answered (passing one on stays possible). `canAct` and
+   * `decideGapId` stay the role's, as on the queue row; "להחלטה" skips such an invoice
+   * (`firstToDecide` in apps/web/lib/invoices/places.ts).
+   */
+  pageQuestion: boolean;
   /** The leading gap's own severity: the orders and the leading gap's level read this. */
   severity: GapSeverity;
   /** The worst severity among the invoice's open gaps: the state pill and the dots read this. */
@@ -939,6 +949,7 @@ export async function holdingsFor(
   const since = (g: OpenGap) => passOns.get(g.id)?.at ?? g.createdAt;
   const grouped = byInvoice(gaps);
   const agorot = opts.agorot ?? (await openAgorotByInvoice(db, session, [...grouped.keys()]));
+  const paged = await pageQuestionInvoices(db, session.restaurantId, [...grouped.keys()]);
   for (const [invoiceId, list] of grouped) {
     const lead = leadingGap(list, session.role, since)!;
     const decide = decideGap(list, session.role, since);
@@ -952,6 +963,7 @@ export async function holdingsFor(
       since: since(lead),
       leadingGapId: lead.id,
       decideGapId: decide?.id ?? null,
+      pageQuestion: paged.has(invoiceId),
       severity: sev,
       worstSeverity: worstSeverityOf(list)!,
       openCount: list.length,
@@ -959,6 +971,29 @@ export async function holdingsFor(
       reason: provenReason(lead, settings),
       passedOn: publicPassOn(passOns.get(lead.id)),
     });
+  }
+  return out;
+}
+
+/**
+ * The invoices among `invoiceIds` (this restaurant's) with a page waiting for a person in the
+ * inbox (G-09): `openPageQuestionSql`, the rule the queue row's `pageQuestion`, the decision
+ * guard and the pay run's page hold read.
+ */
+async function pageQuestionInvoices(db: Database, restaurantId: string, invoiceIds: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const ids = [...new Set(invoiceIds)];
+  for (let at = 0; at < ids.length; at += 500) {
+    const chunk = ids.slice(at, at + 500);
+    const res = await db.execute(sql`
+      SELECT i.id FROM invoices i
+       WHERE i.restaurant_id = ${restaurantId}
+         AND i.id IN (${sql.join(chunk.map((id) => sql`${id}::uuid`), sql`, `)})
+         AND ${openPageQuestionSql(restaurantId, sql`i.id`)}`);
+    const rows: Array<Record<string, unknown>> = Array.isArray(res)
+      ? (res as unknown as Array<Record<string, unknown>>)
+      : ((res as unknown as { rows?: Array<Record<string, unknown>> }).rows ?? []);
+    for (const r of rows) out.add(String(r.id));
   }
   return out;
 }

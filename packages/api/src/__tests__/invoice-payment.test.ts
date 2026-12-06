@@ -74,7 +74,8 @@ const EXPECTED_HOLDS: Record<string, string[]> = {
   included: ['included_in'],
   // A carrier that is itself included elsewhere is an open question: a page hold, never "included in".
   brokenCarrier: ['page_question', 'missing_allocation'],
-  // A page of it waits for a person in the inbox.
+  // A page of it waits for a person in the inbox: the page hold, and its open gap's decision hold
+  // is not shown beside it (the server refuses the decision until the page is answered).
   pageOpen: ['page_question'],
 };
 const ROLES = ['owner', 'manager', 'bookkeeper'] as const satisfies ReadonlyArray<UserRole>;
@@ -84,6 +85,7 @@ let thresholdIls: number;
 let printedDue: string;
 let dupDueDate: Date;
 let requestAt: Date;
+let pageGap: string;
 
 /** A writer as the desk calls it: the RLS app role, with the owner connection as adminDb (escalate reads owners). */
 function deskCaller(T: Desk, role: UserRole) {
@@ -250,6 +252,8 @@ beforeAll(async () => {
   await ownerDb
     .insert(ingestDocuments)
     .values({ restaurantId: A.restaurantId, messageId: message!.id, invoiceId: paged.invoiceId, status: 'registered', error: 'page_other_invoice' });
+  // …with an open gap of the manager's.
+  pageGap = await addGap(ownerDb, A, paged.matchRunId!, { deltaAmount: '45.00' });
 
   // The number was asked of the supplier for two of them (the allocation chase's own write).
   await callerOn(appDb, A, 'owner').vat.markRequested({
@@ -305,7 +309,7 @@ describe('the fixture, as the pay run reads it', () => {
       included: 'included',
       // Its carrier exists, so the canonical state says included; the pay run reads the chain as open.
       brokenCarrier: 'included',
-      pageOpen: 'clean',
+      pageOpen: 'flagged_open',
     });
   });
 });
@@ -532,6 +536,32 @@ describe('payBy: the pay run\'s own date and its source; the row\'s dueDate stay
     expect(rows.get(inv.dup!)!.dueDate).toEqual(dupDueDate);
     for (const name of ['noRun', 'clean', 'paid', 'allocMissing', 'gap']) expect(rows.get(inv[name]!)!.dueDate, name).toBeNull();
   });
+});
+
+describe('G-09 · a page waiting in the inbox: the holding says so, as the queue row does', () => {
+  it('holding.pageQuestion on the list, the detail and invoices.holding; canAct and decideGapId stay the role’s; nothing else is page-held', async () => {
+    for (const role of ROLES) {
+      const c = callerOn(appDb, A, role);
+      const list = await c.invoices.list({});
+      const row = list.rows.find((r) => r.id === inv.pageOpen)!;
+      const may = role !== 'bookkeeper';
+      expect(row.holding, role).toMatchObject({
+        role: 'manager',
+        pageQuestion: true,
+        canAct: may,
+        decideGapId: may ? pageGap : null,
+        leadingGapId: pageGap,
+      });
+      expect((await c.invoices.detail({ invoiceId: inv.pageOpen! })).holding, role).toEqual(row.holding);
+      const [entry] = await c.invoices.holding({ invoiceIds: [inv.pageOpen!] });
+      expect(entry!.holding, role).toEqual(row.holding);
+      // The desk's row of the same gap says the same.
+      const q = (await c.approvals.myQueue({ scope: 'all', limit: 100 })).find((x) => x.id === pageGap)!;
+      expect([q.pageQuestion, q.canAct], role).toEqual([true, may]);
+      // No other invoice of the month is page-held.
+      for (const r of list.rows) if (r.id !== inv.pageOpen && r.holding) expect(r.holding.pageQuestion, `${role} ${nameOf(r.id)}`).toBe(false);
+    }
+  }, 120_000);
 });
 
 describe('G-09 · a page included in another invoice, on the list (its place is open)', () => {

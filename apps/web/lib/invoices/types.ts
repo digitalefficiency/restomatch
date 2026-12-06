@@ -75,7 +75,7 @@ export type DecidedRow = DecidedList['rows'][number];
 /**
  * The keys a decided row shares with a queue row, with the same types: the desk draws a decided
  * gap's grey evidence from `Pick<QueueRow, DecidedEvidenceKey>`, never from the whole queue row,
- * so a key another pull request adds to the queue row (#369's `claimed`, #190's `pageQuestion`)
- * breaks nothing.
+ * so a key a later pull request adds to the queue row breaks nothing until the decided row
+ * carries it too (as #369's `claimed` and #190's `pageQuestion` now are).
  */
 export type DecidedEvidenceKey = Extract<keyof QueueRow, keyof DecidedRow>;
