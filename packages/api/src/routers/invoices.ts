@@ -44,6 +44,7 @@ import {
   holdingsFor,
   isPersonDecision,
   isQueueRow,
+  isZeroTwin,
   lastDecisionsFor,
   monthOpenOf,
   pageQuestionInvoices,
@@ -628,9 +629,15 @@ export const invoicesRouter = router({
             queueRows.map((f) => ({ ...f, type: String(f.type), severity: String(f.severity), resolutionStatus: String(f.resolutionStatus), matchRunId: run!.id })),
           )
         : null;
+    // The ₪0 twin is never a gap: a decision on it (only a direct call can make one) is left out
+    // here as it is from `lastDecision`, `invoices.history` and `approvals.decided`.
     const decidedRows: DecidedGap[] = money
       ? findings
-          .filter((f) => isPersonDecision({ status: String(f.resolutionStatus), resolvedAt: f.resolvedAt }))
+          .filter(
+            (f) =>
+              isPersonDecision({ status: String(f.resolutionStatus), resolvedAt: f.resolvedAt }) &&
+              !isZeroTwin(String(f.type), f.deltaAmount),
+          )
           .map((f) => ({
             id: f.id,
             invoiceId: inv.id,

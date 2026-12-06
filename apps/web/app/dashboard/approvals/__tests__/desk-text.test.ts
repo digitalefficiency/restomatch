@@ -79,6 +79,13 @@ const BASE: QueueItem = {
   pageQuestion: false,
   canAct: true,
   waitingOn: 'owner',
+  // INV-00's row facts (#397, merged into this branch): why it is with its role, its pass-on, the role it reads as,
+  // since when it waits there, and the VAT basis of its claim.
+  reason: { ruleId: null, kind: 'other', blockPricePercent: null, bandAgorot: null },
+  passedOn: null,
+  routing: 'owner',
+  since: new Date('2026-10-20T08:00:00.000Z'),
+  claimBasis: 'excl',
 };
 const row = (o: Partial<QueueItem>): QueueItem => ({ ...BASE, ...o });
 /** An invoice-level gap: no product, no line. */

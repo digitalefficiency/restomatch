@@ -243,6 +243,11 @@ describe('INV-00 · invoices.holding and the new fields of invoices.detail', () 
     // An invoice of an earlier month with an open gap: not on this month's list, still the caller's.
     run = await addInvoice('old', { invoiceDate: restaurantTodayAt(12, { dayOffset: -62 }) });
     gap.old = await addGap(ownerDb, HA, run!, { deltaAmount: '18.00' });
+    // A ₪0 twin that a person decided through a direct call (the desk never shows one): it is still
+    // never a gap, so no read carries that decision.
+    run = await addInvoice('twinDecided');
+    gap.twinDecided = await addGap(ownerDb, HA, run!, { type: 'QTY_SHORT', deltaAmount: '0' });
+    await deskCaller(HA, 'owner').approvals.reject({ discrepancyId: gap.twinDecided, reason: 'twin' });
   });
 
   const nameOf = (x: string) => Object.entries(id).find(([, v]) => v === x)?.[0] ?? x;
@@ -413,6 +418,24 @@ describe('INV-00 · invoices.holding and the new fields of invoices.detail', () 
       }
       // The last decision of the invoice is the person's, never what the engine closed.
       expect((await c.invoices.detail({ invoiceId: id.decided! })).lastDecision).toMatchObject({ gapId: gap.decided, role: 'owner', inPlaceOf: 'manager' });
+    });
+
+    it('a ₪0 twin a person decided carries no decision: the finding, lastDecision, the history and approvals.decided all leave it out', async () => {
+      const [row] = await ownerDb
+        .select({ status: discrepancies.resolutionStatus, resolvedAt: discrepancies.resolvedAt })
+        .from(discrepancies)
+        .where(eq(discrepancies.id, gap.twinDecided!));
+      // The premise: the server took the decision.
+      expect(row!.status).not.toBe('open');
+      expect(row!.resolvedAt).not.toBeNull();
+      const c = callerOn(appDb, HA, 'owner');
+      const d = await c.invoices.detail({ invoiceId: id.twinDecided! });
+      expect(findingsOf(d).find((x) => x.id === gap.twinDecided)).toMatchObject({ routing: null, reason: null, decision: null });
+      expect(d.lastDecision).toBeNull();
+      const history = await c.invoices.history({ invoiceId: id.twinDecided! });
+      expect(history.events.filter((e) => e.kind === 'decided')).toEqual([]);
+      const decided = await c.approvals.decided({ period: 'today' });
+      expect(decided.rows.map((r) => r.id)).not.toContain(gap.twinDecided);
     });
 
     it("timeZone: the restaurant's zone for every reader with money.view, on the detail, the list and invoices.holding; null for the receiver", async () => {
