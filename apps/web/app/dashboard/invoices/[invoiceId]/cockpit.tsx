@@ -352,7 +352,7 @@ export function Cockpit({
 
   const openFindings = [...d.lines.flatMap((l) => l.findings), ...d.headerFindings].filter((f) => OPEN.has(f.resolutionStatus));
   // A page included in another invoice (pull request 190): one link to the invoice that is paid.
-  const carrierId = d.state === 'included' ? (d.payment?.includedIn ?? null) : null;
+  const carrierId = d.includedIn?.invoiceId ?? null;
   const includedHref = carrierId
     ? `/dashboard/invoices/${carrierId}${fromParam ? `?from=${encodeURIComponent(fromParam)}${view ? `&view=${encodeURIComponent(view)}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}` : ''}`
     : null;
