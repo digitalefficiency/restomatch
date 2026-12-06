@@ -39,9 +39,21 @@ describe('lineRows: a row is a gap row only for one of the screen\'s gaps', () =
   });
 
   it('marks the cells that disagree, and sums the gap before VAT (never ₪0)', () => {
-    expect(rows[0]).toMatchObject({ off: { qty: true, price: false }, gapAgorot: 3870 });
-    expect(rows[1]).toMatchObject({ off: { qty: false, price: true }, gapAgorot: 5000 });
+    expect(rows[0]).toMatchObject({ off: { ordered: false, received: true, billed: true, price: false }, gapAgorot: 3870 });
+    expect(rows[1]).toMatchObject({ off: { ordered: false, received: false, billed: false, price: true }, gapAgorot: 5000 });
     expect(rows[2]!.gapAgorot).toBeNull();
+  });
+
+  it('weights ordered and received for a delivery short of the order, or over it at a warning (rule 5a)', () => {
+    const lines = {
+      lines: [
+        line('short', [finding({ id: 's1', type: 'QTY_SHORT', severity: 'warn' })]),
+        line('over', [finding({ id: 'o1', type: 'QTY_OVER', severity: 'warn' })]),
+      ],
+    } as Pick<InvoiceDetail, 'lines'>;
+    const r = lineRows(lines, new Map([['s1', 'warn' as const], ['o1', 'warn' as const]]), new Set());
+    expect(r[0]!.off).toEqual({ ordered: true, received: true, billed: false, price: false });
+    expect(r[1]!.off).toEqual({ ordered: true, received: true, billed: false, price: false });
   });
 
   it('shows the gap lines alone by default, with how many more there are', () => {

@@ -191,11 +191,11 @@ export function LinesSection({
                 {l.name}
                 {reviewMark(l)}
               </td>
-              <td className={cn(cell, 'num text-right text-muted')}>
+              <td className={cn(cell, 'num text-right', r.off.ordered ? off : 'text-muted')}>
                 <bdi>{qty(l.qtyOrdered)}</bdi>
               </td>
-              <td className={cn(cell, 'num text-right', r.off.qty ? off : 'text-muted')}>{received(l)}</td>
-              <td className={cn(cell, 'num text-right', r.off.qty ? off : 'text-ink')}>
+              <td className={cn(cell, 'num text-right', r.off.received ? off : 'text-muted')}>{received(l)}</td>
+              <td className={cn(cell, 'num text-right', r.off.billed ? off : 'text-ink')}>
                 <bdi>{qty(l.qtyBilled)}</bdi>
               </td>
               {showMoney ? (
@@ -238,17 +238,17 @@ export function LinesSection({
             <dl className="grid grid-cols-3 gap-x-3">
               <div>
                 <dt className={label}>{t('cockpit.ordered')}</dt>
-                <dd className="num text-body-sm text-muted">
+                <dd className={cn('num text-body-sm', r.off.ordered ? off : 'text-muted')}>
                   <bdi>{qty(l.qtyOrdered)}</bdi>
                 </dd>
               </div>
               <div>
                 <dt className={label}>{t('cockpit.received')}</dt>
-                <dd className={cn('num text-body-sm', r.off.qty ? off : 'text-muted')}>{received(l)}</dd>
+                <dd className={cn('num text-body-sm', r.off.received ? off : 'text-muted')}>{received(l)}</dd>
               </div>
               <div>
                 <dt className={label}>{t('cockpit.billed')}</dt>
-                <dd className={cn('num text-body-sm', r.off.qty ? off : 'text-ink')}>
+                <dd className={cn('num text-body-sm', r.off.billed ? off : 'text-ink')}>
                   <bdi>{qty(l.qtyBilled)}</bdi>
                 </dd>
               </div>

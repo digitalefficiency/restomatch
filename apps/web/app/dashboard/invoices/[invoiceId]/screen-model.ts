@@ -122,6 +122,15 @@ export function gapKindOf(type: string): GapKind {
   return 'other';
 }
 
+/**
+ * What a quantity gap compares (`packages/matching/src/engine.ts`): rule 5b writes `QTY_OVER` as a block
+ * (billed against received); rule 5a writes `QTY_SHORT` or `QTY_OVER` and never blocks (received
+ * against ordered). The severity tells the two `QTY_OVER`s apart.
+ */
+export function qtyCompareOf(f: Pick<DetailFinding, 'type' | 'severity'>): 'billed' | 'received' {
+  return f.type === 'QTY_OVER' && f.severity === 'block' ? 'billed' : 'received';
+}
+
 export interface QtyEvidence {
   kind: 'qty';
   /**
@@ -164,9 +173,8 @@ export function evidenceOf(
 ): Evidence | null {
   const kind = gapKindOf(f.type);
   if (kind === 'qty' && line) {
-    // Rule 5b writes QTY_OVER as a block, and rule 5a never blocks: the severity tells the two apart.
     // The finding carries the engine's own pair (`expected`, `actual`); the line fills a missing one.
-    if (f.type === 'QTY_OVER' && f.severity === 'block') {
+    if (qtyCompareOf(f) === 'billed') {
       // expected = received; actual = billed, in the order's unit (the engine converts kg↔g, l↔ml).
       const received = line.notCounted ? null : (f.expected ?? line.qtyReceived ?? null);
       const billed = f.actual ?? line.qtyBilled ?? null;
@@ -499,8 +507,11 @@ export interface LineRow {
   line: DetailLine;
   /** The line holds a gap of the screen (an open queue row or a decided gap); null: no gap. */
   hit: LineHit | null;
-  /** The cells that disagree: the received and billed quantities, the invoice's and the expected price. */
-  off: { qty: boolean; price: boolean };
+  /**
+   * The cells that disagree, as the engine compared them: received and billed (a bill for more than was
+   * received), ordered and received (a delivery short of the order, or over it), the two prices.
+   */
+  off: { ordered: boolean; received: boolean; billed: boolean; price: boolean };
   /** "פער לפני מע״מ": the line's gaps before VAT, integer agorot; null with none (never ₪0). */
   gapAgorot: number | null;
 }
@@ -520,9 +531,21 @@ export function lineRows(
     const gaps = line.findings.filter((f) => open.has(f.id) || decided.has(f.id));
     const levels = gaps.map((f) => open.get(f.id)).filter((x): x is 'block' | 'warn' | 'info' => x != null);
     const hit: LineHit | null = levels.includes('block') ? 'block' : levels.length > 0 ? 'warn' : gaps.length > 0 ? 'done' : null;
-    const kinds = new Set(gaps.map((f) => gapKindOf(f.type)));
+    const qtyGaps = gaps.filter((f) => gapKindOf(f.type) === 'qty');
+    const billedVsReceived = qtyGaps.some((f) => qtyCompareOf(f) === 'billed');
+    const receivedVsOrdered = qtyGaps.some((f) => qtyCompareOf(f) === 'received');
     const sum = gaps.reduce((n, f) => n + (f.basis === 'excl' && f.deltaAgorot ? Math.abs(f.deltaAgorot) : 0), 0);
-    return { line, hit, off: { qty: kinds.has('qty'), price: kinds.has('price') }, gapAgorot: sum > 0 ? sum : null };
+    return {
+      line,
+      hit,
+      off: {
+        ordered: receivedVsOrdered,
+        received: qtyGaps.length > 0,
+        billed: billedVsReceived,
+        price: gaps.some((f) => gapKindOf(f.type) === 'price'),
+      },
+      gapAgorot: sum > 0 ? sum : null,
+    };
   });
 }
 

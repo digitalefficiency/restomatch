@@ -115,7 +115,8 @@ export function DocDialog({
   const onClosed = useCallback(() => {
     document.documentElement.style.overflow = '';
     const asked = takeFocus?.() ?? null;
-    if (asked) asked.focus({ preventScroll: true });
+    // An element drawn again since it was asked for is no longer on the page: then the opener.
+    if (asked && (!(asked instanceof Node) || asked.isConnected)) asked.focus({ preventScroll: true });
     else returnTarget(opener.current, document)?.focus();
     onClose();
   }, [onClose, takeFocus]);
