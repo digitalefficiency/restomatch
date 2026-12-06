@@ -19,6 +19,7 @@ import {
   restaurants,
   sql,
   suppliers,
+  type UserRole,
 } from '@restomatch/db';
 import { can, financeProcedure, invoiceReaderProcedure, router } from '../trpc';
 import { canViewPrices } from '../lib/capabilities';
@@ -34,6 +35,48 @@ import {
   type InvoiceState,
   type InvoiceStateRow,
 } from '../invoices/state';
+import {
+  HOLDING_MAX_IDS,
+  PLACE_IDS,
+  decisionsOf,
+  gapFactsOf,
+  gapRoleOf,
+  holdingsFor,
+  isPersonDecision,
+  isQueueRow,
+  isZeroTwin,
+  lastDecisionsFor,
+  monthOpenOf,
+  pageQuestionInvoices,
+  placeOf,
+  type DecidedGap,
+  type DecisionRecord,
+  type GapReason,
+  type GapRole,
+  type Holding,
+  type InvoiceHoldingEntry,
+  type PassedOn,
+  type PlaceId,
+  type PlaceSummary,
+  type MonthOpenGaps,
+  areaTimeZoneOf,
+  gapBasisOf,
+} from '../invoices/holding';
+import type { VatBasis } from '../lib/claims';
+import {
+  allocationAtRisk,
+  allocationOf,
+  loadPaymentFacts,
+  paidWithOf,
+  payByOf,
+  paymentOf,
+  type Allocation,
+  type IncludedIn,
+  type PaymentFacts,
+  type PayBy,
+  type Payment,
+} from '../invoices/payment';
+import { loadInvoiceHistory, type InvoiceHistory } from '../invoices/history';
 
 /**
  * Invoice register, cockpit and intake (wave 2, W2-02).
@@ -111,6 +154,44 @@ export interface RegisterRow {
   consolidated: boolean;
 }
 
+/**
+ * INV-00 · an `invoices.list` row: the register row plus the facts every screen of the
+ * invoices area reads from one definition (`invoices/holding.ts`, `invoices/payment.ts`).
+ */
+export interface InvoiceListRow extends RegisterRow {
+  /** With whom its open gaps are, since when and why; null when it has no open gap. */
+  holding: Holding | null;
+  /** The last decision a person took on one of its gaps; null when none (what the system closed is never one). */
+  lastDecision: DecisionRecord | null;
+  /**
+   * Its place in the month, for the caller's role (every invoice that carries money in exactly one
+   * place). Null for an `included` invoice (G-09): it carries none of its own and is in no place
+   * (see PLACE_IDS). The one retype after the contract's slice 0 (was `PlaceId`).
+   */
+  place: PlaceId | null;
+  /**
+   * The pay run holds it for a missing or malformed allocation number (`vatAtRisk()`), the pay
+   * run's own rule. Never a paid invoice (the pay run lists none), an `included` invoice, nor one
+   * the pay run counts inside its carrier (the lead's decision of 06.12.2026: `vatAtRisk()` still
+   * lists such a page and a paid one).
+   */
+  allocationMissing: boolean;
+  /**
+   * When its allocation number was last asked of the supplier (`vatAtRisk()`'s request state),
+   * so no screen asks again for a number already asked for; null when never, or unless
+   * `allocationMissing`.
+   */
+  allocationRequestedAt: Date | null;
+  /** The pay run's date (`computeDueDate`), or null when it is unknown. `dueDate` stays the date a person typed. */
+  payBy: PayBy | null;
+  /**
+   * A page of it (or of its document) waits for a person in the inbox (G-09): the server refuses
+   * to approve or waive its gaps until the page is answered, so no screen sends a person to
+   * decide them (the list's "להחלטה" skips it). As `invoices.holding` and `invoices.detail` say.
+   */
+  pageQuestionOpen: boolean;
+}
+
 /** Israel calendar day of an invoice date (the VAT threshold is by invoice date). */
 const IL_TZ = 'Asia/Jerusalem';
 export function allocationRequiredFor(invoiceDate: Date | string | null, totalExclVat: string | number | null): boolean {
@@ -173,7 +254,11 @@ async function intakeCount(db: Parameters<typeof invoiceStatesForMonth>[0], rest
   return Number(r?.n ?? 0);
 }
 
-function countTabs(rows: readonly RegisterRow[], intake: number): Record<RegisterTab, number> {
+function countTabs(
+  rows: readonly RegisterRow[],
+  intake: number,
+  allocationMissing: number,
+): Record<RegisterTab, number> & { allocationMissing: number } {
   const out = Object.fromEntries(REGISTER_TABS.map((t) => [t, 0])) as Record<RegisterTab, number>;
   for (const r of rows) {
     if (r.tab === 'included') continue; // G-09 (round 13 #5): counted at its carrier
@@ -181,10 +266,114 @@ function countTabs(rows: readonly RegisterRow[], intake: number): Record<Registe
     if (!r.hasAllocation && r.state !== 'in_ocr') out.noAllocation += 1; // (included rows skipped above)
   }
   out.intake = intake;
-  return out;
+  // INV-00: `noAllocation` keeps its value (every invoice with no number); this one counts the
+  // rows the pay run holds for a missing number (`allocationMissing`, decision 5).
+  return { ...out, allocationMissing };
+}
+
+/**
+ * INV-00 · the list rows' new facts, from the area's one definition: `holding`
+ * (`holdingsFor`), `lastDecision` (`lastDecisionsFor`), `allocationMissing` and
+ * `allocationRequestedAt` (the pay run's `vatAtRisk()` call), `payBy` (`computeDueDate`) and
+ * the `place` they put the row in; the places of the month, which partition its invoices that
+ * carry money (an `included` page is in none); and the
+ * month's open gaps by routing (`open`), from the desk's own ₪ read once for the month.
+ */
+async function listRowsOf(
+  db: Parameters<typeof invoiceStatesForMonth>[0],
+  session: { restaurantId: string; role: UserRole; userId: string },
+  rows: readonly RegisterRow[],
+): Promise<{ rows: InvoiceListRow[]; places: PlaceSummary[]; allocationMissing: number; open: MonthOpenGaps }> {
+  const ids = rows.map((r) => r.id);
+  const month = ids.length ? await monthOpenOf(db, session, ids) : null;
+  const holdings = ids.length ? await holdingsFor(db, session, ids, { agorot: month!.agorot }) : new Map<string, Holding>();
+  const decisions = ids.length ? await lastDecisionsFor(db, session, ids) : new Map<string, DecisionRecord>();
+  const atRisk = ids.length ? await allocationAtRisk(db, session.restaurantId) : new Map<string, { vatAgorot: number; requestedAt: Date | null }>();
+  const facts = ids.length ? await loadPaymentFacts(db, session.restaurantId, ids) : new Map<string, PaymentFacts>();
+  const paged = ids.length ? await pageQuestionInvoices(db, session.restaurantId, ids) : new Set<string>();
+  const out: InvoiceListRow[] = rows.map((r) => {
+    const holding = holdings.get(r.id) ?? null;
+    const f = facts.get(r.id);
+    // The pay run holds it for its number (WORKPLAN: "exactly where the pay run holds it"): never a
+    // paid invoice (the pay run lists none), an included page, or one counted inside its carrier.
+    const risk = r.state === 'paid' || r.state === 'included' || (f && paidWithOf(f) !== null) ? undefined : atRisk.get(r.id);
+    return {
+      ...r,
+      holding,
+      lastDecision: decisions.get(r.id) ?? null,
+      place: placeOf(r.state, holding?.role ?? null, risk !== undefined),
+      allocationMissing: risk !== undefined,
+      allocationRequestedAt: risk?.requestedAt ?? null,
+      payBy: f ? payByOf(f.invoiceAt, f.supplierTerms, f.dueDate, f.printedDueDate) : null,
+      pageQuestionOpen: paged.has(r.id),
+    };
+  });
+  return {
+    rows: out,
+    places: placesOf(out),
+    // The row flag's count (never an `included` page: its flag is false).
+    allocationMissing: out.filter((r) => r.allocationMissing).length,
+    open: month?.open ?? { count: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, byRouting: [] },
+  };
+}
+
+/** Pure: every place of the month with its sums (zeros included), in the order of PLACE_IDS. */
+export function placesOf(rows: readonly InvoiceListRow[]): PlaceSummary[] {
+  const sev = { block: 0, warn: 1, info: 2 } as const;
+  return PLACE_IDS.map((id) => {
+    const inPlace = rows.filter((r) => r.place === id);
+    const byState = Object.fromEntries(INVOICE_STATES.map((st) => [st, 0])) as Record<InvoiceState, number>;
+    const openAgorot = { excl: 0, incl: 0, vat: 0 };
+    let openCount = 0;
+    let worst: PlaceSummary['worstSeverity'] = null;
+    for (const r of inPlace) {
+      byState[r.state] += 1;
+      if (r.holding) {
+        openCount += r.holding.openCount;
+        openAgorot.excl += r.holding.openAgorot.excl;
+        openAgorot.incl += r.holding.openAgorot.incl;
+        openAgorot.vat += r.holding.openAgorot.vat;
+        if (worst == null || sev[r.holding.worstSeverity] < sev[worst]) worst = r.holding.worstSeverity;
+      }
+    }
+    return {
+      id,
+      count: inPlace.length,
+      openCount,
+      totalInclVatAgorot: inPlace.reduce((n, r) => n + r.totalInclVatAgorot, 0),
+      openAgorot,
+      worstSeverity: worst,
+      consolidatedCount: inPlace.filter((r) => r.consolidated).length,
+      allocationRequestedCount: inPlace.filter((r) => r.allocationRequestedAt != null).length,
+      byState,
+    };
+  });
+}
+
+/**
+ * The badge's count of `allocationMissing` (the pay run's rule), without the rows' other reads:
+ * the same rule as `listRowsOf`, an `included` page aside (counted at its carrier).
+ */
+async function allocationMissingCount(
+  db: Parameters<typeof invoiceStatesForMonth>[0],
+  restaurantId: string,
+  rows: readonly RegisterRow[],
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  const atRisk = await allocationAtRisk(db, restaurantId);
+  const candidates = rows.filter((r) => r.state !== 'included' && r.state !== 'paid' && atRisk.has(r.id));
+  if (candidates.length === 0) return 0;
+  const facts = await loadPaymentFacts(db, restaurantId, candidates.map((r) => r.id));
+  return candidates.filter((r) => {
+    const f = facts.get(r.id);
+    return !(f && paidWithOf(f) !== null);
+  }).length;
 }
 
 const MonthInput = z.object({ monthOffset: z.number().int().min(-24).max(0).default(0) }).default({});
+
+/** The restaurant's IANA zone, as the invoices area counts days (`invoices/holding.ts`). */
+const areaTimeZone = areaTimeZoneOf;
 
 
 export type NeedsLinesReason = 'ocr_failed' | 'no_lines' | 'held';
@@ -242,7 +431,12 @@ export const invoicesRouter = router({
         .default({}),
     )
     .query(async ({ ctx, input }) => {
-      const rows = await registerRows(ctx.db, ctx.session.restaurantId, input.monthOffset);
+      const area = await listRowsOf(
+        ctx.db,
+        ctx.session,
+        await registerRows(ctx.db, ctx.session.restaurantId, input.monthOffset),
+      );
+      const rows = area.rows;
       const visible = !input.tab
         ? rows
         : input.tab === 'noAllocation'
@@ -252,13 +446,28 @@ export const invoicesRouter = router({
             : rows.filter((r) => r.tab === input.tab);
       return {
         rows: visible,
-        counts: countTabs(rows, await intakeCount(ctx.db, ctx.session.restaurantId)),
+        counts: countTabs(rows, await intakeCount(ctx.db, ctx.session.restaurantId), area.allocationMissing),
         /** Σ visible rows, integer agorot (the TotalsRow). */
         // G-09 (round 13 #5): an "included" page is shown, never summed — its ₪ is the carrier's.
         totals: {
           totalInclVatAgorot: visible.reduce((s, r) => s + (r.state === 'included' ? 0 : r.totalInclVatAgorot), 0),
           gapAgorot: visible.reduce((s, r) => s + (r.state === 'included' ? 0 : r.gapAgorot), 0),
         },
+        /**
+         * INV-00 · the places of the month for the caller's role, every place with its count (zeros
+         * included), in the order of PLACE_IDS; the screens order them (`apps/web/lib/invoices/places.ts`).
+         * They partition the month's rows that carry money (all rows, whatever `tab` filtered): an
+         * `included` page (`place` null) is in no place's count or sum.
+         */
+        places: area.places,
+        /**
+         * INV-00 · the month's open gaps (the desk's row set of this month's invoices), their ₪
+         * and their routings (`approvals.queueSummary.byRouting`'s shape), for the list's opening
+         * sentence and the "כל החודש" card: an invoice with gaps at two roles counts in both.
+         */
+        open: area.open,
+        /** INV-00 · the restaurant's IANA zone: the calendar every wait and "today" here is counted on. */
+        timeZone: await areaTimeZone(ctx.db, ctx.session.restaurantId),
       };
     }),
 
@@ -267,7 +476,11 @@ export const invoicesRouter = router({
     .input(MonthInput)
     .query(async ({ ctx, input }) => {
       const rows = await registerRows(ctx.db, ctx.session.restaurantId, input.monthOffset);
-      return countTabs(rows, await intakeCount(ctx.db, ctx.session.restaurantId));
+      return countTabs(
+        rows,
+        await intakeCount(ctx.db, ctx.session.restaurantId),
+        await allocationMissingCount(ctx.db, ctx.session.restaurantId, rows),
+      );
     }),
 
   /**
@@ -314,6 +527,9 @@ export const invoicesRouter = router({
         poCustomerRef: purchaseOrders.customerRef,
         poVat: purchaseOrders.vatRate,
         poDate: sql<Date | null>`COALESCE(${purchaseOrders.expectedDeliveryAt}, ${purchaseOrders.createdAt})`,
+        poOrderDate: sql<Date | null>`COALESCE(${purchaseOrders.sentAt}, ${purchaseOrders.createdAt})`.mapWith(
+          (v: unknown) => (v == null ? null : new Date(String(v))),
+        ),
         grReceivedAt: goodsReceipts.receivedAt,
       })
       .from(matchRuns)
@@ -353,6 +569,13 @@ export const invoicesRouter = router({
             deltaAmount: discrepancies.deltaAmount,
             toleranceUsed: discrepancies.toleranceUsed,
             resolutionStatus: discrepancies.resolutionStatus,
+            // INV-00: the routing and decision facts of each finding. `resolvedBy` is compared
+            // with the caller server-side (`byYou`) and never returned.
+            requiresRole: discrepancies.requiresRole,
+            ruleId: discrepancies.ruleId,
+            createdAt: discrepancies.createdAt,
+            resolvedAt: discrepancies.resolvedAt,
+            resolvedBy: discrepancies.resolvedBy,
           })
           .from(discrepancies)
           .where(and(eq(discrepancies.matchRunId, run.id), eq(discrepancies.restaurantId, rid)))
@@ -393,6 +616,39 @@ export const invoicesRouter = router({
     // The source of an "expected" figure: the PO price (a run with a PO) or the receipt count.
     const expectedSource = (type: string) =>
       /PRICE|CONTRACT/.test(type) ? 'po_price' : /QTY|SHORT|OVER|MISSING|UNORDERED|RECEIV/.test(type) ? 'receipt' : 'invoice';
+    // INV-00 · one definition with the list and the desk: the proven reason and the pass-on of
+    // each undecided gap (`gapFactsOf`, as `approvals.myQueue`), the decision of each decided one
+    // (`decisionsOf`), and the payment block (`invoices/payment.ts`). Nothing is read without
+    // money.view: the receiver reads this procedure.
+    const queueRows = money && run ? findings.filter(isQueueRow) : [];
+    const gapFacts =
+      queueRows.length > 0
+        ? await gapFactsOf(
+            ctx.db,
+            rid,
+            queueRows.map((f) => ({ ...f, type: String(f.type), severity: String(f.severity), resolutionStatus: String(f.resolutionStatus), matchRunId: run!.id })),
+          )
+        : null;
+    // The ₪0 twin is never a gap: a decision on it (only a direct call can make one) is left out
+    // here as it is from `lastDecision`, `invoices.history` and `approvals.decided`.
+    const decidedRows: DecidedGap[] = money
+      ? findings
+          .filter(
+            (f) =>
+              isPersonDecision({ status: String(f.resolutionStatus), resolvedAt: f.resolvedAt }) &&
+              !isZeroTwin(String(f.type), f.deltaAmount),
+          )
+          .map((f) => ({
+            id: f.id,
+            invoiceId: inv.id,
+            type: String(f.type),
+            status: String(f.resolutionStatus),
+            resolvedAt: f.resolvedAt!,
+            resolvedBy: f.resolvedBy,
+            deltaAmount: f.deltaAmount,
+          }))
+      : [];
+    const decisions = decidedRows.length > 0 ? await decisionsOf(ctx.db, ctx.session, decidedRows) : new Map<string, DecisionRecord>();
     const findingOut = (f: (typeof findings)[number]) => {
       const priceLike = /PRICE|TOTAL|VAT|CONTRACT/.test(f.type);
       return {
@@ -405,7 +661,19 @@ export const invoicesRouter = router({
         expectedSource: expectedSource(f.type),
         expectedAt: run?.runAt ?? null,
         deltaAgorot: money && f.deltaAmount != null ? agorot(f.deltaAmount) : null,
+        /** INV-00: the VAT basis of `deltaAgorot` (a duplicate is incl. VAT, a VAT mismatch the VAT); null without money.view. */
+        basis: (money ? gapBasisOf(f.type) : null) as VatBasis | null,
         toleranceUsed: f.toleranceUsed,
+        // INV-00 · an undecided gap (one of the approvals queue's rows: open or escalated, not
+        // the ₪0 twin): the role it waits for, its rule and since when. A decided one: the
+        // decision. All null without money.view (the receiver reads this procedure).
+        routing: (gapFacts && isQueueRow(f) ? gapRoleOf(f.requiresRole) : null) as GapRole | null,
+        /** The gap has a routed role (`requires_role` set); false for one `routing` reads as the manager's. */
+        routed: (gapFacts && isQueueRow(f) ? f.requiresRole != null : null) as boolean | null,
+        reason: (gapFacts && isQueueRow(f) ? gapFacts.reasonOf(f) : null) as GapReason | null,
+        since: (gapFacts && isQueueRow(f) ? (gapFacts.passedOnOf(f.id)?.at ?? f.createdAt) : null) as Date | null,
+        passedOn: (gapFacts && isQueueRow(f) ? gapFacts.passedOnOf(f.id) : null) as PassedOn | null,
+        decision: (decisions.get(f.id) ?? null) as DecisionRecord | null,
       };
     };
 
@@ -419,6 +687,18 @@ export const invoicesRouter = router({
     };
     const dup = readDuplicateOf(inv.ocrPayload);
     const vatRate = num(run?.poVat ?? null) ?? num(inv.restaurantVat);
+    const holding = money ? ((await holdingsFor(ctx.db, ctx.session, [inv.id])).get(inv.id) ?? null) : null;
+    const facts = money ? (await loadPaymentFacts(ctx.db, rid, [inv.id], { pageQuestion: true })).get(inv.id) : undefined;
+    // The pay run's own call (`vatAtRisk()` over the restaurant, as `payRun.list` reads it), so
+    // the list, this screen and the pay run agree on the same invoice.
+    // The pay run's own `vatAtRisk()` entry: the payment block's input, as `payRun.list` passes it
+    // (a page counted inside a live carrier is held for that alone by `holdReasonsOf`).
+    const payRunRisk = facts ? (await allocationAtRisk(ctx.db, rid)).get(inv.id) : undefined;
+    // The allocation block: never missing a number for a paid invoice (the pay run lists none), an
+    // included page, nor one the pay run counts inside its carrier (the lead's decision of
+    // 06.12.2026), though the pay run may still hold a broken chain for it.
+    const risk = state?.state === 'paid' || state?.state === 'included' || (facts && paidWithOf(facts) !== null) ? undefined : payRunRisk;
+    const missingVatAgorot = risk?.vatAgorot ?? null;
     const types = new Set(findings.map((f) => f.type));
     return {
       id: inv.id,
@@ -487,6 +767,46 @@ export const invoicesRouter = router({
             .filter((f) => f.resolutionStatus === 'open' || f.resolutionStatus === 'escalated')
             .reduce((s, f) => s + Math.abs(agorot(f.deltaAmount)), 0)
         : null,
+      // ── INV-00 · every new field is null without money.view (the receiver reads this). ──
+      /** With whom its open gaps are, since when and why (as on the list row); null when none is open. */
+      holding: holding as Holding | null,
+      /** The last decision a person took on one of its gaps (as on the list row); null when none. */
+      lastDecision: (money ? ((await lastDecisionsFor(ctx.db, ctx.session, [inv.id])).get(inv.id) ?? null) : null) as DecisionRecord | null,
+      /** The rows the approvals desk shows for this invoice (`openCount` also counts the ₪0 twin and keeps its value). */
+      // The same definition as `holding.openCount` (the desk's rows on every run of the invoice).
+      queueOpenCount: (money ? (holding?.openCount ?? 0) : null) as number | null,
+      /** Held, payable, paid or being read, in the pay run's terms, with the reasons. */
+      payment: (state && facts && facts.openPage != null
+        ? paymentOf(state, { ...facts, openPage: facts.openPage }, ctx.session.role, payRunRisk ? payRunRisk.vatAgorot / 100 : null)
+        : null) as Payment | null,
+      /** The allocation number: required, the number, valid, missing (the pay run's rule), the VAT at risk. */
+      allocation: (facts
+        ? allocationOf(facts, allocationRequiredFor(inv.invoiceDate, inv.totalExclVat), missingVatAgorot, risk?.requestedAt ?? null)
+        : null) as Allocation | null,
+      /** The pay run's date (`computeDueDate`), or null when unknown. */
+      payBy: (facts ? payByOf(facts.invoiceAt, facts.supplierTerms, facts.dueDate, facts.printedDueDate) : null) as PayBy | null,
+      /**
+       * The order's date as the approvals desk shows it (`COALESCE(purchase_orders.sent_at,
+       * created_at)`, the queue row's `poDate`), so both screens print the same date.
+       */
+      orderSentAt: (money ? (run?.poOrderDate ?? null) : null) as Date | null,
+      /**
+       * The restaurant's IANA zone (`restaurants.timezone`): the calendar every wait and "today"
+       * of this screen is counted on. Null without money.view, like every INV-00 field.
+       */
+      timeZone: (money ? await areaTimeZone(ctx.db, rid) : null) as string | null,
+      /**
+       * The invoice this page was "checked together" into (G-09), whose total pays it: the stored
+       * reading's `paidWith`, an invoice of this restaurant, with its number; null when none.
+       * INV-01 links to it. Null without money.view.
+       */
+      includedIn: (money ? (facts?.carrier ?? null) : null) as IncludedIn | null,
+      /**
+       * A page of it (or of its document) waits for a person in the inbox (G-09): the server
+       * refuses to approve or waive its gaps until the page is answered, so no screen sends a
+       * person to decide them. Null without money.view.
+       */
+      pageQuestionOpen: (money ? (facts?.openPage ?? false) : null) as boolean | null,
     };
   }),
   /**
@@ -557,6 +877,58 @@ export const invoicesRouter = router({
     }
     return { count: out.length, rows: out };
   }),
+
+  /**
+   * INV-00 · `holding` and `lastDecision` for the given invoices, in one read (the pay run asks
+   * for every row it lists, in chunks of HOLDING_MAX_IDS). One entry per id that is the caller's;
+   * a foreign or unknown id is simply absent. Purchase ₪ → `money.view`.
+   */
+  holding: can('money.view')
+    .input(z.object({ invoiceIds: z.array(z.string().uuid()).max(HOLDING_MAX_IDS) }))
+    .query(async ({ ctx, input }): Promise<InvoiceHoldingEntry[]> => {
+      const asked = [...new Set(input.invoiceIds)];
+      if (asked.length === 0) return [];
+      const own = await ctx.db
+        .select({ id: invoices.id, ocrPayload: invoices.ocrPayload })
+        .from(invoices)
+        .where(and(eq(invoices.restaurantId, ctx.session.restaurantId), inArray(invoices.id, asked)));
+      if (own.length === 0) return [];
+      const ids = own.map((r) => r.id);
+      const holdings = await holdingsFor(ctx.db, ctx.session, ids);
+      const decisions = await lastDecisionsFor(ctx.db, ctx.session, ids);
+      const timeZone = await areaTimeZone(ctx.db, ctx.session.restaurantId);
+      const paged = await pageQuestionInvoices(ctx.db, ctx.session.restaurantId, ids);
+      const byId = new Map(own.map((r) => [r.id, r]));
+      return asked
+        .filter((id) => byId.has(id))
+        .map((id) => ({
+          invoiceId: id,
+          holding: holdings.get(id) ?? null,
+          lastDecision: decisions.get(id) ?? null,
+          consolidated: readConsolidatedRaw(byId.get(id)!.ocrPayload) !== null,
+          timeZone,
+          pageQuestionOpen: paged.has(id),
+        }));
+    }),
+
+  /**
+   * INV-00 · an invoice's story, newest first: the order, the receipt, the reading, each check,
+   * the routing with its rule, each pass-on, decision and undo. Roles only: no user id, name or
+   * e-mail; "it was you" is a flag. A foreign or unknown id → NOT_FOUND.
+   */
+  history: can('money.view')
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .query(async ({ ctx, input }): Promise<InvoiceHistory> => {
+      const [own] = await ctx.db
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(and(eq(invoices.id, input.invoiceId), eq(invoices.restaurantId, ctx.session.restaurantId)))
+        .limit(1);
+      if (!own) throw new TRPCError({ code: 'NOT_FOUND', message: 'Invoice not found' });
+      const story = await loadInvoiceHistory(ctx.db, ctx.session, own.id);
+      if (!story) throw new TRPCError({ code: 'NOT_FOUND', message: 'Invoice not found' });
+      return story;
+    }),
 });
 
 export { INVOICE_STATES };
