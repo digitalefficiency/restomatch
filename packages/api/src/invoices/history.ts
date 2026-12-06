@@ -24,8 +24,9 @@ import {
   type Database,
   type UserRole,
 } from '@restomatch/db';
-import { notZeroShortTwin } from '@restomatch/charts';
+import { computeInvoicesLeak, notZeroShortTwin } from '@restomatch/charts';
 import type { AwaitingRouting } from '../approvals/awaiting';
+import { openPageQuestionSql } from '../documents/questions';
 import type { VatBasis } from '../lib/claims';
 import { addCalendarDaysInTz, localDateKeyInTz, startOfDayInTz } from '../lib/time';
 import {
@@ -124,7 +125,8 @@ export type DecidedPeriod = (typeof DECIDED_PERIODS)[number];
 /**
  * One decided gap for the approvals desk's "הוחלט היום": the queue row's keys as of this
  * contract (main's, DS3-04's invoiceDate, unitPriceBilled, lineTotal and unitPriceExpected,
- * and INV-00's routing, since and claimBasis), with their types, so the desk draws the same
+ * #190's pageQuestion, #369's claimed, and INV-00's routing, since and claimBasis), with their
+ * types, so the desk draws the same
  * evidence in grey, plus the decision. A key a later pull request adds to the queue row is
  * added here as a contract addition; the desk types its grey evidence as the shared keys
  * (`DecidedEvidenceKey` in apps/web/lib/invoices/types.ts), never as the whole queue row. A decided row: `canAct` false; `claimable` and `claimAgorot` say what the
@@ -170,12 +172,19 @@ export interface DecidedRow {
   qtyReceived: string | null;
   poId: string | null;
   poRef: string | null;
+  /** As on the queue row (G-09): a page of its invoice waits for a person's decision in the inbox now. */
+  pageQuestion: boolean;
   poDate: Date | null;
   /** Stored with the retired word "הפרש": kept for the row model, never printed. */
   ruleName: string | null;
   message: string | null;
   claimable: boolean;
   claimAgorot: number;
+  /**
+   * As on the queue row (G-14 Q3): the gap holds a live credit claim now (the leak ledger's
+   * `liveClaim`, read through `computeInvoicesLeak` as the queue reads it), whatever was decided.
+   */
+  claimed: boolean;
   canAct: boolean;
   waitingOn: AwaitingRouting;
   reason: GapReason;
@@ -604,6 +613,8 @@ export async function loadDecided(
       qtyReceived: grLines.qtyReceived,
       poId: purchaseOrders.id,
       poRef: purchaseOrders.sourceRef,
+      // As myQueue reads it (G-09, round 7): a page of this invoice waits in the inbox.
+      pageQuestion: sql<boolean>`${openPageQuestionSql(rid, sql`${matchRuns.invoiceId}`)}`,
       poDate: sql<Date | null>`COALESCE(${purchaseOrders.sentAt}, ${purchaseOrders.createdAt})`.mapWith(
         (v: unknown) => (v == null ? null : new Date(String(v))),
       ),
@@ -660,17 +671,26 @@ export async function loadDecided(
   );
   const amountAgorot = { excl: 0, incl: 0, vat: 0 };
   for (const d of records.values()) amountAgorot[d.basis] += d.amountAgorot;
+  // `claimed` as the queue reads it (claimsByRow): the ledger's live claim, one batch for the rows' invoices.
+  const rowInvoiceIds = [...new Set(rows.map((r) => r.invoiceId).filter((v): v is string => v != null))];
+  const liveClaims = new Set<string>();
+  if (rowInvoiceIds.length) {
+    for (const inv of (await computeInvoicesLeak(db, rid, rowInvoiceIds)).values()) {
+      for (const l of inv.lines) if (l.ledger?.liveClaim) liveClaims.add(l.discrepancyId);
+    }
+  }
   const out: DecidedRow[] = [];
   for (const { resolvedAt: _at, resolvedBy: _by, ...r } of rows) {
     const decision = records.get(r.id);
     if (!decision) continue;
-    const claimed = (decision.result === 'credit' || decision.result === 'duplicate_held') && decision.amountAgorot > 0;
+    const inRequest = (decision.result === 'credit' || decision.result === 'duplicate_held') && decision.amountAgorot > 0;
     // A PO line from another tenant is never joined (its PO join is tenant-scoped): no orphan facts.
     const po = r.poId ? r : { ...r, qtyOrdered: null, orderedUnit: null, unitPriceExpected: null, poRef: null, poDate: null };
     out.push({
       ...po,
-      claimable: claimed,
-      claimAgorot: claimed ? decision.amountAgorot : 0,
+      claimable: inRequest,
+      claimAgorot: inRequest ? decision.amountAgorot : 0,
+      claimed: liveClaims.has(r.id),
       canAct: false,
       waitingOn: (r.requiredRole ?? 'unrouted') as AwaitingRouting,
       reason: facts.reasonOf({ id: r.id, ruleId: r.ruleId, type: String(r.type) }),

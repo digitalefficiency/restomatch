@@ -514,16 +514,18 @@ describe('INV-00 · invoices.list places, open gaps and allocationMissing', () =
     expect([row('ocr').tab, row('ocr').place]).toEqual(['awaiting', 'wait']);
     expect([row('count').tab, row('count').place]).toEqual(['held', 'wait']);
     const tabs = Object.fromEntries(REGISTER_TABS.map((t) => [t, 0])) as Record<(typeof REGISTER_TABS)[number], number>;
-    for (const x of r.rows) tabs[x.tab] += 1;
+    // An "included" page has no money tab: it is counted at its carrier (main's countTabs).
+    for (const x of r.rows) if (x.tab !== 'included') tabs[x.tab] += 1;
+    // main's register rules (G-09): an included page is in no tab and never summed.
     expect(r.counts).toEqual({
       ...tabs,
-      noAllocation: r.rows.filter((x) => !x.hasAllocation && x.state !== 'in_ocr').length,
+      noAllocation: r.rows.filter((x) => !x.hasAllocation && x.state !== 'in_ocr' && x.state !== 'included').length,
       intake: 0,
       allocationMissing: 2,
     });
     expect(r.totals).toEqual({
-      totalInclVatAgorot: r.rows.reduce((n, x) => n + x.totalInclVatAgorot, 0),
-      gapAgorot: r.rows.reduce((n, x) => n + x.gapAgorot, 0),
+      totalInclVatAgorot: r.rows.reduce((n, x) => n + (x.state === 'included' ? 0 : x.totalInclVatAgorot), 0),
+      gapAgorot: r.rows.reduce((n, x) => n + (x.state === 'included' ? 0 : x.gapAgorot), 0),
     });
     // `dueDate` is only the date a person typed; the pay run's date is `payBy`.
     expect(row('typedDue').dueDate).toEqual(typedDue);

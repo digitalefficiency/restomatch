@@ -10,7 +10,7 @@ import type { GapSeverity, InvoiceState } from '../types';
  * calendar.
  */
 
-/** The nine canonical states; the compile-time check below fails on a tenth. */
+/** The ten canonical states (#190 added `included`); the compile-time check below fails on an eleventh. */
 const STATES = [
   'in_ocr',
   'awaiting_count',
@@ -21,6 +21,7 @@ const STATES = [
   'held_duplicate',
   'approved',
   'paid',
+  'included',
 ] as const satisfies readonly InvoiceState[];
 type MissingState = Exclude<InvoiceState, (typeof STATES)[number]>;
 const statesComplete: MissingState extends never ? true : never = true;
@@ -28,9 +29,9 @@ const statesComplete: MissingState extends never ? true : never = true;
 const TZ = 'Asia/Jerusalem';
 
 describe('the state’s look', () => {
-  it('the list covers the contract’s nine states', () => {
+  it('the list covers the contract’s ten states', () => {
     expect(statesComplete).toBe(true);
-    expect(new Set(STATES).size).toBe(9);
+    expect(new Set(STATES).size).toBe(10);
   });
 
   const LOOK: Record<InvoiceState, StateLook> = {
@@ -43,6 +44,8 @@ describe('the state’s look', () => {
     held_duplicate: { tone: 'block', pill: true, icon: null },
     approved: { tone: 'quiet', pill: false, icon: null },
     paid: { tone: 'quiet', pill: false, icon: null },
+    // G-09: a page counted at its carrier waits for nobody — calm, as main's register draws it.
+    included: { tone: 'quiet', pill: false, icon: null },
   };
   for (const state of STATES) {
     it(`${state}`, () => {

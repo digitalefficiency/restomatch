@@ -6,6 +6,7 @@ import {
   invoiceLines,
   invoices,
   matchRuns,
+  recoveryClaims,
   restaurants,
   sql,
   suppliers,
@@ -445,8 +446,20 @@ describe('approvals.decided · a person\'s decisions of the period', () => {
 
   it('each row has the queue row\'s keys and evidence (canAct false, passedOn null, since = creation), claimable only for a credit or a held duplicate', async () => {
     const out = await decidedOf(A, 'owner', { period: 'today' });
-    // The keys that follow the gap's state rather than its evidence.
-    const STATE = new Set(['resolutionStatus', 'message', 'requiredRole', 'waitingOn', 'routing', 'canAct', 'claimable', 'claimAgorot']);
+    // `claimed` is the leak ledger's live claim, as on the queue row (claimsByRow): a claim born with
+    // a credit decision (W2-04 §5.8) is one; a written-off claim with nothing credited is not.
+    const claimRows = await ownerDb
+      .select({ gapId: recoveryClaims.discrepancyId, status: recoveryClaims.status, credited: recoveryClaims.creditedAgorot })
+      .from(recoveryClaims)
+      .where(inArray(recoveryClaims.discrepancyId, out.rows.map((r) => r.id)));
+    const live = new Set(
+      claimRows.filter((c) => c.gapId != null && !(c.status === 'written_off' && Number(c.credited) === 0)).map((c) => c.gapId!),
+    );
+    // Premise: the fixture holds decided rows with a live claim and rows without one.
+    expect(live.has(d.vat)).toBe(true);
+    expect(out.rows.some((r) => !live.has(r.id))).toBe(true);
+    // The keys that follow the gap's state rather than its evidence (`claimed`: a live claim now).
+    const STATE = new Set(['resolutionStatus', 'message', 'requiredRole', 'waitingOn', 'routing', 'canAct', 'claimable', 'claimAgorot', 'claimed']);
     for (const r of out.rows) {
       const q = queueBefore.get(r.id);
       expect(q, r.id).toBeDefined();
@@ -466,6 +479,9 @@ describe('approvals.decided · a person\'s decisions of the period', () => {
         claimBasis: vatBasisOf(r.type),
         claimable: claimed && r.decision.amountAgorot > 0,
         claimAgorot: claimed ? r.decision.amountAgorot : 0,
+        claimed: live.has(r.id),
+        // No page of these invoices waits in the inbox.
+        pageQuestion: false,
       });
     }
     const byId = new Map(out.rows.map((r) => [r.id, r]));
@@ -491,6 +507,22 @@ describe('approvals.decided · a person\'s decisions of the period', () => {
       poId: A.poId,
       productName: expect.any(String),
     });
+
+    // A live claim written off with nothing credited is no longer live: `claimed` turns off for
+    // that row alone, and the decision's own facts and the head do not move.
+    const [claim] = await ownerDb
+      .select({ id: recoveryClaims.id, status: recoveryClaims.status })
+      .from(recoveryClaims)
+      .where(eq(recoveryClaims.discrepancyId, d.vat));
+    await ownerDb.update(recoveryClaims).set({ status: 'written_off' }).where(eq(recoveryClaims.id, claim!.id));
+    try {
+      const written = await decidedOf(A, 'owner', { period: 'today' });
+      expect(written.rows.filter((r) => r.claimed).map((r) => r.id).sort()).toEqual([...live].filter((id) => id !== d.vat).sort());
+      expect({ ...written.rows.find((r) => r.id === d.vat)!, claimed: true }).toEqual(byId.get(d.vat));
+      expect({ count: written.count, amountAgorot: written.amountAgorot }).toEqual({ count: out.count, amountAgorot: out.amountAgorot });
+    } finally {
+      await ownerDb.update(recoveryClaims).set({ status: claim!.status }).where(eq(recoveryClaims.id, claim!.id));
+    }
   });
 
   it('reason: the rule that first routed the gap (the queue row\'s reason, one definition)', async () => {

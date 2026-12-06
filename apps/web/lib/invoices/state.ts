@@ -14,7 +14,8 @@ import type { GapSeverity, InvoiceState } from './types';
  * `warn` · amber: open gaps that are all warnings;
  * `wait` · grey with a clock: being read, waiting for the count, waiting to be linked;
  * `credit` · grey with the credit icon: a credit to ask for (never green);
- * `quiet` · a quiet word, no pill: clean, approved for payment, paid.
+ * `quiet` · a quiet word, no pill: clean, approved for payment, paid, and a page included in
+ *   another invoice (G-09: its ₪ is the carrier's; main's register draws it calm, never an alarm).
  */
 export type StateTone = 'block' | 'warn' | 'wait' | 'credit' | 'quiet';
 
@@ -72,8 +73,12 @@ export function stateLook(state: InvoiceState, worstSeverity: GapSeverity | null
     case 'approved':
     case 'paid':
       return { ...QUIET };
+    case 'included':
+      // G-09: counted at its carrier, waiting for nobody — calm, as main's register draws it
+      // (columns.tsx STATE_TONE: neutral, subtle). Its place is still open (CHANGES.md).
+      return { ...QUIET };
     default: {
-      // A new canonical state must choose its look here (pull request 190 adds one).
+      // A new canonical state must choose its look here.
       const undrawn: never = state;
       void undrawn;
       return { ...QUIET };

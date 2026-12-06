@@ -2,6 +2,8 @@
 
 Run on 28.11.2026 against the lab database `rm_inv_00` (seeded at DEMO_TODAY 2026-10-25, main restaurant "כפר הזיתים", business id 514778123), on the RLS app role `restomatch_app`, through `appRouter.createCaller` with each demo member's own session, server code at `73bc2628`. Read-only. October is `monthOffset: -1` (the lab clock is 28.11.2026).
 
+**Re-run on 06.12.2026 after merging `main` at `12464f82`** (#190 multi-page documents and the state `included`, #369 the decision table, #359, #384/#390): the lab database re-created and reseeded with the merged code (`lab.sh INV-00 --reseed`), server code at `12146849`, October is `monthOffset: -2` on that clock. Every read below returned the same result for every role as on 28.11 (compared field by field, ids aside; `invoices.holding` compared by invoice): the tables below hold for the merged tree. The demo has no multi-page document, so no row is `included` there; the suites cover that case.
+
 ## Who may read what
 
 | Read | owner | manager | bookkeeper | receiver | chef |

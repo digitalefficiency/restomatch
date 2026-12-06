@@ -4,18 +4,20 @@
   "vw": 1440,
   "screen": "list",
   "status": 200,
-  "url": "/dashboard/invoices?month=-1",
+  "url": "/dashboard/invoices?month=-2",
   "overflow": 0,
-  "file": "list-owner-he-1440.png"
+  "file": "list-owner-he-1440.png",
+  "run": 1
  },
  {
   "role": "owner",
   "vw": 1440,
   "screen": "invoice",
   "status": 200,
-  "url": "/dashboard/invoices/adc2e452-f252-4a18-a720-b839c91bee34?from=register&month=-1",
+  "url": "/dashboard/invoices/08da1ec9-3d76-456e-88fc-a651b79aca92?from=register&month=-2",
   "overflow": 0,
-  "file": "invoice-owner-he-1440.png"
+  "file": "invoice-owner-he-1440.png",
+  "run": 1
  },
  {
   "role": "owner",
@@ -24,7 +26,8 @@
   "status": 200,
   "url": "/dashboard/approvals",
   "overflow": 0,
-  "file": "approvals-owner-he-1440.png"
+  "file": "approvals-owner-he-1440.png",
+  "run": 1
  },
  {
   "role": "owner",
@@ -33,25 +36,28 @@
   "status": 200,
   "url": "/dashboard/approvals/pay-run",
   "overflow": 0,
-  "file": "payrun-owner-he-1440.png"
+  "file": "payrun-owner-he-1440.png",
+  "run": 1
  },
  {
   "role": "owner",
   "vw": 390,
   "screen": "list",
   "status": 200,
-  "url": "/dashboard/invoices?month=-1",
+  "url": "/dashboard/invoices?month=-2",
   "overflow": 0,
-  "file": "list-owner-he-390.png"
+  "file": "list-owner-he-390.png",
+  "run": 1
  },
  {
   "role": "owner",
   "vw": 390,
   "screen": "invoice",
   "status": 200,
-  "url": "/dashboard/invoices/adc2e452-f252-4a18-a720-b839c91bee34?from=register&month=-1",
+  "url": "/dashboard/invoices/08da1ec9-3d76-456e-88fc-a651b79aca92?from=register&month=-2",
   "overflow": 0,
-  "file": "invoice-owner-he-390.png"
+  "file": "invoice-owner-he-390.png",
+  "run": 1
  },
  {
   "role": "owner",
@@ -60,7 +66,8 @@
   "status": 200,
   "url": "/dashboard/approvals",
   "overflow": 0,
-  "file": "approvals-owner-he-390.png"
+  "file": "approvals-owner-he-390.png",
+  "run": 1
  },
  {
   "role": "owner",
@@ -69,25 +76,28 @@
   "status": 200,
   "url": "/dashboard/approvals/pay-run",
   "overflow": 0,
-  "file": "payrun-owner-he-390.png"
+  "file": "payrun-owner-he-390.png",
+  "run": 1
  },
  {
   "role": "manager",
   "vw": 1440,
   "screen": "list",
   "status": 200,
-  "url": "/dashboard/invoices?month=-1",
+  "url": "/dashboard/invoices?month=-2",
   "overflow": 0,
-  "file": "list-manager-he-1440.png"
+  "file": "list-manager-he-1440.png",
+  "run": 2
  },
  {
   "role": "manager",
   "vw": 1440,
   "screen": "invoice",
   "status": 200,
-  "url": "/dashboard/invoices/adc2e452-f252-4a18-a720-b839c91bee34?from=register&month=-1",
+  "url": "/dashboard/invoices/08da1ec9-3d76-456e-88fc-a651b79aca92?from=register&month=-2",
   "overflow": 0,
-  "file": "invoice-manager-he-1440.png"
+  "file": "invoice-manager-he-1440.png",
+  "run": 2
  },
  {
   "role": "manager",
@@ -96,7 +106,8 @@
   "status": 200,
   "url": "/dashboard/approvals",
   "overflow": 0,
-  "file": "approvals-manager-he-1440.png"
+  "file": "approvals-manager-he-1440.png",
+  "run": 2
  },
  {
   "role": "manager",
@@ -105,25 +116,28 @@
   "status": 200,
   "url": "/dashboard/approvals/pay-run",
   "overflow": 0,
-  "file": "payrun-manager-he-1440.png"
+  "file": "payrun-manager-he-1440.png",
+  "run": 2
  },
  {
   "role": "manager",
   "vw": 390,
   "screen": "list",
   "status": 200,
-  "url": "/dashboard/invoices?month=-1",
+  "url": "/dashboard/invoices?month=-2",
   "overflow": 0,
-  "file": "list-manager-he-390.png"
+  "file": "list-manager-he-390.png",
+  "run": 2
  },
  {
   "role": "manager",
   "vw": 390,
   "screen": "invoice",
   "status": 200,
-  "url": "/dashboard/invoices/adc2e452-f252-4a18-a720-b839c91bee34?from=register&month=-1",
+  "url": "/dashboard/invoices/08da1ec9-3d76-456e-88fc-a651b79aca92?from=register&month=-2",
   "overflow": 0,
-  "file": "invoice-manager-he-390.png"
+  "file": "invoice-manager-he-390.png",
+  "run": 2
  },
  {
   "role": "manager",
@@ -132,7 +146,8 @@
   "status": 200,
   "url": "/dashboard/approvals",
   "overflow": 0,
-  "file": "approvals-manager-he-390.png"
+  "file": "approvals-manager-he-390.png",
+  "run": 2
  },
  {
   "role": "manager",
@@ -141,25 +156,28 @@
   "status": 200,
   "url": "/dashboard/approvals/pay-run",
   "overflow": 0,
-  "file": "payrun-manager-he-390.png"
+  "file": "payrun-manager-he-390.png",
+  "run": 2
  },
  {
   "role": "bookkeeper",
   "vw": 1440,
   "screen": "list",
   "status": 200,
-  "url": "/dashboard/invoices?month=-1",
+  "url": "/dashboard/invoices?month=-2",
   "overflow": 0,
-  "file": "list-bookkeeper-he-1440.png"
+  "file": "list-bookkeeper-he-1440.png",
+  "run": 2
  },
  {
   "role": "bookkeeper",
   "vw": 1440,
   "screen": "invoice",
   "status": 200,
-  "url": "/dashboard/invoices/adc2e452-f252-4a18-a720-b839c91bee34?from=register&month=-1",
+  "url": "/dashboard/invoices/08da1ec9-3d76-456e-88fc-a651b79aca92?from=register&month=-2",
   "overflow": 0,
-  "file": "invoice-bookkeeper-he-1440.png"
+  "file": "invoice-bookkeeper-he-1440.png",
+  "run": 2
  },
  {
   "role": "bookkeeper",
@@ -168,7 +186,8 @@
   "status": 200,
   "url": "/dashboard/approvals",
   "overflow": 0,
-  "file": "approvals-bookkeeper-he-1440.png"
+  "file": "approvals-bookkeeper-he-1440.png",
+  "run": 2
  },
  {
   "role": "bookkeeper",
@@ -177,25 +196,28 @@
   "status": 200,
   "url": "/dashboard/approvals/pay-run",
   "overflow": 0,
-  "file": "payrun-bookkeeper-he-1440.png"
+  "file": "payrun-bookkeeper-he-1440.png",
+  "run": 2
  },
  {
   "role": "bookkeeper",
   "vw": 390,
   "screen": "list",
   "status": 200,
-  "url": "/dashboard/invoices?month=-1",
+  "url": "/dashboard/invoices?month=-2",
   "overflow": 0,
-  "file": "list-bookkeeper-he-390.png"
+  "file": "list-bookkeeper-he-390.png",
+  "run": 2
  },
  {
   "role": "bookkeeper",
   "vw": 390,
   "screen": "invoice",
   "status": 200,
-  "url": "/dashboard/invoices/adc2e452-f252-4a18-a720-b839c91bee34?from=register&month=-1",
+  "url": "/dashboard/invoices/08da1ec9-3d76-456e-88fc-a651b79aca92?from=register&month=-2",
   "overflow": 0,
-  "file": "invoice-bookkeeper-he-390.png"
+  "file": "invoice-bookkeeper-he-390.png",
+  "run": 2
  },
  {
   "role": "bookkeeper",
@@ -204,7 +226,8 @@
   "status": 200,
   "url": "/dashboard/approvals",
   "overflow": 0,
-  "file": "approvals-bookkeeper-he-390.png"
+  "file": "approvals-bookkeeper-he-390.png",
+  "run": 2
  },
  {
   "role": "bookkeeper",
@@ -213,6 +236,7 @@
   "status": 200,
   "url": "/dashboard/approvals/pay-run",
   "overflow": 0,
-  "file": "payrun-bookkeeper-he-390.png"
+  "file": "payrun-bookkeeper-he-390.png",
+  "run": 2
  }
 ]

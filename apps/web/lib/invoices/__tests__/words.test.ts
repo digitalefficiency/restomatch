@@ -155,6 +155,7 @@ function demoRow(g: DemoGap, viewer: GapRole): InvoiceListRow {
     since: new Date(g.since),
     leadingGapId: gapId,
     decideGapId: canAct ? gapId : null,
+    pageQuestion: false,
     severity: g.severity,
     worstSeverity: g.severity,
     openCount: 1,

@@ -65,6 +65,7 @@ import {
   allocationAtRisk,
   allocationOf,
   loadPaymentFacts,
+  paidWithOf,
   payByOf,
   paymentOf,
   type Allocation,
@@ -159,9 +160,16 @@ export interface InvoiceListRow extends RegisterRow {
   holding: Holding | null;
   /** The last decision a person took on one of its gaps; null when none (what the system closed is never one). */
   lastDecision: DecisionRecord | null;
-  /** Its place in the month, for the caller's role (every invoice in exactly one place). */
-  place: PlaceId;
-  /** The pay run holds it for a missing or malformed allocation number (`vatAtRisk()`), the pay run's own rule. */
+  /**
+   * Its place in the month, for the caller's role (every invoice in exactly one place). Null for
+   * an `included` invoice (G-09): its place is open, and it is in no place (see PLACE_IDS).
+   */
+  place: PlaceId | null;
+  /**
+   * The pay run holds it for a missing or malformed allocation number (`vatAtRisk()`), the pay
+   * run's own rule: never an invoice the pay run counts inside its carrier (`included_in` is then
+   * its only hold, `holdReasonsOf`).
+   */
   allocationMissing: boolean;
   /**
    * When its allocation number was last asked of the supplier (`vatAtRisk()`'s request state),
@@ -256,7 +264,8 @@ function countTabs(
  * INV-00 · the list rows' new facts, from the area's one definition: `holding`
  * (`holdingsFor`), `lastDecision` (`lastDecisionsFor`), `allocationMissing` and
  * `allocationRequestedAt` (the pay run's `vatAtRisk()` call), `payBy` (`computeDueDate`) and
- * the `place` they put the row in; the places of the month, which partition it; and the
+ * the `place` they put the row in; the places of the month, which partition it (an
+ * `included` page aside: its place is open); and the
  * month's open gaps by routing (`open`), from the desk's own ₪ read once for the month.
  */
 async function listRowsOf(
@@ -272,8 +281,9 @@ async function listRowsOf(
   const facts = ids.length ? await loadPaymentFacts(db, session.restaurantId, ids) : new Map<string, PaymentFacts>();
   const out: InvoiceListRow[] = rows.map((r) => {
     const holding = holdings.get(r.id) ?? null;
-    const risk = atRisk.get(r.id);
     const f = facts.get(r.id);
+    // The pay run's rule: an invoice it counts inside its carrier is held for that alone.
+    const risk = f && paidWithOf(f) !== null ? undefined : atRisk.get(r.id);
     return {
       ...r,
       holding,
@@ -287,7 +297,8 @@ async function listRowsOf(
   return {
     rows: out,
     places: placesOf(out),
-    allocationMissing: out.filter((r) => r.allocationMissing).length,
+    // An `included` page is counted at its carrier, as the register's tabs count it (countTabs).
+    allocationMissing: out.filter((r) => r.allocationMissing && r.state !== 'included').length,
     open: month?.open ?? { count: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, byRouting: [] },
   };
 }
@@ -325,7 +336,10 @@ export function placesOf(rows: readonly InvoiceListRow[]): PlaceSummary[] {
   });
 }
 
-/** The badge's count of `allocationMissing` (the pay run's rule), without the rows' other reads. */
+/**
+ * The badge's count of `allocationMissing` (the pay run's rule), without the rows' other reads:
+ * the same rule as `listRowsOf`, an `included` page aside (counted at its carrier).
+ */
 async function allocationMissingCount(
   db: Parameters<typeof invoiceStatesForMonth>[0],
   restaurantId: string,
@@ -333,7 +347,13 @@ async function allocationMissingCount(
 ): Promise<number> {
   if (rows.length === 0) return 0;
   const atRisk = await allocationAtRisk(db, restaurantId);
-  return rows.filter((r) => atRisk.has(r.id)).length;
+  const candidates = rows.filter((r) => r.state !== 'included' && atRisk.has(r.id));
+  if (candidates.length === 0) return 0;
+  const facts = await loadPaymentFacts(db, restaurantId, candidates.map((r) => r.id));
+  return candidates.filter((r) => {
+    const f = facts.get(r.id);
+    return !(f && paidWithOf(f) !== null);
+  }).length;
 }
 
 const MonthInput = z.object({ monthOffset: z.number().int().min(-24).max(0).default(0) }).default({});
@@ -422,7 +442,8 @@ export const invoicesRouter = router({
         /**
          * INV-00 · the places of the month for the caller's role, every place with its count (zeros
          * included), in the order of PLACE_IDS; the screens order them (`apps/web/lib/invoices/places.ts`).
-         * They partition the month (all rows, whatever `tab` filtered).
+         * They partition the month (all rows, whatever `tab` filtered), an `included` page aside:
+         * its place is open (`place` null), and it is in no place's count or sum.
          */
         places: area.places,
         /**
@@ -650,7 +671,8 @@ export const invoicesRouter = router({
     const facts = money ? (await loadPaymentFacts(ctx.db, rid, [inv.id])).get(inv.id) : undefined;
     // The pay run's own call (`vatAtRisk()` over the restaurant, as `payRun.list` reads it), so
     // the list, this screen and the pay run agree on the same invoice.
-    const risk = facts ? (await allocationAtRisk(ctx.db, rid)).get(inv.id) : undefined;
+    // An invoice the pay run counts inside its carrier (G-09) is held for that alone, never for its number.
+    const risk = facts && paidWithOf(facts) === null ? (await allocationAtRisk(ctx.db, rid)).get(inv.id) : undefined;
     const missingVatAgorot = risk?.vatAgorot ?? null;
     const types = new Set(findings.map((f) => f.type));
     return {
