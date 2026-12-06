@@ -10,6 +10,7 @@ import { EvidencePanel, blockText, type EvidencePanelProps } from '../evidence';
 import { DecisionBar, type DecisionBarProps, type DecisionBlockText } from '../decision-bar';
 import { NowProvider } from '../queue';
 import type { DeskController, GapDocument, PaperLine, QueueItem, QueueSummary } from '../desk-types';
+import { stripTags } from '@/test/stripTags';
 
 // HistoryDisclosure (history.tsx) keeps its own read: a quiet stand-in for the tRPC hook, nothing on the network.
 vi.mock('@/lib/trpc/client', () => ({
@@ -44,7 +45,7 @@ const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 /** The words a reader sees: tags out, entities decoded, bidi marks (FSI/PDI, LRM/RLM) out, no-break spaces as spaces. */
 const text = (html: string) =>
-  decode(html.replace(/<[^>]+>/g, ''))
+  decode(stripTags(html))
     .replace(/[⁦-⁩‎‏]/g, '')
     .replace(/ /g, ' ');
 const classOf = (html: string, marker: string) => decode(outer(html, marker).match(/^<[^>]*class="([^"]*)"/)?.[1] ?? '');
@@ -703,10 +704,9 @@ describe('the decision bar variants', () => {
     expect(classOf(html, 'data-desk-primary=""')).toContain('bg-primary-bold');
   });
 
-  it('blockText: the page question in main\'s three card keys, linked to the invoice\'s compare page (#190)', () => {
-    const t = ((k: string) => k) as never;
-    expect(blockText(null, t)).toBeNull();
-    expect(blockText({ kind: 'pageQuestion', invoiceId: 'inv-1' }, t)).toEqual({
+  it('blockText: the page question words and the compare link (#190); no block, no words', () => {
+    expect(blockText(null, ((k: string) => k) as never)).toBeNull();
+    expect(blockText({ kind: 'pageQuestion', invoiceId: 'inv-1' }, ((k: string) => k) as never)).toEqual({
       title: 'card.pageQuestion',
       body: 'card.pageQuestionBody',
       cta: 'card.pageQuestionCta',

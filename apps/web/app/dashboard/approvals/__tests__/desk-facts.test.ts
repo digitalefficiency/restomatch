@@ -1097,11 +1097,11 @@ describe('effect, block seam, remaining', () => {
     expect(effectOf({ claimable: false, invoiceStatus: 'paid' })).toBeNull();
   });
 
-  it('decisionBlockOf: an open page question of the invoice blocks the decision (G-09, #190)', () => {
-    expect(decisionBlockOf({ invoiceId: 'inv-1', pageQuestion: true })).toEqual({ kind: 'pageQuestion', invoiceId: 'inv-1' });
-    expect(decisionBlockOf({ invoiceId: 'inv-1', pageQuestion: false })).toBeNull();
+  it('decisionBlockOf: an open page question blocks the row (#190); otherwise null', () => {
     expect(decisionBlockOf({ invoiceId: 'inv-1' })).toBeNull();
-    expect(decisionBlockOf({ invoiceId: null, pageQuestion: true })).toBeNull(); // no invoice, no page to link to
+    expect(decisionBlockOf({ invoiceId: 'inv-1', pageQuestion: false })).toBeNull();
+    expect(decisionBlockOf({ invoiceId: null, pageQuestion: true })).toBeNull();
+    expect(decisionBlockOf({ invoiceId: 'inv-1', pageQuestion: true })).toEqual({ kind: 'pageQuestion', invoiceId: 'inv-1' });
   });
 
   it('remainingAfter(0..3) → 0, 0, 1, 2', () => {

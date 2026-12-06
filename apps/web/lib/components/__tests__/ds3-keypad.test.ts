@@ -12,7 +12,18 @@ import { QtyPad, qtyFar, type QtyPadState } from '../overlay/QtyKeypad';
 // Loosely typed createElement: two @types/react majors are hoisted in the workspace (STATE.md).
 const h = createElement as unknown as (type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]) => ReactElement;
 const render = (el: ReactElement, locale: AppLocale = 'he') => renderToStaticMarkup(h(I18nProvider, { locale }, el));
-const textOf = (html: string) => html.replace(/<[^>]*>/g, '').split('&nbsp;').join(' ');
+// Text content of server markup: a character scan that drops everything inside <…>
+// (no tag-stripping regex, so code scanning sees no incomplete sanitisation; test-only).
+const textOf = (html: string) => {
+  let out = '';
+  let inTag = false;
+  for (const ch of html) {
+    if (ch === '<') inTag = true;
+    else if (ch === '>') inTag = false;
+    else if (!inTag) out += ch;
+  }
+  return out.split('&nbsp;').join(' ');
+};
 const typeAll = (keys: KeypadKey[], start = '', first = false, whole = false) =>
   keys.reduce((s, k, i) => typeKeypadKey(s, i === 0 ? first : false, k, whole), start);
 

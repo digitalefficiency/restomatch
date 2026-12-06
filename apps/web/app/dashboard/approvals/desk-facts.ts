@@ -47,6 +47,10 @@ export interface GapInput {
   invoiceId: string | null;
   invoiceLineId: string | null;
   claimable: boolean;
+  /** Already holds a live claim (reopened): keeps its type's real verbs, never "mark as reviewed" (G-14 Q3 round 7, item 4). */
+  claimed?: boolean;
+  /** G-09 (round 7): a page of this invoice waits in the inbox, so no decision until it is answered. */
+  pageQuestion?: boolean;
   claimAgorot: number;
   invoiceStatus?: string | null;
   hasScan?: boolean;
@@ -625,10 +629,9 @@ export function remainingAfter(summaryCount: number): number {
 export type BarKind = 'claimPay' | 'duplicate' | 'review' | 'link';
 
 /** From vocab.decisionActions (pinned by vocab.test.ts): kind 'link' → 'link'; a single 'review' → 'review';
- *  DUPLICATE_INVOICE with an approve action → 'duplicate'; else 'claimPay'. A `claimed` row (reopened, it already
- *  holds a live claim) keeps its type's verbs at ₪0 — never "mark as reviewed", which would waive it (G-14 Q3 r7). */
+ *  DUPLICATE_INVOICE with an approve action → 'duplicate'; else 'claimPay'. */
 export function barKindOf(g: { type: string; claimable: boolean; claimed?: boolean }): BarKind {
-  const actions = decisionActions(g.type, g.claimable, g.claimed ?? false);
+  const actions = decisionActions(g.type, g.claimable, g.claimed);
   if (actions.some((a) => a.kind === 'link')) return 'link';
   if (actions.length === 1 && actions[0]?.kind === 'review') return 'review';
   if (g.type === 'DUPLICATE_INVOICE' && actions.some((a) => a.kind === 'approve')) return 'duplicate';
@@ -637,9 +640,8 @@ export function barKindOf(g: { type: string; claimable: boolean; claimed?: boole
 
 export type DecisionBlock = { kind: 'pageQuestion'; invoiceId: string };
 
-/** G-09 (#190, round 7): a page of this invoice (or one that may belong to it) waits for a decision in the inbox —
- *  no approve or reject until it is answered (the server refuses them by name; an escalation stays allowed). */
-export function decisionBlockOf(g: { invoiceId: string | null; pageQuestion?: boolean | null }): DecisionBlock | null {
+/** #190 (G-09 round 7): an open page question on the row's invoice blocks its decisions. */
+export function decisionBlockOf(g: { invoiceId: string | null; pageQuestion?: boolean }): DecisionBlock | null {
   return g.pageQuestion && g.invoiceId ? { kind: 'pageQuestion', invoiceId: g.invoiceId } : null;
 }
 
