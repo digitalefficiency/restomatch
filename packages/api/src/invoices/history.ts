@@ -41,6 +41,7 @@ import {
   gapFactsOf,
   loadAreaSettings,
   provenReason,
+  runsAllBeforeVat,
   type AgorotByBasis,
   type DecisionRecord,
   type GapReason,
@@ -121,9 +122,12 @@ export const DECIDED_PERIODS = ['today', 'yesterday', 'week'] as const;
 export type DecidedPeriod = (typeof DECIDED_PERIODS)[number];
 
 /**
- * One decided gap for the approvals desk's "הוחלט היום": every key of an `approvals.myQueue`
- * row, with its types, so the desk draws the same evidence in grey from the same row model,
- * plus the decision. A decided row: `canAct` false; `claimable` and `claimAgorot` say what the
+ * One decided gap for the approvals desk's "הוחלט היום": the queue row's keys as of this
+ * contract (main's, DS3-04's invoiceDate, unitPriceBilled, lineTotal and unitPriceExpected,
+ * and INV-00's routing, since and claimBasis), with their types, so the desk draws the same
+ * evidence in grey, plus the decision. A key a later pull request adds to the queue row is
+ * added here as a contract addition; the desk types its grey evidence as the shared keys
+ * (`DecidedEvidenceKey` in apps/web/lib/invoices/types.ts), never as the whole queue row. A decided row: `canAct` false; `claimable` and `claimAgorot` say what the
  * decision put in the credit request (`credit`, `duplicate_held`), else false and 0;
  * `passedOn` null; `reason` the rule that first routed it (as `invoices.history`).
  */
@@ -186,7 +190,9 @@ export interface DecidedRow {
 
 /**
  * `approvals.decided`: every member's decisions of the period in this restaurant (`byYou` marks
- * the caller's), never the system's, newest first, with the head's totals from the server.
+ * the caller's), never the system's, newest first, with the head's totals from the server. A
+ * decision whose gap a re-match replaced without carrying it (its severity changed or its ₪
+ * grew) has no gap row left and is not listed. At most DECIDED_MAX_ROWS rows; `count` counts all.
  */
 export interface DecidedList {
   rows: DecidedRow[];
@@ -399,6 +405,7 @@ export async function loadInvoiceHistory(
   }
 
   const runOf = new Map(runs.map((r) => [r.id, r]));
+  const allExcl = await runsAllBeforeVat(db, rid, runs.map((r) => r.id));
   let carriedSeen = false;
   for (const g of gaps) {
     const run = runOf.get(g.matchRunId);
@@ -424,6 +431,7 @@ export async function loadInvoiceHistory(
         runTotal: run?.runTotal ?? null,
         invoiceTotal: inv.totalInclVat,
         runHasPo: run?.poId != null,
+        runAllExcl: allExcl.has(g.matchRunId),
       },
       settings,
     );
@@ -542,8 +550,7 @@ export async function loadDecided(
 ): Promise<DecidedList> {
   const rid = session.restaurantId;
   const f = opts.filters ?? {};
-  const empty: DecidedList = { rows: [], count: 0, amountAgorot: { excl: 0, incl: 0, vat: 0 } };
-  if (f.invoiceIds && f.invoiceIds.length === 0) return empty;
+  // An empty filter list filters nothing, as the desk's other reads treat it (approvals/awaiting.ts).
   const { timeZone } = await loadAreaSettings(db, rid);
   const { from, to } = periodBounds(opts.period, opts.now ?? new Date(), timeZone);
   const where = and(
@@ -616,20 +623,30 @@ export async function loadDecided(
     .where(where)
     .orderBy(desc(discrepancies.resolvedAt), desc(discrepancies.id))
     .limit(DECIDED_MAX_ROWS);
-  const [counted] = await db
-    .select({ n: sql<number>`count(*)::int` })
+  // The head (count and ₪) covers every decision of the period, beyond the rows' cap: one
+  // light read of the same set, and the decisions' records from it.
+  const all = await db
+    .select({
+      id: discrepancies.id,
+      invoiceId: matchRuns.invoiceId,
+      type: discrepancies.type,
+      status: discrepancies.resolutionStatus,
+      resolvedAt: discrepancies.resolvedAt,
+      resolvedBy: discrepancies.resolvedBy,
+      deltaAmount: discrepancies.deltaAmount,
+    })
     .from(discrepancies)
     .innerJoin(matchRuns, and(eq(matchRuns.id, discrepancies.matchRunId), eq(matchRuns.restaurantId, rid)))
     .leftJoin(invoices, and(eq(invoices.id, matchRuns.invoiceId), eq(invoices.restaurantId, rid)))
     .where(where);
 
-  const decided = rows
+  const decided = all
     .filter((r) => r.resolvedAt != null && r.invoiceId != null)
     .map((r) => ({
       id: r.id,
       invoiceId: r.invoiceId!,
       type: String(r.type),
-      status: String(r.resolutionStatus),
+      status: String(r.status),
       resolvedAt: r.resolvedAt!,
       resolvedBy: r.resolvedBy,
       deltaAmount: r.deltaAmount,
@@ -641,12 +658,12 @@ export async function loadDecided(
     rid,
     rows.map((r) => ({ ...r, type: String(r.type), severity: String(r.severity), resolutionStatus: String(r.resolutionStatus) })),
   );
-  const out: DecidedRow[] = [];
   const amountAgorot = { excl: 0, incl: 0, vat: 0 };
+  for (const d of records.values()) amountAgorot[d.basis] += d.amountAgorot;
+  const out: DecidedRow[] = [];
   for (const { resolvedAt: _at, resolvedBy: _by, ...r } of rows) {
     const decision = records.get(r.id);
     if (!decision) continue;
-    amountAgorot[decision.basis] += decision.amountAgorot;
     const claimed = (decision.result === 'credit' || decision.result === 'duplicate_held') && decision.amountAgorot > 0;
     // A PO line from another tenant is never joined (its PO join is tenant-scoped): no orphan facts.
     const po = r.poId ? r : { ...r, qtyOrdered: null, orderedUnit: null, unitPriceExpected: null, poRef: null, poDate: null };
@@ -664,5 +681,5 @@ export async function loadDecided(
       decision,
     });
   }
-  return { rows: out, count: Math.max(counted?.n ?? 0, out.length), amountAgorot };
+  return { rows: out, count: records.size, amountAgorot };
 }

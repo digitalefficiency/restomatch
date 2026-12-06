@@ -20,13 +20,17 @@ import { vatBasisOf, type VatBasis } from '../lib/claims';
 import type { WAIVE_REASON_CODES } from '../routers/approvals';
 import { canActOn } from '../lib/roles';
 import { localDateKeyInTz } from '../lib/time';
-import { discrepancyDecidableSql } from '../lifecycle/predicates';
+import { DISCREPANCY_CLAIMED, discrepancyDecidableSql } from '../lifecycle/predicates';
 import type { InvoiceState } from './state';
 
 /**
  * INV-00 · with whom an invoice's gap is, since when and why (`holding`), and what a person
  * decided last (`lastDecision`): ONE definition that every screen of the invoices area reads,
  * on `invoices.list` rows, `invoices.detail`, `invoices.holding` and the approvals queue row.
+ *
+ * Import rule: this module sits in the cycle routers/approvals.ts → here → approvals/awaiting.ts
+ * → routers/approvals.ts (the last edge is on main). No top-level statement here may use a
+ * value imported from approvals/** or routers/**: only functions read them, at call time.
  *
  * Reads only. The row set is the approvals queue's own (open or escalated, without the
  * engine's ₪0 QTY_SHORT twin: `routers/approvals.ts` myQueue), so every screen counts what the
@@ -112,16 +116,23 @@ export interface GapReason {
   /**
    * `medium` only: the restaurant's ₪ band before VAT today (cumulativeMediumAmountMin,
    * cumulativeLargeAmount), integer agorot, and only when running the rules again on the
-   * stored facts with today's thresholds returns `cumulative-medium` by its amount clause.
+   * stored facts with today's thresholds returns `cumulative-medium` by its amount clause, and
+   * every gap of the run is priced before VAT (so the words "לפני מע״מ" hold).
    */
   bandAgorot: { min: number; max: number } | null;
 }
 
-/** A gap that was passed on to the owner (`approvals.escalate`). */
+/**
+ * A gap that was passed on to the owner (`approvals.escalate`). Non-null exactly while the gap's
+ * `resolution_status` is 'escalated': a pass-on undone by `approvals.reopen` is none, although
+ * its append-only audit row stays. An escalated gap whose escalation row cannot be read (a
+ * re-match carries one only when it knows who passed it on) still gets a PassedOn, with
+ * `byRole`, `at` and `waitedDays` null and `carried` true.
+ */
 export interface PassedOn {
   /** The role that passed it on; null when the audit row does not record it. */
   byRole: GapRole | null;
-  /** When it was passed on; null when it was carried through a re-match (the time is not known). */
+  /** When it was passed on; null when the time is not known (carried through a re-match, or no readable row). */
   at: Date | null;
   /** Whole days, in the restaurant's zone, the gap had waited before it was passed on; null when carried. */
   waitedDays: number | null;
@@ -324,12 +335,36 @@ export interface ReasonFacts {
   invoiceTotal: string | null;
   /** The run has an order. */
   runHasPo: boolean;
+  /**
+   * Every gap of the run is priced before VAT (no duplicate, unordered arrival or VAT
+   * mismatch, whose ₪ are incl. VAT or VAT): only then is the run's cumulative ₪ "לפני מע״מ"
+   * as the medium band's approved words say.
+   */
+  runAllExcl: boolean;
+}
+
+/**
+ * The runs among `runIds` whose every gap row (also the ₪0 twin and what the engine closed:
+ * `total_discrepancy_amount` sums them all) is priced before VAT (`gapBasisOf`).
+ */
+export async function runsAllBeforeVat(db: Database, restaurantId: string, runIds: readonly string[]): Promise<Set<string>> {
+  const ids = [...new Set(runIds)];
+  const mixed = new Set<string>();
+  for (let at = 0; at < ids.length; at += 500) {
+    const rows = await db
+      .selectDistinct({ runId: discrepancies.matchRunId, type: discrepancies.type })
+      .from(discrepancies)
+      .where(and(eq(discrepancies.restaurantId, restaurantId), inArray(discrepancies.matchRunId, ids.slice(at, at + 500))));
+    for (const r of rows) if (gapBasisOf(String(r.type)) !== 'excl') mixed.add(r.runId);
+  }
+  return new Set(ids.filter((id) => !mixed.has(id)));
 }
 
 /** One open gap as the readers of this module see it. */
 export interface OpenGap extends ReasonFacts {
   id: string;
   invoiceId: string;
+  matchRunId: string;
   status: string;
   /** `requires_role` as stored (null = unrouted). */
   routing: UserRole | null;
@@ -358,6 +393,7 @@ export async function loadOpenGaps(
       .select({
         id: discrepancies.id,
         invoiceId: matchRuns.invoiceId,
+        matchRunId: discrepancies.matchRunId,
         type: discrepancies.type,
         severity: discrepancies.severity,
         status: discrepancies.resolutionStatus,
@@ -392,8 +428,14 @@ export async function loadOpenGaps(
         type: String(r.type),
         severity: String(r.severity),
         runHasPo: runPoId != null,
+        runAllExcl: true, // set below for the gaps whose band it can prove
       });
     }
+  }
+  const medium = out.filter((g) => g.ruleId === 'cumulative-medium');
+  if (medium.length) {
+    const allExcl = await runsAllBeforeVat(db, restaurantId, medium.map((g) => g.matchRunId));
+    for (const g of medium) g.runAllExcl = allExcl.has(g.matchRunId);
   }
   return out;
 }
@@ -662,8 +704,9 @@ function isBaselineGap(toleranceUsed: string | null): boolean {
  *    running the approval rules again cannot prove it.
  *  - `medium` (cumulative-medium): today's ₪ band, when running the engine's pure rules with
  *    today's thresholds on the stored facts (the run's cumulative ₪, the invoice total) returns
- *    `cumulative-medium` again AND the cumulative ₪ is inside the band (its amount clause):
- *    a gap the percentage band routed prints no ₪.
+ *    `cumulative-medium` again AND the cumulative ₪ is inside the band (its amount clause)
+ *    AND every gap of the run is priced before VAT: a gap the percentage band routed, or a
+ *    run whose total mixes in a duplicate's, an arrival's or a VAT mismatch's ₪, prints no ₪.
  * Every other kind carries no number.
  */
 export function provenReason(f: ReasonFacts, settings: AreaSettings): GapReason {
@@ -694,6 +737,7 @@ export function provenReason(f: ReasonFacts, settings: AreaSettings): GapReason 
       buildRules(settings.thresholds),
     );
     if (again.ruleId !== 'cumulative-medium') return base;
+    if (!f.runAllExcl) return base;
     const cumulative = agorotOf(total);
     const min = agorotOf(settings.thresholds.cumulativeMediumAmountMin);
     const max = agorotOf(settings.thresholds.cumulativeLargeAmount);
@@ -734,24 +778,41 @@ export async function loadPassOns(
   const escalated = gaps.filter((g) => g.status === 'escalated');
   const out = new Map<string, PassOnFact>();
   if (escalated.length === 0) return out;
-  const rows: Array<{ entityId: string | null; at: Date; after: unknown; userId: string | null }> = [];
+  const trail: Array<{ id: string; action: string; entityId: string | null; at: Date; before: unknown; after: unknown; userId: string | null }> = [];
   for (let at = 0; at < escalated.length; at += 500) {
     const chunk = escalated.slice(at, at + 500).map((g) => g.id);
-    rows.push(
+    trail.push(
       ...(await db
-        .select({ entityId: auditLog.entityId, at: auditLog.at, after: auditLog.after, userId: auditLog.userId })
+        .select({
+          id: auditLog.id,
+          action: auditLog.action,
+          entityId: auditLog.entityId,
+          at: auditLog.at,
+          before: auditLog.before,
+          after: auditLog.after,
+          userId: auditLog.userId,
+        })
         .from(auditLog)
         .where(
           and(
             eq(auditLog.restaurantId, restaurantId),
             eq(auditLog.entityType, 'discrepancy'),
-            eq(auditLog.action, 'discrepancy.escalated'),
+            inArray(auditLog.action, ['discrepancy.escalated', 'discrepancy.reopened']),
             inArray(auditLog.entityId, chunk),
           ),
         )
         .orderBy(desc(auditLog.at), desc(auditLog.id))),
     );
   }
+  // A pass-on taken back (`approvals.reopen` writes `before.undoes` = the escalation's audit id)
+  // is none: its append-only row stays, so it is skipped here.
+  const undone = new Set(
+    trail
+      .filter((r) => r.action === 'discrepancy.reopened')
+      .map((r) => (r.before as { undoes?: unknown } | null)?.undoes)
+      .filter((v): v is string => typeof v === 'string'),
+  );
+  const rows = trail.filter((r) => r.action === 'discrepancy.escalated' && !undone.has(r.id));
   const byGap = new Map<string, typeof rows>();
   for (const r of rows) {
     if (!r.entityId) continue;
@@ -929,6 +990,7 @@ export async function gapFactsOf(
       .where(and(eq(matchRuns.restaurantId, restaurantId), inArray(matchRuns.id, runIds.slice(at, at + 500))));
     for (const r of found) runs.set(r.id, { runTotal: r.runTotal, invoiceTotal: r.invoiceTotal, runHasPo: r.poId != null });
   }
+  const allExcl = await runsAllBeforeVat(db, restaurantId, runIds);
   const passOns = await loadPassOns(
     db,
     restaurantId,
@@ -942,7 +1004,13 @@ export async function gapFactsOf(
       if (!row) return reasonOfRule(r.ruleId, r.type);
       const run = runs.get(row.matchRunId);
       return provenReason(
-        { ...row, runTotal: run?.runTotal ?? null, invoiceTotal: run?.invoiceTotal ?? null, runHasPo: run?.runHasPo ?? false },
+        {
+          ...row,
+          runTotal: run?.runTotal ?? null,
+          invoiceTotal: run?.invoiceTotal ?? null,
+          runHasPo: run?.runHasPo ?? false,
+          runAllExcl: allExcl.has(row.matchRunId),
+        },
         settings,
       );
     },
@@ -954,8 +1022,11 @@ export async function gapFactsOf(
 // A person's decisions: `lastDecision`, a finding's `decision`, `approvals.decided`, history.
 // ───────────────────────────────────────────────────────────────────────────────
 
-/** The statuses a decided gap can carry (`resolved` only in seeded data). */
-export const DECIDED_STATUSES = ['accepted', 'rejected', 'resolved'] as const;
+/**
+ * The statuses a decided gap can carry: the lifecycle's decided-as-claim set (`accepted`, and
+ * `resolved`, which only seeded data holds) and the waive (`rejected`).
+ */
+export const DECIDED_STATUSES = [...DISCREPANCY_CLAIMED, 'rejected'] as const;
 
 /**
  * Pure: a person decided this gap. `approvals.decide()` stamps `resolved_at` (and an undo clears
@@ -1099,7 +1170,10 @@ export function decisionRecordOf(gap: DecidedGap, audit: DecisionAudit | undefin
       : reasonCode === 'reviewed'
         ? 'reviewed'
         : 'as_billed';
-  const typed = !accepted && a && typeof a.after.reason === 'string' && (reasonCode === 'other' || reasonCode == null) ? a.after.reason.trim() : '';
+  const said = !accepted && a && typeof a.after.reason === 'string' && (reasonCode === 'other' || reasonCode == null) ? a.after.reason.trim() : '';
+  // approvals.decideMany stores the code itself as `reason` when nothing was typed
+  // (routers/approvals.ts: `input.reason ?? input.reasonCode`): that is not a person's words.
+  const typed = said !== '' && said !== reasonCode ? said : '';
   const recorded = a && typeof a.after.amountAgorot === 'number' && Number.isFinite(a.after.amountAgorot) ? Math.round(a.after.amountAgorot) : null;
   return {
     gapId: gap.id,

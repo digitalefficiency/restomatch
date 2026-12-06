@@ -627,6 +627,8 @@ export const invoicesRouter = router({
         // the ₪0 twin): the role it waits for, its rule and since when. A decided one: the
         // decision. All null without money.view (the receiver reads this procedure).
         routing: (gapFacts && isQueueRow(f) ? gapRoleOf(f.requiresRole) : null) as GapRole | null,
+        /** The gap has a routed role (`requires_role` set); false for one `routing` reads as the manager's. */
+        routed: (gapFacts && isQueueRow(f) ? f.requiresRole != null : null) as boolean | null,
         reason: (gapFacts && isQueueRow(f) ? gapFacts.reasonOf(f) : null) as GapReason | null,
         since: (gapFacts && isQueueRow(f) ? (gapFacts.passedOnOf(f.id)?.at ?? f.createdAt) : null) as Date | null,
         passedOn: (gapFacts && isQueueRow(f) ? gapFacts.passedOnOf(f.id) : null) as PassedOn | null,
@@ -724,7 +726,8 @@ export const invoicesRouter = router({
       /** The last decision a person took on one of its gaps (as on the list row); null when none. */
       lastDecision: (money ? ((await lastDecisionsFor(ctx.db, ctx.session, [inv.id])).get(inv.id) ?? null) : null) as DecisionRecord | null,
       /** The rows the approvals desk shows for this invoice (`openCount` also counts the ₪0 twin and keeps its value). */
-      queueOpenCount: (money ? findings.filter(isQueueRow).length : null) as number | null,
+      // The same definition as `holding.openCount` (the desk's rows on every run of the invoice).
+      queueOpenCount: (money ? (holding?.openCount ?? 0) : null) as number | null,
       /** Held, payable, paid or being read, in the pay run's terms, with the reasons. */
       payment: (state && facts
         ? paymentOf(state, facts, ctx.session.role, missingVatAgorot == null ? null : missingVatAgorot / 100)
@@ -742,9 +745,9 @@ export const invoicesRouter = router({
       orderSentAt: (money ? (run?.poOrderDate ?? null) : null) as Date | null,
       /**
        * The restaurant's IANA zone (`restaurants.timezone`): the calendar every wait and "today"
-       * of this screen is counted on. Not money: every reader gets it.
+       * of this screen is counted on. Null without money.view, like every INV-00 field.
        */
-      timeZone: await areaTimeZone(ctx.db, rid),
+      timeZone: (money ? await areaTimeZone(ctx.db, rid) : null) as string | null,
     };
   }),
   /**
