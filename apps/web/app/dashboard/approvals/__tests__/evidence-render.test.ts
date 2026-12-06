@@ -8,7 +8,8 @@ import { I18nProvider } from '@/lib/i18n/client';
 import { BILLED_OVER_RECEIVED } from '../desk-facts';
 import { EvidencePanel, blockText, type EvidencePanelProps } from '../evidence';
 import { DecisionBar, type DecisionBarProps, type DecisionBlockText } from '../decision-bar';
-import { NowProvider } from '../queue';
+import { NowProvider, QueueRow } from '../queue';
+import { gapLine } from '@/lib/invoices/words';
 import type { DeskController, GapDocument, PaperLine, QueueItem, QueueSummary } from '../desk-types';
 import { stripTags } from '@/test/stripTags';
 
@@ -609,9 +610,29 @@ describe('the evidence top line and body', () => {
   it('INV-04 slice 4: the owner on another role\'s gap reads "גם אתם רשאים להחליט" under the title; the manager does not', () => {
     const managerGap = row({ ...BASE, requiredRole: 'manager', waitingOn: 'manager', routing: 'manager' });
     expect(text(byTestId(panel(ctl(managerGap)), 'desk-who-also'))).toBe('גם אתם רשאים להחליט');
-    expect(byTestId(panel(ctl(managerGap), { viewerRole: 'manager' }), 'desk-who')).toBe('');
+    expect(byTestId(panel(ctl(managerGap), { viewerRole: 'manager' }), 'desk-who-also')).toBe('');
     const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner' });
-    expect(byTestId(panel(ctl(ownerGap)), 'desk-who')).toBe('');
+    expect(byTestId(panel(ctl(ownerGap)), 'desk-who-also')).toBe('');
+  });
+
+  it('INV-04 slice 5: the who line is INV-00\'s gapLine (with whom, since when, why) on the restaurant\'s calendar', () => {
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner' });
+    const line = (r: QueueItem, viewer: 'owner' | 'manager', mine: boolean) =>
+      text(
+        gapLine(
+          { role: r.waitingOn === 'manager' ? 'manager' : r.waitingOn === 'bookkeeper' ? 'bookkeeper' : 'owner', mine, since: r.createdAt, reason: r.reason, passedOn: r.passedOn },
+          new Date(NOW),
+          'he',
+          'Asia/Jerusalem',
+        ),
+      );
+    expect(text(byTestId(panel(ctl(ownerGap)), 'desk-who-line'))).toBe(line(ownerGap, 'owner', true));
+    expect(text(byTestId(panel(ctl(ownerGap)), 'desk-who-line'))).toBe('אצלכם יומיים.');
+    const managerGap = row({ ...BASE, requiredRole: 'manager', waitingOn: 'manager', routing: 'manager' });
+    expect(text(byTestId(panel(ctl(managerGap)), 'desk-who-line'))).toBe('אצל הניהול יומיים.');
+    expect(text(byTestId(panel(ctl(managerGap), { viewerRole: 'manager' }), 'desk-who-line'))).toBe('אצלכם יומיים.');
+    // A decided gap has no who line.
+    expect(byTestId(panel(ctl(ownerGap, { currentState: 'elsewhere', elsewhereText: 'x' })), 'desk-who')).toBe('');
   });
 
   it('no current gap while the next page loads: the evidence shape, never "הכול מטופל"', () => {
@@ -955,5 +976,42 @@ describe('approve the whole invoice (§5.8)', () => {
     const over = text(byTestId(panel(group([a, row({ id: 'g-d', claimAgorot: 15000 })])), 'group-why'));
     expect(over).toBe('מעל 200.00 ₪ לחשבונית: החליטו על כל פער לבד');
     expect(byTestId(panel(ctl(a)), 'desk-group')).toBe('');
+  });
+});
+
+// ── INV-04 slice 5 · the row: the days it has waited, and why ─────────────────────────────────────────────────────
+describe('INV-04 slice 5 · a queue row: its days and its why line', () => {
+  const rowHtml = (r: QueueItem, locale: 'he' | 'en' = 'he') =>
+    renderToStaticMarkup(
+      h(
+        I18nProvider,
+        { locale },
+        h(
+          NowProvider,
+          { value: NOW },
+          h(QueueRow, { v: { row: r, state: 'open', result: null, current: false, checked: false, roving: false }, c: ctl(r), selectable: true }),
+        ),
+      ),
+    );
+  const blocking = row({
+    ...BASE,
+    type: 'QTY_OVER',
+    severity: 'block',
+    reason: { ruleId: 'severity-block', kind: 'billed_over_received', blockPricePercent: null, bandAgorot: null },
+  });
+
+  it('the meta is the days since the gap waits where it is, on the restaurant\'s calendar ("יומיים"), never the due date', () => {
+    const html = rowHtml(BASE);
+    expect(text(byTestId(html, 'card-evidence'))).toContain('יומיים');
+    expect(text(byTestId(html, 'card-evidence'))).not.toContain('לתשלום עד');
+  });
+
+  it('the why line: INV-00\'s phrase with a full stop for a rule the owner read; none for the others; English starts upper-case', () => {
+    expect(text(byTestId(rowHtml(blocking), 'row-why'))).toBe('חיוב על יותר ממה שהתקבל חוסם תשלום.');
+    expect(byTestId(rowHtml(BASE), 'row-why')).toBe('');
+    expect(text(byTestId(rowHtml(blocking, 'en'), 'row-why'))).toMatch(/^[A-Z][^.]*\.$/);
+    // After the sub line: DS3-04's `span:nth-child(2) > span:nth-child(2)` still reads the sub line.
+    const cell = byTestId(rowHtml(blocking), 'card-evidence');
+    expect(cell.indexOf('data-testid="row-why"')).toBeGreaterThan(cell.indexOf('text-row-sub'));
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Users } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
@@ -16,7 +16,8 @@ import { formatDay } from '@/lib/components/money/format';
 import { MatchTable, type MatchCellView } from '@/lib/components/desk/MatchTable';
 import { CalcCard, FactCard } from './calc-line';
 import { blockText } from './gap-decision/words';
-import { mayDecideTooText } from '@/lib/invoices/words';
+import { gapLine, gapOfQueueRow, mayDecideTooText, waitDays, waitText } from '@/lib/invoices/words';
+import { gapRoleOf } from './desk-groups';
 import { GapClaimNote } from './gap-decision/views';
 import { DecisionBar, GroupApprove, claimNoteShown } from './decision-bar';
 import {
@@ -36,7 +37,7 @@ import { DeskEmpty } from './empty';
 import { HistoryDisclosure } from './history';
 import { useRenderNow } from './queue';
 import { Template } from './rich-message';
-import { ageDays, ageLabel, discrepancyLabel, displayName, resolutionLabel, severityLabel } from './vocab';
+import { discrepancyLabel, displayName, resolutionLabel, severityLabel } from './vocab';
 
 type T = Translator<typeof approvalsHe>;
 type Locale = 'he' | 'en';
@@ -146,7 +147,7 @@ export function EvidencePanel({
             className={cn(BODY[mode], '[container-type:inline-size]', MOTION[c.motion ?? 'none'])}
           >
             <EvidenceTitle g={g} />
-            <WhoLine g={g} viewerRole={viewerRole} />
+            <WhoLine g={g} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
             <Proof g={g} doc={doc} mode={mode} compact={compact} />
             <ClaimNote g={g} />
             <div data-pane="document">
@@ -219,9 +220,14 @@ export function EvidenceTop({ c, mode }: { c: DeskController; mode: DeskMode }) 
   ) : (
     <StatusChip tone="neutral" icon={<StatusDot tone="neutral" size="sm" />} label={t('desk.pill.info')} />
   );
-  // Days from the render's ONE clock (NowCtx, #418): server HTML and hydration agree.
-  const age = ageLabel(t, ageDays(g.createdAt, today));
-  const waiting = age ? t('card.waiting', { age }) : t('card.waitingToday');
+  // Days from the render's ONE clock (NowCtx, #418) on the restaurant's calendar, since the gap waits where it is
+  // (INV-04: INV-00's `since`, the same days as the row and the who line).
+  const since = new Date(g.since);
+  const now = today ?? new Date();
+  const waiting =
+    waitDays(since, now, c.summary.timeZone) === 0
+      ? t('card.waitingToday')
+      : t('card.waiting', { age: waitText(since, now, locale, c.summary.timeZone) });
   const position = !open
     ? t('desk.nav.decided')
     : c.position
@@ -284,19 +290,38 @@ export function EvidenceTop({ c, mode }: { c: DeskController; mode: DeskMode }) 
 
 /** The gap's type as the panel's heading (focus target of Enter / O, never on mount), then item, supplier, invoice. */
 /**
- * INV-04 · the who line under the title (SPEC §2.2, §5.3): with whom the gap is (slice 5 fills the line) and, for the
- * owner on another role's gap, "גם אתם רשאים להחליט" (slice 4; INV-00's words). Not in the bar: the bar's golden
- * markup stays as it is.
+ * INV-04 · the who line under the title (SPEC §2.2, §5.3), for an open gap: with whom it is, since when, and why
+ * ("אצל הניהול · 3 ימים · כי …", INV-00's `gapLine` on the restaurant's calendar and the render's one clock), and for
+ * the owner on another role's gap "גם אתם רשאים להחליט". Not in the bar: the bar's golden markup stays as it is.
  */
-function WhoLine({ g, viewerRole }: { g: QueueItem; viewerRole: string | null }) {
+function WhoLine({
+  g,
+  viewerRole,
+  open,
+  timeZone,
+}: {
+  g: QueueItem;
+  viewerRole: string | null;
+  open: boolean;
+  timeZone: string;
+}) {
   const locale = useLocale();
+  const today = useRenderNow();
+  if (!open) return null;
+  const viewer = gapRoleOf(viewerRole);
+  // "אצלכם" only for the viewer's own routing; a viewer who decides no gap owns none.
+  const input = { ...gapOfQueueRow(g, viewer ?? 'owner'), mine: viewer != null && g.waitingOn === viewer };
+  const line = gapLine(input, today ?? new Date(), locale, timeZone);
   const also = viewerRole === 'owner' && g.waitingOn !== 'owner' && g.canAct !== false;
-  if (!also) return null;
   return (
-    <p data-testid="desk-who" className="mt-1 flex flex-wrap items-baseline gap-x-2 text-body-sm text-fg-secondary">
-      <span data-testid="desk-who-also" className="text-fg-tertiary">
-        {mayDecideTooText(locale)}
-      </span>
+    <p data-testid="desk-who" className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-sm text-fg-secondary">
+      <Users className="h-4 w-4 shrink-0 text-fg-tertiary" aria-hidden="true" />
+      <span data-testid="desk-who-line">{line}</span>
+      {also ? (
+        <span data-testid="desk-who-also" className="text-fg-tertiary">
+          {mayDecideTooText(locale)}
+        </span>
+      ) : null}
     </p>
   );
 }

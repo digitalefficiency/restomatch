@@ -293,8 +293,14 @@ for (const locale of ['he', 'en'] as const) {
     await expect(page.getByTestId('approval-row').first()).toBeVisible();
     // The head comes from approvals.queueSummary (whole queue, not the page).
     const res = await page.request.get(`/api/trpc/approvals.queueSummary?input=${encodeURIComponent(JSON.stringify({ json: {} }))}`);
-    const summary = ((await res.json()) as { result: { data: { json: { count: number } } } }).result.data.json;
-    await expect(page.getByTestId('summary-count')).toHaveText(String(summary.count));
+    const summary = (
+      (await res.json()) as { result: { data: { json: { count: number; byRouting: { mine: boolean; count: number }[] } } } }
+    ).result.data.json;
+    // INV-04 slice 5: the head counts the gaps routed to the viewer (the own routing in byRouting); the server's
+    // "you may decide" count stays on the line as data-count.
+    const mine = summary.byRouting.find((e) => e.mine)?.count ?? 0;
+    await expect(page.getByTestId('summary-count')).toHaveText(String(mine));
+    await expect(page.getByTestId('approvals-summary-line')).toHaveAttribute('data-count', String(summary.count));
     // No row menu (DS3-04): escalation is the bar's quiet action, and the owner never escalates.
     await expect(page.getByTestId('decide-escalate')).toHaveCount(0);
     expect(await axeSerious(page)).toEqual([]);

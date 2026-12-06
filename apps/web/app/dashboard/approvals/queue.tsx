@@ -18,7 +18,17 @@ import { formatNumber } from '@/lib/i18n/format';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import type { Translator } from '@/lib/i18n/translate';
-import { mayDecideTooText, openAmountText, readOnlyText, roleWord, withWhom } from '@/lib/invoices/words';
+import {
+  amountText,
+  countInvoicesText,
+  mayDecideTooText,
+  openAmountText,
+  readOnlyText,
+  reasonText,
+  roleWord,
+  waitText,
+  withWhom,
+} from '@/lib/invoices/words';
 import { IconButton } from '@/lib/components/Button';
 import { Kbd } from '@/lib/components/Kbd';
 import { LoadMore } from '@/lib/components/LoadMore';
@@ -26,14 +36,13 @@ import { cn } from '@/lib/components/cn';
 import { UndoToast } from '@/lib/components/desk/UndoToast';
 import { StatusDot } from '@/lib/components/feedback/StatusChip';
 import { Money } from '@/lib/components/money/Money';
-import { daysUntil, formatDay } from '@/lib/components/money/format';
 import { BatchBar } from '@/lib/components/table/BatchBar';
-import { batchBasisBlock, deltaAgorot, headParts, tierOf, type HeadParts } from './desk-facts';
-import { rowSub, rowTitle } from './desk-text';
+import { batchBasisBlock, deltaAgorot, tierOf } from './desk-facts';
+import { serverOpenTotal } from './desk-groups';
+import { rowSub, rowTitle, sentenceCase } from './desk-text';
 import type { DeskController, DeskGroupView, DeskMode, How, QueueItem, QueueRowView } from './desk-types';
 import { Template } from './rich-message';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
-import { ageDays, ageLabel } from './vocab';
 
 type T = Translator<typeof approvalsHe>;
 
@@ -214,104 +223,73 @@ export function QueueHead({ c, mode }: { c: DeskController; mode: DeskMode }) {
   const t = useT(approvals);
   const locale = useLocale();
   const summary = c.summary;
-  const parts = headParts(summary);
-  const count = parts.kind === 'some' ? parts.count : 0;
-  const blockers = parts.kind === 'some' ? parts.blockers : 0;
+  // INV-04 slice 5 (SPEC §5.2): line 1 is what is with the viewer (the own routing's count and open ₪ from
+  // `byRouting`, never a sum of the loaded rows); line 2 the invoices with an open gap. The server's "you may decide"
+  // figures stay on line 1 as data (`data-count`, `data-blockers`, `data-claimable-agorot`: demo-path and W1-05 read
+  // them), never printed: the head prints no ₪ that is not with the viewer.
+  const own = summary.byRouting.find((e) => e.mine);
+  const open = serverOpenTotal(summary);
+  const ownCount = own?.count ?? 0;
+  const amount = own && ownCount > 0 ? openAmountText(own.openAgorot, locale) : null;
+  const gaps =
+    own && ownCount > 0 ? (
+      <b className="font-medium text-fg">
+        <Template
+          text={t('desk.head.gaps', { count: ownCount })}
+          values={{
+            n: (
+              <bdi data-testid="summary-count" className="num">
+                {formatNumber(ownCount, locale)}
+              </bdi>
+            ),
+          }}
+        />
+      </b>
+    ) : null;
+  const invoices = summary.invoices;
   return (
     <div data-testid="approvals-summary" className={HEAD[mode]}>
       <p
         data-testid="approvals-summary-line"
-        data-count={count}
-        data-blockers={blockers}
+        data-count={Math.max(0, Math.trunc(summary.count))}
+        data-blockers={Math.max(0, Math.trunc(summary.blockers))}
         data-claimable-agorot={Math.round(summary.claimableIls * 100)}
+        data-mine-count={ownCount}
         className="text-body-sm text-fg-secondary"
       >
-        {parts.kind === 'empty' ? (
-          t('desk.head.empty')
-        ) : (
+        {own && ownCount > 0 ? (
           <Template
-            text={t(parts.clause === 'none' ? 'desk.head.sentence' : 'desk.head.sentenceBlock')}
+            text={t(amount ? 'desk.head.mine' : 'desk.head.mineNoSum')}
             values={{
-              gaps: (
-                <b className="font-medium text-fg">
-                  <Template
-                    text={t('desk.head.gaps', { count })}
-                    values={{
-                      n: (
-                        <bdi data-testid="summary-count" className="num">
-                          {formatNumber(count, locale)}
-                        </bdi>
-                      ),
-                    }}
-                  />
+              gaps,
+              who: withWhom({ role: own.role, mine: true }, locale),
+              // One text node: the basis words with their amounts.
+              amount: amount ? (
+                <b data-testid="summary-mine-amount" className="font-medium text-fg">
+                  {amount}
                 </b>
-              ),
-              sum:
-                parts.claimableIls > 0 ? (
-                  <Template
-                    text={t('desk.head.sum')}
-                    values={{
-                      // Not split: one text node (W1-05:312 parses its innerText).
-                      amount: (
-                        <b className="font-medium text-fg" data-testid="summary-claimable">
-                          <Money value={parts.claimableIls} context="line" />
-                        </b>
-                      ),
-                    }}
-                  />
-                ) : (
-                  t('desk.head.noSum')
-                ),
-              blockers: blockersClause(t, locale, parts),
+              ) : null,
             }}
           />
+        ) : open > 0 ? (
+          t('desk.head.noneMine')
+        ) : (
+          t('desk.head.empty')
         )}
       </p>
-      {summary.duplicateIls > 0 ? (
-        <p data-testid="desk-dup-line" className="mt-1 text-caption text-fg-tertiary">
+      {invoices.count > 0 ? (
+        <p data-testid="approvals-summary-invoices" data-count={invoices.count} className="mt-1 text-caption text-fg-tertiary">
           <Template
-            text={t('desk.head.duplicates')}
-            values={{ amount: <Money value={summary.duplicateIls} context="line" /> }}
+            text={t('desk.head.invoices')}
+            values={{
+              invoices: countInvoicesText(invoices.count, locale),
+              amount: <b className="font-medium text-fg-secondary">{amountText(invoices.totalInclVatAgorot, 'incl', locale)}</b>,
+            }}
           />
-        </p>
-      ) : null}
-      {summary.vatIls > 0 ? (
-        <p data-testid="desk-vat-line" className="mt-0.5 text-caption text-fg-tertiary">
-          <Template text={t('desk.head.vat')} values={{ amount: <Money value={summary.vatIls} context="line" /> }} />
         </p>
       ) : null}
     </div>
   );
-}
-
-/** The head's blockers clause: one | both | all are words; some carries the count (`summary-blockers`). */
-function blockersClause(t: T, locale: Locale, parts: HeadParts): React.ReactNode {
-  if (parts.kind !== 'some') return null;
-  switch (parts.clause) {
-    case 'one':
-      return t('desk.head.blockOne');
-    case 'both':
-      return t('desk.head.blockBoth');
-    case 'all':
-      return t('desk.head.blockAll');
-    case 'some':
-      return (
-        <Template
-          text={t('desk.head.blockSome', { count: parts.blockers })}
-          values={{
-            n: (
-              <b className="font-medium text-fg">
-                <bdi data-testid="summary-blockers" className="num">
-                  {formatNumber(parts.blockers, locale)}
-                </bdi>
-              </b>
-            ),
-          }}
-        />
-      );
-    default:
-      return null;
-  }
 }
 
 /* ───────────────────────────── groups and rows ───────────────────────────── */
@@ -385,14 +363,18 @@ export function GroupSection({ g, c, selectable }: { g: DeskGroupView; c: DeskCo
  * how long it has waited. Plain tertiary text: no second T2 mark per row (no DeadlineChip). Days count from the
  * render's one clock (#418).
  */
-function dueLineOf(t: T, locale: Locale, row: QueueItem, today: Date | undefined): string {
-  const due = row.invoiceDueDate ? new Date(row.invoiceDueDate) : null;
-  if (due && !Number.isNaN(due.getTime())) {
-    const date = formatDay(due, locale);
-    return daysUntil(due, today) >= 0 ? t('card.due', { date }) : t('desk.row.late', { date });
-  }
-  const age = ageLabel(t, ageDays(row.createdAt, today));
-  return age ? t('card.waiting', { age }) : t('card.waitingToday');
+/** How long the gap has waited where it is (SPEC §5.2, §8.13): "מהיום", "יום אחד", "3 ימים", from `since` on the
+ *  restaurant's calendar and the render's one clock (server HTML and hydration agree, #418). */
+function waitLineOf(locale: Locale, row: QueueItem, today: Date | undefined, timeZone: string): string {
+  return waitText(new Date(row.since), today ?? new Date(), locale, timeZone);
+}
+
+/** Why the gap is with its role (SPEC §2.2): INV-00's phrase as a line of its own, or null when the owner has not read
+ *  one for its rule (no line then). English starts upper-case: the phrases are written to follow "because". */
+function whyLineOf(t: T, locale: Locale, row: QueueItem): string | null {
+  const reason = reasonText({ reason: row.reason, passedOn: row.passedOn }, locale);
+  if (!reason) return null;
+  return t('desk.row.why', { reason: locale === 'en' ? sentenceCase(reason) : reason });
 }
 
 /**
@@ -418,6 +400,7 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
 
   const title = rowTitle(t, locale, row);
   const sub = rowSub(t, locale, row);
+  const why = open ? whyLineOf(t, locale, row) : null;
   const tier = tierOf(row);
   const dotTone = open && tier === 'block' ? 'leak' : open && tier === 'warn' ? 'warn' : 'neutral';
   // R6: a block row and a VAT gap never join a batch (the server would still accept the VAT gap).
@@ -478,6 +461,11 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
             {title}
           </span>
           <span className={cn('block truncate text-row-sub', open ? 'text-fg-secondary' : 'text-fg-tertiary')}>{sub}</span>
+          {why ? (
+            <span data-testid="row-why" className="block truncate text-row-sub text-fg-tertiary">
+              {why}
+            </span>
+          ) : null}
         </span>
         {/* The column's own line metrics are the row title's: an inline-block in a block takes the inherited
             16/24 strut otherwise, and the column would outgrow title + sub-line (53 / 43 px rows, R17/P14). */}
@@ -495,7 +483,7 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
           {/* .num: the dates of the due lines stand in a column (§11.1). font-normal: not the title's weight. */}
           <span className="num block whitespace-nowrap text-caption font-normal text-fg-tertiary">
             {open ? (
-              dueLineOf(t, locale, row, today)
+              waitLineOf(locale, row, today, c.summary.timeZone)
             ) : (
               <b className={cn('font-medium text-fg-secondary', c.motion === 'next' && RESULT_MOTION)}>{v.result}</b>
             )}

@@ -750,7 +750,7 @@ test.describe('7 · the empty state', () => {
     await page.waitForTimeout(400); // past the double-activation guard
     await sent(page, () => page.keyboard.press('Digit1'));
     const head = page.getByTestId('approvals-summary-line');
-    await expect(head).toHaveText('אין פערים פתוחים');
+    await expect(head).toHaveText('אין פערים פתוחים.'); // INV-04 slice 5: the head's sentences end with a full stop
     await expect(head).toHaveAttribute('data-count', '0');
     const empty = page.getByTestId('approvals-empty');
     // INV-04 (SPEC §5.5): a filtered view never says "הכול מטופל" (gaps may be open outside the filter); one invoice
@@ -916,9 +916,8 @@ test('10 · English: the head sentence, the names, ltr, an unmirrored glyph, a c
   await setCookies(context, 'en');
   const calls = recordTrpc(page);
   await open(page, `/dashboard/approvals?invoice=${fx.inv.A}`);
-  expect(plain(await page.getByTestId('approvals-summary-line').innerText())).toBe(
-    '2 gaps worth ₪271.50 before VAT, both block payment',
-  );
+  // INV-04 slice 5 (SPEC §5.2): line 1 is what is with the viewer, its open ₪ on its basis.
+  expect(plain(await page.getByTestId('approvals-summary-line').innerText())).toBe('2 gaps with you, ₪271.50 before VAT.');
   await expect(page.getByTestId('decide-approve')).toHaveAccessibleName(/^Request .+ credit$/);
   await expect(page.getByTestId('decide-reject')).toHaveAccessibleName('Pay as billed');
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');

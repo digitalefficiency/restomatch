@@ -13,7 +13,6 @@ import {
   deltaAgorot,
   effectOf,
   evidenceKindOf,
-  headParts,
   mulAgorot,
   P90_PREFIX,
   priceBasisOf,
@@ -486,30 +485,7 @@ describe('tiers', () => {
 });
 
 // ── 3 ──────────────────────────────────────────────────────────────────────────────────────────
-describe('headParts (from the summary, never from loaded rows)', () => {
-  const parts = (count: number, blockers: number, claimableIls = 296) => headParts({ count, blockers, claimableIls });
-
-  it('every clause', () => {
-    expect(parts(0, 0)).toEqual({ kind: 'empty' });
-    expect(parts(0, 3)).toEqual({ kind: 'empty' });
-    expect(parts(4, 0)).toEqual({ kind: 'some', count: 4, blockers: 0, claimableIls: 296, clause: 'none' });
-    expect(parts(1, 1)).toEqual({ kind: 'some', count: 1, blockers: 1, claimableIls: 296, clause: 'one' });
-    expect(parts(2, 2)).toMatchObject({ clause: 'both', blockers: 2 });
-    expect(parts(3, 3)).toMatchObject({ clause: 'all', blockers: 3 });
-    expect(parts(7, 7)).toMatchObject({ clause: 'all' });
-    expect(parts(4, 1)).toMatchObject({ clause: 'some', blockers: 1 });
-    expect(parts(2, 1)).toMatchObject({ clause: 'some', blockers: 1 });
-    expect(parts(4, 2)).toMatchObject({ clause: 'some', blockers: 2 }); // the demo: 4 gaps, 2 of them block
-    expect(parts(4, 3)).toMatchObject({ clause: 'some', blockers: 3 });
-    expect(parts(1, 0, 0)).toEqual({ kind: 'some', count: 1, blockers: 0, claimableIls: 0, clause: 'none' });
-  });
-
-  it('blockers above the count clamp to it', () => {
-    expect(parts(2, 5)).toMatchObject({ clause: 'both', blockers: 2 });
-    expect(parts(1, 3)).toMatchObject({ clause: 'one', blockers: 1 });
-    expect(parts(5, 9)).toMatchObject({ clause: 'all', blockers: 5 });
-  });
-});
+// headParts went with the old head sentence (INV-04 slice 5: the head reads byRouting; desk-text headLines).
 
 // ── 4 ──────────────────────────────────────────────────────────────────────────────────────────
 describe('tableOf (§2.1.1: every value from the row)', () => {

@@ -3,7 +3,7 @@ import { createTranslator, stripIsolates } from '@/lib/i18n/translate';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { formatIls } from '@/lib/money';
 import { countWords } from '@/lib/copy/words';
-import { costOf, headParts, type CostForm } from '../desk-facts';
+import { costOf, type CostForm } from '../desk-facts';
 import {
   announceDecided,
   announceDecidedNoNext,
@@ -11,17 +11,19 @@ import {
   batchToastText,
   costText,
   decisionAmount,
-  headPlainText,
+  headLines,
   ilsText,
   itemName,
   nextLineText,
   qtyText,
   rowSub,
   rowTitle,
+  sentenceCase,
   toastText,
   unitText,
 } from '../desk-text';
-import type { QueueItem } from '../desk-types';
+import type { QueueItem, QueueSummary } from '../desk-types';
+import { amountText, countInvoicesText, openAmountText } from '@/lib/invoices/words';
 
 /**
  * DS3-04 spec §2.8 / §7.1 (S3): the desk's strings from facts. Every ₪ is formatIls with the viewer's locale and two
@@ -115,55 +117,58 @@ describe('basisText (R7)', () => {
   });
 });
 
-describe('headPlainText: the queue head sentence, every clause', () => {
-  it('demo: 4 gaps, 2 blocking, ₪296 → the exact Hebrew sentence', () => {
-    const parts = headParts({ count: 4, blockers: 2, claimableIls: 296 });
-    expect(stripIsolates(headPlainText(he, 'he', parts))).toBe(`4 פערים על ${ilsHe(296)} לפני מע״מ, 2 מהם חוסמים תשלום`);
-    expect(stripIsolates(headPlainText(en, 'en', parts))).toBe('4 gaps worth ₪296.00 before VAT, 2 of them block payment');
+describe('INV-04 slice 5 · headLines: what is with the viewer, then the open invoices (SPEC §5.2)', () => {
+  type Entry = QueueSummary['byRouting'][number];
+  const entry = (role: Entry['role'], count: number, excl: number, incl = 0, mine = false): Entry => ({
+    role,
+    count,
+    unroutedCount: 0,
+    openAgorot: { excl, incl, vat: 0 },
+    mine,
+    canAct: true,
   });
-  it('empty → "אין פערים פתוחים"', () => {
-    const parts = headParts({ count: 0, blockers: 0, claimableIls: 0 });
-    expect(headPlainText(he, 'he', parts)).toBe('אין פערים פתוחים');
-    expect(headPlainText(en, 'en', parts)).toBe('No open gaps');
+  const NO_INVOICES = { count: 0, totalInclVatAgorot: 0 };
+  const amountHe = (excl: number, incl = 0) => stripIsolates(openAmountText({ excl, incl, vat: 0 }, 'he')!);
+
+  it('the owner with three gaps of their own: the count, "אצלכם", every basis of their ₪; then the invoices', () => {
+    const s = { byRouting: [entry('owner', 3, 14350, 118000, true), entry('manager', 2, 2500)], invoices: { count: 2, totalInclVatAgorot: 236000 } };
+    const lines = headLines(he, 'he', s);
+    expect(stripIsolates(lines.mine)).toBe(`3 פערים אצלכם, ${amountHe(14350, 118000)}.`);
+    expect(stripIsolates(lines.invoices!)).toBe(`2 חשבוניות עם פער פתוח, ${stripIsolates(amountText(236000, 'incl', 'he'))}.`);
+    const e = headLines(en, 'en', s);
+    expect(stripIsolates(e.mine)).toBe(`3 gaps with you, ${stripIsolates(openAmountText({ excl: 14350, incl: 118000, vat: 0 }, 'en')!)}.`);
+    expect(stripIsolates(e.invoices!)).toMatch(/ with an open gap, .+\.$/);
   });
-  it('none: no blockers clause', () => {
-    const parts = headParts({ count: 3, blockers: 0, claimableIls: 45 });
-    expect(stripIsolates(headPlainText(he, 'he', parts))).toBe(`3 פערים על ${ilsHe(45)} לפני מע״מ`);
-    expect(stripIsolates(headPlainText(en, 'en', parts))).toBe('3 gaps worth ₪45.00 before VAT');
+  it('one gap reads "פער אחד אצלכם" (no {n}); no ₪ reads "{gaps} אצלכם."', () => {
+    expect(stripIsolates(headLines(he, 'he', { byRouting: [entry('owner', 1, 3870, 0, true)], invoices: NO_INVOICES }).mine)).toBe(
+      `פער אחד אצלכם, ${amountHe(3870)}.`,
+    );
+    const noSum = headLines(he, 'he', { byRouting: [entry('owner', 2, 0, 0, true)], invoices: NO_INVOICES });
+    expect(stripIsolates(noSum.mine)).toBe('2 פערים אצלכם.');
+    expect(headLines(en, 'en', { byRouting: [entry('owner', 2, 0, 0, true)], invoices: NO_INVOICES }).mine).toBe('2 gaps with you.');
   });
-  it('one: count 1 reads "פער אחד" (no {n}) and "והוא חוסם תשלום"', () => {
-    const parts = headParts({ count: 1, blockers: 1, claimableIls: 38.7 });
-    const text = stripIsolates(headPlainText(he, 'he', parts));
-    expect(text).toBe(`פער אחד על ${ilsHe(38.7)} לפני מע״מ, והוא חוסם תשלום`);
-    expect(text).not.toContain('{n}');
-    expect(stripIsolates(headPlainText(en, 'en', parts))).toBe('1 gap worth ₪38.70 before VAT, and it blocks payment');
+  it('the manager and the bookkeeper read their own routing, never the others\' ₪', () => {
+    const s = { byRouting: [entry('owner', 4, 99900), entry('manager', 2, 2500, 0, true), entry('bookkeeper', 1, 0, 118000)], invoices: NO_INVOICES };
+    expect(stripIsolates(headLines(he, 'he', s).mine)).toBe(`2 פערים אצלכם, ${amountHe(2500)}.`);
+    const b = { byRouting: [entry('owner', 4, 99900), entry('bookkeeper', 1, 0, 118000, true)], invoices: NO_INVOICES };
+    expect(stripIsolates(headLines(he, 'he', b).mine)).toBe(`פער אחד אצלכם, ${amountHe(0, 118000)}.`);
   });
-  it('both / all', () => {
-    expect(stripIsolates(headPlainText(he, 'he', headParts({ count: 2, blockers: 2, claimableIls: 271.5 })))).toBe(
-      `2 פערים על ${ilsHe(271.5)} לפני מע״מ, שניהם חוסמים תשלום`,
+  it('nothing with the viewer while gaps are open elsewhere: "אין פער שמחכה לכם."; nothing open: "אין פערים פתוחים."', () => {
+    expect(headLines(he, 'he', { byRouting: [entry('owner', 4, 99900)], invoices: { count: 1, totalInclVatAgorot: 118000 } }).mine).toBe(
+      'אין פער שמחכה לכם.',
     );
-    expect(stripIsolates(headPlainText(en, 'en', headParts({ count: 2, blockers: 2, claimableIls: 271.5 })))).toBe(
-      '2 gaps worth ₪271.50 before VAT, both block payment',
-    );
-    expect(stripIsolates(headPlainText(he, 'he', headParts({ count: 3, blockers: 3, claimableIls: 10 })))).toBe(
-      `3 פערים על ${ilsHe(10)} לפני מע״מ, כולם חוסמים תשלום`,
-    );
-    expect(stripIsolates(headPlainText(en, 'en', headParts({ count: 3, blockers: 3, claimableIls: 10 })))).toBe(
-      '3 gaps worth ₪10.00 before VAT, all of them block payment',
-    );
+    expect(headLines(en, 'en', { byRouting: [entry('owner', 4, 99900)], invoices: NO_INVOICES }).mine).toBe('No gap is waiting for you.');
+    expect(headLines(he, 'he', { byRouting: [], invoices: NO_INVOICES })).toEqual({ mine: 'אין פערים פתוחים.', invoices: null });
+    expect(headLines(en, 'en', { byRouting: [], invoices: NO_INVOICES }).mine).toBe('No open gaps.');
   });
-  it('some: one of them / n of them', () => {
-    expect(stripIsolates(headPlainText(he, 'he', headParts({ count: 5, blockers: 1, claimableIls: 10 })))).toBe(
-      `5 פערים על ${ilsHe(10)} לפני מע״מ, אחד מהם חוסם תשלום`,
-    );
-    expect(stripIsolates(headPlainText(en, 'en', headParts({ count: 5, blockers: 3, claimableIls: 10 })))).toBe(
-      '5 gaps worth ₪10.00 before VAT, 3 of them block payment',
-    );
+  it('line 2: absent with no open invoice; one invoice in the singular', () => {
+    expect(headLines(he, 'he', { byRouting: [entry('owner', 1, 3870, 0, true)], invoices: NO_INVOICES }).invoices).toBeNull();
+    const one = headLines(he, 'he', { byRouting: [entry('owner', 1, 3870, 0, true)], invoices: { count: 1, totalInclVatAgorot: 118000 } });
+    expect(stripIsolates(one.invoices!)).toBe(`${countInvoicesText(1, 'he')} עם פער פתוח, ${stripIsolates(amountText(118000, 'incl', 'he'))}.`);
   });
-  it('₪0: "בלי סכום לבקשת זיכוי"', () => {
-    const parts = headParts({ count: 2, blockers: 1, claimableIls: 0 });
-    expect(stripIsolates(headPlainText(he, 'he', parts))).toBe('2 פערים בלי סכום לבקשת זיכוי, אחד מהם חוסם תשלום');
-    expect(stripIsolates(headPlainText(en, 'en', parts))).toBe('2 gaps with nothing to request, 1 of them blocks payment');
+  it('sentenceCase: an English phrase written for "because" starts a line upper-case', () => {
+    expect(sentenceCase('billing for more than was received blocks payment')).toBe('Billing for more than was received blocks payment');
+    expect(sentenceCase('')).toBe('');
   });
 });
 

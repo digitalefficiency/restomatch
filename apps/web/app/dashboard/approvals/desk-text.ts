@@ -15,9 +15,9 @@ import {
   remainingAfter,
   toNumber4,
   type AmountBasis,
-  type HeadParts,
 } from './desk-facts';
-import type { DeskMode, QueueItem } from './desk-types';
+import type { DeskMode, QueueItem, QueueSummary } from './desk-types';
+import { amountText, countInvoicesText, openAmountText, withWhom } from '@/lib/invoices/words';
 import { discrepancyLabel, displayName } from './vocab';
 
 type T = Translator<typeof approvalsHe>;
@@ -193,22 +193,41 @@ function withUndoKey(t: T, said: string, singleKeys: boolean): string {
   return singleKeys ? `${said} ${t('desk.sr.undoKey')}` : said;
 }
 
-/** Tests only: the head sentence as plain text, `{n}` replaced by the number (the view renders it with <Template>). */
-export function headPlainText(t: T, locale: Locale, parts: HeadParts): string {
-  if (parts.kind === 'empty') return t('desk.head.empty');
-  const gaps = t('desk.head.gaps', { count: parts.count, n: formatNumber(parts.count, locale) });
-  const sum =
-    parts.claimableIls > 0
-      ? t('desk.head.sum', { amount: ilsText(locale, Math.round(parts.claimableIls * 100)) })
-      : t('desk.head.noSum');
-  if (parts.clause === 'none') return t('desk.head.sentence', { gaps, sum });
-  const blockers =
-    parts.clause === 'one'
-      ? t('desk.head.blockOne')
-      : parts.clause === 'both'
-        ? t('desk.head.blockBoth')
-        : parts.clause === 'all'
-          ? t('desk.head.blockAll')
-          : t('desk.head.blockSome', { count: parts.blockers, n: formatNumber(parts.blockers, locale) });
-  return t('desk.head.sentenceBlock', { gaps, sum, blockers });
+/**
+ * The head's two lines as plain text (SPEC §5.2; the view renders the same words with <Template>, the count isolated):
+ * 1. what is with the viewer, from the own routing in `byRouting`: "3 פערים אצלכם, ‏143.50 ₪ לפני מע״מ." (every basis
+ *    of its open ₪, INV-00's `openAmountText`), "{gaps} אצלכם." with no ₪, "אין פער שמחכה לכם." when gaps are open
+ *    elsewhere, "אין פערים פתוחים." when none is;
+ * 2. "2 חשבוניות עם פער פתוח, ‏2,360.00 ₪ כולל מע״מ." (`summary.invoices`), or null when no invoice is open.
+ */
+export function headLines(
+  t: T,
+  locale: Locale,
+  summary: Pick<QueueSummary, 'byRouting' | 'invoices'>,
+): { mine: string; invoices: string | null } {
+  const own = summary.byRouting.find((e) => e.mine);
+  const open = summary.byRouting.reduce((n, e) => n + e.count, 0);
+  let mine: string;
+  if (own && own.count > 0) {
+    const gaps = t('desk.head.gaps', { count: own.count, n: formatNumber(own.count, locale) });
+    const who = withWhom({ role: own.role, mine: true }, locale);
+    const amount = openAmountText(own.openAgorot, locale);
+    mine = amount ? t('desk.head.mine', { gaps, who, amount }) : t('desk.head.mineNoSum', { gaps, who });
+  } else {
+    mine = open > 0 ? t('desk.head.noneMine') : t('desk.head.empty');
+  }
+  const inv = summary.invoices;
+  const invoices =
+    inv.count > 0
+      ? t('desk.head.invoices', {
+          invoices: countInvoicesText(inv.count, locale),
+          amount: amountText(inv.totalInclVatAgorot, 'incl', locale),
+        })
+      : null;
+  return { mine, invoices };
+}
+
+/** English row lines: INV-00's reason phrases are written to follow "because"; a line of its own starts upper-case. */
+export function sentenceCase(text: string): string {
+  return text.length > 0 ? text[0]!.toUpperCase() + text.slice(1) : text;
 }

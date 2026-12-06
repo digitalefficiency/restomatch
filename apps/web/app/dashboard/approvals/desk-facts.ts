@@ -162,28 +162,11 @@ export function batchBasisBlock(g: { type: string }): 'vat' | null {
   return g.type === 'VAT_MISMATCH' ? 'vat' : null;
 }
 
-// ── the tier of a row (its dot) and the head sentence ───────────────────────────────────────────────────────────────
+// ── the tier of a row (its dot) ─────────────────────────────────────────────────────────────────────────────────
 
 /** 'block' | 'warn' | anything else → 'info'. */
 export function tierOf(g: { severity: string }): Tier {
   return g.severity === 'block' ? 'block' : g.severity === 'warn' ? 'warn' : 'info';
-}
-
-export type BlockClause = 'none' | 'one' | 'both' | 'all' | 'some';
-export type HeadParts =
-  | { kind: 'empty' }
-  | { kind: 'some'; count: number; blockers: number; claimableIls: number; clause: BlockClause };
-
-const wholeCount = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0);
-
-/** From the (optimistic) server summary, never from loaded rows. n = count, b = min(blockers, n):
- *  n = 0 → empty · b = 0 → none · n = 1, b = 1 → one · n = b = 2 → both · n = b ≥ 3 → all · 1 ≤ b < n → some. */
-export function headParts(s: { count: number; blockers: number; claimableIls: number }): HeadParts {
-  const n = wholeCount(s.count);
-  if (n === 0) return { kind: 'empty' };
-  const b = Math.min(wholeCount(s.blockers), n);
-  const clause: BlockClause = b === 0 ? 'none' : n === 1 ? 'one' : b < n ? 'some' : n === 2 ? 'both' : 'all';
-  return { kind: 'some', count: n, blockers: b, claimableIls: s.claimableIls, clause };
 }
 
 // ── the three-way table ───────────────────────────────────────────────────────────────────────

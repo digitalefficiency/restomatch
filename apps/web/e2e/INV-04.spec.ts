@@ -538,3 +538,46 @@ test.describe('A4 · the owner on the manager\'s gap', () => {
     expect(plainText(await page.getByTestId('approvals-undo').innerText())).not.toContain('במקום');
   });
 });
+
+/* ───────────── A2 · the why line, the days, the head lines (slice 5) ───────────── */
+
+test.describe('A2 · why each gap is where it is, and what the head says', () => {
+  test('A-O (rule severity-block, billed over received) carries its why line; A-M (no phrase read) none; rows print days', async ({
+    page,
+  }) => {
+    await open(page, `/dashboard/approvals?invoice=${fx.inv.A}`);
+    const ao = page.locator(`[data-testid="approval-row"][data-id="${fx.gap.AO}"]`);
+    await expect(ao.getByTestId('row-why')).toHaveText(`${gapHe.reason.billedOverReceived}.`);
+    const am = page.locator(`[data-testid="approval-row"][data-id="${fx.gap.AM}"]`);
+    await expect(am.getByTestId('row-why')).toHaveCount(0);
+    // The fixture's gaps were made today: "מהיום".
+    await expect(am).toContainText(gapHe.wait.today);
+  });
+
+  for (const viewer of ['owner', 'manager', 'bookkeeper'] as const) {
+    test(`${viewer}: line 1 counts the own routing with its ₪, line 2 the invoices, both the server's`, async ({ browser }) => {
+      const { ctx, page } = await pageAs(browser, viewer);
+      try {
+        await open(page, `/dashboard/approvals?invoice=${fx.inv.A}`);
+        const summary = await queueSummaryOf(page, [fx.inv.A]);
+        const mine = summary.byRouting.find((e) => e.mine);
+        const line = page.getByTestId('approvals-summary-line');
+        await expect(line).toHaveAttribute('data-mine-count', String(mine?.count ?? 0));
+        await expect(line).toContainText(gapHe.who.mine);
+        const invoices = page.getByTestId('approvals-summary-invoices');
+        await expect(invoices).toHaveAttribute('data-count', '1');
+        await expect(invoices).toContainText(gapHe.count.invoices.replace(/\{count, plural, one \{([^}]*)\} other \{[^}]*\}\}/, '$1'));
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+
+  test('nothing open under the filter after F-O is decided: "אין פערים פתוחים." and no invoices line', async ({ page }) => {
+    await open(page, `/dashboard/approvals?invoice=${fx.inv.F}`);
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.FO);
+    await sent(page, () => page.getByTestId('decide-approve').click());
+    await expect(page.getByTestId('approvals-summary-line')).toHaveText(apHe.desk.head.empty);
+    await expect(page.getByTestId('approvals-summary-invoices')).toHaveCount(0);
+  });
+});
