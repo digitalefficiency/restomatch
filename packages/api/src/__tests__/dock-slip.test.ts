@@ -2,9 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, createDb, eq, isNotNull, matchRuns, memberships, restaurants, testDbUrl, users } from '@restomatch/db';
+import { and, createDb, discrepancies, eq, inArray, isNotNull, matchRuns, memberships, restaurants, testDbUrl, users } from '@restomatch/db';
 import { computeLeakBreakdown, computeLeakHero } from '@restomatch/charts';
-import { claimableLines } from '../lib/claims';
+import { UNDECIDED_STATUSES, claimableLines } from '../lib/claims';
 import { appRouter } from '../index';
 import type { AppContext } from '../context';
 import { resetDb } from './fixtures';
@@ -20,8 +20,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..
 let restaurantId = '';
 let ownerId = '';
 
-function caller() {
-  const ctx: AppContext = { db, session: { userId: ownerId, restaurantId, role: 'owner' } };
+function caller(role: 'owner' | 'receiver' = 'owner') {
+  const ctx: AppContext = { db, session: { userId: ownerId, restaurantId, role } };
   return appRouter.createCaller(ctx);
 }
 
@@ -101,5 +101,37 @@ describe('receiving.dockSlip on the demo seed', () => {
     expect(slipsAgorot).toBe(lettersAgorot);
     // …and never more than the month's hero leak.
     expect(lettersAgorot).toBeLessThanOrEqual(Math.round(hero.leakIls * 100));
+  }, 120_000);
+
+  it('G-14 Q1: each line carries the server undecided flag (open → true, decided → false); a receiver gets null on every line', async () => {
+    const runs = await db
+      .selectDistinctOn([matchRuns.invoiceId], { invoiceId: matchRuns.invoiceId, grId: matchRuns.grId })
+      .from(matchRuns)
+      .where(and(eq(matchRuns.restaurantId, restaurantId), isNotNull(matchRuns.grId), isNotNull(matchRuns.invoiceId)));
+    const seen = { open: 0, decided: 0, receiverLines: 0 };
+    for (const r of runs) {
+      const slip = await caller().receiving.dockSlip({ grId: r.grId!, invoiceId: r.invoiceId! });
+      if (!slip.enabled) throw new Error('flag off');
+      const ids = slip.engine.lines.map((l) => l.discrepancyId);
+      const status = new Map(
+        ids.length
+          ? (await db.select({ id: discrepancies.id, s: discrepancies.resolutionStatus }).from(discrepancies).where(inArray(discrepancies.id, ids))).map((d) => [d.id, d.s])
+          : [],
+      );
+      for (const l of slip.engine.lines) {
+        const open = (UNDECIDED_STATUSES as readonly string[]).includes(status.get(l.discrepancyId)!);
+        expect(l.undecided, `${l.discrepancyId} (${status.get(l.discrepancyId)})`).toBe(open);
+        seen[open ? 'open' : 'decided'] += 1;
+      }
+      const asReceiver = await caller('receiver').receiving.dockSlip({ grId: r.grId!, invoiceId: r.invoiceId! });
+      if (!asReceiver.enabled) throw new Error('flag off');
+      expect(asReceiver.engine.lines).toHaveLength(slip.engine.lines.length);
+      for (const l of asReceiver.engine.lines) expect(l.undecided).toBeNull();
+      seen.receiverLines += asReceiver.engine.lines.length;
+    }
+    // The demo seed has both kinds, so both branches are exercised.
+    expect(seen.open).toBeGreaterThan(0);
+    expect(seen.decided).toBeGreaterThan(0);
+    expect(seen.receiverLines).toBe(seen.open + seen.decided);
   }, 120_000);
 });

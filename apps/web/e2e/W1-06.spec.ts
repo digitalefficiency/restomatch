@@ -676,8 +676,9 @@ test('the dock slip shows ₪ left of the digits in Hebrew (no LTR isolate, no m
     const [run] = await sql<{ id: string }[]>`
       insert into match_runs (restaurant_id, po_id, gr_id, invoice_id, overall_status, run_at)
       values (${po.restaurantId}, ${po.poId}, ${gr!.id}, ${invoiceId}, 'minor', now() + interval '1 second') returning id`;
-    await sql`insert into discrepancies (match_run_id, restaurant_id, type, severity, expected_value, actual_value, delta_amount)
-              values (${run!.id}, ${po.restaurantId}, 'VAT_MISMATCH', 'warn', 0, 1234.5, 1234.5)`;
+    // Decided (G-14 Q1): only decided findings make the T2 "credit asked" badge; an open one shows "to decide".
+    await sql`insert into discrepancies (match_run_id, restaurant_id, type, severity, expected_value, actual_value, delta_amount, resolution_status, resolved_at)
+              values (${run!.id}, ${po.restaurantId}, 'VAT_MISMATCH', 'warn', 0, 1234.5, 1234.5, 'accepted', now())`;
   } finally {
     await sql.end();
   }

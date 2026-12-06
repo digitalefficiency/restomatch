@@ -262,7 +262,9 @@ describe('consolidatedProposal reads only closed receipts and counted lines', ()
       ],
       ['7701', '7702'],
     );
-    expect((await consolidatedProposal(db, T.restaurantId, inv))!.claim.exclIls).toBe(0);
+    const pending = (await consolidatedProposal(db, T.restaurantId, inv))!;
+    expect(pending.claim.exclIls).toBe(0);
+    expect(pending.toDecide).toEqual({ exclIls: 0, inclIls: 0 }); // a note still being counted is no ₪ to decide either
     await db.update(goodsReceipts).set({ status: 'partial' }).where(sql`${goodsReceipts.id} = ${gr7702}`);
     const p = (await consolidatedProposal(db, T.restaurantId, inv))!;
     expect(p.pendingNotes).toEqual([]);
@@ -341,6 +343,7 @@ describe('§9 consolidated flags', () => {
       { flag: 'note_billed_twice', tier: 'T2', noteNumber: null, amountIls: 170, otherInvoice: { invoiceId: first, invoiceNumber: 'R-JUN-A' }, blocksMatched: true },
     ]);
     expect(p2.claim.exclIls + p2.claim.inclIls).toBe(0); // the overlap is never claimed through the leak
+    expect(p2.toDecide.exclIls + p2.toDecide.inclIls).toBe(0); // …nor put up for a decision (G-14 Q1: claim is always 0 now)
     expect(items((await consolidatedProposal(db, T.restaurantId, first))!, 'note_billed_twice')).toEqual([]);
   });
 
@@ -396,5 +399,30 @@ describe('§9 flags never read another tenant (service connection)', () => {
     const p = (await consolidatedProposal(db, A.restaurantId, mine))!;
     expect(p.reviewItems!.filter((r) => r.flag === 'note_not_in_system').map((r) => r.noteNumber)).toEqual(['7901']);
     expect(p.deliveryNotes.every((n) => n.number !== '7901')).toBe(true);
+  });
+
+  // Mirror of consolidated.attack "billed twice" (that suite is add-only): since G-14 Q1 a ריכוז's
+  // `claim` is ₪0 by construction, so the "no ₪" guard must read `toDecide` too.
+  it("billed twice (listed note): flagged T2 naming A's earlier ריכוז — never B's same-numbered note — and no ₪ to claim or decide", async () => {
+    const A = await seedTenant(db, 'A');
+    const B = await seedTenant(db, 'B');
+    const a = await setup(A);
+    const b = await setup(B);
+    await a.note('9001', 'completed', [{ productId: a.milk, qty: '4' }]);
+    await b.note('9001', 'completed', [{ productId: b.milk, qty: '4' }]);
+    const line = [{ d: 'ת.מ. 9001 · חלב', qty: 4, price: 9 }];
+    await b.consolidated(line, ['9001'], { number: 'B-M-1', createdAt: new Date('2026-07-01T07:00:00Z') });
+    const first = await a.consolidated(line, ['9001'], { number: 'A-M-1', createdAt: new Date('2026-07-01T08:00:00Z') });
+    const later = await a.consolidated(line, ['9001'], { number: 'A-M-2', createdAt: new Date('2026-07-02T08:00:00Z') });
+    const p = (await consolidatedProposal(db, A.restaurantId, later))!;
+    expect(p.reviewItems!.filter((r) => r.flag === 'note_billed_twice').map((r) => [r.amountIls, r.noteNumber, r.otherInvoice])).toEqual([
+      [36, '9001', { invoiceId: first, invoiceNumber: 'A-M-1' }],
+    ]);
+    expect(p.findings.some((f) => f.countsAsLeak && f.deliveryNoteNumber === '9001')).toBe(false);
+    expect(p.totals.leakIls).toBe(0);
+    expect(p.claim).toEqual({ exclIls: 0, inclIls: 0 });
+    expect(p.toDecide).toEqual({ exclIls: 0, inclIls: 0 });
+    const earlier = (await consolidatedProposal(db, A.restaurantId, first))!;
+    expect(earlier.reviewItems!.some((r) => r.flag === 'note_billed_twice')).toBe(false);
   });
 });

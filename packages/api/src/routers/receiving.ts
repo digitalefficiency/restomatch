@@ -577,7 +577,7 @@ export const receivingRouter = router({
         }));
         // Summed in agorot so the total is exact. totalIls = the engine ₪ of every slip line; the
         // slip (web _dockSlip.slipTotals) splits it by each line's `undecided` flag into the
-        // total asked (decided) and "לבירור — טרם הוחלט" (open), per decision 18.
+        // total asked (decided, "סה״כ לזיכוי") and "טרם הוחלט" (open), per decision 18.
         const totalIls = lines.reduce((acc, l) => acc + Math.round(l.amountIls * 100), 0) / 100;
         engine = { receiptClosed, ready, holdReason, totalIls, lines };
       }

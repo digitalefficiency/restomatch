@@ -697,6 +697,7 @@ describe('G-04 Q6 (owner 11.11 (ב)): a ריכוז with a note still being count
     });
     expect(p.pendingNotes).toEqual([{ number: '9002', billedIls: 30 }]);
     expect(p.claim).toEqual({ exclIls: 0, inclIls: 0 });
+    expect(p.toDecide).toEqual({ exclIls: 0, inclIls: 0 }); // G-14 Q1: claim is always 0 — the "no ₪" guard is toDecide
     expect(p.status).toBe('pending');
   });
   it('a real difference still wins over a note being counted: "differences", with its ₪ to decide', () => {

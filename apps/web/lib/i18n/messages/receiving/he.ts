@@ -175,7 +175,7 @@ export const he = {
     atStake: 'בסיכון',
     quantitiesOnly: 'כמויות בלבד',
     toDecide: 'טרם הוחלט',
-    total: 'סה״כ פערים',
+    total: 'סה״כ לזיכוי',
     computing: 'מחשבים את הסכומים…',
     afterClose: 'הסכום ייקבע אחרי סגירת קבלת הסחורה.',
     slow: 'החישוב מתעכב — הסכום יתעדכן בהמשך',
