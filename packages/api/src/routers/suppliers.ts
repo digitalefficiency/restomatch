@@ -1,5 +1,6 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
+import { recordAudit } from '../audit';
 import { and, asc, eq, suppliers, type Database, type Supplier } from '@restomatch/db';
 import { OrderSchedule } from '@restomatch/types';
 import { financeProcedure, invoiceReaderProcedure, managerProcedure, memberProcedure, router } from '../trpc';
@@ -305,6 +306,18 @@ export const suppliersRouter = router({
       if (patch.deliverySchedule !== undefined) set.deliverySchedule = patch.deliverySchedule;
       if (patch.orderSchedule !== undefined) set.orderSchedule = patch.orderSchedule;
       if (patch.vatRate !== undefined) set.vatRate = vatRateValue(patch.vatRate);
+      // The supplier's VAT rate feeds the owner pay-approval Σ-lines figure: a change leaves a trail.
+      // Read under the row lock (same transaction as the update), so concurrent edits chain their
+      // before/after values and none is skipped (review 5).
+      const [prevVat] =
+        patch.vatRate !== undefined
+          ? await ctx.db
+              .select({ vatRate: suppliers.vatRate })
+              .from(suppliers)
+              .where(and(eq(suppliers.id, input.supplierId), eq(suppliers.restaurantId, ctx.session.restaurantId)))
+              .limit(1)
+              .for('no key update')
+          : [];
       const [row] = await ctx.db
         .update(suppliers)
         .set(set)
@@ -312,6 +325,17 @@ export const suppliersRouter = router({
           and(eq(suppliers.id, input.supplierId), eq(suppliers.restaurantId, ctx.session.restaurantId)),
         )
         .returning();
+      if (prevVat && row && (prevVat.vatRate ?? null) !== (row.vatRate ?? null)) {
+        await recordAudit(ctx.db, {
+          restaurantId: ctx.session.restaurantId,
+          userId: ctx.session.userId,
+          action: 'supplier.vat_rate_changed',
+          entityType: 'supplier',
+          entityId: input.supplierId,
+          before: { vatRate: prevVat.vatRate ?? null },
+          after: { vatRate: row.vatRate ?? null },
+        });
+      }
       return mustExist(row, 'supplier');
     }),
 

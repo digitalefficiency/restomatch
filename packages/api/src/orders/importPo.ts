@@ -4,6 +4,7 @@ import {
   eq,
   goodsReceipts,
   inArray,
+  isNull,
   poLines,
   purchaseOrders,
   sql,
@@ -14,6 +15,7 @@ import { matchByAlias, matchBySku } from '@restomatch/catalog';
 import { mulIls, quantizeIls, sumIls, toAgorot } from '@restomatch/matching';
 import type { NormalizedPurchaseOrder } from '@restomatch/types';
 import { qty3 } from './totals';
+import { recordAudit } from '../audit';
 
 /** ±₪ slack allowed between the PDF's printed totals and our agorot-exact recompute. */
 const CHECKSUM_TOLERANCE_ILS = 1;
@@ -133,7 +135,7 @@ export async function importPurchaseOrder(
 
   // ── 2. Supplier lookup-or-create (restaurant-scoped) ──────────────────────
   const supplierName = po.supplierName.trim();
-  const supplierId = await resolveSupplier(db, restaurantId, supplierName, vatRate);
+  const supplierId = await resolveSupplier(db, restaurantId, supplierName, vatRate, args.createdBy ?? null);
 
   // ── 3. Resolve each line (exact-only, staged) ─────────────────────────────
   const resolved = await Promise.all(
@@ -170,8 +172,9 @@ export async function importPurchaseOrder(
   // platform account, so two restaurants importing the same Zestt order id must
   // not collide. (po_restaurant_source_ref_unique — per restaurant since 0029 —
   // is the DB backstop.)
+  // Locked: a re-import rewrites the row, and its previous VAT rate is the audit 'before' (#380 r7).
   const [existing] = await db
-    .select({ id: purchaseOrders.id, status: purchaseOrders.status })
+    .select({ id: purchaseOrders.id, status: purchaseOrders.status, vatRate: purchaseOrders.vatRate })
     .from(purchaseOrders)
     .where(
       and(
@@ -180,7 +183,8 @@ export async function importPurchaseOrder(
         eq(purchaseOrders.sourceRef, po.externalId),
       ),
     )
-    .limit(1);
+    .limit(1)
+    .for('no key update');
 
   let poId: string;
   let created: boolean;
@@ -204,7 +208,7 @@ export async function importPurchaseOrder(
     // G-04 Q4: a draft promoted to 'sent' is a new send — stamp it, so its
     // re-match dedupe key differs from any earlier send of this PO.
     const promotes = existing.status === 'draft' && status === 'sent';
-    await db
+    const [updatedPo] = await db
       .update(purchaseOrders)
       .set({
         supplierId,
@@ -217,7 +221,25 @@ export async function importPurchaseOrder(
         buyerName,
         updatedAt: new Date(),
       })
-      .where(and(eq(purchaseOrders.id, poId), eq(purchaseOrders.restaurantId, restaurantId)));
+      .where(and(eq(purchaseOrders.id, poId), eq(purchaseOrders.restaurantId, restaurantId)))
+      .returning({ vatRate: purchaseOrders.vatRate });
+    // The PO's VAT rate outranks the supplier's in the owner pay-approval Σ-lines figure: a
+    // re-import that changes it leaves the same trail as a supplier rate change (#380 r7).
+    // Compared on the STORED value (numeric(5,4)), so a parse that rounds to the same rate is
+    // no change, and both sides are logged in the DB form (as suppliers.update does).
+    const prevVat = existing.vatRate ?? null;
+    const nextVat = updatedPo?.vatRate ?? null;
+    if (prevVat !== nextVat) {
+      await recordAudit(db, {
+        restaurantId,
+        userId: args.createdBy ?? null,
+        action: 'purchase_order.vat_rate_changed',
+        entityType: 'purchase_order',
+        entityId: poId,
+        before: { vatRate: prevVat },
+        after: { vatRate: nextVat },
+      });
+    }
     // Upsert by line key: unchanged lines keep their ids (anything pointing at
     // them stays linked); new lines are inserted, dropped lines removed.
     const current = await db
@@ -287,6 +309,7 @@ async function resolveSupplier(
   restaurantId: string,
   name: string,
   vatRate: number | null,
+  createdBy: string | null,
 ): Promise<string> {
   const [match] = await db
     .select({ id: suppliers.id, sourcePlatform: suppliers.sourcePlatform, vatRate: suppliers.vatRate })
@@ -298,11 +321,29 @@ async function resolveSupplier(
 
   if (match) {
     // Backfill platform + VAT on an existing manually-added supplier.
-    const updates: { sourcePlatform?: 'zestt'; vatRate?: string } = {};
-    if (!match.sourcePlatform) updates.sourcePlatform = 'zestt';
-    if (match.vatRate == null && vatRate != null) updates.vatRate = vatRate.toString();
-    if (Object.keys(updates).length > 0) {
-      await db.update(suppliers).set(updates).where(eq(suppliers.id, match.id));
+    if (!match.sourcePlatform) {
+      await db.update(suppliers).set({ sourcePlatform: 'zestt' }).where(eq(suppliers.id, match.id));
+    }
+    // A VAT backfill (NULL → the PO's rate) feeds the owner pay-approval Σ-lines figure, so it
+    // leaves the same trail as suppliers.update (#380 review 6). Only when the row really was
+    // still NULL (guarded update), in this transaction.
+    if (match.vatRate == null && vatRate != null) {
+      const [filled] = await db
+        .update(suppliers)
+        .set({ vatRate: vatRate.toString() })
+        .where(and(eq(suppliers.id, match.id), isNull(suppliers.vatRate)))
+        .returning({ vatRate: suppliers.vatRate });
+      if (filled) {
+        await recordAudit(db, {
+          restaurantId,
+          userId: createdBy,
+          action: 'supplier.vat_rate_changed',
+          entityType: 'supplier',
+          entityId: match.id,
+          before: { vatRate: null },
+          after: { vatRate: filled.vatRate },
+        });
+      }
     }
     return match.id;
   }
