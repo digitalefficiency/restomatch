@@ -145,10 +145,19 @@ export interface QtyEvidence {
   received: number | null;
   billed: number | null;
   /**
-   * The quantities' unit, from the invoice line; null when the engine converted the billed quantity into
-   * the order's unit (kg and g, l and ml), whose name the screen does not have: then no unit is named.
+   * The unit of `ordered`, `received` and the compared pair: the order's, in which the engine compares
+   * (it converts kg and g, l and ml), from the gap's queue row while it is open. Without it, the invoice
+   * line's unit where the engine converted nothing (billed against received), else null: no unit is
+   * named rather than a wrong one.
    */
   unit: string | null;
+  /** The unit of `billed`: the pair's on billed against received, the invoice line's own otherwise. */
+  billedUnit: string | null;
+  /**
+   * Billed against received: the engine converted the billed quantity into the order's unit (kg and g,
+   * l and ml). Always false on received against ordered, which compares no billed quantity.
+   */
+  converted: boolean;
   /** The compared pair's difference (billed less received, or received less ordered); null when unknown or nobody counted. */
   diff: number | null;
   notCounted: boolean;
@@ -167,10 +176,14 @@ export interface PriceEvidence {
 
 export type Evidence = QtyEvidence | PriceEvidence;
 
-/** The numbers that disagree, from the invoice's own line and finding; null for a gap with no pair. */
+/**
+ * The numbers that disagree, from the invoice's own line and finding; null for a gap with no pair.
+ * `orderedUnit` is the order line's unit (the queue row's, while the gap is open); null when unknown.
+ */
 export function evidenceOf(
   line: DetailLine | null,
   f: Pick<DetailFinding, 'type' | 'severity' | 'expected' | 'actual'>,
+  orderedUnit: string | null = null,
 ): Evidence | null {
   const kind = gapKindOf(f.type);
   if (kind === 'qty' && line) {
@@ -180,18 +193,21 @@ export function evidenceOf(
       const received = line.notCounted ? null : (f.expected ?? line.qtyReceived ?? null);
       const billed = f.actual ?? line.qtyBilled ?? null;
       const converted = f.actual != null && line.qtyBilled != null && Math.abs(f.actual - line.qtyBilled) > 1e-9;
+      const unit = orderedUnit ?? (converted ? null : (line.unit ?? null));
       return {
         kind: 'qty',
         compare: 'billed',
         ordered: line.qtyOrdered ?? null,
         received,
         billed,
-        unit: converted ? null : (line.unit ?? null),
+        unit,
+        billedUnit: unit,
+        converted,
         diff: received != null && billed != null ? roundQty(billed - received) : null,
         notCounted: line.notCounted,
       };
     }
-    // expected = ordered; actual = received.
+    // expected = ordered; actual = received, both in the order's unit; the bill stays in the invoice's.
     const ordered = f.expected ?? line.qtyOrdered ?? null;
     const received = line.notCounted ? null : (f.actual ?? line.qtyReceived ?? null);
     return {
@@ -200,7 +216,9 @@ export function evidenceOf(
       ordered,
       received,
       billed: line.qtyBilled ?? null,
-      unit: line.unit ?? null,
+      unit: orderedUnit,
+      billedUnit: line.unit ?? null,
+      converted: false,
       diff: ordered != null && received != null ? roundQty(received - ordered) : null,
       notCounted: line.notCounted,
     };
@@ -242,9 +260,10 @@ export function arithmeticOf(ev: Evidence | null, line: DetailLine | null, delta
   let qty: number | null = null;
   let units: number | null = null;
   if (ev.kind === 'qty') {
-    // Billed against received: at the billed price (not when the unit was converted); received against
-    // ordered: at the order's price. The gate below drops a product that does not give the gap's amount.
-    const price = ev.compare === 'billed' ? (ev.unit == null ? null : line?.unitPriceBilled) : line?.expectedPrice;
+    // Billed against received: at the billed price (not when the unit was converted: that price is per the
+    // invoice's unit); received against ordered: at the order's price, per the order's unit like the pair.
+    // The gate below drops a product that does not give the gap's amount.
+    const price = ev.compare === 'billed' ? (ev.converted ? null : line?.unitPriceBilled) : line?.expectedPrice;
     if (ev.diff == null || price == null) return null;
     qty = Math.abs(ev.diff);
     units = priceUnits(price);

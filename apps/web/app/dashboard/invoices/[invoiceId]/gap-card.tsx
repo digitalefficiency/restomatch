@@ -73,7 +73,7 @@ export function GapCard({
   const type = row?.type ?? finding?.type ?? '';
   const severity = (row?.severity ?? finding?.severity ?? 'warn') as 'block' | 'warn' | 'info';
   const mine = open && viewer != null && row.waitingOn === viewer;
-  const ev = finding ? evidenceOf(line, finding) : null;
+  const ev = finding ? evidenceOf(line, finding, row?.orderedUnit ?? null) : null;
   // A gap with no amount (none recorded, or zero) prints no amount: never ₪0.
   const delta = showMoney && finding?.deltaAgorot ? Math.abs(finding.deltaAgorot) : null;
   const basis = finding?.basis ?? 'excl';
@@ -149,7 +149,7 @@ function qtyText(q: number | null, unit: string | null, locale: Locale): string 
 }
 
 /** The numbers that disagree, side by side: the two in one ink outline (each screen keeps its drawing: SPEC §8 point 14). */
-function EvidencePair({ ev, locale, decided }: { ev: Evidence; locale: Locale; decided: boolean }) {
+export function EvidencePair({ ev, locale, decided }: { ev: Evidence; locale: Locale; decided: boolean }) {
   const t = useT(invoices);
   const pair = cn('grid grid-cols-2 gap-x-4 gap-y-1 rounded-control px-3 py-2', decided ? 'border border-line' : 'border border-fg bg-surface');
   const cell = (label: string, value: React.ReactNode, strong: boolean) => (
@@ -175,14 +175,14 @@ function EvidencePair({ ev, locale, decided }: { ev: Evidence; locale: Locale; d
         <dl className="px-1 py-2">
           {billedVsReceived
             ? cell(t('cockpit.ordered'), qtyText(ev.ordered, ev.unit, locale), false)
-            : cell(t('cockpit.billed'), qtyText(ev.billed, ev.unit, locale), false)}
+            : cell(t('cockpit.billed'), qtyText(ev.billed, ev.billedUnit, locale), false)}
         </dl>
         <div className="min-w-0 space-y-1">
           <dl className={pair}>
             {billedVsReceived ? (
               <>
                 {received}
-                {cell(t('cockpit.billed'), qtyText(ev.billed, ev.unit, locale), !decided)}
+                {cell(t('cockpit.billed'), qtyText(ev.billed, ev.billedUnit, locale), !decided)}
               </>
             ) : (
               <>
@@ -230,7 +230,7 @@ export function GapLine({ ev, locale }: { ev: Evidence | null; locale: Locale })
   let slots: Record<string, React.ReactNode>;
   if (ev.kind === 'qty') {
     const received = qtyText(ev.received, ev.unit, locale);
-    const other = ev.compare === 'billed' ? qtyText(ev.billed, ev.unit, locale) : qtyText(ev.ordered, ev.unit, locale);
+    const other = ev.compare === 'billed' ? qtyText(ev.billed, ev.billedUnit, locale) : qtyText(ev.ordered, ev.unit, locale);
     if (received == null || other == null) return null;
     key = ev.compare === 'billed' ? 'screen.dialog.line.billed' : 'screen.dialog.line.received';
     slots = { received, [ev.compare === 'billed' ? 'billed' : 'ordered']: other };

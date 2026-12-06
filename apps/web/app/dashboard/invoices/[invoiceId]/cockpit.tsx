@@ -735,7 +735,7 @@ export function Cockpit({
             current ? (
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 {/* The gap in one line, then its amount (SPEC §4.4); the action last. */}
-                <GapLine ev={currentFinding ? evidenceOf(currentLine, currentFinding) : null} locale={locale} />
+                <GapLine ev={currentFinding ? evidenceOf(currentLine, currentFinding, currentRow?.orderedUnit ?? null) : null} locale={locale} />
                 {gapAmount ? (
                   <p data-testid="doc-dialog-gap" className="text-sub text-ink">
                     {tx('screen.gap.amount', { amount: gapAmount })}
