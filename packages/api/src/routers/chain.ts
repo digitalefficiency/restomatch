@@ -40,7 +40,8 @@ import { featureEnabled } from '../lib/features';
 import { isFeatureOn } from '../lib/featureGate';
 import { computeRecoverySummary } from '../recovery/service';
 import { computeQueueSummary } from './approvals';
-import { computePayRunMonth } from './payRun';
+import { computePayRunMonth, computePayRunPayable, payableOfMonth } from './payRun';
+import { withJitOff } from '../payRun/jit';
 import { authedProcedure, router } from '../trpc';
 import { hasNoControlChars, NO_CONTROL_CHARS_MESSAGE } from '../lib/text';
 
@@ -577,12 +578,27 @@ export interface BranchApprovals {
 export interface BranchPayRun {
   /** The branch has the pay run off: no numbers (never a fake ₪0). */
   enabled: boolean;
-  invoices: number;
-  payIls: number;
-  holdIls: number;
-  claimIls: number;
-  creditIls: number;
-  linkIls: number;
+  /**
+   * That branch's own payRun.month totals for the invoice month — set for a month window
+   * (`monthOffset` 0 | -1), absent under 'all' (the strip never shows them; skipping the month
+   * read halves the per-branch cost, review 4 of #384).
+   */
+  invoices?: number;
+  payIls?: number;
+  holdIls?: number;
+  claimIls?: number;
+  creditIls?: number;
+  linkIls?: number;
+  /**
+   * What that branch's pay-run PAGE lets you pay, and what it holds (link / count / question /
+   * review included) — computePayRunPayable over the SAME window as the page showing the strip
+   * (`?m=0|-1`, or all unpaid). The strip shows these, never the month figure under an
+   * all-unpaid page (review 3 of #384).
+   */
+  payableIls: number;
+  payableCount: number;
+  heldIls: number;
+  heldCount: number;
 }
 
 export type ByBranchRow =
@@ -616,25 +632,39 @@ export function byBranchTotals(rows: ByBranchRow[], kind: ByBranchKind): ByBranc
   }
   const on = oks.filter((r) => r.payRun?.enabled);
   if (on.length === 0) return { approvals: null, payRun: null, partial };
-  const t = { invoices: 0, pay: 0, hold: 0, claim: 0, credit: 0, link: 0 };
+  const t = { invoices: 0, pay: 0, hold: 0, claim: 0, credit: 0, link: 0, payable: 0, payableCount: 0, held: 0, heldCount: 0 };
+  // Month fields only when every summed row carries them (a month window); never a fake ₪0.
+  const month = on.every((r) => r.payRun!.invoices !== undefined);
   for (const r of on) {
     const p = r.payRun!;
-    t.invoices += p.invoices;
-    t.pay += toAg(p.payIls);
-    t.hold += toAg(p.holdIls);
-    t.claim += toAg(p.claimIls);
-    t.credit += toAg(p.creditIls);
-    t.link += toAg(p.linkIls);
+    t.invoices += p.invoices ?? 0;
+    t.pay += toAg(p.payIls ?? 0);
+    t.hold += toAg(p.holdIls ?? 0);
+    t.claim += toAg(p.claimIls ?? 0);
+    t.credit += toAg(p.creditIls ?? 0);
+    t.link += toAg(p.linkIls ?? 0);
+    t.payable += toAg(p.payableIls);
+    t.payableCount += p.payableCount;
+    t.held += toAg(p.heldIls);
+    t.heldCount += p.heldCount;
   }
   return {
     approvals: null,
     payRun: {
-      invoices: t.invoices,
-      payIls: t.pay / 100,
-      holdIls: t.hold / 100,
-      claimIls: t.claim / 100,
-      creditIls: t.credit / 100,
-      linkIls: t.link / 100,
+      ...(month
+        ? {
+            invoices: t.invoices,
+            payIls: t.pay / 100,
+            holdIls: t.hold / 100,
+            claimIls: t.claim / 100,
+            creditIls: t.credit / 100,
+            linkIls: t.link / 100,
+          }
+        : {}),
+      payableIls: t.payable / 100,
+      payableCount: t.payableCount,
+      heldIls: t.held / 100,
+      heldCount: t.heldCount,
     },
     partial,
   };
@@ -734,7 +764,7 @@ export const chainRouter = router({
    * W3-01b: the "סניף" column for approvals and the pay run. One row per branch
    * in the scope, each read in its own `inBranch` (RLS) with the same function
    * the single-branch screen uses (computeQueueSummary with the caller's own
-   * lens / computePayRunMonth), so a branch row equals that branch's own screen.
+   * lens / computePayRunPayable over the page's window), so a branch row equals that branch's own screen.
    * Read-only; owner or bookkeeper; writes stay in each row's own restaurant.
    */
   byBranch: authedProcedure
@@ -742,7 +772,8 @@ export const chainRouter = router({
       z.object({
         kind: z.enum(BY_BRANCH_KINDS),
         scope: ScopeInput,
-        monthOffset: z.union([z.literal(0), z.literal(-1)]).default(0),
+        /** The window of the page showing the strip: an invoice month, or 'all' unpaid (pay-run desk). */
+        monthOffset: z.union([z.literal(0), z.literal(-1), z.literal('all')]).default(0),
       }),
     )
     .query(async ({ ctx, input }) => {
@@ -765,7 +796,16 @@ export const chainRouter = router({
                 payRun: null,
               };
             }
-            const p = await computePayRunMonth(tx, b.restaurantId, input.monthOffset, ms.lens);
+            // ONE pay-run read per branch (review 4 of #384). All unpaid: the page's figure
+            // only. A month window: the month totals, with payable / held derived from them
+            // (payableOfMonth — the same rule as payRun.list(window).totals).
+            // JIT off for the read itself (withJitOff: a savepoint inside this branch's transaction).
+            if (input.monthOffset === 'all') {
+              const page = await withJitOff(tx, (t) => computePayRunPayable(t, b.restaurantId, ms.lens));
+              return { status: 'ok', ...base, approvals: null, payRun: { ...page } };
+            }
+            const p = await withJitOff(tx, (t) => computePayRunMonth(t, b.restaurantId, input.monthOffset as 0 | -1, ms.lens));
+            const page = payableOfMonth(p);
             return {
               status: 'ok',
               ...base,
@@ -778,6 +818,10 @@ export const chainRouter = router({
                 claimIls: p.totals.claimIls,
                 creditIls: p.totals.creditIls,
                 linkIls: p.totals.linkIls,
+                payableIls: page.payableIls,
+                payableCount: page.payableCount,
+                heldIls: page.heldIls,
+                heldCount: page.heldCount,
               },
             };
           });

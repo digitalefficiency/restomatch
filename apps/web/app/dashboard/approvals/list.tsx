@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
@@ -12,7 +12,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import type { MessageKey, Translator } from '@/lib/i18n/translate';
-import { Badge, Card, LoadMore, Textarea, cn, type BadgeTone } from '@/lib/components';
+import { Badge, Card, LinkButton, LoadMore, Textarea, cn, type BadgeTone } from '@/lib/components';
 import { WhyLine } from '@/lib/components/flags';
 import { BatchBar } from '@/lib/components/table/BatchBar';
 import { useTableUrlState } from '@/lib/components/table/useTableUrlState';
@@ -49,6 +49,7 @@ import {
   type DecisionAction,
   type WaiveReason,
 } from './vocab';
+import { makeSummaryRefresher } from './summaryRefresh';
 
 type QueueItem = inferRouterOutputs<AppRouter>['approvals']['myQueue'][number];
 export type QueueSummary = inferRouterOutputs<AppRouter>['approvals']['queueSummary'];
@@ -183,16 +184,17 @@ function ApprovalsListInner({
   /** Server totals after a decision settles (counts only — page 1 is never refetched). */
   // Overlapping refreshes (two quick decisions): only the newest request may
   // land, so an older, slower response never overwrites fresher tiles.
-  const summarySeq = useRef(0);
-  const refreshSummary = useCallback(async () => {
-    const seq = ++summarySeq.current;
-    try {
-      const fresh = await utils.approvals.queueSummary.fetch(filters, { staleTime: 0 });
-      if (seq === summarySeq.current) setSummary(fresh);
-    } catch {
-      /* the optimistic numbers stay; the next decision retries */
-    }
-  }, [utils, filters]);
+  // Each refresh also cancels the one in flight, so react-query cannot dedup an
+  // undo's refresh onto the approve's stale request (summaryRefresh.ts).
+  const refreshSummary = useMemo(
+    () =>
+      makeSummaryRefresher({
+        cancel: () => utils.approvals.queueSummary.cancel(filters),
+        fetch: () => utils.approvals.queueSummary.fetch(filters, { staleTime: 0 }),
+        apply: setSummary,
+      }),
+    [utils, filters],
+  );
 
   function adjustSummary(d: QueueItem, sign: 1 | -1) {
     setSummary((s) => ({
@@ -662,7 +664,7 @@ function ApprovalsListInner({
     </div>
   );
   const primaryLabel = (d: QueueItem) => {
-    const a = decisionActions(d.type, d.claimable)[0];
+    const a = decisionActions(d.type, d.claimable, d.claimed)[0];
     if (!a) return t('decision.reviewed');
     const amount = formatIls(Math.abs(Number(d.deltaAmount ?? 0)), { locale, maximumFractionDigits: 2 });
     return 'withAmount' in a && a.withAmount ? t(a.label).replace('{amount}', amount) : t(a.label);
@@ -932,7 +934,7 @@ function DecisionCard({
   const supplier = displayName(locale, d.supplierName, d.supplierNameEn);
   const amountNum = Math.abs(Number(d.deltaAmount ?? 0));
   const amount = formatIls(amountNum, { locale, maximumFractionDigits: 2 });
-  const actions = decisionActions(d.type, d.claimable);
+  const actions = decisionActions(d.type, d.claimable, d.claimed);
   const why = whyLine(t, d);
   const headId = `dq-${d.id}-title`;
   const sumId = `dq-${d.id}-summary`;
@@ -1079,6 +1081,16 @@ function DecisionCard({
           </div>
         ) : null}
 
+        {(d as { pageQuestion?: boolean }).pageQuestion ? (
+          // G-09 (round 7): a page of this invoice waits in the inbox — no decision until it is answered.
+          <div role="note" data-testid="dq-page-question" className="flex flex-wrap items-center gap-3 rounded-xl border border-warn/40 bg-surface-2 p-3">
+            <Badge tone="warning-solid">{t('card.pageQuestion')}</Badge>
+            <p className="min-w-0 flex-1 text-sm text-ink">{t('card.pageQuestionBody')}</p>
+            <LinkButton href={`/dashboard/inbox/compare?invoice=${d.invoiceId}`} size="sm" variant="primary" className="touch-target">
+              {t('card.pageQuestionCta')}
+            </LinkButton>
+          </div>
+        ) : (
         <Actions
           d={d}
           t={t}
@@ -1093,6 +1105,7 @@ function DecisionCard({
           describedBy={sumId}
           sticky={sticky}
         />
+        )}
         {footer}
       </div>
     </Card>

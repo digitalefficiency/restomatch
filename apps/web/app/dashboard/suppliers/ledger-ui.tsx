@@ -17,7 +17,11 @@ export type SupplierLedgerData = Outputs['suppliers']['ledger'];
 export type LedgerGridData = Outputs['suppliers']['ledgerGrid'];
 type Status = SupplierLedgerData['months'][number]['status'];
 
-const ils = (agorot: number, locale: 'he' | 'en') => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
+// A null amount is a role without ₪ (G-07 strip, typed by H-11 slice b): show nothing, never ₪0.
+const ils = (agorot: number | null, locale: 'he' | 'en') =>
+  agorot === null ? '' : formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
+/** Agorot → shekels for the CSV; null (no ₪ for this role) stays an empty cell. */
+const shekels = (agorot: number | null) => (agorot === null ? null : agorot / 100);
 
 function useMonthLabel() {
   const locale = useLocale();
@@ -40,7 +44,7 @@ export function LedgerStatusChip({ status }: { status: Status }) {
     case 'pending':
       return <Badge tone="neutral">{t('ledger.pending', { count: status.inConsolidated })}</Badge>;
     case 'diff':
-      return <Badge tone="danger-solid">{t('ledger.diff', { amount: ils(Math.abs(status.diffAgorot), locale) })}</Badge>;
+      return <Badge tone="danger-solid">{t('ledger.diff', { amount: status.diffAgorot === null ? '' : ils(Math.abs(status.diffAgorot), locale) })}</Badge>;
     default:
       return <span className="text-xs text-subtle">{t('ledger.empty')}</span>;
   }
@@ -73,7 +77,10 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
         </thead>
         {/* One <tbody> per month: its row + the optional drill-down row. */}
           {data.months.map((m) => {
-            const invoiced = m.invoices.regular.exclVatAgorot + m.invoices.consolidated.exclVatAgorot;
+            const invoiced =
+              m.invoices.regular.exclVatAgorot === null || m.invoices.consolidated.exclVatAgorot === null
+                ? null
+                : m.invoices.regular.exclVatAgorot + m.invoices.consolidated.exclVatAgorot;
             const isOpen = open === m.month;
             const d = data.detail[m.month];
             return (
@@ -85,12 +92,12 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
                       {t('ledger.notes')}: {m.notes.count} · {t('ledger.regular')}: {m.invoices.regular.count} · {t('ledger.consolidated')}: {m.invoices.consolidated.count}
                     </span>
                   </th>
-                  <td className="px-3 py-2 text-end font-mono tabular-nums text-ink" data-agorot={m.notes.agorot}>{ils(m.notes.agorot, locale)}</td>
+                  <td className="px-3 py-2 text-end font-mono tabular-nums text-ink" data-agorot={m.notes.agorot ?? undefined}>{ils(m.notes.agorot, locale)}</td>
                   <td className="px-3 py-2 text-end font-mono tabular-nums text-ink">{ils(invoiced, locale)}</td>
-                  <td className={cn('px-3 py-2 text-end font-mono tabular-nums', m.leakAgorot > 0 ? 'text-danger' : 'text-subtle')} data-leak-agorot={m.leakAgorot}>
+                  <td className={cn('px-3 py-2 text-end font-mono tabular-nums', (m.leakAgorot ?? 0) > 0 ? 'text-danger' : 'text-subtle')} data-leak-agorot={m.leakAgorot ?? undefined}>
                     {ils(m.leakAgorot, locale)}
                   </td>
-                  <td className="px-3 py-2 text-end font-mono tabular-nums text-ink" data-credits-agorot={m.creditsAskedAgorot}>{ils(m.creditsAskedAgorot, locale)}</td>
+                  <td className="px-3 py-2 text-end font-mono tabular-nums text-ink" data-credits-agorot={m.creditsAskedAgorot ?? undefined}>{ils(m.creditsAskedAgorot, locale)}</td>
                   <td className="px-3 py-2 text-end font-mono tabular-nums text-ink">{ils(m.paidAgorot, locale)}</td>
                   <td className="px-3 py-2 text-end font-mono tabular-nums text-ink">{ils(m.openBalanceAgorot, locale)}</td>
                   <td className="px-3 py-2"><LedgerStatusChip status={m.status} /></td>
@@ -196,7 +203,7 @@ export function LedgerGridTable({ data }: { data: LedgerGridData }) {
           : st.kind === 'pending'
             ? t('ledger.pending', { count: st.inConsolidated })
           : st.kind === 'diff'
-            ? t('ledger.diff', { amount: (Math.abs(st.diffAgorot) / 100).toFixed(2) })
+            ? t('ledger.diff', { amount: st.diffAgorot === null ? '' : (Math.abs(st.diffAgorot) / 100).toFixed(2) })
             : t('ledger.empty');
     const columns: CsvColumn[] = [
       { key: 'supplier', label: t('ledger.allSuppliers') },
@@ -211,10 +218,10 @@ export function LedgerGridTable({ data }: { data: LedgerGridData }) {
       s.cells.map((c) => ({
         supplier: name(s),
         month: c.month,
-        notes: c.notesAgorot / 100,
-        invoiced: c.invoicedExclVatAgorot / 100,
-        leak: c.leakAgorot / 100,
-        open: c.openBalanceAgorot / 100,
+        notes: shekels(c.notesAgorot),
+        invoiced: shekels(c.invoicedExclVatAgorot),
+        leak: shekels(c.leakAgorot),
+        open: shekels(c.openBalanceAgorot),
         status: statusText(c.status),
       })),
     );
@@ -255,7 +262,7 @@ export function LedgerGridTable({ data }: { data: LedgerGridData }) {
                     ) : (
                       <div className="space-y-1">
                         <p className="font-mono text-xs tabular-nums text-ink">{ils(c.invoicedExclVatAgorot, locale)}</p>
-                        {c.leakAgorot > 0 && (
+                        {(c.leakAgorot ?? 0) > 0 && (
                           <p className="font-mono text-xs tabular-nums text-danger">
                             {t('ledger.leak')} {ils(c.leakAgorot, locale)}
                           </p>

@@ -36,8 +36,8 @@ import { invoiceEvidence, type LineEvidence } from '../leaks/evidence';
 import { buildLeakReportExport, type LeakReportExport } from '../leaks/reportExport';
 import { appError } from '../errors';
 import { featureEnabled } from '../lib/features';
-import { moneyKeys, nullFields, seesNoMoney } from '../lib/staffMoney';
-import { vatAtRisk, type VatAtRiskResult } from '../vat/vatAtRisk';
+import { moneyKeys, nullFields, seesNoMoney, type MoneyKeyOf, type WithNull } from '../lib/staffMoney';
+import { vatAtRisk, type VatAtRiskResult, type VatAtRiskRow } from '../vat/vatAtRisk';
 import {
   financeProcedure,
   invoiceReaderProcedure,
@@ -124,9 +124,20 @@ const specOf = (v: ViewInputT): ViewSpec => ({ period: v.period, from: v.from, t
  * but every ₪ figure (…Ils) and the leak % of spend nulled. Their screens never
  * request these (staff homes); this closes the direct tRPC call.
  */
-function stripHero(hero: LeakHero): LeakHero {
+function stripHero(hero: LeakHero): LeakHeroView {
   return nullFields(hero, moneyKeys(hero, ['leakPct']));
 }
+
+/**
+ * H-11 slice b: the honest types of the strips above and below. The ₪ keys are
+ * `| null` because a receiver / chef gets them null; owner / manager / bookkeeper
+ * values are unchanged.
+ */
+export type LeakHeroView = WithNull<LeakHero, MoneyKeyOf<LeakHero> | 'leakPct'>;
+export type OwnerKpisView = WithNull<OwnerKpis, MoneyKeyOf<OwnerKpis>>;
+export type VatAtRiskView = Omit<WithNull<VatAtRiskResult, 'totalVatAtRisk' | 'currentThresholdIls'>, 'rows'> & {
+  rows: Array<WithNull<VatAtRiskRow, 'totalExclVat' | 'vatAtRisk' | 'thresholdIls'>>;
+};
 
 export const ownerRouter = router({
   /**
@@ -145,7 +156,7 @@ export const ownerRouter = router({
         })
         .default({}),
     )
-    .query(async ({ ctx, input }): Promise<VatAtRiskResult> => {
+    .query(async ({ ctx, input }): Promise<VatAtRiskView> => {
       const [r] = await ctx.db
         .select({ settings: restaurants.settings })
         .from(restaurants)
@@ -164,7 +175,7 @@ export const ownerRouter = router({
     }),
 
   // KPIs stay on the core plan — the dashboard headline numbers are table stakes.
-  kpis: memberProcedure.query(async ({ ctx }): Promise<OwnerKpis> => {
+  kpis: memberProcedure.query(async ({ ctx }): Promise<OwnerKpisView> => {
     const kpis = await computeOwnerKpis(ctx.db, ctx.session.restaurantId);
     // G-07 strip (pilot): receiver / chef get the counts, never the ₪.
     return seesNoMoney(ctx.session.role) ? nullFields(kpis, moneyKeys(kpis)) : kpis;
@@ -174,7 +185,7 @@ export const ownerRouter = router({
   // and its drill-down are core-plan, like the KPIs: they ARE the product.
   leakHero: memberProcedure
     .input(z.object({ monthOffset: z.number().int().min(-24).max(0).optional() }).optional())
-    .query(async ({ ctx, input }): Promise<LeakHero> => {
+    .query(async ({ ctx, input }): Promise<LeakHeroView> => {
       const hero = await computeLeakHero(ctx.db, ctx.session.restaurantId, { monthOffset: input?.monthOffset });
       return seesNoMoney(ctx.session.role) ? stripHero(hero) : hero;
     }),
@@ -261,7 +272,7 @@ export const ownerRouter = router({
   // Summary = hero numbers for any view; member-level like the hero itself.
   leakSummary: memberProcedure
     .input(z.object({ view: ViewInput, compare: CompareInput }))
-    .query(async ({ ctx, input }): Promise<{ current: LeakHero; previous: LeakHero | null }> => {
+    .query(async ({ ctx, input }): Promise<{ current: LeakHeroView; previous: LeakHeroView | null }> => {
       // Any period is hero-level for every role, but filters slice the leak per
       // supplier / category / type — finance detail, like leakGrouped.
       const f = input.view.filters;
