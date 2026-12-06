@@ -18,6 +18,8 @@ import {
   UNDO_CAP_MS,
   createDecisionStore,
   createGapStore,
+  UNDO_VISIBLE_MS,
+  messageViewOf,
   decidableInOrder,
   gapDecisionStore,
   gapIntentsFor,
@@ -1203,7 +1205,55 @@ describe('the reasons draft lives in the store of a host with no queue', () => {
   });
 });
 
+describe('GapReasons: controlled only with a draft intent', () => {
+  it('with it (a host with no queue) the draft in the state draws; without it (the desk) a draft in the state is ignored', () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const v = view(store, BASE.id);
+    store.put(BASE);
+    const intents = gapIntentsFor(deps, v.ref, BASE);
+    intents.openReasons('pointer', 'bar');
+    intents.draftReasons!({ otherOpen: true, text: 'נוסח חופשי' });
+    const shown = gapViewOfFn(store.getState(), BASE, 'owner');
+    const controlled = render(el(GapReasons, { d: { ...shown, ...intents }, layout: 'card', singleKeys: false }));
+    expect(controlled).toContain('נוסח חופשי</textarea>');
+    expect(controlled).toContain('aria-pressed="true"');
+    const { draftReasons: _none, ...deskLike } = intents;
+    const own = render(el(GapReasons, { d: { ...shown, ...deskLike }, layout: 'card', singleKeys: false }));
+    expect(own).not.toContain('<textarea');
+    expect(own).toContain('aria-pressed="false"');
+    v.unmount();
+  });
+});
+
 describe('the toast\'s clock continues from the view before it', () => {
+  it('GapUndoMessage hands the kept clock to the toast: a paused clock resumes with its time left, not a fresh 10 s', async () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const v = view(store, BASE.id);
+    const msg = view(store, null);
+    store.put(BASE);
+    gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+    await flush();
+    const u = store.getState().undo!;
+    // The toast that presented it before (the dialog's) left a paused clock with 3 s left.
+    store.noteUndoClock(u.sentAt, { endsAt: 0, capAt: u.capAt, paused: true, remaining: 3_000, visibleMs: UNDO_VISIBLE_MS });
+    const m = {
+      ...messageViewOf(store.getState()),
+      ...messageIntentsFor(deps, msg.ref, u.sentAt),
+      present: true,
+      undoClock: store.undoClock(u.sentAt),
+    };
+    const kept = render(el(GapUndoMessage, { m }));
+    expect(kept).toContain('data-undo-state="running"');
+    expect(kept).toContain('data-undo-left-ms="3000"');
+    // Without a kept clock: the window from shownAt, close to the full 10 s.
+    const fresh = render(el(GapUndoMessage, { m: { ...m, undoClock: null } }));
+    expect(Number(/data-undo-left-ms="(\d+)"/.exec(fresh)![1])).toBeGreaterThan(9_000);
+    v.unmount();
+    msg.unmount();
+  });
+
   it('its pause, at least 800 ms, never past the cap; a first mount starts as before', () => {
     const cap = 13_000;
     const paused = { endsAt: 9_000, capAt: cap, paused: true, remaining: 5_000, visibleMs: 10_000 };
