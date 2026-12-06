@@ -172,8 +172,9 @@ export async function importPurchaseOrder(
   // platform account, so two restaurants importing the same Zestt order id must
   // not collide. (po_restaurant_source_ref_unique — per restaurant since 0029 —
   // is the DB backstop.)
+  // Locked: a re-import rewrites the row, and its previous VAT rate is the audit 'before' (#380 r7).
   const [existing] = await db
-    .select({ id: purchaseOrders.id, status: purchaseOrders.status })
+    .select({ id: purchaseOrders.id, status: purchaseOrders.status, vatRate: purchaseOrders.vatRate })
     .from(purchaseOrders)
     .where(
       and(
@@ -182,7 +183,8 @@ export async function importPurchaseOrder(
         eq(purchaseOrders.sourceRef, po.externalId),
       ),
     )
-    .limit(1);
+    .limit(1)
+    .for('no key update');
 
   let poId: string;
   let created: boolean;
@@ -220,6 +222,20 @@ export async function importPurchaseOrder(
         updatedAt: new Date(),
       })
       .where(and(eq(purchaseOrders.id, poId), eq(purchaseOrders.restaurantId, restaurantId)));
+    // The PO's VAT rate outranks the supplier's in the owner pay-approval Σ-lines figure: a
+    // re-import that changes it leaves the same trail as a supplier rate change (#380 r7).
+    const prevVat = existing.vatRate ?? null;
+    if ((prevVat === null) !== (vatRateStr === null) || (prevVat !== null && vatRateStr !== null && Number(prevVat) !== Number(vatRateStr))) {
+      await recordAudit(db, {
+        restaurantId,
+        userId: args.createdBy ?? null,
+        action: 'purchase_order.vat_rate_changed',
+        entityType: 'purchase_order',
+        entityId: poId,
+        before: { vatRate: prevVat },
+        after: { vatRate: vatRateStr },
+      });
+    }
     // Upsert by line key: unchanged lines keep their ids (anything pointing at
     // them stays linked); new lines are inserted, dropped lines removed.
     const current = await db

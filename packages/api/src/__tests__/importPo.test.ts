@@ -89,6 +89,23 @@ describe('importPurchaseOrder', () => {
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'supplier.vat_rate_changed'))).toHaveLength(1);
   });
 
+  it('a re-import that changes the PO\'s VAT rate writes purchase_order.vat_rate_changed; an unchanged re-import writes none (#380)', async () => {
+    const first = await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized(), createdBy: t.ownerUserId });
+    const poRows = () => db.select().from(auditLog).where(eq(auditLog.action, 'purchase_order.vat_rate_changed'));
+    // Same order, same 18%: no row.
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized(), createdBy: t.ownerUserId });
+    expect(await poRows()).toHaveLength(0);
+    // Same order number re-imported at 0%: one row, before 18% → after 0, by the importer.
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized({ metadata: { vatRate: 0, totalInclVat: 1038 } }), createdBy: t.ownerUserId });
+    const [po] = await db.select({ vatRate: purchaseOrders.vatRate }).from(purchaseOrders).where(eq(purchaseOrders.id, first.poId));
+    expect(Number(po?.vatRate)).toBe(0);
+    const rows = await poRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ userId: t.ownerUserId, entityType: 'purchase_order', entityId: first.poId });
+    expect(Number((rows[0]!.before as { vatRate: string }).vatRate)).toBe(0.18);
+    expect(Number((rows[0]!.after as { vatRate: string }).vatRate)).toBe(0);
+  });
+
   it('is idempotent: re-importing the same order updates in place, never duplicates', async () => {
     const first = await importPurchaseOrder(db, {
       restaurantId: t.restaurantId,
