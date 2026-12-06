@@ -33,3 +33,14 @@ describe('G-09 · the dialog uses the SERVER\'s coverage (round 13 #10)', () => 
     expect(carrierChoice([page, headA, headB], 'headA', null).short).toBe(false);
   });
 });
+
+describe('G-09 · a payable the server would refuse for lines short of its total is never offered (round 17)', () => {
+  it('drops it from the offer and the default moves to the next one', () => {
+    const linesShort = { headA: { page: true, headA: false } };
+    const c = carrierChoice([page, headA, headB], 'headA', null, undefined, linesShort);
+    expect(c.offered.map((o) => o.id)).toEqual(['headA']);
+    expect(c.payable).toBe('headA');
+    // a stale pick of the refused one falls back too
+    expect(carrierChoice([page, headA, headB], 'headA', 'page', undefined, linesShort).payable).toBe('headA');
+  });
+});

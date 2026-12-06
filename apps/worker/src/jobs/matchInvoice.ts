@@ -27,7 +27,7 @@ import {
   formatIlsAgorot,
   REMATCH_PENDING_KEY,
   pageOnHoldSql,
-  GROUP_TOTAL_TOLERANCE_ILS,
+  GROUP_LINES_SHORT_TOLERANCE_ILS,
   findingIdentity,
   briefOptionOn,
   matchAlertBrief,
@@ -329,7 +329,7 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
              (select coalesce(sum(il.line_total), 0) from invoice_lines il join invoices li on li.id = il.invoice_id
                where li.restaurant_id = i.restaurant_id
                  and li.id = any(${sql`array[${sql.join([invoiceId, ...builtGroup].map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`}))
-               + ${sql.raw(String(GROUP_TOTAL_TOLERANCE_ILS))} < i.total_excl_vat) as group_lines_short`;
+               + ${sql.raw(String(GROUP_LINES_SHORT_TOLERANCE_ILS))} < i.total_excl_vat) as group_lines_short`;
   const persisted = await db.transaction(async (rawTx) => {
     const tx = rawTx as unknown as Database;
     // K: a retake (registerInvoice) may have sent the invoice back to OCR while

@@ -5,7 +5,7 @@ import { DocumentError, documentNotFound } from './errors';
 import { PAGES_RECOMPOSED_ACTION, retireInvoice } from './reocr';
 import { PAGE_FLAGS, PAGE_ONE_FLAGS, type PageFlag } from './settle';
 import { A_PERSONS_DECISION } from '../lib/decisions';
-import { GROUP_TOTAL_TOLERANCE_ILS, OWN_TOTALS_REASONS, pageOnHoldSql } from './holds';
+import { GROUP_LINES_SHORT_TOLERANCE_ILS, GROUP_TOTAL_TOLERANCE_ILS, OWN_TOTAL_TOLERANCE_ILS, pageOnHoldSql } from './holds';
 import { isInvoiceRematchLocked } from '../lifecycle/predicates';
 import { normalizeInvoiceNumber as canonicalInvoiceNumber } from '../match/buildMatchInput';
 
@@ -94,8 +94,8 @@ export async function groupOfInvoices(tx: Database, restaurantId: string, seed: 
  * total (before VAT) compares with every line of the group — ONE rule, used by the answer,
  * the export preview and shown on the compare page (never judged twice):
  *  - `ok`: it covers them (printed + ₪0.10 ≥ lines) — a smaller carrier only by saying so;
- *  - `linesShort`: the lines fall SHORT of it by more than ₪0.10 — a line under-read or
- *    dropped; matched, that would read as a TOTAL_MISMATCH leak that is really a misread.
+ *  - `linesShort`: the lines fall SHORT of it by more than ₪1.00 (the OCR subtotal check's
+ *    tolerance) — a line under-read or dropped; a smaller gap is a TOTAL_MISMATCH, as on one page.
  */
 export async function carrierCoverage(
   tx: Database,
@@ -105,14 +105,44 @@ export async function carrierCoverage(
   if (memberIds.length === 0) return new Map();
   const list = sql.join(memberIds.map((id) => sql`${id}::uuid`), sql`, `);
   const tol = sql.raw(String(GROUP_TOTAL_TOLERANCE_ILS));
+  const shortTol = sql.raw(String(GROUP_LINES_SHORT_TOLERANCE_ILS));
   const rows = (await tx.execute(sql`
     with l as (select coalesce(sum(il.line_total), 0) as lines from invoice_lines il join ${invoices} i on i.id = il.invoice_id
                 where i.restaurant_id = ${restaurantId} and i.id in (${list}))
     select c.id::text as id, c.total_excl_vat::text as printed, l.lines::text as lines,
            (c.total_excl_vat is not null and c.total_excl_vat + ${tol} >= l.lines) as ok,
-           (c.total_excl_vat is not null and l.lines + ${tol} < c.total_excl_vat) as lines_short
+           (c.total_excl_vat is not null and l.lines + ${shortTol} < c.total_excl_vat) as lines_short
       from ${invoices} c, l where c.restaurant_id = ${restaurantId} and c.id in (${list})`)) as unknown as Array<{ id: string; printed: string | null; lines: string; ok: boolean; lines_short: boolean }>;
   return new Map(rows.map((r) => [r.id, { ok: r.ok, linesShort: r.lines_short, printed: r.printed === null ? null : Number(r.printed), lines: Number(r.lines) }]));
+}
+
+/**
+ * Round 17 (MINOR): the OPEN sibling pages of a document — pages settle recorded as
+ * continuing one of `memberIds` (raw.pageOf names it, as its head or among its heads) whose
+ * own "is this the same document?" question is still open in the inbox, same supplier (or
+ * none read), included nowhere and on hold for nothing. On a 3+ page document every
+ * continuation names page 1, so answering the LAST page (the one printing the total) first
+ * sees only [page 1, last page]; its siblings belong to the same document and join it.
+ */
+export async function openSiblingPages(tx: Database, restaurantId: string, memberIds: string[]): Promise<string[]> {
+  if (memberIds.length === 0) return [];
+  const members = sql`array[${sql.join(memberIds.map((id) => sql`${id}::text`), sql`, `)}]::text[]`;
+  const flags = sql`array[${sql.join(PAGE_ONE_FLAGS.map((f) => sql`${f}::text`), sql`, `)}]::text[]`;
+  const r = (await tx.execute(sql`
+    select distinct i.id::text as id from ${invoices} i
+      join ${ingestDocuments} d on d.invoice_id = i.id and d.restaurant_id = i.restaurant_id and d.error = any(${flags})
+     where i.restaurant_id = ${restaurantId}
+       and not (i.id::text = any(${members}))
+       and not coalesce((i.ocr_payload -> 'raw') ? 'paidWith', false)
+       and ((i.ocr_payload -> 'raw' -> 'pageOf' ->> 'invoiceId') = any(${members})
+            or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(i.ocr_payload -> 'raw' -> 'pageOf' -> 'invoiceIds') = 'array'
+                                                                    then i.ocr_payload -> 'raw' -> 'pageOf' -> 'invoiceIds' else '[]'::jsonb end) h(id)
+                        where h.id = any(${members})))
+       and (i.supplier_id is null or i.supplier_id in (select m.supplier_id from ${invoices} m where m.restaurant_id = ${restaurantId} and m.id::text = any(${members}) and m.supplier_id is not null)
+            or not exists (select 1 from ${invoices} m where m.restaurant_id = ${restaurantId} and m.id::text = any(${members}) and m.supplier_id is not null))
+       and not ${pageOnHoldSql('i', sql`(${members} || array[i.id::text])::uuid[]`)}
+     order by 1`)) as unknown as Array<{ id: string }>;
+  return r.map((x) => x.id);
 }
 
 /**
@@ -127,6 +157,7 @@ export async function carrierCoverageMany(
   if (groups.length === 0) return new Map();
   const pairs = groups.flatMap((g) => [g.carrier, ...g.members].map((m) => sql`(${g.carrier}::uuid, ${m}::uuid)`));
   const tol = sql.raw(String(GROUP_TOTAL_TOLERANCE_ILS));
+  const shortTol = sql.raw(String(GROUP_LINES_SHORT_TOLERANCE_ILS));
   const rows = (await tx.execute(sql`
     with g(carrier, member) as (values ${sql.join(pairs, sql`, `)}),
          l as (select g.carrier, coalesce(sum(il.line_total), 0) as lines
@@ -135,7 +166,7 @@ export async function carrierCoverageMany(
                 group by g.carrier)
     select c.id::text as id,
            (c.total_excl_vat is not null and c.total_excl_vat + ${tol} >= l.lines) as ok,
-           (c.total_excl_vat is not null and l.lines + ${tol} < c.total_excl_vat) as lines_short
+           (c.total_excl_vat is not null and l.lines + ${shortTol} < c.total_excl_vat) as lines_short
       from l join ${invoices} c on c.id = l.carrier and c.restaurant_id = ${restaurantId}`)) as unknown as Array<{ id: string; ok: boolean; lines_short: boolean }>;
   return new Map(rows.map((r) => [r.id, { ok: r.ok, linesShort: r.lines_short }]));
 }
@@ -573,16 +604,37 @@ export async function resolvePageFlag(
         memberIds = next;
         await lockAll(memberIds);
       }
+      // Round 17 (MINOR): the payable's lines fall short only because a sibling page of the same
+      // document is still open (answering the last page first) — that page joins the group.
+      if ((await carrierCoverage(tx, restaurantId, memberIds)).get(payable)?.linesShort) {
+        const siblings = await openSiblingPages(tx, restaurantId, memberIds);
+        if (siblings.length > 0) {
+          memberIds = [...new Set([...memberIds, ...siblings])].sort();
+          await lockAll(memberIds);
+          for (let i = 0; i < 6; i++) {
+            const next = await groupOf(memberIds);
+            if (next.length === memberIds.length && next.every((id, k) => id === memberIds[k])) break;
+            memberIds = next;
+            await lockAll(memberIds);
+          }
+        }
+      }
       const memberList = sql.join(memberIds.map((id) => sql`${id}::uuid`), sql`, `);
       const rows = (await tx.execute(sql`
         select i.id::text as id, i.status, i.supplier_id::text as supplier_id, i.invoice_number,
-               -- round 16 (#1): its OWN printed subtotal / VAT / total don't reconcile — still
-               -- held for it ('parsed' with the OCR's code), or the printed sum is off now
-               ((i.status = 'parsed' and (coalesce(case when jsonb_typeof(i.ocr_payload -> 'raw' -> 'reviewReasons') = 'array' then i.ocr_payload -> 'raw' -> 'reviewReasons' end, '[]'::jsonb)
-                                          || coalesce(case when jsonb_typeof(i.ocr_payload -> 'raw' -> 'checks' -> 'reasons') = 'array' then i.ocr_payload -> 'raw' -> 'checks' -> 'reasons' end, '[]'::jsonb))
-                                         ?| ${sql.raw(`array[${OWN_TOTALS_REASONS.map((r) => `'${r}'`).join(', ')}]`)})
-                or (i.total_excl_vat is not null and i.vat_amount is not null and i.total_incl_vat is not null
-                    and abs(i.total_excl_vat + i.vat_amount - i.total_incl_vat) > ${sql.raw(String(GROUP_TOTAL_TOLERANCE_ILS))})) as own_totals_open,
+               -- round 16 (#1) / round 17: its OWN printed subtotal + VAT don't make its printed total —
+               -- read from the header AS IT IS NOW (a person's correction counts; the OCR's stale
+               -- check codes never decide), and allowing the charges printed after VAT (a deposit
+               -- a person marked "not a product", ocr_payload.chargeLineIds) as checks.ts does.
+               -- No VAT-ratio test: the rate depends on the date (17% before 2025) and on exempt
+               -- lines, and the engine's VAT_MISMATCH reports a VAT that doesn't fit, as for one page.
+               (i.total_excl_vat is not null and i.vat_amount is not null and i.total_incl_vat is not null
+                and abs(i.total_excl_vat + i.vat_amount - i.total_incl_vat) > ${sql.raw(String(OWN_TOTAL_TOLERANCE_ILS))}
+                and abs(i.total_excl_vat + i.vat_amount
+                        + coalesce((select sum(cl.line_total) from invoice_lines cl
+                                     where cl.invoice_id = i.id
+                                       and coalesce(i.ocr_payload -> 'chargeLineIds', '[]'::jsonb) ? cl.id::text), 0)
+                        - i.total_incl_vat) > ${sql.raw(String(OWN_TOTAL_TOLERANCE_ILS))}) as own_totals_open,
                i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' as paid_with,
                (i.ocr_payload -> 'raw' -> 'duplicateOf') is not null as dup_stamp,
                i.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'invoiceId' as dup_of,
@@ -646,9 +698,9 @@ export async function resolvePageFlag(
       // hangs on (the re-match keeps that run).
       const carrierRow = rows.find((r) => r.id === payable)!;
       if (isInvoiceRematchLocked(carrierRow.status)) throw new TRPCError({ code: 'CONFLICT', message: 'already_paid' });
-      // Round 16 (#1): on a page that is not the payable, a VAT / total that doesn't add up
-      // is partial (holds.ts); on the payable those ARE the document's totals — released
-      // and matched, a misread VAT or total would be booked (and exported) as printed.
+      // Round 16 (#1): on a page that is not the payable, totals that don't add up are partial
+      // (holds.ts); on the payable they ARE the document's — released and matched, a misread
+      // total would be booked (and exported) as printed.
       if (carrierRow.own_totals_open) throw new TRPCError({ code: 'CONFLICT', message: 'carrier_totals_unreconciled' });
       const [claimOnCarrier] = (await tx.execute(sql`
         select 1 as hit from ${matchRuns} mr join ${discrepancies} d on d.match_run_id = mr.id and d.restaurant_id = mr.restaurant_id

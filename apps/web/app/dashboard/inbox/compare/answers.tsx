@@ -37,6 +37,8 @@ export function PageAnswers(props: {
   options?: CarrierOption[];
   /** Round 13 (#10): the server's coverage verdict per head → invoice (ingest.pageQuestionOf). */
   coverage?: Record<string, Record<string, boolean>>;
+  /** Round 17: the server's "lines fall short of this payable" verdict per head → invoice. */
+  linesShort?: Record<string, Record<string, boolean>>;
 }) {
   const t = useT(ingest);
   const locale = useLocale();
@@ -48,7 +50,7 @@ export function PageAnswers(props: {
   const headOptions = options.filter((o) => o.role === 'head');
   const [withHead, setWithHead] = useState<string | null>(props.otherInvoiceId);
   const [picked, setPayable] = useState<string | null>(null);
-  const { offered, totalCarrier, payable, short } = carrierChoice(options, withHead, picked, props.coverage);
+  const { offered, totalCarrier, payable, short } = carrierChoice(options, withHead, picked, props.coverage, props.linesShort);
   const [smallerOk, setSmallerOk] = useState(false);
   const [pickMissing, setPickMissing] = useState(false);
   if (!props.canManage) return <p className="text-sm text-muted">{t('inbox.compareManagerOnly')}</p>;

@@ -33,7 +33,7 @@ import { featureEnabled } from '../lib/features';
 import { enqueueIngestJobs, INGEST_FEATURE, messageStatus, registerIngestedDocument } from '../ingest/pipeline';
 import { PAGE_FLAGS, PAGE_ONE_FLAGS } from '../documents/settle';
 import { openFlagSql, openPageQuestionSql, pageOfIncludesSql } from '../documents/questions';
-import { carrierCoverage, groupOfInvoices, resolvePageFlag } from '../documents/resolve';
+import { carrierCoverage, groupOfInvoices, openSiblingPages, resolvePageFlag } from '../documents/resolve';
 import { assertSupplierOwned } from '../tenant';
 import { captureSourceRef } from '../orders/captureOrder';
 import { can, financeProcedure, managerProcedure, router } from '../trpc';
@@ -95,29 +95,41 @@ function questionOf(r: QuestionRow, asPageOne: boolean) {
  * "checked together" answer) — the compare page says so and offers it as the payable one.
  */
 async function withIncluded(db: Database, rid: string, q: ReturnType<typeof questionOf>) {
-  const coverage = await coverageOf(db, rid, q);
-  if (!q.otherInvoiceId) return { ...q, otherIncludedIn: null as string | null, coverage };
+  const { coverage, linesShort } = await coverageOf(db, rid, q);
+  if (!q.otherInvoiceId) return { ...q, otherIncludedIn: null as string | null, coverage, linesShort };
   const [r] = (await db.execute(sql`
     select ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' as inc
       from ${invoices} where id = ${q.otherInvoiceId} and restaurant_id = ${rid}`)) as unknown as Array<{ inc: string | null }>;
-  return { ...q, otherIncludedIn: r?.inc ?? null, coverage };
+  return { ...q, otherIncludedIn: r?.inc ?? null, coverage, linesShort };
 }
 
 /**
- * Round 13 (#10): the SERVER's verdict, per head the page may be compared with, on whether
- * each invoice of that group prints a total covering the group's lines — the answer's own
- * rule (carrierCoverage), so the dialog never judges "short" on its own.
+ * Round 13 (#10) / round 17: the SERVER's verdict, per head the page may be compared with, on
+ * each invoice of that group as the payable — the answer's own rule (carrierCoverage, with
+ * the open sibling pages it pulls in when the lines fall short), so the dialog never judges
+ * on its own: `coverage` = its printed total covers the lines; `linesShort` = the lines fall
+ * short of it (the answer refuses that payable: group_lines_short).
  */
 async function coverageOf(db: Database, rid: string, q: ReturnType<typeof questionOf>) {
   const page = q.pageInvoiceId ?? null;
   const heads = [...new Set([...q.heads, ...(q.otherInvoiceId ? [q.otherInvoiceId] : [])])];
-  const out: Record<string, Record<string, boolean>> = {};
-  if (!page) return out;
+  const coverage: Record<string, Record<string, boolean>> = {};
+  const linesShort: Record<string, Record<string, boolean>> = {};
+  if (!page) return { coverage, linesShort };
   for (const head of heads) {
     const group = await groupOfInvoices(db, rid, [page, head]);
-    out[head] = Object.fromEntries([...(await carrierCoverage(db, rid, group))].map(([id, c]) => [id, c.ok]));
+    const base = await carrierCoverage(db, rid, group);
+    const siblings = [...base.values()].some((c) => c.linesShort) ? await openSiblingPages(db, rid, group) : [];
+    const wide = siblings.length > 0 ? await carrierCoverage(db, rid, await groupOfInvoices(db, rid, [...group, ...siblings])) : null;
+    coverage[head] = {};
+    linesShort[head] = {};
+    for (const [id, c] of base) {
+      const v = c.linesShort && wide?.get(id) ? wide.get(id)! : c;
+      coverage[head][id] = v.ok;
+      linesShort[head][id] = v.linesShort;
+    }
   }
-  return out;
+  return { coverage, linesShort };
 }
 
 async function ownDocument(db: Database, restaurantId: string, documentId: string) {

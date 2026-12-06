@@ -2821,8 +2821,14 @@ describe('round 13 · "checked together": held pages, the own-group stamp, an FK
       // Round 16 (#2): p3 answered FIRST sees only [p2, p3] — ₪1,200 of lines under its printed
       // ₪1,600 (page 1 not yet joined): refused (group_lines_short), never a deadlock. Once
       // p2's answer has joined page 1, the same answer goes through.
-      expect(errors.filter((m) => m !== 'group_lines_short')).toEqual([]);
-      if (results[1]!.status === 'rejected') await answer(p3!, p3!, { acceptShortTotal: true });
+      expect(results[0]!.status).toBe('fulfilled');
+      if (results[1]!.status === 'rejected') {
+        expect(String((results[1].reason as Error).message)).toBe('group_lines_short');
+        // the refused attempt left no mark of its own: only p2's answer (p1 → p2)
+        expect((await rawOf(p3!)).paidWith ?? null).toBeNull();
+        expect((await rawOf(p3!)).carrierOf).toBeUndefined();
+        await answer(p3!, p3!, { acceptShortTotal: true });
+      }
       const marks = await Promise.all([p1, p2, p3!].map(async (id) => (await rawOf(id)).paidWith ?? null));
       expect(marks.filter((m) => m === null)).toHaveLength(1);
     }
@@ -3115,20 +3121,46 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
       .where(eq(invoices.id, id));
   };
 
-  it('round 16 #1: a payable whose OWN VAT or total is misread is refused (carrier_totals_unreconciled); a clean one is answered', async () => {
-    const { p1: v1, p2: v2 } = await chain('r16n1v', 'A-1611', 2, 1600);
-    await parkCarrier(v2, { excl: '1000.00', vat: '280.00', incl: '1280.00' }, 'vat_mismatch'); // VAT 180 read as 280
-    await expect(answer(v2, v2)).rejects.toMatchObject({ message: 'carrier_totals_unreconciled' });
-    expect((await rawOf(v1)).paidWith).toBeUndefined();
-    const { p2: t2 } = await chain('r16n1t', 'A-1612', 2, 1700);
-    await parkCarrier(t2, { excl: '1000.00', vat: '180.00', incl: '1280.00' }, 'total_mismatch'); // total 1180 read as 1280
+  it('round 16 #1 / round 17: a payable whose printed totals don\'t add up NOW is refused (carrier_totals_unreconciled); the OCR\'s codes never decide', async () => {
+    // total 1180 read as 1280: excl + VAT ≠ total → refused, even when accepting a short total
+    const { p1: t1, p2: t2 } = await chain('r16n1t', 'A-1612', 2, 1700);
+    await parkCarrier(t2, { excl: '1000.00', vat: '180.00', incl: '1280.00' }, 'total_mismatch');
     await expect(answer(t2, t2)).rejects.toMatchObject({ message: 'carrier_totals_unreconciled' });
-    // control: the same page with totals that add up — answered, released to the matcher
+    await expect(answer(t2, t2, { acceptShortTotal: true })).rejects.toMatchObject({ message: 'carrier_totals_unreconciled' });
+    expect((await rawOf(t1)).paidWith).toBeUndefined();
+    // a person corrects the header: answered (the OCR's stale 'total_mismatch' code doesn't decide)
+    await ownerDb.update(invoices).set({ totalInclVat: '1180.00' }).where(eq(invoices.id, t2));
+    await answer(t2, t2);
+    expect((await rawOf(t1)).paidWith).toEqual({ invoiceId: t2 });
+    // control: totals that add up — answered, released to the matcher
     const { p1: c1, p2: c2 } = await chain('r16n1c', 'A-1613', 2, 1800);
     await parkCarrier(c2, { excl: '1000.00', vat: '180.00', incl: '1180.00' }, null);
     await answer(c2, c2);
     expect((await rawOf(c1)).paidWith).toEqual({ invoiceId: c2 });
     expect(await statusOf(c2)).toBe('matched');
+  });
+
+  it('round 17 #1: a deposit printed AFTER VAT (marked "not a product") reconciles the payable\'s total — answered', async () => {
+    const { p1, p2 } = await chain('r17n1d', 'A-1711', 2, 2700);
+    const [dep] = await ownerDb
+      .insert(invoiceLines)
+      .values({ invoiceId: p2, rawDescription: 'פיקדון בקבוקים', qtyBilled: '1', unit: 'unit', unitPriceBilled: '20.00', lineTotal: '20.00' })
+      .returning({ id: invoiceLines.id });
+    await parkCarrier(p2, { excl: '1000.00', vat: '180.00', incl: '1200.00' }, 'total_mismatch'); // 1000 + 180 + 20 deposit = 1200
+    await ownerDb.update(invoices).set({ ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{chargeLineIds}', ${JSON.stringify([dep!.id])}::jsonb, true)` }).where(eq(invoices.id, p2));
+    // the deposit sits in the lines (1,020 > the printed 1,000 before VAT): covered only by saying so — as the engine sees it
+    await answer(p2, p2, { acceptShortTotal: true });
+    expect((await rawOf(p1)).paidWith).toEqual({ invoiceId: p2 });
+  });
+
+  it('round 17 #1 (ii): a dateless carrier printing the pre-2025 17% VAT (OCR assumed 18%: vat_mismatch) is answerable — the engine judges the VAT', async () => {
+    const { p1, p2 } = await chain('r17n1v', 'A-1712', 2, 2800);
+    await ownerDb.update(invoices).set({ invoiceDate: new Date('2024-11-10T10:00:00Z') }).where(eq(invoices.id, p1));
+    await parkCarrier(p2, { excl: '1000.00', vat: '170.00', incl: '1170.00' }, 'vat_mismatch');
+    await ownerDb.update(invoices).set({ invoiceDate: null }).where(eq(invoices.id, p2));
+    await answer(p2, p2);
+    expect((await rawOf(p1)).paidWith).toEqual({ invoiceId: p2 });
+    expect(await statusOf(p2)).toBe('matched');
   });
 
   it('round 16 #1: on a page that is NOT the payable, a VAT / total mismatch stays partial (answerable)', async () => {
@@ -3188,6 +3220,41 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
     } finally {
       await ownerDb.update(restaurants).set({ settings: saved as never }).where(eq(restaurants.id, A.restaurantId));
     }
+  });
+
+  it('round 17 (tolerance parity with one page): lines ₪0.50 short of the printed total are answerable; ₪1.50 short is refused', async () => {
+    const { p1, p2 } = await chain('r17tol', 'A-1721', 2, 2900);
+    await ownerDb.update(invoiceLines).set({ lineTotal: '599.50', unitPriceBilled: '599.50' }).where(eq(invoiceLines.invoiceId, p2));
+    await answer(p2, p2);
+    expect((await rawOf(p1)).paidWith).toEqual({ invoiceId: p2 });
+    const { p2: q2 } = await chain('r17tol2', 'A-1722', 2, 3000);
+    await ownerDb.update(invoiceLines).set({ lineTotal: '598.50', unitPriceBilled: '598.50' }).where(eq(invoiceLines.invoiceId, q2));
+    await expect(answer(q2, q2)).rejects.toMatchObject({ message: 'group_lines_short' });
+  });
+
+  it('round 17 (MINOR): a 3-page document answered on its LAST page first — the open middle page joins; the dialog never offers a refused payable; undo is exact', async () => {
+    const ids = await pages(3, 'r17sib', 1, 3100);
+    const [p1, p2, p3] = ids as [string, string, string];
+    await ocr(p1, { ...ACME, invoiceNumber: 'A-7001', lines: [{ qty: '1', total: '400.00', desc: 'עגבניות שרי ארגז' }] });
+    await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p1, grId: A.grId, overallStatus: 'clean' });
+    await ocr(p2, { ...NOHEAD, lines: [{ qty: '1', total: '600.00', desc: 'מלפפונים ארגז' }] }); // continues, no totals
+    await ocr(p3, { ...NOHEAD, lines: [{ qty: '1', total: '300.00', desc: 'פלפלים ארגז' }], totalExclVat: '1300.00', totalInclVat: '1534.00' });
+    // settle names page 1 as the head of BOTH continuations
+    expect(((await rawOf(p2)).pageOf as { invoiceId: string }).invoiceId).toBe(p1);
+    expect(((await rawOf(p3)).pageOf as { invoiceId: string }).invoiceId).toBe(p1);
+    // the dialog: p3 covers the whole document once its open sibling joins — offered, never "short"
+    const q = await owner().ingest.pageQuestionOf({ invoiceId: p3 });
+    expect(q!.linesShort[p1]![p3]).toBe(false);
+    expect(q!.coverage[p1]![p3]).toBe(true);
+    await answer(p3, p3);
+    expect((await rawOf(p1)).paidWith).toEqual({ invoiceId: p3 });
+    expect((await rawOf(p2)).paidWith).toEqual({ invoiceId: p3 });
+    expect([...((await rawOf(p3)).carrierOf as string[])].sort()).toEqual([p1, p2].sort());
+    // p2's own question stays open in the inbox (its own answer), the undo puts everything back
+    await owner().ingest.resolvePageFlag({ documentId: (await docOf(p3)).id, action: 'undo_checked_together' });
+    expect((await rawOf(p1)).paidWith).toBeUndefined();
+    expect((await rawOf(p2)).paidWith).toBeUndefined();
+    expect((await rawOf(p3)).carrierOf).toBeUndefined();
   });
 });
 

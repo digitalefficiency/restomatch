@@ -295,5 +295,14 @@ describe('round 12 · checked together, through the worker', () => {
     expect(out.skipped).toBe('awaiting_review');
     expect(await runsOf(p2)).toHaveLength(0);
   });
+
+  it('round 17 (tolerance parity): lines ₪0.50 short of the carrier\'s total re-match as on one page — the run is saved', async () => {
+    const { p2, documentId } = await pair('A-1737');
+    await answerDoc(documentId, p2);
+    await db.update(invoiceLines).set({ lineTotal: '599.50', unitPriceBilled: '599.50' }).where(eq(invoiceLines.invoiceId, p2));
+    const out = await matchInvoiceForJob(db, { restaurantId: rid, invoiceId: p2, rematch: true });
+    expect(out.persisted).not.toBeNull();
+    expect(await runsOf(p2)).toHaveLength(1);
+  });
 });
 

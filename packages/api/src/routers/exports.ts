@@ -1,4 +1,4 @@
-import { includedInLiveCarrierSql } from '@restomatch/charts';
+import { uuidOrNull } from '@restomatch/charts';
 import { z } from 'zod';
 import {
   and,
@@ -250,8 +250,16 @@ const carrierOfRawSql = sql<unknown>`(${invoices.ocrPayload} -> 'raw' -> 'carrie
 /** G-09 · this invoice records a group (a jsonb key test on its own row, no subquery). */
 const isCarrierSql = sql`coalesce((${invoices.ocrPayload} -> 'raw') ? 'carrierOf', false)`;
 
-/** G-09 (round 14 M5): not a page included in a live carrier (exported as that carrier). */
-export const notIncludedSql = sql`not ${includedInLiveCarrierSql('invoices')}`;
+/**
+ * G-09 (round 14 M5): not a page included in a live carrier (exported as that carrier) — the
+ * charts rule (includedInLiveCarrierSql), written as a bare NOT EXISTS so the planner makes it
+ * an anti-join (round 17 #2): nested in NOT(… AND EXISTS) it stayed a per-row SubPlan that
+ * priced every export statement past jit_above_cost. uuidOrNull is null when the key is
+ * absent or malformed, so no paidWith ⇒ no match ⇒ not included.
+ */
+export const notIncludedSql = sql`not exists (select 1 from invoices c
+   where c.restaurant_id = ${invoices.restaurantId}
+     and c.id = ${uuidOrNull(sql`${invoices.ocrPayload} -> 'raw' -> 'paidWith' ->> 'invoiceId'`)})`;
 
 export interface CarrierDocument {
   /** Live pages (raw.carrierOf by id, still pointing back via raw.paidWith), arrival order. */
