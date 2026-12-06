@@ -34,13 +34,21 @@ describe('G-09 · the dialog uses the SERVER\'s coverage (round 13 #10)', () => 
   });
 });
 
-describe('G-09 · a payable the server would refuse for lines short of its total is never offered (round 17)', () => {
-  it('drops it from the offer and the default moves to the next one', () => {
+describe('G-09 · a payable the server would refuse for lines short of its total (rounds 17/18)', () => {
+  it('round 18 F2: the page printing the biggest total refused → nothing is proposed in its place (blocked), never a smaller invoice swallowing it', () => {
     const linesShort = { headA: { page: true, headA: false } };
     const c = carrierChoice([page, headA, headB], 'headA', null, undefined, linesShort);
+    expect(c).toMatchObject({ payable: null, blocked: 'group_lines_short' });
+    expect(c.totalCarrier?.id).toBe('page'); // judged before the refused one drops out
     expect(c.offered.map((o) => o.id)).toEqual(['headA']);
-    expect(c.payable).toBe('headA');
-    // a stale pick of the refused one falls back too
-    expect(carrierChoice([page, headA, headB], 'headA', 'page', undefined, linesShort).payable).toBe('headA');
+    // a pick of the smaller one is not taken either
+    expect(carrierChoice([page, headA, headB], 'headA', 'headA', undefined, linesShort)).toMatchObject({ payable: null, blocked: 'group_lines_short' });
+  });
+
+  it('a refused SMALLER invoice just drops out of the offer; the total page stays the default', () => {
+    const linesShort = { headA: { page: false, headA: true } };
+    const c = carrierChoice([page, headA, headB], 'headA', 'headA', undefined, linesShort);
+    expect(c).toMatchObject({ payable: 'page', blocked: null });
+    expect(c.offered.map((o) => o.id)).toEqual(['page']);
   });
 });

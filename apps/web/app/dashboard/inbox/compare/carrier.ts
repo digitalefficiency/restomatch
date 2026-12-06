@@ -27,10 +27,15 @@ export function carrierChoice(
   linesShort?: Record<string, Record<string, boolean>>,
 ) {
   const refused = (id: string) => Boolean(withHead && linesShort?.[withHead]?.[id] === true);
-  const offered = options.filter((o) => (o.role === 'page' || o.role === 'carrier' || o.id === withHead) && !refused(o.id));
-  const totalCarrier = offered.filter((o) => o.total !== null).sort((x, y) => (y.total ?? 0) - (x.total ?? 0))[0] ?? null;
-  const payable = picked && offered.some((o) => o.id === picked) ? picked : (totalCarrier?.id ?? null);
+  const candidates = options.filter((o) => o.role === 'page' || o.role === 'carrier' || o.id === withHead);
+  // Round 18 (F2): the invoice printing the biggest total is judged BEFORE the refused ones drop
+  // out — when the server refuses it (its document's lines fall short of it: a misread line),
+  // nothing is proposed in its place: a smaller invoice would only swallow the bigger one.
+  const totalCarrier = candidates.filter((o) => o.total !== null).sort((x, y) => (y.total ?? 0) - (x.total ?? 0))[0] ?? null;
+  const offered = candidates.filter((o) => !refused(o.id));
+  const blocked: 'group_lines_short' | null = totalCarrier && refused(totalCarrier.id) ? 'group_lines_short' : null;
+  const payable = blocked ? null : picked && offered.some((o) => o.id === picked) ? picked : (totalCarrier?.id ?? null);
   // the SERVER's rule only (carrierCoverage) — unknown is never "short" here; the answer re-checks
   const short = Boolean(withHead && payable && coverage?.[withHead]?.[payable] === false);
-  return { offered, totalCarrier, payable, short };
+  return { offered, totalCarrier, payable, short, blocked };
 }

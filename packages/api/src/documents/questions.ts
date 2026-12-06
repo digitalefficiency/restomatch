@@ -44,22 +44,41 @@ function ownQuestionSql(rid: string, invoiceId: SQL): SQL {
  * that carries a group, or is included in one, is held while ANY member of that group
  * (its carrier or an invoice included in it) still has a page question open — a carrier
  * is never "pay" while another page of its document is undecided.
+ *
+ * Round 18 (F5): the group is read BY ID — the carrier is the invoice's own raw.paidWith
+ * (else itself), its pages are the carrier's recorded raw.carrierOf (round 13: every answer
+ * records it) still pointing back. Every lookup is a primary-key probe: no per-row text
+ * compare against every invoice of the tenant (a pay-run desk over a tenant's whole unpaid
+ * history ran into the statement timeout).
  */
 export function openPageQuestionSql(rid: string, invoiceId: SQL): SQL {
-  const carrier = sql`coalesce((SELECT gi.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' FROM invoices gi
-                                 WHERE gi.restaurant_id = ${rid} AND gi.id = ${invoiceId}), (${invoiceId})::text)`;
   return sql`(
     ${ownQuestionSql(rid, invoiceId)}
     OR EXISTS (
-      SELECT 1 FROM invoices gm
-       WHERE gm.restaurant_id = ${rid}
-         AND gm.id <> ${invoiceId}
-         AND (gm.id::text = ${carrier} OR gm.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = ${carrier})
-         AND EXISTS (SELECT 1 FROM invoices me WHERE me.restaurant_id = ${rid} AND me.id = ${invoiceId}
-                      AND (me.ocr_payload -> 'raw' ? 'paidWith'
-                           OR EXISTS (SELECT 1 FROM invoices inc WHERE inc.restaurant_id = ${rid}
-                                       AND inc.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = (${invoiceId})::text)))
+      SELECT 1 FROM invoices me
+        JOIN invoices c ON c.restaurant_id = me.restaurant_id
+                       AND c.id = coalesce(${uuidOrNullSql(sql`me.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}, me.id)
+        JOIN invoices gm ON gm.restaurant_id = c.restaurant_id
+                        AND (gm.id = c.id
+                             OR (gm.id = ANY(${uuidArraySql(sql`c.ocr_payload -> 'raw' -> 'carrierOf'`)})
+                                 AND gm.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text))
+       WHERE me.restaurant_id = ${rid} AND me.id = ${invoiceId}
+         AND (me.ocr_payload -> 'raw' ? 'paidWith' OR jsonb_typeof(me.ocr_payload -> 'raw' -> 'carrierOf') = 'array')
+         AND gm.id <> me.id
          AND ${ownQuestionSql(rid, sql`gm.id`)}))`;
+}
+
+const UUID_RE = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+
+/** A jsonb text id as a uuid (an index probe) — null when absent or malformed. */
+export function uuidOrNullSql(text: SQL): SQL {
+  return sql`(case when ${text} ~* ${sql.raw(`'${UUID_RE}'`)} then (${text})::uuid end)`;
+}
+
+/** A jsonb array of ids as uuid[] — malformed entries dropped, a non-array is empty. */
+export function uuidArraySql(json: SQL): SQL {
+  return sql`array(select x::uuid from jsonb_array_elements_text(case when jsonb_typeof(${json}) = 'array' then ${json} else '[]'::jsonb end) x
+                    where x ~* ${sql.raw(`'${UUID_RE}'`)})`;
 }
 
 /**

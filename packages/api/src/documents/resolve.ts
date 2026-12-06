@@ -195,6 +195,8 @@ interface TogetherSnapshot {
   /** Every member's own match_runs row, and its findings, as they were (row_to_json). */
   runs?: unknown[];
   findings?: unknown[];
+  /** Round 18 (F3): the open questions of sibling pages this answer joined and closed. */
+  siblingFlags?: Array<{ invoiceId: string; flag: string }>;
 }
 
 async function markRematchPending(tx: Database, restaurantId: string, ids: string[]): Promise<void> {
@@ -272,14 +274,16 @@ export async function resolvePageFlag(
     if (action === 'undo_checked_together') {
       if (flag !== (PAGE_CHECKED_TOGETHER as string)) throw new TRPCError({ code: 'CONFLICT', message: 'not_flagged' });
       const [was] = (await tx.execute(sql`
-        select a.id::text as id, a.before, a.after, ${ANSWER_STAMP} as stamp
+        select a.id::text as id, a.entity_id::text as entity_id, a.before, a.after, ${ANSWER_STAMP} as stamp
           from ${auditLog} a
-         where a.restaurant_id = ${restaurantId} and a.entity_type = 'invoice' and a.entity_id = ${doc.invoiceId}
+         where a.restaurant_id = ${restaurantId} and a.entity_type = 'invoice'
+           -- round 18 (F3): the answered page, or a sibling page that answer joined and closed
+           and (a.entity_id = ${doc.invoiceId} or coalesce(a.after -> 'siblingIds', '[]'::jsonb) ? ${doc.invoiceId}::text)
            and a.action = ${CHECKED_TOGETHER_ACTION}
            and not exists (select 1 from ${auditLog} u
                             where u.restaurant_id = a.restaurant_id and u.action = ${UNDONE_ACTION}
                               and u.after ->> 'answerId' = a.id::text)
-         order by ${ANSWER_STAMP} desc limit 1`)) as unknown as Array<{ id: string; before: unknown; after: unknown; stamp: string }>;
+         order by ${ANSWER_STAMP} desc limit 1`)) as unknown as Array<{ id: string; entity_id: string; before: unknown; after: unknown; stamp: string }>;
       if (!was) throw new TRPCError({ code: 'CONFLICT', message: 'not_flagged' });
       const before = (was.before as TogetherSnapshot | null) ?? {};
       const after = (was.after as { memberIds?: string[]; paidWithInvoiceIds?: string[]; payableInvoiceId?: string; waivedTotalMismatchIds?: string[] } | null) ?? {};
@@ -433,13 +437,24 @@ export async function resolvePageFlag(
         // Round 14 (N2): nor a member the snapshot puts back "included" in another carrier — it
         // is never matched on its own (its job would only stamp it forever).
         const includedAgain = new Set((before.members ?? []).filter((m) => m.paidWith).map((m) => m.id));
-        rematch = members.filter((id) => !hadRun.has(id) && id !== doc.invoiceId && !includedAgain.has(id));
+        // Round 18 (F3): every page whose question this undo re-opens (the answered page and the
+        // sibling pages it joined) waits for that question again, unmatched.
+        const reopened = new Set([was.entity_id, ...(before.siblingFlags ?? []).map((f) => f.invoiceId)]);
+        rematch = members.filter((id) => !hadRun.has(id) && !reopened.has(id) && !includedAgain.has(id));
       }
       const restore = before.flag && (PAGE_ONE_FLAGS as readonly string[]).includes(before.flag) ? before.flag : 'page_not_merged';
       await tx
         .update(ingestDocuments)
         .set({ error: restore, updatedAt: new Date() })
-        .where(and(eq(ingestDocuments.restaurantId, restaurantId), eq(ingestDocuments.invoiceId, doc.invoiceId), eq(ingestDocuments.error, PAGE_CHECKED_TOGETHER)));
+        .where(and(eq(ingestDocuments.restaurantId, restaurantId), eq(ingestDocuments.invoiceId, was.entity_id), eq(ingestDocuments.error, PAGE_CHECKED_TOGETHER)));
+      // Round 18 (F3): each joined sibling page asks its own question again.
+      for (const sf of before.siblingFlags ?? []) {
+        const back = (PAGE_ONE_FLAGS as readonly string[]).includes(sf.flag) ? sf.flag : 'page_not_merged';
+        await tx
+          .update(ingestDocuments)
+          .set({ error: back, updatedAt: new Date() })
+          .where(and(eq(ingestDocuments.restaurantId, restaurantId), eq(ingestDocuments.invoiceId, sf.invoiceId), eq(ingestDocuments.error, PAGE_CHECKED_TOGETHER)));
+      }
       // Round 13 (#7): an invoice restored exactly needs no re-match — the answer's pending
       // stamp goes (else the sweep would re-match the carrier alone over its restored run).
       const restored = members.filter((id) => !rematch.includes(id));
@@ -606,9 +621,14 @@ export async function resolvePageFlag(
       }
       // Round 17 (MINOR): the payable's lines fall short only because a sibling page of the same
       // document is still open (answering the last page first) — that page joins the group.
+      // Round 18 (F1): only when the joined group is then covered EXACTLY (printed total covers
+      // every line, no line short) — a page of ANOTHER document recorded with the same head
+      // never rides in on a short-total acceptance.
+      let joined: string[] = [];
       if ((await carrierCoverage(tx, restaurantId, memberIds)).get(payable)?.linesShort) {
         const siblings = await openSiblingPages(tx, restaurantId, memberIds);
         if (siblings.length > 0) {
+          const beforeSiblings = memberIds;
           memberIds = [...new Set([...memberIds, ...siblings])].sort();
           await lockAll(memberIds);
           for (let i = 0; i < 6; i++) {
@@ -617,6 +637,9 @@ export async function resolvePageFlag(
             memberIds = next;
             await lockAll(memberIds);
           }
+          const w = (await carrierCoverage(tx, restaurantId, memberIds)).get(payable);
+          if (!w?.ok || w.linesShort) memberIds = beforeSiblings;
+          else joined = siblings.filter((id) => memberIds.includes(id));
         }
       }
       const memberList = sql.join(memberIds.map((id) => sql`${id}::uuid`), sql`, `);
@@ -630,11 +653,11 @@ export async function resolvePageFlag(
                -- lines, and the engine's VAT_MISMATCH reports a VAT that doesn't fit, as for one page.
                (i.total_excl_vat is not null and i.vat_amount is not null and i.total_incl_vat is not null
                 and abs(i.total_excl_vat + i.vat_amount - i.total_incl_vat) > ${sql.raw(String(OWN_TOTAL_TOLERANCE_ILS))}
-                and abs(i.total_excl_vat + i.vat_amount
-                        + coalesce((select sum(cl.line_total) from invoice_lines cl
-                                     where cl.invoice_id = i.id
-                                       and coalesce(i.ocr_payload -> 'chargeLineIds', '[]'::jsonb) ? cl.id::text), 0)
-                        - i.total_incl_vat) > ${sql.raw(String(OWN_TOTAL_TOLERANCE_ILS))}) as own_totals_open,
+                and not (
+                  -- round 18 (F4): charges explain the total only when they sit OUTSIDE the subtotal
+                  -- (the document's other lines alone make it, ±₪1 as the OCR subtotal check)
+                  abs(i.total_excl_vat + i.vat_amount + ch.charges - i.total_incl_vat) <= ${sql.raw(String(OWN_TOTAL_TOLERANCE_ILS))}
+                  and abs(gl.lines - ch.charges - i.total_excl_vat) <= ${sql.raw(String(GROUP_LINES_SHORT_TOLERANCE_ILS))})) as own_totals_open,
                i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' as paid_with,
                (i.ocr_payload -> 'raw' -> 'duplicateOf') is not null as dup_stamp,
                i.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'invoiceId' as dup_of,
@@ -646,6 +669,11 @@ export async function resolvePageFlag(
                         where mr.invoice_id = i.id and mr.restaurant_id = i.restaurant_id
                           and d.type = 'DUPLICATE_INVOICE' and d.resolution_status in ('open', 'escalated', 'accepted')) as dup_finding
           from ${invoices} i
+          cross join lateral (select coalesce(sum(cl.line_total), 0) as charges from invoice_lines cl
+                               where cl.invoice_id = i.id
+                                 and coalesce(i.ocr_payload -> 'chargeLineIds', '[]'::jsonb) ? cl.id::text) ch
+          cross join (select coalesce(sum(gl.line_total), 0) as lines from invoice_lines gl join ${invoices} gi on gi.id = gl.invoice_id
+                       where gi.restaurant_id = ${restaurantId} and gi.id in (${memberList})) gl
          where i.restaurant_id = ${restaurantId} and i.id in (${memberList})
          order by i.id`)) as unknown as Array<{
         id: string;
@@ -793,6 +821,23 @@ export async function resolvePageFlag(
         .update(ingestDocuments)
         .set({ error: PAGE_CHECKED_TOGETHER, updatedAt: new Date() })
         .where(and(eq(ingestDocuments.restaurantId, restaurantId), eq(ingestDocuments.invoiceId, invoiceId), eq(ingestDocuments.error, flag)));
+      // Round 18 (F3): a sibling page that joined (openSiblingPages) is answered by THIS answer —
+      // its own open question closes with it (else a later "separate" on it would change
+      // nothing: its page stays included), and its flag comes back on undo.
+      const siblingFlags: Array<{ invoiceId: string; flag: string }> = [];
+      if (joined.length > 0) {
+        const one = sql`array[${sql.join(PAGE_ONE_FLAGS.map((f) => sql`${f}::text`), sql`, `)}]::text[]`;
+        const closed = (await tx.execute(sql`
+          with prior as (
+            select d.id, d.invoice_id::text as invoice_id, d.error from ${ingestDocuments} d
+             where d.restaurant_id = ${restaurantId} and d.invoice_id in (${sql.join(joined.map((id) => sql`${id}::uuid`), sql`, `)})
+               and d.error = any(${one})
+             for update)
+          update ${ingestDocuments} d set error = ${PAGE_CHECKED_TOGETHER}, updated_at = now()
+            from prior where d.id = prior.id
+          returning prior.invoice_id, prior.error`)) as unknown as Array<{ invoice_id: string; error: string }>;
+        for (const c of closed) siblingFlags.push({ invoiceId: c.invoice_id, flag: c.error });
+      }
       const [stamp] = (await tx.execute(sql`select clock_timestamp()::text as at`)) as unknown as Array<{ at: string }>;
       await tx.insert(auditLog).values({
         restaurantId,
@@ -800,7 +845,13 @@ export async function resolvePageFlag(
         action: CHECKED_TOGETHER_ACTION,
         entityType: 'invoice',
         entityId: invoiceId,
-        before: { flag, members: snapshot, runs: snapRuns.map((r) => r.row), findings: snapFindings.map((r) => r.row) } satisfies TogetherSnapshot as never,
+        before: {
+          flag,
+          members: snapshot,
+          runs: snapRuns.map((r) => r.row),
+          findings: snapFindings.map((r) => r.row),
+          ...(siblingFlags.length > 0 ? { siblingFlags } : {}),
+        } satisfies TogetherSnapshot as never,
         after: {
           flag: PAGE_CHECKED_TOGETHER,
           payableInvoiceId: payable,
@@ -809,6 +860,7 @@ export async function resolvePageFlag(
           paidWithInvoiceIds: marked,
           stampedAt: stamp!.at,
           ...(covered?.ok ? {} : { acceptedShortTotal: true }),
+          ...(siblingFlags.length > 0 ? { siblingIds: siblingFlags.map((f) => f.invoiceId) } : {}),
         } as never,
       });
       return { invoiceId, match: false, released: [] as string[], rematch: [payable] };

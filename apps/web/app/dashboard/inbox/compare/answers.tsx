@@ -50,7 +50,7 @@ export function PageAnswers(props: {
   const headOptions = options.filter((o) => o.role === 'head');
   const [withHead, setWithHead] = useState<string | null>(props.otherInvoiceId);
   const [picked, setPayable] = useState<string | null>(null);
-  const { offered, totalCarrier, payable, short } = carrierChoice(options, withHead, picked, props.coverage, props.linesShort);
+  const { offered, totalCarrier, payable, short, blocked } = carrierChoice(options, withHead, picked, props.coverage, props.linesShort);
   const [smallerOk, setSmallerOk] = useState(false);
   const [pickMissing, setPickMissing] = useState(false);
   if (!props.canManage) return <p className="text-sm text-muted">{t('inbox.compareManagerOnly')}</p>;
@@ -146,8 +146,14 @@ export function PageAnswers(props: {
                   ))}
                 </span>
               ) : null}
+              {/* Round 18 (F2): the page printing the document total can't carry it (a line is short) — said, never swapped for a smaller one. */}
+              {blocked ? (
+                <span role="alert" className="block text-sm font-semibold text-danger">
+                  {t(`refusals.${blocked}`)}
+                </span>
+              ) : null}
               <span role="radiogroup" aria-label={t('inbox.pageTogetherConfirmTitle')} className="flex flex-col gap-2">
-                {offered
+                {(blocked ? [] : offered)
                   .map((o) => (
                     <label key={o.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line px-3">
                       <input
@@ -197,12 +203,14 @@ export function PageAnswers(props: {
         cancelLabel={t('inbox.keep')}
         danger={!together}
         loading={resolve.isPending}
+        confirmDisabled={together && blocked !== null}
         onClose={() => {
           setConfirm(null);
           setPickMissing(false);
         }}
         onConfirm={() => {
           const a = confirm;
+          if (a === 'checked_together' && blocked) return;
           if (a === 'checked_together' && (!payable || ((smallerPick || short) && !smallerOk))) {
             setPickMissing(true);
             return;

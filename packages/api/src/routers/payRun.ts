@@ -35,7 +35,7 @@ import { canActOn } from '../lib/roles';
 import { vatAtRisk } from '../vat/vatAtRisk';
 
 import { financeProcedure, router } from '../trpc';
-import { openPageQuestionSql } from '../documents/questions';
+import { openPageQuestionSql, uuidOrNullSql } from '../documents/questions';
 import { acknowledgedFlagsSchema, assertPreflightClear, makePreflightProcedures } from '../payRun/procedures';
 
 /** The charts leak exclusion list (LEAK_EXCLUDED_TYPES) as SQL values. */
@@ -290,9 +290,10 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
                -- G-09 (round 9): checked as one invoice with another that carries the total.
                i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' AS paid_with,
                -- round 10 (P6): the carrier still exists and is itself payable (not included elsewhere)
+               -- round 18 (F5): a primary-key probe (uuid), never a text compare against every invoice
                EXISTS (SELECT 1 FROM invoices c
                         WHERE c.restaurant_id = ${rid}
-                          AND c.id::text = i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'
+                          AND c.id = ${uuidOrNullSql(sql`i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}
                           AND (c.ocr_payload -> 'raw' -> 'paidWith') IS NULL) AS carrier_ok,
                -- W2-03: due-date inputs (agreed terms, human due date, G-17 printed values).
                s.payment_terms, i.due_date,
@@ -502,7 +503,9 @@ export function payableOfMonth(m: PayRunResult): PayRunPayable {
     payableIls: t.payableIls,
     payableCount: t.payableCount,
     heldIls: ils(ag(t.holdIls) + ag(t.linkIls)),
-    heldCount: t.invoices - t.payableCount,
+    // G-09 (round 18 F6): a page included in another invoice is counted once, at its carrier —
+    // as payRun.list and computePayRunPayable count it — never as a held invoice of its own.
+    heldCount: m.suppliers.reduce((n, sp) => n + sp.invoices.filter((i) => !i.paidWith).length, 0) - t.payableCount,
   };
 }
 

@@ -124,7 +124,9 @@ async function coverageOf(db: Database, rid: string, q: ReturnType<typeof questi
     coverage[head] = {};
     linesShort[head] = {};
     for (const [id, c] of base) {
-      const v = c.linesShort && wide?.get(id) ? wide.get(id)! : c;
+      // round 18 (F1): the joined group only when it is then covered exactly (the answer's own rule)
+      const w = wide?.get(id);
+      const v = c.linesShort && w && w.ok && !w.linesShort ? w : c;
       coverage[head][id] = v.ok;
       linesShort[head][id] = v.linesShort;
     }

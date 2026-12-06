@@ -31,6 +31,7 @@ import {
   matchRuns,
   restaurants,
   sql,
+  suppliers,
   testDbUrl,
   withRestaurant,
   type Database,
@@ -43,7 +44,7 @@ import { rematchHoldReason } from '../receiving/matchTriggers';
 import { buildClaimLetters } from '../recovery/letters';
 import { fetchInvoices } from '../routers/exports';
 import { computeExportPreview } from '../exports/preview';
-import { computePayRunPayable } from '../routers/payRun';
+import { computePayRunMonth, computePayRunPayable, payableOfMonth } from '../routers/payRun';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
 import { toObjectRef } from '../documents/objectRef';
@@ -3204,6 +3205,7 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
     await writeOcr(p1!, { ...ACME, invoiceNumber: 'A-1661', totalInclVat: '472.00' });
     await writeOcr(p2!, { ...ACME, invoiceNumber: 'A-1662', totalInclVat: '1170.00' });
     await ownerDb.update(invoices).set({ ocrPayload: { raw: { paidWith: { invoiceId: p2 } } } as never }).where(eq(invoices.id, p1!));
+    let sawMonth = false;
     try {
       await ownerDb
         .update(restaurants)
@@ -3217,6 +3219,16 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
         heldIls: list.heldIls,
         heldCount: list.heldCount,
       });
+      // round 18 F6: the month's derived count (chain strip) counts the included page once too
+      for (const monthOffset of [0, -1] as const) {
+        const month = await withRestaurant(appDb, A.restaurantId, (tx) => computePayRunMonth(tx, A.restaurantId, monthOffset, 'owner'));
+        if (!month.suppliers.some((g) => g.invoices.some((i) => i.invoiceId === p1))) continue;
+        expect(month.suppliers.flatMap((g) => g.invoices).find((i) => i.invoiceId === p1)!.paidWith).toBe(p2);
+        const page = await owner().payRun.list({ monthOffset });
+        expect(payableOfMonth(month)).toMatchObject({ heldCount: page.totals.heldCount, payableCount: page.totals.payableCount });
+        sawMonth = true;
+      }
+      expect(sawMonth).toBe(true);
     } finally {
       await ownerDb.update(restaurants).set({ settings: saved as never }).where(eq(restaurants.id, A.restaurantId));
     }
@@ -3255,6 +3267,96 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
     expect((await rawOf(p1)).paidWith).toBeUndefined();
     expect((await rawOf(p2)).paidWith).toBeUndefined();
     expect((await rawOf(p3)).carrierOf).toBeUndefined();
+  });
+
+  /** The natural 3-page path: p1 A-x ₪400 (+run); p2 ₪600 continues, no totals; p3 ₪300 prints 1300/1534. */
+  const threePages = async (tag: string, number: string, start: number) => {
+    const [p1, p2, p3] = (await pages(3, tag, 1, start)) as [string, string, string];
+    await ocr(p1, { ...ACME, invoiceNumber: number, lines: [{ qty: '1', total: '400.00', desc: 'עגבניות שרי ארגז' }] });
+    await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p1, grId: A.grId, overallStatus: 'clean' });
+    await ocr(p2, { ...NOHEAD, lines: [{ qty: '1', total: '600.00', desc: 'מלפפונים ארגז' }] });
+    await ocr(p3, { ...NOHEAD, lines: [{ qty: '1', total: '300.00', desc: 'פלפלים ארגז' }], totalExclVat: '1300.00', totalInclVat: '1534.00' });
+    expect(((await rawOf(p2)).pageOf as { invoiceId: string }).invoiceId).toBe(p1);
+    expect(((await rawOf(p3)).pageOf as { invoiceId: string }).invoiceId).toBe(p1);
+    return { p1, p2, p3 };
+  };
+
+  it('round 18 F1: a page of ANOTHER document recorded with the same head never joins — refused group_lines_short, also when accepting a short total', async () => {
+    // document B: b1 B-9002 ₪300 (+run), b2 ₪100 (₪200 misread), printing 500
+    const [b1, b2] = (await pages(2, 'r18f1b', 1, 3300)) as [string, string];
+    await ocr(b1, { ...ACME, invoiceNumber: 'B-9002', lines: [{ qty: '1', total: '300.00', desc: 'גבינה' }] });
+    await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: b1, grId: A.grId, overallStatus: 'clean' });
+    await ocr(b2, { ...NOHEAD, lines: [{ qty: '1', total: '100.00', desc: 'חלב' }], totalExclVat: '500.00', totalInclVat: '590.00' });
+    // document A's continuation pages, interleaved: settle recorded them under b1 too
+    const [a2, a3] = (await pages(2, 'r18f1a', 1, 3303)) as [string, string];
+    await writeOcr(a2, { ...NOHEAD, lines: [{ qty: '1', total: '600.00', desc: 'מלפפונים' }] });
+    await writeOcr(a3, { ...NOHEAD, lines: [{ qty: '1', total: '300.00', desc: 'פלפלים' }], totalExclVat: '1300.00', totalInclVat: '1534.00' });
+    for (const id of [a2, a3]) {
+      await ownerDb.update(invoices).set({ ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{raw,pageOf}', ${JSON.stringify({ invoiceId: b1, invoiceIds: [b1] })}::jsonb, true)` }).where(eq(invoices.id, id));
+      await ownerDb.update(ingestDocuments).set({ error: 'page_not_merged' }).where(eq(ingestDocuments.invoiceId, id));
+    }
+    const q = await owner().ingest.pageQuestionOf({ invoiceId: b2 });
+    expect(q!.linesShort[b1]![b2]).toBe(true); // the dialog never offers b2 as covered by A's pages
+    await expect(answer(b2, b2)).rejects.toMatchObject({ message: 'group_lines_short' });
+    await expect(answer(b2, b2, { acceptShortTotal: true })).rejects.toMatchObject({ message: 'group_lines_short' });
+    for (const id of [a2, a3]) expect((await rawOf(id)).paidWith).toBeUndefined();
+  });
+
+  it('round 18 F3: a sibling page that joined is answered WITH the answer — its question closes ("separate" on it is refused), and the undo from EITHER page reopens both', async () => {
+    const { p1, p2, p3 } = await threePages('r18f3', 'A-7801', 3400);
+    const [flag2, flag3] = [(await docOf(p2)).error, (await docOf(p3)).error];
+    await answer(p3, p3);
+    expect((await docOf(p2)).error).toBe('page_checked_together');
+    await expect(owner().ingest.resolvePageFlag({ documentId: (await docOf(p2)).id, action: 'separate' })).rejects.toMatchObject({ message: 'not_flagged' });
+    expect((await rawOf(p2)).paidWith).toEqual({ invoiceId: p3 });
+    // undo from the sibling's own page: the whole answer comes back
+    await owner().ingest.resolvePageFlag({ documentId: (await docOf(p2)).id, action: 'undo_checked_together' });
+    expect((await docOf(p2)).error).toBe(flag2); // each page's own prior question, exactly
+    expect((await docOf(p3)).error).toBe(flag3);
+    for (const id of [p1, p2]) expect((await rawOf(id)).paidWith).toBeUndefined();
+    expect((await rawOf(p3)).carrierOf).toBeUndefined();
+  });
+
+  it('round 18 F4: a charge line INSIDE the subtotal never explains a misread total — refused carrier_totals_unreconciled', async () => {
+    const { p1, p2 } = await chain('r18f4', 'A-1841', 2, 3500);
+    await ownerDb.update(invoiceLines).set({ lineTotal: '500.00', unitPriceBilled: '500.00' }).where(eq(invoiceLines.invoiceId, p2));
+    const [misc] = await ownerDb
+      .insert(invoiceLines)
+      .values({ invoiceId: p2, rawDescription: 'ירקות שונים', qtyBilled: '1', unit: 'unit', unitPriceBilled: '100.00', lineTotal: '100.00' })
+      .returning({ id: invoiceLines.id });
+    await parkCarrier(p2, { excl: '1000.00', vat: '180.00', incl: '1280.00' }, 'total_mismatch'); // the real total is 1180
+    await ownerDb.update(invoices).set({ ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{chargeLineIds}', ${JSON.stringify([misc!.id])}::jsonb, true)` }).where(eq(invoices.id, p2));
+    await expect(answer(p2, p2)).rejects.toMatchObject({ message: 'carrier_totals_unreconciled' });
+    await expect(answer(p2, p2, { acceptShortTotal: true })).rejects.toMatchObject({ message: 'carrier_totals_unreconciled' });
+    expect((await rawOf(p1)).paidWith).toBeUndefined();
+  });
+
+  it('round 18 F7: openSiblingPages never pulls in a page the person SEPARATED, one included elsewhere, another supplier\'s, or a held one', async () => {
+    const cases: Array<[string, (p2: string) => Promise<void>]> = [
+      ['separated', async (p2) => void (await owner().ingest.resolvePageFlag({ documentId: (await docOf(p2)).id, action: 'separate' }))],
+      ['included elsewhere', async (p2) => {
+        const [x] = await pages(1, `r18f7-x-${p2.slice(0, 4)}`, 1, 9000);
+        await writeOcr(x!, { ...ACME, invoiceNumber: 'X-1' });
+        // no lines of its own: were p2 pulled in (with X through its link), the group would still
+        // be covered exactly — only the filter keeps it out
+        await ownerDb.delete(invoiceLines).where(eq(invoiceLines.invoiceId, x!));
+        await ownerDb.update(invoices).set({ ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{raw,paidWith}', ${JSON.stringify({ invoiceId: x })}::jsonb, true)` }).where(eq(invoices.id, p2));
+      }],
+      ['another supplier', async (p2) => {
+        const [o] = await ownerDb.insert(suppliers).values({ restaurantId: A.restaurantId, name: `ספק אחר ${p2.slice(0, 6)}` }).returning({ id: suppliers.id });
+        await ownerDb.update(invoices).set({ supplierId: o!.id }).where(eq(invoices.id, p2));
+      }],
+      ['held', async (p2) => {
+        await ownerDb.update(invoices).set({ ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{raw,reviewReasons}', '["supplier_id_mismatch"]'::jsonb, true)` }).where(eq(invoices.id, p2));
+      }],
+    ];
+    for (const [k, [label, apply]] of cases.entries()) {
+      const { p2, p3 } = await threePages(`r18f7-${k}`, `A-187${k}`, 3600 + k * 240);
+      await apply(p2);
+      await expect(answer(p3, p3), label).rejects.toMatchObject({ message: 'group_lines_short' });
+      const paid = (await rawOf(p2)).paidWith as { invoiceId?: string } | undefined;
+      expect(paid?.invoiceId === p3, label).toBe(false);
+    }
   });
 });
 
