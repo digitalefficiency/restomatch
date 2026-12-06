@@ -3,25 +3,31 @@ import { createTranslator, stripIsolates } from '@/lib/i18n/translate';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { formatIls } from '@/lib/money';
 import { countWords } from '@/lib/copy/words';
-import { costOf, headParts, type CostForm } from '../desk-facts';
+import { costOf, type CostForm } from '../desk-facts';
 import {
   announceDecided,
   announceDecidedNoNext,
+  announceNoneMine,
   basisText,
   batchToastText,
   costText,
   decisionAmount,
-  headPlainText,
+  headLines,
   ilsText,
   itemName,
-  nextLineText,
+  hintText,
+  keysAllowed,
+  keysSrText,
+  mayDecideCount,
   qtyText,
   rowSub,
   rowTitle,
+  sentenceCase,
   toastText,
   unitText,
 } from '../desk-text';
-import type { QueueItem } from '../desk-types';
+import type { QueueItem, QueueSummary } from '../desk-types';
+import { amountText, countInvoicesText, openAmountText } from '@/lib/invoices/words';
 
 /**
  * DS3-04 spec §2.8 / §7.1 (S3): the desk's strings from facts. Every ₪ is formatIls with the viewer's locale and two
@@ -115,55 +121,58 @@ describe('basisText (R7)', () => {
   });
 });
 
-describe('headPlainText: the queue head sentence, every clause', () => {
-  it('demo: 4 gaps, 2 blocking, ₪296 → the exact Hebrew sentence', () => {
-    const parts = headParts({ count: 4, blockers: 2, claimableIls: 296 });
-    expect(stripIsolates(headPlainText(he, 'he', parts))).toBe(`4 פערים על ${ilsHe(296)} לפני מע״מ, 2 מהם חוסמים תשלום`);
-    expect(stripIsolates(headPlainText(en, 'en', parts))).toBe('4 gaps worth ₪296.00 before VAT, 2 of them block payment');
+describe('INV-04 slice 5 · headLines: what is with the viewer, then the open invoices (SPEC §5.2)', () => {
+  type Entry = QueueSummary['byRouting'][number];
+  const entry = (role: Entry['role'], count: number, excl: number, incl = 0, mine = false): Entry => ({
+    role,
+    count,
+    unroutedCount: 0,
+    openAgorot: { excl, incl, vat: 0 },
+    mine,
+    canAct: true,
   });
-  it('empty → "אין פערים פתוחים"', () => {
-    const parts = headParts({ count: 0, blockers: 0, claimableIls: 0 });
-    expect(headPlainText(he, 'he', parts)).toBe('אין פערים פתוחים');
-    expect(headPlainText(en, 'en', parts)).toBe('No open gaps');
+  const NO_INVOICES = { count: 0, totalInclVatAgorot: 0 };
+  const amountHe = (excl: number, incl = 0) => stripIsolates(openAmountText({ excl, incl, vat: 0 }, 'he')!);
+
+  it('the owner with three gaps of their own: the count, "אצלכם", every basis of their ₪; then the invoices', () => {
+    const s = { byRouting: [entry('owner', 3, 14350, 118000, true), entry('manager', 2, 2500)], invoices: { count: 2, totalInclVatAgorot: 236000 } };
+    const lines = headLines(he, 'he', s);
+    expect(stripIsolates(lines.mine)).toBe(`3 פערים אצלכם, ${amountHe(14350, 118000)}.`);
+    expect(stripIsolates(lines.invoices!)).toBe(`2 חשבוניות עם פער פתוח, ${stripIsolates(amountText(236000, 'incl', 'he'))}.`);
+    const e = headLines(en, 'en', s);
+    expect(stripIsolates(e.mine)).toBe(`3 gaps with you, ${stripIsolates(openAmountText({ excl: 14350, incl: 118000, vat: 0 }, 'en')!)}.`);
+    expect(stripIsolates(e.invoices!)).toMatch(/ with an open gap, .+\.$/);
   });
-  it('none: no blockers clause', () => {
-    const parts = headParts({ count: 3, blockers: 0, claimableIls: 45 });
-    expect(stripIsolates(headPlainText(he, 'he', parts))).toBe(`3 פערים על ${ilsHe(45)} לפני מע״מ`);
-    expect(stripIsolates(headPlainText(en, 'en', parts))).toBe('3 gaps worth ₪45.00 before VAT');
+  it('one gap reads "פער אחד אצלכם" (no {n}); no ₪ reads "{gaps} אצלכם."', () => {
+    expect(stripIsolates(headLines(he, 'he', { byRouting: [entry('owner', 1, 3870, 0, true)], invoices: NO_INVOICES }).mine)).toBe(
+      `פער אחד אצלכם, ${amountHe(3870)}.`,
+    );
+    const noSum = headLines(he, 'he', { byRouting: [entry('owner', 2, 0, 0, true)], invoices: NO_INVOICES });
+    expect(stripIsolates(noSum.mine)).toBe('2 פערים אצלכם.');
+    expect(headLines(en, 'en', { byRouting: [entry('owner', 2, 0, 0, true)], invoices: NO_INVOICES }).mine).toBe('2 gaps with you.');
   });
-  it('one: count 1 reads "פער אחד" (no {n}) and "והוא חוסם תשלום"', () => {
-    const parts = headParts({ count: 1, blockers: 1, claimableIls: 38.7 });
-    const text = stripIsolates(headPlainText(he, 'he', parts));
-    expect(text).toBe(`פער אחד על ${ilsHe(38.7)} לפני מע״מ, והוא חוסם תשלום`);
-    expect(text).not.toContain('{n}');
-    expect(stripIsolates(headPlainText(en, 'en', parts))).toBe('1 gap worth ₪38.70 before VAT, and it blocks payment');
+  it('the manager and the bookkeeper read their own routing, never the others\' ₪', () => {
+    const s = { byRouting: [entry('owner', 4, 99900), entry('manager', 2, 2500, 0, true), entry('bookkeeper', 1, 0, 118000)], invoices: NO_INVOICES };
+    expect(stripIsolates(headLines(he, 'he', s).mine)).toBe(`2 פערים אצלכם, ${amountHe(2500)}.`);
+    const b = { byRouting: [entry('owner', 4, 99900), entry('bookkeeper', 1, 0, 118000, true)], invoices: NO_INVOICES };
+    expect(stripIsolates(headLines(he, 'he', b).mine)).toBe(`פער אחד אצלכם, ${amountHe(0, 118000)}.`);
   });
-  it('both / all', () => {
-    expect(stripIsolates(headPlainText(he, 'he', headParts({ count: 2, blockers: 2, claimableIls: 271.5 })))).toBe(
-      `2 פערים על ${ilsHe(271.5)} לפני מע״מ, שניהם חוסמים תשלום`,
+  it('nothing with the viewer while gaps are open elsewhere: "אין פער שמחכה לכם."; nothing open: "אין פערים פתוחים."', () => {
+    expect(headLines(he, 'he', { byRouting: [entry('owner', 4, 99900)], invoices: { count: 1, totalInclVatAgorot: 118000 } }).mine).toBe(
+      'אין פער שמחכה לכם.',
     );
-    expect(stripIsolates(headPlainText(en, 'en', headParts({ count: 2, blockers: 2, claimableIls: 271.5 })))).toBe(
-      '2 gaps worth ₪271.50 before VAT, both block payment',
-    );
-    expect(stripIsolates(headPlainText(he, 'he', headParts({ count: 3, blockers: 3, claimableIls: 10 })))).toBe(
-      `3 פערים על ${ilsHe(10)} לפני מע״מ, כולם חוסמים תשלום`,
-    );
-    expect(stripIsolates(headPlainText(en, 'en', headParts({ count: 3, blockers: 3, claimableIls: 10 })))).toBe(
-      '3 gaps worth ₪10.00 before VAT, all of them block payment',
-    );
+    expect(headLines(en, 'en', { byRouting: [entry('owner', 4, 99900)], invoices: NO_INVOICES }).mine).toBe('No gap is waiting for you.');
+    expect(headLines(he, 'he', { byRouting: [], invoices: NO_INVOICES })).toEqual({ mine: 'אין פערים פתוחים.', invoices: null });
+    expect(headLines(en, 'en', { byRouting: [], invoices: NO_INVOICES }).mine).toBe('No open gaps.');
   });
-  it('some: one of them / n of them', () => {
-    expect(stripIsolates(headPlainText(he, 'he', headParts({ count: 5, blockers: 1, claimableIls: 10 })))).toBe(
-      `5 פערים על ${ilsHe(10)} לפני מע״מ, אחד מהם חוסם תשלום`,
-    );
-    expect(stripIsolates(headPlainText(en, 'en', headParts({ count: 5, blockers: 3, claimableIls: 10 })))).toBe(
-      '5 gaps worth ₪10.00 before VAT, 3 of them block payment',
-    );
+  it('line 2: absent with no open invoice; one invoice in the singular', () => {
+    expect(headLines(he, 'he', { byRouting: [entry('owner', 1, 3870, 0, true)], invoices: NO_INVOICES }).invoices).toBeNull();
+    const one = headLines(he, 'he', { byRouting: [entry('owner', 1, 3870, 0, true)], invoices: { count: 1, totalInclVatAgorot: 118000 } });
+    expect(stripIsolates(one.invoices!)).toBe(`${countInvoicesText(1, 'he')} עם פער פתוח, ${stripIsolates(amountText(118000, 'incl', 'he'))}.`);
   });
-  it('₪0: "בלי סכום לבקשת זיכוי"', () => {
-    const parts = headParts({ count: 2, blockers: 1, claimableIls: 0 });
-    expect(stripIsolates(headPlainText(he, 'he', parts))).toBe('2 פערים בלי סכום לבקשת זיכוי, אחד מהם חוסם תשלום');
-    expect(stripIsolates(headPlainText(en, 'en', parts))).toBe('2 gaps with nothing to request, 1 of them blocks payment');
+  it('sentenceCase: an English phrase written for "because" starts a line upper-case', () => {
+    expect(sentenceCase('billing for more than was received blocks payment')).toBe('Billing for more than was received blocks payment');
+    expect(sentenceCase('')).toBe('');
   });
 });
 
@@ -233,20 +242,33 @@ describe('costText: the reasons row cost line, every form', () => {
   });
 });
 
-describe('nextLineText: what comes after this decision', () => {
-  it('desk: 4/3/2/1 open gaps', () => {
-    expect(plain(nextLineText(he, 4, 'desk'))).toBe('אחרי ההחלטה עוברים לבא בתור, נשארו עוד 3');
-    expect(plain(nextLineText(he, 3, 'desk'))).toBe('אחרי ההחלטה עוברים לבא בתור, נשארו עוד 2');
-    expect(plain(nextLineText(he, 2, 'desk'))).toBe('אחרי ההחלטה עוברים לבא בתור, נשאר עוד פער אחד');
-    expect(plain(nextLineText(he, 1, 'desk'))).toBe('זה הפער האחרון');
-    expect(plain(nextLineText(he, 0, 'desk'))).toBe('זה הפער האחרון');
-    expect(nextLineText(en, 4, 'desk')).toBe('After you decide, the next gap comes up, 3 left');
+describe('INV-04 slice 10 · hintText: what is left for the viewer after this gap (SPEC §5.3)', () => {
+  const routing = (role: 'owner' | 'manager' | 'bookkeeper', count: number, canAct: boolean) => ({
+    role,
+    count,
+    unroutedCount: 0,
+    openAgorot: { excl: 0, incl: 0, vat: 0 },
+    mine: false,
+    canAct,
   });
-  it('landing: the gaps left on this invoice', () => {
-    expect(plain(nextLineText(he, 3, 'single'))).toBe('אחרי ההחלטה נשארו עוד 2 פערים בחשבונית');
-    expect(plain(nextLineText(he, 2, 'single'))).toBe('אחרי ההחלטה נשאר עוד פער אחד בחשבונית');
-    expect(plain(nextLineText(he, 1, 'single'))).toBe('זה הפער האחרון בחשבונית');
-    expect(nextLineText(en, 1, 'single')).toBe('This is the last gap on this invoice');
+  const own = { waitingOn: 'owner' as const, canAct: true };
+
+  it('the server\'s count over the routings the viewer may decide, less this gap: never the loaded rows', () => {
+    const owner = { byRouting: [routing('owner', 3, true), routing('manager', 2, true)] };
+    expect(plain(hintText(he, owner, own, 'owner'))).toBe('אחריו נשארים עוד 4 פערים');
+    const manager = { byRouting: [routing('manager', 2, true), routing('owner', 3, false)] };
+    expect(plain(hintText(he, manager, { waitingOn: 'manager', canAct: true }, 'manager'))).toBe('אחריו נשאר עוד פער אחד');
+    expect(mayDecideCount(manager)).toBe(2);
+  });
+
+  it('nothing left: "הפער האחרון שמחכה לכם" on the viewer\'s own gap, else "הפער האחרון שנשאר פתוח"; never "זה הפער האחרון"', () => {
+    const last = { byRouting: [routing('owner', 1, true), routing('bookkeeper', 4, false)] };
+    expect(plain(hintText(he, last, own, 'owner'))).toBe('הפער האחרון שמחכה לכם');
+    const ownersLast = { byRouting: [routing('manager', 1, true)] };
+    expect(plain(hintText(he, ownersLast, { waitingOn: 'manager', canAct: true }, 'owner'))).toBe('הפער האחרון שנשאר פתוח');
+    expect(plain(hintText(he, last, own, 'owner'))).not.toContain('זה הפער האחרון');
+    expect(hintText(en, { byRouting: [routing('owner', 3, true)] }, own, 'owner')).toBe('After it, 2 more gaps are left');
+    expect(hintText(en, last, own, 'owner')).toBe('The last gap waiting for you');
   });
 });
 
@@ -332,6 +354,48 @@ describe('announceDecided (§5.12)', () => {
   });
 });
 
+describe('INV-04 slice 4: "החלטתם במקום …" ends the toast and the announcer\'s first sentence', () => {
+  const manager = he('desk.toast.inPlace', {
+    done: toastText(he, 'he', he('decision.approved'), { agorot: 3870n, basis: 'excl' }),
+    inPlace: 'החלטתם במקום הניהול',
+  });
+  it('the toast: "{done}, {inPlace}"; the manager\'s ending keeps it within 8 words, bookkeeping\'s goes past (named)', () => {
+    expect(plain(manager)).toBe(`נוסף לבקשת הזיכוי · ${plain(ilsHe(38.7))} לפני מע״מ, החלטתם במקום הניהול`);
+    expect(countWords(plain(manager))).toBeLessThanOrEqual(8);
+    const books = he('desk.toast.inPlace', {
+      done: toastText(he, 'he', he('decision.approved'), { agorot: 3870n, basis: 'excl' }),
+      inPlace: 'החלטתם במקום הנהלת החשבונות',
+    });
+    // An owner decision (KNOWN-ISSUES 271-275): the bookkeeping's ending is one word longer than the budget.
+    expect(countWords(plain(books))).toBe(9);
+    expect(en('desk.toast.inPlace', { done: 'Added to the credit request', inPlace: 'you decided in place of management' })).toBe(
+      'Added to the credit request, you decided in place of management',
+    );
+  });
+  it('the announcer: the first sentence ends with it, then the count, the next gap and the Z hint', () => {
+    const next = row({ id: 'r-2', type: 'QTY_OVER', productName: 'עגבניות שרי' });
+    const said = plain(announceDecided(he, 'he', he('decision.approved'), BASE, { agorot: 10480n, basis: 'excl' }, next, 2, true, 'החלטתם במקום הניהול'));
+    expect(said).toContain(`נוסף לבקשת הזיכוי · בירה מהחבית · ${plain(ilsHe(104.8))} לפני מע״מ, החלטתם במקום הניהול. נותרו 2 פערים`);
+    expect(said.endsWith('לביטול ההחלטה: Z')).toBe(true);
+    const noNext = plain(announceDecidedNoNext(he, 'he', he('decision.approved'), BASE, null, false, 'החלטתם במקום הניהול'));
+    expect(noNext).toBe('נוסף לבקשת הזיכוי · בירה מהחבית, החלטתם במקום הניהול');
+    // No ending: the sentence as before.
+    expect(plain(announceDecided(he, 'he', he('decision.approved'), BASE, null, null, 0, false))).toBe('נוסף לבקשת הזיכוי · בירה מהחבית. אין עוד פערים');
+  });
+});
+
+describe('INV-04: announceNoneMine — nothing more for the viewer while the others\' gaps stay open', () => {
+  it('"{verb} · {what}. אין פער שמחכה לכם", never "אין עוד פערים"; the ending and the undo key as elsewhere', () => {
+    const said = plain(announceNoneMine(he, 'he', he('decision.approved'), BASE, { agorot: 10480n, basis: 'excl' }, true));
+    expect(said).toBe(`נוסף לבקשת הזיכוי · בירה מהחבית · ${plain(ilsHe(104.8))} לפני מע״מ. אין פער שמחכה לכם לביטול ההחלטה: Z`);
+    expect(said).not.toContain('אין עוד פערים');
+    expect(plain(announceNoneMine(he, 'he', he('decision.approved'), BASE, null, false, 'החלטתם במקום הניהול'))).toBe(
+      'נוסף לבקשת הזיכוי · בירה מהחבית, החלטתם במקום הניהול. אין פער שמחכה לכם',
+    );
+    expect(announceNoneMine(en, 'en', en('decision.approved'), BASE, null, false)).toContain('No gap is waiting for you');
+  });
+});
+
 describe('announceDecidedNoNext: the next page did not load, so the queue is not called empty', () => {
   it('"{verb} · {what}": the title and the amount with its basis, no count, never "אין עוד פערים"', () => {
     const text = announceDecidedNoNext(he, 'he', he('decision.approved'), BASE, { agorot: 10480n, basis: 'excl' }, false);
@@ -395,5 +459,44 @@ describe('units and quantities', () => {
     expect(qtyText('he', 95000n, 'ק״ג')).toBe('9.5 ק״ג');
     expect(qtyText('en', 12340n, 'ק״ג')).toBe('1.234 kg');
     expect(qtyText('he', 20000n, null)).toBe('2');
+  });
+});
+
+describe('INV-04 slice 10 · keysAllowed and keysSrText: only what the current row allows (SPEC §5.2)', () => {
+  const gap = (o: Partial<QueueItem>) => ({ ...BASE, ...o }) as QueueItem;
+  const undo = { text: 'x', sentAt: 1, capAt: 13_000, instant: true, failed: false, busy: false, ids: ['x'], bulk: false };
+  const c = (current: QueueItem | null, o: { state?: 'open' | 'done' | 'elsewhere'; undo?: typeof undo | null } = {}) => ({
+    current,
+    currentState: current ? (o.state ?? 'open') : null,
+    undo: o.undo ?? null,
+  });
+
+  it('the owner on a claim gap: 1 and 2; never 3; Z only while an undo is live, never after it failed', () => {
+    const own = gap({ requiredRole: 'owner', waitingOn: 'owner', canAct: true });
+    expect(keysAllowed(c(own), 'owner')).toEqual({ decide: 'claimPay', escalate: false, undo: false });
+    expect(keysAllowed(c(own, { undo }), 'owner').undo).toBe(true);
+    expect(keysAllowed(c(own, { undo: { ...undo, failed: true } }), 'owner').undo).toBe(false);
+  });
+
+  it('the manager: 3 on its own gap (where canEscalate allows it), nothing to decide on the owner\'s; a page question stops 1 and 2, not 3', () => {
+    const mine = gap({ requiredRole: 'manager', waitingOn: 'manager', canAct: true });
+    expect(keysAllowed(c(mine), 'manager')).toEqual({ decide: 'claimPay', escalate: true, undo: false });
+    const owners = gap({ requiredRole: 'owner', waitingOn: 'owner', canAct: false });
+    expect(keysAllowed(c(owners), 'manager')).toEqual({ decide: null, escalate: false, undo: false });
+    const held = gap({ requiredRole: 'manager', waitingOn: 'manager', canAct: true, pageQuestion: true, invoiceId: 'inv' });
+    expect(keysAllowed(c(held), 'manager')).toEqual({ decide: null, escalate: true, undo: false });
+    expect(keysAllowed(c(null), 'manager')).toEqual({ decide: null, escalate: false, undo: false });
+    expect(keysAllowed(c(mine, { state: 'elsewhere' }), 'manager').decide).toBeNull();
+  });
+
+  it('the sentence says the same keys, in order', () => {
+    expect(plain(keysSrText(he, 'he', { decide: 'claimPay', escalate: true, undo: true }))).toBe(
+      'מקשי J ו־K למעבר, 1 לבקשת זיכוי, 2 לתשלום כפי שחויב, 3 להעברה לבעלים, Z לביטול',
+    );
+    expect(plain(keysSrText(he, 'he', { decide: null, escalate: false, undo: false }))).toBe('מקשי J ו־K למעבר');
+    expect(plain(keysSrText(he, 'he', { decide: 'duplicate', escalate: false, undo: false }))).toBe(
+      'מקשי J ו־K למעבר, 1 לעצירת התשלום על העותק, 2 לתשלום',
+    );
+    expect(keysSrText(en, 'en', { decide: 'link', escalate: false, undo: true })).toBe('J and K move, 1 links it to an order, Z undoes');
   });
 });

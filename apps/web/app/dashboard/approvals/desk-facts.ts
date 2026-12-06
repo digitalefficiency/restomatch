@@ -162,49 +162,11 @@ export function batchBasisBlock(g: { type: string }): 'vat' | null {
   return g.type === 'VAT_MISMATCH' ? 'vat' : null;
 }
 
-// ── tiers and the head sentence ───────────────────────────────────────────────────────────────
-
-export const TIER_ORDER: readonly Tier[] = ['block', 'warn', 'info'];
+// ── the tier of a row (its dot) ─────────────────────────────────────────────────────────────────────────────────
 
 /** 'block' | 'warn' | anything else → 'info'. */
 export function tierOf(g: { severity: string }): Tier {
   return g.severity === 'block' ? 'block' : g.severity === 'warn' ? 'warn' : 'info';
-}
-
-/** Server order is block → warn → info, so tiers are contiguous. Empty tiers omitted; input order kept.
- *  `open` counts rows where isOpen(r); it is null for the LAST tier when hasMore (a partial count is never shown). */
-export function groupByTier<R extends { severity: string }>(
-  rows: readonly R[],
-  isOpen: (r: R) => boolean,
-  hasMore: boolean,
-): Array<{ tier: Tier; rows: R[]; open: number | null }> {
-  const byTier: Record<Tier, R[]> = { block: [], warn: [], info: [] };
-  for (const r of rows) byTier[tierOf(r)].push(r);
-  const out: Array<{ tier: Tier; rows: R[]; open: number | null }> = [];
-  for (const tier of TIER_ORDER) {
-    const tierRows = byTier[tier];
-    if (tierRows.length > 0) out.push({ tier, rows: tierRows, open: tierRows.filter(isOpen).length });
-  }
-  const last = out[out.length - 1];
-  if (hasMore && last) last.open = null;
-  return out;
-}
-
-export type BlockClause = 'none' | 'one' | 'both' | 'all' | 'some';
-export type HeadParts =
-  | { kind: 'empty' }
-  | { kind: 'some'; count: number; blockers: number; claimableIls: number; clause: BlockClause };
-
-const wholeCount = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0);
-
-/** From the (optimistic) server summary, never from loaded rows. n = count, b = min(blockers, n):
- *  n = 0 → empty · b = 0 → none · n = 1, b = 1 → one · n = b = 2 → both · n = b ≥ 3 → all · 1 ≤ b < n → some. */
-export function headParts(s: { count: number; blockers: number; claimableIls: number }): HeadParts {
-  const n = wholeCount(s.count);
-  if (n === 0) return { kind: 'empty' };
-  const b = Math.min(wholeCount(s.blockers), n);
-  const clause: BlockClause = b === 0 ? 'none' : n === 1 ? 'one' : b < n ? 'some' : n === 2 ? 'both' : 'all';
-  return { kind: 'some', count: n, blockers: b, claimableIls: s.claimableIls, clause };
 }
 
 // ── the three-way table ───────────────────────────────────────────────────────────────────────

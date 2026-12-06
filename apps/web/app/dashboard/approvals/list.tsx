@@ -8,11 +8,12 @@
  */
 import { useMediaQuery } from '@/lib/components/desk/useMediaQuery';
 import { usePrefs } from '@/lib/prefs';
-import type { QueueFilters, QueueItem, QueueSummary } from './desk-types';
+import type { DecidedList, QueueFilters, QueueItem, QueueSummary } from './desk-types';
 import { DeskView } from './desk-view';
 import { NowProvider } from './queue';
 import { useDesk } from './use-desk';
 import { useGapDocument } from './use-gap-document';
+import type { WhoDecidesData } from './who-decides';
 
 export { FiltersDisclosure } from './filters';
 export type { QueueFilters, QueueSummary } from './desk-types';
@@ -20,11 +21,18 @@ export type { QueueFilters, QueueSummary } from './desk-types';
 interface ApprovalsListProps {
   initial: QueueItem[];
   initialSummary: QueueSummary;
+  /** INV-04 slice 7: today's decisions under the same filters ("הוחלט היום"); null when that read failed. */
+  initialDecided?: DecidedList | null;
+  /** INV-04 slice 8: the card "מי מחליט על מה" (null when the settings read failed: no link then). */
+  whoDecides?: WhoDecidesData | null;
   filters?: QueueFilters;
   /** A view filter is set (the empty state then says so). */
   filtered?: boolean;
   /** The views namespace's "no rows match these filters" line. */
   filteredNote?: string;
+  /** INV-04: the filtered empty state's title ("כל הפערים בחשבונית טופלו" for one invoice) and its way out. */
+  filteredTitle?: string;
+  clearAction?: React.ReactNode;
   /** The server's `view.density`: the address `d`, else the device preference (`viewDefaults`). */
   density?: 'comfortable' | 'compact';
   /** The signed-in member's role (hides "escalate to owner" for the owner). */
@@ -46,9 +54,13 @@ export function ApprovalsList(props: ApprovalsListProps) {
 function ApprovalsDesk({
   initial,
   initialSummary,
+  initialDecided = null,
+  whoDecides = null,
   filters = {},
   filtered = false,
   filteredNote,
+  filteredTitle,
+  clearAction,
   density = 'comfortable',
   viewerRole = null,
   landing = false,
@@ -56,8 +68,9 @@ function ApprovalsDesk({
   // The two-pane desk from 1280 px (SPEC §10.2); below it, one gap at a time. Server render: wide (as before).
   const wide = useMediaQuery('(min-width: 1280px)', true);
   const mode = landing ? 'single' : 'desk';
-  const c = useDesk({ initial, initialSummary, filters, viewerRole, mode, wide });
-  const doc = useGapDocument(c.current, c.next);
+  const c = useDesk({ initial, initialSummary, initialDecided, filters, viewerRole, mode, wide });
+  // The picked gap's documents: the current one, or one picked from "הוחלט היום" (INV-04 slice 7).
+  const doc = useGapDocument(c.current ?? c.decided ?? null, c.next);
   // What is DRAWN for single keys (caps, legend); the key handlers ask the store at every keydown.
   const { singleKeys } = usePrefs();
   return (
@@ -69,8 +82,11 @@ function ApprovalsDesk({
       singleKeys={singleKeys}
       wide={wide}
       filtered={filtered}
+      filteredTitle={filteredTitle}
       filteredNote={filteredNote}
+      clearAction={clearAction}
       viewerRole={viewerRole}
+      whoDecides={whoDecides}
     />
   );
 }

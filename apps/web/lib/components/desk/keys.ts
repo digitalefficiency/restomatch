@@ -145,3 +145,26 @@ export function deskActionOf(e: KeyLike, o: DeskActionOptions): DeskAction | nul
       return null;
   }
 }
+
+/**
+ * INV-04 slice 10 · Home / End / PageUp / PageDown in the queue (SPEC §5.2): the first or the last gap, three gaps up or
+ * down. Bound by `code`, so a Hebrew layout works too; never while typing, with a modifier, or in the evidence (whose
+ * own scroll keys these are). Not gated by the single-key preference (SPEC §2.6): they are the list's platform keys.
+ */
+export type DeskJump = 'first' | 'last' | 'pageUp' | 'pageDown';
+export function deskJumpOf(e: KeyLike, o: { region: 'rows' | 'evidence' }): DeskJump | null {
+  if (o.region !== 'rows' || isTypingTarget(e.target)) return null;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
+  switch (e.code) {
+    case 'Home':
+      return 'first';
+    case 'End':
+      return 'last';
+    case 'PageUp':
+      return 'pageUp';
+    case 'PageDown':
+      return 'pageDown';
+    default:
+      return null;
+  }
+}

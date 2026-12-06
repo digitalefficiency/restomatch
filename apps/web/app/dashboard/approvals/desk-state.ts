@@ -5,9 +5,11 @@
  * live here too, so they are tested field by field: the six mutations' inputs (spec §5.4, typed against the router)
  * and where `?sel=` returns after a failure.
  *
- * Rows are never removed: a decided row is `done` while its undo lives, then `hidden`, so a failure or an undo puts it
- * back exactly where it was (server order is never changed). Every summary move goes through `adjustSummary`, in
- * integer agorot, and a rollback adds back exactly what the start took away (R11: `decideMany` is atomic).
+ * The desk never removes a row: a decided row is `done` while its undo lives, then `hidden`, so a failure or an undo
+ * puts it back exactly where it was (server order is never changed). Only a host with no queue (INV-04, the exported
+ * decision's store) forgets rows, with `rows/forget`, once no view of it shows them and `keepsRow` lets them go. Every
+ * summary move goes through `adjustSummary`, in integer agorot, and a rollback adds back exactly what the start took
+ * away (R11: `decideMany` is atomic).
  */
 import type { inferRouterInputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api'; // type-only (G-16 client-api-value-import safe)
@@ -24,6 +26,7 @@ import type {
   QueueItem,
   QueueRowView,
   QueueSummary,
+  ReasonsDraft,
   RowNote,
   RowState,
   UndoView,
@@ -75,7 +78,9 @@ export interface DeskState {
   /** Per row: the decision "נסו שוב" repeats (only after an error outcome). */
   retry: Readonly<Record<string, RetryInfo>>;
   /** The reasons row (R9): it belongs to one gap and closes on every select / move / nav and on a decision. */
-  asking: { id: string; origin: Origin } | null;
+  /** INV-04: `draft` (optional) is the reasons row's draft of a host with no queue (`ask/draft`); the desk's row keeps
+   *  its own. */
+  asking: { id: string; origin: Origin; draft?: ReasonsDraft } | null;
   undo: UndoView | null;
   announcement: string;
   /** The bulk selection (desk at ≥ 1280 px only). */
@@ -94,13 +99,20 @@ export type FailureOutcome =
   | { kind: 'escalatedToYou' } // CONFLICT, decided-conflict status 'escalated', and the viewer is the owner
   | { kind: 'elsewhere'; text: string; result: string } // CONFLICT + a decided-conflict → conflictText + resolutionLabel
   | { kind: 'forbidden' } // FORBIDDEN
+  // CONFLICT appCode 'invoice.pageQuestionOpen' (#190): a page question opened on the invoice since the row was read.
+  // The row is held (pageQuestion), so the bar shows the block and its link to the inbox — never a retry that the
+  // server refuses again.
+  | { kind: 'blocked' }
   | { kind: 'error' }; // anything else (network, 500, offline): retry
 
-/** The shape of a failed tRPC call the outcome reads (TRPCClientError: `data.code`, `message`). */
+/** The shape of a failed tRPC call the outcome reads (TRPCClientError: `data.code`, `data.appCode`, `message`). */
 export interface DecisionError {
-  data?: { code?: string } | null;
+  data?: { code?: string; appCode?: string | null } | null;
   message?: string;
 }
+
+/** The server's named refusal while a page of the invoice waits in the inbox (packages/api errors.ts, #190). */
+export const PAGE_QUESTION_OPEN = 'invoice.pageQuestionOpen';
 
 export type DeskAction =
   | { type: 'decide/start'; ids: string[]; how: How; result: string }
@@ -111,25 +123,47 @@ export type DeskAction =
   | { type: 'batch/fail'; ids: string[]; origin: BatchOrigin; note: string }
   | { type: 'undo/start'; sentAt: number }
   | { type: 'undo/ok'; ids: string[]; sentAt: number; how: How }
-  | { type: 'undo/fail'; sentAt: number; text: string }
+  /** `unknown` (INV-04, optional, the reducer ignores it): the reopen failed without a server answer (the network), so
+   *  whether it went through is not known. */
+  | { type: 'undo/fail'; sentAt: number; text: string; unknown?: boolean }
   | { type: 'undo/expire'; sentAt?: number }
   | { type: 'summary/set'; summary: QueueSummary }
   | { type: 'rows/append'; rows: QueueItem[]; hasMore: boolean }
   | { type: 'rows/reset'; rows: QueueItem[]; hasMore: boolean }
   | { type: 'loadMore/busy'; busy: boolean }
   | { type: 'ask/open'; id: string; origin: Origin }
-  | { type: 'ask/close' }
+  /** `why` (INV-04, optional, the reducer ignores it): 'nav' when the question closes because the shown gap changed
+   *  from outside (R9) — not "חזרה" — so a host does not move focus for it. */
+  | { type: 'ask/close'; why?: 'nav' }
+  /** INV-04: the open question's draft ("אחר" open, its words), for a host with no queue. Nothing when no question is
+   *  open. Pressing "שלמו כפי שחויב" again on the same gap keeps it. */
+  | { type: 'ask/draft'; draft: ReasonsDraft }
   | { type: 'check/toggle'; id: string }
   | { type: 'check/clear' }
   | { type: 'escalate/open'; id: string; origin: Origin }
-  | { type: 'escalate/close' }
+  /** `why` (INV-04, optional, the reducer ignores it): 'sent' when the sheet closes as its pass-on is sent, 'nav' when
+   *  no view shows its gap any more; without it, the sheet was closed without sending. */
+  | { type: 'escalate/close'; why?: 'nav' | 'sent' }
   | { type: 'keys/open'; open: boolean }
   | { type: 'elsewhere/hide'; id: string }
   | { type: 'focus/set'; focus: FocusIntent | null }
   | { type: 'announce'; text: string }
   /** The pure half of select() / move() / the prev-next buttons (the hook writes `?sel=`): the reasons row closes
    *  first (R9); the motion and, when given, the focus intent are set. */
-  | { type: 'nav'; motion: Motion; focus?: FocusIntent | null };
+  | { type: 'nav'; motion: Motion; focus?: FocusIntent | null }
+  /** INV-04 (S9): a host with no queue hands the rows it shows (the gap's row is given, never fetched). A new id is
+   *  appended; a known id takes the handed row; when the gap whose question is open comes with other facts, the
+   *  question closes ("the question closes whenever the data changes", SPEC §2.7). No row is reordered. Without
+   *  `release` no mark is cleared. With it (the store's `put`: the host read the server since, and the gap's decision
+   *  facts are not the ones it handed last) the handed ids' `hidden` and `elsewhere` marks go, so the server's new row
+   *  shows. A `done` mark never goes: its decision is in flight or its undo is live. */
+  | { type: 'rows/put'; rows: QueueItem[]; release?: boolean }
+  /** INV-04 slice 6: a gap the viewer passed on stays a row (SPEC §5.3): out of `done`, so no settle or expiry hides
+   *  it, and its server row in place (the owner's now: read-only to the passer). The summary keeps what the decision
+   *  took: the gap left the passer's routing. */
+  | { type: 'pass/keep'; id: string; row?: QueueItem }
+  /** INV-04 (S9): rows no view shows any more: forgotten with their notes and marks, except an id `keepsRow` keeps. */
+  | { type: 'rows/forget'; ids: string[] };
 
 export function initDeskState(input: Pick<DeskControllerInput, 'initial' | 'initialSummary'>): DeskState {
   return {
@@ -160,16 +194,39 @@ export function initDeskState(input: Pick<DeskControllerInput, 'initial' | 'init
 /**
  * The optimistic totals of one decided (−1) or restored (+1) row: list.tsx:197-214 with VAT_MISMATCH joining
  * DUPLICATE_INVOICE outside `claimableIls` (D32; the dup/VAT lines update on refreshSummary). Integer agorot inside;
- * nothing goes below 0.
+ * nothing goes below 0. INV-04: the row's routing in `byRouting` moves with it (its count, its unrouted count, its
+ * claim in the row's VAT basis); an entry is kept at 0, never dropped, so a rollback adds back exactly what the start
+ * took. `invoices` moves with the refresh after the decision settles, never here.
  */
 export function adjustSummary(
   s: QueueSummary,
-  d: Pick<QueueItem, 'type' | 'severity' | 'claimable' | 'claimAgorot'>,
+  d: Pick<QueueItem, 'type' | 'severity' | 'claimable' | 'claimAgorot'> &
+    Partial<Pick<QueueItem, 'routing' | 'waitingOn' | 'claimBasis' | 'requiredRole'>>,
   sign: 1 | -1,
 ): QueueSummary {
   const claim = Number.isFinite(d.claimAgorot) ? Math.trunc(d.claimAgorot) : 0;
+  const byRouting =
+    d.routing == null
+      ? s.byRouting
+      : s.byRouting.map((e) =>
+          e.role !== d.routing
+            ? e
+            : {
+                ...e,
+                count: Math.max(0, e.count + sign),
+                unroutedCount: d.waitingOn === 'unrouted' ? Math.max(0, e.unroutedCount + sign) : e.unroutedCount,
+                openAgorot:
+                  d.claimable && d.claimBasis
+                    ? { ...e.openAgorot, [d.claimBasis]: Math.max(0, e.openAgorot[d.claimBasis] + sign * claim) }
+                    : e.openAgorot,
+              },
+        );
+  // The server's "mine" figures count routed gaps only (awaiting.ts: `requiredRole !== null`): an unrouted gap moves
+  // its routing's entry and nothing else.
+  if (d.requiredRole === null) return { ...s, byRouting };
   return {
     ...s,
+    byRouting,
     count: Math.max(0, s.count + sign),
     blockers: Math.max(0, s.blockers + (d.severity === 'block' ? sign : 0)),
     toDecide: d.claimable ? { ...s.toDecide, count: Math.max(0, s.toDecide.count + sign) } : s.toDecide,
@@ -195,6 +252,25 @@ export function liveRows(s: DeskState): QueueItem[] {
   return s.items.filter((x) => openId(s, x.id));
 }
 
+/**
+ * INV-04: whether a host with no queue must keep `id`'s row when no view shows it. It keeps a row while a decision on
+ * it is in flight or its undo is live (`done`), while its question or its pass-on sheet is open, and once it is
+ * `hidden` (decided here and settled, or put aside). A hidden row is a tombstone: a stale copy of the gap handed
+ * again, with the facts handed before, must not show it open. The rest (a refusal's note and patch, "already decided
+ * elsewhere") lives while a view of the gap is mounted, across its remounts, and is forgotten with the row once none
+ * is: when the host shows the gap again it hands the server's row, and the server refuses a stale decision again.
+ */
+export function keepsRow(s: DeskState, id: string): boolean {
+  return (
+    s.inFlight.has(id) ||
+    s.done.has(id) ||
+    s.hidden.has(id) ||
+    s.asking?.id === id ||
+    s.escalateFor?.id === id ||
+    s.undo?.ids.includes(id) === true
+  );
+}
+
 /** open | done | elsewhere; null for a hidden or unknown row. */
 export function rowStateOf(s: DeskState, id: string): RowState | null {
   if (s.hidden.has(id) || !s.items.some((x) => x.id === id)) return null;
@@ -203,10 +279,11 @@ export function rowStateOf(s: DeskState, id: string): RowState | null {
   return 'open';
 }
 
-/** The queue column's rows (not hidden), server order. `roving` sits on exactly one open row: the current one if it
- *  is open, else the first open row (none when nothing is open). */
-export function rowsView(s: DeskState, currentId: string | null): QueueRowView[] {
-  const visible = s.items.filter((x) => !s.hidden.has(x.id));
+/** The queue column's rows (not hidden), in `order` (INV-04: the desk's order by who decides, `desk-groups.ts`;
+ *  default the server's). `roving` sits on exactly one open row: the current one if it is open, else the first open
+ *  row (none when nothing is open). */
+export function rowsView(s: DeskState, currentId: string | null, order: readonly QueueItem[] = s.items): QueueRowView[] {
+  const visible = order.filter((x) => !s.hidden.has(x.id));
   const rovingId =
     currentId != null && openId(s, currentId) && visible.some((x) => x.id === currentId)
       ? currentId
@@ -226,48 +303,49 @@ export function rowsView(s: DeskState, currentId: string | null): QueueRowView[]
   });
 }
 
-/** `?sel=` → the current row: `sel` if it is open or decided elsewhere, else the first live row. Never writes the URL. */
-export function resolveCurrent(s: DeskState, sel: string | null): QueueItem | null {
+/** `?sel=` → the current row: `sel` if it is open or decided elsewhere, else the first live row in `order` (INV-04:
+ *  the desk's order, where it may be a row the viewer only reads; default the server's). Never writes the URL. */
+export function resolveCurrent(s: DeskState, sel: string | null, order: readonly QueueItem[] = s.items): QueueItem | null {
   if (sel != null && !s.hidden.has(sel) && !s.done.has(sel)) {
     const row = rowOf(s, sel);
     if (row) return row;
   }
-  return liveRows(s)[0] ?? null;
-}
-
-/** After deciding `id`: the first open row after it in server order, wrapping to the first open row before it
- *  (the brief's rule; today the closest previous row came next after the last loaded one, named in §8, P11g). */
-export function nextOpenAfter(s: DeskState, id: string, excluding?: ReadonlySet<string>): string | null {
-  const ok = (x: QueueItem) => x.id !== id && !excluding?.has(x.id) && openId(s, x.id);
-  const at = s.items.findIndex((x) => x.id === id);
-  if (at < 0) return s.items.find(ok)?.id ?? null;
-  for (let i = at + 1; i < s.items.length; i += 1) if (ok(s.items[i]!)) return s.items[i]!.id;
-  for (let i = 0; i < at; i += 1) if (ok(s.items[i]!)) return s.items[i]!.id;
-  return null;
+  return order.find((x) => openId(s, x.id)) ?? null;
 }
 
 /** J/K and prev/next: the nearest open row in that direction, done and elsewhere rows skipped, no wrap. From no row
  *  (or an unknown one): the first open row for +1, the last for −1. */
-export function stepOpen(s: DeskState, fromId: string | null, delta: 1 | -1): string | null {
-  const at = fromId == null ? -1 : s.items.findIndex((x) => x.id === fromId);
+export function stepOpen(
+  s: DeskState,
+  fromId: string | null,
+  delta: 1 | -1,
+  order: readonly QueueItem[] = s.items,
+): string | null {
+  const at = fromId == null ? -1 : order.findIndex((x) => x.id === fromId);
   if (at < 0) {
-    const live = liveRows(s);
+    const live = order.filter((x) => openId(s, x.id));
     return (delta > 0 ? live[0] : live[live.length - 1])?.id ?? null;
   }
-  for (let i = at + delta; i >= 0 && i < s.items.length; i += delta) {
-    const x = s.items[i]!;
+  for (let i = at + delta; i >= 0 && i < order.length; i += delta) {
+    const x = order[i]!;
     if (openId(s, x.id)) return x.id;
   }
   return null;
 }
 
-/** "3 מתוך 12": 1-based in the live rows; total = max(summary.count, live.length). Null when current is not open. */
-export function positionOf(s: DeskState, currentId: string | null): { index: number; total: number } | null {
+/** "3 מתוך 12": 1-based in the live rows of `order`; total = max(`total`, live.length), `total` defaulting to
+ *  summary.count (INV-04: the server's count over every routing). Null when current is not open. */
+export function positionOf(
+  s: DeskState,
+  currentId: string | null,
+  order: readonly QueueItem[] = s.items,
+  total: number = s.summary.count,
+): { index: number; total: number } | null {
   if (currentId == null) return null;
-  const live = liveRows(s);
+  const live = order.filter((x) => openId(s, x.id));
   const i = live.findIndex((x) => x.id === currentId);
   if (i < 0) return null;
-  return { index: i + 1, total: Math.max(s.summary.count, live.length) };
+  return { index: i + 1, total: Math.max(total, live.length) };
 }
 
 /** One replay id per attempt on the same selection (list.tsx:396-429): the same sorted ids keep the id, others get
@@ -430,8 +508,9 @@ export function batchFailureOf(err: DecisionError | null | undefined): {
   return { note: 'desk.batchUnknown', unknown: true };
 }
 
-/** A failed decision → its outcome, in today's order: amount changed, escalated to me (owner), decided elsewhere,
- *  FORBIDDEN, then any other error (retry). A CONFLICT whose message parses as neither is an error. */
+/** A failed decision → its outcome, in today's order: held by a page question (#190), amount changed, escalated to me
+ *  (owner), decided elsewhere, FORBIDDEN, then any other error (retry). A CONFLICT whose message parses as none of
+ *  them is an error. */
 export function failureOutcome(
   err: DecisionError | null | undefined,
   d: Pick<QueueItem, 'id'>,
@@ -440,6 +519,7 @@ export function failureOutcome(
   locale: 'he' | 'en',
 ): FailureOutcome {
   const code = err?.data?.code;
+  if (code === 'CONFLICT' && err?.data?.appCode === PAGE_QUESTION_OPEN) return { kind: 'blocked' };
   const conflict = code === 'CONFLICT' ? parseDecidedConflict(err?.message) : null;
   const moved = code === 'CONFLICT' ? parseAmountChanged(err?.message) : null;
   if (moved) return { kind: 'amountChanged', nowAgorot: moved.nowAgorot };
@@ -543,7 +623,9 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
     case 'decide/ok':
       return settleOk(s, a.ids, a.undo, withoutIds(s.inFlight, a.ids));
     case 'decide/fail': {
-      const { done, summary } = reopenRows(s, a.ids);
+      const reopened = reopenRows(s, a.ids);
+      const done = reopened.done;
+      let summary = reopened.summary;
       let items = s.items;
       const elsewhere = new Map(s.elsewhere);
       const notes: Record<string, RowNote> = { ...s.notes };
@@ -555,10 +637,24 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
           items = patchRow(items, id, { claimAgorot: o.nowAgorot });
           notes[id] = { kind: 'amountChanged', amountAgorot: o.nowAgorot };
         } else if (o.kind === 'escalatedToYou') {
-          items = patchRow(items, id, { resolutionStatus: 'escalated', requiredRole: 'owner', canAct: true });
+          // Passed to the owner while it was open: the owner's gap now, in the owner's group, its count moving with it
+          // (INV-04 slice 4). The server records no "in place of" for it, so the owner's decision names none.
+          const was = items.find((x) => x.id === id);
+          items = patchRow(items, id, {
+            resolutionStatus: 'escalated',
+            requiredRole: 'owner',
+            canAct: true,
+            waitingOn: 'owner',
+            routing: 'owner',
+          });
+          const now = items.find((x) => x.id === id);
+          if (was && now && was.routing !== now.routing) summary = adjustSummary(adjustSummary(summary, was, -1), now, 1);
           notes[id] = { kind: 'escalatedToYou' };
         } else if (o.kind === 'elsewhere') {
           elsewhere.set(id, { text: o.text, result: o.result });
+        } else if (o.kind === 'blocked') {
+          // Held now: the bar draws the block (decisionBlockOf) with its link; nothing to retry.
+          items = patchRow(items, id, { pageQuestion: true });
         } else if (o.kind === 'error') {
           notes[id] = { kind: 'error' };
           if (a.retry) retry[id] = a.retry;
@@ -661,9 +757,13 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
     }
     case 'loadMore/busy':
       return s.loadingMore === a.busy ? s : { ...s, loadingMore: a.busy };
-    case 'ask/open':
+    case 'ask/open': {
       if (!isOpenRow(s, a.id)) return s;
-      return { ...s, asking: { id: a.id, origin: a.origin } };
+      const draft = s.asking?.id === a.id ? s.asking.draft : undefined;
+      return { ...s, asking: draft ? { id: a.id, origin: a.origin, draft } : { id: a.id, origin: a.origin } };
+    }
+    case 'ask/draft':
+      return s.asking ? { ...s, asking: { ...s.asking, draft: a.draft } } : s;
     case 'ask/close':
       return s.asking ? { ...s, asking: null } : s;
     case 'check/toggle': {
@@ -697,5 +797,74 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
       return { ...s, announcement: a.text };
     case 'nav':
       return { ...s, asking: null, motion: a.motion, focus: a.focus === undefined ? s.focus : a.focus };
+    case 'pass/keep': {
+      if (!s.done.has(a.id) && !s.hidden.has(a.id)) return s;
+      const done = new Map(s.done);
+      done.delete(a.id);
+      const row = a.row;
+      return {
+        ...s,
+        done,
+        hidden: s.hidden.has(a.id) ? withoutIds(s.hidden, [a.id]) : s.hidden,
+        items: row ? s.items.map((x) => (x.id === a.id ? row : x)) : s.items,
+      };
+    }
+    case 'rows/put': {
+      const handed = new Map<string, QueueItem>();
+      for (const r of a.rows) handed.set(r.id, r);
+      let changed = false;
+      const items = s.items.map((x) => {
+        const r = handed.get(x.id);
+        if (!r || r === x) return x;
+        changed = true;
+        return r;
+      });
+      const known = new Set(s.items.map((x) => x.id));
+      const fresh = [...handed.values()].filter((r) => !known.has(r.id));
+      const ids = [...handed.keys()];
+      const released = a.release === true && ids.some((id) => s.hidden.has(id) || s.elsewhere.has(id));
+      if (!changed && fresh.length === 0 && !released) return s;
+      const askedRow = s.asking ? rowOf(s, s.asking.id) : undefined;
+      const askedNow = s.asking ? handed.get(s.asking.id) : undefined;
+      const askingStays = !askedRow || !askedNow || sameDecisionFacts(askedRow, askedNow);
+      const next: DeskState = {
+        ...s,
+        items: fresh.length > 0 ? [...items, ...fresh] : items,
+        asking: askingStays ? s.asking : null,
+      };
+      if (!released) return next;
+      return { ...next, hidden: withoutIds(s.hidden, ids), elsewhere: new Map([...s.elsewhere].filter(([id]) => !handed.has(id))) };
+    }
+    case 'rows/forget': {
+      const gone = new Set(a.ids.filter((id) => !keepsRow(s, id) && s.items.some((x) => x.id === id)));
+      if (gone.size === 0) return s;
+      const elsewhere = new Map([...s.elsewhere].filter(([id]) => !gone.has(id)));
+      return {
+        ...s,
+        items: s.items.filter((x) => !gone.has(x.id)),
+        hidden: withoutIds(s.hidden, gone),
+        elsewhere,
+        notes: omitIds(s.notes, [...gone]),
+        retry: omitIds(s.retry, [...gone]),
+        checked: withoutIds(s.checked, gone),
+      };
+    }
   }
+}
+
+/** The facts a decision reads off a row (its input, its variant, who may take it): equal facts, the same decision. */
+export function sameDecisionFacts(a: QueueItem, b: QueueItem): boolean {
+  return (
+    a.type === b.type &&
+    a.severity === b.severity &&
+    a.resolutionStatus === b.resolutionStatus &&
+    a.requiredRole === b.requiredRole &&
+    a.canAct === b.canAct &&
+    a.claimable === b.claimable &&
+    a.claimAgorot === b.claimAgorot &&
+    a.claimed === b.claimed &&
+    a.deltaAmount === b.deltaAmount &&
+    a.pageQuestion === b.pageQuestion &&
+    a.invoiceId === b.invoiceId
+  );
 }

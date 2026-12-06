@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Kbd } from '../Kbd';
 import { cn } from '../cn';
-import { pauseUndoClock, resumeUndoClock, startUndoClock, undoFraction, undoLeftMs, type UndoClock } from './undoTimer';
+import {
+  continueUndoClock,
+  pauseUndoClock,
+  resumeUndoClock,
+  startUndoClockFrom,
+  undoFraction,
+  undoLeftMs,
+  type UndoClock,
+} from './undoTimer';
 import { useMediaQuery } from './useMediaQuery';
 
 /**
@@ -29,6 +37,15 @@ export interface UndoToastProps {
   instant: boolean; // decided by key or keyboard: no entry animation
   keyHint: boolean; // single keys on AND placement 'queue': Z cap + aria-keyshortcuts="Z"
   placement: 'queue' | 'bar';
+  /** INV-04 (optional): when this undo's message first showed. A toast mounted again for the same undo (the invoice
+   *  screen's dialog opens or closes) continues the 10 s from there; without it the window starts at mount, as before. */
+  startedAt?: number;
+  /** INV-04 (optional): the clock the toast that showed this undo before this one left (its pause included): this toast
+   *  continues it, with at least the resume's 800 ms. Without it, `startedAt` alone says where the window stands. */
+  handed?: UndoClock | null;
+  /** INV-04 (optional): told the clock on every change (start, pause, resume, a new cap), so a toast mounted after this
+   *  one can continue it. */
+  onClock?: (clock: UndoClock) => void;
   onUndo: () => void; // the parent re-checks the cap
   onExpire: (info: { hadFocus: boolean }) => void;
 }
@@ -47,6 +64,9 @@ export function UndoToast({
   instant,
   keyHint,
   placement,
+  startedAt,
+  handed,
+  onClock,
   onUndo,
   onExpire,
 }: UndoToastProps) {
@@ -57,19 +77,28 @@ export function UndoToast({
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)', false);
   const [, setTick] = useState(0);
 
-  const [clock, setClock] = useState<UndoClock>(() => startUndoClock(Date.now(), capAt, visibleMs));
+  const [clock, setClock] = useState<UndoClock>(() => {
+    const now = Date.now();
+    return continueUndoClock(handed, startedAt ?? now, now, capAt, visibleMs);
+  });
   if (!Object.is(clock.capAt, capAt) || !Object.is(clock.visibleMs, visibleMs)) {
     // A newer decision hands in a new cap: the clock starts again. Adjusted while rendering, so no effect below
     // ever sees the old clock beside the new cap.
     const now = Date.now();
-    const fresh = startUndoClock(now, capAt, visibleMs);
+    const fresh = startUndoClockFrom(startedAt ?? now, now, capAt, visibleMs);
     setClock(hold.current.pointer || hold.current.focus ? pauseUndoClock(fresh, now) : fresh);
   }
 
   const onExpireRef = useRef(onExpire);
+  const onClockRef = useRef(onClock);
   useEffect(() => {
     onExpireRef.current = onExpire;
+    onClockRef.current = onClock;
   });
+  // The clock, as it changes, to whoever continues it after this toast (INV-04's message views).
+  useEffect(() => {
+    onClockRef.current?.(clock);
+  }, [clock]);
   /** One expiry per window: the visible timer, the cap timer and the failed timer may race. */
   const fired = useRef(false);
   const expire = useCallback(() => {

@@ -8,8 +8,12 @@ import { I18nProvider } from '@/lib/i18n/client';
 import { BILLED_OVER_RECEIVED } from '../desk-facts';
 import { EvidencePanel, blockText, type EvidencePanelProps } from '../evidence';
 import { DecisionBar, type DecisionBarProps, type DecisionBlockText } from '../decision-bar';
-import { NowProvider } from '../queue';
-import type { DeskController, GapDocument, PaperLine, QueueItem, QueueSummary } from '../desk-types';
+import { KeysLegend, NowProvider, QueueRow } from '../queue';
+import { DecidedSection, decidedResultText } from '../decided';
+import { he as apHe } from '@/lib/i18n/messages/approvals/he';
+import { gapHe } from '@/lib/i18n/messages/invoices/gap';
+import { gapLine } from '@/lib/invoices/words';
+import type { DecidedGroupView, DecidedItem, DeskController, GapDocument, PaperLine, QueueItem, QueueSummary } from '../desk-types';
 import { stripTags } from '@/test/stripTags';
 
 // HistoryDisclosure (history.tsx) keeps its own read: a quiet stand-in for the tRPC hook, nothing on the network.
@@ -314,7 +318,7 @@ function ctl(current: QueueItem | null, o: Partial<DeskController> = {}): DeskCo
   return {
     mode: 'desk',
     rows: current ? [{ row: current, state: 'open', result: null, current: true, checked: false, roving: true }] : [],
-    tiers: [],
+    groups: [],
     live: current ? [current] : [],
     current,
     currentState: current ? 'open' : null,
@@ -570,6 +574,94 @@ describe('the evidence top line and body', () => {
     expect(byTestId(html, 'decision-bar')).toBe(''); // no gap and no toast: no bar
   });
 
+  it('INV-04 (SPEC §5.5): unfiltered, "הכול מטופל" and "פערים חדשים יופיעו כאן" (the calm inbox zero)', () => {
+    // A summary that still counts gaps waiting for others (DS3-04 printed "N פערים ממתינים לבעלים" from it): gone.
+    const others = { count: 3, amountIls: 120, byRole: [{ role: 'owner', count: 3, amountIls: 120 }] };
+    const empty = byTestId(panel(ctl(null, { summary: { ...SUMMARY, others } })), 'approvals-empty');
+    expect(empty).toContain('data-empty-kind="inbox-zero"');
+    // INV-04 slice 10: in calm grey, never the green of DS3's inbox zero.
+    expect(classOf(empty, 'data-testid="approvals-empty-mark"')).toContain('bg-surface-sunken');
+    expect(empty).not.toContain('bg-ok-subtle');
+    expect(empty).not.toContain('data-filtered');
+    expect(text(empty)).toContain('פערים חדשים יופיעו כאן.');
+    expect(text(empty)).not.toContain('ממתינים'); // the "waiting for others" lines are gone
+    expect(text(empty)).not.toContain('120');
+  });
+
+  it('INV-04 slice 10: "הכול מטופל" only when the server counts no open gap for anyone; else "אין פער שמחכה לכם."', () => {
+    const open = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 2, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: false, canAct: false }] };
+    const empty = byTestId(panel(ctl(null, { summary: open })), 'approvals-empty');
+    expect(text(empty)).not.toContain('הכול מטופל');
+    expect(text(outer(empty, 'role="heading"'))).toBe('אין פער שמחכה לכם.');
+    expect(text(empty)).not.toContain('פערים חדשים יופיעו כאן.');
+  });
+
+  it('INV-04 (SPEC §5.5): filtered, never "הכול מטופל": the filter\'s title, its note and the way out', () => {
+    const clear = h('button', { type: 'button', 'data-testid': 'approvals-empty-clear' }, 'ניקוי הסינון');
+    const html = panel(ctl(null), {
+      filtered: true,
+      filteredTitle: 'כל הפערים בחשבונית טופלו',
+      filteredNote: 'מוצג לפי הסינון',
+      clearAction: clear,
+    });
+    const empty = byTestId(html, 'approvals-empty');
+    expect(empty).toContain('data-desk-empty=""');
+    expect(empty).toContain('data-filtered="true"');
+    expect(empty).toContain('data-empty-kind="no-results"'); // hidden by a filter: grey, with the way out
+    expect(outer(empty, 'role="heading"')).toBe('<span role="heading" aria-level="2">כל הפערים בחשבונית טופלו</span>');
+    expect(text(empty)).toContain('מוצג לפי הסינון');
+    expect(text(empty)).not.toContain('הכול מטופל');
+    expect(byTestId(empty, 'approvals-empty-clear')).toContain('ניקוי הסינון');
+    // No title given (a view filter): "אין פער פתוח בסינון הזה".
+    const generic = byTestId(panel(ctl(null), { filtered: true, filteredNote: 'מוצג לפי הסינון', clearAction: clear }), 'approvals-empty');
+    expect(outer(generic, 'role="heading"')).toBe('<span role="heading" aria-level="2">אין פער פתוח בסינון הזה</span>');
+  });
+
+  it('INV-04: the way out waits while the undo of the decision that emptied the desk is live (a clear remounts the desk)', () => {
+    const clear = h('button', { type: 'button', 'data-testid': 'approvals-empty-clear' }, 'ניקוי הסינון');
+    const undo = { text: 'נוסף', sentAt: 1, capAt: 13_000, instant: true, failed: false, busy: false, ids: ['x'], bulk: false };
+    const live = byTestId(panel(ctl(null, { undo }), { filtered: true, filteredNote: 'מוצג לפי הסינון', clearAction: clear }), 'approvals-empty');
+    expect(live).toContain('data-empty-kind="no-results"');
+    expect(live).not.toContain('approvals-empty-clear');
+    const after = byTestId(panel(ctl(null), { filtered: true, filteredNote: 'מוצג לפי הסינון', clearAction: clear }), 'approvals-empty');
+    expect(after).toContain('approvals-empty-clear');
+  });
+
+  it('INV-04: the one-invoice landing (no way out in the state): its title, no description, still never "הכול מטופל"', () => {
+    const empty = byTestId(panel(ctl(null), { mode: 'single', filtered: true, filteredTitle: 'כל הפערים בחשבונית טופלו' }), 'approvals-empty');
+    expect(empty).toContain('data-empty-kind="inbox-zero"');
+    expect(text(empty)).toBe('כל הפערים בחשבונית טופלו');
+    expect(empty).not.toContain('approvals-empty-clear');
+  });
+
+  it('INV-04 slice 4: the owner on another role\'s gap reads "גם אתם רשאים להחליט" under the title; the manager does not', () => {
+    const managerGap = row({ ...BASE, requiredRole: 'manager', waitingOn: 'manager', routing: 'manager' });
+    expect(text(byTestId(panel(ctl(managerGap)), 'desk-who-also'))).toBe('גם אתם רשאים להחליט');
+    expect(byTestId(panel(ctl(managerGap), { viewerRole: 'manager' }), 'desk-who-also')).toBe('');
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner' });
+    expect(byTestId(panel(ctl(ownerGap)), 'desk-who-also')).toBe('');
+  });
+
+  it('INV-04 slice 5: the who line is INV-00\'s gapLine (with whom, since when, why) on the restaurant\'s calendar', () => {
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner' });
+    const line = (r: QueueItem, viewer: 'owner' | 'manager', mine: boolean) =>
+      text(
+        gapLine(
+          { role: r.waitingOn === 'manager' ? 'manager' : r.waitingOn === 'bookkeeper' ? 'bookkeeper' : 'owner', mine, since: r.createdAt, reason: r.reason, passedOn: r.passedOn },
+          new Date(NOW),
+          'he',
+          'Asia/Jerusalem',
+        ),
+      );
+    expect(text(byTestId(panel(ctl(ownerGap)), 'desk-who-line'))).toBe(line(ownerGap, 'owner', true));
+    expect(text(byTestId(panel(ctl(ownerGap)), 'desk-who-line'))).toBe('אצלכם יומיים.');
+    const managerGap = row({ ...BASE, requiredRole: 'manager', waitingOn: 'manager', routing: 'manager' });
+    expect(text(byTestId(panel(ctl(managerGap)), 'desk-who-line'))).toBe('אצל הניהול יומיים.');
+    expect(text(byTestId(panel(ctl(managerGap), { viewerRole: 'manager' }), 'desk-who-line'))).toBe('אצלכם יומיים.');
+    // A decided gap has no who line.
+    expect(byTestId(panel(ctl(ownerGap, { currentState: 'elsewhere', elsewhereText: 'x' })), 'desk-who')).toBe('');
+  });
+
   it('no current gap while the next page loads: the evidence shape, never "הכול מטופל"', () => {
     const html = panel(ctl(null, { loadingNext: true, hasMore: true, loadingMore: true }));
     expect(byTestId(html, 'approvals-empty')).toBe('');
@@ -655,8 +747,53 @@ describe('the decision bar variants', () => {
     expect(byTestId(html, 'decide-reject')).toContain('aria-keyshortcuts="2"');
     // the claim button's first <bdi> is the money (one text node: the W1-07 ₪ checks)
     expect(byTestId(html, 'decide-approve')).toMatch(/<bdi class="num whitespace-nowrap"[^>]*>[^<]*104\.80[^<]*<\/bdi>/);
-    expect(text(byTestId(html, 'desk-next-line'))).toBe('אחרי ההחלטה עוברים לבא בתור, נשארו עוד 3');
     expect(byTestId(html, 'decide-escalate')).toBe(''); // the owner never escalates
+    // INV-04 slice 10: the hint counts what the viewer may decide (the server's byRouting), less this gap.
+    const four = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 4, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: true, canAct: true }] };
+    expect(text(byTestId(bar(ctl(BASE, { summary: four })), 'desk-next-line'))).toBe('אחריו נשארים עוד 3 פערים');
+  });
+
+  it('INV-04 slice 3, read-only: the sentence in place of every button, no pass-on, no hint (SPEC §2.7)', () => {
+    // The manager reads the owner's gap (the desk lists every open gap): canAct false.
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false });
+    const html = bar(ctl(ownerGap), { viewerRole: 'manager' });
+    expect(byTestId(html, 'decision-bar')).toContain('data-variant="readOnly"');
+    expect(text(byTestId(html, 'gap-readonly'))).toBe('ההחלטה אצל הבעלים, ואין צורך בפעולה מצדכם.');
+    expect(html).not.toMatch(/data-testid="decide-/);
+    expect(primaries(html)).toHaveLength(0);
+    expect(byTestId(html, 'desk-next-line')).toBe('');
+    // The bookkeeper on the manager's gap: the role it is with.
+    const managerGap = row({ ...BASE, requiredRole: 'manager', waitingOn: 'manager', routing: 'manager', canAct: false });
+    expect(text(byTestId(bar(ctl(managerGap), { viewerRole: 'bookkeeper' }), 'gap-readonly'))).toBe(
+      'ההחלטה אצל הניהול, ואין צורך בפעולה מצדכם.',
+    );
+    // A gap with no routed role reads as the manager's (INV-00's routing).
+    const unrouted = row({ ...BASE, requiredRole: null, waitingOn: 'unrouted', routing: 'manager', canAct: false });
+    expect(text(byTestId(bar(ctl(unrouted), { viewerRole: 'bookkeeper' }), 'gap-readonly'))).toBe(
+      'ההחלטה אצל הניהול, ואין צורך בפעולה מצדכם.',
+    );
+  });
+
+  it('INV-04 slice 3, read-only under a page question: the page\'s note and the sentence, never a decision button', () => {
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false, pageQuestion: true });
+    const block = { title: 'עמוד פתוח', body: 'גוף', cta: 'להחלטה על העמוד', href: '/dashboard/inbox/compare?invoice=inv-1' };
+    const html = bar(ctl(ownerGap), { viewerRole: 'manager', blocked: block });
+    expect(byTestId(html, 'decision-bar')).toContain('data-variant="readOnly"');
+    expect(byTestId(html, 'dq-page-question')).toContain('להחלטה על העמוד');
+    expect(text(byTestId(html, 'gap-readonly'))).toBe('ההחלטה אצל הבעלים, ואין צורך בפעולה מצדכם.');
+    expect(html).not.toMatch(/data-testid="decide-/);
+  });
+
+  it('INV-04 slice 3, read-only: the reasons question never opens over it; a decided-elsewhere gap keeps the conflict note', () => {
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false });
+    const asking = bar(ctl(ownerGap, { asking: { id: ownerGap.id, origin: 'bar' } }), { viewerRole: 'manager' });
+    expect(byTestId(asking, 'waive-reasons')).toBe('');
+    expect(text(byTestId(asking, 'gap-readonly'))).toContain('ההחלטה אצל הבעלים');
+    const away = bar(ctl(ownerGap, { currentState: 'elsewhere', elsewhereText: 'כבר הוחלט ע״י בעלים · נוסף לבקשת הזיכוי' }), {
+      viewerRole: 'manager',
+    });
+    expect(byTestId(away, 'decision-bar')).toContain('data-variant="conflict"');
+    expect(byTestId(away, 'gap-readonly')).toBe('');
   });
 
   it('duplicate: hold the copy (no amount) · pay, it is not a duplicate', () => {
@@ -807,7 +944,9 @@ describe('the decision bar variants', () => {
     }
     const body = byTestId(panel(ctl(BASE), { mode: 'single' }), 'approval-evidence');
     expect(byTestId(body, 'match-table')).not.toContain('xl:');
-    expect(text(byTestId(bar(ctl(BASE), { mode: 'single' }), 'desk-next-line'))).toBe('אחרי ההחלטה נשארו עוד 3 פערים בחשבונית');
+    // INV-04 slice 10: the landing says what the desk says (it is narrowed to one invoice, and so are the counts).
+    const four = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 4, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: true, canAct: true }] };
+    expect(text(byTestId(bar(ctl(BASE, { summary: four }), { mode: 'single' }), 'desk-next-line'))).toBe('אחריו נשארים עוד 3 פערים');
   });
 
   it('notes: a status line for a changed amount (with its basis), an alert with retry for an error, never a red ₪', () => {
@@ -864,9 +1003,233 @@ describe('approve the whole invoice (§5.8)', () => {
     expect(byTestId(vat, 'group-approve')).toBe('');
   });
 
+  it('INV-04: only the gaps the viewer may decide join the invoice; on a gap the viewer only reads, no group at all', () => {
+    // The manager: two own gaps and the owner's on the same invoice (the desk lists every open gap).
+    const ownerGap = row({ id: 'g-o', severity: 'warn', claimAgorot: 7000, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false });
+    const html = panel(ctl(a, { live: [a, b, ownerGap], siblings: [a, b] }), { viewerRole: 'manager' });
+    expect(text(byTestId(byTestId(html, 'desk-group'), 'group-approve'))).toBe('אשרו את כל החשבונית · 150.00 ₪'); // never 220.00
+    expect(byTestId(panel(ctl(ownerGap, { live: [a, b, ownerGap], siblings: [a, b] }), { viewerRole: 'manager' }), 'desk-group')).toBe('');
+  });
+
   it('over the cap: why, with the cap; a single gap: no group at all', () => {
     const over = text(byTestId(panel(group([a, row({ id: 'g-d', claimAgorot: 15000 })])), 'group-why'));
     expect(over).toBe('מעל 200.00 ₪ לחשבונית: החליטו על כל פער לבד');
     expect(byTestId(panel(ctl(a)), 'desk-group')).toBe('');
+  });
+});
+
+// ── INV-04 slice 6 · a gap passed on ───────────────────────────────────────────────────────────────────────────
+describe('INV-04 slice 6 · a gap passed on: by whom and when, the note for the owner', () => {
+  const passedOn = row({
+    ...BASE,
+    requiredRole: 'owner',
+    waitingOn: 'owner',
+    routing: 'owner',
+    resolutionStatus: 'escalated',
+    message: 'הספק התקשר, נא להחליט',
+    passedOn: { byRole: 'manager', at: new Date('2026-10-22T07:05:00.000Z'), waitedDays: 2, carried: false },
+  });
+
+  it('every viewer reads "הועבר לבעלים · ניהול · {date · time}" in the restaurant\'s zone', () => {
+    expect(text(byTestId(panel(ctl(passedOn)), 'desk-passed-on'))).toBe('הועבר לבעלים · ניהול · 22.10.2026 · 10:05');
+    const forManager = panel(ctl({ ...passedOn, canAct: false }), { viewerRole: 'manager' });
+    expect(text(byTestId(forManager, 'desk-passed-on'))).toBe('הועבר לבעלים · ניהול · 22.10.2026 · 10:05');
+    // Carried through a re-match: the role alone.
+    const carried = { ...passedOn, passedOn: { byRole: 'manager' as const, at: null, waitedDays: null, carried: true } };
+    expect(text(byTestId(panel(ctl(carried)), 'desk-passed-on'))).toBe('הועבר לבעלים · ניהול');
+  });
+
+  it('the owner reads the note ("ההערה לבעלים: …"); the manager who passed it does not, and reads the sentence instead of buttons', () => {
+    expect(text(byTestId(panel(ctl(passedOn)), 'desk-passed-on-note'))).toBe('ההערה לבעלים: הספק התקשר, נא להחליט');
+    const forManager = panel(ctl({ ...passedOn, canAct: false }), { viewerRole: 'manager' });
+    expect(byTestId(forManager, 'desk-passed-on-note')).toBe('');
+    expect(text(byTestId(bar(ctl({ ...passedOn, canAct: false }), { viewerRole: 'manager' }), 'gap-readonly'))).toBe(
+      'ההחלטה אצל הבעלים, ואין צורך בפעולה מצדכם.',
+    );
+  });
+
+  it('no line for a gap that was never passed on, or one with no role recorded', () => {
+    expect(byTestId(panel(ctl(BASE)), 'desk-passed-on')).toBe('');
+    const noRole = { ...passedOn, passedOn: { byRole: null, at: null, waitedDays: null, carried: false } };
+    expect(byTestId(panel(ctl(noRole)), 'desk-passed-on')).toBe('');
+  });
+});
+
+// ── INV-04 slice 5 · the row: the days it has waited, and why ─────────────────────────────────────────────────────
+describe('INV-04 slice 5 · a queue row: its days and its why line', () => {
+  const rowHtml = (r: QueueItem, locale: 'he' | 'en' = 'he') =>
+    renderToStaticMarkup(
+      h(
+        I18nProvider,
+        { locale },
+        h(
+          NowProvider,
+          { value: NOW },
+          h(QueueRow, { v: { row: r, state: 'open', result: null, current: false, checked: false, roving: false }, c: ctl(r), selectable: true }),
+        ),
+      ),
+    );
+  const blocking = row({
+    ...BASE,
+    type: 'QTY_OVER',
+    severity: 'block',
+    reason: { ruleId: 'severity-block', kind: 'billed_over_received', blockPricePercent: null, bandAgorot: null },
+  });
+
+  it('the meta is the days since the gap waits where it is, on the restaurant\'s calendar ("יומיים"), never the due date', () => {
+    const html = rowHtml(BASE);
+    expect(text(byTestId(html, 'card-evidence'))).toContain('יומיים');
+    expect(text(byTestId(html, 'card-evidence'))).not.toContain('לתשלום עד');
+  });
+
+  it('the why line: INV-00\'s phrase with a full stop for a rule the owner read; none for the others; English starts upper-case', () => {
+    expect(text(byTestId(rowHtml(blocking), 'row-why'))).toBe('חיוב על יותר ממה שהתקבל חוסם תשלום.');
+    expect(byTestId(rowHtml(BASE), 'row-why')).toBe('');
+    expect(text(byTestId(rowHtml(blocking, 'en'), 'row-why'))).toMatch(/^[A-Z][^.]*\.$/);
+    // After the sub line: DS3-04's `span:nth-child(2) > span:nth-child(2)` still reads the sub line.
+    const cell = byTestId(rowHtml(blocking), 'card-evidence');
+    expect(cell.indexOf('data-testid="row-why"')).toBeGreaterThan(cell.indexOf('text-row-sub'));
+  });
+});
+
+// ── INV-04 slice 7 · "הוחלט היום" ───────────────────────────────────────────────────────────────────────────────
+describe('INV-04 slice 7 · "הוחלט היום": its rows, a picked gap\'s grey evidence and its bar', () => {
+  const D = (id: string, o: Partial<DecidedItem['decision']> = {}, r: Partial<QueueItem> = {}): DecidedItem => ({
+    ...BASE,
+    ...r,
+    id,
+    resolutionStatus: 'accepted',
+    canAct: false,
+    decision: {
+      gapId: id,
+      result: 'credit',
+      at: new Date('2026-10-22T07:05:00.000Z'),
+      role: 'owner',
+      inPlaceOf: null,
+      amountAgorot: 3870,
+      basis: 'excl',
+      reasonCode: null,
+      reasonText: null,
+      byYou: true,
+      ...o,
+    },
+  });
+  const group = (rows: DecidedItem[], o: Partial<DecidedGroupView> = {}): DecidedGroupView => ({
+    kind: 'decided',
+    count: rows.length,
+    amountAgorot: { excl: rows.reduce((n, r) => n + r.decision.amountAgorot, 0), incl: 0, vat: 0 },
+    rows: rows.map((row, i) => ({ row, current: false, roving: i === 0 })),
+    ...o,
+  });
+  const section = (g: DecidedGroupView, c: DeskController = ctl(null)) =>
+    render(h(NowProvider, { value: NOW }, h(DecidedSection, { g, c, today: new Date(NOW) })));
+  const rowOf = (html: string, id: string) => outer(html, `data-id="${id}"`);
+
+  it('the head: "הוחלט היום", the count and the ₪ with its basis; no note; one grid', () => {
+    const html = section(group([D('d1'), D('d2', { amountAgorot: 1290 })]));
+    const head = text(outer(html, 'id="desk-group-decided-h"'));
+    expect(head).toContain(gapHe.decided.today);
+    expect(head).toContain('2');
+    expect(head).toContain('51.60');
+    expect(head).toContain('לפני מע״מ');
+    expect(byTestId(html, 'desk-group-note')).toBe('');
+    expect(count(html, /role="grid"/g)).toBe(1);
+    expect(byTestId(html, 'desk-group-decided')).toContain('data-count="2"');
+  });
+
+  it('a row: the grey dot, the item, the result and the role on both results, the decision\'s ₪; no checkbox, no why line', () => {
+    const html = section(
+      group([
+        D('credit'),
+        D('billed', { result: 'as_billed', role: 'manager' }),
+        D('inplace', { inPlaceOf: 'manager' }),
+        D('norole', { role: null }),
+        D('checked', { result: 'reviewed', amountAgorot: 0 }),
+      ]),
+    );
+    const credit = rowOf(html, 'credit');
+    expect(credit).toContain('data-testid="approval-decided-row"');
+    expect(credit).toContain('data-dot="neutral"');
+    expect(text(byTestId(credit, 'decided-result'))).toBe(`${gapHe.result.credit} · ${gapHe.role.owner.bare}`);
+    expect(text(byTestId(rowOf(html, 'billed'), 'decided-result'))).toBe(`הפער: ${gapHe.result.asBilled} · ${gapHe.role.manager.bare}`);
+    expect(text(byTestId(rowOf(html, 'inplace'), 'decided-result'))).toBe(`${gapHe.result.credit} · בעלים, במקום הניהול`);
+    expect(text(byTestId(rowOf(html, 'norole'), 'decided-result'))).toBe(gapHe.result.credit);
+    expect(figures(byTestId(credit, 'decided-amount'))).toEqual([38.7]);
+    expect(byTestId(rowOf(html, 'checked'), 'decided-amount')).toBe(''); // never ₪0
+    expect(html).not.toContain('data-testid="card-select"');
+    expect(html).not.toContain('data-testid="row-why"');
+    expect(credit).not.toContain('data-dot="leak"');
+    expect(credit).not.toContain('data-dot="warn"');
+  });
+
+  it('one tab stop, on the row the controller names; the picked row is aria-current', () => {
+    const g = group([D('d1'), D('d2')]);
+    const picked = { ...g, rows: [{ ...g.rows[0]!, roving: false }, { ...g.rows[1]!, current: true, roving: true }] };
+    const html = section(picked);
+    expect(rowOf(html, 'd1')).toContain('tabindex="-1"');
+    expect(rowOf(html, 'd2')).toContain('tabindex="0"');
+    expect(rowOf(html, 'd2')).toContain('aria-current="true"');
+    expect(rowOf(html, 'd1')).not.toContain('aria-current');
+    expect(section(group([]))).toBe('');
+  });
+
+  it('decidedResultText: a credit without the prefix; paid as billed and not a duplicate with "הפער:"', () => {
+    expect(decidedResultText(D('a'), 'he')).toBe(gapHe.result.credit);
+    expect(decidedResultText(D('a', { result: 'as_billed' }), 'he')).toBe(`הפער: ${gapHe.result.asBilled}`);
+    expect(decidedResultText(D('a', { result: 'not_duplicate' }), 'he')).toBe(`הפער: ${gapHe.result.asBilled}`);
+    expect(decidedResultText(D('a', { result: 'duplicate_held' }), 'he')).toBe(gapHe.result.duplicateHeld);
+  });
+
+  it('the bar: a tick, the result, "{date · time} · {role} · {reason}" in the restaurant\'s zone; no button, no next line', () => {
+    const d = D('d1', { result: 'as_billed', reasonCode: 'price_agreed' });
+    const html = bar(ctl(null, { decided: d }));
+    expect(byTestId(html, 'decision-bar')).toContain('data-variant="decided"');
+    expect(text(byTestId(html, 'decided-bar-result'))).toBe(gapHe.result.asBilled);
+    expect(text(byTestId(html, 'decided-bar-hint'))).toBe(`22.10.2026 · 10:05 · ${gapHe.role.owner.bare} · ${apHe.reasons.price_agreed}`);
+    expect(byTestId(html, 'decided-bar')).toContain('<svg');
+    expect(html).not.toMatch(/data-testid="decide-/);
+    expect(html).not.toContain('desk-next-line');
+    // Typed words are the person's own (isolated); no role recorded: the time and the reason; neither: the time.
+    const typed = bar(ctl(null, { decided: D('d2', { role: null, reasonText: 'סוכם בטלפון' }) }));
+    expect(text(byTestId(typed, 'decided-bar-hint'))).toBe('22.10.2026 · 10:05 · סוכם בטלפון');
+    expect(byTestId(typed, 'decided-bar-hint')).toContain('<bdi>');
+    expect(text(byTestId(bar(ctl(null, { decided: D('d3', { role: null }) })), 'decided-bar-hint'))).toBe('22.10.2026 · 10:05');
+    expect(text(byTestId(bar(ctl(null, { decided: D('d4') })), 'decided-bar-hint'))).toBe(`22.10.2026 · 10:05 · ${gapHe.role.owner.bare}`);
+  });
+
+  it('the evidence in grey: the result as the pill, no waiting pill, its place over every group, no who line', () => {
+    const d = D('d1', {}, { severity: 'warn', invoiceLineId: 'line-1' });
+    const html = panel(ctl(null, { decided: d, position: { index: 5, total: 6 }, canPrev: true, canNext: false }));
+    const ev = byTestId(html, 'approval-evidence');
+    expect(ev).toContain(`data-id="d1"`);
+    expect(ev).toContain('data-state="decided"');
+    expect(text(byTestId(html, 'desk-pill-severity'))).toBe(gapHe.result.credit);
+    expect(byTestId(html, 'desk-pill-waiting')).toBe('');
+    expect(text(byTestId(html, 'desk-position'))).toBe('5 מתוך 6');
+    expect(byTestId(html, 'desk-who')).toBe('');
+    expect(byTestId(html, 'desk-claim-note')).toBe('');
+    expect(byTestId(html, 'desk-effect')).toBe('');
+    expect(byTestId(html, 'desk-group')).toBe(''); // no "approve the whole invoice"
+    // The flagged cell and the paper's line in the neutral grey, never the warning's tint.
+    expect(html).not.toContain('bg-warn-subtle');
+    expect(html).toContain('bg-surface-sunken');
+    expect(classOf(html, 'data-testid="desk-paper-hit"')).toContain('bg-surface-sunken');
+    // The bar under it is the decided bar.
+    expect(byTestId(html, 'decided-bar')).not.toBe('');
+    // An open gap of the same kind keeps its warning tint (control).
+    expect(panel(ctl(row({ id: 'open', severity: 'warn', invoiceLineId: 'line-1' })))).toContain('bg-warn-subtle');
+  });
+});
+
+// ── INV-04 slice 10 · the keys legend by the current row ──────────────────────────────────────────────────────────
+describe('INV-04 slice 10 · the keys legend draws only what the current row allows', () => {
+  const legend = (keys: { decide: 'claimPay' | 'duplicate' | 'review' | 'link' | null; escalate: boolean; undo: boolean }) =>
+    text(render(h(KeysLegend, { singleKeys: true, asking: false, keys, onOpenHelp: noop })));
+  it('J K always; 1 and 2 by the bar\'s kind; 3 "לבעלים" where allowed; Z only while an undo is live', () => {
+    expect(legend({ decide: null, escalate: false, undo: false })).toBe('JKמעבר');
+    expect(legend({ decide: 'claimPay', escalate: true, undo: true })).toBe('JKמעבר1בקשת זיכוי2כפי שחויב3לבעליםZביטול');
+    expect(legend({ decide: 'duplicate', escalate: false, undo: false })).toBe('JKמעבר1אל תשלמו2שלמו');
+    expect(legend({ decide: 'review', escalate: false, undo: false })).toBe('JKמעבר1סמנו כנבדק');
+    expect(legend({ decide: 'link', escalate: false, undo: false })).toBe('JKמעבר1שייכו להזמנה');
   });
 });
