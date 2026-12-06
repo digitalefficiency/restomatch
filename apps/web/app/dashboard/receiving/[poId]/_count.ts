@@ -143,18 +143,29 @@ export function spotCountMatches(counted: number, ordered: number, tol: CountTol
 export const SPOT_CHECK_LINES = 2;
 
 /**
- * A uniform draw in [0, 1) from the platform's cryptographic generator. Which lines are counted
- * blind is a check on the count, so it must not be guessable; Math.random's sequence can be.
+ * A uniform whole number in [0, max) from the platform's cryptographic generator. Which lines are
+ * counted blind is a check on the count, so it must not be guessable (Math.random's sequence can
+ * be), and it must be unbiased: draws past the largest multiple of `max` are rejected and redrawn
+ * instead of folded in with division or modulo.
  */
-export function unguessableRandom(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
+export function unguessableInt(max: number): number {
+  if (!Number.isInteger(max) || max <= 0 || max > 2 ** 32) throw new RangeError('unguessableInt: max out of range');
+  const limit = 2 ** 32 - (2 ** 32 % max);
+  const buf = new Uint32Array(1);
+  for (;;) {
+    const v = crypto.getRandomValues(buf)[0]!;
+    if (v < limit) return v % max;
+  }
 }
 
-/** Pick the spot-check lines at random (Fisher–Yates over a copy). */
-export function pickSpotCheck<T>(items: readonly T[], n: number = SPOT_CHECK_LINES, rand: () => number = unguessableRandom): T[] {
+/**
+ * Pick the spot-check lines at random (Fisher–Yates over a copy). `randInt(m)` returns a whole
+ * number in [0, m); tests pass a fixed one, the app uses the unbiased cryptographic draw.
+ */
+export function pickSpotCheck<T>(items: readonly T[], n: number = SPOT_CHECK_LINES, randInt: (max: number) => number = unguessableInt): T[] {
   const a = [...items];
   for (let i = a.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rand() * (i + 1));
+    const j = randInt(i + 1);
     [a[i], a[j]] = [a[j]!, a[i]!];
   }
   return a.slice(0, Math.min(n, a.length));

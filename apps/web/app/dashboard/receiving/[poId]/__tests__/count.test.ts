@@ -10,7 +10,7 @@ import {
   readMethod,
   spotCountMatches,
   toGrLine,
-  unguessableRandom,
+  unguessableInt,
   type LineCount,
 } from '../_count';
 
@@ -82,7 +82,7 @@ describe('spot check before a bulk "as ordered"', () => {
     expect(pickSpotCheck(['a'], 2)).toEqual(['a']);
     // Different random draws reach different lines.
     const seen = new Set<string>();
-    for (const r of [0, 0.3, 0.6, 0.99]) for (const x of pickSpotCheck(['a', 'b', 'c', 'd'], 2, () => r)) seen.add(x);
+    for (const r of [0, 0.3, 0.6, 0.99]) for (const x of pickSpotCheck(['a', 'b', 'c', 'd'], 2, (m) => Math.floor(r * m))) seen.add(x);
     expect(seen.size).toBeGreaterThan(2);
   });
 
@@ -98,10 +98,13 @@ describe('spot check before a bulk "as ordered"', () => {
     } finally {
       spy.mockRestore();
     }
-    for (let k = 0; k < 1000; k += 1) {
-      const r = unguessableRandom();
-      expect(r).toBeGreaterThanOrEqual(0);
-      expect(r).toBeLessThan(1);
+    for (const max of [1, 2, 3, 5, 7]) {
+      for (let k = 0; k < 500; k += 1) {
+        const r = unguessableInt(max);
+        expect(Number.isInteger(r)).toBe(true);
+        expect(r).toBeGreaterThanOrEqual(0);
+        expect(r).toBeLessThan(max);
+      }
     }
   });
 
