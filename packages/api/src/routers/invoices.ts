@@ -170,8 +170,9 @@ export interface InvoiceListRow extends RegisterRow {
   place: PlaceId | null;
   /**
    * The pay run holds it for a missing or malformed allocation number (`vatAtRisk()`), the pay
-   * run's own rule. Never an `included` invoice, nor one the pay run counts inside its carrier
-   * (the lead's decision of 06.12.2026: `vatAtRisk()` still lists such a page).
+   * run's own rule. Never a paid invoice (the pay run lists none), an `included` invoice, nor one
+   * the pay run counts inside its carrier (the lead's decision of 06.12.2026: `vatAtRisk()` still
+   * lists such a page and a paid one).
    */
   allocationMissing: boolean;
   /**
@@ -292,8 +293,9 @@ async function listRowsOf(
   const out: InvoiceListRow[] = rows.map((r) => {
     const holding = holdings.get(r.id) ?? null;
     const f = facts.get(r.id);
-    // Never for an included page, nor one the pay run counts inside its carrier (held for that alone).
-    const risk = r.state === 'included' || (f && paidWithOf(f) !== null) ? undefined : atRisk.get(r.id);
+    // The pay run holds it for its number (WORKPLAN: "exactly where the pay run holds it"): never a
+    // paid invoice (the pay run lists none), an included page, or one counted inside its carrier.
+    const risk = r.state === 'paid' || r.state === 'included' || (f && paidWithOf(f) !== null) ? undefined : atRisk.get(r.id);
     return {
       ...r,
       holding,
@@ -358,7 +360,7 @@ async function allocationMissingCount(
 ): Promise<number> {
   if (rows.length === 0) return 0;
   const atRisk = await allocationAtRisk(db, restaurantId);
-  const candidates = rows.filter((r) => r.state !== 'included' && atRisk.has(r.id));
+  const candidates = rows.filter((r) => r.state !== 'included' && r.state !== 'paid' && atRisk.has(r.id));
   if (candidates.length === 0) return 0;
   const facts = await loadPaymentFacts(db, restaurantId, candidates.map((r) => r.id));
   return candidates.filter((r) => {
@@ -685,10 +687,10 @@ export const invoicesRouter = router({
     // The pay run's own `vatAtRisk()` entry: the payment block's input, as `payRun.list` passes it
     // (a page counted inside a live carrier is held for that alone by `holdReasonsOf`).
     const payRunRisk = facts ? (await allocationAtRisk(ctx.db, rid)).get(inv.id) : undefined;
-    // The allocation block: never missing a number for an included page, nor for one the pay run
-    // counts inside its carrier (the lead's decision of 06.12.2026), though the pay run may still
-    // hold a broken chain for it.
-    const risk = state?.state === 'included' || (facts && paidWithOf(facts) !== null) ? undefined : payRunRisk;
+    // The allocation block: never missing a number for a paid invoice (the pay run lists none), an
+    // included page, nor one the pay run counts inside its carrier (the lead's decision of
+    // 06.12.2026), though the pay run may still hold a broken chain for it.
+    const risk = state?.state === 'paid' || state?.state === 'included' || (facts && paidWithOf(facts) !== null) ? undefined : payRunRisk;
     const missingVatAgorot = risk?.vatAgorot ?? null;
     const types = new Set(findings.map((f) => f.type));
     return {

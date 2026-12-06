@@ -249,7 +249,7 @@ const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * The group of a row in the list's order for `viewer` (0 = the viewer's own gaps). A row with no
- * place (an `included` page, G-09: its place is open) comes last until its place is decided.
+ * place (an `included` page, G-09) comes last; the views and the walk never show it anyway.
  */
 function rowGroup(row: PlaceRowInput, viewer: GapRole): number {
   if (row.place == null) return 7;
@@ -382,7 +382,7 @@ export function walk(rows: readonly PlaceRowInput[], viewer: GapRole, view: View
  * The states a place can hold (documentation, and a check in the tests). A role place holds any
  * state but paid and the waiting ones: an open gap of the desk's row set stays with its role
  * even when the canonical state does not count it as a leak. No place holds `included` (G-09):
- * its place is open (the row's `place` is null) until the lead decides it.
+ * it has no place (the row's `place` is null), by the lead's decision of 06.12.2026.
  */
 export const PLACE_STATES: Readonly<Record<PlaceId, readonly InvoiceState[]>> = {
   'r-owner': ['flagged_open', 'held_duplicate', 'clean', 'claim_open', 'approved'],

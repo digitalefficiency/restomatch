@@ -22,7 +22,7 @@ import type { AppContext } from '../context';
 import { daysBetweenIn } from '../invoices';
 import { dueDateFromTerms, parsePaymentTerms } from '../lib/dueDate';
 import type { HoldReason } from '../routers/payRun';
-import { allocationThreshold } from '../vat/vatAtRisk';
+import { allocationThreshold, vatAtRisk } from '../vat/vatAtRisk';
 import { resetDb } from './fixtures';
 import { addGap, type Desk } from './approvals-desk.fixtures';
 import { areaDbs, callerOn, seedTwo } from './invoice-area.fixtures';
@@ -48,6 +48,10 @@ const inv: Record<string, string> = {};
 const EXPECTED_HOLDS: Record<string, string[]> = {
   gap: ['decision'],
   escalated: ['decision'],
+  // Several open gaps of one routing (the manager's), none passed on.
+  twoWarns: ['decision'],
+  blockOlder: ['decision'],
+  blockNewer: ['decision'],
   mixed: ['decision', 'missing_allocation'],
   // A held copy is left out of the allocation rule, though it is above the threshold with no number.
   dup: ['duplicate'],
@@ -172,6 +176,19 @@ beforeAll(async () => {
   const escGap = await addGap(ownerDb, A, esc.matchRunId!, { deltaAmount: '70.00' });
   await deskCaller(A, 'manager').approvals.escalate({ discrepancyId: escGap });
   await ownerDb.update(discrepancies).set({ createdAt: restaurantDaysAgo(5) }).where(eq(discrepancies.id, escGap));
+  // Several open gaps of one routing (the manager's), none passed on: two warnings (6 and 2 days
+  // old); a blocking gap older than a warning (4 and 1); an older warning beside a newer blocking gap
+  // (7 and 2), where the contract's leading gap (blocking first) is not the oldest finding.
+  const several = async (name: string, gaps: Array<{ days: number; severity: 'warn' | 'block'; delta: string }>) => {
+    const created = await addInvoice(name);
+    for (const g of gaps) {
+      const id = await addGap(ownerDb, A, created.matchRunId!, { deltaAmount: g.delta, severity: g.severity });
+      await ownerDb.update(discrepancies).set({ createdAt: restaurantDaysAgo(g.days) }).where(eq(discrepancies.id, id));
+    }
+  };
+  await several('twoWarns', [{ days: 6, severity: 'warn', delta: '20.00' }, { days: 2, severity: 'warn', delta: '30.00' }]);
+  await several('blockOlder', [{ days: 4, severity: 'block', delta: '25.00' }, { days: 1, severity: 'warn', delta: '15.00' }]);
+  await several('blockNewer', [{ days: 7, severity: 'warn', delta: '35.00' }, { days: 2, severity: 'block', delta: '45.00' }]);
   // An open gap AND a missing allocation number: two holds, in the pay run's order.
   const mixed = await addInvoice('mixed', { excl: above });
   await addGap(ownerDb, A, mixed.matchRunId!, { deltaAmount: '60.00' });
@@ -408,6 +425,26 @@ describe('invoices.detail.payment = the pay run (parity, every unpaid invoice th
         });
       }
       expect(decision('gap').days, role).toBe(3);
+      // Several gaps of one routing: the holding's leading gap is blocking first, then the oldest
+      // (WORKPLAN, "The leading gap"); the pay run counts from the oldest open finding. They agree
+      // where the leading gap is that finding…
+      for (const [name, days] of [['twoWarns', 6], ['blockOlder', 4]] as const) {
+        const h = (await c.invoices.detail({ invoiceId: inv[name]! })).holding!;
+        const hold = decision(name);
+        expect({ role: hold.waitingFor, days: hold.days, canAct: hold.canAct }, `${role} ${name}`).toEqual({
+          role: h.role,
+          days: daysBetweenIn(h.since, new Date(), zone),
+          canAct: h.canAct,
+        });
+        expect(hold.days, `${role} ${name}`).toBe(days);
+      }
+      // …and differ where a newer blocking gap leads beside an older warning: the holding counts the
+      // blocking gap's 2 days, the pay run the warning's 7. The contract's two rules disagree here;
+      // the pull request asks the lead which one wins (as built: the leading gap's).
+      const hb = (await c.invoices.detail({ invoiceId: inv.blockNewer! })).holding!;
+      const pb = decision('blockNewer');
+      expect([pb.waitingFor, pb.days], role).toEqual([hb.role, 7]);
+      expect([hb.severity, daysBetweenIn(hb.since, new Date(), zone)], role).toEqual(['block', 2]);
       // Passed on: the same role, but the pay run counts from the gap's creation and the holding from the pass-on.
       const h = (await c.invoices.detail({ invoiceId: inv.escalated! })).holding!;
       const hold = decision('escalated');
@@ -449,11 +486,13 @@ describe('payment outside the pay run', () => {
     expect(reread.allocation?.missing).toBe(false);
   });
 
-  it('a paid invoice keeps its missing number while its VAT is at risk; a read in progress is never missing one', async () => {
+  it('a paid invoice is never missing a number (the pay run lists none), though vatAtRisk() lists it; nor is a read in progress', async () => {
     const c = callerOn(appDb, A, 'owner');
     const rows = new Map((await c.invoices.list({})).rows.map((r) => [r.id, r]));
-    expect(rows.get(inv.paid!)!.allocationMissing).toBe(true);
-    expect((await c.invoices.detail({ invoiceId: inv.paid! })).allocation?.missing).toBe(true);
+    // Premise: vatAtRisk() itself lists it (above the threshold, no number).
+    expect((await vatAtRisk(ownerDb, A.restaurantId, 'all')).rows.map((r) => r.invoiceId)).toContain(inv.paid);
+    expect([rows.get(inv.paid!)!.allocationMissing, rows.get(inv.paid!)!.allocationRequestedAt]).toEqual([false, null]);
+    expect((await c.invoices.detail({ invoiceId: inv.paid! })).allocation).toMatchObject({ required: true, missing: false, vatAtRiskAgorot: null });
     // Being read: above the threshold (required), yet left out of the pay run's rule.
     expect(rows.get(inv.ocr!)!.allocationMissing).toBe(false);
     expect((await c.invoices.detail({ invoiceId: inv.ocr! })).allocation).toMatchObject({ required: true, missing: false });

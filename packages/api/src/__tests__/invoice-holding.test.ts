@@ -24,6 +24,8 @@ import { buildRules, evaluateApproval, resolveApprovalThresholds, type ApprovalC
 import {
   areaTimeZoneOf,
   daysBetweenIn,
+  DEFAULT_AREA_TIME_ZONE,
+  HOLDING_MAX_IDS,
   holdingsFor,
   type AgorotByBasis,
   type GapSeverity,
@@ -683,6 +685,34 @@ describe('INV-00 · holding: with whom, since when, why (fixtures, RLS app role)
       expect(dOnly.holding).toBeNull();
       expect(dOnly.queueOpenCount).toBe(0);
     });
+
+    it("queueSummary.invoices counts the restaurant's invoices that have a holding, with their total incl. VAT; its timeZone is the restaurant's; a filter narrows it", async () => {
+      // Every invoice of A (the fixture's and seedTwo's own), its total, and whether any reader sees a holding.
+      const all = await ownerDb
+        .select({ id: invoices.id, total: invoices.totalInclVat })
+        .from(invoices)
+        .where(eq(invoices.restaurantId, A.restaurantId));
+      const [rest] = await ownerDb.select({ tz: restaurants.timezone }).from(restaurants).where(eq(restaurants.id, A.restaurantId));
+      for (const role of ROLES) {
+        const c = callerOn(appDb, A, role);
+        const held = new Set<string>();
+        for (let at = 0; at < all.length; at += HOLDING_MAX_IDS) {
+          const entries = await c.invoices.holding({ invoiceIds: all.slice(at, at + HOLDING_MAX_IDS).map((r) => r.id) });
+          for (const e of entries) if (e.holding) held.add(e.invoiceId);
+        }
+        const totalOf = (ids: ReadonlySet<string>) =>
+          all.filter((r) => ids.has(r.id)).reduce((n, r) => n + Math.round(Number(r.total ?? 0) * 100), 0);
+        const s = await c.approvals.queueSummary({});
+        expect(s.invoices, role).toEqual({ count: held.size, totalInclVatAgorot: totalOf(held) });
+        expect(s.timeZone, role).toBe(rest!.tz ?? DEFAULT_AREA_TIME_ZONE);
+        // The desk's filters narrow it like the rest of the summary: one invoice, then a foreign id.
+        const one = new Set([inv.capped!]);
+        expect((await c.approvals.queueSummary({ invoiceIds: [inv.capped!] })).invoices, role).toEqual({ count: 1, totalInclVatAgorot: totalOf(one) });
+        expect((await c.approvals.queueSummary({ invoiceIds: [B.invoiceId] })).invoices, role).toEqual({ count: 0, totalInclVatAgorot: 0 });
+      }
+      // Premise: the fixture holds invoices with and without an open gap.
+      expect(all.length).toBeGreaterThan(5);
+    }, 120_000);
 
     it("openAgorot is the desk's own ₪ for the invoice by VAT basis (awaitingDecisionDetail, scope 'all': the letters' rule, capped per invoice), never a sum of its own; openCount is the desk's row count", async () => {
       for (const role of ROLES) {

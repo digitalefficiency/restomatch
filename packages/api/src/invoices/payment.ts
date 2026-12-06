@@ -19,8 +19,8 @@ import type { InvoiceStateRow } from './state';
  *  - `allocation.missing` / `allocationMissing` is the pay run's rule, from `vatAtRisk()`: a
  *    malformed number counts as missing; a credit, an invoice being read and a held duplicate
  *    copy are left out, and so is an `included` page (its ₪ is its carrier's; the lead's
- *    decision of 06.12.2026, though `vatAtRisk()` still lists it). It is NOT
- *    `allocationRequired && !hasAllocation`;
+ *    decision of 06.12.2026, though `vatAtRisk()` still lists it) and a paid invoice (the pay
+ *    run never lists it). It is NOT `allocationRequired && !hasAllocation`;
  *  - `payBy` is the pay run's own date, `computeDueDate()` (`lib/dueDate.ts`), called with the
  *    invoice's date, the supplier's terms, `invoices.due_date` and the printed due date, as
  *    `payRun.list` calls it. The list row's existing `dueDate` keeps its value (only the date
@@ -288,8 +288,9 @@ export function paymentOf(
  * newest invoices, a known limit): the VAT at risk in integer agorot and when the number was
  * last asked of the supplier. The pay run holds an unpaid invoice for exactly these, but for a
  * page counted inside a live carrier (G-09: `vatAtRisk()` still lists it; the pay run's only hold
- * for it is `included_in`), which the callers drop with `paidWithOf`. A paid one keeps its flag
- * while its VAT stays at risk (the pay run never lists it).
+ * for it is `included_in`), which the callers drop with `paidWithOf`. `vatAtRisk()` also lists a
+ * paid invoice whose VAT stays at risk; the pay run never lists a paid one, so the callers drop
+ * it too (`allocationMissing` is true exactly where the pay run holds the invoice for its number).
  */
 export async function allocationAtRisk(
   db: Database,
