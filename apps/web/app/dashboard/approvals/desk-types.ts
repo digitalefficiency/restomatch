@@ -48,6 +48,9 @@ export interface UndoView {
   text: string;
   sentAt: number;
   capAt: number;
+  /** INV-04: when the message first showed (the server's answer). A message view that mounts later (the invoice
+   *  screen's dialog) continues its 10 s from here instead of starting them again; the cap never moves. */
+  shownAt?: number;
   instant: boolean;
   failed: boolean;
   busy: boolean;

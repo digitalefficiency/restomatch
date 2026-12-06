@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Kbd } from '../Kbd';
 import { cn } from '../cn';
-import { pauseUndoClock, resumeUndoClock, startUndoClock, undoFraction, undoLeftMs, type UndoClock } from './undoTimer';
+import { pauseUndoClock, resumeUndoClock, startUndoClockFrom, undoFraction, undoLeftMs, type UndoClock } from './undoTimer';
 import { useMediaQuery } from './useMediaQuery';
 
 /**
@@ -29,6 +29,9 @@ export interface UndoToastProps {
   instant: boolean; // decided by key or keyboard: no entry animation
   keyHint: boolean; // single keys on AND placement 'queue': Z cap + aria-keyshortcuts="Z"
   placement: 'queue' | 'bar';
+  /** INV-04 (optional): when this undo's message first showed. A toast mounted again for the same undo (the invoice
+   *  screen's dialog opens or closes) continues the 10 s from there; without it the window starts at mount, as before. */
+  startedAt?: number;
   onUndo: () => void; // the parent re-checks the cap
   onExpire: (info: { hadFocus: boolean }) => void;
 }
@@ -47,6 +50,7 @@ export function UndoToast({
   instant,
   keyHint,
   placement,
+  startedAt,
   onUndo,
   onExpire,
 }: UndoToastProps) {
@@ -57,12 +61,15 @@ export function UndoToast({
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)', false);
   const [, setTick] = useState(0);
 
-  const [clock, setClock] = useState<UndoClock>(() => startUndoClock(Date.now(), capAt, visibleMs));
+  const [clock, setClock] = useState<UndoClock>(() => {
+    const now = Date.now();
+    return startUndoClockFrom(startedAt ?? now, now, capAt, visibleMs);
+  });
   if (!Object.is(clock.capAt, capAt) || !Object.is(clock.visibleMs, visibleMs)) {
     // A newer decision hands in a new cap: the clock starts again. Adjusted while rendering, so no effect below
     // ever sees the old clock beside the new cap.
     const now = Date.now();
-    const fresh = startUndoClock(now, capAt, visibleMs);
+    const fresh = startUndoClockFrom(startedAt ?? now, now, capAt, visibleMs);
     setClock(hold.current.pointer || hold.current.focus ? pauseUndoClock(fresh, now) : fresh);
   }
 

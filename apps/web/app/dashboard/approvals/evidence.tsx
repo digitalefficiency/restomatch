@@ -15,10 +15,10 @@ import { Money } from '@/lib/components/money/Money';
 import { formatDay } from '@/lib/components/money/format';
 import { MatchTable, type MatchCellView } from '@/lib/components/desk/MatchTable';
 import { CalcCard, FactCard } from './calc-line';
-import { DecisionBar, GroupApprove, claimNoteShown, type DecisionBlockText } from './decision-bar';
+import { blockText } from './gap-decision/words';
+import { GapClaimNote } from './gap-decision/views';
+import { DecisionBar, GroupApprove, claimNoteShown } from './decision-bar';
 import {
-  amountBasisOf,
-  claimNoteOf,
   decisionBlockOf,
   effectOf,
   evidenceKindOf,
@@ -26,10 +26,9 @@ import {
   toNumber4,
   type Cell,
   type CellValue,
-  type DecisionBlock,
   type GapNote,
 } from './desk-facts';
-import { basisText, itemName, qtyText, unitText } from './desk-text';
+import { itemName, qtyText, unitText } from './desk-text';
 import type { DeskController, DeskDensity, DeskMode, GapDocument, How, QueueItem } from './desk-types';
 import { DocumentsBlock } from './documents';
 import { DeskEmpty } from './empty';
@@ -41,23 +40,8 @@ import { ageDays, ageLabel, discrepancyLabel, displayName, resolutionLabel, seve
 type T = Translator<typeof approvalsHe>;
 type Locale = 'he' | 'en';
 
-/**
- * #190 seam (DS3-04 spec §0 Q10, §2.9): the words of a decision block. Today the only block is the page question,
- * and its branch is empty until #190 lands.
- */
-export function blockText(block: DecisionBlock | null, t: T): DecisionBlockText | null {
-  switch (block?.kind) {
-    case 'pageQuestion':
-      return {
-        title: t('card.pageQuestion'),
-        body: t('card.pageQuestionBody'),
-        cta: t('card.pageQuestionCta'),
-        href: `/dashboard/inbox/compare?invoice=${block.invoiceId}`,
-      };
-    default:
-      return null;
-  }
-}
+/** #190 seam (DS3-04 spec §0 Q10, §2.9): the words of a decision block, from the exported decision (INV-04 S9). */
+export { blockText } from './gap-decision/words';
 
 /** Two literal class maps per region (§4.0): the desk switches at xl; the landing ('single') is narrow, unprefixed. */
 const EVID: Record<DeskMode, string> = {
@@ -421,24 +405,9 @@ function EvidenceTable({ g, doc, mode, compact }: { g: QueueItem; doc: GapDocume
 
 /** Why the claim differs from |Δ| (§4.4 ClaimNote): capped by the invoice total, or nothing open to request (R5). */
 function ClaimNote({ g }: { g: QueueItem }) {
-  const t = useT(approvals);
-  const note = claimNoteOf(g);
-  if (!note || !claimNoteShown(g)) return null;
-  return (
-    <p id="desk-claim-note" data-testid="desk-claim-note" className="mt-2 text-caption text-fg-secondary">
-      {note.kind === 'capped' ? (
-        <Template
-          text={t('desk.claim.capped', { basis: basisText(t, amountBasisOf(g.type)) })}
-          values={{
-            claim: <Money agorot={note.claimAgorot} context="line" />,
-            delta: <Money agorot={note.deltaAgorot} context="line" />,
-          }}
-        />
-      ) : (
-        t('desk.claim.none')
-      )}
-    </p>
-  );
+  // The exported decision's claim note (INV-04 S9): the bar's claim button is described by it (`desk-claim-note`).
+  if (!claimNoteShown(g)) return null;
+  return <GapClaimNote row={g} id="desk-claim-note" />;
 }
 
 /** What deciding does to the money (claim rows): offset at payment, or a credit request once the invoice is paid. */

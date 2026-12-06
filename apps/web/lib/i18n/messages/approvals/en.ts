@@ -73,6 +73,8 @@ export const en: Shape<typeof he> = {
     historyCreated: 'Opened',
     escalateTitle: 'Send to owner',
     escalateDescription: 'The owners get a message with the amount and the supplier, and you keep seeing it under "waiting for the owner"',
+    /** INV-04 (S9): the pass-on sheet where there is no queue (the invoice screen): no "waiting for the owner". */
+    escalateDescriptionNoQueue: 'The owners get a message with the amount and the supplier.',
     escalateNote: 'Note for the owner (optional)',
     escalateChipPrice: 'Unusual price',
     escalateChipSupplier: 'New supplier',
@@ -370,6 +372,8 @@ export const en: Shape<typeof he> = {
     action: 'Undo',
     done: '{verb} · {amount}',
     undone: 'Decision undone · back in the queue',
+    /** INV-04 (S9): the line after an undo for a host with no queue (the invoice screen): no "back in the queue". */
+    undoneNoQueue: 'Decision undone',
     failed: "It can no longer be undone.",
     announce: '{verb} · {what} · {count} left',
   },

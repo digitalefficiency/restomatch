@@ -94,13 +94,20 @@ export type FailureOutcome =
   | { kind: 'escalatedToYou' } // CONFLICT, decided-conflict status 'escalated', and the viewer is the owner
   | { kind: 'elsewhere'; text: string; result: string } // CONFLICT + a decided-conflict → conflictText + resolutionLabel
   | { kind: 'forbidden' } // FORBIDDEN
+  // CONFLICT appCode 'invoice.pageQuestionOpen' (#190): a page question opened on the invoice since the row was read.
+  // The row is held (pageQuestion), so the bar shows the block and its link to the inbox — never a retry that the
+  // server refuses again.
+  | { kind: 'blocked' }
   | { kind: 'error' }; // anything else (network, 500, offline): retry
 
-/** The shape of a failed tRPC call the outcome reads (TRPCClientError: `data.code`, `message`). */
+/** The shape of a failed tRPC call the outcome reads (TRPCClientError: `data.code`, `data.appCode`, `message`). */
 export interface DecisionError {
-  data?: { code?: string } | null;
+  data?: { code?: string; appCode?: string | null } | null;
   message?: string;
 }
+
+/** The server's named refusal while a page of the invoice waits in the inbox (packages/api errors.ts, #190). */
+export const PAGE_QUESTION_OPEN = 'invoice.pageQuestionOpen';
 
 export type DeskAction =
   | { type: 'decide/start'; ids: string[]; how: How; result: string }
@@ -118,7 +125,9 @@ export type DeskAction =
   | { type: 'rows/reset'; rows: QueueItem[]; hasMore: boolean }
   | { type: 'loadMore/busy'; busy: boolean }
   | { type: 'ask/open'; id: string; origin: Origin }
-  | { type: 'ask/close' }
+  /** `why` (INV-04, optional, the reducer ignores it): 'nav' when the question closes because the shown gap changed
+   *  from outside (R9) — not "חזרה" — so a host does not move focus for it. */
+  | { type: 'ask/close'; why?: 'nav' }
   | { type: 'check/toggle'; id: string }
   | { type: 'check/clear' }
   | { type: 'escalate/open'; id: string; origin: Origin }
@@ -129,7 +138,15 @@ export type DeskAction =
   | { type: 'announce'; text: string }
   /** The pure half of select() / move() / the prev-next buttons (the hook writes `?sel=`): the reasons row closes
    *  first (R9); the motion and, when given, the focus intent are set. */
-  | { type: 'nav'; motion: Motion; focus?: FocusIntent | null };
+  | { type: 'nav'; motion: Motion; focus?: FocusIntent | null }
+  /** INV-04 (S9): a host with no queue hands the rows it shows (the gap's row is given, never fetched). A new id is
+   *  appended; a known id takes the handed row (the host read the server since); when the gap whose question is open
+   *  comes with other facts, the question closes ("the question closes whenever the data changes", SPEC §2.7). No row
+   *  is reordered and no mark (done, hidden, elsewhere) is cleared. */
+  | { type: 'rows/put'; rows: QueueItem[] }
+  /** INV-04 (S9): rows no view shows any more and nothing about them is live: forgotten with their marks, so a stale
+   *  "decided" never outlives its views. An id in flight, decided with its undo live, asked or passed on stays. */
+  | { type: 'rows/forget'; ids: string[] };
 
 export function initDeskState(input: Pick<DeskControllerInput, 'initial' | 'initialSummary'>): DeskState {
   return {
@@ -430,8 +447,9 @@ export function batchFailureOf(err: DecisionError | null | undefined): {
   return { note: 'desk.batchUnknown', unknown: true };
 }
 
-/** A failed decision → its outcome, in today's order: amount changed, escalated to me (owner), decided elsewhere,
- *  FORBIDDEN, then any other error (retry). A CONFLICT whose message parses as neither is an error. */
+/** A failed decision → its outcome, in today's order: held by a page question (#190), amount changed, escalated to me
+ *  (owner), decided elsewhere, FORBIDDEN, then any other error (retry). A CONFLICT whose message parses as none of
+ *  them is an error. */
 export function failureOutcome(
   err: DecisionError | null | undefined,
   d: Pick<QueueItem, 'id'>,
@@ -440,6 +458,7 @@ export function failureOutcome(
   locale: 'he' | 'en',
 ): FailureOutcome {
   const code = err?.data?.code;
+  if (code === 'CONFLICT' && err?.data?.appCode === PAGE_QUESTION_OPEN) return { kind: 'blocked' };
   const conflict = code === 'CONFLICT' ? parseDecidedConflict(err?.message) : null;
   const moved = code === 'CONFLICT' ? parseAmountChanged(err?.message) : null;
   if (moved) return { kind: 'amountChanged', nowAgorot: moved.nowAgorot };
@@ -559,6 +578,9 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
           notes[id] = { kind: 'escalatedToYou' };
         } else if (o.kind === 'elsewhere') {
           elsewhere.set(id, { text: o.text, result: o.result });
+        } else if (o.kind === 'blocked') {
+          // Held now: the bar draws the block (decisionBlockOf) with its link; nothing to retry.
+          items = patchRow(items, id, { pageQuestion: true });
         } else if (o.kind === 'error') {
           notes[id] = { kind: 'error' };
           if (a.retry) retry[id] = a.retry;
@@ -697,5 +719,56 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
       return { ...s, announcement: a.text };
     case 'nav':
       return { ...s, asking: null, motion: a.motion, focus: a.focus === undefined ? s.focus : a.focus };
+    case 'rows/put': {
+      const handed = new Map<string, QueueItem>();
+      for (const r of a.rows) handed.set(r.id, r);
+      let changed = false;
+      const items = s.items.map((x) => {
+        const r = handed.get(x.id);
+        if (!r || r === x) return x;
+        changed = true;
+        return r;
+      });
+      const known = new Set(s.items.map((x) => x.id));
+      const fresh = [...handed.values()].filter((r) => !known.has(r.id));
+      if (!changed && fresh.length === 0) return s;
+      const askedRow = s.asking ? rowOf(s, s.asking.id) : undefined;
+      const askedNow = s.asking ? handed.get(s.asking.id) : undefined;
+      const askingStays = !askedRow || !askedNow || sameDecisionFacts(askedRow, askedNow);
+      return { ...s, items: fresh.length > 0 ? [...items, ...fresh] : items, asking: askingStays ? s.asking : null };
+    }
+    case 'rows/forget': {
+      const live = (id: string) =>
+        s.inFlight.has(id) || s.done.has(id) || s.asking?.id === id || s.escalateFor?.id === id || s.undo?.ids.includes(id) === true;
+      const gone = new Set(a.ids.filter((id) => !live(id) && s.items.some((x) => x.id === id)));
+      if (gone.size === 0) return s;
+      const elsewhere = new Map([...s.elsewhere].filter(([id]) => !gone.has(id)));
+      return {
+        ...s,
+        items: s.items.filter((x) => !gone.has(x.id)),
+        hidden: withoutIds(s.hidden, gone),
+        elsewhere,
+        notes: omitIds(s.notes, [...gone]),
+        retry: omitIds(s.retry, [...gone]),
+        checked: withoutIds(s.checked, gone),
+      };
+    }
   }
+}
+
+/** The facts a decision reads off a row (its input, its variant, who may take it): equal facts, the same decision. */
+export function sameDecisionFacts(a: QueueItem, b: QueueItem): boolean {
+  return (
+    a.type === b.type &&
+    a.severity === b.severity &&
+    a.resolutionStatus === b.resolutionStatus &&
+    a.requiredRole === b.requiredRole &&
+    a.canAct === b.canAct &&
+    a.claimable === b.claimable &&
+    a.claimAgorot === b.claimAgorot &&
+    a.claimed === b.claimed &&
+    a.deltaAmount === b.deltaAmount &&
+    a.pageQuestion === b.pageQuestion &&
+    a.invoiceId === b.invoiceId
+  );
 }

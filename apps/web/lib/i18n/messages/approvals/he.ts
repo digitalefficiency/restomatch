@@ -76,6 +76,8 @@ export const he = {
     historyCreated: 'נפתח',
     escalateTitle: 'העברה לבעלים',
     escalateDescription: 'הבעלים יקבלו הודעה עם הסכום והספק, והפער יישאר אצלך תחת "ממתין לבעלים"',
+    /** INV-04 (S9): the pass-on sheet where there is no queue (the invoice screen): no "waiting for the owner". */
+    escalateDescriptionNoQueue: 'הבעלים יקבלו הודעה עם הסכום והספק.',
     escalateNote: 'הערה לבעלים (לא חובה)',
     escalateChipPrice: 'מחיר חריג',
     escalateChipSupplier: 'ספק חדש',
@@ -372,6 +374,8 @@ export const he = {
     action: 'בטלו',
     done: '{verb} · {amount}',
     undone: 'ההחלטה בוטלה · הפער חזר לתור',
+    /** INV-04 (S9): the line after an undo for a host with no queue (the invoice screen): no "back in the queue". */
+    undoneNoQueue: 'ההחלטה בוטלה',
     failed: 'כבר אי אפשר לבטל.',
     announce: '{verb} · {what} · נותרו {count}',
   },
