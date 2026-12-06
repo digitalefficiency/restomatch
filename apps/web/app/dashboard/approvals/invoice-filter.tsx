@@ -5,7 +5,7 @@
  * the filter is visible and is cleared in one press. The chip names the invoice ("חשבונית 1042", the number isolated)
  * from the first loaded row of that invoice, or says "מוצג לפי הסינון" alone when none is loaded (all of them decided,
  * or an id that matches nothing). Its one button, "ניקוי הסינון", replaces the address with the same one minus
- * `invoice` (`sel`, the view keys and `d` stay; page.tsx builds it). It is never folded into the phone's filters
+ * `invoice` (`sel`, the view keys and `d` stay), read from the browser at the press: the desk writes `sel` there. It is never folded into the phone's filters
  * disclosure, which hides the toolbar on a phone (filters.tsx).
  *
  * Focus after a clear: the page's route focus reacts to the pathname only (lib/nav/useRouteFocus.ts), and the desk
@@ -22,6 +22,7 @@ import { Button } from '@/lib/components/Button';
 import { useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { PAGE_H1_SELECTOR } from '@/lib/nav/useRouteFocus';
+import { clearedHref } from './filter-href';
 import { Template } from './rich-message';
 
 /** A clear asked for (the address and when); the next filters the page renders consume it. */
@@ -59,9 +60,12 @@ export function focusAfterClear(doc: Document = document): HTMLElement | null {
   return doc.activeElement === h1 ? h1 : null;
 }
 
-function useClear(): (href: string) => void {
+/** Clears the given address keys from the address as it is now (the desk wrote `sel` in the browser since the server
+ *  rendered the page), then hands focus over once the page renders the new filters. */
+function useClear(): (drop: readonly string[]) => void {
   const router = useRouter();
-  return (href) => {
+  return (drop) => {
+    const href = clearedHref(window.location.search, drop, window.location.pathname);
     pending = { href, at: Date.now() };
     router.replace(href, { scroll: false });
   };
@@ -70,7 +74,6 @@ function useClear(): (href: string) => void {
 export function InvoiceFilter({
   invoiceId,
   invoiceNumber,
-  clearHref,
   filterKey,
   label,
   clearLabel,
@@ -79,8 +82,6 @@ export function InvoiceFilter({
   invoiceId: string | null;
   /** That invoice's number, from its first loaded row; null when none is loaded. */
   invoiceNumber: string | null;
-  /** The current address minus `invoice`. */
-  clearHref: string;
   /** The filters the page rendered (the desk's remount key): a change after a clear hands focus over. */
   filterKey: string;
   /** views:filteredNote, "מוצג לפי הסינון": the group's name, and its text when no number is known. */
@@ -104,14 +105,14 @@ export function InvoiceFilter({
       aria-label={label}
       data-testid="desk-invoice-filter"
       data-invoice-id={invoiceId}
-      className="mb-3 inline-flex max-w-full flex-wrap items-center gap-x-2 rounded-full border border-line bg-surface ps-4 pe-1 text-body-sm text-fg"
+      className="mb-3 inline-flex max-w-full flex-wrap items-center gap-x-2 self-start rounded-full border border-line bg-surface ps-4 pe-1 text-body-sm text-fg"
     >
       <span className="min-w-0 truncate py-2">
         {invoiceNumber ? <Template text={t('card.invoice')} values={{ number: invoiceNumber }} /> : label}
       </span>
       <button
         type="button"
-        onClick={() => clear(clearHref)}
+        onClick={() => clear(['invoice'])}
         data-testid="desk-invoice-filter-clear"
         className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-medium text-fg-secondary outline-none hover:bg-surface-sunken hover:text-fg focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
       >
@@ -122,11 +123,11 @@ export function InvoiceFilter({
   );
 }
 
-/** The empty state's way out ("ניקוי הסינון", SPEC §5.5): the same clear, every filter at once (page.tsx's href). */
-export function ClearFilterButton({ href, label }: { href: string; label: string }) {
+/** The empty state's way out ("ניקוי הסינון", SPEC §5.5): the same clear, every filter at once (`drop`, page.tsx). */
+export function ClearFilterButton({ drop, label }: { drop: readonly string[]; label: string }) {
   const clear = useClear();
   return (
-    <Button variant="secondary" size="sm" className="touch-target" onClick={() => clear(href)} data-testid="approvals-empty-clear">
+    <Button variant="secondary" size="sm" className="touch-target" onClick={() => clear(drop)} data-testid="approvals-empty-clear">
       {label}
     </Button>
   );

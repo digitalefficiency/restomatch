@@ -35,7 +35,7 @@ export function DeskEmpty({
   /** The filtered state's title (default `desk.emptyFiltered`). */
   filteredTitle?: string;
   filteredNote?: string;
-  /** The filtered state's way out: a "ניקוי הסינון" control (page.tsx). */
+  /** The filtered state's way out: a "ניקוי הסינון" control (page.tsx); null while it waits (an undo is live). */
   clearAction?: React.ReactNode;
   /** desk | single: the same calm state in both. */
   mode: DeskMode;
@@ -55,7 +55,7 @@ export function DeskEmpty({
       data-filtered={filtered ? 'true' : undefined}
       className="py-16"
     >
-      {filtered && clearAction ? (
+      {filtered && clearAction !== undefined ? (
         <EmptyState
           kind="no-results"
           variant="inline"

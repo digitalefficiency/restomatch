@@ -165,7 +165,9 @@ export function EvidencePanel({
           filtered={filtered}
           filteredTitle={filteredTitle}
           filteredNote={filteredNote}
-          clearAction={clearAction}
+          // Clearing remounts the desk under its new filters, and the live undo would go with it: the way out shows once
+          // the undo has ended.
+          clearAction={c.undo ? null : clearAction}
           mode={mode}
         />
       )}

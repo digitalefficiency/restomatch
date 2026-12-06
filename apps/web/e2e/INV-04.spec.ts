@@ -348,6 +348,11 @@ test.describe('A1 · every open gap, in groups by who decides', () => {
           const head = g.locator('h3');
           await expect(head).toContainText(role === viewer ? gapHe.who.mine : gapHe.who[role]);
           await expect(head.locator('.num').first()).toHaveText(String(entry!.count));
+          // The printed ₪ is the server's on each basis (never a sum of the loaded rows), two decimals.
+          for (const agorot of [entry!.openAgorot.excl, entry!.openAgorot.incl, entry!.openAgorot.vat].filter((a) => a > 0)) {
+            const shown = (agorot / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            await expect(head).toContainText(shown);
+          }
           // The gap routed there is a row of that group, every role's alike (read-only ones included).
           const id = fx.gap[A_GAP[role]];
           await expect(g.locator(`[data-testid="approval-row"][data-id="${id}"]`)).toHaveCount(1);
@@ -365,13 +370,17 @@ test.describe('A1 · every open gap, in groups by who decides', () => {
 /* ─────────── A12 · opened on one invoice: the filter is visible and clears in one press (slice 2) ─────────── */
 
 test.describe('A12 · opened on one invoice', () => {
-  test('manager: `sel` picks another role\'s gap; the chip names the invoice and one press clears it, `sel` kept, focus kept', async ({
+  test('manager: `sel` picks another role\'s gap; the chip names the invoice and one press clears it, the live `sel` kept, focus kept', async ({
     browser,
   }) => {
     const { ctx, page } = await pageAs(browser, 'manager');
     try {
       await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AO}`);
       await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO); // the owner's gap, read by the manager
+      // The desk moves `sel` in the browser (replaceState), past what the server rendered: the clear keeps the gap the
+      // manager is on now (A-M), not the one the page was opened on (A-O).
+      await page.locator(`[data-row-id="${fx.gap.AM}"]`).click();
+      await expect(page).toHaveURL((u) => u.searchParams.get('sel') === fx.gap.AM);
       const chip = page.getByTestId('desk-invoice-filter');
       await expect(chip).toBeVisible();
       await expect(chip).toHaveAttribute('role', 'group');
@@ -382,12 +391,12 @@ test.describe('A12 · opened on one invoice', () => {
       expect((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await clear.focus();
       await clear.press('Enter');
-      await expect(page).toHaveURL((u) => !u.searchParams.has('invoice') && u.searchParams.get('sel') === fx.gap.AO);
+      await expect(page).toHaveURL((u) => !u.searchParams.has('invoice') && u.searchParams.get('sel') === fx.gap.AM);
       await expect(chip).toHaveCount(0);
-      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AM);
       // Focus is handed to the desk's roving row (the current gap's cell), never left on body.
       await notBody(page);
-      await expect(page.locator(':focus')).toHaveAttribute('data-row-id', fx.gap.AO);
+      await expect(page.locator(':focus')).toHaveAttribute('data-row-id', fx.gap.AM);
     } finally {
       await ctx.close();
     }

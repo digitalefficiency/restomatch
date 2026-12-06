@@ -1,8 +1,8 @@
 /**
  * INV-04 slice 2 · the desk's rows by who decides (WORKPLAN INV-04 slice 2; SPEC §5.2, §5.5). The viewer's own group
  * comes first ("אצלכם"), then the other roles in the places' order (`placeOrder`, the list's and the invoice
- * screen's); inside a group, blocking before warning and the longest wait first (`compareGaps`, the server's
- * `byUrgency`). A group's count and ₪ are the server's (`queueSummary.byRouting`), never a sum of the loaded rows: the
+ * screen's); inside a group, the gaps routed to the role before the unrouted ones, then blocking before warning and
+ * the longest wait first (`compareInDeskOrder`, on INV-00's `compareGaps`). A group's count and ₪ are the server's (`queueSummary.byRouting`), never a sum of the loaded rows: the
  * desk loads pages of 50 and a later page's rows slot into their groups when they come. Rows are grouped by
  * `row.routing`, the role the server counts them in (a gap with no routed role is the manager's), so a group's rows
  * and its count agree. Pure: state and the viewer in, groups out; it fetches nothing.
@@ -10,11 +10,11 @@
  * "The next gap after a decision" is the exported decision's `nextToDecide` (WORKPLAN S9: one order, the one the desk
  * itself uses): the first gap the viewer may decide, own routing first — never a row the viewer may only read.
  */
-import { compareGaps, placeOrder, roleOfPlace } from '@/lib/invoices/places';
+import { placeOrder, roleOfPlace } from '@/lib/invoices/places';
 import type { GapRole } from '@/lib/invoices/types';
 import { liveRows, type DeskState } from './desk-state';
 import type { QueueItem, QueueSummary } from './desk-types';
-import { nextToDecide } from './gap-decision/next-gap';
+import { compareInDeskOrder, nextToDecide } from './gap-decision/next-gap';
 
 /** One routing of the open gaps, as the server counts it (`queueSummary.byRouting`). */
 export type RoutingEntry = QueueSummary['byRouting'][number];
@@ -64,9 +64,11 @@ export function groupsOf(s: DeskState, viewerRole: string | null | undefined): D
   const viewer = gapRoleOf(viewerRole);
   const entries = new Map(s.summary.byRouting.map((e) => [e.role, e] as const));
   const visible = s.items.filter((x) => !s.hidden.has(x.id));
+  const byDesk = compareInDeskOrder(viewer ?? 'owner');
   const groups: DeskGroup[] = [];
   for (const role of roleOrder(viewerRole)) {
-    const rows = visible.filter((x) => x.routing === role).sort(compareGaps);
+    // Inside a group: the gaps routed to the role before the unrouted ones, then blocking first, the longest wait first.
+    const rows = visible.filter((x) => x.routing === role).sort(byDesk);
     const entry = entries.get(role);
     const own = viewer != null && role === viewer;
     if (!own && rows.length === 0 && (entry?.count ?? 0) === 0) continue;

@@ -31,7 +31,7 @@ import {
   type BatchOrigin,
   type DecisionError,
 } from './desk-state';
-import { announceDecided, announceDecidedNoNext, batchToastText, ilsText } from './desk-text';
+import { announceDecided, announceDecidedNoNext, announceNoneMine, batchToastText, ilsText } from './desk-text';
 import type {
   DeskController,
   DeskControllerInput,
@@ -271,13 +271,18 @@ export function useDesk(input: DeskControllerInput): DeskController {
         void page.then((p) => {
           if (seq !== announceSeq.current) return; // a newer announcement has spoken since
           announce(
-            p.ok
-              ? announceDecided(t, locale, doneLabel, d, amount, p.first, remaining, singleKeysEnabled(), inPlace)
-              : announceDecidedNoNext(t, locale, doneLabel, d, amount, singleKeysEnabled(), inPlace),
+            !p.ok
+              ? announceDecidedNoNext(t, locale, doneLabel, d, amount, singleKeysEnabled(), inPlace)
+              : !p.first && othersOpen(d.id)
+                ? announceNoneMine(t, locale, doneLabel, d, amount, singleKeysEnabled(), inPlace)
+                : announceDecided(t, locale, doneLabel, d, amount, p.first, remaining, singleKeysEnabled(), inPlace),
           );
         });
       } else if (ctx?.awaitingPage) {
         announce(announceDecidedNoNext(t, locale, doneLabel, d, amount, singleKeysEnabled(), inPlace));
+      } else if (!ctx?.next && othersOpen(d.id)) {
+        // Nothing more the viewer may decide, while the others' gaps stay open: never "אין עוד פערים".
+        announce(announceNoneMine(t, locale, doneLabel, d, amount, singleKeysEnabled(), inPlace));
       } else {
         announce(announceDecided(t, locale, doneLabel, d, amount, ctx?.next ?? null, remaining, singleKeysEnabled(), inPlace));
       }
@@ -476,8 +481,11 @@ export function useDesk(input: DeskControllerInput): DeskController {
   function loadMore(): void {
     fetchMore().then(
       ({ fresh, hasMore }) => {
-        // The LoadMore button unmounts once nothing is left: the first new row takes focus if it was lost (§5.3).
-        if (!hasMore && fresh[0]) setFocus({ to: 'row', id: fresh[0].id, onlyIfLost: true });
+        // The LoadMore button unmounts once nothing is left: the first new row takes focus if it was lost (§5.3) —
+        // the first in the desk's order (the page's rows slot into their groups).
+        const ids = new Set(fresh.map((x) => x.id));
+        const first = orderedRows(stateRef.current, viewerRole).find((x) => ids.has(x.id));
+        if (!hasMore && first) setFocus({ to: 'row', id: first.id, onlyIfLost: true });
       },
       () => {
         /* the rows shown stay right; LoadMore keeps its button, so the next click retries */
@@ -495,11 +503,14 @@ export function useDesk(input: DeskControllerInput): DeskController {
   function continueOnNextPage(focusFor: (id: string) => FocusIntent, onGo?: (id: string) => void): Promise<NextPage> {
     if (!stateRef.current.hasMore) return Promise.resolve({ ok: true, first: null });
     return fetchMore().then(
-      (): NextPage => {
+      (): NextPage | Promise<NextPage> => {
         // The first gap the viewer may decide once the page is in (a new row may be one it only reads).
         const st = stateRef.current;
         const nextId = nextAfterDecision(st, viewerRole);
         const first = nextId ? (st.items.find((x) => x.id === nextId) ?? null) : null;
+        // A page of gaps the viewer only reads: the next one it may decide can be further on (pages of 50, in the
+        // server's order). The pages end, so this does too.
+        if (!first && st.hasMore) return continueOnNextPage(focusFor, onGo);
         if (first && selRef.current == null) {
           onGo?.(first.id);
           go(first.id, null, focusFor(first.id));
@@ -588,6 +599,11 @@ export function useDesk(input: DeskControllerInput): DeskController {
       if (seq === announceSeq.current) announce(text);
     }, REANNOUNCE_MS);
     nudgeReadOnly();
+  }
+
+  /** Another loaded gap is still open (the others' gaps, which the viewer may only read, among them). */
+  function othersOpen(decidedId: string): boolean {
+    return liveRows(stateRef.current).some((x) => x.id !== decidedId);
   }
 
   /* ───────────────────────── the bar's actions ───────────────────────── */

@@ -572,11 +572,14 @@ describe('the evidence top line and body', () => {
   });
 
   it('INV-04 (SPEC §5.5): unfiltered, "הכול מטופל" and "פערים חדשים יופיעו כאן" (the calm inbox zero)', () => {
-    const empty = byTestId(panel(ctl(null)), 'approvals-empty');
+    // A summary that still counts gaps waiting for others (DS3-04 printed "N פערים ממתינים לבעלים" from it): gone.
+    const others = { count: 3, amountIls: 120, byRole: [{ role: 'owner', count: 3, amountIls: 120 }] };
+    const empty = byTestId(panel(ctl(null, { summary: { ...SUMMARY, others } })), 'approvals-empty');
     expect(empty).toContain('data-empty-kind="inbox-zero"');
     expect(empty).not.toContain('data-filtered');
     expect(text(empty)).toContain('פערים חדשים יופיעו כאן.');
-    expect(text(empty)).not.toContain('ממתין'); // the "waiting for others" lines are gone
+    expect(text(empty)).not.toContain('ממתינים'); // the "waiting for others" lines are gone
+    expect(text(empty)).not.toContain('120');
   });
 
   it('INV-04 (SPEC §5.5): filtered, never "הכול מטופל": the filter\'s title, its note and the way out', () => {
@@ -598,6 +601,16 @@ describe('the evidence top line and body', () => {
     // No title given (a view filter): "אין פער פתוח בסינון הזה".
     const generic = byTestId(panel(ctl(null), { filtered: true, filteredNote: 'מוצג לפי הסינון', clearAction: clear }), 'approvals-empty');
     expect(outer(generic, 'role="heading"')).toBe('<span role="heading" aria-level="2">אין פער פתוח בסינון הזה</span>');
+  });
+
+  it('INV-04: the way out waits while the undo of the decision that emptied the desk is live (a clear remounts the desk)', () => {
+    const clear = h('button', { type: 'button', 'data-testid': 'approvals-empty-clear' }, 'ניקוי הסינון');
+    const undo = { text: 'נוסף', sentAt: 1, capAt: 13_000, instant: true, failed: false, busy: false, ids: ['x'], bulk: false };
+    const live = byTestId(panel(ctl(null, { undo }), { filtered: true, filteredNote: 'מוצג לפי הסינון', clearAction: clear }), 'approvals-empty');
+    expect(live).toContain('data-empty-kind="no-results"');
+    expect(live).not.toContain('approvals-empty-clear');
+    const after = byTestId(panel(ctl(null), { filtered: true, filteredNote: 'מוצג לפי הסינון', clearAction: clear }), 'approvals-empty');
+    expect(after).toContain('approvals-empty-clear');
   });
 
   it('INV-04: the one-invoice landing (no way out in the state): its title, no description, still never "הכול מטופל"', () => {
@@ -970,6 +983,14 @@ describe('approve the whole invoice (§5.8)', () => {
     const vat = byTestId(panel(group([a, row({ ...ROWS.VAT_MISMATCH, id: 'g-v' })])), 'desk-group');
     expect(text(byTestId(vat, 'group-why'))).toBe('יש בחשבונית פער מע״מ: החליטו על כל פער לבד');
     expect(byTestId(vat, 'group-approve')).toBe('');
+  });
+
+  it('INV-04: only the gaps the viewer may decide join the invoice; on a gap the viewer only reads, no group at all', () => {
+    // The manager: two own gaps and the owner's on the same invoice (the desk lists every open gap).
+    const ownerGap = row({ id: 'g-o', severity: 'warn', claimAgorot: 7000, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false });
+    const html = panel(ctl(a, { live: [a, b, ownerGap], siblings: [a, b] }), { viewerRole: 'manager' });
+    expect(text(byTestId(byTestId(html, 'desk-group'), 'group-approve'))).toBe('אשרו את כל החשבונית · 150.00 ₪'); // never 220.00
+    expect(byTestId(panel(ctl(ownerGap, { live: [a, b, ownerGap], siblings: [a, b] }), { viewerRole: 'manager' }), 'desk-group')).toBe('');
   });
 
   it('over the cap: why, with the cap; a single gap: no group at all', () => {

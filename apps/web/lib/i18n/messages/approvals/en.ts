@@ -133,6 +133,7 @@ export const en: Shape<typeof he> = {
       decided:
         '{verb} · {what}. {count, plural, =1 {1 gap left} other {# gaps left}}. Next: {next}',
       decidedLast: '{verb} · {what}. No more gaps',
+      decidedNoneMine: '{verb} · {what}. No gap is waiting for you',
       undoKey: 'To undo the decision: Z',
       inPlace: '{what}, {inPlace}',
     },

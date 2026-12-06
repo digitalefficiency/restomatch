@@ -197,7 +197,7 @@ export function initDeskState(input: Pick<DeskControllerInput, 'initial' | 'init
 export function adjustSummary(
   s: QueueSummary,
   d: Pick<QueueItem, 'type' | 'severity' | 'claimable' | 'claimAgorot'> &
-    Partial<Pick<QueueItem, 'routing' | 'waitingOn' | 'claimBasis'>>,
+    Partial<Pick<QueueItem, 'routing' | 'waitingOn' | 'claimBasis' | 'requiredRole'>>,
   sign: 1 | -1,
 ): QueueSummary {
   const claim = Number.isFinite(d.claimAgorot) ? Math.trunc(d.claimAgorot) : 0;
@@ -217,6 +217,9 @@ export function adjustSummary(
                     : e.openAgorot,
               },
         );
+  // The server's "mine" figures count routed gaps only (awaiting.ts: `requiredRole !== null`): an unrouted gap moves
+  // its routing's entry and nothing else.
+  if (d.requiredRole === null) return { ...s, byRouting };
   return {
     ...s,
     byRouting,

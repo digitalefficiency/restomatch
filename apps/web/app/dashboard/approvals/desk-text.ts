@@ -176,6 +176,23 @@ export function announceDecidedNoNext(
   return withUndoKey(t, `${verb} · ${withInPlace(t, decidedWhat(t, locale, decided, amount), inPlace)}`, singleKeys);
 }
 
+/**
+ * INV-04: the announcer when the viewer may decide no other loaded gap while gaps routed to others stay open: "{verb} ·
+ * {what}. אין פער שמחכה לכם" (never "אין עוד פערים": the desk is not empty). The undo key follows as in the others.
+ */
+export function announceNoneMine(
+  t: T,
+  locale: Locale,
+  verb: string,
+  decided: QueueItem,
+  amount: { agorot: bigint; basis: AmountBasis } | null,
+  singleKeys: boolean,
+  inPlace: string | null = null,
+): string {
+  const what = withInPlace(t, decidedWhat(t, locale, decided, amount), inPlace);
+  return withUndoKey(t, t('desk.sr.decidedNoneMine', { verb, what }), singleKeys);
+}
+
 /** The decided gap's words, ended with "החלטתם במקום …" when the owner decided another role's gap. */
 function withInPlace(t: T, what: string, inPlace: string | null): string {
   return inPlace ? t('desk.sr.inPlace', { what, inPlace }) : what;

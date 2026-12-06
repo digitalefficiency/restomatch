@@ -659,3 +659,18 @@ describe('failureOutcome: today’s order of the checks (list.tsx:279-309)', () 
     expect(failureOutcome(null, A, 'owner', he, 'he')).toEqual({ kind: 'error' });
   });
 });
+
+describe('INV-04: adjustSummary and an unrouted gap', () => {
+  it('moves the manager\'s routing entry, never the "mine" figures the server never counted it in', () => {
+    const summary: QueueSummary = {
+      ...SUMMARY,
+      byRouting: [{ role: 'manager', count: 1, unroutedCount: 1, openAgorot: { excl: 1500, incl: 0, vat: 0 }, mine: true, canAct: true }],
+    };
+    const u = row({ id: 'U', requiredRole: null, waitingOn: 'unrouted', routing: 'manager', claimAgorot: 1500 });
+    const after = adjustSummary(summary, u, -1);
+    expect(after.byRouting[0]).toMatchObject({ count: 0, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 } });
+    expect(after.count).toBe(summary.count);
+    expect(after.claimableIls).toBe(summary.claimableIls);
+    expect(adjustSummary(after, u, 1)).toEqual(summary);
+  });
+});

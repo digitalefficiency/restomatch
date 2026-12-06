@@ -222,3 +222,51 @@ describe('byRouting moves with a decision and back with its rollback', () => {
     expect(s2.summary.byRouting).toEqual(s0.summary.byRouting);
   });
 });
+
+describe('INV-04 slice 2 follow-up: one order for the rows and the next gap', () => {
+  it('inside the manager\'s group the gaps routed to it come before the unrouted ones, then blocking, then the wait', () => {
+    const s = state([
+      row('u-block', 'unrouted', { severity: 'block', since: at('2026-10-01T08:00:00Z') }),
+      row('m-warn', 'manager', { severity: 'warn', since: at('2026-10-10T08:00:00Z') }),
+      row('m-block', 'manager', { severity: 'block', since: at('2026-10-12T08:00:00Z') }),
+    ]);
+    expect(groupsOf(s, 'manager').find((g) => g.role === 'manager')!.rows.map((x) => x.id)).toEqual(['m-block', 'm-warn', 'u-block']);
+    expect(nextAfterDecision(s, 'manager')).toBe('m-block');
+    expect(nextAfterDecision(s, 'manager', ['m-block', 'm-warn'])).toBe('u-block');
+  });
+
+  it('the owner: after the own group, the next gap is the manager\'s before bookkeeping\'s, as the groups are drawn', () => {
+    const s = state([
+      row('k-block', 'bookkeeper', { severity: 'block', since: at('2026-09-01T08:00:00Z') }),
+      row('m-warn', 'manager', { severity: 'warn', since: at('2026-10-10T08:00:00Z') }),
+    ]);
+    expect(orderedRows(s, 'owner').map((x) => x.id)).toEqual(['m-warn', 'k-block']);
+    expect(nextAfterDecision(s, 'owner')).toBe('m-warn');
+  });
+});
+
+describe('INV-04 slice 2 follow-up: the review\'s test gaps', () => {
+  it('another role\'s group shows on either side alone: counted by the server with no row loaded, or rows loaded with no count', () => {
+    const counted = groupsOf(state([], [entry('owner', 2)]), 'manager');
+    expect(counted.map((g) => [g.role, g.count, g.rows.length])).toEqual([
+      ['manager', 0, 0],
+      ['owner', 2, 0],
+    ]);
+    const loaded = groupsOf(state([row('k-1', 'bookkeeper', { canAct: false })], []), 'manager');
+    expect(loaded.map((g) => [g.role, g.count, g.rows.length])).toEqual([
+      ['manager', 0, 0],
+      ['bookkeeper', 0, 1],
+    ]);
+    expect(groupsOf(state([], []), 'manager').map((g) => g.role)).toEqual(['manager']);
+  });
+
+  it('the next gap skips a gap decided here (in its window) and one decided elsewhere', () => {
+    let s = state([row('a', 'owner'), row('b', 'owner'), row('c', 'owner')], [entry('owner', 3)]);
+    expect(nextAfterDecision(s, 'owner')).toBe('a');
+    s = deskReducer(s, { type: 'decide/start', ids: ['a'], how: 'key', result: 'x' });
+    expect(nextAfterDecision(s, 'owner')).toBe('b');
+    s = deskReducer(s, { type: 'decide/fail', ids: ['b'], outcome: { kind: 'elsewhere', text: 't', result: 'r' } });
+    expect(nextAfterDecision(s, 'owner')).toBe('c');
+    expect(nextAfterDecision(s, 'owner', ['c'])).toBeNull();
+  });
+});

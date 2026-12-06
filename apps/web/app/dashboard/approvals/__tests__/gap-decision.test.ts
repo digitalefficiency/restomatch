@@ -626,12 +626,12 @@ describe('nextToDecide: own routing first, blocking before warning, the longest 
   const at = (iso: string) => new Date(iso);
   const g = (id: string, o: Partial<QueueItem>) => row({ id, ...o });
   const rows = [
-    g('a', { waitingOn: 'manager', severity: 'block', since: at('2026-10-10T08:00:00Z'), canAct: true }),
-    g('b', { waitingOn: 'owner', severity: 'warn', since: at('2026-10-01T08:00:00Z') }),
-    g('c', { waitingOn: 'owner', severity: 'block', since: at('2026-10-20T08:00:00Z') }),
-    g('d', { waitingOn: 'owner', severity: 'block', since: at('2026-10-05T08:00:00Z') }),
-    g('e', { waitingOn: 'owner', severity: 'block', since: at('2026-09-01T08:00:00Z'), pageQuestion: true }),
-    g('f', { waitingOn: 'bookkeeper', severity: 'block', since: at('2026-09-01T08:00:00Z'), canAct: false }),
+    g('a', { waitingOn: 'manager', routing: 'manager', severity: 'block', since: at('2026-10-10T08:00:00Z'), canAct: true }),
+    g('b', { waitingOn: 'owner', routing: 'owner', severity: 'warn', since: at('2026-10-01T08:00:00Z') }),
+    g('c', { waitingOn: 'owner', routing: 'owner', severity: 'block', since: at('2026-10-20T08:00:00Z') }),
+    g('d', { waitingOn: 'owner', routing: 'owner', severity: 'block', since: at('2026-10-05T08:00:00Z') }),
+    g('e', { waitingOn: 'owner', routing: 'owner', severity: 'block', since: at('2026-09-01T08:00:00Z'), pageQuestion: true }),
+    g('f', { waitingOn: 'bookkeeper', routing: 'bookkeeper', severity: 'block', since: at('2026-09-01T08:00:00Z'), canAct: false }),
   ];
   it('the owner: own blocking by wait, own warning, then the others\' (canAct)', () => {
     expect(decidableInOrder(rows, 'owner').map((r) => r.id)).toEqual(['d', 'c', 'b', 'a']);
@@ -640,6 +640,14 @@ describe('nextToDecide: own routing first, blocking before warning, the longest 
   it('excludes what was decided here, what the viewer may not decide, and a gap held by a page question', () => {
     expect(nextToDecide(rows, 'owner', { exclude: ['d', 'c'] })?.id).toBe('b');
     expect(decidableInOrder(rows, 'owner').some((r) => r.id === 'e' || r.id === 'f')).toBe(false);
+  });
+  it('after the own routing, the other roles in the desk\'s order of groups (the manager\'s before bookkeeping\'s)', () => {
+    const others = [
+      g('k', { waitingOn: 'bookkeeper', routing: 'bookkeeper', severity: 'block', since: at('2026-09-01T08:00:00Z') }),
+      g('m', { waitingOn: 'manager', routing: 'manager', severity: 'warn', since: at('2026-10-10T08:00:00Z') }),
+      g('u', { waitingOn: 'unrouted', routing: 'manager', requiredRole: null, severity: 'block', since: at('2026-09-01T08:00:00Z') }),
+    ];
+    expect(decidableInOrder(others, 'owner').map((r) => r.id)).toEqual(['m', 'u', 'k']);
   });
   it('the manager reads own routing first; a receiver or a chef decides nothing', () => {
     expect(nextToDecide(rows, 'manager')?.id).toBe('a');

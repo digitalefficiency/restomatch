@@ -7,6 +7,7 @@ import { costOf, type CostForm } from '../desk-facts';
 import {
   announceDecided,
   announceDecidedNoNext,
+  announceNoneMine,
   basisText,
   batchToastText,
   costText,
@@ -364,6 +365,18 @@ describe('INV-04 slice 4: "החלטתם במקום …" ends the toast and the a
     expect(noNext).toBe('נוסף לבקשת הזיכוי · בירה מהחבית, החלטתם במקום הניהול');
     // No ending: the sentence as before.
     expect(plain(announceDecided(he, 'he', he('decision.approved'), BASE, null, null, 0, false))).toBe('נוסף לבקשת הזיכוי · בירה מהחבית. אין עוד פערים');
+  });
+});
+
+describe('INV-04: announceNoneMine — nothing more for the viewer while the others\' gaps stay open', () => {
+  it('"{verb} · {what}. אין פער שמחכה לכם", never "אין עוד פערים"; the ending and the undo key as elsewhere', () => {
+    const said = plain(announceNoneMine(he, 'he', he('decision.approved'), BASE, { agorot: 10480n, basis: 'excl' }, true));
+    expect(said).toBe(`נוסף לבקשת הזיכוי · בירה מהחבית · ${plain(ilsHe(104.8))} לפני מע״מ. אין פער שמחכה לכם לביטול ההחלטה: Z`);
+    expect(said).not.toContain('אין עוד פערים');
+    expect(plain(announceNoneMine(he, 'he', he('decision.approved'), BASE, null, false, 'החלטתם במקום הניהול'))).toBe(
+      'נוסף לבקשת הזיכוי · בירה מהחבית, החלטתם במקום הניהול. אין פער שמחכה לכם',
+    );
+    expect(announceNoneMine(en, 'en', en('decision.approved'), BASE, null, false)).toContain('No gap is waiting for you');
   });
 });
 

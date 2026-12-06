@@ -135,6 +135,7 @@ export const he = {
       decided:
         '{verb} · {what}. {count, plural, =1 {נותר פער אחד} other {נותרו # פערים}}. הבא: {next}',
       decidedLast: '{verb} · {what}. אין עוד פערים',
+      decidedNoneMine: '{verb} · {what}. אין פער שמחכה לכם',
       undoKey: 'לביטול ההחלטה: Z',
       inPlace: '{what}, {inPlace}',
     },
