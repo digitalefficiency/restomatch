@@ -359,7 +359,10 @@ export function createGapStore(opts: GapStoreOptions = {}): GapStore {
       const before = base.getState();
       base.dispatch(action);
       const after = base.getState();
-      if (action.type === 'undo/fail' && action.unknown) for (const id of before.undo?.ids ?? []) uncertain.add(id);
+      // Only the live undo's own failure: a late failure of an older undo names gaps the reducer no longer holds for it.
+      if (action.type === 'undo/fail' && action.unknown && before.undo?.sentAt === action.sentAt) {
+        for (const id of before.undo.ids) uncertain.add(id);
+      }
       watchUndo();
       announceAsking(before.asking, after.asking, action);
       announceSheet(before.escalateFor, after.escalateFor, action);

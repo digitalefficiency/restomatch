@@ -1190,6 +1190,32 @@ describe('an undo whose answer was lost: whether the gap is decided is not known
   });
 });
 
+describe('a late failure of an older undo marks nothing', () => {
+  it('the failure of an undo a newer decision replaced leaves the newer gaps decided', async () => {
+    const store = createGapStore({ selfExpiry: false });
+    const { deps } = gapDeps(store);
+    const v = view(store, BASE.id);
+    const m = view(store, MANAGERS.id);
+    store.put(BASE);
+    store.put(MANAGERS);
+    gapIntentsFor(deps, v.ref, BASE).claim('pointer', 'bar');
+    await flush();
+    const older = store.getState().undo!.sentAt;
+    vi.useFakeTimers({ now: Date.now() + 1_000 }); // past the 350 ms guard
+    gapIntentsFor(deps, m.ref, MANAGERS).claim('pointer', 'bar');
+    vi.useRealTimers();
+    await flush();
+    expect(store.getState().undo!.ids).toEqual([MANAGERS.id]);
+    store.dispatch({ type: 'undo/fail', sentAt: older, text: 'x', unknown: true }); // ignored by the reducer
+    store.dispatch({ type: 'undo/expire' });
+    expect(store.getState().hidden.has(MANAGERS.id)).toBe(true);
+    store.put({ ...MANAGERS });
+    expect(gapViewOfFn(store.getState(), MANAGERS, 'owner').state).toBeNull();
+    v.unmount();
+    m.unmount();
+  });
+});
+
 describe('a failed undo ends by itself when no message ends it', () => {
   it('after its text time and the grace; its gap stays decided', async () => {
     vi.useFakeTimers({ now: new Date('2026-10-25T10:00:00.000Z') });
