@@ -12,12 +12,14 @@ import type { AppContext } from '../context';
  * text against every row — 57 ms per unpaid invoice on a 21k tenant, past the statement
  * timeout. Captures the real statements on a 5k-invoice tenant and EXPLAIN ANALYZEs each.
  *
- * Round 19 (D): realistic data — one ingest_documents row per invoice (every WhatsApp / e-mail
- * invoice has one), ~20 open page_not_merged questions and a 20k-invoice filler tenant — no
+ * Round 19 (D) / round 20: realistic data — one ingest_documents row per invoice (every WhatsApp /
+ * e-mail invoice has one), ~500 open page_not_merged questions and a 20k-invoice filler tenant — no
  * parallel workers (a parallel outer scan reports loops = workers), and ANY scan node of
  * `invoices` or `ingest_documents` (seq, index, index-only, bitmap) that repeats per row while
- * examining more than ~50 rows a loop fails: the page-one question once re-scanned the
- * tenant's document rows per invoice (O(N²): ~120 s on a 20k tenant).
+ * examining more than ~50 rows a loop fails (a repeated Seq Scan fails at any size): the
+ * page-one question once re-scanned the tenant's document rows per invoice (O(N²): ~120 s on a
+ * 20k tenant). Only the page-one heads set (round 19 fix 1) is guarded here; the group LATERAL
+ * (fix 2) costs ~1.3× on one statement when reverted and is not pinned by this guard.
  */
 const URL = testDbUrl();
 const ownerDb = createDb(URL);
@@ -81,11 +83,12 @@ beforeAll(async () => {
       from generate_series(1, ${FILLER}) g`);
   await documentsFor(rid);
   await documentsFor(filler);
-  // ~20 open page_not_merged questions naming the invoice before them as page 1
+  // ~500 open page_not_merged questions naming the invoice before them as page 1 (round 20:
+  // the page-one heads set must stay O(open questions), never O(invoices × open questions))
   await ownerDb.execute(sql`
     with p as (select id, lag(id) over (order by created_at, id) as head, row_number() over (order by created_at, id) as n
                  from invoices where restaurant_id = ${rid}::uuid and status = 'parsed'),
-    picked as (select * from p where n % 80 = 7 and head is not null limit 20),
+    picked as (select * from p where n % 3 = 1 and head is not null limit 500),
     u as (update invoices i set ocr_payload = jsonb_set(i.ocr_payload, '{raw,pageOf}', jsonb_build_object('invoiceId', picked.head::text, 'invoiceIds', jsonb_build_array(picked.head::text)), true)
             from picked where i.id = picked.id returning i.id)
     update ingest_documents d set error = 'page_not_merged' from u where d.invoice_id = u.id`);
@@ -126,7 +129,11 @@ const GUARDED = new Set(['invoices', 'ingest_documents']);
  */
 function repeatedScans(node: PlanNode, out: string[] = []): string[] {
   const perLoop = (node['Actual Rows'] ?? 0) + (node['Rows Removed by Filter'] ?? 0) + (node['Rows Removed by Index Recheck'] ?? 0);
-  if (SCANS.has(node['Node Type']) && GUARDED.has(node['Relation Name'] ?? '') && (node['Actual Loops'] ?? 1) > 1 && perLoop > 50) {
+  const repeated = (node['Actual Loops'] ?? 1) > 1;
+  // round 20 (H3): a Seq Scan of a guarded table repeated at all is a per-row tenant scan; an
+  // index / bitmap scan repeated is fine while it examines a handful of rows a loop
+  const tooMuch = node['Node Type'] === 'Seq Scan' || perLoop > 50;
+  if (SCANS.has(node['Node Type']) && GUARDED.has(node['Relation Name'] ?? '') && repeated && tooMuch) {
     out.push(`${node['Node Type']} ${node.Alias ?? node['Relation Name']} ×${node['Actual Loops']} (${Math.round(perLoop)} rows/loop)`);
   }
   for (const p of node.Plans ?? []) repeatedScans(p, out);

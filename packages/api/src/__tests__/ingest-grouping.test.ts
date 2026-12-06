@@ -44,6 +44,7 @@ import { rematchHoldReason } from '../receiving/matchTriggers';
 import { buildClaimLetters } from '../recovery/letters';
 import { fetchInvoices } from '../routers/exports';
 import { computeExportPreview } from '../exports/preview';
+import { openPageQuestionSql } from '../documents/questions';
 import { computePayRunMonth, computePayRunPayable, payableOfMonth } from '../routers/payRun';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
@@ -3378,10 +3379,21 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
         owner().ingest.resolvePageFlag({ documentId: docs[0].id, action: 'checked_together', payableInvoiceId: p2, acceptShortTotal: true }),
       ]);
       expect(failures(answered), `answers ${k}`).toEqual([]);
+      expect(answered.some((r) => r.status === 'fulfilled'), `answers ${k}`).toBe(true); // round 20 (H2): never vacuous
       // the undo re-opens p2's question while an undo from p2's own page holds its row
       const undone = await Promise.allSettled([undoOf(p3), undoOf(p2)]);
       expect(failures(undone), `undos ${k}`).toEqual([]);
+      expect(undone.some((r) => r.status === 'fulfilled'), `undos ${k}`).toBe(true);
     }
+  });
+
+  it('round 20 (G): the page-question rule is false — never NULL — for a run with no invoice', async () => {
+    const [p1, p2] = (await pages(2, 'r20g', 1, 5000)) as [string, string];
+    await ocr(p1, { ...ACME, invoiceNumber: 'A-2001' });
+    await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p1, grId: A.grId, overallStatus: 'clean' });
+    await ocr(p2, { ...NOHEAD }); // an open page-one question: the heads set is not empty
+    const [r] = (await ownerDb.execute(sql`select ${openPageQuestionSql(A.restaurantId, sql`null::uuid`)} as q`)) as unknown as Array<{ q: boolean | null }>;
+    expect(r!.q).toBe(false);
   });
 });
 

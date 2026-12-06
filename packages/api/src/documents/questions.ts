@@ -31,7 +31,8 @@ function ownQuestionSql(rid: string, invoiceId: SQL): SQL {
     EXISTS (SELECT 1 FROM ingest_documents q
              WHERE q.restaurant_id = ${rid} AND q.invoice_id = ${invoiceId}
                AND ${openFlagSql('q')})
-    OR (${invoiceId})::text IN (${openPageOneHeadsSql(rid)}))`;
+    -- round 20 (G): false, never NULL, for a NULL id (a run without an invoice)
+    OR coalesce((${invoiceId})::text IN (${openPageOneHeadsSql(rid)}), false))`;
 }
 
 /**
@@ -42,8 +43,11 @@ function ownQuestionSql(rid: string, invoiceId: SQL): SQL {
  */
 function openPageOneHeadsSql(rid: string): SQL {
   const one = sql.join(PAGE_ONE_FLAGS.map((f) => sql`${f}`), sql`, `);
+  // Round 20 (F): the page's own invoice by primary key (LATERAL … OFFSET 0 keeps the planner
+  // from a Nested Loop over every invoice of the tenant, which it chose on a 1-row estimate).
   return sql`SELECT h.id FROM ingest_documents q
-        JOIN invoices qi ON qi.id = q.invoice_id AND qi.restaurant_id = q.restaurant_id
+        CROSS JOIN LATERAL (SELECT qi.ocr_payload FROM invoices qi
+                             WHERE qi.id = q.invoice_id AND qi.restaurant_id = q.restaurant_id OFFSET 0) qi
         CROSS JOIN LATERAL (
           SELECT qi.ocr_payload -> 'raw' -> 'pageOf' ->> 'invoiceId' AS id
           UNION
@@ -64,7 +68,11 @@ function openPageOneHeadsSql(rid: string): SQL {
  * compare against every invoice of the tenant (a pay-run desk over a tenant's whole unpaid
  * history ran into the statement timeout).
  */
-export function openPageQuestionSql(rid: string, invoiceId: SQL): SQL {
+export function openPageQuestionSql(rid: string, invoiceId: SQL, opts: { single?: boolean } = {}): SQL {
+  // Round 20: `single` — the caller asks about ONE invoice (a decision's guard): OFFSET 0 keeps
+  // the group EXISTS a per-row probe (an invoice outside any group stops at its own primary
+  // key) instead of the hashed scan of every group of the tenant the planner prefers for many
+  // rows (a desk, a queue count), where one hashed scan IS the cheaper plan.
   // Round 19 (A): the group's ids come from a LATERAL list (the carrier, then its recorded
   // pages), each joined by primary key — an OR inside the join condition kept the planner from
   // probing, and it evaluated the question for every invoice of the tenant.
@@ -80,7 +88,8 @@ export function openPageQuestionSql(rid: string, invoiceId: SQL): SQL {
        WHERE me.restaurant_id = ${rid} AND me.id = ${invoiceId}
          AND (me.ocr_payload -> 'raw' ? 'paidWith' OR jsonb_typeof(me.ocr_payload -> 'raw' -> 'carrierOf') = 'array')
          AND gm.id <> me.id
-         AND ${ownQuestionSql(rid, sql`gm.id`)}))`;
+         AND ${ownQuestionSql(rid, sql`gm.id`)}
+       ${opts.single ? sql`OFFSET 0` : sql``}))`;
 }
 
 const UUID_RE = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
