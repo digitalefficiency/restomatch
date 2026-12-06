@@ -125,15 +125,15 @@ describe('the reference\'s own lines on the demo day (25.10.2026)', () => {
 
 describe('the sentence\'s forms', () => {
   it('one gap holds one invoice', () => {
-    const s = sentenceText({ kind: 'sum', gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 83358 }, he);
+    const s = sentenceText({ kind: 'sum', gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 83358, unknownInvoices: 0 }, he);
     expect(strip(s.text)).toBe(`פער של ${ilsHe(38.7)} לפני מע״מ מחזיק חשבונית של ${ilsHe(833.58)} כולל מע״מ.`);
-    expect(strip(sentenceText({ kind: 'sum', gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 83358 }, en).text)).toBe(
+    expect(strip(sentenceText({ kind: 'sum', gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 83358, unknownInvoices: 0 }, en).text)).toBe(
       'A gap of ₪38.70 before VAT holds an invoice of ₪833.58 incl. VAT.',
     );
   });
 
   it('two gaps on one invoice: the verb follows the gaps, the noun the invoices', () => {
-    const s = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 9000, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 50000 }, he);
+    const s = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 9000, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 50000, unknownInvoices: 0 }, he);
     expect(strip(s.text)).toBe(`פערים של ${ilsHe(90)} לפני מע״מ מחזיקים חשבונית של ${ilsHe(500)} כולל מע״מ.`);
   });
 
@@ -148,13 +148,46 @@ describe('the sentence\'s forms', () => {
   });
 
   it('never ₪0: gaps with no ₪ are counted, not priced', () => {
-    const s = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 0, incl: 0, vat: 0 }, invoices: 2, invoiceAgorot: 120000 }, he);
+    const s = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 0, incl: 0, vat: 0 }, invoices: 2, invoiceAgorot: 120000, unknownInvoices: 0 }, he);
     expect(strip(s.text)).toBe(`2 פערים מחזיקים חשבוניות של ${ilsHe(1200)} כולל מע״מ.`);
     expect(strip(s.text)).not.toMatch(/(^|[^\d,.])0\.00/);
   });
 
+  it('an invoice without a total is never summed as known: the count, then how many have no amount', () => {
+    const all = sentenceText({ kind: 'sum', gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 0, unknownInvoices: 1 }, he);
+    expect(strip(all.text)).toBe(`פער של ${ilsHe(38.7)} לפני מע״מ מחזיק חשבונית ללא סכום ידוע.`);
+    expect(all.amounts).toEqual([formatIls(38.7, { locale: 'he', maximumFractionDigits: 2 })]);
+    expect(strip(all.text)).not.toContain('0.00');
+    const two = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 9000, incl: 0, vat: 0 }, invoices: 2, invoiceAgorot: 0, unknownInvoices: 2 }, he);
+    expect(strip(two.text)).toBe(`פערים של ${ilsHe(90)} לפני מע״מ מחזיקים 2 חשבוניות ללא סכום ידוע.`);
+    // Some known, some not: never the known part alone as if it were all.
+    const some = sentenceText({ kind: 'sum', gaps: 3, open: { excl: 9000, incl: 0, vat: 0 }, invoices: 3, invoiceAgorot: 50000, unknownInvoices: 1 }, he);
+    expect(strip(some.text)).toBe(`פערים של ${ilsHe(90)} לפני מע״מ מחזיקים 3 חשבוניות, 1 ללא סכום ידוע.`);
+    expect(strip(some.text)).not.toContain(ilsHe(500));
+    expect(strip(sentenceText({ kind: 'sum', gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 0, unknownInvoices: 1 }, en).text)).toBe(
+      'A gap of ₪38.70 before VAT holds 1 invoice of unknown amount.',
+    );
+    expect(strip(sentenceText({ kind: 'sum', gaps: 3, open: { excl: 9000, incl: 0, vat: 0 }, invoices: 3, invoiceAgorot: 50000, unknownInvoices: 1 }, en).text)).toBe(
+      'Gaps of ₪90.00 before VAT hold 3 invoices, 1 of unknown amount.',
+    );
+  });
+
+  it('every form stays one line of at most 12 words, on three VAT bases too (README)', () => {
+    const open = { excl: 3870, incl: 117000, vat: 900 };
+    for (const c of [he, en]) {
+      for (const [invoices, invoiceAgorot, unknownInvoices] of [
+        [3, 200358, 0],
+        [3, 0, 3],
+        [3, 100000, 1],
+      ] as const) {
+        const text = sentenceText({ kind: 'sum', gaps: 3, open, invoices, invoiceAgorot, unknownInvoices }, c).text;
+        expect(countWords(text), text).toBeLessThanOrEqual(12);
+      }
+    }
+  });
+
   it('mixed bases are each printed with their own basis (a duplicate\'s ₪ includes VAT)', () => {
-    const s = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 3870, incl: 117000, vat: 0 }, invoices: 2, invoiceAgorot: 200358 }, he);
+    const s = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 3870, incl: 117000, vat: 0 }, invoices: 2, invoiceAgorot: 200358, unknownInvoices: 0 }, he);
     expect(strip(s.text)).toBe(
       `פערים של ${ilsHe(38.7)} לפני מע״מ · ${ilsHe(1170)} כולל מע״מ מחזיקים חשבוניות של ${ilsHe(2003.58)} כולל מע״מ.`,
     );

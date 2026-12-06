@@ -16,7 +16,7 @@ import { BranchStrip } from '../../chain/branch-strip';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
 import { localMonth } from './dates';
-import { agorotOf, buildPayRun, holdingChunks, type PayRunRow } from './model';
+import { agorotOf, allUnknown, buildPayRun, holdingChunks, unknownCount, type PayRunRow } from './model';
 import { creditLineAmount, csvColumns, groupFileTitle, heldCsvRow, payableCsvRow, sentenceText, type Ctx } from './text';
 import { PayRunTiles } from './tiles';
 import { HeldGroups } from './held';
@@ -106,6 +106,13 @@ export default async function PayRunPage({
   const figuresOnly = role === 'bookkeeper' && dense;
 
   const model = buildPayRun(data.rows, entries);
+  // The held tile's invoices: every group's rows (an included invoice is in no tile).
+  const heldRows = model.groups.flatMap((g) => g.rows);
+  // "+ N ללא סכום ידוע" under a tile only some of whose invoices have no total.
+  const plusUnknown = (rows: readonly { agorot: number }[]) => {
+    const n = unknownCount(rows);
+    return n > 0 && !allUnknown(rows) ? t('payable.plusUnknown', { count: n }) : null;
+  };
   // The tiles print the server's totals and the groups the model's sums: they must agree to the agora.
   if (
     model.heldAgorot !== agorotOf(data.totals.heldIls) ||
@@ -189,8 +196,20 @@ export default async function PayRunPage({
 
       <PayRunTiles
         locale={locale}
-        payable={{ label: t('desk.payable'), count: data.totals.payableCount, agorot: agorotOf(data.totals.payableIls) }}
-        held={{ label: t('desk.held'), count: data.totals.heldCount, agorot: agorotOf(data.totals.heldIls) }}
+        payable={{
+          label: t('desk.payable'),
+          count: data.totals.payableCount,
+          agorot: agorotOf(data.totals.payableIls),
+          allUnknown: allUnknown(model.payable),
+          plus: plusUnknown(model.payable),
+        }}
+        held={{
+          label: t('desk.held'),
+          count: data.totals.heldCount,
+          agorot: agorotOf(data.totals.heldIls),
+          allUnknown: allUnknown(heldRows),
+          plus: plusUnknown(heldRows),
+        }}
         basis={t('basis.incl')}
         unknown={t('payable.unknown')}
         sentence={sentenceText(model.sentence, ctx)}

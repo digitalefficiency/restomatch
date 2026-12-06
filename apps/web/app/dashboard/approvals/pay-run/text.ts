@@ -259,13 +259,22 @@ export function sentenceText(s: HoldSentence, c: Pick<Ctx, 't' | 'locale'>): Sen
   // Some holdings did not load: no sum rather than a short one (decision 6 must stay true).
   if (s.kind === 'unknown') return { text: c.t('sentence.unknown'), amounts: [] };
   const gaps = gapsOfText(s.gaps, s.open, c.locale) ?? countGapsText(Math.max(1, s.gaps), c.locale);
+  // The figures themselves (each basis's ₪, then the invoices'), as `formatIls()` printed them.
+  const figures = (['excl', 'incl', 'vat'] as const).filter((b) => s.open[b] !== 0).map((b) => ils(s.open[b], c.locale));
+  // An invoice without a total (the server sends 0) is never summed into the invoices' ₪ as if known:
+  // the sentence says how many there are, and how many have no amount.
+  if (s.unknownInvoices > 0) {
+    const holds =
+      s.unknownInvoices >= s.invoices
+        ? c.t('sentence.holdsNoAmount', { gaps: Math.max(1, s.gaps), invoices: s.invoices })
+        : c.t('sentence.holdsSomeAmount', { gaps: Math.max(1, s.gaps), invoices: s.invoices, unknown: s.unknownInvoices });
+    return { text: `${gaps} ${holds}`, amounts: figures };
+  }
   const holds = c.t('sentence.holds', {
     gaps: Math.max(1, s.gaps),
     invoices: s.invoices,
     amount: amountText(s.invoiceAgorot, 'incl', c.locale),
   });
-  // The figures themselves (each basis's ₪, then the invoices'), as `formatIls()` printed them.
-  const figures = (['excl', 'incl', 'vat'] as const).filter((b) => s.open[b] !== 0).map((b) => ils(s.open[b], c.locale));
   return { text: `${gaps} ${holds}`, amounts: [...figures, ils(s.invoiceAgorot, c.locale)] };
 }
 

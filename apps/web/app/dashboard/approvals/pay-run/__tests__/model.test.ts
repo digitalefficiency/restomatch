@@ -63,7 +63,7 @@ describe('the demo restaurant on 25.10.2026 (the reference figures)', () => {
     expect(group(m, 'alloc')!.dot).toBe('warn');
     expect(group(m, 'link')!.action).toBeNull();
     // The sentence: ₪296.00 before VAT holds ₪10,148.93 including VAT.
-    expect(m.sentence).toEqual({ kind: 'sum', gaps: 4, open: { excl: 29600, incl: 0, vat: 0 }, invoices: 4, invoiceAgorot: 1014893 });
+    expect(m.sentence).toEqual({ kind: 'sum', gaps: 4, open: { excl: 29600, incl: 0, vat: 0 }, invoices: 4, invoiceAgorot: 1014893, unknownInvoices: 0 });
   });
 
   it('manager: own group first and filled; the owner\'s group reads "לקריאה בלבד"', () => {
@@ -102,7 +102,7 @@ describe('the cases the mock-up does not draw', () => {
     expect(forViewer('owner').groups.map((g) => [g.id, g.action])).toEqual([['bookkeeper', expect.objectContaining({ kind: 'decide', filled: true })]]);
     expect(forViewer('manager').groups.map((g) => [g.id, g.action])).toEqual([['bookkeeper', { kind: 'readOnly' }]]);
     // Its open ₪ is on the basis the server returns (a duplicate's includes VAT).
-    expect(forViewer('owner').sentence).toEqual({ kind: 'sum', gaps: 1, open: { excl: 0, incl: 117000, vat: 0 }, invoices: 1, invoiceAgorot: 117000 });
+    expect(forViewer('owner').sentence).toEqual({ kind: 'sum', gaps: 1, open: { excl: 0, incl: 117000, vat: 0 }, invoices: 1, invoiceAgorot: 117000, unknownInvoices: 0 });
   });
 
   it('a held copy with nothing left to decide sits in the last group', () => {
@@ -183,6 +183,17 @@ describe('the cases the mock-up does not draw', () => {
     expect(m.groups.map((g) => g.id)).toEqual(['mine']);
     expect(m.groups[0]!.rows[0]!.others).toEqual([{ kind: 'missing_allocation', vatIls: 137.29 }]);
     expect(group(m, 'alloc')).toBeUndefined();
+  });
+
+  it('a decision row without a total is counted in the sentence, never summed as a known ₪0', () => {
+    const a = row({ number: 'U-1', total: 0, holds: [decisionHold()] });
+    const b = row({ number: 'K-1', total: 250, holds: [decisionHold()] });
+    const ha = holding({ role: 'owner', viewer: 'owner', since: '2026-10-10T08:00:00Z', excl: 100 });
+    const hb = holding({ role: 'owner', viewer: 'owner', since: '2026-10-12T08:00:00Z', excl: 100 });
+    const m = buildPayRun([a, b], new Map([[a.invoiceId, entry(a, ha)], [b.invoiceId, entry(b, hb)]]));
+    expect(m.sentence).toMatchObject({ kind: 'sum', invoices: 2, invoiceAgorot: 25000, unknownInvoices: 1 });
+    // The group's sum still adds up to the held tile (the server's own total counts the unknown as 0).
+    expect(m.groups[0]!.sumAgorot).toBe(25000);
   });
 
   it('"להחלטה" never jumps to an invoice with a page open in the inbox', () => {

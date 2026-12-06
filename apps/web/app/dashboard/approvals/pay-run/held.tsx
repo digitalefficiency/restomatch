@@ -3,7 +3,7 @@ import { NUM_ALIGN } from '@/lib/components/money/format';
 import { formatNumber } from '@/lib/i18n/format';
 import type { GapRole } from '@/lib/invoices/types';
 import { countInvoicesText, levelText, readOnlyText } from '@/lib/invoices/words';
-import type { Group, GroupDot, HeldRow } from './model';
+import { unknownCount, type Group, type GroupDot, type HeldRow } from './model';
 import { DueCell, InvoiceNumber, SupplierName } from './rows';
 import { dueText, groupTitle, rowActionOf, rowWhy, type Ctx } from './text';
 
@@ -38,6 +38,8 @@ export function HeldGroups({
       <div className="grid gap-2">
         {groups.map((g) => {
           const title = groupTitle(g, viewer, ctx);
+          // Rows without a total (the server sends 0): all of them → "לא זמין"; some → "+ N ללא סכום ידוע".
+          const unknown = unknownCount(g.rows);
           return (
             // Not named: seven named sections would be seven region landmarks; the h3 gives the structure.
             <section
@@ -63,13 +65,15 @@ export function HeldGroups({
                       <span className="sr-only">{countInvoicesText(g.count, ctx.locale)}</span>
                     </span>
                     <span className="inline-flex items-baseline gap-1 text-body-sm font-medium text-fg" data-testid="payrun-group-sum">
-                      {/* Every row's total unknown (the server sends 0): never ₪0. */}
-                      {g.sumAgorot === 0 ? (
+                      {unknown === g.rows.length ? (
                         <span className="font-normal text-fg-tertiary">{t('payable.unknown')}</span>
                       ) : (
                         <Money agorot={g.sumAgorot} context="line" decimals={2} locale={ctx.locale} />
                       )}
                       <span className="text-caption font-normal text-fg-tertiary">{t('basis.incl')}</span>
+                      {unknown > 0 && unknown < g.rows.length ? (
+                        <span className="text-caption font-normal text-fg-tertiary">{t('payable.plusUnknown', { count: unknown })}</span>
+                      ) : null}
                     </span>
                   </>
                 ) : null}

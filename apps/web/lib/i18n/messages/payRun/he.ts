@@ -24,6 +24,9 @@ export const he = {
   /** After INV-00's "פער של ₪X לפני מע״מ" / "פערים של …" (`gapsOfText`) or "N פערים" (`countGapsText`). */
   sentence: {
     holds: '{gaps, plural, one {מחזיק} other {מחזיקים}} {invoices, plural, one {חשבונית של {amount}} other {חשבוניות של {amount}}}.',
+    // An invoice without a total is never summed as known: the count instead of the invoices' ₪.
+    holdsNoAmount: '{gaps, plural, one {מחזיק} other {מחזיקים}} {invoices, plural, one {חשבונית ללא סכום ידוע} other {# חשבוניות ללא סכום ידוע}}.',
+    holdsSomeAmount: '{gaps, plural, one {מחזיק} other {מחזיקים}} {invoices, plural, other {# חשבוניות}}, {unknown, plural, other {#}} ללא סכום ידוע.',
     none: 'אין פער שמחזיק חשבונית.',
     /** Some `invoices.holding` reads failed: no sum rather than a short one. */
     unknown: 'לא כל הפרטים נטענו, רעננו את הדף.',
@@ -36,6 +39,8 @@ export const he = {
     decide: 'להחלטה',
   },
   payable: {
+    // A sum with some unknown totals: the known part, then this (the batch bar's words).
+    plusUnknown: '{count, plural, one {+ חשבונית אחת ללא סכום ידוע} other {+ # ללא סכום ידוע}}',
     select: 'בחירה',
     supplier: 'ספק',
     number: 'מספר',

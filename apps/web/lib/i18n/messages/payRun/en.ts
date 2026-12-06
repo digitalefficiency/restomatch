@@ -18,6 +18,9 @@ export const en = {
   sentence: {
     // The verb's branches end in their space: a bare `{holds}` would read as a placeholder.
     holds: '{gaps, plural, one {holds } other {hold }}{invoices, plural, one {an invoice of {amount}} other {invoices of {amount}}}.',
+    // "of unknown amount": the line stays within 12 words on three VAT bases.
+    holdsNoAmount: '{gaps, plural, one {holds } other {hold }}{invoices, plural, one {1 invoice of unknown amount} other {# invoices of unknown amount}}.',
+    holdsSomeAmount: '{gaps, plural, one {holds } other {hold }}{invoices, plural, other {# invoices}}, {unknown, plural, other {#}} of unknown amount.',
     none: 'No gap holds an invoice.',
     unknown: 'Not every detail loaded, refresh the page.',
   },
@@ -29,6 +32,7 @@ export const en = {
     decide: 'To decide',
   },
   payable: {
+    plusUnknown: '{count, plural, one {+ 1 with no known amount} other {+ # with no known amount}}',
     select: 'Select',
     supplier: 'Supplier',
     number: 'Number',

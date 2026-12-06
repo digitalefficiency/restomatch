@@ -139,8 +139,10 @@ export interface HoldSum {
   open: AgorotByBasis;
   /** Number of those invoices. */
   invoices: number;
-  /** Σ their totals incl. VAT, integer agorot. */
+  /** Σ their totals incl. VAT, integer agorot (an unknown total adds nothing). */
   invoiceAgorot: number;
+  /** How many of those invoices have no total (`payRun.list` sends 0): the sentence then says the count, not ₪. */
+  unknownInvoices: number;
 }
 
 /**
@@ -207,6 +209,19 @@ export function creditByBasis(row: Pick<PayRunRow, 'creditIls' | 'claims'>): Ago
     return whole;
   }
   return null;
+}
+
+/** How many rows have no total (`payRun.list` sends 0 for an invoice without one). */
+export function unknownCount(rows: readonly { agorot: number }[]): number {
+  return rows.reduce((n, r) => n + (r.agorot === 0 ? 1 : 0), 0);
+}
+
+/**
+ * Every row's total is unknown: a sum over them reads "לא זמין", never ₪0.00. Not "the sum is 0": an
+ * invoice and its credit note can cancel to a real ₪0.00, which prints as such.
+ */
+export function allUnknown(rows: readonly { agorot: number }[]): boolean {
+  return rows.length > 0 && unknownCount(rows) === rows.length;
 }
 
 const SEVERITY_RANK: Readonly<Record<GapSeverity, number>> = { block: 0, warn: 1, info: 2 };
@@ -408,8 +423,9 @@ export function buildPayRun(
               },
               invoices: s.invoices + 1,
               invoiceAgorot: s.invoiceAgorot + r.agorot,
+              unknownInvoices: s.unknownInvoices + (r.agorot === 0 ? 1 : 0),
             }),
-            { kind: 'sum', gaps: 0, open: { excl: 0, incl: 0, vat: 0 }, invoices: 0, invoiceAgorot: 0 },
+            { kind: 'sum', gaps: 0, open: { excl: 0, incl: 0, vat: 0 }, invoices: 0, invoiceAgorot: 0, unknownInvoices: 0 },
           );
 
   // The credit line: Σ every row's credit (the server adds the included rows' too), split by basis.
