@@ -3,9 +3,10 @@ import { createRequire } from 'node:module';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 /**
- * W2-03 · the pay run as a due-date desk (docs/ux/wave2/W2-03.md §6). Seeded demo tenant
- * ("כפר הזיתים", all flags on). The seed is relative to its run date, so this spec asserts
- * structure and relationships (buckets, Σ selected = BatchBar, held-row copy, roles, axe),
+ * W2-03 · the pay run (docs/ux/wave2/W2-03.md §6; since INV-03 the held invoices are grouped by who
+ * holds them and the payable ones are one table by due date: docs/ux/inv SPEC §6). Seeded demo
+ * tenant ("כפר הזיתים", all flags on). The seed is relative to its run date, so this spec asserts
+ * structure and relationships (due order, Σ selected = BatchBar, held-row copy, roles, axe),
  * not lab-day ₪ values. Mark-paid stays behind PAY_RUN_MARK_PAID (off) — asserted absent.
  */
 
@@ -72,19 +73,21 @@ function agorotOf(text: string): number {
 
 test.describe.configure({ mode: 'serial' });
 
-test('desktop he (bookkeeper): due buckets, ordered by due date, held rows explain themselves', async ({ browser, baseURL }) => {
+test('desktop he (bookkeeper): payable invoices ordered by due date, held rows explain themselves', async ({ browser, baseURL }) => {
   const { page, status } = await open(browser, baseURL!, 'bookkeeper', 'he', DESK);
   expect(status).toBe(200);
-  const buckets = page.locator('[data-testid^="payrun-bucket-"]');
-  await expect(buckets.first()).toBeVisible();
-  // Bucket order is fixed: overdue → this week → next week → later → no due date.
-  const order = ['overdue', 'this_week', 'next_week', 'later', 'unknown'];
-  const ids = await buckets.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace('payrun-bucket-', '')));
-  expect(ids).toEqual(order.filter((b) => ids.includes(b)));
+  // INV-03: the five due sections went as headings; what can be paid is one table in due-date order
+  // (a row with no due date last), and every row keeps its due date.
+  const dues = await page
+    .locator('[data-testid="payrun-payable-table"] tbody [data-testid="payrun-invoice"]')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('data-due') ?? ''));
+  const dated = dues.filter(Boolean);
+  expect(dated).toEqual([...dated].sort());
+  expect(dues.slice(dated.length).every((d) => d === '')).toBe(true);
   // A held row says why, as text (never only a colour).
-  const held = page.locator('[data-testid="payrun-invoice"][data-status="hold"]').first();
+  const held = page.locator('[data-testid="payrun-group"] [data-testid="payrun-invoice"][data-status="hold"]').first();
   if (await held.count()) {
-    await expect(held.getByTestId('payrun-status')).toContainText(/ממתין|ממתינה|חסר|עותק|לבדיקה|מחכה|אפשר שחויב/);
+    await expect(held.getByTestId('payrun-status')).toContainText(/ממתין|ממתינה|חסר|עותק|לבדיקה|מחכה|אפשר שחויב|פער|בקשו|השיוך|עמוד/);
     // Held rows can't be selected.
     await expect(held.getByTestId('payrun-select')).toHaveCount(0);
   }
@@ -119,18 +122,21 @@ test('select payable rows → BatchBar Σ equals the selected rows, Esc clears',
   await page.context().close();
 });
 
-test('a decision hold links to "החליטו" for a role that can decide', async ({ browser, baseURL }) => {
+test('a decision group links "להחלטה" to the desk on the invoice and its gap, for a role that can decide', async ({ browser, baseURL }) => {
   const { page } = await open(browser, baseURL!, 'owner', 'he', DESK);
-  const decide = page.getByRole('link', { name: 'החליטו' }).first();
+  // Exact: "להחלטה על העמוד" (an open page, to the inbox) is another link.
+  const decide = page.getByRole('link', { name: 'להחלטה', exact: true }).first();
   test.skip((await decide.count()) === 0, 'no decision hold in this seed run');
-  await expect(decide).toHaveAttribute('href', /\/dashboard\/approvals\?invoice=[0-9a-f-]{36}$/);
+  // INV-03 / S8: `?invoice=` and `&sel=` (the group's longest-waiting invoice's `decideGapId`).
+  await expect(decide).toHaveAttribute('href', /\/dashboard\/approvals\?invoice=[0-9a-f-]{36}&sel=[0-9a-f-]{36}$/);
   await page.context().close();
 });
 
-test('phone he: one summary line, held rows first, no overflow, axe', async ({ browser, baseURL }) => {
+test('phone he: the two tiles, held rows first, no overflow, axe', async ({ browser, baseURL }) => {
   const { page } = await open(browser, baseURL!, 'bookkeeper', 'he', PHONE);
-  await expect(page.getByTestId('payrun-summary')).toContainText('ניתן לשלם');
-  const statuses = await page.locator('[data-testid="payrun-phone"] [data-testid="payrun-invoice"]').evaluateAll((els) =>
+  await expect(page.getByTestId('payrun-tile-payable')).toContainText('ניתן לשלם');
+  await expect(page.getByTestId('payrun-tile-held')).toContainText('בהשהיה');
+  const statuses = await page.locator('[data-testid="payrun-invoice"]:visible').evaluateAll((els) =>
     els.map((e) => e.getAttribute('data-status')),
   );
   const firstPay = statuses.indexOf('pay');
