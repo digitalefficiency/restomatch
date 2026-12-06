@@ -193,7 +193,7 @@ of caught money (`pay-run/page.tsx:328`).
   כולל מע״מ", "פער, ₪ לפני מע״מ"); the owner and the manager get ₪ beside every amount. The personal density
   preference is read, never written here: `usePrefs()` and `singleKeysEnabled()` of `apps/web/lib/prefs/`,
   which is on `main` since pull request 345 (the components) merged on 06.12.2026. The settings screen
-  that writes it is DS3-06 (pull request 353); nobody waits for it. On a phone the density is fixed, nobody gets
+  that writes it (DS3-06's) is on `main` too, since pull request 349 merged that day. On a phone the density is fixed, nobody gets
   dense rows, and every amount carries its ₪ and a label of its basis.
 - **Widths to prove:** 1440, 1280, 1024 and 390 px, with no sideways page scroll at any of them (and at 360).
 - **What the reference shows.** Its frames are 1240 px wide and are scaled down as one picture on a narrower
@@ -263,7 +263,8 @@ which sends `reject` and would waive the claim.
 - **"Blocked" is a gap whose invoice has a page open in the inbox** (pull request 190, on `main` since
   06.12.2026). The server refuses a claim and a pay-as-billed with CONFLICT `invoice.pageQuestionOpen`
   until the page is answered; passing the gap on stays possible. The queue row says it beforehand
-  (`pageQuestion`), and so does every `holding` that `INV-00` returns (`holding.pageQuestion`).
+  (`pageQuestion`), and so do `INV-00`'s reads: `pageQuestionOpen`, on every `invoices.list` row, on every
+  `invoices.holding` entry (beside `holding`) and on `invoices.detail`.
   **While it is true no screen sends a person to decide a gap of that invoice:** the desk shows the bar's
   `blocked` form; a "להחלטה" that would open one of its gaps, on the list, the invoice screen or the pay
   run, becomes main's link "להחלטה על העמוד" to `/dashboard/inbox/compare?invoice=<invoiceId>`; and the
@@ -306,7 +307,7 @@ Owner, manager and bookkeeper; the receiver and the chef never reach it.
 | A decided gap | The invoice moves to "בלי פער פתוח"; its row says "הפער: נוסף לבקשת הזיכוי" or "הפער: שולם כפי שחויב" and "הוחלט היום · בעלים", in grey. |
 | A held invoice | Named by its state pill and by its place; the list does not repeat the pay run's hold reasons. |
 | An invoice included in another (`included`) | No row in any view, "כל החודש" included, as on `main` today; in no card, count, sum or sentence (section 8, point 23). |
-| A page of an invoice open in the inbox | Its row as usual. The opening "להחלטה" skips such an invoice, and in its summary "להחלטה" becomes the link "להחלטה על העמוד" (section 2.7). |
+| A page of an invoice open in the inbox | Its row as usual. The opening "להחלטה" skips such an invoice, and in its summary "להחלטה" becomes the link "להחלטה על העמוד" (section 2.7). When that leaves the viewer no gap to open, the opening button is the secondary "למסך האישורים" (section 3.3). |
 
 ### 3.3 The opening sentence and its button
 
@@ -321,7 +322,9 @@ The button: **"להחלטה"**, the one filled button of the screen, opens the a
 viewer may decide (the viewer's own first, blocking before warning, the longest wait first) at
 `/dashboard/approvals?invoice=<invoiceId>&sel=<gapId>`, where `<gapId>` is that invoice's `decideGapId`. The
 desk opens narrowed to that invoice (section 5.5). When gaps are open and none is the viewer's to decide: the
-secondary link "למסך האישורים". When none is open: nothing.
+secondary link "למסך האישורים". The same when every gap the viewer may decide sits on an invoice with a page
+open in the inbox (section 2.7): the sentence stays as counted, and the button is that secondary link (a
+default: section 8, point 24). When none is open: nothing.
 
 ### 3.4 The places
 
@@ -464,14 +467,20 @@ decision buttons, it shows one button "להחלטה" that opens the desk on this
   When the document's pane is too narrow to read the page fitted to its width (the fit would draw it under
   0.6 of life size), the document opens at a reading size, at the head of the page with the start edge in
   sight. The switch between two panes and one column is the window's width, as today
-  (`apps/web/app/dashboard/invoices/[invoiceId]/cockpit.tsx:100`), not the content's. At a 1024 px window the
-  content box is 712 px with the side menu open (a 248 px menu, `apps/web/app/dashboard/nav.tsx:203`; 32 px
-  gutters, `apps/web/app/dashboard/layout.tsx:233`) and 968 px at 1280, so at 1024 the document's pane sits
-  at its 34 % stop and opens at the reading size. At 1280 the floor wins too: 58 % of 968 px would leave the
-  data 387 px, so the document stops at 500 px (968 − 448 − 20), just under 52 %. With the side menu open,
-  58 % is reached only from a window of about 1430 px, so at 1440 and not at 1280. Wherever the floor is
-  reached first, the default and the reset are the widest stop the floor allows. The mock-up has no such
-  switch: it scales one 1240 px frame.
+  (`apps/web/app/dashboard/invoices/[invoiceId]/cockpit.tsx:100`), not the content's. Since pull request
+  349 (on `main`, 06.12.2026) the side menu is a 64 px rail from 1024 to 1279 px, and the 248 px panel from
+  1280 px unless the person chose the rail (`apps/web/lib/nav/shell/shell.module.css:52-63`,
+  `apps/web/app/globals.css:481-482`; 32 px gutters, `apps/web/app/dashboard/layout.tsx:260`; all at
+  `a33d3074`). At a 1024 px window the content box is 896 px (1024 − 64 − 64), and the document stops at
+  428 px (896 − 448 − 20), just under 48 %, the widest stop the floor allows; a page whose fit there is
+  under 0.6 of life size still opens at the reading size (the mock-up's own page, 760 px wide, fits at
+  about 0.52: `reference/src/inv-doc.js:5`, `:90`, `:119`). At 1280 with the panel the box is 968 px and
+  the floor wins too: 58 % would leave the data 387 px, so the document stops at 500 px
+  (968 − 448 − 20), just under 52 %. At 1280 with the rail the box is 1,152 px and 58 % is reached. With
+  the panel open, 58 % is reached only from a window of about 1430 px, so at 1440 and not at 1280. (On
+  28.11.2026 the open menu was 248 px at 1024 too, and this paragraph gave 712 px and the 34 % stop
+  there.) Wherever the floor is reached first, the default and the reset are the widest stop the floor
+  allows. The mock-up has no such switch: it scales one 1240 px frame.
 - **Under a 1024 px window (tablet and phone).** One column: the top row (the place reads "2 מתוך
   4"), the header, a **window onto the document** (156 px high, the head of the page) with the pill "פתחו את
   המסמך" and a caption, then the data in the same order, then the chain "המסמכים שנבדקו", then what happened.
@@ -494,7 +503,7 @@ decision buttons, it shows one button "להחלטה" that opens the desk on this
 | Decided | The card in calm grey with the result, the stamp, the role and the reason; the effect line; the state word and the payment block follow; a new line in "מה קרה עם החשבונית". It is still there after a reload (from `invoices.detail`). |
 | No gap | No card; the payment block and the lines. |
 | A page of the invoice waits in the inbox | The note of pull request 190, kept: the badge "עמוד פתוח", its sentence and the filled button "להחלטה על העמוד" to the inbox's compare page (test id `invoice-page-question`). It is the first block of the data pane, above the gap card, at a desk; directly under the header on a phone. While it shows, it holds the screen's one filled button: a gap's "להחלטה" becomes a quiet link to the same page (section 2.7), and `INV-05` mounts no decision on such a gap. |
-| Included in another invoice | The state word "נכלל בחשבונית אחרת" and one link to its carrier, "לחשבונית שמשולמת" (`invoices.detail.payment.includedIn`, the carrier's id). No gap card (it has no match run); the payment block says held and never "ניתן לשלם"; the lines as read, with no three-way match; no stepping with `[` and `]`. |
+| Included in another invoice | The state word "נכלל בחשבונית אחרת" and one link to its carrier, "לחשבונית שמשולמת" (to `/dashboard/invoices/<includedIn.invoiceId>`, from `invoices.detail.includedIn`). No gap card (it has no match run); the payment block says held and never "ניתן לשלם"; the lines as read, with no three-way match; no stepping with `[` and `]`. |
 | Each role | Owner and manager: the gap lines alone by default, ₪ beside every amount. Bookkeeper at a desk: every line, dense rows, ₪ in the heads. Receiver and chef: no entry. |
 
 ### 4.3 Header and stepping
@@ -507,8 +516,9 @@ decision buttons, it shows one button "להחלטה" that opens the desk on this
   whole-screen document is open and when single keys are off. The place line, the two buttons and the keys
   exist only when the person came from the list (`from=register`), as today (`cockpit.tsx:125`, `:361`):
   from the desk, the pay run, the inbox or the leaks there is no list to walk. The side menu's own `[` must
-  not fire here; that it yields arrives with the shell (pull request 349), and nothing outside the page
-  binds `[` on `main` or on the components branch.
+  not fire here: the shell (pull request 349, on `main` since 06.12.2026) binds `[` to the menu's rail and
+  yields it on `/dashboard/invoices/…` (`apps/web/lib/hotkeys.ts:113-115`, `:179-181` at `a33d3074`).
+  `INV-01` keeps it so and tests it.
 - Title "<number> · <supplier>" and the state as section 2.3 draws it.
 - Three facts: "סכום החשבונית" with "כולל מע״מ"; "תאריך החשבונית"; "לתשלום עד" with "נותרו N ימים".
 
@@ -1023,8 +1033,9 @@ touched".
 19. **The button to the next gap when it is the bookkeeper's:** "לפער הבא, אצל הנהלת החשבונות" is five words
     and a button holds four. `INV-05` proposes a shorter label and does not ship the five-word one.
 20. **Two panes or one column, by the window's width.** The invoice screen is one column when the window is
-    narrower than 1024 px, so it is two panes at 1024 and at 1280 with the side menu open (section 4.1). If the owner
-    means the width of the content instead, section 4.1 and `INV-01`'s acceptance 1 change.
+    narrower than 1024 px, so it is two panes at 1024, beside the side menu's rail, and at 1280 with the
+    menu's panel open (section 4.1). If the owner means the width of the content instead, section 4.1 and
+    `INV-01`'s acceptance 1 change.
 21. **The pay run's five due sections go as headings.** Held invoices are grouped by who holds them, payable
     ones are one table by due date, and each row keeps its due date and its notices (section 6.1). If the owner
     wants the sections kept, section 6.1 and `INV-03`'s slices 6 and 9 change.
@@ -1039,7 +1050,9 @@ touched".
     differs from the rows shown and the carrier on the row: section 3 and `INV-00`'s contract change.
 24. **A page open in the inbox** (pull request 190). No screen of the batch sends a person to decide a gap
     of that invoice: a "להחלטה" that would open one becomes main's link "להחלטה על העמוד", and the list's
-    opening button skips the invoice. On the invoice screen main's note
+    opening button skips the invoice; when that leaves the viewer no gap to open although gaps wait at the
+    viewer's role, the list's sentence stays as counted and its button is the secondary "למסך האישורים".
+    On the invoice screen main's note
     is the first block of the data pane (under the header on a phone) and holds the one filled button; on
     the pay run the row sits in the last group and its link is secondary (`main` draws it filled).
 25. **The tenth state word is masculine** ("נכלל בחשבונית אחרת") where the other nine and the pay run's own

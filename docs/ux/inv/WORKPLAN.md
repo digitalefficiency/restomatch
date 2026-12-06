@@ -20,7 +20,8 @@ share ("Rules of the partition"); and the suites with and without the lab's envi
 
 **Corrected on 06.12.2026** (`CHANGES.md`, the first correction). `main` moved 163 commits, to `12464f82`,
 while the first two sessions were stopped. The contract sentences this made false are rewritten in place
-below, and a line marked "at `12464f82`" was read there. Every other citation stays at `de5cfcf7`:
+below, and a line marked "at `12464f82`" was read there ("at `a33d3074`": read after pull requests 349
+and 348 merged, later that day). Every other citation stays at `de5cfcf7`:
 `CHANGES.md` lists, per package, the files whose lines moved, and you confirm a cited line in your own
 checkout. What the first paragraph says was run, was run on `main@de5cfcf7`; S10 says what was run on
 06.12.2026.
@@ -30,10 +31,10 @@ checkout. What the first paragraph says was run, was run on `main@de5cfcf7`; S10
 | Package | What | Wave | Branch | Session starts from · merges in first | Pull request base |
 | --- | --- | --- | --- | --- | --- |
 | `INV-00` | The server reads, and the words every screen shares | 1 | `claude/inv-00-server-reads` | `main` · nothing | `main` |
-| `INV-01` | The invoice screen: the document beside the data (reads only; the button still opens the desk) | 1 | `claude/inv-01-invoice-screen` | `main` · `claude/inv-00-server-reads` | `main` |
-| `INV-02` | The invoices list | 2 | `claude/inv-02-invoices-list` | `main` · `claude/inv-00-server-reads` | `main` |
-| `INV-03` | The pay run | 2 | `claude/inv-03-pay-run` | `main` · `claude/inv-00-server-reads` | `main` |
-| `INV-04` | Approvals by role, and the decision a second screen can mount | 2 | `claude/inv-04-approvals-by-role` | `main` · `claude/ds3-04-approvals-desk`, `claude/inv-00-server-reads` | `claude/ds3-04-approvals-desk` |
+| `INV-01` | The invoice screen: the document beside the data (reads only; the button still opens the desk) | 1 | `claude/inv-01-invoice-screen` | `main` · `claude/inv-00-server-reads` | `claude/inv-00-server-reads` |
+| `INV-02` | The invoices list | 2 | `claude/inv-02-invoices-list` | `main` · `claude/inv-00-server-reads` | `claude/inv-00-server-reads` |
+| `INV-03` | The pay run | 2 | `claude/inv-03-pay-run` | `main` · `claude/inv-00-server-reads` | `claude/inv-00-server-reads` |
+| `INV-04` | Approvals by role, and the decision a second screen can mount | 2 | `claude/inv-04-approvals-by-role` | `main` · `claude/inv-00-server-reads` | `claude/inv-00-server-reads` |
 | `INV-05` | Deciding from the invoice screen | 3 | `claude/inv-05-decide-on-invoice` | `main` · `claude/inv-04-approvals-by-role`, `claude/inv-01-invoice-screen` | `claude/inv-04-approvals-by-role` |
 | `INV-06` | Optional: a PDF in the same viewer (opened only if the owner asks and a person can do the storage check) | 3, not opened by default | `claude/inv-06-pdf-viewer` | `main` · `claude/inv-01-invoice-screen` | `claude/inv-01-invoice-screen` |
 
@@ -63,7 +64,7 @@ phrase) and on `INV-01` to `INV-05`; `rtl-design-steward` on `INV-01` to `INV-06
   from `INV-00`, its slice 2 only the role words of the contract commit, and its slice 1 is what `INV-05`
   waits for. `INV-02` and `INV-03` open after `INV-01` has resumed, one at a time: the reads they need
   (`INV-00`'s slices 4 and 5) are pushed, and both start from `main`, which holds the clean finish since
-  06.12.2026, and merge only `claude/inv-00-server-reads`.
+  06.12.2026, merge only `claude/inv-00-server-reads`, and stack their pull requests on `INV-00`'s (S10).
 - **Wave 3: `INV-05`** opens when slice 1 of `INV-04` is pushed and `INV-01`'s branch has the gap card and
   `gap-actions.tsx` with the interface S7 fixes. **`INV-06`** is not opened; it would need the owner to ask
   for it and a person who can do its third check.
@@ -95,7 +96,7 @@ keeps what it has today: one button that opens the desk on this invoice
 | 6 · any open gap holds the invoice | No change: it is so today (`packages/api/src/routers/payRun.ts:197-204`). `INV-03` says it in words |
 | 7 · step one: the document beside the data, and "חפשו במסמך" | `INV-01`. Step two is not in this batch |
 | Small: no colour for an old gap | Nobody adds one |
-| Small: the percent base stated on the settings screen | In no boundary: the settings screen is DS3-06's (pull request 353). `INV-04` states the base in the card "מי מחליט על מה". The sentence on the settings screen is a request to DS3-06, sent by the lead when `INV-02` and `INV-03` open, with the card's own sentence: "הסכומים לפני מע״מ, והאחוז מסכום החשבונית כולל מע״מ." It is printed from the key `INV-04` adds in `messages/approvals`, never written a second time: the copy guard fails the same text in two keys. If 353 merges without it, one follow-up pull request adds it (`README.md`, "Needs a human change") |
+| Small: the percent base stated on the settings screen | In no boundary: the settings screen is DS3-06's, and it is on `main`, without the sentence, since pull request 349 merged on 06.12.2026. `INV-04` states the base in the card "מי מחליט על מה". On the settings screen one follow-up pull request adds the card's own sentence: "הסכומים לפני מע״מ, והאחוז מסכום החשבונית כולל מע״מ." It is printed from the key `INV-04` adds in `messages/approvals`, never written a second time: the copy guard fails the same text in two keys (`README.md`, "Needs a human change") |
 | Kept | "בקשת זיכוי · ₪amount" (`INV-04`, `INV-05`), the solid pill "חוסם תשלום" and the tinted row (`INV-01`, `INV-02`, `INV-04`) |
 
 ### Rules of the partition
@@ -214,24 +215,25 @@ keeps what it has today: one button that opens the desk on this invoice
     named in the pull request with why it keeps its meaning. Every other spec stays as it is: the package
     keeps what the spec reads, or writes the assertion and the proposed change under "Requests to other
     packages".
-    `apps/web/e2e/W3-01.spec.ts` (nobody's) gained a test on 06.12.2026 that signs in as the owner of a
-    chain with two branches, opens the desk and the pay run in Hebrew and in English, expects the branch
-    strip with two rows and runs axe on the whole page (`:181-205` at `12464f82`). It runs after the
-    `INV-0N` specs: `INV-03` and `INV-04` keep the strip mounted and that view free of serious and critical
-    findings.
+    `apps/web/e2e/W3-01.spec.ts` (nobody's) holds a test, since pull request 385 (28.11.2026, after this
+    folder's pin), that signs in as the owner of a chain with two branches, opens the desk and the pay run
+    in Hebrew and in English, expects the branch strip with two rows and runs axe on the whole page
+    (`:181-205` at `12464f82`). It runs after the `INV-0N` specs: `INV-03` and `INV-04` keep the strip
+    mounted and that view free of serious and critical findings.
 - **Bases and stacking.** A session is created from `main` with its outcome branch and merges its upstream
-  branches itself, in the order of the table above. The pull request's base is `main` for `INV-00` and,
-  since the clean finish merged on 06.12.2026, for `INV-01`, `INV-02` and `INV-03`, which merge only
-  `claude/inv-00-server-reads`; for `INV-04`, `INV-05` and `INV-06` it is the first branch they merge in.
-  The first line of a pull request states the merge order and what its diff also shows until its upstreams
-  are in the base (S10). No `INV` session pushes to a branch that is not its own, a DS3 branch included.
-- **When an upstream merges.** 346 and 345 merged on 06.12.2026. The order in which a person merges from
-  here: `INV-00` (pull request 397, at any time), then `INV-01`, `INV-02`, `INV-03` in any order, 347,
-  `INV-04`, `INV-05`. When `INV-00` is merged, a screen package merges `main` once more, looks at its
-  screen again, and its diff shows its own files alone. When a base branch is merged and deleted, GitHub
-  retargets the pull requests stacked on it to `main` (otherwise the base is changed by hand); the `INV`
-  session then merges `main` once more and looks at its screen again. `INV-04` and `INV-05` stay stacked on
-  347 until it merges.
+  branches itself, in the order of the table above. Its pull request's base is the first branch it merged
+  in (`main` for `INV-00`). Since the clean finish merged on 06.12.2026, `INV-01`, `INV-02` and `INV-03`
+  merge only `claude/inv-00-server-reads`: they are stacked on `INV-00`'s pull request (397), and their
+  base becomes `main` when 397 merges. The first line of a stacked pull request states the merge order
+  and what its diff also shows until its upstreams are in the base (S10). No `INV` session pushes to a
+  branch that is not its own, a DS3 branch included.
+- **When an upstream merges.** 346 and 345 merged on 06.12.2026, and 349 and 348 after them. The order in
+  which a person merges from here: `INV-00` (pull request 397, at any time), then `INV-01`, `INV-02`, `INV-03` in any order, 347,
+  `INV-04`, `INV-05`. When a base branch is merged and deleted, GitHub retargets the pull requests stacked
+  on it to `main` (otherwise the base is changed by hand); the `INV` session then merges `main` once more
+  and looks at its screen again. So when `INV-00` (397) is merged, the three screen packages target
+  `main`, and each diff keeps showing its own files alone. `INV-04` and `INV-05` stay stacked on 347 until
+  it merges.
 - **Start from current main.** This folder describes `main` at `de5cfcf7` (28.11.2026), 181 commits past
   the snapshot the area was mapped on (`83bda7d7`). Since that snapshot `main` added, inside the boundaries:
   `[invoiceId]/allocation-field.tsx` (pull request 306) and its mount in `[invoiceId]/page.tsx`, with the
@@ -240,9 +242,11 @@ keeps what it has today: one button that opens the desk on this invoice
   `pay-run/selection.tsx` and `messages/payRun` (355). Outside them it added the re-match when a draft order
   is sent (364). The partition check passes on `de5cfcf7`. A session starts from `main` as it is on its day;
   one that starts from an older commit merges `main` before its first slice.
-  **On 06.12.2026 `main` is at `c284adfc`:** `12464f82` (thirteen pull requests merged that morning: 258,
-  363, 370, 384, 388, 356, 359, 389, 369, 393, 390, 392 and 190), then 394, 344 (this folder), 346 (DS3-00's
-  tokens), 345 (DS3-01's components) and 395. `CHANGES.md` says what that changed inside each boundary.
+  **On 06.12.2026 `main` is at `a33d3074`:** `12464f82` (385, 383 and 386, merged on 28.11.2026 after this
+  folder's pin, and the thirteen pull requests the owner merged on 06.12.2026: 258, 363, 370, 384, 388,
+  356, 359, 389, 369, 393, 390, 392 and 190), then 394, 344 (this folder), 346 (DS3-00's tokens), 345
+  (DS3-01's components) and 395 (`c284adfc`), then 349 (DS3-02's shell) and 348 (DS3-03's home).
+  `CHANGES.md` says what that changed inside each boundary.
 - **Nothing of step two**: no stored position, no mark, no link between a row and a place on the document,
   and never the mock-up's state "עם סימון".
 - **Files given to nobody** (`packages.json`, `nobody`): among them `routers/payRun.ts`,
@@ -259,7 +263,8 @@ keeps what it has today: one button that opens the desk on this invoice
   yours names the file.
   New on `main` since 06.12.2026, in no boundary, read and never edited: `packages/api/src/documents/**`
   (the multi-page code of pull request 190; `documents/questions.ts` exports `openPageQuestionSql`, which
-  `INV-00` imports), `packages/api/src/payRun/jit.ts` and `packages/charts/src/included.ts`.
+  `INV-00` imports), `packages/api/src/payRun/jit.ts` and `packages/charts/src/included.ts`. All three
+  are under `nobody` in `packages.json` (`packages/api/src/documents/**` joined it with this correction).
 - **The mechanical check.** `node ../inv-handoff/docs/ux/inv/check-partition.cjs "$PWD"` (the handoff
   worktree of `README.md`) fails when a file is owned twice, a glob is dead, an immutable file or a file given
   to nobody is in a boundary, a seam's owner is wrong, a base is not the first branch merged in, or a
@@ -270,13 +275,6 @@ keeps what it has today: one button that opens the desk on this invoice
   and fails on a file that is neither yours nor one of your seams, and on an immutable file. A stacked pull
   request's diff also holds its upstreams' files, so the list cannot be read off the pull request. Merge
   commits are left out: a conflict you resolved inside a merge is not listed, so name it by hand.
-  **Three lines of the plan check are known since 06.12.2026.** `packages.json` gives `INV-01`, `INV-02`
-  and `INV-03` the base `main`, where their pull requests go since pull request 345 merged. The script,
-  which this correction does not edit, still holds the rule of 28.11.2026 ("the base is the first branch
-  merged in"): it prints
-  `FAIL [base] INV-0N: the base is main, and the first branch it merges in is claude/inv-00-server-reads`
-  for the three and exits 1. Those three lines are not a fault of your checkout; any other `FAIL` line is.
-  `--changed INV-0N` does not read that rule and works as before.
 
 ### Shared files: one owner each, and the seam
 
@@ -354,8 +352,8 @@ Three parts, one owner each:
   used by the list and by the invoice screen. An `included` invoice is in no view, the whole month included,
   is never a stop of the walk and is not counted in its length; opened by a direct address it has no place
   line, no buttons and no keys. The rule is the module's (`inView`, `walk`), never a filter of a screen's
-  own. As pushed at `6358b300` the module still shows such a row in the whole month, last: `INV-00` was
-  told on 06.12.2026 and changes it;
+  own, and it is in the module since `14d5bfa3` (06.12.2026): `inView` is false in every view for a row
+  with no place, and `walk` steps only through rows that have one;
 - the address: `from` (five origins, `[invoiceId]/page.tsx:45`), `month`, and **one** parameter `view`. `view`
   takes a place id or one of today's tab ids (`review`, `lines`, `awaiting`, `matched`, `held`, `paid`,
   `noAllocation`, `intake`); the module resolves an old id to the places it covered. `INV-01` owns the reader
@@ -406,8 +404,9 @@ role, which takes the pane to its top (`SPEC.md` §2.2, §4.4, §4.5). For a dec
 it renders an empty element.
 
 **A gap whose invoice has a page open in the inbox** (`pageQuestion` on the gap's queue row, on `main`
-since 06.12.2026; where a slot has no row, `holding.pageQuestion` of `invoices.detail`). The server refuses a
-claim and a pay-as-billed on such a gap, so in `card`, `dock` and `dialog` the button "להחלטה" gives way to
+since 06.12.2026; a slot with no row reads `invoices.detail.pageQuestionOpen`, `INV-00`'s). The server
+refuses a claim and a pay-as-billed on such a gap, so in `card`, `dock` and `dialog` the button "להחלטה"
+gives way to
 a quiet link to the page, never filled: main's words "להחלטה על העמוד", printed from the frozen key
 `pageQuestion.cta`, to `/dashboard/inbox/compare?invoice=<invoiceId>`, test id `gap-page-question`. The one
 filled button of the screen is then the note's (`INV-01`, slice 12). The sentence of a role that may not
@@ -524,36 +523,50 @@ this file only.
 
 **S10 · the bases** (rewritten on 06.12.2026; `CHANGES.md`).
 - **The clean finish is on `main`.** Pull requests 346 (DS3-00, the tokens) and 345 (DS3-01, the
-  components) merged on 06.12.2026, and `main` is at `c284adfc`. So `INV-01`, `INV-02` and `INV-03` start
-  from `main`, merge only `origin/claude/inv-00-server-reads`, and open their pull request against `main`.
-  Nothing is merged from `claude/ds3-01-components` any more; a branch that merged it earlier, as
-  `INV-01`'s did, loses nothing, because `main` holds it.
+  components) merged on 06.12.2026, and after them 349 (DS3-02, the shell) and 348 (DS3-03, the home):
+  `main` is at `a33d3074`. So `INV-01`, `INV-02` and `INV-03` start from `main` and merge only
+  `origin/claude/inv-00-server-reads`. Their pull requests are stacked on `INV-00`'s: the base is
+  `claude/inv-00-server-reads`, and it becomes `main` when pull request 397 merges. Nothing is merged from
+  `claude/ds3-01-components` any more; a branch that merged it earlier, as `INV-01`'s did, loses nothing,
+  because `main` holds it.
 - **`INV-00`'s branch holds `main` of 06.12.2026.** It merged `12464f82` at `315f6b66`, gave the tenth
-  invoice state its rule and opened draft pull request 397, base `main` (head `6358b300` at 10:45 UTC). The
-  two checks a screen package runs before its first merge and again before it finishes, after
+  invoice state its rule and opened draft pull request 397, base `main` (head `14d5bfa3` at 11:01 UTC). The
+  three checks a screen package runs before its first merge, before it opens its pull request and before
+  it finishes, after `git fetch origin main claude/inv-00-server-reads`:
+  1. `git merge-base --is-ancestor 12464f82 origin/claude/inv-00-server-reads` exits 0 (the branch holds
+     the `main` that brought the tenth state).
+  2. `git merge-tree --write-tree --name-only origin/main origin/claude/inv-00-server-reads` exits 0 (it
+     merges with today's `main` without a conflict; the command exits 1 and lists the files when it does
+     not).
+  3. `git merge-base --is-ancestor origin/main origin/claude/inv-00-server-reads` exits 0 (the branch
+     holds today's `main`, so a pull request stacked on it shows the package's files alone). When it exits
+     1 you still merge `main` and go on, and you tell the lead in one line; while it stays so, the first
+     line of your pull request says that its diff also shows `main` since the commit `INV-00`'s branch
+     holds. On 06.12.2026 it exited 1: `14d5bfa3` holds `12464f82` and neither `c284adfc` nor `a33d3074`,
+     and `git diff --shortstat origin/claude/inv-00-server-reads...origin/claude/inv-01-invoice-screen`
+     listed 379 files where `INV-01`'s own commits touch 37. `INV-00` merges `main` again, and whenever
+     `main` moves: the branch is its own ("Who resolves what", below).
+- **The desk is on `main`.** On 06.12.2026 the DS3-04 session merged `main` into
+  `claude/ds3-04-approvals-desk` and resolved its conflicts itself (`50130d59`, then `f6e39ef6` after pull
+  requests 349 and 348), and the owner merged pull request 347 into `main` (`ea7e9cd3`), followed by 350,
+  351 and 353: the whole first DS3 batch is on `main`. So `INV-04` is stacked like the three screen
+  packages: it starts from `main`, merges `origin/claude/inv-00-server-reads`, and its pull request's base is
+  `claude/inv-00-server-reads` (it becomes `main` when 397 merges). Its check, after
   `git fetch origin main claude/inv-00-server-reads`:
-  `git merge-base --is-ancestor 12464f82 origin/claude/inv-00-server-reads` exits 0 (the branch holds the
-  `main` that brought the tenth state), and
-  `git merge-tree --write-tree --name-only origin/main origin/claude/inv-00-server-reads` exits 0 (it merges
-  with today's `main` without a conflict; the command exits 1 and lists the files when it does not).
-- **The desk's branch holds `main`.** On 06.12.2026 the DS3-04 session merged `main` (through the
-  components branch) and DS3-02's shell (pull request 349, still open; `6c071e8f`) into
-  `claude/ds3-04-approvals-desk` and resolved its conflicts itself (head `50130d59`). Pull request 347
-  targets `main`. `INV-04` starts from `main`, merges `origin/claude/ds3-04-approvals-desk`, then
-  `origin/claude/inv-00-server-reads`, and its pull request's base is the desk's branch. Its checks, after
-  `git fetch origin main claude/ds3-04-approvals-desk claude/inv-00-server-reads`: both
-  `git merge-tree --write-tree --name-only origin/main origin/claude/ds3-04-approvals-desk` and
-  `git merge-tree --write-tree --name-only origin/claude/inv-00-server-reads origin/claude/ds3-04-approvals-desk`
-  exit 0 (they did on 06.12.2026, on `c284adfc`, `50130d59` and `6358b300`).
+  `git merge-tree --write-tree --name-only origin/main origin/claude/inv-00-server-reads` exits 0 (it did on
+  06.12.2026 on `45d8ad18` and `6a2a2322`). An `INV-04` branch that already merged the desk's branch keeps
+  that merge: the desk's commits are on `main` now, and the pull request shows them no more once its base is
+  INV-00's branch and that branch holds `main`.
 - **Who resolves what.** Every branch takes `main` in through its own session: the DS3-04 session into the
   desk's branch, `INV-00` into `claude/inv-00-server-reads`, each `INV` session into its own. An `INV`
   session pushes to no other branch and resolves a conflict only in a file of its own boundary: a conflict
   in any other file is `git merge --abort` and one line to the lead. (The rule of 28.11.2026, "nobody
   merges `main` into a DS3 branch", held while those merges were clean. On 06.12.2026 they were not, in
   files that were DS3's and `INV-00`'s.)
-- **The diff.** A pull request of `INV-01`, `INV-02` or `INV-03` targets `main` and shows `INV-00`'s files
-  and its own until pull request 397 merges. `INV-04`'s shows `INV-00`'s files and its own against the
-  desk's branch. The session's own files are the ones `check-partition.cjs --changed INV-0N` prints.
+- **The diff.** A pull request of `INV-01`, `INV-02` or `INV-03` is stacked on `INV-00`'s branch and shows
+  its own files once that branch holds the `main` the package merged (the third check above); until then
+  it also shows that part of `main`. `INV-04`'s shows `INV-00`'s files and its own against the desk's
+  branch. The session's own files are the ones `check-partition.cjs --changed INV-0N` prints.
 - **What was run on the merged trees.** On 28.11.2026 the lead ran the install, the migrate, the RLS
   provisioning and check, the type checks, the web lint, the test suites and the web build on
   `main@de5cfcf7` with the components branch at `daec849e`, each with exit code 0; that describes `main` of
@@ -564,15 +577,15 @@ this file only.
 - **A red gate that comes from the merge of the bases,** and not from the package's own files, is reported
   in the pull request and under "Requests to other packages". The session does not fix a file outside its
   boundary to make it green.
-- **What the desk holds after its merge** (read with git on `50130d59`, 06.12.2026, not run; `INV-04`'s
-  slice 0 runs the suites on it):
+- **What the desk holds after its merge** (read with git on `50130d59` and again on `f6e39ef6`,
+  06.12.2026, not run; `INV-04`'s slice 0 runs the suites on it):
   1. `packages/api/src/routers/approvals.ts` differs from `main` by the desk's own ten lines only: four
      select fields of `myQueue`, and the spread that nulls `unitPriceExpected` with the other order facts,
      above `main`'s `claimable: claimable(r)`, `claimAgorot` and `claimed`. The file is `INV-00`'s: `INV-04`
      does not edit it. `packages/api/src/__tests__/approvals-queue-fields.test.ts` is as the desk wrote it.
   2. `approvals/list.tsx` is the desk's file of 76 lines.
   3. `main`'s `approvals/summaryRefresh.ts` and its test are unchanged, and `use-desk.ts` builds the
-     refresher once with `makeSummaryRefresher` (`use-desk.ts:108-111` there). `main`'s helper keeps its
+     refresher once with `makeSummaryRefresher` (`use-desk.ts:108-112` at `f6e39ef6`). `main`'s helper keeps its
      sequence inside a closure and hands none out (`summaryRefresh.ts:22-34`), so the desk's hold on a
      refresh is a counter of the controller's own (`holdSeq`).
   4. Pull request 369: `barKindOf` passes the row's `claimed` to `decisionActions`
@@ -586,9 +599,10 @@ this file only.
      `/dashboard/inbox/compare?invoice=<invoiceId>`.
   6. The desk tests that declare a whole queue row carry `claimed` and `pageQuestion`.
 
-  If one of these is not so on the branch you merged, it is a request to the DS3-04 session. Once `INV-04`
-  has pushed, nobody merges `main` into `claude/ds3-04-approvals-desk` without the lead: `INV-04` merges
-  `main` into its own branch.
+  If one of these is not so on the branch you merged, it is a request to the DS3-04 session. The DS3-04
+  session keeps taking `main` into the desk's branch, also after `INV-04` has pushed (it did again at
+  `f6e39ef6`). `INV-04` then merges the desk's branch again and resolves a conflict only in a file of its
+  own boundary; it merges `main` itself only when the desk's branch already holds it.
 
 Everything else two packages need:
 
@@ -597,14 +611,14 @@ Everything else two packages need:
 | `apps/web/app/dashboard/invoices/hold-reasons.ts` and its test | `INV-02` | `INV-01` imports `holdReasonKeys` (`[invoiceId]/page.tsx:27`) and does not edit; the exports are frozen |
 | `apps/web/lib/components/invoice/InvoiceScanViewer.tsx` | `INV-01` | `INV-06`: one lazy mount; the frame stays as the fallback |
 | `apps/web/e2e/pilot-unread-invoices.spec.ts` | nobody | Both screens keep what it reads. The list: `?view=lines` (`:49`, `:100`) and the test ids `register-lines-row` and `register-lines-reasons` (`:56`, `:101-103`). The invoice screen: the test ids `invoice-held-reasons` and `invoice-held-supplier-link` (`[invoiceId]/page.tsx:212`, `:226`), which `INV-01` keeps inside the payment block. The strings it pins are frozen (S3) |
-| `apps/web/e2e/W1-05.spec.ts` | nobody | `INV-04` has the seam (the desk's assertions). The test at `:277` reads the pay run at `:344-352` (`:346-354` once the desk's branch is merged in: it changed two lines above them): `INV-03` keeps the payable total printed and edits nothing there. The two figures it compares agree on `main` since 06.12.2026 (pull requests 384 and 390) |
+| `apps/web/e2e/W1-05.spec.ts` | nobody | `INV-04` has the seam (the desk's assertions). The test at `:284` reads the pay run at `:352-360` (at `a33d3074`, since pull request 348 merged; `:354-362` on the desk's branch, which changed two lines above them): `INV-03` keeps the payable total printed and edits nothing there. The two figures it compares agree on `main` since 06.12.2026 (pull requests 384 and 390) |
 | `apps/web/e2e/INV-01.spec.ts` | `INV-01` | `INV-05`: only the tests that expect the button to the desk, no decision control, or the copy numbers of the screen without the decision (S6) |
 | `packages/api/src/index.ts` | nobody | `INV-00` adds no export there; the web derives the new types (`INV-00`, "The contract") |
 | `packages/api/src/routers/payRun.ts` | nobody | The pay run screen reads `invoices.holding`; the invoice screen reads `invoices.detail.payment` |
 | `packages/api/src/lib/features.ts`, `packages/db/scripts/pilot-setup.ts` | nobody | `INV-05`: the switch-off key `decideOnInvoice` in each, on by default, at the end of each list (after `'orderQuestions'` in `FEATURE_KEYS`, after `'multiPage'` in `PILOT_FEATURE_KEYS`) |
 | `apps/web/package.json`, `pnpm-lock.yaml` | nobody | `INV-06` only |
 | `apps/web/lib/copy/screens.ts`, `apps/web/e2e/ia/screens.ts`, `apps/web/lib/copy/budget.allow.ts` | nobody | Each package its own rows, as "Shared guard files" says. `INV-01` and `INV-05` have no seam in `apps/web/lib/copy/screens.ts` |
-| `apps/web/e2e/W3-01.spec.ts` | nobody | Read-only for every package. Since 06.12.2026 it runs axe on the desk and on the pay run with the branch strip, as the owner of a chain with two branches (`:181-205` at `12464f82`): `INV-03` and `INV-04` keep the strip mounted and that view free of serious and critical findings |
+| `apps/web/e2e/W3-01.spec.ts` | nobody | Read-only for every package. Since pull request 385 (28.11.2026, after this folder's pin) it runs axe on the desk and on the pay run with the branch strip, as the owner of a chain with two branches (`:181-205` at `12464f82`): `INV-03` and `INV-04` keep the strip mounted and that view free of serious and critical findings |
 
 ---
 
@@ -619,6 +633,8 @@ no column, no change to a decision. No screen changes in this package.
 `claude/inv-00-server-reads`. It depends on nothing in DS3 and can be merged alone and first; until a screen
 reads them its new fields are unused. **Downstream: everyone.** Push the contract first, then small and often.
 On 06.12.2026 it merged `main` (`12464f82`, at `315f6b66`) and opened draft pull request 397, base `main`.
+It keeps its branch merged with `main` (`a33d3074` on 06.12.2026, and whenever `main` moves): three pull
+requests are stacked on its own, and each shows every commit of `main` that this branch lacks (S10).
 
 **Reference.** `reference/PAGE-TEXT.he.md`, "מה צריך כדי לבנות", the group "מידע חדש מהשרת", and "איך פער
 מגיע לתפקיד"; `reference/src/inv-core.js` (`INV.who`, `INV.because`, `INV.line`, `INV.doneT`, `INV.doneLine`,
@@ -672,7 +688,8 @@ the retired word "הפרש" (`packages/api/src/approvals/engine.ts:195`, `:204`)
 their VAT basis kept apart.
 - `invoices.list`: per row `holding`, `lastDecision` (result, when, by which role, in whose place, amount,
   reason code, "it was you"; a gap the system closed is never one), `place`, `allocationMissing`,
-  `allocationRequestedAt` (when the number was last asked of the supplier), `payBy`; per response `places[]`
+  `allocationRequestedAt` (when the number was last asked of the supplier), `payBy`, `pageQuestionOpen` (a
+  page of the invoice waits in the inbox: below); per response `places[]`
   for the caller's role (count, Σ including VAT, Σ of open gaps by VAT basis, as in `holding`: a
   duplicate's amount includes VAT and a VAT mismatch is the VAT itself, so one "before VAT" figure would be
   wrong for the place "אצל הנהלת החשבונות"), a new count of `allocationMissing` beside the old counts,
@@ -689,19 +706,27 @@ their VAT basis kept apart.
   `holding` and `lastDecision` are `null`; `allocationMissing` is `false` and `allocationRequestedAt`
   `null`, although `vatAtRisk()` still lists such a page (the pay run gives it `included_in` alone).
   `invoices.holding` answers its id with an entry whose `holding` and `lastDecision` are `null`: an absent
-  entry still means a foreign id. On `invoices.detail`, `payment` says held with `['included_in']`,
-  **`payment.includedIn`** is the carrier's invoice id (from the pay run's own `included_in` hold; `null`
-  for every other invoice), and `allocation.missing` is `false`. The places partition the rows that carry
-  money, and Σ of the places equals the list's own `totals.totalInclVatAgorot`. `stateLook('included')` is
-  a quiet word with no colour. **In the web modules no view holds such a row, the whole month included,
+  entry still means a foreign id. On `invoices.detail`, `payment` says held with `['included_in']` and
+  `allocation.missing` is `false`. **`invoices.detail.includedIn`** names the carrier:
+  `{ invoiceId, number } | null`, at the top level of the detail and not inside `payment`, `null` without
+  `money.view`. It is the stored `paidWith` when that id is an invoice of the same restaurant, whatever
+  the carrier's own state; `number` is the carrier's number as read, or `null`. So it is set for a page
+  in a chain too (its carrier is itself included), whose `payment.reasons` read `page_question`, as the
+  pay run's do. `Payment.includedIn`, shipped at `6358b300`, no longer exists (`14d5bfa3`). The places
+  partition the rows that carry money, and Σ of the places equals the list's own
+  `totals.totalInclVatAgorot`. `stateLook('included')` is a quiet word with no colour. **In the web modules no view holds such a row, the whole month included,
   and `walk` never stops on one** (`apps/web/lib/invoices/places.ts`, S4): the list draws it nowhere, as
   `main`'s list does.
-- **A page open in the inbox** (pull request 190): **`holding.pageQuestion: boolean`**, wherever a
-  `holding` is returned, from the `openPageQuestionSql` the pay run and the queue use. While it is true the
-  server refuses approve and reject on the invoice's gaps (`routers/approvals.ts:155-163`, `:811` at
-  `12464f82`). `canAct` and `decideGapId` keep their meaning, the role rule, and `firstToDecide` of
-  `apps/web/lib/invoices/places.ts` skips such an invoice. On `invoices.detail`, `payment.reasons` then
-  starts with `page_question`, and `payment.status` reads `reading` for a page that is being read again.
+- **A page open in the inbox** (pull request 190): **`pageQuestionOpen: boolean`**, beside `holding` and
+  not inside it: on every `invoices.list` row, on every `invoices.holding` entry and on `invoices.detail`
+  (`boolean | null` there, `null` without `money.view`), from the `openPageQuestionSql` the pay run and
+  the queue use. While it is true the server refuses approve and reject on the invoice's gaps
+  (`routers/approvals.ts:155-163`, `:811` at `12464f82`). `canAct` and `decideGapId` keep their meaning,
+  the role rule, and `firstToDecide` of `apps/web/lib/invoices/places.ts` skips such a row (it reads the
+  row's `pageQuestionOpen`). On `invoices.detail`, `payment.reasons` then starts with `page_question`,
+  and `payment.status` reads `reading` for a page that is being read again. `Holding.pageQuestion`,
+  shipped at `6358b300`, no longer exists (`14d5bfa3`); the queue row's and the decided row's
+  `pageQuestion` are `main`'s and keep their name.
 - **`holding`**, the same object wherever it is returned: the role, `mine`, `canAct`, `since`, the leading
   gap's id, `decideGapId`, the worst open severity, the count and ₪ of the open gaps by VAT basis, the
   reason, the pass-on.
@@ -729,14 +754,15 @@ their VAT basis kept apart.
   (`routers/invoices.ts:134`, `:151`, `:282`). A screen prints no remainder when `payBy` is `null`.
 - `invoices.detail`: `holding`, `queueOpenCount`, `payment` (`status`: held, payable, paid or being read;
   `reasons`, which are the pay run's own kinds in its own order, ten since 06.12.2026: `included_in` alone,
-  otherwise `page_question` first; `onlyOpenGap`, whether an open gap is the only thing holding it;
-  `includedIn`, the carrier's id of an included invoice), `allocation` (required, the number, valid,
-  missing, the VAT at risk), `payBy`, the order's sent date, and per finding its routing, its rule and
+  otherwise `page_question` first; `onlyOpenGap`, whether an open gap is the only thing holding it),
+  `allocation` (required, the number, valid, missing, the VAT at risk), `payBy`, the order's sent date,
+  `includedIn` and `pageQuestionOpen` (both above), and per finding its routing, its rule and
   since when for an undecided gap, and the result, when, the role, in whose place and the reason for a
   decided one.
 - New `invoices.holding({ invoiceIds })` (at most 200 ids a call; the pay run, whose list has no upper
-  bound, asks in chunks): per id that is the caller's `{ holding, lastDecision, consolidated, timeZone }`;
-  a foreign id is simply absent.
+  bound, asks in chunks): per id that is the caller's
+  `{ invoiceId, holding, lastDecision, consolidated, timeZone, pageQuestionOpen }`; a foreign id is simply
+  absent.
 - New `invoices.history({ invoiceId })`; a foreign id is NOT_FOUND.
 - `approvals.myQueue` rows gain `reason` and `passedOn`, and the additions `routing` (the role the row
   reads as), `since` (its pass-on, else its creation) and `claimBasis` (the VAT basis of `claimAgorot`).
@@ -891,8 +917,15 @@ nothing writes for a real restaurant.
   `approvals.myQueue({ scope: 'all' })` name the same role, the same day count and the same rule.
   `queueOpenCount` equals the number of rows the desk shows for the invoice; the ₪0 twin never counts (today
   `invoices.detail.openCount` counts it, `routers/invoices.ts:480`).
-- For an invoice whose undecided gaps all have one routing and none was passed on, the role and the days equal
-  the pay run's own (`routers/payRun.ts:461-469`). They differ otherwise, and that is expected: `payRun.list`
+- For an invoice whose undecided gaps all have one routing and none was passed on, the role equals the pay
+  run's own (`routers/payRun.ts:461-469`), and so do the days, except in two cases, where the holding's
+  rule wins ("The contract": the leading gap is blocking first, then the oldest, and the days count from
+  it): a newer blocking gap beside an older warning of the same role (the holding counts from the
+  blocking gap, the pay run from the oldest finding), and an older ₪0 gap beside a newer priced warning
+  (the pay run's `open_since` leaves out a finding whose amount is 0: `routers/payRun.ts:311-317` at
+  `12464f82`). This is the lead's decision of 06.12.2026 on a contradiction `INV-00` found; every screen
+  of the batch prints the holding's days, the pay run screen included. With several routings or a pass-on
+  the two differ as well, and that is expected: `payRun.list`
   takes the role of the oldest open finding and counts the days from the gap's creation
   (`routers/payRun.ts:273-288`, `:733`). `allocationMissing` is true exactly where the pay run holds the
   invoice for a missing number (`routers/payRun.ts:471-473`). `payment` says "held" exactly where
@@ -952,17 +985,20 @@ On a phone: one column, a window onto the document, the whole screen one tap awa
 decision is written from this screen in this package.
 
 **Upstream and base.** Wave 1. Starts from `main`; merges `claude/inv-00-server-reads`. Pull request base
-`main`. Branch `claude/inv-01-invoice-screen`. Until pull request 345 merged on 06.12.2026 the package was
-stacked on `claude/ds3-01-components`; the clean finish is on `main` now, and nothing is merged from that
-branch any more. Its pull request shows `INV-00`'s files and its own until pull request 397 merges (S10).
+`claude/inv-00-server-reads`: the pull request is stacked on `INV-00`'s (397), and its base becomes `main`
+when 397 merges. Branch `claude/inv-01-invoice-screen`. Until pull request 345 merged on 06.12.2026 the
+package was stacked on `claude/ds3-01-components`; the clean finish is on `main` now, and nothing is
+merged from that branch any more. Its pull request shows its own files alone once `INV-00`'s branch holds
+the `main` it merged: run the third check of S10 before you open it and before you finish.
 The frame, the divider, the viewer, the dialog, the phone and the lines need nothing from `INV-00`; the
 "why" line, the payment block and the history do.
 
 The package was opened on 28.11.2026 on `INV-00`'s contract commit, stopped the same day and resumed on
-06.12.2026. Its branch then merged `main` (`c284adfc`, with the components) and `INV-00` with `main` in it,
-and pushed the gap card with `gap-actions.tsx` (`7d95023b`). What 06.12.2026 adds to that component is in
-S7 ("A gap whose invoice has a page open in the inbox"). You never create
-`apps/web/lib/i18n/messages/invoices/screen.ts` and never edit
+06.12.2026. That day it pushed the frame (`9e8f98c8`) and the gap card with `gap-actions.tsx`
+(`7d95023b`), and merged `main` (`c284adfc`, with the components) and `INV-00` with `main` in it. `main`
+then took the shell and the home (`a33d3074`): merge it, and measure the frame again (slice 2). What
+06.12.2026 adds to `gap-actions.tsx` is in S7 ("A gap whose invoice has a page open in the inbox"). You
+never create `apps/web/lib/i18n/messages/invoices/screen.ts` and never edit
 `apps/web/lib/i18n/messages/invoices/index.ts`.
 
 What you read from `INV-00`, by its slice. The contract commit gives you every name and type, with empty
@@ -1064,11 +1100,16 @@ The viewer's evidence comes from one of the three, and the pull request says whi
 2. The frame: the data at the start edge, the document at the end edge, the document 58 % by default, or
    its widest stop where the 448 px floor of the data pane is reached first; each pane scrolls on its own;
    one column under a 1024 px window; the skeleton in the new shape. The switch is the window's width, as
-   today (`cockpit.tsx:100`), not the content's: at a 1024 px window the content box is 712 px with the side
-   menu open (a 248 px menu, `apps/web/app/dashboard/nav.tsx:203`; 32 px gutters,
-   `apps/web/app/dashboard/layout.tsx:233`), so the document's pane sits at its 34 % stop and opens at the
-   reading size; at 1280 the box is 968 px and the floor stops the document at 500 px, just under 52 %
-   (`SPEC.md` §4.1).
+   today (`cockpit.tsx:100`), not the content's. Since pull request 349 (on `main`, 06.12.2026) the side
+   menu is a 64 px rail from 1024 to 1279 px and the 248 px panel from 1280 px unless the person chose the
+   rail (`apps/web/lib/nav/shell/shell.module.css:52-63`, `apps/web/app/globals.css:481-482`; 32 px
+   gutters, `apps/web/app/dashboard/layout.tsx:260`; all at `a33d3074`). So at a 1024 px window the
+   content box is 896 px and the document stops at 428 px, just under 48 %, the widest stop the 448 px
+   floor allows; at 1280 with the panel the box is 968 px and the floor stops the document at 500 px, just
+   under 52 %; at 1280 with the rail the box is 1,152 px and 58 % is reached (`SPEC.md` §4.1). The numbers
+   of 28.11.2026 (a 712 px box and the 34 % stop at 1024) were the old menu's, and the frame was pushed on
+   it (`9e8f98c8`): measure it again at 1024 and at 1280 on the merged base, with the rail and with the
+   panel.
 3. The divider: `role="separator"`, arrows, Home, End, Enter and a double press reset it; it stops where the
    data pane would go under 448 px; `aria-valuenow` and `aria-valuetext` stay true; the 32 px grip and the
    tooltip "גררו לשינוי רוחב המסמך".
@@ -1104,7 +1145,8 @@ The viewer's evidence comes from one of the three, and the pull request says whi
    An invoice in the state `included` (pull request 190) shows the state word "נכלל בחשבונית אחרת" in the
    calm look `stateLook` gives it, and under the header one link to its carrier, "לחשבונית שמשולמת" (your
    key in `screen.ts`; the pay run uses the same two words), to
-   `/dashboard/invoices/<id>`, where the id is `invoices.detail.payment.includedIn`. It is never a stop of
+   `/dashboard/invoices/<includedIn.invoiceId>`, from `invoices.detail.includedIn` (`INV-00`, "The
+   contract"; no link when it is `null`). It is never a stop of
    `[` and `]`: opened by a direct address with `from=register` it has no place line, no buttons and no
    keys (the walk answers no index for it).
 8. The gap card, reading part: one card per undecided gap of the queue's row set, the kind and the item, the
@@ -1157,7 +1199,7 @@ The viewer's evidence comes from one of the three, and the pull request says whi
     (`/dashboard/inbox/compare?invoice=<id>`). You place it: the first block of the data pane, above the gap
     card, at a desk; directly under the header, above the window onto the document, on a phone; the
     partial-load banner stays above the frame. While it shows, its button is the screen's one filled button
-    (S7 says what a gap's own action becomes). If the note's read and `holding.pageQuestion` of `invoices.detail`
+    (S7 says what a gap's own action becomes). If the note's read and `invoices.detail.pageQuestionOpen`
     ever disagree on an invoice, say so in the pull request. `dock-price-notes.tsx` now reads the server's
     `aboveUsual` (pull request 363): still mounted, never edited. One string of
     the correction is reworded: "חשבונית ריכוז" in `correction.linesLocked.consolidated` (`he.ts:45`) is a
@@ -1178,15 +1220,15 @@ draws the pair and writes "חויבו 3 ק״ג יותר": each screen keeps its 
 **Acceptance.** As owner, manager and bookkeeper on the demo restaurant, at 1440, 1280 and 1024 px and at
 390 px, in Hebrew and one more language.
 1. Two panes in a frame as tall as the window, the document 58 % by default, or its widest stop where the
-   448 px floor is reached first: with the side menu open that is so at 1280 (just under 52 %) and at 1024
-   (34 %),
-   and 58 % is reached at 1440 (`SPEC.md` §4.1). A spec asserts the floor and the stop it gives, never
+   448 px floor is reached first: that is so at 1024 (428 px, just under 48 %, beside the rail) and at
+   1280 with the panel open (500 px, just under 52 %); 58 % is reached at 1280 with the rail and at 1440
+   (`SPEC.md` §4.1). A spec asserts the floor and the stop it gives, never
    `aria-valuenow` 58 at 1280. The divider drags, moves with
    the arrows, goes to its ends with Home and End, resets with Enter and with a double press, never lets the
    data pane go under 448 px, reports `aria-valuenow`, and keeps the same place of the document in the middle.
-   Under a 1024 px window the screen is one column; at 1024 and at 1280, with the side menu open, it is two
-   panes (the switch is the window's width, slice 2). The width survives `[` and `]` and is forgotten on a
-   reload.
+   Under a 1024 px window the screen is one column; at 1024 and at 1280, with the rail or with the panel,
+   it is two panes (the switch is the window's width, slice 2). The width survives `[` and `]` and is
+   forgotten on a reload.
 2. The viewer, for a JPEG, a PNG and a WebP: fit to width, 50 to 400 %, quarter turns that re-fit, a mouse
    drag, two-finger and Ctrl + wheel sizing, the keys `+ - 0 R` with the focus anywhere in the viewer and in
    the whole-screen dialog, "פתחו את המקור" present, the kind of file in the toolbar. A PDF is in the
@@ -1222,8 +1264,10 @@ draws the pair and writes "חויבו 3 ק״ג יותר": each screen keeps its 
 12. From the list (`from=register`), `[` and `]` step between invoices of the place the person came from,
     not while typing, not while the dialog is open, not when single keys are switched off. From any other
     origin there is no stepping, as today. An old `view` value (`review`, `awaiting`, `noAllocation`…) still
-    resolves. That the side menu's own `[` yields on this page arrives with pull request 349 and is not
-    tested here: nothing outside the page binds `[` on `main` or on the components branch.
+    resolves. The side menu's own `[` yields on this page: the shell of pull request 349, on `main` since
+    06.12.2026, binds `[` to the menu's rail and leaves it alone on `/dashboard/invoices/…`
+    (`apps/web/lib/hotkeys.ts:113-115`, `:179-181` at `a33d3074`; the file is nobody's). Keep it so and
+    test it: one press of `[` steps to the previous invoice and does not move the side menu.
     An `included` invoice opened with `from=register` has no place line, no buttons and no keys (a unit
     case on a fixture: the demo has no such invoice).
 13. Everything kept still works with its test ids: the reading correction and its automatic re-match, the
@@ -1265,9 +1309,11 @@ draws the pair and writes "חויבו 3 ק״ג יותר": each screen keeps its 
 `pageQuestion` and the word `state.included` in `messages/invoices`, a bare-path branch in
 `apps/web/lib/supabase/server.ts`; where `multiPage` is on it makes an invoice's file a PDF of several
 pages: the frame shows them through the browser), 363 (`dock-price-notes.tsx` reads `aboveUsual`) and 389
-(the guard on the VAT note). Still open: 373 and 374 (`consolidated-panel.tsx`, reserved; 373 adds
-`review-button.tsx`), 349 (the shell already yields `[` on this route), 353 (the preferences store: read
-through `usePrefs()` and `singleKeysEnabled()`). Pull request 120 was closed on 05.12.2026, not merged.
+(the guard on the VAT note); and later that day 349 (the shell: the side menu is a rail from 1024 to
+1279 px, slice 2; it yields `[` on this route, acceptance 12) and 348 (the home). Still open: 373 and 374
+(`consolidated-panel.tsx`, reserved; 373 adds `review-button.tsx`). The settings screen of DS3-06 (pull
+request 353) is on `main` since 349 merged; the preferences store is read through `usePrefs()` and
+`singleKeysEnabled()`. Pull request 120 was closed on 05.12.2026, not merged.
 
 ## INV-02 · The invoices list
 
@@ -1276,16 +1322,18 @@ card per place with sums that add up to the month, search and a supplier filter,
 its gap is and why, a read-only summary. Decision 5 lands here. No decision is taken here.
 
 **Upstream and base.** Wave 2. Starts from `main`; merges `claude/inv-00-server-reads`. Pull request base
-`main`. Branch `claude/inv-02-invoices-list`. The clean finish is on `main` since 06.12.2026 (pull requests
-346 and 345), so nothing is merged from `claude/ds3-01-components` any more. Before your first merge and
-before you finish, run the two checks of S10 on `claude/inv-00-server-reads`; a conflict in a file that is
-not your own is not yours to resolve. Your pull request shows `INV-00`'s files and your own until pull
-request 397 merges.
+`claude/inv-00-server-reads`: your pull request is stacked on `INV-00`'s (397), and its base becomes `main`
+when 397 merges. Branch `claude/inv-02-invoices-list`. The clean finish is on `main` since 06.12.2026 (pull
+requests 346 and 345), so nothing is merged from `claude/ds3-01-components` any more. Before your first
+merge, before you open your pull request and before you finish, run the three checks of S10 on
+`claude/inv-00-server-reads`; a conflict in a file that is not your own is not yours to resolve. Your pull
+request shows your own files alone once `INV-00`'s branch holds the `main` you merged (the third check).
 
 `INV-00` has pushed the reads this package needs: `invoices.list` with `place`, `places[]`, `holding`,
 `lastDecision`, `allocationMissing` and `payBy` (its slice 5, `c79b0802`), and the words, the places and
 the state tone of `apps/web/lib/invoices/` (its slice 4, `1f9a76c4`); `list.ts` is in its contract commit.
-Since 06.12.2026 its branch holds `main` with the state `included` placed (`place` can be `null`). The lead
+Since 06.12.2026 its branch holds `main` with the state `included` placed (`place` can be `null`), and a
+row carries `pageQuestionOpen`. The lead
 opens the package after `INV-01` has resumed. Never compute a place, a sum or an order yourself.
 
 **The state `included`** (pull request 190, on `main` since 06.12.2026; `CHANGES.md`). `invoices.list`
@@ -1294,9 +1342,9 @@ returns such a row when no `tab` is asked, uncounted and unsummed, and `main`'s 
 `included` invoice in any view, "כל החודש" included**; no card, count line, foot, sentence, search result
 or supplier-filter entry counts it; the summary cannot open for it; your links never write
 `view=included`. Its `place` is `null`. The rule is enforced in `apps/web/lib/invoices/places.ts`
-(`INV-00`'s `inView` and `walk`): you draw the rows the module gives a view and add no filter of your own.
-At `INV-00`'s `6358b300` the module still returned such a row for the whole month, last, and `INV-00`
-changes that: if the module you merged still returns it, say so and merge again later. Kept in your files:
+(`INV-00`'s `inView` and `walk`, since `14d5bfa3`): you draw the rows the module gives a view and add no
+filter of your own. Check the module you merged before you build a view: if it still returns such a row
+for the whole month, your merge is older than `14d5bfa3`; say so and merge again. Kept in your files:
 the member `included` of `InvoiceStateKey` and its line of `STATE_TONE` (S5: `main`'s `cockpit.tsx:20`
 imports them), and the exclusion in `inTab` for as long as `inTab` lives. `visibleTotals` is never handed
 such a row, or its `count` leaves the row out; the case at
@@ -1365,8 +1413,11 @@ card, "הציגו את כל N") is built inside `(register)/` and listed under "
    resolves.
 3. The opening sentence and the one filled "להחלטה" (to the desk, S8), or the secondary "למסך האישורים", or
    nothing. The button's gap comes from `firstToDecide` of `apps/web/lib/invoices/places.ts`, which skips
-   an invoice with a page open in the inbox (`holding.pageQuestion`): the server would refuse that
-   decision. In the summary of such a row the secondary "להחלטה" becomes main's link "להחלטה על העמוד" to
+   an invoice with a page open in the inbox (it reads the row's `pageQuestionOpen`): the server would
+   refuse that decision. When it returns `null` although the month's `open` counts gaps at the viewer's
+   role (every gap the viewer may decide sits on an invoice with a page open), the sentence stays as
+   counted and the button is the secondary "למסך האישורים": a default (`SPEC.md` §8, point 24). In the
+   summary of such a row the secondary "להחלטה" becomes main's link "להחלטה על העמוד" to
    `/dashboard/inbox/compare?invoice=<id>`, printed from the frozen key `invoices:pageQuestion.cta`, never
    from a key of your own.
 4. The table: the column "אצל מי ולמה" from the shared words, the state as a dot and a word, the due date as
@@ -1447,8 +1498,10 @@ asserts the relations and never these literals. In the lab October is `?month=-1
 group `pageQuestion` just before `needsLines`, a textual neighbour of your seam, and one word in the frozen
 group `state`; "The state `included`" above has the rule) and 369 (some invoices move from "לבקשת זיכוי"
 to "תקינה"). The merged 341, 306 and 264 (an allocation number can be "already asked for": the card's line
-must not contradict it; the row's `allocationRequestedAt` says when). Still open: 348 (one line of
-`pilot-unread-invoices.spec.ts`), 373 and 374 (the consolidated panel's wording), 241, 252, 263, 362, 194
+must not contradict it; the row's `allocationRequestedAt` says when). 348, merged later on 06.12.2026,
+changed one line of the reserved `pilot-unread-invoices.spec.ts` (`:48` at `a33d3074`; what it reads on
+this screen is where it was). Still open: 373 and 374 (the consolidated panel's wording), 241, 252, 263,
+362, 194
 (old stacks of people that list the list's files from stale bases; 263 and 194 still carry the page this
 folder replaced: say so, do not fix).
 
@@ -1459,15 +1512,17 @@ with its sum, adding up to "בהשהיה"; one sentence that says how small the 
 one "להחלטה" per group; then what can be paid. No control records a payment.
 
 **Upstream and base.** Wave 2. Starts from `main`; merges `claude/inv-00-server-reads`. Pull request base
-`main`. Branch `claude/inv-03-pay-run`. The clean finish is on `main` since 06.12.2026 (pull requests 346
-and 345), so nothing is merged from `claude/ds3-01-components` any more. Before your first merge and before
-you finish, run the two checks of S10 on `claude/inv-00-server-reads`; a conflict in a file that is not
-your own is not yours to resolve. Your pull request shows `INV-00`'s files and your own until pull request
-397 merges.
+`claude/inv-00-server-reads`: your pull request is stacked on `INV-00`'s (397), and its base becomes `main`
+when 397 merges. Branch `claude/inv-03-pay-run`. The clean finish is on `main` since 06.12.2026 (pull
+requests 346 and 345), so nothing is merged from `claude/ds3-01-components` any more. Before your first
+merge, before you open your pull request and before you finish, run the three checks of S10 on
+`claude/inv-00-server-reads`; a conflict in a file that is not your own is not yours to resolve. Your pull
+request shows your own files alone once `INV-00`'s branch holds the `main` you merged (the third check).
 
 `INV-00` has pushed the reads this package needs: `invoices.holding` (its slice 5) and the words of
-`apps/web/lib/invoices/` (its slice 4), and since 06.12.2026 its branch holds `main` (a `holding` then
-carries `pageQuestion`). The lead opens the package after `INV-01` has resumed.
+`apps/web/lib/invoices/` (its slice 4), and since 06.12.2026 its branch holds `main` (an
+`invoices.holding` entry then carries `pageQuestionOpen`, beside `holding`). The lead opens the package
+after `INV-01` has resumed.
 
 **Reference.** `reference/reference.html#payrun` (mock-up 4, `id="inv-pay"`); `reference/src/inv-payrun.js`;
 `reference/PAGE-TEXT.he.md`, "ריצת תשלומים: למה כל חשבונית בהשהיה".
@@ -1494,13 +1549,15 @@ gap on a payable row. `payRun.list` also returns a role and days
 (`packages/api/src/routers/payRun.ts:441-442`, `:461-469`), but defines them differently from the batch's
 rule: the role of the oldest open finding (`:273-281`) and days from the gap's creation (`:283-288`, `:733`).
 Grouped and worded from those, the pay run would disagree with the list and the desk on an invoice with
-gaps at two roles and on every passed-on gap; do not use them.
+gaps at two roles and on every passed-on gap; do not use them. Every day count this screen prints is the
+holding's: the two can differ even for one routing with no pass-on (`KNOWN-ISSUES.md`, "The pay run").
 
 **Not yours.** `packages/api/**`, above all `routers/payRun.ts`: `payRun.list` stays as it is, and the shape
 of `payRun.month` is read by the home, the task list and the chain. `packages/api/src/vat/**`. The palette's
 wording "אישור ריצת תשלומים" (`apps/web/lib/components/palette/copy.ts:35`, DS3-02's): a request. Role and
 rule words come from `apps/web/lib/invoices/`; none are added to `messages/payRun`.
-`apps/web/e2e/W1-05.spec.ts:344-352` reads this screen: the home's "to pay" figure must appear as digits in
+`apps/web/e2e/W1-05.spec.ts:352-360` (at `a33d3074`) reads this screen: the home's "to pay" figure must
+appear as digits in
 the page's text. The assertion is not yours. Since 06.12.2026 the two figures agree on `main` (pull requests
 384 and 390): the home's row reads `payRun.month().totals.payableIls`, which holds an invoice with VAT at
 risk as this page does (`routers/payRun.ts:1019-1036` at `12464f82`), and it opens this page with `?m=0`;
@@ -1646,8 +1703,9 @@ step 5).
 `messages/payRun`), 369 (a row's open ₪ is the undecided ₪ only), 384 and 390 (the home's total; the branch
 strip follows `?m=` and streams in its own `Suspense`). Still open: 374 (the figure in "פער של ₪X" can move:
 print what the server returns), 380 (a person's proposal on `markPaid`: three of its files are yours, "Pull
-request 380" above; it still merges with `main` without a conflict), 353 (the personal density meets
-"dense rows for the bookkeeper"). 194, 263, 362, 241, 252 (old stacks; not a base).
+request 380" above; it still merges with `main` at `a33d3074` without a conflict). The settings screen
+of DS3-06 (pull request 353) is on `main` since 349 merged: its personal density meets "dense rows for
+the bookkeeper", so read the default through the store. 194, 263, 362, 241, 252 (old stacks; not a base).
 
 ## INV-04 · Approvals by role, and the decision a second screen can mount
 
@@ -1656,15 +1714,17 @@ reason; a role that may not decide reads the same evidence and one sentence; the
 waits for the manager and the screen says so (decision 3); the history and "כבר הוחלט" name roles (decision
 4); "הוחלט היום" keeps what was decided. And the decision itself becomes something the invoice screen mounts.
 
-**Upstream and base.** Wave 2. Starts from `main`; merges `claude/ds3-04-approvals-desk` and
-`claude/inv-00-server-reads`. Pull request base `claude/ds3-04-approvals-desk`. Branch
-`claude/inv-04-approvals-by-role`. DS3-04 (pull request 347, which targets `main` since 06.12.2026) was
+**Upstream and base.** Wave 2. Starts from `main`; merges `claude/inv-00-server-reads`. Pull request base
+`claude/inv-00-server-reads` (it becomes `main` when 397 merges): the desk, pull request 347, is on `main`
+since 06.12.2026 (S10). Branch `claude/inv-04-approvals-by-role`. DS3-04 (pull request 347, which targets `main` since 06.12.2026) was
 finished at `a6be4080`. `main` moved under it, and on 06.12.2026 the DS3-04 session merged `main` (through
-the components branch) and DS3-02's shell (pull request 349, still open) into the desk's branch and
-resolved its conflicts itself (`50130d59`; S10). So your base branch also carries the shell of 349: its
-files (`apps/web/lib/nav/**`, the dashboard layout, the palette) arrive with your first merge and are
-nobody's of this batch. The lead opened this package on 06.12.2026, after that push. Slice 0 confirms the
-merges; slice 1 needs nothing from `INV-00`; slice 2 needs the role words and the "with whom" strings,
+the components branch) into the desk's branch and resolved its conflicts itself (`50130d59`; S10), and
+merged `main` again once pull requests 349 (the shell) and 348 (the home) were on it (`f6e39ef6`, which
+holds `a33d3074`). The shell's files (`apps/web/lib/nav/**`, the dashboard layout, the palette) are on
+`main` and are nobody's of this batch. The lead opened this package on 06.12.2026, after the first of
+those pushes. The DS3-04 session keeps taking `main` into the desk's branch: when that branch moves you
+merge it again, and you resolve a conflict only in a file of your own boundary (S10). Slice 0 confirms
+the merges; slice 1 needs nothing from `INV-00`; slice 2 needs the role words and the "with whom" strings,
 which are in `INV-00`'s contract commit (its slice 0).
 
 What the later slices read from `INV-00`, by its slice. The contract commit gives you every name and type,
@@ -1706,8 +1766,10 @@ bookkeepers open the desk compact; VAT gaps are decided one by one, never in a b
   `apps/web/e2e/pilot/pilot-journey.spec.ts`: only the assertions that read the desk's head, groups or rows,
   each named in the pull request with why it keeps its meaning. In `pilot/pilot-journey.spec.ts` the desk's
   block starts at `:530` (`approvals-others` at `:545`); the lines above it (`:504-528`) read the invoice
-  screen and are nobody's to change. In `W1-05.spec.ts` the lines `:344-352` (`:346-354` on your branch,
-  once the desk's branch is merged in) read the pay run and are nobody's to change either.
+  screen and are nobody's to change. In `W1-05.spec.ts` the lines `:352-360` at `a33d3074` (`:354-362` on
+  the desk's branch at `f6e39ef6`) read the pay run and are nobody's to change either. Pull requests 349
+  and 348 changed three of these specs on 06.12.2026 (`W1-04.spec.ts` +10 −5, `W1-05.spec.ts` +66 −58,
+  `demo-path.spec.ts` +11 −5): read them as they are on your merged branch.
 - The rows `approvals` and `manager-approvals` in `apps/web/lib/copy/screens.ts` (`:63`, `:58`) and the rows
   `approvals-owner-desk` and `approvals-manager-phone` in `apps/web/e2e/ia/screens.ts`: lower, never raise.
   Stale `approvals:*` lines deleted from `apps/web/lib/copy/budget.allow.ts` (`:124-133`).
@@ -1726,7 +1788,7 @@ the area read them (21 on `main` at `de5cfcf7`, test files aside), among them th
 `packages/api/src/__tests__/approvals-queue-fields.test.ts` (DS3-04's test of the `myQueue` fields): you are the
 first to run it against `INV-00`'s router, and neither of you may edit it. If `INV-00`'s fields turn it red
 on your branch, that is a request to `INV-00`.
-It is unchanged on the desk's branch after its merge of `main` (`50130d59`).
+It is unchanged on the desk's branch after its merges of `main` (`50130d59`, `f6e39ef6`).
 
 No `loading.tsx`, `layout.tsx` or `template.tsx` directly under `apps/web/app/dashboard/approvals/`: Next.js
 applies them to `approvals/pay-run` too, which is `INV-03`'s route. `approvals/loading.tsx` was removed on
@@ -1735,13 +1797,12 @@ purpose (`apps/web/app/dashboard/approvals/pay-run/page.tsx:277-278`), and
 does (`approvals/skeleton.tsx`).
 
 **Slices, in build order.**
-0. **The base: confirm it, resolve nothing.** Your branch starts from `main`. The DS3-04 session merged
-   `main` and DS3-02's shell into `claude/ds3-04-approvals-desk` and resolved `approvals/list.tsx` and
-   `routers/approvals.ts` itself (`50130d59`; S10). Before anything else:
-   `git fetch origin main claude/ds3-04-approvals-desk claude/inv-00-server-reads`; then
-   `git merge-tree --write-tree --name-only origin/main origin/claude/ds3-04-approvals-desk` and
-   `git merge-tree --write-tree --name-only origin/claude/inv-00-server-reads origin/claude/ds3-04-approvals-desk`
-   both exit 0. Merge the desk's branch, then `INV-00`'s, into yours. If a merge is not clean in a file
+0. **The base: confirm it, resolve nothing.** Your branch starts from `main`, which holds the desk (pull
+   request 347 merged on 06.12.2026, after the DS3-04 session had resolved `approvals/list.tsx` and
+   `routers/approvals.ts` itself; S10). Before anything else:
+   `git fetch origin main claude/inv-00-server-reads`; then
+   `git merge-tree --write-tree --name-only origin/main origin/claude/inv-00-server-reads`
+   exits 0. Merge `INV-00`'s branch into yours (a branch that merged the desk's branch before 347 merged keeps that merge). If a merge is not clean in a file
    that is not yours, stop and tell the lead: you resolve neither of the desk's two files. Read what S10
    says the desk holds after its merge, and run the desk's suites on your merged branch, with the lab's
    environment loaded (`README.md`, step 6):
@@ -1864,14 +1925,15 @@ as DS3-04's spec does) and asserts relations, never these literals ("e2e specs")
     "שלמו כפי שחויב" is never the filled one; roles, never names, in the history and in "כבר הוחלט"; no
     engine, routing, data-structure or percentage-base change.
 
-**Open pull requests to watch.** 347 (the base: it targets `main` since 06.12.2026 and carries `main` and
-DS3-02's shell, S10). Merged and in `main`: 360 (the summary refresher), and on 06.12.2026 190, 369 and 359
+**Open pull requests to watch.** 347 (the base: it targets `main` since 06.12.2026 and holds `main` at
+`a33d3074`, S10). Merged and in `main`: 360 (the summary refresher), and on 06.12.2026 190, 369 and 359
 ("Kept" above says what the first two left on the desk; 359: the no-order rule counts its boundary, "₪5,000
 ומעלה", and the card says so if it lists that rule). The claimable ₪ behind the head's sums: read them from
 the server, never sum rows. Still open: 374 (an undecided gap is "to decide", never "אפשר לבקש"). 212
-(`vocab.test.ts:136` pins the decision words: do not rename `decision.*`). 348 (`W1-05.spec.ts`,
-`demo-path.spec.ts`). 349 (the shell, on your base already; `W1-04.spec.ts`, `demo-path.spec.ts`). 350
-(`demo-path.spec.ts`). `W3-01.spec.ts` (nobody's) now runs axe on the desk with the branch strip
+(`vocab.test.ts:136` pins the decision words: do not rename `decision.*`). 350 (`demo-path.spec.ts`).
+Merged on 06.12.2026 after this package opened, and on the desk's branch since `f6e39ef6`: 348
+(`W1-05.spec.ts`, `demo-path.spec.ts`) and 349 (the shell; `W1-04.spec.ts`, `demo-path.spec.ts`).
+`W3-01.spec.ts` (nobody's) runs axe on the desk with the branch strip since pull request 385
 (`:181-205` at `12464f82`).
 
 ## INV-05 · Deciding from the invoice screen
@@ -2110,19 +2172,23 @@ credential, or a branch or a spec that is not an `INV` session's.
 - **Any change to a routing rule, to who decides what, or to the base of the percentage.**
   `packages/api/src/approvals/engine.ts`.
 - **Check 3 of `INV-06`** (loading from real storage) and the reading of the library's licence.
-- **The merge of pull request 347** (the desk): the owner's; 346 and 345 merged on 06.12.2026. The DS3-04
-  session keeps the desk's branch merged with `main` (it did on 06.12.2026: S10). No `INV` session does,
-  and none resolves a conflict in a file that is not its own.
+- **The merge of pull request 347** (the desk): the owner's; 346, 345, 349 and 348 merged on 06.12.2026.
+  The DS3-04 session keeps the desk's branch merged with `main`, also after `INV-04` has pushed (it did
+  twice on 06.12.2026: S10). No `INV` session does, and none resolves a conflict in a file that is not
+  its own.
 - **The retired role word in "החשבונית ממתינה לבדיקה של הבעלים או המנהל"** (`needsLines.heldTitleReadOnly`,
   S3): `apps/web/e2e/pilot-unread-invoices.spec.ts:117` pins the sentence and no package may edit that spec.
   The string and the spec change together, outside the batch.
 - **The sentence about the percentage's base on the settings screen** (decided 28.11.2026). The folder is
-  DS3-06's (pull request 353, a draft that conflicts with current `main`), not an `INV` session's. The lead
-  posts the request on 353 when `INV-02` and `INV-03` open, with the card's own sentence: "הסכומים לפני מע״מ,
-  והאחוז מסכום החשבונית כולל מע״מ." The settings screen prints it from the key `INV-04` adds in
-  `messages/approvals` and never writes it a second time: the copy guard fails the same text in two keys,
-  on whichever of the two lands second. If 353 merges without it, one follow-up pull request adds the
-  sentence, from that key. `INV-04`'s card states the base inside this area meanwhile.
+  DS3-06's, not an `INV` session's, and its screen is on `main` since pull request 349 merged on
+  06.12.2026 (the head read for 353, `04dcd181`, is inside `main`; whether 353 is still open was not read
+  again). The screen does not state the percentage's VAT basis: its two hints say "האחוז מסך החשבונית"
+  (`apps/web/lib/i18n/messages/settings/he.ts:196-197` at `a33d3074`). So the request on 353 is over, and
+  the follow-up pull request is the path: once `INV-04`'s key is on `main`, one pull request outside the
+  batch prints the card's own sentence, "הסכומים לפני מע״מ, והאחוז מסכום החשבונית כולל מע״מ.", on the
+  settings screen from that key, and never writes it a second time: the copy guard fails the same text
+  in two keys, on whichever of the two lands second. `INV-04`'s card states the base inside this area
+  meanwhile.
 
 **Settled on `main` since this plan was written.**
 - **The pay-run total on the home** (pull requests 384 and 390, merged on 06.12.2026). `computePayRunMonth`
@@ -2130,8 +2196,8 @@ credential, or a branch or a spec that is not an `INV` session's.
   at `12464f82`), the home's row reads the month's `payableIls` and opens the page with `?m=0`
   (`packages/api/src/tasks/sources/index.ts:149-178`), and `payrun-month-vat-hold.test.ts` pins the home,
   the menu badge and the chain strip to the page each opens. Nothing is left for this batch: `INV-03` keeps
-  the payable total printed, and `apps/web/e2e/W1-05.spec.ts:344-352` compares the two (the lead did not
-  run that spec).
+  the payable total printed, and `apps/web/e2e/W1-05.spec.ts:352-360` (at `a33d3074`) compares the two
+  (the lead did not run that spec).
 
 **Possible without an immutable file, and still left out.**
 - **The lines of an included page on its carrier.** On a carrier `invoices.detail` returns only the

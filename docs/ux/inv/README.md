@@ -62,7 +62,7 @@ All seven were approved on 28.11.2026 with the page's recommendation.
 | 6 | Does a warning at the manager keep holding the whole invoice? | **As today:** any open gap holds the invoice out of the pay run. | No change on the server. `INV-03` says it in words. |
 | 7 | Mark the gap's line on the supplier's document? | **In two steps.** Step one is in this batch; step two is **not**. | `INV-01`: the document beside the data, and the line "חפשו במסמך: {item}, מק״ט {sku}". Stored positions and a drawn mark on real documents are step two and are built by nobody here; they **need a human** (the reading service, its keys). |
 | small | After how many days is a gap old? | **No colour for an old gap.** | The oldest is sorted first and its days are written. Nobody adds a colour. |
-| small | The base of the percentage in the rules | **Unchanged**, and stated on the settings screen. | `INV-04` states the base in the card "מי מחליט על מה". The sentence on the settings screen itself is in no package's boundary: the folder is DS3-06's (pull request 353), and the lead sends the request ("Needs a human change", below). A change of the base **needs a human change** (the approvals engine). |
+| small | The base of the percentage in the rules | **Unchanged**, and stated on the settings screen. | `INV-04` states the base in the card "מי מחליט על מה". The sentence on the settings screen itself is in no package's boundary: the folder is DS3-06's, whose screen is on `main` since pull request 349 merged on 06.12.2026, and one follow-up pull request adds the sentence there ("Needs a human change", below). A change of the base **needs a human change** (the approvals engine). |
 | kept | Three things two reviewers questioned | **Kept.** | The button "בקשת זיכוי · ₪amount"; the solid pill "חוסם תשלום"; the tinted row of the gap's line. |
 
 Where the owner has not spoken and a screen needs an answer, `SPEC.md` §8 gives the default each package
@@ -87,15 +87,17 @@ package that meets one writes the need into its pull request and leaves that sli
   check against a real reading, which needs keys only a person enters.
 - For the optional `INV-06`: reading the licence of the PDF library, and checking that it loads a file from the
   real storage.
-- The merge of the desk: pull request 347 waits for the owner (346, the tokens, and 345, the components,
-  merged on 06.12.2026). The DS3-04 session keeps the desk's branch merged with `main`, and resolved its
-  conflicts there on 06.12.2026. No `INV` session pushes to that branch or resolves a conflict in a file
-  that is not its own; `INV-04` confirms the desk's merge as its slice 0 (`WORKPLAN.md`, S10).
+- The merge of the desk: pull request 347 waits for the owner (346, the tokens, 345, the components, 349,
+  the shell, and 348, the home, merged on 06.12.2026). The DS3-04 session keeps the desk's branch merged
+  with `main`, also after `INV-04` has pushed, and resolved its conflicts there on 06.12.2026. No `INV`
+  session pushes to that branch or resolves a conflict in a file that is not its own; `INV-04` confirms
+  the desk's merge as its slice 0 (`WORKPLAN.md`, S10).
 - The sentence about the percentage's base on the settings screen (decided 28.11.2026). The folder is
-  DS3-06's (pull request 353). The lead posts the request on 353 when `INV-02` and `INV-03` open, with the
-  card's own sentence, "הסכומים לפני מע״מ, והאחוז מסכום החשבונית כולל מע״מ.", printed from the key `INV-04`
+  DS3-06's, and its screen is on `main` since pull request 349 merged on 06.12.2026, without the sentence.
+  So one follow-up pull request, outside the batch and after `INV-04`'s key is on `main`, adds the card's
+  own sentence, "הסכומים לפני מע״מ, והאחוז מסכום החשבונית כולל מע״מ.", printed from the key `INV-04`
   adds in `messages/approvals` and never written a second time: the copy guard fails the same text in two
-  keys. If 353 merges without it, one follow-up pull request adds the sentence, from that key.
+  keys.
 - `main`'s own read of the VAT at risk still lists a page that is included in another invoice
   (`packages/api/src/vat/`, reserved for every package), so the home's missing-allocation task can count
   one. No package mends it; `INV-00` keeps its own `allocationMissing` false for such an invoice
@@ -201,8 +203,8 @@ The owner's rules that the proposal was reviewed against, stated once:
 2. **Map before you change.** The proposal was drawn against `main` at `9dc0b934`, and the code maps behind
    this folder were read at `83bda7d7`. This folder describes `main` at `de5cfcf7`, which is `main` on
    28.11.2026: every file and line it cites was read there, except the sentences corrected on 06.12.2026,
-   which cite "at `12464f82`" (`CHANGES.md` lists the files whose lines moved since). `main` keeps moving,
-   so start from `main` as it is on your day. List what exists on your screen, what differs and what is
+   which cite "at `12464f82`" or "at `a33d3074`" (`CHANGES.md` lists the files whose lines moved since).
+   `main` keeps moving, so start from `main` as it is on your day. List what exists on your screen, what differs and what is
    missing, and build only the
    difference. Reuse and extend the shared components; do not create a parallel set. Keep every test id
    that another spec reads.
@@ -294,27 +296,30 @@ The owner's rules that the proposal was reviewed against, stated once:
 ### Upstream and bases
 
 The clean finish is on `main` since 06.12.2026: DS3-00's tokens (pull request 346) and DS3-01's shared
-components (345) merged that day. So the three screen packages start from `main`, merge only `INV-00`'s
-branch and open their pull request against `main`. DS3-04 (the approvals desk, pull request 347) is not on
-`main`: its branch holds `main` since 06.12.2026 (`50130d59`), and `INV-04` is stacked on it.
+components (345) merged that day, and after them DS3-02's shell (349) and DS3-03's home (348). So the
+three screen packages start from `main` and merge only `INV-00`'s branch; their pull requests are stacked
+on `INV-00`'s (397), and their base becomes `main` when 397 merges. DS3-04 (the approvals desk, pull
+request 347) is not on `main`: its branch holds `main` since 06.12.2026 (`f6e39ef6` holds `a33d3074`), and
+`INV-04` is stacked on it.
 
 | Package | What | Wave | Merges in first | Pull request base | Branch |
 | --- | --- | --- | --- | --- | --- |
 | `INV-00` | The server reads, and the words every screen shares | 1 | nothing | `main` | `claude/inv-00-server-reads` |
-| `INV-01` | The invoice screen (reads only) | 1 | `claude/inv-00-server-reads` | `main` | `claude/inv-01-invoice-screen` |
-| `INV-02` | The invoices list | 2 | `claude/inv-00-server-reads` | `main` | `claude/inv-02-invoices-list` |
-| `INV-03` | The pay run | 2 | `claude/inv-00-server-reads` | `main` | `claude/inv-03-pay-run` |
-| `INV-04` | Approvals by role, and the decision a second screen can mount | 2 | `claude/ds3-04-approvals-desk`, `claude/inv-00-server-reads` | `claude/ds3-04-approvals-desk` | `claude/inv-04-approvals-by-role` |
+| `INV-01` | The invoice screen (reads only) | 1 | `claude/inv-00-server-reads` | `claude/inv-00-server-reads` | `claude/inv-01-invoice-screen` |
+| `INV-02` | The invoices list | 2 | `claude/inv-00-server-reads` | `claude/inv-00-server-reads` | `claude/inv-02-invoices-list` |
+| `INV-03` | The pay run | 2 | `claude/inv-00-server-reads` | `claude/inv-00-server-reads` | `claude/inv-03-pay-run` |
+| `INV-04` | Approvals by role, and the decision a second screen can mount | 2 | `claude/inv-00-server-reads` | `claude/inv-00-server-reads` | `claude/inv-04-approvals-by-role` |
 | `INV-05` | Deciding from the invoice screen | 3 | `claude/inv-04-approvals-by-role`, `claude/inv-01-invoice-screen` | `claude/inv-04-approvals-by-role` | `claude/inv-05-decide-on-invoice` |
 | `INV-06` | Optional, not opened unless the owner asks: a PDF in the same viewer | 3 | `claude/inv-01-invoice-screen` | `claude/inv-01-invoice-screen` | `claude/inv-06-pdf-viewer` |
 
 - Every session starts from current `main` with its own branch, then `git fetch origin <branch>` and merges
-  its upstream branches itself. The pull request's base is `main` for `INV-00`, `INV-01`, `INV-02` and
-  `INV-03`, and the first branch it merged in for `INV-04`, `INV-05` and `INV-06` (a stacked pull request,
-  as the DS3 batch did). Every branch takes `main` in through its own session: no `INV` session pushes to
-  a branch that is not its own or resolves a conflict in a file that is not its own. `WORKPLAN.md`, S10, has
-  the checks a session runs on an upstream branch before it merges it. Until `INV-00`'s pull request (397)
-  merges, the diff of a screen package's pull request shows `INV-00`'s files and its own.
+  its upstream branches itself. The pull request's base is the first branch it merged in (`main` for
+  `INV-00`): a stacked pull request, as the DS3 batch did. So `INV-01`, `INV-02` and `INV-03` are stacked
+  on `INV-00`'s pull request (397), and their base becomes `main` when 397 merges. Every branch takes
+  `main` in through its own session: no `INV` session pushes to a branch that is not its own or resolves a
+  conflict in a file that is not its own. `WORKPLAN.md`, S10, has the checks a session runs on an upstream
+  branch before it merges it. A screen package's pull request shows its own files alone once `INV-00`'s
+  branch holds the `main` the package merged; the third check of S10 says what to do while it does not.
 - The order of opening. `INV-00` opened first, alone, on 28.11.2026 and pushed its contract first (its
   slice 0: the three new procedures and the new fields registered with their final types and empty answers,
   the types module, the signatures of the words, places and state modules, the empty message sub-files and
@@ -403,12 +408,7 @@ To check that the partition still holds on your checkout:
 node ../inv-handoff/docs/ux/inv/check-partition.cjs "$PWD"
 ```
 
-That checks the plan against a tree, whatever you changed. **Since 06.12.2026 it prints three known lines
-and exits 1:** `FAIL [base] INV-0N: the base is main, and the first branch it merges in is
-claude/inv-00-server-reads`, for `INV-01`, `INV-02` and `INV-03`. `packages.json` is right (their pull
-requests go to `main` since pull request 345 merged); the script, which was not edited, still holds the
-rule of 28.11.2026. Those three lines are not a fault of your checkout; any other `FAIL` line is. Before you
-open the pull request, check your own
+That checks the plan against a tree, whatever you changed. Before you open the pull request, check your own
 commits as well (fetch `origin/main` and your upstream branches first):
 
 ```bash

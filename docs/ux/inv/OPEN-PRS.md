@@ -1,14 +1,16 @@
 # INV · open pull requests inside each boundary
 
-As of 06.12.2026, about 11:00 UTC, with `main` at `c284adfc`. Three readings stand behind this file, matched
+As of 06.12.2026, about 11:45 UTC, with `main` at `a33d3074`. Three readings stand behind this file, matched
 against the write boundaries, the reserved lists and the named seams of `WORKPLAN.md` (`packages.json`):
 
 - **The list of open pull requests** of the repository at 09:45 UTC (the GitHub REST API), and what the
-  owner merged after it: 394, 344, 346, 345 and 395. `INV-00` opened draft 397 at about 10:50 UTC.
+  owner merged after it: 394, 344, 346, 345 and 395, and then 349 and 348 (read from `main`'s own history;
+  the list on GitHub was not read again). `INV-00` opened draft 397 at about 10:50 UTC.
 - **The branches themselves, with git.** For every pull request whose branch was already fetched in the
   lead's checkout, its files were listed from the commit where it left its base
-  (`git diff --numstat $(git merge-base <base> <head>) <head>`) and its merge with `main` was tried
-  (`git merge-tree --write-tree --name-only c284adfc <head>`). The head and its date stand beside each.
+  (`git diff --numstat $(git merge-base <base> <head>) <head>`) and its merge with `main` was tried, at
+  `c284adfc` and again at `a33d3074` once 349 and 348 were merged
+  (`git merge-tree --write-tree --name-only a33d3074 <head>`). The head and its date stand beside each.
   Nothing was fetched for this file: a head can be older than the pull request is today.
 - **"Not re-read"** marks a pull request whose branch was not among the fetched refs. What is said of it is
   the reading of 28.11.2026 (the changed-file lists of that morning), carried over.
@@ -22,11 +24,15 @@ gh api "repos/{owner}/{repo}/pulls/<number>/files" --paginate --jq '.[] | "\(.st
 
 ## Merged since 28.11.2026, and what each left inside a boundary
 
-All on 06.12.2026. A session that starts from current `main` has them; `CHANGES.md` says what each package
+All on 06.12.2026, except 385, 383 and 386, which merged on 28.11.2026 after this folder's pin. A session
+that starts from current `main` has them; `CHANGES.md` says what each package
 does about them. Line counts are each merge against its first parent.
 
 | # | What it is | What it left inside a boundary, a reserved list or a seam |
 | --- | --- | --- |
+| 385 | The branch strip's active row (a contrast fix) | Nobody's: `apps/web/e2e/W3-01.spec.ts` (+49 −1: the test that runs axe on the desk and on the pay run with the branch strip). |
+| 383 | A lazy tenant guard at start-up | `INV-06`, seams: one dependency line in `apps/web/package.json`, and `pnpm-lock.yaml` (+3). |
+| 386 | The outbox honours a notice's expiry | Nothing. |
 | 258 | The server-side ₪ strip for receiver and chef | Nothing. (`routers/catalog.ts`, `orders.ts`, `recovery.ts`.) |
 | 363 | No % for the receiver on dock prices | `INV-01`, reserved: `[invoiceId]/dock-price-notes.tsx` (+2 −1) now reads the server's `aboveUsual`. |
 | 370 | The chef gets no invoice image link in pending invoices | Nothing. |
@@ -45,19 +51,23 @@ does about them. Line counts are each merge against its first parent.
 | 346 | DS3-00, the tokens of the clean finish | Nothing inside a boundary. |
 | 345 | DS3-01, the shared components | `INV-02`, reserved: `apps/web/lib/components/table/**` (six files). The preferences store and the components are on `main`. |
 | 395 | Calmer typography outside the DS3 files (no weight above 600) | A class name, in place, in `[invoiceId]/cockpit.tsx` and `correction-client.tsx` (`INV-01`), `pay-run/page.tsx`, `selection.tsx` and `error.tsx` (`INV-03`), `lab/desk/**` and `lib/components/desk/Peek.tsx` (`INV-04`). |
+| 349 | DS3-02, the shell. It carried DS3-06's settings screen: the head read for 353 (`04dcd181`) is inside it | Nobody's, and cited in this folder: `apps/web/lib/hotkeys.ts` (+68 −15: `[` moves the side menu's rail and yields on `/dashboard/invoices/…`), `apps/web/app/dashboard/layout.tsx` (+119 −103), `apps/web/app/dashboard/nav.tsx` (13 lines now; the menu is the new `apps/web/lib/nav/shell/**`). The side menu is a 64 px rail from 1024 to 1279 px (`SPEC.md` §4.1). Reserved: `apps/web/lib/components/palette/**` (nine files; `INV-03`), `apps/web/app/dashboard/settings/**` (31 files, `form.tsx` and `rules-panel.tsx` deleted; `INV-04`), `packages/api/src/routers/settings.ts` (+390 −2; `INV-05`). Seams of `INV-04`: `apps/web/e2e/W1-04.spec.ts` (+10 −5), `demo-path.spec.ts` (+2 −1). |
+| 348 | DS3-03, the owner's home | Seams of `INV-04`: `apps/web/e2e/W1-05.spec.ts` (+66 −58), `demo-path.spec.ts` (+9 −4). Reserved for `INV-02`: `apps/web/e2e/pilot-unread-invoices.spec.ts` (+1 −1, line 48). New and nobody's: `apps/web/test/stripTags.ts`. |
 
 Merged before 28.11.2026 and named in this folder: 371, 306, 264, 360, 355, 367, 341, 364 and 381.
 Closed without a merge on 05.12.2026: **120** (the consolidated pool and the note parser).
 
 ## The bases of this batch
 
-- **`main`** holds the clean finish (346, 345). `INV-01`, `INV-02` and `INV-03` start from it and merge only
-  `claude/inv-00-server-reads`.
-- **397**: `INV-00`'s own draft, base `main` (head `6358b300` at 10:45 UTC, with `main` of 06.12.2026 merged
-  in). Every screen package's pull request shows its files until it merges.
-- **347**: DS3-04, the approvals desk; it targets `main` since 06.12.2026. Head `50130d59`, which holds `main`
-  and DS3-02's shell (349); it merges with `main` and with `claude/inv-00-server-reads` without a conflict.
-  It is `INV-04`'s base.
+- **`main`** holds the clean finish (346, 345), the shell (349) and the home (348). `INV-01`, `INV-02` and
+  `INV-03` start from it and merge only `claude/inv-00-server-reads`.
+- **397**: `INV-00`'s own draft, base `main`. Head `14d5bfa3` (11:01 UTC), which holds `main` up to
+  `12464f82` and merges with `a33d3074` without a conflict. It is the base of `INV-01`, `INV-02` and
+  `INV-03`: their pull requests are stacked on it, and each shows every commit of `main` that this branch
+  lacks (`WORKPLAN.md`, S10, the third check). When it merges, their base becomes `main`.
+- **347**: DS3-04, the approvals desk; it targets `main` since 06.12.2026. Head `f6e39ef6`, which holds
+  `main` at `a33d3074`; it merges with `claude/inv-00-server-reads` without a conflict. It is `INV-04`'s
+  base, and the DS3-04 session keeps taking `main` into it.
 
 ## The open pull requests named below
 
@@ -72,19 +82,19 @@ Closed without a merge on 05.12.2026: **120** (the consolidated pool and the not
 | 251 | `main` | `68626397` (11.11) | W2-08, the task spine. An old draft |
 | 263, 362 | old stacks | not re-read | People's proposals on the month close (H-07, H-07b) |
 | 299 | `main` | `deb3416f` (08.11) | A person's proposal on `cross-tenant.attack.test.ts` (immutable) |
-| 347 | `main` | `50130d59` (06.12) | DS3-04, the approvals desk. Draft; see "The bases" |
-| 348 | `main` | `a08639d2` (28.11) | DS3-03, the owner home. Draft; one conflict with `main` (`home/finance.tsx`) |
-| 349 | `main` | `6c071e8f` (06.12) | DS3-02, the shell. Draft; merges with `main` without a conflict; already on the desk's branch |
+| 347 | `main` | `f6e39ef6` (06.12) | DS3-04, the approvals desk. Draft; see "The bases" |
 | 350 | `main` | `8bb5e37e` (21.11) | DS3-05, the delivery check on a phone. Draft; merges with `main` without a conflict |
 | 351 | `main` | `3b17d1dd` (21.11) | DS3-07, the typeface. Draft |
-| 353 | `main` | `04dcd181` (21.11) | DS3-06, settings and the preferences store. Draft; seven conflicts with `main`, all in the settings area |
+| 353 | `main` | `04dcd181` (21.11) | DS3-06, settings and the preferences store. The head as read is inside `main` since 349 merged; whether the pull request is still open was not read again |
 | 373 | `main` | `cab9ecce` (21.11) | `feat(G-04 Q5)`: "נבדק" on consolidated review items. Draft; one conflict with `main` |
 | 374 | `main` | `a0315264` (21.11) | G-14 Q1: an undecided gap is "to decide", never "אפשר לבקש". Draft; needs the owner's sign-off; seven conflicts with `main` |
 | 380 | `main` | `4858d662` (28.11) | A person's proposal (W2-03 / G-15b): the owner's pay-approval gate in `payRun.markPaid`. Draft, 7 files; merges with `main` without a conflict |
 | 391 | `main` | not re-read | dependabot, 40 updates in one directory |
-| 397 | `main` | `6358b300` (06.12) | `INV-00`. Draft; see "The bases" |
+| 397 | `main` | `14d5bfa3` (06.12) | `INV-00`. Draft; see "The bases" |
 
-The pull requests 348 to 353 were stacked on `claude/ds3-01-components` and target `main` since 345 merged.
+The pull requests 350, 351 and 353 were stacked on `claude/ds3-01-components` and target `main` since 345
+merged. 349 and 348, which were stacked there too, merged on 06.12.2026 and are in the table of merged pull
+requests above.
 
 **The old stacks (194, 241, 252, 263, 362).** Their bases are older than the screens of this area, so their
 lists show whole folders as "added" although the files are on `main`. They are people's pull requests and are
@@ -131,9 +141,10 @@ Reserved files inside your folders, changed by others (never edit them):
 - `[invoiceId]/review-button.tsx`: **373** adds it (+57).
 
 No file in common, and it changes what you build:
-- **349** (the shell): `apps/web/lib/hotkeys.ts` already yields `[` on this route. **353** (the settings
-  screen): the preferences store itself is on `main` since 345; read it through `usePrefs()` and
-  `singleKeysEnabled()`.
+- The merged **349** (the shell): `apps/web/lib/hotkeys.ts` yields `[` on this route, and the side menu is
+  a 64 px rail from 1024 to 1279 px, which changes the frame's numbers (`SPEC.md` §4.1). The preferences
+  store is on `main` since 345, and the settings screen (**353**'s) since 349; read the store through
+  `usePrefs()` and `singleKeysEnabled()`.
 - **397** (`INV-00`): the names you read. Merge it before each slice that reads a new one.
 
 ## INV-02
@@ -149,8 +160,8 @@ On a seam file:
   `apps/web/e2e/W2-02.spec.ts`, `apps/web/e2e/ia/screens.ts` and `budget.allow.ts`.
 
 Reserved files of yours, changed by others:
-- `apps/web/e2e/pilot-unread-invoices.spec.ts`: **348** changes one line of it (+1 −1). Your screen keeps
-  what the spec reads.
+- `apps/web/e2e/pilot-unread-invoices.spec.ts`: the merged **348** changed one line of it (+1 −1, line
+  48). Your screen keeps what the spec reads.
 - `apps/web/lib/components/desk/**`: **347** (ten files; the desk's own).
 
 No file in common, and it changes what you build:
@@ -158,7 +169,7 @@ No file in common, and it changes what you build:
   with what is on `main` when you ship.
 - The merged **341**, **306** and **264**: an allocation number can be "already asked for". The card's line
   "צריך לבקש מהספק" must not contradict it.
-- **397** (`INV-00`): `place` can be `null`, and `holding` carries `pageQuestion`.
+- **397** (`INV-00`): `place` can be `null`, and a row carries `pageQuestionOpen`.
 
 ## INV-03
 
@@ -166,8 +177,8 @@ In the boundary:
 - **380** (a person's proposal: the owner's pay-approval gate in `payRun.markPaid`; 7 files, three of them
   yours): `apps/web/app/dashboard/approvals/pay-run/selection.tsx` (+9 −2: one import, and the function
   `errText` at `:100-101`), `apps/web/lib/i18n/messages/payRun/he.ts` and `en.ts` (+1 each: the key
-  `batch.ownerOnly`). Checked on 06.12.2026: it merges with `main` at `12464f82` and at `c284adfc` without a
-  conflict, and its three files apply unchanged (`main` changed two class names in `selection.tsx` and
+  `batch.ownerOnly`). Checked on 06.12.2026: it merges with `main` at `12464f82`, at `c284adfc` and at
+  `a33d3074` without a conflict, and its three files apply unchanged (`main` changed two class names in `selection.tsx` and
   added its eight message lines in other groups). Only a person merges it. What you do: read it before you
   start, and keep your own edits to those three files small and away from those hunks. No control of yours
   records a payment.
@@ -178,43 +189,46 @@ On a seam file:
 - **204**: `apps/web/lib/copy/screens.ts`, `apps/web/lib/copy/budget.allow.ts`. An old draft.
 
 The router you read and never edit (`packages/api/src/routers/payRun.ts`): **380** (+32 −1) and **374**
-(+3 −1; it conflicts with `main` as read). Reserved too: `apps/web/lib/components/palette/**`, which **349**
-changes (nine files).
+(+3 −1; it conflicts with `main` as read). Reserved too: `apps/web/lib/components/palette/**`, which the
+merged **349** changed (nine files).
 
 No file in common, and it changes what you build:
 - **374**: the figure in "פער של ₪X" can move again. Print what the server returns.
-- **353**: the personal density setting meets "dense rows for the bookkeeper". Read the default through the
-  store.
-- **348** (+66 −58) and **347** (+3 −1): `apps/web/e2e/W1-05.spec.ts`, which reads your screen at `:344-352`
-  (the home's "to pay" figure must appear in the page's text). The file is `INV-04`'s seam, for the desk's
+- The personal density setting (**353**'s, on `main` since 349 merged) meets "dense rows for the
+  bookkeeper". Read the default through the store.
+- The merged **348** (+66 −58) and **347** (+3 −1): `apps/web/e2e/W1-05.spec.ts`, which reads your screen
+  at `:352-360` on `main` and at `:354-362` on the desk's branch (the home's "to pay" figure must appear
+  in the page's text). The file is `INV-04`'s seam, for the desk's
   assertions only, and not yours to change.
 - `apps/web/e2e/W3-01.spec.ts` (on `main`, nobody's) runs axe on your page with the branch strip.
 
 ## INV-04
 
 In the boundary:
-- **347** (DS3-04, at `50130d59`): the whole desk. It is your base. Build on its head and edit nothing
-  through its branch. Since 06.12.2026 it holds `main`, `main`'s `claimed` label and page-question block,
-  and DS3-02's shell (`WORKPLAN.md`, S10).
+- **347** (DS3-04, at `f6e39ef6`): the whole desk. It is your base. Build on its head and edit nothing
+  through its branch. Since 06.12.2026 it holds `main` (at `a33d3074`, the shell and the home with it) and
+  `main`'s `claimed` label and page-question block (`WORKPLAN.md`, S10).
 - **194, 263, 241, 252, 362** (not re-read): `messages/approvals`, and in three of them files of the desk as
   it was before DS3-04. Old stacks.
 
 On a seam file (in each: only the assertions that read the desk's head, groups or rows are yours):
-- `apps/web/e2e/W1-05.spec.ts`: **348** (+66 −58), **347** (+3 −1). Expect a rebase here.
-- `apps/web/e2e/demo-path.spec.ts`: **350** (+34 −1), **348** (+9 −4), **347** (+3 −2), **349** (+2 −1).
-- `apps/web/e2e/W1-04.spec.ts`: **349** (+10 −5).
+- `apps/web/e2e/W1-05.spec.ts`: **347** (+3 −1), and the merged **348** (+66 −58).
+- `apps/web/e2e/demo-path.spec.ts`: **350** (+34 −1), **347** (+3 −2), and the merged **348** (+9 −4) and
+  **349** (+2 −1).
+- `apps/web/e2e/W1-04.spec.ts`: the merged **349** (+10 −5).
 - `apps/web/lib/copy/screens.ts`, `apps/web/lib/copy/budget.allow.ts`: **204**. An old draft.
-- The edits of 347 and 349 are on your base already; those of 348 and 350 are not.
+- The edits of 347, 348 and 349 are on your base (`f6e39ef6`); those of 350 are not.
 
-Reserved for you, changed by others: `apps/web/app/dashboard/settings/**` (**353**, and **349** on your
-base), `approvals/pay-run/selection.tsx` (**380**; the file is `INV-03`'s).
+Reserved for you, changed by others: `apps/web/app/dashboard/settings/**` (the merged **349**, which carried
+**353**'s settings screen), `approvals/pay-run/selection.tsx` (**380**; the file is `INV-03`'s).
 
 No file in common, and it changes what you build:
 - **374**: an undecided gap is "to decide", never "אפשר לבקש".
 - **212**: `approvals/__tests__/vocab.test.ts:136` pins the decision words to the server's copy. Do not
   rename `decision.*`.
-- **353** (DS3-06): the settings folder, where the sentence about the percentage's base belongs. A request
-  the lead sends (`README.md`, "Needs a human change"); your card states the base inside this area.
+- The settings folder (DS3-06's, on `main` since 349 merged), where the sentence about the percentage's
+  base belongs: it is not there, and one follow-up pull request adds it from your key (`README.md`,
+  "Needs a human change"); your card states the base inside this area.
 - **397** (`INV-00`): `reason`, `passedOn`, `byRouting`, `decided`, and `main`'s `claimed` and `pageQuestion`
   on a decided row.
 
@@ -232,7 +246,8 @@ On a seam file:
 - `apps/web/e2e/W2-02.spec.ts`, `apps/web/e2e/ia/screens.ts`: 241, 252, 362 (not re-read).
 
 Reserved for you (`packages/api/src/routers/**`), changed by others: **380** and **374** (`payRun.ts`),
-**374** (`receiving.ts`), **373** (a new `routers/consolidated.ts`), **353** and **349** (`settings.ts`), and
+**374** (`receiving.ts`), **373** (a new `routers/consolidated.ts`), the merged **349** (`settings.ts`, +390
+−2), and
 **397** and **347** (`approvals.ts`, `invoices.ts`). You call the four decision procedures as they are.
 
 No file in common, and it changes what you build:

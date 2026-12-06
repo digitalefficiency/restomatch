@@ -26,13 +26,14 @@ The approvals desk was rebuilt by DS3-04 on its own branch and is not on `main`.
 map your screen first, and build the difference only.
 
 **`main` moved again while the first two sessions were stopped.** On 06.12.2026 it is at `12464f82`, 163
-commits after `de5cfcf7` (and then at `c284adfc`, with this folder and the clean finish's tokens and components). Inside this area it
+commits after `de5cfcf7` (then at `c284adfc`, with this folder and the clean finish's tokens and
+components, and at `a33d3074`, with DS3's shell and home). Inside this area it
 gained: a tenth invoice state, `included`, for a page "checked together" into another invoice (pull request
 190, with a page-question note on the invoice screen, two more hold reasons on the pay run, and a decision
 the server refuses while a page is open); a row that already holds a claim (`claimed`, pull request 369);
 the no-order rule at or above its amount (359); and the home's pay-run total made equal to the page it
 opens (384, 390). `CHANGES.md` has it per package. Citations below stay at `de5cfcf7` unless they say "at
-`12464f82`".
+`12464f82`" or "at `a33d3074`".
 
 **`STATE.md` on `main` is behind the code in two places, and the code wins.** It says the approvals engine
 has 7 rules, and that a duplicate is routed "to the bookkeeper who cannot act" (`STATE.md:134-135`). The
@@ -191,7 +192,9 @@ edit.
   the list (`from=register`), as today (`[invoiceId]/cockpit.tsx:125`, `:361`).
 - **The mock-up has no switch between two panes and one column**: it scales one 1240 px frame. In the
   product the switch is the window's width, 1024 px, as today (`cockpit.tsx:100`); at a 1024 px window the
-  content box is 712 px with the side menu open, so the document's pane sits at its narrowest stop.
+  content box is 896 px beside the side menu's 64 px rail (the shell of pull request 349, on `main` since
+  06.12.2026), so the 448 px floor stops the document's pane at 428 px, just under 48 % (`SPEC.md` §4.1;
+  on 28.11.2026 the open menu was 248 px there and the box 712 px).
 - **Two retired words on this screen today.** `invoices:correction.linesLocked.consolidated` says "חשבונית
   ריכוז" (`apps/web/lib/i18n/messages/invoices/he.ts:45`): `INV-01` rewords it with "חשבונית מרכזת", both
   languages. `invoices:needsLines.heldTitleReadOnly` says "הבעלים או המנהל" (`he.ts:113`): it stays in this
@@ -361,7 +364,11 @@ edit.
   oldest open finding (`packages/api/src/routers/payRun.ts:273-281`), and its days count from the gap's
   creation (`:283-288`, `:733`), so a gap passed on today reads N days there. The group, the days and
   `canAct` of a row come from `invoices.holding`; from `payRun.list` come the hold reasons, the dates and the
-  sums.
+  sums. Even for one routing with no pass-on the two day counts differ in two cases, and the holding's
+  is the one every screen prints (the lead's decision of 06.12.2026): a newer blocking gap beside an
+  older warning of the same role (the holding counts from its leading gap, the blocking one; the pay run
+  from the oldest finding), and an older ₪0 gap beside a newer priced warning (the pay run's `open_since`
+  leaves out a finding whose amount is 0: `routers/payRun.ts:311-317` at `12464f82`).
 - **One invoice can be held for a decision and for a missing number** (`routers/payRun.ts:461-473`). It sits
   in its decision group and says the missing number as its second reason.
 - **The five due sections go as headings**: the approved screen groups held invoices by who holds them and
@@ -375,7 +382,7 @@ edit.
 - **The home's "to pay" figure and this screen agree** on `main` since 06.12.2026 (pull requests 384 and
   390): the month's total holds an invoice with VAT at risk as the list does (`routers/payRun.ts:1019-1036`
   at `12464f82`), and the home's row opens this page with `?m=0`. An existing spec compares the two
-  (`apps/web/e2e/W1-05.spec.ts:344-352`): it is not `INV-03`'s to change; keep the payable total printed on
+  (`apps/web/e2e/W1-05.spec.ts:352-360` at `a33d3074`): it is not `INV-03`'s to change; keep the payable total printed on
   the screen, on the bare page and under `?m=`.
 - **Main's page counts an included row in a due section's heading** (`pay-run/page.tsx:433`, `:446` at
   `12464f82`: the heading is summed on the page, not taken from the server's buckets), so its ₪ shows there
@@ -420,7 +427,8 @@ edit.
   pass (64 tests). The full server suites, the web build and the e2e specs were not run on that tree, and
   `INV-04` runs the desk's suites on its own merge first.
   That was `main` of 28.11.2026. On 06.12.2026 the desk's branch had a second conflict with `main`
-  (`routers/approvals.ts`); the DS3-04 session merged `main` and resolved both (`50130d59`). The lead read
+  (`routers/approvals.ts`); the DS3-04 session merged `main` and resolved both (`50130d59`), and merged
+  `main` again after pull requests 349 and 348 (`f6e39ef6`). The lead read
   the result with git and ran nothing on it (`WORKPLAN.md`, S10); `INV-04` runs the desk's suites first.
 - `main` of 06.12.2026 merged into `claude/inv-00-server-reads`: `INV-00` did it at `315f6b66` and reports
   the merged tree green (the suites, the type checks, the lint, the guards). Before it gave the tenth state
@@ -435,6 +443,7 @@ edit.
 - Settled: the switch-off key for deciding from the invoice screen stays, named `decideOnInvoice` and on by
   default (`WORKPLAN.md`, `INV-05`); `INV-01` does not depend on it.
 - Settled: the home's pay-run figure is fixed on `main` (pull requests 384 and 390, merged on 06.12.2026).
-  `apps/web/e2e/W1-05.spec.ts` is unchanged, and the lead ran it on neither `main`.
+  Those two left `apps/web/e2e/W1-05.spec.ts` unchanged; pull request 348 rewrote parts of it later that
+  day (+66 −58, the pay-run lines now `:352-360`), and the lead ran it on no `main`.
 - Whether `STATE.md` still disagrees with the code as the top of this file says: the file did not change
   between the two `main`s, and the engine still has eight rule ids and a fallback.
