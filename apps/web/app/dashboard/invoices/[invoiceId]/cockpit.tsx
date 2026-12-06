@@ -366,7 +366,7 @@ export function Cockpit({
         ) : null}
       </nav>
       <header className="mb-4 space-y-2">
-        <h1 className="text-2xl font-bold text-ink" data-testid="cockpit-title">{title}</h1>
+        <h1 className="text-2xl font-semibold text-ink" data-testid="cockpit-title">{title}</h1>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
           {d.state && tone && t.state ? <StatusChip tone={tone.tone} emphasis={tone.emphasis} label={t.state} /> : null}
           {d.invoiceNumber ? <Token kind="invoice" value={d.invoiceNumber} /> : null}

@@ -171,13 +171,13 @@ export function DeskLab({
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <div>
             <dt className="text-muted">{t.col.total}</dt>
-            <dd className="text-lg font-bold tabular-nums text-ink" data-peek-total>
+            <dd className="text-xl font-semibold tabular-nums text-ink" data-peek-total>
               <bdi>{formatIls(r.totalAgorot / 100, { maximumFractionDigits: 2, locale })}</bdi>
             </dd>
           </div>
           <div>
             <dt className="text-muted">{t.col.atRisk}</dt>
-            <dd className="text-lg font-bold tabular-nums text-ink">
+            <dd className="text-xl font-semibold tabular-nums text-ink">
               {r.pendingDelta ? (
                 <span className="text-muted" data-peek-pending="">
                   {deskCopy(locale).pending}
@@ -251,7 +251,7 @@ export function DeskLab({
   return (
     <div className="space-y-4">
       <header className="space-y-1">
-        <h1 className="text-2xl font-bold text-ink">{t.title}</h1>
+        <h1 className="text-2xl font-semibold text-ink">{t.title}</h1>
         <p className="text-sm text-muted">{t.intro}</p>
       </header>
       <div className="flex flex-wrap items-center gap-4">
@@ -293,7 +293,7 @@ export function DeskLab({
           )}
           renderDetail={(r) => (
             <div className="space-y-3" data-split-row={r.id}>
-              <h2 className="text-lg font-bold text-ink">
+              <h2 className="text-base font-semibold text-ink">
                 {supplier(r)} · <bdi dir="ltr" className="font-mono text-base">{r.number}</bdi>
               </h2>
               {peekBody(r)}

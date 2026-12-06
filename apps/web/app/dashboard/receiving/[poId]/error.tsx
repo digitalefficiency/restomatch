@@ -20,13 +20,13 @@ export default function ReceivingPoError({ error, reset }: { error: Error & { di
   return (
     <div role="alert" dir={dir} className="mx-auto max-w-md space-y-4 py-10 text-center">
       <AlertTriangle className="mx-auto h-10 w-10 text-danger" aria-hidden="true" />
-      <h1 className="text-2xl font-bold text-ink">{td('delivery.error.title')}</h1>
+      <h1 className="text-2xl font-semibold text-ink">{td('delivery.error.title')}</h1>
       <p className="text-base text-muted">{td('delivery.error.body')}</p>
       <div className="flex flex-col gap-2">
         <button
           type="button"
           onClick={reset}
-          className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-lg font-bold text-on-primary"
+          className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-on-primary"
         >
           <RefreshCw className="h-5 w-5" aria-hidden="true" />
           {td('delivery.error.retry')}

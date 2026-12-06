@@ -588,14 +588,24 @@ export const KEEP_CRON_HISTORY_MS = 40 * 24 * 3600_000;
 /**
  * Delete finished jobs older than `olderThanMs` (done + failed). Schedule slots
  * (dedupe_key 'cron:…') are kept KEEP_CRON_HISTORY_MS so a monthly job still
- * knows it has run before.
+ * knows it has run before — except the slots of the schedules named in
+ * `noCatchUpSchedules` (every-N schedules: never caught up, so their slot rows
+ * are no history anyone reads). Those go with the other finished jobs. Without
+ * this, a once-a-minute schedule alone kept ~57k rows (40 days × 1440) and made
+ * this DELETE the heaviest statement on the database.
  */
-export async function pruneJobs(sql: Sql, olderThanMs: number): Promise<number> {
+export async function pruneJobs(
+  sql: Sql,
+  olderThanMs: number,
+  noCatchUpSchedules: readonly string[] = [],
+): Promise<number> {
+  const shortPrefixes = noCatchUpSchedules.map((id) => `cron:${id}:`);
   const rows = await sql`
     DELETE FROM job_queue
      WHERE status IN ('done', 'failed')
        AND finished_at < now() - ${olderThanMs} * interval '1 millisecond'
        AND (dedupe_key IS NULL OR NOT starts_with(dedupe_key, 'cron:')
+            OR EXISTS (SELECT 1 FROM unnest(${shortPrefixes}::text[]) AS p(prefix) WHERE starts_with(dedupe_key, p.prefix))
             OR finished_at < now() - ${Math.max(olderThanMs, KEEP_CRON_HISTORY_MS)} * interval '1 millisecond')
     RETURNING 1`;
   return rows.length;

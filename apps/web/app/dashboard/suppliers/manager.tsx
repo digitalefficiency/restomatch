@@ -255,7 +255,7 @@ function SupplierRow({
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/dashboard/suppliers/${supplier.id}`}
-              className="truncate rounded text-base font-bold text-ink underline-offset-4 hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              className="truncate rounded text-base font-semibold text-ink underline-offset-4 hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
             >
               {name.primary}
             </Link>
@@ -406,7 +406,7 @@ export function SupplierForm({
       }}
     >
     <Card elevated flow>
-      <h3 className="mb-4 text-base font-bold text-ink">{title}</h3>
+      <h3 className="mb-4 text-base font-semibold text-ink">{title}</h3>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t('form.name')} htmlFor="sup-name">
           <Input

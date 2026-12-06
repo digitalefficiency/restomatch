@@ -179,7 +179,7 @@ export function ConsolidatedPanel({
         <Card padding="md" className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden" data-testid="xmatch-differences">
           <div>
             <Badge tone="danger-solid">{t('status.differences')}</Badge>
-            <p className="mt-2 font-mono text-2xl font-extrabold tabular-nums text-danger">
+            <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
               {ils(totals.leakIls > 0 ? totals.leakIls : Math.max(totals.differenceIls, 0))}
             </p>
             {/* The copy follows the sign: "billed more than delivered" only when it is. */}
@@ -266,7 +266,7 @@ export function ConsolidatedPanel({
             ].map(([label, value]) => (
               <div key={String(label)} className="rounded-xl border border-line bg-surface-2 px-4 py-3">
                 <dt className="text-xs text-muted">{label}</dt>
-                <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
+                <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">
                   {/* bdi keeps a leading +/− with its ₪ amount (formatIls carries its own direction marks). */}
                   <bdi className="whitespace-nowrap">{value}</bdi>
                 </dd>
@@ -286,7 +286,7 @@ export function ConsolidatedPanel({
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-2">
                   <span className="font-mono tabular-nums text-ink">{ils(n.receivedValueIls)}</span>
-                  {n.deltaIls > 0 ? <span className="font-mono font-semibold tabular-nums text-danger">{ils(n.deltaIls)}</span> : null}
+                  {n.deltaIls > 0 ? <span className="font-mono font-semibold tabular-nums text-ink">{ils(n.deltaIls)}</span> : null}
                 </div>
                 {findingsOf(n.number).map((f, i) => (
                   <p key={i} className="mt-1 text-xs text-danger">
@@ -322,7 +322,7 @@ export function ConsolidatedPanel({
                       <td className={`${cell} font-mono text-xs text-muted`}>{n.poRef ?? t('notes.noRef')}</td>
                       <td className={`${cell} text-end font-mono tabular-nums text-ink`}>{ils(n.receivedValueIls)}</td>
                       {noteDeltas ? (
-                        <td className={`${cell} text-end font-mono tabular-nums ${n.deltaIls > 0 ? 'font-semibold text-danger' : 'text-muted'}`}>
+                        <td className={`${cell} text-end font-mono tabular-nums ${n.deltaIls > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
                           {n.deltaIls > 0 ? ils(n.deltaIls) : <CellStateView state="na" />}
                         </td>
                       ) : null}
@@ -384,7 +384,7 @@ export function ConsolidatedPanel({
                       <td className={`${cell} text-end font-mono tabular-nums text-ink`}>{num(p.qtyBilled)}</td>
                       <td className={`${cell} text-end font-mono tabular-nums text-muted`}>{p.poPrice != null ? price(p.poPrice) : <CellStateView state="na" />}</td>
                       <td className={`${cell} text-end font-mono tabular-nums text-muted`}>{p.billedPrice != null ? price(p.billedPrice) : <CellStateView state="na" />}</td>
-                      <td className={`${cell} text-end font-mono tabular-nums ${p.deltaIls > 0 ? 'font-semibold text-danger' : 'text-muted'}`}>
+                      <td className={`${cell} text-end font-mono tabular-nums ${p.deltaIls > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
                         {p.deltaIls > 0 ? ils(p.deltaIls) : <CellStateView state="na" />}
                       </td>
                       <td className={`${cell} text-end`}>

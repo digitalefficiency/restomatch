@@ -42,7 +42,7 @@ export function ReceiptView({
         {t('board.receipt.back')}
       </Link>
       <div className="rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5">
-        <h2 id="receipt-title" className="text-xl font-bold text-ink">
+        <h2 id="receipt-title" className="text-xl font-semibold text-ink">
           {t('board.receipt.title', { supplier: supplierName })}
         </h2>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">

@@ -83,7 +83,7 @@ export function AddBranchForm({ currentBranch }: { currentBranch: string }) {
 
   return (
     <Card elevated padding="lg" className="border-primary/20">
-      <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
         <Plus className="h-5 w-5 text-primary" aria-hidden="true" />
         {t('branches.add.title')}
       </h2>

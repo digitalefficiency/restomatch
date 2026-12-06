@@ -159,7 +159,7 @@ export function ExportsForm() {
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-sm font-bold text-ink">{t('csv.title')}</p>
+              <p className="text-sm font-semibold text-ink">{t('csv.title')}</p>
               <p className="text-xs text-subtle">{t('csv.body')}</p>
             </div>
           </div>
@@ -181,7 +181,7 @@ export function ExportsForm() {
               <FileText className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-sm font-bold text-ink">{t('uniform.title')}</p>
+              <p className="text-sm font-semibold text-ink">{t('uniform.title')}</p>
               <p className="text-xs text-subtle">{t('uniform.body')}</p>
             </div>
           </div>

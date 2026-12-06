@@ -296,7 +296,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
           data-testid="matrix-peek"
         >
           <div className="mb-3 flex items-start justify-between gap-3">
-            <h2 className="text-base font-bold text-ink" {...originalProps(peek.name)}>
+            <h2 className="text-base font-semibold text-ink" {...originalProps(peek.name)}>
               {t('matrix.peek.title', { name: peek.name })}
             </h2>
             <Link scroll={false} href={hrefWith(sp, { peek: null })} aria-label={t('matrix.peek.close')} className="rounded p-1 text-muted hover:text-ink">

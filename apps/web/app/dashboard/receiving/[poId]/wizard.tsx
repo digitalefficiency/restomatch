@@ -1188,7 +1188,7 @@ function LeaveSheet({
     >
       {target ? (
         <div className="space-y-3 p-5">
-          <h2 id="rm-leave-title" className="text-lg font-bold">
+          <h2 id="rm-leave-title" className="text-base font-semibold">
             {td('delivery.leave.title')}
           </h2>
           <p className="text-base text-muted">{td('delivery.leave.body', { count: formatNumber(count, locale) })}</p>
@@ -1324,7 +1324,7 @@ function ProcessingPoll({
           type="button"
           onClick={onSkip}
           data-testid="skip-ocr-wait"
-          className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-lg font-bold text-on-primary"
+          className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-on-primary"
         >
           {t('steps.processing.continueWithOrder')}
         </button>
