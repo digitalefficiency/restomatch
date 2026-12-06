@@ -13,7 +13,9 @@
  * body. The chip stays mounted across the same-route navigation (it renders nothing without an invoice), so it hands
  * focus over once the page renders the new filters: the desk's roving row (wide), else the decision bar's primary,
  * the empty state, the gap's heading, else the page's h1. The empty state's "ניקוי הסינון" (`ClearFilterButton`)
- * clears the same way, and the chip, still mounted, hands focus over for it too.
+ * clears the same way, and the chip, still mounted, hands focus over for it too. The handoff answers its own clear only
+ * (`handoffDue`): never once the page was left (the chip disarms it as it unmounts), and never for a navigation that
+ * superseded the clear and kept a key it dropped (a toolbar filter keeps `invoice`).
  */
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -25,10 +27,25 @@ import { PAGE_H1_SELECTOR } from '@/lib/nav/useRouteFocus';
 import { clearedHref } from './filter-href';
 import { Template } from './rich-message';
 
-/** A clear asked for (the address and when); the next filters the page renders consume it. */
-let pending: { href: string; at: number } | null = null;
+/** A clear asked for (the keys it drops and when); the next filters the page renders consume it. */
+export interface PendingClear {
+  drop: readonly string[];
+  at: number;
+}
+let pending: PendingClear | null = null;
 /** A clear whose page has not rendered by then (a lost request) never steals focus later. */
 const PENDING_MS = 10_000;
+
+/**
+ * Whether a clear's focus handoff is due when the page renders new filters: asked within PENDING_MS, and the address
+ * (`search`, as the browser has it now) holds none of the keys it dropped. A navigation that superseded the clear (a
+ * toolbar filter, which keeps `invoice`) renders new filters too and hands nothing over. Pure.
+ */
+export function handoffDue(asked: PendingClear | null, search: string, now: number): boolean {
+  if (!asked || now - asked.at > PENDING_MS) return false;
+  const left = new URLSearchParams(search);
+  return !asked.drop.some((k) => left.has(k));
+}
 
 /** There and usable: connected, not disabled, not hidden by `display: none` (as desk-view.tsx). */
 function usable(el: Element | null): el is HTMLElement {
@@ -66,7 +83,7 @@ function useClear(): (drop: readonly string[]) => void {
   const router = useRouter();
   return (drop) => {
     const href = clearedHref(window.location.search, drop, window.location.pathname);
-    pending = { href, at: Date.now() };
+    pending = { drop, at: Date.now() };
     router.replace(href, { scroll: false });
   };
 }
@@ -91,12 +108,17 @@ export function InvoiceFilter({
 }) {
   const t = useT(approvals);
   const clear = useClear();
+  // A clear whose page was left before it rendered never fires on a later mount of the chip.
+  useEffect(
+    () => () => {
+      pending = null;
+    },
+    [],
+  );
   useEffect(() => {
     const asked = pending;
-    if (!asked) return;
     pending = null;
-    if (Date.now() - asked.at > PENDING_MS) return;
-    focusAfterClear();
+    if (handoffDue(asked, window.location.search, Date.now())) focusAfterClear();
   }, [filterKey]);
   if (!invoiceId) return null;
   return (

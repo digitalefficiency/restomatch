@@ -5,6 +5,15 @@
  */
 
 /** The address keys that filter the desk: the invoice it opened on, and the view filters (lib/components/views). */
+/**
+ * The filtered empty state's title (SPEC §5.5): the invoice alone (`?invoice=` and no view filter) reads "כל הפערים
+ * בחשבונית טופלו"; any view filter, which may hide the invoice's other gaps, reads "אין פער פתוח בסינון הזה". Never
+ * "הכול מטופל" while a filter is set.
+ */
+export function filteredTitleKey(invoice: boolean, viewFiltered: boolean): 'desk.landingDone' | 'desk.emptyFiltered' {
+  return invoice && !viewFiltered ? 'desk.landingDone' : 'desk.emptyFiltered';
+}
+
 export const FILTER_KEYS = ['invoice', 'sup', 'cat', 'type', 'sev', 'st'] as const;
 
 /** The address as the browser has it now (`location.search`) with the keys in `drop` removed, the rest in their order:

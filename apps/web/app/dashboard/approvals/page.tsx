@@ -11,7 +11,7 @@ import { views as viewsNs } from '@/lib/i18n/messages/views';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { ApprovalsList, FiltersDisclosure, type QueueFilters } from './list';
 import { ClearFilterButton, InvoiceFilter } from './invoice-filter';
-import { FILTER_KEYS } from './filter-href';
+import { FILTER_KEYS, filteredTitleKey } from './filter-href';
 import { ApprovalsSkeleton } from './skeleton';
 import { BranchStrip } from '../chain/branch-strip';
 import { discrepancyLabel, displayName, severityLabel } from './vocab';
@@ -173,7 +173,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         filtered={filtered}
         // INV-04 (SPEC §5.5): a filtered view never says "הכול מטופל". One invoice and nothing else: "כל הפערים בחשבונית
         // טופלו"; any view filter: "אין פער פתוח בסינון הזה" (a view filter may hide the invoice's other gaps).
-        filteredTitle={invoiceParam && !hasFilters(filterView) ? t('desk.landingDone') : t('desk.emptyFiltered')}
+        filteredTitle={t(filteredTitleKey(invoiceParam != null, hasFilters(filterView)))}
         filteredNote={tv('filteredNote')}
         clearAction={<ClearFilterButton drop={FILTER_KEYS} label={tv('toolbar.clearFilters')} />}
         density={view.density}

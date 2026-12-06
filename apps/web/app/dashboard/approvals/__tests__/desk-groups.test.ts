@@ -378,3 +378,31 @@ describe('INV-04 slice 7 · "הוחלט היום": the group, the steps over eve
     expect(placeOf(s1, 'o1', orderedRows(s1, 'owner'), g)).toBeNull();
   });
 });
+
+describe('INV-04 slice 2 review: another role\'s group, one side at a time; the next gap past decided rows', () => {
+  it('another role\'s group shows for the server\'s count alone, for loaded rows alone, and not for neither', () => {
+    const countOnly = state([], [entry('owner', 2)]);
+    expect(groupsOf(countOnly, 'manager').map((g) => [g.role, g.count, g.rows.length])).toEqual([
+      ['manager', 0, 0],
+      ['owner', 2, 0],
+    ]);
+    // The server dropped the routing (its last gap decided) while the decided row is still drawn in place.
+    let rowsOnly = state([row('o-1', 'owner')], []);
+    rowsOnly = deskReducer(rowsOnly, { type: 'decide/start', ids: ['o-1'], how: 'key', result: 'x' });
+    expect(groupsOf(rowsOnly, 'manager').map((g) => [g.role, g.count, g.rows.map((x) => x.id)])).toEqual([
+      ['manager', 0, []],
+      ['owner', 0, ['o-1']],
+    ]);
+    expect(groupsOf(state([], []), 'manager').map((g) => g.role)).toEqual(['manager']);
+  });
+
+  it('the next gap skips a gap decided here (its undo live) and one decided elsewhere', () => {
+    let s = state([row('a', 'owner'), row('b', 'owner', { since: at('2026-10-19T08:00:00Z') }), row('c', 'owner', { since: at('2026-10-18T08:00:00Z') })], [entry('owner', 3, { mine: true })]);
+    expect(nextAfterDecision(s, 'owner')).toBe('c'); // the longest wait first
+    s = deskReducer(s, { type: 'decide/start', ids: ['c'], how: 'key', result: 'x' });
+    expect(nextAfterDecision(s, 'owner')).toBe('b');
+    s = deskReducer(s, { type: 'decide/fail', ids: ['b'], outcome: { kind: 'elsewhere', text: 't', result: 'r' } });
+    expect(nextAfterDecision(s, 'owner')).toBe('a');
+    expect(nextAfterDecision(s, 'owner', ['a'])).toBeNull();
+  });
+});
