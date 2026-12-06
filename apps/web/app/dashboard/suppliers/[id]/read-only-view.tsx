@@ -40,7 +40,7 @@ export function SupplierDetailsReadOnly({ s }: { s: SupplierWithFlags }) {
   const deliveryDays = DAY_KEYS.filter((d) => s.deliverySchedule?.[d]?.length);
   return (
     <Card elevated data-testid="supplier-details-readonly">
-      <h3 className="mb-2 text-base font-bold text-ink">{t('form.detailsTitle')}</h3>
+      <h3 className="mb-2 text-base font-semibold text-ink">{t('form.detailsTitle')}</h3>
       <dl className="divide-y divide-line">
         <Row label={t('form.name')}>{s.name}</Row>
         {s.nameEn ? <Row label={t('form.nameEn')}>{s.nameEn}</Row> : null}
@@ -85,7 +85,7 @@ export function SupplierScheduleReadOnly({ s }: { s: SupplierWithFlags }) {
   const windows = s.orderSchedule?.windows ?? [];
   return (
     <Card elevated data-testid="supplier-schedule-readonly">
-      <h3 className="mb-2 text-base font-bold text-ink">{t('detail.tabs.schedule')}</h3>
+      <h3 className="mb-2 text-base font-semibold text-ink">{t('detail.tabs.schedule')}</h3>
       {windows.length === 0 ? (
         <p className="text-sm text-muted">{t('overview.rhythmNone')}</p>
       ) : (

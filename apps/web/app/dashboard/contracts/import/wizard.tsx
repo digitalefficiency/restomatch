@@ -394,7 +394,7 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
       {step === 'DONE' && result && (
         <Card elevated flow className="text-center">
           <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden="true" />
-          <p className="mt-3 text-lg font-semibold text-ink" role="status">
+          <p className="mt-3 text-base font-semibold text-ink" role="status">
             {t('import.doneTitle')}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2 text-sm">

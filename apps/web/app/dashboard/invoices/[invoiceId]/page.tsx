@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { FileWarning } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
-import { Badge } from '@/lib/components';
+import { Badge, LinkButton } from '@/lib/components';
 import { Banner, StatusChip } from '@/lib/components/feedback';
 import { formatDate } from '@/lib/i18n/format';
 import { vat } from '@/lib/i18n/messages/vat';
@@ -20,6 +20,7 @@ import { overContractBadgesForInvoice } from '../../contracts/over-contract';
 import { InvoiceCorrection } from './correction-client';
 import { dockPriceNotesForInvoice, mergeLineBadges } from './dock-price-notes';
 import { ConsolidatedPanel } from './consolidated-panel';
+import { AllocationField } from './allocation-field';
 import { Cockpit, type CockpitCopy, type CockpitFrom } from './cockpit';
 import { loadDetail } from './load';
 import { anyFailed, settled, valueOf } from './partial';
@@ -125,6 +126,7 @@ export default async function InvoiceCockpitPage({
     doc: t('cockpit.doc'),
     lines: t('cockpit.lines'),
     segLabel: t('cockpit.segLabel'),
+    notCounted: t('cockpit.notCounted'),
     viewer: {
       title: t('correction.viewScan'),
       zoomIn: t('cockpit.zoomIn'),
@@ -176,6 +178,9 @@ export default async function InvoiceCockpitPage({
     resolution: Object.fromEntries([...statuses].map((s) => [s, resolutionLabel(ta, s)])),
   };
 
+  // G-09 (round 6): a page of this invoice still waits for a decision in the inbox — held, act now (T2).
+  const pageQuestion = finance ? await caller.ingest.pageQuestionOf({ invoiceId }).catch(() => null) : null;
+
   return (
     <div>
       {partialError ? (
@@ -189,6 +194,20 @@ export default async function InvoiceCockpitPage({
             </a>
           }
         />
+      ) : null}
+      {pageQuestion ? (
+        // G-09: a page of this invoice waits for a person in the inbox — held until answered.
+        <div
+          role="note"
+          data-testid="invoice-page-question"
+          className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-warn/40 bg-surface p-4 shadow-card"
+        >
+          <Badge tone={pageQuestion.flag === 'page_duplicate' ? 'danger-solid' : 'warning-solid'}>{t('pageQuestion.badge')}</Badge>
+          <p className="min-w-0 flex-1 text-sm text-ink">{t('pageQuestion.body')}</p>
+          <LinkButton href={`/dashboard/inbox/compare?invoice=${invoiceId}`} size="sm" variant="primary" className="touch-target">
+            {t('pageQuestion.cta')}
+          </LinkButton>
+        </div>
       ) : null}
       <Cockpit
         detail={JSON.parse(JSON.stringify(detail))}
@@ -229,7 +248,7 @@ export default async function InvoiceCockpitPage({
                 ) : null}
               </div>
             ) : null}
-            {vatRow && tv ? (
+            {vatRow && vatRow.vatAtRisk !== null && tv ? (
               <div
                 role="note"
                 data-testid="invoice-vat-at-risk"
@@ -245,6 +264,12 @@ export default async function InvoiceCockpitPage({
                       : tv('invoice.closed', { date: formatDate(vatRow.deductionDeadline, locale) })}
                   </p>
                 </div>
+              </div>
+            ) : null}
+            {/* AU-08 (A13): the allocation-number field — behind vatAtRisk, finance roles (writes: owner + bookkeeper, server-checked). */}
+            {finance && features.includes('vatAtRisk') ? (
+              <div className="mb-4">
+                <AllocationField invoiceId={invoiceId} />
               </div>
             ) : null}
             {/* A חשבונית מרכזת: its cross-match first — that is the job on this page. */}

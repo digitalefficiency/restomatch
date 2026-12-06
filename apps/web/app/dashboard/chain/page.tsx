@@ -25,6 +25,7 @@ import {
 import { ViewToolbar, parseView, rangeLabel } from '@/lib/components/views';
 import { SwitchBranchButton } from './switch-button';
 import { chainSparkline, wholeShekelRows } from './display';
+import { SHOW_CAUGHT_BEFORE_PAYMENT } from '@/lib/caughtGate';
 
 type Overview = Awaited<ReturnType<Awaited<ReturnType<typeof createServerCaller>>['chain']['overview']>>;
 type Alerts = Awaited<ReturnType<Awaited<ReturnType<typeof createServerCaller>>['chain']['alerts']>>;
@@ -60,7 +61,7 @@ function heatClass(pct: number | null, leak: number): string {
   if (pct < 0.015) return 'bg-gold/20 text-gold';
   if (pct < 0.02) return 'bg-warn/30 text-ink ring-1 ring-inset ring-warn/60';
   if (pct < 0.03) return 'bg-danger/30 text-ink ring-1 ring-inset ring-danger/60';
-  return 'bg-danger/50 text-ink font-bold ring-1 ring-inset ring-danger';
+  return 'bg-danger/50 text-ink font-semibold ring-1 ring-inset ring-danger';
 }
 
 export default async function ChainPage({
@@ -227,18 +228,27 @@ export default async function ChainPage({
               : t('dashboard.kpis.leakOf', { spend: ils(spendShown.total) })
           }
         />
+        {/* Owner G-14 Q2: no "caught before payment" until H-03 — the card shows "claimed" alone. */}
         <KpiCard
-          label={t('dashboard.kpis.caught')}
-          value={<span data-testid="chain-caught">{ils(caughtShown.total)}</span>}
+          label={t(SHOW_CAUGHT_BEFORE_PAYMENT ? 'dashboard.kpis.caught' : 'dashboard.kpis.claimed')}
+          value={
+            SHOW_CAUGHT_BEFORE_PAYMENT ? (
+              <span data-testid="chain-caught">{ils(caughtShown.total)}</span>
+            ) : (
+              <span className="font-mono tabular-nums" data-testid="chain-claimed">{ils(claimedShown.total)}</span>
+            )
+          }
           tone="gold"
           icon={<ShieldCheck className="h-5 w-5" />}
           subtitle={
-            <>
-              {t('dashboard.kpis.caughtHint')}
-              <span className="block">
-                {t('dashboard.kpis.claimed')}: <span className="font-mono tabular-nums" data-testid="chain-claimed">{ils(claimedShown.total)}</span>
-              </span>
-            </>
+            SHOW_CAUGHT_BEFORE_PAYMENT ? (
+              <>
+                {t('dashboard.kpis.caughtHint')}
+                <span className="block">
+                  {t('dashboard.kpis.claimed')}: <span className="font-mono tabular-nums" data-testid="chain-claimed">{ils(claimedShown.total)}</span>
+                </span>
+              </>
+            ) : undefined
           }
         />
         <KpiCard
@@ -272,7 +282,7 @@ export default async function ChainPage({
             <p className="text-xs font-semibold uppercase tracking-wider text-subtle">{t('dashboard.worst.title')}</p>
             {worst ? (
               <p className="mt-1 text-base text-ink">
-                <span className="font-bold" {...originalProps(worst.name)}>{worst.name}</span>
+                <span className="font-semibold" {...originalProps(worst.name)}>{worst.name}</span>
                 <span className="text-muted">
                   {' · '}
                   {t('dashboard.worst.body', {
@@ -308,7 +318,7 @@ export default async function ChainPage({
                 {alerts.focus ? (
                   <div className="mt-1" data-testid="chain-alerts-focus">
                     <p className="text-base text-ink">
-                      <span className="font-bold" {...originalProps(alerts.focus.name)}>{alerts.focus.name}</span>
+                      <span className="font-semibold" {...originalProps(alerts.focus.name)}>{alerts.focus.name}</span>
                       <span className="text-muted">
                         {' · '}
                         {alerts.focus.leakPct === null
@@ -397,7 +407,7 @@ export default async function ChainPage({
                         </div>
                       )}
                     </td>
-                    <td className={cn('px-3 py-3 sm:px-4 text-end font-mono tabular-nums', isWorst ? 'font-bold text-danger' : 'text-ink')}>
+                    <td className={cn('px-3 py-3 sm:px-4 text-end font-mono tabular-nums', isWorst ? 'font-semibold text-danger' : 'text-ink')}>
                       {ils(rowLeak[i]!)}
                     </td>
                     <td className="px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{pct(b.leakPct)}</td>
@@ -547,7 +557,7 @@ export default async function ChainPage({
                       </div>
                       <div className="text-sm md:text-end">
                         <p className="text-xs uppercase tracking-wider text-subtle">{t('dashboard.disparity.impact')}</p>
-                        <p className="font-mono text-base font-bold tabular-nums text-danger" data-testid="chain-disparity-impact">{ils(d.impactIls)}</p>
+                        <p className="font-mono text-base font-semibold tabular-nums text-danger" data-testid="chain-disparity-impact">{ils(d.impactIls)}</p>
                       </div>
                     </summary>
                     <div className="overflow-x-auto bg-surface-2/40 px-5 pb-4 pt-1">

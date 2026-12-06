@@ -1,4 +1,4 @@
-import { AlertTriangle } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { withDeadline } from '@restomatch/queue';
 import { getT } from '@/lib/i18n/server';
 import { nav } from '@/lib/i18n/messages/nav';
@@ -21,7 +21,7 @@ export function readWorkerStatus(): Promise<HeartbeatStatus | null> {
 }
 
 /**
- * "Worker offline" banner (plan v2, Wave 0). Renders nothing while the worker
+ * "Processing delayed" note (plan v2, Wave 0; one neutral line since UX wave 1). Renders nothing while the worker
  * beats. When the heartbeat is missing/stale, tells the receiver that uploaded
  * invoices are queued and will be processed once the worker is back — instead of
  * the silent 30-second spinner the audit found.
@@ -34,16 +34,18 @@ export async function WorkerStatusBanner({ status: pending }: { status: Promise<
   if (!status || status.state === 'ok') return null;
   const t = await getT(nav);
   const minutes = status.state === 'stale' ? Math.round(status.ageMs / 60_000) : null;
+  // A calm one-line note, not a warning: nothing is lost and nobody has to act
+  // (UX wave 1). The minutes since the last beat go in the tooltip, not the line.
   return (
-    <div
+    <p
       role="status"
-      className="mb-6 flex items-start gap-3 rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-ink"
+      title={minutes !== null ? t('worker.lastBeat', { minutes }) : undefined}
+      className="mb-4 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted"
     >
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-      <p>
-        <strong className="font-semibold">{t('worker.title')}</strong> {t('worker.body')}
-        {minutes !== null ? <> {t('worker.lastBeat', { minutes })}</> : null} {t('worker.ownerNotified')}
-      </p>
-    </div>
+      <Clock className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      <span className="min-w-0 sm:truncate">
+        <span className="font-medium text-ink">{t('worker.title')}</span> {t('worker.body')} {t('worker.ownerNotified')}
+      </span>
+    </p>
   );
 }

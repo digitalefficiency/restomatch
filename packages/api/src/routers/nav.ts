@@ -1,10 +1,15 @@
 import { z } from 'zod';
 import { isFeatureOn } from '../lib/featureGate';
 import { memberProcedure, router, userScopedProcedure } from '../trpc';
-import { foldBadges } from '../tasks/badges';
+import { connectionsBadge, foldBadges, linkBadge } from '../tasks/badges';
+import { integrationsRouter } from './integrations';
+import { buildLinkQueue, summarizeLinkQueue } from '../catalog/linkQueue';
+import { loadLinkQueueCandidates } from '../catalog/linkQueueLoad';
 import { collectTasks } from '../tasks/collect';
 import { WHERE_IS_KINDS, whereIs } from '../tasks/whereIs';
 import { priceAlertsRouter } from './priceAlerts';
+import { computePayRunPayable } from './payRun';
+import { withJitOff } from '../payRun/jit';
 import { recoveryRouter } from './recovery';
 
 /**
@@ -38,6 +43,51 @@ export const navRouter = router({
         badges.claims = { ...badges.claims, ilsAgorot: owed > 0 ? owed : null, money: 'owed' };
       } catch {
         failed.push('claimsOwed');
+      }
+    }
+    // The pay-run badge shows the ₪ of the page the nav item opens: the full unpaid desk —
+    // computePayRunPayable(), the same rule and rows as payRun.list().totals without building
+    // the rows (review of #384) — not the home row's month figure. A failed read drops the
+    // badge (never a stale month ₪) and is reported. withJitOff runs it in a SAVEPOINT (as the
+    // old createCaller path did): a DB-level error (statement timeout, cancel, SQL error) rolls
+    // back only this read, so the other badges and the commit survive (review 4 of #384), and
+    // JIT is off for this read only.
+    if (finance && (await isFeatureOn(ctx.db, rid, 'payRun'))) {
+      try {
+        const desk = await withJitOff(ctx.db, (tx) => computePayRunPayable(tx, rid, ctx.session.role));
+        const agorot = Math.round(desk.payableIls * 100);
+        if (desk.enabled && agorot > 0) {
+          badges.payRun = {
+            ...(badges.payRun ?? { block: false, tone: 'neutral' as const }),
+            count: desk.payableCount,
+            ilsAgorot: agorot,
+            money: 'payable',
+          };
+        } else delete badges.payRun;
+      } catch {
+        delete badges.payRun;
+        failed.push('payRun');
+      }
+    }
+    // W3-07a · "חיבורים": a dot only while a connection needs action (owner + manager,
+    // who see the procurement section; flag `integrations`).
+    if ((ctx.session.role === 'owner' || ctx.session.role === 'manager') && (await isFeatureOn(ctx.db, rid, 'integrations'))) {
+      try {
+        const providers = await integrationsRouter.createCaller(sub).procurementProviders();
+        const dot = connectionsBadge(providers.filter((p) => p.syncStale).length);
+        if (dot) badges.connections = dot;
+      } catch {
+        failed.push('connections');
+      }
+    }
+    // W3-10 · "N לקישור · ₪X עוד לא נבדקו": the one לקשר queue's summary, neutral
+    // always. It carries ₪, so only owner / manager / bookkeeper get it.
+    if (finance) {
+      try {
+        const link = linkBadge(summarizeLinkQueue(buildLinkQueue(await loadLinkQueueCandidates(ctx.db, rid))), finance);
+        if (link) badges.link = link;
+      } catch {
+        failed.push('link');
       }
     }
     return { badges, failed };

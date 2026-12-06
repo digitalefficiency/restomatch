@@ -207,6 +207,7 @@ export const SETTINGS: readonly SettingEntry[] = [
     keywordsKey: 'index.keywords.delete',
     anchor: 'dsr',
   },
+  { id: 'plan', section: 'restaurant', titleKey: 'plan.title' },
   { id: 'name', section: 'restaurant', titleKey: 'profile.name', anchor: 'profile' },
   {
     id: 'businessId',
@@ -294,6 +295,7 @@ export const SETTINGS: readonly SettingEntry[] = [
     titleKey: 'thresholds.approvals.noPo.label',
     anchor: 'approvals',
   },
+  { id: 'rule-payApproval', section: 'rules', titleKey: 'thresholds.approvals.payApproval.label' },
   { id: 'rule-unordered', section: 'rules', titleKey: 'thresholds.approvals.unordered.label' },
   { id: 'rule-blocking', section: 'rules', titleKey: 'thresholds.approvals.blocking.label' },
   {

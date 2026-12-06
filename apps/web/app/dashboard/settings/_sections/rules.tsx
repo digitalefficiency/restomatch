@@ -1,4 +1,4 @@
-import { DEFAULT_APPROVAL_THRESHOLDS } from '@restomatch/api';
+import { DEFAULT_APPROVAL_THRESHOLDS, DEFAULT_PAY_APPROVAL_THRESHOLDS } from '@restomatch/api';
 import { DEFAULT_TOLERANCES } from '@restomatch/matching';
 import { DEFAULT_REVIEW_THRESHOLD } from '@restomatch/ocr';
 import { getT } from '@/lib/i18n/server';
@@ -14,6 +14,7 @@ import type { Defaults, StoredKnobs } from '../_rules/model';
 const DEFAULTS: Defaults = {
   ...DEFAULT_TOLERANCES,
   ...DEFAULT_APPROVAL_THRESHOLDS,
+  payApprovalOverAmount: DEFAULT_PAY_APPROVAL_THRESHOLDS.payApprovalOverAmount,
   ocrReviewThreshold: DEFAULT_REVIEW_THRESHOLD,
 };
 
@@ -32,7 +33,8 @@ export async function RulesSettings() {
   ]);
   const knobs: StoredKnobs = {
     tolerances: stored.tolerances,
-    approvalThresholds: stored.approvalThresholds,
+    // payApprovalOverAmount is stored in the same jsonb; the db type gains the key in the schema train.
+    approvalThresholds: stored.approvalThresholds as StoredKnobs['approvalThresholds'],
     ocrReviewThreshold: stored.ocrReviewThreshold ?? null,
   };
   return (

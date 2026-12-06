@@ -20,11 +20,11 @@ export default async function DeskLabRowPage({ params }: { params: Promise<{ row
   const t = labCopy(locale);
   return (
     <div className="space-y-4" data-lab-detail={row.id}>
-      <h1 className="text-2xl font-bold text-ink">
+      <h1 className="text-2xl font-semibold text-ink">
         {t.detailTitle} <bdi dir="ltr" className="font-mono text-xl">{row.number}</bdi>
       </h1>
       <p className="text-ink">{locale === 'en' ? row.supplierEn : row.supplierHe}</p>
-      <p className="text-lg font-bold tabular-nums text-ink">
+      <p className="text-xl font-semibold tabular-nums text-ink">
         <bdi>{formatIls(row.totalAgorot / 100, { maximumFractionDigits: 2, locale })}</bdi>
       </p>
       <p className="text-xs text-muted">{t.placeholderNote}</p>

@@ -26,7 +26,9 @@ export type ApprovalKey =
   | 'cumulativeLargeAmount'
   | 'cumulativeLargePct'
   | 'cumulativeMediumAmountMin'
-  | 'cumulativeMediumPctMin';
+  | 'cumulativeMediumPctMin'
+  // G-15b (owner 11.11, Q3): ₪N incl. VAT and above → only the owner approves for payment.
+  | 'payApprovalOverAmount';
 export type FieldKey = ToleranceKey | ApprovalKey | 'ocrReviewThreshold';
 
 export interface FieldDef {
@@ -78,6 +80,13 @@ export const APPROVAL_FIELDS: readonly FieldDef[] = [
     max: 100_000_000,
   },
   { key: 'cumulativeMediumPctMin', group: 'approvalThresholds', kind: 'percent', step: 1, max: 1 },
+  {
+    key: 'payApprovalOverAmount',
+    group: 'approvalThresholds',
+    kind: 'currency',
+    step: 500,
+    max: 100_000_000,
+  },
 ];
 
 export const OCR_FIELD: FieldDef = {

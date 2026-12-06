@@ -3,6 +3,7 @@ import { settings as settingsMessages } from '@/lib/i18n/messages/settings';
 import { createServerCaller } from '@/lib/trpc/server';
 import { ReferralCard } from '@/lib/growth/ReferralCard';
 import { ProfileForm } from '../profile-form';
+import { PlanUsageSection } from '../_plan/PlanUsageSection';
 import { ProfileHistory } from './ProfileHistory';
 import { SectionForbidden } from '../_components/misc';
 import { SectionHead, SettingAnchor } from '../_components/ui';
@@ -18,9 +19,11 @@ export async function RestaurantSettings() {
   const [t, viewer] = await Promise.all([getT(settingsMessages), settingsViewer()]);
   if (!viewer.seesRestaurant) return <SectionForbidden screen={t('areas.restaurant.title')} />;
   const caller = await createServerCaller();
-  const [profile, history] = await Promise.all([
+  const [profile, history, planUsage] = await Promise.all([
     caller.settings.profile(),
     caller.settings.history({ limit: 100 }),
+    // W3-07a · "תוכנית ושימוש" (read-only): owner, manager and bookkeeper.
+    caller.settings.planUsage(),
   ]);
   const referralOn =
     (viewer.role === 'owner' || viewer.role === 'manager') && viewer.features.includes('growth');
@@ -35,6 +38,10 @@ export async function RestaurantSettings() {
       <SettingAnchor id="profile">
         <ProfileForm initial={profile} canEdit={viewer.isOwner} />
         <ProfileHistory initial={history} />
+      </SettingAnchor>
+      <SettingAnchor id="plan">
+        <h3 className="mb-2 text-body-sm font-semibold text-ink">{t('plan.title')}</h3>
+        <PlanUsageSection data={planUsage} />
       </SettingAnchor>
       {referralOn ? <ReferralCard canRedeem={viewer.isOwner} /> : null}
     </section>

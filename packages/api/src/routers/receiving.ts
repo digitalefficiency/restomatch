@@ -71,9 +71,28 @@ import { featureEnabled } from '../lib/features';
 import { QTY_DISCREPANCY_TYPES, nullFields, seesNoMoney, stripMoneyDeep } from '../lib/staffMoney';
 import { invoiceReaderProcedure, managerProcedure, memberProcedure, receiverProcedure, router } from '../trpc';
 import { isFeatureOn } from '../lib/featureGate';
-import { dockPriceContext } from '../dockPriceContext/service';
+import { dockPriceContext, type DockPriceContextLine } from '../dockPriceContext/service';
 import { readConsolidatedRaw } from '../match/consolidated';
 import { invoiceQuestionCount } from '../catalog/linkQuestions';
+import { notifyBackorderDraft, prepareBackorderDraft } from '../orders/autopilot';
+
+/**
+ * A dock price line as priceContext returns it. For a role without ₪ (H-11) the
+ * prices, the % over usual and the invoice count are null; `priceHigher` and
+ * `aboveUsual` stay.
+ */
+type DockPriceContextView = Omit<DockPriceContextLine, 'billedUnitPrice' | 'usualUnitPrice' | 'pctVsUsual' | 'samples'> & {
+  billedUnitPrice: number | null;
+  usualUnitPrice: number | null;
+  pctVsUsual: number | null;
+  samples: number | null;
+  /**
+   * The billed price is above the usual (p50) price: `pctVsUsual > 0`, computed on
+   * the server so a role without the % still gets the same answer. `priceHigher`
+   * alone is not enough: the matcher also flags against the PO price or the p90.
+   */
+  aboveUsual: boolean;
+};
 
 const DEFAULT_TZ = 'Asia/Jerusalem';
 /** R5: undated open POs this recent still show in the receiving inbox. */
@@ -475,7 +494,8 @@ export const receivingRouter = router({
          * waiting. null while a run may still land.
          */
         holdReason: 'settled' | 'awaiting_review' | 'claim_in_progress' | null;
-        totalIls: number;
+        /** null for a role without ₪ (G-07 strip; H-11 slice b types it honestly). */
+        totalIls: number | null;
         lines: Array<{
           discrepancyId: string;
           type: string;
@@ -488,7 +508,8 @@ export const receivingRouter = router({
           lineDescriptionEn: string | null;
           expected: number | null;
           actual: number | null;
-          amountIls: number;
+          /** null for a role without ₪ (G-07 strip). */
+          amountIls: number | null;
         }>;
       } = { receiptClosed, ready: false, holdReason: null, totalIls: 0, lines: [] };
 
@@ -1219,7 +1240,17 @@ export const receivingRouter = router({
           .select({ id: discrepancies.id })
           .from(discrepancies)
           .innerJoin(matchRuns, eq(matchRuns.id, discrepancies.matchRunId))
-          .where(and(eq(matchRuns.invoiceId, inv.id), eq(matchRuns.restaurantId, restaurantId), ne(discrepancies.resolutionStatus, 'open')))
+          // Any decision except a SYSTEM auto-accept (G-15 non-leak-acknowledge,
+          // minor-info): status 'accepted' with no resolved_at — a person's accept
+          // (approvals.decide) always stamps resolved_at.
+          .where(
+            and(
+              eq(matchRuns.invoiceId, inv.id),
+              eq(matchRuns.restaurantId, restaurantId),
+              sql`${discrepancies.resolutionStatus} <> 'open'`,
+              sql`not (${discrepancies.resolutionStatus} = 'accepted' and ${discrepancies.resolvedAt} is null)`,
+            ),
+          )
           .limit(1);
         if (decided) throw appError('PRECONDITION_FAILED', 'invoice.linesLocked', LINES_LOCKED_MSG.decided);
       }
@@ -1633,7 +1664,7 @@ export const receivingRouter = router({
                   sql`coalesce(${invoices.ocrPayload} -> 'raw' ->> 'linesCorrected', 'false') <> 'true'`,
                   managerTier ? undefined : sql`not exists (select 1 from ${matchRuns} r where r.invoice_id = ${invoices.id})`,
                   sql`not exists (select 1 from ${auditLog} where ${auditLog.restaurantId} = ${restaurantId} and ${auditLog.entityId} = ${invoices.id} and ${auditLog.action} = 'receiving.invoice_header_updated')`,
-                  sql`not exists (select 1 from ${discrepancies} d join ${matchRuns} r on r.id = d.match_run_id where r.invoice_id = ${invoices.id} and d.resolution_status <> 'open')`,
+                  sql`not exists (select 1 from ${discrepancies} d join ${matchRuns} r on r.id = d.match_run_id where r.invoice_id = ${invoices.id} and d.resolution_status <> 'open' and not (d.resolution_status = 'accepted' and d.resolved_at is null))`,
                   sql`not exists (select 1 from ${recoveryClaims} c where c.invoice_id = ${invoices.id} and c.restaurant_id = ${restaurantId})`,
                   sql`not exists (select 1 from ${creditNotes} n where n.invoice_id = ${invoices.id} and n.restaurant_id = ${restaurantId})`,
                 ),
@@ -1764,7 +1795,7 @@ export const receivingRouter = router({
    * List invoices awaiting OCR / human review for the receiving screen.
    */
   pendingInvoices: memberProcedure.query(async ({ ctx }) => {
-    return ctx.db
+    const rows = await ctx.db
       .select({
         id: invoices.id,
         invoiceNumber: invoices.invoiceNumber,
@@ -1789,6 +1820,10 @@ export const receivingRouter = router({
         ),
       )
       .orderBy(desc(invoices.createdAt));
+    // H-11 owner Q2(א), 11.11: the invoice image has ₪ printed on it, so the chef
+    // gets no link to it. The receiver keeps it (he photographed the invoice).
+    if (ctx.session.role !== 'chef') return rows;
+    return rows.map((r) => ({ ...r, rawImageUrl: null }));
   }),
   /**
    * Flag `dockPriceContext`: "your usual price" (90-day p50 from this
@@ -1800,8 +1835,17 @@ export const receivingRouter = router({
     .input(z.object({ invoiceId: z.string().uuid().optional() }))
     .query(async ({ ctx, input }) => {
       const enabled = await isFeatureOn(ctx.db, ctx.session.restaurantId, 'dockPriceContext');
-      if (!enabled || !input.invoiceId) return { enabled, lines: [] };
-      return { enabled, lines: await dockPriceContext(ctx.db, ctx.session.restaurantId, input.invoiceId) };
+      if (!enabled || !input.invoiceId) return { enabled, lines: [] as DockPriceContextView[] };
+      const lines: DockPriceContextView[] = (
+        await dockPriceContext(ctx.db, ctx.session.restaurantId, input.invoiceId)
+      ).map((l) => ({ ...l, aboveUsual: l.pctVsUsual > 0 }));
+      // H-11 strip (slice c + owner Q1(ב), 14.11): the receiver keeps only the
+      // yes/no behind "מחיר גבוה מהרגיל" (priceHigher, aboveUsual): no prices, no %, no count.
+      if (!seesNoMoney(ctx.session.role)) return { enabled, lines };
+      return {
+        enabled,
+        lines: lines.map((l) => ({ ...l, billedUnitPrice: null, usualUnitPrice: null, pctVsUsual: null, samples: null })),
+      };
     }),
 });
 
@@ -2080,6 +2124,7 @@ async function submitReceiptOnce(
     },
   });
   await rematchAfterCount(db, session.restaurantId, receipt, input.invoiceIds ?? [], wasOpen);
+  if (newStatus === 'partial' && receipt.poId) await backorderAfterPartial(db, session.restaurantId, receipt.id);
   return receipt;
 }
 
@@ -2660,4 +2705,37 @@ async function recomputeAndRematch(
   const totals = owned ? await recomputeInvoiceTotals(ctx.db, ctx.session.restaurantId, inv) : null;
   if (!totals) return { totals: null, rematch: await rematchAfterEdit(ctx, inv.id) };
   return rematchThenSettleHeader(ctx, inv, owned, totals);
+}
+
+/**
+ * W3-09 / AU-11 b: a receipt closed short leaves a backorder draft with the
+ * missing units (never the ones the supplier billed). In its own savepoint:
+ * a failure here is logged and never voids the closed receipt. Nothing is sent
+ * to the supplier; the orderers get a notice with the draft.
+ */
+async function backorderAfterPartial(db: Database, restaurantId: string, grId: string): Promise<void> {
+  try {
+    await db.transaction(async (sp) => {
+      const tx = sp as unknown as Database;
+      const r = await prepareBackorderDraft(tx, { restaurantId, goodsReceiptId: grId, now: new Date() });
+      if (r.status !== 'created') return;
+      const [row] = await tx
+        .select({ fromPoId: goodsReceipts.poId, supplierName: suppliers.name })
+        .from(goodsReceipts)
+        .innerJoin(purchaseOrders, eq(purchaseOrders.id, goodsReceipts.poId))
+        .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
+        .where(and(eq(goodsReceipts.id, grId), eq(goodsReceipts.restaurantId, restaurantId)))
+        .limit(1);
+      if (!row?.fromPoId) return;
+      await notifyBackorderDraft(tx, {
+        restaurantId,
+        draftPoId: r.poId,
+        fromPoId: row.fromPoId,
+        supplierName: row.supplierName,
+        missing: r.lineCount,
+      });
+    });
+  } catch (err) {
+    console.error(`[receiving] backorder draft for gr=${grId} failed — the receipt stands`, err);
+  }
 }

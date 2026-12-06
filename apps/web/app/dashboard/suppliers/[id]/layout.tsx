@@ -65,9 +65,8 @@ export default async function SupplierDetailLayout({
 
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="mb-2 h-0.5 w-10 rounded-full flow-stream" aria-hidden="true" />
           <div className="flex flex-wrap items-center gap-3">
-            <h1 title={name.primary} className="truncate text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+            <h1 title={name.primary} className="truncate text-[28px] font-semibold tracking-tight text-ink sm:text-4xl">
               {name.primary}
             </h1>
             <Badge tone={supplier.active ? 'accent' : 'neutral'}>
@@ -93,7 +92,7 @@ export default async function SupplierDetailLayout({
             <p className="text-xs text-subtle">{t('overview.leakLabel')}</p>
             {overview ? (
               <>
-                <ServerMoney agorot={overview.leakAgorot} decimals={2} locale={locale} unavailableText={t('overview.unavailable')} className="text-metric-hero text-3xl font-extrabold" hero />
+                <ServerMoney agorot={overview.leakAgorot} decimals={2} locale={locale} unavailableText={t('overview.unavailable')} className="text-metric-hero text-[28px] font-semibold" hero />
                 {overview.leakAgorot > 0 && supplier.leakCardEnabled ? (
                   <Link
                     href={`/dashboard/suppliers/${id}?tab=overview#leak-card`}

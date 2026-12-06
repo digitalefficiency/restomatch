@@ -92,7 +92,7 @@ export function VatAtRiskCard({
       >
         <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
         <div>
-          <h2 className="font-bold text-ink">{t('card.clear', { threshold })}</h2>
+          <h2 className="font-semibold text-ink">{t('card.clear', { threshold })}</h2>
           <p className="mt-1 text-sm text-muted">{t('card.clearHint')}</p>
         </div>
       </section>
@@ -118,7 +118,7 @@ export function VatAtRiskCard({
       <span aria-hidden="true" className={cn('absolute inset-y-0 start-0 w-1', tone.rail)} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 font-bold text-ink">
+          <h2 className="flex items-center gap-2 font-semibold text-ink">
             <FileWarning className={cn('h-5 w-5 shrink-0', tone.icon)} aria-hidden="true" />
             {t('card.title')}
           </h2>
@@ -132,7 +132,7 @@ export function VatAtRiskCard({
       <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-1">
         <div>
           <p className="text-xs font-semibold text-muted">{t('card.amountLabel')}</p>
-          <p className={cn('text-2xl font-bold tabular-nums', tone.amount)} data-testid="vat-at-risk-total">
+          <p className={cn('text-2xl font-semibold tabular-nums', tone.amount)} data-testid="vat-at-risk-total">
             {formatIls(total, { locale })}
           </p>
         </div>

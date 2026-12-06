@@ -159,7 +159,7 @@ export function DockSlip({
     >
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="dock-slip-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+          <h2 id="dock-slip-title" className="flex items-center gap-2 text-base font-semibold text-ink">
             <FileWarning className="h-5 w-5 shrink-0 text-warn" aria-hidden="true" />
             {t('dockSlip.title')}
           </h2>
@@ -168,7 +168,7 @@ export function DockSlip({
         {total > 0 ? (
           // T2 (act now): solid badge + ₪ (engine total = the claims letters) + one primary CTA below.
           <span data-testid="dock-slip-total" className="shrink-0">
-            <Badge tone="warning-solid" className="px-3 py-1 text-base font-bold">
+            <Badge tone="warning-solid" className="px-3 py-1 text-base font-semibold">
               <bdi className="tabular-nums">{money(total)}</bdi>
             </Badge>
           </span>
@@ -256,7 +256,7 @@ export function DockSlip({
       ) : null}
 
       {total > 0 ? (
-        <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-base font-bold text-ink">
+        <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-base font-semibold text-ink">
           <span>{t('dockSlip.total')}</span>
           <bdi className="tabular-nums" data-testid="dock-slip-total-line">{money(total)}</bdi>
         </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { registerReceivingWorker } from './registerWorker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloudOff, Download, Loader2, UploadCloud } from 'lucide-react';
 import { claimOfflineChip } from '@/lib/net/offlineChipOwner';
@@ -191,9 +192,8 @@ export function ReceiverPwa({
       document.documentElement.dataset.pwa = 'installed';
       setInstalled(true);
     }
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/receiver-sw.js', { scope: '/dashboard/receiving' }).catch(() => null);
-    }
+    // The offline shell at the receiving scope (lib/pwa/registerWorker).
+    if ('serviceWorker' in navigator) void registerReceivingWorker();
     // Back online (browser event): start a sync. The chip itself follows useOnline().
     const onOnline = () => void sync();
     const onQueue = () => void refreshCount();
@@ -250,7 +250,7 @@ export function ReceiverPwa({
     <>
       <link rel="manifest" href="/pwa/manifest.webmanifest" />
       <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png" />
-      <meta name="theme-color" content="#F6F8F7" />
+      <meta name="theme-color" content="#F8FBF9" />
       <meta name="mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <style>{INSTALLED_CSS}</style>

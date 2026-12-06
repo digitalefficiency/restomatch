@@ -518,6 +518,7 @@ export function RulesForm({
       <SettingsRows data-testid="rules-in-force">
         {approvalRow('duplicate', [])}
         {approvalRow('noPo', ['largeInvoiceWithoutPo'])}
+        {approvalRow('payApproval', ['payApprovalOverAmount'])}
         {approvalRow('unordered', ['unorderedItemSignificant'])}
         {approvalRow('blocking', [])}
         {approvalRow('cumulativeLarge', ['cumulativeLargeAmount', 'cumulativeLargePct'])}
@@ -1035,6 +1036,7 @@ function labelOfApprovalKey(t: T, key: FieldKey): string {
     cumulativeLargePct: 'cumulativeLarge',
     cumulativeMediumAmountMin: 'cumulativeMedium',
     cumulativeMediumPctMin: 'cumulativeMedium',
+    payApprovalOverAmount: 'payApproval',
   };
   const f = fieldDef(key);
   const r = rule[key];

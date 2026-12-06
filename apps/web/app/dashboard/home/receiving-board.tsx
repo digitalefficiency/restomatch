@@ -112,7 +112,7 @@ function NextTruck({ item, t, locale }: { item: BoardItem; t: T; locale: Locale 
           <Truck className="h-6 w-6" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-xl font-bold text-ink">
+          <p className="text-xl font-semibold text-ink">
             <bdi>{supplierOf(item, locale)}</bdi>
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-muted">
@@ -128,7 +128,7 @@ function NextTruck({ item, t, locale }: { item: BoardItem; t: T; locale: Locale 
         href={truckHref(item)}
         data-testid="board-next-cta"
         className={cn(
-          'mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-lg font-bold text-on-primary hover:brightness-90',
+          'mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-on-primary hover:brightness-90',
           focus,
         )}
       >
@@ -143,7 +143,7 @@ function Group({ id, title, items, t, locale }: { id: string; title: string; ite
   if (items.length === 0) return null;
   return (
     <section aria-labelledby={`board-${id}`} data-testid={`board-group-${id}`} data-record="">
-      <h2 id={`board-${id}`} className="mb-2 text-sm font-bold text-ink">
+      <h2 id={`board-${id}`} className="mb-2 text-sm font-semibold text-ink">
         {title} <span className="font-normal text-muted">({formatNumber(items.length, locale)})</span>
       </h2>
       <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
@@ -172,7 +172,7 @@ function TruckRow({ item, t, locale }: { item: BoardItem; t: T; locale: Locale }
       )}
     >
       <span className="min-w-0">
-        <span className="block truncate text-base font-bold text-ink">
+        <span className="block truncate text-base font-semibold text-ink">
           <bdi>{supplierOf(item, locale)}</bdi>
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">

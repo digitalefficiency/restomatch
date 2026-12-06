@@ -29,6 +29,7 @@ const D: Defaults = {
   cumulativeLargePct: 0.05,
   cumulativeMediumAmountMin: 50,
   cumulativeMediumPctMin: 0.02,
+  payApprovalOverAmount: 5000,
   ocrReviewThreshold: 0.85,
 };
 
