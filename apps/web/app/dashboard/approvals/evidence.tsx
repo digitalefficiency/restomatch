@@ -153,7 +153,7 @@ export function EvidencePanel({
       ) : c.loadingNext ? (
         <EvidenceLoading mode={mode} />
       ) : (
-        <DeskEmpty summary={c.summary} filtered={filtered} filteredNote={filteredNote} mode={mode} />
+        <DeskEmpty filtered={filtered} filteredNote={filteredNote} mode={mode} />
       )}
       <DecisionBar c={c} mode={mode} singleKeys={singleKeys} wide={wide} viewerRole={viewerRole} blocked={blocked} />
       {/* Below 1024 px the bar is fixed: keep its height free so the last line is never under it. */}

@@ -11,10 +11,6 @@ export const he = {
     description: 'אין פערים שמחכים להחלטה שלך.',
     clearTitle: 'הכול מטופל',
     clearDescription: 'פערים חדשים יופיעו כאן.',
-    othersWaiting:
-      '{count, plural, =1 {פער אחד ממתין} other {# פערים ממתינים}} ל{role}, {amount} לפני מע״מ',
-    othersWaitingMany:
-      '{count, plural, =1 {פער אחד ממתין} other {# פערים ממתינים}} לאחרים, {amount} לפני מע״מ',
   },
   summary: {
     inQueue: 'מחכים לך',
@@ -26,12 +22,6 @@ export const he = {
     line: '{count} בתור · {amount} לבקשת זיכוי · {blockers} חוסמים',
     duplicates: '+ {amount} בחשבוניות כפולות (כולל מע״מ)',
     vat: '+ {amount} בהפרשי מע״מ (סכום המע״מ עצמו)',
-  },
-  others: {
-    title: 'ממתין לאחרים',
-    line: '{count} · {amount}',
-    role: '{role}: {count} ({amount})',
-    readOnly: 'צפייה בלבד',
   },
   roles: {
     owner: 'בעלים',
@@ -115,11 +105,6 @@ export const he = {
       empty: 'אין פערים פתוחים',
       duplicates: 'ועוד {amount} בחשבוניות כפולות (כולל מע״מ)',
       vat: 'ועוד {amount} בפערי מע״מ (סכום המע״מ עצמו)',
-    },
-    tier: {
-      block: 'חוסמים תשלום',
-      warn: 'אזהרות',
-      info: 'לידיעה',
     },
     pill: {
       block: 'חוסם תשלום',

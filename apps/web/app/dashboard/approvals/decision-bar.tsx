@@ -172,7 +172,8 @@ export function GroupApprove({ c }: { c: DeskController }) {
   const g = c.current;
   if (!g || c.currentState !== 'open' || !g.invoiceId || c.siblings.length < 2) return null;
   const invoiceId = g.invoiceId;
-  const group = groupByInvoice(c.live).find((x) => x.invoiceId === invoiceId);
+  // Only the invoice's gaps the viewer may decide (INV-04: the desk lists every open gap, others' read-only).
+  const group = groupByInvoice(c.live.filter((r) => r.canAct !== false)).find((x) => x.invoiceId === invoiceId);
   if (!group) return null;
   const why = (text: React.ReactNode) => (
     <p data-testid="group-why" className="text-caption text-fg-secondary">

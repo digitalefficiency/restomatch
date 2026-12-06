@@ -2,8 +2,8 @@
 
 /**
  * The approvals desk's queue side (DS3-04 spec §2.9, §4.3, §4.9, §5.1, §5.7): the queue column with its head
- * sentence, the read-only "waiting for others" lane, one grid per tier with a row per gap, the BatchBar (desk at
- * ≥ 1280 px only), the undo toast in its queue placement and the keys legend.
+ * sentence, one grid per group of who decides (INV-04 slice 2: the viewer's own group first, then the other roles,
+ * each gap a row), the BatchBar (desk at ≥ 1280 px only), the undo toast in its queue placement and the keys legend.
  *
  * Views only: everything renders from the controller (`DeskController`, use-desk.ts) and calls its intents. No tRPC,
  * no store read: what single keys draw arrives as the `singleKeys` prop (usePrefs().singleKeys, read in list.tsx);
@@ -17,7 +17,8 @@ import type { Locale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
-import type { MessageKey, Translator } from '@/lib/i18n/translate';
+import type { Translator } from '@/lib/i18n/translate';
+import { openAmountText, withWhom } from '@/lib/invoices/words';
 import { IconButton } from '@/lib/components/Button';
 import { Kbd } from '@/lib/components/Kbd';
 import { LoadMore } from '@/lib/components/LoadMore';
@@ -27,9 +28,9 @@ import { StatusDot } from '@/lib/components/feedback/StatusChip';
 import { Money } from '@/lib/components/money/Money';
 import { daysUntil, formatDay } from '@/lib/components/money/format';
 import { BatchBar } from '@/lib/components/table/BatchBar';
-import { batchBasisBlock, deltaAgorot, headParts, tierOf, type HeadParts, type Tier } from './desk-facts';
+import { batchBasisBlock, deltaAgorot, headParts, tierOf, type HeadParts } from './desk-facts';
 import { rowSub, rowTitle } from './desk-text';
-import type { DeskController, DeskMode, How, QueueItem, QueueRowView, QueueSummary } from './desk-types';
+import type { DeskController, DeskGroupView, DeskMode, How, QueueItem, QueueRowView } from './desk-types';
 import { Template } from './rich-message';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
 import { ageDays, ageLabel } from './vocab';
@@ -90,12 +91,6 @@ const RESULT_MOTION =
 function howOfClick(e: unknown): How {
   const detail = (e as { detail?: unknown } | null | undefined)?.detail;
   return typeof detail === 'number' && detail > 0 ? 'pointer' : 'keyboard';
-}
-
-/** A role's name ("בעלים"), or the stored value when the catalog has none. */
-function roleName(t: T, role: string): string {
-  const out = t(`roles.${role}` as MessageKey<typeof approvalsHe>);
-  return out.startsWith('roles.') ? role : out;
 }
 
 /* ───────────────────────────── the column ───────────────────────────── */
@@ -176,8 +171,8 @@ export function QueueColumn({
           onKeyDown={onRowsKeyDown}
           className="hidden xl:block xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:px-2 xl:pb-2 xl:pt-1.5"
         >
-          {c.tiers.map((tr) => (
-            <TierSection key={tr.tier} tier={tr.tier} rows={tr.rows} open={tr.open} c={c} selectable={desk} />
+          {c.groups.map((g) => (
+            <GroupSection key={g.role} g={g} c={c} selectable={desk} />
           ))}
           <LoadMore onClick={() => c.loadMore()} loading={c.loadingMore} hasMore={c.hasMore} />
         </div>
@@ -285,7 +280,6 @@ export function QueueHead({ c, mode }: { c: DeskController; mode: DeskMode }) {
           <Template text={t('desk.head.vat')} values={{ amount: <Money value={summary.vatIls} context="line" /> }} />
         </p>
       ) : null}
-      {summary.others && summary.others.count > 0 ? <OthersLane summary={summary} className="mt-3" /> : null}
     </div>
   );
 }
@@ -320,83 +314,45 @@ function blockersClause(t: T, locale: Locale, parts: HeadParts): React.ReactNode
   }
 }
 
-/**
- * "ממתין לאחרים" (functional-flows-07), restyled: what waits for someone else, read-only, counted before VAT by the
- * server (approvals.ts computeQueueSummary), the basis beside the amount (R7e). The scope stays "mine".
- */
-export function OthersLane({ summary, className }: { summary: QueueSummary; className?: string }) {
-  const t = useT(approvals);
-  const locale = useLocale();
-  const others = summary.others;
-  return (
-    <details data-testid="approvals-others" className={cn('rounded-control border border-line-rule px-3', className)}>
-      <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-body-sm font-medium text-fg">
-        {t('others.title')}
-        <span className="font-normal text-fg-secondary">
-          <Template
-            text={t('others.line')}
-            values={{
-              count: formatNumber(others.count, locale),
-              amount: <Money value={others.amountIls} context="line" />,
-            }}
-          />{' '}
-          {t('summary.atRiskBasis')}
-        </span>
-      </summary>
-      <ul className="pb-2 text-body-sm text-fg-secondary">
-        {others.byRole.map((r) => (
-          <li key={r.role} data-record="">
-            <Template
-              text={t('others.role', { role: roleName(t, r.role) })}
-              values={{
-                count: formatNumber(r.count, locale),
-                amount: <Money value={r.amountIls} context="line" />,
-              }}
-            />
-          </li>
-        ))}
-        <li className="text-caption text-fg-tertiary">{t('others.readOnly')}</li>
-      </ul>
-    </details>
-  );
-}
-
-/* ───────────────────────────── tiers and rows ───────────────────────────── */
+/* ───────────────────────────── groups and rows ───────────────────────────── */
 
 /**
- * One tier ("חוסמים תשלום", "אזהרות", "לידיעה"): a heading with the open count (none for the last loaded tier
- * while more pages wait, §5.6) and ONE `role="grid"` (Q1): rows of two gridcells, one tab stop for the whole queue.
+ * One group of who decides (INV-04 slice 2; SPEC §5.2): "אצלכם" for the viewer's own routing, else "אצל הבעלים" /
+ * "אצל הניהול" / "אצל הנהלת החשבונות" (INV-00's words, `withWhom`), with the server's count of the gaps routed there
+ * and their open ₪ on each VAT basis (`openAmountText`, never ₪0) — the server's, never a sum of the loaded rows. No
+ * dot on a group's head. ONE `role="grid"` per group with rows (Q1): rows of two gridcells, one tab stop for the whole
+ * queue (the roving row). An empty own group has a head and no grid.
  */
-export function TierSection({
-  tier,
-  rows,
-  open,
-  c,
-  selectable,
-}: {
-  tier: Tier;
-  rows: QueueRowView[];
-  open: number | null;
-  c: DeskController;
-  selectable: boolean;
-}) {
-  const t = useT(approvals);
+export function GroupSection({ g, c, selectable }: { g: DeskGroupView; c: DeskController; selectable: boolean }) {
   const locale = useLocale();
-  const headingId = `desk-tier-${tier}-h`;
+  const headingId = `desk-group-${g.role}-h`;
+  const amount = g.count > 0 ? openAmountText(g.openAgorot, locale) : null;
   return (
-    <section aria-labelledby={headingId} data-testid={`desk-tier-${tier}`}>
+    <section
+      aria-labelledby={headingId}
+      data-testid={`desk-group-${g.role}`}
+      data-count={g.count}
+      data-open-excl={g.openAgorot.excl}
+      data-open-incl={g.openAgorot.incl}
+      data-open-vat={g.openAgorot.vat}
+      data-mine={g.mine ? 'true' : 'false'}
+      data-can-act={g.canAct ? 'true' : 'false'}
+    >
       <h3
         id={headingId}
-        className="flex items-baseline gap-1.5 px-3 pb-0.5 pt-2.5 text-caption text-fg-tertiary xl:group-data-[density=compact]/desk:pt-2 xl:group-data-[density=compact]/desk:pb-px"
+        className="flex flex-wrap items-baseline gap-x-1.5 px-3 pb-0.5 pt-2.5 text-caption text-fg-tertiary xl:group-data-[density=compact]/desk:pt-2 xl:group-data-[density=compact]/desk:pb-px"
       >
-        <span className="font-medium text-fg-secondary">{t(`desk.tier.${tier}`)}</span>
-        {open != null ? <span className="num">{formatNumber(open, locale)}</span> : null}
+        <span className="font-medium text-fg-secondary">{withWhom({ role: g.role, mine: g.mine }, locale)}</span>
+        <span className="num">{formatNumber(g.count, locale)}</span>
+        {amount ? <span>{amount}</span> : null}
       </h3>
-      <div role="grid" aria-labelledby={headingId} aria-describedby="desk-keys-sr" data-tier-grid={tier}>
-        {rows.map((v) => (
-          <QueueRow key={v.row.id} v={v} c={c} selectable={selectable} />
-        ))}
-      </div>
+      {g.rows.length > 0 ? (
+        <div role="grid" aria-labelledby={headingId} aria-describedby="desk-keys-sr" data-group-grid={g.role}>
+          {g.rows.map((v) => (
+            <QueueRow key={v.row.id} v={v} c={c} selectable={selectable} />
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }

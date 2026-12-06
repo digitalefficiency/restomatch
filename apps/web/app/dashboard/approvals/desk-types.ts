@@ -6,7 +6,6 @@
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api'; // type-only (G-16 client-api-value-import safe)
 import type { WaiveReason } from './vocab';
-import type { Tier } from './desk-facts';
 
 export type QueueItem = inferRouterOutputs<AppRouter>['approvals']['myQueue'][number];
 export type QueueSummary = inferRouterOutputs<AppRouter>['approvals']['queueSummary'];
@@ -74,7 +73,8 @@ export type FocusIntent =
 export interface DeskController {
   mode: DeskMode;
   rows: QueueRowView[]; // loaded, server order: open + done + elsewhere
-  tiers: Array<{ tier: Tier; rows: QueueRowView[]; open: number | null }>;
+  /** INV-04 slice 2: the rows by who decides, the viewer's own group first (`desk-groups.ts`). */
+  groups: DeskGroupView[];
   live: QueueItem[]; // open rows only
   current: QueueItem | null;
   currentState: RowState | null;
@@ -198,4 +198,19 @@ export interface DeskViewProps {
 export interface ReasonsDraft {
   otherOpen: boolean;
   text: string;
+}
+
+/** INV-04 slice 2: a group of the desk's rows (the open gaps routed to one role), as the queue column draws it. Its
+ *  count and ₪ are the server's (`queueSummary.byRouting`); its rows are the loaded ones, in the group's order. */
+export interface DeskGroupView {
+  kind: 'role';
+  role: 'owner' | 'manager' | 'bookkeeper';
+  /** The viewer's own routing ("אצלכם"). */
+  mine: boolean;
+  /** The viewer may decide gaps routed here. */
+  canAct: boolean;
+  count: number;
+  unroutedCount: number;
+  openAgorot: { excl: number; incl: number; vat: number };
+  rows: QueueRowView[];
 }

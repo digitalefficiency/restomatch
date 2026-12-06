@@ -8,10 +8,6 @@ export const en: Shape<typeof he> = {
     description: 'Nothing is waiting for your decision.',
     clearTitle: 'All handled',
     clearDescription: 'New discrepancies will show up here.',
-    othersWaiting:
-      '{count, plural, =1 {1 gap waits} other {# gaps wait}} for the {role}, {amount} before VAT',
-    othersWaitingMany:
-      '{count, plural, =1 {1 gap waits} other {# gaps wait}} for others, {amount} before VAT',
   },
   summary: {
     inQueue: 'Waiting for you',
@@ -23,12 +19,6 @@ export const en: Shape<typeof he> = {
     line: '{count} in queue · {amount} to request · {blockers} blockers',
     duplicates: '+ {amount} in duplicate invoices (incl. VAT)',
     vat: '+ {amount} in VAT differences (the VAT itself)',
-  },
-  others: {
-    title: 'Waiting for others',
-    line: '{count} · {amount}',
-    role: '{role}: {count} ({amount})',
-    readOnly: 'View only',
   },
   roles: {
     owner: 'owner',
@@ -112,11 +102,6 @@ export const en: Shape<typeof he> = {
       empty: 'No open gaps',
       duplicates: 'Plus {amount} in duplicate invoices (incl. VAT)',
       vat: 'Plus {amount} in VAT gaps (the VAT itself)',
-    },
-    tier: {
-      block: 'Blocking payment',
-      warn: 'Warnings',
-      info: 'FYI',
     },
     pill: {
       block: 'Blocks payment',

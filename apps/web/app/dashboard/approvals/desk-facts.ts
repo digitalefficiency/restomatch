@@ -162,32 +162,11 @@ export function batchBasisBlock(g: { type: string }): 'vat' | null {
   return g.type === 'VAT_MISMATCH' ? 'vat' : null;
 }
 
-// ── tiers and the head sentence ───────────────────────────────────────────────────────────────
-
-export const TIER_ORDER: readonly Tier[] = ['block', 'warn', 'info'];
+// ── the tier of a row (its dot) and the head sentence ───────────────────────────────────────────────────────────────
 
 /** 'block' | 'warn' | anything else → 'info'. */
 export function tierOf(g: { severity: string }): Tier {
   return g.severity === 'block' ? 'block' : g.severity === 'warn' ? 'warn' : 'info';
-}
-
-/** Server order is block → warn → info, so tiers are contiguous. Empty tiers omitted; input order kept.
- *  `open` counts rows where isOpen(r); it is null for the LAST tier when hasMore (a partial count is never shown). */
-export function groupByTier<R extends { severity: string }>(
-  rows: readonly R[],
-  isOpen: (r: R) => boolean,
-  hasMore: boolean,
-): Array<{ tier: Tier; rows: R[]; open: number | null }> {
-  const byTier: Record<Tier, R[]> = { block: [], warn: [], info: [] };
-  for (const r of rows) byTier[tierOf(r)].push(r);
-  const out: Array<{ tier: Tier; rows: R[]; open: number | null }> = [];
-  for (const tier of TIER_ORDER) {
-    const tierRows = byTier[tier];
-    if (tierRows.length > 0) out.push({ tier, rows: tierRows, open: tierRows.filter(isOpen).length });
-  }
-  const last = out[out.length - 1];
-  if (hasMore && last) last.open = null;
-  return out;
 }
 
 export type BlockClause = 'none' | 'one' | 'both' | 'all' | 'some';

@@ -22,7 +22,7 @@ export default async function ApprovalInvoicePage({ params }: { params: Promise<
   const caller = await createServerCaller();
   const [t, queue, summary, session, memberships] = await Promise.all([
     getT(approvals),
-    caller.approvals.myQueue({ limit: 50, ...filters }),
+    caller.approvals.myQueue({ limit: 50, ...filters, scope: 'all' }),
     caller.approvals.queueSummary(filters),
     auth(),
     caller.onboarding.myMemberships(),

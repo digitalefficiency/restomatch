@@ -19,11 +19,12 @@ export interface IntentHost {
   onLink?(row: QueueItem): void;
 }
 
-/** The gap `id` when it can be decided now: loaded in the store, open, and not held by a page question (#190). */
+/** The gap `id` when it can be decided now: loaded in the store, open, the viewer may decide it (`canAct`: the desk
+ *  lists the other roles' gaps too, read-only), and not held by a page question (#190). */
 export function decidableRow(deps: Pick<DecisionDeps, 'store'>, id: string): QueueItem | null {
   const s = deps.store.getState();
   const row = s.items.find((x) => x.id === id);
-  if (!row || !isOpenRow(s, id) || decisionBlockOf(row)) return null;
+  if (!row || !isOpenRow(s, id) || row.canAct === false || decisionBlockOf(row)) return null;
   return row;
 }
 

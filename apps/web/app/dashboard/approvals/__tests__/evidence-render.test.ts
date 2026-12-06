@@ -314,7 +314,7 @@ function ctl(current: QueueItem | null, o: Partial<DeskController> = {}): DeskCo
   return {
     mode: 'desk',
     rows: current ? [{ row: current, state: 'open', result: null, current: true, checked: false, roving: true }] : [],
-    tiers: [],
+    groups: [],
     live: current ? [current] : [],
     current,
     currentState: current ? 'open' : null,

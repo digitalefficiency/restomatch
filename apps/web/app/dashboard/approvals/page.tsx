@@ -65,7 +65,9 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
     getLocale(),
   ]);
   const [queue, summary, options, session, memberships] = await Promise.all([
-    caller.approvals.myQueue({ limit: 50, ...filters }),
+    // INV-04 slice 2: every open gap, the other roles' too (read-only); never part of `filters` (they key the remount
+    // and feed queueSummary).
+    caller.approvals.myQueue({ limit: 50, ...filters, scope: 'all' }),
     // Server totals: the tiles never sum only the loaded page (approvals-08).
     caller.approvals.queueSummary(filters),
     caller.owner.viewOptions(),

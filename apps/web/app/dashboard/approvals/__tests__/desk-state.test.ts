@@ -15,7 +15,6 @@ import {
   initDeskState,
   isOpenRow,
   liveRows,
-  nextOpenAfter,
   positionOf,
   resolveCurrent,
   rowStateOf,
@@ -24,6 +23,7 @@ import {
   type DeskAction,
   type DeskState,
 } from '../desk-state';
+import { nextAfterDecision } from '../desk-groups';
 import type { QueueItem, QueueSummary, UndoView } from '../desk-types';
 
 /**
@@ -421,9 +421,10 @@ describe('bulk and group decisions are optimistic, with an exact rollback (R11)'
     expect(s.notes.E2?.kind).toBe('batchError');
     expect(s.batchNote).toBeNull();
     expect(isOpenRow(s, 'E1')).toBe(true);
-    // …and the current gap returns to the group's first gap while the user has not moved (use-desk applies it).
-    const target = nextOpenAfter(s0(), 'E2', new Set(['E1', 'E2']));
-    expect(target).toBe('V');
+    // …and the current gap returns to the group's first gap while the user has not moved (use-desk applies it). The
+    // batch moved on to the next gap the viewer may decide (INV-04 slice 2: blocking first, so A, not the next row V).
+    const target = nextAfterDecision(s0(), 'owner', ['E1', 'E2']);
+    expect(target).toBe('A');
     expect(batchFailSel({ origin: 'group', advance: true, sel: target, target, ids: ['E1', 'E2'] })).toBe('E1');
     expect(batchFailSel({ origin: 'group', advance: true, sel: 'R', target, ids: ['E1', 'E2'] })).toBeNull();
     expect(batchFailSel({ origin: 'selection', advance: true, sel: target, target, ids: ['E1', 'E2'] })).toBeNull();
@@ -508,16 +509,6 @@ describe('selectors', () => {
     expect(resolveCurrent(away, 'C')?.id).toBe('C');
     const empty = initDeskState({ initial: [], initialSummary: SUMMARY });
     expect(resolveCurrent(empty, null)).toBeNull();
-  });
-  it('nextOpenAfter: the next open row in server order, wrapping to the first open row before it', () => {
-    const s = s0();
-    expect(nextOpenAfter(s, 'A')).toBe('B');
-    expect(nextOpenAfter(s, 'R')).toBe('A'); // the last row wraps
-    const some = run(s, start('B'), start('D'));
-    expect(nextOpenAfter(some, 'A')).toBe('C'); // done rows skipped
-    expect(nextOpenAfter(s, 'E1', new Set(['E1', 'E2']))).toBe('V');
-    const one = initDeskState({ initial: [A], initialSummary: SUMMARY });
-    expect(nextOpenAfter(one, 'A')).toBeNull();
   });
   it('stepOpen: no wrap, done and elsewhere rows skipped', () => {
     const s = run(s0(), start('B'), { type: 'decide/fail', ids: ['B'], outcome: { kind: 'elsewhere', text: 't', result: 'r' } }, start('D'));

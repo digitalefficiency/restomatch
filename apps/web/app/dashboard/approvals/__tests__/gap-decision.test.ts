@@ -563,7 +563,7 @@ describe('the desk\'s bar draws the exported views', () => {
     const c = {
       mode: 'single',
       rows: [{ row: BASE, state: 'open', result: null, current: true, checked: false, roving: true }],
-      tiers: [],
+      groups: [],
       live: [BASE],
       current: BASE,
       currentState: 'open',

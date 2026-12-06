@@ -112,6 +112,8 @@ export function runDecision(deps: DecisionDeps, args: DecisionArgs, hooks: Decis
   const d = args.row;
   const before = store.getState();
   if (before.inFlight.has(d.id) || !isOpenRow(before, d.id)) return false;
+  // A gap the viewer may only read is never sent (the server would refuse it as FORBIDDEN).
+  if (d.canAct === false) return false;
   if (Date.now() - store.lastDecisionAt < DOUBLE_ACTIVATION_MS) return false;
   if (args.action.procedure !== 'escalate' && decisionBlockOf(d)) return false;
   store.lastDecisionAt = Date.now();

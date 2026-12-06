@@ -121,7 +121,7 @@ function controller(o: Partial<DeskController> = {}): DeskController {
   return {
     mode: 'desk',
     rows: [],
-    tiers: [],
+    groups: [],
     live: [],
     current: gap('A'),
     currentState: 'open',

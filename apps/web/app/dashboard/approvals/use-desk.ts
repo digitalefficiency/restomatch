@@ -7,7 +7,8 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { singleKeysEnabled } from '@/lib/prefs';
 import { useTableUrlState } from '@/lib/components/table/useTableUrlState';
-import { batchBasisBlock, decisionBlockOf, groupByTier, remainingAfter } from './desk-facts';
+import { batchBasisBlock, decisionBlockOf, remainingAfter } from './desk-facts';
+import { groupsOf, nextAfterDecision, orderedRows, serverOpenTotal } from './desk-groups';
 import {
   BATCH_KEY,
   PAGE,
@@ -22,7 +23,6 @@ import {
   initDeskState,
   isOpenRow,
   liveRows,
-  nextOpenAfter,
   positionOf,
   resolveCurrent,
   rowStateOf,
@@ -149,8 +149,11 @@ export function useDesk(input: DeskControllerInput): DeskController {
 
   // The current gap = `?sel=` when it is open or decided elsewhere, else the first open row. Resolved, never written:
   // nothing touches the URL on load (consent-clearance:55, W1-04:248-259).
+  // INV-04 slice 2: the desk's order, by who decides (the viewer's own group first, `desk-groups.ts`); J/K, the position
+  // and the default current row read it. The default may be a row the viewer only reads (SPEC §5.5).
   const sel = url.sel;
-  const current = resolveCurrent(s, sel);
+  const order = useMemo(() => orderedRows(s, viewerRole), [s, viewerRole]);
+  const current = resolveCurrent(s, sel, order);
 
   // The latest values for handlers and async callbacks (a decision's response reads the state of its own time): the
   // store's state is current between renders too.
@@ -220,7 +223,8 @@ export function useDesk(input: DeskControllerInput): DeskController {
 
   const deskCallbacks: GapCallbacks = {
     onSent: ({ before: st, row: d, how, origin }) => {
-      const nextId = nextOpenAfter(st, d.id);
+      // The next gap: the first the viewer may decide (S9's nextToDecide), never a row it only reads.
+      const nextId = nextAfterDecision(st, viewerRole, [d.id]);
       const ctx: DecisionCtx = {
         next: nextId ? (st.items.find((x) => x.id === nextId) ?? null) : null,
         countBefore: st.summary.count,
@@ -314,7 +318,7 @@ export function useDesk(input: DeskControllerInput): DeskController {
 
   async function reloadQueue() {
     try {
-      const fresh = await utils.approvals.myQueue.fetch({ limit: PAGE, ...filters }, { staleTime: 0 });
+      const fresh = await utils.approvals.myQueue.fetch({ limit: PAGE, ...filters, scope: 'all' }, { staleTime: 0 });
       dispatch({ type: 'rows/reset', rows: fresh, hasMore: fresh.length >= PAGE });
     } catch {
       /* the note already says the outcome is unknown */
@@ -340,7 +344,7 @@ export function useDesk(input: DeskControllerInput): DeskController {
     const verb = origin === 'group' ? t('desk.groupApproveDone') : t('decision.approved');
     const cur = currentRef.current;
     const advance = cur != null && ids.includes(cur.id);
-    const target = advance ? nextOpenAfter(st, ids[ids.length - 1]!, new Set(ids)) : (cur?.id ?? null);
+    const target = advance ? nextAfterDecision(st, viewerRole, ids) : (cur?.id ?? null);
     const awaitingPage = advance && target == null && st.hasMore;
     // Where `?sel=` went (as decide()): a group refusal returns while `?sel=` still names it.
     let landedOn: string | null = target;
@@ -441,7 +445,10 @@ export function useDesk(input: DeskControllerInput): DeskController {
     dispatch({ type: 'loadMore/busy', busy: true });
     const page = (async () => {
       try {
-        const next = await utils.approvals.myQueue.fetch({ limit: PAGE, ...filters, afterId: last.id }, { staleTime: 0 });
+        const next = await utils.approvals.myQueue.fetch(
+          { limit: PAGE, ...filters, scope: 'all', afterId: last.id },
+          { staleTime: 0 },
+        );
         const seen = new Set(stateRef.current.items.map((x) => x.id));
         const hasMore = next.length >= PAGE;
         dispatch({ type: 'rows/append', rows: next, hasMore });
@@ -477,8 +484,11 @@ export function useDesk(input: DeskControllerInput): DeskController {
   function continueOnNextPage(focusFor: (id: string) => FocusIntent, onGo?: (id: string) => void): Promise<NextPage> {
     if (!stateRef.current.hasMore) return Promise.resolve({ ok: true, first: null });
     return fetchMore().then(
-      ({ fresh }): NextPage => {
-        const first = fresh[0] ?? null;
+      (): NextPage => {
+        // The first gap the viewer may decide once the page is in (a new row may be one it only reads).
+        const st = stateRef.current;
+        const nextId = nextAfterDecision(st, viewerRole);
+        const first = nextId ? (st.items.find((x) => x.id === nextId) ?? null) : null;
         if (first && selRef.current == null) {
           onGo?.(first.id);
           go(first.id, null, focusFor(first.id));
@@ -505,7 +515,7 @@ export function useDesk(input: DeskControllerInput): DeskController {
     const motion: Motion = how === 'pointer' ? (delta > 0 ? 'next' : 'prev') : null;
     // A key on another row's cell or checkbox steps from that row, as list.tsx:486-488 stepped from the focused card.
     const fromId = typeof from === 'string' ? from : (cur?.id ?? null);
-    const target = stepOpen(st, fromId, delta);
+    const target = stepOpen(st, fromId, delta, orderedRows(st, viewerRole));
     if (target) {
       go(target, motion, focusFor(target));
       return;
@@ -516,8 +526,16 @@ export function useDesk(input: DeskControllerInput): DeskController {
       const selBefore = selRef.current;
       fetchMore().then(
         ({ fresh }) => {
-          const first = fresh[0]; // a new row is open: nobody here decided it yet
-          if (first && selRef.current === selBefore) go(first.id, motion, focusFor(first.id));
+          // The page's rows slot into their groups: step again in the new order. When they all slotted in before this
+          // row (an earlier group: the server pages in its own order), the first of them in the desk's order.
+          const after = stateRef.current;
+          const ord = orderedRows(after, viewerRole);
+          const freshIds = new Set(fresh.map((x) => x.id));
+          const next =
+            stepOpen(after, fromId, delta, ord) ??
+            ord.find((x) => freshIds.has(x.id) && isOpenRow(after, x.id))?.id ??
+            null;
+          if (next && selRef.current === selBefore) go(next, motion, focusFor(next));
         },
         () => {
           /* nothing new arrived: the gap stays */
@@ -589,7 +607,7 @@ export function useDesk(input: DeskControllerInput): DeskController {
     const st = stateRef.current;
     const cur = currentRef.current;
     if (!cur || !st.elsewhere.has(cur.id)) return;
-    const nextId = nextOpenAfter(st, cur.id);
+    const nextId = nextAfterDecision(st, viewerRole, [cur.id]);
     hideElsewhereOf(deps, cur.id);
     writeSel(nextId);
     // No loaded gap next but more on the server: not empty — focus stays until the next page brings its first gap.
@@ -634,7 +652,8 @@ export function useDesk(input: DeskControllerInput): DeskController {
   }
 
   function approveInvoice(invoiceId: string, how?: How): void {
-    const rows = liveRows(stateRef.current).filter((x) => x.invoiceId === invoiceId);
+    // Only the gaps the viewer may decide ("Kept": approving the whole invoice for rows the viewer may decide).
+    const rows = liveRows(stateRef.current).filter((x) => x.invoiceId === invoiceId && x.canAct !== false);
     const g = groupByInvoice(rows)[0];
     // §5.8: never with a block row or a VAT gap (R6), only when the group primary is allowed (≤ the cap, ₪ > 0).
     if (!g || rows.some((r) => batchRefusalOf(r) != null || decisionBlockOf(r) != null) || !groupPrimary(g).ok) return;
@@ -644,30 +663,34 @@ export function useDesk(input: DeskControllerInput): DeskController {
   /* ───────────────────────── the view's data ───────────────────────── */
 
   const currentState = current ? rowStateOf(s, current.id) : null;
-  const rows = rowsView(s, current?.id ?? null);
-  const tiers = groupByTier(
-    rows.map((v) => ({ severity: v.row.severity, v })),
-    (x) => x.v.state === 'open',
-    s.hasMore,
-  ).map((g) => ({ tier: g.tier, open: g.open, rows: g.rows.map((x) => x.v) }));
-  const nextId = current && currentState === 'open' ? nextOpenAfter(s, current.id) : null;
+  const rows = rowsView(s, current?.id ?? null, order);
+  const byId = new Map(rows.map((v) => [v.row.id, v] as const));
+  const groups = groupsOf(s, viewerRole).map((g) => ({
+    ...g,
+    rows: g.rows.map((x) => byId.get(x.id)).filter((v): v is NonNullable<typeof v> => v != null),
+  }));
+  const nextId = current && currentState === 'open' ? nextAfterDecision(s, viewerRole, [current.id]) : null;
   const next = nextId ? (s.items.find((x) => x.id === nextId) ?? null) : null;
+  // The invoice's other gaps the viewer may decide (the group primary, "approve the whole invoice"): never a row it only
+  // reads.
   const siblings = current
-    ? live.filter((x) => (current.invoiceId ? x.invoiceId === current.invoiceId : x.id === current.id))
+    ? live.filter(
+        (x) => x.canAct !== false && (current.invoiceId ? x.invoiceId === current.invoiceId : x.id === current.id),
+      )
     : [];
   const escalateRow = s.escalateFor ? s.items.find((x) => x.id === s.escalateFor?.id) : undefined;
 
   return {
     mode,
     rows,
-    tiers,
+    groups,
     live,
     current,
     currentState,
     next,
-    position: positionOf(s, current?.id ?? null),
-    canPrev: current != null && stepOpen(s, current.id, -1) != null,
-    canNext: current != null && (stepOpen(s, current.id, 1) != null || s.hasMore),
+    position: positionOf(s, current?.id ?? null, order, serverOpenTotal(s.summary)),
+    canPrev: current != null && stepOpen(s, current.id, -1, order) != null,
+    canNext: current != null && (stepOpen(s, current.id, 1, order) != null || s.hasMore),
     summary: s.summary,
     hasMore: s.hasMore,
     loadingMore: s.loadingMore,

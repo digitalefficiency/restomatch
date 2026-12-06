@@ -306,17 +306,6 @@ export function resolveCurrent(s: DeskState, sel: string | null, order: readonly
   return order.find((x) => openId(s, x.id)) ?? null;
 }
 
-/** After deciding `id`: the first open row after it in server order, wrapping to the first open row before it
- *  (the brief's rule; today the closest previous row came next after the last loaded one, named in §8, P11g). */
-export function nextOpenAfter(s: DeskState, id: string, excluding?: ReadonlySet<string>): string | null {
-  const ok = (x: QueueItem) => x.id !== id && !excluding?.has(x.id) && openId(s, x.id);
-  const at = s.items.findIndex((x) => x.id === id);
-  if (at < 0) return s.items.find(ok)?.id ?? null;
-  for (let i = at + 1; i < s.items.length; i += 1) if (ok(s.items[i]!)) return s.items[i]!.id;
-  for (let i = 0; i < at; i += 1) if (ok(s.items[i]!)) return s.items[i]!.id;
-  return null;
-}
-
 /** J/K and prev/next: the nearest open row in that direction, done and elsewhere rows skipped, no wrap. From no row
  *  (or an unknown one): the first open row for +1, the last for −1. */
 export function stepOpen(
