@@ -16,6 +16,13 @@ import { buildSteps, currentMonth, MAX_MONTHS_BACK, progress, resolveMonth, shif
 /** Owner and bookkeeper close the month; the manager reads it. Receiver and chef see no purchase ₪ (§7). */
 const CLOSE_ROLES = new Set(['owner', 'manager', 'bookkeeper']);
 
+/** H-11: a VAT row with its ₪ (a role without ₪ gets them null; the close is finance-only, so all rows pass). */
+function hasVatMoney<R extends { totalExclVat: number | null; vatAtRisk: number | null; thresholdIls: number | null }>(
+  r: R,
+): r is R & { totalExclVat: number; vatAtRisk: number; thresholdIls: number } {
+  return r.totalExclVat !== null && r.vatAtRisk !== null && r.thresholdIls !== null;
+}
+
 const TONE: Record<StepState, { tone: StatusTone; emphasis: 'bold' | 'subtle' }> = {
   todo: { tone: 'warn', emphasis: 'bold' }, // T2
   done: { tone: 'success', emphasis: 'subtle' }, // T3
@@ -71,7 +78,8 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
     deliveryNotes: checklist.deliveryNotes,
     gaps: decide ? { count: decide.count, amountIls: decide.amountIls } : null,
     claims: unsent ? { count: unsent.count, amountIls: unsent.agorot / 100 } : null,
-    vat: vat ? { count: vat.count, amountIls: vat.totalVatAtRisk } : null,
+    // H-11: a role without ₪ gets a null total; the close is finance-only, so this never fires.
+    vat: vat && vat.totalVatAtRisk !== null ? { count: vat.count, amountIls: vat.totalVatAtRisk } : null,
   });
   const { done, total, open } = progress(steps);
 
@@ -186,7 +194,7 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
       {vat && vat.currentThresholdIls != null ? (
         <div id="vat-at-risk" className="mt-6 scroll-mt-24 [&>section]:mt-0">
           <VatAtRiskCard
-            rows={vat.rows}
+            rows={vat.rows.filter(hasVatMoney)}
             total={vat.totalVatAtRisk ?? 0}
             thresholdIls={vat.currentThresholdIls}
             restaurantName={active.restaurantName}

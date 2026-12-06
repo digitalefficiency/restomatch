@@ -133,6 +133,7 @@ export {
   buildRules,
   DEFAULT_RULES,
   DEFAULT_APPROVAL_THRESHOLDS,
+  DEFAULT_PAY_APPROVAL_THRESHOLDS,
   resolveApprovalThresholds,
   decisionMessage,
   type ApprovalContext,
@@ -203,10 +204,14 @@ export {
 } from './catalog/parse';
 export {
   commitCatalogRows,
+  recordImportSummary,
+  storedBasis,
+  IMPORT_CHUNK_AUDIT_ACTION,
   type CommitArgs,
   type CommitResult,
   type AmbiguousRow,
 } from './catalog/commit';
+export { finalizeFailedImport, LIVE_IMPORT_CUTOFF_MINUTES } from './catalog/importLifecycle';
 // G-08 kill switch: release invoices held for order questions (admin + worker script).
 export { releaseOrderQuestionHolds } from './routers/mapping';
 // G-08: the shared "open question" rules (mapping router, match job, OCR job).
@@ -281,6 +286,8 @@ export {
   DEFAULT_WINDOW_DAYS,
 } from './priceAlerts/detect';
 export { priceAlertEmail } from './priceAlerts/email';
+// W3-10: the worker's import tests check what AU-13 will announce for a chunked import.
+export { pendingListDiffs } from './priceAlerts/priceListDiff';
 export * as leakCheck from './leakCheck';
 export * as claimPortal from './claimPortal';
 export {
@@ -383,9 +390,10 @@ export {
   type CreditLineSuggestion,
 } from './recovery/service';
 export { RECOVERY_TRANSITIONS, canTransition, allocateCredit, ageingBucket } from './recovery/lifecycle';
-export { enqueueRecoveryReminders, recoveryReminderEmail } from './recovery/reminders';
+export { DESK_CREDIT_SUGGESTIONS_PATH, DESK_REMINDERS_PATH, enqueueRecoveryReminders, recoveryReminderEmail } from './recovery/reminders';
 // AU-03 (A12): the one chase predicate, the pre-addressed reminder draft, credit suggestions.
 export { isAwaitingChase, awaitingChaseSql, CHASE_STATUSES, CHASE_DEFAULTS, type ChaseClaim } from './recovery/overdue';
+export { CAPPED_AWAY_CASES, isCappedAway as isCappedAwayApi, type CappedAwayInput } from './recovery/cappedAway';
 export { supplierReminderDraft, waPhoneE164, type SupplierReminderDraftText } from './recovery/chase';
 export { creditSuggestions, confirmCreditSuggestion, proposeCreditAllocations, type CreditSuggestion } from './recovery/creditSuggest';
 export {
@@ -434,9 +442,13 @@ export {
   type ClaimLine,
   type VatBasis,
 } from './lib/claims';
-export type { PayRunInvoice, PayRunResult, PayRunStatus, PayRunSupplier, PayRunClaim } from './routers/payRun';
+export type { PayRunInvoice, PayRunResult, PayRunStatus, PayRunSupplier, PayRunClaim, PayRunPaymentMethod } from './routers/payRun';
 export { SKIPPED_NO_PROVIDER, providerConfigured, supplierMessageState, type SupplierMessageState } from './notifications/delivery';
+export { settleDocumentPages, windowCloseGate, WINDOW_MAX_ATTEMPTS, multiPageEnabled, signObjectRef, toObjectRef, REMATCH_PENDING_KEY, resolvePageFlag } from './documents';
+export { pageOnHoldSql, PARTIAL_PAGE_REASONS, GROUP_TOTAL_TOLERANCE_ILS, GROUP_LINES_SHORT_TOLERANCE_ILS } from './documents/holds';
 export * from './briefs';
+// W3-09 / AU-11 order autopilot (worker: prepared drafts + failed-send rescue at 09:00).
+export * from './orders/autopilot';
 export * from './notifications/sendWindow';
 export { awaitingDecision, awaitingDecisionDetail, type AwaitingDecision } from './approvals/awaiting';
 export { notify, notifyEffect, resolveAudience, type Address, type Audience } from './notifications/notify';

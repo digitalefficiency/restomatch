@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { badgeAria, cappedCount, readSeen, taskSig, toRouteBadges, unseenCount, writeSeen } from '../model';
 
-const words = { items: (c: string) => `${c} פריטים`, atRisk: (a: string) => `${a} בסיכון`, owed: (a: string) => `${a} זיכויים פתוחים`, blocking: 'חוסם תשלום' };
+const words = { items: (c: string) => `${c} פריטים`, atRisk: (a: string) => `${a} בסיכון`, owed: (a: string) => `${a} זיכויים פתוחים`, unchecked: (a: string) => `${a} עוד לא נבדקו`, blocking: 'חוסם תשלום' };
 const t = (entityId: string, count = 1, ilsAgorot: number | null = 100, scope: 'mine' | 'others' = 'mine') => ({ entityId, count, ilsAgorot, scope });
 
 describe('bell seen-state (W2-08 §5.4)', () => {
@@ -38,6 +38,15 @@ describe('nav badge aria and caps (W2-08 §5.3)', () => {
     const claims = badgeAria('זיכויים', { count: 3, ilsAgorot: 142_300, block: false, tone: 'neutral', money: 'owed' }, 'he', words);
     expect(claims).toContain('זיכויים פתוחים');
     expect(claims).not.toContain('בסיכון');
+    // The pay-run badge names its ₪ as the desk does ("ניתן לשלם"), never "בסיכון" (#384).
+    const pay = badgeAria(
+      'ריצת תשלומים',
+      { count: 2, ilsAgorot: 118_000, block: false, tone: 'neutral', money: 'payable' },
+      'he',
+      { ...words, payable: (a: string) => `${a} ניתן לשלם` },
+    );
+    expect(pay).toContain('ניתן לשלם');
+    expect(pay).not.toContain('בסיכון');
   });
   it('caps at 99+', () => {
     expect(cappedCount(150, 'en')).toBe('99+');

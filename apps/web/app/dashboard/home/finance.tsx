@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Check } from 'lucide-react';
+import { heroWithMoney } from '@/lib/heroMoney';
 import type { UserRole } from '@restomatch/db';
 import { vatBasisOf } from '@restomatch/api';
 import { LEAK_EXCLUDED_TYPES } from '@restomatch/charts';
@@ -175,7 +176,12 @@ async function Hero(ctx: Ctx) {
   // Every leak link is gated by the leaks area itself (canSeeRoute is an exact lookup: never a
   // sub-path, a '#' or a '?').
   const canDrill = canSeeRoute(role, '/dashboard/leaks');
-  const [{ current, previous }, flags] = await Promise.all([loadHeroPair(THIS_MONTH, 'prev', true), loadRecoveryFlags()]);
+  const [pair, flags] = await Promise.all([loadHeroPair(THIS_MONTH, 'prev', true), loadRecoveryFlags()]);
+  // H-11: this is the finance home (owner / manager / bookkeeper), so the hero carries its ₪;
+  // a stripped copy renders nothing rather than ₪0.
+  const current = heroWithMoney(pair.current);
+  if (!current) return null;
+  const previous = pair.previous ? heroWithMoney(pair.previous) : null;
   const ils = (v: number) => formatIls(v, { locale });
   const monthOf = (iso: string) => formatDate(iso, locale, { month: 'long' });
   const state = leakHeroState(current);
@@ -419,7 +425,7 @@ async function GoodNews({ caller, role, t, tl, locale }: Ctx) {
   const flags = await loadRecoveryFlags();
   if (!flags.recovery) return null;
   const { returnedAgorot } = await caller.recovery.returnedThisMonth();
-  // Unknown or nothing back is no card, never "₪0" (also when the figure becomes nullable, #258).
+  // H-11 strip: a role without ₪ gets null; unknown or nothing back is no card, never "₪0".
   if (returnedAgorot == null || returnedAgorot <= 0) return null;
   const body = (
     <>
@@ -452,7 +458,9 @@ async function GoodNews({ caller, role, t, tl, locale }: Ctx) {
 
 /** Manager: the leak is one link row under the shift's tasks (decision I2), the same figure as the hero. */
 async function LeakLinkRow({ t, locale }: Ctx) {
-  const { current } = await loadHeroPair(THIS_MONTH, 'prev', true);
+  // H-11: a stripped copy (no ₪ for this role) shows no row rather than ₪0.
+  const current = heroWithMoney((await loadHeroPair(THIS_MONTH, 'prev', true)).current);
+  if (!current) return null;
   return (
     <Link
       href="/dashboard/leaks"

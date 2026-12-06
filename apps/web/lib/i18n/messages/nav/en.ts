@@ -3,7 +3,7 @@ import type { he } from './he';
 
 export const en: Shape<typeof he> = {
   mainLabel: 'Main navigation',
-  mobileLabel: 'Quick navigation',
+  mobileLabel: 'Bottom navigation',
   skipToContent: 'Skip to content',
   links: {
     home: 'Home',
@@ -18,6 +18,7 @@ export const en: Shape<typeof he> = {
     inbox: 'Incoming invoices',
     invoices: 'Invoices',
     invoiceDetail: 'Invoice',
+    inboxCompare: 'Compare invoices',
     leaks: 'Leak',
     leaksBreakdown: 'Leak breakdown',
     leaksProof: 'Leak proof',
@@ -61,6 +62,8 @@ export const en: Shape<typeof he> = {
     settings: 'Settings',
     close: 'Month close',
     automations: 'Automations',
+    notificationSettings: 'Notifications',
+    share: 'Share',
   },
   bar: {
     today: 'Today',
@@ -79,7 +82,7 @@ export const en: Shape<typeof he> = {
   groups: {
     top: 'Main',
     money: 'Money',
-    leaks: 'Leak & prices',
+    leaks: 'Analysis',
     procure: 'Purchasing',
     kitchen: 'Kitchen',
     chain: 'Chain',
@@ -101,6 +104,8 @@ export const en: Shape<typeof he> = {
     platformAdmin: 'Platform console',
     help: 'Help',
     accessibility: 'Accessibility statement',
+    privacy: 'Privacy policy',
+    terms: 'Terms of use',
     contact: 'Contact us',
     support: 'Help & accessibility',
     keyboardHint: 'Ctrl+B to collapse',
@@ -136,6 +141,8 @@ export const en: Shape<typeof he> = {
     items: '{count} items',
     atRisk: '{amount} at risk',
     owed: '{amount} open credits',
+    unchecked: '{amount} not checked yet',
+    payable: '{amount} ready to pay',
     blocking: 'blocking payment',
   },
   bell: {
