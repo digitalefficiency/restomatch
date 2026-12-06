@@ -80,22 +80,22 @@ export function PayableTable({
                 data-due={p.row.dueDate ?? ''}
                 className={cn('align-baseline', today && 'bg-surface-sunken')}
               >
-                <td className="px-3 py-2">
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1">
                   <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} />
                 </td>
-                <td className="px-3 py-2 text-fg">
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1 text-fg">
                   <SupplierName name={supplierOf(p)} className="block font-medium" />
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1">
                   <InvoiceNumber row={p.row} />
                 </td>
-                <td className="px-3 py-2 text-fg-secondary">
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1 text-fg-secondary">
                   <DueCell due={due} row={p.row} unknownLabel={t('due.unknown')} />
                 </td>
-                <td className="px-3 py-2 text-sub text-fg-secondary" data-testid="payrun-status">
+                <td className="px-3 py-2 group-data-[density=compact]/payrun:py-1 text-sub text-fg-secondary" data-testid="payrun-status">
                   {note}
                 </td>
-                <td className={cn('whitespace-nowrap px-3 py-2 text-fg', NUM_ALIGN)}>{amount(p, dense ? 'header' : 'inline')}</td>
+                <td className={cn('whitespace-nowrap px-3 py-2 text-fg group-data-[density=compact]/payrun:py-1', NUM_ALIGN)}>{amount(p, dense ? 'header' : 'inline')}</td>
               </tr>
             ))}
           </tbody>

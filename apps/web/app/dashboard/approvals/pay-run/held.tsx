@@ -46,7 +46,7 @@ export function HeldGroups({
               data-group={g.id}
               className="rounded-card border border-line-rule bg-surface shadow-e1"
             >
-              <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2">
+              <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 group-data-[density=compact]/payrun:min-h-9 group-data-[density=compact]/payrun:py-1">
                 <StatusDot tone={DOT[g.dot]} />
                 <h3 id={`payrun-group-${g.id}`} className="text-body-sm font-semibold text-fg">
                   {title}
@@ -172,7 +172,7 @@ function HeldRowView({
       data-status="hold"
       data-invoice={row.row.invoiceId}
       className={cn(
-        'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2 text-row-title',
+        'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2 text-row-title group-data-[density=compact]/payrun:py-1',
         'lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,2.6fr)_minmax(0,1fr)] lg:items-baseline',
         included && 'border-t border-dashed border-line-rule',
       )}

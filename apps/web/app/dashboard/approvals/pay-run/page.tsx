@@ -92,14 +92,11 @@ export default async function PayRunPage({
     );
   }
 
-  const [entries, session, memberships] = await Promise.all([
-    readHoldings(caller, data.rows),
-    auth(),
-    caller.onboarding.myMemberships(),
-  ]);
-  // The active membership's role (the desk's own lookup). The page is a finance page: only the
-  // owner, the manager and the bookkeeper reach it.
-  const role = (memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0])?.role ?? null;
+  const [entries, session] = await Promise.all([readHoldings(caller, data.rows), auth()]);
+  // The session's role: the one the server answered `invoices.holding` (`mine`, `canAct`) and
+  // `payRun.list` (`canAnswer`) with, so the page never disagrees with its own data. The page is a
+  // finance page: only the owner, the manager and the bookkeeper reach it.
+  const role = session?.user?.role ?? null;
   const viewer: GapRole = role === 'manager' || role === 'bookkeeper' ? role : 'owner';
   // Dense rows by default for the bookkeeper at a desk, else the stored choice; regular on a touch device.
   const dense = (await viewDefaults(role)).density === 'compact';
@@ -138,7 +135,9 @@ export default async function PayRunPage({
   const month = data.monthStart ? formatDate(data.monthStart, locale, { month: 'long', year: 'numeric' }) : '';
 
   return (
-    <div>
+    // The bookkeeper's dense rows at a desk (DS3 §7): the shell's density, set here too so the rows
+    // can tighten as the desk's do (`group-data-[density=compact]/payrun:`); regular on a touch device.
+    <div className="group/payrun" data-density={dense ? 'compact' : undefined}>
       {back}
       <SectionHeader
         level={1}
