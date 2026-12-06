@@ -34,7 +34,7 @@ export function ThreeWayCard({ poId }: { poId: string }) {
   return (
     <Card className="mt-6 overflow-x-auto scroll-mt-24" data-testid="three-way" id="three-way">
       <div className="mb-2 flex flex-wrap items-baseline gap-2">
-        <h2 className="text-base font-bold text-ink">{t('w2.threeWay.title')}</h2>
+        <h2 className="text-base font-semibold text-ink">{t('w2.threeWay.title')}</h2>
         <button
           type="button"
           aria-expanded={why}

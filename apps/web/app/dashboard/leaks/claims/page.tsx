@@ -226,7 +226,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
           </div>
           <p>{t('claims.date', { date: today })}</p>
         </div>
-        <h2 className="mt-4 text-base font-bold text-ink print:text-black">{t('claims.subject', { month })}</h2>
+        <h2 className="mt-4 text-base font-semibold text-ink print:text-black">{t('claims.subject', { month })}</h2>
         <p className="mt-2 text-sm text-muted print:text-black">
           {t('claims.intro')} <bdi className="font-semibold text-ink print:text-black">{ils(letter.total)}</bdi>{' '}
           {t('claims.introReplyBy', { date: replyBy })}
@@ -234,20 +234,20 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
 
         {letter.beforePayment.length > 0 ? (
           <section className="mt-4" aria-label={t('claims.sectionBeforePayment')}>
-            <h3 className="mb-1.5 text-sm font-bold text-ink print:text-black">{t('claims.sectionBeforePayment')}</h3>
+            <h3 className="mb-1.5 text-sm font-semibold text-ink print:text-black">{t('claims.sectionBeforePayment')}</h3>
             {lineList(letter.beforePayment, t('claims.subtotal'), letter.beforePaymentTotal)}
           </section>
         ) : null}
         {letter.forCredit.length > 0 ? (
           <section className="mt-4" aria-label={t('claims.sectionForCredit')}>
-            <h3 className="mb-1.5 text-sm font-bold text-ink print:text-black">{t('claims.sectionForCredit')}</h3>
+            <h3 className="mb-1.5 text-sm font-semibold text-ink print:text-black">{t('claims.sectionForCredit')}</h3>
             {lineList(letter.forCredit, t('claims.subtotal'), letter.forCreditTotal)}
           </section>
         ) : null}
 
         <p className="mt-3 flex items-baseline justify-between gap-3 border-t-2 border-ink pt-2 print:border-black">
           <span className="font-semibold text-ink print:text-black">{t('claims.total')}</span>
-          <span className="text-xl font-extrabold tabular-nums text-ink print:text-black" data-testid="letter-total" data-amount={letter.total}>
+          <span className="text-xl font-semibold tabular-nums text-ink print:text-black" data-testid="letter-total" data-amount={letter.total}>
             {ils(letter.total)}
           </span>
         </p>
@@ -367,7 +367,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
 
           {sent.length > 0 ? (
             <section aria-labelledby="sent-letters-title" className="print:hidden" data-testid="sent-letters">
-              <h2 id="sent-letters-title" className="mb-2 scroll-mt-24 text-lg font-bold text-ink">
+              <h2 id="sent-letters-title" className="mb-2 scroll-mt-24 text-base font-semibold text-ink">
                 {t('claims.sentTitle')}
               </h2>
               <p className="mb-2 text-xs text-muted">{t('claims.reminder.note')}</p>

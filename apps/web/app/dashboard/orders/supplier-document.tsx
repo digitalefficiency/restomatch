@@ -130,7 +130,7 @@ export function SupplierDocumentPreview({
     <Card elevated padding="lg" data-testid="supplier-document" id="supplier-document" className="scroll-mt-24">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
             <FileText className="h-4 w-4 text-primary" aria-hidden="true" /> {t('document.previewTitle')}
           </h2>
           <p className="mt-1 text-sm text-muted">{t('document.previewBody')}</p>

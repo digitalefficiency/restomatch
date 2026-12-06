@@ -20,7 +20,7 @@ export default async function DashboardNotFound() {
       <Card padding="lg" className="space-y-4">
         <div>
           <p className="text-sm font-semibold tabular-nums text-muted">{t('shell.notFound.eyebrow')}</p>
-          <h1 id="not-found-title" className="mt-0.5 text-2xl font-bold text-ink">
+          <h1 id="not-found-title" className="mt-0.5 text-2xl font-semibold text-ink">
             {t('shell.notFound.title')}
           </h1>
           <p className="mt-1.5 text-base text-muted">{t('shell.notFound.body')}</p>

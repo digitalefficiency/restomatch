@@ -41,7 +41,7 @@ export default async function InventoryCountDetailPage({ params }: { params: Pro
         {count.showMoney && count.foodValueAgorot != null && count.totalValueAgorot != null ? (
           <div className="min-w-0">
             <p className="text-sm text-muted">{t('home.foodValue')}</p>
-            <p className="text-2xl font-bold text-ink">
+            <p className="text-2xl font-semibold text-ink">
               <Money agorot={count.foodValueAgorot} context="tile" />
             </p>
             <p className="text-sm text-muted" data-testid="stock-line">

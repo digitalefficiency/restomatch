@@ -259,7 +259,7 @@ function MarkPaidDialog({
           onConfirm({ paidOn, method, reference: reference.trim() });
         }}
       >
-        <h2 className="text-base font-bold">{title}</h2>
+        <h2 className="text-base font-semibold">{title}</h2>
         <label className="block text-sm font-semibold">
           {t('batch.paidOn')}
           <Input
@@ -324,7 +324,7 @@ function UndoDialog({
           if (ok) onConfirm(reason.trim());
         }}
       >
-        <h2 className="text-base font-bold">{t('batch.undoTitle')}</h2>
+        <h2 className="text-base font-semibold">{t('batch.undoTitle')}</h2>
         <label className="block text-sm font-semibold">
           {t('batch.reason')}
           <Input
