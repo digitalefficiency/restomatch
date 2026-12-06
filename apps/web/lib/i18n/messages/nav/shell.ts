@@ -26,6 +26,8 @@ export const he = {
   short: {
     contracts: 'חוזים',
     accessibility: 'נגישות',
+    privacy: 'פרטיות',
+    terms: 'תנאים',
     contact: 'צרו קשר',
   },
   /** Screen-reader suffix on a folded group or a rail tile that holds the current page. */
@@ -92,6 +94,8 @@ export const en: Shape<typeof he> = {
   short: {
     contracts: 'Contracts',
     accessibility: 'Accessibility',
+    privacy: 'Privacy',
+    terms: 'Terms',
     contact: 'Contact',
   },
   here: 'you are here',

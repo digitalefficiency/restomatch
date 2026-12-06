@@ -21,6 +21,8 @@ import {
   House,
   Inbox,
   MessageCircle,
+  ScrollText,
+  ShieldCheck,
   Network,
   PackageCheck,
   Plug,
@@ -101,6 +103,8 @@ export const UTILITY_ICONS = {
   search: Search,
   help: CircleHelp,
   accessibility: Accessibility,
+  privacy: ShieldCheck,
+  terms: ScrollText,
   contact: MessageCircle,
 } as const satisfies Record<string, LucideIcon>;
 

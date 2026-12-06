@@ -55,7 +55,7 @@ const RECEIVER: Array<{ ns: { name: string; he: MessageTree; extra?: unknown }; 
   { ns: nav as never },
   { ns: components as never },
   { ns: receiverLangs as never },
-  { ns: auth as never, roots: ['login', 'checkEmail', 'twoFactor', 'signin'] },
+  { ns: auth as never, roots: ['login', 'checkEmail', 'twoFactor', 'signin', 'codeLogin', 'passkeys'] },
   // The receiver's home (W1-05): the deliveries board and its h1/subtitle.
   { ns: overview as never, roots: ['board', 'homeTitle.receiver', 'homeSubtitle.receiver'] },
   // Shell resilience (W1-04): offline chip, re-auth sheet, 403/404/error pages inside the shell.
@@ -73,6 +73,8 @@ const RECEIVER: Array<{ ns: { name: string; he: MessageTree; extra?: unknown }; 
       'shell.listLast',
       // W3-03a field components (ScanButton / MicButton) — the receiver uses them at the dock.
       'field',
+      // W3-03b PWA: share target, install sheet, notification settings.
+      'pwa',
       'actions',
       'states',
     ],

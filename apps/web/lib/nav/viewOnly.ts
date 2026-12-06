@@ -39,6 +39,10 @@ import type { UserRole } from '@restomatch/db';
  *   inventory.discard :803; inventoryCloserProcedure (owner|manager, :62):
  *   inventory.setSales :587.
  *
+ * recipes: route lib/nav/routes/recipes.ts admits the bookkeeper since main's W3-02b (owner
+ *   decision 7.11; /dashboard/recipes/new stays closed to her). Every write the screen makes is
+ *   chefProcedure or above (recipes-bookkeeper.attack.test.ts proves them FORBIDDEN for her).
+ *
  * Marked 👁 for the bookkeeper in the spec but LEFT OUT, because the route gate
  * does not admit her (the middleware rewrites her to /dashboard/forbidden, so
  * there is no row to carry an eye):
@@ -46,7 +50,6 @@ import type { UserRole } from '@restomatch/db';
  *   chefProcedure / managerProcedure, so it qualifies the day the route admits her).
  * - receiving: lib/nav/routes/receiving.ts roles owner|manager|receiver.
  * - catalog: lib/nav/routes/catalog.ts roles owner|manager.
- * - recipes: lib/nav/routes/recipes.ts roles owner|manager|chef.
  * - team: lib/nav/routes/team.ts roles owner|manager.
  * __tests__/viewOnly.test.ts re-checks both halves: every listed role passes
  * the route gate, and every mutation the listed screens call sits on a tier
@@ -56,6 +59,7 @@ export const VIEW_ONLY: Readonly<Partial<Record<string, readonly UserRole[]>>> =
   suppliers: ['bookkeeper'],
   contracts: ['bookkeeper'],
   inventory: ['bookkeeper'],
+  recipes: ['bookkeeper'],
 };
 
 /**

@@ -25,9 +25,12 @@ import {
   users,
   type UserRole,
 } from '@restomatch/db';
-import { LEAK_FILTER, notZeroShortTwin, type LeakBreakdownInvoice } from '@restomatch/charts';
+import { computeInvoicesLeak, notZeroShortTwin } from '@restomatch/charts';
 import { authedProcedure, financeProcedure, memberProcedure, router } from '../trpc';
+import { appError } from '../errors';
+import { openPageQuestionSql } from '../documents/questions';
 import { canActOn, expandVisibleRoles } from '../lib/roles';
+import { seesNoMoney } from '../lib/staffMoney';
 import { claimableLines, isNeverClaimable, type VatBasis } from '../lib/claims';
 import { formatIlsAgorot } from '../reports/money';
 import { DECISION_COPY } from '../notifications/templates';
@@ -144,6 +147,21 @@ const ApprovalQueueItemSchema = z.object({
 });
 export type ApprovalQueueItem = z.infer<typeof ApprovalQueueItemSchema>;
 
+/**
+ * G-09 (round 7): no decision on a discrepancy whose invoice has an open page
+ * question — the page may change the invoice (a named refusal; the UI links to
+ * the inbox).
+ */
+async function refuseWhilePageQuestion(db: Database, rid: string, discrepancyId: string): Promise<void> {
+  const rows = (await db.execute(sql`
+    SELECT 1 FROM discrepancies d
+      JOIN match_runs r ON r.id = d.match_run_id AND r.restaurant_id = d.restaurant_id
+     WHERE d.id = ${discrepancyId} AND d.restaurant_id = ${rid}
+       AND ${openPageQuestionSql(rid, sql`r.invoice_id`)}
+     LIMIT 1`)) as unknown as unknown[];
+  if (rows.length > 0) throw appError('CONFLICT', 'invoice.pageQuestionOpen', 'עמוד של החשבונית מחכה להחלטה בתיבת הקליטה');
+}
+
 /** View filters shared by myQueue and queueSummary (all optional, all enumerated). */
 const QueueFilters = {
   types: z.array(z.enum(discrepancyType.enumValues)).max(12).optional(),
@@ -195,6 +213,18 @@ function afterRow(restaurantId: string, afterId: string) {
   )`;
 }
 
+/**
+ * H-11 strip (slice c): the decision queue carries ₪ (deltaAmount, expected /
+ * actual values, the tiles' claimable ₪). The engine never routes a row to the
+ * receiver or the chef and no screen of theirs reads the queue, so the queue
+ * reads are FORBIDDEN for them (no ₪, not ₪0). Checked before any read.
+ */
+function assertQueueMoney(role: Parameters<typeof seesNoMoney>[0]): void {
+  if (seesNoMoney(role)) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: 'No decision queue for this role' });
+  }
+}
+
 export const approvalsRouter = router({
   /**
    * Items waiting for my role to decide.
@@ -231,6 +261,7 @@ export const approvalsRouter = router({
         .optional(),
     )
     .query(async ({ ctx, input }) => {
+      assertQueueMoney(ctx.session.role); // H-11 strip
       const limit = input?.limit ?? 50;
       const cursorDate = input?.cursor ? new Date(input.cursor) : null;
       const scope = input?.scope ?? 'mine';
@@ -281,6 +312,8 @@ export const approvalsRouter = router({
           qtyReceived: grLines.qtyReceived,
           poId: purchaseOrders.id,
           poRef: purchaseOrders.sourceRef,
+          // G-09 (round 7): a page of this invoice (or a page that belongs to it) waits for a decision in the inbox.
+          pageQuestion: sql<boolean>`${openPageQuestionSql(rid, sql`${matchRuns.invoiceId}`)}`,
           poDate: sql<Date | null>`COALESCE(${purchaseOrders.sentAt}, ${purchaseOrders.createdAt})`.mapWith(
             (v: unknown) => (v == null ? null : new Date(String(v))),
           ),
@@ -323,10 +356,19 @@ export const approvalsRouter = router({
       // The claimable ₪ per row (lib/claims rule, per-invoice cap): the group
       // header, the BatchBar Σ and `seenClaimAgorot` on approve all read it.
       const claims = await claimsByRow(ctx.db, rid, rows.filter(isClaimableRow));
+      // A reopened row that still holds a live claim is already claimed (G-14 Q3 R5-5): not
+      // "claimable" here either, exactly as queueSummary's count (awaiting.ts) — one allocation.
+      const claimable = (r: (typeof rows)[number]) => isClaimableRow(r) && !claims.claimed.has(r.id);
       return rows.map((r) => ({
         ...(r.poId ? r : { ...r, qtyOrdered: null, orderedUnit: null, poRef: null, poDate: null }),
-        claimable: isClaimableRow(r),
-        claimAgorot: isClaimableRow(r) ? Math.round((claims.get(r.id)?.amount ?? 0) * 100) : 0,
+        claimable: claimable(r),
+        claimAgorot: claimable(r) ? Math.round((claims.amounts.get(r.id)?.amount ?? 0) * 100) : 0,
+        /**
+         * The row already holds a live claim (reopened): no ₪ to decide, but it keeps its type's
+         * real verbs (a duplicate stays "don't pay this copy") — never mapped onto "mark as reviewed",
+         * which would waive it (a rejected duplicate leaves the hold and the leak). Round 7, item 4.
+         */
+        claimed: claims.claimed.has(r.id),
         canAct: canActOn(ctx.session.role, r.requiredRole),
         /** Who decides it: its routed role, or 'unrouted' (owner / manager). */
         waitingOn: (r.requiredRole ?? 'unrouted') as AwaitingRouting,
@@ -357,7 +399,10 @@ export const approvalsRouter = router({
    */
   queueSummary: memberProcedure
     .input(z.object(QueueFilters).optional())
-    .query(({ ctx, input }) => computeQueueSummary(ctx.db, ctx.session.restaurantId, ctx.session.role, input)),
+    .query(({ ctx, input }) => {
+      assertQueueMoney(ctx.session.role); // H-11 strip
+      return computeQueueSummary(ctx.db, ctx.session.restaurantId, ctx.session.role, input);
+    }),
 
   /**
    * Approve one row: the decision, its audit row, the claim (W2-10a
@@ -716,7 +761,7 @@ async function loadDecisionRows(tx: Database, ctx: Ctx, ids: readonly string[]):
   if (found.length !== new Set(ids).size) throw new TRPCError({ code: 'NOT_FOUND', message: 'discrepancy not found' });
   const tctx = { ...ctx, db: tx };
   for (const r of found) await assertCanAct(tctx, r);
-  const amounts = await claimsByRow(tx, rid, found);
+  const { amounts } = await claimsByRow(tx, rid, found);
   return new Map(
     found.map((r) => {
       const a = amounts.get(r.id);
@@ -761,7 +806,12 @@ async function decide(
   const rid = ctx.session.restaurantId;
   const tctx = { ...ctx, db: tx };
   if (opts.expectedStatus && row.status !== opts.expectedStatus) throw await decidedConflict(tctx, row.id);
-  const now = new Date();
+  // G-09: never decide (approve / reject — desk, quick or bulk) a finding on an invoice
+  // whose page still waits for a person in the inbox; escalating it is fine.
+  if (opts.decision !== 'escalated') await refuseWhilePageQuestion(tx, rid, row.id);
+  // G-09 (round 14 nit): the DB clock — the same clock that stamps a "checked together"
+  // answer (clock_timestamp), so "decided after the answer" never depends on two clocks.
+  const now = sql`clock_timestamp()`;
   const set =
     opts.decision === 'escalated'
       ? { resolutionStatus: 'escalated' as const, requiresRole: 'owner' as const, resolutionNote: opts.note ?? null }
@@ -1140,85 +1190,32 @@ async function decidedConflict(ctx: Ctx, discrepancyId: string): Promise<TRPCErr
 
 /**
  * The claimable ₪ of each given queue row, by the lib/claims rule (the same
- * per-invoice cap as the credit letters and the pay run). ONE query loads every
- * discrepancy line of the rows' invoices with the charts LEAK_FILTER flag —
- * the same inputs computeInvoiceLeak reads per invoice (cap = LEAST(Σ leak
- * lines, invoice total); a paid invoice or one still waiting for its PO link
- * claims nothing) — and claimableLines applies the cap. Rows without an invoice
- * have nothing to claim yet.
+ * per-invoice cap as the credit letters and the pay run), over the invoices'
+ * leaks from charts computeInvoicesLeak. Rows without an invoice have nothing
+ * to claim yet.
  */
 async function claimsByRow(
   db: import('@restomatch/db').Database,
   restaurantId: string,
   rows: ReadonlyArray<{ id: string; invoiceId: string | null }>,
-): Promise<Map<string, { amount: number; basis: VatBasis }>> {
+): Promise<{ amounts: Map<string, { amount: number; basis: VatBasis }>; claimed: Set<string> }> {
   const out = new Map<string, { amount: number; basis: VatBasis }>();
+  const claimed = new Set<string>();
   const invoiceIds = [...new Set(rows.map((r) => r.invoiceId).filter((v): v is string => !!v))];
-  if (invoiceIds.length === 0) return out;
-  const res = await db.execute(sql`
-    SELECT mr.invoice_id, i.status, COALESCE(i.total_incl_vat, 0) AS total,
-      d.id, d.type, d.severity, d.resolution_status, d.delta_amount, (${LEAK_FILTER}) AS counts
-    FROM discrepancies d
-    JOIN match_runs mr ON mr.id = d.match_run_id AND mr.restaurant_id = ${restaurantId}
-    JOIN invoices i ON i.id = mr.invoice_id AND i.restaurant_id = ${restaurantId}
-    WHERE d.restaurant_id = ${restaurantId}
-      AND mr.invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}::uuid`), sql`, `)})
-    ORDER BY ABS(d.delta_amount) DESC, d.id
-  `);
-  type Row = Record<string, unknown>;
-  const list: Row[] = Array.isArray(res) ? (res as Row[]) : ((res as { rows?: Row[] }).rows ?? []);
-  const byInvoice = new Map<string, LeakBreakdownInvoice>();
-  const rawLeak = new Map<string, number>();
-  for (const r of list) {
-    const key = String(r.invoice_id);
-    let inv = byInvoice.get(key);
-    if (!inv) {
-      inv = {
-        invoiceId: key,
-        invoiceNumber: null,
-        invoiceDate: null,
-        status: String(r.status),
-        supplierName: null,
-        supplierNameEn: null,
-        totalInclVat: Number(r.total),
-        leakIls: 0,
-        pendingLink: false,
-        lines: [],
-      };
-      byInvoice.set(key, inv);
-    }
-    const delta = Number(r.delta_amount ?? 0);
-    const counts = Boolean(r.counts);
-    if (counts) rawLeak.set(key, (rawLeak.get(key) ?? 0) + Math.abs(Math.round(delta * 100)));
-    if (r.type === 'UNORDERED_ARRIVAL' && (r.resolution_status === 'open' || r.resolution_status === 'escalated')) {
-      inv.pendingLink = true;
-    }
-    inv.lines.push({
-      discrepancyId: String(r.id),
-      type: String(r.type),
-      severity: String(r.severity),
-      resolutionStatus: String(r.resolution_status),
-      deltaAmount: delta,
-      expected: null,
-      actual: null,
-      countsAsLeak: counts,
-      productName: null,
-      productNameEn: null,
-      lineDescription: null,
-      lineDescriptionEn: null,
-      poLineId: null,
-      invoiceLineId: null,
-      productId: null,
-    });
-  }
+  if (invoiceIds.length === 0) return { amounts: out, claimed };
+  // G-14 Q3: the invoices' leaks from the charts batch (the same lines, cap, pending-link
+  // rule and `tolerated` flag as the tile, the letters and the pay run) — so a tolerance row
+  // the engine auto-approved (owner M7: waived) never takes cap from the open rows.
+  const byInvoice = await computeInvoicesLeak(db, restaurantId, invoiceIds);
   const wanted = new Set(rows.map((r) => r.id));
   for (const inv of byInvoice.values()) {
-    inv.leakIls = Math.min((rawLeak.get(inv.invoiceId) ?? 0) / 100, inv.totalInclVat);
+    for (const l of inv.lines) if (l.ledger?.liveClaim && wanted.has(l.discrepancyId)) claimed.add(l.discrepancyId);
     for (const c of claimableLines(inv)) {
-      if (wanted.has(c.line.discrepancyId)) out.set(c.line.discrepancyId, { amount: c.amount, basis: c.basis });
+      // "To decide" is the undecided ₪ only — a row holding a live claim is already claimed (G-14 Q3).
+      if (c.undecided && wanted.has(c.line.discrepancyId)) out.set(c.line.discrepancyId, { amount: c.amount, basis: c.basis });
     }
   }
-  return out;
+  return { amounts: out, claimed };
 }
 
 /**
@@ -1277,6 +1274,16 @@ export async function computeQueueSummary(
     showOthers ? awaitingDecision(db, { session }, { scope: 'all', filters }) : null,
   ]);
   const claimableIls = mine.ils?.excl ?? 0;
+  // G-09 (round 7): the viewer's open rows held by an open page question (decide in the inbox first).
+  const visible = expandVisibleRoles(role);
+  const [held] = (await db.execute(sql`
+    select count(*)::int as n
+      from ${discrepancies} d
+      join ${matchRuns} mr on mr.id = d.match_run_id and mr.restaurant_id = d.restaurant_id
+     where d.restaurant_id = ${rid}
+       and d.resolution_status in (${sql.join(OPEN_STATUSES.map((st) => sql`${st}`), sql`, `)})
+       and d.requires_role in (${sql.join(visible.map((r) => sql`${r}`), sql`, `)})
+       and ${openPageQuestionSql(rid, sql`mr.invoice_id`)}`)) as unknown as Array<{ n: number }>;
   // Others lane: the routings I do not decide (incl. unrouted), before-VAT ₪
   // like the tile. A lane is exactly one stored routing, so mine ∪ others = all.
   const lanes = (all?.byRole ?? []).filter((l) => l.role === 'unrouted' || !canActOn(role, l.role));
@@ -1290,6 +1297,7 @@ export async function computeQueueSummary(
     vatIls: mine.ils?.vat ?? 0,
     toDecide: { count: mine.toDecide.count, amountIls: claimableIls },
     toReview: { count: mine.reviewOnly.count },
+    pageHeld: { count: Number(held?.n ?? 0) },
     others: {
       count: lanes.reduce((n, l) => n + l.count, 0),
       amountIls: lanes.reduce((n, l) => n + laneAgorot(l), 0) / 100,

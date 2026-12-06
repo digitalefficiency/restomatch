@@ -124,6 +124,22 @@ describe('job_queue lifecycle', () => {
     expect(await keys()).toEqual([]);
   });
 
+  it('prunes every-N schedule slots with the other finished jobs (no 40-day history)', async () => {
+    await insertJob(sql, Q, {}, { dedupeKey: 'cron:every-min:2026-09-01T07:45:00.000Z' });
+    await insertJob(sql, Q, {}, { dedupeKey: 'cron:every-min-daily:2026-09-01T07:45' });
+    await insertJob(sql, Q, {}, { dedupeKey: 'cron:daily:2026-09-01T07:45' });
+    await sql`UPDATE job_queue SET status = 'done', finished_at = now() - interval '10 days' WHERE queue = ${Q}`;
+    const keys = async () => (await sql`SELECT dedupe_key FROM job_queue WHERE queue = ${Q} ORDER BY dedupe_key`).map((r) => r.dedupe_key);
+    // A prefix match is on the whole id: 'every-min' never takes 'every-min-daily'.
+    expect(await pruneJobs(sql, 7 * 24 * 3600_000, ['every-min'])).toBeGreaterThanOrEqual(1);
+    expect(await keys()).toEqual(['cron:daily:2026-09-01T07:45', 'cron:every-min-daily:2026-09-01T07:45']);
+    // Younger than the cutoff: kept.
+    await insertJob(sql, Q, {}, { dedupeKey: 'cron:every-min:2026-09-02T07:45:00.000Z' });
+    await sql`UPDATE job_queue SET status = 'done', finished_at = now() - interval '1 day' WHERE dedupe_key = 'cron:every-min:2026-09-02T07:45:00.000Z'`;
+    await pruneJobs(sql, 7 * 24 * 3600_000, ['every-min']);
+    expect(await keys()).toContain('cron:every-min:2026-09-02T07:45:00.000Z');
+  });
+
   it('prunes finished jobs older than the cutoff only', async () => {
     await insertJob(sql, Q, {});
     const j = await claimJob(sql, Q, 'w');

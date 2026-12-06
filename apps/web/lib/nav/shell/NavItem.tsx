@@ -103,6 +103,8 @@ export function useNavBadgeWords(): BadgeWords {
       },
       atRisk: (amount: string) => t('badge.atRisk', { amount }),
       owed: (amount: string) => t('badge.owed', { amount }),
+      unchecked: (amount: string) => t('badge.unchecked', { amount }),
+      payable: (amount: string) => t('badge.payable', { amount }),
       blocking: t('badge.blocking'),
     }),
     [t, ts],

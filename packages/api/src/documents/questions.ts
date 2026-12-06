@@ -1,0 +1,93 @@
+import { sql } from '@restomatch/db';
+import { PAGE_FLAGS, PAGE_ONE_FLAGS } from './settle';
+
+type SQL = ReturnType<typeof sql>;
+
+/**
+ * Round 7: a flagged page row `alias` that still asks something. An unreadable
+ * page whose invoice since got lines (typed by hand, or a later read) or a run
+ * is answered — never a dead end.
+ */
+export function openFlagSql(alias: string): SQL {
+  const all = sql.join(PAGE_FLAGS.map((f) => sql`${f}`), sql`, `);
+  const a = sql.raw(alias);
+  return sql`(${a}.status = 'registered' AND ${a}.error IN (${all})
+    AND NOT (${a}.error = 'page_unreadable' AND (
+      EXISTS (SELECT 1 FROM invoice_lines l WHERE l.invoice_id = ${a}.invoice_id)
+      OR EXISTS (SELECT 1 FROM match_runs mr WHERE mr.invoice_id = ${a}.invoice_id AND mr.restaurant_id = ${a}.restaurant_id))))`;
+}
+
+/**
+ * G-09 · "this invoice has an open page question" as a SQL boolean, for
+ * `invoiceId` (an SQL expression of the invoice's id) in restaurant `rid`:
+ *  - one of its own page rows still asks something (openFlagSql), or
+ *  - it is PAGE 1 of such a page: round 8 — the chain page settle RECORDED on a
+ *    page_not_merged / page_merge_blocked / page_too_large page (raw.pageOf),
+ *    never a "newest earlier row" guess (wrong for one-message or interleaved pages).
+ * Shared by the approvals queue, the pay run and ingest.pageQuestionOf.
+ */
+function ownQuestionSql(rid: string, invoiceId: SQL): SQL {
+  const one = sql.join(PAGE_ONE_FLAGS.map((f) => sql`${f}`), sql`, `);
+  return sql`(
+    EXISTS (SELECT 1 FROM ingest_documents q
+             WHERE q.restaurant_id = ${rid} AND q.invoice_id = ${invoiceId}
+               AND ${openFlagSql('q')})
+    OR EXISTS (
+      SELECT 1 FROM ingest_documents q
+        JOIN invoices qi ON qi.id = q.invoice_id AND qi.restaurant_id = q.restaurant_id
+       WHERE q.restaurant_id = ${rid} AND ${openFlagSql('q')} AND q.error IN (${one})
+         AND ${pageOfIncludesSql('qi', invoiceId)}))`;
+}
+
+/**
+ * The open-question rule, plus (round 11 M4) the "checked together" GROUP: an invoice
+ * that carries a group, or is included in one, is held while ANY member of that group
+ * (its carrier or an invoice included in it) still has a page question open — a carrier
+ * is never "pay" while another page of its document is undecided.
+ *
+ * Round 18 (F5): the group is read BY ID — the carrier is the invoice's own raw.paidWith
+ * (else itself), its pages are the carrier's recorded raw.carrierOf (round 13: every answer
+ * records it) still pointing back. Every lookup is a primary-key probe: no per-row text
+ * compare against every invoice of the tenant (a pay-run desk over a tenant's whole unpaid
+ * history ran into the statement timeout).
+ */
+export function openPageQuestionSql(rid: string, invoiceId: SQL): SQL {
+  return sql`(
+    ${ownQuestionSql(rid, invoiceId)}
+    OR EXISTS (
+      SELECT 1 FROM invoices me
+        JOIN invoices c ON c.restaurant_id = me.restaurant_id
+                       AND c.id = coalesce(${uuidOrNullSql(sql`me.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}, me.id)
+        JOIN invoices gm ON gm.restaurant_id = c.restaurant_id
+                        AND (gm.id = c.id
+                             OR (gm.id = ANY(${uuidArraySql(sql`c.ocr_payload -> 'raw' -> 'carrierOf'`)})
+                                 AND gm.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text))
+       WHERE me.restaurant_id = ${rid} AND me.id = ${invoiceId}
+         AND (me.ocr_payload -> 'raw' ? 'paidWith' OR jsonb_typeof(me.ocr_payload -> 'raw' -> 'carrierOf') = 'array')
+         AND gm.id <> me.id
+         AND ${ownQuestionSql(rid, sql`gm.id`)}))`;
+}
+
+const UUID_RE = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+
+/** A jsonb text id as a uuid (an index probe) — null when absent or malformed. */
+export function uuidOrNullSql(text: SQL): SQL {
+  return sql`(case when ${text} ~* ${sql.raw(`'${UUID_RE}'`)} then (${text})::uuid end)`;
+}
+
+/** A jsonb array of ids as uuid[] — malformed entries dropped, a non-array is empty. */
+export function uuidArraySql(json: SQL): SQL {
+  return sql`array(select x::uuid from jsonb_array_elements_text(case when jsonb_typeof(${json}) = 'array' then ${json} else '[]'::jsonb end) x
+                    where x ~* ${sql.raw(`'${UUID_RE}'`)})`;
+}
+
+/**
+ * Round 9 (N1/N3): invoice `alias`'s page names `invoiceId` among the invoices it
+ * may continue (raw.pageOf.invoiceIds — every plausible head; round-8 rows carry
+ * only raw.pageOf.invoiceId).
+ */
+export function pageOfIncludesSql(alias: string, invoiceId: SQL): SQL {
+  const a = sql.raw(alias);
+  return sql`(coalesce(${a}.ocr_payload -> 'raw' -> 'pageOf' -> 'invoiceIds', '[]'::jsonb) ? ((${invoiceId})::text)
+    OR ${a}.ocr_payload -> 'raw' -> 'pageOf' ->> 'invoiceId' = (${invoiceId})::text)`;
+}

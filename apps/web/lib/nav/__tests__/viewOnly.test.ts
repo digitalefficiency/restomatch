@@ -24,6 +24,7 @@ const SCREENS: Record<string, { root: string; skip: readonly string[] }> = {
   suppliers: { root: 'suppliers', skip: ['ledger'] },
   contracts: { root: 'contracts', skip: [] },
   inventory: { root: 'inventory', skip: [] },
+  recipes: { root: 'recipes', skip: [] },
 };
 
 /* ───────────── tRPC tier metadata (G-07: every procedure carries meta.tier) ───────────── */
@@ -41,8 +42,15 @@ function procedures(): Record<string, ProcDef> {
 function tierRoles(): Record<string, UserRole[]> {
   const src = readFileSync(join(REPO, 'packages', 'api', 'src', 'trpc.ts'), 'utf8');
   const out: Record<string, UserRole[]> = {};
-  for (const m of src.matchAll(/requireRoles\(\[([^\]]*)\],\s*'(\w+)'\)/g)) {
-    out[m[2]!] = [...m[1]!.matchAll(/'(\w+)'/g)].map((r) => r[1] as UserRole);
+  // `requireRoles(['owner', 'manager'], 'manager')` or, where a UI flag mirrors the tier, a named list
+  // (`requireRoles(MANAGER_PROCEDURE_ROLES, 'manager')` over `const MANAGER_PROCEDURE_ROLES = [...]`).
+  for (const m of src.matchAll(/requireRoles\((\[[^\]]*\]|\w+),\s*'(\w+)'\)/g)) {
+    let list = m[1]!;
+    if (!list.startsWith('[')) {
+      const decl = src.match(new RegExp(`const ${list}\\b[^=]*=\\s*(\\[[^\\]]*\\])`));
+      list = decl?.[1] ?? '[]';
+    }
+    out[m[2]!] = [...list.matchAll(/'(\w+)'/g)].map((r) => r[1] as UserRole);
   }
   return out;
 }
@@ -106,8 +114,8 @@ function mutationsIn(files: readonly string[]): string[] {
 }
 
 describe('viewOnly · the list', () => {
-  it('is exactly suppliers, contracts and inventory, for the bookkeeper', () => {
-    expect(Object.keys(VIEW_ONLY).sort()).toEqual(['contracts', 'inventory', 'suppliers']);
+  it('is exactly suppliers, contracts, inventory and recipes, for the bookkeeper', () => {
+    expect(Object.keys(VIEW_ONLY).sort()).toEqual(['contracts', 'inventory', 'recipes', 'suppliers']);
     for (const roles of Object.values(VIEW_ONLY)) expect(roles).toEqual(['bookkeeper']);
   });
 
@@ -143,7 +151,7 @@ describe('viewOnly · half 1: the role can open the screen (route gate)', () => 
     const opens = SPEC_EYE_BOOKKEEPER.filter((key) => canOpen('bookkeeper', routeByKey(key)!));
     expect(opens.sort()).toEqual(Object.keys(VIEW_ONLY).sort());
     // Left out today because the route gate refuses her: there is no row to carry the eye.
-    expect(SPEC_EYE_BOOKKEEPER.filter((key) => !opens.includes(key)).sort()).toEqual(['catalog', 'orders', 'receiving', 'recipes', 'team']);
+    expect(SPEC_EYE_BOOKKEEPER.filter((key) => !opens.includes(key)).sort()).toEqual(['catalog', 'orders', 'receiving', 'team']);
   });
 });
 

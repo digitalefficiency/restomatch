@@ -94,6 +94,20 @@ export const en: Shape<typeof he> = {
     copied: 'Copied',
     savedCodes: 'I saved the codes',
   },
+  plan: {
+    title: 'Plan and usage',
+    subtitle: 'What your plan includes and how much you used this month',
+    planLabel: 'Plan',
+    statusLabel: 'Status',
+    plans: { trial: 'Trial', basic: 'Basic', pro: 'Pro', chain: 'Chain' },
+    statuses: { trialing: 'Trial', active: 'Active', past_due: 'Needs attention', canceled: 'Canceled', none: 'None' },
+    implicit: 'Trial without a subscription: usage is not metered.',
+    trialLeft: '{days} trial days left',
+    rows: { scans: 'Invoice scans this month (whole account)', restaurants: 'Restaurants on the account', seats: 'Users in this restaurant' },
+    usedOf: '{used} of {limit}',
+    unlimited: '{used} · unlimited',
+    nearLimit: 'Close to the limit',
+  },
   dsr: {
     export: 'Export my data',
     delete: 'Delete my account',
@@ -175,6 +189,7 @@ export const en: Shape<typeof he> = {
     approvals: {
       duplicate: { label: 'Duplicate invoice', hint: 'Blocks payment and goes to the bookkeeper' },
       noPo: { label: 'An invoice without an order', hint: 'Blocks payment and goes to the owner at any amount; the amount only changes the reason shown' },
+      payApproval: { label: 'A large payment, or one to a new supplier', hint: 'From this amount incl. VAT, or a new supplier: owner approves' },
       unordered: { label: 'An item that was not ordered', hint: 'Blocks payment and goes to the owner at any amount; the amount only changes the reason shown' },
       blocking: { label: 'A gap that blocks payment', hint: 'Goes to the owner, except a duplicate invoice' },
       cumulativeLarge: { label: 'Gaps adding up on an invoice', hint: 'Above the amount, before VAT, or the share of the invoice total, go to the owner' },
