@@ -18,6 +18,10 @@ import { computeLeakSummary } from '../leak-views';
 import { caughtBefore, computeLeakLedger, computeLeakPartition, dayIn, parseBasis, partitionOf, type LeakLedgerRow } from '../leak-ledger';
 import { computeLeakBreakdown } from '../leak-hero';
 import { MONEY_STATES, type ClaimStatus } from '../decisions';
+import { computeLeakReport } from '../leak-report';
+import { computeBranchSnapshot } from '../chain';
+import { computeClaimedIls } from '../leak-hero';
+import { computeOwnerKpis } from '../owner-kpis';
 
 const db = createDb(testDbUrl());
 
@@ -399,15 +403,17 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
     const [sup] = (await db.execute(sql`SELECT supplier_id FROM invoices WHERE id = ${a.invoiceId}`)) as unknown as Array<{
       supplier_id: string;
     }>;
-    // Drop afterwards only the tables this test created: G-03 ships payment_deductions (and H-03
-    // the payment ledger); dropping a real table here breaks every later suite on this DB.
-    const hadTable = async (t: string) =>
-      ((await db.execute(sql`select to_regclass(${`public.${t}`}) is not null as e`)) as unknown as Array<{ e: boolean }>)[0]!.e;
-    const had = {
-      payments: await hadTable('payments'),
-      payment_invoices: await hadTable('payment_invoices'),
-      payment_deductions: await hadTable('payment_deductions'),
-    };
+    // Schema-tolerant: G-03 / H-03 (0071) already create payment_deductions (with a NO ACTION FK
+    // to invoices); H-04 will add payments / payment_invoices. Create only the missing tables;
+    // afterwards delete just this test's rows from a table a migration owns (FK order), and drop
+    // only the tables this test created.
+    const tableExists = async (name: string) =>
+      ((await db.execute(sql`SELECT to_regclass(${`public.${name}`}) IS NOT NULL AS ok`)) as unknown as Array<{ ok: boolean }>)[0]!
+        .ok;
+    const PAYMENT_TABLES = ['payment_deductions', 'payment_invoices', 'payments'] as const; // FK order (children first)
+    const existed = Object.fromEntries(
+      await Promise.all(PAYMENT_TABLES.map(async (t) => [t, await tableExists(t)] as const)),
+    ) as Record<(typeof PAYMENT_TABLES)[number], boolean>;
     await db.execute(sql`CREATE TABLE IF NOT EXISTS payments (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), restaurant_id uuid NOT NULL, supplier_id uuid NOT NULL,
       paid_on date NOT NULL, amount_agorot bigint NOT NULL)`);
@@ -444,13 +450,10 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
       expect(by[c.invoiceId]).toMatchObject({ invoicePaid: false, paidAt: null });
       expect(by[e.invoiceId]).toMatchObject({ invoicePaid: true, paidAt: '2026-10-13T21:00:00.000Z' });
     } finally {
-      // A real table keeps its schema; only this test's rows go (its invoice FKs are NO ACTION).
-      if (had.payment_deductions) await db.execute(sql`DELETE FROM payment_deductions WHERE restaurant_id = ${rid}`);
-      else await db.execute(sql`DROP TABLE IF EXISTS payment_deductions`);
-      if (had.payment_invoices) await db.execute(sql`DELETE FROM payment_invoices WHERE restaurant_id = ${rid}`);
-      else await db.execute(sql`DROP TABLE IF EXISTS payment_invoices`);
-      if (had.payments) await db.execute(sql`DELETE FROM payments WHERE restaurant_id = ${rid}`);
-      else await db.execute(sql`DROP TABLE IF EXISTS payments`);
+      for (const t of PAYMENT_TABLES) {
+        if (existed[t]) await db.execute(sql`DELETE FROM ${sql.identifier(t)} WHERE restaurant_id = ${rid}`);
+        else await db.execute(sql`DROP TABLE IF EXISTS ${sql.identifier(t)}`);
+      }
     }
   });
 
@@ -471,19 +474,28 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
   it('reads invoices.paid_at and discrepancies.basis once H-03 / G-03 add them (same SQL)', async () => {
     const { rid, invoice } = await setup();
     const { invoiceId, ids } = await invoice({ inclVat: '1000.00', d: [{ type: 'PRICE_HIGHER', delta: '10.00' }] });
-    // Drop afterwards only what this test added: once G-03 (basis) / H-03 (paid_at) ship the
-    // columns, dropping them here would break every later test that writes them.
-    const hasCol = async (table: string, column: string) =>
-      ((await db.execute(
-        sql`select 1 from information_schema.columns where table_schema = 'public' and table_name = ${table} and column_name = ${column}`,
-      )) as unknown as unknown[]).length > 0;
-    const hadPaidAt = await hasCol('invoices', 'paid_at');
-    const hadBasis = await hasCol('discrepancies', 'basis');
-    await db.execute(sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS paid_at timestamptz`);
-    await db.execute(sql`ALTER TABLE discrepancies ADD COLUMN IF NOT EXISTS basis jsonb`);
+    // Schema-tolerant: H-03 (0072) may already have added paid_at (+ paid_amount, with the
+    // invoices_paid_pair_check "both NULL or both set"), G-03 may have added basis. Add only
+    // what is missing, set paid_amount with paid_at when it exists, and drop only what this
+    // test added — never a migration's column.
+    const existing = async (table: string, column: string) =>
+      ((await db.execute(sql`SELECT 1 FROM information_schema.columns
+          WHERE table_schema = current_schema() AND table_name = ${table} AND column_name = ${column}`)) as unknown as unknown[])
+        .length > 0;
+    const addedPaidAt = !(await existing('invoices', 'paid_at'));
+    const addedBasis = !(await existing('discrepancies', 'basis'));
+    if (addedPaidAt) await db.execute(sql`ALTER TABLE invoices ADD COLUMN paid_at timestamptz`);
+    if (addedBasis) await db.execute(sql`ALTER TABLE discrepancies ADD COLUMN basis jsonb`);
+    const hasPaidAmount = await existing('invoices', 'paid_amount');
     try {
       // paid_at wins over the status fallback, even for an invoice not marked paid.
-      await db.execute(sql`UPDATE invoices SET paid_at = '2026-10-09T08:00:00Z' WHERE id = ${invoiceId}`);
+      if (hasPaidAmount) {
+        await db.execute(
+          sql`UPDATE invoices SET paid_at = '2026-10-09T08:00:00Z', paid_amount = total_incl_vat WHERE id = ${invoiceId}`,
+        );
+      } else {
+        await db.execute(sql`UPDATE invoices SET paid_at = '2026-10-09T08:00:00Z' WHERE id = ${invoiceId}`);
+      }
       await db.execute(
         sql`UPDATE discrepancies SET basis = ${JSON.stringify({ source: 'po', qtyUsed: 2, unitPriceUsed: 5 })}::jsonb WHERE id = ${ids[0]!}`,
       );
@@ -491,8 +503,8 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
       expect(row).toMatchObject({ invoicePaid: true, paidAt: '2026-10-09T08:00:00.000Z', caughtBeforePayment: false, paidSource: 'paid_at' });
       expect(row!.basis).toEqual({ source: 'po', qtyUsed: 2, unitPriceUsed: 5 });
     } finally {
-      if (!hadPaidAt) await db.execute(sql`ALTER TABLE invoices DROP COLUMN IF EXISTS paid_at`);
-      if (!hadBasis) await db.execute(sql`ALTER TABLE discrepancies DROP COLUMN IF EXISTS basis`);
+      if (addedPaidAt) await db.execute(sql`ALTER TABLE invoices DROP COLUMN IF EXISTS paid_at`);
+      if (addedBasis) await db.execute(sql`ALTER TABLE discrepancies DROP COLUMN IF EXISTS basis`);
     }
   });
 
@@ -501,5 +513,120 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
     expect(parseBasis('[1]')).toBeNull();
     expect(parseBasis('{"source":"gr"}')).toEqual({ source: 'gr' });
     expect(parseBasis(3)).toBeNull();
+  });
+});
+
+describe('G-14 Q3 · every screen counts the same shekel the same way', () => {
+  it('hero recovered, leak report open/claimed/waived, owner savings and the partition agree; tolerated = waived', async () => {
+    const { rid, invoice } = await setup();
+    await invoice({
+      inclVat: '1000.00',
+      d: [
+        // The engine auto-approved it within tolerance (owner M7): waived, never claimed.
+        { type: 'PRICE_HIGHER', delta: '5.00', status: 'accepted', tolerated: true },
+        { type: 'QTY_SHORT', delta: '6.00', status: 'accepted' },
+        { type: 'QTY_OVER', delta: '7.00', status: 'open' },
+        { type: 'UNORDERED_ITEM', delta: '8.00', status: 'rejected' },
+      ],
+    });
+
+    const hero = await computeLeakHero(db, rid, { now: NOW });
+    expect(hero.leakIls).toBe(26);
+    expect(hero.recoveredIls).toBe(6);
+
+    const report = await computeLeakReport(db, rid, '2026-10');
+    expect(report.status).toMatchObject({
+      stillOpenIls: 7,
+      stillOpenCount: 1,
+      claimedIls: 6,
+      claimedCount: 1,
+      waivedIls: 13,
+      waivedCount: 2,
+      creditRequestSuppliers: 1,
+    });
+
+    const kpis = await computeOwnerKpis(db, rid, { now: NOW });
+    expect(kpis.monthSavingsCapturedIls).toBe(6);
+
+    const p = await computeLeakPartition(db, rid, SPEC);
+    expect(p.driftAgorot).toBe(0);
+    expect(p.states.undecided).toBe(Math.round(report.status.stillOpenIls * 100));
+    expect(p.states.waived).toBe(Math.round(report.status.waivedIls * 100));
+    const claimStates = p.states.to_offset + p.states.to_send + p.states.requested + p.states.disputed + p.states.credited + p.states.recovered;
+    expect(claimStates).toBe(Math.round(hero.recoveredIls * 100));
+    expect(claimStates).toBe(Math.round(report.status.claimedIls * 100));
+
+    // The chain page's "התבקש מהספקים" reads the same rule (not leak-views' status list).
+    expect(await computeClaimedIls(db, rid, SPEC)).toBe(6);
+    const snap = await computeBranchSnapshot(db, rid, 'Ledger Bistro', { spec: SPEC, trendMonths: 1 });
+    expect(snap.claimedIls).toBe(6);
+  });
+
+  it('the report tiles are the capped money states: open + claimed + waived = hero leak, even when a cap binds', async () => {
+    const { rid, invoice } = await setup();
+    // Cap binds below the raw leak: ₪8 total, ₪10 claim + ₪5 open + ₪4 waived raw.
+    await invoice({
+      inclVat: '8.00',
+      d: [
+        { type: 'QTY_SHORT', delta: '10.00', status: 'accepted' },
+        { type: 'QTY_OVER', delta: '5.00', status: 'open' },
+        { type: 'UNORDERED_ITEM', delta: '4.00', status: 'rejected' },
+      ],
+    });
+    // A zero total and a NULL total cap everything at ₪0 (the hero's rule).
+    await invoice({ inclVat: '0.00', d: [{ type: 'QTY_SHORT', delta: '10.00', status: 'accepted' }, { type: 'QTY_OVER', delta: '5.00' }] });
+    const { invoiceId: nullTotal } = await invoice({ inclVat: '1.00', d: [{ type: 'QTY_SHORT', delta: '7.00', status: 'accepted' }] });
+    await db.execute(sql`UPDATE invoices SET total_incl_vat = NULL, total_excl_vat = NULL WHERE id = ${nullTotal}`);
+
+    const hero = await computeLeakHero(db, rid, { now: NOW });
+    expect(hero.leakIls).toBe(8);
+    const { status } = await computeLeakReport(db, rid, '2026-10');
+    // Claims take the cap first: ₪8 claimed, nothing left for the open or waived lines.
+    expect([status.claimedIls, status.stillOpenIls, status.waivedIls]).toEqual([8, 0, 0]);
+    expect(Math.round((status.claimedIls + status.stillOpenIls + status.waivedIls) * 100)).toBe(Math.round(hero.leakIls * 100));
+    expect(status.claimedIls).toBe(hero.recoveredIls);
+  });
+
+  it('S4–S7: "claimed" has one basis (the ledger claim states) on every screen; found = hero leak', async () => {
+    const { rid, invoice } = await setup();
+    // S4: a live claim held at a binding cap (₪8 invoice, ₪10 accepted, claim ₪8).
+    await invoice({ inclVat: '8.00', d: [{ type: 'QTY_SHORT', delta: '10.00', status: 'accepted', claim: { status: 'claimed', amountAgorot: 800 } }] });
+    // S5: a live claim on a row a person later rejected (letter already sent) + an accepted ₪3.
+    await invoice({
+      inclVat: '1000.00',
+      d: [
+        { type: 'PRICE_HIGHER', delta: '6.00', status: 'rejected', claim: { status: 'letter_sent', amountAgorot: 600 } },
+        { type: 'QTY_OVER', delta: '3.00', status: 'accepted' },
+      ],
+    });
+    // S6: written off after ₪4 of ₪10 came back → ₪4 claimed (credited), ₪6 waived.
+    await invoice({
+      inclVat: '1000.00',
+      d: [{ type: 'UNIT_MISMATCH', delta: '10.00', status: 'accepted', claim: { status: 'written_off', amountAgorot: 1000, creditedAgorot: 400 } }],
+    });
+    // S7: a binding cap over a claim, a waiver and an open gap (₪12: 8 + 3 + 5 raw).
+    await invoice({
+      inclVat: '12.00',
+      d: [
+        { type: 'QTY_SHORT', delta: '8.00', status: 'accepted' },
+        { type: 'UNORDERED_ITEM', delta: '3.00', status: 'rejected' },
+        { type: 'PRICE_HIGHER', delta: '5.00', status: 'open' },
+      ],
+    });
+
+    const hero = await computeLeakHero(db, rid, { now: NOW });
+    expect(hero.leakIls).toBe(39);
+    const report = await computeLeakReport(db, rid, '2026-10');
+    const snap = await computeBranchSnapshot(db, rid, 'Ledger Bistro', { spec: SPEC, trendMonths: 1 });
+    expect(report.status.claimedIls).toBe(29); // 8 + 6 + 3 + 4 + 8
+    expect(hero.recoveredIls).toBe(report.status.claimedIls);
+    expect(snap.claimedIls).toBe(report.status.claimedIls);
+    expect(await computeClaimedIls(db, rid, SPEC)).toBe(report.status.claimedIls);
+    expect([report.status.waivedIls, report.status.stillOpenIls]).toEqual([9, 1]); // 6 + 3 ; 1
+    const found = Math.round((report.status.claimedIls + report.status.waivedIls + report.status.stillOpenIls) * 100);
+    expect(found).toBe(Math.round(hero.leakIls * 100));
+    expect(report.ledgerDriftAgorot).toBe(0);
+    // Counts follow the same rows (₪ > 0 per state group).
+    expect([report.status.claimedCount, report.status.waivedCount, report.status.stillOpenCount]).toEqual([5, 2, 1]);
   });
 });

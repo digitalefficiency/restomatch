@@ -5,7 +5,7 @@
  * (W2-03 markPaid) ships.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createDb, creditNotes, discrepancies, eq, invoiceLines, invoices, recoveryClaims, recoveryEvents, restaurants, testDbUrl } from '@restomatch/db';
+import { and, createDb, creditNotes, discrepancies, eq, invoiceLines, invoices, recoveryClaims, recoveryEvents, restaurants, testDbUrl } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext } from '../context';
 import { autoAdvanceOnPaid, materializeClaims } from '../recovery/service';
@@ -60,8 +60,14 @@ describe('autoAdvanceOnPaid', () => {
     expect(moved).toEqual([claim!.id]);
     const [c] = await db.select().from(recoveryClaims).where(eq(recoveryClaims.id, claim!.id));
     expect(c).toMatchObject({ status: 'recovered', note: 'קוזז בחשבונית INV-77 ששולמה 12.11' });
-    const ev = (await db.select().from(recoveryEvents).where(eq(recoveryEvents.claimId, claim!.id))).at(-1)!;
-    expect(ev).toMatchObject({ fromStatus: 'credited', toStatus: 'recovered', actorId: null });
+    // Select the recovered event itself — never by row order: there is no ORDER BY, and the event is
+    // back-dated (at = 12.11), so with recovery_events_claim_idx it sorts before claimed → credited.
+    const recovered = await db
+      .select()
+      .from(recoveryEvents)
+      .where(and(eq(recoveryEvents.claimId, claim!.id), eq(recoveryEvents.toStatus, 'recovered')));
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0]).toMatchObject({ fromStatus: 'credited', toStatus: 'recovered', actorId: null });
     // Idempotent.
     expect(await db.transaction((tx) => autoAdvanceOnPaid(tx as never, T.restaurantId, creditInvoiceId, at))).toEqual([]);
   });

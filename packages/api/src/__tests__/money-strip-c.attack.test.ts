@@ -104,7 +104,7 @@ describe('H-11 slice c · receiver and chef get no ₪ (A own ids; B ids rejecte
     await resetDb(db);
   });
 
-  it('receiving.priceContext: the receiver gets the prices null and keeps priceHigher / % / samples', async () => {
+  it('receiving.priceContext: the receiver gets the prices, % and samples null and keeps priceHigher', async () => {
     const owner = await callerFor(A, 'owner').receiving.priceContext({ invoiceId: A.invoiceId });
     expect(owner.enabled).toBe(true);
     expect(owner.lines.length).toBeGreaterThan(0);
@@ -115,7 +115,7 @@ describe('H-11 slice c · receiver and chef get no ₪ (A own ids; B ids rejecte
     const receiver = await callerFor(A, 'receiver').receiving.priceContext({ invoiceId: A.invoiceId });
     expect(receiver).toEqual({
       enabled: true,
-      lines: owner.lines.map((l) => ({ ...l, billedUnitPrice: null, usualUnitPrice: null })),
+      lines: owner.lines.map((l) => ({ ...l, billedUnitPrice: null, usualUnitPrice: null, pctVsUsual: null, samples: null })),
     });
     // The chef is not an invoice reader: FORBIDDEN, as before.
     await expect(callerFor(A, 'chef').receiving.priceContext({ invoiceId: A.invoiceId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -186,5 +186,41 @@ describe('H-11 slice c · receiver and chef get no ₪ (A own ids; B ids rejecte
         expect(moneyValuedKeys(value, allow), `${role} ${name}`).toEqual([]);
       }
     }
+  });
+
+  it('receiving.pendingInvoices: the chef gets no invoice image link (₪ printed on it); the receiver keeps it (owner Q2(א))', async () => {
+    const IMAGE = 'invoices/h11c-q2-pending.jpg';
+    await db.update(invoices).set({ rawImageUrl: IMAGE }).where(eq(invoices.invoiceNumber, 'INV-A-PENDING'));
+    // A pending invoice of B's with an image: the status filter lets it through,
+    // so only the restaurant filter keeps it away from A's chef.
+    const [bPending] = await db
+      .insert(invoices)
+      .values({
+        restaurantId: B.restaurantId,
+        supplierId: B.supplierId,
+        invoiceNumber: 'INV-B-PENDING',
+        totalExclVat: '80.00',
+        vatAmount: '14.40',
+        totalInclVat: '94.40',
+        status: 'ocr_pending',
+        source: 'photo',
+        rawImageUrl: 'invoices/h11c-q2-b-pending.jpg',
+      } as never)
+      .returning({ id: invoices.id });
+    expect((await callerFor(B, 'owner').receiving.pendingInvoices()).map((r) => r.id)).toContain(bPending!.id);
+    const imageOf = (rows: Array<{ invoiceNumber: string | null; rawImageUrl: string | null }>) =>
+      rows.find((r) => r.invoiceNumber === 'INV-A-PENDING')?.rawImageUrl;
+    const owner = await callerFor(A, 'owner').receiving.pendingInvoices();
+    expect(imageOf(owner)).toBe(IMAGE);
+    for (const role of [...MONEY_ROLES, 'receiver'] as Role[]) {
+      expect(await callerFor(A, role).receiving.pendingInvoices(), role).toEqual(owner);
+    }
+    const chef = await callerFor(A, 'chef').receiving.pendingInvoices();
+    expect(chef.length).toBeGreaterThan(0);
+    expect(chef).toEqual(owner.map((r) => ({ ...r, rawImageUrl: null })));
+    expect(chef.every((r) => r.rawImageUrl === null)).toBe(true);
+    // B's pending invoice never reaches A's chef (or A's owner).
+    expect(chef.some((r) => r.id === bPending!.id || r.invoiceNumber === 'INV-B-PENDING')).toBe(false);
+    expect(owner.some((r) => r.id === bPending!.id)).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ export const nav: Shape<typeof he> = {
     inbox: 'ዝኣተዉ ፋቱራታት',
     invoices: 'ፋቱራታት',
     invoiceDetail: 'ፋቱራ',
+    inboxCompare: 'ምንጽጻር ፋቱራታት',
     leaks: 'ብኽነት',
     leaksBreakdown: 'ዝርዝር ብኽነት',
     leaksProof: 'መረጋገጺ ብኽነት',
@@ -61,6 +62,8 @@ export const nav: Shape<typeof he> = {
     integrations: 'ምትእስሳራት',
     settings: 'ቅጥዕታት',
     automations: 'ኣውቶሜሽን',
+    notificationSettings: 'መፍለጢታት', // review
+    share: 'ምክፋል', // review
   },
   bar: {
     today: 'ሎሚ',
@@ -101,6 +104,8 @@ export const nav: Shape<typeof he> = {
     platformAdmin: 'መቆጻጸሪ መድረኽ',
     help: 'ሓገዝ',
     accessibility: 'መግለጺ ተበጻሕነት',
+    privacy: 'ፖሊሲ ብሕትውና',
+    terms: 'ውዕላት ኣጠቓቕማ',
     contact: 'ርኸቡና',
     support: 'ሓገዝን ተበጻሕነትን',
     keyboardHint: 'Ctrl+B ንምጽባብ',
@@ -135,6 +140,8 @@ export const nav: Shape<typeof he> = {
     items: '{count} ኣቕሓታት',
     atRisk: '{amount} ኣብ ሓደጋ',
     owed: '{amount} ክፉት ክረዲት',
+    unchecked: '{amount} ገና ኣይተፈተሸን',
+    payable: '{amount} ንኽኽፈል ድሉው',
     blocking: 'ክፍሊት የዕግት',
   },
   bell: {

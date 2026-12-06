@@ -432,9 +432,9 @@ describe('chain.byBranch (W3-01b)', () => {
       expect(row.payRun.enabled).toBe(true);
       expect(row.payRun.invoices).toBe(own.totals.invoices);
       for (const k of ['payIls', 'holdIls', 'claimIls', 'creditIls', 'linkIls'] as const) {
-        expect(Math.round(row.payRun[k] * 100), `${t.restaurantId} ${k}`).toBe(Math.round(own.totals[k] * 100));
+        expect(Math.round(row.payRun[k]! * 100), `${t.restaurantId} ${k}`).toBe(Math.round(own.totals[k] * 100));
       }
-      sumAg += Math.round(row.payRun.holdIls * 100);
+      sumAg += Math.round(row.payRun.holdIls! * 100);
     }
     expect(Math.round((r.totals.payRun?.holdIls ?? -1) * 100)).toBe(sumAg);
     const bOwn = await caller(B.ownerUserId, B.restaurantId).payRun.month();
@@ -472,6 +472,50 @@ describe('chain.byBranch (W3-01b)', () => {
   it('rejects an unknown kind or month offset', async () => {
     await expect(asA().chain.byBranch({ kind: 'invoices' as never })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     await expect(asA().chain.byBranch({ kind: 'payRun', monthOffset: -5 as never })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('payRun strip per window (0 | -1 | all): payable / held = that branch’s own payRun.list(window).totals; month fields only for a month window (review 4 of #384)', async () => {
+    for (const t of [A, A2]) await payRunOn(t);
+    for (const monthOffset of [0, -1, 'all'] as const) {
+      const r = await asA().chain.byBranch({ kind: 'payRun', monthOffset });
+      expect(r.rows.map((x) => x.restaurantId).sort()).toEqual([A.restaurantId, A2.restaurantId].sort());
+      let payAg = 0;
+      for (const t of [A, A2]) {
+        const own = await caller(A.ownerUserId, t.restaurantId).payRun.list(monthOffset === 'all' ? {} : { monthOffset });
+        const row = r.rows.find((x) => x.restaurantId === t.restaurantId);
+        if (row?.status !== 'ok' || !row.payRun) throw new Error('missing payRun row');
+        expect(Math.round(row.payRun.payableIls * 100), `${monthOffset} payable`).toBe(Math.round(own.totals.payableIls * 100));
+        expect(row.payRun.payableCount, `${monthOffset} payableCount`).toBe(own.totals.payableCount);
+        expect(Math.round(row.payRun.heldIls * 100), `${monthOffset} held`).toBe(Math.round(own.totals.heldIls * 100));
+        expect(row.payRun.heldCount, `${monthOffset} heldCount`).toBe(own.totals.heldCount);
+        expect(row.payRun.invoices === undefined, `${monthOffset} month fields`).toBe(monthOffset === 'all');
+        payAg += Math.round(row.payRun.payableIls * 100);
+      }
+      expect(Math.round((r.totals.payRun?.payableIls ?? -1) * 100)).toBe(payAg);
+      expect(r.totals.payRun?.invoices === undefined).toBe(monthOffset === 'all');
+      for (const o of others) expect(JSON.stringify(r)).not.toContain(o());
+    }
+  });
+
+  it("monthOffset 'all': B/M/X never in the payload; a receiver is FORBIDDEN; a foreign scope is NOT_FOUND", async () => {
+    for (const t of [A, A2, B]) await payRunOn(t);
+    const r = await asA().chain.byBranch({ kind: 'payRun', monthOffset: 'all' });
+    for (const o of others) expect(JSON.stringify(r)).not.toContain(o());
+    const [rcv] = await ownerDb
+      .insert(users)
+      .values({ email: 'receiver-w301b-all@attack.test', name: 'Receiver all', emailVerified: new Date() })
+      .returning();
+    await ownerDb.insert(memberships).values({ userId: rcv!.id, restaurantId: A.restaurantId, role: 'receiver' });
+    await expect(caller(rcv!.id, A.restaurantId, 'receiver').chain.byBranch({ kind: 'payRun', monthOffset: 'all' })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    // …and a forged owner role keeps the receiver's own membership (still no ₪).
+    await expect(caller(rcv!.id, A.restaurantId, 'owner').chain.byBranch({ kind: 'payRun', monthOffset: 'all' })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    for (const bad of [B.restaurantId, M.restaurantId, X.restaurantId, randomUUID()]) {
+      await expect(asA().chain.byBranch({ kind: 'payRun', monthOffset: 'all', scope: bad })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    }
   });
 });
 

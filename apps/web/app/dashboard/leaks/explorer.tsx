@@ -1,4 +1,5 @@
 import { Droplets, FileWarning, Percent, Receipt } from 'lucide-react';
+import { heroWithMoney } from '@/lib/heroMoney';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
@@ -53,8 +54,11 @@ export async function LeakExplorer({ view }: { view: ViewState }) {
     const qs = q.toString();
     return `/dashboard/leaks/breakdown${qs ? `?${qs}` : ''}`;
   };
-  const cur = summary.current;
-  const prev = summary.previous && summary.previous.invoiceCount > 0 ? summary.previous : null;
+  // H-11: a stripped (no-₪) summary never reaches this finance view; if it did, render nothing.
+  const cur = heroWithMoney(summary.current);
+  if (!cur) return null;
+  const prevMoney = summary.previous ? heroWithMoney(summary.previous) : null;
+  const prev = prevMoney && prevMoney.invoiceCount > 0 ? prevMoney : null;
   // A comparison period with almost no data gets a calm ₪ difference, not a % alarm.
   const thinBase = prev ? isThinBase(cur.spendIls, prev.spendIls) : false;
   const whole = (v: number) => formatIls(v, { locale });

@@ -20,6 +20,7 @@ export const he = {
     inbox: 'חשבוניות נכנסות',
     invoices: 'חשבוניות',
     invoiceDetail: 'חשבונית',
+    inboxCompare: 'השוואת חשבוניות',
     leaks: 'דליפה',
     leaksBreakdown: 'פירוק הדליפה',
     leaksProof: 'הוכחת הדליפה',
@@ -63,6 +64,8 @@ export const he = {
     settings: 'הגדרות',
     close: 'סגירת חודש',
     automations: 'אוטומציות',
+    notificationSettings: 'התראות',
+    share: 'שיתוף',
   },
   /** Bottom-bar labels: short, never truncated at 360 px. */
   bar: {
@@ -104,6 +107,8 @@ export const he = {
     platformAdmin: 'קונסולת פלטפורמה',
     help: 'עזרה',
     accessibility: 'הצהרת נגישות',
+    privacy: 'מדיניות פרטיות',
+    terms: 'תנאי שימוש',
     contact: 'צור קשר',
     support: 'עזרה ונגישות',
     keyboardHint: 'Ctrl+B לכיווץ',
@@ -139,6 +144,8 @@ export const he = {
     items: '{count} פריטים',
     atRisk: '{amount} בסיכון',
     owed: '{amount} זיכויים פתוחים',
+    unchecked: '{amount} עוד לא נבדקו',
+    payable: '{amount} ניתן לשלם',
     blocking: 'חוסם תשלום',
   },
   bell: {
