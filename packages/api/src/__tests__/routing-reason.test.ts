@@ -75,8 +75,9 @@ interface Case {
 const CASES = {
   duplicate: { what: 'a duplicate invoice', ctx: ctxOf({ type: 'DUPLICATE_INVOICE', severity: 'block' }), kind: 'duplicate' },
   noOrder: {
-    what: 'an arrival with no order, on an invoice above the no-order ₪',
-    ctx: ctxOf({ type: 'UNORDERED_ARRIVAL' }, { totalInvoiceAmount: THRESHOLDS.largeInvoiceWithoutPo + 1, poExists: false }),
+    // The merged engine's boundary (#359): "₪X ומעלה", so exactly the no-order ₪ routes here.
+    what: 'an arrival with no order, on an invoice of the no-order ₪ or more',
+    ctx: ctxOf({ type: 'UNORDERED_ARRIVAL' }, { totalInvoiceAmount: THRESHOLDS.largeInvoiceWithoutPo, poExists: false }),
     kind: 'large_without_order',
   },
   unordered: {
@@ -113,6 +114,13 @@ describe('the rule ids and their kinds (derived from buildRules)', () => {
     // One severity rule takes the three blocking cases.
     expect(ID.priceRise).toBe(ID.billedOver);
     expect(ID.blocking).toBe(ID.billedOver);
+  });
+
+  it('the no-order rule is "at or above", compared in agorot (#359): exactly the ₪ routes to it, one agora less does not', () => {
+    const noOrder = (total: number) => ctxOf({ type: 'UNORDERED_ARRIVAL' }, { totalInvoiceAmount: total, poExists: false });
+    expect(ruleOf(noOrder(THRESHOLDS.largeInvoiceWithoutPo))).toBe(ID.noOrder);
+    expect(ruleOf(noOrder(THRESHOLDS.largeInvoiceWithoutPo - 0.01))).not.toBe(ID.noOrder);
+    expect(reasonKindOf(ruleOf(noOrder(THRESHOLDS.largeInvoiceWithoutPo)), 'UNORDERED_ARRIVAL')).toBe('large_without_order');
   });
 
   it("each case's rule maps to its kind", () => {
