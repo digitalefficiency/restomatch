@@ -123,7 +123,13 @@ export const InvoiceScanViewer = forwardRef<ScanViewerHandle, ScanViewerProps>(f
     setZoom(100);
     setTurn(0);
     opened.current = null;
-  }, [docKey, src]);
+  }, [docKey]);
+  // A new address of the same document (a signed address is made again on every server render, after
+  // each save of the reading correction too): the size, the turn and the place on the page stay; only a
+  // picture that failed is tried again at the new address.
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   // The canvas width: fit to width follows it, and the looked-at point stays in the middle.
   useLayoutEffect(() => {

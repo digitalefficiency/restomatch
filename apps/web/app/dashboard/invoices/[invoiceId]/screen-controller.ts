@@ -4,7 +4,9 @@
  *
  * - `closeDialog()` closes the whole-screen dialog.
  * - `toTop(focus?)` takes the data pane to its top and puts the focus on the element it is given, or
- *   on the current gap's card.
+ *   on the current gap's card. Called while the dialog is still open (`closeDialog()` just before it,
+ *   whose close lands a moment later), the focus goes to that element once the dialog has closed,
+ *   instead of back to the control that opened the dialog.
  * - `refresh()` reads the cards, the history, the state word and the payment block again and settles
  *   when they are drawn (after React has committed them, so a focus move that follows lands on the new
  *   DOM). Every call starts a request of its own: it cancels the one in flight and never joins it, and
@@ -41,6 +43,11 @@ export interface ScreenEffects<T> {
   scrollDataTop(): void;
   /** The current gap's card, to focus when `toTop` is given nothing. */
   currentCard(): Focusable | null;
+  /**
+   * Put the focus on `target`: now, or, while the whole-screen dialog is still open and `target` is
+   * outside it (the page behind is inert), as soon as the dialog has closed.
+   */
+  focus(target: Focusable): void;
   /** Read the screen's data again; `signal` aborts it when a newer refresh starts. */
   read(signal: AbortSignal): Promise<T>;
   /** Draw what was read; settles once it is drawn. */
@@ -81,7 +88,7 @@ export function createScreen<T>(fx: ScreenEffects<T>): ScreenController {
     toTop(focus) {
       fx.scrollDataTop();
       const target = focus ?? fx.currentCard();
-      target?.focus({ preventScroll: true });
+      if (target) fx.focus(target);
     },
     refresh() {
       const seq = ++latest;
@@ -129,6 +136,9 @@ export function createScreen<T>(fx: ScreenEffects<T>): ScreenController {
       latest += 1;
       inFlight?.abort();
       inFlight = null;
+      // The newer server read is what is drawn now: a "couldn't load" line an earlier refresh raised
+      // no longer holds (the server's own failures have their own line).
+      fx.setFailed(false);
       settleAll();
     },
   };

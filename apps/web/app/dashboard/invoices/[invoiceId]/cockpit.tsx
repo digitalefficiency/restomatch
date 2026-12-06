@@ -27,7 +27,7 @@ import { LookFor } from './look-for';
 import { LinesSection } from './lines';
 import { PaymentBlock } from './payment-block';
 import { PhoneWindow } from './phone-window';
-import { createScreen, type ScreenController } from './screen-controller';
+import { createScreen, type Focusable, type ScreenController } from './screen-controller';
 import {
   cardOrder,
   chainOf,
@@ -221,10 +221,24 @@ export function Cockpit({
     for (const settle of waiting) settle();
   }, [drawTick]);
   const live = useRef({ layout, current: null as string | null, showMoney });
+  // A focus asked for while the whole-screen dialog is still open (`closeDialog()` then `toTop(el)`):
+  // the page behind is inert until the dialog closes, so the dialog puts the focus there when it does.
+  const focusAfterDialog = useRef<Focusable | null>(null);
+  const takeFocusAfterDialog = useCallback(() => {
+    const target = focusAfterDialog.current;
+    focusAfterDialog.current = null;
+    return target;
+  }, []);
   const screenRef = useRef<ScreenController | null>(null);
   if (!screenRef.current) {
     screenRef.current = createScreen<Fresh>({
       closeDialog: () => setDialogOpen(false),
+      focus: (target) => {
+        const dialog = document.querySelector<HTMLDialogElement>('dialog[data-testid="doc-dialog"]');
+        const inside = dialog && target instanceof Node && dialog.contains(target);
+        if (dialog?.open && !inside) focusAfterDialog.current = target;
+        else target.focus({ preventScroll: true });
+      },
       scrollDataTop: () => {
         const pane = frameRef.current?.dataPane;
         if (live.current.layout === 'frame' && pane) pane.scrollTo({ top: 0 });
@@ -323,10 +337,9 @@ export function Cockpit({
     },
     [place, screen, router, stepHref],
   );
-  useEffect(() => {
-    if (!place) return;
-    for (const id of [place.prevId, place.nextId]) if (id) router.prefetch(stepHref(id));
-  }, [place, router, stepHref]);
+  // No prefetch of the neighbours: `router.prefetch` keeps a full render of this dynamic page for five
+  // minutes (Next's `staleTimes.static`), so a step could draw a gap decided on the desk meanwhile as
+  // still open. A step shows `loading.tsx` and then the invoice as it is now.
   useEffect(() => {
     if (!stepping) return;
     const onKey = (e: KeyboardEvent) => {
@@ -655,6 +668,7 @@ export function Cockpit({
           narrow={!wide}
           singleKeys={singleKeysEnabled}
           onFailed={onScanFailed}
+          takeFocus={takeFocusAfterDialog}
           live={dialogOpen ? announcer : null}
           message={dialogOpen ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
           foot={

@@ -124,11 +124,22 @@ export function gapKindOf(type: string): GapKind {
 
 export interface QtyEvidence {
   kind: 'qty';
+  /**
+   * The two quantities the engine compared (`packages/matching/src/engine.ts`): `billed` — what the
+   * invoice bills against what was received (its rule 5b, always a block: "חויבו 3 ק״ג יותר");
+   * `received` — what was received against what was ordered (rule 5a: a shortfall, or more than the
+   * order at a warning or below; it never blocks), priced at the order's price.
+   */
+  compare: 'billed' | 'received';
   ordered: number | null;
   received: number | null;
   billed: number | null;
+  /**
+   * The quantities' unit, from the invoice line; null when the engine converted the billed quantity into
+   * the order's unit (kg and g, l and ml), whose name the screen does not have: then no unit is named.
+   */
   unit: string | null;
-  /** Billed less received ("חויבו 3 ק״ג יותר"); null when either is unknown or nobody counted. */
+  /** The compared pair's difference (billed less received, or received less ordered); null when unknown or nobody counted. */
   diff: number | null;
   notCounted: boolean;
 }
@@ -147,17 +158,41 @@ export interface PriceEvidence {
 export type Evidence = QtyEvidence | PriceEvidence;
 
 /** The numbers that disagree, from the invoice's own line and finding; null for a gap with no pair. */
-export function evidenceOf(line: DetailLine | null, f: Pick<DetailFinding, 'type' | 'expected' | 'actual'>): Evidence | null {
+export function evidenceOf(
+  line: DetailLine | null,
+  f: Pick<DetailFinding, 'type' | 'severity' | 'expected' | 'actual'>,
+): Evidence | null {
   const kind = gapKindOf(f.type);
   if (kind === 'qty' && line) {
-    const known = line.qtyBilled != null && line.qtyReceived != null && !line.notCounted;
+    // Rule 5b writes QTY_OVER as a block, and rule 5a never blocks: the severity tells the two apart.
+    // The finding carries the engine's own pair (`expected`, `actual`); the line fills a missing one.
+    if (f.type === 'QTY_OVER' && f.severity === 'block') {
+      // expected = received; actual = billed, in the order's unit (the engine converts kg↔g, l↔ml).
+      const received = line.notCounted ? null : (f.expected ?? line.qtyReceived ?? null);
+      const billed = f.actual ?? line.qtyBilled ?? null;
+      const converted = f.actual != null && line.qtyBilled != null && Math.abs(f.actual - line.qtyBilled) > 1e-9;
+      return {
+        kind: 'qty',
+        compare: 'billed',
+        ordered: line.qtyOrdered ?? null,
+        received,
+        billed,
+        unit: converted ? null : (line.unit ?? null),
+        diff: received != null && billed != null ? roundQty(billed - received) : null,
+        notCounted: line.notCounted,
+      };
+    }
+    // expected = ordered; actual = received.
+    const ordered = f.expected ?? line.qtyOrdered ?? null;
+    const received = line.notCounted ? null : (f.actual ?? line.qtyReceived ?? null);
     return {
       kind: 'qty',
-      ordered: line.qtyOrdered ?? null,
-      received: line.notCounted ? null : (line.qtyReceived ?? null),
+      compare: 'received',
+      ordered,
+      received,
       billed: line.qtyBilled ?? null,
       unit: line.unit ?? null,
-      diff: known ? roundQty(line.qtyBilled! - line.qtyReceived!) : null,
+      diff: ordered != null && received != null ? roundQty(received - ordered) : null,
       notCounted: line.notCounted,
     };
   }
@@ -198,9 +233,12 @@ export function arithmeticOf(ev: Evidence | null, line: DetailLine | null, delta
   let qty: number | null = null;
   let units: number | null = null;
   if (ev.kind === 'qty') {
-    if (ev.diff == null || line?.unitPriceBilled == null) return null;
+    // Billed against received: at the billed price (not when the unit was converted); received against
+    // ordered: at the order's price. The gate below drops a product that does not give the gap's amount.
+    const price = ev.compare === 'billed' ? (ev.unit == null ? null : line?.unitPriceBilled) : line?.expectedPrice;
+    if (ev.diff == null || price == null) return null;
     qty = Math.abs(ev.diff);
-    units = priceUnits(line.unitPriceBilled);
+    units = priceUnits(price);
   } else {
     if (ev.expected == null || ev.actual == null || ev.qty == null) return null;
     qty = ev.qty;
@@ -355,8 +393,11 @@ export interface PaymentWords {
   status: { key: 'held' | 'payable' | 'paid' | 'reading'; text: string; pill: boolean } | null;
   /** The one sentence under the status, or null. */
   line: string | null;
-  /** The check of the lines (no percentage) and the allocation line, each a calm line with a tick. */
-  checks: Array<{ key: 'lines' | 'allocation'; text: string }>;
+  /**
+   * The check of the lines (no percentage) and the allocation line: `ok` draws a calm tick; a check that
+   * failed, or a number that is missing, waits for an action and draws an amber dot (SPEC §2.3).
+   */
+  checks: Array<{ key: 'lines' | 'allocation'; text: string; ok: boolean }>;
 }
 
 /**
@@ -432,20 +473,19 @@ export function paymentWords(
   const r = d.reconciliation;
   if (r) {
     const key = r.linesMatchSubtotal ? (r.vatMatches ? 'ok' : 'vatOff') : r.vatMatches ? 'linesOff' : 'bothOff';
-    checks.push({ key: 'lines', text: t(`screen.payment.check.${key}`) });
+    checks.push({ key: 'lines', text: t(`screen.payment.check.${key}`), ok: key === 'ok' });
   }
   const a = d.allocation;
   if (a) {
+    const has = !a.missing && !!a.number;
     const text = !a.required
       ? t('screen.payment.allocation.notRequired')
       : opts.fieldMounted
         ? null
-        : a.missing
-          ? t('screen.payment.allocation.missing')
-          : a.number
-            ? t('screen.payment.allocation.number', { number: a.number })
-            : t('screen.payment.allocation.missing');
-    if (text) checks.push({ key: 'allocation', text });
+        : has
+          ? t('screen.payment.allocation.number', { number: a.number! })
+          : t('screen.payment.allocation.missing');
+    if (text) checks.push({ key: 'allocation', text, ok: !a.required || has });
   }
   return { status, line, checks };
 }

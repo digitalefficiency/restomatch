@@ -32,6 +32,7 @@ const screen = { ...createScreen({
   closeDialog: () => {},
   scrollDataTop: () => {},
   currentCard: () => null,
+  focus: () => {},
   read: async () => null,
   draw: () => {},
   setFailed: () => {},

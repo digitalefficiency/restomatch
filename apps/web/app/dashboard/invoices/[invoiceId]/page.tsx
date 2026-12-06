@@ -118,6 +118,14 @@ export default async function InvoiceCockpitPage({
   const fieldMounted = finance && features.includes('vatAtRisk');
 
   const from: CockpitFrom = FROM.includes(sp.from as CockpitFrom) ? (sp.from as CockpitFrom) : 'register';
+  // "נסו שוב" opens this very address again: the origin, the list's view and its month as they were (a
+  // bare address stays bare, so the retry never turns the stepping on).
+  const again = new URLSearchParams();
+  for (const k of ['from', 'view', 'month'] as const) {
+    const v = sp[k];
+    if (typeof v === 'string' && v) again.set(k, v);
+  }
+  const retryQuery = again.toString();
   const supplier = locale === 'en' && detail.supplierNameEn ? detail.supplierNameEn : detail.supplierName;
 
   const copy: CockpitCopy = {
@@ -139,7 +147,7 @@ export default async function InvoiceCockpitPage({
     <div>
       <Cockpit
         loadFailed={partialError}
-        retryHref={`/dashboard/invoices/${invoiceId}?from=${from}`}
+        retryHref={`/dashboard/invoices/${invoiceId}${retryQuery ? `?${retryQuery}` : ''}`}
         nowIso={new Date().toISOString()}
         notes={
           pageQuestion ? (
@@ -213,7 +221,10 @@ export default async function InvoiceCockpitPage({
                 // feature and roles), and the field says the number's state and the deadline: said once.
                 <div role="note" data-testid="invoice-vat-at-risk" className="flex items-center gap-2.5 rounded-control bg-surface-2 px-3 py-2.5">
                   <StatusDot tone="warn" />
-                  <p className="min-w-0 flex-1 text-sub font-semibold text-ink">{tv('invoice.badge', { amount: formatIls(vatRow.vatAtRisk, { locale }) })}</p>
+                  <p className="min-w-0 flex-1 text-sub font-semibold text-ink">
+                    {/* To the agora, as the block's own VAT figure above it: the same money at one precision. */}
+                    {tv('invoice.badge', { amount: formatIls(vatRow.vatAtRisk, { locale, maximumFractionDigits: 2 }) })}
+                  </p>
                 </div>
               ) : null}
             </div>

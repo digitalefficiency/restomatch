@@ -1,7 +1,7 @@
 'use client';
 
 import { Check } from 'lucide-react';
-import { StatusChip } from '@/lib/components/feedback';
+import { StatusChip, StatusDot } from '@/lib/components/feedback';
 import { Money } from '@/lib/components/money';
 import type { Locale } from '@/lib/i18n/config';
 import { useT } from '@/lib/i18n/client';
@@ -101,9 +101,16 @@ export function PaymentBlock({
       {words.checks.length > 0 ? (
         <ul data-testid="invoice-payment-checks" className="grid gap-0.5 text-sub text-muted">
           {words.checks.map((c) => (
-            <li key={c.key} data-check={c.key} className="flex items-start gap-1.5">
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-subtle" aria-hidden="true" />
-              <span>{c.text}</span>
+            <li key={c.key} data-check={c.key} data-ok={c.ok ? 'true' : 'false'} className="flex items-start gap-1.5">
+              {c.ok ? (
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-subtle" aria-hidden="true" />
+              ) : (
+                // A failed check or a missing number waits for an action: an amber dot (SPEC §2.3), the words in ink.
+                <span className="flex h-5 w-3.5 shrink-0 items-center justify-center">
+                  <StatusDot tone="warn" />
+                </span>
+              )}
+              <span className={c.ok ? undefined : 'text-ink'}>{c.text}</span>
             </li>
           ))}
         </ul>

@@ -59,7 +59,7 @@ describe('the status and its one sentence', () => {
 describe('the check: no percentage, ever', () => {
   it('both agree', () => {
     const [check] = paymentWords(detail({}), off).checks;
-    expect(check).toEqual({ key: 'lines', text: 'השורות מסתכמות בסכום שלפני מע״מ, והמע״מ תואם.' });
+    expect(check).toEqual({ key: 'lines', text: 'השורות מסתכמות בסכום שלפני מע״מ, והמע״מ תואם.', ok: true });
     expect(check!.text).not.toMatch(/%/);
   });
 
@@ -69,6 +69,15 @@ describe('the check: no percentage, ever', () => {
     expect(text(true, false)).toBe('השורות מסתכמות בסכום שלפני מע״מ, והמע״מ אינו תואם.');
     expect(text(false, true)).toBe('השורות אינן מסתכמות בסכום שלפני מע״מ, והמע״מ תואם.');
     expect(text(false, false)).toBe('השורות אינן מסתכמות בסכום שלפני מע״מ, והמע״מ אינו תואם.');
+  });
+
+  it('a check that failed is not drawn as passed (no tick beside "אינו תואם")', () => {
+    const ok = (linesMatchSubtotal: boolean, vatMatches: boolean) =>
+      paymentWords(detail({ reconciliation: { linesMatchSubtotal, vatMatches } }), off).checks[0]!.ok;
+    expect(ok(true, true)).toBe(true);
+    expect(ok(true, false)).toBe(false);
+    expect(ok(false, true)).toBe(false);
+    expect(ok(false, false)).toBe(false);
   });
 
   it('no check before a match', () => {
@@ -94,6 +103,14 @@ describe('the allocation fact is said once', () => {
   it('where it is not, the block says the number or that it is missing', () => {
     expect(allocationLine(detail({ allocation: required({ missing: true }) }), false)).toBe('חסר מספר הקצאה.');
     expect(allocationLine(detail({ allocation: required({ number: '123456789', valid: true }) }), false)).toBe('מספר הקצאה 123456789');
+  });
+
+  it('a missing number waits for an action (an amber dot, never a tick); "not required" and a number pass', () => {
+    const ok = (d: D) => paymentWords(d, { fieldMounted: false, locale: 'he' }).checks.find((c) => c.key === 'allocation')?.ok;
+    expect(ok(detail({ allocation: required({ missing: true }) }))).toBe(false);
+    expect(ok(detail({ allocation: required({}) }))).toBe(false);
+    expect(ok(detail({ allocation: required({ number: '123456789', valid: true }) }))).toBe(true);
+    expect(ok(detail({}))).toBe(true);
   });
 });
 

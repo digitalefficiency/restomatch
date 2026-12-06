@@ -128,6 +128,9 @@ export const screenHe = {
     amount: 'הפער',
     billedMore: 'חויבו {qty} יותר',
     billedLess: 'חויבו {qty} פחות',
+    /** A gap of what was received against what was ordered (the engine's rule 5a). */
+    receivedMore: 'התקבלו {qty} יותר מההזמנה',
+    receivedLess: 'התקבלו {qty} פחות מההזמנה',
     higherBy: '{pct} יותר',
     lowerBy: '{pct} פחות',
     quantity: 'כמות',
@@ -275,6 +278,8 @@ export const screenEn: Shape<typeof screenHe> = {
     amount: 'The gap',
     billedMore: '{qty} more billed',
     billedLess: '{qty} less billed',
+    receivedMore: '{qty} more received than ordered',
+    receivedLess: '{qty} less received than ordered',
     higherBy: '{pct} higher',
     lowerBy: '{pct} lower',
     quantity: 'Quantity',

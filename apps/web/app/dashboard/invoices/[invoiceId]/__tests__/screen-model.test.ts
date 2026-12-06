@@ -79,7 +79,35 @@ describe('the line of a gap, and "חפשו במסמך" (decision 7, step one)', 
 describe('the numbers that disagree (SPEC §4.5)', () => {
   it('draws a quantity gap as received and billed, and says how much more was billed', () => {
     const ev = evidenceOf(sh, finding({}));
-    expect(ev).toEqual({ kind: 'qty', ordered: 9.5, received: 6.5, billed: 9.5, unit: 'ק״ג', diff: 3, notCounted: false });
+    expect(ev).toEqual({ kind: 'qty', compare: 'billed', ordered: 9.5, received: 6.5, billed: 9.5, unit: 'ק״ג', diff: 3, notCounted: false });
+  });
+
+  it("takes the engine's own pair when the finding carries it (rule 5b: expected = received, actual = billed)", () => {
+    const ev = evidenceOf(sh, finding({ expected: 6.5, actual: 9.5 }));
+    expect(ev).toMatchObject({ compare: 'billed', received: 6.5, billed: 9.5, diff: 3, unit: 'ק״ג' });
+  });
+
+  it('draws a gap of received against ordered as ordered and received (rule 5a, more than the order, a warning)', () => {
+    // Ordered 10 ק״ג at ₪12.90, received 13, billed 10: ₪38.70 for the 3 received above the order.
+    const over = line({ qtyOrdered: 10, qtyReceived: 13, qtyBilled: 10 });
+    const f = finding({ type: 'QTY_OVER', severity: 'warn', expected: 10, actual: 13 });
+    const ev = evidenceOf(over, f);
+    expect(ev).toEqual({ kind: 'qty', compare: 'received', ordered: 10, received: 13, billed: 10, unit: 'ק״ג', diff: 3, notCounted: false });
+    // never "billed 3 kg less": the engine compared what was received with what was ordered
+    expect(ev && ev.kind === 'qty' ? ev.compare : null).not.toBe('billed');
+  });
+
+  it('draws a shortfall as ordered and received, the difference negative (rule 5a)', () => {
+    const short = line({ qtyOrdered: 10, qtyReceived: 7, qtyBilled: 7 });
+    const ev = evidenceOf(short, finding({ type: 'QTY_SHORT', severity: 'warn', expected: 10, actual: 7 }));
+    expect(ev).toMatchObject({ compare: 'received', ordered: 10, received: 7, diff: -3 });
+  });
+
+  it('names no unit when the engine converted the billed unit into the order\'s (kg and g)', () => {
+    // A PO for 10 ק״ג, 10 received, a bill for 12,000 גרם: the engine compares 12 with 10, in kg.
+    const grams = line({ qtyOrdered: 10, qtyReceived: 10, qtyBilled: 12000, unit: 'גרם', unitPriceBilled: 0.0129 });
+    const ev = evidenceOf(grams, finding({ expected: 10, actual: 12, deltaAgorot: 2580 }));
+    expect(ev).toMatchObject({ compare: 'billed', received: 10, billed: 12, diff: 2, unit: null });
   });
 
   it('a line nobody counted has no difference to say', () => {
@@ -111,6 +139,25 @@ describe('the arithmetic beside the amount', () => {
     const keg = line({ qtyBilled: 2, unit: 'חביות', unitPriceBilled: 575, expectedPrice: 522.6 });
     const f = finding({ type: 'PRICE_HIGHER', expected: 522.6, actual: 575 });
     expect(arithmeticOf(evidenceOf(keg, f), keg, 10480)).toEqual({ qty: 2, unit: 'חביות', unitPrice: 52.4 });
+  });
+
+  it('prices a gap of received against ordered at the order\'s price: 3 ק״ג × ₪12.90 = ₪38.70', () => {
+    const over = line({ qtyOrdered: 10, qtyReceived: 13, qtyBilled: 10, unitPriceBilled: 11, expectedPrice: 12.9 });
+    const f = finding({ type: 'QTY_OVER', severity: 'warn', expected: 10, actual: 13 });
+    expect(arithmeticOf(evidenceOf(over, f), over, 3870)).toEqual({ qty: 3, unit: 'ק״ג', unitPrice: 12.9 });
+  });
+
+  it('is left out for a shortfall the engine reduced by units a sibling gap already counts', () => {
+    // Ordered 10, received 6, billed 8: the block counts 2 billed-not-received; the shortfall keeps 2 of its 4.
+    const short = line({ qtyOrdered: 10, qtyReceived: 6, qtyBilled: 8, expectedPrice: 12.9 });
+    const f = finding({ type: 'QTY_SHORT', severity: 'warn', expected: 10, actual: 6 });
+    expect(arithmeticOf(evidenceOf(short, f), short, 2580)).toBeNull();
+  });
+
+  it('is left out when the unit was converted (the billed price is per the invoice\'s unit)', () => {
+    const grams = line({ qtyOrdered: 10, qtyReceived: 10, qtyBilled: 12000, unit: 'גרם', unitPriceBilled: 0.0129 });
+    const f = finding({ expected: 10, actual: 12 });
+    expect(arithmeticOf(evidenceOf(grams, f), grams, 2580)).toBeNull();
   });
 
   it('is left out when it does not give the server\'s figure, or there is no figure', () => {

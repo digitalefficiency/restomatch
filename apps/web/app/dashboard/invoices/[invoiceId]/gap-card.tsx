@@ -159,17 +159,40 @@ function EvidencePair({ ev, locale, decided }: { ev: Evidence; locale: Locale; d
   );
   if (ev.kind === 'qty') {
     const diff = ev.diff;
+    const received = cell(t('cockpit.received'), ev.notCounted ? t('cockpit.notCounted') : qtyText(ev.received, ev.unit, locale), !decided);
+    // The two the engine compared share the ink outline; the third stands beside it.
+    const billedVsReceived = ev.compare === 'billed';
+    const words = billedVsReceived
+      ? diff != null && diff > 0
+        ? 'screen.card.billedMore'
+        : 'screen.card.billedLess'
+      : diff != null && diff > 0
+        ? 'screen.card.receivedMore'
+        : 'screen.card.receivedLess';
     return (
-      <div data-testid="gap-evidence" data-kind="qty" className="flex flex-wrap items-start gap-3">
-        <dl className="px-1 py-2">{cell(t('cockpit.ordered'), qtyText(ev.ordered, ev.unit, locale), false)}</dl>
+      <div data-testid="gap-evidence" data-kind="qty" data-compare={ev.compare} className="flex flex-wrap items-start gap-3">
+        <dl className="px-1 py-2">
+          {billedVsReceived
+            ? cell(t('cockpit.ordered'), qtyText(ev.ordered, ev.unit, locale), false)
+            : cell(t('cockpit.billed'), qtyText(ev.billed, ev.unit, locale), false)}
+        </dl>
         <div className="min-w-0 space-y-1">
           <dl className={pair}>
-            {cell(t('cockpit.received'), ev.notCounted ? t('cockpit.notCounted') : qtyText(ev.received, ev.unit, locale), !decided)}
-            {cell(t('cockpit.billed'), qtyText(ev.billed, ev.unit, locale), !decided)}
+            {billedVsReceived ? (
+              <>
+                {received}
+                {cell(t('cockpit.billed'), qtyText(ev.billed, ev.unit, locale), !decided)}
+              </>
+            ) : (
+              <>
+                {cell(t('cockpit.ordered'), qtyText(ev.ordered, ev.unit, locale), !decided)}
+                {received}
+              </>
+            )}
           </dl>
           {diff != null && diff !== 0 ? (
             <p data-testid="gap-diff" className="text-sub font-medium text-ink">
-              {t(diff > 0 ? 'screen.card.billedMore' : 'screen.card.billedLess', { qty: qtyText(Math.abs(diff), ev.unit, locale) ?? '' })}
+              {t(words, { qty: qtyText(Math.abs(diff), ev.unit, locale) ?? '' })}
             </p>
           ) : null}
         </div>

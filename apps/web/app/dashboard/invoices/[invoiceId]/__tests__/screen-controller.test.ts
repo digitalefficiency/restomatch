@@ -7,10 +7,15 @@ function harness<T>(read: (signal: AbortSignal) => Promise<T>) {
   const announced: string[] = [];
   const card: Focusable & { focused: number } = { focused: 0, focus: () => void (card.focused += 1) };
   const state = { dialogOpen: true, scrolledTop: 0, stepHeld: false, dockHidden: false, failed: false };
+  const focused: Focusable[] = [];
   const fx: ScreenEffects<T> = {
     closeDialog: () => void (state.dialogOpen = false),
     scrollDataTop: () => void (state.scrolledTop += 1),
     currentCard: () => card,
+    focus: (target) => {
+      focused.push(target);
+      target.focus({ preventScroll: true });
+    },
     read,
     draw: (v) => void drawn.push(v),
     setFailed: (on) => void (state.failed = on),
@@ -18,7 +23,7 @@ function harness<T>(read: (signal: AbortSignal) => Promise<T>) {
     setDockHidden: (on) => void (state.dockHidden = on),
     announce: (t) => void announced.push(t),
   };
-  return { screen: createScreen(fx), drawn, announced, card, state };
+  return { screen: createScreen(fx), drawn, announced, card, state, focused };
 }
 
 /** A read that resolves when the test says so, and records whether it was aborted. */
@@ -50,6 +55,16 @@ describe('toTop', () => {
     const h = harness(async () => 'x');
     h.screen.toTop();
     expect(h.card.focused).toBe(1);
+  });
+
+  it('hands the focus to the screen, which holds it until a closing dialog has closed (closeDialog, then toTop)', () => {
+    const h = harness(async () => 'x');
+    const target = { focus: vi.fn() };
+    h.screen.closeDialog();
+    h.screen.toTop(target);
+    // the cockpit's effect decides when: the controller never focuses behind the screen's back
+    expect(h.focused).toEqual([target]);
+    expect(h.state.dialogOpen).toBe(false);
   });
 });
 
@@ -127,6 +142,17 @@ describe('refresh: a request of its own each time, the last answer shown', () =>
     expect(h.drawn).toEqual([]);
   });
 
+  it('a newer server read takes away the "couldn\'t load" line an earlier refresh raised', async () => {
+    const d = deferredReads();
+    const h = harness(d.read);
+    const p = h.screen.refresh();
+    d.calls[0]!.reject(new Error('offline'));
+    await p;
+    expect(h.state.failed).toBe(true);
+    h.screen.supersede(); // router.refresh() drew a complete server read
+    expect(h.state.failed).toBe(false);
+  });
+
   it('a call made while an older one is drawing waits for its own draw', async () => {
     let finishDraw: () => void = () => {};
     const drawn: string[] = [];
@@ -135,6 +161,7 @@ describe('refresh: a request of its own each time, the last answer shown', () =>
       closeDialog: () => {},
       scrollDataTop: () => {},
       currentCard: () => null,
+      focus: () => {},
       read: reads.read,
       draw: (v) =>
         new Promise<void>((r) => {
@@ -169,6 +196,7 @@ describe('refresh: a request of its own each time, the last answer shown', () =>
       closeDialog: () => {},
       scrollDataTop: () => {},
       currentCard: () => null,
+      focus: () => {},
       read: async () => 'v',
       draw: () => new Promise<void>((r) => setTimeout(() => (order.push('drawn'), r()), 5)),
       setFailed: () => {},

@@ -8,8 +8,34 @@ import { useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { LookFor } from './look-for';
 import type { LookFor as LookForFacts } from './screen-model';
+import type { Focusable } from './screen-controller';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * The stops of the dialog's own Tab wrap: what Tab can reach, in order. An element taken out of the Tab
+ * order (the PDF frame in the dialog has `tabIndex={-1}`: keys pressed inside a frame never reach the
+ * dialog) is no stop, and one that is not drawn is none either (the focused element always counts).
+ */
+export function tabStops(root: ParentNode, active: Element | null): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el === active || (el.tabIndex >= 0 && el.offsetParent !== null),
+  );
+}
+
+/** The controls that open the dialog: the pane's "פתחו במסך מלא" and the phone window's button. */
+const OPENERS = '[data-testid="viewer-full"], [data-testid="doc-window-open"]';
+
+/**
+ * Where the focus goes back when the dialog closes: the control that opened it, when the browser gave
+ * it the focus and it is still on the screen; else an opener that is drawn. Safari, and Firefox on a
+ * Mac, never focus a button that is clicked or tapped, so the active element at opening is the page's
+ * body: that is no place to return to.
+ */
+export function returnTarget(opener: HTMLElement | null, doc: Document): HTMLElement | null {
+  if (opener && opener.isConnected && opener !== doc.body && opener !== doc.documentElement) return opener;
+  return [...doc.querySelectorAll<HTMLElement>(OPENERS)].find((el) => el.offsetParent !== null) ?? null;
+}
 
 /**
  * INV-01 · the whole-screen document (SPEC §4.4): a real dialog, the native `<dialog>` opened with
@@ -35,6 +61,7 @@ export function DocDialog({
   foot,
   live,
   onFailed,
+  takeFocus,
 }: {
   open: boolean;
   onClose: () => void;
@@ -58,6 +85,11 @@ export function DocDialog({
   live?: React.ReactNode;
   /** The picture could not load: the screen may fetch a new address. */
   onFailed?: () => void;
+  /**
+   * A focus the screen asked for while the dialog was still open (S7: `closeDialog()` then `toTop(el)`):
+   * taken once, when the dialog closes, instead of the control that opened it.
+   */
+  takeFocus?: () => Focusable | null;
 }) {
   const t = useT(invoices);
   const ref = useRef<HTMLDialogElement>(null);
@@ -82,13 +114,11 @@ export function DocDialog({
   // goes back to the control that opened it, or to the opener that is still on the screen.
   const onClosed = useCallback(() => {
     document.documentElement.style.overflow = '';
-    const back =
-      opener.current && opener.current.isConnected
-        ? opener.current
-        : document.querySelector<HTMLElement>('[data-testid="viewer-full"], [data-testid="doc-window-open"]');
-    back?.focus();
+    const asked = takeFocus?.() ?? null;
+    if (asked) asked.focus({ preventScroll: true });
+    else returnTarget(opener.current, document)?.focus();
     onClose();
-  }, [onClose]);
+  }, [onClose, takeFocus]);
 
   useEffect(() => () => void (document.documentElement.style.overflow = ''), []);
 
@@ -96,7 +126,7 @@ export function DocDialog({
     if (e.key === 'Tab') {
       const d = ref.current;
       if (!d) return;
-      const items = [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+      const items = tabStops(d, document.activeElement);
       if (items.length === 0) return;
       const first = items[0]!;
       const last = items[items.length - 1]!;
