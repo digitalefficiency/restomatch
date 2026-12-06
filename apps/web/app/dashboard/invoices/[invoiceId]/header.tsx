@@ -21,8 +21,12 @@ const ICON_BUTTON = cn(
   FOCUS,
 );
 
-// A step to the next invoice puts the focus on the new invoice's title (it mounts afresh).
+// A step to another invoice puts the focus on the new invoice's title (the screen mounts afresh).
 let focusTitleOnMount = false;
+/** Called by the screen when a key or a button steps to another invoice. */
+export function focusTitleAfterStep(): void {
+  focusTitleOnMount = true;
+}
 
 /**
  * INV-01 · the screen's top row and header (SPEC §4.3): the back link by where the person came from;
@@ -84,10 +88,7 @@ export function InvoiceHeader({
     title.current?.focus({ preventScroll: true });
   }, []);
   const BackIcon = dir === 'rtl' ? ArrowRight : ArrowLeft;
-  const step = (to: 'prev' | 'next') => {
-    focusTitleOnMount = true;
-    onStep(to);
-  };
+  const step = (to: 'prev' | 'next') => onStep(to);
 
   const look = state ? stateLook(state, worstSeverity) : null;
   const word = state ? t(stateKey(state)) : null;

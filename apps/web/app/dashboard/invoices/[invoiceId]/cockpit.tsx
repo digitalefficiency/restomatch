@@ -21,7 +21,7 @@ import { DocDialog } from './doc-dialog';
 import { DocFrame, type FrameHandle, type FrameLayout } from './frame';
 import { GapActions } from './gap-actions';
 import { GapCard, PinnedBar, type CardData } from './gap-card';
-import { InvoiceHeader } from './header';
+import { InvoiceHeader, focusTitleAfterStep } from './header';
 import { DocumentChain, HistorySection } from './history';
 import { LookFor } from './look-for';
 import { LinesSection } from './lines';
@@ -315,7 +315,10 @@ export function Cockpit({
   const step = useCallback(
     (to: 'prev' | 'next' | null) => {
       const id = stepTarget(to, place, screen.stepHeld());
-      if (id) router.push(stepHref(id));
+      if (id) {
+        focusTitleAfterStep();
+        router.push(stepHref(id));
+      }
       return id != null;
     },
     [place, screen, router, stepHref],

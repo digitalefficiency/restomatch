@@ -7,7 +7,7 @@ import { collectPageErrors, e2eSql } from './helpers';
 /**
  * W2-02 · invoice register, cockpit and intake.
  *   register tabs + counts, Σ visible rows, row → cockpit with ?from=register
- *   cockpit at 1440 / 390 (₪ left of the first digit in he), [ / ] stepping
+ *   cockpit at 1440 / 390 (₪ left of the first digit in he), [ / ] stepping (the screen itself: INV-01.spec)
  *   edit mode → save re-matches → "before → after"
  *   inbox: preview, intake settings (revoke asks first, honest clipboard)
  *   chef: 404 on /scans/<id> and its file route; no register
@@ -147,35 +147,39 @@ test('register: tabs with counts, Σ visible rows, row opens the cockpit (he 144
   await page.context().close();
 });
 
-test('cockpit: three-way lines, decide CTA with ₪ left of the digit, [ ] stepping (he 1440)', async ({ browser }) => {
+test('cockpit: the gap card, the lines by the three documents, "להחלטה" to the gap on the desk, [ ] stepping (he 1440)', async ({ browser }) => {
   const page = await signedIn(browser, 'owner');
   const id = await invoiceIdInState('open');
   await page.goto(`/dashboard/invoices/${id}?from=register`);
   await expect(page.getByTestId('cockpit-lines')).toBeVisible();
-  await expect(page.getByTestId('cockpit-finding').first()).toBeVisible();
-  const decide = page.getByTestId('cockpit-decide');
-  await expect(decide).toHaveAttribute('href', `/dashboard/approvals?invoice=${id}`);
-  expect(await shekelLeftOfDigit(page, '[data-testid=cockpit-decide]')).toBe(true);
-  await expect(page.getByTestId('document-flow')).toBeVisible();
+  // INV-01: one card per open gap; the current one carries the button to the desk (S8: the invoice and the gap).
+  const card = page.locator('[data-testid=gap-card][data-current=true]');
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('cockpit-decide')).toHaveAttribute('href', new RegExp(`^/dashboard/approvals\\?invoice=${id}&sel=[0-9a-f-]{36}$`));
+  expect(await shekelLeftOfDigit(page, '[data-current=true] [data-testid=gap-amount]')).toBe(true);
   expect(await axe(page)).toEqual([]);
-  // [ / ] step through the register tab (KeyboardEvent.code; inactive in inputs).
-  const next = page.locator('a[aria-keyshortcuts=BracketRight]');
-  const prev = page.locator('a[aria-keyshortcuts=BracketLeft]');
-  await expect(next.or(prev).first()).toBeVisible({ timeout: 10_000 });
-  const target = (await next.count()) ? await next.getAttribute('href') : await prev.getAttribute('href');
-  await page.keyboard.press((await next.count()) ? 'BracketRight' : 'BracketLeft');
-  await expect(page).toHaveURL(new RegExp(target!.split('?')[0]!));
+  // [ / ] step through the place the person came from (KeyboardEvent.code; inactive in inputs).
+  const next = page.getByTestId('invoice-next');
+  const prev = page.getByTestId('invoice-prev');
+  await expect(page.getByTestId('invoice-place')).toBeVisible({ timeout: 20_000 });
+  const forward = await next.isEnabled();
+  expect(forward || (await prev.isEnabled()), 'the month holds a neighbour to step to').toBe(true);
+  await page.locator('h1').click();
+  await page.keyboard.press(forward ? 'BracketRight' : 'BracketLeft');
+  await expect(page).not.toHaveURL(new RegExp(`/dashboard/invoices/${id}\\?`));
+  await expect(page).toHaveURL(/\/dashboard\/invoices\/[0-9a-f-]{36}\?from=register/);
   await page.context().close();
 });
 
-test('cockpit on a phone: line cards, מסמך | שורות when there is a document, no sideways scroll (he 390)', async ({ browser }) => {
+test('cockpit on a phone: one column, the line rows, the window or one calm line, no sideways scroll (he 390)', async ({ browser }) => {
   const page = await signedIn(browser, 'bookkeeper', 'he', { width: 390, height: 844 });
   const id = await invoiceIdInState('open');
   await page.goto(`/dashboard/invoices/${id}`);
   await expect(page.getByTestId('cockpit-line-cards')).toBeVisible();
-  // A stored document → the מסמך | שורות switch; none (the e2e lab stores no scans) → one calm line, no switch.
+  // INV-01: no "מסמך | שורות" switch; a stored document → the window onto it; none → one calm line.
+  await expect(page.getByRole('button', { name: 'שורות', exact: true })).toHaveCount(0);
   const hasDoc = (await page.getByTestId('cockpit-no-doc').count()) === 0;
-  if (hasDoc) await expect(page.getByRole('radiogroup').or(page.getByRole('group')).first()).toBeVisible();
+  if (hasDoc) await expect(page.getByTestId('doc-window')).toBeVisible();
   else {
     await expect(page.getByTestId('cockpit-no-doc')).toBeVisible();
     const box = await page.getByTestId('cockpit-no-doc').boundingBox();

@@ -1,0 +1,685 @@
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { DEMO_RESTAURANT_NAME } from './env';
+import { collectPageErrors, e2eSql, expectShekelLeftOfDigits } from './helpers';
+import { measureCopy } from './helpers/copyBudget';
+
+/**
+ * INV-01 · the invoice screen: the document beside the data (WORKPLAN INV-01, acceptance 1–16).
+ *
+ * The demo seed holds four invoices with one open gap each: two the owner's (blocking) and two the
+ * manager's (a warning). A stored file is the spec's own: it copies a synthetic document (JPEG, PNG,
+ * WebP or PDF, `e2e/INV-01/`, rendered for this spec — "מסמך הדגמה מקומי · לא מסמך אמיתי") into the
+ * dev-only local scan storage and points the invoice's `raw_image_url` at it, and puts the address
+ * back after the test. No real storage, no OCR.
+ *
+ * A PDF is drawn by the browser's sandboxed frame, which the app's own `X-Frame-Options: DENY` refuses
+ * to fill (a request to the owners of `lib/securityHeaders.ts`): the spec asserts the frame's
+ * structure, the toolbar's "PDF" and "פתחו את המקור", and filters exactly that console message.
+ *
+ * The button to the desk, "no decision control" and the copy numbers stand in tests of their own:
+ * INV-05 has a seam on exactly those (S6).
+ */
+const PASSWORD = process.env.DEMO_PASSWORD ?? 'RestoMatch-Demo-2026!';
+const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'INV-01');
+const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' } as const;
+type Kind = keyof typeof MIME;
+const DESK = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+/** The browser refuses to frame the app's own file route (X-Frame-Options: DENY): expected, see above. */
+const FRAME_REFUSED = /Refused to display .* in a frame because it set 'X-Frame-Options' to 'deny'/i;
+
+test.describe.configure({ mode: 'serial' });
+
+type StorageState = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['storageState']>>;
+/**
+ * One sign-in per role for the whole spec: every sign-in of the e2e run comes from one address and shares
+ * the login throttle (10 per e-mail, 30 per address in 15 minutes; e2e/helpers.ts `ensurePasswordUser`).
+ */
+const sessions = new Map<string, StorageState>();
+async function sessionOf(browser: Browser, role: string): Promise<StorageState> {
+  const kept = sessions.get(role);
+  if (kept) return kept;
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const csrf = (await (await page.request.get('/api/auth/csrf')).json()) as { csrfToken: string };
+  const res = await page.request.post('/api/auth/callback/credentials', {
+    form: { email: `${role}@kfar-hazeitim.test`, password: PASSWORD, rememberMe: 'false', csrfToken: csrf.csrfToken, callbackUrl: '/dashboard' },
+    maxRedirects: 0,
+  });
+  expect(res.status(), `sign-in ${role}`).toBeLessThan(400);
+  const state = await context.storageState();
+  await context.close();
+  sessions.set(role, state);
+  return state;
+}
+
+async function signedIn(browser: Browser, role: string, lang: 'he' | 'en' = 'he', viewport = DESK, opts: { reducedMotion?: 'reduce' } = {}) {
+  const context = await browser.newContext({ viewport, reducedMotion: opts.reducedMotion, storageState: await sessionOf(browser, role) });
+  const base = test.info().project.use.baseURL!;
+  await context.addCookies([
+    { name: 'rm_cookie_consent', value: 'necessary', url: base },
+    { name: 'rm_locale', value: lang, url: base },
+  ]);
+  return context.newPage();
+}
+
+/** Serious and critical axe findings, the whole page (a modal dialog makes the rest inert). */
+async function axe(page: Page): Promise<string[]> {
+  await page.addScriptTag({ content: AXE_SOURCE });
+  return page.evaluate(async () => {
+    const w = window as unknown as {
+      axe: { run: (c: unknown, o: unknown) => Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> };
+    };
+    const res = await w.axe.run(
+      { exclude: [['nextjs-portal'], ['[data-testid=worker-status]']] },
+      { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } },
+    );
+    return res.violations
+      .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+      .flatMap((v) => v.nodes.map((n) => `${v.id} @ ${n.target.join(' ')}`));
+  });
+}
+
+/** An invoice of the demo restaurant whose one open gap is routed to `role` (the seed holds two of each). */
+async function invoiceWithGapOf(role: 'owner' | 'manager'): Promise<{ id: string; gapId: string; month: string }> {
+  const sql = e2eSql();
+  try {
+    const rows = await sql<{ id: string; gap_id: string; off: number }[]>`
+      select i.id, d.id as gap_id,
+        ((extract(year from (i.invoice_date at time zone 'Asia/Jerusalem')) * 12 + extract(month from (i.invoice_date at time zone 'Asia/Jerusalem')))
+          - (extract(year from (now() at time zone 'Asia/Jerusalem')) * 12 + extract(month from (now() at time zone 'Asia/Jerusalem'))))::int as off
+      from invoices i
+      join restaurants r on r.id = i.restaurant_id
+      join match_runs m on m.invoice_id = i.id
+      join discrepancies d on d.match_run_id = m.id
+      where r.name = ${DEMO_RESTAURANT_NAME} and i.status <> 'paid'
+        and d.resolution_status in ('open', 'escalated') and abs(d.delta_amount) > 0 and d.requires_role = ${role}
+        and coalesce(i.ocr_payload -> 'raw' ->> 'kind', '') <> 'consolidated'
+      order by i.invoice_date desc, i.id
+      limit 1`;
+    if (!rows[0]) throw new Error(`no invoice with an open gap of the ${role} in the e2e seed`);
+    return { id: rows[0].id, gapId: rows[0].gap_id, month: rows[0].off < 0 ? `&month=${rows[0].off}` : '' };
+  } finally {
+    await sql.end();
+  }
+}
+
+/**
+ * Store a synthetic document for the invoice in the dev-only local scan storage (as scans.upload
+ * does when no storage provider is configured) and point the invoice at it. Returns the undo.
+ */
+async function attachScan(invoiceId: string, kind: Kind): Promise<() => Promise<void>> {
+  const sql = e2eSql();
+  try {
+    const [inv] = await sql<{ restaurant_id: string; raw_image_url: string | null }[]>`
+      select restaurant_id, raw_image_url from invoices where id = ${invoiceId}`;
+    const scanId = `scan-inv01${kind}-${randomBytes(4).toString('hex')}`;
+    const dir = join(process.env.LOCAL_SCAN_DIR || join(tmpdir(), 'restomatch-scans'), inv!.restaurant_id);
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(join(FIXTURES, `invoice.${kind}`), join(dir, `${scanId}.${kind}`));
+    writeFileSync(
+      join(dir, `${scanId}.json`),
+      JSON.stringify({ scanId, restaurantId: inv!.restaurant_id, mimeType: MIME[kind], ext: kind, supplierName: null, createdAt: new Date().toISOString() }),
+    );
+    const base = test.info().project.use.baseURL!;
+    await sql`update invoices set raw_image_url = ${`${base}/scans/${scanId}/file`} where id = ${invoiceId}`;
+    const previous = inv!.raw_image_url;
+    return async () => {
+      const undo = e2eSql();
+      try {
+        await undo`update invoices set raw_image_url = ${previous} where id = ${invoiceId}`;
+      } finally {
+        await undo.end();
+      }
+    };
+  } finally {
+    await sql.end();
+  }
+}
+
+const frameWidth = (page: Page) => page.getByTestId('invoice-frame').evaluate((el) => el.clientWidth);
+const width = (page: Page, testId: string) => page.getByTestId(testId).evaluate((el) => el.getBoundingClientRect().width);
+/** The document's widest share where the data pane keeps 448 px (divider-math.ts `docStop`). */
+const stopOf = (w: number) => Math.max(34, Math.min(62, Math.floor(((w - 468) / w) * 100)));
+
+test('desk 1440: two panes, the document at the end edge 58 %, the divider moves, stops and resets (owner, JPEG)', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const undo = await attachScan(inv.id, 'jpg');
+  try {
+    const page = await signedIn(browser, 'owner');
+    const errors = collectPageErrors(page);
+    await page.goto(`/dashboard/invoices/${inv.id}?from=approvals`);
+    await expect(page.getByTestId('invoice-frame')).toBeVisible();
+    // The data at the start edge (right in Hebrew), the document at the end edge.
+    const data = await page.getByTestId('invoice-data-pane').boundingBox();
+    const doc = await page.getByTestId('invoice-doc-pane').boundingBox();
+    expect(data!.x).toBeGreaterThan(doc!.x);
+    const divider = page.getByTestId('invoice-divider');
+    const w = await frameWidth(page);
+    const stop = stopOf(w);
+    await expect(divider).toHaveAttribute('aria-valuemax', String(stop));
+    await expect(divider).toHaveAttribute('aria-valuenow', String(Math.min(58, stop)));
+    await expect(divider).toHaveAttribute('aria-valuetext', `${Math.min(58, stop)}%`);
+    // The arrows move it by 2; Home and End go to its ends; Enter resets it.
+    await divider.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(divider).toHaveAttribute('aria-valuenow', String(Math.min(58, stop) - 2));
+    await page.keyboard.press('Home');
+    await expect(divider).toHaveAttribute('aria-valuenow', '34');
+    await page.keyboard.press('End');
+    await expect(divider).toHaveAttribute('aria-valuenow', String(stop));
+    // The data pane never goes under 448 px.
+    expect(await width(page, 'invoice-data-pane')).toBeGreaterThanOrEqual(447.5);
+    await page.keyboard.press('Enter');
+    await expect(divider).toHaveAttribute('aria-valuenow', String(Math.min(58, stop)));
+    // A double press resets it too.
+    await page.keyboard.press('Home');
+    await divider.dblclick();
+    await expect(divider).toHaveAttribute('aria-valuenow', String(Math.min(58, stop)));
+    // Dragging it toward the start edge widens the document, up to its stop.
+    const box = (await divider.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 400, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(divider).toHaveAttribute('aria-valuenow', String(stop));
+    expect(await width(page, 'invoice-data-pane')).toBeGreaterThanOrEqual(447.5);
+    // "חפשו במסמך" under the viewer; nothing speaks of a mark (step one only).
+    await expect(page.getByTestId('look-for')).toContainText('חפשו במסמך:');
+    await expect(page.locator('main')).not.toContainText('מסומנ');
+    expect(await axe(page)).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  } finally {
+    await undo();
+  }
+});
+
+for (const vw of [1280, 1024]) {
+  test(`desk ${vw}: still two panes; the 448 px floor gives the document its stop (manager)`, async ({ browser }) => {
+    const inv = await invoiceWithGapOf('manager');
+    const undo = await attachScan(inv.id, 'png');
+    try {
+      const page = await signedIn(browser, 'manager', 'he', { width: vw, height: 900 });
+      await page.goto(`/dashboard/invoices/${inv.id}`);
+      await expect(page.getByTestId('invoice-frame')).toBeVisible();
+      const stop = stopOf(await frameWidth(page));
+      // The floor and the stop it gives — never a fixed 58 here.
+      const divider = page.getByTestId('invoice-divider');
+      await expect(divider).toHaveAttribute('aria-valuemax', String(stop));
+      await expect(divider).toHaveAttribute('aria-valuenow', String(Math.min(58, stop)));
+      expect(await width(page, 'invoice-data-pane')).toBeGreaterThanOrEqual(447.5);
+      // A pane too narrow to read the page fitted opens at a reading size, the head of the page in sight.
+      const canvas = page.getByTestId('viewer-canvas');
+      await expect(page.getByTestId('viewer-picture')).toBeVisible();
+      const fit = (await canvas.evaluate((el) => el.clientWidth)) - 32;
+      if (fit / 760 < 0.6) {
+        await expect(page.getByTestId('viewer-fit')).toHaveAttribute('aria-pressed', 'false');
+        expect(Number((await page.getByTestId('viewer-size').textContent())!.replace(/\D/g, ''))).toBeGreaterThan(100);
+        expect(await canvas.evaluate((el) => el.scrollTop)).toBe(0);
+      }
+      expect(await axe(page)).toEqual([]);
+      await page.context().close();
+    } finally {
+      await undo();
+    }
+  });
+}
+
+test('the viewer: fit, 50–400 % in quarters, a turn that lays the page out again, drag, Ctrl + wheel, the keys (owner, JPEG)', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const undo = await attachScan(inv.id, 'jpg');
+  try {
+    const page = await signedIn(browser, 'owner');
+    await page.goto(`/dashboard/invoices/${inv.id}`);
+    const size = page.getByTestId('viewer-size');
+    await expect(page.getByTestId('viewer-picture')).toBeVisible();
+    await expect(page.getByTestId('viewer-kind')).toHaveText('תמונה');
+    await expect(page.getByTestId('viewer-open-original')).toHaveAttribute('href', /\/scans\/scan-inv01jpg-[0-9a-f]{8}\/file$/);
+    await expect(size).toHaveText('100%');
+    await expect(page.getByTestId('viewer-fit')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('viewer-zoom-in').click();
+    await expect(size).toHaveText('125%');
+    await page.getByTestId('viewer-zoom-out').click();
+    await expect(size).toHaveText('100%');
+    // The turn lays the page out again: a quarter turn makes the box as wide as the page is tall.
+    await page.getByTestId('viewer-turn').click();
+    await expect(page.getByTestId('viewer-picture')).toHaveAttribute('style', /rotate\(90deg\)/);
+    await page.getByTestId('viewer-turn').click();
+    await page.getByTestId('viewer-turn').click();
+    await page.getByTestId('viewer-turn').click();
+    await expect(page.getByTestId('viewer-picture')).toHaveAttribute('style', /rotate\(0deg\)|^(?!.*rotate)/);
+    // The keys + − 0 R with the focus anywhere in the viewer (a Hebrew layout works: the physical key).
+    const canvas = page.getByTestId('viewer-canvas');
+    await canvas.focus();
+    await page.keyboard.press('Shift+Equal');
+    await expect(size).toHaveText('125%');
+    await page.keyboard.press('Minus');
+    await expect(size).toHaveText('100%');
+    await page.keyboard.press('KeyR');
+    await expect(page.getByTestId('viewer-picture')).toHaveAttribute('style', /rotate\(90deg\)/);
+    await page.keyboard.press('Digit0');
+    await expect(page.getByTestId('viewer-fit')).toHaveAttribute('aria-pressed', 'true');
+    // Ctrl + wheel changes the size, and never the browser's own zoom.
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up('Control');
+    await expect(size).not.toHaveText('100%');
+    // A mouse drags the page.
+    const before = await canvas.evaluate((el) => el.scrollTop);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 160, { steps: 6 });
+    await page.mouse.up();
+    expect(await canvas.evaluate((el) => el.scrollTop)).toBeGreaterThan(before);
+    // The end of the range: the button says so (aria-disabled) and stays in the tab order.
+    const zoomIn = page.getByTestId('viewer-zoom-in');
+    for (let i = 0; i < 16 && (await zoomIn.getAttribute('aria-disabled')) !== 'true'; i++) await zoomIn.click();
+    await expect(size).toHaveText('400%');
+    await expect(zoomIn).toHaveAttribute('aria-disabled', 'true');
+    await zoomIn.focus();
+    await expect(zoomIn).toBeFocused();
+    await page.context().close();
+  } finally {
+    await undo();
+  }
+});
+
+for (const kind of ['png', 'webp'] as const) {
+  test(`the viewer draws a ${kind.toUpperCase()} as an image`, async ({ browser }) => {
+    const inv = await invoiceWithGapOf('owner');
+    const undo = await attachScan(inv.id, kind);
+    try {
+      const page = await signedIn(browser, 'owner');
+      await page.goto(`/dashboard/invoices/${inv.id}`);
+      const picture = page.getByTestId('viewer-picture');
+      await expect(picture).toBeVisible();
+      await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+      await expect(page.getByTestId('viewer-kind')).toHaveText('תמונה');
+      await expect(page.getByTestId('viewer-cannot-show')).toHaveCount(0);
+      await page.context().close();
+    } finally {
+      await undo();
+    }
+  });
+}
+
+test('a PDF: the sandboxed frame in the pane, "PDF" and "פתחו את המקור"; on a phone one calm line and the link (no PDF library)', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const undo = await attachScan(inv.id, 'pdf');
+  try {
+    const page = await signedIn(browser, 'owner');
+    const errors = collectPageErrors(page);
+    const requests: string[] = [];
+    page.on('request', (r) => requests.push(r.url()));
+    await page.goto(`/dashboard/invoices/${inv.id}`);
+    const viewer = page.getByTestId('scan-viewer');
+    await expect(viewer.getByTestId('viewer-kind')).toHaveText('PDF');
+    const frame = viewer.locator('iframe');
+    await expect(frame).toHaveAttribute('sandbox', 'allow-same-origin');
+    await expect(frame).toHaveAttribute('src', /\/scans\/scan-inv01pdf-[0-9a-f]{8}\/file$/);
+    await expect(viewer.getByTestId('viewer-open-original')).toHaveAttribute('href', /\/scans\/scan-inv01pdf-[0-9a-f]{8}\/file$/);
+    await expect(viewer.getByTestId('viewer-zoom-in')).toHaveCount(0);
+    // No page count reaches this page: the toolbar says "PDF" alone, never "עמוד N מתוך M".
+    await expect(viewer.getByTestId('viewer-kind')).not.toContainText('מתוך');
+    expect(requests.filter((u) => /pdf(\.min)?\.(m?js)|pdfjs|pdf\.worker/i.test(u))).toEqual([]);
+    expect(errors.filter((e) => !FRAME_REFUSED.test(e))).toEqual([]);
+    await page.context().close();
+
+    const phone = await signedIn(browser, 'owner', 'he', PHONE);
+    await phone.goto(`/dashboard/invoices/${inv.id}`);
+    const win = phone.getByTestId('doc-window');
+    await expect(win.getByTestId('viewer-cannot-show')).toBeVisible();
+    await expect(win.getByTestId('viewer-open-original')).toHaveAttribute('href', /\/scans\/scan-inv01pdf-[0-9a-f]{8}\/file$/);
+    await expect(phone.getByTestId('doc-window-open')).toHaveCount(0);
+    await phone.context().close();
+  } finally {
+    await undo();
+  }
+});
+
+test('the whole screen is a real dialog: from the toolbar, Escape and its button close it, the focus stays in and comes back (owner)', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const undo = await attachScan(inv.id, 'jpg');
+  try {
+    const page = await signedIn(browser, 'owner');
+    await page.goto(`/dashboard/invoices/${inv.id}`);
+    const opener = page.getByTestId('viewer-full');
+    await opener.click();
+    const dialog = page.getByTestId('doc-dialog');
+    await expect(dialog).toHaveAttribute('open', '');
+    await expect(page.getByTestId('doc-dialog-close')).toBeFocused();
+    // The page behind is out of reach: Tab goes round inside the dialog.
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => !!document.activeElement?.closest('[data-testid=doc-dialog]'))).toBe(true);
+    }
+    // Its foot: the gap in one line, "חפשו במסמך" and "להחלטה" to the desk on this gap.
+    await expect(page.getByTestId('look-for-dialog')).toContainText('חפשו במסמך:');
+    await expect(page.getByTestId('cockpit-decide-dialog')).toHaveAttribute('href', `/dashboard/approvals?invoice=${inv.id}&sel=${inv.gapId}`);
+    // The viewer's keys act anywhere in the dialog.
+    await page.getByTestId('doc-dialog-close').focus();
+    await page.keyboard.press('Shift+Equal');
+    await expect(page.getByTestId('doc-dialog-viewer').getByTestId('viewer-size')).not.toHaveText('100%');
+    expect(await axe(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toHaveAttribute('open', '');
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await page.getByTestId('doc-dialog-close').click();
+    await expect(dialog).not.toHaveAttribute('open', '');
+    await expect(opener).toBeFocused();
+    await page.context().close();
+  } finally {
+    await undo();
+  }
+});
+
+test('the gap card and the button to the desk (S7, S8): "להחלטה" carries the invoice and the gap; the role that may not decide reads the sentence', async ({ browser }) => {
+  const owners = await invoiceWithGapOf('owner');
+  const managers = await invoiceWithGapOf('manager');
+  // The owner may decide the owner's gap and the manager's.
+  const owner = await signedIn(browser, 'owner');
+  for (const inv of [owners, managers]) {
+    await owner.goto(`/dashboard/invoices/${inv.id}`);
+    const card = owner.locator('[data-testid=gap-card][data-current=true]');
+    await expect(card).toHaveCount(1);
+    await expect(card.getByTestId('cockpit-decide')).toHaveAttribute('href', `/dashboard/approvals?invoice=${inv.id}&sel=${inv.gapId}`);
+    await expect(card.getByTestId('gap-amount')).toContainText('לפני מע״מ');
+    await expect(card.getByTestId('gap-line')).toHaveText(/\.$/);
+    // The count of open gaps equals the desk's: one card per open row of the invoice.
+    await expect(owner.locator('[data-testid=gap-card] [data-testid=gap-line]')).toHaveCount(1);
+  }
+  // In Hebrew the ₪ sits left of the digits everywhere on the screen.
+  expect(await expectShekelLeftOfDigits(owner)).toEqual([]);
+  await owner.context().close();
+  // The manager decides the manager's gap; the owner's is read-only, with the role's word.
+  const manager = await signedIn(browser, 'manager');
+  await manager.goto(`/dashboard/invoices/${managers.id}`);
+  await expect(manager.locator('[data-current=true] [data-testid=cockpit-decide]')).toHaveAttribute('href', `/dashboard/approvals?invoice=${managers.id}&sel=${managers.gapId}`);
+  await manager.goto(`/dashboard/invoices/${owners.id}`);
+  await expect(manager.locator('[data-current=true] [data-testid=gap-readonly]')).toHaveText('ההחלטה אצל הבעלים, ואין צורך בפעולה מצדכם.');
+  await expect(manager.getByTestId('cockpit-decide')).toHaveCount(0);
+  await manager.context().close();
+  // The bookkeeper decides a duplicate only: the manager's gap reads the sentence.
+  const bookkeeper = await signedIn(browser, 'bookkeeper');
+  await bookkeeper.goto(`/dashboard/invoices/${managers.id}`);
+  await expect(bookkeeper.locator('[data-current=true] [data-testid=gap-readonly]')).toHaveText('ההחלטה אצל הניהול, ואין צורך בפעולה מצדכם.');
+  await bookkeeper.context().close();
+});
+
+test('no decision control exists on this screen in INV-01', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const page = await signedIn(browser, 'owner');
+  await page.goto(`/dashboard/invoices/${inv.id}`);
+  await expect(page.locator('[data-testid=gap-card][data-current=true]')).toBeVisible();
+  // Every place the screen acts on a gap holds a link to the desk or a sentence; the one button is the
+  // pinned bar's way back to the card.
+  await expect(page.locator('[data-testid=gap-actions] button:not([data-testid=gap-bar-button])')).toHaveCount(0);
+  await expect(page.locator('[data-testid=gap-actions] form')).toHaveCount(0);
+  for (const words of ['לבקשת הזיכוי', 'שולם כפי שחויב', 'העבירו לבעלים', 'סמנו כנבדק']) {
+    await expect(page.getByRole('button', { name: words })).toHaveCount(0);
+  }
+  await page.context().close();
+});
+
+test('the copy numbers (owner 1440): within the detail budget 110 / 320 / 3', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const undo = await attachScan(inv.id, 'jpg');
+  try {
+    const page = await signedIn(browser, 'owner');
+    await page.goto(`/dashboard/invoices/${inv.id}?from=approvals`);
+    await expect(page.getByTestId('invoice-payment')).toBeVisible();
+    const m = await measureCopy(page);
+    console.log(`[INV-01 copy] first=${m.first} page=${m.page} blocks=${m.blocks.length} body=${m.bodyWords} exempt=${m.exemptWords}`);
+    expect(m.first).toBeLessThanOrEqual(110);
+    expect(m.page).toBeLessThanOrEqual(320);
+    expect(m.blocks.length).toBeLessThanOrEqual(3);
+    await page.context().close();
+  } finally {
+    await undo();
+  }
+});
+
+test('the payment block: held by the gap alone, the sums, the check with no percentage, the allocation said once', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const page = await signedIn(browser, 'owner');
+  await page.goto(`/dashboard/invoices/${inv.id}`);
+  const block = page.getByTestId('invoice-payment');
+  await expect(block.getByRole('heading', { name: 'התשלום' })).toBeVisible();
+  await expect(block.getByTestId('invoice-payment-status')).toHaveText(/בהשהיה|ניתן לשלם/);
+  if ((await block.getByTestId('invoice-payment-status').getAttribute('data-status')) === 'held') {
+    // "תשחרר" only when the open gap is the only reason; the block's words come from invoices.detail.payment.
+    const line = (await block.getByTestId('invoice-payment-line').textContent()) ?? '';
+    if (line.includes('תשחרר')) expect(line).toBe('ההחלטה על הפער תשחרר את החשבונית לתשלום.');
+  }
+  await expect(block.getByTestId('invoice-payment-sums')).toContainText('לפני מע״מ');
+  await expect(block.getByTestId('invoice-payment-sums')).toContainText('כולל מע״מ');
+  await expect(block.getByTestId('invoice-payment-checks')).not.toContainText('%');
+  // The field is mounted (vatAtRisk, a finance role): the block says the number's fact only as "not required".
+  const field = page.getByTestId('allocation-field');
+  if (await field.count()) {
+    await expect(block.getByTestId('invoice-allocation-slot').getByTestId('allocation-field')).toBeVisible();
+    await expect(block.getByTestId('invoice-payment-checks')).not.toContainText('חסר מספר הקצאה');
+  }
+  await page.context().close();
+});
+
+test('the lines by the three documents: the gap lines by default for the owner, every line and ₪ in the heads for the bookkeeper', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const owner = await signedIn(browser, 'owner');
+  await owner.goto(`/dashboard/invoices/${inv.id}`);
+  const lines = owner.getByTestId('invoice-lines');
+  await expect(lines.getByRole('heading', { name: 'שורות החשבונית' })).toBeVisible();
+  await expect(lines).toContainText('המחירים והפער לפני מע״מ');
+  const table = owner.getByTestId('cockpit-lines');
+  for (const group of ['הזמנה', 'קבלת סחורה', 'חשבונית']) await expect(table.locator('thead th[scope=colgroup]', { hasText: group })).toHaveCount(1);
+  const switchAll = owner.locator('[data-testid=invoice-lines-switch] button').nth(1);
+  const total = (await switchAll.count()) ? await switchAll.textContent() : null;
+  if (total) {
+    // "כל N השורות": the gap lines alone, and how many more there are.
+    const n = Number(total.replace(/\D/g, ''));
+    const shown = await table.locator('tbody tr').count();
+    await expect(owner.getByTestId('invoice-lines-more')).toHaveText(n - shown === 1 ? 'ועוד שורה אחת בלי פער.' : `ועוד ${n - shown} שורות בלי פער.`);
+    await expect(table.locator('tbody tr[data-hit]')).toHaveCount(shown);
+    await switchAll.click();
+    await expect(table.locator('tbody tr')).toHaveCount(n);
+    await expect(owner.getByTestId('invoice-lines-more')).toHaveCount(0);
+  }
+  // Numbers sit right in their columns, never left.
+  const lefts = await table.locator('td').evaluateAll((tds) => tds.filter((td) => getComputedStyle(td).textAlign === 'left').length);
+  expect(lefts).toBe(0);
+  await owner.context().close();
+
+  const bookkeeper = await signedIn(browser, 'bookkeeper');
+  await bookkeeper.goto(`/dashboard/invoices/${inv.id}`);
+  const bkTable = bookkeeper.getByTestId('cockpit-lines');
+  await expect(bkTable.locator('thead th', { hasText: 'מחיר, ₪' })).toHaveCount(1);
+  await expect(bookkeeper.getByTestId('invoice-lines-more')).toHaveCount(0);
+  await bookkeeper.context().close();
+});
+
+test('what happened: newest first, a role beside every act, never a name', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const page = await signedIn(browser, 'owner');
+  await page.goto(`/dashboard/invoices/${inv.id}`);
+  const history = page.getByTestId('invoice-history');
+  await expect(history.getByRole('heading', { name: 'מה קרה עם החשבונית' })).toBeVisible();
+  const items = history.getByTestId('invoice-history-item');
+  expect(await items.count()).toBeGreaterThan(1);
+  await expect(history).toContainText('הפער הגיע ל');
+  await expect(history).not.toContainText('@');
+  await expect(history).not.toContainText('משתמש אחר');
+  await page.context().close();
+});
+
+test('a phone (390): one column, the window onto the document, the dock above the bottom bar, no sideways scroll, 44 px targets', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const undo = await attachScan(inv.id, 'jpg');
+  try {
+    const page = await signedIn(browser, 'owner', 'he', PHONE);
+    const errors = collectPageErrors(page);
+    await page.goto(`/dashboard/invoices/${inv.id}`);
+    await expect(page.getByTestId('invoice-frame')).toHaveCount(0);
+    await expect(page.getByTestId('invoice-divider')).toHaveCount(0);
+    const win = page.getByTestId('doc-window-open');
+    await expect(win).toBeVisible();
+    expect((await win.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(page.getByTestId('look-for-caption')).toContainText('תמונה · חפשו במסמך:');
+    // No "מסמך | שורות" switch.
+    await expect(page.getByRole('button', { name: 'שורות', exact: true })).toHaveCount(0);
+    // The dock: the amount with its basis and the item, the button to the desk, above the bottom bar.
+    const dock = page.getByTestId('gap-dock');
+    await expect(dock).toBeVisible();
+    await expect(page.getByTestId('gap-dock-caption')).toContainText('לפני מע״מ');
+    const button = page.getByTestId('cockpit-decide-dock');
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const bar = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rm-bottomnav-h')) || 0);
+    expect((await dock.boundingBox())!.y + (await dock.boundingBox())!.height).toBeLessThanOrEqual(PHONE.height - bar + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width + 1);
+    // The whole screen opens from the window, at a readable size.
+    await win.click();
+    await expect(page.getByTestId('doc-dialog')).toHaveAttribute('open', '');
+    expect(Number((await page.getByTestId('doc-dialog-viewer').getByTestId('viewer-size').textContent())!.replace(/\D/g, ''))).toBeGreaterThan(100);
+    expect(await axe(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(win).toBeFocused();
+    expect(await axe(page)).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.context().close();
+    // A role that may not decide has no dock.
+    const manager = await signedIn(browser, 'manager', 'he', PHONE);
+    await manager.goto(`/dashboard/invoices/${inv.id}`);
+    await expect(manager.locator('[data-testid=gap-card][data-current=true]')).toBeVisible();
+    await expect(manager.getByTestId('gap-dock')).toHaveCount(0);
+    await manager.context().close();
+  } finally {
+    await undo();
+  }
+});
+
+test('stepping from the list only: [ and ] walk the place, silent while typing, in the dialog and with single keys off', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const page = await signedIn(browser, 'owner');
+  // "review", an old view value, still resolves: the role places, "שנמצא בהן פער".
+  await page.goto(`/dashboard/invoices/${inv.id}?from=register&view=review${inv.month}`);
+  await expect(page.getByTestId('invoice-place')).toContainText('שנמצא בהן פער', { timeout: 20_000 });
+  // The whole month (no view): a neighbour to step to.
+  await page.goto(`/dashboard/invoices/${inv.id}?from=register${inv.month}`);
+  const place = page.getByTestId('invoice-place');
+  await expect(place).toBeVisible({ timeout: 20_000 });
+  await expect(place).toContainText('מתוך');
+  const next = page.getByTestId('invoice-next');
+  const prev = page.getByTestId('invoice-prev');
+  const forward = await next.isEnabled();
+  expect(forward || (await prev.isEnabled()), 'the month holds a neighbour to step to').toBe(true);
+  // Typing in a field does not step.
+  const search = page.locator('main input, header input').first();
+  if (await search.count()) {
+    await search.focus();
+    await page.keyboard.press(forward ? 'BracketRight' : 'BracketLeft');
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+    await search.blur();
+  }
+  await page.locator('h1').click();
+  await page.keyboard.press(forward ? 'BracketRight' : 'BracketLeft');
+  await expect(page).not.toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+  await expect(page).toHaveURL(/from=register/);
+  // The step focuses the new invoice's title.
+  await expect(page.getByTestId('cockpit-title')).toBeFocused();
+  await page.context().close();
+
+  // Single keys switched off: the keys are silent (the buttons still work).
+  const quiet = await signedIn(browser, 'owner');
+  await quiet.addInitScript(() => window.localStorage.setItem('rm:keys:single', '0'));
+  await quiet.goto(`/dashboard/invoices/${inv.id}?from=register${inv.month}`);
+  await expect(quiet.getByTestId('invoice-place')).toBeVisible({ timeout: 20_000 });
+  await quiet.locator('h1').click();
+  await quiet.keyboard.press(forward ? 'BracketRight' : 'BracketLeft');
+  await quiet.waitForTimeout(800);
+  await expect(quiet).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+  await quiet.getByTestId(forward ? 'invoice-next' : 'invoice-prev').click();
+  await expect(quiet).not.toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+  await quiet.context().close();
+
+  // From another origin there is no list to walk.
+  const other = await signedIn(browser, 'owner');
+  await other.goto(`/dashboard/invoices/${inv.id}?from=approvals`);
+  await expect(other.getByTestId('cockpit-title')).toBeVisible();
+  await expect(other.getByTestId('invoice-place')).toHaveCount(0);
+  await expect(other.getByTestId('invoice-next')).toHaveCount(0);
+  await other.locator('h1').click();
+  await other.keyboard.press('BracketRight');
+  await other.waitForTimeout(800);
+  await expect(other).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+  await other.context().close();
+});
+
+test('the keys are silent while the whole-screen dialog is open', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const undo = await attachScan(inv.id, 'jpg');
+  try {
+    const page = await signedIn(browser, 'owner');
+    await page.goto(`/dashboard/invoices/${inv.id}?from=register${inv.month}`);
+    await expect(page.getByTestId('invoice-place')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('viewer-full').click();
+    await expect(page.getByTestId('doc-dialog')).toHaveAttribute('open', '');
+    await page.keyboard.press('BracketRight');
+    await page.keyboard.press('BracketLeft');
+    await page.waitForTimeout(800);
+    await expect(page).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+    await page.context().close();
+  } finally {
+    await undo();
+  }
+});
+
+test('reduced motion: no transition runs', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  const undo = await attachScan(inv.id, 'jpg');
+  try {
+    const page = await signedIn(browser, 'owner', 'he', DESK, { reducedMotion: 'reduce' });
+    await page.goto(`/dashboard/invoices/${inv.id}`);
+    const tool = page.getByTestId('viewer-zoom-in');
+    await expect(tool).toBeVisible();
+    const seconds = await tool.evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration));
+    expect(seconds).toBeLessThan(0.001);
+    await page.context().close();
+  } finally {
+    await undo();
+  }
+});
+
+test('English (1440): the screen speaks English and axe is clean (bookkeeper, no file)', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('manager');
+  const page = await signedIn(browser, 'bookkeeper', 'en');
+  await page.goto(`/dashboard/invoices/${inv.id}`);
+  await expect(page.getByTestId('cockpit-no-doc')).toHaveText('No file is attached to this invoice.');
+  await expect(page.getByRole('heading', { name: 'Payment' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Invoice lines' })).toBeVisible();
+  await expect(page.locator('[data-current=true] [data-testid=gap-readonly]')).toHaveText('The decision is with management, and nothing is needed from you.');
+  expect(await axe(page)).toEqual([]);
+  await page.context().close();
+});
+
+test('the receiver and the chef stay out of the page', async ({ browser }) => {
+  const inv = await invoiceWithGapOf('owner');
+  for (const role of ['receiver', 'chef']) {
+    const page = await signedIn(browser, role);
+    const res = await page.goto(`/dashboard/invoices/${inv.id}`);
+    const out = res?.status() === 404 || res?.status() === 403 || !new URL(page.url()).pathname.startsWith(`/dashboard/invoices/${inv.id}`);
+    expect(out, `${role} reached the invoice screen`).toBe(true);
+    await expect(page.getByTestId('cockpit-title')).toHaveCount(0);
+    await page.context().close();
+  }
+});
