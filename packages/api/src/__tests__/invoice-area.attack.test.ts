@@ -3,6 +3,9 @@ import {
   activityEvents,
   auditLog,
   discrepancies,
+  ingestChannels,
+  ingestDocuments,
+  ingestMessages,
   invoices,
   matchRuns,
   memberships,
@@ -11,6 +14,9 @@ import {
 } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext } from '../context';
+import { holdingsFor, lastDecisionsFor, monthOpenOf, openInvoicesOf, pageQuestionInvoices } from '../invoices/holding';
+import { loadDecided, loadInvoiceHistory } from '../invoices/history';
+import { loadPaymentFacts } from '../invoices/payment';
 import { resetDb } from './fixtures';
 import { addGap, type Desk } from './approvals-desk.fixtures';
 import { areaDbs, callerOn, deepKeys, IDENTITY_KEY, seedTwo } from './invoice-area.fixtures';
@@ -176,11 +182,41 @@ describe("isolation: B's gaps, audit rows, pass-ons, decisions and undos never c
     return out;
   }
 
+  /**
+   * INV-00's readers themselves on the owner connection, which bypasses RLS: here only each
+   * reader's own restaurant filter keeps B's rows out (on the app role RLS would hide them even
+   * without it).
+   */
+  async function ownerReadsOf(T: Desk, invoiceIds: readonly string[]) {
+    const out: Record<string, unknown> = {};
+    for (const role of FINANCE) {
+      const session = { restaurantId: T.restaurantId, role, userId: T.users[role] };
+      const history: unknown[] = [];
+      for (const invoiceId of invoiceIds) history.push(await loadInvoiceHistory(ownerDb, session, invoiceId));
+      const month = await monthOpenOf(ownerDb, session, invoiceIds);
+      out[role] = {
+        holdings: [...(await holdingsFor(ownerDb, session, invoiceIds)).entries()],
+        lastDecisions: [...(await lastDecisionsFor(ownerDb, session, invoiceIds)).entries()],
+        monthOpen: { open: month.open, agorot: [...month.agorot.entries()] },
+        history,
+        decidedToday: await loadDecided(ownerDb, session, { period: 'today' }),
+        decidedWeek: await loadDecided(ownerDb, session, { period: 'week' }),
+      };
+    }
+    out.openInvoices = await openInvoicesOf(ownerDb, T.restaurantId, {});
+    out.paymentFacts = [...(await loadPaymentFacts(ownerDb, T.restaurantId, invoiceIds, { pageQuestion: true })).entries()];
+    out.pageQuestion = [...(await pageQuestionInvoices(ownerDb, T.restaurantId, invoiceIds))].sort();
+    return out;
+  }
+
   let a: Awaited<ReturnType<typeof seedShapes>>;
   let b: Awaited<ReturnType<typeof seedShapes>>;
   let aInvoices: string[];
   let before: Awaited<ReturnType<typeof snapshotOf>>;
   let after: Awaited<ReturnType<typeof snapshotOf>>;
+  let ownerBefore: Awaited<ReturnType<typeof ownerReadsOf>>;
+  let ownerAfter: Awaited<ReturnType<typeof ownerReadsOf>>;
+  let bMessageId: string;
   /** Every id B's rows carry (restaurant, members, catalogue, documents, runs, gaps, audit and activity rows). */
   const bIds = new Set<string>();
 
@@ -188,6 +224,7 @@ describe("isolation: B's gaps, audit rows, pass-ons, decisions and undos never c
     a = await seedShapes(A, 'A');
     aInvoices = [A.invoiceId, ...a.invoiceIds];
     before = await snapshotOf(A, aInvoices, [B.invoiceId]);
+    ownerBefore = await ownerReadsOf(A, aInvoices);
 
     // B, the same shapes, through B's own members.
     b = await seedShapes(B, 'B');
@@ -282,6 +319,25 @@ describe("isolation: B's gaps, audit rows, pass-ons, decisions and undos never c
       )
       .returning({ id: activityEvents.id });
     await ownerDb.insert(memberships).values({ userId: A.ownerUserId, restaurantId: B.restaurantId, role: 'receiver' });
+    // B's own inbox (a channel and a message); a page of it can never name A's invoice (below).
+    const [bChannel] = await ownerDb
+      .insert(ingestChannels)
+      .values({ restaurantId: B.restaurantId, kind: 'whatsapp', tokenHash: 'inv-area-isolation-b', tokenHint: 'ib' })
+      .returning({ id: ingestChannels.id });
+    const [bMessage] = await ownerDb
+      .insert(ingestMessages)
+      .values({
+        restaurantId: B.restaurantId,
+        channelId: bChannel!.id,
+        kind: 'whatsapp',
+        provider: 'stub',
+        providerMessageId: 'inv-area-isolation-b-1',
+        sender: '+972500000009',
+        senderAllowed: true,
+        status: 'accepted',
+      })
+      .returning({ id: ingestMessages.id });
+    bMessageId = bMessage!.id;
 
     for (const v of [
       B.restaurantId,
@@ -305,11 +361,14 @@ describe("isolation: B's gaps, audit rows, pass-ons, decisions and undos never c
       bRun!.id,
       bRunGap!.id,
       ...forgedActivity.map((r) => r.id),
+      bChannel!.id,
+      bMessage!.id,
     ]) {
       bIds.add(v);
     }
 
     after = await snapshotOf(A, aInvoices, [B.invoiceId]);
+    ownerAfter = await ownerReadsOf(A, aInvoices);
   });
 
   it("the fixture: A's reads hold the shapes (a pass-on, a decision, an undo, open gaps at every routing) and B's acts landed", async () => {
@@ -340,6 +399,22 @@ describe("isolation: B's gaps, audit rows, pass-ons, decisions and undos never c
     const text = JSON.stringify(after);
     const leaked = [...bIds].filter((id) => text.includes(id));
     expect(leaked).toEqual([]);
+  });
+
+  it('the populated new reads (a pass-on, a decision, an undo) carry no userId, name or e-mail key, and no member id as a value', () => {
+    const memberIds = [...new Set([...Object.values(A.users), ...Object.values(B.users)])];
+    for (const [when, snap] of [['before', before], ['after', after]] as const) {
+      for (const role of FINANCE) {
+        const s = snap[role]!;
+        // INV-00's reads and fields (main's own payloads keep the keys they had).
+        const reads = { holding: s.holding, listRows: s.listRows, history: s.history, decidedToday: s.decidedToday, decidedWeek: s.decidedWeek };
+        for (const [name, payload] of Object.entries(reads)) {
+          expect([...deepKeys(payload)].filter((k) => IDENTITY_KEY.test(k)), `${when} · ${role} · ${name}`).toEqual([]);
+          const text = JSON.stringify(payload);
+          expect(memberIds.filter((id) => text.includes(id)), `${when} · ${role} · ${name}`).toEqual([]);
+        }
+      }
+    }
   });
 
   it("targeted: B's forged rows give A no pass-on, decision, undo, re-match, open gap or decided row", async () => {
@@ -376,5 +451,53 @@ describe("isolation: B's gaps, audit rows, pass-ons, decisions and undos never c
         await expect(c.invoices.history({ invoiceId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
       }
     }
+  });
+
+  it("on the owner connection (no RLS) INV-00's readers keep B's rows out by their own filters: deep-equal before and after, and none of B's ids", () => {
+    for (const part of Object.keys(ownerBefore)) expect(ownerAfter[part], part).toEqual(ownerBefore[part]);
+    const text = JSON.stringify(ownerAfter);
+    expect([...bIds].filter((id) => text.includes(id))).toEqual([]);
+    // The fixture holds what the comparison needs: a pass-on, a decision and an undo in A's story.
+    const own = ownerAfter.owner as { decidedToday: { rows: Array<{ id: string }> }; history: Array<{ events: Array<{ kind: string }> } | null> };
+    expect(own.decidedToday.rows.map((r) => r.id)).toEqual([a.gaps.decided]);
+    const kinds = own.history.flatMap((h) => h?.events.map((e) => e.kind) ?? []);
+    for (const k of ['passed_on', 'decided', 'undone']) expect(kinds).toContain(k);
+  });
+
+  it("a page of B's inbox cannot name A's invoice: the database refuses it, so no page question of B's ever holds one of A's invoices", async () => {
+    await expect(
+      ownerDb
+        .insert(ingestDocuments)
+        .values({ restaurantId: B.restaurantId, messageId: bMessageId, invoiceId: a.invoiceIds[0]!, status: 'registered', error: 'page_other_invoice' }),
+    ).rejects.toThrow(/ingest_documents_invoice_same_tenant_fk/);
+    expect(ownerAfter.pageQuestion).toEqual([]);
+  });
+
+  it("an A page whose stored carrier is B's invoice is never included in it: no carrier is named (on the owner connection too) and the payment block holds it for its page, like a page whose carrier is gone", async () => {
+    const [page] = await ownerDb
+      .insert(invoices)
+      .values({
+        restaurantId: A.restaurantId,
+        supplierId: A.supplierId,
+        invoiceNumber: 'ISO-A-foreign-carrier',
+        invoiceDate: restaurantTodayAt(9),
+        totalExclVat: '1000.00',
+        vatAmount: '170.00',
+        totalInclVat: '1170.00',
+        status: 'parsed',
+        source: 'photo',
+        ocrPayload: { raw: { paidWith: { invoiceId: B.invoiceId } } } as never,
+        createdBy: A.ownerUserId,
+      })
+      .returning({ id: invoices.id });
+    const facts = (await loadPaymentFacts(ownerDb, A.restaurantId, [page!.id], { pageQuestion: true })).get(page!.id);
+    expect(facts).toMatchObject({ paidWith: B.invoiceId, carrierOk: false, carrier: null });
+    const c = callerOn(appDb, A, 'owner');
+    const d = await c.invoices.detail({ invoiceId: page!.id });
+    expect(d.state).not.toBe('included');
+    expect(d.includedIn).toBeNull();
+    // The pay run's reasons for a page whose carrier is not found (its `carrierGone` case, which
+    // invoice-payment.test.ts compares with payRun.list; the pay run is off for this restaurant).
+    expect(d.payment).toMatchObject({ status: 'held', reasons: ['page_question', 'pending_link'] });
   });
 });
