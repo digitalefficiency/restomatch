@@ -5,13 +5,8 @@ export const en: Shape<typeof he> = {
   title: 'Approvals queue',
   empty: {
     title: 'All handled',
-    description: 'Nothing is waiting for your decision.',
     clearTitle: 'All handled',
     clearDescription: 'New discrepancies will show up here.',
-    othersWaiting:
-      '{count, plural, =1 {1 gap waits} other {# gaps wait}} for the {role}, {amount} before VAT',
-    othersWaitingMany:
-      '{count, plural, =1 {1 gap waits} other {# gaps wait}} for others, {amount} before VAT',
   },
   summary: {
     inQueue: 'Waiting for you',
@@ -22,19 +17,13 @@ export const en: Shape<typeof he> = {
     oldest: 'Oldest',
     line: '{count} in queue · {amount} to request · {blockers} blockers',
     duplicates: '+ {amount} in duplicate invoices (incl. VAT)',
-    vat: '+ {amount} in VAT differences (the VAT itself)',
-  },
-  others: {
-    title: 'Waiting for others',
-    line: '{count} · {amount}',
-    role: '{role}: {count} ({amount})',
-    readOnly: 'View only',
+    vat: '+ {amount} in VAT gaps (the VAT itself)',
   },
   roles: {
     owner: 'owner',
-    manager: 'manager',
+    manager: 'management',
     bookkeeper: 'bookkeeper',
-    unrouted: 'manager or owner',
+    unrouted: 'management or owner',
   },
   desk: {
     batchUnknown: 'We could not confirm the approval, so the queue is refreshing',
@@ -72,7 +61,9 @@ export const en: Shape<typeof he> = {
     historyRetry: 'Try again',
     historyCreated: 'Opened',
     escalateTitle: 'Send to owner',
-    escalateDescription: 'The owners get a message with the amount and the supplier, and you keep seeing it under "waiting for the owner"',
+    escalateDescription: 'The owners get a message with the amount and the supplier, and the gap moves to them',
+    /** INV-04 (S9): the pass-on sheet where there is no queue (the invoice screen): no "waiting for the owner". */
+    escalateDescriptionNoQueue: 'The owners get a message with the amount and the supplier.',
     escalateNote: 'Note for the owner (optional)',
     escalateChipPrice: 'Unusual price',
     escalateChipSupplier: 'New supplier',
@@ -95,26 +86,17 @@ export const en: Shape<typeof he> = {
     keysClose: 'Close',
     landingTitle: 'Decide an invoice',
     landingDone: 'Every gap on this invoice is handled',
+    emptyFiltered: 'No open gap in this filter',
     landingBack: 'Back to the queue',
     landingLeft: '{count} left on this invoice',
     head: {
       gaps: '{count, plural, =1 {1 gap} other {{n} gaps}}',
-      sum: 'worth {amount} before VAT',
-      noSum: 'with nothing to request',
-      sentence: '{gaps} {sum}',
-      sentenceBlock: '{gaps} {sum}, {blockers}',
-      blockOne: 'and it blocks payment',
-      blockBoth: 'both block payment',
-      blockAll: 'all of them block payment',
-      blockSome: '{count, plural, =1 {1 of them blocks payment} other {{n} of them block payment}}',
-      empty: 'No open gaps',
-      duplicates: 'Plus {amount} in duplicate invoices (incl. VAT)',
-      vat: 'Plus {amount} in VAT gaps (the VAT itself)',
-    },
-    tier: {
-      block: 'Blocking payment',
-      warn: 'Warnings',
-      info: 'FYI',
+      // INV-00's "With you" is title case (a label); inside the sentence it is written here.
+      mine: '{gaps} with you, {amount}.',
+      mineNoSum: '{gaps} with you.',
+      noneMine: 'No gap is waiting for you.',
+      invoices: '{invoices} with an open gap, {amount}.',
+      empty: 'No open gaps.',
     },
     pill: {
       block: 'Blocks payment',
@@ -125,7 +107,7 @@ export const en: Shape<typeof he> = {
       subNoItem: '{supplier}, invoice {number}',
       subInvoiceInclVat: 'Incl. VAT, {supplier}, invoice {number}',
       subInvoiceVat: 'The VAT itself, {supplier}, invoice {number}',
-      late: 'Late since {date}',
+      why: '{reason}.',
     },
     nav: {
       position: '{pos} of {total}',
@@ -151,7 +133,9 @@ export const en: Shape<typeof he> = {
       decided:
         '{verb} · {what}. {count, plural, =1 {1 gap left} other {# gaps left}}. Next: {next}',
       decidedLast: '{verb} · {what}. No more gaps',
+      decidedNoneMine: '{verb} · {what}. No gap is waiting for you',
       undoKey: 'To undo the decision: Z',
+      inPlace: '{what}, {inPlace}',
     },
     table: {
       ordered: 'Ordered',
@@ -246,8 +230,21 @@ export const en: Shape<typeof he> = {
       back: 'Back',
       claim: 'Request a credit',
     },
+    passedOn: {
+      line: '{result} · {role} · {when}',
+      lineNoTime: '{result} · {role}',
+      note: 'The note {role}: {note}',
+    },
+    decided: {
+      row: '{result} · {role}',
+      hint: '{when} · {role} · {reason}',
+      hintNoReason: '{when} · {role}',
+      hintNoRole: '{when} · {reason}',
+    },
     group: {
       more: '{count, plural, =1 {1 more gap on this invoice} other {# more gaps on this invoice}}',
+      emptyManager: 'Gaps sent {role} will show up here.',
+      emptyBookkeeper: 'An invoice that looks like a duplicate will show up here.',
     },
     docs: {
       paperTitle: 'The invoice line',
@@ -281,6 +278,7 @@ export const en: Shape<typeof he> = {
       done: '{verb} · {amount} {basis}',
       batchDone:
         '{count, plural, =1 {1 gap approved} other {# gaps approved}} · {amount} before VAT',
+      inPlace: '{done}, {inPlace}',
     },
   },
   filters: {
@@ -306,11 +304,11 @@ export const en: Shape<typeof he> = {
   amountLabel: {
     price: 'Overbilled',
     qty: 'Billed for a shortfall',
-    vat: 'VAT difference',
+    vat: 'VAT gap',
     missing: 'Value of the line not billed',
     unordered: 'Billed for an item not ordered',
     duplicate: 'At risk',
-    other: 'Difference',
+    other: 'Gap',
   },
   reasons: {
     title: 'Why pay as billed?',
@@ -337,7 +335,6 @@ export const en: Shape<typeof he> = {
     waiting: 'Waiting {age}',
     age: '{count, plural, =1 {1 day} other {# days}}',
     waitingToday: 'Waiting since today',
-    due: 'Due {date}',
     overdue: 'Payment was due {date}',
     expected: 'Expected',
     actual: 'Actual',
@@ -348,7 +345,7 @@ export const en: Shape<typeof he> = {
     forbidden: 'You are not allowed to decide this discrepancy.',
     decidedBy: 'Already decided by {who} · {time} · {status}',
     decidedBySelf: 'You already decided this · {time} · {status}',
-    someone: 'another user',
+    decidedByUnknown: 'Already decided · {time} · {status}',
     hide: 'Hide',
     loadMore: 'Load more',
     srSummary: '{label} · {who} · {amount}',
@@ -370,6 +367,8 @@ export const en: Shape<typeof he> = {
     action: 'Undo',
     done: '{verb} · {amount}',
     undone: 'Decision undone · back in the queue',
+    /** INV-04 (S9): the line after an undo for a host with no queue (the invoice screen): no "back in the queue". */
+    undoneNoQueue: 'Decision undone',
     failed: "It can no longer be undone.",
     announce: '{verb} · {what} · {count} left',
   },

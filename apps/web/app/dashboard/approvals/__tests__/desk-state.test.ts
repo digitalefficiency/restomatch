@@ -15,7 +15,6 @@ import {
   initDeskState,
   isOpenRow,
   liveRows,
-  nextOpenAfter,
   positionOf,
   resolveCurrent,
   rowStateOf,
@@ -24,6 +23,7 @@ import {
   type DeskAction,
   type DeskState,
 } from '../desk-state';
+import { nextAfterDecision } from '../desk-groups';
 import type { QueueItem, QueueSummary, UndoView } from '../desk-types';
 
 /**
@@ -217,10 +217,32 @@ describe('decide/fail: every outcome puts the row back and adds back exactly wha
   it('escalatedToYou → open, patched in place to the owner, buttons kept', () => {
     const s = run(s0(), start('A'), { type: 'decide/fail', ids: ['A'], outcome: { kind: 'escalatedToYou' } });
     const a = s.items.find((x) => x.id === 'A');
-    expect(a).toMatchObject({ resolutionStatus: 'escalated', requiredRole: 'owner', canAct: true });
+    expect(a).toMatchObject({ resolutionStatus: 'escalated', requiredRole: 'owner', canAct: true, waitingOn: 'owner', routing: 'owner' });
     expect(s.notes.A).toEqual({ kind: 'escalatedToYou' });
     expect(stateOf(s, 'A')).toBe('open');
     expect(s.summary).toEqual(SUMMARY);
+  });
+  it('INV-04: a manager\'s gap passed to the owner while open moves to the owner\'s group, its count and ₪ with it', () => {
+    const M = row({ id: 'M', requiredRole: 'manager', waitingOn: 'manager', routing: 'manager', claimAgorot: 2000, deltaAmount: '20.00', invoiceId: 'inv-M' });
+    const summary: QueueSummary = {
+      ...SUMMARY,
+      count: 9,
+      byRouting: [
+        { role: 'owner', count: 8, unroutedCount: 0, openAgorot: { excl: 43450, incl: 0, vat: 0 }, mine: true, canAct: true },
+        { role: 'manager', count: 1, unroutedCount: 0, openAgorot: { excl: 2000, incl: 0, vat: 0 }, mine: false, canAct: true },
+      ],
+    };
+    const s = run(initDeskState({ initial: [...ITEMS, M], initialSummary: summary }), start('M'), {
+      type: 'decide/fail',
+      ids: ['M'],
+      outcome: { kind: 'escalatedToYou' },
+    });
+    expect(s.items.find((x) => x.id === 'M')).toMatchObject({ requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: true });
+    const by = Object.fromEntries(s.summary.byRouting.map((e) => [e.role, e]));
+    expect(by.manager).toMatchObject({ count: 0, openAgorot: { excl: 0, incl: 0, vat: 0 } });
+    expect(by.owner).toMatchObject({ count: 9, openAgorot: { excl: 45450, incl: 0, vat: 0 } });
+    expect(s.summary.count).toBe(9);
+    expect(stateOf(s, 'M')).toBe('open');
   });
   it('elsewhere → the done look with its result, kept as the current gap', () => {
     const s = run(s0(), start('A'), {
@@ -421,9 +443,10 @@ describe('bulk and group decisions are optimistic, with an exact rollback (R11)'
     expect(s.notes.E2?.kind).toBe('batchError');
     expect(s.batchNote).toBeNull();
     expect(isOpenRow(s, 'E1')).toBe(true);
-    // …and the current gap returns to the group's first gap while the user has not moved (use-desk applies it).
-    const target = nextOpenAfter(s0(), 'E2', new Set(['E1', 'E2']));
-    expect(target).toBe('V');
+    // …and the current gap returns to the group's first gap while the user has not moved (use-desk applies it). The
+    // batch moved on to the next gap the viewer may decide (INV-04 slice 2: blocking first, so A, not the next row V).
+    const target = nextAfterDecision(s0(), 'owner', ['E1', 'E2']);
+    expect(target).toBe('A');
     expect(batchFailSel({ origin: 'group', advance: true, sel: target, target, ids: ['E1', 'E2'] })).toBe('E1');
     expect(batchFailSel({ origin: 'group', advance: true, sel: 'R', target, ids: ['E1', 'E2'] })).toBeNull();
     expect(batchFailSel({ origin: 'selection', advance: true, sel: target, target, ids: ['E1', 'E2'] })).toBeNull();
@@ -508,16 +531,6 @@ describe('selectors', () => {
     expect(resolveCurrent(away, 'C')?.id).toBe('C');
     const empty = initDeskState({ initial: [], initialSummary: SUMMARY });
     expect(resolveCurrent(empty, null)).toBeNull();
-  });
-  it('nextOpenAfter: the next open row in server order, wrapping to the first open row before it', () => {
-    const s = s0();
-    expect(nextOpenAfter(s, 'A')).toBe('B');
-    expect(nextOpenAfter(s, 'R')).toBe('A'); // the last row wraps
-    const some = run(s, start('B'), start('D'));
-    expect(nextOpenAfter(some, 'A')).toBe('C'); // done rows skipped
-    expect(nextOpenAfter(s, 'E1', new Set(['E1', 'E2']))).toBe('V');
-    const one = initDeskState({ initial: [A], initialSummary: SUMMARY });
-    expect(nextOpenAfter(one, 'A')).toBeNull();
   });
   it('stepOpen: no wrap, done and elsewhere rows skipped', () => {
     const s = run(s0(), start('B'), { type: 'decide/fail', ids: ['B'], outcome: { kind: 'elsewhere', text: 't', result: 'r' } }, start('D'));
@@ -629,12 +642,21 @@ describe('failureOutcome: today’s order of the checks (list.tsx:279-309)', () 
     expect(manager.kind).toBe('elsewhere');
     expect(manager).toMatchObject({ result: 'הועבר לבעלים' });
   });
-  it('decided elsewhere: the who / time / status sentence and the row result', () => {
+  it('decided elsewhere: the role that decided, never a name (INV-04 slice 9, decision 4); the time, the status, the row result', () => {
+    // The server may send the decider's name: it is never printed, the role is ("ע״י הניהול", INV-00's words).
     const out = failureOutcome(conflict(decided({ name: 'דנה' })), A, 'owner', he, 'he');
-    expect(out).toEqual({ kind: 'elsewhere', text: 'כבר הוחלט ע״י דנה ·  · נוסף לבקשת הזיכוי', result: 'נוסף לבקשת הזיכוי' });
+    expect(out).toEqual({ kind: 'elsewhere', text: 'כבר הוחלט ע״י הניהול ·  · נוסף לבקשת הזיכוי', result: 'נוסף לבקשת הזיכוי' });
     const byRole = failureOutcome(conflict(decided({})), A, 'owner', he, 'he');
     expect(byRole).toMatchObject({ kind: 'elsewhere' });
-    expect(byRole.kind === 'elsewhere' && byRole.text.startsWith('כבר הוחלט ע״י מנהל')).toBe(true);
+    expect(byRole.kind === 'elsewhere' && byRole.text.startsWith('כבר הוחלט ע״י הניהול')).toBe(true);
+    const owner = failureOutcome(conflict(decided({ role: 'owner' })), A, 'manager', he, 'he');
+    expect(owner.kind === 'elsewhere' && owner.text.startsWith('כבר הוחלט ע״י הבעלים')).toBe(true);
+    // No role recorded: no one is named at all, never "משתמש אחר".
+    const unknown = failureOutcome(conflict(decided({ role: null, name: 'דנה' })), A, 'owner', he, 'he');
+    expect(unknown).toMatchObject({ kind: 'elsewhere', text: 'כבר הוחלט ·  · נוסף לבקשת הזיכוי' });
+    for (const o of [out, byRole, owner, unknown]) {
+      expect(o.kind === 'elsewhere' && /דנה|משתמש אחר/.test(o.text)).toBe(false);
+    }
     const self = failureOutcome(conflict(decided({ self: true })), A, 'owner', he, 'he');
     expect(self.kind === 'elsewhere' && self.text.startsWith('כבר החלטת על הפער הזה')).toBe(true);
   });
@@ -644,5 +666,56 @@ describe('failureOutcome: today’s order of the checks (list.tsx:279-309)', () 
     expect(failureOutcome({ data: { code: 'INTERNAL_SERVER_ERROR' } }, A, 'owner', he, 'he')).toEqual({ kind: 'error' });
     expect(failureOutcome(conflict('something else'), A, 'owner', he, 'he')).toEqual({ kind: 'error' });
     expect(failureOutcome(null, A, 'owner', he, 'he')).toEqual({ kind: 'error' });
+  });
+});
+
+describe('INV-04: adjustSummary and an unrouted gap', () => {
+  it('moves the manager\'s routing entry, never the "mine" figures the server never counted it in', () => {
+    const summary: QueueSummary = {
+      ...SUMMARY,
+      byRouting: [{ role: 'manager', count: 1, unroutedCount: 1, openAgorot: { excl: 1500, incl: 0, vat: 0 }, mine: true, canAct: true }],
+    };
+    const u = row({ id: 'U', requiredRole: null, waitingOn: 'unrouted', routing: 'manager', claimAgorot: 1500 });
+    const after = adjustSummary(summary, u, -1);
+    expect(after.byRouting[0]).toMatchObject({ count: 0, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 } });
+    expect(after.count).toBe(summary.count);
+    expect(after.claimableIls).toBe(summary.claimableIls);
+    expect(adjustSummary(after, u, 1)).toEqual(summary);
+  });
+});
+
+describe('INV-04 slice 6: a gap passed on stays a row (pass/keep)', () => {
+  const passed = (s: DeskState, id: string) =>
+    row({ ...s.items.find((x) => x.id === id)!, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', resolutionStatus: 'escalated', canAct: false });
+  const esc = (id: string): DeskAction => ({ type: 'decide/start', ids: [id], how: 'pointer', result: 'הועבר לבעלים' });
+
+  it('out of done, its server row in place, never hidden on expiry or by a newer decision\'s settle', () => {
+    let s = run(s0(), esc('C'), ok('C'));
+    const server = passed(s, 'C');
+    s = run(s, { type: 'pass/keep', id: 'C', row: server });
+    expect(s.done.has('C')).toBe(false);
+    expect(s.items.find((x) => x.id === 'C')).toBe(server);
+    expect(stateOf(s, 'C')).toBe('open');
+    s = run(s, { type: 'undo/expire' });
+    expect(stateOf(s, 'C')).toBe('open');
+    s = run(s, start('A'), ok('A', 2_000)); // a newer decision settles: the passed-on row stays
+    expect(stateOf(s, 'C')).toBe('open');
+  });
+
+  it('the summary keeps what the decision took (the gap left the passer\'s routing); undo/ok then leaves it alone', () => {
+    const decided = run(s0(), esc('C'), ok('C'));
+    const kept = run(decided, { type: 'pass/keep', id: 'C', row: passed(decided, 'C') });
+    expect(kept.summary).toEqual(decided.summary);
+    const undone = run(kept, { type: 'undo/ok', ids: ['C'], sentAt: 1_000, how: 'keyboard' });
+    expect(undone.summary).toEqual(decided.summary); // the server's summary and row come back by a read
+    expect(undone.undo).toBeNull();
+  });
+
+  it('a hidden passed-on row comes back; a gap neither done nor hidden (undone meanwhile) is left as it is', () => {
+    const expired = run(s0(), esc('C'), ok('C'), { type: 'undo/expire' });
+    expect(stateOf(expired, 'C')).toBe('hidden');
+    expect(stateOf(run(expired, { type: 'pass/keep', id: 'C' }), 'C')).toBe('open');
+    const s = s0();
+    expect(run(s, { type: 'pass/keep', id: 'C', row: passed(s, 'C') })).toBe(s);
   });
 });

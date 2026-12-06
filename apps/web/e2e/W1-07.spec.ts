@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
 import { collectPageErrors, e2eSql } from './helpers';
+import { gapHe } from '../lib/i18n/messages/invoices/gap';
 
 /**
  * W1-07 · money-named approvals, on the seeded demo owner.
@@ -156,7 +157,9 @@ test.describe('phone 390×844', () => {
   test('the first decision is above the fold: stacked full-width buttons, filters folded, ₪ left of its digits', async ({ page }) => {
     const errors = collectPageErrors(page);
     await setLocale(page, 'he');
-    await page.goto('/dashboard/approvals');
+    // INV-04: the desk lists every open gap, own group first, the longest wait first, so the demo's older gaps would
+    // come first; the fixture's invoice is opened as "להחלטה" opens it (`?invoice=`), its beer keg the oldest gap.
+    await page.goto(`/dashboard/approvals?invoice=${fx.invoiceId}`);
     // One gap at a time on a phone (DS3-04): the first gap is the fixture's beer keg.
     await expect(evidence(page)).toHaveAttribute('data-id', fx.priceId);
     await expect(evidence(page)).toContainText('בירה מהחבית');
@@ -204,7 +207,7 @@ test.describe('phone 390×844', () => {
 
   test('approve: optimistic exit, focus to the next card, 10 s undo that really reopens', async ({ page }) => {
     await setLocale(page, 'he');
-    await page.goto('/dashboard/approvals');
+    await page.goto(`/dashboard/approvals?invoice=${fx.invoiceId}`);
     const before = Number(await page.getByTestId('approvals-summary-line').locator('bdi').first().textContent());
     // The bar's claim (DS3-04: the buttons live in the decision bar).
     await expect(evidence(page)).toHaveAttribute('data-id', fx.priceId);
@@ -256,7 +259,7 @@ test.describe('phone 390×844', () => {
 
   test('a stale card names who decided instead of overwriting', async ({ page }) => {
     await setLocale(page, 'he');
-    await page.goto('/dashboard/approvals');
+    await page.goto(`/dashboard/approvals?invoice=${fx.invoiceId}`);
     // The evidence of the one gap shown (DS3-04), the fixture's beer keg.
     await expect(evidence(page)).toHaveAttribute('data-id', fx.priceId);
     await expect(evidence(page)).toContainText('בירה מהחבית');
@@ -276,7 +279,8 @@ test.describe('phone 390×844', () => {
     }
     // The bar's claim (DS3-04).
     await page.getByTestId('decide-approve').click();
-    await expect(page.getByRole('status').filter({ hasText: 'כבר הוחלט ע״י מנהל' }).first()).toBeVisible();
+    // INV-04 slice 9 (decision 4): the role that decided, in INV-00's words ("ע״י הניהול"), never a name.
+    await expect(page.getByRole('status').filter({ hasText: `כבר הוחלט ע״י ${gapHe.role.manager.the}` }).first()).toBeVisible();
     expect(await dbStatus(fx.priceId)).toBe('rejected');
   });
 });
@@ -291,8 +295,14 @@ for (const locale of ['he', 'en'] as const) {
     await expect(page.getByTestId('approval-row').first()).toBeVisible();
     // The head comes from approvals.queueSummary (whole queue, not the page).
     const res = await page.request.get(`/api/trpc/approvals.queueSummary?input=${encodeURIComponent(JSON.stringify({ json: {} }))}`);
-    const summary = ((await res.json()) as { result: { data: { json: { count: number } } } }).result.data.json;
-    await expect(page.getByTestId('summary-count')).toHaveText(String(summary.count));
+    const summary = (
+      (await res.json()) as { result: { data: { json: { count: number; byRouting: { mine: boolean; count: number }[] } } } }
+    ).result.data.json;
+    // INV-04 slice 5: the head counts the gaps routed to the viewer (the own routing in byRouting); the server's
+    // "you may decide" count stays on the line as data-count.
+    const mine = summary.byRouting.find((e) => e.mine)?.count ?? 0;
+    await expect(page.getByTestId('summary-count')).toHaveText(String(mine));
+    await expect(page.getByTestId('approvals-summary-line')).toHaveAttribute('data-count', String(summary.count));
     // No row menu (DS3-04): escalation is the bar's quiet action, and the owner never escalates.
     await expect(page.getByTestId('decide-escalate')).toHaveCount(0);
     expect(await axeSerious(page)).toEqual([]);

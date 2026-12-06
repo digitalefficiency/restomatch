@@ -39,6 +39,14 @@ function rowIdOf(target: El): string | null {
   return cell?.getAttribute('data-row-id') ?? null;
 }
 
+/** A decision key (1 / 2 / 3). */
+const DECISION_KEYS: ReadonlySet<DeskAction> = new Set<DeskAction>(['claim', 'pay', 'escalate']);
+
+/** INV-04 slice 3: the current gap is open and the viewer may not decide it (the desk lists the others' gaps too). */
+function readOnlyCurrent(c: DeskController): boolean {
+  return c.currentState === 'open' && c.current?.canAct === false;
+}
+
 function directionOf(row: Element): string {
   if (typeof getComputedStyle === 'function') return getComputedStyle(row).direction;
   return row.closest('[dir]')?.getAttribute('dir') ?? 'ltr';
@@ -76,6 +84,12 @@ export function rowsKeyDown(e: DeskKeyEvent, c: DeskController, o: DeskKeysOptio
   });
   const id = rowIdOf(target);
   const onCurrent = id != null && id === c.current?.id;
+  // A decision key on a gap the viewer may not decide says why (the controller's announcer) and decides nothing.
+  if (action != null && DECISION_KEYS.has(action) && onCurrent && readOnlyCurrent(c)) {
+    c.refuse?.();
+    e.preventDefault();
+    return;
+  }
   switch (action) {
     case 'next':
     case 'prev':
@@ -143,6 +157,13 @@ export function evidenceKeyDown(e: DeskKeyEvent, c: DeskController, o: DeskKeysO
   const deskWide = o.mode === 'desk' && o.wide;
   const onBar = target?.closest('[data-testid="decision-bar"]') != null;
   if (deskWide && !onBar && action !== 'undo' && action !== 'escape') return;
+  // A decision key on a gap the viewer may not decide says why and decides nothing (narrow and the landing: the
+  // evidence is the gap's region; a read-only bar has nothing to focus at the desk, where the rows region says it).
+  if (DECISION_KEYS.has(action) && readOnlyCurrent(c)) {
+    c.refuse?.();
+    e.preventDefault();
+    return;
+  }
   switch (action) {
     case 'next':
     case 'prev':

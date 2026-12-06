@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Users } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
@@ -15,10 +15,13 @@ import { Money } from '@/lib/components/money/Money';
 import { formatDay } from '@/lib/components/money/format';
 import { MatchTable, type MatchCellView } from '@/lib/components/desk/MatchTable';
 import { CalcCard, FactCard } from './calc-line';
-import { DecisionBar, GroupApprove, claimNoteShown, type DecisionBlockText } from './decision-bar';
+import { blockText } from './gap-decision/words';
+import { gapLine, gapOfQueueRow, mayDecideTooText, resultText, roleWord, waitDays, waitText } from '@/lib/invoices/words';
+import { ddmmyyyyHHmm } from '@/lib/invoices/state';
+import { gapRoleOf } from './desk-groups';
+import { GapClaimNote } from './gap-decision/views';
+import { DecisionBar, GroupApprove, claimNoteShown } from './decision-bar';
 import {
-  amountBasisOf,
-  claimNoteOf,
   decisionBlockOf,
   effectOf,
   evidenceKindOf,
@@ -26,38 +29,22 @@ import {
   toNumber4,
   type Cell,
   type CellValue,
-  type DecisionBlock,
   type GapNote,
 } from './desk-facts';
-import { basisText, itemName, qtyText, unitText } from './desk-text';
-import type { DeskController, DeskDensity, DeskMode, GapDocument, How, QueueItem } from './desk-types';
+import { itemName, qtyText, unitText } from './desk-text';
+import type { DeskController, DeskDensity, DeskMode, EvidenceRow, GapDocument, How, QueueItem } from './desk-types';
 import { DocumentsBlock } from './documents';
 import { DeskEmpty } from './empty';
 import { HistoryDisclosure } from './history';
 import { useRenderNow } from './queue';
 import { Template } from './rich-message';
-import { ageDays, ageLabel, discrepancyLabel, displayName, resolutionLabel, severityLabel } from './vocab';
+import { discrepancyLabel, displayName, resolutionLabel, severityLabel } from './vocab';
 
 type T = Translator<typeof approvalsHe>;
 type Locale = 'he' | 'en';
 
-/**
- * The words of a decision block (DS3-04 spec §0 Q10, §2.9). The only block is G-09's page question (#190): its three
- * `card.pageQuestion*` keys and the compare page of that invoice.
- */
-export function blockText(block: DecisionBlock | null, t: T): DecisionBlockText | null {
-  switch (block?.kind) {
-    case 'pageQuestion':
-      return {
-        title: t('card.pageQuestion'),
-        body: t('card.pageQuestionBody'),
-        cta: t('card.pageQuestionCta'),
-        href: `/dashboard/inbox/compare?invoice=${block.invoiceId}`,
-      };
-    default:
-      return null;
-  }
-}
+/** The words of a decision block (DS3-04 spec §0 Q10, §2.9), from the exported decision (INV-04 S9). */
+export { blockText } from './gap-decision/words';
 
 /** Two literal class maps per region (§4.0): the desk switches at xl; the landing ('single') is narrow, unprefixed. */
 const EVID: Record<DeskMode, string> = {
@@ -108,7 +95,10 @@ export interface EvidencePanelProps {
   singleKeys: boolean;
   wide: boolean;
   filtered: boolean;
+  /** INV-04: the filtered empty state's title and its way out (`DeskEmpty`). */
+  filteredTitle?: string;
   filteredNote?: string;
+  clearAction?: React.ReactNode;
   onEvidenceKeyDown: React.KeyboardEventHandler<HTMLElement>;
   /** The decision bar's quiet escalate needs it (canEscalate: the owner never sees it). */
   viewerRole: string | null;
@@ -129,14 +119,19 @@ export function EvidencePanel({
   singleKeys,
   wide,
   filtered,
+  filteredTitle,
   filteredNote,
+  clearAction,
   onEvidenceKeyDown,
   viewerRole,
 }: EvidencePanelProps) {
   const t = useT(approvals);
-  const g = c.current;
+  const cur = c.current;
+  // INV-04 slice 7: a gap picked from "הוחלט היום" shows its evidence in grey (SPEC §5.3); nothing on it is decided.
+  const decided = cur ? null : (c.decided ?? null);
+  const g: EvidenceRow | null = cur ?? decided;
   const compact = density === 'compact' && mode === 'desk';
-  const blocked = g ? blockText(decisionBlockOf(g), t) : null;
+  const blocked = cur ? blockText(decisionBlockOf(cur), t) : null;
   return (
     <section
       aria-label={t('desk.aria.evidence')}
@@ -153,15 +148,22 @@ export function EvidencePanel({
             data-record=""
             data-testid="approval-evidence"
             data-id={g.id}
+            data-state={decided ? 'decided' : undefined}
             className={cn(BODY[mode], '[container-type:inline-size]', MOTION[c.motion ?? 'none'])}
           >
             <EvidenceTitle g={g} />
-            <Proof g={g} doc={doc} mode={mode} compact={compact} />
-            <ClaimNote g={g} />
+            {cur ? (
+              <WhoLine g={cur} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
+            ) : null}
+            {cur ? (
+              <PassedOnLines g={cur} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
+            ) : null}
+            <Proof g={g} doc={doc} mode={mode} compact={compact} decided={decided != null} />
+            {cur ? <ClaimNote g={cur} /> : null}
             <div data-pane="document">
-              <DocumentsBlock g={g} doc={doc} mode={mode} />
+              <DocumentsBlock g={g} doc={doc} mode={mode} decided={decided != null} />
             </div>
-            <EffectLine g={g} />
+            {cur ? <EffectLine g={cur} /> : null}
             <GroupApprove c={c} />
             <HistoryDisclosure id={g.id} />
           </div>
@@ -169,7 +171,15 @@ export function EvidencePanel({
       ) : c.loadingNext ? (
         <EvidenceLoading mode={mode} />
       ) : (
-        <DeskEmpty summary={c.summary} filtered={filtered} filteredNote={filteredNote} mode={mode} />
+        <DeskEmpty
+          filtered={filtered}
+          filteredTitle={filteredTitle}
+          filteredNote={filteredNote}
+          // Clearing remounts the desk under its new filters, and the live undo would go with it: the way out shows once
+          // the undo has ended.
+          clearAction={c.undo ? null : clearAction}
+          mode={mode}
+        />
       )}
       <DecisionBar c={c} mode={mode} singleKeys={singleKeys} wide={wide} viewerRole={viewerRole} blocked={blocked} />
       {/* Below 1024 px the bar is fixed: keep its height free so the last line is never under it. */}
@@ -199,16 +209,20 @@ function EvidenceLoading({ mode }: { mode: DeskMode }) {
 
 /**
  * The evidence's top line (§4.4 EvidenceTop): the severity pill (the one solid "חוסם תשלום" for a block), the waiting
- * pill (neutral T4), the position ("3 מתוך 12") and the prev / next buttons. Not keyed by the gap.
+ * pill (neutral T4), the position ("3 מתוך 12") and the prev / next buttons. Not keyed by the gap. INV-04 slice 7: a gap
+ * picked from "הוחלט היום" has its result as the pill (SPEC §5.3), no waiting pill, and its place over every group.
  */
 export function EvidenceTop({ c, mode }: { c: DeskController; mode: DeskMode }) {
   const t = useT(approvals);
   const locale = useLocale();
   const today = useRenderNow();
-  const g = c.current;
+  const decided = c.current ? null : (c.decided ?? null);
+  const g: EvidenceRow | null = c.current ?? decided;
   if (!g) return null;
-  const open = c.currentState === 'open';
-  const result = c.rows.find((v) => v.row.id === g.id)?.result ?? null;
+  const open = decided == null && c.currentState === 'open';
+  const result = decided
+    ? resultText(decided.decision.result, locale)
+    : (c.rows.find((v) => v.row.id === g.id)?.result ?? null);
   const pill = !open ? (
     <StatusChip
       tone="neutral"
@@ -222,23 +236,30 @@ export function EvidenceTop({ c, mode }: { c: DeskController; mode: DeskMode }) 
   ) : (
     <StatusChip tone="neutral" icon={<StatusDot tone="neutral" size="sm" />} label={t('desk.pill.info')} />
   );
-  // Days from the render's ONE clock (NowCtx, #418): server HTML and hydration agree.
-  const age = ageLabel(t, ageDays(g.createdAt, today));
-  const waiting = age ? t('card.waiting', { age }) : t('card.waitingToday');
-  const position = !open
-    ? t('desk.nav.decided')
-    : c.position
-      ? t('desk.nav.position', { pos: formatNumber(c.position.index, locale), total: formatNumber(c.position.total, locale) })
-      : null;
+  // Days from the render's ONE clock (NowCtx, #418) on the restaurant's calendar, since the gap waits where it is
+  // (INV-04: INV-00's `since`, the same days as the row and the who line).
+  const since = new Date(g.since);
+  const now = today ?? new Date();
+  const waiting =
+    waitDays(since, now, c.summary.timeZone) === 0
+      ? t('card.waitingToday')
+      : t('card.waiting', { age: waitText(since, now, locale, c.summary.timeZone) });
+  const place = c.position
+    ? t('desk.nav.position', { pos: formatNumber(c.position.index, locale), total: formatNumber(c.position.total, locale) })
+    : null;
+  // A gap decided here or elsewhere, drawn in place, says "הוחלט"; one picked from "הוחלט היום" has its place.
+  const position = decided ? place : !open ? t('desk.nav.decided') : place;
   const single = mode === 'single';
   return (
     <div data-record="" className={TOP[mode]}>
       <span data-testid="desk-pill-severity" className="inline-flex">
         {pill}
       </span>
-      <span data-testid="desk-pill-waiting" className="inline-flex">
-        <StatusChip tone="neutral" label={waiting} />
-      </span>
+      {decided ? null : (
+        <span data-testid="desk-pill-waiting" className="inline-flex">
+          <StatusChip tone="neutral" label={waiting} />
+        </span>
+      )}
       <span aria-hidden="true" className={TOP_SPACER[mode]} />
       <p data-testid="desk-position" className={POSITION[mode]}>
         {position}
@@ -286,7 +307,87 @@ export function EvidenceTop({ c, mode }: { c: DeskController; mode: DeskMode }) 
 }
 
 /** The gap's type as the panel's heading (focus target of Enter / O, never on mount), then item, supplier, invoice. */
-function EvidenceTitle({ g }: { g: QueueItem }) {
+/**
+ * INV-04 · the who line under the title (SPEC §2.2, §5.3), for an open gap: with whom it is, since when, and why
+ * ("אצל הניהול · 3 ימים · כי …", INV-00's `gapLine` on the restaurant's calendar and the render's one clock), and for
+ * the owner on another role's gap "גם אתם רשאים להחליט". Not in the bar: the bar's golden markup stays as it is.
+ */
+function WhoLine({
+  g,
+  viewerRole,
+  open,
+  timeZone,
+}: {
+  g: QueueItem;
+  viewerRole: string | null;
+  open: boolean;
+  timeZone: string;
+}) {
+  const locale = useLocale();
+  const today = useRenderNow();
+  if (!open) return null;
+  const viewer = gapRoleOf(viewerRole);
+  // "אצלכם" only for the viewer's own routing; a viewer who decides no gap owns none.
+  const input = { ...gapOfQueueRow(g, viewer ?? 'owner'), mine: viewer != null && g.waitingOn === viewer };
+  const line = gapLine(input, today ?? new Date(), locale, timeZone);
+  const also = viewerRole === 'owner' && g.waitingOn !== 'owner' && g.canAct !== false;
+  return (
+    <p data-testid="desk-who" className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-sm text-fg-secondary">
+      <Users className="h-4 w-4 shrink-0 text-fg-tertiary" aria-hidden="true" />
+      <span data-testid="desk-who-line">{line}</span>
+      {also ? (
+        <span data-testid="desk-who-also" className="text-fg-tertiary">
+          {mayDecideTooText(locale)}
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
+/**
+ * INV-04 slice 6 (SPEC §5.3): a gap passed on says by which role and when ("הועבר לבעלים · ניהול · 03.12.2026 · 14:05";
+ * the role alone when the time is not known), for every viewer: the bookkeeper's pass-on has no phrase of its own
+ * (SPEC §8.18). The owner reads the note that came with it ("ההערה לבעלים: …", the note isolated).
+ */
+function PassedOnLines({
+  g,
+  viewerRole,
+  open,
+  timeZone,
+}: {
+  g: QueueItem;
+  viewerRole: string | null;
+  open: boolean;
+  timeZone: string;
+}) {
+  const t = useT(approvals);
+  const locale = useLocale();
+  const p = g.passedOn;
+  if (!open || !p || !p.byRole) return null;
+  const result = t('decision.escalated');
+  const role = roleWord(p.byRole, 'bare', locale);
+  const line = p.at
+    ? t('desk.passedOn.line', { result, role, when: ddmmyyyyHHmm(p.at, locale, timeZone) })
+    : t('desk.passedOn.lineNoTime', { result, role });
+  const note = viewerRole === 'owner' && g.message ? g.message : null;
+  return (
+    <>
+      <p data-testid="desk-passed-on" className="mt-1 text-body-sm text-fg-secondary">
+        {line}
+      </p>
+      {note ? (
+        <p data-testid="desk-passed-on-note" className="mt-0.5 text-body-sm text-fg">
+          <Template
+            text={t('desk.passedOn.note', { role: roleWord('owner', 'to', locale) })}
+            values={{ note: <bdi>{note}</bdi> }}
+          />
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function EvidenceTitle({ g }: { g: EvidenceRow }) {
   const t = useT(approvals);
   const locale = useLocale();
   const parts: React.ReactNode[] = [];
@@ -322,13 +423,26 @@ function EvidenceTitle({ g }: { g: QueueItem }) {
   );
 }
 
-/** The proof by the gap's kind (§4.4): the three-way table + the calculation, the calculation alone, or a fact. */
-function Proof({ g, doc, mode, compact }: { g: QueueItem; doc: GapDocument; mode: DeskMode; compact: boolean }) {
+/** The proof by the gap's kind (§4.4): the three-way table + the calculation, the calculation alone, or a fact. A gap
+ *  picked from "הוחלט היום" draws its flagged cell in calm grey (INV-04 slice 7). */
+function Proof({
+  g,
+  doc,
+  mode,
+  compact,
+  decided = false,
+}: {
+  g: EvidenceRow;
+  doc: GapDocument;
+  mode: DeskMode;
+  compact: boolean;
+  decided?: boolean;
+}) {
   const kind = evidenceKindOf(g.type);
   if (kind === 'fact') return <FactCard g={g} doc={doc} mode={mode} compact={compact} />;
   return (
     <>
-      {kind === 'table' ? <EvidenceTable g={g} doc={doc} mode={mode} compact={compact} /> : null}
+      {kind === 'table' ? <EvidenceTable g={g} doc={doc} mode={mode} compact={compact} decided={decided} /> : null}
       <CalcCard g={g} doc={doc} mode={mode} compact={compact} />
     </>
   );
@@ -373,7 +487,19 @@ function gapText(gap: GapNote, t: T, locale: Locale): string | null {
 const CELLS: readonly Cell[] = ['ordered', 'received', 'billed'];
 
 /** The three-way table (§4.4, SPEC §10.2): what was ordered, received and billed, every value from the row. */
-function EvidenceTable({ g, doc, mode, compact }: { g: QueueItem; doc: GapDocument; mode: DeskMode; compact: boolean }) {
+function EvidenceTable({
+  g,
+  doc,
+  mode,
+  compact,
+  decided,
+}: {
+  g: EvidenceRow;
+  doc: GapDocument;
+  mode: DeskMode;
+  compact: boolean;
+  decided: boolean;
+}) {
   const t = useT(approvals);
   const locale = useLocale();
   const facts = tableOf(g);
@@ -412,7 +538,7 @@ function EvidenceTable({ g, doc, mode, compact }: { g: QueueItem; doc: GapDocume
         // Unit prices are before VAT (R7g): the basis sits under the row's header.
         { label: t('desk.table.unitPrice'), sub: t('summary.atRiskBasis'), cells: cells('price') },
       ]}
-      tone={facts.tone}
+      tone={decided ? 'neutral' : facts.tone}
       compact={compact}
       layout={layout}
     />
@@ -421,24 +547,9 @@ function EvidenceTable({ g, doc, mode, compact }: { g: QueueItem; doc: GapDocume
 
 /** Why the claim differs from |Δ| (§4.4 ClaimNote): capped by the invoice total, or nothing open to request (R5). */
 function ClaimNote({ g }: { g: QueueItem }) {
-  const t = useT(approvals);
-  const note = claimNoteOf(g);
-  if (!note || !claimNoteShown(g)) return null;
-  return (
-    <p id="desk-claim-note" data-testid="desk-claim-note" className="mt-2 text-caption text-fg-secondary">
-      {note.kind === 'capped' ? (
-        <Template
-          text={t('desk.claim.capped', { basis: basisText(t, amountBasisOf(g.type)) })}
-          values={{
-            claim: <Money agorot={note.claimAgorot} context="line" />,
-            delta: <Money agorot={note.deltaAgorot} context="line" />,
-          }}
-        />
-      ) : (
-        t('desk.claim.none')
-      )}
-    </p>
-  );
+  // The exported decision's claim note (INV-04 S9): the bar's claim button is described by it (`desk-claim-note`).
+  if (!claimNoteShown(g)) return null;
+  return <GapClaimNote row={g} id="desk-claim-note" />;
 }
 
 /** What deciding does to the money (claim rows): offset at payment, or a credit request once the invoice is paid. */

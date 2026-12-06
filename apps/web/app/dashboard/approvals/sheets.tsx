@@ -28,12 +28,15 @@ export function EscalateSheet({
   busy,
   onClose,
   onSend,
+  description,
 }: {
   open: boolean;
   t: T;
   busy: boolean;
   onClose: () => void;
   onSend: (note: string | undefined) => void;
+  /** INV-04: the sheet's description; default the desk's (which names the desk's queue). */
+  description?: string;
 }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [text, setText] = useState('');
@@ -44,7 +47,7 @@ export function EscalateSheet({
       open={open}
       onClose={onClose}
       title={t('desk.escalateTitle')}
-      description={t('desk.escalateDescription')}
+      description={description ?? t('desk.escalateDescription')}
       primary={
         <div className="grid grid-cols-2 gap-2">
           <Button size="xl" disabled={busy} onClick={() => onSend(note)} data-testid="escalate-send">

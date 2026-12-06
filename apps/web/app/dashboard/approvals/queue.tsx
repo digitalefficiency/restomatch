@@ -2,8 +2,8 @@
 
 /**
  * The approvals desk's queue side (DS3-04 spec §2.9, §4.3, §4.9, §5.1, §5.7): the queue column with its head
- * sentence, the read-only "waiting for others" lane, one grid per tier with a row per gap, the BatchBar (desk at
- * ≥ 1280 px only), the undo toast in its queue placement and the keys legend.
+ * sentence, one grid per group of who decides (INV-04 slice 2: the viewer's own group first, then the other roles,
+ * each gap a row), the BatchBar (desk at ≥ 1280 px only), the undo toast in its queue placement and the keys legend.
  *
  * Views only: everything renders from the controller (`DeskController`, use-desk.ts) and calls its intents. No tRPC,
  * no store read: what single keys draw arrives as the `singleKeys` prop (usePrefs().singleKeys, read in list.tsx);
@@ -17,7 +17,18 @@ import type { Locale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
-import type { MessageKey, Translator } from '@/lib/i18n/translate';
+import type { Translator } from '@/lib/i18n/translate';
+import {
+  amountText,
+  countInvoicesText,
+  mayDecideTooText,
+  openAmountText,
+  readOnlyText,
+  reasonText,
+  roleWord,
+  waitText,
+  withWhom,
+} from '@/lib/invoices/words';
 import { IconButton } from '@/lib/components/Button';
 import { Kbd } from '@/lib/components/Kbd';
 import { LoadMore } from '@/lib/components/LoadMore';
@@ -25,14 +36,14 @@ import { cn } from '@/lib/components/cn';
 import { UndoToast } from '@/lib/components/desk/UndoToast';
 import { StatusDot } from '@/lib/components/feedback/StatusChip';
 import { Money } from '@/lib/components/money/Money';
-import { daysUntil, formatDay } from '@/lib/components/money/format';
 import { BatchBar } from '@/lib/components/table/BatchBar';
-import { batchBasisBlock, deltaAgorot, headParts, tierOf, type HeadParts, type Tier } from './desk-facts';
-import { rowSub, rowTitle } from './desk-text';
-import type { DeskController, DeskMode, How, QueueItem, QueueRowView, QueueSummary } from './desk-types';
+import { DecidedSection } from './decided';
+import { batchBasisBlock, deltaAgorot, tierOf } from './desk-facts';
+import { serverOpenTotal } from './desk-groups';
+import { rowSub, rowTitle, sentenceCase } from './desk-text';
+import type { DeskController, DeskGroupView, DeskMode, How, QueueItem, QueueRowView } from './desk-types';
 import { Template } from './rich-message';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
-import { ageDays, ageLabel } from './vocab';
 
 type T = Translator<typeof approvalsHe>;
 
@@ -92,17 +103,11 @@ function howOfClick(e: unknown): How {
   return typeof detail === 'number' && detail > 0 ? 'pointer' : 'keyboard';
 }
 
-/** A role's name ("בעלים"), or the stored value when the catalog has none. */
-function roleName(t: T, role: string): string {
-  const out = t(`roles.${role}` as MessageKey<typeof approvalsHe>);
-  return out.startsWith('roles.') ? role : out;
-}
-
 /* ───────────────────────────── the column ───────────────────────────── */
 
 /**
- * The queue column (§4.3). At the desk: the head, the BatchBar while a selection exists, the rows (≥ 1280 px), the
- * undo toast (wide) and the keys legend (≥ 1024 px). On the landing (`single`): the head only. Below 1280 px the
+ * The queue column (§4.3). At the desk: the head, the BatchBar while a selection exists, the rows (≥ 1280 px; INV-04:
+ * the groups by who decides, then "הוחלט היום"), the undo toast (wide) and the keys legend (≥ 1024 px). On the landing (`single`): the head only. Below 1280 px the
  * rows, the BatchBar and its basis line are not shown: one gap at a time (§4.8, §5.7).
  */
 export function QueueColumn({
@@ -120,6 +125,7 @@ export function QueueColumn({
   onRowsKeyDown: React.KeyboardEventHandler<HTMLElement>;
 }) {
   const t = useT(approvals);
+  const today = useRenderNow();
   const desk = mode === 'desk';
   const undo = c.undo;
   const selection = c.selection;
@@ -176,10 +182,12 @@ export function QueueColumn({
           onKeyDown={onRowsKeyDown}
           className="hidden xl:block xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:px-2 xl:pb-2 xl:pt-1.5"
         >
-          {c.tiers.map((tr) => (
-            <TierSection key={tr.tier} tier={tr.tier} rows={tr.rows} open={tr.open} c={c} selectable={desk} />
+          {c.groups.map((g) => (
+            <GroupSection key={g.role} g={g} c={c} selectable={desk} />
           ))}
           <LoadMore onClick={() => c.loadMore()} loading={c.loadingMore} hasMore={c.hasMore} />
+          {/* INV-04 slice 7: "הוחלט היום" after the open groups and their next page. */}
+          {c.decidedGroup ? <DecidedSection g={c.decidedGroup} c={c} today={today} /> : null}
         </div>
       ) : null}
       {desk && wide && undo ? (
@@ -219,184 +227,137 @@ export function QueueHead({ c, mode }: { c: DeskController; mode: DeskMode }) {
   const t = useT(approvals);
   const locale = useLocale();
   const summary = c.summary;
-  const parts = headParts(summary);
-  const count = parts.kind === 'some' ? parts.count : 0;
-  const blockers = parts.kind === 'some' ? parts.blockers : 0;
+  // INV-04 slice 5 (SPEC §5.2): line 1 is what is with the viewer (the own routing's count and open ₪ from
+  // `byRouting`, never a sum of the loaded rows); line 2 the invoices with an open gap. The server's "you may decide"
+  // figures stay on line 1 as data (`data-count`, `data-blockers`, `data-claimable-agorot`: demo-path and W1-05 read
+  // them), never printed: the head prints no ₪ that is not with the viewer.
+  const own = summary.byRouting.find((e) => e.mine);
+  const open = serverOpenTotal(summary);
+  const ownCount = own?.count ?? 0;
+  const amount = own && ownCount > 0 ? openAmountText(own.openAgorot, locale) : null;
+  const gaps =
+    own && ownCount > 0 ? (
+      <b className="font-medium text-fg">
+        <Template
+          text={t('desk.head.gaps', { count: ownCount })}
+          values={{
+            n: (
+              <bdi data-testid="summary-count" className="num">
+                {formatNumber(ownCount, locale)}
+              </bdi>
+            ),
+          }}
+        />
+      </b>
+    ) : null;
+  const invoices = summary.invoices;
   return (
     <div data-testid="approvals-summary" className={HEAD[mode]}>
       <p
         data-testid="approvals-summary-line"
-        data-count={count}
-        data-blockers={blockers}
+        data-count={Math.max(0, Math.trunc(summary.count))}
+        data-blockers={Math.max(0, Math.trunc(summary.blockers))}
         data-claimable-agorot={Math.round(summary.claimableIls * 100)}
+        data-mine-count={ownCount}
         className="text-body-sm text-fg-secondary"
       >
-        {parts.kind === 'empty' ? (
-          t('desk.head.empty')
-        ) : (
+        {own && ownCount > 0 ? (
           <Template
-            text={t(parts.clause === 'none' ? 'desk.head.sentence' : 'desk.head.sentenceBlock')}
+            text={t(amount ? 'desk.head.mine' : 'desk.head.mineNoSum')}
             values={{
-              gaps: (
-                <b className="font-medium text-fg">
-                  <Template
-                    text={t('desk.head.gaps', { count })}
-                    values={{
-                      n: (
-                        <bdi data-testid="summary-count" className="num">
-                          {formatNumber(count, locale)}
-                        </bdi>
-                      ),
-                    }}
-                  />
+              gaps,
+              who: withWhom({ role: own.role, mine: true }, locale),
+              // One text node: the basis words with their amounts.
+              amount: amount ? (
+                <b data-testid="summary-mine-amount" className="font-medium text-fg">
+                  {amount}
                 </b>
-              ),
-              sum:
-                parts.claimableIls > 0 ? (
-                  <Template
-                    text={t('desk.head.sum')}
-                    values={{
-                      // Not split: one text node (W1-05:312 parses its innerText).
-                      amount: (
-                        <b className="font-medium text-fg" data-testid="summary-claimable">
-                          <Money value={parts.claimableIls} context="line" />
-                        </b>
-                      ),
-                    }}
-                  />
-                ) : (
-                  t('desk.head.noSum')
-                ),
-              blockers: blockersClause(t, locale, parts),
+              ) : null,
             }}
           />
+        ) : open > 0 ? (
+          t('desk.head.noneMine')
+        ) : (
+          t('desk.head.empty')
         )}
       </p>
-      {summary.duplicateIls > 0 ? (
-        <p data-testid="desk-dup-line" className="mt-1 text-caption text-fg-tertiary">
+      {invoices.count > 0 ? (
+        <p data-testid="approvals-summary-invoices" data-count={invoices.count} className="mt-1 text-caption text-fg-tertiary">
           <Template
-            text={t('desk.head.duplicates')}
-            values={{ amount: <Money value={summary.duplicateIls} context="line" /> }}
+            text={t('desk.head.invoices')}
+            values={{
+              invoices: countInvoicesText(invoices.count, locale),
+              amount: <b className="font-medium text-fg-secondary">{amountText(invoices.totalInclVatAgorot, 'incl', locale)}</b>,
+            }}
           />
         </p>
       ) : null}
-      {summary.vatIls > 0 ? (
-        <p data-testid="desk-vat-line" className="mt-0.5 text-caption text-fg-tertiary">
-          <Template text={t('desk.head.vat')} values={{ amount: <Money value={summary.vatIls} context="line" /> }} />
-        </p>
-      ) : null}
-      {summary.others && summary.others.count > 0 ? <OthersLane summary={summary} className="mt-3" /> : null}
     </div>
   );
 }
 
-/** The head's blockers clause: one | both | all are words; some carries the count (`summary-blockers`). */
-function blockersClause(t: T, locale: Locale, parts: HeadParts): React.ReactNode {
-  if (parts.kind !== 'some') return null;
-  switch (parts.clause) {
-    case 'one':
-      return t('desk.head.blockOne');
-    case 'both':
-      return t('desk.head.blockBoth');
-    case 'all':
-      return t('desk.head.blockAll');
-    case 'some':
-      return (
-        <Template
-          text={t('desk.head.blockSome', { count: parts.blockers })}
-          values={{
-            n: (
-              <b className="font-medium text-fg">
-                <bdi data-testid="summary-blockers" className="num">
-                  {formatNumber(parts.blockers, locale)}
-                </bdi>
-              </b>
-            ),
-          }}
-        />
-      );
-    default:
-      return null;
-  }
+/* ───────────────────────────── groups and rows ───────────────────────────── */
+
+/** What an empty own group says will arrive there (SPEC §5.5; the role word is INV-00's). */
+function emptyOwnLine(t: T, role: DeskGroupView['role'], locale: Locale): string {
+  if (role === 'manager') return t('desk.group.emptyManager', { role: roleWord('manager', 'to', locale) });
+  if (role === 'bookkeeper') return t('desk.group.emptyBookkeeper');
+  return t('empty.clearDescription');
 }
 
 /**
- * "ממתין לאחרים" (functional-flows-07), restyled: what waits for someone else, read-only, counted before VAT by the
- * server (approvals.ts computeQueueSummary), the basis beside the amount (R7e). The scope stays "mine".
+ * One group of who decides (INV-04 slice 2; SPEC §5.2): "אצלכם" for the viewer's own routing, else "אצל הבעלים" /
+ * "אצל הניהול" / "אצל הנהלת החשבונות" (INV-00's words, `withWhom`), with the server's count of the gaps routed there
+ * and their open ₪ on each VAT basis (`openAmountText`, never ₪0) — the server's, never a sum of the loaded rows. No
+ * dot on a group's head. ONE `role="grid"` per group with rows (Q1): rows of two gridcells, one tab stop for the whole
+ * queue (the roving row). INV-04 slices 3 and 4: another role's group says at the head's end "לקריאה בלבד" when the
+ * viewer may decide none of it, "גם אתם רשאים להחליט" when the viewer may (the owner; INV-00's words); an empty own group has a head, no grid, and one line on what will arrive there (the
+ * owner: "פערים חדשים יופיעו כאן."; the manager: what is sent to management; the bookkeeper: an invoice that looks
+ * like a duplicate).
  */
-export function OthersLane({ summary, className }: { summary: QueueSummary; className?: string }) {
+export function GroupSection({ g, c, selectable }: { g: DeskGroupView; c: DeskController; selectable: boolean }) {
   const t = useT(approvals);
   const locale = useLocale();
-  const others = summary.others;
+  const headingId = `desk-group-${g.role}-h`;
+  const amount = g.count > 0 ? openAmountText(g.openAgorot, locale) : null;
+  const note = g.mine ? null : g.canAct ? mayDecideTooText(locale) : readOnlyText(locale);
+  const emptyLine = g.mine && g.count === 0 && g.rows.length === 0 ? emptyOwnLine(t, g.role, locale) : null;
   return (
-    <details data-testid="approvals-others" className={cn('rounded-control border border-line-rule px-3', className)}>
-      <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-body-sm font-medium text-fg">
-        {t('others.title')}
-        <span className="font-normal text-fg-secondary">
-          <Template
-            text={t('others.line')}
-            values={{
-              count: formatNumber(others.count, locale),
-              amount: <Money value={others.amountIls} context="line" />,
-            }}
-          />{' '}
-          {t('summary.atRiskBasis')}
-        </span>
-      </summary>
-      <ul className="pb-2 text-body-sm text-fg-secondary">
-        {others.byRole.map((r) => (
-          <li key={r.role} data-record="">
-            <Template
-              text={t('others.role', { role: roleName(t, r.role) })}
-              values={{
-                count: formatNumber(r.count, locale),
-                amount: <Money value={r.amountIls} context="line" />,
-              }}
-            />
-          </li>
-        ))}
-        <li className="text-caption text-fg-tertiary">{t('others.readOnly')}</li>
-      </ul>
-    </details>
-  );
-}
-
-/* ───────────────────────────── tiers and rows ───────────────────────────── */
-
-/**
- * One tier ("חוסמים תשלום", "אזהרות", "לידיעה"): a heading with the open count (none for the last loaded tier
- * while more pages wait, §5.6) and ONE `role="grid"` (Q1): rows of two gridcells, one tab stop for the whole queue.
- */
-export function TierSection({
-  tier,
-  rows,
-  open,
-  c,
-  selectable,
-}: {
-  tier: Tier;
-  rows: QueueRowView[];
-  open: number | null;
-  c: DeskController;
-  selectable: boolean;
-}) {
-  const t = useT(approvals);
-  const locale = useLocale();
-  const headingId = `desk-tier-${tier}-h`;
-  return (
-    <section aria-labelledby={headingId} data-testid={`desk-tier-${tier}`}>
+    <section
+      aria-labelledby={headingId}
+      data-testid={`desk-group-${g.role}`}
+      data-count={g.count}
+      data-open-excl={g.openAgorot.excl}
+      data-open-incl={g.openAgorot.incl}
+      data-open-vat={g.openAgorot.vat}
+      data-mine={g.mine ? 'true' : 'false'}
+      data-can-act={g.canAct ? 'true' : 'false'}
+    >
       <h3
         id={headingId}
-        className="flex items-baseline gap-1.5 px-3 pb-0.5 pt-2.5 text-caption text-fg-tertiary xl:group-data-[density=compact]/desk:pt-2 xl:group-data-[density=compact]/desk:pb-px"
+        className="flex flex-wrap items-baseline gap-x-1.5 px-3 pb-0.5 pt-2.5 text-caption text-fg-tertiary xl:group-data-[density=compact]/desk:pt-2 xl:group-data-[density=compact]/desk:pb-px"
       >
-        <span className="font-medium text-fg-secondary">{t(`desk.tier.${tier}`)}</span>
-        {open != null ? <span className="num">{formatNumber(open, locale)}</span> : null}
+        <span className="font-medium text-fg-secondary">{withWhom({ role: g.role, mine: g.mine }, locale)}</span>
+        <span className="num">{formatNumber(g.count, locale)}</span>
+        {amount ? <span>{amount}</span> : null}
+        {note ? (
+          <span data-testid="desk-group-note" className="ms-auto">
+            {note}
+          </span>
+        ) : null}
       </h3>
-      <div role="grid" aria-labelledby={headingId} aria-describedby="desk-keys-sr" data-tier-grid={tier}>
-        {rows.map((v) => (
-          <QueueRow key={v.row.id} v={v} c={c} selectable={selectable} />
-        ))}
-      </div>
+      {emptyLine ? (
+        <p data-testid="desk-group-empty" className="px-3 pb-2 text-body-sm text-fg-tertiary">
+          {emptyLine}
+        </p>
+      ) : null}
+      {g.rows.length > 0 ? (
+        <div role="grid" aria-labelledby={headingId} aria-describedby="desk-keys-sr" data-group-grid={g.role}>
+          {g.rows.map((v) => (
+            <QueueRow key={v.row.id} v={v} c={c} selectable={selectable} />
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -406,14 +367,18 @@ export function TierSection({
  * how long it has waited. Plain tertiary text: no second T2 mark per row (no DeadlineChip). Days count from the
  * render's one clock (#418).
  */
-function dueLineOf(t: T, locale: Locale, row: QueueItem, today: Date | undefined): string {
-  const due = row.invoiceDueDate ? new Date(row.invoiceDueDate) : null;
-  if (due && !Number.isNaN(due.getTime())) {
-    const date = formatDay(due, locale);
-    return daysUntil(due, today) >= 0 ? t('card.due', { date }) : t('desk.row.late', { date });
-  }
-  const age = ageLabel(t, ageDays(row.createdAt, today));
-  return age ? t('card.waiting', { age }) : t('card.waitingToday');
+/** How long the gap has waited where it is (SPEC §5.2, §8.13): "מהיום", "יום אחד", "3 ימים", from `since` on the
+ *  restaurant's calendar and the render's one clock (server HTML and hydration agree, #418). */
+function waitLineOf(locale: Locale, row: QueueItem, today: Date | undefined, timeZone: string): string {
+  return waitText(new Date(row.since), today ?? new Date(), locale, timeZone);
+}
+
+/** Why the gap is with its role (SPEC §2.2): INV-00's phrase as a line of its own, or null when the owner has not read
+ *  one for its rule (no line then). English starts upper-case: the phrases are written to follow "because". */
+function whyLineOf(t: T, locale: Locale, row: QueueItem): string | null {
+  const reason = reasonText({ reason: row.reason, passedOn: row.passedOn }, locale);
+  if (!reason) return null;
+  return t('desk.row.why', { reason: locale === 'en' ? sentenceCase(reason) : reason });
 }
 
 /**
@@ -439,6 +404,7 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
 
   const title = rowTitle(t, locale, row);
   const sub = rowSub(t, locale, row);
+  const why = open ? whyLineOf(t, locale, row) : null;
   const tier = tierOf(row);
   const dotTone = open && tier === 'block' ? 'leak' : open && tier === 'warn' ? 'warn' : 'neutral';
   // R6: a block row and a VAT gap never join a batch (the server would still accept the VAT gap).
@@ -499,6 +465,11 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
             {title}
           </span>
           <span className={cn('block truncate text-row-sub', open ? 'text-fg-secondary' : 'text-fg-tertiary')}>{sub}</span>
+          {why ? (
+            <span data-testid="row-why" className="block truncate text-row-sub text-fg-tertiary">
+              {why}
+            </span>
+          ) : null}
         </span>
         {/* The column's own line metrics are the row title's: an inline-block in a block takes the inherited
             16/24 strut otherwise, and the column would outgrow title + sub-line (53 / 43 px rows, R17/P14). */}
@@ -516,7 +487,7 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
           {/* .num: the dates of the due lines stand in a column (§11.1). font-normal: not the title's weight. */}
           <span className="num block whitespace-nowrap text-caption font-normal text-fg-tertiary">
             {open ? (
-              dueLineOf(t, locale, row, today)
+              waitLineOf(locale, row, today, c.summary.timeZone)
             ) : (
               <b className={cn('font-medium text-fg-secondary', c.motion === 'next' && RESULT_MOTION)}>{v.result}</b>
             )}

@@ -3,35 +3,33 @@
 import { useRef } from 'react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
-import { Button, LinkButton } from '@/lib/components/Button';
+import { Button } from '@/lib/components/Button';
 import { Money } from '@/lib/components/money/Money';
 import { UndoToast } from '@/lib/components/desk/UndoToast';
 import { useActionBarHeight } from '@/lib/components/desk/useActionBarHeight';
-import { amountBasisOf, barKindOf, batchBasisBlock, claimNoteOf } from './desk-facts';
-import { basisText, ilsText, nextLineText } from './desk-text';
-import type { DeskController, DeskMode, How, QueueItem, RowState } from './desk-types';
+import { DecidedBarContent } from './decided';
+import { barKindOf, batchBasisBlock, claimNoteOf, decisionBlockOf } from './desk-facts';
+import { ilsText, nextLineText } from './desk-text';
+import type { DeskController, DeskMode, How, QueueItem } from './desk-types';
+import type { GapDecision } from './gap-decision/view';
+import { GapActions, GapNotes, GapReasons, variantOf, type DecisionBlockText } from './gap-decision/views';
 import { BULK_CAP_AGOROT, groupByInvoice, groupPrimary } from './groups';
-import { ReasonsRow } from './reasons';
 import { Template } from './rich-message';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
 import { canEscalate } from './vocab';
 
+export type { DecisionBlockText };
+
 /**
  * The approvals desk's decision bar (DS3-04 spec §4.5) and the evidence's "approve the whole invoice" (§4.4, §5.8).
  * Views only: every click is an intent on the controller (`c.claim`, `c.openReasons`, `c.pay`, …), which keeps calling
- * the same procedures with the same inputs (§5.4). One filled primary per viewport: the variant's primary steps down
+ * the same procedures with the same inputs (§5.4). The bar's buttons, notes and reasons question are the exported
+ * decision's views (INV-04 S9, `gap-decision/views.tsx`), drawn for the desk's current gap: the desk is their first
+ * user, and the invoice screen draws the same ones. One filled primary per viewport: the variant's primary steps down
  * to secondary while the BatchBar shows its filled approve (R13); "שלמו כפי שחויב", the paying action, is always
  * secondary. Key caps are drawn only while single keys are on (`singleKeys` = usePrefs().singleKeys); narrow and the
  * landing hide them by CSS.
  */
-
-/** #190's page question, one prop away (§2.9): the words of the note that replaces claim + pay. */
-export interface DecisionBlockText {
-  title: string;
-  body: string;
-  cta: string;
-  href: string;
-}
 
 export interface DecisionBarProps {
   c: DeskController;
@@ -45,8 +43,6 @@ export interface DecisionBarProps {
   blocked?: DecisionBlockText | null;
 }
 
-type Variant = 'claim' | 'duplicate' | 'review' | 'link' | 'conflict' | 'blocked';
-
 /** Two literal class maps (§4.0): the desk switches at xl; the landing ('single') is the narrow view, unprefixed. */
 // Below 1024 px the bar is FIXED above the bottom nav (the field-mode pattern of the receiver's ActionBar): sticky
 // cannot lift it above its own section's top, so with a tall page head it hung below the screen, the pay-as-billed
@@ -56,19 +52,6 @@ const BAR: Record<DeskMode, string> = {
   single:
     'sticky max-lg:fixed max-lg:inset-x-0 bottom-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px))] z-action-bar -mx-4 max-lg:mx-0 mt-4 flex flex-wrap items-center gap-2 border-t border-line-rule bg-surface px-3.5 pb-3.5 pt-3 sm:-mx-6 lg:-mx-8 [&_[data-kbd]]:hidden',
 };
-const PAIR: Record<DeskMode, string> = {
-  desk: 'flex flex-wrap gap-2.5 max-xl:w-full max-xl:flex-col max-xl:gap-2',
-  single: 'flex w-full flex-col gap-2',
-};
-/** The bar's buttons (Button merges with cnMerge: an override of its size class is safe). */
-const BTN: Record<DeskMode, string> = {
-  desk: 'max-xl:min-h-14 max-xl:w-full xl:group-data-[density=compact]/desk:min-h-10',
-  single: 'min-h-14 w-full',
-};
-const ESC: Record<DeskMode, string> = {
-  desk: 'max-xl:min-h-11 max-xl:w-full',
-  single: 'min-h-11 w-full',
-};
 const NEXT_LINE: Record<DeskMode, string> = {
   desk: 'num text-caption text-fg-tertiary max-xl:w-full max-xl:text-center',
   single: 'num w-full text-center text-caption text-fg-tertiary',
@@ -77,19 +60,9 @@ const SPACER: Record<DeskMode, string> = {
   desk: 'flex-1 max-xl:hidden',
   single: 'hidden',
 };
-/** An error box: a word in the danger colour on its subtle fill, never a ₪ (a money figure is never red). */
-const ALERT_BOX =
-  'flex w-full flex-wrap items-center gap-2 rounded-control border border-danger-subtle bg-danger-subtle px-3 py-2 text-body-sm text-danger';
 
 /** pointer click (detail ≥ 1) · keyboard-activated button (detail 0). */
 const howOf = (e: React.MouseEvent): How => (e.detail === 0 ? 'keyboard' : 'pointer');
-
-function variantOf(g: QueueItem, state: RowState | null, blocked: DecisionBlockText | null): Variant {
-  if (state === 'elsewhere') return 'conflict';
-  if (blocked) return 'blocked';
-  const kind = barKindOf(g);
-  return kind === 'claimPay' ? 'claim' : kind;
-}
 
 /** The claim note under the calculation (§4.4 ClaimNote) shows on claim rows whose claim differs from |Δ|: the bar's
  *  primary is described by it. One rule for both places. */
@@ -97,145 +70,64 @@ export function claimNoteShown(g: QueueItem): boolean {
   return barKindOf(g) === 'claimPay' && claimNoteOf(g) != null;
 }
 
+/**
+ * The desk's current gap as the exported decision (INV-04 S9): its view from the controller's data and the
+ * controller's own intents, which run the export's runner and intents with the desk's hooks (use-desk.ts). Pure.
+ */
+export function gapDecisionOf(c: DeskController, viewerRole: string | null): GapDecision | null {
+  const g = c.current;
+  if (!g) return null;
+  const state = c.currentState;
+  const canAct = g.canAct !== false;
+  return {
+    row: g,
+    state,
+    result: c.rows.find((v) => v.row.id === g.id)?.result ?? null,
+    inFlight: false,
+    asking: c.asking && c.asking.id === g.id ? { origin: c.asking.origin } : null,
+    escalating: c.escalateFor && c.escalateFor.row.id === g.id ? { origin: c.escalateFor.origin } : null,
+    note: c.note,
+    elsewhereText: c.elsewhereText,
+    blocked: decisionBlockOf(g),
+    canAct,
+    canEscalate: state !== 'elsewhere' && canEscalate(g.requiredRole, viewerRole) && canAct,
+    barKind: barKindOf(g),
+    claim: c.claim,
+    openReasons: c.openReasons,
+    closeReasons: c.closeReasons,
+    pay: c.pay,
+    requestEscalate: c.requestEscalate,
+    retry: c.retry,
+    hideElsewhere: c.hideElsewhere,
+  };
+}
+
 export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = null }: DecisionBarProps) {
   const t = useT(approvals);
-  const locale = useLocale();
   const barRef = useRef<HTMLDivElement>(null);
   // At the desk (≥1280) the toast lives in the queue column; below 1280 and on the landing it is the bar's first child.
   const placement: 'queue' | 'bar' = mode === 'desk' && wide ? 'queue' : 'bar';
-  const g = c.current;
-  const shown = g != null || (c.undo != null && placement === 'bar');
+  const d = gapDecisionOf(c, viewerRole);
+  // INV-04 slice 7: a gap picked from "הוחלט היום": its result, when and by which role; no button (SPEC §5.3).
+  const decided = c.current ? null : (c.decided ?? null);
+  const shown = d != null || decided != null || (c.undo != null && placement === 'bar');
   // The sticky bar publishes its height so focus scrolling keeps controls clear of it (W1-01 "focus not obscured").
   useActionBarHeight(barRef, shown && (mode === 'single' || !wide));
   if (!shown) return null;
 
-  const variant = g ? variantOf(g, c.currentState, blocked) : null;
-  const asking = g != null && c.asking != null && c.asking.id === g.id && variant !== 'conflict' && !blocked;
+  const variant = d ? variantOf(d, blocked) : null;
+  const asking = d != null && d.asking != null && variant !== 'conflict' && variant !== 'readOnly' && !blocked;
   const primaryVariant = wide && c.selection.ids.size > 0 ? 'secondary' : 'primary';
-  const kbd = (key: string) => (singleKeys ? key : undefined);
-  const escalateAllowed =
-    g != null && variant !== 'conflict' && canEscalate(g.requiredRole, viewerRole) && g.canAct !== false;
-
-  // A double click is one decision (§4.5): the second click event (detail 2) is ignored.
-  const onClaim = (e: React.MouseEvent) => {
-    if (e.detail <= 1) c.claim(howOf(e), 'bar');
-  };
-  const onPay = (e: React.MouseEvent) => {
-    if (e.detail <= 1) c.openReasons(howOf(e), 'bar');
-  };
-  const onEscalate = (e: React.MouseEvent) => {
-    if (e.detail <= 1) c.requestEscalate('bar');
-  };
-
-  let pair: React.ReactNode = null;
-  if (g && variant === 'claim') {
-    const note = claimNoteOf(g);
-    pair = (
-      <div data-testid="decide-pair" className={PAIR[mode]}>
-        <Button
-          variant={primaryVariant}
-          size="lg"
-          kbd={kbd('1')}
-          data-testid="decide-approve"
-          data-desk-primary=""
-          aria-describedby={claimNoteShown(g) ? 'desk-claim-note' : undefined}
-          className={BTN[mode]}
-          onClick={onClaim}
-        >
-          {g.claimed ? (
-            // A claimed row asks nothing new: its own label, no {amount} (G-14 Q3 round 8, item 2).
-            t('decision.approveClaimed')
-          ) : note?.kind === 'none' ? (
-            // R5: a ₪0 claim (a pending order link, the cap used up) is never printed; the input stays seenClaimAgorot 0.
-            t('desk.actions.claim')
-          ) : (
-            <Template text={t('decision.approve')} values={{ amount: <Money agorot={g.claimAgorot} context="line" /> }} />
-          )}
-        </Button>
-        <Button variant="secondary" size="lg" kbd={kbd('2')} data-testid="decide-reject" className={BTN[mode]} onClick={onPay}>
-          {t('decision.reject')}
-        </Button>
-      </div>
-    );
-  } else if (g && variant === 'duplicate') {
-    pair = (
-      <div data-testid="decide-pair" className={PAIR[mode]}>
-        <Button
-          variant={primaryVariant}
-          size="lg"
-          kbd={kbd('1')}
-          data-testid="decide-approve"
-          data-desk-primary=""
-          className={BTN[mode]}
-          onClick={onClaim}
-        >
-          {t('decision.duplicateApprove')}
-        </Button>
-        <Button variant="secondary" size="lg" kbd={kbd('2')} data-testid="decide-reject" className={BTN[mode]} onClick={onPay}>
-          {t('decision.duplicateReject')}
-        </Button>
-      </div>
-    );
-  } else if (g && variant === 'review') {
-    pair = (
-      <div data-testid="decide-pair" className={PAIR[mode]}>
-        <Button
-          variant="secondary"
-          size="lg"
-          kbd={kbd('1')}
-          data-testid="decide-review"
-          data-desk-primary=""
-          className={BTN[mode]}
-          onClick={onClaim}
-        >
-          {t('decision.reviewed')}
-        </Button>
-      </div>
-    );
-  } else if (g && variant === 'link') {
-    // Not a decision: the invoice is linked to its order on the invoice screen (key 1 opens it, as today, P11a).
-    pair = (
-      <div data-testid="decide-pair" className={PAIR[mode]}>
-        <LinkButton
-          variant="secondary"
-          size="lg"
-          href={g.invoiceId ? `/dashboard/invoices/${g.invoiceId}` : '/dashboard/invoices'}
-          kbd={kbd('1')}
-          data-testid="decide-link"
-          data-desk-primary=""
-          className={BTN[mode]}
-        >
-          {t('decision.link')}
-        </LinkButton>
-      </div>
-    );
-  } else if (g && variant === 'blocked' && blocked) {
-    pair = (
-      <div role="note" data-testid="dq-page-question" className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-body-sm font-medium text-fg">{blocked.title}</p>
-          <p className="text-body-sm text-fg-secondary">{blocked.body}</p>
-        </div>
-        <LinkButton variant={primaryVariant} size="lg" href={blocked.href} data-desk-primary="" className={BTN[mode]}>
-          {blocked.cta}
-        </LinkButton>
-      </div>
-    );
-  } else if (g && variant === 'conflict') {
-    pair = (
-      <>
-        <p role="status" data-testid="row-note" className="min-w-0 flex-1 text-body-sm text-fg">
-          {c.elsewhereText}
-        </p>
-        <Button variant="ghost" size="sm" data-testid="row-hide" className="touch-target" onClick={() => c.hideElsewhere()}>
-          {t('card.hide')}
-        </Button>
-      </>
-    );
-  }
 
   return (
-    <div ref={barRef} data-record="" data-testid="decision-bar" data-pane="decision" data-variant={variant ?? undefined} className={BAR[mode]}>
+    <div
+      ref={barRef}
+      data-record=""
+      data-testid="decision-bar"
+      data-pane="decision"
+      data-variant={variant ?? (decided ? 'decided' : undefined)}
+      className={BAR[mode]}
+    >
       {placement === 'bar' && c.undo ? (
         <UndoToast
           text={c.undo.text}
@@ -253,25 +145,22 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
           onExpire={c.expireUndo}
         />
       ) : null}
-      {g ? <BarNotes c={c} g={g} locale={locale} /> : null}
-      {g == null ? null : asking ? (
-        <ReasonsRow
-          g={g}
-          mode={mode}
-          singleKeys={singleKeys}
-          onPick={(code, reason, how) => c.pay(code, reason, how)}
-          onBack={() => c.closeReasons()}
-        />
+      {decided ? <DecidedBarContent row={decided} timeZone={c.summary.timeZone} /> : null}
+      {d ? <GapNotes d={d} /> : null}
+      {d == null ? null : asking ? (
+        <GapReasons d={d} layout={mode} singleKeys={singleKeys} />
       ) : (
         <>
-          {pair}
-          {escalateAllowed ? (
-            <Button variant="ghost" size="md" kbd={kbd('3')} data-testid="decide-escalate" className={ESC[mode]} onClick={onEscalate}>
-              {t('decision.escalate')}
-            </Button>
-          ) : null}
+          <GapActions
+            d={d}
+            layout={mode}
+            singleKeys={singleKeys}
+            blocked={blocked}
+            primary={primaryVariant}
+            claimDescribedBy={claimNoteShown(d.row) ? 'desk-claim-note' : undefined}
+          />
           <span aria-hidden="true" className={SPACER[mode]} />
-          {variant !== 'blocked' && variant !== 'conflict' ? (
+          {variant !== 'blocked' && variant !== 'conflict' && variant !== 'readOnly' ? (
             <p data-testid="desk-next-line" className={NEXT_LINE[mode]}>
               {nextLineText(t, c.summary.count, mode)}
             </p>
@@ -280,54 +169,6 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
       )}
     </div>
   );
-}
-
-/** The bar's notes for the current gap (§4.5 BarNotes): a status line, or an alert box with no amount in red. */
-function BarNotes({ c, g, locale }: { c: DeskController; g: QueueItem; locale: 'he' | 'en' }) {
-  const t = useT(approvals);
-  const note = c.note;
-  if (!note) return null;
-  switch (note.kind) {
-    case 'amountChanged':
-      return (
-        <p role="status" className="w-full text-body-sm text-fg">
-          <Template
-            text={t('desk.amountChanged', { basis: basisText(t, amountBasisOf(g.type)) })}
-            values={{ amount: ilsText(locale, note.amountAgorot) }}
-          />
-        </p>
-      );
-    case 'escalatedToYou':
-      return (
-        <p role="status" className="w-full text-body-sm text-fg">
-          {t('desk.escalatedToYou')}
-        </p>
-      );
-    case 'error':
-      // The primary stays enabled (not aria-busy): "נסו שוב" repeats the same decision (W1-04:346-349).
-      return (
-        <div role="alert" className={ALERT_BOX}>
-          <span>{t('card.error')}</span>
-          <Button variant="ghost" size="sm" onClick={(e) => c.retry(howOf(e))}>
-            {t('card.retry')}
-          </Button>
-        </div>
-      );
-    case 'forbidden':
-      return (
-        <div role="alert" className={ALERT_BOX}>
-          <span>{t('card.forbidden')}</span>
-        </div>
-      );
-    case 'batchError':
-      return (
-        <div role="alert" className={ALERT_BOX}>
-          <span>{note.text}</span>
-        </div>
-      );
-    default:
-      return null;
-  }
 }
 
 /**
@@ -340,9 +181,10 @@ export function GroupApprove({ c }: { c: DeskController }) {
   const t = useT(approvals);
   const locale = useLocale();
   const g = c.current;
-  if (!g || c.currentState !== 'open' || !g.invoiceId || c.siblings.length < 2) return null;
+  if (!g || c.currentState !== 'open' || g.canAct === false || !g.invoiceId || c.siblings.length < 2) return null;
   const invoiceId = g.invoiceId;
-  const group = groupByInvoice(c.live).find((x) => x.invoiceId === invoiceId);
+  // Only the invoice's gaps the viewer may decide (INV-04: the desk lists every open gap, others' read-only).
+  const group = groupByInvoice(c.live.filter((r) => r.canAct !== false)).find((x) => x.invoiceId === invoiceId);
   if (!group) return null;
   const why = (text: React.ReactNode) => (
     <p data-testid="group-why" className="text-caption text-fg-secondary">

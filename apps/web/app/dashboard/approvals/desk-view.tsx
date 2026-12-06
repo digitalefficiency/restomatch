@@ -113,7 +113,19 @@ function resolve(intent: FocusIntent, ctx: ResolveCtx): HTMLElement | null {
   }
 }
 
-export function DeskView({ c, doc, mode, density, singleKeys, wide, filtered, filteredNote, viewerRole }: DeskViewProps) {
+export function DeskView({
+  c,
+  doc,
+  mode,
+  density,
+  singleKeys,
+  wide,
+  filtered,
+  filteredTitle,
+  filteredNote,
+  clearAction,
+  viewerRole,
+}: DeskViewProps) {
   const t = useT(approvals);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const { onRowsKeyDown, onEvidenceKeyDown } = useDeskKeys(c, { mode, wide });
@@ -122,7 +134,8 @@ export function DeskView({ c, doc, mode, density, singleKeys, wide, filtered, fi
   // a person's action.
   const focus = c.focus;
   const { consumeFocus } = c;
-  const currentId = c.current?.id ?? null;
+  // The picked gap: the current one, or one picked from "הוחלט היום" (INV-04 slice 7: its row is a focus target too).
+  const currentId = c.current?.id ?? c.decided?.id ?? null;
   useLayoutEffect(() => {
     if (!focus) return;
     const root = rootRef.current;
@@ -166,7 +179,9 @@ export function DeskView({ c, doc, mode, density, singleKeys, wide, filtered, fi
           singleKeys={singleKeys}
           wide={wide}
           filtered={filtered}
+          filteredTitle={filteredTitle}
           filteredNote={filteredNote}
+          clearAction={clearAction}
           onEvidenceKeyDown={onEvidenceKeyDown}
           viewerRole={viewerRole}
         />

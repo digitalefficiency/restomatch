@@ -121,7 +121,7 @@ function controller(o: Partial<DeskController> = {}): DeskController {
   return {
     mode: 'desk',
     rows: [],
-    tiers: [],
+    groups: [],
     live: [],
     current: gap('A'),
     currentState: 'open',
@@ -426,5 +426,85 @@ describe('←/→ inside a row by the physical key (RTL: right = the checkbox ce
     dom.B.check.disabled = true;
     rowsKeyDown(keydown('ArrowRight', dom.B.cell, dom.rows), controller(), DESK);
     expect(dom.B.check.focus).not.toHaveBeenCalled();
+  });
+});
+
+describe('INV-04 slice 3: a decision key on a gap the viewer may not decide says why and decides nothing', () => {
+  const readOnly = (o: Partial<DeskController> = {}) =>
+    controller({ current: { id: 'A', canAct: false } as unknown as QueueItem, refuse: vi.fn(), ...o });
+
+  it('1, 2 and 3 on the current row\'s cell: refuse once each, never claim / the question / the pass-on', () => {
+    const dom = deskDom();
+    for (const code of ['Digit1', 'Digit2', 'Digit3']) {
+      const c = readOnly();
+      const e = keydown(code, dom.A.cell, dom.rows);
+      rowsKeyDown(e, c, DESK);
+      expect(c.refuse).toHaveBeenCalledTimes(1);
+      expect(e.preventDefault).toHaveBeenCalledTimes(1);
+      expect(c.claim).not.toHaveBeenCalled();
+      expect(c.openReasons).not.toHaveBeenCalled();
+      expect(c.requestEscalate).not.toHaveBeenCalled();
+    }
+  });
+
+  it('the same keys on another row\'s cell do nothing (a key decides only the current gap)', () => {
+    const dom = deskDom();
+    const c = readOnly();
+    rowsKeyDown(keydown('Digit1', dom.B.cell, dom.rows), c, DESK);
+    rowsKeyDown(keydown('Digit2', dom.C.cell, dom.rows), c, DESK);
+    expect(c.refuse).not.toHaveBeenCalled();
+    expect(c.claim).not.toHaveBeenCalled();
+    expect(c.openReasons).not.toHaveBeenCalled();
+  });
+
+  it('keys off: no refusal (the key map gives 1 / 2 / 3 no action), the arrows still move', () => {
+    store.singleKeys = false;
+    const dom = deskDom();
+    const c = readOnly();
+    rowsKeyDown(keydown('Digit1', dom.A.cell, dom.rows), c, DESK);
+    expect(c.refuse).not.toHaveBeenCalled();
+    rowsKeyDown(keydown('ArrowDown', dom.A.cell, dom.rows), c, DESK);
+    expect(c.move).toHaveBeenCalledTimes(1);
+  });
+
+  it('narrow and the landing: the evidence region refuses too; at the desk the bar has nothing to press', () => {
+    const dom = deskDom();
+    const c = readOnly();
+    const e = keydown('Digit1', dom.heading, dom.evidence);
+    evidenceKeyDown(e, c, NARROW);
+    expect(c.refuse).toHaveBeenCalledTimes(1);
+    expect(e.preventDefault).toHaveBeenCalledTimes(1);
+    expect(c.claim).not.toHaveBeenCalled();
+    evidenceKeyDown(keydown('Digit2', dom.heading, dom.evidence), c, { mode: 'single', wide: true });
+    expect(c.refuse).toHaveBeenCalledTimes(2);
+    // Wide desk, outside the bar: a decision key is not the evidence's (the rows region says it).
+    evidenceKeyDown(keydown('Digit1', dom.heading, dom.evidence), c, DESK);
+    expect(c.refuse).toHaveBeenCalledTimes(2);
+  });
+
+  it('a gap decided elsewhere, or one the viewer may decide, is not refused; Z and the arrows keep working', () => {
+    const dom = deskDom();
+    const away = readOnly({ currentState: 'elsewhere' });
+    rowsKeyDown(keydown('Digit1', dom.A.cell, dom.rows), away, DESK);
+    expect(away.refuse).not.toHaveBeenCalled();
+    const mine = controller({ refuse: vi.fn() });
+    rowsKeyDown(keydown('Digit1', dom.A.cell, dom.rows), mine, DESK);
+    expect(mine.refuse).not.toHaveBeenCalled();
+    expect(mine.claim).toHaveBeenCalledTimes(1);
+    const undo = readOnly({ undo: LIVE_UNDO });
+    rowsKeyDown(keydown('KeyZ', dom.A.cell, dom.rows), undo, DESK);
+    expect(undo.undoLast).toHaveBeenCalledTimes(1);
+    rowsKeyDown(keydown('KeyJ', dom.A.cell, dom.rows), undo, DESK);
+    expect(undo.move).toHaveBeenCalledTimes(1);
+    expect(undo.refuse).not.toHaveBeenCalled();
+  });
+
+  it('a controller with no refuse (a plain object) still decides nothing', () => {
+    const dom = deskDom();
+    const c = controller({ current: { id: 'A', canAct: false } as unknown as QueueItem });
+    const e = keydown('Digit1', dom.A.cell, dom.rows);
+    rowsKeyDown(e, c, DESK);
+    expect(c.claim).not.toHaveBeenCalled();
+    expect(e.preventDefault).toHaveBeenCalledTimes(1);
   });
 });

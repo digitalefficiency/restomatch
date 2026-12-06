@@ -20,7 +20,7 @@ import {
   type TermLabel,
 } from './desk-facts';
 import { qtyText, unitText } from './desk-text';
-import type { DeskMode, GapDocument, QueueItem } from './desk-types';
+import type { DeskMode, EvidenceRow, GapDocument } from './desk-types';
 import { Template } from './rich-message';
 import { discrepancyExplain, toleranceLabel } from './vocab';
 
@@ -28,7 +28,7 @@ type T = Translator<typeof approvalsHe>;
 type Locale = 'he' | 'en';
 
 export interface CalcCardProps {
-  g: QueueItem;
+  g: EvidenceRow;
   doc: GapDocument;
   mode: DeskMode;
   /** The desk's density (compact applies at xl only, through the desk root's data-density). */
@@ -113,7 +113,7 @@ function sourceText(s: SourceFact, t: T, locale: Locale): string {
 }
 
 /** The rule the check applied, in the product's tolerance words ("הכלל: ±2% מהמחיר או ₪5"); nothing when unknown. */
-function RuleLine({ g, testId, className }: { g: QueueItem; testId?: string; className: string }) {
+function RuleLine({ g, testId, className }: { g: EvidenceRow; testId?: string; className: string }) {
   const t = useT(approvals);
   const rule = toleranceLabel(t, g.toleranceUsed);
   if (!rule) return null;
