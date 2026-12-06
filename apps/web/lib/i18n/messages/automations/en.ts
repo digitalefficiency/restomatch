@@ -82,6 +82,16 @@ export const en: Shape<typeof he> = {
       what: 'Which deliveries are due today and what to check on receipt.',
       when: 'Every day at 06:00',
     },
+    receiverLateNotice: {
+      name: 'Late delivery: notice to the receiver',
+      what: 'Day one of a delay: the receiver hears management is on it.',
+      when: 'Every day at 10:00',
+    },
+    rematchAlerts: {
+      name: 'New gap after a re-check',
+      what: 'A re-check (correction, count or product link) found a new gap.',
+      when: 'As soon as a re-check finds a new gap',
+    },
     matchAlerts: {
       name: 'Invoice gap alert',
       what: 'An invoice was checked and a gap was found against the order or the agreed price.',
@@ -96,6 +106,22 @@ export const en: Shape<typeof he> = {
       name: 'Gentle reminder to a supplier who agreed',
       what: 'Supplier agreed to a credit request, no credit invoice yet: draft ready.',
       when: 'Every day at 08:30',
+    },
+    // W3-09 / AU-11 — the order autopilot (nothing is sent to a supplier by itself).
+    orderPrepared: {
+      name: 'Prepared order draft',
+      what: 'On an order day: a draft from the order guide, sent only on your tap.',
+      when: 'Every day at 09:00',
+    },
+    orderBackorder: {
+      name: 'Follow-up draft for a short delivery',
+      what: 'A short delivery: a draft of the missing quantities the invoice does not bill.',
+      when: 'When a partial receipt is closed',
+    },
+    orderSendRescue: {
+      name: 'Order that was not sent',
+      what: 'An order that did not reach the supplier: its sender resends from WhatsApp.',
+      when: 'Every day at 09:00',
     },
     orderCapture: {
       name: 'Order capture from WhatsApp',

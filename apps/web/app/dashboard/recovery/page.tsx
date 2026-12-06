@@ -11,7 +11,7 @@ import { recovery as recoveryNs } from '@/lib/i18n/messages/recovery';
 import { Card, EmptyState, SectionHeader } from '@/lib/components';
 import { displayName } from '../approvals/vocab';
 import { TrackerClient } from './tracker-client';
-import { ALL_CLAIMS, ANSWER_DAYS, PERIODS, followUps, funnelOf, inPeriod, periodWindow, type FunnelPart, type Period } from './logic';
+import { ALL_CLAIMS, ANSWER_DAYS, PERIODS, followUps, funnelOf, inPeriod, isCappedAway, periodWindow, type FunnelPart, type Period } from './logic';
 
 const PART_ORDER: FunnelPart[] = ['returned', 'credited', 'open', 'disputed', 'writtenOff'];
 const PART_BAR: Record<FunnelPart, string> = {
@@ -78,12 +78,16 @@ export default async function RecoveryPage({
   // "שלחו ל-6 ספקים": the requests to send go out per supplier (WF-3), so the button names suppliers.
   const unsentSuppliers = new Set(claims.filter((c) => c.status === 'claimed' && c.outstandingAgorot > 0).map((c) => c.supplierId ?? c.supplierName)).size;
   const tabCount = {
-    send: claims.filter((c) => c.status === 'claimed').length,
-    track: claims.filter((c) => !['claimed', 'recovered', 'written_off'].includes(c.status)).length,
+    // An open claim the invoice cap left at ₪0 has nothing to send (R5-4).
+    send: claims.filter((c) => c.status === 'claimed' && !isCappedAway(c)).length,
+    // The same predicates as the tracker's lists (tracker-client inView): a capped-away claim is tracked.
+    track: claims.filter((c) => !['recovered', 'written_off'].includes(c.status) && (c.status !== 'claimed' || isCappedAway(c))).length,
   };
   // No tab asked: "מעקב" — unless nothing is out with suppliers yet and requests wait to be sent,
   // then "לשליחה" (never land the owner on an empty list while there is something to do).
-  const defaultView: 'send' | 'track' = tabCount.track === 0 && tabCount.send > 0 ? 'send' : 'track';
+  // Capped-away ₪0 rows are tracked but need nothing: they never pull the default away from "to send".
+  const actionableTracked = claims.filter((c) => !['claimed', 'recovered', 'written_off'].includes(c.status) && !isCappedAway(c)).length;
+  const defaultView: 'send' | 'track' = actionableTracked === 0 && tabCount.send > 0 ? 'send' : 'track';
   const view = asked ?? defaultView;
 
   return (
@@ -133,7 +137,7 @@ export default async function RecoveryPage({
               <div>
                 <p className="text-sm font-semibold text-muted">{t('tracker.outstanding')}</p>
                 <p
-                  className="mt-1 text-4xl font-extrabold tabular-nums text-ink lg:text-5xl"
+                  className="mt-1 text-4xl font-semibold tabular-nums text-ink lg:text-5xl"
                   title={exact(summary.outstandingAgorot)}
                   data-testid="recovery-outstanding"
                 >
@@ -152,7 +156,7 @@ export default async function RecoveryPage({
                 </div>
                 <div>
                   <dt className="text-xs text-subtle">{t('tracker.returnedThisMonthLabel')}</dt>
-                  <dd className="font-semibold tabular-nums text-gold">{exact(returnedThisMonth.returnedAgorot)}</dd>
+                  <dd className="font-semibold tabular-nums text-gold">{returnedThisMonth.returnedAgorot == null ? null : exact(returnedThisMonth.returnedAgorot)}</dd>
                 </div>
               </dl>
             </div>
@@ -282,7 +286,7 @@ export default async function RecoveryPage({
           <>
           <Card padding="lg">
             <section className="" aria-labelledby="funnel-title" data-testid="recovery-funnel">
-                <h2 id="funnel-title" className="text-sm font-bold text-ink">
+                <h2 id="funnel-title" className="text-sm font-semibold text-ink">
                   {t('funnel.title')}
                 </h2>
                 <ol className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm" aria-label={t('funnel.stagesLabel')}>
@@ -294,7 +298,7 @@ export default async function RecoveryPage({
                         </span>
                       ) : null}
                       <span className="text-muted">{t(`funnel.stage.${s}`)}</span>
-                      <span className="font-bold tabular-nums text-ink" data-testid={`stage-${s}`}>
+                      <span className="font-semibold tabular-nums text-ink" data-testid={`stage-${s}`}>
                         {whole(funnel.stages[s])}
                       </span>
                     </li>
@@ -334,7 +338,7 @@ export default async function RecoveryPage({
           </Card>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.4fr] [&>*]:min-w-0">
             <Card padding="lg">
-              <h2 className="text-sm font-bold text-ink">{t('tracker.ageingTitle')}</h2>
+              <h2 className="text-sm font-semibold text-ink">{t('tracker.ageingTitle')}</h2>
               <ul className="mt-3 space-y-2">
                 {(Object.keys(summary.ageing) as Array<keyof typeof summary.ageing>).map((b) => {
                   const v = summary.ageing[b];
@@ -359,7 +363,7 @@ export default async function RecoveryPage({
             </Card>
 
             <Card padding="lg">
-              <h2 id="recovery-suppliers-title" className="text-sm font-bold text-ink">
+              <h2 id="recovery-suppliers-title" className="text-sm font-semibold text-ink">
                 {t('tracker.suppliersTitle')}
               </h2>
               {/* Desktop: the table at 2 dp, so each row reconciles to its claims. */}
@@ -398,7 +402,7 @@ export default async function RecoveryPage({
                   <li key={s.supplierId ?? '—'} className="py-2.5">
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="min-w-0 font-semibold text-ink">{displayName(locale, s.supplierName, s.supplierNameEn) || '—'}</span>
-                      <span className="shrink-0 text-lg font-bold tabular-nums text-ink">{exact(s.outstandingAgorot)}</span>
+                      <span className="shrink-0 text-xl font-semibold tabular-nums text-ink">{exact(s.outstandingAgorot)}</span>
                     </div>
                     <p className="mt-0.5 text-xs text-muted">
                       {t('tracker.supplierLine', {

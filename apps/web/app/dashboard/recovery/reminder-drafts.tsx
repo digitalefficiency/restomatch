@@ -26,7 +26,7 @@ export function ReminderDrafts({
   if (suppliers.length === 0) return null;
   return (
     <Card padding="md" id="reminder-drafts" data-testid="reminder-drafts">
-      <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
         <BellRing className="h-4 w-4 text-warn" aria-hidden="true" />
         {t('reminder.title')}
       </h2>

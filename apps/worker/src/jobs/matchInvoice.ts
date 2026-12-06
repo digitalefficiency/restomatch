@@ -23,9 +23,19 @@ import {
   recordUsage,
   releaseClaimsForRematch,
   resolveApprovalThresholds,
+  windowCloseGate,
   formatIlsAgorot,
+  REMATCH_PENDING_KEY,
+  pageOnHoldSql,
+  GROUP_LINES_SHORT_TOLERANCE_ILS,
+  findingIdentity,
+  briefOptionOn,
+  matchAlertBrief,
+  newFindingKeys,
 } from '@restomatch/api';
-import { and, desc, eq, invoices, matchRuns, restaurants, sql, suppliers, type Database } from '@restomatch/db';
+import { and, desc, discrepancies, eq, invoices, matchRuns, restaurants, sql, suppliers, type Database, type UserRole } from '@restomatch/db';
+import { enqueueMatchInvoice } from '@restomatch/queue';
+import { sendBrief } from '../lib/briefSend';
 import { computeInvoiceLeak } from '@restomatch/charts';
 import { runMatch, type MatchOutput } from '@restomatch/matching';
 import { makeWorker, type WorkerJob } from '../queue';
@@ -53,6 +63,9 @@ export interface MatchInvoiceJob {
    * order. Still subject to the assembler's same-supplier / ±window checks.
    */
   poId?: string;
+  /** G-09: the window-close match of a held lone page (settle-aware, see windowCloseGate). */
+  g09Window?: boolean;
+  g09Attempt?: number;
 }
 
 const CLEAN: MatchOutput = { status: 'clean', totalDiscrepancyAmount: 0, discrepancies: [] };
@@ -114,6 +127,12 @@ export interface MatchJobOutcome {
   persisted: Awaited<ReturnType<typeof persistMatchRun>> | null;
   /** True when this run replaced an earlier run of the same invoice. */
   replaced: boolean;
+  /**
+   * AU-04 A1: on a re-match, the finding identities of THIS run that the replaced
+   * run did not have (open OR decided there), and the roles their open rows route
+   * to. Empty on a first match and when the re-match found nothing new.
+   */
+  newFindings?: { keys: string[]; roles: UserRole[] };
   /** Why nothing ran (logs/tests). */
   skipped?:
     | 'ocr_pending'
@@ -123,7 +142,11 @@ export interface MatchJobOutcome {
     | 'settled'
     | 'po_rejected'
     | 'receipt_open'
-    | 'claim_in_progress';
+    | 'claim_in_progress'
+    /** G-09 (round 12 #7): the invoice was "checked together" into another meanwhile — its lines are matched with the carrier's. */
+    | 'included'
+    /** G-09 (round 13 #2): the carrier's group changed between the build and the save. */
+    | 'group_changed';
 }
 
 /**
@@ -142,6 +165,25 @@ export async function matchInvoiceForJob(
   db: Database,
   data: MatchInvoiceJob,
 ): Promise<MatchJobOutcome> {
+  const out = await matchInvoiceOnce(db, data);
+  // G-09 (rounds 12–14 #9/#8/N3): a group re-match the answer (or its undo) stamped is done
+  // once a run was SAVED — or the skip is permanent (signed off / paid, the invoice is itself
+  // included in another, nothing to match): retrying those would only starve the sweep. A
+  // passing skip (a receipt still open, an order question, the group changed meanwhile) or
+  // a throw keeps the stamp: the sweep retries it.
+  if (out.persisted || (out.skipped && PERMANENT_SKIPS.has(out.skipped))) {
+    await db.execute(sql`
+      update invoices set ocr_payload = jsonb_set(ocr_payload, '{raw}', (ocr_payload -> 'raw') - ${REMATCH_PENDING_KEY})
+       where id = ${data.invoiceId}::uuid and restaurant_id = ${data.restaurantId}
+         and jsonb_typeof(ocr_payload -> 'raw') = 'object' and (ocr_payload -> 'raw') ? ${REMATCH_PENDING_KEY}`);
+  }
+  return out;
+}
+
+/** G-09 (round 14 N3): skips no retry can change — they clear a pending group re-match. */
+const PERMANENT_SKIPS: ReadonlySet<NonNullable<MatchJobOutcome['skipped']>> = new Set(['settled', 'included', 'no_lines']);
+
+async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<MatchJobOutcome> {
   const { restaurantId, invoiceId } = data;
   const [inv] = await db
     .select({ status: invoices.status, ocrPayload: invoices.ocrPayload })
@@ -171,6 +213,28 @@ export async function matchInvoiceForJob(
       inv.status = 'matched';
       pinPoId = rel.pinPoId;
     }
+  }
+  // G-09 (round 13 #3): an invoice "checked together" into another is never matched on its
+  // own — whatever brought it here (its hold released, a re-read, a receipt) changed the
+  // carrier's document: the CARRIER is matched again (stamped first, so it is never lost).
+  const carrierId = (inv.ocrPayload as { raw?: { paidWith?: { invoiceId?: unknown } } } | null)?.raw?.paidWith?.invoiceId;
+  if (typeof carrierId === 'string') {
+    // Round 14 (N3): never a carrier already signed off or paid (its re-match is skipped for
+    // good) — nor one itself included elsewhere.
+    const stamped = (await db.execute(sql`
+      update invoices
+         set ocr_payload = jsonb_set(ocr_payload, ${`{raw,${REMATCH_PENDING_KEY}}`}::text[], to_jsonb(now()), true), updated_at = now()
+       where id = ${carrierId}::uuid and restaurant_id = ${restaurantId} and jsonb_typeof(ocr_payload -> 'raw') = 'object'
+         and status not in ('approved', 'paid') and not coalesce((ocr_payload -> 'raw') ? 'paidWith', false)
+       returning id`)) as unknown as Array<{ id: string }>;
+    if (stamped.length > 0) {
+      try {
+        await enqueueMatchInvoice({ restaurantId, invoiceId: carrierId, rematch: true });
+      } catch (err) {
+        console.warn(`[match-invoice] carrier re-match for invoice=${carrierId} not enqueued (the sweep retries it)`, err);
+      }
+    }
+    return { result: CLEAN, persisted: null, replaced: false, skipped: 'included' };
   }
   // A person already signed this invoice off (a receipt submit never rewrites
   // its match — only match.runForInvoice, a manager action, may), or the OCR
@@ -237,6 +301,35 @@ export async function matchInvoiceForJob(
   const rules = buildRules(resolveApprovalThresholds(restaurant?.settings?.approvalThresholds));
   const result = runMatch(built.input);
 
+  let newFindingsOut: { keys: string[]; roles: UserRole[] } | undefined;
+  // G-09 (rounds 13/14 #2, M3, m12): the carrier's group as it stands NOW, under the row
+  // lock below — and whether a page of it is on hold for a person (the answer's own rule).
+  // Only when this input HAS a group: an invoice without one pays nothing (a cheap check
+  // of its own row that no group appeared meanwhile — never a scan).
+  const builtGroup = [...(built.groupMemberIds ?? [])].sort();
+  const carrierOfSql = sql`(case when jsonb_typeof(i.ocr_payload -> 'raw' -> 'carrierOf') = 'array' then i.ocr_payload -> 'raw' -> 'carrierOf' else '[]'::jsonb end)`;
+  // CASE: the subquery runs only when this row records a group (no group ⇒ no scan at all)
+  const groupNow = sql`(case when jsonb_array_length(${carrierOfSql}) = 0 then '[]'::jsonb else
+        (select coalesce(jsonb_agg(m.id::text order by m.id::text), '[]'::jsonb) from invoices m
+          where m.restaurant_id = i.restaurant_id
+            and m.id = any(array(select jsonb_array_elements_text(${carrierOfSql}))::uuid[])
+            and m.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = i.id::text) end) as group_now`;
+  const groupNowSql =
+    builtGroup.length === 0
+      ? sql`${groupNow}, false as group_held, false as group_lines_short`
+      : sql`${groupNow},
+            exists (select 1 from invoices m
+                     where m.restaurant_id = i.restaurant_id
+                       and m.id = any(${sql`array[${sql.join(builtGroup.map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`})
+                       and ${pageOnHoldSql('m', sql`array[${sql.join([invoiceId, ...builtGroup].map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`)}) as group_held,
+            -- round 16 (#2): the document's lines fall short of the carrier's printed total
+            -- (a line under-read / dropped since the answer): its match would read the
+            -- misread as a TOTAL_MISMATCH leak — wait for a person instead
+            (i.total_excl_vat is not null and
+             (select coalesce(sum(il.line_total), 0) from invoice_lines il join invoices li on li.id = il.invoice_id
+               where li.restaurant_id = i.restaurant_id
+                 and li.id = any(${sql`array[${sql.join([invoiceId, ...builtGroup].map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`}))
+               + ${sql.raw(String(GROUP_LINES_SHORT_TOLERANCE_ILS))} < i.total_excl_vat) as group_lines_short`;
   const persisted = await db.transaction(async (rawTx) => {
     const tx = rawTx as unknown as Database;
     // K: a retake (registerInvoice) may have sent the invoice back to OCR while
@@ -278,11 +371,35 @@ export async function matchInvoiceForJob(
                or coalesce(i.ocr_payload -> 'raw' -> 'reviewReasons', '[]'::jsonb) ?| ${LINK_HOLD_REASONS}) as link_held,
              (coalesce(i.ocr_payload -> 'raw' -> 'ocrFailed' = 'true'::jsonb, false)
                or coalesce(i.ocr_payload -> 'raw' -> 'manualLines' = 'true'::jsonb, false)) as hand_entered,
-             coalesce(i.ocr_payload -> 'raw' -> 'reviewReasons', '[]'::jsonb) ?| ${LINK_HOLD_REASONS} as question_reason
+             coalesce(i.ocr_payload -> 'raw' -> 'reviewReasons', '[]'::jsonb) ?| ${LINK_HOLD_REASONS} as question_reason,
+             coalesce((i.ocr_payload -> 'raw') ? 'paidWith', false) as included,
+             ${groupNowSql}
         from invoices i where i.id = ${invoiceId}::uuid and i.restaurant_id = ${restaurantId}
        for no key update
-    `)) as unknown as Array<{ status: string; has_run: boolean; unlinked: boolean; link_held: boolean; hand_entered: boolean; question_reason: boolean }>;
+    `)) as unknown as Array<{
+      status: string;
+      has_run: boolean;
+      unlinked: boolean;
+      link_held: boolean;
+      hand_entered: boolean;
+      question_reason: boolean;
+      included: boolean;
+      group_now: string[];
+      group_held: boolean;
+      group_lines_short: boolean;
+    }>;
     if (!race || race.status === 'ocr_pending') return 'ocr_pending' as const;
+    // G-09 (round 12 #7): "checked together" into another invoice while this job was
+    // matching (the answer takes this row lock too) — never a second run for its lines.
+    if (race.included) return 'included' as const;
+    // G-09 (round 13 #2): the group this input was built from changed meanwhile (an undo, a
+    // new answer): never persist a run of a stale document. The pending stamp stays — the
+    // change that moved the group re-matches it (or the sweep does).
+    if (builtGroup.length !== race.group_now.length || builtGroup.some((id, k) => id !== race.group_now[k])) return 'group_changed' as const;
+    // Round 14 (M3): a page of the document put on hold for a person since the answer
+    // (a failed re-read, a supplier mismatch, a link) — its lines wait, the whole match waits.
+    if (race.group_held) return 'awaiting_review' as const;
+    if (race.group_lines_short) return 'awaiting_review' as const;
     if ((race.link_held || race.hand_entered) && race.unlinked) return 'awaiting_review' as const;
     if (race.status === 'parsed' && race.question_reason) return 'awaiting_review' as const;
     if (priorRun && !race.has_run) return 'awaiting_review' as const;
@@ -293,6 +410,7 @@ export async function matchInvoiceForJob(
     // approvals, and a notification for the duplicate. Skip like any already-matched job.
     if (!priorRun && race.has_run) return 'already_matched' as const;
     let prior: Awaited<ReturnType<typeof loadPriorDecisions>> | undefined;
+    let priorIdentities: string[] | null = null;
     if (priorRun) {
       // Claims on the run being replaced (round 7): bare ones go, a claim in
       // progress is money history — skip (visible: the invoice keeps its run and
@@ -315,6 +433,10 @@ export async function matchInvoiceForJob(
         return 'claim_in_progress' as const;
       }
       prior = await loadPriorDecisions(tx, restaurantId, invoiceId);
+      // AU-04 A1: the replaced run's finding identities (open AND decided), read
+      // before the delete — "new" is measured against them, never against
+      // rolesNeedingNotification (which re-lists every undecided carry-over).
+      priorIdentities = await findingIdentitiesOf(tx, restaurantId, { invoiceId });
       await tx
         .delete(matchRuns)
         .where(and(eq(matchRuns.invoiceId, invoiceId), eq(matchRuns.restaurantId, restaurantId)));
@@ -330,6 +452,22 @@ export async function matchInvoiceForJob(
     // W2-04 rebind: the claims released above come back for the re-applied
     // accepted decisions, under their ORIGINAL decider (shared with match.runForInvoice).
     if (priorRun) await rebindDecidedClaims(tx, restaurantId, out.matchRunId);
+    if (priorIdentities) {
+      const now = await findingRowsOf(tx, restaurantId, out.matchRunId);
+      const fresh = new Set(newFindingKeys(priorIdentities, now.map((r) => r.key)));
+      // Only NEW findings someone has to decide count: an auto-approved new row is
+      // not "3 new findings" in the message, and alone it sends nothing.
+      const actionable = now.filter((r) => fresh.has(r.key) && r.open && r.role && ALERT_ROLES.includes(r.role));
+      const keys = [...new Set(actionable.map((r) => r.key))];
+      const roles = [...new Set(actionable.map((r) => r.role as UserRole))];
+      newFindingsOut = { keys, roles };
+      // Enqueued in THIS transaction, atomic with the run: a retry after commit reads
+      // the committed run (no new identities) and must not be the only chance to send.
+      // A NEW send (main is silent on a re-match) → behind `rematchAlerts`, default OFF.
+      if (keys.length > 0 && roles.length > 0 && briefOptionOn(restaurant?.settings, 'rematchAlerts')) {
+        await notifyNewFindingsOnRematch(tx, { restaurantId, invoiceId, matchRunId: out.matchRunId, newFindings: newFindingsOut });
+      }
+    }
     return out;
   });
   if (typeof persisted === 'string') {
@@ -338,7 +476,47 @@ export async function matchInvoiceForJob(
     }
     return { result: CLEAN, persisted: null, replaced: false, skipped: persisted };
   }
-  return { result, persisted, replaced: Boolean(priorRun) };
+  return { result, persisted, replaced: Boolean(priorRun), ...(newFindingsOut ? { newFindings: newFindingsOut } : {}) };
+}
+
+/** Only deciders hear a match alert — never the receiver or the chef. */
+const ALERT_ROLES: readonly UserRole[] = ['owner', 'manager', 'bookkeeper'];
+
+type FindingRow = { key: string; open: boolean; role: UserRole | null };
+
+async function findingRowsOf(tx: Database, restaurantId: string, matchRunId: string): Promise<FindingRow[]> {
+  const rows = await tx
+    .select({
+      type: discrepancies.type,
+      poLineId: discrepancies.poLineId,
+      invoiceLineId: discrepancies.invoiceLineId,
+      grLineId: discrepancies.grLineId,
+      status: discrepancies.resolutionStatus,
+      role: discrepancies.requiresRole,
+      invoiceId: matchRuns.invoiceId,
+    })
+    .from(discrepancies)
+    .innerJoin(matchRuns, eq(matchRuns.id, discrepancies.matchRunId))
+    .where(and(eq(discrepancies.matchRunId, matchRunId), eq(discrepancies.restaurantId, restaurantId)));
+  return rows.map((r) => ({
+    key: findingIdentity({ invoiceId: r.invoiceId ?? '', type: r.type, poLineId: r.poLineId, invoiceLineId: r.invoiceLineId, grLineId: r.grLineId }),
+    open: r.status === 'open',
+    role: r.role,
+  }));
+}
+
+async function findingIdentitiesOf(tx: Database, restaurantId: string, by: { invoiceId: string }): Promise<string[]> {
+  const rows = await tx
+    .select({
+      type: discrepancies.type,
+      poLineId: discrepancies.poLineId,
+      invoiceLineId: discrepancies.invoiceLineId,
+      grLineId: discrepancies.grLineId,
+    })
+    .from(discrepancies)
+    .innerJoin(matchRuns, and(eq(matchRuns.id, discrepancies.matchRunId), eq(matchRuns.restaurantId, restaurantId)))
+    .where(and(eq(matchRuns.invoiceId, by.invoiceId), eq(discrepancies.restaurantId, restaurantId)));
+  return rows.map((r) => findingIdentity({ invoiceId: by.invoiceId, ...r }));
 }
 
 // Env-gated provider selection: real WhatsApp Cloud when
@@ -462,6 +640,17 @@ export async function processMatchInvoice(job: WorkerJob<MatchInvoiceJob>): Prom
     );
   }
 
+  // G-09 window — a held lone page's window-close match re-settles its cluster
+  // first: a sibling still being read re-schedules it (bounded), so page 1 gets
+  // no run that would block the merge (api/documents/settle.ts windowCloseGate).
+  if (job.data.g09Window) {
+    const gate = await windowCloseGate(db, { restaurantId, invoiceId, attempt: job.data.g09Attempt ?? 0 });
+    if (gate !== 'match') {
+      console.log(`[match-invoice] invoice=${invoiceId} — G-09 window: ${gate}`);
+      return CLEAN;
+    }
+  }
+  // end G-09 window
   const { result, persisted, replaced, skipped } = await matchInvoiceForJob(db, job.data);
   if (!persisted) {
     console.log(`[match-invoice] invoice=${invoiceId} — nothing to do (${skipped})`);
@@ -552,6 +741,10 @@ export async function processMatchInvoice(job: WorkerJob<MatchInvoiceJob>): Prom
     }
   }
 
+  // AU-04 A1 · a RE-match that found something NEW was told inside the match
+  // transaction (matchInvoiceForJob → notifyNewFindingsOnRematch); W2-04's
+  // first-match alert above is untouched.
+
   console.log(
     `[match-invoice] restaurant=${restaurantId} invoice=${invoiceId} ` +
       `status=${result.status} discrepancies=${persisted.discrepancyCount} ` +
@@ -560,4 +753,46 @@ export async function processMatchInvoice(job: WorkerJob<MatchInvoiceJob>): Prom
   );
 
   return result;
+}
+
+/**
+ * AU-04 A1: tell the roles the NEW findings route to — once per (invoice, new
+ * identity set, person). A replay, or an auto re-match that adds nothing, sends nothing.
+ */
+async function notifyNewFindingsOnRematch(
+  db: Database,
+  a: { restaurantId: string; invoiceId: string; matchRunId: string; newFindings: { keys: string[]; roles: UserRole[] } },
+): Promise<void> {
+  const [inv] = await db
+    .select({ number: invoices.invoiceNumber, supplierName: suppliers.name })
+    .from(invoices)
+    .innerJoin(suppliers, eq(suppliers.id, invoices.supplierId))
+    .where(and(eq(invoices.id, a.invoiceId), eq(invoices.restaurantId, a.restaurantId)))
+    .limit(1);
+  // The invoice's claimable ₪ (the letters' rule, before VAT), never the engine Σ|Δ|.
+  const leak = await invoiceClaimAgorot(db, a.restaurantId, a.invoiceId);
+  const msgOf = (locale: 'he' | 'en') =>
+    matchAlertBrief({
+      restaurantId: a.restaurantId,
+      baseUrl: appBaseUrl(),
+      locale,
+      invoiceId: a.invoiceId,
+      invoiceRef: inv?.number?.trim() || a.invoiceId.slice(0, 8),
+      supplierName: inv?.supplierName ?? 'ספק',
+      newKeys: a.newFindings.keys,
+      leakAgorot: leak > 0 ? leak : null,
+    });
+  const probe = msgOf('he');
+  if (!probe) return;
+  await sendBrief(db, {
+    restaurantId: a.restaurantId,
+    now: new Date(),
+    // The identity-set hash is in the event: never the run id alone.
+    event: `au:A1:${probe.dedupeSuffix.split(':').pop()}`,
+    audience: { roles: a.newFindings.roles },
+    entity: { type: 'match_run', id: a.matchRunId },
+    perishable: false,
+    payload: { automationId: 'A1', invoiceId: a.invoiceId },
+    build: ({ locale }) => msgOf(locale),
+  });
 }

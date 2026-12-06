@@ -21,6 +21,8 @@ import { ClaimPeek } from './claim-peek';
 import { ExportButtons } from './export-buttons';
 import {
   CLOSED,
+  basisOf,
+  isCappedAway,
   CONFIRMED_MOVES,
   batchMoves,
   bySupplier,
@@ -135,8 +137,10 @@ export function TrackerClient({
   const inView = (c: Claim) => {
     const s = statusOf(c);
     if (view === 'closed') return CLOSED.includes(s);
-    if (view === 'send') return s === 'claimed';
-    return !CLOSED.includes(s) && s !== 'claimed';
+    // A claim the invoice cap left at ₪0 has nothing to send (R5-4): it is listed under tracking,
+    // never under "to send" — the same predicate as the page's tab counts.
+    if (view === 'send') return s === 'claimed' && !isCappedAway(c);
+    return !CLOSED.includes(s) && (s !== 'claimed' || isCappedAway(c));
   };
   const shown = claims.filter(inView);
 
@@ -255,7 +259,8 @@ export function TrackerClient({
       else next.add(id);
       return next;
     });
-  const selectedIds = [...selected].filter((id) => byId.has(id) && !isPending(id));
+  // A capped-away claim is never batch-moved (e.g. to letter_sent with no letter carrying it).
+  const selectedIds = [...selected].filter((id) => byId.has(id) && !isPending(id) && !isCappedAway(byId.get(id)!));
   // The server's next[] per claim (no client mirror of the transition table).
   const selectedMoves = batchMoves(selectedIds.map((id) => byId.get(id)!.next)) as Move[];
 
@@ -297,10 +302,11 @@ export function TrackerClient({
     }
     return (
       <div className={cn('flex items-center gap-2', wide ? 'w-full' : 'justify-end')}>
-        {step ? (
+        {step && !isCappedAway(c) ? (
           <Button
             size="sm"
-            variant={status === 'claimed' ? 'primary' : 'secondary'}
+            // One filled button per screen: the batch send above the table is it; row steps stay outlined.
+            variant="secondary"
             disabled={pending}
             aria-label={`${step.kind === 'credit' ? t('step.credit') : t(`step.${step.to as 'letter_sent' | 'recovered' | 'claimed'}`)} · ${name}`}
             onClick={() => (step.kind === 'credit' ? openCredit(c.supplierId) : request([c.id], step.to as Move))}
@@ -322,7 +328,7 @@ export function TrackerClient({
         <Badge tone={TONE[status]}>{t(`status.${status}`)}</Badge>
         {cd ? (
           <span data-testid="countdown" data-tone={cd.tone}>
-            <Badge tone={cd.tone === 'danger' ? 'danger' : cd.tone === 'warn' ? 'warning' : 'neutral'}>{countdownText(cd)}</Badge>
+            <Badge tone={cd.tone === 'neutral' ? 'neutral' : 'warning'}>{countdownText(cd)}</Badge>
           </span>
         ) : null}
         {c.recoveredAt && status === 'recovered' ? (
@@ -334,8 +340,15 @@ export function TrackerClient({
 
   const amountCell = (c: Claim) => (
     <>
-      <span className="font-semibold tabular-nums text-ink">{ils(c.outstandingAgorot > 0 ? c.outstandingAgorot : c.amountAgorot)}</span>
-      {c.outstandingAgorot > 0 && c.outstandingAgorot !== c.amountAgorot ? (
+      {/* R5-4: an open claim the invoice cap left at ₪0 shows ₪0 "of ₪X (cap reached)", never its stored ₪. */}
+      {/* Nothing owed: headline the claim's basis (its capped share, never below what came back —
+          the desk's figure), with "מתוך ₪X" when that differs from the stored amount (round 8, item 3). */}
+      <span className="font-semibold tabular-nums text-ink" data-testid={isCappedAway(c) ? 'claim-capped-away' : undefined}>
+        {ils(c.outstandingAgorot > 0 || isCappedAway(c) ? c.outstandingAgorot : basisOf(c))}
+      </span>
+      {isCappedAway(c) ? (
+        <span className="block text-xs text-muted">{t('tracker.cappedAway', { amount: ils(c.amountAgorot) })}</span>
+      ) : (c.outstandingAgorot > 0 ? c.outstandingAgorot : basisOf(c)) !== c.amountAgorot ? (
         <span className="block text-xs text-muted">{t('tracker.ofClaimed', { amount: ils(c.amountAgorot) })}</span>
       ) : null}
       {c.creditedAgorot > 0 ? (
@@ -385,7 +398,7 @@ export function TrackerClient({
 
       <Card padding="lg" id="claims">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-ink" id="claims-title">
+          <h2 className="text-sm font-semibold text-ink" id="claims-title">
             {t('tracker.claimsTitle')}
           </h2>
           <ExportButtons />
@@ -464,8 +477,8 @@ export function TrackerClient({
                         <input
                           type="checkbox"
                           className="mt-1 h-4 w-4 accent-primary"
-                          checked={selected.has(c.id) && !isPending(c.id)}
-                          disabled={isPending(c.id)}
+                          checked={selected.has(c.id) && !isPending(c.id) && !isCappedAway(c)}
+                          disabled={isPending(c.id) || isCappedAway(c)}
                           onChange={() => toggle(c.id)}
                           aria-label={t('batch.select', { invoice: c.invoiceNumber ?? '—', item: itemOf(c) })}
                         />
@@ -508,7 +521,7 @@ export function TrackerClient({
                 const first = g.claims[0]!;
                 return (
                   <section key={g.key} aria-label={supplierOf(first)}>
-                    <h3 className="sticky top-[var(--rm-header-h,4rem)] z-20 flex items-baseline justify-between gap-2 border-b border-line bg-surface py-2 text-sm font-bold text-ink">
+                    <h3 className="sticky top-[var(--rm-header-h,4rem)] z-20 flex items-baseline justify-between gap-2 border-b border-line bg-surface py-2 text-sm font-semibold text-ink">
                       <span className="min-w-0 truncate">
                         {supplierOf(first)} · {formatNumber(g.claims.length, locale)}
                       </span>
@@ -525,14 +538,14 @@ export function TrackerClient({
                               <input
                                 type="checkbox"
                                 className="h-5 w-5 accent-primary"
-                                checked={selected.has(c.id) && !isPending(c.id)}
-                                disabled={isPending(c.id)}
+                                checked={selected.has(c.id) && !isPending(c.id) && !isCappedAway(c)}
+                                disabled={isPending(c.id) || isCappedAway(c)}
                                 onChange={() => toggle(c.id)}
                                 aria-label={t('batch.select', { invoice: c.invoiceNumber ?? '—', item: itemOf(c) })}
                               />
                             </label>
                             <span className="min-w-0 flex-1 font-medium text-ink">{itemOf(c)}</span>
-                            <span className="shrink-0 text-end text-lg font-bold tabular-nums text-ink">{amountCell(c)}</span>
+                            <span className="shrink-0 text-end text-xl font-semibold tabular-nums text-ink">{amountCell(c)}</span>
                           </div>
                           <div className="flex flex-wrap items-center gap-2 ps-8 text-xs text-muted">
                             <bdi dir="ltr" className="whitespace-nowrap font-mono">{c.invoiceNumber ?? '—'}</bdi>
@@ -555,8 +568,8 @@ export function TrackerClient({
       </Card>
 
       {suggestions.length > 0 ? (
-        <Card padding="lg">
-          <h2 className="text-sm font-bold text-ink">{t('tracker.suggestionsTitle')}</h2>
+        <Card padding="lg" id="credit-suggestions">
+          <h2 className="text-sm font-semibold text-ink">{t('tracker.suggestionsTitle')}</h2>
           <p className="mt-1 text-xs text-muted">{t('tracker.suggestionsHint')}</p>
           <ul className="mt-3 divide-y divide-line/60" data-record="">
             {suggestions.map((s) => {
@@ -592,7 +605,7 @@ export function TrackerClient({
 
       {creditable.length > 0 ? (
         <Card padding="lg">
-          <h2 className="text-sm font-bold text-ink">{t('tracker.creditNote')}</h2>
+          <h2 className="text-sm font-semibold text-ink">{t('tracker.creditNote')}</h2>
           <p className="mt-1 text-xs text-muted">{t('tracker.creditNoteHint')}</p>
           <ul className="mt-2 divide-y divide-line/60" data-record="">
             {creditable.map((g) => (

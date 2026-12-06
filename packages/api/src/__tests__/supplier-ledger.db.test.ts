@@ -57,9 +57,9 @@ describe('suppliers.ledger', () => {
     expect(m.uninvoicedNotes.count).toBe(0);
     expect(m.invoicesWithoutNote.count).toBe(0);
     // Billed ₪100 for ₪42.50 delivered: whatever the engine's leak doesn't explain is a T2 gap.
-    const unexplained = 10000 - 4250 - m.leakAgorot;
+    const unexplained = 10000 - 4250 - m.leakAgorot!; // owner caller: ₪ present
     expect(m.status).toEqual(unexplained > 100 ? { kind: 'diff', diffAgorot: unexplained } : { kind: 'matched' });
-    expect(m.openBalanceAgorot).toBe(m.invoices.regular.inclVatAgorot - m.paidAgorot);
+    expect(m.openBalanceAgorot).toBe(m.invoices.regular.inclVatAgorot! - m.paidAgorot!);
     const d = l.detail[m.month]!;
     expect(d.notes[0]).toMatchObject({ grId: A.grId, state: 'covered', invoiceId: A.invoiceId });
     expect(d.invoices[0]).toMatchObject({ invoiceId: A.invoiceId, deliveryNotes: 1, consolidated: false });

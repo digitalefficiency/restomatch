@@ -81,7 +81,9 @@ export async function cleanup(): Promise<void> {
       .from(invitations)
       .where(inArray(invitations.restaurantId, createdRestaurants));
     for (const { id } of invs) {
-      await ownerDb.delete(verificationTokens).where(eq(verificationTokens.identifier, `join:${id}`));
+      for (const prefix of ['join:', 'join-fail-inv:', 'join-failtotal-inv:']) {
+        await ownerDb.delete(verificationTokens).where(eq(verificationTokens.identifier, `${prefix}${id}`));
+      }
     }
     // address-keyed ceilings (B5)
     for (const email of inviteEmails) {
@@ -92,5 +94,10 @@ export async function cleanup(): Promise<void> {
     }
     await ownerDb.delete(restaurants).where(inArray(restaurants.id, createdRestaurants));
   }
-  if (createdUsers.length) await ownerDb.delete(users).where(inArray(users.id, [...new Set(createdUsers)]));
+  if (createdUsers.length) {
+    const ids = [...new Set(createdUsers)];
+    const ident = ids.flatMap((id) => [`login:${id}`, `login-fail:${id}`]);
+    await ownerDb.delete(verificationTokens).where(inArray(verificationTokens.identifier, ident));
+    await ownerDb.delete(users).where(inArray(users.id, ids));
+  }
 }

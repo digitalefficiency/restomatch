@@ -47,7 +47,7 @@ function DraftsLabBody({ hasScope }: { hasScope: boolean }) {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 lg:p-6">
       <header className="space-y-1">
-        <h1 className="text-h2 font-bold text-ink">{c.title}</h1>
+        <h1 className="text-h2 font-semibold text-ink">{c.title}</h1>
         <p className="text-body text-muted">{c.intro}</p>
       </header>
 
@@ -86,7 +86,7 @@ function DraftsLabBody({ hasScope }: { hasScope: boolean }) {
 
       <section data-print-root="lab-sheet" className="space-y-2 rounded-lg border border-line bg-surface p-4" aria-labelledby="lab-sheet-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="lab-sheet-title" className="text-h4 font-bold text-ink">
+          <h2 id="lab-sheet-title" className="text-h4 font-semibold text-ink">
             {c.printTitle}
           </h2>
           <PrintButton label={c.print} scope="lab-sheet" />

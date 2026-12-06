@@ -25,6 +25,7 @@ export function ConfirmDialog({
   cancelLabel,
   danger = true,
   loading = false,
+  confirmDisabled = false,
   amount,
   party,
   onConfirm,
@@ -37,6 +38,8 @@ export function ConfirmDialog({
   cancelLabel: React.ReactNode;
   danger?: boolean;
   loading?: boolean;
+  /** The confirm can't go through (the body says why) — the button is disabled. */
+  confirmDisabled?: boolean;
   /** The ₪ at stake (shekels), shown with 2 dp. */
   amount?: number;
   /** Who it concerns (supplier, branch, person). */
@@ -67,7 +70,7 @@ export function ConfirmDialog({
     >
       {open && (
         <div className="space-y-3 p-5">
-          <h2 id={titleId} className="text-base font-bold text-ink">
+          <h2 id={titleId} className="text-base font-semibold text-ink">
             {title}
           </h2>
           {body || amount !== undefined || party ? (
@@ -89,6 +92,7 @@ export function ConfirmDialog({
             <Button
               variant={danger ? 'danger' : 'primary'}
               loading={loading}
+              disabled={confirmDisabled}
               onClick={onConfirm}
             >
               {confirmLabel}

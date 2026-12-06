@@ -8,6 +8,8 @@ export const he = {
   status: {
     matched: 'תואמת לתעודות המשלוח',
     matchedBody: 'כל מה שחויב נמסר, במחיר ההזמנה.',
+    pending: 'ממתינה לסיום ספירה',
+    pendingBody: 'תעודת משלוח שמופיעה בחשבונית עדיין בספירה. ההצלבה תושלם כשהקבלה תיסגר.',
     differences: 'פערים מול תעודות המשלוח',
     differencesBody: 'החשבונית גבוהה ב-{amount} ממה שנמסר במחירי ההזמנה.',
     differencesBodyLines: 'פערים בשורות שחויבו מול תעודות המשלוח שלהן. תעודות שלא חויבו בחשבונית הזו אינן נספרות.',
@@ -51,6 +53,21 @@ export const he = {
     partly: 'כלולה חלקית',
     not_billed: 'לא חויב בחשבונית הזו',
     noRef: 'ללא מספר',
+  },
+  // G-04 §9 review items: read-only, never a claim (T2 billed twice · warn · T4).
+  review: {
+    title: 'לבדיקה',
+    body: 'פריטים לבדיקה, לא הפסד מאומת. הם לא נכנסים לדרישת זיכוי.',
+    blocked: 'החשבונית לא תסומן "תואמת" עד שהפריטים ייבדקו.',
+    note_billed_twice: 'אפשר שחויב פעמיים',
+    note_not_in_system: 'תעודה שלא נקלטה במערכת',
+    note_other_month: 'תעודת משלוח מחודש אחר',
+    pending: 'עדיין בספירה',
+    monthTotal: 'שורת סה״כ חודש',
+    otherInvoice: 'חשבונית {number}',
+    receivedOn: 'התקבלה ב-{date}',
+    billed: 'חויב {amount}',
+    value: 'שווי {amount}',
   },
   products: {
     title: 'לפי מוצר',

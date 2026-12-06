@@ -135,9 +135,8 @@ export async function runOcrPipeline(
   // Single provider: there is nothing to reconcile, so "agreement" said 1.0 and
   // the owner's threshold never fired. Use the model's own confidence, capped by
   // the gate.
-  const confidence = singleProvider
-    ? Math.min(claude.confidence ?? 1, checks.score)
-    : Math.min(reconciledResult.confidence, checks.score);
+  const modelConfidence = singleProvider ? (claude.confidence ?? 1) : reconciledResult.confidence;
+  const confidence = Math.min(modelConfidence, checks.score);
   reconciledInvoice.confidence = confidence;
 
   if (options.catalogMatcher) {
@@ -168,6 +167,8 @@ export async function runOcrPipeline(
     reconciled: reconciledInvoice,
     providers: { documentAi, claude },
     confidence,
+    modelConfidence,
+    reviewThreshold,
     needsHumanReview,
     conflicts,
     reviewReasons,
