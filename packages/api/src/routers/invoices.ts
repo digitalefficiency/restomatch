@@ -668,7 +668,7 @@ export const invoicesRouter = router({
     const dup = readDuplicateOf(inv.ocrPayload);
     const vatRate = num(run?.poVat ?? null) ?? num(inv.restaurantVat);
     const holding = money ? ((await holdingsFor(ctx.db, ctx.session, [inv.id])).get(inv.id) ?? null) : null;
-    const facts = money ? (await loadPaymentFacts(ctx.db, rid, [inv.id])).get(inv.id) : undefined;
+    const facts = money ? (await loadPaymentFacts(ctx.db, rid, [inv.id], { pageQuestion: true })).get(inv.id) : undefined;
     // The pay run's own call (`vatAtRisk()` over the restaurant, as `payRun.list` reads it), so
     // the list, this screen and the pay run agree on the same invoice.
     // An invoice the pay run counts inside its carrier (G-09) is held for that alone, never for its number.
@@ -751,8 +751,8 @@ export const invoicesRouter = router({
       // The same definition as `holding.openCount` (the desk's rows on every run of the invoice).
       queueOpenCount: (money ? (holding?.openCount ?? 0) : null) as number | null,
       /** Held, payable, paid or being read, in the pay run's terms, with the reasons. */
-      payment: (state && facts
-        ? paymentOf(state, facts, ctx.session.role, missingVatAgorot == null ? null : missingVatAgorot / 100)
+      payment: (state && facts && facts.openPage != null
+        ? paymentOf(state, { ...facts, openPage: facts.openPage }, ctx.session.role, missingVatAgorot == null ? null : missingVatAgorot / 100)
         : null) as Payment | null,
       /** The allocation number: required, the number, valid, missing (the pay run's rule), the VAT at risk. */
       allocation: (facts

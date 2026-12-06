@@ -119,8 +119,12 @@ export interface PaymentFacts {
   allocationNumber: string | null;
   totalExclVat: string | null;
   invoiceDate: Date | null;
-  /** G-09: a page of this invoice (or of its document) waits for a person in the inbox (`openPageQuestionSql`). */
-  openPage: boolean;
+  /**
+   * G-09: a page of this invoice (or of its document) waits for a person in the inbox
+   * (`openPageQuestionSql`); null when not read (`loadPaymentFacts` reads it only on request: the
+   * payment block needs it, the list's other facts do not).
+   */
+  openPage: boolean | null;
   /** G-09: the invoice it was "checked together" into (`ocr_payload.raw.paidWith.invoiceId`, as stored); null when none. */
   paidWith: string | null;
   /** That carrier exists in this restaurant and is not itself included in another (the pay run's `carrier_ok`). */
@@ -131,11 +135,16 @@ type Row = Record<string, unknown>;
 const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : ((res as { rows?: Row[] }).rows ?? []));
 const dateOf = (v: unknown): Date | null => (v == null ? null : v instanceof Date ? v : new Date(String(v)));
 
-/** The payment facts of the given invoices (the same columns `payRun.list` reads). Foreign ids are absent. */
+/**
+ * The payment facts of the given invoices (the same columns `payRun.list` reads). Foreign ids are
+ * absent. The open page question is read only with `pageQuestion: true` (the payment block's
+ * need), so a month's list does not evaluate it for every row.
+ */
 export async function loadPaymentFacts(
   db: Database,
   restaurantId: string,
   invoiceIds: readonly string[],
+  opts: { pageQuestion?: boolean } = {},
 ): Promise<Map<string, PaymentFacts>> {
   const out = new Map<string, PaymentFacts>();
   const ids = [...new Set(invoiceIds)];
@@ -152,7 +161,7 @@ export async function loadPaymentFacts(
              i.allocation_number, i.total_excl_vat, i.invoice_date,
              -- G-09, as payRun.list reads them (unpaidInvoicesSql): an open page question, the
              -- carrier it was checked together into, and whether that carrier is live and payable.
-             ${openPageQuestionSql(restaurantId, sql`i.id`)} AS open_page,
+             ${opts.pageQuestion ? sql`${openPageQuestionSql(restaurantId, sql`i.id`)}` : sql`NULL::boolean`} AS open_page,
              i.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' AS paid_with,
              EXISTS (SELECT 1 FROM invoices c
                       WHERE c.restaurant_id = ${restaurantId}
@@ -176,7 +185,7 @@ export async function loadPaymentFacts(
         allocationNumber: r.allocation_number == null ? null : String(r.allocation_number),
         totalExclVat: r.total_excl_vat == null ? null : String(r.total_excl_vat),
         invoiceDate: dateOf(r.invoice_date),
-        openPage: r.open_page === true,
+        openPage: r.open_page == null ? null : r.open_page === true,
         paidWith: r.paid_with == null ? null : String(r.paid_with),
         carrierOk: r.carrier_ok === true,
       });
@@ -185,8 +194,8 @@ export async function loadPaymentFacts(
   return out;
 }
 
-/** The facts the pay run's hold inputs read beside the canonical state. */
-export type HoldFacts = Pick<PaymentFacts, 'invStatus' | 'reviewHeld' | 'question' | 'openPage' | 'paidWith' | 'carrierOk'>;
+/** The facts the pay run's hold inputs read beside the canonical state (the open page question read). */
+export type HoldFacts = Pick<PaymentFacts, 'invStatus' | 'reviewHeld' | 'question' | 'paidWith' | 'carrierOk'> & { openPage: boolean };
 
 /**
  * Pure: the invoice whose total the pay run counts this one in (G-09, "checked together"), or
