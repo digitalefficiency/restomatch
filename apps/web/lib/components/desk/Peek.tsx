@@ -109,7 +109,7 @@ export function Peek({
         )}
       >
         <header className="flex items-start gap-2 border-b border-line px-4 py-3">
-          <h2 id={titleId} className="min-w-0 flex-1 text-base font-bold text-ink">
+          <h2 id={titleId} className="min-w-0 flex-1 text-base font-semibold text-ink">
             {title}
           </h2>
           {fullHref ? (

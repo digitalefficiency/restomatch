@@ -70,7 +70,7 @@ function PercentCard({ compact }: { compact: boolean }) {
               <span className="font-semibold text-ink">{t('period.implausibleTitle')}</span> {t('period.implausibleBody')}
             </p>
           ) : (
-            <p className="mt-2 text-3xl font-bold tabular-nums text-ink" data-testid="food-cost-actual">
+            <p className="mt-2 text-[28px] font-semibold tabular-nums text-ink" data-testid="food-cost-actual">
               {pct(p.actualBp, locale)}
             </p>
           )}
@@ -191,7 +191,7 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
         {'purchaseFoodCost' in p && p.purchaseFoodCost ? (
           <div className="mt-3 border-t border-line pt-3" data-testid="purchase-food-cost">
             <p className="text-xs font-semibold text-muted">{t('period.purchaseFoodCost')}</p>
-            <p className="text-2xl font-bold tabular-nums text-ink">
+            <p className="text-2xl font-semibold tabular-nums text-ink">
               {p.purchaseFoodCost.bp != null ? pct(p.purchaseFoodCost.bp, locale) : <Money agorot={p.purchaseFoodCost.purchasesAgorot} context="tile" />}
             </p>
             <p className="text-xs text-muted">
@@ -244,7 +244,7 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
         </p>
       ) : null}
       <div className={p.implausible ? 'hidden' : 'mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1'}>
-        <span className="text-3xl font-bold tabular-nums text-ink" data-testid="food-cost-actual">
+        <span className="text-[28px] font-semibold tabular-nums text-ink" data-testid="food-cost-actual">
           {p.actualBp != null ? pct(p.actualBp, locale) : <Money agorot={p.actualAgorot} context="tile" />}
         </span>
         {p.actualBp != null ? (
@@ -347,7 +347,7 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <span className="font-semibold text-ink">{t('period.variance')}:</span>
-            <Money agorot={p.varianceAgorot} context="tile" className={p.varianceAlert ? 'font-bold text-ink' : 'text-ink'} />
+            <Money agorot={p.varianceAgorot} context="tile" className={p.varianceAlert ? 'font-semibold text-ink' : 'text-ink'} />
             {p.varianceBp != null ? <span className="text-muted">({pct(p.varianceBp, locale)})</span> : null}
             {p.varianceAlert ? <Badge tone="warning-solid">{t('period.varianceAlert')}</Badge> : null}
           </div>

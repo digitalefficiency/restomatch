@@ -166,12 +166,12 @@ export default async function LeakBreakdownPage({
             {viewMode && view.period !== 'this_month' ? t('breakdown.totalPeriod') : t('breakdown.total')} · {month}
           </p>
           {state === 'noData' ? (
-            <p className="mt-1 text-4xl font-extrabold tabular-nums text-subtle" aria-label={t('states.noData')}>
+            <p className="mt-1 text-4xl font-semibold tabular-nums text-subtle" aria-label={t('states.noData')}>
               —
             </p>
           ) : (
             <p
-              className="mt-1 text-4xl font-extrabold tabular-nums text-ink"
+              className="mt-1 text-4xl font-semibold tabular-nums text-ink"
               data-testid="breakdown-total"
               data-amount={hero.leakIls}
               title={ils(hero.leakIls)}
@@ -239,7 +239,7 @@ export default async function LeakBreakdownPage({
             list.length === 0 ? null : (
           <section key={group} className="space-y-4" aria-labelledby={`group-${group}`} data-testid={`breakdown-group-${group}`}
             data-amount={sumAgora(list.map((r) => r.leakIls))}>
-          <h2 id={`group-${group}`} className="text-base font-bold text-ink">
+          <h2 id={`group-${group}`} className="text-base font-semibold text-ink">
             {group === 'unpaid'
               ? t('breakdown.groupUnpaid', { amount: ils(sumAgora(list.map((r) => r.leakIls))) })
               : t('breakdown.groupPaid', { amount: ils(sumAgora(list.map((r) => r.leakIls))) })}
@@ -257,7 +257,7 @@ export default async function LeakBreakdownPage({
               <Card key={inv.invoiceId} as="article" elevated padding="none" className="overflow-hidden">
                 <header className="flex flex-col gap-2 border-b border-line p-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
-                    <h3 className="text-base font-bold text-ink">
+                    <h3 className="text-base font-semibold text-ink">
                       {supplier || '—'}
                       <span className="ms-2 text-sm font-normal text-muted">
                         {t('breakdown.invoice', { number: inv.invoiceNumber ?? t('breakdown.noNumber') })}
@@ -275,7 +275,7 @@ export default async function LeakBreakdownPage({
                   </div>
                   <div className="shrink-0 sm:text-end">
                     <p className="text-xs font-semibold text-subtle">{t('breakdown.leak')}</p>
-                    <p className="text-2xl font-extrabold tabular-nums text-ink" data-testid="breakdown-row" data-amount={inv.leakIls}>
+                    <p className="text-2xl font-semibold tabular-nums text-ink" data-testid="breakdown-row" data-amount={inv.leakIls}>
                       {ils(inv.leakIls)}
                     </p>
                     {capped ? <p className="text-xs text-muted">{t('breakdown.capped')}</p> : null}
@@ -377,7 +377,7 @@ export default async function LeakBreakdownPage({
             data-amount={rowsTotal}
           >
             <span className="font-semibold text-ink">{t('breakdown.rowsTotal', { count: formatNumber(leaking.length, locale) })}</span>
-            <span className="text-lg font-bold tabular-nums text-ink">{ils(rowsTotal)}</span>
+            <span className="text-xl font-semibold tabular-nums text-ink">{ils(rowsTotal)}</span>
             {notShownIls > 0.005 ? (
               <span className="w-full text-xs text-muted">
                 {t('breakdown.notShown', {

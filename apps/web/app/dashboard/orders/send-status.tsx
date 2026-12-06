@@ -99,7 +99,7 @@ export function SendStatusNote({
     return (
       <div data-testid="send-status" data-state={state} className={className}>
         <Icon className={cn('mx-auto h-10 w-10', warn ? 'text-warn' : 'text-primary')} aria-hidden="true" />
-        <p className="mt-3 text-lg font-semibold text-ink" role="status">
+        <p className="mt-3 text-base font-semibold text-ink" role="status">
           {line}
         </p>
         {warn ? <WarnHelp onCopy={copyOrderText} copying={copying} centered /> : null}

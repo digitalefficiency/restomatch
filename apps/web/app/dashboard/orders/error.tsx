@@ -19,7 +19,7 @@ export default function OrdersError({ error, reset }: { error: Error & { digest?
   return (
     <Card elevated padding="lg" className="mx-auto max-w-xl text-center" role="alert">
       <TriangleAlert className="mx-auto h-8 w-8 text-warn" aria-hidden="true" />
-      <h1 className="mt-3 text-lg font-bold text-ink">
+      <h1 className="mt-3 text-base font-semibold text-ink">
         {detail ? t('detail.loadErrorTitle') : t('list.loadErrorTitle')}
       </h1>
       <p className="mt-1 text-sm text-muted">{detail ? t('detail.loadErrorBody') : t('list.loadErrorBody')}</p>

@@ -63,7 +63,7 @@ export function ImportHistory({ supplierId }: { supplierId: string }) {
 
   return (
     <section aria-labelledby="import-history-title">
-      <h2 id="import-history-title" className="mb-3 flex items-center gap-2 text-base font-bold text-ink">
+      <h2 id="import-history-title" className="mb-3 flex items-center gap-2 text-base font-semibold text-ink">
         <History className="h-4 w-4 text-subtle" aria-hidden="true" /> {t('history.title')}
       </h2>
       {q.isLoading ? (

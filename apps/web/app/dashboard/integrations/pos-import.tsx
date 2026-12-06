@@ -90,7 +90,7 @@ export function PosImport() {
 
   return (
     <section aria-labelledby="int-pos-title">
-      <h2 id="int-pos-title" className="mb-1 flex items-center gap-2 text-lg font-bold text-ink">
+      <h2 id="int-pos-title" className="mb-1 flex items-center gap-2 text-base font-semibold text-ink">
         <ReceiptText className="h-5 w-5 text-primary" aria-hidden="true" /> {t('pos.title')}
       </h2>
       <p className="mb-3 text-sm text-muted">{t('pos.body')}</p>
@@ -170,7 +170,7 @@ export function PosImport() {
         ) : null}
       </Card>
 
-      <h3 className="mb-2 mt-5 text-sm font-bold text-ink">{t('pos.history')}</h3>
+      <h3 className="mb-2 mt-5 text-sm font-semibold text-ink">{t('pos.history')}</h3>
       {(imports.data ?? []).length === 0 ? (
         <p className="text-sm text-subtle">{t('pos.none')}</p>
       ) : (

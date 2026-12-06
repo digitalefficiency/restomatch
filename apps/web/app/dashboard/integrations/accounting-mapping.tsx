@@ -69,7 +69,7 @@ export function AccountingMapping({ canEdit }: { canEdit: boolean }) {
 
   return (
     <section id="accounting" aria-labelledby="int-acc-title" className="scroll-mt-24">
-      <h2 id="int-acc-title" className="mb-1 flex items-center gap-2 text-lg font-bold text-ink">
+      <h2 id="int-acc-title" className="mb-1 flex items-center gap-2 text-base font-semibold text-ink">
         <Settings2 className="h-5 w-5 text-primary" aria-hidden="true" /> {t('accounting.mapping.title')}
       </h2>
       <p className="mb-3 text-sm text-muted">{t('accounting.mapping.body')}</p>
@@ -120,7 +120,7 @@ export function AccountingMapping({ canEdit }: { canEdit: boolean }) {
               ))}
             </div>
 
-            <h3 className="mt-6 text-sm font-bold text-ink">{t('accounting.mapping.suppliersTitle')}</h3>
+            <h3 className="mt-6 text-sm font-semibold text-ink">{t('accounting.mapping.suppliersTitle')}</h3>
             <p className="mb-2 text-xs text-subtle">{t('accounting.mapping.suppliersBody')}</p>
             {q.data.suppliers.length === 0 ? (
               <p className="text-sm text-subtle">{t('accounting.mapping.noSuppliers')}</p>

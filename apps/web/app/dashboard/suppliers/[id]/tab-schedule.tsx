@@ -166,7 +166,7 @@ export function SupplierScheduleTab({
       {current.map((row, i) => (
         <Card key={row.key} elevated flow>
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-base font-bold text-ink">
+            <h3 className="text-base font-semibold text-ink">
               {current.length > 1 ? t('schedule.windowN', { n: i + 1 }) : t('schedule.window')}
             </h3>
             <button

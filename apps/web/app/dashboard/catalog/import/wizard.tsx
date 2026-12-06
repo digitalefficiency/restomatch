@@ -651,7 +651,7 @@ export function ImportWizard({
           ) : (
             <>
               <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden="true" />
-              <p className="mt-3 text-lg font-semibold text-ink" role="status">
+              <p className="mt-3 text-base font-semibold text-ink" role="status">
                 {t('import.doneTitle', { count: formatNumber(result.rowCount, locale) })}
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2 text-sm">
@@ -956,7 +956,7 @@ function ReviewStep({
   }, [items]);
   return (
     <Card elevated flow>
-      <h2 className="text-base font-bold text-ink">
+      <h2 className="text-base font-semibold text-ink">
         {t('import.review.title', { count: formatNumber(items.length, locale) })}
       </h2>
       <p className="mt-1 text-sm text-muted">{t('import.review.intro')}</p>

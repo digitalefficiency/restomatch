@@ -110,7 +110,7 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
           ) : (
             <span className="h-10 w-10" aria-hidden />
           )}
-          <h2 className="min-w-40 text-center text-lg font-bold text-ink" data-testid="close-month">
+          <h2 className="min-w-40 text-center text-base font-semibold text-ink" data-testid="close-month">
             {monthName}
           </h2>
           {hasNext ? (
@@ -146,14 +146,14 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
               <span
                 aria-hidden
                 className={cn(
-                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-bold tabular-nums',
+                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums',
                   st.state === 'todo' ? 'border-ink text-ink' : 'border-line text-muted',
                 )}
               >
                 {n(i + 1)}
               </span>
               <div className="min-w-0 flex-1 basis-56">
-                <p className="flex flex-wrap items-center gap-2 font-bold text-ink">
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
                   {t(`${copyKey}.title`)}
                   <StatusChip tone={tone.tone} emphasis={tone.emphasis} label={t(`close.state.${st.state}`)} />
                 </p>

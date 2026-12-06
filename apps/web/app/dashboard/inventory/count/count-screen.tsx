@@ -457,7 +457,7 @@ function CountForm({ draft, viewer, onDone }: { draft: Draft; viewer: CountViewe
             })}
           </Button>
         </div>
-        <h1 className="mt-1 text-xl font-bold text-ink">{t('title')}</h1>
+        <h1 className="mt-1 text-xl font-semibold text-ink">{t('title')}</h1>
         <div className="relative mt-2">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden="true" />
           <Input
@@ -907,10 +907,10 @@ function DoneSummary({ done }: { done: Done }) {
       <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/12 text-primary">
         <Check className="h-6 w-6" aria-hidden="true" />
       </span>
-      <h1 ref={headingRef} tabIndex={-1} className="mt-3 text-xl font-bold text-ink focus:outline-none" data-testid="count-done-title">
+      <h1 ref={headingRef} tabIndex={-1} className="mt-3 text-xl font-semibold text-ink focus:outline-none" data-testid="count-done-title">
         {t('count.doneTitle')}
       </h1>
-      <p className="mt-2 text-3xl font-bold text-ink" data-testid="count-done-value">
+      <p className="mt-2 text-[28px] font-semibold text-ink" data-testid="count-done-value">
         <Money agorot={done.foodValueAgorot} context="tile" />
       </p>
       <p className="mt-1 text-sm text-muted" data-testid="count-done-stock">

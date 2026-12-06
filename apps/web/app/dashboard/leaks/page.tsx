@@ -240,7 +240,7 @@ function CreepTile({ label, value, hint, title }: { label: string; value: React.
         <TrendingUp className="h-4 w-4 text-warn" aria-hidden="true" />
         {label}
       </dt>
-      <dd className="mt-1.5 text-2xl font-bold tabular-nums text-ink" title={title}>
+      <dd className="mt-1.5 text-2xl font-semibold tabular-nums text-ink" title={title}>
         {value}
       </dd>
       {hint ? <dd className="mt-1 text-xs text-muted">{hint}</dd> : null}

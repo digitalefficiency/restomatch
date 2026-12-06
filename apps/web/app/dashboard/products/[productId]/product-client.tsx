@@ -101,7 +101,7 @@ export function ProductEditor({
   return (
     <div className="space-y-6">
       <Card flow elevated padding="lg">
-        <h2 className="mb-4 text-base font-bold text-ink">{t('form.title')}</h2>
+        <h2 className="mb-4 text-base font-semibold text-ink">{t('form.title')}</h2>
         {!canEdit ? <p className="mb-4 text-xs text-subtle">{t('form.readOnly')}</p> : null}
         <form
           onSubmit={(e) => {
@@ -216,7 +216,7 @@ export function ProductEditor({
       </Card>
 
       <section aria-labelledby="pr-prices">
-        <h2 id="pr-prices" className="mb-3 text-base font-bold text-ink">
+        <h2 id="pr-prices" className="mb-3 text-base font-semibold text-ink">
           {t('prices.title')}
         </h2>
         <Card elevated padding="none" className="overflow-x-auto">
@@ -295,7 +295,7 @@ export function ProductEditor({
       </section>
 
       <section aria-labelledby="pr-history">
-        <h2 id="pr-history" className="mb-3 text-base font-bold text-ink">
+        <h2 id="pr-history" className="mb-3 text-base font-semibold text-ink">
           {t('history.title')}
         </h2>
         <Card elevated padding="none" className="overflow-x-auto">
