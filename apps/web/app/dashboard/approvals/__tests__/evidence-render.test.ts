@@ -10,6 +10,7 @@ import { EvidencePanel, blockText, type EvidencePanelProps } from '../evidence';
 import { DecisionBar, type DecisionBarProps, type DecisionBlockText } from '../decision-bar';
 import { NowProvider } from '../queue';
 import type { DeskController, GapDocument, PaperLine, QueueItem, QueueSummary } from '../desk-types';
+import { stripTags } from '@/test/stripTags';
 
 // HistoryDisclosure (history.tsx) keeps its own read: a quiet stand-in for the tRPC hook, nothing on the network.
 vi.mock('@/lib/trpc/client', () => ({
@@ -44,7 +45,7 @@ const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 /** The words a reader sees: tags out, entities decoded, bidi marks (FSI/PDI, LRM/RLM) out, no-break spaces as spaces. */
 const text = (html: string) =>
-  decode(html.replace(/<[^>]+>/g, ''))
+  decode(stripTags(html))
     .replace(/[⁦-⁩‎‏]/g, '')
     .replace(/ /g, ' ');
 const classOf = (html: string, marker: string) => decode(outer(html, marker).match(/^<[^>]*class="([^"]*)"/)?.[1] ?? '');
