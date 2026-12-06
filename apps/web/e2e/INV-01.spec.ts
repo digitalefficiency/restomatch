@@ -702,17 +702,21 @@ test('stepping from the list only: [ and ] walk the place, silent while typing a
   }
   const railOf = () => page.locator('#rm-app').getAttribute('data-rail');
   const railBefore = await railOf();
+  const titleBefore = (await page.getByTestId('cockpit-title').textContent()) ?? '';
   await page.locator('h1').click();
   await page.keyboard.press(key);
   await expect(page).not.toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
   await expect(page).toHaveURL(/from=register/);
-  // The step focuses the new invoice's title.
+  // The step focuses the new invoice's title (another invoice's: the old title held the focus before).
+  await expect(page.getByTestId('cockpit-title')).not.toHaveText(titleBefore);
   await expect(page.getByTestId('cockpit-title')).toBeFocused();
+  await expect(page.getByTestId('invoice-place')).toBeVisible();
   // The side menu's own "[" yields on this page (pull request 349, lib/hotkeys.ts `yieldsBracket`): one
   // press of "[" steps to the previous invoice and does not move the menu.
   if (key === 'BracketRight') {
     await page.keyboard.press('BracketLeft');
     await expect(page).toHaveURL(new RegExp(`/dashboard/invoices/${inv.id}\\?`));
+    await expect(page.getByTestId('cockpit-title')).toHaveText(titleBefore);
     await expect(page.getByTestId('cockpit-title')).toBeFocused();
   }
   expect(await railOf()).toBe(railBefore);
