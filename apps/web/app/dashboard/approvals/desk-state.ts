@@ -190,16 +190,36 @@ export function initDeskState(input: Pick<DeskControllerInput, 'initial' | 'init
 /**
  * The optimistic totals of one decided (−1) or restored (+1) row: list.tsx:197-214 with VAT_MISMATCH joining
  * DUPLICATE_INVOICE outside `claimableIls` (D32; the dup/VAT lines update on refreshSummary). Integer agorot inside;
- * nothing goes below 0.
+ * nothing goes below 0. INV-04: the row's routing in `byRouting` moves with it (its count, its unrouted count, its
+ * claim in the row's VAT basis); an entry is kept at 0, never dropped, so a rollback adds back exactly what the start
+ * took. `invoices` moves with the refresh after the decision settles, never here.
  */
 export function adjustSummary(
   s: QueueSummary,
-  d: Pick<QueueItem, 'type' | 'severity' | 'claimable' | 'claimAgorot'>,
+  d: Pick<QueueItem, 'type' | 'severity' | 'claimable' | 'claimAgorot'> &
+    Partial<Pick<QueueItem, 'routing' | 'waitingOn' | 'claimBasis'>>,
   sign: 1 | -1,
 ): QueueSummary {
   const claim = Number.isFinite(d.claimAgorot) ? Math.trunc(d.claimAgorot) : 0;
+  const byRouting =
+    d.routing == null
+      ? s.byRouting
+      : s.byRouting.map((e) =>
+          e.role !== d.routing
+            ? e
+            : {
+                ...e,
+                count: Math.max(0, e.count + sign),
+                unroutedCount: d.waitingOn === 'unrouted' ? Math.max(0, e.unroutedCount + sign) : e.unroutedCount,
+                openAgorot:
+                  d.claimable && d.claimBasis
+                    ? { ...e.openAgorot, [d.claimBasis]: Math.max(0, e.openAgorot[d.claimBasis] + sign * claim) }
+                    : e.openAgorot,
+              },
+        );
   return {
     ...s,
+    byRouting,
     count: Math.max(0, s.count + sign),
     blockers: Math.max(0, s.blockers + (d.severity === 'block' ? sign : 0)),
     toDecide: d.claimable ? { ...s.toDecide, count: Math.max(0, s.toDecide.count + sign) } : s.toDecide,
@@ -252,10 +272,11 @@ export function rowStateOf(s: DeskState, id: string): RowState | null {
   return 'open';
 }
 
-/** The queue column's rows (not hidden), server order. `roving` sits on exactly one open row: the current one if it
- *  is open, else the first open row (none when nothing is open). */
-export function rowsView(s: DeskState, currentId: string | null): QueueRowView[] {
-  const visible = s.items.filter((x) => !s.hidden.has(x.id));
+/** The queue column's rows (not hidden), in `order` (INV-04: the desk's order by who decides, `desk-groups.ts`;
+ *  default the server's). `roving` sits on exactly one open row: the current one if it is open, else the first open
+ *  row (none when nothing is open). */
+export function rowsView(s: DeskState, currentId: string | null, order: readonly QueueItem[] = s.items): QueueRowView[] {
+  const visible = order.filter((x) => !s.hidden.has(x.id));
   const rovingId =
     currentId != null && openId(s, currentId) && visible.some((x) => x.id === currentId)
       ? currentId
@@ -275,13 +296,14 @@ export function rowsView(s: DeskState, currentId: string | null): QueueRowView[]
   });
 }
 
-/** `?sel=` → the current row: `sel` if it is open or decided elsewhere, else the first live row. Never writes the URL. */
-export function resolveCurrent(s: DeskState, sel: string | null): QueueItem | null {
+/** `?sel=` → the current row: `sel` if it is open or decided elsewhere, else the first live row in `order` (INV-04:
+ *  the desk's order, where it may be a row the viewer only reads; default the server's). Never writes the URL. */
+export function resolveCurrent(s: DeskState, sel: string | null, order: readonly QueueItem[] = s.items): QueueItem | null {
   if (sel != null && !s.hidden.has(sel) && !s.done.has(sel)) {
     const row = rowOf(s, sel);
     if (row) return row;
   }
-  return liveRows(s)[0] ?? null;
+  return order.find((x) => openId(s, x.id)) ?? null;
 }
 
 /** After deciding `id`: the first open row after it in server order, wrapping to the first open row before it
@@ -297,26 +319,37 @@ export function nextOpenAfter(s: DeskState, id: string, excluding?: ReadonlySet<
 
 /** J/K and prev/next: the nearest open row in that direction, done and elsewhere rows skipped, no wrap. From no row
  *  (or an unknown one): the first open row for +1, the last for −1. */
-export function stepOpen(s: DeskState, fromId: string | null, delta: 1 | -1): string | null {
-  const at = fromId == null ? -1 : s.items.findIndex((x) => x.id === fromId);
+export function stepOpen(
+  s: DeskState,
+  fromId: string | null,
+  delta: 1 | -1,
+  order: readonly QueueItem[] = s.items,
+): string | null {
+  const at = fromId == null ? -1 : order.findIndex((x) => x.id === fromId);
   if (at < 0) {
-    const live = liveRows(s);
+    const live = order.filter((x) => openId(s, x.id));
     return (delta > 0 ? live[0] : live[live.length - 1])?.id ?? null;
   }
-  for (let i = at + delta; i >= 0 && i < s.items.length; i += delta) {
-    const x = s.items[i]!;
+  for (let i = at + delta; i >= 0 && i < order.length; i += delta) {
+    const x = order[i]!;
     if (openId(s, x.id)) return x.id;
   }
   return null;
 }
 
-/** "3 מתוך 12": 1-based in the live rows; total = max(summary.count, live.length). Null when current is not open. */
-export function positionOf(s: DeskState, currentId: string | null): { index: number; total: number } | null {
+/** "3 מתוך 12": 1-based in the live rows of `order`; total = max(`total`, live.length), `total` defaulting to
+ *  summary.count (INV-04: the server's count over every routing). Null when current is not open. */
+export function positionOf(
+  s: DeskState,
+  currentId: string | null,
+  order: readonly QueueItem[] = s.items,
+  total: number = s.summary.count,
+): { index: number; total: number } | null {
   if (currentId == null) return null;
-  const live = liveRows(s);
+  const live = order.filter((x) => openId(s, x.id));
   const i = live.findIndex((x) => x.id === currentId);
   if (i < 0) return null;
-  return { index: i + 1, total: Math.max(s.summary.count, live.length) };
+  return { index: i + 1, total: Math.max(total, live.length) };
 }
 
 /** One replay id per attempt on the same selection (list.tsx:396-429): the same sorted ids keep the id, others get
