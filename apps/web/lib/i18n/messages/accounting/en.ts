@@ -82,5 +82,6 @@ export const en: Shape<typeof he> = {
       notInUniform: 'Missing from the uniform file',
     },
     missingBusinessId: '{count} from suppliers with no business ID',
+    shortTotal: '{count} at a total accepted as short of its pages',
   },
 };

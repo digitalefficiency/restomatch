@@ -443,6 +443,8 @@ export {
 } from './lib/claims';
 export type { PayRunInvoice, PayRunResult, PayRunStatus, PayRunSupplier, PayRunClaim, PayRunPaymentMethod } from './routers/payRun';
 export { SKIPPED_NO_PROVIDER, providerConfigured, supplierMessageState, type SupplierMessageState } from './notifications/delivery';
+export { settleDocumentPages, windowCloseGate, WINDOW_MAX_ATTEMPTS, multiPageEnabled, signObjectRef, toObjectRef, REMATCH_PENDING_KEY, resolvePageFlag } from './documents';
+export { pageOnHoldSql, PARTIAL_PAGE_REASONS, GROUP_TOTAL_TOLERANCE_ILS, GROUP_LINES_SHORT_TOLERANCE_ILS } from './documents/holds';
 export * from './briefs';
 // W3-09 / AU-11 order autopilot (worker: prepared drafts + failed-send rescue at 09:00).
 export * from './orders/autopilot';

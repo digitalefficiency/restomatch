@@ -83,5 +83,6 @@ export const he = {
       notInUniform: 'חסרות בקובץ האחיד',
     },
     missingBusinessId: '{count} מספקים בלי ח״פ',
+    shortTotal: '{count} בסכום שאושר כנמוך משורות העמודים',
   },
 };
