@@ -23,7 +23,7 @@ import { Template } from '../rich-message';
 import { EscalateSheet } from '../sheets';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from '../undo-window';
 import type { GapDecision, GapDecisionView, GapMessage } from './view';
-import { blockText, type DecisionBlockText, type DecisionHostKind } from './words';
+import { blockText, readOnlySentence, type DecisionBlockText, type DecisionHostKind } from './words';
 
 export type { DecisionBlockText };
 
@@ -35,7 +35,7 @@ export type { DecisionBlockText };
  */
 export type GapLayout = DeskMode | 'card' | 'dock';
 
-export type GapVariant = 'claim' | 'duplicate' | 'review' | 'link' | 'conflict' | 'blocked';
+export type GapVariant = 'claim' | 'duplicate' | 'review' | 'link' | 'conflict' | 'blocked' | 'readOnly';
 
 const PAIR: Record<GapLayout, string> = {
   desk: 'flex flex-wrap gap-2.5 max-xl:w-full max-xl:flex-col max-xl:gap-2',
@@ -72,9 +72,14 @@ function howOfToast(e: unknown): How {
   return typeof detail === 'number' && detail > 0 ? 'pointer' : 'keyboard';
 }
 
-/** Which buttons the gap shows: decided elsewhere → the conflict note; a page question → the block; else its kind. */
-export function variantOf(d: Pick<GapDecisionView, 'state' | 'barKind'>, blocked: DecisionBlockText | null): GapVariant {
+/** Which buttons the gap shows: decided elsewhere → the conflict note; a gap the viewer may not decide → its sentence
+ *  (INV-04 slice 3); a page question → the block; else its kind. */
+export function variantOf(
+  d: Pick<GapDecisionView, 'state' | 'barKind' | 'canAct'>,
+  blocked: DecisionBlockText | null,
+): GapVariant {
   if (d.state === 'elsewhere') return 'conflict';
+  if (!d.canAct) return 'readOnly';
   if (blocked) return 'blocked';
   return d.barKind === 'claimPay' ? 'claim' : d.barKind;
 }
@@ -103,14 +108,40 @@ export interface GapActionsProps {
    *  sentence with no "הסתירו" (the host reads the server again), and a gap that waits for its order link draws no
    *  button (the host keeps its own way to the desk). */
   host?: DecisionHostKind;
+  /** A gap the viewer may not decide: its sentence in full (default), or short (a whole-screen dialog's foot). */
+  readOnlyForm?: 'full' | 'short';
+}
+
+/** A #190 page question in place of claim + pay: its badge, its sentence and the link to decide the page (DS3-04). */
+function PageQuestionNote({
+  blocked,
+  layout,
+  primary,
+}: {
+  blocked: DecisionBlockText;
+  layout: GapLayout;
+  primary: 'primary' | 'secondary';
+}) {
+  return (
+    <div role="note" data-testid="dq-page-question" className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="min-w-0 flex-1">
+        <p className="text-body-sm font-medium text-fg">{blocked.title}</p>
+        <p className="text-body-sm text-fg-secondary">{blocked.body}</p>
+      </div>
+      <LinkButton variant={primary} size="lg" href={blocked.href} data-desk-primary="" className={BTN[layout]}>
+        {blocked.cta}
+      </LinkButton>
+    </div>
+  );
 }
 
 /**
  * The gap's buttons (DS3-04 §4.5): the variant's pair, then the quiet "העבירו לבעלים" where it is offered. Decided
  * elsewhere: the role's sentence and "הסתירו". A page question (#190): its note and the link in place of claim + pay;
  * the pass-on stays (the server refuses every decision but a pass-on while a page question is open, P13). A gap the
- * viewer may not decide draws no button (its sentence joins in slice 3). A double click is one decision: the second
- * click event (detail 2) is ignored.
+ * viewer may not decide (INV-04 slice 3, SPEC §2.7): the sentence "ההחלטה אצל {the role}, ואין צורך בפעולה מצדכם." in
+ * place of every button, no pass-on; under a page question its note too (the "kept" form: the page is decided in the
+ * inbox, whoever decides the gap). A double click is one decision: the second click event (detail 2) is ignored.
  */
 export function GapActions({
   d,
@@ -121,12 +152,25 @@ export function GapActions({
   claimDescribedBy,
   parts = 'both',
   host = 'queue',
+  readOnlyForm = 'full',
 }: GapActionsProps) {
   const t = useT(approvals);
+  const locale = useLocale();
   if (d.state == null || d.state === 'done') return null;
   const blocked = given === undefined ? blockText(d.blocked, t) : given;
   const variant = variantOf(d, blocked);
-  if (variant !== 'conflict' && !d.canAct) return null;
+  if (variant === 'readOnly') {
+    // The pass-on part alone (a host that docks the pair) has nothing to draw: the sentence is the pair's place.
+    if (parts === 'escalate') return null;
+    return (
+      <>
+        {blocked ? <PageQuestionNote blocked={blocked} layout={layout} primary={primary} /> : null}
+        <p data-testid="gap-readonly" className="w-full text-body-sm text-fg-secondary">
+          {readOnlySentence(d.row, readOnlyForm, locale)}
+        </p>
+      </>
+    );
+  }
   if (variant === 'link' && host === 'screen') return null;
   const g = d.row;
   const kbd = (key: string) => (singleKeys ? key : undefined);
@@ -227,17 +271,7 @@ export function GapActions({
       </div>
     );
   } else if (variant === 'blocked' && blocked) {
-    pair = (
-      <div role="note" data-testid="dq-page-question" className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-body-sm font-medium text-fg">{blocked.title}</p>
-          <p className="text-body-sm text-fg-secondary">{blocked.body}</p>
-        </div>
-        <LinkButton variant={primary} size="lg" href={blocked.href} data-desk-primary="" className={BTN[layout]}>
-          {blocked.cta}
-        </LinkButton>
-      </div>
-    );
+    pair = <PageQuestionNote blocked={blocked} layout={layout} primary={primary} />;
   } else if (variant === 'conflict') {
     pair = (
       <>

@@ -210,3 +210,34 @@ describe('DecisionBar, byte for byte with DS3-04 (golden)', () => {
     }
   });
 });
+
+// INV-04 slice 3 · a gap the viewer may not decide (the desk lists every open gap): the read-only form, recorded from
+// this package's bar (no DS3-04 counterpart: DS3-04's desk listed only the viewer's own gaps). The 292 cases above
+// stay as they are: every row there is one its viewer may decide.
+describe('DecisionBar, read-only (golden, INV-04)', () => {
+  it('read-only × layout × width × key caps × role, and under a page question', () => {
+    const RO: Record<string, QueueItem> = {
+      ownerGap: row({ requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false }),
+      managerGap: row({ requiredRole: 'manager', waitingOn: 'manager', routing: 'manager', canAct: false }),
+      duplicateGap: row({ type: 'DUPLICATE_INVOICE', requiredRole: 'bookkeeper', waitingOn: 'bookkeeper', routing: 'bookkeeper', canAct: false }),
+    };
+    for (const [name, r] of Object.entries(RO)) {
+      for (const mode of ['desk', 'single'] as const) {
+        for (const wide of [true, false]) {
+          for (const singleKeys of [true, false]) {
+            for (const viewerRole of ['manager', 'bookkeeper']) {
+              expect(digest(bar(ctl(r, { mode }), { mode, wide, singleKeys, viewerRole }))).toMatchSnapshot(
+                `read-only ${name} · ${mode} · ${wide ? 'wide' : 'narrow'} · keys ${singleKeys ? 'on' : 'off'} · ${viewerRole}`,
+              );
+            }
+          }
+        }
+      }
+      for (const mode of ['desk', 'single'] as const) {
+        expect(digest(bar(ctl(r, { mode }), { mode, wide: true, blocked: BLOCK, viewerRole: 'manager' }))).toMatchSnapshot(
+          `read-only ${name} blocked · ${mode}`,
+        );
+      }
+    }
+  });
+});

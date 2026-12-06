@@ -238,6 +238,8 @@ export const he = {
     },
     group: {
       more: '{count, plural, =1 {עוד פער אחד בחשבונית} other {עוד # פערים בחשבונית}}',
+      emptyManager: 'פערים שמגיעים {role} יופיעו כאן.',
+      emptyBookkeeper: 'חשבונית שנראית כפולה תגיע לכאן.',
     },
     docs: {
       paperTitle: 'השורה בחשבונית',

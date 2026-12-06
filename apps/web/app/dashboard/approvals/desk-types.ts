@@ -142,6 +142,9 @@ export interface DeskController {
   /** Enter / O on a row cell: emits { to:'heading' } (→ the fallback chain), selecting that row first when it is open
    *  and not current. Optional for plain-object controllers; useDesk always sets it. */
   focusHeading?(id?: string): void;
+  /** INV-04 slice 3: a decision key on a gap the viewer may not decide says its sentence (the announcer) and nudges
+   *  it. Optional for plain-object controllers; useDesk always sets it. */
+  refuse?(): void;
   consumeFocus(): void;
 }
 /** `wide` = useMediaQuery('(min-width: 1280px)', true), computed once in list.tsx: the controller clears the bulk

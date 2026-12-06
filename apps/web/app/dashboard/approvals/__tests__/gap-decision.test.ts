@@ -289,6 +289,32 @@ describe('guards: one press is one decision', () => {
     expect(store.getState().escalateFor?.id).toBe(held.id);
   });
 
+  it('INV-04: a gap the viewer may not decide (canAct false) sends nothing: claim, the question, the pass-on, runDecision', () => {
+    // The desk lists every open gap (scope 'all'): the manager reads the owner's gap and may decide none of it.
+    const notMine = row({ canAct: false, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner' });
+    const store = createGapStore();
+    const { deps, transport } = gapDeps(store, 'manager');
+    const v = view(store, notMine.id);
+    store.put(notMine);
+    const d = gapIntentsFor(deps, v.ref, notMine);
+    d.claim('pointer', 'bar');
+    d.openReasons('pointer', 'bar');
+    expect(store.getState().asking).toBeNull();
+    d.requestEscalate('bar');
+    expect(store.getState().escalateFor).toBeNull();
+    expect(transport.calls).toHaveLength(0);
+    expect(v.cb.onSent).not.toHaveBeenCalled();
+    // The runner refuses it too, with the row held as open.
+    const held = createDecisionStore(initDeskState({ initial: [notMine], initialSummary: NO_QUEUE_SUMMARY }));
+    const ok = runDecision(
+      { store: held, transport, t: he, locale: 'he', viewerRole: 'manager' },
+      { row: notMine, action: { procedure: 'approve' }, doneLabel: 'x', amountKind: 'claim', how: 'pointer', origin: 'bar' },
+    );
+    expect(ok).toBe(false);
+    expect(transport.calls).toHaveLength(0);
+    expect(held.getState().done.size).toBe(0);
+  });
+
   it('runDecision refuses a row the store does not hold as open', () => {
     const store = createDecisionStore(initDeskState({ initial: [], initialSummary: NO_QUEUE_SUMMARY }));
     const transport = recordingTransport();

@@ -27,8 +27,9 @@
  * which stays decided against a stale copy of the page (store.ts). Nothing here reads or writes the host's page: not
  * its address, not a queue's paging, not `queueSummary`.
  *
- * Slice 1 exports the working parts; the read-only sentence for a gap the viewer may not decide joins in slice 3
- * (until then `GapActions` draws nothing for it).
+ * A gap the viewer may not decide (`canAct` false: the desk lists the other roles' gaps too) draws the read-only
+ * sentence in place of its buttons (`GapActions`, variant 'readOnly'; `readOnlyForm` 'short' for a dialog's foot) and
+ * sends no request (slice 3).
  */
 
 // The decision of one gap, and the message (undo, pass-on sheet) of a host with no queue.
@@ -67,7 +68,7 @@ export { decidableInOrder, nextToDecide } from './next-gap';
 export type { NextGapRow, NextGapOptions } from './next-gap';
 
 // The words.
-export { undoneLine, refusalText, blockText } from './words';
+export { undoneLine, refusalText, blockText, readOnlySentence } from './words';
 export type { DecisionHostKind } from './words';
 
 // The store, the runner and the intents (a host of its own, and tests).

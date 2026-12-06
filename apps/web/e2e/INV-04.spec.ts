@@ -234,6 +234,31 @@ async function queueSummaryOf(page: Page, invoiceIds: string[]) {
   return ((await res.json()) as { result: { data: { json: { byRouting: Entry[] } } } }).result.data.json;
 }
 
+interface Call {
+  path: string;
+  input: unknown;
+}
+/** Every tRPC POST (`/api/trpc/<a,b>?batch=1`, superjson `{"0":{"json":…}}`) as `{path, input}`, in order (DS3-04). */
+function recordTrpc(page: Page): Call[] {
+  const calls: Call[] = [];
+  page.on('request', (req) => {
+    if (req.method() !== 'POST') return;
+    const url = new URL(req.url());
+    if (!url.pathname.startsWith('/api/trpc/')) return;
+    const paths = decodeURIComponent(url.pathname.slice('/api/trpc/'.length)).split(',');
+    let body: Record<string, { json?: unknown }> = {};
+    try {
+      body = JSON.parse(req.postData() ?? '{}') as typeof body;
+    } catch {
+      /* not a JSON batch */
+    }
+    paths.forEach((path, i) => calls.push({ path, input: body[String(i)]?.json }));
+  });
+  return calls;
+}
+const DECISIONS = ['approve', 'reject', 'escalate', 'decideMany', 'reopen', 'reopenMany'].map((p) => `approvals.${p}`);
+/** The decision calls among the recorded ones. */
+const decisions = (calls: Call[]) => calls.filter((c) => DECISIONS.includes(c.path));
 const DECISION_RE = /\/api\/trpc\/[^?]*approvals\.(approve|reject|escalate|decideMany|reopen|reopenMany)\b/;
 /** Do it and wait for the decision's response. */
 async function sent(page: Page, act: () => Promise<unknown>) {
@@ -390,5 +415,77 @@ test.describe('A12 · opened on one invoice', () => {
       expect(width).toBeLessThanOrEqual(PHONE.width);
       expect(await axeSerious(page)).toEqual([]);
     });
+  });
+});
+
+/* ───────────── A3 · a gap the viewer may not decide: its sentence, and keys that say why (slice 3) ───────────── */
+
+/** The read-only sentence for a gap with `role` (INV-00's words, gapHe.notYours.full). */
+const notYours = (role: Role) => gapHe.notYours.full.replace('{role}', gapHe.role[role].the);
+
+test.describe('A3 · a gap the viewer may not decide', () => {
+  for (const [viewer, key] of [
+    ['manager', 'AO'],
+    ['bookkeeper', 'AO'],
+    ['bookkeeper', 'AM'],
+  ] as const) {
+    test(`${viewer} on ${key}: the sentence in place of the buttons; 1, 2, 3 say it and send nothing`, async ({ browser }) => {
+      const { ctx, page } = await pageAs(browser, viewer);
+      try {
+        const calls = recordTrpc(page);
+        await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap[key]}`);
+        await expect(ev(page)).toHaveAttribute('data-id', fx.gap[key]);
+        const bar = page.getByTestId('decision-bar');
+        await expect(bar).toHaveAttribute('data-variant', 'readOnly');
+        await expect(bar.getByTestId('gap-readonly')).toHaveText(notYours(ROUTED[key]));
+        await expect(bar.locator('[data-testid^="decide-"]')).toHaveCount(0);
+        await expect(page.getByTestId('desk-next-line')).toHaveCount(0);
+        // The group the gap sits in says "לקריאה בלבד" (the viewer may decide nothing routed there).
+        await expect(page.getByTestId(`desk-group-${ROUTED[key]}`).getByTestId('desk-group-note')).toHaveText(gapHe.note.readOnly);
+        // 1, 2 and 3 on the gap's row: the announcer says the sentence; no decision is sent.
+        const cell = page.locator(`[data-row-id="${fx.gap[key]}"]`);
+        await cell.focus();
+        for (const k of ['Digit1', 'Digit2', 'Digit3']) {
+          await page.keyboard.press(k);
+          await expect(page.getByTestId('approvals-announcer')).toHaveText(notYours(ROUTED[key]));
+        }
+        await page.waitForTimeout(500);
+        expect(decisions(calls)).toEqual([]);
+        await expect(cell).toBeFocused(); // nothing moved
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+
+  test('bookkeeper on A-K (a duplicate routed to bookkeeping): the duplicate\'s buttons and the pass-on', async ({ browser }) => {
+    const { ctx, page } = await pageAs(browser, 'bookkeeper');
+    try {
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AK}`);
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AK);
+      const bar = page.getByTestId('decision-bar');
+      await expect(bar).toHaveAttribute('data-variant', 'duplicate');
+      await expect(bar.getByTestId('decide-approve')).toBeVisible();
+      await expect(bar.getByTestId('decide-reject')).toBeVisible();
+      await expect(bar.getByTestId('decide-escalate')).toBeVisible();
+      await expect(bar.getByTestId('gap-readonly')).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('an empty own group says what will arrive there (manager at ?invoice=F: nothing is the manager\'s)', async ({ browser }) => {
+    const { ctx, page } = await pageAs(browser, 'manager');
+    try {
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.F}`);
+      const own = page.getByTestId('desk-group-manager');
+      await expect(own).toHaveAttribute('data-count', '0');
+      await expect(own.getByTestId('desk-group-empty')).toHaveText(
+        apHe.desk.group.emptyManager.replace('{role}', gapHe.role.manager.to),
+      );
+      await expect(own.locator('[role="grid"]')).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
   });
 });

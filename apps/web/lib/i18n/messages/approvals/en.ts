@@ -235,6 +235,8 @@ export const en: Shape<typeof he> = {
     },
     group: {
       more: '{count, plural, =1 {1 more gap on this invoice} other {# more gaps on this invoice}}',
+      emptyManager: 'Gaps sent {role} will show up here.',
+      emptyBookkeeper: 'An invoice that looks like a duplicate will show up here.',
     },
     docs: {
       paperTitle: 'The invoice line',

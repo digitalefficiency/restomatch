@@ -695,6 +695,49 @@ describe('the decision bar variants', () => {
     expect(byTestId(html, 'decide-escalate')).toBe(''); // the owner never escalates
   });
 
+  it('INV-04 slice 3, read-only: the sentence in place of every button, no pass-on, no hint (SPEC §2.7)', () => {
+    // The manager reads the owner's gap (the desk lists every open gap): canAct false.
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false });
+    const html = bar(ctl(ownerGap), { viewerRole: 'manager' });
+    expect(byTestId(html, 'decision-bar')).toContain('data-variant="readOnly"');
+    expect(text(byTestId(html, 'gap-readonly'))).toBe('ההחלטה אצל הבעלים, ואין צורך בפעולה מצדכם.');
+    expect(html).not.toMatch(/data-testid="decide-/);
+    expect(primaries(html)).toHaveLength(0);
+    expect(byTestId(html, 'desk-next-line')).toBe('');
+    // The bookkeeper on the manager's gap: the role it is with.
+    const managerGap = row({ ...BASE, requiredRole: 'manager', waitingOn: 'manager', routing: 'manager', canAct: false });
+    expect(text(byTestId(bar(ctl(managerGap), { viewerRole: 'bookkeeper' }), 'gap-readonly'))).toBe(
+      'ההחלטה אצל הניהול, ואין צורך בפעולה מצדכם.',
+    );
+    // A gap with no routed role reads as the manager's (INV-00's routing).
+    const unrouted = row({ ...BASE, requiredRole: null, waitingOn: 'unrouted', routing: 'manager', canAct: false });
+    expect(text(byTestId(bar(ctl(unrouted), { viewerRole: 'bookkeeper' }), 'gap-readonly'))).toBe(
+      'ההחלטה אצל הניהול, ואין צורך בפעולה מצדכם.',
+    );
+  });
+
+  it('INV-04 slice 3, read-only under a page question: the page\'s note and the sentence, never a decision button', () => {
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false, pageQuestion: true });
+    const block = { title: 'עמוד פתוח', body: 'גוף', cta: 'להחלטה על העמוד', href: '/dashboard/inbox/compare?invoice=inv-1' };
+    const html = bar(ctl(ownerGap), { viewerRole: 'manager', blocked: block });
+    expect(byTestId(html, 'decision-bar')).toContain('data-variant="readOnly"');
+    expect(byTestId(html, 'dq-page-question')).toContain('להחלטה על העמוד');
+    expect(text(byTestId(html, 'gap-readonly'))).toBe('ההחלטה אצל הבעלים, ואין צורך בפעולה מצדכם.');
+    expect(html).not.toMatch(/data-testid="decide-/);
+  });
+
+  it('INV-04 slice 3, read-only: the reasons question never opens over it; a decided-elsewhere gap keeps the conflict note', () => {
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: false });
+    const asking = bar(ctl(ownerGap, { asking: { id: ownerGap.id, origin: 'bar' } }), { viewerRole: 'manager' });
+    expect(byTestId(asking, 'waive-reasons')).toBe('');
+    expect(text(byTestId(asking, 'gap-readonly'))).toContain('ההחלטה אצל הבעלים');
+    const away = bar(ctl(ownerGap, { currentState: 'elsewhere', elsewhereText: 'כבר הוחלט ע״י בעלים · נוסף לבקשת הזיכוי' }), {
+      viewerRole: 'manager',
+    });
+    expect(byTestId(away, 'decision-bar')).toContain('data-variant="conflict"');
+    expect(byTestId(away, 'gap-readonly')).toBe('');
+  });
+
   it('duplicate: hold the copy (no amount) · pay, it is not a duplicate', () => {
     const html = bar(ctl(ROWS.DUPLICATE_INVOICE));
     expect(byTestId(html, 'decision-bar')).toContain('data-variant="duplicate"');

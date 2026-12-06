@@ -583,3 +583,111 @@ exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (th
 exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > undo, no gap · single · narrow 1`] = `"5616e09cea869daa4ab661ad6232714b3325342888703057cd0b949b66182d6d · 1267"`;
 
 exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > undo, no gap · single · wide 1`] = `"5616e09cea869daa4ab661ad6232714b3325342888703057cd0b949b66182d6d · 1267"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap blocked · desk 1`] = `"b39c5e9ad242e77c87f1b61ea9b7985afff4a0eb3566cfd873288d6d914e1e87 · 1702"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap blocked · single 1`] = `"2ec99c289b606278974f5d03bf0a071339a974bdc16355e5d1d6e90ce179a475 · 1352"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · desk · narrow · keys off · bookkeeper 1`] = `"48c25b76302a91477353a625940442c46a4c60fde2eccf05bac606dda2300f76 · 833"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · desk · narrow · keys off · manager 1`] = `"48c25b76302a91477353a625940442c46a4c60fde2eccf05bac606dda2300f76 · 833"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · desk · narrow · keys on · bookkeeper 1`] = `"48c25b76302a91477353a625940442c46a4c60fde2eccf05bac606dda2300f76 · 833"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · desk · narrow · keys on · manager 1`] = `"48c25b76302a91477353a625940442c46a4c60fde2eccf05bac606dda2300f76 · 833"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · desk · wide · keys off · bookkeeper 1`] = `"48c25b76302a91477353a625940442c46a4c60fde2eccf05bac606dda2300f76 · 833"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · desk · wide · keys off · manager 1`] = `"48c25b76302a91477353a625940442c46a4c60fde2eccf05bac606dda2300f76 · 833"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · desk · wide · keys on · bookkeeper 1`] = `"48c25b76302a91477353a625940442c46a4c60fde2eccf05bac606dda2300f76 · 833"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · desk · wide · keys on · manager 1`] = `"48c25b76302a91477353a625940442c46a4c60fde2eccf05bac606dda2300f76 · 833"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · single · narrow · keys off · bookkeeper 1`] = `"72f53b7e27780c32b815f1dd66a753a845505c618fd5363211477f3d09b49512 · 552"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · single · narrow · keys off · manager 1`] = `"72f53b7e27780c32b815f1dd66a753a845505c618fd5363211477f3d09b49512 · 552"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · single · narrow · keys on · bookkeeper 1`] = `"72f53b7e27780c32b815f1dd66a753a845505c618fd5363211477f3d09b49512 · 552"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · single · narrow · keys on · manager 1`] = `"72f53b7e27780c32b815f1dd66a753a845505c618fd5363211477f3d09b49512 · 552"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · single · wide · keys off · bookkeeper 1`] = `"72f53b7e27780c32b815f1dd66a753a845505c618fd5363211477f3d09b49512 · 552"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · single · wide · keys off · manager 1`] = `"72f53b7e27780c32b815f1dd66a753a845505c618fd5363211477f3d09b49512 · 552"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · single · wide · keys on · bookkeeper 1`] = `"72f53b7e27780c32b815f1dd66a753a845505c618fd5363211477f3d09b49512 · 552"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only duplicateGap · single · wide · keys on · manager 1`] = `"72f53b7e27780c32b815f1dd66a753a845505c618fd5363211477f3d09b49512 · 552"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap blocked · desk 1`] = `"299e532eb39f364966d3cd84891f5d0e1ea4bfde18d2b065786f04d30d3fe4d2 · 1694"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap blocked · single 1`] = `"3c5670a3a5b24661fe6b03080517cd5290267048d671716578bc80e6f8a1805d · 1344"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · desk · narrow · keys off · bookkeeper 1`] = `"33eb6729aea8d8294c3eba82db674d6eb5d036c3678a25be202265b10d9a526e · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · desk · narrow · keys off · manager 1`] = `"33eb6729aea8d8294c3eba82db674d6eb5d036c3678a25be202265b10d9a526e · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · desk · narrow · keys on · bookkeeper 1`] = `"33eb6729aea8d8294c3eba82db674d6eb5d036c3678a25be202265b10d9a526e · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · desk · narrow · keys on · manager 1`] = `"33eb6729aea8d8294c3eba82db674d6eb5d036c3678a25be202265b10d9a526e · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · desk · wide · keys off · bookkeeper 1`] = `"33eb6729aea8d8294c3eba82db674d6eb5d036c3678a25be202265b10d9a526e · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · desk · wide · keys off · manager 1`] = `"33eb6729aea8d8294c3eba82db674d6eb5d036c3678a25be202265b10d9a526e · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · desk · wide · keys on · bookkeeper 1`] = `"33eb6729aea8d8294c3eba82db674d6eb5d036c3678a25be202265b10d9a526e · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · desk · wide · keys on · manager 1`] = `"33eb6729aea8d8294c3eba82db674d6eb5d036c3678a25be202265b10d9a526e · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · single · narrow · keys off · bookkeeper 1`] = `"365791364c57d5ea4cc9b5352a47cd21c27e7fc0f2ddad4dbde57a25f9adcb37 · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · single · narrow · keys off · manager 1`] = `"365791364c57d5ea4cc9b5352a47cd21c27e7fc0f2ddad4dbde57a25f9adcb37 · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · single · narrow · keys on · bookkeeper 1`] = `"365791364c57d5ea4cc9b5352a47cd21c27e7fc0f2ddad4dbde57a25f9adcb37 · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · single · narrow · keys on · manager 1`] = `"365791364c57d5ea4cc9b5352a47cd21c27e7fc0f2ddad4dbde57a25f9adcb37 · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · single · wide · keys off · bookkeeper 1`] = `"365791364c57d5ea4cc9b5352a47cd21c27e7fc0f2ddad4dbde57a25f9adcb37 · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · single · wide · keys off · manager 1`] = `"365791364c57d5ea4cc9b5352a47cd21c27e7fc0f2ddad4dbde57a25f9adcb37 · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · single · wide · keys on · bookkeeper 1`] = `"365791364c57d5ea4cc9b5352a47cd21c27e7fc0f2ddad4dbde57a25f9adcb37 · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only managerGap · single · wide · keys on · manager 1`] = `"365791364c57d5ea4cc9b5352a47cd21c27e7fc0f2ddad4dbde57a25f9adcb37 · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap blocked · desk 1`] = `"5a1150433818d110008db4f7349bca2a28ad431cfd8a886d06782605bc606d17 · 1694"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap blocked · single 1`] = `"18f7c9ede4a250e917029b6841b8c8e8de06169802de3a1edd88fc50f0667365 · 1344"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · desk · narrow · keys off · bookkeeper 1`] = `"82625b11abbb74581f4639fcb3afd957ec5c80a46422cc287f072a8925877649 · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · desk · narrow · keys off · manager 1`] = `"82625b11abbb74581f4639fcb3afd957ec5c80a46422cc287f072a8925877649 · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · desk · narrow · keys on · bookkeeper 1`] = `"82625b11abbb74581f4639fcb3afd957ec5c80a46422cc287f072a8925877649 · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · desk · narrow · keys on · manager 1`] = `"82625b11abbb74581f4639fcb3afd957ec5c80a46422cc287f072a8925877649 · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · desk · wide · keys off · bookkeeper 1`] = `"82625b11abbb74581f4639fcb3afd957ec5c80a46422cc287f072a8925877649 · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · desk · wide · keys off · manager 1`] = `"82625b11abbb74581f4639fcb3afd957ec5c80a46422cc287f072a8925877649 · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · desk · wide · keys on · bookkeeper 1`] = `"82625b11abbb74581f4639fcb3afd957ec5c80a46422cc287f072a8925877649 · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · desk · wide · keys on · manager 1`] = `"82625b11abbb74581f4639fcb3afd957ec5c80a46422cc287f072a8925877649 · 825"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · single · narrow · keys off · bookkeeper 1`] = `"defa03d067ea60ae708e230a6950acdf4c7a3626c5bfe977133f5f6764c7db8b · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · single · narrow · keys off · manager 1`] = `"defa03d067ea60ae708e230a6950acdf4c7a3626c5bfe977133f5f6764c7db8b · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · single · narrow · keys on · bookkeeper 1`] = `"defa03d067ea60ae708e230a6950acdf4c7a3626c5bfe977133f5f6764c7db8b · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · single · narrow · keys on · manager 1`] = `"defa03d067ea60ae708e230a6950acdf4c7a3626c5bfe977133f5f6764c7db8b · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · single · wide · keys off · bookkeeper 1`] = `"defa03d067ea60ae708e230a6950acdf4c7a3626c5bfe977133f5f6764c7db8b · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · single · wide · keys off · manager 1`] = `"defa03d067ea60ae708e230a6950acdf4c7a3626c5bfe977133f5f6764c7db8b · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · single · wide · keys on · bookkeeper 1`] = `"defa03d067ea60ae708e230a6950acdf4c7a3626c5bfe977133f5f6764c7db8b · 544"`;
+
+exports[`DecisionBar, read-only (golden, INV-04) > read-only × layout × width × key caps × role, and under a page question > read-only ownerGap · single · wide · keys on · manager 1`] = `"defa03d067ea60ae708e230a6950acdf4c7a3626c5bfe977133f5f6764c7db8b · 544"`;

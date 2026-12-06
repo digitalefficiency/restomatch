@@ -57,6 +57,7 @@ import { endUndo, runUndo } from './gap-decision/runner';
 import { createGapStore, type MountRef } from './gap-decision/store';
 import type { GapCallbacks } from './gap-decision/types';
 import { useDecisionTransport } from './gap-decision/use-gap-decision';
+import { readOnlySentence } from './gap-decision/words';
 import { BULK_CAP_AGOROT, bulkSelection, groupByInvoice, groupPrimary, newClientMutationId } from './groups';
 import { makeSummaryRefresher } from './summaryRefresh';
 import { DOUBLE_ACTIVATION_MS, UNDO_CAP_MS } from './undo-window';
@@ -171,6 +172,14 @@ export function useDesk(input: DeskControllerInput): DeskController {
   const batchAttempt = useRef<{ key: string; id: string } | null>(null);
   /** Counts announcements: one built later (when the next page lands) never replaces a newer one. */
   const announceSeq = useRef(0);
+  /** A read-only refusal's sentence, set a moment after the announcer is emptied (refuse()). */
+  const refuseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (refuseTimer.current) clearTimeout(refuseTimer.current);
+    },
+    [],
+  );
 
   /** `?sel=` through the table URL state (replaceState, other parameters kept); null removes it. */
   const writeSel = (id: string | null) => {
@@ -560,6 +569,25 @@ export function useDesk(input: DeskControllerInput): DeskController {
     setFocus({ to: 'heading' });
   }
 
+  /**
+   * INV-04 slice 3: 1, 2 or 3 on a gap the viewer may not decide says why ("ההחלטה אצל הבעלים, ואין צורך בפעולה
+   * מצדכם.") and decides nothing. The announcer is emptied first and the sentence set a moment later, so a second press
+   * says it again (the mock-up's `say`). The sentence on the bar nudges (400 ms), never under reduced motion.
+   */
+  function refuse(): void {
+    const cur = currentRef.current;
+    if (!cur || cur.canAct !== false) return;
+    const text = readOnlySentence(cur, 'full', locale);
+    announce('');
+    const seq = announceSeq.current;
+    if (refuseTimer.current) clearTimeout(refuseTimer.current);
+    refuseTimer.current = setTimeout(() => {
+      refuseTimer.current = null;
+      if (seq === announceSeq.current) announce(text);
+    }, REANNOUNCE_MS);
+    nudgeReadOnly();
+  }
+
   /* ───────────────────────── the bar's actions ───────────────────────── */
 
   // The export's intents (gap-decision/intents.ts) on the current gap; the desk adds its focus.
@@ -739,6 +767,26 @@ export function useDesk(input: DeskControllerInput): DeskController {
       if (cur) setFocus({ to: 'row', id: cur.id });
     },
     focusHeading,
+    refuse,
     consumeFocus: () => setFocus(null),
   };
+}
+
+/** The pause between emptying the announcer and the sentence: long enough for a screen reader to hear a change. */
+const REANNOUNCE_MS = 60;
+
+/** The read-only sentence's nudge (the reference: 400 ms, −5 px, +3 px, back), never under reduced motion. */
+function nudgeReadOnly(): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const el = document.querySelector<HTMLElement>('[data-desk] [data-testid="gap-readonly"]');
+  el?.animate?.(
+    [
+      { transform: 'translateX(0)' },
+      { transform: 'translateX(-5px)', offset: 0.3 },
+      { transform: 'translateX(3px)', offset: 0.6 },
+      { transform: 'translateX(0)' },
+    ],
+    { duration: 400, easing: 'ease-out' },
+  );
 }

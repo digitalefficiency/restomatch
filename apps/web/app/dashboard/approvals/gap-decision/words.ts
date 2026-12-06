@@ -5,8 +5,10 @@
  * desk's — except that a host with no queue gets it without "הפער חזר לתור" (KNOWN-ISSUES, "Approvals by role").
  * Pure: a translator and the locale in, a string out.
  */
+import type { Locale } from '@/lib/i18n/config';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import type { Translator } from '@/lib/i18n/translate';
+import { notYoursText } from '@/lib/invoices/words';
 import { amountBasisOf, type DecisionBlock } from '../desk-facts';
 import type { FailureOutcome } from '../desk-state';
 import { basisText, ilsText } from '../desk-text';
@@ -16,6 +18,15 @@ type T = Translator<typeof approvalsHe>;
 
 /** Who shows the decision: the desk (it has a queue the gap returns to) or a screen with no queue. */
 export type DecisionHostKind = 'queue' | 'screen';
+
+/**
+ * A gap the viewer may not decide (SPEC §2.7, INV-04 slice 3), in place of its buttons: "ההחלטה אצל הבעלים, ואין צורך
+ * בפעולה מצדכם." (`full`), or "ההחלטה אצל הבעלים." (`short`: the foot of the invoice screen's whole-screen dialog).
+ * The role is the one the gap is with (`routing`: a gap with no routed role is the manager's). INV-00's words.
+ */
+export function readOnlySentence(row: Pick<QueueItem, 'routing'>, form: 'full' | 'short', locale: Locale): string {
+  return notYoursText(row.routing, form, locale);
+}
 
 /** The line after an undo: "ההחלטה בוטלה · הפער חזר לתור" on the desk, "ההחלטה בוטלה" where there is no queue. */
 export function undoneLine(t: T, host: DecisionHostKind): string {

@@ -113,7 +113,7 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
   if (!shown) return null;
 
   const variant = d ? variantOf(d, blocked) : null;
-  const asking = d != null && d.asking != null && variant !== 'conflict' && !blocked;
+  const asking = d != null && d.asking != null && variant !== 'conflict' && variant !== 'readOnly' && !blocked;
   const primaryVariant = wide && c.selection.ids.size > 0 ? 'secondary' : 'primary';
 
   return (
@@ -149,7 +149,7 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
             claimDescribedBy={claimNoteShown(d.row) ? 'desk-claim-note' : undefined}
           />
           <span aria-hidden="true" className={SPACER[mode]} />
-          {variant !== 'blocked' && variant !== 'conflict' ? (
+          {variant !== 'blocked' && variant !== 'conflict' && variant !== 'readOnly' ? (
             <p data-testid="desk-next-line" className={NEXT_LINE[mode]}>
               {nextLineText(t, c.summary.count, mode)}
             </p>
@@ -170,7 +170,7 @@ export function GroupApprove({ c }: { c: DeskController }) {
   const t = useT(approvals);
   const locale = useLocale();
   const g = c.current;
-  if (!g || c.currentState !== 'open' || !g.invoiceId || c.siblings.length < 2) return null;
+  if (!g || c.currentState !== 'open' || g.canAct === false || !g.invoiceId || c.siblings.length < 2) return null;
   const invoiceId = g.invoiceId;
   // Only the invoice's gaps the viewer may decide (INV-04: the desk lists every open gap, others' read-only).
   const group = groupByInvoice(c.live.filter((r) => r.canAct !== false)).find((x) => x.invoiceId === invoiceId);

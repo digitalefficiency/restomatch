@@ -18,7 +18,7 @@ import { formatNumber } from '@/lib/i18n/format';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import type { Translator } from '@/lib/i18n/translate';
-import { openAmountText, withWhom } from '@/lib/invoices/words';
+import { openAmountText, readOnlyText, roleWord, withWhom } from '@/lib/invoices/words';
 import { IconButton } from '@/lib/components/Button';
 import { Kbd } from '@/lib/components/Kbd';
 import { LoadMore } from '@/lib/components/LoadMore';
@@ -316,17 +316,30 @@ function blockersClause(t: T, locale: Locale, parts: HeadParts): React.ReactNode
 
 /* ───────────────────────────── groups and rows ───────────────────────────── */
 
+/** What an empty own group says will arrive there (SPEC §5.5; the role word is INV-00's). */
+function emptyOwnLine(t: T, role: DeskGroupView['role'], locale: Locale): string {
+  if (role === 'manager') return t('desk.group.emptyManager', { role: roleWord('manager', 'to', locale) });
+  if (role === 'bookkeeper') return t('desk.group.emptyBookkeeper');
+  return t('empty.clearDescription');
+}
+
 /**
  * One group of who decides (INV-04 slice 2; SPEC §5.2): "אצלכם" for the viewer's own routing, else "אצל הבעלים" /
  * "אצל הניהול" / "אצל הנהלת החשבונות" (INV-00's words, `withWhom`), with the server's count of the gaps routed there
  * and their open ₪ on each VAT basis (`openAmountText`, never ₪0) — the server's, never a sum of the loaded rows. No
  * dot on a group's head. ONE `role="grid"` per group with rows (Q1): rows of two gridcells, one tab stop for the whole
- * queue (the roving row). An empty own group has a head and no grid.
+ * queue (the roving row). INV-04 slice 3: another role's group the viewer may not decide says "לקריאה בלבד" at the
+ * head's end (INV-00's words); an empty own group has a head, no grid, and one line on what will arrive there (the
+ * owner: "פערים חדשים יופיעו כאן."; the manager: what is sent to management; the bookkeeper: an invoice that looks
+ * like a duplicate).
  */
 export function GroupSection({ g, c, selectable }: { g: DeskGroupView; c: DeskController; selectable: boolean }) {
+  const t = useT(approvals);
   const locale = useLocale();
   const headingId = `desk-group-${g.role}-h`;
   const amount = g.count > 0 ? openAmountText(g.openAgorot, locale) : null;
+  const note = !g.mine && !g.canAct ? readOnlyText(locale) : null;
+  const emptyLine = g.mine && g.count === 0 && g.rows.length === 0 ? emptyOwnLine(t, g.role, locale) : null;
   return (
     <section
       aria-labelledby={headingId}
@@ -345,7 +358,17 @@ export function GroupSection({ g, c, selectable }: { g: DeskGroupView; c: DeskCo
         <span className="font-medium text-fg-secondary">{withWhom({ role: g.role, mine: g.mine }, locale)}</span>
         <span className="num">{formatNumber(g.count, locale)}</span>
         {amount ? <span>{amount}</span> : null}
+        {note ? (
+          <span data-testid="desk-group-note" className="ms-auto">
+            {note}
+          </span>
+        ) : null}
       </h3>
+      {emptyLine ? (
+        <p data-testid="desk-group-empty" className="px-3 pb-2 text-body-sm text-fg-tertiary">
+          {emptyLine}
+        </p>
+      ) : null}
       {g.rows.length > 0 ? (
         <div role="grid" aria-labelledby={headingId} aria-describedby="desk-keys-sr" data-group-grid={g.role}>
           {g.rows.map((v) => (
