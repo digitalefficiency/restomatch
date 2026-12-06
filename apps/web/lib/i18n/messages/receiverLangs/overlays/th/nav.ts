@@ -12,12 +12,14 @@ export const nav: Shape<typeof he> = {
     labTokens: 'ห้องทดลองการออกแบบ',
     labDesk: 'ห้องทดลองตาราง',
     labDeskRow: 'แถว',
+    labKit: 'แล็บคอมโพเนนต์',
     approvals: 'อนุมัติ',
     approvalInvoice: 'ตัดสินใจใบแจ้งหนี้',
     payRun: 'รอบจ่ายเงิน',
     inbox: 'บิลขาเข้า',
     invoices: 'บิล',
     invoiceDetail: 'บิล (รายละเอียด)',
+    inboxCompare: 'เปรียบเทียบบิล',
     leaks: 'เงินรั่วไหล',
     leaksBreakdown: 'รายละเอียดเงินรั่วไหล',
     leaksProof: 'หลักฐานเงินรั่วไหล',
@@ -61,6 +63,8 @@ export const nav: Shape<typeof he> = {
     integrations: 'การเชื่อมต่อ',
     settings: 'ตั้งค่า',
     automations: 'ระบบอัตโนมัติ',
+    notificationSettings: 'การแจ้งเตือน', // review
+    share: 'แชร์', // review
   },
   bar: {
     today: 'วันนี้',
@@ -101,6 +105,8 @@ export const nav: Shape<typeof he> = {
     platformAdmin: 'คอนโซลแพลตฟอร์ม',
     help: 'ช่วยเหลือ',
     accessibility: 'คำชี้แจงการเข้าถึง',
+    privacy: 'นโยบายความเป็นส่วนตัว',
+    terms: 'ข้อกำหนดการใช้งาน',
     contact: 'ติดต่อเรา',
     support: 'ช่วยเหลือและการเข้าถึง',
     keyboardHint: 'Ctrl+B เพื่อย่อ',
@@ -135,6 +141,8 @@ export const nav: Shape<typeof he> = {
     items: '{count} รายการ',
     atRisk: '{amount} มีความเสี่ยง',
     owed: '{amount} เครดิตที่ค้างอยู่',
+    unchecked: '{amount} ยังไม่ได้ตรวจ',
+    payable: '{amount} พร้อมจ่าย',
     blocking: 'ระงับการชำระเงิน',
   },
   bell: {

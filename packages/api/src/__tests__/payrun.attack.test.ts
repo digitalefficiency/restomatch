@@ -326,6 +326,52 @@ describe('payRun.month', () => {
     }
   });
 
+  it('past the window: a tolerance row the engine auto-approved is waived, never a credit (G-14 Q3, owner M7)', async () => {
+    await ownerDb.execute(sql`
+      WITH inv AS (
+        INSERT INTO invoices (restaurant_id, supplier_id, invoice_number, invoice_date, total_excl_vat, vat_amount, total_incl_vat, status, source)
+        SELECT ${A.restaurantId}, ${A.supplierId}, 'PAID-WIN4-' || g, now(), 5000, 850, 5850, 'paid', 'photo'
+        FROM generate_series(1, 205) g
+        RETURNING id
+      ), mr AS (
+        INSERT INTO match_runs (restaurant_id, po_id, gr_id, invoice_id, overall_status, total_discrepancy_amount)
+        SELECT ${A.restaurantId}, ${A.poId}, ${A.grId}, inv.id, 'major', 1000 FROM inv
+        RETURNING id
+      )
+      INSERT INTO discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, requires_role, resolution_status)
+      SELECT mr.id, ${A.restaurantId}, 'PRICE_HIGHER', 'warn', 1000, 'manager', 'resolved' FROM mr
+    `);
+    // EDGE-TOL: accepted by an engine rule with no person (the system decision `tolerate`).
+    await ownerDb.execute(sql`
+      WITH inv AS (
+        INSERT INTO invoices (restaurant_id, supplier_id, invoice_number, invoice_date, total_excl_vat, vat_amount, total_incl_vat, status, source)
+        VALUES (${A.restaurantId}, ${A.supplierId}, 'EDGE-TOL', now(), 256.41, 43.59, 300, 'matched', 'photo')
+        RETURNING id
+      ), mr AS (
+        INSERT INTO match_runs (restaurant_id, po_id, gr_id, invoice_id, overall_status, total_discrepancy_amount)
+        SELECT ${A.restaurantId}, ${A.poId}, ${A.grId}, inv.id, 'major', 40 FROM inv
+        RETURNING id
+      )
+      INSERT INTO discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, requires_role, resolution_status, rule_id)
+      SELECT mr.id, ${A.restaurantId}, 'PRICE_HIGHER', 'warn', 40, 'manager', 'accepted', 'minor-info' FROM mr
+    `);
+    try {
+      const r = await asA().payRun.month();
+      const tol = r.suppliers.flatMap((x) => x.invoices).find((i) => i.invoiceNumber === 'EDGE-TOL')!;
+      expect(tol).toMatchObject({ status: 'pay', creditIls: 0 });
+      const list = await asA().payRun.list({});
+      const row = list.rows.find((x) => x.invoiceNumber === 'EDGE-TOL')!;
+      expect(row.creditIls).toBe(0);
+    } finally {
+      await ownerDb.execute(sql`
+        DELETE FROM discrepancies WHERE match_run_id IN (
+          SELECT mr.id FROM match_runs mr JOIN invoices i ON i.id = mr.invoice_id
+          WHERE i.invoice_number LIKE 'PAID-WIN4-%' OR i.invoice_number = 'EDGE-TOL')`);
+      await ownerDb.execute(sql`DELETE FROM match_runs WHERE invoice_id IN (SELECT id FROM invoices WHERE invoice_number LIKE 'PAID-WIN4-%' OR invoice_number = 'EDGE-TOL')`);
+      await ownerDb.execute(sql`DELETE FROM invoices WHERE invoice_number LIKE 'PAID-WIN4-%' OR invoice_number = 'EDGE-TOL'`);
+    }
+  });
+
   it('past the window: an accepted duplicate copy holds, an open unordered arrival waits for its link — never "can pay"', async () => {
     await ownerDb.execute(sql`
       WITH inv AS (
@@ -595,6 +641,81 @@ describe('payRun.list (W2-03)', () => {
       expect((await asA().payRun.list({ now: NOW })).markPaidEnabled).toBe(false);
     } finally {
       if (prev !== undefined) process.env.PAY_RUN_MARK_PAID = prev;
+    }
+    const [a] = await ownerDb.select({ status: invoices.status }).from(invoices).where(eq(invoices.id, A.invoiceId));
+    expect(a!.status).toBe('matched');
+  });
+});
+
+/* ── AU-14 · pre-flight + payment note (add-only) ─────────────────────────── */
+
+describe('payRun.preflight / payRun.remittanceText / markPaid guard (AU-14)', () => {
+  it("preflight: A never sees B's invoices, suppliers or ₪, even when B's ids are passed; receiver/chef FORBIDDEN", async () => {
+    const all = await asA('bookkeeper').payRun.preflight();
+    const json = JSON.stringify(all);
+    for (const leak of [B.invoiceId, B.supplierId, B.supplierName]) expect(json).not.toContain(leak);
+    const probed = await asA().payRun.preflight({ invoiceIds: [B.invoiceId] });
+    expect(probed.invoices).toEqual([]);
+    expect(probed.summary?.atRiskIls ?? 0).toBe(0);
+    for (const role of ['receiver', 'chef'] as const) {
+      await expect(asA(role).payRun.preflight()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    }
+  });
+
+  it("remittanceText: B's supplier or invoice (alone or mixed) → NOT_FOUND, same message as an unknown id; receiver/chef FORBIDDEN", async () => {
+    const errOf = (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (e: { code?: string; message?: string }) => ({ code: e.code, message: e.message }),
+      );
+    const ghost = '00000000-0000-4000-8000-00000000beef';
+    expect(await errOf(asA().payRun.remittanceText({ supplierId: B.supplierId, invoiceIds: [B.invoiceId] }))).toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(await errOf(asA().payRun.remittanceText({ supplierId: B.supplierId, invoiceIds: [A.invoiceId] }))).toEqual(
+      await errOf(asA().payRun.remittanceText({ supplierId: ghost, invoiceIds: [A.invoiceId] })),
+    );
+    const mixed = await errOf(asA().payRun.remittanceText({ supplierId: A.supplierId, invoiceIds: [A.invoiceId, B.invoiceId] }));
+    expect(mixed).toMatchObject({ code: 'NOT_FOUND' });
+    expect(mixed).toEqual(await errOf(asA().payRun.remittanceText({ supplierId: A.supplierId, invoiceIds: [A.invoiceId, ghost] })));
+    for (const role of ['receiver', 'chef'] as const) {
+      await expect(asA(role).payRun.remittanceText({ supplierId: A.supplierId, invoiceIds: [A.invoiceId] })).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+    }
+  });
+
+  it('markPaid (flag on): an unacknowledged soft flag → PRECONDITION_FAILED before any write; acknowledged → reaches the write (NOT_IMPLEMENTED until H-03)', async () => {
+    const prev = process.env.PAY_RUN_MARK_PAID;
+    process.env.PAY_RUN_MARK_PAID = '1';
+    const items = [{ invoiceId: A.invoiceId, expectedStatus: 'matched' as const }];
+    try {
+      // A's supplier was never paid → `first_payment` (soft).
+      await expect(
+        asA('bookkeeper').payRun.markPaid({ items, paidOn: '2026-10-25', method: 'bank_transfer', clientMutationId: 'cmid-au14-0001' }),
+      ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED', message: 'preflight_unacknowledged' });
+      await expect(
+        asA('bookkeeper').payRun.markPaid({
+          items,
+          paidOn: '2026-10-25',
+          method: 'bank_transfer',
+          acknowledgedFlags: [{ invoiceId: A.invoiceId, kinds: ['first_payment'] }],
+          clientMutationId: 'cmid-au14-0002',
+        }),
+      ).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+      // A foreign id is still NOT_FOUND first (W2-03's ownership check runs before the guard).
+      await expect(
+        asA().payRun.markPaid({
+          items: [{ invoiceId: B.invoiceId, expectedStatus: 'matched' }],
+          paidOn: '2026-10-25',
+          method: 'bank_transfer',
+          acknowledgedFlags: [{ invoiceId: B.invoiceId, kinds: ['first_payment'] }],
+          clientMutationId: 'cmid-au14-0003',
+        }),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    } finally {
+      if (prev === undefined) delete process.env.PAY_RUN_MARK_PAID;
+      else process.env.PAY_RUN_MARK_PAID = prev;
     }
     const [a] = await ownerDb.select({ status: invoices.status }).from(invoices).where(eq(invoices.id, A.invoiceId));
     expect(a!.status).toBe('matched');

@@ -126,7 +126,7 @@ function TargetBar({ targetBp, canSetTarget }: { targetBp: number; canSetTarget:
           </Button>
         </form>
       ) : (
-        <span className="text-lg font-bold tabular-nums text-ink">{pct(targetBp, locale)}</span>
+        <span className="text-xl font-semibold tabular-nums text-ink">{pct(targetBp, locale)}</span>
       )}
       {canSetTarget && !editing ? (
         <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
@@ -342,7 +342,7 @@ function ChangesTab() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold text-ink">{t('changes.title')}</h2>
+        <h2 className="text-base font-semibold text-ink">{t('changes.title')}</h2>
         <p className="text-sm text-muted">{t('changes.subtitle', { since: formatDate(since, locale) })}</p>
       </div>
       {rows.length === 0 ? (
@@ -376,7 +376,7 @@ function ChangesTab() {
                 </div>
                 <div className="text-end text-sm tabular-nums">
                   <span className="block text-xs text-subtle">{t('changes.delta')}</span>
-                  <bdi dir="ltr" className={cn('font-bold', r.costDeltaAgorot > 0 ? 'text-warn' : 'text-primary')}>
+                  <bdi dir="ltr" className={cn('font-semibold', r.costDeltaAgorot > 0 ? 'text-warn' : 'text-primary')}>
                     {ilsDelta(r.costDeltaAgorot, locale)}
                   </bdi>
                 </div>
@@ -412,7 +412,7 @@ function ImpactTab() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold text-ink">{t('impact.title')}</h2>
+        <h2 className="text-base font-semibold text-ink">{t('impact.title')}</h2>
       </div>
       <Card padding="sm">
         <form
@@ -501,7 +501,7 @@ function PosTab({ targetBp }: { targetBp: number }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-ink">{t('pos.title')}</h2>
+          <h2 className="text-base font-semibold text-ink">{t('pos.title')}</h2>
           <p className="max-w-3xl text-sm text-muted">{t('pos.subtitle')}</p>
         </div>
         <div className="inline-flex rounded-xl border border-line bg-surface-2 p-0.5 text-sm" role="group" aria-label={t('pos.title')}>
@@ -653,7 +653,7 @@ function ImportTab({ onDone }: { onDone: () => void }) {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold text-ink">{t('import.title')}</h2>
+        <h2 className="text-base font-semibold text-ink">{t('import.title')}</h2>
         <p className="text-sm text-muted">{t('import.subtitle')}</p>
         <p className="mt-1 text-xs text-subtle">{t('import.columns')}</p>
       </div>

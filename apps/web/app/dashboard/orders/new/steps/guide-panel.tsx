@@ -87,7 +87,7 @@ export function GuidePanel<L extends GuideLine>({
   return (
     <Card elevated data-testid="order-guide">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-bold text-ink">{t('w2.guideTitle')}</h2>
+        <h2 className="text-base font-semibold text-ink">{t('w2.guideTitle')}</h2>
         <Button variant="secondary" size="sm" className="min-h-12" onClick={fillAll} data-testid="guide-same-as-last">
           <History className="h-4 w-4" aria-hidden="true" /> {t('w2.sameAsLast')}
         </Button>
