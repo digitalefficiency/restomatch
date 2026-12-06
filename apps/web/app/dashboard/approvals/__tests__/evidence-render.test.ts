@@ -606,6 +606,14 @@ describe('the evidence top line and body', () => {
     expect(empty).not.toContain('approvals-empty-clear');
   });
 
+  it('INV-04 slice 4: the owner on another role\'s gap reads "גם אתם רשאים להחליט" under the title; the manager does not', () => {
+    const managerGap = row({ ...BASE, requiredRole: 'manager', waitingOn: 'manager', routing: 'manager' });
+    expect(text(byTestId(panel(ctl(managerGap)), 'desk-who-also'))).toBe('גם אתם רשאים להחליט');
+    expect(byTestId(panel(ctl(managerGap), { viewerRole: 'manager' }), 'desk-who')).toBe('');
+    const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner' });
+    expect(byTestId(panel(ctl(ownerGap)), 'desk-who')).toBe('');
+  });
+
   it('no current gap while the next page loads: the evidence shape, never "הכול מטופל"', () => {
     const html = panel(ctl(null, { loadingNext: true, hasMore: true, loadingMore: true }));
     expect(byTestId(html, 'approvals-empty')).toBe('');

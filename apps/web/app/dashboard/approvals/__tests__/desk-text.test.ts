@@ -332,6 +332,36 @@ describe('announceDecided (§5.12)', () => {
   });
 });
 
+describe('INV-04 slice 4: "החלטתם במקום …" ends the toast and the announcer\'s first sentence', () => {
+  const manager = he('desk.toast.inPlace', {
+    done: toastText(he, 'he', he('decision.approved'), { agorot: 3870n, basis: 'excl' }),
+    inPlace: 'החלטתם במקום הניהול',
+  });
+  it('the toast: "{done}, {inPlace}"; the manager\'s ending keeps it within 8 words, bookkeeping\'s goes past (named)', () => {
+    expect(plain(manager)).toBe(`נוסף לבקשת הזיכוי · ${plain(ilsHe(38.7))} לפני מע״מ, החלטתם במקום הניהול`);
+    expect(countWords(plain(manager))).toBeLessThanOrEqual(8);
+    const books = he('desk.toast.inPlace', {
+      done: toastText(he, 'he', he('decision.approved'), { agorot: 3870n, basis: 'excl' }),
+      inPlace: 'החלטתם במקום הנהלת החשבונות',
+    });
+    // An owner decision (KNOWN-ISSUES 271-275): the bookkeeping's ending is one word longer than the budget.
+    expect(countWords(plain(books))).toBe(9);
+    expect(en('desk.toast.inPlace', { done: 'Added to the credit request', inPlace: 'you decided in place of management' })).toBe(
+      'Added to the credit request, you decided in place of management',
+    );
+  });
+  it('the announcer: the first sentence ends with it, then the count, the next gap and the Z hint', () => {
+    const next = row({ id: 'r-2', type: 'QTY_OVER', productName: 'עגבניות שרי' });
+    const said = plain(announceDecided(he, 'he', he('decision.approved'), BASE, { agorot: 10480n, basis: 'excl' }, next, 2, true, 'החלטתם במקום הניהול'));
+    expect(said).toContain(`נוסף לבקשת הזיכוי · בירה מהחבית · ${plain(ilsHe(104.8))} לפני מע״מ, החלטתם במקום הניהול. נותרו 2 פערים`);
+    expect(said.endsWith('לביטול ההחלטה: Z')).toBe(true);
+    const noNext = plain(announceDecidedNoNext(he, 'he', he('decision.approved'), BASE, null, false, 'החלטתם במקום הניהול'));
+    expect(noNext).toBe('נוסף לבקשת הזיכוי · בירה מהחבית, החלטתם במקום הניהול');
+    // No ending: the sentence as before.
+    expect(plain(announceDecided(he, 'he', he('decision.approved'), BASE, null, null, 0, false))).toBe('נוסף לבקשת הזיכוי · בירה מהחבית. אין עוד פערים');
+  });
+});
+
 describe('announceDecidedNoNext: the next page did not load, so the queue is not called empty', () => {
   it('"{verb} · {what}": the title and the amount with its basis, no count, never "אין עוד פערים"', () => {
     const text = announceDecidedNoNext(he, 'he', he('decision.approved'), BASE, { agorot: 10480n, basis: 'excl' }, false);

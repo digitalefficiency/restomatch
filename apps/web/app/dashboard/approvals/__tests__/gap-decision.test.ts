@@ -18,6 +18,8 @@ import {
   UNDO_CAP_MS,
   createDecisionStore,
   createGapStore,
+  decisionMessage,
+  inPlaceEnding,
   UNDO_VISIBLE_MS,
   messageViewOf,
   decidableInOrder,
@@ -1417,3 +1419,40 @@ describe('the toast\'s clock continues from the view before it', () => {
   });
 });
 
+describe('INV-04 slice 4: the owner deciding another role\'s gap', () => {
+  const BOOKS = row({ id: '1f9e8d7c-6b5a-4493-8281-7a6f5e4d3c2b', requiredRole: 'bookkeeper', waitingOn: 'bookkeeper', routing: 'bookkeeper' });
+  const UNROUTED = row({ id: '2a0f9e8d-7c6b-4504-9392-8b7a6f5e4d3c', requiredRole: null, waitingOn: 'unrouted', routing: 'manager' });
+
+  async function decided(r: QueueItem, viewerRole: string) {
+    const store = createGapStore();
+    const { deps, transport } = gapDeps(store, viewerRole);
+    const v = view(store, r.id);
+    gapIntentsFor(deps, v.ref, r).claim('pointer', 'bar');
+    await flush();
+    const e = v.cb.onDecided.mock.calls[0]?.[0] as { message: string } | undefined;
+    return { message: e?.message ?? null, toast: store.getState().undo?.text ?? null, calls: transport.calls };
+  }
+
+  it('the owner on the manager\'s gap and on bookkeeping\'s: the message ends with "החלטתם במקום …", the same input is sent', async () => {
+    const m = await decided(MANAGERS, 'owner');
+    expect(m.message).toMatch(/, החלטתם במקום הניהול$/);
+    expect(m.toast).toBe(m.message);
+    expect(m.calls).toEqual([{ path: 'approvals.approve', input: { discrepancyId: MANAGERS.id, expectedStatus: 'open', seenClaimAgorot: MANAGERS.claimAgorot } }]);
+    const b = await decided(BOOKS, 'owner');
+    expect(b.message).toMatch(/, החלטתם במקום הנהלת החשבונות$/);
+  });
+
+  it('nothing for the owner\'s own gap, a gap with no routed role, or a viewer who is not the owner', async () => {
+    expect((await decided(BASE, 'owner')).message).not.toContain('במקום');
+    expect((await decided(UNROUTED, 'owner')).message).not.toContain('במקום');
+    expect((await decided(MANAGERS, 'manager')).message).not.toContain('במקום');
+  });
+
+  it('the words are one function for every host', () => {
+    expect(inPlaceEnding(MANAGERS, 'owner', 'he')).toBe('החלטתם במקום הניהול');
+    expect(inPlaceEnding(BOOKS, 'owner', 'he')).toBe('החלטתם במקום הנהלת החשבונות');
+    expect(inPlaceEnding(BASE, 'owner', 'he')).toBeNull();
+    expect(inPlaceEnding(MANAGERS, 'bookkeeper', 'he')).toBeNull();
+    expect(decisionMessage(he, 'he', 'נבדק', null, MANAGERS, 'owner')).toBe('נבדק, החלטתם במקום הניהול');
+  });
+});

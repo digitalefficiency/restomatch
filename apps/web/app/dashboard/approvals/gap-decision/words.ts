@@ -8,10 +8,10 @@
 import type { Locale } from '@/lib/i18n/config';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import type { Translator } from '@/lib/i18n/translate';
-import { notYoursText } from '@/lib/invoices/words';
+import { notYoursText, youDecidedInPlaceOf } from '@/lib/invoices/words';
 import { amountBasisOf, type DecisionBlock } from '../desk-facts';
 import type { FailureOutcome } from '../desk-state';
-import { basisText, ilsText } from '../desk-text';
+import { basisText, ilsText, toastText } from '../desk-text';
 import type { QueueItem } from '../desk-types';
 
 type T = Translator<typeof approvalsHe>;
@@ -26,6 +26,38 @@ export type DecisionHostKind = 'queue' | 'screen';
  */
 export function readOnlySentence(row: Pick<QueueItem, 'routing'>, form: 'full' | 'short', locale: Locale): string {
   return notYoursText(row.routing, form, locale);
+}
+
+/**
+ * The owner deciding another role's gap (SPEC §2.7, INV-04 slice 4): "החלטתם במקום הניהול" / "החלטתם במקום הנהלת
+ * החשבונות" (INV-00's words); null for any other viewer, an owner-routed gap, a gap with no routed role, or one passed
+ * to the owner (its `waitingOn` is the owner's then; the server records no "in place of" for it either).
+ */
+export function inPlaceEnding(
+  row: Pick<QueueItem, 'waitingOn'>,
+  viewerRole: string | null | undefined,
+  locale: Locale,
+): string | null {
+  if (viewerRole !== 'owner') return null;
+  return row.waitingOn === 'manager' || row.waitingOn === 'bookkeeper' ? youDecidedInPlaceOf(row.waitingOn, locale) : null;
+}
+
+/**
+ * The message after a decision (the undo toast's words, `onDecided.message`): the desk's "{verb} · {amount} {basis}",
+ * and for the owner on another role's gap its ending: "נוסף לבקשת הזיכוי · ‏38.70 ₪ לפני מע״מ, החלטתם במקום הניהול".
+ * One function for the desk and the invoice screen.
+ */
+export function decisionMessage(
+  t: T,
+  locale: Locale,
+  verb: string,
+  amount: Parameters<typeof toastText>[3],
+  row: Pick<QueueItem, 'waitingOn'>,
+  viewerRole: string | null | undefined,
+): string {
+  const done = toastText(t, locale, verb, amount);
+  const inPlace = inPlaceEnding(row, viewerRole, locale);
+  return inPlace ? t('desk.toast.inPlace', { done, inPlace }) : done;
 }
 
 /** The line after an undo: "ההחלטה בוטלה · הפער חזר לתור" on the desk, "ההחלטה בוטלה" where there is no queue. */

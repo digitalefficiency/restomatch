@@ -144,8 +144,10 @@ export function announceDecided(
   next: QueueItem | null,
   remaining: number,
   singleKeys: boolean,
+  /** INV-04: the owner on another role's gap, "החלטתם במקום הניהול" (gap-decision `inPlaceEnding`). */
+  inPlace: string | null = null,
 ): string {
-  const what = decidedWhat(t, locale, decided, amount);
+  const what = withInPlace(t, decidedWhat(t, locale, decided, amount), inPlace);
   const said = next
     ? t('desk.sr.decided', {
         verb,
@@ -169,8 +171,14 @@ export function announceDecidedNoNext(
   decided: QueueItem,
   amount: { agorot: bigint; basis: AmountBasis } | null,
   singleKeys: boolean,
+  inPlace: string | null = null,
 ): string {
-  return withUndoKey(t, `${verb} · ${decidedWhat(t, locale, decided, amount)}`, singleKeys);
+  return withUndoKey(t, `${verb} · ${withInPlace(t, decidedWhat(t, locale, decided, amount), inPlace)}`, singleKeys);
+}
+
+/** The decided gap's words, ended with "החלטתם במקום …" when the owner decided another role's gap. */
+function withInPlace(t: T, what: string, inPlace: string | null): string {
+  return inPlace ? t('desk.sr.inPlace', { what, inPlace }) : what;
 }
 
 /** The decided gap in the announcer: its title and the amount with its basis (R7d). */

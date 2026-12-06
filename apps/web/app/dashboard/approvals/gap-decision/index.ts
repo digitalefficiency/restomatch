@@ -68,7 +68,7 @@ export { decidableInOrder, nextToDecide } from './next-gap';
 export type { NextGapRow, NextGapOptions } from './next-gap';
 
 // The words.
-export { undoneLine, refusalText, blockText, readOnlySentence } from './words';
+export { undoneLine, refusalText, blockText, readOnlySentence, inPlaceEnding, decisionMessage } from './words';
 export type { DecisionHostKind } from './words';
 
 // The store, the runner and the intents (a host of its own, and tests).

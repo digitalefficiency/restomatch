@@ -269,6 +269,13 @@ async function sent(page: Page, act: () => Promise<unknown>) {
 
 const ev = (p: Page) => p.getByTestId('approval-evidence');
 
+/** Without the bidi isolates and marks (U+2066-2069, U+200E, U+200F), spaces (NBSP included) as one space (DS3-04). */
+const plainText = (text: string | null) =>
+  (text ?? '')
+    .replace(/[\u2066-\u2069\u200e\u200f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
 async function notBody(page: Page) {
   await expect
     .poll(() => page.evaluate(() => document.activeElement != null && document.activeElement !== document.body))
@@ -487,5 +494,47 @@ test.describe('A3 · a gap the viewer may not decide', () => {
     } finally {
       await ctx.close();
     }
+  });
+});
+
+/* ────────── A4 · the owner on another role's gap: the same request, "החלטתם במקום הניהול" (slice 4) ────────── */
+
+test.describe('A4 · the owner on the manager\'s gap', () => {
+  test('"גם אתם רשאים להחליט" on the group and in the evidence; the same approve input; the toast and the announcer end with the role; the audit row keeps both roles', async ({
+    page,
+  }) => {
+    const calls = recordTrpc(page);
+    await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AM}`);
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AM);
+    await expect(page.getByTestId('desk-group-manager').getByTestId('desk-group-note')).toHaveText(gapHe.note.mayDecideToo);
+    await expect(ev(page).getByTestId('desk-who-also')).toHaveText(gapHe.note.mayDecideToo);
+    const inPlace = gapHe.decided.youInPlaceOf.replace('{role}', gapHe.role.manager.the);
+    await sent(page, () => page.getByTestId('decide-approve').click());
+    // The same procedure with the same input as the manager would send (one implementation, S9).
+    expect(decisions(calls)).toEqual([
+      { path: 'approvals.approve', input: { discrepancyId: fx.gap.AM, expectedStatus: 'open', seenClaimAgorot: 2500 } },
+    ]);
+    const toastText = plainText(await page.getByTestId('approvals-undo').innerText());
+    expect(toastText).toContain(`, ${inPlace}`);
+    await expect.poll(async () => plainText(await page.getByTestId('approvals-announcer').innerText())).toContain(`, ${inPlace}`);
+    // The server records the routing it was decided in place of and the role that decided.
+    const sql = e2eSql();
+    try {
+      const [a] = await sql<{ before: { requiresRole?: string }; after: { role?: string } }[]>`
+        select before, after from audit_log where entity_id = ${fx.gap.AM} and action = 'discrepancy.approved'
+        order by at desc limit 1`;
+      expect(a?.before.requiresRole).toBe('manager');
+      expect(a?.after.role).toBe('owner');
+    } finally {
+      await sql.end();
+    }
+  });
+
+  test('the owner\'s own gap names no role (A-O)', async ({ page }) => {
+    await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AO}`);
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+    await expect(ev(page).getByTestId('desk-who-also')).toHaveCount(0);
+    await sent(page, () => page.getByTestId('decide-approve').click());
+    expect(plainText(await page.getByTestId('approvals-undo').innerText())).not.toContain('במקום');
   });
 });

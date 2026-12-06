@@ -57,7 +57,7 @@ import { endUndo, runUndo } from './gap-decision/runner';
 import { createGapStore, type MountRef } from './gap-decision/store';
 import type { GapCallbacks } from './gap-decision/types';
 import { useDecisionTransport } from './gap-decision/use-gap-decision';
-import { readOnlySentence } from './gap-decision/words';
+import { inPlaceEnding, readOnlySentence } from './gap-decision/words';
 import { BULK_CAP_AGOROT, bulkSelection, groupByInvoice, groupPrimary, newClientMutationId } from './groups';
 import { makeSummaryRefresher } from './summaryRefresh';
 import { DOUBLE_ACTIVATION_MS, UNDO_CAP_MS } from './undo-window';
@@ -257,9 +257,11 @@ export function useDesk(input: DeskControllerInput): DeskController {
         }
       }
     },
-    onDecided: ({ row: d, result: doneLabel, amount }) => {
+    onDecided: ({ row: d, result: doneLabel, amount, procedure }) => {
       const ctx = pending.current.get(d.id);
       pending.current.delete(d.id);
+      // The owner on another role's gap: the first sentence ends with "החלטתם במקום …" (never on a pass-on).
+      const inPlace = procedure === 'escalate' ? null : inPlaceEnding(d, viewerRole, locale);
       const remaining = remainingAfter(ctx?.countBefore ?? 0);
       const page = ctx?.nextPage ?? null;
       if (page) {
@@ -270,14 +272,14 @@ export function useDesk(input: DeskControllerInput): DeskController {
           if (seq !== announceSeq.current) return; // a newer announcement has spoken since
           announce(
             p.ok
-              ? announceDecided(t, locale, doneLabel, d, amount, p.first, remaining, singleKeysEnabled())
-              : announceDecidedNoNext(t, locale, doneLabel, d, amount, singleKeysEnabled()),
+              ? announceDecided(t, locale, doneLabel, d, amount, p.first, remaining, singleKeysEnabled(), inPlace)
+              : announceDecidedNoNext(t, locale, doneLabel, d, amount, singleKeysEnabled(), inPlace),
           );
         });
       } else if (ctx?.awaitingPage) {
-        announce(announceDecidedNoNext(t, locale, doneLabel, d, amount, singleKeysEnabled()));
+        announce(announceDecidedNoNext(t, locale, doneLabel, d, amount, singleKeysEnabled(), inPlace));
       } else {
-        announce(announceDecided(t, locale, doneLabel, d, amount, ctx?.next ?? null, remaining, singleKeysEnabled()));
+        announce(announceDecided(t, locale, doneLabel, d, amount, ctx?.next ?? null, remaining, singleKeysEnabled(), inPlace));
       }
       void refreshSummary();
     },

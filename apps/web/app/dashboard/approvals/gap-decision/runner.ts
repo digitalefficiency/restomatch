@@ -29,6 +29,7 @@ import { decisionAmount, toastText } from '../desk-text';
 import type { How, Origin, QueueItem, UndoView } from '../desk-types';
 import { DOUBLE_ACTIVATION_MS, UNDO_CAP_MS } from '../undo-window';
 import type { DecisionStore } from './store';
+import { decisionMessage } from './words';
 
 type T = Translator<typeof approvalsHe>;
 type ApprovalsInput = inferRouterInputs<AppRouter>['approvals'];
@@ -124,7 +125,11 @@ export function runDecision(deps: DecisionDeps, args: DecisionArgs, hooks: Decis
     () => {
       const amount = decisionAmount(d, args.amountKind);
       const undo: UndoView = {
-        text: toastText(t, locale, args.doneLabel, amount),
+        // The owner on another role's gap: "…, החלטתם במקום הניהול" (INV-04 slice 4); a pass-on names none.
+        text:
+          args.action.procedure === 'escalate'
+            ? toastText(t, locale, args.doneLabel, amount)
+            : decisionMessage(t, locale, args.doneLabel, amount, d, viewerRole),
         sentAt,
         capAt: sentAt + UNDO_CAP_MS,
         shownAt: Date.now(),

@@ -616,7 +616,9 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
     case 'decide/ok':
       return settleOk(s, a.ids, a.undo, withoutIds(s.inFlight, a.ids));
     case 'decide/fail': {
-      const { done, summary } = reopenRows(s, a.ids);
+      const reopened = reopenRows(s, a.ids);
+      const done = reopened.done;
+      let summary = reopened.summary;
       let items = s.items;
       const elsewhere = new Map(s.elsewhere);
       const notes: Record<string, RowNote> = { ...s.notes };
@@ -628,7 +630,18 @@ export function deskReducer(s: DeskState, a: DeskAction): DeskState {
           items = patchRow(items, id, { claimAgorot: o.nowAgorot });
           notes[id] = { kind: 'amountChanged', amountAgorot: o.nowAgorot };
         } else if (o.kind === 'escalatedToYou') {
-          items = patchRow(items, id, { resolutionStatus: 'escalated', requiredRole: 'owner', canAct: true });
+          // Passed to the owner while it was open: the owner's gap now, in the owner's group, its count moving with it
+          // (INV-04 slice 4). The server records no "in place of" for it, so the owner's decision names none.
+          const was = items.find((x) => x.id === id);
+          items = patchRow(items, id, {
+            resolutionStatus: 'escalated',
+            requiredRole: 'owner',
+            canAct: true,
+            waitingOn: 'owner',
+            routing: 'owner',
+          });
+          const now = items.find((x) => x.id === id);
+          if (was && now && was.routing !== now.routing) summary = adjustSummary(adjustSummary(summary, was, -1), now, 1);
           notes[id] = { kind: 'escalatedToYou' };
         } else if (o.kind === 'elsewhere') {
           elsewhere.set(id, { text: o.text, result: o.result });

@@ -142,6 +142,7 @@ export const he = {
         '{verb} · {what}. {count, plural, =1 {נותר פער אחד} other {נותרו # פערים}}. הבא: {next}',
       decidedLast: '{verb} · {what}. אין עוד פערים',
       undoKey: 'לביטול ההחלטה: Z',
+      inPlace: '{what}, {inPlace}',
     },
     table: {
       ordered: 'הוזמן',
@@ -272,6 +273,7 @@ export const he = {
     toast: {
       done: '{verb} · {amount} {basis}',
       batchDone: '{count, plural, =1 {אושר פער אחד} other {אושרו # פערים}} · {amount} לפני מע״מ',
+      inPlace: '{done}, {inPlace}',
     },
   },
   filters: {

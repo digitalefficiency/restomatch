@@ -16,6 +16,7 @@ import { formatDay } from '@/lib/components/money/format';
 import { MatchTable, type MatchCellView } from '@/lib/components/desk/MatchTable';
 import { CalcCard, FactCard } from './calc-line';
 import { blockText } from './gap-decision/words';
+import { mayDecideTooText } from '@/lib/invoices/words';
 import { GapClaimNote } from './gap-decision/views';
 import { DecisionBar, GroupApprove, claimNoteShown } from './decision-bar';
 import {
@@ -145,6 +146,7 @@ export function EvidencePanel({
             className={cn(BODY[mode], '[container-type:inline-size]', MOTION[c.motion ?? 'none'])}
           >
             <EvidenceTitle g={g} />
+            <WhoLine g={g} viewerRole={viewerRole} />
             <Proof g={g} doc={doc} mode={mode} compact={compact} />
             <ClaimNote g={g} />
             <div data-pane="document">
@@ -281,6 +283,24 @@ export function EvidenceTop({ c, mode }: { c: DeskController; mode: DeskMode }) 
 }
 
 /** The gap's type as the panel's heading (focus target of Enter / O, never on mount), then item, supplier, invoice. */
+/**
+ * INV-04 · the who line under the title (SPEC §2.2, §5.3): with whom the gap is (slice 5 fills the line) and, for the
+ * owner on another role's gap, "גם אתם רשאים להחליט" (slice 4; INV-00's words). Not in the bar: the bar's golden
+ * markup stays as it is.
+ */
+function WhoLine({ g, viewerRole }: { g: QueueItem; viewerRole: string | null }) {
+  const locale = useLocale();
+  const also = viewerRole === 'owner' && g.waitingOn !== 'owner' && g.canAct !== false;
+  if (!also) return null;
+  return (
+    <p data-testid="desk-who" className="mt-1 flex flex-wrap items-baseline gap-x-2 text-body-sm text-fg-secondary">
+      <span data-testid="desk-who-also" className="text-fg-tertiary">
+        {mayDecideTooText(locale)}
+      </span>
+    </p>
+  );
+}
+
 function EvidenceTitle({ g }: { g: QueueItem }) {
   const t = useT(approvals);
   const locale = useLocale();

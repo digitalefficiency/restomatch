@@ -139,6 +139,7 @@ export const en: Shape<typeof he> = {
         '{verb} · {what}. {count, plural, =1 {1 gap left} other {# gaps left}}. Next: {next}',
       decidedLast: '{verb} · {what}. No more gaps',
       undoKey: 'To undo the decision: Z',
+      inPlace: '{what}, {inPlace}',
     },
     table: {
       ordered: 'Ordered',
@@ -270,6 +271,7 @@ export const en: Shape<typeof he> = {
       done: '{verb} · {amount} {basis}',
       batchDone:
         '{count, plural, =1 {1 gap approved} other {# gaps approved}} · {amount} before VAT',
+      inPlace: '{done}, {inPlace}',
     },
   },
   filters: {

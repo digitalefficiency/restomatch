@@ -217,10 +217,32 @@ describe('decide/fail: every outcome puts the row back and adds back exactly wha
   it('escalatedToYou → open, patched in place to the owner, buttons kept', () => {
     const s = run(s0(), start('A'), { type: 'decide/fail', ids: ['A'], outcome: { kind: 'escalatedToYou' } });
     const a = s.items.find((x) => x.id === 'A');
-    expect(a).toMatchObject({ resolutionStatus: 'escalated', requiredRole: 'owner', canAct: true });
+    expect(a).toMatchObject({ resolutionStatus: 'escalated', requiredRole: 'owner', canAct: true, waitingOn: 'owner', routing: 'owner' });
     expect(s.notes.A).toEqual({ kind: 'escalatedToYou' });
     expect(stateOf(s, 'A')).toBe('open');
     expect(s.summary).toEqual(SUMMARY);
+  });
+  it('INV-04: a manager\'s gap passed to the owner while open moves to the owner\'s group, its count and ₪ with it', () => {
+    const M = row({ id: 'M', requiredRole: 'manager', waitingOn: 'manager', routing: 'manager', claimAgorot: 2000, deltaAmount: '20.00', invoiceId: 'inv-M' });
+    const summary: QueueSummary = {
+      ...SUMMARY,
+      count: 9,
+      byRouting: [
+        { role: 'owner', count: 8, unroutedCount: 0, openAgorot: { excl: 43450, incl: 0, vat: 0 }, mine: true, canAct: true },
+        { role: 'manager', count: 1, unroutedCount: 0, openAgorot: { excl: 2000, incl: 0, vat: 0 }, mine: false, canAct: true },
+      ],
+    };
+    const s = run(initDeskState({ initial: [...ITEMS, M], initialSummary: summary }), start('M'), {
+      type: 'decide/fail',
+      ids: ['M'],
+      outcome: { kind: 'escalatedToYou' },
+    });
+    expect(s.items.find((x) => x.id === 'M')).toMatchObject({ requiredRole: 'owner', waitingOn: 'owner', routing: 'owner', canAct: true });
+    const by = Object.fromEntries(s.summary.byRouting.map((e) => [e.role, e]));
+    expect(by.manager).toMatchObject({ count: 0, openAgorot: { excl: 0, incl: 0, vat: 0 } });
+    expect(by.owner).toMatchObject({ count: 9, openAgorot: { excl: 45450, incl: 0, vat: 0 } });
+    expect(s.summary.count).toBe(9);
+    expect(stateOf(s, 'M')).toBe('open');
   });
   it('elsewhere → the done look with its result, kept as the current gap', () => {
     const s = run(s0(), start('A'), {
