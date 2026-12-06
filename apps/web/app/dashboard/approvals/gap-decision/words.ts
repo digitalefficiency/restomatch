@@ -57,8 +57,8 @@ export interface DecisionBlockText {
 }
 
 /**
- * #190 seam (DS3-04 spec §0 Q10, §2.9): the words of a decision block. Today the only block is the page question:
- * the decision waits for the page's answer in the inbox (`/dashboard/inbox/compare?invoice=<id>`).
+ * The words of a decision block (DS3-04 spec §0 Q10, §2.9). The only block is G-09's page question (#190): its three
+ * `card.pageQuestion*` keys and the compare page of that invoice (`/dashboard/inbox/compare?invoice=<id>`).
  */
 export function blockText(block: DecisionBlock | null, t: T): DecisionBlockText | null {
   switch (block?.kind) {

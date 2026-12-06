@@ -116,26 +116,30 @@ export function useDesk(input: DeskControllerInput): DeskController {
   const deps: GapDeps = { store, transport, t, locale, viewerRole };
 
   /** Server totals after a decision settles (counts only — page 1 is never refetched). */
-  // Overlapping refreshes (two quick decisions): only the newest request may land, and every refresh is its own
-  // request (the in-flight one is cancelled first, so an undo never lands the approve's stale count): main's
-  // makeSummaryRefresher (#360, summaryRefresh.ts). `holdSeq` is the desk's own guard on top: a refresh whose fetch
-  // began before an optimistic change (holdSummary) may no longer land.
+  // main's refresher (summaryRefresh.ts, #360): only the newest refresh lands, and each one cancels the request in
+  // flight, so react-query cannot dedup an undo's refresh onto the approve's stale request. On top, the desk's hold:
+  // a refresh asked for before an optimistic change may no longer land (holdSummary) — `askedHold` is the hold in
+  // force when the newest refresh was asked for (an older one never lands anyway).
   const holdSeq = useRef(0);
-  const refreshSummary = useMemo(
+  const askedHold = useRef(0);
+  const refresher = useMemo(
     () =>
       makeSummaryRefresher({
         cancel: () => utils.approvals.queueSummary.cancel(filters),
         fetch: async () => {
-          const held = holdSeq.current;
-          const fresh = await utils.approvals.queueSummary.fetch(filters, { staleTime: 0 });
-          return { fresh, held };
+          const hold = askedHold.current;
+          return { hold, value: await utils.approvals.queueSummary.fetch(filters, { staleTime: 0 }) };
         },
-        apply: ({ fresh, held }) => {
-          if (held === holdSeq.current) dispatch({ type: 'summary/set', summary: fresh });
+        apply: ({ hold, value }) => {
+          if (hold === holdSeq.current) dispatch({ type: 'summary/set', summary: value });
         },
       }),
     [utils, filters, dispatch],
   );
+  const refreshSummary = useCallback(() => {
+    askedHold.current = holdSeq.current;
+    return refresher();
+  }, [refresher]);
   /** An optimistic change is about to move the totals: a refresh asked for before it would land server totals that
    *  still count these rows, and a rollback would then add them back twice — it may no longer land. Every decision
    *  settles with a refresh of its own (OK or failure), so the head is corrected right after. */

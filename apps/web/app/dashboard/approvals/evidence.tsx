@@ -40,7 +40,7 @@ import { ageDays, ageLabel, discrepancyLabel, displayName, resolutionLabel, seve
 type T = Translator<typeof approvalsHe>;
 type Locale = 'he' | 'en';
 
-/** #190 seam (DS3-04 spec §0 Q10, §2.9): the words of a decision block, from the exported decision (INV-04 S9). */
+/** The words of a decision block (DS3-04 spec §0 Q10, §2.9), from the exported decision (INV-04 S9). */
 export { blockText } from './gap-decision/words';
 
 /** Two literal class maps per region (§4.0): the desk switches at xl; the landing ('single') is narrow, unprefixed. */
