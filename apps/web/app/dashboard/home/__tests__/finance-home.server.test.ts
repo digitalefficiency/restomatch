@@ -11,6 +11,7 @@ import { recovery } from '@/lib/i18n/messages/recovery';
 import { leakProof } from '@/lib/i18n/messages/leakProof';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { Caller } from '../caller';
+import { stripTags } from '@/test/stripTags';
 
 /**
  * DS3-03 · the finance homes as the server renders them (SPEC §10.1): the leak card wired from
@@ -158,7 +159,7 @@ async function home(role: Role, locale: Locale = 'he', calls: string[] = []): Pr
 
 /** The markup of the element with this test id (its opening tag through the matching close, best effort). */
 const tagOf = (html: string, id: string) => html.match(new RegExp(`<[a-z]+[^>]*data-testid="${id}"[^>]*>`))?.[0] ?? '';
-const textOf = (fragment: string) => fragment.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
+const textOf = (fragment: string) => stripTags(fragment).replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
 /** From the element with this test id to the end of its first closing tag of the same name. */
 function blockOf(html: string, id: string): string {
   const open = html.match(new RegExp(`<([a-z]+)[^>]*data-testid="${id}"[^>]*>`));

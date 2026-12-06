@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../../i18n/client';
 import { HeroFold, HeroNote, LeakHero, PacePlaceholder, type LeakHeroPart, type LeakHeroProps } from '..';
+import { stripTags } from '@/test/stripTags';
 
 // Loosely typed createElement: two @types/react majors are hoisted in the workspace (STATE.md).
 const h = createElement as unknown as (type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]) => ReactElement;
@@ -251,7 +252,7 @@ describe('a part above ₪0 but under ₪0.50: never "all of it" — the two val
   });
   it('the values carry their agorot (a part under ₪0.50 never reads "₪0"), and each its link', () => {
     const unpaid = markup.slice(markup.indexOf('data-testid="hero-unpaid"'), markup.indexOf('data-testid="hero-paid"'));
-    expect(unpaid.replace(/<[^>]+>/g, '')).toMatch(/0\.49/);
+    expect(stripTags(unpaid)).toMatch(/0\.49/);
     expect(unpaid).toMatch(/>לחשבוניות שלא שולמו<\/a>/);
     expect(tagOf(markup, 'hero-unpaid-link')).toContain('href="/dashboard/leaks/breakdown#group-unpaid"');
     expect(tagOf(markup, 'hero-paid-link')).toContain('href="/dashboard/leaks/claims"');

@@ -3,6 +3,7 @@ import '../../../../lib/components/__tests__/reactGlobal';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { stripTags } from '@/test/stripTags';
 
 type Query = { data?: unknown; isError: boolean; isFetching: boolean; refetch: () => Promise<unknown> };
 const query = vi.hoisted(() => ({ result: { data: undefined, isError: false, isFetching: false, refetch: async () => undefined } as Query, calls: [] as unknown[][] }));
@@ -35,7 +36,7 @@ const LAB = {
   capAdjustmentIls: 0,
 };
 const ok = (data: unknown): Query => ({ data, isError: false, isFetching: false, refetch: async () => undefined });
-const textOf = (fragment: string) => fragment.replace(/<[^>]+>/g, '');
+const textOf = (fragment: string) => stripTags(fragment);
 
 beforeEach(() => {
   query.calls.length = 0;
