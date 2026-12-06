@@ -225,7 +225,7 @@ export default async function LeakReportPage({
       >
         <header className="flex flex-col gap-1 border-b border-line pb-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-extrabold text-ink">{t('report.title')}</h1>
+            <h1 className="text-2xl font-semibold text-ink">{t('report.title')}</h1>
             <p className="text-sm text-muted" data-testid="report-subtitle">
               <WithOriginal text={t('report.subtitle', { restaurant, month: monthLabel })} value={restaurant} />
               {businessId ? <span> · {t('report.businessId', { id: businessId })}</span> : null}
@@ -242,11 +242,11 @@ export default async function LeakReportPage({
           <div className={state === 'leak' ? 'relative border-s-4 border-danger ps-4' : undefined}>
             <p className="text-sm font-semibold text-muted">{t('report.headline')}</p>
             {state === 'noData' ? (
-              <p className="text-5xl font-extrabold tabular-nums text-subtle" aria-label={t('states.noData')}>
+              <p className="text-5xl font-semibold tabular-nums text-subtle" aria-label={t('states.noData')}>
                 —
               </p>
             ) : (
-              <p className="rm-print-accent text-5xl font-extrabold tabular-nums text-ink" data-testid="report-leak" title={ils(hero.leakIls)}>
+              <p className="rm-print-accent text-5xl font-semibold tabular-nums text-ink" data-testid="report-leak" title={ils(hero.leakIls)}>
                 <bdi>{ils(hero.leakIls)}</bdi>
               </p>
             )}
@@ -305,10 +305,10 @@ export default async function LeakReportPage({
           <>
             {/* What happened to the money — one partition of what was found. */}
             <section data-testid="report-status">
-              <h2 className="mb-2 text-base font-bold text-ink">{t('report.statusTitle')}</h2>
+              <h2 className="mb-2 text-base font-semibold text-ink">{t('report.statusTitle')}</h2>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="text-sm font-semibold text-muted">{t('report.found')}</span>
-                <span className="text-xl font-bold tabular-nums text-ink" data-testid="report-found" data-amount={found}>
+                <span className="text-xl font-semibold tabular-nums text-ink" data-testid="report-found" data-amount={found}>
                   {ils(found)}
                 </span>
                 {SHOW_CAUGHT_BEFORE_PAYMENT && hero.caughtBeforePaymentIls > 0 ? (
@@ -352,7 +352,7 @@ export default async function LeakReportPage({
 
             {/* By type */}
             <section>
-              <h2 id="report-byTypeTitle" className="mb-2 text-base font-bold text-ink">{t('report.byTypeTitle')}</h2>
+              <h2 id="report-byTypeTitle" className="mb-2 text-base font-semibold text-ink">{t('report.byTypeTitle')}</h2>
               <div className="overflow-x-auto" tabIndex={0} role="region" aria-labelledby="report-byTypeTitle">
                 <table className="w-full min-w-[420px] text-sm">
                   <thead className="border-b border-line text-xs text-subtle">
@@ -387,7 +387,7 @@ export default async function LeakReportPage({
                     <tr>
                       <th scope="row" className="pt-2 pe-3 text-start font-semibold text-ink">{t('report.total')}</th>
                       <td />
-                      <td className="pt-2 pe-3 text-right font-bold tabular-nums text-ink" data-testid="report-type-total" data-amount={typeTotal}>{ils(typeTotal)}</td>
+                      <td className="pt-2 pe-3 text-right font-semibold tabular-nums text-ink" data-testid="report-type-total" data-amount={typeTotal}>{ils(typeTotal)}</td>
                       <td />
                     </tr>
                   </tfoot>
@@ -397,7 +397,7 @@ export default async function LeakReportPage({
 
             {/* By supplier */}
             <section>
-              <h2 id="report-bySupplierTitle" className="mb-2 text-base font-bold text-ink">{t('report.bySupplierTitle')}</h2>
+              <h2 id="report-bySupplierTitle" className="mb-2 text-base font-semibold text-ink">{t('report.bySupplierTitle')}</h2>
               <div className="overflow-x-auto" tabIndex={0} role="region" aria-labelledby="report-bySupplierTitle">
                 <table className="w-full min-w-[440px] text-sm">
                   <thead className="border-b border-line text-xs text-subtle">
@@ -425,7 +425,7 @@ export default async function LeakReportPage({
                   <tfoot>
                     <tr>
                       <th scope="row" className="pt-2 pe-3 text-start font-semibold text-ink">{t('report.total')}</th>
-                      <td className="pt-2 pe-3 text-right font-bold tabular-nums text-ink" data-testid="report-supplier-total">{ils(supplierLeakTotal)}</td>
+                      <td className="pt-2 pe-3 text-right font-semibold tabular-nums text-ink" data-testid="report-supplier-total">{ils(supplierLeakTotal)}</td>
                       <td />
                       <td className="pt-2 pe-3 text-right tabular-nums text-muted">{ils(supplierSpendTotal, 0)}</td>
                       <td />
@@ -439,7 +439,7 @@ export default async function LeakReportPage({
 
         {/* Prices that rose — a trend, in calm ink (never the leak's danger). */}
         <section>
-          <h2 id="report-creepTitle" className="text-base font-bold text-ink">{t('report.creepTitle')}</h2>
+          <h2 id="report-creepTitle" className="text-base font-semibold text-ink">{t('report.creepTitle')}</h2>
           <p className="mb-2 text-xs text-subtle">{t('report.creepHint')}</p>
           {report.priceCreep.length === 0 ? (
             <p className="text-sm text-muted">{t('report.creepEmpty')}</p>
@@ -510,7 +510,7 @@ function Stat({ label, value, amount, hint }: { label: string; value: string; am
   return (
     <div className="rounded-xl border border-line bg-surface-2/60 px-3 py-2.5" data-testid="report-part" data-amount={amount}>
       <dt className="text-xs font-semibold text-subtle">{label}</dt>
-      <dd className="mt-0.5 text-lg font-bold tabular-nums text-ink">{value}</dd>
+      <dd className="mt-0.5 text-xl font-semibold tabular-nums text-ink">{value}</dd>
       {hint ? <dd className="text-xs text-muted">{hint}</dd> : null}
     </div>
   );

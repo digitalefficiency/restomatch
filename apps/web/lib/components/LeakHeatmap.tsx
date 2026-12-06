@@ -62,7 +62,7 @@ export function LeakHeatmap({
           );
           const body = (
             <>
-              <div className="text-lg font-extrabold tabular-nums">
+              <div className="text-xl font-semibold tabular-nums">
                 <bdi>+{pct(c.deltaPct)}</bdi>
               </div>
               <div className="mt-1 truncate text-sm font-semibold">{c.productName}</div>

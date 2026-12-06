@@ -94,7 +94,7 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
                   </th>
                   <td className="px-3 py-2 text-end font-mono tabular-nums text-ink" data-agorot={m.notes.agorot ?? undefined}>{ils(m.notes.agorot, locale)}</td>
                   <td className="px-3 py-2 text-end font-mono tabular-nums text-ink">{ils(invoiced, locale)}</td>
-                  <td className={cn('px-3 py-2 text-end font-mono tabular-nums', (m.leakAgorot ?? 0) > 0 ? 'text-danger' : 'text-subtle')} data-leak-agorot={m.leakAgorot ?? undefined}>
+                  <td className={cn('px-3 py-2 text-end font-mono tabular-nums', (m.leakAgorot ?? 0) > 0 ? 'font-semibold text-ink' : 'text-subtle')} data-leak-agorot={m.leakAgorot ?? undefined}>
                     {ils(m.leakAgorot, locale)}
                   </td>
                   <td className="px-3 py-2 text-end font-mono tabular-nums text-ink" data-credits-agorot={m.creditsAskedAgorot ?? undefined}>{ils(m.creditsAskedAgorot, locale)}</td>
@@ -120,7 +120,7 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
                     <td colSpan={9} className="px-3 py-3">
                       <div className="grid gap-4 md:grid-cols-2">
                         <section aria-label={t('ledger.notes')}>
-                          <h3 className="mb-1 text-xs font-bold text-muted">{t('ledger.notes')}</h3>
+                          <h3 className="mb-1 text-xs font-semibold text-muted">{t('ledger.notes')}</h3>
                           {d.notes.length === 0 ? (
                             <p className="text-xs text-subtle">{t('ledger.noActivity')}</p>
                           ) : (
@@ -148,7 +148,7 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
                           )}
                         </section>
                         <section aria-label={t('ledger.invoices')}>
-                          <h3 className="mb-1 text-xs font-bold text-muted">{t('ledger.invoices')}</h3>
+                          <h3 className="mb-1 text-xs font-semibold text-muted">{t('ledger.invoices')}</h3>
                           {d.invoices.length === 0 ? (
                             <p className="text-xs text-subtle">{t('ledger.noActivity')}</p>
                           ) : (
@@ -263,7 +263,7 @@ export function LedgerGridTable({ data }: { data: LedgerGridData }) {
                       <div className="space-y-1">
                         <p className="font-mono text-xs tabular-nums text-ink">{ils(c.invoicedExclVatAgorot, locale)}</p>
                         {(c.leakAgorot ?? 0) > 0 && (
-                          <p className="font-mono text-xs tabular-nums text-danger">
+                          <p className="font-mono text-xs font-semibold tabular-nums text-ink">
                             {t('ledger.leak')} {ils(c.leakAgorot, locale)}
                           </p>
                         )}

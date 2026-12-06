@@ -506,7 +506,7 @@ function PhoneSummary({ isSub, live, saved, pending }: { isSub: boolean; live: P
     >
       <span className="text-sm text-muted">{isSub ? t('workbench.liveBatch') : t('workbench.live')}</span>
       <span className="flex items-center gap-2">
-        <span className={cn('text-lg font-bold tabular-nums text-ink', pending && 'opacity-70')}>
+        <span className={cn('text-xl font-semibold tabular-nums text-ink', pending && 'opacity-70')}>
           {ils(isSub ? v.batchCostAgorot : v.portionCostAgorot, locale)}
         </span>
         {!isSub && v.foodCostBp != null ? <Badge tone={LIGHT_TONE[v.light]}>{pct(v.foodCostBp, locale)}</Badge> : null}
@@ -524,7 +524,7 @@ function Stat({ label, value, big = false }: { label: string; value: string; big
   return (
     <div className="flex items-baseline justify-between gap-2">
       <span className="text-sm text-muted">{label}</span>
-      <span className={cn('tabular-nums text-ink', big ? 'text-2xl font-bold' : 'font-semibold')}>{value}</span>
+      <span className={cn('tabular-nums text-ink', big ? 'text-2xl font-semibold' : 'font-semibold')}>{value}</span>
     </div>
   );
 }

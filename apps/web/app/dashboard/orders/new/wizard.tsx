@@ -912,7 +912,7 @@ export function NewOrderWizard({
             </span>
           ) : null}
         </div>
-        <h1 ref={headingRef} tabIndex={-1} className="mb-1 text-xl font-bold text-ink focus:outline-none">
+        <h1 ref={headingRef} tabIndex={-1} className="mb-1 text-xl font-semibold text-ink focus:outline-none">
           {step !== 'SENT' ? (
             <span className="sr-only">{t('wizard.stepOf', { n: formatNumber(STEP_NO[step], locale) })}, </span>
           ) : null}
@@ -1034,7 +1034,7 @@ export function NewOrderWizard({
               />
             ) : (
               <>
-                <h2 className="mb-2 text-base font-bold text-ink">{t('wizard.pickSupplier')}</h2>
+                <h2 className="mb-2 text-base font-semibold text-ink">{t('wizard.pickSupplier')}</h2>
                 <SupplierBoard
                   current={supplierId}
                   localDraftCount={(id) => cartCarts[id]?.lines.length ?? 0}
@@ -1305,7 +1305,7 @@ export function NewOrderWizard({
           <Card elevated flow>
             {reorderInfo ? <ReorderNotice info={reorderInfo} compact /> : null}
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-ink">{t('wizard.reviewTitle', { supplier: supplierLabel })}</h2>
+              <h2 className="text-base font-semibold text-ink">{t('wizard.reviewTitle', { supplier: supplierLabel })}</h2>
               <Button
                 variant="ghost"
                 size="sm"
@@ -1512,7 +1512,7 @@ export function NewOrderWizard({
             {sent.channel === 'manual' ? (
               <>
                 <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden="true" />
-                <p className="mt-3 text-lg font-semibold text-ink" role="status">
+                <p className="mt-3 text-base font-semibold text-ink" role="status">
                   {t('w2.manual.done')}
                 </p>
               </>
@@ -1692,7 +1692,7 @@ function SupplierSheet({
       {open ? (
         <div className="space-y-3 p-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="supplier-sheet-title" className="text-base font-bold text-ink">
+            <h2 id="supplier-sheet-title" className="text-base font-semibold text-ink">
               {t('draft.changeTitle')}
             </h2>
             <button

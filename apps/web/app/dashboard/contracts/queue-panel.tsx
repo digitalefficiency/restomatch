@@ -138,7 +138,7 @@ function QueueHeader({ data }: { data: Queue }) {
           context="tile"
           decimals={2}
           state={data.totalOverAgorot > 0 ? 'atRisk' : undefined}
-          className="text-metric-lg font-bold"
+          className="text-metric-lg font-semibold"
         />
         <span className="font-semibold text-ink">{t('queue.billed')}</span>
         <span aria-hidden="true" className="text-subtle">
@@ -247,7 +247,7 @@ function OverCard({ item, canManage }: { item: OverItem; canManage: boolean }) {
         </div>
         <div className="text-end">
           <p className="text-xs text-subtle">{t('queue.over.overTotal')}</p>
-          <Money agorot={item.overAgorot} context="line" state="atRisk" className="text-xl font-bold" />
+          <Money agorot={item.overAgorot} context="line" state="atRisk" className="text-xl font-semibold" />
         </div>
       </div>
 
@@ -394,7 +394,7 @@ export function AlertCard({ item, canManage, dismissReasons }: { item: AlertItem
             <span aria-hidden="true" className="text-muted">
               ≈
             </span>
-            <Money agorot={impact.monthlyAgorot} context="line" state={t2 ? 'atRisk' : 'pending'} className="text-xl font-bold" />
+            <Money agorot={impact.monthlyAgorot} context="line" state={t2 ? 'atRisk' : 'pending'} className="text-xl font-semibold" />
           </p>
           <p className="text-xs text-subtle">{t('queue.alert.monthly')}</p>
         </div>

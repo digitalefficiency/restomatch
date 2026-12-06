@@ -56,7 +56,7 @@ export function LeakCardBody({
         >
           <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
           <div>
-            <h2 className="text-base font-bold text-ink">{t('leakCard.cleanTitle')}</h2>
+            <h2 className="text-base font-semibold text-ink">{t('leakCard.cleanTitle')}</h2>
             <p className="mt-1 text-sm text-muted">{t('leakCard.cleanBody')}</p>
             <p className="mt-2 text-xs tabular-nums text-subtle">{windowText}</p>
           </div>
@@ -80,7 +80,7 @@ export function LeakCardBody({
       >
         <div>
           <p className="text-sm font-semibold text-muted">{t('leakCard.total')}</p>
-          <p className="rm-print-accent text-5xl font-extrabold tabular-nums text-ink">
+          <p className="rm-print-accent text-5xl font-semibold tabular-nums text-ink">
             {ils(card.leakAgorot, locale)}
           </p>
           <p className="mt-1 text-xs tabular-nums text-subtle">
@@ -99,14 +99,14 @@ export function LeakCardBody({
       {print && card.letterAgorot != null && card.letterAgorot > 0 ? (
         <section data-testid="supplier-card-request" className="flex flex-wrap items-center gap-3 rounded-2xl border border-line p-4">
           <span className="text-sm font-semibold text-muted">{t('leakCard.request')}</span>
-          <span className="rm-print-accent text-xl font-bold tabular-nums text-ink">{ils(card.letterAgorot, locale)}</span>
+          <span className="rm-print-accent text-xl font-semibold tabular-nums text-ink">{ils(card.letterAgorot, locale)}</span>
         </section>
       ) : null}
       {!print && card.openAgorot > 0 && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-4">
           <div className="flex flex-wrap items-center gap-3">
             <Badge tone="neutral">{tl('claims.openForClaim')}</Badge>
-            <span className="rm-print-accent text-xl font-bold tabular-nums text-ink">
+            <span className="rm-print-accent text-xl font-semibold tabular-nums text-ink">
               {ils(card.openAgorot, locale)}
             </span>
             <span className="text-xs text-muted">
@@ -131,7 +131,7 @@ export function LeakCardBody({
 
       <div className={cn('grid gap-5', print ? 'grid-cols-2' : 'lg:grid-cols-2')}>
         <section aria-labelledby="leak-types">
-          <h2 id="leak-types" className="mb-2 text-sm font-bold text-ink">{t('leakCard.topTypes')}</h2>
+          <h2 id="leak-types" className="mb-2 text-sm font-semibold text-ink">{t('leakCard.topTypes')}</h2>
           <ol className="space-y-2">
             {card.topTypes.map((r) => {
               const pct = card.leakAgorot > 0 ? Math.min(1, Math.round(r.leakIls * 100) / card.leakAgorot) : 0;
@@ -151,7 +151,7 @@ export function LeakCardBody({
         </section>
 
         <section aria-labelledby="leak-lines">
-          <h2 id="leak-lines" className="mb-2 text-sm font-bold text-ink">{t('leakCard.topLines')}</h2>
+          <h2 id="leak-lines" className="mb-2 text-sm font-semibold text-ink">{t('leakCard.topLines')}</h2>
           <ol className="divide-y divide-line text-sm">
             {card.topLines.map((l) => {
               const item = displayName(locale, l.productName ?? l.lineDescription, l.productNameEn ?? l.lineDescriptionEn);
@@ -209,7 +209,7 @@ function Scorecard({
   if (!sc && !gated && !unavailable) return null; // no match runs with this supplier yet
   return (
     <section aria-labelledby="leak-scorecard" className="border-t border-line pt-4">
-      <h2 id="leak-scorecard" className="mb-2 text-sm font-bold text-ink">{t('leakCard.scorecard')}</h2>
+      <h2 id="leak-scorecard" className="mb-2 text-sm font-semibold text-ink">{t('leakCard.scorecard')}</h2>
       {sc ? (
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
           <Stat label={t('leakCard.runs')} value={formatNumber(sc.matchRunsCount, locale)} />
