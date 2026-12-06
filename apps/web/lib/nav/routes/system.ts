@@ -12,4 +12,6 @@ export const routes: RouteDef[] = [
   { key: 'labDesk', path: '/dashboard/lab/desk', group: 'top', nav: 'hidden' },
   { key: 'labDeskRow', path: '/dashboard/lab/desk/[rowId]', group: 'top', parent: 'labDesk', nav: 'detail' },
   { key: 'labKit', path: '/dashboard/lab/kit', group: 'top', nav: 'hidden' },
+  // W3-03b: the PWA share target lands here (any role, never a 404); no menu entry.
+  { key: 'share', path: '/dashboard/share', group: 'top', nav: 'hidden' },
 ];

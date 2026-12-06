@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { trpc } from '@/lib/trpc/client';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -48,6 +48,7 @@ import type {
   QueueItem,
 } from './desk-types';
 import { BULK_CAP_AGOROT, bulkSelection, groupByInvoice, groupPrimary, newClientMutationId } from './groups';
+import { makeSummaryRefresher } from './summaryRefresh';
 import { DOUBLE_ACTIVATION_MS, UNDO_CAP_MS } from './undo-window';
 import { canEscalate, type WaiveReason } from './vocab';
 
@@ -100,32 +101,31 @@ export function useDesk(input: DeskControllerInput): DeskController {
   const reopenMany = trpc.approvals.reopenMany.useMutation();
 
   /** Server totals after a decision settles (counts only — page 1 is never refetched). */
-  // Overlapping refreshes (two quick decisions): only the newest request may
-  // land, so an older, slower response never overwrites fresher tiles. And every
-  // refresh is its own request: react-query dedups a fetch onto one already in
-  // flight, so an undo that settles while the approve's refresh still runs would
-  // get the approve's stale count and the seq guard would accept it — the
-  // in-flight request is cancelled first. These are main's makeSummaryRefresher
-  // semantics (#360, approvals/summaryRefresh.ts, not on this branch's base);
-  // when this branch meets main, this block becomes
-  //   useMemo(() => makeSummaryRefresher({ cancel, fetch, apply }), [utils, filters])
-  // with holdSummary bumping a seq the refresher shares (see the PR).
-  const summarySeq = useRef(0);
-  const refreshSummary = useCallback(async () => {
-    const seq = ++summarySeq.current;
-    try {
-      await utils.approvals.queueSummary.cancel(filters);
-      const fresh = await utils.approvals.queueSummary.fetch(filters, { staleTime: 0 });
-      if (seq === summarySeq.current) dispatch({ type: 'summary/set', summary: fresh });
-    } catch {
-      /* the optimistic numbers stay; the next decision retries */
-    }
-  }, [utils, filters]);
+  // Overlapping refreshes (two quick decisions): only the newest request may land, and every refresh is its own
+  // request (the in-flight one is cancelled first, so an undo never lands the approve's stale count): main's
+  // makeSummaryRefresher (#360, summaryRefresh.ts). `holdSeq` is the desk's own guard on top: a refresh whose fetch
+  // began before an optimistic change (holdSummary) may no longer land.
+  const holdSeq = useRef(0);
+  const refreshSummary = useMemo(
+    () =>
+      makeSummaryRefresher({
+        cancel: () => utils.approvals.queueSummary.cancel(filters),
+        fetch: async () => {
+          const held = holdSeq.current;
+          const fresh = await utils.approvals.queueSummary.fetch(filters, { staleTime: 0 });
+          return { fresh, held };
+        },
+        apply: ({ fresh, held }) => {
+          if (held === holdSeq.current) dispatch({ type: 'summary/set', summary: fresh });
+        },
+      }),
+    [utils, filters],
+  );
   /** An optimistic change is about to move the totals: a refresh asked for before it would land server totals that
    *  still count these rows, and a rollback would then add them back twice — it may no longer land. Every decision
    *  settles with a refresh of its own (OK or failure), so the head is corrected right after. */
   const holdSummary = () => {
-    summarySeq.current += 1;
+    holdSeq.current += 1;
   };
 
   // The current gap = `?sel=` when it is open or decided elsewhere, else the first open row. Resolved, never written:

@@ -93,6 +93,8 @@ const BASE: QueueItem = {
   poDate: new Date('2026-10-14T06:00:00.000Z'),
   claimable: true,
   claimAgorot: 10480,
+  claimed: false,
+  pageQuestion: false,
   canAct: true,
   waitingOn: 'owner',
 };
@@ -281,6 +283,7 @@ const SUMMARY: QueueSummary = {
   vatIls: 0,
   toDecide: { count: 4, amountIls: 296 },
   toReview: { count: 0 },
+  pageHeld: { count: 0 },
   others: { count: 0, amountIls: 0, byRole: [] },
 };
 
@@ -700,9 +703,14 @@ describe('the decision bar variants', () => {
     expect(classOf(html, 'data-desk-primary=""')).toContain('bg-primary-bold');
   });
 
-  it('blockText is #190\'s seam: no block today', () => {
+  it('blockText: the page question words and the compare link (#190); no block, no words', () => {
     expect(blockText(null, ((k: string) => k) as never)).toBeNull();
-    expect(blockText({ kind: 'pageQuestion', invoiceId: 'inv-1' }, ((k: string) => k) as never)).toBeNull();
+    expect(blockText({ kind: 'pageQuestion', invoiceId: 'inv-1' }, ((k: string) => k) as never)).toEqual({
+      title: 'card.pageQuestion',
+      body: 'card.pageQuestionBody',
+      cta: 'card.pageQuestionCta',
+      href: '/dashboard/inbox/compare?invoice=inv-1',
+    });
   });
 
   it('a selection at ≥1280: the BatchBar has the one filled primary, so no bar primary is filled (R13)', () => {

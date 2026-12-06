@@ -14,6 +14,7 @@ import {
   queueCounts,
   queueDbUrl,
   queueSql,
+  failOrphanedCatalogImports,
   recoverStalled,
   renewLocks,
   type JobRow,
@@ -453,6 +454,11 @@ export function registeredSchedules(): Array<{ id: string; queue: string }> {
   return [...schedules.values()].map((s) => ({ id: s.id, queue: s.queue }));
 }
 
+/** Ids of the every-N schedules: never caught up, so their slot rows need no 40-day history. */
+export function noCatchUpScheduleIds(): string[] {
+  return [...schedules.values()].filter((s) => 'every' in s.repeat).map((s) => s.id);
+}
+
 export interface TickOptions {
   /**
    * Schedules not to fire this tick (the serverless runner's SERVERLESS_CRON_SKIP).
@@ -520,9 +526,12 @@ export async function runMaintenance(sql: Sql, now = Date.now()): Promise<void> 
   await renewLocks(sql, mine, WORKER_ID);
   const { requeued, failed } = await recoverStalled(sql, STALL_AFTER_MS, mine);
   if (requeued || failed) console.warn(`[worker] recovered stalled jobs: ${requeued} requeued, ${failed} failed`);
+  // W3-10 round 4: a price-list import left pending with no job ends failed (and is finalized).
+  const orphans = await failOrphanedCatalogImports(sql);
+  if (orphans) console.warn(`[worker] finalizing ${orphans} orphaned price-list import(s)`);
   if (now - lastPruneAt >= PRUNE_EVERY_MS) {
     lastPruneAt = now;
-    const pruned = await pruneJobs(sql, KEEP_FINISHED_MS);
+    const pruned = await pruneJobs(sql, KEEP_FINISHED_MS, noCatchUpScheduleIds());
     await sql`DELETE FROM rate_limit_counters WHERE expires_at < now()`;
     await sql`DELETE FROM ops_kv WHERE expires_at < now()`;
     await sql`DELETE FROM worker_heartbeats WHERE beat_at < now() - interval '7 days'`;

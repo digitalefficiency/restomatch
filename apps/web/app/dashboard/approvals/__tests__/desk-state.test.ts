@@ -74,6 +74,8 @@ const BASE: QueueItem = {
   poDate: null,
   claimable: true,
   claimAgorot: 1000,
+  claimed: false,
+  pageQuestion: false,
   canAct: true,
   waitingOn: 'owner',
 };
@@ -99,6 +101,7 @@ const SUMMARY: QueueSummary = {
   vatIls: 1.7,
   toDecide: { count: 7, amountIls: 434.5 },
   toReview: { count: 1 },
+  pageHeld: { count: 0 },
   others: { count: 0, amountIls: 0, byRole: [] },
 };
 

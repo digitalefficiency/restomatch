@@ -291,6 +291,7 @@ export const he = {
   },
   decision: {
     approve: 'בקשת זיכוי · {amount}',
+    approveClaimed: 'אשרו · כבר בבקשת זיכוי',
     reject: 'שלמו כפי שחויב',
     escalate: 'העבירו לבעלים',
     approved: 'נוסף לבקשת הזיכוי',
@@ -329,6 +330,9 @@ export const he = {
     cancel: 'ביטול',
   },
   card: {
+    pageQuestion: 'עמוד פתוח',
+    pageQuestionBody: 'עמוד של החשבונית הזאת עדיין פתוח בתיבת הקליטה, החליטו עליו קודם',
+    pageQuestionCta: 'להחלטה על העמוד',
     invoice: 'חשבונית {number}',
     fixInvoice: 'פתחו חשבונית',
     more: 'פעולות נוספות',
@@ -463,6 +467,7 @@ export const he = {
     'severity-block': 'חומרה גבוהה — אישור בעלים',
     'cumulative-large': 'הפרש מצטבר גבוה בחשבונית — בעלים',
     'cumulative-medium': 'הפרש מצטבר בינוני בחשבונית — מנהל',
+    'non-leak-acknowledge': 'פער ללא ₪ לדליפה, נרשם לידיעה',
     'minor-info': 'הפרש זניח — אושר אוטומטית',
     fallback: 'ברירת מחדל — מנהל',
   },

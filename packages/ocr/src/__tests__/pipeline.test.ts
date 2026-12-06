@@ -318,3 +318,24 @@ describe('runOcrPipeline — unreadable lines (EN-3)', () => {
     expect((await runOcrPipeline('test-image', { documentAi: p, claude: p })).needsHumanReview).toBe(false);
   });
 });
+
+describe('runOcrPipeline — the pre-cap model confidence (G-09 round 15 N5)', () => {
+  it('a continuation page: the checks cap pulls the score under the threshold, the model confidence is kept beside it', async () => {
+    const page = { ...AGREEMENT_PERFECT.claude, invoiceNumber: undefined, continuesOnAnotherPage: true } as unknown as typeof AGREEMENT_PERFECT.claude;
+    const p = new StubOcrProvider('claude_vision', page);
+    const r = await runOcrPipeline('x', { documentAi: p, claude: p });
+    expect(r.reviewReasons).toEqual(expect.arrayContaining(['checks', 'confidence']));
+    expect(r.checks.reasons).toEqual(expect.arrayContaining(['missing_invoice_number', 'continues_on_another_page']));
+    expect(r.confidence).toBe(0.5);
+    expect(r.modelConfidence).toBeGreaterThanOrEqual(0.85);
+    expect(r.reviewThreshold).toBe(0.85);
+  });
+
+  it('a doubtful read keeps its own low model confidence', async () => {
+    const p = new StubOcrProvider('claude_vision', { ...AGREEMENT_PERFECT.claude, confidence: 0.4 });
+    const r = await runOcrPipeline('x', { documentAi: p, claude: p, reviewThreshold: 0.9 });
+    expect(r.modelConfidence).toBe(0.4);
+    expect(r.reviewThreshold).toBe(0.9);
+    expect(r.reviewReasons).toContain('confidence');
+  });
+});

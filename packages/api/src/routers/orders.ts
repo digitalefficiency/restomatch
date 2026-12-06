@@ -26,6 +26,7 @@ import { latestReceiptStatusSql } from '../lib/deliveryState';
 import { resolveTolerances } from '@restomatch/matching';
 import { ClaudePoParser, ORDER_TEXT_MAX_CHARS, orderTextParserFromEnv } from '@restomatch/ocr';
 import { ZesttAdapter } from '@restomatch/procurement';
+import { seesMoney } from '../lib/moneyVisibility';
 import { chefProcedure, managerProcedure, memberProcedure, requireFeature, router } from '../trpc';
 import { orderPriceKey } from '../contracts/orderPrices';
 import { resolveExpectedPrice, type ExpectedPrice } from '../orders/expectedPrice';
@@ -33,6 +34,8 @@ import { forRole, orderWriteProcedure } from '../orders/access';
 import { buildOrderGuide } from '../orders/guide';
 import { buildSupplierBoard } from '../orders/board';
 import { loadDraft, openDraft as openServerDraft, saveDraft as saveServerDraft } from '../orders/drafts';
+import { dismissAutopilotDraft, listAutopilotDrafts } from '../orders/autopilot';
+import { withIdempotency } from '../lib/idempotency';
 import { ORDER_VIEWS, orderViewConditions } from '../orders/views';
 import { buildThreeWay } from '../orders/threeWay';
 import { assertNoReceipt, lockPo, markSentManually as markPoSentManually, supplierAddress } from '../orders/manualSend';
@@ -57,6 +60,8 @@ import {
 } from '../orders/document';
 import { addCalendarDaysInTz, localDateKeyInTz, startOfDayInTz, startOfLocalDateInTz } from '../lib/time';
 import { poRefOf, renderSupplierMessage } from '../orders/supplierMessage';
+import { queueRematchOnPoSent } from '../match/rematchOnPoSent';
+import type { AfterCommit } from '../trpc';
 
 /** Cap on an uploaded order document, decoded — a single-page PO PDF is ~50KB. */
 const MAX_PO_DOC_BYTES = 8 * 1024 * 1024;
@@ -325,7 +330,7 @@ const OPEN_PO_STATUSES = ['sent', 'confirmed', 'partial'] as const;
  */
 const PO_LINE_ORDER = [sql`${poLines.rawDescription} ASC NULLS LAST`, asc(poLines.id)] as const;
 
-type OrderCtx = { db: Database; session: { restaurantId: string; userId: string } };
+type OrderCtx = { db: Database; session: { restaurantId: string; userId: string }; afterCommit: AfterCommit };
 
 /** placeOrder's body, shared with sendMany (one transaction, no nested callers). */
 async function placeOrderImpl(
@@ -476,6 +481,9 @@ async function placeOrderImpl(
     .update(purchaseOrders)
     .set({ status: 'sent', sentAt: new Date(), sentChannel, updatedAt: new Date() })
     .where(eq(purchaseOrders.id, input.poId));
+  // G-04 Q4: the order left 'draft' — re-match the invoices pinned to it, after
+  // the transaction commits (a rolled-back sendMany queues nothing).
+  queueRematchOnPoSent(ctx, restaurantId, input.poId);
   return { ok: true as const, sentChannel };
 }
 
@@ -511,6 +519,17 @@ export function sendStateOf(
   if (msg.lastError === SKIPPED_NO_PROVIDER) return 'skipped';
   if (msg.status === 'failed' || msg.status === 'cancelled') return 'failed';
   return 'queued';
+}
+
+/**
+ * H-11 strip: order-builder reads that carry prices (the supplier message can
+ * print them; the guardrail compares them). FORBIDDEN for any role without
+ * order ₪ (the receiver); the chef is exempt on orders.*. Checked before any read.
+ */
+function assertOrderMoney(role: Parameters<typeof seesMoney>[0]): void {
+  if (!seesMoney(role, 'orders')) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: 'No order prices for this role' });
+  }
 }
 
 export const ordersRouter = router({
@@ -592,6 +611,7 @@ export const ordersRouter = router({
         .orderBy(desc(purchaseOrders.createdAt), desc(purchaseOrders.id)) // unique: offset pages never repeat/skip
         .limit(input?.limit ?? 50)
         .offset(input?.offset ?? 0);
+      // H-11 + W2-06: no order ₪ for the receiver (keys removed by forRole); the chef is exempt on orders.*.
       return forRole(ctx.session.role, rows);
     }),
 
@@ -657,6 +677,7 @@ export const ordersRouter = router({
       const supplierMessage: SupplierMessageState | null = msg ? supplierMessageState(msg) : null;
       return forRole(ctx.session.role, {
         supplierMessage,
+        // H-11 + W2-06: forRole removes the receiver's price keys (po.totalEstimated, lines[].unitPriceExpected).
         po,
         lines,
         supplierName: supplier?.name ?? null,
@@ -825,6 +846,7 @@ export const ordersRouter = router({
       ]),
     )
     .query(async ({ ctx, input }) => {
+      assertOrderMoney(ctx.session.role); // H-11 strip
       const restaurantId = ctx.session.restaurantId;
       if ('poId' in input) {
         await assertPoOwned(ctx.db, input.poId, restaurantId);
@@ -925,6 +947,8 @@ export const ordersRouter = router({
         normalized,
         createdBy: ctx.session.userId,
       });
+      // G-04 Q4: a re-import that promoted an existing draft to 'sent' re-matches its pinned invoices.
+      if (result.promotedFromDraft) queueRematchOnPoSent(ctx, restaurantId, result.poId);
       return result;
     }),
 
@@ -1200,6 +1224,7 @@ export const ordersRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
+      assertOrderMoney(ctx.session.role); // H-11 strip
       const restaurantId = ctx.session.restaurantId;
       await assertSupplierOwned(ctx.db, input.supplierId, restaurantId);
       const { windowDays, threshold } = await guardrailSettings(ctx.db, restaurantId);
@@ -1238,6 +1263,34 @@ export const ordersRouter = router({
       const restaurantId = ctx.session.restaurantId;
       await assertSupplierOwned(ctx.db, input.supplierId, restaurantId);
       return openServerDraft(ctx.db, { restaurantId, userId: ctx.session.userId, supplierId: input.supplierId });
+    }),
+
+  /**
+   * W3-09 / AU-11: drafts the autopilot prepared (order day / short delivery)
+   * that are still drafts — the board's T4 banner. Chef tier; ₪ only for
+   * roles that see order prices.
+   */
+  preparedDrafts: orderWriteProcedure.query(async ({ ctx }) => {
+    const rows = await listAutopilotDrafts(ctx.db, ctx.session.restaurantId);
+    return forRole(ctx.session.role, rows);
+  }),
+
+  /** Cancel an UNOPENED autopilot draft (draft → cancelled). Opened or sent → CONFLICT. */
+  dismissPreparedDraft: orderWriteProcedure
+    .input(z.object({ poId: z.string().uuid(), clientMutationId: z.string().min(8).max(64) }))
+    .mutation(async ({ ctx, input }) => {
+      const restaurantId = ctx.session.restaurantId;
+      await assertPoOwned(ctx.db, input.poId, restaurantId);
+      return withIdempotency(
+        { db: ctx.db, session: { restaurantId, userId: ctx.session.userId } },
+        { key: input.clientMutationId, procedure: 'orders.dismissPreparedDraft', input: { poId: input.poId } },
+        async () => {
+          const r = await dismissAutopilotDraft(ctx.db, { restaurantId, poId: input.poId, userId: ctx.session.userId });
+          if (r.status === 'not_found') throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
+          if (r.status === 'conflict') throw new TRPCError({ code: 'CONFLICT', message: `PREPARED_DRAFT_${r.reason.toUpperCase()}` });
+          return { status: r.status };
+        },
+      );
     }),
 
   /** Save the wizard at every line (§5.7): xmin version, advisory lock, GR check, stale → CONFLICT. */
@@ -1354,7 +1407,10 @@ export const ordersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const restaurantId = ctx.session.restaurantId;
       await assertPoOwned(ctx.db, input.poId, restaurantId);
-      return markPoSentManually(ctx.db, { restaurantId, poId: input.poId });
+      const res = await markPoSentManually(ctx.db, { restaurantId, poId: input.poId });
+      // G-04 Q4: draft → sent here too (a replay changed nothing, so it queues nothing).
+      if (!res.replayed) queueRematchOnPoSent(ctx, restaurantId, input.poId);
+      return res;
     }),
 
   /** Add a line to a DRAFT (§5.5), priced with the expected price when unpriced. */

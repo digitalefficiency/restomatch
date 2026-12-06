@@ -46,6 +46,7 @@ import {
   sampleCatalogCsv,
 } from './file-logic';
 import { confidenceWord, suggestionBasis } from '../money-logic';
+import { WhatChanges } from './what-changes';
 
 type Outputs = inferRouterOutputs<AppRouter>;
 type Preview = Outputs['catalog']['parsePreview'];
@@ -125,6 +126,7 @@ export function ImportWizard({
   const [mapping, setMapping] = useState<Mapping>({});
   const [vatBasis, setVatBasis] = useState<VatBasis | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
+  const [diff, setDiff] = useState<Preview['diff'] | null>(null);
   const [flaggedOk, setFlaggedOk] = useState(false);
   const [commitError, setCommitError] = useState<string | null>(null);
   const [result, setResult] = useState<CommitResult | null>(null);
@@ -234,6 +236,7 @@ export function ImportWizard({
       setMapping(res.mapping);
       setVatBasis(res.vatBasisDetected);
       setCheck(res.check);
+      setDiff(res.diff);
       setFlaggedOk(false);
       setCommitError(null);
       setStep('MAP');
@@ -266,6 +269,7 @@ export function ImportWizard({
         ...(vatBasis ? { vatBasis } : {}),
       });
       setCheck(res.check);
+      setDiff(res.diff);
       setFlaggedOk(false);
       setCheckStale(false);
       return res.check;
@@ -338,6 +342,7 @@ export function ImportWizard({
     setMapping({});
     setVatBasis(null);
     setCheck(null);
+    setDiff(null);
     setLastResolved(null);
     firstCheck.current = true;
     parsePreview.reset();
@@ -589,6 +594,7 @@ export function ImportWizard({
           </fieldset>
 
           <PriceCheck check={check} busy={recheck.isPending} money={money} />
+          {diff && <WhatChanges diff={diff} stale={checkStale || recheck.isPending} />}
 
           {(check?.flaggedCount ?? 0) > 0 && (
             <label className="mt-3 flex min-h-[44px] items-center gap-2 text-sm text-ink">
@@ -735,6 +741,11 @@ function PriceCheck({
           {t('import.check.flaggedSummary', { count: formatNumber(check.flaggedCount, locale) })}
         </p>
       )}
+      {check.basisChangedCount > 0 && (
+        <p className="mb-2 text-sm text-muted" data-testid="basis-summary">
+          {t('import.check.basisSummary', { count: formatNumber(check.basisChangedCount, locale) })}
+        </p>
+      )}
       <div className="overflow-x-auto rounded-xl border border-line">
         <table className="w-full text-start text-sm">
           <thead>
@@ -776,10 +787,22 @@ function PriceCheck({
                   data-testid="imported-price"
                 >
                   {r.price == null ? (
-                    <span className="font-normal text-subtle">{t('import.check.noPrice')}</span>
+                    <span className="font-normal text-subtle">
+                      {t(r.keepsPrice ? 'import.check.keptPrice' : 'import.check.noPrice')}
+                    </span>
                   ) : (
                     money(r.price)
                   )}
+                  {r.basis ? (
+                    <span className="block text-xs font-normal text-subtle" data-testid="unit-basis">
+                      {r.basis.change === 'changed'
+                        ? t('import.check.basisChanged', {
+                            from: basisLabel(r.basis.from),
+                            to: basisLabel(r.basis.to),
+                          })
+                        : t('import.check.basisKept', { unit: basisLabel(r.basis.from) })}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="hidden whitespace-nowrap px-3 py-1.5 text-right tabular-nums text-muted sm:table-cell">
                   {money(r.currentPrice)}
@@ -1123,4 +1146,11 @@ function ReviewRow({
       )}
     </div>
   );
+}
+
+/** "ארגז ×12" / "ק״ג" — the unit and pack a row is priced in (W3-10 round 4). */
+function basisLabel(b: { unit: string | null; packSize: string | null }): string {
+  const pack = b.packSize == null ? null : Number(b.packSize);
+  const unit = b.unit ?? '—';
+  return pack != null && pack !== 1 ? `${unit} ×${pack}` : unit;
 }

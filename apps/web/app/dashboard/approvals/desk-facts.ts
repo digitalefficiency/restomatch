@@ -47,6 +47,10 @@ export interface GapInput {
   invoiceId: string | null;
   invoiceLineId: string | null;
   claimable: boolean;
+  /** Already holds a live claim (reopened): keeps its type's real verbs, never "mark as reviewed" (G-14 Q3 round 7, item 4). */
+  claimed?: boolean;
+  /** G-09 (round 7): a page of this invoice waits in the inbox, so no decision until it is answered. */
+  pageQuestion?: boolean;
   claimAgorot: number;
   invoiceStatus?: string | null;
   hasScan?: boolean;
@@ -626,8 +630,8 @@ export type BarKind = 'claimPay' | 'duplicate' | 'review' | 'link';
 
 /** From vocab.decisionActions (pinned by vocab.test.ts): kind 'link' → 'link'; a single 'review' → 'review';
  *  DUPLICATE_INVOICE with an approve action → 'duplicate'; else 'claimPay'. */
-export function barKindOf(g: { type: string; claimable: boolean }): BarKind {
-  const actions = decisionActions(g.type, g.claimable);
+export function barKindOf(g: { type: string; claimable: boolean; claimed?: boolean }): BarKind {
+  const actions = decisionActions(g.type, g.claimable, g.claimed);
   if (actions.some((a) => a.kind === 'link')) return 'link';
   if (actions.length === 1 && actions[0]?.kind === 'review') return 'review';
   if (g.type === 'DUPLICATE_INVOICE' && actions.some((a) => a.kind === 'approve')) return 'duplicate';
@@ -636,10 +640,9 @@ export function barKindOf(g: { type: string; claimable: boolean }): BarKind {
 
 export type DecisionBlock = { kind: 'pageQuestion'; invoiceId: string };
 
-/** #190 seam: returns null today. #190 writes: g.pageQuestion && g.invoiceId ? { kind:'pageQuestion', invoiceId } : null. */
-export function decisionBlockOf(_g: { invoiceId: string | null }): DecisionBlock | null {
-  void _g;
-  return null;
+/** #190 (G-09 round 7): an open page question on the row's invoice blocks its decisions. */
+export function decisionBlockOf(g: { invoiceId: string | null; pageQuestion?: boolean }): DecisionBlock | null {
+  return g.pageQuestion && g.invoiceId ? { kind: 'pageQuestion', invoiceId: g.invoiceId } : null;
 }
 
 /** The effect line, claimable rows only: invoiceStatus === 'paid' → 'paid', else 'unpaid'; not claimable → null. */

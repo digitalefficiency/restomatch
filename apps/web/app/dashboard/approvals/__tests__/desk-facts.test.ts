@@ -1085,9 +1085,11 @@ describe('effect, block seam, remaining', () => {
     expect(effectOf({ claimable: false, invoiceStatus: 'paid' })).toBeNull();
   });
 
-  it('decisionBlockOf is #190’s seam: null today', () => {
+  it('decisionBlockOf: an open page question blocks the row (#190); otherwise null', () => {
     expect(decisionBlockOf({ invoiceId: 'inv-1' })).toBeNull();
-    expect(decisionBlockOf({ invoiceId: null })).toBeNull();
+    expect(decisionBlockOf({ invoiceId: 'inv-1', pageQuestion: false })).toBeNull();
+    expect(decisionBlockOf({ invoiceId: null, pageQuestion: true })).toBeNull();
+    expect(decisionBlockOf({ invoiceId: 'inv-1', pageQuestion: true })).toEqual({ kind: 'pageQuestion', invoiceId: 'inv-1' });
   });
 
   it('remainingAfter(0..3) → 0, 0, 1, 2', () => {

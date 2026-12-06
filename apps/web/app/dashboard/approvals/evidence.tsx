@@ -48,10 +48,12 @@ type Locale = 'he' | 'en';
 export function blockText(block: DecisionBlock | null, t: T): DecisionBlockText | null {
   switch (block?.kind) {
     case 'pageQuestion':
-      // TODO(#190): { title, body, cta } from its three card.pageQuestion* keys and
-      // href `/dashboard/inbox/compare?invoice=${block.invoiceId}`.
-      void t;
-      return null;
+      return {
+        title: t('card.pageQuestion'),
+        body: t('card.pageQuestionBody'),
+        cta: t('card.pageQuestionCta'),
+        href: `/dashboard/inbox/compare?invoice=${block.invoiceId}`,
+      };
     default:
       return null;
   }
