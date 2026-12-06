@@ -98,6 +98,13 @@ const BASE: QueueItem = {
   pageQuestion: false,
   canAct: true,
   waitingOn: 'owner',
+  // INV-00's row facts (#397, merged into this branch): why it is with its role, its pass-on, the role it reads as,
+  // since when it waits there, and the VAT basis of its claim.
+  reason: { ruleId: null, kind: 'other', blockPricePercent: null, bandAgorot: null },
+  passedOn: null,
+  routing: 'owner',
+  since: new Date('2026-10-20T08:00:00.000Z'),
+  claimBasis: 'excl',
 };
 const row = (o: Partial<QueueItem>): QueueItem => ({ ...BASE, ...o });
 const invoiceLevel: Partial<QueueItem> = {
@@ -286,6 +293,10 @@ const SUMMARY: QueueSummary = {
   toReview: { count: 0 },
   pageHeld: { count: 0 },
   others: { count: 0, amountIls: 0, byRole: [] },
+  // INV-00's summary facts (#397): every open row by the role that decides it, the open invoices, the zone.
+  byRouting: [],
+  invoices: { count: 0, totalInclVatAgorot: 0 },
+  timeZone: 'Asia/Jerusalem',
 };
 
 const HIT: PaperLine = { id: 'line-1', name: 'בירה מהחבית', qty4: 20000n, unit: 'חבית', unitPrice4: 5_750_000n, totalAgorot: 115_000n, hit: true };
