@@ -78,9 +78,11 @@ describe('H-11 · receiver and chef get no ₪ (chef exempt on orders)', () => {
     // W2-06 forRole removes the receiver's price keys: no ₪ value either way (key absent or null).
     expect(receiver.po?.totalEstimated ?? null).toBeNull();
     expect(receiver.lines.every((l) => (l.unitPriceExpected ?? null) === null)).toBe(true);
-    expect(receiver.lines.map(({ unitPriceExpected: _u, ...l }) => l)).toEqual(
-      owner.lines.map(({ unitPriceExpected: _u, ...l }) => l),
-    );
+    // H-04 (0073) adds the revised unit price: also a ₪ value, so also stripped for the receiver.
+    type Line = (typeof owner.lines)[number] & { unitPriceRevised?: unknown };
+    expect(receiver.lines.every((l: Line) => (l.unitPriceRevised ?? null) === null)).toBe(true);
+    const noPrices = ({ unitPriceExpected: _u, unitPriceRevised: _r, ...l }: Line) => l;
+    expect(receiver.lines.map(noPrices)).toEqual(owner.lines.map(noPrices));
     const { totalEstimated: _rt, ...receiverPo } = receiver.po ?? {};
     const { totalEstimated: _ot, ...ownerPo } = owner.po ?? {};
     expect(receiverPo).toEqual(ownerPo);
