@@ -1,13 +1,6 @@
 import { testDbUrl } from '@restomatch/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  createDb,
-  eq,
-  priceHistory,
-  purchaseOrders,
-  restaurants,
-  supplierCatalogItems,
-} from '@restomatch/db';
+import { createDb, eq, priceHistory, purchaseOrders, restaurants, supplierCatalogItems } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
 import { attachSubscription, resetDb, seedPlans, seedTenant, type Tenant } from './fixtures';
@@ -41,10 +34,7 @@ describe('H-11 · receiver and chef get no ₪ (chef exempt on orders)', () => {
       .update(restaurants)
       .set({ settings: { features: { recovery: true, orderPricesOut: true } } as never })
       .where(eq(restaurants.id, A.restaurantId));
-    await db
-      .update(purchaseOrders)
-      .set({ totalEstimated: '123.45' })
-      .where(eq(purchaseOrders.id, A.poId));
+    await db.update(purchaseOrders).set({ totalEstimated: '123.45' }).where(eq(purchaseOrders.id, A.poId));
     await db.insert(supplierCatalogItems).values({
       restaurantId: A.restaurantId,
       supplierId: A.supplierId,
@@ -89,16 +79,9 @@ describe('H-11 · receiver and chef get no ₪ (chef exempt on orders)', () => {
     expect(receiver.po?.totalEstimated ?? null).toBeNull();
     expect(receiver.lines.every((l) => (l.unitPriceExpected ?? null) === null)).toBe(true);
     // H-04 (0073) adds the revised unit price: also a ₪ value, so also stripped for the receiver.
-    expect(
-      receiver.lines.every(
-        (l) => ((l as { unitPriceRevised?: unknown }).unitPriceRevised ?? null) === null,
-      ),
-    ).toBe(true);
-    const noPrices = ({
-      unitPriceExpected: _u,
-      unitPriceRevised: _r,
-      ...l
-    }: (typeof owner.lines)[number] & { unitPriceRevised?: unknown }) => l;
+    type Line = (typeof owner.lines)[number] & { unitPriceRevised?: unknown };
+    expect(receiver.lines.every((l: Line) => (l.unitPriceRevised ?? null) === null)).toBe(true);
+    const noPrices = ({ unitPriceExpected: _u, unitPriceRevised: _r, ...l }: Line) => l;
     expect(receiver.lines.map(noPrices)).toEqual(owner.lines.map(noPrices));
     const { totalEstimated: _rt, ...receiverPo } = receiver.po ?? {};
     const { totalEstimated: _ot, ...ownerPo } = owner.po ?? {};
@@ -108,10 +91,7 @@ describe('H-11 · receiver and chef get no ₪ (chef exempt on orders)', () => {
   it('orders.supplierMessagePreview + guardrail: receiver FORBIDDEN; chef allowed; bookkeeper per tier', async () => {
     const preview = (role: Role) => callerFor(role).orders.supplierMessagePreview({ poId: A.poId });
     const guard = (role: Role) =>
-      callerFor(role).orders.guardrail({
-        supplierId: A.supplierId,
-        lines: [{ productId: A.productId, unitPriceExpected: 9 }],
-      });
+      callerFor(role).orders.guardrail({ supplierId: A.supplierId, lines: [{ productId: A.productId, unitPriceExpected: 9 }] });
     await expect(preview('receiver')).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(guard('receiver')).rejects.toMatchObject({ code: 'FORBIDDEN' });
     for (const role of ['owner', 'manager', 'chef'] as Role[]) {
@@ -130,9 +110,7 @@ describe('H-11 · receiver and chef get no ₪ (chef exempt on orders)', () => {
     for (const role of [...MONEY_ROLES, 'chef'] as Role[]) {
       expect(await callerFor(role).catalog.items(), role).toEqual(owner);
     }
-    expect(await callerFor('receiver').catalog.items()).toEqual(
-      owner.map((r) => ({ ...r, listPrice: null })),
-    );
+    expect(await callerFor('receiver').catalog.items()).toEqual(owner.map((r) => ({ ...r, listPrice: null })));
   });
 
   it('catalog.productDetail: receiver and chef get every price null; money roles unchanged', async () => {
@@ -140,19 +118,13 @@ describe('H-11 · receiver and chef get no ₪ (chef exempt on orders)', () => {
     expect(owner?.items.some((it) => it.listPrice !== null)).toBe(true);
     expect(owner?.history.length).toBeGreaterThan(0);
     for (const role of MONEY_ROLES) {
-      expect(await callerFor(role).catalog.productDetail({ productId: A.productId }), role).toEqual(
-        owner,
-      );
+      expect(await callerFor(role).catalog.productDetail({ productId: A.productId }), role).toEqual(owner);
     }
     for (const role of ['receiver', 'chef'] as Role[]) {
       const d = await callerFor(role).catalog.productDetail({ productId: A.productId });
       expect(d, role).toEqual({
         product: owner!.product,
-        items: owner!.items.map((it) => ({
-          ...it,
-          listPrice: null,
-          unitPricePerDefaultUnit: null,
-        })),
+        items: owner!.items.map((it) => ({ ...it, listPrice: null, unitPricePerDefaultUnit: null })),
         cheapestUnitPrice: null,
         history: owner!.history.map((h) => ({ ...h, unitPrice: null })),
       });
@@ -166,10 +138,7 @@ describe('H-11 · receiver and chef get no ₪ (chef exempt on orders)', () => {
       expect(await callerFor(role).recovery.returnedThisMonth(), role).toEqual(owner);
     }
     for (const role of ['receiver', 'chef'] as Role[]) {
-      expect(await callerFor(role).recovery.returnedThisMonth(), role).toEqual({
-        ...owner,
-        returnedAgorot: null,
-      });
+      expect(await callerFor(role).recovery.returnedThisMonth(), role).toEqual({ ...owner, returnedAgorot: null });
     }
   });
 });
