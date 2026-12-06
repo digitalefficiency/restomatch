@@ -66,13 +66,19 @@ package.
   `pageQuestion`, which are `main`'s, keep their name.
 
 **`INV-00`** (running; draft pull request 397, base `main`).
+- **One more seam, S11** (`WORKPLAN.md`, `INV-00`, "Seams"). Pull request 347 put the desk's tests on `main`,
+  and their fixtures lack your new required fields, so `main` with your branch fails the web type check in
+  four files of `INV-04` (reported by `INV-01`: `desk-state`, `desk-text`, `evidence-render`, `s3a-inputs`
+  under `apps/web/app/dashboard/approvals/__tests__/`). Take `INV-04`'s commit `a22c1287`, which adds exactly
+  those fields, when you merge `main`; nothing else in those files.
 - What `main` brought into your files and your reads: `claimed` and `pageQuestion` on the queue row,
   `pageHeld` in the summary and a refusal in `decide()` (S1); the state `included`, with `tab: 'included'`
   on a list row that `counts` and `totals` leave out; two more hold kinds, `page_question` and
   `included_in`; the no-order rule's boundary; the cap split of pull request 369.
 - The contract as it stands at `14d5bfa3`: `place` is `PlaceId | null`; `pageQuestionOpen` on a list row,
   on a `holding` entry and on `invoices.detail`; `invoices.detail.includedIn`, and `payment.reasons` of ten
-  kinds; `allocationMissing` false for an included invoice; `main`'s `claimed` and `pageQuestion` on a
+  kinds; `allocationMissing` false for an included or a paid invoice; `approvals.decided` rows with
+  `ruleName: null` (`bc78778f`); `main`'s `claimed` and `pageQuestion` on a
   decided row; and your additions of 28.11.2026 (`routing`, `since`, `claimBasis`, `timeZone`, `open`,
   `allocationRequestedAt`).
 - Done at `14d5bfa3`: in `apps/web/lib/invoices/places.ts` no view holds an `included` row, the whole month

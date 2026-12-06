@@ -672,6 +672,15 @@ requests are stacked on its own, and each shows every commit of `main` that this
 `apps/web/lib/i18n/messages/invoices/decide.ts` (owner `INV-05`), each with an empty Hebrew and an empty
 English object, and compose them in `index.ts`. Never opened again by `INV-00`.
 
+S11 (since 06.12.2026, when pull request 347 put the desk on `main`): in the four desk test files
+`apps/web/app/dashboard/approvals/__tests__/desk-state.test.ts`, `desk-text.test.ts`,
+`evidence-render.test.ts` and `s3a-inputs.test.ts` (owner `INV-04`), only the fixture fields your contract
+makes required on `QueueItem` and on `queueSummary` (`reason`, `passedOn`, `routing`, `since`,
+`claimBasis`; `byRouting`, `invoices`, `timeZone`), so that `main` with your branch passes the web type check.
+Take them as `INV-04` wrote them (its commit `a22c1287` on `claude/inv-04-approvals-by-role`:
+`git cherry-pick a22c1287`, or the same lines by hand), so that `INV-04`'s next merge of your branch meets
+the same lines. Nothing else in those files.
+
 **Not yours.** `routers/payRun.ts` and `invoices/state.ts`: pull requests 369, 190, 384 and 390 changed both
 on `main` on 06.12.2026 (the tenth state, two more hold reasons, the home's pay-run total); 374 and 380 are
 still open on the first. Both stay reserved. `packages/api/src/documents/**` (new on `main`, the multi-page
@@ -743,8 +752,8 @@ their VAT basis kept apart.
     `packages/api/src/match/persist.ts:464-482`), so its time is not known: `since` is then the creation of
     the gap row, the pass-on says that it was carried and carries no days, and no pass-on phrase is printed.
 - **`allocationMissing`** is the pay run's rule, from `vatAtRisk()`: a malformed number counts as missing, and
-  a credit, an invoice being read and an `included` invoice are left out (the last although `vatAtRisk()`
-  lists it). It is not `allocationRequired && !hasAllocation`: the row's
+  a credit, an invoice being read, a paid invoice (the pay run never lists one) and an `included` invoice
+  are left out (the last two although `vatAtRisk()` lists them; `bc78778f`). It is not `allocationRequired && !hasAllocation`: the row's
   existing `allocationRequired` looks at the date and the amount only
   (`packages/api/src/routers/invoices.ts:114-118`, `:160`).
 - **`payBy`** is the pay run's own date, from `computeDueDate()` in `packages/api/src/lib/dueDate.ts` (`:150`),
@@ -767,7 +776,8 @@ their VAT basis kept apart.
 - `approvals.myQueue` rows gain `reason` and `passedOn`, and the additions `routing` (the role the row
   reads as), `since` (its pass-on, else its creation) and `claimBasis` (the VAT basis of `claimAgorot`).
   `approvals.queueSummary` gains `byRouting`, `invoices` and `timeZone`. New `approvals.decided({ period })`,
-  whose rows carry `main`'s `claimed` and `pageQuestion` too.
+  whose rows carry `main`'s `claimed` and `pageQuestion` too, and `ruleName: null` always (a new read returns
+  structures; `reason` carries the rule; `bc78778f`).
   Beside them `main` itself added, on 06.12.2026, `claimed` and `pageQuestion` on the row and `pageHeld` in
   the summary (S1). `pageHeld` is not scoped like the rest of the summary (it ignores the queue's filters
   and `?invoice=`): no screen of the batch prints it beside filtered counts.

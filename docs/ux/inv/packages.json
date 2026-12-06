@@ -90,7 +90,11 @@
           "owner": "INV-05",
           "who": "INV-00",
           "what": "First commit only: create the file with an empty Hebrew and an empty English object (decideHe, decideEn) and compose it as the group decide. Never opened again by INV-00."
-        }
+        },
+        {"file": "apps/web/app/dashboard/approvals/__tests__/desk-state.test.ts", "owner": "INV-04", "who": "INV-00", "what": "S11 (06.12.2026, after pull request 347 put the desk on main): only the fixture fields INV-00's contract makes required on QueueItem and queueSummary (reason, passedOn, routing, since, claimBasis; byRouting, invoices, timeZone), taken as INV-04 wrote them in its commit a22c1287, so that main with INV-00's branch passes the web type check. Nothing else in the file."},
+        {"file": "apps/web/app/dashboard/approvals/__tests__/desk-text.test.ts", "owner": "INV-04", "who": "INV-00", "what": "S11 (06.12.2026, after pull request 347 put the desk on main): only the fixture fields INV-00's contract makes required on QueueItem and queueSummary (reason, passedOn, routing, since, claimBasis; byRouting, invoices, timeZone), taken as INV-04 wrote them in its commit a22c1287, so that main with INV-00's branch passes the web type check. Nothing else in the file."},
+        {"file": "apps/web/app/dashboard/approvals/__tests__/evidence-render.test.ts", "owner": "INV-04", "who": "INV-00", "what": "S11 (06.12.2026, after pull request 347 put the desk on main): only the fixture fields INV-00's contract makes required on QueueItem and queueSummary (reason, passedOn, routing, since, claimBasis; byRouting, invoices, timeZone), taken as INV-04 wrote them in its commit a22c1287, so that main with INV-00's branch passes the web type check. Nothing else in the file."},
+        {"file": "apps/web/app/dashboard/approvals/__tests__/s3a-inputs.test.ts", "owner": "INV-04", "who": "INV-00", "what": "S11 (06.12.2026, after pull request 347 put the desk on main): only the fixture fields INV-00's contract makes required on QueueItem and queueSummary (reason, passedOn, routing, since, claimBasis; byRouting, invoices, timeZone), taken as INV-04 wrote them in its commit a22c1287, so that main with INV-00's branch passes the web type check. Nothing else in the file."}
       ],
       "dependsOn": [],
       "dependsOnOutside": []
