@@ -7,7 +7,7 @@
     "newFiles": "The entries of owns that do not exist on main yet. An owns glob that matches no tracked file must be repeated here, or the check fails.",
     "reserved": "Per package: files inside or beside its boundary that are NOT its (mounted, never edited; another package's sub-folder; a neighbour it reads). They are subtracted from owns.",
     "seams": "The only edits a package makes outside its boundary. who = the package that edits; owner = the package that owns the file, or \"shared\" when no package of this batch owns it.",
-    "base": "The base of the package's pull request. startFrom is the revision the session is created from; mergeIn lists the branches it merges before it starts work, in order.",
+    "base": "The base of the package's pull request. startFrom is the revision the session is created from; mergeIn lists the branches it merges before it starts work, in order. Since 06.12.2026 (pull requests 346 and 345 merged) the base of INV-01, INV-02 and INV-03 is main and they merge only INV-00's branch; check-partition.cjs still expects the base to be the first branch merged in and prints three known FAIL [base] lines for them (WORKPLAN.md, \"The mechanical check\").",
     "nobody": "Files given to no package of this batch. A need there is written into the pull request as a request, never edited (a seam listed for the file is the one exception).",
     "immutable": "AGENTS.md, \"Immutability list\", plus this batch's hard constraints (no schema change, no migration, nothing in the matching package). Never inside a boundary and never a seam."
   },
@@ -100,8 +100,8 @@
       "title": "The invoice screen: the document beside the data (reads only; the button still opens the desk)",
       "wave": 1,
       "startFrom": "main",
-      "mergeIn": ["claude/ds3-01-components", "claude/inv-00-server-reads"],
-      "base": "claude/ds3-01-components",
+      "mergeIn": ["claude/inv-00-server-reads"],
+      "base": "main",
       "branch": "claude/inv-01-invoice-screen",
       "optional": false,
       "gates": ["test-sentinel", "money-format-marshal", "rtl-design-steward", "icp-keeper"],
@@ -148,15 +148,15 @@
         }
       ],
       "dependsOn": ["INV-00"],
-      "dependsOnOutside": ["DS3-00 (pull request 346)", "DS3-01 (pull request 345); the session merges claude/ds3-01-components itself, and nobody merges main into that branch (WORKPLAN.md, S10)"]
+      "dependsOnOutside": []
     },
     {
       "id": "INV-02",
       "title": "The invoices list",
       "wave": 2,
       "startFrom": "main",
-      "mergeIn": ["claude/ds3-01-components", "claude/inv-00-server-reads"],
-      "base": "claude/ds3-01-components",
+      "mergeIn": ["claude/inv-00-server-reads"],
+      "base": "main",
       "branch": "claude/inv-02-invoices-list",
       "optional": false,
       "gates": ["test-sentinel", "money-format-marshal", "rtl-design-steward", "icp-keeper"],
@@ -186,7 +186,7 @@
           "file": "apps/web/lib/i18n/messages/invoices/he.ts",
           "owner": "INV-01",
           "who": "INV-02",
-          "what": "The group register, and in the group needsLines every key except heldTitle, heldTitleReadOnly, supplierDetails and held.*: delete or change a string there. New strings go to messages/invoices/list.ts. Frozen, key and text: those four, the text of needsLines.reason.ocr_failed, the group state and the key cockpit.backToInvoice (the invoice screen draws them; pilot-unread-invoices.spec.ts and hold-reasons.test.ts pin their Hebrew)."
+          "what": "The group register, and in the group needsLines every key except heldTitle, heldTitleReadOnly, supplierDetails and held.*: delete or change a string there. New strings go to messages/invoices/list.ts. Frozen, key and text: those four, the text of needsLines.reason.ocr_failed, the group state (ten words since pull request 190 added included), the group pageQuestion (pull request 190) and the key cockpit.backToInvoice (the invoice screen draws them; pilot-unread-invoices.spec.ts and hold-reasons.test.ts pin their Hebrew)."
         },
         {
           "file": "apps/web/lib/i18n/messages/invoices/en.ts",
@@ -198,7 +198,7 @@
           "file": "apps/web/e2e/W2-02.spec.ts",
           "owner": "INV-01",
           "who": "INV-02",
-          "what": "Only the three tests whose title starts with \"register\" (lines 118, 223 and 316 on main@de5cfcf7). The helpers at lines 1 to 117, the inbox tests and the chef test are nobody's to change."
+          "what": "Only the three tests whose title starts with \"register\" (lines 118, 223 and 316 on main@de5cfcf7; the file is unchanged on main of 06.12.2026). The helpers at lines 1 to 117, the inbox tests and the chef test are nobody's to change."
         },
         {
           "file": "apps/web/lib/copy/screens.ts",
@@ -220,15 +220,15 @@
         }
       ],
       "dependsOn": ["INV-00"],
-      "dependsOnOutside": ["DS3-00 (pull request 346)", "DS3-01 (pull request 345); the session merges claude/ds3-01-components itself, and nobody merges main into that branch (WORKPLAN.md, S10)"]
+      "dependsOnOutside": []
     },
     {
       "id": "INV-03",
       "title": "The pay run",
       "wave": 2,
       "startFrom": "main",
-      "mergeIn": ["claude/ds3-01-components", "claude/inv-00-server-reads"],
-      "base": "claude/ds3-01-components",
+      "mergeIn": ["claude/inv-00-server-reads"],
+      "base": "main",
       "branch": "claude/inv-03-pay-run",
       "optional": false,
       "gates": ["test-sentinel", "money-format-marshal", "rtl-design-steward", "icp-keeper"],
@@ -273,7 +273,7 @@
         }
       ],
       "dependsOn": ["INV-00"],
-      "dependsOnOutside": ["DS3-00 (pull request 346)", "DS3-01 (pull request 345); the session merges claude/ds3-01-components itself, and nobody merges main into that branch (WORKPLAN.md, S10)"]
+      "dependsOnOutside": []
     },
     {
       "id": "INV-04",
@@ -354,7 +354,7 @@
         }
       ],
       "dependsOn": ["INV-00"],
-      "dependsOnOutside": ["DS3-04 (pull request 347, finished at a6be4080); this package merges current main in its own branch as its slice 0 (WORKPLAN.md, S10)"]
+      "dependsOnOutside": ["DS3-04 (pull request 347, which targets main since 06.12.2026); its branch holds main, the components and DS3-02's shell (pull request 349, still open), merged in by the DS3-04 session on 06.12.2026; this package merges that branch, and its slice 0 confirms the merge and resolves nothing (WORKPLAN.md, S10)"]
     },
     {
       "id": "INV-05",
@@ -414,13 +414,13 @@
           "file": "packages/api/src/lib/features.ts",
           "owner": "shared",
           "who": "INV-05",
-          "what": "The switch-off key decideOnInvoice, on by default: the key in FEATURE_KEYS and in DEFAULT_ON_FEATURES, on its own line."
+          "what": "The switch-off key decideOnInvoice, on by default: the key in FEATURE_KEYS, on its own line after 'orderQuestions' (the last key on main of 06.12.2026), and in DEFAULT_ON_FEATURES."
         },
         {
           "file": "packages/db/scripts/pilot-setup.ts",
           "owner": "shared",
           "who": "INV-05",
-          "what": "The mirror of that key in PILOT_FEATURE_KEYS, on its own line (pinned equal by packages/db/scripts/__tests__/pilot-setup.test.ts:347-348). The file is outside web-feature-engineer's paths in AGENTS.md; the one key follows DS3-05's seam and is named in the pull request. Nothing else under packages/db."
+          "what": "The mirror of that key in PILOT_FEATURE_KEYS, on its own line after 'multiPage' (the last key on main of 06.12.2026; the two lists are pinned equal by packages/db/scripts/__tests__/pilot-setup.test.ts:347-348). The file is outside web-feature-engineer's paths in AGENTS.md; the one key follows DS3-05's seam and is named in the pull request. Nothing else under packages/db."
         }
       ],
       "dependsOn": ["INV-01", "INV-04"],

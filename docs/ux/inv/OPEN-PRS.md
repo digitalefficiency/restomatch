@@ -1,14 +1,17 @@
 # INV · open pull requests inside each boundary
 
-As of 28.11.2026, 11:10 UTC, with `main` at `de5cfcf7`. Two readings stand behind this file, matched against
-the write boundaries and the named seams of `WORKPLAN.md` (`packages.json`):
+As of 06.12.2026, about 11:00 UTC, with `main` at `c284adfc`. Three readings stand behind this file, matched
+against the write boundaries, the reserved lists and the named seams of `WORKPLAN.md` (`packages.json`):
 
-- **08:00 UTC, the changed-file lists of the open pull requests of the repository.** Files are listed against
-  each pull request's own base, so a stacked or stale pull request shows more than it will finally change.
-- **11:10 UTC, the branches themselves.** For 29 pull requests the branch was fetched and compared with `main`
-  from the commit where it left `main`: #120, #181, #187, #190, #198, #201, #204, #212, #251, #258, #299,
-  #345 to #349, #353, #356, #359, #363, #369, #370, #373, #374, #380 and #383 to #386. Where a pull request
-  is in both readings, the numbers below are the second.
+- **The list of open pull requests** of the repository at 09:45 UTC (the GitHub REST API), and what the
+  owner merged after it: 394, 344, 346, 345 and 395. `INV-00` opened draft 397 at about 10:50 UTC.
+- **The branches themselves, with git.** For every pull request whose branch was already fetched in the
+  lead's checkout, its files were listed from the commit where it left its base
+  (`git diff --numstat $(git merge-base <base> <head>) <head>`) and its merge with `main` was tried
+  (`git merge-tree --write-tree --name-only c284adfc <head>`). The head and its date stand beside each.
+  Nothing was fetched for this file: a head can be older than the pull request is today.
+- **"Not re-read"** marks a pull request whose branch was not among the fetched refs. What is said of it is
+  the reading of 28.11.2026 (the changed-file lists of that morning), carried over.
 
 Use the file to know whom you may meet. Check again before you start and before you finish, because this list
 ages quickly:
@@ -17,278 +20,203 @@ ages quickly:
 gh api "repos/{owner}/{repo}/pulls/<number>/files" --paginate --jq '.[] | "\(.status)\t+\(.additions)\t-\(.deletions)\t\(.filename)"'
 ```
 
-**What was not read again after 08:00 UTC.** The people's stacks #194, #237, #241, #252, #263 and #362; the
-draft #350 (DS3-05); #351, #344, #254, #236, #235, #202 and #197; and #31, #15 and #9, which had no file list.
-The lists of #241, #252 and #362 (about 1,500 files each) were cut at 600 files. A second pass read in full
-their files in the invoice screen's folder, the approvals folder, the routers and the `invoices` and
-`approvals` message areas; whatever else lies beyond their first 600 files (`messages/payRun`, for one) was
-not read. The branch of #377 (dependabot) was gone from the remote at 11:10 UTC.
+## Merged since 28.11.2026, and what each left inside a boundary
 
-**Two pull requests keep growing.** #369 had 15 files at 07:16 UTC, 24 at 07:49 and 58 at 11:01. #190 had 72
-at 07:17 and 82 at 09:59. They are the two that meet this batch most. Read both again before you start.
+All on 06.12.2026. A session that starts from current `main` has them; `CHANGES.md` says what each package
+does about them. Line counts are each merge against its first parent.
 
-**Merged, and therefore part of `main` at `de5cfcf7`, not collisions.** On the morning of 28.11: #371 ("לא
-נספר" in the invoice lines), #306 (the allocation field's file), #264 (the `vat.*` procedures), #360 (the
-desk's summary refresh), #355 (payment methods on the pay run), #367 (the pay-approval gate, unwired), #368,
-#375, #354 (e2e shards), #327. After them: #341 (the allocation field's mount in `[invoiceId]/page.tsx`, and
-its spec `apps/web/e2e/AU-08-cockpit.spec.ts`), #364 (the re-match when a draft order is sent), #329, #376,
-#382, #381 (one number of the `settings` row in `apps/web/lib/copy/screens.ts`) and #338. A session that
-starts from current `main` already has them.
-
-**The bases of this batch** are pull requests themselves: #346 DS3-00 (base `main`), #345 DS3-01 (base
-`claude/ds3-00-foundation`, at `daec849e`), #347 DS3-04 (base `claude/ds3-01-components`, finished at
-`a6be4080`). None has merged `main` since `9dc0b934`, and nobody merges `main` into them for this batch:
-`WORKPLAN.md`, S10, says what follows.
-
-## The pull requests named below
-
-| # | Base | What it is |
+| # | What it is | What it left inside a boundary, a reserved list or a seam |
 | --- | --- | --- |
-| 120 | `main` | The consolidated pool and the note parser (an older draft) |
-| 190 | `main` | `ux(G-09)`: multi-page documents on every intake path. Draft, 82 files at 09:59 UTC |
-| 194 | `claude/ux-w2-10a-hpr-attack-setup` | `ux(W2-10a)`: claims at decision time. An old stack, 449 files |
-| 198 | `claude/ux-g-05-write-kernel` | `ux(G-05)`: `invoices/state.ts`. An old stacked draft; the same content is on `main` |
-| 204 | `main` | W2-16, copy focus and the copy guard. An old draft; the guard files it "adds" are on `main` |
-| 212 | `main` | `ux(W2-13)`: the copy system. An old draft |
-| 237 | not in the lists read | A person's schema proposal (batch 0): `packages/db/src/schema.ts`, `__tests__/fixtures.ts` |
-| 241 | `claude/ux-g-03-schema-batch-0` | A person's proposal (H-03), schema batch A. About 1,590 files from an old base |
-| 251 | `main` | W2-08, the task spine. An old draft; three files against current `main` |
-| 252 | `claude/ux-h-03-schema-batch-a` | A person's proposal (H-04), schema batch B. About 1,590 files from an old base |
-| 263 | `claude/ux-h-03-schema-batch-a` | A person's proposal (H-07), the monthly leak close. 336 files from an old base |
-| 345, 346 | see above | DS3-01 components, DS3-00 tokens: the clean finish, not on `main` |
-| 347 | `claude/ds3-01-components` | DS3-04, the approvals desk. Draft, finished at `a6be4080` |
-| 348 | `claude/ds3-01-components` | DS3-03, the owner home. Draft, finished at `a08639d2` |
-| 349 | `claude/ds3-01-components` | DS3-02, the shell. Draft; it conflicts with current `main` in nine files |
-| 350 | not in the lists read | DS3-05, the delivery check on a phone (`claude/ds3-05-receiving`). Draft |
-| 353 | `claude/ds3-01-components` | DS3-06, settings and the preferences store. Draft; it conflicts with current `main` in six files |
-| 356 | `main` | `claude/w3-03b-hold`: a notifications settings page and push. Draft, 70 files |
-| 359 | `main` | A person's proposal (G-15 Q5): the no-order rule at "₪5,000 ומעלה". `approvals/engine.ts` |
-| 362 | not in the lists read | A person's stack on an old base, about 1,500 files |
-| 363 | `main` | A person's proposal (H-11c Q1): no % for the receiver on dock prices |
-| 369 | `main` | G-14 Q3: every ₪ screen reads the decision table. Draft, 58 files at 11:01 UTC |
-| 373 | `main` | `feat(G-04 Q5)`: "נבדק" on consolidated review items. Draft |
-| 374 | `main` | G-14 Q1: an undecided gap is "to decide", never "אפשר לבקש". Draft; needs the owner's sign-off |
-| 377 | `main` | dependabot, 38 updates: `apps/web/package.json`, `pnpm-lock.yaml`. Its branch was gone at 11:10 UTC |
-| 380 | `main` | A person's proposal (W2-03 / G-15b): the owner's pay-approval gate in `payRun.markPaid`. Draft, 7 files |
-| 383 | `main` | `claude/web-boot-guard-lazy`. Draft, 9 files, one of them a dependency line |
-| 384 | `main` | `claude/w2-03-month-vat-hold`: "home pay-run row == the page it opens". Draft, 13 files |
+| 258 | The server-side ₪ strip for receiver and chef | Nothing. (`routers/catalog.ts`, `orders.ts`, `recovery.ts`.) |
+| 363 | No % for the receiver on dock prices | `INV-01`, reserved: `[invoiceId]/dock-price-notes.tsx` (+2 −1) now reads the server's `aboveUsual`. |
+| 370 | The chef gets no invoice image link in pending invoices | Nothing. |
+| 384 | The home's pay-run row equals the page it opens | Reserved for `INV-00` and `INV-03`: `routers/payRun.ts` (+28 −2), a comment in `invoices/state.ts` (+6 −2). The home's total is fixed. |
+| 388 | The audit gate | `INV-06`, seam: `pnpm-lock.yaml` (+18 −15). |
+| 356 | A notifications settings page and push | Reserved for `INV-04`: `settings/notifications/**` (new). One dependency line in `apps/web/package.json` (`INV-06`'s seam). |
+| 359 | The no-order rule at "₪5,000 ומעלה" | Immutable: `approvals/engine.ts` (+5 −3). The rule fires at or above its amount. |
+| 389 | Honest `null` types for the staff ₪ strip | `INV-01`: one line of `[invoiceId]/page.tsx` (a null guard on the VAT note). `INV-02`, reserved: `close/page.tsx` (+10 −2). |
+| 369 | Every ₪ screen reads the decision table | `INV-00`: `routers/approvals.ts` (+27 −71: `claimsByRow` returns `{ amounts, claimed }`; `claimed` on the queue row). `INV-04`: `approvals/vocab.ts` (+8 −3), `__tests__/vocab.test.ts` (+22), two lines of `main`'s `approvals/list.tsx`, `decision.approveClaimed` in `messages/approvals`. Reserved: `approvals/awaiting.ts`, `lib/claims.ts`, `invoices/state.ts`, `match/consolidated.ts`, `routers/payRun.ts` (+36 −35). |
+| 393 | One test's assertion | Nothing. |
+| 390 | Follow-ups of 384: the payable badge, one read per branch | `INV-03`: `pay-run/page.tsx` (+10 −2: the branch strip in its own `Suspense`, with `monthOffset`). Reserved: `routers/payRun.ts` (+114 −37), new `payRun/jit.ts`. |
+| 392 | A follow-up of 356 | Nothing. |
+| 190 | Multi-page documents on every intake path | `INV-00`: `routers/approvals.ts` (+36 −1: `pageQuestion`, a refusal in `decide()`, `pageHeld`), `routers/invoices.ts` (+9 −5: the tenth state, `included`). `INV-01`: `[invoiceId]/page.tsx` (+18 −1: the page-question note), `messages/invoices/he.ts` and `en.ts` (+6 each: the group `pageQuestion`, the word `state.included`). `INV-02`: `(register)/columns.tsx` (+9 −3), `page.tsx` (+1), `register-client.tsx` (+1 −1), the columns test (+11 −1). `INV-03`: `pay-run/page.tsx` (+26), `messages/payRun` (+8 each: two hold reasons). `INV-04`: `main`'s `approvals/list.tsx` (+12 −1), `messages/approvals` (+3 each). `INV-05`, seams: `lib/features.ts` and `pilot-setup.ts` (+2 each: the key `multiPage`). Reserved: `routers/payRun.ts` (+56 −7), `invoices/state.ts`, `match/buildMatchInput.ts`, `lifecycle/predicates.ts`, `apps/web/lib/supabase/server.ts` (+7) and its new test. New and in no boundary: `packages/api/src/documents/**`. |
+| 394 | A cron prune in the job queue | Nothing. |
+| 344 | This folder, as it was on the morning of 06.12.2026 | Documents only. The folder is still read from its branch (`README.md`, "Where this folder lives"). |
+| 346 | DS3-00, the tokens of the clean finish | Nothing inside a boundary. |
+| 345 | DS3-01, the shared components | `INV-02`, reserved: `apps/web/lib/components/table/**` (six files). The preferences store and the components are on `main`. |
+| 395 | Calmer typography outside the DS3 files (no weight above 600) | A class name, in place, in `[invoiceId]/cockpit.tsx` and `correction-client.tsx` (`INV-01`), `pay-run/page.tsx`, `selection.tsx` and `error.tsx` (`INV-03`), `lab/desk/**` and `lib/components/desk/Peek.tsx` (`INV-04`). |
 
-**The old stacks (#194, #241, #252, #263, #362).** Their bases are older than the screens of this area, so
-their lists show whole folders as "added" although the files are on `main`. What they would really change
-against today's `main` could not be read from the lists. They are people's pull requests and are never a
-base. #241 is where the payment record and the consolidated links wait. They are named once per package below
-and need no action, unless one of them is revived and rebased while you work.
+Merged before 28.11.2026 and named in this folder: 371, 306, 264, 360, 355, 367, 341, 364 and 381.
+Closed without a merge on 05.12.2026: **120** (the consolidated pool and the note parser).
+
+## The bases of this batch
+
+- **`main`** holds the clean finish (346, 345). `INV-01`, `INV-02` and `INV-03` start from it and merge only
+  `claude/inv-00-server-reads`.
+- **397**: `INV-00`'s own draft, base `main` (head `6358b300` at 10:45 UTC, with `main` of 06.12.2026 merged
+  in). Every screen package's pull request shows its files until it merges.
+- **347**: DS3-04, the approvals desk; it targets `main` since 06.12.2026. Head `50130d59`, which holds `main`
+  and DS3-02's shell (349); it merges with `main` and with `claude/inv-00-server-reads` without a conflict.
+  It is `INV-04`'s base.
+
+## The open pull requests named below
+
+| # | Base | Head as read (its date) | What it is |
+| --- | --- | --- | --- |
+| 181, 187 | `main` | `135acfbf` (31.10), `87c705f1` (07.11) | People's proposals on the money format (immutable files) |
+| 194 | `claude/ux-w2-10a-hpr-attack-setup` | not re-read | `ux(W2-10a)`: claims at decision time. An old stack, 449 files on 28.11 |
+| 198 | `claude/ux-g-05-write-kernel` | `ebed6644` (31.10) | `ux(G-05)`: `invoices/state.ts`. An old stacked draft; the same content is on `main` |
+| 201, 204, 212 | `main` | `3f44f910`, `f8f30925`, `bed20c5b` (all 11.11) | Old drafts of the copy system (W2-13a, W2-16, W2-13) |
+| 237 | `main` | not re-read | A person's schema proposal (batch 0): `packages/db/src/schema.ts`, `__tests__/fixtures.ts` |
+| 241, 252 | old stacks | not re-read | People's schema proposals (H-03, H-04). About 1,590 files each from an old base |
+| 251 | `main` | `68626397` (11.11) | W2-08, the task spine. An old draft |
+| 263, 362 | old stacks | not re-read | People's proposals on the month close (H-07, H-07b) |
+| 299 | `main` | `deb3416f` (08.11) | A person's proposal on `cross-tenant.attack.test.ts` (immutable) |
+| 347 | `main` | `50130d59` (06.12) | DS3-04, the approvals desk. Draft; see "The bases" |
+| 348 | `main` | `a08639d2` (28.11) | DS3-03, the owner home. Draft; one conflict with `main` (`home/finance.tsx`) |
+| 349 | `main` | `6c071e8f` (06.12) | DS3-02, the shell. Draft; merges with `main` without a conflict; already on the desk's branch |
+| 350 | `main` | `8bb5e37e` (21.11) | DS3-05, the delivery check on a phone. Draft; merges with `main` without a conflict |
+| 351 | `main` | `3b17d1dd` (21.11) | DS3-07, the typeface. Draft |
+| 353 | `main` | `04dcd181` (21.11) | DS3-06, settings and the preferences store. Draft; seven conflicts with `main`, all in the settings area |
+| 373 | `main` | `cab9ecce` (21.11) | `feat(G-04 Q5)`: "נבדק" on consolidated review items. Draft; one conflict with `main` |
+| 374 | `main` | `a0315264` (21.11) | G-14 Q1: an undecided gap is "to decide", never "אפשר לבקש". Draft; needs the owner's sign-off; seven conflicts with `main` |
+| 380 | `main` | `4858d662` (28.11) | A person's proposal (W2-03 / G-15b): the owner's pay-approval gate in `payRun.markPaid`. Draft, 7 files; merges with `main` without a conflict |
+| 391 | `main` | not re-read | dependabot, 40 updates in one directory |
+| 397 | `main` | `6358b300` (06.12) | `INV-00`. Draft; see "The bases" |
+
+The pull requests 348 to 353 were stacked on `claude/ds3-01-components` and target `main` since 345 merged.
+
+**The old stacks (194, 241, 252, 263, 362).** Their bases are older than the screens of this area, so their
+lists show whole folders as "added" although the files are on `main`. They are people's pull requests and are
+never a base. They were not re-read on 06.12.2026; what follows about them is the reading of 28.11.2026. They
+need no action, unless one of them is revived and rebased while you work.
 
 ## INV-00
 
 In the boundary:
-- **#347**: `packages/api/src/routers/approvals.ts` (+9 −1: four select fields of `myQueue` and the first
-  line of the returned object). What you do: `WORKPLAN.md`, S1. Add no select field to `myQueue`; put `reason`
-  and `passedOn` after `waitingOn`. Whoever lands second has at most a mechanical merge.
-- **#369**: `packages/api/src/routers/approvals.ts` (+27 −71). It rewrites `claimsByRow`, which now returns
-  `{ amounts, claimed }`; and in the object `myQueue` returns it rewrites `claimable` and `claimAgorot`
-  (`:342-343`) and adds `claimed` before `canAct`. What you do: leave `claimsByRow` alone, add your two row
-  facts after `waitingOn` (`:346`), three untouched lines below its hunk, and take the open ₪ from
-  `awaitingDecisionDetail`, never from a sum of your own. Either order of landing works.
-  `packages/api/src/routers/invoices.ts` was not among its 58 files at 11:01 UTC.
-- **#190**: `packages/api/src/routers/approvals.ts` (+36 −1: `pageQuestion` on queue rows, a decision refused
-  while a page question is open, and `pageHeld` after `toReview` in the object `computeQueueSummary` returns)
-  and `packages/api/src/routers/invoices.ts` (+9 −5: a tenth invoice state, `included`, for a page that is
-  counted at the invoice that carries it; it gets a tab value of its own and is left out of the tab counts
-  and of the totals). What you do: nothing in its hunks; put your summary fields at the end of the returned
-  object. Whoever lands second rebases.
-- **#198**: `packages/api/src/invoices/index.ts` (listed as added, +1). The same content is on `main`. Nothing
-  to wait for.
-- **#194, #263**: `packages/api/src/routers/invoices.ts` (+117 −2 each), and in #194
-  `packages/api/src/routers/approvals.ts` (+2 −3). Old stacks.
-- **#241, #252, #362**: `packages/api/src/routers/approvals.ts`, `packages/api/src/routers/invoices.ts`,
-  `packages/api/src/invoices/index.ts`. Old stacks.
+- **347**: `packages/api/src/routers/approvals.ts` (+9 −1 against `main`: four select fields of `myQueue` and
+  the spread that nulls `unitPriceExpected`). The DS3-04 session resolved it against `main` on 06.12.2026,
+  and the desk's branch merges with yours without a conflict. What you do: `WORKPLAN.md`, S1.
+- **198**: `packages/api/src/invoices/index.ts` (+1). An old stacked draft; the same content is on `main`.
+- **194, 263, 241, 252, 362** (not re-read): `routers/invoices.ts`, `routers/approvals.ts`,
+  `invoices/index.ts`. Old stacks.
 
-No seam file of yours is in an open pull request (your three seam files are new).
+Reserved files of yours, changed by others (you read them, never edit them):
+- **374**: `lib/claims.ts` (+23 −1), `match/consolidated.ts` (+10 −2), `routers/payRun.ts` (+3 −1). As read
+  it conflicts with `main` in all three, so it will change before it lands. It moves how an invoice's cap is
+  split: take the open ₪ from `awaitingDecisionDetail`, never from a sum of your own.
+- **373**: `match/consolidated.ts` (+59 −2).
+- **380**: `routers/payRun.ts` (+32 −1, in `markPaid`), `approvals/payApproval.ts` (+63 −3).
+- **212**: `match/persist.ts` (+87 −18). An old draft.
+- **237** (not re-read; a person's): adds `discrepancies.escalated_from_role` and edits
+  `__tests__/fixtures.ts`. Keep the pass-on read behind one function, and your test helpers in
+  `invoice-area.fixtures.ts`.
 
-No file in common, and it changes what you build:
-- **#190's tenth state.** It also adds the word "נכלל בחשבונית אחרת" to the frozen group `state` of
-  `messages/invoices` and a line to `packages/api/src/invoices/state.ts` (+6 −1). The places must stay a
-  partition whose sums equal the month's total. If #190 is on `main` before you finish, `places.ts`,
-  `state.ts` and the sums of `places[]` need a rule for such an invoice (#190 shows the row and counts its ₪
-  only at its carrier): say in your pull request what you did. Do not build for it before it lands.
-- **#369** also changes `packages/api/src/approvals/awaiting.ts` (+15 −11), `packages/api/src/lib/claims.ts`
-  (+80 −35), `packages/api/src/invoices/state.ts` (+3 −2) and `routers/payRun.ts` (+36 −35); **#374** changes
-  `lib/claims.ts` (+23 −1) and three lines of `routers/payRun.ts`. Both move how an invoice's cap is split
-  between decided and undecided gaps. None of those files is yours.
-- **#384**: `routers/payRun.ts` (+28 −2), a comment in `invoices/state.ts` (+6 −2) and
-  `packages/api/src/tasks/sources/index.ts` (+10 −7): the fix of the home's pay-run total. Not yours, and no
-  package of this batch fixes that number. Its comment states a rule you already build on: an invoice with
-  VAT at risk is held by the pay run whatever its state.
-- **#237** (a person's): adds `discrepancies.escalated_from_role` and edits `__tests__/fixtures.ts` (+8). Keep
-  the pass-on read behind one function, and your test helpers in `invoice-area.fixtures.ts`.
-- **#359** (a person's): changes one rule's wording in `approvals/engine.ts` (+5 −3). Derive the reason tests
-  from `buildRules()`, not from literals.
-- **#380** (a person's): `payRun.markPaid`, in `routers/payRun.ts` (+32 −1) and
-  `packages/api/src/approvals/payApproval.ts` (+63 −3). Neither is in a boundary.
-- **The coverage fragment.** No branch read at 11:10 UTC adds a `coverage/IA-*.ts` file, and none exists on
-  `main`. The pull requests that were not read again (above) could: look again before you push `IA-04.ts`.
+No seam file of yours is in an open pull request.
+
+**The coverage fragment.** No branch read on 06.12.2026 adds a `coverage/IA-*.ts` file but yours.
 
 ## INV-01
 
-The allocation field's mount (#341) is on `main` now: `WORKPLAN.md`, `INV-01`, "The allocation field", says
-what you do with it.
-
-In the boundary:
-- **#190**: `apps/web/app/dashboard/invoices/[invoiceId]/page.tsx` (+18 −1: a page-question note above the
-  screen), `apps/web/lib/i18n/messages/invoices/he.ts` and `en.ts` (+6 each: a block just before `needsLines`,
-  and one word in the group `state`, which is frozen for you too). What you do: keep your change to
-  `page.tsx` easy to rebase; do not move the block before `needsLines`. It also makes an invoice's file a PDF
-  of several pages: the sandboxed frame shows them through the browser.
-- **#194, #263**: `[invoiceId]/correction-client.tsx` (+297 −16), `[invoiceId]/page.tsx` (+35),
-  `messages/invoices/he.ts` (+78 −5), `en.ts` (+73). Old stacks.
-- **#241, #252, #362**: the whole folder `[invoiceId]/` (cockpit, page, layout, load, loading, partial,
-  correction-client), `apps/web/lib/components/invoice/**`, `apps/web/e2e/W2-02.spec.ts`,
-  `messages/invoices/he.ts` and `en.ts`. Old stacks.
+In the boundary: nothing in a branch that was re-read. **194, 263, 241, 252, 362** (not re-read) list the
+folder `[invoiceId]/`, `apps/web/lib/components/invoice/**`, `apps/web/e2e/W2-02.spec.ts` and
+`messages/invoices/he.ts` and `en.ts` from old bases.
 
 On a seam file:
-- **#204**: `apps/web/lib/copy/budget.allow.ts` (listed as added; it is on `main`). An old draft. Nothing to
-  do. (You have no seam in `apps/web/lib/copy/screens.ts`: the invoice screen gets no row there.)
-- **#241, #252, #362**: `apps/web/e2e/ia/screens.ts`, `apps/web/lib/copy/budget.allow.ts` (listed as added).
+- **204**: `apps/web/lib/copy/budget.allow.ts` (listed as added; it is on `main`). An old draft. Nothing to do.
 
 Reserved files inside your folders, changed by others (never edit them):
-- `[invoiceId]/consolidated-panel.tsx` and its test: **#373** (+19 −3; +42 −7), **#374** (+15 −3; +42),
-  **#120** (+7 −1).
-- `[invoiceId]/review-button.tsx`: **#373** adds it (+57).
-- `[invoiceId]/dock-price-notes.tsx`: **#363** (+2 −1).
+- `[invoiceId]/consolidated-panel.tsx` and its test: **373** (+19 −3; +42 −7) and **374** (+15 −3; +42).
+  Both conflict with `main` in the test file as read.
+- `[invoiceId]/review-button.tsx`: **373** adds it (+57).
 
 No file in common, and it changes what you build:
-- **#190** also edits `apps/web/lib/supabase/server.ts` (+7), which is nobody's. If the viewer seems to need
-  that file, stop and say so.
-- **#349** (the shell): `apps/web/lib/hotkeys.ts` already yields `[` on this route. **#353** (the preferences
-  store): read through `usePrefs()` and `singleKeysEnabled()`.
-- **#369**: the numbers behind `invoices.detail` can move. Print what the server returns.
+- **349** (the shell): `apps/web/lib/hotkeys.ts` already yields `[` on this route. **353** (the settings
+  screen): the preferences store itself is on `main` since 345; read it through `usePrefs()` and
+  `singleKeysEnabled()`.
+- **397** (`INV-00`): the names you read. Merge it before each slice that reads a new one.
 
 ## INV-02
 
-In the boundary:
-- **#190**: `apps/web/app/dashboard/invoices/(register)/columns.tsx` (+9 −3), `(register)/page.tsx` (+1),
-  `(register)/register-client.tsx` (+1 −1) and `(register)/__tests__/register-columns.test.ts` (+11 −1): the
-  tenth invoice state, `included`, as a tab value, a line of `STATE_TONE` and totals that leave such a row
-  out. What you do: you keep the three exports of `columns.tsx` for the whole batch (`WORKPLAN.md`, S5), so
-  whoever lands second re-adds the state's lines. The place of such an invoice and the sums of the cards are
-  `INV-00`'s (its section above).
-- **#194, #263**: `apps/web/app/dashboard/invoices/hold-reasons.ts` and
-  `apps/web/app/dashboard/invoices/__tests__/hold-reasons.test.ts` (listed as added). Old stacks. Both still
-  carry the page this folder replaced (`apps/web/app/dashboard/invoices/page.tsx`): merged as they are, the
-  route would have two pages. Say so in your pull request; do not fix it.
-- **#241, #252, #362**: every file of `apps/web/app/dashboard/invoices/(register)/` (listed as added), and in
-  #241 and #252 `hold-reasons.ts` and its test. Old stacks.
+In the boundary: nothing in a branch that was re-read. **194, 263** (not re-read) list `hold-reasons.ts` and
+its test as added and still carry the page this folder replaced
+(`apps/web/app/dashboard/invoices/page.tsx`): merged as they are, the route would have two pages. Say so in
+your pull request; do not fix it. **241, 252, 362** (not re-read) list every file of `(register)/`.
 
 On a seam file:
-- **#190**: `apps/web/lib/i18n/messages/invoices/he.ts` and `en.ts` (+6 each: a new block just before
-  `needsLines`, and the word `state.included`). What you do: your seam is the group `register` and the keys
-  of `needsLines` that are not frozen (`WORKPLAN.md`, S3); keep the first lines of `needsLines` where they
-  are, so that the two changes stay textual neighbours and not a conflict. The group `state` is frozen: you
-  do not add the word.
-- **#194, #263, #241, #252, #362**: the same two message files; and in #241, #252 and #362
-  `apps/web/e2e/W2-02.spec.ts`, `apps/web/e2e/ia/screens.ts`, `apps/web/lib/copy/budget.allow.ts` (listed as
-  added). Old stacks.
-- **#204**: `apps/web/lib/copy/screens.ts`, `apps/web/lib/copy/budget.allow.ts`. An old draft.
+- **204**: `apps/web/lib/copy/screens.ts`, `apps/web/lib/copy/budget.allow.ts`. An old draft.
+- **194, 263, 241, 252, 362** (not re-read): `messages/invoices/he.ts` and `en.ts`; in three of them also
+  `apps/web/e2e/W2-02.spec.ts`, `apps/web/e2e/ia/screens.ts` and `budget.allow.ts`.
 
-A spec nobody owns, which your screen must keep green (`apps/web/e2e/pilot-unread-invoices.spec.ts`):
-**#348** changes one line of it (+1 −1); #362 changes 43 lines of it from an old base.
+Reserved files of yours, changed by others:
+- `apps/web/e2e/pilot-unread-invoices.spec.ts`: **348** changes one line of it (+1 −1). Your screen keeps
+  what the spec reads.
+- `apps/web/lib/components/desk/**`: **347** (ten files; the desk's own).
 
 No file in common, and it changes what you build:
-- **#369**: `packages/api/src/invoices/state.ts` (+3 −2). A gap the engine closed inside the tolerance no
-  longer makes an invoice "לבקשת זיכוי", so some invoices move to "תקינה". You read the state; you do not
-  edit `state.ts`.
-- The merged **#341**, **#306** and **#264**: an allocation number can be "already asked for". The card's
-  line "צריך לבקש מהספק" must not contradict it.
-- **#373, #374, #120**: the consolidated panel and its wording. Your sentence for a consolidated invoice has
-  to agree with what is on `main` when you ship.
-- **#345** (the base): the table, the status pill, the bookkeeper's compact default.
+- **373, 374**: the consolidated panel and its wording. Your sentence for a consolidated invoice has to agree
+  with what is on `main` when you ship.
+- The merged **341**, **306** and **264**: an allocation number can be "already asked for". The card's line
+  "צריך לבקש מהספק" must not contradict it.
+- **397** (`INV-00`): `place` can be `null`, and `holding` carries `pageQuestion`.
 
 ## INV-03
 
 In the boundary:
-- **#380** (a person's proposal: the owner's pay-approval gate in `payRun.markPaid`; 7 files at 09:43 UTC,
-  three of them yours): `apps/web/app/dashboard/approvals/pay-run/selection.tsx` (+9 −2: one import, and the
-  function `errText` at `:100-101`), `apps/web/lib/i18n/messages/payRun/he.ts` and `en.ts` (+1 each: the key
-  `batch.ownerOnly`). Only a person merges it. What you do: read it before you start, and keep your own edits
-  to those three files small and away from those hunks. No control of yours records a payment.
-- **#190**: `apps/web/app/dashboard/approvals/pay-run/page.tsx` (+26), `apps/web/lib/i18n/messages/payRun/he.ts`
-  and `en.ts` (+8 each): two new reasons an invoice is held (a page question, "included in"), with their own
-  actions. What you do: keep "reason → group" as one typed table, so that whoever lands second re-adds two
-  lines.
-- **#194, #263**: `pay-run/page.tsx` (+26 −3), `messages/payRun/he.ts` and `en.ts` (+4 −1). Old stacks; #194's
-  hunk is written against the page as it was before the pay run was rebuilt.
-- **#241, #252, #362**: `pay-run/error.tsx`, `export-button.tsx`, `page.tsx`, `selection.tsx`,
-  `apps/web/e2e/W2-03.spec.ts` (most listed as added although they are on `main`). Old stacks.
+- **380** (a person's proposal: the owner's pay-approval gate in `payRun.markPaid`; 7 files, three of them
+  yours): `apps/web/app/dashboard/approvals/pay-run/selection.tsx` (+9 −2: one import, and the function
+  `errText` at `:100-101`), `apps/web/lib/i18n/messages/payRun/he.ts` and `en.ts` (+1 each: the key
+  `batch.ownerOnly`). Checked on 06.12.2026: it merges with `main` at `12464f82` and at `c284adfc` without a
+  conflict, and its three files apply unchanged (`main` changed two class names in `selection.tsx` and
+  added its eight message lines in other groups). Only a person merges it. What you do: read it before you
+  start, and keep your own edits to those three files small and away from those hunks. No control of yours
+  records a payment.
+- **194, 263, 241, 252, 362** (not re-read): `pay-run/page.tsx`, `selection.tsx`, `error.tsx`,
+  `export-button.tsx`, `messages/payRun`, `apps/web/e2e/W2-03.spec.ts`. Old stacks.
 
 On a seam file:
-- **#204**: `apps/web/lib/copy/screens.ts`, `apps/web/lib/copy/budget.allow.ts`. An old draft.
-- **#241, #252, #362**: `apps/web/e2e/ia/screens.ts`, `apps/web/lib/copy/budget.allow.ts`.
+- **204**: `apps/web/lib/copy/screens.ts`, `apps/web/lib/copy/budget.allow.ts`. An old draft.
 
-The router you read and never edit (`packages/api/src/routers/payRun.ts`): **#369** (+36 −35), **#374**
-(+3 −1), **#190** (+49 −6), **#380** (+32 −1), **#384** (+28 −2), and the old stacks #194 (+49 −9), #263
-(+41 −7), #241, #252, #362.
+The router you read and never edit (`packages/api/src/routers/payRun.ts`): **380** (+32 −1) and **374**
+(+3 −1; it conflicts with `main` as read). Reserved too: `apps/web/lib/components/palette/**`, which **349**
+changes (nine files).
 
 No file in common, and it changes what you build:
-- **#384** (draft, `claude/w2-03-month-vat-hold`): the fix of the home's pay-run total, the figure
-  `apps/web/e2e/W1-05.spec.ts:344-352` compares with your screen. Not yours: keep the payable total printed,
-  fix nothing on the screen, and do not compare the two figures in your spec.
-- **#369, #374**: the figure in "פער של ₪X" can move, because the cap of an invoice is split differently.
-  Print what the server returns.
-- **#353**: the personal density setting meets "dense rows for the bookkeeper". Read the default through the
+- **374**: the figure in "פער של ₪X" can move again. Print what the server returns.
+- **353**: the personal density setting meets "dense rows for the bookkeeper". Read the default through the
   store.
-- **#345** (the base): the tile, the dot, the pill, the money figure. **#349**: the shell's crumb.
-- **#348** (+66 −58) and **#347** (+3 −1): `apps/web/e2e/W1-05.spec.ts`, which reads your screen at
-  `:344-352` (the home's "to pay" figure must appear in the page's text). The file is `INV-04`'s seam, for
-  the desk's assertions only, and not yours to change. #251 no longer changes it against current `main`.
+- **348** (+66 −58) and **347** (+3 −1): `apps/web/e2e/W1-05.spec.ts`, which reads your screen at `:344-352`
+  (the home's "to pay" figure must appear in the page's text). The file is `INV-04`'s seam, for the desk's
+  assertions only, and not yours to change.
+- `apps/web/e2e/W3-01.spec.ts` (on `main`, nobody's) runs axe on your page with the branch strip.
 
 ## INV-04
 
 In the boundary:
-- **#347** (DS3-04, at `a6be4080`): the whole desk, 77 files against its base. 34 files under
-  `apps/web/app/dashboard/approvals/` (`list.tsx` +47 −1,595; `desk.tsx` removed; `use-desk.ts`,
-  `desk-state.ts`, `decision-bar.tsx`, `reasons.tsx`, `sheets.tsx`, `undo-window.ts`, `history.tsx`,
-  `conflicts.ts`, `queue.tsx`, `evidence.tsx` and others added), ten files under
-  `apps/web/lib/components/desk/`, `apps/web/app/dashboard/lab/desk/_copy.ts`,
-  `apps/web/lib/i18n/messages/approvals/he.ts` (+191 −5) and `en.ts` (+192 −5), `apps/web/e2e/W1-07.spec.ts`,
-  `apps/web/e2e/W2-04.spec.ts`, `apps/web/e2e/DS3-04.spec.ts` and its 23 evidence screenshots. What you do: it
-  is your base. Build on its head and edit nothing through its branch.
-- **#369**: `apps/web/app/dashboard/approvals/vocab.ts` (+5 −3: `decisionActions` takes a third argument,
-  `claimed`), two lines of `main`'s `apps/web/app/dashboard/approvals/list.tsx`, and
-  `apps/web/app/dashboard/approvals/__tests__/vocab.test.ts` (+12). The desk calls `decisionActions` once
-  (DS3-04: `desk-facts.ts:630`). What you do: keep the function's signature as `main` has it when you ship;
-  whoever lands second passes the third argument from the queue row.
-- **#190**: `apps/web/app/dashboard/approvals/list.tsx` (+12 −1), `apps/web/lib/i18n/messages/approvals/he.ts`
-  and `en.ts` (+3 each). What you do: DS3-04 left three seams for it (`decisionBlockOf`, `blockText`, the
-  bar's `blocked` form). Keep them, in the read-only variant too. Whoever lands second rebases.
-- **#194, #263**: `messages/approvals/he.ts` and `en.ts` (one or two lines). Old stacks.
-- **#241, #252, #362**: `approvals/[invoiceId]/page.tsx`, `desk.tsx`, `groups.ts`, `list.tsx` (+530 −100),
-  `page.tsx`, `vocab.ts`, `__tests__/bulk-cap.test.ts`, `__tests__/vocab.test.ts`, `W1-07.spec.ts`,
-  `W2-04.spec.ts`, `messages/approvals/he.ts` and `en.ts`. Old stacks.
+- **347** (DS3-04, at `50130d59`): the whole desk. It is your base. Build on its head and edit nothing
+  through its branch. Since 06.12.2026 it holds `main`, `main`'s `claimed` label and page-question block,
+  and DS3-02's shell (`WORKPLAN.md`, S10).
+- **194, 263, 241, 252, 362** (not re-read): `messages/approvals`, and in three of them files of the desk as
+  it was before DS3-04. Old stacks.
 
 On a seam file (in each: only the assertions that read the desk's head, groups or rows are yours):
-- `apps/web/e2e/W1-05.spec.ts`: **#348** (+66 −58), **#347** (+3 −1), and the old stacks #194, #263, #241,
-  #252, #362. Expect a rebase here. #251 no longer changes it against current `main`.
-- `apps/web/e2e/demo-path.spec.ts`: **#350** (+34 −1, as read at 08:00 UTC), **#348** (+9 −4), **#347**
-  (+3 −2), **#349** (+2 −1), and #241, #252, #362.
-- `apps/web/e2e/W1-04.spec.ts`: **#349** (+10 −5), and #194, #241, #252, #362.
-- `apps/web/e2e/pilot/pilot-journey.spec.ts`: #194, #263, #241, #252 (listed as added), #362 (+1 −1).
-- `apps/web/lib/copy/screens.ts`, `apps/web/lib/copy/budget.allow.ts`: #204. `apps/web/e2e/ia/screens.ts`,
-  `budget.allow.ts`: #241, #252, #362.
+- `apps/web/e2e/W1-05.spec.ts`: **348** (+66 −58), **347** (+3 −1). Expect a rebase here.
+- `apps/web/e2e/demo-path.spec.ts`: **350** (+34 −1), **348** (+9 −4), **347** (+3 −2), **349** (+2 −1).
+- `apps/web/e2e/W1-04.spec.ts`: **349** (+10 −5).
+- `apps/web/lib/copy/screens.ts`, `apps/web/lib/copy/budget.allow.ts`: **204**. An old draft.
+- The edits of 347 and 349 are on your base already; those of 348 and 350 are not.
+
+Reserved for you, changed by others: `apps/web/app/dashboard/settings/**` (**353**, and **349** on your
+base), `approvals/pay-run/selection.tsx` (**380**; the file is `INV-03`'s).
 
 No file in common, and it changes what you build:
-- **#360** (merged): `approvals/summaryRefresh.ts` and 24 lines of `main`'s `approvals/list.tsx`. It is the
-  one conflict between DS3-04's branch and current `main`. The merge is yours, in your own branch, as your
-  slice 0; `WORKPLAN.md`, S10, has the resolution.
-- **#369**: the claimable ₪ behind the head's sums, and a new field `claimed` on the queue row. Read the sums
-  from the server; never sum rows.
-- **#374**: an undecided gap is "to decide", never "אפשר לבקש".
-- **#212**: `approvals/__tests__/vocab.test.ts:136` pins the decision words to the server's copy. Do not
+- **374**: an undecided gap is "to decide", never "אפשר לבקש".
+- **212**: `approvals/__tests__/vocab.test.ts:136` pins the decision words to the server's copy. Do not
   rename `decision.*`.
-- **#359** (a person's): the rules card follows whatever `approvals/engine.ts` holds on `main` when you ship.
-- **#353** (DS3-06): the settings folder, where the sentence about the percentage's base belongs. A request
-  the lead sends (`README.md`, "Needs a human change"); your card states the base inside this area. **#356**
-  adds `apps/web/app/dashboard/settings/notifications/` to the same folder, which is not yours.
+- **353** (DS3-06): the settings folder, where the sentence about the percentage's base belongs. A request
+  the lead sends (`README.md`, "Needs a human change"); your card states the base inside this area.
+- **397** (`INV-00`): `reason`, `passedOn`, `byRouting`, `decided`, and `main`'s `claimed` and `pageQuestion`
+  on a decided row.
 
 ## INV-05
 
@@ -296,42 +224,34 @@ In the boundary: nothing. Its folder and its message file are new.
 
 On a seam file:
 - `packages/api/src/lib/features.ts` and `packages/db/scripts/pilot-setup.ts` (the switch-off key
-  `decideOnInvoice`): **#190** (+2 and +2: its own key), **#350** (+4 and +2: DS3-05's key, as read at 08:00
-  UTC), and the old stacks #194 (+17 −1; `pilot-setup.ts` +630 −385) and #263 (+17 −1; +2). What you do: one
-  key in each list, on its own line; whoever lands second re-adds its line.
-- `apps/web/e2e/W2-02.spec.ts`, `apps/web/e2e/ia/screens.ts`: #241, #252, #362 (listed as added).
-- `apps/web/app/dashboard/invoices/[invoiceId]/gap-actions.tsx`: new, created by `INV-01` with the interface
-  of `WORKPLAN.md`, S7; in no pull request.
-- `apps/web/e2e/INV-01.spec.ts`: new, created by `INV-01`; in no pull request. Your seam there is
-  `WORKPLAN.md`, S6.
+  `decideOnInvoice`): **350** (+4 and +2: DS3-05's key). What you do: one key in each list, on its own line
+  at the end; whoever lands second keeps both lines. 194 and 263 (not re-read) edit both files from old
+  bases.
+- `apps/web/app/dashboard/invoices/[invoiceId]/gap-actions.tsx` and `apps/web/e2e/INV-01.spec.ts`: created
+  by `INV-01` (the first is on its branch since 06.12.2026); in no other pull request.
+- `apps/web/e2e/W2-02.spec.ts`, `apps/web/e2e/ia/screens.ts`: 241, 252, 362 (not re-read).
+
+Reserved for you (`packages/api/src/routers/**`), changed by others: **380** and **374** (`payRun.ts`),
+**374** (`receiving.ts`), **373** (a new `routers/consolidated.ts`), **353** and **349** (`settings.ts`), and
+**397** and **347** (`approvals.ts`, `invoices.ts`). You call the four decision procedures as they are.
 
 No file in common, and it changes what you build:
-- **#190**: the server refuses every decision except a pass-on while a page question is open. Show the
-  refusal as the desk does (the `blocked` state of what `INV-04` exports).
-- **#369**: the queue row gains `claimed`, and a row that already holds a claim keeps its actions with no ₪
-  on the button. You mount what `INV-04` exports, so the change reaches you through it.
-- The allocation field (on `main`, #341) sits near the payment block of the screen you mount into.
-- **#347**, **#360** (merged): the undo and its refresh. A refresh after an undo never joins the request
-  still in flight.
+- **347** and **397**: the decision you mount and the queue row you hand it (`claimed`, `pageQuestion`).
+- The allocation field (on `main`, pull request 341) sits near the payment block of the screen you mount
+  into.
 
 ## INV-06
 
 In the boundary: nothing. Its folders are new.
 
 On a seam file:
-- `apps/web/package.json` and `pnpm-lock.yaml`: **#383**, **#369** and **#356** (each +1 and +3: one
-  dependency line and its entries), #204 (+1 in `package.json`), dependabot (#377 at 08:00 UTC: +6 −6 and
-  +3,189 −3,198; its branch was gone at 11:10 UTC), and the old stacks #194, #263, #241, #252, #362. What you
-  do: whoever lands second runs the install again and commits the lockfile it produces.
-- `apps/web/lib/components/invoice/InvoiceScanViewer.tsx`: #241, #252, #362 (listed as added). Old stacks.
+- `apps/web/package.json` and `pnpm-lock.yaml`: **391** (dependabot; not re-read) and **204** (+1 in
+  `package.json`; an old draft). What you do: whoever lands second runs the install again and commits the
+  lockfile it produces.
+- `apps/web/lib/components/invoice/InvoiceScanViewer.tsx`: 241, 252, 362 (not re-read; listed as added).
 
-No file in common, and it changes what you build:
-- **#190**: several photographed pages become one PDF. Draw every page and say "עמוד N מתוך M".
+## Open, with no file in any boundary, reserved list or seam of this batch
 
-## Open, with no file in any boundary or seam of this batch
-
-From the branches read at 11:10 UTC: #386, #385, #384, #370, #359, #299, #258, #251, #201, #187, #181, and
-the ones named above only as neighbours (#374, #373, #363, #353, #346, #345, #212, #120). #384, #380, #374
-and #369 edit files this batch gives to nobody (`routers/payRun.ts`, `invoices/state.ts`, `lib/claims.ts`):
-read, never edited. From the lists read at 08:00 UTC and not read again: #351, #344, #254, #237, #236, #235,
-#202, #197. Not read: #31, #15, #9.
+Re-read on 06.12.2026: 351, 299, 251, 201, 187 and 181. Not re-read: 254, 236, 235, 202, 197 and 31, which
+had no file inside the batch on 28.11.2026 or no file list. One more draft is open since 06.12.2026: the
+docs-only pull request that carries this correction.

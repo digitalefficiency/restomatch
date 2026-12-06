@@ -15,7 +15,8 @@ component.
   disagree, the code wins.
 - **Citations.** A file and line is from `main@de5cfcf7` (`main` on 28.11.2026) unless it is marked
   "DS3-04:", which means the finished desk branch `claude/ds3-04-approvals-desk` at `a6be4080`. `main` moves:
-  confirm a line before you rely on it.
+  confirm a line before you rely on it. It moved 163 commits by 06.12.2026: a sentence corrected that day
+  cites "at `12464f82`", and `CHANGES.md` lists the files whose lines moved.
 - **Server fields** are named as `WORKPLAN.md` (`INV-00`, "The contract") names them. `INV-00` pushes the exact
   names and types first (its slice 0, which registers the new reads with empty answers); where its pushed
   contract and this file differ in a name, the contract wins.
@@ -99,11 +100,22 @@ The owner read these four. The engine has eight rule ids and a fallback
 shown to be the ones that routed the gap, the row says with whom and how long and prints **no** reason, until
 the owner approves a phrase (section 8, points 4 and 5).
 
+The no-order rule (`large-invoice-without-po`) is one of those with no phrase. Since pull request 359
+(merged by the owner on 06.12.2026) it fires at or above its amount, compared in agorot, and its stored
+name reads "חשבונית של ₪X ומעלה ללא PO" (`packages/api/src/approvals/engine.ts:159-168` at `12464f82`). The
+stored name is never printed (it holds "PO"); a phrase proposed for the rule says "ומעלה", never "מעל".
+
 **The full line** (`INV.line`): "{אצלכם | אצל הבעלים} {N ימים | מהיום}, כי {phrase}." For example "אצלכם 10
 ימים, כי חיוב על יותר ממה שהתקבל חוסם תשלום." With no phrase: "{with whom} {how long}."
 
-**The nine invoice states** (frozen: `messages/invoices/he.ts:163-173`): בקריאה · ממתינה לספירה · ממתינה
-לשיוך · תקינה · פער פתוח · לבקשת זיכוי · כפולה אפשרית · אושרה לתשלום · שולמה.
+**The ten invoice states** (frozen: `messages/invoices/he.ts:168-179` at `12464f82`): בקריאה · ממתינה
+לספירה · ממתינה לשיוך · תקינה · פער פתוח · לבקשת זיכוי · כפולה אפשרית · נכלל בחשבונית אחרת · אושרה לתשלום ·
+שולמה. The tenth, "נכלל בחשבונית אחרת" (`included`), arrived with pull request 190 on 06.12.2026: an invoice
+"checked together" into another invoice of the same document, its carrier, where the feature `multiPage` is
+on (a strict opt-in, off in the demo and for the pilot). Its ₪ is its carrier's, and it has no gap of any
+kind. The list draws no row for it, the pay run names it and never sums it, and the invoice screen links it
+to its carrier (sections 3.4, 4.2 and 6.3; section 8, point 23). The word is masculine where the other nine
+are feminine: the group is frozen, nobody rewords it, and the owner has been told (section 8, point 25).
 
 **The gap's level:** "חוסם תשלום" and "אזהרה".
 
@@ -139,6 +151,7 @@ A status is a dot or an icon and a word, never colour alone. Values are DS3's ro
 | "ממתינה לשיוך", "בקריאה", "ממתינה לספירה" | Grey pill with a clock. Never a warning colour. | `.iv-wait` |
 | "לבקשת זיכוי" | Grey pill with the credit icon. A fresh credit request is neutral, never green. | `.iv-wait` |
 | "תקינה", "אושרה לתשלום", "שולמה" | A quiet word, no pill, no green. | `.iv-quiet` |
+| "נכלל בחשבונית אחרת" | A quiet word, no pill, no colour: it waits for nobody (on `main`: a neutral, subtle chip, `(register)/columns.tsx:47-48` at `12464f82`). | not in the reference |
 | Gap level "חוסם תשלום" | The solid red pill with white text (kept by the owner on 28.11). | `.st-solid` |
 | Gap level "אזהרה" | Amber tinted pill. | `.st-warn` |
 | A group or a place that waits for a person | An 8 px dot before its name: red when one of its gaps blocks payment, otherwise amber. | `.dot-leak`, `.dot-warn` |
@@ -179,7 +192,7 @@ of caught money (`pay-run/page.tsx:328`).
 - **Density.** The bookkeeper gets dense rows by default at a desk, with ₪ once in the column head ("סכום, ₪
   כולל מע״מ", "פער, ₪ לפני מע״מ"); the owner and the manager get ₪ beside every amount. The personal density
   preference is read, never written here: `usePrefs()` and `singleKeysEnabled()` of `apps/web/lib/prefs/`,
-  which is already on `claude/ds3-01-components`, the base of the three screen packages. The settings screen
+  which is on `main` since pull request 345 (the components) merged on 06.12.2026. The settings screen
   that writes it is DS3-06 (pull request 353); nobody waits for it. On a phone the density is fixed, nobody gets
   dense rows, and every amount carries its ₪ and a label of its basis.
 - **Widths to prove:** 1440, 1280, 1024 and 390 px, with no sideways page scroll at any of them (and at 360).
@@ -223,6 +236,11 @@ Wherever this file writes "ביטול" for the undo control it quotes the mock-u
 "בטלו" (`main`: `messages/approvals/he.ts:182`; DS3-04: `:368`), and it stays on both screens until the
 owner picks one (section 8, point 12).
 
+A row that already holds a claim (`claimed` on the queue row: it was decided, and the decision was taken
+back) names no ₪. Its button reads "אשרו · כבר בבקשת זיכוי" (`approvals:decision.approveClaimed`, on `main`
+since 06.12.2026, merged by the owner) and sends the same `approve`. It never falls back to "סמנו כנבדק",
+which sends `reject` and would waive the claim.
+
 - **The reasons question:** "למה לשלם כפי שחויב?" with the product's own reasons for the gap's kind
   (`messages/approvals/he.ts:130-141`) and "חזרה". "אחר" opens a required field "הסיבה" (hint for a screen
   reader: "כתבו סיבה כדי להמשיך") and its button "שלמו כפי שחויב" works only with words typed. Escape closes
@@ -242,6 +260,17 @@ owner picks one (section 8, point 12).
   buttons. Pressing 1, 2 or 3 on such a gap announces the sentence and sends nothing.
 - **Refusals** behave as on the desk: decided elsewhere (the role that decided, never a name), the amount
   changed, forbidden, blocked.
+- **"Blocked" is a gap whose invoice has a page open in the inbox** (pull request 190, on `main` since
+  06.12.2026). The server refuses a claim and a pay-as-billed with CONFLICT `invoice.pageQuestionOpen`
+  until the page is answered; passing the gap on stays possible. The queue row says it beforehand
+  (`pageQuestion`), and so does every `holding` that `INV-00` returns (`holding.pageQuestion`).
+  **While it is true no screen sends a person to decide a gap of that invoice:** the desk shows the bar's
+  `blocked` form; a "להחלטה" that would open one of its gaps, on the list, the invoice screen or the pay
+  run, becomes main's link "להחלטה על העמוד" to `/dashboard/inbox/compare?invoice=<invoiceId>`; and the
+  list's opening button skips such an invoice (`firstToDecide` of `apps/web/lib/invoices/places.ts`;
+  section 8, point 24). Only the owner
+  and the manager can answer a page there (`apps/web/app/dashboard/inbox/compare/answers.tsx:56` at
+  `12464f82`); that is `main`'s.
 - A double press never decides the next gap too.
 
 ## 3. Screen 1 · the invoices list (`INV-02`)
@@ -276,6 +305,8 @@ Owner, manager and bookkeeper; the receiver and the chef never reach it.
 | An empty month | "אין כאן חשבוניות". |
 | A decided gap | The invoice moves to "בלי פער פתוח"; its row says "הפער: נוסף לבקשת הזיכוי" or "הפער: שולם כפי שחויב" and "הוחלט היום · בעלים", in grey. |
 | A held invoice | Named by its state pill and by its place; the list does not repeat the pay run's hold reasons. |
+| An invoice included in another (`included`) | No row in any view, "כל החודש" included, as on `main` today; in no card, count, sum or sentence (section 8, point 23). |
+| A page of an invoice open in the inbox | Its row as usual. The opening "להחלטה" skips such an invoice, and in its summary "להחלטה" becomes the link "להחלטה על העמוד" (section 2.7). |
 
 ### 3.3 The opening sentence and its button
 
@@ -294,9 +325,11 @@ secondary link "למסך האישורים". When none is open: nothing.
 
 ### 3.4 The places
 
-Cards instead of today's eight tabs. Every invoice is in exactly one place and the places add up to the month,
-to the agora. The place of an invoice and the sums of the cards come from the server (`place` on each row,
-`places[]` on the response); the screen never computes them.
+Cards instead of today's eight tabs. Every invoice that carries money is in exactly one place and the places
+add up to the month, to the agora. An invoice in the state `included` (section 2.2: its ₪ is its carrier's)
+is in no place: its `place` is `null`, and no card, count, sum or sentence of this screen holds it. The
+place of an invoice and the sums of the cards come from the server (`place` on each row, `places[]` on the
+response); the screen never computes them.
 
 Order: "אצלכם"; then the other roles that hold an open gap ("אצל הבעלים", "אצל הניהול", "אצל הנהלת
 החשבונות"); "ממתינות לשיוך"; "כפולה אפשרית" (a copy held as a duplicate, only when it holds an invoice:
@@ -389,7 +422,7 @@ the date; "סכום, כולל מע״מ"; "לתשלום עד" with " · נותר�
 | "להחלטה" / "למסך האישורים" | none | new | `INV-02` · `decideGapId` and `canAct` in `holding` (never the leading gap's id); the desk's address of section 3.3 |
 | Places | eight tabs (`register-client.tsx:14-15`), filtered again on the client (`:48-52`) | differs | `INV-02` · `place`, `places[]` (`INV-00`) |
 | "שולמו" only with a paid invoice | the tab is always drawn | differs | `INV-02` · `counts.paid` (exists) |
-| "חסר מספר הקצאה" | "ללא מספר הקצאה" counts every invoice with no number (`packages/api/src/routers/invoices.ts:178`). The row already carries `allocationRequired` (the date and the amount only, `routers/invoices.ts:114-118`, `:160`), and the column prints "חסר" only then (`columns.tsx:128-133`) | differs | `INV-00` (`allocationMissing`, the pay run's rule and not `allocationRequired`, and its count, beside the old ones; and the place), `INV-02` (the card, which is the place of `places[]` and not the flag's count) |
+| "חסר מספר הקצאה" | "ללא מספר הקצאה" counts every invoice with no number that is not being read and, since pull request 190, is not `included` (`packages/api/src/routers/invoices.ts:179-181` at `12464f82`). The row already carries `allocationRequired` (the date and the amount only, `routers/invoices.ts:114-118`, `:160`), and the column prints "חסר" only then (`columns.tsx:128-133`) | differs | `INV-00` (`allocationMissing`, the pay run's rule and not `allocationRequired`, and its count, beside the old ones; and the place), `INV-02` (the card, which is the place of `places[]` and not the flag's count) |
 | Search, supplier filter, count line, empty result | none in the list | new | `INV-02` |
 | Column "אצל מי ולמה" | none | new | `INV-02` · `holding`, `lastDecision` (`INV-00`) |
 | State as a dot and a word | `STATE_TONE` colours by state alone (`columns.tsx:40-50`) | differs | `INV-00` (`lib/invoices/state.ts`), `INV-02` |
@@ -452,7 +485,7 @@ decision buttons, it shows one button "להחלטה" that opens the desk on this
 | --- | --- |
 | Loading | The skeleton in the new shape (header, two panes). The existence check stays above it, so an unknown or foreign invoice is a 404 before the skeleton (`[invoiceId]/layout.tsx`). |
 | An image (JPEG, PNG, WebP) | The viewer of section 4.4; the toolbar says "תמונה". |
-| A PDF | In `INV-01`: today's sandboxed frame of the browser inside the new pane (`apps/web/lib/components/invoice/InvoiceScanViewer.tsx:88`), with "PDF" in the toolbar and "פתחו את המקור". The viewer prints "PDF · עמוד 1 מתוך N" when it is given a page count, and none reaches this page today (`WORKPLAN.md`, `INV-01`, slice 4). On a phone, where a frame may not draw a PDF, the window shows one calm line and the same link. Drawing a PDF in the same viewer is `INV-06`, optional. |
+| A PDF | In `INV-01`: today's sandboxed frame of the browser inside the new pane (`apps/web/lib/components/invoice/InvoiceScanViewer.tsx:88`), with "PDF" in the toolbar and "פתחו את המקור". The viewer prints "PDF · עמוד 1 מתוך N" when it is given a page count, and none reaches this page (still so on 06.12.2026: `WORKPLAN.md`, `INV-01`, slice 4). Where `multiPage` is on, several photographed pages arrive as one PDF of up to 20 pages (pull request 190): the frame shows them through the browser. On a phone, where a frame may not draw a PDF, the window shows one calm line and the same link. Drawing a PDF in the same viewer is `INV-06`, optional. |
 | No file | The line above; no viewer, no window, no divider. |
 | Being read, or no lines | As today: the screen opens in the reading correction (`[invoiceId]/page.tsx:206-208`); who may correct is unchanged (`:87-88`). The payment block is drawn here too, with the held-reasons note, the VAT note and the allocation field (section 4.6): today's notes are drawn outside the edit switch, and two specs read them on such an invoice. |
 | An open gap the viewer may decide | The card with the 2 px outline when it is the viewer's own; `INV-01`: "להחלטה"; `INV-05`: the two buttons. The payment block says "בהשהיה". |
@@ -460,6 +493,8 @@ decision buttons, it shows one button "להחלטה" that opens the desk on this
 | The owner on another role's gap | The note "גם אתם רשאים להחליט" beside the action. |
 | Decided | The card in calm grey with the result, the stamp, the role and the reason; the effect line; the state word and the payment block follow; a new line in "מה קרה עם החשבונית". It is still there after a reload (from `invoices.detail`). |
 | No gap | No card; the payment block and the lines. |
+| A page of the invoice waits in the inbox | The note of pull request 190, kept: the badge "עמוד פתוח", its sentence and the filled button "להחלטה על העמוד" to the inbox's compare page (test id `invoice-page-question`). It is the first block of the data pane, above the gap card, at a desk; directly under the header on a phone. While it shows, it holds the screen's one filled button: a gap's "להחלטה" becomes a quiet link to the same page (section 2.7), and `INV-05` mounts no decision on such a gap. |
+| Included in another invoice | The state word "נכלל בחשבונית אחרת" and one link to its carrier, "לחשבונית שמשולמת" (`invoices.detail.payment.includedIn`, the carrier's id). No gap card (it has no match run); the payment block says held and never "ניתן לשלם"; the lines as read, with no three-way match; no stepping with `[` and `]`. |
 | Each role | Owner and manager: the gap lines alone by default, ₪ beside every amount. Bookkeeper at a desk: every line, dense rows, ₪ in the heads. Receiver and chef: no entry. |
 
 ### 4.3 Header and stepping
@@ -576,6 +611,9 @@ Heading "התשלום", in the pay run's own words, from `invoices.detail.paymen
   invoice.** With no open gap and nothing else holding: "אין פער פתוח, והחשבונית בין אלה שניתן לשלם." Held for
   another reason: that reason, in today's words (the block takes in today's held-reasons note and VAT note,
   `[invoiceId]/page.tsx:210-250`, and keeps their test ids).
+- An invoice included in another, and one with a page open in the inbox, are held and never read "ניתן
+  לשלם". The two reasons arrived with pull request 190 (`included_in`, `page_question`) and have no words
+  in the reference: `INV-01` words them briefly in `screen.ts` (`WORKPLAN.md`, `INV-01`, slice 9).
 - "לתשלום עד" · "לפני מע״מ" · "מע״מ" · "כולל מע״מ".
 - The check: "השורות מסתכמות בסכום שלפני מע״מ, והמע״מ תואם." with **no percentage** (today's string prints the
   rate, also on an invoice with no VAT: `messages/invoices/he.ts:211`).
@@ -652,7 +690,7 @@ On a phone the chain "המסמכים שנבדקו" stands above it: הזמנה �
 | Check line | prints the VAT rate (`messages/invoices/he.ts:211`) | differs | `INV-01` |
 | Lines by three documents | a flat table (`cockpit.tsx:210-262`), cards on a phone (`:265-`) | differs | `INV-01` · already returned (`routers/invoices.ts:454-477`); the order's sent date is new |
 | History | none on this screen | new | `INV-00` (`invoices.history`), `INV-01` |
-| Reading correction ("ערכו נתוני סריקה"), the consolidated panel, dock-price notes, the partial-load banner, the duplicate notice | `cockpit.tsx:334`, `[invoiceId]/page.tsx:183`, `:260` | exist, kept with their test ids | `INV-01` mounts them and edits none |
+| Reading correction ("ערכו נתוני סריקה"), the consolidated panel, dock-price notes, the partial-load banner, the duplicate notice, the page-question note (pull request 190: `[invoiceId]/page.tsx:198-211` at `12464f82`, test id `invoice-page-question`) | `cockpit.tsx:334`, `[invoiceId]/page.tsx:183`, `:260` | exist, kept with their test ids | `INV-01` mounts them and edits none; it places the note (section 4.2) |
 
 ## 5. Screen 3 · approvals by role (`INV-04`)
 
@@ -747,6 +785,8 @@ focus stays inside and returns to the link. Its numbers come from `settings.effe
 | Manager | Own group first; the owner's group "לקריאה בלבד"; key 3. |
 | Bookkeeper | Every gap as a row, read-only except an invoice that looks like a duplicate, which the bookkeeper may decide or pass to the owner (key 3); dense rows by default. |
 | Opened on one invoice (`?invoice=`, where "להחלטה" of the other screens lands) | The desk is narrowed to that invoice: the head, "N מתוך M" and the hint count it alone (DS3-04: `approvals/page.tsx:50-52`, `:68-70`; the mock-up does not narrow). The filter is visible and is cleared in one press. After the invoice's last gap is decided: the filtered note (DS3-04: `approvals/page.tsx:156-157`), never "הכול מטופל" while gaps are open elsewhere. |
+| A gap whose invoice has a page open in the inbox | The bar's `blocked` form in place of the buttons: the badge "עמוד פתוח", the sentence and the link "להחלטה על העמוד" (`main`'s keys `card.pageQuestion*`, test id `dq-page-question`). The keys 1 and 2 send nothing; passing on stays. In the read-only variant and in the exported decision too. |
+| A row that already holds a claim (`claimed`) | Its type's own buttons; the first reads "אשרו · כבר בבקשת זיכוי" and names no ₪ (section 2.7). |
 
 ### 5.6 Element by element
 
@@ -769,6 +809,9 @@ focus stays inside and returns to the link. Its numbers come from `settings.effe
 | Undo, the keys by physical key, the phone's one gap at a time | exist (DS3-04) | exist, kept | |
 | "הכול מטופל" | whenever the viewer's own queue is empty (DS3-04: `empty.tsx`) | differs | `INV-04` |
 | The decision as something a second screen mounts | a queue controller that writes `?sel=` on its page (DS3-04: `use-desk.ts:150-153`) | new | `INV-04`, slice 1 |
+| A decision blocked by an open page | `pageQuestion` on the queue row; `main`'s old desk draws a note with a link to the inbox (`approvals/list.tsx:1084-1093` at `12464f82`); DS3-04 has the bar's `blocked` form | exists, kept | the DS3-04 session filled its seams in its merge of 06.12.2026 (`WORKPLAN.md`, S10); `INV-04` keeps the form in the read-only variant and in the export |
+| A row that already holds a claim | `claimed` on the queue row; the label `decision.approveClaimed` (`main`, pull request 369) | exists, kept | the DS3-04 session carried it into the desk on 06.12.2026 (`WORKPLAN.md`, S10); `INV-04` keeps it in every form |
+| `queueSummary.pageHeld` | a count on `main` that no screen reads; it ignores the queue's filters and `?invoice=` | not printed | |
 
 Kept although the mock-up does not draw them: the bulk selection and "approve the whole invoice" on rows the
 viewer may decide, the filters, saved views and the CSV, the branch strip, the link to the pay run, and the
@@ -802,6 +845,9 @@ that exist (`payRun` is in it, as every key is).
 ### 6.2 The tiles and the sentence
 
 - "ניתן לשלם" with its count, the amount, "כולל מע״מ". "בהשהיה" the same.
+  Both are `payRun.list`'s own totals and counts, never a count of rows: an invoice included in another is
+  listed and is in neither tile (section 6.3). The home's "to pay" row, the menu's badge and the chain's
+  strip show the payable figure of the page they open (on `main` since 06.12.2026).
 - "פערים של ₪296.00 לפני מע״מ מחזיקים חשבוניות של ₪10,148.93 כולל מע״מ." One gap: "פער של ₪X לפני מע״מ מחזיק
   חשבונית של ₪Y כולל מע״מ." None: "אין פער שמחזיק חשבונית."
 
@@ -809,7 +855,8 @@ that exist (`payRun` is in it, as every key is).
 
 Every held invoice is in exactly one group, and the groups' sums equal the tile to the agora. Order: the
 viewer's own decisions; then the other roles' (owner, manager, bookkeeper); then "ממתינות לשיוך"; then "חסר
-מספר הקצאה".
+מספר הקצאה"; then the last group, the reasons the mock-up does not draw (an open page among them). At the
+end of the last group, outside every sum and count, stand the invoices included in another one.
 
 | Group | Dot | At the end of its head |
 | --- | --- | --- |
@@ -824,8 +871,10 @@ A group of one invoice reads "מחכה", of several "מחכות". Each head also
 5.5). For a row in a decision group, the group is `holding.role`, with `mine` and `canAct`, from
 `invoices.holding`, so one invoice is under the same role here, on the list and on the invoice screen.
 
-**Which group.** An invoice sits in the group of its first reason in the server's order
-(`packages/api/src/routers/payRun.ts:451-475`), and a second reason is said as words in its row. **A
+**Which group.** An invoice sits in the group of its first reason in the server's order (`holdReasonsOf`,
+`packages/api/src/routers/payRun.ts:618-645` at `12464f82`: an open page first, then a duplicate, waiting
+to be linked, the count, an open question, a held reading, a note billed twice, a decision, a missing
+number), and a second reason is said as words in its row. **A
 `duplicate` reason splits by `invoices.holding`:** while it returns a `holding` for the invoice (a gap of it
 still waits for a decision; an undecided duplicate is routed to the bookkeeper), the invoice sits in the
 decision group of `holding.role`, with today's duplicate sentence and its amount on the basis the server
@@ -833,9 +882,22 @@ returns (a duplicate's includes VAT), never "פער של … לפני מע״מ".
 and nothing waits), it sits in the last group, with today's sentence. The server never returns a `decision`
 reason beside a `duplicate` one (`routers/payRun.ts:453`, `:461`), and only the duplicate rule routes to the
 bookkeeper (`packages/api/src/approvals/engine.ts:152-156`), so without this split the group "… של הנהלת
-החשבונות" could never exist. An invoice whose first reason is another one (waiting to be linked, waiting
-for the count, an open question, a held reading) stays in that reason's group even with an open gap, and its
-row says with whom the gap is (section 8, point 3).
+החשבונות" could never exist. An invoice whose first reason is another one (an open page, waiting to be
+linked, waiting for the count, an open question, a held reading) stays in that reason's group even with an
+open gap, and its row says with whom the gap is (section 8, point 3).
+
+**Two reasons of pull request 190** (on `main` since 06.12.2026; the mock-up was drawn before them).
+- **An open page** (`page_question`: a page of the invoice waits in the inbox). The row is held and summed
+  in "בהשהיה", and sits in the last group, also when the invoice has a gap or is a duplicate: the server
+  returns no `decision` reason beside it, so a decision group holds only invoices somebody may decide. Its
+  sentence is main's, "עמוד של החשבונית מחכה להחלטה בתיבת הקליטה", and its action main's link "להחלטה על
+  העמוד" to `/dashboard/inbox/compare?invoice=<invoiceId>`, as a secondary button: the one filled button of
+  this screen is a decision group's "להחלטה".
+- **Included in another invoice** (`included_in`, always the only reason). The row stands at the end of
+  the last group with main's sentence, "נכללת בחשבונית אחרת שמשולמת, ולא משולמת לחוד", and main's button
+  "לחשבונית שמשולמת" to the carrier's invoice screen. It is in no tile, in no group's sum or count and not
+  in the payable table: the server leaves its ₪ out of every total and the row out of both counts, and
+  counts it only in the number of rows.
 
 **A row held for a decision:** supplier · number · "20.11.2026 · נותרו 26 ימים" · "פער של ₪104.80 לפני מע״מ · 4
 ימים" and under it the rule's sentence, word for word the list's and the desk's · the amount. A gap passed on
@@ -880,11 +942,14 @@ has a note.
 | The credit in neutral | drawn as caught money (`pay-run/page.tsx:328`) | differs | `INV-03` |
 | Export | "ייצוא CSV להנהלת חשבונות" (`messages/payRun/he.ts:60`) | the label and the columns follow the new reasons | `INV-03` |
 | A control that records a payment | hidden while the server flag is off; when on it is the filled button (`pay-run/selection.tsx:165`) | never the filled button; `payRun.markPaid` answers NOT_IMPLEMENTED (`routers/payRun.ts:808-828`) | `INV-03` changes the emphasis only |
+| An open page | a row reason with a filled link to the inbox (`pay-run/page.tsx:224-230`; `messages/payRun/he.ts:118`, `:45` at `12464f82`) | exists, kept; the link is not the filled button | `INV-03` · `payRun.list` (`page_question`) |
+| An invoice included in another | a calm row with a link to the invoice that is paid (`pay-run/page.tsx:216-223`; `he.ts:119`, `:46`); in no total | exists, kept outside every sum | `INV-03` · `payRun.list` (`included_in`, `paidWith`) |
 
 Kept although the mock-up does not draw them: the month filter `?m=`, the branch strip, the due-date notices,
 the credit sentence, the selection and its export, and the reasons the mock-up omits (a duplicate copy,
-waiting for the count, an open question, a held reading, a note billed twice) with their sentences and
-actions. `packages/api/src/routers/payRun.ts` is not edited by any package.
+waiting for the count, an open question, a held reading, a note billed twice, and since 06.12.2026 an open
+page) with their sentences and actions; and the row of an invoice included in another, with its link.
+`packages/api/src/routers/payRun.ts` is not edited by any package.
 
 ## 7. Out of scope
 
@@ -924,8 +989,9 @@ touched".
 8. **The payment block where the pay run is off:** shown; it states the invoice's own state.
 9. **What the mock-up does not draw on the list:** everything stays except the allocation number as a column,
    which gives way to the place.
-10. **What the mock-up does not draw on the pay run:** kept; the rows of the five reasons it omits keep today's
-    sentences in a last group, whose name needs the owner's word.
+10. **What the mock-up does not draw on the pay run:** kept; the rows of the six reasons it omits (the five
+    of 28.11.2026 and, since pull request 190, an open page) keep today's sentences in a last group, whose
+    name needs the owner's word.
 11. **The invoice screen:** one card per gap when an invoice has several; the item alone in "חפשו במסמך" for a
     line with no SKU; passing a gap on through the desk's sheet with its note, not in one press as drawn.
     **With several gaps the single places speak for one gap, the screen's current gap:** the invoice's
@@ -965,3 +1031,17 @@ touched".
 22. **The percent in the price phrase.** The owner read "עליית מחיר של 10% ומעלה חוסמת תשלום" with 10. The packages
     print the restaurant's own `tolerances.blockPricePercent` in its place, and only when the gap's own
     percent is at or above it (section 2.2).
+23. **An invoice included in another** (the state `included`, pull request 190; `multiPage` is off in the
+    demo and for the pilot). The list draws no row for it in any view, as `main` does today, and never
+    counts or sums it. The pay run keeps `main`'s row, at the end of its last group, with `main`'s sentence
+    and button, outside every sum. The invoice screen shows the state word and one link to the carrier,
+    "לחשבונית שמשולמת". If the owner wants it visible on the list, it needs a look, a count line that
+    differs from the rows shown and the carrier on the row: section 3 and `INV-00`'s contract change.
+24. **A page open in the inbox** (pull request 190). No screen of the batch sends a person to decide a gap
+    of that invoice: a "להחלטה" that would open one becomes main's link "להחלטה על העמוד", and the list's
+    opening button skips the invoice. On the invoice screen main's note
+    is the first block of the data pane (under the header on a phone) and holds the one filled button; on
+    the pay run the row sits in the last group and its link is secondary (`main` draws it filled).
+25. **The tenth state word is masculine** ("נכלל בחשבונית אחרת") where the other nine and the pay run's own
+    reason ("נכללת בחשבונית אחרת") are feminine. The group `state` is frozen and nobody rewords it; if it is
+    to change, the owner says so.
