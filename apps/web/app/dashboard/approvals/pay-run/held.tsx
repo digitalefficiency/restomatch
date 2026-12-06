@@ -1,4 +1,5 @@
 import { LinkButton, Money, StatusDot, cn } from '@/lib/components';
+import { NUM_ALIGN } from '@/lib/components/money/format';
 import { formatNumber } from '@/lib/i18n/format';
 import type { GapRole } from '@/lib/invoices/types';
 import { readOnlyText } from '@/lib/invoices/words';
@@ -81,10 +82,27 @@ export function HeldGroups({
   );
 }
 
-/** "להחלטה" (filled on the first group the viewer may decide, secondary on another) or "לקריאה בלבד". */
+/**
+ * "להחלטה" (filled on the first group the viewer may decide, secondary on another), "להחלטה על
+ * העמוד" when every invoice the viewer may decide waits for its page (secondary, to the inbox), or
+ * "לקריאה בלבד".
+ */
 function GroupActionView({ group, ctx }: { group: Group; ctx: Ctx }) {
   const a = group.action;
-  if (!a || a.kind === 'none') return null;
+  if (!a) return null;
+  if (a.kind === 'page') {
+    return (
+      <LinkButton
+        href={`/dashboard/inbox/compare?invoice=${a.invoiceId}`}
+        variant="secondary"
+        size="sm"
+        className="touch-target"
+        data-testid="payrun-decide-page"
+      >
+        {ctx.t('table.toInbox')}
+      </LinkButton>
+    );
+  }
   if (a.kind === 'readOnly') {
     return (
       <span data-testid="payrun-readonly" className="text-sub text-fg-secondary">
@@ -160,9 +178,13 @@ function HeldRowView({
       )}
     >
       <SupplierName name={supplier} className="font-medium text-fg" />
-      {/* The amount: last at a desk; beside the supplier, with its basis, on a phone. An included invoice's ₪ is its carrier's. */}
-      <span className="whitespace-nowrap text-end text-fg lg:order-last">
-        {included ? null : (
+      {/* The amount: last at a desk; beside the supplier, with its basis, on a phone; physically
+          right-aligned in every language (owner decision R-1). An included invoice's ₪ is its
+          carrier's; an unknown total is never ₪0. */}
+      <span className={cn('whitespace-nowrap text-fg lg:order-last', NUM_ALIGN)}>
+        {included ? null : row.agorot === 0 ? (
+          <span className="text-fg-tertiary">{ctx.t('payable.unknown')}</span>
+        ) : (
           <>
             <Money agorot={row.agorot} context="line" locale={ctx.locale} />
             <span className="ms-1 text-caption text-fg-secondary lg:hidden">{ctx.t('basis.incl')}</span>

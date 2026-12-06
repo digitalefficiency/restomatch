@@ -5,40 +5,49 @@ import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
-import { EmptyState, Money, SectionHeader, cn } from '@/lib/components';
+import { EmptyState, SectionHeader, cn } from '@/lib/components';
 import { viewDefaults } from '@/lib/components/views/defaults';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
-import { AREA_TIME_ZONE } from '@/lib/invoices/words';
+import { AREA_TIME_ZONE, roleWord } from '@/lib/invoices/words';
 import { displayName } from '../vocab';
 import { BranchStrip } from '../../chain/branch-strip';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
 import { localMonth } from './dates';
 import { agorotOf, buildPayRun, holdingChunks, type PayRunRow } from './model';
-import { csvColumns, groupTitle, heldCsvRow, payableCsvRow, sentenceText, type Ctx } from './text';
+import { creditLineAmount, csvColumns, groupFileTitle, heldCsvRow, payableCsvRow, sentenceText, type Ctx } from './text';
 import { PayRunTiles } from './tiles';
 import { HeldGroups } from './held';
 import { PayableTable } from './payable';
 
-/** `invoices.holding` answers at most this many ids a call (INV-00's `HOLDING_MAX_IDS`). */
+/**
+ * `invoices.holding` answers at most this many ids a call (INV-00's `HOLDING_MAX_IDS`, which the
+ * package does not export: a copy, named in the pull request).
+ */
 const HOLDING_MAX_IDS = 200;
+/** Calls in flight at once: each holds one tenant transaction of the server's small pool. */
+const HOLDING_CONCURRENCY = 2;
 
 type Caller = Awaited<ReturnType<typeof createServerCaller>>;
 
 /**
  * Who holds every listed invoice, from `invoices.holding` (INV-00), asked in calls of at most 200
- * ids, the held rows first (`payRun.list` has no upper bound). A call that fails leaves its rows
- * without an entry: they show their `payRun.list` reason and no role.
+ * ids, the held rows first and at most two calls at a time (`payRun.list` has no upper bound, and
+ * the payable rows' entries only feed their notes). A call that fails leaves its rows without an
+ * entry: they show their `payRun.list` reason and no role, and the sentence prints no sum.
  */
 async function readHoldings(caller: Caller, rows: readonly PayRunRow[]): Promise<Map<string, InvoiceHoldingEntry>> {
   const chunks = holdingChunks(rows, HOLDING_MAX_IDS);
-  const settled = await Promise.allSettled(chunks.map((invoiceIds) => caller.invoices.holding({ invoiceIds })));
   const out = new Map<string, InvoiceHoldingEntry>();
-  settled.forEach((s, i) => {
-    if (s.status === 'fulfilled') for (const e of s.value) out.set(e.invoiceId, e);
-    else console.error(`[pay-run] invoices.holding failed for ${chunks[i]!.length} ids`, s.reason);
-  });
+  for (let at = 0; at < chunks.length; at += HOLDING_CONCURRENCY) {
+    const batch = chunks.slice(at, at + HOLDING_CONCURRENCY);
+    const settled = await Promise.allSettled(batch.map((invoiceIds) => caller.invoices.holding({ invoiceIds })));
+    settled.forEach((s, i) => {
+      if (s.status === 'fulfilled') for (const e of s.value) out.set(e.invoiceId, e);
+      else console.error(`[pay-run] invoices.holding failed for ${batch[i]!.length} ids`, s.reason);
+    });
+  }
   return out;
 }
 
@@ -59,7 +68,9 @@ export default async function PayRunPage({
   const monthOffset: 0 | -1 | undefined = sp.m === '-1' ? -1 : sp.m === '0' ? 0 : undefined;
   const caller = await createServerCaller();
   const [t, locale] = await Promise.all([getT(payRunNs), getLocale()]);
-  const data = await caller.payRun.list(monthOffset === undefined ? undefined : { monthOffset });
+  // One instant for both reads: the server's buckets and day counts and the page's waits agree.
+  const now = new Date();
+  const data = await caller.payRun.list(monthOffset === undefined ? { now } : { monthOffset, now });
 
   const back = (
     <Link
@@ -94,14 +105,29 @@ export default async function PayRunPage({
   const dense = (await viewDefaults(role)).density === 'compact';
 
   const model = buildPayRun(data.rows, entries);
-  const ctx: Ctx = { t, locale, now: new Date(), timeZone: model.timeZone ?? AREA_TIME_ZONE };
+  // The tiles print the server's totals and the groups the model's sums: they must agree to the agora.
+  if (
+    model.heldAgorot !== agorotOf(data.totals.heldIls) ||
+    model.heldCount !== data.totals.heldCount ||
+    model.payableAgorot !== agorotOf(data.totals.payableIls) ||
+    model.payable.length !== data.totals.payableCount ||
+    model.credit.agorot !== agorotOf(data.totals.creditIls)
+  ) {
+    console.error('[pay-run] the groups do not add up to the tiles', {
+      held: [model.heldAgorot, agorotOf(data.totals.heldIls), model.heldCount, data.totals.heldCount],
+      payable: [model.payableAgorot, agorotOf(data.totals.payableIls), model.payable.length, data.totals.payableCount],
+      credit: [model.credit.agorot, agorotOf(data.totals.creditIls)],
+    });
+  }
+  const ctx: Ctx = { t, locale, now, timeZone: model.timeZone ?? AREA_TIME_ZONE, today: data.today };
   const supplierOf = (r: { row: PayRunRow }) => displayName(locale, r.row.supplierName, r.row.supplierNameEn) || '—';
+  const credit = creditLineAmount(model.credit, ctx);
 
   // The export: what the screen shows, row by row, with the reason and the basis of every amount.
   const columns = csvColumns(t);
   const payableName = t('desk.payable');
   const csvHeld = model.groups.flatMap((g) => {
-    const name = groupTitle(g, viewer, ctx);
+    const name = groupFileTitle(g, viewer, ctx);
     return [...g.rows, ...g.included].map((r) => heldCsvRow(r, g, name, supplierOf(r), ctx));
   });
   const csvPayable = model.payable.map((p) => payableCsvRow(p, payableName, supplierOf(p), ctx));
@@ -119,7 +145,12 @@ export default async function PayRunPage({
         title={t('title')}
         action={
           data.rows.length > 0 ? (
-            <PayRunExport label={t('csv.button')} filename={csvFile} columns={columns} rows={[...csvHeld, ...csvPayable]} />
+            <PayRunExport
+              label={t('csv.button', { role: roleWord('bookkeeper', 'to', locale) })}
+              filename={csvFile}
+              columns={columns}
+              rows={[...csvHeld, ...csvPayable]}
+            />
           ) : undefined
         }
       />
@@ -161,11 +192,12 @@ export default async function PayRunPage({
         sentence={sentenceText(model.sentence, ctx)}
       />
 
-      {/* The credit is a calm sentence in ink (a fresh credit request is neutral, never green), never a ₪0 tile. */}
+      {/* The credit is a calm sentence in ink (a fresh credit request is neutral, never green), never a
+          ₪0 tile; its amount states its VAT basis, or that its bases differ (never a guessed one). */}
       <p className="mb-2 text-sub text-fg-secondary" data-testid="payrun-credit">
-        {data.totals.creditIls > 0 ? (
+        {credit ? (
           <>
-            {t('desk.credit')}: <Money agorot={agorotOf(data.totals.creditIls)} context="line" locale={locale} /> · {t('desk.creditHint')}
+            {t('desk.credit')}: <bdi className="num font-medium text-fg">{credit}</bdi> · {t('desk.creditHint')}
           </>
         ) : (
           t('desk.zeroCredit')

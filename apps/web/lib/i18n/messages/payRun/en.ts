@@ -14,12 +14,13 @@ export const en = {
     held: 'On hold',
     credit: 'Credits to offset before paying',
     creditHint: 'From gaps you decided to ask a credit for',
-    zeroCredit: 'No credits to ask for: no gap was asked back from a supplier this month',
+    zeroCredit: 'No credits to ask for.',
   },
   sentence: {
     // The verb's branches end in their space: a bare `{holds}` would read as a placeholder.
     holds: '{gaps, plural, one {holds } other {hold }}{invoices, plural, one {an invoice of {amount}} other {invoices of {amount}}}.',
     none: 'No gap holds an invoice.',
+    unknown: 'Not every detail loaded, refresh the page.',
   },
   groups: {
     heading: 'Why invoices are on hold',
@@ -37,9 +38,11 @@ export const en = {
     amount: 'Amount incl. VAT',
     amountDense: 'Amount, ₪ incl. VAT',
     total: 'Total, {invoices}',
+    unknown: 'Unavailable',
   },
   basis: {
     incl: 'incl. VAT',
+    mixed: 'mixed VAT bases',
   },
   due: {
     unknown: 'No payment terms · set them',
@@ -80,7 +83,7 @@ export const en = {
     openInvoice: 'Open the invoice',
   },
   csv: {
-    button: 'Export for the bookkeeper',
+    button: 'Export {role}',
     file: 'pay-run-{month}',
     supplier: 'Supplier',
     invoice: 'Invoice number',
@@ -93,8 +96,8 @@ export const en = {
     openIncl: 'Open gap, ₪ incl. VAT',
     openVat: 'Open gap, ₪ VAT',
   },
-  empty: 'No checked invoices not marked as paid in {month}.',
-  emptyAll: 'No checked invoices not marked as paid.',
+  empty: 'No open invoices in {month}.',
+  emptyAll: 'No open invoices.',
   disabled: 'The pay run is not enabled for this restaurant yet.',
   batch: {
     select: 'Select {invoice}',

@@ -289,7 +289,8 @@ function MarkPaidDialog({
           <Button type="button" variant="secondary" onClick={onCancel} autoFocus>
             {t('batch.cancel')}
           </Button>
-          <Button type="submit" loading={busy}>
+          {/* Records a payment: never the filled button (SPEC §6.6). */}
+          <Button type="submit" variant="secondary" loading={busy}>
             {t('batch.confirm')}
           </Button>
         </div>

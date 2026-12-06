@@ -3,9 +3,11 @@ import { formatIls } from '@/lib/money';
 import type { DecisionRecord } from '@/lib/invoices/types';
 import { buildPayRun, type Group } from '../model';
 import {
+  creditLineAmount,
   csvColumns,
   decidedToday,
   dueText,
+  groupFileTitle,
   groupTitle,
   heldCsvRow,
   noteText,
@@ -16,12 +18,20 @@ import {
   totalText,
   type Ctx,
 } from '../text';
-import { decisionHold, demo, DEMO_NOW, entry, holding, row, TZ } from './fixtures';
+import { claim, decisionHold, demo, DEMO_NOW, entry, holding, row, TZ } from './fixtures';
 
 const strip = (s: string) => s.replace(/[\u2068\u2069]/g, '').replace(/\u00a0/g, ' ');
 const ilsHe = (v: number) => strip(formatIls(v, { locale: 'he', maximumFractionDigits: 2 }));
-const he: Ctx = { t: payRunT('he'), locale: 'he', now: DEMO_NOW, timeZone: TZ };
-const en: Ctx = { t: payRunT('en'), locale: 'en', now: DEMO_NOW, timeZone: TZ };
+const he: Ctx = { t: payRunT('he'), locale: 'he', now: DEMO_NOW, timeZone: TZ, today: '2026-10-25' };
+const en: Ctx = { t: payRunT('en'), locale: 'en', now: DEMO_NOW, timeZone: TZ, today: '2026-10-25' };
+/** A payable row with a credit of `excl` agorot before VAT (and `vat` on VAT), as `payRun.list` returns it. */
+const creditRow = (excl: number, vat = 0) =>
+  row({
+    number: 'CR-1',
+    total: 500,
+    creditIls: (excl + vat) / 100,
+    claims: [...(excl ? [claim({ amount: excl / 100, basis: 'excl' })] : []), ...(vat ? [claim({ amount: vat / 100, basis: 'vat', type: 'VAT_MISMATCH' })] : [])],
+  });
 
 function decision(p: Partial<DecisionRecord> = {}): DecisionRecord {
   return {
@@ -94,6 +104,14 @@ describe('the reference\'s own lines on the demo day (25.10.2026)', () => {
     expect(dueText(sh, en)).toEqual({ date: '14.11.2026', rest: '20 days left', notices: [] });
   });
 
+  it('the groups\' names count their invoices ("מחכה" for one, "מחכות" for two or more)', () => {
+    const g = m.groups[1]!;
+    expect(groupTitle({ ...g, count: 1 }, 'owner', he)).toBe('מחכה להחלטה של הניהול');
+    expect(groupTitle({ ...g, count: 2 }, 'owner', he)).toBe('מחכות להחלטה של הניהול');
+    expect(groupTitle({ ...g, count: 1234 }, 'owner', he)).toBe('מחכות להחלטה של הניהול');
+    expect(groupTitle({ ...m.groups[0]!, count: 1 }, 'owner', he)).toBe('מחכה להחלטה שלכם');
+  });
+
   it('the totals row of what can be paid', () => {
     expect(totalText(8, he)).toBe('סך הכול, 8 חשבוניות');
     expect(totalText(1, he)).toBe('סך הכול, חשבונית אחת');
@@ -101,33 +119,38 @@ describe('the reference\'s own lines on the demo day (25.10.2026)', () => {
   });
 });
 
-describe('the sentence\'s three forms', () => {
+describe('the sentence\'s forms', () => {
   it('one gap holds one invoice', () => {
-    const s = sentenceText({ gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 83358 }, he);
+    const s = sentenceText({ kind: 'sum', gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 83358 }, he);
     expect(strip(s.text)).toBe(`פער של ${ilsHe(38.7)} לפני מע״מ מחזיק חשבונית של ${ilsHe(833.58)} כולל מע״מ.`);
-    expect(strip(sentenceText({ gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 83358 }, en).text)).toBe(
+    expect(strip(sentenceText({ kind: 'sum', gaps: 1, open: { excl: 3870, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 83358 }, en).text)).toBe(
       'A gap of ₪38.70 before VAT holds an invoice of ₪833.58 incl. VAT.',
     );
   });
 
   it('two gaps on one invoice: the verb follows the gaps, the noun the invoices', () => {
-    const s = sentenceText({ gaps: 2, open: { excl: 9000, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 50000 }, he);
+    const s = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 9000, incl: 0, vat: 0 }, invoices: 1, invoiceAgorot: 50000 }, he);
     expect(strip(s.text)).toBe(`פערים של ${ilsHe(90)} לפני מע״מ מחזיקים חשבונית של ${ilsHe(500)} כולל מע״מ.`);
   });
 
   it('no invoice held for a decision', () => {
-    expect(sentenceText(null, he).text).toBe('אין פער שמחזיק חשבונית.');
-    expect(sentenceText(null, en).text).toBe('No gap holds an invoice.');
+    expect(sentenceText({ kind: 'none' }, he).text).toBe('אין פער שמחזיק חשבונית.');
+    expect(sentenceText({ kind: 'none' }, en).text).toBe('No gap holds an invoice.');
+  });
+
+  it('some holdings did not load: no sum, never "none"', () => {
+    expect(sentenceText({ kind: 'unknown', unread: 2 }, he)).toEqual({ text: 'לא כל הפרטים נטענו, רעננו את הדף.', amounts: [] });
+    expect(sentenceText({ kind: 'unknown', unread: 2 }, en).text).toBe('Not every detail loaded, refresh the page.');
   });
 
   it('never ₪0: gaps with no ₪ are counted, not priced', () => {
-    const s = sentenceText({ gaps: 2, open: { excl: 0, incl: 0, vat: 0 }, invoices: 2, invoiceAgorot: 120000 }, he);
+    const s = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 0, incl: 0, vat: 0 }, invoices: 2, invoiceAgorot: 120000 }, he);
     expect(strip(s.text)).toBe(`2 פערים מחזיקים חשבוניות של ${ilsHe(1200)} כולל מע״מ.`);
     expect(strip(s.text)).not.toMatch(/(^|[^\d,.])0\.00/);
   });
 
   it('mixed bases are each printed with their own basis (a duplicate\'s ₪ includes VAT)', () => {
-    const s = sentenceText({ gaps: 2, open: { excl: 3870, incl: 117000, vat: 0 }, invoices: 2, invoiceAgorot: 200358 }, he);
+    const s = sentenceText({ kind: 'sum', gaps: 2, open: { excl: 3870, incl: 117000, vat: 0 }, invoices: 2, invoiceAgorot: 200358 }, he);
     expect(strip(s.text)).toBe(
       `פערים של ${ilsHe(38.7)} לפני מע״מ · ${ilsHe(1170)} כולל מע״מ מחזיקים חשבוניות של ${ilsHe(2003.58)} כולל מע״מ.`,
     );
@@ -175,6 +198,36 @@ describe('rows the mock-up does not draw', () => {
     expect(rowWhy(m.groups[0]!.rows[0]!, m.groups[0]!, he)).toEqual({ line: 'ממתינה להחלטה על פער', sub: null, also: '' });
   });
 
+  it('a decision decided between the two reads says what was decided, never that it still waits', () => {
+    const r = row({ number: 'DEC-1', total: 400, holds: [decisionHold(20, 400)] });
+    const d = decision({ result: 'as_billed', at: new Date('2026-10-22T10:00:00Z') });
+    const m = buildPayRun([r], new Map([[r.invoiceId, entry(r, null, { lastDecision: d })]]));
+    expect(rowWhy(m.groups[0]!.rows[0]!, m.groups[0]!, he)).toEqual({ line: 'הפער: שולם כפי שחויב · 22.10.2026', sub: null, also: '' });
+  });
+
+  it('with whom a gap is is said once: a second reason that is a decision says it, not the line under the first', () => {
+    const r = row({ number: 'NB-1', total: 400, holds: [{ kind: 'note_billed_twice', ils: 12 }, decisionHold()] });
+    const h = holding({ role: 'owner', viewer: 'manager', since: '2026-10-20T08:00:00Z', excl: 5000 });
+    const m = buildPayRun([r], new Map([[r.invoiceId, entry(r, h)]]));
+    const w = rowWhy(m.groups[0]!.rows[0]!, m.groups[0]!, he);
+    expect(w.sub).toBeNull();
+    expect(w.also).toBe('אצל הבעלים 5 ימים.');
+  });
+
+  it('a missing number names no gap that does not hold payment (as a payable row)', () => {
+    const r = row({ number: 'AL-1', total: 400, holds: [{ kind: 'missing_allocation', vatIls: 61.02 }] });
+    const h = holding({ role: 'owner', viewer: 'owner', since: '2026-10-20T08:00:00Z', excl: 0, severity: 'info' });
+    const m = buildPayRun([r], new Map([[r.invoiceId, entry(r, h)]]));
+    expect(rowWhy(m.groups[0]!.rows[0]!, m.groups[0]!, he).sub).toBeNull();
+  });
+
+  it('waiting to be linked with a routed gap still names who holds the gap (SPEC §8.3)', () => {
+    const r = row({ number: 'L-1', total: 700, holds: [{ kind: 'pending_link' }] });
+    const h = holding({ role: 'owner', viewer: 'manager', since: '2026-10-20T08:00:00Z', excl: 4000 });
+    const m = buildPayRun([r], new Map([[r.invoiceId, entry(r, h)]]));
+    expect(rowWhy(m.groups[0]!.rows[0]!, m.groups[0]!, he)).toEqual({ line: 'מחכה לשיוך להזמנה.', sub: 'אצל הבעלים 5 ימים.', also: '' });
+  });
+
   it('an included invoice keeps main\'s sentence', () => {
     const r = row({ number: 'PAGE-2', total: 800, holds: [{ kind: 'included_in', invoiceId: 'c' }] });
     const m = buildPayRun([r], new Map());
@@ -189,11 +242,26 @@ describe('rows the mock-up does not draw', () => {
   });
 });
 
+const d14 = () => row({ number: 'D-14', total: 1, due: '2026-11-14', bucket: 'later', daysToDue: 20 });
+
 describe('the due date', () => {
   it('reads "היום האחרון" on the day and "באיחור" once it has passed; nothing without a date', () => {
-    expect(dueText(row({ number: 'D-0', total: 1, due: '2026-10-25' }), he).rest).toBe('היום האחרון');
-    expect(dueText(row({ number: 'D-1', total: 1, due: '2026-10-20' }), he)).toMatchObject({ date: '20.10.2026', rest: 'באיחור' });
+    expect(dueText(row({ number: 'D-0', total: 1, due: '2026-10-25', bucket: 'this_week', daysToDue: 0 }), he).rest).toBe('היום האחרון');
+    expect(dueText(row({ number: 'D-1', total: 1, due: '2026-10-20', bucket: 'overdue', daysToDue: -5 }), he)).toMatchObject({ date: '20.10.2026', rest: 'באיחור' });
+    expect(dueText(row({ number: 'D-1', total: 1, due: '2026-10-20', bucket: 'overdue', daysToDue: -5 }), en).rest).toBe('Overdue');
     expect(dueText(row({ number: 'D-2', total: 1, due: null }), he)).toEqual({ date: null, rest: null, notices: [] });
+  });
+
+  it('counts from the server\'s own day, so the words always match its bucket and daysToDue', () => {
+    // 23:30 UTC is already the 26th in Israel; the server's day is still the 25th.
+    const late: Ctx = { ...he, now: new Date('2026-10-25T23:30:00Z') };
+    expect(dueText(row({ number: 'D-4', total: 1, due: '2026-10-26', bucket: 'this_week', daysToDue: 1 }), late).rest).toBe('נותר יום אחד');
+    expect(dueText(row({ number: 'D-5', total: 1, due: '2026-10-25', bucket: 'this_week', daysToDue: 0 }), late).rest).toBe('היום האחרון');
+  });
+
+  it('a due day is a calendar day, never shifted by a far zone', () => {
+    const far: Ctx = { ...he, timeZone: 'Pacific/Kiritimati' };
+    expect(dueText(d14(), far).date).toBe('14.11.2026');
   });
 
   it('keeps its notices as quiet words', () => {
@@ -209,20 +277,69 @@ describe('the due date', () => {
 });
 
 describe('the note of a decided gap on a payable row', () => {
-  it('a credit request, decided today', () => {
-    expect(strip(noteText(decision(), he)!)).toBe(`${ilsHe(38.7)} בבקשת זיכוי, לפני מע״מ · הוחלט היום`);
-    expect(strip(noteText(decision(), en)!)).toBe('₪38.70 in the credit request, before VAT · Decided today');
+  it('a credit request, decided today: the invoice\'s credit with its basis', () => {
+    const r = creditRow(3870);
+    expect(strip(noteText({ row: r, decision: decision() }, he)!)).toBe(`${ilsHe(38.7)} בבקשת זיכוי, לפני מע״מ · הוחלט היום`);
+    expect(strip(noteText({ row: r, decision: decision() }, en)!)).toBe('₪38.70 in the credit request, before VAT · Decided today');
     expect(decidedToday(decision(), he)).toBe(true);
+  });
+
+  it('two credits on one invoice: the whole credit to offset, never only the last decision\'s', () => {
+    const r = creditRow(3870 + 5000);
+    expect(strip(noteText({ row: r, decision: decision({ amountAgorot: 5000 }) }, he)!)).toBe(`${ilsHe(88.7)} בבקשת זיכוי, לפני מע״מ · הוחלט היום`);
+  });
+
+  it('a credit on two bases: a part per basis', () => {
+    const r = creditRow(10000, 1700);
+    expect(strip(noteText({ row: r, decision: decision() }, he)!)).toBe(
+      `${ilsHe(100)} בבקשת זיכוי, לפני מע״מ · ${ilsHe(17)} בבקשת זיכוי, מע״מ · הוחלט היום`,
+    );
+  });
+
+  it('a credit whose basis cannot be proved says that the bases differ', () => {
+    const r = row({ number: 'CR-9', total: 500, creditIls: 30, claims: [claim({ amount: 30, basis: 'excl', resolutionStatus: 'open' }), claim({ amount: 5, basis: 'vat' })] });
+    expect(strip(noteText({ row: r, decision: null }, he)!)).toBe(`${ilsHe(30)} בבקשת זיכוי, בסיסי מע״מ שונים`);
+  });
+
+  it('a credit beside a last decision of another kind: both, and when', () => {
+    const r = creditRow(3870);
+    const d = decision({ result: 'as_billed', at: new Date('2026-10-22T10:00:00Z') });
+    expect(strip(noteText({ row: r, decision: d }, he)!)).toBe(`${ilsHe(38.7)} בבקשת זיכוי, לפני מע״מ · הפער: שולם כפי שחויב · 22.10.2026`);
+  });
+
+  it('a credit decision with nothing left to offset prints no amount (never ₪0)', () => {
+    const r = row({ number: 'CR-0', total: 500 });
+    expect(noteText({ row: r, decision: decision() }, he)).toBe('הפער: נוסף לבקשת הזיכוי · הוחלט היום');
   });
 
   it('paid as billed, decided on an earlier day (the date, never "היום")', () => {
     const d = decision({ result: 'as_billed', at: new Date('2026-10-22T10:00:00Z') });
-    expect(noteText(d, he)).toBe('הפער: שולם כפי שחויב · 22.10.2026');
+    expect(noteText({ row: row({ number: 'AB-1', total: 1 }), decision: d }, he)).toBe('הפער: שולם כפי שחויב · 22.10.2026');
     expect(decidedToday(d, he)).toBe(false);
   });
 
-  it('no decision, no note', () => {
-    expect(noteText(null, he)).toBeNull();
+  it('"today" is the restaurant\'s calendar day, as "הוחלט היום" says it', () => {
+    const at = (iso: string) => decision({ at: new Date(iso) });
+    // 25.10.2026 is the day Israel leaves summer time (02:00 → 01:00): in Israel it runs from
+    // 24.10 21:00 UTC (UTC+3) to 25.10 22:00 UTC (UTC+2), 25 hours.
+    expect(decidedToday(at('2026-10-24T21:01:00Z'), he)).toBe(true); // 00:01
+    expect(decidedToday(at('2026-10-24T20:59:00Z'), he)).toBe(false); // 23:59 the day before
+    expect(decidedToday(at('2026-10-25T21:59:00Z'), he)).toBe(true); // 23:59
+    // A clock a little behind the decision's: tomorrow's date is never tinted as today.
+    expect(decidedToday(at('2026-10-25T22:01:00Z'), he)).toBe(false); // 00:01 the next day
+  });
+
+  it('no decision and no credit, no note', () => {
+    expect(noteText({ row: row({ number: 'N-1', total: 1 }), decision: null }, he)).toBeNull();
+  });
+});
+
+describe('the credit line', () => {
+  it('states its basis, a part per basis, or that the bases differ', () => {
+    expect(strip(creditLineAmount({ agorot: 12000, byBasis: { excl: 12000, incl: 0, vat: 0 } }, he)!)).toBe(`${ilsHe(120)} לפני מע״מ`);
+    expect(strip(creditLineAmount({ agorot: 13700, byBasis: { excl: 12000, incl: 0, vat: 1700 } }, he)!)).toBe(`${ilsHe(120)} לפני מע״מ · ${ilsHe(17)} מע״מ`);
+    expect(strip(creditLineAmount({ agorot: 13700, byBasis: null }, he)!)).toBe(`${ilsHe(137)} · בסיסי מע״מ שונים`);
+    expect(creditLineAmount({ agorot: 0, byBasis: { excl: 0, incl: 0, vat: 0 } }, he)).toBeNull();
   });
 });
 
@@ -245,28 +362,45 @@ describe('the export: what the screen shows, with the reason and the basis of ev
     ]);
   });
 
-  it('a held row: its group, its reason, its total and its open gap by basis', () => {
+  /** No direction mark (FSI/PDI, RLM/LRM) in any cell of a file. */
+  const MARKS = /[\u200e\u200f\u2066-\u2069]/;
+
+  it('a held row: its group (named by its role in a file), its reason, its total and its open gap by basis, as numbers', () => {
     const g = m.groups[0]!;
-    const r = heldCsvRow(g.rows[0]!, g, groupTitle(g, 'owner', he), 'ירקות השרון', he);
-    expect({ ...r, reason: strip(String(r.reason)) }).toEqual({
+    const r = heldCsvRow(g.rows[0]!, g, groupFileTitle(g, 'owner', he), 'ירקות השרון', he);
+    expect(r).toEqual({
       supplier: 'ירקות השרון',
       invoice: 'SH-24121',
       date: '2026-10-15',
       due: '2026-11-14',
-      group: 'מחכות להחלטה שלכם',
-      reason: `פער של ${ilsHe(38.7)} לפני מע״מ · 10 ימים · חיוב על יותר ממה שהתקבל חוסם תשלום.`,
-      total: '833.58',
-      openExcl: '38.70',
+      group: 'מחכות להחלטה של הבעלים',
+      reason: `פער של ${ilsHe(38.7).replace(/\u200f|\u200e/g, '')} לפני מע״מ · 10 ימים · חיוב על יותר ממה שהתקבל חוסם תשלום.`.replace(/\u00a0/g, ' '),
+      total: 833.58,
+      openExcl: 38.7,
       openIncl: '',
       openVat: '',
     });
+    expect(Object.values(r).some((v) => typeof v === 'string' && MARKS.test(v))).toBe(false);
+  });
+
+  it('the viewer\'s own group is never "שלכם" in a file; the others keep their names', () => {
+    expect(groupFileTitle(m.groups[0]!, 'owner', he)).toBe('מחכות להחלטה של הבעלים');
+    expect(groupFileTitle(m.groups[1]!, 'owner', he)).toBe('מחכות להחלטה של הניהול');
+    expect(groupFileTitle(m.groups[0]!, 'owner', en)).toBe('Waiting for a decision by the owner');
   });
 
   it('a payable row: its note, its total, no open gap', () => {
-    const p = { ...m.payable[0]!, decision: decision() };
+    const p = { ...m.payable[0]!, row: { ...m.payable[0]!.row, creditIls: 38.7, claims: [claim({ amount: 38.7, basis: 'excl' })] }, decision: decision() };
     const r = payableCsvRow(p, 'ניתן לשלם', 'מאפיית ברנר', he);
-    expect(r).toMatchObject({ invoice: 'BR-24121', group: 'ניתן לשלם', total: '596.18', openExcl: '' });
-    expect(strip(String(r.reason))).toBe(`${ilsHe(38.7)} בבקשת זיכוי, לפני מע״מ · הוחלט היום`);
+    expect(r).toMatchObject({ invoice: 'BR-24121', group: 'ניתן לשלם', total: 596.18, openExcl: '' });
+    expect(String(r.reason)).toBe(`${ilsHe(38.7).replace(/\u200f|\u200e/g, '')} בבקשת זיכוי, לפני מע״מ · הוחלט היום`);
+    expect(MARKS.test(String(r.reason))).toBe(false);
+  });
+
+  it('a negative amount stays a number (never a text cell)', () => {
+    const neg = row({ number: 'NEG-1', total: -120.5 });
+    const mm = buildPayRun([neg], new Map());
+    expect(payableCsvRow(mm.payable[0]!, 'ניתן לשלם', 'ספק', he).total).toBe(-120.5);
   });
 
   it('an included invoice has no amount (its ₪ is its carrier\'s)', () => {

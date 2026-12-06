@@ -5,8 +5,9 @@ import { payRun } from '@/lib/i18n/messages/payRun';
 import { formatIls } from '@/lib/money';
 import { placeName } from '@/lib/invoices/places';
 import { ddmmyyyy } from '@/lib/invoices/state';
-import type { DecisionRecord, GapRole, PayBy } from '@/lib/invoices/types';
+import type { AgorotByBasis, DecisionRecord, GapRole, PayBy } from '@/lib/invoices/types';
 import {
+  AREA_TIME_ZONE,
   amountText,
   awaitingLinkText,
   basisText,
@@ -17,14 +18,12 @@ import {
   gapResultText,
   gapsOfText,
   openAmountText,
-  payByDaysLeft,
   payByRemainderText,
   reasonText,
   roleWord,
-  waitDays,
   waitText,
 } from '@/lib/invoices/words';
-import type { Group, HeldRow, HoldReason, HoldSentence, PayableRow, PayRunRow } from './model';
+import { creditByBasis, type CreditByBasis, type Group, type HeldRow, type HoldReason, type HoldSentence, type PayableRow, type PayRunRow } from './model';
 
 /**
  * INV-03 · the pay run's words, pure: every role word, rule phrase, wait, gap amount, decision
@@ -50,9 +49,23 @@ export function payRunT(locale: Locale): PayRunT {
 export interface Ctx {
   t: PayRunT;
   locale: Locale;
+  /** The one instant both reads were asked at (`payRun.list` gets it as `now`). */
   now: Date;
-  /** The restaurant's zone (`invoices.holding`'s `timeZone`). */
+  /** The restaurant's zone (`invoices.holding`'s `timeZone`): waits and "הוחלט היום". */
   timeZone: string;
+  /**
+   * `payRun.list`'s own Israeli day ('YYYY-MM-DD'): the due words count from it, in its zone, so
+   * "נותרו N ימים" is its `daysToDue` and "באיחור" is exactly its `overdue` bucket.
+   */
+  today: string;
+}
+
+/** The zone a due date ('YYYY-MM-DD') is a day in: `payRun.list` computes due dates and buckets on the Israeli calendar. */
+const DUE_TIME_ZONE = AREA_TIME_ZONE;
+
+/** A calendar day ('YYYY-MM-DD') as dd.MM.yyyy: a day, not an instant, so it is formatted in UTC (never shifted by a zone). */
+function dayText(day: string, locale: Locale): string {
+  return ddmmyyyy(`${day}T12:00:00Z`, locale, 'UTC');
 }
 
 /** ₪ of integer agorot to the agora, through `formatIls()`. */
@@ -84,6 +97,11 @@ export function groupTitle(g: Group, viewer: GapRole, c: Pick<Ctx, 't' | 'locale
       return '';
     }
   }
+}
+
+/** A group's name in the export, a file that leaves the viewer: the viewer's own group is named by its role, never "שלכם". */
+export function groupFileTitle(g: Group, viewer: GapRole, c: Pick<Ctx, 't' | 'locale'>): string {
+  return g.id === 'mine' ? c.t('groups.role', { count: g.count, role: roleWord(g.role ?? viewer, 'the', c.locale) }) : groupTitle(g, viewer, c);
 }
 
 /** The short words of a reason said beside the first one ("an invoice with two reasons shows the second as text"). */
@@ -139,7 +157,9 @@ export function rowWhy(row: HeldRow, group: Group, c: Ctx): RowWhy {
     .map((h) => alsoText(h, row, c))
     .filter((s): s is string => !!s)
     .join(' · ');
-  const withWhom = row.holding ? gapLine(row.holding, c.now, c.locale, c.timeZone) : null;
+  // With whom an open gap is (SPEC §6.3, §8.3): said once. When a decision is among the other
+  // reasons, `also` already says it.
+  const withWhom = row.holding && !row.others.some((h) => h.kind === 'decision') ? gapLine(row.holding, c.now, c.locale, c.timeZone) : null;
   const first = row.first;
 
   if (group.kind === 'decision' && row.holding) {
@@ -161,7 +181,9 @@ export function rowWhy(row: HeldRow, group: Group, c: Ctx): RowWhy {
         also,
       };
     case 'missing_allocation':
-      return { line: c.t('holdReason.allocAsk', { vat: ils(Math.round(first.vatIls * 100), c.locale) }), sub: withWhom, also };
+      // Its first reason comes after a decision's in the server's order, so an open gap it has holds
+      // no payment (decision 6): unsaid, as on a payable row.
+      return { line: c.t('holdReason.allocAsk', { vat: ils(Math.round(first.vatIls * 100), c.locale) }), sub: null, also };
     case 'page_question':
       return { line: c.t('holdReason.pageQuestion'), sub: withWhom, also };
     case 'duplicate':
@@ -174,9 +196,15 @@ export function rowWhy(row: HeldRow, group: Group, c: Ctx): RowWhy {
       return { line: c.t('holdReason.awaitingReview'), sub: withWhom, also };
     case 'note_billed_twice':
       return { line: c.t('holdReason.noteBilledTwice', { amount: ils(Math.round(first.ils * 100), c.locale) }), sub: withWhom, also };
-    case 'decision':
-      // Its holding could not be read (the call failed, or it was decided between the two reads): no role.
+    case 'decision': {
+      // Decided between the two reads: `invoices.holding` answered, nothing waits any more, and its
+      // last decision says what was decided (the row stays held, as `payRun.list` counted it).
+      const d = row.entry && !row.holding ? row.entry.lastDecision : null;
+      const result = d ? gapResultText(d.result, c.locale) : null;
+      if (d && result) return { line: `${result} · ${decidedWhenText(d, c.now, c.locale, c.timeZone)}`, sub: null, also };
+      // Its holding could not be read (the call failed): its reason, and no role.
       return { line: c.t('holdReason.decisionNoRole'), sub: null, also };
+    }
     case 'included_in':
       return { line: c.t('holdReason.includedIn'), sub: null, also: '' };
     default: {
@@ -200,24 +228,21 @@ export interface DueText {
   notices: string[];
 }
 
-export function dueText(r: PayRunRow, c: Ctx): DueText {
+export function dueText(r: PayRunRow, c: Pick<Ctx, 't' | 'locale' | 'today'>): DueText {
   const payBy = payByOfRow(r);
   const notices: string[] = [];
   if (r.exceedsLawLimit) notices.push(c.t('due.lawLimit'));
   if (r.termsCheck.verdict === 'shorter' && r.termsCheck.printedDue && r.termsCheck.agreedDue) {
-    notices.push(
-      c.t('due.shorterTerms', {
-        printed: ddmmyyyy(`${r.termsCheck.printedDue}T12:00:00Z`, c.locale, c.timeZone),
-        agreed: ddmmyyyy(`${r.termsCheck.agreedDue}T12:00:00Z`, c.locale, c.timeZone),
-      }),
-    );
+    notices.push(c.t('due.shorterTerms', { printed: dayText(r.termsCheck.printedDue, c.locale), agreed: dayText(r.termsCheck.agreedDue, c.locale) }));
   }
   if (!payBy) return { date: null, rest: null, notices };
-  const left = payByDaysLeft(payBy, c.now, c.timeZone);
+  // Counted from the server's own day, on its calendar: the remainder is its `daysToDue`.
+  const serverDay = new Date(`${c.today}T12:00:00Z`);
   return {
-    // Noon UTC is the same calendar day in Israel all year (a 'YYYY-MM-DD' is a day, not an instant).
-    date: ddmmyyyy(`${payBy.date}T12:00:00Z`, c.locale, c.timeZone),
-    rest: Number.isFinite(left) && left < 0 ? c.t('due.late') : payByRemainderText(payBy, c.now, c.locale, c.timeZone),
+    date: dayText(payBy.date, c.locale),
+    // A late invoice keeps the fact today's "באיחור" section gave it, as quiet text (INV-00's
+    // remainder has no words for it); never amber.
+    rest: r.bucket === 'overdue' ? c.t('due.late') : payByRemainderText(payBy, serverDay, c.locale, DUE_TIME_ZONE),
     notices,
   };
 }
@@ -229,8 +254,10 @@ export interface SentenceText {
   amounts: string[];
 }
 
-export function sentenceText(s: HoldSentence | null, c: Pick<Ctx, 't' | 'locale'>): SentenceText {
-  if (!s) return { text: c.t('sentence.none'), amounts: [] };
+export function sentenceText(s: HoldSentence, c: Pick<Ctx, 't' | 'locale'>): SentenceText {
+  if (s.kind === 'none') return { text: c.t('sentence.none'), amounts: [] };
+  // Some holdings did not load: no sum rather than a short one (decision 6 must stay true).
+  if (s.kind === 'unknown') return { text: c.t('sentence.unknown'), amounts: [] };
   const gaps = gapsOfText(s.gaps, s.open, c.locale) ?? countGapsText(Math.max(1, s.gaps), c.locale);
   const holds = c.t('sentence.holds', {
     gaps: Math.max(1, s.gaps),
@@ -242,20 +269,46 @@ export function sentenceText(s: HoldSentence | null, c: Pick<Ctx, 't' | 'locale'
   return { text: `${gaps} ${holds}`, amounts: [...figures, ils(s.invoiceAgorot, c.locale)] };
 }
 
-/** The note of a payable row: "₪38.70 בבקשת זיכוי, לפני מע״מ · הוחלט היום" or "הפער: שולם כפי שחויב · 22.11.2026". */
-export function noteText(d: DecisionRecord | null, c: Ctx): string | null {
-  if (!d) return null;
-  const when = decidedWhenText(d, c.now, c.locale, c.timeZone);
-  if (d.result === 'credit' && d.amountAgorot > 0) {
-    return `${c.t('note.credit', { amount: ils(d.amountAgorot, c.locale), basis: basisText(d.basis, c.locale) })} · ${when}`;
-  }
-  const words = gapResultText(d.result, c.locale);
-  return words ? `${words} · ${when}` : null;
+/** "₪38.70 בבקשת זיכוי, לפני מע״מ", a part per basis; with no proven basis, "…, בסיסי מע״מ שונים". */
+function creditWords(byBasis: AgorotByBasis | null, agorot: number, c: Pick<Ctx, 't' | 'locale'>): string {
+  if (!byBasis) return c.t('note.credit', { amount: ils(agorot, c.locale), basis: c.t('basis.mixed') });
+  return (['excl', 'incl', 'vat'] as const)
+    .filter((b) => byBasis[b] > 0)
+    .map((b) => c.t('note.credit', { amount: ils(byBasis[b], c.locale), basis: basisText(b, c.locale) }))
+    .join(' · ');
 }
 
-/** A payable row decided today is tinted grey. */
+/**
+ * The note of a payable row (SPEC §6.4): the credit to offset before paying is the invoice's own
+ * (`creditIls`, every decided gap of it, by basis), never only its last decision's; then the last
+ * decision's words when it is not a credit, and when it was taken ("הוחלט היום" or the date).
+ * "₪38.70 בבקשת זיכוי, לפני מע״מ · הוחלט היום" · "הפער: שולם כפי שחויב · 22.11.2026".
+ */
+export function noteText(p: Pick<PayableRow, 'row' | 'decision'>, c: Ctx): string | null {
+  const d = p.decision;
+  const creditAgorot = Math.round(p.row.creditIls * 100);
+  const credit = creditAgorot > 0 ? creditWords(creditByBasis(p.row), creditAgorot, c) : null;
+  const other = d && (!credit || d.result !== 'credit') ? gapResultText(d.result, c.locale) : null;
+  const what = [credit, other].filter(Boolean).join(' · ');
+  if (!what) return null;
+  return d ? `${what} · ${decidedWhenText(d, c.now, c.locale, c.timeZone)}` : what;
+}
+
+/** The credit line's amount: "₪120.00 לפני מע״מ · ₪17.00 מע״מ"; with no proven basis, "₪137.00 · בסיסי מע״מ שונים". */
+export function creditLineAmount(credit: CreditByBasis, c: Pick<Ctx, 't' | 'locale'>): string | null {
+  if (credit.agorot <= 0) return null;
+  if (!credit.byBasis) return `${ils(credit.agorot, c.locale)} · ${c.t('basis.mixed')}`;
+  return openAmountText(credit.byBasis, c.locale);
+}
+
+/** 'YYYY-MM-DD' of an instant on a zone's calendar. */
+function dayKeyIn(at: Date | string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at instanceof Date ? at : new Date(at));
+}
+
+/** A payable row decided today is tinted grey: "today" exactly as `decidedWhenText` says "הוחלט היום". */
 export function decidedToday(d: DecisionRecord | null, c: Pick<Ctx, 'now' | 'timeZone'>): boolean {
-  return !!d && waitDays(d.at, c.now, c.timeZone) === 0;
+  return !!d && dayKeyIn(d.at, c.timeZone) === dayKeyIn(c.now, c.timeZone);
 }
 
 /** "סך הכול, 8 חשבוניות". */
@@ -271,12 +324,21 @@ export function csvColumns(t: PayRunT): CsvColumn[] {
   return CSV_KEYS.map((key) => ({ key, label: t(`csv.${key}`) }));
 }
 
-/** Integer agorot as a plain decimal for a spreadsheet ('' for none: an unknown is never 0). */
-const dec = (agorot: number | null | undefined): string => (agorot ? (agorot / 100).toFixed(2) : '');
+/**
+ * Integer agorot as a number for a spreadsheet (a number, so a negative amount stays a number and
+ * is never prefixed as text); '' for none: an unknown is never 0.
+ */
+const dec = (agorot: number | null | undefined): number | '' => (agorot ? agorot / 100 : '');
 
-/** 'YYYY-MM-DD' of an instant on the restaurant's calendar. */
+/** A cell of words: without the direction marks and no-break spaces a screen needs and a spreadsheet shows as noise. */
+const plain = (text: string): string => text.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+
+/**
+ * The export's dates are ISO 'YYYY-MM-DD' on purpose (a spreadsheet sorts and reads them as dates;
+ * dd.MM.yyyy is the screen's format). The invoice's date is its day on the restaurant's calendar.
+ */
 function ymdIn(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+  return dayKeyIn(iso, timeZone);
 }
 
 /** One CSV line of a held row: the group it sits in, why, and every amount with its basis in its column head. */
@@ -289,8 +351,8 @@ export function heldCsvRow(row: HeldRow, group: Group, groupName: string, suppli
     invoice: row.row.invoiceNumber ?? '',
     date: ymdIn(row.row.invoiceDate, c.timeZone),
     due: row.row.dueDate ?? '',
-    group: groupName,
-    reason: [why.line, why.sub, why.also].filter(Boolean).join(' · '),
+    group: plain(groupName),
+    reason: plain([why.line, why.sub, why.also].filter(Boolean).join(' · ')),
     // An included invoice's ₪ is its carrier's: never summed, so no amount here either.
     total: included ? '' : dec(row.agorot),
     openExcl: dec(open?.excl),
@@ -305,8 +367,8 @@ export function payableCsvRow(p: PayableRow, groupName: string, supplier: string
     invoice: p.row.invoiceNumber ?? '',
     date: ymdIn(p.row.invoiceDate, c.timeZone),
     due: p.row.dueDate ?? '',
-    group: groupName,
-    reason: noteText(p.decision, c) ?? '',
+    group: plain(groupName),
+    reason: plain(noteText(p, c) ?? ''),
     total: dec(p.agorot),
     openExcl: '',
     openIncl: '',

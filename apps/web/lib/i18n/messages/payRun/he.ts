@@ -19,12 +19,14 @@ export const he = {
     held: 'בהשהיה',
     credit: 'זיכויים לקזז לפני תשלום',
     creditHint: 'מפערים שהוחלט לבקש עליהם זיכוי',
-    zeroCredit: 'אין זיכויים לבקש: אף פער לא נדרש מהספק החודש',
+    zeroCredit: 'אין זיכויים לבקש.',
   },
   /** After INV-00's "פער של ₪X לפני מע״מ" / "פערים של …" (`gapsOfText`) or "N פערים" (`countGapsText`). */
   sentence: {
     holds: '{gaps, plural, one {מחזיק} other {מחזיקים}} {invoices, plural, one {חשבונית של {amount}} other {חשבוניות של {amount}}}.',
     none: 'אין פער שמחזיק חשבונית.',
+    /** Some `invoices.holding` reads failed: no sum rather than a short one. */
+    unknown: 'לא כל הפרטים נטענו, רעננו את הדף.',
   },
   groups: {
     heading: 'למה חשבוניות בהשהיה',
@@ -42,9 +44,13 @@ export const he = {
     amount: 'סכום כולל מע״מ',
     amountDense: 'סכום, ₪ כולל מע״מ',
     total: 'סך הכול, {invoices}',
+    /** An invoice total the server does not know (it sends 0): never printed as ₪0. */
+    unknown: 'לא זמין',
   },
   basis: {
     incl: 'כולל מע״מ',
+    /** A credit whose VAT basis cannot be proved from its claim lines (never a guessed basis). */
+    mixed: 'בסיסי מע״מ שונים',
   },
   due: {
     unknown: 'אין תנאי תשלום · הגדירו',
@@ -61,6 +67,7 @@ export const he = {
     awaitingQuestion: 'מחכה לשאלה: זה אותו מוצר?',
     awaitingReview: 'לבדיקה',
     missingAllocation: 'חסר מספר הקצאה · {vat} מע״מ · בקשו מהספק',
+    // Dormant: the server sends no `note_billed_twice` until G-04's addendum; its basis is to be named then.
     noteBilledTwice: 'אפשר שחויב פעמיים · {amount}',
     decisionNoRole: 'ממתינה להחלטה על פער',
     allocAsk: 'בקשו את המספר מהספק, כדי לקזז {vat} מע״מ.',
@@ -86,7 +93,8 @@ export const he = {
     openInvoice: 'פתיחת החשבונית',
   },
   csv: {
-    button: 'ייצוא להנהלת החשבונות',
+    /** `{role}`: INV-00's `roleWord('bookkeeper', 'to')` ("להנהלת החשבונות"). */
+    button: 'ייצוא {role}',
     // ASCII on purpose: some browsers / accounting tools mangle non-Latin file names.
     file: 'pay-run-{month}',
     supplier: 'ספק',
@@ -100,8 +108,8 @@ export const he = {
     openIncl: 'פער פתוח, ₪ כולל מע״מ',
     openVat: 'פער פתוח, ₪ מע״מ',
   },
-  empty: 'אין חשבוניות שנבדקו ולא סומנו כשולמו ב{month}.',
-  emptyAll: 'אין חשבוניות שנבדקו ולא סומנו כשולמו.',
+  empty: 'אין חשבוניות פתוחות ב{month}.',
+  emptyAll: 'אין חשבוניות פתוחות.',
   disabled: 'ריצת התשלומים עוד לא הופעלה למסעדה הזו.',
   batch: {
     select: 'בחירת {invoice}',

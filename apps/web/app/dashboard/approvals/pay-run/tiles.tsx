@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
-import { Money } from '@/lib/components';
+import { Money, cn } from '@/lib/components';
+import { NUM_ALIGN } from '@/lib/components/money/format';
 import { formatNumber } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import type { SentenceText } from './text';
@@ -60,7 +61,7 @@ function Tile({
         <span className="num font-normal text-fg-tertiary">{formatNumber(count, locale)}</span>
       </span>
       {/* Two decimals: the home compares this figure's digits with its own "to pay" row (W1-05). */}
-      <span className="text-title-lg text-fg max-lg:text-title-md">
+      <span className={cn('block text-title-lg text-fg max-lg:text-title-md', NUM_ALIGN)}>
         <Money agorot={agorot} context="line" decimals={2} locale={locale} />
       </span>
       <span className="text-caption text-fg-tertiary">{basis}</span>

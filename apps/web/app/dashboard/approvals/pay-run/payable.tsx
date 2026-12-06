@@ -1,4 +1,5 @@
 import { Money, cn } from '@/lib/components';
+import { NUM_ALIGN } from '@/lib/components/money/format';
 import type { PayableRow } from './model';
 import { DueCell, InvoiceNumber, SupplierName } from './rows';
 import { RowCheck } from './selection';
@@ -27,7 +28,10 @@ export function PayableTable({
   supplierOf: (row: PayableRow) => string;
 }) {
   const { t, locale } = ctx;
-  const items = rows.map((p) => ({ p, due: dueText(p.row, ctx), note: noteText(p.decision, ctx), today: decidedToday(p.decision, ctx) }));
+  const items = rows.map((p) => ({ p, due: dueText(p.row, ctx), note: noteText(p, ctx), today: decidedToday(p.decision, ctx) }));
+  // An unknown total (the server sends 0 for none) is never printed as ₪0.
+  const amount = (p: PayableRow, symbol: 'inline' | 'header') =>
+    p.agorot === 0 ? <span className="text-fg-tertiary">{t('payable.unknown')}</span> : <Money agorot={p.agorot} context="line" locale={locale} symbol={symbol} />;
   const hasNotes = items.some((i) => i.note);
   const total = totalText(count, ctx);
   return (
@@ -60,7 +64,7 @@ export function PayableTable({
               <th scope="col" className="px-3 py-2 text-start font-medium">
                 {hasNotes ? t('payable.note') : <span className="sr-only">{t('payable.note')}</span>}
               </th>
-              <th scope="col" className="px-3 py-2 text-end font-medium">
+              <th scope="col" className={cn('px-3 py-2 font-medium', NUM_ALIGN)}>
                 {dense ? t('payable.amountDense') : t('payable.amount')}
               </th>
             </tr>
@@ -73,6 +77,7 @@ export function PayableTable({
                 data-testid="payrun-invoice"
                 data-status="pay"
                 data-invoice={p.row.invoiceId}
+                data-due={p.row.dueDate ?? ''}
                 className={cn('align-baseline', today && 'bg-surface-sunken')}
               >
                 <td className="px-3 py-2">
@@ -90,9 +95,7 @@ export function PayableTable({
                 <td className="px-3 py-2 text-sub text-fg-secondary" data-testid="payrun-status">
                   {note}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2 text-end text-fg">
-                  <Money agorot={p.agorot} context="line" locale={locale} symbol={dense ? 'header' : 'inline'} />
-                </td>
+                <td className={cn('whitespace-nowrap px-3 py-2 text-fg', NUM_ALIGN)}>{amount(p, dense ? 'header' : 'inline')}</td>
               </tr>
             ))}
           </tbody>
@@ -101,7 +104,7 @@ export function PayableTable({
               <td colSpan={5} className="px-3 pb-2 pt-2.5 text-start">
                 {total}
               </td>
-              <td className="whitespace-nowrap px-3 pb-2 pt-2.5 text-end">
+              <td className={cn('whitespace-nowrap px-3 pb-2 pt-2.5', NUM_ALIGN)}>
                 <Money agorot={totalAgorot} context="line" locale={locale} symbol={dense ? 'header' : 'inline'} />
               </td>
             </tr>
@@ -119,12 +122,13 @@ export function PayableTable({
               data-testid="payrun-invoice"
               data-status="pay"
               data-invoice={p.row.invoiceId}
+              data-due={p.row.dueDate ?? ''}
               className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2.5 text-row-title', today && 'bg-surface-sunken')}
             >
               <SupplierName name={supplierOf(p)} className="font-medium text-fg" />
-              <span className="whitespace-nowrap text-end text-fg">
-                <Money agorot={p.agorot} context="line" locale={locale} />
-                <span className="ms-1 text-caption text-fg-secondary">{t('basis.incl')}</span>
+              <span className={cn('whitespace-nowrap text-fg', NUM_ALIGN)}>
+                {amount(p, 'inline')}
+                {p.agorot === 0 ? null : <span className="ms-1 text-caption text-fg-secondary">{t('basis.incl')}</span>}
               </span>
               <span className="col-span-2 flex flex-wrap gap-x-3 text-row-sub text-fg-secondary">
                 <InvoiceNumber row={p.row} />

@@ -1,6 +1,22 @@
 import type { GapRole, GapSeverity, Holding, InvoiceHoldingEntry } from '@/lib/invoices/types';
 import type { HoldReason, PayRunRow } from '../model';
 
+export type PayRunClaimLine = PayRunRow['claims'][number];
+
+/** A claim line as `payRun.list` returns it (a credit when decided, pending while open or escalated). */
+export function claim(p: Partial<PayRunClaimLine> & { amount: number; basis: PayRunClaimLine['basis'] }): PayRunClaimLine {
+  return {
+    discrepancyId: `d-${(seq += 1)}`,
+    type: 'PRICE_INCREASE',
+    resolutionStatus: 'accepted',
+    productName: null,
+    productNameEn: null,
+    lineDescription: null,
+    lineDescriptionEn: null,
+    ...p,
+  } as PayRunClaimLine;
+}
+
 /**
  * Typed builders for the pay run's unit tests: a `payRun.list` row and an `invoices.holding`
  * entry, with the demo restaurant's figures of 25.10.2026 (the reference, mock-up 4).

@@ -63,7 +63,12 @@ export const PLACE_OF_REASON = {
 export type GroupId = 'mine' | GapRole | 'link' | 'alloc' | 'other';
 
 /** The order of the groups for every viewer (SPEC §6.3). */
-export const GROUP_ORDER: readonly GroupId[] = ['mine', 'owner', 'manager', 'bookkeeper', 'link', 'alloc', 'other'];
+export const GROUP_ORDER = ['mine', 'owner', 'manager', 'bookkeeper', 'link', 'alloc', 'other'] as const satisfies readonly GroupId[];
+// Compile-time completeness: a new gap role on the server fails here until it has a place in the order
+// (otherwise its rows would leave every group, and the groups would stop adding up to the held tile).
+type MissingGroup = Exclude<GroupId, (typeof GROUP_ORDER)[number]>;
+const groupOrderComplete: [MissingGroup] extends [never] ? true : never = true;
+void groupOrderComplete;
 
 export type GroupKind = 'decision' | 'link' | 'alloc' | 'other';
 
@@ -91,8 +96,11 @@ export type GroupAction =
   | { kind: 'decide'; invoiceId: string; gapId: string; filled: boolean }
   /** "לקריאה בלבד": the viewer may decide none of the group's gaps. */
   | { kind: 'readOnly' }
-  /** Every gap the viewer may decide waits for a page in the inbox first (the server refuses them). */
-  | { kind: 'none' };
+  /**
+   * Every invoice of the group the viewer may decide waits for a page in the inbox first (the
+   * server refuses its gaps until then): "להחלטה על העמוד", secondary, to that page (SPEC §2.7, §8.24).
+   */
+  | { kind: 'page'; invoiceId: string };
 
 export interface Group {
   id: GroupId;
@@ -122,7 +130,8 @@ export interface PayableRow {
 }
 
 /** The sentence beside the tiles, summed from the invoices held for a decision (the decision groups). */
-export interface HoldSentence {
+export interface HoldSum {
+  kind: 'sum';
   /** Σ open gaps (the desk's rows) of those invoices. */
   gaps: number;
   /** Σ their open ₪ by VAT basis, integer agorot (a duplicate's is incl. VAT; never added across bases). */
@@ -133,11 +142,27 @@ export interface HoldSentence {
   invoiceAgorot: number;
 }
 
+/**
+ * The sentence's three states (decision 6 said in words, so it must stay true):
+ *  - `sum`: gaps of ₪X hold invoices of ₪Y;
+ *  - `none`: no invoice is held for a decision ("אין פער שמחזיק חשבונית.");
+ *  - `unknown`: an invoice `payRun.list` holds for a decision (or a duplicate) came back without
+ *    `invoices.holding`'s entry (its call failed): no sum is printed rather than a short one.
+ */
+export type HoldSentence = HoldSum | { kind: 'none' } | { kind: 'unknown'; unread: number };
+
+/** The credit to offset before paying (`totals.creditIls`), by VAT basis. */
+export interface CreditByBasis {
+  /** Σ of every row's `creditIls`, integer agorot (the server's own sum, included rows among them). */
+  agorot: number;
+  /** The same ₪ split by VAT basis; null when a row's split could not be proved (then no basis is guessed). */
+  byBasis: AgorotByBasis | null;
+}
+
 export interface PayRunModel {
   groups: Group[];
   payable: PayableRow[];
-  /** null: no invoice is held for a decision ("אין פער שמחזיק חשבונית."). */
-  sentence: HoldSentence | null;
+  sentence: HoldSentence;
   /** Σ of the groups' sums and counts (the held tile's figures, to the agora). */
   heldAgorot: number;
   heldCount: number;
@@ -145,10 +170,38 @@ export interface PayRunModel {
   payableAgorot: number;
   /** The restaurant's zone the entries count days in (null: no entry came back). */
   timeZone: string | null;
+  credit: CreditByBasis;
 }
 
 /** ₪ (a shekel number at agora precision, as `payRun.list` returns it) → integer agorot. */
 export const agorotOf = (ils: number): number => Math.round(ils * 100);
+
+/** A claim line still waiting for a decision (the server's `UNDECIDED_STATUSES`): pending, not credit. */
+const UNDECIDED_CLAIM = new Set<string>(['open', 'escalated']);
+
+/**
+ * A row's credit (`creditIls`) by VAT basis, integer agorot. The server sums the claim lines that
+ * are neither a duplicate copy nor undecided (`payRunStatusOf`), each on its own basis, and never
+ * says the split; it is rebuilt here from `claims` and accepted only when it adds up to `creditIls`
+ * to the agora. Otherwise, when every non-duplicate claim line of the row is on one basis, the
+ * whole credit is on it. Otherwise null: the basis is not known, and none is guessed.
+ */
+export function creditByBasis(row: Pick<PayRunRow, 'creditIls' | 'claims'>): AgorotByBasis | null {
+  const want = agorotOf(row.creditIls);
+  const out: AgorotByBasis = { excl: 0, incl: 0, vat: 0 };
+  if (want <= 0) return out;
+  const lines = row.claims.filter((c) => c.type !== 'DUPLICATE_INVOICE');
+  for (const c of lines) if (!UNDECIDED_CLAIM.has(c.resolutionStatus)) out[c.basis] += agorotOf(c.amount);
+  if (out.excl + out.incl + out.vat === want) return out;
+  const bases = new Set(lines.map((c) => c.basis));
+  const [only, ...more] = [...bases];
+  if (only && more.length === 0) {
+    const whole: AgorotByBasis = { excl: 0, incl: 0, vat: 0 };
+    whole[only] = want;
+    return whole;
+  }
+  return null;
+}
 
 const SEVERITY_RANK: Readonly<Record<GapSeverity, number>> = { block: 0, warn: 1, info: 2 };
 
@@ -164,15 +217,28 @@ export function placeOfRow(first: HoldReason, holding: Holding | null): 'include
   return place;
 }
 
-const sinceMs = (h: Holding | null): number => (h ? new Date(h.since).getTime() : Number.POSITIVE_INFINITY);
+/** An instant in ms, or null when missing or unreadable (a bad date must never break the order). */
+function msOf(d: Date | string | null | undefined): number | null {
+  if (d == null) return null;
+  const t = (d instanceof Date ? d : new Date(d)).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+
+/** Earlier first; a missing or unreadable time last (a total order, as INV-00's `places.ts` sorts). */
+function earlierFirst(a: Date | string | null | undefined, b: Date | string | null | undefined): number {
+  const x = msOf(a);
+  const y = msOf(b);
+  if (x === y) return 0;
+  if (x == null) return 1;
+  if (y == null) return -1;
+  return x - y;
+}
+
+const severityRank = (s: GapSeverity | null | undefined): number => (s != null ? (SEVERITY_RANK[s] ?? 3) : 3);
 
 /** Decision groups: the longest wait first, then blocking before warning, then the due date, then the number. */
 function byLongestWait(a: HeldRow, b: HeldRow): number {
-  return (
-    sinceMs(a.holding) - sinceMs(b.holding) ||
-    SEVERITY_RANK[a.holding?.severity ?? 'info'] - SEVERITY_RANK[b.holding?.severity ?? 'info'] ||
-    byDue(a, b)
-  );
+  return earlierFirst(a.holding?.since, b.holding?.since) || severityRank(a.holding?.severity) - severityRank(b.holding?.severity) || byDue(a, b);
 }
 
 /** The other groups keep the server's order: the due date ascending (none last), then the date, then the number. */
@@ -195,17 +261,25 @@ function kindOf(id: GroupId): GroupKind {
   return id === 'link' || id === 'alloc' || id === 'other' ? id : 'decision';
 }
 
+/** The longest-waiting row of `rows` (the decision groups' order), or null when none. */
+function longestWaiting(rows: readonly HeldRow[]): HeldRow | null {
+  return rows.reduce<HeldRow | null>((best, r) => (best === null || byLongestWait(r, best) < 0 ? r : best), null);
+}
+
 /**
- * The gap "להחלטה" opens: the `decideGapId` of the group's longest-waiting invoice the viewer
- * may decide. An invoice with a page open in the inbox is skipped: the server refuses its gaps
- * until the page is answered, and no screen sends a person to decide them (SPEC §2.7).
+ * What the head of a decision group offers. "להחלטה" opens the `decideGapId` of the group's
+ * longest-waiting invoice the viewer may decide, computed on its own (never "the first row"). An
+ * invoice with a page open in the inbox is skipped: the server refuses its gaps until the page is
+ * answered, and no screen sends a person to decide them (SPEC §2.7). When every invoice the viewer
+ * may decide waits for its page, the head offers that page instead; when the viewer may decide
+ * none, it reads "לקריאה בלבד". `filled` is decided by the caller.
  */
-function jumpOf(rows: readonly HeldRow[]): { invoiceId: string; gapId: string } | null {
-  for (const r of rows) {
-    const gapId = r.holding?.decideGapId;
-    if (gapId && !r.entry?.pageQuestionOpen) return { invoiceId: r.row.invoiceId, gapId };
-  }
-  return null;
+function actionOf(rows: readonly HeldRow[]): { kind: 'decide'; invoiceId: string; gapId: string } | Exclude<GroupAction, { kind: 'decide' }> {
+  const decidable = rows.filter((r) => r.holding?.decideGapId);
+  const jump = longestWaiting(decidable.filter((r) => !r.entry?.pageQuestionOpen));
+  if (jump) return { kind: 'decide', invoiceId: jump.row.invoiceId, gapId: jump.holding!.decideGapId! };
+  const paged = longestWaiting(decidable);
+  return paged ? { kind: 'page', invoiceId: paged.row.invoiceId } : { kind: 'readOnly' };
 }
 
 /**
@@ -213,11 +287,13 @@ function jumpOf(rows: readonly HeldRow[]): { invoiceId: string; gapId: string } 
  * (WORKPLAN, INV-03, slice 3: `payRun.list` has no upper bound).
  */
 export function holdingChunks(rows: readonly PayRunRow[], max: number): string[][] {
-  const held = rows.filter((r) => !r.selectable).map((r) => r.invoiceId);
-  const payable = rows.filter((r) => r.selectable).map((r) => r.invoiceId);
+  // The model's own test of "payable" (no hold of any kind), so both read the same rows.
+  const held = rows.filter((r) => r.holds.length > 0).map((r) => r.invoiceId);
+  const payable = rows.filter((r) => r.holds.length === 0).map((r) => r.invoiceId);
   const ids = [...new Set([...held, ...payable])];
+  const size = Math.max(1, Math.floor(max));
   const out: string[][] = [];
-  for (let at = 0; at < ids.length; at += max) out.push(ids.slice(at, at + max));
+  for (let at = 0; at < ids.length; at += size) out.push(ids.slice(at, at + size));
   return out;
 }
 
@@ -233,6 +309,8 @@ export function buildPayRun(
   const included: HeldRow[] = [];
   const payable: PayableRow[] = [];
   let timeZone: string | null = null;
+  // Rows held for a decision (or as a duplicate) whose `invoices.holding` entry did not come back.
+  let unread = 0;
 
   for (const row of rows) {
     const entry = entries.get(row.invoiceId) ?? null;
@@ -245,6 +323,7 @@ export function buildPayRun(
       continue;
     }
     const holding = entry?.holding ?? null;
+    if (!entry && PLACE_OF_REASON[first.kind] === 'holding') unread += 1;
     const held: HeldRow = { row, first, others, entry, holding, agorot };
     const place = placeOfRow(first, holding);
     if (place === 'included') {
@@ -282,18 +361,24 @@ export function buildPayRun(
     other.included = [...included].sort(byDue);
   }
 
-  const ordered = GROUP_ORDER.map((id) => groups.get(id)).filter((g): g is Group => g !== undefined);
+  // GROUP_ORDER is complete at compile time; a group it does not list would still be drawn (last),
+  // never dropped from the sums.
+  const listed: readonly GroupId[] = GROUP_ORDER;
+  const ordered = [
+    ...GROUP_ORDER.map((id) => groups.get(id)).filter((g): g is Group => g !== undefined),
+    ...[...groups.values()].filter((g) => !listed.includes(g.id)),
+  ];
   let filledGiven = false;
   for (const g of ordered) {
     if (g.kind === 'decision') {
       g.rows.sort(byLongestWait);
       g.dot = g.rows.some((r) => r.holding?.worstSeverity === 'block') ? 'block' : 'warn';
-      const jump = jumpOf(g.rows);
-      if (jump) {
-        g.action = { kind: 'decide', ...jump, filled: !filledGiven };
+      const action = actionOf(g.rows);
+      if (action.kind === 'decide') {
+        g.action = { ...action, filled: !filledGiven };
         filledGiven = true;
       } else {
-        g.action = g.rows.some((r) => r.holding?.decideGapId) ? { kind: 'none' } : { kind: 'readOnly' };
+        g.action = action;
       }
     } else {
       g.rows.sort(byDue);
@@ -301,27 +386,41 @@ export function buildPayRun(
   }
 
   const decisionRows = ordered.filter((g) => g.kind === 'decision').flatMap((g) => g.rows);
-  const sentence: HoldSentence | null =
-    decisionRows.length === 0
-      ? null
-      : decisionRows.reduce<HoldSentence>(
-          (s, r) => ({
-            gaps: s.gaps + (r.holding?.openCount ?? 0),
-            open: {
-              excl: s.open.excl + (r.holding?.openAgorot.excl ?? 0),
-              incl: s.open.incl + (r.holding?.openAgorot.incl ?? 0),
-              vat: s.open.vat + (r.holding?.openAgorot.vat ?? 0),
-            },
-            invoices: s.invoices + 1,
-            invoiceAgorot: s.invoiceAgorot + r.agorot,
-          }),
-          { gaps: 0, open: { excl: 0, incl: 0, vat: 0 }, invoices: 0, invoiceAgorot: 0 },
-        );
+  const sentence: HoldSentence =
+    unread > 0
+      ? { kind: 'unknown', unread }
+      : decisionRows.length === 0
+        ? { kind: 'none' }
+        : decisionRows.reduce<HoldSum>(
+            (s, r) => ({
+              kind: 'sum',
+              gaps: s.gaps + (r.holding?.openCount ?? 0),
+              open: {
+                excl: s.open.excl + (r.holding?.openAgorot.excl ?? 0),
+                incl: s.open.incl + (r.holding?.openAgorot.incl ?? 0),
+                vat: s.open.vat + (r.holding?.openAgorot.vat ?? 0),
+              },
+              invoices: s.invoices + 1,
+              invoiceAgorot: s.invoiceAgorot + r.agorot,
+            }),
+            { kind: 'sum', gaps: 0, open: { excl: 0, incl: 0, vat: 0 }, invoices: 0, invoiceAgorot: 0 },
+          );
+
+  // The credit line: Σ every row's credit (the server adds the included rows' too), split by basis.
+  let creditAgorot = 0;
+  let creditSplit: AgorotByBasis | null = { excl: 0, incl: 0, vat: 0 };
+  for (const row of rows) {
+    if (agorotOf(row.creditIls) <= 0) continue;
+    creditAgorot += agorotOf(row.creditIls);
+    const part = creditByBasis(row);
+    creditSplit = part && creditSplit ? { excl: creditSplit.excl + part.excl, incl: creditSplit.incl + part.incl, vat: creditSplit.vat + part.vat } : null;
+  }
 
   return {
     groups: ordered,
     payable,
     sentence,
+    credit: { agorot: creditAgorot, byBasis: creditSplit },
     heldAgorot: ordered.reduce((s, g) => s + g.sumAgorot, 0),
     heldCount: ordered.reduce((s, g) => s + g.count, 0),
     payableAgorot: payable.reduce((s, p) => s + p.agorot, 0),
