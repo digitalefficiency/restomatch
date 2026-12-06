@@ -470,7 +470,8 @@ test('B · owner: hero ₪, leak detective, approvals, claims, report, chain, br
 
   await test.step('login → /dashboard of the main branch', async () => {
     await login(page, BASE!, OWNER, L);
-    await expect(page.locator('header').first()).toContainText(MAIN_BRANCH);
+    // DS3-02: the branch heads the side menu (a top-level <aside>, no longer inside the page <header>).
+    await expect(page.getByTestId('sidebar')).toContainText(MAIN_BRANCH);
     await checkScreen(page, errors, L, 'B1-login-dashboard');
   });
 
@@ -521,8 +522,9 @@ test('B · owner: hero ₪, leak detective, approvals, claims, report, chain, br
 
   await test.step('approvals: queue count + ₪ at risk match the hero', async () => {
     await clickNav(page, m.nav.links.approvals, '/dashboard/approvals');
-    const inQueue = num(await valueAfter(page, m.approvals.summary.inQueue));
-    n.atRisk = num(await valueAfter(page, m.approvals.summary.atRisk));
+    // DS3-04: the labelled tiles are gone; the head sentence carries the server totals in attributes (every state).
+    const inQueue = Number(await page.getByTestId('approvals-summary-line').getAttribute('data-count'));
+    n.atRisk = Number(await page.getByTestId('approvals-summary-line').getAttribute('data-claimable-agorot')) / 100;
     expect(inQueue, 'approvals "in queue" vs dashboard "waiting for your decision"').toBe(n.pendingApprovals);
     expect(n.atRisk, 'approvals "amount at risk" vs dashboard "waiting for your decision" ₪').toBe(n.decide);
     // Owner sees Approve / Reject, never "escalate to owner" (pack 5:30).
