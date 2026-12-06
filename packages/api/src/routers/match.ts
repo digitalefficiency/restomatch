@@ -11,6 +11,7 @@ import { assertInvoiceOwned } from '../tenant';
 import { buildMatchInputForInvoice } from '../match/buildMatchInput';
 import { readConsolidatedRaw } from '../match/consolidated';
 import { appError } from '../errors';
+import { pageOnHoldSql } from '../documents/holds';
 import { invoiceQuestionCount, linkPinPoIdOf, orderQuestionCount } from '../catalog/linkQuestions';
 import { loadPriorDecisions, persistMatchRun } from '../match/persist';
 import { buildRules, resolveApprovalThresholds } from '../approvals/engine';
@@ -82,6 +83,23 @@ export const matchRouter = router({
         throw appError('PRECONDITION_FAILED', 'invoice.unlinkedLines', 'Invoice lines are not linked to a product yet.', {
           count: open,
         });
+      }
+
+      // G-09 (round 15): a carrier of a "checked together" document is matched on every page's
+      // lines — never while one of those pages waits for a person (the one hold rule the
+      // answer and the match job's persist guard use, documents/holds.ts). The job skips
+      // with 'awaiting_review'; a manual re-match refuses the same way, the earlier run kept.
+      const [groupHeld] = (await ctx.db.execute(sql`
+        select 1 as hit from ${invoices} c
+          join ${invoices} m on m.restaurant_id = c.restaurant_id
+                            and m.id = any(array(select jsonb_array_elements_text(c.ocr_payload -> 'raw' -> 'carrierOf'))::uuid[])
+                            and m.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text
+         where c.restaurant_id = ${restaurantId} and c.id = ${input.invoiceId}::uuid
+           and jsonb_typeof(c.ocr_payload -> 'raw' -> 'carrierOf') = 'array'
+           and ${pageOnHoldSql('m', sql`(array[c.id] || array(select jsonb_array_elements_text(c.ocr_payload -> 'raw' -> 'carrierOf'))::uuid[])`)}
+         limit 1`)) as unknown as Array<{ hit: number }>;
+      if (groupHeld) {
+        throw appError('PRECONDITION_FAILED', 'invoice.pageQuestionOpen', 'עמוד של החשבונית מחכה להחלטה בתיבת הקליטה');
       }
 
       // The cockpit's "₪ לפני → אחרי": the invoice's gap before this run (W2-02).

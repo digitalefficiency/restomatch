@@ -19,6 +19,7 @@ export const nav: Shape<typeof he> = {
     inbox: 'บิลขาเข้า',
     invoices: 'บิล',
     invoiceDetail: 'บิล (รายละเอียด)',
+    inboxCompare: 'เปรียบเทียบบิล',
     leaks: 'เงินรั่วไหล',
     leaksBreakdown: 'รายละเอียดเงินรั่วไหล',
     leaksProof: 'หลักฐานเงินรั่วไหล',
@@ -62,6 +63,8 @@ export const nav: Shape<typeof he> = {
     integrations: 'การเชื่อมต่อ',
     settings: 'ตั้งค่า',
     automations: 'ระบบอัตโนมัติ',
+    notificationSettings: 'การแจ้งเตือน', // review
+    share: 'แชร์', // review
   },
   bar: {
     today: 'วันนี้',
@@ -139,6 +142,7 @@ export const nav: Shape<typeof he> = {
     atRisk: '{amount} มีความเสี่ยง',
     owed: '{amount} เครดิตที่ค้างอยู่',
     unchecked: '{amount} ยังไม่ได้ตรวจ',
+    payable: '{amount} พร้อมจ่าย',
     blocking: 'ระงับการชำระเงิน',
   },
   bell: {

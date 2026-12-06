@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { heroWithMoney } from '@/lib/heroMoney';
 import { permanentRedirect } from 'next/navigation';
 import { legacyPeriodRedirect, monthParams } from '../period-url';
 import { ReportExportButtons } from './ExportButtons';
@@ -101,7 +102,7 @@ export default async function LeakReportPage({
         ? Promise.resolve(null)
         : openMonth
           ? // Still running: the same to-date stretch of the comparison period.
-            caller.owner.leakSummary({ view: { period: 'this_month' }, compare: view.compare }).then((s) => s.previous)
+            caller.owner.leakSummary({ view: { period: 'this_month' }, compare: view.compare }).then((s) => (s.previous ? heroWithMoney(s.previous) : null))
           : caller.owner.leakReport({ month: compareMonth }).then((p) => p.hero),
     ]);
     report = r;
@@ -337,8 +338,15 @@ export default async function LeakReportPage({
                   {t('report.resolvedNote', { amount: ils(resolvedIls), items: resolvedItems })}
                 </p>
               ) : null}
-              {report.capAdjustmentIls > 0 ? (
-                <p className="mt-1 text-xs text-muted">{t('report.capNoteShort', { amount: ils(report.capAdjustmentIls) })}</p>
+              {/* G-14 Q3: the status tiles are the capped ledger states, so found = the hero unless a claim
+                  holds less than its gap (found below the hero), or a credit invoice's negative total pulls
+                  the hero below what was found (found above): say which way and by how much, never hide it. */}
+              {report.ledgerDriftAgorot !== 0 ? (
+                <p className="mt-1 text-xs text-muted" data-testid="report-drift-note" data-agorot={report.ledgerDriftAgorot}>
+                  {t(report.ledgerDriftAgorot > 0 ? 'report.driftNote' : 'report.driftNoteAbove', {
+                    amount: ils(Math.abs(report.ledgerDriftAgorot) / 100),
+                  })}
+                </p>
               ) : null}
             </section>
 

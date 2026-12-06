@@ -18,6 +18,7 @@ export const en: Shape<typeof he> = {
     inbox: 'Incoming invoices',
     invoices: 'Invoices',
     invoiceDetail: 'Invoice',
+    inboxCompare: 'Compare invoices',
     leaks: 'Leak',
     leaksBreakdown: 'Leak breakdown',
     leaksProof: 'Leak proof',
@@ -61,6 +62,8 @@ export const en: Shape<typeof he> = {
     settings: 'Settings',
     close: 'Month close',
     automations: 'Automations',
+    notificationSettings: 'Notifications',
+    share: 'Share',
   },
   bar: {
     today: 'Today',
@@ -139,6 +142,7 @@ export const en: Shape<typeof he> = {
     atRisk: '{amount} at risk',
     owed: '{amount} open credits',
     unchecked: '{amount} not checked yet',
+    payable: '{amount} ready to pay',
     blocking: 'blocking payment',
   },
   bell: {

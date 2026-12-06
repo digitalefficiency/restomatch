@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { heroWithMoney } from '@/lib/heroMoney';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ArrowLeft, FileText, Hourglass, ListChecks, Scale, Sigma } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
@@ -50,11 +51,13 @@ export default async function LeakProofPage({
     getT(leakProofNs),
     getT(approvalsNs),
     getLocale(),
-    caller.owner.leakHero({ monthOffset }),
+    caller.owner.leakHero({ monthOffset }).then(heroWithMoney),
     // The whole month (pending rows sort last, and a pending invoice can still
     // carry leak) so the top 5 can never miss a catch.
     caller.owner.leakBreakdown({ monthOffset, limit: 200 }),
   ]);
+  // H-11: leakBreakdown is finance-only, so the hero always carries its ₪ here.
+  if (!hero) notFound();
   const proof = buildProof(hero, breakdown);
   // On screen, the catches + "and N more" add up to the number, to the agora.
   const topIls = sumAgora(proof.top.map((c) => c.leakIls));

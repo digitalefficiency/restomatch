@@ -1,5 +1,6 @@
-import { and, eq, gte, inArray, invoices, isNull, lte, not, or, sql, type Database } from '@restomatch/db';
-import { fetchInvoices, unacceptedDuplicate } from '../routers/exports';
+import { and, inArray, invoices, not, sql, type Database } from '@restomatch/db';
+import { carrierCoverageMany } from '../documents/resolve';
+import { fetchInvoices, placedInPeriodRows, unacceptedDuplicate, undatedRows } from '../routers/exports';
 import { EXPORTABLE_INVOICE_STATUSES, exportPeriodBounds } from './period';
 
 /**
@@ -49,6 +50,12 @@ export interface ExportPreview {
   excluded: ExcludedGroup[];
   /** In the file, but the supplier has no ח״פ (the 1000 file's field stays empty). */
   missingBusinessId: { count: number; supplierIds: string[] };
+  /**
+   * G-09 (round 15 M5): in the file at its carrier's printed total, which a person accepted
+   * as SHORT of the document's lines when checking its pages together ("acceptShortTotal").
+   * The file books what the carrier prints; this names those documents before the download.
+   */
+  shortTotal: { count: number; invoiceIds: string[] };
 }
 
 /** 2-dp NUMERIC string → integer agorot, exact. */
@@ -73,53 +80,27 @@ export async function computeExportPreview(db: Database, restaurantId: string, f
   const exportable = [...EXPORTABLE_INVOICE_STATUSES];
   const dup = sql`exists ${unacceptedDuplicate(db, restaurantId)}`;
   const notDup = sql`not exists ${unacceptedDuplicate(db, restaurantId)}`;
-  const pick = { id: invoices.id, totalInclVat: invoices.totalInclVat };
-  const inPeriod = and(
-    sql`COALESCE(${invoices.invoiceDate}, ${invoices.createdAt}) >= ${start.toISOString()}::timestamptz`,
-    sql`COALESCE(${invoices.invoiceDate}, ${invoices.createdAt}) <= ${end.toISOString()}::timestamptz`,
-  );
-
+  // G-09 (rounds 15–16): placed by the document's date (a carrier's own, else its earliest
+  // dated page), never a page included in a carrier — the file's own rules (fetchInvoices),
+  // on plain columns plus a narrow branch for undated carriers (no per-row subquery).
   const [notChecked, duplicate, undated] = await Promise.all([
-    db
-      .select(pick)
-      .from(invoices)
-      .where(and(eq(invoices.restaurantId, restaurantId), not(inArray(invoices.status, exportable)), inPeriod))
-      .orderBy(invoices.createdAt, invoices.id),
-    db
-      .select(pick)
-      .from(invoices)
-      .where(
-        and(
-          eq(invoices.restaurantId, restaurantId),
-          inArray(invoices.status, exportable),
-          or(
-            and(gte(invoices.invoiceDate, start), lte(invoices.invoiceDate, end)),
-            and(isNull(invoices.invoiceDate), gte(invoices.createdAt, start), lte(invoices.createdAt, end)),
-          ),
-          dup,
-        ),
-      )
-      .orderBy(invoices.createdAt, invoices.id),
+    placedInPeriodRows(db, restaurantId, start, end, not(inArray(invoices.status, exportable))),
+    placedInPeriodRows(db, restaurantId, start, end, and(inArray(invoices.status, exportable), dup)!),
     // The same rule as fetchInvoices' undatedCount (checked, no date, created in the period, not a duplicate).
-    db
-      .select(pick)
-      .from(invoices)
-      .where(
-        and(
-          eq(invoices.restaurantId, restaurantId),
-          inArray(invoices.status, exportable),
-          isNull(invoices.invoiceDate),
-          gte(invoices.createdAt, start),
-          lte(invoices.createdAt, end),
-          notDup,
-        ),
-      )
-      .orderBy(invoices.createdAt, invoices.id),
+    undatedRows(db, restaurantId, start, end, and(inArray(invoices.status, exportable), notDup)!),
   ]);
   // The 1000 file's own filter (routers/exports.ts uniform1000): number + total required.
   const notInUniform = rows.filter((r) => !r.invoiceNumber || r.totalInclVat === null);
   const noBizId = rows.filter((r) => !r.supplierBusinessId);
   const supplierIds = [...new Set(noBizId.map((r) => r.supplierId).filter((s): s is string => !!s))];
+  // G-09 (rounds 15–16): carriers whose printed total is short of their document's lines —
+  // the answer's own coverage rule, judged on each group as it is now, in ONE query.
+  const covered = await carrierCoverageMany(
+    db,
+    restaurantId,
+    rows.filter((r) => r.carrierOf && r.carrierOf.length > 0).map((r) => ({ carrier: r.id, members: r.carrierOf! })),
+  );
+  const short = rows.filter((r) => covered.get(r.id)?.ok === false).map((r) => r.id);
 
   return {
     from,
@@ -135,5 +116,6 @@ export async function computeExportPreview(db: Database, restaurantId: string, f
       group('notInUniform', notInUniform),
     ].filter((g) => g.count > 0),
     missingBusinessId: { count: noBizId.length, supplierIds: supplierIds.slice(0, PREVIEW_ID_LIMIT) },
+    shortTotal: { count: short.length, invoiceIds: short.slice(0, PREVIEW_ID_LIMIT) },
   };
 }

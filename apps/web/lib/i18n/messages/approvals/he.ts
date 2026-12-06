@@ -105,6 +105,7 @@ export const he = {
   },
   decision: {
     approve: 'בקשת זיכוי · {amount}',
+    approveClaimed: 'אשרו · כבר בבקשת זיכוי',
     reject: 'שלמו כפי שחויב',
     escalate: 'העבירו לבעלים',
     approved: 'נוסף לבקשת הזיכוי',
@@ -143,6 +144,9 @@ export const he = {
     cancel: 'ביטול',
   },
   card: {
+    pageQuestion: 'עמוד פתוח',
+    pageQuestionBody: 'עמוד של החשבונית הזאת עדיין פתוח בתיבת הקליטה, החליטו עליו קודם',
+    pageQuestionCta: 'להחלטה על העמוד',
     invoice: 'חשבונית {number}',
     fixInvoice: 'פתחו חשבונית',
     more: 'פעולות נוספות',

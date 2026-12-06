@@ -1,8 +1,11 @@
 import { AWAITING_QUESTION_SQL } from './awaiting-question';
-import { DECISION_KEY_SQL } from './decisions';
+import { DECISION_KEY_SQL, effectSql, type ClaimStatus, type Effect } from './decisions';
 import { sql, type Database } from '@restomatch/db';
 import { scanAwaitingCountSql } from './awaiting-count';
 import { LEAK_FILTER, LIVE_DUPLICATE, lineFilter, originalChecked, viewInvoicesSql, type ViewSpec } from './leak-views';
+import { includedInLiveCarrierSql } from './included';
+export { includedInLiveCarrierSql } from './included';
+import { claimedAgorotOf, computeLeakPartition, invoiceAllocationSql } from './leak-ledger';
 
 /**
  * The owner's 10-second story: "₪X leaked this month, Y% of spend, Z caught
@@ -62,6 +65,11 @@ export interface LeakHeroOptions {
   now?: Date;
   /** 0 = this month, -1 = last month, … */
   monthOffset?: number;
+  /**
+   * The month's claimed agorot when the caller already has its partition (the leak report):
+   * skips a second ledger pass. Must be claimedAgorotOf(computeLeakPartition(this month)).
+   */
+  claimedAgorot?: number;
 }
 
 /**
@@ -88,7 +96,8 @@ export function monthInvoicesCte(restaurantId: string, now: Date, offset: number
              ${scanAwaitingCountSql(restaurantId, sql`i`)} AS counting,
              -- G-08: held for a "זה אותו מוצר?" question (no run yet) — in neither
              -- leak, spend nor "waiting to be linked to an order".
-             ${AWAITING_QUESTION_SQL} AS question
+             ${AWAITING_QUESTION_SQL} AS question,
+             ${includedInLiveCarrierSql('i')} AS included
       FROM invoices i, b
       WHERE i.restaurant_id = ${restaurantId}
         AND COALESCE(i.invoice_date, i.created_at) >= b.lo
@@ -102,8 +111,10 @@ export function monthInvoicesCte(restaurantId: string, now: Date, offset: number
         COALESCE(inv.total_excl_vat, 0) AS total_excl,
         bool_or(mr.id IS NOT NULL) AS matched,
         COALESCE(SUM(ABS(d.delta_amount)) FILTER (WHERE ${LEAK_FILTER}), 0) AS raw_leak,
+        -- G-14 Q3: "accepted for a claim" = the decision table's 'claim' effect, so a tolerance
+        -- row the engine auto-approved (owner M7: waived) is never counted as recovered.
         COALESCE(SUM(ABS(d.delta_amount)) FILTER (
-          WHERE ${LEAK_FILTER} AND d.resolution_status IN ('accepted','resolved')
+          WHERE ${LEAK_FILTER} AND ${effectSql()} = 'claim'
         ), 0) AS raw_recovered,
         -- Pending = no PO link yet: an UNORDERED_ARRIVAL still open, or not matched
         -- at all (e.g. a parsed consolidated invoice waiting to be linked).
@@ -115,11 +126,12 @@ export function monthInvoicesCte(restaurantId: string, now: Date, offset: number
         -- the "waiting to be linked" line and list leave it out.
         (NOT bool_or(mr.id IS NOT NULL)) AND inv.counting AS awaiting_count,
         (NOT bool_or(mr.id IS NOT NULL)) AND inv.question AS awaiting_question,
-        COALESCE(bool_or(${LIVE_DUPLICATE}), false) AND ${originalChecked(restaurantId, sql`inv.id`)} AS dup_copy
+        COALESCE(bool_or(${LIVE_DUPLICATE}), false) AND ${originalChecked(restaurantId, sql`inv.id`)} AS dup_copy,
+        inv.included
       FROM inv
       LEFT JOIN match_runs mr ON mr.invoice_id = inv.id AND mr.restaurant_id = ${restaurantId}
       LEFT JOIN discrepancies d ON d.match_run_id = mr.id AND d.restaurant_id = ${restaurantId}
-      GROUP BY inv.id, inv.status, inv.total_incl_vat, inv.total_excl_vat, inv.counting, inv.question
+      GROUP BY inv.id, inv.status, inv.total_incl_vat, inv.total_excl_vat, inv.counting, inv.question, inv.included
     )`;
 }
 
@@ -149,8 +161,8 @@ export async function computeLeakHero(
       COALESCE(SUM(LEAST(raw_leak, total)) FILTER (WHERE status <> 'paid'), 0) AS caught,
       COALESCE(SUM(LEAST(raw_recovered, LEAST(raw_leak, total))), 0) AS recovered,
       COUNT(*) FILTER (WHERE raw_leak > 0) AS with_leak,
-      COUNT(*) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question) AS pending_count,
-      COALESCE(SUM(total) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question), 0) AS pending_amount,
+      COUNT(*) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question AND NOT included) AS pending_count,
+      COALESCE(SUM(total) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question AND NOT included), 0) AS pending_amount,
       COUNT(*) FILTER (WHERE awaiting_count) AS awaiting_count,
       COALESCE(SUM(total) FILTER (WHERE awaiting_count), 0) AS awaiting_amount,
       COUNT(*) FILTER (WHERE awaiting_question AND NOT awaiting_count) AS question_count,
@@ -160,6 +172,11 @@ export async function computeLeakHero(
   const r = rowsOf(res)[0] ?? {};
   const spend = ils(r.spend);
   const leak = ils(r.leak);
+  // G-14 Q3: "recovered" (accepted for a claim) = the leak ledger's claim states for this month —
+  // the one basis every "claimed" figure shares (a live claim's persisted amount, claims first).
+  const mid = new Date((Date.parse(iso(r.lo)) + Date.parse(iso(r.hi))) / 2);
+  const claimed =
+    options.claimedAgorot ?? claimedAgorotOf(await computeLeakPartition(db, restaurantId, { period: 'this_month', now: mid }));
   return {
     monthStart: iso(r.lo),
     monthEnd: iso(r.hi),
@@ -167,7 +184,7 @@ export async function computeLeakHero(
     spendIls: spend,
     leakPct: spend > 0 ? leak / spend : null,
     caughtBeforePaymentIls: ils(r.caught),
-    recoveredIls: ils(r.recovered),
+    recoveredIls: claimed / 100,
     invoiceCount: n(r.invoice_count),
     matchedInvoiceCount: n(r.matched_count),
     invoicesWithLeak: n(r.with_leak),
@@ -195,7 +212,18 @@ export interface LeakBreakdownLine {
    * `tolerate`: accepted with no resolved_at — decisions.ts DECISION_KEY_SQL). Waived: never a
    * credit request. Optional so hand-built lines stay valid; absent = false.
    */
+  /** When the engine found it (ISO). The order key inside a tier (created_at, id) — the leak ledger's. Optional for hand-built lines. */
+  createdAt?: string;
   tolerated?: boolean;
+  /**
+   * G-14 Q3 · this line's share of its invoice's cap from THE allocator (leak-ledger
+   * invoiceAllocationSql: live claims first at their claim amount, then decided — claims before
+   * waivers —, then undecided; (created_at, id) inside a tier). Every per-line ₪ (lib/claims
+   * claimableLines: letters, approvals, pay run, Ask, dock slip) reads it, so no screen splits a
+   * cap its own way. null = a persisted line outside the ledger (not counting, or `excluded`);
+   * absent (undefined) = a hand-built line (a ריכוז proposal, a test).
+   */
+  ledger?: LineLedger | null;
   productName: string | null;
   productNameEn: string | null;
   lineDescription: string | null;
@@ -227,6 +255,20 @@ export interface LeakBreakdownLine {
   expectedSource?: LeakExpectedSource | null;
   /** When that basis was set: the PO's date for 'po', the receipt's for 'receipt' (ISO), else null. */
   expectedAsOf?: string | null;
+}
+
+/** The leak ledger's allocation of one line (see LeakBreakdownLine.ledger). Integer agorot. */
+export interface LineLedger {
+  /** 1 holds a live claim · 2 decided · 3 undecided (decisions.allocationTier). */
+  tier: 1 | 2 | 3;
+  effect: Effect;
+  /** The line's share of the invoice cap. */
+  cappedAgorot: number;
+  /** The claim on the line, when there is one (live or not). */
+  claimStatus: ClaimStatus | null;
+  claimAmountAgorot: number | null;
+  creditedAgorot: number;
+  liveClaim: boolean;
 }
 
 export type LeakExpectedSource = 'po' | 'contract' | 'p90' | 'receipt' | 'invoiceTotal' | 'vat';
@@ -295,14 +337,15 @@ export async function computeLeakBreakdown(
     WITH ${cte}
     SELECT
       per.id, per.status, per.total, LEAST(per.raw_leak, per.total) AS leak,
-      per.pending_link AND NOT per.awaiting_count AND NOT per.awaiting_question AS pending_link,
+      per.pending_link AND NOT per.awaiting_count AND NOT per.awaiting_question AND NOT ${includedInLiveCarrierSql('i')} AS pending_link,
       i.invoice_number, COALESCE(i.invoice_date, i.created_at) AS invoice_date,
       s.name AS supplier_name, s.name_en AS supplier_name_en, i.supplier_id
     FROM per
     JOIN invoices i ON i.id = per.id
     LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${restaurantId}
     -- A scan waiting for its count (#94) is no leak and not "waiting to be linked".
-    WHERE per.raw_leak > 0 OR (per.pending_link AND NOT per.awaiting_count AND NOT per.awaiting_question)
+    -- G-09 (round 12 #5): a page included in a live carrier is not "waiting to be linked".
+    WHERE per.raw_leak > 0 OR (per.pending_link AND NOT per.awaiting_count AND NOT per.awaiting_question AND NOT ${includedInLiveCarrierSql('i')})
     ORDER BY per.pending_link ASC, LEAST(per.raw_leak, per.total) DESC, invoice_date DESC
     LIMIT ${limit}
   `);
@@ -340,7 +383,7 @@ async function breakdownLines(
 ): Promise<Map<string, LeakBreakdownLine[]>> {
   const lineRes = await db.execute(sql`
     SELECT
-      mr.invoice_id, d.id, d.type, d.severity, d.resolution_status, d.delta_amount,
+      mr.invoice_id, d.id, d.type, d.severity, d.resolution_status, d.delta_amount, d.created_at,
       d.expected_value, d.actual_value, d.po_line_id, d.invoice_line_id, d.product_id,
       (${counts}) AS counts,
       (${DECISION_KEY_SQL}) = 'tolerated' AS tolerated,
@@ -359,8 +402,11 @@ async function breakdownLines(
     LEFT JOIN goods_receipts gr ON gr.id = COALESCE(grl.gr_id, mr.gr_id) AND gr.restaurant_id = ${restaurantId}
     WHERE d.restaurant_id = ${restaurantId}
       AND mr.invoice_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
-    ORDER BY ABS(d.delta_amount) DESC
+    ORDER BY ABS(d.delta_amount) DESC, d.id
   `);
+  // The allocator as its own query (never joined inline: a windowed subquery on the inner side of
+  // a nested loop re-runs per line — R4-3), attached by discrepancy id.
+  const allocation = await computeLineAllocation(db, restaurantId, ids, counts);
   const linesByInvoice = new Map<string, LeakBreakdownLine[]>();
   for (const l of rowsOf(lineRes)) {
     const key = String(l.invoice_id);
@@ -375,6 +421,8 @@ async function breakdownLines(
       actual: l.actual_value == null ? null : Number(l.actual_value),
       countsAsLeak: Boolean(l.counts),
       tolerated: Boolean(l.tolerated),
+      createdAt: l.created_at == null ? undefined : iso(l.created_at),
+      ledger: allocation.get(String(l.id)) ?? null,
       productName: (l.product_name as string | null) ?? null,
       productNameEn: (l.product_name_en as string | null) ?? null,
       lineDescription: (l.line_desc as string | null) ?? null,
@@ -413,11 +461,11 @@ export function invoiceLeakStateCte(restaurantId: string, invoiceIds: readonly s
         COALESCE(SUM(ABS(d.delta_amount)) FILTER (WHERE ${LEAK_FILTER}), 0) AS raw_leak,
         LEAST(COALESCE(SUM(ABS(d.delta_amount)) FILTER (WHERE ${LEAK_FILTER}), 0), COALESCE(i.total_incl_vat, 0)) AS leak,
         COALESCE(SUM(ABS(d.delta_amount)) FILTER (
-          WHERE ${LEAK_FILTER} AND d.resolution_status IN ('accepted','resolved')
+          WHERE ${LEAK_FILTER} AND ${effectSql()} = 'claim'
         ), 0) AS raw_recovered,
         LEAST(
           COALESCE(SUM(ABS(d.delta_amount)) FILTER (
-            WHERE ${LEAK_FILTER} AND d.resolution_status IN ('accepted','resolved')
+            WHERE ${LEAK_FILTER} AND ${effectSql()} = 'claim'
           ), 0),
           LEAST(COALESCE(SUM(ABS(d.delta_amount)) FILTER (WHERE ${LEAK_FILTER}), 0), COALESCE(i.total_incl_vat, 0))
         ) AS recovered,
@@ -492,6 +540,37 @@ function invoiceOf(r: Row, lines: Map<string, LeakBreakdownLine[]>): LeakBreakdo
 
 const numOrNull = (v: unknown): number | null => (v == null ? null : Number(v));
 
+/**
+ * G-14 Q3 · THE allocator's result for every counting line of the given invoices (whatever their
+ * dates), keyed by discrepancy id: leak-ledger invoiceAllocationSql, one linear query per batch.
+ * `counts` defaults to LEAK_FILTER (the unfiltered ledger). Lines outside the ledger are absent.
+ * The claims tracker / letters read it too, so a claim's outstanding ₪ is its capped share.
+ */
+export async function computeLineAllocation(
+  db: Database,
+  restaurantId: string,
+  invoiceIds: readonly string[],
+  counts: ReturnType<typeof sql> = LEAK_FILTER,
+): Promise<Map<string, LineLedger>> {
+  const out = new Map<string, LineLedger>();
+  const ids = [...new Set(invoiceIds)];
+  for (let at = 0; at < ids.length; at += INVOICE_BATCH) {
+    const res = await db.execute(invoiceAllocationSql(restaurantId, ids.slice(at, at + INVOICE_BATCH), counts));
+    for (const r of rowsOf(res)) {
+      out.set(String(r.discrepancy_id), {
+        tier: Number(r.tier) as 1 | 2 | 3,
+        effect: String(r.effect) as Effect,
+        cappedAgorot: Number(r.capped_agorot ?? 0),
+        claimStatus: (r.claim_status as ClaimStatus | null) ?? null,
+        claimAmountAgorot: r.claim_amount == null ? null : Number(r.claim_amount),
+        creditedAgorot: Number(r.credited_agorot ?? 0),
+        liveClaim: Boolean(r.live_claim),
+      });
+    }
+  }
+  return out;
+}
+
 /** The W2-09c evidence fields of one breakdown row (raw facts; packages/api verifies the math). */
 function evidenceOf(l: Row) {
   const type = String(l.type);
@@ -525,4 +604,15 @@ export async function computeInvoiceLeak(
   invoiceId: string,
 ): Promise<LeakBreakdownInvoice | null> {
   return (await computeInvoicesLeak(db, restaurantId, [invoiceId])).get(invoiceId) ?? null;
+}
+
+/**
+ * G-14 Q3: "claimed" (accepted for a claim) for any view — the leak ledger's claim money states
+ * (to_offset … recovered), the one basis every "claimed" figure shares, so a tolerance row the
+ * engine auto-approved (owner M7: waived) is never counted and a live claim counts at its own
+ * amount. Replaces computeLeakSummary().recoveredIls (leak-views, immutable, which still reads a
+ * status list) wherever a screen shows "claimed".
+ */
+export async function computeClaimedIls(db: Database, restaurantId: string, spec: ViewSpec): Promise<number> {
+  return claimedAgorotOf(await computeLeakPartition(db, restaurantId, spec)) / 100;
 }
