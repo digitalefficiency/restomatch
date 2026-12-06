@@ -1,28 +1,38 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { inferRouterOutputs } from '@trpc/server';
-import type { AppRouter } from '@restomatch/api';
 import { ArrowLeft, ArrowRight, FileX, Pencil, X } from 'lucide-react';
 import type { Locale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
+import { useDir, useT } from '@/lib/i18n/client';
+import { invoices } from '@/lib/i18n/messages/invoices';
 import { formatIls } from '@/lib/money';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/components/cn';
 import { StatusChip } from '@/lib/components/feedback';
-import { SegmentedControl } from '@/lib/components/form';
 import { Token } from '@/lib/components/money';
 import { isTypingTarget, useMediaQuery } from '@/lib/components/desk';
-import { InvoiceScanViewer } from '@/lib/components/invoice';
+import { InvoiceScanViewer, type ScanViewerCopy } from '@/lib/components/invoice';
 import { DocumentFlow, type FlowNode } from '@/lib/components/documents';
+import { singleKeysEnabled } from '@/lib/prefs';
+import type { InvoiceDetail, InvoiceHistory, QueueRow } from '@/lib/invoices/types';
+import { amountText } from '@/lib/invoices/words';
 import { STATE_TONE, ddmmyyyy, type InvoiceStateKey } from '../(register)/columns';
+import { DocDialog } from './doc-dialog';
+import { DocFrame, type FrameHandle } from './frame';
+import { GapActions } from './gap-actions';
+import { LookFor } from './look-for';
+import { PhoneWindow } from './phone-window';
+import { createScreen, type ScreenController } from './screen-controller';
+import { currentGapId, decisionOf, findingOf, lookForOf, lineOfGap, steppingOn } from './screen-model';
 
-type Detail = inferRouterOutputs<AppRouter>['invoices']['detail'];
+export type { CockpitFrom } from './screen-model';
+
+type Detail = InvoiceDetail;
 type Line = Detail['lines'][number];
 type Finding = Line['findings'][number];
-export type CockpitFrom = 'approvals' | 'payRun' | 'inbox' | 'register' | 'leaks';
 
 /** Below this OCR line confidence a value carries "לבדיקה" (approvals-46). */
 export const OCR_REVIEW_BELOW = 0.8;
@@ -31,16 +41,10 @@ export interface CockpitCopy {
   back: string;
   fromLabel: string;
   fromHref: string;
-  doc: string;
-  lines: string;
-  segLabel: string;
-  viewer: { title: string; zoomIn: string; zoomOut: string; rotate: string; zoomTemplate: string; openOriginal: string; noDoc: string };
   col: { item: string; ordered: string; received: string; billed: string; expected: string; invoicePrice: string; gap: string };
   /** G-04 Q3: a closed receipt's line nobody counted — read-only, neutral, no ₪. */
   notCounted: string;
   source: Record<'po_price' | 'receipt' | 'invoice', string>;
-  decideTemplate: string;
-  decideOneTemplate: string;
   noGaps: string;
   headerFindings: string;
   review: string;
@@ -60,30 +64,55 @@ export interface CockpitCopy {
   resolution: Record<string, string>;
 }
 
+/** What `screen.refresh()` reads again: the cards, the history, the state word and the payment block. */
+interface ScreenData {
+  detail: Detail;
+  queue: QueueRow[] | null;
+  history: InvoiceHistory | null;
+}
+
 const fill = (tpl: string, vars: Record<string, string | number>) =>
   tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`));
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info';
 const OPEN = new Set(['open', 'escalated']);
 
 export function Cockpit({
-  detail: d,
+  detail: initialDetail,
+  queue: initialQueue = null,
+  history: initialHistory = null,
+  skuByLine = {},
+  features = [],
   title,
+  supplierName,
+  invoiceNumber,
   locale,
-  from,
+  fromParam = null,
   view,
   queueMonth = 0,
   copy: t,
   scan,
   showMoney,
   canRematch,
+  notes,
   aside,
   editor,
   startEditing = false,
 }: {
   detail: Detail;
+  /** The invoice's open gaps: `approvals.myQueue({ scope: 'all', invoiceIds: [id] })` (finance roles; null otherwise). */
+  queue?: QueueRow[] | null;
+  /** The invoice's story: `invoices.history` (finance roles; null otherwise). */
+  history?: InvoiceHistory | null;
+  /** The supplier's SKU per invoice line, as the reading stored it (`receiving.getInvoice`). */
+  skuByLine?: Record<string, string | null>;
+  /** The restaurant's enabled features, as plain strings (`enabledFeatures()` runs on the server). */
+  features?: readonly string[];
   title: string;
+  supplierName: string;
+  invoiceNumber: string | null;
   locale: Locale;
-  from: CockpitFrom;
+  /** `from` exactly as the address has it (stepping exists only for `register`). */
+  fromParam?: string | null;
   view: string | null;
   /** The register month the [ / ] queue steps through (the invoice's own month by default). */
   queueMonth?: number;
@@ -91,15 +120,34 @@ export function Cockpit({
   scan: { src: string; mimeType: string } | null;
   showMoney: boolean;
   canRematch: boolean;
+  /** Notes drawn at the top of the data (G-09's page question). */
+  notes?: React.ReactNode;
   aside: React.ReactNode;
   editor: React.ReactNode;
   /** Open in edit mode: the read failed, is still running, or found no lines — adding lines IS the job here (#216). */
   startEditing?: boolean;
 }) {
   const router = useRouter();
+  const tx = useT(invoices);
+  const dir = useDir();
   const wide = useMediaQuery('(min-width: 1024px)');
-  const [pane, setPane] = useState<'doc' | 'lines'>('lines');
+  const [data, setData] = useState<ScreenData>({ detail: initialDetail, queue: initialQueue, history: initialHistory });
+  const d = data.detail;
+  const queueRows = data.queue;
   const [editing, setEditing] = useState(startEditing);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dockHidden, setDockHidden] = useState(false);
+  const [stepHeld, setStepHeld] = useState(false);
+  const [said, setSaid] = useState('');
+  const frameRef = useRef<FrameHandle>(null);
+  const dataTopRef = useRef<HTMLDivElement>(null);
+  const utils = trpc.useUtils();
+
+  // A new invoice (`[` / `]`, a link) starts from its own server read.
+  useEffect(() => {
+    setData({ detail: initialDetail, queue: initialQueue, history: initialHistory });
+  }, [initialDetail, initialQueue, initialHistory]);
+
   const ils = (agorot: number | null) => (agorot == null ? null : formatIls(agorot / 100, { maximumFractionDigits: 2, locale }));
   const price = (v: number | null) => (v == null ? null : formatIls(v, { maximumFractionDigits: 2, locale }));
   const qty = (v: number | null) => (v == null ? null : formatNumber(v, locale, { maximumFractionDigits: 3 }));
@@ -121,32 +169,98 @@ export function Cockpit({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per invoice
   }, [d.id, locale]);
 
-  // [ / ] step through the originating register tab (KeyboardEvent.code; inactive in inputs).
-  const queue = trpc.invoices.list.useQuery({ monthOffset: queueMonth }, { enabled: from === 'register' && showMoney, staleTime: 60_000 });
+  // ── The screen's services for gap-actions.tsx (S7) ───────────────────────────────────────────
+  const drawn = useRef<Array<() => void>>([]);
+  const [drawTick, setDrawTick] = useState(0);
+  useEffect(() => {
+    const waiting = drawn.current;
+    drawn.current = [];
+    for (const settle of waiting) settle();
+  }, [drawTick]);
+  const live = useRef({ wide, current: null as string | null });
+  const screenRef = useRef<ReturnType<typeof createScreen<ScreenData>> | null>(null);
+  if (!screenRef.current) {
+    screenRef.current = createScreen<ScreenData>({
+      closeDialog: () => setDialogOpen(false),
+      scrollDataTop: () => {
+        const pane = frameRef.current?.dataPane;
+        if (live.current.wide && pane) pane.scrollTo({ top: 0 });
+        else dataTopRef.current?.scrollIntoView({ block: 'start' });
+      },
+      currentCard: () =>
+        live.current.current ? document.querySelector<HTMLElement>(`[data-gap-card="${CSS.escape(live.current.current)}"]`) : null,
+      read: async (signal) => {
+        const invoiceId = initialDetail.id;
+        const [detail, queue, history] = await Promise.all([
+          utils.client.invoices.detail.query({ invoiceId }, { signal }),
+          showMoney ? utils.client.approvals.myQueue.query({ scope: 'all', invoiceIds: [invoiceId], limit: 100 }, { signal }) : null,
+          showMoney ? utils.client.invoices.history.query({ invoiceId }, { signal }) : null,
+        ]);
+        return { detail, queue, history } as ScreenData;
+      },
+      draw: (next) =>
+        new Promise<void>((resolve) => {
+          drawn.current.push(resolve);
+          setData(next);
+          setDrawTick((n) => n + 1);
+        }),
+      setStepHeld,
+      setDockHidden,
+      announce: (text) => {
+        // Cleared first, so the same words twice are spoken twice.
+        setSaid('');
+        requestAnimationFrame(() => setSaid(text));
+      },
+    });
+  }
+  const screen: ScreenController = screenRef.current;
+
+  // ── The screen's current gap (S7, SPEC §8 point 11) ──────────────────────────────────────────
+  const current = currentGapId(d);
+  live.current = { wide, current };
+  const currentRow = current ? (queueRows?.find((r) => r.id === current) ?? null) : null;
+  const currentDecision = currentRow ? null : decisionOf(d, current);
+  const currentFinding = findingOf(d, current);
+  const skuMap = useMemo(() => new Map(Object.entries(skuByLine)), [skuByLine]);
+  const lookFor = lookForOf(d, skuMap, current);
+  const currentLine = lineOfGap(d, current);
+
+  // [ / ] step through the originating register tab (KeyboardEvent.code; inactive in inputs). Only
+  // from the list (SPEC §4.3), never while the whole-screen dialog is open, while the stepping is held
+  // (S7), or when single keys are switched off.
+  const stepping = steppingOn(fromParam, showMoney);
+  const queue = trpc.invoices.list.useQuery({ monthOffset: queueMonth }, { enabled: stepping, staleTime: 60_000 });
   const siblings = useMemo(() => {
     const rows = queue.data?.rows ?? [];
     const tab = view ?? 'review';
-    const inTab = rows.filter((r) =>
-      tab === 'noAllocation' ? !r.hasAllocation && r.state !== 'in_ocr' : r.tab === tab,
-    );
+    const inTab = rows.filter((r) => (tab === 'noAllocation' ? !r.hasAllocation && r.state !== 'in_ocr' : r.tab === tab));
     const list = inTab.some((r) => r.id === d.id) ? inTab : rows;
     const i = list.findIndex((r) => r.id === d.id);
     const href = (id: string) =>
-      `/dashboard/invoices/${id}?from=register${view ? `&view=${view}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}`;
+      `/dashboard/invoices/${id}?from=register${view ? `&view=${encodeURIComponent(view)}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}`;
     return {
       prev: i > 0 ? href(list[i - 1]!.id) : null,
       next: i >= 0 && i < list.length - 1 ? href(list[i + 1]!.id) : null,
     };
   }, [queue.data, d.id, view, queueMonth]);
+  const go = useCallback(
+    (href: string | null) => {
+      if (!href || screen.stepHeld()) return;
+      router.push(href);
+    },
+    [router, screen],
+  );
   useEffect(() => {
+    if (!stepping) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-      if (e.code === 'BracketLeft' && siblings.prev) router.push(siblings.prev);
-      if (e.code === 'BracketRight' && siblings.next) router.push(siblings.next);
+      if (dialogOpen || screen.stepHeld() || !singleKeysEnabled()) return;
+      if (e.code === 'BracketLeft' && siblings.prev) go(siblings.prev);
+      if (e.code === 'BracketRight' && siblings.next) go(siblings.next);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [siblings, router]);
+  }, [stepping, siblings, go, dialogOpen, screen]);
 
   const openFindings = [...d.lines.flatMap((l) => l.findings), ...d.headerFindings].filter((f) => OPEN.has(f.resolutionStatus));
   const flow: FlowNode[] = [
@@ -177,9 +291,7 @@ export function Cockpit({
         emphasis={OPEN.has(f.resolutionStatus) ? 'bold' : 'subtle'}
         label={t.findingType[f.type] ?? f.type}
       />
-      {showMoney && f.deltaAgorot != null ? (
-        <bdi className="font-semibold text-ink">{ils(Math.abs(f.deltaAgorot))}</bdi>
-      ) : null}
+      {showMoney && f.deltaAgorot != null ? <bdi className="font-semibold text-ink">{ils(Math.abs(f.deltaAgorot))}</bdi> : null}
       {f.toleranceUsed && t.tolerance[f.toleranceUsed] ? <span className="text-muted">{t.tolerance[f.toleranceUsed]}</span> : null}
       <span className="text-muted">· {t.resolution[f.resolutionStatus] ?? f.resolutionStatus}</span>
     </li>
@@ -210,7 +322,7 @@ export function Cockpit({
   const table = (
     <div className="rounded-2xl border border-line bg-surface shadow-card" data-testid="cockpit-lines">
       <table className="w-full table-fixed text-sm">
-        <caption className="sr-only">{t.lines}</caption>
+        <caption className="sr-only">{t.col.item}</caption>
         <thead>
           <tr className="border-b border-line text-xs text-muted">
             <th scope="col" className="w-[28%] px-3 py-2 text-start font-medium">{t.col.item}</th>
@@ -271,9 +383,7 @@ export function Cockpit({
               {l.name}
               {lowConf(l) ? reviewMark : null}
             </p>
-            {showMoney && lineGap(l) != null ? (
-              <bdi className="shrink-0 text-right font-semibold text-ink">{ils(lineGap(l))}</bdi>
-            ) : null}
+            {showMoney && lineGap(l) != null ? <bdi className="shrink-0 text-right font-semibold text-ink">{ils(lineGap(l))}</bdi> : null}
           </div>
           <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
             <div><dt className="text-muted">{t.col.ordered}</dt><dd className="text-right text-sm"><bdi>{qty(l.qtyOrdered)}</bdi></dd></div>
@@ -296,17 +406,35 @@ export function Cockpit({
   const noDoc = (
     <p data-testid="cockpit-no-doc" className="flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
       <FileX className="h-4 w-4 shrink-0" aria-hidden="true" />
-      {t.viewer.noDoc}
+      {tx('cockpit.noDoc')}
     </p>
   );
-  const viewer = !scan ? noDoc : (
-    <InvoiceScanViewer
-      src={scan?.src ?? null}
-      mimeType={scan?.mimeType ?? null}
-      className={!scan ? 'min-h-0' : wide ? 'sticky top-20 h-[calc(100dvh-7rem)]' : 'h-[70dvh]'}
-      copy={{ ...t.viewer, zoom: (pct) => fill(t.viewer.zoomTemplate, { pct }) }}
-    />
-  );
+
+  const pdf = scan?.mimeType === 'application/pdf';
+  const kind = pdf ? tx('screen.viewer.kind.pdf') : tx('screen.viewer.kind.image');
+  const viewerCopy: ScanViewerCopy = {
+    kindImage: tx('screen.viewer.kind.image'),
+    kindPdf: tx('screen.viewer.kind.pdf'),
+    kindPdfPages: tx('screen.viewer.kind.pdfPages', { page: '{page}', count: '{count}' }),
+    toolbar: tx('screen.viewer.aria.toolbar'),
+    zoomOut: tx('cockpit.zoomOut'),
+    zoomIn: tx('cockpit.zoomIn'),
+    size: tx('screen.viewer.aria.size'),
+    fit: tx('screen.viewer.aria.fit'),
+    turn: tx('screen.viewer.aria.turn'),
+    full: tx('screen.viewer.aria.full'),
+    openOriginal: tx('cockpit.openOriginal'),
+    canvas: tx('screen.viewer.aria.canvas'),
+    picture: tx('screen.viewer.aria.picture', { supplier: supplierName, number: invoiceNumber ?? '' }),
+    frame: tx('screen.viewer.aria.frame'),
+    cannotShow: tx('screen.viewer.cannotShow'),
+  };
+
+  // The gap in one line at the foot of the whole-screen dialog, and its amount with its VAT basis.
+  const gapAmount =
+    showMoney && currentFinding?.deltaAgorot != null && currentFinding.basis
+      ? amountText(Math.abs(currentFinding.deltaAgorot), currentFinding.basis, locale)
+      : null;
 
   const linesPane = (
     <div className="min-w-0 space-y-4">
@@ -342,26 +470,88 @@ export function Cockpit({
     </div>
   );
 
-  // The sticky "decide" FAB sits above the bottom nav / consent bar: reserve its height (min-h-12)
-  // plus that offset below the content, so it never covers the last gap note at the bottom.
-  const fab = showMoney && openFindings.length > 0 && !editing;
+  // The data, in the same order at a desk and on a phone.
+  const dataColumn = (
+    <div ref={dataTopRef} className="min-w-0 space-y-4 scroll-mt-20">
+      {notes}
+      {aside}
+      {linesPane}
+      {/* At a desk the message about a decision stands at the foot of the data pane (S7, `message`). */}
+      {wide ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
+    </div>
+  );
+
+  const docPane = scan ? (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-line-rule bg-surface shadow-e1">
+      <InvoiceScanViewer
+        src={scan.src}
+        mimeType={scan.mimeType}
+        copy={viewerCopy}
+        docKey={d.id}
+        onOpenFull={() => setDialogOpen(true)}
+        singleKeys={singleKeysEnabled}
+        className="min-h-0 flex-1"
+      />
+      {lookFor ? <LookFor facts={lookFor} variant="line" className="shrink-0 border-t border-line-rule px-3 py-2" /> : null}
+    </div>
+  ) : null;
+
+  const dock =
+    !wide && currentRow && currentRow.canAct && !dockHidden ? (
+      <div
+        role="group"
+        aria-label={tx('screen.dock.aria.label')}
+        data-testid="gap-dock"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-rule bg-surface px-4 py-3 shadow-e2"
+      >
+        <p data-testid="gap-dock-caption" className="min-w-0 flex-[1_1_100%] text-sub text-ink">
+          {gapAmount
+            ? currentLine?.name
+              ? tx('screen.gap.amountItem', { amount: gapAmount, item: currentLine.name })
+              : tx('screen.gap.amount', { amount: gapAmount })
+            : currentLine?.name}
+        </p>
+        <div className="min-w-0 flex-1">
+          <GapActions gap={currentRow} decided={null} slot="dock" features={features} screen={screen} />
+        </div>
+      </div>
+    ) : null;
+
   return (
-    <div
-      className={
-        fab
-          ? 'pb-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px)+env(safe-area-inset-bottom)+0.75rem+3rem+1rem)]'
-          : 'pb-24'
-      }
-    >
+    <div className="pb-24 lg:pb-8">
       <nav aria-label={t.back} className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
         <Link href={t.fromHref} className={cn('inline-flex items-center gap-1 font-semibold text-primary', FOCUS)} data-testid="cockpit-back">
           <BackIcon className="h-4 w-4" aria-hidden="true" />
           {t.fromLabel}
         </Link>
-        {from === 'register' ? (
+        {stepping ? (
           <span className="flex items-center gap-2">
-            {siblings.prev ? <Link href={siblings.prev} className={cn('text-primary underline-offset-4 hover:underline', FOCUS)} aria-keyshortcuts="BracketLeft">{t.prev}</Link> : null}
-            {siblings.next ? <Link href={siblings.next} className={cn('text-primary underline-offset-4 hover:underline', FOCUS)} aria-keyshortcuts="BracketRight">{t.next}</Link> : null}
+            {siblings.prev ? (
+              <Link
+                href={siblings.prev}
+                onClick={(e) => {
+                  if (stepHeld) e.preventDefault();
+                }}
+                aria-disabled={stepHeld || undefined}
+                className={cn('text-primary underline-offset-4 hover:underline', FOCUS)}
+                aria-keyshortcuts="BracketLeft"
+              >
+                {t.prev}
+              </Link>
+            ) : null}
+            {siblings.next ? (
+              <Link
+                href={siblings.next}
+                onClick={(e) => {
+                  if (stepHeld) e.preventDefault();
+                }}
+                aria-disabled={stepHeld || undefined}
+                className={cn('text-primary underline-offset-4 hover:underline', FOCUS)}
+                aria-keyshortcuts="BracketRight"
+              >
+                {t.next}
+              </Link>
+            ) : null}
           </span>
         ) : null}
       </nav>
@@ -376,54 +566,66 @@ export function Cockpit({
         </div>
         <DocumentFlow nodes={flow} label={t.flow.label} missing={t.flow.missing} />
       </header>
-      {aside}
-      {wide && !scan ? (
-        // No document stored: the lines take the full width; the empty viewer would only push them aside.
-        <div className="space-y-3">
-          {viewer}
-          {linesPane}
-        </div>
-      ) : wide ? (
-        <div className="grid grid-cols-[44fr_56fr] gap-4">
-          {viewer}
-          {linesPane}
-        </div>
-      ) : !scan ? (
-        // Phone, no document: nothing to switch to — the one-line note, then the lines.
-        <div className="space-y-3">
-          {noDoc}
-          {linesPane}
-        </div>
+      {wide ? (
+        scan ? (
+          <DocFrame ref={frameRef} dir={dir} data={dataColumn} doc={docPane} />
+        ) : (
+          // No document stored: one quiet line, and the data takes the width (at most 880 px).
+          <div className="max-w-[55rem] space-y-4">
+            {noDoc}
+            {dataColumn}
+          </div>
+        )
       ) : (
-        <div className="space-y-3">
-          <SegmentedControl
-            label={t.segLabel}
-            value={pane}
-            onChange={setPane}
-            options={[
-              { value: 'doc', label: t.doc },
-              { value: 'lines', label: t.lines },
-            ]}
-          />
-          {pane === 'doc' ? viewer : linesPane}
+        <div className="space-y-4">
+          {scan ? (
+            <PhoneWindow src={scan.src} pdf={pdf} kind={kind} lookFor={lookFor} onOpen={() => setDialogOpen(true)} />
+          ) : (
+            noDoc
+          )}
+          {dataColumn}
         </div>
       )}
-      {/* One primary action: while editing, saving is the action — the sticky "decide" CTA
-          would float over the edit rows (axe target-size). */}
-      {fab ? (
-        <div className="sticky bottom-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px)+env(safe-area-inset-bottom)+0.75rem)] z-10 mt-4 flex justify-center">
-          <Link
-            href={`/dashboard/approvals?invoice=${d.id}`}
-            data-testid="cockpit-decide"
-            className={cn('inline-flex min-h-12 items-center rounded-xl bg-primary px-5 text-base font-semibold text-on-primary shadow-card hover:brightness-110', FOCUS)}
-          >
-            {openFindings.length === 1
-              ? fill(t.decideOneTemplate, { amount: ils(d.openGapAgorot ?? 0) ?? '' })
-              : fill(t.decideTemplate, { count: openFindings.length, amount: ils(d.openGapAgorot ?? 0) ?? '' })}
-          </Link>
+      {scan && (wide || !pdf) ? (
+        // A phone's frame may not draw a PDF: there the window shows a calm line and the link instead.
+        <DocDialog
+          open={dialogOpen}
+          onClose={() => setDialogOpen(false)}
+          title={title}
+          src={scan.src}
+          mimeType={scan.mimeType}
+          docKey={d.id}
+          viewerCopy={viewerCopy}
+          kind={kind}
+          lookFor={lookFor}
+          narrow={!wide}
+          singleKeys={singleKeysEnabled}
+          message={dialogOpen ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
+          foot={
+            current ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                {gapAmount ? (
+                  <p data-testid="doc-dialog-gap" className="text-sub text-ink">
+                    {tx('screen.gap.amount', { amount: gapAmount })}
+                  </p>
+                ) : null}
+                <GapActions gap={currentRow} decided={currentDecision} slot="dialog" features={features} screen={screen} />
+              </div>
+            ) : null
+          }
+        />
+      ) : null}
+      {!wide ? (
+        // On a phone the message stands directly above the dock (above the bottom bar when there is no dock).
+        <div className="sticky bottom-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px))] z-action-bar -mx-4 mt-4">
+          <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} />
+          {dock}
         </div>
       ) : null}
-      <p className="sr-only">{t.keysHint}</p>
+      <p role="status" data-testid="invoice-announcer" className="sr-only">
+        {said}
+      </p>
+      {stepping ? <p className="sr-only">{t.keysHint}</p> : null}
     </div>
   );
 }

@@ -88,7 +88,7 @@ export default async function InvoiceCockpitPage({
   const canRematch = finance;
 
   const features = restaurantId ? await enabledFeatures(restaurantId) : [];
-  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, scan, needsRes] = await Promise.all([
+  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, scan, needsRes, queueRes, historyRes] = await Promise.all([
     caller.receiving.getInvoice({ invoiceId }),
     // Wave-1 line badges — {} when the flag/role is off.
     overContractBadgesForInvoice(invoiceId),
@@ -105,12 +105,17 @@ export default async function InvoiceCockpitPage({
       : Promise.resolve(null),
     // #222: a held invoice says why (S13 review reasons; link-only holds are G-08's). No ₪; finance roles only.
     finance ? settled(caller.invoices.needsLines()) : Promise.resolve(null),
+    // INV-01: the open gaps are the desk's own rows (the ₪0 twin is never one), asked only for a role that
+    // may read the queue: the receiver may read the invoice and is refused the queue (routers/approvals.ts).
+    finance ? settled(caller.approvals.myQueue({ scope: 'all', invoiceIds: [invoiceId], limit: 100 })) : Promise.resolve(null),
+    // INV-01: the invoice's story (INV-00's read: roles, never names).
+    finance ? settled(caller.invoices.history({ invoiceId })) : Promise.resolve(null),
   ]);
   const vatRow = valueOf(vatRes)?.rows[0] ?? null;
   const tv = vatRow ? await getT(vat) : null;
   const proposal = valueOf(proposalRes);
   // A failed read is "couldn't load" (neutral T4 + retry), never ₪0 / "nothing at risk" / "not held" (G-16).
-  const partialError = anyFailed(vatRes, proposalRes, needsRes);
+  const partialError = anyFailed(vatRes, proposalRes, needsRes, queueRes, historyRes);
   const held = valueOf(needsRes)?.rows.find((r) => r.id === invoiceId && r.reviewReasons.length > 0) ?? null;
 
   const from: CockpitFrom = FROM.includes(sp.from as CockpitFrom) ? (sp.from as CockpitFrom) : 'register';
@@ -123,19 +128,7 @@ export default async function InvoiceCockpitPage({
     back: t('cockpit.back'),
     fromLabel: t(`cockpit.from.${from}`),
     fromHref: FROM_HREF[from] + (from === 'register' && sp.view ? `?view=${encodeURIComponent(sp.view)}` : ''),
-    doc: t('cockpit.doc'),
-    lines: t('cockpit.lines'),
-    segLabel: t('cockpit.segLabel'),
     notCounted: t('cockpit.notCounted'),
-    viewer: {
-      title: t('correction.viewScan'),
-      zoomIn: t('cockpit.zoomIn'),
-      zoomOut: t('cockpit.zoomOut'),
-      rotate: t('cockpit.rotate'),
-      zoomTemplate: t('cockpit.zoom', { pct: '{pct}' }),
-      openOriginal: t('cockpit.openOriginal'),
-      noDoc: t('cockpit.noDoc'),
-    },
     col: {
       item: t('cockpit.item'),
       ordered: t('cockpit.ordered'),
@@ -150,8 +143,6 @@ export default async function InvoiceCockpitPage({
       receipt: t('cockpit.expectedSource.receipt'),
       invoice: t('cockpit.expectedSource.invoice'),
     },
-    decideTemplate: t('cockpit.decide', { count: '{count}', amount: '{amount}' }),
-    decideOneTemplate: t('cockpit.decideOne', { amount: '{amount}' }),
     noGaps: t('cockpit.noGaps'),
     headerFindings: t('cockpit.headerFindings'),
     review: t('cockpit.review'),
@@ -195,7 +186,9 @@ export default async function InvoiceCockpitPage({
           }
         />
       ) : null}
-      {pageQuestion ? (
+      <Cockpit
+        notes={
+          pageQuestion ? (
         // G-09: a page of this invoice waits for a person in the inbox — held until answered.
         <div
           role="note"
@@ -208,12 +201,18 @@ export default async function InvoiceCockpitPage({
             {t('pageQuestion.cta')}
           </LinkButton>
         </div>
-      ) : null}
-      <Cockpit
-        detail={JSON.parse(JSON.stringify(detail))}
+          ) : null
+        }
+        detail={detail}
+        queue={valueOf(queueRes) ?? null}
+        history={valueOf(historyRes) ?? null}
+        skuByLine={Object.fromEntries(invoice.lines.map((l) => [l.id, l.supplierSku ?? null]))}
+        features={features}
+        supplierName={supplier ?? ''}
+        invoiceNumber={detail.invoiceNumber ?? null}
+        fromParam={typeof sp.from === 'string' ? sp.from : null}
         title={[detail.invoiceNumber, supplier].filter(Boolean).join(' · ') || t('correction.title')}
         locale={locale}
-        from={from}
         view={sp.view ?? null}
         queueMonth={queueMonthOf(sp.month, detail.invoiceDate)}
         copy={copy}
