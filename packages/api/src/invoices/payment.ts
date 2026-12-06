@@ -45,6 +45,12 @@ export interface Payment {
    * copy held; a decision does not link an invoice).
    */
   onlyOpenGap: boolean;
+  /**
+   * The invoice whose total pays this one (G-09: "checked together" into it; the pay run's
+   * `included_in` hold carries it): an invoice id of the same restaurant, never a person. Null
+   * unless `reasons` is `['included_in']`.
+   */
+  includedIn: string | null;
 }
 
 /** The allocation number (מספר הקצאה) of one invoice. */
@@ -242,15 +248,20 @@ export function paymentOf(
   viewerRole: UserRole,
   missingAllocationVatIls: number | null,
 ): Payment {
-  if (state.state === 'paid') return { status: 'paid', reasons: [], onlyOpenGap: false };
+  if (state.state === 'paid') return { status: 'paid', reasons: [], onlyOpenGap: false, includedIn: null };
   // Being read: the pay run lists no invoice in OCR (`ocr_pending`), whatever its state says — a
   // page included in another invoice, or a receiving scan, being read again stays in its state.
-  if (state.state === 'in_ocr' || facts.invStatus === 'ocr_pending') return { status: 'reading', reasons: [], onlyOpenGap: false };
-  const reasons = holdReasonsOf(holdInputsOf(state, facts, viewerRole, missingAllocationVatIls)).map((h) => h.kind);
+  if (state.state === 'in_ocr' || facts.invStatus === 'ocr_pending') {
+    return { status: 'reading', reasons: [], onlyOpenGap: false, includedIn: null };
+  }
+  const holds = holdReasonsOf(holdInputsOf(state, facts, viewerRole, missingAllocationVatIls));
+  const reasons = holds.map((h) => h.kind);
+  const included = holds.find((h): h is Extract<HoldReason, { kind: 'included_in' }> => h.kind === 'included_in');
   return {
     status: reasons.length > 0 ? 'held' : 'payable',
     reasons,
     onlyOpenGap: reasons.length === 1 && reasons[0] === 'decision',
+    includedIn: included?.invoiceId ?? null,
   };
 }
 
@@ -258,8 +269,10 @@ export function paymentOf(
  * Each invoice whose VAT is at risk for a missing or malformed allocation number, by the pay
  * run's own call (`vatAtRisk(db, rid, 'all')`, as `payRun.list` makes it: it reads the 2,000
  * newest invoices, a known limit): the VAT at risk in integer agorot and when the number was
- * last asked of the supplier. The pay run holds an unpaid invoice for exactly these; a paid one
- * keeps its flag while its VAT stays at risk (the pay run never lists it).
+ * last asked of the supplier. The pay run holds an unpaid invoice for exactly these, but for a
+ * page counted inside a live carrier (G-09: `vatAtRisk()` still lists it; the pay run's only hold
+ * for it is `included_in`), which the callers drop with `paidWithOf`. A paid one keeps its flag
+ * while its VAT stays at risk (the pay run never lists it).
  */
 export async function allocationAtRisk(
   db: Database,

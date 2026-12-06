@@ -266,7 +266,8 @@ export interface DecisionRecord {
  * OPEN · an `included` invoice (G-09, #190: "checked together" into another invoice of its
  * document, whose ₪ is the carrier's) has no place yet: its row's `place` is null and it is in
  * no place's count or sum, as the register leaves it out of every tab and total. Which place it
- * takes is the lead's word (the handoff's correction, `docs/ux/inv/CHANGES.md`), not this code's.
+ * takes is the lead's word (the handoff's correction, CHANGES.md on the handoff branch
+ * `claude/admiring-faraday-3oxulo`, not written yet), not this code's.
  */
 export const PLACE_IDS = ['r-owner', 'r-manager', 'r-bookkeeper', 'wait', 'dup', 'alloc', 'ok', 'paid'] as const;
 export type PlaceId = (typeof PLACE_IDS)[number];

@@ -75,6 +75,14 @@ const EXPECTED_HOLDS: Record<string, string[]> = {
   // A carrier that is itself included elsewhere is an open question: a page hold, never "included
   // in"; with no run of its own it also waits for its link.
   brokenCarrier: ['page_question', 'pending_link', 'missing_allocation'],
+  // A carrier whose included page waits in the inbox is held through its document (openPageQuestionSql's
+  // group rule); the page itself is held for its carrier alone.
+  groupCarrier: ['page_question'],
+  groupPage: ['included_in'],
+  // A page whose carrier is gone (or whose carrier id is malformed) is no included page: an open
+  // question for the pay run, waiting for its link, and missing its number.
+  carrierGone: ['page_question', 'pending_link', 'missing_allocation'],
+  carrierMalformed: ['page_question', 'pending_link', 'missing_allocation'],
   // A page of it waits for a person in the inbox: the page hold, and its open gap's decision hold
   // is not shown beside it (the server refuses the decision until the page is answered).
   pageOpen: ['page_question'],
@@ -237,6 +245,16 @@ beforeAll(async () => {
   // An included page being read again (a scan attached to it): its state stays `included`, but
   // the pay run lists nothing in OCR.
   await addInvoice('includedReread', { status: 'ocr_pending', run: false, excl: above, ocrPayload: { raw: { paidWith: { invoiceId: carrier.invoiceId } } } });
+  // A document whose page waits in the inbox: its carrier (raw.carrierOf) and its included page.
+  const groupPage = await addInvoice('groupPage', { status: 'parsed', run: false });
+  const groupCarrier = await addInvoice('groupCarrier', { ocrPayload: { raw: { carrierOf: [groupPage.invoiceId] } } });
+  await ownerDb
+    .update(invoices)
+    .set({ ocrPayload: { raw: { paidWith: { invoiceId: groupCarrier.invoiceId } } } as never })
+    .where(eq(invoices.id, groupPage.invoiceId));
+  // A page whose carrier no longer exists, and one whose carrier id is not an id at all.
+  await addInvoice('carrierGone', { status: 'parsed', run: false, excl: above, ocrPayload: { raw: { paidWith: { invoiceId: '00000000-0000-4000-8000-000000000000' } } } });
+  await addInvoice('carrierMalformed', { status: 'parsed', run: false, excl: above, ocrPayload: { raw: { paidWith: { invoiceId: 'not-an-invoice' } } } });
   const paged = await addInvoice('pageOpen');
   const [channel] = await ownerDb
     .insert(ingestChannels)
@@ -258,6 +276,9 @@ beforeAll(async () => {
   await ownerDb
     .insert(ingestDocuments)
     .values({ restaurantId: A.restaurantId, messageId: message!.id, invoiceId: paged.invoiceId, status: 'registered', error: 'page_other_invoice' });
+  await ownerDb
+    .insert(ingestDocuments)
+    .values({ restaurantId: A.restaurantId, messageId: message!.id, invoiceId: inv.groupPage!, status: 'registered', error: 'page_other_invoice' });
   // …with an open gap of the manager's.
   pageGap = await addGap(ownerDb, A, paged.matchRunId!, { deltaAmount: '45.00' });
 
@@ -316,6 +337,11 @@ describe('the fixture, as the pay run reads it', () => {
       // Its carrier exists, so the canonical state says included; the pay run reads the chain as open.
       brokenCarrier: 'included',
       includedReread: 'included',
+      groupCarrier: 'clean',
+      groupPage: 'included',
+      // No such carrier: not included (the state's rule), so it waits for its link.
+      carrierGone: 'awaiting_link',
+      carrierMalformed: 'awaiting_link',
       pageOpen: 'flagged_open',
     });
   });
@@ -333,10 +359,13 @@ describe('invoices.detail.payment = the pay run (parity, every unpaid invoice th
         const name = nameOf(p.invoiceId);
         const d = await c.invoices.detail({ invoiceId: p.invoiceId });
         const kinds = kindsOf(p.holds);
+        const included = p.holds.find((h): h is Extract<HoldReason, { kind: 'included_in' }> => h.kind === 'included_in');
         expect(d.payment, name).toEqual({
           status: kinds.length > 0 ? 'held' : 'payable',
           reasons: kinds,
           onlyOpenGap: kinds.length === 1 && kinds[0] === 'decision',
+          // The carrier the pay run names for an included page (an invoice id of this restaurant).
+          includedIn: included?.invoiceId ?? null,
         });
         const payBy = p.dueSource === 'unknown' ? null : { date: p.dueDate, source: p.dueSource };
         expect(d.payBy, name).toEqual(payBy);
@@ -413,11 +442,11 @@ describe('payment outside the pay run', () => {
     expect(listed.has(inv.paid!)).toBe(false);
     expect(listed.has(inv.ocr!)).toBe(false);
     expect(listed.has(inv.includedReread!)).toBe(false);
-    expect((await c.invoices.detail({ invoiceId: inv.paid! })).payment).toEqual({ status: 'paid', reasons: [], onlyOpenGap: false });
-    expect((await c.invoices.detail({ invoiceId: inv.ocr! })).payment).toEqual({ status: 'reading', reasons: [], onlyOpenGap: false });
+    expect((await c.invoices.detail({ invoiceId: inv.paid! })).payment).toEqual({ status: 'paid', reasons: [], onlyOpenGap: false, includedIn: null });
+    expect((await c.invoices.detail({ invoiceId: inv.ocr! })).payment).toEqual({ status: 'reading', reasons: [], onlyOpenGap: false, includedIn: null });
     // Read again while included in another invoice: being read, whatever its state says.
     const reread = await c.invoices.detail({ invoiceId: inv.includedReread! });
-    expect([reread.state, reread.payment]).toEqual(['included', { status: 'reading', reasons: [], onlyOpenGap: false }]);
+    expect([reread.state, reread.payment]).toEqual(['included', { status: 'reading', reasons: [], onlyOpenGap: false, includedIn: null }]);
     expect(reread.allocation?.missing).toBe(false);
   });
 
@@ -488,7 +517,7 @@ describe('invoices.detail.allocation', () => {
   it('exactly at the threshold: neither required nor missing (the rule is "above")', async () => {
     const d = await callerOn(appDb, A, 'owner').invoices.detail({ invoiceId: inv.atThreshold! });
     expect(d.allocation).toEqual({ required: false, number: null, valid: false, missing: false, vatAtRiskAgorot: null, requestedAt: null });
-    expect(d.payment).toEqual({ status: 'payable', reasons: [], onlyOpenGap: false });
+    expect(d.payment).toEqual({ status: 'payable', reasons: [], onlyOpenGap: false, includedIn: null });
   });
 
   it('a credit invoice is never missing a number; one under the threshold is not required to carry one', async () => {
@@ -587,6 +616,12 @@ describe('G-09 · a page included in another invoice, on the list (its place is 
       // Shown in the month, with no place (the lead decides it: CHANGES.md), never summed.
       expect([included.state, included.tab, included.place], role).toEqual(['included', 'included', null]);
       expect([broken.state, broken.place], role).toEqual(['included', null]);
+      // A page whose carrier is gone is no included page: it waits for its link and is counted.
+      expect([rows.get(inv.carrierGone!)!.state, rows.get(inv.carrierGone!)!.place, rows.get(inv.carrierGone!)!.allocationMissing], role).toEqual([
+        'awaiting_link',
+        'wait',
+        true,
+      ]);
       // Every other row has a place; the places partition them, and only them.
       const placed = list.rows.filter((r) => r.state !== 'included');
       expect(placed.every((r) => r.place !== null), role).toBe(true);
