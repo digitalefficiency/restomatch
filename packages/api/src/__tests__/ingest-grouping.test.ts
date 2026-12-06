@@ -3315,6 +3315,9 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
     expect((await docOf(p3)).error).toBe(flag3);
     for (const id of [p1, p2]) expect((await rawOf(id)).paidWith).toBeUndefined();
     expect((await rawOf(p3)).carrierOf).toBeUndefined();
+    // round 19 (D): the pages the undo re-opens wait for their questions — no re-match stamp left on them
+    expect((await rawOf(p3)).groupRematchPending).toBeUndefined();
+    expect((await rawOf(p2)).groupRematchPending).toBeUndefined();
   });
 
   it('round 18 F4: a charge line INSIDE the subtotal never explains a misread total — refused carrier_totals_unreconciled', async () => {
@@ -3356,6 +3359,28 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
       await expect(answer(p3, p3), label).rejects.toMatchObject({ message: 'group_lines_short' });
       const paid = (await rawOf(p2)).paidWith as { invoiceId?: string } | undefined;
       expect(paid?.invoiceId === p3, label).toBe(false);
+    }
+  });
+
+  it('round 19 C: answers and undos racing on pages of ONE document never deadlock (one lock order: the restaurant\'s, then the document row)', async () => {
+    const undoOf = async (page: string) => owner().ingest.resolvePageFlag({ documentId: (await docOf(page)).id, action: 'undo_checked_together' });
+    const failures = (rs: PromiseSettledResult<unknown>[]) =>
+      rs
+        .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+        .map((r) => ({ code: (r.reason as { code?: string }).code, message: String((r.reason as Error).message) }))
+        .filter((e) => e.code === 'INTERNAL_SERVER_ERROR' || /deadlock|40P01/i.test(e.message));
+    for (let k = 0; k < 4; k++) {
+      const { p2, p3 } = await threePages(`r19c-${k}`, `A-19${k}0`, 4000 + k * 240);
+      // the carrier page closes p2's question (its document row) while p2's own answer holds it
+      const docs = await Promise.all([docOf(p2), docOf(p3)]);
+      const answered = await Promise.allSettled([
+        owner().ingest.resolvePageFlag({ documentId: docs[1].id, action: 'checked_together', payableInvoiceId: p3 }),
+        owner().ingest.resolvePageFlag({ documentId: docs[0].id, action: 'checked_together', payableInvoiceId: p2, acceptShortTotal: true }),
+      ]);
+      expect(failures(answered), `answers ${k}`).toEqual([]);
+      // the undo re-opens p2's question while an undo from p2's own page holds its row
+      const undone = await Promise.allSettled([undoOf(p3), undoOf(p2)]);
+      expect(failures(undone), `undos ${k}`).toEqual([]);
     }
   });
 });

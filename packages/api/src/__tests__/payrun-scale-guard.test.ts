@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { createDb, eq, invoices, restaurants, sql, suppliers, testDbUrl, type Database } from '@restomatch/db';
+import { createDb, eq, ingestChannels, ingestDocuments, ingestMessages, inArray, invoices, restaurants, sql, suppliers, testDbUrl, type Database } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext } from '../context';
 
@@ -10,8 +10,14 @@ import type { AppContext } from '../context';
  * tenant's whole unpaid history: no per-row subquery may scan every invoice of the tenant.
  * The G-09 group columns (open page question, carrier still payable) once compared jsonb
  * text against every row — 57 ms per unpaid invoice on a 21k tenant, past the statement
- * timeout. Captures the real statements on a 5k-invoice tenant and EXPLAIN ANALYZEs each: a
- * Seq Scan of `invoices` may run once (an outer scan, a hashed SubPlan), never once per row.
+ * timeout. Captures the real statements on a 5k-invoice tenant and EXPLAIN ANALYZEs each.
+ *
+ * Round 19 (D): realistic data — one ingest_documents row per invoice (every WhatsApp / e-mail
+ * invoice has one), ~20 open page_not_merged questions and a 20k-invoice filler tenant — no
+ * parallel workers (a parallel outer scan reports loops = workers), and ANY scan node of
+ * `invoices` or `ingest_documents` (seq, index, index-only, bitmap) that repeats per row while
+ * examining more than ~50 rows a loop fails: the page-one question once re-scanned the
+ * tenant's document rows per invoice (O(N²): ~120 s on a 20k tenant).
  */
 const URL = testDbUrl();
 const ownerDb = createDb(URL);
@@ -22,7 +28,25 @@ const probeDb = drizzle(client, {
 }) as unknown as Database;
 
 let rid = '';
+let filler = '';
 const N = 5_000;
+const FILLER = 20_000;
+
+/** One ingest_documents row per invoice of `restaurantId` (a channel + one message carry them). */
+async function documentsFor(restaurantId: string) {
+  const [ch] = await ownerDb
+    .insert(ingestChannels)
+    .values({ restaurantId, kind: 'whatsapp', tokenHash: `scale-${restaurantId}`, tokenHint: 'wa' })
+    .returning({ id: ingestChannels.id });
+  const [m] = await ownerDb
+    .insert(ingestMessages)
+    .values({ restaurantId, channelId: ch!.id, kind: 'whatsapp', provider: 'stub', providerMessageId: `scale-${restaurantId}`, sender: '9725', senderAllowed: true, status: 'accepted' })
+    .returning({ id: ingestMessages.id });
+  await ownerDb.execute(sql`
+    insert into ingest_documents (restaurant_id, message_id, status, invoice_id, storage_path, mime_type)
+    select restaurant_id, ${m!.id}::uuid, 'registered', id, restaurant_id || '/doc-' || id || '.jpg', 'image/jpeg'
+      from invoices where restaurant_id = ${restaurantId}::uuid`);
+}
 
 beforeAll(async () => {
   const [r] = await ownerDb
@@ -47,13 +71,36 @@ beforeAll(async () => {
             from picked p where i.id = p.member returning p.carrier, i.id)
     update invoices c set ocr_payload = jsonb_set(c.ocr_payload, '{raw,carrierOf}', jsonb_build_array(m.id::text), true)
       from m where c.id = m.carrier`);
+  // a filler tenant: the per-row scans this guards against grow with the TABLE, not the tenant
+  const [f] = await ownerDb.insert(restaurants).values({ name: 'G-09 pay-run scale filler' }).returning({ id: restaurants.id });
+  filler = f!.id;
+  await ownerDb.execute(sql`
+    insert into invoices (restaurant_id, source, status, invoice_number, invoice_date, raw_image_url, total_excl_vat, vat_amount, total_incl_vat, ocr_payload)
+    select ${filler}::uuid, 'whatsapp', 'matched', 'F-' || g, now() - (g % 300) * interval '1 day', ${filler} || '/fill-' || g || '.jpg', 100, 18, 118,
+           jsonb_build_object('provider', 'stub', 'raw', '{}'::jsonb)
+      from generate_series(1, ${FILLER}) g`);
+  await documentsFor(rid);
+  await documentsFor(filler);
+  // ~20 open page_not_merged questions naming the invoice before them as page 1
+  await ownerDb.execute(sql`
+    with p as (select id, lag(id) over (order by created_at, id) as head, row_number() over (order by created_at, id) as n
+                 from invoices where restaurant_id = ${rid}::uuid and status = 'parsed'),
+    picked as (select * from p where n % 80 = 7 and head is not null limit 20),
+    u as (update invoices i set ocr_payload = jsonb_set(i.ocr_payload, '{raw,pageOf}', jsonb_build_object('invoiceId', picked.head::text, 'invoiceIds', jsonb_build_array(picked.head::text)), true)
+            from picked where i.id = picked.id returning i.id)
+    update ingest_documents d set error = 'page_not_merged' from u where d.invoice_id = u.id`);
   await ownerDb.execute(sql`analyze invoices`);
-}, 120_000);
+  await ownerDb.execute(sql`analyze ingest_documents`);
+}, 180_000);
 
 afterAll(async () => {
-  if (rid) {
-    await ownerDb.delete(invoices).where(eq(invoices.restaurantId, rid));
-    await ownerDb.delete(restaurants).where(eq(restaurants.id, rid));
+  const ids = [rid, filler].filter(Boolean);
+  if (ids.length > 0) {
+    await ownerDb.delete(ingestDocuments).where(inArray(ingestDocuments.restaurantId, ids));
+    await ownerDb.delete(ingestMessages).where(inArray(ingestMessages.restaurantId, ids));
+    await ownerDb.delete(ingestChannels).where(inArray(ingestChannels.restaurantId, ids));
+    await ownerDb.delete(invoices).where(inArray(invoices.restaurantId, ids));
+    await ownerDb.delete(restaurants).where(inArray(restaurants.id, ids));
   }
   await client.end();
 });
@@ -63,23 +110,31 @@ interface PlanNode {
   'Relation Name'?: string;
   Alias?: string;
   'Actual Loops'?: number;
+  'Actual Rows'?: number;
+  'Rows Removed by Filter'?: number;
+  'Rows Removed by Index Recheck'?: number;
   Plans?: PlanNode[];
 }
 
+const SCANS = new Set(['Seq Scan', 'Index Scan', 'Index Only Scan', 'Bitmap Heap Scan']);
+const GUARDED = new Set(['invoices', 'ingest_documents']);
+
 /**
- * Seq Scans of `invoices` run more than once (a per-row tenant scan). A hashed SubPlan scans
- * once (loops = 1) and probes a hash — fine; a correlated one re-scans per outer row.
+ * Scans of `invoices` / `ingest_documents` repeated per row (loops > 1) that examine more than
+ * ~50 rows a loop (EXPLAIN's per-loop averages: rows returned + rows removed). A primary-key
+ * probe examines one; a hashed SubPlan scans once (loops = 1); a correlated scan does neither.
  */
 function repeatedScans(node: PlanNode, out: string[] = []): string[] {
-  if (node['Node Type'] === 'Seq Scan' && node['Relation Name'] === 'invoices' && (node['Actual Loops'] ?? 1) > 1) {
-    out.push(`${node.Alias ?? 'invoices'} ×${node['Actual Loops']}`);
+  const perLoop = (node['Actual Rows'] ?? 0) + (node['Rows Removed by Filter'] ?? 0) + (node['Rows Removed by Index Recheck'] ?? 0);
+  if (SCANS.has(node['Node Type']) && GUARDED.has(node['Relation Name'] ?? '') && (node['Actual Loops'] ?? 1) > 1 && perLoop > 50) {
+    out.push(`${node['Node Type']} ${node.Alias ?? node['Relation Name']} ×${node['Actual Loops']} (${Math.round(perLoop)} rows/loop)`);
   }
   for (const p of node.Plans ?? []) repeatedScans(p, out);
   return out;
 }
 
 describe('G-09 · the pay-run reads never scan the tenant per unpaid invoice', () => {
-  it(`payRun.list, payRun.month and nav.badges on a ${N}-invoice tenant: no Seq Scan of invoices repeated per row`, async () => {
+  it(`payRun.list, payRun.month and nav.badges on a ${N}-invoice tenant: no scan of invoices / ingest_documents repeated per row`, async () => {
     const caller = appRouter.createCaller({ db: probeDb, session: { userId: null, restaurantId: rid, role: 'owner' } } as unknown as AppContext);
     captured.length = 0;
     const list = await caller.payRun.list();
@@ -89,6 +144,7 @@ describe('G-09 · the pay-run reads never scan the tenant per unpaid invoice', (
     const selects = captured.filter((c) => /^\s*(select|with)\b/i.test(c.query) && /\binvoices\b/i.test(c.query));
     expect(selects.length).toBeGreaterThan(0);
     const bad: string[] = [];
+    await client.unsafe('set max_parallel_workers_per_gather = 0');
     for (const c of selects) {
       const [row] = await client.unsafe(`explain (analyze, format json) ${c.query}`, c.params as never[]);
       const plan = ((row as Record<string, unknown>)['QUERY PLAN'] as Array<{ Plan: PlanNode }>)[0]!.Plan;
@@ -96,5 +152,5 @@ describe('G-09 · the pay-run reads never scan the tenant per unpaid invoice', (
       if (scans.length > 0) bad.push(`${scans.join(',')}: ${c.query.slice(0, 120)}`);
     }
     expect(bad).toEqual([]);
-  }, 120_000);
+  }, 300_000);
 });

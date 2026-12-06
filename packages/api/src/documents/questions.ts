@@ -27,16 +27,29 @@ export function openFlagSql(alias: string): SQL {
  * Shared by the approvals queue, the pay run and ingest.pageQuestionOf.
  */
 function ownQuestionSql(rid: string, invoiceId: SQL): SQL {
-  const one = sql.join(PAGE_ONE_FLAGS.map((f) => sql`${f}`), sql`, `);
   return sql`(
     EXISTS (SELECT 1 FROM ingest_documents q
              WHERE q.restaurant_id = ${rid} AND q.invoice_id = ${invoiceId}
                AND ${openFlagSql('q')})
-    OR EXISTS (
-      SELECT 1 FROM ingest_documents q
+    OR (${invoiceId})::text IN (${openPageOneHeadsSql(rid)}))`;
+}
+
+/**
+ * Round 19 (A): every invoice an OPEN page-one question names as its page 1 (raw.pageOf: its
+ * head, or among its heads) — UNCORRELATED, so the planner hashes it once per statement and
+ * probes it per row. Written per row (a join on the open flags filtered by each invoice's
+ * id) it scanned the tenant's document rows once per invoice: O(N²) on a pay-run desk.
+ */
+function openPageOneHeadsSql(rid: string): SQL {
+  const one = sql.join(PAGE_ONE_FLAGS.map((f) => sql`${f}`), sql`, `);
+  return sql`SELECT h.id FROM ingest_documents q
         JOIN invoices qi ON qi.id = q.invoice_id AND qi.restaurant_id = q.restaurant_id
-       WHERE q.restaurant_id = ${rid} AND ${openFlagSql('q')} AND q.error IN (${one})
-         AND ${pageOfIncludesSql('qi', invoiceId)}))`;
+        CROSS JOIN LATERAL (
+          SELECT qi.ocr_payload -> 'raw' -> 'pageOf' ->> 'invoiceId' AS id
+          UNION
+          SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(qi.ocr_payload -> 'raw' -> 'pageOf' -> 'invoiceIds') = 'array'
+                                                THEN qi.ocr_payload -> 'raw' -> 'pageOf' -> 'invoiceIds' ELSE '[]'::jsonb END)) h
+       WHERE q.restaurant_id = ${rid} AND q.error IN (${one}) AND ${openFlagSql('q')} AND h.id IS NOT NULL`;
 }
 
 /**
@@ -52,16 +65,18 @@ function ownQuestionSql(rid: string, invoiceId: SQL): SQL {
  * history ran into the statement timeout).
  */
 export function openPageQuestionSql(rid: string, invoiceId: SQL): SQL {
+  // Round 19 (A): the group's ids come from a LATERAL list (the carrier, then its recorded
+  // pages), each joined by primary key — an OR inside the join condition kept the planner from
+  // probing, and it evaluated the question for every invoice of the tenant.
   return sql`(
     ${ownQuestionSql(rid, invoiceId)}
     OR EXISTS (
       SELECT 1 FROM invoices me
         JOIN invoices c ON c.restaurant_id = me.restaurant_id
                        AND c.id = coalesce(${uuidOrNullSql(sql`me.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId'`)}, me.id)
-        JOIN invoices gm ON gm.restaurant_id = c.restaurant_id
-                        AND (gm.id = c.id
-                             OR (gm.id = ANY(${uuidArraySql(sql`c.ocr_payload -> 'raw' -> 'carrierOf'`)})
-                                 AND gm.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text))
+        CROSS JOIN LATERAL (SELECT c.id AS id UNION SELECT unnest(${uuidArraySql(sql`c.ocr_payload -> 'raw' -> 'carrierOf'`)})) g
+        JOIN invoices gm ON gm.restaurant_id = c.restaurant_id AND gm.id = g.id
+                        AND (gm.id = c.id OR gm.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text)
        WHERE me.restaurant_id = ${rid} AND me.id = ${invoiceId}
          AND (me.ocr_payload -> 'raw' ? 'paidWith' OR jsonb_typeof(me.ocr_payload -> 'raw' -> 'carrierOf') = 'array')
          AND gm.id <> me.id
