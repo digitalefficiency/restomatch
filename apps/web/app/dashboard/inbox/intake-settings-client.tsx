@@ -61,7 +61,7 @@ function ChannelsCard({ canManage, channels, kinds }: Props) {
 
   return (
     <Card padding="md" elevated data-testid="ingest-channels">
-      <h2 className="text-base font-bold text-ink">{t('channels.title')}</h2>
+      <h2 className="text-base font-semibold text-ink">{t('channels.title')}</h2>
       <p className="mt-1 text-sm text-muted">{t('channels.subtitle')}</p>
       <ul className="mt-4 space-y-4">
         {kinds.map((kind) => {
@@ -237,7 +237,7 @@ function SendersCard({ canManage, senders, suppliers, kinds }: Props) {
 
   return (
     <Card padding="md" elevated data-testid="ingest-senders">
-      <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
         <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
         {t('senders.title')}
       </h2>

@@ -126,7 +126,7 @@ export function LinkQueue({ initial }: { initial: Queue }) {
     <section aria-labelledby="link-queue-title" className="space-y-3">
       {/* T2: money waiting to be checked — one badge with ₪, the action is on the focused row. */}
       <div className="flex flex-wrap items-center gap-3">
-        <h2 id="link-queue-title" className="text-lg font-semibold text-ink">
+        <h2 id="link-queue-title" className="text-base font-semibold text-ink">
           {t('linkQueue.title')}
         </h2>
         <Badge tone="warning-solid">
@@ -235,7 +235,7 @@ function Detail({
     <Card className="space-y-4 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-lg font-semibold text-ink" lang="he">
+          <div className="text-base font-semibold text-ink" lang="he">
             {row.nameRaw || row.supplierSku}
           </div>
           <div className="mt-1 flex flex-wrap gap-2">

@@ -104,7 +104,7 @@ export function CaptureClient({ initialText }: { initialText: string }) {
           <div className="flex flex-col items-start gap-4" data-testid="capture-confirmed">
             <div className="flex items-start gap-3">
               <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-primary" aria-hidden="true" />
-              <p className="text-lg font-bold text-ink">{confirmed ? t('orderCapture.confirmed') : t('orderCapture.statusSent')}</p>
+              <p className="text-base font-semibold text-ink">{confirmed ? t('orderCapture.confirmed') : t('orderCapture.statusSent')}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <LinkButton href={`/dashboard/orders/${draft.poId}`} variant="secondary">
@@ -117,7 +117,7 @@ export function CaptureClient({ initialText }: { initialText: string }) {
           </div>
         ) : (
           <>
-            <h2 className="text-xl font-bold text-ink">
+            <h2 className="text-xl font-semibold text-ink">
               {t('orderCapture.draftTitle', { supplier: '' })}
               <span {...originalProps(supplier)}>{supplier}</span>
             </h2>
@@ -164,7 +164,7 @@ export function CaptureClient({ initialText }: { initialText: string }) {
             <div className="mt-6 flex flex-col gap-2 sm:flex-row">
               <Button
                 size="md"
-                className="min-h-14 flex-1 text-lg"
+                className="min-h-14 flex-1 text-base"
                 onClick={confirm}
                 loading={place.isPending}
                 disabled={!data || place.isPending}
@@ -186,7 +186,7 @@ export function CaptureClient({ initialText }: { initialText: string }) {
   if (candidates) {
     return (
       <Card padding="lg" data-testid="capture-pick-supplier">
-        <h2 className="text-lg font-bold text-ink">{t('orderCapture.pickSupplier')}</h2>
+        <h2 className="text-base font-semibold text-ink">{t('orderCapture.pickSupplier')}</h2>
         <p className="mt-1 text-sm text-muted">{t('orderCapture.pickSupplierHint')}</p>
         {candidates.length === 0 ? (
           <div className="mt-4 flex flex-col items-start gap-3">
@@ -281,7 +281,7 @@ export function CaptureClient({ initialText }: { initialText: string }) {
         </Field>
         {errorBox}
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-          <Button type="submit" className="min-h-14 flex-1 text-lg" loading={capture.isPending} disabled={!text.trim() || capture.isPending} data-testid="capture-submit">
+          <Button type="submit" className="min-h-14 flex-1 text-base" loading={capture.isPending} disabled={!text.trim() || capture.isPending} data-testid="capture-submit">
             <MessageCircle className="h-5 w-5" aria-hidden="true" />
             {capture.isPending ? t('orderCapture.parsing') : t('orderCapture.parse')}
           </Button>

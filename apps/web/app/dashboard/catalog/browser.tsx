@@ -771,7 +771,7 @@ function MobileCards({
                       <p className="text-xs text-muted">{displayName(it.supplierName, it.supplierNameEn, locale).primary}</p>
                     ) : null}
                   </div>
-                  <p className="shrink-0 text-base font-bold tabular-nums text-ink">{money(it.listPrice)}</p>
+                  <p className="shrink-0 text-base font-semibold tabular-nums text-ink">{money(it.listPrice)}</p>
                 </div>
                 <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
                   <dt className="text-subtle">{t('card.product')}</dt>

@@ -185,7 +185,7 @@ export async function LeakExplorer({ view }: { view: ViewState }) {
                                 label={`${name} ${amount}`}
                                 className={cn(
                                   'inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-semibold ring-1 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:px-2.5',
-                                  d.deltaAgorot > 0 ? 'bg-danger/10 text-danger ring-danger/30' : 'bg-primary/10 text-primary ring-primary/30',
+                                  d.deltaAgorot > 0 ? 'bg-surface-2 text-ink ring-line' : 'bg-primary/10 text-primary ring-primary/30',
                                 )}
                               >
                                 <bdi className="tabular-nums">{amount}</bdi> {name}
@@ -304,7 +304,7 @@ function Tile({
         <p className="text-sm font-semibold text-subtle">{label}</p>
       </div>
       <p
-        className={cn('mt-1.5 font-bold tabular-nums text-ink', calm ? 'text-base' : hero ? 'text-3xl font-extrabold' : 'text-2xl')}
+        className={cn('mt-1.5 font-semibold tabular-nums text-ink', calm ? 'text-base' : hero ? 'text-[28px] font-semibold' : 'text-2xl')}
         title={title}
         data-testid={testId}
         data-amount={amount}

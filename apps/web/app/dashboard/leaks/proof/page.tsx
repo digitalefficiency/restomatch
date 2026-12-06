@@ -106,8 +106,8 @@ export default async function LeakProofPage({
         <div className="flex items-start gap-3">
           <Sigma className="mt-1 h-5 w-5 shrink-0 text-danger" aria-hidden="true" />
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-ink">{t('numberTitle')}</h2>
-            <p className="mt-1 text-4xl font-extrabold tabular-nums text-ink" data-testid="proof-leak">
+            <h2 className="text-sm font-semibold text-ink">{t('numberTitle')}</h2>
+            <p className="mt-1 text-4xl font-semibold tabular-nums text-ink" data-testid="proof-leak">
               {exact(hero.leakIls)}
             </p>
             <p className="mt-2 text-sm text-ink">
@@ -123,7 +123,7 @@ export default async function LeakProofPage({
         <div className="mt-5 flex items-start gap-3 border-t border-line pt-4">
           <Scale className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-ink">{t('pctTitle')}</h2>
+            <h2 className="text-sm font-semibold text-ink">{t('pctTitle')}</h2>
             <p className="mt-1 text-sm text-ink" data-testid="proof-pct">
               {hero.leakPct != null && hero.spendIls > 0
                 ? t('pct', { pct: formatPercent(hero.leakPct, locale, 2), amount: exact(hero.leakIls), spend: exact(hero.spendIls) })
@@ -138,7 +138,7 @@ export default async function LeakProofPage({
         <div className="flex items-start gap-3">
           <Hourglass className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-ink">{t('pendingTitle')}</h2>
+            <h2 className="text-sm font-semibold text-ink">{t('pendingTitle')}</h2>
             <p className="mt-1 text-sm text-muted">
               {hero.pendingLinkCount > 0
                 ? t('pending', { count: num(hero.pendingLinkCount), amount: exact(hero.pendingLinkIls) })
@@ -173,7 +173,7 @@ export default async function LeakProofPage({
                 <Card padding="none" className="overflow-hidden" data-testid="proof-catch">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-bold text-muted">
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-muted">
                         {i + 1}
                       </span>
                       <div className="min-w-0">
@@ -187,7 +187,7 @@ export default async function LeakProofPage({
                       </div>
                     </div>
                     <div className="text-end">
-                      <p className="text-lg font-bold tabular-nums text-ink" data-testid="proof-catch-amount">
+                      <p className="text-xl font-semibold tabular-nums text-ink" data-testid="proof-catch-amount">
                         {exact(c.leakIls)}
                       </p>
                       {c.capped ? <p className="text-xs text-muted">{t('capped')}</p> : null}
@@ -253,14 +253,14 @@ export default async function LeakProofPage({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
         {SHOW_CAUGHT_BEFORE_PAYMENT ? (
           <Card padding="lg" data-testid="proof-caught">
-            <h2 className="text-sm font-bold text-ink">{t('caughtTitle')}</h2>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-gold">{exact(hero.caughtBeforePaymentIls)}</p>
+            <h2 className="text-sm font-semibold text-ink">{t('caughtTitle')}</h2>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-gold">{exact(hero.caughtBeforePaymentIls)}</p>
             <p className="mt-1 text-xs text-muted">{t('caught', { amount: exact(hero.caughtBeforePaymentIls) })}</p>
           </Card>
         ) : null}
         <Card padding="lg" data-testid="proof-recovered">
-          <h2 className="text-sm font-bold text-ink">{t('recoveredTitle')}</h2>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-primary">{exact(hero.recoveredIls)}</p>
+          <h2 className="text-sm font-semibold text-ink">{t('recoveredTitle')}</h2>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-primary">{exact(hero.recoveredIls)}</p>
           <p className="mt-1 text-xs text-muted">{t('recovered', { amount: exact(hero.recoveredIls) })}</p>
           {resolvedIls > 0 ? (
             <p className="mt-1 text-xs text-muted" data-testid="proof-resolved-note">
@@ -274,7 +274,7 @@ export default async function LeakProofPage({
         <div className="flex items-start gap-3">
           <ListChecks className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-ink">{t('rulesTitle')}</h2>
+            <h2 className="text-sm font-semibold text-ink">{t('rulesTitle')}</h2>
             <p className="mt-1 text-sm text-muted">{t('rules')}</p>
           </div>
         </div>

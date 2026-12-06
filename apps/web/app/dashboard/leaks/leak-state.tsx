@@ -29,7 +29,7 @@ export function LeakStateNote({
         data-testid="leak-state"
         data-state="noData"
       >
-        <p className="text-base font-bold text-ink">{labels.title}</p>
+        <p className="text-base font-semibold text-ink">{labels.title}</p>
         <p className="mx-auto mt-1 max-w-md text-sm text-muted">{labels.hint}</p>
         {cta ? (
           <Link
@@ -52,7 +52,7 @@ export function LeakStateNote({
     >
       <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
       <div>
-        <p className="font-bold text-ink">{labels.title}</p>
+        <p className="font-semibold text-ink">{labels.title}</p>
         <p className="mt-0.5 text-sm text-muted">{labels.hint}</p>
       </div>
     </div>

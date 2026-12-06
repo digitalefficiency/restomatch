@@ -28,7 +28,7 @@ export default function PayRunError({
       <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-danger/12 text-danger">
         <AlertTriangle className="h-6 w-6" aria-hidden="true" />
       </span>
-      <h1 className="text-lg font-bold text-ink">{t('errorPage.title')}</h1>
+      <h1 className="text-base font-semibold text-ink">{t('errorPage.title')}</h1>
       <p className="text-sm text-muted">{t('errorPage.body')}</p>
       {error.digest ? <bdi className="text-xs tabular-nums text-subtle">{error.digest}</bdi> : null}
       <div className="flex flex-wrap justify-center gap-2">

@@ -57,7 +57,7 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
           </div>
           <div className="shrink-0 text-end">
             <p className="text-xs text-subtle">{t('over.total')}</p>
-            <p className="text-2xl font-bold">{total}</p>
+            <p className="text-2xl font-semibold">{total}</p>
           </div>
         </div>
         <ul className="mt-3 space-y-1.5 text-sm" data-record="">
@@ -106,7 +106,7 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
         action={
           <div className="text-end">
             <p className="text-xs text-subtle">{t('over.total')}</p>
-            <p className="text-2xl font-bold">{total}</p>
+            <p className="text-2xl font-semibold">{total}</p>
             <p className="text-xs text-subtle">
               {t('over.lines', { count: formatNumber(data.lineCount ?? lines.length, locale) })}
             </p>

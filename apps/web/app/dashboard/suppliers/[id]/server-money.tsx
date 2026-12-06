@@ -10,7 +10,7 @@ import { splitGlyph } from '@/lib/components/money/format';
  * a hydration mismatch (React then client-rendered the shell and the Bell's
  * useId diverged). Same look as <Money>: <bdi class="num">, tabular figures,
  * never mono. null → "unavailable", never ₪0. Classes join with the Tailwind-aware
- * cnMerge (as <Money> does), so a call site's `text-3xl` wins over a metric size.
+ * cnMerge (as <Money> does), so a call site's `text-[28px]` wins over a metric size.
  * `hero` draws the ₪ glyph like <Money context="hero">.
  */
 export function ServerMoney({

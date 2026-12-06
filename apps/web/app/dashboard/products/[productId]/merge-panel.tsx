@@ -35,7 +35,7 @@ export function MergePanel({ productId }: { productId: string }) {
   return (
     <Card className="mt-8 space-y-4 p-4">
       <div>
-        <h2 className="text-lg font-semibold text-ink">{t('merge.title')}</h2>
+        <h2 className="text-base font-semibold text-ink">{t('merge.title')}</h2>
         <p className="text-sm text-muted">{t('merge.intro')}</p>
       </div>
       <div className="space-y-2">
