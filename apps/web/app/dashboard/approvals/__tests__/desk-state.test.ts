@@ -642,12 +642,21 @@ describe('failureOutcome: today’s order of the checks (list.tsx:279-309)', () 
     expect(manager.kind).toBe('elsewhere');
     expect(manager).toMatchObject({ result: 'הועבר לבעלים' });
   });
-  it('decided elsewhere: the who / time / status sentence and the row result', () => {
+  it('decided elsewhere: the role that decided, never a name (INV-04 slice 9, decision 4); the time, the status, the row result', () => {
+    // The server may send the decider's name: it is never printed, the role is ("ע״י הניהול", INV-00's words).
     const out = failureOutcome(conflict(decided({ name: 'דנה' })), A, 'owner', he, 'he');
-    expect(out).toEqual({ kind: 'elsewhere', text: 'כבר הוחלט ע״י דנה ·  · נוסף לבקשת הזיכוי', result: 'נוסף לבקשת הזיכוי' });
+    expect(out).toEqual({ kind: 'elsewhere', text: 'כבר הוחלט ע״י הניהול ·  · נוסף לבקשת הזיכוי', result: 'נוסף לבקשת הזיכוי' });
     const byRole = failureOutcome(conflict(decided({})), A, 'owner', he, 'he');
     expect(byRole).toMatchObject({ kind: 'elsewhere' });
-    expect(byRole.kind === 'elsewhere' && byRole.text.startsWith('כבר הוחלט ע״י מנהל')).toBe(true);
+    expect(byRole.kind === 'elsewhere' && byRole.text.startsWith('כבר הוחלט ע״י הניהול')).toBe(true);
+    const owner = failureOutcome(conflict(decided({ role: 'owner' })), A, 'manager', he, 'he');
+    expect(owner.kind === 'elsewhere' && owner.text.startsWith('כבר הוחלט ע״י הבעלים')).toBe(true);
+    // No role recorded: no one is named at all, never "משתמש אחר".
+    const unknown = failureOutcome(conflict(decided({ role: null, name: 'דנה' })), A, 'owner', he, 'he');
+    expect(unknown).toMatchObject({ kind: 'elsewhere', text: 'כבר הוחלט ·  · נוסף לבקשת הזיכוי' });
+    for (const o of [out, byRole, owner, unknown]) {
+      expect(o.kind === 'elsewhere' && /דנה|משתמש אחר/.test(o.text)).toBe(false);
+    }
     const self = failureOutcome(conflict(decided({ self: true })), A, 'owner', he, 'he');
     expect(self.kind === 'elsewhere' && self.text.startsWith('כבר החלטת על הפער הזה')).toBe(true);
   });

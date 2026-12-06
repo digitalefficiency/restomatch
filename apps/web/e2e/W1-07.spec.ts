@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
 import { collectPageErrors, e2eSql } from './helpers';
+import { gapHe } from '../lib/i18n/messages/invoices/gap';
 
 /**
  * W1-07 · money-named approvals, on the seeded demo owner.
@@ -278,7 +279,8 @@ test.describe('phone 390×844', () => {
     }
     // The bar's claim (DS3-04).
     await page.getByTestId('decide-approve').click();
-    await expect(page.getByRole('status').filter({ hasText: 'כבר הוחלט ע״י מנהל' }).first()).toBeVisible();
+    // INV-04 slice 9 (decision 4): the role that decided, in INV-00's words ("ע״י הניהול"), never a name.
+    await expect(page.getByRole('status').filter({ hasText: `כבר הוחלט ע״י ${gapHe.role.manager.the}` }).first()).toBeVisible();
     expect(await dbStatus(fx.priceId)).toBe('rejected');
   });
 });
