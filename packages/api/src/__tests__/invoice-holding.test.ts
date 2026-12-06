@@ -709,9 +709,43 @@ describe('INV-00 · holding: with whom, since when, why (fixtures, RLS app role)
         const one = new Set([inv.capped!]);
         expect((await c.approvals.queueSummary({ invoiceIds: [inv.capped!] })).invoices, role).toEqual({ count: 1, totalInclVatAgorot: totalOf(one) });
         expect((await c.approvals.queueSummary({ invoiceIds: [B.invoiceId] })).invoices, role).toEqual({ count: 0, totalInclVatAgorot: 0 });
+        // A severity filter and a type filter narrow it too: only the invoices with such an open row
+        // of the desk's set (open or escalated, never the ₪0 twin).
+        const filters = [
+          { filter: { severities: ['block' as const] }, where: inArray(discrepancies.severity, ['block']) },
+          { filter: { types: ['DUPLICATE_INVOICE' as const] }, where: inArray(discrepancies.type, ['DUPLICATE_INVOICE']) },
+        ];
+        for (const { filter, where } of filters) {
+          const rows = await ownerDb
+            .selectDistinct({ id: matchRuns.invoiceId })
+            .from(discrepancies)
+            .innerJoin(matchRuns, eq(matchRuns.id, discrepancies.matchRunId))
+            .where(
+              and(
+                eq(discrepancies.restaurantId, A.restaurantId),
+                inArray(discrepancies.resolutionStatus, ['open', 'escalated']),
+                where,
+                sql`NOT (${discrepancies.type} = 'QTY_SHORT' AND COALESCE(${discrepancies.deltaAmount}, 0) = 0)`,
+              ),
+            );
+          const ids = new Set(rows.map((r) => r.id!));
+          expect(ids.size, `${role} ${JSON.stringify(filter)}`).toBeGreaterThan(0);
+          expect((await c.approvals.queueSummary(filter)).invoices, `${role} ${JSON.stringify(filter)}`).toEqual({
+            count: ids.size,
+            totalInclVatAgorot: totalOf(ids),
+          });
+        }
       }
       // Premise: the fixture holds invoices with and without an open gap.
       expect(all.length).toBeGreaterThan(5);
+      // Its timeZone is the restaurant's own, not the default: B is moved to New York for one read.
+      const [bRest] = await ownerDb.select({ tz: restaurants.timezone }).from(restaurants).where(eq(restaurants.id, B.restaurantId));
+      try {
+        await ownerDb.update(restaurants).set({ timezone: 'America/New_York' }).where(eq(restaurants.id, B.restaurantId));
+        expect((await callerOn(appDb, B, 'owner').approvals.queueSummary({})).timeZone).toBe('America/New_York');
+      } finally {
+        await ownerDb.update(restaurants).set({ timezone: bRest!.tz }).where(eq(restaurants.id, B.restaurantId));
+      }
     }, 120_000);
 
     it("openAgorot is the desk's own ₪ for the invoice by VAT basis (awaitingDecisionDetail, scope 'all': the letters' rule, capped per invoice), never a sum of its own; openCount is the desk's row count", async () => {

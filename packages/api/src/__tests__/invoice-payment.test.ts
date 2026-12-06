@@ -52,6 +52,7 @@ const EXPECTED_HOLDS: Record<string, string[]> = {
   twoWarns: ['decision'],
   blockOlder: ['decision'],
   blockNewer: ['decision'],
+  zeroOlder: ['decision'],
   mixed: ['decision', 'missing_allocation'],
   // A held copy is left out of the allocation rule, though it is above the threshold with no number.
   dup: ['duplicate'],
@@ -178,17 +179,21 @@ beforeAll(async () => {
   await ownerDb.update(discrepancies).set({ createdAt: restaurantDaysAgo(5) }).where(eq(discrepancies.id, escGap));
   // Several open gaps of one routing (the manager's), none passed on: two warnings (6 and 2 days
   // old); a blocking gap older than a warning (4 and 1); an older warning beside a newer blocking gap
-  // (7 and 2), where the contract's leading gap (blocking first) is not the oldest finding.
-  const several = async (name: string, gaps: Array<{ days: number; severity: 'warn' | 'block'; delta: string }>) => {
+  // (7 and 2), where the contract's leading gap (blocking first) is not the oldest finding; an older
+  // ₪0 check (a UNIT_MISMATCH, not the twin) beside a newer priced warning (6 and 2), which the pay
+  // run's oldest finding skips (it needs |Δ| > 0).
+  type SeveralGap = { days: number; severity: 'warn' | 'block'; delta: string; type?: 'UNIT_MISMATCH' };
+  const several = async (name: string, gaps: SeveralGap[]) => {
     const created = await addInvoice(name);
     for (const g of gaps) {
-      const id = await addGap(ownerDb, A, created.matchRunId!, { deltaAmount: g.delta, severity: g.severity });
+      const id = await addGap(ownerDb, A, created.matchRunId!, { deltaAmount: g.delta, severity: g.severity, type: g.type });
       await ownerDb.update(discrepancies).set({ createdAt: restaurantDaysAgo(g.days) }).where(eq(discrepancies.id, id));
     }
   };
   await several('twoWarns', [{ days: 6, severity: 'warn', delta: '20.00' }, { days: 2, severity: 'warn', delta: '30.00' }]);
   await several('blockOlder', [{ days: 4, severity: 'block', delta: '25.00' }, { days: 1, severity: 'warn', delta: '15.00' }]);
   await several('blockNewer', [{ days: 7, severity: 'warn', delta: '35.00' }, { days: 2, severity: 'block', delta: '45.00' }]);
+  await several('zeroOlder', [{ days: 6, severity: 'warn', delta: '0.00', type: 'UNIT_MISMATCH' }, { days: 2, severity: 'warn', delta: '30.00' }]);
   // An open gap AND a missing allocation number: two holds, in the pay run's order.
   const mixed = await addInvoice('mixed', { excl: above });
   await addGap(ownerDb, A, mixed.matchRunId!, { deltaAmount: '60.00' });
@@ -439,12 +444,21 @@ describe('invoices.detail.payment = the pay run (parity, every unpaid invoice th
         expect(hold.days, `${role} ${name}`).toBe(days);
       }
       // …and differ where a newer blocking gap leads beside an older warning: the holding counts the
-      // blocking gap's 2 days, the pay run the warning's 7. The contract's two rules disagree here;
-      // the pull request asks the lead which one wins (as built: the leading gap's).
+      // blocking gap's 2 days, the pay run the warning's 7 (as built: the leading gap's). These rows
+      // are backdated by hand: a match run writes all of an invoice's gaps in one transaction
+      // (`match/persist.ts`, `created_at` = that transaction's now()) and a re-match rewrites them
+      // all, so on real data an invoice's gaps share one creation time and the two rules agree.
       const hb = (await c.invoices.detail({ invoiceId: inv.blockNewer! })).holding!;
       const pb = decision('blockNewer');
       expect([pb.waitingFor, pb.days], role).toEqual([hb.role, 7]);
       expect([hb.severity, daysBetweenIn(hb.since, new Date(), zone)], role).toEqual(['block', 2]);
+      // The same split where an older ₪0 check leads beside a newer priced warning: the holding counts
+      // the check's 6 days (an undecided gap of the queue's own row set), the pay run the warning's 2,
+      // because its oldest finding must carry a ₪ (|Δ| > 0). Backdated like the case above.
+      const hz = (await c.invoices.detail({ invoiceId: inv.zeroOlder! })).holding!;
+      const pz = decision('zeroOlder');
+      expect([pz.waitingFor, pz.days], role).toEqual([hz.role, 2]);
+      expect([hz.severity, hz.openCount, hz.openAgorot.excl, daysBetweenIn(hz.since, new Date(), zone)], role).toEqual(['warn', 2, 3000, 6]);
       // Passed on: the same role, but the pay run counts from the gap's creation and the holding from the pass-on.
       const h = (await c.invoices.detail({ invoiceId: inv.escalated! })).holding!;
       const hold = decision('escalated');
