@@ -18,6 +18,7 @@ export const nav: Shape<typeof he> = {
     inbox: 'Входящие счета',
     invoices: 'Счета',
     invoiceDetail: 'Счёт',
+    inboxCompare: 'Сравнение счетов',
     leaks: 'Утечка',
     leaksBreakdown: 'Разбор утечек',
     leaksProof: 'Доказательство утечек',
@@ -61,6 +62,8 @@ export const nav: Shape<typeof he> = {
     integrations: 'Интеграции',
     settings: 'Настройки',
     automations: 'Автоматизации',
+    notificationSettings: 'Уведомления', // review
+    share: 'Поделиться', // review
   },
   bar: {
     today: 'Сегодня',
@@ -101,6 +104,8 @@ export const nav: Shape<typeof he> = {
     platformAdmin: 'Консоль платформы',
     help: 'Помощь',
     accessibility: 'Заявление о доступности',
+    privacy: 'Политика конфиденциальности',
+    terms: 'Условия использования',
     contact: 'Связаться с нами',
     support: 'Помощь и доступность',
     keyboardHint: 'Ctrl+B — свернуть',
@@ -135,6 +140,8 @@ export const nav: Shape<typeof he> = {
     items: '{count} шт.',
     atRisk: '{amount} под риском',
     owed: '{amount} открытые кредиты',
+    unchecked: '{amount} ещё не проверено',
+    payable: '{amount} можно оплатить',
     blocking: 'блокирует оплату',
   },
   bell: {

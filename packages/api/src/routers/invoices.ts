@@ -24,6 +24,7 @@ import { can, financeProcedure, invoiceReaderProcedure, router } from '../trpc';
 import { canViewPrices } from '../lib/capabilities';
 import { readDuplicateOf } from '../lib/invoiceDedupe';
 import { readConsolidatedRaw } from '../match/consolidated';
+import { closedReceiptSql, countedLineSql } from '../match/receiptTruth';
 import { localDateKeyInTz } from '../lib/time';
 import { allocationThreshold } from '../vat/vatAtRisk';
 import {
@@ -58,7 +59,8 @@ import {
 export const REGISTER_TABS = ['review', 'awaiting', 'matched', 'held', 'paid', 'noAllocation', 'intake'] as const;
 export type RegisterTab = (typeof REGISTER_TABS)[number];
 
-type StateTab = 'review' | 'awaiting' | 'matched' | 'held' | 'paid';
+/** G-09 (round 13 #5): 'included' is outside the money tabs — its ₪ is its carrier's. */
+type StateTab = 'review' | 'awaiting' | 'matched' | 'held' | 'paid' | 'included';
 
 /** The tab of each canonical state — a total map, so a new G-05 state fails typecheck here. */
 export const TAB_OF_STATE: Readonly<Record<InvoiceState, StateTab>> = {
@@ -71,6 +73,7 @@ export const TAB_OF_STATE: Readonly<Record<InvoiceState, StateTab>> = {
   awaiting_count: 'held',
   held_duplicate: 'held',
   paid: 'paid',
+  included: 'included',
 };
 
 export const TAB_STATES: Readonly<Record<StateTab, ReadonlyArray<InvoiceState>>> = Object.fromEntries(
@@ -173,8 +176,9 @@ async function intakeCount(db: Parameters<typeof invoiceStatesForMonth>[0], rest
 function countTabs(rows: readonly RegisterRow[], intake: number): Record<RegisterTab, number> {
   const out = Object.fromEntries(REGISTER_TABS.map((t) => [t, 0])) as Record<RegisterTab, number>;
   for (const r of rows) {
+    if (r.tab === 'included') continue; // G-09 (round 13 #5): counted at its carrier
     out[r.tab] += 1;
-    if (!r.hasAllocation && r.state !== 'in_ocr') out.noAllocation += 1;
+    if (!r.hasAllocation && r.state !== 'in_ocr') out.noAllocation += 1; // (included rows skipped above)
   }
   out.intake = intake;
   return out;
@@ -242,7 +246,7 @@ export const invoicesRouter = router({
       const visible = !input.tab
         ? rows
         : input.tab === 'noAllocation'
-          ? rows.filter((r) => !r.hasAllocation && r.state !== 'in_ocr')
+          ? rows.filter((r) => !r.hasAllocation && r.state !== 'in_ocr' && r.state !== 'included')
           : input.tab === 'intake'
             ? []
             : rows.filter((r) => r.tab === input.tab);
@@ -250,9 +254,10 @@ export const invoicesRouter = router({
         rows: visible,
         counts: countTabs(rows, await intakeCount(ctx.db, ctx.session.restaurantId)),
         /** Σ visible rows, integer agorot (the TotalsRow). */
+        // G-09 (round 13 #5): an "included" page is shown, never summed — its ₪ is the carrier's.
         totals: {
-          totalInclVatAgorot: visible.reduce((s, r) => s + r.totalInclVatAgorot, 0),
-          gapAgorot: visible.reduce((s, r) => s + r.gapAgorot, 0),
+          totalInclVatAgorot: visible.reduce((s, r) => s + (r.state === 'included' ? 0 : r.totalInclVatAgorot), 0),
+          gapAgorot: visible.reduce((s, r) => s + (r.state === 'included' ? 0 : r.gapAgorot), 0),
         },
       };
     }),
@@ -368,6 +373,9 @@ export const invoicesRouter = router({
             productId: sql<string | null>`COALESCE(${grLines.productId}, ${poLines.productId})`,
             qty: grLines.qtyReceived,
             rejected: grLines.qtyRejected,
+            // G-04 Q3: the same "closed receipt" / "counted line" truth the engine reads.
+            closed: sql<boolean>`${closedReceiptSql()}`,
+            counted: sql<boolean>`${countedLineSql()}`,
           })
           .from(grLines)
           .innerJoin(goodsReceipts, and(eq(goodsReceipts.id, grLines.grId), eq(goodsReceipts.restaurantId, rid)))
@@ -458,6 +466,14 @@ export const invoicesRouter = router({
         ocrConfidenceLine: num(l.ocrConfidenceLine),
         qtyOrdered: sumBy(ordered, (r) => Number(r.qty), l.productId),
         qtyReceived: sumBy(received, (r) => Number(r.qty) - Number(r.rejected ?? 0), l.productId),
+        /**
+         * G-04 Q3 (owner 11.11): the receipt is closed but nobody counted this product's
+         * line(s), so there is no quantity check on it (§5.2). Read-only, neutral, no ₪.
+         */
+        notCounted:
+          l.productId != null &&
+          received.some((r) => r.productId === l.productId) &&
+          received.filter((r) => r.productId === l.productId).every((r) => r.closed === true && r.counted !== true),
         expectedPrice: money ? num(ordered.find((r) => r.productId === l.productId && l.productId != null)?.price ?? null) : null,
         expectedPriceSource: ordered.some((r) => r.productId === l.productId && l.productId != null) ? ('po_price' as const) : null,
         expectedPriceAt: run?.poDate ?? null,

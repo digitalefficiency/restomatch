@@ -24,7 +24,8 @@ export interface EngineSlipLine {
   lineDescriptionEn: string | null;
   expected: number | null;
   actual: number | null;
-  amountIls: number;
+  /** null for a role without ₪ (G-07 strip; H-11 slice b types it honestly). Shown only with showMoney. */
+  amountIls: number | null;
 }
 
 export interface SlipLine {
@@ -112,7 +113,7 @@ export function buildSlipLines(
       unit: line.invoiceUnit ?? line.poUnit,
       poPrice: line.poUnitPrice,
       invoicePrice: line.invoiceUnitPrice,
-      amountIls: mine.length ? sumIls(mine.map((e) => e.amountIls)) : null,
+      amountIls: mine.length ? sumIls(mine.map((e) => e.amountIls ?? 0)) : null,
     });
   }
   // Engine findings the wizard has no row for (e.g. a duplicate invoice, VAT).
