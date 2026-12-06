@@ -81,6 +81,8 @@ test('desktop he (bookkeeper): payable invoices ordered by due date, held rows e
   const dues = await page
     .locator('[data-testid="payrun-payable-table"] tbody [data-testid="payrun-invoice"]')
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-due') ?? ''));
+  // The table is never empty on the demo (main's guard: its first bucket was visible).
+  expect(dues.length).toBeGreaterThan(0);
   const dated = dues.filter(Boolean);
   expect(dated).toEqual([...dated].sort());
   expect(dues.slice(dated.length).every((d) => d === '')).toBe(true);
@@ -115,6 +117,9 @@ test('select payable rows → BatchBar Σ equals the selected rows, Esc clears',
   const bar = page.locator('[data-batchbar]');
   await expect(bar).toBeVisible();
   expect(agorotOf(await bar.innerText())).toBe(expected);
+  // With rows selected (the only time the bar renders): no paying action, nothing filled (INV-03).
+  await expect(bar.getByRole('button', { name: /סמנו כשולם/ })).toHaveCount(0);
+  await expect(bar.locator('button.bg-primary')).toHaveCount(0);
   // Esc from inside the bar (focus its last control) clears the selection.
   await bar.getByRole('button').last().focus();
   await page.keyboard.press('Escape');

@@ -42,7 +42,7 @@ async function cleanup(sql: Sql) {
   await sql`delete from invoices where invoice_number like ${`${PREFIX}%`}`;
 }
 
-const ids: Record<'dup' | 'page' | 'car' | 'inc', string> = { dup: '', page: '', car: '', inc: '' };
+const ids: Record<'dup' | 'dupGap' | 'page' | 'car' | 'inc', string> = { dup: '', dupGap: '', page: '', car: '', inc: '' };
 
 test.beforeAll(async () => {
   const sql = e2eSql();
@@ -69,10 +69,12 @@ test.beforeAll(async () => {
     // An undecided duplicate copy: the engine routes it to the bookkeeper (the only rule that does).
     ids.dup = await invoice('DUP', 'disputed', 200);
     const dupRun = await run(ids.dup, 236);
-    await sql`
+    const [gap] = await sql<{ id: string }[]>`
       insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, expected_value, actual_value,
         requires_role, resolution_status, rule_id)
-      values (${dupRun}, ${rid}, 'DUPLICATE_INVOICE', 'block', 236, 0, 236, 'bookkeeper', 'open', ${TAG})`;
+      values (${dupRun}, ${rid}, 'DUPLICATE_INVOICE', 'block', 236, 0, 236, 'bookkeeper', 'open', ${TAG})
+      returning id`;
+    ids.dupGap = gap!.id;
     // A page whose carrier is gone reads as an open page (payRun.list: page_question; the inbox answers it).
     ids.page = await invoice('PAGE', 'matched', 300, { raw: { paidWith: { invoiceId: '00000000-0000-4000-8000-00000000e003' } } });
     await run(ids.page, 0);
@@ -268,6 +270,8 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   expect(bk?.rows).toContain(ids.dup);
   expect(bk?.decide).not.toBeNull();
   expect(bk!.decide!.filled).toBe(decideGroups[0]!.id === 'bookkeeper');
+  // "להחלטה" opens the very gap the fixture seeded.
+  expect(bk!.decide!.href).toBe(`/dashboard/approvals?invoice=${ids.dup}&sel=${ids.dupGap}`);
   const dupWhy = await page.locator(`[data-invoice="${ids.dup}"] [data-testid="payrun-status"]`).innerText();
   expect(dupWhy).toContain('עותק כפול');
   expect(dupWhy).toContain('כולל מע״מ');
@@ -305,16 +309,35 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   // "שמשולמת" are a gap's decision and an included invoice's carrier.
   expect(await page.locator('main').innerText()).not.toMatch(/שולמה|שולמו|כשולם/);
 
-  // Decision 6 in words: while a decision group holds an invoice, the sentence sums it ("… מחזיק …").
+  // Decision 6 in words: while a decision group holds an invoice, the sentence sums it ("… מחזיקים חשבוניות
+  // של ₪Y …"), never "none" ("אין פער שמחזיק חשבונית." contains "מחזיק" too) and, as no holding read fails
+  // here, never "unknown"; its ₪Y (the last amount) is exactly the decision groups' sums.
   const sentence = await page.getByTestId('payrun-sentence').innerText();
-  if (groups.some((g) => ['mine', 'owner', 'manager', 'bookkeeper'].includes(g.id))) expect(sentence).toMatch(/מחזיק|לא כל הפרטים נטענו/);
-  else expect(sentence).toContain('אין פער שמחזיק חשבונית');
-  // The credit line states its VAT basis whenever it prints an amount.
+  const decisionGroups = groups.filter((g) => ['mine', 'owner', 'manager', 'bookkeeper'].includes(g.id));
+  if (decisionGroups.length) {
+    expect(sentence).not.toMatch(/אין פער|לא כל הפרטים נטענו/);
+    expect(sentence).toMatch(/מחזיק(ים)? חשבוני(ת|ות) של/);
+    expect(agorotOf(sentence)).toBe(decisionGroups.reduce((s, g) => s + g.sum, 0));
+  } else {
+    expect(sentence).toBe('אין פער שמחזיק חשבונית.');
+  }
+  // The credit line: its zero form, or an amount that ends with its VAT basis (the demo seed has no credit on
+  // an unpaid invoice; the unit tests pin each form's words).
   const credit = await page.getByTestId('payrun-credit').innerText();
-  if (/\d/.test(credit)) expect(credit).toMatch(/לפני מע״מ|כולל מע״מ|מע״מ|בסיסי מע״מ שונים/);
+  if (/\d/.test(credit)) expect(credit).toMatch(/^זיכויים לקזז: .*\d.*(מע״מ|בסיסי מע״מ שונים)$/);
+  else expect(credit).toBe('אין זיכויים לקזז.');
 
-  // No control records a payment (PAY_RUN_MARK_PAID is off), and nothing says "שולם" about an invoice.
+  // No control records a payment (PAY_RUN_MARK_PAID is off): with a payable invoice selected (the bar
+  // renders nothing before), the batch bar offers no paying action and nothing filled.
+  const pick = page.locator('[data-testid="payrun-payable-table"] [data-testid="payrun-select"]').first();
+  await pick.check();
+  const bar = page.locator('[data-batchbar]');
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole('button', { name: /סמנו כשולם/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /סמנו כשולם/ })).toHaveCount(0);
+  await expect(bar.locator('button.bg-primary')).toHaveCount(0);
+  await pick.uncheck();
+  await expect(bar).toHaveCount(0);
   // At most one filled primary on the page (a decision group's "להחלטה"), never the export or a row's link.
   expect(await page.locator('main .bg-primary-bold').count()).toBeLessThanOrEqual(1);
   expect(await axeViolations(page)).toEqual([]);
@@ -344,7 +367,7 @@ test('bookkeeper at 1440: its own duplicate first with the only filled button; d
   expect(groups[0]!.id).toBe('mine');
   expect(groups[0]!.rows).toContain(ids.dup);
   expect(groups[0]!.decide?.filled).toBe(true);
-  expect(groups[0]!.decide?.href).toMatch(new RegExp(`^/dashboard/approvals\\?invoice=${ids.dup}&sel=${UUID}$`));
+  expect(groups[0]!.decide?.href).toBe(`/dashboard/approvals?invoice=${ids.dup}&sel=${ids.dupGap}`);
   for (const g of groups.filter((x) => x.id === 'owner' || x.id === 'manager')) {
     expect(g.readOnly).toBe(true);
     expect(g.decide).toBeNull();
@@ -373,9 +396,9 @@ test('"להחלטה" opens the desk on the invoice and the gap', async ({ browse
   const decide = page.locator('[data-testid="payrun-decide"][data-filled="true"]');
   await expect(decide).toHaveCount(1);
   const href = (await decide.getAttribute('href'))!;
-  expect(href).toMatch(new RegExp(`^/dashboard/approvals\\?invoice=${ids.dup}&sel=${UUID}$`));
+  expect(href).toBe(`/dashboard/approvals?invoice=${ids.dup}&sel=${ids.dupGap}`);
   await decide.click();
-  await page.waitForURL((u) => u.pathname === '/dashboard/approvals' && u.searchParams.get('invoice') === ids.dup && !!u.searchParams.get('sel'));
+  await page.waitForURL((u) => u.pathname === '/dashboard/approvals' && u.searchParams.get('invoice') === ids.dup && u.searchParams.get('sel') === ids.dupGap);
   await page.context().close();
 });
 
@@ -419,14 +442,27 @@ test('the owner at 1280 and 1024: no horizontal scroll', async ({ browser, baseU
   }
 });
 
-test('the export: the ten columns, one line per held, included and payable invoice', async ({ browser, baseURL }) => {
+test('the export: the twelve columns, one line per held, included and payable invoice', async ({ browser, baseURL }) => {
   const { page } = await open(browser, baseURL!, 'owner', 'he', DESK);
   await expect(page.getByTestId('payrun-csv')).toHaveText('ייצוא להנהלת החשבונות');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('payrun-csv').click()]);
   const text = readFileSync((await download.path())!, 'utf8').replace(/^\uFEFF/, '');
   const lines = text.split('\r\n');
   expect(lines[0]).toBe(
-    ['ספק', 'מספר חשבונית', 'תאריך', 'לתשלום עד', 'קבוצה', 'סיבה או הערה', 'סכום החשבונית (כולל מע״מ)', 'פער פתוח, ₪ לפני מע״מ', 'פער פתוח, ₪ כולל מע״מ', 'פער פתוח, ₪ מע״מ']
+    [
+      'ספק',
+      'מספר חשבונית',
+      'תאריך',
+      'לתשלום עד',
+      'קבוצה',
+      'סיבה או הערה',
+      'סכום החשבונית (כולל מע״מ)',
+      'פער פתוח, ₪ לפני מע״מ',
+      'פער פתוח, ₪ כולל מע״מ',
+      'פער פתוח, ₪ מע״מ',
+      'זיכוי לבקש, ₪ לפני מע״מ',
+      'זיכוי לבקש, ₪ מע״מ',
+    ]
       .map((h) => (/[",]/.test(h) ? `"${h.replace(/"/g, '""')}"` : h))
       .join(','),
   );
@@ -443,7 +479,16 @@ test('English at 1440: the same screen in English, axe-clean', async ({ browser,
   expect(status).toBe(200);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pay run');
   await expect(page.getByRole('heading', { level: 2, name: 'Why invoices are on hold' })).toBeVisible();
-  await expect(page.getByTestId('payrun-sentence')).toContainText(/hold|No gap holds an invoice/);
+  // The sentence: "… hold invoices of …" while a decision group exists, else "No gap holds an invoice." ("holds" is in both).
+  const en = await page.getByTestId('payrun-sentence').innerText();
+  const enGroups = await page.locator('[data-testid="payrun-group"][data-group="mine"], [data-testid="payrun-group"][data-group="owner"], [data-testid="payrun-group"][data-group="manager"], [data-testid="payrun-group"][data-group="bookkeeper"]').count();
+  if (enGroups > 0) {
+    // Any of the four plurals ("Gap(s) … hold(s) an invoice / invoices of …"); never "none" or "unknown" here.
+    expect(en).toMatch(/\bholds? (an invoice|invoices) of /);
+    expect(en).not.toMatch(/No gap holds|Not every detail loaded/);
+  } else {
+    expect(en).toBe('No gap holds an invoice.');
+  }
   expect(await axeViolations(page)).toEqual([]);
   await page.context().close();
 });
