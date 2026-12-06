@@ -131,7 +131,10 @@ export function PayableTable({
                 {p.agorot === 0 ? null : <span className="ms-1 text-caption text-fg-secondary">{t('basis.incl')}</span>}
               </span>
               <span className="col-span-2 flex flex-wrap gap-x-3 text-row-sub text-fg-secondary">
-                <InvoiceNumber row={p.row} />
+                {/* A link inside its own line of text, not a flex item (a flex item is a block, and a block link needs 44 px). */}
+                <span>
+                  <InvoiceNumber row={p.row} />
+                </span>
                 <DueCell due={due} row={p.row} unknownLabel={t('due.unknown')} />
               </span>
               {note ? (
