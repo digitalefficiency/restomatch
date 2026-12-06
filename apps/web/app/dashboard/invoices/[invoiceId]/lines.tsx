@@ -11,7 +11,7 @@ import { useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { ddmmyyyy } from '@/lib/invoices/state';
 import type { DetailLine, InvoiceDetail } from '@/lib/invoices/types';
-import { visibleLines, type LineHit, type LineRow } from './screen-model';
+import { lineIdOfHash, visibleLines, type LineHit, type LineRow } from './screen-model';
 
 /** Below this OCR line confidence a value carries "לבדיקה" (approvals-46). */
 export const OCR_REVIEW_BELOW = 0.8;
@@ -71,10 +71,8 @@ export function LinesSection({
   const sought = useRef(false);
   useEffect(() => {
     if (sought.current || typeof window === 'undefined') return;
-    const m = /^#line-(.+)$/.exec(window.location.hash);
-    if (!m) return;
-    const id = decodeURIComponent(m[1]!);
-    if (!rows.some((r) => r.line.id === id)) return;
+    const id = lineIdOfHash(window.location.hash);
+    if (id == null || !rows.some((r) => r.line.id === id)) return;
     sought.current = true;
     if (!rows.find((r) => r.line.id === id)?.hit) {
       touched.current = true;

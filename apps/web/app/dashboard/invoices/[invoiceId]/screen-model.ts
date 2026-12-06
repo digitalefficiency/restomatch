@@ -577,6 +577,20 @@ export function visibleLines(rows: readonly LineRow[], all: boolean): { shown: L
   return { shown, hidden: rows.length - shown.length, switchable };
 }
 
+/**
+ * The line a link names (`#line-<id>`, from the desk and the leak proof), or null. A broken link (a
+ * stray "%") names no line: it must never throw, since the screen would give way to the error page.
+ */
+export function lineIdOfHash(hash: string): string | null {
+  const m = /^#line-(.+)$/.exec(hash);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]!);
+  } catch {
+    return null;
+  }
+}
+
 // ── What happened ("מה קרה עם החשבונית", SPEC §4.8) ───────────────────────────────────────────────
 
 export interface HistoryItem {

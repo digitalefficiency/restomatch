@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DecisionRecord, DetailFinding, DetailLine, HistoryEvent, InvoiceDetail } from '@/lib/invoices/types';
 import { amountText } from '@/lib/invoices/words';
-import { chainOf, historyItems, lineRows, visibleLines } from '../screen-model';
+import { chainOf, historyItems, lineIdOfHash, lineRows, visibleLines } from '../screen-model';
 
 const finding = (over: Partial<DetailFinding>): DetailFinding =>
   ({ id: 'g1', type: 'QTY_OVER', severity: 'block', resolutionStatus: 'open', deltaAgorot: 3870, basis: 'excl', decision: null, ...over }) as DetailFinding;
@@ -148,5 +148,22 @@ describe('chainOf: the phone\'s documents', () => {
     const plain = { ...d, lines: [line('x')] } as typeof d;
     const claim = chainOf(plain, now, 'he', 'Asia/Jerusalem')[3]!;
     expect(claim).toMatchObject({ sub: 'אין', href: null, off: true });
+  });
+});
+
+describe('lineIdOfHash: a link names a line, and a broken link never takes the screen away', () => {
+  it('reads the line from #line-<id>, decoded', () => {
+    expect(lineIdOfHash('#line-4f1c2a9e-0000-4000-8000-000000000001')).toBe('4f1c2a9e-0000-4000-8000-000000000001');
+    expect(lineIdOfHash('#line-a%2Db')).toBe('a-b');
+  });
+  it('names no line for another fragment, or none', () => {
+    expect(lineIdOfHash('')).toBeNull();
+    expect(lineIdOfHash('#history')).toBeNull();
+    expect(lineIdOfHash('#line-')).toBeNull();
+  });
+  it('names no line for a broken percent sequence instead of throwing', () => {
+    expect(() => lineIdOfHash('#line-%E0')).not.toThrow();
+    expect(lineIdOfHash('#line-%E0')).toBeNull();
+    expect(lineIdOfHash('#line-%')).toBeNull();
   });
 });
