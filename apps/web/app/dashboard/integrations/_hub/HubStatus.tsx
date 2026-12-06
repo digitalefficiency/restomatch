@@ -36,7 +36,7 @@ export async function HubStatusBoard({ tiles }: { tiles: HubTileView[] }) {
 
   return (
     <section aria-labelledby="hub-title" data-testid="hub-status">
-      <h2 id="hub-title" className="text-lg font-semibold text-ink">
+      <h2 id="hub-title" className="text-base font-semibold text-ink">
         {t('hub.title')}
       </h2>
       <p className="mb-4 text-sm text-muted">{t('hub.subtitle')}</p>

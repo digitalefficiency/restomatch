@@ -137,7 +137,7 @@ export default async function RecoveryPage({
               <div>
                 <p className="text-sm font-semibold text-muted">{t('tracker.outstanding')}</p>
                 <p
-                  className="mt-1 text-4xl font-extrabold tabular-nums text-ink lg:text-5xl"
+                  className="mt-1 text-4xl font-semibold tabular-nums text-ink lg:text-5xl"
                   title={exact(summary.outstandingAgorot)}
                   data-testid="recovery-outstanding"
                 >
@@ -286,7 +286,7 @@ export default async function RecoveryPage({
           <>
           <Card padding="lg">
             <section className="" aria-labelledby="funnel-title" data-testid="recovery-funnel">
-                <h2 id="funnel-title" className="text-sm font-bold text-ink">
+                <h2 id="funnel-title" className="text-sm font-semibold text-ink">
                   {t('funnel.title')}
                 </h2>
                 <ol className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm" aria-label={t('funnel.stagesLabel')}>
@@ -298,7 +298,7 @@ export default async function RecoveryPage({
                         </span>
                       ) : null}
                       <span className="text-muted">{t(`funnel.stage.${s}`)}</span>
-                      <span className="font-bold tabular-nums text-ink" data-testid={`stage-${s}`}>
+                      <span className="font-semibold tabular-nums text-ink" data-testid={`stage-${s}`}>
                         {whole(funnel.stages[s])}
                       </span>
                     </li>
@@ -338,7 +338,7 @@ export default async function RecoveryPage({
           </Card>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.4fr] [&>*]:min-w-0">
             <Card padding="lg">
-              <h2 className="text-sm font-bold text-ink">{t('tracker.ageingTitle')}</h2>
+              <h2 className="text-sm font-semibold text-ink">{t('tracker.ageingTitle')}</h2>
               <ul className="mt-3 space-y-2">
                 {(Object.keys(summary.ageing) as Array<keyof typeof summary.ageing>).map((b) => {
                   const v = summary.ageing[b];
@@ -363,7 +363,7 @@ export default async function RecoveryPage({
             </Card>
 
             <Card padding="lg">
-              <h2 id="recovery-suppliers-title" className="text-sm font-bold text-ink">
+              <h2 id="recovery-suppliers-title" className="text-sm font-semibold text-ink">
                 {t('tracker.suppliersTitle')}
               </h2>
               {/* Desktop: the table at 2 dp, so each row reconciles to its claims. */}
@@ -402,7 +402,7 @@ export default async function RecoveryPage({
                   <li key={s.supplierId ?? '—'} className="py-2.5">
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="min-w-0 font-semibold text-ink">{displayName(locale, s.supplierName, s.supplierNameEn) || '—'}</span>
-                      <span className="shrink-0 text-lg font-bold tabular-nums text-ink">{exact(s.outstandingAgorot)}</span>
+                      <span className="shrink-0 text-xl font-semibold tabular-nums text-ink">{exact(s.outstandingAgorot)}</span>
                     </div>
                     <p className="mt-0.5 text-xs text-muted">
                       {t('tracker.supplierLine', {

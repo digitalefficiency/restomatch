@@ -58,7 +58,7 @@ export function ClaimPeek({
             </Link>
           ) : null}
           <section aria-labelledby="claim-peek-history">
-            <h3 id="claim-peek-history" className="mb-2 text-xs font-bold text-ink">
+            <h3 id="claim-peek-history" className="mb-2 text-xs font-semibold text-ink">
               {t('peek.history')}
             </h3>
             {history.isError ? (

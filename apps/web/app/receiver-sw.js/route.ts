@@ -58,7 +58,7 @@ const STATIC_MAX = 400;
 // them must change this line (receiverSw/appPwaSw tests pin it to the files),
 // so the script changes, the browser installs this worker again, and install
 // refetches PRECACHE: a stale offline page or icon never outlives a deploy.
-const PRECACHE_REV = 'cf579d4df15b';
+const PRECACHE_REV = '72e205837161';
 const PRECACHE = [
   '/pwa/offline.html',
   '/pwa/manifest.webmanifest',

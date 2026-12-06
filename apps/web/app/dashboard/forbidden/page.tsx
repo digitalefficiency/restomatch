@@ -96,7 +96,7 @@ export default async function ForbiddenPage({
           </span>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-muted">{t('shell.forbidden.eyebrow')}</p>
-            <h1 id="forbidden-title" className="mt-0.5 text-2xl font-bold text-ink">
+            <h1 id="forbidden-title" className="mt-0.5 text-2xl font-semibold text-ink">
               {notMember ? t('shell.forbidden.notMemberTitle') : t('shell.forbidden.title', { screen })}
             </h1>
           </div>
@@ -154,7 +154,7 @@ export default async function ForbiddenPage({
 
         {offerRequest ? (
           <div className="space-y-2" data-testid="forbidden-request">
-            <h2 className="text-base font-bold text-ink">{t('shell.forbidden.requestTitle')}</h2>
+            <h2 className="text-base font-semibold text-ink">{t('shell.forbidden.requestTitle')}</h2>
             <p className="text-sm text-muted">{t('shell.forbidden.requestBody')}</p>
             <div className="flex flex-wrap gap-2 pt-1">
               <a

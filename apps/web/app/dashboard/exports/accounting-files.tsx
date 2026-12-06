@@ -76,7 +76,7 @@ export function AccountingFiles({ from, to, disabled }: { from: string; to: stri
     <section aria-labelledby="acc-files-title" className="mt-6 border-t border-line pt-6">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 id="acc-files-title" className="flex items-center gap-2 text-base font-bold text-ink">
+          <h2 id="acc-files-title" className="flex items-center gap-2 text-base font-semibold text-ink">
             <BookOpenCheck className="h-4 w-4 text-primary" aria-hidden="true" /> {t('accounting.title')}
           </h2>
           <p className="mt-1 text-sm text-muted">{t('accounting.body')}</p>
@@ -92,7 +92,7 @@ export function AccountingFiles({ from, to, disabled }: { from: string; to: stri
         {FORMATS.map((f) => (
           <li key={f} className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2 p-4">
             <div>
-              <p className="text-sm font-bold text-ink">{t(`accounting.formats.${f}.name`)}</p>
+              <p className="text-sm font-semibold text-ink">{t(`accounting.formats.${f}.name`)}</p>
               <p className="text-xs text-subtle" dir="auto">
                 {t(`accounting.formats.${f}.hint`)}
               </p>

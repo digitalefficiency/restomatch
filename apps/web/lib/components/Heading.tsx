@@ -1,10 +1,11 @@
 import { cn } from './cn';
 
 const levelStyles: Record<1 | 2 | 3 | 4, string> = {
-  1: 'text-3xl sm:text-4xl font-extrabold tracking-tight',
-  2: 'text-2xl font-bold tracking-tight',
-  3: 'text-lg font-bold',
-  4: 'text-base font-semibold',
+  // One scale for every screen (DS3 type scale 28/24/16/14; weights stop at 600).
+  1: 'text-[28px] leading-9 font-semibold',
+  2: 'text-2xl font-semibold',
+  3: 'text-base font-semibold',
+  4: 'text-sm font-semibold',
 };
 
 /** Typed heading that enforces a consistent size/weight scale across screens. */
@@ -21,8 +22,8 @@ export function Heading({
   return <Tag className={cn(levelStyles[level], 'text-ink', className)}>{children}</Tag>;
 }
 
-/** Section title + optional subtitle + optional trailing action, with the
- *  money-flow signature accent above the title (RTL-aware). */
+/** Section title + optional subtitle + optional trailing action. No decorative
+ *  accent bar above the title: the title alone carries the section. */
 export function SectionHeader({
   title,
   subtitle,
@@ -44,7 +45,6 @@ export function SectionHeader({
       )}
     >
       <div className="min-w-0">
-        <div className="mb-2 h-0.5 w-10 rounded-full flow-stream" aria-hidden="true" />
         <Heading level={level}>{title}</Heading>
         {subtitle ? <p className="mt-1 text-sm text-muted">{subtitle}</p> : null}
       </div>

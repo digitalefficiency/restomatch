@@ -21,7 +21,7 @@ export function ProcurementProviders() {
 
   return (
     <section aria-labelledby="int-proc-title">
-      <h2 id="int-proc-title" className="mb-1 flex items-center gap-2 text-lg font-bold text-ink">
+      <h2 id="int-proc-title" className="mb-1 flex items-center gap-2 text-base font-semibold text-ink">
         <PlugZap className="h-5 w-5 text-primary" aria-hidden="true" /> {t('procurement.title')}
       </h2>
       <p className="mb-3 text-sm text-muted">{t('procurement.body')}</p>
@@ -33,7 +33,7 @@ export function ProcurementProviders() {
             <li key={p.platform}>
               <Card elevated className="flex h-full flex-col gap-3">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-base font-bold text-ink">{p.displayName}</p>
+                  <p className="text-base font-semibold text-ink">{p.displayName}</p>
                   <Badge tone={p.connected ? 'accent' : 'neutral'}>
                     {p.connected ? (p.mode === 'sample' ? t('procurement.sample') : t('procurement.live')) : t('procurement.notConnected')}
                   </Badge>
@@ -62,7 +62,7 @@ export function ProcurementProviders() {
       {open ? (
         <Card elevated padding="none" className="mt-3 overflow-hidden" id={`proc-preview-${open}`}>
           <div className="border-b border-line px-4 py-3">
-            <p className="text-sm font-bold text-ink">{t('procurement.previewTitle')}</p>
+            <p className="text-sm font-semibold text-ink">{t('procurement.previewTitle')}</p>
             {preview.data ? (
               <p className="text-xs text-subtle">
                 {t('procurement.counts', {
