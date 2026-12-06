@@ -4,16 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FileWarning, FileX, Pencil, X } from 'lucide-react';
 import type { Locale } from '@/lib/i18n/config';
-import { formatNumber } from '@/lib/i18n/format';
 import { useDir, useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
-import { formatIls } from '@/lib/money';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/components/cn';
-import { Banner, StatusChip } from '@/lib/components/feedback';
+import { Banner } from '@/lib/components/feedback';
 import { isTypingTarget, useMediaQuery } from '@/lib/components/desk';
 import { InvoiceScanViewer, type ScanViewerCopy } from '@/lib/components/invoice';
-import { singleKeysEnabled } from '@/lib/prefs';
+import { singleKeysEnabled, usePrefs } from '@/lib/prefs';
 import { useNavViewer } from '@/lib/nav/NavProvider';
 import { orderGaps, parseView } from '@/lib/invoices/places';
 import { ddmmyyyy } from '@/lib/invoices/state';
@@ -24,18 +22,22 @@ import { DocFrame, type FrameHandle, type FrameLayout } from './frame';
 import { GapActions } from './gap-actions';
 import { GapCard, PinnedBar, type CardData } from './gap-card';
 import { InvoiceHeader } from './header';
+import { DocumentChain, HistorySection } from './history';
 import { LookFor } from './look-for';
+import { LinesSection } from './lines';
 import { PaymentBlock } from './payment-block';
 import { PhoneWindow } from './phone-window';
 import { createScreen, type ScreenController } from './screen-controller';
 import {
   cardOrder,
+  chainOf,
   currentGapId,
   decidedGaps,
   decisionOf,
   findingOf,
   headerFacts,
   lineOfGap,
+  lineRows,
   lookForOf,
   placeOf,
   stepAction,
@@ -46,34 +48,22 @@ import {
 export type { CockpitFrom } from './screen-model';
 
 type Detail = InvoiceDetail;
-type Line = Detail['lines'][number];
-type Finding = Line['findings'][number];
 
-/** Below this OCR line confidence a value carries "לבדיקה" (approvals-46). */
-export const OCR_REVIEW_BELOW = 0.8;
+export { OCR_REVIEW_BELOW } from './lines';
 
 export interface CockpitCopy {
+  /** The top row's name for assistive technology ("חזרה"). */
   back: string;
+  /** The back link's words by origin, and its address. */
   fromLabel: string;
   fromHref: string;
-  col: { item: string; ordered: string; received: string; billed: string; expected: string; invoicePrice: string; gap: string };
-  /** G-04 Q3: a closed receipt's line nobody counted — read-only, neutral, no ₪. */
-  notCounted: string;
-  source: Record<'po_price' | 'receipt' | 'invoice', string>;
-  noGaps: string;
-  headerFindings: string;
-  review: string;
-  lowConfidence: string;
   editMode: string;
   exitEdit: string;
   duplicateTemplate: string;
+  /** The previous and next invoice ("החשבונית הקודמת", "החשבונית הבאה"): the two icon buttons' names. */
   prev: string;
   next: string;
   keysHint: string;
-  flow: { label: string; po: string; gr: string; invoice: string; claim: string; missing: string };
-  findingType: Record<string, string>;
-  tolerance: Record<string, string>;
-  resolution: Record<string, string>;
 }
 
 /** What `screen.refresh()` reads again: the cards, the history, the state word and the payment block. */
@@ -96,7 +86,6 @@ interface Fresh {
 const fill = (tpl: string, vars: Record<string, string | number>) =>
   tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`));
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info';
-const OPEN = new Set(['open', 'escalated']);
 
 export function Cockpit({
   detail: initialDetail,
@@ -176,6 +165,7 @@ export function Cockpit({
   const tx = useT(invoices);
   const dir = useDir();
   const wide = useMediaQuery('(min-width: 1024px)');
+  const prefs = usePrefs();
   // What the server rendered, and what a client read drew over it. A newer server render (the reading
   // correction's `router.refresh()`, a new invoice) replaces any client read: `fresh` is drawn only over
   // the render it was read against. Nothing here is keyed by data, so the open editor stays open.
@@ -214,20 +204,6 @@ export function Cockpit({
   // The first paint uses the server's clock; after it, this browser's.
   const [now, setNow] = useState(() => new Date(nowIso));
   useEffect(() => setNow(new Date()), []);
-
-  const ils = (agorot: number | null) => (agorot == null ? null : formatIls(agorot / 100, { maximumFractionDigits: 2, locale }));
-  const price = (v: number | null) => (v == null ? null : formatIls(v, { maximumFractionDigits: 2, locale }));
-  const qty = (v: number | null) => (v == null ? null : formatNumber(v, locale, { maximumFractionDigits: 3 }));
-  // G-04 Q3: a closed receipt's line nobody counted has no quantity check — say so
-  // (neutral tag, no ₪), never a "received 0" that reads like a shortage.
-  const receivedCell = (l: Line) =>
-    l.notCounted ? (
-      <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-muted" data-testid="line-not-counted">
-        {t.notCounted}
-      </span>
-    ) : (
-      <bdi>{qty(l.qtyReceived)}</bdi>
-    );
 
   // English names (receiver legacy): filled in the background, never before the first paint (approvals-48).
   const ensureEnglish = trpc.receiving.ensureEnglish.useMutation();
@@ -359,7 +335,6 @@ export function Cockpit({
     return () => window.removeEventListener('keydown', onKey);
   }, [stepping, step, dialogOpen]);
 
-  const openFindings = [...d.lines.flatMap((l) => l.findings), ...d.headerFindings].filter((f) => OPEN.has(f.resolutionStatus));
   const facts = headerFacts(d, now, locale, timeZone);
   // A page included in another invoice (pull request 190): one link to the invoice that is paid.
   const carrierId = d.includedIn?.invoiceId ?? null;
@@ -367,124 +342,6 @@ export function Cockpit({
     ? `/dashboard/invoices/${carrierId}${fromParam ? `?from=${encodeURIComponent(fromParam)}${view ? `&view=${encodeURIComponent(view)}` : ''}${queueMonth ? `&month=${queueMonth}` : ''}` : ''}`
     : null;
 
-
-  const findingRow = (f: Finding) => (
-    <li key={f.id} className="flex flex-wrap items-center gap-2 text-sm" data-testid="cockpit-finding">
-      <StatusChip
-        tone={OPEN.has(f.resolutionStatus) ? (f.severity === 'block' ? 'danger' : 'warn') : 'neutral'}
-        emphasis={OPEN.has(f.resolutionStatus) ? 'bold' : 'subtle'}
-        label={t.findingType[f.type] ?? f.type}
-      />
-      {showMoney && f.deltaAgorot != null ? <bdi className="font-semibold text-ink">{ils(Math.abs(f.deltaAgorot))}</bdi> : null}
-      {f.toleranceUsed && t.tolerance[f.toleranceUsed] ? <span className="text-muted">{t.tolerance[f.toleranceUsed]}</span> : null}
-      <span className="text-muted">· {t.resolution[f.resolutionStatus] ?? f.resolutionStatus}</span>
-    </li>
-  );
-
-  const lowConf = (l: Line) => l.ocrConfidenceLine != null && l.ocrConfidenceLine < OCR_REVIEW_BELOW;
-  const reviewMark = (
-    <span className="ms-1 inline-flex rounded-full border border-warn/50 px-1.5 text-xs font-semibold text-warn" title={t.lowConfidence}>
-      {t.review}
-      <span className="sr-only"> · {t.lowConfidence}</span>
-    </span>
-  );
-  const expectedCell = (l: Line) =>
-    l.expectedPrice == null ? null : (
-      <span className="inline-flex flex-col items-end">
-        <bdi>{price(l.expectedPrice)}</bdi>
-        <span className="text-xs text-muted">
-          {l.expectedPriceSource ? t.source[l.expectedPriceSource] : ''}
-          {l.expectedPriceAt ? ` · ${ddmmyyyy(l.expectedPriceAt, locale, timeZone)}` : ''}
-        </span>
-      </span>
-    );
-  const lineGap = (l: Line) => {
-    const s = l.findings.reduce((a, f) => a + Math.abs(f.deltaAgorot ?? 0), 0);
-    return s > 0 ? s : null;
-  };
-
-  const table = (
-    <div className="rounded-2xl border border-line bg-surface shadow-card" data-testid="cockpit-lines">
-      <table className="w-full table-fixed text-sm">
-        <caption className="sr-only">{t.col.item}</caption>
-        <thead>
-          <tr className="border-b border-line text-xs text-muted">
-            <th scope="col" className="w-[28%] px-3 py-2 text-start font-medium">{t.col.item}</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.ordered}</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.received}</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.billed}</th>
-            {showMoney ? (
-              <>
-                <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.expected}</th>
-                <th scope="col" className="px-2 py-2 text-right font-medium">{t.col.invoicePrice}</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">{t.col.gap}</th>
-              </>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {d.lines.map((l) => {
-            const flagged = l.findings.length > 0;
-            return (
-              <FragmentRows key={l.id}>
-                <tr id={`line-${l.id}`} className={cn('scroll-mt-28 border-b border-line/60 align-top target:bg-surface-2', flagged && 'bg-warn-subtle/40')}>
-                  <td className="break-words px-3 py-2 text-ink">
-                    {l.name}
-                    {lowConf(l) ? reviewMark : null}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-muted"><bdi>{qty(l.qtyOrdered)}</bdi></td>
-                  <td className="px-2 py-2 text-right tabular-nums text-muted">{receivedCell(l)}</td>
-                  <td className="px-2 py-2 text-right tabular-nums text-ink"><bdi>{qty(l.qtyBilled)}</bdi></td>
-                  {showMoney ? (
-                    <>
-                      <td className="px-2 py-2 text-right tabular-nums">{expectedCell(l)}</td>
-                      <td className="px-2 py-2 text-right tabular-nums text-ink"><bdi>{price(l.unitPriceBilled)}</bdi></td>
-                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-ink"><bdi>{ils(lineGap(l))}</bdi></td>
-                    </>
-                  ) : null}
-                </tr>
-                {flagged ? (
-                  <tr className="border-b border-line/60 bg-warn-subtle/40">
-                    <td colSpan={showMoney ? 7 : 4} className="px-3 pb-3">
-                      <ul className="space-y-1">{l.findings.map(findingRow)}</ul>
-                    </td>
-                  </tr>
-                ) : null}
-              </FragmentRows>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-
-  const cards = (
-    <ul className="space-y-3" data-testid="cockpit-line-cards">
-      {d.lines.map((l) => (
-        <li key={l.id} id={`line-${l.id}`} className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-          <div className="flex items-start justify-between gap-3">
-            <p className="min-w-0 break-words font-medium text-ink">
-              {l.name}
-              {lowConf(l) ? reviewMark : null}
-            </p>
-            {showMoney && lineGap(l) != null ? <bdi className="shrink-0 text-right font-semibold text-ink">{ils(lineGap(l))}</bdi> : null}
-          </div>
-          <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
-            <div><dt className="text-muted">{t.col.ordered}</dt><dd className="text-right text-sm"><bdi>{qty(l.qtyOrdered)}</bdi></dd></div>
-            <div><dt className="text-muted">{t.col.received}</dt><dd className="text-right text-sm">{receivedCell(l)}</dd></div>
-            <div><dt className="text-muted">{t.col.billed}</dt><dd className="text-right text-sm"><bdi>{qty(l.qtyBilled)}</bdi></dd></div>
-            {showMoney ? (
-              <>
-                <div className="col-span-2"><dt className="text-muted">{t.col.expected}</dt><dd className="text-right text-sm">{expectedCell(l)}</dd></div>
-                <div><dt className="text-muted">{t.col.invoicePrice}</dt><dd className="text-right text-sm"><bdi>{price(l.unitPriceBilled)}</bdi></dd></div>
-              </>
-            ) : null}
-          </dl>
-          {l.findings.length ? <ul className="mt-2 space-y-1">{l.findings.map(findingRow)}</ul> : null}
-        </li>
-      ))}
-    </ul>
-  );
 
   // No stored document: one calm line, never an empty box that takes a third of the screen.
   const noDoc = (
@@ -569,28 +426,42 @@ export function Cockpit({
       </div>
     ) : null;
 
+  // The lines by the three documents (SPEC §4.7): every line with its gap state from the screen's own
+  // gaps (the queue's open rows and the decided ones), so the ₪0 twin never tints a row.
+  const rows = lineRows(
+    d,
+    new Map((queueRows ?? []).map((r) => [r.id, r.severity as 'block' | 'warn' | 'info'])),
+    new Set(showMoney ? decidedGaps(d).map((g) => g.id) : []),
+  );
+  const dense = wide && prefs.appliedDensity === 'compact';
   const linesPane = (
     <div className="min-w-0 space-y-4">
       {d.duplicateOf ? (
-        <p role="alert" data-testid="invoice-duplicate-notice" className="rounded-xl border border-danger/40 bg-danger-subtle px-3 py-2 text-sm font-semibold text-danger">
+        <p role="alert" data-testid="invoice-duplicate-notice" className="rounded-control border border-danger-subtle bg-danger-subtle px-3 py-2 text-sub font-semibold text-ink">
           {fill(t.duplicateTemplate, { number: d.duplicateOf.invoiceNumber })}
         </p>
       ) : null}
-      {wide ? table : cards}
-      {d.headerFindings.length ? (
-        <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-          <h2 className="mb-2 text-sm font-semibold text-ink">{t.headerFindings}</h2>
-          <ul className="space-y-1">{d.headerFindings.map(findingRow)}</ul>
-        </section>
+      {d.lines.length > 0 ? (
+        <LinesSection
+          rows={rows}
+          detail={d}
+          showMoney={showMoney}
+          wide={wide}
+          framed={layout === 'frame'}
+          dense={dense}
+          symbolInHeads={dense && viewer === 'bookkeeper'}
+          allByDefault={wide && viewer === 'bookkeeper'}
+          locale={locale}
+          timeZone={timeZone}
+        />
       ) : null}
-      {openFindings.length === 0 ? <p className="text-sm text-muted">{t.noGaps}</p> : null}
       {canRematch ? (
         <div className="space-y-3">
           <button
             type="button"
             aria-pressed={editing}
             onClick={() => setEditing((v) => !v)}
-            className={cn('inline-flex h-10 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 text-sm font-semibold text-ink hover:bg-surface-2', FOCUS)}
+            className={cn('inline-flex h-10 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body-sm font-semibold text-ink hover:bg-surface-2', FOCUS)}
             data-testid="cockpit-edit-toggle"
           >
             {editing ? <X className="h-4 w-4" aria-hidden="true" /> : <Pencil className="h-4 w-4" aria-hidden="true" />}
@@ -671,6 +542,8 @@ export function Cockpit({
       />
       {consolidated}
       {linesPane}
+      {layout === 'phone' ? <DocumentChain nodes={chainOf(d, now, locale, timeZone)} /> : null}
+      {showMoney ? <HistorySection history={data.history} failed={data.historyFailed} locale={locale} timeZone={timeZone} /> : null}
       {/* At a desk the message about a decision stands at the foot of the data pane (S7, `message`). */}
       {wide ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
     </div>
@@ -812,8 +685,4 @@ export function Cockpit({
       {stepping ? <p className="sr-only">{t.keysHint}</p> : null}
     </div>
   );
-}
-
-function FragmentRows({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
 }

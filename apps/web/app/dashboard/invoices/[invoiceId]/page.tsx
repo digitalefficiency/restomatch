@@ -12,9 +12,7 @@ import { formatIls } from '@/lib/money';
 import { resolveScan } from '@/lib/supabase/server';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { invoices } from '@/lib/i18n/messages/invoices';
-import { approvals } from '@/lib/i18n/messages/approvals';
 import { consolidated as consolidatedNs } from '@/lib/i18n/messages/consolidated';
-import { discrepancyLabel, toleranceLabel, resolutionLabel } from '../../approvals/vocab';
 import { overContractBadgesForInvoice } from '../../contracts/over-contract';
 import { InvoiceCorrection } from './correction-client';
 import { dockPriceNotesForInvoice, mergeLineBadges } from './dock-price-notes';
@@ -77,7 +75,7 @@ export default async function InvoiceCockpitPage({
   if (!detail) notFound();
 
   const caller = await createServerCaller();
-  const [locale, t, ta, session] = await Promise.all([getLocale(), getT(invoices), getT(approvals), auth()]);
+  const [locale, t, session] = await Promise.all([getLocale(), getT(invoices), auth()]);
   const role = session?.user?.role ?? null;
   const restaurantId = session?.user?.restaurantId ?? null;
   const finance = role === 'owner' || role === 'manager' || role === 'bookkeeper';
@@ -122,50 +120,17 @@ export default async function InvoiceCockpitPage({
 
   const from: CockpitFrom = FROM.includes(sp.from as CockpitFrom) ? (sp.from as CockpitFrom) : 'register';
   const supplier = locale === 'en' && detail.supplierNameEn ? detail.supplierNameEn : detail.supplierName;
-  const types = new Set([...detail.lines.flatMap((l) => l.findings), ...detail.headerFindings].map((f) => f.type));
-  const tolerances = new Set([...detail.lines.flatMap((l) => l.findings), ...detail.headerFindings].map((f) => f.toleranceUsed ?? ''));
-  const statuses = new Set([...detail.lines.flatMap((l) => l.findings), ...detail.headerFindings].map((f) => f.resolutionStatus));
 
   const copy: CockpitCopy = {
     back: t('cockpit.back'),
     fromLabel: t(`cockpit.from.${from}`),
     fromHref: FROM_HREF[from] + (from === 'register' && sp.view ? `?view=${encodeURIComponent(sp.view)}` : ''),
-    notCounted: t('cockpit.notCounted'),
-    col: {
-      item: t('cockpit.item'),
-      ordered: t('cockpit.ordered'),
-      received: t('cockpit.received'),
-      billed: t('cockpit.billed'),
-      expected: t('cockpit.expected'),
-      invoicePrice: t('cockpit.invoicePrice'),
-      gap: t('cockpit.gap'),
-    },
-    source: {
-      po_price: t('cockpit.expectedSource.po_price'),
-      receipt: t('cockpit.expectedSource.receipt'),
-      invoice: t('cockpit.expectedSource.invoice'),
-    },
-    noGaps: t('cockpit.noGaps'),
-    headerFindings: t('cockpit.headerFindings'),
-    review: t('cockpit.review'),
-    lowConfidence: t('cockpit.lowConfidence'),
     editMode: t('cockpit.editMode'),
     exitEdit: t('cockpit.exitEdit'),
     duplicateTemplate: t('cockpit.duplicate', { number: '{number}' }),
     prev: t('cockpit.prev'),
     next: t('cockpit.next'),
     keysHint: t('cockpit.keysHint'),
-    flow: {
-      label: t('cockpit.flow.label'),
-      po: t('cockpit.flow.po'),
-      gr: t('cockpit.flow.gr'),
-      invoice: t('cockpit.flow.invoice'),
-      claim: t('cockpit.flow.claim'),
-      missing: t('cockpit.flow.missing'),
-    },
-    findingType: Object.fromEntries([...types].map((ty) => [ty, discrepancyLabel(ta, ty)])),
-    tolerance: Object.fromEntries([...tolerances].filter(Boolean).map((x) => [x, t('cockpit.tolerance', { t: toleranceLabel(ta, x) })])),
-    resolution: Object.fromEntries([...statuses].map((s) => [s, resolutionLabel(ta, s)])),
   };
 
   // G-09 (round 6): a page of this invoice still waits for a decision in the inbox — held, act now (T2).

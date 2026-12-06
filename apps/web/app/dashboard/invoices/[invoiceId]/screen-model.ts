@@ -2,8 +2,28 @@ import type { Locale } from '@/lib/i18n/config';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { createTranslator, type Translator } from '@/lib/i18n/translate';
 import { inView, viewPlaces, walk, type PlaceRowInput, type ViewParam } from '@/lib/invoices/places';
-import type { DecisionRecord, DetailFinding, DetailLine, GapRole, HoldReasonCode, InvoiceDetail, PayBy, PlaceId } from '@/lib/invoices/types';
-import { awaitingLinkText, payByRemainderText } from '@/lib/invoices/words';
+import { ddmmyyyy, ddmmyyyyHHmm } from '@/lib/invoices/state';
+import type {
+  DecisionRecord,
+  DetailFinding,
+  DetailLine,
+  GapRole,
+  HistoryEvent,
+  HoldReasonCode,
+  InvoiceDetail,
+  PayBy,
+  PlaceId,
+} from '@/lib/invoices/types';
+import {
+  actorText,
+  awaitingLinkText,
+  decidedByText,
+  decisionLine,
+  decisionReasonText,
+  payByRemainderText,
+  reasonText,
+  roleWord,
+} from '@/lib/invoices/words';
 
 /**
  * INV-01 · the invoice screen's pure model: which gap the single places of the screen speak for, the
@@ -428,4 +448,182 @@ export function paymentWords(
     if (text) checks.push({ key: 'allocation', text });
   }
   return { status, line, checks };
+}
+
+// ── The lines by the three documents (SPEC §4.7) ──────────────────────────────────────────────────
+
+/** How a line with a gap is drawn: tinted by the open gap's level, grey once its gaps are decided. */
+export type LineHit = 'block' | 'warn' | 'done';
+
+export interface LineRow {
+  line: DetailLine;
+  /** The line holds a gap of the screen (an open queue row or a decided gap); null: no gap. */
+  hit: LineHit | null;
+  /** The cells that disagree: the received and billed quantities, the invoice's and the expected price. */
+  off: { qty: boolean; price: boolean };
+  /** "פער לפני מע״מ": the line's gaps before VAT, integer agorot; null with none (never ₪0). */
+  gapAgorot: number | null;
+}
+
+/**
+ * The rows of the lines table: every line of the invoice, each with its gap state. A gap is one of the
+ * screen's cards — an open row of the desk's queue (`open`, by id, with its level) or a decided gap
+ * (`decided`) — so the ₪0 twin and a finding the engine closed by itself never tint a row. An open
+ * blocking gap wins over a warning, and either over a decided one.
+ */
+export function lineRows(
+  d: Pick<InvoiceDetail, 'lines'>,
+  open: ReadonlyMap<string, 'block' | 'warn' | 'info'>,
+  decided: ReadonlySet<string>,
+): LineRow[] {
+  return d.lines.map((line) => {
+    const gaps = line.findings.filter((f) => open.has(f.id) || decided.has(f.id));
+    const levels = gaps.map((f) => open.get(f.id)).filter((x): x is 'block' | 'warn' | 'info' => x != null);
+    const hit: LineHit | null = levels.includes('block') ? 'block' : levels.length > 0 ? 'warn' : gaps.length > 0 ? 'done' : null;
+    const kinds = new Set(gaps.map((f) => gapKindOf(f.type)));
+    const sum = gaps.reduce((n, f) => n + (f.basis === 'excl' && f.deltaAgorot ? Math.abs(f.deltaAgorot) : 0), 0);
+    return { line, hit, off: { qty: kinds.has('qty'), price: kinds.has('price') }, gapAgorot: sum > 0 ? sum : null };
+  });
+}
+
+/**
+ * Which rows the table shows: the lines with a gap by default (SPEC §4.7), and every line once the
+ * person asks for it, or by default for the bookkeeper at a desk. With no gap line, or nothing but gap
+ * lines, there is nothing to choose: every line, and no switch.
+ */
+export function visibleLines(rows: readonly LineRow[], all: boolean): { shown: LineRow[]; hidden: number; switchable: boolean } {
+  const gapRows = rows.filter((r) => r.hit != null);
+  const switchable = gapRows.length > 0 && gapRows.length < rows.length;
+  const shown = !switchable || all ? [...rows] : gapRows;
+  return { shown, hidden: rows.length - shown.length, switchable };
+}
+
+// ── What happened ("מה קרה עם החשבונית", SPEC §4.8) ───────────────────────────────────────────────
+
+export interface HistoryItem {
+  key: string;
+  /** dd.MM.yyyy · HH:mm on the restaurant's clock; '' when the product does not know when. */
+  at: string;
+  text: string;
+  /** The role beside the act ("בעלים", "המערכת"), never a name; null when nobody is recorded. */
+  by: string | null;
+  /** The person reading did it ("אתם"): a flag, never a name. */
+  byYou: boolean;
+  /** The line under it: the rule's sentence, or the reason the person gave. */
+  why: string | null;
+}
+
+/** An event's identity across two reads of the history (what is new since the screen first drew it). */
+export function historyKey(e: Pick<HistoryEvent, 'kind' | 'at' | 'gapId'>): string {
+  return `${e.kind}|${e.gapId ?? ''}|${e.at ? new Date(e.at).toISOString() : ''}`;
+}
+
+/**
+ * Each event of `invoices.history` (newest first, as INV-00 returns it) in words, with a role beside
+ * every act and never a name: INV-00's role words, its decision line ("נוסף לבקשת הזיכוי, ₪38.70 לפני
+ * מע״מ") and "בעלים, במקום הניהול" when the owner decided another role's gap, the rule's sentence under
+ * a routing, the person's reason under a decision.
+ */
+export function historyItems(events: readonly HistoryEvent[], locale: Locale, timeZone: string): HistoryItem[] {
+  const t = tr(locale);
+  return events.map((e) => {
+    const base = {
+      key: historyKey(e),
+      at: e.at ? ddmmyyyyHHmm(e.at, locale, timeZone) : '',
+      by: actorText(e.by, locale),
+      byYou: e.byYou,
+      why: null as string | null,
+    };
+    switch (e.kind) {
+      case 'order_sent':
+        return { ...base, text: t('screen.history.orderSent') };
+      case 'goods_received':
+        return { ...base, text: t(e.counted ? 'screen.history.receivedCounted' : 'screen.history.received') };
+      case 'invoice_read':
+        return { ...base, text: t(`screen.history.read.${e.source}`) };
+      case 'checked':
+        return {
+          ...base,
+          text: e.gapsFound > 0 ? t('screen.history.checked', { count: e.gapsFound }) : t('screen.history.checkedNone'),
+        };
+      case 'routed':
+        return {
+          ...base,
+          text: t('screen.history.routed', { role: roleWord(e.role, 'to', locale) }),
+          why: reasonText({ reason: e.reason, passedOn: null }, locale),
+        };
+      case 'passed_on':
+        return { ...base, text: t('screen.history.passedOn', { role: roleWord('owner', 'to', locale) }) };
+      case 'decided':
+        return {
+          ...base,
+          text: decisionLine(e.decision, locale) ?? t('screen.history.decided'),
+          by: decidedByText(e.decision, locale) ?? base.by,
+          why: decisionReasonText(e.decision, locale),
+        };
+      case 'undone':
+        return { ...base, text: t(e.undid === 'decision' ? 'screen.history.undoneDecision' : 'screen.history.undonePassOn') };
+      default: {
+        const unworded: never = e;
+        void unworded;
+        return { ...base, text: '' };
+      }
+    }
+  });
+}
+
+export interface ChainNode {
+  key: 'po' | 'gr' | 'invoice' | 'claim';
+  /** The document's own detail under its name: a reference or a day; for the credit request, opened or none. */
+  sub: string | null;
+  href: string | null;
+  here: boolean;
+  off: boolean;
+}
+
+/**
+ * The phone's chain "המסמכים שנבדקו" (SPEC §4.8): the order (its reference), the receipt (its day), this
+ * invoice (its day) and the credit request — opened (today, or on its day) when a decision put a gap in
+ * it, else none.
+ */
+export function chainOf(
+  d: Pick<InvoiceDetail, 'match' | 'orderSentAt' | 'invoiceDate' | 'supplierId' | 'lines' | 'headerFindings'>,
+  now: Date,
+  locale: Locale,
+  timeZone: string,
+): ChainNode[] {
+  const t = tr(locale);
+  const m = d.match;
+  const credit = decidedGaps(d)
+    .filter((g) => g.decision.result === 'credit')
+    .sort((a, b) => +new Date(b.at) - +new Date(a.at))[0];
+  const claimSub = credit
+    ? ddmmyyyy(credit.at, locale, timeZone) === ddmmyyyy(now, locale, timeZone)
+      ? t('screen.chain.claimToday')
+      : t('screen.chain.claimOn', { date: ddmmyyyy(credit.at, locale, timeZone) })
+    : t('cockpit.flow.missing');
+  return [
+    {
+      key: 'po',
+      sub: m?.poRef ?? (d.orderSentAt ? ddmmyyyy(d.orderSentAt, locale, timeZone) : null),
+      href: m?.poId ? `/dashboard/orders/${m.poId}` : null,
+      here: false,
+      off: !m?.poId,
+    },
+    {
+      key: 'gr',
+      sub: m?.grReceivedAt ? ddmmyyyy(m.grReceivedAt, locale, timeZone) : null,
+      href: m?.grId && m.poId ? `/dashboard/receiving/${m.poId}` : null,
+      here: false,
+      off: !m?.grId,
+    },
+    { key: 'invoice', sub: d.invoiceDate ? ddmmyyyy(d.invoiceDate, locale, timeZone) : null, href: null, here: true, off: false },
+    {
+      key: 'claim',
+      sub: claimSub,
+      href: credit && d.supplierId ? `/dashboard/leaks/claims?sup=${d.supplierId}` : null,
+      here: false,
+      off: !credit,
+    },
+  ];
 }

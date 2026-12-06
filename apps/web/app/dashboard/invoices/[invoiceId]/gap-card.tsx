@@ -101,7 +101,7 @@ export function GapCard({
     >
       <div className="space-y-0.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-title-sm text-ink">{discrepancyLabel(ta, type)}</h3>
+          <h2 className="text-title-sm text-ink">{discrepancyLabel(ta, type)}</h2>
           <span className="flex-1" />
           {open ? (
             <StatusChip
@@ -285,6 +285,18 @@ export function PinnedBar({
     io.observe(evidence);
     return () => io.disconnect();
   }, [pane, cardId]);
+
+  // The lines' head stays under the bar while it is shown (SPEC §4.7): the pane learns its height.
+  useEffect(() => {
+    if (!pane) return;
+    pane.style.setProperty('--inv-pin-h', stuck && bar.current ? `${bar.current.offsetHeight}px` : '0px');
+  }, [pane, stuck]);
+  useEffect(
+    () => () => {
+      pane?.style.removeProperty('--inv-pin-h');
+    },
+    [pane],
+  );
 
   return (
     <div className="sticky top-0 z-10 h-0" data-testid="gap-pinned">

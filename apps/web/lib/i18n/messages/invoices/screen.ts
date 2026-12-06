@@ -42,6 +42,58 @@ export const screenHe = {
       missing: 'חסר מספר הקצאה.',
     },
   },
+  /** The lines by the three documents (SPEC §4.7). The order, the receipt and the invoice are `cockpit.flow`'s words. */
+  lines: {
+    title: 'שורות החשבונית',
+    basis: 'המחירים והפער לפני מע״מ',
+    switch: {
+      gapsButton: 'שורות עם פער',
+      allButton: 'כל {count} השורות',
+      aria: { label: 'אילו שורות להציג' },
+    },
+    more: '{count, plural, one {ועוד שורה אחת בלי פער.} other {ועוד {count} שורות בלי פער.}}',
+    /** Dense rows carry ₪ once in the heads (the bookkeeper at a desk). */
+    col: {
+      price: 'מחיר',
+      priceDense: 'מחיר, ₪',
+      expectedDense: 'מחיר צפוי, ₪',
+      gap: 'פער לפני מע״מ',
+      gapDense: 'פער, ₪ לפני מע״מ',
+    },
+  },
+  /** What happened, "מה קרה עם החשבונית" (SPEC §4.8): roles only; the decision's words are INV-00's. */
+  history: {
+    title: 'מה קרה עם החשבונית',
+    notLoaded: 'מה שקרה עם החשבונית לא נטען.',
+    orderSent: 'ההזמנה נשלחה לספק',
+    received: 'הסחורה התקבלה',
+    receivedCounted: 'הסחורה התקבלה ונספרה',
+    read: {
+      photo: 'החשבונית נקלטה מצילום',
+      email: 'החשבונית נקלטה מהמייל',
+      whatsapp: 'החשבונית נקלטה מוואטסאפ',
+      platform: 'החשבונית נקלטה ממערכת הרכש',
+      manual: 'החשבונית הוקלדה ביד',
+    },
+    checked: '{count, plural, one {החשבונית נבדקה מול ההזמנה והקבלה, נמצא פער אחד} other {החשבונית נבדקה מול ההזמנה והקבלה, נמצאו {count} פערים}}',
+    checkedNone: 'החשבונית נבדקה מול ההזמנה והקבלה, ולא נמצא פער',
+    /** `role` is the role word with its "to" ("לבעלים"). */
+    routed: 'הפער הגיע {role}',
+    passedOn: 'הועבר {role}',
+    decided: 'הוחלט על הפער',
+    undoneDecision: 'ההחלטה בוטלה',
+    undonePassOn: 'ההעברה בוטלה',
+    /** The flag beside the role when the person reading did it. */
+    you: 'אתם',
+    rematched: 'החשבונית הותאמה מחדש, ולכן חלק מהפרטים הישנים חסרים.',
+  },
+  /** The phone's chain of documents above the history (SPEC §4.8). The names are `cockpit.flow`'s. */
+  chain: {
+    title: 'המסמכים שנבדקו',
+    claimToday: 'נפתחה היום',
+    claimOn: 'נפתחה ב-{date}',
+    aria: { label: 'שרשרת המסמכים' },
+  },
   /** The divider between the data and the document (SPEC §4.4). */
   divider: {
     tip: 'גררו לשינוי רוחב המסמך',
@@ -147,6 +199,52 @@ export const screenEn: Shape<typeof screenHe> = {
       number: 'Allocation number {number}',
       missing: 'The allocation number is missing.',
     },
+  },
+  lines: {
+    title: 'Invoice lines',
+    basis: 'Prices and the gap before VAT',
+    switch: {
+      gapsButton: 'Lines with a gap',
+      allButton: 'All {count} lines',
+      aria: { label: 'Which lines to show' },
+    },
+    more: '{count, plural, one {And one more line with no gap.} other {And {count} more lines with no gap.}}',
+    col: {
+      price: 'Price',
+      priceDense: 'Price, ₪',
+      expectedDense: 'Expected price, ₪',
+      gap: 'Gap before VAT',
+      gapDense: 'Gap, ₪ before VAT',
+    },
+  },
+  history: {
+    title: 'What happened with the invoice',
+    notLoaded: 'What happened with the invoice did not load.',
+    orderSent: 'The order was sent to the supplier',
+    received: 'The goods were received',
+    receivedCounted: 'The goods were received and counted',
+    read: {
+      photo: 'The invoice came in as a photo',
+      email: 'The invoice came in by e-mail',
+      whatsapp: 'The invoice came in on WhatsApp',
+      platform: 'The invoice came in from the purchasing system',
+      manual: 'The invoice was typed in by hand',
+    },
+    checked: '{count, plural, one {Checked against the order and the receipt: one gap found} other {Checked against the order and the receipt: {count} gaps found}}',
+    checkedNone: 'Checked against the order and the receipt: no gap found',
+    routed: 'The gap went {role}',
+    passedOn: 'Passed on {role}',
+    decided: 'The gap was decided',
+    undoneDecision: 'The decision was undone',
+    undonePassOn: 'The pass-on was undone',
+    you: 'you',
+    rematched: 'The invoice was matched again, so some older details are missing.',
+  },
+  chain: {
+    title: 'Documents checked',
+    claimToday: 'Opened today',
+    claimOn: 'Opened on {date}',
+    aria: { label: 'The chain of documents' },
   },
   divider: {
     tip: "Drag to change the document's width",
