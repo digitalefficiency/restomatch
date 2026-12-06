@@ -80,7 +80,14 @@ test.beforeAll(async () => {
     await run(ids.page, 0);
     // A carrier, and a page included in it ("checked together"): the page is listed and summed nowhere.
     ids.car = await invoice('CAR', 'matched', 500);
-    await run(ids.car, 0);
+    const carRun = await run(ids.car, 50);
+    // A decided credit on the carrier: a person accepted a ₪50 price rise (`resolved_at` set: an accepted
+    // row without it is the engine's tolerance, waived). The credit line, the carrier's note and the
+    // export's credit columns read it, before VAT (`vatBasisOf`).
+    await sql`
+      insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, expected_value, actual_value,
+        requires_role, resolution_status, resolved_at, rule_id)
+      values (${carRun}, ${rid}, 'PRICE_HIGHER', 'warn', 50, 0, 50, 'owner', 'accepted', now(), ${TAG})`;
     ids.inc = await invoice('INC', 'matched', 120, { raw: { paidWith: { invoiceId: ids.car } } });
   } finally {
     await sql.end();
@@ -168,6 +175,32 @@ async function smallTouchTargets(page: Page): Promise<string[]> {
         return `${Math.round(r.width)}×${Math.round(r.height)} ${el.outerHTML.slice(0, 100)}`;
       });
   });
+}
+
+/** A text without direction marks and no-break spaces (as a person reads it). */
+const plain = (text: string) => text.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ').trim();
+
+/** One CSV line's cells (RFC 4180: a quoted cell may hold commas and doubled quotes). */
+function csvCells(line: string): string[] {
+  const out: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') {
+      out.push(cell);
+      cell = '';
+    } else cell += ch;
+  }
+  out.push(cell);
+  return out;
 }
 
 /** The last 2-dp ₪ amount in a text, in agorot ("₪1,234.56" → 123456). */
@@ -321,11 +354,13 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   } else {
     expect(sentence).toBe('אין פער שמחזיק חשבונית.');
   }
-  // The credit line: its zero form, or an amount that ends with its VAT basis (the demo seed has no credit on
-  // an unpaid invoice; the unit tests pin each form's words).
-  const credit = await page.getByTestId('payrun-credit').innerText();
-  if (/\d/.test(credit)) expect(credit).toMatch(/^זיכויים לקזז: .*\d.*(מע״מ|בסיסי מע״מ שונים)$/);
-  else expect(credit).toBe('אין זיכויים לקזז.');
+  // The credit line carries the carrier's seeded ₪50 credit, with its basis (the demo has no credit on an
+  // unpaid invoice of its own); the carrier's note says it too.
+  const credit = plain(await page.getByTestId('payrun-credit').innerText());
+  expect(credit).toMatch(/^זיכויים לקזז: .*\d.* לפני מע״מ$/);
+  expect(agorotOf(credit)).toBe(5000);
+  const carNote = plain(await page.locator(`[data-testid="payrun-payable-table"] tbody [data-invoice="${ids.car}"]`).innerText());
+  expect(carNote).toMatch(/50\.00.*בבקשת זיכוי, לפני מע״מ/);
 
   // No control records a payment (PAY_RUN_MARK_PAID is off): with a payable invoice selected (the bar
   // renders nothing before), the batch bar offers no paying action and nothing filled.
@@ -471,6 +506,14 @@ test('the export: the twelve columns, one line per held, included and payable in
   const payable = await page.locator('[data-testid="payrun-payable-table"] tbody [data-testid="payrun-invoice"]').count();
   expect(lines.length - 1).toBe(held + included + payable);
   expect(text).not.toMatch(/[\u200e\u200f\u2066-\u2069]/);
+  // The carrier's credit in main's "זיכוי לבקש", by basis: ₪50 before VAT, nothing on VAT.
+  const car = csvCells(lines.find((l) => l.includes(`${PREFIX}CAR`))!);
+  expect(car[10]).toBe('50');
+  expect(car[11]).toBe('');
+  expect(car[5]).toContain('בבקשת זיכוי, לפני מע״מ');
+  // The included page has no amount and no credit of its own.
+  const inc = csvCells(lines.find((l) => l.includes(`${PREFIX}INC`))!);
+  expect([inc[6], inc[10], inc[11]]).toEqual(['', '', '']);
   await page.context().close();
 });
 

@@ -7,7 +7,7 @@ export type PayRunClaimLine = PayRunRow['claims'][number];
 export function claim(p: Partial<PayRunClaimLine> & { amount: number; basis: PayRunClaimLine['basis'] }): PayRunClaimLine {
   return {
     discrepancyId: `d-${(seq += 1)}`,
-    type: 'PRICE_INCREASE',
+    type: 'PRICE_HIGHER',
     resolutionStatus: 'accepted',
     productName: null,
     productNameEn: null,
