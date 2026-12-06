@@ -134,7 +134,8 @@ export function DeskView({
   // a person's action.
   const focus = c.focus;
   const { consumeFocus } = c;
-  const currentId = c.current?.id ?? null;
+  // The picked gap: the current one, or one picked from "הוחלט היום" (INV-04 slice 7: its row is a focus target too).
+  const currentId = c.current?.id ?? c.decided?.id ?? null;
   useLayoutEffect(() => {
     if (!focus) return;
     const root = rootRef.current;

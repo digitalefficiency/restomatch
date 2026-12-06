@@ -7,6 +7,7 @@ import { Button } from '@/lib/components/Button';
 import { Money } from '@/lib/components/money/Money';
 import { UndoToast } from '@/lib/components/desk/UndoToast';
 import { useActionBarHeight } from '@/lib/components/desk/useActionBarHeight';
+import { DecidedBarContent } from './decided';
 import { barKindOf, batchBasisBlock, claimNoteOf, decisionBlockOf } from './desk-facts';
 import { ilsText, nextLineText } from './desk-text';
 import type { DeskController, DeskMode, How, QueueItem } from './desk-types';
@@ -107,7 +108,9 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
   // At the desk (≥1280) the toast lives in the queue column; below 1280 and on the landing it is the bar's first child.
   const placement: 'queue' | 'bar' = mode === 'desk' && wide ? 'queue' : 'bar';
   const d = gapDecisionOf(c, viewerRole);
-  const shown = d != null || (c.undo != null && placement === 'bar');
+  // INV-04 slice 7: a gap picked from "הוחלט היום": its result, when and by which role; no button (SPEC §5.3).
+  const decided = c.current ? null : (c.decided ?? null);
+  const shown = d != null || decided != null || (c.undo != null && placement === 'bar');
   // The sticky bar publishes its height so focus scrolling keeps controls clear of it (W1-01 "focus not obscured").
   useActionBarHeight(barRef, shown && (mode === 'single' || !wide));
   if (!shown) return null;
@@ -117,7 +120,14 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
   const primaryVariant = wide && c.selection.ids.size > 0 ? 'secondary' : 'primary';
 
   return (
-    <div ref={barRef} data-record="" data-testid="decision-bar" data-pane="decision" data-variant={variant ?? undefined} className={BAR[mode]}>
+    <div
+      ref={barRef}
+      data-record=""
+      data-testid="decision-bar"
+      data-pane="decision"
+      data-variant={variant ?? (decided ? 'decided' : undefined)}
+      className={BAR[mode]}
+    >
       {placement === 'bar' && c.undo ? (
         <UndoToast
           text={c.undo.text}
@@ -135,6 +145,7 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
           onExpire={c.expireUndo}
         />
       ) : null}
+      {decided ? <DecidedBarContent row={decided} timeZone={c.summary.timeZone} /> : null}
       {d ? <GapNotes d={d} /> : null}
       {d == null ? null : asking ? (
         <GapReasons d={d} layout={mode} singleKeys={singleKeys} />

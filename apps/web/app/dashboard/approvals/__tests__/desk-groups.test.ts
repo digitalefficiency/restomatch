@@ -2,8 +2,17 @@
 // (desk-state.ts: rowsView, resolveCurrent, stepOpen, positionOf), and byRouting moving with a decision.
 import { describe, expect, it } from 'vitest';
 import { adjustSummary, deskReducer, initDeskState, positionOf, resolveCurrent, rowsView, stepOpen, type DeskState } from '../desk-state';
-import { groupsOf, nextAfterDecision, orderedRows, roleOrder, serverOpenTotal } from '../desk-groups';
-import type { QueueItem, QueueSummary } from '../desk-types';
+import {
+  decidedGroupOf,
+  groupsOf,
+  nextAfterDecision,
+  orderedRows,
+  placeOf,
+  roleOrder,
+  serverOpenTotal,
+  stepPickable,
+} from '../desk-groups';
+import type { DecidedItem, DecidedList, QueueItem, QueueSummary } from '../desk-types';
 
 const at = (iso: string) => new Date(iso);
 
@@ -268,5 +277,104 @@ describe('INV-04 slice 2 follow-up: the review\'s test gaps', () => {
     s = deskReducer(s, { type: 'decide/fail', ids: ['b'], outcome: { kind: 'elsewhere', text: 't', result: 'r' } });
     expect(nextAfterDecision(s, 'owner')).toBe('c');
     expect(nextAfterDecision(s, 'owner', ['c'])).toBeNull();
+  });
+});
+
+// ── INV-04 slice 7 · "הוחלט היום" ───────────────────────────────────────────────────────────────────────────────
+describe('INV-04 slice 7 · "הוחלט היום": the group, the steps over every group, the place', () => {
+  const undo = (ids: string[]) => ({ text: 'x', sentAt: 1, capAt: 13_000, instant: true, failed: false, busy: false, ids, bulk: false });
+  function decidedRow(id: string, o: Partial<DecidedItem['decision']> = {}): DecidedItem {
+    return {
+      ...BASE,
+      id,
+      resolutionStatus: 'accepted',
+      canAct: false,
+      decision: {
+        gapId: id,
+        result: 'credit',
+        at: at('2026-10-25T11:32:00Z'),
+        role: 'owner',
+        inPlaceOf: null,
+        amountAgorot: 1000,
+        basis: 'excl',
+        reasonCode: null,
+        reasonText: null,
+        byYou: true,
+        ...o,
+      },
+    };
+  }
+  function list(rows: DecidedItem[], o: Partial<DecidedList> = {}): DecidedList {
+    const amountAgorot = { excl: 0, incl: 0, vat: 0 };
+    for (const r of rows) amountAgorot[r.decision.basis] += r.decision.amountAgorot;
+    return { rows, count: rows.length, amountAgorot, ...o };
+  }
+
+  it('the server\'s rows, newest first; a gap decided here stays in place while its undo lives, out of the count and ₪', () => {
+    let s = state([row('a', 'owner'), row('b', 'owner')], [entry('owner', 2, { mine: true })]);
+    s = deskReducer(s, { type: 'decide/start', ids: ['a'], how: 'key', result: 'x' });
+    s = deskReducer(s, { type: 'decide/ok', ids: ['a'], undo: undo(['a']) });
+    const read = list([decidedRow('a', { amountAgorot: 1000 }), decidedRow('d', { amountAgorot: 500, basis: 'incl' })]);
+    // a's done row is still drawn (DS3-04 Q4): no gap twice, and a leaves the group's figures until it settles.
+    expect(decidedGroupOf(s, read)).toEqual({ kind: 'decided', count: 1, amountAgorot: { excl: 0, incl: 500, vat: 0 }, rows: [read.rows[1]] });
+    s = deskReducer(s, { type: 'undo/expire' });
+    expect(decidedGroupOf(s, read)?.rows.map((r) => r.id)).toEqual(['a', 'd']);
+    expect(decidedGroupOf(s, read)).toMatchObject({ count: 2, amountAgorot: { excl: 1000, incl: 500, vat: 0 } });
+  });
+
+  it('a gap decided elsewhere stays in place until it is put aside; the server\'s count beyond its rows; no read, no group', () => {
+    let s = state([row('b', 'owner')], [entry('owner', 1, { mine: true })]);
+    s = deskReducer(s, { type: 'decide/fail', ids: ['b'], outcome: { kind: 'elsewhere', text: 't', result: 'r' } });
+    const read = list([decidedRow('b'), decidedRow('c')], { count: 1500 });
+    expect(decidedGroupOf(s, read)).toMatchObject({ count: 1499, rows: [read.rows[1]] });
+    s = deskReducer(s, { type: 'elsewhere/hide', id: 'b' });
+    expect(decidedGroupOf(s, read)).toMatchObject({ count: 1500, rows: read.rows });
+    expect(decidedGroupOf(s, null)).toBeNull();
+    expect(decidedGroupOf(s, undefined)).toBeNull();
+  });
+
+  it('J/K over every group: the open rows in the desk\'s order, then the decided ones; a decided-here row passed over; no wrap', () => {
+    const s0 = state([row('o1', 'owner'), row('m1', 'manager', { canAct: false })], [entry('owner', 1, { mine: true }), entry('manager', 1, { canAct: false })]);
+    const ord = orderedRows(s0, 'owner');
+    const ids = ['d1', 'd2'];
+    expect(stepPickable(s0, 'm1', 1, ord, ids)).toBe('d1');
+    expect(stepPickable(s0, 'd1', 1, ord, ids)).toBe('d2');
+    expect(stepPickable(s0, 'd2', 1, ord, ids)).toBeNull();
+    expect(stepPickable(s0, 'd1', -1, ord, ids)).toBe('m1');
+    expect(stepPickable(s0, 'o1', -1, ord, ids)).toBeNull();
+    expect(stepPickable(s0, null, 1, ord, ids)).toBe('o1');
+    expect(stepPickable(s0, null, -1, ord, ids)).toBe('d2');
+    const s1 = deskReducer(s0, { type: 'decide/start', ids: ['o1'], how: 'key', result: 'x' });
+    const ord1 = orderedRows(s1, 'owner');
+    expect(stepPickable(s1, 'o1', 1, ord1, ids)).toBe('m1');
+    expect(stepPickable(s1, 'm1', -1, ord1, ids)).toBeNull();
+    // With no decided rows it is DS3-04's step.
+    expect(stepPickable(s0, 'm1', 1, ord, [])).toBe(stepOpen(s0, 'm1', 1, ord));
+    expect(stepPickable(s0, 'o1', 1, ord, [])).toBe(stepOpen(s0, 'o1', 1, ord));
+  });
+
+  it('while the server holds more open gaps, a step forward from an open row never lands on a decided one', () => {
+    const s = { ...state([row('o1', 'owner')], [entry('owner', 60, { mine: true })]), hasMore: true };
+    const ord = orderedRows(s, 'owner');
+    expect(stepPickable(s, 'o1', 1, ord, ['d1'])).toBeNull(); // the next page comes first
+    expect(stepPickable(s, null, 1, ord, ['d1'])).toBe('o1');
+    expect(stepPickable(s, 'd1', -1, ord, ['d1'])).toBe('o1'); // back to the open rows
+    expect(stepPickable(s, 'd1', 1, ord, ['d1', 'd2'])).toBe('d2'); // and along the decided ones
+  });
+
+  it('"N מתוך M" over every group: a decided gap\'s place comes after every open gap the server counts', () => {
+    const s = state([row('o1', 'owner'), row('o2', 'owner', { since: at('2026-10-21T08:00:00Z') })], [entry('owner', 5, { mine: true })]);
+    const ord = orderedRows(s, 'owner');
+    const g = { count: 3, rows: [decidedRow('d1'), decidedRow('d2')] };
+    const o2 = ord.findIndex((x) => x.id === 'o2') + 1;
+    expect(placeOf(s, 'o2', ord, g)).toEqual({ index: o2, total: 8 }); // 5 open + 3 decided
+    expect(placeOf(s, 'd1', ord, g)).toEqual({ index: 6, total: 8 }); // after the 5 open, 3 of them not loaded
+    expect(placeOf(s, 'd2', ord, g)).toEqual({ index: 7, total: 8 });
+    expect(placeOf(s, null, ord, g)).toBeNull();
+    // No group: DS3-04's place over the open rows.
+    expect(placeOf(s, 'o2', ord, null)).toEqual(positionOf(s, 'o2', ord, serverOpenTotal(s.summary)));
+    // A gap decided here, drawn in place, has no place (the evidence says "הוחלט").
+    const s1 = deskReducer(s, { type: 'decide/start', ids: ['o1'], how: 'key', result: 'x' });
+    expect(placeOf(s1, 'o1', orderedRows(s1, 'owner'), g)).toBeNull();
   });
 });

@@ -9,8 +9,11 @@ import { BILLED_OVER_RECEIVED } from '../desk-facts';
 import { EvidencePanel, blockText, type EvidencePanelProps } from '../evidence';
 import { DecisionBar, type DecisionBarProps, type DecisionBlockText } from '../decision-bar';
 import { NowProvider, QueueRow } from '../queue';
+import { DecidedSection, decidedResultText } from '../decided';
+import { he as apHe } from '@/lib/i18n/messages/approvals/he';
+import { gapHe } from '@/lib/i18n/messages/invoices/gap';
 import { gapLine } from '@/lib/invoices/words';
-import type { DeskController, GapDocument, PaperLine, QueueItem, QueueSummary } from '../desk-types';
+import type { DecidedGroupView, DecidedItem, DeskController, GapDocument, PaperLine, QueueItem, QueueSummary } from '../desk-types';
 import { stripTags } from '@/test/stripTags';
 
 // HistoryDisclosure (history.tsx) keeps its own read: a quiet stand-in for the tRPC hook, nothing on the network.
@@ -1071,5 +1074,134 @@ describe('INV-04 slice 5 · a queue row: its days and its why line', () => {
     // After the sub line: DS3-04's `span:nth-child(2) > span:nth-child(2)` still reads the sub line.
     const cell = byTestId(rowHtml(blocking), 'card-evidence');
     expect(cell.indexOf('data-testid="row-why"')).toBeGreaterThan(cell.indexOf('text-row-sub'));
+  });
+});
+
+// ── INV-04 slice 7 · "הוחלט היום" ───────────────────────────────────────────────────────────────────────────────
+describe('INV-04 slice 7 · "הוחלט היום": its rows, a picked gap\'s grey evidence and its bar', () => {
+  const D = (id: string, o: Partial<DecidedItem['decision']> = {}, r: Partial<QueueItem> = {}): DecidedItem => ({
+    ...BASE,
+    ...r,
+    id,
+    resolutionStatus: 'accepted',
+    canAct: false,
+    decision: {
+      gapId: id,
+      result: 'credit',
+      at: new Date('2026-10-22T07:05:00.000Z'),
+      role: 'owner',
+      inPlaceOf: null,
+      amountAgorot: 3870,
+      basis: 'excl',
+      reasonCode: null,
+      reasonText: null,
+      byYou: true,
+      ...o,
+    },
+  });
+  const group = (rows: DecidedItem[], o: Partial<DecidedGroupView> = {}): DecidedGroupView => ({
+    kind: 'decided',
+    count: rows.length,
+    amountAgorot: { excl: rows.reduce((n, r) => n + r.decision.amountAgorot, 0), incl: 0, vat: 0 },
+    rows: rows.map((row, i) => ({ row, current: false, roving: i === 0 })),
+    ...o,
+  });
+  const section = (g: DecidedGroupView, c: DeskController = ctl(null)) =>
+    render(h(NowProvider, { value: NOW }, h(DecidedSection, { g, c, today: new Date(NOW) })));
+  const rowOf = (html: string, id: string) => outer(html, `data-id="${id}"`);
+
+  it('the head: "הוחלט היום", the count and the ₪ with its basis; no note; one grid', () => {
+    const html = section(group([D('d1'), D('d2', { amountAgorot: 1290 })]));
+    const head = text(outer(html, 'id="desk-group-decided-h"'));
+    expect(head).toContain(gapHe.decided.today);
+    expect(head).toContain('2');
+    expect(head).toContain('51.60');
+    expect(head).toContain('לפני מע״מ');
+    expect(byTestId(html, 'desk-group-note')).toBe('');
+    expect(count(html, /role="grid"/g)).toBe(1);
+    expect(byTestId(html, 'desk-group-decided')).toContain('data-count="2"');
+  });
+
+  it('a row: the grey dot, the item, the result and the role on both results, the decision\'s ₪; no checkbox, no why line', () => {
+    const html = section(
+      group([
+        D('credit'),
+        D('billed', { result: 'as_billed', role: 'manager' }),
+        D('inplace', { inPlaceOf: 'manager' }),
+        D('norole', { role: null }),
+        D('checked', { result: 'reviewed', amountAgorot: 0 }),
+      ]),
+    );
+    const credit = rowOf(html, 'credit');
+    expect(credit).toContain('data-testid="approval-decided-row"');
+    expect(credit).toContain('data-dot="neutral"');
+    expect(text(byTestId(credit, 'decided-result'))).toBe(`${gapHe.result.credit} · ${gapHe.role.owner.bare}`);
+    expect(text(byTestId(rowOf(html, 'billed'), 'decided-result'))).toBe(`הפער: ${gapHe.result.asBilled} · ${gapHe.role.manager.bare}`);
+    expect(text(byTestId(rowOf(html, 'inplace'), 'decided-result'))).toBe(`${gapHe.result.credit} · בעלים, במקום הניהול`);
+    expect(text(byTestId(rowOf(html, 'norole'), 'decided-result'))).toBe(gapHe.result.credit);
+    expect(figures(byTestId(credit, 'decided-amount'))).toEqual([38.7]);
+    expect(byTestId(rowOf(html, 'checked'), 'decided-amount')).toBe(''); // never ₪0
+    expect(html).not.toContain('data-testid="card-select"');
+    expect(html).not.toContain('data-testid="row-why"');
+    expect(credit).not.toContain('data-dot="leak"');
+    expect(credit).not.toContain('data-dot="warn"');
+  });
+
+  it('one tab stop, on the row the controller names; the picked row is aria-current', () => {
+    const g = group([D('d1'), D('d2')]);
+    const picked = { ...g, rows: [{ ...g.rows[0]!, roving: false }, { ...g.rows[1]!, current: true, roving: true }] };
+    const html = section(picked);
+    expect(rowOf(html, 'd1')).toContain('tabindex="-1"');
+    expect(rowOf(html, 'd2')).toContain('tabindex="0"');
+    expect(rowOf(html, 'd2')).toContain('aria-current="true"');
+    expect(rowOf(html, 'd1')).not.toContain('aria-current');
+    expect(section(group([]))).toBe('');
+  });
+
+  it('decidedResultText: a credit without the prefix; paid as billed and not a duplicate with "הפער:"', () => {
+    expect(decidedResultText(D('a'), 'he')).toBe(gapHe.result.credit);
+    expect(decidedResultText(D('a', { result: 'as_billed' }), 'he')).toBe(`הפער: ${gapHe.result.asBilled}`);
+    expect(decidedResultText(D('a', { result: 'not_duplicate' }), 'he')).toBe(`הפער: ${gapHe.result.asBilled}`);
+    expect(decidedResultText(D('a', { result: 'duplicate_held' }), 'he')).toBe(gapHe.result.duplicateHeld);
+  });
+
+  it('the bar: a tick, the result, "{date · time} · {role} · {reason}" in the restaurant\'s zone; no button, no next line', () => {
+    const d = D('d1', { result: 'as_billed', reasonCode: 'price_agreed' });
+    const html = bar(ctl(null, { decided: d }));
+    expect(byTestId(html, 'decision-bar')).toContain('data-variant="decided"');
+    expect(text(byTestId(html, 'decided-bar-result'))).toBe(gapHe.result.asBilled);
+    expect(text(byTestId(html, 'decided-bar-hint'))).toBe(`22.10.2026 · 10:05 · ${gapHe.role.owner.bare} · ${apHe.reasons.price_agreed}`);
+    expect(byTestId(html, 'decided-bar')).toContain('<svg');
+    expect(html).not.toMatch(/data-testid="decide-/);
+    expect(html).not.toContain('desk-next-line');
+    // Typed words are the person's own (isolated); no role recorded: the time and the reason; neither: the time.
+    const typed = bar(ctl(null, { decided: D('d2', { role: null, reasonText: 'סוכם בטלפון' }) }));
+    expect(text(byTestId(typed, 'decided-bar-hint'))).toBe('22.10.2026 · 10:05 · סוכם בטלפון');
+    expect(byTestId(typed, 'decided-bar-hint')).toContain('<bdi>');
+    expect(text(byTestId(bar(ctl(null, { decided: D('d3', { role: null }) })), 'decided-bar-hint'))).toBe('22.10.2026 · 10:05');
+    expect(text(byTestId(bar(ctl(null, { decided: D('d4') })), 'decided-bar-hint'))).toBe(`22.10.2026 · 10:05 · ${gapHe.role.owner.bare}`);
+  });
+
+  it('the evidence in grey: the result as the pill, no waiting pill, its place over every group, no who line', () => {
+    const d = D('d1', {}, { severity: 'warn', invoiceLineId: 'line-1' });
+    const html = panel(ctl(null, { decided: d, position: { index: 5, total: 6 }, canPrev: true, canNext: false }));
+    const ev = byTestId(html, 'approval-evidence');
+    expect(ev).toContain(`data-id="d1"`);
+    expect(ev).toContain('data-state="decided"');
+    expect(text(byTestId(html, 'desk-pill-severity'))).toBe(gapHe.result.credit);
+    expect(byTestId(html, 'desk-pill-waiting')).toBe('');
+    expect(text(byTestId(html, 'desk-position'))).toBe('5 מתוך 6');
+    expect(byTestId(html, 'desk-who')).toBe('');
+    expect(byTestId(html, 'desk-claim-note')).toBe('');
+    expect(byTestId(html, 'desk-effect')).toBe('');
+    expect(byTestId(html, 'desk-group')).toBe(''); // no "approve the whole invoice"
+    // The flagged cell and the paper's line in the neutral grey, never the warning's tint.
+    expect(html).not.toContain('bg-warn-subtle');
+    expect(html).toContain('bg-surface-sunken');
+    expect(classOf(html, 'data-testid="desk-paper-hit"')).toContain('bg-surface-sunken');
+    // The bar under it is the decided bar.
+    expect(byTestId(html, 'decided-bar')).not.toBe('');
+    // An open gap of the same kind keeps its warning tint (control).
+    expect(panel(ctl(row({ id: 'open', severity: 'warn', invoiceLineId: 'line-1' })))).toContain('bg-warn-subtle');
   });
 });

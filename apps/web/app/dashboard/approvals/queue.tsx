@@ -37,6 +37,7 @@ import { UndoToast } from '@/lib/components/desk/UndoToast';
 import { StatusDot } from '@/lib/components/feedback/StatusChip';
 import { Money } from '@/lib/components/money/Money';
 import { BatchBar } from '@/lib/components/table/BatchBar';
+import { DecidedSection } from './decided';
 import { batchBasisBlock, deltaAgorot, tierOf } from './desk-facts';
 import { serverOpenTotal } from './desk-groups';
 import { rowSub, rowTitle, sentenceCase } from './desk-text';
@@ -105,8 +106,8 @@ function howOfClick(e: unknown): How {
 /* ───────────────────────────── the column ───────────────────────────── */
 
 /**
- * The queue column (§4.3). At the desk: the head, the BatchBar while a selection exists, the rows (≥ 1280 px), the
- * undo toast (wide) and the keys legend (≥ 1024 px). On the landing (`single`): the head only. Below 1280 px the
+ * The queue column (§4.3). At the desk: the head, the BatchBar while a selection exists, the rows (≥ 1280 px; INV-04:
+ * the groups by who decides, then "הוחלט היום"), the undo toast (wide) and the keys legend (≥ 1024 px). On the landing (`single`): the head only. Below 1280 px the
  * rows, the BatchBar and its basis line are not shown: one gap at a time (§4.8, §5.7).
  */
 export function QueueColumn({
@@ -124,6 +125,7 @@ export function QueueColumn({
   onRowsKeyDown: React.KeyboardEventHandler<HTMLElement>;
 }) {
   const t = useT(approvals);
+  const today = useRenderNow();
   const desk = mode === 'desk';
   const undo = c.undo;
   const selection = c.selection;
@@ -184,6 +186,8 @@ export function QueueColumn({
             <GroupSection key={g.role} g={g} c={c} selectable={desk} />
           ))}
           <LoadMore onClick={() => c.loadMore()} loading={c.loadingMore} hasMore={c.hasMore} />
+          {/* INV-04 slice 7: "הוחלט היום" after the open groups and their next page. */}
+          {c.decidedGroup ? <DecidedSection g={c.decidedGroup} c={c} today={today} /> : null}
         </div>
       ) : null}
       {desk && wide && undo ? (

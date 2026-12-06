@@ -16,7 +16,7 @@ import { formatDay } from '@/lib/components/money/format';
 import { MatchTable, type MatchCellView } from '@/lib/components/desk/MatchTable';
 import { CalcCard, FactCard } from './calc-line';
 import { blockText } from './gap-decision/words';
-import { gapLine, gapOfQueueRow, mayDecideTooText, roleWord, waitDays, waitText } from '@/lib/invoices/words';
+import { gapLine, gapOfQueueRow, mayDecideTooText, resultText, roleWord, waitDays, waitText } from '@/lib/invoices/words';
 import { ddmmyyyyHHmm } from '@/lib/invoices/state';
 import { gapRoleOf } from './desk-groups';
 import { GapClaimNote } from './gap-decision/views';
@@ -32,7 +32,7 @@ import {
   type GapNote,
 } from './desk-facts';
 import { itemName, qtyText, unitText } from './desk-text';
-import type { DeskController, DeskDensity, DeskMode, GapDocument, How, QueueItem } from './desk-types';
+import type { DeskController, DeskDensity, DeskMode, EvidenceRow, GapDocument, How, QueueItem } from './desk-types';
 import { DocumentsBlock } from './documents';
 import { DeskEmpty } from './empty';
 import { HistoryDisclosure } from './history';
@@ -126,9 +126,12 @@ export function EvidencePanel({
   viewerRole,
 }: EvidencePanelProps) {
   const t = useT(approvals);
-  const g = c.current;
+  const cur = c.current;
+  // INV-04 slice 7: a gap picked from "הוחלט היום" shows its evidence in grey (SPEC §5.3); nothing on it is decided.
+  const decided = cur ? null : (c.decided ?? null);
+  const g: EvidenceRow | null = cur ?? decided;
   const compact = density === 'compact' && mode === 'desk';
-  const blocked = g ? blockText(decisionBlockOf(g), t) : null;
+  const blocked = cur ? blockText(decisionBlockOf(cur), t) : null;
   return (
     <section
       aria-label={t('desk.aria.evidence')}
@@ -145,17 +148,22 @@ export function EvidencePanel({
             data-record=""
             data-testid="approval-evidence"
             data-id={g.id}
+            data-state={decided ? 'decided' : undefined}
             className={cn(BODY[mode], '[container-type:inline-size]', MOTION[c.motion ?? 'none'])}
           >
             <EvidenceTitle g={g} />
-            <WhoLine g={g} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
-            <PassedOnLines g={g} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
-            <Proof g={g} doc={doc} mode={mode} compact={compact} />
-            <ClaimNote g={g} />
+            {cur ? (
+              <WhoLine g={cur} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
+            ) : null}
+            {cur ? (
+              <PassedOnLines g={cur} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
+            ) : null}
+            <Proof g={g} doc={doc} mode={mode} compact={compact} decided={decided != null} />
+            {cur ? <ClaimNote g={cur} /> : null}
             <div data-pane="document">
-              <DocumentsBlock g={g} doc={doc} mode={mode} />
+              <DocumentsBlock g={g} doc={doc} mode={mode} decided={decided != null} />
             </div>
-            <EffectLine g={g} />
+            {cur ? <EffectLine g={cur} /> : null}
             <GroupApprove c={c} />
             <HistoryDisclosure id={g.id} />
           </div>
@@ -201,16 +209,20 @@ function EvidenceLoading({ mode }: { mode: DeskMode }) {
 
 /**
  * The evidence's top line (§4.4 EvidenceTop): the severity pill (the one solid "חוסם תשלום" for a block), the waiting
- * pill (neutral T4), the position ("3 מתוך 12") and the prev / next buttons. Not keyed by the gap.
+ * pill (neutral T4), the position ("3 מתוך 12") and the prev / next buttons. Not keyed by the gap. INV-04 slice 7: a gap
+ * picked from "הוחלט היום" has its result as the pill (SPEC §5.3), no waiting pill, and its place over every group.
  */
 export function EvidenceTop({ c, mode }: { c: DeskController; mode: DeskMode }) {
   const t = useT(approvals);
   const locale = useLocale();
   const today = useRenderNow();
-  const g = c.current;
+  const decided = c.current ? null : (c.decided ?? null);
+  const g: EvidenceRow | null = c.current ?? decided;
   if (!g) return null;
-  const open = c.currentState === 'open';
-  const result = c.rows.find((v) => v.row.id === g.id)?.result ?? null;
+  const open = decided == null && c.currentState === 'open';
+  const result = decided
+    ? resultText(decided.decision.result, locale)
+    : (c.rows.find((v) => v.row.id === g.id)?.result ?? null);
   const pill = !open ? (
     <StatusChip
       tone="neutral"
@@ -232,20 +244,22 @@ export function EvidenceTop({ c, mode }: { c: DeskController; mode: DeskMode }) 
     waitDays(since, now, c.summary.timeZone) === 0
       ? t('card.waitingToday')
       : t('card.waiting', { age: waitText(since, now, locale, c.summary.timeZone) });
-  const position = !open
-    ? t('desk.nav.decided')
-    : c.position
-      ? t('desk.nav.position', { pos: formatNumber(c.position.index, locale), total: formatNumber(c.position.total, locale) })
-      : null;
+  const place = c.position
+    ? t('desk.nav.position', { pos: formatNumber(c.position.index, locale), total: formatNumber(c.position.total, locale) })
+    : null;
+  // A gap decided here or elsewhere, drawn in place, says "הוחלט"; one picked from "הוחלט היום" has its place.
+  const position = decided ? place : !open ? t('desk.nav.decided') : place;
   const single = mode === 'single';
   return (
     <div data-record="" className={TOP[mode]}>
       <span data-testid="desk-pill-severity" className="inline-flex">
         {pill}
       </span>
-      <span data-testid="desk-pill-waiting" className="inline-flex">
-        <StatusChip tone="neutral" label={waiting} />
-      </span>
+      {decided ? null : (
+        <span data-testid="desk-pill-waiting" className="inline-flex">
+          <StatusChip tone="neutral" label={waiting} />
+        </span>
+      )}
       <span aria-hidden="true" className={TOP_SPACER[mode]} />
       <p data-testid="desk-position" className={POSITION[mode]}>
         {position}
@@ -373,7 +387,7 @@ function PassedOnLines({
   );
 }
 
-function EvidenceTitle({ g }: { g: QueueItem }) {
+function EvidenceTitle({ g }: { g: EvidenceRow }) {
   const t = useT(approvals);
   const locale = useLocale();
   const parts: React.ReactNode[] = [];
@@ -409,13 +423,26 @@ function EvidenceTitle({ g }: { g: QueueItem }) {
   );
 }
 
-/** The proof by the gap's kind (§4.4): the three-way table + the calculation, the calculation alone, or a fact. */
-function Proof({ g, doc, mode, compact }: { g: QueueItem; doc: GapDocument; mode: DeskMode; compact: boolean }) {
+/** The proof by the gap's kind (§4.4): the three-way table + the calculation, the calculation alone, or a fact. A gap
+ *  picked from "הוחלט היום" draws its flagged cell in calm grey (INV-04 slice 7). */
+function Proof({
+  g,
+  doc,
+  mode,
+  compact,
+  decided = false,
+}: {
+  g: EvidenceRow;
+  doc: GapDocument;
+  mode: DeskMode;
+  compact: boolean;
+  decided?: boolean;
+}) {
   const kind = evidenceKindOf(g.type);
   if (kind === 'fact') return <FactCard g={g} doc={doc} mode={mode} compact={compact} />;
   return (
     <>
-      {kind === 'table' ? <EvidenceTable g={g} doc={doc} mode={mode} compact={compact} /> : null}
+      {kind === 'table' ? <EvidenceTable g={g} doc={doc} mode={mode} compact={compact} decided={decided} /> : null}
       <CalcCard g={g} doc={doc} mode={mode} compact={compact} />
     </>
   );
@@ -460,7 +487,19 @@ function gapText(gap: GapNote, t: T, locale: Locale): string | null {
 const CELLS: readonly Cell[] = ['ordered', 'received', 'billed'];
 
 /** The three-way table (§4.4, SPEC §10.2): what was ordered, received and billed, every value from the row. */
-function EvidenceTable({ g, doc, mode, compact }: { g: QueueItem; doc: GapDocument; mode: DeskMode; compact: boolean }) {
+function EvidenceTable({
+  g,
+  doc,
+  mode,
+  compact,
+  decided,
+}: {
+  g: EvidenceRow;
+  doc: GapDocument;
+  mode: DeskMode;
+  compact: boolean;
+  decided: boolean;
+}) {
   const t = useT(approvals);
   const locale = useLocale();
   const facts = tableOf(g);
@@ -499,7 +538,7 @@ function EvidenceTable({ g, doc, mode, compact }: { g: QueueItem; doc: GapDocume
         // Unit prices are before VAT (R7g): the basis sits under the row's header.
         { label: t('desk.table.unitPrice'), sub: t('summary.atRiskBasis'), cells: cells('price') },
       ]}
-      tone={facts.tone}
+      tone={decided ? 'neutral' : facts.tone}
       compact={compact}
       layout={layout}
     />

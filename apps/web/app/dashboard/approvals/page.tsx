@@ -66,12 +66,14 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
     getT(payRunNs),
     getLocale(),
   ]);
-  const [queue, summary, options, session, memberships] = await Promise.all([
+  const [queue, summary, decided, options, session, memberships] = await Promise.all([
     // INV-04 slice 2: every open gap, the other roles' too (read-only); never part of `filters` (they key the remount
     // and feed queueSummary).
     caller.approvals.myQueue({ limit: 50, ...filters, scope: 'all' }),
     // Server totals: the tiles never sum only the loaded page (approvals-08).
     caller.approvals.queueSummary(filters),
+    // INV-04 slice 7: "הוחלט היום" under the same filters (INV-00); without it the desk draws no such group.
+    caller.approvals.decided({ period: 'today', ...filters }).catch(() => null),
     caller.owner.viewOptions(),
     auth(),
     caller.onboarding.myMemberships(),
@@ -166,6 +168,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         key={JSON.stringify(filters)}
         initial={queue}
         initialSummary={summary}
+        initialDecided={decided}
         filters={filters}
         filtered={filtered}
         // INV-04 (SPEC §5.5): a filtered view never says "הכול מטופל". One invoice and nothing else: "כל הפערים בחשבונית

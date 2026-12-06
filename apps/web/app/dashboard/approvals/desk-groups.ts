@@ -9,11 +9,14 @@
  *
  * "The next gap after a decision" is the exported decision's `nextToDecide` (WORKPLAN S9: one order, the one the desk
  * itself uses): the first gap the viewer may decide, own routing first — never a row the viewer may only read.
+ *
+ * INV-04 slice 7: "הוחלט היום" comes after the role groups (`decidedGroupOf`), and J/K, prev/next and "N מתוך M" walk
+ * the open rows in this order and then its rows (`stepPickable`, `placeOf`).
  */
 import { placeOrder, roleOfPlace } from '@/lib/invoices/places';
 import type { GapRole } from '@/lib/invoices/types';
-import { liveRows, type DeskState } from './desk-state';
-import type { QueueItem, QueueSummary } from './desk-types';
+import { isOpenRow, liveRows, stepOpen, type DeskState } from './desk-state';
+import type { DecidedItem, DecidedList, QueueItem, QueueSummary } from './desk-types';
 import { compareInDeskOrder, nextToDecide } from './gap-decision/next-gap';
 
 /** One routing of the open gaps, as the server counts it (`queueSummary.byRouting`). */
@@ -51,7 +54,7 @@ export interface RoleGroup {
   rows: QueueItem[];
 }
 
-/** A group of the desk. "הוחלט היום" joins as its own kind in slice 7. */
+/** A group of the desk's open rows. "הוחלט היום" is a group of its own kind (`DecidedGroup`), drawn after these. */
 export type DeskGroup = RoleGroup;
 
 const NO_AGOROT: RoutingEntry['openAgorot'] = { excl: 0, incl: 0, vat: 0 };
@@ -105,4 +108,101 @@ export function nextAfterDecision(
 /** The server's count of every open gap under the desk's filters, all routings (the head's and "N מתוך M"'s total). */
 export function serverOpenTotal(summary: Pick<QueueSummary, 'byRouting'>): number {
   return summary.byRouting.reduce((n, e) => n + e.count, 0);
+}
+
+/* ───────────────────────────── INV-04 slice 7 · "הוחלט היום" ───────────────────────────── */
+
+/** "הוחלט היום": today's decisions under the desk's filters, less the gaps still drawn among the open rows. */
+export interface DecidedGroup {
+  kind: 'decided';
+  /** The server's count of today's decisions, less the gaps drawn in place. */
+  count: number;
+  /** Their ₪ by VAT basis (the server's sum of the decisions' amounts), less the gaps drawn in place. */
+  amountAgorot: DecidedList['amountAgorot'];
+  /** Newest first (the server's order). */
+  rows: DecidedItem[];
+}
+
+/**
+ * "הוחלט היום" for the desk (WORKPLAN INV-04 slice 7; SPEC §5.2, §5.5): INV-00's `approvals.decided` under the desk's
+ * filters, read with the summary and kept apart from the paged rows. A gap the desk still draws among its rows (a
+ * decision taken here while its undo lives, DS3-04 Q4; a gap decided elsewhere until it is put aside) stays there: the
+ * live copy wins, so no gap is drawn twice, and its decision is left out of the group's count and ₪ until the row
+ * settles. Null when the read did not come. Pure.
+ */
+export function decidedGroupOf(s: DeskState, decided: DecidedList | null | undefined): DecidedGroup | null {
+  if (!decided) return null;
+  const drawn = new Set(s.items.filter((x) => !s.hidden.has(x.id)).map((x) => x.id));
+  const amountAgorot = { ...decided.amountAgorot };
+  let inPlace = 0;
+  const rows: DecidedItem[] = [];
+  for (const r of decided.rows) {
+    if (!drawn.has(r.id)) {
+      rows.push(r);
+      continue;
+    }
+    inPlace += 1;
+    amountAgorot[r.decision.basis] = Math.max(0, amountAgorot[r.decision.basis] - r.decision.amountAgorot);
+  }
+  return { kind: 'decided', count: Math.max(0, decided.count - inPlace), amountAgorot, rows };
+}
+
+/**
+ * J/K and "הפער הקודם" / "הפער הבא" over every group: the open rows in the desk's order, then the decided rows, no
+ * wrap; a row decided here (its undo live) or elsewhere is passed over, as `stepOpen` does. While the server holds more
+ * open gaps, a step forward from an open row never lands on a decided one (null: the caller loads the next page first);
+ * from a decided row it walks the decided rows, or back to the open ones. From no row: the first (+1) or last (−1).
+ */
+export function stepPickable(
+  s: DeskState,
+  fromId: string | null,
+  delta: 1 | -1,
+  order: readonly QueueItem[],
+  decidedIds: readonly string[],
+): string | null {
+  if (decidedIds.length === 0) return stepOpen(s, fromId, delta, order);
+  const decided = new Set(decidedIds);
+  const seq = [
+    ...order.map((x) => ({ id: x.id, pick: isOpenRow(s, x.id) })),
+    ...decidedIds.map((id) => ({ id, pick: true })),
+  ];
+  const at = fromId == null ? -1 : seq.findIndex((x) => x.id === fromId);
+  let target: string | null = null;
+  if (at < 0) {
+    const picks = seq.filter((x) => x.pick);
+    target = (delta > 0 ? picks[0] : picks[picks.length - 1])?.id ?? null;
+  } else {
+    for (let i = at + delta; i >= 0 && i < seq.length; i += delta) {
+      if (seq[i]!.pick) {
+        target = seq[i]!.id;
+        break;
+      }
+    }
+  }
+  const fromDecided = fromId != null && decided.has(fromId);
+  if (target != null && delta > 0 && s.hasMore && decided.has(target) && !fromDecided) return null;
+  return target;
+}
+
+/**
+ * "N מתוך M" over every group (SPEC §5.1: "the place counted over every group"): the open rows in the desk's order, then
+ * "הוחלט היום". M is the server's open count over every routing (at least the loaded open rows) plus the decided
+ * group's count; a decided gap's place comes after every open gap, those not loaded yet included. Null for a row that is
+ * neither open nor in the group (decided here or elsewhere and drawn in place: the evidence says "הוחלט" then).
+ */
+export function placeOf(
+  s: DeskState,
+  id: string | null,
+  order: readonly QueueItem[],
+  decided: Pick<DecidedGroup, 'count' | 'rows'> | null,
+): { index: number; total: number } | null {
+  if (id == null) return null;
+  const open = order.filter((x) => isOpenRow(s, x.id));
+  const openTotal = Math.max(serverOpenTotal(s.summary), open.length);
+  const decidedRows = decided?.rows ?? [];
+  const total = openTotal + Math.max(decided?.count ?? 0, decidedRows.length);
+  const i = open.findIndex((x) => x.id === id);
+  if (i >= 0) return { index: i + 1, total };
+  const j = decidedRows.findIndex((x) => x.id === id);
+  return j >= 0 ? { index: openTotal + j + 1, total } : null;
 }

@@ -235,6 +235,12 @@ export const en: Shape<typeof he> = {
       lineNoTime: '{result} · {role}',
       note: 'The note {role}: {note}',
     },
+    decided: {
+      row: '{result} · {role}',
+      hint: '{when} · {role} · {reason}',
+      hintNoReason: '{when} · {role}',
+      hintNoRole: '{when} · {reason}',
+    },
     group: {
       more: '{count, plural, =1 {1 more gap on this invoice} other {# more gaps on this invoice}}',
       emptyManager: 'Gaps sent {role} will show up here.',

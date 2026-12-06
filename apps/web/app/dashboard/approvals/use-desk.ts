@@ -8,7 +8,15 @@ import { approvals } from '@/lib/i18n/messages/approvals';
 import { singleKeysEnabled } from '@/lib/prefs';
 import { useTableUrlState } from '@/lib/components/table/useTableUrlState';
 import { batchBasisBlock, decisionBlockOf, remainingAfter } from './desk-facts';
-import { gapRoleOf, groupsOf, nextAfterDecision, orderedRows, serverOpenTotal } from './desk-groups';
+import {
+  decidedGroupOf,
+  gapRoleOf,
+  groupsOf,
+  nextAfterDecision,
+  orderedRows,
+  placeOf,
+  stepPickable,
+} from './desk-groups';
 import {
   BATCH_KEY,
   PAGE,
@@ -23,7 +31,6 @@ import {
   initDeskState,
   isOpenRow,
   liveRows,
-  positionOf,
   resolveCurrent,
   rowStateOf,
   rowsView,
@@ -33,6 +40,8 @@ import {
 } from './desk-state';
 import { announceDecided, announceDecidedNoNext, announceNoneMine, batchToastText, ilsText } from './desk-text';
 import type {
+  DecidedGroupView,
+  DecidedList,
   DeskController,
   DeskControllerInput,
   FocusIntent,
@@ -137,10 +146,26 @@ export function useDesk(input: DeskControllerInput): DeskController {
       }),
     [utils, filters, dispatch],
   );
+  // INV-04 slice 7: "הוחלט היום" (INV-00's `approvals.decided` under the same filters), held apart from the store's paged
+  // rows and refreshed with the summary after every settle, by the same refresher (only the newest read lands). Finance
+  // roles only: the read is theirs.
+  const [decided, setDecided] = useState<DecidedList | null>(input.initialDecided ?? null);
+  const decidedRef = useRef(decided);
+  decidedRef.current = decided;
+  const readsDecided = gapRoleOf(viewerRole) != null;
+  const decidedRefresher = useMemo(() => {
+    const decidedInput = { period: 'today' as const, ...filters };
+    return makeSummaryRefresher<DecidedList>({
+      cancel: () => utils.approvals.decided.cancel(decidedInput),
+      fetch: () => utils.approvals.decided.fetch(decidedInput, { staleTime: 0 }),
+      apply: (value) => setDecided(value),
+    });
+  }, [utils, filters]);
   const refreshSummary = useCallback(() => {
     askedHold.current = holdSeq.current;
+    if (readsDecided) void decidedRefresher();
     return refresher();
-  }, [refresher]);
+  }, [refresher, decidedRefresher, readsDecided]);
   /** An optimistic change is about to move the totals: a refresh asked for before it would land server totals that
    *  still count these rows, and a rollback would then add them back twice — it may no longer land. Every decision
    *  settles with a refresh of its own (OK or failure), so the head is corrected right after. */
@@ -154,7 +179,11 @@ export function useDesk(input: DeskControllerInput): DeskController {
   // and the default current row read it. The default may be a row the viewer only reads (SPEC §5.5).
   const sel = url.sel;
   const order = useMemo(() => orderedRows(s, viewerRole), [s, viewerRole]);
-  const current = resolveCurrent(s, sel, order);
+  // INV-04 slice 7: "הוחלט היום" comes after the role groups; `?sel=` may name one of its gaps, picked and never decided
+  // again (`current` is null then: the bar's intents act on nothing).
+  const decidedGroup = useMemo(() => decidedGroupOf(s, decided), [s, decided]);
+  const decidedPick = sel != null ? (decidedGroup?.rows.find((r) => r.id === sel) ?? null) : null;
+  const current = decidedPick ? null : resolveCurrent(s, sel, order);
 
   // The latest values for handlers and async callbacks (a decision's response reads the state of its own time): the
   // store's state is current between renders too.
@@ -163,6 +192,12 @@ export function useDesk(input: DeskControllerInput): DeskController {
   selRef.current = sel;
   const currentRef = useRef(current);
   currentRef.current = current;
+  /** The picked gap: the current one, else the one picked from "הוחלט היום" (J/K and focus step from it). */
+  const pickedRef = useRef<string | null>(null);
+  pickedRef.current = current?.id ?? decidedPick?.id ?? null;
+  /** The ids of "הוחלט היום" as drawn now: the store's state between renders and the last decided read. */
+  const decidedIdsNow = (): string[] =>
+    decidedGroupOf(store.getState(), decidedRef.current)?.rows.map((r) => r.id) ?? [];
   /** The undo the toast shows (this render's): its expiry never ends a newer one that has not rendered yet. */
   const renderedUndo = useRef(s.undo);
   renderedUndo.current = s.undo;
@@ -448,8 +483,8 @@ export function useDesk(input: DeskControllerInput): DeskController {
   function expireUndo(info: { hadFocus: boolean }): void {
     endUndo(store, renderedUndo.current?.sentAt);
     if (!info.hadFocus) return;
-    const cur = currentRef.current;
-    setFocus(cur ? { to: 'row', id: cur.id } : { to: 'empty' });
+    const picked = pickedRef.current;
+    setFocus(picked ? { to: 'row', id: picked } : { to: 'empty' });
   }
 
   /* ───────────────────────── paging ───────────────────────── */
@@ -537,19 +572,20 @@ export function useDesk(input: DeskControllerInput): DeskController {
 
   function move(delta: 1 | -1, how: How, via: 'key' | 'nav', from?: string): void {
     const st = stateRef.current;
-    const cur = currentRef.current;
     const keyFromRows = via === 'key' && focusInRows();
     const focusFor = (id: string): FocusIntent =>
       via === 'nav' ? { to: 'navFallback', from: delta > 0 ? 'next' : 'prev' } : keyFromRows ? { to: 'row', id } : { to: 'stay' };
     const motion: Motion = how === 'pointer' ? (delta > 0 ? 'next' : 'prev') : null;
     // A key on another row's cell or checkbox steps from that row, as list.tsx:486-488 stepped from the focused card.
-    const fromId = typeof from === 'string' ? from : (cur?.id ?? null);
-    const target = stepOpen(st, fromId, delta, orderedRows(st, viewerRole));
+    const fromId = typeof from === 'string' ? from : pickedRef.current;
+    // INV-04 slice 7: the open rows in the desk's order, then "הוחלט היום" — never past open gaps still on the server.
+    const decidedIds = decidedIdsNow();
+    const target = stepPickable(st, fromId, delta, orderedRows(st, viewerRole), decidedIds);
     if (target) {
       go(target, motion, focusFor(target));
       return;
     }
-    if (delta > 0 && st.hasMore) {
+    if (delta > 0 && st.hasMore && !(fromId != null && decidedIds.includes(fromId))) {
       // The last live row with more on the server: load, then step (§5.1). The reasons row closes now (R9).
       if (st.asking) dispatch({ type: 'ask/close' });
       const selBefore = selRef.current;
@@ -563,7 +599,8 @@ export function useDesk(input: DeskControllerInput): DeskController {
           const next =
             stepOpen(after, fromId, delta, ord) ??
             ord.find((x) => freshIds.has(x.id) && isOpenRow(after, x.id))?.id ??
-            null;
+            // Nothing more on the server: on to "הוחלט היום".
+            (after.hasMore ? null : (decidedIdsNow()[0] ?? null));
           if (next && selRef.current === selBefore) go(next, motion, focusFor(next));
         },
         () => {
@@ -574,15 +611,16 @@ export function useDesk(input: DeskControllerInput): DeskController {
   }
 
   function select(id: string): void {
-    if (!isOpenRow(stateRef.current, id)) return; // done and elsewhere rows: a click does nothing (Q4)
+    // Done and elsewhere rows: a click does nothing (Q4). A gap of "הוחלט היום" is picked (INV-04 slice 7).
+    if (!isOpenRow(stateRef.current, id) && !decidedIdsNow().includes(id)) return;
     go(id, null, undefined);
   }
 
   /** Enter / O on a row cell (§5.2): the evidence heading, through the focus chain. A row that is open and not current
    *  is selected first — its heading renders with the selection, and the intent is applied after that render. */
   function focusHeading(id?: string): void {
-    const cur = currentRef.current;
-    if (typeof id === 'string' && id !== cur?.id && isOpenRow(stateRef.current, id)) {
+    const pickable = (x: string) => isOpenRow(stateRef.current, x) || decidedIdsNow().includes(x);
+    if (typeof id === 'string' && id !== pickedRef.current && pickable(id)) {
       go(id, null, { to: 'heading' });
       return;
     }
@@ -746,7 +784,24 @@ export function useDesk(input: DeskControllerInput): DeskController {
   /* ───────────────────────── the view's data ───────────────────────── */
 
   const currentState = current ? rowStateOf(s, current.id) : null;
-  const rows = rowsView(s, current?.id ?? null, order);
+  // The desk's one tab stop: a gap picked from "הוחלט היום" holds it; with no open row, the group's first row does.
+  const rowsAll = rowsView(s, current?.id ?? null, order);
+  const rows = decidedPick ? rowsAll.map((v) => (v.roving ? { ...v, roving: false } : v)) : rowsAll;
+  const decidedRoving = decidedPick?.id ?? (rows.some((v) => v.roving) ? null : (decidedGroup?.rows[0]?.id ?? null));
+  const decidedView: DecidedGroupView | null = decidedGroup
+    ? {
+        kind: 'decided',
+        count: decidedGroup.count,
+        amountAgorot: decidedGroup.amountAgorot,
+        rows: decidedGroup.rows.map((row) => ({
+          row,
+          current: row.id === decidedPick?.id,
+          roving: row.id === decidedRoving,
+        })),
+      }
+    : null;
+  const decidedIds = decidedGroup?.rows.map((r) => r.id) ?? [];
+  const pickedId = current?.id ?? decidedPick?.id ?? null;
   const byId = new Map(rows.map((v) => [v.row.id, v] as const));
   const groups = groupsOf(s, viewerRole).map((g) => ({
     ...g,
@@ -769,15 +824,20 @@ export function useDesk(input: DeskControllerInput): DeskController {
     groups,
     live,
     current,
+    decided: decidedPick,
+    decidedGroup: decidedView,
     currentState,
     next,
-    position: positionOf(s, current?.id ?? null, order, serverOpenTotal(s.summary)),
-    canPrev: current != null && stepOpen(s, current.id, -1, order) != null,
-    canNext: current != null && (stepOpen(s, current.id, 1, order) != null || s.hasMore),
+    position: placeOf(s, pickedId, order, decidedGroup),
+    canPrev: pickedId != null && stepPickable(s, pickedId, -1, order, decidedIds) != null,
+    // From a decided gap, the end of "הוחלט היום" is the end (the next page of open gaps comes from the open rows).
+    canNext:
+      pickedId != null &&
+      (stepPickable(s, pickedId, 1, order, decidedIds) != null || (s.hasMore && decidedPick == null)),
     summary: s.summary,
     hasMore: s.hasMore,
     loadingMore: s.loadingMore,
-    loadingNext: current == null && s.loadingMore && s.hasMore,
+    loadingNext: current == null && decidedPick == null && s.loadingMore && s.hasMore,
     siblings,
     note: current ? (s.notes[current.id] ?? null) : null,
     elsewhereText: current ? (s.elsewhere.get(current.id)?.text ?? null) : null,
@@ -818,8 +878,8 @@ export function useDesk(input: DeskControllerInput): DeskController {
     loadMore,
     setKeysOpen: (open: boolean) => dispatch({ type: 'keys/open', open }),
     focusQueue: () => {
-      const cur = currentRef.current;
-      if (cur) setFocus({ to: 'row', id: cur.id });
+      const picked = pickedRef.current;
+      if (picked) setFocus({ to: 'row', id: picked });
     },
     focusHeading,
     refuse,

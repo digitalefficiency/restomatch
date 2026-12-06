@@ -5,10 +5,20 @@
  */
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api'; // type-only (G-16 client-api-value-import safe)
+import type { DecidedEvidenceKey } from '@/lib/invoices/types';
 import type { WaiveReason } from './vocab';
 
 export type QueueItem = inferRouterOutputs<AppRouter>['approvals']['myQueue'][number];
 export type QueueSummary = inferRouterOutputs<AppRouter>['approvals']['queueSummary'];
+/** INV-04 slice 7 · today's decisions under the desk's filters (INV-00's `approvals.decided`), and one of them. */
+export type DecidedList = inferRouterOutputs<AppRouter>['approvals']['decided'];
+export type DecidedItem = DecidedList['rows'][number];
+/**
+ * INV-04 slice 7 · the facts the evidence draws, for an open gap or a decided one: the keys a decided row shares with
+ * the queue row (INV-00's contract, `DecidedEvidenceKey`), so a key a later pull request adds to the queue row alone
+ * never reaches a decided gap's evidence. Today they are every key of the queue row.
+ */
+export type EvidenceRow = Pick<QueueItem, DecidedEvidenceKey>;
 /** The view filters the server page was rendered with (URL → myQueue input). Moved from list.tsx, unchanged. */
 export interface QueueFilters {
   types?: QueueItem['type'][];
@@ -77,9 +87,17 @@ export interface DeskController {
   groups: DeskGroupView[];
   live: QueueItem[]; // open rows only
   current: QueueItem | null;
+  /** INV-04 slice 7: the gap picked from "הוחלט היום" (`current` is null then: there is nothing to decide on it).
+   *  Optional for plain-object controllers; useDesk always sets it. */
+  decided?: DecidedItem | null;
+  /** INV-04 slice 7: "הוחלט היום", after the role groups (null when its read did not come). Optional for plain-object
+   *  controllers; useDesk always sets it. */
+  decidedGroup?: DecidedGroupView | null;
   currentState: RowState | null;
   next: QueueItem | null; // where a decision on current advances (prefetch, announcer)
-  position: { index: number; total: number } | null; // 1-based in live; total = max(summary.count, live.length)
+  /** 1-based over every group (INV-04 slice 7: the open rows in the desk's order, then "הוחלט היום"); total = the
+   *  server's open count (at least the loaded open rows) + the decided group's count. */
+  position: { index: number; total: number } | null;
   canPrev: boolean;
   canNext: boolean; // false at the last live row unless hasMore
   summary: QueueSummary; // optimistic server totals
@@ -152,6 +170,8 @@ export interface DeskController {
 export interface DeskControllerInput {
   initial: QueueItem[];
   initialSummary: QueueSummary;
+  /** INV-04 slice 7: today's decisions under the same filters, read with the page (null when that read failed). */
+  initialDecided?: DecidedList | null;
   filters: QueueFilters;
   viewerRole: string | null;
   mode: DeskMode;
@@ -219,4 +239,20 @@ export interface DeskGroupView {
   unroutedCount: number;
   openAgorot: { excl: number; incl: number; vat: number };
   rows: QueueRowView[];
+}
+
+/** INV-04 slice 7 · a row of "הוחלט היום": picked and stepped through like any row, never decided again. */
+export interface DecidedRowView {
+  row: DecidedItem;
+  current: boolean;
+  /** The desk's one tab stop (as `QueueRowView.roving`). */
+  roving: boolean;
+}
+/** INV-04 slice 7 · "הוחלט היום" as the queue column draws it: the server's count and ₪ of today's decisions (less the
+ *  gaps still drawn in place among the open rows) and its rows, newest first. */
+export interface DecidedGroupView {
+  kind: 'decided';
+  count: number;
+  amountAgorot: { excl: number; incl: number; vat: number };
+  rows: DecidedRowView[];
 }

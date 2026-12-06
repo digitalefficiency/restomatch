@@ -237,6 +237,14 @@ export const he = {
       lineNoTime: '{result} · {role}',
       note: 'ההערה {role}: {note}',
     },
+    /** INV-04 slice 7 · "הוחלט היום": a row ("נוסף לבקשת הזיכוי · בעלים") and the bar of a decided gap (when, the role,
+     *  the reason given; the words are INV-00's). */
+    decided: {
+      row: '{result} · {role}',
+      hint: '{when} · {role} · {reason}',
+      hintNoReason: '{when} · {role}',
+      hintNoRole: '{when} · {reason}',
+    },
     group: {
       more: '{count, plural, =1 {עוד פער אחד בחשבונית} other {עוד # פערים בחשבונית}}',
       emptyManager: 'פערים שמגיעים {role} יופיעו כאן.',

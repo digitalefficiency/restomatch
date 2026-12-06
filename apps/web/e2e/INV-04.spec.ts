@@ -20,7 +20,8 @@ import { gapHe } from '../lib/i18n/messages/invoices/gap';
  *             block Δ1180 (the bookkeeper's): one gap in each role's group;
  *   INV04-F · F-O PRICE_HIGHER warn Δ20 (the owner's), the invoice's only gap: deciding it empties the filtered desk;
  *   INV04-P · P-M PRICE_HIGHER warn Δ20 (the manager's), made 3 days ago: the manager passes it on;
- *   INV04-D · D-K DUPLICATE_INVOICE block Δ1180 (bookkeeping's): the bookkeeper may pass a duplicate on.
+ *   INV04-D · D-K DUPLICATE_INVOICE block Δ1180 (bookkeeping's): the bookkeeper may pass a duplicate on;
+ *   INV04-T · T-O1 PRICE_HIGHER warn Δ20 and T-O2 PRICE_HIGHER warn Δ15 (the owner's): decided under "הוחלט היום".
  *
  * Counts, sums and days are read from the API as the same viewer (`approvals.queueSummary`), never typed here; words
  * come from the message files.
@@ -35,15 +36,24 @@ const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core
 test.use({ storageState: OWNER_STATE, viewport: DESKTOP });
 
 type Role = 'owner' | 'manager' | 'bookkeeper';
-type GapKey = 'AO' | 'AM' | 'AK' | 'FO' | 'PM' | 'DK';
+type GapKey = 'AO' | 'AM' | 'AK' | 'FO' | 'PM' | 'DK' | 'TO1' | 'TO2';
 interface Fx {
-  inv: Record<'A' | 'F' | 'P' | 'D', string>;
+  inv: Record<'A' | 'F' | 'P' | 'D' | 'T', string>;
   gap: Record<GapKey, string>;
 }
 let fx: Fx;
 
 /** Where each fixture gap is routed when the fixture is fresh (beforeEach puts it back). */
-const ROUTED: Record<GapKey, Role> = { AO: 'owner', AM: 'manager', AK: 'bookkeeper', FO: 'owner', PM: 'manager', DK: 'bookkeeper' };
+const ROUTED: Record<GapKey, Role> = {
+  AO: 'owner',
+  AM: 'manager',
+  AK: 'bookkeeper',
+  FO: 'owner',
+  PM: 'manager',
+  DK: 'bookkeeper',
+  TO1: 'owner',
+  TO2: 'owner',
+};
 /** INV04-A's gap in each role's group. */
 const A_GAP: Record<Role, GapKey> = { owner: 'AO', manager: 'AM', bookkeeper: 'AK' };
 /** The groups' order for each viewer: the own group first, then the others in the places' order (SPEC §5.2). */
@@ -152,7 +162,22 @@ test.beforeAll(async () => {
     const invD = await invoice('INV04-D');
     const DK = await gap(await run(invD, 'blocked'), 'DUPLICATE_INVOICE', 'block', 1180, 'bookkeeper', {});
 
-    fx = { inv: { A: invA, F: invF, P: invP, D: invD }, gap: { AO, AM, AK, FO, PM, DK } };
+    const invT = await invoice('INV04-T');
+    const mrT = await run(invT, 'major');
+    const TO1 = await gap(mrT, 'PRICE_HIGHER', 'warn', 20, 'owner', {
+      exp: 4,
+      act: 6,
+      tol: PRICE_TOL,
+      il: await line(invT, 'שמן זית', 10, 'ליטר', 6),
+    });
+    const TO2 = await gap(mrT, 'PRICE_HIGHER', 'warn', 15, 'owner', {
+      exp: 3,
+      act: 4.5,
+      tol: PRICE_TOL,
+      il: await line(invT, 'מלח גס', 10, 'ק״ג', 4.5),
+    });
+
+    fx = { inv: { A: invA, F: invF, P: invP, D: invD, T: invT }, gap: { AO, AM, AK, FO, PM, DK, TO1, TO2 } };
   } finally {
     await sql.end();
   }
@@ -326,21 +351,24 @@ async function open(page: Page, url: string) {
   await hydrated(page);
 }
 
-async function axeSerious(page: Page): Promise<string[]> {
+/** axe's critical and serious findings on the page, or inside `within` (a selector) only. */
+async function axeSerious(page: Page, within?: string): Promise<string[]> {
   await page.addScriptTag({ content: AXE_SOURCE });
-  return page.evaluate(async () => {
+  return page.evaluate(async (region) => {
     const w = window as unknown as {
       axe: { run: (c: unknown, o: unknown) => Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> };
     };
     const res = await w.axe.run(
       // `next dev`'s overlay and the lab worker banner are not part of this package.
-      { exclude: [['nextjs-portal'], ['[data-testid="worker-status"]']] },
+      region
+        ? { include: [[region]], exclude: [['nextjs-portal'], ['[data-testid="worker-status"]']] }
+        : { exclude: [['nextjs-portal'], ['[data-testid="worker-status"]']] },
       { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } },
     );
     return res.violations
       .filter((v) => v.impact === 'critical' || v.impact === 'serious')
       .map((v) => `${v.id} @ ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-  });
+  }, within ?? null);
 }
 
 /* ─────────────────── A1 · every open gap, in groups by who decides (slice 2) ─────────────────── */
@@ -679,6 +707,87 @@ test.describe('A5 · a gap passed to the owner', () => {
       await expect(page.getByTestId('decide-escalate')).toBeVisible();
     } finally {
       await ctx.close();
+    }
+  });
+});
+
+/* ───────────── A6 · "הוחלט היום" (slice 7) ───────────── */
+
+test.describe('A6 · "הוחלט היום"', () => {
+  test('a decided gap settles under "הוחלט היום" in grey, with its result and role, for the three roles; it survives a reload, an undone one does not; it is picked and stepped through', async ({
+    page,
+    browser,
+  }) => {
+    const decidedRow = (p: Page, id: string) => p.locator(`[data-testid="approval-decided-row"][data-id="${id}"]`);
+    const ownRow = (p: Page, id: string) => p.getByTestId('desk-group-owner').locator(`[data-testid="approval-row"][data-id="${id}"]`);
+    await open(page, `/dashboard/approvals?invoice=${fx.inv.T}`);
+    // T-O1: while its undo lives its done row stays in place (DS3-04 Q4), and nothing is listed twice.
+    await page.locator(`[data-row-id="${fx.gap.TO1}"]`).click();
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.TO1);
+    await sent(page, () => page.getByTestId('decide-approve').click());
+    await expect(ownRow(page, fx.gap.TO1)).toHaveAttribute('data-state', 'done');
+    await expect(decidedRow(page, fx.gap.TO1)).toHaveCount(0);
+    // T-O2 decided: T-O1's undo ends and it settles under "הוחלט היום".
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.TO2);
+    await page.waitForTimeout(400); // past the 350 ms double-activation guard
+    await sent(page, () => page.getByTestId('decide-approve').click());
+    const group = page.getByTestId('desk-group-decided');
+    await expect(decidedRow(page, fx.gap.TO1)).toBeVisible();
+    await expect(group).toContainText(gapHe.decided.today);
+    await expect(decidedRow(page, fx.gap.TO1).getByTestId('decided-result')).toContainText(gapHe.result.credit);
+    await expect(decidedRow(page, fx.gap.TO1).getByTestId('decided-result')).toContainText(gapHe.role.owner.bare);
+    await expect(decidedRow(page, fx.gap.TO1).locator('[data-dot="neutral"]')).toHaveCount(1);
+    await expect(ownRow(page, fx.gap.TO1)).toHaveCount(0);
+    // T-O2 undone inside the window: back with the owner, open.
+    await page.getByTestId('approvals-undo-button').click();
+    await expect(ownRow(page, fx.gap.TO2)).toHaveAttribute('data-state', 'open');
+    await expect.poll(async () => (await dbRow(fx.gap.TO2)).resolution_status).toBe('open');
+    await expect(decidedRow(page, fx.gap.TO2)).toHaveCount(0);
+
+    // A reload: T-O1 is still decided; the undone T-O2 is open and not decided.
+    await open(page, `/dashboard/approvals?invoice=${fx.inv.T}`);
+    await expect(decidedRow(page, fx.gap.TO1)).toBeVisible();
+    await expect(decidedRow(page, fx.gap.TO2)).toHaveCount(0);
+    await expect(ownRow(page, fx.gap.TO2)).toHaveCount(1);
+    await expect(group).toHaveAttribute('data-count', '1');
+
+    // Picked: the evidence in grey under its result, the decided bar with no button, its place after the open gap.
+    await decidedRow(page, fx.gap.TO1).locator('[data-row-id]').click();
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.TO1);
+    await expect(ev(page)).toHaveAttribute('data-state', 'decided');
+    await expect(decidedRow(page, fx.gap.TO1).locator('[data-row-id]')).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByTestId('desk-pill-severity')).toHaveText(gapHe.result.credit);
+    await expect(page.getByTestId('decided-bar-result')).toHaveText(gapHe.result.credit);
+    await expect(page.getByTestId('decided-bar-hint')).toContainText(gapHe.role.owner.bare);
+    await expect(page.locator('[data-testid^="decide-"]')).toHaveCount(0);
+    await expect(page.getByTestId('desk-position')).toHaveText(/^2 מתוך 2/);
+    // Stepped through: K back to the open T-O2, J on to T-O1 again; 1 on a decided gap sends nothing.
+    await page.keyboard.press('k');
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.TO2);
+    await page.keyboard.press('j');
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.TO1);
+    await expect(decidedRow(page, fx.gap.TO1).locator('[data-row-id]')).toBeFocused();
+    const calls = recordTrpc(page);
+    await page.keyboard.press('Digit1');
+    await page.waitForTimeout(400);
+    expect(decisions(calls)).toEqual([]);
+    // axe on the desk (acceptance 13): its rows, the decided group, the grey evidence and the bar. The shell's one
+    // finding at ≥1024 px is DS3-02's (the pull request's "Requests to other packages").
+    expect(await axeSerious(page, '[data-desk]')).toEqual([]);
+
+    // The manager and the bookkeeper read the same decision, with the role that took it.
+    for (const role of ['manager', 'bookkeeper'] as const) {
+      const other = await pageAs(browser, role);
+      try {
+        await open(other.page, `/dashboard/approvals?invoice=${fx.inv.T}`);
+        const r = decidedRow(other.page, fx.gap.TO1);
+        await expect(r).toBeVisible();
+        await expect(r.getByTestId('decided-result')).toContainText(gapHe.result.credit);
+        await expect(r.getByTestId('decided-result')).toContainText(gapHe.role.owner.bare);
+        await expect(decidedRow(other.page, fx.gap.TO2)).toHaveCount(0);
+      } finally {
+        await other.ctx.close();
+      }
     }
   });
 });
