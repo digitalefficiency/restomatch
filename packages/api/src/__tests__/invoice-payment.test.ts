@@ -22,7 +22,7 @@ import type { AppContext } from '../context';
 import { daysBetweenIn } from '../invoices';
 import { dueDateFromTerms, parsePaymentTerms } from '../lib/dueDate';
 import type { HoldReason } from '../routers/payRun';
-import { allocationThreshold } from '../vat/vatAtRisk';
+import { allocationThreshold, vatAtRisk } from '../vat/vatAtRisk';
 import { resetDb } from './fixtures';
 import { addGap, type Desk } from './approvals-desk.fixtures';
 import { areaDbs, callerOn, seedTwo } from './invoice-area.fixtures';
@@ -449,11 +449,13 @@ describe('payment outside the pay run', () => {
     expect(reread.allocation?.missing).toBe(false);
   });
 
-  it('a paid invoice keeps its missing number while its VAT is at risk; a read in progress is never missing one', async () => {
+  it('a paid invoice is never missing a number (the pay run lists none), though vatAtRisk() lists it; nor is a read in progress', async () => {
     const c = callerOn(appDb, A, 'owner');
     const rows = new Map((await c.invoices.list({})).rows.map((r) => [r.id, r]));
-    expect(rows.get(inv.paid!)!.allocationMissing).toBe(true);
-    expect((await c.invoices.detail({ invoiceId: inv.paid! })).allocation?.missing).toBe(true);
+    // Premise: vatAtRisk() itself lists it (above the threshold, no number).
+    expect((await vatAtRisk(ownerDb, A.restaurantId, 'all')).rows.map((r) => r.invoiceId)).toContain(inv.paid);
+    expect([rows.get(inv.paid!)!.allocationMissing, rows.get(inv.paid!)!.allocationRequestedAt]).toEqual([false, null]);
+    expect((await c.invoices.detail({ invoiceId: inv.paid! })).allocation).toMatchObject({ required: true, missing: false, vatAtRiskAgorot: null });
     // Being read: above the threshold (required), yet left out of the pay run's rule.
     expect(rows.get(inv.ocr!)!.allocationMissing).toBe(false);
     expect((await c.invoices.detail({ invoiceId: inv.ocr! })).allocation).toMatchObject({ required: true, missing: false });

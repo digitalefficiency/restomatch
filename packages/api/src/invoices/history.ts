@@ -175,7 +175,11 @@ export interface DecidedRow {
   /** As on the queue row (G-09): a page of its invoice waits for a person's decision in the inbox now. */
   pageQuestion: boolean;
   poDate: Date | null;
-  /** Stored with the retired word "הפרש": kept for the row model, never printed. */
+  /**
+   * Always null here: the stored rule text is a Hebrew string (with the retired word "הפרש"), and
+   * this new read returns structures, never a printed word; `reason` carries the rule. The key
+   * stays for the row model the desk shares with the queue row.
+   */
   ruleName: string | null;
   message: string | null;
   claimable: boolean;
@@ -626,11 +630,18 @@ export async function loadDecided(
     .leftJoin(products, and(eq(products.id, discrepancies.productId), eq(products.restaurantId, rid)))
     .leftJoin(invoices, and(eq(invoices.id, matchRuns.invoiceId), eq(invoices.restaurantId, rid)))
     .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.restaurantId, rid)))
-    // Child tables carry no restaurant_id: scoped through the parent invoice / PO (as myQueue).
+    // Child tables carry no restaurant_id: scoped through the parent invoice / PO (as myQueue), and
+    // the receipt line through its receipt (row-level security scopes it too; the read says so itself).
     .leftJoin(invoiceLines, and(eq(invoiceLines.id, discrepancies.invoiceLineId), eq(invoiceLines.invoiceId, invoices.id)))
     .leftJoin(poLines, eq(poLines.id, discrepancies.poLineId))
     .leftJoin(purchaseOrders, and(eq(purchaseOrders.id, poLines.poId), eq(purchaseOrders.restaurantId, rid)))
-    .leftJoin(grLines, eq(grLines.id, discrepancies.grLineId))
+    .leftJoin(
+      grLines,
+      and(
+        eq(grLines.id, discrepancies.grLineId),
+        sql`EXISTS (SELECT 1 FROM ${goodsReceipts} gr WHERE gr.id = ${grLines.grId} AND gr.restaurant_id = ${rid})`,
+      ),
+    )
     .where(where)
     .orderBy(desc(discrepancies.resolvedAt), desc(discrepancies.id))
     .limit(DECIDED_MAX_ROWS);
@@ -688,6 +699,7 @@ export async function loadDecided(
     const po = r.poId ? r : { ...r, qtyOrdered: null, orderedUnit: null, unitPriceExpected: null, poRef: null, poDate: null };
     out.push({
       ...po,
+      ruleName: null,
       claimable: inRequest,
       claimAgorot: inRequest ? decision.amountAgorot : 0,
       claimed: liveClaims.has(r.id),

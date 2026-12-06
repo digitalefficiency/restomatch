@@ -259,7 +259,8 @@ export interface DecisionRecord {
  * An `included` invoice (G-09, #190: "checked together" into another invoice of its document,
  * whose ₪ is the carrier's) has no place: its row's `place` is null and it is in no place's
  * count or sum, as main's register draws it in no tab and no total (the lead's decision of
- * 06.12.2026, recorded in the handoff's CHANGES.md). It has no match run, so no gap.
+ * 06.12.2026, relayed by the coordinating session; the handoff's CHANGES.md is to record it). It has
+ * no match run, so no gap.
  */
 export const PLACE_IDS = ['r-owner', 'r-manager', 'r-bookkeeper', 'wait', 'dup', 'alloc', 'ok', 'paid'] as const;
 export type PlaceId = (typeof PLACE_IDS)[number];

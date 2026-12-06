@@ -75,7 +75,7 @@ export function stateLook(state: InvoiceState, worstSeverity: GapSeverity | null
       return { ...QUIET };
     case 'included':
       // G-09: counted at its carrier, waiting for nobody — calm, as main's register draws it
-      // (columns.tsx STATE_TONE: neutral, subtle). Its place is still open (CHANGES.md).
+      // (columns.tsx STATE_TONE: neutral, subtle). It has no place (the lead's decision, 06.12.2026).
       return { ...QUIET };
     default: {
       // A new canonical state must choose its look here.
