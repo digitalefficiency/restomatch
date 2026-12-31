@@ -399,3 +399,11 @@ function invoiceForPo(supplierId: string): string | undefined {
   const poIds = MOCK_SUPPLIERS.find((s) => s.supplierId === supplierId)?.poIds ?? [];
   return invoiceAudits().find((a) => poIds.includes(a.poNumber.toLowerCase()))?.invoiceNumber;
 }
+
+/**
+ * Gaps behind the receipt's ₪ (the demo's last screen): every line that differs, and a line billed
+ * as ordered whose short delivery is found at the door (its `deltaIls` is in `headlineDelta` too).
+ */
+export function receiptGaps(result: ReconciliationResult): number {
+  return result.lines.filter((l) => l.status !== 'matched' || l.deltaIls !== 0).length;
+}

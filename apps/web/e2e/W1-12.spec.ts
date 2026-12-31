@@ -302,7 +302,7 @@ test.describe('showcase chrome', () => {
     );
   });
 
-  for (const path of ['/showcase/dashboard', '/showcase/deliveries', '/showcase/approvals']) {
+  for (const path of ['/showcase/dashboard', '/showcase/dashboard/invoices', '/showcase/approvals']) {
     test(`${path} ends in an end card`, async ({ page }) => {
       await open(page, path);
       await expect(page.getByTestId('showcase-end-card')).toBeVisible();

@@ -1,13 +1,14 @@
 'use client';
 
-import { ArrowLeft, Check, ExternalLink, FileImage, Plus, Receipt } from 'lucide-react';
+import { Check, ExternalLink, FileImage, Receipt } from 'lucide-react';
+import { Button } from '@/lib/components/Button';
 import type { ReconciliationResult } from '../_mock';
 import type { CapturedImage } from '../_state';
 import { useDir, useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
-import { ActionBar, PRIMARY_56 } from './ActionBar';
+import { ActionBar } from './ActionBar';
 
 interface Props {
   supplierName: string;
@@ -120,11 +121,10 @@ export function Confirmed({
       {children}
 
       <ActionBar testId="confirmed-actions">
-        <button type="button" onClick={onReset} className={PRIMARY_56} data-testid="confirmed-next">
-          {resetLabel ? null : <Plus className="h-5 w-5" strokeWidth={3} aria-hidden="true" />}
+        {/* Outlined: the one filled button of this screen is the end card's (UNSLOP-02). */}
+        <Button type="button" variant="secondary" size="xl" onClick={onReset} data-testid="confirmed-next">
           {resetLabel ?? t('steps.confirmed.another')}
-          {resetLabel ? <ArrowLeft className="h-5 w-5 ltr:-scale-x-100" aria-hidden="true" /> : null}
-        </button>
+        </Button>
       </ActionBar>
     </div>
   );
