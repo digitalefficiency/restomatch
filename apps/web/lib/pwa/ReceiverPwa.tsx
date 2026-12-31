@@ -282,7 +282,7 @@ export function ReceiverPwa({
       <div
         {...{ [SNAPSHOT_OWNER_ATTR]: snapshotOwnerKey({ userId, restaurantId, role }) }}
         className="pointer-events-none fixed inset-x-0 z-40 flex flex-col items-center gap-2 px-4"
-        style={{ top: `calc(var(--rm-header-h, 4.25rem) + ${pill ? '0.25rem' : '0.5rem'})` }}
+        style={{ top: `calc(var(--rm-header-h, 4.25rem) + ${pill ? '0.125rem' : '0.5rem'})` }}
       >
         <div role="status" aria-live="polite" className="contents">
           {chip ? (
@@ -318,7 +318,7 @@ export function ReceiverPwa({
                   type="button"
                   data-testid="pwa-outbox-open"
                   onClick={() => setStatusOpen(true)}
-                  className="-my-2 -me-3 inline-flex min-h-12 items-center rounded-full px-3 font-semibold text-primary underline underline-offset-4"
+                  className="-my-2 -me-3 inline-flex min-h-12 shrink-0 items-center rounded-full px-3 font-semibold text-primary underline underline-offset-4"
                 >
                   {tr('pwa.details')}
                 </button>
