@@ -1,0 +1,177 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { expect, test, type Page } from '@playwright/test';
+import { he } from '../lib/i18n/messages/showcase/he';
+import { en } from '../lib/i18n/messages/showcase/en';
+import { he as oHe } from '../lib/i18n/messages/overview/he';
+import { en as oEn } from '../lib/i18n/messages/overview/en';
+
+/**
+ * UNSLOP-02 · the demo looks like the product.
+ *
+ *   - the opening page: four screens by their menu names, no numbering, no tags;
+ *   - "deliveries" is out of the menu and its address opens the demo's opening page;
+ *   - the home is the product's home (title, sample line, two cards, the counts line);
+ *   - plain words, in Hebrew and in English;
+ *   - one filled button per screen, no sideways scroll, no serious axe finding, at 390 and 1440.
+ */
+
+const AXE_SOURCE = readFileSync(
+  createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
+  'utf8',
+);
+type Locale = 'he' | 'en';
+const M = { he, en } as const;
+const O = { he: oHe, en: oEn } as const;
+const SCREENS = [
+  '/showcase',
+  '/showcase/dashboard',
+  '/showcase/dashboard/invoices',
+  '/showcase/dashboard/suppliers/sup-avi',
+  '/showcase/receiver',
+];
+
+async function open(page: Page, path: string, locale: Locale = 'he') {
+  const url = test.info().project.use.baseURL ?? 'http://localhost:3100';
+  await page.context().addCookies([
+    { name: 'rm_locale', value: locale, url },
+    { name: 'rm_cookie_consent', value: 'necessary', url },
+  ]);
+  await page.goto(path, { waitUntil: 'load' });
+  await page.waitForLoadState('networkidle').catch(() => {});
+}
+
+async function axeSerious(page: Page): Promise<string[]> {
+  await page.addScriptTag({ content: AXE_SOURCE });
+  return page.evaluate(async () => {
+    const w = window as unknown as {
+      axe: {
+        run: (
+          c: Document,
+          o: object,
+        ) => Promise<{ violations: { id: string; impact: string | null }[] }>;
+      };
+    };
+    const r = await w.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+    });
+    return r.violations
+      .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+      .map((v) => v.id);
+  });
+}
+
+/** Buttons and links painted in the primary colour, inside the page and its header. */
+const filledButtons = (page: Page) =>
+  page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.className = 'bg-primary';
+    document.body.append(probe);
+    const primary = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return Array.from(
+      document.querySelectorAll<HTMLElement>('header a, header button, main a, main button'),
+    )
+      .filter((el) => el.offsetParent !== null && getComputedStyle(el).backgroundColor === primary)
+      .map((el) => el.textContent?.trim());
+  });
+
+for (const locale of ['he', 'en'] as const) {
+  const m = M[locale];
+
+  test.describe(`UNSLOP-02 · ${locale}`, () => {
+    test('the opening page lists four screens by their menu names, without numbers or tags', async ({
+      page,
+    }) => {
+      await open(page, '/showcase', locale);
+      const main = page.locator('main');
+      await expect(main.locator('h1')).toHaveText(m.index.title);
+      const cards = page.locator('[data-testid^="demo-card-"]');
+      await expect(cards).toHaveCount(4);
+      await expect(cards.locator('h2')).toHaveText([
+        m.layout.nav.receiver,
+        m.layout.nav.dashboard,
+        m.layout.nav.invoices,
+        m.layout.nav.approvals,
+      ]);
+      await expect(main).not.toContainText(/0[1-5]/);
+      await expect(page.getByTestId('demo-index-cta')).toHaveText(m.endCard.ctaPilot);
+    });
+
+    test('the menu has the four screens, and deliveries leads to the opening page', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await open(page, '/showcase/deliveries', locale);
+      await expect(page).toHaveURL(/\/showcase$/);
+      await expect(page.locator('header nav a')).toHaveText([
+        m.layout.nav.receiver,
+        m.layout.nav.dashboard,
+        m.layout.nav.invoices,
+        m.layout.nav.approvals,
+      ]);
+      await expect(page.locator('a[href*="deliveries"]')).toHaveCount(0);
+    });
+
+    test('the home is the product home on the sample month', async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await open(page, '/showcase/dashboard', locale);
+      await expect(page.locator('main h1')).toHaveText(O[locale].homeTitle.owner);
+      await expect(page.getByTestId('sample-badge')).toHaveText(m.dashboard.sample);
+      const hero = page.getByTestId('leak-hero');
+      await expect(hero).toContainText(
+        locale === 'he'
+          ? '35 חשבוניות נבדקו, ב-13 מהן נמצא פער, ו-7 עוד בבדיקה'
+          : '35 invoices checked, a gap found in 13 of them, 7 still being checked',
+      );
+      // Side by side, as in the product.
+      const [a, b] = [await hero.boundingBox(), await page.getByTestId('needs-you').boundingBox()];
+      expect(Math.abs((a?.y ?? 0) - (b?.y ?? 99))).toBeLessThan(4);
+    });
+
+    test('an invoice opens with the plain words, and its scan says how sure the read was', async ({
+      page,
+    }) => {
+      await open(page, '/showcase/dashboard/invoices', locale);
+      await page
+        .locator('main button', { hasText: 'INV-7821' })
+        .or(page.getByRole('button', { name: /INV-7821/ }))
+        .first()
+        .click();
+      const detail = page.getByTestId('demo-invoice-detail');
+      await expect(detail).toBeVisible();
+      await expect(detail).not.toContainText(/OCR|variance/i);
+      await expect(detail).toContainText(
+        locale === 'he' ? 'קריאת החשבונית, 94% ביטחון' : 'Invoice reading, 94% confidence',
+      );
+    });
+
+    for (const width of [390, 1440]) {
+      test(`every screen: one filled button, no sideways scroll, axe clean (${width})`, async ({
+        page,
+      }) => {
+        test.setTimeout(180_000);
+        await page.setViewportSize({ width, height: 900 });
+        // Fade-ins would be measured half way.
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        for (const path of SCREENS) {
+          await open(page, path, locale);
+          expect((await filledButtons(page)).length, `${path}: filled buttons`).toBeLessThanOrEqual(
+            1,
+          );
+          const over = await page.evaluate(
+            () => document.documentElement.scrollWidth - window.innerWidth,
+          );
+          expect(over, `${path}: sideways scroll`).toBeLessThanOrEqual(0);
+          expect(await axeSerious(page), path).toEqual([]);
+          // The screen's name in the menu is not cut.
+          const cut = await page
+            .getByTestId('demo-picker')
+            .locator('span')
+            .evaluate((el) => el.scrollWidth - el.clientWidth);
+          expect(cut, `${path}: menu name cut`).toBeLessThanOrEqual(0);
+        }
+      });
+    }
+  });
+}

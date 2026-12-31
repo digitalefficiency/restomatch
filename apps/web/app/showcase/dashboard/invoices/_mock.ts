@@ -5,7 +5,7 @@
  * ↔ Invoice) plus the action timeline.
  */
 
-import { localDayMonth } from '../../_lib/time';
+import { demoDate } from '../../_lib/time';
 
 export type InvoiceAuditStatus = 'clean' | 'minor' | 'major' | 'blocked';
 
@@ -238,14 +238,14 @@ function authored(): RecordInput[] {
         at: isoAt(8, 5),
         actor: 'מערכת',
         role: 'system',
-        action: 'PO-1234 הופעל לקבלה',
+        action: 'הקבלה של הזמנה PO-1234 נפתחה',
       },
       {
         at: isoAt(8, 12),
         actor: 'יוסי כהן',
         role: 'employee',
         action: 'צילם את החשבונית',
-        detail: 'OCR בביטחון 94%',
+        detail: 'קריאת החשבונית, 94% ביטחון',
       },
       {
         at: isoAt(8, 13),
@@ -266,7 +266,7 @@ function authored(): RecordInput[] {
         actor: 'יוסי כהן',
         role: 'employee',
         action: 'סגר את הקבלה',
-        detail: '4 סטטוסים סודרו · 1 לאישור מנהל',
+        detail: '4 שורות סודרו, אחת מהן ממתינה לאישור',
       },
       {
         at: isoAt(9, 14),
@@ -334,14 +334,14 @@ function authored(): RecordInput[] {
         actor: 'מערכת',
         role: 'system',
         action: 'חשבונית כפולה זוהתה',
-        detail: `INV-4882 כבר קיימת מ-${localDayMonth(inv4882FirstSeen())}`,
+        detail: `INV-4882 כבר קיימת מ-${demoDate(inv4882FirstSeen())}`,
       },
       {
         at: isoAt(9, 35),
         actor: 'מערכת',
         role: 'system',
         action: 'סומן: לא לשלם עד החלטה',
-        detail: 'נשלחה התראה לחשב + בעלים',
+        detail: 'נשלחה התראה להנהלת החשבונות ולבעלים',
       },
     ],
   },
@@ -392,7 +392,7 @@ function authored(): RecordInput[] {
         actor: 'מערכת',
         role: 'system',
         action: 'התאמה מלאה',
-        detail: '2/2 פריטים תואמים',
+        detail: '2 מתוך 2 פריטים תואמים',
       },
       {
         at: isoAt(6, 10),
@@ -451,7 +451,7 @@ function authored(): RecordInput[] {
         actor: 'מערכת',
         role: 'system',
         action: 'זיהתה 2 פערים',
-        detail: 'כמות קצרה + מחיר גבוה',
+        detail: 'כמות חסרה, מחיר גבוה',
       },
       {
         at: isoAt(11, 12),

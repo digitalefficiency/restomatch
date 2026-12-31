@@ -23,7 +23,6 @@ export default async function ShowcaseLayout({ children }: { children: React.Rea
     { href: '/showcase/receiver', label: t('layout.nav.receiver') },
     { href: '/showcase/dashboard', label: t('layout.nav.dashboard') },
     { href: '/showcase/dashboard/invoices', label: t('layout.nav.invoices') },
-    { href: '/showcase/deliveries', label: t('layout.nav.deliveries') },
     { href: '/showcase/approvals', label: t('layout.nav.approvals') },
   ];
 
@@ -32,9 +31,6 @@ export default async function ShowcaseLayout({ children }: { children: React.Rea
       className="min-h-screen bg-bg text-ink"
       style={{
         fontFamily: 'var(--font-heebo), "Heebo", system-ui, sans-serif',
-        backgroundImage:
-          'radial-gradient(ellipse 80% 60% at 50% -20%, rgba(6, 107, 74, 0.06), transparent 60%)',
-        backgroundAttachment: 'fixed',
       }}
     >
       <a
