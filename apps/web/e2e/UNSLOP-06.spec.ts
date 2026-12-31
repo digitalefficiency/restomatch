@@ -29,8 +29,9 @@ const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 const RUN = Date.now().toString(36);
 const ITEM = { sku: `U06-${RUN}`, name: `פריט בדיקה ${RUN}` };
 /** A product that the supplier calls by the same name, two lines long on a phone, and by another one. */
-const SAME = { sku: `U06-${RUN}-S`, name: `חזה עוף טרי ונקי ארוז בוואקום, מארז של עשרה קילו ${RUN}` };
-const OTHER = { sku: `U06-${RUN}-O`, name: `חזה ע׳ ואקום ${RUN}` };
+const LINKED = `U06-${RUN}-`;
+const SAME = { sku: `${LINKED}S`, name: `חזה עוף טרי ונקי ארוז בוואקום, מארז של עשרה קילו ${RUN}` };
+const OTHER = { sku: `${LINKED}O`, name: `חזה ע׳ ואקום ${RUN}` };
 const MEMBER = { email: `u06-${RUN}@kfar-hazeitim.test`, name: `עובד בדיקה ${RUN}` };
 
 let suppliers: Array<{ id: string; name: string }> = [];
@@ -306,16 +307,15 @@ test.describe('desk', () => {
 
   test('item 18 · the catalogue: the same name once, with the link; two names in the order of the list', async ({ page }) => {
     await open(page, '/dashboard/catalog');
-    await page.locator('#cat-search').fill(ITEM.sku);
+    await page.locator('#cat-search').fill(LINKED);
     const rows = page.locator('main table tbody tr');
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(2);
     const name = (sku: string) => rows.filter({ has: page.getByText(sku, { exact: true }) }).locator('td').nth(1);
     await expect(name(SAME.sku)).toHaveText(SAME.name);
     await expect(name(SAME.sku).getByRole('link', { name: SAME.name })).toBeVisible();
     // The list is sorted by the supplier's wording, so that is what a row starts with.
     await expect(name(OTHER.sku)).toHaveText(`${OTHER.name}${catalogHe.card.product}: ${SAME.name}`);
     await expect(name(OTHER.sku).getByRole('link', { name: SAME.name })).toBeVisible();
-    await expect(name(ITEM.sku)).toHaveText(`${ITEM.name}${catalogHe.nameEn.noProduct}`);
   });
 
   test('item 18 · the catalogue: turn off, turn on and delete through "⋯"; a deletion asks first', async ({ page }) => {
@@ -328,6 +328,7 @@ test.describe('desk', () => {
       await page.getByRole('menuitem', { name: label }).click();
     };
     await expect(row).toHaveCount(1);
+    await expect(row.locator('td').nth(1)).toHaveText(`${ITEM.name}${catalogHe.nameEn.noProduct}`);
     await page.getByLabel(catalogHe.browser.showInactive).check();
     await choose(catalogHe.item.deactivate);
     await expect(page.getByRole('status').filter({ hasText: catalogHe.item.deactivated }).first()).toBeVisible();
@@ -412,9 +413,9 @@ test.describe('phone', () => {
 
   test('item 18 · the catalogue: a name on two lines has room, and its link is 44 px to the finger', async ({ page }) => {
     await open(page, '/dashboard/catalog');
-    await page.locator('#cat-search').fill(ITEM.sku);
-    const cards = page.locator('main li').filter({ hasText: ITEM.sku });
-    await expect(cards).toHaveCount(3);
+    await page.locator('#cat-search').fill(LINKED);
+    const cards = page.locator('main li').filter({ hasText: LINKED });
+    await expect(cards).toHaveCount(2);
     const links = await cards.locator('a[href^="/dashboard/products/"]').evaluateAll((els) =>
       els.map((link) => {
         const text = document.createRange();
