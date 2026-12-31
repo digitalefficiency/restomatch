@@ -490,7 +490,6 @@ export const COPY_ALLOW: AllowList = {
   'catalog:import.check.heldHint': { words: 7, reason: 'baseline', owner: 'W2-16b' },
   'catalog:import.check.sampleNote': { words: 6, reason: 'baseline', owner: 'W2-16b' },
   'catalog:import.choose': { words: 5, reason: 'baseline', owner: 'W2-16b' },
-  'catalog:import.doneTitle': { words: 3, reason: 'baseline', owner: 'W2-16b' },
   'catalog:import.errors.LEGACY_XLS': { words: 9, reason: 'baseline', owner: 'W2-16b' },
   'catalog:import.errors.NO_ROWS': { words: 8, reason: 'baseline', owner: 'W2-16b' },
   'catalog:import.errors.TOO_LARGE': { words: 8, reason: 'baseline', owner: 'W2-16b' },
