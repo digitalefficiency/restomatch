@@ -6,7 +6,7 @@ export const en: Shape<typeof he> = {
   subtitle: 'Connect RestoMatch to your accounting software, POS and procurement system — no double entry.',
   open: 'Integrations',
   hub: {
-    title: 'Connections',
+    title: 'Connection status',
     subtitle: 'What is connected, when it last synced, and what needs attention.',
     groups: { accounting: 'Accounting', pos: 'POS', procurement: 'Procurement', intake: 'Invoice intake' },
     tiles: {

@@ -89,7 +89,7 @@ export function AccountingMapping({ canEdit }: { canEdit: boolean }) {
             submit();
           }}
         >
-          <Card elevated flow>
+          <Card elevated>
             {!canEdit ? <p className="mb-3 text-xs text-subtle">{t('accounting.mapping.readOnly')}</p> : null}
             {q.data.lastChange ? (
               <p className="mb-3 flex flex-wrap gap-x-1 text-xs text-muted" data-testid="accounting-last-change">

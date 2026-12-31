@@ -43,7 +43,7 @@ export function ExportSummary({ from, to }: { from: string; to: string }) {
                   {t('summary.withGap', { count: formatNumber(q.data.withOpenGapCount, locale) })}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="text-warn">
+                <span>
                   <Money value={Number(q.data.amountInDispute)} context="line" /> {t('summary.inDispute')}
                 </span>
               </>

@@ -25,7 +25,8 @@ import {
 } from '@/lib/components';
 import { UnitText as UnitTextSafe } from '@/lib/components/UnitText';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatDay } from '@/lib/components/money/format';
+import { formatNumber } from '@/lib/i18n/format';
 import { components } from '@/lib/i18n/messages/components';
 import { recipes as recipesNs } from '@/lib/i18n/messages/recipes';
 import { originalProps } from '@/lib/i18n/original';
@@ -278,9 +279,7 @@ function DishesTab({
                     <td className="px-4 py-3 text-end">
                       <LightBadge light={r.light} bp={r.foodCostBp} />
                     </td>
-                    <td className={cn('px-4 py-3 text-end font-semibold tabular-nums', (r.grossMarginAgorot ?? 0) < 0 && 'text-danger')}>
-                      {ils(r.grossMarginAgorot, locale)}
-                    </td>
+                    <td className="px-4 py-3 text-end font-semibold tabular-nums">{ils(r.grossMarginAgorot, locale)}</td>
                   </tr>,
                   alert && alerts ? (
                     // Full-width row: the name column is too narrow on a phone.
@@ -343,7 +342,7 @@ function ChangesTab() {
     <div className="space-y-4">
       <div>
         <h2 className="text-base font-semibold text-ink">{t('changes.title')}</h2>
-        <p className="text-sm text-muted">{t('changes.subtitle', { since: formatDate(since, locale) })}</p>
+        <p className="text-sm text-muted">{t('changes.subtitle', { since: formatDay(since, locale) })}</p>
       </div>
       {rows.length === 0 ? (
         <EmptyState icon={<TrendingUp className="h-6 w-6" />} title={t('changes.empty')} />
@@ -376,7 +375,7 @@ function ChangesTab() {
                 </div>
                 <div className="text-end text-sm tabular-nums">
                   <span className="block text-xs text-subtle">{t('changes.delta')}</span>
-                  <bdi dir="ltr" className={cn('font-semibold', r.costDeltaAgorot > 0 ? 'text-warn' : 'text-primary')}>
+                  <bdi dir="ltr" className="font-semibold text-ink">
                     {ilsDelta(r.costDeltaAgorot, locale)}
                   </bdi>
                 </div>
@@ -445,7 +444,7 @@ function ImpactTab() {
       </Card>
       {impact.isFetching ? <Spinner /> : null}
       {run && impact.data ? (
-        <Card padding="md" flow>
+        <Card padding="md">
           <p className="text-base font-semibold text-ink">
             {t('impact.headline', {
               product: displayName(impact.data.product.name, impact.data.product.nameEn, locale).primary,
@@ -476,7 +475,7 @@ function ImpactTab() {
                       <Arrow from={ils(r.beforeCostAgorot, locale)} to={ils(r.afterCostAgorot, locale)} />
                     )}
                     {r.marginDeltaAgorot != null ? (
-                      <bdi dir="ltr" className={cn('ms-3 font-semibold tabular-nums', r.marginDeltaAgorot < 0 ? 'text-warn' : 'text-primary')}>
+                      <bdi dir="ltr" className="ms-3 font-semibold tabular-nums text-ink">
                         {ilsDelta(r.marginDeltaAgorot, locale)}
                       </bdi>
                     ) : null}
@@ -521,7 +520,7 @@ function PosTab({ targetBp }: { targetBp: number }) {
       {!d ? <Spinner /> : null}
       {d ? (
         <p className="text-xs text-subtle" dir="ltr">
-          <bdi>{formatDate(d.from, locale)}</bdi> – <bdi>{formatDate(d.to, locale)}</bdi>
+          <bdi>{formatDay(d.from, locale)}</bdi> – <bdi>{formatDay(d.to, locale)}</bdi>
         </p>
       ) : null}
       {d && !d.available ? (

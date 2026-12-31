@@ -366,7 +366,7 @@ export function RecipeEditor({ recipeId, startAsSub = false, readOnly = false }:
       </fieldset>
 
       <aside className="space-y-4 lg:sticky lg:top-36 lg:self-start">
-        <Card flow className="space-y-3" data-testid="recipe-live">
+        <Card className="space-y-3" data-testid="recipe-live">
           <LiveSummary isSub={isSub} live={live} saved={r} pending={preview.pending} error={preview.error} />
           {readOnly ? (
             <p className="rounded-lg bg-surface-2 p-2 text-xs text-muted" data-testid="recipe-readonly">

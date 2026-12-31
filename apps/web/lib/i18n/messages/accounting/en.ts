@@ -2,7 +2,7 @@ import type { Shape } from '../../translate';
 import type { he } from './he';
 
 export const en: Shape<typeof he> = {
-  title: 'Accounting exports',
+  title: 'Accounting export',
   subtitle:
     'Every checked invoice — including invoices with an open gap (flagged in the file). CSV for spreadsheets, or the Israeli “uniform file” (1000) for bookkeeping software.',
   summary: {
@@ -41,7 +41,7 @@ export const en: Shape<typeof he> = {
   downloadedEmpty: 'No checked invoices in this range. The file downloaded empty (headers only).',
   undated: 'Not in the file — checked invoices from this range with no invoice date: {count}. Add the date on the invoice page and download again.',
   failed: 'Download failed.',
-  note: 'Every checked invoice is included: “matched”, “disputed” (flagged in the status column), “approved” and “paid”. Invoices still in OCR, and consolidated invoices waiting for their delivery notes, are left out, as is a copy flagged as a duplicate invoice (unless the flag was rejected as “not a duplicate”). Dates follow Israel time.',
+  note: 'Every checked invoice is included: “matched”, “disputed” (flagged in the status column), “approved” and “paid”. Invoices still being read, and consolidated invoices waiting for their delivery notes, are left out, as is a copy flagged as a duplicate invoice (unless the flag was rejected as “not a duplicate”). Dates follow Israel time.',
   close: {
     title: 'Month close',
     subtitle: 'What is still open before you close the month for the accountant',

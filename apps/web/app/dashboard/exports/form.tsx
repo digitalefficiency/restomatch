@@ -87,7 +87,7 @@ export function ExportsForm() {
   if (gated) return <EntitlementUpsell cause={gated} className="max-w-2xl" />;
 
   return (
-    <Card flow elevated padding="lg" className="max-w-2xl">
+    <Card elevated padding="lg" className="max-w-2xl">
       <fieldset className="mb-6">
         <legend className="mb-2 text-sm font-medium text-muted">{t('range')}</legend>
         <div role="group" aria-label={t('presets.label')} className="mb-3 flex flex-wrap gap-1.5">
@@ -154,10 +154,8 @@ export function ExportsForm() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-line bg-surface-2 p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/12 text-primary ring-1 ring-primary/25">
-              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-            </span>
+          <div className="mb-3 flex items-start gap-2">
+            <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             <div>
               <p className="text-sm font-semibold text-ink">{t('csv.title')}</p>
               <p className="text-xs text-subtle">{t('csv.body')}</p>
@@ -176,10 +174,8 @@ export function ExportsForm() {
         </div>
 
         <div className="rounded-xl border border-line bg-surface-2 p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/12 text-primary ring-1 ring-primary/25">
-              <FileText className="h-4 w-4" aria-hidden="true" />
-            </span>
+          <div className="mb-3 flex items-start gap-2">
+            <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             <div>
               <p className="text-sm font-semibold text-ink">{t('uniform.title')}</p>
               <p className="text-xs text-subtle">{t('uniform.body')}</p>

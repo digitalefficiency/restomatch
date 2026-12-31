@@ -85,7 +85,7 @@ export function TwoFactorSection({ initialEnabled, recoveryRemaining }: Props) {
   }
 
   return (
-    <Card flow padding="lg" className="max-w-2xl">
+    <Card padding="lg" className="max-w-2xl">
       <div className="flex items-center justify-between gap-4">
         <div>
           <h3 className="text-base font-semibold text-ink">{t('twoFactor.title')}</h3>
@@ -107,7 +107,7 @@ export function TwoFactorSection({ initialEnabled, recoveryRemaining }: Props) {
       {error ? (
         <div
           role="alert"
-          className="rounded-md border-s-4 border-danger bg-danger/5 px-3 py-2 text-sm text-danger"
+          className="rounded-md bg-danger/5 px-3 py-2 text-sm text-danger"
         >
           {error}
         </div>

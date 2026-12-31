@@ -3,11 +3,11 @@
  * Owner: S5 — wave-1 integrations (accounting files, POS sales, procurement).
  */
 export const he = {
-  title: 'אינטגרציות',
+  title: 'חיבורים',
   subtitle: 'חיבור RestoMatch לתוכנת הנהלת החשבונות, לקופה ולמערכת הרכש — בלי הקלדה כפולה.',
-  open: 'אינטגרציות',
+  open: 'חיבורים',
   hub: {
-    title: 'חיבורים',
+    title: 'מצב החיבורים',
     subtitle: 'מה מחובר, מתי סונכרן לאחרונה, ומה צריך טיפול.',
     groups: { accounting: 'הנהלת חשבונות', pos: 'קופה', procurement: 'רכש', intake: 'קליטת חשבוניות' },
     tiles: {
