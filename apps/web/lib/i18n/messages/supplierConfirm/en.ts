@@ -117,6 +117,11 @@ export const en: Shape<typeof he> = {
     contractTag: 'contract',
     note: 'Supplier note',
     poUnchanged: 'The order itself was not changed — these are differences to review.',
+    markHandled: 'Mark as handled',
+    handledBy: 'Handled by {name}, {date}',
+    handledAt: 'Handled, {date}',
+    undoHandled: 'Undo',
+    handledError: 'The mark was not saved, try again.',
     error: "Couldn't create a link right now.",
   },
 };

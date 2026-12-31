@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { ingest } from '../lib/i18n/messages/ingest';
 import { orders } from '../lib/i18n/messages/orders';
+import { supplierConfirm } from '../lib/i18n/messages/supplierConfirm';
 import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
 import { collectPageErrors, e2eSql } from './helpers';
 
@@ -83,6 +84,7 @@ test.afterAll(async () => {
     const ids = Object.values(po).filter(Boolean);
     if (ids.length) {
       await sql`delete from notifications_outbox where related_entity_id in ${sql(ids)}`;
+      await sql`delete from audit_log where entity_type = 'purchase_order' and entity_id in ${sql(ids)}`;
       await sql`delete from purchase_orders where id in ${sql(ids)}`;
     }
     if (supplierIds.length) await sql`delete from suppliers where id in ${sql(supplierIds)}`;
@@ -217,6 +219,44 @@ for (const locale of ['he', 'en'] as const) {
       await expect(page.getByTestId('supplier-confirm-card')).toHaveCount(0);
       expect(await axeSeriousOrWorse(page), 'axe on the order').toEqual([]);
       expect(errors, errors.join('\n')).toEqual([]);
+    });
+
+    test('"mark as handled" takes the changed order out of "needs action"; undo brings it back', async ({ page }) => {
+      const words = supplierConfirm[locale].card;
+      const actionCount = async () => {
+        await page.goto('/dashboard/orders');
+        const tab = page.locator('[data-view="action"]');
+        await expect(tab).toContainText(/\d/, { timeout: 30_000 });
+        const count = Number((await tab.innerText()).replace(/\D+/g, ''));
+        await tab.click();
+        await expect(rowOf(page, po.late)).toBeVisible();
+        await expect(rowOf(page, po.plain)).toHaveCount(0);
+        return count;
+      };
+      await setLocale(page, locale);
+      const before = await actionCount();
+      await expect(rowOf(page, po.changed)).toBeVisible();
+
+      await page.goto(`/dashboard/orders/${po.changed}`);
+      const box = page.getByTestId('changes-handled');
+      await box.getByRole('button', { name: words.markHandled }).click();
+      await expect(box.getByRole('status')).toContainText(locale === 'he' ? 'טופל על ידי' : 'Handled by', { timeout: 30_000 });
+      await expect(box.getByRole('button', { name: words.markHandled })).toHaveCount(0);
+      // What the supplier changed stays on the page.
+      await expect(page.getByTestId('supplier-change')).toHaveCount(3);
+      expect(await axeSeriousOrWorse(page), 'axe on a handled order').toEqual([]);
+
+      expect(await actionCount()).toBe(before - 1);
+      await expect(rowOf(page, po.changed)).toHaveCount(0);
+      await page.locator('[data-view="all"]').click();
+      const answer = rowOf(page, po.changed).getByTestId('order-answer');
+      await expect(answer).toHaveText(m.w2.answer.handled);
+
+      await page.goto(`/dashboard/orders/${po.changed}`);
+      await box.getByRole('button', { name: words.undoHandled }).click();
+      await expect(box.getByRole('button', { name: words.markHandled })).toBeVisible({ timeout: 30_000 });
+      expect(await actionCount()).toBe(before);
+      await expect(rowOf(page, po.changed)).toBeVisible();
     });
 
     test('an empty tab says what is empty, with no second "new order" button', async ({ page }) => {
