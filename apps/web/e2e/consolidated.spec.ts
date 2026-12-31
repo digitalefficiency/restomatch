@@ -57,7 +57,8 @@ for (const [lang, viewport] of [
     const id = await consolidatedInvoiceId('parsed');
     await page.goto(`/dashboard/invoices/${id}?lang=${lang}`);
 
-    const panel = page.getByTestId('consolidated-panel');
+    // Inside the page's own area: while a finished build streams the page in, the panel is in the document twice for a moment.
+    const panel = page.locator('#main-content').getByTestId('consolidated-panel');
     await expect(panel).toBeVisible();
     // T4: a proposal, not counted yet.
     await expect(panel).toContainText(lang === 'he' ? 'לעיון — טרם שויכה' : 'For review — not yet linked');

@@ -203,7 +203,8 @@ test('the manager sees "ready to close", confirms the flag and closes; focus lan
   const page = await signIn(browser, MANAGER, 'he', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   try {
     await page.goto('/dashboard/inventory');
-    await expect(page.getByTestId('ready-to-close')).toBeVisible();
+    // Inside the page's own area: while a finished build streams the page in, the line is in the document twice for a moment.
+    await expect(page.locator('#main-content').getByTestId('ready-to-close')).toBeVisible();
     await page.getByRole('link', { name: 'המשך ספירה' }).click();
     // The money viewer's guard names the ₪.
     await expect(page.getByTestId(`line-${trapId}`).getByTestId('qty-guard')).toContainText('₪');
