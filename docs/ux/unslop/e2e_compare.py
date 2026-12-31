@@ -4,7 +4,9 @@ The e2e job is green even when tests fail (`continue-on-error` in ci.yml), so re
   gh api repos/digitalefficiency/restomatch/actions/jobs/<job id>/logs > /tmp/run.log
   python3 docs/ux/unslop/e2e_compare.py /tmp/run.log
 A log of a local `playwright test --reporter=list` works too. `--list` prints the failed tests only, which is how
-e2e-main-failures.txt was made (main 25424f0a, the run of 28.12.2026).
+e2e-main-failures.txt was made (main 25424f0a, the run of 28.12.2026). e2e-main-failures-january.txt is the same commit
+run here on a finished build in the first hours of January, when the current month is empty. A name that stands only
+there is still printed as new, with a note: look why it fails before you call it older than your work.
 """
 import os, re, sys
 
@@ -28,8 +30,9 @@ if __name__ == '__main__':
         print('\n'.join(sorted(now)))
         sys.exit()
     here = os.path.dirname(os.path.abspath(__file__))
-    before = set(open(os.path.join(here, 'e2e-main-failures.txt'), encoding='utf-8').read().splitlines())
+    names = lambda file: set(open(os.path.join(here, file), encoding='utf-8').read().splitlines())
+    before, january = names('e2e-main-failures.txt'), names('e2e-main-failures-january.txt')
     new = sorted(set(now) - before)
     print(f'{len(now)} failed, {len(now) - len(new)} of them fail on main too, {len(new)} new:')
     for name in new:
-        print('  ', name, f'(line {now[name]})')
+        print('  ', name, f'(line {now[name]})', '· on main too, on a finished build in January' if name in january else '')

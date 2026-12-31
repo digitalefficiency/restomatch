@@ -354,8 +354,22 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   #414). Links with a commit hash or `?raw=true` mostly broke, and in #415 long picture links broke with the branch name
   in them too. A link to the folder arrived whole every time. So: one link to each folder of pictures, the names of the
   pictures as plain text, and read the text back from GitHub after you open the pull request.
-- **Browser tests:** one dev server grows to about 6 GB over 60 tests. Two long runs side by side ended with the machine
-  killing one server in the middle, and seven tests failed for that reason alone. Run long parts one after the other.
+- **Browser tests:** one dev server grows to 5 to 7 GB, and two of them side by side end with the machine killing one.
+  The fast way is one finished build: `next build` once, then `next start` with the environment of `playwright.config.ts`,
+  and for every spec file a fresh copy of one seeded database (`create database … template …`). Three lanes take 7 GB,
+  and all 86 files took 31 minutes instead of many hours. Each lane needs its own copy of the checkout, because the
+  signed-in state is a relative path. Only the start command of the configuration changes, in a local file:
+
+  ```ts
+  // apps/web/built.config.ts, never committed. BUILT_WEB is the apps/web that holds the finished build.
+  import base from './playwright.config';
+  import { PORT } from './e2e/env';
+  export default { ...base, webServer: { ...base.webServer, command: `node node_modules/next/dist/bin/next start -p ${PORT}`, cwd: process.env.BUILT_WEB } };
+  ```
+
+  Two limits. `W1-05.spec.ts:367` needs a switch that only a dev server has. And while a finished build streams a page
+  in, the same text can stand in the document twice for a moment: a test that looks right after `goto` looks inside
+  `#main-content`.
 
 **The browser check of the joint pull request.** Green says nothing here (rule 9). When the job ends, compare its log:
 
@@ -376,6 +390,9 @@ What the packages' own jobs showed, each against the 61 of `main`:
   asked for, and item 15 made it ink. Merge the branch again instead of changing the line yourself. The job of
   `7c0ff662`: 60 failed, all of them on `main`'s list, nothing new.
 - #414: nothing new in the job of `ea31f746`. The one of `4ee45576`, with the "טופל" mark, is running.
+- #417: 24 failed, 21 of them on `main`'s list. The package stands on #406, so its new names are `DS3-04.spec.ts:508`
+  and `W1-03.spec.ts:231`, a slow machine (both pass on the joined packages), and `W3-01.spec.ts:100`, which ran at 22:23
+  UTC: it is January then, the network table of the new month is empty, and the test fails the same way on `main`.
 - #416: `W3-03.spec.ts:104`, chance. The test cuts the browser off the network and expects the "no connection" page, but
   in both attempts the page's request still reached the server (two `GET /dashboard?source=pwa` in the server's lines,
   one where it passes). No file of that kind changed, and the same code passes 10 of 10 here.
@@ -404,10 +421,25 @@ and #400, without package 10.
   5,489 passed and one failed (`with-invoices.patch` corrects it), API 4,511 and worker 479 passed. At 20:46 UTC
   `6e0e48c4` of UNSLOP-09 with #398 at `17764322`, which holds #411, INV-02 and #413 by now, #412, package 10 and both
   patches below: type check, web 5,509 and worker 479 passed, none failed; API 4,520 passed (20 skipped).
+- A third time at 22:40 UTC, with #398 at `e5c3eb33` and `e94cd5f0` of UNSLOP-09: type checks clean, web 5,567, API 4,526,
+  worker 479 and the other packages 858 passed. Two failed: `close.test.ts:155`, which fails on `main` too in the last two
+  hours of a month, and the cookie list test of #415, which met a new file of #398 (`with-invoices-cookies.patch`).
 
-The list of 61 is from 28.12.2026, near the end of a month. On the first days of January the current month is almost
-empty, so tests that expect numbers of this month can fail on `main` too. If your job shows new names of that kind, look
-for them in the weekly run of `main` (Mondays, 15:30 UTC) or run them here on `main` before you call them yours.
+**The whole browser suite, on `main` and on the joined version**, both on a finished build in the night of 31.12.2026 to
+01.01.2027 (22:00 UTC is midnight in Israel):
+
+| | files | passed | failed | skipped or not run |
+| --- | --- | --- | --- | --- |
+| `main`, `25424f0a` | 77 | 631 | 60 | 102 |
+| joined, `6d681f45` of UNSLOP-09 with every package except 10 | 86 | 859 | 14 | 35 |
+
+- Twelve of the 14 fail on `main` too, in the same run. `DS3-03.spec.ts:521` fails on `main` as well since January began
+  (the owner has fewer tasks then), and `UNSLOP-09.spec.ts:332` was a race in the test, repaired in `6a68392d`.
+- Nothing that passes on `main` is lost. Six tests have a new name because an item changed them: `DS3-00` "lab money
+  states", `W1-06` "CLS on the deliveries list", two of `W3-03`, `W1-08` "explorer: bars total" and `W1-12` "deliveries
+  ends in an end card".
+- The list of 61 is from 28.12.2026, near the end of a month. The 60 of this run are in `e2e-main-failures-january.txt`,
+  and 9 of them are not on the first list. `e2e_compare.py` prints a name of that kind as new, with a note.
 
 A new name on that list is ours until the log shows otherwise: correct it, or say in the pull request why it is not. The
 unit of proof for the owner is "nothing new fails", with both numbers.
@@ -438,7 +470,7 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 
 ## To tell the lead of the invoice area when #398 is ready
 
-- Two small things for the one that is merged second. Both are ready and tried on `17764322` of #398:
+- Two small things for the one that is merged second. Both are ready and tried on `e5c3eb33` of #398:
   1. **One conflict**, in `apps/web/lib/components/notifications/NavBadgesProvider.tsx`: #398 holds the answer in a store,
      and UNSLOP-08 shows a receiver's waiting deliveries on "היום". Take the invoice area's version of the file whole and
      put the second change on top of it.
@@ -450,6 +482,14 @@ unit of proof for the owner is "nothing new fails", with both numbers.
   git checkout <invoices> -- apps/web/lib/components/notifications/NavBadgesProvider.tsx
   git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices-badges.patch | git apply --index
   git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices.patch | git apply --index
+  ```
+- **A third one, only for #415** (cookies and legal pages), once #398 is on `main`. Its test reads the code for every place
+  that writes a cookie, and `lib/sessionRenewal.ts` of #398 puts back the cookie lines that an answer already had. That is no
+  new cookie, but the test cannot know it. The patch names this one place and still catches a real write there:
+
+  ```bash
+  # on claude/unslop-10-legal, after merging main into it
+  git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices-cookies.patch | git apply --index
   ```
 - Words that item 22 retired and that stand in files of that area: `approvals/he.ts` 484 to 488 (rule names with
   "הפרש" and "מנהל"; on the joined copy 28, 311, 315, 468, 469, 471), `invoices/he.ts:45` ("מוצלבת"),
@@ -496,15 +536,11 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   screen `min-width: 44px`, so buttons in a row that scrolls sideways shrink below their text instead of scrolling.
   `shrink-0` on the tabs of `recipes/recipes-home.tsx` repairs it. It is the only such row left: `UNSLOP-05` replaced
   the two on the orders list. Older than this work, and not in the report.
-- **Switching to another branch is sometimes lost.** The menu says it switched, the page loads again and still shows the
-  first branch. It happens when the tap comes right after the page opens: 1 of 46 on `main`, 4 of 24 with the first
-  version of the new receiver's home (`UNSLOP-08`), which loads more files at that moment; that package narrows its own share.
-  A tap a few seconds later was never lost (0 of 41). Cause: every answer that passes `apps/web/middleware.ts`, an icon
-  included, renews the sign-in cookie with the branch of the request that asked for it, so a late answer puts the old
-  branch back. The same race was repaired for signing out (`lib/signOutTombstone.ts`, #82) and not for switching. The
-  repair is sign-in code, so it needs a person. Two steps would close most of it: do not renew the cookie on requests
-  for files, and let the switcher go through `/dashboard/go?r=…&to=…`, so that the browser drops the old page's requests
-  itself. Measured on a development server; a real one answers faster and should lose fewer.
+- **Switching to another branch is sometimes lost: repaired in #398** (`3d7266fe`: `lib/sessionRenewal.ts`, `middleware.ts`
+  and the sign-in route), so nothing is left to decide here. A tap right after the page opened was lost, 1 of 46 on `main`,
+  because every late answer put the sign-in cookie of the first branch back. The invoice area measured 16 of 40 on a slow
+  connection before, and 0 of 80 after. Until #398 is merged the fault stays as on `main`; `UNSLOP-08` keeps its own share
+  small by asking for the second worker only when the phone's copy is complete.
 - English only: the small labels over figures and some table headings are printed in spaced capitals ("DISHES ABOVE
   TARGET"): 65 lines of code on `main`, 34 after the join (`uppercase`). Hebrew has no capitals, so the report did not
   see it.
@@ -516,8 +552,11 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   above the page of one supplier; without it none of 60 was lost. The repair is to move that file and the list's page
   into a folder of their own, so that the list keeps its loading picture. The same fault hung the taps on the receiving
   page, and `UNSLOP-08` removed it there.
-- In a dev server React sometimes warns that the two closed "install the app" sheets (`apps/web/lib/pwa/AppPwa.tsx`) got
-  another generated id on the server. `UNSLOP-07.spec.ts` lets only that one through.
+- In a dev server React sometimes warns that the closed sheets of the shell ("install the app", the outbox) got another
+  generated id on the server. #398 gives them fixed ids (`ccbdee7e`). The tests of 06, 07 and 09 let only that one through.
+- `packages/api/src/__tests__/close.test.ts:155` takes the month from UTC and the product takes it from Israel, so the test
+  fails in the last two hours of every month (three in summer), on `main` too. A pull request opened in those hours shows a
+  red unit check for that alone.
 - Contract import, last check: one new product is marked "חדשים", the plural (#417).
 - English contract cards write the unit in Hebrew, "per ק״ג" (#417).
 - English catalogue on a phone: the hint in the search field is cut (#417).

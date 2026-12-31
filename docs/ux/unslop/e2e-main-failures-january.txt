@@ -1,0 +1,60 @@
+AU-01.spec.ts › AU-01 automations page › owner: rows, confirm, toggle off and on again; order reminders row has no ₪
+AU-03.spec.ts › AU-03 · digest links land on the right desk row › "הכנת תזכורת" → the reminder draft: only the sent, 7+ day claim; E.164 WhatsApp; nothing queued
+DS3-02.spec.ts › §14.21 axe: no serious or critical violation in the panel, rail, flyout, overlay, menus and palette
+DS3-03.spec.ts › owner · desk 1440×900 › "מחכה לך": ≥48 px rows in data-record lists, the blocking pill inside the sub line, one filled verb
+DS3-04.spec.ts › 11 · accessibility › axe 1440: the desk, the reasons row, the photo disclosure and the toast
+DS3-06.spec.ts › axe WCAG 2.2 AA: no serious violation on any section (he)
+DS3-06.spec.ts › every section stays within the detail copy budget (the rules section within its baseline) and the fold contract
+DS3-06.spec.ts › the frame: one h1, two groups with scope chips, a search that finds any setting (he)
+G-12.spec.ts › he 1440: the leak change names the span it compared, axe clean
+W1-01.spec.ts › 2 · focus indicator › 20+ Tab stops across /dashboard, approvals and orders show the 2 px focus outline at ≥ 3:1
+W1-01.spec.ts › lab page (platform admins) › 10 · the lab renders every section in he and en and matches its visual baseline
+W1-01.spec.ts › lab page (platform admins) › 4 · <Money> puts ₪ at the visual left of the digits in Hebrew, with no dir attribute
+W1-02.spec.ts › W1-02 axe › no serious/critical axe violations: peek (he)
+W1-02.spec.ts › W1-02 axe › no serious/critical axe violations: split (he)
+W1-02.spec.ts › W1-02 axe › no serious/critical axe violations: table (he)
+W1-03.spec.ts › owner · he · desktop: sidebar, top bar, title, axe
+W1-04.spec.ts › connectivity and session layer (perf-states-08, -15) › offline: the T4 chip appears within 2 s and an approve fails inline at once (never fires later)
+W1-04.spec.ts › in-shell not-found and error (perf-states-09) › a failing page shows the in-shell error with a digest-ready retry that recovers
+W1-04.spec.ts › in-shell not-found and error (perf-states-09) › an unknown entity is a 404 inside the shell, with a way up to its list
+W1-04.spec.ts › query defaults and route progress (perf-states-04, -01) › router.push shows the route progress bar
+W1-05.spec.ts › owner home › 1440×900: the blocks fit the fold, the pace line in the hero (no trend card), no target line
+W1-05.spec.ts › owner home › a card that fails shows "לא נטען · נסו שוב" — never ₪0 — and the hero still renders
+W1-05.spec.ts › owner home › undecided money is a T2 Needs-you row (not a gold "נתפס" tile), and 3 rows land on the same ₪
+W1-06.spec.ts › sign-out with a queued invoice photo offline: a sheet names the count; "wait" keeps it
+W1-07.spec.ts › desktop 1440 he: server totals, no row menu, axe clean
+W1-08.spec.ts › phone 390×844 › the T1 leak sits in the top half; the view bar is one button
+W1-09.spec.ts › login › one email field; a wrong password keeps it, focuses the password, then offers the email link
+W1-10.spec.ts › axe clean + screens [he · 1440]
+W1-10.spec.ts › import: "1,250" → ₪1,250.00, "-5" held, VAT basis required, ₪ on the correct side
+W1-11.spec.ts › desktop 1440 · manager › he: list rows are one link each, #ref is searchable, status chips carry an icon
+W2-02.spec.ts › register: tabs with counts, Σ visible rows, row opens the cockpit (he 1440)
+W2-03.spec.ts › desktop he (bookkeeper): due buckets, ordered by due date, held rows explain themselves
+W2-04.spec.ts › desktop 1440 he › axe he: 0 critical / serious
+W2-05.spec.ts › security: the receiver's snapshot holds no ₪; sign-out purges it
+W2-07.spec.ts › the manager sees "ready to close", confirms the flag and closes; focus lands on the summary
+W2-08.spec.ts › owner: one figure on the home row, the badge and the bell › the decision queue: one ₪ figure and its blockers, the same on the row, the badge and the bell
+W2-09.spec.ts › axe: no critical or serious WCAG 2.2 AA violations on the leak routes (he, en)
+W2-12.spec.ts › W2-12 queue (owner, he 1440) › header ₪152.50 = Σ billed cards; math line; unpaid primary; legacy tabs; money/bidi; axe
+W2-14.spec.ts › bookkeeper › edits account cards (owner decision §7) and never sees an invented S… code
+W2-14.spec.ts › exports: the summary says what the file will contain; one primary, no gold
+W2-14.spec.ts › settings: one h1, the approval rules in force with ₪ and a default/custom chip
+W2-15.spec.ts › W2-15 · drafts kit, print rule, font-mono ₪ › 3 · a font-mono ₪ on the tokens lab resolves its glyph to the UI face (Plex), never JetBrains Mono or a system font
+W3-01.spec.ts › W3-01 · the "לפי סניף" strip is axe-clean on approvals and the pay run (he + en, 2 branches)
+W3-01.spec.ts › W3-01 · the chain matrix: total row, T4 empty branch, scope chips, ≤2-click drill with 0 reloads
+W3-03.spec.ts › the previous user's board never shows offline: lapsed login, no login stamp, or another user's board
+W3-07a.spec.ts › slice 2 · connections hub and plan usage (demo owner) › settings shows a read-only plan and usage, with no ₪
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/approvals
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/approvals/pay-run
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/chain
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/leaks
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/leaks/proof
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/receiving
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/receiving/:openPo
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/recovery
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/reports/digest
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/reports/monthly
+a11y.spec.ts › a11y [he · desktop] dashboard › he desktop /dashboard/suppliers/:supplier
+a11y.spec.ts › a11y multi-branch owner (branch switcher) › [he · desktop] › he desktop: switcher closed and open
+consolidated.spec.ts › consolidated invoice page shows the cross-match proposal (en)
