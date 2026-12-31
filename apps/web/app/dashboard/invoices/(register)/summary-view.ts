@@ -129,7 +129,8 @@ function gapStory(input: StoryInput, holding: Holding): Story {
       line: known,
       notes,
       action: actionOf(row, holding, row.pageQuestionOpen, ctx),
-      missing: typeof queue === 'string' ? queue : unsaid,
+      // A queue without the gap (decided a moment ago) leaves the kind and the figures unsaid too.
+      missing: typeof queue === 'string' ? queue : (unsaid ?? 'failed'),
     };
   }
 
@@ -146,8 +147,9 @@ function gapStory(input: StoryInput, holding: Holding): Story {
     holding.openCount > 1 && allOpen != null && BASES.some((b) => shown[b] !== holding.openAgorot[b])
       ? `${createTranslator(locale, invoices)('list.places.openCount', { count: holding.openCount })} · ${allOpen}`
       : null;
-  // An arrival with no order has no item, and its name only repeats that the invoice waits for one.
-  const repeats = gap.type === 'UNORDERED_ARRIVAL' && waits.notes.length > 0;
+  // An arrival with no order has no item, and its name only repeats that the invoice waits for one:
+  // it is not printed for the moment before that sentence either.
+  const repeats = gap.type === 'UNORDERED_ARRIVAL' && (waits.notes.length > 0 || waits.missing === 'loading');
   return {
     line: gapLine(gapOfQueueRow(gap, viewer), now, locale, timeZone),
     about: repeats ? null : { kind: discrepancyLabel(t, gap.type), item: itemName(locale, gap) || null },
@@ -215,8 +217,9 @@ export function storyOf(input: StoryInput): Story {
   const alloc: NoteLine[] = row.allocationMissing ? [[placeName('alloc', ctx.viewer, ctx.locale)]] : [];
   if (row.lastDecision) {
     // The row knows its last decision; when the gap is more than that one, the others are read first.
+    // The ₪ of "not a duplicate" is the invoice's own total, no part of a gap.
     const last = row.lastDecision;
-    const more = last.amountAgorot !== row.gapAgorot && last.result !== 'not_duplicate';
+    const more = row.gapAgorot !== (last.result === 'not_duplicate' ? 0 : last.amountAgorot);
     if (more && detail === 'loading') return { ...EMPTY, notes: alloc, missing: 'loading' };
     const all = typeof detail === 'string' ? [] : decisionsOf(detail);
     return {

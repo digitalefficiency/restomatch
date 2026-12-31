@@ -92,7 +92,8 @@ function firstText(line: FirstLine, basisSaidBelow: boolean, locale: Locale): st
   const facts = { actual: unitPrice(line.actual4, locale), expected: unitPrice(line.expected4, locale), unit: unitText(locale, line.per) };
   const pct = formatNumber(line.rise, locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
   // Every ₪ has its VAT basis: the second line says it for both; alone, this line says its own.
-  if (!basisSaidBelow) {
+  // A rise that would read "0.0% more" is left to the two prices.
+  if (!basisSaidBelow || line.rise < 0.0005) {
     const basis = basisText('excl', locale);
     return line.per ? t('list.summary.priceBasis', { ...facts, basis }) : t('list.summary.priceBasisNoUnit', { ...facts, basis });
   }

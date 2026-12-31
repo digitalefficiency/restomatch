@@ -107,6 +107,14 @@ describe('a price above the agreed one', () => {
     expect(linesOf(gap)[0]).toBe(`${ils(53)} במקום ${ils(49)} לק״ג, 8.2% יותר`);
   });
 
+  // 0.02%: "0.0% more" would deny the gap it stands on.
+  it('says no percent of a rise that rounds to 0.0%, only the two prices', () => {
+    const gap = makePriceGap({ expectedValue: '5000.0000', actualValue: '5001.0000', deltaAmount: '20.00', claimAgorot: 2_000 });
+    expect(linesOf(gap)).toEqual([`${ils(5001)} במקום ${ils(5000)} לק״ג, לפני מע״מ`, `20 ק״ג × ${ils(1)} = ${ils(20)} לפני מע״מ`]);
+    const least = makePriceGap({ expectedValue: '5000.0000', actualValue: '5002.5000', deltaAmount: '50.00', claimAgorot: 5_000 });
+    expect(linesOf(least)[0]).toBe(`${ils(5002.5)} במקום ${ils(5000)} לק״ג, 0.1% יותר`);
+  });
+
   it("names the contract's price, not the order's, when the gap was measured against it", () => {
     expect(linesOf(makePriceGap({ unitPriceExpected: '52.0000' }))[0]).toBe(PRICE_55_FOR_50);
   });

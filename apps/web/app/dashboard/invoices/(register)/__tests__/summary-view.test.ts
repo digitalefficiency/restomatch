@@ -185,6 +185,12 @@ describe('an open gap when the queue does not tell it', () => {
     expect(story).toMatchObject({ line: LINE, about: null, figures: [], action: toDesk('gap-1') });
   });
 
+  it('read, without the gap: says that a part is missing, once the detail is read too', () => {
+    expect(tell(openRow(), { queue: [] }).missing).toBe('failed');
+    const decided = openRow({}, { gapAgorot: 13_000, lastDecision: makeDecision({ gapId: 'gap-2', amountAgorot: 3_000 }) });
+    expect(tell(decided, { queue: [], detail: 'loading' }).missing).toBe('loading');
+  });
+
   it("not read, and the row's words are about another gap than the shown one: they are not said of it", () => {
     const row = openRow({ mine: false, decideGapId: 'gap-2', openCount: 2 });
     expect(tell(row, { queue: 'loading', ctx: { viewer: 'manager' } })).toEqual({
@@ -452,6 +458,13 @@ describe('a decided gap before the detail tells the others', () => {
     expect(tell(decidedRow(decision, 0), { detail: 'loading' })).toEqual({ ...NOTHING, notes: [AS_BILLED, BY_OWNER] });
   });
 
+  // The row prints ₪50.00 of another decided gap: with that one unread, "not a duplicate" alone would not explain it.
+  it('"not a duplicate" over another decided gap waits for it, and says when it could not be read', () => {
+    const row = decidedRow(makeDecision({ result: 'not_duplicate', amountAgorot: 118_000, basis: 'incl' }), 5_000);
+    expect(tell(row, { detail: 'loading' })).toEqual({ ...NOTHING, missing: 'loading' });
+    expect(tell(row, { detail: 'failed' })).toEqual({ ...NOTHING, notes: [AS_BILLED, BY_OWNER], missing: 'failed' });
+  });
+
   it.each([5_000, 2_000])('loading, and the gap of the row is another amount (%i agorot, not 3000): nothing is said yet', (gapAgorot) => {
     expect(tell(decidedRow(LAST, gapAgorot), { detail: 'loading' })).toEqual({ ...NOTHING, missing: 'loading' });
   });
@@ -604,8 +617,8 @@ describe('an invoice that waits to be linked and has an open gap', () => {
     expect(tell(row, { queue: [makeArrivalGap()], detail })).toMatchObject({ line, about, notes: [], missing });
   });
 
-  it('while the detail is read: no waiting sentence yet, and that a part is missing', () => {
-    expect(tell(row, { queue: [makeArrivalGap()], detail: 'loading' })).toMatchObject({ line, notes: [], missing: 'loading' });
+  it('while the detail is read: neither the waiting sentence nor the kind it will replace, and that a part is missing', () => {
+    expect(tell(row, { queue: [makeArrivalGap()], detail: 'loading' })).toMatchObject({ line, about: null, notes: [], missing: 'loading' });
   });
 
   it('a gap of ₪: the gap, and the waiting without "it is not counted"', () => {
