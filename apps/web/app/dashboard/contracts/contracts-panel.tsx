@@ -25,7 +25,7 @@ import {
   type BadgeTone,
 } from '@/lib/components';
 import { UnitText } from '@/lib/components/UnitText';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatDate } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { originalProps } from '@/lib/i18n/original';
 import { contracts as contractsNs } from '@/lib/i18n/messages/contracts';
@@ -470,7 +470,7 @@ export function ContractsPanel({
               </section>
             );
           })}
-          <p className="text-xs text-subtle">{t('list.count', { count: formatNumber(shown.length, locale) })}</p>
+          <p className="text-xs text-subtle">{t('list.count', { count: shown.length })}</p>
         </div>
       )}
 

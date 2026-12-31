@@ -131,7 +131,7 @@ export function ContractForm({
   }
 
   return (
-    <Card elevated flow>
+    <Card elevated>
       <form onSubmit={submit} noValidate>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-ink">{t('form.title')}</h2>
@@ -224,7 +224,7 @@ export function ContractForm({
               ) : (
                 <>
                   {t('form.lastPrice')} <Money value={context.data.lastPrice} context="unit" />{' '}
-                  {context.data.lastAt ? `(${formatDate(context.data.lastAt, locale, { day: '2-digit', month: '2-digit' })})` : null}
+                  {context.data.lastAt ? `(${formatDate(context.data.lastAt, locale, { day: '2-digit', month: '2-digit', year: 'numeric' })})` : null}
                   {context.data.median90 != null ? (
                     <>
                       <span aria-hidden="true"> · </span>

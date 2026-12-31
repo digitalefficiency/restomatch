@@ -319,7 +319,6 @@ export const COPY_ALLOW: AllowList = {
   'suppliers:schedule.emptyBody': { words: 7, reason: 'baseline', owner: 'W2-11' },
   'suppliers:scores.emptyBody': { words: 14, reason: 'baseline', owner: 'W2-11' },
   // ── W2-12 (24) ──
-  'contracts:alerts.checked': { words: 4, reason: 'baseline', owner: 'W2-12' },
   'contracts:alerts.emptyBody': { words: 13, reason: 'baseline', owner: 'W2-12' },
   'contracts:form.lockBody': { words: 23, reason: 'baseline', owner: 'W2-12' },
   'contracts:import.errors.LEGACY_XLS': { words: 9, reason: 'baseline', owner: 'W2-12' },
@@ -327,7 +326,6 @@ export const COPY_ALLOW: AllowList = {
   'contracts:import.errors.TOO_MANY_ROWS': { words: 9, reason: 'baseline', owner: 'W2-12' },
   'contracts:import.errors.UNREADABLE': { words: 8, reason: 'baseline', owner: 'W2-12' },
   'contracts:import.reviewBody': { words: 13, reason: 'baseline', owner: 'W2-12' },
-  'contracts:import.rowsDetected': { words: 6, reason: 'baseline', owner: 'W2-12' },
   'contracts:import.scope': { words: 14, reason: 'baseline', owner: 'W2-12' },
   'contracts:import.unsupportedType': { words: 8, reason: 'baseline', owner: 'W2-12' },
   'contracts:order.overContractTitle': { words: 5, reason: 'baseline', owner: 'W2-12' },
