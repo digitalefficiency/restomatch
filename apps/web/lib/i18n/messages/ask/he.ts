@@ -12,6 +12,7 @@ export const he = {
   stop: 'עצור',
   stopped: 'נעצר',
   suggestionsLabel: 'שאלות נפוצות',
+  moreQuestions: 'עוד שאלות',
   suggestions: {
     leakChange: 'מה השתנה בדליפה החודש?',
     priceRaise: 'איזה ספק העלה מחירים?',
@@ -41,7 +42,6 @@ export const he = {
   questionsLeft: 'נותרו היום {count} שאלות',
   error: 'לא הצלחנו לענות כרגע. נסו שוב.',
   rateLimited: 'הרבה שאלות בזמן קצר — חכו רגע ושאלו שוב.',
-  empty: 'עוד לא שאלתם. בחרו שאלה נפוצה או כתבו משלכם.',
   screens: {
     overview: 'סקירה',
     leaks: 'הדליפה החודשית',

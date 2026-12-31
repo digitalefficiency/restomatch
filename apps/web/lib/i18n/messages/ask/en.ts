@@ -11,6 +11,7 @@ export const en: Shape<typeof he> = {
   stop: 'Stop',
   stopped: 'Stopped',
   suggestionsLabel: 'Common questions',
+  moreQuestions: 'More questions',
   suggestions: {
     leakChange: 'What changed in the leak this month?',
     priceRaise: 'Which supplier raised prices?',
@@ -40,7 +41,6 @@ export const en: Shape<typeof he> = {
   questionsLeft: '{count} questions left today',
   error: "We couldn't answer right now. Please try again.",
   rateLimited: 'Lots of questions in a short time — wait a moment and ask again.',
-  empty: "You haven't asked anything yet. Pick a common question or write your own.",
   screens: {
     overview: 'Overview',
     leaks: 'Monthly leak',

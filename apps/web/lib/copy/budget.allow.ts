@@ -50,7 +50,6 @@ export const COPY_ALLOW: AllowList = {
   'ask:answers.leakTotalNoPct': { words: 8, reason: 'baseline', owner: 'G-12' },
   'ask:answers.topSupplier': { words: 8, reason: 'baseline', owner: 'G-12' },
   'ask:answers.unknown': { words: 27, reason: 'baseline', owner: 'G-12' },
-  'ask:empty': { words: 9, reason: 'baseline', owner: 'G-12' },
   'ask:error': { words: 6, reason: 'baseline', owner: 'G-12' },
   'ask:offlineNote.budget': { words: 10, reason: 'baseline', owner: 'G-12' },
   'ask:offlineNote.error': { words: 9, reason: 'baseline', owner: 'G-12' },

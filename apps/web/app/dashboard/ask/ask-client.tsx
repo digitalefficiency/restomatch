@@ -2,10 +2,13 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Bot, Loader2, Send, Square, User } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bot, ChevronDown, Loader2, Send, Square, User } from 'lucide-react';
 import type { AskResult } from '@restomatch/api';
 import { trpc } from '@/lib/trpc/client';
 import { Badge, Button, Card, Textarea } from '@/lib/components';
+import { cn } from '@/lib/components/cn';
+import { useActionBarHeight } from '@/lib/components/desk/useActionBarHeight';
+import { useMediaQuery } from '@/lib/components/desk/useMediaQuery';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { originalProps } from '@/lib/i18n/original';
@@ -38,6 +41,11 @@ const SUGGESTIONS = [
   'toPayThisWeek',
   'vatAtRisk',
 ] as const;
+type Suggestion = (typeof SUGGESTIONS)[number];
+
+/** On a phone these three show and the rest open under "עוד שאלות" (docs/ux/unslop, item 23). */
+const PHONE_FIRST: readonly Suggestion[] = ['leakChange', 'priceRaise', 'waitingForMe'];
+const PHONE_ORDER = [...PHONE_FIRST, ...SUGGESTIONS.filter((k) => !PHONE_FIRST.includes(k))];
 
 type T = Translator<typeof askNs.he>;
 type Turn = AskTurn & { result?: AskResult };
@@ -148,6 +156,14 @@ export function AskClient({
   const abortRef = useRef<AbortController | null>(null);
   const loadedRef = useRef(false);
   const client = trpc.useUtils().client;
+  // Below 1024 px the shell is a phone's. The server draws the wide order; a phone hides the same
+  // questions by CSS, so the first paint is already right.
+  const wide = useMediaQuery('(min-width: 1024px)', true);
+  const [more, setMore] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLFormElement>(null);
+  // On a phone the field is fixed: its height keeps the last answer and the focused control clear of it.
+  useActionBarHeight(composerRef, !wide);
 
   const storage = () => (typeof window === 'undefined' ? undefined : window.sessionStorage);
 
@@ -206,6 +222,17 @@ export function AskClient({
     if (loadedRef.current) saveThread(storage(), turns);
   }, [turns]);
 
+  // Opening moves focus to the first question that was hidden, as "עוד" does on the home.
+  useEffect(() => {
+    if (more) (listRef.current?.children[PHONE_FIRST.length] as HTMLElement | undefined)?.focus({ preventScroll: true });
+  }, [more]);
+
+  function pick(k: Suggestion) {
+    // Folded again, so that the answer comes right under the three questions.
+    setMore(false);
+    void submit(t(`suggestions.${k}`));
+  }
+
   function rephrase(q: string) {
     setQuestion(q);
     document.getElementById('ask-question')?.focus();
@@ -213,22 +240,36 @@ export function AskClient({
 
   return (
     <div className="space-y-4 pb-2" data-testid="ask-page">
-      <div aria-label={t('suggestionsLabel')} className="flex flex-wrap gap-2">
-        {SUGGESTIONS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => submit(t(`suggestions.${k}`))}
-            disabled={pending}
-            className="min-h-10 rounded-full border border-line bg-surface-2 px-3 py-1.5 text-sm text-ink transition-colors hover:border-primary/40 hover:text-primary disabled:opacity-50"
-            data-testid={`ask-suggestion-${k}`}
-          >
-            {t(`suggestions.${k}`)}
-          </button>
-        ))}
+      <div>
+        <div ref={listRef} id="ask-suggestions" aria-label={t('suggestionsLabel')} className="flex flex-wrap gap-2">
+          {(wide ? SUGGESTIONS : PHONE_ORDER).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => pick(k)}
+              disabled={pending}
+              className={cn(
+                'min-h-10 rounded-full border border-line bg-surface-2 px-3 py-1.5 text-sm text-ink transition-colors hover:border-primary/40 hover:text-primary disabled:opacity-50 max-lg:min-h-11',
+                !more && !PHONE_FIRST.includes(k) && 'max-lg:hidden',
+              )}
+              data-testid={`ask-suggestion-${k}`}
+            >
+              {t(`suggestions.${k}`)}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          aria-expanded={more}
+          aria-controls="ask-suggestions"
+          onClick={() => setMore((open) => !open)}
+          className="-ms-2 mt-1 inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-body-sm font-medium text-fg-secondary transition-colors duration-micro ease-standard hover:text-fg lg:hidden"
+          data-testid="ask-more"
+        >
+          {t('moreQuestions')}
+          <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform duration-short ease-standard', more && 'rotate-180')} aria-hidden="true" />
+        </button>
       </div>
-
-      {turns.length === 0 ? <p className="text-sm text-subtle">{t('empty')}</p> : null}
 
       <ol className="space-y-4" aria-live="polite">
         {turns.map((turn) => {
@@ -293,52 +334,62 @@ export function AskClient({
         })}
       </ol>
 
+      {/* Phone: the end of the last answer scrolls clear of the fixed field. */}
+      <div aria-hidden="true" className="h-[var(--rm-actionbar-h,0px)] lg:hidden" />
+
       <form
+        ref={composerRef}
         onSubmit={(e) => {
           e.preventDefault();
           void submit(question);
         }}
-        className="sticky bottom-0 z-10 space-y-2 rounded-2xl border border-line bg-surface p-3 shadow-card"
+        // Phone: a bar fixed above the bottom bar, as the other phone screens fix theirs (the bottom bar steps
+        // aside while the keyboard is open). From 1024 px: the card that sticks to the end of the page.
+        className="border-line bg-surface max-lg:fixed max-lg:inset-x-0 max-lg:bottom-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px))] max-lg:z-action-bar max-lg:border-t max-lg:px-4 max-lg:py-3 lg:sticky lg:bottom-0 lg:z-10 lg:rounded-2xl lg:border lg:p-3 lg:shadow-card"
         data-testid="ask-composer"
       >
-        <label htmlFor="ask-question" className="sr-only">
-          {t('label')}
-        </label>
-        <Textarea
-          id="ask-question"
-          rows={2}
-          maxLength={500}
-          value={question}
-          placeholder={t('placeholder')}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void submit(question);
-            }
-          }}
-          data-testid="ask-input"
-        />
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-subtle">
-            {claude ? t('questionsLeft', { count: formatNumber(left, locale) }) : ''}
-          </span>
-          {pending ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => abortRef.current?.abort()}
-              data-testid="ask-stop"
-            >
-              <Square className="h-4 w-4" aria-hidden="true" />
-              {t('stop')}
-            </Button>
-          ) : (
-            <Button type="submit" disabled={question.trim().length < 2} data-testid="ask-submit">
-              <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
-              {t('submit')}
-            </Button>
-          )}
+        <div className="mx-auto max-w-3xl max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-end max-lg:gap-2 lg:space-y-2">
+          <label htmlFor="ask-question" className="sr-only">
+            {t('label')}
+          </label>
+          <Textarea
+            id="ask-question"
+            rows={2}
+            maxLength={500}
+            value={question}
+            placeholder={t('placeholder')}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void submit(question);
+              }
+            }}
+            // Phone: two lines, growing with a longer question up to five (where the browser can; else it scrolls).
+            className="max-lg:max-h-36 max-lg:min-h-[4.125rem] max-lg:resize-none max-lg:[field-sizing:content]"
+            data-testid="ask-input"
+          />
+          <div className="flex items-center justify-between gap-2 max-lg:contents">
+            <span className="text-xs text-subtle max-lg:order-last max-lg:col-span-2 max-lg:empty:hidden">
+              {claude ? t('questionsLeft', { count: formatNumber(left, locale) }) : ''}
+            </span>
+            {pending ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => abortRef.current?.abort()}
+                data-testid="ask-stop"
+              >
+                <Square className="h-4 w-4" aria-hidden="true" />
+                {t('stop')}
+              </Button>
+            ) : (
+              <Button type="submit" disabled={question.trim().length < 2} data-testid="ask-submit">
+                <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
+                {t('submit')}
+              </Button>
+            )}
+          </div>
         </div>
       </form>
     </div>
