@@ -57,6 +57,8 @@ export class Flow {
   rows: readonly QueueRow[] | null = null;
   /** The decided gap whose card holds the one button to the next gap. */
   after: string | null = null;
+  /** The queue is being read after a decision here: the button's place is kept, so what is below the card moves once. */
+  looking = false;
   /** This person's press did not count, and the decided card does not say so by itself: someone else decided first, or
    *  "בטלו" was refused after its message had gone. The desk's sentence stays on the card for this visit. */
   note: { id: string; text: string } | null = null;
@@ -93,7 +95,7 @@ export class Flow {
   };
   version = (): number => this.changes;
 
-  private set(patch: Partial<Pick<Flow, 'rows' | 'after' | 'note'>>): void {
+  private set(patch: Partial<Pick<Flow, 'rows' | 'after' | 'looking' | 'note'>>): void {
     Object.assign(this, patch);
     this.changes += 1;
     for (const listener of [...this.listeners]) listener();
@@ -155,7 +157,7 @@ export class Flow {
   private decidedLast(id: string, patch: Partial<Pick<Flow, 'note'>> = {}): void {
     this.openAgain(id);
     this.decided.push(id);
-    this.set({ after: id, rows: null, ...patch });
+    this.set({ after: id, rows: null, looking: true, ...patch });
   }
 
   /** The gap is no longer decided: when its card had the button, the one decided before it gets it. */
@@ -360,7 +362,7 @@ export class Flow {
     } catch {
       rows = null; // no button: the list and the desk still say what waits
     }
-    if (read === this.reads) this.set({ rows });
+    if (read === this.reads) this.set({ rows, looking: false });
   }
 
   /** "בטלו" is taken: nothing holds the focus until the answer, and the card does. Its message may end before that, and

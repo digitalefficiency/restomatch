@@ -364,7 +364,8 @@ function DecidedGap({ decided, screen }: { decided: DecisionRecord; screen: Scre
     if (nextId !== undefined) presses.drew('card', decided.gapId);
   }, [nextId, decided.gapId]);
   const note = flow.note?.id === decided.gapId ? flow.note.text : null;
-  if (!next && note === null) return null;
+  const looking = flow.looking && flow.after === decided.gapId;
+  if (!next && !looking && note === null) return null;
   return (
     <div data-testid="gap-actions" data-slot="card" data-gap={decided.gapId} className="space-y-2.5">
       {note !== null ? (
@@ -386,6 +387,8 @@ function DecidedGap({ decided, screen }: { decided: DecisionRecord; screen: Scre
         >
           {nextGapLabel(next, viewerRole, t, locale)}
         </Button>
+      ) : looking ? (
+        <div className={look.NEXT_GAP_PLACE} />
       ) : null}
     </div>
   );

@@ -50,3 +50,6 @@ export const PINNED = '-scroll-mt-14 scroll-mb-14';
 
 /** The button to the next gap: 44 px, and the phone's full-width button. */
 export const NEXT_GAP = 'max-sm:min-h-12 max-sm:w-full';
+
+/** Its place while the queue is read. */
+export const NEXT_GAP_PLACE = 'h-11 max-sm:h-12';

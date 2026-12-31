@@ -76,7 +76,9 @@ function pointsOf(el: Element, part: Part): number[] {
   const { top, height } = el.getBoundingClientRect();
   const along = (from: number, to: number) => [...Array.from({ length: Math.ceil((to - from) / 24) }, (_, i) => from + 2 + i * 24), to - 2].filter((y) => y < to);
   if (part === 'whole') return along(0, height);
-  const core = [...el.querySelectorAll(CORE)].find((e) => e.getClientRects().length > 0)?.getBoundingClientRect();
+  const drawn = (what: string) => [...el.querySelectorAll(what)].find((e) => e.getClientRects().length > 0)?.getBoundingClientRect();
+  // On a phone the pair is in the dock: whoever comes to the card then comes to its figures.
+  const core = drawn(CORE) ?? (part === 'card' ? drawn('[data-gap-evidence]') : undefined);
   const ofCore = core ? along(core.top - top, core.bottom - top) : [];
   return part === 'card' || ofCore.length === 0 ? [22, ...ofCore] : ofCore;
 }
@@ -90,11 +92,15 @@ function paneOf(el: Element): Element | null {
   return pane && getComputedStyle(pane).overflowY === 'auto' ? pane : null;
 }
 
+/** How many times the page went somewhere for the person: what `hold` keeps in place gives way to that. */
+let trips = 0;
+
 /** Brings an element into sight when it is not. At once: the page scrolls smoothly by its CSS, and a focus is never on
  *  something still on its way. */
 function bring(el: HTMLElement, by: Part): void {
   if (inSight(el, by)) return;
   const r = el.getBoundingClientRect();
+  trips += 1;
   presses.moved();
   // The pane scrolls and the page stays where it is. What still covers the pane's top, the pinned amount, goes by
   // itself once the card is back under it.
@@ -106,6 +112,16 @@ function bring(el: HTMLElement, by: Part): void {
     if (pointsOf(el, by).every((y) => top + y > paddingTop(document.documentElement) && top + y < window.innerHeight)) return;
   }
   el.scrollIntoView({ block: by === 'whole' ? 'center' : 'start', inline: 'nearest', behavior: 'instant' });
+}
+
+/** Up from under the message or the dock, when they cover some of a control. */
+function uncover(el: Element): void {
+  const r = el.getBoundingClientRect();
+  // At every height: a pane shows a strip below the message, so the foot of a covered button may be free.
+  const over = pointsOf(el, 'whole')
+    .map((y) => document.elementFromPoint(r.left + r.width / 2, r.top + y)?.closest('[data-slot="message"], [data-testid="gap-dock"]'))
+    .find((e) => e && !e.contains(el));
+  if (over) (paneOf(el) ?? window).scrollBy({ top: r.bottom - over.getBoundingClientRect().top + 12, behavior: 'instant' });
 }
 
 /** What the focus was put on last: while it is still there, it is nobody's to lose. */
@@ -176,12 +192,15 @@ export const place = {
     const question = control?.closest<HTMLElement>('[data-testid="waive-reasons"]');
     if (question) bring(question, 'whole');
     bring(el, control ? 'whole' : spot === 'top' ? 'card' : 'core');
+    if (control) uncover(control); // in a window with no room for the middle
   },
 
   /** "אחר" opened its field and made the question taller: it stays in sight, with the button that sends it. */
   showQuestion(id: string): void {
     const question = one(`${byId('data-gap-card', id)} [data-testid="waive-reasons"]`);
-    if (question && !openDialog()) bring(question, 'whole');
+    if (!question || openDialog()) return;
+    trips += 1; // the browser has already gone to the field, but no further
+    bring(question, 'whole');
   },
 
   /** A new message stands at the foot of the data, which in a short window is below it: the window goes down to it, and
@@ -207,12 +226,14 @@ export const place = {
   /**
    * What the person is at stays where it is when the page changes above it, or their next press would land on something
    * else. Call it right before a change and its result right after: nobody scrolls in between. Browsers do this in part,
-   * never at the top of a page, and one of them not at all. And when the change takes the control under the focus away,
-   * the focus goes to that gap's card, unless whoever made the change has a place for it.
+   * never at the top of a page, and one of them not at all. A change that takes the page somewhere itself ("אחר" opens
+   * its field) is left alone. And when it takes the control under the focus away, the focus goes to that gap's card,
+   * unless whoever made the change has a place for it.
    */
   hold(): () => void {
     if (openDialog()) return () => {};
     const at = attended();
+    const before = trips;
     const marks = [at, at?.closest('[data-gap-card]')].flatMap((el) => (el ? [{ el, top: el.getBoundingClientRect().top }] : []));
     const focus = document.activeElement;
     const gap = focus?.closest<HTMLElement>('[data-gap-card]')?.dataset.gapCard ?? focus?.closest<HTMLElement>('[data-gap]')?.dataset.gap;
@@ -220,7 +241,7 @@ export const place = {
       // The control itself may be gone by now (its pair moved to the dock): then its card.
       const mark = marks.find(({ el }) => el.getClientRects().length > 0);
       const off = () => (mark ? mark.el.getBoundingClientRect().top - mark.top : 0);
-      if (mark && Math.abs(off()) >= 1) {
+      if (mark && trips === before && Math.abs(off()) >= 1) {
         (paneOf(mark.el) ?? window).scrollBy({ top: off(), behavior: 'instant' });
         if (Math.abs(off()) >= 1) presses.moved(); // the page does not go that far
       }
@@ -234,13 +255,7 @@ export const place = {
   /** The person went on by Tab, and the stop they reached lies under the message or the dock: up from under it. */
   uncoverFocus(): void {
     const el = document.activeElement;
-    if (!el || el === document.body || openDialog()) return;
-    const r = el.getBoundingClientRect();
-    // At every height: a pane shows a strip below the message, so the foot of a covered button may be free.
-    const over = pointsOf(el, 'whole')
-      .map((y) => document.elementFromPoint(r.left + r.width / 2, r.top + y)?.closest('[data-slot="message"], [data-testid="gap-dock"]'))
-      .find((e) => e && !e.contains(el));
-    if (over) (paneOf(el) ?? window).scrollBy({ top: r.bottom - over.getBoundingClientRect().top + 12, behavior: 'instant' });
+    if (el && el !== document.body && !openDialog()) uncover(el);
   },
 
   /** A refusal's words stand in the gap's card, wherever the press was: brings them into sight. */

@@ -792,6 +792,25 @@ describe('the next gap', () => {
     expect(missing.did).toEqual(['read', 'draw', 'focus top of the gap']);
   });
 
+  it('its place is kept from the decision until the queue answers, or fails; not on a visit', async () => {
+    const s = setup();
+    s.on.onDecided(decidedEvent());
+    expect(s.flow.looking).toBe(true);
+    await s.flush();
+    s.queue[0]!.resolve([]);
+    await s.flush();
+    expect(s.flow.looking).toBe(false);
+    const failed = setup();
+    failed.on.onDecided(decidedEvent());
+    await failed.flush();
+    failed.queue[0]!.reject(new Error('offline'));
+    await failed.flush();
+    expect(failed.flow.looking).toBe(false);
+    const visit = setup();
+    visit.flow.decidedShown(GAP, 'אושר');
+    expect(visit.flow.looking).toBe(false);
+  });
+
   it('someone else decided it meanwhile: from its card the button leads on, by what the queue says now', async () => {
     const s = setup();
     await s.flow.toGap(GAP); // its card is there, and offers nothing
