@@ -734,6 +734,12 @@
           "owner": "shared",
           "who": "UNSLOP-10",
           "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        },
+        {
+          "file": "apps/web/e2e/W1-12.spec.ts",
+          "owner": "UNSLOP-01",
+          "who": "UNSLOP-10",
+          "what": "One line in the test \"sticky CTA sits above the cookie banner\" that switches the window on with the test cookie. Every check in it stays."
         }
       ],
       "dependsOn": [],

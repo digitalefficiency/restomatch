@@ -245,8 +245,14 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   counsel under `docs/legal/`, with the page and the place of each.
 - This changes the decision of 07.11 (`docs/ux/wave2/H-02.md:48,54`): the tags go now, the one draft warning
   stays until counsel approves. The report says so, and the owner approved it.
-- The window is hidden only while the site has essential cookies alone. Adding measurement must bring it back
-  by itself: keep the code and a test for that.
+- Adding measurement must bring the window back by itself: keep the code and a test for that.
+- **Preference cookies do not bring it back.** The site has four of them (`rm_locale`, `rm_nav_rail`, `rm_density`,
+  `rm_text`), and the window of today never controlled them. The rule is the one of `docs/ux/wave2/H-02.md` (points 5
+  and 6 of what to build): only a third category, `nonEssential`, shows the window. Counsel gets the question in the
+  pull request and in the list, with the campaign tags that `rm.attribution` keeps in `sessionStorage`.
+- The tests of the window keep every check, and only switch it on with the test cookie that H-02 planned
+  (`rm_consent_force=1`): `W1-12.spec.ts` (one line, a seam), `W1-01.spec.ts` and the two tests in `e2e/pilot/`.
+  INV-04 (#399) and INV-05 (#401) change another part of `pilot-journey.spec.ts`: name the overlap.
 - The pull request asks for counsel's approval before anyone merges it.
 
 ## Found on the way, and not in the report
