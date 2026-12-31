@@ -346,9 +346,11 @@ function described(html: string): string {
   const ref = id?.[1] ?? id?.[2];
   return ref ? html.slice(html.indexOf(`id="${ref}"`)).split('</div>')[0]! : '';
 }
+/** What stands between the tags. */
+const textOf = (html: string) => html.split(/<[^>]*>/).join('');
 /** The two lines under the pair, as text. */
 const lines = (html: string) =>
-  [...html.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"').replaceAll('&#x27;', "'"));
+  [...html.matchAll(/<li>(.*?)<\/li>/g)].map((m) => textOf(m[1]!).replaceAll('&quot;', '"').replaceAll('&#x27;', "'"));
 const PAIR = ['decide-approve', 'decide-reject'];
 const CONTROLS = ['decide-pair', ...PAIR, 'decide-review', 'decide-escalate', 'next-gap', 'waive-reasons'];
 /** The pinned amount's button: to the decision (this package's), or to the details (INV-01's). */
@@ -445,12 +447,12 @@ describe('who decides what', () => {
 
   it('the owner reads what was written with a gap that was passed on, on its card', () => {
     const passed = row({ resolutionStatus: 'escalated', passedOn: { byRole: 'manager', at: new Date('2026-10-24T09:00:00.000Z'), waitedDays: 4, carried: false }, message: 'הספק מתעקש' });
-    const noteOf = (over: Partial<NonNullable<QueueRow['passedOn']>> = {}) =>
-      place('card', { ...passed, passedOn: { ...passed.passedOn!, ...over } })
+    const noteOf = (over: Partial<NonNullable<QueueRow['passedOn']>> = {}) => {
+      const note = place('card', { ...passed, passedOn: { ...passed.passedOn!, ...over } })
         .replace(/[\u2066-\u2069]/g, '')
-        .match(/data-testid="gap-passed-on-note"[^>]*>(.*?)<\/div>/)?.[1]
-        ?.replace(/<\/p>/g, '|')
-        .replace(/<[^>]+>/g, '');
+        .match(/data-testid="gap-passed-on-note"[^>]*>(.*?)<\/div>/)?.[1];
+      return note === undefined ? undefined : textOf(note.replaceAll('</p>', '|'));
+    };
     // The card's own line says "כי הניהול העביר אחרי 4 ימים".
     expect(noteOf()).toBe('ההערה לבעלים: הספק מתעקש|');
     // It does not say who for a pass-on on the first day, or by the bookkeeper: then the note does.
@@ -706,7 +708,7 @@ describe('the words, as they are read (the copy guard counts a placeholder as on
   });
 
   it('the invoice screen and the desk name the claim the same way', () => {
-    const label = (html: string) => /data-testid="decide-approve".*?<\/button>/s.exec(html)![0].replace(/^[^>]*>/, '').replace(/<[^>]+>/g, '');
+    const label = (html: string) => textOf(/data-testid="decide-approve".*?<\/button>/s.exec(html)![0].replace(/^[^>]*>/, ''));
     const gap = row({ invoiceId: OTHER_INVOICE });
     const desk = label(draw(el(Desk, { gap })));
     for (const slot of ['card', 'dock', 'dialog'] as const) expect(label(place(slot, gap)), slot).toBe(desk);
