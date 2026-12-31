@@ -84,7 +84,7 @@ export const common: Shape<CommonReceiverSlice> = {
       eyebrow: '403 · Нет доступа',
       title: 'Экран ‘{screen}’ недоступен для вашей роли',
       allowed: 'Экран доступен для: {roles}.',
-      youAre: 'Вы вошли как {role} в {branch}.',
+      youAre: 'Ваша роль в {branch}: {role}.',
       requestTitle: 'Попросите доступ у владельца',
       requestBody: 'Мы подготовим сообщение со ссылкой. Владелец может изменить роль на экране «Команда».',
       whatsapp: 'Запрос в WhatsApp',

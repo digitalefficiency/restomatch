@@ -152,9 +152,9 @@ export const he = {
   bell: {
     activity: 'מה קרה',
     label: 'מחכה לך',
-    unseen: '{count} חדשים',
+    unseen: 'חדשים: {count}',
     title: 'מחכה לך',
-    empty: 'אצלך הכול מטופל ✓',
+    empty: 'אצלכם הכול מטופל ✓',
     close: 'סגירה',
     all: 'לדף הבית',
     failed: 'לא נטען · נסו שוב',

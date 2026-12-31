@@ -145,7 +145,7 @@ export const en: Shape<typeof he> = {
     features: {
       integrations: 'Connection to suppliers and accounting',
       whatsapp_alerts: 'WhatsApp alerts',
-      advanced_analytics: 'Advanced reports and a page for every supplier',
+      advanced_analytics: 'Advanced reports and supplier scorecards',
       accounting_export: 'Accounting export',
     },
     unavailable: "We couldn't load the plans right now. Try refreshing, or talk to us.",

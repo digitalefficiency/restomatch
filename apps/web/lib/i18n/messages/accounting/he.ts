@@ -58,7 +58,7 @@ export const he = {
       pending: 'ממתין',
       off: 'לא פעיל',
     },
-    count: '{count} פריטים',
+    count: '{count, plural, one {פריט אחד} other {# פריטים}}',
     notTracked: 'עוד לא נרשם',
     steps: {
       unchecked: { title: 'חשבוניות שעוד לא נבדקו', body: 'חשבוניות החודש שעוד בקריאה או מחכות לשיוך להזמנה', verb: 'לבדיקת החשבוניות' },

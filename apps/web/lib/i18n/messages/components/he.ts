@@ -23,7 +23,7 @@ export const he = {
       advanced_analytics: 'אנליטיקה מתקדמת',
       accounting_export: 'ייצוא להנהלת חשבונות',
       whatsapp_alerts: 'התראות וואטסאפ',
-      integrations: 'אינטגרציות',
+      integrations: 'חיבורים',
     },
     compactTitle: 'שדרגו כדי לפתוח את {feature}',
     compactBody: 'התכונה הזו זמינה במסלולים בתשלום.',

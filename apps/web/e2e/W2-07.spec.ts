@@ -177,7 +177,7 @@ test('the chef walks the count with Enter, meets the guard without ₪, survives
     expect(box.width).toBeGreaterThanOrEqual(375 - 40);
     expect(box.y).toBeGreaterThan((667 * 2) / 3 - box.height);
     await primary.click();
-    await expect(page.getByTestId('count-submit')).toHaveText(/נשלח למנהל לסגירה/, { timeout: 20_000 });
+    await expect(page.getByTestId('count-submit')).toHaveText(/נשלח לניהול לסגירה/, { timeout: 20_000 });
     const targets = async () => {
       const sql2 = e2eSql();
       try {

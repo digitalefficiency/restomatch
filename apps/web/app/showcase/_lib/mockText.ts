@@ -14,7 +14,7 @@ const EN: Record<string, string> = {
   'מחיר עלה ב-6.7% מהממוצע. אושר במחיר ההזמנה עד בירור מול ההסכם.': 'Price 6.7% above average. Approved at the order price pending a check against the agreement.',
   'התאמה מלאה · כל הפריטים תאמו': 'Full match · every item matched',
   'מחיר גולדסטאר גבוה, פריט לא בהזמנה (תוויות ללא עלות)': 'Goldstar price up, item not ordered (labels, no charge)',
-  'מ-4.5 ל-4.8 לבקבוק ב-INV-3344. בדוק מול הסכם.': 'From 4.5 to 4.8 a bottle on INV-3344. Check against the agreement.',
+  'מ-4.5 ל-4.8 לבקבוק ב-INV-3344. בדקו מול ההסכם.': 'From 4.5 to 4.8 a bottle on INV-3344. Check against the agreement.',
   'גולדסטאר אושר במחיר ההזמנה · תוויות מבצע ללא עלות': 'Goldstar approved at the order price · promo labels at no charge',
   'פטרוזיליה': 'Parsley',
   'הוזמן ולא סופק — לא חויב.': 'Ordered but not delivered — not billed.',

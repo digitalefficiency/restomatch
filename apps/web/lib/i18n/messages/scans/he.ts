@@ -5,7 +5,7 @@
 export const he = {
   scannedInvoice: 'חשבונית סרוקה',
   secureLink: 'קישור מאובטח',
-  pages: '{count} עמודים',
+  pages: '{count, plural, one {עמוד אחד} other {# עמודים}}',
   localCopy: 'עותק מקומי (פיתוח)',
   notLoading: 'לא נטען? יכול להיות חוסם פופאפים או דפדפן ללא תוסף PDF.',
   openInTab: 'פתחו בטאב נפרד',

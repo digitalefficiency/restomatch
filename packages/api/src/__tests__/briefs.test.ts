@@ -109,7 +109,7 @@ describe('A7 evening digest', () => {
     const m = eveningBrief({ ...full, role: 'owner' })!;
     const lines = m.text.split('\n').filter((l) => l.startsWith('• '));
     expect(lines).toEqual([
-      expect.stringMatching(/^• מחכות להחלטה שלך: 4 · .*1,241.* · הוותיקה ביותר 3 ימים$/),
+      expect.stringMatching(/^• מחכות להחלטה שלכם: 4 · .*1,241.* · הוותיקה ביותר 3 ימים$/),
       '• קבלות סחורה פתוחות מהיום: 2',
       expect.stringMatching(/^• בקשות זיכוי בלי תשובה 7\+ ימים: 1 · .*300/),
       '• מסמכים ממתינים לבדיקה: 5 · הוותיק 6 שעות',

@@ -9,7 +9,7 @@ export const en: Shape<typeof he> = {
   back: 'To the leak',
   generated: 'Generated {date}',
   numberTitle: 'Leak in {month}',
-  number: '{amount} = gaps on {withLeak, plural, other {#}} of {matched} checked invoices ({total} invoices this month)',
+  number: '{amount} = gaps on {withLeak, plural, other {#}} of {matched, plural, one {# checked invoice} other {# checked invoices}} ({total, plural, one {# invoice} other {# invoices}} this month)',
   pctTitle: 'The percentage',
   pct: '{pct} = {amount} ÷ {spend} checked spend, before VAT',
   pctNone: 'No checked spend yet — no percentage',

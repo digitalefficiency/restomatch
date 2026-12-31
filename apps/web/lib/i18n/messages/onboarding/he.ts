@@ -5,7 +5,7 @@
 export const he = {
   title: 'ברוכים הבאים ל-RestoMatch',
   subtitle: 'ניצור את המסעדה, ואתם תהיו הבעלים.',
-  yourName: 'השם שלך',
+  yourName: 'השם שלכם',
   yourNamePlaceholder: 'דנה כהן',
   yourNameHint: 'כך יופיע השם בהזמנות שתשלחו לצוות.',
   name: 'שם המסעדה',

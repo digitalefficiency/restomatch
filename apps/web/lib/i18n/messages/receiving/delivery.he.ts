@@ -15,7 +15,7 @@ export const he = {
       registerRetry: 'נסו לשמור שוב',
       upload: 'העלו קובץ / PDF',
       uploaded: 'החשבונית הועלתה',
-      uploading: 'מעלים את החשבונית · {seconds} שניות',
+      uploading: 'מעלים את החשבונית · {seconds} שנ׳',
       noInvoice: 'אין חשבונית עכשיו — קלטו מול ההזמנה',
       checking: 'בודקים את איכות התמונה…',
       dark: 'התמונה כהה מדי — התקרבו לאור וצלמו שוב',
@@ -27,7 +27,7 @@ export const he = {
       uploaded: 'החשבונית התקבלה',
       reading: 'קוראים את שורות החשבונית',
       compare: 'משווים להזמנה',
-      elapsed: '{seconds} שניות',
+      elapsed: '{seconds} שנ׳',
     },
     review: {
       invoice: 'חשבונית {number}',

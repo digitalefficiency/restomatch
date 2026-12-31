@@ -84,7 +84,7 @@ export const common: Shape<CommonReceiverSlice> = {
       eyebrow: '403 · ፍቓድ የለን',
       title: 'ስክሪን ‘{screen}’ ንግደኹም ክፉት ኣይኮነን',
       allowed: 'እዚ ስክሪን ን: {roles} ክፉት እዩ።',
-      youAre: 'ከም {role} ኣብ {branch} ኣቲኹም።',
+      youAre: 'ግደኹም ኣብ {branch}: {role}።',
       requestTitle: 'ካብ ወናኒ ፍቓድ ሕተቱ',
       requestBody: 'ምስ ሊንክ ድሉው መልእኽቲ ክንሰድድ ኢና። ወናኒ ኣብ ስክሪን ጉጅለ ግደ ክቕይር ይኽእል።',
       whatsapp: 'ብዋትስኣፕ ሕተቱ',

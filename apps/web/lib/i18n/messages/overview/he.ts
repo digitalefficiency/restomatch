@@ -144,7 +144,7 @@ export const he = {
     payRun: { label: 'ריצת התשלומים של החודש', sub: '{count, plural, one {חשבונית אחת לתשלום} other {# חשבוניות לתשלום}}', verb: 'לריצה' },
     deliveries: { label: 'משלוחים היום', sub: '{received, plural, one {# התקבל} other {# התקבלו}} · {late} באיחור', verb: 'לקבלה' },
     deliveriesValue: '{count, plural, one {משלוח אחד} other {# משלוחים}}',
-    count: { label: 'ספירת מלאי פתוחה', sub: '{counted} מתוך {lines} פריטים נספרו', verb: 'להמשך הספירה' },
+    count: { label: 'ספירת מלאי פתוחה', sub: '{counted} מתוך {lines, plural, one {פריט אחד נספר} other {# פריטים נספרו}}', verb: 'להמשך הספירה' },
     countValue: '{counted}/{lines}',
     cutoffs: { label: 'הזמנות שנסגרות היום', sub: 'הבא: {supplier} ב־{time}', verb: 'להזמנה' },
     cutoffsValue: '{count, plural, one {ספק אחד} other {# ספקים}}',

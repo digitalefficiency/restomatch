@@ -148,7 +148,7 @@ export const nav: Shape<typeof he> = {
   bell: {
     activity: 'እንታይ ተፈጺሙ',
     label: 'ይጽበየካ ኣሎ',
-    unseen: '{count} ሓደሽቲ',
+    unseen: 'ሓደሽቲ: {count}',
     title: 'ይጽበየካ ኣሎ',
     empty: 'ብወገንካ ኩሉ ተፈጺሙ ✓',
     close: 'ዕጸው',

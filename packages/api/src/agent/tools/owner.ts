@@ -193,9 +193,9 @@ export const approvalsQueue = procedureTool<{ limit?: number }>({
   links: () => ['/dashboard/approvals'],
   facts: (d) => {
     const rows = arr(d);
-    if (rows.length === 0) return ['אין החלטות שמחכות לך.'];
+    if (rows.length === 0) return ['אין החלטות שמחכות לכם.'];
     return [
-      `${count(rows.length)} החלטות מחכות לך`,
+      rows.length === 1 ? 'החלטה אחת מחכה לכם' : `${count(rows.length)} החלטות מחכות לכם`,
       ...rows.slice(0, 3).map((r) => `${name(r.supplier)} · ${name(r.product)}${num(r.deltaIls) != null ? `: ${money(Math.abs(num(r.deltaIls)!))}` : ''}`),
     ];
   },

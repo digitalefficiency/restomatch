@@ -57,7 +57,7 @@ export const en: Shape<typeof he> = {
       pending: 'Waiting',
       off: 'Not active',
     },
-    count: '{count} items',
+    count: '{count, plural, one {# item} other {# items}}',
     notTracked: 'Not recorded yet',
     steps: {
       unchecked: { title: 'Invoices not checked yet', body: 'This month’s invoices still being read or waiting to be linked to an order', verb: 'Check invoices' },

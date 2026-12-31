@@ -304,7 +304,7 @@ export const he = {
     },
     legend: {
       auto: 'אוטומטי',
-      reviewManager: 'סקירת מנהל',
+      reviewManager: 'סקירת ניהול',
       reviewOwner: 'סקירת בעלים',
       block: 'עוצר תשלום',
       hardBlock: 'חסימה מיידית',
@@ -325,7 +325,7 @@ export const he = {
     role: {
       auto: 'אוטומטי',
       clerk: 'קבלת סחורה',
-      manager: 'מנהל',
+      manager: 'ניהול',
       owner: 'בעלים',
       bookkeeper: 'הנהלת חשבונות',
     },

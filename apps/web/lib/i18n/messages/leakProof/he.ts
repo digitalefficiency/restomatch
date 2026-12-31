@@ -11,7 +11,7 @@ export const he = {
   back: 'לדליפה',
   generated: 'הופק ב־{date}',
   numberTitle: 'דליפה ב{month}',
-  number: '{amount} = פערים {withLeak, plural, one {בחשבונית אחת} other {ב־#}} מתוך {matched} חשבוניות שנבדקו ({total} חשבוניות החודש)',
+  number: '{amount} = פערים {withLeak, plural, one {בחשבונית אחת} other {ב־#}} מתוך {matched, plural, one {חשבונית אחת שנבדקה} other {# חשבוניות שנבדקו}} ({total, plural, one {חשבונית אחת} other {# חשבוניות}} החודש)',
   pctTitle: 'האחוז',
   pct: '{pct} = {amount} ÷ {spend} רכש שנבדק, לפני מע״מ',
   pctNone: 'אין עדיין רכש שנבדק, אין אחוז',

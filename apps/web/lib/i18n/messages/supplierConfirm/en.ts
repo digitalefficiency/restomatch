@@ -27,7 +27,7 @@ export const en: Shape<typeof he> = {
     confirmAll: 'Confirm the order as is',
     sendChanges: 'Send my answer with the changes',
     sending: 'Sending…',
-    changesCount: '{count} changes',
+    changesCount: '{count, plural, one {# change} other {# changes}}',
     noChanges: 'No changes — everything as ordered',
     invalidQty: 'Invalid quantity',
     invalidPrice: 'Invalid price',

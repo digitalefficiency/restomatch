@@ -122,7 +122,7 @@ export const en: Shape<typeof he> = {
     payRun: { label: 'This month’s pay run', sub: '{count, plural, one {# invoice to pay} other {# invoices to pay}}', verb: 'Open pay run' },
     deliveries: { label: 'Deliveries today', sub: '{received, plural, other {# received}} · {late} late', verb: 'Receiving' },
     deliveriesValue: '{count, plural, one {# delivery} other {# deliveries}}',
-    count: { label: 'Open stock count', sub: '{counted} of {lines} items counted', verb: 'Continue the count' },
+    count: { label: 'Open stock count', sub: '{counted} of {lines, plural, one {# item} other {# items}} counted', verb: 'Continue the count' },
     countValue: '{counted}/{lines}',
     cutoffs: { label: 'Orders closing today', sub: 'Next: {supplier} at {time}', verb: 'Order' },
     cutoffsValue: '{count, plural, one {# supplier} other {# suppliers}}',
