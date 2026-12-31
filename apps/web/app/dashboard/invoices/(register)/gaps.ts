@@ -61,9 +61,8 @@ export function isGapOpen(row: GapFields): boolean {
 }
 
 /** An invoice whose open gaps carry no ₪ at all: one that arrived with no order, a line missing on it. */
-export function hasOpenGapWithoutAmount(row: Pick<RegisterRow, 'holding'>): boolean {
-  const { holding } = row;
-  return holding != null && holding.openCount > 0 && BASES.every((b) => holding.openAgorot[b] === 0);
+export function hasOpenGapWithoutAmount({ holding }: Pick<RegisterRow, 'holding'>): boolean {
+  return holding != null && BASES.every((b) => holding.openAgorot[b] === 0);
 }
 
 /**

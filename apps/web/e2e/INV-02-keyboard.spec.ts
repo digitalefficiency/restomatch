@@ -602,6 +602,9 @@ test('a double click on a row opens its summary, whatever the second press comes
   await page.keyboard.press('Escape');
   await expect(pane(page)).toHaveCount(0);
   expect(await twice(point)).toBe('להחלטה');
+
+  // On the supplier's name, a button, with the summary open already: both presses land on this very row.
+  expect(Number(await twice(await middle(row.getByRole('button'))))).toBe(OWN - 1);
   await done(page);
 });
 

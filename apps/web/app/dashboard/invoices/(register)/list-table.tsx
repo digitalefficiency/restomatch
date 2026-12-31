@@ -117,8 +117,9 @@ export function ListTable(props: ListTableProps) {
               data-index={firstIndex + i}
               className={cn(T.row(row.id === openId), !phoneAll && T.rowCut)}
               onMouseDown={(e) => {
-                // The second press of a double click: the first one moved the rows, and this may be another. The focus stays.
-                if (e.detail > 1 && row.id !== openId) e.preventDefault();
+                // The second press of a double click: the first one moved the rows, and this may be another. The focus
+                // stays, on the same row too, whose name is a button. Its text can still be selected.
+                if (e.detail > 1 && (row.id !== openId || (e.target as Element).closest('button'))) e.preventDefault();
               }}
               onClick={(e) => props.onRowClick(row, e)}
               onFocus={() => props.onRowFocus(row.id)}

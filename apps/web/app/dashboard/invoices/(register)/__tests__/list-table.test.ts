@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { classesOf, ils, inside, lostSpaces, made, markupOf, nothing, only, parse, tagged, tidy, withAttr, type El } from './markup';
+import { classesOf, ils, inside, lostSpaces, made, markupOf, nothing, one, only, parse, tagged, tidy, withAttr, type El } from './markup';
 import { pageWindow } from '@/lib/components/table/paging';
 import type { Locale } from '@/lib/i18n/config';
 import type { GapReason } from '@/lib/invoices/types';
@@ -320,6 +320,30 @@ describe('the parts of the table', () => {
     const cells = ['th', 'td'].flatMap((tag) => tagged(draw({ rows: EVERY_KIND, ctx: EVERY_CTX }), tag));
     expect(cells.length).toBeGreaterThan(0);
     expect(cells.filter((el) => !classesOf(el).includes('transition-none'))).toEqual([]);
+  });
+
+  it.each<[string, ColumnId[], string | null, (Form | null)]>([
+    // From which width: the cells beside the label are empty, and it may run over them as far as the total.
+    ['the number and the date beside it', ['number', 'date'], null, 0],
+    ['the number alone, drawn from 950 px', ['number'], null, 950],
+    ['no column between the supplier and the total', [], null, null],
+    ['beside a summary, the number and the date', ['number', 'date'], 'a', 700],
+    ['beside a summary, the date alone, drawn from 950 px', ['date'], 'a', 950],
+    ['beside a summary, no column between them', [], 'a', null],
+  ])('keeps the label of its foot on one line only over empty cells: %s', (_case, columns, openId, from) => {
+    const foot = one(tagged(draw({ rows: [makeRow({ id: 'a' })], openId, columns: columnsShown([...columns, 'total', 'gap']) }), 'tfoot'));
+    const label = one(withAttr(foot, 'class').filter((el) => classesOf(el).includes('lg:min-w-full')));
+    const steps = classesOf(label).flatMap((name) => {
+      const [whole, width] = /^lg:(?:\[@container\(min-width:(\d+)px\)\]:)?whitespace-nowrap$/.exec(name) ?? [];
+      return whole ? [Number(width ?? 0)] : [];
+    });
+    expect(steps.length > 0 ? Math.min(...steps) : null).toBe(from);
+  });
+
+  it('its rows have their ring around them on a phone, where the text starts at the edge, and in high contrast the open row its outline in the same place', () => {
+    const rows = tagged(one(tagged(draw({ rows: [makeRow({ id: 'a' }), makeRow({ id: 'b' })], openId: 'a' }), 'tbody')), 'tr');
+    expect(rows.map((tr) => classesOf(tr).includes('max-lg:[--focus-offset:2px]'))).toEqual([true, true]);
+    expect(rows.map((tr) => classesOf(tr).includes('forced-colors:[outline-offset:var(--focus-offset)]'))).toEqual([true, false]);
   });
 
   it('is measured by its own width, not by the window', () => {
@@ -820,15 +844,18 @@ describe('what a press, the focus and a key tell the screen', () => {
   });
 
   // The first press of a double click opens the summary, and that moves the rows under the pointer.
-  it.each<[string, number, string | null, boolean]>([
-    ['one press', 1, null, true],
-    ['the second press, on the row whose summary the first one opened: a word can be marked', 2, 'b', true],
-    ['the second press, on another row', 2, 'a', false],
-    ['the third one', 3, 'a', false],
-  ])('%s: the focus may come here: %s, open %s, %s', (_what, detail, openId, may) => {
+  it.each<[string, number, string | null, 'text' | 'name', boolean]>([
+    ['one press', 1, null, 'text', true],
+    ['one press on the name', 1, null, 'name', true],
+    ['the second press, on the row whose summary the first one opened: a word can be marked', 2, 'b', 'text', true],
+    ['the second press there on the name, which is a button: the row keeps the focus', 2, 'b', 'name', false],
+    ['the second press, on another row', 2, 'a', 'text', false],
+    ['the third one', 3, 'a', 'text', false],
+  ])('%s (press %s, open %s, on the %s): the focus may move: %s', (_what, detail, openId, on, may) => {
     const preventDefault = vi.fn();
+    const target = { closest: (selector: string) => (selector === 'button' && on === 'name' ? {} : null) };
     const row = made(createElement(ListTable, tableProps({ rows, openId }))).find((el) => el.props['data-row-id'] === 'b');
-    row?.props.onMouseDown?.({ detail, preventDefault });
+    row?.props.onMouseDown?.({ detail, preventDefault, target });
     expect(preventDefault.mock.calls).toHaveLength(may ? 0 : 1);
   });
 

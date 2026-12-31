@@ -109,6 +109,8 @@ describe('the bar under the cards', () => {
       ['צפיפות', 'max-lg:hidden'],
       ['ייצוא', 'max-md:hidden'],
     ]);
+    // Narrow with a mouse: the base layer makes a button 44 px high for a finger only.
+    expect(withAttr(drawn, 'class').filter((el) => classesOf(el).includes('max-lg:[&>div>button]:min-h-11')).map((el) => textIn(el).trim())).toEqual(['ייצוא']);
   });
 
   it.each(['he', 'en'] as const)('loses no space between two texts (%s)', (locale) => {
