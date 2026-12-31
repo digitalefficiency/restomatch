@@ -9,6 +9,7 @@ import {
   parseCatalogFile,
   parseNumeric,
 } from '../catalog/parse';
+import { findCutLines } from '../lib/cutLines';
 import {
   detectDecimalStyle,
   exVatPriceUnits,
@@ -414,6 +415,7 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
 
   it.each([
     ['are most of the file', 'מק"ט,תיאור,מחיר,כמות', ['1001,אנטריקוט,1,250,', '1002,פילה,2,100,', '1003,סינטה,1,890,'], ['1004,מים,8.50,6', '1005,קולה,6.90,12']],
+    ['are most of the file, beside a good line whose numbers could be one price', 'תיאור,מחיר,כמות באריזה', ['תנור,1,250,1', 'מקרר,4,900,1'], ['כוסות,25,100']],
     ['are the only long lines, and the others dropped their empty end', 'מק"ט,תיאור,מחיר,הערות', ['1001,אנטריקוט,1,250,'], ['1000,עגבניות,8.50', '1002,מלפפון,6.90']],
     ['keep the empty cells that the others dropped', 'מק"ט,תיאור,יחידה,מחיר,ברקוד,אריזה', ['1001,אנטריקוט,קג,3,261.50,,'], ['1000,עגבניות,קג,8.50']],
     ['are the whole file', PRICE_THEN_UNIT, ['1001,אנטריקוט,1,250,', '1002,פילה,2,100,'], []],
@@ -423,6 +425,7 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
     ['are such a file, and one price in it is round', 'תיאור,מחיר,ברקוד', ['קמח,45,90,', 'סוכר,6,00,', 'מלח,3,50,'], []],
     ['are the whole file, and its header line ends with a comma too', 'תיאור,מחיר,ברקוד,', ['תנור,12,500,,', 'מקרר,4,900,,'], []],
     ['are the whole file, with the barcode past the last header', 'תיאור,מחיר,ברקוד', ['קמח,45,90,7290000000011', 'סוכר,6,50,7290000000028'], []],
+    ['are the whole file, before a discount that one of them does not have', 'תיאור,מחיר,הנחה', ['תנור,5,371,10', 'מקרר,8,670,', 'מדיח,4,961,5'], []],
     ['are the end of a list sorted by price', PRICE_THEN_UNIT, SORTED.slice(15), SORTED.slice(0, 15)],
   ])('cut lines are held also when they %s', async (_, head, cut, fine) => {
     const price = head.split(',').indexOf('מחיר');
@@ -435,6 +438,36 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
     for (const end of ['', ',', ',קג']) {
       expect(await read(PRICE_THEN_UNIT, `1001,אנטריקוט,${price}${end}`)).toEqual({ prices: [], held: [[2, price, 'BAD_ROW']] });
     }
+  });
+
+  it('in a file that cuts its prices, a good line is read when the next cell cannot be the rest of its price', async () => {
+    expect(await read('תיאור,יחידה,מחיר', 'אנטריקוט,קג,1,326.00,', 'חומוס,קג,139.90,', 'פילה,קג,5,363.95,')).toEqual({
+      prices: [139.9],
+      held: [
+        [2, '1,326.00', 'BAD_ROW'],
+        [4, '5,363.95', 'BAD_ROW'],
+      ],
+    });
+    // 90,100 is no likely price.
+    expect(await read('תיאור,מחיר,כמות באריזה', 'תנור,1,250,1,', 'מקרר,4,900,1,', 'מדיח,2,300,1,', 'כוסות,90,100,')).toEqual({
+      prices: [90],
+      held: [
+        [2, '1,250', 'BAD_ROW'],
+        [3, '4,900', 'BAD_ROW'],
+        [4, '2,300', 'BAD_ROW'],
+      ],
+    });
+  });
+
+  it('zeros after the price belong to it: "4,000" is held also with the right number of cells', async () => {
+    const good = ['כוסות,25,100', 'צלחות,18,50'];
+    const held = [[4, '4,000', 'BAD_ROW']];
+    expect(await read('תיאור,מחיר,כמות באריזה', ...good, 'מקרר,4,000')).toEqual({ prices: [25, 18], held });
+    // Twice is no slip of the hand: now the pack size of the cups can be the agorot of their price.
+    expect(await read('תיאור,מחיר,כמות באריזה', ...good, 'מקרר,4,000', 'תנור,3,000')).toEqual({
+      prices: [],
+      held: [[2, '25,100', 'BAD_ROW'], [3, '18,50', 'BAD_ROW'], ...held, [5, '3,000', 'BAD_ROW']],
+    });
   });
 
   it('a line shorter than the headers is read as before', async () => {
@@ -483,8 +516,12 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
     });
   });
 
-  it.each(['יחידת מכירה', 'יח״מ', "יח'", 'Unit'])('with the right number of cells, under a unit titled %s', async (unit) => {
+  it.each(['יחידת מכירה', 'יח״מ', 'Unit'])('with the right number of cells, under a unit titled %s', async (unit) => {
     expect(await read(`מק"ט,תיאור,מחיר,${unit}`, '1001,אנטריקוט,1,250')).toEqual({ prices: [], held: [[2, '1,250', 'BAD_ROW']] });
+  });
+
+  it('with the right number of cells, under "יח\'", when the other lines have a unit there and not a count', async () => {
+    expect(await read(`תיאור,מחיר,יח'`, 'עגבניות,8.50,קג', 'חסה,5,יח', 'אנטריקוט,1,250')).toEqual({ prices: [8.5, 5], held: [[4, '1,250', 'BAD_ROW']] });
   });
 
   // What no sign can tell from a good line; the pull request that added the rule says so.
@@ -515,8 +552,139 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
     ['a remark, where the separator is not a comma', 'תיאור;מחיר', ['שמן;1.250,00;מבצע', 'מלח;2.100', 'סוכר;1.890'], [1250, 2100, 1890]],
     ['a date', 'תיאור,מחיר,עודכן', ['לחם,8,31.12', 'חלב,6,1.12', 'יין,90,15.11'], [8, 6, 90]],
     ['a price in quotes beside a price in quotes', 'תיאור,מחיר,מחיר לקרטון', ['לחם,"8,90","89,00"', 'יין,16,"160,00"'], [8.9, 16]],
+    ['a count under "יח\'"', "תיאור,מחיר,יח'", ['קולה,45,24', 'סודה,36,12', 'בירה,60,20'], [45, 36, 60]],
+    ['the same, before a column without a title', "תיאור,מחיר,יח',", ['קולה,45,24,6', 'סודה,36,12,4', 'בירה,60,20,8'], [45, 36, 60]],
+    ['a weight in grams', 'תיאור,מחיר,משקל', ['גבינה,25,250.00', 'חמאה,12,200.00', 'לבנה,18,500.00'], [25, 12, 18]],
+    ['the price of a carton with agorot', 'תיאור,מחיר,קרטון', ['מים,10,120.00', 'סודה,8,96.00', 'קולה,12,144.00'], [10, 8, 12]],
+    ['a pack size in a column without a title, in a few lines', 'תיאור,מחיר,,ברקוד', ['כוסות,25,100,7290000000011', 'צלחות,18,,7290000000028', 'מפיות,12,,7290000000035'], [25, 18, 12]],
+    ['no price in the whole file, with a comma after every line', 'מק"ט,תיאור', ['1000,עגבניות,', '1001,חסה,'], [null, null]],
+    ['a price of four digits and a pack of 100, and one line without the comma', 'תיאור,מחיר,יחידות בארגז', ['כיסא,1038,100,', 'שולחן,850,12,', 'מדף,640,6'], [1038, 850, 640]],
+    ['a pack size and a unit, before a column without a title', 'תיאור,מחיר,כמות באריזה,יחידה,', ['כוסות,25,100,שרוול,6', 'צלחות,18,50,חבילה,12'], [25, 18]],
+    ['a code, before a column without a title', 'תיאור,מחיר,קוד מחלקה,', ['כוסות,25,100,6', 'צלחות,18,120,12', 'מפיות,12,100,24'], [25, 18, 12]],
   ])('no false alarm: %s', async (_, head, lines, prices) => {
     expect(await read(head, ...lines)).toEqual({ prices, held: [] });
+  });
+
+  it.each([
+    ['the name of a category', 'כלים חד פעמיים'],
+    ['a remark at the end', 'ט.ל.ח'],
+    ['an item without a price', 'קשיות'],
+  ])('no false alarm: a comma after every line but a short one, %s', async (_, short) => {
+    const lines = ['כוסות נייר,25,100,', 'צלחות,18,50,', 'מפיות,12,250,'];
+    for (const all of [[short, ...lines], [...lines, short]]) {
+      const { prices, held } = await read('תיאור,מחיר,כמות באריזה', ...all);
+      expect(prices.filter((price) => price !== null)).toEqual([25, 18, 12]);
+      expect(held).toEqual([]);
+    }
+  });
+
+  it('one cut line in a file whose every line ends with a comma is held alone', async () => {
+    const lines = ['מים,12,24,', 'קולה,45,24,', 'בירה,60,20,', 'מכונת קרח,1,250,1,'];
+    expect(await read('תיאור,מחיר,יחידות בארגז', ...lines)).toEqual({ prices: [12, 45, 60], held: [[5, '1,250', 'BAD_ROW']] });
+  });
+
+  it('and so is a line with a remark after its last comma', async () => {
+    const lines = ['כוסות,25,100,שרוול,', 'צלחות,18,50,שרוול,', 'מפיות,12,250,חבילה,במבצע'];
+    expect(await read('תיאור,מחיר,כמות באריזה,יחידה', ...lines)).toEqual({ prices: [25, 18], held: [[4, '12,250', 'BAD_ROW']] });
+  });
+
+  it('a comma in the name is told also before a long code', async () => {
+    const lines = ['גבינה צהובה, 28%,100234,39.90', 'חלב, 3%,100235,6.50', 'קברנה, 750 מ"ל,100236,45', 'חמאה,100237,8.90'];
+    expect(await read('תיאור,מק"ט,מחיר', ...lines)).toEqual({
+      prices: [8.9],
+      held: [
+        [2, '100234,39.90', 'BAD_ROW'],
+        [3, '100235,6.50', 'BAD_ROW'],
+        [4, '100236,45', 'BAD_ROW'],
+      ],
+    });
+  });
+
+  // The lines are as LibreOffice wrote them: a cut line reaches one cell past the last title, and 261.00 became 261.
+  describe('a spreadsheet that opened the cut file and saved it made all its lines equally long', () => {
+    it.each([
+      ['a barcode', 'ברקוד', '7290000000028', '7290000000011'],
+      ['a category', 'קטגוריה', 'ציוד', 'ירקות'],
+      ['a currency', 'מטבע', 'ש"ח', 'ש"ח'],
+      ['a date', 'עודכן', '31/12/2026', '30/12/2026'],
+      ['a pack size', 'כמות באריזה', '1', '12'],
+    ])('the cut line is held when %s follows the price', async (_, title, own, other) => {
+      const lines = [`1000,עגבניות,קג,8.5,${other},`, `1001,אנטריקוט טרי,קג,3,261,${own}`, `1002,מלפפון,קג,6.9,${other},`];
+      expect(await read(`"מק""ט",תיאור,יחידה,מחיר,${title},`, ...lines)).toEqual({ prices: [8.5, 6.9], held: [[3, '3,261', 'BAD_ROW']] });
+    });
+
+    it.each([
+      ['1,050.00', '1,50', '1,50'],
+      ['2,000.00', '2,0', '2,0'],
+      ['45,05', '45,5', '45,5'],
+      ['3,261.50', '3,261.5', '3,261.5'],
+    ])('and when the price is last: %s became %s', async (_, saved, shown) => {
+      const lines = ['1000,עגבניות,קג,8.5,', `1001,תנור,קג,${saved}`, '1002,מלפפון,קג,6.9,'];
+      expect(await read('"מק""ט",תיאור,יחידה,מחיר,', ...lines)).toEqual({ prices: [8.5, 6.9], held: [[3, shown, 'BAD_ROW']] });
+    });
+
+    it.each([
+      ['the unit', 'יחידה', ['יח', 'יח', 'יח', 'יח']],
+      ['a barcode', 'ברקוד', ['7290000000011', '7290000000028', '7290000000035', '7290000000042']],
+      ['a category', 'קטגוריה', ['ציוד', 'ציוד', 'ציוד', 'כלים']],
+    ])('and when most lines are cut, or all of them, before %s', async (_, title, own) => {
+      // 4,000.00 and 8,000.00 became 4,0 and 8,0.
+      const cut = [`תנור,12,500,${own[0]}`, `מקרר,4,0,${own[1]}`, `מדיח,8,0,${own[2]}`];
+      const held = [
+        [2, '12,500', 'BAD_ROW'],
+        [3, `4,0,${own[1]}`, 'BAD_ROW'],
+        [4, `8,0,${own[2]}`, 'BAD_ROW'],
+      ];
+      expect(await read(`תיאור,מחיר,${title},`, ...cut)).toEqual({ prices: [], held });
+      expect(await read(`תיאור,מחיר,${title},`, ...cut, `מיקסר,850,${own[3]},`)).toEqual({ prices: [850], held });
+    });
+
+    it.each([
+      ['words under a title that does not say so', 'מארז', ['עגבניות,8.5,ארגז,', 'תנור,3,261,בודד', 'מלפפון,6.9,שק,'], [[3, '3,261']]],
+      ['codes, some with letters', 'קוד מחלקה', ['עגבניות,8.5,12,', 'תנור,3,261,B4', 'מלפפון,6.9,7,'], [[3, '3,261']]],
+      ['remarks, and most of them begin with a number', 'כמות באריזה,הערות', ['מים,12,6,6 בקבוקים,', 'קולה,45,24,24 פחיות,', 'תנור,3,261,,כולל הובלה'], [[4, '3,261']]],
+    ])('a word past the last title is no remark when the last column has %s', async (_, title, lines, held) => {
+      expect((await read(`תיאור,מחיר,${title},`, ...lines)).held).toEqual(held.map((line) => [...line, 'BAD_ROW']));
+    });
+
+    it('and under a unit that most lines do not have: "900" is no code of a unit, so "0" is none either', async () => {
+      const lines = ['תנור,12,500,', 'מקרר,4,900,', 'מדיח,8,0,', 'מיקסר,2,350,יח'];
+      expect(await read('תיאור,מחיר,יחידה,', ...lines)).toEqual({
+        prices: [],
+        held: [
+          [2, '12,500', 'BAD_ROW'],
+          [3, '4,900', 'BAD_ROW'],
+          [4, '8,0,', 'BAD_ROW'],
+          [5, '2,350', 'BAD_ROW'],
+        ],
+      });
+    });
+
+    it('and when the price is last and all lines are cut, if one has agorot that say so', async () => {
+      const lines = ['כיסא,9,40.9', 'שולחן,8,160.9', 'ארון,1,358.25', 'מדף,2,500'];
+      expect(await read('תיאור,מחיר,', ...lines)).toEqual({ prices: [], held: lines.map((l, i) => [2 + i, l.slice(l.indexOf(',') + 1), 'BAD_ROW']) });
+    });
+
+    it('agorot in a column of pack sizes say nothing of the pack sizes', async () => {
+      expect(await read('תיאור,מחיר,כמות באריזה,', 'תנור,3,261.5,1', 'מקרר,4,100.9,1', 'כוסות,25,100,')).toEqual({
+        prices: [25],
+        held: [
+          [2, '3,261.5', 'BAD_ROW'],
+          [3, '4,100.9', 'BAD_ROW'],
+        ],
+      });
+    });
+
+    it('beside a column without a title that all lines have filled', async () => {
+      const lines = ['עגבניות,8.5,12,', 'חסה,5,6,', 'אנטריקוט,3,261,12', 'בצל,4,20,'];
+      expect(await read('תיאור,מחיר,,', ...lines)).toEqual({ prices: [8.5, 5, 4], held: [[4, '3,261', 'BAD_ROW']] });
+    });
+
+    // What no sign can tell from a good line; the pull request that added the rule says so.
+    it('is read as before when most lines are cut and the next column has whole numbers, or no title', async () => {
+      expect(await read('תיאור,מחיר,כמות באריזה,', 'תנור,12,500,1', 'מקרר,4,900,1')).toEqual({ prices: [12, 4], held: [] });
+      expect(await read('תיאור,מחיר,', 'תנור,12,500', 'מקרר,4,900')).toEqual({ prices: [12, 4], held: [] });
+    });
   });
 
   describe('Excel writes a CSV 16 rows at a time, all of them as long as the longest', () => {
@@ -524,11 +692,32 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
     const fromExcel = (cell: string, line = (i: number) => `פריט ${i},${i % 3 ? `${5 + i}.90` : 1020 + i},${i % 2 ? 24 : 100}`) =>
       Array.from({ length: 40 }, (_, i) => line(i) + (i === 18 ? `,${cell}` : i >= 15 && i < 31 ? ',' : ''));
 
-    it.each(['במבצע', '12', ' '])('so a remark beside the table ("%s") makes 16 longer lines, and none is held', async (remark) => {
+    it.each(['במבצע', ' '])('so a remark beside the table ("%s") makes 16 longer lines, and none is held', async (remark) => {
       const lines = fromExcel(remark);
       const { prices, held } = await read('תיאור,מחיר,יחידות בארגז', ...lines);
       expect(prices).toEqual(lines.map((l) => Number(l.split(',')[1])));
       expect(held).toEqual([]);
+    });
+
+    it('also when each price and pack size could be one price that was cut', async () => {
+      const lines = fromExcel('במבצע', (i) => `כוסות ${i},${20 + i},${i % 2 ? 250 : 100}`);
+      const { prices, held } = await read('תיאור,מחיר,כמות באריזה', ...lines);
+      expect(prices).toEqual(lines.map((_, i) => 20 + i));
+      expect(held).toEqual([]);
+    });
+
+    it('a number beside the table looks like a cell that a cut moved: its own line is held, and none of the 15 others', async () => {
+      expect((await read('תיאור,מחיר,יחידות בארגז', ...fromExcel('12'))).held).toEqual([[20, '1038,100,12', 'BAD_ROW']]);
+    });
+
+    it('so does a word beside a column of codes', async () => {
+      const lines = fromExcel('במבצע', (i) => `כוסות ${i},${20 + i},${i % 2 ? 250 : 100}`);
+      expect((await read('תיאור,מחיר,קוד מחלקה', ...lines)).held).toEqual([[20, '38,100', 'BAD_ROW']]);
+    });
+
+    it.each(['1,50', '2,0', '3,261'])('a cut price that is last is held also below the first 16 rows: %s', async (cut) => {
+      const lines = Array.from({ length: 40 }, (_, i) => (i === 17 ? `תנור,קג,${cut}` : `פריט ${i},קג,${5 + i}.9${i >= 15 && i < 31 ? ',' : ''}`));
+      expect((await read('תיאור,יחידה,מחיר', ...lines)).held).toEqual([[19, cut, 'BAD_ROW']]);
     });
 
     it('but a file that was cut before Excel saved it again still holds its cut line', async () => {
@@ -540,14 +729,22 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
       const end = (row: number) => (row <= 16 ? `,${row === 5 ? 'חדש' : ''}` : row <= 32 ? '' : `,,${row === 40 ? 'במבצע' : ''}`);
       const lines = Array.from({ length: 45 }, (_, i) => `פריט ${i},${1020 + i},100${end(i + 2)}`);
       const { prices, held } = await read('תיאור,מחיר,יחידות בארגז,הערות', ...lines);
-      expect(prices).toEqual(lines.map((_, i) => 1020 + i));
-      expect(held).toEqual([]);
+      expect(prices).toEqual(lines.map((_, i) => 1020 + i).filter((price) => price !== 1058));
+      // Its remark stands one cell past the remarks, as a cut would have moved it.
+      expect(held).toEqual([[40, '1058,100,,במבצע', 'BAD_ROW']]);
     });
 
     it.each(['5,39.90,12', '5,39.90,'])('and a longer line that is alone in its 16 rows (%s) is held as in any other file', async (end) => {
       const lines = Array.from({ length: 15 }, (_, i) => `פריט ${i},${5 + i}.90,6`);
       expect((await read('תיאור,מחיר,יחידות בארגז', ...lines, `גבינה, ${end}`)).held).toEqual([[17, end, 'BAD_ROW']]);
     });
+  });
+
+  it('one line with thousands of cells does not make a large file slow', () => {
+    // 0.2 seconds; looking at 50,000 lines for each of its cells took more than a minute.
+    const lines = Array.from({ length: 50_000 }, (_, i) => (i === 7 ? ['מים', '3', '261.50', ...Array<string>(3000).fill('x')] : ['מים', '12', '24']));
+    const cut = findCutLines({ columns: ['תיאור', 'מחיר', 'כמות באריזה'], lines, rowNumbers: lines.map((_, i) => i + 2), delimiter: ',' }, 'מחיר');
+    expect(cut.flatMap((inFile, i) => (inFile ? [[i + 2, inFile]] : []))).toEqual([[9, '3,261.50']]);
   });
 
   it('is named by its line in the file, blank lines counted', async () => {
