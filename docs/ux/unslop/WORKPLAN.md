@@ -377,8 +377,10 @@ and #400, without package 10.
 - `check-soft-nav.mjs` on that build, in Hebrew and in English. On `main` too it stops at its first step, because the home
   has no period select any more, and its step "month offset" expects an address that the page redirects. UNSLOP-08
   corrects both. Without these two, every step passes 6 of 6 except the tabs of the supplier page, below.
-- The tabs of the supplier page: 4 of 60 taps on "קטלוג" were lost in the production build. The page stands under
-  `suppliers/loading.tsx`, the arrangement that hung the taps on the receiving page. Comparison with `main`: running.
+- The tabs of the supplier page: 4 of 60 taps on "קטלוג" were lost in the production build, and 5 of 60 on a build of
+  `main`, so this is older than our work. The page stands under `suppliers/loading.tsx`, the arrangement that hung the
+  taps on the receiving page.
+- The browser suite, in its six parts. Part 1: 157 passed, 2 failed, both on the list of 61, and no pass lost.
 - **Local browser runs are much faster with the query compiler of Postgres off** (`alter system set jit = off; select
   pg_reload_conf();`). The approvals page answers in 0.25 s instead of 8 s: the count in `computeQueueSummary` compiles
   411 functions on every call, for 0 rows. #398 repairs it in the product (`withJitOff`), so nothing to do here.
