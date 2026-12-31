@@ -143,7 +143,7 @@ async function badText(page: Page, locale: 'he' | 'en'): Promise<string[]> {
  * sheets (lib/pwa/AppPwa.tsx) differently on the server. Only that generated id is let through.
  */
 const installSheetIds = (error: string) => {
-  const changed = error.split('\n').filter((line) => /^\s*[+-]\s+\S/.test(line));
+  const changed = error.split('\n').filter((line) => /^\s*[+-]\s{2,}\S/.test(line)); // two spaces: React's explanation has bullets, "- …"
   return /hydrated but some attributes/.test(error) && changed.length > 0 && changed.every((line) => /^\s*[+-]\s+aria-labelledby="_R_\w+_"$/.test(line));
 };
 
