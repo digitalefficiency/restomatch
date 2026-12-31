@@ -204,7 +204,11 @@ describe('"received 0" needs the detail: was the line counted?', () => {
   it.each<[string, DetailLine[], string[]]>([
     ['it was', [ofTheGap(false)], ['חויבו 12 ק״ג, התקבלו 0 ק״ג', `12 ק״ג × ${ils(20)} = ${beforeVat(240)}`]],
     ['it was not', [ofTheGap(true)], [AMOUNT]],
-    ['another line was, this one was not', [makeLine({ id: 'line-2' }), ofTheGap(true)], [AMOUNT]],
+    [
+      'another line with a gap was, this one was not',
+      [makeLine({ id: 'line-2', findings: [makeFinding({ id: 'gap-9' })] }), ofTheGap(true)],
+      [AMOUNT],
+    ],
     ['the detail has no line with this gap', [makeLine()], [AMOUNT]],
   ])('%s', (_answer, lines, figures) => {
     expect(tell(row, { queue, detail: makeDetail({ lines }) })).toEqual({ ...OPEN, figures });
@@ -222,8 +226,12 @@ describe('"received 0" needs the detail: was the line counted?', () => {
     expect(tell(row, { queue, detail: 'failed' }).missing).toBe('failed');
   });
 
-  it.each(UNREAD)('a price gap does not need it: the figures stand while the detail is %s', (detail) => {
-    expect(tell(openRow(), { queue: [makePriceGap()], detail }).figures).toEqual(PRICE_FIGURES);
+  it.each<[string, QueueRow, string[]]>([
+    ['a price gap', makePriceGap(), PRICE_FIGURES],
+    ['more received than ordered', makeGap({ severity: 'warn', toleranceUsed: '±3%, ±1 units' }), [`פער של ${beforeVat(100)}`]],
+  ])('%s does not need it: with the detail loading or failed, all is said and nothing is missing', (_what, gap, figures) => {
+    expect(tell(openRow(), { queue: [gap], detail: 'loading' })).toMatchObject({ figures, missing: null });
+    expect(tell(openRow(), { queue: [gap], detail: 'failed' })).toMatchObject({ figures, missing: null });
   });
 });
 
@@ -267,8 +275,10 @@ describe('several open gaps', () => {
     });
   });
 
-  it('says their sum in English too', () => {
-    expect(tell(openRow(held), { queue, ctx: { locale: 'en' } }).figures.at(-1)).toBe(`2 open gaps · ${ils(160, 'en')} before VAT`);
+  it('says how many they are, in English too', () => {
+    const row = openRow({ openCount: 3, openAgorot: agorot({ excl: 18_500 }) });
+    expect(tell(row, { queue }).figures.at(-1)).toBe(`3 פערים פתוחים · ${beforeVat(185)}`);
+    expect(tell(row, { queue, ctx: { locale: 'en' } }).figures.at(-1)).toBe(`3 open gaps · ${ils(185, 'en')} before VAT`);
   });
 
   it.each<[string, Partial<Holding>, Partial<QueueRow>, string]>([
@@ -285,6 +295,13 @@ describe('several open gaps', () => {
 
   it.each<[string, Partial<Holding>, Partial<QueueRow>, string[]]>([
     ['the shown gap is all of their ₪', { openCount: 2 }, {}, FIGURES],
+    [
+      'the shown gap is all of their ₪, and these are VAT',
+      { openCount: 2, openAgorot: agorot({ vat: 1_700 }) },
+      makeVatGap(),
+      [`פער של ${ils(17)} מע״מ`],
+    ],
+    ['the row knows of no ₪ yet', { openCount: 2, openAgorot: agorot() }, {}, FIGURES],
     ['none of them names ₪', { openCount: 2, openAgorot: agorot() }, { claimable: false, claimAgorot: 0 }, FIGURES.slice(0, 1)],
     ['only one is open', { openCount: 1, openAgorot: agorot({ excl: 12_000 }) }, {}, FIGURES],
   ])('adds no sum when %s', (_when, open, over, figures) => {
@@ -435,8 +452,8 @@ describe('a decided gap before the detail tells the others', () => {
     expect(tell(decidedRow(decision, 0), { detail: 'loading' })).toEqual({ ...NOTHING, notes: [AS_BILLED, BY_OWNER] });
   });
 
-  it('loading, and the gap is more than the last decision: nothing is said yet', () => {
-    expect(tell(decidedRow(LAST, 5_000), { detail: 'loading' })).toEqual({ ...NOTHING, missing: 'loading' });
+  it.each([5_000, 2_000])('loading, and the gap of the row is another amount (%i agorot, not 3000): nothing is said yet', (gapAgorot) => {
+    expect(tell(decidedRow(LAST, gapAgorot), { detail: 'loading' })).toEqual({ ...NOTHING, missing: 'loading' });
   });
 
   it('failed, and the gap is more than the last decision: the last one is said with its own ₪', () => {
@@ -618,6 +635,65 @@ describe('an invoice that waits to be linked and has an open gap', () => {
   });
 });
 
+describe('an open gap that the approvals desk can only link, not decide', () => {
+  const noOrder = { reason: NO_PHRASE, openAgorot: agorot() } as const;
+  /** Is it a duplicate? The bookkeeper decides. */
+  const isItCopy = { ruleId: 'duplicate-invoice', kind: 'duplicate', blockPricePercent: null, bandAgorot: null } as const;
+  /** A possible copy: the gap of the row is its own total, ₪1,180.00 with VAT. */
+  const COPY = { state: 'held_duplicate', tab: 'held', gapAgorot: 118_000 } as const satisfies Partial<RegisterRow>;
+  const waiting = openRow(noOrder, TO_LINK);
+  const waitingWithVat = openRow({ ...noOrder, openCount: 2, openAgorot: agorot({ vat: 1_700 }) }, { ...TO_LINK, gapAgorot: 1_700 });
+  const copy = openRow(noOrder, COPY);
+
+  it.each<[string, RegisterRow, StoryInput['queue']]>([
+    ['an invoice that waits for its order', waiting, [makeArrivalGap()]],
+    ['the same before the queue is read', waiting, 'loading'],
+    ['the same with ₪ in another gap of it', waitingWithVat, [makeArrivalGap()]],
+    ['a held copy with no order', copy, [makeArrivalGap()]],
+  ])('%s: to the same gap on the desk, with no word of a decision', (_what, row, queue) => {
+    expect(tell(row, { queue }).action).toEqual({ kind: 'desk', href: '/dashboard/approvals?invoice=invoice-1&sel=gap-1' });
+  });
+
+  it('the held copy names its gap and says no sentence of waiting: those belong to an invoice that waits', () => {
+    expect(tell(copy, { queue: [makeArrivalGap()], detail: heldFor('duplicate', 'pending_link') })).toEqual({
+      ...NOTHING,
+      line: 'אצלכם 10 ימים.',
+      about: { kind: 'ממתינה לשיוך להזמנה', item: null },
+      action: { kind: 'desk', href: '/dashboard/approvals?invoice=invoice-1&sel=gap-1' },
+    });
+  });
+
+  it.each<[string, RegisterRow, QueueRow, GapRole]>([
+    [
+      'the same copy for the bookkeeper: is it a duplicate?',
+      openRow({ role: 'bookkeeper', reason: isItCopy, openAgorot: agorot() }, COPY),
+      makeDuplicateGap({ waitingOn: 'bookkeeper', reason: isItCopy, claimAgorot: 0 }),
+      'bookkeeper',
+    ],
+    ['a held copy with a gap of ₪', openRow({ reason: NO_PHRASE, openAgorot: agorot({ vat: 1_700 }) }, COPY), makeVatGap(), 'owner'],
+    ['a paid invoice with an open gap', openRow({}, { state: 'paid', tab: 'paid', place: 'paid' }), makeGap(), 'owner'],
+  ])('%s: this is a decision', (_what, row, gap, viewer) => {
+    expect(tell(row, { queue: [gap], ctx: { viewer } }).action).toEqual(toDesk('gap-1'));
+  });
+
+  it.each<[string, RegisterRow, QueueRow]>([
+    ['a waiting invoice, as the row says', { ...waiting, pageQuestionOpen: true }, makeArrivalGap()],
+    ['a waiting invoice, as only the queue says', waiting, makeArrivalGap({ pageQuestion: true })],
+    ['a held copy, as the row says', { ...copy, pageQuestionOpen: true }, makeArrivalGap()],
+    ['a held copy, as only the queue says', copy, makeArrivalGap({ pageQuestion: true })],
+  ])('while a page waits in the inbox the page comes first: %s', (_what, row, gap) => {
+    expect(tell(row, { queue: [gap] }).action).toEqual(TO_PAGE);
+  });
+
+  it.each<[string, Partial<RegisterRow>]>([
+    ['a waiting invoice', TO_LINK],
+    ['a held copy', COPY],
+  ])('%s: a role that may not decide gets no link, only who decides', (_what, over) => {
+    const row = openRow({ ...noOrder, mine: false, decideGapId: null }, over);
+    expect(tell(row, { queue: [makeArrivalGap()], ctx: { viewer: 'bookkeeper' } }).action).toEqual(theirs('ההחלטה אצל הבעלים.'));
+  });
+});
+
 // ── nothing open ─────────────────────────────────────────────────────────────
 
 const MATCHED = 'הותאמה להזמנה ולקבלת הסחורה, בלי פער.';
@@ -688,6 +764,13 @@ describe('a missing allocation number is added', () => {
 
   it('in English too', () => {
     expect(tell(clean, { detail: makeDetail(), ctx: { locale: 'en' } }).notes.at(-1)).toBe('Missing allocation number');
+  });
+
+  it.each<[string, Partial<RegisterRow>]>([
+    ['needs none', { hasAllocation: false, allocationNumber: null }],
+    ['needs one and has it', { allocationRequired: true }],
+  ])('but not when the invoice %s', (_when, over) => {
+    expect(tell(makeRow(over), { detail: makeDetail() }).notes).toEqual([MATCHED]);
   });
 });
 

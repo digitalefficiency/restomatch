@@ -84,8 +84,13 @@ describe('billed for more than was received', () => {
     expect(linesOf(makeGap(), { notCounted: true })).toEqual([null, gapOf(100)]);
   });
 
-  it('says the amount alone when the received quantity is not stored', () => {
-    expect(linesOf(makeGap({ expectedValue: null, qtyReceived: null }))).toEqual([null, gapOf(100)]);
+  it.each<[string, string | null]>([
+    ['is not stored', null],
+    ['is all that was billed', '12.0000'],
+    ['is more than what was billed', '14.0000'],
+    ['is below 0', '-1.0000'],
+  ])('says the amount alone when the received quantity %s', (_what, expectedValue) => {
+    expect(linesOf(makeGap({ expectedValue }))).toEqual([null, gapOf(100)]);
   });
 });
 
@@ -150,6 +155,10 @@ describe('a price above the agreed one', () => {
   it('says no "instead of" an agreed price of 0', () => {
     const gap = makePriceGap({ expectedValue: '0.0000', unitPriceExpected: '0.0000', deltaAmount: '1100.00', claimAgorot: 110_000 });
     expect(linesOf(gap)).toEqual([null, gapOf(1100)]);
+  });
+
+  it.each(['50.0000', '45.0000'])('says no "more" of a price of %s, which is not above ₪50.00', (actualValue) => {
+    expect(linesOf(makePriceGap({ actualValue }))).toEqual([null, gapOf(100)]);
   });
 });
 
