@@ -443,9 +443,15 @@ and #400, without package 10.
   (the owner has fewer tasks then), and `UNSLOP-09.spec.ts:332` was a race in the test, repaired in `6a68392d`.
 - Of the 21 on the final version, 15 fail on `main` in January as well. The six others say "resolved to 2 elements" or
   measured before the page stood (`W2-04.spec.ts:149` and `:195`, `DS3-04.spec.ts:859`, `:945` on a phone and `:995`,
-  `pilot-unread-invoices.spec.ts:73`): the doubled page of a finished build, on pages that #398 rewrites. Alone and
-  eight times over, the two of `W2-04` passed 16 of 16. The run was at `e94cd5f0`, with the order tests of `1e583664`;
-  five more "copy budget" failures came from old saved sign-ins, and the whole file passes (22) without them.
+  `pilot-unread-invoices.spec.ts:73`): the doubled page of a finished build, on pages that #398 rewrites. Repeated on both
+  versions at the same time: `W2-04` 48 of 48 on each, `DS3-04.spec.ts:859` failed 6 of 8 on `main` and 7 of 8 on ours,
+  and the whole `DS3-04` file failed two tests on each. So it is no difference between the versions. The run was at
+  `e94cd5f0`, with the order tests of `1e583664`; five more "copy budget" failures came from old saved sign-ins, and the
+  whole file passes (22) without them.
+- `check-soft-nav.mjs` on the final version: 21 of 24 steps passed. The supplier tabs lost one tap of 6 in Hebrew, as on
+  `main`. "leaks explorer group-by" failed in both languages, because nothing is checked yet on the first of a month and the
+  page shows no list; on December it passes 6 of 6 in both, and the step starts there from now on.
+- The final head is `ce0a56ca`: `1e583664` and the last test of package 06 (`b886a165`). Every package's last commit is in it.
 - Nothing that passes on `main` is lost. Six tests have a new name because an item changed them: `DS3-00` "lab money
   states", `W1-06` "CLS on the deliveries list", two of `W3-03`, `W1-08` "explorer: bars total" and `W1-12` "deliveries
   ends in an end card".
@@ -561,8 +567,8 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
 - English only: the small labels over figures and some table headings are printed in spaced capitals ("DISHES ABOVE
   TARGET"): 65 lines of code on `main`, 34 after the join (`uppercase`). Hebrew has no capitals, so the report did not
   see it.
-- English only: on the bookkeeper's home the two buttons break into two lines at 1440 px ("Open pay run", "Ask the
-  supplier"), because the column of the amount sets their width.
+- On the bookkeeper's home a button breaks into two lines, on a computer and on a phone, because the column of the amount
+  sets its width: "לבקשה מהספק" in Hebrew, "Open pay run" and "Ask the supplier" in English. The same on `main`.
 - 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.
 - **A tap on a tab of the supplier page is sometimes lost** in a production build: the address and the page do not change.
   5 of 60 taps on "קטלוג" on `main`, 4 of 60 on the joined version. The cause is `suppliers/loading.tsx`, which stands
@@ -580,6 +586,12 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
 - The monthly report compares a month that is still open with the whole month before it: on 1 January it says "ירידה של
   1,390.09 ₪ לעומת דצמבר". `main` does the same with an arrow (`reports/monthly/page.tsx:165–206`). The leak page compares
   the same number of days since #405, and the report could do that too, or compare only once the month is closed.
+- In the product, on a computer, the text of the cookie row stands under the side menu: of the sentence only "ת. למדיניות
+  העוגיות" can be read, while both buttons are free. The row is as wide as the window, and the menu covers its first
+  247 px (`main`, 1440 px). On a phone it is whole. #415 takes the row away as long as nothing is measured, so it matters
+  only until then, and again on the day somebody switches measurement on.
+- In a month without a checked invoice the owner's home says "—" for the leak and the manager's home says "0 ₪". The same
+  on `main`. "—" is the right one: nothing was checked yet.
 - `packages/api/src/__tests__/close.test.ts:155` takes the month from UTC and the product takes it from Israel, so the test
   fails in the last two hours of every month (three in summer), on `main` too. A pull request opened in those hours shows a
   red unit check for that alone. The last push of #398 corrects the test (it counts the month in Israel), so nobody else
