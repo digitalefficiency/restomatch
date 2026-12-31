@@ -21,17 +21,22 @@ test.use({ storageState: OWNER_STATE });
 
 /** Order ids by what is special about them. */
 const po = { changed: '', plain: '', late: '', failed: '' };
-let supplierId = '';
+const supplierIds: string[] = [];
 
 test.beforeAll(async () => {
   const sql = e2eSql();
   try {
     const [r] = await sql<{ id: string }[]>`select id from restaurants where name = ${DEMO_RESTAURANT_NAME} limit 1`;
     if (!r) throw new Error('demo restaurant missing from the e2e DB');
-    const [s] = await sql<{ id: string }[]>`
-      insert into suppliers (restaurant_id, name, active) values (${r.id}, ${`UNSLOP-05 ספק ${Date.now()}`}, true) returning id`;
-    supplierId = s!.id;
-    const place = async (channel: 'email' | 'whatsapp', deliveryInDays: number) => {
+    const supplier = async (name: string) => {
+      const [row] = await sql<{ id: string }[]>`
+        insert into suppliers (restaurant_id, name, active) values (${r.id}, ${`${name} ${Date.now()}`}, true) returning id`;
+      supplierIds.push(row!.id);
+      return row!.id;
+    };
+    const plainSupplier = await supplier('UNSLOP-05 ספק');
+    const longName = await supplier('UNSLOP-05 ספק פירות וירקות השרון ובניו');
+    const place = async (channel: 'email' | 'whatsapp', deliveryInDays: number, supplierId = plainSupplier) => {
       const [row] = await sql<{ id: string }[]>`
         insert into purchase_orders (restaurant_id, supplier_id, status, source, notes, sent_at, sent_channel, expected_delivery_at, total_estimated)
         values (${r.id}, ${supplierId}, 'sent', 'manual', 'e2e-UNSLOP-05', now(), ${channel}, now() + ${`${deliveryInDays} days`}::interval, '100.00')
@@ -44,7 +49,7 @@ test.beforeAll(async () => {
         values (${poId}, ${name}, ${qty}, 'ק״ג', ${price}) returning id`;
       return row!.id;
     };
-    po.changed = await place('whatsapp', 3);
+    po.changed = await place('whatsapp', 3, longName);
     const [qty, price, out] = [
       await line(po.changed, ITEMS.qty, 9, 9.85),
       await line(po.changed, ITEMS.price, 15, 12.96),
@@ -80,7 +85,7 @@ test.afterAll(async () => {
       await sql`delete from notifications_outbox where related_entity_id in ${sql(ids)}`;
       await sql`delete from purchase_orders where id in ${sql(ids)}`;
     }
-    if (supplierId) await sql`delete from suppliers where id = ${supplierId}`;
+    if (supplierIds.length) await sql`delete from suppliers where id in ${sql(supplierIds)}`;
   } finally {
     await sql.end();
   }
@@ -235,6 +240,7 @@ for (const locale of ['he', 'en'] as const) {
         await expect(page.getByText(m.list.emptyBody)).toHaveCount(0);
         await expect(newOrder).toHaveCount(buttons);
       }
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
     });
 
     test('a filter with no result says so and can be cleared', async ({ page }) => {
@@ -305,6 +311,35 @@ for (const locale of ['he', 'en'] as const) {
       await page.getByTestId('orders-filter').getByRole('button').first().tap();
       await expect(page.getByRole('group', { name: m.columns.status })).toBeVisible();
       expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+    });
+
+    test('a long supplier name stays whole beside a long status', async ({ page }) => {
+      await setLocale(page, locale);
+      await page.goto('/dashboard/orders');
+      const name = rowOf(page, po.changed).locator(`a[href="/dashboard/orders/${po.changed}"]`).first();
+      await expect(name).toBeVisible({ timeout: 30_000 });
+      const cut = await name.evaluate((el) => getComputedStyle(el).textOverflow === 'ellipsis' || el.scrollWidth > el.clientWidth + 1);
+      expect(cut, 'the name is cut').toBe(false);
+      expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+    });
+
+    test('a tab counted 0 says so at once, while its list is still loading', async ({ page }) => {
+      await setLocale(page, locale);
+      let release = () => {};
+      const held = new Promise<void>((r) => (release = r));
+      await page.route('**/api/trpc/**orders.**', async (route) => {
+        if (decodeURIComponent(route.request().url()).includes('"view"')) await held;
+        const response = await route.fetch();
+        const body = JSON.stringify(await response.json(), (k, v: unknown) => (k === 'drafts' && typeof v === 'number' ? 0 : v));
+        await route.fulfill({ response, body });
+      });
+      await page.goto('/dashboard/orders');
+      await expect(page.locator('[data-view="drafts"]')).toContainText('0', { timeout: 30_000 });
+      await page.locator('[data-view="drafts"]').tap();
+      await expect(page.getByText(m.list.emptyView.drafts, { exact: true })).toBeVisible();
+      await expect(page.getByTestId('order-card')).toHaveCount(0);
+      release();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
     });
 
     test('order page on a phone: the way back, no sideways scroll', async ({ page }) => {

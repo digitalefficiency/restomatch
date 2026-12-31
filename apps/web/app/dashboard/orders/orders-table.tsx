@@ -254,11 +254,12 @@ export function OrdersTable({
             data-testid="order-card"
             className="relative space-y-1 rounded-2xl border border-line bg-surface p-4 shadow-card focus-within:border-primary"
           >
-            <div className="flex items-center justify-between gap-2">
+            {/* The name stays whole; a long status goes to the next line when there is no room. */}
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <Link
                 href={`/dashboard/orders/${o.id}`}
                 aria-label={rowLabel(o)}
-                className="truncate font-semibold text-ink after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary"
+                className="min-w-0 break-words font-semibold text-ink after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary"
               >
                 {hideSupplier ? date(o.createdAt) : supplier(o)}
               </Link>

@@ -360,6 +360,7 @@ export const he = {
     sendDraft: 'שלחו',
     groups: { today: 'היום', tomorrow: 'מחר', week: 'השבוע', later: 'בהמשך', past: 'קודם' },
     sum: 'סה״כ ({count} הזמנות)',
+    sumOne: 'סה״כ (הזמנה אחת)',
     primary: { send: 'שלחו', receive: 'קבלת סחורה', gaps: 'ראו פערים' },
     shareReceiverTitle: 'הזמנה שהתקבלה בשיתוף',
     shareReceiverBody: 'רק מנהל או שף יכולים ליצור הזמנה. העבירו את הטקסט למנהל.',

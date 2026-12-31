@@ -358,6 +358,7 @@ export const en: Shape<typeof he> = {
     sendDraft: 'Send',
     groups: { today: 'Today', tomorrow: 'Tomorrow', week: 'This week', later: 'Later', past: 'Earlier' },
     sum: 'Total ({count} orders)',
+    sumOne: 'Total (1 order)',
     primary: { send: 'Send', receive: 'Receive goods', gaps: 'See gaps' },
     shareReceiverTitle: 'A shared order',
     shareReceiverBody: 'Only a manager or a chef can create an order. Forward the text to your manager.',

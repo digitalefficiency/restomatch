@@ -78,7 +78,9 @@ export function OrdersList({
       placeholderData: (prev) => prev,
     },
   );
-  const first = q.data ?? [];
+  // The tab's own count already says "nothing here": no need to show the previous tab's rows until the list lands.
+  const knownEmpty = q.isPlaceholderData && view !== 'all' && counts.data?.[view] === 0;
+  const first = knownEmpty ? [] : (q.data ?? []);
   const seen = new Set(first.map((o) => o.id));
   // A cancelled order that never went to the supplier (a replaced wizard draft, an
   // abandoned draft) is not an order: it stays out of "הכול" and shows under "בוטלו".
@@ -181,7 +183,7 @@ export function OrdersList({
       </div>
 
       {/* A tab whose rows are still on their way never claims to be empty. */}
-      {q.isLoading || (q.isPlaceholderData && all.length === 0) ? (
+      {q.isLoading || (q.isPlaceholderData && !knownEmpty && all.length === 0) ? (
         <div className="space-y-2" aria-busy="true" aria-label={t('list.loading')}>
           {Array.from({ length: 6 }, (_, i) => (
             <Skeleton key={i} className="h-14" />
@@ -267,7 +269,7 @@ function VisibleSum({ orders }: { orders: Order[] }) {
   if (counted === 0) return null;
   return (
     <p className="mt-2 flex justify-end gap-3 px-1 text-sm font-semibold text-ink" data-testid="orders-sum">
-      <span>{t('w2.sum', { count: formatNumber(counted, locale) })}</span>
+      <span>{counted === 1 ? t('w2.sumOne') : t('w2.sum', { count: formatNumber(counted, locale) })}</span>
       <span className="tabular-nums">{formatIls(agorot / 100, { locale, maximumFractionDigits: 2 })}</span>
     </p>
   );
