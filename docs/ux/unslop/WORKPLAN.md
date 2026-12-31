@@ -318,8 +318,9 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - **Role names, after #408:** "נכנסתם כ־{role} ב־{branch}." (`common/he.ts:102`) reads badly with the name of an
   area. Write "התפקיד שלכם ב־{branch}: {role}." Old names are still written out in `recovery/he.ts` 190 and 246 and
   in `admin/he.ts` 235 and 236.
-- **Your pull request's text:** do not wrap a link to a picture in backticks. In #408, #409, #410 and #414 that broke the
-  links, and the pictures are the only thing the owner can open, because there is no preview.
+- **Your pull request's text:** something on the way to GitHub rewrites some links and breaks them (#408, #409, #410 and
+  #414). Links with the branch name in the path and nothing after the file name survived, 21 of 21; links with a commit
+  hash or `?raw=true` mostly did not. Use the branch name, plain links, and one link to each folder of pictures.
 - **Browser tests:** one dev server grows to about 6 GB over 60 tests. Two long runs side by side ended with the machine
   killing one server in the middle, and seven tests failed for that reason alone. Run long parts one after the other.
 
@@ -372,3 +373,5 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
 - In a dev server React sometimes warns that the two closed "install the app" sheets (`apps/web/lib/pwa/AppPwa.tsx`) got
   another generated id on the server. `UNSLOP-07.spec.ts` lets only that one through.
 - `routers/receiving.ts:2261` says "חשבונית ריכוז" in an error text; the rest of the product says "חשבונית מרכזת".
+- Three empty states end with an emoji: 👏 on the network page, 🎉 in the recipes ("אף מנה לא שינתה עלות החודש") and in
+  the product names.
