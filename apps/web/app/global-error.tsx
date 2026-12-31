@@ -51,8 +51,7 @@ export default function GlobalError({
             border: '1px solid #D3DDD7',
             borderRadius: '1rem',
             padding: '2rem',
-            boxShadow:
-              '0 0 0 1px rgba(184,15,42,0.25), 0 1px 2px rgba(15,31,23,0.06), 0 8px 24px -12px rgba(15,31,23,0.12)',
+            boxShadow: '0 1px 2px rgba(15,31,23,0.06), 0 8px 24px -12px rgba(15,31,23,0.12)',
           }}
         >
           <h1
