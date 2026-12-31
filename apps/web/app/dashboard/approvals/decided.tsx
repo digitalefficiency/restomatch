@@ -16,6 +16,7 @@ import { formatNumber } from '@/lib/i18n/format';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import type { Translator } from '@/lib/i18n/translate';
+import { Button } from '@/lib/components/Button';
 import { cn } from '@/lib/components/cn';
 import { StatusDot } from '@/lib/components/feedback/StatusChip';
 import { Money } from '@/lib/components/money/Money';
@@ -50,6 +51,25 @@ function decidedLine(t: T, row: DecidedItem, locale: Locale): string {
   const result = decidedResultText(row, locale);
   const role = decidedByText(row.decision, locale);
   return role ? t('desk.decided.row', { result, role }) : result;
+}
+
+/**
+ * Where the rows are not on screen (below 1280 px, and the one-invoice landing) "הוחלט היום" has no row to pick; with no
+ * gap open, the empty evidence links to it (the owner, 31.12.2026), in the group head's words and count. The link picks
+ * the newest decision: its evidence in grey, the focus on its title, prev / next then walking the decided gaps. Nothing
+ * when nothing was decided today (no row in the group).
+ */
+export function DecidedLink({ g, c, today }: { g: DecidedGroupView; c: DeskController; today: Date | undefined }) {
+  const locale = useLocale();
+  const first = g.rows[0];
+  const pick = c.focusHeading;
+  if (!first || !pick) return null;
+  return (
+    <Button variant="tertiary" size="sm" className="min-h-11" data-testid="desk-decided-link" onClick={() => pick(first.row.id)}>
+      {decidedWhenText(first.row.decision, today ?? new Date(), locale, c.summary.timeZone)}
+      <span className="num">{formatNumber(g.count, locale)}</span>
+    </Button>
+  );
 }
 
 /** As the open groups' heads (queue.tsx `GroupSection`): the same type and spacing. */

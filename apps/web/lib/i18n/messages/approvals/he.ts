@@ -12,7 +12,7 @@ export const he = {
     clearDescription: 'פערים חדשים יופיעו כאן.',
   },
   summary: {
-    inQueue: 'מחכים לך',
+    inQueue: 'מחכים לכם',
     atRisk: 'אפשר לבקש זיכוי',
     atRiskBasis: 'לפני מע״מ',
     blockers: 'חוסמים',
@@ -30,7 +30,7 @@ export const he = {
   },
   desk: {
     batchUnknown: 'לא ידוע אם האישור נשמר, מרעננים את התור',
-    escalatedToYou: 'הועבר אליך · ההחלטה שלך',
+    escalatedToYou: 'הועבר אליכם · ההחלטה שלכם',
     amountChanged: 'הסכום לבקשת הזיכוי השתנה ל־{amount} {basis}, בדקו ואשרו שוב',
     groupGapsOne: 'פער אחד',
     groupGapsMany: '{count} פערים',
@@ -71,7 +71,7 @@ export const he = {
     escalateChipPrice: 'מחיר חריג',
     escalateChipSupplier: 'ספק חדש',
     escalateChipAmount: 'סכום גדול',
-    escalateChipUnsure: 'צריך החלטה שלך',
+    escalateChipUnsure: 'צריך החלטה שלכם',
     escalateSend: 'העבירו לבעלים',
     cancel: 'ביטול',
     effectOffset: 'יקוזז בתשלום',
@@ -363,7 +363,7 @@ export const he = {
     retry: 'נסו שוב',
     forbidden: 'אין הרשאה להחליט על הפער הזה.',
     decidedBy: 'כבר הוחלט ע״י {who} · {time} · {status}',
-    decidedBySelf: 'כבר החלטת על הפער הזה · {time} · {status}',
+    decidedBySelf: 'כבר החלטתם על הפער הזה · {time} · {status}',
     /** INV-04 slice 9: "כבר הוחלט" when no role was recorded (a name is never printed). */
     decidedByUnknown: 'כבר הוחלט · {time} · {status}',
     hide: 'הסתירו',
@@ -502,6 +502,9 @@ export const he = {
     colWho: 'אצל מי',
     rows: {
       duplicate: 'חשבונית שנראית כפולה',
+      /** 31.12.2026: no amount (the matching engine blocks both at any amount; who-decides.ts). */
+      noOrder: 'חשבונית בלי הזמנה, בכל סכום',
+      unordered: 'פריט שלא הוזמן, בכל סכום',
       blocking: 'פער שחוסם תשלום',
       large: 'הפערים בחשבונית מעל {amount}, או מעל {percent}',
       medium: 'הפערים בחשבונית בין {min} ל־{max}, או בין {pctMin} ל־{pctMax}',

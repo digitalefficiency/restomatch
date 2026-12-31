@@ -488,6 +488,9 @@ export const en: Shape<typeof he> = {
     colWho: 'With whom',
     rows: {
       duplicate: 'An invoice that looks like a duplicate',
+      /** 31.12.2026: no amount (the matching engine blocks both at any amount; who-decides.ts). */
+      noOrder: 'An invoice with no order, at any amount',
+      unordered: 'An item that was not ordered, at any amount',
       blocking: 'A gap that blocks payment',
       large: 'Invoice gaps over {amount}, or over {percent}',
       medium: 'Invoice gaps between {min} and {max}, or {pctMin} and {pctMax}',

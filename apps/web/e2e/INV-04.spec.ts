@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -764,6 +765,9 @@ test.describe('A6 · "הוחלט היום"', () => {
     const group = page.getByTestId('desk-group-decided');
     await expect(decidedRow(page, fx.gap.TO1)).toBeVisible();
     await expect(group).toContainText(gapHe.decided.today);
+    // Nothing open, the rows on screen: the group is there, so the empty evidence has no link to it (31.12).
+    await expect(page.getByTestId('approvals-empty')).toBeVisible();
+    await expect(page.getByTestId('desk-decided-link')).toHaveCount(0);
     await expect(decidedRow(page, fx.gap.TO1).getByTestId('decided-result')).toContainText(gapHe.result.credit);
     await expect(decidedRow(page, fx.gap.TO1).getByTestId('decided-result')).toContainText(gapHe.role.owner.bare);
     await expect(decidedRow(page, fx.gap.TO1).locator('[data-dot="neutral"]')).toHaveCount(1);
@@ -845,11 +849,26 @@ test.describe('A8 · the card "מי מחליט על מה"', () => {
         await expect(card).toBeVisible();
         await expect(card.getByRole('heading', { name: apHe.whoDecides.title })).toBeVisible();
         await expect(card.getByTestId('who-decides-base')).toHaveText(apHe.whoDecides.base);
+        const row = (id: string) => card.locator(`[data-rule-id="${id}"]`);
         const ids = await card.locator('[data-rule-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-rule-id')));
-        expect(ids).toEqual(['duplicate-invoice', 'severity-block', 'cumulative-large', 'cumulative-medium', 'minor-info', 'fallback']);
+        expect(ids).toEqual([
+          'duplicate-invoice',
+          'large-invoice-without-po',
+          'unordered-item-significant',
+          'severity-block',
+          'cumulative-large',
+          'cumulative-medium',
+          'minor-info',
+          'fallback',
+        ]);
+        // An invoice with no order and an unordered item: the owner, at any amount (no ₪ on either row, 31.12).
+        for (const id of ['large-invoice-without-po', 'unordered-item-significant']) {
+          await expect(row(id)).toContainText(gapHe.role.owner.bare);
+          await expect(row(id)).toContainText('בכל סכום');
+          expect(await row(id).innerText()).not.toMatch(/\d|₪/);
+        }
         // The restaurant's numbers, read from the server as the same viewer: never typed here.
         const eff = await settingsEffective(page);
-        const row = (id: string) => card.locator(`[data-rule-id="${id}"]`);
         await expect(row('cumulative-large')).toContainText(String(eff.large));
         await expect(row('cumulative-large')).toContainText(pct(eff.largePct));
         await expect(row('cumulative-medium')).toContainText(String(eff.medium));
@@ -965,6 +984,46 @@ test.describe('A10 · the keys of the list, and the legend by the current row', 
 /* ───────────── A11 · the phone (slice 10) ───────────── */
 
 test.describe('A11 · 390 px: one gap at a time, the who line, the sentence, no horizontal scroll', () => {
+  test('owner at ?invoice=T, both decided: the empty evidence links to "הוחלט היום" (44 px); it picks the newest in grey, reloaded too; nothing decided, no link', async ({
+    browser,
+  }) => {
+    const { ctx, page } = await pageAs(browser, 'owner', PHONE);
+    try {
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.T}`);
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.TO1);
+      await sent(page, () => page.getByTestId('decide-approve').click());
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.TO2);
+      await page.waitForTimeout(400); // past the 350 ms double-activation guard
+      await sent(page, () => page.getByTestId('decide-approve').click());
+      const empty = page.getByTestId('approvals-empty');
+      await expect(empty).toBeVisible();
+      const link = empty.getByTestId('desk-decided-link');
+      await expect(link).toContainText(gapHe.decided.today);
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await link.click();
+      // T-O1 settled when T-O2 was decided; T-O2's undo still lives in place: the newest listed is T-O1.
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.TO1);
+      await expect(ev(page)).toHaveAttribute('data-state', 'decided');
+      await expect(page.locator('[data-desk-heading]')).toBeFocused();
+      await expect(page.locator('[data-testid^="decide-"]:visible')).toHaveCount(0);
+      // Reloaded, neither is drawn in place: both are in the group, newest first (the server's order), and the link opens
+      // the newest, T-O2, never the oldest.
+      await page.goto(`/dashboard/approvals?invoice=${fx.inv.T}`);
+      await expect(page.getByTestId('approvals-empty')).toBeVisible();
+      await hydrated(page);
+      await page.getByTestId('desk-decided-link').click();
+      await expect(ev(page)).toHaveAttribute('data-id', fx.gap.TO2);
+      await expect(ev(page)).toHaveAttribute('data-state', 'decided');
+      // An invoice with no gap: nothing open and nothing decided today under the filter, so no link.
+      await page.goto(`/dashboard/approvals?invoice=${randomUUID()}`);
+      await expect(page.getByTestId('approvals-empty')).toBeVisible();
+      await hydrated(page);
+      await expect(page.getByTestId('desk-decided-link')).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   test('manager at ?invoice=A&sel=A-O: the who line and the link (44 px), the read-only sentence in the bar, prev/next 44 px', async ({
     browser,
   }) => {

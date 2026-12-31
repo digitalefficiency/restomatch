@@ -36,6 +36,7 @@ import {
 import { itemName, qtyText, unitText } from './desk-text';
 import type { DeskController, DeskDensity, DeskMode, EvidenceRow, GapDocument, How, QueueItem } from './desk-types';
 import { DocumentsBlock } from './documents';
+import { DecidedLink } from './decided';
 import { DeskEmpty } from './empty';
 import { HistoryDisclosure } from './history';
 import { useRenderNow } from './queue';
@@ -131,6 +132,7 @@ export function EvidencePanel({
   whoDecides = null,
 }: EvidencePanelProps) {
   const t = useT(approvals);
+  const today = useRenderNow();
   const cur = c.current;
   // INV-04 slice 7: a gap picked from "הוחלט היום" shows its evidence in grey (SPEC §5.3); nothing on it is decided.
   const decided = cur ? null : (c.decided ?? null);
@@ -191,6 +193,12 @@ export function EvidencePanel({
           clearAction={c.undo ? null : clearAction}
           openTotal={serverOpenTotal(c.summary)}
           mode={mode}
+          // The rows (and "הוחלט היום" among them) are on screen only at the desk from 1280 px (owner, 31.12.2026).
+          decidedLink={
+            !(wide && mode === 'desk') && c.decidedGroup && c.decidedGroup.rows.length > 0 && c.focusHeading ? (
+              <DecidedLink g={c.decidedGroup} c={c} today={today} />
+            ) : null
+          }
         />
       )}
       <DecisionBar c={c} mode={mode} singleKeys={singleKeys} wide={wide} viewerRole={viewerRole} blocked={blocked} />
