@@ -176,7 +176,7 @@ export const en: Shape<typeof he> = {
       NO_DATE: 'missing a start date',
       BAD_RANGE: 'end date is before the start date',
       BAD_UNIT: 'invalid unit (too long or a formula)',
-      BAD_ROW: 'probably a comma without quotes: put the price in quotes or take the comma out',
+      BAD_ROW: 'probably an extra comma: write the price with two decimals and no comma, e.g. 3261.50',
     },
     viewContracts: 'Go to contract prices',
     viewSupplier: 'Go to the supplier',

@@ -161,9 +161,9 @@ test('import: a price that a comma without quotes cut is held, shown as the file
   await page.locator('input[type=file]').setInputFiles(csvFile([`${SKU}-C,אנטריקוט W110,ק"ג,3,261.50`]));
   await page.getByRole('button', { name: 'ניתוח הקובץ' }).click();
   const held = page.getByRole('group', { name: 'מחיר לא ברור · 1 שורות לא ייובאו' });
-  // Not "3", and no quotes around it: the hint asks the person to add them.
+  // Not "3", and no quotes around it: a price in quotes would not have been cut.
   await expect(held.locator('bdi')).toHaveText('3,261.50');
-  await expect(held).toContainText('שימו את המחיר במרכאות או הסירו את הפסיק');
+  await expect(held).toContainText('כתבו את המחיר עם אגורות ובלי פסיק');
   // Nothing is left to import, and the list above the button says why.
   await expect(page.getByRole('button', { name: /ייבוא 0 שורות/ })).toBeDisabled();
 });

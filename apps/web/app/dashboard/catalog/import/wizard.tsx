@@ -864,7 +864,7 @@ function HeldList({
               name: h.supplierNameRaw,
             })}{' '}
             {/* The file's own characters, isolated: "-5" must not read "5-" in RTL. A cut line goes
-                without these quotes: they would look like the ones the hint below asks for. */}
+                without these quotes: in a CSV a price in quotes is one that no comma can cut. */}
             <bdi dir="ltr">{h.reason === 'BAD_ROW' ? h.rawPrice : `"${h.rawPrice}"`}</bdi>
           </li>
         ))}

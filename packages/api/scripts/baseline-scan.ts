@@ -209,7 +209,7 @@ export function parseContractCsv(text: string, fileLabel = 'contract.csv'): Cont
   );
   return rows.map(({ cells, line }, i) => {
     if (cut[i]) {
-      throw new Error(`${fileLabel} row ${line}: "${cut[i]}" may be cut by a comma without quotes; put the price in quotes or take the comma out`);
+      throw new Error(`${fileLabel} row ${line}: "${cut[i]}" may be cut by an extra comma; write the price with two decimals and no comma, e.g. 3261.50`);
     }
     const cell = (header: string) => cells[fields.indexOf(header)];
     const unitPrice = parseNumber(cell(HEADERS.price));

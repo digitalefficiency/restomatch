@@ -365,6 +365,23 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
     });
   });
 
+  // The advice on the screen (`heldCut`). In the last three nothing was cut: quotes don't free such a line, and
+  // "take the comma out" would turn "45,24" (a unit of 24) into ₪4,524.
+  it.each([
+    [UNIT_THEN_PRICE, '1001,אנטריקוט,קג,3,261.50', '1001,אנטריקוט,קג,3261.50', 3261.5],
+    [UNIT_THEN_PRICE, '1001,אנטריקוט,קג,45,90', '1001,אנטריקוט,קג,45.90', 45.9],
+    [UNIT_THEN_PRICE, '1001,אנטריקוט,קג,61.50,', '1001,אנטריקוט,קג,61.50', 61.5],
+    [UNIT_THEN_PRICE, '1001,גבינה, פרוסה,קג,39.90', '1001,גבינה פרוסה,קג,39.90', 39.9],
+    [PRICE_THEN_UNIT, '1001,קולה,45,24', '1001,קולה,45.00,24', 45],
+    ['מק"ט,תיאור,מחיר,הערות', '1001,מים,18,2', '1001,מים,18.00,2', 18],
+    ['מק"ט,תיאור,מחיר,קוד מחלקה', '1001,חסה,5,000', '1001,חסה,5.00,000', 5],
+  ])('a held line is read once its price has agorot and no comma: %s ⏎ %s → %s', async (head, held, fixed, price) => {
+    const [before, after] =
+      head === UNIT_THEN_PRICE ? ['1000,עגבניות,קג,8.50', '1002,חסה,יח,6.90'] : ['1000,עגבניות,8.50,', '1002,חסה,6.90,'];
+    expect((await read(head, before, held, after)).held).toHaveLength(1);
+    expect(await read(head, before, fixed, after)).toEqual({ prices: [8.5, price, 6.9], held: [] });
+  });
+
   it('in quotes the same price is read, not held', async () => {
     expect(await read(UNIT_THEN_PRICE, '1001,אנטריקוט טרי,קג,"3,261.50"')).toEqual({ prices: [3261.5], held: [] });
   });
