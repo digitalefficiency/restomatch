@@ -135,9 +135,9 @@ function Action({ action }: { action: StoryAction }) {
   );
 }
 
-/** How many lines are still to come, as far as the row tells. */
+/** How many lines are still to come, as far as the row tells: of a gap its kind and a calculation of two lines, of a possible duplicate its ₪ alone. */
 function linesToCome({ holding, lastDecision, consolidated, state }: RegisterRow, line: string | null): number {
-  if (holding) return 3 + (line ? 0 : 2) + (holding.openCount > 1 ? 1 : 0) + (lastDecision ? 2 : 0);
+  if (holding) return (state === 'held_duplicate' ? 1 : 3) + (line ? 0 : 2) + (holding.openCount > 1 ? 1 : 0) + (lastDecision ? 2 : 0);
   if (consolidated) return 3;
   return state === 'clean' && !lastDecision ? 1 : 2;
 }
@@ -206,7 +206,7 @@ function SummaryBody({ row, ctx, read, reading, older, onRefresh, focusTitle, in
         </dl>
       ) : null}
       <div className="mt-3 grid grid-cols-1 gap-1 empty:hidden">
-        {story.line ? <p className="text-body-sm font-medium text-fg">{story.line}</p> : null}
+        {story.line ? <p className="text-body-sm font-medium text-fg">{wholeBases(story.line, locale)}</p> : null}
         {story.about ? (
           <p className="text-sub text-fg-secondary">
             <span className="font-medium text-fg">{story.about.kind}</span>

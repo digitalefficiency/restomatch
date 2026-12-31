@@ -137,6 +137,11 @@ describe('the date columns', () => {
   it('leave the pay-by cell empty when payBy is not known, whatever dueDate says', () => {
     expect(written('due', makeRow({ dueDate: new Date('2026-11-30T10:00:00Z'), payBy: null }))).toBe('');
   });
+
+  it('and for a copy that is held, as on the screen: nobody is to pay it', () => {
+    const held = makeRow({ state: 'held_duplicate', tab: 'held', place: 'dup', payBy: { date: '2026-12-15', source: 'agreed' } });
+    expect(written('due', held)).toBe('');
+  });
 });
 
 describe('the columns of words', () => {

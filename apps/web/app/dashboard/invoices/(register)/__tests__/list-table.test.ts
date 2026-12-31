@@ -682,6 +682,14 @@ describe('the foot', () => {
     // And a row: part of its gap was decided, so the decision says its own ₪.
     const partly = credited(7_200, { lastDecision: makeDecision({ amountAgorot: 4_000 }) });
     expect(textIn(cellOf(partly, 'who'))).toContain('לפני\u00a0מע״מ');
+    // Or all the gaps of its invoice sent it to a role, and the reason says between which sums they are.
+    const reason = { ruleId: 'cumulative-medium', kind: 'medium', blockPricePercent: null, bandAgorot: { min: 5_000, max: 30_000 } } as const;
+    expect(textIn(cellOf(makeOpenRow({ reason }), 'who'))).toMatch(/50.*300.*לפני\u00a0מע״מ\.$/);
+  });
+
+  it('has each sum on one line with its basis where the table is wide: the foot stands over the rows, and takes no more of them than it must', () => {
+    const second = tagged(footOf([priced, vat]), 'span').filter((el) => classesOf(el).includes('whitespace-normal'));
+    expect(second.map((el) => classesOf(el).includes('lg:[@container(min-width:65.625rem)]:whitespace-nowrap'))).toEqual([true]);
   });
 
   it('has no figure when no total is known and no row has a gap', () => {

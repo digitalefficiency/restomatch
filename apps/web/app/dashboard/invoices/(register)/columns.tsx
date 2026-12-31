@@ -5,6 +5,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 import type { StatusTone } from '@/lib/components/feedback';
 import type { ColumnDef } from '@/lib/components/table';
 import { ddmmyyyy as dayText, stateKey } from '@/lib/invoices/state';
+import { dueOf } from './due';
 import { gapParts, knownTotal } from './gaps';
 import type { RegisterRow, RowContext } from './model';
 import { whoText } from './row-words';
@@ -88,7 +89,7 @@ export function registerColumns(ctx: RowContext): ColumnDef<RegisterRow>[] {
     date: { value: (r) => dayText(r.invoiceDate, locale, timeZone) },
     // Agorot, and no text of its own: the shared export writes a word for a total that is not known.
     total: { kind: 'money', value: knownTotal },
-    due: { value: (r) => (r.payBy ? r.payBy.date.split('-').reverse().join('.') : '') },
+    due: { value: (r) => dueOf(r, ctx)?.date ?? '' },
     status: { value: (r) => t(stateKey(r.state)) },
     who: { hideable: false, value: (r) => whoText(r, ctx) },
     gap: {
