@@ -701,7 +701,17 @@
         }
       ],
       "dependsOn": [],
-      "dependsOnOutside": []
+      "dependsOnOutside": [],
+      "joins": [
+        "claude/unslop-01-site",
+        "claude/unslop-02-demo",
+        "claude/unslop-03-mail-automations",
+        "claude/unslop-04-leaks-report",
+        "claude/unslop-05-orders",
+        "claude/unslop-06-suppliers-catalog",
+        "claude/unslop-07-shared-finish",
+        "claude/unslop-08-receiving-ask"
+      ]
     },
     {
       "id": "UNSLOP-10",

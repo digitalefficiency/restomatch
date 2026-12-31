@@ -52,6 +52,12 @@ The owner then asked for the next sessions at once and at max effort, on 31.12.2
 So `UNSLOP-06`, `07`, `08` and `10` were opened that day, at max effort. `UNSLOP-09` still opens last, at the same
 effort, because it corrects what the others leave. Max effort means more care in one session, not more agents.
 
+**One pull request to merge.** `UNSLOP-09` merges the branches of `UNSLOP-01` to `UNSLOP-08` into its own and builds
+its items on top, so its pull request carries nine packages and gets one full run of the checks. The other pull requests
+stay open as drafts, for reading; when the joint one is merged, GitHub marks them as merged too. `UNSLOP-10` stays on
+its own, because counsel has to approve it first. `UNSLOP-06` brings #405 and #406 with it, so the two tests that are
+red on `main` are fixed in the joint pull request.
+
 **After the invoices area is on `main`** (pull requests 397, 401, 399, 403 and the two still being built):
 - the new videos of item 2 and the four product pictures of item 5, which show those screens;
 - the demo's approvals page of item 1, which reuses the words of the card "מי מחליט על מה" (#399);
@@ -224,7 +230,13 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 
 ## UNSLOP-09 · Dates, amounts and words
 
-- Opens last, after the other branches are pushed, so that it finds what they left.
+- Opens last, after the other nine branches are pushed. Start from `main`, then merge `claude/unslop-01-site` to
+  `claude/unslop-08-receiving-ask` into your branch, one after the other, with merge commits. Do not merge
+  `claude/unslop-10-legal`. If a merge conflicts, keep what both sides meant, and ask the lead when that is not clear.
+- Your own commits touch only your files and your seams.
+- Your pull request is the one the owner merges. Its text lists the packages it carries, one line and a link each.
+  Before you open it: the type check, lint, all unit tests with a test database, and `apps/web/e2e/UNSLOP-*.spec.ts` of
+  every package, in parts.
 - The texts that still address one person, under `apps/web/lib/i18n/messages/` on `main@25424f0a` (the owner of
   each file changes its own): `ask/he.ts` 82, 83, 84, 92, 93; `dockPrice/he.ts` 3; `settings/he.ts` 136, 141, 143;
   `chain/he.ts` 9, 202, 204; `accounting/he.ts` 65; `inventory/he.ts` 46; `nav/shell.ts` 38; `nav/he.ts` 157 (154
