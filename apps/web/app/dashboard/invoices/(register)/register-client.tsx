@@ -44,6 +44,12 @@ function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
+/** At once: `html` scrolls smoothly (globals.css), and a held arrow or a quick Enter would leave the focus out of sight. */
+function focusInSight(el: HTMLElement | null | undefined) {
+  el?.focus({ preventScroll: true });
+  el?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+}
+
 /** While the page is being printed. Drawn at once: the browser takes the page right after `beforeprint`. */
 function usePrinting(): boolean {
   const [printing, setPrinting] = useState(false);
@@ -238,10 +244,7 @@ export function RegisterClient({
   );
   const focusRow = useCallback(
     (id: string | null) => {
-      const el = (id ? rowEl(id) : null) ?? rootRef.current?.querySelector<HTMLElement>('tr[data-row-id][tabindex="0"]');
-      el?.focus({ preventScroll: true });
-      // At once: `html` scrolls smoothly (globals.css), and a held arrow would leave the focus out of sight.
-      el?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      focusInSight((id ? rowEl(id) : null) ?? rootRef.current?.querySelector<HTMLElement>('tr[data-row-id][tabindex="0"]'));
     },
     [rowEl],
   );
@@ -351,7 +354,7 @@ export function RegisterClient({
     lastFocus.current = null;
     const same = last.key ? rootRef.current?.querySelector<HTMLElement>(`[data-fk="${last.key}"]`) : null;
     const next = same ?? (openId ? summaryRef.current : activeId ? rowEl(activeId) : null);
-    (next ?? rootRef.current?.querySelector<HTMLElement>('h1'))?.focus();
+    focusInSight(next ?? rootRef.current?.querySelector<HTMLElement>('h1'));
   });
 
   /** Every form of the screen has this root. */
