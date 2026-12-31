@@ -5,7 +5,7 @@ import type { Locale } from '@/lib/i18n/config';
 import type { Holding, InvoiceDetail, QueueRow } from '@/lib/invoices/types';
 import type { RegisterRow, RowContext } from '../model';
 import { SummaryPane, SummarySheet, type SummaryProps } from '../summary';
-import { makeDetail, makeFinding, makeGap, makeLine, makePriceGap, makeVatGap, NEVER_PRINTED } from './make-gap';
+import { makeDetail, makeDuplicateGap, makeFinding, makeGap, makeLine, makePriceGap, makeVatGap, NEVER_PRINTED } from './make-gap';
 import { agorot, context, daysAgo, makeDecision, makeOpenRow, makeRow } from './make-row';
 
 /** What the summary's two reads answer, and what they were asked. */
@@ -111,11 +111,20 @@ const decidedRow = (decision: typeof credit) => makeRow({ state: 'claim_open', g
 const waiting = makeDetail({ payment: { status: 'held', reasons: ['pending_link'], onlyOpenGap: false } });
 const waitingRow = (over: Partial<RegisterRow> = {}) => makeRow({ state: 'awaiting_link', tab: 'awaiting', place: 'wait', ...over });
 
+/** The reason that names sums: "כי הפערים בחשבונית בין 50 ₪ ל־300 ₪ לפני מע״מ". */
+const BETWEEN = { ruleId: 'cumulative-medium', kind: 'medium', blockPricePercent: null, bandAgorot: { min: 5_000, max: 30_000 } } as const;
+
 /** Each kind of story: an open gap, what was decided, what the invoice waits for, nothing open. */
 const STORIES: Record<string, Case> = {
   'an open gap': { row: openRow() },
   'a gap of a price': { row: makeOpenRow(), queue: [makePriceGap()] },
   'a gap of the VAT': { row: makeOpenRow({ openAgorot: agorot({ vat: 1_700 }) }), queue: [makeVatGap()] },
+  'a gap sent by the sum of all the gaps': { row: makeOpenRow({ reason: BETWEEN }), queue: [makeGap({ reason: BETWEEN })] },
+  'a possible duplicate': {
+    row: openRow({ role: 'bookkeeper', reason: makeDuplicateGap().reason, openAgorot: agorot({ incl: 118_000 }) }, { state: 'held_duplicate', tab: 'held', gapAgorot: 118_000 }),
+    queue: [makeDuplicateGap({ waitingOn: 'bookkeeper' })],
+    ctx: { viewer: 'bookkeeper' },
+  },
   "another role's gap": { row: makeOpenRow({ mine: false, decideGapId: null }), ctx: { viewer: 'manager' } },
   'two open gaps': { row: openRow({ openCount: 2, openAgorot: agorot({ excl: 15_000 }) }) },
   'an open gap beside a decided one': {
@@ -276,6 +285,7 @@ describe('while the rest is read', () => {
 
   it.each([
     'an open gap',
+    'a possible duplicate',
     'two open gaps',
     'an open gap beside a decided one',
     'a consolidated invoice that waits',

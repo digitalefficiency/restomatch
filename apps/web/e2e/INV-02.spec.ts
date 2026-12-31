@@ -1137,7 +1137,8 @@ test('a row opens its summary beside the list: the calculation, the desk on this
 
   // No decision control on the screen, and none was sent.
   expect(DECISIONS).toContain('שלמו כפי שחויב');
-  for (const name of DECISIONS) await expect(page.locator('main').getByRole('button', { name })).toHaveCount(0);
+  // From the start of a button's name: a card may say 'אחת מהן בבקשת זיכוי' in the middle of its own.
+  for (const name of DECISIONS) await expect(page.locator('main').getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0);
   await summary(page).getByRole('button', { name: 'סגירת התקציר' }).click();
   await expect(summary(page)).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]sel=/);

@@ -281,7 +281,7 @@ function Who({ words, open, locale }: { words: WhoWords | null; open: boolean; l
           <span className={T.whoLine(words.mine)}>
             <b className={T.whoName(words.mine)}>{words.who}</b> <span className={T.whoWait}>· {words.wait}</span>
           </span>
-          {words.reason ? <span className={T.whoReason(open)}>{asSentence(words.reason)}</span> : null}
+          {words.reason ? <span className={T.whoReason(open)}>{wholeBases(asSentence(words.reason), locale)}</span> : null}
           {words.waiting ? <span className={T.whoReason(open)}>{words.waiting}</span> : null}
         </>
       );
