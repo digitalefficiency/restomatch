@@ -252,9 +252,8 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   `packages/api/src/notifications/send/digest.ts` 74, `packages/api/src/agent/copy/he.ts` 18 and 28. Line 22 of the
   first file, "מה מחכה לך לפני מחר", follows the owner's answer about the title "מה מחכה לך היום". The texts in
   `notifications/send/waTemplates.ts` stay: that wording is what Meta approves.
-- `automations/he.ts` 89, 94 and 95 still say "למקבל הסחורה": write "לקבלת הסחורה". When every branch is in,
-  search all the messages once more for the retired words of item 22. `settings/he.ts:273` keeps "OCR": it is a list of
-  search words, not a text.
+- `automations/he.ts` 89, 94 and 95 still say "למקבל הסחורה": write "לקבלת הסחורה". The same in `receiverLangs/he.ts:11`
+  ("שפות למקבלי סחורה") and in `orders/he.ts` 366, where "שף" is a role.
 - **Item 21:** the false "חסר" comes from `numberState` (`packages/api/src/routers/vat.ts:101`), which only asks
   whether a number is stored, not whether one is needed. That router, its test and `apps/web/lib/vat/**` are yours;
   the VAT calculation in `packages/api/src/vat/**` does not change.
@@ -263,26 +262,53 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - **The last sweep of item 22.** The other sessions are finished when you open, and waking one costs three hours of
   checks. So for item 22 only, you may also change single lines in the files of UNSLOP-01 to UNSLOP-08 and in files
   nobody owns: a date that does not go through `formatDay`, a retired word, an old role name, a text that addresses
-  one person, "הכל", and the test line or the picture that pins one of these. No layout, no file under `nobody`, no
-  immutable file. The boundary script will call these files outside the boundary: list each one in your pull request.
-  Known on 31.12.2026, with everything pushed so far merged together (search again after your own merge):
-  - Dates: `formatDate` without options writes 2.12.2026 in 14 files: let it write like `formatDay` (02.12.2026), and
-    `formatDateTime` like "02.12.2026 · 10:00". `lib/components/views/labels.ts:15` and `reports/monthly/page.tsx:75`
-    ask for the short form themselves, and `e2e/UNSLOP-04.spec.ts` pins "1.1.2020 – 31.1.2020". `dateStyle` is left in
-    `inventory/inventory-ui.ts:10`, `receiving/[poId]/dock-slip.tsx:112`, `app/s/[token]/page.tsx:99` and
-    `app/s/c/[token]/page.tsx` 62 and 75. A comparison such as "מול 1–30 בנוב׳" stays as it is on the owner home.
-  - Words: `inventory/he.ts` 17, 133 and 172; `consolidated/he.ts` 2, 6, 7, 12, 19, 23, 31, 32 and 41;
-    `recovery/he.ts` 22, 53, 57, 215 and 225; `supplierConfirm/he.ts` 28; `marketing/he.ts` 111. "הפרשי מע״מ" becomes
-    "פערי מע״מ", as the new approvals screen already says: `overview/he.ts:138`, and the two mails in
-    `apps/worker/src/jobs/endOfDayReport.ts:137` and `matchInvoice.ts:581` (your seams).
-  - One person: `packages/api/src/agent/tools/owner.ts` 196 and 198, `packages/api/src/agent/copy/he.ts` 16,
-    `recovery/he.ts` 309 and `receiving/he.ts` 15.
+  one person, "הכל", a count that can say "1 חשבוניות", and the test line or the picture that pins one of these. No
+  layout, no file under `nobody`, no immutable file. The boundary script will call these files outside the boundary:
+  list each one in your pull request.
+- **Find them with the script**, after your own merge: `python3 -I ../unslop-handoff/docs/ux/unslop/sweep.py .`, or one
+  part of it: `words`, `person`, `one`, `dates`. With everything pushed by 16:00 on 31.12.2026 merged together it found
+  54, 41, 158 and 44 lines. A hit is a place to look. What was decided about them:
+  - **Dates.** `formatDate` without options writes 2.12.2026: let it write like `formatDay` (02.12.2026), and
+    `formatDateTime` like "02.12.2026 · 10:00". That settles most of the list. The rest ask for a short form themselves:
+    `lib/components/views/labels.ts:15`, `reports/monthly/page.tsx:75`, `inventory/inventory-ui.ts:10`, the supplier's
+    pages `app/s/[token]/page.tsx:99` and `app/s/c/[token]/page.tsx` 62 and 75, and the date of the daily summary mail
+    (`apps/worker/src/lib/notifyHelpers.ts:50`). `e2e/UNSLOP-04.spec.ts` pins "1.1.2020 – 31.1.2020". The delivery day in the
+    order steps (`orders/new/wizard.tsx` 882 and 883) is a delivery, so as a line of text it reads "ה׳ 31.12.2026"; the
+    small day buttons may keep the short form. The consolidated panel is yours and still writes "12 בדצמ׳". A comparison
+    such as "מול 1–30 בנוב׳" stays on the owner home, and a month alone stays too.
+  - **Words.** `consolidated/he.ts` (nine lines), `recovery/he.ts`, `inventory/he.ts`, `supplierConfirm/he.ts:28`,
+    `marketing/he.ts:111` and `:251`. The inbox buttons `ingest/he.ts` 12 and 34 become "שלחו {count} לקריאה" and "אשרו
+    ושלחו לקריאה", the words of the message that follows them. UNSLOP-05 left them because `e2e/W2-02.spec.ts:273` pins
+    "פענחו": change that line with them. "הפרשי מע״מ" becomes "פערי מע״מ" in the two mails (`endOfDayReport.ts:137`, `matchInvoice.ts:581`, your
+    seams). The column "אמינות OCR" of the invoices CSV (`packages/api/src/routers/exports.ts:80`) becomes "אמינות
+    הקריאה". The mail to the system's operator (`worker-heartbeat`) and "חציון" in the `admin` screens are not in the
+    report: leave them.
+  - **One person.** Beside the list above: `recovery/he.ts` 20 and 309, `dockPrice/he.ts:7`, `inventory/he.ts:44`,
+    `ingest/he.ts` 66 and 67 ("אני מאשר: …" on a tick box becomes "אישור: …"), `leaks/he.ts:205` ("הדפס / שמור כ-PDF"
+    becomes "הדפסה או PDF", as the recovery sheet says), `agent/tools/owner.ts` 196 and 198, `agent/copy/he.ts` 14 and
+    16, and in the demo "בדוק מול הסכם" in two files that must stay equal (`showcase/_lib/mockText.ts:17` and
+    `showcase/dashboard/suppliers/[supplierId]/_mock.ts:618`).
+  - **One of a thing.** The month close still says "1 פריטים", the report's own example: `accounting/he.ts:61` and
+    `en.ts:60`, shown by `close/page.tsx:171`. UNSLOP-06, 07 and 08 wrote "חשבונית אחת" for every count in their files.
+    Do the same in yours (`inventory`, `recovery`, `vat`, `nav`, `scans`, `dockPrice`, two lines in `auth`), and in
+    `leaks`, `orders`, `ingest`, `supplierConfirm`, `leakCheck` and `showcase`. Hebrew and English together. A plural
+    reads a count that its caller already formatted (`translate.ts`, UNSLOP-08), so the callers do not change. A limit
+    that is never one ("לפחות {min} תווים", "עד {n} סניפים") stays. `approvals`, `invoices` and `payRun` belong to the
+    invoice area, and it also changes `catalog`, `contracts` and `settings`: leave those three as they are.
+  - **What stays:** the titles "מה מחכה לך היום" and "מחכה לך" (also in `nav/he.ts` and `palette/copy.ts`) until the owner
+    answers, the consent line of `marketing/he.ts:52`, the words that people type to the WhatsApp assistant, "OCR" in the
+    search words of `settings/he.ts:273`, and "החציון" where a text explains what the usual price is.
   - Left from UNSLOP-01, which pushes no more: `marketing/he.ts:150` "דוחות מתקדמים ודירוג ספקים" and `marketing/en.ts:148`
     "Advanced reports and supplier scorecards" (the report's words after its correction of 31.12: the paid part is the
     scorecard, not the page). In `landing/he.ts` the receiver is no longer one man: line 169 "בקבלת הסחורה מצלמים אותה
     בטלפון. זהו."; the first sentence of line 200 "בקבלת הסחורה בודקים מה הגיע ומצלמים את החשבונית."; line 228 "מי
     שמקבלים אצלנו סחורה לא קוראים עברית. זה יעבוד?". The WhatsApp line of the same price list (`marketing/he.ts:149`,
     `en.ts:147`) waits for the owner: the lead writes to you if it changes, and without that it stays.
+- **Left from UNSLOP-05** (item 24): in the inbox, the tabs "ממתין לבדיקה" and "שגיאות" still show the text of a
+  restaurant that received nothing yet (`inbox/inbox-client.tsx:246`). Give each its own short line, as the orders list
+  does: "אין מסמכים שממתינים לבדיקה", "אין שגיאות". #413, of the invoice area, changes the same screen: name the
+  overlap. `apps/web/scripts/e2e-ingest-pwa.ts:138`, a script that people run by
+  hand, still looks for the inbox under its old name.
 - **What is left of items 15 and 17**, also single lines: the amber percentage in `leaks/report/page.tsx:470`, the tile
   around the icon in `(marketing)/_components/LeadForm.tsx:100`, and in your own files `inventory/control-room.tsx` 63
   and 321, `inventory/count/count-screen.tsx:907`, `inventory/inventory-home.tsx:67` and the side line in
@@ -291,7 +317,11 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   `globals.css` (`showcase/approvals/page.tsx` still names it, and belongs to the second step of UNSLOP-02).
 - **Role names, after #408:** "נכנסתם כ־{role} ב־{branch}." (`common/he.ts:102`) reads badly with the name of an
   area. Write "התפקיד שלכם ב־{branch}: {role}." Old names are still written out in `recovery/he.ts` 190 and 246 and
-  in `admin/he.ts` 235.
+  in `admin/he.ts` 235 and 236.
+- **Your pull request's text:** do not wrap a link to a picture in backticks. In #408, #409, #410 and #414 that broke the
+  links, and the pictures are the only thing the owner can open, because there is no preview.
+- **Browser tests:** one dev server grows to about 6 GB over 60 tests. Two long runs side by side ended with the machine
+  killing one server in the middle, and seven tests failed for that reason alone. Run long parts one after the other.
 
 ## UNSLOP-10 · The cookie window and the legal pages
 
@@ -330,3 +360,15 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   count it: the tab counts drafts, late orders and orders the supplier changed (`packages/api/src/orders/views.ts`).
 - The English privacy page says "Digital Efficiency Ltd.." with two full stops (clause 1.1). The legal wording does not
   change here, so it goes to counsel with the list of `docs/legal/SITE-PAGES-REVIEW.he.md`.
+- An order that the supplier changed leaves "דורש טיפול" only when the goods arrive or the order is cancelled. A question
+  for the owner: is that right, or is a "טופל" mark wanted? (#414)
+- When the supplier's answers are switched off after an answer came in, the order still counts under "דורש טיפול", but
+  its page can no longer show the answer (#414).
+- `supplierConfirm.responses` (`packages/api/src/routers/supplierConfirm.ts:29`) gives every member of the restaurant,
+  the receiver role included, the agreed price and the price that the supplier proposes. The product hides prices from
+  that role everywhere else. No screen shows it, it stays inside one restaurant, and it is older than this work.
+- The demo walk-through (`apps/web/e2e/run-demo-path.sh`, not in CI) stops on `main` at "approvals match the hero": the
+  home rounds to 448 ₪ and the approvals carry 447.96 ₪.
+- In a dev server React sometimes warns that the two closed "install the app" sheets (`apps/web/lib/pwa/AppPwa.tsx`) got
+  another generated id on the server. `UNSLOP-07.spec.ts` lets only that one through.
+- `routers/receiving.ts:2261` says "חשבונית ריכוז" in an error text; the rest of the product says "חשבונית מרכזת".
