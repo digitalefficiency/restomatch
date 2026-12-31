@@ -1,252 +1,512 @@
 'use client';
 
-import { useMemo } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, ClipboardList, FileWarning } from 'lucide-react';
-import type { Locale } from '@/lib/i18n/config';
-import { formatIls } from '@/lib/money';
-import { cn } from '@/lib/components/cn';
-import { Banner, StatusChip } from '@/lib/components/feedback';
-import { DataTable, ViewTabs, updateTableUrl, useTableUrlValue } from '@/lib/components/table';
-import { registerColumns, visibleTotals, ddmmyyyy, type RegisterCopy, type RegisterRow } from './columns';
+import { Banner, Button, useAnnounce } from '@/lib/components';
+import { downloadText, updateTableUrl, useTableUrlState, type Density } from '@/lib/components/table';
+import { useLocale, useT } from '@/lib/i18n/client';
+import { invoices } from '@/lib/i18n/messages/invoices';
+import { parseView, placeName, viewPlaces, type ViewParam } from '@/lib/invoices/places';
+import type { GapRole } from '@/lib/invoices/types';
+import { singleKeysEnabled, useIsNarrow, usePrefs } from '@/lib/prefs';
+import { COLUMN_IDS, columnsShown, registerColumns } from './columns';
+import { listCsv } from './export';
+import { countLine, supplierOptions, type SupplierOption } from './filter';
+import { listTotals } from './gaps';
+import { headlineAction, headlineOf } from './headline';
+import { invoiceHref } from './links';
+import { ListBar } from './list-bar';
+import { ListHead, ListLead } from './list-head';
+import { ListTable, Pager, ShowAll } from './list-table';
+import { PHONE_ROWS, listView, monthRows } from './list-view';
+import type { ListData, RegisterRow, RowContext, UnreadReason } from './model';
+import { ExtraView, type LinesView, type MoreLists } from './other-views';
+import { PlaceCards } from './place-cards';
+import { cardPressed, placeCards, type CardId } from './places-view';
+import { rowActionOf } from './row-keys';
+import { SummaryPane, SummarySheet } from './summary';
 
-type Tab = 'review' | 'lines' | 'awaiting' | 'matched' | 'held' | 'paid' | 'noAllocation' | 'intake';
-const TABS: Tab[] = ['review', 'lines', 'awaiting', 'matched', 'held', 'paid', 'noAllocation', 'intake'];
+const NO_ROWS: readonly RegisterRow[] = [];
+/** A pause in the typing, or in the arrows on the closed supplier filter, before the count is read out. */
+const TYPING_PAUSE_MS = 600;
+/** A held arrow carries the summary along: what it passes is not read from the server (the desk's `DETAIL_SETTLE_MS`). */
+const READ_SETTLE_MS = 120;
 
-/** ?view=lines — invoices.needsLines, translated on the server (no ₪). */
-export interface LinesView {
-  count: number;
-  rows: { id: string; supplier: string; meta: string; held: boolean; reason: string | null; chips: string[]; open: string }[];
-  empty: string;
-  emptyBody: string;
-  caption: string;
+/** The value once it has held still for `ms` (the first value at once). */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (value === settled) return;
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, settled, ms]);
+  return settled;
 }
 
-export interface RegisterPageCopy extends RegisterCopy {
-  caption: string;
-  tabs: Record<Tab, string>;
-  open: string;
-  intakeHint: string;
-  intakeCta: string;
-  prevMonth: string;
-  nextMonth: string;
-  prevMonthShown: string;
-  currentMonth: string;
-  error: string;
-  retry: string;
-  peekTotal: string;
-  peekGap: string;
-}
+/**
+ * Under the sheet the page is longer by its height, so that the last rows can stand above it too. An element and not
+ * a padding: with reduced motion (globals.css) a changed padding is measured only a frame later.
+ */
+const SHEET_ROOM = <div aria-hidden="true" className="h-[72dvh]" />;
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info';
-const BTN = cn(
-  'inline-flex h-10 items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-sm font-semibold text-ink hover:bg-surface-2',
-  FOCUS,
-);
+/** By the server's clock: when each render of the month was first on screen (`useFreshOnReturn`). */
+const firstShown = new Map<number, number>();
 
-export function inTab(r: RegisterRow, tab: Tab): boolean {
-  if (tab === 'noAllocation') return !r.hasAllocation && r.state !== 'in_ocr' && r.state !== 'included';
-  if (tab === 'intake' || tab === 'lines') return false;
-  return r.tab === tab;
-}
-
-export function RegisterClient({
-  rows,
-  counts,
-  lines = null,
-  intake = false,
-  monthOffset,
-  fellBack = false,
-  locale,
-  copy: t,
-}: {
-  rows: RegisterRow[] | null;
-  counts: Record<Exclude<Tab, 'lines'>, number> | null;
-  /** invoices.needsLines for ?view=lines; null when that read failed. */
-  lines?: LinesView | null;
-  /** An intake channel (ingestWhatsapp / ingestEmail) is on: only then the 'נכנסות' tab and its inbox CTA. */
-  intake?: boolean;
-  monthOffset: number;
-  /** The first days of a month opened the previous month because this one is still empty. */
-  fellBack?: boolean;
-  locale: Locale;
-  copy: RegisterPageCopy;
-}) {
+/**
+ * Back and Forward bring the page from the router's cache, as it was before a gap was decided on
+ * the desk: a render that was on screen before is read again.
+ */
+function useFreshOnReturn(nowMs: number) {
   const router = useRouter();
-  const viewParam = useTableUrlValue('view');
-  const tabsShown = intake ? TABS : TABS.filter((v) => v !== 'intake');
-  // ?view=intake with intake off falls back to the default tab — never a dead end.
-  const view: Tab = (tabsShown as string[]).includes(viewParam ?? '') ? (viewParam as Tab) : 'review';
-  const columns = useMemo(() => registerColumns(t, locale), [t, locale]);
-  const visible = useMemo(() => (rows ?? []).filter((r) => inTab(r, view)), [rows, view]);
-  const totals = visibleTotals(visible);
-  const href = (r: RegisterRow) =>
-    `/dashboard/invoices/${r.id}?from=register${view ? `&view=${view}` : ''}${monthOffset ? `&month=${monthOffset}` : ''}`;
-  const monthHref = (o: number) => `/dashboard/invoices?month=${o}`;
-  const Prev = locale === 'he' ? ChevronRight : ChevronLeft;
-  const Next = locale === 'he' ? ChevronLeft : ChevronRight;
+  useEffect(() => {
+    const first = firstShown.get(nowMs);
+    if (first == null) firstShown.set(nowMs, performance.now());
+    else if (performance.now() - first > 1_000) router.refresh();
+  }, [nowMs, router]);
+}
 
-  const monthNav = (
-    <nav aria-label={t.caption} className="flex flex-wrap items-center gap-2">
-      {fellBack ? (
-        <span className="inline-flex min-h-10 items-center gap-1 rounded-full border border-line bg-surface-2 px-3 text-sm text-ink" data-testid="register-prev-month-shown">
-          {t.prevMonthShown}
-          <span aria-hidden="true">·</span>
-          <Link href={monthHref(0)} className={cn('font-semibold text-primary underline underline-offset-4', FOCUS)}>
-            {t.currentMonth}
-          </Link>
-        </span>
-      ) : null}
-      <Link href={monthHref(monthOffset - 1)} className={BTN} data-testid="register-prev-month">
-        <Prev className="h-4 w-4" aria-hidden="true" />
-        {t.prevMonth}
-      </Link>
-      {monthOffset < 0 ? (
-        <Link href={monthHref(monthOffset + 1)} className={BTN}>
-          {t.nextMonth}
-          <Next className="h-4 w-4" aria-hidden="true" />
-        </Link>
-      ) : null}
-    </nav>
+export interface RegisterClientProps {
+  /** Null when the month could not be read. */
+  list: ListData | null;
+  /** The invoices to complete, of every month; null when they could not be read. */
+  lines: LinesView | null;
+  /** By invoice id: why it still waits for a person's reading. */
+  unread: Readonly<Record<string, UnreadReason>>;
+  /** How many documents came in and wait ("נכנסות"); null with no intake channel on. */
+  intake: MoreLists['intake'];
+  viewer: GapRole;
+  monthOffset: number;
+  monthLabel: string;
+  /** The first days of a month opened the previous one, because this month is still empty. */
+  fellBack: boolean;
+  timeZone: string;
+  /** The server's clock at this render: "10 ימים" reads the same in both. */
+  nowMs: number;
+}
+
+/**
+ * INV-02 · the invoices list. The address holds the place (`view`), the open summary (`sel`), the
+ * page, the columns and the density; the search and the supplier live here. Nothing is written to
+ * the address on load. One tab stop in the rows; the focus never falls to the page.
+ */
+export function RegisterClient({
+  list,
+  lines,
+  unread,
+  intake,
+  viewer,
+  monthOffset,
+  monthLabel,
+  fellBack,
+  timeZone,
+  nowMs,
+}: RegisterClientProps) {
+  const t = useT(invoices);
+  const locale = useLocale();
+  const router = useRouter();
+  const announce = useAnnounce();
+  const prefs = usePrefs();
+  const narrow = useIsNarrow();
+  const [url] = useTableUrlState();
+  const [monthPending, startMonth] = useTransition();
+  useFreshOnReturn(nowMs);
+  const [query, setQuery] = useState('');
+  const [supplier, setSupplier] = useState<SupplierOption | null>(null);
+  const [allOnPhone, setAllOnPhone] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const moreRef = useRef<HTMLButtonElement | null>(null);
+  const summaryRef = useRef<HTMLHeadingElement | null>(null);
+
+  const parsed = parseView(url.view);
+  const view: ViewParam | null = parsed === 'intake' && !intake ? null : parsed;
+  const extra = view === 'lines' || view === 'intake' ? view : null;
+  const more: MoreLists = { lines: lines ? lines.count : null, intake };
+
+  const ctx = useMemo<RowContext>(
+    () => ({ viewer, now: new Date(nowMs), timeZone, locale, unread }),
+    [viewer, nowMs, timeZone, locale, unread],
+  );
+  const month = useMemo(() => (list ? monthRows(list.rows, viewer) : NO_ROWS), [list, viewer]);
+  const {
+    shown,
+    whole,
+    open,
+    window: page,
+  } = useMemo(
+    () => listView({ month, view, filter: { query, supplier: supplier?.id ?? null }, sel: url.sel, page: url.page }),
+    [month, view, query, supplier, url.sel, url.page],
+  );
+  const totals = useMemo(() => listTotals(shown), [shown]);
+
+  // A phone draws the first eight rows, and all of them once asked (or when the open one is further down).
+  const openIndex = open ? shown.indexOf(open) : -1;
+  const phoneAll = allOnPhone || openIndex >= PHONE_ROWS;
+  const rows = narrow ? (phoneAll ? shown : shown.slice(0, PHONE_ROWS)) : shown.slice(page.start, page.end);
+  const firstIndex = narrow ? 0 : page.start;
+  // The one tab stop: the open row, else the last one visited, else the first.
+  const tabStop = open?.id ?? (rows.some((r) => r.id === activeId) ? activeId : (rows[0]?.id ?? null));
+
+  const density: Density = url.density ?? prefs.tableDensity;
+  const columns = columnsShown(url.cols);
+  const count = {
+    desk: countLine({ shown: shown.length, total: month.length, whole }, locale),
+    phone: countLine({ shown: shown.length, total: month.length, whole, phoneRows: phoneAll ? null : PHONE_ROWS }, locale),
+  };
+
+  /* ── Focus, after the change is on screen ─────────────────────────────────────────────────── */
+
+  const focusNext = useRef<(() => void) | null>(null);
+  const [, settle] = useReducer((n: number) => n + 1, 0);
+  /** Runs once the next render is on screen, also when nothing else changed. */
+  const afterRender = useCallback((run: () => void) => {
+    focusNext.current = run;
+    settle();
+  }, []);
+  // An effect of a parent runs after its children's: a sheet has opened by now.
+  useEffect(() => {
+    const run = focusNext.current;
+    focusNext.current = null;
+    run?.();
+  });
+
+  const rowEl = useCallback(
+    (id: string) => rootRef.current?.querySelector<HTMLElement>(`tr[data-row-id="${CSS.escape(id)}"]`) ?? null,
+    [],
+  );
+  const focusRow = useCallback(
+    (id: string | null) => {
+      const el = (id ? rowEl(id) : null) ?? rootRef.current?.querySelector<HTMLElement>('tr[data-row-id][tabindex="0"]');
+      el?.focus({ preventScroll: true });
+      // At once: `html` scrolls smoothly (globals.css), and a held arrow would leave the focus out of sight.
+      el?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    },
+    [rowEl],
   );
 
-  if (!rows || !counts) {
-    return (
-      <Banner
-        tone="danger"
-        title={t.error}
-        action={
-          <button type="button" className={BTN} onClick={() => router.refresh()}>
-            {t.retry}
-          </button>
-        }
-      />
-    );
+  // The row of an open summary stays in sight. Beside the pane, which takes room from the table, it
+  // stays where it was; over the sheet it goes to the top (`SHEET_ROOM` makes the page long enough).
+  const anchor = useRef<{ id: string; top: number } | null>(null);
+  const holdInPlace = (id: string | null) => {
+    const el = id ? rowEl(id) : null;
+    anchor.current = el && id ? { id, top: el.getBoundingClientRect().top } : null;
+  };
+  const openId = open?.id ?? null;
+  useLayoutEffect(() => {
+    const held = anchor.current;
+    anchor.current = null;
+    const el = rowEl(held?.id ?? openId ?? '');
+    if (!el) return;
+    if (!held) {
+      // Never `return` it: a scroll method returns a Promise in new browsers, and React would call that as a cleanup.
+      el.scrollIntoView({ block: narrow ? 'start' : 'nearest', behavior: 'instant' });
+      return;
+    }
+    const moved = el.getBoundingClientRect().top - held.top;
+    if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: 'instant' });
+  }, [openId, narrow, rowEl]);
+
+  /* ── The summary ──────────────────────────────────────────────────────────────────────────── */
+
+  const settledId = useSettled(openId, READ_SETTLE_MS);
+  const openSummary = (row: RegisterRow, into: boolean) => {
+    setActiveId(row.id);
+    if (!narrow && !open) holdInPlace(row.id);
+    updateTableUrl({ sel: row.id });
+    if (into) afterRender(() => summaryRef.current?.focus({ preventScroll: true }));
+  };
+  const closeSummary = () => {
+    const id = openId;
+    if (!id) return;
+    if (openIndex >= PHONE_ROWS) setAllOnPhone(true);
+    if (!narrow) holdInPlace(id);
+    setActiveId(id);
+    // The page on screen followed the open row: the address takes it over, or the row would leave with the summary.
+    updateTableUrl(!narrow && page.page !== url.page ? { sel: null, page: page.page } : { sel: null });
+    afterRender(() => focusRow(id));
+  };
+
+  const onRowClick = (row: RegisterRow, e: React.MouseEvent<HTMLElement>) => {
+    if (e.defaultPrevented) return;
+    const byPointer = e.detail > 0;
+    // The end of a text selection inside the row copies; it does not open. A press on the name always opens.
+    const selection = byPointer && !(e.target as Element).closest('button') ? window.getSelection() : null;
+    if (selection && !selection.isCollapsed && e.currentTarget.contains(selection.anchorNode)) return;
+    // A press on the name focused its button: the focus belongs to the row.
+    if (byPointer) e.currentTarget.focus({ preventScroll: true });
+    // A click with no pointer (a screen reader's "activate") reads on from the summary, like Enter.
+    openSummary(row, !byPointer);
+  };
+
+  /** The key that opened the summary, until it is let go: its repeats land on the summary's title. */
+  const heldKey = useRef<string | null>(null);
+
+  const onRowsKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+    const target = e.target instanceof Element ? e.target.closest('tr[data-row-id]') : null;
+    const at = shown.findIndex((r) => r.id === target?.getAttribute('data-row-id'));
+    const row = shown[at];
+    if (!row) return;
+    const action = rowActionOf(e, singleKeysEnabled());
+    if (!action || (action === 'close' && !open)) return;
+    e.preventDefault();
+    if (action === 'close') return closeSummary();
+    if (action === 'open') {
+      heldKey.current = e.code;
+      return openSummary(row, true);
+    }
+    if (action === 'openTab') {
+      window.open(invoiceHref(row, view, monthOffset), '_blank', 'noopener');
+      return;
+    }
+    // On a phone the rows end at the last one drawn; at a desk ↑ ↓ cross a page's edge.
+    const last = (narrow ? rows.length : shown.length) - 1;
+    const next = action === 'first' ? 0 : action === 'last' ? last : Math.min(last, Math.max(0, at + (action === 'next' ? 1 : -1)));
+    const to = shown[next];
+    if (!to || next === at) return;
+    setActiveId(to.id);
+    if (open) updateTableUrl({ sel: to.id });
+    else if (!narrow && (next < page.start || next >= page.end)) updateTableUrl({ page: Math.floor(next / (page.end - page.start || 1)) + 1 });
+    afterRender(() => focusRow(to.id));
+  };
+
+  /** Escape from anywhere on the screen (a card, the summary, plain text). A menu and the sheet have their own. */
+  const onRootKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.repeat && e.code === heldKey.current) return e.preventDefault();
+    if (!open || e.defaultPrevented || e.nativeEvent.isComposing || rowActionOf(e, false) !== 'close') return;
+    if ((e.target as Element).closest('dialog')) return;
+    e.preventDefault();
+    closeSummary();
+  };
+
+  // The control that had the focus may go away with the change it made (a month's link, a list's button, "נסו שוב").
+  // The focus then goes on to the same control where it is drawn now (`data-fk`), the summary, the row or the title.
+  const lastFocus = useRef<{ el: HTMLElement; key: string | null } | null>(null);
+  useEffect(() => {
+    const last = lastFocus.current;
+    if (!last || last.el.isConnected || document.activeElement !== document.body) return;
+    lastFocus.current = null;
+    const same = last.key ? rootRef.current?.querySelector<HTMLElement>(`[data-fk="${last.key}"]`) : null;
+    const next = same ?? (openId ? summaryRef.current : activeId ? rowEl(activeId) : null);
+    (next ?? rootRef.current?.querySelector<HTMLElement>('h1'))?.focus();
+  });
+
+  /** Every form of the screen has this root. */
+  const root = {
+    ref: rootRef,
+    'data-testid': 'invoice-register',
+    // A press on plain text focuses the screen and not the shell around it: Escape is still heard.
+    tabIndex: -1,
+    onKeyDown: onRootKeyDown,
+    onKeyUp: () => {
+      heldKey.current = null;
+    },
+    onFocus: (e: React.FocusEvent<HTMLElement>) => {
+      lastFocus.current = { el: e.target, key: e.target.dataset.fk ?? null };
+    },
+  };
+
+  /* ── What the list shows ──────────────────────────────────────────────────────────────────── */
+
+  const showView = (next: ViewParam | null) => {
+    setActiveId(null);
+    updateTableUrl({ view: next, page: 1, sel: null });
+  };
+  const pickCard = (id: CardId) => {
+    if (cardPressed(id, view) && (id === 'all' || viewPlaces(view)?.length === 1) && !url.sel) return;
+    showView(id === 'all' ? null : id);
+  };
+  /** A search or a supplier changed: the first page, and no summary of a row that may be gone. */
+  const refilter = () => {
+    setActiveId(null);
+    if (url.page > 1) updateTableUrl({ page: 1, sel: null });
+    else if (url.sel) updateTableUrl({ sel: null });
+  };
+  const search = (value: string) => {
+    setQuery(value);
+    refilter();
+  };
+  const pickSupplier = (next: SupplierOption | null) => {
+    setSupplier(next);
+    refilter();
+  };
+  const clearFilter = () => {
+    setQuery('');
+    setSupplier(null);
+    refilter();
+    // On a phone the search would open the keyboard: the first row instead.
+    afterRender(() => (narrow ? focusRow(null) : searchRef.current?.focus()));
+  };
+  const showMonth = () => {
+    showView(null);
+    afterRender(() => focusRow(null));
+  };
+  const goToPage = (next: number) => {
+    setActiveId(null);
+    updateTableUrl({ page: next, sel: null });
+    afterRender(() => focusRow(null));
+  };
+  const toggleAll = () => {
+    const all = !phoneAll;
+    setAllOnPhone(all);
+    const ninth = shown[PHONE_ROWS];
+    if (all && ninth) setActiveId(ninth.id);
+    afterRender(() => {
+      if (all && ninth) return focusRow(ninth.id);
+      moreRef.current?.focus({ preventScroll: true });
+      moreRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    });
+  };
+  // Another month: the search and the supplier stay (their fields say so), the rest starts over.
+  const goToMonth = (href: string) => startMonth(() => router.push(href, { scroll: false }));
+  const [monthShown, setMonthShown] = useState(monthOffset);
+  if (monthShown !== monthOffset) {
+    setMonthShown(monthOffset);
+    setAllOnPhone(false);
+    setActiveId(null);
   }
 
-  const tabs = (
-    <ViewTabs
-      views={tabsShown.map((v) => ({
-        id: v,
-        label: t.tabs[v],
-        count: v === 'lines' ? (lines?.count ?? 0) : counts[v],
-      }))}
-      active={view}
-      onChange={(v) => updateTableUrl({ view: v === 'review' ? null : v, page: 1, sel: null, peek: null })}
-    />
-  );
+  // What changed is said once it stands: a card or a month at once, a search or a supplier after a pause.
+  const said = (narrow ? count.phone : count.desk) ?? t('list.empty.nothing');
+  const filterNow = JSON.stringify([supplier?.id ?? null, query]);
+  const shownNow = JSON.stringify([monthOffset, view, filterNow]);
+  const announced = useRef({ shownNow, monthOffset, filterNow });
+  useEffect(() => {
+    const before = announced.current;
+    if (before.shownNow === shownNow) return;
+    announced.current = { shownNow, monthOffset, filterNow };
+    if (extra) return;
+    const text = before.monthOffset === monthOffset ? said : `${monthLabel}. ${said}`;
+    const timer = window.setTimeout(() => announce(text), before.filterNow === filterNow ? 0 : TYPING_PAUSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [shownNow, monthOffset, monthLabel, filterNow, said, extra, announce]);
 
-  if (view === 'lines') {
-    const Chevron = locale === 'he' ? ChevronLeft : ChevronRight;
+  const suppliers = useMemo(() => {
+    const options = supplierOptions(month, locale);
+    // Another month may have none of its invoices: the filter in force stays in the list.
+    return supplier && !options.some((o) => o.id === supplier.id) ? [...options, supplier] : options;
+  }, [month, locale, supplier]);
+
+  const exportCsv = () => {
+    const places = viewPlaces(view);
+    const scope =
+      view === 'noAllocation'
+        ? t('register.tabs.noAllocation')
+        : places
+          ? places.map((id) => placeName(id, viewer, locale)).join(', ')
+          : t('list.places.all');
+    const { filename, text } = listCsv({
+      rows: shown,
+      columns,
+      ctx,
+      period: monthLabel,
+      scope,
+      filters: [supplier ? (supplier.name ?? t('needsLines.noSupplier')) : '', query.trim()].filter(Boolean),
+      generatedAt: new Date(),
+    });
+    downloadText(filename, text);
+  };
+
+  /* ── Drawing ──────────────────────────────────────────────────────────────────────────────── */
+
+  if (extra) {
     return (
-      <div className="space-y-4" data-testid="invoice-register">
-        {tabs}
-        {!lines ? (
-          <Banner
-            tone="danger"
-            title={t.error}
-            action={
-              <button type="button" className={BTN} onClick={() => router.refresh()}>
-                {t.retry}
-              </button>
-            }
-          />
-        ) : lines.rows.length === 0 ? (
-          <div className="rounded-2xl border border-line bg-surface p-5 text-center shadow-card" data-testid="register-lines-empty">
-            <p className="font-semibold text-ink">{lines.empty}</p>
-            <p className="mt-1 text-sm text-muted">{lines.emptyBody}</p>
-          </div>
-        ) : (
-          <ul className="space-y-2" aria-label={lines.caption} data-testid="register-lines">
-            {lines.rows.map((r) => (
-              <li key={r.id}>
-                <Link
-                  href={`/dashboard/invoices/${r.id}?from=register&view=lines`}
-                  data-testid="register-lines-row"
-                  className={cn('flex min-h-14 items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-card hover:bg-surface-2', FOCUS)}
-                >
-                  {r.held ? (
-                    // T4: held for review — a neutral icon, never a warning.
-                    <ClipboardList className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-                  ) : (
-                    <FileWarning className="h-5 w-5 shrink-0 text-warn" aria-hidden="true" />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold text-ink">{r.supplier}</span>
-                    <span className="block text-sm text-muted">{r.meta}</span>
-                    {r.chips.length > 0 ? (
-                      <span className="mt-1 flex flex-wrap gap-1" data-testid="register-lines-reasons">
-                        {r.chips.map((c) => (
-                          <StatusChip key={c} tone="neutral" emphasis="subtle" shape="control" icon={null} label={c} />
-                        ))}
-                      </span>
-                    ) : null}
-                  </span>
-                  {r.reason ? <StatusChip tone="warn" emphasis="bold" label={r.reason} /> : null}
-                  <span className="hidden text-sm font-semibold text-primary sm:inline">{r.open}</span>
-                  <Chevron className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+      <div {...root}>
+        <ExtraView view={extra} lines={lines} more={more} onView={showView} onRetry={() => router.refresh()} />
       </div>
     );
   }
 
-  if (view === 'intake' && intake) {
+  const head = (
+    <ListHead
+      monthOffset={monthOffset}
+      monthLabel={monthLabel}
+      fellBack={fellBack}
+      pending={monthPending}
+      onMonth={goToMonth}
+      search={list ? { value: query, onChange: search, ref: searchRef } : null}
+    />
+  );
+
+  if (!list) {
     return (
-      <div className="space-y-4" data-testid="invoice-register">
-        {tabs}
-        <div className="rounded-2xl border border-line bg-surface p-5 shadow-card">
-          <p className="text-sm text-ink">{t.intakeHint}</p>
-          <Link href="/dashboard/inbox?filter=needs_review" className={cn(BTN, 'mt-3 bg-primary text-on-primary hover:bg-primary')}>
-            {t.intakeCta}
-          </Link>
+      <div {...root}>
+        {head}
+        <div className="mt-4">
+          <Banner
+            tone="danger"
+            title={t('register.error')}
+            action={
+              <Button variant="secondary" size="sm" onClick={() => router.refresh()}>
+                {t('register.retry')}
+              </Button>
+            }
+          />
         </div>
       </div>
     );
   }
 
-  const peekBody = (r: RegisterRow) => (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-      <dt className="text-muted">{t.col.date}</dt>
-      <dd>{r.invoiceDate ? ddmmyyyy(r.invoiceDate, locale) : null}</dd>
-      <dt className="text-muted">{t.peekTotal}</dt>
-      <dd className="text-right">
-        <bdi>{formatIls(r.totalInclVatAgorot / 100, { maximumFractionDigits: 2, locale })}</bdi>
-      </dd>
-      <dt className="text-muted">{t.peekGap}</dt>
-      <dd className="text-right">
-        <bdi>{formatIls(r.gapAgorot / 100, { maximumFractionDigits: 2, locale })}</bdi>
-      </dd>
-      <dt className="text-muted">{t.col.status}</dt>
-      <dd>{t.state[r.state]}</dd>
-    </dl>
-  );
+  const summary = open
+    ? {
+        row: open,
+        ctx,
+        invoiceHref: invoiceHref(open, view, monthOffset),
+        read: settledId === open.id,
+        headingRef: summaryRef,
+        onClose: closeSummary,
+      }
+    : null;
 
   return (
-    <div className="space-y-3" data-testid="invoice-register" data-visible-total={totals.sumAgorot}>
-      <DataTable<RegisterRow>
-        id="invoice-register"
-        caption={t.caption}
-        rows={visible}
-        columns={columns}
-        rowKey={(r) => r.id}
-        defaultSort={{ id: 'date', desc: true }}
-        totals={{ count: totals.count, sumAgorot: totals.sumAgorot, columnId: 'total' }}
-        rowTone={(r) => (r.state === 'held_duplicate' ? 'danger' : r.state === 'flagged_open' ? 'warn' : undefined)}
-        onOpen={(r) => router.push(href(r))}
-        peek={{ title: (r) => `${r.invoiceNumber ?? ''} · ${r.supplierName ?? ''}`, render: peekBody, href }}
-        exportMeta={{ title: t.caption, period: monthHref(monthOffset), scope: t.tabs[view], filters: '' }}
-        toolbar={
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {tabs}
-            {monthNav}
-          </div>
-        }
-      />
+    <div {...root} data-visible-total={totals.totalAgorot ?? 0} className="lg:flex">
+      <div className="min-w-0 flex-1">
+        {head}
+        <ListLead text={headlineOf(list.open, locale)} action={headlineAction(month, list.open, viewer)} />
+        <PlaceCards cards={placeCards(list, viewer, locale)} view={view} summaryOpen={summary != null} onPick={pickCard} />
+        <ListBar
+          count={count}
+          view={view}
+          onView={showView}
+          more={more}
+          summaryOpen={summary != null}
+          columns={registerColumns(ctx)}
+          columnsShown={columns}
+          onColumns={(ids) => updateTableUrl({ cols: COLUMN_IDS.every((id) => ids.includes(id)) ? null : ids })}
+          density={density}
+          onDensity={(d) => updateTableUrl({ density: d })}
+          onExport={exportCsv}
+          suppliers={suppliers}
+          supplier={supplier}
+          onSupplier={pickSupplier}
+        />
+        <ListTable
+          rows={rows}
+          firstIndex={firstIndex}
+          totals={totals}
+          ctx={ctx}
+          columns={columns}
+          density={density}
+          figuresOnly={viewer === 'bookkeeper' && density === 'compact'}
+          openId={openId}
+          tabStop={tabStop}
+          phoneAll={phoneAll}
+          busy={monthPending}
+          empty={whole || month.length === 0 ? null : query.trim() !== '' || supplier ? 'filter' : 'view'}
+          onClearFilter={clearFilter}
+          onWholeMonth={showMonth}
+          onRowClick={onRowClick}
+          onRowFocus={setActiveId}
+          onKeyDown={onRowsKeyDown}
+        />
+        {shown.length > PHONE_ROWS ? <ShowAll buttonRef={moreRef} total={shown.length} open={phoneAll} onToggle={toggleAll} /> : null}
+        {page.pages > 1 ? <Pager page={page} total={shown.length} onPage={goToPage} /> : null}
+        {summary && narrow ? SHEET_ROOM : null}
+      </div>
+      {summary && !narrow ? <SummaryPane key={summary.row.id} {...summary} /> : null}
+      {narrow ? <SummarySheet summary={summary} onClose={closeSummary} /> : null}
     </div>
   );
 }

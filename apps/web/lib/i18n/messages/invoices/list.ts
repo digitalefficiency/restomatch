@@ -30,7 +30,7 @@ export const listHe = {
     decide: 'להחלטה',
     toDesk: 'למסך האישורים',
     clearFilter: 'נקו את הסינון',
-    wholeMonth: 'לכל החודש',
+    wholeMonth: 'לכל חשבוניות החודש',
     showAll: 'הציגו את כל {total}',
     showLess: 'הציגו פחות',
   },
@@ -55,7 +55,7 @@ export const listHe = {
     labelAria: 'סינון לפי ספק',
   },
   count: {
-    all: '{count, plural, one {חשבונית אחת החודש} other {כל # החשבוניות של החודש}}',
+    all: '{count, plural, one {חשבונית אחת החודש} two {שתי החשבוניות של החודש} other {כל # החשבוניות של החודש}}',
     some: '{count, plural, one {מוצגת חשבונית אחת מתוך {total}} other {מוצגות # מתוך {total}}}',
     /** A phone shows the first eight of the rows that match a filter. */
     someMatching:
@@ -89,6 +89,7 @@ export const listHe = {
     price: '{actual} במקום {expected} ל{unit}, {pct} יותר',
     priceNoUnit: '{actual} במקום {expected}, {pct} יותר',
     priceBasis: '{actual} במקום {expected} ל{unit}, {basis}',
+    priceBasisNoUnit: '{actual} במקום {expected}, {basis}',
     times: '{qty} × {price} = {amount}',
     asBilled: 'הפער נסגר, שולם כפי שחויב',
     waitOrder: 'החשבונית מחכה לשיוך להזמנה.',
@@ -101,12 +102,12 @@ export const listHe = {
 
 export const listEn: Shape<typeof listHe> = {
   lead: {
-    none: 'No open gaps this month.',
+    none: 'No open gaps in the month.',
     mine: '{count, plural, one {A gap of {amount} is waiting for you.} other {Gaps of {amount} are waiting for you.}}',
     mineCount: '{count, plural, one {# gap is waiting for you.} other {# gaps are waiting for you.}}',
-    both: '{count, plural, one {A gap of {amount} is waiting for you, and another {rest} with {role}.} other {Gaps of {amount} are waiting for you, and another {rest} with {role}.}}',
+    both: '{count, plural, one {A gap of {amount} is waiting for you, and {rest} with {role}.} other {Gaps of {amount} are waiting for you, and {rest} with {role}.}}',
     bothCount:
-      '{count, plural, one {# gap is waiting for you, and another {rest} with {role}.} other {# gaps are waiting for you, and another {rest} with {role}.}}',
+      '{count, plural, one {# gap is waiting for you, and {rest} with {role}.} other {# gaps are waiting for you, and {rest} with {role}.}}',
     theirs:
       '{count, plural, one {No gap is waiting for you, and a gap of {amount} is with {role}.} other {No gap is waiting for you, and gaps of {amount} are with {role}.}}',
     theirsCount:
@@ -114,10 +115,10 @@ export const listEn: Shape<typeof listHe> = {
     others: 'others',
   },
   actions: {
-    decide: 'To decide',
+    decide: 'Decide',
     toDesk: 'Go to approvals',
     clearFilter: 'Clear the filter',
-    wholeMonth: 'The whole month',
+    wholeMonth: 'All invoices of the month',
     showAll: 'Show all {total}',
     showLess: 'Show fewer',
   },
@@ -128,7 +129,7 @@ export const listEn: Shape<typeof listHe> = {
     openCount: '{count, plural, one {# open gap} other {# open gaps}}',
     noneOpen: 'No open gaps',
     consolidated: '{count, plural, one {Consolidated invoice} other {Consolidated invoices}}',
-    allClear: '{count, plural, one {Clear} other {All clear}}',
+    allClear: 'All clean',
     someClaims: '{count, plural, one {One of them in a credit request} other {# of them in a credit request}}',
     allClaims: '{count, plural, one {In a credit request} other {All in a credit request}}',
     askSupplier: 'Ask the supplier for it',
@@ -142,7 +143,8 @@ export const listEn: Shape<typeof listHe> = {
     labelAria: 'Filter by supplier',
   },
   count: {
-    all: '{count, plural, one {# invoice this month} other {All # invoices of the month}}',
+    /** `=2`: the English plural rules have no form for two. */
+    all: '{count, plural, =2 {Both invoices of the month} one {# invoice in the month} other {All # invoices of the month}}',
     some: '{count, plural, one {Showing # invoice of {total}} other {Showing # of {total}}}',
     someMatching: '{count, plural, one {Showing # invoice of {total} that match} other {Showing # of {total} that match}}',
   },
@@ -156,7 +158,7 @@ export const listEn: Shape<typeof listHe> = {
   },
   foot: {
     total: 'Total, {count, plural, one {# invoice} other {# invoices}}',
-    open: 'Open {amount}',
+    open: '{amount} open',
   },
   empty: {
     noMatch: 'No invoice matches the filter',
@@ -170,6 +172,7 @@ export const listEn: Shape<typeof listHe> = {
     price: '{actual} instead of {expected} per {unit}, {pct} more',
     priceNoUnit: '{actual} instead of {expected}, {pct} more',
     priceBasis: '{actual} instead of {expected} per {unit}, {basis}',
+    priceBasisNoUnit: '{actual} instead of {expected}, {basis}',
     times: '{qty} × {price} = {amount}',
     asBilled: 'The gap was closed, paid as billed',
     waitOrder: 'The invoice is waiting to be linked to an order.',

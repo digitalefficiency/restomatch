@@ -111,7 +111,6 @@ export const COPY_ALLOW: AllowList = {
   'invoices:needsLines.held.mixed_vat': { words: 10, reason: 'baseline', owner: 'W2-02' },
   'invoices:needsLines.held.supplier_id_invalid': { words: 9, reason: 'baseline', owner: 'W2-02' },
   'invoices:needsLines.held.supplier_id_mismatch': { words: 10, reason: 'baseline', owner: 'W2-02' },
-  'invoices:needsLines.subtitle': { words: 13, reason: 'baseline', owner: 'W2-02' },
   'invoices:status.clean': { words: 3, reason: 'baseline', owner: 'W2-02' },
   'scans:notLoading': { words: 11, reason: 'baseline', owner: 'W2-02' },
   // ── W2-03 (5) ──

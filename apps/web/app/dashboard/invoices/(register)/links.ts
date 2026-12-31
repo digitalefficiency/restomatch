@@ -1,4 +1,4 @@
-import { parseView, type ViewParam } from '@/lib/invoices/places';
+import type { ViewParam } from '@/lib/invoices/places';
 import type { RegisterRow } from './model';
 
 /**
@@ -19,13 +19,13 @@ export function monthHref(monthOffset: number): string {
 }
 
 /**
- * The invoice's page. It carries the place the person looks at (a place id), or the row's own place
- * in the whole month and in an old view that covers several places, so `[` and `]` walk that place.
+ * The invoice's page. `view` goes along only when the person chose one: the pressed place, or the
+ * row's own place under an old view that covers several. From the whole month there is none, so the
+ * way back is the whole month and `[` `]` walk all of it.
  */
 export function invoiceHref(row: Pick<RegisterRow, 'id' | 'place'>, view: ViewParam | null, monthOffset: number): string {
   const params = new URLSearchParams({ from: 'register' });
-  const place = view != null && view === row.place ? view : row.place;
-  if (place != null && parseView(place) != null) params.set('view', place);
+  if (view != null && row.place != null) params.set('view', row.place);
   params.set('month', String(monthOffset));
   return `${LIST_HREF}/${row.id}?${params.toString()}`;
 }

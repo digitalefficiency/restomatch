@@ -1,6 +1,18 @@
+import type { Locale } from '@/lib/i18n/config';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { createTranslator } from '@/lib/i18n/translate';
-import { awaitingLinkText, decidedByText, decidedWhenText, gapResultText, reasonText, waitText, withWhom } from '@/lib/invoices/words';
+import type { DecisionRecord } from '@/lib/invoices/types';
+import {
+  awaitingLinkText,
+  decidedByText,
+  decidedWhenText,
+  decisionLine,
+  gapResultText,
+  reasonText,
+  waitText,
+  withWhom,
+} from '@/lib/invoices/words';
+import { gapParts } from './gaps';
 import type { RegisterRow, RowContext } from './model';
 
 /**
@@ -9,7 +21,7 @@ import type { RegisterRow, RowContext } from './model';
  */
 
 export type WhoWords =
-  /** An open gap: "אצלכם" · "10 ימים" · its reason; and what the invoice waits for when it is not linked yet. */
+  /** An open gap: "אצלכם" · "10 ימים" · its reason (`asSentence`); and what the invoice waits for when it is not linked yet. */
   | { kind: 'open'; mine: boolean; who: string; wait: string; reason: string | null; waiting: string | null }
   /** The gap was decided: "הפער: נוסף לבקשת הזיכוי" · "הוחלט היום" · "בעלים". */
   | { kind: 'decided'; result: string; when: string; by: string | null }
@@ -24,6 +36,22 @@ export function waitingText(row: Pick<RegisterRow, 'id' | 'state' | 'consolidate
   if (row.state !== 'awaiting_link') return null;
   const unread = ctx.unread[row.id];
   return unread ? createTranslator(ctx.locale, invoices)(`needsLines.reason.${unread}`) : awaitingLinkText(row.consolidated, ctx.locale);
+}
+
+/** The rule's phrase on a line of its own: "חיוב על יותר ממה שהתקבל חוסם תשלום." (in English with a capital). */
+export function asSentence(phrase: string): string {
+  return `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}.`;
+}
+
+/**
+ * "הפער: נוסף לבקשת הזיכוי". When a credit is asked for and the last decision is not about all of the
+ * row's gap, another part may have been decided the other way: the decision then says its own ₪.
+ */
+function decidedText(row: RegisterRow, decision: DecisionRecord, locale: Locale): string | null {
+  const gap = gapParts(row);
+  const whole = gap ? gap.excl + gap.incl + gap.vat : 0;
+  const isPart = row.state === 'claim_open' && decision.amountAgorot > 0 && decision.amountAgorot !== whole;
+  return isPart ? decisionLine(decision, locale) : gapResultText(decision.result, locale);
 }
 
 /** The cell's words, or null for an empty cell (nobody has to act). */
@@ -41,7 +69,7 @@ export function whoWords(row: RegisterRow, ctx: RowContext): WhoWords | null {
       waiting,
     };
   }
-  const result = lastDecision ? gapResultText(lastDecision.result, locale) : null;
+  const result = lastDecision ? decidedText(row, lastDecision, locale) : null;
   if (lastDecision && result != null) {
     return {
       kind: 'decided',

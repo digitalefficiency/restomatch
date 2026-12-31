@@ -3,15 +3,17 @@ import { invoices } from '@/lib/i18n/messages/invoices';
 import { createTranslator } from '@/lib/i18n/translate';
 import { firstToDecide } from '@/lib/invoices/places';
 import type { AgorotByBasis, GapRole, MonthOpenGaps, VatBasis } from '@/lib/invoices/types';
-import { countGapsText, gapsOfText, openAmountText, roleWord } from '@/lib/invoices/words';
+import { countGapsText, openAmountText, roleWord } from '@/lib/invoices/words';
 import { formatIls } from '@/lib/money';
+import { onlyToLink } from './gaps';
 import { DESK_HREF, deskHref } from './links';
 import type { RegisterRow } from './model';
 
 /**
  * INV-02 · the one sentence that opens the page and its one button (SPEC §3.3): what waits for the
  * viewer, then what waits for others. The counts and the ₪ are `invoices.list.open`, as the server
- * routed them; an amount always has its VAT basis, and a gap with no ₪ is counted, never "₪0". Pure.
+ * routed them. A side has its ₪ in the sentence when all of it is on one VAT basis, which is said;
+ * else its gaps are counted: with no ₪ there is no "₪0", and two sums are for the cards. Pure.
  */
 
 const BASES = ['excl', 'incl', 'vat'] as const satisfies ReadonlyArray<VatBasis>;
@@ -40,8 +42,10 @@ export function headlineOf(open: MonthOpenGaps, locale: Locale): string {
   };
   const [first, second] = others;
   const role = first && !second ? roleWord(first.role, 'the', locale) : t('list.lead.others');
-  const mineAmount = openAmountText(mine.agorot, locale);
-  const restAmount = openAmountText(rest.agorot, locale);
+  const mineBasis = onlyBasis(mine.agorot);
+  const restBasis = onlyBasis(rest.agorot);
+  const mineAmount = mineBasis && openAmountText(mine.agorot, locale);
+  const restAmount = restBasis && openAmountText(rest.agorot, locale);
 
   if (mine.count === 0) {
     return restAmount != null
@@ -53,23 +57,16 @@ export function headlineOf(open: MonthOpenGaps, locale: Locale): string {
       ? t('list.lead.mine', { count: mine.count, amount: mineAmount })
       : t('list.lead.mineCount', { count: mine.count });
   }
-  if (mineAmount == null) {
-    // "ועוד פערים של …": the viewer's own part gave no amount for "ועוד ₪…" to follow.
-    return t('list.lead.bothCount', {
-      count: mine.count,
-      rest: gapsOfText(rest.count, rest.agorot, locale) ?? countGapsText(rest.count, locale),
-      role,
-    });
-  }
-  // One basis for the whole sentence is said once; else each amount keeps its own.
-  const basis = onlyBasis(rest.agorot);
-  const sameBasis = basis != null && basis === onlyBasis(mine.agorot);
+  // After a count, a count: "2 פערים מחכים לכם, ועוד 3 פערים אצל הניהול."
+  if (mineAmount == null) return t('list.lead.bothCount', { count: mine.count, rest: countGapsText(rest.count, locale), role });
   return t('list.lead.both', {
     count: mine.count,
     amount: mineAmount,
-    rest: sameBasis
-      ? formatIls(rest.agorot[basis] / 100, { maximumFractionDigits: 2, locale })
-      : (restAmount ?? countGapsText(rest.count, locale)),
+    // One basis for the whole sentence is said once; else each amount keeps its own.
+    rest:
+      restBasis && restBasis === mineBasis
+        ? formatIls(rest.agorot[restBasis] / 100, { maximumFractionDigits: 2, locale })
+        : (restAmount ?? countGapsText(rest.count, locale)),
     role,
   });
 }
@@ -78,14 +75,14 @@ export function headlineOf(open: MonthOpenGaps, locale: Locale): string {
 export type HeadlineAction = { kind: 'decide' | 'desk'; href: string } | null;
 
 /**
- * `decide` is the page's one filled button. An invoice still waiting to be linked has no gap to
- * decide on the desk (it is linked there), and one with a page open in the inbox cannot be decided
- * before the page is answered: neither is offered; with none left the button leads to the desk.
+ * `decide` is the page's one filled button. A gap that the desk can only link (`onlyToLink`) and an
+ * invoice with a page open in the inbox (`firstToDecide`) are not offered: another gap can be decided
+ * now. With none left the button leads to the desk.
  */
 export function headlineAction(rows: readonly RegisterRow[], open: MonthOpenGaps, viewer: GapRole): HeadlineAction {
   if (open.count === 0) return null;
   const first = firstToDecide(
-    rows.filter((r) => r.place != null && r.place !== 'wait'),
+    rows.filter((r) => r.place != null && !onlyToLink(r)),
     viewer,
   );
   return first ? { kind: 'decide', href: deskHref(first.invoiceId, first.gapId) } : { kind: 'desk', href: DESK_HREF };

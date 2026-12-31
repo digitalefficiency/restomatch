@@ -1,25 +1,13 @@
-import { formatDate } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
-import { StatusChip, type StatusTone } from '@/lib/components/feedback';
-import { DeadlineChip, Token } from '@/lib/components/money';
+import { formatDate } from '@/lib/i18n/format';
+import { invoices } from '@/lib/i18n/messages/invoices';
+import { createTranslator } from '@/lib/i18n/translate';
+import type { StatusTone } from '@/lib/components/feedback';
 import type { ColumnDef } from '@/lib/components/table';
-
-/** One register row as the page hands it to the client (money = integer agorot). */
-export interface RegisterRow {
-  id: string;
-  invoiceNumber: string | null;
-  invoiceDate: string | null;
-  dueDate: string | null;
-  supplierName: string | null;
-  totalInclVatAgorot: number;
-  gapAgorot: number;
-  state: InvoiceStateKey;
-  tab: 'review' | 'awaiting' | 'matched' | 'held' | 'paid' | 'included';
-  hasAllocation: boolean;
-  allocationNumber: string | null;
-  allocationRequired: boolean;
-  consolidated: boolean;
-}
+import { ddmmyyyy as dayText, stateKey } from '@/lib/invoices/state';
+import { gapParts, knownTotal } from './gaps';
+import type { RegisterRow, RowContext } from './model';
+import { whoText } from './row-words';
 
 export type InvoiceStateKey =
   | 'included'
@@ -34,9 +22,9 @@ export type InvoiceStateKey =
   | 'paid';
 
 /**
- * Emphasis tiers (AGENTS.md): T2 act-now = a gap to decide or a possible double
- * payment; T3 good news = clean / paid / to claim; T4 pending = awaiting link,
- * count or OCR — neutral, never an alarm.
+ * Emphasis tiers (AGENTS.md) as the invoice screen draws them. Kept for `[invoiceId]/cockpit.tsx`
+ * (seam S5, with `ddmmyyyy` and `InvoiceStateKey`) until INV-01, which reads `lib/invoices/state.ts`,
+ * is merged. The list draws a state only through `stateLook()`.
  */
 export const STATE_TONE: Record<InvoiceStateKey, { tone: StatusTone; emphasis: 'bold' | 'subtle' }> = {
   flagged_open: { tone: 'warn', emphasis: 'bold' },
@@ -57,102 +45,73 @@ export function ddmmyyyy(value: string | Date, locale: Locale): string {
   return formatDate(value, locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '.');
 }
 
-export interface RegisterCopy {
-  col: { date: string; supplier: string; number: string; total: string; due: string; gap: string; status: string; allocation: string };
-  state: Record<InvoiceStateKey, string>;
-  allocationYes: string;
-  /** Required (above the VAT threshold) and missing. */
-  allocationNo: string;
-  /** Not required for this invoice (screen-reader text for '—'). */
-  allocationNa: string;
-  consolidated: string;
+/** The columns of the table, in its order (SPEC §3.6). */
+export const COLUMN_IDS = ['supplier', 'number', 'date', 'total', 'due', 'status', 'who', 'gap'] as const;
+export type ColumnId = (typeof COLUMN_IDS)[number];
+
+/** Never hidden: the row's name, and with whom its gap is. */
+const ALWAYS: readonly ColumnId[] = ['supplier', 'who'];
+
+/** The columns to draw for `?cols=` (null: all of them), always in the table's order. */
+export function columnsShown(cols: readonly string[] | null): ColumnId[] {
+  return cols == null ? [...COLUMN_IDS] : COLUMN_IDS.filter((id) => ALWAYS.includes(id) || cols.includes(id));
 }
 
-export function registerColumns(t: RegisterCopy, locale: Locale): ColumnDef<RegisterRow>[] {
-  return [
-    {
-      id: 'supplier',
-      header: t.col.supplier,
-      identity: true,
-      value: (r) => r.supplierName ?? '',
-      cell: (r) => r.supplierName ?? 'na',
-    },
-    {
-      id: 'date',
-      header: t.col.date,
+/** The words over the columns: the bookkeeper's dense table says the ₪ in them, and beside an open summary one is short. */
+export function columnHeads(
+  { figuresOnly, summaryOpen }: { figuresOnly: boolean; summaryOpen: boolean },
+  locale: Locale,
+): Record<ColumnId, string> {
+  const t = createTranslator(locale, invoices);
+  return {
+    supplier: t('register.col.supplier'),
+    number: t('register.col.number'),
+    date: t('register.col.date'),
+    total: t(figuresOnly ? 'list.table.totalFigures' : 'register.col.total'),
+    due: t('register.col.due'),
+    status: t('register.col.status'),
+    who: t(summaryOpen ? 'list.table.whoShort' : 'list.table.who'),
+    gap: t(figuresOnly ? 'list.table.gapFigures' : 'register.col.gap'),
+  };
+}
+
+const shekels = (agorot: number): number => Math.round(agorot) / 100;
+
+/**
+ * The columns as the menu and the export read them (the table draws its own cells). Money is
+ * integer agorot with two decimals; a row with no gap has an empty cell in the export, never 0.
+ */
+export function registerColumns(ctx: RowContext): ColumnDef<RegisterRow>[] {
+  const { locale, timeZone } = ctx;
+  const t = createTranslator(locale, invoices);
+  const heads = columnHeads({ figuresOnly: false, summaryOpen: false }, locale);
+  const defs: Record<ColumnId, Omit<ColumnDef<RegisterRow>, 'id' | 'header'>> = {
+    supplier: { identity: true, value: (r) => r.supplierName ?? t('needsLines.noSupplier') },
+    number: { value: (r) => r.invoiceNumber ?? '' },
+    date: {
       kind: 'date',
       value: (r) => (r.invoiceDate ? new Date(r.invoiceDate).getTime() : null),
-      cell: (r) => (r.invoiceDate ? ddmmyyyy(r.invoiceDate, locale) : 'na'),
-      exportValue: (r) => (r.invoiceDate ? ddmmyyyy(r.invoiceDate, locale) : ''),
+      exportValue: (r) => dayText(r.invoiceDate, locale, timeZone),
     },
-    {
-      id: 'number',
-      header: t.col.number,
-      value: (r) => r.invoiceNumber ?? '',
-      cell: (r) => (r.invoiceNumber ? <Token kind="invoice" value={r.invoiceNumber} /> : 'na'),
-    },
-    { id: 'total', header: t.col.total, kind: 'money', decimals: 2, value: (r) => r.totalInclVatAgorot },
-    {
-      id: 'due',
-      header: t.col.due,
+    // No export value of its own: the shared export writes a word for a total that is not known.
+    total: { kind: 'money', decimals: 2, value: knownTotal },
+    due: {
       kind: 'date',
-      hideable: true,
-      value: (r) => (r.dueDate ? new Date(r.dueDate).getTime() : null),
-      cell: (r) => (r.dueDate && r.state !== 'paid' ? <DeadlineChip due={r.dueDate} /> : r.dueDate ? ddmmyyyy(r.dueDate, locale) : 'na'),
-      exportValue: (r) => (r.dueDate ? ddmmyyyy(r.dueDate, locale) : ''),
+      value: (r) => (r.payBy ? Date.parse(r.payBy.date) : null),
+      exportValue: (r) => (r.payBy ? r.payBy.date.split('-').reverse().join('.') : ''),
     },
-    {
-      id: 'gap',
-      header: t.col.gap,
+    status: { kind: 'status', value: (r) => t(stateKey(r.state)) },
+    who: { hideable: false, value: (r) => whoText(r, ctx) },
+    gap: {
       kind: 'money',
       decimals: 2,
-      // Unknown until a match ran: never ₪0 (awaiting link / OCR / count).
-      value: (r) => (r.state === 'awaiting_link' || r.state === 'in_ocr' || r.state === 'awaiting_count' ? null : r.gapAgorot),
-      cell: (r) => (r.state === 'awaiting_link' || r.state === 'in_ocr' || r.state === 'awaiting_count' ? 'pending' : undefined),
+      // Before VAT, as the head says; a part on another basis has its own words in the cell.
+      value: (r) => gapParts(r)?.excl || null,
+      exportValue: (r) => {
+        const gap = gapParts(r)?.excl;
+        return gap ? shekels(gap) : '';
+      },
     },
-    {
-      id: 'status',
-      header: t.col.status,
-      kind: 'status',
-      value: (r) => t.state[r.state],
-      cell: (r) => (
-        <span className="inline-flex flex-wrap items-center gap-1">
-          <StatusChip tone={STATE_TONE[r.state].tone} emphasis={STATE_TONE[r.state].emphasis} label={t.state[r.state]} />
-          {r.consolidated ? <StatusChip tone="neutral" label={t.consolidated} icon={null} /> : null}
-        </span>
-      ),
-    },
-    {
-      id: 'allocation',
-      header: t.col.allocation,
-      kind: 'status',
-      hideable: true,
-      // Missing-and-required first when sorted ascending; never a bare glyph.
-      value: (r) => (r.hasAllocation ? 2 : r.allocationRequired ? 0 : 1),
-      cell: (r) =>
-        r.hasAllocation ? (
-          <bdi className="num text-sm text-ink">{r.allocationNumber}</bdi>
-        ) : r.allocationRequired ? (
-          <StatusChip tone="warn" emphasis="subtle" icon={null} label={t.allocationNo} />
-        ) : (
-          <span className="text-muted">
-            <span aria-hidden="true">—</span>
-            <span className="sr-only">{t.allocationNa}</span>
-          </span>
-        ),
-      exportValue: (r) => (r.hasAllocation ? (r.allocationNumber ?? t.allocationYes) : r.allocationRequired ? t.allocationNo : t.allocationNa),
-    },
-  ];
-}
-
-/** Σ of the visible rows, integer agorot (the TotalsRow equals its rows). */
-export function visibleTotals(rows: readonly RegisterRow[]) {
-  // G-09 (round 13 #5): a page "included" in another invoice is shown, never summed —
-  // its ₪ is its carrier's (the hero, pay run and month close count it once, there).
-  const counted = rows.filter((r) => r.state !== 'included');
-  return {
-    count: rows.length,
-    sumAgorot: counted.reduce((s, r) => s + r.totalInclVatAgorot, 0),
-    gapAgorot: counted.reduce((s, r) => s + r.gapAgorot, 0),
   };
+  return COLUMN_IDS.map((id) => ({ id, header: heads[id], ...defs[id] }));
 }

@@ -23,11 +23,14 @@ export interface PlaceCard {
   /** The dot in words, for a screen reader. */
   dotText: string | null;
   count: number;
-  /** Incl. VAT. */
-  totalAgorot: number;
+  /** Incl. VAT; null when the card holds invoices and none of their totals is known yet. */
+  totalAgorot: number | null;
   /** The quiet third line, or null. */
   note: string | null;
 }
+
+/** An invoice whose total was not read adds 0 to the server's sum: a sum of only such invoices is unknown, never "₪0". */
+const knownSum = (count: number, agorot: number): number | null => (count > 0 && agorot === 0 ? null : agorot);
 
 function noteOf(place: PlaceSummary, locale: Locale): string | null {
   const t = createTranslator(locale, invoices);
@@ -75,12 +78,13 @@ export function placeCards(
       dot,
       dotText: dot ? levelText(dot, locale) : null,
       count: place.count,
-      totalAgorot: place.totalInclVatAgorot,
+      totalAgorot: knownSum(place.count, place.totalInclVatAgorot),
       note: noteOf(place, locale),
     };
   });
   const { count, openAgorot } = data.open;
   const amount = openAmountText(openAgorot, locale);
+  const invoicesOfMonth = data.places.reduce((n, p) => n + p.count, 0);
   return [
     ...cards,
     {
@@ -88,8 +92,8 @@ export function placeCards(
       name: t('list.places.all'),
       dot: null,
       dotText: null,
-      count: data.places.reduce((n, p) => n + p.count, 0),
-      totalAgorot: data.totalInclVatAgorot,
+      count: invoicesOfMonth,
+      totalAgorot: knownSum(invoicesOfMonth, data.totalInclVatAgorot),
       note:
         count === 0
           ? t('list.places.noneOpen')

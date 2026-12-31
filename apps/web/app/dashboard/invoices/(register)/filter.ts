@@ -76,8 +76,12 @@ export interface CountLineInput {
   phoneRows?: number | null;
 }
 
-/** "כל 37 החשבוניות של החודש" · "מוצגות 4 מתוך 37" · on a phone "מוצגות 8 מתוך 12 שמתאימות". */
-export function countLine({ shown, total, whole, phoneRows = null }: CountLineInput, locale: Locale): string {
+/**
+ * "כל 37 החשבוניות של החודש" · "מוצגות 4 מתוך 37" · on a phone "מוצגות 8 מתוך 12 שמתאימות"; null in a
+ * month with no invoice, where there is nothing to count.
+ */
+export function countLine({ shown, total, whole, phoneRows = null }: CountLineInput, locale: Locale): string | null {
+  if (total === 0) return null;
   const t = createTranslator(locale, invoices);
   if (phoneRows != null && phoneRows < shown) {
     return t(whole ? 'list.count.some' : 'list.count.someMatching', { count: phoneRows, total: shown });
