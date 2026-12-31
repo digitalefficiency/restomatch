@@ -1,0 +1,74 @@
+diff --git a/apps/web/app/dashboard/invoices/[invoiceId]/__tests__/payment-words.test.ts b/apps/web/app/dashboard/invoices/[invoiceId]/__tests__/payment-words.test.ts
+index 9052ecf4..4a851f64 100644
+--- a/apps/web/app/dashboard/invoices/[invoiceId]/__tests__/payment-words.test.ts
++++ b/apps/web/app/dashboard/invoices/[invoiceId]/__tests__/payment-words.test.ts
+@@ -111,9 +111,9 @@ describe('the allocation fact is said once', () => {
+   const allocationLine = (d: D, fieldMounted: boolean) =>
+     paymentWords(d, { fieldMounted, locale: 'he' }).checks.find((c) => c.key === 'allocation')?.text ?? null;
+ 
+-  it('not required: the block says so, mounted field or not', () => {
++  it('not required: the field says so where it is mounted, the block where it is not', () => {
+     expect(allocationLine(detail({}), false)).toBe('מספר הקצאה לא נדרש בסכום הזה.');
+-    expect(allocationLine(detail({}), true)).toBe('מספר הקצאה לא נדרש בסכום הזה.');
++    expect(allocationLine(detail({}), true)).toBeNull();
+   });
+ 
+   it('where the field is mounted, the number and "missing" are the field\'s to say', () => {
+diff --git a/apps/web/app/dashboard/invoices/[invoiceId]/screen-model.ts b/apps/web/app/dashboard/invoices/[invoiceId]/screen-model.ts
+index b88f424e..28bf1778 100644
+--- a/apps/web/app/dashboard/invoices/[invoiceId]/screen-model.ts
++++ b/apps/web/app/dashboard/invoices/[invoiceId]/screen-model.ts
+@@ -1,6 +1,7 @@
+ import type { Locale } from '@/lib/i18n/config';
+ import { invoices } from '@/lib/i18n/messages/invoices';
+ import { payRun } from '@/lib/i18n/messages/payRun';
++import { vat } from '@/lib/i18n/messages/vat';
+ import { createTranslator, type Translator } from '@/lib/i18n/translate';
+ import { inView, viewPlaces, walk, type PlaceRowInput, type ViewParam } from '@/lib/invoices/places';
+ import { ddmmyyyy, ddmmyyyyHHmm } from '@/lib/invoices/state';
+@@ -493,8 +494,8 @@ function holdReasonText(code: HoldReasonCode, consolidated: boolean, locale: Loc
+  *   (`onlyOpenGap`); otherwise the reasons not said elsewhere on the screen;
+  * - payable with no open gap: "אין פער פתוח, והחשבונית בין אלה שניתן לשלם.";
+  * - the check with no percentage (an invoice with no VAT never reads "18%"); none before a match;
+- * - the allocation line: "not required" always; the number or "missing" only where the allocation
+- *   field is not mounted (where it is, the field says them, and stays right the moment it saves).
++ * - the allocation line: "not required", the number or "missing", only where the allocation field is
++ *   not mounted (where it is, the field says them, and stays right the moment it saves).
+  */
+ export function paymentWords(
+   d: Pick<InvoiceDetail, 'payment' | 'allocation' | 'reconciliation' | 'queueOpenCount' | 'consolidated'>,
+@@ -530,10 +531,10 @@ export function paymentWords(
+   const a = d.allocation;
+   if (a) {
+     const has = !a.missing && !!a.number;
+-    const text = !a.required
+-      ? t('screen.payment.allocation.notRequired')
+-      : opts.fieldMounted
+-        ? null
++    const text = opts.fieldMounted
++      ? null
++      : !a.required
++        ? createTranslator(opts.locale, vat)('field.notRequired')
+         : has
+           ? t('screen.payment.allocation.number', { number: a.number! })
+           : t('screen.payment.allocation.missing');
+diff --git a/apps/web/lib/i18n/messages/invoices/screen.ts b/apps/web/lib/i18n/messages/invoices/screen.ts
+index c20da4b3..903ea1c4 100644
+--- a/apps/web/lib/i18n/messages/invoices/screen.ts
++++ b/apps/web/lib/i18n/messages/invoices/screen.ts
+@@ -38,7 +38,6 @@ export const screenHe = {
+       bothOff: 'השורות אינן מסתכמות בסכום שלפני מע״מ, והמע״מ אינו תואם.',
+     },
+     allocation: {
+-      notRequired: 'מספר הקצאה לא נדרש בסכום הזה.',
+       number: 'מספר הקצאה {number}',
+       missing: 'חסר מספר הקצאה.',
+     },
+@@ -207,7 +206,6 @@ export const screenEn: Shape<typeof screenHe> = {
+       bothOff: 'The lines and VAT both differ from the invoice totals.',
+     },
+     allocation: {
+-      notRequired: 'No allocation number is needed for this amount.',
+       number: 'Allocation number {number}',
+       missing: 'The allocation number is missing.',
+     },

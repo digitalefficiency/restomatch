@@ -270,9 +270,10 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   whether a number is stored, not whether one is needed. That router, its test and `apps/web/lib/vat/**` are yours;
   the VAT calculation in `packages/api/src/vat/**` does not change.
 - The new invoice screen (#398, #411) writes "מספר הקצאה לא נדרש בסכום הזה." itself, right above this field:
-  `screen-model.ts:533`. Once both are in, the sentence stands there twice. The remedy is there: when the number is not
-  required and the field is mounted (`opts.fieldMounted`), no line of its own. Name it in your pull request under
-  overlaps. If the invoice area is on `main` before you open yours, make that change with your merge.
+  `screen-model.ts:533`. Once both are in, the sentence stands there twice, and `copy-budget.test.ts` fails, because
+  two keys hold the same text. The remedy is ready and tested: `docs/ux/unslop/with-invoices.patch` on this branch, for
+  `git apply`. Whoever comes second applies it: you, if the invoice area is on `main` before you open your pull request,
+  otherwise the invoice area. Name it in your pull request under overlaps.
 - The allocation number field and the consolidated invoice are yours. Pull requests 373 and 374
   also change the consolidated panel: name the overlap.
 - **The last sweep of item 22.** The other sessions are finished when you open, and waking one costs three hours of
@@ -394,7 +395,10 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 
 ## To tell the lead of the invoice area when #398 is ready
 
-- The sentence "מספר הקצאה לא נדרש בסכום הזה." twice, once both are in (see UNSLOP-09, item 21).
+- The sentence "מספר הקצאה לא נדרש בסכום הזה." twice, once both are in, and the failing `copy-budget.test.ts`. The one
+  that is merged second needs `docs/ux/unslop/with-invoices.patch` (see UNSLOP-09, item 21). Everything else was tried
+  on 31.12.2026 at 19:30 UTC with #398, #411, INV-02, #412, #413 and the ten packages: no conflict in either order, the
+  type check passes, and of the 5,490 web unit tests only this one failed.
 - Words that item 22 retired and that stand in files of that area: `approvals/he.ts` 484 to 488 (rule names with
   "הפרש" and "מנהל"; on the joined copy 28, 311, 315, 468, 469, 471), `invoices/he.ts:45` ("מוצלבת"),
   and `packages/api/src/payRun/copy/he.ts:13` ("חציון").
