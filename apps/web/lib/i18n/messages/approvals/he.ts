@@ -481,11 +481,11 @@ export const he = {
     'large-invoice-without-po': 'חשבונית גדולה ללא הזמנה — אישור בעלים',
     'unordered-item-significant': 'פריט משמעותי שלא הוזמן — אישור בעלים',
     'severity-block': 'חומרה גבוהה — אישור בעלים',
-    'cumulative-large': 'הפרש מצטבר גבוה בחשבונית — בעלים',
-    'cumulative-medium': 'הפרש מצטבר בינוני בחשבונית — מנהל',
+    'cumulative-large': 'פער מצטבר גבוה בחשבונית — בעלים',
+    'cumulative-medium': 'פער מצטבר בינוני בחשבונית — ניהול',
     'non-leak-acknowledge': 'פער ללא ₪ לדליפה, נרשם לידיעה',
-    'minor-info': 'הפרש זניח — אושר אוטומטית',
-    fallback: 'ברירת מחדל — מנהל',
+    'minor-info': 'פער זניח — אושר אוטומטית',
+    fallback: 'ברירת מחדל — ניהול',
   },
   /**
    * INV-04 slice 8 · the card "מי מחליט על מה" (SPEC §5.4). `base` is the one copy of the base sentence: the settings

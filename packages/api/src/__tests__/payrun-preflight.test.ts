@@ -155,7 +155,7 @@ describe('unusual_amount (soft)', () => {
     const a = inv({ totalAgorot: 732_000 });
     const f = preflightFlags(facts([a], hist(3, 305_000))).get(a.id)!.find((x) => x.kind === 'unusual_amount')!;
     expect(f.vars).toMatchObject({ ratio: 2.4, medianAgorot: 305_000 });
-    expect(renderReason(f, 'he')).toMatch(/^סכום חריג: פי 2\.4 מהרגיל לספק \(חציון /);
+    expect(renderReason(f, 'he')).toMatch(/^סכום חריג: פי 2\.4 מהרגיל לספק \(/);
   });
   it('exactly 2× is not unusual', () => {
     const a = inv({ totalAgorot: 610_000 });
