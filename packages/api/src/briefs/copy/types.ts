@@ -29,4 +29,12 @@ export interface BriefCopy {
     ils: (ils: string) => string;
     cta: string;
   };
+  /** AU-02 (A9): neutral news, no ₪. */
+  consolidatedReceived: {
+    subject: (supplier: string | null) => string;
+    notes: (count: number) => string;
+    ready: string;
+    unknownSupplier: string;
+    cta: string;
+  };
 }

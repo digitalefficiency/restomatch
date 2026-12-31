@@ -1,3 +1,4 @@
+import { intakeOldestHours, type IntakeAttention } from '../ingest/attention';
 import { briefCopy } from './copy';
 import { goLink } from './links';
 import { briefIls } from './money';
@@ -26,8 +27,13 @@ export interface EveningInput extends BriefContext {
   openReceiptsToday?: { count: number } | null;
   /** AU-03 `isAwaitingChase`: credit requests with no reply for 7+ days. Count + ₪ only, no supplier list. */
   noReplyClaims?: { count: number; agorot: number } | null;
-  /** AU-02 `intakeAttention` (owner/manager only). */
+  /** `eveningIntake(await intakeAttention(…), now)` (AU-02; owner/manager only). */
   intake?: { count: number; oldestHours: number } | null;
+}
+
+/** AU-02's read as the digest's line; null when no document waits (the line is then left out). */
+export function eveningIntake(a: IntakeAttention, now: Date): NonNullable<EveningInput['intake']> | null {
+  return a.needsReview.count > 0 ? { count: a.needsReview.count, oldestHours: intakeOldestHours(a, now) } : null;
 }
 
 export function eveningBrief(input: EveningInput): BriefMessage | null {
