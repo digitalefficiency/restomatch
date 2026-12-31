@@ -7,6 +7,7 @@ import {
   goodsReceipts,
   invoiceLines,
   invoices,
+  matchRuns,
   productAliases,
   products,
   purchaseOrders,
@@ -223,6 +224,20 @@ describe('ingest.setInvoiceSupplier', () => {
     expect(await jobsOf(paid)).toHaveLength(0);
   });
 
+  it('matched before it had a supplier (that run found no order): matched again; not while another reason waits', async () => {
+    const before = async (number: string, reasons: string[]) => {
+      const id = await readInvoice(A, { number, reasons });
+      await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: id, overallStatus: 'blocked' });
+      await ownerDb.update(invoices).set({ status: 'disputed' }).where(eq(invoices.id, id));
+      return id;
+    };
+    const id = await before('AU2-R1', []);
+    expect(await set(A, id, supplierA)).toMatchObject({ linked: true, matching: true });
+    expect(await jobsOf(id)).toEqual([expect.objectContaining({ invoiceId: id, rematch: true })]);
+    const held = await before('AU2-R2', ['confidence']);
+    expect(await set(A, held, supplierA)).toMatchObject({ linked: true, matching: false });
+    expect(await jobsOf(held)).toHaveLength(0);
+  });
   it('a scan taken on a receipt still being counted is held for that count, not matched', async () => {
     const [po] = await ownerDb.insert(purchaseOrders).values({ restaurantId: A.restaurantId, supplierId: supplierA, status: 'sent', source: 'manual', expectedDeliveryAt: new Date() }).returning();
     const [gr] = await ownerDb.insert(goodsReceipts).values({ restaurantId: A.restaurantId, poId: po!.id, status: 'pending' }).returning();

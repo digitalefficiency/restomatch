@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AlertTriangle, Eye, FileText, Mail, MessageCircle, Settings, X } from 'lucide-react';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, LinkButton, Money, Select, cn, useToast, type BadgeTone } from '@/lib/components';
 import { Tabs } from '@/lib/components/form';
+import { SupplierSuggestion, type SuggestedSupplier } from '@/lib/components/invoice/SupplierSuggestion';
 import { formatIls } from '@/lib/money';
 import { localizeServerError } from '@/lib/serverErrors';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -12,7 +13,6 @@ import { formatDateTime, formatNumber } from '@/lib/i18n/format';
 import { originalProps } from '@/lib/i18n/original';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { trpc } from '@/lib/trpc/client';
-import { SupplierSuggestion, type SuggestedSupplier } from '@/lib/components/invoice/SupplierSuggestion';
 import { REFUSALS } from './refusals';
 
 type Kind = 'whatsapp' | 'email';

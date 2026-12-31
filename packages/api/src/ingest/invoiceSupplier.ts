@@ -202,7 +202,10 @@ export async function linkInvoiceSupplier(
     await db.update(invoices).set({ status: 'matched' }).where(and(own, eq(invoices.status, 'parsed')));
   }
   const [now] = await db.select({ status: invoices.status }).from(invoices).where(own).limit(1);
-  return { linked: true, supplierId, matching: now?.status === 'matched' && nextRaw.duplicateOf === undefined };
+  // Matched before it had a supplier: that run could find no order and left the invoice 'disputed'.
+  const again =
+    now?.status === 'disputed' && !!run && left.length === 0 && (await invoiceQuestionCount(db, restaurantId, invoiceId)) === 0;
+  return { linked: true, supplierId, matching: (now?.status === 'matched' || again) && nextRaw.duplicateOf === undefined };
 }
 
 /**
@@ -217,7 +220,7 @@ export async function matchLinkedInvoice(db: Database, restaurantId: string, inv
     .innerJoin(restaurants, eq(restaurants.id, invoices.restaurantId))
     .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId)))
     .limit(1);
-  if (!inv || inv.status !== 'matched') return;
+  if (!inv || (inv.status !== 'matched' && inv.status !== 'disputed')) return;
   const decision = await ocrAutoMatchHold(db, restaurantId, readScanGrId(inv.ocrPayload) ?? undefined, { invoiceId });
   if (decision.heldFor?.length) await markHeldForCount(db, restaurantId, invoiceId, decision.heldFor);
   if (!decision.match) return;

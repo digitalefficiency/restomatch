@@ -84,7 +84,8 @@ afterAll(async () => {
 type Row = [question: string, intent: string | null, expect: Record<string, unknown> | null];
 const OWED = { available: true, outstandingIls: 120, overdueIls: 120, overdueSupplierCount: 1 };
 const VAT = { available: true, label: 'vatAtRisk', count: 1, totalVatAtRiskIls: 2160 };
-const NOT_LIVE = { available: false, reason: 'not_live' };
+// AU-02 intakeAttention is live: counts, and no inbox number while no ingest channel is on.
+const INTAKE = { available: true, needsReviewCount: null, ocrStuckCount: 0, noSupplierCount: 0, period: expect.any(Object) };
 // G-12a awaitingDecision is live: a real count for the owner's queue (A's seeded PRICE_HIGHER row).
 const WAITING = { available: true, count: expect.any(Number), period: expect.any(Object) };
 const NO_DUE = { available: false, reason: 'due_dates_not_live' };
@@ -96,10 +97,10 @@ const GOLDEN: Row[] = [
   ['כמה פערים פתוחים יש לאשר?', 'waitingForMe', WAITING],
   ['מה הכי דחוף לאשר?', 'waitingForMe', WAITING],
   // stuck
-  ['מה תקוע בקליטה?', 'intakeStuck', NOT_LIVE],
-  ['יש חשבוניות שלא נקלטו?', 'intakeStuck', NOT_LIVE],
-  ['למה החשבונית לא פוענחה?', 'intakeStuck', NOT_LIVE],
-  ['מה בתיבת הקליטה?', 'intakeStuck', NOT_LIVE],
+  ['מה תקוע בקליטה?', 'intakeStuck', INTAKE],
+  ['יש חשבוניות שלא נקלטו?', 'intakeStuck', INTAKE],
+  ['למה החשבונית לא פוענחה?', 'intakeStuck', INTAKE],
+  ['מה בתיבת הקליטה?', 'intakeStuck', INTAKE],
   // owed
   ['מי חייב לי כסף?', 'whoOwesMe', OWED],
   ['מי חייב לי זיכויים?', 'whoOwesMe', OWED],
