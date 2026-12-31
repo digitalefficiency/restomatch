@@ -28,6 +28,11 @@ const REST = 'border-line-rule bg-surface hover:bg-surface-sunken';
 const PRESSED =
   'border-line-strong border-b-fg bg-surface-sunken shadow-[inset_0_-1px_0_rgb(var(--c-ink))] forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[color:Highlight]';
 
+/** Beside an open summary the cards stand in threes until all six have room on one line. English names are longer. */
+const IN_THREES =
+  'lg:max-[1361px]:grid lg:max-[1361px]:grid-cols-3 ltr:lg:max-[1435px]:grid ltr:lg:max-[1435px]:grid-cols-3';
+const ONE_OF_THREE = 'lg:max-[1361px]:max-w-none ltr:lg:max-[1435px]:max-w-none';
+
 /** Where the month's money is: one card per place, the whole month last. */
 export function PlaceCards({ cards, view, summaryOpen, onPick }: PlaceCardsProps) {
   const t = useT(invoices);
@@ -38,7 +43,7 @@ export function PlaceCards({ cards, view, summaryOpen, onPick }: PlaceCardsProps
       aria-label={t('list.places.groupSr')}
       className={cn(
         'mt-3 flex flex-wrap gap-1.5 max-lg:grid max-lg:grid-cols-2 max-lg:gap-2',
-        summaryOpen && 'lg:max-[1361px]:grid lg:max-[1361px]:grid-cols-3',
+        summaryOpen && IN_THREES,
       )}
     >
       {cards.map((card) => {
@@ -55,8 +60,8 @@ export function PlaceCards({ cards, view, summaryOpen, onPick }: PlaceCardsProps
             data-dot={card.dot ?? undefined}
             onClick={() => onPick(card.id)}
             className={cn(
-              'relative grid min-w-0 max-w-[232px] flex-auto content-start gap-px rounded-card border px-3 py-2 text-start transition-colors duration-micro ease-standard max-lg:max-w-none',
-              summaryOpen && 'lg:max-[1361px]:max-w-none',
+              'relative grid min-w-0 max-w-[232px] flex-auto content-start gap-px rounded-card border px-[11px] py-2 text-start transition-colors duration-micro ease-standard max-lg:max-w-none',
+              summaryOpen && ONE_OF_THREE,
               pressed ? PRESSED : REST,
             )}
           >
