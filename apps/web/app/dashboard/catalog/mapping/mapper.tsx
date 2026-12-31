@@ -51,7 +51,6 @@ interface LastLink {
 
 export function SkuMapper({ initial, chef = false }: { initial: UnmappedSku[]; chef?: boolean }) {
   const t = useT(catalogNs);
-  const locale = useLocale();
   const utils = trpc.useUtils();
   const q = trpc.mapping.unmapped.useQuery(undefined, { initialData: initial });
   // The chef's "לא בטוח — להשאיר לבעלים" hides a question for this visit only.
