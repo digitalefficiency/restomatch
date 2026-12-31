@@ -71,7 +71,7 @@ export default async function SupplierDetailLayout({
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-72">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 className="min-w-0 break-words text-2xl font-semibold text-ink">{name.primary}</h1>
+            <h1 className="min-w-0 break-words text-title-lg text-ink">{name.primary}</h1>
             {supplier.active ? null : <Badge tone="neutral">{t('detail.inactive')}</Badge>}
             {supplier.sourcePlatform && <Badge tone="info">{supplier.sourcePlatform}</Badge>}
             <Badge tone="neutral">
