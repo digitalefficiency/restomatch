@@ -91,9 +91,7 @@ export default async function ForbiddenPage({
     <section aria-labelledby="forbidden-title" data-testid="forbidden-page" className="mx-auto max-w-xl">
       <Card padding="lg" className="space-y-5">
         <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-muted ring-1 ring-line">
-            <Lock className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
           <div className="min-w-0">
             <p className="text-sm font-semibold text-muted">{t('shell.forbidden.eyebrow')}</p>
             <h1 id="forbidden-title" className="mt-0.5 text-2xl font-semibold text-ink">

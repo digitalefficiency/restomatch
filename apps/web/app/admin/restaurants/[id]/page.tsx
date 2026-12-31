@@ -65,8 +65,7 @@ export default async function AdminRestaurantDetail({ params }: PageProps) {
       </Link>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="relative overflow-hidden rounded-xl border border-line bg-surface p-5 shadow-card">
-          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
+        <section className="rounded-xl border border-line bg-surface p-5 shadow-card">
           <h2 className="mb-4 text-sm font-semibold text-subtle">
             {t('detail.subscription')}
           </h2>

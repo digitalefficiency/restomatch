@@ -1,7 +1,6 @@
 import Link from 'next/link';
-import { Compass } from 'lucide-react';
 import { auth } from '@/auth';
-import { Card } from '@/lib/components';
+import { Card, Heading } from '@/lib/components';
 import { common } from '@/lib/i18n/messages/common';
 import { getT } from '@/lib/i18n/server';
 import { LegalLinks } from '@/lib/legal/LegalLinks';
@@ -33,18 +32,12 @@ export default async function NotFound() {
       className="flex min-h-screen flex-col items-center justify-center gap-6 px-6 py-16"
       data-testid="not-found"
     >
-      <Card
-        elevated
-        flow
-        padding="lg"
-        className="flex max-w-md flex-col items-center gap-4 text-center"
-      >
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/25">
-          <Compass className="h-6 w-6" aria-hidden="true" />
-        </span>
+      <Card elevated padding="lg" className="flex max-w-md flex-col items-center gap-4 text-center">
         <div>
           <p className="text-sm font-semibold tabular-nums text-primary">404</p>
-          <h1 className="mt-1 text-xl font-bold text-ink">{t('notFound.title')}</h1>
+          <Heading level={1} className="mt-1">
+            {t('notFound.title')}
+          </Heading>
           <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted">{t('notFound.body')}</p>
         </div>
         <Link
