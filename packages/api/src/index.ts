@@ -416,6 +416,7 @@ export {
   type IngestHttpDeps,
 } from './ingest/http';
 export { processInboundMessage, resolveIngestChannel } from './ingest/pipeline';
+export * from './agent/pilot'; // WA-00 owner trial; WA-05ʰ removes it
 export { localNames, renderSizeSuffix, __setReceiverTranslator } from './receiving/localize';
 export {
   runAsk,
