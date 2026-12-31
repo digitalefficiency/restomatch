@@ -8,6 +8,7 @@ import { moneyText } from '@/lib/components/money/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatPercent } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
+import { FSI, PDI } from '@/lib/i18n/translate';
 import { components } from '@/lib/i18n/messages/components';
 import { inventory as inventoryNs } from '@/lib/i18n/messages/inventory';
 import { dayText } from './inventory-ui';
@@ -149,7 +150,8 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
   };
   const salesBy = p.salesEntry ? (
     <p className="text-sm text-muted" data-testid="sales-by">
-      {t('period.salesBy', { name: p.salesEntry.by ?? t('home.teamMember'), date: dayText(p.salesEntry.at.slice(0, 10), locale) })}
+      {/* The name is isolated: digits right after a name of the other script (a Hebrew name in English) jump to its far side. */}
+      {t('period.salesBy', { name: `${FSI}${p.salesEntry.by ?? t('home.teamMember')}${PDI}`, date: dayText(p.salesEntry.at.slice(0, 10), locale) })}
     </p>
   ) : null;
   const salesForm = !canEditSales ? null : (

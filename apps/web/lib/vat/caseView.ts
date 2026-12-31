@@ -7,6 +7,9 @@
  * authority); they only drive inline feedback before a round-trip.
  */
 
+import type { Locale } from '@/lib/i18n/config';
+import { formatDay } from '@/lib/i18n/format';
+
 export type AllocationStage = 'new' | 'requested' | 'overdue_request' | 'closing' | 'expired';
 /** The server's `AllocationNumberState` (`vat.invoiceCase`): it decides whether the invoice needs a number at all. */
 export type NumberState = 'missing' | 'invalid' | 'valid' | 'not_required' | 'unknown';
@@ -100,9 +103,9 @@ export function handoffCtaKey(requestedAt: string | null): string {
   return requestedAt ? 'case.reminderCta' : 'case.requestCta';
 }
 
-/** The cockpit deadline line ("אפשר לקזז את המע״מ עד 31.03.2027 (עוד 42 ימים)"). */
-export function deadlineLine(deadlineIso: string, daysLeft: number): ViewLine {
-  const date = `${deadlineIso.slice(8, 10)}.${deadlineIso.slice(5, 7)}.${deadlineIso.slice(0, 4)}`;
+/** The cockpit deadline line ("אפשר לקזז את המע״מ עד 31.03.2027 (עוד 42 ימים)", in English 31/03/2027). */
+export function deadlineLine(deadlineIso: string, daysLeft: number, locale: Locale = 'he'): ViewLine {
+  const date = formatDay(deadlineIso, locale);
   if (daysLeft < 0) return { key: 'field.expired', params: { date } };
   if (daysLeft === 0) return { key: 'field.deadlineToday', params: { date } };
   return { key: 'field.deadline', params: { date, days: daysLeft } };

@@ -353,7 +353,7 @@ export function ConsolidatedPanel({
         <>
           <h3 className="mb-2 text-sm font-semibold text-ink">{t('products.title')}</h3>
           <div className="relative max-w-full overflow-x-auto rounded-xl border border-line" tabIndex={0} role="region" aria-label={t('products.title')}>
-            <table className="w-full min-w-[36rem] text-sm" data-testid="xmatch-products">
+            <table className={`w-full text-sm ${productStates ? 'min-w-[36rem]' : 'min-w-[32rem]'}`} data-testid="xmatch-products">
               <thead className="bg-surface-2 text-xs text-muted">
                 <tr>
                   <th scope="col" className={`${cell} text-start font-semibold`}>{t('products.product')}</th>

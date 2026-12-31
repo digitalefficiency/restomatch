@@ -82,7 +82,7 @@ describe('one of a thing is written in words', () => {
     [he.ingest('inbox.bulkDone', { count: '1' }), 'מסמך אחד נשלח לקריאה'],
     [he.ingest('inbox.bulkDone', { count: '12' }), '12 מסמכים נשלחו לקריאה'],
     [he.vat('card.more', { count: '1' }), 'ועוד חשבונית אחת'],
-    [he.vat('card.daysLeft', { days: '1' }), 'נותר כיום אחד לניכוי'],
+    [he.vat('card.daysLeft', { days: '1' }), 'נותר בערך יום לניכוי'],
     [he.vat('card.daysLeft', { days: '150' }), 'נותרו כ-150 ימים לניכוי'],
     [he.dockPrice('title', { days: '90', count: '1' }), 'החציון של מה ששילמתם לספק על הפריט ב-90 הימים האחרונים (חשבונית אחת)'],
     [he.auth('serverErrors.invoiceUnlinkedLines', { count: '1' }), 'יש בחשבונית שורה אחת שעוד לא קושרה למוצר. ענו קודם על "זה אותו מוצר?" במיפוי, ואז הריצו התאמה מחדש.'],

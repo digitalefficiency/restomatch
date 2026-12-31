@@ -72,6 +72,7 @@ describe('AU-08 caseView', () => {
     expect(deadlineLine('2027-03-31', 42)).toEqual({ key: 'field.deadline', params: { date: '31.03.2027', days: 42 } });
     expect(deadlineLine('2027-03-31', 0)).toEqual({ key: 'field.deadlineToday', params: { date: '31.03.2027' } });
     expect(deadlineLine('2027-03-31', -1)).toEqual({ key: 'field.expired', params: { date: '31.03.2027' } });
+    expect(deadlineLine('2027-03-31', 42, 'en')).toEqual({ key: 'field.deadline', params: { date: '31/03/2027', days: 42 } });
     for (const d of [42, 0, -1]) exists(deadlineLine('2027-03-31', d));
   });
 

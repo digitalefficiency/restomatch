@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 import { Button, Input, StatusChip, friendlyError, useToast, type StatusTone } from '@/lib/components';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
 import { components } from '@/lib/i18n/messages/components';
 import { vat } from '@/lib/i18n/messages/vat';
 import { trpc } from '@/lib/trpc/client';
@@ -33,6 +33,7 @@ const STATE_TONE: Partial<Record<NumberState, StatusTone>> = { missing: 'warn', 
  * Mounted by the cockpit (W2-02) with one line: `<AllocationField invoiceId={id} />`.
  */
 export function AllocationField({ invoiceId }: { invoiceId: string }) {
+  const locale = useLocale();
   const t = useT(vat);
   const tc = useT(components);
   const toast = useToast();
@@ -75,7 +76,7 @@ export function AllocationField({ invoiceId }: { invoiceId: string }) {
     window.setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 2000);
   };
 
-  const deadline = row ? deadlineLine(row.deductionDeadline, row.daysLeft) : null;
+  const deadline = row ? deadlineLine(row.deductionDeadline, row.daysLeft, locale) : null;
   const notRequired = state === 'not_required';
   const line = numberStateLine(state);
   const tone = STATE_TONE[state];
