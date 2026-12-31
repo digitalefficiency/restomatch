@@ -146,7 +146,7 @@ export const he = {
     create: 'חדש',
     replace: 'יוחלף',
     lines: '{count} רכיבים',
-    ok: 'הכל תקין — אפשר לייבא.',
+    ok: 'הכול תקין — אפשר לייבא.',
     done: 'יובאו {count} מתכונים.',
     errorsTitle: 'יש לתקן לפני ייבוא:',
     errorRow: 'שורה {row}: {message}',

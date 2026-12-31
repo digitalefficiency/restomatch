@@ -108,7 +108,7 @@ export function RecipeEditor({ recipeId, startAsSub = false, readOnly = false }:
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const [loaded, setLoaded] = useState(!recipeId);
-  // "נסה בלי לשמור": a trial of the draft — the preview runs, nothing can be saved.
+  // "נסו בלי לשמור": a trial of the draft — the preview runs, nothing can be saved.
   const [trial, setTrial] = useState(false);
 
   const loadFrom = (d: Detail) => {

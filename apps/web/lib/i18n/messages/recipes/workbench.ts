@@ -18,7 +18,7 @@ export const workbenchHe = {
   shareTitle: 'חלק כל רכיב במנה',
   shareOf: '{pct} מהמנה',
   sandbox: {
-    toggle: 'נסה בלי לשמור',
+    toggle: 'נסו בלי לשמור',
     on: 'מצב ניסיון: אפשר לשנות כמויות ומחירים, ושום דבר לא נשמר.',
     reset: 'חזרה למתכון השמור',
     exit: 'סיום הניסיון',

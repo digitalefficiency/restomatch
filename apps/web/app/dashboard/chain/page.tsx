@@ -394,7 +394,8 @@ export default async function ChainPage({
                 return (
                   <tr key={b.restaurantId} className="border-b border-line/60 last:border-0 hover:bg-surface-2/50" data-testid="chain-branch-row">
                     <td className="hidden sm:table-cell px-3 py-3 sm:px-4 font-mono tabular-nums text-subtle">{formatNumber(b.rank, locale)}</td>
-                    <td className="px-3 py-3 sm:px-4">
+                    {/* Phone: the name takes the room the figures leave, so the dot adds no line. */}
+                    <td className="w-full px-3 py-3 sm:w-auto sm:px-4">
                       {isWorst ? <StatusDot tone="leak" className="me-2 align-middle" /> : null}
                       <span className="font-semibold text-ink" {...originalProps(b.name)}>{b.name}</span>
                       {isActive ? <Badge tone="accent" className="ms-2">{t('dashboard.ranking.active')}</Badge> : null}
