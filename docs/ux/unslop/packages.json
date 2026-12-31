@@ -680,6 +680,18 @@
           "owner": "shared",
           "who": "UNSLOP-09",
           "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        },
+        {
+          "file": "packages/api/src/briefs/copy/he.ts",
+          "owner": "UNSLOP-03",
+          "who": "UNSLOP-09",
+          "what": "Lines 21 to 23, which address one person: the plural of item 22."
+        },
+        {
+          "file": "packages/api/src/notifications/send/digest.ts",
+          "owner": "UNSLOP-03",
+          "who": "UNSLOP-09",
+          "what": "Line 74, which addresses one person: the plural of item 22."
         }
       ],
       "dependsOn": [],

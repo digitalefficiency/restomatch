@@ -230,6 +230,10 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   `chain/he.ts` 9, 202, 204; `accounting/he.ts` 65; `inventory/he.ts` 46; `nav/shell.ts` 38; `nav/he.ts` 157 (154
   and 156 stay); `onboarding/he.ts` 8; `reports/he.ts` 45, 47; `suppliers/he.ts` 243; `recovery/he.ts` 23, 297;
   `landing/he.ts` 230; `showcase/he.ts` 43, 125. The approvals texts are changed in #399.
+- Server texts that address one person, yours too: `packages/api/src/briefs/copy/he.ts` 21 and 23,
+  `packages/api/src/notifications/send/digest.ts` 74, `packages/api/src/agent/copy/he.ts` 18 and 28. Line 22 of the
+  first file, "מה מחכה לך לפני מחר", follows the owner's answer about the title "מה מחכה לך היום". The texts in
+  `notifications/send/waTemplates.ts` stay: that wording is what Meta approves.
 - **Item 21:** the false "חסר" comes from `numberState` (`packages/api/src/routers/vat.ts:101`), which only asks
   whether a number is stored, not whether one is needed. That router, its test and `apps/web/lib/vat/**` are yours;
   the VAT calculation in `packages/api/src/vat/**` does not change.
