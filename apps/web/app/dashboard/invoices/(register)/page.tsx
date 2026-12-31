@@ -65,11 +65,15 @@ async function Register({
     enabledFeatures(restaurantId),
   ]);
   return (
-    <RegisterClient
-      {...read}
-      intakeOn={features.includes('ingestWhatsapp') || features.includes('ingestEmail')}
-      viewer={viewer}
-      monthParam={month}
-    />
+    <>
+      {/* Paper alone: Chromium cuts a side off a right-to-left page that is not printed at 100 %. The list keeps its direction. */}
+      <style>{'@page { direction: ltr; }'}</style>
+      <RegisterClient
+        sent={read}
+        intakeOn={features.includes('ingestWhatsapp') || features.includes('ingestEmail')}
+        viewer={viewer}
+        monthParam={month}
+      />
+    </>
   );
 }

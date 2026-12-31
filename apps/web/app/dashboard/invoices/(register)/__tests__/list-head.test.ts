@@ -1,6 +1,6 @@
 import { createElement, createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { classesOf, ils, inside, lostSpaces, markupOf, nothing, one, only, parse, propsOf, tagged, textIn, withAttr, type El } from './markup';
+import { classesOf, ils, inside, lostSpaces, markupOf, nothing, onPaper, one, only, parse, propsOf, tagged, textIn, withAttr, type El } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import { ListHead, ListLead, type ListHeadProps, type ListLeadProps } from '../list-head';
 import { monthHref } from '../links';
@@ -237,5 +237,31 @@ describe('the opening sentence', () => {
 
   it('is found by its hook, once, with the button inside', () => {
     expect(tagged(hooked(lead({ text, action: decide }), 'register-lead'), 'a')).toHaveLength(1);
+  });
+});
+
+/* ── On paper ─────────────────────────────────────────────────────────────────────────────────── */
+
+describe('on paper', () => {
+  /** What there would be to press or to fill in, by its hook or its words. */
+  const controls = (el: El) =>
+    inside(onPaper(el))
+      .filter((e) => ['a', 'button', 'input'].includes(e.tag))
+      .map((e) => e.attrs['data-testid'] ?? textIn(e));
+
+  it('the head is the name of the page and of the month', () => {
+    const drawn = head({ monthOffset: -1, monthLabel: 'נובמבר 2026', fellBack: true });
+    expect(controls(drawn)).toEqual([]);
+    expect(textIn(onPaper(drawn))).toBe('חשבוניותנובמבר 2026');
+  });
+
+  it('a search that is on stays: it says which rows these are', () => {
+    expect(controls(head({ search: { value: 'T-1001', onChange: nothing, ref: createRef() } }))).toEqual([SEARCH]);
+  });
+
+  it('the sentence stands without its button', () => {
+    const drawn = lead({ text: 'פער אחד מחכה לכם.', action: { kind: 'decide', href: '/dashboard/approvals' } });
+    expect(controls(drawn)).toEqual([]);
+    expect(textIn(onPaper(drawn))).toBe('פער אחד מחכה לכם.');
   });
 });

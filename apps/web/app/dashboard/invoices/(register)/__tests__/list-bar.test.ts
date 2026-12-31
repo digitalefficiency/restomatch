@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { classesOf, lostSpaces, markupOf, nothing, parse, piece, pieces, propsOf, tagged, textIn, withAttr, wordsIn } from './markup';
+import { classesOf, lostSpaces, markupOf, nothing, onPaper, parse, piece, pieces, propsOf, tagged, textIn, withAttr, wordsIn } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import { columnsShown, registerColumns } from '../columns';
 import { NO_SUPPLIER, type SupplierOption } from '../filter';
@@ -228,6 +228,11 @@ describe('the supplier filter', () => {
     const { onChange } = propsIn({ onSupplier }, 'data-testid', 'register-supplier');
     for (const value of ['supplier-b', NO_SUPPLIER, '']) onChange?.({ target: { value } });
     expect(onSupplier.mock.calls).toEqual([[SUPPLIERS[1]], [SUPPLIERS[2]], [null]]);
+  });
+
+  it('is printed only when it is on: it says which rows these are', () => {
+    const printed = (supplier: SupplierOption | null) => tagged(onPaper(parse(bar({ supplier }))), 'select').length;
+    expect([null, ...SUPPLIERS].map(printed)).toEqual([0, 1, 1, 1]);
   });
 
   it('has one arrow, its own', () => {

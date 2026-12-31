@@ -57,11 +57,12 @@ interface Reads {
   queue?: StoryInput['queue'];
   detail?: StoryInput['detail'];
   ctx?: Partial<RowContext>;
+  reading?: boolean;
 }
 
 /** The story of a row. Every case is read in both languages: no text may hold a ₪0 or an empty value. */
-function tell(row: RegisterRow, { queue = [makeGap()], detail = WITH_THE_GAP, ctx = {} }: Reads = {}): Told {
-  const story = (over: Partial<RowContext>) => storyOf({ row, queue, detail, ctx: context({ ...ctx, ...over }) });
+function tell(row: RegisterRow, { queue = [makeGap()], detail = WITH_THE_GAP, ctx = {}, reading }: Reads = {}): Told {
+  const story = (over: Partial<RowContext>) => storyOf({ row, queue, detail, reading, ctx: context({ ...ctx, ...over }) });
   for (const text of LOCALES.flatMap((locale) => textsOf(story({ locale })))) expect(text).not.toMatch(NEVER_PRINTED);
   expect(story({}).notes.map((note) => note.parts)).not.toContainEqual([]);
   return toldOf(story({}));
@@ -189,6 +190,13 @@ describe('an open gap when the queue does not tell it', () => {
     expect(tell(openRow(), { queue: [] }).missing).toBe('failed');
     const decided = openRow({}, { gapAgorot: 13_000, lastDecision: makeDecision({ gapId: 'gap-2', amountAgorot: 3_000 }) });
     expect(tell(decided, { queue: [], detail: 'loading' }).missing).toBe('loading');
+  });
+
+  it('read, without the gap, while the list is read again: no failure yet, the row may be the older of the two', () => {
+    expect(tell(openRow(), { queue: [], reading: true }).missing).toBe('loading');
+    // What did fail is still said.
+    expect(tell(openRow(), { queue: 'failed', reading: true }).missing).toBe('failed');
+    expect(tell(openRow(), { queue: [makeGap()], reading: true }).missing).toBeNull();
   });
 
   it("not read, and the row's words are about another gap than the shown one: they are not said of it", () => {

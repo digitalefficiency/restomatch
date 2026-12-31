@@ -1012,8 +1012,12 @@ test('?view=lines and ?view=intake: the lists that are no place of the month, th
   const extra = page.getByRole('group', { name: 'רשימות נוספות' }).getByRole('button', { name: /^להשלמת שורות/ });
   expect(plain(await extra.innerText())).toBe(`להשלמת שורות ${needs.count.toLocaleString('he-IL')}`);
   await expect(extra).toHaveAttribute('aria-pressed', 'false');
-  await extra.click();
+  const steps = await page.evaluate(() => history.length);
+  await extra.focus();
+  for (let i = 0; i < 10; i += 1) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
   await expect(page).toHaveURL(/[?&]view=lines(&|$)/);
+  expect(await page.evaluate(() => history.length), 'Enter held on the button presses it once').toBe(steps + 1);
   await expect(extra).toHaveAttribute('aria-pressed', 'true');
   await expect(extra, 'the same button, drawn anew').toBeFocused();
   await expect(page.locator('button[data-place]')).toHaveCount(0);

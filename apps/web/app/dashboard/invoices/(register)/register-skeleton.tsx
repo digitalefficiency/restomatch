@@ -37,7 +37,7 @@ export async function RegisterSkeleton() {
         {CARDS.map((i) => (
           <Bar
             key={i}
-            className="h-[111px] max-w-[232px] flex-auto rounded-card max-lg:h-[95px] max-lg:max-w-none lg:[@container(min-width:1100px)]:h-[95px]"
+            className="h-[111px] max-w-[232px] flex-auto rounded-card max-lg:h-[95px] max-lg:max-w-none lg:[@container(min-width:68.75rem)]:h-[95px]"
           />
         ))}
       </div>
@@ -46,7 +46,7 @@ export async function RegisterSkeleton() {
         <Bar className="ms-auto h-8 w-[150px] rounded-pill max-lg:h-11" />
       </div>
       {/* The table: each box is a row without 8 px of its padding, so 53 px from one to the next, and 168 on a phone. */}
-      <Bar className="mt-4 h-[45px] max-lg:hidden lg:[@container(min-width:1050px)]:h-[29px]" />
+      <Bar className="mt-4 h-[45px] max-lg:hidden lg:[@container(min-width:65.625rem)]:h-[29px]" />
       <div className="mt-2 flex flex-col gap-2">
         {ROWS.map((i) => (
           <Bar key={i} className="h-[45px] max-lg:h-40" />

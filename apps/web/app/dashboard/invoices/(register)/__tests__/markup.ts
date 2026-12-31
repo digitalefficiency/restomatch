@@ -58,6 +58,13 @@ export const tagged = (el: El, tag: string) => inside(el).filter((e) => e.tag ==
 export const withAttr = (el: El, name: string, value?: string) =>
   inside(el).filter((e) => name in e.attrs && (value === undefined || e.attrs[name] === value));
 export const classesOf = (el: El) => (el.attrs.class ?? '').split(' ');
+/** What of it is printed: without the elements that say `print:hidden`. */
+export const onPaper = (el: El): El => ({
+  ...el,
+  children: el.children
+    .filter((child) => typeof child === 'string' || !classesOf(child).includes('print:hidden'))
+    .map((child) => (typeof child === 'string' ? child : onPaper(child))),
+});
 
 /** The one element that was looked for; none, or two, fails the test. */
 export function one<Found>(found: readonly Found[], what = 'in place of one'): Found {

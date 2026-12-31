@@ -191,15 +191,20 @@ const expectOn = (page: Page, index: number, why?: string) => expect.poll(() => 
 const focusKept = (page: Page, why: string) =>
   expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-testid="invoice-register"]') != null), why).toBe(true);
 const top = async (page: Page, index: number) => (await at(page, index).boundingBox())!.y;
-/** The page as it is printed: what is on the paper beside the list, and whether the head and the foot of the table stand where they are. */
+/** The page as it is printed: what is on the paper beside the list, what of the list only waits for a press or a word, the heads of the table, whether they and the foot stand where they are, and whether the sheet is one that Chromium prints whole at every scale. */
 async function onPaper(page: Page) {
   await page.emulateMedia({ media: 'print' });
   const paper = await page.evaluate(() => {
     const list = document.querySelector('[data-testid="invoice-register"]')!;
     const says = (el: Element) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
-    const outside = [...document.querySelectorAll('body *')].filter((el) => !list.contains(el) && says(el) && el.checkVisibility({ visibilityProperty: true }));
-    const moves = [...list.querySelectorAll('*')].filter((el) => ['sticky', 'fixed'].includes(getComputedStyle(el).position) && el.checkVisibility());
-    return { outside: outside.map((el) => el.textContent!.trim()), standsStill: moves.length === 0 };
+    const printed = (els: Iterable<Element>) => [...els].filter((el) => el.checkVisibility({ visibilityProperty: true }));
+    return {
+      outside: printed(document.querySelectorAll('body *')).filter((el) => !list.contains(el) && says(el)).map((el) => el.textContent!.trim()),
+      waiting: printed(list.querySelectorAll('a, input, select')).length,
+      heads: printed(list.querySelectorAll('th')).length,
+      standsStill: !printed(list.querySelectorAll('*')).some((el) => ['sticky', 'fixed'].includes(getComputedStyle(el).position)),
+      whole: [...document.styleSheets].some((s) => [...s.cssRules].some((rule) => rule instanceof CSSPageRule && rule.style.direction === 'ltr')),
+    };
   });
   await page.emulateMedia({ media: null });
   return paper;
@@ -229,6 +234,16 @@ function unanswered(page: Page): Set<Request> {
 const proceduresOf = (route: Route) => decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!).split(',');
 /** The answer for one that failed: a 4xx, so nothing tries it again by itself. */
 const refusal = (path: string) => ({ error: { json: { message: 'e2e', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400, path } } } });
+/** A mark in the window: gone once the page was loaded anew. */
+const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { samePage: true }));
+const isMarked = (page: Page) => page.evaluate(() => 'samePage' in window);
+/** The person was in another tab for so long, and comes back to this one. */
+const comeBack = (page: Page, after: number) =>
+  page.evaluate((ms) => {
+    const now = Date.now;
+    Date.now = () => now() + ms;
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, after);
 /** Only after a while: there is time to press something else. */
 const slowly = async (route: Route) => {
   await new Promise((later) => setTimeout(later, 1_500));
@@ -482,11 +497,15 @@ test('the file and the paper hold every page', async ({ browser }) => {
   const lines = readFileSync(await file.path(), 'utf8').split('\r\n');
   expect(lines.filter((l) => l.includes(PREFIX)).map((l) => l.match(/INV02K-(\d+)/)![1])).toEqual(fx.many.map((_, i) => String(i + 1).padStart(2, '0')));
   // What a browser does around a print: every row over their sum on the paper, then the page as it was.
+  const paper = { outside: [], waiting: 0, standsStill: true, whole: true };
+  await at(page, 1).click();
+  await expect(pane(page)).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   await expect(rows(page)).toHaveCount(COUNT);
-  expect(await onPaper(page), 'a small print scale is a sheet as wide as a desk').toEqual({ outside: [], standsStill: true });
+  expect(await onPaper(page), 'a small print scale is a sheet as wide as a desk, and the open summary takes no column').toEqual({ ...paper, heads: 8 });
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await expect(rows(page)).toHaveCount(PAGE_SIZE);
+  await expect(pane(page)).toBeVisible();
   await done(page);
 
   const phone = await open(browser, address('many', `&sel=${fx.many[1]}`), PHONE);
@@ -494,7 +513,7 @@ test('the file and the paper hold every page', async ({ browser }) => {
   await phone.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   await expect(rows(phone)).toHaveCount(COUNT);
   await expect(sheet(phone), 'no sheet on the paper').toHaveCount(0);
-  expect(await onPaper(phone), 'nor the bar at the foot of the window, over the last lines').toEqual({ outside: [], standsStill: true });
+  expect(await onPaper(phone), 'nor the bar at the foot of the window, over the last lines').toEqual({ ...paper, heads: 0 });
   await phone.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await expect(sheet(phone)).toBeVisible();
   await expect(rows(phone)).toHaveCount(8);
@@ -927,15 +946,33 @@ test('presses while a month is on its way: two on the arrow go two months back, 
   await done(page);
 });
 
+test('the summary closed while another month is on its way: it goes at once, and the month comes all the same', async ({ browser }) => {
+  const by = {
+    Escape: (page: Page) => page.keyboard.press('Escape'),
+    'its cross': (page: Page) => pane(page).getByRole('button', { name: 'סגירת התקציר' }).click(),
+  };
+  for (const [how, close] of Object.entries(by)) {
+    const page = await open(browser, address('many', `&sel=${fx.many[0]}`));
+    await shows(page, 0);
+    await onRead(page, slowly);
+    await page.getByRole('link', { name: 'החודש הקודם' }).click();
+    await close(page);
+    await expect(pane(page), how).toHaveCount(0, { timeout: 1_000 });
+    await expect(page.locator(`tr[data-row-id="${fx.back}"]`), how).toBeVisible();
+    await expect(page, how).toHaveURL(address('back'));
+    await done(page);
+  }
+});
+
 test('what could not be read says so, aloud too, and does not look empty: a month, and the list to complete; "נסו שוב" reads it', async ({ browser }) => {
   const page = await open(browser, address('many'));
   const list = page.getByTestId('invoice-register');
   const [failed, retry] = ['לא הצלחנו לטעון את החשבוניות.', page.getByRole('button', { name: 'נסו שוב' })];
   const said = page.locator('[data-live="polite"]').first();
-  // The month comes as `page.tsx` sends one that it could not read: null in its place.
+  // The month comes as `page.tsx` sends one that it could not read: null in its place, and in that of the invoices to complete.
   await onRead(page, async (route) => {
     const answer = await route.fetch();
-    await route.fulfill({ response: answer, body: (await answer.text()).replace(/("list":)\{.*?\}(,"lines":)/s, '$1null$2') });
+    await route.fulfill({ response: answer, body: (await answer.text()).replace(/("list":)\{.*?\}(,"lines":)\{.*?\}(,"unread":)/s, '$1null$2null$3') });
   });
   // What fails when the list reads it again: the way to the server, or one part.
   let fails: 'network' | 'invoices.needsLines' | null = 'network';
@@ -953,10 +990,10 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
   const month = await page.getByTestId('register-month').innerText();
   await expect(said).toHaveText(`${month}. ${failed}`);
   // No way to the server: the screen stays, and so does the button under the focus. A page that loads would end on the browser's own error.
-  await page.evaluate(() => Object.assign(window, { samePage: true }));
+  await mark(page);
   await retry.click();
   await page.waitForTimeout(1_000);
-  expect(await page.evaluate(() => 'samePage' in window), 'the page was not loaded anew').toBe(true);
+  expect(await isMarked(page), 'the page was not loaded anew').toBe(true);
   await expect(list).toContainText(failed);
   await expect(retry).toBeFocused();
   fails = 'invoices.needsLines';
@@ -964,6 +1001,7 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
   await expect(list.locator('[aria-busy="true"]').filter({ has: retry }), 'the press is answered at once').toHaveCount(1);
   await expect(page.locator(`tr[data-row-id="${fx.back}"]`)).toBeVisible();
   await expect(card(page, 'all'), 'the button is gone, and the focus not with it').toBeFocused();
+  await expect(list.locator('[data-banner]'), 'nothing on screen is older').toHaveCount(0);
 
   const complete = page.getByRole('button', { name: /^להשלמת שורות/ });
   await complete.click();
@@ -974,6 +1012,19 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
   await expect(retry).toHaveCount(0);
   await expect(list).not.toContainText(failed);
   await expect(complete).toBeFocused();
+
+  // Read again, and only the invoices to complete are not: they stay as they were, and it is said that they are older.
+  const older = 'הרשימה לא התעדכנה.';
+  const before = await list.innerText();
+  fails = 'invoices.needsLines';
+  await comeBack(page, 31_000);
+  await expect(list.locator('[data-banner]')).toContainText(older);
+  await expect(said).toHaveText(older);
+  expect((await list.innerText()).replace(/\s*הרשימה לא התעדכנה\.\s*נסו שוב/, '')).toBe(before);
+  fails = null;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  expect(await list.innerText()).toBe(before);
   await done(page);
 });
 
@@ -994,13 +1045,13 @@ test('Back from an invoice brings the list as it was left, with no network too: 
   await page.route(HEALTH, (route) => route.abort());
   await onRead(page, (route) => route.abort());
   await onReread(page, (route) => route.abort());
-  await page.evaluate(() => Object.assign(window, { samePage: true }));
+  await mark(page);
   await page.goBack();
   await shows(page, 10);
   await expect(search(page)).toHaveValue('k-1');
   await expect(rows(page)).toHaveCount(10);
   await page.waitForTimeout(1_000);
-  expect(await page.evaluate(() => 'samePage' in window), 'the page was not loaded anew').toBe(true);
+  expect(await isMarked(page), 'the page was not loaded anew').toBe(true);
   // The shell puts the focus on the page's title. The arrows go on from the open row all the same.
   await expect(page.getByRole('heading', { level: 1, name: 'חשבוניות', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -1028,16 +1079,16 @@ test('from row to row through their invoices and Back, faster than the list is r
     refreshes += 1;
     return route.continue();
   });
-  // The first of its own reads is answered last, with nothing in the month: by then it no longer counts.
+  // The first of its own reads is answered last, with ten invoices in the month: by then it no longer counts.
   const asked = unanswered(page);
   const rereads = () => [...asked].filter((request) => REREAD.test(request.url())).length;
   let late: (() => Promise<void>) | null = null;
   await onReread(page, async (route) => {
     if (late) return slowly(route);
     const answer = await route.fetch();
-    const parts = (await answer.json()) as { result: { data: { json: object } } }[];
-    const none = proceduresOf(route).map((name, i) => (name === 'invoices.list' ? { result: { data: { json: { ...parts[i]!.result.data.json, rows: [] } } } } : parts[i]));
-    late = () => route.fulfill({ response: answer, json: none });
+    const parts = (await answer.json()) as { result: { data: { json: { rows: object[] } } } }[];
+    parts[proceduresOf(route).indexOf('invoices.list')]!.result.data.json.rows.splice(10);
+    late = () => route.fulfill({ response: answer, json: parts });
   });
   for (const index of [1, 2, 3]) {
     await at(page, index).click();
@@ -1054,6 +1105,147 @@ test('from row to row through their invoices and Back, faster than the list is r
   await expect.poll(rereads).toBe(0);
   await page.waitForTimeout(500);
   expect(await rows(page).count()).toBe(PAGE_SIZE);
+  await done(page);
+});
+
+test('two quick presses on Back after the tab was loaded anew on the invoice: the list ends on the month of the second one, and answers', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  await page.getByRole('link', { name: 'החודש הקודם' }).click();
+  await page.locator(`tr[data-row-id="${fx.back}"]`).click();
+  await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
+  await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
+  await page.reload();
+  await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
+  await page.waitForTimeout(1_000);
+  // The router holds neither month. It asks for the first one's, and has no answer yet when the second press comes: it draws
+  // that month under the other one's address, and asks for nothing more.
+  const asked: (string | null)[] = [];
+  let answer = () => {};
+  const pressed = new Promise<void>((now) => (answer = now));
+  await onRead(page, async (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('month'));
+    await pressed;
+    await route.continue();
+  });
+  await page.goBack();
+  await expect.poll(() => asked).toEqual([String(monthNow('back'))]);
+  await page.goBack();
+  answer();
+  await expect(page).toHaveURL(address('many'));
+  await expect(rows(page)).toHaveCount(PAGE_SIZE);
+  await at(page, 1).click();
+  await shows(page, 1);
+  await done(page);
+});
+
+test('a phone: Back into the sheet over a list that could not be read again says so in the sheet, aloud too, each time that it fails', async ({ browser }) => {
+  const page = await open(browser, address('many'), PHONE);
+  await page.waitForTimeout(1_200); // the list reads again what was on the screen for more than a second
+  await at(page, 1).tap();
+  await shows(page, 1);
+  await sheet(page).getByRole('link', { name: 'פתחו את החשבונית' }).tap();
+  await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
+  await onReread(page, (route) => route.fulfill({ status: 400, json: proceduresOf(route).map(refusal) }));
+  await page.goBack();
+  await shows(page, 1);
+  const older = 'הרשימה לא התעדכנה.';
+  const [line, status, retry] = [sheet(page).locator('[data-banner]'), sheet(page).getByRole('status'), sheet(page).getByRole('button', { name: 'נסו שוב' })];
+  await expect(line).toContainText(older);
+  await expect(line).toBeInViewport({ ratio: 1 });
+  await expect(status).toHaveText(older);
+  // Failed once more: heard once more.
+  await status.evaluate((el) => {
+    const heard: string[] = [];
+    new MutationObserver(() => heard.push(el.textContent!)).observe(el, { childList: true, characterData: true, subtree: true });
+    Object.assign(window, { heard });
+  });
+  await retry.tap();
+  await expect(title(page), 'the focus stays in the sheet').toBeFocused();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(['', older]);
+  await page.unroute(REREAD);
+  await page.waitForTimeout(500); // sooner it would be the second tap of a double one
+  await retry.tap();
+  await expect(line).toHaveCount(0);
+  await expect(status).toHaveText('');
+  await shows(page, 1);
+  await done(page);
+});
+
+test('a read that has no answer after a while has failed: the list says that it is older, and no longer once a person left it and it is read again', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  await page.waitForTimeout(1_200); // the list reads again what was on the screen for more than a second
+  const line = page.getByTestId('invoice-register').locator('[data-banner]');
+  const there = async () => {
+    await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
+    await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
+  };
+  await at(page, 1).click();
+  await there();
+  await onReread(page, () => new Promise(() => {}));
+  await page.goBack();
+  await shows(page, 1);
+  await expect(line).toHaveCount(0);
+  await expect(line).toContainText('הרשימה לא התעדכנה.', { timeout: 30_000 });
+  await there();
+  await page.unroute(REREAD);
+  await onReread(page, slowly);
+  await page.goBack();
+  await shows(page, 1);
+  await expect(line, 'it is being read: nothing has failed yet').toHaveCount(0, { timeout: 500 });
+  await done(page);
+});
+
+test('a month that comes back with none of its invoices is another branch\'s, switched in another tab: the whole page is loaded anew, with the name above the list', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  await page.waitForTimeout(1_200); // the list reads again what was on the screen for more than a second
+  await at(page, 1).click();
+  await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
+  await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
+  const other = 'ספק של סניף אחר';
+  let drawn = false;
+  await page.exposeFunction('drawn', () => (drawn = true));
+  await page.evaluate((name) => {
+    const look = () => document.body.textContent!.includes(name) && (window as unknown as { drawn: () => void }).drawn();
+    new MutationObserver(look).observe(document.body, { childList: true, characterData: true, subtree: true });
+  }, other);
+  // The answer does not say which branch it is of.
+  await onReread(page, async (route) => {
+    const response = await route.fetch();
+    const parts = (await response.json()) as { result: { data: { json: { rows: object[] } } } }[];
+    parts[proceduresOf(route).indexOf('invoices.list')]!.result.data.json.rows.forEach((row, i) =>
+      Object.assign(row, { id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, supplierName: other }),
+    );
+    await route.fulfill({ response, json: parts });
+  });
+  await mark(page);
+  await page.goBack();
+  await expect.poll(() => isMarked(page).catch(() => true), { ...COLD, message: 'the page was loaded anew' }).toBe(false);
+  await settled(page);
+  await shows(page, 1);
+  await expect(rows(page)).toHaveCount(PAGE_SIZE);
+  expect(drawn, 'nothing of the other branch stood under the name of this one').toBe(false);
+  await done(page);
+});
+
+test('who comes back to the tab after half a minute finds the list as it is by then; after less it is not read again', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  let reads = 0;
+  await onReread(page, async (route) => {
+    reads += 1;
+    const response = await route.fetch();
+    const parts = (await response.json()) as { result: { data: { json: { rows: object[] } } } }[];
+    Object.assign(parts[proceduresOf(route).indexOf('invoices.list')]!.result.data.json.rows[0]!, { supplierName: `ספק ${reads}` });
+    await route.fulfill({ response, json: parts });
+  });
+  const first = page.locator('tbody tr').first();
+  await comeBack(page, 15_000);
+  await page.waitForTimeout(700);
+  expect(reads).toBe(0);
+  await comeBack(page, 16_000);
+  await expect(first).toContainText('ספק 1');
+  await comeBack(page, 15_000);
+  await page.waitForTimeout(700);
+  expect(reads).toBe(1);
   await done(page);
 });
 
@@ -1116,7 +1308,7 @@ test('Back from a screen that read the server again brings the list with its sea
 
 test('with no connection the list stays: the months rest, a summary says that a part is missing, and goes on by itself when the network is back', async ({ browser }) => {
   const page = await open(browser, address('many'));
-  await page.evaluate(() => Object.assign(window, { samePage: true }));
+  await mark(page);
   await page.context().setOffline(true);
   await expect(page.getByTestId('offline-chip')).toBeVisible();
   await page.getByRole('link', { name: 'החודש הקודם' }).click();
@@ -1126,7 +1318,7 @@ test('with no connection the list stays: the months rest, a summary says that a 
   await expect(pane(page).locator('[aria-busy="true"]'), 'no grey bars that wait for nothing').toHaveCount(0);
   await page.waitForTimeout(500); // what the arrow would do
   await expect(page).toHaveURL(address('many', `&sel=${fx.many[1]}`));
-  expect(await page.evaluate(() => 'samePage' in window), 'the list was not left').toBe(true);
+  expect(await isMarked(page), 'the list was not left').toBe(true);
   const again = page.waitForResponse(REREAD);
   await page.context().setOffline(false);
   await again; // the list too: more may have been decided meanwhile
@@ -1150,8 +1342,15 @@ test('Back from the approvals desk shows what was decided there: the row, the ca
     reads += 1;
     return slowly(route);
   });
+  const gaps = page.waitForResponse(/\/api\/trpc\/[^?]*approvals\.myQueue/);
   await page.goBack();
   await expect.poll(() => reads).toBe(1);
+  // The summary reads quicker than the list, and no longer finds the gap that its row still tells of: no failure, the row is on its way.
+  await (await gaps).finished();
+  await page.waitForTimeout(200);
+  await expect(pane(page).locator('[aria-busy="true"]')).toHaveCount(1);
+  await expect(pane(page)).not.toContainText('חלק מהנתונים לא נטען.');
+  expect(reads).toBe(1);
   // The press closes the summary and changes the address: neither calls the read off.
   await card(page, 'all').click();
   await expect(row.locator('[data-col="who"]')).toContainText('הפער: נוסף לבקשת הזיכוי');
