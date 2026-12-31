@@ -5,11 +5,11 @@ folder lives") and read the sections it points to. Your contract is still your s
 
 ## 31.12.2026 · the parts are merged into one branch
 
-**Why.** The area was ten open pull requests, stacked on each other, and the owner merges each by hand. The parts
-that are finished are now merged on this folder's branch, `claude/admiring-faraday-3oxulo` (pull request 398),
-in this order: 405 and 406, 396, `INV-00` (397), `INV-01` (401), `INV-03` (403), `INV-04` (399). Each keeps its
-own commits. When 398 merges with a merge commit, GitHub marks the ones based on `main` (396, 397, 405) as merged;
-the stacked ones (399, 401, 403, 406) are closed by hand with a link to 398. No session takes `main` in by itself
+**Why.** The area was ten open pull requests, stacked on each other, and the owner merges each by hand. All the
+parts are now merged on this folder's branch, `claude/admiring-faraday-3oxulo` (pull request 398), in this order:
+405 and 406, 396, `INV-00` (397), `INV-01` (401), `INV-03` (403), `INV-04` (399), `INV-05` (411), `AU-02` (413)
+and `INV-02` (branch `claude/inv-02-invoices-list`). Each keeps its own commits. When 398 merges with a merge commit, GitHub marks the ones based on `main` (396, 397, 405) as merged;
+the stacked ones (399, 401, 403, 406, 411, 413 and `INV-02`'s own) are closed by hand with a link to 398. No session takes `main` in by itself
 any more.
 
 - **One conflict,** in `packages/api/src/routers/approvals.ts`: 396 reads the queue inside `withJitOff`, and
@@ -17,8 +17,10 @@ any more.
 - **Changed on the merged branch,** outside the packages' own branches: the queue's row (`SPEC.md` §5.2, proposal 21
   of the Unslop audit, approved on 31.12.2026); the last retired role word on the invoice screen, with its spec; and
   the percentage's base in the hints of the settings screen.
-- **`INV-02` and `INV-05` were opened on 31.12.2026** and are merged here when they are ready. `INV-06` is not
-  opened. "Not opened" in the entry below was true on 06.12.2026.
+- **`INV-02`, `INV-05` and `AU-02` were opened and finished on 31.12.2026.** `INV-06` is not opened. "Not opened"
+  in the entry below was true on 06.12.2026.
+- **`AU-02` is not a package of this folder.** It touches the same screens (the page of a document that waits for its
+  supplier), so it is merged and tested with them.
 - **Left to the Unslop package 09** (`docs/ux/unslop/WORKPLAN.md` on `claude/unslop-audit`): the false "חסר" beside an
   allocation number that is not needed, and the words of the consolidated panel.
 

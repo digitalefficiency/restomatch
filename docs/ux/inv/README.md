@@ -8,10 +8,10 @@ work packages, one coding session and one draft pull request each. Nothing here 
 sessions stopped on 28.11.2026, `main` moved 163 commits while they were stopped, and the sentences this
 made false are rewritten in place. Read `CHANGES.md` first.
 
-**On 31.12.2026** `INV-00`, `INV-01`, `INV-03` and `INV-04` are built and merged together on this folder's
-branch, `claude/admiring-faraday-3oxulo` (pull request 398), with pull requests 396, 405 and 406, so that the
-owner merges one pull request and the parts are tested as one. `INV-02` and `INV-05` are being built and join
-it when they are ready (`CHANGES.md`, 31.12.2026).
+**On 31.12.2026** every part that was opened, `INV-00` to `INV-05`, is built and merged on this folder's branch,
+`claude/admiring-faraday-3oxulo` (pull request 398), with pull requests 396, 405 and 406 and with `AU-02`, the
+supplier recognised from the printed ח״פ: the owner merges one pull request and the parts are tested as one.
+`INV-06` is not opened (`CHANGES.md`, 31.12.2026).
 
 ## What this is
 
@@ -30,8 +30,8 @@ So: build the four screens, with every recommendation of the proposal as the dec
 
 One thing arrives a step later than the owner was told. Deciding a gap from the invoice screen (decision 2) is
 its own package, `INV-05`, after approvals by role. The invoice screen itself comes in the first wave; until
-`INV-05` lands it keeps what it has today, one button that opens the approvals desk on that invoice. The reason
-is in the code: a decision on the invoice screen has to be the desk's own decision, mounted and not copied, and
+`INV-05` lands it keeps what it has today, one button that opens the approvals desk on that invoice (it landed on
+31.12.2026, pull request 411). The reason is in the code: a decision on the invoice screen has to be the desk's own decision, mounted and not copied, and
 the desk becomes something a second screen can mount only in the approvals package (`WORKPLAN.md`, `INV-04`,
 slice 1).
 
