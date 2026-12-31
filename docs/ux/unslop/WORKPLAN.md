@@ -234,6 +234,9 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   `packages/api/src/notifications/send/digest.ts` 74, `packages/api/src/agent/copy/he.ts` 18 and 28. Line 22 of the
   first file, "מה מחכה לך לפני מחר", follows the owner's answer about the title "מה מחכה לך היום". The texts in
   `notifications/send/waTemplates.ts` stay: that wording is what Meta approves.
+- `automations/he.ts` 89, 94 and 95 still say "למקבל הסחורה": write "לקבלת הסחורה". When every branch is in,
+  search all the messages once more for the retired words of item 22. `settings/he.ts:273` keeps "OCR": it is a list of
+  search words, not a text.
 - **Item 21:** the false "חסר" comes from `numberState` (`packages/api/src/routers/vat.ts:101`), which only asks
   whether a number is stored, not whether one is needed. That router, its test and `apps/web/lib/vat/**` are yours;
   the VAT calculation in `packages/api/src/vat/**` does not change.

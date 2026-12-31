@@ -692,6 +692,12 @@
           "owner": "UNSLOP-03",
           "who": "UNSLOP-09",
           "what": "Line 74, which addresses one person: the plural of item 22."
+        },
+        {
+          "file": "apps/web/lib/i18n/messages/automations/he.ts",
+          "owner": "UNSLOP-03",
+          "who": "UNSLOP-09",
+          "what": "Lines 89, 94 and 95, where the receiver is still a person and not the area: item 22."
         }
       ],
       "dependsOn": [],
