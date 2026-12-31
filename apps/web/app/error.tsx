@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
+import { AlertTriangle } from 'lucide-react';
 import { Button, Card, Heading } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { common } from '@/lib/i18n/messages/common';
@@ -30,6 +31,7 @@ export default function Error({
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-6 py-16">
       <Card elevated padding="lg" className="flex max-w-md flex-col items-center gap-4 text-center">
+        <AlertTriangle className="h-6 w-6 text-danger" aria-hidden="true" />
         <div>
           <Heading level={1}>{t('errorPage.title')}</Heading>
           <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted">{t('errorPage.body')}</p>

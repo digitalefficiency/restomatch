@@ -9,7 +9,7 @@ export const he = {
   summary: {
     label: 'מה ייכלל בקובץ',
     loading: 'סופרים את החשבוניות בטווח…',
-    invoices: '{count} חשבוניות',
+    invoices: '{count, plural, one {חשבונית אחת} other {# חשבוניות}}',
     withGap: '{count} עם פער פתוח',
     inDispute: 'בבירור מול הספק',
     none: 'אין חשבוניות שנבדקו בטווח הזה.',
@@ -38,7 +38,7 @@ export const he = {
     body: 'להעלאה לתוכנת הנהלת החשבונות / רשויות המס',
     button: 'הורדת קובץ אחיד',
   },
-  downloaded: 'הקובץ ירד — {count} חשבוניות.',
+  downloaded: '{count, plural, one {ירדה חשבונית אחת.} other {הקובץ ירד — # חשבוניות.}}',
   downloadedEmpty: 'אין חשבוניות שנבדקו בטווח הזה. הקובץ ירד ריק (כותרות בלבד).',
   undated: 'לא נכללו בקובץ — חשבוניות שנבדקו בטווח הזה ואין להן תאריך חשבונית: {count}. יש להוסיף את התאריך בעמוד החשבונית ולהוריד שוב.',
   failed: 'ההורדה נכשלה.',
@@ -74,7 +74,7 @@ export const he = {
     label: 'לפני ההורדה',
     vat: 'מע״מ',
     excludedLabel: 'לא בקובץ',
-    count: '{count} חשבוניות',
+    count: '{count, plural, one {חשבונית אחת} other {# חשבוניות}}',
     fix: 'לתיקון',
     reasons: {
       notChecked: 'עוד לא נבדקו',

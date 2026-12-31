@@ -73,7 +73,7 @@ export function ExportsForm() {
       URL.revokeObjectURL(url);
       setUndated({ from, to, count: data.undatedCount });
       toast.success(
-        data.rowCount === 0 ? t('downloadedEmpty') : t('downloaded', { count: formatNumber(data.rowCount, locale) }),
+        data.rowCount === 0 ? t('downloadedEmpty') : t('downloaded', { count: data.rowCount }),
       );
     } catch (err) {
       const ent = entitlementCauseOf(err);

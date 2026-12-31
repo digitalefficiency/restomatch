@@ -234,6 +234,7 @@ export default async function ChainPage({
         <KpiCard
           label={t('dashboard.kpis.leakPct')}
           value={<span data-testid="chain-leak-pct">{totals.leakPct === null ? '—' : formatPercent(totals.leakPct, locale, 1)}</span>}
+          tone={totals.leakPct !== null && totals.leakPct >= 0.015 ? 'warning' : 'neutral'}
           icon={<Network className="h-5 w-5" />}
           subtitle={
             compared
@@ -397,7 +398,12 @@ export default async function ChainPage({
                     <td className="hidden sm:table-cell px-3 py-3 sm:px-4 font-mono tabular-nums text-subtle">{formatNumber(b.rank, locale)}</td>
                     {/* Phone: a least width for the name (and tighter figures), so the dot adds no line. */}
                     <td className="min-w-[7.5rem] px-3 py-3 sm:min-w-0 sm:px-4">
-                      {isWorst ? <StatusDot tone="leak" className="me-2 align-middle" /> : null}
+                      {isWorst ? (
+                        <>
+                          <StatusDot tone="leak" className="me-2 align-middle" />
+                          <span className="sr-only">{t('dashboard.worst.title')}: </span>
+                        </>
+                      ) : null}
                       <span className="font-semibold text-ink" {...originalProps(b.name)}>{b.name}</span>
                       {isActive ? <Badge tone="accent" className="ms-2">{t('dashboard.ranking.active')}</Badge> : null}
                       {/* Phone: rank / spend / open / action columns are hidden; the action sits here. */}

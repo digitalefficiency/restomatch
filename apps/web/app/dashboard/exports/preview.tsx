@@ -40,7 +40,7 @@ export function ExportPreview({ from, to }: { from: string; to: string }) {
               <li key={g.reason} data-reason={g.reason} data-record className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                 <span className="min-w-0 flex-1">
                   {t(`preview.reasons.${g.reason}`)}
-                  <span className="ms-2 text-xs text-muted tabular-nums">{t('preview.count', { count: n(g.count) })}</span>
+                  <span className="ms-2 text-xs text-muted tabular-nums">{t('preview.count', { count: g.count })}</span>
                 </span>
                 <Money agorot={g.totalInclVatAgorot} context="line" state="pending" />
                 <Link href={fixHref(g.reason, g.invoiceIds, g.count)} className="text-primary underline-offset-2 hover:underline" data-testid={`export-fix-${g.reason}`}>

@@ -102,7 +102,7 @@ export const en: Shape<typeof he> = {
     plans: { trial: 'Trial', basic: 'Basic', pro: 'Pro', chain: 'Chain' },
     statuses: { trialing: 'Trial', active: 'Active', past_due: 'Needs attention', canceled: 'Canceled', none: 'None' },
     implicit: 'Trial without a subscription: usage is not metered.',
-    trialLeft: '{days} trial days left',
+    trialLeft: '{days, plural, one {# trial day} other {# trial days}} left',
     rows: { scans: 'Invoice scans this month (whole account)', restaurants: 'Restaurants on the account', seats: 'Users in this restaurant' },
     usedOf: '{used} of {limit}',
     unlimited: '{used} · unlimited',

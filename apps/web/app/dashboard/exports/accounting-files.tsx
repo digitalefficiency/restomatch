@@ -128,7 +128,7 @@ export function AccountingFiles({ from, to, disabled }: { from: string; to: stri
             <p className="flex items-start gap-2 text-warn">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                {t('accounting.unmapped', { count: formatNumber(result.unmappedCount, locale) })}{' '}
+                {t('accounting.unmapped', { count: result.unmappedCount })}{' '}
                 <Link href="/dashboard/integrations#accounting" className="underline">
                   {t('accounting.fixLink')}
                 </Link>

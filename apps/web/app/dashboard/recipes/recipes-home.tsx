@@ -450,7 +450,7 @@ function ImpactTab() {
               product: displayName(impact.data.product.name, impact.data.product.nameEn, locale).primary,
               // LRI…PDI keeps the sign in front of the number inside a Hebrew sentence.
               change: `\u2066${impact.data.changeBp >= 0 ? '+' : '−'}${pct(Math.abs(impact.data.changeBp), locale)}\u2069`,
-              count: formatNumber(impact.data.rows.length, locale),
+              count: impact.data.rows.length,
             })}
           </p>
           {impact.data.product.unitPrice ? (
@@ -604,7 +604,7 @@ function PosTab({ targetBp }: { targetBp: number }) {
           </Card>
           {d.unmatchedCount > 0 ? (
             <div className="text-xs text-subtle" data-testid="pos-unmatched">
-              <p>{t('pos.unmatched', { count: formatNumber(d.unmatchedCount, locale) })}</p>
+              <p>{t('pos.unmatched', { count: d.unmatchedCount })}</p>
               <ul className="mt-1 flex flex-wrap gap-1.5">
                 {d.unmatched.map((u) => (
                   <li key={u.itemRef} className="rounded-lg border border-line px-2 py-0.5">
@@ -639,7 +639,7 @@ function ImportTab({ onDone }: { onDone: () => void }) {
   const commit = trpc.recipes.importCsv.useMutation({
     onSuccess: async (r) => {
       if (!r.ok) return;
-      toast.success(t('import.done', { count: formatNumber(r.recipes.length, locale) }));
+      toast.success(t('import.done', { count: r.recipes.length }));
       setCsv('');
       check.reset();
       await utils.recipes.invalidate();
@@ -681,7 +681,7 @@ function ImportTab({ onDone }: { onDone: () => void }) {
             {t('import.check')}
           </Button>
           <Button size="sm" disabled={!canCommit} loading={commit.isPending} onClick={() => commit.mutate({ csv, dryRun: false })}>
-            {t('import.commit', { count: formatNumber(check.data?.recipes.length ?? 0, locale) })}
+            {t('import.commit', { count: check.data?.recipes.length ?? 0 })}
           </Button>
         </div>
       </Card>
@@ -708,7 +708,7 @@ function ImportTab({ onDone }: { onDone: () => void }) {
                 <li key={r.name} className="flex justify-between gap-3">
                   <span {...originalProps(r.name)}>{r.name}</span>
                   <span className="text-muted">
-                    {t('import.lines', { count: formatNumber(r.lines, locale) })} ·{' '}
+                    {t('import.lines', { count: r.lines })} ·{' '}
                     <Badge tone={r.action === 'create' ? 'accent' : 'warning'}>{t(`import.${r.action}`)}</Badge>
                   </span>
                 </li>

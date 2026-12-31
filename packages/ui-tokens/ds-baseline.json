@@ -1,8 +1,8 @@
 {
   "font_mono_total": 185,
   "dir_ltr": 177,
-  "v1_opacity_tints": 627,
-  "hex_in_tsx": 45,
+  "v1_opacity_tints": 623,
+  "hex_in_tsx": 44,
   "legacy_focus_visible_ring2": 132,
   "transition_all": 36,
   "sub12px_text": 37,
@@ -13,5 +13,5 @@
   "glow_rings": 36,
   "glow_blobs": 13,
   "flow_stream_accents": 39,
-  "rounded_2xl": 141
+  "rounded_2xl": 139
 }

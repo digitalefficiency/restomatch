@@ -110,8 +110,8 @@ export const en: Shape<typeof he> = {
   branches: {
     title: 'Branches',
     subtitle: 'Each branch runs its own suppliers, orders and invoices.',
-    planLine: 'Plan: {plan} · {count} of {limit} branches',
-    planLineUnlimited: 'Plan: {plan} · {count} branches',
+    planLine: 'Plan: {plan} · {count} of {limit, plural, one {# branch} other {# branches}}',
+    planLineUnlimited: 'Plan: {plan} · {count, plural, one {# branch} other {# branches}}',
     list: {
       name: 'Branch name',
       active: 'Active branch',
@@ -133,7 +133,7 @@ export const en: Shape<typeof he> = {
       submit: 'Open branch',
       submitting: 'Opening…',
       created: 'Branch "{name}" is open',
-      createdCopied: 'Copied {suppliers} suppliers and {products} products.',
+      createdCopied: 'Copied {suppliers, plural, one {# supplier} other {# suppliers}} and {products, plural, one {# product} other {# products}}.',
       goThere: 'Go to the new branch',
     },
     notPayer: 'Only the billing account owner opens new branches.',

@@ -111,8 +111,8 @@ export const he = {
   branches: {
     title: 'סניפים',
     subtitle: 'כל סניף מנהל ספקים, הזמנות וחשבוניות משלו.',
-    planLine: 'מסלול: {plan} · {count} מתוך {limit} סניפים',
-    planLineUnlimited: 'מסלול: {plan} · {count} סניפים',
+    planLine: 'מסלול: {plan} · {count} מתוך {limit, plural, one {סניף אחד} other {# סניפים}}',
+    planLineUnlimited: 'מסלול: {plan} · {count, plural, one {סניף אחד} other {# סניפים}}',
     list: {
       name: 'שם הסניף',
       active: 'הסניף הפעיל',
@@ -134,7 +134,7 @@ export const he = {
       submit: 'פתיחת הסניף',
       submitting: 'פותח…',
       created: 'הסניף "{name}" נפתח',
-      createdCopied: 'הועתקו {suppliers} ספקים ו-{products} מוצרים.',
+      createdCopied: 'הועתקו {suppliers, plural, one {ספק אחד} other {# ספקים}} {products, plural, one {ומוצר אחד} other {ו-# מוצרים}}.',
       goThere: 'מעבר לסניף החדש',
     },
     notPayer: 'רק בעלי חשבון החיוב פותחים סניפים חדשים.',

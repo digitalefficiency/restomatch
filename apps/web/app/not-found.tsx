@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { auth } from '@/auth';
+import { Compass } from 'lucide-react';
 import { Card, Heading } from '@/lib/components';
 import { common } from '@/lib/i18n/messages/common';
 import { getT } from '@/lib/i18n/server';
@@ -33,6 +34,7 @@ export default async function NotFound() {
       data-testid="not-found"
     >
       <Card elevated padding="lg" className="flex max-w-md flex-col items-center gap-4 text-center">
+        <Compass className="h-6 w-6 text-primary" aria-hidden="true" />
         <div>
           <p className="text-sm font-semibold tabular-nums text-primary">404</p>
           <Heading level={1} className="mt-1">

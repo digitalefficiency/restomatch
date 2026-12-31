@@ -103,7 +103,7 @@ export const he = {
     plans: { trial: 'ניסיון', basic: 'בסיס', pro: 'מקצועי', chain: 'רשת' },
     statuses: { trialing: 'ניסיון', active: 'פעיל', past_due: 'דורש טיפול', canceled: 'בוטל', none: 'ללא' },
     implicit: 'ניסיון בלי מנוי: השימוש לא נמדד.',
-    trialLeft: 'נשארו {days} ימי ניסיון',
+    trialLeft: '{days, plural, one {נשאר יום ניסיון אחד} other {נשארו # ימי ניסיון}}',
     rows: { scans: 'סריקות חשבוניות החודש (לכל החשבון)', restaurants: 'מסעדות בחשבון', seats: 'משתמשים במסעדה' },
     usedOf: '{used} מתוך {limit}',
     unlimited: '{used} · ללא הגבלה',

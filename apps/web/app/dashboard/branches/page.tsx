@@ -1,8 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { Network, Store } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
-import { formatNumber } from '@/lib/i18n/format';
-import { getLocale, getT } from '@/lib/i18n/server';
+import { getT } from '@/lib/i18n/server';
 import { chain } from '@/lib/i18n/messages/chain';
 import { Badge, Card, EmptyState, EntitlementUpsell, LinkButton, SectionHeader } from '@/lib/components';
 import { SwitchBranchButton } from '../chain/switch-button';
@@ -15,7 +14,7 @@ export default async function BranchesPage({
 }: {
   searchParams: Promise<{ created?: string; suppliers?: string; products?: string }>;
 }) {
-  const [caller, t, locale, sp] = await Promise.all([createServerCaller(), getT(chain), getLocale(), searchParams]);
+  const [caller, t, sp] = await Promise.all([createServerCaller(), getT(chain), searchParams]);
 
   let data: Branches | null = null;
   try {
@@ -37,7 +36,7 @@ export default async function BranchesPage({
   // Only a branch from the caller's own (server-read) list — never a free-form id.
   const created = sp.created ? data.branches.find((b) => b.restaurantId === sp.created && !b.isActive) : undefined;
   const countParam = (v: string | undefined) => (v && /^\d{1,5}$/.test(v) ? Number(v) : 0);
-  const count = formatNumber(data.branches.length, locale);
+  const count = data.branches.length;
   const plan = t(`plans.${data.planKey}`);
 
   return (
@@ -58,7 +57,7 @@ export default async function BranchesPage({
       <p className="mb-4 text-sm text-muted" data-testid="branches-plan">
         {data.branchLimit === null
           ? t('branches.planLineUnlimited', { plan, count })
-          : t('branches.planLine', { plan, count, limit: formatNumber(data.branchLimit, locale) })}
+          : t('branches.planLine', { plan, count, limit: data.branchLimit })}
       </p>
 
       {created ? (

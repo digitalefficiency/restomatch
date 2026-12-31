@@ -39,17 +39,14 @@ export default function GlobalError({
           padding: '4rem 1.5rem',
           fontFamily: 'system-ui, -apple-system, "Segoe UI", Rubik, Arial, sans-serif',
           color: '#0F1F17',
-          background:
-            'radial-gradient(ellipse 90% 55% at 50% -10%, rgba(6,107,74,0.05), transparent 60%), #F8FBF9',
+          background: '#F8FBF9',
         }}
       >
         <div
           style={{
-            position: 'relative',
             maxWidth: '28rem',
             width: '100%',
             textAlign: 'center',
-            overflow: 'hidden',
             background: '#FFFFFF',
             border: '1px solid #D3DDD7',
             borderRadius: '1rem',
@@ -58,19 +55,8 @@ export default function GlobalError({
               '0 0 0 1px rgba(184,15,42,0.25), 0 1px 2px rgba(15,31,23,0.06), 0 8px 24px -12px rgba(15,31,23,0.12)',
           }}
         >
-          <div
-            aria-hidden="true"
-            style={{
-              position: 'absolute',
-              insetInline: 0,
-              top: 0,
-              height: '2px',
-              background:
-                'linear-gradient(90deg, rgba(184,15,42,0) 0%, #B80F2A 50%, rgba(184,15,42,0) 100%)',
-            }}
-          />
           <h1
-            style={{ fontSize: '1.25rem', fontWeight: 700, margin: '0 0 0.5rem', color: '#0F1F17' }}
+            style={{ fontSize: '1.5rem', lineHeight: '2rem', fontWeight: 600, margin: '0 0 0.5rem', color: '#0F1F17' }}
           >
             {en ? 'Something went wrong' : 'משהו השתבש'}
           </h1>

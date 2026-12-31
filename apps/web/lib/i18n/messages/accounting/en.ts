@@ -8,7 +8,7 @@ export const en: Shape<typeof he> = {
   summary: {
     label: 'What the file will contain',
     loading: 'Counting the invoices in this range…',
-    invoices: '{count} invoices',
+    invoices: '{count, plural, one {# invoice} other {# invoices}}',
     withGap: '{count} with an open gap',
     inDispute: 'under review with the supplier',
     none: 'No checked invoices in this range.',
@@ -37,7 +37,7 @@ export const en: Shape<typeof he> = {
     body: 'For bookkeeping software / the Israel Tax Authority',
     button: 'Download uniform file',
   },
-  downloaded: 'Downloaded — {count} invoices.',
+  downloaded: 'Downloaded — {count, plural, one {# invoice} other {# invoices}}.',
   downloadedEmpty: 'No checked invoices in this range. The file downloaded empty (headers only).',
   undated: 'Not in the file — checked invoices from this range with no invoice date: {count}. Add the date on the invoice page and download again.',
   failed: 'Download failed.',
@@ -73,7 +73,7 @@ export const en: Shape<typeof he> = {
     label: 'Before you download',
     vat: 'VAT',
     excludedLabel: 'Not in the file',
-    count: '{count} invoices',
+    count: '{count, plural, one {# invoice} other {# invoices}}',
     fix: 'Fix',
     reasons: {
       notChecked: 'Not checked yet',

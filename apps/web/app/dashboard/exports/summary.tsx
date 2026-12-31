@@ -33,7 +33,7 @@ export function ExportSummary({ from, to }: { from: string; to: string }) {
       ) : (
         <>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-            <span>{t('summary.invoices', { count: formatNumber(q.data.invoiceCount, locale) })}</span>
+            <span>{t('summary.invoices', { count: q.data.invoiceCount })}</span>
             <span aria-hidden="true">·</span>
             <Money value={Number(q.data.totalInclVat)} context="tile" />
             {q.data.withOpenGapCount > 0 ? (

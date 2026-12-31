@@ -34,7 +34,7 @@ export async function PlanUsageSection({ data }: { data: PlanUsageInput & { impl
       >
         {days !== null ? (
           <p className="mt-2 text-xs text-muted" data-record="">
-            {t('plan.trialLeft', { days: formatNumber(days, locale) })}
+            {t('plan.trialLeft', { days })}
             {data.trialEndsAt ? ` · ${formatDay(data.trialEndsAt, locale)}` : ''}
           </p>
         ) : null}
