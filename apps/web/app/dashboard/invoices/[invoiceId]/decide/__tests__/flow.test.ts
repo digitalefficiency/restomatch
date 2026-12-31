@@ -602,6 +602,8 @@ describe('the server refused', () => {
       s.page.cards.add(OTHER_GAP);
       s.page.free = true;
       s.on.onDecided(decidedEvent({ gapId: OTHER_GAP }));
+      await s.land(); // the focus would move once that is read
+      await s.flush();
       expect(s.did.filter((d) => d.startsWith('focus')).length).toBeLessThanOrEqual(1);
     },
   );
@@ -704,10 +706,15 @@ describe('"בטלו"', () => {
     s.on.onSent(sentEvent({ gapId: OTHER_GAP }));
     s.on.onDecided(decidedEvent({ gapId: OTHER_GAP }));
     expect(s.flow.after).toBe(OTHER_GAP);
+    await s.flush();
+    for (const read of s.queue) read.resolve([]);
+    await s.flush();
+    const asked = s.queue.length;
     s.on.onUndone(undoneEvent(OTHER_GAP));
     expect(s.flow.after).toBe(GAP);
     expect(s.flow.rows).toBeNull(); // read anew: the one taken back is open again
     await s.flush();
+    expect(s.queue).toHaveLength(asked + 1);
     s.queue.at(-1)!.resolve([row({ id: OTHER_GAP })]);
     await s.flush();
     expect(s.flow.rows).toHaveLength(1);

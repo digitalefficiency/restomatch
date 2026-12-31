@@ -11,9 +11,9 @@ const files = readdirSync(DIR)
   .filter((f) => /\.tsx?$/.test(f))
   .map((name) => ({ name, source: readFileSync(join(DIR, name), 'utf8') }));
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-/** What a file imports, static or lazy; `type` marks an import that leaves nothing in the bundle. */
+/** What a file imports or hands on, static or lazy; `type` marks an import that leaves nothing in the bundle. */
 const importsOf = (source: string) =>
-  [...code(source).matchAll(/import\s+(type\s+)?(?:[^'"()]*?from\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => ({
+  [...code(source).matchAll(/(?:import\s+(type\s+)?(?:[^'"()]*?from\s+)?|export\s+(?:type\s+)?[*{][^'"()]*?from\s+)['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => ({
     type: m[1] !== undefined,
     lazy: m[3] !== undefined,
     from: (m[2] ?? m[3])!,
@@ -45,7 +45,8 @@ describe('decide/', () => {
     const first = files.filter((f) => f.name === 'index.ts' || f.name === 'takes.ts');
     expect(first).toHaveLength(2);
     for (const { name, source } of first) {
-      expect(importsOf(source).filter((i) => !i.type && !i.lazy).map((i) => i.from), name).toEqual(name === 'index.ts' ? ['react'] : []);
+      expect(importsOf(source).filter((i) => !i.type && !i.lazy).map((i) => i.from).sort(), name).toEqual(name === 'index.ts' ? ['./takes', 'react'] : []);
+      expect(code(source).match(/\brequire\(/g) ?? [], name).toHaveLength(name === 'index.ts' ? 1 : 0);
     }
     // Inside the component: at the top of the file it would run with the screen, key on or off.
     expect(code(first.find((f) => f.name === 'index.ts')!.source)).toMatch(/export function DecideGap\([^)]*\) \{\s*const \w+ = require\('\.\/decide-gap'\)/);

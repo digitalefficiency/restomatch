@@ -419,20 +419,49 @@ async function answered(page: Page, act: () => Promise<unknown>) {
   await response;
 }
 
+/** Holds the server's answers to one kind of decision back. Returns the way to let them go. */
+async function hold(page: Page, procedure: 'approve' | 'reopen'): Promise<() => void> {
+  let go!: () => void;
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route(`**/api/trpc/approvals.${procedure}**`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return go;
+}
+
+/** Somebody who presses on and on because nothing seems to happen: for a second, and again as soon as `shown` is there. */
+async function impatient(page: Page, once: () => Promise<void>, shown: Locator) {
+  const again = async () => {
+    await once();
+    await page.waitForTimeout(150);
+  };
+  await unhurried(page);
+  for (let i = 0; i < 6 && (await shown.count()) === 0; i++) await again();
+  await shown.waitFor();
+  for (let i = 0; i < 5; i++) await again();
+}
+/** One tap, where `on` stands now: what comes to stand there later is tapped too. */
+async function tapAt(page: Page, on: Locator): Promise<() => Promise<void>> {
+  const b = (await on.boundingBox())!;
+  return () => page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+}
+
+/** The screen's read for the next gap (WORKPLAN INV-05, slice 5): the whole queue, in one page of a hundred. */
+const asksNextGap = (url: URL) =>
+  url.pathname === '/api/trpc/approvals.myQueue' && (url.searchParams.get('input') ?? '').includes('{"scope":"all","limit":100}');
+
 /**
  * The queue for the next gap, read before the decision and given at once after it: a loaded dev server takes seconds
- * over the demo's hundred gaps, and the screen lets the focus go on to the button for four of them. The same rows; the
- * other tests leave the read to the server.
+ * over the demo's hundred gaps, and the screen lets the focus go on to the button for four of them. The same rows, or
+ * those of `inv` alone, as when nothing waits on another invoice; the other tests leave the read to the server.
  */
-async function queueAhead(page: Page) {
-  const input = encodeURIComponent(JSON.stringify({ 0: { json: { scope: 'all', limit: 100 } } }));
+async function queueAhead(page: Page, inv?: Inv) {
+  const input = encodeURIComponent(JSON.stringify({ 0: { json: { scope: 'all', limit: 100, ...(inv ? { invoiceIds: [fx.inv[inv]] } : {}) } } }));
   const read = await page.request.get(`/api/trpc/approvals.myQueue?batch=1&input=${input}`);
   expect(read.ok()).toBe(true);
   const body = await read.text();
-  await page.route(
-    (url) => url.pathname === '/api/trpc/approvals.myQueue' && !(url.searchParams.get('input') ?? '').includes('invoiceIds'),
-    (route) => route.fulfill({ contentType: 'application/json', body }),
-  );
+  await page.route(asksNextGap, (route) => route.fulfill({ contentType: 'application/json', body }));
 }
 
 const statusOf = (gap: Gap) =>
@@ -563,7 +592,7 @@ test('2 · the ₪ of a claim is the queue row’s, not the gap’s; the desk’
   expect(await expectShekelLeftOfDigits(page)).toEqual([]);
 });
 
-test('2 · a role that may not read the queue is never asked about it', async ({ browser }) => {
+test('2 · a role that may not read the queue never gets the screen, and is never asked about it', async ({ browser }) => {
   for (const role of ['receiver', 'chef']) {
     await as(browser, role, {}, async (page) => {
       const asked: string[] = [];
@@ -572,6 +601,7 @@ test('2 · a role that may not read the queue is never asked about it', async ({
       });
       await page.goto(`/dashboard/invoices/${fx.inv.ONE}`);
       await page.waitForLoadState('networkidle');
+      await expect(page.getByTestId('cockpit-title')).toHaveCount(0);
       await expect(page.getByTestId('decide-pair')).toHaveCount(0);
       expect(asked).toEqual([]);
     });
@@ -671,8 +701,15 @@ test('5 · the reasons are the desk’s for the gap’s kind; Escape goes back t
   await expect(question).toHaveCount(0);
   await expectFocus(page, 'decide-reject');
 
+  // With the focus elsewhere too.
+  await press(payIn(card));
+  await page.getByTestId('cockpit-title').click();
+  await expect(question).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expectFocus(page, 'decide-reject');
+
   // "אחר" alone decides nothing.
-  await page.keyboard.press('Tab');
   await press(payIn(card));
   await press(reasonIn(question, apHe.reasons.other));
   const words = question.getByRole('textbox');
@@ -812,11 +849,52 @@ test('7 · the owner pays the manager’s gap as billed: the reason on the card,
     await open(bk, 'COPY');
     const pair = at(bk, 'card', 'copy').getByTestId('decide-pair').getByRole('button');
     await expect(pair).toHaveText([apHe.decision.duplicateApprove, apHe.decision.duplicateReject]);
+    const queue = bk.waitForResponse((r) => asksNextGap(new URL(r.url())));
     await answered(bk, () => press(pair.first()));
     await expect(cardOf(bk, 'copy').getByTestId('gap-decided')).toContainText(gapHe.result.duplicateHeld);
+    await (await queue).finished();
+    await bk.waitForTimeout(500);
     await expect(bk.getByTestId('next-gap')).toHaveCount(0);
     await expectFocus(bk, 'gap-card');
   });
+});
+
+test('7 · the button to the next gap: not taken by a gap that was refused, on the last one decided, back again after "בטלו"', async ({ page }) => {
+  await queueAhead(page);
+  await open(page, 'ROLES');
+  const nextOn = (gap: Gap) => cardOf(page, gap).getByTestId('next-gap');
+  const claim = claimIn(at(page, 'card', 'ofManager'));
+  await answered(page, () => press(claimIn(at(page, 'card', 'ofOwner'))));
+  await expect(nextOn('ofOwner')).toBeVisible();
+
+  await withDb((sql) => sql`update discrepancies set delta_amount = 15 where id = ${fx.gap.ofManager}`);
+  await answered(page, () => press(claim));
+  await expect(claim).toContainText('15.00');
+  await expect(nextOn('ofOwner')).toBeVisible();
+
+  await answered(page, () => press(claim));
+  await expect(nextOn('ofManager')).toBeVisible();
+  await expect(page.getByTestId('next-gap')).toHaveCount(1);
+  await answered(page, () => press(undo(page)));
+  await expect(claim).toBeVisible();
+  await expect(nextOn('ofOwner')).toBeVisible();
+});
+
+test('7 · the next gap on this same invoice: the button says whose it is, and goes to its card with nothing sent', async ({ page }) => {
+  await queueAhead(page, 'ROLES');
+  const calls = record(page);
+  await open(page, 'ROLES');
+  const url = page.url();
+  await answered(page, () => press(claimIn(at(page, 'card', 'ofOwner'))));
+  // The queue was read before the decision and still has that gap: it is not offered again.
+  const next = cardOf(page, 'ofOwner').getByTestId('next-gap');
+  await expect(next).toHaveText(decideHe.actions.nextAt.replace('{role}', gapHe.role.manager.the));
+  await press(next);
+  await expect(cardOf(page, 'ofManager')).toBeFocused();
+  await expectFocus(page, 'gap-card');
+  expect(page.url()).toBe(url);
+  expect(decisions(calls)).toHaveLength(1);
+  expect(await statusOf('ofManager')).toBe('open manager');
 });
 
 /* ───────────── 3 · the undo: ten seconds, one place, over a move ───────────── */
@@ -870,18 +948,54 @@ test('3 · the message goes along with "]", "[" and the button to the next gap, 
   expect(await statusOf('nextOfOwner'), 'the next gap was only shown').toBe('open owner');
 });
 
+test('3 · "]" waits for a decision on its way, twelve seconds at most, and does nothing behind the pass-on sheet', async ({ page, browser }) => {
+  const steps = `?from=register${fx.month}`;
+  const title = (on: Page) => on.getByTestId('cockpit-title');
+  const answer = await hold(page, 'approve');
+  await open(page, 'ONE', steps);
+  await expect(page.getByTestId('invoice-next')).toBeEnabled();
+  const own = (await title(page).textContent())!;
+  await press(claimIn(at(page, 'card', 'one')));
+  await page.keyboard.press('BracketRight');
+  await page.waitForTimeout(700);
+  await expect(title(page)).toHaveText(own);
+  await page.waitForTimeout(12_000);
+  await page.keyboard.press('BracketRight');
+  await expect(title(page)).not.toHaveText(own);
+  // Answered after all: said where the person is now. It is too late for "בטלו", which counts from the press.
+  await answered(page, async () => answer());
+  await expect(page.getByTestId('invoice-announcer')).toContainText(apHe.decision.approved);
+  await expect(undo(page)).toHaveCount(0);
+  await expectStored('one', 'accepted owner');
+
+  await as(browser, 'manager', {}, async (mg) => {
+    await open(mg, 'ROLES', steps);
+    await expect(mg.getByTestId('invoice-next')).toBeEnabled();
+    const roles = (await title(mg).textContent())!;
+    await press(at(mg, 'card', 'ofManager').getByTestId('decide-escalate'));
+    const note = mg.getByRole('dialog').locator('textarea');
+    await note.fill('הספק ביקש לדבר עם הבעלים');
+    await mg.getByTestId('escalate-send').focus();
+    await mg.keyboard.press('BracketRight');
+    await mg.waitForTimeout(700);
+    await expect(title(mg)).toHaveText(roles);
+    await expect(note).toHaveValue('הספק ביקש לדבר עם הבעלים');
+  });
+});
+
+/** On a paused clock nothing the screen asks for leaves by itself (the batch link waits in a timer): 1 ms at a time. */
+const until = (page: Page, ok: () => Promise<boolean> | boolean) =>
+  expect
+    .poll(
+      async () => {
+        await page.clock.runFor(1);
+        return ok();
+      },
+      { intervals: [50] },
+    )
+    .toBe(true);
+
 test('3 · ten seconds, held under the pointer, and never past twelve', async ({ page }) => {
-  // On a paused clock nothing the screen asks for leaves by itself (the batch link waits in a timer): 1 ms at a time.
-  const until = (ok: () => Promise<boolean>) =>
-    expect
-      .poll(
-        async () => {
-          await page.clock.runFor(1);
-          return ok();
-        },
-        { intervals: [50] },
-      )
-      .toBe(true);
   const shown = async () => (await message(page).count()) === 1;
   const calls = record(page);
   const t0 = Date.now();
@@ -891,12 +1005,12 @@ test('3 · ten seconds, held under the pointer, and never past twelve', async ({
   const claim = claimIn(at(page, 'card', 'one'));
 
   await claim.click();
-  await until(shown);
+  await until(page, shown);
   await page.clock.runFor(9_000);
   await expect(message(page)).toHaveAttribute('data-undo-state', 'running');
   await page.clock.runFor(1_500);
   await expect(message(page)).toHaveCount(0);
-  await until(async () => (await cardOf(page, 'one').getByTestId('gap-decided').count()) === 1);
+  await until(page, async () => (await cardOf(page, 'one').getByTestId('gap-decided').count()) === 1);
 
   // Another one, held by the pointer: it still ends at twelve.
   await page.clock.resume();
@@ -904,7 +1018,7 @@ test('3 · ten seconds, held under the pointer, and never past twelve', async ({
   const t1 = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(t1 + 5_000);
   await claimIn(at(page, 'card', 'ofOwner')).click();
-  await until(shown);
+  await until(page, shown);
   await message(page).hover();
   await expect(message(page)).toHaveAttribute('data-undo-state', 'paused');
   await page.clock.runFor(11_000);
@@ -931,13 +1045,10 @@ for (const [name, viewport] of [['by keyboard at a desk', DESK], ['by touch on a
       await answered(page, () => go(claimIn(at(page, slot, 'ofOwner'))));
       await expect(cardOf(page, 'ofOwner').getByTestId('gap-decided')).toBeVisible();
 
-      let answer!: () => void;
-      const held = new Promise<void>((resolve) => (answer = resolve));
-      await page.route('**/api/trpc/approvals.reopen**', async (route) => {
-        await held;
-        await route.continue();
-      });
+      const answer = await hold(page, 'reopen');
       await go(undo(page));
+      // "בטלו" takes no focus while it is on its way: the gap's card has it, in sight or further up.
+      await expect.poll(() => focus(page)).toMatch(/^gap-card/);
       await go(payIn(at(page, slot, 'ofManager')));
       const reason = reasonIn(at(page, 'card', 'ofManager'), apHe.reasons.price_agreed);
       await expect(reason).toBeFocused();
@@ -981,7 +1092,8 @@ for (const reached of [false, true]) {
     await page.waitForTimeout(1_000);
     await expect(said).toHaveText(words);
     expect(await statusOf('one')).toBe(reached ? 'open owner' : 'accepted owner');
-    if (reached) await expect(claimIn(at(page, 'card', 'one'))).toBeVisible();
+    // With no read at all the card is not left empty: it has the screen's own way to the desk.
+    await expect(reached ? claimIn(at(page, 'card', 'one')) : cardOf(page, 'one').getByTestId('cockpit-decide')).toBeVisible();
   });
 }
 
@@ -997,6 +1109,8 @@ const REFUSED: {
   says: RegExp;
   /** The card's first button after it, or null when there is no decision left to press. */
   then: RegExp | null;
+  /** The phone's dock speaks for the screen's current gap, another one of this invoice: pressed in its card there too. */
+  inCard?: true;
 }[] = [
   {
     name: 'the amount changed',
@@ -1015,6 +1129,7 @@ const REFUSED: {
     meanwhile: (sql) => sql`update discrepancies set resolution_status = 'escalated', requires_role = 'owner' where id = ${fx.gap.ofManager}`,
     says: new RegExp(apHe.desk.escalatedToYou),
     then: /20\.00/,
+    inCard: true,
   },
   {
     name: 'decided elsewhere',
@@ -1060,7 +1175,7 @@ const REFUSED: {
 ];
 
 for (const c of REFUSED) {
-  test(`8 · refused, ${c.name}: the desk’s words at once and in sight, the screen as it was; in the card at 1440 and from the dock at 390`, async ({ browser }) => {
+  test(`8 · refused, ${c.name}: the desk’s words at once and in sight, the screen as it was; in the card at 1440 and ${c.inCard ? '' : 'from the dock '}at 390`, async ({ browser }) => {
     for (const viewport of [DESK, PHONE]) {
       const phone = viewport === PHONE;
       if (phone) {
@@ -1077,8 +1192,8 @@ for (const c of REFUSED) {
       await as(browser, c.role, { viewport }, async (page) => {
         await open(page, c.inv);
         const card = cardOf(page, c.gap);
-        // The dock speaks for the screen's current gap; on the invoice with three that is another one than this case's.
-        const docked = phone && (await at(page, 'dock', c.gap).count()) === 1;
+        const docked = phone && !c.inCard;
+        await expect(at(page, 'dock', c.gap)).toHaveCount(docked ? 1 : 0);
         if (docked) {
           // Scrolled past the card: the words must still come into sight.
           await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
@@ -1131,6 +1246,93 @@ test('8 · "שלמו כפי שחויב" that was not saved gives the focus back 
   await expectStored('one', 'rejected owner');
   const paid = { path: 'approvals.reject', input: { discrepancyId: fx.gap.one, reason: apHe.reasons.negligible, reasonCode: 'negligible' } };
   expect(decisions(calls)).toEqual([paid, paid]);
+});
+
+for (const [name, viewport] of [['Enter at a desk', DESK], ['a finger on a phone', PHONE]] as const) {
+  test(`8 · pressed on and on, ${name}: a sum that changed is not approved unseen, and what a claim brings is not pressed`, async ({ browser }) => {
+    await as(browser, 'owner', { viewport }, async (page) => {
+      const calls = record(page);
+      await open(page, 'ONE');
+      const url = page.url();
+      await withDb((sql) => sql`update discrepancies set delta_amount = 45 where id = ${fx.gap.one}`);
+      const claim = claimIn(at(page, viewport === PHONE ? 'dock' : 'card', 'one'));
+      await claim.focus();
+      const once = viewport === PHONE ? await tapAt(page, claim) : () => page.keyboard.press('Enter');
+      await impatient(page, once, claim.filter({ hasText: '45.00' }));
+      await page.waitForTimeout(500);
+      expect(decisions(calls).map((c) => c.input)).toEqual([{ discrepancyId: fx.gap.one, expectedStatus: 'open', seenClaimAgorot: 6000 }]);
+      expect(await statusOf('one')).toBe('open owner');
+      // Read, and meant. The message with "בטלו" comes under the finger, the button to the next gap gets the focus.
+      await expect(claim).toBeFocused();
+      await impatient(page, once, cardOf(page, 'one').getByTestId('next-gap'));
+      await page.waitForTimeout(500);
+      expect(decisions(calls).map((c) => c.path)).toEqual(['approvals.approve', 'approvals.approve']);
+      expect(await statusOf('one')).toBe('accepted owner');
+      expect(page.url()).toBe(url);
+    });
+  });
+}
+
+test('8 · what was drawn this very moment takes no press, a second later it does: a sum that changed, by keyboard; "בטלו", by mouse', async ({ page }) => {
+  // The clock stands, so a press comes in the same moment as what it lands on, however slow the server is.
+  const calls = record(page);
+  const sent = () => decisions(calls).map((c) => c.path);
+  const t0 = Date.now();
+  await page.clock.install({ time: t0 });
+  await open(page, 'ONE');
+  await page.clock.pauseAt(t0 + 60_000);
+  await withDb((sql) => sql`update discrepancies set delta_amount = 45 where id = ${fx.gap.one}`);
+  const answer = await hold(page, 'approve');
+  const claim = claimIn(at(page, 'card', 'one'));
+  await claim.focus();
+  await page.keyboard.press('Enter');
+  await until(page, () => sent().length === 1);
+  await page.clock.runFor(1_500); // too late to be that press's echo
+  answer();
+  const changed = claim.filter({ hasText: '45.00' });
+  await until(page, async () => (await changed.count()) === 1 && (await changed.evaluate((el) => el === document.activeElement)));
+  await page.keyboard.press('Enter');
+  await page.clock.runFor(1_100);
+  expect(sent()).toEqual(['approvals.approve']);
+  await page.keyboard.press('Enter');
+  await until(page, () => sent().length === 2);
+
+  await until(page, async () => (await message(page).count()) === 1);
+  await undo(page).click();
+  await page.clock.runFor(1_100);
+  expect(sent()).toEqual(['approvals.approve', 'approvals.approve']);
+  await undo(page).click();
+  await until(page, () => sent().length === 3);
+  expect(sent()[2]).toBe('approvals.reopen');
+  await expectStored('one', 'open owner');
+});
+
+test('3 · "בטלו" that became another decision’s under the focus this very moment takes back neither; a second later, that one', async ({ page }) => {
+  const calls = record(page);
+  const sent = () => decisions(calls).map((c) => c.path);
+  const t0 = Date.now();
+  await page.clock.install({ time: t0 });
+  await open(page, 'ROLES');
+  await page.clock.pauseAt(t0 + 60_000);
+  await claimIn(at(page, 'card', 'ofOwner')).click();
+  await until(page, async () => (await message(page).count()) === 1);
+  await page.clock.runFor(1_100);
+  const answer = await hold(page, 'approve');
+  await claimIn(at(page, 'card', 'ofManager')).click();
+  await until(page, () => sent().length === 2);
+  await undo(page).focus();
+  await page.clock.runFor(1_100);
+  answer();
+  await until(page, async () => ((await message(page).textContent()) ?? '').includes('20.00'));
+  await expectFocus(page, 'approvals-undo-button');
+  await page.keyboard.press('Enter');
+  await page.clock.runFor(1_100);
+  expect(sent()).toEqual(['approvals.approve', 'approvals.approve']);
+  await page.keyboard.press('Enter');
+  await until(page, () => sent().length === 3);
+  expect(decisions(calls)[2]).toEqual({ path: 'approvals.reopen', input: { discrepancyId: fx.gap.ofManager } });
+  await expectStored('ofManager', 'open manager');
+  await expectStored('ofOwner', 'accepted owner');
 });
 
 for (const [name, viewport] of [['a desk', DESK], ['a phone', PHONE]] as const) {
@@ -1202,6 +1404,11 @@ test('9 · a phone: the dock above the bottom bar with two targets of 44 px; the
     await expect(chips.last()).toBeInViewport({ ratio: 1 });
     await expect(dock).toHaveCount(0);
     for (const chip of await chips.all()) expect((await box(chip)).height).toBeGreaterThanOrEqual(44);
+    // "אחר" opens a field under them: the field and its button come into sight too.
+    await press(chips.last(), 'tap');
+    const question = at(page, 'card', 'one').getByTestId('waive-reasons');
+    await expect(question.getByRole('textbox')).toBeInViewport({ ratio: 1 });
+    await expect(question.getByRole('button', { name: apHe.reasons.otherConfirm })).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
     await expect(dock).toBeVisible();
     await expectFocus(page, 'decide-reject');
@@ -1212,14 +1419,7 @@ test('9 · an impatient second tap in the dock never decides the next gap too', 
   await as(browser, 'owner', { viewport: PHONE }, async (page) => {
     const calls = record(page);
     await open(page, 'ROLES');
-    const claim = claimIn(at(page, 'dock', 'ofOwner'));
-    const b = (await claim.boundingBox())!;
-    const tap = () => page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
-    await answered(page, async () => {
-      await tap();
-      await page.waitForTimeout(450); // past the desk's own guard of a double click
-      await tap();
-    });
+    await impatient(page, await tapAt(page, claimIn(at(page, 'dock', 'ofOwner'))), claimIn(at(page, 'dock', 'ofManager')));
     // The dock went on to the next gap of the invoice. A press that is meant decides it: a second after the last one,
     // and once there was time to see what the dock now says.
     await expect(claimIn(at(page, 'dock', 'ofManager'))).toBeVisible();
@@ -1232,7 +1432,7 @@ test('9 · an impatient second tap in the dock never decides the next gap too', 
   });
 });
 
-test('9 · a phone with the message standing on the dock: by keyboard no stop is left under either', async ({ browser }) => {
+test('9 · a phone: by keyboard no stop is left under the message, standing on the dock or alone', async ({ browser }) => {
   await as(browser, 'owner', { viewport: PHONE }, async (page) => {
     await open(page, 'ROLES');
     // Decided in its card, further down: the dock stays for the first gap, and the message stands on it.
@@ -1256,6 +1456,20 @@ test('9 · a phone with the message standing on the dock: by keyboard no stop is
     await expect(message(page)).toBeVisible({ timeout: 1 });
     await answered(page, () => press(undo(page)));
     await expectStored('ofManager', 'open manager');
+
+    // Alone: the browser brings what the focus goes to down to the window's foot, and there stands the message.
+    await open(page, 'ONE');
+    await answered(page, () => press(claimIn(at(page, 'dock', 'one'))));
+    await expect(page.getByTestId('gap-dock')).toHaveCount(0);
+    await expectFocus(page, 'next-gap');
+    await page.keyboard.press('Tab');
+    await expectFocus(page, 'approvals-undo-button');
+    for (let stop = 1; stop <= 3; stop++) {
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(700); // the browser's own way there
+      expect(await focus(page), `stop ${stop} after "בטלו"`).not.toMatch(/^body$|out of sight|approvals-undo/);
+    }
+    await expect(message(page)).toBeVisible({ timeout: 1 });
   });
 });
 
@@ -1280,9 +1494,16 @@ for (const [name, viewport] of [
       // Pay: the reasons open behind it, in the card.
       await press(payIn(foot));
       await expect(dialog).not.toHaveAttribute('open', '');
-      await expect(at(page, 'card', 'one').getByTestId('waive-reasons')).toBeInViewport({ ratio: 1 });
+      const question = at(page, 'card', 'one').getByTestId('waive-reasons');
+      await expect(question).toBeInViewport({ ratio: 1 });
       await expectFocus(page, 'reason');
+      // Escape in the document opened over them closes the document only.
+      await openDocument();
       await page.keyboard.press('Escape');
+      await expect(dialog).not.toHaveAttribute('open', '');
+      await expect(question).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(question).toHaveCount(0);
 
       await openDocument();
       await answered(page, () => press(claimIn(foot)));
@@ -1293,6 +1514,10 @@ for (const [name, viewport] of [
 
       // Opened again, the document has the message, and "בטלו" works in it.
       await openDocument();
+      await expect(dialog.getByTestId('approvals-undo')).toBeVisible();
+      // A window of another width lays the page behind it out anew: the message stays where the person is.
+      await page.setViewportSize({ width: viewport === DESK ? 1000 : 1100, height: 900 });
+      await page.waitForTimeout(300);
       await expect(dialog.getByTestId('approvals-undo')).toBeVisible();
       await expect(message(page)).toHaveCount(1);
       await answered(page, () => press(dialog.getByTestId('approvals-undo-button')));
@@ -1318,6 +1543,70 @@ test('9 · the pinned amount: its button takes the focus with no jump, and goes 
   await page.keyboard.press('Enter');
   await expectFocus(page, 'decide-approve');
   await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBe(0);
+});
+
+test('9 · an answer that changes the card above: at a desk the button in focus does not move; on a phone the focus goes along to the dock', async ({ browser }) => {
+  await as(browser, 'owner', {}, async (page) => {
+    const answer = await hold(page, 'approve');
+    await open(page, 'ROLES');
+    await claimIn(at(page, 'card', 'ofOwner')).focus();
+    await unhurried(page);
+    const other = claimIn(at(page, 'card', 'ofManager'));
+    const y = async () => (await other.boundingBox())!.y;
+    let was = await y();
+    await page.keyboard.press('Enter');
+    await expect(claimIn(at(page, 'card', 'ofOwner'))).toHaveCount(0);
+    expect(Math.abs((await y()) - was), 'while it is on its way').toBeLessThanOrEqual(1);
+    await page.keyboard.press('Tab');
+    await expect(other).toBeFocused();
+    await page.waitForTimeout(700); // the browser's own way to it
+    was = await y();
+    await answered(page, async () => answer());
+    await expect(cardOf(page, 'ofOwner').getByTestId('gap-decided')).toBeVisible();
+    await expect(page.getByTestId('next-gap')).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(Math.abs((await y()) - was)).toBeLessThanOrEqual(1);
+    await expect(other).toBeFocused();
+  });
+  await as(browser, 'owner', { viewport: PHONE }, async (page) => {
+    const answer = await hold(page, 'approve');
+    await open(page, 'ROLES'); // the first one is decided
+    await press(claimIn(at(page, 'dock', 'ofManager')), 'tap');
+    await payIn(at(page, 'card', 'ofNobody')).focus();
+    await answered(page, async () => answer());
+    await expect(payIn(at(page, 'dock', 'ofNobody'))).toBeFocused();
+    await expectFocus(page, 'decide-reject');
+  });
+});
+
+test('9 · a low window: too low for a dock, the card keeps its buttons; "אחר" with the button that sends it, and at a desk the message, come into sight', async ({ browser }) => {
+  await as(browser, 'owner', { viewport: { width: 700, height: 320 } }, async (page) => {
+    await open(page, 'ONE');
+    await expect(page.getByTestId('gap-dock')).toHaveCount(0);
+    await expect(at(page, 'card', 'one').getByTestId('decide-pair')).toBeVisible();
+  });
+  // Half a phone's window, as with its keyboard up: the field alone would come into sight by itself.
+  await as(browser, 'owner', { viewport: { width: 390, height: 560 } }, async (page) => {
+    await open(page, 'ONE');
+    await press(payIn(at(page, 'dock', 'one')), 'tap');
+    const question = at(page, 'card', 'one').getByTestId('waive-reasons');
+    await press(question.locator('[data-reason-chip]').last(), 'tap');
+    await question.getByRole('textbox').fill('סוכם בטלפון');
+    await unhurried(page);
+    // Tapped where it stands: the bottom bar covers the window's foot.
+    await answered(page, await tapAt(page, question.getByRole('button', { name: apHe.reasons.otherConfirm })));
+    await expect(cardOf(page, 'one').getByTestId('gap-decided')).toContainText('סוכם בטלפון');
+    await answered(page, () => press(undo(page)));
+    await expectStored('one', 'open owner');
+  });
+  // The claim is in the window, and the message's place is below it.
+  await as(browser, 'owner', { viewport: { width: 1440, height: 600 } }, async (page) => {
+    await open(page, 'ONE');
+    const claim = claimIn(at(page, 'card', 'one'));
+    await expect(claim).toBeInViewport({ ratio: 1 });
+    await answered(page, () => press(claim));
+    await expect(message(page)).toBeInViewport({ ratio: 1 });
+  });
 });
 
 test('9 · a full load with slow scripts keeps the invoice the server drew, with the decision in it', async ({ browser }) => {
@@ -1367,6 +1656,7 @@ test('10 · with the key stored false the screen is the one without the decision
     await withDb((sql) => sql`update discrepancies set resolution_status = 'accepted', resolved_at = now() where id = ${fx.gap.one}`);
     await open(page, 'ONE');
     await expect(cardOf(page, 'one').getByTestId('gap-decided')).toBeVisible();
+    await page.waitForLoadState('networkidle');
     await expect(page.getByTestId('next-gap')).toHaveCount(0);
   } finally {
     await storeKey(null);
