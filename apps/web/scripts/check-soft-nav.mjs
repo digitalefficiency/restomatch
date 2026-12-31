@@ -188,10 +188,11 @@ for (const lang of LANGS) {
       (_v, i) => page.evaluate((m) => window.next.router.replace(`/dashboard/leaks/breakdown?m=${m}`), -1 - (i % 3)),
       (_v, i) => (i % 3 === 0 ? 'p=last_month' : `p=custom&from=${monthStart(1 + (i % 3))}`),
     ),
-    // The explorer's group-by select ("דליפה לפי").
+    // The explorer's group-by select ("דליפה לפי"). Last month: on the first day of a month nothing was checked yet,
+    // so this month has no list and no grouping.
     await check(
       `[${lang}] leaks explorer group-by`,
-      '/dashboard/leaks',
+      '/dashboard/leaks?p=last_month',
       (_v, i) => page.locator('[data-testid=view-group]').selectOption(['category', 'product', 'type'][i % 3]),
       (_v, i) => `g=${['category', 'product', 'type'][i % 3]}`,
     ),
