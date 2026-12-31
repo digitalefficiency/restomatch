@@ -6,6 +6,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { formatIls } from '@/lib/money';
 import { deliveryLabel } from '../delivery-label';
+import { actNowCards, waitsForDecision } from './act-now';
 import { loadLeakCardOnce, loadSupplierOverview, loadSupplierQueue } from './overview-data';
 import { ServerMoney } from './server-money';
 import { rhythmParts } from './rhythm';
@@ -14,7 +15,7 @@ import { fromFirstPurchase } from './spend';
 /**
  * W2-11 · "what do I do with this supplier now, in ₪". The leak ₪ itself lives
  * in the header (one home per number); this tab carries the act-now cards
- * (₪-ranked, at most 3), the order rhythm, up to 6 months of spend and the last
+ * (₪-ranked), the order rhythm, up to 6 months of spend and the last
  * 5 invoices. The WHY (the leak card) renders below it, on demand.
  *
  * A card's name is plain text; the solid red pill appears only as "חוסם תשלום",
@@ -29,36 +30,12 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
     getLocale(),
   ]);
 
-  type Card = { key: string; label: string; agorot: number; count: number | null; blocking: boolean; href: string; cta: string; primary: boolean };
-  const cards: Card[] = [];
-  if (queue && queue.toDecide.count > 0) {
-    cards.push({
-      key: 'awaiting',
-      label: t('overview.awaiting'),
-      agorot: Math.round(queue.toDecide.amountIls * 100),
-      count: queue.toDecide.count,
-      blocking: queue.blockers > 0,
-      href: `/dashboard/approvals?sup=${supplierId}`,
-      cta: t('overview.awaitingCta'),
-      primary: true,
-    });
-  }
-  // The credit-request letter ₪ (the claims page's own model) — never the open
-  // leak, which would count the lines still awaiting a decision twice.
-  if (card && card.letterAgorot != null && card.letterAgorot > 0) {
-    cards.push({
-      key: 'claim',
-      label: t('overview.openToClaim'),
-      agorot: card.letterAgorot,
-      count: null,
-      blocking: false,
-      href: `/dashboard/leaks/claims?sup=${supplierId}`,
-      cta: t('overview.openToClaimCta'),
-      primary: false,
-    });
-  }
   // TODO(W2-12): the over-contract card ("מעל חוזה") once findOverContractLines is on the base.
-  cards.sort((a, b) => b.agorot - a.agorot);
+  const cards = actNowCards(queue, leakCard ? (card?.letterAgorot ?? null) : undefined);
+  const about = {
+    awaiting: { label: t('overview.awaiting'), href: `/dashboard/approvals?sup=${supplierId}`, cta: t('overview.awaitingCta') },
+    claim: { label: t('overview.openToClaim'), href: `/dashboard/leaks/claims?sup=${supplierId}`, cta: t('overview.openToClaimCta') },
+  };
 
   const rhythm = overview?.rhythm ? rhythmParts(overview.rhythm, locale) : null;
   // No order schedule: still name the next delivery (an open order or a saved delivery day).
@@ -81,14 +58,18 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
           {t('overview.actNowTitle')}
         </h2>
         {cards.length === 0 ? (
-          <p className="text-sm text-muted">{overview ? t('overview.allClear') : t('overview.unavailable')}</p>
+          <p className="text-sm text-muted">{t('overview.allClear')}</p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.slice(0, 3).map((c) => (
+            {cards.map((c) => (
               <li key={c.key}>
                 <Card padding="md" className="flex h-full flex-col gap-2" data-testid={`act-now-${c.key}`}>
-                  <h3 className="text-sm font-semibold text-muted">{c.label}</h3>
-                  <ServerMoney agorot={c.agorot} decimals={0} locale={locale} unavailableText={t('overview.unavailable')} className="text-metric-lg text-2xl font-semibold" />
+                  <h3 className="text-sm font-semibold text-muted">{about[c.key].label}</h3>
+                  {c.agorot === null ? (
+                    <p className="text-sm text-muted">{t('overview.unavailable')}</p>
+                  ) : c.agorot === undefined ? null : (
+                    <ServerMoney agorot={c.agorot} decimals={0} locale={locale} unavailableText={t('overview.unavailable')} className="text-metric-lg text-2xl font-semibold" />
+                  )}
                   {c.count != null ? (
                     <span className="text-xs text-subtle">
                       {t('overview.lines', { count: c.count })}
@@ -104,8 +85,13 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
                       ) : null}
                     </span>
                   ) : null}
-                  <LinkButton href={c.href} size="sm" variant={c.primary ? 'primary' : 'secondary'} className="mt-auto self-start">
-                    {c.cta}
+                  <LinkButton
+                    href={about[c.key].href}
+                    size="sm"
+                    variant={c.key === 'awaiting' && waitsForDecision(queue) ? 'primary' : 'secondary'}
+                    className="mt-auto self-start"
+                  >
+                    {about[c.key].cta}
                   </LinkButton>
                 </Card>
               </li>
@@ -118,7 +104,9 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
         <h2 id="rhythm" className="text-sm font-semibold text-muted">
           {t('overview.rhythmTitle')}
         </h2>
-        {rhythm ? (
+        {!overview ? (
+          <p className="text-sm text-muted">{t('overview.unavailable')}</p>
+        ) : rhythm ? (
           <p className="text-base text-ink tabular-nums" data-testid="order-rhythm">
             {t('overview.rhythm', rhythm)}
           </p>

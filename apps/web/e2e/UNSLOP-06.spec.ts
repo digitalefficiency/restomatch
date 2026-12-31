@@ -12,8 +12,10 @@ import { collectPageErrors, e2eSql } from './helpers';
 /**
  * UNSLOP-06 · suppliers, the catalogue, contracts and the team (docs/ux/unslop/AUDIT.he.md, items 14, 16 and 18).
  *   - the supplier page: the sum once, at the top, with "איך הגענו לסכום?" under it; one filled
- *     green button; no "פעיל" tag; on a phone every number of the supplier list has its name;
+ *     green button; no "פעיל" tag; an invoice without an order waits for a decision too, with no sum;
+ *     on a phone every number of the supplier list has its name;
  *   - the ledger: a tag marks the exception, a month in order has none;
+ *   - the catalogue: a name that is the same on both sides is written once, whole also on two lines;
  *   - the catalogue and the team: what moved under "⋯" is reached by keyboard and by touch, the
  *     list of the last row is not cut, and a deletion still asks first;
  *   - a page's title is its name in the menu; nothing scrolls sideways; axe (WCAG 2.1 AA) is clean.
@@ -26,6 +28,9 @@ const DESK = { viewport: { width: 1440, height: 900 } } as const;
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
 const RUN = Date.now().toString(36);
 const ITEM = { sku: `U06-${RUN}`, name: `פריט בדיקה ${RUN}` };
+/** A product that the supplier calls by the same name, two lines long on a phone, and by another one. */
+const SAME = { sku: `U06-${RUN}-S`, name: `חזה עוף טרי ונקי ארוז בוואקום, מארז של עשרה קילו ${RUN}` };
+const OTHER = { sku: `U06-${RUN}-O`, name: `חזה ע׳ ואקום ${RUN}` };
 const MEMBER = { email: `u06-${RUN}@kfar-hazeitim.test`, name: `עובד בדיקה ${RUN}` };
 
 let suppliers: Array<{ id: string; name: string }> = [];
@@ -41,6 +46,14 @@ test.beforeAll(async () => {
     await sql`
       insert into supplier_catalog_items (restaurant_id, supplier_id, supplier_sku, supplier_name_raw, unit, list_price)
       select restaurant_id, id, ${ITEM.sku}, ${ITEM.name}, 'ק"ג', 12.5 from suppliers where id = ${suppliers[0]!.id}`;
+    const [product] = await sql<{ id: string }[]>`
+      insert into products (restaurant_id, canonical_name, default_unit)
+      select restaurant_id, ${SAME.name}, 'ק"ג' from suppliers where id = ${suppliers[0]!.id} returning id`;
+    for (const item of [SAME, OTHER]) {
+      await sql`
+        insert into supplier_catalog_items (restaurant_id, supplier_id, product_id, supplier_sku, supplier_name_raw, unit, list_price)
+        select restaurant_id, id, ${product!.id}, ${item.sku}, ${item.name}, 'ק"ג', 31.9 from suppliers where id = ${suppliers[0]!.id}`;
+    }
     const [user] = await sql<{ id: string }[]>`
       insert into users (email, name, email_verified) values (${MEMBER.email}, ${MEMBER.name}, now()) returning id`;
     await sql`
@@ -54,7 +67,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   const sql = e2eSql();
   try {
-    await sql`delete from supplier_catalog_items where supplier_sku = ${ITEM.sku}`;
+    await sql`delete from supplier_catalog_items where supplier_sku in ${sql([ITEM.sku, SAME.sku, OTHER.sku])}`;
+    await sql`delete from products where canonical_name = ${SAME.name}`;
     await sql`delete from memberships where user_id in (select id from users where email = ${MEMBER.email})`;
     await sql`delete from users where email = ${MEMBER.email}`;
   } finally {
@@ -104,6 +118,12 @@ async function outOfReach(menu: Locator): Promise<string[]> {
   );
 }
 
+/** How far an open "⋯" list is from its button, above it or below. */
+async function gapTo(button: Locator, menu: Locator): Promise<number> {
+  const [at, el] = [(await button.boundingBox())!, (await menu.boundingBox())!];
+  return Math.min(Math.abs(el.y - at.y - at.height), Math.abs(at.y - el.y - el.height));
+}
+
 /**
  * Now and then `next dev` gives the app's frame other generated ids (React's `useId`, "_R_…_") in the
  * browser than on the server, and React lists every pair, from the frame's own install sheets down.
@@ -142,8 +162,9 @@ test.describe('desk', () => {
   test('item 14 · the supplier page: the sum once, one filled button, no "active" tag', async ({ page }) => {
     const errors = collectPageErrors(page);
     const filled = new Set<string>();
+    let sums = 0;
     for (const [i, s] of suppliers.entries()) {
-      if (i > 2 && filled.size === 2) break; // Three suppliers at least, and one of each kind.
+      if (i > 2 && filled.size === 2 && sums > 0) break; // Three suppliers at least, and one of each kind.
       await open(page, `/dashboard/suppliers/${s.id}`);
       await expect(page.getByTestId('supplier-overview')).toBeVisible();
       const main = page.locator('main');
@@ -164,6 +185,7 @@ test.describe('desk', () => {
         if ((await page.getByTestId('supplier-leak-line').count()) > 1) {
           const amount = (agorot / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
           expect((await main.innerText()).split(amount).length - 1, `${s.name}: ${amount}`).toBe(1);
+          sums += 1;
         }
       }
 
@@ -177,7 +199,46 @@ test.describe('desk', () => {
     expect([...filled].sort(), 'the demo has a supplier of each kind').toEqual(
       [suppliersHe.overview.awaitingCta, suppliersHe.overview.newOrder].sort(),
     );
+    expect(sums, 'the demo has a supplier whose sum is made of several lines').toBeGreaterThan(0);
     expect(realErrors(errors)).toEqual([]);
+  });
+
+  test('item 14 · an invoice without an order waits for a decision too: the pill, and no sum', async ({ page }) => {
+    const sql = e2eSql();
+    const main = page.locator('main');
+    const card = page.getByTestId('act-now-awaiting');
+    let gap = '';
+    try {
+      // The row as the matching engine writes it, for a supplier with nothing to decide.
+      const [run] = await sql<Array<{ id: string; supplier: string }>>`
+        select m.id, i.supplier_id as supplier from match_runs m
+        join invoices i on i.id = m.invoice_id
+        where i.supplier_id in ${sql(suppliers.map((s) => s.id))}
+          and not exists (
+            select 1 from discrepancies d join match_runs x on x.id = d.match_run_id join invoices y on y.id = x.invoice_id
+            where y.supplier_id = i.supplier_id and d.resolution_status in ('open', 'escalated'))
+        order by m.run_at desc limit 1`;
+      expect(run, 'the demo has a supplier with nothing to decide').toBeTruthy();
+      const [row] = await sql<{ id: string }[]>`
+        insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, requires_role)
+        select id, restaurant_id, 'UNORDERED_ARRIVAL', 'block', 480, 'owner' from match_runs where id = ${run!.id} returning id`;
+      gap = row!.id;
+
+      await open(page, `/dashboard/suppliers/${run!.supplier}`);
+      await expect(card).toContainText(suppliersHe.overview.blocking);
+      await expect(card).toContainText('שורה אחת');
+      await expect(card).not.toContainText('₪');
+      expect(await filledGreen(main)).toEqual([suppliersHe.overview.awaitingCta]);
+
+      await sql`delete from discrepancies where id = ${gap}`;
+      await page.reload();
+      await expect(main.getByText(suppliersHe.overview.allClear)).toBeVisible();
+      await expect(card).toHaveCount(0);
+      expect(await filledGreen(main)).toEqual([suppliersHe.overview.newOrder]);
+    } finally {
+      if (gap) await sql`delete from discrepancies where id = ${gap}`;
+      await sql.end();
+    }
   });
 
   test('item 18 · the ledger: a tag for the exception, none for a month in order', async ({ page }) => {
@@ -230,12 +291,7 @@ test.describe('desk', () => {
     // The page still slides to the last row: the list stays beside it, and ends up whole.
     await expect(items.first()).toBeFocused();
     await expect.poll(() => outOfReach(menu)).toEqual([]);
-    await expect
-      .poll(async () => {
-        const [at, el] = [(await last.boundingBox())!, (await menu.boundingBox())!];
-        return Math.min(Math.abs(el.y - at.y - at.height), Math.abs(at.y - el.y - el.height));
-      })
-      .toBe(4);
+    await expect.poll(() => gapTo(last, menu)).toBe(4);
     await page.keyboard.press('End');
     await expect(items.last()).toBeFocused();
     await page.keyboard.press('Escape');
@@ -248,9 +304,23 @@ test.describe('desk', () => {
     expect(realErrors(errors)).toEqual([]);
   });
 
-  test('item 18 · the catalogue: turn off, turn on and delete through "⋯"; a deletion asks first', async ({ page }) => {
+  test('item 18 · the catalogue: the same name once, with the link; two names in the order of the list', async ({ page }) => {
     await open(page, '/dashboard/catalog');
     await page.locator('#cat-search').fill(ITEM.sku);
+    const rows = page.locator('main table tbody tr');
+    await expect(rows).toHaveCount(3);
+    const name = (sku: string) => rows.filter({ has: page.getByText(sku, { exact: true }) }).locator('td').nth(1);
+    await expect(name(SAME.sku)).toHaveText(SAME.name);
+    await expect(name(SAME.sku).getByRole('link', { name: SAME.name })).toBeVisible();
+    // The list is sorted by the supplier's wording, so that is what a row starts with.
+    await expect(name(OTHER.sku)).toHaveText(`${OTHER.name}${catalogHe.card.product}: ${SAME.name}`);
+    await expect(name(OTHER.sku).getByRole('link', { name: SAME.name })).toBeVisible();
+    await expect(name(ITEM.sku)).toHaveText(`${ITEM.name}${catalogHe.nameEn.noProduct}`);
+  });
+
+  test('item 18 · the catalogue: turn off, turn on and delete through "⋯"; a deletion asks first', async ({ page }) => {
+    await open(page, '/dashboard/catalog');
+    await page.locator('#cat-search').fill(ITEM.name);
     const row = page.locator('main table tbody tr').filter({ hasText: ITEM.sku });
     const menuButton = row.getByRole('button', { name: `פעולות: ${ITEM.name}` });
     const choose = async (label: string) => {
@@ -340,6 +410,33 @@ test.describe('phone', () => {
     expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   });
 
+  test('item 18 · the catalogue: a name on two lines has room, and its link is 44 px to the finger', async ({ page }) => {
+    await open(page, '/dashboard/catalog');
+    await page.locator('#cat-search').fill(ITEM.sku);
+    const cards = page.locator('main li').filter({ hasText: ITEM.sku });
+    await expect(cards).toHaveCount(3);
+    const links = await cards.locator('a[href^="/dashboard/products/"]').evaluateAll((els) =>
+      els.map((link) => {
+        const text = document.createRange();
+        text.selectNodeContents(link);
+        const lines = [...text.getClientRects()];
+        // The supplier's name is the next line of the card.
+        const next = link.closest('li')!.querySelector('p')!.getBoundingClientRect();
+        return {
+          lines: new Set(lines.map((r) => Math.round(r.top))).size,
+          room: next.top - Math.max(...lines.map((r) => r.bottom)),
+          tall: link.getBoundingClientRect().height,
+        };
+      }),
+    );
+    expect(links).toHaveLength(2);
+    expect(Math.max(...links.map((l) => l.lines)), 'a name on two lines').toBeGreaterThan(1);
+    for (const l of links) {
+      expect(l.room, JSON.stringify(l)).toBeGreaterThanOrEqual(-1);
+      expect(l.tall, JSON.stringify(l)).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   test('item 18 · "⋯" by touch, in the catalogue and in the team', async ({ page }) => {
     for (const [path, name, action, cancel] of [
       ['/dashboard/catalog', /^פעולות: /, catalogHe.item.delete, catalogHe.item.keep],
@@ -347,8 +444,13 @@ test.describe('phone', () => {
     ] as const) {
       await open(page, path);
       const button = page.locator('main li').getByRole('button', { name }).last();
-      await button.tap();
       const menu = page.getByRole('menu');
+      // The tap that opens the list also puts the phone's keyboard down, and the window grows.
+      await page.setViewportSize({ width: 390, height: 500 });
+      await button.tap();
+      await expect(menu).toBeVisible();
+      await page.setViewportSize(PHONE.viewport);
+      await expect.poll(() => gapTo(button, menu), path).toBe(4);
       await expect.poll(() => outOfReach(menu), path).toEqual([]);
       const heights = await menu.getByRole('menuitem').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
       expect(Math.min(...heights, (await button.boundingBox())!.height), path).toBeGreaterThanOrEqual(44);
@@ -364,6 +466,7 @@ test.describe('phone', () => {
 
 for (const [locale, nav, device] of [
   ['he', navHe, DESK],
+  ['he', navHe, PHONE],
   ['en', navEn, PHONE],
 ] as const) {
   test.describe(`every screen · ${locale} ${device.viewport.width}`, () => {

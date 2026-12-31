@@ -21,9 +21,9 @@ const EDGE = 8;
  * A row's "⋯" menu (WAI-ARIA menu button), in the catalogue and in the team: edit, turn off, delete,
  * remove. The list is pinned to the window, as the account menu is, because the catalogue's table
  * scrolls sideways and a list inside it is cut at the card's edge, so the last rows would lose
- * "מחיקה". It opens above the button when there is no room below. While the page still slides to a
- * row that the keyboard reached, the list stays beside it; a turn of the wheel closes it, as a press
- * outside does.
+ * "מחיקה". It opens above the button when there is no room below. The list stays beside its row while
+ * the page still slides to it, and when the window changes its size, as it does when a phone's
+ * keyboard goes down; a turn of the wheel closes it, as a press outside does.
  */
 export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
   const [open, setOpen] = useState(false);
@@ -64,12 +64,12 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
     document.addEventListener('pointerdown', onDown);
     window.addEventListener('scroll', place, true);
     window.addEventListener('wheel', close, { passive: true });
-    window.addEventListener('resize', close);
+    window.addEventListener('resize', place);
     return () => {
       document.removeEventListener('pointerdown', onDown);
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('wheel', close);
-      window.removeEventListener('resize', close);
+      window.removeEventListener('resize', place);
     };
   }, [open, close, place]);
 

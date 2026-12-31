@@ -49,7 +49,6 @@ export const he = {
     delete: 'מחיקת פריט',
     inactive: 'לא פעיל',
     /** The supplier's own name for the item, shown only when it differs from the product's name. */
-    atSupplier: 'אצל הספק',
     confirmDelete: 'מחיקת "{name}" מהמחירון של {supplier}',
     confirmDeleteBody: 'לא ניתן לשחזר. אפשר להשבית במקום.',
     keep: 'השארת הפריט',

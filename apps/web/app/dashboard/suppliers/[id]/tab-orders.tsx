@@ -8,7 +8,8 @@ import { OrdersTable } from '../../orders/orders-table';
 /**
  * Orders tab — this supplier's purchase orders (orders.list filtered by
  * supplierId): date + status + estimated total. Empty → first-order CTA. Both
- * buttons are outlined: the page's one filled button is in the header.
+ * buttons are outlined: the page's one filled button is [הזמנה חדשה] in the
+ * header, or [להחלטה] on the overview while something waits for a decision.
  */
 export async function SupplierOrdersTab({ supplierId }: { supplierId: string }) {
   const caller = await createServerCaller();

@@ -12,7 +12,8 @@ import { ImportHistory } from '../../catalog/import-history';
  * lockedSupplierId (filter dropdown hidden, items locked to this supplier).
  * Owners/managers get the same inline add/edit controls as the catalog page.
  * Empty → a clear "import price list" CTA (pre-selects this supplier), outlined:
- * the page's one filled button is in the header.
+ * the page's one filled button is [הזמנה חדשה] in the header, or [להחלטה] on the
+ * overview while something waits for a decision.
  */
 export async function SupplierCatalogTab({ supplierId }: { supplierId: string }) {
   const caller = await createServerCaller();

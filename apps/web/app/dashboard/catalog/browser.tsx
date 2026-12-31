@@ -75,14 +75,13 @@ function ItemMenu({
   onDelete: () => void;
 }) {
   const t = useT(catalogNs);
-  const name = item.canonicalName ?? item.supplierNameRaw;
   const icon = 'h-4 w-4 shrink-0';
   const items: RowMenuItem[] = [
     { key: 'edit', label: t('item.edit'), icon: <Pencil className={icon} aria-hidden="true" />, disabled: busy, onSelect: onEdit },
     { key: 'toggle', label: item.active ? t('item.deactivate') : t('item.activate'), icon: <Power className={icon} aria-hidden="true" />, disabled: busy, onSelect: onToggle },
     { key: 'delete', label: t('item.delete'), icon: <Trash2 className={icon} aria-hidden="true" />, danger: true, disabled: busy, onSelect: onDelete },
   ];
-  return <RowMenu label={`${t('columns.actions')}: ${name}`} items={items} />;
+  return <RowMenu label={`${t('columns.actions')}: ${item.supplierNameRaw}`} items={items} />;
 }
 
 export function CatalogBrowser({
@@ -760,8 +759,7 @@ function MobileCards({
               <>
                 <div className="flex items-start gap-3">
                   <div className={cn('min-w-0 flex-1 font-semibold', dim)}>
-                    {/* 44 px to the finger, one line of text to the eye. */}
-                    <ItemName item={it} linkClassName="relative -my-2.5 inline-flex min-h-11 max-w-full items-center" />
+                    <ItemName item={it} touch />
                     {!locked ? (
                       <p className="text-xs font-normal text-muted">{displayName(it.supplierName, it.supplierNameEn, locale).primary}</p>
                     ) : null}

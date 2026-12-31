@@ -39,10 +39,11 @@ describe('ItemName', () => {
     expect(out).toContain('href="/dashboard/products/p1"');
   });
 
-  it('writes a different name under it, and says whose it is', () => {
+  it('two different names: the supplier’s wording first, as the list is sorted, then the product with its link', () => {
     const item = { productId: 'p1', canonicalName: 'עגבניות שרי', supplierNameRaw: 'עגב׳ שרי תמר' };
-    expect(read(html(item))).toEqual(['עגבניות שרי', 'אצל הספק:', 'עגב׳ שרי תמר']);
-    expect(read(html(item, 'en'))).toEqual(['עגבניות שרי', 'Supplier calls it:', 'עגב׳ שרי תמר']);
+    expect(read(html(item))).toEqual(['עגב׳ שרי תמר', 'מוצר:', 'עגבניות שרי']);
+    expect(read(html(item, 'en'))).toEqual(['עגב׳ שרי תמר', 'Product:', 'עגבניות שרי']);
+    expect(html(item).match(/<a [^>]*>([^<]*)<\/a>/)?.[1]).toBe('עגבניות שרי');
   });
 
   it('an item with no product has no link, and says so', () => {

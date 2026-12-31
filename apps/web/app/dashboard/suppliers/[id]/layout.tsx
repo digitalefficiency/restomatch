@@ -11,6 +11,7 @@ import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { formatPercent } from '@/lib/i18n/format';
 import { SupplierTabBar } from './tab-bar';
+import { waitsForDecision } from './act-now';
 import { loadSupplierOverview, loadSupplierQueue } from './overview-data';
 import { ServerMoney } from './server-money';
 import { telHref } from '../terms';
@@ -53,7 +54,7 @@ export default async function SupplierDetailLayout({
   // leak card and owner.leakGrouped for this supplier (finance roles; null =
   // unavailable, never ₪0). The overview tab reuses this cached load.
   const [overview, queue] = await Promise.all([loadSupplierOverview(id), loadSupplierQueue(id)]);
-  const somethingToDecide = (queue?.toDecide.count ?? 0) > 0;
+  const somethingToDecide = waitsForDecision(queue);
   const role = ((await auth())?.user as { role?: string } | undefined)?.role;
   const canOrder = role === 'owner' || role === 'manager' || role === 'chef';
 
@@ -107,7 +108,7 @@ export default async function SupplierDetailLayout({
                 ) : null}
               </>
             ) : (
-              <p className="text-sm text-subtle">{t('detail.leakNone')}</p>
+              <p className="text-sm text-subtle">{t('overview.unavailable')}</p>
             )}
           </div>
           <div className="flex flex-wrap gap-2 sm:justify-end">

@@ -104,7 +104,6 @@ export const he = {
     breadcrumb: 'ספקים',
     inactive: 'לא פעיל',
     leakLabel: 'מחירים שעלו · 30 יום',
-    leakNone: 'אין מספיק נתונים',
     vat: 'מע״מ {rate}',
     vatDefault: 'מע״מ: ברירת מחדל של המסעדה',
     tabsLabel: 'תצוגת ספק',
@@ -244,7 +243,7 @@ export const he = {
     awaitingCta: 'להחלטה',
     openToClaim: 'בקשת זיכוי לשליחה',
     openToClaimCta: 'לבקשות זיכוי',
-    allClear: 'אין כרגע פערים פתוחים מול הספק הזה.',
+    allClear: 'אין כרגע פערים מול הספק הזה שמחכים להחלטה שלכם.',
     lines: '{count, plural, one {שורה אחת} other {# שורות}}',
     /** The solid red pill, the only one on this page. */
     blocking: 'חוסם תשלום',

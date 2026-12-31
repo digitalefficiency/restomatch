@@ -47,7 +47,6 @@ export const en: Shape<typeof he> = {
     activate: 'Activate item',
     delete: 'Delete item',
     inactive: 'Inactive',
-    atSupplier: 'Supplier calls it',
     confirmDelete: 'Delete “{name}” from {supplier}’s price list',
     confirmDeleteBody: 'This can’t be undone. You can deactivate it instead.',
     keep: 'Keep the item',
