@@ -191,7 +191,7 @@ export const he = {
   },
   ledger: {
     title: 'כרטסת ספק לפי חודשים',
-    /** The page title is the name in the menu (nav: items.ledger). */
+    /** The page title is the name in the menu (nav: links.ledger). */
     gridTitle: 'כרטסת ספקים',
     gridSubtitle: 'תעודות משלוח מול חשבוניות (רגילות ומרכזות) בכל חודש — לכל הספקים.',
     allSuppliers: 'כל הספקים',

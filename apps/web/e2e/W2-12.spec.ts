@@ -139,6 +139,13 @@ test.describe('W2-12 queue (owner, he 1440)', () => {
     await expect(first.getByTestId('over-math')).toContainText('100.00');
     const primary = first.getByTestId('over-primary');
     await expect(primary).toContainText(he.queue.over.offset);
+    // UNSLOP-06, item 18: the sum stands in the math line and in the button, not in the corner as well;
+    // every card's button is white with a border, because the page holds several cards.
+    expect((await first.innerText()).split('100.00').length - 1).toBe(2);
+    for (const button of await page.getByTestId('over-primary').all()) {
+      await expect(button).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+      await expect(button).toHaveCSS('border-top-width', '1px');
+    }
     await expect(primary).toHaveAttribute('href', /\/dashboard\/approvals\?invoice=/);
     // The alert: "מחירים שעלו", never "דליפה"; ≈₪/month estimate.
     const alert = page.getByTestId('alert-card');

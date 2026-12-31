@@ -21,8 +21,9 @@ const EDGE = 8;
  * A row's "⋯" menu (WAI-ARIA menu button), in the catalogue and in the team: edit, turn off, delete,
  * remove. The list is pinned to the window, as the account menu is, because the catalogue's table
  * scrolls sideways and a list inside it is cut at the card's edge, so the last rows would lose
- * "מחיקה". It opens above the button when there is no room below, and closes when the page moves
- * under it.
+ * "מחיקה". It opens above the button when there is no room below. While the page still slides to a
+ * row that the keyboard reached, the list stays beside it; a turn of the wheel closes it, as a press
+ * outside does.
  */
 export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
   const [open, setOpen] = useState(false);
@@ -36,9 +37,9 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
 
   // Straight onto the element, from no position at all: a position kept in state would start from the
   // last one, and with reduced motion (every change is a 0.01 ms transition) that shows for a frame.
-  useLayoutEffect(() => {
+  const place = useCallback(() => {
     const el = list.current;
-    if (!open || !button.current || !el) return;
+    if (!button.current || !el) return;
     const at = button.current.getBoundingClientRect();
     const { offsetWidth: w, offsetHeight: h } = el;
     const below = at.bottom + GAP;
@@ -47,31 +48,30 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
     const left = Math.max(EDGE, Math.min(atEnd, document.documentElement.clientWidth - EDGE - w));
     el.style.top = `${top}px`;
     el.style.left = `${left}px`;
-  }, [open]);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open) place();
+  }, [open, place]);
 
   useEffect(() => {
     if (!open) return;
     list.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
-    const at = button.current?.getBoundingClientRect();
-    // Only when this row moved: bringing it into view with the keyboard sends a late scroll event,
-    // and other parts of the page scroll on their own.
-    const onScroll = () => {
-      const now = button.current?.getBoundingClientRect();
-      if (now?.top !== at?.top || now?.left !== at?.left) close();
-    };
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (!list.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('pointerdown', onDown);
-    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('wheel', close, { passive: true });
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('wheel', close);
       window.removeEventListener('resize', close);
     };
-  }, [open, close]);
+  }, [open, close, place]);
 
   function onKeyDown(e: React.KeyboardEvent) {
     const all = [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
