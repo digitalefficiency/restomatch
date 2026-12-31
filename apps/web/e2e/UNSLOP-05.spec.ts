@@ -132,7 +132,7 @@ for (const locale of ['he', 'en'] as const) {
       await expect(rowOf(page, po.changed)).toBeVisible({ timeout: 30_000 });
       const filter = page.getByTestId('orders-filter').getByRole('button').first();
       const band = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!;
-      const [tabs, search, button] = [await band(page.locator('[data-view="week"]')), await band(page.getByTestId('orders-search')), await band(filter)];
+      const [tabs, search, button] = [await band(page.locator('#main-content [data-view="week"]')), await band(page.getByTestId('orders-search')), await band(filter)];
       expect(tabs.y).toBeLessThan(search.y + search.height);
       expect(search.y).toBeLessThan(tabs.y + tabs.height);
       expect(Math.abs(search.y - button.y)).toBeLessThanOrEqual(2);
@@ -174,7 +174,7 @@ for (const locale of ['he', 'en'] as const) {
     test('"needs action" holds the changed order, and its number equals its rows', async ({ page }) => {
       await setLocale(page, locale);
       await page.goto('/dashboard/orders');
-      const tab = page.locator('[data-view="action"]');
+      const tab = page.locator('#main-content [data-view="action"]');
       await expect(tab).toContainText(/\d/, { timeout: 30_000 });
       const count = Number((await tab.innerText()).replace(/\D+/g, ''));
       await tab.click();
@@ -225,7 +225,7 @@ for (const locale of ['he', 'en'] as const) {
       const words = supplierConfirm[locale].card;
       const actionCount = async () => {
         await page.goto('/dashboard/orders');
-        const tab = page.locator('[data-view="action"]');
+        const tab = page.locator('#main-content [data-view="action"]');
         await expect(tab).toContainText(/\d/, { timeout: 30_000 });
         const count = Number((await tab.innerText()).replace(/\D+/g, ''));
         await tab.click();
@@ -248,7 +248,7 @@ for (const locale of ['he', 'en'] as const) {
 
       expect(await actionCount()).toBe(before - 1);
       await expect(rowOf(page, po.changed)).toHaveCount(0);
-      await page.locator('[data-view="all"]').click();
+      await page.locator('#main-content [data-view="all"]').click();
       const answer = rowOf(page, po.changed).getByTestId('order-answer');
       await expect(answer).toHaveText(m.w2.answer.handled);
 
@@ -275,7 +275,7 @@ for (const locale of ['he', 'en'] as const) {
       const newOrder = page.locator('main a[href="/dashboard/orders/new"]').filter({ visible: true });
       const buttons = await newOrder.count();
       for (const view of ['action', 'late', 'drafts'] as const) {
-        await page.locator(`[data-view="${view}"]`).click();
+        await page.locator(`#main-content [data-view="${view}"]`).click();
         await expect(page.getByText(m.list.emptyView[view], { exact: true })).toBeVisible();
         await expect(page.getByText(m.list.emptyBody)).toHaveCount(0);
         await expect(newOrder).toHaveCount(buttons);
@@ -291,14 +291,14 @@ for (const locale of ['he', 'en'] as const) {
       await expect(page.getByText(m.list.noSearchResults, { exact: true })).toBeVisible();
       await page.getByTestId('orders-search').fill('');
       // A draft never reached the supplier, so no draft is confirmed.
-      await page.locator('[data-view="drafts"]').click();
+      await page.locator('#main-content [data-view="drafts"]').click();
       await page.getByTestId('orders-filter').getByRole('button').first().click();
       await page.getByRole('group', { name: m.w2.answer.column }).getByRole('button', { name: m.w2.answer.confirmed, exact: true }).click();
       await page.keyboard.press('Escape');
       await expect(page.getByText(m.list.emptyFiltered, { exact: true })).toBeVisible();
       await page.getByRole('button', { name: m.list.clearFilter }).click();
       await expect(page.getByText(m.list.emptyFiltered, { exact: true })).toHaveCount(0);
-      await page.locator('[data-view="all"]').click();
+      await page.locator('#main-content [data-view="all"]').click();
       await expect(rowOf(page, po.plain)).toBeVisible();
     });
 
@@ -307,9 +307,9 @@ for (const locale of ['he', 'en'] as const) {
       for (const width of [1280, 1024]) {
         await page.setViewportSize({ width, height: 800 });
         await page.goto('/dashboard/orders');
-        await expect(page.locator('[data-view="action"]')).toContainText(/\d/, { timeout: 30_000 });
+        await expect(page.locator('#main-content [data-view="action"]')).toContainText(/\d/, { timeout: 30_000 });
         const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!;
-        const [first, last, search] = [await box(page.locator('[data-view="all"]')), await box(page.locator('[data-view="week"]')), await box(page.getByTestId('orders-search'))];
+        const [first, last, search] = [await box(page.locator('#main-content [data-view="all"]')), await box(page.locator('#main-content [data-view="week"]')), await box(page.getByTestId('orders-search'))];
         const apart = search.y >= last.y + last.height || (locale === 'he' ? last.x >= search.x + search.width : last.x + last.width <= search.x);
         expect(apart, `tabs and search at ${width}`).toBe(true);
         expect(first.y, `tabs come first at ${width}`).toBeLessThan(search.y + search.height);
@@ -374,8 +374,8 @@ for (const locale of ['he', 'en'] as const) {
         await route.fulfill({ response, body });
       });
       await page.goto('/dashboard/orders');
-      await expect(page.locator('[data-view="drafts"]')).toContainText('0', { timeout: 30_000 });
-      await page.locator('[data-view="drafts"]').tap();
+      await expect(page.locator('#main-content [data-view="drafts"]')).toContainText('0', { timeout: 30_000 });
+      await page.locator('#main-content [data-view="drafts"]').tap();
       await expect(page.getByText(m.list.emptyView.drafts, { exact: true })).toBeVisible();
       await expect(page.getByTestId('order-card')).toHaveCount(0);
       release();
