@@ -115,7 +115,7 @@ async function monthParamOf(invoiceId: string): Promise<string> {
   }
 }
 
-test('register: tabs with counts, Σ visible rows, row opens the cockpit (he 1440)', async ({ browser }) => {
+test('register: the places of the month, Σ visible rows, a row opens its summary and the invoice (he 1440)', async ({ browser }) => {
   const page = await signedIn(browser, 'owner');
   const errors = collectPageErrors(page);
   // The month of a flagged invoice (the default tab), not "now": at a month's start
@@ -124,9 +124,11 @@ test('register: tabs with counts, Σ visible rows, row opens the cockpit (he 144
   await expect(page.getByRole('heading', { level: 1, name: 'חשבוניות' })).toBeVisible();
   const register = page.getByTestId('invoice-register');
   await expect(register).toBeVisible();
-  for (const label of ['לבדיקה', 'ממתינות לשיוך', 'הותאמו', 'בהשהיה', 'שולמו', 'ללא מספר הקצאה', 'נכנסות']) {
-    await expect(register.getByText(label, { exact: false }).first()).toBeVisible();
-  }
+  // INV-02: the eight tabs went; the places of the month stand in their stead, toggles in one named group, the whole
+  // month last. (Which places hold an invoice depends on the day of the run, so only the group and its last card.)
+  const places = register.getByRole('group', { name: /^איפה הכסף של החודש/ }).getByRole('button');
+  expect(await places.count()).toBeGreaterThan(1);
+  await expect(places.last()).toContainText('כל החודש');
   // Σ visible rows: the data attribute is the sum the TotalsRow prints.
   const rows = register.locator('tbody tr');
   const n = await rows.count();
@@ -136,7 +138,7 @@ test('register: tabs with counts, Σ visible rows, row opens the cockpit (he 144
   const align = await rows.first().locator('td.text-right').count();
   expect(align).toBeGreaterThan(0);
   expect(await axe(page)).toEqual([]);
-  // A row click opens the split pane on ?sel= (shareable, survives Back); its link opens the cockpit.
+  // A row click opens its summary on ?sel= (shareable); the summary's link opens the invoice.
   await rows.first().click();
   await expect(page).toHaveURL(/[?&]sel=[0-9a-f-]{36}/);
   await page.locator('a[href*="/dashboard/invoices/"][href*="from=register"]').first().click();
