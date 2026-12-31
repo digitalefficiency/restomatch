@@ -193,7 +193,7 @@ test.describe('3 · elevation', () => {
 test.describe('4 · tiers keep their meaning', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('the lab money states: T3 green, T1/T2 ink, pending and zero muted, never red', async ({ page }) => {
+  test('the lab money states: T3 green, claimed and T1/T2 ink, pending and zero muted, never red', async ({ page }) => {
     await setLang(page, 'he');
     await page.goto(LAB);
     const section = page.locator('section[aria-labelledby="lab-money-states"]');
@@ -213,7 +213,8 @@ test.describe('4 · tiers keep their meaning', () => {
     expect(colours.caught).toBe(T3);
     expect(colours.credited).toBe(T3);
     expect(colours.returned).toBe(T3);
-    for (const s of ['leak', 'atRisk', 'claimed', 'outstanding', 'spend']) expect(colours[s], s).toBe(rgb(text.ink));
+    // UNSLOP-04 (item 15): asked for is not back yet, so it is ink; green is for money that came back.
+    for (const s of ['claimed', 'leak', 'atRisk', 'outstanding', 'spend']) expect(colours[s], s).toBe(rgb(text.ink));
     for (const s of ['pending', 'zero']) expect(colours[s], s).toBe(rgb(text.muted));
     for (const [s, c] of Object.entries(colours)) {
       for (const red of [status.danger.text, status.danger.bgBold, status.danger.bgBoldHover, indicator.danger]) expect(c, `${s} is never red`).not.toBe(rgb(red));
