@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { UserRole } from '@restomatch/db';
 import { cn } from '@/lib/components/cn';
@@ -19,6 +19,7 @@ import css from './shell.module.css';
 import { NavTooltip } from './NavTooltip';
 import { PaletteMount } from './PaletteMount';
 import { closeNavPopovers } from './events';
+import { createShellStore, type ShellStore } from './shellStore';
 import type { NavViewer } from '../types';
 
 /** ≥ 1280 · 1024–1279 · < 1024 (sidebar spec §7.1). */
@@ -63,22 +64,26 @@ export interface ShellUi {
   goCheck: React.MutableRefObject<(href: string) => boolean>;
 }
 
-const ShellUiContext = createContext<ShellUi | null>(null);
+/** The store, never the state itself: see `shellStore.ts`. */
+const ShellUiContext = createContext<ShellStore<ShellUi> | null>(null);
 // Cast like the other providers: two @types/react copies (see lib/i18n/client.tsx).
 const ShellUiProvider = ShellUiContext.Provider as unknown as React.ComponentType<{
-  value: ShellUi | null;
+  value: ShellStore<ShellUi> | null;
   children: React.ReactNode;
 }>;
 
-export function useShellUi(): ShellUi {
-  const ctx = useContext(ShellUiContext);
-  if (!ctx) throw new Error('ShellFrame missing');
-  return ctx;
-}
+const noStore = { subscribe: () => () => {}, get: (): ShellUi | null => null };
 
 /** The shell UI when mounted inside the dashboard frame, else null (shared components, tests). */
 export function useOptionalShellUi(): ShellUi | null {
-  return useContext(ShellUiContext);
+  const store = useContext(ShellUiContext);
+  return useSyncExternalStore<ShellUi | null>(store?.subscribe ?? noStore.subscribe, store?.get ?? noStore.get, store?.first ?? noStore.get);
+}
+
+export function useShellUi(): ShellUi {
+  const ui = useOptionalShellUi();
+  if (!ui) throw new Error('ShellFrame missing');
+  return ui;
 }
 
 const FLAT_ROLES: ReadonlySet<UserRole> = new Set(['chef', 'receiver']);
@@ -377,6 +382,10 @@ export function ShellFrame({
     ],
   );
 
+  const [store] = useState(() => createShellStore(value));
+  // Before the paint: the frame and its parts always show the same state.
+  useLayoutEffect(() => store.set(value), [store, value]);
+
   // DS3 "Personal preferences: one contract": #rm-app carries data-density ("compact" or none) and data-text
   // ("large" or none). The first HTML takes them from the layout (DS3-06's shellAttrs, from the cookies); after
   // hydration they follow DS3-06's store, so a change in settings or the palette applies at once, without a
@@ -384,7 +393,7 @@ export function ShellFrame({
   const densityNow = hydrated ? densityAttr(prefs.appliedDensity) : density;
   const textNow = hydrated ? textAttr(prefs.textSize) : textSize;
   return (
-    <ShellUiProvider value={value}>
+    <ShellUiProvider value={store}>
       <div
         id="rm-app"
         className={cn(css.app, 'min-h-screen')}
