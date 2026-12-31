@@ -55,6 +55,12 @@ function focusInSight(el: HTMLElement | null | undefined) {
   el?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
+/** All of it is in the window, with nothing over it. */
+function isInSight(el: HTMLElement): boolean {
+  const { left, width, top, bottom } = el.getBoundingClientRect();
+  return [top + 2, bottom - 2].every((y) => el.contains(document.elementFromPoint(left + width / 2, y)));
+}
+
 /** The shared print scope (`PrintButton`), also for a print that the browser starts: the shell prints its phone bar over the last lines. */
 const PRINT_SCOPE = 'invoices';
 const printOnlyTheList = () =>
@@ -122,7 +128,7 @@ const onBackAndForward = (notify: () => void) => {
 const monthInAddress = () => new URLSearchParams(window.location.search).get('month');
 
 /** How long a page of another month than the address's may be alone on screen before the address's own is asked for. */
-const RIGHT_MONTH_MS = 1_000;
+const RIGHT_MONTH_MS = 1_500;
 /** The address it was asked for: once, until the month is right again. */
 let mended: string | null = null;
 
@@ -143,7 +149,16 @@ function useRightMonth(month: string | null, render: number, stepping: boolean) 
         mended = address();
         router.replace(mended, { scroll: false });
       }, RIGHT_MONTH_MS);
-      return () => window.clearTimeout(timer);
+      // So does the page of a link that was pressed meanwhile: `replace` would call it off.
+      const onLink = (e: MouseEvent) => {
+        const elsewhere = e.ctrlKey || e.metaKey || e.shiftKey;
+        if (!elsewhere && (e.target as Element).closest('a[href]')) window.clearTimeout(timer);
+      };
+      document.addEventListener('click', onLink, true);
+      return () => {
+        window.clearTimeout(timer);
+        document.removeEventListener('click', onLink, true);
+      };
     }
   }, [month, render, stepping, online, router]);
 }
@@ -347,7 +362,12 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
     if (monthPending) carry(null);
     // The page on screen followed the open row: the address takes it over, or the row would leave with the summary.
     else updateTableUrl(!narrow && page.page !== url.page ? { sel: null, page: page.page } : { sel: null });
-    afterRender(() => focusRow(id));
+    afterRender(() => {
+      const el = rowEl(id);
+      // It stands where it stood. Only a row that was scrolled away meanwhile is brought back.
+      if (el && isInSight(el)) el.focus({ preventScroll: true });
+      else focusRow(id);
+    });
   };
 
   const onRowClick = (row: RegisterRow, e: React.MouseEvent<HTMLElement>) => {
@@ -404,7 +424,8 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
 
   /**
    * With a summary open: Escape from anywhere on the screen (a card, the summary, plain text), and ↑ ↓ from the page's
-   * title, where the shell puts the focus after Back from the invoice. A menu and the sheet have their own keys.
+   * title, where the shell puts the focus after Back from the invoice, and from the screen itself, where a press on
+   * plain text puts it. A menu and the sheet have their own keys.
    */
   const onRootKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     // Held on a button, Enter would press it 30 times a second.
@@ -412,7 +433,7 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
     const from = e.target as Element;
     if (!open || e.defaultPrevented || e.nativeEvent.isComposing || from.closest('dialog')) return;
     const action = rowActionOf(e, singleKeysEnabled());
-    const steps = from.tagName === 'H1' && (action === 'next' || action === 'prev');
+    const steps = (from.tagName === 'H1' || from === e.currentTarget) && (action === 'next' || action === 'prev');
     if (!steps && action !== 'close') return;
     e.preventDefault();
     if (steps) moveFrom(openIndex, action);
@@ -614,6 +635,8 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
         invoiceHref: invoiceHref(open, view, monthOffset),
         read: settledId === open.id,
         reading,
+        // Not while it is read once more: the press is answered, and a second failure is said again.
+        older: older && !busy,
         headingRef: summaryRef,
         onRefresh: readAgain,
         onClose: closeSummary,
@@ -626,7 +649,8 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
     <div {...root} data-visible-total={totals.totalAgorot ?? 0} className={SCREEN}>
       <div className="min-w-0 flex-1">
         {head}
-        {older ? <NotRead older onRetry={readAgain} className="mt-3" /> : null}
+        {/* An open summary says it itself. */}
+        {older && !beside ? <NotRead older onRetry={readAgain} className="mt-3" /> : null}
         <ListLead text={headlineOf(month, list.open, locale)} action={headlineAction(month, list.open, viewer)} />
         <PlaceCards cards={placeCards(list, viewer, locale)} view={view} summaryOpen={beside} onPick={pickCard} />
         <ListBar
@@ -669,7 +693,7 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
         {summary && narrow ? SHEET_ROOM : null}
       </div>
       {summary && !narrow ? <SummaryPane key={summary.row.id} {...summary} /> : null}
-      {narrow ? <SummarySheet summary={summary} older={older} busy={busy} onClose={closeSummary} /> : null}
+      {narrow ? <SummarySheet summary={summary} onClose={closeSummary} /> : null}
     </div>
   );
 }
