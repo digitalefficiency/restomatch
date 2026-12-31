@@ -392,6 +392,13 @@ unit of proof for the owner is "nothing new fails", with both numbers.
   (`rm_consent_force=1`): `W1-12.spec.ts` (one line, a seam), `W1-01.spec.ts` and the two tests in `e2e/pilot/`.
   INV-04 (#399) and INV-05 (#401) change another part of `pilot-journey.spec.ts`: name the overlap.
 - The pull request asks for counsel's approval before anyone merges it.
+- **Result of its browser job on GitHub** (#415, `84c99732`): 62 failed, 60 of them on `main`'s list, nothing else lost.
+  The two others are `W2-16.spec.ts`, "copy budget" of `leaks` (168 words on the first screen, limit 160) and `pay-run`
+  (91, limit 83). The pages did not grow: 247 and 128 words, as on `main`. The strip of the cookie window no longer
+  pushes them down, so more of the same page fits the first screen. What is left to do is two numbers in
+  `apps/web/lib/copy/screens.ts` (`first` of `leaks` and of `pay-run`), with this reason. They go with the next push,
+  which counsel's answer brings anyway, and are measured again on top of the joint pull request and #398, because both
+  change these two screens.
 
 ## To tell the lead of the invoice area when #398 is ready
 
