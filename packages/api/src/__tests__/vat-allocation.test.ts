@@ -4,7 +4,7 @@ import { and, auditLog, createDb, eq, invoices, notificationsOutbox, restaurants
 import { appRouter } from '../index';
 import { router } from '../trpc';
 import type { AppContext, Session } from '../context';
-import { vatRouter } from '../routers/vat';
+import { allocationNumberState, vatRouter } from '../routers/vat';
 import {
   allocationDeadlineItems,
   allocationRequestDraft,
@@ -185,6 +185,36 @@ describe('AU-08 allocation case (DB)', () => {
     const ok = await vat.invoiceCase({ invoiceId: good });
     expect(ok).toMatchObject({ allocationNumber: '123-456-789', numberState: 'valid', row: null });
     expect(ok!.ita.fields).toEqual([]);
+  });
+
+  it('"missing" and "invalid" only when a number is needed; below the threshold: not_required (item 21)', async () => {
+    const { vat } = callerFor(A);
+    const state = async (v: Parameters<typeof invoice>[1]) => (await vat.invoiceCase({ invoiceId: await invoice(A, v) }))!.numberState;
+    // 5,000 ₪ from 06.2026, 10,000 ₪ from 01.2026: by the day of the invoice, and only ABOVE the amount.
+    expect(await state({ day: '2026-07-01', exVat: '1707.02', vat: '307.26' })).toBe('not_required');
+    expect(await state({ day: '2026-07-01', exVat: '5000.00', vat: '900.00' })).toBe('not_required');
+    expect(await state({ day: '2026-07-01', exVat: '5000.01', vat: '900.00' })).toBe('missing');
+    expect(await state({ day: '2026-03-01', exVat: '8000.00', vat: '1440.00' })).toBe('not_required');
+    // A misread number is no alarm where none is needed; a well-formed one is still reported.
+    expect(await state({ day: '2026-07-01', exVat: '300.00', vat: '54.00', alloc: '1234' })).toBe('not_required');
+    expect(await state({ day: '2026-07-01', exVat: '300.00', vat: '54.00', alloc: '123456789' })).toBe('valid');
+    // Produce at 0% VAT, above the amount: no VAT to lose, and the amount is not the reason → nothing is claimed.
+    await db.update(suppliers).set({ vatRate: '0' }).where(eq(suppliers.id, A.supplierId));
+    expect(await state({ day: '2026-07-01', exVat: '6000.00', vat: '0.00' })).toBe('unknown');
+  });
+
+  it('the state is never guessed: not read yet, no date or amount, a credit, a duplicate copy → unknown', () => {
+    const base = { stored: null, atRisk: false, read: true, invoiceDate: new Date('2026-07-01T10:00:00+03:00'), totalExclVat: '300.00' };
+    expect(allocationNumberState(base)).toBe('not_required');
+    expect(allocationNumberState({ ...base, read: false })).toBe('unknown');
+    expect(allocationNumberState({ ...base, invoiceDate: null })).toBe('unknown');
+    expect(allocationNumberState({ ...base, totalExclVat: null })).toBe('unknown');
+    expect(allocationNumberState({ ...base, totalExclVat: '-6000.00' })).toBe('unknown');
+    expect(allocationNumberState({ ...base, totalExclVat: '6000.00' })).toBe('unknown'); // above it, yet vatAtRisk() does not list it
+    // Before the reform no amount needs a number. 23:30 UTC on 31.05 is already 01.06 in Israel: the lower threshold.
+    expect(allocationNumberState({ ...base, invoiceDate: new Date('2024-01-10T10:00:00+02:00'), totalExclVat: '90000.00' })).toBe('not_required');
+    expect(allocationNumberState({ ...base, invoiceDate: new Date('2026-05-31T20:30:00Z'), totalExclVat: '6000.00' })).toBe('not_required');
+    expect(allocationNumberState({ ...base, invoiceDate: new Date('2026-05-31T23:30:00Z'), totalExclVat: '6000.00' })).toBe('unknown');
   });
 
   it('invalid format → BAD_REQUEST and no write', async () => {

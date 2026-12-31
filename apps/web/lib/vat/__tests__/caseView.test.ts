@@ -29,7 +29,16 @@ describe('AU-08 caseView', () => {
     expect(numberStateOf('1234')).toBe('invalid');
     expect(numberStateOf('123-456-789')).toBe('valid');
     expect(numberStateLine('valid')).toEqual({ key: 'field.validFormat' });
-    for (const s of ['missing', 'invalid', 'valid'] as const) exists(numberStateLine(s));
+    for (const s of ['missing', 'invalid', 'valid'] as const) exists(numberStateLine(s)!);
+  });
+
+  it('a number that is not needed is one sentence, and what is not known is not said (item 21)', () => {
+    const line = numberStateLine('not_required')!;
+    expect(line).toEqual({ key: 'field.notRequired' });
+    exists(line);
+    expect(he.field.notRequired).toBe('מספר הקצאה לא נדרש בסכום הזה.');
+    expect(en.field.notRequired).toBe('No allocation number is needed for this amount.');
+    expect(numberStateLine('unknown')).toBeNull();
   });
 
   it('stage line: "טרם נשלחה" → "נשלחה לפני N ימים" → "אין מענה N ימים" (Israel days)', () => {

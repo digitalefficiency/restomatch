@@ -15,14 +15,17 @@ import {
   type NumberState,
 } from '@/lib/vat/caseView';
 
-const STATE_TONE: Record<NumberState, StatusTone> = { missing: 'warn', invalid: 'danger', valid: 'success' };
+/** The states that show a chip. `not_required` is a sentence, `unknown` says nothing. */
+const STATE_TONE: Partial<Record<NumberState, StatusTone>> = { missing: 'warn', invalid: 'danger', valid: 'success' };
 
 /**
  * AU-08 (A13): the "מספר הקצאה" field of the invoice cockpit.
  *
  * Shows the stored number and its FORMAT state, an inline editor for the write
  * roles (owner + bookkeeper), the one-tap suggestion from a corrected copy, the
- * deduction deadline and the Tax Authority copy fields. Renders nothing when
+ * deduction deadline and the Tax Authority copy fields. "חסר" appears only when
+ * the server says this invoice needs a number; when its amount does not, one
+ * sentence says so, with "עריכה", and nothing else. Renders nothing when
  * the `vatAtRisk` flag is off (`vat.invoiceCase` → null). No ₪ is shown here:
  * the VAT figure lives on the card and the cockpit badge; the ITA amounts are
  * plain copy values for the Tax Authority form.
@@ -73,6 +76,11 @@ export function AllocationField({ invoiceId }: { invoiceId: string }) {
   };
 
   const deadline = row ? deadlineLine(row.deductionDeadline, row.daysLeft) : null;
+  const notRequired = state === 'not_required';
+  const line = numberStateLine(state);
+  const tone = STATE_TONE[state];
+  // No number, nothing to say about it and no right to type one: a card with only a title is noise.
+  if (!line && !data.allocationNumber && !data.canWrite) return null;
 
   return (
     <section
@@ -82,18 +90,21 @@ export function AllocationField({ invoiceId }: { invoiceId: string }) {
       className="rounded-2xl border border-line bg-surface p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id={`${inputId}-label`} className="text-sm font-semibold text-ink">
+        {/* The sentence names the number itself, so the title above it stays for screen readers only. */}
+        <h3 id={`${inputId}-label`} className={notRequired ? 'sr-only' : 'text-sm font-semibold text-ink'}>
           {t('field.label')}
         </h3>
-        {data.allocationNumber ? (
+        {data.allocationNumber && !notRequired ? (
           <span dir="ltr" className="font-medium tabular-nums text-ink" data-testid="allocation-value">
             {data.allocationNumber}
           </span>
         ) : null}
         {/* StatusChip takes no test id: the wrapper carries it. */}
-        <span data-testid="allocation-state">
-          <StatusChip tone={STATE_TONE[state]} label={t(numberStateLine(state).key as never)} />
-        </span>
+        {line ? (
+          <span data-testid="allocation-state" className={notRequired ? 'text-sm text-muted' : undefined}>
+            {tone ? <StatusChip tone={tone} label={t(line.key as never)} /> : t(line.key as never)}
+          </span>
+        ) : null}
         {data.canWrite && !editing ? (
           <Button variant="tertiary" size="sm" onClick={() => setEditing(true)} data-testid="allocation-edit">
             {t('field.edit')}

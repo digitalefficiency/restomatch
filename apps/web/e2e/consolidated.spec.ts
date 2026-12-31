@@ -106,7 +106,7 @@ test('a paid ריכוז shows the same cross-match for reference — calm, match
   const errors = collectPageErrors(page);
   await page.goto(`/dashboard/invoices/${await consolidatedInvoiceId('paid')}?lang=en`);
   const panel = page.getByTestId('consolidated-panel');
-  await expect(panel).toContainText('Cross-match for reference');
+  await expect(panel).toContainText('Match for reference');
   await expect(page.getByTestId('xmatch-matched')).toBeVisible();
   expect(errors).toEqual([]);
 });

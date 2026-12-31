@@ -5,7 +5,7 @@ import { Card } from '@/lib/components/Card';
 import { SectionHeader } from '@/lib/components';
 import { displayName } from '@/lib/components/displayName';
 import { UnitText } from '@/lib/components/UnitText';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatNumber } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import type { Translator } from '@/lib/i18n/translate';
 import type { he as consolidatedHe } from '@/lib/i18n/messages/consolidated/he';
@@ -13,6 +13,7 @@ import { formatIls } from '@/lib/money';
 import { translateUnit } from '@restomatch/translate/units';
 import { PrintButton } from '../../leaks/claims/print-button';
 import { Delta } from '@/lib/components/money';
+import { formatDay } from '@/lib/components/money/format';
 import { CellStateView } from '@/lib/components/table';
 
 type T = Translator<typeof consolidatedHe>;
@@ -23,8 +24,8 @@ const NOTE_TONE: Record<ConsolidatedProposal['deliveryNotes'][number]['status'],
   not_billed: 'neutral',
 };
 const SETTLED = new Set(['matched', 'approved', 'paid']);
-const PRODUCT_TONE: Record<ConsolidatedProposal['products'][number]['status'], BadgeTone> = {
-  ok: 'accent',
+/** Only what is wrong is marked: a product that matches has no badge, so its row stays quiet. */
+const PRODUCT_TONE: Record<Exclude<ConsolidatedProposal['products'][number]['status'], 'ok'>, BadgeTone> = {
   difference: 'danger-solid',
   not_received: 'danger-solid',
   not_billed: 'neutral',
@@ -37,7 +38,7 @@ type ReviewItem = NonNullable<ConsolidatedProposal['reviewItems']>[number];
 const REVIEW_TONE: Record<ReviewItem['tier'], BadgeTone> = { T2: 'warning-solid', warn: 'warning', T4: 'neutral' };
 
 /**
- * "הצלבה מול תעודות משלוח" — the read-only cross-match of a consolidated invoice
+ * "התאמה מול תעודות משלוח" — the read-only cross-match of a consolidated invoice
  * against the supplier's delivery notes. Tiers: the proposal itself is T4 (calm,
  * neutral — it is not counted yet); differences are T2 (solid badge + ₪ + one
  * primary action, which prints only this panel as a letter to the supplier); a
@@ -61,18 +62,17 @@ export function ConsolidatedPanel({
   // Unit prices keep their 4 decimals (₪2.385, ₪0.0459) — never rounded to the agora.
   const price = (v: number) => formatIls(v, { locale, maximumFractionDigits: 4 });
   const num = (v: number) => formatNumber(v, locale, { maximumFractionDigits: 3 });
-  const day = (iso: string) => formatDate(iso, locale, { day: 'numeric', month: 'short' });
+  const day = (iso: string) => formatDay(iso, locale);
   const unitText = (u: string | null) => (!u ? '' : locale === 'he' ? u : (translateUnit(u) ?? u));
-  const period = `${formatDate(proposal.periodStart, locale, { day: 'numeric', month: 'short' })} – ${formatDate(
-    new Date(new Date(proposal.periodEnd).getTime() - 1).toISOString(),
-    locale,
-    { day: 'numeric', month: 'short', year: 'numeric' },
-  )}`;
+  // periodEnd is exclusive: the last day of the period is the instant before it.
+  const period = `${day(proposal.periodStart)} – ${day(new Date(new Date(proposal.periodEnd).getTime() - 1).toISOString())}`;
   const { totals } = proposal;
   const cell = 'px-3 py-2';
   // A ריכוז already matched / approved / paid: the same cross-match, for reference.
   const settled = SETTLED.has(proposal.invoiceStatus);
   const noteDeltas = proposal.deliveryNotes.some((n) => n.deltaIls > 0);
+  // The state column of the products exists only when a product has something to say.
+  const productStates = proposal.products.some((p) => p.status !== 'ok');
   const leaking = proposal.findings.filter((f) => f.countsAsLeak);
   /** The finding as the owner (and the supplier) reads it: "חלב 3% · 24 ליטר · חויב ₪7.90 במקום ₪6.40 = ₪36.00". */
   const findingText = (f: Finding) => {
@@ -362,9 +362,11 @@ export function ConsolidatedPanel({
                   <th scope="col" className={`${cell} text-end font-semibold`}>{t('products.poPrice')}</th>
                   <th scope="col" className={`${cell} text-end font-semibold`}>{t('products.billedPrice')}</th>
                   <th scope="col" className={`${cell} text-end font-semibold`}>{t('products.delta')}</th>
-                  <th scope="col" className={`${cell} text-end font-semibold`}>
-                    <span className="sr-only">{t('notes.state')}</span>
-                  </th>
+                  {productStates ? (
+                    <th scope="col" className={`${cell} text-end font-semibold`}>
+                      <span className="sr-only">{t('notes.state')}</span>
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -387,9 +389,11 @@ export function ConsolidatedPanel({
                       <td className={`${cell} text-end font-mono tabular-nums ${p.deltaIls > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
                         {p.deltaIls > 0 ? ils(p.deltaIls) : <CellStateView state="na" />}
                       </td>
-                      <td className={`${cell} text-end`}>
-                        <Badge tone={PRODUCT_TONE[p.status]}>{t(`products.${p.status}`)}</Badge>
-                      </td>
+                      {productStates ? (
+                        <td className={`${cell} text-end`}>
+                          {p.status !== 'ok' ? <Badge tone={PRODUCT_TONE[p.status]}>{t(`products.${p.status}`)}</Badge> : null}
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}

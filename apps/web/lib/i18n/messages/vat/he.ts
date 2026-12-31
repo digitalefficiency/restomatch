@@ -58,6 +58,7 @@ export const he = {
     missing: 'חסר',
     invalid: 'לא תקין',
     validFormat: 'תקין (פורמט)',
+    notRequired: 'מספר הקצאה לא נדרש בסכום הזה.',
     edit: 'עריכה',
     save: 'שמירה',
     cancel: 'ביטול',

@@ -13,7 +13,7 @@ import {
 } from '../vat/allocationCase';
 import { daysSinceRequest, israelDay, normaliseAllocationNumber } from '../vat/caseState';
 import { ITA_VERIFY_DISCLAIMER_HE, ITA_VERIFY_URL, itaVerifyFields, type ItaField } from '../vat/itaVerify';
-import { vatAtRisk, type VatAtRiskRow } from '../vat/vatAtRisk';
+import { allocationThreshold, vatAtRisk, type VatAtRiskRow } from '../vat/vatAtRisk';
 
 /**
  * AU-08 (catalogue A13) — allocation-number guard and chase. Behind the
@@ -60,11 +60,38 @@ export interface MarkRequestedResult {
   replayed: boolean;
 }
 
+/**
+ * What the invoice page may say about the number (item 21 of the UNSLOP report). A well-formed number
+ * is `valid` (the 9-digit check, never more). `missing` and `invalid` are said only when the VAT rule
+ * asks this invoice for a number, `not_required` only when its date and amount are read and the amount
+ * is not above the threshold of that day. Anything else is `unknown`, and the page claims nothing.
+ */
+export type AllocationNumberState = 'missing' | 'invalid' | 'valid' | 'not_required' | 'unknown';
+
+/** Pure: see `AllocationNumberState`. `atRisk` = `vatAtRisk()` lists the invoice (that calculation decides, not this one). */
+export function allocationNumberState(inv: {
+  stored: string | null;
+  atRisk: boolean;
+  /** False while the invoice is still being read (`ocr_pending`). */
+  read: boolean;
+  invoiceDate: Date | null;
+  totalExclVat: string | number | null;
+}): AllocationNumberState {
+  if (normaliseAllocationNumber(inv.stored)) return 'valid';
+  if (inv.atRisk) return inv.stored ? 'invalid' : 'missing';
+  const amount = inv.totalExclVat == null ? null : Number(inv.totalExclVat);
+  // No amount yet, or a credit (≤ 0): the sources disagree on credits, so vatAtRisk() never flags one and we claim nothing.
+  if (!inv.read || !inv.invoiceDate || amount == null || !(amount > 0)) return 'unknown';
+  const threshold = allocationThreshold(israelDay(inv.invoiceDate));
+  // Above the threshold and still not at risk: no VAT on it, or a duplicate copy. The amount is not the reason.
+  return threshold == null || amount <= threshold ? 'not_required' : 'unknown';
+}
+
 export interface InvoiceCase {
   /** The number stored on the invoice (as read or typed), whether or not the invoice is at risk. */
   allocationNumber: string | null;
-  /** Format state of `allocationNumber` — never more than the 9-digit check. */
-  numberState: 'missing' | 'invalid' | 'valid';
+  /** What may be said about the number: "missing" only when one is really needed. */
+  numberState: AllocationNumberState;
   /** The at-risk row with its case state, or null when the invoice is not at risk (any more). */
   row: VatAtRiskRow | null;
   /** Days since the latest request (for "נשלחה בקשה לפני N ימים"), or null. */
@@ -81,7 +108,14 @@ export const vatRouter = router({
       const rid = ctx.session.restaurantId;
       if (!(await flagOn(ctx.db, rid))) return null;
       const [inv] = await ctx.db
-        .select({ id: invoices.id, supplierId: invoices.supplierId, allocationNumber: invoices.allocationNumber })
+        .select({
+          id: invoices.id,
+          supplierId: invoices.supplierId,
+          allocationNumber: invoices.allocationNumber,
+          status: invoices.status,
+          invoiceDate: invoices.invoiceDate,
+          totalExclVat: invoices.totalExclVat,
+        })
         .from(invoices)
         .where(and(eq(invoices.id, input.invoiceId), eq(invoices.restaurantId, rid)))
         .limit(1);
@@ -98,7 +132,13 @@ export const vatRouter = router({
         : [];
       return {
         allocationNumber: stored,
-        numberState: !stored ? 'missing' : normaliseAllocationNumber(stored) ? 'valid' : 'invalid',
+        numberState: allocationNumberState({
+          stored,
+          atRisk: row !== null,
+          read: inv.status !== 'ocr_pending',
+          invoiceDate: inv.invoiceDate,
+          totalExclVat: inv.totalExclVat,
+        }),
         row,
         daysSinceRequest: row ? daysSinceRequest(row.requestedAt, israelDay(new Date())) : null,
         ita: {

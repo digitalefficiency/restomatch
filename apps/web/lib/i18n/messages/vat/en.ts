@@ -57,6 +57,7 @@ export const en: Shape<typeof he> = {
     missing: 'Missing',
     invalid: 'Invalid',
     validFormat: 'Valid (format)',
+    notRequired: 'No allocation number is needed for this amount.',
     edit: 'Edit',
     save: 'Save',
     cancel: 'Cancel',
