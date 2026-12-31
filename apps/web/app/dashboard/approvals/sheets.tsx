@@ -107,6 +107,18 @@ const KEY_LINES_ON = [
 /** Keys off: the other lines name keys that do nothing then (R20); arrows and Esc still work. */
 const KEY_LINES_OFF = ['desk.legend.keysOff', 'desk.keyJump', 'desk.keyPage', 'desk.keyEsc'] as const;
 
+export type KeyHelpLine = (typeof KEY_LINES_ON)[number] | (typeof KEY_LINES_OFF)[number];
+
+/**
+ * The keys help's lines: single keys on → every key, off → the sentence and the keys that still work (R20). Home / End
+ * and PageUp / PageDown (INV-04 slice 10) walk the rows and nothing else: only where the rows are on screen (the desk
+ * from 1280 px), never on narrow or on the one-invoice landing. Pure.
+ */
+export function keyHelpLines(singleKeys: boolean, rows: boolean): readonly KeyHelpLine[] {
+  const lines: readonly KeyHelpLine[] = singleKeys ? KEY_LINES_ON : KEY_LINES_OFF;
+  return rows ? lines : lines.filter((k) => k !== 'desk.keyJump' && k !== 'desk.keyPage');
+}
+
 /**
  * "קיצורי מקלדת" (`?`, or the legend's keys button). What it lists follows the single-key preference as drawn
  * (`singleKeys` = usePrefs().singleKeys): on → the note "קיצורים בתו אחד פעילים" and every key; off → only the
@@ -116,16 +128,17 @@ export function KeysHelp({
   open,
   t,
   singleKeys,
+  rows = true,
   onClose,
 }: {
   open: boolean;
   t: T;
   singleKeys: boolean;
+  /** The rows are on screen (the desk from 1280 px): Home / End and PageUp / PageDown are listed only then. */
+  rows?: boolean;
   onClose: () => void;
 }) {
-  const lines: ReadonlyArray<(typeof KEY_LINES_ON)[number] | (typeof KEY_LINES_OFF)[number]> = singleKeys
-    ? KEY_LINES_ON
-    : KEY_LINES_OFF;
+  const lines = keyHelpLines(singleKeys, rows);
   return (
     <Sheet
       open={open}

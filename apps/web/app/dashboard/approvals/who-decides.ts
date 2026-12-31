@@ -85,7 +85,9 @@ export function whoDecidesRows(d: WhoDecidesData, t: T, locale: Locale): WhoDeci
         });
       case 'minor-info':
         return t('whoDecides.rows.info', {
-          level: levelText('info', locale),
+          // The level's name in quotes, as the owner wrote it ('פער ברמת "מידע"'): set here, since the copy gate keeps
+          // quotes away from a message's placeholder.
+          level: `"${levelText('info', locale)}"`,
           amount: ils(v.mediumAmount, locale),
           percent: pct(v.mediumPct, locale),
         });

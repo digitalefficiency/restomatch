@@ -630,6 +630,9 @@ describe('the evidence top line and body', () => {
   it('INV-04: the one-invoice landing (no way out in the state): its title, no description, still never "הכול מטופל"', () => {
     const empty = byTestId(panel(ctl(null), { mode: 'single', filtered: true, filteredTitle: 'כל הפערים בחשבונית טופלו' }), 'approvals-empty');
     expect(empty).toContain('data-empty-kind="inbox-zero"');
+    // The grey mark of "הכול מטופל", never DS3's green (SPEC §2: none of these screens draws green).
+    expect(classOf(empty, 'data-testid="approvals-empty-mark"')).toContain('bg-surface-sunken');
+    expect(empty).not.toContain('bg-ok-subtle');
     expect(text(empty)).toBe('כל הפערים בחשבונית טופלו');
     expect(empty).not.toContain('approvals-empty-clear');
   });

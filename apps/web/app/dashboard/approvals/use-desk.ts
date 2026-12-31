@@ -8,10 +8,12 @@ import { approvals } from '@/lib/i18n/messages/approvals';
 import { singleKeysEnabled } from '@/lib/prefs';
 import { useTableUrlState } from '@/lib/components/table/useTableUrlState';
 import { batchBasisBlock, decisionBlockOf, remainingAfter } from './desk-facts';
+import type { DeskJump } from '@/lib/components/desk/keys';
 import {
   decidedGroupOf,
   gapRoleOf,
   groupsOf,
+  jumpTarget,
   nextAfterDecision,
   orderedRows,
   placeOf,
@@ -648,29 +650,19 @@ export function useDesk(input: DeskControllerInput): DeskController {
   }
 
   /**
-   * INV-04 slice 10: Home / End / PageUp / PageDown (SPEC §5.2), over the rows J/K walk: the open rows in the desk's
-   * order, then "הוחלט היום". While the server holds more open gaps the decided rows wait behind them (as J/K): End is
-   * then the last loaded open row. Focus follows the row, as for J/K from the rows.
+   * INV-04 slice 10: Home / End / PageUp / PageDown (SPEC §5.2), over the rows J/K walk (`jumpTarget`: the open rows in
+   * the desk's order, then "הוחלט היום"). Focus follows the row, as for J/K from the rows; on the row already picked, the
+   * focus goes to it.
    */
-  function jump(to: 'first' | 'last' | 'pageUp' | 'pageDown', from?: string): void {
+  function jump(to: DeskJump, from?: string): void {
     const st = stateRef.current;
-    const open = orderedRows(st, viewerRole)
-      .filter((x) => isOpenRow(st, x.id))
-      .map((x) => x.id);
-    const decided = decidedIdsNow();
-    const fromId = from ?? pickedRef.current;
-    const fromDecided = fromId != null && decided.includes(fromId);
-    const seq = st.hasMore && !fromDecided ? open : [...open, ...decided];
-    if (seq.length === 0) return;
-    const at = fromId != null ? seq.indexOf(fromId) : -1;
-    const base = at >= 0 ? at : to === 'pageDown' ? -1 : seq.length;
-    const target =
-      to === 'first'
-        ? seq[0]
-        : to === 'last'
-          ? seq[seq.length - 1]
-          : seq[Math.max(0, Math.min(seq.length - 1, base + (to === 'pageDown' ? PAGE_STEP : -PAGE_STEP)))];
-    if (!target || target === pickedRef.current) return;
+    const target = jumpTarget(st, from ?? pickedRef.current, to, orderedRows(st, viewerRole), decidedIdsNow());
+    if (!target) return;
+    if (target === pickedRef.current) {
+      // Already the picked gap (Home from another row, the first one current): the focus goes to its row all the same.
+      setFocus({ to: 'row', id: target });
+      return;
+    }
     if (st.asking) dispatch({ type: 'ask/close' });
     go(target, null, { to: 'row', id: target });
   }
@@ -931,9 +923,6 @@ function passedOnFacts(d: QueueItem, viewerRole: string | null): QueueItem {
     passedOn: { byRole: gapRoleOf(viewerRole), at: now, waitedDays: null, carried: false },
   };
 }
-
-/** PageUp / PageDown step three gaps (the reference's own step). */
-const PAGE_STEP = 3;
 
 /** The pause between emptying the announcer and the sentence: long enough for a screen reader to hear a change. */
 const REANNOUNCE_MS = 60;

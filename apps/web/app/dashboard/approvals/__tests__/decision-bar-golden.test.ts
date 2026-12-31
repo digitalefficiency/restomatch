@@ -94,11 +94,13 @@ const VARIANTS: Record<string, { row: QueueItem; state?: 'open' | 'elsewhere' }>
   claimed: { row: row({ claimed: true, claimable: false, claimAgorot: 0 }) },
   zeroClaim: { row: row({ claimAgorot: 0 }) },
   cappedClaim: { row: row({ claimAgorot: 5000 }) },
-  duplicate: { row: row({ type: 'DUPLICATE_INVOICE', requiredRole: 'bookkeeper', waitingOn: 'bookkeeper', claimAgorot: 0, claimable: false }) },
-  duplicateClaimable: { row: row({ type: 'DUPLICATE_INVOICE', requiredRole: 'bookkeeper', waitingOn: 'bookkeeper' }) },
+  duplicate: {
+    row: row({ type: 'DUPLICATE_INVOICE', requiredRole: 'bookkeeper', waitingOn: 'bookkeeper', routing: 'bookkeeper', claimAgorot: 0, claimable: false }),
+  },
+  duplicateClaimable: { row: row({ type: 'DUPLICATE_INVOICE', requiredRole: 'bookkeeper', waitingOn: 'bookkeeper', routing: 'bookkeeper' }) },
   review: { row: row({ type: 'PRICE_LOWER', claimable: false, claimAgorot: 0 }) },
   link: { row: row({ type: 'UNORDERED_ARRIVAL', claimable: false, claimAgorot: 0 }) },
-  ownerRouted: { row: row({ requiredRole: 'owner', waitingOn: 'owner' }) },
+  ownerRouted: { row: row({ requiredRole: 'owner', waitingOn: 'owner', routing: 'owner' }) },
   conflict: { row: BASE, state: 'elsewhere' },
 };
 
@@ -197,7 +199,13 @@ describe('DecisionBar, byte for byte with DS3-04 (golden)', () => {
         expect(digest(bar(ctl(BASE, { mode, asking: { id: BASE.id, origin: 'bar' } }), { mode, wide }))).toMatchSnapshot(`asking · ${tag}`);
         expect(
           digest(
-            bar(ctl(row({ type: 'DUPLICATE_INVOICE', requiredRole: 'bookkeeper', waitingOn: 'bookkeeper' }), { mode, asking: { id: BASE.id, origin: 'queue' } }), { mode, wide, viewerRole: 'bookkeeper' }),
+            bar(
+              ctl(row({ type: 'DUPLICATE_INVOICE', requiredRole: 'bookkeeper', waitingOn: 'bookkeeper', routing: 'bookkeeper' }), {
+                mode,
+                asking: { id: BASE.id, origin: 'queue' },
+              }),
+              { mode, wide, viewerRole: 'bookkeeper' },
+            ),
           ),
         ).toMatchSnapshot(`asking duplicate · ${tag}`);
         expect(digest(bar(ctl(BASE, { mode, undo: UNDO }), { mode, wide }))).toMatchSnapshot(`undo · ${tag}`);

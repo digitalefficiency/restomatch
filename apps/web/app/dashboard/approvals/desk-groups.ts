@@ -117,6 +117,10 @@ export interface DecidedGroup {
   kind: 'decided';
   /** The server's count of today's decisions, less the gaps drawn in place. */
   count: number;
+  /** Today's decisions as "N מתוך M" counts them, each gap once: the group's count, and the gaps decided here that are
+   *  still drawn in place (they left the open count at once, optimistic, whether the server's read holds them yet or
+   *  not). A gap drawn open again (an undo) is the open count's alone, though a stale read may still list it. */
+  placeCount: number;
   /** Their ₪ by VAT basis (the server's sum of the decisions' amounts), less the gaps drawn in place. */
   amountAgorot: DecidedList['amountAgorot'];
   /** Newest first (the server's order). */
@@ -144,7 +148,10 @@ export function decidedGroupOf(s: DeskState, decided: DecidedList | null | undef
     inPlace += 1;
     amountAgorot[r.decision.basis] = Math.max(0, amountAgorot[r.decision.basis] - r.decision.amountAgorot);
   }
-  return { kind: 'decided', count: Math.max(0, decided.count - inPlace), amountAgorot, rows };
+  let doneHere = 0;
+  for (const id of s.done.keys()) if (drawn.has(id)) doneHere += 1;
+  const count = Math.max(0, decided.count - inPlace);
+  return { kind: 'decided', count, placeCount: count + doneHere, amountAgorot, rows };
 }
 
 /**
@@ -184,23 +191,59 @@ export function stepPickable(
   return target;
 }
 
+/** PageUp / PageDown step three gaps (the reference's own step). */
+export const PAGE_STEP = 3;
+
+/**
+ * INV-04 slice 10 · Home / End / PageUp / PageDown (SPEC §5.2) over the rows J/K walk: the open rows in the desk's order,
+ * then "הוחלט היום". While the server holds more open gaps the decided rows wait behind them (as J/K): End is then the
+ * last loaded open row. From a row J/K pass over (decided here, its undo live, or decided elsewhere, drawn in place),
+ * PageUp / PageDown count from its place among the open rows, never from an edge, and go nowhere when no row lies that
+ * way; from no row, or an unknown one, from the edge. Null when there is no row to go to. The target may be the row already picked (the caller then moves the
+ * focus to it). Pure.
+ */
+export function jumpTarget(
+  s: DeskState,
+  fromId: string | null,
+  to: 'first' | 'last' | 'pageUp' | 'pageDown',
+  order: readonly QueueItem[],
+  decidedIds: readonly string[],
+): string | null {
+  const open = order.filter((x) => isOpenRow(s, x.id)).map((x) => x.id);
+  const fromDecided = fromId != null && decidedIds.includes(fromId);
+  const seq = s.hasMore && !fromDecided ? open : [...open, ...decidedIds];
+  if (seq.length === 0) return null;
+  if (to === 'first') return seq[0]!;
+  if (to === 'last') return seq[seq.length - 1]!;
+  const at = fromId != null ? seq.indexOf(fromId) : -1;
+  // A row drawn in place but not walked: the open rows before it; the next row after it is then seq[before]. With no
+  // row that way (it is the last, or the first), nothing: as J and K there, never a step the other way.
+  const drawnAt = at < 0 && fromId != null ? order.findIndex((x) => x.id === fromId) : -1;
+  const before = drawnAt >= 0 ? order.slice(0, drawnAt).filter((x) => isOpenRow(s, x.id)).length : -1;
+  if (before >= 0 && (to === 'pageDown' ? before >= seq.length : before === 0)) return null;
+  const base = at >= 0 ? at : before >= 0 ? (to === 'pageDown' ? before - 1 : before) : to === 'pageDown' ? -1 : seq.length;
+  return seq[Math.max(0, Math.min(seq.length - 1, base + (to === 'pageDown' ? PAGE_STEP : -PAGE_STEP)))] ?? null;
+}
+
 /**
  * "N מתוך M" over every group (SPEC §5.1: "the place counted over every group"): the open rows in the desk's order, then
- * "הוחלט היום". M is the server's open count over every routing (at least the loaded open rows) plus the decided
- * group's count; a decided gap's place comes after every open gap, those not loaded yet included. Null for a row that is
- * neither open nor in the group (decided here or elsewhere and drawn in place: the evidence says "הוחלט" then).
+ * "הוחלט היום". M is the server's open count over every routing (at least the loaded open rows) plus today's decisions,
+ * each gap once (`placeCount`: a gap decided here leaves the open count at once and joins the server's decided count when
+ * it is read again, its row in place for the undo meanwhile), so M holds through a decision and its undo window. A
+ * decided gap's place comes after every open gap, those not loaded yet included. Null for a row that is neither open
+ * nor in the group (decided here or elsewhere and drawn in place: the evidence says "הוחלט" then).
  */
 export function placeOf(
   s: DeskState,
   id: string | null,
   order: readonly QueueItem[],
-  decided: Pick<DecidedGroup, 'count' | 'rows'> | null,
+  decided: Pick<DecidedGroup, 'placeCount' | 'rows'> | null,
 ): { index: number; total: number } | null {
   if (id == null) return null;
   const open = order.filter((x) => isOpenRow(s, x.id));
   const openTotal = Math.max(serverOpenTotal(s.summary), open.length);
   const decidedRows = decided?.rows ?? [];
-  const total = openTotal + Math.max(decided?.count ?? 0, decidedRows.length);
+  const total = openTotal + Math.max(decided?.placeCount ?? 0, decidedRows.length);
   const i = open.findIndex((x) => x.id === id);
   if (i >= 0) return { index: i + 1, total };
   const j = decidedRows.findIndex((x) => x.id === id);

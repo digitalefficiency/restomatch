@@ -95,11 +95,11 @@ function keydown(
   code: string,
   target: FakeEl,
   region: FakeEl,
-  o: { shiftKey?: boolean; ctrlKey?: boolean; repeat?: boolean; isComposing?: boolean; defaultPrevented?: boolean } = {},
+  o: { key?: string; shiftKey?: boolean; ctrlKey?: boolean; repeat?: boolean; isComposing?: boolean; defaultPrevented?: boolean } = {},
 ): KeyEvent {
   return {
     code,
-    key: '',
+    key: o.key ?? '',
     shiftKey: o.shiftKey ?? false,
     ctrlKey: o.ctrlKey ?? false,
     metaKey: false,
@@ -526,5 +526,56 @@ describe('INV-04 slice 10 · Home / End / PageUp / PageDown in the rows', () => 
     expect(jump).toHaveBeenCalledTimes(2);
     evidenceKeyDown(keydown('Home', dom.heading, dom.evidence), c, DESK);
     expect(jump).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('INV-04 · a numpad key with Num Lock off is the key it is now: it moves, it never decides', () => {
+  it('in the rows: 1 as End and 3 as PageDown jump, 2 as ↓ steps, 0 / 5 / the decimal do nothing; with Num Lock on 1 claims', () => {
+    const dom = deskDom();
+    const jump = vi.fn();
+    const c = controller({ jump });
+    const end = keydown('Numpad1', dom.A.cell, dom.rows, { key: 'End' });
+    rowsKeyDown(end, c, DESK);
+    expect(jump).toHaveBeenCalledWith('last', 'A');
+    expect(end.preventDefault).toHaveBeenCalled();
+    rowsKeyDown(keydown('Numpad3', dom.A.cell, dom.rows, { key: 'PageDown' }), c, DESK);
+    expect(jump).toHaveBeenLastCalledWith('pageDown', 'A');
+    rowsKeyDown(keydown('Numpad7', dom.B.cell, dom.rows, { key: 'Home' }), c, DESK);
+    expect(jump).toHaveBeenLastCalledWith('first', 'B');
+    rowsKeyDown(keydown('Numpad2', dom.A.cell, dom.rows, { key: 'ArrowDown' }), c, DESK);
+    expect(c.move).toHaveBeenCalledWith(1, 'key', 'key', undefined);
+    for (const [code, key] of [
+      ['Numpad0', 'Insert'],
+      ['Numpad5', 'Clear'],
+      ['NumpadDecimal', 'Delete'],
+    ] as const) {
+      const e = keydown(code, dom.A.cell, dom.rows, { key });
+      rowsKeyDown(e, c, DESK);
+      expect(e.preventDefault).not.toHaveBeenCalled();
+    }
+    expect(c.claim).not.toHaveBeenCalled();
+    expect(c.openReasons).not.toHaveBeenCalled();
+    expect(c.requestEscalate).not.toHaveBeenCalled();
+    // Num Lock on: the numpad's 1 is the digit, the claim on the current row (DS3-04, unchanged).
+    rowsKeyDown(keydown('Numpad1', dom.A.cell, dom.rows, { key: '1' }), c, DESK);
+    expect(c.claim).toHaveBeenCalledTimes(1);
+  });
+
+  it('in the evidence: End, PageDown, Home and PageUp from the numpad stay the scroll keys; nothing decides', () => {
+    const dom = deskDom();
+    const c = controller();
+    for (const [code, key] of [
+      ['Numpad1', 'End'],
+      ['Numpad3', 'PageDown'],
+      ['Numpad7', 'Home'],
+      ['Numpad9', 'PageUp'],
+    ] as const) {
+      const e = keydown(code, dom.primary, dom.evidence, { key });
+      evidenceKeyDown(e, c, NARROW);
+      expect(e.preventDefault).not.toHaveBeenCalled();
+    }
+    expect(c.claim).not.toHaveBeenCalled();
+    expect(c.openReasons).not.toHaveBeenCalled();
+    expect(c.requestEscalate).not.toHaveBeenCalled();
   });
 });

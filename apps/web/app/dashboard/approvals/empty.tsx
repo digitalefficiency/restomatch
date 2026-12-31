@@ -44,7 +44,8 @@ function AllHandled({ title, description }: { title: React.ReactNode; descriptio
  * The title is the filter's own (`filteredTitle`: "כל הפערים בחשבונית טופלו" for one invoice, "אין פער פתוח בסינון
  * הזה" for the view filters), the description is the filter's note ("מוצג לפי הסינון"), and `clearAction` is the way
  * out ("ניקוי הסינון"): with it the state is "hidden by a filter" (`no-results`, grey); without one (the one-invoice
- * landing, whose header links back to the queue) it stays the calm inbox zero.
+ * landing, whose header links back to the queue) it is the same grey mark as "הכול מטופל", never DS3's green (SPEC §2:
+ * green is only for money that came back, and none of these screens draws it).
  *
  * Not `data-record`: it is the page's own words.
  */
@@ -92,7 +93,7 @@ export function DeskEmpty({
           action={clearAction}
         />
       ) : filtered ? (
-        <EmptyState kind="inbox-zero" variant="inline" align="center" title={heading} description={filteredNote} />
+        <AllHandled title={heading} description={filteredNote} />
       ) : (
         <AllHandled title={heading} description={allHandled ? t('empty.clearDescription') : undefined} />
       )}

@@ -4,7 +4,7 @@ export { deskKeyOf, isTypingTarget, moveIndex } from './keys';
 export type { DeskKey } from './keys';
 export { useMediaQuery } from './useMediaQuery';
 // DS3-04 · the approvals desk's primitives
-export { deskActionOf, deskJumpOf } from './keys';
+export { deskActionOf, deskJumpOf, numLockOff } from './keys';
 export type { DeskAction, DeskActionOptions, DeskJump } from './keys';
 export { UndoToast } from './UndoToast';
 export type { UndoToastProps } from './UndoToast';

@@ -17,6 +17,7 @@ import {
   itemName,
   hintText,
   keysAllowed,
+  keysAskingSrText,
   keysSrText,
   mayDecideCount,
   qtyText,
@@ -251,13 +252,13 @@ describe('INV-04 slice 10 · hintText: what is left for the viewer after this ga
     mine: false,
     canAct,
   });
-  const own = { waitingOn: 'owner' as const, canAct: true };
+  const own = { routing: 'owner' as const, canAct: true };
 
   it('the server\'s count over the routings the viewer may decide, less this gap: never the loaded rows', () => {
     const owner = { byRouting: [routing('owner', 3, true), routing('manager', 2, true)] };
     expect(plain(hintText(he, owner, own, 'owner'))).toBe('אחריו נשארים עוד 4 פערים');
     const manager = { byRouting: [routing('manager', 2, true), routing('owner', 3, false)] };
-    expect(plain(hintText(he, manager, { waitingOn: 'manager', canAct: true }, 'manager'))).toBe('אחריו נשאר עוד פער אחד');
+    expect(plain(hintText(he, manager, { routing: 'manager', canAct: true }, 'manager'))).toBe('אחריו נשאר עוד פער אחד');
     expect(mayDecideCount(manager)).toBe(2);
   });
 
@@ -265,10 +266,17 @@ describe('INV-04 slice 10 · hintText: what is left for the viewer after this ga
     const last = { byRouting: [routing('owner', 1, true), routing('bookkeeper', 4, false)] };
     expect(plain(hintText(he, last, own, 'owner'))).toBe('הפער האחרון שמחכה לכם');
     const ownersLast = { byRouting: [routing('manager', 1, true)] };
-    expect(plain(hintText(he, ownersLast, { waitingOn: 'manager', canAct: true }, 'owner'))).toBe('הפער האחרון שנשאר פתוח');
+    expect(plain(hintText(he, ownersLast, { routing: 'manager', canAct: true }, 'owner'))).toBe('הפער האחרון שנשאר פתוח');
     expect(plain(hintText(he, last, own, 'owner'))).not.toContain('זה הפער האחרון');
     expect(hintText(en, { byRouting: [routing('owner', 3, true)] }, own, 'owner')).toBe('After it, 2 more gaps are left');
     expect(hintText(en, last, own, 'owner')).toBe('The last gap waiting for you');
+  });
+
+  it('"waiting for you" follows the group the desk draws the gap in: an unrouted gap is the manager\'s own', () => {
+    // No routed role: `waitingOn` 'unrouted', `routing` 'manager' (INV-00's gapRoleOf) — the manager's own group.
+    const last = { byRouting: [routing('manager', 1, true)] };
+    expect(plain(hintText(he, last, { routing: 'manager', canAct: true }, 'manager'))).toBe('הפער האחרון שמחכה לכם');
+    expect(plain(hintText(he, last, { routing: 'manager', canAct: true }, 'owner'))).toBe('הפער האחרון שנשאר פתוח');
   });
 });
 
@@ -498,5 +506,8 @@ describe('INV-04 slice 10 · keysAllowed and keysSrText: only what the current r
       'מקשי J ו־K למעבר, 1 לעצירת התשלום על העותק, 2 לתשלום',
     );
     expect(keysSrText(en, 'en', { decide: 'link', escalate: false, undo: true })).toBe('J and K move, 1 links it to an order, Z undoes');
+    // The reasons question open: only Escape acts, in the legend's own words.
+    expect(keysAskingSrText(he)).toBe('Esc חזרה בלי להחליט');
+    expect(keysAskingSrText(en)).toBe(`Esc ${en('desk.legend.asking')}`);
   });
 });

@@ -885,21 +885,64 @@ test.describe('A10 · the keys of the list, and the legend by the current row', 
     await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AK);
     await expect(cell(fx.gap.AK)).toBeFocused();
     // The duplicate (bookkeeping's, the owner may decide): its own two keys; no 3 for the owner; no Z with no undo.
-    await expect(legend).toContainText(apHe.desk.legend.hold);
-    await expect(legend).toContainText(apHe.desk.legend.payDuplicate);
+    // Each label after its own key cap: "שלמו" alone is inside "אל תשלמו" too.
+    const after = (cap: string, label: string) => new RegExp(`${cap}\\s*${label}`);
+    await expect(legend).toContainText(after('1', apHe.desk.legend.hold));
+    await expect(legend).toContainText(after('2', apHe.desk.legend.payDuplicate));
     await expect(legend).not.toContainText(apHe.desk.legend.undo);
     await page.keyboard.press('Home');
     await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
-    await expect(legend).toContainText(apHe.desk.legend.claim);
-    await expect(legend).toContainText(apHe.desk.legend.pay);
+    await expect(legend).toContainText(after('1', apHe.desk.legend.claim));
+    await expect(legend).toContainText(after('2', apHe.desk.legend.pay));
     await page.keyboard.press('PageDown');
     await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AK);
     await page.keyboard.press('PageUp');
     await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+    // A numpad key with Num Lock off is the key it is now: 1 as End walks to A-K, 7 as Home back; neither decides.
+    const calls = recordTrpc(page);
+    await cell(fx.gap.AO).dispatchEvent('keydown', { code: 'Numpad1', key: 'End', bubbles: true });
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AK);
+    await cell(fx.gap.AK).dispatchEvent('keydown', { code: 'Numpad7', key: 'Home', bubbles: true });
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+    await page.waitForTimeout(400);
+    expect(decisions(calls)).toEqual([]);
+    // Home from another row's checkbox (focusing it picks nothing) while the first row is the current one: the focus
+    // goes to the current row.
+    await page.locator(`[data-testid="approval-row"][data-id="${fx.gap.AM}"] [data-row-check]`).focus();
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+    await page.keyboard.press('Home');
+    await expect(cell(fx.gap.AO)).toBeFocused();
+    await expect(ev(page)).toHaveAttribute('data-id', fx.gap.AO);
+    // The reasons question open: the rows' description says the legend's one key, then the row's keys again.
+    await page.keyboard.press('Digit2');
+    await expect(legend).toContainText(apHe.desk.legend.asking);
+    await expect(page.locator('#desk-keys-sr')).toHaveText(`Esc ${apHe.desk.legend.asking}`);
+    await page.keyboard.press('Escape');
+    await expect(legend).not.toContainText(apHe.desk.legend.asking);
     // The rows' description says the same keys.
     await expect(page.locator('#desk-keys-sr')).toHaveText(
       plainText(`${apHe.desk.sr.keys.move}, ${apHe.desk.sr.keys.claimPay}`),
     );
+  });
+
+  test('the keys help lists Home / End and PageUp / PageDown only where the rows are on screen: at 1440, not at 1100', async ({ page }) => {
+    for (const [width, rows] of [
+      [1440, true],
+      [1100, false],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&sel=${fx.gap.AO}`);
+      await page.getByTestId('approvals-keys-open').click();
+      const list = page.getByTestId('approvals-keys');
+      await expect(list).toBeVisible();
+      for (const line of [apHe.desk.keyJump, apHe.desk.keyPage]) {
+        if (rows) await expect(list, `${width}: ${line}`).toContainText(line);
+        else await expect(list, `${width}: ${line}`).not.toContainText(line);
+      }
+      await expect(list).toContainText(apHe.desk.keyApprove);
+      await page.keyboard.press('Escape');
+      await expect(list).toBeHidden();
+    }
   });
 
   test('manager: 3 "לבעלים" on its own gap; on the owner\'s gap only J K', async ({ browser }) => {
