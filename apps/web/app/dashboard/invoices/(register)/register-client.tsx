@@ -339,6 +339,15 @@ export function RegisterClient({
     e.preventDefault();
     closeSummary();
   };
+  // A page just loaded with a summary (`sel`) has the focus nowhere: its keys do not come through the root.
+  useEffect(() => {
+    if (!open || narrow) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target === document.body && !e.defaultPrevented && !e.isComposing && rowActionOf(e, false) === 'close') closeSummary();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  });
 
   // The control that had the focus may go away with the change it made (a month's link, a list's button, "נסו שוב").
   // The focus then goes on to the same control where it is drawn now (`data-fk`), the summary, the row or the title.

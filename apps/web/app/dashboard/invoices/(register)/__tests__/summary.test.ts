@@ -466,7 +466,9 @@ describe('in a sheet', () => {
 });
 
 it.each(FORMS)('the second press of a double click on a row, which comes down on the summary, presses nothing: the %s', (form) => {
-  const [name, value] = form === 'pane' ? ['aria-label', 'תקציר החשבונית'] : ['data-testid', 'invoice-summary'];
+  // Of a sheet also the dimmed ground around it, which would close it again: the guard stands around the whole dialog.
+  const [name, value] = form === 'pane' ? ['aria-label', 'תקציר החשבונית'] : ['className', 'contents'];
+  if (form === 'sheet') expect(tagged(only(draw({ row: makeOpenRow() }, form), 'class', value), 'dialog')).toHaveLength(1);
   const before = propsOf(part(form, { row: makeOpenRow() }), name, value).onClickCapture as (press: unknown) => void;
   const stops = (detail: number) => {
     const press = { detail, preventDefault: vi.fn(), stopPropagation: vi.fn() };

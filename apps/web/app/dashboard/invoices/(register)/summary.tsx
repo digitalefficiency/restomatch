@@ -243,7 +243,7 @@ function OpenInvoice({ href, read }: { href: string; read: boolean }) {
   );
 }
 
-/** The second press of a double click on a row comes down in the summary that the first one opened: it presses nothing there. */
+/** The second press of a double click on a row comes down on the summary that the first one opened: it presses nothing there. */
 function notTwice(e: React.MouseEvent) {
   if (e.detail < 2) return;
   e.preventDefault();
@@ -297,30 +297,33 @@ export function SummarySheet({ summary, onClose }: { summary: SummaryProps | nul
     heading.focus({ preventScroll: true });
   }, [id]);
   return (
-    <Sheet
-      open={summary != null}
-      onClose={onClose}
-      detent="auto"
-      // The tapped row stays in sight above it. (Large text enlarges what it measures too.) And it keeps the height of its
-      // text when the handle is tapped: if it grew, the same tap would press what comes to stand under the finger.
-      className="!h-auto !max-h-[min(calc(72dvh/var(--text-zoom,1)),calc(100dvh/var(--text-zoom,1)-233px))]"
-      title={
-        summary ? (
-          <span ref={title} className="break-words">
-            <span className="sr-only">{t('list.summary.aria.title')}: </span>
-            <InvoiceName row={summary.row} ctx={summary.ctx} />
-          </span>
-        ) : null
-      }
-    >
-      {summary ? (
-        <div key={id} data-testid="invoice-summary" onClickCapture={notTwice} className="break-words pb-[env(safe-area-inset-bottom)]">
-          <SummaryBody {...summary} focusTitle={focusTitle} />
-          <p className="pt-5">
-            <OpenInvoice href={summary.invoiceHref} read={summary.read} />
-          </p>
-        </div>
-      ) : null}
-    </Sheet>
+    // Around the sheet and not in it: the second tap mostly comes down on the dimmed ground, which closes the sheet.
+    <div onClickCapture={notTwice} className="contents">
+      <Sheet
+        open={summary != null}
+        onClose={onClose}
+        detent="auto"
+        // The tapped row stays in sight above it. (Large text enlarges what it measures too.) And it keeps the height of its
+        // text when the handle is tapped: if it grew, the same tap would press what comes to stand under the finger.
+        className="!h-auto !max-h-[min(calc(72dvh/var(--text-zoom,1)),calc(100dvh/var(--text-zoom,1)-233px))]"
+        title={
+          summary ? (
+            <span ref={title} className="break-words">
+              <span className="sr-only">{t('list.summary.aria.title')}: </span>
+              <InvoiceName row={summary.row} ctx={summary.ctx} />
+            </span>
+          ) : null
+        }
+      >
+        {summary ? (
+          <div key={id} data-testid="invoice-summary" className="break-words pb-[env(safe-area-inset-bottom)]">
+            <SummaryBody {...summary} focusTitle={focusTitle} />
+            <p className="pt-5">
+              <OpenInvoice href={summary.invoiceHref} read={summary.read} />
+            </p>
+          </div>
+        ) : null}
+      </Sheet>
+    </div>
   );
 }

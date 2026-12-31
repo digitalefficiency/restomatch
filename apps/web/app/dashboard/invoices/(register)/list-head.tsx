@@ -117,7 +117,7 @@ export function ListHead({ monthOffset, monthLabel, fellBack, pending, onMonth, 
             value={search.value}
             onChange={(e) => search.onChange(e.target.value)}
             onKeyDown={(e) => {
-              // The first Escape empties the field. It must not go on and close the open summary.
+              // The first Escape empties the field and stays in it. Going on, it would take the focus to the open summary's row.
               if (e.key !== 'Escape' || search.value === '') return;
               e.preventDefault();
               e.stopPropagation();
