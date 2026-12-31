@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { classesOf, ils, inside, made, markupOf, nothing, only, parse, tagged, tidy, withAttr, type El } from './markup';
+import { classesOf, ils, inside, lostSpaces, made, markupOf, nothing, only, parse, tagged, tidy, withAttr, type El } from './markup';
 import { pageWindow } from '@/lib/components/table/paging';
 import type { Locale } from '@/lib/i18n/config';
 import type { GapReason } from '@/lib/invoices/types';
@@ -842,6 +842,13 @@ describe('nothing is ever printed that is not there', () => {
     expect(html).not.toMatch(never);
     const table = parse(html);
     for (const form of ['phone', DESK] as const) expect(heard(table, form)).not.toMatch(NEVER_PRINTED);
+  });
+
+  it.each(['he', 'en'] as const)('and no space is lost between two texts (%s)', (locale) => {
+    const ctx = context({ locale, unread: EVERY_CTX.unread });
+    const drawn = [{}, { openId: 'mine' }, { figuresOnly: true }].map((over) => tableProps({ rows: EVERY_KIND, ctx, ...over }));
+    expect(drawn.flatMap((props) => lostSpaces(createElement(ListTable, props), locale))).toEqual([]);
+    expect(lostSpaces(createElement(Pager, { page: pageWindow(120, 2, PAGE_SIZE), total: 120, onPage: nothing }), locale)).toEqual([]);
   });
 
   it('and on the English screen no Hebrew word but the name of a supplier', () => {

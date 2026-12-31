@@ -1,5 +1,5 @@
 import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { I18nProvider } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/config';
 import { stripIsolates } from '@/lib/i18n/translate';
@@ -15,8 +15,16 @@ import { formatIls } from '@/lib/money';
 
 export const nothing = () => undefined;
 
-export const markupOf = (part: ReactElement, locale: Locale = 'he') =>
-  renderToStaticMarkup(createElement(I18nProvider, { locale } as Parameters<typeof I18nProvider>[0], part));
+const speaking = (part: ReactElement, locale: Locale) =>
+  createElement(I18nProvider, { locale } as Parameters<typeof I18nProvider>[0], part);
+export const markupOf = (part: ReactElement, locale: Locale = 'he') => renderToStaticMarkup(speaking(part, locale));
+
+/**
+ * Where a text that is only a space stands beside another text. React puts a comment between the two in the page's HTML,
+ * and Chromium then leaves the space out of a name it reads ("Paid23"): it belongs inside one of them.
+ */
+export const lostSpaces = (part: ReactElement, locale: Locale = 'he') =>
+  renderToString(speaking(part, locale)).match(/.{0,60}(?:-->\s+<|>\s+<!--).{0,60}/g) ?? [];
 
 /* ── The elements of a markup ─────────────────────────────────────────────────────────────────── */
 
@@ -58,6 +66,9 @@ export function one<Found>(found: readonly Found[], what = 'in place of one'): F
   return it;
 }
 export const only = (el: El, name: string, value: string) => one(withAttr(el, name, value), `with ${name}="${value}"`);
+
+/** All of its text as it stands: nothing is added between two parts. */
+export const textIn = (el: El): string => el.children.map((child) => (typeof child === 'string' ? child : textIn(child))).join('');
 
 /* ── Its pieces, as text ──────────────────────────────────────────────────────────────────────── */
 

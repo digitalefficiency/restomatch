@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { markupOf, nothing, piece, pieces, propsOf, wordsIn } from './markup';
+import { lostSpaces, markupOf, nothing, piece, pieces, propsOf, wordsIn } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import { columnsShown, registerColumns } from '../columns';
 import { NO_SUPPLIER, type SupplierOption } from '../filter';
@@ -95,6 +95,10 @@ describe('the bar under the cards', () => {
     expect(pieces(html, COUNT)).toHaveLength(2);
     expect(pieces(html, LINES)).toHaveLength(1);
     expect(pieces(html, SUPPLIER)).toHaveLength(1);
+  });
+
+  it.each(['he', 'en'] as const)('loses no space between two texts (%s)', (locale) => {
+    expect(lostSpaces(createElement(ListBar, barProps({ view: 'noAllocation' })), locale)).toEqual([]);
   });
 
   it('speaks English, and leaves a supplier’s name as it is', () => {

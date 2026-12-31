@@ -1,26 +1,13 @@
-import React, { createElement, createRef, isValidElement, type ReactElement, type ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { createElement, createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { classesOf, ils, inside, lostSpaces, markupOf, nothing, one, only, parse, propsOf, tagged, textIn, withAttr, type El } from './markup';
 import type { Locale } from '@/lib/i18n/config';
-import { formatIls } from '@/lib/money';
-import type { ListHeadProps, ListLeadProps } from '../list-head';
-
-// The JSX compiles to React.createElement (classic runtime in vitest): set React first, then import what draws.
-(globalThis as unknown as { React?: typeof React }).React = React;
-const { ListHead, ListLead } = await import('../list-head');
-const { I18nProvider } = await import('@/lib/i18n/client');
+import { ListHead, ListLead, type ListHeadProps, type ListLeadProps } from '../list-head';
 
 /**
  * INV-02 · the head of the invoices list as it is drawn (SPEC §3.2, §3.3): the month with its two
  * arrows and what they do at both ends of the range, the search, and the sentence with its button.
  */
-
-/* ── Drawing, and reading the markup (there is no DOM here) ───────────────────────────────────── */
-
-const nothing = () => undefined;
-
-const markupOf = (part: ReactElement, locale: Locale = 'he') =>
-  renderToStaticMarkup(createElement(I18nProvider, { locale } as Parameters<typeof I18nProvider>[0], part));
 
 const headProps = (over: Partial<ListHeadProps> = {}): ListHeadProps => ({
   monthOffset: -2,
@@ -31,45 +18,13 @@ const headProps = (over: Partial<ListHeadProps> = {}): ListHeadProps => ({
   search: { value: '', onChange: nothing, ref: createRef() },
   ...over,
 });
-const head = (over: Partial<ListHeadProps> = {}, locale?: Locale) => markupOf(createElement(ListHead, headProps(over)), locale);
-const lead = (props: ListLeadProps, locale?: Locale) => markupOf(createElement(ListLead, props), locale);
+const theHead = (over: Partial<ListHeadProps> = {}) => createElement(ListHead, headProps(over));
+const head = (over: Partial<ListHeadProps> = {}, locale?: Locale) => parse(markupOf(theHead(over), locale));
+const lead = (props: ListLeadProps, locale?: Locale) => parse(markupOf(createElement(ListLead, props), locale));
 
-/** The opening tag of the one element with this hook; none, or two, fails the test. */
-function tagOf(html: string, testId: string): string {
-  const [tag, ...more] = [...html.matchAll(/<\w[^<>]*>/g)].map(([t]) => t).filter((t) => t.includes(`data-testid="${testId}"`));
-  if (!tag || more.length > 0) throw new Error(`${tag ? 1 + more.length : 'no'} elements with data-testid="${testId}"`);
-  return tag;
-}
-const attr = (tag: string, name: string) => new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
-const textOf = (html: string) => html.replace(/<[^<>]*>/g, '');
-
-interface Made {
-  onClick?: (e: unknown) => void;
-  onChange?: (e: unknown) => void;
-  onKeyDown?: (e: unknown) => void;
-  children?: ReactNode;
-  [name: string]: unknown;
-}
-
-/** The props of the element with this hook: a static markup has no handlers. Walked inside a render, where hooks work. */
-function made(part: ReactElement, testId: string): Made {
-  const found: Made[] = [];
-  const walk = (node: ReactNode): void => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!isValidElement<Made>(node)) return;
-    const { type, props } = node;
-    if (typeof type === 'function') return walk((type as (props: Made) => ReactNode)(props));
-    if (props['data-testid'] === testId) found.push(props);
-    walk(props.children);
-  };
-  function Walk() {
-    walk(part);
-    return null;
-  }
-  markupOf(createElement(Walk));
-  if (!found[0]) throw new Error(`no element with data-testid="${testId}"`);
-  return found[0];
-}
+const hooked = (el: El, testId: string) => only(el, 'data-testid', testId);
+/** The hooks of these elements in the order in which they stand. */
+const order = (el: El, testIds: readonly string[]) => withAttr(el, 'data-testid').map((e) => e.attrs['data-testid']).filter((id) => id && testIds.includes(id));
 
 const click = (over: Record<string, unknown> = {}) => ({
   button: 0,
@@ -81,74 +36,75 @@ const click = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+it.each(['he', 'en'] as const)('no space is lost between two texts (%s)', (locale) => {
+  expect(lostSpaces(theHead({ fellBack: true, monthOffset: -1 }), locale)).toEqual([]);
+});
+
 /* ── The month ────────────────────────────────────────────────────────────────────────────────── */
 
 const PREV = 'register-prev-month';
 const NEXT = 'register-next-month';
+const MONTH = 'register-month';
+const BACK = 'register-prev-month-shown';
+const SEARCH = 'register-search';
 
 describe('the month and its arrows', () => {
   it('has the page name as its only title, open to a focus from code', () => {
-    const html = head();
-    expect(html.match(/<h1/g)).toHaveLength(1);
-    expect(html).toMatch(/<h1 tabindex="-1"[^>]*>חשבוניות<\/h1>/);
+    const title = one(inside(head()).filter((e) => /^h\d$/.test(e.tag)));
+    expect([title.tag, textIn(title), title.attrs.tabindex]).toEqual(['h1', 'חשבוניות', '-1']);
   });
 
   it('leads one month back and one month on', () => {
-    const html = head({ monthOffset: -2 });
-    expect(attr(tagOf(html, PREV), 'href')).toBe('/dashboard/invoices?month=-3');
-    expect(attr(tagOf(html, NEXT), 'href')).toBe('/dashboard/invoices?month=-1');
-    expect(html).not.toContain('aria-disabled');
+    const drawn = head({ monthOffset: -2 });
+    expect([PREV, NEXT].map((id) => hooked(drawn, id).attrs.href)).toEqual(['/dashboard/invoices?month=-3', '/dashboard/invoices?month=-1']);
+    expect(withAttr(drawn, 'aria-disabled')).toEqual([]);
   });
 
   it.each([
     { end: 'this month', monthOffset: 0, still: NEXT, leads: PREV, to: -1 },
     { end: 'the oldest month', monthOffset: -24, still: PREV, leads: NEXT, to: -23 },
   ])('keeps both arrows at $end: one leads nowhere and is still a link', ({ monthOffset, still, leads, to }) => {
-    const html = head({ monthOffset });
-    const end = tagOf(html, still);
-    expect(end).toMatch(/^<a /);
-    expect(attr(end, 'aria-disabled')).toBe('true');
-    expect(attr(end, 'href')).toBe(`/dashboard/invoices?month=${monthOffset}`);
-    expect(attr(end, 'class')).not.toContain('hover:');
-    expect(attr(tagOf(html, leads), 'aria-disabled')).toBeNull();
-    expect(attr(tagOf(html, leads), 'href')).toBe(`/dashboard/invoices?month=${to}`);
+    const drawn = head({ monthOffset });
+    const end = hooked(drawn, still);
+    expect([end.tag, end.attrs['aria-disabled'], end.attrs.href]).toEqual(['a', 'true', `/dashboard/invoices?month=${monthOffset}`]);
+    expect(end.attrs.class).not.toContain('hover:');
+    const other = hooked(drawn, leads);
+    expect([other.attrs['aria-disabled'], other.attrs.href]).toEqual([undefined, `/dashboard/invoices?month=${to}`]);
   });
 
   it('reads previous month, name, next month', () => {
-    const html = head();
-    const at = [PREV, 'register-month', NEXT].map((id) => html.indexOf(tagOf(html, id)));
-    expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(html).toMatch(/data-testid="register-month"[^>]*>אוקטובר 2026</);
+    const drawn = head();
+    expect(order(drawn, [NEXT, MONTH, PREV])).toEqual([PREV, MONTH, NEXT]);
+    expect(textIn(hooked(drawn, MONTH))).toBe('אוקטובר 2026');
   });
 
   it.each<[Locale, string, string]>([
     ['he', 'החודש הקודם', 'החודש הבא'],
     ['en', 'Previous month', 'Next month'],
   ])('names the arrows in words (%s)', (locale, prev, next) => {
-    const html = head({}, locale);
-    expect(attr(tagOf(html, PREV), 'aria-label')).toBe(prev);
-    expect(attr(tagOf(html, NEXT), 'aria-label')).toBe(next);
+    const drawn = head({}, locale);
+    expect([PREV, NEXT].map((id) => hooked(drawn, id).attrs['aria-label'])).toEqual([prev, next]);
   });
 
   it('gives each arrow the name by which the focus finds it again, and the room of a finger', () => {
-    const html = head();
-    expect(attr(tagOf(html, PREV), 'data-fk')).toBe('month-prev');
-    expect(attr(tagOf(html, NEXT), 'data-fk')).toBe('month-next');
-    for (const id of [PREV, NEXT]) {
-      expect(attr(tagOf(html, id), 'class')).toMatch(/max-lg:min-h-11 max-lg:min-w-11 .*pointer:coarse\)\]:min-h-11 .*pointer:coarse\)\]:min-w-11/);
+    const arrows = [PREV, NEXT].map((id) => hooked(head(), id));
+    expect(arrows.map((arrow) => arrow.attrs['data-fk'])).toEqual(['month-prev', 'month-next']);
+    for (const arrow of arrows) {
+      expect(classesOf(arrow)).toEqual(expect.arrayContaining(['max-lg:min-h-11', 'max-lg:min-w-11']));
+      expect(arrow.attrs.class).toMatch(/pointer:coarse\)\]:min-h-11 .*pointer:coarse\)\]:min-w-11/);
     }
   });
 
   it('is busy only while another month is on its way', () => {
-    expect(head({ pending: true })).toContain('aria-busy="true"');
-    expect(head()).not.toContain('aria-busy');
+    expect(withAttr(head({ pending: true }), 'aria-busy', 'true')).toHaveLength(1);
+    expect(withAttr(head(), 'aria-busy')).toEqual([]);
   });
 });
 
 describe('a press on an arrow', () => {
   const press = (testId: string, monthOffset: number, e: ReturnType<typeof click>) => {
     const onMonth = vi.fn();
-    made(createElement(ListHead, headProps({ monthOffset, onMonth })), testId).onClick?.(e);
+    propsOf(theHead({ monthOffset, onMonth }), 'data-testid', testId).onClick?.(e);
     return onMonth;
   };
 
@@ -176,25 +132,20 @@ describe('a press on an arrow', () => {
 });
 
 describe('the way back to this month', () => {
-  const BACK = 'register-prev-month-shown';
-
   it('is offered right after the month when the page fell back to the previous one', () => {
-    const html = head({ monthOffset: -1, fellBack: true });
-    const back = tagOf(html, BACK);
-    expect(attr(back, 'href')).toBe('/dashboard/invoices?month=0');
-    expect(attr(back, 'data-fk')).toBe('month-now');
-    expect(html).toMatch(/data-testid="register-prev-month-shown"[^>]*>לחודש הנוכחי</);
-    expect(html.indexOf(back)).toBeGreaterThan(html.indexOf(tagOf(html, NEXT)));
-    expect(html.indexOf(back)).toBeLessThan(html.indexOf(tagOf(html, 'register-search')));
+    const drawn = head({ monthOffset: -1, fellBack: true });
+    const back = hooked(drawn, BACK);
+    expect([textIn(back), back.attrs.href, back.attrs['data-fk']]).toEqual(['לחודש הנוכחי', '/dashboard/invoices?month=0', 'month-now']);
+    expect(order(drawn, [SEARCH, BACK, NEXT])).toEqual([NEXT, BACK, SEARCH]);
   });
 
   it('is not offered on a month that was asked for', () => {
-    expect(head({ monthOffset: -1 })).not.toContain(BACK);
+    expect(withAttr(head({ monthOffset: -1 }), 'data-testid', BACK)).toEqual([]);
   });
 
   it('goes there like an arrow, and leaves a press with Ctrl to the browser', () => {
     const onMonth = vi.fn();
-    const back = made(createElement(ListHead, headProps({ monthOffset: -1, fellBack: true, onMonth })), BACK);
+    const back = propsOf(theHead({ monthOffset: -1, fellBack: true, onMonth }), 'data-testid', BACK);
     back.onClick?.(click({ ctrlKey: true }));
     expect(onMonth).not.toHaveBeenCalled();
     back.onClick?.(click());
@@ -205,32 +156,33 @@ describe('the way back to this month', () => {
 /* ── The search ───────────────────────────────────────────────────────────────────────────────── */
 
 describe('the search', () => {
-  const SEARCH = 'register-search';
-
   it('is not drawn when the month could not be read', () => {
-    expect(head({ search: null })).not.toContain('<input');
+    expect(tagged(head({ search: null }), 'input')).toEqual([]);
   });
 
   it('is a search field with a name, a hint and what was typed', () => {
-    const field = tagOf(head({ search: { value: 'T-1001', onChange: nothing, ref: createRef() } }), SEARCH);
-    expect(field).toMatch(/^<input /);
-    expect(attr(field, 'type')).toBe('search');
-    expect(attr(field, 'value')).toBe('T-1001');
-    expect(attr(field, 'placeholder')).toBe('ספק או מספר חשבונית');
-    expect(attr(field, 'aria-label')).toBe('חיפוש ספק או מספר חשבונית');
+    const field = hooked(head({ search: { value: 'T-1001', onChange: nothing, ref: createRef() } }), SEARCH);
+    expect(field.tag).toBe('input');
+    expect(field.attrs).toMatchObject({
+      type: 'search',
+      value: 'T-1001',
+      placeholder: 'ספק או מספר חשבונית',
+      'aria-label': 'חיפוש ספק או מספר חשבונית',
+    });
   });
 
+  const field = (value: string, onChange: (value: string) => void) =>
+    propsOf(theHead({ search: { value, onChange, ref: createRef() } }), 'data-testid', SEARCH);
   const type = (value: string, key: string) => {
     const onChange = vi.fn();
     const e = { key, preventDefault: vi.fn(), stopPropagation: vi.fn() };
-    made(createElement(ListHead, headProps({ search: { value, onChange, ref: createRef() } })), SEARCH).onKeyDown?.(e);
+    field(value, onChange).onKeyDown?.(e);
     return { onChange, e };
   };
 
   it('hands over what is typed', () => {
     const onChange = vi.fn();
-    const field = made(createElement(ListHead, headProps({ search: { value: '', onChange, ref: createRef() } })), SEARCH);
-    field.onChange?.({ target: { value: 'ספק א' } });
+    field('', onChange).onChange?.({ target: { value: 'ספק א' } });
     expect(onChange.mock.calls).toEqual([['ספק א']]);
   });
 
@@ -255,32 +207,33 @@ describe('the search', () => {
 /* ── The sentence and its button ──────────────────────────────────────────────────────────────── */
 
 describe('the opening sentence', () => {
-  const text = `פער של ${formatIls(100, { maximumFractionDigits: 2, locale: 'he' })} לפני מע״מ מחכה לכם.`;
+  const text = `פער של ${ils(100)} לפני מע״מ מחכה לכם.`;
   const decide = { kind: 'decide', href: '/dashboard/approvals?invoice=a&sel=gap-1' } as const;
   const desk = { kind: 'desk', href: '/dashboard/approvals' } as const;
+  /** The words, the address and the ground of the one button. */
+  const button = (props: ListLeadProps) => {
+    const link = one(tagged(lead(props), 'a'));
+    return { words: textIn(link), href: link.attrs.href, filled: classesOf(link).includes('bg-primary-bold') };
+  };
 
   it('is printed as it came, with the direction marks of its amount', () => {
-    expect(textOf(lead({ text, action: null }))).toBe(text);
+    const marked = 'פער של \u200f100.00\u00a0\u200f₪ לפני מע״מ מחכה לכם.';
+    expect(textIn(lead({ text: marked, action: null }))).toBe(marked);
   });
 
   it('has the one filled button when there is a gap to decide', () => {
-    const html = lead({ text, action: decide });
-    expect(html).toMatch(/<a [^>]*href="\/dashboard\/approvals\?invoice=a&amp;sel=gap-1"[^>]*>להחלטה<\/a>/);
-    expect(html).toContain('bg-primary-bold');
+    expect(button({ text, action: decide })).toEqual({ words: 'להחלטה', href: decide.href, filled: true });
   });
 
   it('has a quiet button to the approvals desk when there is none', () => {
-    const html = lead({ text, action: desk });
-    expect(html).toMatch(/<a [^>]*href="\/dashboard\/approvals"[^>]*>למסך האישורים<\/a>/);
-    expect(html).not.toContain('bg-primary-bold');
+    expect(button({ text, action: desk })).toEqual({ words: 'למסך האישורים', href: desk.href, filled: false });
   });
 
   it('stands alone in a month with no open gap', () => {
-    expect(lead({ text: 'אין פערים פתוחים בחודש הזה.', action: null })).not.toContain('<a ');
+    expect(tagged(lead({ text: 'אין פערים פתוחים בחודש הזה.', action: null }), 'a')).toEqual([]);
   });
 
   it('is found by its hook, once, with the button inside', () => {
-    const html = lead({ text, action: decide });
-    expect(html.startsWith(tagOf(html, 'register-lead'))).toBe(true);
+    expect(tagged(hooked(lead({ text, action: decide }), 'register-lead'), 'a')).toHaveLength(1);
   });
 });

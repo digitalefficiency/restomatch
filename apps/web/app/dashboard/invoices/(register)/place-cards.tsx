@@ -51,7 +51,7 @@ export function PlaceCards({ cards, view, summaryOpen, onPick }: PlaceCardsProps
             data-record=""
             data-place={card.id}
             data-count={card.count}
-            data-total={card.totalAgorot ?? 0}
+            data-total={card.totalAgorot ?? undefined}
             data-dot={card.dot ?? undefined}
             onClick={() => onPick(card.id)}
             className={cn(
@@ -65,8 +65,9 @@ export function PlaceCards({ cards, view, summaryOpen, onPick }: PlaceCardsProps
               {card.dot ? <StatusDot tone={DOT[card.dot]} className="mt-[5px]" /> : null}
               {/* Balanced: a long name on a phone takes two lines, and its count does not stand alone on the second. */}
               <span className="min-w-0 text-balance">
-                {card.dotText ? <span className="sr-only">{card.dotText} </span> : null}
-                {card.name}{' '}
+                {/* Each text holds its own space: Chromium drops one that stands alone in the server's HTML, and would say "Paid23". */}
+                {card.dotText ? <span className="sr-only">{`${card.dotText} `}</span> : null}
+                {`${card.name} `}
                 <span className="num ms-0.5 font-normal text-fg-tertiary">{formatNumber(card.count, locale)}</span>
               </span>
             </span>

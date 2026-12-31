@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { control, markupOf, nothing, piece, pieces, wordsIn } from './markup';
+import { control, lostSpaces, markupOf, nothing, piece, pieces, wordsIn } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import { createTranslator } from '@/lib/i18n/translate';
 import { INBOX_HREF, unreadHref } from '../links';
@@ -95,6 +95,10 @@ describe.each(['lines', 'intake'] as const)('the head of ?view=%s', (which) => {
     press({ view: which, onView }, 'להשלמת שורות');
     press({ view: which, onView }, 'נכנסות');
     expect(onView.mock.calls).toEqual(which === 'lines' ? [[null], ['intake']] : [['lines'], [null]]);
+  });
+
+  it.each(['he', 'en'] as const)('loses no space between two texts (%s)', (locale) => {
+    expect(lostSpaces(createElement(ExtraView, viewProps({ view: which })), locale)).toEqual([]);
   });
 
   it('has no month’s sum: no ₪ stands here', () => {

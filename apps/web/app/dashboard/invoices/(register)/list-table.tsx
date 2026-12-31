@@ -166,7 +166,8 @@ function MoneyHead({ text, basis, open }: { text: string; basis: string; open: b
   if (at <= 0) return <>{text}</>;
   return (
     <>
-      {text.slice(0, at).trimEnd()} <span className={T.headBasis(open)}>{basis}</span>
+      {`${text.slice(0, at).trimEnd()} `}
+      <span className={T.headBasis(open)}>{basis}</span>
     </>
   );
 }
@@ -215,7 +216,7 @@ function CellContent({ id, row, ctx, open, foldNumber, figuresOnly }: CellConten
       return (
         <>
           <Money agorot={total} context="line" split />
-          <span className={T.phoneLabel}> {basisText('incl', locale)}</span>
+          <span className={T.phoneLabel}>{` ${basisText('incl', locale)}`}</span>
         </>
       );
     }
@@ -224,9 +225,9 @@ function CellContent({ id, row, ctx, open, foldNumber, figuresOnly }: CellConten
       if (!due) return null;
       return (
         <>
-          <span className="lg:hidden">{t('register.col.due')} </span>
+          <span className="lg:hidden">{`${t('register.col.due')} `}</span>
           <Ltr>{due.date}</Ltr>
-          {due.left ? <span className={T.dueLeft}> {due.left}</span> : null}
+          {due.left ? <span className={T.dueLeft}>{` ${due.left}`}</span> : null}
         </>
       );
     }
@@ -242,7 +243,7 @@ function CellContent({ id, row, ctx, open, foldNumber, figuresOnly }: CellConten
         <>
           {gapLines(gap, locale).map((line) => (
             <span key={line.basis} className="block">
-              <span className={cn(T.phoneLabel, calm)}>{line.label} </span>
+              <span className={cn(T.phoneLabel, calm)}>{`${line.label} `}</span>
               <span className={figuresOnly && !line.beside ? T.figuresOnly : undefined}>
                 <Money agorot={line.agorot} context="line" split />
               </span>
@@ -321,7 +322,7 @@ function Foot({ totals, columns, locale, open, dense, figuresOnly }: FootProps) 
             ) : (
               <>
                 <Money agorot={totals.totalAgorot} context="line" split />
-                <span className={T.phoneLabel}> {basisText('incl', locale)}</span>
+                <span className={T.phoneLabel}>{` ${basisText('incl', locale)}`}</span>
               </>
             )}
           </td>
@@ -331,11 +332,11 @@ function Foot({ totals, columns, locale, open, dense, figuresOnly }: FootProps) 
           <td key={id} role="cell" data-totals-cell={id} className={cn(base, T.footNum, T.footGap)}>
             {gapLines(totals.gap, locale).map((line) => (
               <span key={line.basis} className={line.beside ? T.footSmall : 'block'}>
-                <span className={T.phoneLabel}>{line.label} </span>
+                <span className={T.phoneLabel}>{`${line.label} `}</span>
                 <span className={figuresOnly && !line.beside ? T.figuresOnly : undefined}>
                   <Money agorot={line.agorot} context="line" split />
                 </span>
-                {line.beside ? <span className="max-lg:hidden"> {line.beside}</span> : null}
+                {line.beside ? <span className="max-lg:hidden">{` ${line.beside}`}</span> : null}
               </span>
             ))}
             {stillOpen && !beside ? <span className={cn(T.footOpen, 'max-lg:hidden')}>{stillOpen}</span> : null}
