@@ -340,9 +340,9 @@ test.describe('"היום" without a connection (item 20)', () => {
     await context.setOffline(true);
     await expect(chip).toBeVisible();
     await expect(day).toHaveCount(0); // today's list needs no date
-    // The line sits in the strip above the title: the title's letters (a 24 px font on a 32 px line) stay whole.
+    // The line sits in the strip between the bar and the title, and covers neither.
     const [line, title] = [(await chip.boundingBox())!, (await page.locator('main h1').boundingBox())!];
-    expect(line.y + line.height, 'the "no connection" line ends above the title').toBeLessThanOrEqual(title.y + 4);
+    expect(line.y + line.height, 'the "no connection" line ends above the title').toBeLessThanOrEqual(title.y + 0.5);
     await context.setOffline(false);
     await expect(chip).toHaveCount(0, { timeout: 30_000 });
 
