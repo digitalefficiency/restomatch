@@ -153,9 +153,13 @@ describe('close.checklist (DB)', () => {
   });
 
   it('rejects a month outside the register range instead of returning another month under its label', async () => {
-    const now = new Date();
+    // The month in Israel, as the register counts it: on a month's last evening it is the next one there two or three hours before it is in UTC.
+    const [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit' })
+      .format(new Date())
+      .split('-')
+      .map(Number) as [number, number];
     const ym = (back: number) => {
-      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 15));
+      const d = new Date(Date.UTC(year, month - 1 - back, 15));
       return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
     };
     await expect(callerFor(A).close.checklist({ month: ym(-2) })).rejects.toMatchObject({ code: 'BAD_REQUEST' }); // future
