@@ -269,6 +269,10 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - **Item 21:** the false "חסר" comes from `numberState` (`packages/api/src/routers/vat.ts:101`), which only asks
   whether a number is stored, not whether one is needed. That router, its test and `apps/web/lib/vat/**` are yours;
   the VAT calculation in `packages/api/src/vat/**` does not change.
+- The new invoice screen (#398, #411) writes "מספר הקצאה לא נדרש בסכום הזה." itself, right above this field:
+  `screen-model.ts:533`. Once both are in, the sentence stands there twice. The remedy is there: when the number is not
+  required and the field is mounted (`opts.fieldMounted`), no line of its own. Name it in your pull request under
+  overlaps. If the invoice area is on `main` before you open yours, make that change with your merge.
 - The allocation number field and the consolidated invoice are yours. Pull requests 373 and 374
   also change the consolidated panel: name the overlap.
 - **The last sweep of item 22.** The other sessions are finished when you open, and waking one costs three hours of
@@ -384,6 +388,13 @@ unit of proof for the owner is "nothing new fails", with both numbers.
   INV-04 (#399) and INV-05 (#401) change another part of `pilot-journey.spec.ts`: name the overlap.
 - The pull request asks for counsel's approval before anyone merges it.
 
+## To tell the lead of the invoice area when #398 is ready
+
+- The sentence "מספר הקצאה לא נדרש בסכום הזה." twice, once both are in (see UNSLOP-09, item 21).
+- Words that item 22 retired and that stand in files of that area: `approvals/he.ts` 484 to 488 (rule names with
+  "הפרש" and "מנהל"; on the joined copy 28, 311, 315, 468, 469, 471), `invoices/he.ts:45` ("מוצלבת"),
+  `packages/api/src/payRun/copy/he.ts:13` ("חציון") and `packages/api/src/routers/receiving.ts:2261`.
+
 ## Found on the way, and not in the report
 
 Nobody builds these without a new yes from the owner. The lead puts them in the closing report.
@@ -418,6 +429,8 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   account menu is open, and `W1-06.spec.ts:764` (a photo that waits to be sent) and `W2-05.spec.ts:281` (signing out
   erases the copy of the day on the phone) submit it without opening anything. Both time out on `main`. #400 repairs
   them, an open draft since 06.12; `UNSLOP-08` takes its lines, so #400 can be closed after the joint merge.
+- On a phone a "·" is left alone at the end of a row where the next fact moved to a new line: under the title of the
+  exports (`exports/summary.tsx`) and before "צפייה בלבד" on the receiver's home (`home/receipt-view.tsx`). The same on `main`.
 - On a phone the five tabs of "עלות מנה" are printed over each other. `globals.css:1060` gives every button on a touch
   screen `min-width: 44px`, so buttons in a row that scrolls sideways shrink below their text instead of scrolling.
   `shrink-0` on the tabs of `recipes/recipes-home.tsx` repairs it. It is the only such row left: `UNSLOP-05` replaced
