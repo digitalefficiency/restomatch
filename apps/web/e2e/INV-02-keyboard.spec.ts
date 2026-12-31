@@ -978,6 +978,39 @@ test('Back from an invoice brings the list as it was left, with no network too: 
   await done(page);
 });
 
+test('Back from a screen that read the server again brings the list with its search all the same; a link to the same address starts without it', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  await search(page).fill('k-1');
+  await expect(rows(page)).toHaveCount(10);
+  await at(page, 9).click();
+  await shows(page, 9);
+  const invoice = new RegExp(`/dashboard/invoices/${fx.many[9]}\\?`);
+  await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
+  await page.waitForURL(invoice);
+  /** The router itself: its `refresh` is what an answered page and a corrected reading end with, its `push` is a link. */
+  const router = (act: 'refresh' | 'push', to?: string) =>
+    page.evaluate(([name, path]) => (window as unknown as { next: { router: Record<string, (path?: string) => void> } }).next.router[name!]!(path), [act, to]);
+  const read = page.waitForResponse((r) => invoice.test(r.url()) && r.request().headers().rsc != null);
+  await router('refresh');
+  await (await read).finished();
+  await page.waitForTimeout(500);
+
+  await onRead(page, slowly);
+  await page.goBack();
+  await page.waitForTimeout(700);
+  expect(await rows(page).count(), 'nothing is kept of the list: it is on its way').toBe(0);
+  await shows(page, 9);
+  await expect(search(page)).toHaveValue('k-1');
+  await expect(rows(page)).toHaveCount(10);
+
+  await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
+  await page.waitForURL(invoice);
+  await router('push', address('many'));
+  await expect(rows(page)).toHaveCount(PAGE_SIZE);
+  await expect(search(page)).toHaveValue('');
+  await done(page);
+});
+
 test('with no connection the list stays: the months rest, a summary says that a part is missing, and goes on by itself when the network is back', async ({ browser }) => {
   const page = await open(browser, address('many'));
   await page.evaluate(() => Object.assign(window, { samePage: true }));

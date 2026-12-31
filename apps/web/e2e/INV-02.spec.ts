@@ -1002,7 +1002,7 @@ test('every old ?view= still opens its rows and presses the cards it covered; "�
   await page.getByRole('button', { name: 'לכל חשבוניות החודש' }).click();
   await expectRows(page, ORDER.owner);
   await expect(page).not.toHaveURL(/[?&]view=/);
-  await expect(page.getByRole('heading', { level: 1 }), 'the button is gone, and the focus not with it').toBeFocused();
+  await expect(card(page, 'all'), 'the button is gone, and the focus not with it: it is on the card that was pressed').toBeFocused();
   await page.context().close();
 });
 
@@ -1071,9 +1071,10 @@ test('a row opens its summary beside the list: the calculation, the desk on this
   await expect(page.locator('[aria-modal="true"]').filter({ visible: true }), 'beside the list, over nothing').toHaveCount(0);
   const total = (await listOf(page, monthNow('full'))).rows.find((r) => r.id === fx.inv.OWN)!.totalInclVatAgorot;
   await expectSays(page, [
-    fx.suppliers[0], 'פער פתוח', `סכום, כולל מע״מ ${ils(total)}`, 'חיוב על יותר ממה שהתקבל · גבינת פטה', 'חויבו 8 ק״ג, התקבלו 5 ק״ג',
-    // The invoice has no order, so the unit of the difference is not known: its ₪ alone, and all that is open on the invoice.
-    `פער של ${amountText(6000, 'excl', 'he')}`, `2 פערים פתוחים · ${amountText(8500, 'excl', 'he')}`,
+    fx.suppliers[0], 'פער פתוח', `סכום, כולל מע״מ ${ils(total)}`, 'חיוב על יותר ממה שהתקבל · גבינת פטה',
+    // The invoice has no order, so the unit of what was received is not known, nor that of the difference: the bill's own unit,
+    // the ₪ alone, and all that is open on the invoice.
+    `חויבו 8 ק״ג, התקבלו 5 פער של ${amountText(6000, 'excl', 'he')}`, `2 פערים פתוחים · ${amountText(8500, 'excl', 'he')}`,
   ]);
   await expect(decideIn(summary(page))).toHaveAttribute('href', deskHref('OWN', 'ownO'));
   expect(await filled(page), 'one filled button, the sentence\'s').toEqual(['להחלטה']);
@@ -1082,7 +1083,7 @@ test('a row opens its summary beside the list: the calculation, the desk on this
   // A price above the expected: quantity times difference, exactly the gap.
   await openSummary(page, 'OWN2');
   await expectSays(page, [
-    'מחיר גבוה מהמצופה · עגבניות שרי', `${ils(2250)} במקום ${ils(2000)} לק״ג, 12.5% יותר`, `8 ק״ג × ${ils(250)} = ${amountText(2000, 'excl', 'he')}`,
+    'מחיר גבוה מהמצופה · עגבניות שרי', `${ils(2250)} במקום ${ils(2000)}, 12.5% יותר`, `8 ק״ג × ${ils(250)} = ${amountText(2000, 'excl', 'he')}`,
   ]);
   await expect(decideIn(summary(page))).toHaveAttribute('href', deskHref('OWN2', 'own2'));
 
@@ -1346,6 +1347,13 @@ for (const [width, reducedMotion, viewer] of [
     await page.keyboard.press('Escape');
     await expect(summary(page)).toHaveCount(0);
     expect(await moved(), 'px, closed').toBeLessThanOrEqual(1);
+    if (wide) {
+      // On a window wider than the page's column the summary ends with the column, and not out in the margin.
+      await openSummary(page, 'MGR');
+      await page.setViewportSize({ width: 1920, height: 900 });
+      await expect.poll(async () => (await summary(page).boundingBox())!.x - (await register(page).boundingBox())!.x).toBe(0);
+      expect(await overflow(page), 'at 1920').toBeLessThanOrEqual(0);
+    }
     await page.context().close();
   });
 }

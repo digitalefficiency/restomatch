@@ -132,8 +132,19 @@ function useFreshOnReturn(nowMs: number) {
   }, [nowMs, reading, router]);
 }
 
-/** What each render of the month was filtered by. It is not in the address, and Back should bring it with the rows. */
-const filters = new Map<number, { query: string; supplier: SupplierOption | null }>();
+/**
+ * What the list was filtered by: it is not in the address, and Back should bring it with the rows. Kept by render of the
+ * month, and by address for a Back that has to read the month anew: a `router.refresh()` on another screen (a page that
+ * was answered, a reading that was corrected) empties the router's cache. A link to that address starts without it.
+ */
+const filters = new Map<number | string, { query: string; supplier: SupplierOption | null }>();
+const address = () => window.location.pathname + window.location.search;
+/** Where Back or Forward has just led, until the list is on screen there. */
+let returnedTo: string | null = null;
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => (returnedTo = address()));
+
+const filterOf = (nowMs: number) =>
+  filters.get(nowMs) ?? (returnedTo != null && returnedTo === address() ? filters.get(returnedTo) : undefined);
 
 const onBackAndForward = (notify: () => void) => {
   window.addEventListener('popstate', notify);
@@ -244,11 +255,12 @@ export function RegisterClient({
   const monthPending = stepping || leaving;
   const { sel, carry } = useOpenId(url.sel, monthPending);
   useFreshOnReturn(nowMs);
-  const [query, setQuery] = useState(() => filters.get(nowMs)?.query ?? '');
-  const [supplier, setSupplier] = useState(() => filters.get(nowMs)?.supplier ?? null);
+  const [query, setQuery] = useState(() => filterOf(nowMs)?.query ?? '');
+  const [supplier, setSupplier] = useState(() => filterOf(nowMs)?.supplier ?? null);
   useEffect(() => {
-    filters.set(nowMs, { query, supplier });
-  }, [nowMs, query, supplier]);
+    returnedTo = null;
+    for (const key of [nowMs, address()]) filters.set(key, { query, supplier });
+  }, [nowMs, query, supplier, url]);
   const [allOnPhone, setAllOnPhone] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
 
