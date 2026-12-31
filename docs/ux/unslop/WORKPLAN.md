@@ -370,6 +370,21 @@ What the packages' own jobs showed, each against the 61 of `main`:
 The other way round as well: of the 627 tests that pass on `main`, none is missing from these five jobs without a reason.
 Two have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410), and the rest are the ones above.
 
+**What the lead ran on the joined version**, 31.12.2026: `1a885b9b` of UNSLOP-09 with `7c0ff662` (04), `1a87e3a9` (08)
+and #400, without package 10.
+- Type check of the web and the API. Unit tests: web 3,392, API 4,238, worker 470 passed, none failed.
+- The production build, `next start` and `verify-prod.sh`: 36 of 36.
+- `check-soft-nav.mjs` on that build, in Hebrew and in English. On `main` too it stops at its first step, because the home
+  has no period select any more, and its step "month offset" expects an address that the page redirects. UNSLOP-08
+  corrects both. Without these two, every step passes 6 of 6 except the tabs of the supplier page, below.
+- The tabs of the supplier page: 4 of 60 taps on "קטלוג" were lost in the production build. The page stands under
+  `suppliers/loading.tsx`, the arrangement that hung the taps on the receiving page. Comparison with `main`: running.
+- **Local browser runs are much faster with the query compiler of Postgres off** (`alter system set jit = off; select
+  pg_reload_conf();`). The approvals page answers in 0.25 s instead of 8 s: the count in `computeQueueSummary` compiles
+  411 functions on every call, for 0 rows. #398 repairs it in the product (`withJitOff`), so nothing to do here.
+- The same version with the branches of the invoice area (#398, #411, INV-02), #412, #413 and package 10: type check, web
+  5,489 passed and one failed (`with-invoices.patch` corrects it), API 4,511 and worker 479 passed.
+
 The list of 61 is from 28.12.2026, near the end of a month. On the first days of January the current month is almost
 empty, so tests that expect numbers of this month can fail on `main` too. If your job shows new names of that kind, look
 for them in the weekly run of `main` (Mondays, 15:30 UTC) or run them here on `main` before you call them yours.
