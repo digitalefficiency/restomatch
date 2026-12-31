@@ -32,6 +32,8 @@ const ITEM = { sku: `U06-${RUN}`, name: `פריט בדיקה ${RUN}` };
 const LINKED = `U06-${RUN}-`;
 const SAME = { sku: `${LINKED}S`, name: `חזה עוף טרי ונקי ארוז בוואקום, מארז של עשרה קילו ${RUN}` };
 const OTHER = { sku: `${LINKED}O`, name: `חזה ע׳ ואקום ${RUN}` };
+/** Not linked to a product, so it waits in SKU mapping, by a name longer than a phone. */
+const WAITING = { sku: `U06L-${RUN}`, name: `בריסקט בקר מעושן 12 שעות בעץ דובדבן, פרוס דק, מארז קייטרינג של 4.5 ק״ג ${RUN}` };
 const MEMBER = { email: `u06-${RUN}@kfar-hazeitim.test`, name: `עובד בדיקה ${RUN}` };
 
 let suppliers: Array<{ id: string; name: string }> = [];
@@ -44,9 +46,11 @@ test.beforeAll(async () => {
       where r.name = ${DEMO_RESTAURANT_NAME} and s.active order by s.name`;
     expect(suppliers.length).toBeGreaterThan(1);
     // Rows of this spec alone, so that a deletion can be carried out to its end.
-    await sql`
-      insert into supplier_catalog_items (restaurant_id, supplier_id, supplier_sku, supplier_name_raw, unit, list_price)
-      select restaurant_id, id, ${ITEM.sku}, ${ITEM.name}, 'ק"ג', 12.5 from suppliers where id = ${suppliers[0]!.id}`;
+    for (const item of [ITEM, WAITING]) {
+      await sql`
+        insert into supplier_catalog_items (restaurant_id, supplier_id, supplier_sku, supplier_name_raw, unit, list_price)
+        select restaurant_id, id, ${item.sku}, ${item.name}, 'ק"ג', 12.5 from suppliers where id = ${suppliers[0]!.id}`;
+    }
     const [product] = await sql<{ id: string }[]>`
       insert into products (restaurant_id, canonical_name, default_unit)
       select restaurant_id, ${SAME.name}, 'ק"ג' from suppliers where id = ${suppliers[0]!.id} returning id`;
@@ -68,7 +72,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   const sql = e2eSql();
   try {
-    await sql`delete from supplier_catalog_items where supplier_sku in ${sql([ITEM.sku, SAME.sku, OTHER.sku])}`;
+    await sql`delete from supplier_catalog_items where supplier_sku in ${sql([ITEM.sku, SAME.sku, OTHER.sku, WAITING.sku])}`;
     await sql`delete from products where canonical_name = ${SAME.name}`;
     await sql`delete from memberships where user_id in (select id from users where email = ${MEMBER.email})`;
     await sql`delete from users where email = ${MEMBER.email}`;
@@ -139,8 +143,9 @@ function realErrors(errors: string[]): string[] {
   });
 }
 
+/** Against the screen's own width: a phone zooms out to fit a page that is too wide, so `innerWidth` grows with the page. */
 async function sidewaysScroll(page: Page): Promise<number> {
-  return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  return (await page.evaluate(() => document.documentElement.scrollWidth)) - page.viewportSize()!.width;
 }
 
 async function seriousAxe(page: Page): Promise<string[]> {
@@ -315,7 +320,8 @@ test.describe('desk', () => {
     await expect(name(SAME.sku).getByRole('link', { name: SAME.name })).toBeVisible();
     // The list is sorted by the supplier's wording, so that is what a row starts with.
     await expect(name(OTHER.sku)).toHaveText(`${OTHER.name}${catalogHe.card.product}: ${SAME.name}`);
-    await expect(name(OTHER.sku).getByRole('link', { name: SAME.name })).toBeVisible();
+    // Inside a line of text, so colour is not the only sign that it is a link.
+    await expect(name(OTHER.sku).getByRole('link', { name: SAME.name })).toHaveCSS('text-decoration-line', 'underline');
   });
 
   test('item 18 · the catalogue: turn off, turn on and delete through "⋯"; a deletion asks first', async ({ page }) => {
@@ -491,6 +497,7 @@ for (const [locale, nav, device] of [
         const h1 = main.getByRole('heading', { level: 1 });
         await expect(h1, path).toHaveCount(1);
         if (title) await expect(h1, path).toHaveText(title);
+        if (path.endsWith('/mapping')) await expect(main.getByText(WAITING.name).first(), path).toBeVisible();
         // A count given as text instead of a number leaves its pattern on the screen.
         expect(await main.innerText(), path).not.toMatch(/, plural|\{\w+\}|undefined|NaN/);
         expect(await sidewaysScroll(page), path).toBeLessThanOrEqual(0);

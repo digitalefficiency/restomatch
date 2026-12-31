@@ -16,6 +16,7 @@ export function sameName(a: string, b: string): boolean {
  * What an item of the price list is called (UNSLOP-06, item 18). A name that is the same at the
  * supplier and here is written once, and carries the link to the product. When the two differ, the
  * supplier's wording stands first, because the list is sorted by it, and the product under it.
+ * That link stands inside a line of text, so it is underlined: colour alone doesn't tell them apart.
  * `touch`: on a phone's card the link is 44 px to the finger and only its own text to the eye.
  */
 export function ItemName({
@@ -27,11 +28,12 @@ export function ItemName({
 }) {
   const t = useT(catalogNs);
   const name = item.canonicalName ?? item.supplierNameRaw;
-  const link = (tall: string) => (
+  const link = (look: string, tall: string) => (
     <Link
       href={`/dashboard/products/${item.productId}`}
       className={cn(
-        'break-words rounded text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
+        'break-words rounded text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
+        look,
         touch && `relative inline-block max-w-full ${tall}`,
       )}
       lang="he"
@@ -39,7 +41,7 @@ export function ItemName({
       {name}
     </Link>
   );
-  if (item.productId && sameName(name, item.supplierNameRaw)) return link('-my-2.5 py-2.5');
+  if (item.productId && sameName(name, item.supplierNameRaw)) return link('hover:underline', '-my-2.5 py-2.5');
   return (
     <>
       <span className="break-words text-ink" lang="he">
@@ -48,7 +50,7 @@ export function ItemName({
       <span className="block break-words text-xs font-normal text-muted">
         {item.productId ? (
           <>
-            {t('card.product')}: {link('-my-3.5 py-3.5')}
+            {t('card.product')}: {link('underline underline-offset-2', '-my-3.5 py-3.5')}
           </>
         ) : (
           t('nameEn.noProduct')
