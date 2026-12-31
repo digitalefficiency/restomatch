@@ -5,7 +5,7 @@ import { firstToDecide } from '@/lib/invoices/places';
 import type { AgorotByBasis, GapRole, MonthOpenGaps, VatBasis } from '@/lib/invoices/types';
 import { countGapsText, openAmountText, roleWord } from '@/lib/invoices/words';
 import { formatIls } from '@/lib/money';
-import { onlyToLink } from './gaps';
+import { hasOpenGapWithoutAmount, onlyToLink } from './gaps';
 import { DESK_HREF, deskHref } from './links';
 import type { RegisterRow } from './model';
 
@@ -13,7 +13,9 @@ import type { RegisterRow } from './model';
  * INV-02 · the one sentence that opens the page and its one button (SPEC §3.3): what waits for the
  * viewer, then what waits for others. The counts and the ₪ are `invoices.list.open`, as the server
  * routed them. A side has its ₪ in the sentence when all of it is on one VAT basis, which is said;
- * else its gaps are counted: with no ₪ there is no "₪0", and two sums are for the cards. Pure.
+ * else its gaps are counted: with no ₪ there is no "₪0", and two sums are for the cards. When only some
+ * of a side's gaps carry ₪, how many there are is said beside it: "פערים של ₪40.00" alone would leave
+ * out every invoice that arrived with no order. Pure.
  */
 
 const BASES = ['excl', 'incl', 'vat'] as const satisfies ReadonlyArray<VatBasis>;
@@ -25,7 +27,7 @@ function onlyBasis(open: AgorotByBasis): VatBasis | null {
   return used.length === 1 ? (used[0] ?? null) : null;
 }
 
-export function headlineOf(open: MonthOpenGaps, locale: Locale): string {
+export function headlineOf(rows: readonly RegisterRow[], open: MonthOpenGaps, locale: Locale): string {
   const t = createTranslator(locale, invoices);
   if (open.count === 0) return t('list.lead.none');
 
@@ -46,27 +48,29 @@ export function headlineOf(open: MonthOpenGaps, locale: Locale): string {
   const restBasis = onlyBasis(rest.agorot);
   const mineAmount = mineBasis && openAmountText(mine.agorot, locale);
   const restAmount = restBasis && openAmountText(rest.agorot, locale);
+  /** Some of the side's gaps carry no ₪, as far as whole invoices tell. */
+  const isPart = (ofMine: boolean) => rows.some((r) => r.place != null && r.holding?.mine === ofMine && hasOpenGapWithoutAmount(r));
+  const restCount = countGapsText(rest.count, locale);
 
   if (mine.count === 0) {
-    return restAmount != null
-      ? t('list.lead.theirs', { count: rest.count, amount: restAmount, role })
-      : t('list.lead.theirsCount', { count: rest.count, role });
+    if (restAmount == null) return t('list.lead.theirsCount', { count: rest.count, role });
+    return t(isPart(false) ? 'list.lead.theirsSum' : 'list.lead.theirs', { count: rest.count, amount: restAmount, role });
   }
   if (rest.count === 0) {
-    return mineAmount != null
-      ? t('list.lead.mine', { count: mine.count, amount: mineAmount })
-      : t('list.lead.mineCount', { count: mine.count });
+    if (mineAmount == null) return t('list.lead.mineCount', { count: mine.count });
+    return t(isPart(true) ? 'list.lead.mineSum' : 'list.lead.mine', { count: mine.count, amount: mineAmount });
   }
   // After a count, a count: "2 פערים מחכים לכם, ועוד 3 פערים אצל הניהול."
-  if (mineAmount == null) return t('list.lead.bothCount', { count: mine.count, rest: countGapsText(rest.count, locale), role });
-  return t('list.lead.both', {
+  if (mineAmount == null) return t('list.lead.bothCount', { count: mine.count, rest: restCount, role });
+  // One basis for the whole sentence is said once; else each amount keeps its own.
+  const restIls =
+    restBasis && restBasis === mineBasis
+      ? formatIls(rest.agorot[restBasis] / 100, { maximumFractionDigits: 2, locale })
+      : restAmount;
+  return t(isPart(true) ? 'list.lead.bothSum' : 'list.lead.both', {
     count: mine.count,
     amount: mineAmount,
-    // One basis for the whole sentence is said once; else each amount keeps its own.
-    rest:
-      restBasis && restBasis === mineBasis
-        ? formatIls(rest.agorot[restBasis] / 100, { maximumFractionDigits: 2, locale })
-        : (restAmount ?? countGapsText(rest.count, locale)),
+    rest: restIls == null || isPart(false) ? restCount : restIls,
     role,
   });
 }

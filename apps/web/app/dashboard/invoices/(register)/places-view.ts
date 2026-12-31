@@ -4,6 +4,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { placeDot, placeName, placesToDraw, viewPlaces, type ViewParam } from '@/lib/invoices/places';
 import type { GapRole, PlaceId, PlaceSummary } from '@/lib/invoices/types';
 import { countGapsText, gapsOfText, levelText, openAmountText } from '@/lib/invoices/words';
+import { hasOpenGapWithoutAmount } from './gaps';
 import type { ListData } from './model';
 
 /**
@@ -32,14 +33,24 @@ export interface PlaceCard {
 /** An invoice whose total was not read adds 0 to the server's sum: a sum of only such invoices is unknown, never "₪0". */
 const knownSum = (count: number, agorot: number): number | null => (count > 0 && agorot === 0 ? null : agorot);
 
-function noteOf(place: PlaceSummary, locale: Locale): string | null {
+/** Two facts of one line: "2 פערים פתוחים · ₪40.00 לפני מע״מ". */
+const both = (count: string, amount: string): string => `${count} · ${amount}`;
+
+/** `isPart`: some of the place's open gaps carry no ₪, so their number is said beside it. */
+function noteOf(place: PlaceSummary, isPart: boolean, locale: Locale): string | null {
   const t = createTranslator(locale, invoices);
   switch (place.id) {
     case 'r-owner':
     case 'r-manager':
     case 'r-bookkeeper':
+    // Paid with a gap still open: the whole month's line counts it, so a card does too.
+    case 'paid': {
       if (place.openCount === 0) return null;
-      return gapsOfText(place.openCount, place.openAgorot, locale) ?? countGapsText(place.openCount, locale);
+      const count = countGapsText(place.openCount, locale);
+      const amount = openAmountText(place.openAgorot, locale);
+      if (amount == null) return count;
+      return isPart ? both(count, amount) : gapsOfText(place.openCount, place.openAgorot, locale);
+    }
     case 'wait':
       // The place also holds invoices that wait for an order, a count or a reading.
       return place.consolidatedCount === place.count ? t('list.places.consolidated', { count: place.count }) : null;
@@ -53,7 +64,6 @@ function noteOf(place: PlaceSummary, locale: Locale): string | null {
       return claims > 0 ? t('list.places.someClaims', { count: claims }) : null;
     }
     case 'dup':
-    case 'paid':
       return null;
     default: {
       const unnoted: never = place.id;
@@ -64,12 +74,10 @@ function noteOf(place: PlaceSummary, locale: Locale): string | null {
 }
 
 /** The cards of the month, "כל החודש" last (always drawn, an empty month too). */
-export function placeCards(
-  data: Pick<ListData, 'places' | 'open' | 'totalInclVatAgorot'>,
-  viewer: GapRole,
-  locale: Locale,
-): PlaceCard[] {
+export function placeCards(data: ListData, viewer: GapRole, locale: Locale): PlaceCard[] {
   const t = createTranslator(locale, invoices);
+  /** The places that hold an invoice whose open gaps carry no ₪. */
+  const partly = new Set(data.rows.flatMap((r) => (r.place != null && hasOpenGapWithoutAmount(r) ? [r.place] : [])));
   const cards = placesToDraw(data.places, viewer).map((place): PlaceCard => {
     const dot = placeDot(place);
     return {
@@ -79,12 +87,13 @@ export function placeCards(
       dotText: dot ? levelText(dot, locale) : null,
       count: place.count,
       totalAgorot: knownSum(place.count, place.totalInclVatAgorot),
-      note: noteOf(place, locale),
+      note: noteOf(place, partly.has(place.id), locale),
     };
   });
   const { count, openAgorot } = data.open;
   const amount = openAmountText(openAgorot, locale);
   const invoicesOfMonth = data.places.reduce((n, p) => n + p.count, 0);
+  const openCount = t('list.places.openCount', { count });
   return [
     ...cards,
     {
@@ -97,9 +106,11 @@ export function placeCards(
       note:
         count === 0
           ? t('list.places.noneOpen')
-          : amount != null
-            ? t('list.places.open', { count, amount })
-            : t('list.places.openCount', { count }),
+          : amount == null
+            ? openCount
+            : partly.size > 0
+              ? both(openCount, amount)
+              : t('list.places.open', { count, amount }),
     },
   ];
 }

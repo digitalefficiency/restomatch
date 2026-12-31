@@ -22,7 +22,8 @@ export const T = {
       dense && 'lg:text-sub',
     ),
   thead: 'max-lg:hidden',
-  th: 'sticky top-[calc(var(--rm-header-h,0px)/var(--text-zoom,1))] z-20 whitespace-nowrap border-b border-line bg-canvas px-[var(--cx)] pb-2 pt-3 text-start align-bottom text-caption font-medium text-fg-tertiary',
+  /** Not sticky on paper: a wide sheet (a small print scale) is a desk too, and the head and the foot would stand over its rows. */
+  th: 'print:static sticky top-[calc(var(--rm-header-h,0px)/var(--text-zoom,1))] z-20 whitespace-nowrap border-b border-line bg-canvas px-[var(--cx)] pb-2 pt-3 text-start align-bottom text-caption font-medium text-fg-tertiary',
   thNum: 'text-right',
   /** The second half of a money head: under the first half until the row has room for one line. */
   headBasis: (open: boolean) => (open ? 'block' : 'block lg:[@container(min-width:1050px)]:inline'),
@@ -33,10 +34,11 @@ export const T = {
   row: (current: boolean) =>
     cn(
       // Under the sticky head (53 px with its heads on two lines) and above the sticky foot (up to 111 px).
-      'cursor-pointer lg:scroll-mb-32 lg:scroll-mt-12 print:break-inside-avoid max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-x-3 max-lg:border-b max-lg:border-line-rule max-lg:py-2.5',
-      // High contrast drops the tint: the same outline as the approvals queue's row.
+      // On a phone it has no room at its sides, and a ring inside it would cut the first letters.
+      'cursor-pointer lg:scroll-mb-32 lg:scroll-mt-12 print:break-inside-avoid max-lg:[--focus-offset:2px] max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-x-3 max-lg:border-b max-lg:border-line-rule max-lg:py-2.5',
+      // High contrast drops the tint: the same outline as the approvals queue's row, where the focus ring stands.
       current
-        ? 'bg-surface-selected forced-colors:[outline:var(--focus-width)_solid_Highlight] forced-colors:[outline-offset:calc(var(--focus-width)*-1)]'
+        ? 'bg-surface-selected forced-colors:[outline:var(--focus-width)_solid_Highlight] forced-colors:[outline-offset:var(--focus-offset)]'
         : 'hover:bg-surface-sunken',
     ),
   /** The first eight rows of a phone, until "show all". */
@@ -99,7 +101,7 @@ export const T = {
   footRow: 'max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-x-3 max-lg:border-t-4 max-lg:border-double max-lg:border-fg max-lg:pt-2.5',
   footCell: (dense: boolean) =>
     cn(
-      'sticky bottom-[calc(var(--consent-h,0px)/var(--text-zoom,1))] z-20 border-t-4 border-double border-fg bg-canvas px-[var(--cx)] pb-3 pt-2.5 align-top font-semibold text-fg max-lg:static max-lg:block max-lg:border-0 max-lg:p-0',
+      'print:static sticky bottom-[calc(var(--consent-h,0px)/var(--text-zoom,1))] z-20 border-t-4 border-double border-fg bg-canvas px-[var(--cx)] pb-3 pt-2.5 align-top font-semibold text-fg max-lg:static max-lg:block max-lg:border-0 max-lg:p-0',
       dense && 'lg:pb-1.5 lg:pt-1',
     ),
   /**

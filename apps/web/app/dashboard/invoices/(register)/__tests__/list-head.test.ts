@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { classesOf, ils, inside, lostSpaces, markupOf, nothing, one, only, parse, propsOf, tagged, textIn, withAttr, type El } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import { ListHead, ListLead, type ListHeadProps, type ListLeadProps } from '../list-head';
+import { monthHref } from '../links';
 
 /**
  * INV-02 · the head of the invoices list as it is drawn (SPEC §3.2, §3.3): the month with its two
@@ -14,6 +15,7 @@ const headProps = (over: Partial<ListHeadProps> = {}): ListHeadProps => ({
   monthLabel: 'אוקטובר 2026',
   fellBack: false,
   pending: false,
+  hrefOf: (offset) => monthHref(offset),
   onMonth: nothing,
   search: { value: '', onChange: nothing, ref: createRef() },
   ...over,

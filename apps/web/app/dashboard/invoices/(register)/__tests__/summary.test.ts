@@ -19,7 +19,12 @@ vi.mock('@/lib/trpc/client', () => {
     useQuery: (input: unknown, { enabled }: { enabled: boolean }) => {
       server.asked[name] = { input, enabled };
       const answer = enabled ? server.answers[name] : 'loading';
-      return { data: typeof answer === 'string' ? undefined : answer, isError: answer === 'failed', refetch: () => server.again.push(name) };
+      return {
+        data: typeof answer === 'string' ? undefined : answer,
+        isError: answer === 'failed',
+        fetchStatus: answer === 'loading' ? 'fetching' : answer === 'paused' ? 'paused' : 'idle',
+        refetch: () => server.again.push(name),
+      };
     },
   });
   return { trpc: { invoices: { detail: read('detail') }, approvals: { myQueue: read('queue') } } };
@@ -40,8 +45,8 @@ const LOCALES = ['he', 'en'] as const satisfies readonly Locale[];
 interface Case {
   row?: RegisterRow;
   ctx?: Partial<RowContext>;
-  queue?: readonly QueueRow[] | 'loading' | 'failed';
-  detail?: InvoiceDetail | 'loading' | 'failed';
+  queue?: readonly QueueRow[] | 'loading' | 'failed' | 'paused';
+  detail?: InvoiceDetail | 'loading' | 'failed' | 'paused';
   read?: boolean;
   focus?: () => void;
   onRefresh?: () => void;
@@ -244,7 +249,7 @@ describe('an invoice with no gap to decide', () => {
 /* ── What is not there yet, or could not be read ──────────────────────────────────────────────── */
 
 const busy = (el: El) => withAttr(el, 'aria-busy', 'true');
-const unread = (of: Case, how: 'loading' | 'failed'): Case => ({ ...of, queue: how, detail: how });
+const unread = (of: Case, how: 'loading' | 'failed' | 'paused'): Case => ({ ...of, queue: how, detail: how });
 const FAILED = 'חלק מהנתונים לא נטען.';
 
 describe('while the rest is read', () => {
@@ -322,7 +327,16 @@ describe('when the rest could not be read', () => {
     expect(lines(draw(decided))).toContain(FAILED);
     control(part('pane', decided), 'נסו שוב').onClick?.();
     expect(onRefresh).toHaveBeenCalledOnce();
-    expect(server.again).toEqual([]);
+    // The gap may be a new one, and the queue the older of the two.
+    expect(server.again).toEqual(['queue']);
+  });
+
+  it('with no network its reads only wait: it says so too, and the grey bars do not stay', () => {
+    const summary = draw(unread({ row: makeOpenRow() }, 'paused'));
+    expect([busy(summary), heard(statusOf(summary))]).toEqual([[], FAILED]);
+    const onRefresh = vi.fn();
+    control(part('pane', { ...unread({ row: makeOpenRow() }, 'paused'), onRefresh }), 'נסו שוב').onClick?.();
+    expect([server.again.sort(), onRefresh.mock.calls]).toEqual([['detail', 'queue'], []]);
   });
 });
 

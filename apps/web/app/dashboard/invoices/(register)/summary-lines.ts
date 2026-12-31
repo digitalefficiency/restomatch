@@ -1,4 +1,4 @@
-import { calcOf, priceBasisOf, qtyOverKindOf, toNumber4, units4, type GapInput } from '@/app/dashboard/approvals/desk-facts';
+import { calcOf, priceBasisOf, qtyOverKindOf, sameUnit, toNumber4, units4, type GapInput } from '@/app/dashboard/approvals/desk-facts';
 import { qtyText, unitText } from '@/app/dashboard/approvals/desk-text';
 import type { Locale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
@@ -19,8 +19,8 @@ import { formatIls } from '@/lib/money';
 export type SummaryGap = GapInput & { claimBasis: VatBasis };
 
 export type FirstLine =
-  /** Billed over received; the quantities are ten-thousandths, in the unit the engine compared them. */
-  | { kind: 'billedReceived'; billed4: bigint; received4: bigint; unit: string | null }
+  /** Billed over received: ten-thousandths, each of its own unit (null = not known). */
+  | { kind: 'billedReceived'; billed4: bigint; billedUnit: string | null; received4: bigint; receivedUnit: string | null }
   /** A price above the agreed one; `rise` is a fraction (0.1 = 10%). */
   | { kind: 'price'; actual4: bigint; expected4: bigint; per: string | null; rise: number };
 
@@ -34,6 +34,10 @@ export interface GapLines {
   second: SecondLine | null;
 }
 
+/** One unit, however it is spelled: "ק״ג", "קילו", "kg". */
+const isOneUnit = (a: string | null, b: string | null): boolean =>
+  sameUnit(a, b) || (a != null && b != null && unitText('en', a).toLowerCase() === unitText('en', b).toLowerCase());
+
 /**
  * The line that says what differs. Only for a bill above what was received and for a price above
  * the order's or the contract's: no words were approved for the other kinds, and a price measured
@@ -43,16 +47,21 @@ function firstLineOf(gap: SummaryGap, notCounted: boolean | null): FirstLine | n
   const actual = units4(gap.actualValue);
   const expected = units4(gap.expectedValue);
   if (actual == null || expected == null || expected < 0n || actual <= expected) return null;
-  if (qtyOverKindOf(gap) === '5b') {
+  const received = qtyOverKindOf(gap) === '5b';
+  // The engine compares in the order's unit and converts the bill to it (grams to kilograms). What it cannot convert, a
+  // crate and a piece, it compares as it stands: the figure of the bill is then in the bill's own unit.
+  const asBilled = units4(received ? gap.qtyBilled : gap.unitPriceBilled) === actual && !isOneUnit(gap.billedUnit, gap.orderedUnit);
+  if (received) {
     // A line nobody counted has "received 0" too: 0 is said only when the line is known to be counted.
     if (notCounted || (notCounted == null && expected === 0n)) return null;
-    // Both numbers are in the order's unit; without one the billed unit holds only when nothing was converted.
-    const unit = gap.orderedUnit ?? (units4(gap.qtyBilled) === actual ? gap.billedUnit : null);
-    return { kind: 'billedReceived', billed4: actual, received4: expected, unit };
+    const billedUnit = asBilled ? gap.billedUnit : gap.orderedUnit;
+    return { kind: 'billedReceived', billed4: actual, billedUnit, received4: expected, receivedUnit: gap.orderedUnit };
   }
   if (gap.type === 'PRICE_HIGHER' && priceBasisOf(gap) !== 'p90' && expected > 0n) {
+    // The price of a crate is not "instead of" the price of a kilogram.
+    if (asBilled && gap.billedUnit != null && gap.orderedUnit != null) return null;
     const rise = Number(actual - expected) / Number(expected);
-    return { kind: 'price', actual4: actual, expected4: expected, per: gap.orderedUnit ?? gap.billedUnit, rise };
+    return { kind: 'price', actual4: actual, expected4: expected, per: gap.orderedUnit, rise };
   }
   return null;
 }
@@ -85,8 +94,8 @@ function firstText(line: FirstLine, basisSaidBelow: boolean, locale: Locale): st
   const t = createTranslator(locale, invoices);
   if (line.kind === 'billedReceived') {
     return t('list.summary.billedReceived', {
-      billed: qtyText(locale, line.billed4, line.unit),
-      received: qtyText(locale, line.received4, line.unit),
+      billed: qtyText(locale, line.billed4, line.billedUnit),
+      received: qtyText(locale, line.received4, line.receivedUnit),
     });
   }
   const facts = { actual: unitPrice(line.actual4, locale), expected: unitPrice(line.expected4, locale), unit: unitText(locale, line.per) };

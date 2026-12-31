@@ -2,6 +2,8 @@ import { buildExportCsv, deskCopy, exportTable, type ColumnDef } from '@/lib/com
 import { components } from '@/lib/i18n/messages/components';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { createTranslator } from '@/lib/i18n/translate';
+import { placeName, roleOfPlace, viewPlaces, type ViewParam } from '@/lib/invoices/places';
+import { withWhom } from '@/lib/invoices/words';
 import { ilDayAndMonth } from './month';
 import { registerColumns, type ColumnId } from './columns';
 import { gapParts, listTotals } from './gaps';
@@ -9,8 +11,10 @@ import type { RegisterRow, RowContext } from './model';
 
 /**
  * INV-02 · the CSV of what the list shows: every row of the view after its filters (all pages),
- * the visible columns with their full heads, and a totals row equal to the foot of the table.
- * Built on the shared export (`exportTable`, `buildExportCsv`). Pure: the screen downloads it.
+ * the visible columns with their full heads, and a totals row with the sums of the table's foot
+ * (what is still open of them only the screen says). A file goes on to others: a role is named in it,
+ * also the viewer's own. Built on the shared export (`exportTable`, `buildExportCsv`). Pure: the
+ * screen downloads it.
  */
 
 export interface ListExportInput {
@@ -20,8 +24,8 @@ export interface ListExportInput {
   ctx: RowContext;
   /** The month's name. */
   period: string;
-  /** The place's name, or "כל החודש". */
-  scope: string;
+  /** The place on screen, or null for the whole month. */
+  view: ViewParam | null;
   /** The supplier and the search text in force. */
   filters: readonly string[];
   generatedAt: Date;
@@ -38,7 +42,18 @@ type Cells = ReturnType<typeof exportTable>['rows'][number];
 const plainCells = (row: Cells): Cells =>
   Object.fromEntries(Object.entries(row).map(([id, value]) => [id, typeof value === 'string' ? plain(value) : value]));
 
-export function listCsv({ rows, columns, ctx, period, scope, filters, generatedAt }: ListExportInput): { filename: string; text: string } {
+/** Which invoices the file holds: "אצל הבעלים", also for the owner, "כל החודש". */
+function scopeText(view: ViewParam | null, { viewer, locale }: RowContext): string {
+  const t = createTranslator(locale, invoices);
+  if (view === 'noAllocation') return t('register.tabs.noAllocation');
+  const names = viewPlaces(view)?.map((id) => {
+    const role = roleOfPlace(id);
+    return role ? withWhom({ role, mine: false }, locale) : placeName(id, viewer, locale);
+  });
+  return names ? names.join(', ') : t('list.places.all');
+}
+
+export function listCsv({ rows, columns, ctx, period, view, filters, generatedAt }: ListExportInput): { filename: string; text: string } {
   const { locale } = ctx;
   const t = createTranslator(locale, invoices);
   const copy = deskCopy(locale);
@@ -46,7 +61,8 @@ export function listCsv({ rows, columns, ctx, period, scope, filters, generatedA
   const defs: ColumnDef<RegisterRow>[] = registerColumns(ctx).filter((c) => (columns as readonly string[]).includes(c.id));
 
   // The gap column is before VAT. A gap on another basis (a possible duplicate, a VAT mismatch) gets
-  // its own column, only when one of these rows has such a gap: no amount is dropped or mixed.
+  // its own column, only when one of these rows has such a gap: as far as `gapParts` tells the bases
+  // apart, no amount is dropped or mixed.
   const other = (basis: 'incl' | 'vat', header: string): ColumnDef<RegisterRow> => ({
     id: `gap-${basis}`,
     header,
@@ -85,7 +101,7 @@ export function listCsv({ rows, columns, ctx, period, scope, filters, generatedA
     {
       title: t('register.caption'),
       period: plain(period),
-      scope: plain(scope),
+      scope: plain(scopeText(view, ctx)),
       filters: filters.length > 0 ? plain(filters.join(' · ')) : copy.exportMeta.none,
       generatedAt,
     },

@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { flushSync } from 'react-dom';
-import { Banner, Button, useAnnounce } from '@/lib/components';
+import { Banner, Button, startPrint, useAnnounce } from '@/lib/components';
 import { downloadText, parseTableState, updateTableUrl, useTableUrlState, type Density, type TableUrlState } from '@/lib/components/table';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
-import { parseView, placeName, viewPlaces, type ViewParam } from '@/lib/invoices/places';
+import { parseView, viewPlaces, type ViewParam } from '@/lib/invoices/places';
 import type { GapRole } from '@/lib/invoices/types';
-import { probe } from '@/lib/net/online';
+import { isOnline, probe } from '@/lib/net/online';
 import { singleKeysEnabled, useIsNarrow, usePrefs } from '@/lib/prefs';
 import { COLUMN_IDS, columnsShown, registerColumns } from './columns';
 import { listCsv } from './export';
@@ -53,11 +53,28 @@ function focusInSight(el: HTMLElement | null | undefined) {
   el?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
+/** The shared print scope (`PrintButton`), also for a print that the browser starts: the shell prints its phone bar over the last lines. */
+const PRINT_SCOPE = 'invoices';
+const printOnlyTheList = () =>
+  startPrint(
+    {
+      root: document.documentElement,
+      querySelectorAll: (selector) => document.querySelectorAll(selector),
+      addEventListener: (type, clear) => window.addEventListener(type, clear),
+      removeEventListener: (type, clear) => window.removeEventListener(type, clear),
+      print: () => {},
+    },
+    PRINT_SCOPE,
+  );
+
 /** While the page is being printed. Drawn at once: the browser takes the page right after `beforeprint`. */
 function usePrinting(): boolean {
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
-    const start = () => flushSync(() => setPrinting(true));
+    const start = () => {
+      flushSync(() => setPrinting(true));
+      printOnlyTheList();
+    };
     const end = () => setPrinting(false);
     window.addEventListener('beforeprint', start);
     window.addEventListener('afterprint', end);
@@ -359,6 +376,21 @@ export function RegisterClient({
   /** The key that opened the summary, until it is let go: its repeats land on the summary's title. */
   const heldKey = useRef<string | null>(null);
 
+  /** From the row at `at` to another one, with the focus and an open summary. */
+  const moveFrom = (at: number, action: 'next' | 'prev' | 'first' | 'last') => {
+    // On a phone the rows end at the last one drawn; at a desk ↑ ↓ cross a page's edge.
+    const last = (narrow ? rows.length : shown.length) - 1;
+    const next = action === 'first' ? 0 : action === 'last' ? last : Math.min(last, Math.max(0, at + (action === 'next' ? 1 : -1)));
+    const to = shown[next];
+    if (!to) return;
+    if (next !== at) {
+      setActiveId(to.id);
+      if (open) carry(to.id);
+      else if (!narrow && (next < page.start || next >= page.end)) updateTableUrl({ page: pageOf(next) });
+    }
+    afterRender(() => focusRow(to.id));
+  };
+
   const onRowsKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing) return;
     const target = e.target instanceof Element ? e.target.closest('tr[data-row-id]') : null;
@@ -377,24 +409,23 @@ export function RegisterClient({
       window.open(invoiceHref(row, view, monthOffset), '_blank', 'noopener');
       return;
     }
-    // On a phone the rows end at the last one drawn; at a desk ↑ ↓ cross a page's edge.
-    const last = (narrow ? rows.length : shown.length) - 1;
-    const next = action === 'first' ? 0 : action === 'last' ? last : Math.min(last, Math.max(0, at + (action === 'next' ? 1 : -1)));
-    const to = shown[next];
-    if (!to || next === at) return;
-    setActiveId(to.id);
-    if (open) carry(to.id);
-    else if (!narrow && (next < page.start || next >= page.end)) updateTableUrl({ page: pageOf(next) });
-    afterRender(() => focusRow(to.id));
+    moveFrom(at, action);
   };
 
-  /** Escape from anywhere on the screen (a card, the summary, plain text). A menu and the sheet have their own. */
+  /**
+   * With a summary open: Escape from anywhere on the screen (a card, the summary, plain text), and ↑ ↓ from the page's
+   * title, where the shell puts the focus after Back from the invoice. A menu and the sheet have their own keys.
+   */
   const onRootKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.repeat && e.code === heldKey.current) return e.preventDefault();
-    if (!open || e.defaultPrevented || e.nativeEvent.isComposing || rowActionOf(e, false) !== 'close') return;
-    if ((e.target as Element).closest('dialog')) return;
+    const from = e.target as Element;
+    if (!open || e.defaultPrevented || e.nativeEvent.isComposing || from.closest('dialog')) return;
+    const action = rowActionOf(e, singleKeysEnabled());
+    const steps = from.tagName === 'H1' && (action === 'next' || action === 'prev');
+    if (!steps && action !== 'close') return;
     e.preventDefault();
-    closeSummary();
+    if (steps) moveFrom(openIndex, action);
+    else closeSummary();
   };
   // A page just loaded with a summary (`sel`) has the focus nowhere: its keys do not come through the root.
   useEffect(() => {
@@ -424,6 +455,7 @@ export function RegisterClient({
   const root = {
     ref: rootRef,
     'data-testid': 'invoice-register',
+    'data-print-root': PRINT_SCOPE,
     // A press on plain text focuses the screen and not the shell around it: Escape is still heard.
     tabIndex: -1,
     onKeyDown: onRootKeyDown,
@@ -484,15 +516,20 @@ export function RegisterClient({
     if (all && ninth) setActiveId(ninth.id);
     afterRender(() => (all && ninth ? focusRow(ninth.id) : focusInSight(moreRef.current)));
   };
-  // Another month: the search and the supplier stay (their fields say so), the rest starts over.
+  // Another month: the search, the supplier, the columns and the density stay, the rest starts over.
+  const hrefOf = (offset: number) => monthHref(offset, url);
   const goToMonth = (offset: number) => {
+    // The shell already says that there is no connection; the router would leave the list for the browser's error page.
+    if (!isOnline()) return;
     setAsked(offset);
-    startMonth(() => router.push(monthHref(offset), { scroll: false }));
+    startMonth(() => router.push(hrefOf(offset), { scroll: false }));
   };
-  /** "נסו שוב". */
+  /** "נסו שוב". The server is asked for a sign of life first, as after Back (`useFreshOnReturn`). */
   const readAgain = () => {
     setAsked(null);
-    startMonth(() => router.refresh());
+    startMonth(async () => {
+      if (await probe()) startMonth(() => router.refresh());
+    });
   };
   const [monthShown, setMonthShown] = useState(monthOffset);
   if (monthShown !== monthOffset) {
@@ -529,19 +566,12 @@ export function RegisterClient({
   }, [month, locale, supplier]);
 
   const exportCsv = () => {
-    const places = viewPlaces(view);
-    const scope =
-      view === 'noAllocation'
-        ? t('register.tabs.noAllocation')
-        : places
-          ? places.map((id) => placeName(id, viewer, locale)).join(', ')
-          : t('list.places.all');
     const { filename, text } = listCsv({
       rows: shown,
       columns,
       ctx,
       period: monthLabel,
-      scope,
+      view,
       filters: [supplier ? (supplier.name ?? t('needsLines.noSupplier')) : '', query.trim()].filter(Boolean),
       generatedAt: new Date(),
     });
@@ -565,6 +595,7 @@ export function RegisterClient({
       monthLabel={monthLabel}
       fellBack={fellBack}
       pending={monthPending}
+      hrefOf={hrefOf}
       onMonth={goToMonth}
       search={list ? { value: query, onChange: search, ref: searchRef } : null}
     />
@@ -605,7 +636,7 @@ export function RegisterClient({
     <div {...root} data-visible-total={totals.totalAgorot ?? 0} className={SCREEN}>
       <div className="min-w-0 flex-1">
         {head}
-        <ListLead text={headlineOf(list.open, locale)} action={headlineAction(month, list.open, viewer)} />
+        <ListLead text={headlineOf(month, list.open, locale)} action={headlineAction(month, list.open, viewer)} />
         <PlaceCards cards={placeCards(list, viewer, locale)} view={view} summaryOpen={summary != null} onPick={pickCard} />
         <ListBar
           count={count}

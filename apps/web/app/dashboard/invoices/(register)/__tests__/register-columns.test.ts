@@ -152,7 +152,7 @@ describe('the columns of words', () => {
   });
 
   it('say with whom an open gap is and for how long, and nothing on a clean invoice', () => {
-    expect(written('who', makeOpenRow())).toBe('אצלכם · 10 ימים');
+    expect(written('who', makeOpenRow())).toBe('אצל הבעלים · 10 ימים');
     expect(written('who', makeRow())).toBe('');
   });
 

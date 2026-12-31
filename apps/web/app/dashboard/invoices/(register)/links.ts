@@ -1,3 +1,4 @@
+import { EMPTY_TABLE_STATE, writeTableState, type TableUrlState } from '@/lib/components/table/urlState';
 import type { ViewParam } from '@/lib/invoices/places';
 import type { RegisterRow } from './model';
 
@@ -13,9 +14,10 @@ export const DESK_HREF = '/dashboard/approvals';
 /** The inbox's own list of documents to check (the view "נכנסות"). */
 export const INBOX_HREF = '/dashboard/inbox?filter=needs_review';
 
-/** The list on another month (0 = this month, -1 = the previous one); no view and no open summary. */
-export function monthHref(monthOffset: number): string {
-  return `${LIST_HREF}?month=${monthOffset}`;
+/** The list on another month (0 = this month, -1 = the previous one): the table keeps its columns and density, and no view and no summary go along. */
+export function monthHref(monthOffset: number, { cols, density }: Partial<TableUrlState> = {}): string {
+  const table = { ...EMPTY_TABLE_STATE, cols: cols ?? null, density: density ?? null };
+  return `${LIST_HREF}?${writeTableState(table, new URLSearchParams({ month: String(monthOffset) })).toString()}`;
 }
 
 /**

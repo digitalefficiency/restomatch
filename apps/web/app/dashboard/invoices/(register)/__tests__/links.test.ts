@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaceId } from '@/lib/invoices/types';
 import type { ViewParam } from '@/lib/invoices/places';
+import { parseTableState } from '@/lib/components/table/urlState';
 import { DESK_HREF, deskHref, INBOX_HREF, invoiceHref, LIST_HREF, monthHref, pageQuestionHref, unreadHref } from '../links';
 
 /**
@@ -19,6 +20,12 @@ describe('the list’s own address', () => {
 
   it('names the current month too: an address with no month may open the previous one', () => {
     expect(monthHref(0)).toBe('/dashboard/invoices?month=0');
+  });
+
+  it('keeps the columns and the density of the table, and nothing else of what the list has on screen', () => {
+    const now = parseTableState(new URLSearchParams('view=r-owner&sel=invoice-1&page=2&cols=supplier,gap&d=compact'));
+    expect(monthHref(-3, now)).toBe('/dashboard/invoices?month=-3&cols=supplier%2Cgap&d=compact');
+    expect(monthHref(-3, parseTableState(new URLSearchParams('view=paid&sel=invoice-1')))).toBe('/dashboard/invoices?month=-3');
   });
 });
 

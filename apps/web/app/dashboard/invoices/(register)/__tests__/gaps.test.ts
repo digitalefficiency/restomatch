@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgorotByBasis, DecisionRecord } from '@/lib/invoices/types';
 import { stripIsolates } from '@/lib/i18n/translate';
 import { formatIls } from '@/lib/money';
-import { gapLines, gapParts, knownTotal, listTotals, onlyToLink, stillOpenText } from '../gaps';
+import { gapLines, gapParts, hasOpenGapWithoutAmount, isGapOpen, knownTotal, listTotals, onlyToLink, stillOpenText } from '../gaps';
 import type { RegisterRow } from '../model';
 import { agorot, makeDecision, makeOpenRow, makeRow } from './make-row';
 
@@ -282,6 +282,33 @@ describe('a gap in print', () => {
 
   it('has no line for a basis with no ₪', () => {
     expect(gapLines(agorot({ vat: 1_700 }), 'he').map((line) => line.basis)).toEqual(['vat']);
+  });
+});
+
+describe('whether the gap a row prints is still open', () => {
+  it.each<[string, RegisterRow, boolean]>([
+    ['an open gap', makeOpenRow(), true],
+    ['an open gap of the VAT alone', makeOpenRow({ openAgorot: agorot({ vat: 1_700 }) }), true],
+    ['one that is open beside one that was decided', partlyDecidedRow({ excl: 3_000 }, 7_000, { amountAgorot: 4_000 }), true],
+    ['a possible duplicate', makeOpenRow({ openAgorot: agorot({ incl: 118_000 }) }, COPY), true],
+    ['a decided gap', decidedRow(4_000, { amountAgorot: 4_000 }), false],
+    // What is open there is the unit of a line: the ₪ belong to the gap that was decided.
+    ['a decided gap beside an open one with no ₪', partlyDecidedRow({}, 4_000, { amountAgorot: 4_000 }), false],
+    ['no gap', makeRow(), false],
+  ])('%s: %s', (_what, row, isOpen) => {
+    expect(isGapOpen(row)).toBe(isOpen);
+  });
+});
+
+describe('an invoice whose open gaps carry no ₪', () => {
+  it.each<[string, RegisterRow, boolean]>([
+    ['none of its open gaps does', makeOpenRow({ openAgorot: agorot() }), true],
+    ['they do, before VAT', makeOpenRow({ openAgorot: agorot({ excl: 1 }) }), false],
+    ['they do, including VAT', makeOpenRow({ openAgorot: agorot({ incl: 1 }) }), false],
+    ['they do, the VAT alone', makeOpenRow({ openAgorot: agorot({ vat: 1 }) }), false],
+    ['nothing is open', makeRow(), false],
+  ])('%s: %s', (_what, row, without) => {
+    expect(hasOpenGapWithoutAmount(row)).toBe(without);
   });
 });
 

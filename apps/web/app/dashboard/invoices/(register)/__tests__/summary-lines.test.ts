@@ -53,13 +53,25 @@ describe('billed for more than was received', () => {
       { qtyBilled: '12000.000', billedUnit: 'גרם', unitPriceBilled: '0.0200' },
       [BILLED_12_RECEIVED_7, gapOf(100)],
     ],
-    ['no unit on the order, nothing converted: the unit of the bill', { orderedUnit: null }, [BILLED_12_RECEIVED_7, gapOf(100)]],
+    // The unit of the order is not known (the viewer may not see it): the bill's own unit is no word on what was received.
+    ['no unit on the order, nothing converted: only the billed quantity has one', { orderedUnit: null }, ['חויבו 12 ק״ג, התקבלו 7', gapOf(100)]],
     [
       'no unit on the order and the bill was converted: numbers with no unit, never the wrong one',
       { orderedUnit: null, qtyBilled: '12000.000', billedUnit: 'גרם' },
       ['חויבו 12, התקבלו 7', gapOf(100)],
     ],
     ['no unit at all: numbers with no unit', { orderedUnit: null, billedUnit: null }, ['חויבו 12, התקבלו 7', gapOf(100)]],
+    // Units the engine cannot convert: it compares the figures as they stand.
+    [
+      'billed by the piece and ordered by the crate: each quantity in its own unit',
+      { billedUnit: "יח'", orderedUnit: 'ארגז', actualValue: '36.0000', qtyBilled: '36.000', expectedValue: '3.0000' },
+      ["חויבו 36 יח', התקבלו 3 ארגז", gapOf(100)],
+    ],
+    [
+      'the same unit in another spelling, or in the other language: the unit of the order for both',
+      { billedUnit: 'kg', orderedUnit: 'קילו' },
+      ['חויבו 12 קילו, התקבלו 7 קילו', gapOf(100)],
+    ],
   ])('%s', (_name, over, lines) => {
     expect(linesOf(makeGap(over))).toEqual(lines);
   });
@@ -136,7 +148,22 @@ describe('a price above the agreed one', () => {
   });
 
   it.each<[string, Partial<QueueRow>, Lines]>([
-    ['no unit on the order: the unit of the bill', { orderedUnit: null }, [PRICE_55_FOR_50, `20 ק״ג × ${ils(5)} = ${ils(100)} לפני מע״מ`]],
+    [
+      'no unit on the order: the prices with no "per"',
+      { orderedUnit: null },
+      [`${ils(55)} במקום ${ils(50)}, 10.0% יותר`, `20 ק״ג × ${ils(5)} = ${ils(100)} לפני מע״מ`],
+    ],
+    // ₪120 for a crate of 5 kg is not "₪120 instead of ₪24 per kg, 400% more".
+    [
+      'billed by the crate and ordered by weight, which the engine cannot convert: the amount alone',
+      { billedUnit: 'ארגז', orderedUnit: 'ק״ג', unitPriceBilled: '120.0000', actualValue: '120.0000', expectedValue: '24.0000' },
+      [null, gapOf(100)],
+    ],
+    [
+      'the same unit in another spelling: both prices per the unit of the order',
+      { billedUnit: 'קילו' },
+      [PRICE_55_FOR_50, gapOf(100)],
+    ],
     ['no unit at all: no "per"', { orderedUnit: null, billedUnit: null }, [`${ils(55)} במקום ${ils(50)}, 10.0% יותר`, gapOf(100)]],
     [
       'billed in grams and ordered in kilograms: the price per kilogram, and the amount alone',
@@ -320,7 +347,7 @@ describe('a gap with nothing stored beside its kind', () => {
 describe('the facts behind the words', () => {
   it('are whole numbers: ten-thousandths of a unit and of a shekel, and agorot', () => {
     expect(gapLinesOf(makeGap())).toEqual({
-      first: { kind: 'billedReceived', billed4: 120_000n, received4: 70_000n, unit: 'ק״ג' },
+      first: { kind: 'billedReceived', billed4: 120_000n, billedUnit: 'ק״ג', received4: 70_000n, receivedUnit: 'ק״ג' },
       second: { kind: 'times', qty4: 50_000n, unit: 'ק״ג', price4: 200_000n, agorot: 10_000 },
     });
     expect(gapLinesOf(makePriceGap({ claimAgorot: 6_000 }))).toEqual({

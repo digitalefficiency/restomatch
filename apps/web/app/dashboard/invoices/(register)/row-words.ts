@@ -81,9 +81,9 @@ export function whoWords(row: RegisterRow, ctx: RowContext): WhoWords | null {
   return waiting != null ? { kind: 'waiting', text: waiting } : null;
 }
 
-/** The same cell as one line of text (the CSV export). */
+/** The same cell as one line of a file (the CSV export). A file is read by others too: the role is named, never "אצלכם". */
 export function whoText(row: RegisterRow, ctx: RowContext): string {
-  const words = whoWords(row, ctx);
+  const words = whoWords({ ...row, holding: row.holding && { ...row.holding, mine: false } }, ctx);
   if (!words) return '';
   const parts =
     words.kind === 'open'

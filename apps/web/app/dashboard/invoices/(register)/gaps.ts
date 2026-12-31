@@ -51,6 +51,18 @@ function openParts(row: GapFields): AgorotByBasis {
   return row.state === 'held_duplicate' ? { ...NONE, incl: open.excl + open.incl + open.vat } : open;
 }
 
+/** Some of the gap a row prints is still open: the gap that is open may be one with no ₪, beside another that was decided. */
+export function isGapOpen(row: GapFields): boolean {
+  const open = openParts(row);
+  return BASES.some((b) => open[b] !== 0);
+}
+
+/** An invoice whose open gaps carry no ₪ at all: one that arrived with no order, a line missing on it. */
+export function hasOpenGapWithoutAmount(row: Pick<RegisterRow, 'holding'>): boolean {
+  const { holding } = row;
+  return holding != null && holding.openCount > 0 && BASES.every((b) => holding.openAgorot[b] === 0);
+}
+
 /**
  * A gap that the approvals desk can only link and not decide: an invoice that waits to be linked, or a
  * held copy whose own gap is that it has no order. No "להחלטה" leads to it.

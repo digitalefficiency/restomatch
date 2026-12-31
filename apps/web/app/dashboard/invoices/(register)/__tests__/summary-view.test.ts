@@ -306,18 +306,16 @@ describe('several open gaps', () => {
   });
 
   it.each<[string, Partial<Holding>, Partial<QueueRow>, string[]]>([
-    ['the shown gap is all of their ₪', { openCount: 2 }, {}, FIGURES],
-    [
-      'the shown gap is all of their ₪, and these are VAT',
-      { openCount: 2, openAgorot: agorot({ vat: 1_700 }) },
-      makeVatGap(),
-      [`פער של ${ils(17)} מע״מ`],
-    ],
-    ['the row knows of no ₪ yet', { openCount: 2, openAgorot: agorot() }, {}, FIGURES],
-    ['none of them names ₪', { openCount: 2, openAgorot: agorot() }, { claimable: false, claimAgorot: 0 }, FIGURES.slice(0, 1)],
-    ['only one is open', { openCount: 1, openAgorot: agorot({ excl: 12_000 }) }, {}, FIGURES],
-  ])('adds no sum when %s', (_when, open, over, figures) => {
-    expect(tell(openRow(open), { queue: [makeGap(over)] }).figures).toEqual(figures);
+    ['the shown gap is all of their ₪', {}, {}, FIGURES],
+    ['the shown gap is all of their ₪, and these are VAT', { openAgorot: agorot({ vat: 1_700 }) }, makeVatGap(), [`פער של ${ils(17)} מע״מ`]],
+    ['the row knows of no ₪ yet', { openAgorot: agorot() }, {}, FIGURES],
+    ['none of them names ₪', { openAgorot: agorot() }, { claimable: false, claimAgorot: 0 }, FIGURES.slice(0, 1)],
+  ])('says how many they are, with no sum, when %s', (_when, open, over, figures) => {
+    expect(tell(openRow({ openCount: 2, ...open }), { queue: [makeGap(over)] }).figures).toEqual([...figures, '2 פערים פתוחים']);
+  });
+
+  it('says nothing of the kind when only one is open', () => {
+    expect(tell(openRow({ openCount: 1, openAgorot: agorot({ excl: 12_000 }) }), { queue: [makeGap()] }).figures).toEqual(FIGURES);
   });
 });
 

@@ -15,7 +15,7 @@ import { ddmmyyyy } from '@/lib/invoices/state';
 import { basisText, openAmountText } from '@/lib/invoices/words';
 import { columnHeads, type ColumnId } from './columns';
 import { dueOf } from './due';
-import { gapLines, gapParts, knownTotal, stillOpenText, type ListTotals } from './gaps';
+import { gapLines, gapParts, isGapOpen, knownTotal, stillOpenText, type ListTotals } from './gaps';
 import { T } from './list-table-classes';
 import type { RegisterRow, RowContext } from './model';
 import { InvoiceState, Ltr, SupplierName } from './pieces';
@@ -111,6 +111,10 @@ export function ListTable(props: ListTableProps) {
               data-row-id={row.id}
               data-index={firstIndex + i}
               className={cn(T.row(row.id === openId), !phoneAll && T.rowCut)}
+              onMouseDown={(e) => {
+                // The second press of a double click: the first one moved the rows, and this may be another. The focus stays.
+                if (e.detail > 1 && row.id !== openId) e.preventDefault();
+              }}
               onClick={(e) => props.onRowClick(row, e)}
               onFocus={() => props.onRowFocus(row.id)}
             >
@@ -120,7 +124,7 @@ export function ListTable(props: ListTableProps) {
                   id={NAMES_ROW[id] && `${row.id}-${NAMES_ROW[id]}`}
                   role="cell"
                   data-col={id}
-                  className={cn(T.td(density), id === 'gap' && T.gap(!row.holding), cellClass[id])}
+                  className={cn(T.td(density), id === 'gap' && T.gap(!isGapOpen(row)), cellClass[id])}
                 >
                   <CellContent id={id} row={row} ctx={ctx} open={open} foldNumber={has('number')} figuresOnly={figuresOnly} />
                 </td>
@@ -240,7 +244,7 @@ const CellContent = memo(function CellContent({ id, row, ctx, open, foldNumber, 
     case 'gap': {
       const gap = gapParts(row);
       if (!gap) return null;
-      const calm = !row.holding && T.gapCalm;
+      const calm = !isGapOpen(row) && T.gapCalm;
       return (
         <>
           {gapLines(gap, locale).map((line) => (

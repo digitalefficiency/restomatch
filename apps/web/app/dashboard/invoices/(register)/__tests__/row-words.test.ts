@@ -254,7 +254,8 @@ describe('the same cell as one line of text, for the export', () => {
     [
       'an open gap with its reason',
       makeOpenRow({ reason: BILLED_OVER_RECEIVED }),
-      'אצלכם · 10 ימים · חיוב על יותר ממה שהתקבל חוסם תשלום',
+      // A file goes on to others: the viewer's own role is named too.
+      'אצל הבעלים · 10 ימים · חיוב על יותר ממה שהתקבל חוסם תשלום',
     ],
     [
       'an open gap with no reason, on an invoice that waits',

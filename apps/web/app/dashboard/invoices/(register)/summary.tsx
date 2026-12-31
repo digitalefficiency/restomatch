@@ -148,7 +148,10 @@ function StillRead({ row, line }: { row: RegisterRow; line: string | null }) {
   );
 }
 
-const readOf = <T,>({ data, isError }: { data: T | undefined; isError: boolean }): Read<T> => data ?? (isError ? 'failed' : 'loading');
+type Query<T> = { data: T | undefined; isError: boolean; fetchStatus: 'fetching' | 'paused' | 'idle' };
+/** It failed, or it waits for a network: neither is "still reading". */
+const isStuck = ({ isError, fetchStatus }: Query<unknown>) => isError || fetchStatus === 'paused';
+const readOf = <T,>(query: Query<T>): Read<T> => query.data ?? (isStuck(query) ? 'failed' : 'loading');
 
 type BodyProps = Pick<SummaryProps, 'row' | 'ctx' | 'read' | 'onRefresh'> & { focusTitle: () => void };
 
@@ -163,10 +166,11 @@ function SummaryBody({ row, ctx, read, onRefresh, focusTitle }: BodyProps) {
   const due = dueOf(row, ctx);
   const retry = () => {
     focusTitle();
-    // All of it was read, but the row's gap is no longer in the queue: it was decided a moment ago.
-    if (!detail.isError && !queue.isError) onRefresh();
-    if (detail.isError) void detail.refetch();
-    if (queue.isError) void queue.refetch();
+    if (isStuck(detail)) void detail.refetch();
+    // All of it was read, and the row's gap was not in the queue: the row is old (it was decided a moment ago), or the queue is.
+    const both = !isStuck(detail) && !isStuck(queue);
+    if (both) onRefresh();
+    if (both || isStuck(queue)) void queue.refetch();
   };
   return (
     <>
@@ -295,10 +299,12 @@ export function SummarySheet({ summary, onClose }: { summary: SummaryProps | nul
     if (!id || !heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
-    // This sheet keeps its height: the handle is there for a pull down, and is no button for the keyboard or a screen reader.
+    // This sheet keeps its height: the handle, the button before the title, is there for a pull down, and is no button for the
+    // keyboard or a screen reader.
     const handle = heading.closest('dialog')?.querySelector('button');
-    handle?.setAttribute('tabindex', '-1');
-    handle?.setAttribute('aria-hidden', 'true');
+    if (!handle || !(handle.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+    handle.setAttribute('tabindex', '-1');
+    handle.setAttribute('aria-hidden', 'true');
   }, [id]);
   // A finger on the sheet would scroll the list behind it, and the tapped row out of sight.
   const isOpen = id != null;

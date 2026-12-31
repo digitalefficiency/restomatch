@@ -9,7 +9,6 @@ import { Input } from '@/lib/components/Input';
 import { useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import type { HeadlineAction } from './headline';
-import { monthHref } from './links';
 import { OLDEST_MONTH_OFFSET } from './month';
 
 /** With a modifier key the press is the browser's own: another tab, another window, a download. */
@@ -24,14 +23,14 @@ const STEPS = {
  * An arrow of the month control. At the end of the range it stays the same link and leads nowhere:
  * if it went away, the focus of a person who steps with Enter would go with it.
  */
-function MonthStep({ kind, monthOffset, onMonth }: { kind: keyof typeof STEPS } & Pick<ListHeadProps, 'monthOffset' | 'onMonth'>) {
+function MonthStep({ kind, monthOffset, hrefOf, onMonth }: { kind: keyof typeof STEPS } & Pick<ListHeadProps, 'monthOffset' | 'hrefOf' | 'onMonth'>) {
   const t = useT(invoices);
   const { by, name, testId, fk } = STEPS[kind];
   const to = monthOffset + by;
   const leads = to <= 0 && to >= OLDEST_MONTH_OFFSET;
   return (
     <Link
-      href={monthHref(leads ? to : monthOffset)}
+      href={hrefOf(leads ? to : monthOffset)}
       scroll={false}
       aria-label={t(name)}
       aria-disabled={leads ? undefined : true}
@@ -67,6 +66,8 @@ export interface ListHeadProps {
   fellBack: boolean;
   /** Another month is on its way. */
   pending: boolean;
+  /** The address of a month, for another tab too. */
+  hrefOf: (monthOffset: number) => string;
   /** A plain click on a month's link, with the month's offset. */
   onMonth: (monthOffset: number) => void;
   /** Null when the month could not be read: there is nothing to search. */
@@ -74,7 +75,7 @@ export interface ListHeadProps {
 }
 
 /** The page's name, the month with the way to the previous and the next one, and the search. */
-export function ListHead({ monthOffset, monthLabel, fellBack, pending, onMonth, search }: ListHeadProps) {
+export function ListHead({ monthOffset, monthLabel, fellBack, pending, hrefOf, onMonth, search }: ListHeadProps) {
   const t = useT(invoices);
   return (
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
@@ -85,15 +86,15 @@ export function ListHead({ monthOffset, monthLabel, fellBack, pending, onMonth, 
         aria-busy={pending || undefined}
         className="inline-flex items-center gap-0.5 lg:gap-0 lg:rounded-control lg:bg-surface-sunken"
       >
-        <MonthStep kind="prev" monthOffset={monthOffset} onMonth={onMonth} />
+        <MonthStep kind="prev" monthOffset={monthOffset} hrefOf={hrefOf} onMonth={onMonth} />
         <span data-testid="register-month" className={cn('whitespace-nowrap px-0.5 text-center text-body-sm text-fg-secondary', NAME_ROOM, NAME_ON_PHONE)}>
           {monthLabel}
         </span>
-        <MonthStep kind="next" monthOffset={monthOffset} onMonth={onMonth} />
+        <MonthStep kind="next" monthOffset={monthOffset} hrefOf={hrefOf} onMonth={onMonth} />
       </div>
       {fellBack ? (
         <Link
-          href={monthHref(0)}
+          href={hrefOf(0)}
           scroll={false}
           data-testid="register-prev-month-shown"
           data-fk="month-now"

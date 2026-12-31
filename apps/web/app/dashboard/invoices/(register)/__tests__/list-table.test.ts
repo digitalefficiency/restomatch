@@ -307,6 +307,13 @@ describe('the parts of the table', () => {
     expect(money(1050)).toEqual([['סכום כולל מע״מ'], ['פער לפני מע״מ']]);
   });
 
+  it('on paper its head and its foot stand still: they would cover rows on a sheet as wide as a desk', () => {
+    const table = draw({ rows: EVERY_KIND, ctx: EVERY_CTX });
+    const sticky = withAttr(table, 'class').filter((el) => classesOf(el).some((name) => /(^|:)sticky$/.test(name)));
+    expect(sticky).toHaveLength(2 * columnsShown(null).length);
+    expect(sticky.filter((el) => !classesOf(el).includes('print:static'))).toEqual([]);
+  });
+
   it('is measured by its own width, not by the window', () => {
     const [frame] = inside(draw());
     expect(frame && classesOf(frame)).toContain('[container-type:inline-size]');
@@ -488,6 +495,18 @@ describe('the gap of a row', () => {
   ])('says its VAT basis: %s', (_what, row, desk, phone) => {
     const cell = cellOf(row, 'gap');
     expect([lines(cell), lines(cell, 'phone')]).toEqual([desk, phone]);
+  });
+
+  it.each<[string, RegisterRow, boolean]>([
+    ['an open one stands out', open({ excl: 3_870 }), false],
+    ['a decided one is calm', credited(4_000), true],
+    ['a decided one stays calm beside an open one with no ₪', open({}, { gapAgorot: 4_000, lastDecision: makeDecision({ amountAgorot: 4_000 }) }), true],
+  ])('%s, at a desk and on a phone', (_what, row, calm) => {
+    const cell = cellOf(row, 'gap');
+    const labels = withAttr(cell, 'class').filter((el) => classesOf(el).includes('lg:hidden'));
+    expect(labels).toHaveLength(1);
+    for (const el of [cell, ...labels]) expect(classesOf(el).includes('text-fg-tertiary')).toBe(calm);
+    expect(classesOf(cell).includes('font-semibold')).toBe(!calm);
   });
 
   it('says its VAT basis in English too', () => {
@@ -787,6 +806,19 @@ describe('what a press, the focus and a key tell the screen', () => {
     const row = made(createElement(ListTable, tableProps({ rows, onRowClick }))).find((el) => el.props['data-row-id'] === 'b');
     row?.props.onClick?.(press);
     expect(onRowClick.mock.calls).toEqual([[rows[1], press]]);
+  });
+
+  // The first press of a double click opens the summary, and that moves the rows under the pointer.
+  it.each<[string, number, string | null, boolean]>([
+    ['one press', 1, null, true],
+    ['the second press, on the row whose summary the first one opened: a word can be marked', 2, 'b', true],
+    ['the second press, on another row', 2, 'a', false],
+    ['the third one', 3, 'a', false],
+  ])('%s: the focus may come here: %s, open %s, %s', (_what, detail, openId, may) => {
+    const preventDefault = vi.fn();
+    const row = made(createElement(ListTable, tableProps({ rows, openId }))).find((el) => el.props['data-row-id'] === 'b');
+    row?.props.onMouseDown?.({ detail, preventDefault });
+    expect(preventDefault.mock.calls).toHaveLength(may ? 0 : 1);
   });
 
   it('the focus names its own row', () => {

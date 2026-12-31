@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Locale } from '@/lib/i18n/config';
+import type { ViewParam } from '@/lib/invoices/places';
 import type { AgorotByBasis } from '@/lib/invoices/types';
 import { COLUMN_IDS } from '../columns';
 import { listCsv, type ListExportInput } from '../export';
@@ -36,7 +38,7 @@ function parseCsv(text: string): string[][] {
 
 /** The file of these rows, read back: what it says about itself, an empty line, the heads, the rows, the totals. */
 function exported(rows: readonly RegisterRow[], over: Partial<ListExportInput> = {}) {
-  const input = { rows, columns: COLUMN_IDS, ctx: context(), period: 'דצמבר 2026', scope: 'כל החודש', filters: [], generatedAt: NOW };
+  const input = { rows, columns: COLUMN_IDS, ctx: context(), period: 'דצמבר 2026', view: null, filters: [], generatedAt: NOW };
   const { filename, text } = listCsv({ ...input, ...over });
   const lines = parseCsv(text);
   const blank = lines.findIndex((cells) => cells.length === 1 && cells[0] === '');
@@ -94,7 +96,7 @@ describe('the rows and the columns of the file', () => {
     );
     const file = exported([row]);
     expect(file.heads).toEqual([SUPPLIER, NUMBER, 'תאריך', TOTAL, 'לתשלום עד', 'מצב', WHO, GAP]);
-    expect(file.body).toEqual([['ספק ב', 'T-3001', '26.12.2026', '1234.56', '15.01.2027', 'פער פתוח', 'אצלכם · 10 ימים', '42.5']]);
+    expect(file.body).toEqual([['ספק ב', 'T-3001', '26.12.2026', '1234.56', '15.01.2027', 'פער פתוח', 'אצל הבעלים · 10 ימים', '42.5']]);
   });
 
   it('holds only the columns that are visible, in the rows and in the totals', () => {
@@ -230,14 +232,28 @@ describe('invisible direction marks', () => {
 describe('what the file says about itself', () => {
   it('holds the month, the place, the filters in force and the time in Israel', () => {
     const generatedAt = new Date('2026-12-31T08:05:00Z');
-    const { about } = exported([makeRow()], { period: 'נובמבר 2026', scope: 'אצלכם', filters: ['ספק א', 'T-10'], generatedAt });
+    const { about } = exported([makeRow()], { period: 'נובמבר 2026', view: 'paid', filters: ['ספק א', 'T-10'], generatedAt });
     expect(about).toEqual([
       ['רשימת החשבוניות של החודש'],
       ['תקופה', 'נובמבר 2026'],
-      ['היקף', 'אצלכם'],
+      ['היקף', 'שולמו'],
       ['סינון', 'ספק א · T-10'],
       ['הופק', '31.12.2026 10:05 (Asia/Jerusalem)'],
     ]);
+  });
+
+  // Whoever gets the file is not whoever made it: "אצלכם" would be wrong there.
+  it.each<[ViewParam | null, string, string]>([
+    [null, 'כל החודש', 'The whole month'],
+    ['r-owner', 'אצל הבעלים', 'With the owner'],
+    ['r-manager', 'אצל הניהול', 'With management'],
+    ['ok', 'בלי פער פתוח', 'No open gap'],
+    ['review', 'אצל הבעלים, אצל הניהול, אצל הנהלת החשבונות', 'With the owner, With management, With bookkeeping'],
+    ['noAllocation', 'ללא מספר הקצאה', 'No allocation number'],
+  ])('names its place for every reader, and the role of whoever made it too: %s', (view, he, en) => {
+    const scope = (locale: Locale) =>
+      exported([makeRow()], { view, ctx: context({ viewer: 'owner', locale }) }).about.find(([name]) => name === (locale === 'he' ? 'היקף' : 'Scope'))?.[1];
+    expect([scope('he'), scope('en')]).toEqual([he, en]);
   });
 
   it('says that nothing is filtered', () => {

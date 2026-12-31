@@ -143,12 +143,17 @@ function gapStory(input: StoryInput, holding: Holding): Story {
   const line = typeof detail === 'string' ? undefined : detail.lines.find((l) => l.findings.some((f) => f.id === gap.id));
   const loading = asksDetail && detail === 'loading';
   const calc = gapLinesText(gapLinesOf(gap, line?.notCounted ?? null), locale);
-  // One gap is shown; when the invoice's open gaps come to another amount, that is said too.
+  // One gap is shown. That more are open is said too, with the ₪ of them all when it is not the one shown.
   const shown = onBasis(gap.claimBasis, gap.claimed ? 0 : gap.claimAgorot);
-  const allOpen = openAmountText(holding.openAgorot, locale);
+  const isAll = BASES.every((b) => shown[b] === holding.openAgorot[b]);
   const all =
-    holding.openCount > 1 && allOpen != null && BASES.some((b) => shown[b] !== holding.openAgorot[b])
-      ? `${createTranslator(locale, invoices)('list.places.openCount', { count: holding.openCount })} · ${allOpen}`
+    holding.openCount > 1
+      ? [
+          createTranslator(locale, invoices)('list.places.openCount', { count: holding.openCount }),
+          isAll ? null : openAmountText(holding.openAgorot, locale),
+        ]
+          .filter(isText)
+          .join(' · ')
       : null;
   // An arrival with no order has no item, and its name only repeats that the invoice waits for one:
   // it is not printed for the moment before that sentence either.

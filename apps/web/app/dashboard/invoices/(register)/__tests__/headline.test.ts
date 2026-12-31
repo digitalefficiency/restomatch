@@ -17,10 +17,16 @@ const en = (shekels: number) => formatIls(shekels, { maximumFractionDigits: 2, l
 
 interface Sentence {
   when: string;
+  /** The invoices of the month, where the sentence depends on them. */
+  rows?: RegisterRow[];
   open: MonthOpenGaps;
   he: string;
   en: string;
 }
+
+/** An open gap that carries no ₪: an invoice that arrived with no order. */
+const noAmount = (mine: boolean, over: Partial<RegisterRow> = {}) =>
+  makeOpenRow({ role: mine ? 'owner' : 'manager', mine, openAgorot: agorot() }, over);
 
 const SENTENCES: Sentence[] = [
   {
@@ -130,6 +136,42 @@ const SENTENCES: Sentence[] = [
     he: 'אין פער שמחכה לכם, ו־3 פערים אצל אחרים.',
     en: 'No gap is waiting for you, and 3 gaps are with others.',
   },
+  // Only some of a side's gaps carry ₪: its number is said beside what they come to.
+  {
+    when: 'of my several gaps only one has ₪',
+    rows: [noAmount(true), makeOpenRow()],
+    open: makeOpen({ owner: { count: 37, agorot: { excl: 4_000 } } }),
+    he: `37 פערים בסך ${he(40)} לפני מע״מ מחכים לכם.`,
+    en: `37 gaps, ${en(40)} before VAT in total, are waiting for you.`,
+  },
+  {
+    when: 'some of mine have no ₪, and those of the other role all have',
+    rows: [noAmount(true), makeOpenRow({ mine: false })],
+    open: makeOpen({ owner: { count: 3, agorot: { excl: 4_000 } }, manager: { count: 2, agorot: { excl: 8_000 } } }),
+    he: `3 פערים בסך ${he(40)} לפני מע״מ מחכים לכם, ועוד ${he(80)} אצל הניהול.`,
+    en: `3 gaps, ${en(40)} before VAT in total, are waiting for you, and ${en(80)} with management.`,
+  },
+  {
+    when: 'mine all have ₪, and some of the other role’s have none',
+    rows: [makeOpenRow(), noAmount(false)],
+    open: makeOpen({ owner: { count: 2, agorot: { excl: 4_000 } }, manager: { count: 5, agorot: { excl: 8_000 } } }),
+    he: `פערים של ${he(40)} לפני מע״מ מחכים לכם, ועוד 5 פערים אצל הניהול.`,
+    en: `Gaps of ${en(40)} before VAT are waiting for you, and 5 gaps with management.`,
+  },
+  {
+    when: 'none is mine, and some of the other role’s have no ₪',
+    rows: [noAmount(false)],
+    open: makeOpen({ manager: { count: 5, agorot: { excl: 8_000 } } }),
+    he: `אין פער שמחכה לכם, ו־5 פערים בסך ${he(80)} לפני מע״מ אצל הניהול.`,
+    en: `No gap is waiting for you, and 5 gaps, ${en(80)} before VAT in total, are with management.`,
+  },
+  {
+    when: 'the one with no ₪ is an invoice that is included in another one: it is in no count',
+    rows: [noAmount(true, { place: null })],
+    open: makeOpen({ owner: { count: 2, agorot: { excl: 4_000 } } }),
+    he: `פערים של ${he(40)} לפני מע״מ מחכים לכם.`,
+    en: `Gaps of ${en(40)} before VAT are waiting for you.`,
+  },
   // The VAT basis: said once when the whole sentence is on one, else beside each amount. A side on two is counted.
   {
     when: 'mine are on two VAT bases',
@@ -179,11 +221,11 @@ describe('the opening sentence', () => {
   const EACH = SENTENCES.map((s): [string, Sentence] => [s.when, s]);
 
   it.each(EACH)('in Hebrew, when %s', (_when, s) => {
-    expect(stripIsolates(headlineOf(s.open, 'he'))).toBe(s.he);
+    expect(stripIsolates(headlineOf(s.rows ?? [], s.open, 'he'))).toBe(s.he);
   });
 
   it.each(EACH)('in English, when %s', (_when, s) => {
-    expect(stripIsolates(headlineOf(s.open, 'en'))).toBe(s.en);
+    expect(stripIsolates(headlineOf(s.rows ?? [], s.open, 'en'))).toBe(s.en);
   });
 
   it('a role with no open gap is not one of the others', () => {
@@ -192,7 +234,7 @@ describe('the opening sentence', () => {
       manager: { count: 1, agorot: { excl: 8_000 } },
       bookkeeper: { count: 0 },
     });
-    expect(headlineOf(open, 'he')).toMatch(/ אצל הניהול\.$/);
+    expect(headlineOf([], open, 'he')).toMatch(/ אצל הניהול\.$/);
   });
 });
 

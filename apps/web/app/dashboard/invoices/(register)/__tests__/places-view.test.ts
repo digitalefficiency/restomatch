@@ -4,7 +4,7 @@ import { stripIsolates } from '@/lib/i18n/translate';
 import { parseView, type ViewParam } from '@/lib/invoices/places';
 import type { GapRole, MonthOpenGaps, PlaceId, PlaceSummary } from '@/lib/invoices/types';
 import { formatIls } from '@/lib/money';
-import type { ListData } from '../model';
+import type { ListData, RegisterRow } from '../model';
 import { cardPressed, placeCards, type CardId, type PlaceCard } from '../places-view';
 import { agorot, makeOpen, makeOpenRow, makePlace, makeRow } from './make-row';
 
@@ -18,6 +18,7 @@ const PLACES: PlaceId[] = ['r-owner', 'r-manager', 'r-bookkeeper', 'wait', 'dup'
 const ils = (shekels: number, locale: Locale = 'he') => formatIls(shekels, { maximumFractionDigits: 2, locale });
 
 interface Month {
+  rows?: RegisterRow[];
   open?: MonthOpenGaps;
   totalInclVatAgorot?: number;
   viewer?: GapRole;
@@ -26,8 +27,8 @@ interface Month {
 
 /** The cards of a month that holds these places, for the owner and in Hebrew unless said otherwise. */
 function cardsOf(places: PlaceSummary[], month: Month = {}): PlaceCard[] {
-  const { open = makeOpen({}), totalInclVatAgorot = 0, viewer = 'owner', locale = 'he' } = month;
-  return placeCards({ places, open, totalInclVatAgorot }, viewer, locale);
+  const { rows = [], open = makeOpen({}), totalInclVatAgorot = 0, viewer = 'owner', locale = 'he' } = month;
+  return placeCards({ rows, places, open, totalInclVatAgorot }, viewer, locale);
 }
 
 /** One of those cards. A card that is not drawn fails the test instead of reading as "no line". */
@@ -198,6 +199,44 @@ describe('the third line of a role’s card', () => {
   });
 });
 
+describe('gaps of which only some carry ₪', () => {
+  const owners = makePlace('r-owner', { count: 2, openCount: 3, openAgorot: agorot({ excl: 4_000 }) });
+  const paid = makePlace('paid', { count: 2, openCount: 2, openAgorot: agorot({ excl: 4_500 }) });
+  const open = makeOpen({ owner: { count: 5, agorot: { excl: 8_500 } } });
+  const priced = makeOpenRow({}, { place: 'r-owner' });
+  const unpriced = (over: Partial<RegisterRow> = {}) => makeOpenRow({ openAgorot: agorot() }, over);
+
+  it.each<[string, RegisterRow[], string[]]>([
+    [
+      'all of them: the ₪ alone',
+      [priced],
+      [`פערים של ${ils(40)} לפני מע״מ`, `פערים של ${ils(45)} לפני מע״מ`, `פערים פתוחים של ${ils(85)} לפני מע״מ`],
+    ],
+    [
+      'an invoice of the first place has none: how many there are is said there, and over the whole month',
+      [priced, unpriced()],
+      [`3 פערים · ${ils(40)} לפני מע״מ`, `פערים של ${ils(45)} לפני מע״מ`, `5 פערים פתוחים · ${ils(85)} לפני מע״מ`],
+    ],
+    [
+      'a paid invoice has none',
+      [unpriced({ state: 'paid', place: 'paid' })],
+      [`פערים של ${ils(40)} לפני מע״מ`, `2 פערים · ${ils(45)} לפני מע״מ`, `5 פערים פתוחים · ${ils(85)} לפני מע״מ`],
+    ],
+    [
+      'the one that has none is included in another invoice: it is in no count',
+      [priced, unpriced({ place: null })],
+      [`פערים של ${ils(40)} לפני מע״מ`, `פערים של ${ils(45)} לפני מע״מ`, `פערים פתוחים של ${ils(85)} לפני מע״מ`],
+    ],
+  ])('%s', (_what, rows, notes) => {
+    expect(cardsOf([owners, paid], { rows, open }).map((c) => plain(c.note))).toEqual(notes);
+  });
+
+  it('says it in English too', () => {
+    const cards = cardsOf([owners], { rows: [unpriced()], open, locale: 'en' });
+    expect(cards.map((c) => plain(c.note))).toEqual([`3 gaps · ${ils(40, 'en')} before VAT`, `5 open gaps · ${ils(85, 'en')} before VAT`]);
+  });
+});
+
 describe('the third line of the other places', () => {
   it.each<[string, PlaceSummary, string, string]>([
     [
@@ -211,6 +250,12 @@ describe('the third line of the other places', () => {
       makePlace('wait', { count: 1, consolidatedCount: 1 }),
       'חשבונית מרכזת',
       'Consolidated invoice',
+    ],
+    [
+      'paid: a gap that is still open, which the line of the whole month counts too',
+      makePlace('paid', { count: 2, openCount: 1, openAgorot: agorot({ excl: 4_250 }), byState: { paid: 2 } }),
+      `פער של ${ils(42.5)} לפני מע״מ`,
+      `A gap of ${ils(42.5, 'en')} before VAT`,
     ],
     [
       'missing a number: the supplier has to be asked while one of them was not asked for yet',
@@ -267,7 +312,7 @@ describe('the third line of the other places', () => {
     ],
     ['numbers that were all asked of the supplier', makePlace('alloc', { count: 2, allocationRequestedCount: 2 })],
     ['copies held as duplicates', makePlace('dup', { count: 2, byState: { held_duplicate: 2 } })],
-    ['paid invoices', makePlace('paid', { count: 2, openCount: 1, openAgorot: agorot({ excl: 4_250 }), byState: { paid: 2 } })],
+    ['paid invoices with nothing open', makePlace('paid', { count: 2, byState: { paid: 2 } })],
     // Not every one of them is "תקינה": the line says nothing rather than "כולן תקינות".
     ['clear invoices beside an approved one', makePlace('ok', { count: 3, byState: { clean: 2, approved: 1 } })],
   ])('there is none for %s', (_case, place) => {

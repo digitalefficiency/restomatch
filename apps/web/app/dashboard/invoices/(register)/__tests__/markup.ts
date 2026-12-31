@@ -106,6 +106,7 @@ export interface Made {
   props: {
     ref?: unknown;
     onClick?: (press?: unknown) => void;
+    onMouseDown?: (press: unknown) => void;
     onChange?: (e: unknown) => void;
     onFocus?: () => void;
     onKeyDown?: (e: unknown) => void;
