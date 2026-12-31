@@ -182,6 +182,39 @@ test.afterAll(async () => {
   for (const f of stored) rmSync(f, { force: true });
 });
 
+/**
+ * INV-05 decides from this screen while its key `decideOnInvoice` is on, which it is unless it is stored `false`. The
+ * tests about the screen without the decision (the button to the desk, no decision control, the copy numbers) store it
+ * `false` first, which is this package's screen exactly; what was stored comes back after the test, passed or failed.
+ */
+let restoreDecideKey: (() => Promise<unknown>) | undefined;
+test.afterEach(async () => {
+  await restoreDecideKey?.();
+  restoreDecideKey = undefined;
+});
+async function withoutTheDecision(): Promise<void> {
+  const before = await storeDecideKey(false);
+  restoreDecideKey = () => storeDecideKey(before);
+}
+/** Stores `features.decideOnInvoice` on the demo restaurant (null: takes it out, so its default counts). Returns what was there. */
+async function storeDecideKey(value: boolean | null): Promise<boolean | null> {
+  const sql = e2eSql();
+  try {
+    const settings = sql`(case jsonb_typeof(settings) when 'object' then settings when 'string' then (settings #>> '{}')::jsonb else '{}'::jsonb end)`;
+    const [r] = await sql<{ id: string; before: string | null }[]>`
+      select id, ${settings} #>> '{features,decideOnInvoice}' as before
+      from restaurants where name = ${DEMO_RESTAURANT_NAME} order by created_at limit 1`;
+    const next =
+      value === null
+        ? sql`${settings} #- '{features,decideOnInvoice}'`
+        : sql`jsonb_set(${settings}, '{features,decideOnInvoice}', to_jsonb(${value}::boolean), true)`;
+    await sql`update restaurants set settings = ${next} where id = ${r!.id}`;
+    return r!.before === null ? null : r!.before === 'true';
+  } finally {
+    await sql.end();
+  }
+}
+
 /** A demo invoice whose open gap is routed to `role` — read only, never decided. */
 async function demoInvoiceWithGapOf(role: 'owner' | 'manager', opts: { cleanLine?: boolean } = {}): Promise<string> {
   const sql = e2eSql();
@@ -481,6 +514,7 @@ test('the whole screen is a real dialog: from the toolbar, Escape and its button
 });
 
 test('the gap card and the button to the desk (S7, S8): "להחלטה" carries the invoice and the gap; the role that may not decide reads the sentence', async ({ browser }) => {
+  await withoutTheDecision();
   // The owner may decide the owner's gap and the manager's.
   const owner = await signedIn(browser, 'owner');
   for (const inv of [own.owner, own.manager]) {
@@ -553,6 +587,7 @@ test('the count of open gaps equals the desk\'s for the demo invoices (the ₪0 
 });
 
 test('no decision control exists on this screen in INV-01', async ({ browser }) => {
+  await withoutTheDecision();
   const page = await signedIn(browser, 'owner');
   await page.goto(`/dashboard/invoices/${own.owner.id}`);
   await expect(page.locator('[data-testid=gap-card][data-current=true]')).toBeVisible();
@@ -569,6 +604,7 @@ test('no decision control exists on this screen in INV-01', async ({ browser }) 
 });
 
 test('the copy numbers (owner 1440): within the detail budget 110 / 320 / 3', async ({ browser }) => {
+  await withoutTheDecision();
   const page = await signedIn(browser, 'owner');
   await page.goto(`/dashboard/invoices/${await demoInvoiceWithGapOf('owner')}?from=approvals`);
   await expect(page.getByTestId('invoice-payment')).toBeVisible();

@@ -6,6 +6,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import type { DecisionRecord, QueueRow } from '@/lib/invoices/types';
 import { notYoursText } from '@/lib/invoices/words';
+import { DecideGap, takesGap } from './decide';
 import type { Screen } from './screen-controller';
 
 /**
@@ -50,10 +51,12 @@ export function deskHrefOf(gap: Pick<QueueRow, 'id' | 'invoiceId'>): string {
  * (one import and one branch) to mount the desk's own decision here, with these five props unchanged.
  */
 export function GapActions({ gap, decided, slot, features, screen }: GapActionsProps) {
-  void features; // read by INV-05 (the switch-off key `decideOnInvoice`)
   const t = useT(invoices);
   const locale = useLocale();
   const gapId = gap?.id ?? decided?.gapId ?? undefined;
+
+  // INV-05: with the key `decideOnInvoice` on, the mounts it takes are the decision itself.
+  if (takesGap({ gap, decided, slot, features })) return <DecideGap gap={gap} decided={decided} slot={slot} features={features} screen={screen} />;
 
   if (slot === 'message') {
     return <div data-testid="gap-actions" data-slot="message" />;
