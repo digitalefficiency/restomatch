@@ -5,6 +5,7 @@ import { consolidated } from '../lib/i18n/messages/consolidated';
 import { ingest } from '../lib/i18n/messages/ingest';
 import { inventory } from '../lib/i18n/messages/inventory';
 import { nav } from '../lib/i18n/messages/nav';
+import { overview } from '../lib/i18n/messages/overview';
 import { vat } from '../lib/i18n/messages/vat';
 import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
 import { collectPageErrors, e2eSql, ensurePasswordUser } from './helpers';
@@ -336,9 +337,10 @@ test.describe('owner', () => {
     const menu = page.locator('aside');
     await expect(menu.getByRole('link', { name: nav.en.links.claims, exact: true })).toHaveAttribute('href', '/dashboard/leaks/claims');
     expect(nav.en.links.claims).toBe('Credit requests');
-    // The home names them the same way: under the leak and in the list of what waits.
-    await expect(area(page).getByRole('link', { name: 'Credit requests', exact: true })).toBeVisible();
+    // The home names them the same way: in the list of what waits, and under the leak. That link is there only
+    // in a month that already has a leak (not on the 1st), so its word is read from the texts.
     await expect(area(page).getByText('Credit requests to send', { exact: true })).toBeVisible();
+    expect(overview.en.hero.paidLink).toBe(nav.en.links.claims);
     const label = menu.getByText('Search', { exact: true }).first();
     await expect(label).toBeVisible();
     expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth), 'the word is not cut').toBeLessThanOrEqual(0);
