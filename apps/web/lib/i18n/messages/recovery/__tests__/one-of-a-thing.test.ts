@@ -56,9 +56,9 @@ describe('one of a thing is written in words', () => {
     [he.accounting('close.count', { count: '1,234' }), '1,234 פריטים'],
     // recovery
     [he.recovery('tracker.outstandingHint', { claimed: '120 ₪', count: '1' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שביקשתם בבקשה אחת'],
-    [he.recovery('tracker.outstandingHint', { claimed: '120 ₪', count: '4' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שביקשתם ב־4 בקשות'],
+    [he.recovery('tracker.outstandingHint', { claimed: '120 ₪', count: '4' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שביקשתם ב-4 בקשות'],
     [he.recovery('followUp.sendTo', { count: '1' }), 'שלחו לספק אחד'],
-    [he.recovery('followUp.sendTo', { count: '3' }), 'שלחו ל־3 ספקים'],
+    [he.recovery('followUp.sendTo', { count: '3' }), 'שלחו ל-3 ספקים'],
     [he.recovery('countdown.left', { days: '1', date: '30.12.2026' }), 'נותר יום אחד · עד 30.12.2026'],
     [he.recovery('countdown.left', { days: '4', date: '30.12.2026' }), 'נותרו 4 ימים · עד 30.12.2026'],
     [he.recovery('countdown.late', { days: '1' }), 'יום אחד אחרי המועד, אין תשובה'],

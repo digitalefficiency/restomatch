@@ -20,7 +20,7 @@ export const he = {
     subtitle: 'כל פער שביקשתם עליו זיכוי — ממכתב בקשת הזיכוי ועד שהכסף חזר.',
     outstanding: 'זיכויים פתוחים',
     heldForCount: 'פערים בסך {amount} בחשבונית שממתינה לספירה — ייבדקו מחדש כשהספירה תיסגר',
-    outstandingHint: 'כסף שעוד אמור לחזור אליכם מספקים · מתוך {claimed} שביקשתם {count, plural, one {בבקשה אחת} other {ב־# בקשות}}',
+    outstandingHint: 'כסף שעוד אמור לחזור אליכם מספקים · מתוך {claimed} שביקשתם {count, plural, one {בבקשה אחת} other {ב-# בקשות}}',
     rate: 'שיעור זיכוי',
     rateHint: 'זוכה ÷ נדרש',
     returnedThisMonthLabel: 'הוחזר החודש',
@@ -88,7 +88,7 @@ export const he = {
     note: 'בשקלים שלמים, מעוגלים כך שהחלקים מסתכמים בדיוק בסך שנדרש. הסכום המדויק מופיע במעבר עכבר.',
   },
   followUp: {
-    sendTo: 'שלחו {count, plural, one {לספק אחד} other {ל־# ספקים}}',
+    sendTo: 'שלחו {count, plural, one {לספק אחד} other {ל-# ספקים}}',
     unsent: '{count, plural, one {בקשת זיכוי אחת עוד לא נשלחה} other {# בקשות זיכוי עוד לא נשלחו}} · {amount}',
     unsentCta: 'לשליחת בקשות הזיכוי',
     waiting: '{count} בלי תשובה {days}+ ימים · {amount}',
