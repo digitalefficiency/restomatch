@@ -210,13 +210,21 @@ const onRead = (page: Page, answer: (route: Route) => Promise<unknown>) =>
     (url) => url.pathname === '/dashboard/invoices' && url.searchParams.has('_rsc'),
     (route) => (route.request().headers()['next-router-prefetch'] ? route.continue() : answer(route)),
   );
-/** And when the list on screen reads its month again: after Back, and on "נסו שוב". */
-const REREAD = /\/api\/trpc\/[^?]*invoices\.list/;
+/** And when the list on screen reads its month again: after Back, and on "נסו שוב". The invoice's screen reads a month too, without the invoices to complete. */
+const REREAD = /\/api\/trpc\/[^?]*invoices\.needsLines/;
 const onReread = (page: Page, answer: (route: Route) => Promise<unknown>) => page.route(REREAD, answer);
 /** The first visit to another screen: the development server compiles it. */
 const COLD = { timeout: 45_000 };
 /** The sign of life that the app asks of its server. */
 const HEALTH = /\/api\/healthz/;
+/** What the page asks for from here on and has no answer to yet. */
+function unanswered(page: Page): Set<Request> {
+  const asked = new Set<Request>();
+  page.on('request', (request) => asked.add(request));
+  page.on('requestfinished', (request) => asked.delete(request));
+  page.on('requestfailed', (request) => asked.delete(request));
+  return asked;
+}
 /** The procedures of a request, in the order of its answers. */
 const proceduresOf = (route: Route) => decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!).split(',');
 /** The answer for one that failed: a 4xx, so nothing tries it again by itself. */
@@ -1021,6 +1029,8 @@ test('from row to row through their invoices and Back, faster than the list is r
     return route.continue();
   });
   // The first of its own reads is answered last, with nothing in the month: by then it no longer counts.
+  const asked = unanswered(page);
+  const rereads = () => [...asked].filter((request) => REREAD.test(request.url())).length;
   let late: (() => Promise<void>) | null = null;
   await onReread(page, async (route) => {
     if (late) return slowly(route);
@@ -1039,25 +1049,23 @@ test('from row to row through their invoices and Back, faster than the list is r
     await expect(rows(page)).toHaveCount(PAGE_SIZE);
   }
   expect(refreshes).toBe(0);
-  await page.waitForTimeout(2_000);
+  await expect.poll(rereads, 'the others have been answered').toBe(1);
   await late!();
+  await expect.poll(rereads).toBe(0);
   await page.waitForTimeout(500);
-  await expect(rows(page)).toHaveCount(PAGE_SIZE);
+  expect(await rows(page).count()).toBe(PAGE_SIZE);
   await done(page);
 });
 
 test('a sign-in that ran out on the invoice: Back brings the list, the shell asks for it over the list, and the month is read again once it is there', async ({ browser }) => {
   const page = await open(browser, address('many'));
   await page.waitForTimeout(1_200); // the list reads again what was on the screen for more than a second
-  const onTheWay = new Set<Request>();
-  page.on('request', (request) => onTheWay.add(request));
-  page.on('requestfinished', (request) => onTheWay.delete(request));
-  page.on('requestfailed', (request) => onTheWay.delete(request));
+  const asked = unanswered(page);
   await at(page, 1).click();
   await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
   await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
   // Every answer renews the sign-in: one that is still on its way would bring it back.
-  await expect.poll(() => page.waitForTimeout(500).then(() => onTheWay.size), COLD).toBe(0);
+  await expect.poll(() => page.waitForTimeout(500).then(() => asked.size), COLD).toBe(0);
   const cookies = await page.context().cookies();
   await page.context().clearCookies({ name: /authjs|next-auth/ });
   await page.goBack();
