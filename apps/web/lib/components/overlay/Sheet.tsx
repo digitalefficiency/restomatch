@@ -18,6 +18,7 @@ export type SheetDetent = 'half' | 'full' | 'auto';
  * expansions on phones; on wide screens it is a centred, bottom-anchored panel.
  */
 export function Sheet({
+  id,
   open,
   onClose,
   title,
@@ -27,6 +28,12 @@ export function Sheet({
   detent: initialDetent = 'half',
   className,
 }: {
+  /**
+   * Names its title and text, for a sheet that stands closed on every page of the shell. `useId()` there came out
+   * different on the server and in the browser on a route's first render in development, and React logged it (as in
+   * ShellResilience, DashboardSearch and the branch switcher).
+   */
+  id?: string;
   open: boolean;
   onClose: () => void;
   title: React.ReactNode;
@@ -39,8 +46,9 @@ export function Sheet({
 }) {
   const t = useT(components);
   const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const descId = useId();
+  const own = useId();
+  const titleId = `${id ?? own}-title`;
+  const descId = `${id ?? own}-text`;
   const [detent, setDetent] = useState<SheetDetent>(initialDetent);
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
 
