@@ -17,7 +17,6 @@ import { trpc } from '@/lib/trpc/client';
 import { dueOf } from './due';
 import { knownTotal } from './gaps';
 import type { RegisterRow, RowContext } from './model';
-import { NotRead } from './other-views';
 import { InvoiceState, Ltr, SupplierName } from './pieces';
 import { storyOf, type NoteLine, type Read, type StoryAction } from './summary-view';
 
@@ -35,6 +34,11 @@ export interface SummaryProps {
   read: boolean;
   /** The list is being read again: the row may change in a moment. */
   reading: boolean;
+  /**
+   * The list could not be read again: what stands here may be from before a decision. It is said here, where it is seen:
+   * a line above the list would be under a phone's sheet, and out of the window on a scrolled page.
+   */
+  older: boolean;
   /** The pane's title: where Enter puts the focus. The sheet focuses its own. */
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   /** Reads the list again: the row itself is out of date. */
@@ -156,10 +160,10 @@ type Query<T> = { data: T | undefined; isError: boolean; fetchStatus: 'fetching'
 const isStuck = ({ isError, fetchStatus }: Query<unknown>) => isError || fetchStatus === 'paused';
 const readOf = <T,>(query: Query<T>): Read<T> => query.data ?? (isStuck(query) ? 'failed' : 'loading');
 
-type BodyProps = Pick<SummaryProps, 'row' | 'ctx' | 'read' | 'reading' | 'onRefresh'> & { focusTitle: () => void; saysOlder?: boolean };
+type BodyProps = Pick<SummaryProps, 'row' | 'ctx' | 'read' | 'reading' | 'older' | 'onRefresh'> & { focusTitle: () => void; inSheet?: boolean };
 
 /** Everything under the title but the link to the invoice. `focusTitle`: "נסו שוב" goes away once pressed, and the focus not with it. */
-function SummaryBody({ row, ctx, read, reading, onRefresh, focusTitle, saysOlder = false }: BodyProps) {
+function SummaryBody({ row, ctx, read, reading, older, onRefresh, focusTitle, inSheet = false }: BodyProps) {
   const t = useT(invoices);
   const { locale, timeZone } = ctx;
   const detail = trpc.invoices.detail.useQuery({ invoiceId: row.id }, { enabled: read });
@@ -170,16 +174,16 @@ function SummaryBody({ row, ctx, read, reading, onRefresh, focusTitle, saysOlder
   const retry = () => {
     focusTitle();
     if (isStuck(detail)) void detail.refetch();
-    // All of it was read, and the row's gap was not in the queue: the row is old (it was decided a moment ago), or the queue is.
-    const both = !isStuck(detail) && !isStuck(queue);
+    // Or all of it was read, and the row's gap was not in the queue: the row is old (it was decided a moment ago), or the queue is.
+    const both = older || (!isStuck(detail) && !isStuck(queue));
     if (both) onRefresh();
     if (both || isStuck(queue)) void queue.refetch();
   };
   return (
     <>
-      {/* Its own live region: under an open sheet the shell's are inert. */}
+      {/* Its own live region: under an open sheet the shell's are inert. At a desk the shell says that the list is older. */}
       <p role="status" className="sr-only">
-        {[saysOlder && t('list.older'), story.missing === 'failed' && t('cockpit.loadError')].filter(Boolean).join(' ')}
+        {older && inSheet ? t('list.older') : story.missing === 'failed' ? t('cockpit.loadError') : null}
       </p>
       {/* As high with a quiet word as with a pill: from one invoice to the next only the words change. */}
       <div className="mt-2.5 flex min-h-[1.375rem] flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -220,9 +224,9 @@ function SummaryBody({ row, ctx, read, reading, onRefresh, focusTitle, saysOlder
         {/* What is still read stands before the notes that are known. */}
         {story.missing === 'loading' ? <StillRead row={row} line={story.line} /> : null}
         <Notes notes={story.notes} />
-        {story.missing === 'failed' ? (
+        {older || story.missing === 'failed' ? (
           <div className="flex flex-wrap items-center">
-            <p className="text-sub text-fg-secondary">{t('cockpit.loadError')}</p>
+            <p className="text-sub text-fg-secondary">{t(older ? 'list.older' : 'cockpit.loadError')}</p>
             <Button variant="tertiary" size="sm" className={CONTROL} onClick={retry}>
               {t('register.retry')}
             </Button>
@@ -258,7 +262,7 @@ function notTwice(e: React.MouseEvent) {
 }
 
 /** At a desk: the summary beside the table, from the shell's header to the foot of the window. */
-export function SummaryPane({ row, ctx, invoiceHref, read, reading, headingRef, onRefresh, onClose }: SummaryProps) {
+export function SummaryPane({ row, ctx, invoiceHref, read, reading, older, headingRef, onRefresh, onClose }: SummaryProps) {
   const t = useT(invoices);
   const pressed = useRef(false);
   return (
@@ -292,6 +296,7 @@ export function SummaryPane({ row, ctx, invoiceHref, read, reading, headingRef, 
             ctx={ctx}
             read={read}
             reading={reading}
+            older={older}
             onRefresh={onRefresh}
             focusTitle={() => headingRef.current?.focus()}
           />
@@ -305,18 +310,8 @@ export function SummaryPane({ row, ctx, invoiceHref, read, reading, headingRef, 
   );
 }
 
-export interface SummarySheetProps {
-  /** Null keeps the sheet closed. */
-  summary: SummaryProps | null;
-  /** The list could not be read again. Its own line says so above the rows, behind the sheet, and the shell's live region is still. */
-  older: boolean;
-  /** "נסו שוב" waits for its answer. */
-  busy: boolean;
-  onClose: () => void;
-}
-
-/** On a phone: the same summary in a sheet. */
-export function SummarySheet({ summary, older, busy, onClose }: SummarySheetProps) {
+/** On a phone: the same summary in a sheet; `summary` null keeps it closed. */
+export function SummarySheet({ summary, onClose }: { summary: SummaryProps | null; onClose: () => void }) {
   const t = useT(invoices);
   const title = useRef<HTMLSpanElement>(null);
   const id = summary?.row.id ?? null;
@@ -378,23 +373,8 @@ export function SummarySheet({ summary, older, busy, onClose }: SummarySheetProp
         }
       >
         {summary ? (
-          <div
-            key={id}
-            data-testid="invoice-summary"
-            className={cn('break-words pb-[env(safe-area-inset-bottom)]', busy && 'opacity-60')}
-          >
-            {older ? (
-              <NotRead
-                older
-                className="mt-2.5"
-                onRetry={() => {
-                  focusTitle();
-                  summary.onRefresh();
-                }}
-              />
-            ) : null}
-            {/* Not while it is read again: said once more if that fails too. */}
-            <SummaryBody {...summary} focusTitle={focusTitle} saysOlder={older && !busy} />
+          <div key={id} data-testid="invoice-summary" className="break-words pb-[env(safe-area-inset-bottom)]">
+            <SummaryBody {...summary} focusTitle={focusTitle} inSheet />
             <p className="pt-5">
               <OpenInvoice href={summary.invoiceHref} read={summary.read} />
             </p>
