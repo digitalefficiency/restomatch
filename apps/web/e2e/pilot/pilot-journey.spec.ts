@@ -384,7 +384,8 @@ test('5b · receiver uploads a 6 MB phone photo of the invoice', async ({}, info
   const { orderLateId } = state();
   expect(orderLateId, "step 4's late order (state file)").toBeTruthy();
   const page = await as('receiver');
-  await visit(page, 'receiver', '/dashboard/receiving');
+  // UNSLOP-08: a receiver's open deliveries wait on "היום" (their home); "קבלות" lists what was received.
+  await visit(page, 'receiver', '/dashboard');
   await page.locator(`a[href*="/dashboard/receiving/${orderLateId}"]`).first().click();
   await page.waitForURL(new RegExp(`/dashboard/receiving/${orderLateId}`));
   await page.waitForLoadState('networkidle').catch(() => {});

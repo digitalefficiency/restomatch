@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { decode, encode } from 'next-auth/jwt';
+import { DEMO_RESTAURANT_NAME } from './env';
+import { e2eSql } from './helpers';
 
 /**
  * W3-03b · the app-wide PWA, without the receiving pages (released later):
@@ -9,15 +11,24 @@ import { decode, encode } from 'next-auth/jwt';
  * share page (never a 404; text → order capture; empty share → calm card), the
  * server fallback for the share POST, and /dashboard/settings/notifications
  * (receiver: field events only, no ₪, 56 px controls; storage not deployed yet →
- * an honest "coming soon"), and the installed launch (controlled online, the
- * offline page offline). Receiver on a phone, Hebrew. Axe wcag22aa clean.
+ * an honest "coming soon"), and the installed launch (controlled online; offline a
+ * receiver's own kept "היום", or the offline page). Receiver on a phone, Hebrew. Axe wcag22aa clean.
  */
 const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const RECEIVER = 'receiver@kfar-hazeitim.test';
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 let cookies: Awaited<ReturnType<import('@playwright/test').BrowserContext['cookies']>> = [];
+/** The receiver's branch: part of the stamp on what their phone keeps. */
+let restaurantId = '';
 test.beforeAll(async ({ browser }) => {
+  const sql = e2eSql();
+  try {
+    const [r] = await sql<{ id: string }[]>`select id from restaurants where name = ${DEMO_RESTAURANT_NAME} limit 1`;
+    restaurantId = r!.id;
+  } finally {
+    await sql.end();
+  }
   const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const page = await ctx.newPage();
   await page.goto('/login');
@@ -101,7 +112,7 @@ test('notification settings: field events only for the receiver, honest about st
   expect(await axeSerious(page)).toEqual([]);
 });
 
-test('the installed app launches controlled, and offline its launch page is the offline page', async ({ page, context }) => {
+test('the installed app launches controlled, and with nothing kept its offline launch is the offline page', async ({ page, context }) => {
   test.setTimeout(120_000);
   // The app-wide registration, as AppPwa makes it (the receiverPwa flag is off for this tenant).
   await page.goto('/dashboard/settings/notifications');
@@ -114,6 +125,12 @@ test('the installed app launches controlled, and offline its launch page is the 
   await expect
     .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? ''), { timeout: 30_000 })
     .toContain('/receiver-sw.js');
+  // That page is the receiver's "היום", which keeps a copy of itself (UNSLOP-08). Let it, then
+  // empty the phone: this test is a launch with nothing kept.
+  await expect
+    .poll(() => page.evaluate(async () => Boolean(await caches.match('/dashboard', { cacheName: 'rm-receiver-snapshot-v1' }))), { timeout: 30_000 })
+    .toBe(true);
+  await page.evaluate(() => caches.delete('rm-receiver-snapshot-v1'));
   // No signal: the launch shows the offline page, never the browser's error; its one
   // action retries the launch (every role can open it, not every role can open receiving).
   await context.setOffline(true);
@@ -164,13 +181,20 @@ async function loginStamp(page: Page): Promise<{ userId: string; exp: number }> 
   return stamp!;
 }
 
-/** The board's snapshot as the receiving shell keeps it, owner-stamped "<userId>:<restaurantId>". */
-async function putBoard(page: Page, ownerUserId: string) {
-  await page.evaluate(async (owner) => {
+/**
+ * What the page keeps, owner-stamped "<userId>:<restaurantId>:<role>": the receiving list, and
+ * /dashboard. The page keeps the second for a receiver only; here it is always put, so the
+ * tests also show what the worker does when it is there under someone else's stamp.
+ */
+async function putBoard(page: Page, ownerUserId: string, role = 'receiver') {
+  await page.evaluate(async (stamp) => {
     const snap = await caches.open('rm-receiver-snapshot-v1');
-    await snap.put('/dashboard/receiving', new Response('<!doctype html><title>board</title><meta charset="utf-8"><h1>לוח הקבלה (שמור)</h1>', { headers: { 'content-type': 'text/html; charset=utf-8' } }));
-    await snap.put('/dashboard/receiving/__snapshot-owner', new Response(`${owner}:restaurant`));
-  }, ownerUserId);
+    const put = (path: string, title: string) =>
+      snap.put(path, new Response(`<!doctype html><title>board</title><meta charset="utf-8"><h1>${title}</h1>`, { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+    await put('/dashboard/receiving', 'לוח הקבלה (שמור)');
+    await put('/dashboard', 'היום (שמור)');
+    await snap.put('/dashboard/receiving/__snapshot-owner', new Response(stamp));
+  }, `${ownerUserId}:${restaurantId}:${role}`);
 }
 
 async function cleanUp(page: Page) {
@@ -180,7 +204,7 @@ async function cleanUp(page: Page) {
   });
 }
 
-test("a receiver's cold offline start reaches their own board's snapshot from the launch page", async ({ page, context }) => {
+test("a receiver's cold offline start opens their own \"היום\"", async ({ page, context }) => {
   test.setTimeout(120_000);
   await page.goto('/dashboard/settings/notifications');
   await registerBoth(page);
@@ -190,13 +214,34 @@ test("a receiver's cold offline start reaches their own board's snapshot from th
   await context.setOffline(true);
   try {
     await page.goto('/dashboard?source=pwa');
-    await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' })).toBeVisible();
-    const retry = page.locator('a.retry');
-    await expect(retry).toHaveAttribute('href', '/dashboard/receiving?source=pwa');
-    await retry.click();
+    await expect(page.getByRole('heading', { name: 'היום (שמור)' })).toBeVisible();
+    await page.goto('/dashboard/receiving?source=pwa');
     await expect(page.getByRole('heading', { name: 'לוח הקבלה (שמור)' })).toBeVisible();
   } finally {
     await context.setOffline(false);
+  }
+  await cleanUp(page);
+});
+
+test("an owner's or a manager's home never opens from the copy: their cold offline start leads to the receiving list", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await page.goto('/dashboard/settings/notifications');
+  await registerBoth(page);
+  const me = await loginStamp(page);
+  for (const role of ['owner', 'manager']) {
+    await putBoard(page, me.userId, role);
+    await context.setOffline(true);
+    try {
+      await page.goto('/dashboard?source=pwa');
+      await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' }), role).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'היום (שמור)' }), role).toHaveCount(0);
+      const retry = page.locator('a.retry');
+      await expect(retry, role).toHaveAttribute('href', '/dashboard/receiving?source=pwa');
+      await retry.click();
+      await expect(page.getByRole('heading', { name: 'לוח הקבלה (שמור)' }), role).toBeVisible();
+    } finally {
+      await context.setOffline(false);
+    }
   }
   await cleanUp(page);
 });
@@ -223,6 +268,7 @@ test("the previous user's board never shows offline: lapsed login, no login stam
       await page.goto('/dashboard?source=pwa');
       await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' }), c.name).toBeVisible();
       await expect(page.locator('a.retry'), c.name).toHaveAttribute('href', '/dashboard?source=pwa');
+      await expect(page.getByRole('heading', { name: 'היום (שמור)' }), c.name).toHaveCount(0);
       // Straight to the board's URL: still never the board.
       await page.goto('/dashboard/receiving?source=pwa');
       await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' }), c.name).toBeVisible();

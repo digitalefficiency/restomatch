@@ -189,8 +189,8 @@ test('airplane mode: a 12-line count survives a reload and syncs exactly once �
   const acked = ackedMarks(page);
   const path = `/dashboard/receiving/${po.poId}`;
 
-  // Online, the board keeps today's open deliveries readable offline (the read snapshot).
-  await page.goto('/dashboard/receiving');
+  // Online, "היום" keeps itself and its open deliveries readable offline (the read snapshot).
+  await page.goto('/dashboard');
   await page.waitForLoadState('networkidle');
   await expect
     .poll(
@@ -272,10 +272,13 @@ async function snapshotHas(page: Page, path: string): Promise<boolean> {
   }, path);
 }
 
+/** Everything a receiver keeps: "היום", "קבלות" and this delivery (UNSLOP-08). */
 async function snapshotOfToday(page: Page, path: string) {
-  await page.goto('/dashboard/receiving');
+  await page.goto('/dashboard');
   await page.waitForLoadState('networkidle');
-  await expect.poll(() => snapshotHas(page, path), { timeout: 30_000 }).toBe(true);
+  for (const p of ['/dashboard', '/dashboard/receiving', path]) {
+    await expect.poll(() => snapshotHas(page, p), { timeout: 30_000, message: `${p} is kept` }).toBe(true);
+  }
 }
 
 test('security: the receiver\'s snapshot holds no ₪; sign-out purges it', async ({ page }) => {
@@ -283,10 +286,10 @@ test('security: the receiver\'s snapshot holds no ₪; sign-out purges it', asyn
   const po = await freshPo('snap-signout', 2);
   const path = `/dashboard/receiving/${po.poId}`;
   await snapshotOfToday(page, path);
-  // Exactly what is cached: the rendered board + PO pages (HTML and their RSC data) — for a receiver, no ₪ and no price fields.
+  // Exactly what is cached: "היום", "קבלות" and the PO page (HTML and their RSC data) — for a receiver, no ₪ and no price fields.
   const cached = await page.evaluate(async (p) => {
     const c = await caches.open('rm-receiver-snapshot-v1');
-    return Promise.all(['/dashboard/receiving', p].map(async (k) => (await (await c.match(k))!.text())));
+    return Promise.all(['/dashboard', '/dashboard/receiving', p].map(async (k) => (await (await c.match(k))!.text())));
   }, path);
   for (const html of cached) {
     expect(html).not.toContain('₪');
