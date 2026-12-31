@@ -46,7 +46,7 @@ export async function RegisterSkeleton() {
         <Bar className="ms-auto h-8 w-[150px] rounded-pill max-lg:h-11" />
       </div>
       {/* The table: each box is a row without 8 px of its padding, so 53 px from one to the next, and 168 on a phone. */}
-      <Bar className="mt-2 h-[45px] max-lg:hidden lg:[@container(min-width:1050px)]:h-[29px]" />
+      <Bar className="mt-4 h-[45px] max-lg:hidden lg:[@container(min-width:1050px)]:h-[29px]" />
       <div className="mt-2 flex flex-col gap-2">
         {ROWS.map((i) => (
           <Bar key={i} className="h-[45px] max-lg:h-40" />

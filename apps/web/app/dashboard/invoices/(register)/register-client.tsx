@@ -417,11 +417,7 @@ export function RegisterClient({
     setAllOnPhone(all);
     const ninth = shown[PHONE_ROWS];
     if (all && ninth) setActiveId(ninth.id);
-    afterRender(() => {
-      if (all && ninth) return focusRow(ninth.id);
-      moreRef.current?.focus({ preventScroll: true });
-      moreRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    });
+    afterRender(() => (all && ninth ? focusRow(ninth.id) : focusInSight(moreRef.current)));
   };
   // Another month: the search and the supplier stay (their fields say so), the rest starts over.
   const goToMonth = (href: string) => startMonth(() => router.push(href, { scroll: false }));

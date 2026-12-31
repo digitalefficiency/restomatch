@@ -11,7 +11,7 @@ import { cn } from '@/lib/components/cn';
  * Tailwind writes these utilities in the order that must win: base, `max-lg:`, `lg:`, `lg:[@container(…)]:`.
  */
 export const T = {
-  wrap: '[container-type:inline-size]',
+  wrap: '[container-type:inline-size] lg:mt-2',
   table: (open: boolean, dense: boolean) =>
     cn(
       'w-full border-separate border-spacing-0 text-body-sm max-lg:block',
