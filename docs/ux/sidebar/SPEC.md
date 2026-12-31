@@ -65,7 +65,7 @@ All values are measured in Chromium from the reference build (`report.json → c
 | Row | **32** tall (**28** when the viewport is < 800 px tall), radius 6. Label 14/20 500 `muted`; active 600 `ink` |
 | Group header | A 32 px row on the same grid: **group glyph 16** in the 24 box on the icon axis (stroke 2), label **12/16 600 `muted`** on the label axis, `ChevronDown` 12 after the label (rotated 90° toward inline-end when closed), and the T2 dot (6 px) ending on the badge axis when closed |
 | Group spacing | An open group gets 8 px above it and 8 px before the next group. Closed groups stack at a 32 px pitch |
-| Footer (pinned) | `border-top: 1px line`, padding-block 8 4. (1) ניהול group (closed by default). (2) Help row, 32 tall: עזרה · נגישות · צור קשר, each a 28 px link with a 16 px icon + 12/16 label |
+| Footer (pinned) | `border-top: 1px line`, padding-block 4. (1) ניהול group (closed by default). (2) Help, two lines of 24 px links (no overlap, §14.6), all 12/16 in `subtle`. First עזרה · נגישות · צרו קשר, each with a 16 px icon; under it a quiet line without icons, פרטיות · תנאים, starting under the word עזרה (label x 40). No word is cut: a link that does not fit goes to the next line. The foot is 12 px taller than with one line, which is all the manager's two default groups can spare at 1440×900 (§4.2) |
 | User row | `border-top: 1px line`, padding 8 12. Account button 40 tall: avatar 24 (`surface-2`, inset 1 px `line`, initial 12/600) on the icon axis, name 14/18 600, role 12/16 `muted`. **The collapse toggle (32×32) shares the row** at inline-end |
 | Edge handle | 6 px hit strip on the inline-end edge. On hover it shows a 2 px `line-strong` line (3.37:1). Click toggles |
 
@@ -232,7 +232,7 @@ Labels, routes and icons follow `current-and-ia.md` §4. The only changes are th
 | ניהול (`admin`, footer; rail glyph `SlidersHorizontal`) | צוות | `/dashboard/team` | `Users` | — | ✓ | ✓ | ✓ 👁 | — | — |
 | | חיבורים | `/dashboard/integrations` | `Plug` (×1.08) | — | ✓ | ✓ | ✓ | — | — |
 | | הגדרות | `/dashboard/settings` | `Settings` | — | ✓ | ✓ | ✓ | menu | menu |
-| footer | עזרה · נגישות (aria-label "הצהרת נגישות") · צור קשר | `/accessibility#help` · `/accessibility` · `/accessibility#contact` | `CircleHelp` · `Accessibility` · `MessageCircle` | — | all | all | all | all | all |
+| footer | עזרה · נגישות (aria-label "הצהרת נגישות") · צרו קשר · פרטיות (aria-label "מדיניות פרטיות") · תנאים | `/accessibility#help` · `/accessibility` · `/accessibility#contact` · `/privacy` · `/terms` | `CircleHelp` · `Accessibility` · `MessageCircle` · none · none | — | all | all | all | all | all |
 
 **Notes:**
 - 👁 = bookkeeper read-only (owner 31.10: the bookkeeper reads everything and edits the supplier account cards). The row gets a 16 px `Eye` on the badge axis and the SR text ", צפייה בלבד"; the page note says "צפייה בלבד במסך הזה. עריכה פתוחה לך בכרטסת הספקים, וכל שינוי שם נרשם ביומן." On כרטסת ספקים the bookkeeper edits, and every change is logged ("כל שינוי נרשם ביומן השינויים"). Her own finance work (אישורים routed to her, ריצת תשלומים, דרישות זיכוי, סגירת חודש) stays actionable. דוחות carries no eye: it is read-only for everyone.

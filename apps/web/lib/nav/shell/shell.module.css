@@ -461,19 +461,19 @@ button.headBtn:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 100%;
-  height: 28px;
+  min-height: 24px;
+  /* Room for the focus ring beside the letters; the words stay where they are. */
+  margin-inline: -4px;
+  padding-inline: 4px;
   border-radius: var(--radius-xs);
   color: rgb(var(--c-subtle));
-  white-space: nowrap;
 }
 .helpLink > svg {
   flex: none;
 }
 .helpText {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .helpLink:hover {
   color: rgb(var(--c-ink));
@@ -865,18 +865,35 @@ button.headBtn:hover {
   .fav .favHead {
     color: rgb(var(--c-subtle));
   }
+  /* The foot takes its height from the list. 12 px more than one help row cost is all there is: with them the
+     manager's two default groups still fit 1440×900 (§4.2). Hence 4 px above and 24 px a line. */
   .foot {
-    padding: var(--rm-nav-pad) var(--rm-nav-gutter) 4px;
+    padding: 4px var(--rm-nav-gutter);
   }
+  /* Two lines (§1.1): the links with an icon, then the quiet ones. The break between them is ::before, by order.
+     No word is ever cut: a link that does not fit on its line goes to the next. The three English links need
+     half a pixel more than the foot leaves them, so the row takes 8 of the foot's 12 px on the far side. */
   .help {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 32px;
-    padding-inline: var(--rm-nav-pad) 0;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    margin-inline-end: calc(-1 * var(--rm-nav-pad));
+    padding-inline-start: var(--rm-nav-pad);
   }
   .help > li {
     min-width: 0;
+  }
+  .help::before {
+    content: '';
+    flex-basis: 100%;
+    order: 1;
+  }
+  .help > .quiet {
+    order: 2;
+  }
+  /* The quiet line starts under the first word, not under its icon (16) and gap (4). */
+  .help > :not(.quiet) + .quiet {
+    margin-inline-start: 20px;
   }
   .user {
     flex-direction: row;

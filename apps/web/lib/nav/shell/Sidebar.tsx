@@ -717,20 +717,20 @@ export function Sidebar({ viewer, restaurantName, roleLabel, switcher, subline, 
               {model.footer.map((g) => renderGroup(g.group, g.items))}
               <ul className={cn(css.list, css.help, 'text-xs leading-4')} aria-label={t('shell.support')} data-testid="support-links-sidebar">
                 {SUPPORT_LINKS.map((l) => {
-                  const Icon = UTILITY_ICONS[l.icon];
+                  const Icon = 'icon' in l ? UTILITY_ICONS[l.icon] : null;
                   // A short visible word where the full name is long; the accessible name always contains it.
                   const full = t(`shell.${l.key}`);
                   const shown = l.key === 'help' ? full : ts(`short.${l.key}`);
                   const name = supportLinkName(shown, full, appLocale);
                   return (
-                    <li key={l.key}>
+                    <li key={l.key} className={Icon ? undefined : css.quiet}>
                       <Link
                         href={l.href}
                         prefetch={false}
                         className={css.helpLink}
                         aria-label={name === shown ? undefined : name}
                       >
-                        <Icon aria-hidden="true" width={16} height={16} strokeWidth={1.75} />
+                        {Icon ? <Icon aria-hidden="true" width={16} height={16} strokeWidth={1.75} /> : null}
                         <span className={css.helpText}>{shown}</span>
                       </Link>
                     </li>
