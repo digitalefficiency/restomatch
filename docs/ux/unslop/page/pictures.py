@@ -10,7 +10,8 @@ import numpy as np
 OUT = os.path.join(sys.argv[1], 'img', '')
 os.makedirs(OUT, exist_ok=True)
 BRANCH = {'01': 'claude/unslop-01-site', '02': 'claude/unslop-02-demo', '03': 'claude/unslop-03-mail-automations',
-          '04': 'claude/unslop-04-leaks-report', '05': 'claude/unslop-05-orders', '07': 'claude/unslop-07-shared-finish',
+          '04': 'claude/unslop-04-leaks-report', '05': 'claude/unslop-05-orders',
+          '06': 'claude/unslop-06-suppliers-catalog', '07': 'claude/unslop-07-shared-finish',
           '08': 'claude/unslop-08-receiving-ask',
           '10': 'claude/unslop-10-legal'}
 
@@ -58,6 +59,11 @@ add('auto', '03/automations-owner-he-390-before-after.png', 'p')
 for key, d, p in (('leak', '04/leaks-1440-he.jpg', None), ('monthly', '04/monthly-1440-he.jpg', None), ('proof', '04/proof-1440-he.jpg', None),
                   ('orders', '05/list-1440-he.png', '05/list-390-he.png'), ('order', '05/order-changed-1440-he.png', '05/order-changed-390-he.png'),
                   ('drafts', '05/list-empty-drafts-1440-he.png', '05/list-empty-drafts-390-he.png'),
+                  ('supplier', '06/supplier-decision-1440-he.png', '06/supplier-decision-390-he.png'),
+                  ('no-order', '06/supplier-invoice-without-order-1440-he.png', '06/supplier-invoice-without-order-390-he.png'),
+                  ('suppliers', None, '06/suppliers-list-390-he.png'), ('ledger', '06/ledger-1440-he.png', '06/ledger-390-he.png'),
+                  ('catalog', '06/catalog-1440-he.png', '06/catalog-390-he.png'), ('contracts', '06/contracts-1440-he.png', '06/contracts-390-he.png'),
+                  ('team', '06/team-1440-he.png', '06/team-390-he.png'),
                   ('chain', '07/chain-1440-he.jpg', '07/chain-390.jpg'), ('food', '07/recipes-1440-he.jpg', None),
                   ('error', '07/error-page-1440-he.jpg', '07/error-page-390.jpg'), ('signin', None, '07/sign-in-message-390.jpg'),
                   ('receipts', None, '08/receipts-390-he.png'),

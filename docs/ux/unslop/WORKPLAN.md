@@ -434,7 +434,8 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   erases the copy of the day on the phone) submit it without opening anything. Both time out on `main`. #400 repairs
   them, an open draft since 06.12; `UNSLOP-08` takes its lines, so #400 can be closed after the joint merge.
 - On a phone a "·" is left alone at the end of a row where the next fact moved to a new line: under the title of the
-  exports (`exports/summary.tsx`) and before "צפייה בלבד" on the receiver's home (`home/receipt-view.tsx`). The same on `main`.
+  exports (`exports/summary.tsx`), before "צפייה בלבד" on the receiver's home (`home/receipt-view.tsx`), and on the
+  contract cards after the supplier's name. The same on `main`.
 - On a phone the five tabs of "עלות מנה" are printed over each other. `globals.css:1060` gives every button on a touch
   screen `min-width: 44px`, so buttons in a row that scrolls sideways shrink below their text instead of scrolling.
   `shrink-0` on the tabs of `recipes/recipes-home.tsx` repairs it. It is the only such row left: `UNSLOP-05` replaced
@@ -456,6 +457,11 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
 - 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.
 - In a dev server React sometimes warns that the two closed "install the app" sheets (`apps/web/lib/pwa/AppPwa.tsx`) got
   another generated id on the server. `UNSLOP-07.spec.ts` lets only that one through.
-- `routers/receiving.ts:2261` says "חשבונית ריכוז" in an error text; the rest of the product says "חשבונית מרכזת".
+- Contract import, last check: one new product is marked "חדשים", the plural (#417).
+- English contract cards write the unit in Hebrew, "per ק״ג" (#417).
+- English catalogue on a phone: the hint in the search field is cut (#417).
+- Supplier management: the greyed card of an inactive supplier is under the contrast rule (#417).
+- "⋯" is drawn by two components: `catalog/row-menu.tsx` (catalogue and team) and the shared `RowActions`, whose list a
+  table that scrolls sideways would cut off (#417).
 - Three empty states end with an emoji: 👏 on the network page, 🎉 in the recipes ("אף מנה לא שינתה עלות החודש") and in
   the product names.
