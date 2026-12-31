@@ -49,6 +49,13 @@ function useSettled<T>(value: T, ms: number): T {
  */
 const SHEET_ROOM = <div aria-hidden="true" className="h-[72dvh]" />;
 
+/**
+ * The list and, at a desk, the summary beside it. The pane runs from the shell's header to the foot of the window, so
+ * it takes back the column's top padding. A banner of the shell (its only `<p>` before the page) keeps its place: the
+ * pane then starts under it, with a line.
+ */
+const SCREEN = 'lg:flex lg:[&:not(p~*)>section]:-mt-8 lg:[p~&>section]:border-t';
+
 /** By the server's clock: when each render of the month was first on screen (`useFreshOnReturn`). */
 const firstShown = new Map<number, number>();
 
@@ -461,7 +468,7 @@ export function RegisterClient({
     : null;
 
   return (
-    <div {...root} data-visible-total={totals.totalAgorot ?? 0} className="lg:flex">
+    <div {...root} data-visible-total={totals.totalAgorot ?? 0} className={SCREEN}>
       <div className="min-w-0 flex-1">
         {head}
         <ListLead text={headlineOf(list.open, locale)} action={headlineAction(month, list.open, viewer)} />
