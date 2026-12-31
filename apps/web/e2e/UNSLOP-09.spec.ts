@@ -113,6 +113,22 @@ async function prepare(page: Page, locale: Lang, width: number) {
   await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
 }
 
+/**
+ * The page's own area. While a page streams in, a finished build can hold the same content a second time for a
+ * moment, in React's hidden container outside of it, and a locator on the whole page then finds two.
+ */
+const area = (page: Page) => page.locator('#main-content');
+
+/**
+ * The page's errors without one warning that `next dev` prints now and then, on `main` too: it wraps the app's frame
+ * in one layer more on the server, so React's generated ids ("_R_…_") differ. One other difference keeps the warning.
+ */
+const realErrors = (errors: string[]) =>
+  errors.filter((e) => {
+    const changed = e.includes('A tree hydrated but some attributes') ? (e.match(/^[+-] {2,}\S.*$/gm) ?? []) : [];
+    return changed.length === 0 || changed.some((line) => !/="[\w-]*_R_\w+_"$/.test(line));
+  });
+
 /** Serious and critical WCAG A/AA findings inside `selector`. */
 async function axe(page: Page, selector: string): Promise<string[]> {
   await page.addScriptTag({ content: AXE_SOURCE });
@@ -159,7 +175,7 @@ const retired = (text: string) => text.match(/הצלב\S*|מוצלב\S*|פענו
 
 /** The text of the screen once it has settled: nothing is loading, and it reads the same twice in a row. */
 async function text(page: Page): Promise<string> {
-  const main = page.locator('main');
+  const main = area(page);
   let last = '';
   await expect
     .poll(
@@ -183,7 +199,7 @@ test.describe('owner', () => {
       const t = vat[locale].field;
       const errors = collectPageErrors(page);
       await prepare(page, locale, locale === 'he' ? 1440 : 390);
-      const field = page.getByTestId('allocation-field');
+      const field = area(page).getByTestId('allocation-field');
 
       await page.goto(`/dashboard/invoices/${id.small}`);
       await expect(field).toHaveAttribute('data-state', 'not_required');
@@ -201,7 +217,7 @@ test.describe('owner', () => {
       await page.goto(`/dashboard/invoices/${id.large}`);
       await expect(field).toHaveAttribute('data-state', 'missing');
       await expect(field.getByTestId('allocation-state')).toHaveText(t.missing);
-      expect(errors).toEqual([]);
+      expect(realErrors(errors)).toEqual([]);
     });
 
     test(`the stock value stands once, exact, with what the bar adds under it (${locale})`, async ({ page }) => {
@@ -218,11 +234,12 @@ test.describe('owner', () => {
       };
       await prepare(page, locale, locale === 'he' ? 1440 : 390);
       await page.goto('/dashboard/inventory');
-      once(await page.getByTestId('count-history').locator(`a[href="/dashboard/inventory/${id.count}"]`).innerText(), 'the history');
+      once(await area(page).getByTestId('count-history').locator(`a[href="/dashboard/inventory/${id.count}"]`).innerText(), 'the history');
 
       await page.goto(`/dashboard/inventory/${id.count}`);
-      await expect(page.getByTestId('stock-line')).toBeVisible();
-      once(await page.getByTestId('stock-line').locator('xpath=..').innerText(), 'the closed count');
+      const value = area(page).getByTestId('stock-line');
+      await expect(value).toBeVisible();
+      once(await value.locator('xpath=..').innerText(), 'the closed count');
     });
   }
 
@@ -237,8 +254,8 @@ test.describe('owner', () => {
     } finally {
       await sql.end();
     }
-    const panel = page.getByTestId('consolidated-panel');
-    const products = page.getByTestId('xmatch-products');
+    const panel = area(page).getByTestId('consolidated-panel');
+    const products = area(page).getByTestId('xmatch-products');
     for (const locale of LOCALES) {
       const t = consolidated[locale];
       await prepare(page, locale, 1440);
@@ -291,7 +308,7 @@ test.describe('owner', () => {
       await prepare(page, locale, 1440);
       for (const path of screens) {
         await page.goto(path);
-        await expect(page.locator('main h1').first(), path).toBeVisible();
+        await expect(area(page).locator('h1').first(), path).toBeVisible();
         const body = await text(page);
         const say = (what: string, hits: string[]) => found.push(...[...new Set(hits)].map((h) => `${path} · ${what}: ${h}`));
         say('one of many', oneOfMany(body, locale));
@@ -320,8 +337,8 @@ test.describe('owner', () => {
     await expect(menu.getByRole('link', { name: nav.en.links.claims, exact: true })).toHaveAttribute('href', '/dashboard/leaks/claims');
     expect(nav.en.links.claims).toBe('Credit requests');
     // The home names them the same way: under the leak and in the list of what waits.
-    await expect(page.locator('main').getByRole('link', { name: 'Credit requests', exact: true })).toBeVisible();
-    await expect(page.locator('main').getByText('Credit requests to send', { exact: true })).toBeVisible();
+    await expect(area(page).getByRole('link', { name: 'Credit requests', exact: true })).toBeVisible();
+    await expect(area(page).getByText('Credit requests to send', { exact: true })).toBeVisible();
     const label = menu.getByText('Search', { exact: true }).first();
     await expect(label).toBeVisible();
     expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth), 'the word is not cut').toBeLessThanOrEqual(0);
@@ -347,9 +364,9 @@ test.describe('a restaurant that received nothing yet', () => {
         ['?filter=errors', t.emptyView.errors],
       ] as const) {
         await page.goto(`/dashboard/inbox${query}`);
-        await expect(page.getByText(title, { exact: true }), `${locale} ${query}`).toBeVisible();
+        await expect(area(page).getByText(title, { exact: true }), `${locale} ${query}`).toBeVisible();
         // How to begin is said once, on the tab of everything.
-        await expect(page.getByText(t.emptyTitle, { exact: true })).toHaveCount(query ? 0 : 1);
+        await expect(area(page).getByText(t.emptyTitle, { exact: true })).toHaveCount(query ? 0 : 1);
       }
       expect(await axe(page, 'main'), locale).toEqual([]);
     }
