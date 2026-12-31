@@ -84,8 +84,8 @@ afterAll(async () => {
 type Row = [question: string, intent: string | null, expect: Record<string, unknown> | null];
 const OWED = { available: true, outstandingIls: 120, overdueIls: 120, overdueSupplierCount: 1 };
 const VAT = { available: true, label: 'vatAtRisk', count: 1, totalVatAtRiskIls: 2160 };
-// AU-02 intakeAttention is live: counts, and no inbox number while no ingest channel is on.
-const INTAKE = { available: true, needsReviewCount: null, ocrStuckCount: 0, noSupplierCount: 0, period: expect.any(Object) };
+// AU-02 intakeAttention is live: counts (every feature is on here, so the inbox number is a real 0).
+const INTAKE = { available: true, needsReviewCount: 0, ocrStuckCount: 0, noSupplierCount: 0, period: expect.any(Object) };
 // G-12a awaitingDecision is live: a real count for the owner's queue (A's seeded PRICE_HIGHER row).
 const WAITING = { available: true, count: expect.any(Number), period: expect.any(Object) };
 const NO_DUE = { available: false, reason: 'due_dates_not_live' };
