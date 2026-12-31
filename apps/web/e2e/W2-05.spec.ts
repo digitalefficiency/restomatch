@@ -316,6 +316,8 @@ test('security: another user signing in on the same phone (no sign-out) never se
   await snapshotOfToday(page, path);
 
   // The receiver's session just ends (no sign-out form): the manager signs in on the same device.
+  // Leave the page first: it still fetches the other deliveries, and each answer renews the session cookie.
+  await page.goto('about:blank');
   await context.clearCookies();
   const url = test.info().project.use.baseURL!;
   await context.addCookies([
