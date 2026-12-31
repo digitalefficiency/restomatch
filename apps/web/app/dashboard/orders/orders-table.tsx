@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Archive, Ban, CheckCheck, ChevronRight, ClipboardCheck, FilePen, PackageCheck, PackageMinus, Repeat, Send } from 'lucide-react';
-import { Badge, Card, displayName, type BadgeTone } from '@/lib/components';
+import { Badge, Card, StatusChip, cn, displayName } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
@@ -36,20 +36,16 @@ export interface OrderRow {
   /** The supplier's latest answer (W2-06 §5.6). */
   supplierAnswer?: string | null;
   supplierAnswerChanges?: number | null;
+  /** What happened to the order message (orders.list, same rule as the order page). */
+  sendState?: SendState | null;
+  /** Expected before today and not received (the "late" view's own rule). */
+  late?: boolean;
 }
 
-/** Icon + word + tone: never colour alone; cancelled is history, not an alarm (orders-34). */
-export const STATUS_TONE: Record<DisplayOrderStatus, BadgeTone> = {
-  draft: 'neutral',
-  received: 'accent',
-  sent: 'info',
-  confirmed: 'accent',
-  partial: 'warning',
-  closed: 'neutral',
-  cancelled: 'neutral',
-  recorded: 'neutral',
-  unsent: 'warning',
-};
+/** The states that wait for someone: only these get the amber tag (UNSLOP-05). */
+const EXCEPTIONS: ReadonlySet<DisplayOrderStatus> = new Set(['partial', 'unsent']);
+/** History, not news (orders-34): the icon and the word in the quiet text colour. */
+const HISTORY: ReadonlySet<DisplayOrderStatus> = new Set(['closed', 'cancelled']);
 
 const STATUS_ICON: Record<DisplayOrderStatus, typeof Send> = {
   draft: FilePen,
@@ -63,6 +59,7 @@ const STATUS_ICON: Record<DisplayOrderStatus, typeof Send> = {
   unsent: AlertTriangle,
 };
 
+/** The order's state: an icon and a word; an amber tag only for an exception. */
 export function OrderStatusBadge({
   status,
   receiptStatus,
@@ -78,14 +75,20 @@ export function OrderStatusBadge({
   const shown = deliveryStatusOf(status, receiptStatus, send);
   const t = useT(ordersNs);
   const Icon = STATUS_ICON[shown] ?? FilePen;
+  const word = shown === 'sent' && sentManually ? t('w2.manual.sentLabel') : t(`status.${shown}`);
+  const icon = <Icon className="h-3.5 w-3.5 shrink-0 rtl:-scale-x-100" aria-hidden="true" />;
   return (
-    <span data-testid="order-status" data-status={shown}>
-      <Badge
-        tone={STATUS_TONE[shown] ?? 'neutral'}
-        icon={<Icon className="h-3.5 w-3.5 rtl:-scale-x-100" aria-hidden="true" />}
-      >
-        {shown === 'sent' && sentManually ? t('w2.manual.sentLabel') : t(`status.${shown}`)}
-      </Badge>
+    <span data-testid="order-status" data-status={shown} className="inline-flex text-sm max-md:whitespace-nowrap min-[1400px]:whitespace-nowrap">
+      {EXCEPTIONS.has(shown) ? (
+        <Badge tone="warning" icon={icon}>
+          {word}
+        </Badge>
+      ) : (
+        <span className={cn('inline-flex items-center gap-1.5', HISTORY.has(shown) ? 'text-muted' : 'text-ink')}>
+          {icon}
+          {word}
+        </span>
+      )}
     </span>
   );
 }
@@ -97,7 +100,7 @@ const SHORT_DATE: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit
  * tab. Desktop: one stretched link per row (one Tab stop, named supplier · #ref ·
  * date · ₪) plus a ⋯ menu; numbers physically right-aligned in both locales (owner
  * decision) and tabular. Phones: cards with the
- * same stretched link and one inline action ("הזמן שוב"). `canReorder` shows it.
+ * same stretched link and "הזמינו שוב" as a link in the last line. `canReorder` shows it.
  */
 export function OrdersTable({
   orders,
@@ -116,13 +119,27 @@ export function OrdersTable({
   const router = useRouter();
   const date = (d: Date | string | null) => (d ? formatDate(d, locale, SHORT_DATE) : '—');
   const total = (v: string | null | undefined) => (v != null ? formatIls(Number(v), { locale, maximumFractionDigits: 2 }) : '—');
-  const answer = (o: OrderRow): string | null => {
+  /** Changes are an exception (amber) while the order is open; once received they are history. */
+  const answer = (o: OrderRow): React.ReactNode => {
     if (o.status !== 'sent' && o.status !== 'confirmed') return null;
     if (o.supplierAnswer === 'confirmed') return t('w2.answer.confirmed');
-    if (o.supplierAnswer === 'changes')
-      return t('w2.answer.changes', { count: formatNumber(o.supplierAnswerChanges ?? 0, locale) });
-    return t('w2.answer.pending');
+    if (o.supplierAnswer !== 'changes') return t('w2.answer.pending');
+    const n = o.supplierAnswerChanges ?? 0;
+    const text =
+      n === 0
+        ? t('w2.answer.changesShort')
+        : n === 1
+          ? t('w2.answer.changesOne')
+          : t('w2.answer.changes', { count: formatNumber(n, locale) });
+    const open = o.receiptStatus !== 'completed' && o.receiptStatus !== 'partial';
+    return open ? <StatusChip tone="warn" label={text} /> : text;
   };
+  const late = (o: OrderRow) =>
+    o.late ? (
+      <span data-testid="order-late">
+        <StatusChip tone="warn" label={t('w2.views.late')} />
+      </span>
+    ) : null;
   const author = (o: OrderRow) => (o.status === 'draft' && o.createdByName ? t('w2.by', { name: o.createdByName }) : null);
   const supplier = (o: OrderRow) => displayName(o.supplierName, o.supplierNameEn, locale).primary;
   const rowLabel = (o: OrderRow) =>
@@ -141,14 +158,15 @@ export function OrdersTable({
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b border-line text-xs text-subtle ltr:uppercase ltr:tracking-wide">
-              {!hideSupplier && <th scope="col" className="px-4 py-3 text-start font-medium">{t('columns.supplier')}</th>}
-              <th scope="col" className="px-4 py-3 text-start font-medium">{t('columns.ref')}</th>
-              <th scope="col" className="px-4 py-3 text-start font-medium">{t('columns.created')}</th>
-              <th scope="col" className="px-4 py-3 text-start font-medium">{t('columns.status')}</th>
-              <th scope="col" className="px-4 py-3 text-start font-medium">{t('w2.answer.column')}</th>
-              <th scope="col" className="px-4 py-3 text-start font-medium">{t('columns.expectedDelivery')}</th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">{t('columns.lines')}</th>
-              {showMoney ? <th scope="col" className="px-4 py-3 text-right font-medium">{t('columns.total')}</th> : null}
+              {/* Wide enough for a two-word name on one line. */}
+              {!hideSupplier && <th scope="col" className="w-1/5 px-3 py-3 first:ps-4 text-start font-medium">{t('columns.supplier')}</th>}
+              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.ref')}</th>
+              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.created')}</th>
+              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.status')}</th>
+              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('w2.answer.column')}</th>
+              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.expectedDelivery')}</th>
+              <th scope="col" className="px-3 py-3 first:ps-4 text-right font-medium">{t('columns.lines')}</th>
+              {showMoney ? <th scope="col" className="px-3 py-3 first:ps-4 text-right font-medium">{t('columns.total')}</th> : null}
               {canReorder ? (
                 <th scope="col" className="w-14 px-2 py-3">
                   <span className="sr-only">{t('columns.actions')}</span>
@@ -164,7 +182,7 @@ export function OrdersTable({
                 data-testid="order-row"
               >
                 {!hideSupplier && (
-                  <td className="px-4 py-3 font-medium text-ink">
+                  <td className="px-3 py-3 first:ps-4 font-medium text-ink">
                     {/* The row's one link, stretched over the whole row. */}
                     <Link
                       href={`/dashboard/orders/${o.id}`}
@@ -175,12 +193,12 @@ export function OrdersTable({
                     </Link>
                   </td>
                 )}
-                <td className="px-4 py-3 text-muted">
+                <td className="px-3 py-3 first:ps-4 text-muted">
                   <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
                     #{poRefOf(o.id)}
                   </bdi>
                 </td>
-                <td className="px-4 py-3 tabular-nums text-muted">
+                <td className="px-3 py-3 first:ps-4 tabular-nums text-muted">
                   {hideSupplier ? (
                     <Link
                       href={`/dashboard/orders/${o.id}`}
@@ -193,16 +211,21 @@ export function OrdersTable({
                     date(o.createdAt)
                   )}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-3 py-3 first:ps-4">
                   <OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />
                   {author(o) ? <span className="ms-2 text-xs text-muted">{author(o)}</span> : null}
                 </td>
-                <td className="px-4 py-3 text-muted" data-testid="order-answer">{answer(o) ?? '—'}</td>
-                <td className="px-4 py-3 tabular-nums text-muted">{date(o.expectedDeliveryAt)}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-muted">{formatNumber(o.lineCount, locale)}</td>
-                {showMoney ? <td className="px-4 py-3 text-right tabular-nums text-ink">{total(o.totalEstimated)}</td> : null}
+                <td className="px-3 py-3 first:ps-4 text-muted min-[1400px]:whitespace-nowrap" data-testid="order-answer">{answer(o) ?? '—'}</td>
+                <td className="px-3 py-3 first:ps-4 tabular-nums text-muted">
+                  <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {date(o.expectedDeliveryAt)}
+                    {late(o)}
+                  </span>
+                </td>
+                <td className="px-3 py-3 first:ps-4 text-right tabular-nums text-muted">{formatNumber(o.lineCount, locale)}</td>
+                {showMoney ? <td className="px-3 py-3 first:ps-4 text-right tabular-nums text-ink">{total(o.totalEstimated)}</td> : null}
                 {canReorder ? (
-                  <td className="px-2 py-1 text-end">
+                  <td className="px-2 py-0 text-end">
                     {reorderable(o) ? (
                       <RowMenu
                         label={t('list.more', { supplier: supplier(o), ref: ltrIsolate(`#${poRefOf(o.id)}`) })}
@@ -229,47 +252,46 @@ export function OrdersTable({
           <li
             key={o.id}
             data-testid="order-card"
-            className="relative rounded-2xl border border-line bg-surface p-4 shadow-card focus-within:border-primary"
+            className="relative space-y-1 rounded-2xl border border-line bg-surface p-4 shadow-card focus-within:border-primary"
           >
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <Link
-                    href={`/dashboard/orders/${o.id}`}
-                    aria-label={rowLabel(o)}
-                    className="truncate font-semibold text-ink after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary"
-                  >
-                    {hideSupplier ? date(o.createdAt) : supplier(o)}
-                  </Link>
-                  <OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />
-                </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-                  <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
-                    #{poRefOf(o.id)}
-                  </bdi>
-                  <span className="tabular-nums">{t('list.delivery', { date: date(o.expectedDeliveryAt) })}</span>
-                  <span className="tabular-nums">{t('list.linesCount', { count: formatNumber(o.lineCount, locale) })}</span>
-                  {showMoney ? <span className="tabular-nums font-medium text-ink">{total(o.totalEstimated)}</span> : null}
-                  {author(o) ? <span>{author(o)}</span> : null}
-                  {answer(o) ? <span data-testid="order-answer">{answer(o)}</span> : null}
-                </div>
-              </div>
-              {!reorderable(o) ? (
-                <ChevronRight className="h-4 w-4 shrink-0 text-subtle rtl:-scale-x-100" aria-hidden="true" />
-              ) : null}
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                href={`/dashboard/orders/${o.id}`}
+                aria-label={rowLabel(o)}
+                className="truncate font-semibold text-ink after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary"
+              >
+                {hideSupplier ? date(o.createdAt) : supplier(o)}
+              </Link>
+              <OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />
             </div>
-            {reorderable(o) ? (
-              <div className="relative z-10 mt-3 flex justify-end">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+              <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
+                #{poRefOf(o.id)}
+              </bdi>
+              <span className="tabular-nums">{t('list.delivery', { date: date(o.expectedDeliveryAt) })}</span>
+              {late(o)}
+              <span className="tabular-nums">{o.lineCount === 1 ? t('list.linesOne') : t('list.linesCount', { count: formatNumber(o.lineCount, locale) })}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 text-sm text-muted">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                {showMoney ? <span className="tabular-nums font-medium text-ink">{total(o.totalEstimated)}</span> : null}
+                {author(o) ? <span>{author(o)}</span> : null}
+                {answer(o) ? <span data-testid="order-answer">{answer(o)}</span> : null}
+              </span>
+              {reorderable(o) ? (
+                // 44 px to touch, one text line in the layout: the negative margin gives the rest back.
                 <Link
                   href={reorderHref(o)}
                   data-testid="card-reorder"
                   aria-label={t('list.reorderAria', { supplier: supplier(o) })}
-                  className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-sm font-semibold text-ink hover:border-primary/40 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="relative z-10 -my-3 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg font-semibold text-primary underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Repeat className="h-4 w-4" aria-hidden="true" /> {t('list.reorder')}
                 </Link>
-              </div>
-            ) : null}
+              ) : (
+                <ChevronRight className="h-4 w-4 shrink-0 text-subtle rtl:-scale-x-100" aria-hidden="true" />
+              )}
+            </div>
           </li>
         ))}
       </ul>

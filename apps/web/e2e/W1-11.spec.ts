@@ -767,7 +767,7 @@ test.describe('pilot · truthful send state · chef orders', () => {
     const header = page.getByTestId('order-header');
     await expect(header.getByTestId('order-status')).toHaveAttribute('data-status', 'recorded');
     await expect(header.getByTestId('order-status')).toHaveText(MSG.he.status.recorded);
-    await expect(header.getByTestId('placed-label')).toHaveText(MSG.he.detail.recordedAt);
+    await expect(page.getByTestId('placed-label')).toHaveText(MSG.he.detail.recordedAt); // UNSLOP-05: in the line of times
     await expect(header.getByTestId('send-status')).toHaveAttribute('data-state', 'none');
     await expect(header.getByTestId('send-status')).toHaveText(MSG.he.sendStatus.none);
     // The list says the same.
@@ -813,9 +813,8 @@ test.describe('pilot · truthful send state · chef orders', () => {
     // No reload: the ≤60 s poll (30 s) picks it up.
     await expect(note).toHaveAttribute('data-state', 'sent', { timeout: 60_000 });
     await expect(note).toContainText(MSG.he.sendStatus.sentEmail.split(' · ')[0]!);
-    await expect(page.getByTestId('placed-label')).toHaveText(
-      MSG.he.detail.sentVia.replace('{channel}', MSG.he.detail.channelNames.email),
-    );
+    // UNSLOP-05: one line of times under the title; the channel is in the note above.
+    await expect(page.getByTestId('placed-label')).toHaveText(MSG.he.detail.sentAt);
   });
 
   test('the chef creates and places a record-only order, and sees ₪ on it', async ({ browser }) => {

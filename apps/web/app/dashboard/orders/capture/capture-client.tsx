@@ -269,7 +269,8 @@ export function CaptureClient({ initialText }: { initialText: string }) {
         <Field label={t('orderCapture.textLabel')} htmlFor="order-text" hint={t('orderCapture.textHint')}>
           <Textarea
             id="order-text"
-            dir="auto"
+            // Empty: the example follows the page (right to left in Hebrew). Typed text follows itself.
+            dir={text ? 'auto' : undefined}
             rows={9}
             maxLength={8000}
             value={text}

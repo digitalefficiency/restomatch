@@ -8,10 +8,11 @@ import { Tabs } from '@/lib/components/form';
 import { formatIls } from '@/lib/money';
 import { localizeServerError } from '@/lib/serverErrors';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDateTime, formatNumber } from '@/lib/i18n/format';
+import { formatNumber } from '@/lib/i18n/format';
 import { originalProps } from '@/lib/i18n/original';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { trpc } from '@/lib/trpc/client';
+import { dateTimeDot } from '../orders/date-text';
 import { REFUSALS } from './refusals';
 
 type Kind = 'whatsapp' | 'email';
@@ -246,7 +247,7 @@ export function InboxClient(props: Props) {
         <EmptyState
           icon={<Mail className="h-6 w-6" />}
           title={t('inbox.emptyTitle')}
-          description={t('inbox.emptyDescription')}
+          description={t('inbox.emptyDescription', { settings: t('inbox.settingsLink') })}
         />
       ) : (
         <ul className="space-y-3" data-testid="ingest-messages">
@@ -276,7 +277,7 @@ export function InboxClient(props: Props) {
                         <span>{t(`kind.${m.kind}`)}</span>
                         <span aria-hidden="true">·</span>
                         <span>
-                          {t('inbox.receivedAt', { when: formatDateTime(m.receivedAt, locale) })}
+                          {t('inbox.receivedAt', { when: dateTimeDot(m.receivedAt, locale) })}
                         </span>
                         {m.supplierName ? (
                           <>
