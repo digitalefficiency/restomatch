@@ -82,7 +82,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
   const nowIso = new Date().toISOString();
   const replyBy = formatDate(addDays(nowIso, ANSWER_DAYS), locale);
   const month = formatDate(hero.monthStart, locale, { month: 'long', year: 'numeric' });
-  const today = formatDate(nowIso, locale, { dateStyle: 'long' });
+  const today = formatDate(nowIso, locale);
   const ils = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });
   const supplierIdByName = new Map(options.suppliers.map((s) => [s.name, s.id]));
 

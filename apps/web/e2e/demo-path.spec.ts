@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import postgres from 'postgres';
 import { promoVideoFor } from '../lib/heroMedia';
 import { he as accountingHe } from '../lib/i18n/messages/accounting/he';
@@ -204,36 +204,6 @@ function amounts(text: string): number[] {
   const out: number[] = [];
   for (let m = re.exec(clean); m; m = re.exec(clean)) out.push(Number((m[1] ?? m[2])!.replace(/,/g, '')));
   return out;
-}
-
-/**
- * The value of a KPI tile/stat: finds the element whose own text is exactly
- * `label`, walks up to its card and returns the first line after the label
- * that holds a digit. Works for the dt/dd hero stats and the tile KPIs alike.
- */
-async function valueAfter(scope: Page | Locator, label: string): Promise<string> {
-  const root = 'goto' in scope ? scope.locator('body') : scope;
-  const read = () => root.evaluate((el, label) => {
-    const leaves = [...el.querySelectorAll('*')].filter((e) => e.textContent?.trim() === label && ![...e.children].some((c) => c.textContent?.trim() === label));
-    for (const leaf of leaves) {
-      let node: Element | null = leaf;
-      for (let i = 0; i < 4 && node; i += 1) {
-        node = node.parentElement;
-        if (!node) break;
-        const txt = (node as HTMLElement).innerText;
-        const after = txt.slice(txt.indexOf(label) + label.length);
-        const line = after.split('\n').find((l) => /\d/.test(l));
-        if (line) return line.trim();
-      }
-    }
-    return '';
-  }, label);
-  // Soft navigations commit the URL before the new page renders: poll.
-  let value = '';
-  await expect
-    .poll(async () => (value = await read()), { message: `a value after the label ${JSON.stringify(label)}`, timeout: 15_000 })
-    .not.toBe('');
-  return value;
 }
 
 /* ───────────────────────────── navigation helpers ───────────────────────────── */
@@ -513,13 +483,15 @@ test('B · owner: hero ₪, leak detective, approvals, claims, report, chain, br
   await test.step('leak hub (דליפה): same ₪ / % / spend, then price creep (מחירים שעלו)', async () => {
     await clickNav(page, m.nav.links.leaks, '/dashboard/leaks');
     await expect(page.locator('main h1, main h2').first()).toBeVisible();
-    // The default view is this month, so the T1 tile reads "דליפה החודש" (W1-08: the label names its period).
-    expect(num(await valueAfter(page, m.views.kpis.leakMonth)), 'leak detective ₪ vs dashboard hero').toBe(n.leak);
-    // The exact leak (to the agora) behind the whole-shekel tiles — the breakdown shows it at 2 dp.
+    // The default view is this month, so the card reads "דליפה החודש" (W1-08: the label names its period).
+    await expect(page.getByTestId('leak-card')).toContainText(m.views.kpis.leakMonth);
+    // The exact leak (to the agora) behind the whole-shekel figure — the breakdown shows it at 2 dp.
     n.leakExact = Number(await page.getByTestId('explorer-leak').getAttribute('data-amount'));
     expect(Math.round(n.leakExact), 'leak detective exact ₪ rounds to the dashboard hero').toBe(n.leak);
-    expect(num(await valueAfter(page, m.views.kpis.pct)), 'leak detective % vs dashboard hero').toBe(n.pct);
-    expect(num(await valueAfter(page, m.views.kpis.spend)), 'leak detective spend vs dashboard hero').toBe(n.spend);
+    // UNSLOP-04: the share and its base are one sentence, in the hero's own words ("1.9% מהרכש שנבדק, מתוך 61,395 ₪ …").
+    const [shownPct, shownSpend] = (await page.getByTestId('explorer-pct').innerText()).replace(BIDI, '').match(/\d[\d,]*(?:\.\d+)?/g)!.map((v) => Number(v.replace(/,/g, '')));
+    expect(shownPct, 'leak detective % vs dashboard hero').toBe(n.pct);
+    expect(shownSpend, 'leak detective spend vs dashboard hero').toBe(n.spend);
     // Price creep: the beer keg (+10.6% in the pack) is the worst offender.
     await expect(page.locator('main')).toContainText('%');
     await checkScreen(page, errors, L, 'B3-leaks');

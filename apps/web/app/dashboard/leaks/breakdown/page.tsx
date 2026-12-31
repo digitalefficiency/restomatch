@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { UserRole } from '@restomatch/db';
 import { heroWithMoney } from '@/lib/heroMoney';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ArrowRight, ExternalLink, FileBarChart, FileCheck2, FileText, Hourglass, Info } from 'lucide-react';
@@ -11,6 +12,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { leaks as leaksNs } from '@/lib/i18n/messages/leaks';
 import { approvals as approvalsNs } from '@/lib/i18n/messages/approvals';
 import { Badge, Card, SectionHeader, type BadgeTone } from '@/lib/components';
+import { StatusDot } from '@/lib/components/feedback';
 import { sumAgora } from '../claims/letters';
 import { LeakStateNote, leakStateOf } from '../leak-state';
 import { noDataCtaFor, zeroNoteOf } from '../states';
@@ -24,6 +26,7 @@ import {
   resolutionLabel,
   severityLabel,
 } from '../../approvals/vocab';
+import { viewDefaults } from '@/lib/components/views/defaults';
 import { views as viewsNs } from '@/lib/i18n/messages/views';
 import {
   DeltaBadge,
@@ -55,7 +58,8 @@ export default async function LeakBreakdownPage({
   const sp = await searchParams;
   const legacy = legacyPeriodRedirect('/dashboard/leaks/breakdown', sp, new Date());
   if (legacy) permanentRedirect(legacy);
-  const view = parseView(sp);
+  const role = ((await auth())?.user as { role?: UserRole } | undefined)?.role;
+  const view = parseView(sp, await viewDefaults(role));
   const viewMode = !isDefaultData(view);
   // The plain URL is this month; any other period arrives as a view (`p=…`).
   const monthOffset = 0;
@@ -155,14 +159,13 @@ export default async function LeakBreakdownPage({
       {/* Month switcher + total — the same number as the hero, to the agora (its rows sum to it). */}
       <Card
         padding="md"
-        tone={state === 'leak' ? 'danger' : 'default'}
-        className="relative mb-6 flex flex-col gap-4 overflow-hidden sm:flex-row sm:items-center sm:justify-between"
+        className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
         data-view-region
       >
-        {/* T1 — the one number: danger start rail when money leaked. */}
-        {state === 'leak' ? <div className="absolute inset-y-0 start-0 w-1.5 bg-danger" aria-hidden="true" /> : null}
         <div>
-          <p className="text-sm font-semibold text-muted">
+          {/* T1: the one number. The red dot beside its name when money leaked, as on the owner home. */}
+          <p className="flex items-center gap-2.5 text-sm font-semibold text-muted">
+            {state === 'leak' ? <StatusDot tone="leak" /> : null}
             {viewMode && view.period !== 'this_month' ? t('breakdown.totalPeriod') : t('breakdown.total')} · {month}
           </p>
           {state === 'noData' ? (
@@ -264,7 +267,7 @@ export default async function LeakBreakdownPage({
                       </span>
                     </h3>
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-subtle">
-                      {inv.invoiceDate ? formatDate(inv.invoiceDate, locale, { dateStyle: 'medium' }) : null}
+                      {inv.invoiceDate ? formatDate(inv.invoiceDate, locale) : null}
                       {' · '}
                       {t('breakdown.invoiceTotal', { amount: ils(inv.totalInclVat) })}
                       {' · '}
