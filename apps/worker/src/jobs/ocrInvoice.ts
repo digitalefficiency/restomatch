@@ -10,6 +10,8 @@ import {
   type OcrMatchHold,
   signedUrlForStoragePath,
   scanReceiptToStamp,
+  consolidatedReceivedBrief,
+  isFeatureOn,
   settleDocumentPages,
   SUPPLIER_HOLD_REASONS,
   suggestSupplier,
@@ -32,6 +34,8 @@ import { enqueue, enqueueMatchInvoice, MATCH_INVOICE_QUEUE, ocrJobDeadlineMs, TE
 import type { InvoiceOcrResult, OcrInvoiceJob } from '@restomatch/types';
 import { makeWorker, type WorkerJob } from '../queue';
 import { jobDb } from '../db';
+import { sendBrief } from '../lib/briefSend';
+import { appBaseUrl } from '../lib/notifyHelpers';
 import { findJobInvoice } from './findJobInvoice';
 
 export type { OcrInvoiceJob };
@@ -646,6 +650,13 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
     }
     // end G-09 settle
 
+    // AU-02 (A9): a consolidated invoice is news for finance. Never matched here, never fails the read.
+    if (facts.kind === 'consolidated' && duplicateOf === undefined) {
+      await notifyConsolidated(db, { restaurantId: job.data.restaurantId, invoiceId: job.data.invoiceId, facts }).catch((e) =>
+        console.warn(`[ocr-invoice] consolidated notice failed for invoice=${job.data.invoiceId}`, e),
+      );
+    }
+
     // G-09 (round 16, optional b): a page "checked together" into a carrier was read again —
     // its lines changed, so the CARRIER's document must be matched again, whatever this read
     // says about review (a page held for review never reaches the match job that would stamp
@@ -861,6 +872,42 @@ export async function supplierBusinessIdMismatch(
     console.warn(`[ocr-invoice] supplier ח.פ. lookup failed: ${err instanceof Error ? err.message : err}`);
     return false;
   }
+}
+
+/**
+ * AU-02 (A9) · one e-mail to owner, manager and bookkeeper that a consolidated invoice arrived and
+ * its proposal waits (flag `consolidatedMatch`). No ₪. The outbox key (event + invoice + person) makes
+ * a second read of the same invoice tell nobody again.
+ */
+async function notifyConsolidated(db: Database, a: { restaurantId: string; invoiceId: string; facts: DocumentFacts }): Promise<void> {
+  if (!(await isFeatureOn(db, a.restaurantId, 'consolidatedMatch'))) return;
+  const [inv] = await db
+    .select({ supplierName: suppliers.name, supplierNameEn: suppliers.nameEn })
+    .from(invoices)
+    .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.restaurantId, invoices.restaurantId)))
+    .where(and(eq(invoices.id, a.invoiceId), eq(invoices.restaurantId, a.restaurantId)))
+    .limit(1);
+  if (!inv) return;
+  await sendBrief(db, {
+    restaurantId: a.restaurantId,
+    now: new Date(),
+    event: 'au:A9',
+    audience: { roles: ['owner', 'manager', 'bookkeeper'] },
+    entity: { type: 'invoice', id: a.invoiceId },
+    perishable: false,
+    payload: { automationId: 'A9', invoiceId: a.invoiceId },
+    build: ({ locale }) =>
+      consolidatedReceivedBrief({
+        restaurantId: a.restaurantId,
+        baseUrl: appBaseUrl(),
+        locale,
+        invoiceId: a.invoiceId,
+        supplierName: (locale === 'en' && inv.supplierNameEn) || inv.supplierName,
+        deliveryNotes: a.facts.deliveryNotes.length,
+        periodStart: a.facts.periodStart,
+        periodEnd: a.facts.periodEnd,
+      }),
+  });
 }
 
 /** suggestSupplier for the read: a failed lookup is logged and suggests nothing (it must not fail the read). */
