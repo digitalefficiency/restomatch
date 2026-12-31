@@ -155,7 +155,9 @@ test('cockpit: the gap card, the lines by the three documents, "להחלטה" to
   // INV-01: one card per open gap; the current one carries the button to the desk (S8: the invoice and the gap).
   const card = page.locator('[data-testid=gap-card][data-current=true]');
   await expect(card).toBeVisible();
-  await expect(card.getByTestId('cockpit-decide')).toHaveAttribute('href', new RegExp(`^/dashboard/approvals\\?invoice=${id}&sel=[0-9a-f-]{36}$`));
+  // INV-05: with its key on (the default) the card carries the decision itself, never both. Nothing is pressed here.
+  await expect(card.locator('[data-testid=gap-actions][data-slot=card]').getByTestId('decide-pair')).toBeVisible();
+  await expect(card.getByTestId('cockpit-decide')).toHaveCount(0);
   expect(await shekelLeftOfDigit(page, '[data-current=true] [data-testid=gap-amount]')).toBe(true);
   expect(await axe(page)).toEqual([]);
   // [ / ] step through the place the person came from (KeyboardEvent.code; inactive in inputs).

@@ -1,0 +1,118 @@
+import { flushSync } from 'react-dom';
+import { focusTargetIn } from '@/app/dashboard/approvals/gap-decision';
+
+/**
+ * INV-05 · where things stand on the invoice screen: the controls of a gap wherever they are drawn (its card, the
+ * phone's dock, the foot of the whole-screen dialog), and how the focus gets to one (SPEC §2.6: never left on the
+ * page's body, always on something in sight). The one file of decide/ that asks the page; the order of things is
+ * flow.ts, which a unit test runs with a stand-in for this one.
+ */
+
+/** What a focus can go to: a gap's card, or one of its controls. */
+export type Spot = 'card' | 'question' | 'pay' | 'primary' | 'escalate' | 'next';
+
+const one = (selector: string, root: ParentNode = document) => root.querySelector<HTMLElement>(selector);
+const byId = (name: string, id: string) => `[${name}="${CSS.escape(id)}"]`;
+
+const CONTROL: Record<Exclude<Spot, 'card'>, (root: ParentNode) => HTMLElement | null> = {
+  // The words already typed first: "שלמו כפי שחויב" pressed again goes back to them.
+  question: (r) => focusTargetIn(r, 'otherField') ?? focusTargetIn(r, 'firstReason'),
+  pay: (r) => focusTargetIn(r, 'pay'),
+  primary: (r) => focusTargetIn(r, 'primary'),
+  escalate: (r) => one('[data-testid="decide-escalate"]', r),
+  next: (r) => one('[data-testid="next-gap"]', r),
+};
+
+/** The whole-screen dialog while it is open: the page behind it takes no focus. */
+const openDialog = () => one('dialog[data-testid="doc-dialog"][open]');
+
+const cardOf = (id: string) => one(byId('data-gap-card', id));
+
+/** The gap's control that is drawn now. On a phone the pair is in the dock and hidden in the current card, or the other
+ *  way round: the one with a box is meant. */
+function controlOf(spot: Exclude<Spot, 'card'>, id: string): HTMLElement | null {
+  const roots = (openDialog() ?? document).querySelectorAll(`[data-testid="gap-actions"]${byId('data-gap', id)}`);
+  for (const root of roots) {
+    const el = CONTROL[spot](root);
+    if (el && el.getClientRects().length > 0) return el;
+  }
+  return null;
+}
+
+/** Where the focus rests when its control is not there: the gap's card, else the current one, else the title; inside
+ *  the whole-screen dialog, its close button. */
+function homeOf(id: string | null): HTMLElement | null {
+  const dialog = openDialog();
+  if (dialog) return one('[data-testid="doc-dialog-close"]', dialog);
+  return (id === null ? null : cardOf(id)) ?? one('[data-gap-card][data-current]') ?? one('[data-testid="cockpit-title"]');
+}
+
+/** On the body, or on a button that was just disabled (the browser takes the focus from it a moment later). */
+function focusIsLost(): boolean {
+  const a = document.activeElement;
+  return a === null || a === document.body || a.matches(':disabled');
+}
+
+/** Whether the point `y` of an element can be seen: inside the window and under nothing (the top bar, the dock). */
+function seen(el: Element, y: number): boolean {
+  const r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, y);
+  return hit !== null && el.contains(hit);
+}
+
+/** Brings an element into sight when it is not: a card by its head, a control by its middle, the reasons whole. At
+ *  once: the page scrolls smoothly by its CSS, and a focus is never on something still on its way. */
+function bring(el: HTMLElement, by: 'head' | 'middle' | 'whole'): void {
+  const r = el.getBoundingClientRect();
+  const points = by === 'head' ? [r.top + 22] : by === 'middle' ? [r.top + r.height / 2] : [r.top + 8, r.bottom - 8];
+  if (points.every((y) => seen(el, y))) return;
+  el.scrollIntoView({ block: by === 'head' ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+}
+
+export const place = {
+  dialogOpen: () => openDialog() !== null,
+
+  hasCard: (id: string) => cardOf(id) !== null,
+
+  /** The id of the screen's current gap (INV-01 marks its card), or null. */
+  currentGap: () => one('[data-gap-card][data-current]')?.dataset.gapCard ?? null,
+
+  /** Draws what a press or an answer changed, so what it brought can take the focus. */
+  draw: () => flushSync(() => {}),
+
+  focusIsLost,
+
+  /** Whether the focus is nobody's: lost, or resting where a decision on `id` left it. */
+  focusIsFree(id: string): boolean {
+    const a = document.activeElement;
+    return focusIsLost() || a === cardOf(id) || a === homeOf(id);
+  },
+
+  /** Where a decision on `id` leaves the focus: the button to the next gap, else the card. Null behind the dialog. */
+  restOf: (id: string | null) => (id === null || openDialog() ? null : (controlOf('next', id) ?? cardOf(id))),
+
+  /** Puts the focus on a spot of the gap `id`, or where it rests when that is not drawn, and in sight. */
+  land(spot: Spot, id: string | null, { scroll = true }: { scroll?: boolean } = {}): void {
+    const control = spot === 'card' || id === null ? null : controlOf(spot, id);
+    const el = control ?? homeOf(id);
+    if (!el) return;
+    // A smooth scroll asked for a moment ago (the dialog's "to the top") may still run: it ends here, so what is
+    // measured below is where things are.
+    if (scroll) window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+    if (document.activeElement !== el) el.focus({ preventScroll: true });
+    if (el instanceof HTMLTextAreaElement) el.setSelectionRange(el.value.length, el.value.length);
+    if (!scroll) return;
+    const question = control?.closest<HTMLElement>('[data-testid="waive-reasons"]');
+    if (question) bring(question, 'whole');
+    bring(el, control ? 'middle' : 'head');
+  },
+
+  /** A refusal's words stand in the gap's card, wherever the press was: brings them into sight. */
+  showNote(id: string): void {
+    if (openDialog()) return;
+    const note = one(`${byId('data-gap-card', id)} [data-testid="gap-actions"] :is([role="alert"], [role="status"], [role="note"], [data-testid="gap-elsewhere"])`);
+    if (note) bring(note, 'middle');
+  },
+};
+
+export type Place = typeof place;
