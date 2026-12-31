@@ -12,6 +12,7 @@ import { formatDateTime, formatNumber } from '@/lib/i18n/format';
 import { originalProps } from '@/lib/i18n/original';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { trpc } from '@/lib/trpc/client';
+import { SupplierSuggestion, type SuggestedSupplier } from '@/lib/components/invoice/SupplierSuggestion';
 import { REFUSALS } from './refusals';
 
 type Kind = 'whatsapp' | 'email';
@@ -52,6 +53,8 @@ export interface InboxMessage {
       lineCount: number;
       failureReason: string | null;
     } | null;
+    /** AU-02: the supplier with the ח״פ printed on the read invoice, when it has none. */
+    supplierSuggestion?: SuggestedSupplier | null;
     /** W3-11: suggested type (chip); confirming it is persisted once ingest_documents.doc_type exists. */
     docTypeSuggestion: {
       type: 'credit_note' | 'statement' | 'consolidated' | 'delivery_note' | 'invoice' | null;
@@ -323,7 +326,7 @@ export function InboxClient(props: Props) {
 
                 {m.documents.length > 0 ? (
                   <ul className="mt-3 space-y-2 border-t border-line pt-3">
-                    {m.documents.map((d) => (
+                    {m.documents.map((d, i) => (
                       <li
                         key={d.id}
                         className="flex flex-wrap items-center justify-between gap-2"
@@ -603,6 +606,10 @@ export function InboxClient(props: Props) {
                                       lines: formatNumber(d.ocr.lineCount, locale),
                                     })}
                           </p>
+                        ) : null}
+                        {/* AU-02: asked once per invoice, whatever number of its pages came in this message. */}
+                        {props.canManage && d.invoiceId && d.supplierSuggestion && m.documents.findIndex((x) => x.invoiceId === d.invoiceId) === i ? (
+                          <SupplierSuggestion invoiceId={d.invoiceId} suggestion={d.supplierSuggestion} onLinked={refetch} className="w-full" />
                         ) : null}
                         {preview?.docId === d.id ? (
                           <div id={`preview-${d.id}`} className="w-full overflow-hidden rounded-xl border border-line bg-surface-2" data-testid="ingest-preview">

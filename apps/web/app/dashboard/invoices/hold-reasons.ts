@@ -8,6 +8,9 @@
 export const HOLD_REASON_KEYS = [
   'supplier_id_mismatch',
   'supplier_id_invalid',
+  'supplier_suggested',
+  'supplier_unknown',
+  'duplicate_number',
   'consolidated_unknown_supplier',
   'consolidated_evidence',
   'math',
@@ -30,6 +33,10 @@ export type HoldReasonKey = (typeof HOLD_REASON_KEYS)[number];
 const DIRECT: Record<string, HoldReasonKey> = {
   supplier_id_mismatch: 'supplier_id_mismatch',
   supplier_id_invalid: 'supplier_id_invalid',
+  // AU-02: a read invoice with no supplier, or whose number the chosen supplier already has.
+  supplier_suggested: 'supplier_suggested',
+  supplier_unknown: 'supplier_unknown',
+  duplicate_number: 'duplicate_number',
   consolidated_unknown_supplier: 'consolidated_unknown_supplier',
   consolidated_evidence: 'consolidated_evidence',
   line_math_mismatch: 'math',

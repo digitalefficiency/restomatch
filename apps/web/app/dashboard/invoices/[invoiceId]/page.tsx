@@ -16,6 +16,7 @@ import { overContractBadgesForInvoice } from '../../contracts/over-contract';
 import { InvoiceCorrection } from './correction-client';
 import { dockPriceNotesForInvoice, mergeLineBadges } from './dock-price-notes';
 import { ConsolidatedPanel } from './consolidated-panel';
+import { SupplierQuestion } from './supplier-question';
 import { AllocationField } from './allocation-field';
 import { Cockpit, type CockpitCopy, type CockpitFrom } from './cockpit';
 import { loadDetail } from './load';
@@ -146,7 +147,13 @@ export default async function InvoiceCockpitPage({
   };
 
   // G-09 (round 6): a page of this invoice still waits for a decision in the inbox — held, act now (T2).
-  const pageQuestion = finance ? await caller.ingest.pageQuestionOf({ invoiceId }).catch(() => null) : null;
+  // AU-02: a read invoice with no supplier asks whose it is (the printed ח״פ suggests one).
+  const [pageQuestion, supplierQuestion] = finance
+    ? await Promise.all([
+        caller.ingest.pageQuestionOf({ invoiceId }).catch(() => null),
+        detail.supplierId ? null : caller.ingest.supplierSuggestionOf({ invoiceId }).catch(() => null),
+      ])
+    : [null, null];
 
   return (
     <div>
@@ -155,7 +162,10 @@ export default async function InvoiceCockpitPage({
         retryHref={`/dashboard/invoices/${invoiceId}${retryQuery ? `?${retryQuery}` : ''}`}
         nowIso={new Date().toISOString()}
         notes={
-          pageQuestion ? (
+          pageQuestion || supplierQuestion ? (
+            <div key="notes" className="space-y-4">
+              {supplierQuestion ? <SupplierQuestion invoiceId={invoiceId} suggestion={supplierQuestion.suggestion} /> : null}
+              {pageQuestion ? (
         // G-09: a page of this invoice waits for a person in the inbox — held until answered.
         <div
           key="page-question"
@@ -169,6 +179,8 @@ export default async function InvoiceCockpitPage({
             {t('pageQuestion.cta')}
           </LinkButton>
         </div>
+              ) : null}
+            </div>
           ) : null
         }
         detail={detail}
@@ -199,8 +211,8 @@ export default async function InvoiceCockpitPage({
             <div key="payment-notes" className="space-y-2.5">
               {held ? (
                 <div role="note" data-testid="invoice-held-reasons" className="rounded-control bg-surface-2 px-3 py-2.5">
-                  {/* The bookkeeper can't edit here — the owner or manager reviews it. */}
-                  <p className="text-sub font-semibold text-ink">{t(canEdit ? 'needsLines.heldTitle' : 'needsLines.heldTitleReadOnly')}</p>
+                  {/* The bookkeeper can't edit here — the owner or manager reviews it. The supplier question is the bookkeeper's too. */}
+                  <p className="text-sub font-semibold text-ink">{t(canEdit || supplierQuestion ? 'needsLines.heldTitle' : 'needsLines.heldTitleReadOnly')}</p>
                   <ul className="mt-2 flex flex-wrap gap-1">
                     {holdReasonKeys(held.reviewReasons).map((k) => (
                       <li key={k}>
