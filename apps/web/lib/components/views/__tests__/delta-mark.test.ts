@@ -37,7 +37,8 @@ describe('DeltaBadge mark (G11)', () => {
   });
 
   it('with the amount: shekels first, the percent in brackets; without a percent, the amount in words', () => {
-    const text = (el: ReactElement) => render(el).replace(/<[^>]+>/g, '').replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+    // The words between the tags, read rather than stripped.
+    const text = (el: ReactElement) => Array.from(render(el).matchAll(/>([^<]+)/g), (m) => m[1]).join('').replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
     expect(text(h(DeltaBadge, { current: 1200, previous: 1000, compare: 'prev', showAmount: true, bare: true }))).toMatch(/^עלייה של ‏?200 ₪\s?\(20%\)$/);
     expect(text(h(DeltaBadge, { current: 77, previous: 0, compare: 'prev', bare: true }))).toMatch(/^עלייה של ‏?77 ₪$/);
   });
