@@ -166,7 +166,7 @@ export default async function ChainPage({
         title={t('dashboard.title')}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2">
-            {/* Each "·" closes the item before it: on a phone a new line never opens with one. */}
+            {/* On a phone the two links go down a line together, and the new line never opens with a "·". */}
             <span className="inline-flex items-center gap-2">
               {t('dashboard.scopeNote', { count: data.branches.length })}
               <span aria-hidden="true">·</span>
@@ -176,10 +176,10 @@ export default async function ChainPage({
                 {t('switcher.manageLink')}
               </Link>
               <span aria-hidden="true">·</span>
+              <Link href="/dashboard/chain/matrix" className={HEADER_LINK} data-testid="chain-open-matrix">
+                {t('matrix.open')}
+              </Link>
             </span>
-            <Link href="/dashboard/chain/matrix" className={HEADER_LINK} data-testid="chain-open-matrix">
-              {t('matrix.open')}
-            </Link>
           </span>
         }
       />

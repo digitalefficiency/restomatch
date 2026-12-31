@@ -84,12 +84,13 @@ async function leftovers(page: Page): Promise<string[]> {
       if (css.backgroundImage.includes('gradient') && (box.height <= 4 || css.backgroundImage.includes('radial'))) say('line or glow', el);
       const [start, end] = [parseFloat(css.borderLeftWidth), parseFloat(css.borderRightWidth)];
       if (Math.max(start, end) >= 2 && start !== end && box.height > 16) say('side stripe', el);
+      // The other way to draw it: a narrow bar laid over the edge of a card. A menu's own mark of the current row stays.
+      if (css.position === 'absolute' && box.width <= 8 && box.height >= 24 && css.backgroundColor !== 'rgba(0, 0, 0, 0)' && !el.closest('nav')) say('side bar', el);
       const icon = el.children.length === 1 && el.children[0]!.tagName === 'svg' && !el.textContent?.trim();
       const painted = css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.boxShadow !== 'none' || parseFloat(css.borderTopWidth) > 0;
-      // EmptyState keeps its approved neutral mark; a tile is the square drawn around any other icon.
-      if (icon && painted && /^(SPAN|DIV)$/.test(el.tagName) && box.width >= 28 && Math.abs(box.width - box.height) < 3 && !el.closest('[data-empty-kind]')) {
-        say('tile around an icon', el);
-      }
+      // A tile is a square drawn around an icon. A round mark is something else: the shared empty state has one (DS3).
+      const square = Math.abs(box.width - box.height) < 3 && parseFloat(css.borderTopLeftRadius) < box.width / 2;
+      if (icon && painted && square && box.width >= 28 && /^(SPAN|DIV)$/.test(el.tagName)) say('tile around an icon', el);
     }
     return out;
   });
