@@ -126,8 +126,8 @@ const ltr = (s: string): string => `\u2066${s}\u2069`;
 const pct = (ratio: number): string => ltr(`+${Math.round(ratio * 100)}%`);
 const pctBp = (bp: number, sign = false): string => ltr(`${sign && bp > 0 ? '+' : ''}${Math.round(bp / 100)}%`);
 const weeks = (days: number): number => Math.max(1, Math.round(days / 7));
-/** "2026-11-30" → "30.11" (string slicing: never a UTC Date). */
-const dayMonth = (ymd: string): string => `${Number(ymd.slice(8, 10))}.${Number(ymd.slice(5, 7))}`;
+/** "2026-11-30" → "30.11.2026", in English "30/11/2026" (the string itself: never a UTC Date). */
+const day = (ymd: string, sep = '.'): string => ymd.slice(0, 10).split('-').reverse().join(sep);
 const unitPrice = (ils: number, l: MailLocale) => mailMoney(toAgorot(ils), l, 2);
 const perMonth = (agorot: number, l: MailLocale) => mailMoney(agorot, l, 0);
 
@@ -174,7 +174,7 @@ const HE: Copy = {
   toQueue: 'לרשימת המחירים לטיפול',
   contractsHeading: 'חוזי מחירים שמסתיימים בשבועיים הקרובים',
   contractLine: (g) =>
-    `חוזה מחירים עם ${n(g.supplierName)} מסתיים ב-${dayMonth(g.validTo)} · ${g.productCount === 1 ? 'מוצר אחד' : `${g.productCount} מוצרים`}`,
+    `חוזה מחירים עם ${n(g.supplierName)} מסתיים ב-${day(g.validTo)} · ${g.productCount === 1 ? 'מוצר אחד' : `${g.productCount} מוצרים`}`,
   renew: 'לחידוש',
   dishHeading: 'מנות שעברו את יעד עלות המזון',
   dishLine: (d, loc) =>
@@ -183,7 +183,7 @@ const HE: Copy = {
   toRecipe: 'למתכון',
   listHeading: 'מחירון חדש',
   listLine: (s, loc) =>
-    `מחירון חדש מ${n(s.supplierName)} (${dayMonth(s.importedOn)}): ${s.risesCount === 1 ? 'מחיר אחד עלה' : `${s.risesCount} מחירים עלו`} · ` +
+    `מחירון חדש מ${n(s.supplierName)} (${day(s.importedOn)}): ${s.risesCount === 1 ? 'מחיר אחד עלה' : `${s.risesCount} מחירים עלו`} · ` +
     `ממוצע ${pctBp(s.avgRiseBp, true)} · הגבוהים: ` +
     s.top
       .map((t) => `${n(t.name)} ${pctBp(t.changeBp)} ${unitPrice(t.oldListPrice, loc)} → ${unitPrice(t.newListPrice, loc)}`)
@@ -214,7 +214,7 @@ const EN: Copy = {
   toQueue: 'Open the price queue',
   contractsHeading: 'Contract prices ending in the next two weeks',
   contractLine: (g) =>
-    `Contract prices with ${n(g.supplierName)} end on ${dayMonth(g.validTo)} · ${g.productCount === 1 ? '1 product' : `${g.productCount} products`}`,
+    `Contract prices with ${n(g.supplierName)} end on ${day(g.validTo, '/')} · ${g.productCount === 1 ? '1 product' : `${g.productCount} products`}`,
   renew: 'Renew',
   dishHeading: 'Dishes over their food-cost target',
   dishLine: (d, loc) =>
@@ -223,7 +223,7 @@ const EN: Copy = {
   toRecipe: 'Open recipe',
   listHeading: 'New price list',
   listLine: (s, loc) =>
-    `New price list from ${n(s.supplierName)} (${dayMonth(s.importedOn)}): ${s.risesCount === 1 ? '1 price went up' : `${s.risesCount} prices went up`} · ` +
+    `New price list from ${n(s.supplierName)} (${day(s.importedOn, '/')}): ${s.risesCount === 1 ? '1 price went up' : `${s.risesCount} prices went up`} · ` +
     `average ${pctBp(s.avgRiseBp, true)} · largest: ` +
     s.top
       .map((t) => `${n(t.name)} ${pctBp(t.changeBp)} ${unitPrice(t.oldListPrice, loc)} → ${unitPrice(t.newListPrice, loc)}`)

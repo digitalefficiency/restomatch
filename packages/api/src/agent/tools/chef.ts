@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 import type { AgentTool } from '../registry';
-import { count, money, name } from '../render';
+import { counted, money, name } from '../render';
 import { arr, num, obj, PO_INPUT, PO_INPUT_JSON, procedureTool } from './common';
 
 const STATUS_HE: Record<string, string> = {
@@ -73,7 +73,7 @@ export const orderDetail = procedureTool<{ poId: string }>({
     const o = obj(d);
     const out = [`הזמנה מ${name(o.supplier)} · ${STATUS_HE[String(o.status)] ?? name(o.status)}`];
     if (num(o.totalEstimatedIls) != null) out.push(`סך משוער: ${money(o.totalEstimatedIls)}`);
-    out.push(`${count(arr(o.lines).length)} שורות`);
+    out.push(counted(arr(o.lines).length, 'שורה אחת', 'שורות'));
     return out;
   },
 });

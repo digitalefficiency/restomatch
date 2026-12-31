@@ -6,7 +6,7 @@ import { trpc } from '@/lib/trpc/client';
 import { Badge, Button, Card, Input, LinkButton, Money, Spinner, friendlyError, useToast } from '@/lib/components';
 import { moneyText } from '@/lib/components/money/format';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatPercent } from '@/lib/i18n/format';
+import { formatDay, formatPercent } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import { FSI, PDI } from '@/lib/i18n/translate';
 import { components } from '@/lib/i18n/messages/components';
@@ -151,7 +151,7 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
   const salesBy = p.salesEntry ? (
     <p className="text-sm text-muted" data-testid="sales-by">
       {/* The name is isolated: digits right after a name of the other script (a Hebrew name in English) jump to its far side. */}
-      {t('period.salesBy', { name: `${FSI}${p.salesEntry.by ?? t('home.teamMember')}${PDI}`, date: dayText(p.salesEntry.at.slice(0, 10), locale) })}
+      {t('period.salesBy', { name: `${FSI}${p.salesEntry.by ?? t('home.teamMember')}${PDI}`, date: formatDay(p.salesEntry.at, locale) })}
     </p>
   ) : null;
   const salesForm = !canEditSales ? null : (

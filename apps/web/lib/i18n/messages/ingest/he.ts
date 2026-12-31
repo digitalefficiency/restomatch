@@ -230,7 +230,7 @@ export const he = {
     notInCatalog: 'פריט חדש',
     noPrice: '—',
     total: 'סה״כ משוער',
-    mapped: '{mapped} מתוך {count, plural, one {פריט אחד הותאם} other {# פריטים הותאמו}} לקטלוג',
+    mapped: '{mapped, plural, one {פריט אחד} other {# פריטים}} מתוך {count} {mapped, plural, one {הותאם} other {הותאמו}} לקטלוג',
     confirm: 'אישור ההזמנה',
     confirming: 'מאשרים…',
     edit: 'עריכה',

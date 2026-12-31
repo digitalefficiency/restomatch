@@ -51,6 +51,7 @@ interface LastLink {
 
 export function SkuMapper({ initial, chef = false }: { initial: UnmappedSku[]; chef?: boolean }) {
   const t = useT(catalogNs);
+  const locale = useLocale();
   const utils = trpc.useUtils();
   const q = trpc.mapping.unmapped.useQuery(undefined, { initialData: initial });
   // The chef's "לא בטוח — להשאיר לבעלים" hides a question for this visit only.
@@ -125,7 +126,9 @@ export function SkuMapper({ initial, chef = false }: { initial: UnmappedSku[]; c
         <>
           {questions > 0 && (
             <p className="text-sm text-muted">
-              {t('mapping.pendingQuestions', { count: questions })}
+              {questions === 1
+                ? t('mapping.pendingQuestion')
+                : t('mapping.pendingQuestions', { count: formatNumber(questions, locale) })}
             </p>
           )}
           {rows.length - questions > 0 && (

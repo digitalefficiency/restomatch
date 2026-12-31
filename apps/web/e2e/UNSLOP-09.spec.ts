@@ -129,7 +129,8 @@ async function axe(page: Page, selector: string): Promise<string[]> {
 
 /**
  * Every date in a text that is not written 30.12.2026 (English 30/12/2026). A month alone is not a date, and a
- * comparison of two months in progress ("1–31 בדצמ׳ מול 1–30 בנוב׳") stays as it is.
+ * comparison of two months in progress ("1–31 בדצמ׳ מול 1–30 בנוב׳") stays as it is. A day and a month alone
+ * ("31.12") cannot be told from a price here, so it is not looked for.
  */
 function otherDates(raw: string, locale: Lang): string[] {
   const text = raw.replace(/\d{1,2}–\d{1,2} (?:ב[א-ת]+[׳']?|[A-Z][a-z]+)/g, '');
@@ -154,7 +155,7 @@ function oneOfMany(text: string, locale: Lang): string[] {
 }
 
 /** The words of the glossary's "no longer" list that item 22 names. */
-const retired = (text: string) => text.match(/הצלב\S*|מוצלב\S*|פענוח|פענחו|אינטגרצי\S*|חציוני|(?<![א-ת])ה?הפרש\S*|(?<![א-ת])[ובלכמש]?הכל(?![א-ת])|OCR/g) ?? [];
+const retired = (text: string) => text.match(/הצלב\S*|מוצלב\S*|פענוח|פענחו|אינטגרצי\S*|חציוני|(?<![א-ת])ה?הפרש\S*|(?<![א-ת])[ובלכמש]?הכל(?![א-ת])|(?<![א-ת])[ובלכמשה]{0,2}ממצא(?:ים)?(?![א-ת])|OCR/g) ?? [];
 
 /** The text of the screen once it has settled: nothing is loading, and it reads the same twice in a row. */
 async function text(page: Page): Promise<string> {
@@ -258,10 +259,12 @@ test.describe('owner', () => {
   });
 
   for (const locale of LOCALES) {
-    test(`no "one invoices", no retired word and one way to write a date, on every screen (${locale})`, async ({ page }) => {
-      test.setTimeout(300_000);
+    // Not among them: the approvals, the invoices, the pay run, and the catalogue, contracts and settings that the invoice area also changes.
+    test(`no "one invoices", no retired word and one way to write a date, on 23 screens (${locale})`, async ({ page }) => {
+      test.setTimeout(360_000);
       const found: string[] = [];
       const screens = [
+        '/dashboard',
         '/dashboard/inventory',
         `/dashboard/inventory/${id.count}`,
         '/dashboard/close',
@@ -278,6 +281,10 @@ test.describe('owner', () => {
         '/dashboard/inbox',
         '/dashboard/receiving',
         '/dashboard/suppliers',
+        `/dashboard/suppliers/${id.supplier}`,
+        '/dashboard/chain',
+        '/dashboard/exports',
+        '/dashboard/settings/notifications',
         '/dashboard/integrations',
         '/dashboard/team',
       ];
@@ -312,6 +319,9 @@ test.describe('owner', () => {
     const menu = page.locator('aside');
     await expect(menu.getByRole('link', { name: nav.en.links.claims, exact: true })).toHaveAttribute('href', '/dashboard/leaks/claims');
     expect(nav.en.links.claims).toBe('Credit requests');
+    // The home names them the same way: under the leak and in the list of what waits.
+    await expect(page.locator('main').getByRole('link', { name: 'Credit requests', exact: true })).toBeVisible();
+    await expect(page.locator('main').getByText('Credit requests to send', { exact: true })).toBeVisible();
     const label = menu.getByText('Search', { exact: true }).first();
     await expect(label).toBeVisible();
     expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth), 'the word is not cut').toBeLessThanOrEqual(0);

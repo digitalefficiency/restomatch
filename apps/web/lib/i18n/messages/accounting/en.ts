@@ -13,7 +13,7 @@ export const en: Shape<typeof he> = {
     inDispute: 'under review with the supplier',
     none: 'No checked invoices in this range.',
     disputedNote: 'Invoices with an open gap are included and flagged in the “status” and “₪ under review with suppliers” columns — don’t post them as fully payable before the decision.',
-    undated: '{count} without a date will be left out',
+    undated: '{count, plural, other {# without a date}} will be left out',
   },
   range: 'Date range',
   from: 'From',

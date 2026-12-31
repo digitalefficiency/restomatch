@@ -363,7 +363,7 @@ export const he = {
     sumOne: 'סה״כ (הזמנה אחת)',
     primary: { send: 'שלחו', receive: 'קבלת סחורה', gaps: 'ראו פערים' },
     shareReceiverTitle: 'הזמנה שהתקבלה בשיתוף',
-    shareReceiverBody: 'רק ניהול או מטבח יכולים ליצור הזמנה. העבירו את הטקסט לניהול.',
+    shareReceiverBody: 'רק הניהול או המטבח יכולים ליצור הזמנה. העבירו את הטקסט לניהול.',
     shareForward: 'העבירו לניהול',
     copied: 'הטקסט הועתק',
     why: 'למה?',

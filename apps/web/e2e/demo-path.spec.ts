@@ -25,6 +25,7 @@ import { en as receivingEn } from '../lib/i18n/messages/receiving/en';
 import { he as receivingHe } from '../lib/i18n/messages/receiving/he';
 import { en as viewsEn } from '../lib/i18n/messages/views/en';
 import { he as viewsHe } from '../lib/i18n/messages/views/he';
+import { interpolate } from '../lib/i18n/translate';
 
 /**
  * The demo, click by click (docs/client-ready/DEMO-PACK.md §4), exactly as the
@@ -809,7 +810,7 @@ test('D · bookkeeper: CSV + uniform-file exports', async ({ page, context }, in
         const lines = body.toString('utf8').replace(/^﻿/, '').trim().split(/\r?\n/);
         expect(lines.length, 'CSV has a header + at least one invoice').toBeGreaterThan(1);
         // The status line reports the same row count as the file.
-        await expect(page.getByText(new RegExp(a.downloaded.replace('{count}', String(lines.length - 1)).replace(/[.—]/g, '.')))).toBeVisible();
+        await expect(page.getByText(new RegExp(interpolate(a.downloaded, { count: lines.length - 1 }, `${L}-IL`).replace(/[.—]/g, '.')))).toBeVisible();
       }
       await checkScreen(page, errors, L, `D2-${kind}`);
     });

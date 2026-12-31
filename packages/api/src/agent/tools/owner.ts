@@ -8,7 +8,7 @@ import { computeLeakBreakdown } from '@restomatch/charts';
 import { and, eq, suppliers } from '@restomatch/db';
 import { z } from 'zod';
 import { HE } from '../copy/he';
-import { money, moneyAgorot, count, name, qty } from '../render';
+import { money, moneyAgorot, count, counted, name, qty } from '../render';
 import type { AgentTool } from '../registry';
 import { arr, dropMissingOnInvoice, MONTH, MONTH_JSON, NO_INPUT, NO_INPUT_JSON, num, obj, procedureTool, runAskTool } from './common';
 
@@ -49,7 +49,7 @@ export const leakReport: AgentTool<z.infer<typeof MonthIn>> = {
     const top = arr(r.bySupplier).filter((s) => num(s.leakIls)).slice(0, 3);
     const out = top.map((s) => `${name(s.supplier)}: ${money(s.leakIls)}`);
     const st = obj(r.status);
-    if (num(st.stillOpenIls)) out.push(`עדיין פתוח: ${money(st.stillOpenIls)} (${count(st.stillOpenCount)} שורות)`);
+    if (num(st.stillOpenIls)) out.push(`עדיין פתוח: ${money(st.stillOpenIls)} (${counted(st.stillOpenCount, 'שורה אחת', 'שורות')})`);
     return out;
   },
 };
@@ -87,7 +87,7 @@ export const claimableLines: AgentTool<Record<string, never>> = {
   facts: (d) => {
     const c = obj(d);
     if (!num(c.count)) return ['אין שורות פתוחות לבקשת זיכוי.'];
-    return [`אפשר לבקש זיכוי על ${count(c.count)} שורות, סך ${money(c.totalIls)}`];
+    return [`אפשר לבקש זיכוי על ${counted(c.count, 'שורה אחת', 'שורות')}, סך ${money(c.totalIls)}`];
   },
 };
 
@@ -195,7 +195,7 @@ export const approvalsQueue = procedureTool<{ limit?: number }>({
     const rows = arr(d);
     if (rows.length === 0) return ['אין החלטות שמחכות לכם.'];
     return [
-      rows.length === 1 ? 'החלטה אחת מחכה לכם' : `${count(rows.length)} החלטות מחכות לכם`,
+      counted(rows.length, 'החלטה אחת מחכה לכם', 'החלטות מחכות לכם'),
       ...rows.slice(0, 3).map((r) => `${name(r.supplier)} · ${name(r.product)}${num(r.deltaIls) != null ? `: ${money(Math.abs(num(r.deltaIls)!))}` : ''}`),
     ];
   },
@@ -213,7 +213,11 @@ export const approvalsSummary = procedureTool<Record<string, never>>({
   facts: (d) => {
     const s = obj(d);
     if (!num(s.count)) return ['אין החלטות שמחכות.'];
-    const out = [`${count(s.count)} החלטות מחכות, ${count(s.blockers)} מהן חוסמות תשלום`];
+    const out = [
+      s.count === 1
+        ? `החלטה אחת מחכה${num(s.blockers) ? ', והיא חוסמת תשלום' : ''}`
+        : `${count(s.count)} החלטות מחכות, ${counted(s.blockers, 'אחת מהן חוסמת תשלום', 'מהן חוסמות תשלום')}`,
+    ];
     if (num(obj(s.toDecide).amountIls)) out.push(`להחלטה: ${money(obj(s.toDecide).amountIls)}`);
     return out;
   },
@@ -264,7 +268,7 @@ export const vatAtRisk = procedureTool<Record<string, never>>({
   facts: (d) => {
     const v = obj(d);
     if (!num(v.count)) return ['אין חשבוניות עם מע"מ בסיכון.'];
-    return [`${count(v.count)} חשבוניות עם מע"מ בסיכון, סך ${money(v.totalVatAtRiskIls)}`];
+    return [`${counted(v.count, 'חשבונית אחת', 'חשבוניות')} עם מע"מ בסיכון, סך ${money(v.totalVatAtRiskIls)}`];
   },
 });
 

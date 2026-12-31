@@ -228,7 +228,7 @@ export const en: Shape<typeof he> = {
     notInCatalog: 'New item',
     noPrice: '—',
     total: 'Estimated total',
-    mapped: '{mapped} of {count, plural, one {# item} other {# items}} matched to the catalog',
+    mapped: '{mapped, plural, one {# item} other {# items}} of {count} matched to the catalog',
     confirm: 'Confirm order',
     confirming: 'Confirming…',
     edit: 'Edit',

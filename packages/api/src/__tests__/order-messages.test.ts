@@ -42,6 +42,15 @@ describe('order autopilot notices', () => {
     expect(ordersAutopilotHe.preparedTitle('תנובה', 9, null)).toBe('טיוטה מוכנה לתנובה · 9 פריטים');
   });
 
+  it('one item reads as one', () => {
+    expect(ordersAutopilotHe.preparedTitle('תנובה', 1, null)).toBe('טיוטה מוכנה לתנובה · פריט אחד');
+    expect(ordersAutopilotHe.preparedTomorrowTitle('תנובה', 1, null, '2026-10-29')).toBe('טיוטה מוכנה לתנובה ליום חמישי 29/10 · פריט אחד');
+    expect(ordersAutopilotHe.backorderTitle('תנובה', 1)).toBe('חסר פריט אחד מתנובה · הכנו טיוטת השלמה');
+    expect(ordersAutopilotHe.backorderTitle('תנובה', 3)).toBe('חסרו 3 פריטים מתנובה · הכנו טיוטת השלמה');
+    expect(ordersAutopilotEn.preparedTitle('Tnuva', 1, null)).toBe('Draft ready for Tnuva · 1 item');
+    expect(ordersAutopilotEn.backorderTitle('Tnuva', 1)).toBe('1 item was missing from Tnuva · a follow-up draft is ready');
+  });
+
   it("tomorrow's title names the order day and date, never \"מחר\" (it may arrive on the day itself)", () => {
     const he = ordersAutopilotHe.preparedTomorrowTitle('תנובה', 9, '08:00', '2026-10-29');
     expect(he).toBe('טיוטה מוכנה לתנובה ליום חמישי 29/10 · 9 פריטים · השליחה עד 08:00');

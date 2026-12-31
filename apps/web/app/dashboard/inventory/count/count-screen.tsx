@@ -24,6 +24,7 @@ import {
   useToast,
 } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
+import { formatDay } from '@/lib/i18n/format';
 import { components } from '@/lib/i18n/messages/components';
 import { inventory as inventoryNs } from '@/lib/i18n/messages/inventory';
 import { originalProps } from '@/lib/i18n/original';
@@ -954,7 +955,7 @@ export function PriceWhy({
 }) {
   const t = useT(inventoryNs);
   const locale = useLocale();
-  const date = source.invoiceDate ? dayText(source.invoiceDate, locale) : dayText(source.observedAt.slice(0, 10), locale);
+  const date = source.invoiceDate ? dayText(source.invoiceDate, locale) : formatDay(source.observedAt, locale);
   const supplier = source.supplierName ?? '—';
   const body = source.invoiceNumber
     ? t('priceWhy.explain.invoice', { invoice: '\u2068' + source.invoiceNumber + '\u2069', date, supplier })

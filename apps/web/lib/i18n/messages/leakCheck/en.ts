@@ -43,7 +43,7 @@ export const en: Shape<typeof he> = {
     privacyLink: 'Privacy policy',
     submit: 'Check my invoices',
     remove: 'Remove {name}',
-    dropped: 'Up to {max} files, so {n} were not added.',
+    dropped: 'Up to {max} files, so {n, plural, one {# file was} other {# files were}} not added.',
     stage: 'Step {n} of {total}',
     working: {
       challenge: 'Preparing your check…',

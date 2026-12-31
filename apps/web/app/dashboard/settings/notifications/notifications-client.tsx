@@ -97,7 +97,7 @@ export function NotificationsClient() {
       ) : null}
 
       <Card elevated>
-        <h2 className="mb-1 text-heading-sm">{t('pwa.notify.deviceTitle')}</h2>
+        <h3 className="mb-1 text-heading-sm">{t('pwa.notify.deviceTitle')}</h3>
         <p className="mb-3 text-body text-muted" role="status" aria-live="polite">
           {onDevice ? t('pwa.notify.deviceOn') : t('pwa.notify.deviceOff')}
         </p>
@@ -125,7 +125,7 @@ export function NotificationsClient() {
       </Card>
 
       <Card elevated>
-        <h2 className="mb-3 text-heading-sm">{t('pwa.notify.eventsTitle')}</h2>
+        <h3 className="mb-3 text-heading-sm">{t('pwa.notify.eventsTitle')}</h3>
         <ul className="flex flex-col divide-y divide-line">
           {data.events.map((ev) => (
             <li key={ev.kind} className="flex flex-col gap-2 py-3">

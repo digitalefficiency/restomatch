@@ -54,6 +54,11 @@ export function count(n: unknown): string {
   return isolate(v < 0 ? `-${s}` : s);
 }
 
+/** A count with its noun: "3 שורות", and for one "שורה אחת". */
+export function counted(n: unknown, one: string, many: string): string {
+  return typeof n === 'number' && Math.round(n) === 1 ? one : `${count(n)} ${many}`;
+}
+
 /** A quantity (NUMERIC string or number), up to 3 decimals, trailing zeros out. */
 export function qty(n: unknown): string {
   const v = typeof n === 'number' ? n : typeof n === 'string' && n.trim() !== '' ? Number(n) : NaN;

@@ -211,8 +211,8 @@ describe('AU-08 allocation case (DB)', () => {
     expect(allocationNumberState({ ...base, totalExclVat: null })).toBe('unknown');
     expect(allocationNumberState({ ...base, totalExclVat: '-6000.00' })).toBe('unknown');
     expect(allocationNumberState({ ...base, totalExclVat: '6000.00' })).toBe('unknown'); // above it, yet vatAtRisk() does not list it
-    // Before the reform no amount needs a number. 23:30 UTC on 31.05 is already 01.06 in Israel: the lower threshold.
-    expect(allocationNumberState({ ...base, invoiceDate: new Date('2024-01-10T10:00:00+02:00'), totalExclVat: '90000.00' })).toBe('not_required');
+    // Before the reform no amount needs a number, so the amount is not the reason. 23:30 UTC on 31.05 is already 01.06 in Israel: the lower threshold.
+    expect(allocationNumberState({ ...base, invoiceDate: new Date('2024-01-10T10:00:00+02:00'), totalExclVat: '90000.00' })).toBe('unknown');
     expect(allocationNumberState({ ...base, invoiceDate: new Date('2026-05-31T20:30:00Z'), totalExclVat: '6000.00' })).toBe('not_required');
     expect(allocationNumberState({ ...base, invoiceDate: new Date('2026-05-31T23:30:00Z'), totalExclVat: '6000.00' })).toBe('unknown');
   });

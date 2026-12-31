@@ -305,7 +305,9 @@ export const he = {
     chefEmptyBody: 'אין שאלות פתוחות כרגע.',
     chefQuestionBody: 'שורה בלי מק״ט. בחרו את המוצר המתאים, או השאירו לבעלים.',
     chefNoSuggestions: 'אין הצעה מתאימה. השאירו לבעלים להחליט.',
-    pendingQuestions: '{count, plural, one {מוצר אחד מחכה} other {# מוצרים מחכים}} לשאלה: זה אותו מוצר?',
+    /** One question. A key of its own: the home hands `pendingQuestions` a formatted number, which a plural can't read above 999. */
+    pendingQuestion: 'מוצר אחד מחכה לשאלה: זה אותו מוצר?',
+    pendingQuestions: '{count} מוצרים מחכים לשאלה: זה אותו מוצר?',
     undoLabelName: 'ביטול הקישור של {name}',
   },
   /** W3-10 · the one "לקשר" queue (owner / manager), ranked by unmapped ₪. */

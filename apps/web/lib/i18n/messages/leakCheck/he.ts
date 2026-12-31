@@ -44,7 +44,7 @@ export const he = {
     privacyLink: 'מדיניות הפרטיות',
     submit: 'בדקו לי את החשבוניות',
     remove: 'הסרת {name}',
-    dropped: 'אפשר עד {max} קבצים, ולכן {n} לא נוספו.',
+    dropped: 'אפשר עד {max} קבצים, ולכן {n, plural, one {קובץ אחד לא נוסף} other {# קבצים לא נוספו}}.',
     stage: 'שלב {n} מתוך {total}',
     working: {
       challenge: 'מכינים את הבדיקה…',

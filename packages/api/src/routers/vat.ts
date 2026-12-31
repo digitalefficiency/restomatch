@@ -83,8 +83,8 @@ export function allocationNumberState(inv: {
   // No amount yet, or a credit (≤ 0): the sources disagree on credits, so vatAtRisk() never flags one and we claim nothing.
   if (!inv.read || !inv.invoiceDate || amount == null || !(amount > 0)) return 'unknown';
   const threshold = allocationThreshold(israelDay(inv.invoiceDate));
-  // Above the threshold and still not at risk: no VAT on it, or a duplicate copy. The amount is not the reason.
-  return threshold == null || amount <= threshold ? 'not_required' : 'unknown';
+  // Older than the first threshold, or above it and still not at risk (no VAT on it, a duplicate copy): the amount is not the reason.
+  return threshold != null && amount <= threshold ? 'not_required' : 'unknown';
 }
 
 export interface InvoiceCase {
