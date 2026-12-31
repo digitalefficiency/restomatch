@@ -437,9 +437,15 @@ and #400, without package 10.
 | --- | --- | --- | --- | --- |
 | `main`, `25424f0a` | 77 | 631 | 60 | 102 |
 | joined, `6d681f45` of UNSLOP-09 with every package except 10 | 86 | 859 | 14 | 35 |
+| the final joined version, `1e583664`, with January's data | 86 | 852 | 21 | 35 |
 
 - Twelve of the 14 fail on `main` too, in the same run. `DS3-03.spec.ts:521` fails on `main` as well since January began
   (the owner has fewer tasks then), and `UNSLOP-09.spec.ts:332` was a race in the test, repaired in `6a68392d`.
+- Of the 21 on the final version, 15 fail on `main` in January as well. The six others say "resolved to 2 elements" or
+  measured before the page stood (`W2-04.spec.ts:149` and `:195`, `DS3-04.spec.ts:859`, `:945` on a phone and `:995`,
+  `pilot-unread-invoices.spec.ts:73`): the doubled page of a finished build, on pages that #398 rewrites. Alone and
+  eight times over, the two of `W2-04` passed 16 of 16. The run was at `e94cd5f0`, with the order tests of `1e583664`;
+  five more "copy budget" failures came from old saved sign-ins, and the whole file passes (22) without them.
 - Nothing that passes on `main` is lost. Six tests have a new name because an item changed them: `DS3-00` "lab money
   states", `W1-06` "CLS on the deliveries list", two of `W3-03`, `W1-08` "explorer: bars total" and `W1-12` "deliveries
   ends in an end card".
@@ -571,6 +577,9 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   readers of Arabic, Russian, Thai and Tigrinya for the new sentences of the receiver (#418).
 - In a dev server React sometimes warns that the closed sheets of the shell ("install the app", the outbox) got another
   generated id on the server. #398 gives them fixed ids (`ccbdee7e`). The tests of 06, 07 and 09 let only that one through.
+- The monthly report compares a month that is still open with the whole month before it: on 1 January it says "ירידה של
+  1,390.09 ₪ לעומת דצמבר". `main` does the same with an arrow (`reports/monthly/page.tsx:165–206`). The leak page compares
+  the same number of days since #405, and the report could do that too, or compare only once the month is closed.
 - `packages/api/src/__tests__/close.test.ts:155` takes the month from UTC and the product takes it from Israel, so the test
   fails in the last two hours of every month (three in summer), on `main` too. A pull request opened in those hours shows a
   red unit check for that alone. The last push of #398 corrects the test (it counts the month in Israel), so nobody else
