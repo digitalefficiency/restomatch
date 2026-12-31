@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, Clock, FileQuestion, PackageCheck, Truck } from 'lucide-react';
 import { Badge, cn } from '@/lib/components';
+import { formatClock, formatDay } from '@/lib/components/money/format';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import type { Translator } from '@/lib/i18n/translate';
@@ -85,8 +86,13 @@ function supplierOf(item: BoardItem, locale: Locale) {
 
 function timeOf(item: BoardItem, t: T, locale: Locale) {
   if (!item.hasDeliveryDate) return t('board.noDate');
-  if (item.late) return t('board.state.lateSince', { date: formatDate(item.expectedAt, locale, { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) });
+  if (item.late) return t('board.state.lateSince', { date: `${formatDay(item.expectedAt, locale)} · ${formatClock(item.expectedAt, locale)}` });
   return formatDate(item.expectedAt, locale, { hour: '2-digit', minute: '2-digit' });
+}
+
+/** Late from an earlier day: its time is a whole date, which takes a line of its own where the card is narrow. */
+function showsDate(item: BoardItem) {
+  return item.late && item.hasDeliveryDate && !isClosed(item.state);
 }
 
 function ctaLabel(item: BoardItem, t: T) {
@@ -115,17 +121,19 @@ function NextTruck({ item, t, locale }: { item: BoardItem; t: T; locale: Locale 
         {t('board.next')}
       </h2>
       <div className="mt-2 flex items-start gap-3" data-record="">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-ink">
-          <Truck className="h-6 w-6" aria-hidden="true" />
-        </div>
+        <Truck className="mt-0.5 h-6 w-6 shrink-0 text-ink" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="text-xl font-semibold text-ink">
             <bdi>{supplierOf(item, locale)}</bdi>
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-muted">
-            <Clock className="h-4 w-4" aria-hidden="true" />
-            <span className="tabular-nums">{timeOf(item, t, locale)}</span>
-            <span aria-hidden="true">·</span>
+            <span className={cn('inline-flex items-center gap-2 tabular-nums', showsDate(item) && 'max-sm:basis-full')}>
+              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {timeOf(item, t, locale)}
+            </span>
+            <span aria-hidden="true" className={cn(showsDate(item) && 'max-sm:hidden')}>
+              ·
+            </span>
             <span className="tabular-nums">{t('board.items', { count: formatNumber(item.lineCount, locale) })}</span>
             <StateBadge item={item} t={t} />
           </p>
@@ -184,12 +192,14 @@ export function TruckRow({ item, t, locale }: { item: BoardItem; t: T; locale: L
           <bdi>{supplierOf(item, locale)}</bdi>
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-          <span className="tabular-nums">
+          <span className={cn('tabular-nums', showsDate(item) && 'max-sm:basis-full lg:max-xl:basis-full')}>
             {closed && item.closedAt
               ? t('board.closedAt', { time: formatDate(item.closedAt, locale, { hour: '2-digit', minute: '2-digit' }) })
               : timeOf(item, t, locale)}
           </span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true" className={cn(showsDate(item) && 'max-sm:hidden lg:max-xl:hidden')}>
+            ·
+          </span>
           <span className="tabular-nums">{t('board.items', { count: formatNumber(item.lineCount, locale) })}</span>
           <StateBadge item={item} t={t} />
         </span>

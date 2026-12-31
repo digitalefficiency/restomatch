@@ -168,7 +168,7 @@ async function expectEachOnce(page: Page, names: string[]) {
   }
 }
 
-const REVIEW = { name: 'תוצאת ההצלבה' };
+const REVIEW = { name: 'תוצאת ההתאמה' };
 
 /**
  * The blind spot check before a bulk "as ordered" (owner decision 20): count

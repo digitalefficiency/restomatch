@@ -7,7 +7,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
   homeTitle: { receiver: 'Поставки на сегодня' },
   homeSubtitle: { receiver: 'Следующая машина сверху, за ней все остальные.' },
   board: {
-    summary: 'Сегодня поставок: {total} · принято: {received} · опаздывают: {late}',
+    summary: 'Сегодня поставок: {total, plural, other {#}} · принято: {received, plural, other {#}} · опаздывают: {late}',
     next: 'Следующая машина',
     groups: {
       late: 'Опаздывают',
@@ -27,7 +27,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
       late: 'Опаздывает',
       lateSince: 'Ожидалась {date}',
     },
-    items: 'Позиций: {count}',
+    items: '{count, plural, other {Позиций: #}}',
     noDate: 'Без даты поставки',
     closedAt: 'Закрыто {time}',
     noPo: {

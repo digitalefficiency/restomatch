@@ -299,7 +299,7 @@ test('invoice 10 = order 10, 8 arrived: recorded as qty_received 8 in ≤4 taps;
   const po = await freshPo('short');
   const invoiceId = await scanAndProcess(page, po.poId);
   await finishOcrAsOrdered(invoiceId, po);
-  await expect(page.getByRole('heading', { name: 'תוצאת ההצלבה' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'תוצאת ההתאמה' })).toBeVisible({ timeout: 60_000 });
   // The receiver sees no ₪ (owner decision): quantities only, no prices or totals.
   await expect(page.locator('main')).not.toContainText('₪');
   // "Invoice = order" says so — it is not "arrived".
@@ -565,7 +565,7 @@ test('a count on a line that is only on the invoice survives a reload', async ({
     await sql.end();
   }
   await finishOcrAsOrdered(invoiceId, po);
-  await expect(page.getByRole('heading', { name: 'תוצאת ההצלבה' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'תוצאת ההתאמה' })).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('continue-adjust').tap();
   const line = page.getByTestId('count-line').filter({ hasText: extra!.name });
   // Billed but not ordered: nothing is assumed to have arrived.
@@ -721,7 +721,7 @@ test('the dock slip shows ₪ left of the digits in Hebrew (no LTR isolate, no m
   const po = await freshPo('money', { dockSlip: true });
   const invoiceId = await scanAndProcess(page, po.poId);
   await finishOcrAsOrdered(invoiceId, po, 'matched');
-  await expect(page.getByRole('heading', { name: 'תוצאת ההצלבה' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'תוצאת ההתאמה' })).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('continue-adjust').tap();
   await page.getByTestId('all-arrived').tap();
   await passSpotCheck(page, po);
@@ -826,7 +826,7 @@ test('sign-out with a queued invoice photo offline: a sheet names the count; "wa
   await form.evaluate((f: HTMLFormElement) => f.requestSubmit());
   const sheet = page.getByTestId('logout-queue-sheet');
   await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText('1 צילומי חשבונית עוד לא נשלחו');
+  await expect(sheet).toContainText('צילום חשבונית אחד עוד לא נשלח');
   await page.getByTestId('logout-wait').tap();
   await expect(sheet).toBeHidden();
   await expect(page).toHaveURL(/\/dashboard\/receiving/);
@@ -889,7 +889,7 @@ test('a registration error says "not saved" with one-tap retry — never a silen
   fail = false;
   await page.getByTestId('register-retry').tap();
   await expect(page.getByTestId('register-failed')).toHaveCount(0);
-  await expect(page.getByTestId('processing-elapsed').or(page.getByRole('heading', { name: 'תוצאת ההצלבה' }))).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('processing-elapsed').or(page.getByRole('heading', { name: 'תוצאת ההתאמה' }))).toBeVisible({ timeout: 30_000 });
 });
 
 test('dead Wi-Fi (navigator.onLine stays true): exactly one "no connection" chip on the delivery', async ({ page }) => {

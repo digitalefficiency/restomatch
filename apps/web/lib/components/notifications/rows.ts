@@ -131,7 +131,7 @@ export function taskRow(task: Task, t: T, locale: Locale, sideMoney: (agorot: nu
   }
 }
 
-/** "אצלך הכול מטופל · 4 ממתינים אצל הבעלים · ₪296" — the whole restaurant, when mine is empty. */
+/** "אצלכם הכול מטופל · 4 ממתינים אצל הבעלים · ₪296" — the whole restaurant, when mine is empty. */
 export function othersLine(tasks: readonly Task[], t: T, locale: Locale, money: (agorot: number) => string): string | null {
   const others = tasks.filter((x) => x.scope === 'others');
   if (others.length === 0) return null;

@@ -30,7 +30,7 @@ export const receiving: Shape<typeof he> = {
     supplier: {
       title: 'ผู้จำหน่ายรายไหนมาส่ง?',
       subtitle: 'เลือกผู้จำหน่ายที่มาถึง ระบบจะเปิดใบสั่งซื้อที่ตรงกันและเทียบกับบิล',
-      items: '{count} รายการ',
+      items: '{count, plural, other {# รายการ}}',
       receiptStarted: 'เริ่มรับสินค้าไปแล้ว',
       expectedOnePo: 'มีใบสั่งซื้อ 1 ใบ',
       expectedPos: 'มีใบสั่งซื้อ {count} ใบ',
@@ -106,7 +106,7 @@ export const receiving: Shape<typeof he> = {
       quickConfirm: 'ถูกต้องหมด — ยืนยันเลย',
       continueAdjust: 'ไปตรวจจำนวน',
       subtitleNoInvoice: 'รับตามใบสั่งซื้อ — ยังไม่ได้อ่านบิล ใส่จำนวนของที่มาจริง',
-      pendingBanner: '{count} รายการจับคู่อัตโนมัติไม่ได้ — ตรวจกับบิล ไม่ได้แปลว่าไม่ตรงกัน แค่ต้องตรวจดู',
+      pendingBanner: '{count, plural, other {# รายการ}}จับคู่อัตโนมัติไม่ได้ — ตรวจกับบิล ไม่ได้แปลว่าไม่ตรงกัน แค่ต้องตรวจดู',
       mismatchBanner: 'ไม่มีรายการในบิลที่ตรงกับใบสั่งซื้อนี้เลย ถ้าเป็นบิลของผู้จำหน่ายอื่น เปิดใบสั่งซื้อที่ถูกต้องหรือถ่ายใหม่ ถ้าผู้จำหน่ายถูกต้อง ตรวจทีละรายการเอง',
       sectionBoth: 'มีทั้งในใบสั่งซื้อและบิล · {count}',
       sectionInvoiceOnly: 'มีแค่ในบิล · {count}',

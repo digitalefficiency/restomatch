@@ -27,7 +27,7 @@ export const en: Shape<typeof he> = {
     supplier: {
       title: 'Which supplier is here?',
       subtitle: 'Pick the supplier at the door. We load the matching order and compare the invoice to it.',
-      items: '{count} items',
+      items: '{count, plural, one {# item} other {# items}}',
       receiptStarted: 'Receipt already started',
       expectedOnePo: '1 order expected',
       expectedPos: '{count} orders expected',
@@ -102,7 +102,7 @@ export const en: Shape<typeof he> = {
       invoiced: 'Invoiced',
       retake: 'Retake the invoice',
       duplicateInvoice: 'Invoice {number} may be a duplicate — it will be checked. Carry on as usual.',
-      pendingBanner: '{count} lines to check, not a discrepancy — mark them by what arrived',
+      pendingBanner: '{count, plural, one {# line to check, not a discrepancy — mark it by what arrived} other {# lines to check, not a discrepancy — mark them by what arrived}}',
       mismatchBanner:
         'No line matches the order — another supplier?',
       sectionBoth: 'On the order and the invoice · {count}',

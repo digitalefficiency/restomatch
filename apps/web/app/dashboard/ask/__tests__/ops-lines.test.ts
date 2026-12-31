@@ -46,7 +46,7 @@ describe('offline answers for the AU-06 intents', () => {
   it('waiting, stuck and VAT render their figures', () => {
     expect(
       plain(opsLines('waitingForMe', { available: true, count: 4, awaitingIls: 296, oldestAgeDays: 3, blockingCount: 0 }, he, 'he')[0]!),
-    ).toBe(`4 פערים מחכים להחלטה שלך · ${formatIls(296, { locale: 'he', maximumFractionDigits: 2 })} · הוותיק ביותר 3 ימים`);
+    ).toBe(`4 פערים מחכים להחלטה שלכם · ${formatIls(296, { locale: 'he', maximumFractionDigits: 2 })} · הוותיק ביותר 3 ימים`);
     expect(opsLines('intakeStuck', { available: true, needsReviewCount: 3, oldestReviewAgeHours: 26 }, he, 'he').map(plain)).toEqual([
       '3 מסמכים מחכים לבדיקה בקליטה · הוותיק 26 שעות',
     ]);

@@ -7,7 +7,8 @@ import { lineKey, type LineMark } from '@/app/showcase/receiver/_state';
 import { ActionBar, PRIMARY_56 } from '@/app/showcase/receiver/_steps/ActionBar';
 import { ItemName, useUnitLabel } from '@/app/showcase/receiver/_steps/english';
 import { useDir, useLocale, useT } from '@/lib/i18n/client';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatClock, formatDay } from '@/lib/components/money/format';
+import { formatNumber } from '@/lib/i18n/format';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
 import { RECEIVING_PATH } from '@/lib/nav/deliveries';
@@ -40,14 +41,12 @@ export function ReceiptSummary({
   const dir = useDir();
   const unit = useUnitLabel();
   const qty = (q: number, u: string | null) => `${formatNumber(q, locale, { maximumFractionDigits: 3 })}${u ? ` ${unit(u)}` : ''}`;
-  const time = receivedAt ? formatDate(receivedAt, locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
+  const time = receivedAt ? `${formatDay(receivedAt, locale)} · ${formatClock(receivedAt, locale)}` : null;
 
   return (
     <div dir={dir} className="mx-auto max-w-2xl" data-testid="receipt-summary">
       <div className="mb-4 flex items-start gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
-          <Check className="h-7 w-7" strokeWidth={3} aria-hidden="true" />
-        </span>
+        <Check className="mt-0.5 h-7 w-7 shrink-0 text-ok" strokeWidth={3} aria-hidden="true" />
         <div>
           <h1 tabIndex={-1} data-step-heading="" className="text-2xl font-semibold text-ink outline-none">
             {td('delivery.summary.title')}
