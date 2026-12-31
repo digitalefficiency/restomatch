@@ -328,7 +328,7 @@ async function pageAs(browser: Browser, role: string, o: { lang?: 'he' | 'en'; d
  * One visible copy of the list, hydrated. The page streams through a Suspense boundary: while React reveals it, two
  * copies can stand in the document for a moment (INV-04), and the desk's first paint is the phone's layout (INV-01).
  */
-async function settled(page: Page) {
+async function drawn(page: Page) {
   await expect
     .poll(
       () =>
@@ -339,6 +339,10 @@ async function settled(page: Page) {
       { timeout: 30_000 },
     )
     .toBe(true);
+}
+/** Drawn, and nothing more is asked of the server: the shell goes on for some seconds. */
+async function settled(page: Page) {
+  await drawn(page);
   await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
   await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
 }
@@ -956,7 +960,7 @@ test('every old ?view= still opens its rows and presses the cards it covered; "×
   const page = await open(browser, 'owner');
   for (const [view, { rows: keys, pressed }] of Object.entries(OLD_VIEWS)) {
     await page.goto(address('full', `&view=${view}`));
-    await settled(page);
+    await drawn(page);
     await expectRows(page, keys, view);
     expect(await pressedCards(page), view).toEqual(pressed);
   }
