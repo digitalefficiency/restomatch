@@ -1,5 +1,6 @@
 import { TRPCError } from '@trpc/server';
-import { auditLog, sql, type Database } from '@restomatch/db';
+import { sql, type Database } from '@restomatch/db';
+import { recordAudit } from '../audit';
 import { latestReceiptStatusSql } from '../lib/deliveryState';
 import { lockPo } from './manualSend';
 
@@ -61,14 +62,14 @@ export async function setChangesHandled(
   }
   const current = (await readChangesHandled(db, restaurantId, poId)) !== null;
   if (current !== handled) {
-    await db.insert(auditLog).values({
+    await recordAudit(db, {
       restaurantId,
       userId,
       action: handled ? HANDLED : REOPENED,
       entityType: 'purchase_order',
       entityId: poId,
       // The clock under the row lock, not the transaction's start: two quick taps keep their order.
-      at: sql`clock_timestamp()` as never,
+      at: sql`clock_timestamp()`,
     });
   }
   return { handled };

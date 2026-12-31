@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, auditLog, createDb, eq, goodsReceipts, purchaseOrders, supplierConfirmLinks, supplierResponses, testDbUrl } from '@restomatch/db';
+import { and, auditLog, createDb, eq, goodsReceipts, purchaseOrders, sql, supplierConfirmLinks, supplierResponses, testDbUrl } from '@restomatch/db';
+import { setChangesHandled } from '../orders/changesHandled';
 import { createSupplierLink } from '../supplierConfirm/service';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
@@ -84,6 +85,20 @@ describe('orders.setChangesHandled', () => {
     await callerFor(A).orders.setChangesHandled({ poId, handled: true });
     await callerFor(A).orders.setChangesHandled({ poId, handled: true });
     expect(await marksOf(poId)).toHaveLength(1);
+  });
+
+  it('two marks in one transaction keep their order: each has its own clock, not the start of the transaction', async () => {
+    const poId = await answered(A, 'changes');
+    const args = { restaurantId: A.restaurantId, userId: A.ownerUserId, poId };
+    await db.transaction(async (tx) => {
+      await setChangesHandled(tx as never, { ...args, handled: true });
+      await setChangesHandled(tx as never, { ...args, handled: false });
+    });
+    const [clock] = (await db.execute(
+      sql`select count(distinct at)::int as moments from audit_log where entity_id = ${poId}`,
+    )) as unknown as Array<{ moments: number }>;
+    expect(clock!.moments).toBe(2);
+    expect((await callerFor(A).orders.get({ poId })).changesHandled).toBeNull();
   });
 
   it('a late order stays in "needs action" after its changes are handled', async () => {

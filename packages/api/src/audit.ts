@@ -1,4 +1,4 @@
-import { auditLog, type Database } from '@restomatch/db';
+import { auditLog, type Database, type sql } from '@restomatch/db';
 
 /**
  * Anything that can INSERT — the tenant `ctx.db`, the owner `adminDb`, or a
@@ -103,6 +103,8 @@ export type AuditAction =
   | 'order.sent'
   | 'order.sent_manually'
   | 'order.amended'
+  | 'order.supplier_changes_handled'
+  | 'order.supplier_changes_reopened'
   // Order autopilot (W3-09 / AU-11, orchestrator 14.11)
   | 'order.prepared_draft_created'
   | 'order.prepared_draft_opened'
@@ -131,6 +133,8 @@ export interface AuditEntry {
   before?: unknown;
   /** New state. */
   after?: unknown;
+  /** The moment, when the default (the start of the transaction) is too early to order two rows. */
+  at?: Date | ReturnType<typeof sql>;
 }
 
 /**
@@ -146,5 +150,6 @@ export async function recordAudit(db: AuditDb, entry: AuditEntry): Promise<void>
     entityId: entry.entityId ?? null,
     before: (entry.before ?? null) as never,
     after: (entry.after ?? null) as never,
+    at: entry.at,
   });
 }
