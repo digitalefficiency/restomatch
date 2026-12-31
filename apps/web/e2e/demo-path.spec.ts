@@ -425,7 +425,7 @@ test('A · landing + 60-second promo (logged out)', async ({ page }, info) => {
       // #320: the film is 16:9 only — below sm it would play ~360 px wide, so phones get the
       // /showcase link instead of the Watch button (until a 9:16 cut exists).
       await expect(page.getByRole('button', { name: t.hero.ctaWatch })).toBeHidden();
-      await expect(page.getByRole('link', { name: t.hero.ctaDemo })).toBeVisible();
+      await expect(page.locator('section[aria-labelledby="hero-title"]').getByRole('link', { name: t.hero.ctaDemo })).toBeVisible();
       return;
     }
     await page.getByRole('button', { name: t.hero.ctaWatch }).click();
