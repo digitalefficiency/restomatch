@@ -179,6 +179,12 @@ async function kept(page: Page): Promise<{ stamp: string; pages: Record<string, 
   }, SNAPSHOT);
 }
 const keptPaths = async (page: Page) => Object.keys((await kept(page)).pages);
+/** The worker that opens the kept deliveries offline. A first visit to "היום" installs it once the copy is complete. */
+const receivingWorker = (page: Page) =>
+  page.evaluate(async () => {
+    const own = (await navigator.serviceWorker.getRegistrations()).find((r) => r.scope.endsWith('/dashboard/receiving'));
+    return own ? (own.active?.state ?? 'installing') : 'none';
+  });
 /** The late delivery heads the list, so it is kept however many the full suite left open (30 pages at most). */
 const keptDelivery = () => `/dashboard/receiving/${po.late}`;
 
@@ -316,6 +322,7 @@ test.describe('"היום" without a connection (item 20)', () => {
       expect(html, `${path}: no ₪`).not.toContain('₪');
       expect(html, `${path}: no price`).not.toMatch(/(unitPriceExpected|totalEstimated)\\?"\s*:\s*\\?"?\d/);
     }
+    await expect.poll(() => receivingWorker(page), { timeout: 40_000 }).toBe('activated');
     await context.setOffline(true);
     await page.goto('/dashboard');
     await expect(page.locator('main h1')).toHaveText(ovHe.homeTitle.receiver);
@@ -387,6 +394,7 @@ test.describe('"היום" without a connection (item 20)', () => {
       for (const id of Object.values(po)) expect(html, `${path} names nothing of the first branch`).not.toContain(id);
     }
 
+    await expect.poll(() => receivingWorker(page), { timeout: 40_000 }).toBe('activated');
     await context.setOffline(true);
     await page.goto('/dashboard');
     await expect(inMain(page, 'board-empty')).toBeVisible();
@@ -423,9 +431,14 @@ test.describe('"היום" without a connection (item 20)', () => {
         await route.continue().catch(() => undefined); // it is gone once the page has cancelled it
       },
     );
-    await page.evaluate(() => sessionStorage.removeItem('rm-rcv-snapshot-at')); // due again
+    await page.evaluate(async () => {
+      sessionStorage.removeItem('rm-rcv-snapshot-at'); // due again, and a phone without the receiving pages' worker
+      for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope.endsWith('/dashboard/receiving')) await r.unregister();
+    });
     await page.reload();
     await expect.poll(() => onItsWay?.resourceType(), { timeout: 40_000 }).toBe('fetch');
+    // The worker's own files would bring the old branch back just the same, and no page can call them off.
+    expect(await receivingWorker(page), 'the worker waits until the copy is complete').toBe('none');
 
     await pickBranch(page, SECOND_BRANCH);
     await expect(branchChip(page)).toContainText(SECOND_BRANCH, { timeout: 60_000 });

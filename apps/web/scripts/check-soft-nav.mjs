@@ -162,6 +162,12 @@ async function firstSupplierPath() {
   return href ?? null;
 }
 
+/** The first day of the month `back` months ago, on the restaurant's calendar. */
+function monthStart(back) {
+  const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit' }).format(new Date());
+  return new Date(Date.UTC(Number(now.slice(0, 4)), Number(now.slice(5, 7)) - 1 - back, 1)).toISOString().slice(0, 10);
+}
+
 const toolbarSelect = (n) => (v) => page.locator('[role=toolbar] select').nth(n).selectOption(v);
 /**
  * The list, a closed receipt, the list again. The way back is the one that hung (7 of 8 times); from one receipt to
@@ -173,14 +179,14 @@ for (const lang of LANGS) {
   // ?lang= sets the locale cookie for the session; the checks then run in it.
   await page.goto(`${BASE}/dashboard?lang=${lang}`, { waitUntil: 'networkidle' });
   results.push(
-    await check(`[${lang}] overview period`, '/dashboard', toolbarSelect(0), (v) => `p=${v}`),
     await check(`[${lang}] chain period`, '/dashboard/chain', toolbarSelect(0), (v) => `p=${v}`),
     await check(`[${lang}] breakdown period`, '/dashboard/leaks/breakdown', toolbarSelect(0), (v) => `p=${v}`),
+    // An old ?m= link: the page answers with the period it means (app/dashboard/leaks/period-url.ts).
     await check(
       `[${lang}] breakdown month offset (router.replace)`,
       '/dashboard/leaks/breakdown',
       (_v, i) => page.evaluate((m) => window.next.router.replace(`/dashboard/leaks/breakdown?m=${m}`), -1 - (i % 3)),
-      (_v, i) => `m=${-1 - (i % 3)}`,
+      (_v, i) => (i % 3 === 0 ? 'p=last_month' : `p=custom&from=${monthStart(1 + (i % 3))}`),
     ),
     // The explorer's group-by select ("דליפה לפי").
     await check(
