@@ -235,6 +235,9 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   the VAT calculation in `packages/api/src/vat/**` does not change.
 - The allocation number field and the consolidated invoice are yours. Pull requests 373 and 374
   also change the consolidated panel: name the overlap.
+- **Role names, after #408:** "נכנסתם כ־{role} ב־{branch}." (`common/he.ts:102`) reads badly with the name of an
+  area. Write "התפקיד שלכם ב־{branch}: {role}." Old names are still written out in `recovery/he.ts` 190 and 246 and
+  in `admin/he.ts` 235.
 
 ## UNSLOP-10 · The cookie window and the legal pages
 
@@ -245,3 +248,16 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - The window is hidden only while the site has essential cookies alone. Adding measurement must bring it back
   by itself: keep the code and a test for that.
 - The pull request asks for counsel's approval before anyone merges it.
+
+## Found on the way, and not in the report
+
+Nobody builds these without a new yes from the owner. The lead puts them in the closing report.
+
+- The demo's invoice windows (detail, comparison, scan) are not announced as dialogs, do not hold the keyboard focus,
+  and one Esc closes two of them (#409).
+- `MetricTile` aligns its figure to the right in English too. #409 corrects it inside the demo only.
+- In the receiving steps the small line above the title repeats it: "בדיקת משלוח" twice.
+- English says "gap" in some places and "discrepancy" in others. The glossary says "Discrepancy".
+- The foot of the monthly PDF still carries "מוקד הבקרה של הכסף" (`packages/api/src/reports/monthly.ts:358`).
+- One check in `apps/worker/src/__tests__/approvalAlert.db.test.ts` looks for a gold line that no longer exists, so it
+  can never fail. The new test of #408 covers the behaviour.
