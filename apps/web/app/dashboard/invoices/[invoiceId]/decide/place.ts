@@ -116,12 +116,16 @@ function bring(el: HTMLElement, by: Part): void {
 
 /** Up from under the message or the dock, when they cover some of a control. */
 function uncover(el: Element): void {
-  const r = el.getBoundingClientRect();
-  // At every height: a pane shows a strip below the message, so the foot of a covered button may be free.
-  const over = pointsOf(el, 'whole')
-    .map((y) => document.elementFromPoint(r.left + r.width / 2, r.top + y)?.closest('[data-slot="message"], [data-testid="gap-dock"]'))
-    .find((e) => e && !e.contains(el));
-  if (over) (paneOf(el) ?? window).scrollBy({ top: r.bottom - over.getBoundingClientRect().top + 12, behavior: 'instant' });
+  // Twice: on a phone the message stands on the dock, and what comes out from under the one may be under the other.
+  for (let i = 0; i < 2; i += 1) {
+    const r = el.getBoundingClientRect();
+    // At every height: a pane shows a strip below the message, so the foot of a covered button may be free.
+    const over = pointsOf(el, 'whole')
+      .map((y) => document.elementFromPoint(r.left + r.width / 2, r.top + y)?.closest('[data-slot="message"], [data-testid="gap-dock"]'))
+      .find((e) => e && !e.contains(el));
+    if (!over) return;
+    (paneOf(el) ?? window).scrollBy({ top: r.bottom - over.getBoundingClientRect().top + 12, behavior: 'instant' });
+  }
 }
 
 /** What the focus was put on last: while it is still there, it is nobody's to lose. */

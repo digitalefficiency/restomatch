@@ -340,7 +340,9 @@ async function as(browser: Browser, role: string, { lang = 'he', viewport = DESK
   }
 }
 
-/** The invoice screen, hydrated and past its first paint (a phone's layout, also at a desk). */
+/** The invoice screen, hydrated and past its first paint (a phone's layout, also at a desk). With the scripts in the
+ *  browser's cache React may draw the invoice itself while the server's copy still waits, hidden, further down the page:
+ *  it goes a moment later, and only then is there one of everything. */
 async function open(page: Page, inv: Inv, query = '') {
   await page.goto(`/dashboard/invoices/${fx.inv[inv]}${query}`);
   await ready(page);
@@ -352,7 +354,8 @@ async function ready(page: Page) {
         const el = document.querySelector('[data-testid="gap-actions"][data-slot="message"]');
         const layout = document.querySelector<HTMLElement>('[data-layout]')?.dataset.layout;
         const wide = window.matchMedia('(min-width: 1024px)').matches;
-        return el != null && Object.keys(el).some((k) => k.startsWith('__reactFiber')) && (layout === 'phone') === !wide;
+        const one = document.querySelectorAll('[data-testid="cockpit-title"]').length === 1;
+        return one && el != null && Object.keys(el).some((k) => k.startsWith('__reactFiber')) && (layout === 'phone') === !wide;
       }),
     )
     .toBe(true);
@@ -1127,6 +1130,33 @@ test('9 · an impatient second tap in the dock never decides the next gap too', 
   });
 });
 
+test('9 · a phone with the message standing on the dock: by keyboard no stop is left under either', async ({ browser }) => {
+  await as(browser, 'owner', { viewport: PHONE }, async (page) => {
+    await open(page, 'ROLES');
+    // Decided in its card, further down: the dock stays for the first gap, and the message stands on it.
+    await answered(page, () => press(claimIn(at(page, 'card', 'ofManager'))));
+    await expect(message(page)).toBeVisible();
+    await expect(page.getByTestId('gap-dock')).toBeVisible();
+    await expectFocus(page, 'next-gap');
+    await page.keyboard.press('Tab');
+    await expectFocus(page, 'approvals-undo-button');
+    // The next claim stands behind the dock, inside the window: the browser leaves it there.
+    const claim = claimIn(at(page, 'card', 'ofNobody'));
+    const dock = (await page.getByTestId('gap-dock').boundingBox())!;
+    await claim.evaluate((el, y) => {
+      const r = el.getBoundingClientRect();
+      window.scrollBy({ top: r.top + r.height / 2 - y, behavior: 'instant' });
+    }, dock.y + dock.height / 2);
+    await page.keyboard.press('Tab');
+    await expect(claim).toBeFocused();
+    // While the message still stands: once it has ended by itself, nothing covers the claim.
+    await expect.poll(() => focus(page), { timeout: 2_000 }).toBe('decide-approve');
+    await expect(message(page)).toBeVisible({ timeout: 1 });
+    await answered(page, () => press(undo(page)));
+    await expectStored('ofManager', 'open manager');
+  });
+});
+
 for (const [name, viewport] of [
   ['1440', DESK],
   ['390', PHONE],
@@ -1268,8 +1298,8 @@ test('the copy and the density, without the decision and with it (owner 1440)', 
         ['own', fx.inv.ONE],
       ] as const) {
         await page.goto(`/dashboard/invoices/${id}?from=approvals`);
-        await expect(page.getByTestId('invoice-payment')).toBeVisible();
         await ready(page);
+        await expect(page.getByTestId('invoice-payment')).toBeVisible();
         await expect(page.getByTestId(decision ? 'decide-pair' : 'cockpit-decide').first()).toBeVisible();
         // The lab runs no worker, so the shell shows "העיבוד מתעכב." on every page; production never does (IA-01).
         await page.evaluate(() => {

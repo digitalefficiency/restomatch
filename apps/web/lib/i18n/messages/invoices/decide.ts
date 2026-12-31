@@ -15,7 +15,9 @@ export const decideHe = {
   effect: {
     credit: '"בקשת זיכוי" מוסיפה {amount} לבקשה שנשלחת לספק.',
     asBilled: 'תשלום כפי שחויב סוגר את הפער בלי בקשת זיכוי.',
-    /** Beside a claim on a VAT or a total that is lower than it should be: the card has no figures for these two. */
+    /** Beside a claim on a VAT or a total that is lower than it should be: the card has no figures for these two. The
+     *  desk says it with the sum (`desk.cost.vatBelow`, `totalBelow`), which its export does not hand on yet; here the
+     *  sum stands right above. */
     billedLess: {
       vat: 'המע״מ בחשבונית נמוך מהשיעור.',
       total: 'הסה״כ לפני מע״מ בחשבונית נמוך מסכום השורות.',
