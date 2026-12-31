@@ -127,6 +127,10 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   the top bar applies to every page of the site.
 - **Item 4:** the demo's own texts belong to `UNSLOP-02`. The name "התחילו פיילוט חינם" was set in
   `docs/ux/IMPLEMENTATION-PLAN.md:297`; on the site it stays only on the trial card of the pricing page.
+- **Items 6 and 7, corrected on 31.12.2026:** the paid feature is the supplier rating, not the supplier page, which has
+  no plan limit. Write "דוחות מתקדמים ודירוג ספקים" / "Advanced reports and supplier scorecards". Whether "בקרוב"
+  stands beside "התראות בוואטסאפ" is the owner's answer; without one, that line stays as it is on `main`.
+- **Item 22 in your files:** the receiver is an area, not a person: `landing/he.ts` 169, 200 and 228.
 - **Item 5:** everything except the four pictures. The drawings they will replace stay until then; do not leave
   an empty place. No tile around an icon, no red line, amounts in ink, the two results of the calculator in one
   white card.
@@ -233,7 +237,9 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - Opens last, after the other nine branches are pushed. Start from `main`, then merge `claude/unslop-01-site` to
   `claude/unslop-08-receiving-ask` into your branch, one after the other, with merge commits. Do not merge
   `claude/unslop-10-legal`. If a merge conflicts, keep what both sides meant, and ask the lead when that is not clear.
-- Your own commits touch only your files and your seams.
+- Your own commits touch only your files and your seams. For the boundary check, give the script the paths of your own
+  commits: `git log --no-merges --name-only --format= HEAD --not origin/main $(git branch -r --list
+  'origin/claude/unslop-0[1-8]-*') | node … --changed UNSLOP-09 --stdin`.
 - Your pull request is the one the owner merges. Its text lists the packages it carries, one line and a link each.
   Before you open it: the type check, lint, all unit tests with a test database, and `apps/web/e2e/UNSLOP-*.spec.ts` of
   every package, in parts.
