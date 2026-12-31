@@ -621,7 +621,10 @@ test('a press on a row, or on its supplier\'s name, opens the summary beside it 
     await expectOn(page, 24, where);
     expect(Math.abs((await top(page, 24)) - before), `${where}: closed`).toBeLessThanOrEqual(1);
   }
-  // Nor does the lowest one in sight, just above the foot of the table, when the summary closes. (`click()` would scroll it up first.)
+  // Nor does the lowest one in sight, just above the foot of the table: pressed beside the summary of another one, and when
+  // its own closes. (`click()` would scroll it up first.)
+  await at(page, 24).click();
+  await shows(page, 24);
   const lowest = await page.evaluate(() => {
     const foot = document.querySelector('[data-totals-cell]')!.getBoundingClientRect().top;
     return Number([...document.querySelectorAll<HTMLElement>('tr[data-row-id]')].filter((row) => row.getBoundingClientRect().bottom <= foot).at(-1)!.dataset.index);
@@ -629,11 +632,11 @@ test('a press on a row, or on its supplier\'s name, opens the summary beside it 
   const { x, y, width } = (await at(page, lowest).boundingBox())!;
   await page.mouse.click(x + width / 2, y + 5);
   await shows(page, lowest);
-  const low = await top(page, lowest);
+  expect(Math.abs((await top(page, lowest)) - y), 'the lowest row, pressed').toBeLessThanOrEqual(1);
   await page.keyboard.press('Escape');
   await expect(pane(page)).toHaveCount(0);
   await expectOn(page, lowest);
-  expect(Math.abs((await top(page, lowest)) - low), 'the lowest row, closed').toBeLessThanOrEqual(1);
+  expect(Math.abs((await top(page, lowest)) - y), 'the lowest row, closed').toBeLessThanOrEqual(1);
   // And one that was scrolled away meanwhile comes back.
   await page.keyboard.press('Enter');
   await shows(page, lowest);
