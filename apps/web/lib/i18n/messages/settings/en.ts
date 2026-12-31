@@ -57,7 +57,7 @@ export const en: Shape<typeof he> = {
     timezone: 'Time zone',
     timezoneHint: 'For example: Asia/Jerusalem',
     timezoneIsrael: 'Israel (Israel time)',
-    vatNational: 'national rate since 01.01.2025',
+    vatNational: 'national rate since 01/01/2025',
     vatCustom: 'rate set for this restaurant',
     vatChange: 'Change…',
     vatDialogTitle: 'Change the VAT rate',

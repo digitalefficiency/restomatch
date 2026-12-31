@@ -163,7 +163,7 @@ test.describe('slice 2 · connections hub and plan usage (demo owner)', () => {
   test('the hub groups every connection with a status chip', async ({ page }) => {
     await page.goto('/dashboard/integrations');
     const board = page.getByTestId('hub-status');
-    await expect(board.getByRole('heading', { name: 'חיבורים' })).toBeVisible();
+    await expect(board.getByRole('heading', { name: 'מצב החיבורים' })).toBeVisible();
     for (const group of ['accounting', 'pos', 'procurement']) {
       await expect(board.locator(`[data-group="${group}"]`)).toBeVisible();
     }

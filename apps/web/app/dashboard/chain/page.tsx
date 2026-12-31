@@ -166,19 +166,20 @@ export default async function ChainPage({
         title={t('dashboard.title')}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2">
-            <span>{t('dashboard.scopeNote', { count: data.branches.length })}</span>
+            {/* Each "·" closes the item before it: on a phone a new line never opens with one. */}
             <span className="inline-flex items-center gap-2">
+              {t('dashboard.scopeNote', { count: data.branches.length })}
               <span aria-hidden="true">·</span>
+            </span>
+            <span className="inline-flex items-center gap-2">
               <Link href="/dashboard/branches" className={HEADER_LINK} data-testid="chain-manage-branches">
                 {t('switcher.manageLink')}
               </Link>
-            </span>
-            <span className="inline-flex items-center gap-2">
               <span aria-hidden="true">·</span>
-              <Link href="/dashboard/chain/matrix" className={HEADER_LINK} data-testid="chain-open-matrix">
-                {t('matrix.open')}
-              </Link>
             </span>
+            <Link href="/dashboard/chain/matrix" className={HEADER_LINK} data-testid="chain-open-matrix">
+              {t('matrix.open')}
+            </Link>
           </span>
         }
       />
@@ -379,8 +380,8 @@ export default async function ChainPage({
               <tr className="border-b border-line text-xs uppercase tracking-wider text-subtle">
                 <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-start font-semibold">{t('dashboard.ranking.rank')}</th>
                 <th scope="col" className="px-3 py-3 sm:px-4 text-start font-semibold">{t('dashboard.ranking.branch')}</th>
-                <th scope="col" className="px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leak')}</th>
-                <th scope="col" className="px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leakPct')}</th>
+                <th scope="col" className="px-2 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leak')}</th>
+                <th scope="col" className="px-2 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leakPct')}</th>
                 <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.spend')}</th>
                 <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.open')}</th>
                 {compared ? <th scope="col" className="px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.trend')}</th> : null}
@@ -394,8 +395,8 @@ export default async function ChainPage({
                 return (
                   <tr key={b.restaurantId} className="border-b border-line/60 last:border-0 hover:bg-surface-2/50" data-testid="chain-branch-row">
                     <td className="hidden sm:table-cell px-3 py-3 sm:px-4 font-mono tabular-nums text-subtle">{formatNumber(b.rank, locale)}</td>
-                    {/* Phone: the name takes the room the figures leave, so the dot adds no line. */}
-                    <td className="w-full px-3 py-3 sm:w-auto sm:px-4">
+                    {/* Phone: a least width for the name (and tighter figures), so the dot adds no line. */}
+                    <td className="min-w-[7.5rem] px-3 py-3 sm:min-w-0 sm:px-4">
                       {isWorst ? <StatusDot tone="leak" className="me-2 align-middle" /> : null}
                       <span className="font-semibold text-ink" {...originalProps(b.name)}>{b.name}</span>
                       {isActive ? <Badge tone="accent" className="ms-2">{t('dashboard.ranking.active')}</Badge> : null}
@@ -406,10 +407,10 @@ export default async function ChainPage({
                         </div>
                       )}
                     </td>
-                    <td className={cn('px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-ink', isWorst && 'font-semibold')}>
+                    <td className={cn('px-2 py-3 sm:px-4 text-end font-mono tabular-nums text-ink', isWorst && 'font-semibold')}>
                       {ils(rowLeak[i]!)}
                     </td>
-                    <td className="px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{pct(b.leakPct)}</td>
+                    <td className="px-2 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{pct(b.leakPct)}</td>
                     <td className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{ils(rowSpend[i]!)}</td>
                     <td className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{formatNumber(b.openDiscrepancies, locale)}</td>
                     {compared ? (
