@@ -12,8 +12,8 @@ export const he = {
     items: '{count} פריטים',
     noDeliveryDate: 'ללא תאריך אספקה',
     continueReceipt: 'המשך קבלה קיימת',
-    openReceipt: 'פתח קבלה חדשה',
-    receiveGoods: 'קלוט סחורה',
+    openReceipt: 'פתחו קבלה חדשה',
+    receiveGoods: 'קלטו סחורה',
     badge: {
       pending: 'קבלה בתהליך',
       partial: 'התקבל חלקית',
@@ -28,7 +28,7 @@ export const he = {
     supplier: {
       title: 'איזה ספק הגיע?',
       subtitle: 'בחרו את הספק שעומד בדלת. נטען את ההזמנה ונשווה אליה את החשבונית.',
-      items: '{count} פריטים',
+      items: '{count, plural, one {פריט אחד} other {# פריטים}}',
       receiptStarted: 'קבלה כבר התחילה',
       expectedOnePo: 'צפוי PO אחד',
       expectedPos: 'צפויים {count} POs',
@@ -79,7 +79,7 @@ export const he = {
       noItems: 'לא זוהו פריטים בחשבונית',
     },
     recon: {
-      title: 'תוצאת ההצלבה',
+      title: 'תוצאת ההתאמה',
       subtitle: 'חשבונית {number} · ביטחון קריאה {confidence}',
       subtitleNoInvoice: 'אין חשבונית — סמנו מה הגיע.',
       matched: 'החשבונית = ההזמנה',
@@ -103,13 +103,13 @@ export const he = {
       invoiced: 'חויב',
       retake: 'צלמו את החשבונית שוב',
       duplicateInvoice: 'ייתכן שחשבונית {number} כפולה — היא תיבדק. המשיכו כרגיל.',
-      pendingBanner: '{count} שורות לבדיקה, לא פער — סמנו לפי מה שהגיע',
+      pendingBanner: '{count, plural, one {שורה אחת לבדיקה, לא פער — סמנו מה שהגיע} other {# שורות לבדיקה, לא פער — סמנו לפי מה שהגיע}}',
       mismatchBanner:
         'אף שורה לא תואמת להזמנה — אולי ספק אחר?',
       sectionBoth: 'בהזמנה ובחשבונית · {count}',
       sectionInvoiceOnly: 'רק בחשבונית · {count}',
       sectionOrderOnly: 'רק בהזמנה · {count}',
-      quickConfirm: 'הכל הגיע כמו בהזמנה',
+      quickConfirm: 'הכול הגיע כמו בהזמנה',
       continueAdjust: 'המשיכו לבדיקת המשלוח',
     },
     status: {

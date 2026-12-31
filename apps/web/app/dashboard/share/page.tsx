@@ -1,5 +1,6 @@
 import { auth } from '@/auth';
 import { enabledFeatures } from '@/lib/ingest/features';
+import { deliveriesHref } from '@/lib/nav/deliveries';
 import { ShareClient } from './share-client';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +28,7 @@ export default async function SharePage({
       fallback={{ title: one('title'), text: one('text'), url: one('url') }}
       filesLost={one('files') === 'lost'}
       orderCapture={features.includes('orderCapture')}
-      canReceive={role === 'owner' || role === 'manager' || role === 'receiver'}
+      receiveHref={role === 'owner' || role === 'manager' || role === 'receiver' ? deliveriesHref(role) : null}
       userId={session?.user?.id ?? null}
       sessionExpires={session?.loginEndsAt ?? null}
       loginKey={session?.loginKey ?? null}

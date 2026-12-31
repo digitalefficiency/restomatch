@@ -102,7 +102,11 @@ interface Po {
   lines: Array<{ poLineId: string; productId: string; name: string }>;
 }
 
-async function freshPo(tag: string, n: number): Promise<Po> {
+/**
+ * `first`: dated first thing today, so it heads the list. A phone keeps the first 30 pages
+ * (SNAPSHOT_MAX_PAGES) and the full suite leaves more open deliveries than that in one database.
+ */
+async function freshPo(tag: string, n: number, opts: { first?: boolean } = {}): Promise<Po> {
   const sql = e2eSql();
   try {
     const [r] = await sql<{ id: string }[]>`select id from restaurants where name = ${DEMO_RESTAURANT_NAME} limit 1`;
@@ -113,11 +117,11 @@ async function freshPo(tag: string, n: number): Promise<Po> {
     if (prods.length < n) throw new Error(`the e2e seed has only ${prods.length} Hebrew products`);
     // Due within the hour, but never past today's Israel midnight: the board (and its offline snapshot)
     // lists TODAY's deliveries, so a run between 23:00 and 00:00 must not date the truck tomorrow.
+    const midnight = sql`((now() at time zone 'Asia/Jerusalem')::date)::timestamp at time zone 'Asia/Jerusalem'`;
     const [po] = await sql<{ id: string }[]>`
       insert into purchase_orders (restaurant_id, supplier_id, expected_delivery_at, status, source, notes)
       values (${r!.id}, ${sup!.id},
-              least(now() + interval '1 hour',
-                    ((now() at time zone 'Asia/Jerusalem')::date + 1)::timestamp at time zone 'Asia/Jerusalem' - interval '5 minutes'),
+              ${opts.first ? midnight : sql`least(now() + interval '1 hour', ${midnight} + interval '1 day' - interval '5 minutes')`},
               'sent', 'manual', ${`e2e-w205-${tag}`}) returning id`;
     const lines: Po['lines'] = [];
     for (const p of prods) {
@@ -185,12 +189,12 @@ test('airplane mode: a 12-line count survives a reload and syncs exactly once �
   context,
 }) => {
   test.setTimeout(240_000);
-  const po = await freshPo('airplane', 12);
+  const po = await freshPo('airplane', 12, { first: true });
   const acked = ackedMarks(page);
   const path = `/dashboard/receiving/${po.poId}`;
 
-  // Online, the board keeps today's open deliveries readable offline (the read snapshot).
-  await page.goto('/dashboard/receiving');
+  // Online, "היום" keeps itself and its open deliveries readable offline (the read snapshot).
+  await page.goto('/dashboard');
   await page.waitForLoadState('networkidle');
   await expect
     .poll(
@@ -272,21 +276,24 @@ async function snapshotHas(page: Page, path: string): Promise<boolean> {
   }, path);
 }
 
+/** Everything a receiver keeps: "היום", "קבלות" and this delivery (UNSLOP-08). */
 async function snapshotOfToday(page: Page, path: string) {
-  await page.goto('/dashboard/receiving');
+  await page.goto('/dashboard');
   await page.waitForLoadState('networkidle');
-  await expect.poll(() => snapshotHas(page, path), { timeout: 30_000 }).toBe(true);
+  for (const p of ['/dashboard', '/dashboard/receiving', path]) {
+    await expect.poll(() => snapshotHas(page, p), { timeout: 30_000, message: `${p} is kept` }).toBe(true);
+  }
 }
 
 test('security: the receiver\'s snapshot holds no ₪; sign-out purges it', async ({ page }) => {
   test.setTimeout(120_000);
-  const po = await freshPo('snap-signout', 2);
+  const po = await freshPo('snap-signout', 2, { first: true });
   const path = `/dashboard/receiving/${po.poId}`;
   await snapshotOfToday(page, path);
-  // Exactly what is cached: the rendered board + PO pages (HTML and their RSC data) — for a receiver, no ₪ and no price fields.
+  // Exactly what is cached: "היום", "קבלות" and the PO page (HTML and their RSC data) — for a receiver, no ₪ and no price fields.
   const cached = await page.evaluate(async (p) => {
     const c = await caches.open('rm-receiver-snapshot-v1');
-    return Promise.all(['/dashboard/receiving', p].map(async (k) => (await (await c.match(k))!.text())));
+    return Promise.all(['/dashboard', '/dashboard/receiving', p].map(async (k) => (await (await c.match(k))!.text())));
   }, path);
   for (const html of cached) {
     expect(html).not.toContain('₪');
@@ -294,7 +301,9 @@ test('security: the receiver\'s snapshot holds no ₪; sign-out purges it', asyn
     expect(html).not.toMatch(/totalEstimated\\?"\s*:\s*\\?"?\d/);
   }
 
-  await page.locator('form[data-rm-logout]').first().evaluate((f: HTMLFormElement) => f.requestSubmit());
+  // DS3-02: sign-out lives in the phone's "עוד" drawer; open it first.
+  await page.getByTestId('bottom-bar').locator('button[aria-controls="dashboard-drawer"]').click();
+  await page.locator('#dashboard-drawer form[data-rm-logout]').first().evaluate((f: HTMLFormElement) => f.requestSubmit());
   // Signed out (the app lands on its public home): the receiver's snapshot is gone from the device.
   await page.waitForURL((u) => !u.pathname.startsWith('/dashboard'), { timeout: 30_000 });
   expect(await page.evaluate(async () => (await caches.keys()).includes('rm-receiver-snapshot-v1'))).toBe(false);
@@ -302,7 +311,7 @@ test('security: the receiver\'s snapshot holds no ₪; sign-out purges it', asyn
 
 test('security: another user signing in on the same phone (no sign-out) never sees the previous snapshot', async ({ page, context }) => {
   test.setTimeout(150_000);
-  const po = await freshPo('snap-switch', 2);
+  const po = await freshPo('snap-switch', 2, { first: true });
   const path = `/dashboard/receiving/${po.poId}`;
   await snapshotOfToday(page, path);
 
@@ -412,7 +421,7 @@ test('airplane mode: the receipt CLOSES with no signal, waits on the phone, and 
   context,
 }) => {
   test.setTimeout(240_000);
-  const po = await freshPo('offline-close', 3);
+  const po = await freshPo('offline-close', 3, { first: true });
   const path = `/dashboard/receiving/${po.poId}`;
   await page.goto('/dashboard/receiving');
   await page.waitForLoadState('networkidle');

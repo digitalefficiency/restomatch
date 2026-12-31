@@ -43,10 +43,23 @@ describe('offline answers for the AU-06 intents', () => {
     }
   });
 
+  it('gaps that block a payment: one of several is "אחד מהם", the only one is not', () => {
+    const blocking = (count: number, blockingCount: number, t = he) =>
+      plain(opsLines('waitingForMe', { available: true, count, awaitingIls: 90, oldestAgeDays: 1, blockingCount }, t, t.locale)[1]!);
+    expect(blocking(1, 1)).toBe('הוא עוצר תשלום.');
+    expect(blocking(4, 1)).toBe('אחד מהם עוצר תשלום.');
+    expect(blocking(4, 3)).toBe('3 מהם עוצרים תשלום.');
+    expect([blocking(1, 1, en), blocking(4, 1, en), blocking(4, 3, en)]).toEqual([
+      'It blocks payment.',
+      '1 of them blocks payment.',
+      '3 of them block payment.',
+    ]);
+  });
+
   it('waiting, stuck and VAT render their figures', () => {
     expect(
       plain(opsLines('waitingForMe', { available: true, count: 4, awaitingIls: 296, oldestAgeDays: 3, blockingCount: 0 }, he, 'he')[0]!),
-    ).toBe(`4 פערים מחכים להחלטה שלך · ${formatIls(296, { locale: 'he', maximumFractionDigits: 2 })} · הוותיק ביותר 3 ימים`);
+    ).toBe(`4 פערים מחכים להחלטה שלכם · ${formatIls(296, { locale: 'he', maximumFractionDigits: 2 })} · הוותיק ביותר 3 ימים`);
     expect(opsLines('intakeStuck', { available: true, needsReviewCount: 3, oldestReviewAgeHours: 26 }, he, 'he').map(plain)).toEqual([
       '3 מסמכים מחכים לבדיקה בקליטה · הוותיק 26 שעות',
     ]);

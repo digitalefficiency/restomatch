@@ -25,7 +25,12 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   }
   const { createServerCaller } = await import('@/lib/trpc/server');
   const result = await resolveGo(
-    { r: params.get('r'), to: params.get('to'), activeRestaurantId: session.user.restaurantId ?? null },
+    {
+      r: params.get('r'),
+      to: params.get('to'),
+      activeRestaurantId: session.user.restaurantId ?? null,
+      activeRole: session.user.role ?? null,
+    },
     {
       checkMembership: async (restaurantId) => (await createServerCaller()).chain.switchTarget({ restaurantId }),
       switchTo: (restaurantId) =>

@@ -1,5 +1,6 @@
 'use client';
 
+import type { UserRole } from '@restomatch/db';
 import { useEffect, useRef, useState } from 'react';
 import { CloudOff, Loader2 } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -35,11 +36,16 @@ type Sheet =
  */
 export function PwaSessionGuard({
   userId,
+  restaurantId,
+  role,
   sessionExpires,
   loginKey,
   appPwa = false,
 }: {
   userId: string;
+  /** The branch and the role they are in (UNSLOP-08): another branch's copy of today never stays. Unknown on /login. */
+  restaurantId?: string;
+  role?: UserRole;
   /** W3-03b: which login this is (`session.loginKey`); a stale page of the same login never moves the stamp earlier. Required. */
   loginKey: string | null;
   /**
@@ -54,9 +60,11 @@ export function PwaSessionGuard({
   const locale = useLocale();
   // The field outbox's background drainer (W2-05): counts, closes and photos left on the phone go out from any screen.
   useOutboxDrainer(userId);
-  // Another user's read snapshot never survives a user switch on this device (sign-out or not).
+  // Another user's read snapshot never survives a user switch on this device (sign-out or not), nor another branch's or role's.
   useEffect(() => {
-    void purgeSnapshotIfNotOwner(userId);
+    void purgeSnapshotIfNotOwner(userId, restaurantId && role ? { restaurantId, role } : undefined);
+  }, [userId, restaurantId, role]);
+  useEffect(() => {
     // …and another user's parked shares (W3-03b); this user's are stamped as theirs.
     void claimSharesFor(userId, { endsAt: sessionExpires, key: loginKey });
   }, [userId, sessionExpires, loginKey]);

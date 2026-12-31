@@ -10,6 +10,7 @@ import { getAppLocale, getLocale, getT } from '@/lib/i18n/server';
 import { isReceiverLocale } from '@/lib/i18n/config';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { enabledFeatures } from '@/lib/ingest/features';
+import { deliveriesHref } from '@/lib/nav/deliveries';
 import { ReceiverPwa } from '@/lib/pwa/ReceiverPwa';
 import { ReceivingWizard, type ReceiptForClient } from './wizard';
 import { localizePoLines, type LocalNames } from './_localize';
@@ -142,9 +143,9 @@ export default async function ReceivingPoPage({
 
   return (
     <div>
-      {pwa && restaurantId && userId ? <ReceiverPwa restaurantId={restaurantId} userId={userId} /> : null}
+      {pwa && restaurantId && userId && role ? <ReceiverPwa restaurantId={restaurantId} userId={userId} role={role} /> : null}
       <Link
-        href="/dashboard/receiving"
+        href={deliveriesHref(role)}
         className="mb-2 inline-flex min-h-12 items-center gap-1.5 text-base text-muted transition-colors hover:text-ink"
       >
         <ArrowRight className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
@@ -162,6 +163,7 @@ export default async function ReceivingPoPage({
         showMoney={showMoney}
         receiverName={receiverName}
         countFirst={countFirst}
+        listHref={deliveriesHref(role)}
         tolerance={{ qtyPercent: DEFAULT_TOLERANCES.qtyPercent, qtyAbsolute: DEFAULT_TOLERANCES.qtyAbsolute }}
       />
     </div>

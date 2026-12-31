@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ClipboardList, UtensilsCrossed } from 'lucide-react';
 import { cn } from '@/lib/components';
@@ -45,18 +46,26 @@ async function StaffNeedsBody({ load, homed, t, locale }: { load: () => Promise<
 type T = Translator<typeof overviewHe>;
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2';
 
-/** Receiver "Today": the receiving board. No ₪, no view toolbar, no owner calls. */
-export function ReceiverHome({ caller, t, locale, fail }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale; fail: Set<string> }) {
+/** What comes along once the list has loaded (page.tsx: the phone app, which keeps "היום" readable without a connection). */
+type WithList = (rows: Awaited<ReturnType<HomeCaller<'receiver'>['receiving']['todayExpectations']>>) => Promise<ReactNode>;
+
+/** Receiver "Today": what still has to be received (UNSLOP-08). No ₪, no view toolbar, no owner calls. */
+export function ReceiverHome({ caller, t, locale, fail, withList }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale; fail: Set<string>; withList?: WithList }) {
   return (
     <HomeSection name="board" fallback={<BoardSkeleton />} forceFail={fail.has('board')}>
-      <ReceiverBoard caller={caller} t={t} locale={locale} />
+      <ReceiverBoard caller={caller} t={t} locale={locale} withList={withList} />
     </HomeSection>
   );
 }
 
-async function ReceiverBoard({ caller, t, locale }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale }) {
+async function ReceiverBoard({ caller, t, locale, withList }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale; withList?: WithList }) {
   const rows = await caller.receiving.todayExpectations({ includeLate: true });
-  return <ReceivingBoard rows={rows} t={t} locale={locale} />;
+  return (
+    <>
+      {await withList?.(rows)}
+      <ReceivingBoard rows={rows} t={t} locale={locale} show="open" />
+    </>
+  );
 }
 
 /**
@@ -161,7 +170,7 @@ async function DishesOverTarget({ caller, t, locale }: { caller: HomeCaller<'che
                   </span>
                 </span>
                 <span className="shrink-0 text-end">
-                  <span className="block text-sm font-bold tabular-nums text-danger">
+                  <span className="block text-sm font-bold tabular-nums text-ink">
                     {t('chef.dishCost', { before: pct(a.beforeFoodCostBp), after: pct(a.afterFoodCostBp) })}
                   </span>
                 </span>

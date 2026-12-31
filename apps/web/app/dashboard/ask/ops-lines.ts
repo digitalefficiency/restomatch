@@ -27,7 +27,7 @@ export function opsLines(intent: string, f: Facts, t: T, locale: Locale): string
       if (!f.count) return [t('answers.waitingNone')];
       const vars = { count: n(f.count), amount: ils(f.awaitingIls), days: n(f.oldestAgeDays) };
       const out = [f.oldestAgeDays == null ? t('answers.waitingNoAge', vars) : t('answers.waiting', vars)];
-      if (f.blockingCount) out.push(t('answers.waitingBlocking', { count: n(f.blockingCount) }));
+      if (f.blockingCount) out.push(t('answers.waitingBlocking', { count: n(f.blockingCount), total: n(f.count) }));
       if (f.awaitingInclVatIls != null || f.awaitingVatIls != null) {
         out.push(t('answers.waitingOtherBasis', { incl: ils(f.awaitingInclVatIls), vat: ils(f.awaitingVatIls) }));
       }

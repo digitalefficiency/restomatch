@@ -1,5 +1,7 @@
 'use client';
 
+import type { UserRole } from '@restomatch/db';
+import { useRouter } from 'next/navigation';
 import { registerReceivingWorker } from './registerWorker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloudOff, Download, Loader2, UploadCloud } from 'lucide-react';
@@ -10,7 +12,7 @@ import { formatNumber } from '@/lib/i18n/format';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
 import { ensurePhotosMigrated } from './fieldOutbox';
-import { refreshFieldSnapshot } from './fieldSnapshot';
+import { SNAPSHOT_OWNER_ATTR, keptDay, markSnapshot, refreshFieldSnapshot, snapshotDue, snapshotOwnerKey } from './fieldSnapshot';
 import { QUEUE_EVENT, idbAvailable, queueDbExists } from './offlineQueue';
 import { OUTBOX_EVENT, countOutbox, idbOutboxStore, type DrainResult, type OutboxItem } from './outbox';
 import { OutboxStatusSheet } from './OutboxStatusSheet';
@@ -29,10 +31,6 @@ export const SYNC_CHIP_DELAY_MS = 400;
 /** How long "uploaded · taken by …" stays up. */
 const ATTRIBUTION_MS = 8_000;
 
-/** The read snapshot of today's deliveries is refreshed at most this often per tab. */
-const SNAPSHOT_EVERY_MS = 5 * 60_000;
-const SNAPSHOT_STAMP = 'rm-rcv-snapshot-at';
-
 /**
  * Large-touch-target "installed" mode: only when launched from the home screen
  * (display-mode: standalone, or the manifest's ?source=pwa start URL).
@@ -47,10 +45,10 @@ html[data-pwa='installed'] body { overscroll-behavior-y: contain; }
 `;
 
 /**
- * Receiver PWA shell (flag `receiverPwa`), mounted on the receiving pages:
- * manifest + theme links, service-worker registration (scope
- * /dashboard/receiving), the offline photo queue uploader and the install
- * prompt. Its state is ONE fixed chip under the header (mobile-field
+ * Receiver PWA shell (flag `receiverPwa`), mounted on the receiving pages and
+ * on a receiver's "היום" (UNSLOP-08): manifest + theme links, service-worker
+ * registration (scope /dashboard/receiving), the offline photo queue uploader
+ * and the install prompt. Its state is ONE fixed chip under the header (mobile-field
  * §3.7) — it never sits in the content flow, so it can't push the delivery
  * cards under the receiver's thumb (CLS). Offline is neutral (T4), never a
  * warning. Renders nothing while online with an empty queue. A colleague's
@@ -60,12 +58,23 @@ html[data-pwa='installed'] body { overscroll-behavior-y: contain; }
 export function ReceiverPwa({
   restaurantId,
   userId,
+  role,
   snapshotPaths,
+  listedAt,
+  installChip = true,
 }: {
   restaurantId: string;
   userId: string;
-  /** Pages to keep readable offline (the board and today's open POs); refreshed while online. */
+  role: UserRole;
+  /** Pages to keep readable offline (snapshotPathsFor); refreshed while online. */
   snapshotPaths?: string[];
+  /**
+   * A receiver's "היום" and "קבלות" (UNSLOP-08): when the server drew this list (epoch ms). Without a
+   * connection the chip names its day if that is not today, and once back online the list is drawn again.
+   */
+  listedAt?: number;
+  /** Off on "היום": the app-wide shell asks there, once two deliveries are done (AppPwa). */
+  installChip?: boolean;
 }) {
   const t = useT(ingest);
   const tr = useT(receivingDelivery);
@@ -151,16 +160,25 @@ export function ReceiverPwa({
   const snapshotKey = (snapshotPaths ?? []).join('|');
   useEffect(() => {
     if (!snapshotKey || !navigator.onLine) return;
-    try {
-      const last = Number(sessionStorage.getItem(SNAPSHOT_STAMP) ?? 0);
-      if (Date.now() - last < SNAPSHOT_EVERY_MS) return;
-      sessionStorage.setItem(SNAPSHOT_STAMP, String(Date.now()));
-    } catch {
-      /* storage blocked: refresh anyway */
-    }
-    const id = setTimeout(() => void refreshFieldSnapshot({ userId, restaurantId }, snapshotKey.split('|')), 3_000);
+    const owner = { userId, restaurantId, role };
+    const what = `${snapshotOwnerKey(owner)}|${snapshotKey}`;
+    if (!snapshotDue(what)) return;
+    const id = setTimeout(() => {
+      markSnapshot(what);
+      void refreshFieldSnapshot(owner, snapshotKey.split('|')).then((stored) => (stored === 0 ? markSnapshot(null) : undefined));
+    }, 3_000);
     return () => clearTimeout(id);
-  }, [snapshotKey, userId, restaurantId]);
+  }, [snapshotKey, userId, restaurantId, role, listedAt]);
+
+  // A list that was on the screen without a connection is from then: back online, draw it again. Only the
+  // lists: a delivery being counted passes no `listedAt`, and is never touched.
+  const router = useRouter();
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (listedAt === undefined) return;
+    if (online && wasOffline.current) router.refresh();
+    wasOffline.current = !online;
+  }, [online, listedAt, router]);
 
   // Signed in again: upload what waited.
   useReauthResumed(() => {
@@ -219,6 +237,7 @@ export function ReceiverPwa({
     };
   }, [refreshCount, sync, onDrained]);
 
+  const fromDay = !online && listedAt !== undefined ? keptDay(listedAt, locale) : null;
   const chip = !online
     ? { testId: 'pwa-offline-banner', icon: <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />, text: tr('pwa.offline') }
     : syncingShown
@@ -245,6 +264,9 @@ export function ReceiverPwa({
                   : tr('pwa.capturedByMany', { count: formatNumber(attributed.length, locale), names }),
             }
           : null;
+  // On the receiver's two lists a chip with nothing to tap is a status pill (DS3 SPEC: 22 px, 12 px text):
+  // it fits in the strip between the bar and the page title, so without a connection the title stays readable.
+  const pill = chip !== null && listedAt !== undefined && queued === 0;
 
   return (
     <>
@@ -255,24 +277,42 @@ export function ReceiverPwa({
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <style>{INSTALLED_CSS}</style>
 
-      {/* Fixed, out of the flow: appearing or leaving never moves the page (CLS ≤ 0.05). */}
+      {/* Fixed, out of the flow: appearing or leaving never moves the page (CLS ≤ 0.05).
+          It also says whom this page was drawn for: only that owner's copy is ever kept (fieldSnapshot). */}
       <div
+        {...{ [SNAPSHOT_OWNER_ATTR]: snapshotOwnerKey({ userId, restaurantId, role }) }}
         className="pointer-events-none fixed inset-x-0 z-40 flex flex-col items-center gap-2 px-4"
-        style={{ top: 'calc(var(--rm-header-h, 4.25rem) + 0.5rem)' }}
+        style={{ top: `calc(var(--rm-header-h, 4.25rem) + ${pill ? '0.25rem' : '0.5rem'})` }}
       >
         <div role="status" aria-live="polite" className="contents">
           {chip ? (
             <p
               data-testid={chip.testId}
-              className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink shadow-card"
+              className={`pointer-events-auto inline-flex max-w-full items-center rounded-full border border-line bg-surface font-medium text-ink shadow-card ${
+                pill ? 'gap-1.5 px-3 py-0.5 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5' : 'gap-2 px-4 py-2 text-sm'
+              }`}
             >
               {chip.icon}
-              <span>{chip.text}</span>
-              {!online && queued > 0 ? (
-                <span data-testid="pwa-queue-count" className="text-muted">
-                  · {queuedText}
-                </span>
-              ) : null}
+              {/* One sentence: on a narrow phone it wraps between its facts, not into columns. */}
+              <span className="min-w-0">
+                {chip.text}
+                {fromDay ? (
+                  <>
+                    {' · '}
+                    <span data-testid="pwa-kept-day" className="inline-block tabular-nums">
+                      {fromDay}
+                    </span>
+                  </>
+                ) : null}
+                {!online && queued > 0 ? (
+                  <>
+                    {' · '}
+                    <span data-testid="pwa-queue-count" className="inline-block text-muted">
+                      {queuedText}
+                    </span>
+                  </>
+                ) : null}
+              </span>
               {queued > 0 ? (
                 <button
                   type="button"
@@ -294,7 +334,7 @@ export function ReceiverPwa({
             {tr('pwa.othersQueued', { count: formatNumber(others, locale) })}
           </p>
         ) : null}
-        {installEvent && !installed ? (
+        {installChip && installEvent && !installed ? (
           <button
             type="button"
             data-testid="pwa-install"

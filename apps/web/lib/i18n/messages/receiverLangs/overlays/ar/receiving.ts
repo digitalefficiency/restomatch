@@ -30,7 +30,7 @@ export const receiving: Shape<typeof he> = {
     supplier: {
       title: 'أي مورد وصل؟',
       subtitle: 'اختر المورد الموجود عند الباب. سنفتح طلبيته ونقارن الفاتورة بها.',
-      items: '{count} أصناف',
+      items: '{count, plural, one {صنف واحد} two {صنفان} few {# أصناف} many {# صنفًا} other {# صنف}}',
       receiptStarted: 'بدأ الاستلام مسبقًا',
       expectedOnePo: 'طلبية واحدة متوقعة',
       expectedPos: '{count} طلبيات متوقعة',
@@ -108,7 +108,7 @@ export const receiving: Shape<typeof he> = {
       quickConfirm: 'كل شيء صحيح — تأكيد سريع',
       continueAdjust: 'متابعة إلى الكميات',
       subtitleNoInvoice: 'استلام حسب الطلبية — لم تُقرأ أي فاتورة بعد. سجّل ما وصل فعلًا.',
-      pendingBanner: '{count} أسطر لم تُطابَق تلقائيًا — راجعها مقابل الفاتورة. هذا ليس فرقًا، بل مجرد فحص.',
+      pendingBanner: '{count, plural, one {سطر واحد} two {سطران} few {# أسطر} many {# سطرًا} other {# سطر}} بدون مطابقة تلقائية — راجع الفاتورة. هذا ليس فرقًا، بل مجرد فحص.',
       mismatchBanner: 'لم يتطابق أي سطر في الفاتورة مع أسطر هذه الطلبية. إذا كانت فاتورة مورد آخر، افتح الطلبية الصحيحة أو أعد التصوير؛ وإذا كان المورد الصحيح، راجع الأسطر يدويًا.',
       sectionBoth: 'في الطلبية والفاتورة · {count}',
       duplicateInvoice: 'رقم الفاتورة {number} موجود مسبقًا لدى هذا المورد — تم وضع علامة للمراجعة كفاتورة مكررة محتملة. يمكنك متابعة الاستلام كالمعتاد.',

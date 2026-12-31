@@ -1,8 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { purchaseOrders, type UserRole } from '@restomatch/db';
 import { TASK_TYPES } from '../tasks/types';
 import { rankTasks } from '../tasks/rank';
 import type { Task } from '../tasks/types';
-import { addDiscrepancy, as, fresh, seedStaffed } from './tasks-fixtures';
+import { restaurantTodayAt } from './helpers/il-day';
+import { addDiscrepancy, as, db, fresh, seedStaffed } from './tasks-fixtures';
 
 beforeEach(fresh);
 afterAll(fresh);
@@ -67,6 +69,14 @@ describe('tasks.mine (W2-08 §5.1)', () => {
     const chef = await as(t, 'chef').tasks.mine();
     expect(chef.failed).toEqual([]);
     expect(chef.tasks.some((x) => x.type === 'decision' || x.type === 'claim_to_send')).toBe(false);
+  });
+
+  it("the deliveries row opens where that role's deliveries wait: the board, or a receiver's own home (UNSLOP-08)", async () => {
+    const t = await seedStaffed('A');
+    await db.insert(purchaseOrders).values({ restaurantId: t.restaurantId, supplierId: t.supplierId, expectedDeliveryAt: restaurantTodayAt(11), status: 'sent', source: 'manual' });
+    const link = async (role: UserRole) => (await as(t, role).tasks.mine()).tasks.find((x) => x.type === 'delivery_due' || x.type === 'delivery_late')?.deepLink;
+    expect(await link('receiver')).toBe('/dashboard');
+    expect(await link('manager')).toBe('/dashboard/receiving');
   });
 
   it('ranks block > due today > age > ₪, mine before others', () => {

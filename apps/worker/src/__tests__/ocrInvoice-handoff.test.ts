@@ -113,9 +113,10 @@ describe('OCR failure hand-off (G-06)', () => {
     for (const who of [u.owner!, u.manager!]) {
       expect(html(byUser.get(who)!)).toMatch(new RegExp(`https?://[^"]+/dashboard/invoices/${id}`));
     }
-    expect(html(uploader)).toMatch(/https?:\/\/[^"]+\/dashboard\/receiving/);
+    // The receiver goes to "היום", where the delivery to photograph again is (UNSLOP-08).
+    expect(html(uploader)).toMatch(/https?:\/\/[^"]+\/dashboard"/);
     expect(html(uploader)).not.toContain(`/dashboard/invoices/${id}`);
-    expect((uploader.payload as Record<string, unknown>).deepLink).toBe('/dashboard/receiving');
+    expect((uploader.payload as Record<string, unknown>).deepLink).toBe('/dashboard');
     expect(rows.some((r) => r.restaurantId === otherId)).toBe(false);
   });
 

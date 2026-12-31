@@ -7,7 +7,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
   homeTitle: { receiver: 'ของส่งวันนี้' },
   homeSubtitle: { receiver: 'รถคันถัดไปอยู่ด้านบน ตามด้วยที่เหลือทั้งหมด' },
   board: {
-    summary: 'วันนี้: ของส่ง {total} รอบ · รับแล้ว {received} · ล่าช้า {late}',
+    summary: 'วันนี้: ของส่ง {total, plural, other {# รอบ}} · รับแล้ว {received, plural, other {#}} · ล่าช้า {late}',
     next: 'รถคันถัดไป',
     groups: {
       late: 'ล่าช้า',
@@ -27,7 +27,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
       late: 'ล่าช้า',
       lateSince: 'กำหนดส่ง {date}',
     },
-    items: '{count} รายการ',
+    items: '{count, plural, other {# รายการ}}',
     noDate: 'ไม่มีวันที่ส่ง',
     closedAt: 'ปิดเมื่อ {time}',
     noPo: {
@@ -37,6 +37,12 @@ export const overview: Shape<OverviewReceiverSlice> = {
     empty: {
       title: 'วันนี้ไม่มีของส่งที่คาดไว้',
       hint: 'เมื่อส่งใบสั่งซื้อพร้อมวันที่ส่งให้ซัพพลายเออร์ รถจะแสดงที่นี่',
+    },
+    receipts: {
+      count: '{count, plural, other {วันนี้รับของแล้ว # รอบ}}',
+      empty: 'วันนี้ยังไม่ได้รับของ',
+      toDeliveries: 'ไปที่ของส่งวันนี้',
+      back: 'กลับไปที่ใบรับ',
     },
     receipt: {
       title: 'การรับของจาก {supplier}',
