@@ -132,8 +132,9 @@ describe('parseCatalogFile + extractCatalogRows (CSV)', () => {
   it('a note after one price leaves every price in its column', async () => {
     const text = 'תיאור | יחידות בארגז,מחיר\nמים מינרלים | 6,120\nקולה | 24,180\nחומוס | 12,150,מבצע';
     const table = await parseCatalogFile({ filename: 'p.csv', text });
-    const prices = extractCatalogRows(table, autoDetectMapping(table.headers)).map((r) => r.listPrice);
-    expect(prices).toEqual([120, 180, 150]); // cut at the "|", water would cost 6,120
+    const { rows, held } = analyzeCatalogRows(table, autoDetectMapping(table.headers));
+    expect(rows.map((r) => r.listPrice)).toEqual([120, 180]); // cut at the "|", water would cost 6,120
+    expect(held.map((h) => h.rawPrice)).toEqual(['150,מבצע']); // a cell too many: the person checks that line
   });
 });
 
@@ -334,5 +335,181 @@ describe('review: typed Excel numbers and real row numbers (findings 6, 12)', ()
   it('a CSV keeps its line numbers across blank lines', async () => {
     const table = await parseCatalogFile({ filename: 'p.csv', text: 'תיאור,מחיר\nשמן,10\n\nמלח,-5\n' });
     expect(analyzeCatalogRows(table, { name: 'תיאור', price: 'מחיר' }).held[0]!.rowNumber).toBe(4);
+  });
+});
+
+describe('a line that a comma without quotes cut in the wrong place ("3,261.50" read as ₪3)', () => {
+  /** What the import does with a CSV: the prices it stores, and the lines it holds with what the person sees. */
+  async function read(...lines: string[]) {
+    const table = await parseCatalogFile({ filename: 'p.csv', text: lines.join('\n') });
+    const mapping = autoDetectMapping(table.headers);
+    const { rows, held } = analyzeCatalogRows(table, mapping);
+    // The worker's path holds the same lines.
+    expect(extractCatalogRows(table, mapping).map((r) => r.supplierNameRaw)).toEqual(rows.map((r) => r.supplierNameRaw));
+    return { prices: rows.map((r) => r.listPrice), held: held.map((h) => [h.rowNumber, h.rawPrice, h.reason]) };
+  }
+  const UNIT_THEN_PRICE = 'מק"ט,תיאור,יחידה,מחיר';
+  const PRICE_THEN_UNIT = 'מק"ט,תיאור,מחיר,יחידה';
+
+  it('is held with the price as the file has it, and the rest of the file is read', async () => {
+    expect(await read(UNIT_THEN_PRICE, '1000,עגבניות,קג,8.50', '1001,אנטריקוט טרי,קג,3,261.50')).toEqual({
+      prices: [8.5],
+      held: [[3, '3,261.50', 'BAD_ROW']],
+    });
+    expect(await read(PRICE_THEN_UNIT, '1000,עגבניות,8.50,קג', '1001,אנטריקוט טרי,3,261.50,קג')).toEqual({
+      prices: [8.5],
+      held: [[3, '3,261.50', 'BAD_ROW']],
+    });
+  });
+
+  it('in quotes the same price is read, not held', async () => {
+    expect(await read(UNIT_THEN_PRICE, '1001,אנטריקוט טרי,קג,"3,261.50"')).toEqual({ prices: [3261.5], held: [] });
+  });
+
+  it.each([
+    ['a thousands comma without decimals', '1001,אנטריקוט,קג,1,250', '1,250'],
+    ['a decimal comma', '1001,אנטריקוט,קג,45,90', '45,90'],
+    ['dots for thousands and a decimal comma', '1001,אנטריקוט,קג,1.250,00', '1.250,00'],
+    ['a currency sign', '1001,אנטריקוט,קג,₪3,261.50', '₪3,261.50'],
+    ['a comma in the name', '1001,גבינה צהובה, פרוסה,קג,39.90', 'קג,39.90'],
+    ['a comma in the name, with a number where the price stands', '1001,קוטג׳, 5,קג,5.90', 'קג,5.90'],
+  ])('%s is the same fault', async (_, line, inFile) => {
+    expect(await read(UNIT_THEN_PRICE, '1000,עגבניות,קג,8.50', line)).toEqual({ prices: [8.5], held: [[3, inFile, 'BAD_ROW']] });
+  });
+
+  it('a blank cell at the end does not clear a line: its unit is empty and its price is wrong', async () => {
+    expect(await read(PRICE_THEN_UNIT, '1000,עגבניות,8.50,קג', '1001,אנטריקוט,3,261.50,', '1002,מלפפון,6.90,')).toEqual({
+      prices: [8.5, 6.9],
+      held: [[3, '3,261.50', 'BAD_ROW']],
+    });
+  });
+
+  it('a file whose every line ends with a comma is read, except the cut line', async () => {
+    for (const head of [PRICE_THEN_UNIT, `${PRICE_THEN_UNIT},`]) {
+      const fine = ['1000,עגבניות,8.50,קג,', '1002,מלפפון,6.90,,', '1003,חסה,5,יח,'];
+      expect(await read(head, ...fine)).toEqual({ prices: [8.5, 6.9, 5], held: [] });
+      expect(await read(head, ...fine, '1001,אנטריקוט,3,261.50,קג,', '1004,פילה,4,100.00,,')).toEqual({
+        prices: [8.5, 6.9, 5],
+        held: [
+          [5, '3,261.50', 'BAD_ROW'],
+          [6, '4,100.00', 'BAD_ROW'],
+        ],
+      });
+    }
+  });
+
+  it('one line without the comma that ends all the others does not hold the file', async () => {
+    const lines = ['1000,עגבניות,8.50,קג,', '1001,מלפפון,6.90,קג,', '1002,חסה,5,יח,'];
+    expect(await read(PRICE_THEN_UNIT, ...lines, '1003,בצל,4.20,קג')).toEqual({ prices: [8.5, 6.9, 5, 4.2], held: [] });
+  });
+
+  it.each([
+    ['are most of the file', 'מק"ט,תיאור,מחיר,כמות', ['1001,אנטריקוט,1,250,', '1002,פילה,2,100,', '1003,סינטה,1,890,'], ['1004,מים,8.50,6', '1005,קולה,6.90,12']],
+    ['are the whole file', PRICE_THEN_UNIT, ['1001,אנטריקוט,1,250,', '1002,פילה,2,100,'], []],
+    ['are a whole file with decimal commas', 'תיאור,מחיר,הערות', ['קמח,45,90,', 'סוכר,6,05,', 'מלח,3,50,'], []],
+  ])('cut lines are held also when they %s', async (_, head, cut, fine) => {
+    const { prices, held } = await read(head, ...cut, ...fine);
+    expect(prices).toEqual(fine.map((l) => Number(l.split(',')[2])));
+    expect(held).toHaveLength(cut.length);
+  });
+
+  it.each(['3,261.50', '1,250', '45,90'])('%s is held also in a file of one line, with and without the empty unit at its end', async (price) => {
+    for (const end of ['', ',', ',קג']) {
+      expect(await read(PRICE_THEN_UNIT, `1001,אנטריקוט,${price}${end}`)).toEqual({ prices: [], held: [[2, price, 'BAD_ROW']] });
+    }
+  });
+
+  it('a line shorter than the headers is read as before', async () => {
+    const head = 'מק"ט,תיאור,מחיר,יחידה,ברקוד,אריזה';
+    expect(await read(head, '1000,עגבניות,8.50', '1001,מלפפון,6.90,קג', '1002,חסה,5,יח,7290000000011,6', '1003,בצל')).toEqual({
+      prices: [8.5, 6.9, 5, null],
+      held: [],
+    });
+  });
+
+  it.each([
+    ['the number that completes the price stands where the others have a unit', '1001,אנטריקוט,3,261.50', '3,261.50'],
+    ['the same without decimals', '1001,אנטריקוט,1,250', '1,250'],
+    ['a decimal comma', '1001,אנטריקוט,45,90', '45,90'],
+    ['a comma in the name moved the price one cell on', '1001,קוטג׳, 5,5.90', '5,5.90'],
+  ])('with the right number of cells: %s', async (_, line, inFile) => {
+    expect(await read(PRICE_THEN_UNIT, '1000,עגבניות,8.50,קג', '1002,חסה,5,יח', line)).toEqual({
+      prices: [8.5, 5],
+      held: [[4, inFile, 'BAD_ROW']],
+    });
+  });
+
+  it('with the right number of cells, though a comma in another name moved a whole price into the unit', async () => {
+    const lines = ['1000,עגבניות,8.50,קג', '1001,אנטריקוט,3,261.50', '1002,גבינה, פרוסה,39.90', '1003,פילה,4,100.00', '1004,סינטה,2,150.00'];
+    expect(await read(PRICE_THEN_UNIT, ...lines)).toEqual({
+      prices: [8.5],
+      held: [
+        [3, '3,261.50', 'BAD_ROW'],
+        [4, 'פרוסה', 'UNCLEAR_PRICE'],
+        [5, '4,100.00', 'BAD_ROW'],
+        [6, '2,150.00', 'BAD_ROW'],
+      ],
+    });
+  });
+
+  it('with the right number of cells, where the others have a barcode, or a pack size', async () => {
+    expect(await read('תיאור,מחיר,ברקוד', 'לחם,8,7290000000011', 'חלב,6,7290000000028', 'אנטריקוט,1,250')).toEqual({
+      prices: [8, 6],
+      held: [[4, '1,250', 'BAD_ROW']],
+    });
+    expect(await read('תיאור,מחיר,יחידות בארגז', 'מים,120,6', 'קולה,45,24', 'אנטריקוט,3,261.50')).toEqual({
+      prices: [120, 45],
+      held: [[4, '3,261.50', 'BAD_ROW']],
+    });
+  });
+
+  it.each([
+    ['a pack size after whole prices', 'תיאור,מחיר,יחידות בארגז', ['מים,120,6', 'קולה,180,24', 'סודה,90,12'], [120, 180, 90]],
+    ['a pack size, with a comma after every line', 'תיאור,מחיר,יחידות בארגז', ['מים,120,6,', 'קולה,180,24,', 'סודה,90,12,'], [120, 180, 90]],
+    ['a pack size in few lines, one in words', 'תיאור,מחיר,יחידות בארגז', ['מים,120,12', 'קולה,180', 'סודה,90,24', 'יין,45,בודד'], [120, 180, 90, 45]],
+    ['the same price with VAT', 'תיאור,מחיר,מחיר כולל מע"מ', ['שמן,100,118.00', 'קמח,250,295.00', 'יין,90,106.20'], [100, 250, 90]],
+    ['the price of a carton', 'תיאור,מחיר,מחיר לקרטון', ['מים,10,100.00', 'קולה,5,60.00', 'סודה,4,120.00'], [10, 5, 4]],
+    ['a sale price in one line', 'תיאור,מחיר,מחיר מבצע', ['מים,120', 'קולה,180,144', 'סודה,90'], [120, 180, 90]],
+    ['a unit that is a number after a price with decimals', PRICE_THEN_UNIT, ['1,ביצים,45.90,30', '2,חסה,5.50,יח', '3,בצל,4.20,קג'], [45.9, 5.5, 4.2]],
+    ['a unit written as a code', PRICE_THEN_UNIT, ['1,ביצים,45,1', '2,חסה,5,2', '3,בצל,4,10'], [45, 5, 4]],
+    ['a category code', 'תיאור,מחיר,קטגוריה', ['לחם,8,01', 'חלב,6,02', 'יין,90,11'], [8, 6, 90]],
+    ['a barcode', 'תיאור,מחיר,ברקוד', ['לחם,8,7290000000011', 'חלב,6,7290000000028', 'עגבניות,9,4011'], [8, 6, 9]],
+    ['a date', 'תיאור,מחיר,עודכן', ['לחם,8,31.12', 'חלב,6,1.12', 'יין,90,15.11'], [8, 6, 90]],
+    ['a price in quotes beside a price in quotes', 'תיאור,מחיר,מחיר לקרטון', ['לחם,"8,90","89,00"', 'יין,16,"160,00"'], [8.9, 16]],
+  ])('no false alarm: %s', async (_, head, lines, prices) => {
+    expect(await read(head, ...lines)).toEqual({ prices, held: [] });
+  });
+
+  it('is named by its line in the file, blank lines counted', async () => {
+    const { held } = await read(UNIT_THEN_PRICE, '', '1000,עגבניות,קג,8.50', '', '', '1001,אנטריקוט,קג,3,261.50');
+    expect(held).toEqual([[6, '3,261.50', 'BAD_ROW']]);
+  });
+
+  it('has no say in how the other prices are read', async () => {
+    // Its "1.250,00" would make the file comma-decimal, and salt at 1.125 would cost ₪1,125.
+    expect(await read('תיאור,יחידה,מחיר', 'מלח,קג,1.125', 'סוכר,קג,"1.250,00",מבצע')).toEqual({
+      prices: [1.125],
+      held: [[3, '1.250,00,מבצע', 'BAD_ROW']],
+    });
+  });
+
+  it('is held also when no name is left in it', async () => {
+    const table = await parseCatalogFile({ filename: 'p.csv', text: `${UNIT_THEN_PRICE}\n1001,,אנטריקוט,קג,39.90` });
+    expect(analyzeCatalogRows(table, autoDetectMapping(table.headers)).held).toEqual([
+      { rowNumber: 2, supplierNameRaw: '1001', supplierSku: '1001', rawPrice: 'קג,39.90', reason: 'BAD_ROW' },
+    ]);
+  });
+
+  it('a spreadsheet has no separators to cut at: the same cells are read as they are', async () => {
+    const buf = await xlsxBufferFromAoa([
+      ['מק"ט', 'תיאור', 'מחיר', 'יחידה'],
+      ['1000', 'עגבניות', '8.50', 'קג'],
+      ['1001', 'אנטריקוט', '3', '261.50'],
+      ['1002', 'פילה', '3', '261.50', 'קג'],
+    ]);
+    const table = await parseCatalogFile({ filename: 'p.xlsx', base64: buf.toString('base64') });
+    const { rows, held } = analyzeCatalogRows(table, autoDetectMapping(table.headers));
+    expect(rows.map((r) => [r.listPrice, r.unit])).toEqual([[8.5, 'קג'], [3, '261.50'], [3, '261.50']]);
+    expect(held).toEqual([]);
   });
 });
