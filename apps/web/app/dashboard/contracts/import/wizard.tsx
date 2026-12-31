@@ -412,12 +412,18 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
               <p className="mb-2 text-xs font-semibold text-warn">{t('import.skippedTitle')}</p>
               <ul className="space-y-1 text-xs text-muted">
                 {result.skipped.slice(0, 20).map((s) => (
-                  <li key={`${s.row}-${s.reason}`}>
+                  <li key={`${s.row}-${s.reason}`} className="line-clamp-3 break-words">
                     {t('import.skippedItem', {
                       row: formatNumber(s.row, locale),
                       label: s.label,
                       reason: t(`import.reasons.${s.reason}`),
                     })}
+                    {s.inFile ? (
+                      <>
+                        {' '}
+                        · {t('import.inFile')} <bdi dir="ltr">{s.inFile}</bdi>
+                      </>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -523,6 +529,12 @@ function ReviewStep({
                 <p className="truncate font-medium text-ink">{name}</p>
                 <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
                   <Badge tone={CHIP_TONE[r.chip]}>{t(`import.chips.${r.chip}`)}</Badge>
+                  {r.inFile ? (
+                    <span className="line-clamp-3 break-words">
+                      {t('import.line', { row: formatNumber(r.rowId, locale) })} · {t('import.inFile')}{' '}
+                      <bdi dir="ltr">{r.inFile}</bdi>
+                    </span>
+                  ) : null}
                   {r.reason ? <span>{t(`import.reasons.${r.reason}`)}</span> : null}
                   {r.deltaPct != null ? (
                     <span className="num">

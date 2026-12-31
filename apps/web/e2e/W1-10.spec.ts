@@ -9,6 +9,7 @@ import { collectPageErrors, e2eSql } from './helpers';
  *   - A price list with "1,250" imports as ₪1,250.00 (not ₪1.25); "-5" is held
  *     out as "מחיר לא ברור"; the VAT basis must be chosen; the preview shows the
  *     parsed "₪ שיובא" with the ₪ on the correct side.
+ *   - A price that a comma without quotes cut ("3,261.50" read as ₪3) is held out too.
  *   - Typed catalog prices are text + inputMode=decimal and format on blur.
  *   - The product page shows ₪ per default unit.
  *   - axe (WCAG 2.1 AA): no critical/serious violation on catalog, import,
@@ -152,6 +153,19 @@ test('import: "1,250" → ₪1,250.00, "-5" held, VAT basis required, ₪ on the
     await sql.end();
   }
   expect(errors).toEqual([]);
+});
+
+test('import: a price that a comma without quotes cut is held, shown as the file has it', async ({ page }) => {
+  await setLocale(page, 'he');
+  await page.goto(`/dashboard/catalog/import?supplierId=${supplierId}`);
+  await page.locator('input[type=file]').setInputFiles(csvFile([`${SKU}-C,אנטריקוט W110,ק"ג,3,261.50`]));
+  await page.getByRole('button', { name: 'ניתוח הקובץ' }).click();
+  const held = page.getByRole('group', { name: 'מחיר לא ברור · 1 שורות לא ייובאו' });
+  // Not "3", and no quotes around it: the hint asks the person to add them.
+  await expect(held.locator('bdi')).toHaveText('3,261.50');
+  await expect(held).toContainText('שימו את המחיר במרכאות או הסירו את הפסיק');
+  // Nothing is left to import, and the list above the button says why.
+  await expect(page.getByRole('button', { name: /ייבוא 0 שורות/ })).toBeDisabled();
 });
 
 test('a 0.6–0.9 match is never linked: "בדיקה" step, accept learns the alias (catalog-01)', async ({ page }) => {

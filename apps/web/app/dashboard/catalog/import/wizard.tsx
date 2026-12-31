@@ -616,6 +616,8 @@ export function ImportWizard({
           <div className="mt-4 flex items-center gap-2">
             <Button
               variant="primary"
+              // Every line is held: the list above says why, and the server's "no product names" would mislead.
+              disabled={check?.committable === 0 && check.heldCount > 0}
               loading={commitImport.isPending}
               onClick={() => void handleCommit()}
             >
@@ -852,13 +854,14 @@ function HeldList({
       </p>
       <ul className="mt-1 space-y-0.5 text-sm text-muted">
         {shown.map((h) => (
-          <li key={h.rowNumber}>
+          <li key={h.rowNumber} className="line-clamp-3 break-words">
             {t('import.check.heldItem', {
               row: formatNumber(h.rowNumber, locale),
               name: h.supplierNameRaw,
             })}{' '}
-            {/* The file's own characters, isolated: "-5" must not read "5-" in RTL. */}
-            <bdi dir="ltr">&quot;{h.rawPrice}&quot;</bdi>
+            {/* The file's own characters, isolated: "-5" must not read "5-" in RTL. A cut line goes
+                without these quotes: they would look like the ones the hint below asks for. */}
+            <bdi dir="ltr">{h.reason === 'BAD_ROW' ? h.rawPrice : `"${h.rawPrice}"`}</bdi>
           </li>
         ))}
         {count > shown.length && (
@@ -867,6 +870,9 @@ function HeldList({
           </li>
         )}
       </ul>
+      {held.some((h) => h.reason === 'BAD_ROW') && (
+        <p className="mt-1 text-xs text-subtle">{t('import.check.heldCut')}</p>
+      )}
       <p className="mt-1 text-xs text-subtle">{t('import.check.heldHint')}</p>
     </div>
   );

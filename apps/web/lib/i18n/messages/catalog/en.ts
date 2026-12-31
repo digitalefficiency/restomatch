@@ -176,6 +176,7 @@ export const en: Shape<typeof he> = {
       confirmFlaggedRequired: 'Confirm that you checked the unusual prices.',
       heldTitle: 'Unclear price · {count} rows won’t be imported',
       heldItem: 'Row {row}: “{name}” · in the file:',
+      heldCut: 'A comma in a price or a name: put the price in quotes or take the comma out.',
       heldHint: 'Fix it in the file (e.g. 12.90) and import again. The rest is imported.',
       heldMore: 'and {count} more rows',
     },
