@@ -81,6 +81,20 @@ export const he = {
     body: 'עמוד של החשבונית פתוח בתיבת הקליטה, אל תאשרו לתשלום לפני ההחלטה',
     cta: 'להחלטה על העמוד',
   },
+  /** AU-02: a read invoice with no supplier (invoice screen + inbox). */
+  supplierSuggestion: {
+    title: 'ספק מוצע: {name}',
+    basis: 'לפי ח״פ {number} שמודפס בחשבונית',
+    unknown: 'הספק לא זוהה',
+    pick: 'בחרו ספק',
+    linkCta: 'שייכו לספק',
+    otherCta: 'בחרו ספק אחר',
+    duplicate: 'המספר כבר קיים אצל הספק הזה, בדקו לפני השיוך',
+    existingCta: 'פתחו את החשבונית הקיימת',
+    alreadySet: 'החשבונית כבר משויכת לספק {supplier} ({role})',
+    roles: { owner: 'בעלים', manager: 'ניהול', bookkeeper: 'הנהלת חשבונות' },
+    toast: { linked: 'החשבונית שויכה לספק', matching: 'החשבונית שויכה לספק וההתאמה התחילה' },
+  },
   needsLines: {
     title: 'חשבוניות שממתינות לכם',
     subtitle: 'חשבוניות שהקריאה שלהן לא הושלמה, או שעצרנו לבדיקה. ליד כל אחת כתוב למה.',
@@ -97,6 +111,9 @@ export const he = {
     held: {
       supplier_id_mismatch: 'ח.פ. במסמך שונה מהרשום לספק — בדקו את פרטי הספק',
       supplier_id_invalid: 'ח.פ. במסמך לא תקין — בדקו את פרטי הספק',
+      supplier_suggested: 'יש ספק מוצע לפי הח״פ, ממתין לשיוך',
+      supplier_unknown: 'הספק לא זוהה, ממתינה לשיוך',
+      duplicate_number: 'המספר כבר רשום אצל הספק, ממתינה לבדיקה',
       consolidated_unknown_supplier: 'חשבונית מרכזת מספק שלא זוהה — נבדקת',
       consolidated_evidence: 'נראית כמו חשבונית מרכזת — בדקו לפני התאמה',
       math: 'הסכומים לא מסתדרים — השוו לסריקה ותקנו',

@@ -332,6 +332,10 @@ export {
 export { devOcrStubEnabled, buildDevOcrStub } from './receiving/devOcrStub';
 export { isAllowedScanUrl } from './lib/scanUrls';
 export { signedUrlForStoragePath } from './ingest/store';
+// AU-02: the supplier from the printed ח״פ, and the auto-match decision the OCR job and the link share.
+export { intakeAttention, OCR_STUCK_MAX_AGE_MS, type IntakeAttention } from './ingest/attention';
+export { SUPPLIER_HOLD_REASONS, suggestSupplier, type SupplierSuggestion } from './ingest/supplierSuggest';
+export { markHeldForCount, ocrAutoMatchDecision, ocrAutoMatchHold, ocrMayAutoMatch, type OcrMatchHold } from './ingest/autoMatch';
 export {
   localScanStorageEnabled,
   readLocalScan,

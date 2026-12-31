@@ -175,8 +175,7 @@ describe('vat_at_risk (vat/vatAtRisk — its own figure)', () => {
 });
 
 describe('interim tools (sources not merged yet) answer honestly', () => {
-  it('intake_stuck / to_pay_this_week → available:false, never ₪0 (waiting_for_me is live on G-12a)', async () => {
-    expect((await runOpsTool('intake_stuck', {}, ctx(A))).data).toEqual({ available: false, reason: 'not_live' });
+  it('to_pay_this_week → available:false, never ₪0 (waiting_for_me is live on G-12a, intake_stuck on AU-02)', async () => {
     expect((await runOpsTool('to_pay_this_week', {}, ctx(A))).data).toEqual({ available: false, reason: 'due_dates_not_live' });
     await setFeatures(A, { aiAssistant: true });
     expect((await runOpsTool('to_pay_this_week', {}, ctx(A))).data).toEqual({ available: false, reason: 'feature_off', feature: 'payRun' });

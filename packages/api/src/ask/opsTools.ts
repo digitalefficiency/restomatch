@@ -20,10 +20,11 @@
  * This module returns `{data, links}`; `runTool` (tools.ts) adds the figures and
  * applies the role table (roles.ts).
  */
-import type { Database, UserRole } from '@restomatch/db';
+import { invoices, sql, type Database, type UserRole } from '@restomatch/db';
 import { z } from 'zod';
 import { isFeatureOn } from '../lib/featureGate';
 import { awaitingDecision } from '../approvals/awaiting';
+import { intakeAttention, intakeOldestHours } from '../ingest/attention';
 import { isNeverClaimable } from '../lib/claims';
 import { listClaims } from '../recovery/service';
 import { vatAtRisk } from '../vat/vatAtRisk';
@@ -113,14 +114,37 @@ export interface DueWeekSnapshot {
 }
 export type DueWeekSource = (db: Database, restaurantId: string, now: Date) => Promise<DueWeekSnapshot | null>;
 
+/** AU-02 `intakeAttention` as this tool's snapshot, with the failed reads that still have no lines (invoices.needsLines' rule). */
+async function intakeSnapshot(db: Database, restaurantId: string, now: Date): Promise<IntakeSnapshot> {
+  const [a, whatsapp, email, failed] = await Promise.all([
+    intakeAttention(db, restaurantId, now),
+    isFeatureOn(db, restaurantId, 'ingestWhatsapp'),
+    isFeatureOn(db, restaurantId, 'ingestEmail'),
+    db.execute(sql`
+      select count(*)::int as n from ${invoices} i
+       where i.restaurant_id = ${restaurantId}::uuid and i.status <> 'paid'
+         and i.ocr_payload -> 'raw' ->> 'ocrFailed' = 'true'
+         and not exists (select 1 from invoice_lines il where il.invoice_id = i.id)`),
+  ]);
+  return {
+    needsReview:
+      whatsapp || email
+        ? { count: a.needsReview.count, oldestAgeHours: a.needsReview.oldestAt ? intakeOldestHours(a, now) : null }
+        : null,
+    ocrStuck: a.ocrStuck.count,
+    ocrFailed: (failed as unknown as Array<{ n: number }>)[0]!.n,
+    noSupplier: a.supplierUnknown.count,
+  };
+}
+
 /**
- * Sources. `awaiting` is G-12a's `awaitingDecision` (live). INTERIM: null = not merged yet.
- *  - intake    → `intakeAttention` (AU-02)
+ * Sources. `awaiting` is G-12a's `awaitingDecision`, `intake` is AU-02's `intakeAttention` (both live).
+ * INTERIM: null = not merged yet.
  *  - dueWeek   → a W2-03 bucket helper (today the pay-run totals live inline in routers/payRun.ts)
  */
 const DEFAULT_SOURCES = {
   awaiting: awaitingDecision as AwaitingSource,
-  intake: null as IntakeSource | null,
+  intake: intakeSnapshot as IntakeSource | null,
   dueWeek: null as DueWeekSource | null,
 };
 const SOURCES: { awaiting: AwaitingSource | null; intake: IntakeSource | null; dueWeek: DueWeekSource | null } = {

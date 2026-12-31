@@ -31,10 +31,13 @@ import {
 import { appError } from '../errors';
 import { featureEnabled } from '../lib/features';
 import { enqueueIngestJobs, INGEST_FEATURE, messageStatus, registerIngestedDocument } from '../ingest/pipeline';
+import { linkInvoiceSupplier, matchLinkedInvoice, type LinkSupplierResult } from '../ingest/invoiceSupplier';
+import { openSupplierQuestions, type OpenSupplierQuestion } from '../ingest/supplierSuggest';
+import { withIdempotency } from '../lib/idempotency';
 import { PAGE_FLAGS, PAGE_ONE_FLAGS } from '../documents/settle';
 import { openFlagSql, openPageQuestionSql, pageOfIncludesSql } from '../documents/questions';
 import { carrierCoverage, groupOfInvoices, lockTogether, openSiblingPages, resolvePageFlag } from '../documents/resolve';
-import { assertSupplierOwned } from '../tenant';
+import { assertInvoiceOwned, assertSupplierOwned } from '../tenant';
 import { captureSourceRef } from '../orders/captureOrder';
 import { can, financeProcedure, managerProcedure, router } from '../trpc';
 import { localScanStorageEnabled, localScanUrl } from '../lib/localScanStorage';
@@ -119,13 +122,12 @@ async function coverageOf(db: Database, rid: string, q: ReturnType<typeof questi
   for (const head of heads) {
     const group = await groupOfInvoices(db, rid, [page, head]);
     const base = await carrierCoverage(db, rid, group);
-    const siblings = [...base.values()].some((c) => c.linesShort) ? await openSiblingPages(db, rid, group) : [];
-    const wide = siblings.length > 0 ? await carrierCoverage(db, rid, await groupOfInvoices(db, rid, [...group, ...siblings])) : null;
     coverage[head] = {};
     linesShort[head] = {};
     for (const [id, c] of base) {
       // round 18 (F1): the joined group only when it is then covered exactly (the answer's own rule)
-      const w = wide?.get(id);
+      const siblings = c.linesShort ? await openSiblingPages(db, rid, group, id) : [];
+      const w = siblings.length > 0 ? (await carrierCoverage(db, rid, await groupOfInvoices(db, rid, [...group, ...siblings]))).get(id) : undefined;
       const v = c.linesShort && w && w.ok && !w.linesShort ? w : c;
       coverage[head][id] = v.ok;
       linesShort[head][id] = v.linesShort;
@@ -283,6 +285,46 @@ export const ingestRouter = router({
        limit 1`)) as unknown as QuestionRow[];
     return one[0] ? withIncluded(ctx.db, rid, questionOf(one[0], true)) : null;
   }),
+
+  /**
+   * AU-02: "whose invoice is this?" for one read invoice that has no supplier; null when it has one
+   * (or is still being read). `suggestion` = the one active supplier with the printed ח״פ. Finance
+   * roles only: the receiver and the chef never see it. Not gated on intake: a photo asks it too.
+   */
+  supplierSuggestionOf: financeProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .query(async ({ ctx, input }): Promise<OpenSupplierQuestion | null> => {
+      const rid = ctx.session.restaurantId;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, rid);
+      return (await openSupplierQuestions(ctx.db, rid, [input.invoiceId])).get(input.invoiceId) ?? null;
+    }),
+
+  /**
+   * AU-02: one press links a read invoice to its supplier, and the match runs after the commit.
+   * Never overwrites a supplier (CONFLICT `intake.supplierAlreadySet`). A number already on file at
+   * that supplier links nothing and answers `duplicateOf`. Foreign ids → NOT_FOUND.
+   */
+  setInvoiceSupplier: can('intake.approve', financeProcedure)
+    .input(
+      z.object({
+        invoiceId: z.string().uuid(),
+        supplierId: z.string().uuid(),
+        /** What the screen showed: no supplier. */
+        expectedSupplierId: z.null(),
+        clientMutationId: z.string().uuid(),
+      }),
+    )
+    .mutation(async ({ ctx, input }): Promise<LinkSupplierResult> => {
+      const { restaurantId, userId } = ctx.session;
+      const { clientMutationId, ...request } = input;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
+      await assertSupplierOwned(ctx.db, input.supplierId, restaurantId);
+      return withIdempotency(ctx, { key: clientMutationId, procedure: 'ingest.setInvoiceSupplier', input: request }, async () => {
+        const out = await linkInvoiceSupplier(ctx.db, { restaurantId, userId, invoiceId: input.invoiceId, supplierId: input.supplierId });
+        if (out.linked && out.matching) ctx.afterCommit((db) => matchLinkedInvoice(db, restaurantId, input.invoiceId));
+        return out;
+      });
+    }),
 
   /** New secret for a channel; the old one stops working at once. Plaintext returned ONCE. */
   rotateChannel: managerProcedure
@@ -512,6 +554,8 @@ export const ingestRouter = router({
           },
         ]),
       );
+      // AU-02: the supplier question of a read invoice that has none (the chip on its row).
+      const supplierQuestions = await openSupplierQuestions(ctx.db, rid, invoiceIds);
       // Never expose storage paths — only whether a file is stored.
       return messages.map((m) => ({
         ...m,
@@ -527,6 +571,7 @@ export const ingestRouter = router({
             ...d,
             stored: storagePath !== null,
             ocr: d.invoiceId ? (ocrOf.get(d.invoiceId) ?? null) : null,
+            supplierSuggestion: d.invoiceId ? (supplierQuestions.get(d.invoiceId)?.suggestion ?? null) : null,
             // W3-11: a suggestion only (chip on the row); the user confirms it.
             docTypeSuggestion: classifyDocument({ filename: d.filename, subject: m.subject }),
           })),

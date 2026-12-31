@@ -44,6 +44,8 @@ const BY_APP_CODE: Record<AppErrorCode, Key> = {
   'invoice.linesLocked': 'invoiceLinesLocked',
   'invoice.receiptOpen': 'invoiceReceiptOpen',
   'invoice.beingRead': 'invoiceBeingRead',
+  // AU-02: the chip also names the role that linked it (appParams.role).
+  'intake.supplierAlreadySet': 'invoiceSupplierSet',
   'invoice.pageQuestionOpen': 'invoicePageQuestionOpen',
   'invoice.partialHeaderClear': 'invoicePartialHeaderClear',
   'invoice.claimInProgress': 'invoiceClaimInProgress',
