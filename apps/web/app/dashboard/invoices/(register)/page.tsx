@@ -121,6 +121,7 @@ async function Register({
       unread={unread}
       intake={features.includes('ingestWhatsapp') || features.includes('ingestEmail') ? { count: intakeCount } : null}
       viewer={viewer}
+      monthParam={month ?? null}
       monthOffset={monthOffset}
       monthLabel={monthName(monthOffset, now, locale)}
       fellBack={fellBack}

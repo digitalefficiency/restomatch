@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, useTransition } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { flushSync } from 'react-dom';
 import { Banner, Button, useAnnounce } from '@/lib/components';
-import { downloadText, updateTableUrl, useTableUrlState, type Density } from '@/lib/components/table';
+import { downloadText, parseTableState, updateTableUrl, useTableUrlState, type Density, type TableUrlState } from '@/lib/components/table';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { parseView, placeName, viewPlaces, type ViewParam } from '@/lib/invoices/places';
@@ -89,6 +89,34 @@ function useFreshOnReturn(nowMs: number) {
   }, [nowMs, router]);
 }
 
+const onBackAndForward = (notify: () => void) => {
+  window.addEventListener('popstate', notify);
+  return () => window.removeEventListener('popstate', notify);
+};
+const monthInAddress = () => new URLSearchParams(window.location.search).get('month');
+
+/**
+ * The list's state in the address, always of the month that is on screen. `useTableUrlState` reads `location`, and a
+ * change of month reaches the two at different moments:
+ * - a link: the router writes the address while it commits the new page, after its render. That render takes the
+ *   router's own, and every page of the server reads `location` once more, before the paint.
+ * - Back: `location` and the router change first, and the last month stays until the other one is there (`leaving`).
+ *   It keeps its last state, or it would be drawn under the other month's place: no rows, and the page too short for
+ *   its scroll position.
+ */
+function useListUrl(month: string | null, nowMs: number): { url: TableUrlState; leaving: boolean } {
+  const router = useSearchParams();
+  const [url] = useTableUrlState();
+  const [, readAgain] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => readAgain(), [nowMs]);
+  const ours = useSyncExternalStore(onBackAndForward, monthInAddress, () => month) === month;
+  const [last, setLast] = useState(url);
+  if (ours && last !== url) setLast(url);
+  if (ours) return { url, leaving: false };
+  if (router.get('month') !== month) return { url: last, leaving: true };
+  return { url: parseTableState(new URLSearchParams(router.toString())), leaving: false };
+}
+
 export interface RegisterClientProps {
   /** Null when the month could not be read. */
   list: ListData | null;
@@ -99,6 +127,8 @@ export interface RegisterClientProps {
   /** How many documents came in and wait ("נכנסות"); null with no intake channel on. */
   intake: MoreLists['intake'];
   viewer: GapRole;
+  /** `month` as it stood in the address this page was read for. */
+  monthParam: string | null;
   monthOffset: number;
   monthLabel: string;
   /** The first days of a month opened the previous one, because this month is still empty. */
@@ -119,6 +149,7 @@ export function RegisterClient({
   unread,
   intake,
   viewer,
+  monthParam,
   monthOffset,
   monthLabel,
   fellBack,
@@ -133,8 +164,9 @@ export function RegisterClient({
   // Paper is as narrow as a phone, and a desk's print would turn into one: a print has no sheet and no first eight.
   const printing = usePrinting();
   const narrow = useIsNarrow() && !printing;
-  const [url] = useTableUrlState();
-  const [monthPending, startMonth] = useTransition();
+  const { url, leaving } = useListUrl(monthParam, nowMs);
+  const [stepping, startMonth] = useTransition();
+  const monthPending = stepping || leaving;
   useFreshOnReturn(nowMs);
   const [query, setQuery] = useState('');
   const [supplier, setSupplier] = useState<SupplierOption | null>(null);
@@ -405,10 +437,13 @@ export function RegisterClient({
   useEffect(() => {
     const before = announced.current;
     if (before.shownNow === shownNow) return;
-    announced.current = { shownNow, monthOffset, filterNow };
-    if (extra) return;
     const text = before.monthOffset === monthOffset ? said : `${monthLabel}. ${said}`;
-    const timer = window.setTimeout(() => announce(text), before.filterNow === filterNow ? 0 : TYPING_PAUSE_MS);
+    // Compared with what was last said, not last drawn: a render on the way to this one does not swallow the month's name.
+    const say = () => {
+      announced.current = { shownNow, monthOffset, filterNow };
+      if (!extra) announce(text);
+    };
+    const timer = window.setTimeout(say, before.filterNow === filterNow ? 0 : TYPING_PAUSE_MS);
     return () => window.clearTimeout(timer);
   }, [shownNow, monthOffset, monthLabel, filterNow, said, extra, announce]);
 
