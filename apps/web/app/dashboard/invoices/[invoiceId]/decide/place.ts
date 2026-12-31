@@ -61,6 +61,12 @@ function seen(el: Element, y: number): boolean {
   return hit !== null && el.contains(hit);
 }
 
+/** Where an element must be seen to count as in sight: a card at its head, a control or the reasons whole. */
+type Part = 'head' | 'whole';
+const pointsOf = (el: Element, part: Part) => (part === 'head' ? [22] : [2, el.getBoundingClientRect().height - 2]);
+const partOf = (el: Element): Part => (el.matches('[data-gap-card]') ? 'head' : 'whole');
+const inSight = (el: Element, part: Part) => pointsOf(el, part).every((y) => seen(el, el.getBoundingClientRect().top + y));
+
 const paddingTop = (el: Element) => parseFloat(getComputedStyle(el).scrollPaddingTop) || 0;
 
 /** The data pane an element stands in, when it scrolls by itself (at a desk, beside a document). */
@@ -69,12 +75,11 @@ function paneOf(el: Element): Element | null {
   return pane && getComputedStyle(pane).overflowY === 'auto' ? pane : null;
 }
 
-/** Brings an element into sight when it is not: a card by its head, a control or the reasons whole. At once: the page
- *  scrolls smoothly by its CSS, and a focus is never on something still on its way. */
-function bring(el: HTMLElement, by: 'head' | 'whole'): void {
+/** Brings an element into sight when it is not. At once: the page scrolls smoothly by its CSS, and a focus is never on
+ *  something still on its way. */
+function bring(el: HTMLElement, by: Part): void {
+  if (inSight(el, by)) return;
   const r = el.getBoundingClientRect();
-  const points = by === 'head' ? [22] : [2, r.height - 2];
-  if (points.every((y) => seen(el, r.top + y))) return;
   presses.moved();
   // The pane scrolls and the page stays where it is. What still covers the pane's top, the pinned amount, goes by
   // itself once the card is back under it.
@@ -83,7 +88,7 @@ function bring(el: HTMLElement, by: 'head' | 'whole'): void {
     const room = by === 'head' ? paddingTop(pane) : Math.max(0, (pane.clientHeight - r.height) / 2);
     pane.scrollBy({ top: r.top - pane.getBoundingClientRect().top - room, behavior: 'instant' });
     const { top } = el.getBoundingClientRect();
-    if (points.every((y) => top + y > paddingTop(document.documentElement) && top + y < window.innerHeight)) return;
+    if (pointsOf(el, by).every((y) => top + y > paddingTop(document.documentElement) && top + y < window.innerHeight)) return;
   }
   el.scrollIntoView({ block: by === 'head' ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
 }
@@ -135,6 +140,27 @@ export const place = {
     const question = control?.closest<HTMLElement>('[data-testid="waive-reasons"]');
     if (question) bring(question, 'whole');
     bring(el, control ? 'whole' : 'head');
+  },
+
+  /** The gap became the screen's current one, and its pair moved from the card to the dock: a focus on one of the two
+   *  goes to the same button there. */
+  follow(id: string): void {
+    const at = document.activeElement;
+    const pair = `[data-testid="gap-actions"]${byId('data-gap', id)} [data-testid="decide-pair"]`;
+    if (!(at instanceof HTMLElement) || !at.closest(pair) || at.getClientRects().length > 0) return;
+    const same = [...document.querySelectorAll<HTMLElement>(`${pair} [data-testid="${at.dataset.testid}"]`)].find((el) => el.getClientRects().length > 0);
+    same?.focus({ preventScroll: true });
+  },
+
+  /** For somebody who went on by themselves: what they are at stays in sight when an answer makes a card above it grow.
+   *  Call the result once that is drawn; it does nothing when they did something since. */
+  hold(): () => void {
+    const at = document.activeElement;
+    if (!(at instanceof HTMLElement) || at === document.body || openDialog() || !inSight(at, partOf(at))) return () => {};
+    const { acts } = presses;
+    return () => {
+      if (document.activeElement === at && presses.acts === acts) bring(at, partOf(at));
+    };
   },
 
   /** The person went on by Tab, and the stop they reached lies under the message or the dock: up from under it. */

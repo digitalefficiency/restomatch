@@ -50,6 +50,8 @@ function setup() {
     freeFocus: () => {
       page.free = true;
     },
+    /** Only somebody who went on by themselves has something to keep: elsewhere the focus moves. */
+    hold: () => () => void (page.free || page.lost || did.push('keep in sight')),
     undoButton: () => 'the undo button',
     restOf: () => null,
     land: (spot: string, id: string | null, o?: { scroll?: boolean }) =>
@@ -192,6 +194,20 @@ describe('the server took it', () => {
     expect(s.since(n).filter((d) => d.startsWith('focus'))).toEqual([]);
   });
 
+  it('a person who went on by keyboard to another gap keeps it in sight, whatever the answer adds above it', async () => {
+    const s = setup();
+    s.on.onSent(sentEvent());
+    s.page.undisturbed = false;
+    s.page.free = false;
+    const n = s.did.length;
+    s.on.onDecided(decidedEvent());
+    await s.flush();
+    await s.land();
+    s.queue[0]!.resolve([row({ id: OTHER_GAP })]); // and the button to the next gap
+    await s.flush();
+    expect(s.since(n)).toEqual(['say אושר · ₪104.80', 'read', 'ask for the queue', 'draw', 'draw', 'keep in sight']);
+  });
+
   it('a person who scrolled or moved the focus: it moves only when it was lost, and the page never does', async () => {
     const moved = setup();
     moved.page.undisturbed = false;
@@ -226,7 +242,7 @@ describe('the server took it', () => {
     s.on.onDecided(decidedEvent());
     await s.land();
     await s.flush();
-    expect(s.since(n)).toEqual(['say אושר · ₪104.80', 'read']);
+    expect(s.since(n)).toEqual(['say אושר · ₪104.80', 'read', 'draw']);
     expect(s.flow.after).toBe(OTHER_GAP);
 
     const inOrder = setup();
@@ -236,7 +252,7 @@ describe('the server took it', () => {
     const m = inOrder.did.length;
     inOrder.on.onDecided(decidedEvent());
     await inOrder.land();
-    expect(inOrder.since(m)).toEqual(['say אושר · ₪104.80', 'read']);
+    expect(inOrder.since(m)).toEqual(['say אושר · ₪104.80', 'read', 'draw']);
   });
 
   it('a refusal keeps the page: the answer of another gap that comes after it does not take it away', async () => {
@@ -250,7 +266,7 @@ describe('the server took it', () => {
     const n = s.did.length;
     s.on.onDecided(decidedEvent({ gapId: OTHER_GAP }));
     await s.land();
-    expect(s.since(n)).toEqual(['say אושר · ₪104.80', 'read']);
+    expect(s.since(n)).toEqual(['say אושר · ₪104.80', 'read', 'draw']);
   });
 
   it('a gap passed on stays open with the owner: its card takes the focus, and no next gap is asked for', async () => {
@@ -339,7 +355,7 @@ describe('the server refused', () => {
   });
 
   it.each(['amountChanged', 'elsewhere', 'error', 'blocked'] as const)(
-    '%s, while the person types the reason of another gap: said and read, and neither the page nor the focus moves',
+    '%s, while the person types the reason of another gap: said and read, and the focus stays, in sight',
     async (kind) => {
       const s = setup();
       s.on.onSent(sentEvent());
@@ -352,9 +368,9 @@ describe('the server refused', () => {
       await s.flush();
       expect(s.since(n)).toEqual(
         {
-          amountChanged: ['say note: amountChanged', 'read'],
-          elsewhere: ['say note: elsewhere', 'read', 'ask for the queue'],
-          error: ['read'], // its note is an alert on the card
+          amountChanged: ['say note: amountChanged', 'read', 'draw', 'keep in sight'],
+          elsewhere: ['say note: elsewhere', 'read', 'ask for the queue', 'draw', 'keep in sight'],
+          error: ['read', 'draw', 'keep in sight'], // its note is an alert on the card
           blocked: ['say note: blocked'],
         }[kind],
       );

@@ -451,8 +451,12 @@ describe('Presses', () => {
     key('ArrowDown');
     expect(presses.undisturbed).toBe(false);
     // The page was taken somewhere for them: where they had scrolled to says nothing any more.
+    const { acts } = presses;
     presses.moved();
     expect(presses.undisturbed).toBe(true);
+    expect(presses.acts).toBe(acts); // that was not their doing
+    win.fire('wheel');
+    expect(presses.acts).toBe(acts + 1);
   });
 
   it('says whether the last press was a pointer\'s: then the focus shows nowhere', () => {

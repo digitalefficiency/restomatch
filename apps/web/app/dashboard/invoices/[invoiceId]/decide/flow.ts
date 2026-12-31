@@ -159,13 +159,13 @@ export class Flow {
     },
 
     onDecided: ({ gapId, procedure, message }) => {
-      const { place, screen } = this.deps;
+      const { place } = this.deps;
       made.set(gapId, 'decided');
       this.say(message);
       if (!place.hasCard(gapId)) return; // the person went on to another invoice; the message came with them
       if (this.attends !== null && this.attends !== gapId) {
         if (procedure !== 'escalate') this.decided.unshift(gapId);
-        return void screen.refresh();
+        return void this.reread();
       }
       this.about = gapId;
       // A gap passed on stays open, with another role: its card has no button to the next one.
@@ -175,7 +175,7 @@ export class Flow {
     },
 
     onFailed: ({ gapId, outcome, message }) => {
-      const { place, screen } = this.deps;
+      const { place } = this.deps;
       const { kind } = outcome;
       const here = place.hasCard(gapId);
       // The note of these two is an alert: said by itself, unless it is on no page or behind a dialog.
@@ -189,7 +189,7 @@ export class Flow {
       if (!place.focusIsFree()) {
         // Somebody who went on by themselves (they type the reason of another gap) keeps their place: the words are on
         // the card, and were spoken.
-        if (read) void screen.refresh();
+        if (read) void this.reread();
         if (elsewhere) void this.readNext();
         return;
       }
@@ -266,6 +266,14 @@ export class Flow {
     }
   }
 
+  /** Reads the screen again for somebody who is at something else on it by now. */
+  private async reread(): Promise<void> {
+    const keep = this.deps.place.hold();
+    await this.deps.screen.refresh();
+    this.deps.place.draw();
+    keep();
+  }
+
   /**
    * Reads the screen again after the server answered, and gives the focus its place. `offered`: whether the gap's card
    * should then draw it as one to decide; when it is drawn otherwise, an older render of the page came in between and
@@ -274,6 +282,7 @@ export class Flow {
   private async settle(id: string, to: Spot, offered?: boolean): Promise<boolean> {
     const { place, screen } = this.deps;
     const turn = this.happened();
+    const keep = place.hold();
     const drawn = screen.refresh();
     const next = to === 'next' ? this.readNext() : null;
     await drawn;
@@ -283,7 +292,9 @@ export class Flow {
       this.arrive(turn, 'card', id);
       await Promise.race([next, pause(NEXT_GAP_WAIT_MS)]);
     }
-    return this.arrive(turn, to, id);
+    const went = this.arrive(turn, to, id);
+    keep();
+    return went;
   }
 
   /** The focus goes on to `to` when nothing happened since `turn` and it is nobody's; the page goes with it only for a

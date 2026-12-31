@@ -99,6 +99,8 @@ export class Presses {
   private keyed = false;
   private pointer = true;
   private still = true;
+  /** How often the person did something: a tap, a key, a scroll. The same number twice: nothing between. */
+  acts = 0;
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
@@ -169,6 +171,7 @@ export class Presses {
   bind(target: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void {
     const touched = () => {
       this.still = false;
+      this.acts += 1;
     };
     const onKeyDown = (e: KeyboardEvent) => {
       const now = this.now();
