@@ -330,7 +330,9 @@ describe('the same row, the same request as on the approvals desk (acceptance 1)
     expect(h.sent).toEqual([
       { path: 'approvals.approve', input: { discrepancyId: gap.id, expectedStatus: 'open', seenClaimAgorot: 11_800 } },
     ]);
-    // …and the card says why the two differ, to a screen reader too.
+    // The line under the buttons names it too, and the card says why the two differ, to a screen reader as well.
+    expect(lines(html)[0]).toContain('118.00');
+    expect(lines(html)[0]).not.toContain('150.00');
     expect(described(html)).toContain('data-testid="desk-claim-note"');
   });
 });
@@ -424,8 +426,10 @@ describe('who decides what', () => {
           expect(has(place(slot, row({ ...figures, actualValue })), 'claim-notes'), `${type} ${slot} ${actualValue}`).toBe(false);
         }
       }
-      // Only beside a claim: not under the reasons, nor for a role that may not decide.
-      expect(has(place('card', row({ ...figures, actualValue: '95.5000', canAct: false })), 'claim-notes')).toBe(false);
+      // Only beside a claim: not on a gap to review alone, nor for a role that may not decide.
+      for (const over of [{ severity: 'info' as const, claimable: false, claimAgorot: 0 }, { canAct: false }]) {
+        expect(has(place('card', row({ ...figures, actualValue: '95.5000', ...over })), 'claim-notes'), type).toBe(false);
+      }
     }
     // A price below the agreed one is a kind of its own; its evidence shows both figures.
     expect(has(place('card', row({ actualValue: '500.0000' })), 'claim-notes')).toBe(false);
@@ -448,9 +452,10 @@ describe('who decides what', () => {
     for (const passedOn of [null, { ...passed.passedOn!, byRole: null }]) {
       expect(has(place('card', { ...passed, passedOn }), 'gap-passed-on-note')).toBe(false);
     }
-    // Whoever passed it on reads INV-01's sentence.
+    // Whoever passed it on reads INV-01's sentence, and once it is theirs again no note to somebody else.
     h.role = 'manager';
     expect(has(place('card', { ...passed, canAct: false }), 'gap-passed-on-note')).toBe(false);
+    expect(has(place('card', { ...routedTo('manager'), passedOn: passed.passedOn, message: passed.message }), 'gap-passed-on-note')).toBe(false);
   });
 
   it('a page of the invoice that waits keeps INV-01\'s link in every place, and nothing of the decision', () => {
@@ -543,7 +548,12 @@ describe('one state in every place of the gap', () => {
     const html = await refuse(gap, conflict(`approvals.amountChanged:${JSON.stringify(facts)}`));
     expect(has(html, 'decide-pair')).toBe(true);
     expect(html).toMatch(/data-testid="decide-approve"[^>]*>.*?40\.00/);
-    expect(html).toContain('הסכום לבקשת הזיכוי השתנה');
+    // Said once where the gap is read: on its card, and in the document's foot, which covers the card.
+    for (const [slot, said] of [['card', true], ['dialog', true], ['dock', false]] as const) {
+      const drawn = place(slot, gap);
+      expect(drawn.includes('הסכום לבקשת הזיכוי השתנה'), slot).toBe(said);
+      expect(drawn, slot).toMatch(/data-testid="decide-approve"[^>]*>.*?40\.00/);
+    }
   });
 
   it('refused, a page of the invoice waits: its link is the one filled button, and nothing can be decided', async () => {
@@ -578,7 +588,20 @@ describe('one state in every place of the gap', () => {
     const facts = { discrepancyId: gap.id, status: 'rejected', role: 'manager', at: '2026-10-25T10:00:00.000Z', self: false };
     const html = await refuse(gap, conflict(`approvals.decided:${JSON.stringify(facts)}`));
     expect(html).toContain('כבר הוחלט');
-    for (const id of CONTROLS) expect(has(html, id), id).toBe(false);
+    // Nor the desk's "הסתירו": here there is no list to hide it from.
+    for (const id of [...CONTROLS, 'row-hide']) expect(has(html, id), id).toBe(false);
+  });
+
+  it('decided here, its undo over, and still open in what the screen last read: INV-01\'s way to the desk, and no empty result', async () => {
+    const gap = own(row());
+    place('card', gap);
+    press('decide-approve');
+    await settle();
+    store.dispatch({ type: 'undo/expire', sentAt: store.getState().undo!.sentAt });
+    for (const slot of ['dock', 'dialog'] as const) expect(place(slot, gap), slot).toBe(place(slot, gap, { features: [] }));
+    // The card waits for the read it has asked for; only then does it do the same (e2e).
+    const card = place('card', gap);
+    for (const id of [...CONTROLS, 'gap-result', 'cockpit-decide']) expect(has(card, id), id).toBe(false);
   });
 });
 
