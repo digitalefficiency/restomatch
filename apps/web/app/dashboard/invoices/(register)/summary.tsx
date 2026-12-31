@@ -70,7 +70,7 @@ function Figure({ text, locale }: { text: string; locale: Locale }) {
     <p className="num text-sub text-fg-secondary">
       {amount ? (
         <>
-          {text.slice(0, equals)}{' '}
+          {`${text.slice(0, equals)} `}
           <bdi className="whitespace-nowrap text-metric-sm leading-none text-fg">
             {splitMoney(amount, 2).map((part, i) =>
               part.kind === 'text' ? (
@@ -191,7 +191,7 @@ function SummaryBody({ row, ctx, read, focusTitle }: Pick<SummaryProps, 'row' | 
           ) : null}
         </dl>
       ) : null}
-      <div className="mt-3 grid gap-1 empty:hidden">
+      <div className="mt-3 grid grid-cols-1 gap-1 empty:hidden">
         {story.line ? <p className="text-body-sm font-medium text-fg">{story.line}</p> : null}
         {story.about ? (
           <p className="text-sub text-fg-secondary">
@@ -290,8 +290,9 @@ export function SummarySheet({ summary, onClose }: { summary: SummaryProps | nul
       open={summary != null}
       onClose={onClose}
       detent="auto"
-      // The tapped row stays in sight above it. (Large text enlarges what it measures too.)
-      className="!max-h-[min(calc(72dvh/var(--text-zoom,1)),calc(100dvh/var(--text-zoom,1)-233px))]"
+      // The tapped row stays in sight above it. (Large text enlarges what it measures too.) And it keeps the height of its
+      // text when the handle is tapped: if it grew, the same tap would press what comes to stand under the finger.
+      className="!h-auto !max-h-[min(calc(72dvh/var(--text-zoom,1)),calc(100dvh/var(--text-zoom,1)-233px))]"
       title={
         summary ? (
           <span ref={title} className="break-words">
