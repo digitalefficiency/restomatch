@@ -367,7 +367,7 @@ What the packages' own jobs showed, each against the 61 of `main`:
 - #414: nothing new.
 
 The other way round as well: of the 627 tests that pass on `main`, none is missing from these five jobs without a reason.
-Three have a new name because an item changed them, and the rest are the ones above.
+Two have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410), and the rest are the ones above.
 
 The list of 61 is from 28.12.2026, near the end of a month. On the first days of January the current month is almost
 empty, so tests that expect numbers of this month can fail on `main` too. If your job shows new names of that kind, look
