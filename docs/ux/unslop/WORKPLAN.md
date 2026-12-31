@@ -277,6 +277,12 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
     `apps/worker/src/jobs/endOfDayReport.ts:137` and `matchInvoice.ts:581` (your seams).
   - One person: `packages/api/src/agent/tools/owner.ts` 196 and 198, `packages/api/src/agent/copy/he.ts` 16,
     `recovery/he.ts` 309 and `receiving/he.ts` 15.
+  - Left from UNSLOP-01, which pushes no more: `marketing/he.ts:150` "דוחות מתקדמים ודירוג ספקים" and `marketing/en.ts:148`
+    "Advanced reports and supplier scorecards" (the report's words after its correction of 31.12: the paid part is the
+    scorecard, not the page). In `landing/he.ts` the receiver is no longer one man: line 169 "בקבלת הסחורה מצלמים אותה
+    בטלפון. זהו."; the first sentence of line 200 "בקבלת הסחורה בודקים מה הגיע ומצלמים את החשבונית."; line 228 "מי
+    שמקבלים אצלנו סחורה לא קוראים עברית. זה יעבוד?". The WhatsApp line of the same price list (`marketing/he.ts:149`,
+    `en.ts:147`) waits for the owner: the lead writes to you if it changes, and without that it stays.
 - **What is left of items 15 and 17**, also single lines: the amber percentage in `leaks/report/page.tsx:470`, the tile
   around the icon in `(marketing)/_components/LeadForm.tsx:100`, and in your own files `inventory/control-room.tsx` 63
   and 321, `inventory/count/count-screen.tsx:907`, `inventory/inventory-home.tsx:67` and the side line in
