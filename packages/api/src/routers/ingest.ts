@@ -33,7 +33,7 @@ import { featureEnabled } from '../lib/features';
 import { enqueueIngestJobs, INGEST_FEATURE, messageStatus, registerIngestedDocument } from '../ingest/pipeline';
 import { PAGE_FLAGS, PAGE_ONE_FLAGS } from '../documents/settle';
 import { openFlagSql, openPageQuestionSql, pageOfIncludesSql } from '../documents/questions';
-import { carrierCoverage, groupOfInvoices, openSiblingPages, resolvePageFlag } from '../documents/resolve';
+import { carrierCoverage, groupOfInvoices, lockTogether, openSiblingPages, resolvePageFlag } from '../documents/resolve';
 import { assertSupplierOwned } from '../tenant';
 import { captureSourceRef } from '../orders/captureOrder';
 import { can, financeProcedure, managerProcedure, router } from '../trpc';
@@ -567,6 +567,9 @@ export const ingestRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const rid = ctx.session.restaurantId;
+      // Round 19 (C): the restaurant's page-answer lock BEFORE this document's row lock — an
+      // answer also locks other pages' document rows, so the reverse order deadlocked.
+      await lockTogether(ctx.db, rid);
       const doc = await ownDocument(ctx.db, rid, input.documentId);
       // Round 8 (M9): answering a page question is not intake — it works with the
       // channel switched off (a rollback must never strand a hold).

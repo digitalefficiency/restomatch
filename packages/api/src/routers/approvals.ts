@@ -29,6 +29,7 @@ import { computeInvoicesLeak, notZeroShortTwin } from '@restomatch/charts';
 import { authedProcedure, financeProcedure, memberProcedure, router } from '../trpc';
 import { appError } from '../errors';
 import { openPageQuestionSql } from '../documents/questions';
+import { withJitOff } from '../payRun/jit';
 import { canActOn, expandVisibleRoles } from '../lib/roles';
 import { seesNoMoney } from '../lib/staffMoney';
 import { claimableLines, isNeverClaimable, type VatBasis } from '../lib/claims';
@@ -153,12 +154,33 @@ export type ApprovalQueueItem = z.infer<typeof ApprovalQueueItemSchema>;
  * the inbox).
  */
 async function refuseWhilePageQuestion(db: Database, rid: string, discrepancyId: string): Promise<void> {
-  const rows = (await db.execute(sql`
+  // round 20 (E): JIT off for this read (a savepoint) — its plan prices past jit_above_cost and
+  // decide() runs it per row (decideMany: up to 100), paying seconds of compile each time.
+  const rows = (await withJitOff(db, (tx) =>
+    tx.execute(sql`
     SELECT 1 FROM discrepancies d
       JOIN match_runs r ON r.id = d.match_run_id AND r.restaurant_id = d.restaurant_id
      WHERE d.id = ${discrepancyId} AND d.restaurant_id = ${rid}
-       AND ${openPageQuestionSql(rid, sql`r.invoice_id`)}
-     LIMIT 1`)) as unknown as unknown[];
+       AND ${openPageQuestionSql(rid, sql`r.invoice_id`, { single: true })}
+     LIMIT 1`),
+  )) as unknown as unknown[];
+  if (rows.length > 0) throw appError('CONFLICT', 'invoice.pageQuestionOpen', 'עמוד של החשבונית מחכה להחלטה בתיבת הקליטה');
+}
+
+/**
+ * Round 20: the same refusal for a whole batch (decideMany) — ONE statement for every row,
+ * instead of one per decision (decide() then skips its own check: `pageChecked`).
+ */
+async function refuseWhilePageQuestionMany(db: Database, rid: string, discrepancyIds: string[]): Promise<void> {
+  if (discrepancyIds.length === 0) return;
+  const rows = (await withJitOff(db, (tx) =>
+    tx.execute(sql`
+    SELECT 1 FROM discrepancies d
+      JOIN match_runs r ON r.id = d.match_run_id AND r.restaurant_id = d.restaurant_id
+     WHERE d.id IN (${sql.join(discrepancyIds.map((id) => sql`${id}::uuid`), sql`, `)}) AND d.restaurant_id = ${rid}
+       AND ${openPageQuestionSql(rid, sql`r.invoice_id`, { single: discrepancyIds.length <= 100 })}
+     LIMIT 1`),
+  )) as unknown as unknown[];
   if (rows.length > 0) throw appError('CONFLICT', 'invoice.pageQuestionOpen', 'עמוד של החשבונית מחכה להחלטה בתיבת הקליטה');
 }
 
@@ -319,7 +341,7 @@ export const approvalsRouter = router({
           poId: purchaseOrders.id,
           poRef: purchaseOrders.sourceRef,
           // G-09 (round 7): a page of this invoice (or a page that belongs to it) waits for a decision in the inbox.
-          pageQuestion: sql<boolean>`${openPageQuestionSql(rid, sql`${matchRuns.invoiceId}`)}`,
+          pageQuestion: sql<boolean>`${openPageQuestionSql(rid, sql`${matchRuns.invoiceId}`, { single: true })}`, // one page of rows: a probe each
           poDate: sql<Date | null>`COALESCE(${purchaseOrders.sentAt}, ${purchaseOrders.createdAt})`.mapWith(
             (v: unknown) => (v == null ? null : new Date(String(v))),
           ),
@@ -351,12 +373,15 @@ export const approvalsRouter = router({
             ...filterWhere(input),
           ),
         );
-      const rows = cursorDate
-        ? await base.orderBy(desc(discrepancies.createdAt)).limit(limit)
-        : await base
-            .orderBy(PRIORITY_KEY)
-            .limit(limit)
-            .offset(input?.afterId ? 0 : (input?.offset ?? 0));
+      // round 20 (E): JIT off for the queue read itself (a savepoint in the request's transaction).
+      const rows = await withJitOff(ctx.db, async () =>
+        cursorDate
+          ? base.orderBy(desc(discrepancies.createdAt)).limit(limit)
+          : base
+              .orderBy(PRIORITY_KEY)
+              .limit(limit)
+              .offset(input?.afterId ? 0 : (input?.offset ?? 0)),
+      );
       // A PO line from another tenant can never be joined in (its PO join is
       // tenant-scoped); drop its orphan facts rather than show them.
       // The claimable ₪ per row (lib/claims rule, per-invoice cap): the group
@@ -529,6 +554,8 @@ export const approvalsRouter = router({
           });
         }
         const reason = input.decision === 'rejected' ? (input.reason ?? input.reasonCode ?? null) : null;
+        // round 20: the page-question refusal once for the whole batch (fail closed, as per row)
+        await refuseWhilePageQuestionMany(tx, ctx.session.restaurantId, ids);
         const decided: Array<{ discrepancyId: string; amountAgorot: number }> = [];
         for (const item of input.items) {
           const row = rows.get(item.discrepancyId)!;
@@ -539,6 +566,7 @@ export const approvalsRouter = router({
             expectedStatus: item.expectedStatus,
             channel: 'bulk',
             clientMutationId: input.clientMutationId,
+            pageChecked: true,
           });
           decided.push({
             discrepancyId: row.id,
@@ -809,6 +837,8 @@ async function decide(
     seenClaimAgorot?: number;
     channel: 'desk' | 'quick' | 'bulk';
     clientMutationId?: string;
+    /** Round 20: the caller already refused page questions for this row (a batch's one check). */
+    pageChecked?: boolean;
   },
 ): Promise<{ updated: typeof discrepancies.$inferSelect; auditId: string; committedAgorot: number }> {
   const rid = ctx.session.restaurantId;
@@ -816,7 +846,7 @@ async function decide(
   if (opts.expectedStatus && row.status !== opts.expectedStatus) throw await decidedConflict(tctx, row.id);
   // G-09: never decide (approve / reject — desk, quick or bulk) a finding on an invoice
   // whose page still waits for a person in the inbox; escalating it is fine.
-  if (opts.decision !== 'escalated') await refuseWhilePageQuestion(tx, rid, row.id);
+  if (opts.decision !== 'escalated' && !opts.pageChecked) await refuseWhilePageQuestion(tx, rid, row.id);
   // G-09 (round 14 nit): the DB clock — the same clock that stamps a "checked together"
   // answer (clock_timestamp), so "decided after the answer" never depends on two clocks.
   const now = sql`clock_timestamp()`;
@@ -1284,14 +1314,15 @@ export async function computeQueueSummary(
   const claimableIls = mine.ils?.excl ?? 0;
   // G-09 (round 7): the viewer's open rows held by an open page question (decide in the inbox first).
   const visible = expandVisibleRoles(role);
-  const [held] = (await db.execute(sql`
+  // round 20 (E): JIT off for this count (a savepoint), as the pay-run reads.
+  const [held] = (await withJitOff(db, (tx) => tx.execute(sql`
     select count(*)::int as n
       from ${discrepancies} d
       join ${matchRuns} mr on mr.id = d.match_run_id and mr.restaurant_id = d.restaurant_id
      where d.restaurant_id = ${rid}
        and d.resolution_status in (${sql.join(OPEN_STATUSES.map((st) => sql`${st}`), sql`, `)})
        and d.requires_role in (${sql.join(visible.map((r) => sql`${r}`), sql`, `)})
-       and ${openPageQuestionSql(rid, sql`mr.invoice_id`)}`)) as unknown as Array<{ n: number }>;
+       and ${openPageQuestionSql(rid, sql`mr.invoice_id`)}`))) as unknown as Array<{ n: number }>;
   // Others lane: the routings I do not decide (incl. unrouted), before-VAT ₪
   // like the tile. A lane is exactly one stored routing, so mine ∪ others = all.
   const lanes = (all?.byRole ?? []).filter((l) => l.role === 'unrouted' || !canActOn(role, l.role));
