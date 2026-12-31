@@ -168,6 +168,16 @@ test('import: a price that a comma without quotes cut is held, shown as the file
   await expect(page.getByRole('button', { name: /ייבוא 0 שורות/ })).toBeDisabled();
 });
 
+test('import: a cut line does not switch the button off while the name column is missing', async ({ page }) => {
+  await setLocale(page, 'he');
+  await page.goto(`/dashboard/catalog/import?supplierId=${supplierId}`);
+  const rows = ['מק"ט,דגם,יחידה,מחיר', '1000,עגבניות,ק"ג,8.50', '1001,אנטריקוט,ק"ג,3,261.50'];
+  await page.locator('input[type=file]').setInputFiles({ name: 'מחירון.csv', mimeType: 'text/csv', buffer: Buffer.from(rows.join('\n'), 'utf8') });
+  await page.getByRole('button', { name: 'ניתוח הקובץ' }).click();
+  await page.getByRole('button', { name: /ייבוא 0 שורות/ }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'חובה להתאים עמודת' })).toBeVisible();
+});
+
 test('a 0.6–0.9 match is never linked: "בדיקה" step, accept learns the alias (catalog-01)', async ({ page }) => {
   // On the demo seed "עגבניות שרי טרי" scores 0.80 (fuzzy) against "עגבניות שרי" — main linked it silently.
   const RAW = 'עגבניות שרי טרי';

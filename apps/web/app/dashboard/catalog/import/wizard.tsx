@@ -279,6 +279,9 @@ export function ImportWizard({
     }
   }
 
+  /** Every line is held: the list above the button says why; the server's "no product names" would mislead. */
+  const allHeld = (c: Check | null) => c?.committable === 0 && c.heldCount > 0;
+
   async function handleCommit() {
     setCommitError(null);
     if (!mapping.name) return setCommitError(t('import.mapNameRequired'));
@@ -293,6 +296,7 @@ export function ImportWizard({
       current = fresh;
       confirmed = false;
     }
+    if (allHeld(current)) return;
     if ((current?.flaggedCount ?? 0) > 0 && !confirmed)
       return setCommitError(t('import.check.confirmFlaggedRequired'));
     once(commit);
@@ -616,8 +620,8 @@ export function ImportWizard({
           <div className="mt-4 flex items-center gap-2">
             <Button
               variant="primary"
-              // Every line is held: the list above says why, and the server's "no product names" would mislead.
-              disabled={check?.committable === 0 && check.heldCount > 0}
+              // Without a name column, or with a stale check, a press says what is missing.
+              disabled={!!mapping.name && !checkStale && allHeld(check)}
               loading={commitImport.isPending}
               onClick={() => void handleCommit()}
             >
