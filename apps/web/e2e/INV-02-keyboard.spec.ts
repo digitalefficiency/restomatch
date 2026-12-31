@@ -682,7 +682,8 @@ test('a phone: a finger on the sheet does not move the list behind it, and one p
   const from = async () => ({ row: Math.round(await top(page, 3)), sheet: Math.round((await sheet(page).boundingBox())!.y) });
   await at(page, 3).tap();
   await shows(page, 3);
-  await page.waitForTimeout(400); // the sheet's own way up
+  await expect(sheet(page).locator('[aria-busy="true"]'), 'its details have been read: the sheet has its height').toHaveCount(0);
+  await page.waitForTimeout(400); // and its own way up is over
   const before = await from();
   expect(before.row, 'the tapped row stands above the sheet').toBeLessThan(before.sheet);
   await swipe(page, before.sheet + 330, -260);
@@ -691,6 +692,8 @@ test('a phone: a finger on the sheet does not move the list behind it, and one p
   await page.waitForTimeout(600); // a fling would still run
   expect(await from()).toEqual(before);
 
+  await expect(sheet(page).getByRole('button'), 'the handle is no button to a screen reader').toHaveText(['']);
+  await expect(sheet(page).getByRole('button')).toHaveAccessibleName('סגירה');
   const handle = { x: 195, y: before.sheet + 14 };
   await page.touchscreen.tap(handle.x, handle.y);
   await swipe(page, handle.y, -200);
@@ -861,13 +864,17 @@ test('the months step from the keyboard: the focus stays on its arrow, another m
   await done(page);
 });
 
-test('presses while a month is on its way: two on the arrow go two months back, and a search typed then does not call the month off', async ({ browser }) => {
-  // With a summary open: the first letter closes it.
+test('presses while a month is on its way: two on the arrow go two months back, and neither ↓ in the rows nor a search calls the month off', async ({ browser }) => {
+  // With a summary open: ↓ carries it along, and the first letter closes it.
   const page = await open(browser, address('many', `&sel=${fx.many[0]}`));
   await onRead(page, slowly);
   const prev = page.getByRole('link', { name: 'החודש הקודם' });
   await prev.click();
   await prev.click();
+  await at(page, 0).focus();
+  await page.keyboard.press('ArrowDown');
+  await shows(page, 1);
+  await page.waitForTimeout(400); // the address would follow by now
   await search(page).pressSequentially('late');
   await expect(page.locator(`tr[data-row-id="${fx.late}"]`)).toBeVisible();
   await expect(page).toHaveURL(address('late'));
@@ -953,15 +960,15 @@ test('Back from the approvals desk shows what was decided there: the row, the ca
   });
   await page.goBack();
   await expect.poll(() => reads).toBe(1);
-  // A change of the address drops the read that is on its way.
-  await page.getByRole('button', { name: 'צפיפות', exact: true }).click();
-  await page.getByRole('radio', { name: 'צפופה' }).click();
+  // The press closes the summary, and its change of the address drops the read that is on its way.
+  await card(page, 'all').click();
   await expect(row.locator('[data-col="who"]')).toContainText('הפער: נוסף לבקשת הזיכוי');
   expect(reads, 'and it is made once more').toBe(2);
   await expect(card(page, 'r-owner')).toHaveCount(0);
   await expect(card(page, 'ok')).toHaveAttribute('data-count', '1');
   await expect(sentence).toHaveText('אין פערים פתוחים החודש.');
-  await expect(pane(page), 'the summary it was left with').toContainText('נוסף לבקשת הזיכוי');
+  await row.click();
+  await expect(pane(page)).toContainText('נוסף לבקשת הזיכוי');
   await done(page);
 });
 
