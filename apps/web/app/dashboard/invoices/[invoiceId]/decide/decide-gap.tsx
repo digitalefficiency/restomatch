@@ -212,16 +212,16 @@ function Result({ d }: { d: GapDecision }) {
 }
 
 /** The two lines under the pair (SPEC §4.5): what the claim adds to the request, and what paying as billed does. Only
- *  where the pair is these two (a copy's and a review's buttons say what they do). A claim that is in the request
- *  already, or of ₪0, adds nothing; paying as billed then still gives it up. */
+ *  where the pair is these two (a copy's and a review's buttons say what they do). A claim of ₪0 adds nothing. For a row
+ *  whose claim the supplier has answered already neither line is true: the claim adds nothing, and stands either way. */
 function WhatEachDoes({ d }: { d: GapDecision }) {
   const t = useT(invoices);
   const locale = useLocale();
-  if (d.barKind !== 'claimPay') return null;
   const { claimed, claimAgorot, claimBasis } = d.row;
+  if (d.barKind !== 'claimPay' || claimed) return null;
   return (
     <ul data-testid="gap-effects" className="space-y-1 text-sub text-muted">
-      {!claimed && claimAgorot > 0 ? <li>{t('decide.effect.credit', { amount: amountText(claimAgorot, claimBasis, locale) })}</li> : null}
+      {claimAgorot > 0 ? <li>{t('decide.effect.credit', { amount: amountText(claimAgorot, claimBasis, locale) })}</li> : null}
       <li>{t('decide.effect.asBilled')}</li>
     </ul>
   );

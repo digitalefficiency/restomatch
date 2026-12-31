@@ -20,7 +20,8 @@ const byId = (name: string, id: string) => `[${name}="${CSS.escape(id)}"]`;
 const CONTROL: Record<Control, (root: ParentNode) => HTMLElement | null> = {
   // The words already typed first: "שלמו כפי שחויב" pressed again goes back to them.
   question: (r) => focusTargetIn(r, 'otherField') ?? focusTargetIn(r, 'firstReason'),
-  pay: (r) => focusTargetIn(r, 'pay'),
+  // The other one of the pair; "סמנו כנבדק" stands alone.
+  pay: (r) => focusTargetIn(r, 'pay') ?? focusTargetIn(r, 'primary'),
   primary: (r) => focusTargetIn(r, 'primary'),
   escalate: (r) => one('[data-testid="decide-escalate"]', r),
   next: (r) => one('[data-testid="next-gap"]', r),
@@ -196,9 +197,11 @@ export const place = {
     const el = document.activeElement;
     if (!el || el === document.body || openDialog()) return;
     const r = el.getBoundingClientRect();
-    const over = document.elementFromPoint(r.left + r.width / 2, r.bottom - 2)?.closest('[data-slot="message"], [data-testid="gap-dock"]');
-    if (!over || over.contains(el)) return;
-    (paneOf(el) ?? window).scrollBy({ top: r.bottom - over.getBoundingClientRect().top + 12, behavior: 'instant' });
+    // At every height: a pane shows a strip below the message, so the foot of a covered button may be free.
+    const over = pointsOf(el, 'whole')
+      .map((y) => document.elementFromPoint(r.left + r.width / 2, r.top + y)?.closest('[data-slot="message"], [data-testid="gap-dock"]'))
+      .find((e) => e && !e.contains(el));
+    if (over) (paneOf(el) ?? window).scrollBy({ top: r.bottom - over.getBoundingClientRect().top + 12, behavior: 'instant' });
   },
 
   /** A refusal's words stand in the gap's card, wherever the press was: brings them into sight. */

@@ -334,6 +334,19 @@ describe('the server refused', () => {
     expect(s.did).toEqual(['draw', 'focus primary of the gap', 'show note']);
   });
 
+  // On the claim, the next Enter would ask a credit for what was to be paid, or decide what was to be passed on.
+  it.each([
+    ['reject', 'pay'],
+    ['escalate', 'escalate'],
+  ] as const)('a refused %s gives the focus back to its own button, never to the claim', async (procedure, button) => {
+    for (const kind of ['error', 'forbidden', 'escalatedToYou'] as const) {
+      const s = setup();
+      s.on.onFailed(failedEvent(kind, { procedure }));
+      await s.land();
+      expect(s.did.filter((d) => d.startsWith('focus')), kind).toEqual([`focus ${button} of the gap`]);
+    }
+  });
+
   it('a page of the invoice waits: the note\'s link is the way on', () => {
     const s = setup();
     s.on.onFailed(failedEvent('blocked'));
@@ -421,7 +434,7 @@ describe('"בטלו"', () => {
     const byKey = setup();
     byKey.page.cards.clear();
     byKey.on.onUndone(undoneEvent());
-    expect(byKey.did).toEqual(['say ההחלטה בוטלה.', 'draw', 'focus card of null']);
+    expect(byKey.did).toEqual(['say ההחלטה בוטלה.', 'draw', 'focus top of null']);
     const byPointer = setup();
     byPointer.page.cards.clear();
     byPointer.page.byPointer = true;
@@ -429,7 +442,7 @@ describe('"בטלו"', () => {
     expect(byPointer.did).toEqual(['say ההחלטה בוטלה.', 'draw']);
     byPointer.page.lost = true;
     byPointer.on.onUndone(undoneEvent());
-    expect(byPointer.did.at(-1)).toBe('focus card of null, no scroll');
+    expect(byPointer.did.at(-1)).toBe('focus top of null, no scroll');
   });
 
   it('the browser goes Back to a copy of the page from before: a gap this tab decided or took back since is read again', async () => {
@@ -489,7 +502,7 @@ describe('"בטלו"', () => {
     s.flow.undoFailed(7_000, 'כבר אי אפשר לבטל.', GAP);
     expect(s.did).toEqual(['say כבר אי אפשר לבטל.', 'read']);
     await s.land();
-    expect(s.since(2)).toEqual(['draw', 'focus card of the gap']);
+    expect(s.since(2)).toEqual(['draw', 'focus top of the gap']);
     // The next invoice draws the same message; so does the whole-screen dialog.
     const next = setup();
     next.flow.undoFailed(7_000, 'כבר אי אפשר לבטל.', GAP);

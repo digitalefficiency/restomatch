@@ -20,6 +20,10 @@ type TabPress = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'altKey' | 'ctrlKey' | 
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** The button a decision came from. A refusal gives the focus back to it: on the claim, whatever was refused, the next
+ *  Enter would make the opposite decision about the same money. */
+const CAME_FROM = { approve: 'primary', reject: 'pay', escalate: 'escalate' } as const satisfies Record<string, Spot>;
+
 /** What this tab last made of a gap. The browser may go Back to a copy of its page from before that. */
 const made = new Map<string, 'open' | 'decided'>();
 /** The failed undos that were said (by `sentAt`): their message is drawn anew on every screen, and in the dialog. */
@@ -174,7 +178,7 @@ export class Flow {
       void this.settle(gapId, 'next', false);
     },
 
-    onFailed: ({ gapId, outcome, message }) => {
+    onFailed: ({ gapId, procedure, outcome, message }) => {
       const { place } = this.deps;
       const { kind } = outcome;
       const here = place.hasCard(gapId);
@@ -194,14 +198,15 @@ export class Flow {
         return;
       }
       this.attends = gapId;
+      const button = CAME_FROM[procedure];
       if (read) {
-        const landed = elsewhere ? this.settle(gapId, 'next', false) : this.settle(gapId, 'primary');
+        const landed = elsewhere ? this.settle(gapId, 'next', false) : this.settle(gapId, button);
         void landed.then((there) => there && place.showNote(gapId));
         place.draw();
       } else {
         this.happened();
         place.draw();
-        place.land('primary', gapId);
+        place.land(button, gapId);
       }
       place.showNote(gapId);
     },
@@ -312,7 +317,7 @@ export class Flow {
    *  Under a pointer the page stays where it is. */
   private back(turn: number, id: string | null): void {
     const { presses } = this.deps;
-    this.arrive(turn, 'card', id, presses.undisturbed && !presses.byPointer);
+    this.arrive(turn, 'top', id, presses.undisturbed && !presses.byPointer);
   }
 
   /** Reads the queue for the next gap. A moment after the screen's own read: calls made together travel as one

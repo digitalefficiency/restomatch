@@ -483,6 +483,7 @@ test('1 · the same gap sends the same request from the desk and from this scree
     (reason: string): Press =>
     async (page, root) => {
       await payIn(root).click();
+      await unhurried(page);
       await reasonIn(page, reason).click();
     };
   const passOn: Press = async (page, root) => {
@@ -549,7 +550,7 @@ test('2 · the ₪ of a claim is the queue row’s, not the gap’s; the desk’
   const note = card.getByTestId('desk-claim-note');
   await expect(note).toContainText('118.00');
   await expect(note).toContainText('150.00');
-  await expect(claim).toHaveAttribute('aria-describedby', (await note.getAttribute('id'))!);
+  await expect(claim).toHaveAccessibleDescription(/118\.00.*150\.00/);
   // The line under the buttons says the claim's amount too.
   expect(await wordsOf(card.getByTestId('gap-effects'))).toContain('118.00 ₪ לפני מע״מ');
   expect(await expectShekelLeftOfDigits(page)).toEqual([]);
@@ -612,6 +613,8 @@ test('4 · the manager passes a gap on: the sheet, the note, then the sentence a
     await expect(sheet).toHaveCount(0);
     await expectFocus(page, 'decide-escalate');
     await card.getByTestId('decide-escalate').click();
+    await sheet.locator('textarea').fill('הספק טוען שהמשקל נמדד אחרי הניקוי');
+    await unhurried(page);
     await answered(page, () => page.getByTestId('escalate-send').click());
     await expect(card.getByTestId('gap-readonly')).toHaveText(notYours('owner'));
     await expect(card.getByRole('button')).toHaveCount(0);
@@ -620,6 +623,20 @@ test('4 · the manager passes a gap on: the sheet, the note, then the sentence a
     await answered(page, () => undo(page).click());
     await expect(card.getByTestId('decide-pair')).toBeVisible();
     await expectStored('ofManager', 'open manager');
+    // Passed on again and left so: the owner decides it here, and reads what the manager wrote.
+    await unhurried(page);
+    await card.getByTestId('decide-escalate').click();
+    await sheet.locator('textarea').fill('הספק טוען שהמשקל נמדד אחרי הניקוי');
+    await unhurried(page);
+    await answered(page, () => page.getByTestId('escalate-send').click());
+    await expectStored('ofManager', 'escalated owner');
+  });
+  await as(browser, 'owner', {}, async (page) => {
+    await open(page, 'ROLES');
+    await expect(at(page, 'card', 'ofManager').getByTestId('gap-passed-on-note')).toContainText('הספק טוען שהמשקל נמדד אחרי הניקוי');
+    await expect(at(page, 'card', 'ofManager').getByTestId('decide-pair')).toBeVisible();
+    // Theirs now: not somebody else's gap they may decide too.
+    await expect(at(page, 'card', 'ofManager').getByTestId('gap-may-decide-too')).toHaveCount(0);
   });
 });
 
@@ -713,6 +730,12 @@ test('6 · already claimed: no ₪; only to review: one button; a ₪0 twin, a g
 test('7 · a claim: the result, who and when, the next gap, the state word, the payment; the desk has it too; "בטלו" brings all back', async ({ page, context }) => {
   const errors = collectPageErrors(page);
   await queueAhead(page);
+  // The desk in another tab: opened first, since a page the dev server compiles for seconds would outlast the message.
+  const desk = await context.newPage();
+  const onDesk = desk.locator(`[data-testid="approval-row"][data-id="${fx.gap.one}"]`);
+  await desk.goto(`/dashboard/approvals?invoice=${fx.inv.ONE}`);
+  await expect(onDesk).toHaveCount(1);
+  await page.bringToFront();
   await open(page, 'ONE', '?from=approvals');
   const state = page.getByTestId('invoice-state');
   const payment = page.getByTestId('invoice-payment-status');
@@ -741,9 +764,8 @@ test('7 · a claim: the result, who and when, the next gap, the state word, the 
   await page.keyboard.press('Shift+Tab');
   await expectFocus(page, 'next-gap');
 
-  // Another tab at the desk: the gap is no longer there.
-  const desk = await context.newPage();
-  await desk.goto(`/dashboard/approvals?invoice=${fx.inv.ONE}`);
+  // At the desk the gap is no longer there.
+  await desk.reload();
   await expect(desk.getByTestId('approvals-summary-line')).toHaveText(apHe.desk.head.empty);
 
   await answered(page, () => undo(page).click());
@@ -755,7 +777,7 @@ test('7 · a claim: the result, who and when, the next gap, the state word, the 
   await expectStored('one', 'open owner');
   await expectFocus(page, 'decide-approve');
   await desk.reload();
-  await expect(desk.locator(`[data-testid="approval-row"][data-id="${fx.gap.one}"]`)).toHaveCount(1);
+  await expect(onDesk).toHaveCount(1);
   await desk.close();
 
   // Decided again and read again from the server: the same card.
@@ -772,6 +794,7 @@ test('7 · the owner pays the manager’s gap as billed: the reason on the card,
   await open(page, 'ROLES');
   const card = at(page, 'card', 'ofManager');
   await payIn(card).click();
+  await unhurried(page);
   await answered(page, () => reasonIn(card, apHe.reasons.price_agreed).click());
   const decided = cardOf(page, 'ofManager').getByTestId('gap-decided');
   await expect(decided).toContainText(gapHe.result.asBilled);
@@ -1019,6 +1042,28 @@ for (const c of REFUSED) {
   });
 }
 
+test('8 · "שלמו כפי שחויב" that was not saved gives the focus back to its own button: an Enter there claims nothing; "נסו שוב" sends it again', async ({ page }) => {
+  const calls = record(page);
+  await open(page, 'ONE');
+  const card = at(page, 'card', 'one');
+  await page.route('**/api/trpc/approvals.reject**', (r) => r.abort('internetdisconnected'));
+  await payIn(card).click();
+  await unhurried(page); // the reasons stand where the button did
+  await reasonIn(card, apHe.reasons.negligible).click();
+  await expect(card.getByRole('alert')).toContainText(apHe.card.error);
+  await expectFocus(page, 'decide-reject');
+  await unhurried(page);
+  await page.keyboard.press('Enter');
+  await expect(card.getByTestId('waive-reasons')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await unhurried(page);
+  await page.unroute('**/api/trpc/approvals.reject**');
+  await answered(page, () => card.getByRole('button', { name: apHe.card.retry }).click());
+  await expectStored('one', 'rejected owner');
+  const paid = { path: 'approvals.reject', input: { discrepancyId: fx.gap.one, reason: apHe.reasons.negligible, reasonCode: 'negligible' } };
+  expect(decisions(calls)).toEqual([paid, paid]);
+});
+
 /* ───────────── 9 · a phone's dock, the whole-screen dialog, the pinned amount ───────────── */
 
 test('9 · a phone: the dock above the bottom bar with two targets of 44 px; the claim from it; the message in its place; "בטלו"', async ({ browser }) => {
@@ -1150,6 +1195,27 @@ test('9 · the pinned amount: its button takes the focus with no jump, and goes 
   await page.keyboard.press('Enter');
   await expectFocus(page, 'decide-approve');
   await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBe(0);
+});
+
+test('9 · a full load with slow scripts keeps the invoice the server drew, with the decision in it', async ({ page }) => {
+  for (const viewport of [DESK, PHONE]) {
+    await page.setViewportSize(viewport);
+    await page.route('**/_next/static/**/*.js', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await route.continue();
+    });
+    await page.goto(`/dashboard/invoices/${fx.inv.ONE}`, { waitUntil: 'commit' });
+    // Drawn by the server, before any script ran: the title, and the two buttons.
+    const title = page.getByTestId('cockpit-title');
+    await title.waitFor();
+    await expect(claimIn(at(page, 'card', 'one'))).toHaveCount(1);
+    const drawn = (await title.elementHandle())!;
+    expect(await drawn.evaluate((el) => Object.keys(el).some((k) => k.startsWith('__reactFiber'))), 'not yet alive').toBe(false);
+    await page.unroute('**/_next/static/**/*.js');
+    await ready(page);
+    // React took over that very element: nothing was thrown away and drawn again.
+    expect(await drawn.evaluate((el) => el.isConnected && Object.keys(el).some((k) => k.startsWith('__reactFiber')))).toBe(true);
+  }
 });
 
 /* ───────────── 10 · the switch ───────────── */

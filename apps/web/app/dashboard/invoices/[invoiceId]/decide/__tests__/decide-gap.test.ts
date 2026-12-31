@@ -406,11 +406,11 @@ describe('who decides what', () => {
     }
   });
 
-  it('a claim that is already in the request names no sum; paying as billed would still give it up, and says so', () => {
+  it('a claim the supplier has answered already names no sum and has neither line: it adds nothing and stands either way', () => {
     const html = place('card', CLAIMED);
     expect(html).toMatch(/data-testid="decide-approve"[^>]*>(?:(?!<\/button>).)*אשרו · כבר בבקשת זיכוי/);
     expect(html).not.toContain('₪');
-    expect(lines(html)).toEqual(['תשלום כפי שחויב סוגר את הפער בלי בקשת זיכוי.']);
+    expect(lines(html)).toEqual([]);
   });
 
   it('a VAT or a total that was billed below says so beside the claim, wherever the claim stands; one above says nothing', () => {
