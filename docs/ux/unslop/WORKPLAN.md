@@ -491,9 +491,14 @@ unit of proof for the owner is "nothing new fails", with both numbers.
   # on claude/unslop-10-legal, after merging main into it
   git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices-cookies.patch | git apply --index
   ```
-- Words that item 22 retired and that stand in files of that area: `approvals/he.ts` 484 to 488 (rule names with
-  "הפרש" and "מנהל"; on the joined copy 28, 311, 315, 468, 469, 471), `invoices/he.ts:45` ("מוצלבת"),
-  and `packages/api/src/payRun/copy/he.ts:13` ("חציון").
+- **Words that item 22 retired and that stand in files of that area**, ready as a patch, nine lines with the test that pins
+  one of them: `approvals/he.ts` 484, 485, 487 and 488 ("הפרש" is "פער", "מנהל" is "ניהול"), `invoices/he.ts:45` and
+  `en.ts:44` ("מותאמת לתעודות המשלוח"), `packages/api/src/payRun/copy` ("חציון" goes). It applies on #398 alone and on the
+  merge of both, not on the Unslop branch alone. #398 takes it if it is pushed once more, otherwise the second one does:
+
+  ```bash
+  git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices-words.patch | git apply --index
+  ```
 
 ## Found on the way, and not in the report
 

@@ -1,0 +1,85 @@
+diff --git a/apps/web/lib/i18n/messages/approvals/he.ts b/apps/web/lib/i18n/messages/approvals/he.ts
+index e5a4bc06..eb19d04e 100644
+--- a/apps/web/lib/i18n/messages/approvals/he.ts
++++ b/apps/web/lib/i18n/messages/approvals/he.ts
+@@ -481,11 +481,11 @@ export const he = {
+     'large-invoice-without-po': 'חשבונית גדולה ללא הזמנה — אישור בעלים',
+     'unordered-item-significant': 'פריט משמעותי שלא הוזמן — אישור בעלים',
+     'severity-block': 'חומרה גבוהה — אישור בעלים',
+-    'cumulative-large': 'הפרש מצטבר גבוה בחשבונית — בעלים',
+-    'cumulative-medium': 'הפרש מצטבר בינוני בחשבונית — מנהל',
++    'cumulative-large': 'פער מצטבר גבוה בחשבונית — בעלים',
++    'cumulative-medium': 'פער מצטבר בינוני בחשבונית — ניהול',
+     'non-leak-acknowledge': 'פער ללא ₪ לדליפה, נרשם לידיעה',
+-    'minor-info': 'הפרש זניח — אושר אוטומטית',
+-    fallback: 'ברירת מחדל — מנהל',
++    'minor-info': 'פער זניח — אושר אוטומטית',
++    fallback: 'ברירת מחדל — ניהול',
+   },
+   /**
+    * INV-04 slice 8 · the card "מי מחליט על מה" (SPEC §5.4). `base` is the one copy of the base sentence: the settings
+diff --git a/apps/web/lib/i18n/messages/invoices/en.ts b/apps/web/lib/i18n/messages/invoices/en.ts
+index 3f9d00ac..05585fe6 100644
+--- a/apps/web/lib/i18n/messages/invoices/en.ts
++++ b/apps/web/lib/i18n/messages/invoices/en.ts
+@@ -41,7 +41,7 @@ export const en: Shape<typeof he> = {
+     orderLineOption: '{name} · ordered {qty} {unit} · {price}',
+     orderLineBilled: 'billed by a hand line',
+     linesLocked: {
+-      consolidated: 'A consolidated invoice is cross-matched against its delivery notes — no lines are added or deleted here.',
++      consolidated: 'A consolidated invoice is matched to its delivery notes — no lines are added or deleted here.',
+       credit_note: 'This invoice has a recorded credit note — its lines are locked.',
+       claim: 'This invoice has a credit claim with history — its lines are locked, and the claim stays in the credits tracker.',
+       settled: 'This invoice was already approved or paid — its lines are locked.',
+diff --git a/apps/web/lib/i18n/messages/invoices/he.ts b/apps/web/lib/i18n/messages/invoices/he.ts
+index 45f9cc4d..56c4110f 100644
+--- a/apps/web/lib/i18n/messages/invoices/he.ts
++++ b/apps/web/lib/i18n/messages/invoices/he.ts
+@@ -42,7 +42,7 @@ export const he = {
+     orderLineOption: '{name} · הוזמנו {qty} {unit} · {price}',
+     orderLineBilled: 'חויבה בשורה ידנית',
+     linesLocked: {
+-      consolidated: 'חשבונית מרכזת מוצלבת מול תעודות המשלוח — אין בה הוספה או מחיקה של שורות.',
++      consolidated: 'חשבונית מרכזת מותאמת לתעודות המשלוח — אין בה הוספה או מחיקה של שורות.',
+       credit_note: 'לחשבונית יש הודעת זיכוי רשומה — השורות נעולות.',
+       claim: 'יש לחשבונית בקשת זיכוי עם היסטוריה — השורות נעולות, והבקשה נשארת במעקב הזיכויים.',
+       settled: 'החשבונית כבר אושרה או שולמה — השורות נעולות.',
+diff --git a/packages/api/src/__tests__/payrun-preflight.test.ts b/packages/api/src/__tests__/payrun-preflight.test.ts
+index 2598f66b..023d4e6d 100644
+--- a/packages/api/src/__tests__/payrun-preflight.test.ts
++++ b/packages/api/src/__tests__/payrun-preflight.test.ts
+@@ -155,7 +155,7 @@ describe('unusual_amount (soft)', () => {
+     const a = inv({ totalAgorot: 732_000 });
+     const f = preflightFlags(facts([a], hist(3, 305_000))).get(a.id)!.find((x) => x.kind === 'unusual_amount')!;
+     expect(f.vars).toMatchObject({ ratio: 2.4, medianAgorot: 305_000 });
+-    expect(renderReason(f, 'he')).toMatch(/^סכום חריג: פי 2\.4 מהרגיל לספק \(חציון /);
++    expect(renderReason(f, 'he')).toMatch(/^סכום חריג: פי 2\.4 מהרגיל לספק \(/);
+   });
+   it('exactly 2× is not unusual', () => {
+     const a = inv({ totalAgorot: 610_000 });
+diff --git a/packages/api/src/payRun/copy/en.ts b/packages/api/src/payRun/copy/en.ts
+index 069fa07f..a12aedf2 100644
+--- a/packages/api/src/payRun/copy/en.ts
++++ b/packages/api/src/payRun/copy/en.ts
+@@ -8,7 +8,7 @@ export const en: Record<CopyKey, string> = {
+   'preflight.reason.first_payment': 'First payment to this supplier · check the bank details',
+   'preflight.reason.bank_changed':
+     "{supplierName}'s bank details changed on {changedOn} (account …{accountLast4}) · confirm by phone with the supplier before paying",
+-  'preflight.reason.unusual_amount': 'Unusual amount: {ratio}× the usual for this supplier (median {median})',
++  'preflight.reason.unusual_amount': 'Unusual amount: {ratio}× the usual for this supplier ({median})',
+   'preflight.ack.possible_duplicate': 'Checked: possible duplicate of {otherNumber}',
+   'preflight.ack.unusual_amount': 'Checked: the unusual amount is right',
+   'preflight.ack.first_payment': "Checked: a new supplier's bank details",
+diff --git a/packages/api/src/payRun/copy/he.ts b/packages/api/src/payRun/copy/he.ts
+index 735454b6..6e0f7082 100644
+--- a/packages/api/src/payRun/copy/he.ts
++++ b/packages/api/src/payRun/copy/he.ts
+@@ -10,7 +10,7 @@ export const he = {
+   'preflight.reason.first_payment': 'תשלום ראשון לספק · ודאו פרטי בנק',
+   'preflight.reason.bank_changed':
+     'פרטי הבנק של {supplierName} השתנו ב-{changedOn} (חשבון ‎…{accountLast4}) · אמתו בטלפון מול הספק לפני תשלום',
+-  'preflight.reason.unusual_amount': 'סכום חריג: פי {ratio} מהרגיל לספק (חציון {median})',
++  'preflight.reason.unusual_amount': 'סכום חריג: פי {ratio} מהרגיל לספק ({median})',
+   'preflight.ack.possible_duplicate': 'בדקתי: ייתכן כפל עם {otherNumber}',
+   'preflight.ack.unusual_amount': 'בדקתי: הסכום החריג נכון',
+   'preflight.ack.first_payment': 'בדקתי: פרטי הבנק של ספק חדש',
