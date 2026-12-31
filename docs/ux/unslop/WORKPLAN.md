@@ -58,6 +58,11 @@ stay open as drafts, for reading; when the joint one is merged, GitHub marks the
 its own, because counsel has to approve it first. `UNSLOP-06` brings #405 and #406 with it, so the two tests that are
 red on `main` are fixed in the joint pull request.
 
+**The owner's private page.** The pictures of all packages, before and after, on one page that only the owner can open:
+artifact `29062b55-fea5-426a-860a-c18585b3d23b`, https://claude.ai/artifact/64pTLpuH7wnRgXzSckAzLr. When a package is
+finished or retakes a picture, run `page/pictures.py <folder>` and `page/build.py <folder>` (they read the pushed
+branches), look at the page, and republish it. The texts are in `page/build.py`.
+
 **After the invoices area is on `main`** (pull requests 397, 401, 399, 403 and the two still being built):
 - the new videos of item 2 and the four product pictures of item 5, which show those screens;
 - the demo's approvals page of item 1, which reuses the words of the card "מי מחליט על מה" (#399);
@@ -92,6 +97,10 @@ red on `main` are fixed in the joint pull request.
    Then open one **draft** pull request against `main`, titled `ux(UNSLOP-NN): …`, and follow its checks.
    Two checks are red on `main` for reasons that are not yours: the package audit (fixed by #405) and one unit
    test on the last days of a month (fixed by #406).
+   **The browser check is always green.** Its step is allowed to fail (`continue-on-error` in `ci.yml`), and on `main`
+   61 browser tests do fail (run of 28.12.2026, listed in `e2e-main-failures.txt`). Read the log of the job, not its
+   colour: `e2e_compare.py` in this folder names the tests that a run breaks and `main` does not. The lead does this for
+   the pull requests of `UNSLOP-01` to `08` and `10`, so nobody waits for that job.
    **Save the work before that.** Commit after every finished item and push the branch while it has no pull
    request: checks run only on pull requests and on `main`, so such a push starts none of them. The allowance can
    run out in the middle of the work, and a container that stands idle can be removed with everything in it.
@@ -324,6 +333,16 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - **Browser tests:** one dev server grows to about 6 GB over 60 tests. Two long runs side by side ended with the machine
   killing one server in the middle, and seven tests failed for that reason alone. Run long parts one after the other.
 
+**The browser check of the joint pull request.** Green says nothing here (rule 9). When the job ends, compare its log:
+
+```bash
+gh api repos/digitalefficiency/restomatch/actions/jobs/<job id>/logs > /tmp/run.log
+python3 ../unslop-handoff/docs/ux/unslop/e2e_compare.py /tmp/run.log
+```
+
+A new name on that list is ours until the log shows otherwise: correct it, or say in the pull request why it is not. The
+unit of proof for the owner is "nothing new fails", with both numbers.
+
 ## UNSLOP-10 · The cookie window and the legal pages
 
 - The legal wording does not change. The sentences that carried the tag "[לאימות עו״ד]" move to one list for
@@ -370,6 +389,10 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   that role everywhere else. No screen shows it, it stays inside one restaurant, and it is older than this work.
 - The demo walk-through (`apps/web/e2e/run-demo-path.sh`, not in CI) stops on `main` at "approvals match the hero": the
   home rounds to 448 ₪ and the approvals carry 447.96 ₪.
+- Signing out has no working browser test. Since the new menu of 14.11 the sign-out form exists only while "עוד" or the
+  account menu is open, and `W1-06.spec.ts:764` (a photo that waits to be sent) and `W2-05.spec.ts:281` (signing out
+  erases the copy of the day on the phone) submit it without opening anything. Both time out on `main`.
+- 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.
 - In a dev server React sometimes warns that the two closed "install the app" sheets (`apps/web/lib/pwa/AppPwa.tsx`) got
   another generated id on the server. `UNSLOP-07.spec.ts` lets only that one through.
 - `routers/receiving.ts:2261` says "חשבונית ריכוז" in an error text; the rest of the product says "חשבונית מרכזת".
