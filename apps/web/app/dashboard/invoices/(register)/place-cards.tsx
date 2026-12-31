@@ -91,7 +91,7 @@ export function PlaceCards({ cards, view, summaryOpen, onPick }: PlaceCardsProps
             {card.note ? (
               <>
                 {' '}
-                <span className={cn('w-0 min-w-full text-caption text-fg-tertiary', summaryOpen && 'lg:hidden lg:[@container(min-width:950px)]:block')}>{card.note}</span>
+                <span className={cn('w-0 min-w-full text-caption text-fg-tertiary', summaryOpen && 'lg:hidden lg:[@container(min-width:59.375rem)]:block')}>{card.note}</span>
               </>
             ) : null}
           </button>

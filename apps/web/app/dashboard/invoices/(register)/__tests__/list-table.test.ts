@@ -19,18 +19,19 @@ import { agorot, context, daysAgo, makeDecision, makeOpenRow, makeRow } from './
 
 /* ── What a form shows ────────────────────────────────────────────────────────────────────────── */
 
-/** A phone, or a desk where the table is so many pixels wide: the classes ask for the table's own width. */
+/** A phone, or a desk where the table is so many pixels wide: the classes ask for the table's own width, in rem. */
 type Form = 'phone' | number;
 const DESK = 1200;
+const REM = 16;
 
-const DISPLAY = /^(lg:|max-lg:)?(?:\[@container\(min-width:(\d+)px\)\]:)?(hidden|block|inline|inline-flex|flex|grid|table-cell)$/;
+const DISPLAY = /^(lg:|max-lg:)?(?:\[@container\(min-width:([\d.]+)rem\)\]:)?(hidden|block|inline|inline-flex|flex|grid|table-cell)$/;
 
 /** The display its classes give an element: a class of the form wins over the base, one for the table's width over both. */
 function displayOf(el: El, form: Form): string {
   let [rank, display] = [0, ''];
   for (const name of classesOf(el)) {
     const [, side, width, value] = DISPLAY.exec(name) ?? [];
-    const applies = (!side || (side === 'lg:') === (form !== 'phone')) && (!width || Number(form) >= Number(width));
+    const applies = (!side || (side === 'lg:') === (form !== 'phone')) && (!width || Number(form) >= Number(width) * REM);
     const at = 1 + Number(!!side) + Number(!!width);
     if (value && applies && at >= rank) [rank, display] = [at, value];
   }
@@ -334,8 +335,8 @@ describe('the parts of the table', () => {
     const foot = one(tagged(draw({ rows: [makeRow({ id: 'a' })], openId, columns: columnsShown([...columns, 'total', 'gap']) }), 'tfoot'));
     const label = one(withAttr(foot, 'class').filter((el) => classesOf(el).includes('lg:min-w-full')));
     const steps = classesOf(label).flatMap((name) => {
-      const [whole, width] = /^lg:(?:\[@container\(min-width:(\d+)px\)\]:)?whitespace-nowrap$/.exec(name) ?? [];
-      return whole ? [Number(width ?? 0)] : [];
+      const [whole, width] = /^lg:(?:\[@container\(min-width:([\d.]+)rem\)\]:)?whitespace-nowrap$/.exec(name) ?? [];
+      return whole ? [Number(width ?? 0) * REM] : [];
     });
     expect(steps.length > 0 ? Math.min(...steps) : null).toBe(from);
   });

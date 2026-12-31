@@ -133,7 +133,7 @@ describe('the group of cards', () => {
   it('gives up the third line at a desk while a summary is open, where the table gives up its reasons; a phone and a wide desk keep it', () => {
     const drawn = (summaryOpen: boolean) => draw({ cards: [card({ note: 'שני פערים' })], summaryOpen });
     const note = (summaryOpen: boolean) => classesOf(one(tagged(drawn(summaryOpen), 'span').filter((e) => textIn(e) === 'שני פערים')));
-    expect(note(true)).toEqual(expect.arrayContaining(['lg:hidden', 'lg:[@container(min-width:950px)]:block']));
+    expect(note(true)).toEqual(expect.arrayContaining(['lg:hidden', 'lg:[@container(min-width:59.375rem)]:block']));
     expect(note(false)).not.toContain('lg:hidden');
     // By the width of the cards themselves.
     expect(classesOf(only(drawn(true), 'role', 'group'))).toContain('[container-type:inline-size]');

@@ -6,7 +6,8 @@ import { cn } from '@/lib/components/cn';
  *
  * The table gives way by its own width, not the window's: the same window is 230 px narrower with the
  * side menu open and 336 px narrower beside a summary. The steps (container queries at 560, 700, 950,
- * 1050 and 1250 px) set three variables once, on the table, and the cells read them:
+ * 1050 and 1250 px, in rem as the columns are: a larger text in the browser's settings moves both) set
+ * three variables once, on the table, and the cells read them:
  *   --cx  a cell's side · --sup  the supplier's least width · --who  the least width of "with whom".
  * Beside a summary the dates and the reasons go, and from 950 px (a window of about 1570) there is room for them again.
  * Tailwind writes these utilities in the order that must win: base, `max-lg:`, `lg:`, `lg:[@container(…)]:`.
@@ -16,11 +17,11 @@ export const T = {
   table: (open: boolean, dense: boolean) =>
     cn(
       'w-full border-separate border-spacing-0 text-body-sm max-lg:block',
-      'lg:[--supw:8.5rem] lg:[@container(min-width:1250px)]:[--supw:auto]',
+      'lg:[--supw:8.5rem] lg:[@container(min-width:78.125rem)]:[--supw:auto]',
       open
-        ? 'lg:[--cx:5px] lg:[--sup:6.5rem] lg:[--who:6.25rem] lg:[@container(min-width:700px)]:[--cx:7px] lg:[@container(min-width:700px)]:[--sup:6.875rem] lg:[@container(min-width:700px)]:[--who:6.75rem]'
+        ? 'lg:[--cx:5px] lg:[--sup:6.5rem] lg:[--who:6.25rem] lg:[@container(min-width:43.75rem)]:[--cx:7px] lg:[@container(min-width:43.75rem)]:[--sup:6.875rem] lg:[@container(min-width:43.75rem)]:[--who:6.75rem]'
         : 'lg:[--cx:6px] lg:[--sup:6.875rem] lg:[--who:6.75rem]',
-      'lg:[@container(min-width:950px)]:[--cx:7px] lg:[@container(min-width:950px)]:[--who:8.5rem] lg:[@container(min-width:1050px)]:[--cx:8px] lg:[@container(min-width:1050px)]:[--sup:7.75rem] lg:[@container(min-width:1050px)]:[--who:9.5rem]',
+      'lg:[@container(min-width:59.375rem)]:[--cx:7px] lg:[@container(min-width:59.375rem)]:[--who:8.5rem] lg:[@container(min-width:65.625rem)]:[--cx:8px] lg:[@container(min-width:65.625rem)]:[--sup:7.75rem] lg:[@container(min-width:65.625rem)]:[--who:9.5rem]',
       dense && 'lg:text-sub',
     ),
   thead: 'max-lg:hidden',
@@ -28,10 +29,10 @@ export const T = {
   th: 'transition-none print:static sticky top-[calc(var(--rm-header-h,0px)/var(--text-zoom,1))] z-20 whitespace-nowrap border-b border-line bg-canvas px-[var(--cx)] pb-2 pt-3 text-start align-bottom text-caption font-medium text-fg-tertiary',
   thNum: 'text-right',
   /** The second half of a money head: under the first half until the row has room for one line. */
-  headBasis: 'block lg:[@container(min-width:1050px)]:inline',
+  headBasis: 'block lg:[@container(min-width:65.625rem)]:inline',
   /** Where the reasons go, the head says "with whom" and not "and why". */
-  headShort: 'lg:[@container(min-width:950px)]:hidden',
-  headLong: 'hidden lg:[@container(min-width:950px)]:inline',
+  headShort: 'lg:[@container(min-width:59.375rem)]:hidden',
+  headLong: 'hidden lg:[@container(min-width:59.375rem)]:inline',
 
   tbody: 'max-lg:block',
   /** Another month is on its way. On the rows only: on the table or its block the sticky head and foot would let the rows show through. */
@@ -74,27 +75,27 @@ export const T = {
   supplierWeight: (calm: boolean) => (calm ? 'max-lg:font-medium' : 'font-medium'),
   /** The number under the supplier, where its own column has no room. */
   numberFold: (open: boolean) =>
-    cn('hidden text-caption text-fg-secondary lg:block', open ? 'lg:[@container(min-width:700px)]:hidden' : 'lg:[@container(min-width:950px)]:hidden'),
+    cn('hidden text-caption text-fg-secondary lg:block', open ? 'lg:[@container(min-width:43.75rem)]:hidden' : 'lg:[@container(min-width:59.375rem)]:hidden'),
   number: (open: boolean) =>
     cn(
       'hidden text-fg-secondary [overflow-wrap:anywhere] lg:w-[7rem] lg:min-w-[6.75rem] max-lg:col-start-1 max-lg:row-start-2 max-lg:block max-lg:pt-0.5',
-      open ? 'lg:[@container(min-width:700px)]:table-cell' : 'lg:[@container(min-width:950px)]:table-cell',
+      open ? 'lg:[@container(min-width:43.75rem)]:table-cell' : 'lg:[@container(min-width:59.375rem)]:table-cell',
     ),
   date: (open: boolean) => cn('whitespace-nowrap text-fg-secondary max-lg:col-start-2 max-lg:row-start-2 max-lg:justify-self-end max-lg:pt-0.5', open && T.ifWideCell),
   /** Beside a summary: only where the table has room for all of it. */
-  ifWideCell: 'lg:hidden lg:[@container(min-width:950px)]:table-cell',
+  ifWideCell: 'lg:hidden lg:[@container(min-width:59.375rem)]:table-cell',
   total: 'whitespace-nowrap text-right max-lg:col-span-2 max-lg:row-start-3 max-lg:pt-0.5 max-lg:text-start',
   phoneLabel: 'text-caption font-normal text-fg-secondary lg:hidden',
   due: (open: boolean) =>
     cn('whitespace-nowrap text-fg-secondary max-lg:col-span-2 max-lg:row-start-4 max-lg:pt-0.5 max-lg:text-sub', open && T.ifWideCell),
-  dueLeft: 'text-caption text-fg-tertiary max-lg:ms-1 lg:block lg:[@container(min-width:1050px)]:ms-1 lg:[@container(min-width:1050px)]:inline',
+  dueLeft: 'text-caption text-fg-tertiary max-lg:ms-1 lg:block lg:[@container(min-width:65.625rem)]:ms-1 lg:[@container(min-width:65.625rem)]:inline',
   status: (open: boolean) =>
-    cn('whitespace-nowrap max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', open && 'lg:whitespace-normal lg:[@container(min-width:560px)]:whitespace-nowrap'),
+    cn('whitespace-nowrap max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', open && 'lg:whitespace-normal lg:[@container(min-width:35rem)]:whitespace-nowrap'),
   who: 'max-lg:col-span-2 max-lg:row-start-5 max-lg:pt-0.5 lg:min-w-[var(--who)]',
   whoLine: (mine: boolean) => cn('block text-sub', mine ? 'font-semibold text-fg' : 'text-fg-secondary'),
   whoName: (mine: boolean) => (mine ? 'font-semibold' : 'font-medium'),
   whoWait: 'whitespace-nowrap text-caption font-normal text-fg-tertiary',
-  whoReason: (open: boolean) => cn('block text-caption text-fg-tertiary', open && 'lg:hidden lg:[@container(min-width:950px)]:block'),
+  whoReason: (open: boolean) => cn('block text-caption text-fg-tertiary', open && 'lg:hidden lg:[@container(min-width:59.375rem)]:block'),
   whoCalm: 'block text-sub text-fg-tertiary',
   gap: (calm: boolean) =>
     cn(
@@ -122,8 +123,8 @@ export const T = {
   footLabel: (open: boolean, shown: { number: boolean; date: boolean }) =>
     cn(
       'block lg:w-0 lg:min-w-full',
-      shown.number && (open ? 'lg:[@container(min-width:700px)]:whitespace-nowrap' : 'lg:[@container(min-width:950px)]:whitespace-nowrap'),
-      shown.date && (open ? 'lg:[@container(min-width:950px)]:whitespace-nowrap' : 'lg:whitespace-nowrap'),
+      shown.number && (open ? 'lg:[@container(min-width:43.75rem)]:whitespace-nowrap' : 'lg:[@container(min-width:59.375rem)]:whitespace-nowrap'),
+      shown.date && (open ? 'lg:[@container(min-width:59.375rem)]:whitespace-nowrap' : 'lg:whitespace-nowrap'),
     ),
   /** The label may run over the empty cells beside it, so its cell stands above theirs. */
   footFirst: 'lg:z-[21]',
