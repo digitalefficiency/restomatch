@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { Button } from '@/lib/components/Button';
 import { cnMerge as cn } from '@/lib/components/cn';
 import { Money } from '@/lib/components/money/Money';
@@ -187,7 +188,8 @@ function UnknownTotal({ locale }: { locale: Locale }) {
   return <span className="sr-only">{createTranslator(locale, components)('ds.money.unavailableShort')}</span>;
 }
 
-function CellContent({ id, row, ctx, open, foldNumber, figuresOnly }: CellContentProps) {
+/** Kept while its invoice is the same: under a held arrow the look of two rows changes, not the words and ₪ of fifty. */
+const CellContent = memo(function CellContent({ id, row, ctx, open, foldNumber, figuresOnly }: CellContentProps) {
   const { locale, timeZone } = ctx;
   const t = createTranslator(locale, invoices);
   switch (id) {
@@ -258,7 +260,7 @@ function CellContent({ id, row, ctx, open, foldNumber, figuresOnly }: CellConten
       );
     }
   }
-}
+});
 
 /** "אצל מי ולמה": with whom and how long, the reason, and what the invoice waits for; a quiet line for the rest. */
 function Who({ words, open }: { words: WhoWords | null; open: boolean }) {
