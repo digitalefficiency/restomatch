@@ -27,7 +27,7 @@ export interface ListFilter {
 type SupplierFields = Pick<RegisterRow, 'supplierId' | 'supplierName'>;
 
 /** The filter's value for a row: its supplier, its name when the server sent no id, else `NO_SUPPLIER`. */
-export function supplierKey(row: SupplierFields): string {
+function supplierKey(row: SupplierFields): string {
   return row.supplierId ?? (row.supplierName ? `name:${row.supplierName}` : NO_SUPPLIER);
 }
 

@@ -32,7 +32,7 @@ export type WhoWords =
  * do that first ("הקריאה נכשלה"), else "מחכה לשיוך להזמנה" (or the delivery notes, for a
  * consolidated invoice). Null when it does not wait to be linked.
  */
-export function waitingText(row: Pick<RegisterRow, 'id' | 'state' | 'consolidated'>, ctx: RowContext): string | null {
+function waitingText(row: Pick<RegisterRow, 'id' | 'state' | 'consolidated'>, ctx: RowContext): string | null {
   if (row.state !== 'awaiting_link') return null;
   const unread = ctx.unread[row.id];
   return unread ? createTranslator(ctx.locale, invoices)(`needsLines.reason.${unread}`) : awaitingLinkText(row.consolidated, ctx.locale);
