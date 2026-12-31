@@ -55,7 +55,7 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
     const [, , large, medium, info] = whoDecidesRows(whoDecidesData(effective()), he, 'he');
     expect(text(large!.found)).toBe('הפערים בחשבונית מעל 300 ₪, או מעל 5%');
     expect(text(medium!.found)).toBe('הפערים בחשבונית בין 50 ₪ ל־300 ₪, או בין 2% ל־5%');
-    expect(text(info!.found)).toBe('פער ברמת מידע, כשהפערים בחשבונית עד 50 ₪ ועד 2%');
+    expect(text(info!.found)).toBe('פער ברמת "מידע", כשהפערים בחשבונית עד 50 ₪ ועד 2%');
   });
 
   it('a restaurant\'s own thresholds reach the card (400 / 6%, 60 / 3%), and its blocking price rise (8%)', () => {

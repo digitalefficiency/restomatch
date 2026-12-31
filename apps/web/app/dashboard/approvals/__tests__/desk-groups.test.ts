@@ -5,6 +5,7 @@ import { adjustSummary, deskReducer, initDeskState, positionOf, resolveCurrent, 
 import {
   decidedGroupOf,
   groupsOf,
+  jumpTarget,
   nextAfterDecision,
   orderedRows,
   placeOf,
@@ -316,7 +317,13 @@ describe('INV-04 slice 7 · "הוחלט היום": the group, the steps over eve
     s = deskReducer(s, { type: 'decide/ok', ids: ['a'], undo: undo(['a']) });
     const read = list([decidedRow('a', { amountAgorot: 1000 }), decidedRow('d', { amountAgorot: 500, basis: 'incl' })]);
     // a's done row is still drawn (DS3-04 Q4): no gap twice, and a leaves the group's figures until it settles.
-    expect(decidedGroupOf(s, read)).toEqual({ kind: 'decided', count: 1, amountAgorot: { excl: 0, incl: 500, vat: 0 }, rows: [read.rows[1]] });
+    expect(decidedGroupOf(s, read)).toEqual({
+      kind: 'decided',
+      count: 1,
+      placeCount: 2,
+      amountAgorot: { excl: 0, incl: 500, vat: 0 },
+      rows: [read.rows[1]],
+    });
     s = deskReducer(s, { type: 'undo/expire' });
     expect(decidedGroupOf(s, read)?.rows.map((r) => r.id)).toEqual(['a', 'd']);
     expect(decidedGroupOf(s, read)).toMatchObject({ count: 2, amountAgorot: { excl: 1000, incl: 500, vat: 0 } });
@@ -365,7 +372,7 @@ describe('INV-04 slice 7 · "הוחלט היום": the group, the steps over eve
   it('"N מתוך M" over every group: a decided gap\'s place comes after every open gap the server counts', () => {
     const s = state([row('o1', 'owner'), row('o2', 'owner', { since: at('2026-10-21T08:00:00Z') })], [entry('owner', 5, { mine: true })]);
     const ord = orderedRows(s, 'owner');
-    const g = { count: 3, rows: [decidedRow('d1'), decidedRow('d2')] };
+    const g = { placeCount: 3, rows: [decidedRow('d1'), decidedRow('d2')] };
     const o2 = ord.findIndex((x) => x.id === 'o2') + 1;
     expect(placeOf(s, 'o2', ord, g)).toEqual({ index: o2, total: 8 }); // 5 open + 3 decided
     expect(placeOf(s, 'd1', ord, g)).toEqual({ index: 6, total: 8 }); // after the 5 open, 3 of them not loaded
@@ -376,6 +383,55 @@ describe('INV-04 slice 7 · "הוחלט היום": the group, the steps over eve
     // A gap decided here, drawn in place, has no place (the evidence says "הוחלט").
     const s1 = deskReducer(s, { type: 'decide/start', ids: ['o1'], how: 'key', result: 'x' });
     expect(placeOf(s1, 'o1', orderedRows(s1, 'owner'), g)).toBeNull();
+  });
+
+  it('M holds through a decision and its undo: a gap decided here is counted once, before and after the server reads it', () => {
+    const s = state([row('o1', 'owner'), row('o2', 'owner', { since: at('2026-10-21T08:00:00Z') })], [entry('owner', 5, { mine: true })]);
+    const read = list([decidedRow('d1'), decidedRow('d2')], { count: 3 });
+    const total = (st: typeof s, r: DecidedList, id = 'o2') => placeOf(st, id, orderedRows(st, 'owner'), decidedGroupOf(st, r))?.total;
+    expect(total(s, read)).toBe(8); // 5 open + 3 decided
+    // o1 decided here: out of the open count at once (4), not yet in the server's read: counted with the decisions.
+    const s1 = deskReducer(s, { type: 'decide/start', ids: ['o1'], how: 'key', result: 'x' });
+    expect(decidedGroupOf(s1, read)?.placeCount).toBe(4);
+    expect(total(s1, read)).toBe(8);
+    // The server's read holds it now (newest first): still once, its row still in place for the undo.
+    const s2 = deskReducer(s1, { type: 'decide/ok', ids: ['o1'], undo: undo(['o1']) });
+    const read2 = list([decidedRow('o1'), decidedRow('d1'), decidedRow('d2')], { count: 4 });
+    expect(decidedGroupOf(s2, read2)).toMatchObject({ count: 3, placeCount: 4 });
+    expect(total(s2, read2)).toBe(8);
+    // The undo ends: the row settles under "הוחלט היום", M unchanged, its place after every open gap.
+    const s3 = deskReducer(s2, { type: 'undo/expire' });
+    expect(total(s3, read2)).toBe(8);
+    expect(placeOf(s3, 'o1', orderedRows(s3, 'owner'), decidedGroupOf(s3, read2))).toEqual({ index: 5, total: 8 });
+  });
+
+  it('M holds when the decision is taken back: the reopened gap is the open count\'s alone, while the read is stale and after', () => {
+    const s = state([row('o1', 'owner'), row('o2', 'owner', { since: at('2026-10-21T08:00:00Z') })], [entry('owner', 5, { mine: true })]);
+    const total = (st: DeskState, r: DecidedList, id = 'o2') => placeOf(st, id, orderedRows(st, 'owner'), decidedGroupOf(st, r))?.total;
+    let st = deskReducer(s, { type: 'decide/start', ids: ['o1'], how: 'key', result: 'x' });
+    st = deskReducer(st, { type: 'decide/ok', ids: ['o1'], undo: undo(['o1']) });
+    const read = list([decidedRow('o1'), decidedRow('d1'), decidedRow('d2')], { count: 4 });
+    expect(total(st, read)).toBe(8);
+    // Z: open again (the owner's count back at 5); the read still lists it until it is read again.
+    st = deskReducer(st, { type: 'undo/ok', ids: ['o1'], sentAt: 1, how: 'key' });
+    expect(decidedGroupOf(st, read)).toMatchObject({ count: 3, placeCount: 3 });
+    expect(total(st, read)).toBe(8);
+    expect(placeOf(st, 'o1', orderedRows(st, 'owner'), decidedGroupOf(st, read))?.total).toBe(8);
+    // Read again (an undone decision leaves the list): the same M.
+    expect(total(st, list([decidedRow('d1'), decidedRow('d2')], { count: 3 }))).toBe(8);
+    // A batch of three, decided and taken back: M never moves.
+    const ids = ['b1', 'b2', 'b3'];
+    const b0 = state([...ids.map((id) => row(id, 'owner')), row('b4', 'owner')], [entry('owner', 8, { mine: true })]);
+    const read0 = list([decidedRow('d1'), decidedRow('d2'), decidedRow('d3')], { count: 3 });
+    const tb = (st2: DeskState, r: DecidedList) => placeOf(st2, 'b4', orderedRows(st2, 'owner'), decidedGroupOf(st2, r))?.total;
+    expect(tb(b0, read0)).toBe(11);
+    let b = deskReducer(b0, { type: 'decide/start', ids, how: 'key', result: 'x' });
+    expect(tb(b, read0)).toBe(11);
+    b = deskReducer(b, { type: 'decide/ok', ids, undo: undo(ids) });
+    const read1 = list([...ids.map((id) => decidedRow(id)), ...read0.rows], { count: 6 });
+    expect(tb(b, read1)).toBe(11);
+    b = deskReducer(b, { type: 'undo/ok', ids, sentAt: 1, how: 'key' });
+    expect(tb(b, read1)).toBe(11);
   });
 });
 
@@ -404,5 +460,65 @@ describe('INV-04 slice 2 review: another role\'s group, one side at a time; the 
     s = deskReducer(s, { type: 'decide/fail', ids: ['b'], outcome: { kind: 'elsewhere', text: 't', result: 'r' } });
     expect(nextAfterDecision(s, 'owner')).toBe('a');
     expect(nextAfterDecision(s, 'owner', ['a'])).toBeNull();
+  });
+});
+
+describe('INV-04 slice 10 review · jumpTarget: Home / End / PageUp / PageDown over the rows J/K walk', () => {
+  const ids = ['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7'];
+  const base = () => state(ids.map((id) => row(id, 'owner')), [entry('owner', ids.length, { mine: true })]);
+
+  it('the edges; three gaps down and up, clamped; from no row, from the edge; the target may be the row itself', () => {
+    const s = base();
+    const ord = orderedRows(s, 'owner');
+    expect(ord.map((x) => x.id)).toEqual(ids); // one level, one wait: the ids order them
+    expect(jumpTarget(s, 'o4', 'first', ord, [])).toBe('o1');
+    expect(jumpTarget(s, 'o4', 'last', ord, [])).toBe('o7');
+    expect(jumpTarget(s, 'o1', 'pageDown', ord, [])).toBe('o4');
+    expect(jumpTarget(s, 'o6', 'pageDown', ord, [])).toBe('o7');
+    expect(jumpTarget(s, 'o5', 'pageUp', ord, [])).toBe('o2');
+    expect(jumpTarget(s, 'o2', 'pageUp', ord, [])).toBe('o1');
+    expect(jumpTarget(s, null, 'pageDown', ord, [])).toBe('o3');
+    expect(jumpTarget(s, null, 'pageUp', ord, [])).toBe('o5');
+    // Home from the first row: the row itself (the desk then moves the focus to it).
+    expect(jumpTarget(s, 'o1', 'first', ord, [])).toBe('o1');
+    expect(jumpTarget(state([]), null, 'last', [], [])).toBeNull();
+  });
+
+  it('from a row decided here, drawn in place for its undo: PageUp and PageDown count from its place, never an edge', () => {
+    const s = deskReducer(base(), { type: 'decide/start', ids: ['o4'], how: 'key', result: 'x' });
+    const ord = orderedRows(s, 'owner');
+    expect(ord.map((x) => x.id)).toContain('o4');
+    expect(jumpTarget(s, 'o4', 'pageDown', ord, [])).toBe('o7'); // o5, o6, o7: three on
+    expect(jumpTarget(s, 'o4', 'pageUp', ord, [])).toBe('o1'); // o3, o2, o1: three back
+    expect(jumpTarget(s, 'o4', 'last', ord, [])).toBe('o7');
+  });
+
+  it('from such a row at an end, the key that points past it goes nowhere (as J and K), never the other way', () => {
+    const last = deskReducer(base(), { type: 'decide/start', ids: ['o7'], how: 'key', result: 'x' });
+    const ordL = orderedRows(last, 'owner');
+    expect(jumpTarget(last, 'o7', 'pageDown', ordL, [])).toBeNull();
+    expect(stepPickable(last, 'o7', 1, ordL, [])).toBeNull();
+    expect(jumpTarget(last, 'o7', 'pageUp', ordL, [])).toBe('o4');
+    // With "הוחלט היום" after the open rows, PageDown goes on into it.
+    expect(jumpTarget(last, 'o7', 'pageDown', ordL, ['d1', 'd2', 'd3'])).toBe('d3');
+    // The server holds more: the decided rows wait, and PageDown does not load the next page.
+    expect(jumpTarget({ ...last, hasMore: true }, 'o7', 'pageDown', ordL, ['d1'])).toBeNull();
+    const first = deskReducer(base(), { type: 'decide/start', ids: ['o1'], how: 'key', result: 'x' });
+    const ordF = orderedRows(first, 'owner');
+    expect(jumpTarget(first, 'o1', 'pageUp', ordF, [])).toBeNull();
+    expect(stepPickable(first, 'o1', -1, ordF, [])).toBeNull();
+    expect(jumpTarget(first, 'o1', 'pageDown', ordF, [])).toBe('o4');
+  });
+
+  it('then "הוחלט היום"; while the server holds more, End is the last loaded open row; from a decided row, along them', () => {
+    const s = base();
+    const ord = orderedRows(s, 'owner');
+    expect(jumpTarget(s, 'o6', 'pageDown', ord, ['d1', 'd2'])).toBe('d2');
+    expect(jumpTarget(s, 'o1', 'last', ord, ['d1', 'd2'])).toBe('d2');
+    const more = { ...s, hasMore: true };
+    expect(jumpTarget(more, 'o1', 'last', ord, ['d1', 'd2'])).toBe('o7');
+    expect(jumpTarget(more, 'o6', 'pageDown', ord, ['d1', 'd2'])).toBe('o7');
+    expect(jumpTarget(more, 'd1', 'last', ord, ['d1', 'd2'])).toBe('d2');
+    expect(jumpTarget(more, 'd2', 'pageUp', ord, ['d1', 'd2'])).toBe('o6');
   });
 });

@@ -130,6 +130,12 @@ export function keysSrText(t: T, locale: Locale, k: KeysAllowed): string {
   return parts.join(', ');
 }
 
+/** The rows' description while the reasons question is open: only Escape acts, as the legend then says
+ *  ("Esc חזרה בלי להחליט", its own words). */
+export function keysAskingSrText(t: T): string {
+  return `Esc ${t('desk.legend.asking')}`;
+}
+
 /** INV-04 slice 10: the gaps the viewer may decide, the server's count over the routings it may decide
  *  (`queueSummary.byRouting`, `canAct`), never the loaded rows. Under `?invoice=` it is that invoice's. */
 export function mayDecideCount(summary: Pick<QueueSummary, 'byRouting'>): number {
@@ -138,19 +144,20 @@ export function mayDecideCount(summary: Pick<QueueSummary, 'byRouting'>): number
 
 /**
  * INV-04 slice 10 · the bar's hint (SPEC §5.3): what is left for the viewer after this gap. "אחריו נשארים עוד 2 פערים" /
- * "אחריו נשאר עוד פער אחד"; nothing left: "הפער האחרון שמחכה לכם" on a gap that waits for the viewer, else "הפער האחרון
- * שנשאר פתוח" (the owner on the manager's last gap). The landing says the same: it is narrowed to one invoice, and so is
- * the count. Never "זה הפער האחרון" while others' gaps stay open.
+ * "אחריו נשאר עוד פער אחד"; nothing left: "הפער האחרון שמחכה לכם" on a gap of the viewer's own group (its `routing`, the
+ * role the desk groups it under: an unrouted gap is the manager's), else "הפער האחרון שנשאר פתוח" (the owner on the
+ * manager's last gap). The landing says the same: it is narrowed to one invoice, and so is the count. Never "זה הפער
+ * האחרון" while others' gaps stay open.
  */
 export function hintText(
   t: T,
   summary: Pick<QueueSummary, 'byRouting'>,
-  row: Pick<QueueItem, 'waitingOn' | 'canAct'>,
+  row: Pick<QueueItem, 'routing' | 'canAct'>,
   viewerRole: string | null,
 ): string {
   const left = Math.max(0, mayDecideCount(summary) - (row.canAct !== false ? 1 : 0));
   if (left > 0) return t('desk.hint.left', { count: left });
-  return row.waitingOn === viewerRole ? t('desk.hint.lastMine') : t('desk.hint.lastOpen');
+  return row.routing === viewerRole ? t('desk.hint.lastMine') : t('desk.hint.lastOpen');
 }
 
 /** R7: the basis word beside an amount: excl "לפני מע״מ", vat "סכום המע״מ עצמו", incl "כולל מע״מ". */

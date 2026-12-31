@@ -40,7 +40,7 @@ import { BatchBar } from '@/lib/components/table/BatchBar';
 import { DecidedSection } from './decided';
 import { batchBasisBlock, deltaAgorot, tierOf } from './desk-facts';
 import { serverOpenTotal } from './desk-groups';
-import { keysAllowed, keysSrText, midSentence, rowSub, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
+import { keysAllowed, keysAskingSrText, keysSrText, midSentence, rowSub, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
 import type { DeskController, DeskGroupView, DeskMode, How, QueueItem, QueueRowView } from './desk-types';
 import { Template } from './rich-message';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
@@ -140,7 +140,8 @@ export function QueueColumn({
         {t('desk.sr.queue')}
       </h2>
       <p id="desk-keys-sr" className="sr-only">
-        {singleKeys ? keysSrText(t, locale, keys) : t('desk.sr.keysOff')}
+        {/* The same keys as the legend: while the question is open, only Esc. */}
+        {c.asking ? keysAskingSrText(t) : singleKeys ? keysSrText(t, locale, keys) : t('desk.sr.keysOff')}
       </p>
       <p id="desk-batch-block-sr" className="sr-only">
         {t('desk.batchBlock')}

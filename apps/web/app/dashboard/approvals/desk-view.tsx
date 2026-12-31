@@ -199,7 +199,13 @@ export function DeskView({
         onClose={() => c.closeEscalate()}
         onSend={(note) => c.escalate(note)}
       />
-      <KeysHelp open={c.keysOpen} t={t} singleKeys={singleKeys} onClose={() => c.setKeysOpen(false)} />
+      <KeysHelp
+        open={c.keysOpen}
+        t={t}
+        singleKeys={singleKeys}
+        rows={wide && mode === 'desk'}
+        onClose={() => c.setKeysOpen(false)}
+      />
     </>
   );
 }

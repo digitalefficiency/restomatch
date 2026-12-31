@@ -1,6 +1,6 @@
 'use client';
 
-import { deskActionOf, type DeskAction, type KeyLike, deskJumpOf } from '@/lib/components/desk/keys';
+import { deskActionOf, type DeskAction, type KeyLike, deskJumpOf, numLockOff } from '@/lib/components/desk/keys';
 import { singleKeysEnabled } from '@/lib/prefs';
 import type { DeskController, DeskMode } from './desk-types';
 
@@ -77,14 +77,17 @@ export function rowsKeyDown(e: DeskKeyEvent, c: DeskController, o: DeskKeysOptio
   if (!fromOwnRegion(e) || c.escalateFor != null || c.keysOpen) return; // a sheet is open: its keys are its own
   const target = elementOf(e.target);
   if (!target || (!target.closest('[data-row-id]') && !target.closest('[data-row-check]'))) return;
-  const action: DeskAction | null = deskActionOf(e, {
+  // A numpad key with Num Lock off is the navigation key it is now (End, ↓…): it moves, it never decides.
+  const k = numLockOff(e);
+  if (k == null) return;
+  const action: DeskAction | null = deskActionOf(k, {
     singleKeys: singleKeysEnabled(),
     asking: c.asking != null,
     region: 'rows',
   });
   const id = rowIdOf(target);
   // INV-04 slice 10: Home / End / PageUp / PageDown walk the rows, whatever the single-key preference.
-  const jump = deskJumpOf(e, { region: 'rows' });
+  const jump = deskJumpOf(k, { region: 'rows' });
   if (jump && c.jump) {
     c.jump(jump, id ?? undefined);
     e.preventDefault();
@@ -155,7 +158,10 @@ export function evidenceKeyDown(e: DeskKeyEvent, c: DeskController, o: DeskKeysO
   if (e.defaultPrevented || e.nativeEvent.isComposing) return;
   if (!fromOwnRegion(e) || c.escalateFor != null || c.keysOpen) return; // a sheet is open: its keys are its own
   const target = elementOf(e.target);
-  const action: DeskAction | null = deskActionOf(e, {
+  // A numpad key with Num Lock off (End, PageDown…) scrolls the evidence as that key: never a decision.
+  const k = numLockOff(e);
+  if (k == null) return;
+  const action: DeskAction | null = deskActionOf(k, {
     singleKeys: singleKeysEnabled(),
     asking: c.asking != null,
     region: 'evidence',
