@@ -67,7 +67,7 @@ function ListButton({ list, count, view, onView }: { list: 'lines' | 'intake'; c
       )}
     >
       {`${t(`register.tabs.${list}`)} `}
-      {count ? <Ltr className="font-normal text-fg-tertiary">{formatNumber(count, locale)}</Ltr> : null}
+      {count == null ? null : <Ltr className="font-normal text-fg-tertiary">{formatNumber(count, locale)}</Ltr>}
     </button>
   );
 }

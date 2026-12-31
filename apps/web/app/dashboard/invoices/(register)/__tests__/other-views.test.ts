@@ -159,7 +159,7 @@ describe('?view=lines, the invoices that wait for a person', () => {
     const html = view({ lines: linesOf(), more: { lines: 0, intake: null } });
     expect(wordsIn(piece(html, EMPTY))).toBe('אין חשבוניות שממתינות כל החשבוניות נקראו ואין חשבונית שעצרנו לבדיקה.');
     expect(pieces(html, LIST)).toEqual([]);
-    expect(pieces(piece(html, GROUP), 'type="button"').map(wordsIn)).toEqual(['להשלמת שורות']);
+    expect(pieces(piece(html, GROUP), 'type="button"').map(wordsIn)).toEqual(['להשלמת שורות 0']);
   });
 
   it('a read of the list that failed is no "nothing waits": says so, and tries again', () => {

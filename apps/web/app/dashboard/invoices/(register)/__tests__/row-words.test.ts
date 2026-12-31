@@ -269,4 +269,13 @@ describe('the same cell as one line of text, for the export', () => {
   ])('%s', (_what, row, text) => {
     expect(whoText(row, context())).toBe(text);
   });
+
+  // On the screen the place says it and the cell is empty (SPEC §3.6); a file has no places.
+  it('an invoice with no allocation number says so in the file alone, by its place and not by the wider flag', () => {
+    const row = makeRow({ place: 'alloc', allocationMissing: true });
+    expect(whoText(row, context())).toBe('חסר מספר הקצאה');
+    expect(whoText(row, context({ locale: 'en' }))).toBe('Missing allocation number');
+    expect(whoWords(row, context())).toBeNull();
+    expect(whoText(makeRow({ allocationMissing: true }), context())).toBe('');
+  });
 });

@@ -8,6 +8,7 @@ import { formatNumber } from '@/lib/i18n/format';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import type { ViewParam } from '@/lib/invoices/places';
 import { basisText } from '@/lib/invoices/words';
+import { wholeBases } from './gaps';
 import { cardPressed, type CardId, type PlaceCard } from './places-view';
 
 export interface PlaceCardsProps {
@@ -91,7 +92,7 @@ export function PlaceCards({ cards, view, summaryOpen, onPick }: PlaceCardsProps
             {card.note ? (
               <>
                 {' '}
-                <span className={cn('w-0 min-w-full text-caption text-fg-tertiary', summaryOpen && 'lg:hidden lg:[@container(min-width:59.375rem)]:block')}>{card.note}</span>
+                <span className={cn('w-0 min-w-full text-caption text-fg-tertiary', summaryOpen && 'lg:hidden lg:[@container(min-width:59.375rem)]:block')}>{wholeBases(card.note, locale)}</span>
               </>
             ) : null}
           </button>

@@ -76,6 +76,8 @@ export const listHe = {
     /** The bookkeeper's dense table: the ₪ once, in the head. */
     totalFigures: 'סכום, ₪ כולל מע״מ',
     gapFigures: 'פער, ₪ לפני מע״מ',
+    /** Beside a gap that is the VAT itself, under a head that says "לפני מע״מ". */
+    vatOnly: 'מע״מ בלבד',
   },
   foot: {
     total: 'סך הכול, {count, plural, one {חשבונית אחת} other {# חשבוניות}}',
@@ -168,10 +170,12 @@ export const listEn: Shape<typeof listHe> = {
     whoShort: 'With whom',
     totalFigures: 'Total, ₪ incl. VAT',
     gapFigures: 'Gap, ₪ before VAT',
+    vatOnly: 'VAT only',
   },
   foot: {
     total: 'Total, {count, plural, one {# invoice} other {# invoices}}',
-    open: '{amount} open',
+    /** The word first: after "₪290.00 before VAT · ₪236.00 incl. VAT" it would seem to be about the last amount alone. */
+    open: 'Open: {amount}',
   },
   empty: {
     noMatch: 'No invoice matches the filter',

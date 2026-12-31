@@ -15,7 +15,7 @@ import { ddmmyyyy } from '@/lib/invoices/state';
 import { basisText } from '@/lib/invoices/words';
 import { trpc } from '@/lib/trpc/client';
 import { dueOf } from './due';
-import { knownTotal } from './gaps';
+import { knownTotal, wholeBases } from './gaps';
 import type { RegisterRow, RowContext } from './model';
 import { InvoiceState, Ltr, SupplierName } from './pieces';
 import { storyOf, type NoteLine, type Read, type StoryAction } from './summary-view';
@@ -91,24 +91,24 @@ function Figure({ text, locale }: { text: string; locale: Locale }) {
               ),
             )}
           </bdi>{' '}
-          <span className="text-caption">{basis}</span>
+          <span className="whitespace-nowrap text-caption">{basis}</span>
         </>
       ) : (
-        text
+        wholeBases(text, locale)
       )}
     </p>
   );
 }
 
 /** What was decided or what the invoice waits for. A decision is two lines, its result and then when and by whom. */
-function Notes({ notes }: { notes: readonly NoteLine[] }) {
+function Notes({ notes, locale }: { notes: readonly NoteLine[]; locale: Locale }) {
   return notes.map(({ parts, result }, i) => (
     <p key={i} className={cn('num text-sub text-fg-secondary', !notes[i - 1]?.result && 'mt-2 first:mt-0')}>
       {parts.map((part, j) => (
         <Fragment key={j}>
           {j > 0 ? ' · ' : null}
           <bdi className={result && j === 0 ? 'font-medium text-fg' : undefined} {...originalProps(part)}>
-            {part}
+            {wholeBases(part, locale)}
           </bdi>
         </Fragment>
       ))}
@@ -223,7 +223,7 @@ function SummaryBody({ row, ctx, read, reading, older, onRefresh, focusTitle, in
         ))}
         {/* What is still read stands before the notes that are known. */}
         {story.missing === 'loading' ? <StillRead row={row} line={story.line} /> : null}
-        <Notes notes={story.notes} />
+        <Notes notes={story.notes} locale={locale} />
         {older || story.missing === 'failed' ? (
           <div className="flex flex-wrap items-center">
             <p className="text-sub text-fg-secondary">{t(older ? 'list.older' : 'cockpit.loadError')}</p>

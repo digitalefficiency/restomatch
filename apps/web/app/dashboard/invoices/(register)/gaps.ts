@@ -89,15 +89,28 @@ export interface GapLine {
   beside: string | null;
 }
 
+/**
+ * A text as it is drawn: a VAT basis stays on one line, so that none ends with "לפני" and the next holds "מע״מ" alone.
+ * What is announced, named or written to a file keeps the plain text.
+ */
+export function wholeBases(text: string, locale: Locale): string {
+  return BASES.reduce((out, b) => {
+    const basis = basisText(b, locale);
+    return out.replaceAll(basis, basis.replaceAll(' ', '\u00a0'));
+  }, text);
+}
+
 /** A gap as it is printed: one line per VAT basis, the one before VAT first. */
 export function gapLines(gap: AgorotByBasis, locale: Locale): GapLine[] {
   const t = createTranslator(locale, invoices);
   const label = { excl: t('register.col.gap'), incl: t('list.csv.gapIncl'), vat: t('list.csv.gapVat') };
+  // The bare word "מע״מ" under a sum before VAT would read as the VAT of that sum.
+  const beside = { excl: null, incl: basisText('incl', locale), vat: t('list.table.vatOnly') };
   return BASES.filter((b) => gap[b] !== 0).map((basis) => ({
     basis,
     agorot: gap[basis],
     label: label[basis],
-    beside: basis === 'excl' ? null : basisText(basis, locale),
+    beside: beside[basis],
   }));
 }
 

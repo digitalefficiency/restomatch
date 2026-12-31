@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { classesOf, ils, inside, lostSpaces, made, markupOf, nothing, one, only, parse, tagged, textIn, tidy, withAttr } from './markup';
+import { classesOf, colouredMoney, ils, inside, lostSpaces, made, markupOf, nothing, one, only, parse, tagged, textIn, tidy, withAttr } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import type { ViewParam } from '@/lib/invoices/places';
 import { PlaceCards, type PlaceCardsProps } from '../place-cards';
@@ -52,6 +52,11 @@ describe('what a card says', () => {
 
   it('has no third line without a note, and no space in its place', () => {
     expect(said({})).toBe(`בלי פער פתוח 2 ${ils(1180.5)} כולל מע״מ`);
+  });
+
+  it('keeps the VAT basis of its third line on one line', () => {
+    const note = textIn(theCard({ ...own, note: 'פערים של 143.50 לפני מע״מ' }));
+    expect(note).toContain('פערים של 143.50 לפני\u00a0מע״מ');
   });
 
   it('prints nothing for a sum that is not known: no ₪0 and no basis', () => {
@@ -128,6 +133,14 @@ describe('the group of cards', () => {
     const drawn = cardsIn({ cards: every });
     expect(drawn.map((c) => c.attrs['data-place'])).toEqual(EVERY);
     for (const { attrs } of drawn) expect(attrs).toMatchObject({ type: 'button', 'data-count': '2', 'data-total': '118050', 'data-record': '' });
+  });
+
+  it('prints its sum in ink, whatever its dot: money never has the colour of a status', () => {
+    for (const dot of ['block', 'warn', null] as const) {
+      const cards = draw({ cards: [card({ dot, note: 'פערים של ₪143.50 לפני מע״מ' })] });
+      expect(textIn(cards)).toContain('₪');
+      expect(colouredMoney(cards)).toEqual([]);
+    }
   });
 
   it('gives up the third line at a desk while a summary is open, where the table gives up its reasons; a phone and a wide desk keep it', () => {

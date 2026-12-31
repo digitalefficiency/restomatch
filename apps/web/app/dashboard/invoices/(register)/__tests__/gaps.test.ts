@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { AgorotByBasis, DecisionRecord } from '@/lib/invoices/types';
 import { stripIsolates } from '@/lib/i18n/translate';
 import { formatIls } from '@/lib/money';
-import { gapLines, gapParts, hasOpenGapWithoutAmount, isGapOpen, knownTotal, listTotals, onlyToLink, stillOpenText } from '../gaps';
+import {
+  gapLines,
+  gapParts,
+  hasOpenGapWithoutAmount,
+  isGapOpen,
+  knownTotal,
+  listTotals,
+  onlyToLink,
+  stillOpenText,
+  wholeBases,
+} from '../gaps';
 import type { RegisterRow } from '../model';
 import { agorot, makeDecision, makeOpenRow, makeRow } from './make-row';
 
@@ -259,7 +269,13 @@ describe('what is still open, under the sum of the gaps', () => {
   });
 
   it('is said in English too', () => {
-    expect(stripIsolates(stillOpenText(listTotals([priced(3_870), credited]), 'en', true) ?? '')).toBe(`${ils(38.7, 'en')} open`);
+    expect(stripIsolates(stillOpenText(listTotals([priced(3_870), credited]), 'en', true) ?? '')).toBe(`Open: ${ils(38.7, 'en')}`);
+  });
+
+  it('on two bases says "open" before both of them, so that it is not said of the last one alone', () => {
+    const totals = listTotals([priced(3_870), credited, makeOpenRow({ openAgorot: agorot({ incl: 118_000 }) }, COPY)]);
+    expect(stripIsolates(stillOpenText(totals, 'he', true) ?? '')).toBe(`פתוח ${ils(38.7)} לפני מע״מ · ${ils(1180)} כולל מע״מ`);
+    expect(stripIsolates(stillOpenText(totals, 'en', true) ?? '')).toBe(`Open: ${ils(38.7, 'en')} before VAT · ${ils(1180, 'en')} incl. VAT`);
   });
 });
 
@@ -268,7 +284,7 @@ describe('a gap in print', () => {
     expect(gapLines({ excl: 3_000, incl: 118_000, vat: 1_700 }, 'he')).toEqual([
       { basis: 'excl', agorot: 3_000, label: 'פער לפני מע״מ', beside: null },
       { basis: 'incl', agorot: 118_000, label: 'פער כולל מע״מ', beside: 'כולל מע״מ' },
-      { basis: 'vat', agorot: 1_700, label: 'פער, מע״מ בלבד', beside: 'מע״מ' },
+      { basis: 'vat', agorot: 1_700, label: 'פער, מע״מ בלבד', beside: 'מע״מ בלבד' },
     ]);
   });
 
@@ -276,12 +292,22 @@ describe('a gap in print', () => {
     expect(gapLines({ excl: 3_000, incl: 118_000, vat: 1_700 }, 'en').map((line) => [line.label, line.beside])).toEqual([
       ['Gap before VAT', null],
       ['Gap incl. VAT', 'incl. VAT'],
-      ['Gap, VAT only', 'VAT'],
+      ['Gap, VAT only', 'VAT only'],
     ]);
   });
 
   it('has no line for a basis with no ₪', () => {
     expect(gapLines(agorot({ vat: 1_700 }), 'he').map((line) => line.basis)).toEqual(['vat']);
+  });
+});
+
+describe('a text as it is drawn', () => {
+  it.each([
+    ['he', 'פער של 30.00 לפני מע״מ · 1,180.00 כולל מע״מ · 17.00 מע״מ', 'פער של 30.00 לפני_מע״מ · 1,180.00 כולל_מע״מ · 17.00 מע״מ'],
+    ['en', 'Gaps of 30.00 before VAT · 1,180.00 incl. VAT · 17.00 VAT', 'Gaps of 30.00 before_VAT · 1,180.00 incl._VAT · 17.00 VAT'],
+    ['he', 'אין פערים פתוחים', 'אין פערים פתוחים'],
+  ] as const)('%s: a VAT basis is one piece, and the line may break anywhere else: %s', (locale, text, drawn) => {
+    expect(wholeBases(text, locale).replaceAll('\u00a0', '_')).toBe(drawn);
   });
 });
 

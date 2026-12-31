@@ -157,7 +157,8 @@ describe('"להשלמת שורות" and "נכנסות"', () => {
   it.each<[string, MoreLists, string[]]>([
     ['each says how many it holds', { lines: 3, intake: { count: 2 } }, ['להשלמת שורות 3', 'נכנסות 2']],
     ['a number that could not be read is left out', { lines: null, intake: { count: null } }, ['להשלמת שורות', 'נכנסות']],
-    ['nothing to complete: that list goes, and an empty inbox has no zero', { lines: 0, intake: { count: 0 } }, ['נכנסות']],
+    // Its page says that documents came in and wait: the zero says that none did.
+    ['nothing to complete: that list goes, and an empty inbox says 0', { lines: 0, intake: { count: 0 } }, ['נכנסות 0']],
     ['no channel brings documents in: the inbox is not offered', { lines: 3, intake: null }, ['להשלמת שורות 3']],
   ])('%s', (_what, more, buttons) => {
     const html = bar({ more });

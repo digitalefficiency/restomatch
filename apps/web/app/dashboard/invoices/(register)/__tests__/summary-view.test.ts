@@ -155,6 +155,15 @@ describe('an open gap', () => {
     expect(tell(openRow(open), { queue: [gap] })).toMatchObject({ about: { kind, item: null }, figures: [figure] });
   });
 
+  it('of a copy that is held is not named: the state above asks "כפולה אפשרית", and "חשבונית כפולה" would answer', () => {
+    const open = { openAgorot: agorot({ incl: 118_000 }) };
+    const copy = openRow(open, { state: 'held_duplicate', tab: 'held', gapAgorot: 118_000 });
+    const story = tell(copy, { queue: [makeDuplicateGap()] });
+    expect(story).toMatchObject({ line: 'אצלכם 10 ימים.', about: null, figures: [`פער של ${ils(1180)} כולל מע״מ`] });
+    // Another gap of the same copy has its name.
+    expect(tell(copy, { queue: [makeVatGap()] }).about?.kind).toBe('אי-התאמת מע״מ');
+  });
+
   it("names the item in the invoice's own words when the catalog does not know it", () => {
     const queue = [makeGap({ productName: null, productNameEn: null, lineDescription: 'תיאור מהחשבונית', lineDescriptionEn: null })];
     expect(tell(openRow(), { queue }).about).toEqual({ ...ABOUT, item: 'תיאור מהחשבונית' });

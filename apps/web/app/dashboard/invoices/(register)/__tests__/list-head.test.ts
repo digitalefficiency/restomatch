@@ -218,9 +218,9 @@ describe('the opening sentence', () => {
     return { words: textIn(link), href: link.attrs.href, filled: classesOf(link).includes('bg-primary-bold') };
   };
 
-  it('is printed as it came, with the direction marks of its amount', () => {
-    const marked = 'פער של \u200f100.00\u00a0\u200f₪ לפני מע״מ מחכה לכם.';
-    expect(textIn(lead({ text: marked, action: null }))).toBe(marked);
+  it('is printed as it came, with the direction marks of its amount, and its VAT basis on one line', () => {
+    const sentence = (space: string) => `פער של \u200f100.00\u00a0\u200f₪ לפני${space}מע״מ מחכה לכם.`;
+    expect(textIn(lead({ text: sentence(' '), action: null }))).toBe(sentence('\u00a0'));
   });
 
   it('has the one filled button when there is a gap to decide', () => {

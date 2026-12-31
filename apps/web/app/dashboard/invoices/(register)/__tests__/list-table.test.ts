@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { classesOf, ils, inside, lostSpaces, made, markupOf, nothing, one, only, parse, tagged, tidy, withAttr, type El } from './markup';
+import { classesOf, colouredMoney, ils, inside, lostSpaces, made, markupOf, nothing, one, only, parse, tagged, textIn, tidy, withAttr, type El } from './markup';
 import { pageWindow } from '@/lib/components/table/paging';
 import type { Locale } from '@/lib/i18n/config';
 import type { GapReason } from '@/lib/invoices/types';
@@ -496,17 +496,39 @@ describe('the total of an invoice', () => {
   });
 });
 
+describe('money', () => {
+  it('stands at the right edge of its column, in Hebrew too: the heads, the rows and the foot', () => {
+    const table = draw({ rows: [open({ excl: 3_870 })] });
+    const cells = [...['total', 'gap'].flatMap((id) => withAttr(table, 'data-col', id)), ...withAttr(table, 'data-totals-cell')];
+    expect(cells).toHaveLength(6);
+    for (const cell of cells) expect(classesOf(cell)).toContain('text-right');
+  });
+
+  it('is ink, or grey where nothing is open: never in the colour of a status', () => {
+    const table = draw({ rows: EVERY_KIND, ctx: EVERY_CTX, totals: listTotals(EVERY_KIND) });
+    expect(textIn(table)).toContain('₪');
+    expect(colouredMoney(table)).toEqual([]);
+  });
+});
+
 describe('the state of an invoice', () => {
-  it.each<[string, RegisterRow, string, string]>([
-    ['a gap that blocks payment', open({ excl: 3_870 }), 'פער פתוח', 'block'],
-    ['a gap that only warns', makeOpenRow({ severity: 'warn' }), 'פער פתוח', 'warn'],
-    ['a possible duplicate', copy(), 'כפולה אפשרית', 'block'],
-    ['an invoice that waits', makeRow(TO_LINK), 'ממתינה לשיוך', 'wait'],
-    ['a credit request', credited(4_000), 'לבקשת זיכוי', 'credit'],
-    ['a clean invoice', makeRow(), 'תקינה', 'quiet'],
-  ])('is a word, in the colour of what it asks for: %s', (_what, row, word, tone) => {
+  // `data-tone` is what the state asks for, `data-pill` the colour that is drawn; a quiet word has no pill.
+  it.each<[string, RegisterRow, string, string, string[]]>([
+    ['a gap that blocks payment', open({ excl: 3_870 }), 'פער פתוח', 'block', ['leak']],
+    ['a gap that only warns', makeOpenRow({ severity: 'warn' }), 'פער פתוח', 'warn', ['warn']],
+    ["the viewer's gap warns and another role's blocks", makeOpenRow({ severity: 'warn', worstSeverity: 'block' }), 'פער פתוח', 'block', ['leak']],
+    ['a possible duplicate', copy(), 'כפולה אפשרית', 'block', ['leak']],
+    ['an invoice that waits for its order', makeRow(TO_LINK), 'ממתינה לשיוך', 'wait', ['neutral']],
+    ['an invoice that is being read', makeRow({ ...TO_LINK, state: 'in_ocr' }), 'בקריאה', 'wait', ['neutral']],
+    ['an invoice that waits for the count', makeRow({ ...TO_LINK, state: 'awaiting_count' }), 'ממתינה לספירה', 'wait', ['neutral']],
+    ['a credit request', credited(4_000), 'לבקשת זיכוי', 'credit', ['neutral']],
+    ['a clean invoice', makeRow(), 'תקינה', 'quiet', []],
+    ['an approved invoice', makeRow({ state: 'approved' }), 'אושרה לתשלום', 'quiet', []],
+    ['a paid invoice', makeRow({ state: 'paid', place: 'paid' }), 'שולמה', 'quiet', []],
+  ])('is a word, in the colour of what it asks for: %s', (_what, row, word, tone, pill) => {
     const cell = cellOf(row, 'status');
     expect([seen(cell), only(cell, 'data-testid', 'invoice-state').attrs['data-tone']]).toEqual([word, tone]);
+    expect(withAttr(cell, 'data-pill').map((el) => el.attrs['data-pill'])).toEqual(pill);
   });
 
   it('has the sign of a credit note on a credit request, and on nothing else', () => {
@@ -519,11 +541,11 @@ describe('the gap of a row', () => {
   it.each<[string, RegisterRow, string[], string[]]>([
     ['before VAT, as its head says', open({ excl: 3_870 }), [ils(38.7)], [`פער לפני מע״מ ${ils(38.7)}`]],
     ['incl. VAT: a possible duplicate', copy(), [ils(1180), 'כולל מע״מ'], [`פער כולל מע״מ ${ils(1180)}`]],
-    ['the VAT itself', open({ vat: 1_700 }), [ils(17), 'מע״מ'], [`פער, מע״מ בלבד ${ils(17)}`]],
+    ['the VAT itself', open({ vat: 1_700 }), [ils(17), 'מע״מ בלבד'], [`פער, מע״מ בלבד ${ils(17)}`]],
     [
       'on two bases, never added up',
       open({ excl: 3_000, vat: 1_700 }),
-      [ils(30), ils(17), 'מע״מ'],
+      [ils(30), ils(17), 'מע״מ בלבד'],
       [`פער לפני מע״מ ${ils(30)}`, `פער, מע״מ בלבד ${ils(17)}`],
     ],
     ['decided, and still printed', credited(4_000), [ils(40)], [`פער לפני מע״מ ${ils(40)}`]],
@@ -633,7 +655,7 @@ describe('the foot', () => {
     expect(said(foot)).toMatchObject({
       supplier: ['סך הכול, 4 חשבוניות'],
       total: [ils(3186)],
-      gap: [ils(110.7), `${ils(1180)} כולל מע״מ`, `${ils(17)} מע״מ`],
+      gap: [ils(110.7), `${ils(1180)} כולל מע״מ`, `${ils(17)} מע״מ בלבד`],
     });
     expect(said(foot, 'phone')).toMatchObject({
       supplier: ['סך הכול, 4 חשבוניות'],
@@ -647,8 +669,19 @@ describe('the foot', () => {
     expect(said(footOf([priced, decided], { ctx: context({ locale: 'en' }) }), 'phone')).toEqual({
       supplier: ['Total, 2 invoices'],
       total: [`${ils(1770, 'en')} incl. VAT`],
-      gap: [`Gap before VAT ${ils(110.7, 'en')}`, `${ils(38.7, 'en')} before VAT open`],
+      gap: [`Gap before VAT ${ils(110.7, 'en')}`, `Open: ${ils(38.7, 'en')} before VAT`],
     });
+  });
+
+  it('keeps each VAT basis on one line: the amounts wrap in a narrow column, and "מע״מ" never stands on a line alone', () => {
+    const drawn = textIn(footOf([priced, decided, vat, held]));
+    expect(drawn.match(/(?:לפני|כולל)\sמע״מ|מע״מ\sבלבד/g)?.filter((basis) => !basis.includes('\u00a0'))).toEqual(
+      // A phone's labels and its total, which have room.
+      ['כולל מע״מ', 'לפני מע״מ', 'כולל מע״מ', 'מע״מ בלבד'],
+    );
+    // And a row: part of its gap was decided, so the decision says its own ₪.
+    const partly = credited(7_200, { lastDecision: makeDecision({ amountAgorot: 4_000 }) });
+    expect(textIn(cellOf(partly, 'who'))).toContain('לפני\u00a0מע״מ');
   });
 
   it('has no figure when no total is known and no row has a gap', () => {

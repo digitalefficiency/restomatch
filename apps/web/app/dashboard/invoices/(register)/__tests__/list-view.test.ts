@@ -48,6 +48,8 @@ describe('the month’s rows', () => {
   it.each<[GapRole, string[]]>([
     ['owner', OWNERS_ORDER],
     ['manager', ['manager-block-3', 'manager-warn-20', 'owner-block-10', 'owner-block-4', 'owner-warn-15', ...NO_GAP]],
+    // With no gap of their own, the others' stand by what they block and then by their age, whoever has them.
+    ['bookkeeper', ['owner-block-10', 'owner-block-4', 'manager-block-3', 'manager-warn-20', 'owner-warn-15', ...NO_GAP]],
   ])('stand in the %s’s order: own gaps, the others’, then the places with no gap to decide', (viewer, ids) => {
     expect(idsOf(monthRows(SENT, viewer))).toEqual(ids);
   });

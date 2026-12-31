@@ -12,15 +12,15 @@ export interface Due {
   left: string | null;
 }
 
-/** Null when no pay-by day is known. */
+/** Null when no pay-by day is known, and for a copy that is held: nobody is to pay it by any day. */
 export function dueOf(
   row: Pick<RegisterRow, 'payBy' | 'state' | 'place' | 'totalInclVatAgorot'>,
   { now, locale, timeZone }: Pick<RowContext, 'now' | 'locale' | 'timeZone'>,
 ): Due | null {
-  if (!row.payBy) return null;
-  // A paid invoice, a held copy and a credit note wait for no payment: their day has no countdown.
-  // A day that has passed has no approved words, so it stands alone too.
-  const toPay = row.state !== 'paid' && row.place !== 'dup' && row.totalInclVatAgorot >= 0;
+  if (!row.payBy || row.place === 'dup') return null;
+  // A paid invoice and a credit note wait for no payment: their day has no countdown. A day that has
+  // passed has no approved words, so it stands alone too.
+  const toPay = row.state !== 'paid' && row.totalInclVatAgorot >= 0;
   return {
     date: row.payBy.date.split('-').reverse().join('.'),
     left: toPay ? payByRemainderText(row.payBy, now, locale, timeZone) : null,
