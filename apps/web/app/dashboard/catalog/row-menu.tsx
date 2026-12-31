@@ -18,10 +18,11 @@ const GAP = 4;
 const EDGE = 8;
 
 /**
- * A row's "⋯" menu (WAI-ARIA menu button): edit, turn off, delete. The list is pinned to the window,
- * as the account menu is, because the catalogue's table scrolls sideways and a list inside it is cut
- * at the card's edge, so the last rows would lose "מחיקה". It opens above the button when there is no
- * room below, and closes when the page moves under it.
+ * A row's "⋯" menu (WAI-ARIA menu button), in the catalogue and in the team: edit, turn off, delete,
+ * remove. The list is pinned to the window, as the account menu is, because the catalogue's table
+ * scrolls sideways and a list inside it is cut at the card's edge, so the last rows would lose
+ * "מחיקה". It opens above the button when there is no room below, and closes when the page moves
+ * under it.
  */
 export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
   const [open, setOpen] = useState(false);
@@ -51,16 +52,23 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
   useEffect(() => {
     if (!open) return;
     list.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    const at = button.current?.getBoundingClientRect();
+    // Only when this row moved: bringing it into view with the keyboard sends a late scroll event,
+    // and other parts of the page scroll on their own.
+    const onScroll = () => {
+      const now = button.current?.getBoundingClientRect();
+      if (now?.top !== at?.top || now?.left !== at?.left) close();
+    };
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (!list.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('pointerdown', onDown);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', close);
     };
   }, [open, close]);

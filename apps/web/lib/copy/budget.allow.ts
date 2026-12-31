@@ -432,7 +432,6 @@ export const COPY_ALLOW: AllowList = {
   'team:invite.subtitle': { words: 19, reason: 'baseline', owner: 'W2-14' },
   'team:invite.whatsappText': { words: 7, reason: 'baseline', owner: 'W2-14' },
   'team:managerNote': { words: 16, reason: 'baseline', owner: 'W2-14' },
-  'team:members.confirmRemove': { words: 8, reason: 'baseline', owner: 'W2-14' },
   'team:readOnlyNote': { words: 12, reason: 'baseline', owner: 'W2-14' },
   // ── W2-16b (138) ──
   'admin:automation.funnel.cohortLegend': { words: 14, reason: 'baseline', owner: 'W2-16b' },

@@ -6,12 +6,13 @@ import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import type { UserRole } from '@restomatch/db';
 import { CheckCircle2, Copy, Info, MessageCircle, RefreshCw, Trash2, UserPlus, XCircle } from 'lucide-react';
-import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, useToast } from '@/lib/components';
+import { Badge, Button, Card, cn, ConfirmDialog, EmptyState, Field, Input, useToast } from '@/lib/components';
 import type { Locale } from '@/lib/i18n/config';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate } from '@/lib/i18n/format';
 import { team } from '@/lib/i18n/messages/team';
 import { ALL_ROLES, roleLabels } from '@/lib/roles';
+import { RowMenu } from '../catalog/row-menu';
 import {
   inviteMember,
   removeMember,
@@ -256,7 +257,7 @@ export function TeamClient({
       ) : null}
 
       {canManage ? (
-        <Card flow elevated padding="lg">
+        <Card elevated padding="lg">
           <h3 className="mb-1 text-base font-semibold text-ink">{t('invite.title')}</h3>
           <p className="mb-5 text-sm text-muted">{t('invite.subtitle')}</p>
           <form onSubmit={onInvite} className="flex flex-wrap items-end gap-3">
@@ -317,7 +318,7 @@ export function TeamClient({
         </Card>
       )}
 
-      <Card flow elevated padding="lg">
+      <Card elevated padding="lg">
         <h3 className="mb-4 text-base font-semibold text-ink">{t('members.title')}</h3>
         {initial.members.length === 0 ? (
           <EmptyState title={t('empty.title')} description={t('empty.description')} />
@@ -325,18 +326,22 @@ export function TeamClient({
           <ul className="divide-y divide-line">
             {initial.members.map((m) => (
               <li key={m.userId} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-ink">
-                    <bdi {...originalProps(m.name)}>{m.name || m.email || '—'}</bdi>
-                    {m.userId === currentUserId ? (
-                      <span className="ms-1 text-xs text-subtle">{t('members.you')}</span>
-                    ) : null}
-                  </p>
-                  <p className="truncate font-mono text-xs text-subtle" dir="ltr">
-                    {m.email}
-                  </p>
+                <div className={cn('min-w-0', canManage && 'flex-1')}>
+                  {/* As wide as its longer line, so the address (always left to right) stays under the name. */}
+                  <div className="w-fit max-w-full">
+                    <p className="font-medium text-ink max-sm:break-words sm:truncate">
+                      <bdi {...originalProps(m.name)}>{m.name || m.email || '—'}</bdi>
+                      {m.userId === currentUserId ? (
+                        <span className="ms-1 text-xs text-subtle">{t('members.you')}</span>
+                      ) : null}
+                    </p>
+                    <p className="font-mono text-xs text-subtle max-sm:break-all sm:truncate" dir="ltr">
+                      {m.email}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                {/* On a phone the two selects take a line of their own, so "⋯" stays beside the name. */}
+                <div className={cn('flex flex-wrap items-center gap-2', canManage && 'max-sm:order-1 max-sm:w-full')}>
                   {readOnly ? null : (
                   <select
                     aria-label={t('members.languageFor', { email: m.email })}
@@ -361,44 +366,49 @@ export function TeamClient({
                   </select>
                   )}
                   {canManage ? (
-                    <>
-                      <select
-                        aria-label={t('members.roleFor', { email: m.email })}
-                        value={staged[m.userId] ?? m.role}
-                        disabled={rowBusy === m.userId || m.userId === currentUserId}
-                        title={m.userId === currentUserId ? t('members.ownRoleLocked') : undefined}
-                        onChange={(e) => {
-                          const next = e.target.value as UserRole;
-                          if (next === m.role) clearStaged(m.userId);
-                          else setStaged((s) => ({ ...s, [m.userId]: next }));
-                        }}
-                        className={selectClass}
-                      >
-                        {ALL_ROLES.map((value) => (
-                          <option key={value} value={value}>
-                            {labels[value]}
-                          </option>
-                        ))}
-                      </select>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={rowBusy === m.userId || m.userId === currentUserId}
-                        onClick={() => setConfirmRemove({ userId: m.userId, name: m.name || m.email })}
-                        className="text-danger"
-                        aria-label={t('members.remove', { email: m.email })}
-                        title={t('members.remove', { email: m.email })}
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    </>
+                    <select
+                      aria-label={t('members.roleFor', { email: m.email })}
+                      value={staged[m.userId] ?? m.role}
+                      disabled={rowBusy === m.userId || m.userId === currentUserId}
+                      title={m.userId === currentUserId ? t('members.ownRoleLocked') : undefined}
+                      onChange={(e) => {
+                        const next = e.target.value as UserRole;
+                        if (next === m.role) clearStaged(m.userId);
+                        else setStaged((s) => ({ ...s, [m.userId]: next }));
+                      }}
+                      className={selectClass}
+                    >
+                      {ALL_ROLES.map((value) => (
+                        <option key={value} value={value}>
+                          {labels[value]}
+                        </option>
+                      ))}
+                    </select>
                   ) : (
                     <Badge tone="neutral">{labels[m.role]}</Badge>
                   )}
                 </div>
+                {!canManage ? null : m.userId === currentUserId ? (
+                  // Nobody removes themselves. The place stays empty, so the selects keep one line down the list.
+                  <span aria-hidden="true" className="w-8 max-sm:hidden [@media(pointer:coarse)]:w-11" />
+                ) : (
+                  <RowMenu
+                    label={t('members.actionsFor', { email: m.email })}
+                    items={[
+                      {
+                        key: 'remove',
+                        label: t('members.remove'),
+                        icon: <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />,
+                        danger: true,
+                        disabled: rowBusy === m.userId,
+                        onSelect: () => setConfirmRemove({ userId: m.userId, name: m.name || m.email }),
+                      },
+                    ]}
+                  />
+                )}
                 {staged[m.userId] ? (
                   <div
-                    className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink"
+                    className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink max-sm:order-1"
                     role="group"
                     aria-label={t('members.stagedFor', { email: m.email })}
                   >
@@ -427,7 +437,7 @@ export function TeamClient({
                 {rowStatus[m.userId] ? (
                   <p
                     role="status"
-                    className={`w-full text-sm ${rowStatus[m.userId]!.ok ? 'text-primary' : 'text-danger'}`}
+                    className={`w-full text-sm max-sm:order-1 ${rowStatus[m.userId]!.ok ? 'text-primary' : 'text-danger'}`}
                   >
                     {rowStatus[m.userId]!.message}
                   </p>
@@ -439,7 +449,7 @@ export function TeamClient({
       </Card>
 
       {initial.invites.some((i) => !hiddenInvites.has(i.id)) ? (
-        <Card flow elevated padding="lg">
+        <Card elevated padding="lg">
           <h3 className="mb-4 text-base font-semibold text-ink">{t('pending.title')}</h3>
           <ul className="divide-y divide-line">
             {initial.invites.filter((inv) => !hiddenInvites.has(inv.id)).map((inv) => (
@@ -450,7 +460,9 @@ export function TeamClient({
                     {inv.preferredLocale === 'en' ? <Badge tone="neutral">EN</Badge> : null}
                   </p>
                   <p className="text-xs text-subtle">
-                    {t('pending.validUntil', { date: formatDate(inv.expiresAt, locale) })}
+                    {t('pending.validUntil', {
+                      date: formatDate(inv.expiresAt, locale, { day: '2-digit', month: '2-digit', year: 'numeric' }),
+                    })}
                   </p>
                 </div>
                 {canManage ? (
@@ -485,7 +497,7 @@ export function TeamClient({
         </Card>
       ) : null}
       {canManage && others.length > 0 ? (
-        <Card flow elevated padding="lg" className="border-danger/40" data-testid="transfer-ownership">
+        <Card elevated padding="lg" className="border-danger/40" data-testid="transfer-ownership">
           <h3 className="mb-1 text-base font-semibold text-ink">{t('transfer.title')}</h3>
           <p className="mb-4 text-sm text-muted">{t('transfer.body')}</p>
           <div className="flex flex-wrap items-end gap-3">
