@@ -203,8 +203,10 @@ export function parseContractCsv(text: string, fileLabel = 'contract.csv'): Cont
   for (const need of [HEADERS.description, HEADERS.unit, HEADERS.price]) {
     if (!fields.includes(need)) throw new Error(`${fileLabel}: missing column "${need}"`);
   }
-  const lines = rows.map((r) => r.cells);
-  const cut = findCutLines({ columns: fields, lines, delimiter }, fields.indexOf(HEADERS.price));
+  const cut = findCutLines(
+    { columns: fields, lines: rows.map((r) => r.cells), rowNumbers: rows.map((r) => r.line), delimiter },
+    HEADERS.price,
+  );
   return rows.map(({ cells, line }, i) => {
     if (cut[i]) {
       throw new Error(`${fileLabel} row ${line}: "${cut[i]}" may be cut by a comma without quotes; put the price in quotes or take the comma out`);

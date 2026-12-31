@@ -100,7 +100,7 @@ function parseCsv(text: string): ParsedTable {
     const extra = (r as { __parsed_extra?: string[] }).__parsed_extra ?? []; // the cells past the last header
     lines.push([...columns.filter((c) => Object.hasOwn(r, c)).map((c) => r[c]!), ...extra]);
   });
-  return { headers, rows, rowNumbers, csv: { columns, lines, delimiter } };
+  return { headers, rows, rowNumbers, csv: { columns, lines, rowNumbers, delimiter } };
 }
 
 /**
@@ -108,7 +108,7 @@ function parseCsv(text: string): ParsedTable {
  * ("3,261.50" without quotes); null = the row can be read. The catalog and the contract import both ask here.
  */
 export function cutRows({ csv }: ParsedTable, priceHeader: string | undefined): Array<string | null> {
-  return csv ? findCutLines(csv, priceHeader ? csv.columns.indexOf(priceHeader) : -1) : [];
+  return csv ? findCutLines(csv, priceHeader) : [];
 }
 
 /**

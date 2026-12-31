@@ -350,6 +350,8 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
   }
   const UNIT_THEN_PRICE = 'מק"ט,תיאור,יחידה,מחיר';
   const PRICE_THEN_UNIT = 'מק"ט,תיאור,מחיר,יחידה';
+  /** 15 lines fill the first 16 rows with the headers; the five after them are cut, all in the same rows of 16. */
+  const SORTED = Array.from({ length: 20 }, (_, i) => `${1000 + i},פריט ${i},${i < 15 ? `${5 + i}.50` : `${i - 14},250.00`},קג`);
 
   it('is held with the price as the file has it, and the rest of the file is read', async () => {
     expect(await read(UNIT_THEN_PRICE, '1000,עגבניות,קג,8.50', '1001,אנטריקוט טרי,קג,3,261.50')).toEqual({
@@ -375,6 +377,13 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
     ['a comma in the name, with a number where the price stands', '1001,קוטג׳, 5,קג,5.90', 'קג,5.90'],
   ])('%s is the same fault', async (_, line, inFile) => {
     expect(await read(UNIT_THEN_PRICE, '1000,עגבניות,קג,8.50', line)).toEqual({ prices: [8.5], held: [[3, inFile, 'BAD_ROW']] });
+  });
+
+  it('a line with one comma too many at its end is held, and shown with that comma', async () => {
+    expect(await read(PRICE_THEN_UNIT, '1000,עגבניות,8.50,קג', '1002,מלפפון,6.90,קג,', '1003,חסה,5')).toEqual({
+      prices: [8.5, 5],
+      held: [[3, '6.90,קג,', 'BAD_ROW']],
+    });
   });
 
   it('a blank cell at the end does not clear a line: its unit is empty and its price is wrong', async () => {
@@ -405,12 +414,21 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
 
   it.each([
     ['are most of the file', 'מק"ט,תיאור,מחיר,כמות', ['1001,אנטריקוט,1,250,', '1002,פילה,2,100,', '1003,סינטה,1,890,'], ['1004,מים,8.50,6', '1005,קולה,6.90,12']],
+    ['are the only long lines, and the others dropped their empty end', 'מק"ט,תיאור,מחיר,הערות', ['1001,אנטריקוט,1,250,'], ['1000,עגבניות,8.50', '1002,מלפפון,6.90']],
+    ['keep the empty cells that the others dropped', 'מק"ט,תיאור,יחידה,מחיר,ברקוד,אריזה', ['1001,אנטריקוט,קג,3,261.50,,'], ['1000,עגבניות,קג,8.50']],
     ['are the whole file', PRICE_THEN_UNIT, ['1001,אנטריקוט,1,250,', '1002,פילה,2,100,'], []],
-    ['are a whole file with decimal commas', 'תיאור,מחיר,הערות', ['קמח,45,90,', 'סוכר,6,05,', 'מלח,3,50,'], []],
+    ['are the whole file, before a column of remarks', 'תיאור,מחיר,הערות', ['תנור,12,500,', 'מקרר,4,900,', 'מיקסר,2,350,'], []],
+    ['are a whole file with decimal commas', 'תיאור,מחיר,הערות', ['קמח,45,90,', 'סוכר,6,50,', 'מלח,3,90,'], []],
+    ['are such a file with no unit or remarks, and one of them has a barcode', 'תיאור,מחיר,ברקוד', ['קמח,45,90,', 'סוכר,6,50,', 'מלח,3,90,7290000000011'], []],
+    ['are such a file, and one price in it is round', 'תיאור,מחיר,ברקוד', ['קמח,45,90,', 'סוכר,6,00,', 'מלח,3,50,'], []],
+    ['are the whole file, and its header line ends with a comma too', 'תיאור,מחיר,ברקוד,', ['תנור,12,500,,', 'מקרר,4,900,,'], []],
+    ['are the whole file, with the barcode past the last header', 'תיאור,מחיר,ברקוד', ['קמח,45,90,7290000000011', 'סוכר,6,50,7290000000028'], []],
+    ['are the end of a list sorted by price', PRICE_THEN_UNIT, SORTED.slice(15), SORTED.slice(0, 15)],
   ])('cut lines are held also when they %s', async (_, head, cut, fine) => {
-    const { prices, held } = await read(head, ...cut, ...fine);
-    expect(prices).toEqual(fine.map((l) => Number(l.split(',')[2])));
-    expect(held).toHaveLength(cut.length);
+    const price = head.split(',').indexOf('מחיר');
+    const { prices, held } = await read(head, ...fine, ...cut);
+    expect(prices).toEqual(fine.map((l) => Number(l.split(',')[price])));
+    expect(held).toEqual(cut.map((l, i) => [fine.length + 2 + i, l.split(',').slice(price, price + 2).join(','), 'BAD_ROW']));
   });
 
   it.each(['3,261.50', '1,250', '45,90'])('%s is held also in a file of one line, with and without the empty unit at its end', async (price) => {
@@ -452,32 +470,84 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
     });
   });
 
-  it('with the right number of cells, where the others have a barcode, or a pack size', async () => {
-    expect(await read('תיאור,מחיר,ברקוד', 'לחם,8,7290000000011', 'חלב,6,7290000000028', 'אנטריקוט,1,250')).toEqual({
-      prices: [8, 6],
-      held: [[4, '1,250', 'BAD_ROW']],
+  it.each([
+    ['in a column of remarks', 'מק"ט,תיאור,יחידה,מחיר,הערות', ['1000,עגבניות,קג,8.50', '1002,חסה,יח,5,חדש'], '1001,אנטריקוט,קג,1,250', '1,250'],
+    ['in a unit that is not beside the price', 'מק"ט,תיאור,מחיר,אריזה,יחידה', ['1000,עגבניות,8.50,5,קג', '1002,חסה,5,12,יח'], '1001,אנטריקוט,1,250,6', '1,250'],
+    ['with decimals, where the others have a pack size', 'מק"ט,תיאור,מחיר,יחידות בארגז', ['1000,מים,120,6', '1002,קולה,45,24'], '1001,אנטריקוט,3,261.50', '3,261.50'],
+    ['with decimals, where the others have a barcode', 'מק"ט,תיאור,מחיר,ברקוד', ['1000,לחם,8,7290000000011'], '1001,אנטריקוט,3,261.50', '3,261.50'],
+  ])('with the right number of cells, when the rest of the price stands %s', async (_, head, fine, cut, inFile) => {
+    const price = head.split(',').indexOf('מחיר');
+    expect(await read(head, ...fine, cut)).toEqual({
+      prices: fine.map((l) => Number(l.split(',')[price])),
+      held: [[fine.length + 2, inFile, 'BAD_ROW']],
     });
-    expect(await read('תיאור,מחיר,יחידות בארגז', 'מים,120,6', 'קולה,45,24', 'אנטריקוט,3,261.50')).toEqual({
-      prices: [120, 45],
-      held: [[4, '3,261.50', 'BAD_ROW']],
-    });
+  });
+
+  it.each(['יחידת מכירה', 'יח״מ', "יח'", 'Unit'])('with the right number of cells, under a unit titled %s', async (unit) => {
+    expect(await read(`מק"ט,תיאור,מחיר,${unit}`, '1001,אנטריקוט,1,250')).toEqual({ prices: [], held: [[2, '1,250', 'BAD_ROW']] });
+  });
+
+  // What no sign can tell from a good line; the pull request that added the rule says so.
+  it('is read as before when the next column has whole numbers of its own', async () => {
+    expect(await read('תיאור,מחיר,ברקוד', 'לחם,8,7290000000011', 'אנטריקוט,1,250')).toEqual({ prices: [8, 1], held: [] });
   });
 
   it.each([
     ['a pack size after whole prices', 'תיאור,מחיר,יחידות בארגז', ['מים,120,6', 'קולה,180,24', 'סודה,90,12'], [120, 180, 90]],
     ['a pack size, with a comma after every line', 'תיאור,מחיר,יחידות בארגז', ['מים,120,6,', 'קולה,180,24,', 'סודה,90,12,'], [120, 180, 90]],
-    ['a pack size in few lines, one in words', 'תיאור,מחיר,יחידות בארגז', ['מים,120,12', 'קולה,180', 'סודה,90,24', 'יין,45,בודד'], [120, 180, 90, 45]],
+    ['a pack size, and one line without the comma', 'תיאור,מחיר,יחידות בארגז', ['מים,120,12,', 'קולה,180,24,', 'סודה,90,12,', 'יין,45,6'], [120, 180, 90, 45]],
+    ['a pack size in numbers or in words', 'תיאור,מחיר,אריזה', ['מים,12,שישייה', 'קולה,60,24', 'קמח,45,שק 25 ק"ג', 'יין,45,בודד', 'בירה,50'], [12, 60, 45, 45, 50]],
+    ['a pack size in a column without a title', 'תיאור,מחיר,', ['מים,120,12', 'קולה,180,24', 'סודה,90,12'], [120, 180, 90]],
+    ['a unit in a column without a title', 'תיאור,מחיר', ['עגבניות,8.50,קג', 'חסה,5,יח', 'בצל,4.20,קג'], [8.5, 5, 4.2]],
     ['the same price with VAT', 'תיאור,מחיר,מחיר כולל מע"מ', ['שמן,100,118.00', 'קמח,250,295.00', 'יין,90,106.20'], [100, 250, 90]],
-    ['the price of a carton', 'תיאור,מחיר,מחיר לקרטון', ['מים,10,100.00', 'קולה,5,60.00', 'סודה,4,120.00'], [10, 5, 4]],
-    ['a sale price in one line', 'תיאור,מחיר,מחיר מבצע', ['מים,120', 'קולה,180,144', 'סודה,90'], [120, 180, 90]],
+    ['the price of a carton', 'תיאור,מחיר,מחיר לקרטון', ['מים,10,120.00', 'קולה,15,180.00', 'סודה,12,144.00'], [10, 15, 12]],
+    ['a sale price in one line', 'תיאור,מחיר,מחיר מבצע', ['מים,120,-', 'קולה,180,144', 'סודה,90,-', 'יין,45'], [120, 180, 90, 45]],
     ['a unit that is a number after a price with decimals', PRICE_THEN_UNIT, ['1,ביצים,45.90,30', '2,חסה,5.50,יח', '3,בצל,4.20,קג'], [45.9, 5.5, 4.2]],
     ['a unit written as a code', PRICE_THEN_UNIT, ['1,ביצים,45,1', '2,חסה,5,2', '3,בצל,4,10'], [45, 5, 4]],
     ['a category code', 'תיאור,מחיר,קטגוריה', ['לחם,8,01', 'חלב,6,02', 'יין,90,11'], [8, 6, 90]],
-    ['a barcode', 'תיאור,מחיר,ברקוד', ['לחם,8,7290000000011', 'חלב,6,7290000000028', 'עגבניות,9,4011'], [8, 6, 9]],
+    ['a category code, with a comma after every line', 'תיאור,מחיר,קוד מחלקה', ['לחם,8,01,', 'חלב,6,02,', 'יין,90,11,'], [8, 6, 90]],
+    ['a code in letters or in digits', 'תיאור,מחיר,קוד', ['לחם,8,A12', 'חלב,6,B07', 'עגבניות,9,123'], [8, 6, 9]],
+    ['a barcode, and a short one', 'תיאור,מחיר,ברקוד', ['לחם,8,7290000000011', 'חלב,6,7290000000028', 'עגבניות,9,4011', 'בצל,4,401'], [8, 6, 9, 4]],
+    ['a weight with decimals', 'תיאור,מחיר,משקל', ['גבינה,25,0.5', 'חמאה,12,100.5'], [25, 12]],
+    ['the price of a carton under another title', 'תיאור,מחיר,ארגז', ['יין,120,720.00', 'בירה,90,540.00'], [120, 90]],
+    ['a cheaper one, in a file that quotes its commas', 'תיאור,מחיר,ארגז', ['מים,10,120.00', 'שמן,90,"1,080.00"'], [10, 90]],
+    ['the same in a column without a title', 'תיאור,מחיר', ['מים,10,"1,120.00"', 'קולה,15,"1,680.00"'], [10, 15]],
+    ['a remark, where the separator is not a comma', 'תיאור;מחיר', ['שמן;1.250,00;מבצע', 'מלח;2.100', 'סוכר;1.890'], [1250, 2100, 1890]],
     ['a date', 'תיאור,מחיר,עודכן', ['לחם,8,31.12', 'חלב,6,1.12', 'יין,90,15.11'], [8, 6, 90]],
     ['a price in quotes beside a price in quotes', 'תיאור,מחיר,מחיר לקרטון', ['לחם,"8,90","89,00"', 'יין,16,"160,00"'], [8.9, 16]],
   ])('no false alarm: %s', async (_, head, lines, prices) => {
     expect(await read(head, ...lines)).toEqual({ prices, held: [] });
+  });
+
+  describe('Excel writes a CSV 16 rows at a time, all of them as long as the longest', () => {
+    /** 40 lines; the headers and the first 15 are Excel's first 16 rows. In the next 16 one line has a cell past the last header. */
+    const fromExcel = (cell: string, line = (i: number) => `פריט ${i},${i % 3 ? `${5 + i}.90` : 1020 + i},${i % 2 ? 24 : 100}`) =>
+      Array.from({ length: 40 }, (_, i) => line(i) + (i === 18 ? `,${cell}` : i >= 15 && i < 31 ? ',' : ''));
+
+    it.each(['במבצע', '12', ' '])('so a remark beside the table ("%s") makes 16 longer lines, and none is held', async (remark) => {
+      const lines = fromExcel(remark);
+      const { prices, held } = await read('תיאור,מחיר,יחידות בארגז', ...lines);
+      expect(prices).toEqual(lines.map((l) => Number(l.split(',')[1])));
+      expect(held).toEqual([]);
+    });
+
+    it('but a file that was cut before Excel saved it again still holds its cut line', async () => {
+      const lines = fromExcel('24', (i) => (i === 18 ? 'אנטריקוט,1,250' : `פריט ${i},${5 + i}.90,6`));
+      expect((await read('תיאור,מחיר,יחידות בארגז', ...lines)).held).toEqual([[20, '1,250', 'BAD_ROW']]);
+    });
+
+    it('and a last column that is empty in 16 rows makes them shorter, which is no sign of a cut either', async () => {
+      const end = (row: number) => (row <= 16 ? `,${row === 5 ? 'חדש' : ''}` : row <= 32 ? '' : `,,${row === 40 ? 'במבצע' : ''}`);
+      const lines = Array.from({ length: 45 }, (_, i) => `פריט ${i},${1020 + i},100${end(i + 2)}`);
+      const { prices, held } = await read('תיאור,מחיר,יחידות בארגז,הערות', ...lines);
+      expect(prices).toEqual(lines.map((_, i) => 1020 + i));
+      expect(held).toEqual([]);
+    });
+
+    it.each(['5,39.90,12', '5,39.90,'])('and a longer line that is alone in its 16 rows (%s) is held as in any other file', async (end) => {
+      const lines = Array.from({ length: 15 }, (_, i) => `פריט ${i},${5 + i}.90,6`);
+      expect((await read('תיאור,מחיר,יחידות בארגז', ...lines, `גבינה, ${end}`)).held).toEqual([[17, end, 'BAD_ROW']]);
+    });
   });
 
   it('is named by its line in the file, blank lines counted', async () => {
@@ -494,9 +564,9 @@ describe('a line that a comma without quotes cut in the wrong place ("3,261.50" 
   });
 
   it('is held also when no name is left in it', async () => {
-    const table = await parseCatalogFile({ filename: 'p.csv', text: `${UNIT_THEN_PRICE}\n1001,,אנטריקוט,קג,39.90` });
+    const table = await parseCatalogFile({ filename: 'p.csv', text: `${UNIT_THEN_PRICE}\n1000,עגבניות,קג,8.50\n1001,,אנטריקוט,קג,39.90` });
     expect(analyzeCatalogRows(table, autoDetectMapping(table.headers)).held).toEqual([
-      { rowNumber: 2, supplierNameRaw: '1001', supplierSku: '1001', rawPrice: 'קג,39.90', reason: 'BAD_ROW' },
+      { rowNumber: 3, supplierNameRaw: '1001', supplierSku: '1001', rawPrice: 'קג,39.90', reason: 'BAD_ROW' },
     ]);
   });
 
