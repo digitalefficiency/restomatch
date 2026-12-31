@@ -1,0 +1,212 @@
+# UNSLOP · work plan
+
+One package, one session, one branch, one draft pull request. `AUDIT.he.md` beside this file is the
+contract: it holds the exact words, sizes and pictures of each of the 24 proposals. This file says who
+builds what, in which files, and what to watch. `packages.json` is the same partition for a machine.
+
+## The approval
+
+The owner answered the report on 31.12.2026, in the audit session, in two messages:
+
+> לבצע את חמש ההצעות החשובות ביותר
+
+> לך לפי הדוח ותבצע את הכל
+> תפתח סקשנים בהתאם
+
+The second is wider than the first, so **all 24 proposals are approved as written**. Three things are not:
+
+- the table "הסקיל היה משנה, אבל כבר הוחלט אחרת" and the list "טוב, ושיישאר" stay as they are today;
+- nobody merges, deploys, sends an e-mail or a WhatsApp message, spends money, or touches the production
+  site or its database (`AGENTS.md`);
+- three things the report itself puts on hold: a new video needs the same approval as the current ones
+  (item 2), the legal pages and the cookie window need counsel (items 8 and 9), and the demo's approvals page
+  comes after the invoices area (item 1).
+
+## The packages
+
+| Package | What | Items | Wave | Branch |
+| --- | --- | --- | --- | --- |
+| `UNSLOP-01` | The public site: first screen, headings, buttons, pricing, plain words | 2, 3, 4, 5, 6, 7 | 1 | `claude/unslop-01-site` |
+| `UNSLOP-02` | The demo looks like the product | 1, and 4 inside the demo | 1 | `claude/unslop-02-demo` |
+| `UNSLOP-03` | E-mails, automations, and the role names | 10, 19 | 1 | `claude/unslop-03-mail-automations` |
+| `UNSLOP-04` | The leak screen, the monthly report, the colour of asked-for money | 11, 15 | 1 | `claude/unslop-04-leaks-report` |
+| `UNSLOP-05` | Orders: the list, one order, what an empty tab says | 12, 13, 24 | 1 | `claude/unslop-05-orders` |
+| `UNSLOP-06` | Suppliers, the catalogue, contracts, the team | 14, 18 | 2 | `claude/unslop-06-suppliers-catalog` |
+| `UNSLOP-07` | The shared finish: page titles, lines, stripes, tiles | 16, 17 | 2 | `claude/unslop-07-shared-finish` |
+| `UNSLOP-08` | Receiving on the phone, and "ask RestoMatch" | 20, 23 | 2 | `claude/unslop-08-receiving-ask` |
+| `UNSLOP-10` | No cookie window, one draft warning on the legal pages | 8, 9 | 2 | `claude/unslop-10-legal` |
+| `UNSLOP-09` | One way to write dates, amounts and words; the invoice leftovers | 21, 22 | 3 | `claude/unslop-09-words` |
+
+Every package starts from `main` and its pull request is based on `main`.
+
+**Why waves.** All sessions of the account share one weekly allowance, which renews on 02.01.2027 at 06:00
+UTC. It ran out once, on 28.11.2026, with two sessions open. The first wave holds the five proposals the owner
+chose first, together with the proposals that live in the same files. The second wave opens when sessions of the
+first finish, and at the latest when the allowance renews.
+
+**After the invoices area is on `main`** (pull requests 397, 401, 399, 403 and the two still being built):
+- the new videos of item 2 and the four product pictures of item 5, which show those screens;
+- the demo's approvals page of item 1, which reuses the words of the card "מי מחליט על מה" (#399);
+- the queue row of item 21, in `apps/web/app/dashboard/approvals/queue.tsx`: it belongs to the invoices
+  sessions and was passed to their lead.
+
+## Rules for every package
+
+1. **Read first:** `AGENTS.md`, `CLAUDE.md`, the top of `STATE.md`, your items in `AUDIT.he.md` with their
+   pictures, the two closing tables of the report, your section below, and `docs/ux/ds3/SPEC.md` for the look.
+   Where the report and the code differ, look at the running screen and say so in the pull request.
+2. **Build what is written, no more.** The words in the report are final. English says the same thing in the
+   same commit. Never remove information or a function that the report does not name.
+3. **Stay in your files.** `packages.json` lists what you own. A file another package owns, or one under
+   `nobody`, is not yours: ask the lead. A file nobody owns may be changed when an item needs it; name it in the
+   pull request. The immutability list of `AGENTS.md` is never edited: write the proposal into the pull request.
+4. **Items that cover the whole product are done by the owner of each file.** Apply these inside your own
+   files, and only there: the date, amount and word rules of item 22; "no line, stripe or coloured tile" of
+   item 17; "the page title is the name in the menu, 24 px" of item 16.
+5. **Reuse the product's components and tokens.** No new colour, size or component when one exists. No
+   hard-coded colour outside the tokens. All ₪ through `formatIls()` or the shared money component.
+6. **Tests follow the approved change.** A test that pins the old words or look is updated and named in the
+   pull request. Never skip, delete or loosen a test to get green. The copy guard's allow list only shrinks.
+7. **Look at it like a person.** Run `bash docs/ux/wave2/lab.sh UNSLOP-NN` with the demo restaurant. Photograph
+   every changed screen before and after, at 1440 and 390 px, in Hebrew and in English, with long text and with
+   an empty state, and open each picture yourself. Compare with the proposal's picture where there is one.
+   Check that nothing scrolls sideways and that keyboard focus is visible.
+8. **One review.** Before the push, one independent reviewer agent reads the change against the report. No other
+   agents and no workflows: the allowance is shared.
+9. **One push.** Every push to a pull request starts checks that run for almost three hours. Work locally, run
+   the type check, the lint, the unit tests and the browser tests of your screens, and push when they are green.
+   Then open one **draft** pull request against `main`, titled `ux(UNSLOP-NN): …`, and follow its checks.
+   Two checks are red on `main` for reasons that are not yours: the package audit (fixed by #405) and one unit
+   test on the last days of a month (fixed by #406).
+10. **At most two automatic repairs** after a failed check. On the third failure stop and report.
+11. **Report** to the lead session, `session_01T7Gh3B1P1pcez94Hke64Gc`, with `send_message`, once when the pull
+    request is open, and at once if something blocks you: the link, the items done, the items not done and why.
+    A question only the owner can answer goes to the lead too, so that it is asked once.
+
+The body of the pull request: What · Items of the report · Write boundary · Before and after · Tests · Decisions
+touched · Needs a person · Not done.
+
+Read this folder from a checkout of `main`:
+
+```bash
+git fetch origin claude/unslop-audit && git worktree add ../unslop-handoff origin/claude/unslop-audit
+```
+
+Check your own commits against the partition (writes nothing):
+
+```bash
+git fetch origin claude/admiring-faraday-3oxulo
+git show origin/claude/admiring-faraday-3oxulo:docs/ux/inv/check-partition.cjs > /tmp/check-partition.cjs
+node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/packages.json --changed UNSLOP-NN
+```
+
+---
+
+## UNSLOP-01 · The public site
+
+- Order of work: item 2 first, then 3, 4 and 7 (the words), then 6, then 5.
+- **Item 2:** the title stays word for word. The videos stay the current files: they are pinned by content in
+  `APPROVED_MEDIA_FILES` (`apps/web/lib/heroMedia.ts`), and new ones are a later package. The outlined button in
+  the top bar applies to every page of the site.
+- **Item 4:** the demo's own texts belong to `UNSLOP-02`. The name "התחילו פיילוט חינם" was set in
+  `docs/ux/IMPLEMENTATION-PLAN.md:297`; on the site it stays only on the trial card of the pricing page.
+- **Item 5:** everything except the four pictures. The drawings they will replace stay until then; do not leave
+  an empty place. No tile around an icon, no red line, amounts in ink, the two results of the calculator in one
+  white card.
+- **Item 6:** the terms of the trial are frozen until after the pilot (`docs/ux/wave3/W3-06.md:21`). One repeat
+  goes; no term changes.
+- The numbers of the sample month (1.5%, ₪2,250) are a decision and stay. They come from
+  `(marketing)/_components/sampleMonth.ts`.
+
+## UNSLOP-02 · The demo
+
+- Leave `/showcase/approvals` as it is; its new version waits for #399 and will be a second step of this
+  session. Its name in the demo's menu is still "אישורים".
+- "מעקב אספקות" leaves the menu and the opening page. Its address leads to the demo's opening page, so that an
+  old link does not break.
+- The titles "מה מחכה לך היום" and "מחכה לך" are approved in the singular.
+- Every number on the demo comes from its data, never typed by hand (`showcase/__tests__/numbers.test.ts`).
+- The line above the button at the end, and the button "בדיקת דליפה חינם", are in item 4. The button in the
+  demo's top bar is outlined, as on the site, so that one filled button is left on a screen.
+
+## UNSLOP-03 · E-mails, automations, role names
+
+- Never send a mail. Render the templates to files with sample data and photograph them at 600 and 390 px.
+- The daily summary has one name, "סיכום יומי", in the subject, in the mail and in the settings.
+- `packages/api/src/notifications/outbox.ts` and `apps/worker/src/cron.ts` are immutable.
+- You own the role names in `apps/web/lib/roles.ts`: בעלים, ניהול, הנהלת חשבונות, קבלת סחורה, מטבח. About 18
+  files print them: open those screens and check that the longer names fit.
+- **Item 19:** the labels "מה זה עושה", "מתי" and "מי מקבל" come from `docs/ux/automation/AU-01.md:101`. Their
+  content stays, the labels go. The switch is drawn at 44×26, and its touch area on a phone stays 44 px high.
+- Pull requests 201 and 212 (11.11.2026) also change the mail templates. Do not merge them; name the overlap.
+
+## UNSLOP-04 · The leak screen and the monthly report
+
+- The small chips of item 11 come from `docs/ux/wave2/W2-09.md:153`. Their numbers move to the list.
+- Nothing disappears: every filter is in "סינון"; export, saved views and full screen are in "⋯".
+- The parts under `apps/web/lib/components/views/` serve other screens too. Check each one that uses them.
+- **The colour rule** (items 15 and 17): in `packages/ui-tokens/src/semantic.ts`, `claimed` (asked for, not back
+  yet) becomes ink. Green is only for money that came back (`docs/ux/ds3/SPEC.md:48`). Three tests pin the old
+  rule: `ds3-clean.test.ts`, `ds-foundation.test.ts`, `ds3-kit.test.ts`. `caught`, `credited` and `returned` do
+  not change. `AGENTS.md:104-108` still says that claimed money is green: write the new sentence into the pull
+  request for a person to add.
+- No change to the leak SQL (`packages/charts/**`) or to what counts as a leak. The numbers stay the same.
+- Moving the "הוכחה" tab into the report was decided on 07.11, and it is not part of this package.
+
+## UNSLOP-05 · Orders
+
+- On a 1440×900 screen 12 orders should be visible (8 today), and on a phone four (one and a half today).
+- **"דורש טיפול" also counts an order the supplier changed** (`packages/api/src/orders/views.ts`). The number
+  beside the tab, the list and every other place that prints this count must agree. Server change: the
+  tenant-security gate applies, with a test for the new case.
+- The order code stays in every row (decided).
+- `messages/supplierConfirm` also feeds the page the supplier sees. Change only the strings of the order page.
+- The incoming-invoices screen is yours for item 24 and for its title, "חשבוניות נכנסות" (item 16). The right
+  alignment of the WhatsApp paste example (item 22) is yours too.
+- `packages/api/src/orders/importPo.ts` belongs to pull request 380.
+
+## UNSLOP-06 · Suppliers, the catalogue, contracts, the team
+
+- Pull request 406 changes the two import screens and the words of the catalogue and of contracts. Start after
+  it is on `main`, or merge `claude/fix-price-import` first and base the pull request on it.
+- "הזמנה חדשה" stays the primary button of the supplier page when nothing waits for a decision
+  (`docs/ux/wave2/W2-11.md:128`).
+- The titles "קטלוג", "חוזים ומחירים" and "כרטסת ספקים" of item 16 are yours.
+
+## UNSLOP-07 · The shared finish
+
+- Fix the source first: the fading line, the red line and the glows in `globals.css` and in `Card`, `FlowAccent`,
+  `FlowBar`, `KpiCard` and `StatCard`; the title size in `Heading`. Then the screens you own.
+- `FlowAccent` and `FlowBar` keep their exports while another branch still uses them.
+- `globals.css` between `@tokens:start` and its end is generated: never edit that block by hand.
+- The cover of the monthly report keeps its own type (decided). The rows of the home page stay as they are.
+- The titles "חיבורים", "סקירת רשת" and "ייצוא להנהלת חשבונות" of item 16 are yours.
+
+## UNSLOP-08 · Receiving on the phone, and "ask RestoMatch"
+
+- Both tabs stay (approved). Only their content changes. Nothing changes for the owner and the manager.
+- "היום" must open without a connection, as "קבלות" does today (`apps/web/lib/pwa/fieldSnapshot.ts`).
+- Receivers never see ₪. A new or changed string that receivers see needs all four overlay languages.
+- `messages/overview` is yours: its share of the plural address of item 22 is lines 132, 160, 161 and 163 of
+  `he.ts`. Lines 13 and 118 are approved titles and stay.
+
+## UNSLOP-09 · Dates, amounts and words
+
+- Opens last, after the other branches are pushed, so that it finds what they left.
+- The texts that still address one person, under `apps/web/lib/i18n/messages/` on `main@25424f0a` (the owner of
+  each file changes its own): `ask/he.ts` 82, 83, 84, 92, 93; `dockPrice/he.ts` 3; `settings/he.ts` 136, 141, 143;
+  `chain/he.ts` 9, 202, 204; `accounting/he.ts` 65; `inventory/he.ts` 46; `nav/shell.ts` 38; `nav/he.ts` 157 (154
+  and 156 stay); `onboarding/he.ts` 8; `reports/he.ts` 45, 47; `suppliers/he.ts` 243; `recovery/he.ts` 23, 297;
+  `landing/he.ts` 230; `showcase/he.ts` 43, 125. The approvals texts are changed in #399.
+- **Item 21:** the allocation number field and the consolidated invoice are yours. Pull requests 373 and 374
+  also change the consolidated panel: name the overlap.
+
+## UNSLOP-10 · The cookie window and the legal pages
+
+- The legal wording does not change. The sentences that carried the tag "[לאימות עו״ד]" move to one list for
+  counsel under `docs/legal/`, with the page and the place of each.
+- This changes the decision of 07.11 (`docs/ux/wave2/H-02.md:48,54`): the tags go now, the one draft warning
+  stays until counsel approves. The report says so, and the owner approved it.
+- The window is hidden only while the site has essential cookies alone. Adding measurement must bring it back
+  by itself: keep the code and a test for that.
+- The pull request asks for counsel's approval before anyone merges it.

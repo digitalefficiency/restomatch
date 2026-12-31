@@ -1,0 +1,765 @@
+{
+  "generatedFrom": "main@25424f0a",
+  "about": {
+    "what": "The partition of the 24 approved proposals of AUDIT.he.md. One package, one session, one branch, one draft pull request.",
+    "paths": "Relative to the repository root. Only *, ** and ? are special; [ ] ( ) are literal.",
+    "owns": "What the package may change. A file is the package's when it matches owns and does not match reserved.",
+    "seams": "Named one-purpose edits outside the boundary.",
+    "unowned": "A file that no package owns, that is not under nobody and not immutable, may be changed when an item needs it. Name it in the pull request.",
+    "nobody": "Files of the running invoices sessions and of the platform: never edited by this batch.",
+    "check": "git show origin/claude/admiring-faraday-3oxulo:docs/ux/inv/check-partition.cjs > /tmp/check-partition.cjs; node /tmp/check-partition.cjs . --manifest <this file> [--changed UNSLOP-NN]"
+  },
+  "packages": [
+    {
+      "id": "UNSLOP-01",
+      "title": "The public site: first screen, headings, buttons, pricing, plain words",
+      "items": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "wave": 1,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-01-site",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "rtl-design-steward",
+        "money-format-marshal",
+        "leak-economist"
+      ],
+      "owns": [
+        "apps/web/app/page.tsx",
+        "apps/web/app/(marketing)/**",
+        "apps/web/lib/i18n/messages/landing/**",
+        "apps/web/lib/i18n/messages/marketing/**",
+        "apps/web/lib/i18n/messages/growth/**",
+        "apps/web/lib/i18n/messages/leakCheck/**",
+        "apps/web/lib/growth/**",
+        "apps/web/lib/heroMedia.ts",
+        "apps/web/public/media/**",
+        "apps/web/lib/__tests__/heroMedia.test.ts",
+        "apps/web/lib/__tests__/landingCompare.test.ts",
+        "apps/web/lib/__tests__/landingFlags.test.ts",
+        "apps/web/e2e/W3-06.spec.ts",
+        "apps/web/e2e/W3-06b.spec.ts",
+        "apps/web/e2e/W1-12.spec.ts",
+        "apps/web/e2e/UNSLOP-01.spec.ts",
+        "apps/web/e2e/UNSLOP-01-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-01/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-01.spec.ts",
+        "apps/web/e2e/UNSLOP-01-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-01/**"
+      ],
+      "reserved": [
+        "apps/web/app/(marketing)/_components/LegalShell.tsx",
+        "apps/web/app/(marketing)/privacy/**",
+        "apps/web/app/(marketing)/terms/**",
+        "apps/web/app/(marketing)/cookies/**",
+        "apps/web/app/(marketing)/accessibility/**",
+        "apps/web/lib/i18n/messages/marketing/legal.he.ts",
+        "apps/web/lib/i18n/messages/marketing/legal.en.ts"
+      ],
+      "seams": [
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-01",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    },
+    {
+      "id": "UNSLOP-02",
+      "title": "The demo looks like the product",
+      "items": [
+        1,
+        4
+      ],
+      "wave": 1,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-02-demo",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "rtl-design-steward",
+        "money-format-marshal"
+      ],
+      "owns": [
+        "apps/web/app/showcase/**",
+        "apps/web/lib/i18n/messages/showcase/**",
+        "apps/web/e2e/UNSLOP-02.spec.ts",
+        "apps/web/e2e/UNSLOP-02-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-02/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-02.spec.ts",
+        "apps/web/e2e/UNSLOP-02-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-02/**"
+      ],
+      "reserved": [],
+      "seams": [
+        {
+          "file": "apps/web/e2e/W1-12.spec.ts",
+          "owner": "UNSLOP-01",
+          "who": "UNSLOP-02",
+          "what": "Only the lines that open /showcase and its pages, where the demo changed on purpose."
+        },
+        {
+          "file": "apps/web/e2e/W3-06.spec.ts",
+          "owner": "UNSLOP-01",
+          "who": "UNSLOP-02",
+          "what": "Only the lines that open /showcase/dashboard."
+        },
+        {
+          "file": "apps/web/e2e/W1-01.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-02",
+          "what": "Only the lines that open /showcase/receiver, and only if that screen changed on purpose."
+        },
+        {
+          "file": "apps/web/e2e/demo-path.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-02",
+          "what": "Only the /showcase steps."
+        },
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-02",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    },
+    {
+      "id": "UNSLOP-03",
+      "title": "E-mails, automations, and the role names",
+      "items": [
+        10,
+        19
+      ],
+      "wave": 1,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-03-mail-automations",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "rtl-design-steward",
+        "money-format-marshal"
+      ],
+      "owns": [
+        "packages/api/src/notifications/**",
+        "packages/api/src/briefs/**",
+        "packages/api/src/priceAlerts/**",
+        "packages/api/src/reports/monthly.ts",
+        "packages/api/src/automations/**",
+        "packages/api/src/__tests__/email*.test.ts",
+        "packages/api/src/__tests__/briefs*.test.ts",
+        "packages/api/src/__tests__/price-alert-email.test.ts",
+        "packages/api/src/__tests__/price-creep-digest.test.ts",
+        "packages/api/src/__tests__/monthly-report-display.test.ts",
+        "packages/api/src/__tests__/automations.test.ts",
+        "apps/web/app/dashboard/settings/automations/**",
+        "apps/web/lib/i18n/messages/automations/**",
+        "apps/web/lib/i18n/messages/emails/**",
+        "apps/web/lib/emailTemplates.ts",
+        "apps/web/lib/roles.ts",
+        "apps/web/lib/__tests__/roles.test.ts",
+        "apps/web/e2e/AU-01.spec.ts",
+        "apps/web/e2e/UNSLOP-03.spec.ts",
+        "apps/web/e2e/UNSLOP-03-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-03/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-03.spec.ts",
+        "apps/web/e2e/UNSLOP-03-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-03/**"
+      ],
+      "reserved": [
+        "packages/api/src/notifications/outbox.ts"
+      ],
+      "seams": [
+        {
+          "file": "packages/api/src/recovery/reminders.ts",
+          "owner": "shared",
+          "who": "UNSLOP-03",
+          "what": "Only the frame of the reminder mail, if it has one of its own."
+        },
+        {
+          "file": "apps/web/e2e/W2-14.spec.ts",
+          "owner": "UNSLOP-07",
+          "who": "UNSLOP-03",
+          "what": "Only a line that pins an old role name on the team screen."
+        },
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-03",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    },
+    {
+      "id": "UNSLOP-04",
+      "title": "The leak screen, the monthly report, and the colour of asked-for money",
+      "items": [
+        11,
+        15
+      ],
+      "wave": 1,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-04-leaks-report",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "rtl-design-steward",
+        "money-format-marshal",
+        "matching-engine-guardian"
+      ],
+      "owns": [
+        "apps/web/app/dashboard/leaks/**",
+        "apps/web/app/dashboard/reports/**",
+        "apps/web/lib/components/views/**",
+        "apps/web/lib/i18n/messages/leaks/**",
+        "apps/web/lib/i18n/messages/views/**",
+        "apps/web/lib/i18n/messages/reports/**",
+        "apps/web/lib/i18n/messages/leakProof/**",
+        "apps/web/lib/leakProof.ts",
+        "apps/web/lib/__tests__/leakProof.test.ts",
+        "packages/ui-tokens/src/semantic.ts",
+        "packages/ui-tokens/src/__tests__/ds3-clean.test.ts",
+        "apps/web/lib/components/__tests__/ds-foundation.test.ts",
+        "apps/web/lib/components/__tests__/ds3-kit.test.ts",
+        "apps/web/e2e/W2-09.spec.ts",
+        "apps/web/e2e/W3-08.spec.ts",
+        "apps/web/e2e/UNSLOP-04.spec.ts",
+        "apps/web/e2e/UNSLOP-04-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-04/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-04.spec.ts",
+        "apps/web/e2e/UNSLOP-04-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-04/**"
+      ],
+      "reserved": [],
+      "seams": [
+        {
+          "file": "apps/web/app/dashboard/recovery/page.tsx",
+          "owner": "UNSLOP-09",
+          "who": "UNSLOP-04",
+          "what": "Only the class of the asked-for amount, if it does not follow the shared rule by itself."
+        },
+        {
+          "file": "apps/web/e2e/DS3-03.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-04",
+          "what": "Only the lines that open /dashboard/leaks and its pages."
+        },
+        {
+          "file": "apps/web/e2e/W1-08.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-04",
+          "what": "Only the lines that open /dashboard/leaks and its pages."
+        },
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-04",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    },
+    {
+      "id": "UNSLOP-05",
+      "title": "Orders: the list, one order, and what an empty tab says",
+      "items": [
+        12,
+        13,
+        24
+      ],
+      "wave": 1,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-05-orders",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "rtl-design-steward",
+        "money-format-marshal",
+        "tenant-security-warden"
+      ],
+      "owns": [
+        "apps/web/app/dashboard/orders/**",
+        "apps/web/app/dashboard/inbox/**",
+        "apps/web/lib/i18n/messages/orders/**",
+        "apps/web/lib/i18n/messages/supplierConfirm/**",
+        "apps/web/lib/i18n/messages/ingest/**",
+        "packages/api/src/orders/**",
+        "packages/api/src/routers/orders.ts",
+        "packages/api/src/__tests__/order-*.test.ts",
+        "packages/api/src/__tests__/orders-*.test.ts",
+        "apps/web/e2e/W2-06.spec.ts",
+        "apps/web/e2e/W1-11.spec.ts",
+        "apps/web/e2e/orders-received.spec.ts",
+        "apps/web/e2e/orders-wizard-delivery.spec.ts",
+        "apps/web/e2e/UNSLOP-05.spec.ts",
+        "apps/web/e2e/UNSLOP-05-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-05/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-05.spec.ts",
+        "apps/web/e2e/UNSLOP-05-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-05/**"
+      ],
+      "reserved": [
+        "packages/api/src/orders/importPo.ts"
+      ],
+      "seams": [
+        {
+          "file": "apps/web/e2e/G-10.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-05",
+          "what": "Only the lines about the order page."
+        },
+        {
+          "file": "apps/web/e2e/IA-03.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-05",
+          "what": "Only the lines that open /dashboard/orders."
+        },
+        {
+          "file": "apps/web/e2e/W2-02.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-05",
+          "what": "Only a line that pins the old title of the incoming-invoices screen."
+        },
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-05",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    },
+    {
+      "id": "UNSLOP-06",
+      "title": "Suppliers, the catalogue, contracts and the team",
+      "items": [
+        14,
+        18
+      ],
+      "wave": 2,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-06-suppliers-catalog",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "rtl-design-steward",
+        "money-format-marshal"
+      ],
+      "owns": [
+        "apps/web/app/dashboard/suppliers/**",
+        "apps/web/app/dashboard/catalog/**",
+        "apps/web/app/dashboard/contracts/**",
+        "apps/web/app/dashboard/team/**",
+        "apps/web/app/dashboard/products/**",
+        "apps/web/lib/i18n/messages/suppliers/**",
+        "apps/web/lib/i18n/messages/catalog/**",
+        "apps/web/lib/i18n/messages/contracts/**",
+        "apps/web/lib/i18n/messages/team/**",
+        "apps/web/lib/i18n/messages/products/**",
+        "apps/web/e2e/W2-11.spec.ts",
+        "apps/web/e2e/supplier-leak-card.spec.ts",
+        "apps/web/e2e/supplier-ledger.spec.ts",
+        "apps/web/e2e/W1-10.spec.ts",
+        "apps/web/e2e/W2-12.spec.ts",
+        "apps/web/e2e/W3-07b.spec.ts",
+        "apps/web/e2e/UNSLOP-06.spec.ts",
+        "apps/web/e2e/UNSLOP-06-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-06/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-06.spec.ts",
+        "apps/web/e2e/UNSLOP-06-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-06/**"
+      ],
+      "reserved": [],
+      "seams": [
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-06",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    },
+    {
+      "id": "UNSLOP-07",
+      "title": "The shared finish: page titles, lines, stripes and tiles",
+      "items": [
+        16,
+        17
+      ],
+      "wave": 2,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-07-shared-finish",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "rtl-design-steward"
+      ],
+      "owns": [
+        "apps/web/app/globals.css",
+        "apps/web/app/error.tsx",
+        "apps/web/lib/components/Card.tsx",
+        "apps/web/lib/components/FlowAccent.tsx",
+        "apps/web/lib/components/FlowBar.tsx",
+        "apps/web/lib/components/KpiCard.tsx",
+        "apps/web/lib/components/StatCard.tsx",
+        "apps/web/lib/components/Heading.tsx",
+        "apps/web/lib/components/PageHeader.tsx",
+        "apps/web/lib/components/Explain.tsx",
+        "apps/web/lib/components/StatusRail.tsx",
+        "apps/web/lib/components/index.ts",
+        "apps/web/app/dashboard/chain/**",
+        "apps/web/app/dashboard/branches/**",
+        "apps/web/app/dashboard/home/**",
+        "apps/web/app/dashboard/integrations/**",
+        "apps/web/app/dashboard/exports/**",
+        "apps/web/app/dashboard/recipes/**",
+        "apps/web/app/dashboard/settings/**",
+        "apps/web/lib/i18n/messages/chain/**",
+        "apps/web/lib/i18n/messages/integrations/**",
+        "apps/web/lib/i18n/messages/accounting/**",
+        "apps/web/lib/i18n/messages/recipes/**",
+        "apps/web/lib/i18n/messages/settings/**",
+        "packages/ui-tokens/ds-baseline.json",
+        "apps/web/e2e/W3-01.spec.ts",
+        "apps/web/e2e/W1-09.spec.ts",
+        "apps/web/e2e/W2-15.spec.ts",
+        "apps/web/e2e/W2-14.spec.ts",
+        "apps/web/e2e/W3-02.spec.ts",
+        "apps/web/e2e/W3-07a.spec.ts",
+        "apps/web/e2e/DS3-01.spec.ts",
+        "apps/web/e2e/DS3-06.spec.ts",
+        "apps/web/e2e/UNSLOP-07.spec.ts",
+        "apps/web/e2e/UNSLOP-07-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-07/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-07.spec.ts",
+        "apps/web/e2e/UNSLOP-07-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-07/**"
+      ],
+      "reserved": [
+        "apps/web/app/dashboard/settings/automations/**",
+        "apps/web/app/dashboard/home/staff.tsx",
+        "apps/web/app/dashboard/home/receiving-board.tsx",
+        "apps/web/app/dashboard/home/board.ts",
+        "apps/web/app/dashboard/home/__tests__/board*.test.ts"
+      ],
+      "seams": [
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-07",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    },
+    {
+      "id": "UNSLOP-08",
+      "title": "Receiving on the phone, and \"ask RestoMatch\"",
+      "items": [
+        20,
+        23
+      ],
+      "wave": 2,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-08-receiving-ask",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "rtl-design-steward"
+      ],
+      "owns": [
+        "apps/web/app/dashboard/page.tsx",
+        "apps/web/app/dashboard/home/staff.tsx",
+        "apps/web/app/dashboard/home/receiving-board.tsx",
+        "apps/web/app/dashboard/home/board.ts",
+        "apps/web/app/dashboard/home/__tests__/board*.test.ts",
+        "apps/web/app/dashboard/receiving/**",
+        "apps/web/app/dashboard/ask/**",
+        "apps/web/lib/pwa/**",
+        "apps/web/lib/i18n/messages/receiving/**",
+        "apps/web/lib/i18n/messages/overview/**",
+        "apps/web/lib/i18n/messages/ask/**",
+        "apps/web/lib/i18n/messages/receiverLangs/**",
+        "apps/web/e2e/W1-05.spec.ts",
+        "apps/web/e2e/W1-06.spec.ts",
+        "apps/web/e2e/W2-05.spec.ts",
+        "apps/web/e2e/DS3-05.spec.ts",
+        "apps/web/e2e/W3-03.spec.ts",
+        "apps/web/e2e/AU-06.spec.ts",
+        "apps/web/e2e/G-12.spec.ts",
+        "apps/web/e2e/UNSLOP-08.spec.ts",
+        "apps/web/e2e/UNSLOP-08-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-08/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-08.spec.ts",
+        "apps/web/e2e/UNSLOP-08-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-08/**"
+      ],
+      "reserved": [],
+      "seams": [
+        {
+          "file": "apps/web/lib/nav/queue.ts",
+          "owner": "shared",
+          "who": "UNSLOP-08",
+          "what": "Only where the dot of waiting deliveries hangs: from \"קבלות\" to \"היום\"."
+        },
+        {
+          "file": "apps/web/lib/nav/__tests__/queue.test.ts",
+          "owner": "shared",
+          "who": "UNSLOP-08",
+          "what": "The test of that dot."
+        },
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-08",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    },
+    {
+      "id": "UNSLOP-09",
+      "title": "One way to write dates, amounts and words, and the invoice leftovers",
+      "items": [
+        21,
+        22
+      ],
+      "wave": 3,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-09-words",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "money-format-marshal",
+        "rtl-design-steward"
+      ],
+      "owns": [
+        "apps/web/lib/i18n/format.ts",
+        "apps/web/lib/i18n/glossary.ts",
+        "apps/web/lib/components/money/**",
+        "apps/web/lib/i18n/messages/admin/**",
+        "apps/web/lib/i18n/messages/auth/**",
+        "apps/web/lib/i18n/messages/common/**",
+        "apps/web/lib/i18n/messages/components/**",
+        "apps/web/lib/i18n/messages/consolidated/**",
+        "apps/web/lib/i18n/messages/dockPrice/**",
+        "apps/web/lib/i18n/messages/explain/**",
+        "apps/web/lib/i18n/messages/inventory/**",
+        "apps/web/lib/i18n/messages/nav/**",
+        "apps/web/lib/i18n/messages/onboarding/**",
+        "apps/web/lib/i18n/messages/recovery/**",
+        "apps/web/lib/i18n/messages/scans/**",
+        "apps/web/lib/i18n/messages/vat/**",
+        "apps/web/app/dashboard/inventory/**",
+        "apps/web/app/dashboard/close/**",
+        "apps/web/app/dashboard/recovery/**",
+        "apps/web/app/dashboard/invoices/[invoiceId]/allocation-field.tsx",
+        "apps/web/app/dashboard/invoices/[invoiceId]/consolidated-panel.tsx",
+        "apps/web/app/dashboard/invoices/[invoiceId]/__tests__/consolidated-panel.test.ts",
+        "apps/web/e2e/W2-07.spec.ts",
+        "apps/web/e2e/inventory.spec.ts",
+        "apps/web/e2e/W3-05.spec.ts",
+        "apps/web/e2e/W2-10.spec.ts",
+        "apps/web/e2e/AU-03.spec.ts",
+        "apps/web/e2e/AU-08.spec.ts",
+        "apps/web/e2e/AU-08-cockpit.spec.ts",
+        "apps/web/e2e/consolidated.spec.ts",
+        "apps/web/e2e/UNSLOP-09.spec.ts",
+        "apps/web/e2e/UNSLOP-09-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-09/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-09.spec.ts",
+        "apps/web/e2e/UNSLOP-09-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-09/**"
+      ],
+      "reserved": [],
+      "seams": [
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-09",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    },
+    {
+      "id": "UNSLOP-10",
+      "title": "No cookie window, one draft warning on the legal pages",
+      "items": [
+        8,
+        9
+      ],
+      "wave": 2,
+      "startFrom": "main",
+      "mergeIn": [],
+      "base": "main",
+      "branch": "claude/unslop-10-legal",
+      "optional": false,
+      "gates": [
+        "test-sentinel",
+        "icp-keeper",
+        "rtl-design-steward"
+      ],
+      "owns": [
+        "apps/web/lib/components/CookieConsent.tsx",
+        "apps/web/lib/cookieConsent.ts",
+        "apps/web/app/consent-clearance.tsx",
+        "apps/web/lib/legal/**",
+        "apps/web/app/(marketing)/_components/LegalShell.tsx",
+        "apps/web/app/(marketing)/privacy/**",
+        "apps/web/app/(marketing)/terms/**",
+        "apps/web/app/(marketing)/cookies/**",
+        "apps/web/app/(marketing)/accessibility/**",
+        "apps/web/lib/i18n/messages/marketing/legal.he.ts",
+        "apps/web/lib/i18n/messages/marketing/legal.en.ts",
+        "apps/web/e2e/consent-clearance.spec.ts",
+        "apps/web/e2e/consent-login.spec.ts",
+        "apps/web/e2e/G-11.spec.ts",
+        "apps/web/e2e/UNSLOP-10.spec.ts",
+        "apps/web/e2e/UNSLOP-10-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-10/**"
+      ],
+      "newFiles": [
+        "apps/web/e2e/UNSLOP-10.spec.ts",
+        "apps/web/e2e/UNSLOP-10-*.spec.ts",
+        "apps/web/e2e/__screenshots__/UNSLOP-10/**"
+      ],
+      "reserved": [],
+      "seams": [
+        {
+          "file": "apps/web/lib/copy/budget.allow.ts",
+          "owner": "shared",
+          "who": "UNSLOP-10",
+          "what": "Delete the lines of strings you shortened or removed. Never add a line."
+        }
+      ],
+      "dependsOn": [],
+      "dependsOnOutside": []
+    }
+  ],
+  "nobody": [
+    "apps/web/app/dashboard/approvals/**",
+    "apps/web/app/dashboard/invoices/(register)/**",
+    "apps/web/app/dashboard/invoices/hold-reasons.ts",
+    "apps/web/lib/i18n/messages/approvals/**",
+    "apps/web/lib/i18n/messages/invoices/**",
+    "apps/web/lib/i18n/messages/payRun/**",
+    "apps/web/lib/components/desk/**",
+    "apps/web/lib/components/invoice/**",
+    "apps/web/lib/invoices/**",
+    "packages/api/src/routers/invoices.ts",
+    "packages/api/src/routers/approvals.ts",
+    "packages/api/src/routers/payRun.ts",
+    "packages/api/src/invoices/**",
+    "packages/api/src/payRun/**",
+    "packages/api/src/approvals/**",
+    "packages/db/**",
+    "packages/charts/**",
+    "packages/ocr/**",
+    "apps/worker/**",
+    "apps/web/lib/nav/shell/**",
+    "apps/web/lib/prefs/**",
+    "apps/web/lib/i18n/messages/index.ts",
+    "apps/web/e2e/helpers.ts",
+    "apps/web/e2e/helpers/**",
+    "apps/web/e2e/auth.setup.ts",
+    "apps/web/e2e/env.ts",
+    "apps/web/e2e/prepare-db.ts",
+    "apps/web/e2e/run-sharded.mjs",
+    "apps/web/playwright.config.ts",
+    "pnpm-lock.yaml"
+  ],
+  "immutable": [
+    "packages/matching/**",
+    "packages/types/src/number-input.ts",
+    "packages/types/src/money/**",
+    "packages/api/src/reports/bidi.ts",
+    "packages/api/src/reports/money.ts",
+    "apps/web/lib/money.ts",
+    "packages/db/drizzle/**",
+    "packages/db/drizzle.config.ts",
+    "packages/db/src/schema.ts",
+    "packages/db/src/rls.ts",
+    "packages/db/src/plans.ts",
+    "packages/billing/**",
+    "packages/api/src/__tests__/cross-tenant.attack.test.ts",
+    "packages/api/src/__tests__/rls.attack.test.ts",
+    "packages/api/src/approvals/engine.ts",
+    "packages/charts/src/leak-views.ts",
+    "packages/api/src/notifications/outbox.ts",
+    "apps/worker/src/cron.ts",
+    "packages/api/src/routers/leads.ts",
+    "apps/web/app/api/trpc/[trpc]/route.ts",
+    "apps/web/lib/rateLimit.ts",
+    ".github/workflows/**",
+    ".claude/agents/**",
+    "AGENTS.md",
+    "OPERATING.md"
+  ]
+}
