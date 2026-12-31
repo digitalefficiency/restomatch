@@ -3,7 +3,7 @@ import '@/lib/components/__tests__/reactGlobal';
 import { describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
 import { invoices } from '@/lib/i18n/messages/invoices';
-import { mayReadQueue, nextGapHref, nextGapLabel, nextGapOf } from '../next-gap';
+import { NEXT_GAP_READ, mayReadQueue, nextGapHref, nextGapLabel, nextGapOf } from '../next-gap';
 import { INVOICE, OTHER_INVOICE, routedTo, row } from './rows';
 
 vi.mock('@/lib/trpc/client', () => ({ trpc: {} }));
@@ -63,6 +63,10 @@ describe('which gap is next', () => {
 });
 
 describe('who is asked about it', () => {
+  it('the whole queue: every role\'s rows, as many as the server gives at once', () => {
+    expect(NEXT_GAP_READ).toEqual({ scope: 'all', limit: 100 });
+  });
+
   it('the three roles the server lets read the queue, and no other', () => {
     for (const role of ['owner', 'manager', 'bookkeeper']) expect(mayReadQueue(role), role).toBe(true);
     for (const role of ['receiver', 'chef', '', null]) expect(mayReadQueue(role), String(role)).toBe(false);

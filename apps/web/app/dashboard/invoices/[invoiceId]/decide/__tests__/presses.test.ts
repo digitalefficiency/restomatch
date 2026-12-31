@@ -409,6 +409,7 @@ describe('Presses', () => {
   it('"בטלו" that just came, or stands for another decision since, or was lifted by the dock: neither a finger nor a key', () => {
     now += 5_000;
     for (const why of ['message', 'dock'] as const) {
+      key('Tab'); // no press before it: it is new, not the place of an echo
       drew(why);
       now += AFTER_DRAWN_MS - 1;
       expect(click('message', { clientY: 100 }), why).toBe(false);
