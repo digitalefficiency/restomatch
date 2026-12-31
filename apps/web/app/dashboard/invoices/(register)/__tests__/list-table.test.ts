@@ -684,6 +684,11 @@ describe('the foot', () => {
     expect(textIn(cellOf(partly, 'who'))).toContain('לפני\u00a0מע״מ');
   });
 
+  it('has each sum on one line with its basis where the table is wide: the foot stands over the rows, and takes no more of them than it must', () => {
+    const second = tagged(footOf([priced, vat]), 'span').filter((el) => classesOf(el).includes('whitespace-normal'));
+    expect(second.map((el) => classesOf(el).includes('lg:[@container(min-width:65.625rem)]:whitespace-nowrap'))).toEqual([true]);
+  });
+
   it('has no figure when no total is known and no row has a gap', () => {
     const foot = footOf([makeRow({ ...TO_LINK, ...NOT_READ }), makeRow({ ...TO_LINK, ...NOT_READ })]);
     expect([said(foot), said(foot, 'phone')]).toEqual([{ supplier: ['סך הכול, 2 חשבוניות'] }, { supplier: ['סך הכול, 2 חשבוניות'] }]);

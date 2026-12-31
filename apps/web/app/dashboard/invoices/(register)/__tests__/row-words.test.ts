@@ -198,6 +198,11 @@ describe('an invoice that waits', () => {
     const ctx = context({ unread: { b: 'ocr_failed' } });
     expect(whoWords(waitingRow({ id: 'a' }), ctx)).toEqual({ kind: 'waiting', text: 'מחכה לשיוך להזמנה' });
   });
+
+  it('and has a gap that somebody holds says both, and the failed read in place of the link there too', () => {
+    const row = makeOpenRow({ openAgorot: agorot() }, { ...TO_LINK, id: 'a' });
+    expect(whoWords(row, context({ unread: { a: 'ocr_failed' } }))).toMatchObject({ kind: 'open', who: 'אצלכם', waiting: 'הקריאה נכשלה' });
+  });
 });
 
 describe('every other invoice', () => {

@@ -28,6 +28,10 @@ describe('the pay-by date and what is left', () => {
     expect(dueOf(makeRow({ ...payBy('2027-01-30'), ...over }), context())).toEqual({ date: '30.01.2027', left: null });
   });
 
+  it('an invoice whose total was not read still has its countdown: it is to be paid all the same', () => {
+    expect(dueOf(makeRow({ ...payBy('2027-01-30'), totalInclVatAgorot: 0 }), context())?.left).toBe('נותרו 30 ימים');
+  });
+
   it('a copy that is held has none, as nobody is to pay it; while that is still to be decided it has', () => {
     const copy = { ...payBy('2027-01-30'), state: 'held_duplicate', tab: 'held' } as const;
     expect(dueOf(makeRow({ ...copy, place: 'dup' }), context())).toBeNull();
