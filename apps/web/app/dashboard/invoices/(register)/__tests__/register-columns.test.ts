@@ -7,10 +7,7 @@ import { agorot, context, makeDecision, makeOpenRow, makeRow } from './make-row'
 
 const column = (id: ColumnId, over?: Partial<RowContext>) => registerColumns(context(over)).find((c) => c.id === id);
 
-/** What a column is worth for a row: agorot for money, null when it is not known. */
-const valueOf = (id: ColumnId, row: RegisterRow) => column(id)?.value?.(row);
-
-/** What the export writes for a row: `exportValue`, else `value`. */
+/** What the export takes for a row: `exportValue`, else `value`. */
 function written(id: ColumnId, row: RegisterRow, over?: Partial<RowContext>) {
   const c = column(id, over);
   return (c?.exportValue ?? c?.value)?.(row);
@@ -30,12 +27,9 @@ describe('the columns of the invoices list (SPEC 3.6)', () => {
     ]);
   });
 
-  it('are money, with two decimals, for the total and the gap', () => {
+  it('are money for the total and the gap', () => {
     const money = registerColumns(context()).filter((c) => c.kind === 'money');
-    expect(money.map((c) => [c.id, c.decimals])).toEqual([
-      ['total', 2],
-      ['gap', 2],
-    ]);
+    expect(money.map((c) => c.id)).toEqual(['total', 'gap']);
   });
 
   it('are identified by the supplier', () => {
@@ -90,48 +84,38 @@ describe('the columns that ?cols= shows', () => {
 
 describe('the gap column', () => {
   it.each(['in_ocr', 'awaiting_count', 'awaiting_link'] as const)('is unknown, never ₪0, before a match ran: %s', (state) => {
-    const row = makeRow({ state, tab: 'awaiting', place: 'wait', gapAgorot: 4_250 });
-    expect(valueOf('gap', row)).toBeNull();
-    expect(written('gap', row)).toBe('');
+    expect(written('gap', makeRow({ state, tab: 'awaiting', place: 'wait', gapAgorot: 4_250 }))).toBe('');
   });
 
   it('is empty, never ₪0, for an invoice with no gap', () => {
-    const row = makeRow({ gapAgorot: 0 });
-    expect(valueOf('gap', row)).toBeNull();
-    expect(written('gap', row)).toBe('');
+    expect(written('gap', makeRow({ gapAgorot: 0 }))).toBe('');
   });
 
-  it('holds an open gap: agorot for the table, shekels for the export', () => {
-    const row = makeOpenRow({ openAgorot: agorot({ excl: 4_250 }) });
-    expect(valueOf('gap', row)).toBe(4_250);
-    expect(written('gap', row)).toBe(42.5);
+  it('holds an open gap, in shekels', () => {
+    expect(written('gap', makeOpenRow({ openAgorot: agorot({ excl: 4_250 }) }))).toBe(42.5);
   });
 
   it('still holds a gap that was decided', () => {
-    const row = makeRow({ state: 'claim_open', gapAgorot: 4_250, lastDecision: makeDecision({ amountAgorot: 4_250 }) });
-    expect(valueOf('gap', row)).toBe(4_250);
-    expect(written('gap', row)).toBe(42.5);
+    const lastDecision = makeDecision({ amountAgorot: 4_250 });
+    expect(written('gap', makeRow({ state: 'claim_open', gapAgorot: 4_250, lastDecision }))).toBe(42.5);
   });
 
-  it.each<[string, RegisterRow, number | null, number | '']>([
-    ['a possible duplicate, whose gap includes VAT', makeRow({ state: 'held_duplicate', tab: 'held', place: 'dup', gapAgorot: 118_000 }), null, ''],
-    ['a VAT mismatch, which is the VAT itself', makeOpenRow({ openAgorot: agorot({ vat: 1_700 }) }), null, ''],
-    ['the VAT part of a gap', makeOpenRow({ openAgorot: agorot({ excl: 4_250, vat: 1_700 }) }), 4_250, 42.5],
-  ])('never passes another basis off as "before VAT": %s', (_part, row, value, cell) => {
-    expect(valueOf('gap', row)).toBe(value);
+  it.each<[string, RegisterRow, number | '']>([
+    ['a possible duplicate, whose gap includes VAT', makeRow({ state: 'held_duplicate', tab: 'held', place: 'dup', gapAgorot: 118_000 }), ''],
+    ['a VAT mismatch, which is the VAT itself', makeOpenRow({ openAgorot: agorot({ vat: 1_700 }) }), ''],
+    ['the VAT part of a gap', makeOpenRow({ openAgorot: agorot({ excl: 4_250, vat: 1_700 }) }), 42.5],
+  ])('never passes another basis off as "before VAT": %s', (_part, row, cell) => {
     expect(written('gap', row)).toBe(cell);
   });
 });
 
 describe('the total column', () => {
   it('is unknown, never ₪0, while the total was not read', () => {
-    const row = makeRow({ totalInclVatAgorot: 0 });
-    expect(valueOf('total', row)).toBeNull();
+    expect(written('total', makeRow({ totalInclVatAgorot: 0 }))).toBeNull();
   });
 
   it('holds the negative amount of a credit note', () => {
-    const row = makeRow({ totalInclVatAgorot: -23_650 });
-    expect(valueOf('total', row)).toBe(-23_650);
+    expect(written('total', makeRow({ totalInclVatAgorot: -23_650 }))).toBe(-23_650);
   });
 });
 
@@ -155,9 +139,7 @@ describe('the date columns', () => {
   });
 
   it('leave the pay-by cell empty when payBy is not known, whatever dueDate says', () => {
-    const row = makeRow({ dueDate: new Date('2026-11-30T10:00:00Z'), payBy: null });
-    expect(valueOf('due', row)).toBeNull();
-    expect(written('due', row)).toBe('');
+    expect(written('due', makeRow({ dueDate: new Date('2026-11-30T10:00:00Z'), payBy: null }))).toBe('');
   });
 });
 

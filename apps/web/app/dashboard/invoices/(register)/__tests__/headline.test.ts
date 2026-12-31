@@ -162,6 +162,12 @@ const SENTENCES: Sentence[] = [
     en: '2 gaps are waiting for you, and 1 gap with management.',
   },
   {
+    when: 'both sides are the VAT itself',
+    open: makeOpen({ owner: { count: 1, agorot: { vat: 1_700 } }, manager: { count: 1, agorot: { vat: 900 } } }),
+    he: `פער של ${he(17)} מע״מ מחכה לכם, ועוד ${he(9)} אצל הניהול.`,
+    en: `A gap of ${en(17)} VAT is waiting for you, and ${en(9)} with management.`,
+  },
+  {
     when: 'none is mine, and theirs are on two VAT bases',
     open: makeOpen({ owner: { count: 1, agorot: { excl: 5_000 } }, bookkeeper: { count: 1, agorot: { incl: 118_000 } } }, 'manager'),
     he: 'אין פער שמחכה לכם, ו־2 פערים אצל אחרים.',

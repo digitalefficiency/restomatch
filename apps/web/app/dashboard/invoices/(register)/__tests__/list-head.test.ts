@@ -110,7 +110,7 @@ describe('a press on an arrow', () => {
 
   it('is taken over by the screen, which goes to that month', () => {
     const e = click();
-    expect(press(PREV, -2, e).mock.calls).toEqual([['/dashboard/invoices?month=-3']]);
+    expect(press(PREV, -2, e).mock.calls).toEqual([[-3]]);
     expect(e.preventDefault).toHaveBeenCalledOnce();
   });
 
@@ -149,7 +149,7 @@ describe('the way back to this month', () => {
     back.onClick?.(click({ ctrlKey: true }));
     expect(onMonth).not.toHaveBeenCalled();
     back.onClick?.(click());
-    expect(onMonth.mock.calls).toEqual([['/dashboard/invoices?month=0']]);
+    expect(onMonth.mock.calls).toEqual([[0]]);
   });
 });
 
@@ -175,7 +175,7 @@ describe('the search', () => {
     propsOf(theHead({ search: { value, onChange, ref: createRef() } }), 'data-testid', SEARCH);
   const type = (value: string, key: string) => {
     const onChange = vi.fn();
-    const e = { key, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    const e = { key, preventDefault: vi.fn() };
     field(value, onChange).onKeyDown?.(e);
     return { onChange, e };
   };
@@ -186,11 +186,10 @@ describe('the search', () => {
     expect(onChange.mock.calls).toEqual([['ספק א']]);
   });
 
-  it('is emptied by Escape, which goes no further', () => {
+  it('is emptied by Escape, which is then used up', () => {
     const { onChange, e } = type('ספק א', 'Escape');
     expect(onChange.mock.calls).toEqual([['']]);
     expect(e.preventDefault).toHaveBeenCalledOnce();
-    expect(e.stopPropagation).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -200,7 +199,6 @@ describe('the search', () => {
     const { onChange, e } = type(value, key);
     expect(onChange).not.toHaveBeenCalled();
     expect(e.preventDefault).not.toHaveBeenCalled();
-    expect(e.stopPropagation).not.toHaveBeenCalled();
   });
 });
 

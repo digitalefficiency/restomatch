@@ -162,6 +162,13 @@ describe('a decided gap', () => {
     expect(whoWords(row, context())).toMatchObject({ result: 'הפער: נוסף לבקשת הזיכוי' });
   });
 
+  it('is a part too when the rest of the gap is the same ₪ on another VAT basis', () => {
+    const lastDecision = makeDecision({ basis: 'vat', amountAgorot: 1_700 });
+    const row = makeRow({ state: 'claim_open', gapAgorot: 3_400, lastDecision });
+    const vat = formatIls(17, { maximumFractionDigits: 2, locale: 'he' });
+    expect(stripIsolates((whoWords(row, context()) as { result: string }).result)).toBe(`נוסף לבקשת הזיכוי, ${vat} מע״מ`);
+  });
+
   it('is only what a person decided: a credit with no decision on the row says nothing', () => {
     expect(whoWords(makeRow({ state: 'claim_open', gapAgorot: 10_000 }), context())).toBeNull();
   });

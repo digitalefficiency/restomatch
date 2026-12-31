@@ -202,6 +202,12 @@ describe('an open gap when the queue does not tell it', () => {
 });
 
 describe('"received 0" needs the detail: was the line counted?', () => {
+  it.each(UNREAD)('a line that was received in part says all it knows without it: %s', (detail) => {
+    const { figures, missing } = tell(openRow(), { detail });
+    expect(figures[0]).toBe('חויבו 12 ק״ג, התקבלו 7 ק״ג');
+    expect([figures.length, missing]).toEqual([2, null]);
+  });
+
   const row = openRow({ openAgorot: agorot({ excl: 24_000 }) });
   const queue = [makeGap({ expectedValue: '0.0000', qtyReceived: '0.000', deltaAmount: '240.00', claimAgorot: 24_000 })];
   const ofTheGap = (notCounted: boolean) => makeLine({ qtyReceived: 0, notCounted, findings: [makeFinding()] });

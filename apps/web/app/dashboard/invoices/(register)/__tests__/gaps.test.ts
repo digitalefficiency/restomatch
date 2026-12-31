@@ -92,6 +92,10 @@ describe('an open gap and a decision on the same invoice', () => {
     expect(gapParts(partlyDecidedRow({ excl: 2_000 }, 5_000, { amountAgorot: 3_000 }))).toEqual({ excl: 5_000, incl: 0, vat: 0 });
   });
 
+  it('an open part including VAT is taken off the gap, and the decided rest is before VAT', () => {
+    expect(gapParts(partlyDecidedRow({ incl: 118_000 }, 120_000, { amountAgorot: 2_000 }))).toEqual({ excl: 2_000, incl: 118_000, vat: 0 });
+  });
+
   it('an open VAT mismatch and a decided one are one amount of VAT', () => {
     const row = partlyDecidedRow({ vat: 1_000 }, 2_700, { amountAgorot: 1_700, basis: 'vat' });
     expect(gapParts(row)).toEqual({ excl: 0, incl: 0, vat: 2_700 });
@@ -196,6 +200,11 @@ describe('the totals under the rows', () => {
     expect(listTotals(rows)).toMatchObject({ gap: both, open: both, decided: false });
   });
 
+  it('so is the VAT mismatch of a held copy', () => {
+    const copy = makeOpenRow({ openCount: 2, openAgorot: agorot({ incl: 116_300, vat: 1_700 }) }, COPY);
+    expect(listTotals([copy])).toMatchObject({ gap: { incl: 118_000 }, open: { excl: 0, incl: 118_000, vat: 0 } });
+  });
+
   it('a held copy that cannot be claimed on yet is less open than its gap, but nobody decided it', () => {
     expect(listTotals([makeOpenRow({ openAgorot: agorot() }, COPY)])).toMatchObject({ open: NO_GAP, decided: false });
   });
@@ -271,9 +280,8 @@ describe('a gap in print', () => {
     ]);
   });
 
-  it('has no line for a basis with no ₪, and none at all for no gap', () => {
+  it('has no line for a basis with no ₪', () => {
     expect(gapLines(agorot({ vat: 1_700 }), 'he').map((line) => line.basis)).toEqual(['vat']);
-    expect(gapLines(null, 'he')).toEqual([]);
   });
 });
 

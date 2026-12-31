@@ -33,12 +33,8 @@ export function InvoiceState({ row, locale }: { row: Pick<RegisterRow, 'state' |
 }
 
 /** A supplier's name as the invoice has it, or "ספק לא זוהה". */
-export function SupplierName({ name, locale, className }: { name: string | null; locale: Locale; className?: string }) {
-  return (
-    <bdi className={className} {...originalProps(name)}>
-      {name ?? createTranslator(locale, invoices)('needsLines.noSupplier')}
-    </bdi>
-  );
+export function SupplierName({ name, locale }: { name: string | null; locale: Locale }) {
+  return <bdi {...originalProps(name)}>{name ?? createTranslator(locale, invoices)('needsLines.noSupplier')}</bdi>;
 }
 
 /** Figures that read left to right inside a Hebrew line: an invoice's number, a date. */

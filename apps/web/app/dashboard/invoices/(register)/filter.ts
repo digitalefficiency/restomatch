@@ -26,17 +26,15 @@ export interface ListFilter {
 
 type SupplierFields = Pick<RegisterRow, 'supplierId' | 'supplierName'>;
 
-/** The filter's value for a row: its supplier, its name when the server sent no id, else `NO_SUPPLIER`. */
-function supplierKey(row: SupplierFields): string {
-  return row.supplierId ?? (row.supplierName ? `name:${row.supplierName}` : NO_SUPPLIER);
-}
+/** The filter's value for a row. */
+const supplierKey = (row: SupplierFields): string => row.supplierId ?? NO_SUPPLIER;
 
 /** The suppliers of these rows by name, "ספק לא זוהה" last. */
 export function supplierOptions(rows: readonly SupplierFields[], locale: Locale): SupplierOption[] {
   const byId = new Map<string, string | null>();
   for (const row of rows) {
     const id = supplierKey(row);
-    if (!byId.has(id)) byId.set(id, id === NO_SUPPLIER ? null : (row.supplierName ?? null));
+    if (!byId.has(id)) byId.set(id, row.supplierName);
   }
   const collator = new Intl.Collator(intlLocaleOf(locale), { numeric: true });
   return [...byId]
@@ -53,7 +51,7 @@ export function matchesQuery(row: Pick<RegisterRow, 'supplierName' | 'invoiceNum
   const q = folded(query);
   if (q === '') return true;
   const number = folded(row.invoiceNumber);
-  return folded(row.supplierName).includes(q) || number.includes(q) || (joined(q) !== '' && joined(number).includes(joined(q)));
+  return folded(row.supplierName).includes(q) || number.includes(q) || joined(number).includes(joined(q));
 }
 
 export function isFiltering(filter: ListFilter): boolean {

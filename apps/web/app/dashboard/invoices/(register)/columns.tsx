@@ -88,25 +88,15 @@ export function registerColumns(ctx: RowContext): ColumnDef<RegisterRow>[] {
   const defs: Record<ColumnId, Omit<ColumnDef<RegisterRow>, 'id' | 'header'>> = {
     supplier: { identity: true, value: (r) => r.supplierName ?? t('needsLines.noSupplier') },
     number: { value: (r) => r.invoiceNumber ?? '' },
-    date: {
-      kind: 'date',
-      value: (r) => (r.invoiceDate ? new Date(r.invoiceDate).getTime() : null),
-      exportValue: (r) => dayText(r.invoiceDate, locale, timeZone),
-    },
-    // No export value of its own: the shared export writes a word for a total that is not known.
-    total: { kind: 'money', decimals: 2, value: knownTotal },
-    due: {
-      kind: 'date',
-      value: (r) => (r.payBy ? Date.parse(r.payBy.date) : null),
-      exportValue: (r) => (r.payBy ? r.payBy.date.split('-').reverse().join('.') : ''),
-    },
-    status: { kind: 'status', value: (r) => t(stateKey(r.state)) },
+    date: { value: (r) => dayText(r.invoiceDate, locale, timeZone) },
+    // Agorot, and no text of its own: the shared export writes a word for a total that is not known.
+    total: { kind: 'money', value: knownTotal },
+    due: { value: (r) => (r.payBy ? r.payBy.date.split('-').reverse().join('.') : '') },
+    status: { value: (r) => t(stateKey(r.state)) },
     who: { hideable: false, value: (r) => whoText(r, ctx) },
     gap: {
       kind: 'money',
-      decimals: 2,
-      // Before VAT, as the head says; a part on another basis has its own words in the cell.
-      value: (r) => gapParts(r)?.excl || null,
+      // Before VAT, as the head says; a part on another basis gets a column of its own (`listCsv`).
       exportValue: (r) => {
         const gap = gapParts(r)?.excl;
         return gap ? shekels(gap) : '';

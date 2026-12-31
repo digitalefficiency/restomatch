@@ -52,7 +52,7 @@ export function listView({ month, view, filter, sel, page }: ListViewInput): Lis
     month.filter((r) => inView(r, view)),
     filter,
   );
-  const openIndex = sel == null ? -1 : shown.findIndex((r) => r.id === sel);
+  const openIndex = shown.findIndex((r) => r.id === sel);
   return {
     shown,
     whole: view == null && !isFiltering(filter),

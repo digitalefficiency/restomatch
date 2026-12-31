@@ -7,8 +7,8 @@ import type { Shape } from '../../translate';
  *
  * With whom a gap is, how long, why and what was decided are never written here: they come from
  * `gap.*` through `lib/invoices/words.ts`. Amounts arrive formatted and with their VAT basis
- * (`openAmountText`, `amountText`), so no string here writes a basis for a gap or a ₪ sign beside
- * a placeholder; `{role}` is `roleWord(role, 'the', locale)` or `lead.others`.
+ * (`openAmountText`, `amountText`), so no string here writes a basis for a gap (but the heads in
+ * `csv`) or a ₪ sign beside a placeholder; `{role}` is `roleWord(role, 'the', locale)` or `lead.others`.
  */
 export const listHe = {
   /** The one sentence that opens the page: what waits for the viewer, then what waits for others. */

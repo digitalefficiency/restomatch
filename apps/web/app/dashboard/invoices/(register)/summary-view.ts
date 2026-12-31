@@ -1,4 +1,4 @@
-import { qtyOverKindOf } from '@/app/dashboard/approvals/desk-facts';
+import { qtyOverKindOf, units4 } from '@/app/dashboard/approvals/desk-facts';
 import { itemName } from '@/app/dashboard/approvals/desk-text';
 import { discrepancyLabel } from '@/app/dashboard/approvals/vocab';
 import { approvals } from '@/lib/i18n/messages/approvals';
@@ -120,9 +120,9 @@ function gapStory(input: StoryInput, holding: Holding): Story {
   const id = shownGapId(holding);
   const waits = row.state === 'awaiting_link' ? waitingNotes(input) : { notes: [], missing: null };
   // What was already decided on the invoice's other gaps is said too: the row's gap is both parts.
-  const unread = typeof detail === 'string' ? detail : null;
+  const unanswered = typeof detail === 'string' ? detail : null;
   const notes = [...waits.notes, ...(typeof detail === 'string' ? [] : decidedNotes(decisionsOf(detail), ctx))];
-  const unsaid = (row.lastDecision && unread) ?? waits.missing;
+  const unsaid = (row.lastDecision && unanswered) ?? waits.missing;
   // The row's own words are about its leading gap; another gap's wait for the queue.
   const known = id === holding.leadingGapId ? gapLine(holding, now, locale, timeZone) : null;
   const gap = typeof queue === 'string' ? undefined : queue.find((g) => g.id === id);
@@ -139,10 +139,10 @@ function gapStory(input: StoryInput, holding: Holding): Story {
 
   const t = createTranslator(locale, approvals);
   // Only "received 0" needs the detail: was the line counted at all?
-  const asksDetail = qtyOverKindOf(gap) === '5b';
+  const asksDetail = qtyOverKindOf(gap) === '5b' && units4(gap.expectedValue) === 0n;
   const line = typeof detail === 'string' ? undefined : detail.lines.find((l) => l.findings.some((f) => f.id === gap.id));
   const loading = asksDetail && detail === 'loading';
-  const calc = loading ? { first: null, second: null } : gapLinesText(gapLinesOf(gap, line?.notCounted ?? null), locale);
+  const calc = gapLinesText(gapLinesOf(gap, line?.notCounted ?? null), locale);
   // One gap is shown; when the invoice's open gaps come to another amount, that is said too.
   const shown = onBasis(gap.claimBasis, gap.claimed ? 0 : gap.claimAgorot);
   const allOpen = openAmountText(holding.openAgorot, locale);
@@ -159,7 +159,7 @@ function gapStory(input: StoryInput, holding: Holding): Story {
     figures: loading ? [] : [calc.first, calc.second, all].filter(isText),
     notes,
     action: actionOf(row, holding, row.pageQuestionOpen || gap.pageQuestion, ctx),
-    missing: (asksDetail && unread) || unsaid,
+    missing: (asksDetail && unanswered) || unsaid,
   };
 }
 

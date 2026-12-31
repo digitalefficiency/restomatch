@@ -104,20 +104,9 @@ describe('the supplier filter', () => {
     expect(supplierOptions([], 'he')).toEqual([]);
   });
 
-  it('a supplier with a name and no id is an option of its own, and it finds that supplier’s invoices', () => {
-    const named = makeRow({ supplierId: null, supplierName: 'ספק ד' });
-    const otherName = makeRow({ supplierId: null, supplierName: 'ספק ה' });
-    const unknown = makeRow({ supplierId: null, supplierName: null });
-    const rows = [unknown, otherName, named];
-
-    const options = supplierOptions(rows, 'he');
-    expect(options.map((o) => o.name)).toEqual(['ספק ד', 'ספק ה', null]);
-    expect(filterRows(rows, { query: '', supplier: options[0]?.id ?? null })).toEqual([named]);
-  });
-
   it('the unknown supplier finds only the invoices whose supplier was not identified', () => {
     const unknown = makeRow({ supplierId: null, supplierName: null });
-    const rows = [makeRow(), unknown, makeRow({ supplierId: null, supplierName: 'ספק ד' })];
+    const rows = [makeRow(), unknown];
     expect(filterRows(rows, { query: '', supplier: NO_SUPPLIER })).toEqual([unknown]);
   });
 

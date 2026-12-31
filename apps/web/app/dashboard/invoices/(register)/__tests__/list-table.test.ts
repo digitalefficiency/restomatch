@@ -466,6 +466,11 @@ describe('the state of an invoice', () => {
     const cell = cellOf(row, 'status');
     expect([seen(cell), only(cell, 'data-testid', 'invoice-state').attrs['data-tone']]).toEqual([word, tone]);
   });
+
+  it('has the sign of a credit note on a credit request, and on nothing else', () => {
+    const credit = (row: RegisterRow) => withAttr(cellOf(row, 'status'), 'class').filter((el) => classesOf(el).includes('lucide-rm-credit')).length;
+    expect([credited(4_000), open({ excl: 3_870 }), copy(), makeRow(TO_LINK), makeRow()].map(credit)).toEqual([1, 0, 0, 0, 0]);
+  });
 });
 
 describe('the gap of a row', () => {

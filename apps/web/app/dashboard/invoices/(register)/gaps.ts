@@ -75,9 +75,8 @@ export interface GapLine {
   beside: string | null;
 }
 
-/** A gap as it is printed: one line per VAT basis, the one before VAT first; none for no gap. */
-export function gapLines(gap: AgorotByBasis | null, locale: Locale): GapLine[] {
-  if (!gap) return [];
+/** A gap as it is printed: one line per VAT basis, the one before VAT first. */
+export function gapLines(gap: AgorotByBasis, locale: Locale): GapLine[] {
   const t = createTranslator(locale, invoices);
   const label = { excl: t('register.col.gap'), incl: t('list.csv.gapIncl'), vat: t('list.csv.gapVat') };
   return BASES.filter((b) => gap[b] !== 0).map((basis) => ({
@@ -127,8 +126,8 @@ export function listTotals(rows: readonly RegisterRow[]): ListTotals {
  * "פתוח ₪296.00" under the sum of the gaps: once part of them is decided, what is still open; else
  * null. Under the column's head an amount before VAT stands bare; with no heads (a phone) it says so.
  */
-export function stillOpenText({ gap, open, decided }: ListTotals, locale: Locale, underHead: boolean): string | null {
-  if (!decided || BASES.every((b) => open[b] === gap[b])) return null;
+export function stillOpenText({ open, decided }: ListTotals, locale: Locale, underHead: boolean): string | null {
+  if (!decided) return null;
   const bare = underHead && open.incl === 0 && open.vat === 0 && open.excl !== 0;
   const amount = bare ? formatIls(open.excl / 100, { maximumFractionDigits: 2, locale }) : openAmountText(open, locale);
   return amount == null ? null : createTranslator(locale, invoices)('list.foot.open', { amount });

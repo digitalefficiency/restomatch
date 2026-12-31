@@ -136,9 +136,11 @@ describe('the count and the sum', () => {
 
   // An unread invoice adds 0 to the server's sum. "₪0.00" on a card that holds invoices would be a lie.
   it('a sum of invoices whose totals were not read is unknown, never ₪0', () => {
-    const unread = makePlace('wait', { count: 2, totalInclVatAgorot: 0 });
-    expect(cardOf('wait', [unread])).toMatchObject({ count: 2, totalAgorot: null });
-    expect(cardOf('all', [unread], { totalInclVatAgorot: 0 })).toMatchObject({ count: 2, totalAgorot: null });
+    for (const count of [1, 2]) {
+      const unread = makePlace('wait', { count, totalInclVatAgorot: 0 });
+      expect(cardOf('wait', [unread])).toMatchObject({ count, totalAgorot: null });
+      expect(cardOf('all', [unread], { totalInclVatAgorot: 0 })).toMatchObject({ count, totalAgorot: null });
+    }
   });
 
   it('a month with no invoice has the sum 0, and a credit note’s negative sum is known', () => {

@@ -20,7 +20,7 @@ export const OLDEST_MONTH_OFFSET = -24;
  * Which register month to open. An explicit `?month=` always wins (`?month=0` is
  * the current month on purpose). Otherwise, during the first
  * PREVIOUS_MONTH_GRACE_DAYS days of a month (Israel time), an empty current month
- * opens the previous one, flagged so the page shows the "previous month" chip.
+ * opens the previous one, flagged so the page offers the way to this one.
  */
 export function pickRegisterMonth(args: {
   param: string | undefined;

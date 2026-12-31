@@ -15,7 +15,7 @@ import { listCsv } from './export';
 import { countLine, supplierOptions, type SupplierOption } from './filter';
 import { listTotals } from './gaps';
 import { headlineAction, headlineOf } from './headline';
-import { invoiceHref } from './links';
+import { invoiceHref, monthHref } from './links';
 import { ListBar } from './list-bar';
 import { ListHead, ListLead } from './list-head';
 import { ListTable, Pager, ShowAll } from './list-table';
@@ -32,6 +32,8 @@ const NO_ROWS: readonly RegisterRow[] = [];
 const TYPING_PAUSE_MS = 600;
 /** A held arrow carries the summary along: what it passes is not read from the server (the desk's `DETAIL_SETTLE_MS`). */
 const READ_SETTLE_MS = 120;
+/** Nor is every invoice it passes written in the address (`useOpenId`). */
+const ADDRESS_SETTLE_MS = 300;
 
 /** The value once it has held still for `ms` (the first value at once). */
 function useSettled<T>(value: T, ms: number): T {
@@ -84,16 +86,27 @@ const firstShown = new Map<number, number>();
 
 /**
  * Back and Forward bring the page from the router's cache, as it was before a gap was decided on
- * the desk: a render that was on screen before is read again.
+ * the desk: a render that was on screen before is read again. A press that changes the address
+ * during that read drops it, and the old render stays: it is then asked for once more.
  */
 function useFreshOnReturn(nowMs: number) {
   const router = useRouter();
+  const [reading, startReading] = useTransition();
+  const tries = useRef(0);
   useEffect(() => {
     const first = firstShown.get(nowMs);
-    if (first == null) firstShown.set(nowMs, performance.now());
-    else if (performance.now() - first > 1_000) router.refresh();
-  }, [nowMs, router]);
+    if (first == null) {
+      firstShown.set(nowMs, performance.now());
+      tries.current = 0;
+    } else if (!reading && performance.now() - first > 1_000 && tries.current < 5) {
+      tries.current += 1;
+      startReading(() => router.refresh());
+    }
+  }, [nowMs, reading, router]);
 }
+
+/** What each render of the month was filtered by. It is not in the address, and Back should bring it with the rows. */
+const filters = new Map<number, { query: string; supplier: SupplierOption | null }>();
 
 const onBackAndForward = (notify: () => void) => {
   window.addEventListener('popstate', notify);
@@ -111,7 +124,7 @@ const monthInAddress = () => new URLSearchParams(window.location.search).get('mo
  *   its scroll position.
  */
 function useListUrl(month: string | null, nowMs: number): { url: TableUrlState; leaving: boolean } {
-  const router = useSearchParams();
+  const params = useSearchParams();
   const [url] = useTableUrlState();
   const [, readAgain] = useReducer((n: number) => n + 1, 0);
   useLayoutEffect(() => readAgain(), [nowMs]);
@@ -119,8 +132,39 @@ function useListUrl(month: string | null, nowMs: number): { url: TableUrlState; 
   const [last, setLast] = useState(url);
   if (ours && last !== url) setLast(url);
   if (ours) return { url, leaving: false };
-  if (router.get('month') !== month) return { url: last, leaving: true };
-  return { url: parseTableState(new URLSearchParams(router.toString())), leaving: false };
+  if (params.get('month') !== month) return { url: last, leaving: true };
+  return { url: parseTableState(new URLSearchParams(params.toString())), leaving: false };
+}
+
+/**
+ * The invoice whose summary is open: the address's `sel`, and while the arrows carry the summary along, the one they
+ * have reached. The address follows once they rest: Safari lets a page change its address 100 times in 10 seconds and
+ * then throws, and each change of ours is two (the router repeats it).
+ */
+function useOpenId(sel: string | null, monthPending: boolean): { sel: string | null; carry: (id: string | null) => void } {
+  const [run, setRun] = useState<{ from: string | null; to: string } | null>(null);
+  if (run && run.from !== sel) setRun(null);
+  useEffect(() => {
+    // A change of the address takes back a page that is on its way: none while a month is, and it goes before any other press.
+    if (!run || monthPending) return;
+    const write = () => updateTableUrl({ sel: run.to });
+    const onKeyDown = (e: KeyboardEvent) => {
+      const action = rowActionOf(e, true);
+      if (action !== 'next' && action !== 'prev' && action !== 'first' && action !== 'last') write();
+    };
+    const timer = window.setTimeout(write, ADDRESS_SETTLE_MS);
+    document.addEventListener('click', write, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('click', write, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [run, monthPending]);
+  return {
+    sel: run && run.from === sel ? run.to : sel,
+    carry: (id) => setRun(id == null || id === sel ? null : { from: sel, to: id }),
+  };
 }
 
 export interface RegisterClientProps {
@@ -171,11 +215,18 @@ export function RegisterClient({
   const printing = usePrinting();
   const narrow = useIsNarrow() && !printing;
   const { url, leaving } = useListUrl(monthParam, nowMs);
+  // Pending from a press on another month (`asked`), or on "נסו שוב": the screen answers before the server does.
   const [stepping, startMonth] = useTransition();
+  const [asked, setAsked] = useState<number | null>(null);
+  const nextMonth = stepping ? asked : null;
   const monthPending = stepping || leaving;
+  const { sel, carry } = useOpenId(url.sel, monthPending);
   useFreshOnReturn(nowMs);
-  const [query, setQuery] = useState('');
-  const [supplier, setSupplier] = useState<SupplierOption | null>(null);
+  const [query, setQuery] = useState(() => filters.get(nowMs)?.query ?? '');
+  const [supplier, setSupplier] = useState(() => filters.get(nowMs)?.supplier ?? null);
+  useEffect(() => {
+    filters.set(nowMs, { query, supplier });
+  }, [nowMs, query, supplier]);
   const [allOnPhone, setAllOnPhone] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -200,8 +251,8 @@ export function RegisterClient({
     open,
     window: page,
   } = useMemo(
-    () => listView({ month, view, filter: { query, supplier: supplier?.id ?? null }, sel: url.sel, page: url.page }),
-    [month, view, query, supplier, url.sel, url.page],
+    () => listView({ month, view, filter: { query, supplier: supplier?.id ?? null }, sel, page: url.page }),
+    [month, view, query, supplier, sel, url.page],
   );
   const totals = useMemo(() => listTotals(shown), [shown]);
 
@@ -272,6 +323,7 @@ export function RegisterClient({
   const openSummary = (row: RegisterRow, into: boolean) => {
     setActiveId(row.id);
     if (!narrow && !open) holdInPlace(row.id);
+    carry(null);
     updateTableUrl({ sel: row.id });
     if (into) afterRender(() => summaryRef.current?.focus({ preventScroll: true }));
   };
@@ -326,7 +378,7 @@ export function RegisterClient({
     const to = shown[next];
     if (!to || next === at) return;
     setActiveId(to.id);
-    if (open) updateTableUrl({ sel: to.id });
+    if (open) carry(to.id);
     else if (!narrow && (next < page.start || next >= page.end)) updateTableUrl({ page: pageOf(next) });
     afterRender(() => focusRow(to.id));
   };
@@ -389,6 +441,8 @@ export function RegisterClient({
   /** A search or a supplier changed: the first page, and no summary of a row that may be gone. */
   const refilter = () => {
     setActiveId(null);
+    // Another month on its way comes with its first page and no summary; a change of the address would take it back.
+    if (leaving || nextMonth != null) return;
     if (url.page > 1) updateTableUrl({ page: 1, sel: null });
     else if (url.sel) updateTableUrl({ sel: null });
   };
@@ -424,7 +478,15 @@ export function RegisterClient({
     afterRender(() => (all && ninth ? focusRow(ninth.id) : focusInSight(moreRef.current)));
   };
   // Another month: the search and the supplier stay (their fields say so), the rest starts over.
-  const goToMonth = (href: string) => startMonth(() => router.push(href, { scroll: false }));
+  const goToMonth = (offset: number) => {
+    setAsked(offset);
+    startMonth(() => router.push(monthHref(offset), { scroll: false }));
+  };
+  /** "נסו שוב". */
+  const readAgain = () => {
+    setAsked(null);
+    startMonth(() => router.refresh());
+  };
   const [monthShown, setMonthShown] = useState(monthOffset);
   if (monthShown !== monthOffset) {
     setMonthShown(monthOffset);
@@ -433,9 +495,10 @@ export function RegisterClient({
   }
 
   // What changed is said once it stands: a card or a month at once, a search or a supplier after a pause.
-  const said = (narrow ? count.phone : count.desk) ?? t('list.empty.nothing');
+  const said = list ? ((narrow ? count.phone : count.desk) ?? t('list.empty.nothing')) : t('register.error');
   const filterNow = JSON.stringify([supplier?.id ?? null, query]);
-  const shownNow = JSON.stringify([monthOffset, view, filterNow]);
+  // A month that could not be read is said each time it fails.
+  const shownNow = JSON.stringify([monthOffset, view, filterNow, list ? null : nowMs]);
   const announced = useRef({ shownNow, monthOffset, filterNow });
   useEffect(() => {
     const before = announced.current;
@@ -480,15 +543,16 @@ export function RegisterClient({
 
   if (extra) {
     return (
-      <div {...root}>
-        <ExtraView view={extra} lines={lines} more={more} onView={showView} onRetry={() => router.refresh()} />
+      <div {...root} aria-busy={monthPending || undefined} className={monthPending ? 'opacity-60' : undefined}>
+        <ExtraView view={extra} lines={lines} more={more} onView={showView} onRetry={readAgain} />
       </div>
     );
   }
 
   const head = (
     <ListHead
-      monthOffset={monthOffset}
+      // A second press on an arrow counts from the month the first one asked for, also before it is here.
+      monthOffset={nextMonth ?? monthOffset}
       monthLabel={monthLabel}
       fellBack={fellBack}
       pending={monthPending}
@@ -501,12 +565,12 @@ export function RegisterClient({
     return (
       <div {...root}>
         {head}
-        <div className="mt-4">
+        <div aria-busy={monthPending || undefined} className={monthPending ? 'mt-4 opacity-60' : 'mt-4'}>
           <Banner
             tone="danger"
             title={t('register.error')}
             action={
-              <Button variant="secondary" size="sm" className="max-lg:min-h-11" onClick={() => router.refresh()}>
+              <Button variant="secondary" size="sm" className="max-lg:min-h-11" onClick={readAgain}>
                 {t('register.retry')}
               </Button>
             }
@@ -523,7 +587,7 @@ export function RegisterClient({
         invoiceHref: invoiceHref(open, view, monthOffset),
         read: settledId === open.id,
         headingRef: summaryRef,
-        onRefresh: () => router.refresh(),
+        onRefresh: readAgain,
         onClose: closeSummary,
       }
     : null;

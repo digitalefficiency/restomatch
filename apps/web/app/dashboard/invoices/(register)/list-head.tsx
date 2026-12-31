@@ -24,15 +24,14 @@ const STEPS = {
  * An arrow of the month control. At the end of the range it stays the same link and leads nowhere:
  * if it went away, the focus of a person who steps with Enter would go with it.
  */
-function MonthStep({ kind, monthOffset, onMonth }: { kind: keyof typeof STEPS; monthOffset: number; onMonth: (href: string) => void }) {
+function MonthStep({ kind, monthOffset, onMonth }: { kind: keyof typeof STEPS } & Pick<ListHeadProps, 'monthOffset' | 'onMonth'>) {
   const t = useT(invoices);
   const { by, name, testId, fk } = STEPS[kind];
   const to = monthOffset + by;
   const leads = to <= 0 && to >= OLDEST_MONTH_OFFSET;
-  const href = monthHref(leads ? to : monthOffset);
   return (
     <Link
-      href={href}
+      href={monthHref(leads ? to : monthOffset)}
       scroll={false}
       aria-label={t(name)}
       aria-disabled={leads ? undefined : true}
@@ -41,7 +40,7 @@ function MonthStep({ kind, monthOffset, onMonth }: { kind: keyof typeof STEPS; m
       onClick={(e) => {
         if (leads && !isPlainClick(e)) return;
         e.preventDefault();
-        if (leads) onMonth(href);
+        if (leads) onMonth(to);
       }}
       className={cn(
         'inline-flex size-8 shrink-0 items-center justify-center rounded-control transition-colors duration-micro ease-standard',
@@ -61,14 +60,15 @@ const NAME_ROOM = 'box-content min-w-24 ltr:min-w-[6.75rem]';
 const NAME_ON_PHONE = 'max-lg:rounded-control max-lg:bg-surface-sunken max-lg:px-2.5 max-lg:py-1';
 
 export interface ListHeadProps {
+  /** The month the arrows count from: the one shown, or the one on its way. */
   monthOffset: number;
   monthLabel: string;
   /** Opened on the previous month because this one is still empty: a way back to it is offered. */
   fellBack: boolean;
   /** Another month is on its way. */
   pending: boolean;
-  /** A plain click on a month's link. */
-  onMonth: (href: string) => void;
+  /** A plain click on a month's link, with the month's offset. */
+  onMonth: (monthOffset: number) => void;
   /** Null when the month could not be read: there is nothing to search. */
   search: { value: string; onChange: (value: string) => void; ref: React.RefObject<HTMLInputElement | null> } | null;
 }
@@ -76,7 +76,6 @@ export interface ListHeadProps {
 /** The page's name, the month with the way to the previous and the next one, and the search. */
 export function ListHead({ monthOffset, monthLabel, fellBack, pending, onMonth, search }: ListHeadProps) {
   const t = useT(invoices);
-  const now = monthHref(0);
   return (
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
       <h1 tabIndex={-1} className="text-title-lg text-fg focus:outline-none">
@@ -94,14 +93,14 @@ export function ListHead({ monthOffset, monthLabel, fellBack, pending, onMonth, 
       </div>
       {fellBack ? (
         <Link
-          href={now}
+          href={monthHref(0)}
           scroll={false}
           data-testid="register-prev-month-shown"
           data-fk="month-now"
           onClick={(e) => {
             if (!isPlainClick(e)) return;
             e.preventDefault();
-            onMonth(now);
+            onMonth(0);
           }}
           className="inline-flex min-h-6 items-center text-sub text-primary underline-offset-4 hover:underline max-lg:min-h-11 max-lg:basis-full [@media(pointer:coarse)]:min-h-11"
         >
@@ -117,10 +116,9 @@ export function ListHead({ monthOffset, monthLabel, fellBack, pending, onMonth, 
             value={search.value}
             onChange={(e) => search.onChange(e.target.value)}
             onKeyDown={(e) => {
-              // The first Escape empties the field and stays in it. Going on, it would take the focus to the open summary's row.
+              // The first Escape empties the field and stays in it.
               if (e.key !== 'Escape' || search.value === '') return;
               e.preventDefault();
-              e.stopPropagation();
               search.onChange('');
             }}
             placeholder={t('list.search.placeholder')}
