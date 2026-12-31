@@ -264,6 +264,9 @@ export function ReceiverPwa({
                   : tr('pwa.capturedByMany', { count: formatNumber(attributed.length, locale), names }),
             }
           : null;
+  // On the receiver's two lists a chip with nothing to tap is a status pill (DS3 SPEC: 22 px, 12 px text):
+  // it fits in the strip between the bar and the page title, so without a connection the title stays readable.
+  const pill = chip !== null && listedAt !== undefined && queued === 0;
 
   return (
     <>
@@ -279,26 +282,37 @@ export function ReceiverPwa({
       <div
         {...{ [SNAPSHOT_OWNER_ATTR]: snapshotOwnerKey({ userId, restaurantId, role }) }}
         className="pointer-events-none fixed inset-x-0 z-40 flex flex-col items-center gap-2 px-4"
-        style={{ top: 'calc(var(--rm-header-h, 4.25rem) + 0.5rem)' }}
+        style={{ top: `calc(var(--rm-header-h, 4.25rem) + ${pill ? '0.25rem' : '0.5rem'})` }}
       >
         <div role="status" aria-live="polite" className="contents">
           {chip ? (
             <p
               data-testid={chip.testId}
-              className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink shadow-card"
+              className={`pointer-events-auto inline-flex max-w-full items-center rounded-full border border-line bg-surface font-medium text-ink shadow-card ${
+                pill ? 'gap-1.5 px-3 py-0.5 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5' : 'gap-2 px-4 py-2 text-sm'
+              }`}
             >
               {chip.icon}
-              <span>{chip.text}</span>
-              {fromDay ? (
-                <span data-testid="pwa-kept-day" className="tabular-nums">
-                  · {fromDay}
-                </span>
-              ) : null}
-              {!online && queued > 0 ? (
-                <span data-testid="pwa-queue-count" className="text-muted">
-                  · {queuedText}
-                </span>
-              ) : null}
+              {/* One sentence: on a narrow phone it wraps between its facts, not into columns. */}
+              <span className="min-w-0">
+                {chip.text}
+                {fromDay ? (
+                  <>
+                    {' · '}
+                    <span data-testid="pwa-kept-day" className="inline-block tabular-nums">
+                      {fromDay}
+                    </span>
+                  </>
+                ) : null}
+                {!online && queued > 0 ? (
+                  <>
+                    {' · '}
+                    <span data-testid="pwa-queue-count" className="inline-block text-muted">
+                      {queuedText}
+                    </span>
+                  </>
+                ) : null}
+              </span>
               {queued > 0 ? (
                 <button
                   type="button"

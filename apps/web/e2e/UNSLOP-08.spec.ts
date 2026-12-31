@@ -340,6 +340,9 @@ test.describe('"היום" without a connection (item 20)', () => {
     await context.setOffline(true);
     await expect(chip).toBeVisible();
     await expect(day).toHaveCount(0); // today's list needs no date
+    // The line sits in the strip above the title: the title's letters (a 24 px font on a 32 px line) stay whole.
+    const [line, title] = [(await chip.boundingBox())!, (await page.locator('main h1').boundingBox())!];
+    expect(line.y + line.height, 'the "no connection" line ends above the title').toBeLessThanOrEqual(title.y + 4);
     await context.setOffline(false);
     await expect(chip).toHaveCount(0, { timeout: 30_000 });
 
@@ -347,7 +350,7 @@ test.describe('"היום" without a connection (item 20)', () => {
     const drawn = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
     await page.clock.setFixedTime(Date.now() + 24 * 60 * 60_000);
     await context.setOffline(true);
-    await expect(day).toHaveText(`· ${drawn}`);
+    await expect(day).toHaveText(drawn);
 
     // Meanwhile somebody received one of them on another phone: with the connection back it leaves the list, with no tap.
     const sql = e2eSql();
