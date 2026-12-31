@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Response } from '@playwright/test';
 import { FORBIDDEN_PAIRS } from '../lib/net/__tests__/forbiddenPairs';
 import { DEMO_OWNER_EMAIL, DEMO_RESTAURANT_NAME } from './env';
 import { e2eSql } from './helpers';
@@ -285,6 +285,30 @@ test.describe('branch switch keeps the place (ia-nav-08, exec-desktop-23)', () =
     expect(res.headers()['location']).toMatch(/\/dashboard\/approvals\?sev=block$/);
     await page.goto('/dashboard/approvals');
     await expect(page.getByTestId('branch-switcher')).toContainText(SECOND_BRANCH);
+    await context.close();
+  });
+
+  test('only a navigation renews the session: a late answer to a query cannot bring the old branch back', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signIn(context, page, DEMO_OWNER_EMAIL);
+    const answers: Response[] = [];
+    page.on('response', (r) => void answers.push(r));
+    await page.goto(`/dashboard/go?r=${secondId}&to=/dashboard`);
+    await expect(page.getByTestId('branch-switcher')).toContainText(SECOND_BRANCH);
+    await page.waitForLoadState('networkidle');
+    // What the client router asks for a link, ahead of the press or at it.
+    await page.evaluate(() => fetch('/dashboard/suppliers', { headers: { RSC: '1', 'Next-Url': '/dashboard' } }).then((r) => r.text()));
+    const setsSession = async (r: Response) =>
+      (await r.headersArray()).some((h) => h.name.toLowerCase() === 'set-cookie' && /session-token/.test(h.value));
+    // Who is signed in, as the sign-in screen asks it.
+    await page.evaluate(() => fetch('/api/auth/session').then((r) => r.text()));
+    const ours = answers.filter((r) => new URL(r.url()).host === new URL(page.url()).host && !r.url().includes('/_next/'));
+    const byKind = { navigation: [] as boolean[], background: [] as boolean[] };
+    for (const r of ours) byKind[r.request().isNavigationRequest() ? 'navigation' : 'background'].push(await setsSession(r));
+    expect(byKind.navigation).toContain(true);
+    expect(byKind.background.length).toBeGreaterThan(1);
+    expect(byKind.background).not.toContain(true);
     await context.close();
   });
 
