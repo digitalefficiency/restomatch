@@ -412,10 +412,11 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 - **Result of its browser job on GitHub** (#415, `84c99732`): 62 failed, 60 of them on `main`'s list, nothing else lost.
   The two others are `W2-16.spec.ts`, "copy budget" of `leaks` (168 words on the first screen, limit 160) and `pay-run`
   (91, limit 83). The pages did not grow: 247 and 128 words, as on `main`. The strip of the cookie window no longer
-  pushes them down, so more of the same page fits the first screen. What is left to do is two numbers in
-  `apps/web/lib/copy/screens.ts` (`first` of `leaks` and of `pay-run`), with this reason. They go with the next push,
-  which counsel's answer brings anyway, and are measured again on top of the joint pull request and #398, because both
-  change these two screens.
+  pushes them down, so more of the same page fits the first screen. Repaired in `ffc93e7a`: `W2-16.spec.ts` switches the
+  window on with the test cookie `rm_consent_force=1`, as the other tests do, and no recorded number changes.
+  Without the window the joint version shows 71 words on `leaks` (limit 160) and 91 on the pay run (limit 83), and 74
+  there with #398 on top (limit 81). So once both are in `main`, no number is needed: take the cookie out of
+  `W2-16.spec.ts` with the push that follows counsel's answer.
 
 ## To tell the lead of the invoice area when #398 is ready
 
