@@ -214,7 +214,7 @@ export const en: Shape<typeof he> = {
   },
   overviewCard: {
     title: 'Dishes hurt by price rises this month',
-    count: '{count} dishes cost more per plate since the start of the month',
+    count: '{count, plural, one {1 dish costs} other {# dishes cost}} more per plate since the start of the month',
     none: 'No dish on the menu got more expensive since the start of the month.',
     perPlate: 'per plate',
     open: 'All dishes',

@@ -53,7 +53,7 @@ export function ExportPreview({ from, to }: { from: string; to: string }) {
       ) : null}
       {p.missingBusinessId.count > 0 && p.missingBusinessId.supplierIds[0] ? (
         <p className="mt-3 text-xs text-muted" data-testid="export-preview-bizid" data-record>
-          {t('preview.missingBusinessId', { count: n(p.missingBusinessId.count) })}{' '}
+          {t('preview.missingBusinessId', { count: p.missingBusinessId.count })}{' '}
           <Link href={`/dashboard/suppliers/${p.missingBusinessId.supplierIds[0]}`} className="text-primary underline-offset-2 hover:underline">
             {t('preview.fix')}
           </Link>

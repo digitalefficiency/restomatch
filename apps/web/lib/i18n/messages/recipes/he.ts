@@ -212,7 +212,7 @@ export const he = {
   },
   overviewCard: {
     title: 'מנות שהתייקרו החודש',
-    count: '{count} מנות עלו יותר לצלחת מתחילת החודש',
+    count: '{count, plural, one {מנה אחת עלתה} other {# מנות עלו}} יותר לצלחת מתחילת החודש',
     none: 'אף מנה בתפריט לא התייקרה מתחילת החודש.',
     perPlate: 'לצלחת',
     open: 'לכל המנות',

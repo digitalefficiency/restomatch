@@ -74,7 +74,7 @@ export const en: Shape<typeof he> = {
   },
   twoFactor: {
     title: 'Two-step verification (2FA)',
-    enabledBody: 'On — an extra layer of protection at every sign-in. {count} recovery codes left.',
+    enabledBody: 'On — an extra layer of protection at every sign-in. Recovery codes left: {count}.',
     disabledBody: 'Recommended — a one-time code from an authenticator app is required on top of your password or link.',
     on: 'On',
     off: 'Off',

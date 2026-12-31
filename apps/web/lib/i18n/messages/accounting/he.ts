@@ -82,7 +82,7 @@ export const he = {
       undated: 'בלי תאריך חשבונית',
       notInUniform: 'חסרות בקובץ האחיד',
     },
-    missingBusinessId: '{count} מספקים בלי ח״פ',
+    missingBusinessId: '{count, plural, one {חשבונית אחת מספק בלי ח״פ} other {# מספקים בלי ח״פ}}',
     shortTotal: '{count} בסכום שאושר כנמוך משורות העמודים',
   },
 };

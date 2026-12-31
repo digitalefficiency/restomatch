@@ -3,7 +3,6 @@ import { ArrowLeft, ChefHat } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Card } from '@/lib/components';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { formatNumber } from '@/lib/i18n/format';
 import { recipes as recipesNs } from '@/lib/i18n/messages/recipes';
 import { originalProps } from '@/lib/i18n/original';
 import { ils, ilsDelta, pct } from './recipe-ui';
@@ -61,7 +60,7 @@ export async function RecipesOverviewCard() {
               {noRecipes
                 ? t('list.empty')
                 : hurt.length
-                  ? t('overviewCard.count', { count: formatNumber(hurt.length, locale) })
+                  ? t('overviewCard.count', { count: hurt.length })
                   : t('overviewCard.none')}
             </p>
             {alertsUnavailable ? (
