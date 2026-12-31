@@ -347,7 +347,7 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
   const settledId = useSettled(openId, READ_SETTLE_MS);
   const openSummary = (row: RegisterRow, into: boolean) => {
     setActiveId(row.id);
-    if (!narrow && !open) holdInPlace(row.id);
+    if (!narrow && row.id !== openId) holdInPlace(row.id);
     carry(row.id);
     updateTableUrl({ sel: row.id });
     if (into) afterRender(() => summaryRef.current?.focus({ preventScroll: true }));
