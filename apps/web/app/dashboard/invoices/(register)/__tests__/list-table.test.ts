@@ -1,66 +1,23 @@
-import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { classesOf, ils, inside, made, markupOf, nothing, only, parse, tagged, tidy, withAttr, type El } from './markup';
 import { pageWindow } from '@/lib/components/table/paging';
 import type { Locale } from '@/lib/i18n/config';
-import { stripIsolates } from '@/lib/i18n/translate';
 import type { GapReason } from '@/lib/invoices/types';
-import { formatIls } from '@/lib/money';
 import { columnsShown, type ColumnId } from '../columns';
 import { listTotals } from '../gaps';
-import type { ListTableProps } from '../list-table';
+import { ListTable, Pager, ShowAll, type ListTableProps } from '../list-table';
 import { PAGE_SIZE, PHONE_ROWS } from '../list-view';
 import type { RegisterRow } from '../model';
 import { NEVER_PRINTED } from './make-gap';
 import { agorot, context, daysAgo, makeDecision, makeOpenRow, makeRow } from './make-row';
-
-// The JSX compiles to React.createElement (classic runtime in vitest): set React first, then import what draws.
-(globalThis as unknown as { React?: typeof React }).React = React;
-const { ListTable, Pager, ShowAll } = await import('../list-table');
-const { I18nProvider } = await import('@/lib/i18n/client');
 
 /**
  * INV-02 · the invoices table as it is drawn (SPEC §2.3, §2.4, §3.6): what a person reads at a desk and on a phone, what a screen
  * reader is told, and the hooks by which other code finds the rows. The clock is NOW, 31.12.2026.
  */
 
-/* ── Reading the markup (there is no DOM here) ────────────────────────────────────────────────── */
-
-interface El {
-  tag: string;
-  attrs: Readonly<Record<string, string>>;
-  children: Array<El | string>;
-}
-
-const ENTITIES: Readonly<Record<string, string>> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'" };
-const decoded = (text: string) => text.replace(/&[#\w]+;/g, (name) => ENTITIES[name] ?? name);
-const attributes = (text: string) =>
-  Object.fromEntries([...text.matchAll(/([\w:-]+)="([^"]*)"/g)].map(([, name = '', value = '']) => [name, decoded(value)]));
-
-/** The elements of a markup. React closes each one, and escapes "<" and ">" wherever they are not a tag's. */
-function parse(html: string): El {
-  const root: El = { tag: '', attrs: {}, children: [] };
-  const path = [root];
-  for (const [, end, tag, attrs = '', text] of html.matchAll(/<(\/?)(\w+)([^<>]*)>|([^<>]+)/g)) {
-    const el: El = { tag: tag ?? '', attrs: attributes(attrs), children: [] };
-    if (!end) path.at(-1)?.children.push(text ? decoded(text) : el);
-    if (end) path.pop();
-    else if (tag) path.push(el);
-  }
-  return root;
-}
-
-const inside = (el: El): El[] => el.children.flatMap((child) => (typeof child === 'string' ? [] : [child, ...inside(child)]));
-const tagged = (el: El, tag: string) => inside(el).filter((e) => e.tag === tag);
-const withAttr = (el: El, name: string) => inside(el).filter((e) => name in e.attrs);
-const classesOf = (el: El) => (el.attrs.class ?? '').split(' ');
-
-/** The one element with this attribute; none, or two, fails the test. */
-function only(el: El, name: string, value: string): El {
-  const [found, ...more] = withAttr(el, name).filter((e) => e.attrs[name] === value);
-  if (!found || more.length > 0) throw new Error(`${found ? 1 + more.length : 'no'} elements with ${name}="${value}"`);
-  return found;
-}
+/* ── What a form shows ────────────────────────────────────────────────────────────────────────── */
 
 /** A phone, or a desk where the table is so many pixels wide: the classes ask for the table's own width. */
 type Form = 'phone' | number;
@@ -91,7 +48,6 @@ function textOf(el: El, form: Form, aloud: boolean, signs = true): string {
   return display === 'block' || /^(caption|t[rhd]|p|button)$/.test(el.tag) ? `\n${text}\n` : text;
 }
 
-const tidy = (text: string) => stripIsolates(text).replace(/\s+/g, ' ').trim();
 /** What a person reads, on one line or block by block; and what a screen reader finds there. */
 const seen = (el: El, form: Form = DESK) => tidy(textOf(el, form, false));
 const lines = (el: El, form: Form = DESK) => textOf(el, form, false).split('\n').map(tidy).filter(Boolean);
@@ -100,12 +56,7 @@ const heard = (el: El, form: Form = DESK) => tidy(textOf(el, form, true));
 const named = (el: El) => seen({ ...el, attrs: Object.fromEntries(Object.entries(el.attrs).filter(([name]) => name !== 'hidden')) });
 const times = (text: string, part: string) => text.split(part).length - 1;
 
-/** "₪1,180.00" as `formatIls` writes it: the Hebrew text has direction marks. */
-const ils = (shekels: number, locale: Locale = 'he') => tidy(formatIls(shekels, { maximumFractionDigits: 2, locale }));
-
 /* ── Drawing ──────────────────────────────────────────────────────────────────────────────────── */
-
-const nothing = () => undefined;
 
 /** What the screen hands over: every column, no summary open, the first row in the tab order, the totals of these rows. */
 function tableProps(over: Partial<ListTableProps>): ListTableProps {
@@ -132,9 +83,6 @@ function tableProps(over: Partial<ListTableProps>): ListTableProps {
   };
 }
 
-const markupOf = (part: ReactElement, locale: Locale = 'he') =>
-  renderToStaticMarkup(createElement(I18nProvider, { locale } as Parameters<typeof I18nProvider>[0], part));
-
 function tableMarkup(over: Partial<ListTableProps>): string {
   const props = tableProps(over);
   return markupOf(createElement(ListTable, props), props.ctx.locale);
@@ -144,34 +92,6 @@ const draw = (over: Partial<ListTableProps> = {}) => parse(tableMarkup(over));
 const rowsIn = (table: El) => withAttr(table, 'data-row-id');
 const cellOf = (row: RegisterRow, id: ColumnId, over: Partial<ListTableProps> = {}) =>
   only(only(draw({ rows: [row], ...over }), 'data-row-id', row.id), 'data-col', id);
-
-interface Handlers {
-  ref?: unknown;
-  onClick?: (press?: unknown) => void;
-  onFocus?: () => void;
-  onKeyDown?: unknown;
-  children?: ReactNode;
-  [name: string]: unknown;
-}
-
-/** The elements a part makes, with their props: a static markup has no handlers. Walked inside a render, where hooks work. */
-function made(part: ReactElement): Array<{ type: unknown; props: Handlers }> {
-  const found: Array<{ type: unknown; props: Handlers }> = [];
-  const walk = (node: ReactNode): void => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!isValidElement<Handlers>(node)) return;
-    const { type, props } = node;
-    if (typeof type === 'function') return walk((type as (props: Handlers) => ReactNode)(props));
-    found.push({ type, props });
-    walk(props.children);
-  };
-  function Walk() {
-    walk(part);
-    return null;
-  }
-  markupOf(createElement(Walk));
-  return found;
-}
 
 /* ── Rows ─────────────────────────────────────────────────────────────────────────────────────── */
 
