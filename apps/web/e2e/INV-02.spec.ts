@@ -3,8 +3,10 @@ import { createRequire } from 'node:module';
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
 import { collectPageErrors, e2eSql, expectShekelLeftOfDigits } from './helpers';
+import { he as approvalsHe } from '../lib/i18n/messages/approvals/he';
 import { inView, orderRows, type PlaceRowInput } from '../lib/invoices/places';
-import { amountText, gapsOfText, openAmountText, waitText } from '../lib/invoices/words';
+import type { DecisionRecord, PayBy } from '../lib/invoices/types';
+import { amountText, decidedWhenText, gapsOfText, openAmountText, payByRemainderText, waitText } from '../lib/invoices/words';
 import { formatIls } from '../lib/money';
 
 /**
@@ -263,6 +265,11 @@ const STATE: Partial<Record<Key, [string, string]>> = {
   HELD: ['block', 'כפולה אפשרית'], ALLOC: ['quiet', 'תקינה'], CAR: ['quiet', 'תקינה'], CREDIT: ['credit', 'לבקשת זיכוי'],
   BILLED: ['quiet', 'תקינה'], NULL: ['quiet', 'תקינה'], PAID: ['quiet', 'שולמה'], PAIDGAP: ['quiet', 'שולמה'],
 };
+/** The colour of the pill that is drawn for each tone (StatusChip's `data-pill`); a quiet word has none. */
+const PILL: Record<string, string | null> = { block: 'leak', warn: 'warn', wait: 'neutral', credit: 'neutral', quiet: null };
+/** The buttons that take a decision anywhere in the product, as the approvals desk names them; the ₪ that follows is cut. */
+const DECISIONS = (({ approve, approveClaimed, reject, escalate, link, reviewed, duplicateApprove, duplicateReject }) =>
+  [approve, approveClaimed, reject, escalate, link, reviewed, duplicateApprove, duplicateReject].map((label) => label.split(' · {')[0]!))(approvalsHe.decision);
 
 let fx: Fx;
 /** The month the rows were written in (year × 12 + month, Israel). */
@@ -387,6 +394,8 @@ interface ListRow {
   state: string;
   place: string | null;
   holding: { role: Viewer; mine: boolean; since: string; openAgorot: Basis } | null;
+  lastDecision: (Omit<DecisionRecord, 'at'> & { at: string }) | null;
+  payBy: PayBy | null;
 }
 interface List {
   rows: ListRow[];
@@ -404,6 +413,16 @@ async function ask<T>(page: Page, procedure: string, input?: object): Promise<T>
   return ((await res.json()) as { result: { data: { json: T } } }).result.data.json;
 }
 const listOf = (page: Page, monthOffset: number) => ask<List>(page, 'invoices.list', { monthOffset });
+
+/** The words of a day as they are now, from the server's answer: past midnight "הוחלט היום" is a date, and "היום האחרון" is gone. */
+const decidedOn = ({ rows, timeZone }: List, key: Key) => {
+  const decision = rows.find((r) => r.id === fx.inv[key])!.lastDecision!;
+  return decidedWhenText({ ...decision, at: new Date(decision.at) }, new Date(), 'he', timeZone);
+};
+const payOn = ({ rows, timeZone }: List, key: Key) => {
+  const payBy = rows.find((r) => r.id === fx.inv[key])!.payBy!;
+  return plain(`${payBy.date.split('-').reverse().join('.')} ${payByRemainderText(payBy, new Date(), 'he', timeZone) ?? ''}`);
+};
 
 /** As a person reads it: no direction marks, every space one space. */
 const plain = (text: string | null) =>
@@ -493,13 +512,14 @@ const filled = (page: Page) =>
       .map((el) => el.innerText.trim());
   });
 
-/** The elements that print a figure in a danger colour: money is never red (DS3-03 `dangerColours`). */
-const redFigures = (page: Page) =>
+/** The elements that print a figure in red or in amber: money is ink (SPEC §2.3; DS3-03 `dangerColours`). */
+const alarmFigures = (page: Page) =>
   page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
-    const red = new Set(['', '-bold', '-bold-hover', '-dot'].map((s) => `rgb(${root.getPropertyValue(`--c-danger${s}`).trim().split(/\s+/).join(', ')})`));
+    const names = ['danger', 'warn'].flatMap((family) => ['', '-bold', '-bold-hover', '-dot'].map((shade) => `--c-${family}${shade}`));
+    const alarm = new Set(names.map((name) => `rgb(${root.getPropertyValue(name).trim().split(/\s+/).join(', ')})`));
     return [...document.querySelectorAll<HTMLElement>('main *')]
-      .filter((el) => el.checkVisibility() && red.has(getComputedStyle(el).color) && [...el.childNodes].some((n) => n.nodeType === 3 && /\d/.test(n.textContent ?? '')))
+      .filter((el) => el.checkVisibility() && alarm.has(getComputedStyle(el).color) && [...el.childNodes].some((n) => n.nodeType === 3 && /\d/.test(n.textContent ?? '')))
       .map((el) => el.innerText.trim().slice(0, 60));
   });
 
@@ -777,6 +797,18 @@ test('the head names the month, and the foot sums what is shown, each VAT basis 
 
 /* ───────────────────────────── the rows (acceptance 5, 10, 14) ───────────────────────────── */
 
+/** Each row's state: its tone, the pill that is drawn for it, its word. */
+const statesOf = async (page: Page) => {
+  const found = await rows(page).evaluateAll((els) =>
+    els.map((el) => {
+      const state = el.querySelector<HTMLElement>('[data-testid="invoice-state"]')!;
+      return [el.getAttribute('data-row-id'), [state.dataset.tone, state.querySelector<HTMLElement>('[data-pill]')?.dataset.pill ?? null, state.innerText.trim()]] as const;
+    }),
+  );
+  return Object.fromEntries(found.map(([id, state]) => [keyOf(id), state]));
+};
+const STATES = Object.fromEntries(Object.entries(STATE).map(([key, [tone, word]]) => [key, [tone, PILL[tone], word]]));
+
 test('every row says its state, with whom its gap is, since when and why, or what was decided; nothing is red money, green or a dash', async ({ browser }) => {
   const page = await open(browser, 'owner');
   const list = await listOf(page, monthNow('full'));
@@ -791,19 +823,13 @@ test('every row says its state, with whom its gap is, since when and why, or wha
     MGR: `אצל הניהול · ${wait('MGR')}`,
     CONS: 'השיוך לתעודות המשלוח עוד לא פעיל',
     WAIT: 'מחכה לשיוך להזמנה',
-    HELD: 'העותק מוחזק · לא ישולם הוחלט היום · בעלים, במקום הנהלת החשבונות',
-    CREDIT: 'הפער: נוסף לבקשת הזיכוי הוחלט היום · בעלים',
-    BILLED: 'הפער: שולם כפי שחויב הוחלט היום · בעלים',
+    HELD: `העותק מוחזק · לא ישולם ${decidedOn(list, 'HELD')} · בעלים, במקום הנהלת החשבונות`,
+    CREDIT: `הפער: נוסף לבקשת הזיכוי ${decidedOn(list, 'CREDIT')} · בעלים`,
+    BILLED: `הפער: שולם כפי שחויב ${decidedOn(list, 'BILLED')} · בעלים`,
     PAIDGAP: `אצלכם · ${wait('PAIDGAP')}`,
     ALLOC: '', CAR: '', NULL: '', PAID: '',
   });
-  const states = await rows(page).evaluateAll((els) =>
-    els.map((el) => {
-      const state = el.querySelector<HTMLElement>('[data-testid="invoice-state"]')!;
-      return [el.getAttribute('data-row-id'), [state.dataset.tone, state.innerText.trim()]] as const;
-    }),
-  );
-  expect(Object.fromEntries(states.map(([id, state]) => [keyOf(id), state]))).toEqual(STATE);
+  expect(await statesOf(page)).toEqual(STATES);
 
   // The gap: before VAT as the head says, a duplicate's with its own basis, and an empty cell where there is none or it is not known.
   const gapOf = (key: Key) => list.rows.find((r) => r.id === fx.inv[key])!.gapAgorot;
@@ -815,7 +841,7 @@ test('every row says its state, with whom its gap is, since when and why, or wha
   // The time to pay: what is left, the last day, and no word for one that is late, paid or not known.
   const due = await columnOf(page, ORDER.owner, 'due');
   expect(due.OWN).toMatch(/^\d{2}\.\d{2}\.\d{4} נותרו \d+ ימים$/);
-  expect(due.OWN2).toMatch(/^\d{2}\.\d{2}\.\d{4} היום האחרון$/);
+  for (const key of ['OWN', 'OWN2'] as const) expect(due[key], key).toBe(payOn(list, key));
   for (const key of ['ALLOC', 'MGR', 'PAID', 'PAIDGAP'] as const) expect(due[key], key).toMatch(/^\d{2}\.\d{2}\.\d{4}$/);
   expect(due.NULL).toBe('');
 
@@ -828,8 +854,14 @@ test('every row says its state, with whom its gap is, since when and why, or wha
     expect(bare(text), `${key}: ₪ beside every amount`).toEqual([]);
   }
   expect(await baseless(page), 'every ₪ has its VAT basis').toEqual([]);
-  expect(await redFigures(page), 'no figure is red').toEqual([]);
+  expect(await alarmFigures(page), 'no figure is red or amber').toEqual([]);
   expect(await greens(page), 'a clean or a paid invoice is plain text').toEqual([]);
+  await page.context().close();
+});
+
+test('the colour of a state is the invoice\'s and not the viewer\'s: a gap that blocks is red also where the manager\'s own gap in it only warns', async ({ browser }) => {
+  const page = await open(browser, 'manager');
+  expect(await statesOf(page)).toEqual(STATES);
   await page.context().close();
 });
 
@@ -872,13 +904,16 @@ test('the bookkeeper reads dense rows with the ₪ in the heads, until another d
   await page.context().close();
 });
 
-test('the owner reads ₪ beside every amount, a dense table included', async ({ browser }) => {
-  const page = await open(browser, 'owner', { cookies: { rm_density: 'compact' } });
-  await expect(page.locator('main table')).toHaveAttribute('data-dense', '');
-  await expect(page.locator('main thead')).toContainText('סכום כולל מע״מ');
-  await expect(page.locator('main thead')).not.toContainText('₪');
-  for (const key of ORDER.owner) expect(bare(await textOf(page, key)), key).toEqual([]);
-  await page.context().close();
+test('the owner and the manager read ₪ beside every amount, a dense table included', async ({ browser }) => {
+  for (const viewer of ['owner', 'manager'] as const) {
+    const page = await open(browser, viewer, { cookies: { rm_density: 'compact' } });
+    await expect(page.locator('main table')).toHaveAttribute('data-dense', '');
+    await expect(page.locator('main thead')).toContainText('סכום כולל מע״מ');
+    await expect(page.locator('main thead')).not.toContainText('₪');
+    expect(await cellOf(page, 'OWN', 'total'), viewer).toContain('₪');
+    for (const key of ORDER[viewer]) expect(bare(await textOf(page, key)), `${viewer}, ${key}`).toEqual([]);
+    await page.context().close();
+  }
 });
 
 /* ───────────────────────────── search, filter, cards, addresses (acceptance 7, 12) ───────────────────────────── */
@@ -1083,6 +1118,7 @@ test('a row opens its summary beside the list: the calculation, the desk on this
   await expect(decideIn(summary(page))).toHaveAttribute('href', deskHref('OWN', 'ownO'));
   expect(await filled(page), 'one filled button, the sentence\'s').toEqual(['להחלטה']);
   expect(await baseless(page)).toEqual([]);
+  expect(await alarmFigures(page), 'the calculation is ink too').toEqual([]);
 
   // A price above the expected: quantity times difference, exactly the gap.
   await openSummary(page, 'OWN2');
@@ -1097,7 +1133,8 @@ test('a row opens its summary beside the list: the calculation, the desk on this
   await expect(decideIn(summary(page))).toHaveCount(0);
 
   // No decision control on the screen, and none was sent.
-  for (const name of [/^אישור/, /^דחייה/, /^אשרו/, /^דחו/, /^להחזיק/, /^לזיכוי/]) await expect(page.locator('main').getByRole('button', { name })).toHaveCount(0);
+  expect(DECISIONS).toContain('שלמו כפי שחויב');
+  for (const name of DECISIONS) await expect(page.locator('main').getByRole('button', { name })).toHaveCount(0);
   await summary(page).getByRole('button', { name: 'סגירת התקציר' }).click();
   await expect(summary(page)).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]sel=/);
@@ -1108,10 +1145,11 @@ test('a row opens its summary beside the list: the calculation, the desk on this
 
 test('the summary of an invoice with no gap to decide: what was decided, by whom, or what it waits for, and never "להחלטה"', async ({ browser }) => {
   const page = await open(browser, 'owner');
+  const list = await listOf(page, monthNow('full'));
   const STORY: Partial<Record<Key, string[]>> = {
-    CREDIT: [`נוסף לבקשת הזיכוי · ${amountText(5000, 'excl', 'he')}`, 'הוחלט היום · בעלים'],
-    BILLED: [`הפער נסגר, שולם כפי שחויב · פער של ${amountText(1500, 'excl', 'he')}`, 'הוחלט היום · בעלים · המחיר עודכן בהסכמה'],
-    HELD: [`העותק מוחזק · לא ישולם · ${amountText(23_600, 'incl', 'he')}`, 'הוחלט היום · בעלים, במקום הנהלת החשבונות'],
+    CREDIT: [`נוסף לבקשת הזיכוי · ${amountText(5000, 'excl', 'he')}`, `${decidedOn(list, 'CREDIT')} · בעלים`],
+    BILLED: [`הפער נסגר, שולם כפי שחויב · פער של ${amountText(1500, 'excl', 'he')}`, `${decidedOn(list, 'BILLED')} · בעלים · המחיר עודכן בהסכמה`],
+    HELD: [`העותק מוחזק · לא ישולם · ${amountText(23_600, 'incl', 'he')}`, `${decidedOn(list, 'HELD')} · בעלים, במקום הנהלת החשבונות`],
     WAIT: ['החשבונית מחכה לשיוך להזמנה.', 'עד השיוך היא לא נספרת בדליפה או בהוצאה.'],
     CONS: ['חשבונית מרכזת.', 'השיוך שלה לתעודות המשלוח עוד לא פעיל.'],
     ALLOC: ['בלי פער פתוח', 'חסר מספר הקצאה'],
@@ -1123,6 +1161,8 @@ test('the summary of an invoice with no gap to decide: what was decided, by whom
     await openSummary(page, key);
     await expectSays(page, parts, key);
     await expect(summary(page).getByRole('link'), key).toHaveText(['פתחו את החשבונית']);
+    // A copy that will not be paid is not to be paid by any day.
+    if (key === 'HELD') await expect(summary(page)).not.toContainText('לתשלום עד');
     expect(await summaryText(page), key).not.toMatch(/(^| )0(\.00)? ₪|null|undefined|NaN|Invalid|חלק מהנתונים/);
     expect(await greens(page), key).toEqual([]);
   }
@@ -1193,6 +1233,8 @@ test('columns and the CSV: a file of what the list shows, each VAT basis in a co
   expect(all.body.map((l) => l[3])).toEqual(ORDER.owner.map((k) => (k === 'NULL' ? 'לא זמין' : String(totals[k]! / 100))));
   expect([agorot(all.foot[3]), agorot(all.foot[7]), agorot(all.foot[8])]).toEqual([await visibleTotal(page), ...[7, 8].map((i) => sum(all.body.map((l) => agorot(l[i] || '0'))))]);
   expect(all.foot[0]).toBe(`סך הכול, ${ORDER.owner.length} חשבוניות`);
+  // On the screen a place says it; a file has no places, so the row does.
+  expect(all.body.filter((l) => l[6] === 'חסר מספר הקצאה').map((l) => l[1])).toEqual([`${PREFIX}ALLOC`]);
 
   // A column goes out of the table and out of the file; the menu stays open, and Escape leaves it on its button.
   const trigger = page.getByRole('button', { name: 'עמודות', exact: true });
@@ -1313,6 +1355,22 @@ const collisions = (page: Page) =>
     }),
   );
 
+/** The VAT bases that are cut: "לפני" ends a line and the next one holds "מע״מ" alone. */
+const cutBases = (page: Page) =>
+  page.locator('main').evaluate((main) => {
+    const cut: string[] = [];
+    const texts = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    for (let text = texts.nextNode(); text; text = texts.nextNode())
+      for (const { index, 0: basis } of (text.nodeValue ?? '').matchAll(/(?:לפני|כולל)\sמע״מ|מע״מ\sבלבד/g)) {
+        const range = document.createRange();
+        range.setStart(text, index);
+        range.setEnd(text, index + basis.length);
+        const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+        if (lines.size > 1) cut.push(text.nodeValue ?? '');
+      }
+    return cut;
+  });
+
 // Once with motion reduced, when globals.css puts off by a frame every size that has a transition: the bookkeeper's dense rows
 // at 1280 wrap by the new sizes, and moved by 48 px.
 for (const [width, reducedMotion, viewer] of [
@@ -1328,6 +1386,7 @@ for (const [width, reducedMotion, viewer] of [
     expect(atRest).toEqual(expect.arrayContaining(['supplier', 'date', 'total', 'due', 'status', 'who', 'gap']));
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     expect(await collisions(page)).toEqual([]);
+    expect(await cutBases(page)).toEqual([]);
 
     // The cards above become one line and the rows above lose one: the pressed row stays under the pointer all the same.
     const pressed = row(page, 'MGR');
@@ -1338,6 +1397,7 @@ for (const [width, reducedMotion, viewer] of [
     expect(await moved(), 'px, opened').toBeLessThanOrEqual(1);
     expect(await overflow(page), 'with the summary').toBeLessThanOrEqual(0);
     expect(await collisions(page), 'with the summary').toEqual([]);
+    expect(await cutBases(page), 'with the summary').toEqual([]);
     // Beside the rows, not over them: the row and the summary share no column of pixels.
     const [r, s] = [(await pressed.boundingBox())!, (await summary(page).boundingBox())!];
     expect(s.x + s.width <= r.x + 1 || r.x + r.width <= s.x + 1).toBe(true);
@@ -1428,7 +1488,7 @@ test('the seeded demo, three roles: the screen and the server agree on the cards
     expect(expected.length).toBeGreaterThan(0);
     const ids = await rows(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-row-id')));
     expect(ids).toEqual(expected.slice(0, 50)); // the first page
-    expect(await redFigures(page), viewer).toEqual([]);
+    expect(await alarmFigures(page), viewer).toEqual([]);
     await page.context().close();
   }
 });
