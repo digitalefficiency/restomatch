@@ -32,6 +32,7 @@ export function ChangesHandled({
     },
   });
   const busy = set.isPending || refreshing;
+  // The name is isolated (\u2068…\u2069): a Hebrew name in an English line must not turn the date around.
   const date = handled ? dateTimeDot(handled.at, locale) : '';
 
   return (
@@ -39,7 +40,7 @@ export function ChangesHandled({
       {handled ? (
         <p role="status" className="inline-flex items-center gap-1.5 text-sm text-muted">
           <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {handled.by ? t('card.handledBy', { name: handled.by, date }) : t('card.handledAt', { date })}
+          {handled.by ? t('card.handledBy', { name: `\u2068${handled.by}\u2069`, date }) : t('card.handledAt', { date })}
         </p>
       ) : null}
       {canChange ? (
@@ -47,6 +48,8 @@ export function ChangesHandled({
           type="button"
           size="sm"
           variant={handled ? 'ghost' : 'secondary'}
+          // The quiet button's text starts on the card's edge when it wraps to its own line.
+          className={handled ? 'max-md:-ms-3' : undefined}
           disabled={busy}
           aria-busy={busy}
           onClick={() => set.mutate({ poId, handled: !handled })}

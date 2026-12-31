@@ -250,7 +250,7 @@ for (const locale of ['he', 'en'] as const) {
       await expect(rowOf(page, po.changed)).toHaveCount(0);
       await page.locator('[data-view="all"]').click();
       const answer = rowOf(page, po.changed).getByTestId('order-answer');
-      await expect(answer).toHaveText(m.w2.answer.handled.replace('{answer}', m.w2.answer.changes.replace('{count}', '3')));
+      await expect(answer).toHaveText(m.w2.answer.handled);
 
       await page.goto(`/dashboard/orders/${po.changed}`);
       await box.getByRole('button', { name: words.undoHandled }).click();

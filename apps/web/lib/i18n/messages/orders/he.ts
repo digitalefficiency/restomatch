@@ -369,7 +369,7 @@ export const he = {
     why: 'למה?',
     paste: 'הדביקו מהלוח',
     pasteFailed: 'לא הצלחנו לקרוא מהלוח. הדביקו בתיבה.',
-    answer: { column: 'תשובת הספק', confirmed: 'אושר', changes: 'אושר עם {count} שינויים', changesOne: 'אושר עם שינוי אחד', changesShort: 'אושר עם שינויים', handled: '{answer}, טופל', pending: 'ממתין לספק' },
+    answer: { column: 'תשובת הספק', confirmed: 'אושר', changes: 'אושר עם {count} שינויים', changesOne: 'אושר עם שינוי אחד', changesShort: 'אושר עם שינויים', handled: 'השינויים טופלו', pending: 'ממתין לספק' },
     seeGaps: 'ראו פערים · {amount}',
     answeredAt: 'הספק ענה',
     threeWay: {

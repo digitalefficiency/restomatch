@@ -126,6 +126,8 @@ export function OrdersTable({
     if (o.status !== 'sent' && o.status !== 'confirmed') return null;
     if (o.supplierAnswer === 'confirmed') return t('w2.answer.confirmed');
     if (o.supplierAnswer !== 'changes') return t('w2.answer.pending');
+    const open = o.receiptStatus !== 'completed' && o.receiptStatus !== 'partial';
+    if (open && o.supplierChangesHandled) return t('w2.answer.handled');
     const n = o.supplierAnswerChanges ?? 0;
     const text =
       n === 0
@@ -133,8 +135,6 @@ export function OrdersTable({
         : n === 1
           ? t('w2.answer.changesOne')
           : t('w2.answer.changes', { count: formatNumber(n, locale) });
-    const open = o.receiptStatus !== 'completed' && o.receiptStatus !== 'partial';
-    if (open && o.supplierChangesHandled) return t('w2.answer.handled', { answer: text });
     return open ? <StatusChip tone="warn" label={text} /> : text;
   };
   const late = (o: OrderRow) =>

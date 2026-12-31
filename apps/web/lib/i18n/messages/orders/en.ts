@@ -367,7 +367,7 @@ export const en: Shape<typeof he> = {
     why: 'Why?',
     paste: 'Paste from clipboard',
     pasteFailed: "Couldn't read the clipboard. Paste into the box.",
-    answer: { column: 'Supplier answer', confirmed: 'Confirmed', changes: 'Confirmed with {count} changes', changesOne: 'Confirmed with 1 change', changesShort: 'Confirmed with changes', handled: '{answer}, handled', pending: 'Waiting for supplier' },
+    answer: { column: 'Supplier answer', confirmed: 'Confirmed', changes: 'Confirmed with {count} changes', changesOne: 'Confirmed with 1 change', changesShort: 'Confirmed with changes', handled: 'Changes handled', pending: 'Waiting for supplier' },
     seeGaps: 'See gaps · {amount}',
     answeredAt: 'Supplier answered',
     threeWay: {
