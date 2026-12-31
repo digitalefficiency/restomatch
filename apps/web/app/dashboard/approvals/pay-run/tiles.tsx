@@ -21,11 +21,11 @@ export function PayRunTiles({
 }: {
   locale: Locale;
   /**
-   * `allUnknown`: every invoice of the tile has no total (the server sends 0), so the figure reads
-   * `unknown`, never ₪0; `plus`: "+ N ללא סכום ידוע" when only some have none. The figure stays `payRun.list`'s.
+   * `allUnknown`: every invoice of the tile has no total (the server sends 0), so the tile reads `unknown`
+   * in place of the figure and its basis, never ₪0. Otherwise the figure is `payRun.list`'s own.
    */
-  payable: { label: string; count: number; agorot: number; allUnknown: boolean; plus: string | null };
-  held: { label: string; count: number; agorot: number; allUnknown: boolean; plus: string | null };
+  payable: { label: string; count: number; agorot: number; allUnknown: boolean };
+  held: { label: string; count: number; agorot: number; allUnknown: boolean };
   /** "כולל מע״מ". */
   basis: string;
   /** "לא זמין". */
@@ -53,7 +53,6 @@ function Tile({
   count,
   agorot,
   allUnknown,
-  plus,
   basis,
   unknown,
 }: {
@@ -63,7 +62,6 @@ function Tile({
   count: number;
   agorot: number;
   allUnknown: boolean;
-  plus: string | null;
   basis: string;
   unknown: string;
 }) {
@@ -77,8 +75,8 @@ function Tile({
       <span className={cn('block text-title-lg text-fg max-lg:text-title-md', NUM_ALIGN)}>
         {allUnknown ? <span className="text-fg-tertiary">{unknown}</span> : <Money agorot={agorot} context="line" decimals={2} locale={locale} />}
       </span>
-      <span className="text-caption text-fg-tertiary">{basis}</span>
-      {plus ? <span className="text-caption text-fg-tertiary">{plus}</span> : null}
+      {/* A basis belongs to an amount: none when the figure is unknown. */}
+      {allUnknown ? null : <span className="text-caption text-fg-tertiary">{basis}</span>}
     </div>
   );
 }

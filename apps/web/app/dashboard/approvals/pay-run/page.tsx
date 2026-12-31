@@ -1,12 +1,10 @@
 import { Suspense } from 'react';
-import Link from 'next/link';
 import { ReceiptText } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
-import { EmptyState, SectionHeader, cn } from '@/lib/components';
-import { DirIcon } from '@/lib/components/icon/Icon';
+import { EmptyState, SectionHeader } from '@/lib/components';
 import { viewDefaults } from '@/lib/components/views/defaults';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
@@ -16,7 +14,8 @@ import { BranchStrip } from '../../chain/branch-strip';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
 import { localMonth } from './dates';
-import { agorotOf, allUnknown, buildPayRun, holdingChunks, unknownCount, type PayRunRow } from './model';
+import { agorotOf, allUnknown, buildPayRun, holdingChunks, type PayRunRow } from './model';
+import { MonthChip } from './month-chip';
 import { creditLineAmount, csvColumns, groupFileTitle, heldCsvRow, payableCsvRow, sentenceText, type Ctx } from './text';
 import { PayRunTiles } from './tiles';
 import { HeldGroups } from './held';
@@ -73,20 +72,11 @@ export default async function PayRunPage({
   const now = new Date();
   const data = await caller.payRun.list(monthOffset === undefined ? { now } : { monthOffset, now });
 
-  const back = (
-    <Link
-      href="/dashboard/approvals"
-      className="mb-3 -ms-2 touch-target inline-flex items-center gap-1 rounded-control px-2 py-1 text-sm font-medium text-muted hover:text-ink"
-    >
-      <DirIcon kind="back" />
-      {t('back')}
-    </Link>
-  );
-
+  // No back link: the reference's head is the title, the quiet chip and the export (SPEC §6.1); the pay run
+  // and "אישורים" are both items of the menu and of the phone's bar (lib/nav/routes/approvals.ts).
   if (!data.enabled) {
     return (
       <div>
-        {back}
         <SectionHeader level={1} title={t('title')} />
         <EmptyState icon={<ReceiptText className="h-6 w-6" />} title={t('disabled')} />
       </div>
@@ -108,11 +98,6 @@ export default async function PayRunPage({
   const model = buildPayRun(data.rows, entries);
   // The held tile's invoices: every group's rows (an included invoice is in no tile).
   const heldRows = model.groups.flatMap((g) => g.rows);
-  // "+ N ללא סכום ידוע" under a tile only some of whose invoices have no total.
-  const plusUnknown = (rows: readonly { agorot: number }[]) => {
-    const n = unknownCount(rows);
-    return n > 0 && !allUnknown(rows) ? t('payable.plusUnknown', { count: n }) : null;
-  };
   // The tiles print the server's totals and the groups the model's sums: they must agree to the agora.
   if (
     model.heldAgorot !== agorotOf(data.totals.heldIls) ||
@@ -149,7 +134,6 @@ export default async function PayRunPage({
     // The bookkeeper's dense rows at a desk (DS3 §7): the shell's density, set here too so the rows
     // can tighten as the desk's do (`group-data-[density=compact]/payrun:`); regular on a touch device.
     <div className="group/payrun" data-density={dense ? 'compact' : undefined}>
-      {back}
       <SectionHeader
         level={1}
         title={t('title')}
@@ -175,24 +159,17 @@ export default async function PayRunPage({
         />
       </Suspense>
 
-      {/* All open / this invoice month / last invoice month. */}
-      <nav aria-label={t('desk.filterLabel')} className="mb-5 inline-flex rounded-control border border-line-rule bg-surface-sunken p-0.5 text-body-sm">
-        {([undefined, 0, -1] as const).map((m) => (
-          // A plain document link: same-route search-param soft navigations stalled under a loading boundary.
-          <a
-            key={String(m)}
-            href={filterHref(m)}
-            aria-current={m === monthOffset ? 'page' : undefined}
-            data-testid={m === undefined ? 'payrun-month-all' : `payrun-month-${m === 0 ? 'this' : 'last'}`}
-            className={cn(
-              'touch-target inline-flex items-center rounded-control px-3 py-1 font-medium transition-colors',
-              m === monthOffset ? 'bg-surface text-fg shadow-e1' : 'text-fg-secondary hover:text-fg',
-            )}
-          >
-            {m === undefined ? t('desk.all') : m === 0 ? t('month.this') : t('month.last')}
-          </a>
-        ))}
-      </nav>
+      {/* The reference's quiet chip "כל מה שפתוח" (SPEC §6.1), with main's month filter behind it: all open /
+          this invoice month / last invoice month. Closed, only the period in force shows. */}
+      <MonthChip
+        filterLabel={t('desk.filterLabel')}
+        choices={([undefined, 0, -1] as const).map((m) => ({
+          href: filterHref(m),
+          label: m === undefined ? t('desk.all') : m === 0 ? t('month.this') : t('month.last'),
+          current: m === monthOffset,
+          testId: m === undefined ? 'payrun-month-all' : `payrun-month-${m === 0 ? 'this' : 'last'}`,
+        }))}
+      />
 
       <PayRunTiles
         locale={locale}
@@ -201,14 +178,12 @@ export default async function PayRunPage({
           count: data.totals.payableCount,
           agorot: agorotOf(data.totals.payableIls),
           allUnknown: allUnknown(model.payable),
-          plus: plusUnknown(model.payable),
         }}
         held={{
           label: t('desk.held'),
           count: data.totals.heldCount,
           agorot: agorotOf(data.totals.heldIls),
           allUnknown: allUnknown(heldRows),
-          plus: plusUnknown(heldRows),
         }}
         basis={t('basis.incl')}
         unknown={t('payable.unknown')}

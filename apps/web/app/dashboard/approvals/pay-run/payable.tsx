@@ -1,6 +1,6 @@
 import { Money, cn } from '@/lib/components';
 import { NUM_ALIGN } from '@/lib/components/money/format';
-import { unknownCount, type PayableRow } from './model';
+import { allUnknown, type PayableRow } from './model';
 import { DueCell, InvoiceNumber, SupplierName } from './rows';
 import { RowCheck } from './selection';
 import { decidedToday, dueText, noteText, totalText, type Ctx } from './text';
@@ -34,10 +34,8 @@ export function PayableTable({
   const amount = (p: PayableRow, symbol: 'inline' | 'header') =>
     p.agorot === 0 ? <span className="text-fg-tertiary">{t('payable.unknown')}</span> : <Money agorot={p.agorot} context="line" locale={locale} symbol={symbol} />;
   const hasNotes = items.some((i) => i.note);
-  // Rows without a total (the server sends 0): all of them → "לא זמין"; some → "+ N ללא סכום ידוע".
-  const unknown = unknownCount(rows);
-  const totalUnknown = rows.length > 0 && unknown === rows.length;
-  const plus = unknown > 0 && !totalUnknown ? t('payable.plusUnknown', { count: unknown }) : null;
+  // Every row without a total (the server sends 0): the totals read "לא זמין", never ₪0.
+  const totalUnknown = allUnknown(rows);
   const total = totalText(count, ctx);
   return (
     <>
@@ -118,7 +116,6 @@ export function PayableTable({
                 ) : (
                   <Money agorot={totalAgorot} context="line" locale={locale} symbol={figuresOnly ? 'header' : 'inline'} />
                 )}
-                {plus ? <span className="block text-caption font-normal text-fg-tertiary">{plus}</span> : null}
               </td>
             </tr>
           </tfoot>
@@ -164,9 +161,14 @@ export function PayableTable({
         >
           <span>{total}</span>
           <span className="whitespace-nowrap">
-            {totalUnknown ? <span className="font-normal text-fg-tertiary">{t('payable.unknown')}</span> : <Money agorot={totalAgorot} context="line" locale={locale} />}
-            <span className="ms-1 text-caption font-normal text-fg-secondary">{t('basis.incl')}</span>
-            {plus ? <span className="block text-caption font-normal text-fg-tertiary">{plus}</span> : null}
+            {totalUnknown ? (
+              <span className="font-normal text-fg-tertiary">{t('payable.unknown')}</span>
+            ) : (
+              <>
+                <Money agorot={totalAgorot} context="line" locale={locale} />
+                <span className="ms-1 text-caption font-normal text-fg-secondary">{t('basis.incl')}</span>
+              </>
+            )}
           </span>
         </p>
       </div>

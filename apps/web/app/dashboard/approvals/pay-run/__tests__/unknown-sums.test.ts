@@ -17,13 +17,14 @@ const { PayRunTiles } = await import('../tiles');
 /**
  * INV-03: `payRun.list` sends 0 for an invoice whose total is unknown (`COALESCE(total_incl_vat, 0)`),
  * and its row reads "לא זמין". A sum over rows that are all unknown (a group's head, the payable totals,
- * a tile) reads "לא זמין" too, never ₪0.00; a partly unknown sum prints the known part and
- * "+ N ללא סכום ידוע" (the batch bar's words); an invoice and its credit note that cancel out print a
+ * a tile) reads "לא זמין" in place of the amount and its basis, never ₪0.00, so the words on the screen
+ * do not grow with such data (W2-16's budget holds in any spec order). A partly unknown sum prints the
+ * known part; its unknown rows say "לא זמין". An invoice and its credit note that cancel out print a
  * real ₪0.00.
  */
 const he: Ctx = { t: payRunT('he'), locale: 'he', now: DEMO_NOW, timeZone: TZ, today: '2026-10-25' };
 const UNKNOWN = 'לא זמין';
-const PLUS_ONE = '+ חשבונית אחת ללא סכום ידוע';
+const BASIS = 'כולל מע״מ';
 
 /** The rendered words, without tags, direction marks and no-break spaces. */
 const words = (html: string) =>
@@ -49,15 +50,15 @@ const payable = (...totals: number[]) => {
   );
 };
 
-const tiles = (agorot: number, count: number, allUnknownTile: boolean, plus: string | null = null) => {
+const tiles = (agorot: number, count: number, allUnknownTile: boolean) => {
   const m = buildPayRun([], new Map());
   return words(
     renderToStaticMarkup(
       createElement(PayRunTiles, {
         locale: 'he',
-        payable: { label: 'ניתן לשלם', count, agorot, allUnknown: allUnknownTile, plus },
+        payable: { label: 'ניתן לשלם', count, agorot, allUnknown: allUnknownTile },
         // A known held tile beside it (no "0.00" of its own).
-        held: { label: 'בהשהיה', count: 1, agorot: 12345, allUnknown: false, plus: null },
+        held: { label: 'בהשהיה', count: 1, agorot: 12345, allUnknown: false },
         basis: 'כולל מע״מ',
         unknown: UNKNOWN,
         sentence: sentenceText(m.sentence, he),
@@ -77,16 +78,18 @@ describe('the rule: "every row unknown", never "the sum is 0"', () => {
 });
 
 describe('an unknown total is never summed into a figure that reads as known', () => {
-  it('a group whose every invoice has no total: the head reads "לא זמין", as its row does', () => {
+  it('a group whose every invoice has no total: the head reads "לא זמין" in place of the sum and its basis', () => {
     const text = held(0);
     expect(text).not.toContain('0.00');
     // The row's amount and the head's sum.
     expect(times(text, UNKNOWN)).toBe(2);
+    // No basis without an amount: the head's word count is the same as with a known sum.
+    expect(text).not.toContain(BASIS);
     // A known total prints, with its basis (the control).
     const known = held(1234.5);
     expect(known).toContain('1,234.50');
+    expect(known).toContain(BASIS);
     expect(known).not.toContain(UNKNOWN);
-    expect(known).not.toContain('ללא סכום ידוע');
   });
 
   it('a group of an invoice and its credit note that cancel out: a real ₪0.00, never "לא זמין"', () => {
@@ -95,13 +98,14 @@ describe('an unknown total is never summed into a figure that reads as known', (
     expect(zero).not.toContain(UNKNOWN);
   });
 
-  it('a partly unknown group: the known sum, then "+ חשבונית אחת ללא סכום ידוע"', () => {
+  it('a partly unknown group: the known sum with its basis; only the unknown row says "לא זמין"', () => {
     const part = held(0, 99);
     expect(part).toContain('99.00');
-    expect(part).toContain(PLUS_ONE);
-    // Only the unknown row says "לא זמין".
+    expect(part).toContain(BASIS);
     expect(times(part, UNKNOWN)).toBe(1);
-    expect(held(0, 0, 99)).toContain('+ 2 ללא סכום ידוע');
+    // No extra words in the head for any number of unknown rows.
+    expect(part).not.toContain('ללא סכום ידוע');
+    expect(times(held(0, 0, 99), UNKNOWN)).toBe(2);
   });
 
   it('the payable table: "לא זמין" at a desk and on a phone; a cancelling total prints; a partial one says "+ N"', () => {
@@ -115,19 +119,21 @@ describe('an unknown total is never summed into a figure that reads as known', (
     expect(zero).not.toContain(UNKNOWN);
     const part = payable(0, 596.18);
     expect(part).toContain('596.18');
-    // Desk and phone totals.
-    expect(times(part, PLUS_ONE)).toBe(2);
+    expect(part).not.toContain('ללא סכום ידוע');
+    // The unknown row only (desk row + phone card).
+    expect(times(part, UNKNOWN)).toBe(2);
   });
 
-  it('a tile: "לא זמין" when all its invoices have no total, "+ N" when some do; empty or cancelling reads ₪0.00', () => {
-    expect(tiles(0, 2, true)).toContain(UNKNOWN);
-    expect(tiles(0, 2, true)).not.toContain('0.00');
+  it('a tile: "לא זמין" in place of the figure and its basis when all its invoices have no total; empty or cancelling reads ₪0.00', () => {
+    const all = tiles(0, 2, true);
+    expect(all).toContain(UNKNOWN);
+    expect(all).not.toContain('0.00');
+    // The held tile beside it keeps its basis: one "כולל מע״מ" on the page, not two.
+    expect(times(all, BASIS)).toBe(1);
     expect(tiles(0, 0, false)).toContain('0.00');
     expect(tiles(0, 2, false)).toContain('0.00');
     expect(tiles(0, 2, false)).not.toContain(UNKNOWN);
+    expect(times(tiles(590102, 8, false), BASIS)).toBe(2);
     expect(tiles(590102, 8, false)).toContain('5,901.02');
-    const part = tiles(590102, 9, false, PLUS_ONE);
-    expect(part).toContain('5,901.02');
-    expect(part).toContain(PLUS_ONE);
   });
 });

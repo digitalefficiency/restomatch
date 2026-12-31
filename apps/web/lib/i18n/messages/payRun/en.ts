@@ -2,7 +2,6 @@
 export const en = {
   title: 'Pay run',
   open: 'Pay run',
-  back: 'Approvals',
   month: {
     this: 'This month',
     last: 'Last month',
@@ -32,7 +31,6 @@ export const en = {
     decide: 'To decide',
   },
   payable: {
-    plusUnknown: '{count, plural, one {+ 1 with no known amount} other {+ # with no known amount}}',
     select: 'Select',
     supplier: 'Supplier',
     number: 'Number',

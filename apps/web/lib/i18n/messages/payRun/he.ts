@@ -7,7 +7,6 @@
 export const he = {
   title: 'ריצת תשלומים',
   open: 'ריצת תשלומים',
-  back: 'אישורים',
   month: {
     this: 'החודש',
     last: 'חודש קודם',
@@ -39,8 +38,6 @@ export const he = {
     decide: 'להחלטה',
   },
   payable: {
-    // A sum with some unknown totals: the known part, then this (the batch bar's words).
-    plusUnknown: '{count, plural, one {+ חשבונית אחת ללא סכום ידוע} other {+ # ללא סכום ידוע}}',
     select: 'בחירה',
     supplier: 'ספק',
     number: 'מספר',

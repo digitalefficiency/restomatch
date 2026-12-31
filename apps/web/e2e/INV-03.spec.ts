@@ -278,6 +278,22 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   const groups = await groupsOf(page);
   expectGroupOrder(groups);
 
+  // The head is the reference's (SPEC §6.1): the title, the quiet chip and the export; no back link.
+  await expect(page.locator('main').getByRole('link', { name: 'אישורים', exact: true })).toHaveCount(0);
+  // The chip shows the period in force; main's month filter opens from it, and Esc closes it.
+  const chip = page.getByRole('button', { name: 'סינון לפי חודש חשבונית: כל מה שפתוח' });
+  await expect(chip).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('payrun-month-last')).toHaveCount(0);
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-expanded', 'true');
+  const choices = page.getByRole('navigation', { name: 'סינון לפי חודש חשבונית' }).getByRole('link');
+  await expect(choices).toHaveText(['כל מה שפתוח', 'החודש', 'חודש קודם']);
+  await expect(page.getByTestId('payrun-month-all')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('payrun-month-last')).toHaveAttribute('href', '/dashboard/approvals/pay-run?m=-1');
+  await page.keyboard.press('Escape');
+  await expect(chip).toHaveAttribute('aria-expanded', 'false');
+  await expect(chip).toBeFocused();
+
   // One filled "להחלטה" at most, on the first decision group the viewer may decide.
   const decideGroups = groups.filter((g) => g.decide);
   const filled = groups.filter((g) => g.decide?.filled);
