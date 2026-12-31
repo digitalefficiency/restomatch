@@ -69,12 +69,17 @@ test.beforeAll(async () => {
     const [mr] = await sql<{ id: string }[]>`
       insert into match_runs (restaurant_id, invoice_id, po_id, overall_status, total_discrepancy_amount)
       values (${r!.id}, ${inv!.id}, ${po!.id}, 'blocked', 204.3) returning id`;
+    // INV-04: the desk orders the gaps of one level by their wait, to the millisecond, then by id (INV-00's order,
+    // the server's too). Inserted one after another, two gaps can share a millisecond on a quick database, and then
+    // their random ids order them: each gap starts its wait 1 ms after the one before it, so the beer keg, made
+    // first, is the oldest gap.
+    let made = 0;
     const ins = async (type: string, delta: number, extra: { exp?: number; act?: number; tol?: string; il?: string; pl?: string }) => {
       const [d] = await sql<{ id: string }[]>`
         insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, expected_value, actual_value,
-          tolerance_used, requires_role, resolution_status, invoice_line_id, po_line_id, rule_id)
+          tolerance_used, requires_role, resolution_status, invoice_line_id, po_line_id, rule_id, created_at)
         values (${mr!.id}, ${r!.id}, ${type}, 'block', ${delta}, ${extra.exp ?? null}, ${extra.act ?? null}, ${extra.tol ?? null},
-          'owner', 'open', ${extra.il ?? null}, ${extra.pl ?? null}, ${TAG})
+          'owner', 'open', ${extra.il ?? null}, ${extra.pl ?? null}, ${TAG}, now() + ${made++}::int * interval '1 millisecond')
         returning id`;
       return d!.id;
     };

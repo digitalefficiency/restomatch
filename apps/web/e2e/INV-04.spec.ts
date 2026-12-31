@@ -108,6 +108,10 @@ test.beforeAll(async () => {
         values (${rid}, ${inv}, ${status}, 0) returning id`;
       return m!.id;
     };
+    // The desk orders the gaps of one level by their wait, to the millisecond, then by id (INV-00's order, the
+    // server's too). Inserted one after another, two gaps can share a millisecond on a quick database, and then their
+    // random ids order them: each gap starts its wait 1 ms after the one before it (T-O1 before T-O2).
+    let made = 0;
     const gap = async (
       mr: string,
       type: string,
@@ -120,7 +124,8 @@ test.beforeAll(async () => {
         insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, expected_value, actual_value,
           tolerance_used, requires_role, resolution_status, invoice_line_id, rule_id, created_at)
         values (${mr}, ${rid}, ${type}, ${severity}, ${delta}, ${o.exp ?? null}, ${o.act ?? null}, ${o.tol ?? null}, ${role},
-          'open', ${o.il ?? null}, ${o.rule ?? TAG}, now() - make_interval(days => ${o.ageDays ?? 0}))
+          'open', ${o.il ?? null}, ${o.rule ?? TAG},
+          now() - make_interval(days => ${o.ageDays ?? 0}) + ${made++}::int * interval '1 millisecond')
         returning id`;
       return d!.id;
     };
@@ -362,7 +367,17 @@ async function hydrated(page: Page) {
 
 async function open(page: Page, url: string) {
   await page.goto(url);
-  await expect(ev(page)).toBeVisible();
+  // The page streams its content through a Suspense boundary (page.tsx): while React reveals it, the evidence can sit
+  // in the hidden streamed segment, and once in CI it was there twice for a moment (A11, retry green). Wait, in one
+  // look at the page, for exactly one evidence and visible; a second copy that stayed would still fail here.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const all = document.querySelectorAll('[data-testid="approval-evidence"]');
+        return all.length === 1 && all[0]!.checkVisibility();
+      }),
+    )
+    .toBe(true);
   await hydrated(page);
 }
 

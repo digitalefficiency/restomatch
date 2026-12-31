@@ -66,10 +66,16 @@ test.beforeAll(async () => {
         values (${r!.id}, ${inv!.id}, 'major', 0) returning id`;
       return { inv: inv!.id, mr: mr!.id };
     };
+    // INV-04: the desk orders the gaps of one level by their wait, to the millisecond, then by id (INV-00's order,
+    // the server's too). Inserted one after another, the fixture's gaps can share a millisecond on a quick database,
+    // and then their random ids order them: each gap starts its wait 1 ms after the one before it, so the desk shows
+    // them in the order they were made (a[0], a[1], b[0], b[1]) whatever else is open.
+    let made = 0;
     const gap = async (mr: string, delta: number, role = 'owner') => {
       const [d] = await sql<{ id: string }[]>`
-        insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, requires_role, resolution_status, rule_id)
-        values (${mr}, ${r!.id}, 'PRICE_HIGHER', 'warn', ${delta}, ${role}, 'open', ${TAG}) returning id`;
+        insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, requires_role, resolution_status, rule_id, created_at)
+        values (${mr}, ${r!.id}, 'PRICE_HIGHER', 'warn', ${delta}, ${role}, 'open', ${TAG}, now() + ${made++}::int * interval '1 millisecond')
+        returning id`;
       return d!.id;
     };
     const A = await invoice('W204-1');
@@ -205,7 +211,9 @@ test.describe('desktop 1440 he', () => {
     expect(new URL(page.url()).searchParams.get('sel')).toBe(sel);
     await expect(page.getByTestId('approvals-evidence-pane').getByTestId('approval-evidence')).toBeVisible();
 
-    // Keys live on the list: J moves, X selects.
+    // Keys live on the list: J moves, X selects. J steps through the desk's order, where b[1] is the row after b[0].
+    const order = await page.getByTestId('approval-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-id')));
+    expect(order[order.indexOf(fx.b[0]) + 1]).toBe(fx.b[1]);
     const li = page.locator(`[data-row-id="${fx.b[0]}"]`);
     await li.focus();
     await page.keyboard.press('KeyX');
