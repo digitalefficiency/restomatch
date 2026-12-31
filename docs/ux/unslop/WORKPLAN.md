@@ -366,6 +366,9 @@ What the packages' own jobs showed, each against the 61 of `main`:
 - #410: `DS3-00.spec.ts:196`, ours, and corrected there in `7c0ff662`: the test wanted green for money that was only
   asked for, and item 15 made it ink. Merge the branch again instead of changing the line yourself.
 - #414: nothing new.
+- #416: `W3-03.spec.ts:104`, chance. The test cuts the browser off the network and expects the "no connection" page, but
+  in both attempts the page's request still reached the server (two `GET /dashboard?source=pwa` in the server's lines,
+  one where it passes). No file of that kind changed, and the same code passes 10 of 10 here.
 
 The other way round as well: of the 627 tests that pass on `main`, none is missing from these five jobs without a reason.
 Two have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410), and the rest are the ones above.
@@ -379,8 +382,11 @@ and #400, without package 10.
   corrects both. Without these two, every step passes 6 of 6 except the tabs of the supplier page, below.
 - The tabs of the supplier page: 4 of 60 taps on "קטלוג" were lost in the production build, and 5 of 60 on a build of
   `main`, so this is older than our work. The page stands under `suppliers/loading.tsx`, the arrangement that hung the
-  taps on the receiving page.
-- The browser suite, in its six parts. Part 1: 157 passed, 2 failed, both on the list of 61, and no pass lost.
+  taps on the receiving page. Without that file none of 60 was lost, and every other step passed too.
+- The browser suite up to `IA-01`: 3 failed that are on the list of 61, and `DS3-07.spec.ts:62` (he) once, the generated
+  id of the closed "install the app" sheet in a dev server. No pass lost.
+- Again on `42d5a7a7` of UNSLOP-09 with `e994e9c9` (08): type check, web 3,400, API 4,238, worker 470 and the other
+  packages 858 passed, none failed. The browser suite goes on there from `IA-01`.
 - **Local browser runs are much faster with the query compiler of Postgres off** (`alter system set jit = off; select
   pg_reload_conf();`). The approvals page answers in 0.25 s instead of 8 s: the count in `computeQueueSummary` compiles
   411 functions on every call, for 0 rows. #398 repairs it in the product (`withJitOff`), so nothing to do here.
@@ -484,6 +490,11 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
 - English only: on the bookkeeper's home the two buttons break into two lines at 1440 px ("Open pay run", "Ask the
   supplier"), because the column of the amount sets their width.
 - 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.
+- **A tap on a tab of the supplier page is sometimes lost** in a production build: the address and the page do not change.
+  5 of 60 taps on "קטלוג" on `main`, 4 of 60 on the joined version. The cause is `suppliers/loading.tsx`, which stands
+  above the page of one supplier; without it none of 60 was lost. The repair is to move that file and the list's page
+  into a folder of their own, so that the list keeps its loading picture. The same fault hung the taps on the receiving
+  page, and `UNSLOP-08` removed it there.
 - In a dev server React sometimes warns that the two closed "install the app" sheets (`apps/web/lib/pwa/AppPwa.tsx`) got
   another generated id on the server. `UNSLOP-07.spec.ts` lets only that one through.
 - Contract import, last check: one new product is marked "חדשים", the plural (#417).
