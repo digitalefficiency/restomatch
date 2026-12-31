@@ -37,6 +37,7 @@ import { loadDraft, openDraft as openServerDraft, saveDraft as saveServerDraft }
 import { dismissAutopilotDraft, listAutopilotDrafts } from '../orders/autopilot';
 import { withIdempotency } from '../lib/idempotency';
 import { ORDER_VIEWS, orderViewConditions } from '../orders/views';
+import { changesHandledSql, readChangesHandled, setChangesHandled } from '../orders/changesHandled';
 import { buildThreeWay } from '../orders/threeWay';
 import { assertNoReceipt, lockPo, markSentManually as markPoSentManually, supplierAddress } from '../orders/manualSend';
 import { assertPoOwned, assertSupplierOwned } from '../tenant';
@@ -595,6 +596,8 @@ export const ordersRouter = router({
           supplierAnswerChanges: sql<number | null>`(select jsonb_array_length(r.lines) from supplier_responses r
             where r.po_id = ${purchaseOrders.id} and r.restaurant_id = ${restaurantId}
             order by r.submitted_at desc limit 1)`,
+          /** Someone marked the supplier's changes as handled: no longer an exception. */
+          supplierChangesHandled: sql<boolean>`${changesHandledSql(restaurantId)}`,
           createdBy: purchaseOrders.createdBy,
           createdByName: sql<string | null>`(select coalesce(u.name, u.email) from users u where u.id = ${purchaseOrders.createdBy})`,
           /** Sent from the manager's/chef's own WhatsApp: whatsapp, and nothing was queued by us. */
@@ -696,7 +699,17 @@ export const ordersRouter = router({
         supplierName: supplier?.name ?? null,
         supplierNameEn: supplier?.nameEn ?? null,
         receiptStatus: receipt?.status ?? null,
+        changesHandled: po ? await readChangesHandled(ctx.db, restaurantId, input.poId) : null,
       });
+    }),
+
+  /** "טופל": the change was settled with the supplier, so the order leaves "needs action". Can be undone. */
+  setChangesHandled: orderWriteProcedure
+    .input(z.object({ poId: z.string().uuid(), handled: z.boolean() }).strict())
+    .mutation(async ({ ctx, input }) => {
+      const restaurantId = ctx.session.restaurantId;
+      await assertPoOwned(ctx.db, input.poId, restaurantId);
+      return setChangesHandled(ctx.db, { restaurantId, userId: ctx.session.userId, ...input });
     }),
 
   createDraft: chefProcedure

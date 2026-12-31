@@ -36,6 +36,8 @@ export interface OrderRow {
   /** The supplier's latest answer (W2-06 §5.6). */
   supplierAnswer?: string | null;
   supplierAnswerChanges?: number | null;
+  /** The changes were settled with the supplier ("טופל"). */
+  supplierChangesHandled?: boolean;
   /** What happened to the order message (orders.list, same rule as the order page). */
   sendState?: SendState | null;
   /** Expected before today and not received (the "late" view's own rule). */
@@ -119,7 +121,7 @@ export function OrdersTable({
   const router = useRouter();
   const date = (d: Date | string | null) => (d ? formatDate(d, locale, SHORT_DATE) : '—');
   const total = (v: string | null | undefined) => (v != null ? formatIls(Number(v), { locale, maximumFractionDigits: 2 }) : '—');
-  /** Changes are an exception (amber) while the order is open; once received they are history. */
+  /** Changes are an exception (amber) while the order is open and nobody handled them. */
   const answer = (o: OrderRow): React.ReactNode => {
     if (o.status !== 'sent' && o.status !== 'confirmed') return null;
     if (o.supplierAnswer === 'confirmed') return t('w2.answer.confirmed');
@@ -132,6 +134,7 @@ export function OrdersTable({
           ? t('w2.answer.changesOne')
           : t('w2.answer.changes', { count: formatNumber(n, locale) });
     const open = o.receiptStatus !== 'completed' && o.receiptStatus !== 'partial';
+    if (open && o.supplierChangesHandled) return t('w2.answer.handled', { answer: text });
     return open ? <StatusChip tone="warn" label={text} /> : text;
   };
   const late = (o: OrderRow) =>

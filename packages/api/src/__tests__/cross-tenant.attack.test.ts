@@ -234,6 +234,8 @@ const BASE_COVERAGE: Record<string, 'attack' | 'isolation' | string> = {
     'managerProcedure that ingests an uploaded document; takes no client-supplied tenant entity id (supplier is resolved FROM the parsed doc) and is gated on ANTHROPIC_API_KEY. Cross-tenant reach is bounded by the member tx restaurant GUC, and the import is keyed to ctx.session.restaurantId. Role denial is covered in the managerProcedure-role-denial block.',
   'orders.captureFromText': 'attack',
   'orders.cancelOrder': 'attack',
+  // UNSLOP-05: client poId → assertPoOwned (attack test in orders-changes-handled.test.ts).
+  'orders.setChangesHandled': 'attack',
   'orders.updateOrderLine': 'attack',
   'orders.deleteOrderLine': 'attack',
   'orders.placeOrder': 'attack',

@@ -2,12 +2,13 @@ import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { translateUnit } from '@restomatch/translate/units';
 import { CheckCircle2, Clock, FileWarning } from 'lucide-react';
-import { Card, SectionHeader, displayName } from '@/lib/components';
+import { Card, SectionHeader, cn, displayName } from '@/lib/components';
 import { formatNumber } from '@/lib/i18n/format';
 import { supplierConfirm } from '@/lib/i18n/messages/supplierConfirm';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { formatIls } from '@/lib/money';
 import { dateTimeDot } from '../date-text';
+import { ChangesHandled } from './changes-handled';
 import { SupplierLinkButton } from './supplier-link-button';
 
 export type SupplierResponses = inferRouterOutputs<AppRouter>['supplierConfirm']['responses'];
@@ -18,8 +19,22 @@ const CONFIRMABLE = ['sent', 'confirmed', 'partial'];
 /**
  * The supplier's answer, right under the order's title (UNSLOP-05): what changed, one
  * sentence per line ("5 ק״ג פלפל אדום במקום 9"), and the note. The PO is never changed.
+ * While the order is open its changes can be marked as handled.
  */
-export async function SupplierAnswer({ answer }: { answer: Answer }) {
+export async function SupplierAnswer({
+  answer,
+  poId,
+  open,
+  canEdit,
+  handled,
+}: {
+  answer: Answer;
+  poId: string;
+  /** Sent and not received yet: the changes still count in "needs action" until handled. */
+  open: boolean;
+  canEdit: boolean;
+  handled: { at: Date; by: string | null } | null;
+}) {
   const [t, locale] = await Promise.all([getT(supplierConfirm), getLocale()]);
   const changed = answer.status !== 'confirmed';
   const n = answer.lines.length;
@@ -56,7 +71,7 @@ export async function SupplierAnswer({ answer }: { answer: Answer }) {
     <Card elevated padding="md" className="mb-6" data-testid="supplier-answer">
       <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
         {changed ? (
-          <FileWarning className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+          <FileWarning className={cn('h-4 w-4 shrink-0', handled ? 'text-muted' : 'text-warn')} aria-hidden="true" />
         ) : (
           <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         )}
@@ -78,6 +93,9 @@ export async function SupplierAnswer({ answer }: { answer: Answer }) {
         </p>
       ) : null}
       {changed ? <p className="mt-2 text-xs text-subtle">{t('card.poUnchanged')}</p> : null}
+      {changed && (handled || (open && canEdit)) ? (
+        <ChangesHandled poId={poId} handled={handled} canChange={open && canEdit} />
+      ) : null}
     </Card>
   );
 }

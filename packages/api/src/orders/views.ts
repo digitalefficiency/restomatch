@@ -1,6 +1,7 @@
 import { purchaseOrders, sql } from '@restomatch/db';
 import { latestReceiptStatusSql } from '../lib/deliveryState';
 import { addCalendarDaysInTz, startOfDayInTz } from '../lib/time';
+import { changesHandledSql } from './changesHandled';
 
 type SQL = ReturnType<typeof sql>;
 
@@ -14,8 +15,8 @@ type SQL = ReturnType<typeof sql>;
  * - today:  the same, expected today (restaurant-local);
  * - week:   the same, expected from today through the next 7 days;
  * - action: drafts + late + changed by the supplier (what needs someone now). Changed =
- *   the order is still open and the supplier's latest answer is "with changes"; once the
- *   goods arrive the receipt takes over and the order leaves the view.
+ *   the order is still open and the supplier's latest answer is "with changes"; it
+ *   leaves the view when someone marks the changes as handled, or when the goods arrive.
  */
 export const ORDER_VIEWS = ['action', 'today', 'late', 'drafts', 'week'] as const;
 export type OrderView = (typeof ORDER_VIEWS)[number];
@@ -31,7 +32,7 @@ export function orderViewConditions(restaurantId: string, tz: string, now: Date 
   // unqualified in a single-table select (viewCounts), where it would bind to r.id.
   const answer = sql`(select r.status from supplier_responses r where r.po_id = "purchase_orders"."id"
     and r.restaurant_id = ${restaurantId} order by r.submitted_at desc limit 1)`;
-  const changed = sql`(${open} and ${answer} = 'changes')`;
+  const changed = sql`(${open} and ${answer} = 'changes' and not ${changesHandledSql(restaurantId)})`;
   const drafts = sql`(${purchaseOrders.status} = 'draft')`;
   const late = sql`(${open} and ${at} < ${dayStart.toISOString()}::timestamptz)`;
   return {

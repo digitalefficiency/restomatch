@@ -114,6 +114,11 @@ export const he = {
     contractTag: 'חוזה',
     note: 'הערת הספק',
     poUnchanged: 'ההזמנה עצמה לא שונתה — אלו הבדלים לבדיקה.',
+    markHandled: 'סימון כטופל',
+    handledBy: 'טופל על ידי {name}, {date}',
+    handledAt: 'טופל, {date}',
+    undoHandled: 'ביטול הסימון',
+    handledError: 'הסימון לא נשמר, נסו שוב.',
     error: 'לא ניתן ליצור קישור כרגע.',
   },
 };

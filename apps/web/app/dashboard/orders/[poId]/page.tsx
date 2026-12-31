@@ -70,7 +70,19 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
           />
         }
       />
-      {answer ? <SupplierAnswer answer={answer} /> : null}
+      {answer ? (
+        <SupplierAnswer
+          answer={answer}
+          poId={data.po.id}
+          open={
+            (data.po.status === 'sent' || data.po.status === 'confirmed') &&
+            data.receiptStatus !== 'completed' &&
+            data.receiptStatus !== 'partial'
+          }
+          canEdit={canEdit}
+          handled={data.changesHandled}
+        />
+      ) : null}
       <OrderDetail
         data={data}
         canEdit={canEdit}
