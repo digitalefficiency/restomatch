@@ -9,7 +9,7 @@ width and language.
 | Set | Build | Taken |
 | --- | --- | --- |
 | `before/` | main's pay run: `195a2535` (main `45d8ad18` with INV-00 `6a2a2322` merged; the pay-run files are main's) | 06.12.2026, about 12:17 UTC |
-| `after/` | this branch at `f65ea526` (main `25424f0a` and INV-00 `fb6bd8a1` merged; the lab re-created, migrated and reseeded at `f5b97f26`, rebuilt at `f65ea526`) | 06.12.2026, about 14:37 UTC |
+| `after/` | this branch at `a61537c3` (main `25424f0a` and INV-00 `e665cbd8` merged; the lab re-created, migrated and reseeded at `f5b97f26`, rebuilt at `a61537c3`) | 31.12.2026, about 07:03 UTC |
 
 Files: `payrun-<owner|manager|bookkeeper>-he-<1440|390>.png`, the owner in English at both widths
 (`payrun-owner-en-*.png`), the owner at 1280 and 1024 (`payrun-owner-he-1280.png`, `-1024.png`), and the
@@ -22,7 +22,10 @@ and the manager (own group), secondary on the owner's view of the manager's grou
 bookkeeper, whose desk table carries "סכום, ₪ כולל מע״מ" once in its head. No horizontal scroll at 1440,
 1280, 1024 or 390.
 
-Against the set taken at `f5b97f26` (13:56 UTC), two pictures changed, as intended: at 1024 (he) and 390 (en)
-the allocation line now wraps before "₪1,123.20", which stays on one line with "מע״מ" / "VAT". The later fixes
-(a row's link in every group, the export's credit columns, unknown totals in the sums and the sentence) draw
-nothing on the demo's figures; the unit tests and `INV-03.spec.ts` cover them.
+Since the set of 06.12, the head is the reference's: the title, the quiet chip "כל מה שפתוח" (main's month
+filter opens from it) and the export; main's back link "אישורים" went (the shell's breadcrumb, the menu and the
+phone's bar lead back), so every page is 44 px shorter at a desk and 62–72 px on a phone. The allocation line
+wraps before "₪1,123.20", which stays on one line with "מע״מ" / "VAT". The other fixes (a row's link in every
+group, the export's credit columns, unknown totals) draw nothing on the demo's figures; the unit tests and
+`INV-03.spec.ts` cover them. For the 31.12 set the lab's sign-ins were renewed and its worker heartbeat
+refreshed (the lab runs no worker; without it the shell shows its "processing delayed" banner).
