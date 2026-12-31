@@ -158,8 +158,11 @@ function gapStory(input: StoryInput, holding: Holding): Story {
           .join(' · ')
       : null;
   // An arrival with no order has no item, and its name only repeats that the invoice waits for one:
-  // it is not printed for the moment before that sentence either.
-  const repeats = gap.type === 'UNORDERED_ARRIVAL' && (waits.notes.length > 0 || waits.missing === 'loading');
+  // it is not printed for the moment before that sentence either. And "חשבונית כפולה" would say as a
+  // fact what the state above it says as a question, "כפולה אפשרית".
+  const repeats =
+    (gap.type === 'UNORDERED_ARRIVAL' && (waits.notes.length > 0 || waits.missing === 'loading')) ||
+    (gap.type === 'DUPLICATE_INVOICE' && row.state === 'held_duplicate');
   return {
     line: gapLine(gapOfQueueRow(gap, viewer), now, locale, timeZone),
     about: repeats ? null : { kind: discrepancyLabel(t, gap.type), item: itemName(locale, gap) || null },

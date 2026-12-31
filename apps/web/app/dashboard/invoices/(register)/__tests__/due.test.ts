@@ -23,10 +23,15 @@ describe('the pay-by date and what is left', () => {
 
   it.each<[string, Partial<RegisterRow>]>([
     ['a paid invoice', { state: 'paid', tab: 'paid', place: 'paid' }],
-    ['a copy that is held and will not be paid', { state: 'held_duplicate', tab: 'held', place: 'dup' }],
     ['a credit note', { totalInclVatAgorot: -35_400 }],
   ])('%s waits for no payment: the date with no countdown', (_what, over) => {
     expect(dueOf(makeRow({ ...payBy('2027-01-30'), ...over }), context())).toEqual({ date: '30.01.2027', left: null });
+  });
+
+  it('a copy that is held has none, as nobody is to pay it; while that is still to be decided it has', () => {
+    const copy = { ...payBy('2027-01-30'), state: 'held_duplicate', tab: 'held' } as const;
+    expect(dueOf(makeRow({ ...copy, place: 'dup' }), context())).toBeNull();
+    expect(dueOf(makeRow({ ...copy, place: 'r-bookkeeper' }), context())).toEqual({ date: '30.01.2027', left: 'נותרו 30 ימים' });
   });
 
   it("counts the days on the restaurant's calendar", () => {

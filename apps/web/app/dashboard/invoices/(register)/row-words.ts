@@ -1,6 +1,7 @@
 import type { Locale } from '@/lib/i18n/config';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { createTranslator } from '@/lib/i18n/translate';
+import { placeName } from '@/lib/invoices/places';
 import type { DecisionRecord } from '@/lib/invoices/types';
 import {
   awaitingLinkText,
@@ -81,10 +82,13 @@ export function whoWords(row: RegisterRow, ctx: RowContext): WhoWords | null {
   return waiting != null ? { kind: 'waiting', text: waiting } : null;
 }
 
-/** The same cell as one line of a file (the CSV export). A file is read by others too: the role is named, never "אצלכם". */
+/**
+ * The same cell as one line of a file (the CSV export). A file is read by others too: the role is named, never "אצלכם".
+ * And it has no cards: that an allocation number is missing, which on the screen is a place, is said on its row.
+ */
 export function whoText(row: RegisterRow, ctx: RowContext): string {
   const words = whoWords({ ...row, holding: row.holding && { ...row.holding, mine: false } }, ctx);
-  if (!words) return '';
+  if (!words) return row.place === 'alloc' ? placeName(row.place, ctx.viewer, ctx.locale) : '';
   const parts =
     words.kind === 'open'
       ? [words.who, words.wait, words.reason, words.waiting]

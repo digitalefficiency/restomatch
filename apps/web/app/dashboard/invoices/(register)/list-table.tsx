@@ -15,7 +15,7 @@ import { ddmmyyyy } from '@/lib/invoices/state';
 import { basisText, openAmountText } from '@/lib/invoices/words';
 import { columnHeads, type ColumnId } from './columns';
 import { dueOf } from './due';
-import { gapLines, gapParts, isGapOpen, knownTotal, stillOpenText, type ListTotals } from './gaps';
+import { gapLines, gapParts, isGapOpen, knownTotal, stillOpenText, wholeBases, type ListTotals } from './gaps';
 import { T } from './list-table-classes';
 import type { RegisterRow, RowContext } from './model';
 import { InvoiceState, Ltr, SupplierName } from './pieces';
@@ -246,7 +246,7 @@ const CellContent = memo(function CellContent({ id, row, ctx, open, foldNumber, 
     case 'status':
       return <InvoiceState row={row} locale={locale} />;
     case 'who':
-      return <Who words={whoWords(row, ctx)} open={open} />;
+      return <Who words={whoWords(row, ctx)} open={open} locale={locale} />;
     case 'gap': {
       const gap = gapParts(row);
       if (!gap) return null;
@@ -273,7 +273,7 @@ const CellContent = memo(function CellContent({ id, row, ctx, open, foldNumber, 
 });
 
 /** "אצל מי ולמה": with whom and how long, the reason, and what the invoice waits for; a quiet line for the rest. */
-function Who({ words, open }: { words: WhoWords | null; open: boolean }) {
+function Who({ words, open, locale }: { words: WhoWords | null; open: boolean; locale: Locale }) {
   switch (words?.kind) {
     case 'open':
       return (
@@ -288,7 +288,7 @@ function Who({ words, open }: { words: WhoWords | null; open: boolean }) {
     case 'decided':
       return (
         <>
-          <span className={T.whoCalm}>{words.result}</span>
+          <span className={T.whoCalm}>{wholeBases(words.result, locale)}</span>
           <span className={T.whoReason(open)}>{[words.when, words.by].filter(Boolean).join(' · ')}</span>
         </>
       );
@@ -315,8 +315,8 @@ function Foot({ totals, columns, locale, open, dense, figuresOnly }: FootProps) 
   const base = T.footCell(dense);
   // "פתוח ₪296.00" fits under the sum; a sentence that names a VAT basis needs the empty cell beside it.
   const beside = totals.open.incl !== 0 || totals.open.vat !== 0;
-  const stillOpen = stillOpenText(totals, locale, true);
-  const stillOpenOnPhone = stillOpenText(totals, locale, false);
+  const stillOpen = wholeBases(stillOpenText(totals, locale, true) ?? '', locale);
+  const stillOpenOnPhone = wholeBases(stillOpenText(totals, locale, false) ?? '', locale);
 
   const cell = (id: ColumnId) => {
     switch (id) {
@@ -348,7 +348,8 @@ function Foot({ totals, columns, locale, open, dense, figuresOnly }: FootProps) 
                 <span className={figuresOnly && !line.beside ? T.figuresOnly : undefined}>
                   <Money agorot={line.agorot} context="line" split />
                 </span>
-                {line.beside ? <span className="max-lg:hidden">{` ${line.beside}`}</span> : null}
+                {/* In a narrow column it goes under its amount as one: no line holds "מע״מ" alone. */}
+                {line.beside ? <span className="max-lg:hidden">{` ${line.beside.replaceAll(' ', '\u00a0')}`}</span> : null}
               </span>
             ))}
             {stillOpen && !beside ? <span className={cn(T.footOpen, 'max-lg:hidden')}>{stillOpen}</span> : null}

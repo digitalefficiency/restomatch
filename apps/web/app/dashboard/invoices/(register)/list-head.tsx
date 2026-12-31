@@ -6,8 +6,9 @@ import { LinkButton } from '@/lib/components';
 import { cn } from '@/lib/components/cn';
 import { DirIcon, Icon } from '@/lib/components/icon';
 import { Input } from '@/lib/components/Input';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
+import { wholeBases } from './gaps';
 import type { HeadlineAction } from './headline';
 import { OLDEST_MONTH_OFFSET } from './month';
 
@@ -145,12 +146,13 @@ export interface ListLeadProps {
 /** The one sentence that opens the page, and its one button. */
 export function ListLead({ text, action }: ListLeadProps) {
   const t = useT(invoices);
+  const locale = useLocale();
   return (
     <div
       data-testid="register-lead"
       className="mt-2.5 flex items-center gap-4 max-lg:flex-col max-lg:items-stretch max-lg:gap-3 lg:min-h-9"
     >
-      <p className="num min-w-0 flex-1 text-title-md text-fg">{text}</p>
+      <p className="num min-w-0 flex-1 text-title-md text-fg">{wholeBases(text, locale)}</p>
       {action ? (
         <LinkButton
           href={action.href}

@@ -4,10 +4,7 @@ import type { ViewParam } from '@/lib/invoices/places';
 import { parseTableState } from '@/lib/components/table/urlState';
 import { DESK_HREF, deskHref, INBOX_HREF, invoiceHref, LIST_HREF, monthHref, pageQuestionHref, unreadHref } from '../links';
 
-/**
- * INV-02 · every address the list writes (acceptance 8 and 12, seams S4 and S8). Whether the link
- * to an invoice carries `view` from the whole month is not asserted here.
- */
+/** INV-02 · every address the list writes (acceptance 8 and 12, seams S4 and S8). */
 
 describe('the list’s own address', () => {
   it('is the invoices list', () => {
@@ -40,6 +37,10 @@ describe('the link to an invoice', () => {
     expect(invoiceHref({ id: 'invoice-1', place: 'r-manager' }, 'r-manager', -2)).toBe(
       '/dashboard/invoices/invoice-1?from=register&view=r-manager&month=-2',
     );
+  });
+
+  it('from the whole month carries no place: the way back is the whole month', () => {
+    expect(invoiceHref({ id: 'invoice-1', place: 'r-owner' }, null, -1)).toBe('/dashboard/invoices/invoice-1?from=register&month=-1');
   });
 
   it.each<[ViewParam, PlaceId]>([

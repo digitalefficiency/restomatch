@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { classesOf, control, ils, inside, lostSpaces, markupOf, nothing, one, only, parse, propsOf, tagged, tidy, withAttr, type El } from './markup';
+import { classesOf, colouredMoney, control, ils, inside, lostSpaces, made, markupOf, nothing, one, only, parse, propsOf, tagged, tidy, withAttr, type El } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import type { Holding, InvoiceDetail, QueueRow } from '@/lib/invoices/types';
 import type { RegisterRow, RowContext } from '../model';
@@ -406,6 +406,12 @@ describe('what it asks of the server', () => {
     expect([server.asked.detail?.enabled, server.asked.queue?.enabled]).toEqual([false, false]);
     expect(busy(passed)).toHaveLength(1);
   });
+
+  it('and not its page either: the link fetches it ahead of a press only once the arrow has come to rest', () => {
+    const row = makeOpenRow();
+    const ahead = (read: boolean) => made(part('pane', { row, read })).filter(({ props }) => props.href === pageOf(row)).map(({ props }) => props.prefetch);
+    expect([ahead(false), ahead(true)]).toEqual([[false], [undefined]]);
+  });
 });
 
 /* ── What is not known is not printed ─────────────────────────────────────────────────────────── */
@@ -456,6 +462,20 @@ describe('every summary', () => {
       const bare = said.filter((line, i) => line.includes('₪') && !/מע״מ|VAT/.test(line) && !/₪.*(מע״מ|VAT)/.test(said[i + 1] ?? ''));
       expect(bare).toEqual([]);
     }
+  });
+
+  it('keeps each VAT basis on one line: "מע״מ" never stands on a line alone', () => {
+    for (const [name, of] of all)
+      for (const locale of LOCALES) {
+        // The name of the total has a line of its own.
+        const wrapping = inside(draw({ ...of, ctx: { ...of.ctx, locale } })).filter((el) => el.tag !== 'dt' && !classesOf(el).includes('whitespace-nowrap'));
+        const cut = wrapping.flatMap((el) => el.children).filter((text) => typeof text === 'string' && /(?:לפני|כולל) מע״מ|(?:before|incl\.) VAT/.test(text));
+        expect(cut, `${name}, ${locale}`).toEqual([]);
+      }
+  });
+
+  it.each(all)('%s: every amount is ink, never in the colour of a status', (_name, of) => {
+    for (const form of FORMS) expect(colouredMoney(draw(of, form))).toEqual([]);
   });
 
   it.each(LOCALES)('loses no space between two texts (%s)', (locale) => {

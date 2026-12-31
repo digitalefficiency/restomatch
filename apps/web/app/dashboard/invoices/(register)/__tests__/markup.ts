@@ -77,6 +77,12 @@ export const only = (el: El, name: string, value: string) => one(withAttr(el, na
 /** All of its text as it stands: nothing is added between two parts. */
 export const textIn = (el: El): string => el.children.map((child) => (typeof child === 'string' ? child : textIn(child))).join('');
 
+/** The amounts of a part in the colour of a status: money is ink, or grey on a calm row, and never red, amber, green or gold (SPEC §2.3). */
+export const colouredMoney = (el: El): string[] =>
+  inside(el)
+    .filter((e) => classesOf(e).some((name) => /(?:^|:)text-(?:danger|warn|ok|success|gold|info)/.test(name)) && /₪|\d\.\d\d/.test(textIn(e)))
+    .map((e) => tidy(textIn(e)));
+
 /* ── Its pieces, as text ──────────────────────────────────────────────────────────────────────── */
 
 /** Every element with this attribute (`role="group"`), from its tag to its end. */
