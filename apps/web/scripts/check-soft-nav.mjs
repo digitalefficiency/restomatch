@@ -172,11 +172,11 @@ for (const lang of LANGS) {
       (_v, i) => page.evaluate((m) => window.next.router.replace(`/dashboard/leaks/breakdown?m=${m}`), -1 - (i % 3)),
       (_v, i) => `m=${-1 - (i % 3)}`,
     ),
-    // Explorer toolbar selects: period (0), compare (1), group-by (2).
+    // The explorer's group-by select ("דליפה לפי").
     await check(
       `[${lang}] leaks explorer group-by`,
       '/dashboard/leaks',
-      (_v, i) => toolbarSelect(2)(['category', 'product', 'type'][i % 3]),
+      (_v, i) => page.locator('[data-testid=view-group]').selectOption(['category', 'product', 'type'][i % 3]),
       (_v, i) => `g=${['category', 'product', 'type'][i % 3]}`,
     ),
     // Approvals severity filter (the view toolbar writes ?sev=).

@@ -1,8 +1,8 @@
-import Link from 'next/link';
 import { originalProps } from '@/lib/i18n/original';
 import { auth } from '@/auth';
+import type { UserRole } from '@restomatch/db';
 import { TRPCError } from '@trpc/server';
-import { FileCheck2, Lock, TrendingUp } from 'lucide-react';
+import { Lock, TrendingUp } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
 import { formatNumber, formatPercent } from '@/lib/i18n/format';
@@ -13,13 +13,13 @@ import {
   Card,
   EmptyState,
   EntitlementUpsell,
-  LeakHeatmap,
   SectionHeader,
   Sparkline,
   entitlementCauseOf,
 } from '@/lib/components';
 import { canSeeRoute } from '@/lib/roles';
 import { parseView } from '@/lib/components/views';
+import { viewDefaults } from '@/lib/components/views/defaults';
 import { displayName } from '../approvals/vocab';
 import { LeakExplorer } from './explorer';
 import { OverContractCard } from '../contracts/over-contract';
@@ -30,14 +30,15 @@ export default async function LeaksPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const view = parseView(await searchParams);
   const caller = await createServerCaller();
   const [t, locale] = await Promise.all([getT(leaksNs), getLocale()]);
   let leaks: Awaited<ReturnType<typeof caller.owner.leaks>> = [];
   let blocked: 'entitlement' | 'role' | null = null;
   const role = (
-    (await auth())?.user as { role?: string } | undefined
+    (await auth())?.user as { role?: UserRole } | undefined
   )?.role;
+  // The density has no switch here: it follows the display setting (הגדרות → תצוגה).
+  const view = parseView(await searchParams, await viewDefaults(role));
   try {
     // Owner-only procedure: answer the role case without a guaranteed-FORBIDDEN call.
     if (role !== 'owner') blocked = 'role';
@@ -59,20 +60,9 @@ export default async function LeaksPage({
   const canReport = role === 'owner' || role === 'manager' || role === 'bookkeeper';
   const proofOn = (await caller.recovery.flags().catch(() => null))?.leakProof ?? false;
   const tabs = <HubTabs active="overview" proof={proofOn} report={canReport} />;
-  const linkCls =
-    'touch-target inline-flex max-w-full items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold text-primary ring-1 ring-line transition-colors hover:bg-surface-2 hover:text-ink';
-  // The hub tabs carry breakdown / proof / prices / report; claims (W2-10) stays a link.
-  const leakLinks = (
-    <div className="mb-4 flex flex-wrap items-center gap-2">
-      <Link href="/dashboard/leaks/claims" className={linkCls}>
-        <FileCheck2 className="h-4 w-4" aria-hidden="true" />
-        {t('claims.open')}
-      </Link>
-    </div>
-  );
   // The explorer is for every finance role (owner/manager/bookkeeper); the
   // detective below stays owner-only.
-  const explorer = role && canSeeRoute(role as Parameters<typeof canSeeRoute>[0], '/dashboard/leaks') ? (
+  const explorer = role && canSeeRoute(role, '/dashboard/leaks') ? (
     <LeakExplorer view={view} />
   ) : null;
 
@@ -81,8 +71,8 @@ export default async function LeaksPage({
       <div>
         <SectionHeader level={1} title={t('hub.title')} subtitle={t('hub.subtitle')} />
         <div className="flex flex-col">
-          {/* Phone: the T1 leak first (W1-08); the tabs and links follow it. */}
-          <div className="order-last sm:order-first">{tabs}{leakLinks}</div>
+          {/* Phone: the T1 leak first (W1-08); the tabs follow it. */}
+          <div className="order-last sm:order-first">{tabs}</div>
           {explorer}
         </div>
         <OverContractCard variant="compact" />
@@ -99,8 +89,8 @@ export default async function LeaksPage({
       <div>
         <SectionHeader level={1} title={t('hub.title')} subtitle={t('hub.subtitle')} />
         <div className="flex flex-col">
-          {/* Phone: the T1 leak first (W1-08); the tabs and links follow it. */}
-          <div className="order-last sm:order-first">{tabs}{leakLinks}</div>
+          {/* Phone: the T1 leak first (W1-08); the tabs follow it. */}
+          <div className="order-last sm:order-first">{tabs}</div>
           {explorer}
         </div>
         <OverContractCard variant="compact" />
@@ -117,7 +107,7 @@ export default async function LeaksPage({
     ...l,
     productName: displayName(locale, l.productName, l.productNameEn),
     supplierName: displayName(locale, l.supplierName, l.supplierNameEn),
-    // Tiles, totals and the table show money actually paid above the median in
+    // Tiles, totals and the table show money actually paid above the usual price in
     // the last 30 days (not the latest-price projection).
     monthExcessIls: l.paidExcessIls,
   }));
@@ -129,8 +119,8 @@ export default async function LeaksPage({
     <div>
       <SectionHeader level={1} title={t('hub.title')} subtitle={t('hub.subtitle')} />
       <div className="flex flex-col">
-        {/* Phone: the T1 leak first (W1-08); the tabs and links follow it. */}
-        <div className="order-last sm:order-first">{tabs}{leakLinks}</div>
+        {/* Phone: the T1 leak first (W1-08); the tabs follow it. */}
+        <div className="order-last sm:order-first">{tabs}</div>
         {explorer}
       </div>
       {/* Wave-1: lines billed above contract (renders nothing when off / none). */}
@@ -161,20 +151,11 @@ export default async function LeaksPage({
             />
           </dl>
 
-          {/* The signature glowing heatmap. */}
-          <LeakHeatmap
-            // Each tile is a door to its row below (a11y-19, the drill contract).
-            items={rows.map((r, i) => ({ ...r, href: `#creep-${i}` }))}
-            locale={locale}
-            labels={{ mild: t('heatmap.mild'), severe: t('heatmap.severe'), more: t('heatmap.more') }}
-          />
-
           {/* Full table — on phones each row is a card with ₪ at the line end (leaks-09: no hidden ₪, no sideways scroll). */}
           {/* Focusable + labelled so keyboard users can scroll it (axe scrollable-region-focusable). */}
           <Card
             elevated
             padding="none"
-            flow
             tabIndex={0}
             role="region"
             aria-label={t('detective.caption')}
@@ -194,12 +175,11 @@ export default async function LeaksPage({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row, i) => (
+                {rows.map((row) => (
                   <tr
                     key={`${row.productId}-${row.supplierId}`}
-                    id={`creep-${i}`}
                     data-amount={row.monthExcessIls}
-                    className="scroll-mt-24 border-t border-line transition-colors hover:bg-surface-2/60 target:bg-warn/12 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:px-3 max-sm:py-2 [&>td]:max-sm:p-0"
+                    className="border-t border-line transition-colors hover:bg-surface-2/60 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:px-3 max-sm:py-2 [&>td]:max-sm:p-0"
                   >
                     <td className="p-3">
                       <div className="font-medium text-ink">{row.productName}</div>

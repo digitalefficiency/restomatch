@@ -3,6 +3,7 @@ import { heroWithMoney } from '@/lib/heroMoney';
 import { permanentRedirect } from 'next/navigation';
 import { legacyPeriodRedirect, monthParams } from '../period-url';
 import { ReportExportButtons } from './ExportButtons';
+import { StatusDot } from '@/lib/components/feedback';
 import { HubTabs } from '../hub-tabs';
 import { WithOriginal } from '@/lib/i18n/original';
 import { auth } from '@/auth';
@@ -238,9 +239,12 @@ export default async function LeakReportPage({
 
         {/* Headline */}
         <section className="grid gap-4 sm:grid-cols-[1.3fr_1fr] sm:items-end">
-          {/* T1 — the one number: danger start rail + ink figure when money leaked. */}
-          <div className={state === 'leak' ? 'relative border-s-4 border-danger ps-4' : undefined}>
-            <p className="text-sm font-semibold text-muted">{t('report.headline')}</p>
+          {/* T1 — the one number: the red dot beside its name when money leaked, the figure in ink. */}
+          <div>
+            <p className="flex items-center gap-2.5 text-sm font-semibold text-ink">
+              {state === 'leak' ? <StatusDot tone="leak" /> : null}
+              {t('report.headline')}
+            </p>
             {state === 'noData' ? (
               <p className="text-5xl font-semibold tabular-nums text-subtle" aria-label={t('states.noData')}>
                 —

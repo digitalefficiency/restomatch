@@ -94,11 +94,12 @@ describe('<Money> in the clean finish (SPEC §3)', () => {
     const tile = render(h(Money, { value: 760, context: 'tile', split: true }));
     expect(tile).toContain('data-money="cur"');
     expect(tile).not.toContain('data-money="dec"');
-    const green = render(h(Money, { value: 296, context: 'line', state: 'claimed', split: true }));
-    // `claimed` reads the T3 family since DS3-00 700952c0 (it was text-primary; both are #00573B).
+    // Green is money that came back; money asked for (`claimed`) is ink (UNSLOP-04).
+    const green = render(h(Money, { value: 296, context: 'line', state: 'returned', split: true }));
     expect(green).toContain('text-gold');
     expect(green).not.toContain('text-primary');
     expect(green).not.toContain('text-fg-tertiary');
+    expect(render(h(Money, { value: 296, context: 'line', state: 'claimed' }))).not.toContain('text-gold');
     expect(render(h(Money, { value: 296, context: 'line', split: true, quietParts: false }))).not.toContain('text-fg-tertiary');
   });
 
