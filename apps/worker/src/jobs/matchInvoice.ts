@@ -321,7 +321,7 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
             exists (select 1 from invoices m
                      where m.restaurant_id = i.restaurant_id
                        and m.id = any(${sql`array[${sql.join(builtGroup.map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`})
-                       and ${pageOnHoldSql('m', sql`array[${sql.join([invoiceId, ...builtGroup].map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`)}) as group_held,
+                       and ${pageOnHoldSql('m', sql`array[${sql.join([invoiceId, ...builtGroup].map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`, sql`${invoiceId}::uuid`)}) as group_held,
             -- round 16 (#2): the document's lines fall short of the carrier's printed total
             -- (a line under-read / dropped since the answer): its match would read the
             -- misread as a TOTAL_MISMATCH leak — wait for a person instead

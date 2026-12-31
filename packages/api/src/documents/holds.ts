@@ -75,8 +75,13 @@ const DEFAULT_REVIEW_THRESHOLD = 0.85;
  *    read — or a page read before that was recorded — stays a hold;
  *  - 'lowLines', 'unlinked' and every other code stay holds;
  *  - a page still being read (ocr_pending) is a hold: nobody has seen it yet.
+ *
+ * AU-02 · `carrier` is a uuid SQL expression of the invoice that pays for the document:
+ *  - 'supplier_suggested' is no hold when the suggested supplier IS the carrier's: the link
+ *    already answered it (the page repeats the carrier's number, so it can't be linked itself);
+ *  - a carrier with no supplier waits for its link, 'supplier_unknown' included.
  */
-export function pageOnHoldSql(alias: string, group: SQL): SQL {
+export function pageOnHoldSql(alias: string, group: SQL, carrier: SQL): SQL {
   const a = sql.raw(alias);
   const reasons = sql`(coalesce(case when jsonb_typeof(${a}.ocr_payload -> 'raw' -> 'reviewReasons') = 'array' then ${a}.ocr_payload -> 'raw' -> 'reviewReasons' end, '[]'::jsonb)
                       || coalesce(case when jsonb_typeof(${a}.ocr_payload -> 'raw' -> 'checks' -> 'reasons') = 'array' then ${a}.ocr_payload -> 'raw' -> 'checks' -> 'reasons' end, '[]'::jsonb))`;
@@ -90,6 +95,9 @@ export function pageOnHoldSql(alias: string, group: SQL): SQL {
     sql`(case when jsonb_typeof(${a}.ocr_payload -> 'raw' -> ${sql.raw(`'${key}'`)}) = 'number' then (${a}.ocr_payload -> 'raw' ->> ${sql.raw(`'${key}'`)})::numeric end)`;
   const confidenceOnlyCapped = sql`(${checksPartial} and ${num('modelConfidence')} is not null
     and ${num('modelConfidence')} >= coalesce(${num('reviewThreshold')}, ${sql.raw(String(DEFAULT_REVIEW_THRESHOLD))}))`;
+  const suggestsCarriers = sql`exists (select 1 from invoices hc where hc.id = ${carrier} and hc.restaurant_id = ${a}.restaurant_id
+    and hc.supplier_id::text = ${a}.ocr_payload -> 'raw' -> 'supplierSuggestion' ->> 'supplierId')`;
+  const carrierNoSupplier = sql`(${a}.id = ${carrier} and ${a}.supplier_id is null)`;
   return sql`(
     ((coalesce(${a}.ocr_payload ? 'linkReleasedAt', false)
        or coalesce(${a}.ocr_payload -> 'raw' -> 'reviewReasons', '[]'::jsonb) ?| array['unlinked', 'unlinkedPo']
@@ -100,7 +108,8 @@ export function pageOnHoldSql(alias: string, group: SQL): SQL {
     or ${a}.status = 'ocr_pending'
     or (${a}.status = 'parsed' and (
           exists (select 1 from jsonb_array_elements_text(${reasons}) r(code)
-                   where r.code <> all(${PARTIAL})
+                   where (r.code <> all(${PARTIAL}) or (r.code = 'supplier_unknown' and ${carrierNoSupplier}))
+                     and not (r.code = 'supplier_suggested' and ${suggestsCarriers})
                      and not (r.code = 'checks' and ${checksPartial})
                      and not (r.code = 'confidence' and ${confidenceOnlyCapped}))
           or (${stamped} and not ${stampInGroup})

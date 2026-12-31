@@ -122,13 +122,12 @@ async function coverageOf(db: Database, rid: string, q: ReturnType<typeof questi
   for (const head of heads) {
     const group = await groupOfInvoices(db, rid, [page, head]);
     const base = await carrierCoverage(db, rid, group);
-    const siblings = [...base.values()].some((c) => c.linesShort) ? await openSiblingPages(db, rid, group) : [];
-    const wide = siblings.length > 0 ? await carrierCoverage(db, rid, await groupOfInvoices(db, rid, [...group, ...siblings])) : null;
     coverage[head] = {};
     linesShort[head] = {};
     for (const [id, c] of base) {
       // round 18 (F1): the joined group only when it is then covered exactly (the answer's own rule)
-      const w = wide?.get(id);
+      const siblings = c.linesShort ? await openSiblingPages(db, rid, group, id) : [];
+      const w = siblings.length > 0 ? (await carrierCoverage(db, rid, await groupOfInvoices(db, rid, [...group, ...siblings]))).get(id) : undefined;
       const v = c.linesShort && w && w.ok && !w.linesShort ? w : c;
       coverage[head][id] = v.ok;
       linesShort[head][id] = v.linesShort;

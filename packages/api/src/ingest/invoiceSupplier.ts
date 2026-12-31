@@ -109,6 +109,8 @@ export async function linkInvoiceSupplier(
   const payload = objectOf(inv.ocrPayload);
   const raw = objectOf(payload.raw);
   const reasons = Array.isArray(raw.reviewReasons) ? raw.reviewReasons : [];
+  // "Checked together" into another invoice: that invoice carries the document and its supplier.
+  if (raw.paidWith !== undefined) throw new TRPCError({ code: 'CONFLICT', message: 'included_in_another_invoice' });
   const settled = inv.status === 'approved' || inv.status === 'paid';
   const [run] = await db
     .select({ id: matchRuns.id })

@@ -1,4 +1,4 @@
-import { and, eq, inArray, invoices, isNotNull, isNull, ne, suppliers, type Database } from '@restomatch/db';
+import { and, eq, inArray, invoices, isNotNull, isNull, ne, sql, suppliers, type Database } from '@restomatch/db';
 import { normalizeBusinessId } from '@restomatch/ocr';
 
 /**
@@ -95,7 +95,8 @@ export interface OpenSupplierQuestion {
 
 /**
  * The open "whose invoice is this?" question of the given invoices: one entry per invoice of
- * this restaurant that was read and has no supplier. Computed now, not taken from what the
+ * this restaurant that was read, has no supplier and is not a page included in another invoice
+ * (raw.paidWith: that invoice's supplier is the document's). Computed now, not taken from what the
  * read stored, so a supplier added (or a ח״פ corrected) since then is found.
  */
 export async function openSupplierQuestions(
@@ -114,6 +115,7 @@ export async function openSupplierQuestions(
         inArray(invoices.id, [...new Set(invoiceIds)]),
         isNull(invoices.supplierId),
         ne(invoices.status, 'ocr_pending'),
+        sql`not coalesce((${invoices.ocrPayload} -> 'raw') ? 'paidWith', false)`,
       ),
     );
   if (rows.length === 0) return out;

@@ -96,7 +96,7 @@ export const matchRouter = router({
                             and m.ocr_payload -> 'raw' -> 'paidWith' ->> 'invoiceId' = c.id::text
          where c.restaurant_id = ${restaurantId} and c.id = ${input.invoiceId}::uuid
            and jsonb_typeof(c.ocr_payload -> 'raw' -> 'carrierOf') = 'array'
-           and ${pageOnHoldSql('m', sql`(array[c.id] || array(select jsonb_array_elements_text(c.ocr_payload -> 'raw' -> 'carrierOf'))::uuid[])`)}
+           and ${pageOnHoldSql('m', sql`(array[c.id] || array(select jsonb_array_elements_text(c.ocr_payload -> 'raw' -> 'carrierOf'))::uuid[])`, sql`c.id`)}
          limit 1`)) as unknown as Array<{ hit: number }>;
       if (groupHeld) {
         throw appError('PRECONDITION_FAILED', 'invoice.pageQuestionOpen', 'עמוד של החשבונית מחכה להחלטה בתיבת הקליטה');
