@@ -107,12 +107,13 @@ describe('parseCatalogFile + extractCatalogRows (CSV)', () => {
     expect(rows[0]!.supplierNameRaw).toBe('בצל');
   });
 
-  // papaparse 5.5.5+ counts a blank line as a one-column row when it guesses the separator, so the
-  // ";" (or "|") that every product name repeats would beat the comma in a short file.
+  // papaparse 5.5.5+ picks the separator that cuts the lines most evenly and counts a blank line as a
+  // one-column row, so one such line would hand the file to the ";" (or "|") that every name repeats.
   it.each([
     ['only the line break that ends the file', [2, 3, 4], (h: string, [a, b, c]: string[]) => [h, a, b, c, '']],
     ['a blank line under the headers', [3, 4, 5], (h: string, [a, b, c]: string[]) => [h, '', a, b, c, '']],
     ['a blank line between products', [2, 4, 5], (h: string, [a, b, c]: string[]) => [h, a, '', b, c]],
+    ['a product that stops after its price', [2, 3, 4], (h: string, [a, b, c]: string[]) => [h, a, b!.replace(/(,[^,]*){2}$/, ''), c]],
   ])('reads the same columns with %s', async (_, lineNumbers, layout) => {
     for (const mark of [';', '|']) {
       const products = ['5%', '9%', '28%'].map((fat, i) => `100${i},גבינה${mark} ${fat}${mark} 250 גרם,יח,1${i}.90,729000${i},12`);
@@ -126,6 +127,13 @@ describe('parseCatalogFile + extractCatalogRows (CSV)', () => {
         [`גבינה${mark} 28%${mark} 250 גרם`, 12.9],
       ]);
     }
+  });
+
+  it('a note after one price leaves every price in its column', async () => {
+    const text = 'תיאור | יחידות בארגז,מחיר\nמים מינרלים | 6,120\nקולה | 24,180\nחומוס | 12,150,מבצע';
+    const table = await parseCatalogFile({ filename: 'p.csv', text });
+    const prices = extractCatalogRows(table, autoDetectMapping(table.headers)).map((r) => r.listPrice);
+    expect(prices).toEqual([120, 180, 150]); // cut at the "|", water would cost 6,120
   });
 });
 

@@ -44,15 +44,10 @@
         "GHSA-8qq5-rm4j-mr97",
         "GHSA-9ppj-qmqm-q256",
         "GHSA-gpj5-g38j-94v9",
-        "GHSA-hmw2-7cc7-3qxx",
         "GHSA-qffp-2rhf-9h96",
         "GHSA-r6q2-hw4h-h46w",
-        "GHSA-w7jw-789q-3m8p",
         "GHSA-mrhx-c7xc-m3w5",
         "GHSA-23hp-3jrh-7fpw",
-        "GHSA-28wg-ghj8-5hjv",
-        "GHSA-2v37-7h3g-55p8",
-        "GHSA-395f-4hp3-45gv",
         "GHSA-5p2g-fcmc-qvqq",
         "GHSA-73wf-gq98-2v4g",
         "GHSA-8x88-c5mf-7j5w",
@@ -104,7 +99,10 @@
       "ws@>=7.0.0 <7.5.15": "7.5.15",
       "ws@>=8.0.0 <8.23.3": "8.23.3",
       "cross-spawn@<6.0.8": "^6.0.8",
-      "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1"
+      "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1",
+      "shell-quote@<1.9.0": "1.12.0",
+      "form-data@>=3.0.0 <3.0.5": "^3.0.5",
+      "nanoid@>=3.0.0 <3.3.18": "^3.3.18"
     }
   }
 }

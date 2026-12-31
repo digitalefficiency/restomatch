@@ -259,7 +259,19 @@ describe('baseline scan', () => {
     const rows = scan.parseContractCsv(CONTRACT_CSV);
     for (const eol of ['\n', '\r\n']) {
       const file = CONTRACT_CSV.replaceAll('\n', eol);
-      for (const above of [eol, eol + eol, ` \t${eol}`, `\uFEFF${eol}`]) expect(scan.parseContractCsv(above + file)).toEqual(rows);
+      for (const above of [eol, eol + eol, ` \t${eol}`, `\uFEFF${eol}`, `""${eol}`, `,,,,,${eol}`]) {
+        expect(scan.parseContractCsv(above + file)).toEqual(rows);
+      }
     }
+  });
+
+  it('contract CSV: one line without its optional dates does not hand the file to the ";" in the names', () => {
+    const lines = ['5%,10.90,01/08/2026,30/09/2026', '9%,11.90', '28%,12.90,01/08/2026,30/09/2026'].map((rest) => `גבינה; 250 גרם; ${rest}`);
+    const rows = scan.parseContractCsv(['תיאור,מחיר חוזה לפני מע״מ,בתוקף מתאריך,בתוקף עד,יחידה', ...lines].join('\n'));
+    expect(rows.map((r) => [r.description, r.unitPrice, r.validTo])).toEqual([
+      ['גבינה; 250 גרם; 5%', 10.9, '2026-09-30'],
+      ['גבינה; 250 גרם; 9%', 11.9, null],
+      ['גבינה; 250 גרם; 28%', 12.9, '2026-09-30'],
+    ]);
   });
 });

@@ -42,6 +42,7 @@ import {
   type LeakFindingKind,
   type PriceListEntry,
 } from '../src/leakCheck/analyze';
+import { guessCsvDelimiter } from '../src/lib/csvDelimiter';
 import { formatIlsAgorot, ilsToAgorot } from '../src/reports/money';
 
 // ── Costs (brief: Opus 5.5, effort low) ────────────────────────────────────────
@@ -189,29 +190,29 @@ const HEADERS = {
 };
 
 export function parseContractCsv(text: string, fileLabel = 'contract.csv'): ContractEntry[] {
-  // Blank lines above the headers go first: papaparse (5.6.1 and up) passes only the first line to transformHeader.
-  const parsed = Papa.parse<Record<string, string>>(text.replace(/^﻿/, '').replace(/^\s*[\r\n]/, ''), {
-    header: true,
-    skipEmptyLines: 'greedy',
-    transformHeader: normHeader,
-  });
-  const fields = parsed.meta.fields ?? [];
+  const file = text.replace(/^\uFEFF/, '');
+  const delimiter = guessCsvDelimiter(file, { skipBlankLines: true });
+  // Cells by position, not `header: true`: from 5.6.1 on papaparse passes only the file's first line to
+  // transformHeader, and here that line can be a blank one above the headers.
+  const [head = [], ...lines] = Papa.parse<string[]>(file, { delimiter, skipEmptyLines: 'greedy' }).data;
+  const fields = head.map(normHeader);
   for (const need of [HEADERS.description, HEADERS.unit, HEADERS.price]) {
     if (!fields.includes(need)) throw new Error(`${fileLabel}: missing column "${need}"`);
   }
-  return parsed.data.map((row, i) => {
-    const unitPrice = parseNumber(row[HEADERS.price]);
-    const description = (row[HEADERS.description] ?? '').trim();
+  return lines.map((cells, i) => {
+    const cell = (header: string) => cells[fields.indexOf(header)];
+    const unitPrice = parseNumber(cell(HEADERS.price));
+    const description = (cell(HEADERS.description) ?? '').trim();
     if (unitPrice === null || unitPrice <= 0 || !description) {
       throw new Error(`${fileLabel} row ${i + 2}: needs a description and a positive contract price`);
     }
     return {
-      sku: (row[HEADERS.sku] ?? '').trim() || null,
+      sku: (cell(HEADERS.sku) ?? '').trim() || null,
       description,
-      unit: (row[HEADERS.unit] ?? '').trim(),
+      unit: (cell(HEADERS.unit) ?? '').trim(),
       unitPrice,
-      validFrom: parseDate(row[HEADERS.from]),
-      validTo: parseDate(row[HEADERS.to]),
+      validFrom: parseDate(cell(HEADERS.from)),
+      validTo: parseDate(cell(HEADERS.to)),
     };
   });
 }
