@@ -203,6 +203,17 @@ describe('catalog.commitImport / parsePreview (catalog-02 / -18 / -37)', () => {
     expect(await price('P-3')).toBeNull();
   });
 
+  it('a line that a comma without quotes cut in the wrong place is held in the check step and in the commit alike', async () => {
+    const cut = { filename: 'p.csv', text: 'מק"ט,תיאור,יחידה,מחיר\nC-1,עגבניות,ק"ג,8.50\n\nC-2,אנטריקוט,ק"ג,3,261.50\nC-3,פילה,ק"ג,"3,261.50"\n' };
+    const held = [{ rowNumber: 4, supplierNameRaw: 'אנטריקוט', supplierSku: 'C-2', rawPrice: '3,261.50', reason: 'BAD_ROW' }];
+    const pre = await callerFor(A).catalog.parsePreview({ supplierId: A.supplierId, file: cut });
+    expect(pre.check).toMatchObject({ committable: 2, heldCount: 1, held });
+    expect(pre.diff.lines.find((l) => l.rowNumber === 4)).toMatchObject({ kind: 'unclear', name: 'אנטריקוט' });
+    const res = await callerFor(A).catalog.commitImport({ supplierId: A.supplierId, file: cut, mapping, vatBasis: 'ex' });
+    expect(res).toMatchObject({ rowCount: 2, heldCount: 1, held });
+    expect([await price('C-1'), await price('C-2'), await price('C-3')]).toEqual(['8.5000', null, '3261.5000']);
+  });
+
   it('a VAT-inclusive list is stored ex-VAT at the restaurant rate, and the choice is kept with the mapping', async () => {
     const res = await callerFor(A).catalog.commitImport({ supplierId: A.supplierId, file, mapping, vatBasis: 'inc' });
     expect(await price('P-1')).toBe('1059.3220'); // 1250 / 1.18, half-up at 4 dp

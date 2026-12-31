@@ -279,6 +279,9 @@ export function ImportWizard({
     }
   }
 
+  /** Every line is held: the list above the button says why; the server's "no product names" would mislead. */
+  const allHeld = (c: Check | null) => c?.committable === 0 && c.heldCount > 0;
+
   async function handleCommit() {
     setCommitError(null);
     if (!mapping.name) return setCommitError(t('import.mapNameRequired'));
@@ -293,6 +296,7 @@ export function ImportWizard({
       current = fresh;
       confirmed = false;
     }
+    if (allHeld(current)) return;
     if ((current?.flaggedCount ?? 0) > 0 && !confirmed)
       return setCommitError(t('import.check.confirmFlaggedRequired'));
     once(commit);
@@ -616,6 +620,8 @@ export function ImportWizard({
           <div className="mt-4 flex items-center gap-2">
             <Button
               variant="primary"
+              // Without a name column, or with a stale check, a press says what is missing.
+              disabled={!!mapping.name && !checkStale && allHeld(check)}
               loading={commitImport.isPending}
               onClick={() => void handleCommit()}
             >
@@ -852,13 +858,14 @@ function HeldList({
       </p>
       <ul className="mt-1 space-y-0.5 text-sm text-muted">
         {shown.map((h) => (
-          <li key={h.rowNumber}>
+          <li key={h.rowNumber} className="line-clamp-3 break-words">
             {t('import.check.heldItem', {
               row: formatNumber(h.rowNumber, locale),
               name: h.supplierNameRaw,
             })}{' '}
-            {/* The file's own characters, isolated: "-5" must not read "5-" in RTL. */}
-            <bdi dir="ltr">&quot;{h.rawPrice}&quot;</bdi>
+            {/* The file's own characters, isolated: "-5" must not read "5-" in RTL. A cut line goes
+                without these quotes: in a CSV a price in quotes is one that no comma can cut. */}
+            <bdi dir="ltr">{h.reason === 'BAD_ROW' ? h.rawPrice : `"${h.rawPrice}"`}</bdi>
           </li>
         ))}
         {count > shown.length && (
@@ -867,6 +874,9 @@ function HeldList({
           </li>
         )}
       </ul>
+      {held.some((h) => h.reason === 'BAD_ROW') && (
+        <p className="mt-1 text-xs text-subtle">{t('import.check.heldCut')}</p>
+      )}
       <p className="mt-1 text-xs text-subtle">{t('import.check.heldHint')}</p>
     </div>
   );

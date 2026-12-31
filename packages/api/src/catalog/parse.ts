@@ -7,6 +7,8 @@ import ExcelJS from 'exceljs';
 import type { Cell } from 'exceljs';
 const { Workbook } = ExcelJS;
 import type { CatalogColumnMapping } from '@restomatch/db';
+import { guessCsvDelimiter } from '../lib/csvDelimiter';
+import { findCutLines, type CsvCells } from '../lib/cutLines';
 import {
   detectDecimalStyle,
   exVatPriceUnits,
@@ -55,6 +57,8 @@ export interface ParsedTable {
   rowNumbers?: number[];
   /** Per row, the headers whose Excel cell was a typed number (already unambiguous, never re-read by locale). */
   numericCells?: Array<Set<string>>;
+  /** A CSV as its separators cut it, `lines` one for one with `rows`. A spreadsheet has none: its cells can't be cut. */
+  csv?: CsvCells;
 }
 
 export interface CatalogRow {
@@ -75,22 +79,36 @@ export interface CatalogFileInput {
 }
 
 function parseCsv(text: string): ParsedTable {
+  const delimiter = guessCsvDelimiter(text);
   // Blank lines are kept while parsing (and dropped below) so each row keeps
   // its line number in the file — what "שורה 7" must point at.
   const out = Papa.parse<Record<string, string>>(text, {
+    delimiter,
     header: true,
     skipEmptyLines: false,
     transformHeader: (h) => h.trim(),
   });
-  const headers = (out.meta.fields ?? []).map((h) => h.trim()).filter(Boolean);
+  const columns = out.meta.fields ?? [];
+  const headers = columns.map((h) => h.trim()).filter(Boolean);
   const rows: Array<Record<string, string>> = [];
   const rowNumbers: number[] = [];
+  const lines: string[][] = [];
   (out.data ?? []).forEach((r, i) => {
     if (!r || !Object.values(r).some((v) => typeof v === 'string' && v.trim() !== '')) return;
     rows.push(r);
     rowNumbers.push(i + 2);
+    const extra = (r as { __parsed_extra?: string[] }).__parsed_extra ?? []; // the cells past the last header
+    lines.push([...columns.filter((c) => Object.hasOwn(r, c)).map((c) => r[c]!), ...extra]);
   });
-  return { headers, rows, rowNumbers };
+  return { headers, rows, rowNumbers, csv: { columns, lines, rowNumbers, delimiter } };
+}
+
+/**
+ * Per row of a CSV, what the file has from the price on when its line may have been cut in the wrong place
+ * ("3,261.50" without quotes); null = the row can be read. The catalog and the contract import both ask here.
+ */
+export function cutRows({ csv }: ParsedTable, priceHeader: string | undefined): Array<string | null> {
+  return csv ? findCutLines(csv, priceHeader) : [];
 }
 
 /**
@@ -321,14 +339,15 @@ export function detectVatBasis(priceHeader: string | undefined | null): VatBasis
   return null;
 }
 
-/** Why a non-empty row is held out of the commit. */
-export type HeldReason = 'UNCLEAR_PRICE';
+/** Why a non-empty row is held out of the commit: its price can't be read, or its line was cut in the wrong place. */
+export type HeldReason = 'UNCLEAR_PRICE' | 'BAD_ROW';
 
 export interface HeldRow {
   /** The row's line in the spreadsheet / CSV (the header is line 1) — what the user sees in the file. */
   rowNumber: number;
   supplierNameRaw: string;
   supplierSku: string | null;
+  /** The price as the file has it: for BAD_ROW, from the price on ("3,261.50"). */
   rawPrice: string;
   reason: HeldReason;
 }
@@ -342,15 +361,16 @@ export interface AnalyzedRow extends CatalogRow {
 export interface CatalogRowsAnalysis {
   /** Rows that will be committed (prices already VAT-exclusive). */
   rows: AnalyzedRow[];
-  /** Rows with a non-empty price cell that didn't parse — never committed. */
+  /** Rows with a non-empty price cell that didn't parse, or cut in the wrong place — never committed. */
   held: HeldRow[];
   decimal: DecimalStyle;
 }
 
 /**
  * Project parsed rows onto catalog rows using a column mapping, holding out
- * any row whose price cell is present but unreadable ("מחיר לא ברור"), and
- * converting VAT-inclusive prices to ex-VAT (integer price units, half-up).
+ * any row whose price cell is present but unreadable ("מחיר לא ברור") or whose
+ * line was cut in the wrong place, and converting VAT-inclusive prices to
+ * ex-VAT (integer price units, half-up).
  */
 export function analyzeCatalogRows(table: ParsedTable, mapping: CatalogImportMapping): CatalogRowsAnalysis {
   const get = (row: Record<string, string>, header?: string): string | null => {
@@ -360,17 +380,25 @@ export function analyzeCatalogRows(table: ParsedTable, mapping: CatalogImportMap
     const t = String(v).trim();
     return t === '' ? null : t;
   };
-  const decimal = mapping.price ? detectDecimalStyle(table.rows.map((r) => get(r, mapping.price))) : 'auto';
+  const cut = cutRows(table, mapping.price);
+  // A held line has no say in how the other prices are read.
+  const decimal = mapping.price ? detectDecimalStyle(table.rows.map((r, i) => (cut[i] ? null : get(r, mapping.price)))) : 'auto';
   const vatRate = Number(mapping.vatRate);
   const inc = mapping.vatBasis === 'inc' && Number.isFinite(vatRate) && vatRate > 0 && vatRate < 1;
   const rows: AnalyzedRow[] = [];
   const held: HeldRow[] = [];
   table.rows.forEach((row, i) => {
     const supplierNameRaw = get(row, mapping.name);
-    if (!supplierNameRaw) return; // a row without a description can't be a catalog item
     const supplierSku = get(row, mapping.sku);
-    const rawPrice = get(row, mapping.price);
     const rowNumber = table.rowNumbers?.[i] ?? i + 2;
+    const inFile = cut[i];
+    if (inFile) {
+      const label = supplierNameRaw ?? supplierSku ?? inFile;
+      held.push({ rowNumber, supplierNameRaw: label, supplierSku, rawPrice: inFile, reason: 'BAD_ROW' });
+      return;
+    }
+    if (!supplierNameRaw) return; // a row without a description can't be a catalog item
+    const rawPrice = get(row, mapping.price);
     // A typed Excel number is already a number: never re-read it by the column's locale.
     const typed = !!mapping.price && !!table.numericCells?.[i]?.has(mapping.price);
     const cell: MoneyCell =

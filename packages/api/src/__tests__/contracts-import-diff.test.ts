@@ -150,3 +150,56 @@ describe('contracts.importCommit excludeRowIds (W2-12)', () => {
     expect(res).toMatchObject({ created: 3, excluded: 0 });
   });
 });
+
+describe('a contract line that a comma without quotes cut in the wrong place', () => {
+  // Line 1 is the header; lines 2 and 5 are blank. "1,250" and "3,50" lost their quotes: read as ₪1 and ₪3.
+  const cutMapping = { name: 'תיאור', price: 'מחיר חוזה', unit: 'יחידה' };
+  const cutCsv = ['תיאור,מחיר חוזה,יחידה', '', 'עגבניה A,"9,90",ק״ג', 'שמן זית,1,250,יח׳', '', 'מלח,12.50,ק״ג', 'מלח גס,3,50'].join('\n');
+  const args = () => ({
+    supplierId: A.supplierId,
+    file: { filename: 'p.csv', text: cutCsv },
+    mapping: cutMapping,
+    defaultValidFrom: '2026-11-08',
+  });
+  const written = () =>
+    db
+      .select({ productId: supplierContractPrices.productId, price: supplierContractPrices.contractPrice })
+      .from(supplierContractPrices)
+      .where(eq(supplierContractPrices.validFrom, '2026-11-08'));
+
+  it('is held in the check step, by its line in the file and with what the file has there', async () => {
+    const d = await caller(A, 'manager').contracts.importDiff(args());
+    expect(d.rows.map((r) => [r.rowId, r.label, r.chip, r.newPrice, r.reason, r.inFile])).toEqual([
+      [3, 'עגבניה A', 'up', 9.9, undefined, undefined],
+      [4, 'שמן זית', 'invalid', null, 'BAD_ROW', '1,250'],
+      [6, 'מלח', 'new', 12.5, undefined, undefined],
+      [7, 'מלח גס', 'invalid', null, 'BAD_ROW', '3,50'],
+    ]);
+    expect(d.counts).toMatchObject({ up: 1, new: 1, invalid: 2 });
+    expect(d.writable).toBe(2);
+  });
+
+  it('is held in the commit too, and the row excluded in the check step is the one left out', async () => {
+    const res = await caller(A, 'manager').contracts.importCommit({ ...args(), excludeRowIds: [6] });
+    expect(res).toEqual({
+      created: 1,
+      updated: 0,
+      excluded: 1,
+      skipped: [
+        { row: 4, label: 'שמן זית', reason: 'BAD_ROW', inFile: '1,250' },
+        { row: 7, label: 'מלח גס', reason: 'BAD_ROW', inFile: '3,50' },
+      ],
+    });
+    expect(await written()).toEqual([{ productId: A.productId, price: '9.9000' }]);
+  });
+
+  it('a row far down a file with many blank lines can still be excluded', async () => {
+    const text = `תיאור,מחיר חוזה,יחידה\n${'\n'.repeat(6000)}עגבניה A,9.90,ק״ג\nמלח,12.50,ק״ג`;
+    const file = { filename: 'p.csv', text };
+    const d = await caller(A, 'manager').contracts.importDiff({ ...args(), file });
+    expect(d.rows.map((r) => r.rowId)).toEqual([6002, 6003]);
+    const res = await caller(A, 'manager').contracts.importCommit({ ...args(), file, excludeRowIds: [6003] });
+    expect(res).toMatchObject({ created: 1, excluded: 1 });
+    expect(await written()).toEqual([{ productId: A.productId, price: '9.9000' }]);
+  });
+});

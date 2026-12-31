@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import { guessCsvDelimiter } from '../../lib/csvDelimiter';
 import { PosFileError, type PosParseIssue, type PosParseResult, type PosSaleRow, type PosSalesProvider } from './types';
 
 export const MAX_POS_BYTES = 5 * 1024 * 1024;
@@ -184,7 +185,7 @@ export const csvPosProvider: PosSalesProvider = {
     // Rows as arrays (no header mode, no line skipping) so every record maps to
     // its real line in the file — blank lines and quoted multi-line cells
     // included — for the line numbers in the issue list.
-    const parsed = Papa.parse<string[]>(text, { header: false, skipEmptyLines: false });
+    const parsed = Papa.parse<string[]>(text, { delimiter: guessCsvDelimiter(text), header: false, skipEmptyLines: false });
     const records = parsed.data;
     let line = 1;
     const located: Array<{ line: number; cells: string[] }> = [];
