@@ -223,8 +223,9 @@ test.describe('desk', () => {
           and not exists (
             select 1 from discrepancies d join match_runs x on x.id = d.match_run_id join invoices y on y.id = x.invoice_id
             where y.supplier_id = i.supplier_id and d.resolution_status in ('open', 'escalated'))
+          and not exists (select 1 from recovery_claims c where c.supplier_id = i.supplier_id)
         order by m.run_at desc limit 1`;
-      expect(run, 'the demo has a supplier with nothing to decide').toBeTruthy();
+      expect(run, 'the demo has a supplier with nothing to decide and nothing to ask back').toBeTruthy();
       const [row] = await sql<{ id: string }[]>`
         insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, requires_role)
         select id, restaurant_id, 'UNORDERED_ARRIVAL', 'block', 480, 'owner' from match_runs where id = ${run!.id} returning id`;
