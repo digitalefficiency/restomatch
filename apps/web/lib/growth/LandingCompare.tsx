@@ -29,9 +29,6 @@ export async function LandingCompare() {
       className="scroll-mt-24 mx-auto max-w-5xl px-4 py-20 sm:px-6"
     >
       <div className="mx-auto mb-10 max-w-2xl text-center">
-        <p className="mb-3 text-xs font-semibold uppercase text-muted ltr:tracking-[0.2em] rtl:text-sm">
-          {t('compare.eyebrow')}
-        </p>
         <h2 id="compare-title" className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl">
           {t('compare.title')}
         </h2>

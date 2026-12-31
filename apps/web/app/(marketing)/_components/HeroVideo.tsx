@@ -92,7 +92,6 @@ export function HeroVideo({
 
   return (
     <div className="relative mx-auto w-full max-w-xl overflow-hidden rounded-3xl border border-line bg-surface shadow-card">
-      <span aria-hidden="true" className="absolute inset-x-0 top-0 z-10 h-px flow-stream" />
       <div
         className={
           'relative w-full ' +

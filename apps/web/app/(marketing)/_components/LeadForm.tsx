@@ -321,7 +321,7 @@ function LeadFormInner({ cta, action }: { cta: string; action: LeadFormAction })
         <div
           id="lead-error"
           role="alert"
-          className="rounded-md border-s-4 border-danger bg-danger/5 px-3 py-2 text-sm text-danger"
+          className="rounded-md border border-danger bg-danger/5 px-3 py-2 text-sm text-danger"
         >
           {submitError}
           {channels.whatsapp ? (
