@@ -1,0 +1,110 @@
+import type { Locale } from '@/lib/i18n/config';
+import { invoices } from '@/lib/i18n/messages/invoices';
+import { createTranslator } from '@/lib/i18n/translate';
+import { placeDot, placeName, placesToDraw, viewPlaces, type ViewParam } from '@/lib/invoices/places';
+import type { GapRole, PlaceId, PlaceSummary } from '@/lib/invoices/types';
+import { countGapsText, gapsOfText, levelText, openAmountText } from '@/lib/invoices/words';
+import type { ListData } from './model';
+
+/**
+ * INV-02 · the cards "where the month's money is" (SPEC §3.4): one per place that holds an
+ * invoice, in the viewer's order, then the whole month. Counts and sums are the server's
+ * `places[]`; this module only names them and writes the third line. Pure.
+ */
+
+/** A place of the month, or the whole month. */
+export type CardId = PlaceId | 'all';
+
+export interface PlaceCard {
+  id: CardId;
+  name: string;
+  /** Red when a gap here blocks payment, amber when it waits for a person. */
+  dot: 'block' | 'warn' | null;
+  /** The dot in words, for a screen reader. */
+  dotText: string | null;
+  count: number;
+  /** Incl. VAT. */
+  totalAgorot: number;
+  /** The quiet third line, or null. */
+  note: string | null;
+}
+
+function noteOf(place: PlaceSummary, locale: Locale): string | null {
+  const t = createTranslator(locale, invoices);
+  switch (place.id) {
+    case 'r-owner':
+    case 'r-manager':
+    case 'r-bookkeeper':
+      if (place.openCount === 0) return null;
+      return gapsOfText(place.openCount, place.openAgorot, locale) ?? countGapsText(place.openCount, locale);
+    case 'wait':
+      // The place also holds invoices that wait for an order, a count or a reading.
+      return place.consolidatedCount === place.count ? t('list.places.consolidated', { count: place.count }) : null;
+    case 'alloc':
+      return place.allocationRequestedCount < place.count ? t('list.places.askSupplier') : null;
+    case 'ok': {
+      const clean = place.byState.clean ?? 0;
+      const claims = place.byState.claim_open ?? 0;
+      if (clean === place.count) return t('list.places.allClear', { count: place.count });
+      if (claims === place.count) return t('list.places.allClaims', { count: place.count });
+      return claims > 0 ? t('list.places.someClaims', { count: claims }) : null;
+    }
+    case 'dup':
+    case 'paid':
+      return null;
+    default: {
+      const unnoted: never = place.id;
+      void unnoted;
+      return null;
+    }
+  }
+}
+
+/** The cards of the month, "כל החודש" last (always drawn, an empty month too). */
+export function placeCards(
+  data: Pick<ListData, 'places' | 'open' | 'totalInclVatAgorot'>,
+  viewer: GapRole,
+  locale: Locale,
+): PlaceCard[] {
+  const t = createTranslator(locale, invoices);
+  const cards = placesToDraw(data.places, viewer).map((place): PlaceCard => {
+    const dot = placeDot(place);
+    return {
+      id: place.id,
+      name: placeName(place.id, viewer, locale),
+      dot,
+      dotText: dot ? levelText(dot, locale) : null,
+      count: place.count,
+      totalAgorot: place.totalInclVatAgorot,
+      note: noteOf(place, locale),
+    };
+  });
+  const { count, openAgorot } = data.open;
+  const amount = openAmountText(openAgorot, locale);
+  return [
+    ...cards,
+    {
+      id: 'all',
+      name: t('list.places.all'),
+      dot: null,
+      dotText: null,
+      count: data.places.reduce((n, p) => n + p.count, 0),
+      totalAgorot: data.totalInclVatAgorot,
+      note:
+        count === 0
+          ? t('list.places.noneOpen')
+          : amount != null
+            ? t('list.places.open', { count, amount })
+            : t('list.places.openCount', { count }),
+    },
+  ];
+}
+
+/**
+ * Is the card pressed? The whole month only when nothing narrows it; an address from before the
+ * places (`?view=review`) presses every place its tab covered; a view that is not a place none.
+ */
+export function cardPressed(id: CardId, view: ViewParam | null): boolean {
+  const places = viewPlaces(view);
+  return id === 'all' ? places == null : (places?.includes(id) ?? false);
+}
