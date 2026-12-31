@@ -87,7 +87,7 @@ export function ListTable(props: ListTableProps) {
                 role="columnheader"
                 scope="col"
                 data-col={id}
-                className={cn(T.th, columnClass(id, open), (id === 'total' || id === 'gap') && T.thNum)}
+                className={cn(columnClass(id, open), T.th, (id === 'total' || id === 'gap') && T.thNum)}
               >
                 {id === 'total' || id === 'gap' ? (
                   <MoneyHead text={heads[id]} basis={basisText(id === 'total' ? 'incl' : 'excl', locale)} open={open} />
