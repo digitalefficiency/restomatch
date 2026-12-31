@@ -10,7 +10,8 @@ import numpy as np
 OUT = os.path.join(sys.argv[1], 'img', '')
 os.makedirs(OUT, exist_ok=True)
 BRANCH = {'01': 'claude/unslop-01-site', '02': 'claude/unslop-02-demo', '03': 'claude/unslop-03-mail-automations',
-          '04': 'claude/unslop-04-leaks-report', '05': 'claude/unslop-05-orders', '10': 'claude/unslop-10-legal'}
+          '04': 'claude/unslop-04-leaks-report', '05': 'claude/unslop-05-orders', '07': 'claude/unslop-07-shared-finish',
+          '10': 'claude/unslop-10-legal'}
 
 def sheet(path):
     """`04/leaks-1440-he.jpg` is that file in the folder UNSLOP-04 on the branch of package 04."""
@@ -22,7 +23,7 @@ def trim(im):
     """Drop the grey the sheet adds above and below a picture, and the row with its label."""
     a = np.asarray(im).astype(int)
     med = np.median(a, axis=1)                                   # a label row is mostly grey, a picture row is not
-    grey = ((med.max(-1) - med.min(-1)) <= 8) & (med.mean(-1) > 100) & (med.mean(-1) < 200)
+    grey = ((med.max(-1) - med.min(-1)) <= 8) & (med.mean(-1) > 85) & (med.mean(-1) < 200)
     rows = np.flatnonzero(~grey)
     return im.crop((0, rows[0], im.width, rows[-1] + 1)) if len(rows) else im
 
@@ -40,7 +41,7 @@ def pair(im, xs, name, kind, y=(0, None)):
     return out
 
 W = {2024: [(0, 1000), (1024, 2024)], 804: [(0, 390), (414, 804)], 2896: [(0, 1440), (1456, 2896)], 796: [(0, 390), (406, 796)],
-     1824: [(0, 900), (924, 1824)], 2904: [(0, 1440), (1464, 2904)]}
+     1824: [(0, 900), (924, 1824)], 2904: [(0, 1440), (1464, 2904)], 1928: [(16, 956), (972, 1912)], 1400: [(16, 346), (362, 692)]}
 D2, P2 = [(16, 736), (752, 1472)], [(1488, 1788), (1804, 2104)]
 shots = {}
 def add(key, path, kind, xs=None, y=(0, None)):
@@ -56,6 +57,8 @@ add('auto', '03/automations-owner-he-390-before-after.png', 'p')
 for key, d, p in (('leak', '04/leaks-1440-he.jpg', None), ('monthly', '04/monthly-1440-he.jpg', None), ('proof', '04/proof-1440-he.jpg', None),
                   ('orders', '05/list-1440-he.png', '05/list-390-he.png'), ('order', '05/order-changed-1440-he.png', '05/order-changed-390-he.png'),
                   ('drafts', '05/list-empty-drafts-1440-he.png', '05/list-empty-drafts-390-he.png'),
+                  ('chain', '07/chain-1440-he.jpg', '07/chain-390.jpg'), ('food', '07/recipes-1440-he.jpg', None),
+                  ('error', '07/error-page-1440-he.jpg', '07/error-page-390.jpg'), ('signin', None, '07/sign-in-message-390.jpg'),
                   ('cookie', '10/before-after__home__1440__he.jpg', '10/before-after__home__390__he.jpg'),
                   ('privacy', '10/before-after__privacy__1440__he.jpg', '10/before-after__privacy__390__he.jpg'),
                   ('login', None, '10/before-after__login__390__he.jpg')):
@@ -72,4 +75,4 @@ for key, col, row in (('mail-gap', 0, 0), ('mail-daily', 2, 0)):
         res.append(save(im.crop((x0, 0, x0 + 600, int(end))), f'{key}-m-{side}', 'm'))
     shots[f'{key}-m'] = res
 json.dump(shots, open(os.path.join(sys.argv[1], 'shots.json'), 'w'), indent=0)
-print(len(shots), 'pairs,', 'shorter than the frame:', [k for k, v in shots.items() for x in v if x['h'] / x['w'] < {'d': .624, 'p': 2.16, 'm': 0}[k[-1]]])
+print(len(shots), 'pairs')

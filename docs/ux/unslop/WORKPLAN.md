@@ -328,8 +328,9 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   area. Write "התפקיד שלכם ב־{branch}: {role}." Old names are still written out in `recovery/he.ts` 190 and 246 and
   in `admin/he.ts` 235 and 236.
 - **Your pull request's text:** something on the way to GitHub rewrites some links and breaks them (#408, #409, #410 and
-  #414). Links with the branch name in the path and nothing after the file name survived, 21 of 21; links with a commit
-  hash or `?raw=true` mostly did not. Use the branch name, plain links, and one link to each folder of pictures.
+  #414). Links with a commit hash or `?raw=true` mostly broke, and in #415 long picture links broke with the branch name
+  in them too. A link to the folder arrived whole every time. So: one link to each folder of pictures, the names of the
+  pictures as plain text, and read the text back from GitHub after you open the pull request.
 - **Browser tests:** one dev server grows to about 6 GB over 60 tests. Two long runs side by side ended with the machine
   killing one server in the middle, and seven tests failed for that reason alone. Run long parts one after the other.
 
@@ -392,6 +393,19 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
 - Signing out has no working browser test. Since the new menu of 14.11 the sign-out form exists only while "עוד" or the
   account menu is open, and `W1-06.spec.ts:764` (a photo that waits to be sent) and `W2-05.spec.ts:281` (signing out
   erases the copy of the day on the phone) submit it without opening anything. Both time out on `main`.
+- On a phone the five tabs of "עלות מנה" are printed over each other. `globals.css:1060` gives every button on a touch
+  screen `min-width: 44px`, so buttons in a row that scrolls sideways shrink below their text instead of scrolling.
+  `shrink-0` on the tabs of `recipes/recipes-home.tsx` repairs it. It is the only such row left: `UNSLOP-05` replaced
+  the two on the orders list. Older than this work, and not in the report.
+- **Switching to another branch is sometimes lost.** The menu says it switched, the page loads again and still shows the
+  first branch. It happens when the tap comes right after the page opens: 1 of 46 on `main`, 4 of 24 with the first
+  version of the new receiver's home (`UNSLOP-08`), which loads more files at that moment; that package narrows its own share.
+  A tap a few seconds later was never lost (0 of 41). Cause: every answer that passes `apps/web/middleware.ts`, an icon
+  included, renews the sign-in cookie with the branch of the request that asked for it, so a late answer puts the old
+  branch back. The same race was repaired for signing out (`lib/signOutTombstone.ts`, #82) and not for switching. The
+  repair is sign-in code, so it needs a person. Two steps would close most of it: do not renew the cookie on requests
+  for files, and let the switcher go through `/dashboard/go?r=…&to=…`, so that the browser drops the old page's requests
+  itself. Measured on a development server; a real one answers faster and should lose fewer.
 - 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.
 - In a dev server React sometimes warns that the two closed "install the app" sheets (`apps/web/lib/pwa/AppPwa.tsx`) got
   another generated id on the server. `UNSLOP-07.spec.ts` lets only that one through.
