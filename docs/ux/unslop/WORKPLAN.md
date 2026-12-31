@@ -277,6 +277,12 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
     `apps/worker/src/jobs/endOfDayReport.ts:137` and `matchInvoice.ts:581` (your seams).
   - One person: `packages/api/src/agent/tools/owner.ts` 196 and 198, `packages/api/src/agent/copy/he.ts` 16,
     `recovery/he.ts` 309 and `receiving/he.ts` 15.
+- **What is left of items 15 and 17**, also single lines: the amber percentage in `leaks/report/page.tsx:470`, the tile
+  around the icon in `(marketing)/_components/LeadForm.tsx:100`, and in your own files `inventory/control-room.tsx` 63
+  and 321, `inventory/count/count-screen.tsx:907`, `inventory/inventory-home.tsx:67` and the side line in
+  `recovery/claim-peek.tsx:76`. After the merge, delete what UNSLOP-07 kept only for the other branches, if nothing uses
+  it any more: `FlowAccent`, `FlowBar`, the `flow` prop of `Card`, and the last rule about `flow-stream` in
+  `globals.css` (`showcase/approvals/page.tsx` still names it, and belongs to the second step of UNSLOP-02).
 - **Role names, after #408:** "נכנסתם כ־{role} ב־{branch}." (`common/he.ts:102`) reads badly with the name of an
   area. Write "התפקיד שלכם ב־{branch}: {role}." Old names are still written out in `recovery/he.ts` 190 and 246 and
   in `admin/he.ts` 235.
