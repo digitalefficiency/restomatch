@@ -187,7 +187,7 @@ export const he = {
     progress: {
       title: 'הייבוא רץ ברקע',
       label: 'התקדמות הייבוא',
-      rows: '{done} מתוך {total} שורות',
+      rows: '{done} מתוך {total, plural, one {שורה אחת} other {# שורות}}',
       leave: 'אפשר לעזוב — הייבוא ימשיך ברקע.',
       failed: 'הייבוא נכשל: {error}',
     },

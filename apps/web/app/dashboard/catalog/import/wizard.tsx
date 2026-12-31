@@ -902,7 +902,7 @@ function ImportProgress({
         aria-valuenow={done}
         aria-valuetext={t('import.progress.rows', {
           done: formatNumber(done, locale),
-          total: formatNumber(rowCount, locale),
+          total: rowCount,
         })}
         className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2"
       >
@@ -914,7 +914,7 @@ function ImportProgress({
       <p className="mt-2 text-sm tabular-nums text-muted" aria-live="polite">
         {t('import.progress.rows', {
           done: formatNumber(done, locale),
-          total: formatNumber(rowCount, locale),
+          total: rowCount,
         })}
       </p>
       <p className="mt-1 text-xs text-subtle">{t('import.progress.leave')}</p>

@@ -185,7 +185,7 @@ export const en: Shape<typeof he> = {
     progress: {
       title: 'The import is running in the background',
       label: 'Import progress',
-      rows: '{done} of {total} rows',
+      rows: '{done} of {total, plural, one {1 row} other {# rows}}',
       leave: 'You can leave — the import continues in the background.',
       failed: 'The import failed: {error}',
     },
