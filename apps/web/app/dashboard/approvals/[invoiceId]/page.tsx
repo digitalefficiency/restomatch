@@ -5,6 +5,7 @@ import { LinkButton, SectionHeader } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { ApprovalsList } from '../list';
+import { whoDecidesData } from '../who-decides-data';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -20,10 +21,13 @@ export default async function ApprovalInvoicePage({ params }: { params: Promise<
   if (!UUID.test(invoiceId)) notFound();
   const filters = { invoiceIds: [invoiceId] };
   const caller = await createServerCaller();
-  const [t, queue, summary, session, memberships] = await Promise.all([
+  const [t, queue, summary, decided, effective, session, memberships] = await Promise.all([
     getT(approvals),
-    caller.approvals.myQueue({ limit: 50, ...filters }),
+    caller.approvals.myQueue({ limit: 50, ...filters, scope: 'all' }),
     caller.approvals.queueSummary(filters),
+    // INV-04 slice 7: the invoice's decisions of today, stepped through after its open gaps.
+    caller.approvals.decided({ period: 'today', ...filters }).catch(() => null),
+    caller.settings.effective().catch(() => null),
     auth(),
     caller.onboarding.myMemberships(),
   ]);
@@ -43,9 +47,13 @@ export default async function ApprovalInvoicePage({ params }: { params: Promise<
       <ApprovalsList
         initial={queue}
         initialSummary={summary}
+        initialDecided={decided}
+        whoDecides={effective ? whoDecidesData(effective) : null}
         filters={filters}
         filtered
-        filteredNote={t('desk.landingDone')}
+        // INV-04 (SPEC §5.5): the empty landing's title is "כל הפערים בחשבונית טופלו" (never "הכול מטופל"); it was the
+        // description, and is not said twice. No way out in the state: the header links back to the queue.
+        filteredTitle={t('desk.landingDone')}
         viewerRole={viewerRole}
         // #418: the server's clock for this render — the deadline days hydrate unchanged.
         nowMs={Date.now()}

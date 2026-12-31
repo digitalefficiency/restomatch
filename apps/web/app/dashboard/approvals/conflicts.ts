@@ -1,10 +1,12 @@
 /**
- * The CONFLICT texts of a decision (DS3-04 spec §1.1): `parseAmountChanged` and `conflictText`, moved verbatim from
- * list.tsx:1544-1569 (only `export` added). Pure: the controller's failureOutcome (desk-state.ts) reads them.
+ * The CONFLICT texts of a decision (DS3-04 spec §1.1): `parseAmountChanged` and `conflictText`, moved from
+ * list.tsx:1544-1569. Pure: the controller's failureOutcome (desk-state.ts) reads them. INV-04 slice 9 (decision 4):
+ * "כבר הוחלט" names the role that decided ("ע״י הניהול", INV-00's words), never the person's name, never "משתמש אחר".
  */
 import { formatDateTime } from '@/lib/i18n/format';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
-import type { MessageKey, Translator } from '@/lib/i18n/translate';
+import type { Translator } from '@/lib/i18n/translate';
+import { roleWord } from '@/lib/invoices/words';
 import { resolutionLabel } from './vocab';
 
 type T = Translator<typeof approvalsHe>;
@@ -17,9 +19,11 @@ export function conflictText(
   const time = c.at ? formatDateTime(c.at, locale) : '';
   const status = resolutionLabel(t, c.status);
   if (c.self) return t('card.decidedBySelf', { time, status });
-  const role = c.role ? t(`roles.${c.role}` as MessageKey<typeof approvalsHe>) : null;
-  const who = c.name ?? (role && !role.startsWith('roles.') ? role : t('card.someone'));
-  return t('card.decidedBy', { who, time, status });
+  // The server's `name` is never printed: the role that decided, or no one named at all.
+  const role = c.role === 'owner' || c.role === 'manager' || c.role === 'bookkeeper' ? c.role : null;
+  return role
+    ? t('card.decidedBy', { who: roleWord(role, 'the', locale), time, status })
+    : t('card.decidedByUnknown', { time, status });
 }
 
 /** CONFLICT `approvals.amountChanged:{seenAgorot, nowAgorot}` → the new figure. */

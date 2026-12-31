@@ -1,6 +1,6 @@
 'use client';
 
-import { deskActionOf, type DeskAction, type KeyLike } from '@/lib/components/desk/keys';
+import { deskActionOf, type DeskAction, type KeyLike, deskJumpOf, numLockOff } from '@/lib/components/desk/keys';
 import { singleKeysEnabled } from '@/lib/prefs';
 import type { DeskController, DeskMode } from './desk-types';
 
@@ -39,6 +39,14 @@ function rowIdOf(target: El): string | null {
   return cell?.getAttribute('data-row-id') ?? null;
 }
 
+/** A decision key (1 / 2 / 3). */
+const DECISION_KEYS: ReadonlySet<DeskAction> = new Set<DeskAction>(['claim', 'pay', 'escalate']);
+
+/** INV-04 slice 3: the current gap is open and the viewer may not decide it (the desk lists the others' gaps too). */
+function readOnlyCurrent(c: DeskController): boolean {
+  return c.currentState === 'open' && c.current?.canAct === false;
+}
+
 function directionOf(row: Element): string {
   if (typeof getComputedStyle === 'function') return getComputedStyle(row).direction;
   return row.closest('[dir]')?.getAttribute('dir') ?? 'ltr';
@@ -69,13 +77,29 @@ export function rowsKeyDown(e: DeskKeyEvent, c: DeskController, o: DeskKeysOptio
   if (!fromOwnRegion(e) || c.escalateFor != null || c.keysOpen) return; // a sheet is open: its keys are its own
   const target = elementOf(e.target);
   if (!target || (!target.closest('[data-row-id]') && !target.closest('[data-row-check]'))) return;
-  const action: DeskAction | null = deskActionOf(e, {
+  // A numpad key with Num Lock off is the navigation key it is now (End, ↓…): it moves, it never decides.
+  const k = numLockOff(e);
+  if (k == null) return;
+  const action: DeskAction | null = deskActionOf(k, {
     singleKeys: singleKeysEnabled(),
     asking: c.asking != null,
     region: 'rows',
   });
   const id = rowIdOf(target);
+  // INV-04 slice 10: Home / End / PageUp / PageDown walk the rows, whatever the single-key preference.
+  const jump = deskJumpOf(k, { region: 'rows' });
+  if (jump && c.jump) {
+    c.jump(jump, id ?? undefined);
+    e.preventDefault();
+    return;
+  }
   const onCurrent = id != null && id === c.current?.id;
+  // A decision key on a gap the viewer may not decide says why (the controller's announcer) and decides nothing.
+  if (action != null && DECISION_KEYS.has(action) && onCurrent && readOnlyCurrent(c)) {
+    c.refuse?.();
+    e.preventDefault();
+    return;
+  }
   switch (action) {
     case 'next':
     case 'prev':
@@ -134,7 +158,10 @@ export function evidenceKeyDown(e: DeskKeyEvent, c: DeskController, o: DeskKeysO
   if (e.defaultPrevented || e.nativeEvent.isComposing) return;
   if (!fromOwnRegion(e) || c.escalateFor != null || c.keysOpen) return; // a sheet is open: its keys are its own
   const target = elementOf(e.target);
-  const action: DeskAction | null = deskActionOf(e, {
+  // A numpad key with Num Lock off (End, PageDown…) scrolls the evidence as that key: never a decision.
+  const k = numLockOff(e);
+  if (k == null) return;
+  const action: DeskAction | null = deskActionOf(k, {
     singleKeys: singleKeysEnabled(),
     asking: c.asking != null,
     region: 'evidence',
@@ -143,6 +170,13 @@ export function evidenceKeyDown(e: DeskKeyEvent, c: DeskController, o: DeskKeysO
   const deskWide = o.mode === 'desk' && o.wide;
   const onBar = target?.closest('[data-testid="decision-bar"]') != null;
   if (deskWide && !onBar && action !== 'undo' && action !== 'escape') return;
+  // A decision key on a gap the viewer may not decide says why and decides nothing (narrow and the landing: the
+  // evidence is the gap's region; a read-only bar has nothing to focus at the desk, where the rows region says it).
+  if (DECISION_KEYS.has(action) && readOnlyCurrent(c)) {
+    c.refuse?.();
+    e.preventDefault();
+    return;
+  }
   switch (action) {
     case 'next':
     case 'prev':

@@ -12,7 +12,7 @@ import { DateTime } from '@/lib/components/money/DateTime';
 import { Money } from '@/lib/components/money/Money';
 import { qtyOverKindOf, tierOf, toNumber4, units4 } from './desk-facts';
 import { itemName, qtyText } from './desk-text';
-import type { DeskMode, GapDocument, PaperLine, QueueItem } from './desk-types';
+import type { DeskMode, EvidenceRow, GapDocument, PaperLine } from './desk-types';
 
 /** A delayed skeleton: nothing before 1 s, reduced motion included (R12: the global rule would show it at once). */
 const SKEL = 'h-4 motion-essential motion-reduce:duration-0';
@@ -50,7 +50,7 @@ function slotsOf(doc: GapDocument): Slot[] {
 }
 
 /** What the receipt counted, only when the row carries it (5b → E, 5a / QTY_SHORT → A, MISSING → Qr; PO unit). */
-function countedOf(g: QueueItem): bigint | null {
+function countedOf(g: EvidenceRow): bigint | null {
   switch (g.type) {
     case 'QTY_OVER':
       return qtyOverKindOf(g) === '5b' ? units4(g.expectedValue) : units4(g.actualValue);
@@ -64,9 +64,11 @@ function countedOf(g: QueueItem): bigint | null {
 }
 
 export interface DocumentsBlockProps {
-  g: QueueItem;
+  g: EvidenceRow;
   doc: GapDocument;
   mode: DeskMode;
+  /** INV-04 slice 7: a gap picked from "הוחלט היום": its line in calm grey (SPEC §5.3). */
+  decided?: boolean;
 }
 
 /**
@@ -75,23 +77,32 @@ export interface DocumentsBlockProps {
  * shows at once; the other lines arrive with `invoices.detail` (`useGapDocument`, the controller side). Values that
  * the server withholds render empty, never ₪0. No line number is ever derived (§0.4).
  */
-export function DocumentsBlock({ g, doc }: DocumentsBlockProps) {
+export function DocumentsBlock({ g, doc, decided = false }: DocumentsBlockProps) {
   const paper = doc.status !== 'none';
   const receipt = receiptOf(g, doc);
   return (
     // Side by side from a 40rem evidence column — only when both cards are there (one card takes the full width).
     <div className={cn('mt-2.5 grid gap-2.5', paper && receipt && '[@container_(min-width:40rem)]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]')}>
-      {paper ? <PaperCard g={g} doc={doc} /> : null}
+      {paper ? <PaperCard g={g} doc={doc} decided={decided} /> : null}
       {receipt ? <ReceiptCard g={g} receipt={receipt} /> : null}
     </div>
   );
 }
 
-function PaperCard({ g, doc }: { g: QueueItem; doc: Exclude<GapDocument, { status: 'none' }> }) {
+function PaperCard({
+  g,
+  doc,
+  decided,
+}: {
+  g: EvidenceRow;
+  doc: Exclude<GapDocument, { status: 'none' }>;
+  decided: boolean;
+}) {
   const t = useT(approvals);
   const locale = useLocale();
   const slots = slotsOf(doc);
-  const tone = tierOf(g);
+  // A decided gap's line wears the grey of an information gap (SPEC §5.3: the evidence in grey).
+  const tone = decided ? 'info' : tierOf(g);
   // Today's link, now to the gap's own line (the invoice page renders id="line-<id>", cockpit.tsx).
   const href = g.invoiceId
     ? `/dashboard/invoices/${g.invoiceId}${g.invoiceLineId ? `#line-${g.invoiceLineId}` : ''}`
@@ -211,7 +222,7 @@ interface ReceiptFacts {
   started: Date | 'loading' | null;
   none: boolean;
 }
-function receiptOf(g: QueueItem, doc: GapDocument): ReceiptFacts | null {
+function receiptOf(g: EvidenceRow, doc: GapDocument): ReceiptFacts | null {
   const counted = countedOf(g);
   const started = doc.status === 'ready' ? doc.grReceivedAt : doc.status === 'loading' ? 'loading' : null;
   // No linked receipt: said once the document is known (or when there is no invoice to ask about).
@@ -219,7 +230,7 @@ function receiptOf(g: QueueItem, doc: GapDocument): ReceiptFacts | null {
   return counted == null && started == null && !none ? null : { counted, started, none };
 }
 
-function ReceiptCard({ g, receipt }: { g: QueueItem; receipt: ReceiptFacts }) {
+function ReceiptCard({ g, receipt }: { g: EvidenceRow; receipt: ReceiptFacts }) {
   const t = useT(approvals);
   const locale = useLocale();
   const { counted, none } = receipt;

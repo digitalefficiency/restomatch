@@ -13,8 +13,6 @@ import {
   deltaAgorot,
   effectOf,
   evidenceKindOf,
-  groupByTier,
-  headParts,
   mulAgorot,
   P90_PREFIX,
   priceBasisOf,
@@ -23,7 +21,6 @@ import {
   sameUnit,
   sourcesOf,
   tableOf,
-  TIER_ORDER,
   tierOf,
   toNumber4,
   units4,
@@ -476,73 +473,19 @@ describe('exact arithmetic (never a float in a calculation)', () => {
 });
 
 // ── 2 ──────────────────────────────────────────────────────────────────────────────────────────
+// INV-04 slice 2: the rows are grouped by who decides (desk-groups.ts, its own tests), no longer by tier; the tier of a
+// row stays (its dot and its title's form).
 describe('tiers', () => {
   it('tierOf: block, warn, anything else is info', () => {
-    expect(TIER_ORDER).toEqual(['block', 'warn', 'info']);
     expect(tierOf({ severity: 'block' })).toBe('block');
     expect(tierOf({ severity: 'warn' })).toBe('warn');
     expect(tierOf({ severity: 'info' })).toBe('info');
     expect(tierOf({ severity: 'whatever' })).toBe('info');
   });
-
-  type R = { id: string; severity: string; done?: boolean };
-  const rows: R[] = [
-    { id: 'b1', severity: 'block' },
-    { id: 'b2', severity: 'block', done: true },
-    { id: 'w1', severity: 'warn' },
-    { id: 'w2', severity: 'warn' },
-    { id: 'i1', severity: 'info', done: true },
-    { id: 'i2', severity: 'info' },
-  ];
-  const isOpen = (r: R) => !r.done;
-
-  it('block → warn → info, input order kept; open excludes done rows', () => {
-    expect(groupByTier(rows, isOpen, false).map((t) => [t.tier, t.rows.map((r) => r.id), t.open])).toEqual([
-      ['block', ['b1', 'b2'], 1],
-      ['warn', ['w1', 'w2'], 2],
-      ['info', ['i1', 'i2'], 1],
-    ]);
-  });
-
-  it('empty tiers are omitted', () => {
-    expect(groupByTier(rows.filter((r) => r.severity !== 'warn'), isOpen, false).map((t) => t.tier)).toEqual(['block', 'info']);
-    expect(groupByTier([], isOpen, false)).toEqual([]);
-  });
-
-  it('the last tier shows no count while more pages exist', () => {
-    expect(groupByTier(rows.slice(0, 4), isOpen, true).map((t) => [t.tier, t.open])).toEqual([
-      ['block', 1],
-      ['warn', null],
-    ]);
-    expect(groupByTier(rows, isOpen, true).map((t) => t.open)).toEqual([1, 2, null]);
-  });
 });
 
 // ── 3 ──────────────────────────────────────────────────────────────────────────────────────────
-describe('headParts (from the summary, never from loaded rows)', () => {
-  const parts = (count: number, blockers: number, claimableIls = 296) => headParts({ count, blockers, claimableIls });
-
-  it('every clause', () => {
-    expect(parts(0, 0)).toEqual({ kind: 'empty' });
-    expect(parts(0, 3)).toEqual({ kind: 'empty' });
-    expect(parts(4, 0)).toEqual({ kind: 'some', count: 4, blockers: 0, claimableIls: 296, clause: 'none' });
-    expect(parts(1, 1)).toEqual({ kind: 'some', count: 1, blockers: 1, claimableIls: 296, clause: 'one' });
-    expect(parts(2, 2)).toMatchObject({ clause: 'both', blockers: 2 });
-    expect(parts(3, 3)).toMatchObject({ clause: 'all', blockers: 3 });
-    expect(parts(7, 7)).toMatchObject({ clause: 'all' });
-    expect(parts(4, 1)).toMatchObject({ clause: 'some', blockers: 1 });
-    expect(parts(2, 1)).toMatchObject({ clause: 'some', blockers: 1 });
-    expect(parts(4, 2)).toMatchObject({ clause: 'some', blockers: 2 }); // the demo: 4 gaps, 2 of them block
-    expect(parts(4, 3)).toMatchObject({ clause: 'some', blockers: 3 });
-    expect(parts(1, 0, 0)).toEqual({ kind: 'some', count: 1, blockers: 0, claimableIls: 0, clause: 'none' });
-  });
-
-  it('blockers above the count clamp to it', () => {
-    expect(parts(2, 5)).toMatchObject({ clause: 'both', blockers: 2 });
-    expect(parts(1, 3)).toMatchObject({ clause: 'one', blockers: 1 });
-    expect(parts(5, 9)).toMatchObject({ clause: 'all', blockers: 5 });
-  });
-});
+// headParts went with the old head sentence (INV-04 slice 5: the head reads byRouting; desk-text headLines).
 
 // ── 4 ──────────────────────────────────────────────────────────────────────────────────────────
 describe('tableOf (§2.1.1: every value from the row)', () => {

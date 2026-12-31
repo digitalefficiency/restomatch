@@ -98,6 +98,11 @@ test.beforeAll(async () => {
         values (${rid}, ${inv}, ${po}, ${gr}, ${status}, 0) returning id`;
       return m!.id;
     };
+    // INV-04: the desk orders the gaps of one level by their wait, to the millisecond, then by id (INV-00's order,
+    // the server's too). Inserted one after another, two gaps can share a millisecond on a quick database, and then
+    // their random ids order them: each gap starts its wait 1 ms after the one before it, so A1 comes before A2 and
+    // E1 before E2, the order they were made in.
+    let made = 0;
     const gap = async (
       mr: string,
       type: string,
@@ -107,9 +112,10 @@ test.beforeAll(async () => {
     ) => {
       const [d] = await sql<{ id: string }[]>`
         insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, expected_value, actual_value,
-          tolerance_used, requires_role, resolution_status, invoice_line_id, po_line_id, gr_line_id, rule_id)
+          tolerance_used, requires_role, resolution_status, invoice_line_id, po_line_id, gr_line_id, rule_id, created_at)
         values (${mr}, ${rid}, ${type}, ${severity}, ${delta}, ${o.exp ?? null}, ${o.act ?? null}, ${o.tol ?? null},
-          ${o.role ?? 'owner'}, 'open', ${o.il ?? null}, ${o.pl ?? null}, ${o.gl ?? null}, ${TAG})
+          ${o.role ?? 'owner'}, 'open', ${o.il ?? null}, ${o.pl ?? null}, ${o.gl ?? null}, ${TAG},
+          now() + ${made++}::int * interval '1 millisecond')
         returning id`;
       return d!.id;
     };
@@ -742,7 +748,7 @@ test.describe('6 · every decision calls the same procedure with the same input'
 /* ───────────────────────────── 7 · empty ───────────────────────────── */
 
 test.describe('7 · the empty state', () => {
-  test('desk: the last gap decided by keyboard → "הכול מטופל", filtered, a level-2 heading, focus on it', async ({ page }) => {
+  test('desk: the last gap decided by keyboard → the filtered note (never "הכול מטופל"), a level-2 heading, focus on it', async ({ page }) => {
     await open(page, `/dashboard/approvals?invoice=${fx.inv.E}`);
     await expect(ev(page)).toHaveAttribute('data-id', fx.gap.E1);
     await sent(page, () => page.getByTestId('decide-approve').click());
@@ -750,11 +756,15 @@ test.describe('7 · the empty state', () => {
     await page.waitForTimeout(400); // past the double-activation guard
     await sent(page, () => page.keyboard.press('Digit1'));
     const head = page.getByTestId('approvals-summary-line');
-    await expect(head).toHaveText('אין פערים פתוחים');
+    await expect(head).toHaveText('אין פערים פתוחים.'); // INV-04 slice 5: the head's sentences end with a full stop
     await expect(head).toHaveAttribute('data-count', '0');
     const empty = page.getByTestId('approvals-empty');
-    await expect(empty).toContainText('הכול מטופל');
+    // INV-04 (SPEC §5.5): a filtered view never says "הכול מטופל" (gaps may be open outside the filter); one invoice
+    // and nothing else is "כל הפערים בחשבונית טופלו", with the filter's note and its way out.
+    await expect(empty).not.toContainText('הכול מטופל');
+    await expect(empty.locator('[role="heading"][aria-level="2"]')).toHaveText('כל הפערים בחשבונית טופלו');
     await expect(empty).toContainText('מוצג לפי הסינון');
+    await expect(empty.getByTestId('approvals-empty-clear')).toHaveText('ניקוי הסינון');
     await expect(empty.locator('[role="heading"][aria-level="2"]')).toHaveCount(1);
     await expect(page.locator('[data-desk-empty]')).toBeFocused();
   });
@@ -775,8 +785,9 @@ test.describe('7 · the empty state', () => {
       await page.clock.runFor(13_000);
       await expect(toast(page)).toHaveCount(0);
       const empty = page.getByTestId('approvals-empty');
-      await expect(empty).toContainText('הכול מטופל');
-      await expect(empty).toContainText('כל הפערים בחשבונית טופלו');
+      // INV-04: the landing is one invoice: its words are the title now, never "הכול מטופל".
+      await expect(empty).not.toContainText('הכול מטופל');
+      await expect(empty.locator('[role="heading"][aria-level="2"]')).toHaveText('כל הפערים בחשבונית טופלו');
       await notBody(page);
       await expect(page.locator('[data-desk-empty]')).toBeFocused();
     });
@@ -911,9 +922,8 @@ test('10 · English: the head sentence, the names, ltr, an unmirrored glyph, a c
   await setCookies(context, 'en');
   const calls = recordTrpc(page);
   await open(page, `/dashboard/approvals?invoice=${fx.inv.A}`);
-  expect(plain(await page.getByTestId('approvals-summary-line').innerText())).toBe(
-    '2 gaps worth ₪271.50 before VAT, both block payment',
-  );
+  // INV-04 slice 5 (SPEC §5.2): line 1 is what is with the viewer, its open ₪ on its basis.
+  expect(plain(await page.getByTestId('approvals-summary-line').innerText())).toBe('2 gaps with you, ₪271.50 before VAT.');
   await expect(page.getByTestId('decide-approve')).toHaveAccessibleName(/^Request .+ credit$/);
   await expect(page.getByTestId('decide-reject')).toHaveAccessibleName('Pay as billed');
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');

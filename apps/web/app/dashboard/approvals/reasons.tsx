@@ -8,7 +8,7 @@ import { Textarea } from '@/lib/components/Input';
 import { Money } from '@/lib/components/money/Money';
 import { costOf } from './desk-facts';
 import { qtyText } from './desk-text';
-import type { DeskMode, How, QueueItem } from './desk-types';
+import type { DeskMode, How, QueueItem, ReasonsDraft } from './desk-types';
 import { Template } from './rich-message';
 import { displayName, waiveReasons, type WaiveReason } from './vocab';
 
@@ -39,6 +39,11 @@ export interface ReasonsRowProps {
   singleKeys: boolean;
   onPick: (code: WaiveReason, reason: string, how: How) => void;
   onBack: () => void;
+  /** INV-04 (optional, with `onDraft`): the draft held outside the row ("אחר" open, its words). A host with no queue keeps
+   *  it in its store, so a view of the gap mounted again shows the question as typed. Without them the row keeps its
+   *  own state, as before. */
+  draft?: ReasonsDraft;
+  onDraft?: (draft: ReasonsDraft) => void;
 }
 
 /**
@@ -49,11 +54,16 @@ export interface ReasonsRowProps {
  * controller moves focus there (§5.3) — the row never focuses anything on mount. Escape closes it from any control
  * inside (its own handler stops the event, so the desk's keys do not see it).
  */
-export function ReasonsRow({ g, mode, onPick, onBack }: ReasonsRowProps) {
+export function ReasonsRow({ g, mode, onPick, onBack, draft, onDraft }: ReasonsRowProps) {
   const t = useT(approvals);
   const locale = useLocale();
-  const [otherOpen, setOtherOpen] = useState(false);
-  const [text, setText] = useState('');
+  const [ownOpen, setOwnOpen] = useState(false);
+  const [ownText, setOwnText] = useState('');
+  const held = draft != null && onDraft != null ? { draft, onDraft } : null;
+  const otherOpen = held ? held.draft.otherOpen : ownOpen;
+  const text = held ? held.draft.text : ownText;
+  const toggleOther = () => (held ? held.onDraft({ otherOpen: !otherOpen, text }) : setOwnOpen((o) => !o));
+  const setText = (value: string) => (held ? held.onDraft({ otherOpen, text: value }) : setOwnText(value));
   const otherId = useId();
 
   const cost = costOf(g);
@@ -102,7 +112,7 @@ export function ReasonsRow({ g, mode, onPick, onBack }: ReasonsRowProps) {
             aria-pressed={code === 'other' ? otherOpen : undefined}
             className={CHIP[mode]}
             onClick={(e) => {
-              if (code === 'other') setOtherOpen((o) => !o);
+              if (code === 'other') toggleOther();
               else if (e.detail <= 1) onPick(code, t(`reasons.${code}`), howOf(e));
             }}
           >
