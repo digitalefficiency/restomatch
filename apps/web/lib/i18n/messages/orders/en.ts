@@ -120,7 +120,7 @@ export const en: Shape<typeof he> = {
     button: 'Import order (Zestt PDF)',
     failed: 'Import failed.',
     readFailed: 'Couldn’t read the file.',
-    notConfigured: 'Importing order documents needs OCR, which isn’t configured in this environment.',
+    notConfigured: 'Reading an order from a file isn’t available here yet.',
     badFile: 'The file is empty, too large or unsupported. Upload a PDF or a photo of the order.',
     imported: 'Order imported.',
   },
