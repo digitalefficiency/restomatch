@@ -18,7 +18,7 @@ export const he = {
     badNumber: 'מספר הקצאה לא תקין',
     invoiceNo: 'חשבונית {number}',
     noInvoiceNo: 'חשבונית ללא מספר',
-    daysLeft: '{days, plural, one {נותר כיום אחד} other {נותרו כ-# ימים}} לניכוי',
+    daysLeft: '{days, plural, one {נותר בערך יום} other {נותרו כ-# ימים}} לניכוי',
     lastDay: 'היום האחרון לניכוי (בערך)',
   },
   request: {
