@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { flushSync } from 'react-dom';
 import { Banner, Button, useAnnounce } from '@/lib/components';
 import { downloadText, updateTableUrl, useTableUrlState, type Density } from '@/lib/components/table';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -41,6 +42,22 @@ function useSettled<T>(value: T, ms: number): T {
     return () => window.clearTimeout(timer);
   }, [value, settled, ms]);
   return settled;
+}
+
+/** While the page is being printed. Drawn at once: the browser takes the page right after `beforeprint`. */
+function usePrinting(): boolean {
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const start = () => flushSync(() => setPrinting(true));
+    const end = () => setPrinting(false);
+    window.addEventListener('beforeprint', start);
+    window.addEventListener('afterprint', end);
+    return () => {
+      window.removeEventListener('beforeprint', start);
+      window.removeEventListener('afterprint', end);
+    };
+  }, []);
+  return printing;
 }
 
 /**
@@ -113,7 +130,9 @@ export function RegisterClient({
   const router = useRouter();
   const announce = useAnnounce();
   const prefs = usePrefs();
-  const narrow = useIsNarrow();
+  // Paper is as narrow as a phone, and a desk's print would turn into one: a print has no sheet and no first eight.
+  const printing = usePrinting();
+  const narrow = useIsNarrow() && !printing;
   const [url] = useTableUrlState();
   const [monthPending, startMonth] = useTransition();
   useFreshOnReturn(nowMs);
@@ -149,10 +168,12 @@ export function RegisterClient({
   const totals = useMemo(() => listTotals(shown), [shown]);
 
   // A phone draws the first eight rows, and all of them once asked (or when the open one is further down).
+  // Paper holds every row, over their sum.
   const openIndex = open ? shown.indexOf(open) : -1;
-  const phoneAll = allOnPhone || openIndex >= PHONE_ROWS;
-  const rows = narrow ? (phoneAll ? shown : shown.slice(0, PHONE_ROWS)) : shown.slice(page.start, page.end);
-  const firstIndex = narrow ? 0 : page.start;
+  const phoneAll = allOnPhone || printing || openIndex >= PHONE_ROWS;
+  const paged = !narrow && !printing;
+  const rows = paged ? shown.slice(page.start, page.end) : phoneAll ? shown : shown.slice(0, PHONE_ROWS);
+  const firstIndex = paged ? page.start : 0;
   // The one tab stop: the open row, else the last one visited, else the first.
   const tabStop = open?.id ?? (rows.some((r) => r.id === activeId) ? activeId : (rows[0]?.id ?? null));
 
@@ -236,7 +257,8 @@ export function RegisterClient({
   };
 
   const onRowClick = (row: RegisterRow, e: React.MouseEvent<HTMLElement>) => {
-    if (e.defaultPrevented) return;
+    // The second press of a double click: the rows have moved since the first, and it may be on another invoice.
+    if (e.defaultPrevented || e.detail > 1) return;
     const byPointer = e.detail > 0;
     // The end of a text selection inside the row copies; it does not open. A press on the name always opens.
     const selection = byPointer && !(e.target as Element).closest('button') ? window.getSelection() : null;
