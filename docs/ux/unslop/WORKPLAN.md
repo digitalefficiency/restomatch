@@ -56,7 +56,8 @@ effort, because it corrects what the others leave. Max effort means more care in
 its items on top, so its pull request carries nine packages and gets one full run of the checks. The other pull requests
 stay open as drafts, for reading; when the joint one is merged, GitHub marks them as merged too. `UNSLOP-10` stays on
 its own, because counsel has to approve it first. `UNSLOP-06` brings #405 and #406 with it, so the two tests that are
-red on `main` are fixed in the joint pull request.
+red on `main` are fixed in the joint pull request. `UNSLOP-08` brings #400 (the two sign-out tests). GitHub marks these
+three as merged too, once their last commits are inside; if one of them got a newer commit, merge it in again first.
 
 **The owner's private page.** The pictures of all packages, before and after, on one page that only the owner can open:
 artifact `29062b55-fea5-426a-860a-c18585b3d23b`, https://claude.ai/artifact/64pTLpuH7wnRgXzSckAzLr. When a package is
