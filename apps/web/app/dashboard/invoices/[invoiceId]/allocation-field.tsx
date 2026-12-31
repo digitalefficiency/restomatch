@@ -90,7 +90,8 @@ export function AllocationField({ invoiceId }: { invoiceId: string }) {
       aria-labelledby={`${inputId}-label`}
       className="rounded-2xl border border-line bg-surface p-4"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      {/* One sentence and its button: on a phone the sentence wraps, and the button stays beside it. */}
+      <div className={notRequired ? 'flex items-center gap-2' : 'flex flex-wrap items-center gap-2'}>
         {/* The sentence names the number itself, so the title above it stays for screen readers only. */}
         <h3 id={`${inputId}-label`} className={notRequired ? 'sr-only' : 'text-sm font-semibold text-ink'}>
           {t('field.label')}

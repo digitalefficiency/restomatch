@@ -189,6 +189,10 @@ test.describe('owner', () => {
       await expect(field.getByTestId('allocation-state')).toHaveText(t.notRequired);
       expect(await field.innerText()).not.toContain(t.missing);
       expect(await axe(page, '[data-testid="allocation-field"]')).toEqual([]);
+      // On a phone the sentence wraps, and the button stays on its row.
+      const sentence = await field.getByTestId('allocation-state').boundingBox();
+      const edit = await field.getByTestId('allocation-edit').boundingBox();
+      expect(edit!.y).toBeLessThan(sentence!.y + sentence!.height);
       // A number that did arrive can still be typed.
       await field.getByTestId('allocation-edit').click();
       await expect(field.getByRole('textbox', { name: t.label })).toBeVisible();
