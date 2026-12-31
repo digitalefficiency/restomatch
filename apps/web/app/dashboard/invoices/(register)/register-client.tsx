@@ -224,19 +224,14 @@ export function RegisterClient({
 
   /* ── Focus, after the change is on screen ─────────────────────────────────────────────────── */
 
-  const focusNext = useRef<(() => void) | null>(null);
-  const [, settle] = useReducer((n: number) => n + 1, 0);
-  /** Runs once the next render is on screen, also when nothing else changed. */
-  const afterRender = useCallback((run: () => void) => {
-    focusNext.current = run;
-    settle();
-  }, []);
+  // In state and not in a ref: React may run the effects of the render before only now, after the press, and they would take it.
+  const [step, setStep] = useState<{ run: () => void } | null>(null);
+  /** Runs once the change made with it is on screen, also when nothing else changed. */
+  const afterRender = useCallback((run: () => void) => setStep({ run }), []);
   // An effect of a parent runs after its children's: a sheet has opened by now.
   useEffect(() => {
-    const run = focusNext.current;
-    focusNext.current = null;
-    run?.();
-  });
+    step?.run();
+  }, [step]);
 
   const rowEl = useCallback(
     (id: string) => rootRef.current?.querySelector<HTMLElement>(`tr[data-row-id="${CSS.escape(id)}"]`) ?? null,
