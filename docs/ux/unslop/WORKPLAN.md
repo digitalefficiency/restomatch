@@ -451,7 +451,9 @@ and #400, without package 10.
 - `check-soft-nav.mjs` on the final version: 21 of 24 steps passed. The supplier tabs lost one tap of 6 in Hebrew, as on
   `main`. "leaks explorer group-by" failed in both languages, because nothing is checked yet on the first of a month and the
   page shows no list; on December it passes 6 of 6 in both, and the step starts there from now on.
-- The final head is `ce0a56ca`: `1e583664` and the last test of package 06 (`b886a165`). Every package's last commit is in it.
+- The final head is `9e4c5d83`: `1e583664`, the last test of package 06 (`b886a165`) and that one line of the navigation
+  check. Every package's last commit is in it. UNSLOP-09 saw all six of the others fail on `main` too when it repeated
+  them there, `pilot-unread-invoices.spec.ts:73` in 10 of 15 tries (4 of 15 on ours).
 - Nothing that passes on `main` is lost. Six tests have a new name because an item changed them: `DS3-00` "lab money
   states", `W1-06` "CLS on the deliveries list", two of `W3-03`, `W1-08` "explorer: bars total" and `W1-12` "deliveries
   ends in an end card".
@@ -571,7 +573,8 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   sets its width: "לבקשה מהספק" in Hebrew, "Open pay run" and "Ask the supplier" in English. The same on `main`.
 - 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.
 - **A tap on a tab of the supplier page is sometimes lost** in a production build: the address and the page do not change.
-  5 of 60 taps on "קטלוג" on `main`, 4 of 60 on the joined version. The cause is `suppliers/loading.tsx`, which stands
+  5 of 60 taps on "קטלוג" on `main`, 4 of 60 on the joined version. Counted again by UNSLOP-09, both builds at the same
+  time: 10 of 96 taps on `main`, 12 of 96 on ours, every time the tap on "קטלוג". The cause is `suppliers/loading.tsx`, which stands
   above the page of one supplier; without it none of 60 was lost. The repair is to move that file and the list's page
   into a folder of their own, so that the list keeps its loading picture. The same fault hung the taps on the receiving
   page, and `UNSLOP-08` removed it there.
