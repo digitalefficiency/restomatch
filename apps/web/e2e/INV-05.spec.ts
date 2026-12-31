@@ -914,6 +914,77 @@ test('3 · ten seconds, held under the pointer, and never past twelve', async ({
   expect(decisions(calls).map((c) => c.path)).toEqual(['approvals.approve', 'approvals.approve']);
 });
 
+for (const [name, viewport] of [['by keyboard at a desk', DESK], ['by touch on a phone', PHONE]] as const) {
+  test(`3 · "בטלו" answered when the person is at another gap’s reasons by then, ${name}: they stay there, and the next press is that gap’s`, async ({ browser }) => {
+    await as(browser, 'owner', { viewport }, async (page) => {
+      const phone = viewport === PHONE;
+      const slot = phone ? 'dock' : 'card';
+      const go = async (on: Locator) => {
+        if (phone) return press(on, 'tap');
+        await expect(on).toBeVisible();
+        await on.focus();
+        await unhurried(page);
+        await page.keyboard.press('Enter');
+      };
+      const calls = record(page);
+      await open(page, 'ROLES');
+      await answered(page, () => go(claimIn(at(page, slot, 'ofOwner'))));
+      await expect(cardOf(page, 'ofOwner').getByTestId('gap-decided')).toBeVisible();
+
+      let answer!: () => void;
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route('**/api/trpc/approvals.reopen**', async (route) => {
+        await held;
+        await route.continue();
+      });
+      await go(undo(page));
+      await go(payIn(at(page, slot, 'ofManager')));
+      const reason = reasonIn(at(page, 'card', 'ofManager'), apHe.reasons.price_agreed);
+      await expect(reason).toBeFocused();
+      const was = (await reason.boundingBox())!;
+      await unhurried(page);
+      await answered(page, async () => answer());
+      await expect(page.getByTestId('invoice-announcer')).toHaveText(apHe.undo.undoneNoQueue);
+      await expect(claimIn(at(page, 'card', 'ofOwner'))).toHaveCount(1); // open again, and drawn so
+      expect(Math.abs((await reason.boundingBox())!.y - was.y)).toBeLessThanOrEqual(1);
+
+      await answered(page, () =>
+        phone ? page.touchscreen.tap(was.x + was.width / 2, was.y + was.height / 2) : page.keyboard.press('Enter'),
+      );
+      await expectStored('ofManager', 'rejected manager');
+      expect(await statusOf('ofOwner')).toBe('open owner');
+      expect(decisions(calls).slice(2)).toEqual([
+        { path: 'approvals.reject', input: { discrepancyId: fx.gap.ofManager, reason: apHe.reasons.price_agreed, reasonCode: 'price_agreed' } },
+      ]);
+    });
+  });
+}
+
+for (const reached of [false, true]) {
+  test(`3 · no answer to "בטלו", which ${reached ? 'the server took all the same: that is said' : 'reached nobody: it is never called undone'}`, async ({ page }) => {
+    await open(page, 'ONE');
+    // The read after the decision failed as well: the card still stands as it did before it.
+    const reads = (url: URL) => url.pathname.includes('/invoices.detail');
+    await page.route(reads, (route) => route.abort('internetdisconnected'));
+    await answered(page, () => press(claimIn(at(page, 'card', 'one'))));
+    await page.route('**/api/trpc/approvals.reopen**', async (route) => {
+      if (reached) {
+        await route.fetch();
+        await page.unroute(reads);
+      }
+      await route.abort('internetdisconnected');
+    });
+    await press(undo(page));
+    const said = page.getByTestId('invoice-announcer');
+    const words = reached ? apHe.undo.undoneNoQueue : apHe.undo.failed;
+    await expect(said).toHaveText(words);
+    await page.waitForTimeout(1_000);
+    await expect(said).toHaveText(words);
+    expect(await statusOf('one')).toBe(reached ? 'open owner' : 'accepted owner');
+    if (reached) await expect(claimIn(at(page, 'card', 'one'))).toBeVisible();
+  });
+}
+
 /* ───────────── 8 · a refusal ───────────── */
 
 const REFUSED: {

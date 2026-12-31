@@ -65,7 +65,7 @@ export class Flow {
   looking = false;
   /** This person's press did not count, and the card does not say so by itself: someone else decided first, "בטלו" was
    *  refused after its message had gone, or the gap that was not decided came back under another id. The desk's sentence
-   *  stays on the card for this visit. */
+   *  stays on the card for this visit (on a card of INV-01's, a gap passed on, it is only heard). */
   note: { id: string; text: string } | null = null;
 
   /** The last gap decided on this screen: where the focus goes when the message about it ends under it. */
@@ -73,8 +73,10 @@ export class Flow {
   /** The gap the person is at: the last one they pressed anything of. The answer of another one, still on its way, draws
    *  its card and takes neither the page nor the focus. */
   private attends: string | null = null;
-  /** The gap whose decision was called "not saved" because its answer was lost. It may have been saved. */
-  private unsure: string | null = null;
+  /** The gaps whose decision was called "not saved" because its answer was lost. It may have been saved. */
+  private readonly unsure = new Set<string>();
+  /** The undos on their way: of which decision (`sentAt`), by gap. */
+  private readonly undoing = new Map<string, number>();
   /** The control that sent the focus to "בטלו" (Tab returns to it), or null. */
   private undoFrom: HTMLElement | null = null;
   private turn = 0;
@@ -88,8 +90,8 @@ export class Flow {
    *  end. Its last one's card has the button. */
   private readonly decided: string[] = [];
   private readonly listeners = new Set<() => void>();
-  /** The gaps whose card still draws a row to decide: a decided one leaves with the screen's next read. */
-  private readonly open = new Set<string>();
+  /** The gaps whose card still draws a row to decide, and that row: a decided one leaves with the screen's next read. */
+  private readonly open = new Map<string, QueueRow | null>();
 
   constructor(private readonly deps: FlowDeps) {}
 
@@ -118,19 +120,27 @@ export class Flow {
   /** A card draws the gap as one to decide. Returns the way to say it no longer does. */
   offers(id: string): () => void {
     this.compare(id, 'open');
-    this.open.add(id);
+    this.open.set(id, null);
     return () => {
       this.open.delete(id);
     };
+  }
+
+  /** The row that card is drawn from: another one with every read that came through. */
+  drawnFrom(row: QueueRow): void {
+    this.open.set(row.id, row);
   }
 
   /** A decided gap's card was drawn, with `words` for its result. With no decision on this screen yet, the first one,
    *  the newest, gets the button. */
   decidedShown(id: string, words: string | null): void {
     this.compare(id, 'decided');
-    if (this.unsure === id) {
-      this.unsure = null;
+    if (this.unsure.delete(id)) {
       if (words !== null) this.say(words);
+      if (!this.wentOn(id)) {
+        this.decidedLast(id);
+        return void this.readNext();
+      }
     }
     if (!this.decided.includes(id)) this.decided.unshift(id);
     if (this.after !== null) return;
@@ -199,7 +209,8 @@ export class Flow {
     onSent: ({ gapId }) => {
       sentAt = performance.now();
       this.deps.presses.sent();
-      if (this.unsure === gapId) this.unsure = null;
+      this.unsure.delete(gapId);
+      this.undoing.delete(gapId);
       this.attend(gapId);
       this.set({ note: null });
       this.leave(() => this.deps.place.land('card', gapId));
@@ -212,7 +223,7 @@ export class Flow {
       if (!place.hasCard(gapId)) return; // the person went on to another invoice; the message came with them
       if (this.wentOn(gapId)) {
         if (procedure !== 'escalate') this.decided.unshift(gapId);
-        return void this.deps.screen.refresh();
+        return void this.readScreen(gapId, false);
       }
       this.about = gapId;
       // A gap passed on stays open, with another role: its card has no button to the next one.
@@ -233,7 +244,7 @@ export class Flow {
       if (elsewhere) made.set(gapId, 'decided');
       if (!here) return;
       if (elsewhere) this.decidedLast(gapId, { note: { id: gapId, text: message } });
-      if (kind === 'error') this.unsure = gapId;
+      if (kind === 'error') this.unsure.add(gapId);
       // Nothing to read again after these two: the page's question is what the note says, and a role is no figure.
       const read = kind !== 'blocked' && kind !== 'forbidden';
       const drawn = () => {
@@ -272,8 +283,12 @@ export class Flow {
       this.say(message);
       if (id === undefined) return;
       made.set(id, 'open');
+      this.undoing.delete(id);
       this.openAgain(id);
-      if (this.deps.place.hasCard(id)) void this.settle(id, 'primary', true);
+      const here = this.deps.place.hasCard(id);
+      // Somebody who went on stays where they are: back here, their next press would land on this gap's claim.
+      if (this.wentOn(id)) return void (here && this.readScreen(id, true));
+      if (here) void this.settle(id, 'primary', true);
       else this.back(this.happened(), null);
     },
 
@@ -304,8 +319,8 @@ export class Flow {
   /** A pass-on whose answer was lost, and the read has the gap with the other role: the card says so, and here it is
    *  spoken (a decision that went through all the same is in `decidedShown`). */
   private passedOnAfterAll(id: string, procedure: string, words: string): void {
-    if (procedure !== 'escalate' || this.unsure !== id || !this.shown || !this.deps.place.hasCard(id) || this.open.has(id)) return;
-    this.unsure = null;
+    if (procedure !== 'escalate' || !this.unsure.has(id) || !this.shown || !this.deps.place.hasCard(id) || this.open.has(id)) return;
+    this.unsure.delete(id);
     this.say(words);
   }
 
@@ -354,18 +369,21 @@ export class Flow {
     }
   }
 
-  /**
-   * Reads the screen again after the server answered, and gives the focus its place. `offered`: whether the gap's card
-   * should then draw it as one to decide; when it is drawn otherwise, an older render of the page came in between and
-   * replaced the read (`Screen.refresh`), so it is asked for once more. `then` runs once the read is drawn.
-   */
-  private async settle(id: string, to: Spot, offered?: boolean, then?: () => void): Promise<boolean> {
+  /** Reads the screen again after the server answered. `offered`: whether the gap's card should then draw it as one to
+   *  decide; when it is drawn otherwise, an older render of the page came in between and replaced the read
+   *  (`Screen.refresh`), so it is asked for once more. */
+  private async readScreen(id: string, offered?: boolean): Promise<void> {
     const { place, screen } = this.deps;
+    await screen.refresh();
+    if (offered !== undefined && this.shown && place.hasCard(id) && this.open.has(id) !== offered) await screen.refresh();
+  }
+
+  /** Reads the screen again and gives the focus its place. `then` runs once the read is drawn. */
+  private async settle(id: string, to: Spot, offered?: boolean, then?: () => void): Promise<boolean> {
     const turn = this.happened();
-    const drawn = screen.refresh();
+    const drawn = this.readScreen(id, offered);
     const next = to === 'next' ? this.readNext() : null;
     await drawn;
-    if (offered !== undefined && this.shown && place.hasCard(id) && this.open.has(id) !== offered) await screen.refresh();
     then?.();
     if (!next) return this.arrive(turn, to, id);
     // The card was drawn anew: it holds the focus while the queue is still read.
@@ -412,15 +430,18 @@ export class Flow {
   }
 
   /** "בטלו" is taken: nothing holds the focus until the answer, and the card does. Its message may end before that, and
-   *  from then on the export tells a success only: once the server takes it no longer, the screen reads what is true. */
+   *  from then on the export tells a success only: once the server takes it no longer, the screen reads what is true.
+   *  Told again each time the message is drawn anew (the document opens or closes): that is no press. */
   undoSent(undo: Undo): void {
     const { place } = this.deps;
     const { about } = undo;
+    if (this.undoing.get(about) === undo.sentAt) return;
+    this.undoing.set(about, undo.sentAt);
     this.attend(about);
     if (place.focusIsLost()) place.land('card', about, { scroll: this.seesFocus });
     setTimeout(
       () => {
-        if (this.shown && made.get(about) === 'decided' && place.hasCard(about)) this.undoFailed(undo, true);
+        if (this.undoing.get(about) === undo.sentAt && this.shown && place.hasCard(about)) this.undoFailed(undo, true);
       },
       undo.until + 1_000 - Date.now(),
     );
@@ -432,9 +453,12 @@ export class Flow {
     if (toldFailed.has(sentAt)) return;
     toldFailed.add(sentAt);
     if (!late) this.say(failed);
-    const turn = late ? null : this.happened();
+    const turn = late || this.wentOn(about) ? null : this.happened();
+    const before = this.open.get(about);
     void this.deps.screen.refresh().then(() => {
-      if (this.open.has(about)) {
+      const now = this.open.get(about);
+      // By a row this read brought: when it failed too, the card stands as it did.
+      if (now !== undefined && now !== before) {
         // It went through all the same.
         made.set(about, 'open');
         this.openAgain(about);

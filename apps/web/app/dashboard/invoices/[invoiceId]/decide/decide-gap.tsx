@@ -112,6 +112,9 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
   const settled = d.state !== 'open' && d.state !== 'elsewhere';
 
   useLayoutEffect(() => (inCard ? flow.offers(gap.id) : undefined), [flow, gap.id, inCard]);
+  useLayoutEffect(() => {
+    if (inCard) flow.drawnFrom(gap);
+  }, [flow, gap, inCard]);
   // The sum counts as a new button too: a refusal, or a decision on a gap beside this one, may change it. So does
   // "אחר" with its field open: its second press closes it.
   useLayoutEffect(() => presses.drew(slot, gap.id), [slot, gap.id, d.state, asking, typing, pageWaits, d.row.claimAgorot]);
