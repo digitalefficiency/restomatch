@@ -56,3 +56,12 @@ export async function resolveGo(
   await deps.switchTo(r);
   return { location: to, outcome: 'switched' };
 }
+
+/**
+ * A request sent ahead of a press: Next's own prefetch, or a browser's or a mail scanner's
+ * ("Purpose" / "Sec-Purpose: prefetch", also for a page drawn ahead). It must not change the branch.
+ */
+export function isAheadOfPress(headers: { get(name: string): string | null }): boolean {
+  if (headers.get('next-router-prefetch') !== null) return true;
+  return ['sec-purpose', 'purpose', 'x-purpose', 'x-moz'].some((h) => /\b(prefetch|prerender|preview)\b/i.test(headers.get(h) ?? ''));
+}
