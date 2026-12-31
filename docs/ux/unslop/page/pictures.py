@@ -11,6 +11,7 @@ OUT = os.path.join(sys.argv[1], 'img', '')
 os.makedirs(OUT, exist_ok=True)
 BRANCH = {'01': 'claude/unslop-01-site', '02': 'claude/unslop-02-demo', '03': 'claude/unslop-03-mail-automations',
           '04': 'claude/unslop-04-leaks-report', '05': 'claude/unslop-05-orders', '07': 'claude/unslop-07-shared-finish',
+          '08': 'claude/unslop-08-receiving-ask',
           '10': 'claude/unslop-10-legal'}
 
 def sheet(path):
@@ -41,7 +42,7 @@ def pair(im, xs, name, kind, y=(0, None)):
     return out
 
 W = {2024: [(0, 1000), (1024, 2024)], 804: [(0, 390), (414, 804)], 2896: [(0, 1440), (1456, 2896)], 796: [(0, 390), (406, 796)],
-     1824: [(0, 900), (924, 1824)], 2904: [(0, 1440), (1464, 2904)], 1928: [(16, 956), (972, 1912)], 1400: [(16, 346), (362, 692)]}
+     1824: [(0, 900), (924, 1824)], 2904: [(0, 1440), (1464, 2904)], 1928: [(16, 956), (972, 1912)], 1400: [(16, 346), (362, 692)], 884: [(0, 430), (454, 884)]}
 D2, P2 = [(16, 736), (752, 1472)], [(1488, 1788), (1804, 2104)]
 shots = {}
 def add(key, path, kind, xs=None, y=(0, None)):
@@ -59,12 +60,15 @@ for key, d, p in (('leak', '04/leaks-1440-he.jpg', None), ('monthly', '04/monthl
                   ('drafts', '05/list-empty-drafts-1440-he.png', '05/list-empty-drafts-390-he.png'),
                   ('chain', '07/chain-1440-he.jpg', '07/chain-390.jpg'), ('food', '07/recipes-1440-he.jpg', None),
                   ('error', '07/error-page-1440-he.jpg', '07/error-page-390.jpg'), ('signin', None, '07/sign-in-message-390.jpg'),
+                  ('receipts', None, '08/receipts-390-he.png'),
+                  ('offline', None, '08/today-offline-390-he.png'), ('ask', None, '08/ask-390-he.png'),
                   ('cookie', '10/before-after__home__1440__he.jpg', '10/before-after__home__390__he.jpg'),
                   ('privacy', '10/before-after__privacy__1440__he.jpg', '10/before-after__privacy__390__he.jpg'),
                   ('login', None, '10/before-after__login__390__he.jpg')):
     if d: add(key, d, 'd')
     if p: add(key, p, 'p')
 add('leak', '04/leaks-390.jpg', 'p', [(0, 330), (708, 1038)])
+add('today', '08/today-390-he.png', 'p', y=(538, None))                    # the change is in the lower part of the screen
 # mails: a sheet for before and a sheet for after, 612 px a column
 for key, col, row in (('mail-gap', 0, 0), ('mail-daily', 2, 0)):
     res = []
