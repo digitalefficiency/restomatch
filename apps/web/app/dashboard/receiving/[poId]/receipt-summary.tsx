@@ -10,6 +10,7 @@ import { useDir, useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
+import { RECEIVING_PATH } from '@/lib/nav/deliveries';
 
 /**
  * A receipt that is already closed (completed / partial) opens read-only —
@@ -22,6 +23,7 @@ export function ReceiptSummary({
   result,
   marks,
   closedUncounted = 0,
+  listHref = RECEIVING_PATH,
 }: {
   status: 'completed' | 'partial';
   /** Lines closed without a count (manager view only; 0 hides the note). */
@@ -29,6 +31,8 @@ export function ReceiptSummary({
   receivedAt: string | null;
   result: ReconciliationResult;
   marks: Record<string, LineMark>;
+  /** Where "back to the deliveries" leads (lib/nav/deliveries). */
+  listHref?: string;
 }) {
   const t = useT(receiving);
   const td = useT(receivingDelivery);
@@ -107,7 +111,7 @@ export function ReceiptSummary({
       </ul>
 
       <ActionBar testId="summary-actions">
-        <Link href="/dashboard/receiving" className={PRIMARY_56}>
+        <Link href={listHref} className={PRIMARY_56}>
           {t('steps.confirmed.backToInbox')}
           <ArrowLeft className="h-5 w-5 ltr:-scale-x-100" aria-hidden="true" />
         </Link>

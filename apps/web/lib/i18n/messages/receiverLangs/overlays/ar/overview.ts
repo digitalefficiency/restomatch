@@ -38,6 +38,12 @@ export const overview: Shape<OverviewReceiverSlice> = {
       title: 'لا توجد شحنات متوقعة اليوم',
       hint: 'عندما تُرسل طلبية إلى مورد مع تاريخ توصيل، ستظهر الشاحنة هنا.',
     },
+    receipts: {
+      count: '{count, plural, one {استُلمت شحنة واحدة اليوم} two {استُلمت شحنتان اليوم} few {استُلمت # شحنات اليوم} other {استُلمت # شحنة اليوم}}',
+      empty: 'لم تُستلم أي شحنة اليوم بعد',
+      toDeliveries: 'إلى شحنات اليوم',
+      back: 'العودة إلى الاستلامات',
+    },
     receipt: {
       title: 'استلام {supplier}',
       readOnly: 'الاستلام مُغلق — للقراءة فقط',

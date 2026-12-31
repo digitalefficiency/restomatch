@@ -45,7 +45,7 @@ async function StaffNeedsBody({ load, homed, t, locale }: { load: () => Promise<
 type T = Translator<typeof overviewHe>;
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2';
 
-/** Receiver "Today": the receiving board. No ₪, no view toolbar, no owner calls. */
+/** Receiver "Today": what still has to be received (UNSLOP-08). No ₪, no view toolbar, no owner calls. */
 export function ReceiverHome({ caller, t, locale, fail }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale; fail: Set<string> }) {
   return (
     <HomeSection name="board" fallback={<BoardSkeleton />} forceFail={fail.has('board')}>
@@ -56,7 +56,7 @@ export function ReceiverHome({ caller, t, locale, fail }: { caller: HomeCaller<'
 
 async function ReceiverBoard({ caller, t, locale }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale }) {
   const rows = await caller.receiving.todayExpectations({ includeLate: true });
-  return <ReceivingBoard rows={rows} t={t} locale={locale} />;
+  return <ReceivingBoard rows={rows} t={t} locale={locale} show="open" />;
 }
 
 /**

@@ -38,6 +38,12 @@ export const overview: Shape<OverviewReceiverSlice> = {
       title: 'ሎሚ ዝጽበ ጽዕነት የለን',
       hint: 'ምስ ዕለት ምብጻሕ ትእዛዝ ናብ ኣቕራቢ ምስ ተላእከ፣ መኪና ኣብዚ ክትርኣ እያ።',
     },
+    receipts: {
+      count: '{count, plural, one {ሎሚ ሓደ ጽዕነት ተቐቢልና} other {ሎሚ # ጽዕነታት ተቐቢልና}}',
+      empty: 'ሎሚ ክሳብ ሕጂ ጽዕነት ኣይተቐበልናን',
+      toDeliveries: 'ናብ ናይ ሎሚ ጽዕነታት',
+      back: 'ናብ ቅበላታት ተመለሱ',
+    },
     receipt: {
       title: 'ምቕባል ካብ {supplier}',
       readOnly: 'ምቕባል ተዓጽዩ — ንምንባብ ጥራይ',

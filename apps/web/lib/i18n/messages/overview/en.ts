@@ -195,6 +195,12 @@ export const en: Shape<typeof he> = {
       title: 'No deliveries expected today',
       hint: 'Deliveries from orders with a delivery date show up here.',
     },
+    receipts: {
+      count: '{count, plural, one {# delivery received today} other {# deliveries received today}}',
+      empty: 'No deliveries received yet today',
+      toDeliveries: 'To today’s deliveries',
+      back: 'Back to receipts',
+    },
     receipt: {
       title: 'Receipt · {supplier}',
       readOnly: 'View only',

@@ -217,6 +217,12 @@ export const he = {
       title: 'אין משלוחים צפויים היום',
       hint: 'משלוחים מהזמנות עם תאריך אספקה יופיעו כאן.',
     },
+    receipts: {
+      count: '{count, plural, one {משלוח אחד התקבל היום} other {# משלוחים התקבלו היום}}',
+      empty: 'עוד לא התקבלו משלוחים היום',
+      toDeliveries: 'למשלוחים של היום',
+      back: 'חזרה לקבלות',
+    },
     receipt: {
       title: 'הקבלה של {supplier}',
       readOnly: 'צפייה בלבד',

@@ -7,7 +7,8 @@
  *   past-day PO still not received.
  *
  * Groups, in the order the receiver reads them: next truck (enlarged), באיחור,
- * עכשיו / הבא, בהמשך היום, ללא תאריך, התקבלו.
+ * עכשיו / הבא, בהמשך היום, ללא תאריך, התקבלו. A receiver finds the last group on
+ * their own tab, "קבלות", and the others on "היום" (UNSLOP-08).
  */
 
 /** The fields of `receiving.todayExpectations` the board reads. */

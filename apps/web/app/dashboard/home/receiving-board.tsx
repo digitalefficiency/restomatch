@@ -16,21 +16,28 @@ const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
  * with one 56 px CTA naming its next state, then late / now / later / no date /
  * received. Open receipts are neutral (never a warning); closed ones read
  * "התקבל ✓" and open read-only. No ₪ anywhere: this is the back door.
+ *
+ * `show`: 'all' is the owner's and the manager's one board. The receiver has two tabs
+ * (UNSLOP-08): "היום" passes 'open' and lists only what still has to be received; what
+ * was already received is on "קבלות" (receiving/receipts-list.tsx).
  */
 export function ReceivingBoard({
   rows,
   t,
   locale,
   now = new Date(),
+  show = 'all',
 }: {
   rows: readonly BoardExpectation[];
   t: T;
   locale: Locale;
   now?: Date;
+  show?: 'all' | 'open';
 }) {
   const board = buildBoard(rows, now);
   const n = (v: number) => formatNumber(v, locale);
-  const empty = rows.length === 0;
+  // With the received ones elsewhere, a day of nothing open and nothing received is an empty day.
+  const empty = show === 'open' ? !board.next && board.received.length === 0 : rows.length === 0;
   return (
     <div className="space-y-5" data-testid="receiving-board">
       {!empty ? (
@@ -56,7 +63,7 @@ export function ReceivingBoard({
       <Group id="now" title={t('board.groups.now')} items={board.now} t={t} locale={locale} />
       <Group id="later" title={t('board.groups.later')} items={board.later} t={t} locale={locale} />
       <Group id="undated" title={t('board.groups.undated')} items={board.undated} t={t} locale={locale} />
-      <Group id="received" title={t('board.groups.received')} items={board.received} t={t} locale={locale} />
+      {show === 'all' ? <Group id="received" title={t('board.groups.received')} items={board.received} t={t} locale={locale} /> : null}
 
       <div
         data-testid="board-no-po"
@@ -157,7 +164,8 @@ function Group({ id, title, items, t, locale }: { id: string; title: string; ite
   );
 }
 
-function TruckRow({ item, t, locale }: { item: BoardItem; t: T; locale: Locale }) {
+/** One truck: its supplier, time and items, and the one thing to do with it. Closed ones open the receipt. */
+export function TruckRow({ item, t, locale }: { item: BoardItem; t: T; locale: Locale }) {
   const closed = isClosed(item.state);
   return (
     <Link

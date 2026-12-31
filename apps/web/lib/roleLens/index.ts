@@ -1,5 +1,6 @@
 import type { UserRole } from '@restomatch/db';
 import type { Locale } from '../i18n/config';
+import { deliveriesHref } from '../nav/deliveries';
 import { ALL_ROLES, ROUTE_ROLES } from '../roles';
 import { READ_ONLY_ROUTES } from './readOnly';
 
@@ -194,7 +195,7 @@ export const NEXT_STEP: Readonly<Record<UserRole, NextStep>> = {
   manager: { href: '/dashboard/approvals', label: { he: 'לאישורים', en: 'Go to approvals' } },
   bookkeeper: { href: '/dashboard/invoices', label: { he: 'לחשבוניות', en: 'Go to invoices' } },
   chef: { href: '/dashboard/orders', label: { he: 'להזמנות', en: 'Go to orders' } },
-  receiver: { href: '/dashboard/receiving', label: { he: 'לקבלת סחורה', en: 'Go to receiving' } },
+  receiver: { href: deliveriesHref('receiver'), label: { he: 'לקבלת סחורה', en: 'Go to receiving' } },
 };
 
 export interface ForbiddenModel {

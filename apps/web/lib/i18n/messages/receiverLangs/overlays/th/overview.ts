@@ -38,6 +38,12 @@ export const overview: Shape<OverviewReceiverSlice> = {
       title: 'วันนี้ไม่มีของส่งที่คาดไว้',
       hint: 'เมื่อส่งใบสั่งซื้อพร้อมวันที่ส่งให้ซัพพลายเออร์ รถจะแสดงที่นี่',
     },
+    receipts: {
+      count: '{count, plural, other {วันนี้รับของแล้ว # รอบ}}',
+      empty: 'วันนี้ยังไม่ได้รับของ',
+      toDeliveries: 'ไปที่ของส่งวันนี้',
+      back: 'กลับไปที่ใบรับ',
+    },
     receipt: {
       title: 'การรับของจาก {supplier}',
       readOnly: 'การรับของปิดแล้ว — อ่านอย่างเดียว',

@@ -90,7 +90,14 @@ export async function collectTasks(ctx: MemberContext, opts: { now?: Date; only?
       return role === 'owner' ? tasks.filter((t) => Number(t.detail?.daysLeft ?? 0) <= VAT_OWNER_WINDOW_DAYS) : tasks;
     },
     payRun: async () => payRunTasks(await payRunRouter.createCaller(sub).month()),
-    deliveries: async () => deliveryTasks(await receivingRouter.createCaller(sub).todayExpectations({ includeLate: true }), now, today),
+    deliveries: async () =>
+      deliveryTasks(
+        await receivingRouter.createCaller(sub).todayExpectations({ includeLate: true }),
+        now,
+        today,
+        // UNSLOP-08: a receiver's deliveries wait on "היום"; their receiving page lists only what was received.
+        role === 'receiver' ? '/dashboard' : undefined,
+      ),
     // PILOT (train B): an unread photo invoice needs a person to complete its lines (owner + manager).
     invoiceLines: async () => invoiceLineTasks(await invoicesRouter.createCaller(sub).needsLines(), today),
     count: async () => ((await on('inventoryCount')) ? countTasks(await inventoryRouter.createCaller(sub).current(), today) : []),

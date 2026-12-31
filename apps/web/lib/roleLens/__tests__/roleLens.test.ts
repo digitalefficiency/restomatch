@@ -150,7 +150,8 @@ describe('403: the role\'s own next step (rule 3)', () => {
   });
   it('receiver on a ₪ screen: "לקבלת סחורה", no access request', () => {
     const m = forbiddenModelFor('receiver', '/dashboard/leaks');
-    expect(m.nextStep.href).toBe('/dashboard/receiving');
+    // UNSLOP-08: the deliveries a receiver still has to receive are on their home, "היום".
+    expect(m.nextStep.href).toBe('/dashboard');
     expect(m.nextStep.label.he).toBe('לקבלת סחורה');
     expect(m.offerAccessRequest).toBe(false);
   });
@@ -161,9 +162,12 @@ describe('403: the role\'s own next step (rule 3)', () => {
     expect(forbiddenModelFor('manager', '/dashboard/chain').offerAccessRequest).toBe(false);
     expect(forbiddenModelFor('receiver', '/dashboard/inventory').offerAccessRequest).toBe(true);
   });
-  // The owner is never refused the home, so only the other roles apply.
+  // Nobody is ever refused the home, so only the roles with another next step apply.
   it('never sends the role back to the refused screen', () => {
-    for (const role of ALL_ROLES.filter((r): r is UserRole => r !== 'owner')) {
+    const homeIsNext = ALL_ROLES.filter((r) => NEXT_STEP[r].href === '/dashboard');
+    expect(homeIsNext).toEqual<UserRole[]>(['owner', 'receiver']);
+    for (const role of homeIsNext) expect(linkableFor(role, '/dashboard'), role).toBe(true);
+    for (const role of ALL_ROLES.filter((r) => !homeIsNext.includes(r))) {
       const from = NEXT_STEP[role].href;
       expect(forbiddenModelFor(role, from).nextStep.href, role).not.toBe(from);
     }

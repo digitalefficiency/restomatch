@@ -1,14 +1,18 @@
 import { TRPCError } from '@trpc/server';
 import { createServerCaller } from '@/lib/trpc/server';
 import { SectionHeader } from '@/lib/components';
+import { PageHeader } from '@/lib/components/PageHeader';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { overview } from '@/lib/i18n/messages/overview';
+import { nav } from '@/lib/i18n/messages/nav';
 import { auth } from '@/auth';
 import { enabledFeatures } from '@/lib/ingest/features';
 import { ReceiverPwa } from '@/lib/pwa/ReceiverPwa';
+import { buildBoard } from '../home/board';
 import { ReceivingBoard } from '../home/receiving-board';
 import { ReceiptView } from '../home/receipt-view';
+import { ReceiptsList, receiptWords } from './receipts-list';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +22,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * The receiving board (W1-05): today's trucks with one state-labelled action
  * each, late ones carried over, and closed receipts opened read-only
  * (`?receipt=<poId>`) instead of re-entering the wizard.
+ *
+ * That is the owner's and the manager's page. For a receiver it is the second tab,
+ * "קבלות" (UNSLOP-08): only what was already received. Their deliveries wait on "היום".
  */
 export default async function ReceivingPage({
   searchParams,
@@ -28,11 +35,13 @@ export default async function ReceivingPage({
   const receiptPo = typeof sp.receipt === 'string' && UUID.test(sp.receipt) ? sp.receipt : null;
   const caller = await createServerCaller();
   const session = await auth();
-  const [expectations, locale, t, to, features] = await Promise.all([
+  const [expectations, memberships, locale, t, to, tn, features] = await Promise.all([
     caller.receiving.todayExpectations({ includeLate: true }),
+    caller.onboarding.myMemberships(),
     getLocale(),
     getT(receiving),
     getT(overview),
+    getT(nav),
     enabledFeatures(session?.user?.restaurantId),
   ]);
 
@@ -40,17 +49,18 @@ export default async function ReceivingPage({
     if (err instanceof TRPCError && err.code === 'NOT_FOUND') return null;
     throw err;
   };
-  const [closed, po, memberships] = receiptPo
+  const [closed, po] = receiptPo
     ? await Promise.all([
         caller.receiving.getReceipt({ poId: receiptPo }).catch(notFound),
         caller.receiving.getPo({ poId: receiptPo }).catch(notFound),
-        caller.onboarding.myMemberships(),
       ])
-    : [null, null, []];
+    : [null, null];
   // Who may receive goods (startReceipt's roles) may open a follow-up delivery.
   const role = (memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0])?.role;
   const canReopen = role === 'owner' || role === 'manager' || role === 'receiver';
   const supplierName = po ? (locale === 'en' && po.supplierNameEn ? po.supplierNameEn : po.supplierName) : '';
+  const receiver = role === 'receiver';
+  const received = receiver ? buildBoard(expectations).received : [];
 
   return (
     <div>
@@ -67,16 +77,34 @@ export default async function ReceivingPage({
           ]}
         />
       ) : null}
-      <SectionHeader level={1} title={t('inbox.title')} subtitle={t('inbox.subtitle')} />
+      {receiver ? (
+        <PageHeader
+          route="receiving"
+          // The tab's own word: one name for the place, in the bar and on the page.
+          title={tn('bar.receipts')}
+          context={!receiptPo && received.length > 0 ? to('board.receipts.count', { count: received.length }) : undefined}
+        />
+      ) : (
+        <SectionHeader level={1} title={t('inbox.title')} subtitle={t('inbox.subtitle')} />
+      )}
 
       {receiptPo ? (
         closed && closed.status !== 'pending' ? (
-          <ReceiptView receipt={closed} poId={receiptPo} canReopen={canReopen} supplierName={supplierName} t={to} locale={locale} />
+          <ReceiptView
+            receipt={closed}
+            poId={receiptPo}
+            canReopen={canReopen}
+            supplierName={supplierName}
+            t={receiver ? receiptWords(to) : to}
+            locale={locale}
+          />
         ) : (
           <p role="status" className="rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
             {to('board.receipt.notFound')}
           </p>
         )
+      ) : receiver ? (
+        <ReceiptsList received={received} t={to} locale={locale} />
       ) : (
         <ReceivingBoard rows={expectations} t={to} locale={locale} />
       )}
