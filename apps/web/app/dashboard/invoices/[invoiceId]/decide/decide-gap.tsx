@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Component, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Check } from 'lucide-react';
 import {
@@ -10,23 +10,25 @@ import {
   GapNotes,
   GapReasons,
   GapUndoMessage,
+  REOPEN_WINDOW_MS,
   UNDO_CAP_MS,
   claimNoteShown,
   focusTargetIn,
   gapDecisionStore,
   gapViewOf,
+  undoneLine,
   useGapDecision,
   useGapMessage,
   type GapDecision,
 } from '@/app/dashboard/approvals/gap-decision';
 import { Button } from '@/lib/components';
 import { cn } from '@/lib/components/cn';
-import { isTypingTarget } from '@/lib/components/desk';
+import { isTypingTarget, useMediaQuery } from '@/lib/components/desk';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import type { DecisionRecord, QueueRow } from '@/lib/invoices/types';
-import { amountText, mayDecideTooText, roleWord } from '@/lib/invoices/words';
+import { amountText, decisionLine, mayDecideTooText, roleWord } from '@/lib/invoices/words';
 import { useNavViewer } from '@/lib/nav/NavProvider';
 import { trpc } from '@/lib/trpc/client';
 import { GapActions as WithoutDecision, type GapActionsProps, type GapSlot } from '../gap-actions';
@@ -303,6 +305,7 @@ function useStaleRow(stale: boolean, over: boolean, screen: Screen): boolean {
 function Bar({ mount, gap }: { mount: GapActionsProps; gap: QueueRow }) {
   const t = useT(invoices);
   const viewerRole = useViewerRole();
+  const flow = useFlow(mount.screen);
   const view = useStore((s) => {
     const v = gapViewOf(s, gap, viewerRole);
     return v.state !== 'open' || v.blocked ? 'details' : v.asking ? 'asking' : 'open';
@@ -316,6 +319,7 @@ function Bar({ mount, gap }: { mount: GapActionsProps; gap: QueueRow }) {
         aria-label={t('decide.bar.aria.decide')}
         onClick={() => {
           presses.moved();
+          flow.attend(gap.id);
           mount.screen.toTop({ focus: () => place.land(view === 'asking' ? 'question' : 'primary', gap.id) });
         }}
         className={cn(
@@ -343,9 +347,10 @@ function DecidedGap({ decided, screen }: { decided: DecisionRecord; screen: Scre
   const known = useStore((s) => s);
   const mayRead = mayReadQueue(viewerRole);
 
+  const result = decisionLine(decided, locale);
   useEffect(() => {
-    if (mayRead) flow.decidedShown(decided.gapId);
-  }, [flow, decided.gapId, mayRead]);
+    if (mayRead) flow.decidedShown(decided.gapId, result);
+  }, [flow, decided.gapId, mayRead, result]);
 
   const next =
     flow.after === decided.gapId && flow.rows
@@ -358,13 +363,13 @@ function DecidedGap({ decided, screen }: { decided: DecisionRecord; screen: Scre
   useLayoutEffect(() => {
     if (nextId !== undefined) presses.drew('card', decided.gapId);
   }, [nextId, decided.gapId]);
-  const elsewhere = flow.elsewhere?.id === decided.gapId ? flow.elsewhere.text : null;
-  if (!next && elsewhere === null) return null;
+  const note = flow.note?.id === decided.gapId ? flow.note.text : null;
+  if (!next && note === null) return null;
   return (
     <div data-testid="gap-actions" data-slot="card" data-gap={decided.gapId} className="space-y-2.5">
-      {elsewhere !== null ? (
+      {note !== null ? (
         <p data-testid="gap-elsewhere" className="text-body-sm text-ink">
-          {elsewhere}
+          {note}
         </p>
       ) : null}
       {next ? (
@@ -405,7 +410,10 @@ function Message({ screen }: { screen: Screen }) {
   const about = undo?.ids[0] ?? null;
   const sentAt = undo?.sentAt;
   const busy = undo?.busy === true;
-  const failed = undo?.failed ? undo.text : null;
+  const failed = undo?.failed === true;
+  const t = useT(approvals);
+  const failedText = t('undo.failed');
+  const undoneText = undoneLine(t, 'screen');
   const sheetOpen = useStore((s) => s.escalateFor !== null);
   // The message came or went, and at first the whole screen with it: the press before may have been on another invoice.
   // The pass-on sheet opened over the page, or gave back what it covered.
@@ -414,11 +422,11 @@ function Message({ screen }: { screen: Screen }) {
     if (where === 'page' && sentAt !== undefined && root.current) place.showMessage(root.current);
   }, [where, sentAt]);
   useLayoutEffect(() => {
-    if (busy) flow.parkUndo(about);
-  }, [busy, about, flow]);
-  useEffect(() => {
-    if (failed !== null && sentAt !== undefined) flow.undoFailed(sentAt, failed, about);
-  }, [failed, sentAt, about, flow]);
+    if (sentAt === undefined || about === null) return;
+    const taken = { sentAt, about, until: sentAt + REOPEN_WINDOW_MS, failed: failedText, undone: undoneText };
+    if (busy) flow.undoSent(taken);
+    if (failed) flow.undoFailed(taken);
+  }, [busy, failed, sentAt, about, flow, failedText, undoneText]);
 
   return (
     <div
@@ -428,11 +436,36 @@ function Message({ screen }: { screen: Screen }) {
       className={undo ? (where === 'dialog' ? look.MESSAGE_IN_DIALOG : look.MESSAGE_ON_PAGE) : undefined}
       onBlur={() => flow.leftUndo()}
     >
+      {where === 'page' ? <KeepsPlace flow={flow} /> : null}
       <GapUndoMessage m={m} />
       <GapEscalateSheet m={m} />
     </div>
   );
 }
+
+/** What the person is at keeps its place through every change of the page (`place.hold`). Drawn anew with whatever changes
+ *  a card: the desk's store, what the flow knows, and, as the message is, the screen. */
+function KeepsPlace({ flow }: { flow: Flow }) {
+  useStore((s) => s);
+  useSyncExternalStore(flow.subscribe, flow.version, () => 0);
+  return <BeforeAndAfter />;
+}
+
+/** A class: React asks nothing else right before it changes the page. */
+class BeforeAndAfter extends Component {
+  override getSnapshotBeforeUpdate(): () => void {
+    return place.hold();
+  }
+  override componentDidUpdate(_props: object, _state: object, keep: () => void): void {
+    keep();
+  }
+  override render() {
+    return null;
+  }
+}
+
+/** A page zoomed to 400 % (a window of 1280 by 1024 has 256 px then), or a small phone on its side. */
+const LOW_WINDOW = '(max-height: 339px)';
 
 /** What the screen needs one of, kept by the page's message. */
 function usePageDuties(
@@ -480,14 +513,16 @@ function usePageDuties(
 
   // The dock stands for a gap that is open and may be decided now: not while the reasons are open (they stand in the
   // card), not once the gap is decided here, not under a page's question. Read off the store and the current card at
-  // every draw, so there is nothing to put back when an answer or a read never comes.
+  // every draw, so there is nothing to put back when an answer or a read never comes. In a very low window it would
+  // cover the card and push "בטלו" out of sight, so there the card keeps its pair.
+  const low = useMediaQuery(LOW_WINDOW);
   useLayoutEffect(() => {
     if (!on) return;
     const s = store.getState();
     const current = place.currentGap();
     const row = s.items.find((r) => r.id === current);
     const v = row ? gapViewOf(s, row, viewerRole) : null;
-    const hide = s.asking !== null || (v !== null && (v.state !== 'open' || v.blocked !== null));
+    const hide = low || s.asking !== null || (v !== null && (v.state !== 'open' || v.blocked !== null));
     if (hide === hidden.current) return;
     hidden.current = hide;
     screen.hideDock(hide);

@@ -86,13 +86,14 @@ function fakeWindow() {
 const MOUNTS = {
   card: ['card', 'g1'],
   'other card': ['card', 'g2'],
+  next: ['card', 'g1'],
   dock: ['dock', 'g1'],
   dialog: ['dialog', 'g1'],
   bar: ['bar', 'g1'],
   message: ['message', null],
 } as const;
 type Ours = keyof typeof MOUNTS;
-/** A control of ours, the backdrop of our sheet, a control of the page, plain text (the card that holds the focus too),
+/** A control of ours (each decides, but for the button to the next gap), the backdrop of our sheet, a control of the page, plain text (the card that holds the focus too),
  *  or a field. */
 type What = Ours | 'backdrop' | 'page' | 'text' | 'field';
 
@@ -108,6 +109,7 @@ function on(what: What) {
     closest: (selector: string) => {
       if (selector.includes('button')) return what === 'text' || what === 'field' || what === 'backdrop' ? null : el;
       if (selector.endsWith(' dialog')) return what === 'backdrop' ? el : null;
+      if (selector.includes('decide-') && what === 'next') return null;
       if (selector.includes('textarea')) return what === 'field' ? el : null;
       return slot === null ? null : el;
     },
@@ -317,6 +319,63 @@ describe('Presses', () => {
     expect(enter()).toBe(true);
   });
 
+  it.each(['wheel', 'pointercancel'])('a person who rolled or panned the page (%s) brought what is under the pointer there: the next press is meant', (by) => {
+    click('card');
+    now += 60;
+    drew('other card');
+    win.fire(by);
+    now += AFTER_DRAWN_MS - 1;
+    expect(click('other card')).toBe(false); // still nobody reads that fast
+    win.fire(by);
+    now += 1;
+    expect(click('other card')).toBe(true);
+    // A finger that trembles on its tap pans nothing.
+    now += 5_000;
+    click('card');
+    drew('card');
+    win.fire('touchmove');
+    now += 600;
+    expect(click('card')).toBe(false);
+  });
+
+  it('a decision took the page back to its gap: for a second no finger decides another one in its card', () => {
+    now += 5_000;
+    click('dock');
+    presses.sent();
+    now += 40;
+    presses.moved();
+    now += AFTER_PRESS_MS - 41;
+    expect(click('other card', { clientY: 100 })).toBe(false);
+    // What decides nothing answers as after any move.
+    expect(click('next', { clientY: 100 })).toBe(true);
+    // Whoever came to the button by Tab is on it, wherever the page went.
+    presses.sent();
+    presses.moved();
+    now += 100;
+    key('Tab');
+    expect(enter('other card')).toBe(true);
+    // The page stood still: a quick second decision further down is meant.
+    now += 5_000;
+    click('dock');
+    presses.sent();
+    now += 400;
+    expect(click('other card', { clientY: 100 })).toBe(true);
+  });
+
+  it('a phone that hears of a tap late, busy drawing the answer: the tap counts from when it was made', () => {
+    now += 5_000;
+    drew('dock');
+    const made = now + 100; // the finger came down on what stood there before
+    now += 700;
+    expect(click('dock', { timeStamp: made })).toBe(false);
+    expect(click('card', { timeStamp: made, clientY: 100 })).toBe(true);
+    // A clock of another kind is no clock to go by.
+    now += 5_000;
+    expect(click('dock', { timeStamp: 12 })).toBe(true);
+    now += 5_000;
+    expect(click('dock', { timeStamp: Date.UTC(2026, 11, 31) })).toBe(true);
+  });
+
   it('a held Enter presses once: its repeats are stopped before they press what gets the focus', () => {
     drew('card');
     now += 400;
@@ -450,13 +509,13 @@ describe('Presses', () => {
     now += 10;
     key('ArrowDown');
     expect(presses.undisturbed).toBe(false);
-    // The page was taken somewhere for them: where they had scrolled to says nothing any more.
-    const { acts } = presses;
+    // The page moving for them (the message comes into sight) is not their doing, and does not bring them back either.
+    presses.moved();
+    expect(presses.undisturbed).toBe(false);
+    now += 5_000;
+    click('card', { clientY: 100 });
     presses.moved();
     expect(presses.undisturbed).toBe(true);
-    expect(presses.acts).toBe(acts); // that was not their doing
-    win.fire('wheel');
-    expect(presses.acts).toBe(acts + 1);
   });
 
   it('says whether the last press was a pointer\'s: then the focus shows nowhere', () => {

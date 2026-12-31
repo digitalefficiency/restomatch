@@ -111,6 +111,27 @@ function bring(el: HTMLElement, by: Part): void {
 /** What the focus was put on last: while it is still there, it is nobody's to lose. */
 let put: HTMLElement | null = null;
 
+/** What the person is at: the control they took the focus to, or the card they pressed in. Once they rolled on from it,
+ *  the gap they came to: the one under the mouse, else the nearest to the middle of what they see. */
+function attended(): HTMLElement | null {
+  const at = document.activeElement;
+  const own = at instanceof HTMLElement && at !== document.body && inSight(at, partOf(at)) ? at : null;
+  const pane = one('[data-testid="invoice-data-pane"]')?.getBoundingClientRect();
+  if (!pane || (own !== null && (own !== put || presses.undisturbed))) return own;
+  const top = Math.max(0, pane.top);
+  const bottom = Math.min(window.innerHeight, pane.bottom);
+  let nearest: { card: HTMLElement; far: number } | null = null;
+  for (const card of document.querySelectorAll<HTMLElement>('[data-gap-card]')) {
+    const r = card.getBoundingClientRect();
+    const from = Math.max(r.top, top);
+    const to = Math.min(r.bottom, bottom);
+    if (to - from < 44 || card.contains(put)) continue;
+    const far = card.matches(':hover') ? -1 : Math.abs(from + to - top - bottom);
+    if (nearest === null || far < nearest.far) nearest = { card, far };
+  }
+  return nearest?.card ?? own;
+}
+
 export const place = {
   dialogOpen: () => openDialog() !== null,
 
@@ -163,12 +184,14 @@ export const place = {
     if (question && !openDialog()) bring(question, 'whole');
   },
 
-  /** A new message stands at the foot of the data, which in a short window is below it: the window goes down to it. */
+  /** A new message stands at the foot of the data, which in a short window is below it: the window goes down to it, and
+   *  the data in its pane as little as it can. */
   showMessage(el: HTMLElement): void {
-    const below = el.getBoundingClientRect().bottom + 8 - window.innerHeight;
+    const below = el.getBoundingClientRect().bottom - window.innerHeight;
     if (below <= 0 || openDialog()) return;
-    presses.moved();
-    window.scrollBy({ top: below, behavior: 'instant' });
+    const keep = place.hold();
+    window.scrollBy({ top: below + 8, behavior: 'instant' });
+    keep();
   },
 
   /** The gap became the screen's current one, and its pair moved from the card to the dock: a focus on one of the two
@@ -181,14 +204,30 @@ export const place = {
     same?.focus({ preventScroll: true });
   },
 
-  /** For somebody who went on by themselves: what they are at stays in sight when an answer makes a card above it grow.
-   *  Call the result once that is drawn; it does nothing when they did something since. */
+  /**
+   * What the person is at stays where it is when the page changes above it, or their next press would land on something
+   * else. Call it right before a change and its result right after: nobody scrolls in between. Browsers do this in part,
+   * never at the top of a page, and one of them not at all. And when the change takes the control under the focus away,
+   * the focus goes to that gap's card, unless whoever made the change has a place for it.
+   */
   hold(): () => void {
-    const at = document.activeElement;
-    if (!(at instanceof HTMLElement) || at === document.body || openDialog() || !inSight(at, partOf(at))) return () => {};
-    const { acts } = presses;
+    if (openDialog()) return () => {};
+    const at = attended();
+    const marks = [at, at?.closest('[data-gap-card]')].flatMap((el) => (el ? [{ el, top: el.getBoundingClientRect().top }] : []));
+    const focus = document.activeElement;
+    const gap = focus?.closest<HTMLElement>('[data-gap-card]')?.dataset.gapCard ?? focus?.closest<HTMLElement>('[data-gap]')?.dataset.gap;
     return () => {
-      if (document.activeElement === at && presses.acts === acts) bring(at, partOf(at));
+      // The control itself may be gone by now (its pair moved to the dock): then its card.
+      const mark = marks.find(({ el }) => el.getClientRects().length > 0);
+      const off = () => (mark ? mark.el.getBoundingClientRect().top - mark.top : 0);
+      if (mark && Math.abs(off()) >= 1) {
+        (paneOf(mark.el) ?? window).scrollBy({ top: off(), behavior: 'instant' });
+        if (Math.abs(off()) >= 1) presses.moved(); // the page does not go that far
+      }
+      if (gap === undefined || focus?.isConnected) return;
+      queueMicrotask(() => {
+        if (focusIsLost()) place.land('card', gap, { scroll: presses.undisturbed && !presses.byPointer });
+      });
     };
   },
 

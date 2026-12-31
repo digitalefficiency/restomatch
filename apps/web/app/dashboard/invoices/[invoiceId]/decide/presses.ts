@@ -64,6 +64,8 @@ const PRESS_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
 const OURS = '[data-testid="gap-actions"]';
 const PRESSABLE = 'button, a[href], [role="button"]';
 const OUR_SHEET = `${OURS} dialog`;
+/** The buttons that decide a gap at once, or open its reasons. */
+const DECIDES = '[data-testid^="decide-"]';
 const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 function closest(target: EventTarget | null, selector: string): Element | null {
@@ -92,15 +94,15 @@ export class Presses {
   private drawnAt: number | null = null;
   /** The control the focus was put on since that press, by us and not by the person. */
   private put: Element | null = null;
-  /** When each mount last drew something new, and when the page was last scrolled for the person. */
+  /** When each mount last drew something new, when the page was last scrolled for the person, and when their last
+   *  decision went out. */
   private readonly changedAt = new Map<string, number>();
   private movedAt = -Infinity;
+  private sentAt = -Infinity;
   /** The click that comes next is a key's. */
   private keyed = false;
   private pointer = true;
   private still = true;
-  /** How often the person did something: a tap, a key, a scroll. The same number twice: nothing between. */
-  acts = 0;
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
@@ -113,11 +115,14 @@ export class Presses {
     if (slot === 'dock') this.changedAt.set(mountKey('message', null), this.drawnAt);
   }
 
-  /** The page was scrolled for the person: another control may have come under a resting pointer. What they did before
-   *  no longer says where they look. */
+  /** The page was scrolled for the person: another control may have come under a resting pointer. */
   moved(): void {
     this.movedAt = this.now();
-    this.still = true;
+  }
+
+  /** A decision went out. */
+  sent(): void {
+    this.sentAt = this.now();
   }
 
   /** The focus was put on `el` for the person. */
@@ -147,14 +152,25 @@ export class Presses {
 
   /** What stands there is too new for a press to be meant for it. By keyboard only "בטלו", which may become another
    *  decision's under the focus: whoever opened the reasons by a key knows where the next one goes. */
-  private tooNew(root: Element, by: PressBy, now: number): boolean {
+  private tooNew(root: Element, control: Element, by: PressBy, now: number): boolean {
     const slot = root.getAttribute('data-slot') ?? '';
     if (by !== 'pointer' && slot !== 'message') return false;
+    // The page went back to the gap just decided (the dock was pressed from further down): a finger that was going for
+    // the next one comes down on what stands there now. Nobody reads another gap and its sum that fast.
+    if (by === 'pointer' && this.movedAt >= this.sentAt && now < this.sentAt + AFTER_PRESS_MS && slot === 'card' && closest(control, DECIDES)) return true;
     const since = Math.max(
       this.changedAt.get(mountKey(slot, root.getAttribute('data-gap'))) ?? -Infinity,
       by === 'pointer' ? this.movedAt : -Infinity,
     );
     return now < since + AFTER_DRAWN_MS;
+  }
+
+  /** When a click was made, not when the page heard of it: a phone busy drawing an answer hears late, and by then what
+   *  the finger never meant has stood under it for a while. */
+  private madeAt(e: Event): number {
+    const now = this.now();
+    const late = now - e.timeStamp;
+    return late > 0 && late < AFTER_PRESS_MS ? e.timeStamp : now;
   }
 
   /** A press that did not count: somebody presses until something happens, so the next one is measured from it. */
@@ -171,7 +187,12 @@ export class Presses {
   bind(target: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void {
     const touched = () => {
       this.still = false;
-      this.acts += 1;
+    };
+    // Rolled, or panned by a finger (the browser then takes the touch over): what is under the pointer now was brought
+    // there by the person, so the next press is meant, as after a moving key.
+    const scrolled = () => {
+      touched();
+      this.last = null;
     };
     const onKeyDown = (e: KeyboardEvent) => {
       const now = this.now();
@@ -191,7 +212,7 @@ export class Presses {
     const onClick = (e: MouseEvent) => {
       const by: PressBy = e.detail > 0 ? 'pointer' : this.keyed ? 'key' : 'reader';
       this.keyed = false;
-      const here: PressAt = { at: this.now(), x: e.clientX, y: e.clientY };
+      const here: PressAt = { at: this.madeAt(e), x: e.clientX, y: e.clientY };
       const control = pressed(e.target);
       if (!control) {
         // Nothing to press there now (one dock is gone, the next not yet drawn): the same impatient finger all the same.
@@ -201,7 +222,7 @@ export class Presses {
       const root = closest(control, OURS);
       const last = by !== 'pointer' && this.last?.keys === false ? null : this.last;
       const press = { ...here, by, again: last?.control === control, put: this.put === control };
-      if ((root && this.tooNew(root, by, here.at)) || !takesPress(here.at, this.drawnAt, last, press)) {
+      if ((root && this.tooNew(root, control, by, here.at)) || !takesPress(here.at, this.drawnAt, last, press)) {
         e.stopPropagation();
         return this.refuse(e, here);
       }
@@ -219,11 +240,13 @@ export class Presses {
     const quiet = { capture: true, passive: true } as const;
     target.addEventListener('click', onClick, true);
     target.addEventListener('keydown', onKeyDown, true);
-    for (const type of ['pointerdown', 'wheel', 'touchmove'] as const) target.addEventListener(type, touched, quiet);
+    for (const type of ['pointerdown', 'touchmove'] as const) target.addEventListener(type, touched, quiet);
+    for (const type of ['wheel', 'pointercancel'] as const) target.addEventListener(type, scrolled, quiet);
     return () => {
       target.removeEventListener('click', onClick, true);
       target.removeEventListener('keydown', onKeyDown, true);
-      for (const type of ['pointerdown', 'wheel', 'touchmove'] as const) target.removeEventListener(type, touched, quiet);
+      for (const type of ['pointerdown', 'touchmove'] as const) target.removeEventListener(type, touched, quiet);
+      for (const type of ['wheel', 'pointercancel'] as const) target.removeEventListener(type, scrolled, quiet);
     };
   }
 }
