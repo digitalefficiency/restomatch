@@ -419,7 +419,8 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   for files, and let the switcher go through `/dashboard/go?r=…&to=…`, so that the browser drops the old page's requests
   itself. Measured on a development server; a real one answers faster and should lose fewer.
 - English only: the small labels over figures and some table headings are printed in spaced capitals ("DISHES ABOVE
-  TARGET"), in about 37 places (`ltr:uppercase`). Hebrew has no capitals, so the report did not see it.
+  TARGET"): 65 lines of code on `main`, 34 after the join (`uppercase`). Hebrew has no capitals, so the report did not
+  see it.
 - English only: on the bookkeeper's home the two buttons break into two lines at 1440 px ("Open pay run", "Ask the
   supplier"), because the column of the amount sets their width.
 - 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.

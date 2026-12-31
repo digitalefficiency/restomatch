@@ -52,6 +52,9 @@ ol b{font-weight:500;color:var(--soft)}
 ol a{display:grid;align-items:center;min-height:44px}
 small{display:block;font-size:inherit;color:var(--soft)}
 .wait{color:var(--soft)}
+.found{list-style:none;max-width:78ch;margin-top:16px}
+.found li{padding-block:12px;border-top:1px solid var(--rule)}
+.found b{display:block;font-weight:500}
 dialog{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--stage);color:var(--ink)}
 dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px clamp(16px,3vw,40px);background:var(--canvas);border-bottom:1px solid var(--rule)}
