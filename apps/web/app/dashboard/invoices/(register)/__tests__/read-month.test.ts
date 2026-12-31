@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makeOpen, makePlace, makeRow } from './make-row';
-import { readMonth, type MonthAsked, type MonthSource } from '../read-month';
+import { readMonth, readOver, type MonthAsked, type MonthRead, type MonthSource } from '../read-month';
 
 /**
  * INV-02 · a month of the list as it is read, by the page and again by the browser (`use-month.ts`): which month,
@@ -196,5 +196,71 @@ describe('the invoices to complete', () => {
     const got = await read({ lines });
     expect(got.unread).toEqual({ 'invoice-1': 'ocr_failed', 'invoice-2': 'held', 'invoice-3': 'no_lines' });
     expect(got.lines?.count).toBe(3);
+  });
+});
+
+describe('a month that is read again', () => {
+  const rows = (...ids: string[]) => ids.map((id) => makeRow({ id }));
+  /** What a read brought: the month with these invoices, and one invoice to complete. */
+  const got = (ids: string[] | null, over: Partial<MonthRead> = {}): MonthRead => ({
+    list: ids && { rows: rows(...ids), places: [], open: makeOpen({}), totalInclVatAgorot: 0 },
+    lines: { count: 1, rows: [] },
+    unread: { a: 'ocr_failed' },
+    intakeCount: 0,
+    monthOffset: -2,
+    monthLabel: 'אוקטובר 2026',
+    fellBack: false,
+    timeZone: 'Asia/Jerusalem',
+    nowMs: LATE_DECEMBER.getTime(),
+    ...over,
+  });
+
+  it('is on screen as it is now: an invoice more, one less, another order', () => {
+    const shown = got(['a', 'b', 'c']);
+    for (const ids of [['a', 'b', 'c', 'd'], ['b', 'c'], ['c', 'a', 'b'], ['c', 'x', 'y']]) {
+      const answer = got(ids, { lines: null, unread: {}, intakeCount: 7 });
+      const next = got(ids, { ...answer, lines: { count: 0, rows: [] } });
+      expect(readOver(shown, next), ids.join()).toEqual({ read: next, older: false });
+    }
+  });
+
+  it('stays as it was when it could not be read', () => {
+    const shown = got(['a', 'b']);
+    expect(readOver(shown, got(null, { lines: { count: 5, rows: [] }, monthLabel: 'נובמבר 2026' }))).toEqual({ read: shown, older: true });
+    // Nor was there anything before.
+    const nothing = got(null);
+    expect(readOver(nothing, got(null, { nowMs: 1 }))).toEqual({ read: nothing, older: true });
+  });
+
+  it('is on screen when it could not be read before', () => {
+    const answer = got(['a']);
+    expect(readOver(got(null), answer)).toEqual({ read: answer, older: false });
+    expect(readOver(got(null), got([]))).toMatchObject({ older: false });
+  });
+
+  it('keeps the invoices to complete that could not be read, with their reasons, and says that a part is older', () => {
+    const shown = got(['a', 'b'], { lines: { count: 2, rows: [] }, unread: { a: 'ocr_failed', b: 'held' } });
+    const answer = got(['a'], { lines: null, unread: {}, intakeCount: 3 });
+    expect(readOver(shown, answer)).toEqual({ read: { ...answer, lines: shown.lines, unread: shown.unread }, older: true });
+    // They were not there before either: nothing on screen is older.
+    expect(readOver({ ...shown, lines: null, unread: {} }, answer)).toEqual({ read: answer, older: false });
+  });
+
+  it.each<[string, string[], string[]]>([
+    ['all of them others', ['a', 'b'], ['x', 'y']],
+    ['none any more', ['a', 'b'], []],
+    ['the first ones', [], ['x']],
+  ])('none of its invoices came back (%s): it is another month or another branch, and the page is to be loaded anew', (_case, before, after) => {
+    expect(readOver(got(before), got(after))).toBeNull();
+  });
+
+  it('an empty month that is still empty is the same one', () => {
+    const answer = got([], { monthLabel: 'נובמבר 2026' });
+    expect(readOver(got([]), answer)).toEqual({ read: answer, older: false });
+  });
+
+  it('the same month keeps its name when the clock of this device was put right meanwhile', () => {
+    const answer = got(['b', 'c'], { monthLabel: 'נובמבר 2026' });
+    expect(readOver(got(['a', 'b']), answer)?.read).toEqual({ ...answer, monthLabel: 'אוקטובר 2026' });
   });
 });

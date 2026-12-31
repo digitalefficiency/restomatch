@@ -48,6 +48,10 @@ interface Case {
   queue?: readonly QueueRow[] | 'loading' | 'failed' | 'paused';
   detail?: InvoiceDetail | 'loading' | 'failed' | 'paused';
   read?: boolean;
+  /** The list is being read again, could not be read again, or "נסו שוב" of the list waits for its answer. */
+  reading?: boolean;
+  older?: boolean;
+  busy?: boolean;
   focus?: () => void;
   onRefresh?: () => void;
   onClose?: () => void;
@@ -55,18 +59,20 @@ interface Case {
 
 const pageOf = (row: RegisterRow) => `/dashboard/invoices/${row.id}?from=register&month=-2`;
 
-function part(form: Form, { row = makeRow(), ctx, queue = [makeGap()], detail = THE_GAP, read = true, ...on }: Case) {
+function part(form: Form, of: Case) {
+  const { row = makeRow(), ctx, queue = [makeGap()], detail = THE_GAP, read = true, reading = false, older = false, busy = false, ...on } = of;
   server.answers = { queue, detail };
   const props: SummaryProps = {
     row,
     ctx: context(ctx),
     invoiceHref: pageOf(row),
     read,
+    reading,
     headingRef: { current: { focus: on.focus ?? nothing } as HTMLHeadingElement },
     onRefresh: on.onRefresh ?? nothing,
     onClose: on.onClose ?? nothing,
   };
-  return form === 'pane' ? createElement(SummaryPane, props) : createElement(SummarySheet, { summary: props, onClose: props.onClose });
+  return form === 'pane' ? createElement(SummaryPane, props) : createElement(SummarySheet, { summary: props, older, busy, onClose: props.onClose });
 }
 const draw = (of: Case, form: Form = 'pane') => parse(markupOf(part(form, of), of.ctx?.locale));
 
@@ -331,6 +337,14 @@ describe('when the rest could not be read', () => {
     expect(server.again).toEqual(['queue']);
   });
 
+  it('and while the list is read again by itself, it waits for the new row: no word of a failure', () => {
+    for (const form of FORMS) {
+      const summary = draw({ row: makeOpenRow(), queue: [makeGap({ id: 'gap-2' })], reading: true }, form);
+      expect(lines(summary), form).not.toContain(FAILED);
+      expect([busy(summary).length, heard(statusOf(summary))], form).toEqual([1, '']);
+    }
+  });
+
   it('with no network its reads only wait: it says so too, and the grey bars do not stay', () => {
     const summary = draw(unread({ row: makeOpenRow() }, 'paused'));
     expect([busy(summary), heard(statusOf(summary))]).toEqual([[], FAILED]);
@@ -488,8 +502,38 @@ describe('in a sheet', () => {
   });
 
   it('is closed and empty with no invoice', () => {
-    const closed = parse(markupOf(createElement(SummarySheet, { summary: null, onClose: nothing })));
+    const closed = parse(markupOf(createElement(SummarySheet, { summary: null, older: true, busy: false, onClose: nothing })));
     expect(one(tagged(closed, 'dialog')).children).toEqual([]);
+  });
+
+  describe('over a list that could not be read again, whose own line it covers', () => {
+    const OLDER = 'הרשימה לא התעדכנה.';
+    const row = makeOpenRow();
+
+    it('says so first, and once more for a screen reader: the live regions of the page behind it are still', () => {
+      const sheet = draw({ row, older: true }, 'sheet');
+      const [first, second] = lines(only(sheet, 'data-testid', 'invoice-summary'));
+      expect([first, second, heard(statusOf(sheet))]).toEqual([OLDER, 'נסו שוב', OLDER]);
+      expect(lines(draw({ row, older: true }, 'pane'))).not.toContain(OLDER);
+      expect(lines(draw({ row }, 'sheet'))).not.toContain(OLDER);
+    });
+
+    it('"נסו שוב" reads the list again, and gives the focus to the title: the button goes away', () => {
+      const onRefresh = vi.fn();
+      control(part('sheet', { row, older: true, onRefresh }), 'נסו שוב').onClick?.();
+      expect(onRefresh).toHaveBeenCalledOnce();
+    });
+
+    it('is pale while it is read, and says nothing: it is heard again when that fails too', () => {
+      const sheet = draw({ row, older: true, busy: true }, 'sheet');
+      expect(classesOf(only(sheet, 'data-testid', 'invoice-summary'))).toContain('opacity-60');
+      expect(heard(statusOf(sheet))).toBe('');
+      expect(classesOf(only(draw({ row, older: true }, 'sheet'), 'data-testid', 'invoice-summary'))).not.toContain('opacity-60');
+    });
+
+    it('says both when a part of the invoice could not be read either', () => {
+      expect(heard(statusOf(draw({ ...unread({ row }, 'failed'), older: true }, 'sheet')))).toBe(`${OLDER} ${FAILED}`);
+    });
   });
 });
 

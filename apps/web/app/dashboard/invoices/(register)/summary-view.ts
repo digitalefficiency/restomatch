@@ -76,6 +76,8 @@ export interface StoryInput {
   /** `approvals.myQueue({ scope: 'all', invoiceIds: [row.id] })`. */
   queue: Read<readonly QueueRow[]>;
   detail: Read<SummaryDetail>;
+  /** The list itself is being read again: what the row says may be about to change. */
+  reading?: boolean;
 }
 
 const EMPTY: Readonly<Story> = Object.freeze({ line: null, about: null, figures: [], notes: [], action: null, missing: null });
@@ -132,8 +134,8 @@ function gapStory(input: StoryInput, holding: Holding): Story {
       line: known,
       notes,
       action: actionOf(row, holding, row.pageQuestionOpen, ctx),
-      // A queue without the gap (decided a moment ago) leaves the kind and the figures unsaid too.
-      missing: typeof queue === 'string' ? queue : (unsaid ?? 'failed'),
+      // A queue without the gap (decided a moment ago) leaves the kind and the figures unsaid too, until the row is as new.
+      missing: typeof queue === 'string' ? queue : (unsaid ?? (input.reading ? 'loading' : 'failed')),
     };
   }
 

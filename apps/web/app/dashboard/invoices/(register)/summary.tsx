@@ -17,6 +17,7 @@ import { trpc } from '@/lib/trpc/client';
 import { dueOf } from './due';
 import { knownTotal } from './gaps';
 import type { RegisterRow, RowContext } from './model';
+import { NotRead } from './other-views';
 import { InvoiceState, Ltr, SupplierName } from './pieces';
 import { storyOf, type NoteLine, type Read, type StoryAction } from './summary-view';
 
@@ -32,6 +33,8 @@ export interface SummaryProps {
   invoiceHref: string;
   /** The row has stood open for a moment: its details may be read (a held arrow only passes it). */
   read: boolean;
+  /** The list is being read again: the row may change in a moment. */
+  reading: boolean;
   /** The pane's title: where Enter puts the focus. The sheet focuses its own. */
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   /** Reads the list again: the row itself is out of date. */
@@ -153,15 +156,15 @@ type Query<T> = { data: T | undefined; isError: boolean; fetchStatus: 'fetching'
 const isStuck = ({ isError, fetchStatus }: Query<unknown>) => isError || fetchStatus === 'paused';
 const readOf = <T,>(query: Query<T>): Read<T> => query.data ?? (isStuck(query) ? 'failed' : 'loading');
 
-type BodyProps = Pick<SummaryProps, 'row' | 'ctx' | 'read' | 'onRefresh'> & { focusTitle: () => void };
+type BodyProps = Pick<SummaryProps, 'row' | 'ctx' | 'read' | 'reading' | 'onRefresh'> & { focusTitle: () => void; saysOlder?: boolean };
 
 /** Everything under the title but the link to the invoice. `focusTitle`: "נסו שוב" goes away once pressed, and the focus not with it. */
-function SummaryBody({ row, ctx, read, onRefresh, focusTitle }: BodyProps) {
+function SummaryBody({ row, ctx, read, reading, onRefresh, focusTitle, saysOlder = false }: BodyProps) {
   const t = useT(invoices);
   const { locale, timeZone } = ctx;
   const detail = trpc.invoices.detail.useQuery({ invoiceId: row.id }, { enabled: read });
   const queue = trpc.approvals.myQueue.useQuery({ scope: 'all', invoiceIds: [row.id] }, { enabled: read && row.holding != null });
-  const story = storyOf({ row, ctx, queue: readOf(queue), detail: readOf(detail) });
+  const story = storyOf({ row, ctx, queue: readOf(queue), detail: readOf(detail), reading });
   const total = knownTotal(row);
   const due = dueOf(row, ctx);
   const retry = () => {
@@ -176,7 +179,7 @@ function SummaryBody({ row, ctx, read, onRefresh, focusTitle }: BodyProps) {
     <>
       {/* Its own live region: under an open sheet the shell's are inert. */}
       <p role="status" className="sr-only">
-        {story.missing === 'failed' ? t('cockpit.loadError') : null}
+        {[saysOlder && t('list.older'), story.missing === 'failed' && t('cockpit.loadError')].filter(Boolean).join(' ')}
       </p>
       {/* As high with a quiet word as with a pill: from one invoice to the next only the words change. */}
       <div className="mt-2.5 flex min-h-[1.375rem] flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -255,7 +258,7 @@ function notTwice(e: React.MouseEvent) {
 }
 
 /** At a desk: the summary beside the table, from the shell's header to the foot of the window. */
-export function SummaryPane({ row, ctx, invoiceHref, read, headingRef, onRefresh, onClose }: SummaryProps) {
+export function SummaryPane({ row, ctx, invoiceHref, read, reading, headingRef, onRefresh, onClose }: SummaryProps) {
   const t = useT(invoices);
   const pressed = useRef(false);
   return (
@@ -284,7 +287,14 @@ export function SummaryPane({ row, ctx, invoiceHref, read, headingRef, onRefresh
             </h2>
             <IconButton label={t('list.summary.aria.close')} icon={<Icon as={X} size="bar" />} className="-me-2" onClick={onClose} />
           </div>
-          <SummaryBody row={row} ctx={ctx} read={read} onRefresh={onRefresh} focusTitle={() => headingRef.current?.focus()} />
+          <SummaryBody
+            row={row}
+            ctx={ctx}
+            read={read}
+            reading={reading}
+            onRefresh={onRefresh}
+            focusTitle={() => headingRef.current?.focus()}
+          />
         </div>
         {/* Under a banner of the shell the box starts lower and its foot is below the window's: the link stays in sight. */}
         <p className="sticky bottom-[calc(var(--consent-h,0px)/var(--text-zoom,1))] bg-surface px-5 pb-5 pt-5">
@@ -295,8 +305,18 @@ export function SummaryPane({ row, ctx, invoiceHref, read, headingRef, onRefresh
   );
 }
 
-/** On a phone: the same summary in a sheet; `summary` null keeps it closed. */
-export function SummarySheet({ summary, onClose }: { summary: SummaryProps | null; onClose: () => void }) {
+export interface SummarySheetProps {
+  /** Null keeps the sheet closed. */
+  summary: SummaryProps | null;
+  /** The list could not be read again. Its own line says so above the rows, behind the sheet, and the shell's live region is still. */
+  older: boolean;
+  /** "נסו שוב" waits for its answer. */
+  busy: boolean;
+  onClose: () => void;
+}
+
+/** On a phone: the same summary in a sheet. */
+export function SummarySheet({ summary, older, busy, onClose }: SummarySheetProps) {
   const t = useT(invoices);
   const title = useRef<HTMLSpanElement>(null);
   const id = summary?.row.id ?? null;
@@ -358,8 +378,23 @@ export function SummarySheet({ summary, onClose }: { summary: SummaryProps | nul
         }
       >
         {summary ? (
-          <div key={id} data-testid="invoice-summary" className="break-words pb-[env(safe-area-inset-bottom)]">
-            <SummaryBody {...summary} focusTitle={focusTitle} />
+          <div
+            key={id}
+            data-testid="invoice-summary"
+            className={cn('break-words pb-[env(safe-area-inset-bottom)]', busy && 'opacity-60')}
+          >
+            {older ? (
+              <NotRead
+                older
+                className="mt-2.5"
+                onRetry={() => {
+                  focusTitle();
+                  summary.onRefresh();
+                }}
+              />
+            ) : null}
+            {/* Not while it is read again: said once more if that fails too. */}
+            <SummaryBody {...summary} focusTitle={focusTitle} saysOlder={older && !busy} />
             <p className="pt-5">
               <OpenInvoice href={summary.invoiceHref} read={summary.read} />
             </p>

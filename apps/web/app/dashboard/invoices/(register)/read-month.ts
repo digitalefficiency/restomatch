@@ -89,6 +89,31 @@ export async function readMonth(source: MonthSource, asked: MonthAsked, onFailur
   };
 }
 
+/**
+ * The month on screen after the browser has read it again. A part that could not be read stays as it was (`older`).
+ *
+ * Null when none of its invoices came back: then it is not this month of this branch. Another tab may have switched the
+ * branch, or the calendar has moved on, and `?month=-2` counts from another month. The answer names neither, and the shell
+ * above the list would still name the old branch: the page is to be loaded anew.
+ */
+export function readOver(shown: MonthRead, answer: MonthRead): { read: MonthRead; older: boolean } | null {
+  if (!answer.list) return { read: shown, older: true };
+  const before = new Set(shown.list?.rows.map((r) => r.id));
+  const back = answer.list.rows.some((r) => before.has(r.id));
+  if (shown.list && !back && before.size + answer.list.rows.length > 0) return null;
+  const linesOlder = answer.lines == null && shown.lines != null;
+  return {
+    read: {
+      ...answer,
+      // The same month keeps its name, whatever this device's clock says by now.
+      monthLabel: back ? shown.monthLabel : answer.monthLabel,
+      lines: answer.lines ?? shown.lines,
+      unread: linesOlder ? shown.unread : answer.unread,
+    },
+    older: linesOlder,
+  };
+}
+
 /** "להשלמת שורות" in the words of the screen: why each invoice waits, and what its row offers. */
 function linesView({ count, rows }: NeedsLines, { viewer, locale, timeZone }: Pick<MonthAsked, 'viewer' | 'locale'> & { timeZone: string }): LinesView {
   const t = createTranslator(locale, invoices);
