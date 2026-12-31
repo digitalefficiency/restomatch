@@ -348,6 +348,10 @@ gh api repos/digitalefficiency/restomatch/actions/jobs/<job id>/logs > /tmp/run.
 python3 ../unslop-handoff/docs/ux/unslop/e2e_compare.py /tmp/run.log
 ```
 
+One kind of new name is chance: "magic link for … did not appear" with `magic-link rate limit` in the server's lines
+near it. The tests signed in as the same person too often in a short time. #409 had one, `W3-05.spec.ts:86`. #407 had
+no new name at all.
+
 A new name on that list is ours until the log shows otherwise: correct it, or say in the pull request why it is not. The
 unit of proof for the owner is "nothing new fails", with both numbers.
 
