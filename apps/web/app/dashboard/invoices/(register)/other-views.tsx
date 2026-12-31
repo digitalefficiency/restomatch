@@ -157,15 +157,17 @@ export function ExtraView({ view, lines, more, onView, onRetry }: ExtraViewProps
 /** A reason is a whole sentence: it wraps inside its chip rather than push the page sideways. */
 const REASON_CHIP = 'py-0.5 text-start [overflow-wrap:anywhere]';
 
+/** On a phone the reasons stand under the name; at a desk in a column of their own, in line from row to row (the last one has a set width). */
+const LINES_ROW = cn(
+  'grid min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 py-2.5 transition-colors duration-micro hover:bg-surface-sunken',
+  'lg:grid-cols-[auto_minmax(0,2fr)_minmax(0,3fr)_7.5rem] lg:items-center lg:px-2 lg:py-2',
+);
+
 /** One invoice to complete: who and which, why it waits, and what a press does. The whole row is the link. */
 function LinesRow({ row }: { row: LinesView['rows'][number] }) {
   return (
     <li className="border-b border-line-rule">
-      <Link
-        href={unreadHref(row.id)}
-        data-testid="register-lines-row"
-        className="grid min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 py-2.5 transition-colors duration-micro hover:bg-surface-sunken lg:grid-cols-[auto_minmax(0,2fr)_minmax(0,3fr)_7.5rem] lg:items-center lg:px-2 lg:py-2"
-      >
+      <Link href={unreadHref(row.id)} data-testid="register-lines-row" className={LINES_ROW}>
         <Icon as={row.held ? ClipboardList : FileWarning} className={cn('max-lg:mt-0.5', row.held ? 'text-fg-tertiary' : 'text-warn')} />
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {/* The line is the screen's and only the letters are the name's: a Hebrew name stays at the start in English. */}
