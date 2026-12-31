@@ -51,7 +51,7 @@ const GO: ReadonlyArray<[letter: string, href: string, he: string, en: string]> 
   ['A', '/dashboard/approvals', 'אישורים', 'Approvals'],
   ['I', '/dashboard/inbox', 'חשבוניות נכנסות', 'Incoming invoices'],
   ['P', '/dashboard/approvals/pay-run', 'תשלומים', 'Payments'],
-  ['C', '/dashboard/leaks/claims', 'בקשות זיכוי', 'Credit claims'],
+  ['C', '/dashboard/leaks/claims', 'בקשות זיכוי', 'Credit requests'],
   ['L', '/dashboard/leaks', 'דליפה', 'Leak'],
   ['O', '/dashboard/orders', 'הזמנות', 'Orders'],
   ['R', '/dashboard/receiving', 'קבלת סחורה', 'Receiving'],

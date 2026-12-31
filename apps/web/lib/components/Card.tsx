@@ -10,11 +10,6 @@ interface CardProps extends React.HTMLAttributes<HTMLElement> {
   elevated?: boolean;
   /** Inner padding shorthand. */
   padding?: 'none' | 'sm' | 'md' | 'lg';
-  /**
-   * Kept for its callers. It drew the fading green line at the top of the card, which is gone
-   * (UNSLOP-07): the prop only keeps the content inside the rounded corners. New code leaves it out.
-   */
-  flow?: boolean;
   /** Border tone. `danger` outlines a T1/T2 card (set here — a border colour in
    *  `className` would fight `border-line`, since `cn` doesn't merge classes). */
   tone?: 'default' | 'danger' | 'warn' | 'info';
@@ -37,7 +32,6 @@ export function Card({
   className,
   elevated = false,
   padding = 'md',
-  flow = false,
   tone = 'default',
   as: Tag = 'div',
   ...rest
@@ -48,7 +42,6 @@ export function Card({
         // SPEC §4 / D6: a card is white, 12 px corners, a 1 px --rule border, resting on --sh1.
         'relative rounded-card border bg-surface',
         tone === 'danger' ? 'border-danger/40' : tone === 'warn' ? 'border-warn/40' : tone === 'info' ? 'border-info/30' : 'border-line-rule',
-        flow && 'overflow-hidden',
         'shadow-e1',
         paddings[padding],
         className,

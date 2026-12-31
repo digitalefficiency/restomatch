@@ -23,7 +23,7 @@ export const en: Shape<typeof he> = {
     leaksBreakdown: 'Leak breakdown',
     leaksProof: 'Leak proof',
     leaksReport: 'Printable leak report',
-    claims: 'Credit claims',
+    claims: 'Credit requests',
     recovery: 'Credit tracker',
     suppliers: 'Suppliers',
     ledger: 'Supplier ledger',

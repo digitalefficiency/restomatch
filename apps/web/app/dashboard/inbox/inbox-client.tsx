@@ -244,11 +244,15 @@ export function InboxClient(props: Props) {
 
       {/* Messages */}
       {messages.length === 0 ? (
-        <EmptyState
-          icon={<Mail className="h-6 w-6" />}
-          title={t('inbox.emptyTitle')}
-          description={t('inbox.emptyDescription', { settings: t('inbox.settingsLink') })}
-        />
+        props.filter === 'all' ? (
+          <EmptyState
+            icon={<Mail className="h-6 w-6" />}
+            title={t('inbox.emptyTitle')}
+            description={t('inbox.emptyDescription', { settings: t('inbox.settingsLink') })}
+          />
+        ) : (
+          <EmptyState icon={<Mail className="h-6 w-6" />} title={t(`inbox.emptyView.${props.filter}`)} />
+        )
       ) : (
         <ul className="space-y-3" data-testid="ingest-messages">
           {messages.map((m) => (
@@ -691,7 +695,7 @@ export function InboxClient(props: Props) {
         }}
       />
 
-      {/* Bulk "פענחו N": sending to OCR is not a payment approval — no ₪ cap applies. */}
+      {/* Bulk "שלחו N לקריאה": sending to OCR is not a payment approval — no ₪ cap applies. */}
       {pickedIds.length > 0 ? (
         <div className="sticky bottom-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px)+env(safe-area-inset-bottom)+0.75rem)] z-10 flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-card" role="region" aria-label={t('inbox.selected', { count: formatNumber(pickedIds.length, locale) })} data-testid="ingest-batch-bar">
           <span className="text-sm text-ink">{t('inbox.selected', { count: formatNumber(pickedIds.length, locale) })}</span>

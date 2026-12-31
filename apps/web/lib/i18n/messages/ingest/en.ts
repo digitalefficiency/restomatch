@@ -21,6 +21,7 @@ export const en: Shape<typeof he> = {
     title: 'Incoming invoices',
     subtitle: 'Invoices your suppliers send by WhatsApp or e-mail land here and go to automatic reading.',
     filters: { all: 'All', needs_review: 'Needs review', errors: 'Errors' },
+    emptyView: { needs_review: 'No documents need review', errors: 'No errors' },
     emptyTitle: 'No invoices received yet',
     emptyDescription: 'Set up an e-mail address or a WhatsApp number in "{settings}", and send a test invoice to it.',
     from: 'From {sender}',

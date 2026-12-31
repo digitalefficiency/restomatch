@@ -213,8 +213,7 @@ test.describe('4 · tiers keep their meaning', () => {
     expect(colours.caught).toBe(T3);
     expect(colours.credited).toBe(T3);
     expect(colours.returned).toBe(T3);
-    expect(colours.claimed).toBe(T3);
-    for (const s of ['leak', 'atRisk', 'outstanding', 'spend']) expect(colours[s], s).toBe(rgb(text.ink));
+    for (const s of ['leak', 'atRisk', 'claimed', 'outstanding', 'spend']) expect(colours[s], s).toBe(rgb(text.ink));
     for (const s of ['pending', 'zero']) expect(colours[s], s).toBe(rgb(text.muted));
     for (const [s, c] of Object.entries(colours)) {
       for (const red of [status.danger.text, status.danger.bgBold, status.danger.bgBoldHover, indicator.danger]) expect(c, `${s} is never red`).not.toBe(rgb(red));

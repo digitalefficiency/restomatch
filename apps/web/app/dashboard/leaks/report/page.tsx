@@ -467,7 +467,7 @@ export default async function LeakReportPage({
                       <td className="py-2 pe-3 text-muted">{displayName(locale, r.supplierName, r.supplierNameEn)}</td>
                       <td className="py-2 pe-3 text-right tabular-nums text-muted">{ils(r.beforePrice)}</td>
                       <td className="py-2 pe-3 text-right tabular-nums text-ink">{ils(r.afterPrice)}</td>
-                      <td className="py-2 pe-3 text-right tabular-nums text-warn">
+                      <td className="py-2 pe-3 text-right tabular-nums text-ink">
                         <bdi>+{formatPercent(r.deltaPct, locale, 1)}</bdi>
                       </td>
                       <td className="py-2 text-right tabular-nums text-ink">{ils(r.excessIls)}</td>

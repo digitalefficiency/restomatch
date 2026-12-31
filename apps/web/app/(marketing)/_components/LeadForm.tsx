@@ -97,9 +97,7 @@ function LeadFormInner({ cta, action }: { cta: string; action: LeadFormAction })
         data-testid="lead-success"
         className="flex flex-col items-center gap-4 rounded-2xl border border-primary/25 bg-primary/8 px-6 py-8 text-center"
       >
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary ring-1 ring-primary/25">
-          <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
-        </span>
+        <CheckCircle2 className="h-6 w-6 text-primary" aria-hidden="true" />
         <h3
           ref={successRef}
           tabIndex={-1}

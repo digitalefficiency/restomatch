@@ -914,7 +914,7 @@ export function NewOrderWizard({
             </span>
           ) : null}
         </div>
-        <h1 ref={headingRef} tabIndex={-1} className="mb-1 text-xl font-semibold text-ink focus:outline-none">
+        <h1 ref={headingRef} tabIndex={-1} className="mb-1 text-title-lg text-ink focus:outline-none">
           {step !== 'SENT' ? (
             <span className="sr-only">{t('wizard.stepOf', { n: formatNumber(STEP_NO[step], locale) })}, </span>
           ) : null}

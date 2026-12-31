@@ -101,7 +101,7 @@ test('shared text without a worker reaches the order capture flow (server fallba
 test('notification settings: field events only for the receiver, honest about storage', async ({ page }) => {
   const res = await page.goto('/dashboard/settings/notifications');
   expect(res?.status()).toBe(200);
-  await expect(page.getByRole('heading', { level: 1, name: 'התראות' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'התראות' })).toBeVisible();
   await expect(page.getByTestId('push-unavailable')).toBeVisible();
   await expect(page.getByText('משלוחים היום (06:00)')).toBeVisible();
   await expect(page.getByText('חשבוניות שמחכות לאישור')).toHaveCount(0);

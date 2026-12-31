@@ -22,6 +22,8 @@ export const he = {
     title: 'חשבוניות נכנסות',
     subtitle: 'חשבוניות שספקים שלחו בוואטסאפ או במייל נכנסות לכאן ונקראות אוטומטית.',
     filters: { all: 'הכול', needs_review: 'ממתין לבדיקה', errors: 'שגיאות' },
+    /** One tab that is empty (UNSLOP-09, item 24): it says what is missing there, no more. */
+    emptyView: { needs_review: 'אין מסמכים שממתינים לבדיקה', errors: 'אין שגיאות' },
     emptyTitle: 'עדיין לא התקבלו חשבוניות',
     emptyDescription: 'הגדירו כתובת מייל או מספר וואטסאפ ב"{settings}", ושלחו אליהם חשבונית לניסיון.',
     from: 'מאת {sender}',

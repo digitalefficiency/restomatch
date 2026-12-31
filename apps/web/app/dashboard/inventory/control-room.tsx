@@ -59,12 +59,7 @@ export function ControlRoomCard() {
   return (
     <Card padding="md" className="space-y-5" data-testid="control-room">
       <div className="flex items-start gap-3">
-        <span
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
-          aria-hidden="true"
-        >
-          <Gauge className="h-5 w-5" />
-        </span>
+        <Gauge className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-ink">{t('controlRoom.title')}</h2>
           <p className="text-sm text-muted">{t('controlRoom.subtitle')}</p>
@@ -318,7 +313,7 @@ export function ControlRoomCard() {
                       </span>
                     ) : null}
                   </span>
-                  <span className="shrink-0 tabular-nums text-warn">
+                  <span className="shrink-0 tabular-nums text-ink">
                     <Money agorot={row.gapAgorot} context="line" />
                   </span>
                 </li>

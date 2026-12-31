@@ -223,7 +223,7 @@ export const en: Shape<typeof he> = {
     waived: 'Waived',
     partition: 'Awaiting a decision + approved to claim + waived = found, to the agora.',
     capNoteShort: 'Found is {amount} above the leak: each invoice’s leak is capped at the invoice total.',
-    driftNote: 'Found is {amount} below the leak: some credit claims are for less than the gap.',
+    driftNote: 'Found is {amount} below the leak: some credit requests are for less than the gap.',
     driftNoteAbove: 'Found is {amount} above the leak: a credit invoice (negative total) offsets no gap.',
     lines: '{count, plural, one {# line} other {# lines}}',
     byTypeTitle: 'By gap type',

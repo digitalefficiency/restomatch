@@ -88,7 +88,7 @@ export const en: Shape<typeof he> = {
   queue: 'My queue',
   favourites: 'Favourites',
   search: {
-    field: 'Search or command',
+    field: 'Search',
     tile: 'Search',
   },
   short: {

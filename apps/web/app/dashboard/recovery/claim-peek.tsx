@@ -70,9 +70,9 @@ export function ClaimPeek({
             ) : !history.data ? (
               <p className="text-muted">{t('peek.loading')}</p>
             ) : (
-              <ol className="space-y-2" data-testid="claim-history">
+              <ol className="space-y-3" data-testid="claim-history">
                 {history.data.map((e) => (
-                  <li key={e.id} className="border-s-2 border-line ps-3">
+                  <li key={e.id}>
                     <p className="text-ink">
                       <span className="font-semibold">{t(`status.${e.toStatus as RecoveryStatus}`)}</span>
                       {e.amountAgorot != null ? <span className="tabular-nums"> · {ils(e.amountAgorot)}</span> : null}

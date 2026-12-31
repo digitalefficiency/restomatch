@@ -256,7 +256,7 @@ test('the closed count reads as a table with "not counted" listed; axe in Englis
   const page = await signIn(browser, MANAGER, 'en', { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
   try {
     await page.goto('/dashboard/inventory');
-    await expect(page.getByTestId('history-stock-line').first()).toContainText('incl. bar and beverages');
+    await expect(page.getByTestId('history-stock-line').first()).toContainText('Incl. bar and beverages');
     await page.getByTestId('count-history').getByRole('link').first().click();
     await expect(page.getByTestId('stock-line')).toBeVisible();
     await expect(page.getByRole('table')).toBeVisible();

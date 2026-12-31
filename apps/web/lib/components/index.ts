@@ -12,8 +12,6 @@ export { Input, Textarea, Field, Select } from './Input';
 export { Spinner } from './Spinner';
 export { EmptyState } from './EmptyState';
 export type { EmptyStateKind, EmptyStateProps } from './EmptyState';
-export { FlowBar } from './FlowBar';
-export { FlowAccent } from './FlowAccent';
 export { StatCard } from './StatCard';
 export type { StatTone } from './StatCard';
 export { LeakHeatmap } from './LeakHeatmap';

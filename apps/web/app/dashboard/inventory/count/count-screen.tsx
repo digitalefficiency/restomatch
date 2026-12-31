@@ -457,7 +457,7 @@ function CountForm({ draft, viewer, onDone }: { draft: Draft; viewer: CountViewe
             })}
           </Button>
         </div>
-        <h1 className="mt-1 text-xl font-semibold text-ink">{t('title')}</h1>
+        <h1 className="mt-1 text-title-lg text-ink">{t('title')}</h1>
         <div className="relative mt-2">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden="true" />
           <Input
@@ -904,20 +904,16 @@ function DoneSummary({ done }: { done: Done }) {
   useEffect(() => headingRef.current?.focus(), []);
   return (
     <Card padding="lg" className="mx-auto max-w-lg text-center" data-testid="count-done">
-      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/12 text-primary">
-        <Check className="h-6 w-6" aria-hidden="true" />
-      </span>
-      <h1 ref={headingRef} tabIndex={-1} className="mt-3 text-xl font-semibold text-ink focus:outline-none" data-testid="count-done-title">
+      <Check className="mx-auto h-7 w-7 text-ok" strokeWidth={3} aria-hidden="true" />
+      <h1 ref={headingRef} tabIndex={-1} className="mt-3 text-title-lg text-ink focus:outline-none" data-testid="count-done-title">
         {t('count.doneTitle')}
       </h1>
-      <p className="mt-2 text-[28px] font-semibold text-ink" data-testid="count-done-value">
-        <Money agorot={done.foodValueAgorot} context="tile" />
+      <p className="mt-3 text-sm text-muted">{t('home.foodValue')}</p>
+      <p className="text-[28px] font-semibold text-ink" data-testid="count-done-value">
+        <Money agorot={done.foodValueAgorot} context="line" />
       </p>
       <p className="mt-1 text-sm text-muted" data-testid="count-done-stock">
-        {t('detail.stockLine', {
-          food: moneyText(done.foodValueAgorot / 100, 'line', locale),
-          total: moneyText(done.totalValueAgorot / 100, 'line', locale),
-        })}
+        {t('home.stockLine', { total: moneyText(done.totalValueAgorot / 100, 'line', locale) })}
       </p>
       <p className="mt-1 text-sm text-muted">
         {dayText(done.countDate, locale)} · {t('count.doneCounted', { counted: done.counted })}

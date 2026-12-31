@@ -782,13 +782,7 @@
 
 /* UNSLOP-07 (item 17 of the report): the fading green line, the red line and the glows of the earlier
    design are gone. `flow-stream`, `flow-accent`, `leak-gradient` and `glow-*-blob` draw nothing where a
-   file still names them; its owner removes the element. The one exception is a real progress bar: the
-   demo's receiving flow fills its two bars with `flow-stream`, so they keep a plain fill until the
-   demo's new version (UNSLOP-02) replaces them. Delete this rule with the last of the two. */
-[role='progressbar'] > .flow-stream,
-.h-1\.5.flow-stream {
-  background-color: rgb(var(--c-primary));
-}
+   file still names them; its owner removes the element. */
 
 /* ───────────── S6 landing (append-only) ───────────── */
 
