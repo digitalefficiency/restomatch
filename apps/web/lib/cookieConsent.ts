@@ -4,8 +4,10 @@
  *
  * The window asks before anything non-essential runs, so it shows only while
  * `COOKIE_INVENTORY` has a `nonEssential` cookie. Today it has none. Whoever adds
- * measurement adds its cookie there, and the window is back by itself. Preference
- * cookies do not bring it back (docs/ux/wave2/H-02.md §5, points 5 and 6).
+ * measurement adds its cookie there, and the window is back by itself for everyone
+ * who has not chosen yet; whether an earlier choice still counts is a question to
+ * counsel (docs/legal/SITE-PAGES-REVIEW.he.md). Preference cookies do not bring it
+ * back (docs/ux/wave2/H-02.md §5, points 5 and 6).
  *
  * A single first-party cookie records the visitor's choice:
  *   'all'       — accepted analytics + necessary
@@ -28,7 +30,7 @@ export interface CookieEntry {
   id: string;
   /** The name in production (Auth.js adds its prefixes on https). */
   name: string;
-  /** `legal.cookies.s2.lifetime.<lifetime>`. */
+  /** The policy's words, `legal.cookies.s2.lifetime.<lifetime>`. The session cookie's are off: see counsel's list. */
   lifetime: string;
   category: CookieCategory;
 }

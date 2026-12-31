@@ -26,8 +26,9 @@ export async function generateMetadata(): Promise<Metadata> {
  * (lib/cookieConsent.ts), the same list that decides whether the consent window
  * shows; production names carry the `__Secure-` / `__Host-` prefixes shown. Below
  * them, on-device storage: lib/pwa/offlineQueue.ts, lib/pwa/lineOutbox.ts,
- * receiving wizard drafts, lead attribution. Items this second table still lacks
- * are listed for counsel in docs/legal/SITE-PAGES-REVIEW.he.md, question 4.
+ * receiving wizard drafts, lead attribution. Two things in these tables are known to
+ * be off and wait for counsel in docs/legal/SITE-PAGES-REVIEW.he.md: how long the
+ * session cookie stays, and the items that the second table lacks.
  * Copy: `marketing.legal.cookies.*`.
  */
 const STORAGE = [

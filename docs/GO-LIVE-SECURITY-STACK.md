@@ -112,7 +112,7 @@ epics. To ship:
 2. **Password**: set-password → log out → log in with password.
 3. **2FA**: enrol TOTP in Settings → log out → login now demands the code; one recovery code works once.
 4. **Invoice upload** → worker OCRs → 3-way match; **order email** reaches supplier "רום".
-5. `/privacy`, `/terms`, `/cookies` render (RTL); cookie-consent banner appears.
+5. `/privacy`, `/terms`, `/cookies` render (RTL); no cookie-consent banner appears (nothing needs consent, UNSLOP-10).
 
 ## Phase 8 — Promote CSP (after a soak)  👤
 Collect `Content-Security-Policy-Report-Only` violations for a representative window,

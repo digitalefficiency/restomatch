@@ -73,8 +73,9 @@ export async function LegalShell({
 /**
  * A substantive legal clause: a sentence counsel has to check. It reads like any
  * paragraph; what the component marks is a duty. Every clause stands word for word
- * in `docs/legal/SITE-PAGES-REVIEW.he.md` (`lib/legal/__tests__/counsel-list.test.ts`),
- * so none can ship without counsel hearing about it.
+ * in `docs/legal/SITE-PAGES-REVIEW.he.md`, and `lib/legal/__tests__/counsel-list.test.ts`
+ * fails when the two differ. Text outside a clause (tables, pointers to another page)
+ * is not in that list and never had a tag, so a new sentence belongs in a clause.
  */
 export function LegalClause({ children }: { children: React.ReactNode }) {
   return <p>{children}</p>;
