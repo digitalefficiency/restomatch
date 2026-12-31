@@ -125,7 +125,7 @@ export function ShowcaseHeader({
   return (
     <>
       <header className="glass sticky top-0 z-40 border-b border-line">
-        <div className="mx-auto flex h-[60px] max-w-7xl items-center gap-1 px-3 sm:gap-3 sm:px-6">
+        <div className="mx-auto flex h-[60px] max-w-7xl items-center gap-1 px-4 sm:gap-3 sm:px-6">
           <Link
             href="/showcase"
             className={cn('flex shrink-0 items-center gap-2 rounded-lg', focus)}

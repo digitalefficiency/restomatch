@@ -316,7 +316,7 @@ export const en: Shape<typeof he> = {
     },
     role: {
       auto: 'Automatic',
-      clerk: 'Receiver',
+      clerk: 'Receiving',
       manager: 'Manager',
       owner: 'Owner',
       bookkeeper: 'Bookkeeper',

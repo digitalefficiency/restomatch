@@ -48,7 +48,7 @@ export default function InvoiceAuditPage() {
   );
 
   return (
-    <main ref={containerRef} className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+    <main ref={containerRef} className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
       <h1 className="text-title-lg text-fg">{t('invoices.title')}</h1>
       <p className="mt-1 max-w-3xl text-body text-fg-secondary">{t('invoices.lead')}</p>
 

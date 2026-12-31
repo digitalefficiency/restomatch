@@ -76,6 +76,17 @@ const filledButtons = (page: Page) =>
       .map((el) => el.textContent?.trim());
   });
 
+/** Left and right edge of the content (inside the padding) of the bar, the page and the foot. */
+const edges = (page: Page) =>
+  page.evaluate(() =>
+    ['header > div', 'main', 'footer > div'].map((sel) => {
+      const el = document.querySelector<HTMLElement>(sel)!;
+      const box = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return [box.left + parseFloat(cs.paddingLeft), box.right - parseFloat(cs.paddingRight)];
+    }),
+  );
+
 for (const locale of ['he', 'en'] as const) {
   const m = M[locale];
 
@@ -164,6 +175,12 @@ for (const locale of ['he', 'en'] as const) {
           );
           expect(over, `${path}: sideways scroll`).toBeLessThanOrEqual(0);
           expect(await axeSerious(page), path).toEqual([]);
+          // The bar, the page and the foot share both edges (the receiving wizard is a narrow form).
+          if (path !== '/showcase/receiver') {
+            const [bar, main, foot] = await edges(page);
+            expect(main, `${path}: page edges against the bar`).toEqual(bar);
+            expect(foot, `${path}: foot edges against the bar`).toEqual(bar);
+          }
           // The screen's name in the menu is not cut.
           const cut = await page
             .getByTestId('demo-picker')

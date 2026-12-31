@@ -72,7 +72,7 @@ export default function SupplierDetailPage({ params }: PageProps) {
   const name = mockText(metadata.name, locale);
 
   return (
-    <main ref={containerRef} className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+    <main ref={containerRef} className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
       <section className="detail-block">
         <Link
           href="/showcase/dashboard/invoices"

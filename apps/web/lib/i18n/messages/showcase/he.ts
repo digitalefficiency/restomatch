@@ -324,7 +324,7 @@ export const he = {
     },
     role: {
       auto: 'אוטומטי',
-      clerk: 'מקבל סחורה',
+      clerk: 'קבלת סחורה',
       manager: 'מנהל',
       owner: 'בעלים',
       bookkeeper: 'הנהלת חשבונות',
