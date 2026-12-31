@@ -662,14 +662,15 @@ test('C · receiver: HaSharon Produce → photo → OCR → review → Delivery 
     await checkScreen(page, errors, L, 'C1-login');
   });
 
-  await test.step('receiving inbox lists HaSharon Produce today', async () => {
-    await clickNav(page, M[L].nav.links.receiving, '/dashboard/receiving');
+  await test.step('"היום" lists HaSharon Produce', async () => {
+    // What still has to be received is on "היום"; "קבלות" holds what already was (UNSLOP-08).
+    await clickNav(page, M[L].nav.bar.today, '/dashboard');
     // The board shows the next truck enlarged (its own card) and the rest as rows.
     const card = page
       .locator('[data-testid="receiving-po-card"], [data-testid="board-next"]')
       .filter({ hasText: L === 'en' ? HASHARON_EN : 'ירקות השרון' });
     if (israelToday() === DEMO_TODAY) {
-      await expect(card, `HaSharon card in the receiving inbox on ${DEMO_TODAY}`).toHaveCount(1);
+      await expect(card, `HaSharon card on "היום" on ${DEMO_TODAY}`).toHaveCount(1);
       await expect(card.locator('xpath=self::a | .//a').first()).toHaveAttribute('href', new RegExp(original));
     } else {
       info.annotations.push({ type: 'note', description: `inbox check skipped: today is ${israelToday()}, seed is for ${DEMO_TODAY}` });

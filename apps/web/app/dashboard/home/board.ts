@@ -74,18 +74,21 @@ function localHm(d: Date): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
 }
 
+/** A PO with a day but no hour is stored at the day's local 00:00 (deriveExpectedDelivery / the wizard's date). */
+export function hasHour(r: Pick<BoardExpectation, 'expectedAt'>): boolean {
+  return localHm(new Date(r.expectedAt)) !== '00:00';
+}
+
 /**
- * Past its delivery window (+ grace)? A PO with a day but no hour is stored at the
- * day's local 00:00 (deriveExpectedDelivery / the wizard's date): its window is the
+ * Past its delivery window (+ grace)? Without an hour (hasHour) its window is the
  * whole day, so it is never late from the board's own clock — only once the day is
  * over (the server's `late`, a past-day PO still not received). Pilot fix: a PO
  * dated today used to show "באיחור" from 00:30.
  */
 export function isOverdue(r: Pick<BoardExpectation, 'expectedAt' | 'hasDeliveryDate'>, now: Date): boolean {
   if (!r.hasDeliveryDate) return false;
-  const expected = new Date(r.expectedAt);
-  if (localHm(expected) === '00:00') return false;
-  return expected.getTime() + LATE_GRACE_MS < now.getTime();
+  if (!hasHour(r)) return false;
+  return Date.parse(r.expectedAt) + LATE_GRACE_MS < now.getTime();
 }
 
 export function buildBoard(rows: readonly BoardExpectation[], now: Date = new Date()): Board {

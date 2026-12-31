@@ -71,6 +71,17 @@ describe('"היום": what still has to be received', () => {
     expect(html).not.toContain('₪');
   });
 
+  it('a late delivery says when it was due: the date, and an hour only when the order has one', () => {
+    const late = (expectedAt: string, locale: Locale = 'he') => board([po('l', { late: true, expectedAt })], 'open', locale);
+    expect(late('2026-12-30T07:15:00.000Z')).toContain('היה צפוי 30.12.2026 · 09:15');
+    // A day without an hour is stored at 00:00 in Israel: a whole day, never "00:00".
+    for (const locale of ['he', 'en'] as const) {
+      const html = late('2026-12-29T22:00:00.000Z', locale);
+      expect(html).toContain(locale === 'he' ? '30.12.2026' : '30/12/2026');
+      expect(html).not.toContain('00:00');
+    }
+  });
+
   it('everything received: the summary says so, and no row is left', () => {
     const html = board(DAY.filter((r) => DONE.includes(r.poId)), 'open');
     expect(groups(html)).toEqual(['summary', 'no-po']);

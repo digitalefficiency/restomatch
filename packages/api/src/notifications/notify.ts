@@ -429,7 +429,8 @@ export async function notifyInvoiceOcrFailed(
         audience: { userIds: [uploaderId] },
         vars: { audience: 'uploader', reason: input.reason, fileName },
         // A receiver (or chef) has no invoice screen: back to receiving. Finance roles open the invoice.
-        deepLink: (role) => (role === 'receiver' || role === 'chef' ? '/dashboard/receiving' : invoiceLink),
+        // A receiver's deliveries wait on "היום", their home (UNSLOP-08).
+        deepLink: (role) => (role === 'receiver' ? '/dashboard' : role === 'chef' ? '/dashboard/receiving' : invoiceLink),
       }),
     );
   }

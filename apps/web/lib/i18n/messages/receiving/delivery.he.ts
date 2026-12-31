@@ -33,7 +33,7 @@ export const he = {
       invoice: 'חשבונית {number}',
       lines: '{count, plural, one {שורה אחת} other {# שורות}}',
       differ: '{count, plural, one {# שונה מההזמנה} other {# שונות מההזמנה}}',
-      unordered: '{count} לא הוזמנו',
+      unordered: '{count, plural, one {# לא הוזמנה} other {# לא הוזמנו}}',
       pending: '{count} לבדיקה',
       lowConfidence: 'קריאה לא ודאית — השוו לנייר',
       priceToManager: 'מחיר שונה — ייבדק באישורים',

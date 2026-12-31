@@ -82,7 +82,7 @@ export const he = {
     waitingNone: 'אין כרגע פערים שמחכים להחלטה שלכם.',
     waiting: '{count, plural, one {פער אחד מחכה} other {# פערים מחכים}} להחלטה שלכם · {amount} · הוותיק ביותר {days, plural, one {יום אחד} two {יומיים} other {# ימים}}',
     waitingNoAge: '{count, plural, one {פער אחד מחכה} other {# פערים מחכים}} להחלטה שלכם · {amount}',
-    waitingBlocking: '{count, plural, one {אחד מהם עוצר תשלום.} other {# מהם עוצרים תשלום.}}',
+    waitingBlocking: '{total, plural, one {הוא עוצר תשלום.} other {{count, plural, one {אחד מהם עוצר תשלום.} other {# מהם עוצרים תשלום.}}}}',
     waitingOtherBasis: 'בנוסף, בבסיס אחר: {incl} כולל מע״מ · {vat} מע״מ (לא מחוברים לסכום).',
     stuckNone: 'שום דבר לא תקוע בקליטה כרגע.',
     stuckReview: '{count, plural, one {מסמך אחד מחכה} other {# מסמכים מחכים}} לבדיקה בקליטה · הוותיק {hours, plural, one {שעה אחת} two {שעתיים} other {# שעות}}',

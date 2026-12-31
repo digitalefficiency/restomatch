@@ -81,7 +81,7 @@ export const en: Shape<typeof he> = {
     waitingNone: 'Nothing is waiting for your decision right now.',
     waiting: '{count, plural, one {# discrepancy waits} other {# discrepancies wait}} for your decision · {amount} · oldest {days, plural, one {# day} other {# days}}',
     waitingNoAge: '{count, plural, one {# discrepancy waits} other {# discrepancies wait}} for your decision · {amount}',
-    waitingBlocking: '{count, plural, one {# of them blocks payment.} other {# of them block payment.}}',
+    waitingBlocking: '{total, plural, one {It blocks payment.} other {{count, plural, one {# of them blocks payment.} other {# of them block payment.}}}}',
     waitingOtherBasis: 'Also, on another basis: {incl} incl. VAT · {vat} VAT (not added to the total).',
     stuckNone: 'Nothing is stuck in intake right now.',
     stuckReview: '{count, plural, one {# document waits} other {# documents wait}} for review in intake · oldest {hours, plural, one {# hour} other {# hours}}',

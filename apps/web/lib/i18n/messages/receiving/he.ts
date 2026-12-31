@@ -12,8 +12,8 @@ export const he = {
     items: '{count} פריטים',
     noDeliveryDate: 'ללא תאריך אספקה',
     continueReceipt: 'המשך קבלה קיימת',
-    openReceipt: 'פתח קבלה חדשה',
-    receiveGoods: 'קלוט סחורה',
+    openReceipt: 'פתחו קבלה חדשה',
+    receiveGoods: 'קלטו סחורה',
     badge: {
       pending: 'קבלה בתהליך',
       partial: 'התקבל חלקית',

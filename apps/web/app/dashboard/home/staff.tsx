@@ -170,7 +170,7 @@ async function DishesOverTarget({ caller, t, locale }: { caller: HomeCaller<'che
                   </span>
                 </span>
                 <span className="shrink-0 text-end">
-                  <span className="block text-sm font-bold tabular-nums text-danger">
+                  <span className="block text-sm font-bold tabular-nums text-ink">
                     {t('chef.dishCost', { before: pct(a.beforeFoodCostBp), after: pct(a.afterFoodCostBp) })}
                   </span>
                 </span>

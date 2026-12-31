@@ -6,7 +6,7 @@ import { formatDate, formatNumber } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import type { Translator } from '@/lib/i18n/translate';
 import type { he as overviewHe } from '@/lib/i18n/messages/overview/he';
-import { buildBoard, isClosed, truckHref, type BoardExpectation, type BoardItem } from './board';
+import { buildBoard, hasHour, isClosed, truckHref, type BoardExpectation, type BoardItem } from './board';
 
 type T = Translator<typeof overviewHe>;
 
@@ -86,7 +86,10 @@ function supplierOf(item: BoardItem, locale: Locale) {
 
 function timeOf(item: BoardItem, t: T, locale: Locale) {
   if (!item.hasDeliveryDate) return t('board.noDate');
-  if (item.late) return t('board.state.lateSince', { date: `${formatDay(item.expectedAt, locale)} · ${formatClock(item.expectedAt, locale)}` });
+  if (item.late) {
+    const day = formatDay(item.expectedAt, locale);
+    return t('board.state.lateSince', { date: hasHour(item) ? `${day} · ${formatClock(item.expectedAt, locale)}` : day });
+  }
   return formatDate(item.expectedAt, locale, { hour: '2-digit', minute: '2-digit' });
 }
 

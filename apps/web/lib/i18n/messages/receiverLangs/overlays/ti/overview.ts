@@ -7,7 +7,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
   homeTitle: { receiver: 'ናይ ሎሚ ጽዕነታት' },
   homeSubtitle: { receiver: 'ዝቕጽል መኪና ኣብ ላዕሊ፣ ድሕሪኡ ኩሉ እቲ ዝተረፈ።' },
   board: {
-    summary: 'ሎሚ: {total, plural, one {ሓደ ጽዕነት} other {# ጽዕነታት}} · {received, plural, other {# ተቐቢልና}} · {late} ደንጒዮም',
+    summary: 'ሎሚ: {total, plural, =1 {ሓደ ጽዕነት} other {# ጽዕነታት}} · {received, plural, other {# ተቐቢልና}} · {late} ደንጒዮም',
     next: 'ዝቕጽል መኪና',
     groups: {
       late: 'ደንጒዮም',
@@ -39,7 +39,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
       hint: 'ምስ ዕለት ምብጻሕ ትእዛዝ ናብ ኣቕራቢ ምስ ተላእከ፣ መኪና ኣብዚ ክትርኣ እያ።',
     },
     receipts: {
-      count: '{count, plural, one {ሎሚ ሓደ ጽዕነት ተቐቢልና} other {ሎሚ # ጽዕነታት ተቐቢልና}}',
+      count: '{count, plural, =1 {ሎሚ ሓደ ጽዕነት ተቐቢልና} other {ሎሚ # ጽዕነታት ተቐቢልና}}',
       empty: 'ሎሚ ክሳብ ሕጂ ጽዕነት ኣይተቐበልናን',
       toDeliveries: 'ናብ ናይ ሎሚ ጽዕነታት',
       back: 'ናብ ቅበላታት ተመለሱ',

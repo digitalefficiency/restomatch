@@ -161,6 +161,7 @@ export function AskClient({
   const wide = useMediaQuery('(min-width: 1024px)', true);
   const [more, setMore] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
   // On a phone the field is fixed: its height keeps the last answer and the focused control clear of it.
   useActionBarHeight(composerRef, !wide);
@@ -228,7 +229,9 @@ export function AskClient({
   }, [more]);
 
   function pick(k: Suggestion) {
-    // Folded again, so that the answer comes right under the three questions.
+    // Folded again, so that the answer comes right under the three questions. A question that folds
+    // away hands its focus to the button that opens it.
+    if (more && !PHONE_FIRST.includes(k)) moreRef.current?.focus({ preventScroll: true });
     setMore(false);
     void submit(t(`suggestions.${k}`));
   }
@@ -259,6 +262,7 @@ export function AskClient({
           ))}
         </div>
         <button
+          ref={moreRef}
           type="button"
           aria-expanded={more}
           aria-controls="ask-suggestions"
@@ -433,7 +437,7 @@ function AnswerBody({ result, t, locale }: { result: AskResult; t: T; locale: Lo
                     data-testid="ask-source"
                   >
                     <span {...originalProps(s.label)}>{s.label}</span>
-                    {s.value ? <span className="font-mono tabular-nums text-primary">{s.value}</span> : null}
+                    {s.value ? <span className="font-mono tabular-nums">{s.value}</span> : null}
                     <ArrowLeft className="h-3 w-3 ltr:-scale-x-100" aria-hidden="true" />
                   </Link>
                 </li>

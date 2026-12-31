@@ -18,10 +18,13 @@
  *   anyone else wipes it before writing their own, and so does the signed-in
  *   shell on its first mount as another person, in another branch or role;
  * - sign-out purges it, and the parked shares with it (PwaSessionGuard), and so does any 401 while refreshing it;
+ * - a refresh never runs on into a sign-out or a branch switch (stopSnapshotRefresh);
  * - nothing but those same-origin GET pages ever goes in.
  */
 
 import type { UserRole } from '@restomatch/db';
+import { formatDay } from '@/lib/components/money/format';
+import type { Locale } from '@/lib/i18n/config';
 import { dropShareOwner, purgeShares } from './shareInbox';
 
 export const SNAPSHOT_CACHE = 'rm-receiver-snapshot-v1';
@@ -65,8 +68,24 @@ function cachesApi(): CacheStorage | null {
   return typeof caches === 'undefined' ? null : caches;
 }
 
+/** The refresh this tab is running, if any. */
+let refreshing: AbortController | null = null;
+
+/**
+ * Stop the refresh, the page on its way included. The middleware renews the login cookie on every answer, so
+ * a page asked for before a branch switch and answered after it would bring the old branch back. (A cookie that
+ * comes back after a sign-out is refused by the server: lib/signOutTombstone.ts.) The next screen starts it
+ * afresh, also when the same person signs in again a minute later.
+ */
+export function stopSnapshotRefresh(): void {
+  refreshing?.abort();
+  refreshing = null;
+  markSnapshot(null);
+}
+
 /** Sign-out: this user's snapshot AND the shares they parked on this device (W3-03b) both go. */
 export async function purgeFieldSnapshot(): Promise<void> {
+  stopSnapshotRefresh();
   try {
     await cachesApi()?.delete(SNAPSHOT_CACHE);
   } catch {
@@ -83,6 +102,7 @@ export async function purgeFieldSnapshot(): Promise<void> {
  * stay (each is owner-stamped; the next sign-in claims or drops them).
  */
 export async function purgeSignedOutSnapshot(): Promise<void> {
+  stopSnapshotRefresh();
   try {
     await cachesApi()?.delete(SNAPSHOT_CACHE);
   } catch {
@@ -168,13 +188,15 @@ export async function refreshFieldSnapshot(owner: SnapshotOwner, paths: string[]
   if (!api || typeof fetch === 'undefined') return 0;
   const ownerKey = snapshotOwnerKey(owner);
   const drawnForMe = `${SNAPSHOT_OWNER_ATTR}="${ownerKey}"`;
+  refreshing?.abort(); // one at a time
+  const { signal } = (refreshing = new AbortController());
   try {
     const cache = await api.open(SNAPSHOT_CACHE);
     const wanted = [...new Set(paths)].filter((p) => snapshotPathAllowed(p, owner.role)).slice(0, SNAPSHOT_MAX_PAGES);
     let stored = 0;
     for (const path of wanted) {
-      const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual' }).catch(() => null);
-      if (!res) break; // offline: keep what we have
+      const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual', signal }).catch(() => null);
+      if (!res || signal.aborted) break; // offline, or stopped: keep what we have
       if (res.status === 401 || res.type === 'opaqueredirect' || res.redirected) {
         // Signed out under us (redirect to /login): nothing of this user stays.
         await purgeFieldSnapshot();
@@ -191,6 +213,15 @@ export async function refreshFieldSnapshot(owner: SnapshotOwner, paths: string[]
   } catch {
     return 0;
   }
+}
+
+/**
+ * The day a kept list is from, when that is not today; null while it is today's. "היום" opened from the
+ * phone's copy on a later day (a cold start, no reception) must not pass for today's deliveries.
+ */
+export function keptDay(listedAt: number, locale: Locale, now = Date.now()): string | null {
+  const day = formatDay(listedAt, locale);
+  return day === formatDay(now, locale) ? null : day;
 }
 
 /** The snapshot is refreshed at most this often per tab, and at once when its owner or today's list changed. */

@@ -26,7 +26,7 @@ export const receivingDelivery: Shape<typeof he> = {
     },
     review: {
       invoice: 'ፋክቱራ {number}',
-      lines: '{count, plural, one {ሓደ መስመር} other {# መስመራት}}',
+      lines: '{count, plural, =1 {ሓደ መስመር} other {# መስመራት}}',
       differ: '{count, plural, other {# ካብ ትእዛዝ ይፈልዩ}}',
       unordered: '{count} ኣይተኣዘዙን',
       pending: '{count} ንምርመራ',
@@ -168,8 +168,8 @@ export const receivingDelivery: Shape<typeof he> = {
     },
     confirmed: {
       queued: 'ኣብ ተሌፎን ተዓጽዩ · ርክብ ምስ ተመልሰ ባዕሉ ይለኣኽ',
-      summary: '{lines, plural, one {ሓደ መስመር} other {# መስመራት}} · {exceptions, plural, one {ሓደ ፍልልይ} other {# ፍልልያት}}',
-      noExceptions: '{lines, plural, one {ሓደ መስመር} other {# መስመራት}} · ኩሉ ከም ትእዛዝ',
+      summary: '{lines, plural, =1 {ሓደ መስመር} other {# መስመራት}} · {exceptions, plural, =1 {ሓደ ፍልልይ} other {# ፍልልያት}}',
+      noExceptions: '{lines, plural, =1 {ሓደ መስመር} other {# መስመራት}} · ኩሉ ከም ትእዛዝ',
       amountPending: 'ናይ ክሬዲት ሕቶ መጠን ድሕሪ ምርመራ ይውሰን',
       viewInvoice: 'ፋክቱራ ርኣዩ',
       next: 'ዝቕጽል ጽዕነት: {supplier}',

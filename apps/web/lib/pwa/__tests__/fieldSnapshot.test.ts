@@ -5,6 +5,7 @@ import {
   SNAPSHOT_EVERY_MS,
   SNAPSHOT_OWNER_ATTR,
   SNAPSHOT_OWNER_PATH,
+  keptDay,
   markSnapshot,
   purgeFieldSnapshot,
   purgeSignedOutSnapshot,
@@ -14,6 +15,7 @@ import {
   snapshotOwnerKey,
   snapshotPathAllowed,
   snapshotPathsFor,
+  stopSnapshotRefresh,
   type SnapshotOwner,
 } from '../fieldSnapshot';
 
@@ -90,12 +92,19 @@ describe('field snapshot (offline read copy of today’s deliveries)', () => {
   });
 
   it('signed out while refreshing (401 / redirect to login): nothing of the user stays', async () => {
-    const stores = installCaches();
-    vi.stubGlobal('fetch', serverFor(as()));
-    await refreshFieldSnapshot(as(), [PO1]);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 401 })));
-    expect(await refreshFieldSnapshot(as(), [PO1])).toBe(0);
-    expect(stores.has(SNAPSHOT_CACHE)).toBe(false);
+    // What the page really gets for a redirect it does not follow (`redirect: 'manual'`): no status, no body.
+    const toLogin = { type: 'opaqueredirect', status: 0, ok: false, redirected: false, headers: new Headers() } as Response;
+    for (const answer of [new Response(null, { status: 401 }), toLogin]) {
+      const stores = installCaches();
+      vi.stubGlobal('fetch', serverFor(as()));
+      await refreshFieldSnapshot(as(), [TODAY, PO1]);
+      expect(stores.get(SNAPSHOT_CACHE)!.has(TODAY)).toBe(true);
+      const signedOut = vi.fn<typeof fetch>(async () => answer);
+      vi.stubGlobal('fetch', signedOut);
+      expect(await refreshFieldSnapshot(as(), [TODAY, PO1])).toBe(0);
+      expect(signedOut.mock.calls[0]![1]).toMatchObject({ redirect: 'manual' });
+      expect(stores.has(SNAPSHOT_CACHE)).toBe(false);
+    }
   });
 
   it('no connection: what is already kept stays as it was', async () => {
@@ -254,6 +263,53 @@ describe('a receiver’s "היום" (/dashboard) on the phone', () => {
   });
 });
 
+describe('a refresh never runs on into a sign-out or a branch switch', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Every answer renews the login cookie: one that lands after a branch switch brings the old branch back.
+  it.each([
+    ['a branch switch', async () => stopSnapshotRefresh()],
+    ['a sign-out', () => purgeFieldSnapshot()],
+  ])('%s cancels the page on its way, and no other page is asked for', async (_, leave) => {
+    const stores = installCaches();
+    const asked: string[] = [];
+    const cancelled: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string, init: RequestInit) => {
+        asked.push(path);
+        if (path === TODAY) return serverFor(as())(path);
+        return new Promise((_resolve, reject) =>
+          init.signal!.addEventListener('abort', () => {
+            cancelled.push(path);
+            reject(new DOMException('stopped', 'AbortError'));
+          }),
+        );
+      }),
+    );
+    const refresh = refreshFieldSnapshot(as(), [TODAY, RECEIPTS, PO1]);
+    await vi.waitFor(() => expect(asked).toEqual([TODAY, RECEIPTS]));
+    await leave();
+    expect(await refresh).toBe(1);
+    expect(cancelled).toEqual([RECEIPTS]);
+    expect(asked).toEqual([TODAY, RECEIPTS]);
+    // The next one, in the new branch or after the next sign-in, starts afresh.
+    vi.stubGlobal('fetch', serverFor(as({ restaurantId: 'r2' })));
+    expect(await refreshFieldSnapshot(as({ restaurantId: 'r2' }), [TODAY, RECEIPTS])).toBe(2);
+    expect([...stores.get(SNAPSHOT_CACHE)!.keys()].sort()).toEqual([TODAY, RECEIPTS, SNAPSHOT_OWNER_PATH].sort());
+  });
+});
+
+describe('which day a kept list is from', () => {
+  const evening = Date.parse('2026-12-30T21:50:00.000Z'); // 23:50 in Israel
+
+  it('nothing while it is today’s, and its date from the first minute of the next day in Israel', () => {
+    expect(keptDay(evening, 'he', evening + 9 * 60_000)).toBeNull();
+    expect(keptDay(evening, 'he', evening + 10 * 60_000)).toBe('30.12.2026');
+    expect(keptDay(evening, 'en', evening + 9 * 24 * 60 * 60_000)).toBe('30/12/2026');
+  });
+});
+
 describe('when the copy is refreshed', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -279,6 +335,26 @@ describe('when the copy is refreshed', () => {
     // The stamp an older build left in this tab (a bare time) never blocks.
     kv.set('rm-rcv-snapshot-at', String(now));
     expect(snapshotDue(mine, now + 1)).toBe(true);
+  });
+
+  it.each([
+    ['a sign-out', () => purgeFieldSnapshot()],
+    ['a login that ended by itself', () => purgeSignedOutSnapshot()],
+    ['a branch switch', async () => stopSnapshotRefresh()],
+  ])('%s: the same person back within a minute gets the copy made again', async (_, leave) => {
+    installCaches();
+    const kv = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => kv.get(k) ?? null,
+      setItem: (k: string, v: string) => void kv.set(k, v),
+      removeItem: (k: string) => void kv.delete(k),
+    });
+    vi.stubGlobal('fetch', serverFor(as()));
+    markSnapshot('mine');
+    expect(await refreshFieldSnapshot(as(), [TODAY])).toBe(1);
+    expect(snapshotDue('mine')).toBe(false); // a refresh that ran through counts for five minutes
+    await leave();
+    expect(snapshotDue('mine')).toBe(true);
   });
 
   it('blocked storage: refresh anyway, never throw', () => {

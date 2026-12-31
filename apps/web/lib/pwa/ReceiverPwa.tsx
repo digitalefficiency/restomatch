@@ -1,6 +1,7 @@
 'use client';
 
 import type { UserRole } from '@restomatch/db';
+import { useRouter } from 'next/navigation';
 import { registerReceivingWorker } from './registerWorker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloudOff, Download, Loader2, UploadCloud } from 'lucide-react';
@@ -11,7 +12,7 @@ import { formatNumber } from '@/lib/i18n/format';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
 import { ensurePhotosMigrated } from './fieldOutbox';
-import { SNAPSHOT_OWNER_ATTR, markSnapshot, refreshFieldSnapshot, snapshotDue, snapshotOwnerKey } from './fieldSnapshot';
+import { SNAPSHOT_OWNER_ATTR, keptDay, markSnapshot, refreshFieldSnapshot, snapshotDue, snapshotOwnerKey } from './fieldSnapshot';
 import { QUEUE_EVENT, idbAvailable, queueDbExists } from './offlineQueue';
 import { OUTBOX_EVENT, countOutbox, idbOutboxStore, type DrainResult, type OutboxItem } from './outbox';
 import { OutboxStatusSheet } from './OutboxStatusSheet';
@@ -59,6 +60,7 @@ export function ReceiverPwa({
   userId,
   role,
   snapshotPaths,
+  listedAt,
   installChip = true,
 }: {
   restaurantId: string;
@@ -66,6 +68,11 @@ export function ReceiverPwa({
   role: UserRole;
   /** Pages to keep readable offline (snapshotPathsFor); refreshed while online. */
   snapshotPaths?: string[];
+  /**
+   * A receiver's "היום" and "קבלות" (UNSLOP-08): when the server drew this list (epoch ms). Without a
+   * connection the chip names its day if that is not today, and once back online the list is drawn again.
+   */
+  listedAt?: number;
   /** Off on "היום": the app-wide shell asks there, once two deliveries are done (AppPwa). */
   installChip?: boolean;
 }) {
@@ -161,7 +168,17 @@ export function ReceiverPwa({
       void refreshFieldSnapshot(owner, snapshotKey.split('|')).then((stored) => (stored === 0 ? markSnapshot(null) : undefined));
     }, 3_000);
     return () => clearTimeout(id);
-  }, [snapshotKey, userId, restaurantId, role]);
+  }, [snapshotKey, userId, restaurantId, role, listedAt]);
+
+  // A list that was on the screen without a connection is from then: back online, draw it again. Only the
+  // lists: a delivery being counted passes no `listedAt`, and is never touched.
+  const router = useRouter();
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (listedAt === undefined) return;
+    if (online && wasOffline.current) router.refresh();
+    wasOffline.current = !online;
+  }, [online, listedAt, router]);
 
   // Signed in again: upload what waited.
   useReauthResumed(() => {
@@ -220,6 +237,7 @@ export function ReceiverPwa({
     };
   }, [refreshCount, sync, onDrained]);
 
+  const fromDay = !online && listedAt !== undefined ? keptDay(listedAt, locale) : null;
   const chip = !online
     ? { testId: 'pwa-offline-banner', icon: <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />, text: tr('pwa.offline') }
     : syncingShown
@@ -271,6 +289,11 @@ export function ReceiverPwa({
             >
               {chip.icon}
               <span>{chip.text}</span>
+              {fromDay ? (
+                <span data-testid="pwa-kept-day" className="tabular-nums">
+                  · {fromDay}
+                </span>
+              ) : null}
               {!online && queued > 0 ? (
                 <span data-testid="pwa-queue-count" className="text-muted">
                   · {queuedText}

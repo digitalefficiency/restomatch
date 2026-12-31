@@ -22,7 +22,7 @@
  * NEVER CACHED HERE: any page HTML from the network, any /api/* or tRPC
  * response, any /scans/* file, any POST. Navigations go to the network first;
  * offline, the snapshot of that exact page (only while its owner holds a live
- * login on this phone: see snapshotIsLive), else the static offline page.
+ * login on this phone: see liveSnapshotOwner), else the static offline page.
  * Field work done offline lives in IndexedDB (lib/pwa/outbox.ts), not here.
  *
  * W3-03b (app-wide PWA, scope /dashboard):

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatNumber } from '../format';
 import { ALL_NAMESPACES } from '../messages';
 import { ask } from '../messages/ask';
 import { overview } from '../messages/overview';
@@ -16,6 +17,20 @@ function leaves(tree: MessageTree, prefix = ''): Array<[string, string]> {
   return Object.entries(tree).flatMap(([k, v]) =>
     typeof v === 'string' ? [[`${prefix}${k}`, v] as [string, string]] : leaves(v, `${prefix}${k}.`),
   );
+}
+
+/** Every `{x, plural, …}` of a text, with its braces matched. */
+function plurals(text: string): string[] {
+  return [...text.matchAll(/\{\s*\w+\s*,\s*plural\s*,/g)].map((m) => {
+    let end = m.index;
+    let depth = 0;
+    do {
+      if (text[end] === '{') depth += 1;
+      else if (text[end] === '}') depth -= 1;
+      end += 1;
+    } while (depth > 0 && end < text.length);
+    return text.slice(m.index, end);
+  });
 }
 
 describe('a count its caller already formatted is still a count', () => {
@@ -47,7 +62,12 @@ describe('one reads as one', () => {
     expect(he('board.summary', { total: '7', received: '1', late: '2' })).toBe('היום: 7 משלוחים · 1 התקבל · 2 באיחור');
     expect(createTranslator('he', receivingDelivery)('delivery.confirmed.noExceptions', { lines: '1' })).toBe('שורה אחת · הכול כמו בהזמנה');
     expect(createTranslator('he', receivingDelivery)('logoutGuard.title', { count: 1 })).toBe('צילום חשבונית אחד עוד לא נשלח');
+    expect(createTranslator('he', receivingDelivery)('delivery.review.unordered', { count: '1' })).toBe('1 לא הוזמנה');
+    expect(createTranslator('he', receivingDelivery)('delivery.review.unordered', { count: '2' })).toBe('2 לא הוזמנו');
     expect(createTranslator('ar', overview)('board.items', { count: '1' })).toBe('صنف واحد');
+    const ti = createTranslator('ti', overview);
+    expect(ti('board.summary', { total: '1', received: '0', late: '0' })).toBe('ሎሚ: ሓደ ጽዕነት · 0 ተቐቢልና · 0 ደንጒዮም');
+    expect(ti('board.summary', { total: '0', received: '0', late: '0' })).toBe('ሎሚ: 0 ጽዕነታት · 0 ተቐቢልና · 0 ደንጒዮም');
     expect(createTranslator('ru', receivingDelivery)('logoutGuard.deleteItems', { count: 1 })).toBe('Удалить 1 элемент и выйти');
   });
 
@@ -86,6 +106,28 @@ describe('every counted string of these screens renders whole, in every language
         }
       }
       expect(seen).toBeGreaterThan(0);
+    });
+
+    // Only 1 and 2 may be words ("פריט אחד", "יומיים"). Some languages file other numbers under the
+    // form of "one" too: 0 in Tigrinya, 21 in Russian. Those are written, or an empty day reads "one delivery".
+    it(`${ns.name}: every number but one and two is written`, () => {
+      for (const locale of LOCALES) {
+        const tree = (locale === 'he' ? ns.he : locale === 'en' ? ns.en : ns.extra?.[locale]) as MessageTree | undefined;
+        const intl = locale === 'he' ? 'he-IL' : locale === 'en' ? 'en-GB' : locale;
+        for (const [key, text] of leaves(tree ?? {})) {
+          for (const clause of plurals(text)) {
+            if (!/#|\{n\}/.test(clause)) continue; // a bare word beside a number of its own
+            const names = [...clause.matchAll(/\{\s*(\w+)\s*(?:,\s*plural|\})/g)].map((m) => m[1]!);
+            for (const count of [0, 3, 5, 11, 21, 100, 1234]) {
+              if (clause.includes(`=${count} {`)) continue; // a sentence of its own for this number
+              const given = formatNumber(count, locale === 'he' ? 'he' : 'en'); // as the screens hand it over
+              const out = interpolate(clause, Object.fromEntries(names.map((n) => [n, given])), intl);
+              const written = out.includes(given) || out.includes(new Intl.NumberFormat(intl).format(count));
+              expect(written, `${ns.name}.${key} (${locale}) with ${count}: "${out}"`).toBe(true);
+            }
+          }
+        }
+      }
     });
   }
 });

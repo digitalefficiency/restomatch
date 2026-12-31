@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
 import { createServerCaller } from '@/lib/trpc/server';
 import { SectionHeader } from '@/lib/components';
@@ -10,6 +11,7 @@ import { auth } from '@/auth';
 import { enabledFeatures } from '@/lib/ingest/features';
 import { ReceiverPwa } from '@/lib/pwa/ReceiverPwa';
 import { snapshotPathsFor } from '@/lib/pwa/fieldSnapshot';
+import { deliveriesHref } from '@/lib/nav/deliveries';
 import { buildBoard } from '../home/board';
 import { ReceivingBoard } from '../home/receiving-board';
 import { ReceiptView } from '../home/receipt-view';
@@ -61,6 +63,8 @@ export default async function ReceivingPage({
   const canReopen = role === 'owner' || role === 'manager' || role === 'receiver';
   const supplierName = po ? (locale === 'en' && po.supplierNameEn ? po.supplierNameEn : po.supplierName) : '';
   const receiver = role === 'receiver';
+  // A home-screen icon from when the app started on this address (a phone never learns the new one).
+  if (receiver && sp.source === 'pwa') redirect(`${deliveriesHref(role)}?source=pwa`);
   const received = receiver ? buildBoard(expectations).received : [];
 
   return (
@@ -72,6 +76,7 @@ export default async function ReceivingPage({
           role={role}
           // Offline shell (W2-05): the board and every still-open delivery stay readable with zero bars.
           snapshotPaths={snapshotPathsFor(role, expectations)}
+          listedAt={receiver ? Date.now() : undefined}
         />
       ) : null}
       {receiver ? (
