@@ -45,11 +45,11 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
   if (variant === 'compact') {
     const top = lines.slice(0, 3);
     return (
-      <Card elevated padding="md" className="mb-6 border-warn/30">
+      <Card elevated padding="md" className="mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="flex items-center gap-2 text-sm font-semibold text-warn">
-              <FileWarning className="h-4 w-4" aria-hidden="true" />
+            <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <FileWarning className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
               {t('over.leaksTitle')}
             </p>
             <p className="mt-1 text-sm text-muted">

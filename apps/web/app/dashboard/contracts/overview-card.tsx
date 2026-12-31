@@ -19,7 +19,7 @@ export async function PriceAlertsTeaser() {
       href="/dashboard/contracts?tab=alerts"
       className="mt-4 block rounded-2xl"
     >
-      <Card elevated padding="md" className="flex flex-wrap items-center justify-between gap-3 border-danger/30 transition-colors hover:border-danger/50">
+      <Card elevated padding="md" className="flex flex-wrap items-center justify-between gap-3 transition-colors hover:border-primary/40">
         <div className="flex min-w-0 items-center gap-3">
           <BellRing className="h-5 w-5 shrink-0 text-danger" aria-hidden="true" />
           <div className="min-w-0">
