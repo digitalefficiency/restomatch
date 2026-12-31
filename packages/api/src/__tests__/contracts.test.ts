@@ -32,6 +32,7 @@ import {
   localDateKey,
   type ContractRow,
 } from '../contracts/core';
+import { parseCatalogFile } from '../catalog/parse';
 import { autoDetectContractMapping, extractContractRows, parseDateCell } from '../contracts/import';
 import { findOverContractLines } from '../contracts/overContract';
 import { cheaperOffer, detectSustainedIncrease, resolveThreshold } from '../priceAlerts/detect';
@@ -127,7 +128,27 @@ describe('contract import parsing', () => {
       { name: 'name', price: 'price', validFrom: 'from' },
     );
     expect(rows).toEqual([
-      { supplierSku: null, name: 'עגבניה', unit: null, price: 1234.5, validFrom: '2026-09-01', validTo: null },
+      { rowNumber: 2, supplierSku: null, name: 'עגבניה', unit: null, price: 1234.5, validFrom: '2026-09-01', validTo: null },
+    ]);
+  });
+
+  it('holds a line that a comma without quotes cut in the wrong place, and trusts no cell of it', async () => {
+    const text = [
+      'מק"ט,תיאור,מחיר חוזה,בתוקף מ',
+      '1000,עגבניות,8.50,1/9/2026',
+      '1001,אנטריקוט,3,261.50,1/9/2026',
+      '1002,פילה,"4,100.00",1/9/2026',
+      '1003,סינטה,2,150.00',
+      ',,1,250,1/9/2026',
+    ].join('\n');
+    const table = await parseCatalogFile({ filename: 'c.csv', text });
+    const rows = extractContractRows(table, autoDetectContractMapping(table.headers));
+    expect(rows.map((r) => [r.rowNumber, r.name, r.price, r.validFrom, r.invalid, r.inFile])).toEqual([
+      [2, 'עגבניות', 8.5, '2026-09-01', undefined, undefined],
+      [3, 'אנטריקוט', null, null, 'BAD_ROW', '3,261.50'],
+      [4, 'פילה', 4100, '2026-09-01', undefined, undefined],
+      [5, 'סינטה', null, null, 'BAD_ROW', '2,150.00'],
+      [6, null, null, null, 'BAD_ROW', '1,250'],
     ]);
   });
 });

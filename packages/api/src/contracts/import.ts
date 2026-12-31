@@ -7,7 +7,7 @@ import {
   supplierContractPrices,
   type Database,
 } from '@restomatch/db';
-import type { ParsedTable } from '../catalog/parse';
+import { cutRows, type ParsedTable } from '../catalog/parse';
 import { parsePriceCell } from '../lib/parseMoneyCell';
 import { contractInForce, contractPriceInUnit } from './core';
 
@@ -22,14 +22,18 @@ export interface ContractColumnMapping {
 }
 
 export interface ContractImportRow {
+  /** The row's line in the file (the header is line 1): what the person sees, and the id that excludes it. */
+  rowNumber: number;
   supplierSku: string | null;
   name: string | null;
   unit: string | null;
   price: number | null;
   validFrom: string | null;
   validTo: string | null;
-  /** A cell was present but unusable — the row is reported, never guessed. */
-  invalid?: 'NO_PRICE' | 'NO_DATE' | 'BAD_UNIT';
+  /** A cell was present but unusable, or the line was cut in the wrong place — the row is reported, never guessed. */
+  invalid?: 'NO_PRICE' | 'NO_DATE' | 'BAD_UNIT' | 'BAD_ROW';
+  /** BAD_ROW only: what the file has from the price on ("3,261.50"). */
+  inFile?: string;
 }
 
 /** The strict price-cell parser now lives in lib/parseMoneyCell (shared with the catalog import). */
@@ -109,11 +113,20 @@ export function extractContractRows(table: ParsedTable, mapping: ContractColumnM
     const t = String(v).trim();
     return t === '' ? null : t;
   };
+  const cut = cutRows(table, mapping.price);
   const out: ContractImportRow[] = [];
-  for (const row of table.rows) {
+  table.rows.forEach((row, i) => {
+    const rowNumber = table.rowNumbers?.[i] ?? i + 2;
     const sku = get(row, mapping.sku);
     const name = get(row, mapping.name);
-    if (!sku && !name) continue;
+    const inFile = cut[i];
+    if (inFile) {
+      // The cells after the cut stand in the wrong columns: none of them is read.
+      const unread = { unit: null, price: null, validFrom: null, validTo: null };
+      out.push({ rowNumber, supplierSku: sku, name, ...unread, invalid: 'BAD_ROW', inFile });
+      return;
+    }
+    if (!sku && !name) return;
     const unit = get(row, mapping.unit);
     const rawPrice = get(row, mapping.price);
     const rawFrom = get(row, mapping.validFrom);
@@ -129,16 +142,22 @@ export function extractContractRows(table: ParsedTable, mapping: ContractColumnM
           : (rawFrom != null && validFrom == null) || (rawTo != null && validTo == null)
             ? ('NO_DATE' as const)
             : undefined;
-    out.push({ supplierSku: sku, name, unit, price, validFrom, validTo, ...(invalid ? { invalid } : {}) });
-  }
+    out.push({ rowNumber, supplierSku: sku, name, unit, price, validFrom, validTo, ...(invalid ? { invalid } : {}) });
+  });
   return out;
 }
 
 export interface ContractCommitResult {
   created: number;
   updated: number;
-  /** Rows that could not be applied, with a stable reason code for the UI. */
-  skipped: Array<{ row: number; label: string; reason: 'NO_PRODUCT' | 'NO_PRICE' | 'NO_DATE' | 'BAD_RANGE' | 'BAD_UNIT' }>;
+  /** Rows that could not be applied, by their line in the file, with a stable reason code for the UI. */
+  skipped: Array<{
+    row: number;
+    label: string;
+    reason: 'NO_PRODUCT' | 'NO_PRICE' | 'NO_DATE' | 'BAD_RANGE' | 'BAD_UNIT' | 'BAD_ROW';
+    /** BAD_ROW only: what the file has from the price on. */
+    inFile?: string;
+  }>;
   /** Rows the person excluded in the diff step (never written). */
   excluded: number;
 }
@@ -203,8 +222,8 @@ function rowProblem(
   return null;
 }
 
-/** The spreadsheet row number of import row `i` (header = row 1). Stable id for exclude. */
-export const importRowId = (i: number): number => i + 2;
+/** What a row is called on the screen: its product, or what is left of a cut line that lost its name. */
+const rowLabel = (r: ContractImportRow): string => r.name ?? r.supplierSku ?? r.inFile ?? `#${r.rowNumber}`;
 
 /**
  * Resolve each row to one of the restaurant's products and upsert the contract
@@ -229,19 +248,17 @@ export async function commitContractRows(
   const resolve = await productResolver(db, restaurantId, supplierId);
   const exclude = new Set(args.excludeRowIds ?? []);
 
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i]!;
-    if (exclude.has(importRowId(i))) {
+  for (const r of rows) {
+    if (exclude.has(r.rowNumber)) {
       result.excluded += 1;
       continue;
     }
-    const label = r.name ?? r.supplierSku ?? `#${i + 1}`;
     const productId = r.invalid ? null : resolve(r);
     const validFrom = r.validFrom ?? args.defaultValidFrom;
     const validTo = r.validTo ?? args.defaultValidTo;
     const problem = rowProblem(r, productId, validFrom, validTo);
     if (problem) {
-      result.skipped.push({ row: importRowId(i), label, reason: problem });
+      result.skipped.push({ row: r.rowNumber, label: rowLabel(r), reason: problem, ...(r.inFile ? { inFile: r.inFile } : {}) });
       continue;
     }
     const price = r.price!;
@@ -277,6 +294,7 @@ export async function commitContractRows(
 export type DiffChip = 'up' | 'down' | 'new' | 'same' | 'unmatched' | 'invalid';
 
 export interface ContractDiffRow {
+  /** The row's line in the file (`ContractImportRow.rowNumber`). */
   rowId: number;
   label: string;
   chip: DiffChip;
@@ -294,6 +312,8 @@ export interface ContractDiffRow {
   monthlyAgorot: number | null;
   validFrom: string | null;
   reason?: SkipReason;
+  /** BAD_ROW only: what the file has from the price on. */
+  inFile?: string;
 }
 
 /**
@@ -330,17 +350,15 @@ export async function diffContractRows(
   const out: ContractDiffRow[] = [];
   let monthly = 0;
   let writable = 0;
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i]!;
-    const label = r.name ?? r.supplierSku ?? `#${i + 1}`;
+  for (const r of rows) {
     const productId = r.invalid ? null : resolve(r);
     const validFrom = r.validFrom ?? args.defaultValidFrom;
     const validTo = r.validTo ?? args.defaultValidTo;
     const problem = rowProblem(r, productId, validFrom, validTo);
     const p = productId ? prodById.get(productId) : undefined;
     const base: ContractDiffRow = {
-      rowId: importRowId(i),
-      label,
+      rowId: r.rowNumber,
+      label: rowLabel(r),
       chip: 'invalid',
       productId,
       productName: p?.name ?? null,
@@ -355,7 +373,7 @@ export async function diffContractRows(
     if (problem) {
       const chip: DiffChip = problem === 'NO_PRODUCT' ? 'unmatched' : 'invalid';
       counts[chip] += 1;
-      out.push({ ...base, chip, reason: problem });
+      out.push({ ...base, chip, reason: problem, ...(r.inFile ? { inFile: r.inFile } : {}) });
       continue;
     }
     writable += 1;
