@@ -189,7 +189,8 @@ const HEADERS = {
 };
 
 export function parseContractCsv(text: string, fileLabel = 'contract.csv'): ContractEntry[] {
-  const parsed = Papa.parse<Record<string, string>>(text.replace(/^﻿/, ''), {
+  // Blank lines above the headers go first: papaparse (5.6.1 and up) passes only the first line to transformHeader.
+  const parsed = Papa.parse<Record<string, string>>(text.replace(/^﻿/, '').replace(/^\s*[\r\n]/, ''), {
     header: true,
     skipEmptyLines: 'greedy',
     transformHeader: normHeader,

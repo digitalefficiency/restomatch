@@ -106,6 +106,27 @@ describe('parseCatalogFile + extractCatalogRows (CSV)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.supplierNameRaw).toBe('בצל');
   });
+
+  // papaparse 5.5.5+ counts a blank line as a one-column row when it guesses the separator, so the
+  // ";" (or "|") that every product name repeats would beat the comma in a short file.
+  it.each([
+    ['only the line break that ends the file', [2, 3, 4], (h: string, [a, b, c]: string[]) => [h, a, b, c, '']],
+    ['a blank line under the headers', [3, 4, 5], (h: string, [a, b, c]: string[]) => [h, '', a, b, c, '']],
+    ['a blank line between products', [2, 4, 5], (h: string, [a, b, c]: string[]) => [h, a, '', b, c]],
+  ])('reads the same columns with %s', async (_, lineNumbers, layout) => {
+    for (const mark of [';', '|']) {
+      const products = ['5%', '9%', '28%'].map((fat, i) => `100${i},גבינה${mark} ${fat}${mark} 250 גרם,יח,1${i}.90,729000${i},12`);
+      const text = layout('מק"ט,תיאור,יחידה,מחיר,ברקוד,אריזה', products).join('\r\n');
+      const table = await parseCatalogFile({ filename: 'p.csv', text });
+      expect(table.headers).toEqual(['מק"ט', 'תיאור', 'יחידה', 'מחיר', 'ברקוד', 'אריזה']);
+      expect(table.rowNumbers).toEqual(lineNumbers);
+      expect(extractCatalogRows(table, autoDetectMapping(table.headers)).map((r) => [r.supplierNameRaw, r.listPrice])).toEqual([
+        [`גבינה${mark} 5%${mark} 250 גרם`, 10.9],
+        [`גבינה${mark} 9%${mark} 250 גרם`, 11.9],
+        [`גבינה${mark} 28%${mark} 250 גרם`, 12.9],
+      ]);
+    }
+  });
 });
 
 describe('parseCatalogFile + extractCatalogRows (XLSX via exceljs)', () => {

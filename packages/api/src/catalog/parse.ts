@@ -7,6 +7,7 @@ import ExcelJS from 'exceljs';
 import type { Cell } from 'exceljs';
 const { Workbook } = ExcelJS;
 import type { CatalogColumnMapping } from '@restomatch/db';
+import { guessCsvDelimiter } from '../lib/csvDelimiter';
 import {
   detectDecimalStyle,
   exVatPriceUnits,
@@ -78,6 +79,7 @@ function parseCsv(text: string): ParsedTable {
   // Blank lines are kept while parsing (and dropped below) so each row keeps
   // its line number in the file — what "שורה 7" must point at.
   const out = Papa.parse<Record<string, string>>(text, {
+    delimiter: guessCsvDelimiter(text),
     header: true,
     skipEmptyLines: false,
     transformHeader: (h) => h.trim(),

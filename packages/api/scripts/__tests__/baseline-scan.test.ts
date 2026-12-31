@@ -254,4 +254,12 @@ describe('baseline scan', () => {
     ]);
     expect(() => scan.parseContractCsv('תיאור,יחידה\nא,ב')).toThrow(/מחיר חוזה/);
   });
+
+  it('contract CSV: blank lines above the headers change nothing', () => {
+    const rows = scan.parseContractCsv(CONTRACT_CSV);
+    for (const eol of ['\n', '\r\n']) {
+      const file = CONTRACT_CSV.replaceAll('\n', eol);
+      for (const above of [eol, eol + eol, ` \t${eol}`, `\uFEFF${eol}`]) expect(scan.parseContractCsv(above + file)).toEqual(rows);
+    }
+  });
 });

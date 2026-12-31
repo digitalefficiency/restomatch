@@ -10,8 +10,8 @@ explicitly baselined in `package.json` → `pnpm.auditConfig.ignoreGhsas`. This 
 an **itemized, dated allow-list — not a blanket suppression**. Any advisory not
 listed here will still fail CI.
 
-- **Baselined on:** 2026-06-27
-- **Review by:** 2026-09-27 (90 days) — re-run `pnpm audit --prod` and prune any
+- **Baselined on:** 2026-06-27; last checked that every entry is still needed on 2026-12-31 (last section)
+- **Review by:** 2027-03-31 (90 days) — re-run `pnpm audit --prod` and prune any
   entry whose dependency has since been patched/bumped; investigate anything new.
 
 > Removing an entry that is already patched is a no-op (ignoring an absent GHSA
@@ -63,6 +63,9 @@ pnpm audit --prod --json | node -e 'let r="";process.stdin.on("data",d=>r+=d);pr
 
 Compare the output against `pnpm.auditConfig.ignoreGhsas`; add genuinely-accepted
 new entries here with a reason, remove patched ones.
+
+`pnpm audit --json` leaves ignored advisories out. To see which entries are still needed, run it
+in a copy of the repository whose `package.json` has no `auditConfig`.
 
 
 ## 2026-09-08 — `apps/mobile` transitive advisories (dormant app, baselined)
@@ -181,3 +184,35 @@ Newly **baselined**:
 | GHSA-m6qr-m48x-3xhh | cross-spawn (as above) | high | as above |
 | GHSA-w3gc-668g-rf8f | cross-spawn (as above) | high | as above |
 | GHSA-7c32-79xj-j3jp, GHSA-9239-v992-p74f, GHSA-9hmx-4f52-v64x, GHSA-ffhw-4r4q-5cwv, GHSA-gvrf-jx37-rjv5, GHSA-hqgx-p3r3-2cfg, GHSA-mhqm-9wj8-w7r4, GHSA-mpg7-vg3p-wc3m, GHSA-qv2w-fc3h-pm27, GHSA-wpwg-r92p-fjjh, GHSA-xm6h-2993-3ch9 | tar <8.0.0 (via `@expo/cli`) | high | Archive-extraction issues in the Expo dev CLI, which extracts only templates it downloads itself. The only fix is tar 8, a major version that `@expo/cli@0.22` does not declare, and forcing it could break the frozen CLI for no deployed benefit. **Expires** when `apps/mobile` is removed or unfrozen (then upgrade `expo`). |
+
+## 2026-12-31 refresh
+
+Seventeen new high advisories in six packages turned the gate red on `main` (25424f0a) and on every branch. Fifteen are reached only through the frozen `apps/mobile` Expo tree. Two are in the deployed `packages/api`: `papaparse`, which reads the CSV files that customers upload, and `unzipper`, under `exceljs`.
+
+| Package | Fix |
+|---|---|
+| papaparse 5.5.3 (`packages/api`, **deployed**): GHSA-2m3w-6mh6-8j3w, quadratic time on quoted fields | **Fixed**: `packages/api` → `^5.7.2` (published 2026-12-14). From 5.5.5 on, papaparse guesses the separator by the evenness of the lines and counts a blank line as a line, so a short comma file with `;` or `\|` in every product name could be cut at the wrong character. The catalog and POS readers now guess it from the filled lines only (`packages/api/src/lib/csvDelimiter.ts`), and `scripts/baseline-scan.ts` drops blank lines above the headers. |
+| js-yaml 3.15.2 / 4.3.2: GHSA-2xrw-5p2q-h55j | **Fixed**: `pnpm.overrides` → `^3.15.3` and `^4.3.3` (2026-12-06). |
+| ws 6.x / 7.x / 8.x: GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr | **Fixed**: `pnpm.overrides` → `6.2.8`, `7.5.15`, `8.23.3`. Pinned, because the next patch releases are under two weeks old (see below). |
+| node-forge 1.4.2: GHSA-4f2g-8g52-xpr2, GHSA-6pgf-8pq2-6hv6, GHSA-fmgx-xj44-xhxr, GHSA-hvfg-x766-5wj9 | **Fixed**: `pnpm.overrides` → `1.4.5` (2026-12-14), pinned for the same reason. It is the best release over two weeks old: 6 open high advisories, against 8 in 1.4.2 and 13 in 1.4.3 and 1.4.4. Two of the 6 do not affect 1.4.2 (marked below). |
+| cross-spawn 6.0.x / 7.0.x: GHSA-ghv9-86vm-4v8m (critical), GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f | **Fixed**: the three entries that expired on 2026-12-19 are replaced by the overrides named in their rows, `^6.0.8` and `^7.1.1` (they resolve to 6.0.10 and 7.1.2, both of 2026-11-29). |
+
+Newly **baselined**:
+
+| GHSA | Package | Sev | Why acceptable, and until when |
+|---|---|---|---|
+| GHSA-2756-j7rr-9464 | unzipper 0.10.14 (`packages/api` → `exceljs@4.4.0`, **deployed**) | high | An archive can write files outside the target folder through `Extract` and `Open.*.extract`. `exceljs` never calls them: it uses `Parse` only, in its streaming reader, and the app does not use that reader (`xlsx.load` and `xlsx.writeBuffer` go through `jszip`). The fix, 0.12.5, is outside the `^0.10.11` that `exceljs` 4.4.0, its latest release, declares. Tried as an override: every healthy workbook reads the same, but on a workbook that is cut off in the middle the streaming reader waits forever in 36 or 37 of 56 cases (three runs), against 10 of 56 with 0.10.14, so it is not forced. **Expires 2027-03-31**, or earlier: when `exceljs` accepts unzipper ≥0.12.5, or before any code uses `ExcelJS.stream.xlsx.WorkbookReader` or `unzipper` itself. |
+| GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w | ws 6.2.8 / 7.5.15 / 8.23.3 (via `@expo/cli`, `metro`, `react-native`, `react-devtools-core`) | high | A WebSocket peer can block the process. Only the Metro / Expo dev server on a developer's machine uses it. The fixes were published on 2026-12-18. **Expires 2027-01-01** (17:28 UTC, when they are two weeks old): then change the three overrides to `ws@>=6.0.0 <6.2.9` → `6.2.9`, `ws@>=7.0.0 <7.5.16` → `7.5.16`, `ws@>=8.0.0 <8.23.4` → `8.23.4`, and remove these two entries. |
+| GHSA-7v6x-962f-pq9p, GHSA-q5xr-2c22-5qfr, GHSA-wh4r-fjr5-fj52, GHSA-6jp5-wpxx-g65c, GHSA-9qhm-wq3j-j774 (from 1.4.3 on), GHSA-54mv-5qqw-jjmg (1.4.5 only) | node-forge 1.4.5 (via `@expo/cli`, and `@react-native/dev-middleware` → `selfsigned`) | high | Checks of certificates, chains and TLS peers that come from someone else. The Expo dev tools use node-forge for their own code-signing and dev-server certificates, on a developer's machine. The fixes, 1.4.6 and 1.5.0, were published on 2026-12-27. **Expires 2027-01-10** (18:29 UTC, when 1.5.0 is two weeks old): then change the override to `node-forge@<1.5.0` → `1.5.0`, which fixes all six, and remove these entries. |
+| GHSA-343g-5v7x-x325, GHSA-5qxq-cgm8-6j7r | tar <8.0.0 (via `@expo/cli`) | high | As the eleven `tar` rows of 2026-12-05: the only fix is tar 8, a major version that `@expo/cli@0.22` does not declare. **Expires** when `apps/mobile` is removed or unfrozen (then upgrade `expo`). |
+
+**Renewed.** The rows of 2026-06-27 were due for review on 2026-09-27. Nine of them are still needed:
+
+| GHSA | Package | Sev | Why acceptable, and until when |
+|---|---|---|---|
+| GHSA-gpj5-g38j-94v9 | drizzle-orm 0.38.4 (**deployed**) | high | SQL injection through identifier and alias names that come from a user. Checked on 2026-12-31: outside tests, `sql.identifier()` is called only in `packages/api/src/lifecycle/machines.ts`, with names fixed in the code, and every `.as()` and `alias()` gets a literal. The fix, 0.45.2, is a breaking 0.x release. **Expires 2027-03-31**, or before any code builds an identifier or alias from input. |
+| GHSA-w7jw-789q-3m8p (critical), GHSA-hmw2-7cc7-3qxx, GHSA-34x7-hfp2-rc4v, GHSA-83g3-92jg-28cx, GHSA-8qq5-rm4j-mr97, GHSA-9ppj-qmqm-q256, GHSA-qffp-2rhf-9h96, GHSA-r6q2-hw4h-h46w | shell-quote 1.8.3, form-data 3.0.4, tar 6.2.1 (6 rows) | critical / high | Expo and React Native dev tools of the frozen `apps/mobile`, as in the section of 2026-09-08. **Expires 2027-03-31**, or when `apps/mobile` is removed or unfrozen. |
+
+**Pruned.** Twenty-nine entries whose package is already patched. An audit without the ignore list no longer reports any of them: next (7), @xmldom/xmldom (5), fast-uri (6), brace-expansion (3), nodemailer (2), js-yaml (GHSA-52cp-r559-cp3m, GHSA-5p4m-2wfm-xmqj), ws (GHSA-96hv-2xvq-fx4p), undici (GHSA-vxpw-j846-p89q), braces (GHSA-vfj7-8cjw-p6xm), node-forge (GHSA-86w9-cpqp-85rv). Their rows above stay as history.
+
+Result: `pnpm audit --prod --audit-level=high` exits 0. The ignore list went from 64 entries to 43, and all 43 are still needed.

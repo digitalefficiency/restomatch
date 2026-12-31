@@ -161,6 +161,17 @@ describe('POS CSV adapter — S1 cross-QA', () => {
     ]);
   });
 
+  it('a blank line does not hand a short comma file to the ";" in its item names', () => {
+    const items = ['קטן', 'גדול', 'משפחתי'].map((size, i) => `01/10/2026,${i + 1},סלט; ירקות; ${size},2,${i + 1}0.50`);
+    const out = csvPosProvider.parse(csv(['תאריך,קוד פריט,שם פריט,כמות,מכירות נטו', '', ...items, '31/02/2026,4,סלט; ירקות; שבור,1,9.00', ''].join('\r\n')));
+    expect(out.rows.map((r) => [r.itemRef, r.itemName, r.qtyMilli, r.netAgorot])).toEqual([
+      ['1', 'סלט; ירקות; קטן', 2000, 1050],
+      ['2', 'סלט; ירקות; גדול', 2000, 2050],
+      ['3', 'סלט; ירקות; משפחתי', 2000, 3050],
+    ]);
+    expect(out.issues).toEqual([{ line: 6, code: 'BAD_DATE' }]); // still the line in the file
+  });
+
   it('a day whose every row was rejected is reported (its old data stays)', () => {
     const out = csvPosProvider.parse(csv('date,item,qty,net\n2026-10-01,A,1,10\n2026-10-02,B,x,10\n'));
     expect(out.rejectedDays).toEqual(['2026-10-02']);
