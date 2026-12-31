@@ -98,9 +98,15 @@ async function open(browser: Browser, s: CopyScreen): Promise<Page> {
     viewport: VIEWPORT[s.vp],
     ...(s.role === 'anon' ? {} : { storageState: await stateFor(browser, s.role) }),
   });
-  // The metric is Hebrew (§5.1): a member's saved language (the seed's receiver prefers English,
-  // a later spec clears it) must not switch the words being counted. The cookie wins over it.
-  await ctx.addCookies([{ name: 'rm_locale', value: 'he', url: test.info().project.use.baseURL! }]);
+  const url = test.info().project.use.baseURL!;
+  await ctx.addCookies([
+    // The metric is Hebrew (§5.1): a member's saved language (the seed's receiver prefers English,
+    // a later spec clears it) must not switch the words being counted. The cookie wins over it.
+    { name: 'rm_locale', value: 'he', url },
+    // The baselines were recorded with the cookie window above the page, and it pushes words out of the
+    // first screen. It is off by default since UNSLOP-10; with it on, the numbers stay comparable.
+    { name: 'rm_consent_force', value: '1', url },
+  ]);
   const page = await ctx.newPage();
   await page.goto(s.route);
   await page.waitForLoadState('networkidle');
