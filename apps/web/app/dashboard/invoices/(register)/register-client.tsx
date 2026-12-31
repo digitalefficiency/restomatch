@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { flushSync } from 'react-dom';
-import { Banner, Button, startPrint, useAnnounce } from '@/lib/components';
+import { startPrint, useAnnounce } from '@/lib/components';
 import { downloadText, parseTableState, updateTableUrl, useTableUrlState, type Density, type TableUrlState } from '@/lib/components/table';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { parseView, viewPlaces, type ViewParam } from '@/lib/invoices/places';
 import type { GapRole } from '@/lib/invoices/types';
-import { isOnline, probe } from '@/lib/net/online';
+import { isOnline } from '@/lib/net/online';
 import { singleKeysEnabled, useIsNarrow, usePrefs } from '@/lib/prefs';
 import { COLUMN_IDS, columnsShown, registerColumns } from './columns';
 import { listCsv } from './export';
@@ -21,12 +21,14 @@ import { ListBar } from './list-bar';
 import { ListHead, ListLead } from './list-head';
 import { ListTable, Pager, ShowAll } from './list-table';
 import { PHONE_ROWS, listView, monthRows, pageOf } from './list-view';
-import type { ListData, RegisterRow, RowContext, UnreadReason } from './model';
-import { ExtraView, type LinesView, type MoreLists } from './other-views';
+import type { RegisterRow, RowContext } from './model';
+import { ExtraView, NotRead, type MoreLists } from './other-views';
 import { PlaceCards } from './place-cards';
 import { cardPressed, placeCards, type CardId } from './places-view';
+import type { MonthRead } from './read-month';
 import { rowActionOf } from './row-keys';
 import { SummaryPane, SummarySheet } from './summary';
+import { useMonth } from './use-month';
 
 const NO_ROWS: readonly RegisterRow[] = [];
 /** A pause in the typing, or in the arrows on the closed supplier filter, before the count is read out. */
@@ -99,39 +101,6 @@ const SHEET_ROOM = <div aria-hidden="true" className="h-[72dvh]" />;
  */
 const SCREEN = 'lg:flex lg:[&:not(p~*)>section]:-mt-8 lg:[p~&>section]:border-t';
 
-/** By the server's clock: when each render of the month was first on screen (`useFreshOnReturn`). */
-const firstShown = new Map<number, number>();
-
-/**
- * Back and Forward bring the page from the router's cache, as it was before a gap was decided on
- * the desk: a render that was on screen before is read again. A press that changes the address
- * during that read drops it, and the old render stays: it is then asked for once more.
- */
-function useFreshOnReturn(nowMs: number) {
-  const router = useRouter();
-  const [reading, startReading] = useTransition();
-  const tries = useRef(0);
-  useEffect(() => {
-    const first = firstShown.get(nowMs);
-    if (first == null) {
-      firstShown.set(nowMs, performance.now());
-      tries.current = 0;
-      return;
-    }
-    if (reading || tries.current === 5 || performance.now() - first < 1_000) return;
-    let here = true;
-    // Asked first: when a refresh cannot reach the server, the browser's error page takes the list's place.
-    void probe().then((answers) => {
-      if (!here || !answers) return;
-      tries.current += 1;
-      startReading(() => router.refresh());
-    });
-    return () => {
-      here = false;
-    };
-  }, [nowMs, reading, router]);
-}
-
 /**
  * What the list was filtered by: it is not in the address, and Back should bring it with the rows. Kept by render of the
  * month, and by address for a Back that has to read the month anew: a `router.refresh()` on another screen (a page that
@@ -143,8 +112,8 @@ const address = () => window.location.pathname + window.location.search;
 let returnedTo: string | null = null;
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => (returnedTo = address()));
 
-const filterOf = (nowMs: number) =>
-  filters.get(nowMs) ?? (returnedTo != null && returnedTo === address() ? filters.get(returnedTo) : undefined);
+const filterOf = (render: number) =>
+  filters.get(render) ?? (returnedTo != null && returnedTo === address() ? filters.get(returnedTo) : undefined);
 
 const onBackAndForward = (notify: () => void) => {
   window.addEventListener('popstate', notify);
@@ -161,11 +130,11 @@ const monthInAddress = () => new URLSearchParams(window.location.search).get('mo
  *   It keeps its last state, or it would be drawn under the other month's place: no rows, and the page too short for
  *   its scroll position.
  */
-function useListUrl(month: string | null, nowMs: number): { url: TableUrlState; leaving: boolean } {
+function useListUrl(month: string | null, render: number): { url: TableUrlState; leaving: boolean } {
   const params = useSearchParams();
   const [url] = useTableUrlState();
   const [, readAgain] = useReducer((n: number) => n + 1, 0);
-  useLayoutEffect(() => readAgain(), [nowMs]);
+  useLayoutEffect(() => readAgain(), [render]);
   const ours = useSyncExternalStore(onBackAndForward, monthInAddress, () => month) === month;
   const [last, setLast] = useState(url);
   if (ours && last !== url) setLast(url);
@@ -200,25 +169,12 @@ function useOpenId(sel: string | null, monthPending: boolean): { sel: string | n
   };
 }
 
-export interface RegisterClientProps {
-  /** Null when the month could not be read. */
-  list: ListData | null;
-  /** The invoices to complete, of every month; null when they could not be read. */
-  lines: LinesView | null;
-  /** By invoice id: why it still waits for a person's reading. */
-  unread: Readonly<Record<string, UnreadReason>>;
-  /** How many documents came in and wait ("נכנסות"); null with no intake channel on. */
-  intake: MoreLists['intake'];
+export interface RegisterClientProps extends MonthRead {
+  /** An intake channel is on: only then "נכנסות" and its link (with both off the inbox is a 404). */
+  intakeOn: boolean;
   viewer: GapRole;
   /** `month` as it stood in the address this page was read for. */
   monthParam: string | null;
-  monthOffset: number;
-  monthLabel: string;
-  /** The first days of a month opened the previous one, because this month is still empty. */
-  fellBack: boolean;
-  timeZone: string;
-  /** The server's clock at this render: "10 ימים" reads the same in both. */
-  nowMs: number;
 }
 
 /**
@@ -226,41 +182,31 @@ export interface RegisterClientProps {
  * page, the columns and the density; the search and the supplier live here. Nothing is written to
  * the address on load. One tab stop in the rows; the focus never falls to the page.
  */
-export function RegisterClient({
-  list,
-  lines,
-  unread,
-  intake,
-  viewer,
-  monthParam,
-  monthOffset,
-  monthLabel,
-  fellBack,
-  timeZone,
-  nowMs,
-}: RegisterClientProps) {
+export function RegisterClient({ intakeOn, viewer, monthParam, ...sent }: RegisterClientProps) {
   const t = useT(invoices);
   const locale = useLocale();
+  const { read, busy, failures, readAgain } = useMonth(sent, { month: monthParam, viewer, locale });
+  const { list, lines, unread, monthOffset, monthLabel, fellBack, timeZone, nowMs } = read;
+  const intake = intakeOn ? { count: read.intakeCount } : null;
   const router = useRouter();
   const announce = useAnnounce();
   const prefs = usePrefs();
   // Paper is as narrow as a phone, and a desk's print would turn into one: a print has no sheet and no first eight.
   const printing = usePrinting();
   const narrow = useIsNarrow() && !printing;
-  const { url, leaving } = useListUrl(monthParam, nowMs);
-  // Pending from a press on another month (`asked`), or on "נסו שוב": the screen answers before the server does.
+  const { url, leaving } = useListUrl(monthParam, sent.nowMs);
+  // Pending from the press on another month (`asked`): the screen answers before the server does.
   const [stepping, startMonth] = useTransition();
   const [asked, setAsked] = useState<number | null>(null);
   const nextMonth = stepping ? asked : null;
   const monthPending = stepping || leaving;
   const { sel, carry } = useOpenId(url.sel, monthPending);
-  useFreshOnReturn(nowMs);
-  const [query, setQuery] = useState(() => filterOf(nowMs)?.query ?? '');
-  const [supplier, setSupplier] = useState(() => filterOf(nowMs)?.supplier ?? null);
+  const [query, setQuery] = useState(() => filterOf(sent.nowMs)?.query ?? '');
+  const [supplier, setSupplier] = useState(() => filterOf(sent.nowMs)?.supplier ?? null);
   useEffect(() => {
     returnedTo = null;
-    for (const key of [nowMs, address()]) filters.set(key, { query, supplier });
-  }, [nowMs, query, supplier, url]);
+    for (const key of [sent.nowMs, address()]) filters.set(key, { query, supplier });
+  }, [sent.nowMs, query, supplier, url]);
   const [allOnPhone, setAllOnPhone] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -439,11 +385,19 @@ export function RegisterClient({
     if (steps) moveFrom(openIndex, action);
     else closeSummary();
   };
-  // A page just loaded with a summary (`sel`) has the focus nowhere: its keys do not come through the root.
+  // The focus may be outside the root: nowhere, on a page just loaded with a summary (`sel`), or on the shell's own
+  // column, when Back took longer than the shell waits for a title. The keys are then heard here.
   useEffect(() => {
     if (!open || narrow) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target === document.body && !e.defaultPrevented && !e.isComposing && rowActionOf(e, false) === 'close') closeSummary();
+      const onColumn = (e.target as Element).id === 'main-content';
+      if ((e.target !== document.body && !onColumn) || e.defaultPrevented || e.isComposing) return;
+      const action = rowActionOf(e, false);
+      if (action === 'close') closeSummary();
+      else if (onColumn && (action === 'next' || action === 'prev')) {
+        e.preventDefault();
+        moveFrom(openIndex, action);
+      }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -536,13 +490,6 @@ export function RegisterClient({
     setAsked(offset);
     startMonth(() => router.push(hrefOf(offset), { scroll: false }));
   };
-  /** "נסו שוב". The server is asked for a sign of life first, as after Back (`useFreshOnReturn`). */
-  const readAgain = () => {
-    setAsked(null);
-    startMonth(async () => {
-      if (await probe()) startMonth(() => router.refresh());
-    });
-  };
   const [monthShown, setMonthShown] = useState(monthOffset);
   if (monthShown !== monthOffset) {
     setMonthShown(monthOffset);
@@ -551,12 +498,13 @@ export function RegisterClient({
   }
 
   // What changed is said once it stands: a card or a month at once, a search or a supplier after a pause.
-  const failed = extra === 'lines' ? !lines : !extra && !list;
+  const missing = extra === 'lines' ? !lines : !extra && !list;
+  const older = failures > 0 && !missing;
   const counted = extra ? null : ((narrow ? count.phone : count.desk) ?? t('list.empty.nothing'));
-  const said = failed ? t('register.error') : counted;
+  const said = missing ? t('register.error') : older ? t('list.older') : counted;
   const filterNow = JSON.stringify([supplier?.id ?? null, query]);
   // What could not be read is said each time it fails.
-  const shownNow = JSON.stringify([monthOffset, view, filterNow, failed ? nowMs : null]);
+  const shownNow = JSON.stringify([monthOffset, view, filterNow, missing || older ? [nowMs, failures] : null]);
   const announced = useRef({ shownNow, monthOffset, filterNow });
   useEffect(() => {
     const before = announced.current;
@@ -592,10 +540,12 @@ export function RegisterClient({
 
   /* ── Drawing ──────────────────────────────────────────────────────────────────────────────── */
 
+  const pending = monthPending || busy;
+
   if (extra) {
     return (
-      <div {...root} aria-busy={monthPending || undefined} className={monthPending ? 'opacity-60' : undefined}>
-        <ExtraView view={extra} lines={lines} more={more} onView={showView} onRetry={readAgain} />
+      <div {...root} aria-busy={pending || undefined} className={pending ? 'opacity-60' : undefined}>
+        <ExtraView view={extra} lines={lines} older={older} more={more} onView={showView} onRetry={readAgain} />
       </div>
     );
   }
@@ -606,7 +556,7 @@ export function RegisterClient({
       monthOffset={nextMonth ?? monthOffset}
       monthLabel={monthLabel}
       fellBack={fellBack}
-      pending={monthPending}
+      pending={pending}
       hrefOf={hrefOf}
       onMonth={goToMonth}
       search={list ? { value: query, onChange: search, ref: searchRef } : null}
@@ -617,16 +567,8 @@ export function RegisterClient({
     return (
       <div {...root}>
         {head}
-        <div aria-busy={monthPending || undefined} className={monthPending ? 'mt-4 opacity-60' : 'mt-4'}>
-          <Banner
-            tone="danger"
-            title={t('register.error')}
-            action={
-              <Button variant="secondary" size="sm" className="max-lg:min-h-11" onClick={readAgain}>
-                {t('register.retry')}
-              </Button>
-            }
-          />
+        <div aria-busy={pending || undefined} className={pending ? 'mt-4 opacity-60' : 'mt-4'}>
+          <NotRead onRetry={readAgain} />
         </div>
       </div>
     );
@@ -648,6 +590,7 @@ export function RegisterClient({
     <div {...root} data-visible-total={totals.totalAgorot ?? 0} className={SCREEN}>
       <div className="min-w-0 flex-1">
         {head}
+        {older ? <NotRead older onRetry={readAgain} className="mt-3" /> : null}
         <ListLead text={headlineOf(month, list.open, locale)} action={headlineAction(month, list.open, viewer)} />
         <PlaceCards cards={placeCards(list, viewer, locale)} view={view} summaryOpen={summary != null} onPick={pickCard} />
         <ListBar
@@ -677,7 +620,7 @@ export function RegisterClient({
           openId={openId}
           tabStop={tabStop}
           phoneAll={phoneAll}
-          busy={monthPending}
+          busy={pending}
           empty={whole || month.length === 0 ? null : query.trim() !== '' || supplier ? 'filter' : 'view'}
           onClearFilter={clearFilter}
           onWholeMonth={showMonth}

@@ -49,6 +49,7 @@ const linesOf = (...rows: Row[]): LinesView => ({ count: rows.length, rows });
 const viewProps = (over: Partial<ExtraViewProps> = {}): ExtraViewProps => ({
   view: 'lines',
   lines: linesOf(failed(), held()),
+  older: false,
   more: { lines: 2, intake: { count: 5 } },
   onView: nothing,
   onRetry: nothing,
@@ -169,6 +170,18 @@ describe('?view=lines, the invoices that wait for a person', () => {
 
     const onRetry = vi.fn();
     press({ ...over, onRetry }, 'נסו שוב');
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('one that could not be read again stays, with a line above it that says so, and tries again', () => {
+    const html = view({ older: true });
+    expect(pieces(html, ROW)).toHaveLength(2);
+    expect(wordsIn(html.slice(0, html.indexOf(LIST)))).toMatch(/ הרשימה לא התעדכנה\. נסו שוב$/);
+    // Quiet: the list is all there. The red one is for a list that is not.
+    expect([html, view({ lines: null })].map((drawn) => /data-banner="(\w+)"/.exec(drawn)?.[1])).toEqual(['neutral', 'danger']);
+
+    const onRetry = vi.fn();
+    press({ older: true, onRetry }, 'נסו שוב');
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 

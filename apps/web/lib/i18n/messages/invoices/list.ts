@@ -85,6 +85,8 @@ export const listHe = {
     noMatch: 'אין חשבונית שמתאימה לסינון',
     nothing: 'אין כאן חשבוניות',
   },
+  /** The month could not be read again: what is on screen may be from before a gap was decided. */
+  older: 'הרשימה לא התעדכנה.',
   /** The export's own columns, added only when a row has a gap on that basis. */
   csv: { gapIncl: 'פער כולל מע״מ', gapVat: 'פער, מע״מ בלבד' },
   /** The read-only summary of a row. Unit prices, quantities and percents arrive formatted. */
@@ -175,6 +177,7 @@ export const listEn: Shape<typeof listHe> = {
     noMatch: 'No invoice matches the filter',
     nothing: 'No invoices here',
   },
+  older: 'The list was not updated.',
   csv: { gapIncl: 'Gap incl. VAT', gapVat: 'Gap, VAT only' },
   summary: {
     aria: { title: 'Invoice summary', close: 'Close the summary' },

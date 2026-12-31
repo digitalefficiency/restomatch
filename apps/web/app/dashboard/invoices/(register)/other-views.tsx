@@ -13,7 +13,7 @@ import type { ViewParam } from '@/lib/invoices/places';
 import { INBOX_HREF, unreadHref } from './links';
 import { Ltr } from './pieces';
 
-/** `?view=lines`: the invoices that wait for a person (`invoices.needsLines`), worded on the server. No ₪. */
+/** `?view=lines`: the invoices that wait for a person (`invoices.needsLines`), in the words of `read-month.ts`. No ₪. */
 export interface LinesView {
   count: number;
   rows: {
@@ -89,17 +89,39 @@ export function MoreListsGroup({ more, view, onView }: MoreListsProps) {
   );
 }
 
+/**
+ * A read that failed, with its retry: there is nothing to show, or (`older`) what is on screen could not be read
+ * again and may be from before a gap was decided.
+ */
+export function NotRead({ older = false, onRetry, className }: { older?: boolean; onRetry: () => void; className?: string }) {
+  const t = useT(invoices);
+  return (
+    <Banner
+      tone={older ? 'neutral' : 'danger'}
+      title={t(older ? 'list.older' : 'register.error')}
+      className={className}
+      action={
+        <Button variant="secondary" size="sm" className="max-lg:min-h-11" onClick={onRetry}>
+          {t('register.retry')}
+        </Button>
+      }
+    />
+  );
+}
+
 export interface ExtraViewProps {
   view: 'lines' | 'intake';
   /** Null when they could not be read. */
   lines: LinesView | null;
+  /** What is on screen could not be read again. */
+  older: boolean;
   more: MoreLists;
   onView: (view: ViewParam | null) => void;
   onRetry: () => void;
 }
 
 /** The two lists that are not a place of the month: invoices to complete, and documents that came in. */
-export function ExtraView({ view, lines, more, onView, onRetry }: ExtraViewProps) {
+export function ExtraView({ view, lines, older, more, onView, onRetry }: ExtraViewProps) {
   const t = useT(invoices);
   return (
     <>
@@ -115,6 +137,7 @@ export function ExtraView({ view, lines, more, onView, onRetry }: ExtraViewProps
       <div className="mt-3">
         <MoreListsGroup more={more} view={view} onView={onView} />
       </div>
+      {older ? <NotRead older onRetry={onRetry} className="mt-3" /> : null}
       <div className="mt-3">
         {view === 'intake' ? (
           <>
@@ -124,15 +147,7 @@ export function ExtraView({ view, lines, more, onView, onRetry }: ExtraViewProps
             </LinkButton>
           </>
         ) : !lines ? (
-          <Banner
-            tone="danger"
-            title={t('register.error')}
-            action={
-              <Button variant="secondary" size="sm" className="max-lg:min-h-11" onClick={onRetry}>
-                {t('register.retry')}
-              </Button>
-            }
-          />
+          <NotRead onRetry={onRetry} />
         ) : lines.rows.length === 0 ? (
           <div data-testid="register-lines-empty">
             <EmptyState variant="inline" align="start" title={t('needsLines.empty')} description={t('needsLines.emptyBody')} />

@@ -204,14 +204,21 @@ async function onPaper(page: Page) {
   await page.emulateMedia({ media: null });
   return paper;
 }
-/** How the server answers from here on when the list is read: another month, or this one again. A link's prefetch goes through. */
+/** How the server answers from here on when the router asks for a month. A link's prefetch goes through. */
 const onRead = (page: Page, answer: (route: Route) => Promise<unknown>) =>
   page.route(
     (url) => url.pathname === '/dashboard/invoices' && url.searchParams.has('_rsc'),
     (route) => (route.request().headers()['next-router-prefetch'] ? route.continue() : answer(route)),
   );
+/** And when the list on screen reads its month again: after Back, and on "נסו שוב". */
+const REREAD = /\/api\/trpc\/[^?]*invoices\.list/;
+const onReread = (page: Page, answer: (route: Route) => Promise<unknown>) => page.route(REREAD, answer);
 /** The sign of life that the app asks of its server. */
 const HEALTH = /\/api\/healthz/;
+/** The procedures of a request, in the order of its answers. */
+const proceduresOf = (route: Route) => decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!).split(',');
+/** The answer for one that failed: a 4xx, so nothing tries it again by itself. */
+const refusal = (path: string) => ({ error: { json: { message: 'e2e', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400, path } } } });
 /** Only after a while: there is time to press something else. */
 const slowly = async (route: Route) => {
   await new Promise((later) => setTimeout(later, 1_500));
@@ -507,10 +514,24 @@ test('Escape closes the summary from a card, from inside it and after a press on
   await done(page);
 });
 
-test('a page loaded with its summary open: nothing has the focus yet, and Escape closes the summary all the same', async ({ browser }) => {
+test('the focus outside the list, with a summary open: Escape closes it, and from the page around the list the arrows go on', async ({ browser }) => {
   const page = await open(browser, address('many', `&sel=${fx.many[2]}`));
   await shows(page, 2);
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  expect(await page.evaluate(() => document.activeElement === document.body), 'a page just loaded: nothing has it').toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(pane(page)).toHaveCount(0);
+  await expectOn(page, 2);
+  // Where the shell leaves it after Back, when the list took longer than the shell waits for its title.
+  const around = page.locator('#main-content');
+  await page.keyboard.press('Enter');
+  await shows(page, 2);
+  for (const [key, index] of [['ArrowDown', 3], ['ArrowUp', 2]] as const) {
+    await around.focus();
+    await page.keyboard.press(key);
+    await shows(page, index);
+    await expectOn(page, index);
+  }
+  await around.focus();
   await page.keyboard.press('Escape');
   await expect(pane(page)).toHaveCount(0);
   await expectOn(page, 2);
@@ -629,16 +650,8 @@ test('a row has a name; selecting its text copies and opens nothing, and the pre
 test('a read that failed is said, on the page and to a screen reader, and can be tried again', async ({ browser }) => {
   const page = await open(browser, address('many'));
   const failed = 'חלק מהנתונים לא נטען.';
-  // One answer per procedure of the batch, a 4xx: it is not tried again by itself.
   const path = /\/api\/trpc\/[^?]*invoices\.detail/;
-  await page.route(path, (route) => {
-    const procedures = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!).split(',');
-    return route.fulfill({
-      status: 400,
-      contentType: 'application/json',
-      body: JSON.stringify(procedures.map((name) => ({ error: { json: { message: 'e2e', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400, path: name } } } }))),
-    });
-  });
+  await page.route(path, (route) => route.fulfill({ status: 400, json: proceduresOf(route).map(refusal) }));
   await at(page, 1).focus();
   await page.keyboard.press('Enter');
   await expect(pane(page).getByRole('status')).toHaveText(failed);
@@ -909,15 +922,18 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
   const list = page.getByTestId('invoice-register');
   const [failed, retry] = ['לא הצלחנו לטעון את החשבוניות.', page.getByRole('button', { name: 'נסו שוב' })];
   const said = page.locator('[data-live="polite"]').first();
-  // As `page.tsx` sends what it could not read: null in its place.
-  let missing: RegExp | null = /("list":)\{.*?\}(,"lines":)/s;
-  let down = false;
-  await page.route(HEALTH, (route) => (down ? route.abort() : route.continue()));
+  // The month comes as `page.tsx` sends one that it could not read: null in its place.
   await onRead(page, async (route) => {
-    if (down) return route.abort();
-    if (!missing) return route.continue();
     const answer = await route.fetch();
-    await route.fulfill({ response: answer, body: (await answer.text()).replace(missing, '$1null$2') });
+    await route.fulfill({ response: answer, body: (await answer.text()).replace(/("list":)\{.*?\}(,"lines":)/s, '$1null$2') });
+  });
+  // What fails when the list reads it again: the way to the server, or one part.
+  let fails: 'network' | 'invoices.needsLines' | null = 'network';
+  await onReread(page, async (route) => {
+    if (fails === 'network') return route.abort();
+    const answer = await route.fetch();
+    const parts = (await answer.json()) as unknown[];
+    await route.fulfill({ response: answer, json: proceduresOf(route).map((name, i) => (name === fails ? refusal(name) : parts[i])) });
   });
   await page.getByRole('link', { name: 'החודש הקודם' }).click();
   await expect(retry).toBeVisible();
@@ -925,15 +941,14 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
   await expect(list).not.toContainText(/₪|חשבוניות החודש|אין כאן/);
   const month = await page.getByTestId('register-month').innerText();
   await expect(said).toHaveText(`${month}. ${failed}`);
-  // No way to the server: "נסו שוב" asks first and stays. The router would leave the list for the browser's own error page.
-  down = true;
+  // No way to the server: the screen stays, and so does the button under the focus. A page that loads would end on the browser's own error.
   await page.evaluate(() => Object.assign(window, { samePage: true }));
   await retry.click();
   await page.waitForTimeout(1_000);
   expect(await page.evaluate(() => 'samePage' in window), 'the page was not loaded anew').toBe(true);
   await expect(list).toContainText(failed);
-  down = false;
-  missing = /("lines":)\{.*?\}(,"unread":)/s;
+  await expect(retry).toBeFocused();
+  fails = 'invoices.needsLines';
   await retry.click();
   await expect(page.locator(`tr[data-row-id="${fx.back}"]`)).toBeVisible();
   await expect(card(page, 'all'), 'the button is gone, and the focus not with it').toBeFocused();
@@ -942,7 +957,7 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
   await complete.click();
   await expect(list).toContainText(failed);
   await expect(said).toHaveText(failed);
-  missing = null;
+  fails = null;
   await retry.click();
   await expect(retry).toHaveCount(0);
   await expect(list).not.toContainText(failed);
@@ -963,9 +978,10 @@ test('Back from an invoice brings the list as it was left, with no network too: 
     document.querySelector<HTMLElement>('[data-testid="invoice-summary"] a[href*="from=register"]')!.click();
   });
   await page.waitForURL(new RegExp(`/dashboard/invoices/${fx.many[10]}\\?from=register`));
-  // The list would read itself again. With no way to the server that ends on the browser's own error page, in the list's place.
+  // The list reads itself again, and there is no way to the server.
   await page.route(HEALTH, (route) => route.abort());
   await onRead(page, (route) => route.abort());
+  await onReread(page, (route) => route.abort());
   await page.evaluate(() => Object.assign(window, { samePage: true }));
   await page.goBack();
   await shows(page, 10);
@@ -978,6 +994,39 @@ test('Back from an invoice brings the list as it was left, with no network too: 
   await page.keyboard.press('ArrowDown');
   await shows(page, 11);
   await expect(at(page, 11)).toBeFocused();
+  // It may be older than what was decided since, and says so, aloud too; it reads itself once the way is open again.
+  const [older, line] = ['הרשימה לא התעדכנה.', page.getByTestId('invoice-register').locator('[data-banner]')];
+  await expect(line).toContainText(older);
+  await expect(page.locator('[data-live="polite"]').first()).toHaveText(older);
+  await page.unroute(HEALTH);
+  await page.unroute(REREAD);
+  await expect(line).toHaveCount(0);
+  await shows(page, 11);
+  await expect(at(page, 11)).toBeFocused();
+  await done(page);
+});
+
+test('from row to row through their invoices and Back, faster than the list is read again: every Back ends on the list', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  await page.waitForTimeout(1_200); // the list reads again what was on the screen for more than a second
+  // Never through the router: its refresh empties what it keeps, and after a press just before the new page was drawn,
+  // the next Back led nowhere.
+  let refreshes = 0;
+  await onRead(page, (route) => {
+    refreshes += 1;
+    return route.continue();
+  });
+  await onReread(page, slowly);
+  for (const index of [1, 2, 3]) {
+    await at(page, index).click();
+    await shows(page, index);
+    await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
+    await expect(page.getByTestId('cockpit-title')).toBeVisible();
+    await page.goBack();
+    await shows(page, index);
+    await expect(rows(page)).toHaveCount(PAGE_SIZE);
+  }
+  expect(refreshes).toBe(0);
   await done(page);
 });
 
@@ -1044,16 +1093,16 @@ test('Back from the approvals desk shows what was decided there: the row, the ca
   await page.waitForURL(/\/dashboard\/approvals\?invoice=/);
   await withSql((sql) => decide(sql, fx.back));
   let reads = 0;
-  await onRead(page, (route) => {
+  await onReread(page, (route) => {
     reads += 1;
     return slowly(route);
   });
   await page.goBack();
   await expect.poll(() => reads).toBe(1);
-  // The press closes the summary, and its change of the address drops the read that is on its way.
+  // The press closes the summary and changes the address: neither calls the read off.
   await card(page, 'all').click();
   await expect(row.locator('[data-col="who"]')).toContainText('הפער: נוסף לבקשת הזיכוי');
-  expect(reads, 'and it is made once more').toBe(2);
+  expect(reads).toBe(1);
   await expect(card(page, 'r-owner')).toHaveCount(0);
   await expect(card(page, 'ok')).toHaveAttribute('data-count', '1');
   await expect(sentence).toHaveText('אין פערים פתוחים החודש.');
