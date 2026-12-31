@@ -397,8 +397,10 @@
       ],
       "wave": 2,
       "startFrom": "main",
-      "mergeIn": [],
-      "base": "main",
+      "mergeIn": [
+        "claude/fix-price-import"
+      ],
+      "base": "claude/fix-price-import",
       "branch": "claude/unslop-06-suppliers-catalog",
       "optional": false,
       "gates": [
@@ -540,7 +542,8 @@
       "gates": [
         "test-sentinel",
         "icp-keeper",
-        "rtl-design-steward"
+        "rtl-design-steward",
+        "tenant-security-warden"
       ],
       "owns": [
         "apps/web/app/dashboard/page.tsx",
@@ -584,6 +587,18 @@
           "owner": "shared",
           "who": "UNSLOP-08",
           "what": "The test of that dot."
+        },
+        {
+          "file": "apps/web/app/receiver-sw.js/route.ts",
+          "owner": "shared",
+          "who": "UNSLOP-08",
+          "what": "Only what opens the receiver's \"היום\" from the copy on the phone when there is no connection."
+        },
+        {
+          "file": "apps/web/lib/__tests__/receiverSw.test.ts",
+          "owner": "shared",
+          "who": "UNSLOP-08",
+          "what": "The tests of that copy."
         },
         {
           "file": "apps/web/lib/copy/budget.allow.ts",

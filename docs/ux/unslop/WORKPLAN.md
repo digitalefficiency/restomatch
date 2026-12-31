@@ -37,12 +37,20 @@ The second is wider than the first, so **all 24 proposals are approved as writte
 | `UNSLOP-10` | No cookie window, one draft warning on the legal pages | 8, 9 | 2 | `claude/unslop-10-legal` |
 | `UNSLOP-09` | One way to write dates, amounts and words; the invoice leftovers | 21, 22 | 3 | `claude/unslop-09-words` |
 
-Every package starts from `main` and its pull request is based on `main`.
+Every package starts from `main` and its pull request is based on `main`, except `UNSLOP-06`: it starts from
+`claude/fix-price-import` (#406) and is based on it, because both change the catalogue and contracts.
 
 **Why waves.** All sessions of the account share one weekly allowance, which renews on 02.01.2027 at 06:00
 UTC. It ran out once, on 28.11.2026, with two sessions open. The first wave holds the five proposals the owner
 chose first, together with the proposals that live in the same files. The second wave opens when sessions of the
 first finish, and at the latest when the allowance renews.
+
+The owner then asked for the next sessions at once and at max effort, on 31.12.2026:
+
+> תפתח את הסשנים הבאים ב-max effort
+
+So `UNSLOP-06`, `07`, `08` and `10` were opened that day, at max effort. `UNSLOP-09` still opens last, at the same
+effort, because it corrects what the others leave. Max effort means more care in one session, not more agents.
 
 **After the invoices area is on `main`** (pull requests 397, 401, 399, 403 and the two still being built):
 - the new videos of item 2 and the four product pictures of item 5, which show those screens;
@@ -78,6 +86,9 @@ first finish, and at the latest when the allowance renews.
    Then open one **draft** pull request against `main`, titled `ux(UNSLOP-NN): …`, and follow its checks.
    Two checks are red on `main` for reasons that are not yours: the package audit (fixed by #405) and one unit
    test on the last days of a month (fixed by #406).
+   **Save the work before that.** Commit after every finished item and push the branch while it has no pull
+   request: checks run only on pull requests and on `main`, so such a push starts none of them. The allowance can
+   run out in the middle of the work, and a container that stands idle can be removed with everything in it.
 10. **At most two automatic repairs** after a failed check. On the third failure stop and report.
 11. **Report** to the lead session, `session_01T7Gh3B1P1pcez94Hke64Gc`, with `send_message`, once when the pull
     request is open, and at once if something blocks you: the link, the items done, the items not done and why.
@@ -178,8 +189,11 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 
 ## UNSLOP-06 · Suppliers, the catalogue, contracts, the team
 
-- Pull request 406 changes the two import screens and the words of the catalogue and of contracts. Start after
-  it is on `main`, or merge `claude/fix-price-import` first and base the pull request on it.
+- Pull request 406 changes the two import screens and the words of the catalogue and of contracts. Your branch
+  starts from `claude/fix-price-import` and your pull request is based on it. That session may push once more: fetch
+  and merge it again before your own push. If #406 is on `main` by then, base the pull request on `main`.
+- The role names come with `UNSLOP-03` (`apps/web/lib/roles.ts`). On your branch the team screen still shows the old
+  ones: do not change them, and say so beside the picture.
 - "הזמנה חדשה" stays the primary button of the supplier page when nothing waits for a decision
   (`docs/ux/wave2/W2-11.md:128`).
 - The titles "קטלוג", "חוזים ומחירים" and "כרטסת ספקים" of item 16 are yours.
@@ -198,7 +212,10 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 ## UNSLOP-08 · Receiving on the phone, and "ask RestoMatch"
 
 - Both tabs stay (approved). Only their content changes. Nothing changes for the owner and the manager.
-- "היום" must open without a connection, as "קבלות" does today (`apps/web/lib/pwa/fieldSnapshot.ts`).
+- "היום" must open without a connection, as "קבלות" does today (`apps/web/lib/pwa/fieldSnapshot.ts`). Its address,
+  `/dashboard`, is also the home of the owner, with amounts, and today nothing outside `/dashboard/receiving` is ever
+  stored on the phone. Store it for a receiver only, keep the clean-up when someone signs out or another person signs
+  in, and prove both with a test.
 - `apps/web/e2e/W1-05.spec.ts` is also changed in #399 and on the branch of `INV-05`. Touch only the receiver's
   lines and name the overlap.
 - Receivers never see ₪. A new or changed string that receivers see needs all four overlay languages.
