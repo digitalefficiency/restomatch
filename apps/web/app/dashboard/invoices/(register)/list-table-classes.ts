@@ -34,7 +34,10 @@ export const T = {
     cn(
       // Under the sticky head (53 px with its heads on two lines) and above the sticky foot (up to 111 px).
       'cursor-pointer lg:scroll-mb-32 lg:scroll-mt-12 print:break-inside-avoid max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-x-3 max-lg:border-b max-lg:border-line-rule max-lg:py-2.5',
-      current ? 'bg-surface-selected' : 'hover:bg-surface-sunken',
+      // High contrast drops the tint: the same outline as the approvals queue's row.
+      current
+        ? 'bg-surface-selected forced-colors:[outline:var(--focus-width)_solid_Highlight] forced-colors:[outline-offset:calc(var(--focus-width)*-1)]'
+        : 'hover:bg-surface-sunken',
     ),
   /** The first eight rows of a phone, until "show all". */
   rowCut: '[@media_screen_and_(max-width:1023.98px)]:[&:nth-child(n+9)]:hidden',

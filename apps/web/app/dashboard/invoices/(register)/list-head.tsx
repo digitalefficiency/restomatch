@@ -46,7 +46,7 @@ function MonthStep({ kind, monthOffset, onMonth }: { kind: keyof typeof STEPS } 
         'inline-flex size-8 shrink-0 items-center justify-center rounded-control transition-colors duration-micro ease-standard',
         // A link gets no 44 px floor from the base layer, as a button does.
         'max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
-        leads ? 'text-fg-secondary hover:bg-surface-hover hover:text-fg' : 'cursor-default text-subtle',
+        leads ? 'text-fg-secondary hover:bg-surface-hover hover:text-fg' : 'cursor-default text-subtle forced-colors:text-[color:GrayText]',
       )}
     >
       <DirIcon kind={kind} />

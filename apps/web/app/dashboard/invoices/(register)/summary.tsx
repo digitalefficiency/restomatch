@@ -295,17 +295,45 @@ export function SummarySheet({ summary, onClose }: { summary: SummaryProps | nul
     if (!id || !heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
+    // This sheet keeps its height: the handle is there for a pull down, and is no button for the keyboard or a screen reader.
+    const handle = heading.closest('dialog')?.querySelector('button');
+    handle?.setAttribute('tabindex', '-1');
+    handle?.setAttribute('aria-hidden', 'true');
   }, [id]);
+  // A finger on the sheet would scroll the list behind it, and the tapped row out of sight.
+  const isOpen = id != null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const page = document.documentElement.style;
+    page.overflow = 'hidden';
+    page.scrollbarGutter = 'stable'; // a narrow window at a desk keeps its width without its scroll bar
+    return () => {
+      page.overflow = '';
+      page.scrollbarGutter = '';
+    };
+  }, [isOpen]);
+  const downAt = useRef(0);
   return (
     // Around the sheet and not in it: the second tap mostly comes down on the dimmed ground, which closes the sheet.
-    <div onClickCapture={notTwice} className="contents">
+    <div
+      onClickCapture={notTwice}
+      onPointerDownCapture={(e) => {
+        downAt.current = e.clientY;
+      }}
+      // To the sheet a tap on the handle, or a pull up, means "taller", and the next pull down only "smaller" again.
+      onPointerUpCapture={(e) => {
+        if (e.clientY - downAt.current <= 80) e.stopPropagation();
+      }}
+      className="contents"
+    >
       <Sheet
         open={summary != null}
         onClose={onClose}
         detent="auto"
-        // The tapped row stays in sight above it. (Large text enlarges what it measures too.) And it keeps the height of its
-        // text when the handle is tapped: if it grew, the same tap would press what comes to stand under the finger.
-        className="!h-auto !max-h-[min(calc(72dvh/var(--text-zoom,1)),calc(100dvh/var(--text-zoom,1)-233px))]"
+        // The tapped row stays in sight above it, unless the window is so low (a phone on its side, a page zoomed in) that nothing
+        // could be read then. (Large text enlarges what it measures too.) And it keeps the height of its text when the handle is
+        // tapped: if it grew, the same tap would press what comes to stand under the finger.
+        className="!h-auto !max-h-[max(min(calc(72dvh/var(--text-zoom,1)),calc(100dvh/var(--text-zoom,1)-233px)),min(20rem,calc(100dvh/var(--text-zoom,1)-0.75rem)))] forced-colors:border"
         title={
           summary ? (
             <span ref={title} className="break-words">

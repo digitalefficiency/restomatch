@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContextOptions, type Locator, type Page, type Route } from '@playwright/test';
 import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
 import { e2eSql } from './helpers';
 
@@ -191,6 +191,17 @@ const expectOn = (page: Page, index: number, why?: string) => expect.poll(() => 
 const focusKept = (page: Page, why: string) =>
   expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-testid="invoice-register"]') != null), why).toBe(true);
 const top = async (page: Page, index: number) => (await at(page, index).boundingBox())!.y;
+/** How the server answers from here on when the list is read: another month, or this one again. A link's prefetch goes through. */
+const onRead = (page: Page, answer: (route: Route) => Promise<unknown>) =>
+  page.route(
+    (url) => url.pathname === '/dashboard/invoices' && url.searchParams.has('_rsc'),
+    (route) => (route.request().headers()['next-router-prefetch'] ? route.continue() : answer(route)),
+  );
+/** Only after a while: there is time to press something else. */
+const slowly = async (route: Route) => {
+  await new Promise((later) => setTimeout(later, 1_500));
+  await route.continue().catch(() => {}); // the page may be gone
+};
 
 /* ───────────────────────────── the rows under the keyboard (acceptance 9) ───────────────────────────── */
 
@@ -308,6 +319,36 @@ test('an arrow held with the summary open reads from the server where it stops, 
   });
   await shows(page, 20);
   await expect.poll(() => [...read].map((id) => fx.many.indexOf(id)), 'the rows that are read, of the twenty it passed').toEqual([20]);
+  await done(page);
+});
+
+test('the arrow held over seventy rows with the summary open, in a browser that allows 100 changes of the address in 10 seconds: the address says where it stopped', async ({ browser }) => {
+  // Safari throws at the next one, and the whole screen went with it. Each change of ours is two: the router repeats it.
+  const page = await open(browser, address('many', `&sel=${fx.many[0]}`), DESK, (p) =>
+    p.addInitScript(() => {
+      const made: number[] = [];
+      for (const name of ['pushState', 'replaceState'] as const) {
+        const change = window.history[name];
+        window.history[name] = function (this: History, ...args: Parameters<typeof change>) {
+          const now = performance.now();
+          if (made.filter((then) => now - then < 10_000).length >= 100) throw new DOMException(`history.${name}(): 100 times in 10 seconds`, 'SecurityError');
+          made.push(now);
+          change.apply(this, args);
+        };
+      }
+    }),
+  );
+  await at(page, 0).focus();
+  await page.evaluate(async () => {
+    for (let i = 0; i < 70; i++) {
+      const key = i < 55 ? 'ArrowDown' : 'ArrowUp';
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { code: key, key, repeat: true, bubbles: true, cancelable: true }));
+      await new Promise((next) => setTimeout(next, 30));
+    }
+  });
+  await shows(page, 40);
+  await expectOn(page, 40);
+  await expect(page).toHaveURL(new RegExp(`[?&]sel=${fx.many[40]}(&|$)`));
   await done(page);
 });
 
@@ -625,6 +666,83 @@ test('a phone: the second tap of a double tap does not close the sheet that the 
   await done(page);
 });
 
+/** A finger put down at (195, y), moved by `by` and lifted. */
+async function swipe(page: Page, y: number, by: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at == null ? [] : [{ x: 195, y: at }] });
+  await touch('touchStart', y);
+  for (let step = 1; step <= 12; step++) await touch('touchMove', y + (by * step) / 12);
+  await touch('touchEnd');
+  await cdp.detach();
+}
+
+test('a phone: a finger on the sheet does not move the list behind it, and one pull on the handle closes it, also after a tap on it', async ({ browser }) => {
+  const page = await open(browser, address('many'), PHONE);
+  const from = async () => ({ row: Math.round(await top(page, 3)), sheet: Math.round((await sheet(page).boundingBox())!.y) });
+  await at(page, 3).tap();
+  await shows(page, 3);
+  await page.waitForTimeout(400); // the sheet's own way up
+  const before = await from();
+  expect(before.row, 'the tapped row stands above the sheet').toBeLessThan(before.sheet);
+  await swipe(page, before.sheet + 330, -260);
+  await swipe(page, before.sheet + 330, -260);
+  await swipe(page, before.sheet + 130, 200);
+  await page.waitForTimeout(600); // a fling would still run
+  expect(await from()).toEqual(before);
+
+  const handle = { x: 195, y: before.sheet + 14 };
+  await page.touchscreen.tap(handle.x, handle.y);
+  await swipe(page, handle.y, -200);
+  await expect(sheet(page)).toBeVisible();
+  await swipe(page, handle.y, 200);
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(at(page, 3)).toBeFocused();
+  // And the list moves again.
+  const y = await top(page, 3);
+  await swipe(page, 600, -200);
+  await expect.poll(() => top(page, 3)).toBeLessThan(y - 100);
+  await done(page);
+});
+
+for (const [what, width, height] of [
+  ['a phone on its side', 844, 390],
+  ['a small laptop at 200 %', 683, 325],
+  ['a desk at 400 %', 360, 225],
+] as const) {
+  test(`${what}, ${width}×${height}: the summary can be read, and its title, its link and the way out are in sight when focused`, async ({ browser }) => {
+    const page = await open(browser, address('many'), { viewport: { width, height } });
+    await at(page, 1).focus();
+    await page.keyboard.press('Enter');
+    await shows(page, 1);
+    const link = sheet(page).getByRole('link', { name: 'פתחו את החשבונית' });
+    await expect(link).toBeVisible();
+    const inSight = () => page.evaluate(() => {
+      const [box, over] = [document.activeElement!.getBoundingClientRect(), document.activeElement!.closest('dialog')!.getBoundingClientRect()];
+      return box.top >= Math.max(0, over.top) && box.bottom <= Math.min(window.innerHeight, over.bottom);
+    });
+    for (const control of [title(page), sheet(page).getByRole('button', { name: 'סגירה', exact: true }), sheet(page).getByRole('link', { name: 'להחלטה', exact: true }), link]) {
+      await expect(control).toBeFocused();
+      await expect.poll(inSight, String(await page.evaluate(() => document.activeElement!.textContent))).toBe(true);
+      await page.keyboard.press('Tab');
+    }
+    // Its text has room for more than a line: the scrolling box of the sheet.
+    expect(await link.evaluate((el) => el.closest('dialog')!.lastElementChild!.clientHeight)).toBeGreaterThan(100);
+    await page.keyboard.press('Escape');
+    await expect(at(page, 1)).toBeFocused();
+    await done(page);
+  });
+}
+
+test('in high contrast, where tints are dropped, the open row and the pressed card have an outline', async ({ browser }) => {
+  const page = await open(browser, address('many', `&view=r-owner&sel=${fx.many[2]}`), { ...DESK, forcedColors: 'active' });
+  const outline = (el: Locator) => el.evaluate((e) => `${getComputedStyle(e).outlineStyle} ${getComputedStyle(e).outlineWidth}`);
+  expect(await outline(at(page, 2))).toBe('solid 2px');
+  expect(await outline(at(page, 1))).toContain('none');
+  expect(await outline(card(page, 'r-owner'))).toBe('solid 2px');
+  await done(page);
+});
+
 test('a phone, motion reduced: the eighth row and the last one of "אצלכם" stand whole above the sheet when tapped', async ({ browser }) => {
   const page = await open(browser, address('many'), { ...PHONE, reducedMotion: 'reduce' });
   const above = async (index: number) => {
@@ -743,7 +861,82 @@ test('the months step from the keyboard: the focus stays on its arrow, another m
   await done(page);
 });
 
-test('Back from the approvals desk shows what was decided there: the row, the card and the sentence are read again', async ({ browser }) => {
+test('presses while a month is on its way: two on the arrow go two months back, and a search typed then does not call the month off', async ({ browser }) => {
+  // With a summary open: the first letter closes it.
+  const page = await open(browser, address('many', `&sel=${fx.many[0]}`));
+  await onRead(page, slowly);
+  const prev = page.getByRole('link', { name: 'החודש הקודם' });
+  await prev.click();
+  await prev.click();
+  await search(page).pressSequentially('late');
+  await expect(page.locator(`tr[data-row-id="${fx.late}"]`)).toBeVisible();
+  await expect(page).toHaveURL(address('late'));
+  await expect(search(page)).toHaveValue('late');
+  await done(page);
+});
+
+test('what could not be read says so, aloud too, and does not look empty: a month, and the list to complete; "נסו שוב" reads it', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  const list = page.getByTestId('invoice-register');
+  const [failed, retry] = ['לא הצלחנו לטעון את החשבוניות.', page.getByRole('button', { name: 'נסו שוב' })];
+  const said = page.locator('[data-live="polite"]').first();
+  // As `page.tsx` sends what it could not read: null in its place.
+  let missing: RegExp | null = /("list":)\{.*?\}(,"lines":)/s;
+  await onRead(page, async (route) => {
+    if (!missing) return route.continue();
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, body: (await answer.text()).replace(missing, '$1null$2') });
+  });
+  await page.getByRole('link', { name: 'החודש הקודם' }).click();
+  await expect(retry).toBeVisible();
+  await expect(list).toContainText(failed);
+  await expect(list).not.toContainText(/₪|חשבוניות החודש|אין כאן/);
+  const month = await page.getByTestId('register-month').innerText();
+  await expect(said).toHaveText(`${month}. ${failed}`);
+  missing = /("lines":)\{.*?\}(,"unread":)/s;
+  await retry.click();
+  await expect(page.locator(`tr[data-row-id="${fx.back}"]`)).toBeVisible();
+  await expect(card(page, 'all'), 'the button is gone, and the focus not with it').toBeFocused();
+
+  const complete = page.getByRole('button', { name: /^להשלמת שורות/ });
+  await complete.click();
+  await expect(list).toContainText(failed);
+  await expect(said).toHaveText(failed);
+  missing = null;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(list).not.toContainText(failed);
+  await expect(complete).toBeFocused();
+  await done(page);
+});
+
+test('Back from an invoice brings the list as it was left, with no network too: the search, its rows, and the summary the last arrow opened', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  await search(page).fill('k-1');
+  await expect(rows(page)).toHaveCount(10);
+  await at(page, 9).click();
+  await shows(page, 9);
+  // The link is pressed before the arrow has rested.
+  await page.evaluate(async () => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowDown', key: 'ArrowDown', bubbles: true, cancelable: true }));
+    await new Promise((next) => setTimeout(next, 50));
+    document.querySelector<HTMLElement>('[data-testid="invoice-summary"] a[href*="from=register"]')!.click();
+  });
+  await page.waitForURL(new RegExp(`/dashboard/invoices/${fx.many[10]}\\?from=register`));
+  // The list would read itself again. With no way to the server that ends on the browser's own error page, in the list's place.
+  await page.route(/\/api\/healthz/, (route) => route.abort());
+  await onRead(page, (route) => route.abort());
+  await page.evaluate(() => Object.assign(window, { samePage: true }));
+  await page.goBack();
+  await shows(page, 10);
+  await expect(search(page)).toHaveValue('k-1');
+  await expect(rows(page)).toHaveCount(10);
+  await page.waitForTimeout(1_000);
+  expect(await page.evaluate(() => 'samePage' in window), 'the page was not loaded anew').toBe(true);
+  await done(page);
+});
+
+test('Back from the approvals desk shows what was decided there: the row, the card and the sentence are read again, whatever is pressed meanwhile', async ({ browser }) => {
   const page = await open(browser, address('back'));
   const row = page.locator(`tr[data-row-id="${fx.back}"]`);
   const sentence = page.getByTestId('register-lead').locator('p');
@@ -753,8 +946,18 @@ test('Back from the approvals desk shows what was decided there: the row, the ca
   await pane(page).getByRole('link', { name: 'להחלטה', exact: true }).click();
   await page.waitForURL(/\/dashboard\/approvals\?invoice=/);
   await withSql((sql) => decide(sql, fx.back));
+  let reads = 0;
+  await onRead(page, (route) => {
+    reads += 1;
+    return slowly(route);
+  });
   await page.goBack();
+  await expect.poll(() => reads).toBe(1);
+  // A change of the address drops the read that is on its way.
+  await page.getByRole('button', { name: 'צפיפות', exact: true }).click();
+  await page.getByRole('radio', { name: 'צפופה' }).click();
   await expect(row.locator('[data-col="who"]')).toContainText('הפער: נוסף לבקשת הזיכוי');
+  expect(reads, 'and it is made once more').toBe(2);
   await expect(card(page, 'r-owner')).toHaveCount(0);
   await expect(card(page, 'ok')).toHaveAttribute('data-count', '1');
   await expect(sentence).toHaveText('אין פערים פתוחים החודש.');

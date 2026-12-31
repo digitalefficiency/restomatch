@@ -9,6 +9,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { parseView, placeName, viewPlaces, type ViewParam } from '@/lib/invoices/places';
 import type { GapRole } from '@/lib/invoices/types';
+import { probe } from '@/lib/net/online';
 import { singleKeysEnabled, useIsNarrow, usePrefs } from '@/lib/prefs';
 import { COLUMN_IDS, columnsShown, registerColumns } from './columns';
 import { listCsv } from './export';
@@ -98,10 +99,19 @@ function useFreshOnReturn(nowMs: number) {
     if (first == null) {
       firstShown.set(nowMs, performance.now());
       tries.current = 0;
-    } else if (!reading && performance.now() - first > 1_000 && tries.current < 5) {
+      return;
+    }
+    if (reading || tries.current === 5 || performance.now() - first < 1_000) return;
+    let here = true;
+    // Asked first: when a refresh cannot reach the server, the browser's error page takes the list's place.
+    void probe().then((answers) => {
+      if (!here || !answers) return;
       tries.current += 1;
       startReading(() => router.refresh());
-    }
+    });
+    return () => {
+      here = false;
+    };
   }, [nowMs, reading, router]);
 }
 
@@ -145,20 +155,15 @@ function useOpenId(sel: string | null, monthPending: boolean): { sel: string | n
   const [run, setRun] = useState<{ from: string | null; to: string } | null>(null);
   if (run && run.from !== sel) setRun(null);
   useEffect(() => {
-    // A change of the address takes back a page that is on its way: none while a month is, and it goes before any other press.
+    // A change of the address takes back a page that is on its way: none while a month is.
     if (!run || monthPending) return;
     const write = () => updateTableUrl({ sel: run.to });
-    const onKeyDown = (e: KeyboardEvent) => {
-      const action = rowActionOf(e, true);
-      if (action !== 'next' && action !== 'prev' && action !== 'first' && action !== 'last') write();
-    };
     const timer = window.setTimeout(write, ADDRESS_SETTLE_MS);
+    // Before a press on a link too: the way back leads to the summary that was open.
     document.addEventListener('click', write, true);
-    document.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('click', write, true);
-      document.removeEventListener('keydown', onKeyDown, true);
     };
   }, [run, monthPending]);
   return {
@@ -402,7 +407,8 @@ export function RegisterClient({
   });
 
   // The control that had the focus may go away with the change it made (a month's link, a list's button, "נסו שוב").
-  // The focus then goes on to the same control where it is drawn now (`data-fk`), the summary, the row or the title.
+  // The focus then goes on to the same control where it is drawn now (`data-fk`), the summary, the row, or what is
+  // pressed: a card, or the button of the list on screen. The title is the last resort: the shell draws no ring on it.
   const lastFocus = useRef<{ el: HTMLElement; key: string | null } | null>(null);
   useEffect(() => {
     const last = lastFocus.current;
@@ -410,7 +416,8 @@ export function RegisterClient({
     lastFocus.current = null;
     const same = last.key ? rootRef.current?.querySelector<HTMLElement>(`[data-fk="${last.key}"]`) : null;
     const next = same ?? (openId ? summaryRef.current : activeId ? rowEl(activeId) : null);
-    focusInSight(next ?? rootRef.current?.querySelector<HTMLElement>('h1'));
+    const pressed = rootRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    focusInSight(next ?? pressed ?? rootRef.current?.querySelector<HTMLElement>('h1'));
   });
 
   /** Every form of the screen has this root. */
@@ -495,23 +502,25 @@ export function RegisterClient({
   }
 
   // What changed is said once it stands: a card or a month at once, a search or a supplier after a pause.
-  const said = list ? ((narrow ? count.phone : count.desk) ?? t('list.empty.nothing')) : t('register.error');
+  const failed = extra === 'lines' ? !lines : !extra && !list;
+  const counted = extra ? null : ((narrow ? count.phone : count.desk) ?? t('list.empty.nothing'));
+  const said = failed ? t('register.error') : counted;
   const filterNow = JSON.stringify([supplier?.id ?? null, query]);
-  // A month that could not be read is said each time it fails.
-  const shownNow = JSON.stringify([monthOffset, view, filterNow, list ? null : nowMs]);
+  // What could not be read is said each time it fails.
+  const shownNow = JSON.stringify([monthOffset, view, filterNow, failed ? nowMs : null]);
   const announced = useRef({ shownNow, monthOffset, filterNow });
   useEffect(() => {
     const before = announced.current;
     if (before.shownNow === shownNow) return;
-    const text = before.monthOffset === monthOffset ? said : `${monthLabel}. ${said}`;
+    const text = said && before.monthOffset !== monthOffset ? `${monthLabel}. ${said}` : said;
     // Compared with what was last said, not last drawn: a render on the way to this one does not swallow the month's name.
     const say = () => {
       announced.current = { shownNow, monthOffset, filterNow };
-      if (!extra) announce(text);
+      if (text) announce(text);
     };
     const timer = window.setTimeout(say, before.filterNow === filterNow ? 0 : TYPING_PAUSE_MS);
     return () => window.clearTimeout(timer);
-  }, [shownNow, monthOffset, monthLabel, filterNow, said, extra, announce]);
+  }, [shownNow, monthOffset, monthLabel, filterNow, said, announce]);
 
   const suppliers = useMemo(() => {
     const options = supplierOptions(month, locale);

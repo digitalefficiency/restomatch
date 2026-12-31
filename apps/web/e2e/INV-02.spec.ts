@@ -1003,7 +1003,7 @@ test('?view=lines and ?view=intake: the lists that are no place of the month, th
   expect(plain(await page.locator('main').innerText()), 'nothing was read, so no ₪').not.toContain('₪');
   await page.getByRole('button', { name: 'לכל חשבוניות החודש' }).click();
   await expectRows(page, ORDER.owner);
-  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(page.locator('button[data-place="all"]'), 'what the press has chosen, with a ring').toBeFocused();
 
   await page.goto(address('full', '&view=intake'));
   await settled(page);
