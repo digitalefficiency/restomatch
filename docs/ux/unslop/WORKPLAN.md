@@ -478,6 +478,8 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   change here, so it goes to counsel with the list of `docs/legal/SITE-PAGES-REVIEW.he.md`.
 - When the supplier's answers are switched off after an answer came in, the order still counts under "דורש טיפול", but
   its page can no longer show the answer (#414).
+- The delivery notes of a consolidated invoice carry a green "כלולה" on every row, the normal state. Item 21 names only
+  "תקין" of the products table, and that one is gone.
 - `supplierConfirm.responses` (`packages/api/src/routers/supplierConfirm.ts:29`) gives every member of the restaurant,
   the receiver role included, the agreed price and the price that the supplier proposes. The product hides prices from
   that role everywhere else. No screen shows it, it stays inside one restaurant, and it is older than this work.

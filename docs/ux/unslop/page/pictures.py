@@ -12,7 +12,7 @@ os.makedirs(OUT, exist_ok=True)
 BRANCH = {'01': 'claude/unslop-01-site', '02': 'claude/unslop-02-demo', '03': 'claude/unslop-03-mail-automations',
           '04': 'claude/unslop-04-leaks-report', '05': 'claude/unslop-05-orders',
           '06': 'claude/unslop-06-suppliers-catalog', '07': 'claude/unslop-07-shared-finish',
-          '08': 'claude/unslop-08-receiving-ask',
+          '08': 'claude/unslop-08-receiving-ask', '09': 'claude/unslop-09-words',
           '10': 'claude/unslop-10-legal'}
 
 def sheet(path):
@@ -58,6 +58,7 @@ for key, f, y in (('index', '01-index', 1541), ('home', '02-home', 1543), ('invo
 add('auto', '03/automations-owner-he-390-before-after.png', 'p')
 for key, d, p in (('leak', '04/leaks-1440-he.jpg', None), ('monthly', '04/monthly-1440-he.jpg', None), ('proof', '04/proof-1440-he.jpg', None),
                   ('orders', '05/list-1440-he.png', '05/list-390-he.png'), ('order', '05/order-changed-1440-he.png', '05/order-changed-390-he.png'),
+                  ('handled', '05/order-handled-1440-he.png', '05/order-handled-390-he.png'),
                   ('drafts', '05/list-empty-drafts-1440-he.png', '05/list-empty-drafts-390-he.png'),
                   ('supplier', '06/supplier-decision-1440-he.png', '06/supplier-decision-390-he.png'),
                   ('no-order', '06/supplier-invoice-without-order-1440-he.png', '06/supplier-invoice-without-order-390-he.png'),
@@ -68,6 +69,10 @@ for key, d, p in (('leak', '04/leaks-1440-he.jpg', None), ('monthly', '04/monthl
                   ('error', '07/error-page-1440-he.jpg', '07/error-page-390.jpg'), ('signin', None, '07/sign-in-message-390.jpg'),
                   ('receipts', None, '08/receipts-390-he.png'),
                   ('offline', None, '08/today-offline-390-he.png'), ('ask', None, '08/ask-390-he.png'),
+                  ('count', '09/inventory-closed-1440-he.png', '09/inventory-closed-390-he.png'),
+                  ('claims', '09/recovery-1440-he.png', '09/recovery-390-he.png'), ('close', '09/close-1440-he.png', None),
+                  ('alloc', '09/invoice-small-1440-he.png', '09/invoice-small-390-he.png'),
+                  ('consolidated', '09/consolidated-1440-he.png', '09/consolidated-390-he.png'),
                   ('cookie', '10/before-after__home__1440__he.jpg', '10/before-after__home__390__he.jpg'),
                   ('privacy', '10/before-after__privacy__1440__he.jpg', '10/before-after__privacy__390__he.jpg'),
                   ('login', None, '10/before-after__login__390__he.jpg')):
