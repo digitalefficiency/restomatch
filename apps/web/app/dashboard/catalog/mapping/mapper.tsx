@@ -126,9 +126,7 @@ export function SkuMapper({ initial, chef = false }: { initial: UnmappedSku[]; c
         <>
           {questions > 0 && (
             <p className="text-sm text-muted">
-              {questions === 1
-                ? t('mapping.pendingQuestion')
-                : t('mapping.pendingQuestions', { count: formatNumber(questions, locale) })}
+              {t('mapping.pendingQuestions', { count: questions })}
             </p>
           )}
           {rows.length - questions > 0 && (

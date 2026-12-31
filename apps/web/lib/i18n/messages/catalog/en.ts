@@ -303,8 +303,7 @@ export const en: Shape<typeof he> = {
     chefEmptyBody: 'No open questions right now.',
     chefQuestionBody: 'A line with no SKU. Pick the matching product, or leave it for the owner.',
     chefNoSuggestions: 'No good suggestion. Leave it for the owner to decide.',
-    pendingQuestion: '1 product waiting for a question: is this the same product?',
-    pendingQuestions: '{count} products waiting for a question: is this the same product?',
+    pendingQuestions: '{count, plural, one {# product} other {# products}} waiting for a question: is this the same product?',
     undoLabelName: 'Undo the link of {name}',
   },
   linkQueue: {

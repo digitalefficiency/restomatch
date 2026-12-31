@@ -4,6 +4,7 @@ import { createTranslator, type MessageTree } from '../../../translate';
 import { accounting } from '../../accounting';
 import { admin } from '../../admin';
 import { auth } from '../../auth';
+import { catalog } from '../../catalog';
 import { common } from '../../common';
 import { components } from '../../components';
 import { consolidated } from '../../consolidated';
@@ -31,6 +32,7 @@ const translators = (locale: 'he' | 'en') => ({
   accounting: createTranslator(locale, accounting),
   admin: createTranslator(locale, admin),
   auth: createTranslator(locale, auth),
+  catalog: createTranslator(locale, catalog),
   dockPrice: createTranslator(locale, dockPrice),
   ingest: createTranslator(locale, ingest),
   inventory: createTranslator(locale, inventory),
@@ -73,7 +75,7 @@ describe('one of a thing is written in words', () => {
     [he.leaks('claims.summary', { suppliers: '1', lines: '1', amount: '80 ₪' }), 'ספק אחד · שורה אחת · 80 ₪ לבקשת זיכוי'],
     [he.leaks('claims.summary', { suppliers: '3', lines: '12', amount: '80 ₪' }), '3 ספקים · 12 שורות · 80 ₪ לבקשת זיכוי'],
     [he.leaks('claims.sentBadge', { date: '30.12.2026', days: '1' }), 'נשלח 30.12.2026 · נותר יום אחד'],
-    [he.leaks('claims.undecided.body', { count: '1' }), 'פער אחד להחלטה — לא במכתב עד אישור.'],
+    [he.leaks('claims.undecided.body', { count: '1' }), 'פער אחד מחכה להחלטה — עוד לא במכתב.'],
     [he.leakProof('number', { amount: '80 ₪', withLeak: '1', matched: '1', total: '1' }), '80 ₪ = פערים בחשבונית אחת מתוך חשבונית אחת שנבדקה (חשבונית אחת החודש)'],
     [he.leakCheck('result.analysed', { n: '1' }), 'חשבונית אחת נבדקה'],
     // orders, incoming invoices, VAT, the rest
@@ -86,6 +88,8 @@ describe('one of a thing is written in words', () => {
     [he.vat('card.daysLeft', { days: '150' }), 'נותרו כ-150 ימים לניכוי'],
     [he.dockPrice('title', { days: '90', count: '1' }), 'החציון של מה ששילמתם לספק על הפריט ב-90 הימים האחרונים (חשבונית אחת)'],
     [he.auth('serverErrors.invoiceUnlinkedLines', { count: '1' }), 'יש בחשבונית שורה אחת שעוד לא קושרה למוצר. ענו קודם על "זה אותו מוצר?" במיפוי, ואז הריצו התאמה מחדש.'],
+    [he.catalog('mapping.pendingQuestions', { count: '1' }), 'מוצר אחד מחכה לשאלה: זה אותו מוצר?'],
+    [he.catalog('mapping.pendingQuestions', { count: '1,234' }), '1,234 מוצרים מחכים לשאלה: זה אותו מוצר?'],
     [he.scans('pages', { count: 1 }), 'עמוד אחד'],
     [he.admin('list.count', { count: 1 }), 'מסעדה אחת במערכת'],
   ])('he · %s', (text, expected) => expect(plain(text)).toBe(expected));
@@ -104,6 +108,7 @@ describe('one of a thing is written in words', () => {
     [en.ingest('inbox.bulkDone', { count: '1' }), '1 document sent for reading'],
     [en.vat('card.more', { count: '1' }), 'and 1 more invoice'],
     [en.dockPrice('title', { days: '90', count: '1' }), 'Median of what you paid this supplier for the item over the last 90 days (1 invoice)'],
+    [en.catalog('mapping.pendingQuestions', { count: '1' }), '1 product waiting for a question: is this the same product?'],
     [en.scans('pages', { count: 1 }), '1 page'],
     [en.admin('leads.count', { count: 1 }), '1 enquiry from the marketing site'],
   ])('en · %s', (text, expected) => expect(plain(text)).toBe(expected));
