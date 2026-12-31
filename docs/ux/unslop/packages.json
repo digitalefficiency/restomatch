@@ -303,6 +303,12 @@
           "what": "Only the lines that open /dashboard/leaks and its pages."
         },
         {
+          "file": "apps/web/e2e/demo-path.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-04",
+          "what": "Only the step that reads the leak, its share and the purchases from the leak screen."
+        },
+        {
           "file": "apps/web/lib/copy/budget.allow.ts",
           "owner": "shared",
           "who": "UNSLOP-04",
@@ -698,6 +704,18 @@
           "owner": "UNSLOP-03",
           "who": "UNSLOP-09",
           "what": "Lines 89, 94 and 95, where the receiver is still a person and not the area: item 22."
+        },
+        {
+          "file": "apps/worker/src/jobs/endOfDayReport.ts",
+          "owner": "shared",
+          "who": "UNSLOP-09",
+          "what": "Line 137, the words \"הפרשי מע״מ\": item 22."
+        },
+        {
+          "file": "apps/worker/src/jobs/matchInvoice.ts",
+          "owner": "shared",
+          "who": "UNSLOP-09",
+          "what": "Line 581, the words \"הפרש מע״מ\": item 22."
         }
       ],
       "dependsOn": [],

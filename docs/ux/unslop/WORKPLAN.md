@@ -260,6 +260,23 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   the VAT calculation in `packages/api/src/vat/**` does not change.
 - The allocation number field and the consolidated invoice are yours. Pull requests 373 and 374
   also change the consolidated panel: name the overlap.
+- **The last sweep of item 22.** The other sessions are finished when you open, and waking one costs three hours of
+  checks. So for item 22 only, you may also change single lines in the files of UNSLOP-01 to UNSLOP-08 and in files
+  nobody owns: a date that does not go through `formatDay`, a retired word, an old role name, a text that addresses
+  one person, "הכל", and the test line or the picture that pins one of these. No layout, no file under `nobody`, no
+  immutable file. The boundary script will call these files outside the boundary: list each one in your pull request.
+  Known on 31.12.2026, with everything pushed so far merged together (search again after your own merge):
+  - Dates: `formatDate` without options writes 2.12.2026 in 14 files: let it write like `formatDay` (02.12.2026), and
+    `formatDateTime` like "02.12.2026 · 10:00". `lib/components/views/labels.ts:15` and `reports/monthly/page.tsx:75`
+    ask for the short form themselves, and `e2e/UNSLOP-04.spec.ts` pins "1.1.2020 – 31.1.2020". `dateStyle` is left in
+    `inventory/inventory-ui.ts:10`, `receiving/[poId]/dock-slip.tsx:112`, `app/s/[token]/page.tsx:99` and
+    `app/s/c/[token]/page.tsx` 62 and 75. A comparison such as "מול 1–30 בנוב׳" stays as it is on the owner home.
+  - Words: `inventory/he.ts` 17, 133 and 172; `consolidated/he.ts` 2, 6, 7, 12, 19, 23, 31, 32 and 41;
+    `recovery/he.ts` 22, 53, 57, 215 and 225; `supplierConfirm/he.ts` 28; `marketing/he.ts` 111. "הפרשי מע״מ" becomes
+    "פערי מע״מ", as the new approvals screen already says: `overview/he.ts:138`, and the two mails in
+    `apps/worker/src/jobs/endOfDayReport.ts:137` and `matchInvoice.ts:581` (your seams).
+  - One person: `packages/api/src/agent/tools/owner.ts` 196 and 198, `packages/api/src/agent/copy/he.ts` 16,
+    `recovery/he.ts` 309 and `receiving/he.ts` 15.
 - **Role names, after #408:** "נכנסתם כ־{role} ב־{branch}." (`common/he.ts:102`) reads badly with the name of an
   area. Write "התפקיד שלכם ב־{branch}: {role}." Old names are still written out in `recovery/he.ts` 190 and 246 and
   in `admin/he.ts` 235.
@@ -288,7 +305,12 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   and one Esc closes two of them (#409).
 - `MetricTile` aligns its figure to the right in English too. #409 corrects it inside the demo only.
 - In the receiving steps the small line above the title repeats it: "בדיקת משלוח" twice.
-- English says "gap" in some places and "discrepancy" in others. The glossary says "Discrepancy".
+- English says "gap" in about 190 places and "discrepancy" in about 60, and the new invoice area says "gap". The
+  glossary still says "Discrepancy". The smallest correction is the glossary.
+- "מה מאחורי מספר הדליפה" (`leaks/breakdown`) has one filled green button at the top and one more on every invoice. The
+  rule is one on a screen.
+- `apps/web/lib/components/LeakHeatmap.tsx` and `owner.leakDrivers` (`packages/api/src/routers/owner.ts`, with
+  `owner-drivers.test.ts`) have no screen left after #410.
 - The foot of the monthly PDF still carries "מוקד הבקרה של הכסף" (`packages/api/src/reports/monthly.ts:358`).
 - One check in `apps/worker/src/__tests__/approvalAlert.db.test.ts` looks for a gold line that no longer exists, so it
   can never fail. The new test of #408 covers the behaviour.
