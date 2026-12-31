@@ -7,14 +7,14 @@ export const en: Shape<typeof he> = {
     current: 'Active branch',
     title: 'Your branches',
     switching: 'Switching…',
-    chainLink: 'Chain dashboard',
+    chainLink: 'Chain overview',
     manageLink: 'Manage branches',
     failed: 'You cannot switch to this branch.',
     viaOwned: 'Switches to:',
   },
   dashboard: {
-    title: 'Chain dashboard',
-    scopeNote: '{count} branches you own',
+    title: 'Chain overview',
+    scopeNote: '{count, plural, one {One branch you own} other {# branches you own}}',
     truncated: 'Showing the first {count} branches only.',
     kpis: {
       leak: 'Chain leak',
@@ -40,7 +40,7 @@ export const en: Shape<typeof he> = {
     },
     worst: {
       title: 'Leakiest branch in the period',
-      body: '{leak} leaked · {pct} of spend · {open} open items',
+      body: '{leak} leaked · {pct} of spend · {open, plural, one {one open item} other {# open items}}',
       cta: 'Go to branch',
       clean: 'No branch leaked in this period. 👏',
     },
@@ -102,9 +102,9 @@ export const en: Shape<typeof he> = {
     empty: {
       title: 'No data for this period yet',
     },
-    upsell: 'The chain dashboard is part of the Chain plan',
+    upsell: 'The chain overview is part of the Chain plan',
     upsellBody: 'On the Chain plan: more branches, all on one screen.',
-    ownerOnly: 'The chain dashboard is for owners only.',
+    ownerOnly: 'The chain overview is for owners only.',
     ownerOnlyBody: 'Switch to a branch you own, or ask the owner to add you.',
   },
   branches: {
@@ -145,7 +145,7 @@ export const en: Shape<typeof he> = {
   matrix: {
     title: 'All branches',
     subtitle: 'One row per branch, with a total row that equals the chain numbers.',
-    open: 'All branches in a matrix',
+    open: 'All branches',
     back: 'Back to the chain overview',
     scopeLabel: 'Showing',
     scopeAll: 'All branches',

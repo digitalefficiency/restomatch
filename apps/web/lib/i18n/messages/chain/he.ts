@@ -6,16 +6,16 @@ export const he = {
   switcher: {
     label: 'החלפת סניף',
     current: 'הסניף הפעיל',
-    title: 'הסניפים שלך',
+    title: 'הסניפים שלכם',
     switching: 'מחליף…',
-    chainLink: 'דאשבורד רשתי',
+    chainLink: 'סקירת רשת',
     manageLink: 'ניהול סניפים',
     failed: 'לא ניתן לעבור לסניף הזה.',
     viaOwned: 'יעבור לסניף:',
   },
   dashboard: {
-    title: 'דאשבורד רשתי',
-    scopeNote: '{count} סניפים בבעלותכם',
+    title: 'סקירת רשת',
+    scopeNote: '{count, plural, one {סניף אחד בבעלותכם} other {# סניפים בבעלותכם}}',
     truncated: 'מוצגים {count} הסניפים הראשונים בלבד.',
     kpis: {
       leak: 'דליפה ברשת',
@@ -41,7 +41,7 @@ export const he = {
     },
     worst: {
       title: 'הסניף הכי דולף בתקופה',
-      body: '{leak} דליפה · {pct} מהרכש · {open} פריטים פתוחים',
+      body: '{leak} דליפה · {pct} מהרכש · {open, plural, one {פריט אחד פתוח} other {# פריטים פתוחים}}',
       cta: 'מעבר לסניף',
       clean: 'אף סניף לא דלף בתקופה הזו. 👏',
     },
@@ -103,13 +103,13 @@ export const he = {
     empty: {
       title: 'עוד אין נתונים לתקופה הזו',
     },
-    upsell: 'דאשבורד רשתי זמין במסלול רשת',
+    upsell: 'סקירת הרשת זמינה במסלול רשת',
     upsellBody: 'במסלול רשת: עוד סניפים, וכולם במסך אחד.',
-    ownerOnly: 'הדאשבורד הרשתי זמין לבעלים בלבד.',
+    ownerOnly: 'סקירת הרשת זמינה לבעלים בלבד.',
     ownerOnlyBody: 'עברו לסניף שבו אתם בעלים, או בקשו מהבעלים לצרף אתכם.',
   },
   branches: {
-    title: 'ניהול סניפים',
+    title: 'סניפים',
     subtitle: 'כל סניף מנהל ספקים, הזמנות וחשבוניות משלו.',
     planLine: 'מסלול: {plan} · {count} מתוך {limit} סניפים',
     planLineUnlimited: 'מסלול: {plan} · {count} סניפים',
@@ -146,7 +146,7 @@ export const he = {
   matrix: {
     title: 'כל הסניפים',
     subtitle: 'כל סניף בשורה אחת, ושורת הסיכום שווה למספרי הרשת.',
-    open: 'כל הסניפים במטריצה',
+    open: 'כל הסניפים',
     back: 'חזרה לסקירת הרשת',
     scopeLabel: 'תצוגה',
     scopeAll: 'כל הסניפים',
@@ -199,9 +199,9 @@ export const he = {
   },
   errors: {
     generic: 'משהו השתבש. נסו שוב.',
-    notFound: 'הסניף לא נמצא או שאין לך גישה אליו.',
+    notFound: 'הסניף לא נמצא או שאין לכם גישה אליו.',
     notPayer: 'רק בעלי חשבון החיוב פותחים סניפים חדשים.',
-    forbidden: 'אין לך הרשאה לפעולה הזו.',
+    forbidden: 'אין לכם הרשאה לפעולה הזו.',
     limit: 'הגעתם למגבלת הסניפים במסלול.',
     nameInvalid: 'שם הסניף צריך להיות 2–120 תווים.',
   },

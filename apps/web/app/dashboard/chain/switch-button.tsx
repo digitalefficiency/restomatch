@@ -1,7 +1,6 @@
 'use client';
 
 import { useTransition } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import { Button, useToast } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
 import { chain } from '@/lib/i18n/messages/chain';
@@ -57,7 +56,6 @@ export function SwitchBranchButton({
       {visible}
       {/* Visible text first, then the branch (axe label-content-name-mismatch). */}
       {branchName ? <span className="sr-only"> — {branchName}</span> : null}
-      <ArrowLeft className="h-3.5 w-3.5 ltr:-scale-x-100" aria-hidden="true" />
     </Button>
   );
 }

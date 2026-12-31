@@ -75,9 +75,7 @@ export default async function BranchesPage({
           {data.branches.map((b) => (
             <li key={b.restaurantId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-primary ring-1 ring-line">
-                  <Store className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <Store className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                 <RenameBranch restaurantId={b.restaurantId} name={b.name} />
                 {b.isActive ? <Badge tone="accent">{t('branches.list.active')}</Badge> : null}
               </div>
