@@ -14,7 +14,8 @@ import { enforceRateLimit } from '@/lib/rateLimit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+// Answers stop at 40 s (agent/pilot/http.ts); the rest lets a slow model call end and record its cost.
+export const maxDuration = 120;
 
 export async function GET(req: Request) {
   const config = pilotConfig();

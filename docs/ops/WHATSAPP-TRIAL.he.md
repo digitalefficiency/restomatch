@@ -63,7 +63,8 @@ join users u on u.id = m.user_id
 join restaurants r on r.id = m.restaurant_id
 where m.role = 'owner'
   and u.email like '%@kfar-hazeitim.test'
-  and r.name = 'כפר הזיתים';
+  and r.name = 'כפר הזיתים'
+  and r.business_id = '514778123';
 ```
 
 <div dir="rtl">

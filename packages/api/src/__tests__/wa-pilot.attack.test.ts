@@ -1,4 +1,4 @@
-import { and, eq, memberships, sql, users, type Database } from '@restomatch/db';
+import { and, DEMO_MAIN_BUSINESS_ID, DEMO_MAIN_NAME, eq, memberships, restaurants, sql, users, type Database } from '@restomatch/db';
 import { signMeta } from '@restomatch/ingest';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appRoleDb, ownerDb, setFeatures } from '../agent/__tests__/helpers';
@@ -81,6 +81,7 @@ beforeEach(async () => {
   await ownerDb.execute(sql`delete from assistant_usage`);
   await ownerDb.update(users).set({ email: LAB_EMAIL }).where(eq(users.id, A.ownerUserId));
   await ownerDb.insert(memberships).values({ userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' }).onConflictDoNothing();
+  await ownerDb.update(restaurants).set({ name: DEMO_MAIN_NAME, businessId: DEMO_MAIN_BUSINESS_ID }).where(eq(restaurants.id, A.restaurantId));
   await setFeatures(A, { aiAssistant: true, recovery: true });
   env = {
     WA_PILOT_ENABLED: '1',
@@ -216,6 +217,16 @@ describe('guards before any answer (POST)', () => {
     expect(sent).toEqual([]);
   });
 
+  it('a store failure after the first message: that one is answered once, the rest is redelivered', async () => {
+    const real = pgPilotStore(ownerDb);
+    let calls = 0;
+    const flaky = { ...real, claim: async (id: string) => { if (++calls === 2) throw new Error('down'); return real.claim(id); } };
+    const two = [P.text(msg(), 'עזרה'), P.text(msg(), 'עזרה')];
+    expect((await post(two, { store: flaky })).status).toBe(503);
+    expect((await post(two)).status).toBe(200);
+    expect(sent).toHaveLength(2);
+  });
+
   it('a flood from the listed phone stops at the per-minute limit', async () => {
     for (let i = 0; i < 25; i++) await say('עזרה');
     expect(sent).toHaveLength(20);
@@ -228,7 +239,7 @@ describe('who is answered', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]!.to).toBe(PHONE);
     const t = sent[0]!.text;
-    expect(t).toContain('Resto A');
+    expect(t).toContain(DEMO_MAIN_NAME);
     expect(t).toContain('31.12.2026');
     expect(t).toMatch(/₪/);
     expect(t).toContain('לפני מע"מ');
@@ -261,9 +272,27 @@ describe('who is answered', () => {
     expect(logs.join()).toContain('not_lab');
   });
 
+  it('a lab owner who also owns a real restaurant: that restaurant answers nothing', async () => {
+    await ownerDb.insert(memberships).values({ userId: A.ownerUserId, restaurantId: B.restaurantId, role: 'owner' });
+    const bindings = [{ ...config.bindings[0]!, restaurantId: B.restaurantId }];
+    await post([P.text(msg(), 'בוקר')], { config: { ...config, bindings } });
+    await ownerDb.update(restaurants).set({ name: DEMO_MAIN_NAME }).where(eq(restaurants.id, B.restaurantId));
+    await post([P.text(msg(), 'בוקר')], { config: { ...config, bindings } });
+    await ownerDb.delete(memberships).where(and(eq(memberships.userId, A.ownerUserId), eq(memberships.restaurantId, B.restaurantId)));
+    expect(sent).toEqual([]);
+    expect(logs.join()).toContain('not_lab');
+  });
+
+  it("strangers' messages in the same delivery, readable or not, never cost the owner an answer", async () => {
+    const stranger = () => P.text(msg({ from: P.LAB_NUMBERS['unknown-number'] }), 'x');
+    const { from: _f, ...noFrom } = stranger();
+    await post([noFrom, ...Array.from({ length: 6 }, stranger), P.text(msg(), 'בוקר')]);
+    expect(sent.map((s) => s.to)).toEqual([PHONE]);
+  });
+
   it('forged ids in the payload change nothing', async () => {
     await post([{ ...P.text(msg(), 'בוקר'), restaurant_id: B.restaurantId, user_id: B.ownerUserId, role: 'admin' }]);
-    expect(sent[0]!.text).toContain('Resto A');
+    expect(sent[0]!.text).toContain(DEMO_MAIN_NAME);
   });
 
   it('the owner connection (RLS bypassed) is refused', async () => {
@@ -281,6 +310,25 @@ describe('stop, off, media, failure', () => {
     await say('התחל');
     await say('בוקר');
     expect(sent).toHaveLength(3);
+  });
+
+  it('"עצור" works past the limit, and stops an answer that is still being prepared', async () => {
+    for (let i = 0; i < 21; i++) await say('עזרה');
+    const { raw, signature } = P.signed(P.envelope({ messages: [P.text(msg(), 'בוקר')] }));
+    limits = new MemoryRateLimitStore();
+    const slow = deps();
+    await handlePilotWebhook(raw, signature, slow);
+    for (let i = 0; i < 21; i++) await checkRateLimit(limits, `${A.restaurantId}:${A.ownerUserId}`, { limit: 20, windowSec: 60, prefix: 'wa:pilot:min' });
+    sent = [];
+    await say('עצור');
+    await slow.settle();
+    expect(sent.map((s) => s.text)).toEqual([PILOT.stopped]);
+  });
+
+  it('a model that never returns ends in a fixed line, not in silence', async () => {
+    __setAgentClient({ create: () => new Promise(() => undefined) });
+    await post([P.text(msg(), 'כמה דלף החודש?')], { answerBudgetMs: 300 });
+    expect(sent[0]!.text).toContain(PILOT.failed);
   });
 
   it('the restaurant switch off → the fixed off line', async () => {

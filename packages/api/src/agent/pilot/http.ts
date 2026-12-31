@@ -1,23 +1,23 @@
 /**
- * The owner trial over WhatsApp (WA-00): the webhook, framework-free. It reads,
- * it never writes a tenant row, and it only ever answers a listed phone that
- * wrote in the last 24 hours. A bridge: WA-05ʰ deletes it.
+ * The owner trial over WhatsApp (WA-00): the webhook, framework-free. It only
+ * reads business data (a question does count in the restaurant's shared Ask
+ * quota, `assistant_usage`), and only ever answers a listed phone that wrote in
+ * the last 24 hours. A bridge: WA-05ʰ deletes it.
  *
  * Order, cheapest refusal first; nothing of the payload is read before the HMAC:
  *   1. configured, else 404 with no body (the route "does not exist")
  *   2. method, per-IP limit, 64 KB cap       (the web's guardPublicRequest)
  *   3. X-Hub-Signature-256 over the raw body → 401 (404 while switched off)
  *   4. off switch → 200, nothing happens
- *   5. parse → 400; status callbacks carry no message
+ *   5. parse → 400, each message on its own; status callbacks carry none
  *   6. the trial's phone_number_id · age ≤ 24 h · sender on the list → else silence
  *   7. muted by "עצור"? · message id taken once (Postgres) · per-person limit
- *   8. after the 200: owner role and lab account re-read, answer, one send
+ *   8. after the 200: owner role and lab restaurant re-read, answer, one send
  * Whatever is refused in 6–8 gets no reply: a stranger learns nothing.
  */
-import { and, eq, memberships, restaurants, users, type Database } from '@restomatch/db';
+import { and, DEMO_EMAIL_DOMAIN, DEMO_MAIN_BUSINESS_ID, DEMO_MAIN_NAME, eq, memberships, restaurants, users, type Database } from '@restomatch/db';
 import { parseWhatsAppWebhook, verifyMetaSignature, type InboundMessage } from '@restomatch/ingest';
 import { WhatsAppCloudNotifier } from '../../notifications/whatsappCloud';
-import { DEMO_EMAIL_DOMAIN_FOR_SENDING } from '../../notifications/sendWindow';
 import type { RateLimitOptions, RateLimitResult } from '../../rateLimit';
 import { assertAgentConnection, runInAgentTx, type AgentBinding } from '../caller';
 import { isStart, isStop, pilotAnswer, withLink } from './answer';
@@ -35,6 +35,9 @@ export const REPLY_WINDOW_SEC = 24 * 3600;
 const MAX_FUTURE_SEC = 5 * 60;
 const MAX_PER_DELIVERY = 5;
 const MAX_TEXT = 1000;
+/** All answers of one delivery; well inside the route's maxDuration, so a slow model ends in a reply, not in silence. */
+const ANSWER_BUDGET_MS = 40_000;
+const SEND_TIMEOUT_MS = 10_000;
 
 export interface PilotDeps {
   config: PilotConfig;
@@ -47,6 +50,7 @@ export interface PilotDeps {
   /** One text to one phone. Default: the Cloud API. Tests pass a fake. */
   send?: (to: string, text: string) => Promise<unknown>;
   now?: () => Date;
+  answerBudgetMs?: number;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -79,21 +83,34 @@ interface MessageMeta {
   forwarded: boolean;
   group: boolean;
 }
-/** Fields the shared intake parser drops: the message type, "forwarded", and a group chat. */
-function metaOf(json: unknown): Map<string, MessageMeta> {
-  const out = new Map<string, MessageMeta>();
-  const body = json as { entry: Array<{ changes: Array<{ value: { messages?: Array<Record<string, any>> } }> }> };
-  for (const e of body.entry) {
-    for (const c of e.changes) {
-      for (const m of c.value.messages ?? []) {
-        out.set(String(m.id), {
-          type: String(m.type),
-          forwarded: Boolean(m.context?.forwarded || m.context?.frequently_forwarded),
-          group: Boolean(m.group_id),
-        });
+type Incoming = { m: InboundMessage; meta: MessageMeta };
+
+/**
+ * Each message through the shared intake parser ON ITS OWN, so one the parser
+ * cannot read (a stranger's, batched by Meta with the owner's) is skipped and
+ * not the whole delivery. Adds what that parser drops: type, "forwarded", group.
+ * Throws when the delivery itself is not a WhatsApp one.
+ */
+function incoming(json: unknown): Incoming[] {
+  const body = json as { object?: unknown; entry?: unknown };
+  if (body?.object !== 'whatsapp_business_account' || !Array.isArray(body.entry)) throw new Error('not a WhatsApp delivery');
+  const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+  const out: Incoming[] = [];
+  let unreadable = 0;
+  for (const change of body.entry.flatMap((e) => list(e?.changes))) {
+    for (const raw of list(change?.value?.messages)) {
+      const one = { field: change.field, value: { metadata: change.value.metadata, messages: [raw] } };
+      try {
+        const [m] = parseWhatsAppWebhook({ object: body.object, entry: [{ changes: [one] }] });
+        if (!m) continue;
+        const forwarded = Boolean(raw.context?.forwarded || raw.context?.frequently_forwarded);
+        out.push({ m, meta: { type: String(raw.type), forwarded, group: Boolean(raw.group_id) } });
+      } catch {
+        unreadable += 1;
       }
     }
   }
+  if (unreadable) log({ outcome: 'unreadable', count: unreadable });
   return out;
 }
 
@@ -103,31 +120,38 @@ export async function handlePilotWebhook(rawBody: string, signature: string | nu
   if (!verifyMetaSignature(rawBody, signature, config.appSecret)) return config.enabled ? empty(401) : pilotNotFound();
   if (!config.enabled) return empty(200);
 
-  let messages: InboundMessage[];
-  let meta: Map<string, MessageMeta>;
+  let messages: Incoming[];
   try {
-    const json: unknown = JSON.parse(rawBody);
-    messages = parseWhatsAppWebhook(json);
-    meta = metaOf(json);
+    messages = incoming(JSON.parse(rawBody));
   } catch {
     return empty(400);
   }
 
   const now = deps.now ?? (() => new Date());
-  const accepted: Array<{ m: InboundMessage; b: PilotBinding; meta: MessageMeta }> = [];
-  for (const m of messages.slice(0, MAX_PER_DELIVERY)) {
-    const info = meta.get(m.providerMessageId);
-    if (!info || info.group || info.type === 'reaction' || info.type === 'system') continue;
-    if (m.phoneNumberId !== config.phoneNumberId || !insideWindow(m.sentAtSec, now())) continue;
-    const b = bindingOf(config, m.sender ?? '');
-    if (!b) continue;
+  const mine = messages.flatMap(({ m, meta }) => {
+    if (meta.group || meta.type === 'reaction' || meta.type === 'system') return [];
+    if (m.phoneNumberId !== config.phoneNumberId || !insideWindow(m.sentAtSec, now())) return [];
+    const b = bindingOf(config, m.sender);
+    return b ? [{ m, b, meta }] : [];
+  });
+  const accepted: typeof mine = [];
+  let status = 200;
+  for (const a of mine.slice(0, MAX_PER_DELIVERY)) {
+    const { m, b } = a;
+    const own = a.meta.type === 'text' && !a.meta.forwarded ? (m.body ?? '') : '';
     try {
-      if ((await deps.store.muted(b)) && !isStart(m.body ?? '')) continue;
+      if ((await deps.store.muted(b)) && !isStart(own)) continue;
       if (!(await deps.store.claim(m.providerMessageId))) continue;
+      // "עצור" counts at once and before any limit, so it also stops answers still being prepared.
+      if (isStop(own)) {
+        await deps.store.setMuted(b, true);
+        accepted.push(a);
+        continue;
+      }
     } catch {
-      // Nothing was answered: let Meta redeliver. Ids already taken above stay taken.
+      // Let Meta redeliver; what was accepted above is taken and will not be answered twice.
       console.warn('[wa.pilot] store unavailable');
-      if (accepted.length === 0) return empty(503);
+      status = 503;
       break;
     }
     const person = `${b.restaurantId}:${b.userId}`;
@@ -135,14 +159,24 @@ export async function handlePilotWebhook(rawBody: string, signature: string | nu
       log({ msg: shortId(m), restaurantId: b.restaurantId, outcome: 'rate_limited' });
       continue;
     }
-    accepted.push({ m, b, meta: info });
+    accepted.push(a);
   }
   if (accepted.length) {
     deps.defer(async () => {
-      for (const a of accepted) await answerOne(a.m, a.b, a.meta, deps, now);
+      const until = Date.now() + (deps.answerBudgetMs ?? ANSWER_BUDGET_MS);
+      for (const a of accepted) await answerOne(a.m, a.b, a.meta, deps, now, until);
     });
   }
-  return empty(200);
+  return empty(status);
+}
+
+/** `p`, or a rejection after `ms`. The work itself is not cancelled (the agent still records what it spent). */
+function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_r, reject) => {
+    t = setTimeout(() => reject(Object.assign(new Error(what), { name: what })), Math.max(0, ms));
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(t));
 }
 
 const shortId = (m: InboundMessage) => sha256Hex(m.providerMessageId).slice(0, 12);
@@ -155,14 +189,15 @@ function insideWindow(sentAtSec: number | null, at: Date): boolean {
 
 /**
  * The person behind a binding, as the database knows them NOW: still an owner
- * of that restaurant, on a lab account (the privacy pack is unsigned, so real
- * restaurants cannot be bound even by mistake).
+ * of that restaurant, and both the account and the restaurant are the lab's (the
+ * same identity as packages/db demoTenants). The privacy pack is unsigned, so a
+ * real restaurant cannot be bound even by mistake.
  */
 async function loadOwner(db: Database, b: PilotBinding): Promise<{ binding: AgentBinding } | { refused: string }> {
   const claimed: AgentBinding = { userId: b.userId, restaurantId: b.restaurantId, role: 'owner', restaurantName: '' };
   const rows = await runInAgentTx(db, claimed, (tx) =>
     tx
-      .select({ restaurant: restaurants.name, email: users.email })
+      .select({ restaurant: restaurants.name, businessId: restaurants.businessId, email: users.email })
       .from(memberships)
       .innerJoin(restaurants, eq(restaurants.id, memberships.restaurantId))
       .innerJoin(users, eq(users.id, memberships.userId))
@@ -171,11 +206,15 @@ async function loadOwner(db: Database, b: PilotBinding): Promise<{ binding: Agen
   );
   const row = rows[0];
   if (!row) return { refused: 'not_owner' };
-  if (!row.email.toLowerCase().endsWith(`@${DEMO_EMAIL_DOMAIN_FOR_SENDING}`)) return { refused: 'not_lab' };
+  const lab =
+    row.email.toLowerCase().endsWith(`@${DEMO_EMAIL_DOMAIN}`) &&
+    row.businessId === DEMO_MAIN_BUSINESS_ID &&
+    row.restaurant === DEMO_MAIN_NAME;
+  if (!lab) return { refused: 'not_lab' };
   return { binding: { ...claimed, restaurantName: row.restaurant } };
 }
 
-async function answerOne(m: InboundMessage, b: PilotBinding, meta: MessageMeta, deps: PilotDeps, now: () => Date): Promise<void> {
+async function answerOne(m: InboundMessage, b: PilotBinding, meta: MessageMeta, deps: PilotDeps, now: () => Date, until: number): Promise<void> {
   const started = now().getTime();
   const line: Record<string, unknown> = { msg: shortId(m), restaurantId: b.restaurantId };
   try {
@@ -185,8 +224,13 @@ async function answerOne(m: InboundMessage, b: PilotBinding, meta: MessageMeta, 
       log({ ...line, outcome: who.refused });
       return;
     }
-    const text = await replyFor(m, b, who.binding, meta, deps, now, line);
-    await sendReply(m, text, deps, now);
+    const text = await replyFor(m, b, who.binding, meta, deps, now, line, until);
+    // Stopped while this answer was being prepared.
+    if (line.outcome !== 'stop' && (await deps.store.muted(b))) {
+      log({ ...line, sent: false, stopped: true });
+      return;
+    }
+    await within(sendReply(m, text, deps, now), SEND_TIMEOUT_MS, 'send_timeout');
     log({ ...line, sent: true, ms: now().getTime() - started });
   } catch (err) {
     // Never the message: Meta's and the database's errors can quote a phone or a row.
@@ -204,6 +248,7 @@ async function replyFor(
   deps: PilotDeps,
   now: () => Date,
   line: Record<string, unknown>,
+  until: number,
 ): Promise<string> {
   const text = m.body?.slice(0, MAX_TEXT) ?? '';
   if (meta.type !== 'text' || !text.trim()) {
@@ -215,8 +260,7 @@ async function replyFor(
     return PILOT.forwarded;
   }
   if (isStop(text)) {
-    await deps.store.setMuted(b, true);
-    line.outcome = 'stop';
+    line.outcome = 'stop'; // already muted at intake
     return PILOT.stopped;
   }
   if (isStart(text)) {
@@ -225,7 +269,11 @@ async function replyFor(
     return PILOT.help;
   }
   try {
-    const a = await pilotAnswer(deps.db, owner, text, { now: now(), ...(deps.env ? { env: deps.env } : {}) });
+    const a = await within(
+      pilotAnswer(deps.db, owner, text, { now: now(), ...(deps.env ? { env: deps.env } : {}) }),
+      until - Date.now(),
+      'answer_timeout',
+    );
     Object.assign(line, { outcome: a.outcome, detail: a.detail ?? null, tools: a.tools });
     return a.text;
   } catch (err) {
@@ -240,7 +288,7 @@ async function replyFor(
  * here against the list and the 24 hours. Never a template, never another number.
  */
 export async function sendReply(m: InboundMessage, text: string, deps: PilotDeps, now: () => Date): Promise<void> {
-  const to = m.sender ?? '';
+  const to = m.sender;
   if (!deps.config.enabled || !bindingOf(deps.config, to) || !insideWindow(m.sentAtSec, now())) {
     throw new Error('reply refused');
   }
