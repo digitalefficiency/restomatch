@@ -11,7 +11,7 @@ import { components } from '@/lib/i18n/messages/components';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { createTranslator } from '@/lib/i18n/translate';
 import { ddmmyyyy } from '@/lib/invoices/state';
-import { basisText } from '@/lib/invoices/words';
+import { basisText, openAmountText } from '@/lib/invoices/words';
 import { columnHeads, type ColumnId } from './columns';
 import { dueOf } from './due';
 import { gapLines, gapParts, knownTotal, stillOpenText, type ListTotals } from './gaps';
@@ -49,8 +49,8 @@ export interface ListTableProps {
   onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void;
 }
 
-/** The cells that name their row to a screen reader, with the supplier's button (`-s`). */
-const NAMES_ROW: Partial<Record<ColumnId, string>> = { number: 'n', status: 't', gap: 'g' };
+/** The cells that name their row to a screen reader, after the supplier's button (`-s`) and before the gap (`-g`). */
+const NAMES_ROW: Partial<Record<ColumnId, string>> = { number: 'n', status: 't' };
 
 /**
  * The month's invoices: a table at a desk, six-line rows on a phone, from the same cells. The table
@@ -73,7 +73,7 @@ export function ListTable(props: ListTableProps) {
     due: T.due(open),
     status: T.status(open),
     who: T.who,
-    gap: figuresOnly ? T.figuresOnly : '',
+    gap: '',
   };
   return (
     <div className={T.wrap} aria-busy={busy || undefined}>
@@ -121,7 +121,7 @@ export function ListTable(props: ListTableProps) {
                   data-col={id}
                   className={cn(T.td(density), id === 'gap' && T.gap(!row.holding), cellClass[id])}
                 >
-                  <CellContent id={id} row={row} ctx={ctx} open={open} foldNumber={has('number')} />
+                  <CellContent id={id} row={row} ctx={ctx} open={open} foldNumber={has('number')} figuresOnly={figuresOnly} />
                 </td>
               ))}
             </tr>
@@ -139,7 +139,7 @@ function rowNameIds(row: RegisterRow, has: (id: ColumnId) => boolean): string {
     's',
     row.invoiceNumber && has('number') && NAMES_ROW.number,
     has('status') && NAMES_ROW.status,
-    gapParts(row) && has('gap') && NAMES_ROW.gap,
+    gapParts(row) && has('gap') && 'g',
   ];
   return drawn.flatMap((part) => (part ? [`${row.id}-${part}`] : [])).join(' ');
 }
@@ -178,9 +178,15 @@ interface CellContentProps {
   open: boolean;
   /** The number also stands under the supplier, for a table with no room for its column. */
   foldNumber: boolean;
+  figuresOnly: boolean;
 }
 
-function CellContent({ id, row, ctx, open, foldNumber }: CellContentProps) {
+/** An unknown total is an empty cell, never ₪0; a screen reader is told. */
+function UnknownTotal({ locale }: { locale: Locale }) {
+  return <span className="sr-only">{createTranslator(locale, components)('ds.money.unavailableShort')}</span>;
+}
+
+function CellContent({ id, row, ctx, open, foldNumber, figuresOnly }: CellContentProps) {
   const { locale, timeZone } = ctx;
   const t = createTranslator(locale, invoices);
   switch (id) {
@@ -205,7 +211,7 @@ function CellContent({ id, row, ctx, open, foldNumber }: CellContentProps) {
       return row.invoiceDate ? <Ltr>{ddmmyyyy(row.invoiceDate, locale, timeZone)}</Ltr> : null;
     case 'total': {
       const total = knownTotal(row);
-      if (total == null) return <span className="sr-only">{createTranslator(locale, components)('ds.money.unavailableShort')}</span>;
+      if (total == null) return <UnknownTotal locale={locale} />;
       return (
         <>
           <Money agorot={total} context="line" split />
@@ -228,14 +234,28 @@ function CellContent({ id, row, ctx, open, foldNumber }: CellContentProps) {
       return <InvoiceState row={row} locale={locale} />;
     case 'who':
       return <Who words={whoWords(row, ctx)} open={open} />;
-    case 'gap':
-      return gapLines(gapParts(row), locale).map((line) => (
-        <span key={line.basis} className="block">
-          <span className={T.phoneLabel}>{line.label} </span>
-          <Money agorot={line.agorot} context="line" split />
-          {line.beside ? <span className={T.gapBasis}>{line.beside}</span> : null}
-        </span>
-      ));
+    case 'gap': {
+      const gap = gapParts(row);
+      if (!gap) return null;
+      const calm = !row.holding && T.gapCalm;
+      return (
+        <>
+          {gapLines(gap, locale).map((line) => (
+            <span key={line.basis} className="block">
+              <span className={cn(T.phoneLabel, calm)}>{line.label} </span>
+              <span className={figuresOnly && !line.beside ? T.figuresOnly : undefined}>
+                <Money agorot={line.agorot} context="line" split />
+              </span>
+              {line.beside ? <span className={cn(T.gapBasis, calm)}>{line.beside}</span> : null}
+            </span>
+          ))}
+          {/* For the row's name: at a desk only the head says "לפני מע״מ", and it is not read with the row. */}
+          <span id={`${row.id}-g`} hidden>
+            {openAmountText(gap, locale)}
+          </span>
+        </>
+      );
+    }
   }
 }
 
@@ -296,10 +316,12 @@ function Foot({ totals, columns, locale, open, dense, figuresOnly }: FootProps) 
       case 'total':
         return (
           <td key={id} role="cell" data-totals-cell={id} className={cn(base, T.footNum, figuresOnly && T.figuresOnly)}>
-            {totals.totalAgorot == null ? null : (
+            {totals.totalAgorot == null ? (
+              <UnknownTotal locale={locale} />
+            ) : (
               <>
                 <Money agorot={totals.totalAgorot} context="line" split />
-                <span className={cn(T.phoneLabel, 'font-normal')}> {basisText('incl', locale)}</span>
+                <span className={T.phoneLabel}> {basisText('incl', locale)}</span>
               </>
             )}
           </td>
@@ -309,7 +331,7 @@ function Foot({ totals, columns, locale, open, dense, figuresOnly }: FootProps) 
           <td key={id} role="cell" data-totals-cell={id} className={cn(base, T.footNum, T.footGap)}>
             {gapLines(totals.gap, locale).map((line) => (
               <span key={line.basis} className={line.beside ? T.footSmall : 'block'}>
-                <span className={cn(T.phoneLabel, 'font-normal')}>{line.label} </span>
+                <span className={T.phoneLabel}>{line.label} </span>
                 <span className={figuresOnly && !line.beside ? T.figuresOnly : undefined}>
                   <Money agorot={line.agorot} context="line" split />
                 </span>

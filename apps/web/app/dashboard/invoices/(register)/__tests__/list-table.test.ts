@@ -83,7 +83,7 @@ function displayOf(el: El, form: Form): string {
 /** The text of an element in a form, each block on a line of its own. `aloud`: with the words for a screen reader alone. */
 function textOf(el: El, form: Form, aloud: boolean, signs = true): string {
   const classes = classesOf(el);
-  const display = displayOf(el, form);
+  const display = 'hidden' in el.attrs ? 'hidden' : displayOf(el, form);
   if (display === 'hidden' || (!aloud && classes.includes('sr-only')) || (!signs && el.attrs['data-money'] === 'cur')) return '';
   // The bookkeeper's dense cells drop the ₪ of their figures at a desk.
   const keepsSigns = signs && (form === 'phone' || !classes.includes('lg:[&_[data-money=cur]]:hidden'));
@@ -96,6 +96,8 @@ const tidy = (text: string) => stripIsolates(text).replace(/\s+/g, ' ').trim();
 const seen = (el: El, form: Form = DESK) => tidy(textOf(el, form, false));
 const lines = (el: El, form: Form = DESK) => textOf(el, form, false).split('\n').map(tidy).filter(Boolean);
 const heard = (el: El, form: Form = DESK) => tidy(textOf(el, form, true));
+/** What an element says when a name points at it: also one that is not drawn. */
+const named = (el: El) => seen({ ...el, attrs: Object.fromEntries(Object.entries(el.attrs).filter(([name]) => name !== 'hidden')) });
 const times = (text: string, part: string) => text.split(part).length - 1;
 
 /** "₪1,180.00" as `formatIls` writes it: the Hebrew text has direction marks. */
@@ -287,21 +289,29 @@ describe('the name of a row, for a screen reader', () => {
 
   it.each<[string, RegisterRow, string[]]>([
     [
-      'the supplier, the number, the state and the gap',
+      'the supplier, the number, the state and the gap with its VAT basis, which a desk has only in the head',
       open({ excl: 3_870 }, { invoiceNumber: 'T-7' }),
-      ['ספק א', 'T-7', 'פער פתוח', ils(38.7)],
+      ['ספק א', 'T-7', 'פער פתוח', `${ils(38.7)} לפני מע״מ`],
+    ],
+    [
+      'a gap on two bases, each with its own',
+      open({ excl: 3_000, vat: 1_700 }, { invoiceNumber: 'T-7' }),
+      ['ספק א', 'T-7', 'פער פתוח', `${ils(30)} לפני מע״מ · ${ils(17)} מע״מ`],
     ],
     ['no gap when there is none', makeRow({ invoiceNumber: 'T-7' }), ['ספק א', 'T-7', 'תקינה']],
     ['no number when it is missing', copy({ invoiceNumber: null }), ['ספק א', 'כפולה אפשרית', `${ils(1180)} כולל מע״מ`]],
     ['no gap of an invoice that waits', makeRow({ ...TO_LINK, gapAgorot: 3_000, invoiceNumber: 'T-7' }), ['ספק א', 'T-7', 'ממתינה לשיוך']],
     ['that the supplier is not known', makeRow({ ...TO_LINK, ...NOT_READ }), ['ספק לא זוהה', 'ממתינה לשיוך']],
   ])('says, in this order, %s', (_what, row, words) => {
-    const table = draw({ rows: [row] });
-    expect(
-      rowsIn(table)
-        .flatMap(idsNaming)
-        .map((id) => seen(only(table, 'id', id))),
-    ).toEqual(words);
+    // The bookkeeper's dense rows drop the ₪ of a figure; its name keeps it.
+    for (const figuresOnly of [false, true]) {
+      const table = draw({ rows: [row], figuresOnly });
+      expect(
+        rowsIn(table)
+          .flatMap(idsNaming)
+          .map((id) => named(only(table, 'id', id))),
+      ).toEqual(words);
+    }
   });
 
   it('is made of what the row draws, and no id stands twice, whatever the columns', () => {
@@ -311,7 +321,8 @@ describe('the name of a row, for a screen reader', () => {
       const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
       const misnamed = rowsIn(table).flatMap((row) => {
         const drawn = tagged(row, 'td').filter((cell) => cell.attrs.id && seen(cell) !== '');
-        const expected = [`${row.attrs['data-row-id']}-s`, ...drawn.map((cell) => cell.attrs.id)];
+        const gap = withAttr(row, 'hidden').map((el) => el.attrs.id);
+        const expected = [`${row.attrs['data-row-id']}-s`, ...drawn.map((cell) => cell.attrs.id), ...gap];
         return idsNaming(row).join(' ') === expected.join(' ') && expected.every((id) => ids.includes(id)) ? [] : [expected.join(' ')];
       });
       return [...twice, ...misnamed].map((what) => `${columns.join(' ')}: ${what}`);
@@ -610,6 +621,14 @@ describe('with whom a gap is, and why', () => {
     const part = [cell, ...inside(cell)].find((el) => el.tag === tag);
     expect(part && classesOf(part).filter((name) => name.startsWith('font-'))).toEqual(weight);
   });
+
+  it.each<[string, string, string[]]>([
+    ['bold and dark while it is open', 'mine', ['font-semibold', 'text-fg']],
+    ['grey once it was decided', 'credited', ['text-fg-tertiary']],
+  ])('and so does the ₪ of the gap on a phone: %s', (_what, id, look) => {
+    const looks = classesOf(cellOf(kind(id), 'gap', { ctx: EVERY_CTX })).map((name) => name.replace('max-lg:', ''));
+    expect(looks.filter((name) => name.startsWith('font-') || name.startsWith('text-fg'))).toEqual(look);
+  });
 });
 
 describe('the foot', () => {
@@ -656,6 +675,8 @@ describe('the foot', () => {
     const foot = footOf([makeRow({ ...TO_LINK, ...NOT_READ }), makeRow({ ...TO_LINK, ...NOT_READ })]);
     expect([said(foot), said(foot, 'phone')]).toEqual([{ supplier: ['סך הכול, 2 חשבוניות'] }, { supplier: ['סך הכול, 2 חשבוניות'] }]);
     expect(withAttr(foot, 'data-money-figure')).toEqual([]);
+    // A screen reader is told, as in the row of such an invoice.
+    expect(heard(only(foot, 'data-totals-cell', 'total'))).toBe('לא זמין');
   });
 
   it('prints a real ₪0: an invoice and its credit note cancel out', () => {
@@ -764,6 +785,12 @@ describe("the bookkeeper's dense table", () => {
       [`${ils(1180.5)} כולל מע״מ`, `${ils(1180.5)} כולל מע״מ`],
       [`פער לפני מע״מ ${ils(38.7)}`, `פער לפני מע״מ ${ils(38.7)}`],
     ]);
+  });
+
+  it('keeps the ₪ of an amount on another VAT basis, which its head does not name', () => {
+    const table = draw({ rows: [copy({ id: 'a' })], figuresOnly: true, density: 'compact' });
+    const withBasis = `${ils(1180)}כולל מע״מ`;
+    expect(money(table, DESK)[1]?.map((text) => text.replace(/\s?כולל/, 'כולל'))).toEqual(['פער, ₪ לפני מע״מ', withBasis, withBasis]);
   });
 
   it("is nobody else's: dense rows of an owner keep the ₪ beside each amount", () => {

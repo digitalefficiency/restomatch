@@ -68,7 +68,7 @@ export const T = {
     ),
   date: (open: boolean) => cn('whitespace-nowrap text-fg-secondary max-lg:col-start-2 max-lg:row-start-2 max-lg:justify-self-end max-lg:pt-0.5', open && 'lg:hidden'),
   total: 'whitespace-nowrap text-right max-lg:col-span-2 max-lg:row-start-3 max-lg:pt-0.5 max-lg:text-start',
-  phoneLabel: 'text-caption text-fg-secondary lg:hidden',
+  phoneLabel: 'text-caption font-normal text-fg-secondary lg:hidden',
   due: (open: boolean) =>
     cn('whitespace-nowrap text-fg-secondary max-lg:col-span-2 max-lg:row-start-4 max-lg:pt-0.5 max-lg:text-sub', open && 'lg:hidden'),
   dueLeft: 'text-caption text-fg-tertiary max-lg:ms-1 lg:block lg:[@container(min-width:1050px)]:ms-1 lg:[@container(min-width:1050px)]:inline',
@@ -82,9 +82,11 @@ export const T = {
   whoCalm: 'block text-sub text-fg-tertiary',
   gap: (calm: boolean) =>
     cn(
-      'whitespace-nowrap text-right max-lg:col-span-2 max-lg:row-start-6 max-lg:pt-0.5 max-lg:text-start max-lg:font-semibold max-lg:text-fg',
-      calm ? 'text-fg-tertiary' : 'font-semibold text-fg',
+      'whitespace-nowrap text-right max-lg:col-span-2 max-lg:row-start-6 max-lg:pt-0.5 max-lg:text-start',
+      calm ? T.gapCalm : 'font-semibold text-fg',
     ),
+  /** Nothing is open: the amount and the words beside it. */
+  gapCalm: 'text-fg-tertiary',
   /** Another VAT basis, under the amount; a phone says it before the amount ("פער כולל מע״מ"). */
   gapBasis: 'block text-caption font-normal text-fg-secondary max-lg:hidden',
   /** The bookkeeper's dense rows: the sign is in the head. */
