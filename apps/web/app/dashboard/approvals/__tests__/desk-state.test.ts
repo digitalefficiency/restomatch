@@ -658,7 +658,7 @@ describe('failureOutcome: today’s order of the checks (list.tsx:279-309)', () 
       expect(o.kind === 'elsewhere' && /דנה|משתמש אחר/.test(o.text)).toBe(false);
     }
     const self = failureOutcome(conflict(decided({ self: true })), A, 'owner', he, 'he');
-    expect(self.kind === 'elsewhere' && self.text.startsWith('כבר החלטת על הפער הזה')).toBe(true);
+    expect(self.kind === 'elsewhere' && self.text.startsWith('כבר החלטתם על הפער הזה')).toBe(true);
   });
   it('FORBIDDEN → forbidden; a network error, a 500 or an unparsable CONFLICT → error', () => {
     expect(failureOutcome({ data: { code: 'FORBIDDEN' }, message: 'no' }, A, 'manager', he, 'he')).toEqual({ kind: 'forbidden' });

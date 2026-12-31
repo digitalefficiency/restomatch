@@ -248,7 +248,7 @@ test.describe('desktop 1440 he', () => {
 
 test.describe('owner: a card escalated to me while open updates in place (warden LOW-5)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test('CONFLICT "escalated" → "הועבר אליך", actions kept, the next tap decides', async ({ page }) => {
+  test('CONFLICT "escalated" → "הועבר אליכם", actions kept, the next tap decides', async ({ page }) => {
     await setLocale(page, 'he');
     // The gap is selected (DS3-04: its decision bar is under its evidence).
     await page.goto(`/dashboard/approvals?sel=${fx.c}`);
@@ -262,7 +262,8 @@ test.describe('owner: a card escalated to me while open updates in place (warden
     }
     await page.getByTestId('decide-approve').click();
     // The CONFLICT returns the selection to the gap, its note in the evidence pane (DS3-04).
-    await expect(page.getByTestId('approvals-evidence-pane')).toContainText('הועבר אליך');
+    // INV-04 (the owner, 31.12.2026): the plural address.
+    await expect(page.getByTestId('approvals-evidence-pane')).toContainText('הועבר אליכם');
     await expect(ev(page)).toHaveAttribute('data-id', fx.c);
     await expect(page.getByTestId('decide-approve')).toBeEnabled();
     await page.getByTestId('decide-approve').click();

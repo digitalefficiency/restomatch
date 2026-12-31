@@ -45,14 +45,72 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
     });
   });
 
-  it('the six rows the owner read, in that order; the engine\'s other rules are left out', () => {
+  it('the rows the owner approved, in the engine\'s order; the rule for a gap the system acknowledges stays out', () => {
     const rows = whoDecidesRows(whoDecidesData(effective()), he, 'he');
     expect(rows.map((r) => r.id)).toEqual([...CARD_RULES]);
-    expect(rows.map((r) => r.who)).toEqual(['הנהלת חשבונות', 'בעלים', 'בעלים', 'ניהול', apHe.whoDecides.auto, 'ניהול']);
+    expect(rows.map((r) => r.id)).not.toContain('non-leak-acknowledge');
+    expect(rows.map((r) => r.who)).toEqual(['הנהלת חשבונות', 'בעלים', 'בעלים', 'בעלים', 'בעלים', 'ניהול', apHe.whoDecides.auto, 'ניהול']);
   });
 
+  it('an invoice with no order and an unordered item: "בכל סכום", no amount, the owner', () => {
+    const rows = whoDecidesRows(whoDecidesData(effective()), he, 'he');
+    const row = (id: string) => rows.find((r) => r.id === id)!;
+    expect(row('large-invoice-without-po').found).toBe('חשבונית בלי הזמנה, בכל סכום');
+    expect(row('unordered-item-significant').found).toBe('פריט שלא הוזמן, בכל סכום');
+    for (const id of ['large-invoice-without-po', 'unordered-item-significant']) {
+      expect(row(id).found).not.toMatch(/\d|₪/);
+      expect(row(id).who).toBe('בעלים');
+    }
+  });
+
+  it('the engine gives each of the two kinds the same role under its threshold and at it (defaults and a restaurant\'s own)', () => {
+    const cases = [
+      {},
+      { largeInvoiceWithoutPo: 2000, unorderedItemSignificant: 40 },
+      { largeInvoiceWithoutPo: 1, unorderedItemSignificant: 1 },
+      { largeInvoiceWithoutPo: 0.5, unorderedItemSignificant: 0.5 },
+      { largeInvoiceWithoutPo: 0, unorderedItemSignificant: 0 },
+    ];
+    for (const appr of cases) {
+      const d = whoDecidesData(effective(appr));
+      const at = JSON.stringify(appr);
+      expect(d.anyAmount.map((x) => x.id)).toEqual(['large-invoice-without-po', 'unordered-item-significant']);
+      for (const x of d.anyAmount) {
+        // If the engine ever sends a small one elsewhere, "בכל סכום" is no longer true: this fails, and the card hides the row.
+        expect(x.small, `${x.id} ${at}`).toBe(x.large);
+        expect(x.small, `${x.id} ${at}`).toBe('owner');
+      }
+      // Each probe reached the rule it stands for: the large one the kind's own rule, the small one (₪0) the block rule
+      // under it, so the agreement is the engine's, whatever the threshold. An invoice with no order at a threshold of 0
+      // has nothing under it (₪0 is at it), and an unordered item counts only above its threshold.
+      const t = { ...DEFAULT_APPROVAL_THRESHOLDS, ...appr };
+      const [noPo, item] = d.anyAmount;
+      expect(noPo!.largeRule, at).toBe('large-invoice-without-po');
+      expect(noPo!.smallRule, at).toBe(t.largeInvoiceWithoutPo > 0 ? 'severity-block' : 'large-invoice-without-po');
+      expect(item!.largeRule, at).toBe('unordered-item-significant');
+      expect(item!.smallRule, at).toBe('severity-block');
+    }
+  });
+
+  it('a kind whose two answers part is left out of the card, never printed "at any amount"', () => {
+    const d = whoDecidesData(effective());
+    const parted: WhoDecidesData = { ...d, anyAmount: d.anyAmount.map((x) => (x.id === 'unordered-item-significant' ? { ...x, small: 'manager' } : x)) };
+    const ids = whoDecidesRows(parted, he, 'he').map((r) => r.id);
+    expect(ids).not.toContain('unordered-item-significant');
+    expect(ids).toContain('large-invoice-without-po');
+    expect(whoDecidesRows({ ...d, anyAmount: [] }, he, 'he').map((r) => r.id)).toEqual(
+      CARD_RULES.filter((id) => id !== 'large-invoice-without-po' && id !== 'unordered-item-significant'),
+    );
+  });
+
+  const byId = (d: WhoDecidesData, t: typeof he, locale: 'he' | 'en') => {
+    const rows = whoDecidesRows(d, t, locale);
+    return (id: string) => rows.find((r) => r.id === id)!;
+  };
+
   it('the default numbers: ₪300 / 5%, ₪50 / 2% (whole shekels), never typed here', () => {
-    const [, , large, medium, info] = whoDecidesRows(whoDecidesData(effective()), he, 'he');
+    const row = byId(whoDecidesData(effective()), he, 'he');
+    const [large, medium, info] = [row('cumulative-large'), row('cumulative-medium'), row('minor-info')];
     expect(text(large!.found)).toBe('הפערים בחשבונית מעל 300 ₪, או מעל 5%');
     expect(text(medium!.found)).toBe('הפערים בחשבונית בין 50 ₪ ל־300 ₪, או בין 2% ל־5%');
     expect(text(info!.found)).toBe('פער ברמת "מידע", כשהפערים בחשבונית עד 50 ₪ ועד 2%');
@@ -62,7 +120,7 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
     const d: WhoDecidesData = whoDecidesData(
       effective({ cumulativeLargeAmount: 400, cumulativeLargePct: 0.06, cumulativeMediumAmountMin: 60, cumulativeMediumPctMin: 0.03 }, 0.08),
     );
-    const [, , large, medium] = whoDecidesRows(d, he, 'he');
+    const [large, medium] = [byId(d, he, 'he')('cumulative-large'), byId(d, he, 'he')('cumulative-medium')];
     expect(text(large!.found)).toBe('הפערים בחשבונית מעל 400 ₪, או מעל 6%');
     expect(text(medium!.found)).toBe('הפערים בחשבונית בין 60 ₪ ל־400 ₪, או בין 3% ל־6%');
     expect(text(priceRiseText(d, he, 'he'))).toBe('מחיר שעלה ב־8% ומעלה');
@@ -71,8 +129,9 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
 
   it('English: the same rows in its own words', () => {
     const rows = whoDecidesRows(whoDecidesData(effective()), en, 'en');
-    expect(rows.map((r) => r.who)).toEqual(['Bookkeeping', 'Owner', 'Owner', 'Management', 'Closes by itself', 'Management']);
-    expect(rows[2]!.found).toContain('5%');
+    expect(rows.map((r) => r.who)).toEqual(['Bookkeeping', 'Owner', 'Owner', 'Owner', 'Owner', 'Management', 'Closes by itself', 'Management']);
+    expect(rows.find((r) => r.id === 'cumulative-large')!.found).toContain('5%');
+    expect(rows.find((r) => r.id === 'large-invoice-without-po')!.found).toBe('An invoice with no order, at any amount');
   });
 });
 

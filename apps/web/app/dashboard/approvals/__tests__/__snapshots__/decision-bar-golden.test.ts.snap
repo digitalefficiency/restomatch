@@ -536,13 +536,13 @@ exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (th
 
 exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note error · single · wide 1`] = `"56381a76cdf852e2e2b047dafd3e3d61e5930c3999ac3b497596749422d07e7a · 2886"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note escalatedToYou · desk · narrow 1`] = `"9bab224ce8e782ba0b5f1ef6209bfa271e92afaa86e826003e3f770ff1710302 · 2768"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note escalatedToYou · desk · narrow 1`] = `"f0d42469d8f1b58d4654170073562e25298bafe496a925502f397910aa78ad34 · 2770"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note escalatedToYou · desk · wide 1`] = `"9bab224ce8e782ba0b5f1ef6209bfa271e92afaa86e826003e3f770ff1710302 · 2768"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note escalatedToYou · desk · wide 1`] = `"f0d42469d8f1b58d4654170073562e25298bafe496a925502f397910aa78ad34 · 2770"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note escalatedToYou · single · narrow 1`] = `"61d4e88b0fc1e8b11101a877b271842d525cdaa4231eecba3a8e0d7e1690ef47 · 2296"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note escalatedToYou · single · narrow 1`] = `"9eaa78a05ffc8156cbc4ad2bf64c369194261220daafc07c760ab2307eda17fa · 2298"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note escalatedToYou · single · wide 1`] = `"61d4e88b0fc1e8b11101a877b271842d525cdaa4231eecba3a8e0d7e1690ef47 · 2296"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note escalatedToYou · single · wide 1`] = `"9eaa78a05ffc8156cbc4ad2bf64c369194261220daafc07c760ab2307eda17fa · 2298"`;
 
 exports[`DecisionBar, byte for byte with DS3-04 (golden) > the page question (the blocked prop), the notes, the question, the undo, a selection, no gap > note forbidden · desk · narrow 1`] = `"89c8f4705a00143661d68f60883a2ebee8f6ba94b0017a102f94c23060f9c323 · 2899"`;
 

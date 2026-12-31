@@ -1222,6 +1222,32 @@ describe('INV-04 slice 7 · "הוחלט היום": its rows, a picked gap\'s gre
     // An open gap of the same kind keeps its warning tint (control).
     expect(panel(ctl(row({ id: 'open', severity: 'warn', invoiceLineId: 'line-1' })))).toContain('bg-warn-subtle');
   });
+
+  it('the owner, 31.12: where the rows are not on screen, the empty evidence links to "הוחלט היום"; never at the desk from 1280 px', () => {
+    const g = group([D('d1'), D('d2', { amountAgorot: 1290 })]);
+    const focusHeading = vi.fn();
+    const c = ctl(null, { decidedGroup: g, focusHeading });
+    const link = (html: string) => byTestId(html, 'desk-decided-link');
+    // Narrow desk and the one-invoice landing (any width): the link, in the group head's words and count.
+    for (const o of [{ wide: false }, { mode: 'single' as const, wide: true }, { mode: 'single' as const, wide: false }]) {
+      const html = panel(c, o);
+      expect(link(html), JSON.stringify(o)).not.toBe('');
+      expect(text(link(html))).toContain('הוחלט היום');
+      expect(text(link(html))).toContain('2');
+      expect(byTestId(html, 'approvals-empty')).toContain('desk-decided-link');
+    }
+    // The desk from 1280 px: the group is on screen beside the empty evidence, so no link.
+    expect(link(panel(c, { wide: true }))).toBe('');
+    // Nothing decided today (no group, or a group with no row): no link, and no empty room kept for it.
+    for (const decidedGroup of [null, group([])]) {
+      const html = panel(ctl(null, { decidedGroup, focusHeading }), { wide: false });
+      expect(link(html)).toBe('');
+      expect(byTestId(html, 'approvals-empty')).not.toContain('mt-3 flex justify-center');
+    }
+    // A gap open: the evidence is that gap's, no empty state and no link.
+    expect(link(panel(ctl(BASE, { decidedGroup: g, focusHeading }), { wide: false }))).toBe('');
+  });
+
 });
 
 // ── INV-04 slice 10 · the keys legend by the current row ──────────────────────────────────────────────────────────

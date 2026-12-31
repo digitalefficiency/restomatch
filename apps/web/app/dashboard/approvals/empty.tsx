@@ -55,8 +55,11 @@ export function DeskEmpty({
   filteredNote,
   clearAction,
   openTotal = 0,
+  decidedLink = null,
 }: {
   filtered: boolean;
+  /** Where the rows are not on screen: the way to "הוחלט היום" (`DecidedLink`), or null when nothing was decided today. */
+  decidedLink?: React.ReactNode;
   /** INV-04 slice 10: the server's open count over every routing (`serverOpenTotal`); "הכול מטופל" only at 0. */
   openTotal?: number;
   /** The filtered state's title (default `desk.emptyFiltered`). */
@@ -97,6 +100,7 @@ export function DeskEmpty({
       ) : (
         <AllHandled title={heading} description={allHandled ? t('empty.clearDescription') : undefined} />
       )}
+      {decidedLink ? <div className="mt-3 flex justify-center">{decidedLink}</div> : null}
     </div>
   );
 }
