@@ -65,7 +65,7 @@ All values are measured in Chromium from the reference build (`report.json → c
 | Row | **32** tall (**28** when the viewport is < 800 px tall), radius 6. Label 14/20 500 `muted`; active 600 `ink` |
 | Group header | A 32 px row on the same grid: **group glyph 16** in the 24 box on the icon axis (stroke 2), label **12/16 600 `muted`** on the label axis, `ChevronDown` 12 after the label (rotated 90° toward inline-end when closed), and the T2 dot (6 px) ending on the badge axis when closed |
 | Group spacing | An open group gets 8 px above it and 8 px before the next group. Closed groups stack at a 32 px pitch |
-| Footer (pinned) | `border-top: 1px line`, padding-block 4. (1) ניהול group (closed by default). (2) Help, two lines of 24 px links (no overlap, §14.6), all 12/16 in `subtle`. First עזרה · נגישות · צרו קשר, each with a 16 px icon; under it a quiet line without icons, פרטיות · תנאים, starting under the word עזרה (label x 40). No word is cut: a link that does not fit goes to the next line. The foot is 12 px taller than with one line, which is all the manager's two default groups can spare at 1440×900 (§4.2) |
+| Footer (pinned) | `border-top: 1px line`, padding-block 4. (1) ניהול group (closed by default). (2) Help, two lines of 24 px links (no overlap, §14.6), all 12/16 in `subtle`. First עזרה · נגישות · צרו קשר, each with a 16 px icon; under it a quiet line without icons, פרטיות · תנאים, starting under the word עזרה (label x 40). No word is cut: a link that does not fit goes to the next line. The foot is 12 px taller than with one line, and the list gives them up (§4.2) |
 | User row | `border-top: 1px line`, padding 8 12. Account button 40 tall: avatar 24 (`surface-2`, inset 1 px `line`, initial 12/600) on the icon axis, name 14/18 600, role 12/16 `muted`. **The collapse toggle (32×32) shares the row** at inline-end |
 | Edge handle | 6 px hit strip on the inline-end edge. On hover it shows a 2 px `line-strong` line (3.37:1). Click toggles |
 
@@ -251,7 +251,7 @@ Labels, routes and icons follow `current-and-ia.md` §4. The only changes are th
 - **The active route's group always opens.**
 - **User toggles persist** (`rm:nav:groups:<role>`).
 - **Fit rule** (runs after every open, route change and resize): while the list overflows, fold the **least-recently-opened** group that is not the one just opened, not the active route's group, and **does not hold a T2 ₪ badge**. כסף never folds while it carries ₪. A fold is announced politely ("קיפלנו את ניתוח כדי שהתפריט ייכנס במסך").
-- **Measured:** owner, manager and bookkeeper keep both defaults with 0 px overflow at 1440×900, 1536×864, 1366×768 and 1280×800. The full fit matrix (5 roles × 5 viewports × 2 modes, plus "open every group") shows 0 overflow and 0 overlap.
+- **Measured** (31.12.2026, 0 px overflow in all twelve): owner, manager and bookkeeper keep both defaults at 1440×900; owner and bookkeeper at 1536×864; the bookkeeper at 1366×768. Otherwise the second one starts folded, for all three at 1280×800. The full fit matrix (5 roles × 5 viewports × 2 modes, plus "open every group") shows 0 overflow and 0 overlap.
 
 ---
 

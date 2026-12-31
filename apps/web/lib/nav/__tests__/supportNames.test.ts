@@ -51,9 +51,9 @@ const words = (text: string) =>
     .join(' ')} `;
 
 describe('the help rows: three links with an icon, then privacy and terms without', () => {
-  it.each(['he', 'en'] as const)('%s: the words, in the order they are read out and seen', (locale) => {
-    const words = { he: ['עזרה', 'נגישות', 'צרו קשר', 'פרטיות', 'תנאים'], en: ['Help', 'Accessibility', 'Contact', 'Privacy', 'Terms'] };
-    expect(helpRow(locale).map((l) => l.shown)).toEqual(words[locale]);
+  it.each(['he', 'en'] as const)('%s: the words, in the order they are read out', (locale) => {
+    const expected = { he: ['עזרה', 'נגישות', 'צרו קשר', 'פרטיות', 'תנאים'], en: ['Help', 'Accessibility', 'Contact', 'Privacy', 'Terms'] };
+    expect(helpRow(locale).map((l) => l.shown)).toEqual(expected[locale]);
     expect(helpRow(locale).map((l) => l.icon)).toEqual([true, true, true, false, false]);
   });
 });

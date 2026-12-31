@@ -472,7 +472,6 @@ button.headBtn:hover {
   flex: none;
 }
 .helpText {
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 .helpLink:hover {
@@ -865,8 +864,8 @@ button.headBtn:hover {
   .fav .favHead {
     color: rgb(var(--c-subtle));
   }
-  /* The foot takes its height from the list. 12 px more than one help row cost is all there is: with them the
-     manager's two default groups still fit 1440×900 (§4.2). Hence 4 px above and 24 px a line. */
+  /* The foot takes its height from the list, so it is as low as two lines of 24 px targets allow: 12 px more than
+     one help row cost. At 1440×900 the manager's two default groups fit with nothing to spare (§4.2). */
   .foot {
     padding: 4px var(--rm-nav-gutter);
   }
@@ -879,9 +878,6 @@ button.headBtn:hover {
     column-gap: 10px;
     margin-inline-end: calc(-1 * var(--rm-nav-pad));
     padding-inline-start: var(--rm-nav-pad);
-  }
-  .help > li {
-    min-width: 0;
   }
   .help::before {
     content: '';
