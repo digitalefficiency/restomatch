@@ -225,9 +225,10 @@ export interface DecisionRecord {
   inPlaceOf: GapRole | null;
   /**
    * The ₪ the decision is about, integer agorot, on `basis`: for `credit` and `duplicate_held`
-   * the ₪ it put in the credit request, for a waive the claimable ₪ the decider saw (both as
-   * the audit row records them), else the gap's own |Δ|. 0 for a gap with no ₪ (`reviewed`):
-   * a screen prints no amount then.
+   * the ₪ it put in the credit request, as the audit row records it; for `as_billed` and
+   * `not_duplicate` the gap's own |Δ|, the ₪ its card shows (the audit row holds what could have been
+   * claimed, which stops at the invoice's total). 0 for a gap with no ₪ (`reviewed`): a screen prints
+   * no amount then.
    */
   amountAgorot: number;
   basis: VatBasis;
@@ -1221,13 +1222,15 @@ export function decisionRecordOf(gap: DecidedGap, audit: DecisionAudit | undefin
   // (routers/approvals.ts: `input.reason ?? input.reasonCode`): that is not a person's words.
   const typed = said !== '' && said !== reasonCode ? said : '';
   const recorded = a && typeof a.after.amountAgorot === 'number' && Number.isFinite(a.after.amountAgorot) ? Math.round(a.after.amountAgorot) : null;
+  const own = Math.round(Number(gap.deltaAmount ?? 0) * 100);
+  const closed = result === 'as_billed' || result === 'not_duplicate';
   return {
     gapId: gap.id,
     result,
     at: gap.resolvedAt,
     role,
     inPlaceOf: role && routed && routed !== role ? routed : null,
-    amountAgorot: Math.abs(recorded ?? Math.round(Number(gap.deltaAmount ?? 0) * 100)),
+    amountAgorot: Math.abs(closed ? own : (recorded ?? own)),
     basis: vatBasisOf(gap.type),
     reasonCode,
     reasonText: typed ? typed : null,

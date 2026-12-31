@@ -160,7 +160,7 @@ export function DocDialog({
       }}
       onClose={onClosed}
       onKeyDown={onKeyDown}
-      className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-surface p-0 text-ink backdrop:bg-transparent"
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden border-0 bg-surface p-0 text-ink backdrop:bg-transparent"
     >
       {open ? (
         <div className="flex h-full flex-col">

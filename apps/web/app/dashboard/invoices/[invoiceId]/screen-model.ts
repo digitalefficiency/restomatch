@@ -146,7 +146,7 @@ export interface QtyEvidence {
   billed: number | null;
   /**
    * The unit of `ordered`, `received` and the compared pair: the order's, in which the engine compares
-   * (it converts kg and g, l and ml), from the gap's queue row while it is open. Without it, the invoice
+   * (it converts kg and g, l and ml), from the gap's queue row or its finding. Without it, the invoice
    * line's unit where the engine converted nothing (billed against received), else null: no unit is
    * named rather than a wrong one.
    */
@@ -178,7 +178,7 @@ export type Evidence = QtyEvidence | PriceEvidence;
 
 /**
  * The numbers that disagree, from the invoice's own line and finding; null for a gap with no pair.
- * `orderedUnit` is the order line's unit (the queue row's, while the gap is open); null when unknown.
+ * `orderedUnit` is the order line's unit (the queue row's, else the finding's); null when unknown.
  */
 export function evidenceOf(
   line: DetailLine | null,

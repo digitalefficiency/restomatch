@@ -52,9 +52,12 @@ export const DocFrame = forwardRef<FrameHandle, { layout: FrameLayout; data: Rea
       if (!el || !framed) return;
       const measure = () => {
         setWidth(el.clientWidth);
-        // As tall as the window lets it be, from where the frame starts on the page.
-        const top = el.getBoundingClientRect().top + window.scrollY;
-        setHeight(Math.round(Math.max(FRAME_MIN_PX, Math.min(FRAME_MAX_PX, window.innerHeight - top - FRAME_FOOT_PX))));
+        // As tall as the window lets it be, from where the frame starts on the page. "Large text" zooms the
+        // page's content: a length measured on the window is divided by the zoom to be one in here.
+        const box = el.getBoundingClientRect();
+        const zoom = el.offsetWidth > 0 ? box.width / el.offsetWidth : 1;
+        const top = box.top + window.scrollY;
+        setHeight(Math.round(Math.max(FRAME_MIN_PX, Math.min(FRAME_MAX_PX, (window.innerHeight - top - FRAME_FOOT_PX) / zoom))));
       };
       measure();
       const ro = new ResizeObserver(measure);
@@ -85,7 +88,7 @@ export const DocFrame = forwardRef<FrameHandle, { layout: FrameLayout; data: Rea
         data-testid={framed ? 'invoice-frame' : undefined}
         data-layout={layout}
         className={cn(
-          framed && 'grid h-[var(--inv-frame-h,clamp(480px,calc(100dvh_-_15rem),860px))] min-h-0 print:block print:h-auto',
+          framed && 'grid h-[var(--inv-frame-h,clamp(480px,calc(100dvh_/_var(--text-zoom,1)_-_15rem),860px))] min-h-0 print:block print:h-auto',
           layout === 'single' && 'max-w-[55rem]',
         )}
         style={
@@ -104,7 +107,9 @@ export const DocFrame = forwardRef<FrameHandle, { layout: FrameLayout; data: Rea
             'min-w-0',
             // The pinned bar stands at the pane's head: a focus move or a scroll into view stops under it.
             // 4 px inside every edge: the 2 px focus outline, drawn 2 px out, is not cut by the pane's scroll.
-            framed && 'min-h-0 scroll-pt-14 overflow-y-auto overscroll-auto p-1 print:overflow-visible',
+            // `relative`: what is hidden for the eye only (the lines table's caption) is placed in the pane, not
+            // on the page, which it made longer by the pane's own scroll.
+            framed && 'relative min-h-0 scroll-pt-14 overflow-y-auto overscroll-auto p-1 print:overflow-visible',
           )}
         >
           {data}

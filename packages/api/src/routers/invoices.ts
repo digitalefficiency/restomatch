@@ -576,8 +576,17 @@ export const invoicesRouter = router({
             createdAt: discrepancies.createdAt,
             resolvedAt: discrepancies.resolvedAt,
             resolvedBy: discrepancies.resolvedBy,
+            // The item's name and the order's unit, as the desk's row carries them while the gap is
+            // open (`approvals.myQueue`): a decided gap, with no invoice line of its own, keeps them.
+            productName: products.canonicalName,
+            orderedUnit: poLines.unit,
+            orderId: purchaseOrders.id,
           })
           .from(discrepancies)
+          .leftJoin(products, and(eq(products.id, discrepancies.productId), eq(products.restaurantId, rid)))
+          .leftJoin(poLines, eq(poLines.id, discrepancies.poLineId))
+          // A PO line has no restaurant of its own: it counts through its order only.
+          .leftJoin(purchaseOrders, and(eq(purchaseOrders.id, poLines.poId), eq(purchaseOrders.restaurantId, rid)))
           .where(and(eq(discrepancies.matchRunId, run.id), eq(discrepancies.restaurantId, rid)))
           .orderBy(asc(discrepancies.createdAt))
       : [];
@@ -656,6 +665,10 @@ export const invoicesRouter = router({
         type: f.type,
         severity: f.severity,
         resolutionStatus: f.resolutionStatus,
+        /** The catalog name of the gap's item: the only name of one that has no line on the invoice. */
+        productName: f.productName,
+        /** The order line's unit, the one the engine compares quantities in; null without an order. */
+        orderedUnit: f.orderId ? f.orderedUnit : null,
         expected: priceLike ? priceOrNull(f.expectedValue) : num(f.expectedValue),
         actual: priceLike ? priceOrNull(f.actualValue) : num(f.actualValue),
         expectedSource: expectedSource(f.type),

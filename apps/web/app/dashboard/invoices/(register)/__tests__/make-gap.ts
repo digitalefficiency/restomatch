@@ -152,6 +152,8 @@ export function makeFinding(over: Partial<DetailFinding> = {}): DetailFinding {
     type: 'QTY_OVER',
     severity: 'block',
     resolutionStatus: 'open',
+    productName: 'מוצר א',
+    orderedUnit: 'ק״ג',
     expected: 7,
     actual: 12,
     expectedSource: 'receipt',

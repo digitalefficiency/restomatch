@@ -73,12 +73,12 @@ export function GapCard({
   const type = row?.type ?? finding?.type ?? '';
   const severity = (row?.severity ?? finding?.severity ?? 'warn') as 'block' | 'warn' | 'info';
   const mine = open && viewer != null && row.waitingOn === viewer;
-  const ev = finding ? evidenceOf(line, finding, row?.orderedUnit ?? null) : null;
+  const ev = finding ? evidenceOf(line, finding, row?.orderedUnit ?? finding.orderedUnit) : null;
   // A gap with no amount (none recorded, or zero) prints no amount: never ₪0.
   const delta = showMoney && finding?.deltaAgorot ? Math.abs(finding.deltaAgorot) : null;
   const basis = finding?.basis ?? 'excl';
   const math = arithmeticOf(ev, line, delta);
-  const item = line?.name ?? row?.productName ?? row?.lineDescription ?? null;
+  const item = line?.name ?? row?.productName ?? row?.lineDescription ?? finding?.productName ?? null;
 
   return (
     <section
