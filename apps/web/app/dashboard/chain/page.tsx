@@ -166,10 +166,12 @@ export default async function ChainPage({
         title={t('dashboard.title')}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2">
-            {/* On a phone the two links go down a line together, and the new line never opens with a "·". */}
-            <span className="inline-flex items-center gap-2">
+            {/* On a phone the two links stand on a line of their own, so the first line ends without a "·". */}
+            <span className="inline-flex w-full items-center gap-2 sm:w-auto">
               {t('dashboard.scopeNote', { count: data.branches.length })}
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true" className="hidden sm:inline">
+                ·
+              </span>
             </span>
             <span className="inline-flex items-center gap-2">
               <Link href="/dashboard/branches" className={HEADER_LINK} data-testid="chain-manage-branches">

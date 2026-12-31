@@ -243,6 +243,12 @@ test.describe('owner', () => {
       const names = page.getByTestId('chain-alerts-branch').locator('.truncate');
       expect(await names.count()).toBeGreaterThanOrEqual(2);
       await page.setViewportSize({ width: 390, height: 844 });
+      // On a phone the two links stand on a line of their own, and no "·" is left at the end of the first line.
+      const note = manage.locator('xpath=../preceding-sibling::span');
+      expect(await note.innerText(), 'a separator with nothing after it').not.toContain('·');
+      const [noteBox, manageBox, allBox] = [await note.boundingBox(), await manage.boundingBox(), await all.boundingBox()];
+      expect(manageBox!.y, 'the links are on their own line').toBeGreaterThanOrEqual(noteBox!.y + noteBox!.height - 1);
+      expect(allBox!.y, 'the two links stay together').toBe(manageBox!.y);
       await names.first().evaluate((el) => {
         el.textContent = 'כפר הזיתים והכרמים של משפחת אלמוג — ירושלים, מתחם התחנה הראשונה';
       });
