@@ -47,8 +47,8 @@ first finish, and at the latest when the allowance renews.
 **After the invoices area is on `main`** (pull requests 397, 401, 399, 403 and the two still being built):
 - the new videos of item 2 and the four product pictures of item 5, which show those screens;
 - the demo's approvals page of item 1, which reuses the words of the card "מי מחליט על מה" (#399);
-- the queue row of item 21, in `apps/web/app/dashboard/approvals/queue.tsx`: it belongs to the invoices
-  sessions and was passed to their lead.
+- the queue row of item 21, in `apps/web/app/dashboard/approvals/`: the `INV-04` session took it into its own
+  next push. Nobody in this batch builds it.
 
 ## Rules for every package
 
@@ -122,6 +122,9 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 
 - Leave `/showcase/approvals` as it is; its new version waits for #399 and will be a second step of this
   session. Its name in the demo's menu is still "אישורים".
+- In that second step the list "החלטות אחרונות" shows **roles, not people's names**, and the product's words for
+  a decision, "נוסף לבקשת הזיכוי" and "שולם כפי שחויב", not "אושר" and "נדחה". The proposal's picture shows names;
+  the owner's decision of 28.11 (`docs/ux/inv/README.md`, decision 4, on the invoices branch) is roles.
 - "מעקב אספקות" leaves the menu and the opening page. Its address leads to the demo's opening page, so that an
   old link does not break.
 - The titles "מה מחכה לך היום" and "מחכה לך" are approved in the singular.
@@ -150,6 +153,9 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   rule: `ds3-clean.test.ts`, `ds-foundation.test.ts`, `ds3-kit.test.ts`. `caught`, `credited` and `returned` do
   not change. `AGENTS.md:104-108` still says that claimed money is green: write the new sentence into the pull
   request for a person to add.
+- **A change against last month** keeps the rule of the shared kit (`lib/components/money/Delta.tsx`), of the home
+  card (`hero/LeakHero.tsx`) and of the proposal's picture: a rise is in ink with a red arrow, a fall is green.
+  "Green only for money that came back" in item 15 is about amounts by their state, such as asked-for money.
 - No change to the leak SQL (`packages/charts/**`) or to what counts as a leak. The numbers stay the same.
 - Moving the "הוכחה" tab into the report was decided on 07.11, and it is not part of this package.
 
@@ -159,6 +165,11 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - **"דורש טיפול" also counts an order the supplier changed** (`packages/api/src/orders/views.ts`). The number
   beside the tab, the list and every other place that prints this count must agree. Server change: the
   tenant-security gate applies, with a test for the new case.
+- **Item 13, why an order sent by hand reads "לא נשלחה לספק":** nothing is queued for it, so
+  `orders.sendStatus` returns `none` (`sendStateOf`, `packages/api/src/routers/orders.ts:513`). The badge then shows
+  "recorded" and `SendStatusNote` prints the wrong sentence; before the answer arrives the page guesses `queued`
+  (`detail-client.tsx:93`). The list knows better because it reads `sentManually` (`routers/orders.ts:602`). Passing
+  `sentManually` to the badge alone does not fix the page.
 - The order code stays in every row (decided).
 - `messages/supplierConfirm` also feeds the page the supplier sees. Change only the strings of the order page.
 - The incoming-invoices screen is yours for item 24 and for its title, "חשבוניות נכנסות" (item 16). The right
@@ -186,6 +197,8 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 
 - Both tabs stay (approved). Only their content changes. Nothing changes for the owner and the manager.
 - "היום" must open without a connection, as "קבלות" does today (`apps/web/lib/pwa/fieldSnapshot.ts`).
+- `apps/web/e2e/W1-05.spec.ts` is also changed in #399 and on the branch of `INV-05`. Touch only the receiver's
+  lines and name the overlap.
 - Receivers never see ₪. A new or changed string that receivers see needs all four overlay languages.
 - `messages/overview` is yours: its share of the plural address of item 22 is lines 132, 160, 161 and 163 of
   `he.ts`. Lines 13 and 118 are approved titles and stay.
@@ -198,7 +211,10 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   `chain/he.ts` 9, 202, 204; `accounting/he.ts` 65; `inventory/he.ts` 46; `nav/shell.ts` 38; `nav/he.ts` 157 (154
   and 156 stay); `onboarding/he.ts` 8; `reports/he.ts` 45, 47; `suppliers/he.ts` 243; `recovery/he.ts` 23, 297;
   `landing/he.ts` 230; `showcase/he.ts` 43, 125. The approvals texts are changed in #399.
-- **Item 21:** the allocation number field and the consolidated invoice are yours. Pull requests 373 and 374
+- **Item 21:** the false "חסר" comes from `numberState` (`packages/api/src/routers/vat.ts:101`), which only asks
+  whether a number is stored, not whether one is needed. That router, its test and `apps/web/lib/vat/**` are yours;
+  the VAT calculation in `packages/api/src/vat/**` does not change.
+- The allocation number field and the consolidated invoice are yours. Pull requests 373 and 374
   also change the consolidated panel: name the overlap.
 
 ## UNSLOP-10 · The cookie window and the legal pages

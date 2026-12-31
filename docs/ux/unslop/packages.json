@@ -594,7 +594,8 @@
         "test-sentinel",
         "icp-keeper",
         "money-format-marshal",
-        "rtl-design-steward"
+        "rtl-design-steward",
+        "tenant-security-warden"
       ],
       "owns": [
         "apps/web/lib/i18n/format.ts",
@@ -619,6 +620,9 @@
         "apps/web/app/dashboard/invoices/[invoiceId]/allocation-field.tsx",
         "apps/web/app/dashboard/invoices/[invoiceId]/consolidated-panel.tsx",
         "apps/web/app/dashboard/invoices/[invoiceId]/__tests__/consolidated-panel.test.ts",
+        "packages/api/src/routers/vat.ts",
+        "packages/api/src/__tests__/vat-allocation.test.ts",
+        "apps/web/lib/vat/**",
         "apps/web/e2e/W2-07.spec.ts",
         "apps/web/e2e/inventory.spec.ts",
         "apps/web/e2e/W3-05.spec.ts",
