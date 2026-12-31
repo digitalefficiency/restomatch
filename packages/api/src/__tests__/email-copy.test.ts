@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { status, surfaces, text as inkRoles } from '@restomatch/ui-tokens';
+import { buildOwnerDigest } from '../priceAlerts/digest';
+import { priceAlertEmail } from '../priceAlerts/email';
+import { monthlyReportEmail } from '../reports/monthly';
 import { EMAIL_COPY } from '../notifications/copy';
 import { FSI, PDI } from '../notifications/copy/fill';
 import {
@@ -163,5 +167,66 @@ describe('EMAIL_COPY (W2-13)', () => {
     for (const [name, e] of everyEmail().filter(([n]) => n.endsWith(':en') && !/invite|order|approval|weekly|ocr/.test(n))) {
       expect(e.html, name).not.toMatch(/[֐-׿]/);
     }
+  });
+});
+
+describe('the mails look like the product (UNSLOP-03, item 10)', () => {
+  const digest = (locale: 'he' | 'en') =>
+    priceAlertEmail({ productName: 'x', supplierName: 'y', pctChange: 0.1, windowDays: 14, startPrice: 1, endPrice: 2, cheaperSupplierName: null, cheaperPrice: null, url: 'u', locale });
+  const monthly = (returnedAgorot: number) =>
+    monthlyReportEmail({
+      version: 1, month: '2026-10', restaurantName: 'r', leakAgorot: 75900, spendAgorot: 4226300, leakPct: 0.018, caughtAgorot: 0, claimedAgorot: 46300,
+      returnedAgorot, outstandingAgorot: 46400, invoiceCount: 1, invoicesWithLeak: 1, pendingLinkCount: 0,
+      topSuppliers: [{ name: 'תנובה', nameEn: null, leakAgorot: 23100, leakPct: 0.02 }], topIssues: [], nextActions: [], generatedAt: '2026-11-01T00:00:00Z',
+    });
+  const all = (): Array<[string, RenderedEmail]> => [...everyEmail(), ['price:he', digest('he')], ['price:en', digest('en')], ['monthly', monthly(100)]];
+
+  it('uses only the ui-tokens roles: no purple, pink or amber, and no red outside the "act now" pill of the price mail', () => {
+    const allowed = new Set([surfaces.canvas, surfaces.surface, surfaces.line, inkRoles.ink, inkRoles.muted, status.primary.bgBold].map((c) => c.toUpperCase()));
+    expect(status.primary.bgBold.toUpperCase()).toBe('#00573B');
+    for (const [name, e] of all()) {
+      const used = [...e.html.matchAll(/(?:color|background|solid)\s*:?\s*(#[0-9a-f]{3,8})/gi)].map((m) => m[1]!.toUpperCase());
+      expect(used.length, name).toBeGreaterThan(5);
+      expect(used.filter((c) => !allowed.has(c)), name).toEqual([]);
+      expect(e.html, name).not.toMatch(/border-(?:right|left|inline-start):/);
+      expect(e.html, name).not.toMatch(/מוקד הבקרה|Command center/);
+    }
+  });
+
+  it('the price mail: the "act now" pill is the one danger role, and only on the urgent row', () => {
+    const line = { alertId: 'a', productName: 'עגבניות', supplierName: 'תנובה', pctChange: 0.12, windowDays: 21, startPrice: 6.2, endPrice: 6.94, cheaperSupplierName: null, cheaperPrice: null, monthlyAgorot: 21_200 };
+    const pills = (html: string) => html.split(`background:${status.danger.bgBold};color:${status.danger.onBold}`).length - 1;
+    const mail = (tones: Array<'t2' | 't4'>) =>
+      buildOwnerDigest({ locale: 'he', creep: tones.map((tone, i) => ({ ...line, alertId: `a${i}`, tone })), contracts: [], listDiffs: [], dishes: [], links: {} })!.html;
+    expect(pills(mail(['t2', 't4']))).toBe(1);
+    expect(pills(mail(['t4']))).toBe(0);
+    expect(mail(['t4'])).not.toContain(status.danger.bgBold);
+  });
+
+  it('invoices waiting for an order link are not a clean day: the mail never says "no open credits"', () => {
+    const args = { dateLabel: '31.12.2026', openCreditsCount: 0, openCreditsIls: '', todayCaughtCount: 0, todayCaughtIls: '' };
+    for (const locale of ['he', 'en'] as const) {
+      const clean = EMAIL_COPY[locale].endOfDay.clean;
+      expect(endOfDayReportEmail({ ...args, locale }).html).toContain(clean);
+      expect(endOfDayReportEmail({ ...args, locale, pendingLinkCount: 1 }).html).not.toContain(clean);
+    }
+  });
+
+  it('a figure is ink; green only for money that came back, and not for a zero', () => {
+    const green = (html: string) => [...html.matchAll(new RegExp(`color:${status.gold.text}"><bdi>([^<]+)`, 'gi'))].map((m) => strip(m[1]!));
+    for (const [name, e] of everyEmail()) expect(green(e.html), name).toEqual([]);
+    expect(green(monthly(126700).html)).toHaveLength(1);
+    expect(green(monthly(126700).html)[0]).toContain('1,267');
+    expect(green(monthly(0).html)).toEqual([]);
+  });
+
+  it('the daily summary has one name, in the subject and in the mail', () => {
+    const args = { dateLabel: '31.12.2026', openCreditsCount: 2, openCreditsIls: '‏50 ₪', todayCaughtCount: 0, todayCaughtIls: '' };
+    const he = endOfDayReportEmail(args);
+    expect(he.subject).toMatch(/^סיכום יומי ·/);
+    expect(he.html).toContain('סיכום יומי · 31.12.2026');
+    const en = endOfDayReportEmail({ ...args, locale: 'en' });
+    expect(en.subject).toMatch(/^Daily summary ·/);
+    expect(en.html).toContain('Daily summary · 31.12.2026');
   });
 });

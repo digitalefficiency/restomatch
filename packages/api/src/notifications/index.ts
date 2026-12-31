@@ -8,6 +8,10 @@ export { makeResendDispatcher, ResendEmailNotifier, type ResendConfig } from './
 export {
   renderEmail,
   ilsSpan,
+  emailLink,
+  emailCodeHtml,
+  emailNoteHtml,
+  EMAIL_COLORS,
   magicLinkEmail,
   passwordResetEmail,
   inviteEmail,

@@ -62,7 +62,7 @@ describe('roles matrix', () => {
   });
 
   it('labels roles in both languages', () => {
-    expect(labelForRole('receiver')).toBe('מקבל סחורה');
+    expect(ALL_ROLES.map((r) => labelForRole(r))).toEqual(['בעלים', 'ניהול', 'קבלת סחורה', 'הנהלת חשבונות', 'מטבח']);
     expect(labelForRole('receiver', 'en')).toBe('Receiver');
     expect(labelForRole('unknown', 'en')).toBe('unknown');
   });

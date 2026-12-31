@@ -19,7 +19,7 @@ export function AutomationsList({ restaurantId }: { restaurantId: string }) {
       <h2 className="mb-1 font-mono text-xs font-semibold uppercase tracking-wider text-subtle">{t('page.adminTitle')}</h2>
       <p className="mb-3 text-xs text-muted">{t('page.adminHint')}</p>
       {q.data ? (
-        <ul className="space-y-3">
+        <ul className="divide-y divide-line-rule">
           {q.data.rows.map((row) => (
             <AutomationRowBody key={row.key} row={row} />
           ))}
