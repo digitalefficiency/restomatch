@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Badge, type BadgeTone } from '@/lib/components';
 import { contactChannels, whatsappHref } from '@/lib/contact';
-import { formatDate } from '@/lib/i18n/format';
+import { formatDay } from '@/lib/components/money/format';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { integrations as integrationsNs } from '@/lib/i18n/messages/integrations';
 import type { MessageKey } from '@/lib/i18n/translate';
@@ -54,7 +54,7 @@ export async function HubStatusBoard({ tiles }: { tiles: HubTileView[] }) {
                     <div className="min-w-0">
                       <p className="font-medium text-ink">{label}</p>
                       <p className="text-xs text-muted">
-                        {tile.lastSyncAt ? t('hub.lastSync', { when: formatDate(tile.lastSyncAt, locale) }) : t('hub.never')}
+                        {tile.lastSyncAt ? t('hub.lastSync', { when: formatDay(tile.lastSyncAt, locale) }) : t('hub.never')}
                         {tile.detail ? ` · ${tile.detail}` : ''}
                       </p>
                       {tile.errorKey ? <p className="text-xs text-danger">{t(tile.errorKey as IntegrationsKey)}</p> : null}

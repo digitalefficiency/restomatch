@@ -7,7 +7,8 @@ import type { AppRouter } from '@restomatch/api';
 import { trpc } from '@/lib/trpc/client';
 import { Badge, Button, Card, cn, friendlyError, useSingleFlight, useToast } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatDay } from '@/lib/components/money/format';
+import { formatNumber } from '@/lib/i18n/format';
 import { components } from '@/lib/i18n/messages/components';
 import { integrations as integrationsNs } from '@/lib/i18n/messages/integrations';
 import { formatIls } from '@/lib/money';
@@ -36,7 +37,7 @@ export function PosImport() {
   const [fileError, setFileError] = useState<string | null>(null);
 
   const ils = (agorot: number) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
-  const day = (iso: string) => formatDate(`${iso}T12:00:00Z`, locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const day = (iso: string) => formatDay(`${iso}T12:00:00Z`, locale);
   const errorText = (e: unknown) => {
     const pe = posErrorOf(e);
     if (!pe) return friendlyError(e, tc);
@@ -94,7 +95,7 @@ export function PosImport() {
         <ReceiptText className="h-5 w-5 text-primary" aria-hidden="true" /> {t('pos.title')}
       </h2>
       <p className="mb-3 text-sm text-muted">{t('pos.body')}</p>
-      <Card elevated flow>
+      <Card elevated>
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border border-dashed border-line bg-surface-2 px-6 py-8 text-center transition-colors hover:border-primary/40 focus-within:ring-2 focus-within:ring-primary/60">
           <Upload className="h-6 w-6 text-subtle" aria-hidden="true" />
           <span className="text-sm font-medium text-ink" dir="auto">

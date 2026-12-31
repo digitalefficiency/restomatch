@@ -373,7 +373,6 @@ export const COPY_ALLOW: AllowList = {
   'components:errors.tooMany': { words: 7, reason: 'baseline', owner: 'W2-13' },
   'components:errors.validation': { words: 7, reason: 'baseline', owner: 'W2-13' },
   // ── W2-14 (55) ──
-  'accounting:downloaded': { words: 3, reason: 'baseline', owner: 'W2-14' },
   'accounting:downloadedEmpty': { words: 10, reason: 'baseline', owner: 'W2-14' },
   'accounting:note': { words: 40, reason: 'baseline', owner: 'W2-14' },
   'accounting:undated': { words: 19, reason: 'baseline', owner: 'W2-14' },

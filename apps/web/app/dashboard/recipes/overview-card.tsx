@@ -3,7 +3,6 @@ import { ArrowLeft, ChefHat } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Card } from '@/lib/components';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { formatNumber } from '@/lib/i18n/format';
 import { recipes as recipesNs } from '@/lib/i18n/messages/recipes';
 import { originalProps } from '@/lib/i18n/original';
 import { ils, ilsDelta, pct } from './recipe-ui';
@@ -53,17 +52,15 @@ export async function RecipesOverviewCard() {
   return (
     <Card className="mt-8" data-testid="recipes-overview-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 rounded-xl bg-surface-2 p-2 text-gold" aria-hidden="true">
-            <ChefHat className="h-5 w-5" />
-          </span>
+        <div className="flex items-start gap-2">
+          <ChefHat className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
           <div>
             <h2 className="text-base font-semibold text-ink">{t('overviewCard.title')}</h2>
             <p className="text-sm text-muted">
               {noRecipes
                 ? t('list.empty')
                 : hurt.length
-                  ? t('overviewCard.count', { count: formatNumber(hurt.length, locale) })
+                  ? t('overviewCard.count', { count: hurt.length })
                   : t('overviewCard.none')}
             </p>
             {alertsUnavailable ? (
@@ -98,8 +95,8 @@ export async function RecipesOverviewCard() {
                     <bdi>{ils(r.beforeCostAgorot, locale)}</bdi> → <bdi>{ils(r.afterCostAgorot, locale)}</bdi>
                   </bdi>
                 )}
-                {/* A rising cost per plate is a warning; only a dish that CROSSED its target gets the T2 badge below. */}
-                <span className="font-semibold text-warn">
+                {/* The amount is in ink; only a dish that CROSSED its target gets the T2 badge below. */}
+                <span className="font-semibold text-ink">
                   <bdi dir="ltr" className="tabular-nums">{ilsDelta(r.costDeltaAgorot, locale)}</bdi>{' '}
                   <span className="text-xs font-normal text-subtle">{t('overviewCard.perPlate')}</span>
                 </span>

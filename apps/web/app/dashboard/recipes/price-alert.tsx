@@ -77,7 +77,7 @@ export function PriceAlertLine({ alert: a, targetBp, compact = false, causeOnly 
       </p>
       <p className={cn('text-muted', compact ? '' : 'mt-1')}>
         {localName(a.product.name, a.product.nameEn, locale)}{' '}
-        <bdi dir="ltr" className="tabular-nums font-semibold text-warn">+{changeText}</bdi>{' '}
+        <bdi dir="ltr" className="tabular-nums font-semibold text-ink">+{changeText}</bdi>{' '}
         (<Arrow from={priceText(a.product.priceBefore, locale)} to={priceText(a.product.priceNow, locale)} />)
         {a.supplier ? (
           <>

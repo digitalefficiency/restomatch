@@ -119,7 +119,8 @@ export function FinanceHome({ questions, ...ctx }: Ctx & { questions?: React.Rea
     );
   }
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4" data-home-blocks={role}>
+    // No centring: the cards start on the same line as the page title (UNSLOP-07 · item 16).
+    <div className="flex w-full max-w-3xl flex-col gap-4" data-home-blocks={role}>
       <HomeSection name="needs" fallback={<NeedsSkeleton rows={4} />} forceFail={fail.has('needs')}>
         <Needs {...ctx} max={5} />
       </HomeSection>

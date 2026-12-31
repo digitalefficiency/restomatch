@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
-import { Button, Card } from '@/lib/components';
+import { Button, Card, Heading } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { common } from '@/lib/i18n/messages/common';
 import { LegalLinks } from '@/lib/legal/LegalLinks';
@@ -31,12 +31,9 @@ export default function Error({
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-6 py-16">
       <Card elevated padding="lg" className="flex max-w-md flex-col items-center gap-4 text-center">
-        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 leak-gradient" />
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-danger/12 text-danger ring-1 ring-danger/25">
-          <AlertTriangle className="h-6 w-6" aria-hidden="true" />
-        </span>
+        <AlertTriangle className="h-6 w-6 text-danger" aria-hidden="true" />
         <div>
-          <h1 className="text-xl font-bold text-ink">{t('errorPage.title')}</h1>
+          <Heading level={1}>{t('errorPage.title')}</Heading>
           <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted">{t('errorPage.body')}</p>
           {error.digest ? (
             <p className="mt-3 font-mono text-xs tabular-nums text-subtle">

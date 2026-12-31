@@ -2,7 +2,7 @@ import type { Shape } from '../../translate';
 import type { he } from './he';
 
 export const en: Shape<typeof he> = {
-  title: 'Food cost per dish',
+  title: 'Food cost',
   subtitle: 'What every dish costs at the prices you actually paid.',
   breadcrumb: 'Food cost',
   tabs: {
@@ -126,7 +126,7 @@ export const en: Shape<typeof he> = {
     pick: 'Choose a product…',
     change: 'Price change %',
     run: 'Calculate',
-    headline: '{product} {change} → {count} dishes affected',
+    headline: '{product} {change} → {count, plural, one {# dish affected} other {# dishes affected}}',
     rowLine: 'food cost {before} → {after}, {margin} margin per plate',
     dish: 'Dish',
     cost: 'Cost per plate',
@@ -143,13 +143,13 @@ export const en: Shape<typeof he> = {
     paste: 'or paste it here',
     example: 'Example',
     check: 'Check',
-    commit: 'Import {count} recipes',
+    commit: 'Import {count, plural, one {# recipe} other {# recipes}}',
     preview: 'Preview',
     create: 'New',
     replace: 'Replaces',
-    lines: '{count} ingredients',
+    lines: '{count, plural, one {# ingredient} other {# ingredients}}',
     ok: 'All good — ready to import.',
-    done: 'Imported {count} recipes.',
+    done: 'Imported {count, plural, one {# recipe} other {# recipes}}.',
     errorsTitle: 'Fix these before importing:',
     errorRow: 'Row {row}: {message}',
     errors: {
@@ -197,7 +197,7 @@ export const en: Shape<typeof he> = {
     actualFc: 'Actual',
     gap: 'Gap',
     cost: 'Cost of plates sold',
-    unmatched: '{count} POS items with no recipe (linked by dish name):',
+    unmatched: '{count, plural, one {# POS item} other {# POS items}} with no recipe (linked by dish name):',
     implausible: 'Check POS data',
     implausibleHint: 'Zero or negative sales, or a cost above 200%. Usually a refund, a comp or a wrong POS price.',
     incomplete: 'An ingredient has no price — the cost is understated',
@@ -214,7 +214,7 @@ export const en: Shape<typeof he> = {
   },
   overviewCard: {
     title: 'Dishes hurt by price rises this month',
-    count: '{count} dishes cost more per plate since the start of the month',
+    count: '{count, plural, one {1 dish costs} other {# dishes cost}} more per plate since the start of the month',
     none: 'No dish on the menu got more expensive since the start of the month.',
     perPlate: 'per plate',
     open: 'All dishes',

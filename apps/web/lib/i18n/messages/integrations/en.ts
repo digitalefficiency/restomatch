@@ -6,7 +6,7 @@ export const en: Shape<typeof he> = {
   subtitle: 'Connect RestoMatch to your accounting software, POS and procurement system — no double entry.',
   open: 'Integrations',
   hub: {
-    title: 'Connections',
+    title: 'Connection status',
     subtitle: 'What is connected, when it last synced, and what needs attention.',
     groups: { accounting: 'Accounting', pos: 'POS', procurement: 'Procurement', intake: 'Invoice intake' },
     tiles: {
@@ -46,7 +46,8 @@ export const en: Shape<typeof he> = {
     downloaded: 'Downloaded — invoices in the file: {count}.',
     empty: 'No checked invoices in this range. The file downloaded empty.',
     skipped: 'Left out (no number, date, total or supplier): {count}.',
-    unmapped: 'Left out of the file: {count} invoices from suppliers with no card and no company ID.',
+    unmapped:
+      'Left out of the file: {count, plural, one {# invoice from a supplier with no card and no company ID} other {# invoices from suppliers with no card and no company ID}}.',
     fixLink: 'Set up cards',
     replaced: 'Characters Hashavshevet’s encoding (Windows-1255) can’t hold were written as "?": {count}. Check the supplier names in the file.',
     derivedVat: 'Invoices stored with only a VAT-inclusive total — VAT was computed from the VAT rate: {count}.',

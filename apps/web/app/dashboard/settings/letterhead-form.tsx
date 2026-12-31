@@ -52,7 +52,7 @@ export function LetterheadForm({ initial, canEdit }: { initial: LetterheadValues
           <span>{t('readOnly.letterhead')}</span>
         </Card>
       ) : null}
-      <Card flow elevated padding="lg">
+      <Card elevated padding="lg">
         <h3 className="mb-5 text-base font-semibold text-ink">{t('letterhead.cardTitle')}</h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={t('letterhead.legalName')} htmlFor="lh-name">
