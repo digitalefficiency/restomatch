@@ -114,7 +114,7 @@ test('a held invoice says why (T4 chips) on its page; a link-only hold has no he
     // The bookkeeper sees the reasons read-only, with no dead-end link to the supplier pages.
     const bk = await signedIn(browser, 'bookkeeper');
     await bk.goto(`/dashboard/invoices/${ids[0]}`);
-    await expect(bk.getByTestId('invoice-held-reasons')).toContainText('החשבונית ממתינה לבדיקה של הבעלים או המנהל');
+    await expect(bk.getByTestId('invoice-held-reasons')).toContainText('החשבונית ממתינה לבדיקה של הבעלים או הניהול');
     await expect(bk.getByTestId('invoice-held-supplier-link')).toHaveCount(0);
     await bk.context().close();
   } finally {

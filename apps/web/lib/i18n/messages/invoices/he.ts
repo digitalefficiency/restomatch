@@ -115,7 +115,7 @@ export const he = {
       unknown: 'ממתינה לבדיקה',
     },
     heldTitle: 'החשבונית ממתינה לבדיקה שלכם',
-    heldTitleReadOnly: 'החשבונית ממתינה לבדיקה של הבעלים או המנהל',
+    heldTitleReadOnly: 'החשבונית ממתינה לבדיקה של הבעלים או הניהול',
     supplierDetails: 'לפרטי הספק',
     openReadOnly: 'לצפייה',
 
