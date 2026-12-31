@@ -18,6 +18,8 @@ export const AFTER_PRESS_MS = 1_000;
 export const AFTER_DRAWN_MS = 350;
 /** What has stood in its place this long takes a press, however the ones before it came: nobody waits for ever. */
 export const AFTER_STOOD_MS = 2_000;
+/** A wheel that turns after resting this long began to roll anew. */
+export const WHEEL_REST_MS = 200;
 
 /** A press that was taken: when, and where the pointer was (0, 0 for the keyboard). */
 export interface PressAt {
@@ -99,6 +101,8 @@ export class Presses {
   private readonly changedAt = new Map<string, number>();
   private movedAt = -Infinity;
   private sentAt = -Infinity;
+  /** When the wheel last turned. */
+  private rolledAt = -Infinity;
   /** The click that comes next is a key's. */
   private keyed = false;
   private pointer = true;
@@ -188,11 +192,18 @@ export class Presses {
     const touched = () => {
       this.still = false;
     };
-    // Rolled, or panned by a finger (the browser then takes the touch over): what is under the pointer now was brought
+    // Panned by a finger (the browser then takes the touch over), or rolled: what is under the pointer now was brought
     // there by the person, so the next press is meant, as after a moving key.
-    const scrolled = () => {
+    const panned = () => {
       touched();
       this.last = null;
+    };
+    // A wheel that was spinning as they pressed goes on by itself, and nobody aimed at what it brings.
+    const rolled = () => {
+      const now = this.now();
+      if (now >= this.rolledAt + WHEEL_REST_MS) panned();
+      else touched();
+      this.rolledAt = now;
     };
     const onKeyDown = (e: KeyboardEvent) => {
       const now = this.now();
@@ -241,12 +252,14 @@ export class Presses {
     target.addEventListener('click', onClick, true);
     target.addEventListener('keydown', onKeyDown, true);
     for (const type of ['pointerdown', 'touchmove'] as const) target.addEventListener(type, touched, quiet);
-    for (const type of ['wheel', 'pointercancel'] as const) target.addEventListener(type, scrolled, quiet);
+    target.addEventListener('wheel', rolled, quiet);
+    target.addEventListener('pointercancel', panned, quiet);
     return () => {
       target.removeEventListener('click', onClick, true);
       target.removeEventListener('keydown', onKeyDown, true);
       for (const type of ['pointerdown', 'touchmove'] as const) target.removeEventListener(type, touched, quiet);
-      for (const type of ['wheel', 'pointercancel'] as const) target.removeEventListener(type, scrolled, quiet);
+      target.removeEventListener('wheel', rolled, quiet);
+      target.removeEventListener('pointercancel', panned, quiet);
     };
   }
 }

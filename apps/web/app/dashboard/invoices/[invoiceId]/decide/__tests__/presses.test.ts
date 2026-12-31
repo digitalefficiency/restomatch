@@ -1,7 +1,7 @@
 // INV-05 · a second press never lands on a button the person did not go to (SPEC §2.7: "a double press never decides
 // the next gap too"; an impatient second tap or Enter pays with no reason nobody read and approves no sum nobody saw).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AFTER_DRAWN_MS, AFTER_PRESS_MS, AFTER_STOOD_MS, Presses, SAME_PLACE_PX, takesPress } from '../presses';
+import { AFTER_DRAWN_MS, AFTER_PRESS_MS, AFTER_STOOD_MS, Presses, SAME_PLACE_PX, WHEEL_REST_MS, takesPress } from '../presses';
 
 describe('takesPress', () => {
   const last = { at: 1_000, x: 100, y: 100 };
@@ -336,6 +336,27 @@ describe('Presses', () => {
     win.fire('touchmove');
     now += 600;
     expect(click('card')).toBe(false);
+  });
+
+  it('a wheel that was spinning as the person pressed goes on by itself: a second press on what it brings is an echo', () => {
+    const spins = (times: number) => {
+      for (let i = 0; i < times; i += 1) {
+        win.fire('wheel');
+        now += 40;
+      }
+    };
+    now += 5_000;
+    spins(3);
+    click('card');
+    drew('card');
+    spins(15);
+    expect(click('other card')).toBe(false);
+    spins(2);
+    expect(presses.undisturbed).toBe(false); // the page moves all the same: no focus takes it along
+    // It came to rest, and the person rolled on: now they aim.
+    now += WHEEL_REST_MS;
+    spins(1);
+    expect(click('other card')).toBe(true);
   });
 
   it('a decision took the page back to its gap: for a second no finger decides another one in its card', () => {
