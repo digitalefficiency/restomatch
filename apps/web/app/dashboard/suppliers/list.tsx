@@ -50,7 +50,7 @@ export function SuppliersList({ initial }: { initial: Scorecard[] }) {
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((s) => (
-          <Card key={s.supplierId} as="article" elevated flow>
+          <Card key={s.supplierId} as="article" elevated>
             <header className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <Link
@@ -60,7 +60,7 @@ export function SuppliersList({ initial }: { initial: Scorecard[] }) {
                   {locale === 'en' && s.supplierNameEn ? s.supplierNameEn : s.supplierName}
                 </Link>
                 <p className="mt-1 text-xs tabular-nums text-subtle">
-                  {t('scores.runs', { count: formatNumber(s.matchRunsCount, locale) })}
+                  {t('scores.runs', { count: s.matchRunsCount })}
                 </p>
               </div>
               <TrendBadge trend={s.trend} label={t(`scores.trend.${s.trend}`)} />

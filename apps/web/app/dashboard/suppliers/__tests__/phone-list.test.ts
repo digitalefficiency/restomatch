@@ -4,38 +4,43 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MobileCardList } from '@/lib/components/table/MobileCardList';
-import type { ColumnDef } from '@/lib/components/table/types';
+import { sortRows } from '@/lib/components/table/sort';
 import { I18nProvider } from '@/lib/i18n/client';
+import type { Locale } from '@/lib/i18n/config';
 import { suppliers } from '@/lib/i18n/messages/suppliers';
 import { createTranslator } from '@/lib/i18n/translate';
+import { vendorColumns, type VendorRow } from '../vendor-columns';
 
 const h = createElement as unknown as (type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]) => ReactElement;
-const t = createTranslator('he', suppliers);
 
-interface Row {
-  id: string;
-  name: string;
-  spend: number;
-  leak: number;
-  open: number;
-}
-const rows: Row[] = [{ id: 'hk', name: 'קצביית הכרם', spend: 1_465_897, leak: 85_688, open: 23_132 }];
-
-/** The same five facts as vendor-table.tsx; `named` = with the phone names. */
-const columns = (named: boolean): ColumnDef<Row>[] => {
-  const phone = (label: string) => (named ? { mobileLabel: label } : {});
-  return [
-    { id: 'name', header: t('table.supplier'), identity: true, value: (r) => r.name },
-    { id: 'monthSpend', header: t('table.monthSpend'), kind: 'money', decimals: 0, value: (r) => r.spend, ...phone(t('table.phoneMonthSpend')) },
-    { id: 'leak', header: t('table.leak'), kind: 'money', decimals: 0, value: (r) => r.leak, ...phone(t('table.phoneLeak')) },
-    { id: 'open', header: t('table.open'), kind: 'money', decimals: 0, value: (r) => r.open, ...phone(t('table.phoneOpen')) },
-    { id: 'nextDelivery', header: t('table.nextDelivery'), kind: 'date', cell: () => 'ה׳ 31.12.2026' },
-    { id: 'terms', header: t('table.terms'), value: () => 'שוטף+45' },
-  ];
-};
-const markup = (named: boolean) =>
+const row = (over: Partial<VendorRow> = {}): VendorRow => ({
+  supplierId: 'hk',
+  name: 'קצביית הכרם',
+  nameEn: 'HaKerem Butchery',
+  active: true,
+  monthSpendAgorot: 1_465_897,
+  leakAgorot: 85_688,
+  openAgorot: 23_132,
+  nextDeliveryAt: '2026-12-31T08:00:00.000Z',
+  nextDeliveryTime: null,
+  paymentTerms: 'שוטף + 45',
+  ...over,
+});
+const columns = (locale: Locale, phone = true) => vendorColumns(createTranslator(locale, suppliers), locale, phone);
+/** The card as the shared table draws it: the columns that a shared link hides are gone, identity stays. */
+const card = (rows: VendorRow[], locale: Locale = 'he', only?: string[]) =>
   renderToStaticMarkup(
-    h(I18nProvider, { locale: 'he' }, h(MobileCardList, { rows, columns: columns(named), rowKey: (r: Row) => r.id, status: 'ready', caption: t('table.caption') })),
+    h(
+      I18nProvider,
+      { locale },
+      h(MobileCardList, {
+        rows,
+        columns: columns(locale).filter((c) => !only || c.identity || only.includes(c.id)),
+        rowKey: (r: VendorRow) => r.supplierId,
+        status: 'ready',
+        caption: 'x',
+      }),
+    ),
   );
 /** What is read on the card, tag by tag, without the direction marks around ₪. */
 const read = (html: string) =>
@@ -49,8 +54,9 @@ const read = (html: string) =>
 
 describe('the supplier list on a phone', () => {
   it('writes the five facts with the names of the report, in its order', () => {
-    expect(read(markup(true))).toEqual([
+    expect(read(card([row()]))).toEqual([
       'קצביית הכרם',
+      'פרטים:',
       'רכש החודש', '14,659 ₪',
       'דליפה ב-90 יום', '857 ₪',
       'פתוח לבקשה', '231 ₪',
@@ -59,16 +65,36 @@ describe('the supplier list on a phone', () => {
     ]);
   });
 
-  it('the names are the terms of a list, tied to their values, never for a screen reader only', () => {
-    const html = markup(true);
-    expect(html.match(/<dt/g)).toHaveLength(5);
-    expect(html.match(/<dd/g)).toHaveLength(5);
-    expect(html).not.toContain('sr-only');
+  it('writes them in English too', () => {
+    const text = read(card([row({ nextDeliveryTime: '06:00' })], 'en'));
+    expect(text.slice(0, 2)).toEqual(['HaKerem Butchery', 'Details:']);
+    expect(text.filter((s) => !/\d/.test(s))).toEqual(['HaKerem Butchery', 'Details:', 'Bought this month', 'Open to request', 'Next delivery:', 'Payment terms:']);
+    expect(text).toContain('Thu 31/12/2026 · 06:00');
   });
 
-  it('a table that names no column keeps its two-line card', () => {
-    const html = markup(false);
-    expect(html).not.toContain('<dl');
-    expect(read(html).slice(0, 2)).toEqual(['קצביית הכרם', '14,659 ₪']);
+  it('a supplier with nothing yet has names and values, not gaps', () => {
+    expect(read(card([row({ monthSpendAgorot: 0, leakAgorot: 0, openAgorot: 0, nextDeliveryAt: null, paymentTerms: null })])).slice(2)).toEqual([
+      'רכש החודש', '0 ₪',
+      'דליפה ב-90 יום', '0 ₪',
+      'פתוח לבקשה', '0 ₪',
+      'משלוח הבא:', '—',
+      'תנאי תשלום:', '—',
+    ]);
+  });
+
+  it('a cell stands inside a paragraph, so it holds no list or block element', () => {
+    const paragraph = card([row()]).match(/<p\b[^>]*>(.*?)<\/p>/s)![1]!;
+    expect(paragraph).toContain('vendor-facts');
+    expect(paragraph).not.toMatch(/<(dl|dt|dd|div|ul|p)\b/);
+  });
+
+  it('a shared link that names columns leaves the facts on the card', () => {
+    expect(read(card([row()], 'he', ['leak'])).length).toBe(12);
+  });
+
+  it('the list still sorts by its columns, and the desk keeps the six columns it had', () => {
+    const rows = [row({ supplierId: 'a', leakAgorot: 100 }), row({ supplierId: 'b', leakAgorot: 900 })];
+    expect(sortRows(rows, columns('he'), { id: 'leak', desc: true }, 'he').map((r) => r.supplierId)).toEqual(['b', 'a']);
+    expect(columns('he', false).map((c) => c.id)).toEqual(['name', 'monthSpend', 'leak', 'open', 'nextDelivery', 'terms']);
   });
 });

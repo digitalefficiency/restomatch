@@ -29,22 +29,25 @@ function useMonthLabel() {
 }
 
 /**
- * Month status. T3 matched = calm green; T4 open (the current month is still
- * being billed) and pending (notes held by a consolidated invoice awaiting its
- * cross-match) = neutral, never red; T2 a real gap = solid danger.
+ * Month status. A tag marks the exception only (UNSLOP-06, item 18): open (the
+ * current month is still being billed) and pending (notes held by a consolidated
+ * invoice that awaits its match) are neutral, never red; a real gap is red, not
+ * the solid fill, which is kept for "חוסם תשלום". A month in order has no tag:
+ * its words are plain text in the supplier's own table, which has a status
+ * column, and in the grid only a screen reader hears them.
  */
-export function LedgerStatusChip({ status }: { status: Status }) {
+export function LedgerStatusChip({ status, inGrid = false }: { status: Status; inGrid?: boolean }) {
   const t = useT(suppliersNs);
   const locale = useLocale();
   switch (status.kind) {
     case 'matched':
-      return <Badge tone="accent">{t('ledger.matched')}</Badge>;
+      return <span className={inGrid ? 'sr-only' : 'text-xs text-muted'}>{t('ledger.matched')}</span>;
     case 'open':
       return <Badge tone="neutral">{t('ledger.open', { count: status.uninvoicedNotes })}</Badge>;
     case 'pending':
       return <Badge tone="neutral">{t('ledger.pending', { count: status.inConsolidated })}</Badge>;
     case 'diff':
-      return <Badge tone="danger-solid">{t('ledger.diff', { amount: status.diffAgorot === null ? '' : ils(Math.abs(status.diffAgorot), locale) })}</Badge>;
+      return <Badge tone="danger">{t('ledger.diff', { amount: status.diffAgorot === null ? '' : ils(Math.abs(status.diffAgorot), locale) })}</Badge>;
     default:
       return <span className="text-xs text-subtle">{t('ledger.empty')}</span>;
   }
@@ -267,7 +270,7 @@ export function LedgerGridTable({ data }: { data: LedgerGridData }) {
                             {t('ledger.leak')} {ils(c.leakAgorot, locale)}
                           </p>
                         )}
-                        <LedgerStatusChip status={c.status} />
+                        <LedgerStatusChip status={c.status} inGrid />
                       </div>
                     )}
                   </td>
