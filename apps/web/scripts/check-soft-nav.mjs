@@ -75,7 +75,13 @@ async function check(label, path, apply, expectInUrl) {
   let reloads = 0;
   for (let i = 0; i < ROUNDS; i++) {
     const value = PERIODS[i % PERIODS.length];
-    await apply(value, i);
+    try {
+      await apply(value, i);
+    } catch (e) {
+      // A control that is no longer on the page fails its own check; the checks after it still run.
+      console.log(`FAIL ${label}: ${String(e?.message ?? e).split('\n')[0]}`);
+      return false;
+    }
     const want = expectInUrl(value, i);
     let committed = false;
     for (let k = 0; k < 40 && !committed; k++) {
