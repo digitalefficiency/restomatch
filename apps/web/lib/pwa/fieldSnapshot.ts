@@ -20,6 +20,9 @@
  * - sign-out purges it, and the parked shares with it (PwaSessionGuard), and so does any 401 while refreshing it;
  * - a refresh never runs on into a sign-out or a branch switch (stopSnapshotRefresh);
  * - nothing but those same-origin GET pages ever goes in.
+ *
+ * A page is kept only together with the scripts and styles it runs on. They are public build files, so they go to
+ * the worker's own static cache: a delivery that was never opened on this phone must still open without a connection.
  */
 
 import type { UserRole } from '@restomatch/db';
@@ -32,6 +35,9 @@ export const SNAPSHOT_CACHE = 'rm-receiver-snapshot-v1';
 export const SNAPSHOT_OWNER_PATH = '/dashboard/receiving/__snapshot-owner';
 /** On every page that keeps a copy (ReceiverPwa): the owner key the server drew it for. */
 export const SNAPSHOT_OWNER_ATTR = 'data-snapshot-owner';
+/** The worker's cache of Next's build files (content-hashed, public). The worker writes it, as each file is asked for. */
+export const STATIC_CACHE = 'rm-receiver-static-v1';
+const STATIC_PREFIX = '/_next/static/';
 /** At most this many pages (a board day is ~3–15 deliveries). */
 export const SNAPSHOT_MAX_PAGES = 30;
 const SCOPE = '/dashboard/receiving';
@@ -180,6 +186,31 @@ async function claimCache(cache: Cache, ownerKey: string, wanted: string[]): Pro
 }
 
 /**
+ * The build files this page names in its own HTML: everything it loads, but the polyfills of browsers without
+ * workers. A name without its ending was cut off where Next splits the page's data; the tags name it in full.
+ */
+export function buildFilesOf(html: string): string[] {
+  const named = html.match(/\/_next\/static\/[^"'\\\s<>)]+/g) ?? [];
+  return [...new Set(named)].filter((file) => {
+    const { pathname } = new URL(file, 'https://kept.invalid');
+    return pathname.startsWith(STATIC_PREFIX) && /\.(js|css|woff2)$/.test(pathname) && !pathname.includes('/polyfills-');
+  });
+}
+
+/**
+ * Ask for the build files of this page that the phone does not have yet; the worker keeps what it hands out.
+ * Rejects without a connection, and when the refresh is stopped. A file the server does not have is no reason
+ * to lose the page: it is kept as it was before the files were asked for at all.
+ */
+async function askForBuildFiles(api: CacheStorage, html: string, signal: AbortSignal): Promise<void> {
+  if (process.env.NODE_ENV === 'development') return; // a dev server's files are never kept (receiver-sw.js)
+  const missing: string[] = [];
+  for (const file of buildFilesOf(html)) if (!(await api.match(file, { cacheName: STATIC_CACHE }))) missing.push(file);
+  // To the last byte, so that the browser's own cache has each file too.
+  await Promise.all(missing.map(async (file) => (await fetch(file, { signal })).arrayBuffer()));
+}
+
+/**
  * Refresh the snapshot with these pages (best effort, sequential: a phone on
  * a weak link). Returns how many pages were stored.
  */
@@ -204,7 +235,10 @@ export async function refreshFieldSnapshot(owner: SnapshotOwner, paths: string[]
       }
       if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) continue;
       // Someone else's page, another branch's, or one that failed to load its list: keep what we have.
-      if (!(await res.clone().text()).includes(drawnForMe)) continue;
+      const html = await res.clone().text();
+      if (!html.includes(drawnForMe)) continue;
+      const asked = await askForBuildFiles(api, html, signal).then(() => true, () => false);
+      if (!asked || signal.aborted) break; // offline, or stopped: keep what we have
       if (stored === 0) await claimCache(cache, ownerKey, wanted);
       await cache.put(path, res);
       stored += 1;

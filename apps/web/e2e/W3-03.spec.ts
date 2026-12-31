@@ -257,6 +257,8 @@ test("the previous user's board never shows offline: lapsed login, no login stam
     { name: "someone else's board", board: 'previous-user', login: me },
   ];
   for (const c of cases) {
+    // Set up from a plain file of this site: a signed-in page may still be writing its own login stamp.
+    await page.goto('/pwa/offline.html');
     await putBoard(page, c.board);
     await page.evaluate(async (login) => {
       const share = await caches.open('rm-share-v1');
@@ -276,8 +278,6 @@ test("the previous user's board never shows offline: lapsed login, no login stam
     } finally {
       await context.setOffline(false);
     }
-    // Back on a page the workers do not answer (settings), ready for the next case.
-    await page.goto('/dashboard/settings/notifications');
   }
   await cleanUp(page);
 });

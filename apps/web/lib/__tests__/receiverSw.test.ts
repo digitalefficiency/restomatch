@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { GET } from '../../app/receiver-sw.js/route';
-import { SNAPSHOT_CACHE, SNAPSHOT_OWNER_PATH, snapshotPathAllowed } from '../pwa/fieldSnapshot';
+import { SNAPSHOT_CACHE, SNAPSHOT_OWNER_PATH, STATIC_CACHE, snapshotPathAllowed } from '../pwa/fieldSnapshot';
 
 const ORIGIN = 'https://app.test';
 
@@ -106,6 +106,7 @@ describe('receiver service worker', () => {
     expect(staticFn).toMatch(/caches\.open\(STATIC_CACHE\)/);
     expect(src).toMatch(/const SNAPSHOT_CACHE = '([^']+)'/);
     expect(/const SNAPSHOT_CACHE = '([^']+)'/.exec(src)![1]).toBe(SNAPSHOT_CACHE);
+    expect(/const STATIC_CACHE = '([^']+)'/.exec(src)![1]).toBe(STATIC_CACHE); // the page looks there before it asks for a file
     expect(src).not.toMatch(/\/api/);
     expect(src).toMatch(/req\.method !== 'GET'/);
   });
