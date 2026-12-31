@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { mayReadQueue, nextGapHref, nextGapLabel, nextGapOf } from '../next-gap';
-import { OTHER_INVOICE, routedTo, row } from './rows';
+import { INVOICE, OTHER_INVOICE, routedTo, row } from './rows';
 
 vi.mock('@/lib/trpc/client', () => ({ trpc: {} }));
 
@@ -19,8 +19,8 @@ describe('which gap is next', () => {
       routedTo('owner', { id: 'o-block-old', severity: 'block', since: day(9), createdAt: day(9) }),
     ];
     expect(nextGapOf(rows, 'owner')?.id).toBe('o-block-old');
-    expect(nextGapOf(rows, 'owner', ['o-block-old'])?.id).toBe('o-block-new');
-    expect(nextGapOf(rows, 'owner', ['o-block-old', 'o-block-new', 'o-warn-old'])).toEqual({
+    expect(nextGapOf(rows, 'owner', { exclude: ['o-block-old'] })?.id).toBe('o-block-new');
+    expect(nextGapOf(rows, 'owner', { exclude: ['o-block-old', 'o-block-new', 'o-warn-old'] })).toEqual({
       id: 'm-block',
       invoiceId: rows[0]!.invoiceId,
       routing: 'manager',
@@ -32,6 +32,29 @@ describe('which gap is next', () => {
     expect(nextGapOf([row({ pageQuestion: true })], 'owner')).toBeNull();
     expect(nextGapOf([row({ invoiceId: null })], 'owner')).toBeNull();
     expect(nextGapOf([], 'owner')).toBeNull();
+  });
+
+  it('an arrival with no order has nothing to decide on its invoice: it is passed over', () => {
+    const arrival = row({ id: 'arrival', type: 'UNORDERED_ARRIVAL', severity: 'block', claimable: false, claimAgorot: 0 });
+    expect(nextGapOf([arrival], 'owner')).toBeNull();
+    expect(nextGapOf([arrival, row({ id: 'a-price' })], 'owner')?.id).toBe('a-price');
+  });
+
+  describe('when it is on the invoice at hand', () => {
+    // Role by role, as on the desk, the manager's small warning comes before the bookkeeper's blocking copy.
+    const warning = routedTo('manager', { id: 'm-warn', severity: 'warn' });
+    const copy = routedTo('bookkeeper', { id: 'b-block', severity: 'block', type: 'DUPLICATE_INVOICE' });
+
+    it('it is the gap the dock, the dialog and the pinned button stand for, so the page offers one gap and not two', () => {
+      expect(nextGapOf([warning, copy], 'owner', { here: OTHER_INVOICE })?.id).toBe('m-warn');
+      expect(nextGapOf([warning, copy], 'owner', { here: INVOICE })).toEqual({ id: 'b-block', invoiceId: INVOICE, routing: 'bookkeeper' });
+      expect(nextGapOf([warning, copy], 'owner', { here: INVOICE, exclude: ['b-block'] })?.id).toBe('m-warn');
+    });
+
+    it('a gap that comes first elsewhere still comes first', () => {
+      const elsewhere = routedTo('owner', { id: 'o-warn', severity: 'warn', invoiceId: OTHER_INVOICE });
+      expect(nextGapOf([warning, copy, elsewhere], 'owner', { here: INVOICE })?.id).toBe('o-warn');
+    });
   });
 
   it('a role that decides no gap has no next gap, whatever rows it is given', () => {

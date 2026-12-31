@@ -15,6 +15,11 @@ export const decideHe = {
   effect: {
     credit: '"בקשת זיכוי" מוסיפה {amount} לבקשה שנשלחת לספק.',
     asBilled: 'תשלום כפי שחויב סוגר את הפער בלי בקשת זיכוי.',
+    /** Beside a claim on a VAT or a total that is lower than it should be: the card has no figures for these two. */
+    billedLess: {
+      vat: 'המע״מ בחשבונית נמוך מהשיעור.',
+      total: 'הסה״כ לפני מע״מ בחשבונית נמוך מסכום השורות.',
+    },
   },
   actions: {
     /** On a decided gap: the next gap the viewer may decide. Their own first. */
@@ -33,6 +38,10 @@ export const decideEn: Shape<typeof decideHe> = {
   effect: {
     credit: 'Requesting credit adds {amount} to the supplier credit request.',
     asBilled: 'Paying as billed closes the gap without a credit request.',
+    billedLess: {
+      vat: 'The VAT on the invoice is below the rate.',
+      total: 'The invoice total before VAT is below the sum of its lines.',
+    },
   },
   actions: {
     nextMine: 'Your next gap',

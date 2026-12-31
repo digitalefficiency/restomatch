@@ -15,11 +15,12 @@ export const CARD_FILL =
   'lg:group-data-[current=true]/card:[&_[data-testid=decide-approve]]:border-transparent lg:group-data-[current=true]/card:[&_[data-testid=decide-approve]]:bg-primary-bold lg:group-data-[current=true]/card:[&_[data-testid=decide-approve]]:text-on-bold lg:group-data-[current=true]/card:[&_[data-testid=decide-approve]:hover]:bg-primary-bold-hover';
 
 /**
- * The current gap's pair is in the dock on a phone, so its card leaves it out: only while a dock is on the page. When
- * there is none (the reading correction is open, the desk's note of a refusal stands) the card keeps its pair.
+ * The current gap's pair is in the dock on a phone, and what is said beside the claim with it, so its card leaves them
+ * out: only while a dock is on the page. When there is none (the reading correction is open, the desk's note of a
+ * refusal stands) the card keeps its pair.
  */
 export const CARD_LEAVES_PAIR_TO_DOCK =
-  '[:root:has([data-testid=gap-dock])_&]:max-lg:group-data-[current=true]/card:[&_[data-testid=decide-pair]]:hidden';
+  '[:root:has([data-testid=gap-dock])_&]:max-lg:group-data-[current=true]/card:[&_:is([data-testid=decide-pair],[data-testid=claim-notes])]:hidden';
 
 /** 44 px targets in every window under 1024 px (a tablet too), where the export's card layout stops at a phone. */
 export const CARD_TOUCH = 'max-lg:[&_[data-testid=decide-escalate]]:min-h-11 max-lg:[&_[role=alert]_button]:min-h-11';

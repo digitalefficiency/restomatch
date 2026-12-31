@@ -2,8 +2,10 @@ import type { Locale } from '@/lib/i18n/config';
 import type { invoices } from '@/lib/i18n/messages/invoices';
 import type { Translator } from '@/lib/i18n/translate';
 import type { GapRole, QueueRow } from '@/lib/invoices/types';
+import { orderGaps } from '@/lib/invoices/places';
 import { roleWord } from '@/lib/invoices/words';
-import { nextToDecide } from '@/app/dashboard/approvals/gap-decision';
+import { decidableInOrder } from '@/app/dashboard/approvals/gap-decision';
+import { decidesHere } from './takes';
 
 /** The next gap the viewer may decide: which one, on which invoice, and at whom it waits. */
 export interface NextGap {
@@ -18,16 +20,24 @@ export const NEXT_GAP_READ = { scope: 'all', limit: 100 } as const;
 
 /** The roles the server lets read the queue (it refuses the others): no other role is ever asked about a next gap. */
 const QUEUE_ROLES: ReadonlySet<string> = new Set<GapRole>(['owner', 'manager', 'bookkeeper']);
-export const mayReadQueue = (viewerRole: string | null): boolean => viewerRole !== null && QUEUE_ROLES.has(viewerRole);
+export const mayReadQueue = (viewerRole: string | null): viewerRole is GapRole => viewerRole !== null && QUEUE_ROLES.has(viewerRole);
 
 /**
- * The next gap out of `approvals.myQueue(NEXT_GAP_READ)`, in the desk's own order (the export's `nextToDecide`: the
- * viewer's own first, blocking first, the longest wait first), past the gaps decided here (`exclude`) and those with no
- * invoice to open.
+ * The next gap out of `approvals.myQueue(NEXT_GAP_READ)`: the first in the desk's own order (the export's), past the
+ * gaps decided here (`exclude`), those with no invoice to open, and an arrival with no order, which has nothing to
+ * decide. When it is on the invoice at hand (`here`), it is the gap the screen goes on to by itself, INV-00's first of
+ * the invoice: the desk goes role by role, and the button would name one gap while the dock's filled button holds
+ * another.
  */
-export function nextGapOf(rows: readonly QueueRow[], viewerRole: string | null, exclude: Iterable<string> = []): NextGap | null {
-  const row = nextToDecide(rows, viewerRole, { withInvoice: true, exclude });
-  return row?.invoiceId ? { id: row.id, invoiceId: row.invoiceId, routing: row.routing } : null;
+export function nextGapOf(
+  rows: readonly QueueRow[],
+  viewerRole: string | null,
+  { exclude = [], here }: { exclude?: Iterable<string>; here?: string } = {},
+): NextGap | null {
+  if (!mayReadQueue(viewerRole)) return null;
+  const open = decidableInOrder(rows.filter(decidesHere), viewerRole, { withInvoice: true, exclude });
+  const first = open[0]?.invoiceId === here ? orderGaps(open.filter((r) => r.invoiceId === here), viewerRole)[0] : open[0];
+  return first?.invoiceId ? { id: first.id, invoiceId: first.invoiceId, routing: first.routing } : null;
 }
 
 /**

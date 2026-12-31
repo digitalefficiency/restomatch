@@ -329,14 +329,23 @@ describe('the same row, the same request as on the approvals desk (acceptance 1)
     expect(h.sent).toEqual([
       { path: 'approvals.approve', input: { discrepancyId: gap.id, expectedStatus: 'open', seenClaimAgorot: 11_800 } },
     ]);
-    // …and the card says why the two differ.
-    expect(html).toContain('aria-describedby=');
+    // …and the card says why the two differ, to a screen reader too.
+    expect(described(html)).toContain('data-testid="desk-claim-note"');
   });
 });
 
 // ── who gets what (acceptance 4, 6, 10) ──────────────────────────────────────────────────────────────────────────────
 
 const has = (html: string, testid: string) => html.includes(`data-testid="${testid}"`);
+/** What the claim's button is described by, as drawn. */
+function described(html: string): string {
+  const id = /data-testid="decide-approve"[^>]*aria-describedby="([^"]+)"|aria-describedby="([^"]+)"[^>]*data-testid="decide-approve"/.exec(html);
+  const ref = id?.[1] ?? id?.[2];
+  return ref ? html.slice(html.indexOf(`id="${ref}"`)).split('</div>')[0]! : '';
+}
+/** The two lines under the pair, as text. */
+const lines = (html: string) =>
+  [...html.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"').replaceAll('&#x27;', "'"));
 const PAIR = ['decide-approve', 'decide-reject'];
 const CONTROLS = ['decide-pair', ...PAIR, 'decide-review', 'decide-escalate', 'next-gap', 'waive-reasons'];
 /** The pinned amount's button: to the decision (this package's), or to the details (INV-01's). */
@@ -396,11 +405,51 @@ describe('who decides what', () => {
     }
   });
 
-  it('a claim that is already in the request names no sum and explains nothing twice', () => {
+  it('a claim that is already in the request names no sum; paying as billed would still give it up, and says so', () => {
     const html = place('card', CLAIMED);
     expect(html).toMatch(/data-testid="decide-approve"[^>]*>(?:(?!<\/button>).)*אשרו · כבר בבקשת זיכוי/);
     expect(html).not.toContain('₪');
-    expect(has(html, 'gap-effects')).toBe(false);
+    expect(lines(html)).toEqual(['תשלום כפי שחויב סוגר את הפער בלי בקשת זיכוי.']);
+  });
+
+  it('a VAT or a total that was billed below says so beside the claim, wherever the claim stands; one above says nothing', () => {
+    const less = { VAT_MISMATCH: 'המע״מ בחשבונית נמוך מהשיעור.', TOTAL_MISMATCH: 'הסה״כ לפני מע״מ בחשבונית נמוך מסכום השורות.' } as const;
+    for (const type of ['VAT_MISMATCH', 'TOTAL_MISMATCH'] as const) {
+      const figures = { type, invoiceLineId: null, qtyBilled: null, unitPriceBilled: null, expectedValue: '180.0000' };
+      for (const slot of ['card', 'dock', 'dialog'] as const) {
+        const below = place(slot, row({ ...figures, actualValue: '95.5000' }));
+        expect(described(below), `${type} ${slot}`).toContain(`>${less[type]}<`);
+        for (const actualValue of ['1000.0000', '180.0000', null]) {
+          expect(has(place(slot, row({ ...figures, actualValue })), 'claim-notes'), `${type} ${slot} ${actualValue}`).toBe(false);
+        }
+      }
+      // Only beside a claim: not under the reasons, nor for a role that may not decide.
+      expect(has(place('card', row({ ...figures, actualValue: '95.5000', canAct: false })), 'claim-notes')).toBe(false);
+    }
+    // A price below the agreed one is a kind of its own; its evidence shows both figures.
+    expect(has(place('card', row({ actualValue: '500.0000' })), 'claim-notes')).toBe(false);
+  });
+
+  it('"סמנו כנבדק" says which kind of gap it closes where it stands away from its card', () => {
+    for (const slot of ['card', 'dock', 'dialog'] as const) {
+      expect(has(place(slot, REVIEW), 'gap-kind'), slot).toBe(slot !== 'card');
+      expect(has(place(slot, row()), 'gap-kind'), slot).toBe(false);
+    }
+    expect(place('dock', REVIEW)).toMatch(/data-testid="gap-kind"[^>]*>חסר בכמות שהתקבלה</);
+  });
+
+  it('the owner reads what was written with a gap that was passed on, on its card', () => {
+    const passed = row({ resolutionStatus: 'escalated', passedOn: { byRole: 'manager', at: new Date('2026-10-24T09:00:00.000Z'), waitedDays: 4, carried: false }, message: 'הספק מתעקש' });
+    expect(place('card', passed).replace(/[\u2066-\u2069]/g, '')).toMatch(/data-testid="gap-passed-on-note"[^>]*>ההערה לבעלים: הספק מתעקש</);
+    for (const slot of ['dock', 'dialog', 'bar'] as const) expect(has(place(slot, passed), 'gap-passed-on-note'), slot).toBe(false);
+    expect(has(place('card', { ...passed, message: null }), 'gap-passed-on-note')).toBe(false);
+    // No pass-on that is known (the desk's rule): the text may be the server's own, never drawn.
+    for (const passedOn of [null, { ...passed.passedOn!, byRole: null }]) {
+      expect(has(place('card', { ...passed, passedOn }), 'gap-passed-on-note')).toBe(false);
+    }
+    // Whoever passed it on reads INV-01's sentence.
+    h.role = 'manager';
+    expect(has(place('card', { ...passed, canAct: false }), 'gap-passed-on-note')).toBe(false);
   });
 
   it('a page of the invoice that waits keeps INV-01\'s link in every place, and nothing of the decision', () => {
@@ -551,8 +600,6 @@ describe('a decided gap', () => {
 
 describe('the words, as they are read (the copy guard counts a placeholder as one word)', () => {
   const words = (s: string) => s.replace(/[‎‏⁦-⁩]/g, '').split(/[\s ·]+/).filter((w) => /[\p{L}\p{N}₪]/u.test(w));
-  const lines = (html: string) =>
-    [...html.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"').replaceAll('&#x27;', "'"));
 
   it.each(['he', 'en'] as const)('%s: two lines under the pair, one sentence and at most 12 words each, with the VAT basis', (locale) => {
     for (const over of [{}, { claimAgorot: 123_456_789, claimBasis: 'incl' as const }]) {

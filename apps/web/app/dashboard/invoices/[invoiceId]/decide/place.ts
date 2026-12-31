@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { focusTargetIn } from '@/app/dashboard/approvals/gap-decision';
+import { presses } from './presses';
 
 /**
  * INV-05 · where things stand on the invoice screen: the controls of a gap wherever they are drawn (its card, the
@@ -62,16 +63,23 @@ function seen(el: Element, y: number): boolean {
 
 const paddingTop = (el: Element) => parseFloat(getComputedStyle(el).scrollPaddingTop) || 0;
 
+/** The data pane an element stands in, when it scrolls by itself (at a desk, beside a document). */
+function paneOf(el: Element): Element | null {
+  const pane = el.closest('[data-testid="invoice-data-pane"]');
+  return pane && getComputedStyle(pane).overflowY === 'auto' ? pane : null;
+}
+
 /** Brings an element into sight when it is not: a card by its head, a control or the reasons whole. At once: the page
  *  scrolls smoothly by its CSS, and a focus is never on something still on its way. */
 function bring(el: HTMLElement, by: 'head' | 'whole'): void {
   const r = el.getBoundingClientRect();
-  const points = by === 'head' ? [22] : [6, r.height - 6];
+  const points = by === 'head' ? [22] : [2, r.height - 2];
   if (points.every((y) => seen(el, r.top + y))) return;
-  // At a desk with a document the data pane scrolls and the page stays where it is. What still covers the pane's top,
-  // the pinned amount, goes by itself once the card is back under it.
-  const pane = el.closest('[data-testid="invoice-data-pane"]');
-  if (pane && getComputedStyle(pane).overflowY === 'auto') {
+  presses.moved();
+  // The pane scrolls and the page stays where it is. What still covers the pane's top, the pinned amount, goes by
+  // itself once the card is back under it.
+  const pane = paneOf(el);
+  if (pane) {
     const room = by === 'head' ? paddingTop(pane) : Math.max(0, (pane.clientHeight - r.height) / 2);
     pane.scrollBy({ top: r.top - pane.getBoundingClientRect().top - room, behavior: 'instant' });
     const { top } = el.getBoundingClientRect();
@@ -100,6 +108,11 @@ export const place = {
    *  opened, took it). */
   focusIsFree: () => focusIsLost() || document.activeElement === put,
 
+  /** The focus goes on from where it is now: from the button just pressed. */
+  freeFocus(): void {
+    if (document.activeElement instanceof HTMLElement) put = document.activeElement;
+  },
+
   /** "בטלו", while the message is drawn. */
   undoButton: () => focusTargetIn(document, 'undo'),
 
@@ -112,6 +125,7 @@ export const place = {
     const el = control ?? homeOf(id);
     if (!el) return;
     put = el;
+    presses.focused(el);
     // A smooth scroll asked for a moment ago (the dialog's "to the top") may still run: it ends here, so what is
     // measured below is where things are.
     if (scroll) window.scrollTo({ top: window.scrollY, behavior: 'instant' });
@@ -121,6 +135,16 @@ export const place = {
     const question = control?.closest<HTMLElement>('[data-testid="waive-reasons"]');
     if (question) bring(question, 'whole');
     bring(el, control ? 'whole' : 'head');
+  },
+
+  /** The person went on by Tab, and the stop they reached lies under the message or the dock: up from under it. */
+  uncoverFocus(): void {
+    const el = document.activeElement;
+    if (!el || el === document.body || openDialog()) return;
+    const r = el.getBoundingClientRect();
+    const over = document.elementFromPoint(r.left + r.width / 2, r.bottom - 2)?.closest('[data-slot="message"], [data-testid="gap-dock"]');
+    if (!over || over.contains(el)) return;
+    (paneOf(el) ?? window).scrollBy({ top: r.bottom - over.getBoundingClientRect().top + 12, behavior: 'instant' });
   },
 
   /** A refusal's words stand in the gap's card, wherever the press was: brings them into sight. */

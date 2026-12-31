@@ -23,14 +23,15 @@ import { Button } from '@/lib/components';
 import { cn } from '@/lib/components/cn';
 import { isTypingTarget } from '@/lib/components/desk';
 import { useLocale, useT } from '@/lib/i18n/client';
+import { approvals } from '@/lib/i18n/messages/approvals';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import type { DecisionRecord, QueueRow } from '@/lib/invoices/types';
-import { amountText, mayDecideTooText } from '@/lib/invoices/words';
+import { amountText, mayDecideTooText, roleWord } from '@/lib/invoices/words';
 import { useNavViewer } from '@/lib/nav/NavProvider';
 import { trpc } from '@/lib/trpc/client';
 import { GapActions as WithoutDecision, type GapActionsProps, type GapSlot } from '../gap-actions';
 import type { Screen } from '../screen-controller';
-import { Flow } from './flow';
+import { Flow, msSinceSent } from './flow';
 import * as look from './look';
 import { NEXT_GAP_READ, mayReadQueue, nextGapHref, nextGapLabel, nextGapOf } from './next-gap';
 import { place } from './place';
@@ -83,6 +84,7 @@ const useStore = <T,>(read: (s: ReturnType<typeof store.getState>) => T) =>
 function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; slot: Exclude<GapSlot, 'bar' | 'message'> }) {
   const { screen } = mount;
   const viewerRole = useViewerRole();
+  const t = useT(invoices);
   const locale = useLocale();
   const flow = useFlow(screen);
   const d = useGapDecision({ gap, viewerRole, ...flow.callbacks });
@@ -90,18 +92,29 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
   const pageWaits = useStore((s) => s.items.some((r) => r.invoiceId === gap.invoiceId && r.pageQuestion === true));
   const inCard = slot === 'card';
   const asking = d.asking !== null;
+  const typing = d.asking?.draft?.otherOpen === true;
   const settled = d.state !== 'open' && d.state !== 'elsewhere';
 
   useLayoutEffect(() => (inCard ? flow.offers(gap.id) : undefined), [flow, gap.id, inCard]);
-  // The sum counts as a new button too: a refusal, or a decision on a gap beside this one, may change it.
-  useLayoutEffect(() => presses.drew(slot), [slot, d.state, asking, pageWaits, d.row.claimAgorot]);
+  // The sum counts as a new button too: a refusal, or a decision on a gap beside this one, may change it. So does
+  // "אחר" with its field open: its second press closes it.
+  useLayoutEffect(() => presses.drew(slot, gap.id), [slot, gap.id, d.state, asking, typing, pageWaits, d.row.claimAgorot]);
   useEscape(inCard && asking, d);
   const stuck = useStaleRow(inCard && settled && !d.inFlight, d.state === null, screen);
 
   const offered = d.state === 'open' && d.canAct && !d.blocked;
-  // Why the claim names another figure than the gap (the invoice's cap): beside every claim button, wherever it stands.
-  const noteId = useId();
-  const claimNote = offered ? <GapClaimNote row={d.row} id={noteId} /> : null;
+  // What a person must know before the claim, beside its button wherever that stands: that the supplier billed less, not
+  // more, and why the claim names another figure than the gap (the invoice's cap, in the desk's words).
+  const notesId = useId();
+  const less = offered && d.barKind === 'claimPay' ? billedLess(d.row) : null;
+  const capped = offered && claimNoteShown(d);
+  const claimNotes =
+    less || capped ? (
+      <div id={notesId} data-testid="claim-notes">
+        {less ? <p className="text-sub text-ink">{t(`decide.effect.billedLess.${less}`)}</p> : null}
+        {capped ? <GapClaimNote row={d.row} id={`${notesId}-cap`} /> : null}
+      </div>
+    ) : null;
   const buttons = (
     <DecisionButtons
       d={d}
@@ -110,19 +123,23 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
       host="screen"
       singleKeys={false}
       primary={inCard ? (d.blocked ? 'primary' : 'secondary') : pageWaits && slot === 'dock' ? 'secondary' : 'primary'}
-      claimDescribedBy={claimNoteShown(d) ? noteId : undefined}
+      claimDescribedBy={claimNotes ? notesId : undefined}
     />
   );
   const root = { 'data-testid': 'gap-actions', 'data-slot': slot, 'data-gap': gap.id };
 
   if (!inCard) {
+    // Decided here, and still open in what the screen last read: the read failed. INV-01's way to the desk, as below.
+    if (settled && d.state === null) return asWithoutDecision(mount);
     return (
       <div {...root} className={cn('space-y-2', slot === 'dock' ? look.DOCK : look.DIALOG)}>
         {settled ? (
           <Result d={d} />
         ) : (
           <>
-            {claimNote}
+            {slot === 'dialog' ? <GapNotes d={d} /> : null}
+            {claimNotes}
+            {d.barKind === 'review' ? <Kind type={gap.type} /> : null}
             {buttons}
           </>
         )}
@@ -139,12 +156,13 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
   }
   return (
     <div {...root} className={cn('space-y-2.5', look.CARD_TOUCH, look.CARD_LEAVES_PAIR_TO_DOCK, !pageWaits && look.CARD_FILL)}>
+      {viewerRole === 'owner' ? <PassedOnNote gap={gap} /> : null}
       <GapNotes d={d} />
       {asking ? (
         <GapReasons d={d} layout="card" singleKeys={false} />
       ) : (
         <>
-          {claimNote}
+          {claimNotes}
           <div className={look.CARD_ROW}>
             {buttons}
             {offered && viewerRole === 'owner' && d.row.waitingOn !== 'owner' ? (
@@ -172,18 +190,49 @@ function Result({ d }: { d: GapDecision }) {
 }
 
 /** The two lines under the pair (SPEC §4.5): what the claim adds to the request, and what paying as billed does. Only
- *  where the pair is these two (a copy's and a review's buttons say what they do), and not once the claim is already in
- *  the request; a ₪0 claim adds nothing to say an amount about. */
+ *  where the pair is these two (a copy's and a review's buttons say what they do). A claim that is in the request
+ *  already, or of ₪0, adds nothing; paying as billed then still gives it up. */
 function WhatEachDoes({ d }: { d: GapDecision }) {
   const t = useT(invoices);
   const locale = useLocale();
-  if (d.barKind !== 'claimPay' || d.row.claimed) return null;
-  const { claimAgorot, claimBasis } = d.row;
+  if (d.barKind !== 'claimPay') return null;
+  const { claimed, claimAgorot, claimBasis } = d.row;
   return (
     <ul data-testid="gap-effects" className="space-y-1 text-sub text-muted">
-      {claimAgorot > 0 ? <li>{t('decide.effect.credit', { amount: amountText(claimAgorot, claimBasis, locale) })}</li> : null}
+      {!claimed && claimAgorot > 0 ? <li>{t('decide.effect.credit', { amount: amountText(claimAgorot, claimBasis, locale) })}</li> : null}
       <li>{t('decide.effect.asBilled')}</li>
     </ul>
+  );
+}
+
+/** A VAT or a total below what it should be. The server lets it be claimed like one above, and the card's evidence has
+ *  no figures for these two kinds, so nothing else says that the supplier billed less. */
+function billedLess({ type, actualValue, expectedValue }: QueueRow): 'vat' | 'total' | null {
+  const kind = type === 'VAT_MISMATCH' ? 'vat' : type === 'TOTAL_MISMATCH' ? 'total' : null;
+  if (kind === null || actualValue === null || expectedValue === null) return null;
+  return Number(actualValue) < Number(expectedValue) ? kind : null;
+}
+
+/** The gap's kind, the desk's word for it. "סמנו כנבדק" has no ₪ and asks nothing first, so away from its card it says
+ *  what it closes. */
+function Kind({ type }: { type: QueueRow['type'] }) {
+  const t = useT(approvals);
+  return (
+    <p data-testid="gap-kind" className="text-sub text-ink">
+      {t(`types.${type}.label`)}
+    </p>
+  );
+}
+
+/** What whoever passed the gap on wrote to the owner, who may now decide it here: the desk's line. */
+function PassedOnNote({ gap }: { gap: QueueRow }) {
+  const t = useT(approvals);
+  const locale = useLocale();
+  if (!gap.passedOn?.byRole || !gap.message) return null;
+  return (
+    <p data-testid="gap-passed-on-note" className="text-body-sm text-ink">
+      {t('desk.passedOn.note', { role: roleWord('owner', 'to', locale), note: gap.message })}
+    </p>
   );
 }
 
@@ -196,7 +245,8 @@ function useEscape(on: boolean, d: GapDecision): void {
   useEffect(() => {
     if (!on) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || isTypingTarget(e.target) || document.querySelector('dialog[open]')) return;
+      // A held one may have closed the document a moment ago: the question behind it stays, with the words typed there.
+      if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || isTypingTarget(e.target) || document.querySelector('dialog[open]')) return;
       close.current();
     };
     document.addEventListener('keydown', onKeyDown);
@@ -242,7 +292,10 @@ function Bar({ mount, gap }: { mount: GapActionsProps; gap: QueueRow }) {
         type="button"
         data-testid="gap-bar-button"
         aria-label={t('decide.bar.aria.decide')}
-        onClick={() => mount.screen.toTop({ focus: () => place.land(view === 'asking' ? 'question' : 'primary', gap.id) })}
+        onClick={() => {
+          presses.moved();
+          mount.screen.toTop({ focus: () => place.land(view === 'asking' ? 'question' : 'primary', gap.id) });
+        }}
         className={cn(
           'inline-flex min-h-8 items-center rounded-control px-2 text-sub font-medium text-primary transition-colors duration-micro ease-standard hover:bg-surface-hover [@media(pointer:coarse)]:min-h-11',
           look.PINNED,
@@ -274,12 +327,15 @@ function DecidedGap({ decided, screen }: { decided: DecisionRecord; screen: Scre
 
   const next =
     flow.after === decided.gapId && flow.rows
-      ? nextGapOf(flow.rows, viewerRole, [...known.done.keys(), ...known.inFlight, ...known.hidden, ...known.elsewhere.keys()])
+      ? nextGapOf(flow.rows, viewerRole, {
+          exclude: [...known.done.keys(), ...known.inFlight, ...known.hidden, ...known.elsewhere.keys()],
+          here: invoiceId,
+        })
       : null;
   const nextId = next?.id;
   useLayoutEffect(() => {
-    if (nextId !== undefined) presses.drew();
-  }, [nextId]);
+    if (nextId !== undefined) presses.drew('card', decided.gapId);
+  }, [nextId, decided.gapId]);
   const elsewhere = flow.elsewhere?.id === decided.gapId ? flow.elsewhere.text : null;
   if (!next && elsewhere === null) return null;
   return (
@@ -328,17 +384,16 @@ function Message({ screen }: { screen: Screen }) {
   const sentAt = undo?.sentAt;
   const busy = undo?.busy === true;
   const failed = undo?.failed ? undo.text : null;
+  const sheetOpen = useStore((s) => s.escalateFor !== null);
   // The message came or went, and at first the whole screen with it: the press before may have been on another invoice.
-  useLayoutEffect(() => presses.drew(), [sentAt]);
+  // The pass-on sheet opened over the page, or gave back what it covered.
+  useLayoutEffect(() => presses.drew('message'), [sentAt, sheetOpen]);
   useLayoutEffect(() => {
     if (busy) flow.parkUndo(about);
   }, [busy, about, flow]);
-  // "בטלו" was refused, or its answer was lost: the message says so in its place, and the screen reads what is true.
   useEffect(() => {
-    if (failed === null) return;
-    screen.say(failed);
-    void screen.refresh();
-  }, [failed, screen]);
+    if (failed !== null && sentAt !== undefined) flow.undoFailed(sentAt, failed, about);
+  }, [failed, sentAt, about, flow]);
 
   return (
     <div
@@ -363,22 +418,29 @@ function usePageDuties(
   useEffect(() => (on ? presses.bind(window) : undefined), [on]);
   useEffect(() => {
     if (!on) return;
-    const onKeyDown = (e: KeyboardEvent) =>
-      flow.onTab(e, focusTargetIn(root.current, 'undo'), store.getState().undo?.ids[0] ?? null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const undo = store.getState().undo;
+      // While it is on its way "בטלו" takes no focus: Tab goes its own way.
+      flow.onTab(e, undo?.busy ? null : focusTargetIn(root.current, 'undo'), undo?.ids[0] ?? null);
+      requestAnimationFrame(() => place.uncoverFocus());
+    };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [on, flow, root]);
 
-  // While a decision is on its way the stepping to another invoice waits, so its refusal is not lost between two
-  // screens; never longer than an undo could still follow.
+  // The stepping to another invoice waits while a decision is on its way, so its refusal is not lost between two
+  // screens (never longer than an undo could still follow), and while the pass-on sheet is open, whose note would go.
   const onItsWay = useStore((s) => [...s.inFlight].join(' '));
+  const sheetOpen = useStore((s) => s.escalateFor !== null);
   useLayoutEffect(() => {
     if (!on) return;
-    screen.holdStep(onItsWay !== '');
-    if (onItsWay === '') return;
-    const release = setTimeout(() => screen.holdStep(false), UNDO_CAP_MS);
+    const wait = onItsWay === '' ? 0 : Math.max(0, UNDO_CAP_MS - msSinceSent());
+    screen.holdStep(sheetOpen || wait > 0);
+    if (wait === 0) return;
+    const release = setTimeout(() => screen.holdStep(sheetOpen), wait);
     return () => clearTimeout(release);
-  }, [on, onItsWay, screen]);
+  }, [on, onItsWay, sheetOpen, screen]);
 
   // The dock stands for a gap that is open and may be decided now: not while the reasons are open (they stand in the
   // card), not once the gap is decided here, not under a page's question. Read off the store and the current card at
@@ -394,5 +456,6 @@ function usePageDuties(
     if (hide === hidden.current) return;
     hidden.current = hide;
     screen.hideDock(hide);
+    presses.drew('message'); // it stands on the dock
   });
 }
