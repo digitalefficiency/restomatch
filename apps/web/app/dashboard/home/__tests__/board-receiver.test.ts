@@ -102,6 +102,8 @@ describe('"קבלות": what was already received', () => {
     expect(pos(html)).toEqual(DONE);
     expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(DONE.map((id) => `/dashboard/receiving?receipt=${id}`));
     expect(html).toContain('התקבל חלקית ✓');
+    // The rows are data, as on the board: the copy budget (W2-16) counts only the screen's own words.
+    expect(html).toMatch(/<ul data-testid="receipts-list" data-record=""/);
     expect(html).not.toContain('₪');
   });
 

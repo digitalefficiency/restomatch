@@ -75,7 +75,13 @@ async function check(label, path, apply, expectInUrl) {
   let reloads = 0;
   for (let i = 0; i < ROUNDS; i++) {
     const value = PERIODS[i % PERIODS.length];
-    await apply(value, i);
+    try {
+      await apply(value, i);
+    } catch (e) {
+      // A control that is no longer on the page fails its own check; the checks after it still run.
+      console.log(`FAIL ${label}: ${String(e?.message ?? e).split('\n')[0]}`);
+      return false;
+    }
     const want = expectInUrl(value, i);
     let committed = false;
     for (let k = 0; k < 40 && !committed; k++) {
@@ -157,8 +163,11 @@ async function firstSupplierPath() {
 }
 
 const toolbarSelect = (n) => (v) => page.locator('[role=toolbar] select').nth(n).selectOption(v);
-/** Any two order ids: an unknown one still renders the page ("not found"), and the URL is what is checked. */
-const RECEIPTS = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'];
+/**
+ * The list, a closed receipt, the list again. The way back is the one that hung (7 of 8 times); from one receipt to
+ * the next never did. Any order id will do: an unknown one still renders the page, and the URL is what is checked.
+ */
+const RECEIVING_STEPS = ['receipt=00000000-0000-4000-8000-000000000001', 'source=pwa'];
 const results = [];
 for (const lang of LANGS) {
   // ?lang= sets the locale cookie for the session; the checks then run in it.
@@ -199,10 +208,10 @@ for (const lang of LANGS) {
     ),
     // A closed receipt opens on the receiving page's own route (UNSLOP-08: this is what every row of "קבלות" does).
     await check(
-      `[${lang}] a closed receipt (?receipt=)`,
+      `[${lang}] a closed receipt and back to the list`,
       '/dashboard/receiving',
-      (_v, i) => page.evaluate((id) => window.next.router.push(`/dashboard/receiving?receipt=${id}`), RECEIPTS[i % 2]),
-      (_v, i) => `receipt=${RECEIPTS[i % 2]}`,
+      (_v, i) => page.evaluate((q) => window.next.router.push(`/dashboard/receiving?${q}`), RECEIVING_STEPS[i % 2]),
+      (_v, i) => RECEIVING_STEPS[i % 2],
     ),
   );
   const supplier = await firstSupplierPath();
