@@ -370,6 +370,11 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   Two limits. `W1-05.spec.ts:367` needs a switch that only a dev server has. And while a finished build streams a page
   in, the same text can stand in the document twice for a moment: a test that looks right after `goto` looks inside
   `#main-content`.
+  A failure that says "strict mode violation … resolved to 2 elements" is this one. Every whole run met it about three
+  times, each time in other tests, on `main` as well (three in its 77 files). Run the test alone before you look further.
+
+  And one trap: `W2-16.spec.ts` keeps a sign-in for each role in `test-results/.auth/w2-16-*.json`. Delete these files
+  before a run on a new database, or it measures the sign-in page and reports that five screens grew to 27 words.
 
 **The browser check of the joint pull request.** Green says nothing here (rule 9). When the job ends, compare its log:
 
