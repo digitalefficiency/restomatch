@@ -97,7 +97,9 @@ branches), look at the page, and republish it. The texts are in `page/build.py`.
    the type check, the lint, the unit tests and the browser tests of your screens, and push when they are green.
    Then open one **draft** pull request against `main`, titled `ux(UNSLOP-NN): …`, and follow its checks.
    Two checks are red on `main` for reasons that are not yours: the package audit (fixed by #405) and one unit
-   test on the last days of a month (fixed by #406).
+   test on the last days of a month (fixed by #406). That unit test also hides the rest: the job runs the packages one
+   after another and stops at the first failure, so on a branch without #406 the web unit tests never start on GitHub
+   (seven logs read on 31.12.2026). For them only the local run counts, so give its numbers in the pull request.
    **The browser check is always green.** Its step is allowed to fail (`continue-on-error` in `ci.yml`), and on `main`
    61 browser tests do fail (run of 28.12.2026, listed in `e2e-main-failures.txt`). Read the log of the job, not its
    colour: `e2e_compare.py` in this folder names the tests that a run breaks and `main` does not. The lead does this for
@@ -358,6 +360,10 @@ What the packages' own jobs showed, each against the 61 of `main`:
   the joined packages.
 - #410: `DS3-00.spec.ts:196`, **ours**. Line 216 still wants green for money that was only asked for, and item 15 made it
   ink. In your branch move `claimed` to the list of line 217.
+
+The list of 61 is from 28.12.2026, near the end of a month. On the first days of January the current month is almost
+empty, so tests that expect numbers of this month can fail on `main` too. If your job shows new names of that kind, look
+for them in the weekly run of `main` (Mondays, 15:30 UTC) or run them here on `main` before you call them yours.
 
 A new name on that list is ours until the log shows otherwise: correct it, or say in the pull request why it is not. The
 unit of proof for the owner is "nothing new fails", with both numbers.
