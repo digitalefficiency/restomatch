@@ -497,7 +497,12 @@ for (const [locale, nav, device] of [
         const h1 = main.getByRole('heading', { level: 1 });
         await expect(h1, path).toHaveCount(1);
         if (title) await expect(h1, path).toHaveText(title);
-        if (path.endsWith('/mapping')) await expect(main.getByText(WAITING.name).first(), path).toBeVisible();
+        if (path.endsWith('/mapping')) {
+          const name = main.getByText(WAITING.name).first();
+          await expect(name, path).toBeVisible();
+          // Whole on a phone: cut in the English page, a Hebrew name would lose its first words.
+          if (device === PHONE) expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth), path).toBeLessThanOrEqual(0);
+        }
         // A count given as text instead of a number leaves its pattern on the screen.
         expect(await main.innerText(), path).not.toMatch(/, plural|\{\w+\}|undefined|NaN/);
         expect(await sidewaysScroll(page), path).toBeLessThanOrEqual(0);

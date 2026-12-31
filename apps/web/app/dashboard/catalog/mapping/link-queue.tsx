@@ -154,7 +154,7 @@ export function LinkQueue({ initial }: { initial: Queue }) {
                 className={`flex min-h-[72px] cursor-pointer items-center justify-between gap-3 px-4 py-3 ${active ? 'bg-info-subtle' : 'hover:bg-surface-2'}`}
               >
                 <div className="min-w-0">
-                  <div className="truncate font-medium text-ink" lang="he">
+                  <div className="break-words font-medium text-ink md:truncate" lang="he">
                     {row.nameRaw || row.supplierSku}
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
