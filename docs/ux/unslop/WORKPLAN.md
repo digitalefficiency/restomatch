@@ -358,8 +358,8 @@ What the packages' own jobs showed, each against the 61 of `main`:
 - #408: `IA-01.spec.ts:112` (owner) and `DS3-04.spec.ts:508`, a slow machine. The first one measures 20 screens inside
   90 seconds and passes or fails by a few of them on every branch. The second one passed in 8 s on #409 and passes on
   the joined packages.
-- #410: `DS3-00.spec.ts:196`, **ours**. Line 216 still wants green for money that was only asked for, and item 15 made it
-  ink. In your branch move `claimed` to the list of line 217.
+- #410: `DS3-00.spec.ts:196`, ours, and corrected there in `7c0ff662`: the test wanted green for money that was only
+  asked for, and item 15 made it ink. Merge the branch again instead of changing the line yourself.
 
 The list of 61 is from 28.12.2026, near the end of a month. On the first days of January the current month is almost
 empty, so tests that expect numbers of this month can fail on `main` too. If your job shows new names of that kind, look
