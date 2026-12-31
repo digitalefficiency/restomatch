@@ -203,7 +203,7 @@ export const en: Shape<typeof he> = {
     exportFailed: "The download didn't work · try again",
     prevMonth: 'Previous month',
     nextMonth: 'Next month',
-    roleOnly: 'The monthly report is available to owners and managers. Ask the restaurant owner for access.',
+    roleOnly: 'The monthly report is available to owners and management. Ask the restaurant owner for access.',
     headline: 'Leak this month',
     ofSpend: '{pct} of food spend',
     spendBase: 'Of {spend} before VAT · {count} checked invoices',

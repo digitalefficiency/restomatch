@@ -95,6 +95,6 @@ export const en: Shape<typeof he> = {
     downloadEn: 'Download PDF (English)',
     copyMe: 'Send me a copy',
     soon: 'Soon',
-    note: 'Nothing is sent from this page. The report goes out automatically on the 1st at 07:45 to owners and managers.',
+    note: 'Nothing is sent from this page. The report goes out automatically on the 1st at 07:45 to owners and management.',
   },
 };
