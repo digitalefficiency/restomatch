@@ -278,7 +278,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
               markSent: t('claims.markSent'),
               markSentAria: t('claims.markSentAria', { supplier: supplierOf(letter), count: formatNumber(letter.claimIds.length, locale) }),
               sentBadge: t('claims.sentBadge', {
-                date: formatDate(nowIso, locale, { day: '2-digit', month: '2-digit' }),
+                date: formatDate(nowIso, locale),
                 days: formatNumber(ANSWER_DAYS, locale),
               }),
               undoMoved: t('claims.undoMoved', { supplier: supplierOf(letter), amount: ils(letter.total) }),
@@ -385,8 +385,8 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
                         <span className="flex items-center gap-3">
                           <Badge tone={left < 0 ? 'danger' : left <= ANSWER_WARN_DAYS ? 'warning' : 'info'}>
                             {left < 0
-                              ? t('claims.sentLate', { date: formatDate(s.sentAt, locale, { day: '2-digit', month: '2-digit' }), days: formatNumber(-left, locale) })
-                              : t('claims.sentBadge', { date: formatDate(s.sentAt, locale, { day: '2-digit', month: '2-digit' }), days: formatNumber(left, locale) })}
+                              ? t('claims.sentLate', { date: formatDate(s.sentAt, locale), days: formatNumber(-left, locale) })
+                              : t('claims.sentBadge', { date: formatDate(s.sentAt, locale), days: formatNumber(left, locale) })}
                           </Badge>
                           <span className="font-semibold tabular-nums text-ink">{ils(s.outstandingAgorot / 100)}</span>
                           {left < 0 ? (

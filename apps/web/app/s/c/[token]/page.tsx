@@ -59,7 +59,7 @@ export default async function ClaimLetterPage({ params }: { params: Promise<{ to
     claimId: l.claimId,
     invoice: l.invoiceNumber
       ? l.invoiceDate
-        ? fill(c.invoice, { number: l.invoiceNumber, date: formatDate(l.invoiceDate, locale, { dateStyle: 'medium' }) })
+        ? fill(c.invoice, { number: l.invoiceNumber, date: formatDate(l.invoiceDate, locale) })
         : fill(c.invoiceNoDate, { number: l.invoiceNumber })
       : null,
     item: displayName(l.item ?? "", l.itemEn, locale).primary,
@@ -72,7 +72,7 @@ export default async function ClaimLetterPage({ params }: { params: Promise<{ to
       <p className="text-sm font-semibold text-primary">{c.eyebrow}</p>
       <h1 className="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">{fill(c.title, { restaurant: v.restaurantName })}</h1>
       <div className="mt-3 grid gap-1 text-sm text-ink">
-        {v.sentAt ? <p>{fill(c.sentOn, { date: formatDate(v.sentAt, locale, { dateStyle: 'medium' }) })}</p> : null}
+        {v.sentAt ? <p>{fill(c.sentOn, { date: formatDate(v.sentAt, locale) })}</p> : null}
         <p className="flex items-center gap-1.5 text-muted">
           <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
           {fill(c.expires, { date: formatDateTime(v.expiresAt, locale) })}

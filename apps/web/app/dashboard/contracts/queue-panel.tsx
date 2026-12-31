@@ -224,7 +224,7 @@ function OverCard({ item, canManage }: { item: OverItem; canManage: boolean }) {
 
   const waText = t('queue.over.waText', {
     number,
-    date: formatDate(item.invoiceDate, locale, { day: '2-digit', month: '2-digit' }),
+    date: formatDate(item.invoiceDate, locale),
     product,
     billed: unitText(item.billedUnitPrice),
     contract: unitText(item.contractUnitPrice),

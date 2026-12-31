@@ -69,7 +69,7 @@ export function TvMode({ active, children }: { active: boolean; children: React.
           <p className="flex items-center gap-2 text-xs text-subtle">
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             {t('tv.refresh')}
-            {updated ? <> · {t('tv.updated', { time: formatDateTime(updated, locale, { timeStyle: 'short' }) })}</> : null}
+            {updated ? <> · {t('tv.updated', { time: formatDateTime(updated, locale) })}</> : null}
           </p>
           <button
             type="button"

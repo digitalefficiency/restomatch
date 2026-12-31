@@ -74,7 +74,7 @@ export default async function AdminRestaurantDetail({ params }: PageProps) {
               <Row label={t('detail.plan')} value={t(`plans.${subscription.planKey}` as AdminKey)} />
               <Row label={t('detail.status')} value={t(`statuses.${subscription.status}` as AdminKey)} />
               {subscription.trialEndsAt ? (
-                <Row label={t('detail.trialEnds')} value={formatDate(subscription.trialEndsAt, locale, { dateStyle: 'full' })} />
+                <Row label={t('detail.trialEnds')} value={formatDate(subscription.trialEndsAt, locale)} />
               ) : null}
               <Row
                 label={t('detail.overrides')}

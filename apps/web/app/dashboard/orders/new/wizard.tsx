@@ -56,6 +56,7 @@ import {
   unpricedCount,
   waLink,
 } from '../order-logic';
+import { dayAndDate } from '../date-text';
 import { DecimalInput } from '../decimal-input';
 import { FieldMode } from '../field-mode';
 import { UNDO_MS, UndoCountdown } from '../undo-bar';
@@ -879,7 +880,8 @@ export function NewOrderWizard({
   };
 
   const money = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });
-  const dayLong = (iso: string) => formatDate(`${iso}T12:00:00Z`, locale, { weekday: 'long', day: 'numeric', month: 'numeric' });
+  // A delivery in a line of text: "ה׳ 31.12.2026". Only the small day buttons stay short.
+  const dayLong = (iso: string) => dayAndDate(`${iso}T12:00:00Z`, locale);
   const dayShort = (iso: string) => formatDate(`${iso}T12:00:00Z`, locale, { weekday: 'short', day: 'numeric', month: 'numeric' });
   const itemsLabel = (n: number) => (n === 1 ? t('wizard.itemsOne') : t('wizard.items', { count: formatNumber(n, locale) }));
   const excludesLabel = unpriced === 0 ? null : unpriced === 1 ? t('wizard.totalExcludesOne') : t('wizard.totalExcludes', { count: formatNumber(unpriced, locale) });
@@ -1579,7 +1581,7 @@ export function NewOrderWizard({
                   {deliveryDay ? (
                     <>
                       {' · '}
-                      <span className="text-muted">{t('list.delivery', { date: dayShort(deliveryDay) })}</span>
+                      <span className="text-muted">{t('list.delivery', { date: dayLong(deliveryDay) })}</span>
                     </>
                   ) : null}
                 </p>
@@ -1765,13 +1767,13 @@ function DeliveryChips({
   if (loading || !d) return null;
   const today = d.today;
   const rel = (iso: string) =>
-    iso === today ? t('wizard.today') : iso === addDays(today, 1) ? t('wizard.tomorrow') : dayShort(iso);
+    iso === today ? t('wizard.today') : iso === addDays(today, 1) ? t('wizard.tomorrow') : dayLong(iso);
   const chips = options.some((o) => o.date === value) || !value ? options : [{ date: value, orderBy: null }, ...options].slice(0, 4);
   const picked = chips.find((o) => o.date === value) ?? null;
   const reason = picked?.orderBy
     ? picked.orderBy.date === today
       ? t('wizard.reasonToday', { time: picked.orderBy.cutoff, day: rel(picked.date) })
-      : t('wizard.reasonOn', { time: picked.orderBy.cutoff, orderDay: dayShort(picked.orderBy.date), day: rel(picked.date) })
+      : t('wizard.reasonOn', { time: picked.orderBy.cutoff, orderDay: dayLong(picked.orderBy.date), day: rel(picked.date) })
     : null;
   return (
     <div className="mt-4 rounded-xl border border-line bg-surface-2 p-3 text-sm">

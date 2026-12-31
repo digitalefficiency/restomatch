@@ -4,16 +4,15 @@ import type { Period } from './state';
 
 /**
  * Human label for a view's resolved range [start, end): a month name for the
- * month periods, "1.1.2026 – 18.10.2026" ("01/01/2026 – 18/10/2026" in English) otherwise (end is exclusive, so the
- * last day shown is end − 1 ms, in Israel time like every other dashboard date).
+ * month periods, "01.01.2026 – 18.10.2026" ("01/01/2026 – 18/10/2026" in English) otherwise (end is exclusive, so
+ * the last day shown is end − 1 ms, in Israel time like every other dashboard date).
  */
 export function rangeLabel(period: Period, startIso: string, endIso: string, locale: Locale, sep = ' – '): string {
   const lastDay = new Date(new Date(endIso).getTime() - 1);
   if (period === 'this_month' || period === 'last_month') {
     return formatDate(startIso, locale, { month: 'long', year: 'numeric' });
   }
-  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'numeric', year: 'numeric' };
-  return `${formatDate(startIso, locale, opts)}${sep}${formatDate(lastDay, locale, opts)}`;
+  return `${formatDate(startIso, locale)}${sep}${formatDate(lastDay, locale)}`;
 }
 
 /** 'YYYY-MM-DD' of the instant's calendar day in Israel time (CSV cells). */

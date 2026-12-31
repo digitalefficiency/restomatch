@@ -10,7 +10,7 @@ import {
   toViewInput,
 } from '../state';
 import { toCsv } from '../csv';
-import { compareSpanLabel, spanLabel } from '../labels';
+import { compareSpanLabel, rangeLabel, spanLabel } from '../labels';
 import { localDay } from '../labels';
 import { deleteSavedView, listSavedViews, saveView } from '../savedViews';
 
@@ -113,6 +113,13 @@ describe('view state ⇄ URL', () => {
     expect(he.current).toMatch(/^1–25 /);
     expect(he.previous).toMatch(/^1–25 /);
     expect(spanLabel('2026-09-27T21:00:00.000Z', '2026-10-03T21:00:00.000Z', 'en')).toBe('28 Sept – 3 Oct');
+  });
+
+  it('writes a chosen range with whole dates, and a month by its name', () => {
+    const [start, end] = ['2019-12-31T22:00:00.000Z', '2020-01-31T22:00:00.000Z'];
+    expect(rangeLabel('custom', start, end, 'he')).toBe('01.01.2020 – 31.01.2020');
+    expect(rangeLabel('custom', start, end, 'en')).toBe('01/01/2020 – 31/01/2020');
+    expect(rangeLabel('last_month', start, end, 'en')).toBe('January 2020');
   });
 
   it('toViewInput sends only what the router needs', () => {

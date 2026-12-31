@@ -45,12 +45,12 @@ export function ilWeekdayLabel(ref: Date): string {
   return HE_WEEKDAYS[ilWeekday(ref)] ?? '';
 }
 
-/** Localized IL date+time label, e.g. "21.6.2026, 14:30". */
+/** Localized IL date+time label, e.g. "21.06.2026, 14:30". */
 export function formatIlDate(ref: Date): string {
   return new Intl.DateTimeFormat('he-IL', {
     timeZone: IL_TZ,
-    day: 'numeric',
-    month: 'numeric',
+    day: '2-digit',
+    month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',

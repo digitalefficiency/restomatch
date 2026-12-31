@@ -21,7 +21,7 @@ import {
   useSingleFlight,
 } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatNumber } from '@/lib/i18n/format';
 import { components } from '@/lib/i18n/messages/components';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { formatIls } from '@/lib/money';
@@ -150,11 +150,9 @@ export function OrderDetail({
     : supplier?.contactEmail
       ? 'email'
       : null;
-  const deliveryShort = po.expectedDeliveryAt
-    ? formatDate(po.expectedDeliveryAt, 'he', { weekday: 'short', day: 'numeric', month: 'numeric' })
-    : null;
+  const deliveryLabel = po.expectedDeliveryAt ? dayAndDate(po.expectedDeliveryAt, 'he') : null;
   function confirmCancel() {
-    const notice = cancelNoticeText({ supplierName, poRef: ref, deliveryLabel: deliveryShort, restaurantName });
+    const notice = cancelNoticeText({ supplierName, poRef: ref, deliveryLabel, restaurantName });
     const wantsNotice = notify && !!po.sentAt && notifyVia !== null;
     // Opened inside the tap (popup blockers), pointed at WhatsApp once the cancel lands.
     const win = wantsNotice && notifyVia === 'whatsapp' ? window.open('about:blank', '_blank') : null;

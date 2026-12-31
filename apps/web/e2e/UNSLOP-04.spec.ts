@@ -118,7 +118,7 @@ test('an empty month says so, and the controls stay', async ({ page }) => {
   await page.goto('/dashboard/leaks?p=custom&from=2020-01-01&to=2020-01-31');
   await expect(page.getByTestId('leak-state')).toHaveAttribute('data-state', 'noData');
   await expect(page.getByTestId('leak-card')).toHaveCount(0);
-  await expect(page.getByTestId('view-period')).toContainText('1.1.2020 – 31.1.2020');
+  await expect(page.getByTestId('view-period')).toContainText('01.01.2020 – 31.01.2020');
 });
 
 test('monthly report: the leak is named by its month, and money asked for is in ink', async ({ page }) => {

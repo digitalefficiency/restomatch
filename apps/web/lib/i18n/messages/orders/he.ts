@@ -267,7 +267,7 @@ export const he = {
     stepOf: 'שלב {n} מתוך 3',
     deliveryDay: 'יום אספקה',
     reasonToday: 'הזמנה עד {time} היום ← אספקה {day}',
-    reasonOn: 'הזמנה עד {time} ב{orderDay} ← אספקה {day}',
+    reasonOn: 'הזמנה עד {time} ביום {orderDay} ← אספקה {day}',
     reasonNoSchedule: 'לספק אין לוח הזמנות — בחרו יום אספקה.',
     otherDate: 'תאריך אחר',
     changeDay: 'שינוי יום',

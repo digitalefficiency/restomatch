@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { trpc } from '@/lib/trpc/client';
 import { formatIls } from '@/lib/money';
-import { formatDate } from '@/lib/i18n/format';
+import { formatDateTime } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { recovery } from '@/lib/i18n/messages/recovery';
 import { Peek } from '@/lib/components/desk/Peek';
@@ -35,8 +35,7 @@ export function ClaimPeek({
   const locale = useLocale();
   const history = trpc.recovery.history.useQuery({ claimId: claim?.id ?? '' }, { enabled: claim != null });
   const ils = (agorot: number) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
-  const when = (v: string | Date) =>
-    formatDate(v, locale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const when = (v: string | Date) => formatDateTime(v, locale);
   const roleOf = (r: string | null) => ((ROLES as readonly string[]).includes(r ?? '') ? t(`peek.role.${r as (typeof ROLES)[number]}`) : '');
   return (
     <Peek open={claim != null} title={claim ? `${claim.supplierLabel} · ${claim.itemLabel}` : ''} onClose={onClose}>

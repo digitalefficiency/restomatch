@@ -72,7 +72,7 @@ export default async function MonthReportPage({
 
   const status = statusOf({ frozen, generatedAt: data.generatedAt }, now);
   const monthName = formatDate(`${month}-15T12:00:00Z`, locale, { month: 'long', year: 'numeric' });
-  const day = (iso: string) => formatDate(iso, locale, { day: 'numeric', month: 'numeric', year: 'numeric' });
+  const day = (iso: string) => formatDate(iso, locale);
   const num = (n: number) => formatNumber(n, locale);
   // One decimal always ("2.0%", never "2%" beside "2.1%").
   const pct = (r: number | null) =>

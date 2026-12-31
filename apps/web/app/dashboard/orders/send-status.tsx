@@ -7,7 +7,7 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Copy } from 'lucide
 import { trpc } from '@/lib/trpc/client';
 import { Button, cn, useToast } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDate } from '@/lib/i18n/format';
+import { formatDateTime } from '@/lib/i18n/format';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import type { SendState } from './order-logic';
 
@@ -42,9 +42,7 @@ export function useSendStatusText() {
   const locale = useLocale();
   return (state: SendState, channel: 'email' | 'whatsapp' | null, sentAt: string | null) => {
     if (state === 'sent') {
-      const time = sentAt
-        ? `${formatDate(sentAt, locale, { day: '2-digit', month: '2-digit' })} ${formatDate(sentAt, locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
-        : '';
+      const time = sentAt ? formatDateTime(sentAt, locale) : '';
       return t(channel === 'whatsapp' ? 'sendStatus.sentWhatsapp' : 'sendStatus.sentEmail', { time }).replace(/ · $/, '');
     }
     if (state === 'failed' || state === 'skipped') return t('sendStatus.failed');
