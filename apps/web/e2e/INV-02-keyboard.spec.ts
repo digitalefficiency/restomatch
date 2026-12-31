@@ -621,10 +621,17 @@ test('a press on a row, or on its supplier\'s name, opens the summary beside it 
     await expectOn(page, 24, where);
     expect(Math.abs((await top(page, 24)) - before), `${where}: closed`).toBeLessThanOrEqual(1);
   }
-  // Nor does the lowest one in sight, just above the foot of the table: pressed beside the summary of another one, and when
-  // its own closes. (`click()` would scroll it up first.)
+  // A second press on the open row changes nothing: the arrow goes on from where the page has been scrolled to since.
   await at(page, 24).click();
   await shows(page, 24);
+  await at(page, 24).click();
+  await page.evaluate(() => window.scrollBy({ top: 60, behavior: 'instant' }));
+  const next = await top(page, 25);
+  await page.keyboard.press('ArrowDown');
+  await shows(page, 25);
+  expect(Math.abs((await top(page, 25)) - next), 'after a second press').toBeLessThanOrEqual(1);
+  // Nor does the lowest one in sight move, just above the foot of the table: pressed beside the summary of another one, and
+  // when its own closes. (`click()` would scroll it up first.)
   const lowest = await page.evaluate(() => {
     const foot = document.querySelector('[data-totals-cell]')!.getBoundingClientRect().top;
     return Number([...document.querySelectorAll<HTMLElement>('tr[data-row-id]')].filter((row) => row.getBoundingClientRect().bottom <= foot).at(-1)!.dataset.index);
