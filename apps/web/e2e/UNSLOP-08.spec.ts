@@ -325,6 +325,10 @@ test.describe('"היום" without a connection (item 20)', () => {
     await page.locator(`main a[href="${keptDelivery()}"]`).first().tap();
     await page.waitForURL(new RegExp(`${keptDelivery()}$`));
     await expect(page.getByRole('heading', OFFLINE_PAGE)).toHaveCount(0);
+    // Never opened on this phone before. A finished build runs its scripts from the phone too (the "no connection"
+    // line is drawn by them), and the page stays; a dev server's scripts are never kept, so there it only shows.
+    const scriptsKept = await page.evaluate(async () => (await (await caches.open('rm-receiver-static-v1')).keys()).length > 0);
+    if (scriptsKept) await expect(page.getByTestId('pwa-offline-banner')).toBeVisible();
     await expect(page.locator('main h1')).toBeVisible();
     await page.goto('/dashboard/receiving');
     await expect(page.locator('main h1')).toHaveText(navHe.bar.receipts);
