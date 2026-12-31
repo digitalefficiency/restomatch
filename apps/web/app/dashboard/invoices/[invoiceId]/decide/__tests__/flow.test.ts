@@ -28,6 +28,8 @@ function setup() {
     free: true,
     undisturbed: true,
     byPointer: false,
+    /** How many sendings the guard of quick presses was told of. */
+    sent: 0,
   };
   const reads: Array<() => void> = [];
   const queue: Array<{ resolve: (rows: QueueRow[]) => void; reject: (e: Error) => void }> = [];
@@ -74,7 +76,7 @@ function setup() {
     get byPointer() {
       return page.byPointer;
     },
-    sent: () => undefined,
+    sent: () => void (page.sent += 1),
     ended: (undo: unknown, hadFocus: boolean) => void did.push(`${String(undo)} ends${hadFocus ? ', focused' : ''}`),
   };
   const flow = new ofTheTab.Flow({
@@ -131,6 +133,7 @@ describe('a decision goes out', () => {
     const s = setup();
     s.on.onSent(sentEvent());
     expect(s.did).toEqual(['draw', 'focus card of the gap']);
+    expect(s.page.sent).toBe(1);
   });
 
   it('from inside the whole-screen dialog: it closes, the data is at its top, and only then something takes the focus', () => {
@@ -470,6 +473,12 @@ describe('the server refused', () => {
     open.on.onFailed(failedEvent('error', { procedure: 'escalate', result: 'הועבר לבעלים' }));
     await open.land();
     expect(open.did.filter((d) => d.startsWith('say'))).toEqual([]);
+    // Nor by a screen the person has left.
+    const left = setup();
+    left.on.onFailed(failedEvent('error', { procedure: 'escalate', result: 'הועבר לבעלים' }));
+    left.flow.onScreen()();
+    await left.land();
+    expect(left.did.filter((d) => d.startsWith('say'))).toEqual([]);
   });
 
   it('forbidden: nothing to read again, and the focus does not stay on the button that is gone', () => {
@@ -663,11 +672,14 @@ describe('"בטלו"', () => {
     expect(byPointer.did.at(-1)).toBe('focus top of null, no scroll');
   });
 
-  it('the browser goes Back to a copy of the page from before: a gap this tab decided or took back since is read again', async () => {
+  it.each<[string, (s: ReturnType<typeof setup>) => unknown]>([
+    ['decided it', (s) => s.on.onDecided(decidedEvent())],
+    ['read that someone else had', (s) => s.on.onFailed(failedEvent('elsewhere'))],
+  ])('the browser goes Back to a copy of the page from before: a gap this tab took back since, or %s, is read again', async (_what, end) => {
     const elsewhere = setup();
     elsewhere.page.cards.clear();
     elsewhere.on.onUndone(undoneEvent(OTHER_GAP));
-    elsewhere.on.onDecided(decidedEvent());
+    end(elsewhere);
     // Back: that invoice's own screen draws the first as decided and the second as open.
     for (const draw of [(f: ReturnType<typeof setup>['flow']) => f.decidedShown(OTHER_GAP, null), (f: ReturnType<typeof setup>['flow']) => f.offers(GAP)]) {
       const back = setup();
@@ -790,6 +802,11 @@ describe('"בטלו"', () => {
       expect(s.did.includes('say כבר אי אפשר לבטל.')).toBe(!late);
       expect(s.flow.note).toBeNull();
       expect(s.flow.after).toBeNull();
+      // It is open for this tab from now on: a card that draws it so is no old copy.
+      const again = setup();
+      again.flow.offers(GAP);
+      await again.flush();
+      expect(again.did).toEqual([]);
     }
   });
 
@@ -862,9 +879,11 @@ describe('"בטלו"', () => {
       (s) => s.on.onUndone(undoneEvent()),
       (s, taken) => s.flow.undoFailed(taken),
       (s) => s.flow.onScreen()(),
+      (s) => s.page.cards.clear(),
     ];
     for (const [i, end] of ends.entries()) {
       const s = setup();
+      s.on.onSent(sentEvent());
       s.on.onDecided(decidedEvent());
       const taken = undo({ sentAt: Date.now() + i });
       s.flow.undoSent(taken);
@@ -911,8 +930,9 @@ describe('the reasons and the pass-on sheet', () => {
     expect(s.did).toEqual(['draw', 'focus pay of the gap', 'draw', 'focus escalate of the gap']);
   });
 
-  it('closed by a decision: that has its own place for the focus', async () => {
+  it('closed by a decision, or by another gap’s question: that has its own place for the focus', async () => {
     const s = setup();
+    s.page.lost = true;
     s.on.onAsk(false, ask('decided'));
     s.on.onSheet(false, ask('replaced'));
     await s.flush();
@@ -942,6 +962,11 @@ describe('the reasons and the pass-on sheet', () => {
     expect(s.did).toEqual([]);
     s.page.lost = true;
     s.on.onAsk(false, ask('data'));
+    await s.flush();
+    expect(s.did).toEqual(['focus card of the gap, no scroll']);
+    // With the screen it stood on: whatever comes next has the focus to give.
+    s.on.onAsk(false, ask('nav'));
+    s.flow.onScreen()();
     await s.flush();
     expect(s.did).toEqual(['focus card of the gap, no scroll']);
   });

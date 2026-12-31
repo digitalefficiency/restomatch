@@ -556,6 +556,6 @@ function usePageDuties(
     if (hide === hidden.current) return;
     hidden.current = hide;
     screen.hideDock(hide);
-    presses.drew('message'); // it stands on the dock
+    presses.drew('dock');
   });
 }

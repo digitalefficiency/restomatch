@@ -33,7 +33,8 @@ export type PressBy = 'pointer' | 'key' | 'reader';
 
 /**
  * Whether a press counts. It does not when it comes too soon after the last one to be meant, and
- *   - by pointer, it comes from the same place and controls were drawn since (`drawnAt`; null when none were);
+ *   - by pointer, it comes from the same place and controls were drawn since (`drawnAt`; null when none were that could
+ *     have changed what is pressed);
  *   - by keyboard, the focus is on another control than the one pressed (`again` false: no other key was pressed since,
  *     so it was moved there for the person), or on the same one with something drawn since;
  *   - by a screen reader, whose own moves are not seen here, the focus was put on that control by us (`put`), or it is
@@ -82,7 +83,8 @@ function pressed(target: EventTarget | null): Element | null {
 }
 
 /** One mount of a gap's controls: its place, and the gap it speaks for now. */
-const mountKey = (slot: string, gapId: string | null | undefined) => `${slot} ${gapId ?? ''}`;
+const mountKey = (slot: string | null, gapId: string | null | undefined) => `${slot ?? ''} ${gapId ?? ''}`;
+const mountOf = (root: Element) => mountKey(root.getAttribute('data-slot'), root.getAttribute('data-gap'));
 
 /**
  * The presses of the tab. One for the tab and not one per screen: "לפער הבא" opens another invoice, and the second
@@ -91,14 +93,15 @@ const mountKey = (slot: string, gapId: string | null | undefined) => `${slot} ${
 export class Presses {
   /** The last press; `keys`: whether an Enter or a Space after it may be its echo. */
   private last: (PressAt & { control: Element | null; keys: boolean }) | null = null;
-  /** When controls were last drawn since that press. Null, and no older time, when none were: a browser may round its
-   *  clock to 100 ms, so two times cannot say which came first. */
-  private drawnAt: number | null = null;
+  /** When each mount last drew controls since that press. One that drew none is not in it, and no older time is: a
+   *  browser may round its clock to 100 ms, so two times cannot say which came first. */
+  private readonly drawn = new Map<string, number>();
   /** The control the focus was put on since that press, by us and not by the person. */
   private put: Element | null = null;
-  /** When each mount last drew something new, when the page was last scrolled for the person, and when their last
-   *  decision went out. */
+  /** When each mount last drew something new, when the dock last did, came or went (the message stands on it), when the
+   *  page was last scrolled for the person, and when their last decision went out. */
   private readonly changedAt = new Map<string, number>();
+  private dockAt = -Infinity;
   private movedAt = -Infinity;
   private sentAt = -Infinity;
   /** When the wheel last turned. */
@@ -113,10 +116,10 @@ export class Presses {
   /** A mount drew new controls, or now speaks for another gap. For a moment it takes no pointer, wherever the press
    *  before was: a finger was going for what stood there. */
   drew(slot: string, gapId?: string): void {
-    this.drawnAt = this.now();
-    this.changedAt.set(mountKey(slot, gapId), this.drawnAt);
-    // The dock lifts the message above it.
-    if (slot === 'dock') this.changedAt.set(mountKey('message', null), this.drawnAt);
+    const now = this.now();
+    this.drawn.set(mountKey(slot, gapId), now);
+    this.changedAt.set(mountKey(slot, gapId), now);
+    if (slot === 'dock') this.dockAt = now;
   }
 
   /** The page was scrolled for the person: another control may have come under a resting pointer. */
@@ -139,8 +142,10 @@ export class Presses {
   ended(undo: Element | null, hadFocus: boolean): void {
     if (!undo) return;
     const { left, top, width, height } = undo.getBoundingClientRect();
-    this.drawnAt = this.now();
-    this.last = { at: this.drawnAt, x: left + width / 2, y: top + height / 2, control: undo, keys: hadFocus };
+    const at = this.now();
+    this.drawn.clear();
+    this.drawn.set(mountKey('message', null), at);
+    this.last = { at, x: left + width / 2, y: top + height / 2, control: undo, keys: hadFocus };
   }
 
   /** The person did nothing since their last press here: no key, no tap, no scroll. A focus may still bring the page
@@ -154,6 +159,14 @@ export class Presses {
     return this.pointer;
   }
 
+  /** When what this press presses last changed, since the press before it. A pointer rests where it is, so anything
+   *  drawn may have brought another control under it. The focus stands on a control: only its own mount can have made
+   *  that one another, not the answer about another gap that comes just then. */
+  private drawnUnder(root: Element | null, by: PressBy): number | null {
+    if (by === 'pointer') return this.drawn.size === 0 ? null : Math.max(...this.drawn.values());
+    return (root && this.drawn.get(mountOf(root))) ?? null;
+  }
+
   /** What stands there is too new for a press to be meant for it. By keyboard only "בטלו", which may become another
    *  decision's under the focus: whoever opened the reasons by a key knows where the next one goes. */
   private tooNew(root: Element, control: Element, by: PressBy, now: number): boolean {
@@ -162,11 +175,10 @@ export class Presses {
     // The page went back to the gap just decided (the dock was pressed from further down): a finger that was going for
     // the next one comes down on what stands there now. Nobody reads another gap and its sum that fast.
     if (by === 'pointer' && this.movedAt >= this.sentAt && now < this.sentAt + AFTER_PRESS_MS && slot === 'card' && closest(control, DECIDES)) return true;
-    const since = Math.max(
-      this.changedAt.get(mountKey(slot, root.getAttribute('data-gap'))) ?? -Infinity,
-      by === 'pointer' ? this.movedAt : -Infinity,
-    );
-    return now < since + AFTER_DRAWN_MS;
+    const changed = this.changedAt.get(mountOf(root)) ?? -Infinity;
+    // What moved under a pointer: the page, or the message as the dock came or went. The focus goes along.
+    const moved = by !== 'pointer' ? -Infinity : slot === 'message' ? Math.max(this.movedAt, this.dockAt) : this.movedAt;
+    return now < Math.max(changed, moved) + AFTER_DRAWN_MS;
   }
 
   /** When a click was made, not when the page heard of it: a phone busy drawing an answer hears late, and by then what
@@ -233,7 +245,7 @@ export class Presses {
       const root = closest(control, OURS);
       const last = by !== 'pointer' && this.last?.keys === false ? null : this.last;
       const press = { ...here, by, again: last?.control === control, put: this.put === control };
-      if ((root && this.tooNew(root, control, by, here.at)) || !takesPress(here.at, this.drawnAt, last, press)) {
+      if ((root && this.tooNew(root, control, by, here.at)) || !takesPress(here.at, this.drawnUnder(root, by), last, press)) {
         e.stopPropagation();
         return this.refuse(e, here);
       }
@@ -241,7 +253,7 @@ export class Presses {
       this.pointer = by === 'pointer';
       if (root) {
         this.last = { ...here, control, keys: true };
-        this.drawnAt = null;
+        this.drawn.clear();
         this.still = true;
       } else {
         this.last = null;

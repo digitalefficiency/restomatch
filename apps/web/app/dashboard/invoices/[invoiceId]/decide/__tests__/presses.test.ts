@@ -299,11 +299,24 @@ describe('Presses', () => {
     expect(presses.undisturbed).toBe(false);
   });
 
+  it('by keyboard an answer that draws another gap\'s card is nothing new where the focus stands; under a finger it may be', () => {
+    for (const [press, taken] of [[enter, true], [click, false]] as const) {
+      press('card'); // "שלמו כפי שחויב"
+      drew('card'); // its reasons, the first of them with the focus
+      now += AFTER_PRESS_MS;
+      drew('other card'); // the answer about the gap before it
+      drew('dock');
+      now += 50;
+      expect(press('next')).toBe(taken);
+      now += 5_000;
+    }
+  });
+
   it('what was drawn in the same tick as the press is new, on a clock that does not move between them', () => {
-    drew('card');
+    drew('dock');
     now += 400;
     click('dock');
-    drew('card'); // the same `now`: Safari rounds to 1 ms, a browser that hides its clock to 100
+    drew('dock'); // the same `now`: Safari rounds to 1 ms, a browser that hides its clock to 100
     expect(enter('dock')).toBe(false);
     now += 100;
     expect(enter('dock')).toBe(false);
@@ -427,14 +440,14 @@ describe('Presses', () => {
     expect(enter(where)).toBe(true);
   });
 
-  it('"בטלו" that just came, or stands for another decision since, or was lifted by the dock: neither a finger nor a key', () => {
+  it('"בטלו" that just came, or stands for another decision since: neither a finger nor a key; lifted by the dock: no finger', () => {
     now += 5_000;
     for (const why of ['message', 'dock'] as const) {
       key('Tab'); // no press before it: it is new, not the place of an echo
       drew(why);
       now += AFTER_DRAWN_MS - 1;
       expect(click('message', { clientY: 100 }), why).toBe(false);
-      expect(enter('message'), why).toBe(false);
+      expect(enter('message'), why).toBe(why === 'dock');
       now += AFTER_PRESS_MS;
       expect(click('message', { clientY: 100 }), why).toBe(true);
       now += 5_000;
@@ -484,6 +497,8 @@ describe('Presses', () => {
 
   it('and by keyboard: only a focus that was on "בטלו" was moved, so only then an Enter is its echo', () => {
     const undo = on('message') as unknown as Element;
+    drew('card'); // long before: where the focus goes now is no place it stood on
+    now += 5_000;
     presses.ended(undo, true);
     now += 50;
     expect(enter()).toBe(false);
