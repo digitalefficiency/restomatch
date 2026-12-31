@@ -234,6 +234,8 @@ function unanswered(page: Page): Set<Request> {
 const proceduresOf = (route: Route) => decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!).split(',');
 /** The answer for one that failed: a 4xx, so nothing tries it again by itself. */
 const refusal = (path: string) => ({ error: { json: { message: 'e2e', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400, path } } } });
+/** What the list says of itself when it could not be read again. */
+const OLDER = 'הרשימה לא התעדכנה.';
 /** A mark in the window: gone once the page was loaded anew. */
 const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { samePage: true }));
 const isMarked = (page: Page) => page.evaluate(() => 'samePage' in window);
@@ -245,10 +247,11 @@ const comeBack = (page: Page, after: number) =>
     document.dispatchEvent(new Event('visibilitychange'));
   }, after);
 /** Only after a while: there is time to press something else. */
-const slowly = async (route: Route) => {
-  await new Promise((later) => setTimeout(later, 1_500));
+const after = (ms: number) => async (route: Route) => {
+  await new Promise((later) => setTimeout(later, ms));
   await route.continue().catch(() => {}); // the page may be gone
 };
+const slowly = after(1_500);
 
 /* ───────────────────────────── the rows under the keyboard (acceptance 9) ───────────────────────────── */
 
@@ -502,7 +505,9 @@ test('the file and the paper hold every page', async ({ browser }) => {
   await expect(pane(page)).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   await expect(rows(page)).toHaveCount(COUNT);
-  expect(await onPaper(page), 'a small print scale is a sheet as wide as a desk, and the open summary takes no column').toEqual({ ...paper, heads: 8 });
+  // "Landscape" in the system's own print window: the page fixes its sheet upright, and it is drawn as at a desk.
+  await page.addStyleTag({ content: '@media print { html { position: relative; width: 703px } }' });
+  expect(await onPaper(page), 'the open summary takes no column of it but the number, which stands under the name').toEqual({ ...paper, heads: 7 });
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await expect(rows(page)).toHaveCount(PAGE_SIZE);
   await expect(pane(page)).toBeVisible();
@@ -554,11 +559,17 @@ test('the focus outside the list, with a summary open: Escape closes it, and fro
   const around = page.locator('#main-content');
   await page.keyboard.press('Enter');
   await shows(page, 2);
-  for (const [key, index] of [['ArrowDown', 3], ['ArrowUp', 2]] as const) {
-    await around.focus();
-    await page.keyboard.press(key);
-    await shows(page, index);
-    await expectOn(page, index);
+  const from = {
+    'the page around it': () => around.focus(),
+    'the list itself, after a press on its plain text': () => page.getByTestId('register-lead').locator('p').click(),
+  };
+  for (const [where, go] of Object.entries(from)) {
+    for (const [key, index] of [['ArrowDown', 3], ['ArrowUp', 2]] as const) {
+      await go();
+      await page.keyboard.press(key);
+      await shows(page, index);
+      await expectOn(page, index, where);
+    }
   }
   await around.focus();
   await page.keyboard.press('Escape');
@@ -610,6 +621,26 @@ test('a press on a row, or on its supplier\'s name, opens the summary beside it 
     await expectOn(page, 24, where);
     expect(Math.abs((await top(page, 24)) - before), `${where}: closed`).toBeLessThanOrEqual(1);
   }
+  // Nor does the lowest one in sight, just above the foot of the table, when the summary closes. (`click()` would scroll it up first.)
+  const lowest = await page.evaluate(() => {
+    const foot = document.querySelector('[data-totals-cell]')!.getBoundingClientRect().top;
+    return Number([...document.querySelectorAll<HTMLElement>('tr[data-row-id]')].filter((row) => row.getBoundingClientRect().bottom <= foot).at(-1)!.dataset.index);
+  });
+  const { x, y, width } = (await at(page, lowest).boundingBox())!;
+  await page.mouse.click(x + width / 2, y + 5);
+  await shows(page, lowest);
+  const low = await top(page, lowest);
+  await page.keyboard.press('Escape');
+  await expect(pane(page)).toHaveCount(0);
+  await expectOn(page, lowest);
+  expect(Math.abs((await top(page, lowest)) - low), 'the lowest row, closed').toBeLessThanOrEqual(1);
+  // And one that was scrolled away meanwhile comes back.
+  await page.keyboard.press('Enter');
+  await shows(page, lowest);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(at(page, lowest)).not.toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expectOn(page, lowest);
   await done(page);
 });
 
@@ -1014,12 +1045,11 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
   await expect(complete).toBeFocused();
 
   // Read again, and only the invoices to complete are not: they stay as they were, and it is said that they are older.
-  const older = 'הרשימה לא התעדכנה.';
   const before = await list.innerText();
   fails = 'invoices.needsLines';
   await comeBack(page, 31_000);
-  await expect(list.locator('[data-banner]')).toContainText(older);
-  await expect(said).toHaveText(older);
+  await expect(list.locator('[data-banner]')).toContainText(OLDER);
+  await expect(said).toHaveText(OLDER);
   expect((await list.innerText()).replace(/\s*הרשימה לא התעדכנה\.\s*נסו שוב/, '')).toBe(before);
   fails = null;
   await retry.click();
@@ -1057,13 +1087,13 @@ test('Back from an invoice brings the list as it was left, with no network too: 
   await page.keyboard.press('ArrowDown');
   await shows(page, 11);
   await expect(at(page, 11)).toBeFocused();
-  // It may be older than what was decided since, and says so, aloud too; it reads itself once the way is open again.
-  const [older, line] = ['הרשימה לא התעדכנה.', page.getByTestId('invoice-register').locator('[data-banner]')];
-  await expect(line).toContainText(older);
-  await expect(page.locator('[data-live="polite"]').first()).toHaveText(older);
+  // It may be older than what was decided since. The summary says so, in sight wherever the page is scrolled to, and it is
+  // said aloud. The list reads itself once the way is open again.
+  await expect(pane(page).getByText(OLDER)).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('[data-live="polite"]').first()).toHaveText(OLDER);
   await page.unroute(HEALTH);
   await page.unroute(REREAD);
-  await expect(line).toHaveCount(0);
+  await expect(pane(page)).not.toContainText(OLDER);
   await shows(page, 11);
   await expect(at(page, 11)).toBeFocused();
   await done(page);
@@ -1108,33 +1138,58 @@ test('from row to row through their invoices and Back, faster than the list is r
   await done(page);
 });
 
-test('two quick presses on Back after the tab was loaded anew on the invoice: the list ends on the month of the second one, and answers', async ({ browser }) => {
+test('two quick presses on Back after the tab was loaded anew on the invoice: the list ends on the month of the second one, or on what is pressed meanwhile', async ({ browser }) => {
   const page = await open(browser, address('many'));
-  await page.getByRole('link', { name: 'החודש הקודם' }).click();
-  await page.locator(`tr[data-row-id="${fx.back}"]`).click();
-  await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
-  await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
-  await page.reload();
-  await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
-  await page.waitForTimeout(1_000);
-  // The router holds neither month. It asks for the first one's, and has no answer yet when the second press comes: it draws
-  // that month under the other one's address, and asks for nothing more.
-  const asked: (string | null)[] = [];
-  let answer = () => {};
-  const pressed = new Promise<void>((now) => (answer = now));
-  await onRead(page, async (route) => {
-    asked.push(new URL(route.request().url()).searchParams.get('month'));
-    await pressed;
-    await route.continue();
-  });
-  await page.goBack();
-  await expect.poll(() => asked).toEqual([String(monthNow('back'))]);
-  await page.goBack();
-  answer();
-  await expect(page).toHaveURL(address('many'));
+  const [prev, wrong] = [page.getByRole('link', { name: 'החודש הקודם' }), page.locator(`tr[data-row-id="${fx.back}"]`)];
+  const twice = async () => {
+    await prev.click();
+    await wrong.click();
+    await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
+    await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
+    await page.reload();
+    await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
+    await page.waitForTimeout(1_000);
+    // The router holds neither month. It asks for the first one's, and has no answer yet when the second press comes: it
+    // draws that month under the other one's address, and asks for nothing more.
+    const asked: (string | null)[] = [];
+    let answer = () => {};
+    const pressed = new Promise<void>((now) => (answer = now));
+    await onRead(page, async (route) => {
+      asked.push(new URL(route.request().url()).searchParams.get('month'));
+      await pressed;
+      await route.continue();
+    });
+    await page.goBack();
+    await expect.poll(() => asked).toEqual([String(monthNow('back'))]);
+    await page.goBack();
+    answer();
+    await expect(page).toHaveURL(address('many'));
+  };
+  await twice();
   await expect(rows(page)).toHaveCount(PAGE_SIZE);
   await at(page, 1).click();
   await shows(page, 1);
+  await page.keyboard.press('Escape');
+
+  // A link is pressed while the wrong month stands there, and its page takes longer than the list waits.
+  await page.unrouteAll();
+  await twice();
+  await expect(wrong).toBeVisible();
+  await page.route((url) => url.pathname === '/dashboard/inbox' && url.searchParams.has('_rsc'), after(2_500));
+  await page.getByRole('link', { name: 'חשבוניות נכנסות', exact: true }).click();
+  await page.waitForURL('**/dashboard/inbox', COLD);
+  await page.goBack();
+  await expect(page).toHaveURL(address('many'));
+  await expect(rows(page)).toHaveCount(PAGE_SIZE);
+
+  // Or the month's arrow, which counts from the month on screen.
+  await page.unrouteAll();
+  await onRead(page, after(2_500));
+  await page.evaluate((url) => history.replaceState(null, '', url), address('late'));
+  await prev.click();
+  await expect(wrong).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await expect(page).toHaveURL(address('back'));
   await done(page);
 });
 
@@ -1148,11 +1203,10 @@ test('a phone: Back into the sheet over a list that could not be read again says
   await onReread(page, (route) => route.fulfill({ status: 400, json: proceduresOf(route).map(refusal) }));
   await page.goBack();
   await shows(page, 1);
-  const older = 'הרשימה לא התעדכנה.';
-  const [line, status, retry] = [sheet(page).locator('[data-banner]'), sheet(page).getByRole('status'), sheet(page).getByRole('button', { name: 'נסו שוב' })];
-  await expect(line).toContainText(older);
+  const [line, status, retry] = [sheet(page).getByText(OLDER).last(), sheet(page).getByRole('status'), sheet(page).getByRole('button', { name: 'נסו שוב' })];
+  await expect(status).toHaveText(OLDER);
   await expect(line).toBeInViewport({ ratio: 1 });
-  await expect(status).toHaveText(older);
+  await expect(retry).toBeInViewport({ ratio: 1 });
   // Failed once more: heard once more.
   await status.evaluate((el) => {
     const heard: string[] = [];
@@ -1161,12 +1215,12 @@ test('a phone: Back into the sheet over a list that could not be read again says
   });
   await retry.tap();
   await expect(title(page), 'the focus stays in the sheet').toBeFocused();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(['', older]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(['', OLDER]);
   await page.unroute(REREAD);
   await page.waitForTimeout(500); // sooner it would be the second tap of a double one
   await retry.tap();
-  await expect(line).toHaveCount(0);
-  await expect(status).toHaveText('');
+  await expect(sheet(page)).not.toContainText(OLDER);
+  await expect(title(page)).toBeFocused();
   await shows(page, 1);
   await done(page);
 });
@@ -1174,7 +1228,6 @@ test('a phone: Back into the sheet over a list that could not be read again says
 test('a read that has no answer after a while has failed: the list says that it is older, and no longer once a person left it and it is read again', async ({ browser }) => {
   const page = await open(browser, address('many'));
   await page.waitForTimeout(1_200); // the list reads again what was on the screen for more than a second
-  const line = page.getByTestId('invoice-register').locator('[data-banner]');
   const there = async () => {
     await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
     await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
@@ -1184,14 +1237,14 @@ test('a read that has no answer after a while has failed: the list says that it 
   await onReread(page, () => new Promise(() => {}));
   await page.goBack();
   await shows(page, 1);
-  await expect(line).toHaveCount(0);
-  await expect(line).toContainText('הרשימה לא התעדכנה.', { timeout: 30_000 });
+  await expect(pane(page)).not.toContainText(OLDER);
+  await expect(pane(page)).toContainText(OLDER, { timeout: 30_000 });
   await there();
   await page.unroute(REREAD);
   await onReread(page, slowly);
   await page.goBack();
   await shows(page, 1);
-  await expect(line, 'it is being read: nothing has failed yet').toHaveCount(0, { timeout: 500 });
+  await expect(pane(page), 'it is being read: nothing has failed yet').not.toContainText(OLDER, { timeout: 500 });
   await done(page);
 });
 
@@ -1338,21 +1391,23 @@ test('Back from the approvals desk shows what was decided there: the row, the ca
   await page.waitForURL(/\/dashboard\/approvals\?invoice=/);
   await withSql((sql) => decide(sql, fx.back));
   let reads = 0;
-  await onReread(page, (route) => {
+  let answer = () => {};
+  const looked = new Promise<void>((now) => (answer = now));
+  await onReread(page, async (route) => {
     reads += 1;
-    return slowly(route);
+    await looked;
+    await route.continue();
   });
-  const gaps = page.waitForResponse(/\/api\/trpc\/[^?]*approvals\.myQueue/);
   await page.goBack();
   await expect.poll(() => reads).toBe(1);
-  // The summary reads quicker than the list, and no longer finds the gap that its row still tells of: no failure, the row is on its way.
-  await (await gaps).finished();
-  await page.waitForTimeout(200);
-  await expect(pane(page).locator('[aria-busy="true"]')).toHaveCount(1);
+  // The summary has its answers before the list has: it knows what was decided, and finds no more the gap that its row
+  // still tells of. Nothing failed: the row is on its way.
+  await expect(pane(page)).toContainText('נוסף לבקשת הזיכוי');
+  await expect(row.locator('[data-col="who"]')).toContainText('אצלכם');
   await expect(pane(page)).not.toContainText('חלק מהנתונים לא נטען.');
-  expect(reads).toBe(1);
   // The press closes the summary and changes the address: neither calls the read off.
   await card(page, 'all').click();
+  answer();
   await expect(row.locator('[data-col="who"]')).toContainText('הפער: נוסף לבקשת הזיכוי');
   expect(reads).toBe(1);
   await expect(card(page, 'r-owner')).toHaveCount(0);
