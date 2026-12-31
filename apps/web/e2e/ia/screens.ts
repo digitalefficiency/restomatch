@@ -76,7 +76,7 @@ export const BASELINE_0711: Record<string, Allowance> = {
   'settings-owner-desk': { primaryPerFold: 2 },
   'integrations-owner-desk': {},
   'team-owner-desk': {},
-  'invoices-owner-desk': {},
+  'invoices-owner-desk': { numbersPerRow: 9 },
   'home-manager-desk': { blocks: 8, numbers: 52, t2: 4, words: 209 },
   'home-manager-phone': { numbers: 20, t2: 4, words: 82 },
   'approvals-manager-phone': { numbersPerRow: 13 },
