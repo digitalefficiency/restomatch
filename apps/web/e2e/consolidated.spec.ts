@@ -80,11 +80,13 @@ for (const [lang, viewport] of [
       const notes = page.getByTestId('xmatch-notes');
       expect(await notes.locator('tbody tr').count()).toBeGreaterThan(1);
       await expect(notes).toContainText(lang === 'he' ? 'כלולה' : 'Included');
-      // One gap in the whole column, and it stands in the row of its note.
-      const gaps = notes.locator('tbody tr > td:nth-child(5)');
-      await expect(gaps.filter({ hasText: /\d/ })).toHaveCount(1);
-      await expect(notes.locator('tbody tr').filter({ hasText: '61036' }).locator('td:nth-child(5)')).toContainText('36.00');
+      const flagged = notes.locator('tbody tr').filter({ hasText: '61036' });
+      await expect(flagged).toHaveCount(1);
+      await expect(flagged).toContainText('36');
       await expect(page.getByTestId('xmatch-note-finding')).toContainText(lang === 'he' ? 'חויב' : 'billed');
+      // One gap in the whole column, and it stands in the row of its note.
+      await expect(notes.locator('tbody tr > td:nth-child(5)').filter({ hasText: /\d/ })).toHaveCount(1);
+      await expect(flagged.locator('td:nth-child(5)')).toContainText('36.00');
       // Printed, the panel is a letter to the supplier: who, which invoice, the ask.
       // TODO(H-03): this becomes W2-10's claim letter once the claims page carries ריכוז findings.
       await page.emulateMedia({ media: 'print' });
