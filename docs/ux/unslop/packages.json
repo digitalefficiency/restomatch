@@ -70,6 +70,12 @@
       ],
       "seams": [
         {
+          "file": "apps/web/e2e/demo-path.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-01",
+          "what": "Only the phone step that looks for the demo link of the home page by its name."
+        },
+        {
           "file": "apps/web/lib/copy/budget.allow.ts",
           "owner": "shared",
           "who": "UNSLOP-01",
