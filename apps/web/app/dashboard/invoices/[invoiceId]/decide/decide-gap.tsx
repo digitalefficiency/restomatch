@@ -48,8 +48,9 @@ export function DecideGap(props: GapActionsProps) {
   const { gap, decided, slot, screen } = props;
   if (slot === 'message') return <Message screen={screen} />;
   if (gap === null) return decided ? <DecidedGap key={decided.gapId} decided={decided} screen={screen} /> : null;
-  // Keyed by the gap: the dock, the dialog's foot and the pinned bar go from one gap to the next.
-  if (slot === 'bar') return <Bar key={gap.id} mount={props} gap={gap} />;
+  // The dock, the dialog's foot and the pinned bar go from one gap to the next. The bar's button may hold the focus
+  // then, so it is one for all of them; the others are drawn anew.
+  if (slot === 'bar') return <Bar mount={props} gap={gap} />;
   return <OpenGap key={gap.id} mount={props} gap={gap} slot={slot} />;
 }
 
@@ -102,6 +103,10 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
   useLayoutEffect(() => {
     if (slot === 'dock') place.follow(gap.id);
   }, [slot, gap.id]);
+  useLayoutEffect(() => {
+    if (inCard && typing) place.showQuestion(gap.id);
+  }, [inCard, typing, gap.id]);
+  const box = useSteadyHeight(settled, asking);
   useEscape(inCard && asking, d);
   const stuck = useStaleRow(inCard && settled && !d.inFlight, d.state === null, screen);
 
@@ -152,13 +157,13 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
   if (stuck && d.state === null) return asWithoutDecision(mount);
   if (settled) {
     return (
-      <div {...root}>
+      <div {...root} ref={box}>
         <Result d={d} />
       </div>
     );
   }
   return (
-    <div {...root} className={cn('space-y-2.5', look.CARD_TOUCH, look.CARD_LEAVES_PAIR_TO_DOCK, !pageWaits && look.CARD_FILL)}>
+    <div {...root} ref={box} className={cn('space-y-2.5', look.CARD_TOUCH, look.CARD_LEAVES_PAIR_TO_DOCK, !pageWaits && look.CARD_FILL)}>
       {viewerRole === 'owner' ? <PassedOnNote gap={gap} /> : null}
       <GapNotes d={d} />
       {asking ? (
@@ -179,6 +184,20 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
       )}
     </div>
   );
+}
+
+/** Until the screen has read itself again, a gap decided here takes the room its buttons took: what is below the card
+ *  moves once, not up at the press and down again at the answer. */
+function useSteadyHeight(settled: boolean, asking: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const withButtons = useRef(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.minHeight = settled ? `${withButtons.current}px` : '';
+    if (!settled && !asking) withButtons.current = el.offsetHeight;
+  });
+  return box;
 }
 
 /** What the gap was decided as, until the screen has read itself again and the card says it in full. */
@@ -392,6 +411,9 @@ function Message({ screen }: { screen: Screen }) {
   // The pass-on sheet opened over the page, or gave back what it covered.
   useLayoutEffect(() => presses.drew('message'), [sentAt, sheetOpen]);
   useLayoutEffect(() => {
+    if (where === 'page' && sentAt !== undefined && root.current) place.showMessage(root.current);
+  }, [where, sentAt]);
+  useLayoutEffect(() => {
     if (busy) flow.parkUndo(about);
   }, [busy, about, flow]);
   useEffect(() => {
@@ -432,6 +454,17 @@ function usePageDuties(
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [on, flow, root]);
 
+  // The message leaves a screen that stays (the key was switched off): the dock and the stepping are INV-01's again.
+  const hidden = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (!on) return;
+    return () => {
+      hidden.current = null;
+      screen.hideDock(false);
+      screen.holdStep(false);
+    };
+  }, [on, screen]);
+
   // The stepping to another invoice waits while a decision is on its way, so its refusal is not lost between two
   // screens (never longer than an undo could still follow), and while the pass-on sheet is open, whose note would go.
   const onItsWay = useStore((s) => [...s.inFlight].join(' '));
@@ -448,7 +481,6 @@ function usePageDuties(
   // The dock stands for a gap that is open and may be decided now: not while the reasons are open (they stand in the
   // card), not once the gap is decided here, not under a page's question. Read off the store and the current card at
   // every draw, so there is nothing to put back when an answer or a read never comes.
-  const hidden = useRef<boolean | null>(null);
   useLayoutEffect(() => {
     if (!on) return;
     const s = store.getState();

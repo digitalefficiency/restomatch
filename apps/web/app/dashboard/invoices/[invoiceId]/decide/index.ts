@@ -1,4 +1,5 @@
-import dynamic from 'next/dynamic';
+import { createElement } from 'react';
+import type { GapActionsProps } from '../gap-actions';
 
 /**
  * INV-05 · deciding a gap on the invoice screen: what `gap-actions.tsx` (INV-01, WORKPLAN S7) mounts, with the desk's
@@ -6,11 +7,19 @@ import dynamic from 'next/dynamic';
  * `if (takesGap({ gap, decided, slot, features })) return <DecideGap … />` with the five props unchanged.
  *
  * `takesGap` says which mounts are this package's; it reads the switch-off key, so with the key off nothing below it
- * runs and the screen is INV-01's. `DecideGap` is a chunk of its own: the decision brings the desk's views and the tRPC
- * client, which neither a screen with the key off nor INV-01's own unit tests load. It has no `loading` on purpose: with
- * the key on the place of the message is in the screen's first render, so the chunk comes with the page, behind the
- * page's own `loading.tsx`, and no part of a drawn screen ever waits for it.
+ * runs and the screen is INV-01's.
  */
 export { takesGap } from './takes';
 
-export const DecideGap = dynamic(() => import('./decide-gap').then((m) => m.DecideGap));
+/**
+ * The decision is part of the page's own script and first runs when one of its mounts is drawn; a plain import would
+ * run the desk's views and the tRPC client in INV-01's unit tests too. Never `next/dynamic` or `React.lazy`: a lazy
+ * component waits at its first draw even when its file is here, so on a full load React threw away the invoice the
+ * server had drawn, with its scroll and its focus, showed the skeleton and drew it again. A file of its own could also
+ * fail to come, and would take the whole invoice with it.
+ */
+export function DecideGap(mount: GapActionsProps) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- here now, without a wait (above)
+  const decision = require('./decide-gap') as typeof import('./decide-gap');
+  return createElement(decision.DecideGap, mount);
+}

@@ -40,12 +40,20 @@ describe('decide/', () => {
     for (const { name, source } of files) expect(code(source), name).not.toMatch(/useMutation|\.mutate|fetch\(/);
   });
 
-  it('what the screen loads at first brings nothing of the desk (index.ts, takes.ts)', () => {
+  it('runs nothing of the desk before one of its mounts is drawn (index.ts, takes.ts)', () => {
     const first = files.filter((f) => f.name === 'index.ts' || f.name === 'takes.ts');
     expect(first).toHaveLength(2);
     for (const { name, source } of first) {
-      const eager = importsOf(source).filter((i) => !i.type && !i.lazy);
-      expect(eager.map((i) => i.from), name).toEqual(name === 'index.ts' ? ['next/dynamic'] : []);
+      expect(importsOf(source).filter((i) => !i.type && !i.lazy).map((i) => i.from), name).toEqual(name === 'index.ts' ? ['react'] : []);
+    }
+    // Inside the component: at the top of the file it would run with the screen, key on or off.
+    expect(code(first.find((f) => f.name === 'index.ts')!.source)).toMatch(/export function DecideGap\([^)]*\) \{\s*const \w+ = require\('\.\/decide-gap'\)/);
+  });
+
+  it('is never lazy: a full load would throw away the invoice the server drew (index.ts)', () => {
+    for (const { name, source } of files) {
+      const lazy = [...code(source).replace(/typeof import\(/g, '').matchAll(/\bimport\(|next\/dynamic|\blazy\b/g)].map((m) => m[0]);
+      expect(lazy, name).toEqual([]);
     }
   });
 });

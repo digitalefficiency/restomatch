@@ -608,13 +608,13 @@ describe('the next gap', () => {
     const s = setup();
     s.page.free = false; // on the button just pressed: it goes on from there
     await s.flow.toGap(GAP);
-    expect(s.did).toEqual(['draw', 'focus card of the gap']);
+    expect(s.did).toEqual(['draw', 'focus top of the gap']);
     const missing = setup();
     missing.page.cards.clear();
     const going = missing.flow.toGap(GAP);
     await missing.land();
     await going;
-    expect(missing.did).toEqual(['read', 'draw', 'focus card of the gap']);
+    expect(missing.did).toEqual(['read', 'draw', 'focus top of the gap']);
   });
 
   it('it has to be read first, and the person went on meanwhile: it does not take them back', async () => {
@@ -628,7 +628,7 @@ describe('the next gap', () => {
       goOn(s);
       await s.land();
       await going;
-      expect(s.did).not.toContain('focus card of the gap');
+      expect(s.did).not.toContain('focus top of the gap');
     }
   });
 

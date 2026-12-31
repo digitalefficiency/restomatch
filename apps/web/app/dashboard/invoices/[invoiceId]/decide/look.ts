@@ -26,13 +26,13 @@ export const CARD_LEAVES_PAIR_TO_DOCK =
 export const CARD_TOUCH = 'max-lg:[&_[data-testid=decide-escalate]]:min-h-11 max-lg:[&_[role=alert]_button]:min-h-11';
 
 /** The dock: the two buttons side by side, so the dock and the message above it leave the page in sight; one under the
- *  other when the amount does not let them. */
+ *  other when the amount does not let them, and the label in two lines when large text does not. */
 export const DOCK =
-  '[&_[data-testid=decide-pair]]:flex-row [&_[data-testid=decide-pair]]:flex-wrap [&_[data-testid=decide-pair]>button]:min-h-12 [&_[data-testid=decide-pair]>button]:w-auto [&_[data-testid=decide-pair]>button]:flex-auto [&_[data-testid=decide-pair]>button]:whitespace-nowrap [&_[data-testid=decide-pair]>button]:px-2';
+  '[&_[data-testid=decide-pair]]:flex-row [&_[data-testid=decide-pair]]:flex-wrap [&_[data-testid=decide-pair]>button]:min-h-12 [&_[data-testid=decide-pair]>button]:w-auto [&_[data-testid=decide-pair]>button]:flex-auto [&_[data-testid=decide-pair]>button]:max-w-full [&_[data-testid=decide-pair]>button]:flex-wrap [&_[data-testid=decide-pair]>button]:px-2';
 
 /** The foot of the whole-screen dialog: a row at its end at a desk, the same two side by side on a phone. */
 export const DIALOG =
-  'max-sm:w-full max-sm:[&_[data-testid=decide-pair]]:flex-row max-sm:[&_[data-testid=decide-pair]>button]:w-auto max-sm:[&_[data-testid=decide-pair]>button]:flex-auto max-sm:[&_[data-testid=decide-pair]>button]:whitespace-nowrap max-sm:[&_[data-testid=decide-pair]>button]:px-2';
+  'max-sm:w-full max-sm:[&_[data-testid=decide-pair]]:flex-row max-sm:[&_[data-testid=decide-pair]>button]:w-auto max-sm:[&_[data-testid=decide-pair]>button]:flex-auto max-sm:[&_[data-testid=decide-pair]>button]:max-w-full max-sm:[&_[data-testid=decide-pair]>button]:flex-wrap max-sm:[&_[data-testid=decide-pair]>button]:px-2';
 
 /** The message's words are never cut: the amount carries its VAT basis at their end. */
 const MESSAGE = '[&_[data-testid=approvals-undo]]:shadow-e2 [&_[data-testid=approvals-undo]_p]:line-clamp-none';

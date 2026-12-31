@@ -9,13 +9,15 @@ import { presses } from './presses';
  * flow.ts, which a unit test runs with a stand-in for this one.
  */
 
-/** What a focus can go to: a gap's card, or one of its controls. */
-export type Spot = 'card' | 'question' | 'pay' | 'primary' | 'escalate' | 'next';
+/** What a focus can go to: the card of a gap, where a decision on it was just made (`card`) or for somebody who comes to
+ *  it (`top`), or one of its controls. */
+export type Spot = 'card' | 'top' | Control;
+type Control = 'question' | 'pay' | 'primary' | 'escalate' | 'next';
 
 const one = (selector: string, root: ParentNode = document) => root.querySelector<HTMLElement>(selector);
 const byId = (name: string, id: string) => `[${name}="${CSS.escape(id)}"]`;
 
-const CONTROL: Record<Exclude<Spot, 'card'>, (root: ParentNode) => HTMLElement | null> = {
+const CONTROL: Record<Control, (root: ParentNode) => HTMLElement | null> = {
   // The words already typed first: "שלמו כפי שחויב" pressed again goes back to them.
   question: (r) => focusTargetIn(r, 'otherField') ?? focusTargetIn(r, 'firstReason'),
   pay: (r) => focusTargetIn(r, 'pay'),
@@ -31,7 +33,7 @@ const cardOf = (id: string) => one(byId('data-gap-card', id));
 
 /** The gap's control that is drawn now. On a phone the pair is in the dock and hidden in the current card, or the other
  *  way round: the one with a box is meant. */
-function controlOf(spot: Exclude<Spot, 'card'>, id: string): HTMLElement | null {
+function controlOf(spot: Control, id: string): HTMLElement | null {
   const roots = (openDialog() ?? document).querySelectorAll(`[data-testid="gap-actions"]${byId('data-gap', id)}`);
   for (const root of roots) {
     const el = CONTROL[spot](root);
@@ -61,10 +63,22 @@ function seen(el: Element, y: number): boolean {
   return hit !== null && el.contains(hit);
 }
 
-/** Where an element must be seen to count as in sight: a card at its head, a control or the reasons whole. */
-type Part = 'head' | 'whole';
-const pointsOf = (el: Element, part: Part) => (part === 'head' ? [22] : [2, el.getBoundingClientRect().height - 2]);
-const partOf = (el: Element): Part => (el.matches('[data-gap-card]') ? 'head' : 'whole');
+/** What of an element must be seen for it to count as in sight: all of a control or of the reasons; of a card its core
+ *  (its buttons or its result, else its head), or its head and its core. */
+type Part = 'whole' | 'core' | 'card';
+const partOf = (el: Element): Part => (el.matches('[data-gap-card]') ? 'core' : 'whole');
+
+const CORE = ':is([data-testid="decide-pair"], [data-testid="gap-result"], [data-testid="gap-decided"])';
+
+/** The heights to look at, from the element's top: close enough for the message not to lie between two of them. */
+function pointsOf(el: Element, part: Part): number[] {
+  const { top, height } = el.getBoundingClientRect();
+  const along = (from: number, to: number) => [...Array.from({ length: Math.ceil((to - from) / 24) }, (_, i) => from + 2 + i * 24), to - 2].filter((y) => y < to);
+  if (part === 'whole') return along(0, height);
+  const core = [...el.querySelectorAll(CORE)].find((e) => e.getClientRects().length > 0)?.getBoundingClientRect();
+  const ofCore = core ? along(core.top - top, core.bottom - top) : [];
+  return part === 'card' || ofCore.length === 0 ? [22, ...ofCore] : ofCore;
+}
 const inSight = (el: Element, part: Part) => pointsOf(el, part).every((y) => seen(el, el.getBoundingClientRect().top + y));
 
 const paddingTop = (el: Element) => parseFloat(getComputedStyle(el).scrollPaddingTop) || 0;
@@ -85,12 +99,12 @@ function bring(el: HTMLElement, by: Part): void {
   // itself once the card is back under it.
   const pane = paneOf(el);
   if (pane) {
-    const room = by === 'head' ? paddingTop(pane) : Math.max(0, (pane.clientHeight - r.height) / 2);
+    const room = by === 'whole' ? Math.max(0, (pane.clientHeight - r.height) / 2) : paddingTop(pane);
     pane.scrollBy({ top: r.top - pane.getBoundingClientRect().top - room, behavior: 'instant' });
     const { top } = el.getBoundingClientRect();
     if (pointsOf(el, by).every((y) => top + y > paddingTop(document.documentElement) && top + y < window.innerHeight)) return;
   }
-  el.scrollIntoView({ block: by === 'head' ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+  el.scrollIntoView({ block: by === 'whole' ? 'center' : 'start', inline: 'nearest', behavior: 'instant' });
 }
 
 /** What the focus was put on last: while it is still there, it is nobody's to lose. */
@@ -126,7 +140,7 @@ export const place = {
 
   /** Puts the focus on a spot of the gap `id`, or where it rests when that is not drawn, and in sight. */
   land(spot: Spot, id: string | null, { scroll = true }: { scroll?: boolean } = {}): void {
-    const control = spot === 'card' || id === null ? null : controlOf(spot, id);
+    const control = spot === 'card' || spot === 'top' || id === null ? null : controlOf(spot, id);
     const el = control ?? homeOf(id);
     if (!el) return;
     put = el;
@@ -139,7 +153,21 @@ export const place = {
     if (!scroll) return;
     const question = control?.closest<HTMLElement>('[data-testid="waive-reasons"]');
     if (question) bring(question, 'whole');
-    bring(el, control ? 'whole' : 'head');
+    bring(el, control ? 'whole' : spot === 'top' ? 'card' : 'core');
+  },
+
+  /** "אחר" opened its field and made the question taller: it stays in sight, with the button that sends it. */
+  showQuestion(id: string): void {
+    const question = one(`${byId('data-gap-card', id)} [data-testid="waive-reasons"]`);
+    if (question && !openDialog()) bring(question, 'whole');
+  },
+
+  /** A new message stands at the foot of the data, which in a short window is below it: the window goes down to it. */
+  showMessage(el: HTMLElement): void {
+    const below = el.getBoundingClientRect().bottom + 8 - window.innerHeight;
+    if (below <= 0 || openDialog()) return;
+    presses.moved();
+    window.scrollBy({ top: below, behavior: 'instant' });
   },
 
   /** The gap became the screen's current one, and its pair moved from the card to the dock: a focus on one of the two

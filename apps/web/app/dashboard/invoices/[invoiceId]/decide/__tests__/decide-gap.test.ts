@@ -68,9 +68,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(h.search),
 }));
 vi.mock('@/lib/nav/NavProvider', () => ({ useNavViewer: () => (h.role === null ? null : { role: h.role }) }));
-// The chunk of index.ts, already here.
-vi.mock('next/dynamic', () => ({
-  default: () => (props: Record<string, unknown>) => (createElement as (t: unknown, p: unknown) => unknown)(h.Decide, props),
+// index.ts takes the decision with a `require`, which the bundler answers and node cannot: here it is handed over.
+vi.mock('../index', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../index')>()),
+  DecideGap: (props: Record<string, unknown>) => (createElement as (t: unknown, p: unknown) => unknown)(h.Decide, props),
 }));
 
 // Every <button> a component draws, with its handler: JSX compiles to the global React.createElement here.

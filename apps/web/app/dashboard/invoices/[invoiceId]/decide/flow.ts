@@ -119,7 +119,7 @@ export class Flow {
     const turn = this.happened();
     place.freeFocus();
     if (!place.hasCard(id)) await screen.refresh();
-    this.arrive(turn, 'card', id);
+    this.arrive(turn, 'top', id);
   }
 
   private say(text: string): void {
