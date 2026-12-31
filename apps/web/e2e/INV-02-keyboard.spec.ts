@@ -1122,9 +1122,11 @@ test('from row to row through their invoices and Back, faster than the list is r
   // The first of its own reads is answered last, with ten invoices in the month: by then it no longer counts.
   const asked = unanswered(page);
   const rereads = () => [...asked].filter((request) => REREAD.test(request.url())).length;
+  let reads = 0;
   let late: (() => Promise<void>) | null = null;
   await onReread(page, async (route) => {
-    if (late) return slowly(route);
+    reads += 1; // counted at once: on a slow server the second read comes before the first one's answer is here
+    if (reads > 1) return slowly(route);
     const answer = await route.fetch();
     const parts = (await answer.json()) as { result: { data: { json: { rows: object[] } } } }[];
     parts[proceduresOf(route).indexOf('invoices.list')]!.result.data.json.rows.splice(10);
