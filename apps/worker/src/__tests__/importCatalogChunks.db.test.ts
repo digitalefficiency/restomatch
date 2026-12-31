@@ -108,6 +108,14 @@ describe('background import · chunks', () => {
     expect((await items()).every((i) => !i.active)).toBe(true);
   });
 
+  it('a line that a comma without quotes cut in the wrong place is held here as in the check step', async () => {
+    // "3,261.50" without quotes: the line has a cell too many and its price reads ₪3.
+    const job = await newImport([five[0]!, ['A9', 'אנטריקוט', '3,261.50'], five[1]!, five[2]!]);
+    const out = await commitImportInChunks(asDb, job, { chunkRows: 2 });
+    expect(out).toMatchObject({ status: 'committed', chunks: 2, created: 3 });
+    expect((await items()).map((i) => i.sku).sort()).toEqual(['A1', 'A2', 'A3']);
+  });
+
   it('a row two chunks wrote goes back to its pre-import price (chunks undone last first)', async () => {
     const first = await newImport([['M', 'חלב', '5']]);
     await commitImportInChunks(asDb, first);

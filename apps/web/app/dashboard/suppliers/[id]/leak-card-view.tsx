@@ -17,10 +17,11 @@ import type { SupplierLeakCard } from './leak-card-data';
 const ils = (agorot: number, locale: Locale) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
 
 /**
- * The supplier leak card body — shared by the "Leak" tab and the A4 print
- * card. Emphasis tiers (AGENTS.md): T1 the 90-day ₪ leak is the hero; T2 the
- * still-open ₪ gets a solid badge + one CTA; T3 a clean supplier is calm good
- * news, never an empty error.
+ * The supplier leak card body — shared by the overview tab and the A4 print
+ * card. On screen the 90-day ₪ is written once, in the page header, and this
+ * card is its detail (UNSLOP-06, item 14); the printed card has no header, so
+ * it opens with the ₪. T2 the still-open ₪ with its CTA; T3 a clean supplier
+ * is calm good news, never an empty error.
  */
 export function LeakCardBody({
   card,
@@ -70,23 +71,27 @@ export function LeakCardBody({
 
   return (
     <div className="space-y-5">
-      {/* T1 — the hero ₪ */}
+      {/* The period and the line count behind the header's ₪; on paper, the ₪ itself too (T1). */}
       <section
         data-testid="supplier-leak-total"
         data-agorot={card.leakAgorot}
         data-from={card.window.from}
         data-to={card.window.to}
-        className="flex flex-wrap items-end justify-between gap-4"
+        className={cn('flex flex-wrap justify-between gap-x-4 gap-y-2', print ? 'items-end' : 'items-center')}
       >
-        <div>
-          <p className="text-sm font-semibold text-muted">{t('leakCard.total')}</p>
-          <p className="rm-print-accent text-5xl font-semibold tabular-nums text-ink">
-            {ils(card.leakAgorot, locale)}
+        {print ? (
+          <div>
+            <p className="text-sm font-semibold text-muted">{t('leakCard.total')}</p>
+            <p className="rm-print-accent text-5xl font-semibold tabular-nums text-ink">{ils(card.leakAgorot, locale)}</p>
+            <p className="mt-1 text-xs tabular-nums text-subtle">
+              {windowText} · {t('leakCard.lines', { count: card.leakCount })}
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm tabular-nums text-muted">
+            {windowText} · {t('leakCard.lines', { count: card.leakCount })}
           </p>
-          <p className="mt-1 text-xs tabular-nums text-subtle">
-            {windowText} · {t('leakCard.lines', { count: formatNumber(card.leakCount, locale) })}
-          </p>
-        </div>
+        )}
         {!print && (
           <Link href={explorerHref} className="inline-flex min-h-11 items-center rounded text-sm font-semibold text-primary underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [@media(pointer:fine)]:min-h-6">
             {t('leakCard.explorer')}
@@ -110,7 +115,7 @@ export function LeakCardBody({
               {ils(card.openAgorot, locale)}
             </span>
             <span className="text-xs text-muted">
-              {t('leakCard.openLines', { count: formatNumber(card.openCount, locale) })}
+              {t('leakCard.openLines', { count: card.openCount })}
             </span>
           </div>
           {!print && card.letterAgorot === null ? (
@@ -119,7 +124,7 @@ export function LeakCardBody({
             </span>
           ) : null}
           {!print && (
-            <LinkButton href={`/dashboard/leaks/claims?sup=${supplierId}`} size="sm" data-testid="supplier-claims-cta">
+            <LinkButton href={`/dashboard/leaks/claims?sup=${supplierId}`} variant="secondary" size="sm" data-testid="supplier-claims-cta">
               {/* The ₪ the letter it opens prints — never the 90-day open total. */}
               {card.letterAgorot != null && card.letterAgorot > 0
                 ? tl('claims.openSupplierLetter', { amount: ils(card.letterAgorot, locale) })

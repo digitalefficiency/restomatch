@@ -330,8 +330,8 @@ export const contractsRouter = router({
           mapping: MappingSchema,
           defaultValidFrom: DAY,
           defaultValidTo: DAY.nullable().optional(),
-          /** Spreadsheet row numbers the person excluded in the diff step (W2-12). */
-          excludeRowIds: z.array(z.number().int().min(2).max(MAX_ROWS + 1)).max(MAX_ROWS).optional(),
+          /** The file's line numbers the person excluded in the diff step (W2-12). Blank lines count, so no upper bound. */
+          excludeRowIds: z.array(z.number().int().min(2)).max(MAX_ROWS).optional(),
         })
         .strict(),
     )

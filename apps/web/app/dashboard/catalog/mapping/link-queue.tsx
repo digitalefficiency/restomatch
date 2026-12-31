@@ -160,7 +160,7 @@ export function LinkQueue({ initial }: { initial: Queue }) {
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
                     <span>{row.supplierName}</span>
                     {row.supplierSku && <span>{t('linkQueue.sku', { sku: row.supplierSku })}</span>}
-                    <span>{t('linkQueue.lines', { count: formatNumber(row.lineCount, locale) })}</span>
+                    <span>{t('linkQueue.lines', { count: row.lineCount })}</span>
                   </div>
                 </div>
                 <div className="shrink-0 text-end">
@@ -249,7 +249,7 @@ function Detail({
           {row.unmappedAgorot > 0 && (
             <p className="mt-2 text-sm text-muted">
               <Money agorot={row.unmappedAgorot} className="font-semibold text-ink" /> {t('linkQueue.unmapped')} ·{' '}
-              {t('linkQueue.lines', { count: formatNumber(row.lineCount, locale) })}
+              {t('linkQueue.lines', { count: row.lineCount })}
             </p>
           )}
         </div>

@@ -5,8 +5,7 @@ import type { AppRouter } from '@restomatch/api';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Badge, Card } from '@/lib/components';
 import { Money } from '@/lib/components/money';
-import { useLocale, useT } from '@/lib/i18n/client';
-import { formatNumber } from '@/lib/i18n/format';
+import { useT } from '@/lib/i18n/client';
 import { catalog as catalogNs } from '@/lib/i18n/messages/catalog';
 
 type Diff = inferRouterOutputs<AppRouter>['catalog']['parsePreview']['diff'];
@@ -23,8 +22,6 @@ const unitsToAgorot = (u: number) => Math.sign(u) * Math.round(Math.abs(u) / 100
  */
 export function WhatChanges({ diff, stale }: { diff: Diff; stale: boolean }) {
   const t = useT(catalogNs);
-  const locale = useLocale();
-  const n = (v: number) => formatNumber(v, locale);
   const { counts } = diff;
   const moved = counts.up + counts.down > 0;
 
@@ -37,7 +34,7 @@ export function WhatChanges({ diff, stale }: { diff: Diff; stale: boolean }) {
         <div className="flex flex-wrap items-center gap-2">
           {counts.up > 0 && (
             <Badge tone={diff.upAgorot > 0 ? 'warning-solid' : 'neutral'} icon={<ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />}>
-              {t('import.diff.up', { count: n(counts.up) })}
+              {t('import.diff.up', { count: counts.up })}
               {diff.upAgorot > 0 && (
                 <>
                   {' · +'}
@@ -48,7 +45,7 @@ export function WhatChanges({ diff, stale }: { diff: Diff; stale: boolean }) {
           )}
           {counts.down > 0 && (
             <Badge tone="neutral" icon={<ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />}>
-              {t('import.diff.down', { count: n(counts.down) })}
+              {t('import.diff.down', { count: counts.down })}
               {diff.downAgorot > 0 && (
                 <>
                   {' · −'}
@@ -63,14 +60,14 @@ export function WhatChanges({ diff, stale }: { diff: Diff; stale: boolean }) {
         </div>
       )}
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-        {counts.new > 0 && <li>{t('import.diff.newRows', { count: n(counts.new) })}</li>}
+        {counts.new > 0 && <li>{t('import.diff.newRows', { count: counts.new })}</li>}
         {counts.missing > 0 && (
           <li>
-            {t('import.diff.missing', { count: n(counts.missing) })}{' '}
-            <span className="text-xs text-subtle">{t('import.diff.missingHint')}</span>
+            {t('import.diff.missing', { count: counts.missing })}{' '}
+            <span className="text-xs text-subtle">{t('import.diff.missingHint', { count: counts.missing })}</span>
           </li>
         )}
-        {counts.unclear > 0 && <li>{t('import.diff.unclear', { count: n(counts.unclear) })}</li>}
+        {counts.unclear > 0 && <li>{t('import.diff.unclear', { count: counts.unclear })}</li>}
       </ul>
       {moved && (
         <ul className="divide-y divide-line rounded-lg border border-line text-sm">

@@ -57,6 +57,7 @@ import { buildRules, resolveApprovalThresholds } from '../approvals/engine';
 import { runMatch } from '@restomatch/matching';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
 import { jpegBytes, pngBytes } from './documentTestKit';
+import { restaurantMonthKey } from './helpers/il-day';
 
 const TEST_DB_URL = testDbUrl();
 const ownerDb = createDb(TEST_DB_URL);
@@ -3040,8 +3041,10 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
     await answer(p2, p2);
     // both undated, created now (in the current month): only the carrier is "undated"
     await ownerDb.update(invoices).set({ invoiceDate: null }).where(inArray(invoices.id, [p1, p2]));
-    const now = new Date();
-    const month = [`${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`, `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-28`] as const;
+    // The whole month, to its real last day, in the restaurant's zone: the export counts its days there.
+    const ym = restaurantMonthKey();
+    const lastDay = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0)).getUTCDate();
+    const month = [`${ym}-01`, `${ym}-${lastDay}`] as const;
     const before = await computeExportPreview(ownerDb, A.restaurantId, ...month);
     const ids = (r: string) => before.excluded.find((g) => g.reason === r)?.invoiceIds ?? [];
     expect(ids('undated')).toContain(p2);

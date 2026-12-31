@@ -405,7 +405,7 @@ export function SupplierForm({
         if (!blocked) onSubmit(form);
       }}
     >
-    <Card elevated flow>
+    <Card elevated>
       <h3 className="mb-4 text-base font-semibold text-ink">{title}</h3>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t('form.name')} htmlFor="sup-name">

@@ -63,3 +63,32 @@ for (const width of [1366, 1440]) {
     });
   }
 }
+
+for (const locale of ['he', 'en'] as const) {
+  test(`foot: no word is cut, and the five links are seen in the order they are read (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.context().addCookies([
+      { name: 'rm_locale', value: locale, url: test.info().project.use.baseURL! },
+      { name: 'rm_cookie_consent', value: 'necessary', url: test.info().project.use.baseURL! },
+    ]);
+    await page.goto('/dashboard');
+    const links = page.getByTestId('support-links-sidebar').getByRole('link');
+    await expect(links).toHaveCount(5);
+    const seen = await links.evaluateAll((els) =>
+      els.map((el) => {
+        const link = el.getBoundingClientRect();
+        const menu = el.closest('[data-testid="sidebar"]')!.getBoundingClientRect();
+        const word = el.querySelector('span')!;
+        return {
+          word: word.textContent,
+          whole: word.scrollWidth <= word.clientWidth && link.left >= menu.left && link.right <= menu.right,
+          target: link.width >= 24 && link.height >= 24,
+          line: Math.round(link.top),
+          start: Math.round(getComputedStyle(el).direction === 'rtl' ? menu.right - link.right : link.left - menu.left),
+        };
+      }),
+    );
+    expect(seen.filter((l) => !l.whole || !l.target)).toEqual([]);
+    expect([...seen].sort((a, b) => a.line - b.line || a.start - b.start)).toEqual(seen);
+  });
+}

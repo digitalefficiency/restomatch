@@ -4,8 +4,7 @@ import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button, Card, Input } from '@/lib/components';
-import { useLocale, useT } from '@/lib/i18n/client';
-import { formatNumber } from '@/lib/i18n/format';
+import { useT } from '@/lib/i18n/client';
 import { products as productsNs } from '@/lib/i18n/messages/products';
 
 /**
@@ -16,8 +15,6 @@ import { products as productsNs } from '@/lib/i18n/messages/products';
  */
 export function MergePanel({ productId }: { productId: string }) {
   const t = useT(productsNs);
-  const locale = useLocale();
-  const n = (v: number) => formatNumber(v, locale);
   const [raw, setRaw] = useState('');
   const [search, setSearch] = useState('');
   const [intoId, setIntoId] = useState<string | null>(null);
@@ -65,16 +62,16 @@ export function MergePanel({ productId }: { productId: string }) {
             {t('merge.previewTitle', { from: p.from.name, into: p.into.name })}
           </p>
           <ul className="list-disc space-y-1 ps-5 text-ink">
-            <li>{t('merge.aliases', { count: n(p.preview.aliasesAdded.length) })}</li>
-            <li>{t('merge.catalogItems', { count: n(p.preview.catalogItemsMoved) })}</li>
-            <li>{t('merge.recipes', { count: n(p.preview.recipesRepointed) })}</li>
-            <li>{t('merge.openOrders', { count: n(p.preview.openOrderLinesRepointed) })}</li>
-            <li>{t('merge.contracts', { count: n(p.preview.contractsMoved) })}</li>
+            <li>{t('merge.aliases', { count: p.preview.aliasesAdded.length })}</li>
+            <li>{t('merge.catalogItems', { count: p.preview.catalogItemsMoved })}</li>
+            <li>{t('merge.recipes', { count: p.preview.recipesRepointed })}</li>
+            <li>{t('merge.openOrders', { count: p.preview.openOrderLinesRepointed })}</li>
+            <li>{t('merge.contracts', { count: p.preview.contractsMoved })}</li>
             <li>
               {t('merge.evidence', {
-                lines: n(p.evidence.invoiceLines),
-                findings: n(p.evidence.findings),
-                history: n(p.evidence.priceHistory),
+                lines: p.evidence.invoiceLines,
+                findings: p.evidence.findings,
+                history: p.evidence.priceHistory,
               })}
             </li>
           </ul>
