@@ -557,6 +557,12 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   above the page of one supplier; without it none of 60 was lost. The repair is to move that file and the list's page
   into a folder of their own, so that the list keeps its loading picture. The same fault hung the taps on the receiving
   page, and `UNSLOP-08` removed it there.
+  `UNSLOP-08` counted the same fault on two more pages that have a `loading.tsx` of their own, `/dashboard/recovery` and
+  `/dashboard/leaks/proof`: 6 of 16 taps each, on `main`. One yes of the owner can cover the three.
+- A receiver who works on a computer reads "קבלת סחורה" in the side menu, the browser tab and the breadcrumb, and "קבלות"
+  as the title of that page. On the phone the bar and the title agree. The name in the menu would have to follow the role.
+- Item 20 needs people: a real iPhone (the question field with the keyboard open, and "היום" in airplane mode), and native
+  readers of Arabic, Russian, Thai and Tigrinya for the new sentences of the receiver (#418).
 - In a dev server React sometimes warns that the closed sheets of the shell ("install the app", the outbox) got another
   generated id on the server. #398 gives them fixed ids (`ccbdee7e`). The tests of 06, 07 and 09 let only that one through.
 - `packages/api/src/__tests__/close.test.ts:155` takes the month from UTC and the product takes it from Israel, so the test
