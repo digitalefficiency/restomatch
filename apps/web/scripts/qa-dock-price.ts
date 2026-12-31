@@ -121,7 +121,7 @@ async function dock(locale: 'he' | 'en', width: number, flagOn: boolean, png: Bu
     await s.page.locator('input[type="file"]').setInputFiles({ name: 'invoice.png', mimeType: 'image/png', buffer: png });
     await s.page.getByText(/^(Saved|נשמר) · scan-/).waitFor({ timeout: 120_000 });
     await s.page.getByRole('button', { name: /^(Process invoice|עבד את החשבונית)/ }).click();
-    await s.page.getByRole('heading', { name: /^(Check result|תוצאת ההצלבה)$/ }).waitFor({ timeout: 180_000 });
+    await s.page.getByRole('heading', { name: /^(Check result|תוצאת ההתאמה)$/ }).waitFor({ timeout: 180_000 });
     await s.page.waitForTimeout(1500); // the price-context query lands after the review renders
     const hints = s.page.locator('[data-testid=dock-price-hint]:visible');
     const texts = await hints.allInnerTexts();

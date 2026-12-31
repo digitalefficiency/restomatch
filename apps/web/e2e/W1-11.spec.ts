@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { en as ordersEn } from '../lib/i18n/messages/orders/en';
 import { he as ordersHe } from '../lib/i18n/messages/orders/he';
+import { interpolate } from '../lib/i18n/translate';
 import { DEMO_RESTAURANT_NAME } from './env';
 import { collectPageErrors, e2eSql, loginViaMagicLink } from './helpers';
 
@@ -331,9 +332,9 @@ test.describe('phone 390 · manager · he', () => {
     await page.goto('/dashboard/orders/new');
     const offer = page.getByTestId('resume-offer');
     await expect(offer).toBeVisible({ timeout: 30_000 });
-    await expect(offer.getByRole('button', { name: m.draft.resume.replace('{count}', '1') })).toBeVisible();
+    await expect(offer.getByRole('button', { name: interpolate(m.draft.resume, { count: 1 }) })).toBeVisible();
     await expect(page.getByTestId('supplier-row').filter({ hasText: supplierA.name })).toContainText(
-      m.draft.hasDraft.replace('{count}', '2'),
+      interpolate(m.draft.hasDraft, { count: 2 }),
     );
     await page.getByTestId('supplier-row').filter({ hasText: supplierA.name }).tap();
     await expect(page.getByTestId('order-line')).toHaveCount(2);

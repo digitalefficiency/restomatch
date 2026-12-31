@@ -198,7 +198,7 @@ async function waitUploaded(page: Page) {
   await page.getByText(/^(Saved|נשמר) · scan-/).waitFor({ timeout: 120_000 });
 }
 async function waitReview(page: Page) {
-  await page.getByRole('heading', { name: /^(Check result|תוצאת ההצלבה)$/ }).waitFor({ timeout: 180_000 });
+  await page.getByRole('heading', { name: /^(Check result|תוצאת ההתאמה)$/ }).waitFor({ timeout: 180_000 });
 }
 
 async function scenario(id: string, title: string, fn: (check: (c: unknown, msg: string) => void) => Promise<void>) {
