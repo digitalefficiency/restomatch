@@ -21,11 +21,12 @@
  * Design notes:
  *   - Inline styles + table layout: Gmail/Outlook strip <style> and flexbox.
  *   - dir="rtl" + text-align:right throughout (Hebrew-first product).
- *   - ₪ figures arrive pre-formatted and render with tabular figures; gold = caught,
- *     red = at-risk (mirrors the in-app "command center" semantics).
+ *   - Colours are ui-tokens roles (DS3 SPEC §2): one green action, every ₪ figure in ink.
+ *     Green is only for money that came back (`ilsSpan(…, 'returned')`).
  *   - No external assets — everything self-contained for deliverability.
  */
 
+import { status, surfaces, text as ink } from '@restomatch/ui-tokens';
 import { EMAIL_COPY, escapeHtml, fill, type CopyVars, type EmailCopy } from './copy';
 
 /** Email language. Hebrew (RTL) is the default; English renders LTR. */
@@ -37,18 +38,18 @@ export interface RenderedEmail {
   text: string;
 }
 
-const COLORS = {
-  bg: '#f1f5f9', // outer canvas — light (owner decision 2026-10-24: the whole product is light)
-  card: '#ffffff',
-  ink: '#0f172a', // near-black slate
-  muted: '#64748b',
-  line: '#e2e8f0',
-  primary: '#4f46e5', // indigo CTA
-  gold: '#b45309', // savings / positive (readable amber on white)
-  danger: '#dc2626', // leak / delay / at-risk
-  warnBg: '#fef2f2',
-  goldBg: '#fffbeb',
+/** ui-tokens roles only (AA by construction; ui-tokens contrast tests). */
+export const EMAIL_COLORS = {
+  bg: surfaces.canvas,
+  card: surfaces.surface,
+  line: surfaces.line,
+  ink: ink.ink,
+  muted: ink.muted,
+  action: status.primary.bgBold, // the one button, and links
+  onAction: status.primary.onBold,
+  returned: status.gold.text, // T3: money that came back
 } as const;
+const COLORS = EMAIL_COLORS;
 
 const FONT =
   "-apple-system,BlinkMacSystemFont,'Segoe UI',Rubik,Arial,sans-serif";
@@ -64,8 +65,6 @@ export interface EmailLayout {
   bodyHtml: string;
   /** Optional call-to-action button. */
   cta?: { label: string; url: string };
-  /** Optional accent color for the heading rule (defaults to primary). */
-  accent?: string;
   /**
    * Marketing-only one-click opt-out (E.7 — Communications Law §30A). When set,
    * the footer renders an unsubscribe line. TRANSACTIONAL emails (magic-link,
@@ -75,27 +74,30 @@ export interface EmailLayout {
   unsubscribeUrl?: string;
   /** Language/direction of the frame (default Hebrew RTL). */
   locale?: EmailLocale;
+  /** The sign-in code mail also goes out in the receiver languages: its own lang and direction. */
+  lang?: { code: string; dir: 'rtl' | 'ltr' };
+  /** The mail's own footer line instead of the shared one; false = the body already says it. */
+  footer?: string | false;
 }
 
 /** Brand frame shared by every email. Builders supply only the inner body. */
 export function renderEmail(layout: EmailLayout): string {
-  const accent = layout.accent ?? COLORS.primary;
   const en = layout.locale === 'en';
-  const dir = en ? 'ltr' : 'rtl';
-  const align = en ? 'left' : 'right';
+  const dir = layout.lang?.dir ?? (en ? 'ltr' : 'rtl');
+  const align = dir === 'ltr' ? 'left' : 'right';
   const copy = EMAIL_COPY[en ? 'en' : 'he'];
   const cta = layout.cta
     ? `<tr><td style="padding:8px 0 4px">
          <a href="${escapeHtml(layout.cta.url)}"
-            style="display:inline-block;background:${COLORS.primary};color:#fff;
-                   text-decoration:none;font-weight:700;font-size:16px;
-                   padding:13px 28px;border-radius:10px;font-family:${FONT}">
+            style="display:inline-block;background:${COLORS.action};color:${COLORS.onAction};
+                   text-decoration:none;font-weight:600;font-size:16px;line-height:20px;
+                   padding:12px 20px;border-radius:8px;font-family:${FONT}">
            ${escapeHtml(layout.cta.label)}
          </a></td></tr>`
     : '';
 
   return `<!doctype html>
-<html dir="${dir}" lang="${en ? 'en' : 'he'}">
+<html lang="${escapeHtml(layout.lang?.code ?? (en ? 'en' : 'he'))}" dir="${dir}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only"></head>
 <body style="margin:0;padding:0;background:${COLORS.bg};font-family:${FONT}">
@@ -103,26 +105,27 @@ export function renderEmail(layout: EmailLayout): string {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLORS.bg};padding:28px 12px">
     <tr><td align="center">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${dir}"
-             style="max-width:560px;background:${COLORS.card};border-radius:16px;overflow:hidden;
-                    border:1px solid ${COLORS.line};box-shadow:0 4px 16px rgba(15,23,42,.06)">
+             style="max-width:560px;background:${COLORS.card};border-radius:12px;overflow:hidden;
+                    border:1px solid ${COLORS.line}">
         <tr><td style="padding:22px 28px 0">
-          <span style="font-size:18px;font-weight:800;color:${COLORS.ink}">RestoMatch</span>
-          <span style="font-size:13px;color:${COLORS.muted}">· ${escapeHtml(copy.frame.tagline)}</span>
+          <span style="font-size:18px;font-weight:600;color:${COLORS.ink}">RestoMatch</span>
         </td></tr>
-        <tr><td style="padding:14px 28px 0">
-          <div style="height:3px;width:44px;background:${accent};border-radius:2px"></div>
-          <h1 style="margin:14px 0 4px;font-size:21px;line-height:1.35;color:${COLORS.ink};text-align:${align}">
+        <tr><td style="padding:20px 28px 0">
+          <h1 style="margin:0 0 4px;font-size:21px;font-weight:600;line-height:1.35;color:${COLORS.ink};text-align:${align}">
             ${escapeHtml(layout.heading)}
           </h1>
         </td></tr>
-        <tr><td style="padding:6px 28px 4px;color:${COLORS.ink};font-size:15px;line-height:1.7;text-align:${align}">
+        <tr><td style="padding:14px 28px 4px;color:${COLORS.ink};font-size:15px;line-height:1.7;text-align:${align}">
           ${layout.bodyHtml}
         </td></tr>
         ${cta ? `<tr><td style="padding:8px 28px 4px" align="${align}"><table role="presentation"><tr><td>${cta}</td></tr></table></td></tr>` : ''}
-        <tr><td style="padding:22px 28px 24px">
+        ${
+          layout.footer === false
+            ? '<tr><td style="height:24px;line-height:24px;font-size:0">&nbsp;</td></tr>'
+            : `<tr><td style="padding:22px 28px 24px">
           <div style="border-top:1px solid ${COLORS.line};margin-top:8px;padding-top:14px;
                       color:${COLORS.muted};font-size:12px;line-height:1.6;text-align:${align}">
-            ${escapeHtml(copy.frame.footer)}
+            ${escapeHtml(layout.footer ?? copy.frame.footer)}
             ${
               layout.unsubscribeUrl
                 ? `<br><a href="${escapeHtml(layout.unsubscribeUrl)}"
@@ -132,26 +135,33 @@ export function renderEmail(layout: EmailLayout): string {
                 : ''
             }
           </div>
-        </td></tr>
+        </td></tr>`
+        }
       </table>
     </td></tr>
   </table>
 </body></html>`;
 }
 
-/** Render a ₪ figure as a colored, mono, aligned span. */
-export function ilsSpan(text: string, tone: 'gold' | 'danger' | 'ink' = 'ink'): string {
-  const color = tone === 'gold' ? COLORS.gold : tone === 'danger' ? COLORS.danger : COLORS.ink;
-  return `<span style="${NUMS};font-weight:800;color:${color}"><bdi>${escapeHtml(text)}</bdi></span>`;
+/** A ₪ figure: aligned, in ink. `returned` (green) is only for money that came back. */
+export function ilsSpan(text: string, tone: 'ink' | 'returned' = 'ink'): string {
+  const color = tone === 'returned' ? COLORS.returned : COLORS.ink;
+  return `<span style="${NUMS};font-weight:700;color:${color}"><bdi>${escapeHtml(text)}</bdi></span>`;
 }
 
-/** A subtle callout box (amber for positive, red for at-risk). */
-function callout(html: string, tone: 'gold' | 'danger', locale: EmailLocale = 'he'): string {
-  const bg = tone === 'gold' ? COLORS.goldBg : COLORS.warnBg;
-  const border = tone === 'gold' ? COLORS.gold : COLORS.danger;
-  const side = locale === 'en' ? 'left' : 'right';
-  return `<div style="background:${bg};border-${side}:4px solid ${border};border-radius:8px;
-              padding:12px 14px;margin:12px 0;text-align:${side}">${html}</div>`;
+/** A text link inside a mail body, in the product's action colour. */
+export function emailLink(url: string, label: string): string {
+  return `<a href="${escapeHtml(url)}" style="color:${COLORS.action};font-weight:600">${escapeHtml(label)}</a>`;
+}
+
+/** A sign-in or join code, large, always left to right. */
+export function emailCodeHtml(code: string): string {
+  return `<p dir="ltr" style="margin:8px 0 12px;font-size:28px;line-height:1.35;font-weight:600;letter-spacing:6px">${escapeHtml(code)}</p>`;
+}
+
+/** The quiet note under the body text. */
+export function emailNoteHtml(text: string): string {
+  return `${NOTE}${escapeHtml(text)}</p>`;
 }
 
 /* ─────────────────────────── copy helpers ───────────────────────── */
@@ -275,7 +285,7 @@ export function supplierDelayEmail(args: {
     ? ''
     : chaseLinks.length > 0
       ? `<p style="margin:10px 0 0">${htm(l, c.sendToSupplier)} ${chaseLinks
-          .map((k) => `<a href="${escapeHtml(k.url)}" style="color:${COLORS.primary};font-weight:700">[${escapeHtml(k.label)}]</a>`)
+          .map((k) => emailLink(k.url, `[${k.label}]`))
           .join(' ')}</p>`
       : `<p style="margin:10px 0 0">${htm(l, c.noContact)}</p>`;
   const chaseText = !chase
@@ -285,17 +295,12 @@ export function supplierDelayEmail(args: {
       : c.noContact;
   const html = renderEmail({
     locale: l,
-    accent: COLORS.danger,
     preview: txt(l, c.preview, vars),
     heading: txt(l, c.heading, vars),
     bodyHtml: `
-      ${callout(
-        `<strong style="color:${COLORS.danger}">${htm(l, c.callout, vars)}</strong><br>
-         ${htm(l, c.expected, vars, ['date'])}`,
-        'danger',
-        l,
-      )}
-      <p style="margin:10px 0 0">${htm(l, args.forReceiver ? c.receiverBody : c.body, vars)}</p>${chaseHtml}`,
+      ${P}<strong>${htm(l, c.callout, vars)}</strong><br>
+         ${htm(l, c.expected, vars, ['date'])}</p>
+      <p style="margin:0">${htm(l, args.forReceiver ? c.receiverBody : c.body, vars)}</p>${chaseHtml}`,
     cta: args.poUrl ? { label: c.cta, url: args.poUrl } : undefined,
   });
   const text = lines(
@@ -333,16 +338,11 @@ export function orderNotPlacedEmail(args: {
   const url = draft ? args.draftUrl : args.ordersUrl;
   const html = renderEmail({
     locale: l,
-    accent: COLORS.gold,
     preview: txt(l, k.preview, vars),
     heading: txt(l, k.heading, vars),
     bodyHtml: `
-      ${callout(
-        `${htm(l, k.callout, vars, ['day', 'supplier'])}${args.cutoffLabel ? `<br>${htm(l, c.cutoff, vars, ['cutoff'])}` : ''}`,
-        'gold',
-        l,
-      )}
-      <p style="margin:10px 0 0">${htm(l, k.body)}</p>`,
+      ${P}${htm(l, k.callout, vars, ['day', 'supplier'])}${args.cutoffLabel ? `<br>${htm(l, c.cutoff, vars, ['cutoff'])}` : ''}</p>
+      <p style="margin:0">${htm(l, k.body)}</p>`,
     cta: url ? { label: k.cta, url } : undefined,
   });
   const text = lines(
@@ -408,18 +408,13 @@ export function approvalNeededEmail(args: {
   const amountLine = amount ? (args.claimableIls ? c.claimable : c.atRisk) : null;
   const html = renderEmail({
     locale: l,
-    accent: COLORS.danger,
     preview: txt(l, amount ? c.preview : pending ? c.pendingPreview : c.reviewPreview, vars),
     heading: c.heading,
     bodyHtml: `
-      ${callout(
-        `${htm(l, found, vars, ['supplier'])}${
-          amountLine ? `<br>\n         ${htm(l, amountLine, { amount: ilsSpan(amount!, 'danger') }, [], ['amount'])}` : ''
-        }`,
-        'danger',
-        l,
-      )}
-      <p style="margin:10px 0 0">${htm(l, c.choices, vars, ['approve', 'reject'])}</p>`,
+      ${P}${htm(l, found, vars, ['supplier'])}${
+        amountLine ? `<br>\n         ${htm(l, amountLine, { amount: ilsSpan(amount!) }, [], ['amount'])}` : ''
+      }</p>
+      <p style="margin:0">${htm(l, c.choices, vars, ['approve', 'reject'])}</p>`,
     cta: args.invoiceUrl
       ? { label: c.ctaInvoice, url: args.invoiceUrl }
       : args.approvalsUrl
@@ -453,13 +448,12 @@ export function weeklyLeakReportEmail(args: {
   const vars = { week: args.weekLabel, found: args.savedIls, open: args.leakedIls, supplier: args.topSupplier ?? '' };
   const html = renderEmail({
     locale: l,
-    accent: COLORS.gold,
     preview: txt(l, c.preview, vars),
     heading: txt(l, c.heading, vars),
     bodyHtml: `
-      ${callout(htm(l, c.found, { amount: ilsSpan(args.savedIls, 'gold') }, [], ['amount']), 'gold', l)}
-      ${callout(htm(l, c.open, { amount: ilsSpan(args.leakedIls, 'danger') }, [], ['amount']), 'danger', l)}
-      ${args.topSupplier ? `<p style="margin:10px 0 0">${htm(l, c.topSupplier, vars, ['supplier'])}</p>` : ''}`,
+      ${P}${htm(l, c.found, { amount: ilsSpan(args.savedIls) }, [], ['amount'])}<br>
+         ${htm(l, c.open, { amount: ilsSpan(args.leakedIls) }, [], ['amount'])}</p>
+      ${args.topSupplier ? `<p style="margin:0">${htm(l, c.topSupplier, vars, ['supplier'])}</p>` : ''}`,
     cta: args.dashboardUrl ? { label: c.cta, url: args.dashboardUrl } : undefined,
   });
   const text = lines(
@@ -511,7 +505,7 @@ export function endOfDayReportEmail(args: {
   const pendingLink = args.pendingLinkCount ?? 0;
   const caught = args.todayCaughtCount > 0;
   // No ₪ open but rows still waiting for an order link: not a clean day (T4 neutral) —
-  // no gold, no "nothing open" subject or line; the pending-link row says what waits.
+  // no "nothing open" subject or line; the pending-link row says what waits.
   const waitingSubject = `${txt(l, c.heading, vars)} · ${c.pendingLinkLabel}: ${nf.format(pendingLink)}`;
   const subject =
     args.openCreditsIls != null
@@ -521,10 +515,10 @@ export function endOfDayReportEmail(args: {
         : txt(l, c.subjectNoAmount, vars);
   const rows = [
     args.openCreditsIls != null
-      ? statRow(c.openLabel, `${ilsSpan(args.openCreditsIls, 'danger')} · ${nf.format(args.openCreditsCount)}`, l)
+      ? statRow(c.openLabel, `${ilsSpan(args.openCreditsIls)} · ${nf.format(args.openCreditsCount)}`, l)
       : '',
     pendingLink > 0 ? statRow(c.pendingLinkLabel, `<strong>${nf.format(pendingLink)}</strong>`, l) : '',
-    caught ? statRow(c.caughtLabel, `${ilsSpan(args.todayCaughtIls, 'gold')} · ${nf.format(args.todayCaughtCount)}`, l) : '',
+    caught ? statRow(c.caughtLabel, `${ilsSpan(args.todayCaughtIls)} · ${nf.format(args.todayCaughtCount)}`, l) : '',
     args.pendingApprovals != null
       ? statRow(c.pendingLabel, `<strong>${nf.format(args.pendingApprovals)}</strong>`, l)
       : '',
@@ -533,19 +527,17 @@ export function endOfDayReportEmail(args: {
 
   const html = renderEmail({
     locale: l,
-    accent: args.openCreditsCount > 0 ? COLORS.danger : pendingLink > 0 ? COLORS.muted : COLORS.gold,
     // The preview names today's catch only when there is one (never "0 found today").
     preview: args.openCreditsIls != null ? txt(l, caught ? c.preview : c.subject, vars) : subject,
     heading: txt(l, c.heading, vars),
     bodyHtml: `
-      <p style="margin:0 0 8px">${htm(l, c.intro)}</p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0">${rows}</table>
       ${
         args.openCreditsCount > 0
           ? `<p style="margin:12px 0 0;color:${COLORS.muted};font-size:13px">${htm(l, c.openNote)}</p>`
           : pendingLink > 0
             ? ''
-            : `<p style="margin:12px 0 0;color:${COLORS.gold};font-weight:700">${htm(l, c.clean)}</p>`
+            : `<p style="margin:12px 0 0">${htm(l, c.clean)}</p>`
       }`,
     cta: args.approvalsUrl ? { label: c.cta, url: args.approvalsUrl } : undefined,
   });
@@ -604,7 +596,6 @@ export function invoiceOcrFailedEmail(args: {
         : c.uploader;
   const html = renderEmail({
     locale: l,
-    accent: COLORS.danger,
     preview: txt(l, body, vars),
     heading: c.heading,
     bodyHtml: `${P}${htm(l, body, vars, ['file', 'uploader'])}</p>${args.reason ? `${NOTE}${htm(l, c.reason, vars)}</p>` : ''}`,
@@ -638,12 +629,11 @@ export function taskNoticeEmail(args: {
   const c = copyOf(l).taskNotice;
   const html = renderEmail({
     locale: l,
-    accent: COLORS.primary,
     preview: args.body ?? args.title,
     heading: args.title,
     bodyHtml: [
       args.body ? `${P}${escapeHtml(args.body)}</p>` : '',
-      args.amountIls ? `${P}${htm(l, c.amount, { amount: ilsSpan(args.amountIls, 'ink') }, [], ['amount'])}</p>` : '',
+      args.amountIls ? `${P}${htm(l, c.amount, { amount: ilsSpan(args.amountIls) }, [], ['amount'])}</p>` : '',
     ].join(''),
     cta: args.url ? { label: c.cta, url: args.url } : undefined,
   });

@@ -1,7 +1,7 @@
 import { owedAgorot } from '../recovery/owed';
 import { LEAK_EXCLUDED_TYPES, computeLeakReport } from '@restomatch/charts';
 import { and, eq, isNull, monthlyReports, restaurants, sql, type Database } from '@restomatch/db';
-import { renderEmail, ilsSpan, type RenderedEmail } from '../notifications/templates';
+import { EMAIL_COLORS as C, renderEmail, ilsSpan, type RenderedEmail } from '../notifications/templates';
 import { isFeatureOn } from '../lib/featureGate';
 import { computeRecoverySummary, returnedInMonth, syncClaims } from '../recovery/service';
 import { formatIlsAgorot, formatPct, ilsToAgorot, type ReportLocale } from './money';
@@ -449,25 +449,25 @@ export function monthlyReportEmail(
   const month = monthLabel(data.month, locale);
   const headline = c.oneNumber(f.ils(data.leakAgorot), f.pct(data.leakPct));
   const row = (label: string, value: string) =>
-    `<tr><td style="padding:7px 0;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:14px;text-align:${align}">${esc(label)}</td>` +
-    `<td style="padding:7px 0;border-bottom:1px solid #e2e8f0;font-size:15px;text-align:${opp};white-space:nowrap">${value}</td></tr>`;
+    `<tr><td style="padding:7px 0;border-bottom:1px solid ${C.line};color:${C.muted};font-size:14px;text-align:${align}">${esc(label)}</td>` +
+    `<td style="padding:7px 0;border-bottom:1px solid ${C.line};font-size:15px;text-align:${opp};white-space:nowrap">${value}</td></tr>`;
   const list = (items: string[]) =>
     items.length
       ? `<ol style="margin:4px 0 10px;padding-${align}:20px">${items.map((i) => `<li style="margin:3px 0">${i}</li>`).join('')}</ol>`
-      : `<p style="margin:4px 0 10px;color:#64748b">${esc(c.noLeak)}</p>`;
-  const h2 = (t: string) => `<h2 style="margin:16px 0 4px;font-size:15px;color:#0f172a;text-align:${align}">${esc(t)}</h2>`;
+      : `<p style="margin:4px 0 10px;color:${C.muted}">${esc(c.noLeak)}</p>`;
+  const h2 = (t: string) => `<h2 style="margin:16px 0 4px;font-size:15px;font-weight:600;color:${C.ink};text-align:${align}">${esc(t)}</h2>`;
 
   const bodyHtml = `
-    <p style="margin:0 0 8px;font-size:17px;font-weight:700">${ilsSpan(f.ils(data.leakAgorot), 'danger')} · ${esc(f.pct(data.leakPct))} ${esc(c.ofSpend)}</p>
+    <p style="margin:0 0 8px;font-size:17px;font-weight:700">${ilsSpan(f.ils(data.leakAgorot))} · ${esc(f.pct(data.leakPct))} ${esc(c.ofSpend)}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0">
       ${row(c.spend, ilsSpan(f.ils(data.spendAgorot)))}
-      ${SHOW_CAUGHT ? row(c.caught, ilsSpan(f.ils(data.caughtAgorot), 'gold')) : ''}
+      ${SHOW_CAUGHT ? row(c.caught, ilsSpan(f.ils(data.caughtAgorot))) : ''}
       ${row(c.claimed, ilsSpan(f.ils(data.claimedAgorot)))}
-      ${data.recoveryTracked === false ? '' : row(c.returned, ilsSpan(f.ils(data.returnedAgorot), 'gold'))}
-      ${data.recoveryTracked === false ? '' : row(c.outstanding, ilsSpan(f.ils(data.outstandingAgorot), 'danger'))}
+      ${data.recoveryTracked === false ? '' : row(c.returned, ilsSpan(f.ils(data.returnedAgorot), data.returnedAgorot > 0 ? 'returned' : 'ink'))}
+      ${data.recoveryTracked === false ? '' : row(c.outstanding, ilsSpan(f.ils(data.outstandingAgorot)))}
     </table>
     ${h2(c.topSuppliers)}
-    ${list(data.topSuppliers.map((s) => `<strong>${esc(supplierLabel(s, locale))}</strong> — ${ilsSpan(f.ils(s.leakAgorot), 'danger')} (${esc(f.pct(s.leakPct))})`))}
+    ${list(data.topSuppliers.map((s) => `<strong>${esc(supplierLabel(s, locale))}</strong> — ${ilsSpan(f.ils(s.leakAgorot))} (${esc(f.pct(s.leakPct))})`))}
     ${h2(c.topIssues)}
     ${list(data.topIssues.map((i) => `${esc(issueLabel(i.type, locale))} — ${ilsSpan(f.ils(i.amountAgorot))} · ${i.count}`))}
     ${h2(c.nextActions)}
@@ -475,7 +475,6 @@ export function monthlyReportEmail(
 
   const html = renderEmail({
     locale,
-    accent: '#dc2626',
     preview: headline,
     heading: `${c.title} · ${month}`,
     bodyHtml,

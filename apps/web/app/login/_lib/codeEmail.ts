@@ -1,5 +1,6 @@
 import 'server-only';
 import { isEmailConfigured, sendEmail } from '@/lib/email';
+import { emailCodeHtml, emailNoteHtml, renderEmail } from '@/lib/emailTemplates';
 
 /**
  * The sign-in code e-mail (W3-07b slice b), in the page language (he/en and
@@ -52,12 +53,17 @@ function esc(s: string): string {
 }
 
 export function loginCodeEmail(input: { code: string; locale: string }) {
-  const c = COPY[input.locale] ?? COPY.he!;
+  const lang = COPY[input.locale] ? input.locale : 'he';
+  const c = COPY[lang]!;
   const code = input.code.replace(/\D/g, '');
-  const html = `<div dir="${c.dir}" style="font-family:Arial,sans-serif;font-size:16px;color:#1a1d21">
-<p>${esc(c.lead)}</p>
-<p style="font-size:28px;font-weight:700;letter-spacing:6px" dir="ltr">${esc(code)}</p>
-<p style="color:#4a5058">${esc(c.tail)}</p></div>`;
+  // The shared frame in the page language; the preview (lock screens) never holds the code.
+  const html = renderEmail({
+    lang: { code: lang, dir: c.dir },
+    preview: c.lead,
+    heading: c.subject,
+    bodyHtml: `${esc(c.lead)}${emailCodeHtml(code)}${emailNoteHtml(c.tail)}`,
+    footer: false,
+  });
   return { subject: c.subject, html, text: `${c.lead}\n\n${code}\n\n${c.tail}` };
 }
 

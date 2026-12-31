@@ -16,15 +16,14 @@ export const he = {
     adminHint: 'מה שהבעלים רואים, ודגלים משנים רק בפאנל התכונות.',
   },
   row: {
-    what: 'מה זה עושה',
-    when: 'מתי',
-    who: 'מי מקבל',
-    withIls: 'כולל סכומים ב-₪',
+    /** The grey line: "כל יום ב-07:00, לבעלים ולניהול, כולל סכומים. עוד לא רץ." */
+    line: '{when}, {audience}, {amounts}. {run}.',
+    withIls: 'כולל סכומים',
     noIls: 'ללא סכומים',
     lastRun: 'ריצה אחרונה: {when}',
+    lastRunWeek: 'ריצה אחרונה: {when}, השבוע: {count}',
     neverRan: 'עוד לא רץ',
     notMeasured: 'עוד לא נמדד',
-    week: 'השבוע: {count}',
     on: 'פעיל',
     off: 'כבוי',
     killed: 'כבוי על ידי מנהל המערכת',
@@ -33,11 +32,17 @@ export const he = {
     adminOnly: 'מופעל על ידי צוות RestoMatch',
     switchLabel: '{name}: {state}',
   },
+  /** Who gets it, in a sentence: "לבעלים ולניהול". The names are the role names of lib/roles.ts. */
+  audience: {
+    first: 'ל{role}',
+    middle: ', ל{role}',
+    last: ' ול{role}',
+  },
   confirm: {
     onTitle: 'להפעיל את ‘{name}’?',
-    onBody: 'מעכשיו {roles} יקבלו את זה. הפעם הראשונה תהיה במועד הבא: {when}. שום דבר לא נשלח על העבר.',
+    onBody: 'מעכשיו זה יגיע {audience}. הפעם הראשונה תהיה במועד הבא: {when}. שום דבר לא נשלח על העבר.',
     offTitle: 'לכבות את ‘{name}’?',
-    offBody: 'מעכשיו {roles} לא יקבלו את זה. אפשר להפעיל שוב בכל רגע.',
+    offBody: 'מעכשיו זה לא יגיע {audience}. אפשר להפעיל שוב בכל רגע.',
     on: 'הפעלה',
     off: 'כיבוי',
     cancel: 'ביטול',
@@ -62,8 +67,8 @@ export const he = {
     },
     vatAtRisk: {
       name: 'מע״מ בסיכון',
-      what: 'כרטיס בלוח הבקרה: חשבוניות מס בלי מספר הקצאה.',
-      when: 'מוצג בלוח הבקרה, בלי הודעות',
+      what: 'כרטיס בסגירת חודש: חשבוניות מס בלי מספר הקצאה.',
+      when: 'מוצג בסגירת חודש, בלי הודעות',
     },
     orderReminders: {
       name: 'תזכורת להזמנה מספק',
@@ -76,7 +81,7 @@ export const he = {
       when: 'כל יום ב-10:00',
     },
     eveningDigest: {
-      name: 'סיכום ערב',
+      name: 'סיכום יומי',
       what: 'מה התקבל היום, מה נבדק ומה מחכה להחלטה.',
       when: 'כל יום ב-19:00',
     },

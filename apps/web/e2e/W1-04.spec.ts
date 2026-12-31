@@ -154,7 +154,7 @@ test.describe('forbidden routes render the in-shell 403 page (ia-nav-07)', () =>
     const res = await page.goto('/dashboard/approvals/pay-run');
     expect(res?.status()).toBe(403);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('ריצת תשלומים');
-    await expect(page.getByTestId('forbidden-roles')).toHaveText('המסך זמין ל: בעלים, מנהל/ת וחשב/ת.');
+    await expect(page.getByTestId('forbidden-roles')).toHaveText('המסך זמין ל: בעלים, ניהול והנהלת חשבונות.');
     // IA-03 (rule 3): the chef can never get a ₪ screen, so no access request; her own next step instead.
     await expect(page.getByTestId('forbidden-request')).toHaveCount(0);
     await expect(page.getByTestId('forbidden-next-step')).toHaveAttribute('href', '/dashboard/orders');
