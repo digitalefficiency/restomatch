@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ViewParam } from '@/lib/invoices/places';
 import type { GapRole } from '@/lib/invoices/types';
-import { listView, monthRows, PAGE_SIZE, PHONE_ROWS, type ListViewInput } from '../list-view';
+import { listView, monthRows, pageOf, PAGE_SIZE, PHONE_ROWS, type ListViewInput } from '../list-view';
 import type { RegisterRow } from '../model';
 import { daysAgo, makeOpenRow, makeRow } from './make-row';
 
@@ -143,6 +143,11 @@ describe('the page', () => {
     ['one past the end is the last', 99, 3],
   ])('a page out of range is brought into it: %s', (_case, asked, page) => {
     expect(show({ month: rowsOf(120), page: asked }).window).toMatchObject({ page, pages: 3 });
+  });
+
+  // From a last page of ten rows ↑ goes to the fiftieth: a page is fifty rows also where fewer stand on it.
+  it.each([[0, 1], [49, 1], [50, 2], [59, 2], [100, 3]])('the row at %i is on page %i', (index, page) => {
+    expect(pageOf(index)).toBe(page);
   });
 
   it('the pages are those of the rows that match, not of the month', () => {

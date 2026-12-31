@@ -14,6 +14,8 @@ import type { RegisterRow } from './model';
 export const PAGE_SIZE = 50;
 /** Rows a phone draws before "הציגו את כל N". */
 export const PHONE_ROWS = 8;
+/** `?page=` of the row at this place of the list, counted from 0. */
+export const pageOf = (index: number): number => Math.floor(index / PAGE_SIZE) + 1;
 
 /** The month's rows in the viewer's order; an `included` page is counted at its carrier and has no row. */
 export function monthRows(rows: readonly RegisterRow[], viewer: GapRole): RegisterRow[] {
@@ -55,6 +57,6 @@ export function listView({ month, view, filter, sel, page }: ListViewInput): Lis
     shown,
     whole: view == null && !isFiltering(filter),
     open: shown[openIndex] ?? null,
-    window: pageWindow(shown.length, openIndex < 0 ? page : Math.floor(openIndex / PAGE_SIZE) + 1, PAGE_SIZE),
+    window: pageWindow(shown.length, openIndex < 0 ? page : pageOf(openIndex), PAGE_SIZE),
   };
 }

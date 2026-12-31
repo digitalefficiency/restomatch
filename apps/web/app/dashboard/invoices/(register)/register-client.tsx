@@ -19,7 +19,7 @@ import { invoiceHref } from './links';
 import { ListBar } from './list-bar';
 import { ListHead, ListLead } from './list-head';
 import { ListTable, Pager, ShowAll } from './list-table';
-import { PHONE_ROWS, listView, monthRows } from './list-view';
+import { PHONE_ROWS, listView, monthRows, pageOf } from './list-view';
 import type { ListData, RegisterRow, RowContext, UnreadReason } from './model';
 import { ExtraView, type LinesView, type MoreLists } from './other-views';
 import { PlaceCards } from './place-cards';
@@ -329,7 +329,7 @@ export function RegisterClient({
     if (!to || next === at) return;
     setActiveId(to.id);
     if (open) updateTableUrl({ sel: to.id });
-    else if (!narrow && (next < page.start || next >= page.end)) updateTableUrl({ page: Math.floor(next / (page.end - page.start || 1)) + 1 });
+    else if (!narrow && (next < page.start || next >= page.end)) updateTableUrl({ page: pageOf(next) });
     afterRender(() => focusRow(to.id));
   };
 
@@ -503,7 +503,7 @@ export function RegisterClient({
             tone="danger"
             title={t('register.error')}
             action={
-              <Button variant="secondary" size="sm" onClick={() => router.refresh()}>
+              <Button variant="secondary" size="sm" className="max-lg:min-h-11" onClick={() => router.refresh()}>
                 {t('register.retry')}
               </Button>
             }
