@@ -213,37 +213,42 @@ test.describe('desk', () => {
     const sql = e2eSql();
     const main = page.locator('main');
     const card = page.getByTestId('act-now-awaiting');
-    let gap = '';
+    let supplier = '';
     try {
-      // The row as the matching engine writes it, for a supplier with nothing to decide.
-      const [run] = await sql<Array<{ id: string; supplier: string }>>`
-        select m.id, i.supplier_id as supplier from match_runs m
-        join invoices i on i.id = m.invoice_id
-        where i.supplier_id in ${sql(suppliers.map((s) => s.id))}
-          and not exists (
-            select 1 from discrepancies d join match_runs x on x.id = d.match_run_id join invoices y on y.id = x.invoice_id
-            where y.supplier_id = i.supplier_id and d.resolution_status in ('open', 'escalated'))
-          and not exists (select 1 from recovery_claims c where c.supplier_id = i.supplier_id)
-        order by m.run_at desc limit 1`;
-      expect(run, 'the demo has a supplier with nothing to decide and nothing to ask back').toBeTruthy();
-      const [row] = await sql<{ id: string }[]>`
+      // A supplier of this test alone: what waits at the suppliers of the demo changes with the date.
+      const [own] = await sql<{ id: string }[]>`
+        insert into suppliers (restaurant_id, name)
+        select id, ${`ספק בדיקה ${RUN}`} from restaurants where name = ${DEMO_RESTAURANT_NAME} returning id`;
+      supplier = own!.id;
+      const [invoice] = await sql<{ id: string }[]>`
+        insert into invoices (restaurant_id, supplier_id, invoice_number, invoice_date, total_excl_vat, vat_amount, status, source)
+        select restaurant_id, id, ${ITEM.sku}, current_date, 480, 86.4, 'disputed', 'photo' from suppliers where id = ${supplier} returning id`;
+      const [run] = await sql<{ id: string }[]>`
+        insert into match_runs (restaurant_id, invoice_id, overall_status, total_discrepancy_amount)
+        select restaurant_id, id, 'major', 480 from invoices where id = ${invoice!.id} returning id`;
+      // The row as the matching engine writes it.
+      const [gap] = await sql<{ id: string }[]>`
         insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, requires_role)
         select id, restaurant_id, 'UNORDERED_ARRIVAL', 'block', 480, 'owner' from match_runs where id = ${run!.id} returning id`;
-      gap = row!.id;
 
-      await open(page, `/dashboard/suppliers/${run!.supplier}`);
+      await open(page, `/dashboard/suppliers/${supplier}`);
       await expect(card).toContainText(suppliersHe.overview.blocking);
       await expect(card).toContainText('שורה אחת');
       await expect(card).not.toContainText('₪');
       expect(await filledGreen(main)).toEqual([suppliersHe.overview.awaitingCta]);
 
-      await sql`delete from discrepancies where id = ${gap}`;
+      await sql`delete from discrepancies where id = ${gap!.id}`;
       await page.reload();
       await expect(main.getByText(suppliersHe.overview.allClear)).toBeVisible();
       await expect(card).toHaveCount(0);
       expect(await filledGreen(main)).toEqual([suppliersHe.overview.newOrder]);
     } finally {
-      if (gap) await sql`delete from discrepancies where id = ${gap}`;
+      if (supplier) {
+        // The check first (its rows go with it): an invoice that goes away leaves it behind.
+        await sql`delete from match_runs where invoice_id in (select id from invoices where supplier_id = ${supplier})`;
+        await sql`delete from invoices where supplier_id = ${supplier}`;
+        await sql`delete from suppliers where id = ${supplier}`;
+      }
       await sql.end();
     }
   });
