@@ -320,3 +320,7 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
 - The foot of the monthly PDF still carries "מוקד הבקרה של הכסף" (`packages/api/src/reports/monthly.ts:358`).
 - One check in `apps/worker/src/__tests__/approvalAlert.db.test.ts` looks for a gold line that no longer exists, so it
   can never fail. The new test of #408 covers the behaviour.
+- An order whose message failed now says "לא נשלחה" in amber in the orders list (item 12), but "דורש טיפול" does not
+  count it: the tab counts drafts, late orders and orders the supplier changed (`packages/api/src/orders/views.ts`).
+- The English privacy page says "Digital Efficiency Ltd.." with two full stops (clause 1.1). The legal wording does not
+  change here, so it goes to counsel with the list of `docs/legal/SITE-PAGES-REVIEW.he.md`.
