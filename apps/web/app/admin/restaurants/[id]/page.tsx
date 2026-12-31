@@ -64,7 +64,7 @@ export default async function AdminRestaurantDetail({ params }: PageProps) {
         {t('automation.open')}
       </Link>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <section className="rounded-xl border border-line bg-surface p-5 shadow-card">
           <h2 className="mb-4 text-sm font-semibold text-subtle">
             {t('detail.subscription')}
