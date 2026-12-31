@@ -7,13 +7,8 @@ import type { legalHe } from './legal.he';
  */
 export const legalEn: Shape<typeof legalHe> = {
   shell: {
-    bannerTitle: 'Draft for review by legal counsel',
-    bannerBeforeTag:
-      'This document is an initial skeleton only and is not legal advice. Every substantive sentence is marked with the tag',
-    bannerAfterTag:
-      'and must be verified, completed or replaced by a lawyer before binding publication. Do not rely on this wording as is.',
+    draftNotice: 'This is a draft that has not been legally reviewed yet. Do not rely on it.',
     prevailingVersion: 'This English version is provided for convenience; the Hebrew version prevails.',
-    reviewTag: '[pending legal review]',
     lastUpdated: 'Last updated: {date}',
     related: 'Related documents:',
     linkPrivacy: 'Privacy Policy',

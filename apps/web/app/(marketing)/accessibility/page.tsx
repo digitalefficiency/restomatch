@@ -92,7 +92,7 @@ export default async function AccessibilityStatementPage() {
         <Section id="level" heading={t('a11y.levelTitle')}>
           <p>{t('a11y.levelBody')}</p>
           <p
-            className="rounded-xl border-s-4 border-warn bg-surface-2 px-4 py-3 font-medium text-ink"
+            className="rounded-xl border border-line bg-surface-2 px-4 py-3 font-medium text-ink"
             data-testid="a11y-conformance"
           >
             {t('a11y.levelStatus')}

@@ -1,19 +1,18 @@
-import { ShieldAlert } from 'lucide-react';
 import { marketing } from '@/lib/i18n/messages/marketing';
 import { getT } from '@/lib/i18n/server';
 import { LegalLinks } from '@/lib/legal/LegalLinks';
 
 /**
- * Shared chrome for the legal pages (privacy / terms / cookies). Renders a
- * prominent reviewer banner making it unmistakable that the copy is a
- * placeholder draft pending counsel sign-off, and a legend for the
- * review marker (`[לאימות עו"ד]` / `[pending legal review]`) that tags every
- * substantive legal sentence. Copy lives in `marketing.legal.*`; layout uses
- * logical (start/end) utilities so it works in RTL Hebrew and LTR English.
+ * Shared chrome for the legal pages (privacy / terms / cookies). While a document
+ * is a draft, ONE box above its title says so (UNSLOP-10, 31.12.2026; it replaces
+ * the review tag that stood after every clause since 07.11.2026). The clauses
+ * counsel has to check are listed, word for word, in
+ * `docs/legal/SITE-PAGES-REVIEW.he.md`. Copy lives in `marketing.legal.*`; layout
+ * uses logical (start/end) utilities so it works in RTL Hebrew and LTR English.
  *
  * IMPORTANT (engineering note, not legal advice): the page bodies contain NO
  * invented statutory citations, deadlines, or guarantees — only structure and
- * neutral descriptions, each sentence tagged for a lawyer to verify or replace.
+ * neutral descriptions, for a lawyer to verify or replace.
  */
 export type LegalDocStatus = 'draft' | 'approved';
 
@@ -29,50 +28,31 @@ export async function LegalShell({
   /** Pre-formatted date (use `formatDate(value, locale)`); omit while unset. */
   lastUpdated?: string;
   /**
-   * Counsel sign-off (G-11; H-02 flips it). While `draft` (the default) the
-   * reviewer banner and the header review tag render; `approved` drops them.
-   * Server components share no context: pass the SAME status to every
-   * `<LegalClause>` on the page, or its clause tags stay.
+   * Counsel sign-off (G-11; H-02 flips it). While `draft` (the default) the page
+   * opens with the draft box; `approved` drops it.
    */
   status?: LegalDocStatus;
   children: React.ReactNode;
 }) {
   const t = await getT(marketing);
-  const tag = t('legal.shell.reviewTag');
-  const draft = status === 'draft';
   return (
     <div className="mx-auto max-w-3xl px-6 py-16" data-legal-status={status}>
-      {draft ? (
-        <div
+      {status === 'draft' ? (
+        <p
           role="note"
-          className="mb-8 rounded-2xl border-s-4 border-gold bg-gold-subtle px-5 py-4 text-sm leading-relaxed text-ink"
+          className="mb-8 rounded-xl border border-line bg-surface-2 px-4 py-3 font-medium text-ink"
         >
-          <div className="mb-1 flex items-center gap-2 font-bold text-gold">
-            <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-            {t('legal.shell.bannerTitle')}
-          </div>
-          <p className="text-muted">
-            {t('legal.shell.bannerBeforeTag')}{' '}
-            <span className="whitespace-nowrap rounded bg-surface-2 px-1.5 py-0.5 text-xs text-gold">
-              {tag}
-            </span>{' '}
-            {t('legal.shell.bannerAfterTag')}
-            {t.locale === 'en' ? <> {t('legal.shell.prevailingVersion')}</> : null}
-          </p>
-        </div>
+          {t('legal.shell.draftNotice')}
+        </p>
       ) : null}
 
-      <div className="mb-2 h-0.5 w-12 rounded-full flow-stream" aria-hidden="true" />
       <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">{title}</h1>
       {intro ? <p className="mt-4 text-lg leading-relaxed text-muted">{intro}</p> : null}
-      {lastUpdated || draft ? (
-        <p className="mt-3 text-xs text-muted">
-          {lastUpdated ? (
-            <span className="num">{t('legal.shell.lastUpdated', { date: lastUpdated })}</span>
-          ) : null}
-          {lastUpdated && draft ? ' · ' : null}
-          {draft ? tag : null}
-        </p>
+      {t.locale === 'en' ? (
+        <p className="mt-3 text-sm text-muted">{t('legal.shell.prevailingVersion')}</p>
+      ) : null}
+      {lastUpdated ? (
+        <p className="num mt-3 text-xs text-muted">{t('legal.shell.lastUpdated', { date: lastUpdated })}</p>
       ) : null}
 
       <div className="legal-body mt-10 space-y-8 text-[15px] leading-relaxed text-muted">
@@ -91,29 +71,13 @@ export async function LegalShell({
 }
 
 /**
- * A substantive legal clause. While the document is a `draft` (the default) the
- * review marker is appended automatically (in the active locale) so no clause
- * can ship untagged; pass the page's `status` so `approved` drops it.
+ * A substantive legal clause: a sentence counsel has to check. It reads like any
+ * paragraph; what the component marks is a duty. Every clause stands word for word
+ * in `docs/legal/SITE-PAGES-REVIEW.he.md` (`lib/legal/__tests__/counsel-list.test.ts`),
+ * so none can ship without counsel hearing about it.
  */
-export async function LegalClause({
-  status = 'draft',
-  children,
-}: {
-  status?: LegalDocStatus;
-  children: React.ReactNode;
-}) {
-  const t = await getT(marketing);
-  return (
-    <p>
-      {children}
-      {status === 'draft' ? (
-        <>
-          {' '}
-          <span className="whitespace-nowrap text-xs text-gold">{t('legal.shell.reviewTag')}</span>
-        </>
-      ) : null}
-    </p>
-  );
+export function LegalClause({ children }: { children: React.ReactNode }) {
+  return <p>{children}</p>;
 }
 
 /** A titled legal section. */
