@@ -60,14 +60,28 @@ function seen(el: Element, y: number): boolean {
   return hit !== null && el.contains(hit);
 }
 
-/** Brings an element into sight when it is not: a card by its head, a control by its middle, the reasons whole. At
- *  once: the page scrolls smoothly by its CSS, and a focus is never on something still on its way. */
-function bring(el: HTMLElement, by: 'head' | 'middle' | 'whole'): void {
+const paddingTop = (el: Element) => parseFloat(getComputedStyle(el).scrollPaddingTop) || 0;
+
+/** Brings an element into sight when it is not: a card by its head, a control or the reasons whole. At once: the page
+ *  scrolls smoothly by its CSS, and a focus is never on something still on its way. */
+function bring(el: HTMLElement, by: 'head' | 'whole'): void {
   const r = el.getBoundingClientRect();
-  const points = by === 'head' ? [r.top + 22] : by === 'middle' ? [r.top + r.height / 2] : [r.top + 8, r.bottom - 8];
-  if (points.every((y) => seen(el, y))) return;
+  const points = by === 'head' ? [22] : [6, r.height - 6];
+  if (points.every((y) => seen(el, r.top + y))) return;
+  // At a desk with a document the data pane scrolls and the page stays where it is. What still covers the pane's top,
+  // the pinned amount, goes by itself once the card is back under it.
+  const pane = el.closest('[data-testid="invoice-data-pane"]');
+  if (pane && getComputedStyle(pane).overflowY === 'auto') {
+    const room = by === 'head' ? paddingTop(pane) : Math.max(0, (pane.clientHeight - r.height) / 2);
+    pane.scrollBy({ top: r.top - pane.getBoundingClientRect().top - room, behavior: 'instant' });
+    const { top } = el.getBoundingClientRect();
+    if (points.every((y) => top + y > paddingTop(document.documentElement) && top + y < window.innerHeight)) return;
+  }
   el.scrollIntoView({ block: by === 'head' ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
 }
+
+/** What the focus was put on last: while it is still there, it is nobody's to lose. */
+let put: HTMLElement | null = null;
 
 export const place = {
   dialogOpen: () => openDialog() !== null,
@@ -82,11 +96,12 @@ export const place = {
 
   focusIsLost,
 
-  /** Whether the focus is nobody's: lost, or resting where a decision on `id` left it. */
-  focusIsFree(id: string): boolean {
-    const a = document.activeElement;
-    return focusIsLost() || a === cardOf(id) || a === homeOf(id);
-  },
+  /** Whether the focus is nobody's: lost, or resting where it was put here (not where the person, or the dialog they
+   *  opened, took it). */
+  focusIsFree: () => focusIsLost() || document.activeElement === put,
+
+  /** "בטלו", while the message is drawn. */
+  undoButton: () => focusTargetIn(document, 'undo'),
 
   /** Where a decision on `id` leaves the focus: the button to the next gap, else the card. Null behind the dialog. */
   restOf: (id: string | null) => (id === null || openDialog() ? null : (controlOf('next', id) ?? cardOf(id))),
@@ -96,6 +111,7 @@ export const place = {
     const control = spot === 'card' || id === null ? null : controlOf(spot, id);
     const el = control ?? homeOf(id);
     if (!el) return;
+    put = el;
     // A smooth scroll asked for a moment ago (the dialog's "to the top") may still run: it ends here, so what is
     // measured below is where things are.
     if (scroll) window.scrollTo({ top: window.scrollY, behavior: 'instant' });
@@ -104,14 +120,14 @@ export const place = {
     if (!scroll) return;
     const question = control?.closest<HTMLElement>('[data-testid="waive-reasons"]');
     if (question) bring(question, 'whole');
-    bring(el, control ? 'middle' : 'head');
+    bring(el, control ? 'whole' : 'head');
   },
 
   /** A refusal's words stand in the gap's card, wherever the press was: brings them into sight. */
   showNote(id: string): void {
     if (openDialog()) return;
     const note = one(`${byId('data-gap-card', id)} [data-testid="gap-actions"] :is([role="alert"], [role="status"], [role="note"], [data-testid="gap-elsewhere"])`);
-    if (note) bring(note, 'middle');
+    if (note) bring(note, 'whole');
   },
 };
 

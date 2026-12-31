@@ -94,7 +94,7 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
 
   useLayoutEffect(() => (inCard ? flow.offers(gap.id) : undefined), [flow, gap.id, inCard]);
   // The sum counts as a new button too: a refusal, or a decision on a gap beside this one, may change it.
-  useLayoutEffect(() => presses.drew(slot === 'dock' ? 'dock' : undefined), [slot, d.state, asking, pageWaits, d.row.claimAgorot]);
+  useLayoutEffect(() => presses.drew(slot), [slot, d.state, asking, pageWaits, d.row.claimAgorot]);
   useEscape(inCard && asking, d);
   const stuck = useStaleRow(inCard && settled && !d.inFlight, d.state === null, screen);
 
@@ -243,7 +243,10 @@ function Bar({ mount, gap }: { mount: GapActionsProps; gap: QueueRow }) {
         data-testid="gap-bar-button"
         aria-label={t('decide.bar.aria.decide')}
         onClick={() => mount.screen.toTop({ focus: () => place.land(view === 'asking' ? 'question' : 'primary', gap.id) })}
-        className="inline-flex min-h-8 items-center rounded-control px-2 text-sub font-medium text-primary transition-colors duration-micro ease-standard hover:bg-surface-hover [@media(pointer:coarse)]:min-h-11"
+        className={cn(
+          'inline-flex min-h-8 items-center rounded-control px-2 text-sub font-medium text-primary transition-colors duration-micro ease-standard hover:bg-surface-hover [@media(pointer:coarse)]:min-h-11',
+          look.PINNED,
+        )}
       >
         {t('screen.actions.decideButton')}
       </button>

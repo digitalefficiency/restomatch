@@ -44,6 +44,7 @@ function setup() {
     draw: () => did.push('draw'),
     focusIsLost: () => page.lost,
     focusIsFree: () => page.free || page.lost,
+    undoButton: () => 'the undo button',
     restOf: () => null,
     land: (spot: string, id: string | null, o?: { scroll?: boolean }) =>
       did.push(`focus ${spot} of ${id === GAP ? 'the gap' : String(id)}${o?.scroll === false ? ', no scroll' : ''}`),
@@ -53,6 +54,7 @@ function setup() {
     get undisturbed() {
       return page.undisturbed;
     },
+    ended: (undo: unknown, hadFocus: boolean) => void did.push(`${String(undo)} ends${hadFocus ? ', focused' : ''}`),
   };
   const flow = new Flow({
     screen,
@@ -125,19 +127,29 @@ describe('the server took it', () => {
     await s.flush();
     expect(s.did.some((d) => d.startsWith('focus'))).toBe(false); // the screen's read has not landed
     await s.land();
-    expect(s.since(3)).toEqual(['draw', 'focus next of the gap']);
+    expect(s.since(3)).toEqual(['draw', 'focus card of the gap', 'draw', 'focus next of the gap']);
     expect(s.flow.after).toBe(GAP);
     expect(s.flow.rows).toHaveLength(1);
   });
 
-  it('a slow queue keeps nobody waiting: after a second the focus settles, and the button only shows when it comes', async () => {
+  it('a slow queue: the card holds the focus meanwhile, and the button takes it when it comes', async () => {
+    const s = setup();
+    s.on.onDecided(decidedEvent());
+    await s.flush();
+    await s.land();
+    expect(s.did.at(-1)).toBe('focus card of the gap');
+    await vi.advanceTimersByTimeAsync(NEXT_GAP_WAIT_MS - 1);
+    expect(s.did.at(-1)).toBe('focus card of the gap');
+    s.queue[0]!.resolve([row({ id: OTHER_GAP })]);
+    await s.flush();
+    expect(s.did.at(-1)).toBe('focus next of the gap');
+  });
+
+  it('a queue that takes too long: somebody may be reading by now, so the button only shows', async () => {
     const s = setup();
     s.on.onDecided(decidedEvent());
     await s.land();
-    await vi.advanceTimersByTimeAsync(NEXT_GAP_WAIT_MS - 1);
-    expect(s.did.some((d) => d.startsWith('focus'))).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(s.did.at(-1)).toBe('focus next of the gap');
+    await vi.advanceTimersByTimeAsync(NEXT_GAP_WAIT_MS);
     const n = s.did.length;
     s.queue[0]!.resolve([row({ id: OTHER_GAP })]);
     await s.flush();
@@ -184,6 +196,48 @@ describe('the server took it', () => {
     lost.queue[0]!.resolve([]);
     await lost.land();
     expect(lost.did.at(-1)).toBe('focus next of the gap, no scroll');
+  });
+
+  it('two on their way at once: only the last one sent takes the focus and the button to the next gap, in either order', async () => {
+    const s = setup();
+    s.page.cards.add(OTHER_GAP);
+    s.on.onSent(sentEvent());
+    s.on.onSent(sentEvent({ gapId: OTHER_GAP }));
+    s.on.onDecided(decidedEvent({ gapId: OTHER_GAP }));
+    await s.flush();
+    s.queue[0]!.resolve([]);
+    await s.land();
+    expect(s.did.at(-1)).toBe(`focus next of ${OTHER_GAP}`);
+    const n = s.did.length;
+    // The first one's answer comes last: said, and its card drawn. Nothing else.
+    s.on.onDecided(decidedEvent());
+    await s.land();
+    await s.flush();
+    expect(s.since(n)).toEqual(['say אושר · ₪104.80', 'read']);
+    expect(s.flow.after).toBe(OTHER_GAP);
+
+    const inOrder = setup();
+    inOrder.page.cards.add(OTHER_GAP);
+    inOrder.on.onSent(sentEvent());
+    inOrder.on.onSent(sentEvent({ gapId: OTHER_GAP }));
+    const m = inOrder.did.length;
+    inOrder.on.onDecided(decidedEvent());
+    await inOrder.land();
+    expect(inOrder.since(m)).toEqual(['say אושר · ₪104.80', 'read']);
+  });
+
+  it('a refusal keeps the page: the answer of another gap that comes after it does not take it away', async () => {
+    const s = setup();
+    s.page.cards.add(OTHER_GAP);
+    s.on.onSent(sentEvent());
+    s.on.onSent(sentEvent({ gapId: OTHER_GAP }));
+    s.on.onFailed(failedEvent('amountChanged'));
+    await s.land();
+    expect(s.did.slice(-2)).toEqual(['focus primary of the gap', 'show note']);
+    const n = s.did.length;
+    s.on.onDecided(decidedEvent({ gapId: OTHER_GAP }));
+    await s.land();
+    expect(s.since(n)).toEqual(['say אושר · ₪104.80', 'read']);
   });
 
   it('a gap passed on stays open with the owner: its card takes the focus, and no next gap is asked for', async () => {
@@ -328,9 +382,10 @@ describe('"בטלו"', () => {
     await s.land();
     const n = s.did.length;
     s.on.onUndoExpired({ hadFocus: false } as Args<'onUndoExpired'>[0]);
-    expect(s.since(n)).toEqual([]);
+    expect(s.since(n)).toEqual(['the undo button ends']);
+    // Told while the button is still drawn, before anything takes its place.
     s.on.onUndoExpired({ hadFocus: true } as Args<'onUndoExpired'>[0]);
-    expect(s.since(n)).toEqual(['draw', 'focus next of the gap']);
+    expect(s.since(n + 1)).toEqual(['the undo button ends, focused', 'draw', 'focus next of the gap']);
   });
 });
 
@@ -439,7 +494,7 @@ describe('Tab and "בטלו"', () => {
     const flow = new Flow({
       screen: {} as Screen,
       place: { restOf: (id: string | null) => (id === GAP ? rest : null) } as unknown as Place,
-      presses: { undisturbed: true },
+      presses: { undisturbed: true, ended: () => undefined },
       readQueue: () => Promise.resolve([]),
     });
     const press = (over: object = {}, about: string | null = GAP) => {

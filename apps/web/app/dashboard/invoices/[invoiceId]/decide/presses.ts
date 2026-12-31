@@ -1,12 +1,13 @@
 /**
- * INV-05 · a second press never lands on a button drawn since the first one.
+ * INV-05 · a second press never lands on a button the person did not go to.
  *
  * A press here changes what stands under the finger and where the focus is: the pair gives way to the reasons, a
  * refusal brings the claim back with another sum, the dock comes back with the next gap, the whole-screen dialog closes
- * over the phone's bottom bar, "לפער הבא" opens another invoice whose claim stands in the same place. An impatient
- * second tap, or a second Enter, would pay with a reason nobody read, approve a sum nobody saw, or decide the next gap
- * too (SPEC §2.7). The desk's own guards stop the second click of a double click, a gap in flight and any second
- * decision within 350 ms; this one stops what comes after them, for these controls only.
+ * over the phone's bottom bar, the pinned amount's button gives the focus to the claim, "לפער הבא" opens another invoice
+ * whose claim stands in the same place, and the message with "בטלו" ends over whatever it covered. An impatient second
+ * tap, or a second Enter, would pay with a reason nobody read, approve a sum nobody saw, or decide the next gap too
+ * (SPEC §2.7). The desk's own guards stop the second click of a double click, a gap in flight and any second decision
+ * within 350 ms; this one stops what comes after them, for these controls only.
  */
 
 /** Two taps of one finger land this close to each other (a button here is 44 px high or more). */
@@ -24,19 +25,23 @@ export interface PressAt {
 }
 
 /**
- * Whether a press counts. It does not when controls were drawn since the last press (`drawnAt`; null when none were),
- * it comes by keyboard (the focus was moved there for the person) or from the same place, and it comes too soon to be
- * meant. A press anywhere else always counts: "בטלו", another gap's button.
+ * Whether a press counts. It does not when it comes too soon after the last one to be meant, and either
+ *   - it comes by keyboard, and the focus is on another control than the one pressed (`again` false: no other key was
+ *     pressed since, so it was moved there for the person), or on the same one with something new drawn; or
+ *   - it comes from the same place, and controls were drawn since (`drawnAt`; null when none were).
+ * A press anywhere else always counts: "בטלו", another gap's button.
  */
 export function takesPress(
   now: number,
   drawnAt: number | null,
   last: PressAt | null,
-  press: { keyboard: boolean; x: number; y: number },
+  press: { keyboard: boolean; x: number; y: number; again: boolean },
 ): boolean {
-  if (!last || drawnAt === null) return true;
-  if (!press.keyboard && Math.hypot(press.x - last.x, press.y - last.y) > SAME_PLACE_PX) return true;
-  return now >= Math.max(last.at + AFTER_PRESS_MS, drawnAt + AFTER_DRAWN_MS);
+  if (!last) return true;
+  const echo = press.keyboard
+    ? !press.again || drawnAt !== null
+    : drawnAt !== null && Math.hypot(press.x - last.x, press.y - last.y) <= SAME_PLACE_PX;
+  return !echo || now >= Math.max(last.at + AFTER_PRESS_MS, (drawnAt ?? last.at) + AFTER_DRAWN_MS);
 }
 
 /** Keys that press a button; any other key says the person moved on by themselves, and their next press is meant. */
@@ -44,6 +49,7 @@ const PRESS_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
 
 const OURS = '[data-testid="gap-actions"]';
 const PRESSABLE = 'button, a[href], [role="button"]';
+const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 function closest(target: EventTarget | null, selector: string): Element | null {
   const el = target as { closest?: (s: string) => Element | null } | null;
@@ -55,20 +61,32 @@ function closest(target: EventTarget | null, selector: string): Element | null {
  * click of an impatient double click lands there.
  */
 export class Presses {
-  private last: PressAt | null = null;
+  /** The last press; `keys`: whether an Enter or a Space after it may be its echo. */
+  private last: (PressAt & { control: Element | null; keys: boolean }) | null = null;
   /** When controls were last drawn since that press. Null, and no older time, when none were: a browser may round its
    *  clock to 100 ms, so two times cannot say which came first. */
   private drawnAt: number | null = null;
-  private dockAt = -Infinity;
+  /** When the places that go from one gap to another without moving last did: the dock, the dialog's foot. */
+  private readonly changedAt = new Map<string, number>();
   private still = true;
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
-  /** Controls of a decision were drawn or changed. A dock also pushes the message above it up, under a finger that was
-   *  going for "בטלו": it takes no pointer for a moment, wherever the press before was. */
-  drew(where?: 'dock'): void {
+  /** Controls of a decision were drawn or changed. A dock, or the foot of the dialog, that now speaks for another gap
+   *  takes no pointer for a moment, wherever the press before was: a finger was going for the one before it, and a dock
+   *  that comes back also pushes the message above it up, under a finger that was going for "בטלו". */
+  drew(where?: string): void {
     this.drawnAt = this.now();
-    if (where === 'dock') this.dockAt = this.drawnAt;
+    if (where === 'dock' || where === 'dialog') this.changedAt.set(where, this.drawnAt);
+  }
+
+  /** The message ended by itself, its `undo` button not yet gone from the page: a press that was on its way to it is
+   *  none on what it covered, nor on what takes the focus from it. */
+  ended(undo: Element | null, hadFocus: boolean): void {
+    if (!undo) return;
+    const { left, top, width, height } = undo.getBoundingClientRect();
+    this.drawnAt = this.now();
+    this.last = { at: this.drawnAt, x: left + width / 2, y: top + height / 2, control: undo, keys: hadFocus };
   }
 
   /** The person did nothing since their last press here: no key, no tap, no scroll. A focus may still bring the page
@@ -84,19 +102,31 @@ export class Presses {
       this.still = false;
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      const pressKey = PRESS_KEYS.has(e.key);
+      if (!pressKey) this.last = null;
+      const onControl = closest(e.target, PRESSABLE) !== null;
+      // A held key, or the second press of an impatient one, before anything else was done.
+      if (this.last?.keys && (e.repeat || this.now() < this.last.at + AFTER_PRESS_MS)) {
+        // A held Enter presses again and again whatever gets the focus: only its first press counts.
+        if (onControl ? e.repeat && e.key === 'Enter' : !closest(e.target, TYPING)) {
+          // On the card that got the focus, a Space would scroll it out of sight.
+          e.preventDefault();
+          return;
+        }
+      }
       // Enter alone moves nothing: when it presses a control, the click below says so.
       if (e.key !== 'Enter') touched();
-      if (!PRESS_KEYS.has(e.key)) this.last = null;
-      // A held Enter presses again and again whatever gets the focus: only its first press counts.
-      else if (e.repeat && e.key === 'Enter' && this.last && closest(e.target, PRESSABLE)) e.preventDefault();
     };
     const onClick = (e: MouseEvent) => {
       const control = closest(e.target, PRESSABLE);
       if (!control) return;
       const now = this.now();
-      const press = { keyboard: e.detail === 0, x: e.clientX, y: e.clientY };
-      const underFinger = !press.keyboard && now < this.dockAt + AFTER_DRAWN_MS && closest(control, `${OURS}[data-slot="dock"]`);
-      if (underFinger || !takesPress(now, this.drawnAt, this.last, press)) {
+      const keyboard = e.detail === 0;
+      const last = keyboard && this.last?.keys === false ? null : this.last;
+      const press = { keyboard, x: e.clientX, y: e.clientY, again: last?.control === control };
+      const slot = closest(control, OURS)?.getAttribute('data-slot') ?? '';
+      const underFinger = !keyboard && now < (this.changedAt.get(slot) ?? -Infinity) + AFTER_DRAWN_MS;
+      if (underFinger || !takesPress(now, this.drawnAt, last, press)) {
         e.preventDefault();
         e.stopPropagation();
         // The first press's echo is no new act: the focus may still go where the first one sends it.
@@ -104,7 +134,7 @@ export class Presses {
         return;
       }
       if (closest(control, OURS)) {
-        this.last = { at: now, x: press.x, y: press.y };
+        this.last = { at: now, x: press.x, y: press.y, control, keys: true };
         this.drawnAt = null;
         this.still = true;
       } else {

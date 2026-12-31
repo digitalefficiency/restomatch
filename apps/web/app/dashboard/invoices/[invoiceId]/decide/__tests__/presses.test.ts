@@ -1,18 +1,25 @@
-// INV-05 · a second press never lands on a button drawn since the first one (SPEC §2.7: "a double press never decides
+// INV-05 · a second press never lands on a button the person did not go to (SPEC §2.7: "a double press never decides
 // the next gap too"; an impatient second tap or Enter pays with no reason nobody read and approves no sum nobody saw).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AFTER_DRAWN_MS, AFTER_PRESS_MS, Presses, SAME_PLACE_PX, takesPress } from '../presses';
 
 describe('takesPress', () => {
   const last = { at: 1_000, x: 100, y: 100 };
-  const here = { keyboard: false, x: 100, y: 100 };
-  const elsewhere = { keyboard: false, x: 100 + SAME_PLACE_PX + 1, y: 100 };
-  const byKey = { keyboard: true, x: 0, y: 0 };
+  const here = { keyboard: false, x: 100, y: 100, again: false };
+  const elsewhere = { keyboard: false, x: 100 + SAME_PLACE_PX + 1, y: 100, again: false };
+  const byKey = { keyboard: true, x: 0, y: 0, again: true };
 
   it('the first press counts, and any press on something that was already there', () => {
     expect(takesPress(5, 4, null, here)).toBe(true);
     expect(takesPress(1_010, null, last, here)).toBe(true);
     expect(takesPress(1_010, null, last, byKey)).toBe(true);
+  });
+
+  it('by keyboard, on another control than the last one: the focus was moved there, so it is an echo with nothing drawn', () => {
+    const moved = { ...byKey, again: false };
+    expect(takesPress(1_010, null, last, moved)).toBe(false);
+    expect(takesPress(last.at + AFTER_PRESS_MS - 1, null, last, moved)).toBe(false);
+    expect(takesPress(last.at + AFTER_PRESS_MS, null, last, moved)).toBe(true);
   });
 
   it.each([
@@ -25,7 +32,7 @@ describe('takesPress', () => {
   });
 
   it('a finger lands a little beside itself: the same place is a circle of 48 px', () => {
-    expect(takesPress(1_100, 1_050, last, { keyboard: false, x: 100 + SAME_PLACE_PX, y: 100 })).toBe(false);
+    expect(takesPress(1_100, 1_050, last, { ...here, x: 100 + SAME_PLACE_PX })).toBe(false);
     expect(takesPress(1_100, 1_050, last, elsewhere)).toBe(true);
   });
 
@@ -57,30 +64,39 @@ function fakeWindow() {
   };
 }
 
-/** What stands under the pointer: a control of ours (in the dock or not), a control of the page, or plain text. */
-function on(what: 'ours' | 'dock' | 'page' | 'text') {
-  const control = {
+type What = 'ours' | 'other' | 'dock' | 'dialog' | 'page' | 'text' | 'field';
+
+/** What a press meets: a control of ours (`other`: a second one; in the dock, in the dialog's foot), a control of the
+ *  page, plain text (the card that holds the focus too), or a field. The same word is the same element. */
+const elements = new Map<What, object>();
+function on(what: What) {
+  const known = elements.get(what);
+  if (known) return known;
+  const el = {
+    getAttribute: () => (what === 'dock' || what === 'dialog' ? what : 'card'),
+    getBoundingClientRect: () => ({ left: 70, top: 578, width: 60, height: 44 }),
     closest: (selector: string) => {
-      if (selector.includes('button')) return what === 'text' ? null : control;
-      if (selector.includes('data-slot="dock"')) return what === 'dock' ? control : null;
-      return what === 'ours' || what === 'dock' ? control : null;
+      if (selector.includes('button')) return what === 'text' || what === 'field' ? null : el;
+      if (selector.includes('textarea')) return what === 'field' ? el : null;
+      return what === 'page' || what === 'text' || what === 'field' ? null : el;
     },
   };
-  return control;
+  elements.set(what, el);
+  return el;
 }
 
 describe('Presses', () => {
   let now = 0;
   let win: ReturnType<typeof fakeWindow>;
   let presses: Presses;
-  const click = (what: Parameters<typeof on>[0], over: Record<string, unknown> = {}) => {
+  const click = (what: What, over: Record<string, unknown> = {}) => {
     const e = win.fire('click', { target: on(what), detail: 1, clientX: 100, clientY: 600, ...over });
     return e.stopPropagation.mock.calls.length === 0;
   };
   const key = (k: string, over: Record<string, unknown> = {}) => win.fire('keydown', { key: k, target: on('ours'), repeat: false, ...over });
-  const enter = () => {
-    key('Enter');
-    return click('ours', { detail: 0, clientX: 0, clientY: 0 });
+  const enter = (what: What = 'ours') => {
+    key('Enter', { target: on(what) });
+    return click(what, { detail: 0, clientX: 0, clientY: 0 });
   };
 
   beforeEach(() => {
@@ -129,6 +145,38 @@ describe('Presses', () => {
     expect(enter()).toBe(false);
   });
 
+  it('a second Enter where the first one sent the focus decides nothing, though nothing new was drawn there', () => {
+    // The pinned amount's button gives the focus to the claim, which has been in the card all along.
+    expect(enter('other')).toBe(true);
+    now += 300;
+    expect(enter('ours')).toBe(false);
+    // Nor does it close the document whose "בטלו" was pressed and whose close button holds the focus since.
+    now += 300;
+    expect(enter('page')).toBe(false);
+    now += AFTER_PRESS_MS;
+    expect(enter('ours')).toBe(true);
+  });
+
+  it('the same button again, with nothing new on it, is the desk\'s own to judge', () => {
+    expect(enter()).toBe(true);
+    now += 100;
+    expect(enter()).toBe(true);
+  });
+
+  it('a second Space, or a held one, does not scroll away the card that got the focus; in a field it is a space', () => {
+    key(' ');
+    click('ours', { detail: 0, clientX: 0, clientY: 0 });
+    now += 200;
+    expect(key(' ', { target: on('text') }).preventDefault).toHaveBeenCalled();
+    expect(presses.undisturbed).toBe(true);
+    expect(key(' ', { target: on('field') }).preventDefault).not.toHaveBeenCalled();
+    now += AFTER_PRESS_MS;
+    expect(key(' ', { target: on('text'), repeat: true }).preventDefault).toHaveBeenCalled();
+    // Later, and pressed anew, it is the page's own key again.
+    expect(key(' ', { target: on('text') }).preventDefault).not.toHaveBeenCalled();
+    expect(presses.undisturbed).toBe(false);
+  });
+
   it('what was drawn in the same tick as the press is new, on a clock that does not move between them', () => {
     presses.drew();
     now += 400;
@@ -156,7 +204,7 @@ describe('Presses', () => {
     const repeat = key('Enter', { repeat: true });
     expect(repeat.preventDefault).toHaveBeenCalled();
     // A new line in the note of a pass-on is not a press.
-    const typing = key('Enter', { repeat: true, target: on('text') });
+    const typing = key('Enter', { repeat: true, target: on('field') });
     expect(typing.preventDefault).not.toHaveBeenCalled();
     // Nothing of ours was pressed before: the page's own keys are the page's.
     now += 100;
@@ -164,14 +212,37 @@ describe('Presses', () => {
     expect(key('Enter', { repeat: true }).preventDefault).not.toHaveBeenCalled();
   });
 
-  it('a dock that has just come under the finger takes no pointer for a moment, wherever the last press was', () => {
+  it.each(['dock', 'dialog'] as const)('a %s that now speaks for another gap takes no pointer for a moment, wherever the last press was', (where) => {
     now += 5_000;
-    presses.drew('dock');
+    presses.drew(where);
     now += AFTER_DRAWN_MS - 1;
-    expect(click('dock')).toBe(false);
-    expect(click('ours', { clientY: 100 })).toBe(true); // only the dock
+    expect(click(where)).toBe(false);
+    expect(click('ours', { clientY: 100 })).toBe(true); // a card stands where it stood
     now += 1;
-    expect(click('dock')).toBe(true);
+    expect(click(where)).toBe(true);
+  });
+
+  it('the message ends by itself under a finger that was going for "בטלו": the tap is none on what it covered', () => {
+    presses.ended(on('other') as unknown as Element, false);
+    now += 500;
+    expect(click('ours', { clientX: 90, clientY: 610 })).toBe(false); // beside the middle of "בטלו", 60 by 44
+    expect(click('ours', { clientX: 90, clientY: 300 })).toBe(true); // anywhere else a tap is a tap
+    presses.ended(on('other') as unknown as Element, false);
+    now += AFTER_PRESS_MS;
+    expect(click('ours', { clientX: 90, clientY: 610 })).toBe(true);
+    // No message on the page: nothing was under the finger.
+    presses.ended(null, true);
+    expect(enter()).toBe(true);
+  });
+
+  it('and by keyboard: only a focus that was on "בטלו" was moved, so only then an Enter is its echo', () => {
+    presses.ended(on('other') as unknown as Element, true);
+    now += 50;
+    expect(enter()).toBe(false);
+    now += AFTER_PRESS_MS;
+    presses.ended(on('other') as unknown as Element, false);
+    now += 50;
+    expect(enter()).toBe(true);
   });
 
   it('a click on plain text, or on nothing pressable, is not looked at', () => {
