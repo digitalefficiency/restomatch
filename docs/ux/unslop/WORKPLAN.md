@@ -325,6 +325,12 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
   `recovery/claim-peek.tsx:76`. After the merge, delete what UNSLOP-07 kept only for the other branches, if nothing uses
   it any more: `FlowAccent`, `FlowBar`, the `flow` prop of `Card`, and the last rule about `flow-stream` in
   `globals.css` (`showcase/approvals/page.tsx` still names it, and belongs to the second step of UNSLOP-02).
+- **What is left of item 16** (page titles at 24 px under the menu's name), single lines again. Three titles are still
+  20 px by hand: `orders/new/wizard.tsx:915` and `inventory/count/count-screen.tsx` 460 and 910. Give them the class of
+  the shared title, `text-title-lg`. The notification settings show two page titles: `settings/notifications/page.tsx:24`
+  goes from level 1 to level 2, together with the check in `e2e/W3-03.spec.ts` that expects `level: 1` for "התראות".
+  "אינטגרציות" becomes "חיבורים" in `messages/components/he.ts:26` and `messages/admin/he.ts:111`, both yours. The error
+  pages keep their small titles.
 - **Role names, after #408:** "נכנסתם כ־{role} ב־{branch}." (`common/he.ts:102`) reads badly with the name of an
   area. Write "התפקיד שלכם ב־{branch}: {role}." Old names are still written out in `recovery/he.ts` 190 and 246 and
   in `admin/he.ts` 235 and 236.
