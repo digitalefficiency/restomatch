@@ -994,6 +994,10 @@ const until = (page: Page, ok: () => Promise<boolean> | boolean) =>
       { intervals: [50] },
     )
     .toBe(true);
+/** What the screen reads after a decision draws the card's result and its button to the next gap. On a paused clock that
+ *  is this very moment too, whenever the server answers, so a second is counted from there. */
+const readAgain = (page: Page, gap: Gap) =>
+  until(page, async () => (await cardOf(page, gap).getByTestId('gap-decided').count()) === 1 && (await cardOf(page, gap).getByTestId('next-gap').count()) === 1);
 
 test('3 · ten seconds, held under the pointer, and never past twelve', async ({ page }) => {
   const shown = async () => (await message(page).count()) === 1;
@@ -1299,6 +1303,7 @@ test('8 · what was drawn this very moment takes no press, a second later it doe
 
   await until(page, async () => (await message(page).count()) === 1);
   await undo(page).click();
+  await readAgain(page, 'one');
   await page.clock.runFor(1_100);
   expect(sent()).toEqual(['approvals.approve', 'approvals.approve']);
   await undo(page).click();
@@ -1316,6 +1321,7 @@ test('3 · "בטלו" that became another decision’s under the focus this very
   await page.clock.pauseAt(t0 + 60_000);
   await claimIn(at(page, 'card', 'ofOwner')).click();
   await until(page, async () => (await message(page).count()) === 1);
+  await readAgain(page, 'ofOwner');
   await page.clock.runFor(1_100);
   const answer = await hold(page, 'approve');
   await claimIn(at(page, 'card', 'ofManager')).click();
