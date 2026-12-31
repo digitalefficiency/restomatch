@@ -8,8 +8,9 @@ folder lives") and read the sections it points to. Your contract is still your s
 **Why.** The area was ten open pull requests, stacked on each other, and the owner merges each by hand. The parts
 that are finished are now merged on this folder's branch, `claude/admiring-faraday-3oxulo` (pull request 398),
 in this order: 405 and 406, 396, `INV-00` (397), `INV-01` (401), `INV-03` (403), `INV-04` (399). Each keeps its
-own commits, so GitHub marks its pull request as merged when 398 merges. No session takes `main` in by itself any
-more.
+own commits. When 398 merges with a merge commit, GitHub marks the ones based on `main` (396, 397, 405) as merged;
+the stacked ones (399, 401, 403, 406) are closed by hand with a link to 398. No session takes `main` in by itself
+any more.
 
 - **One conflict,** in `packages/api/src/routers/approvals.ts`: 396 reads the queue inside `withJitOff`, and
   `INV-00` reads each row's gap facts right after it. Both stay.
