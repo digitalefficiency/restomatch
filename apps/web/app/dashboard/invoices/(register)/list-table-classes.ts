@@ -71,7 +71,7 @@ export const T = {
   phoneLabel: 'text-caption text-fg-secondary lg:hidden',
   due: (open: boolean) =>
     cn('whitespace-nowrap text-fg-secondary max-lg:col-span-2 max-lg:row-start-4 max-lg:pt-0.5 max-lg:text-sub', open && 'lg:hidden'),
-  dueLeft: 'text-caption text-fg-tertiary max-lg:ms-2 lg:block lg:[@container(min-width:1050px)]:ms-2 lg:[@container(min-width:1050px)]:inline',
+  dueLeft: 'text-caption text-fg-tertiary max-lg:ms-1 lg:block lg:[@container(min-width:1050px)]:ms-1 lg:[@container(min-width:1050px)]:inline',
   status: (open: boolean) =>
     cn('whitespace-nowrap max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', open && 'lg:whitespace-normal lg:[@container(min-width:560px)]:whitespace-nowrap'),
   who: 'max-lg:col-span-2 max-lg:row-start-5 max-lg:pt-0.5 lg:min-w-[var(--who)]',

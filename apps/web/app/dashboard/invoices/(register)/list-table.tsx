@@ -220,7 +220,7 @@ function CellContent({ id, row, ctx, open, foldNumber }: CellContentProps) {
         <>
           <span className="lg:hidden">{t('register.col.due')} </span>
           <Ltr>{due.date}</Ltr>
-          {due.left ? <span className={T.dueLeft}>{due.left}</span> : null}
+          {due.left ? <span className={T.dueLeft}> {due.left}</span> : null}
         </>
       );
     }
