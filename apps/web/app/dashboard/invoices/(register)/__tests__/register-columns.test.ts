@@ -55,7 +55,7 @@ describe('the columns of the invoices list (SPEC 3.6)', () => {
 
 describe('the heads on the screen', () => {
   it('are those of the file, at rest', () => {
-    const heads = columnHeads({ figuresOnly: false, summaryOpen: false }, 'he');
+    const heads = columnHeads({ figuresOnly: false }, 'he');
     expect(registerColumns(context()).map((c) => [c.id, c.header])).toEqual(Object.entries(heads));
   });
 
@@ -63,11 +63,7 @@ describe('the heads on the screen', () => {
     ['he', 'סכום, ₪ כולל מע״מ', 'פער, ₪ לפני מע״מ'],
     ['en', 'Total, ₪ incl. VAT', 'Gap, ₪ before VAT'],
   ] as const)('say the ₪ once, where the cells print the figure alone: %s', (locale, total, gap) => {
-    expect(columnHeads({ figuresOnly: true, summaryOpen: false }, locale)).toMatchObject({ total, gap });
-  });
-
-  it('beside an open summary, which tells why, say only with whom', () => {
-    expect(columnHeads({ figuresOnly: false, summaryOpen: true }, 'he').who).toBe('אצל מי');
+    expect(columnHeads({ figuresOnly: true }, locale)).toMatchObject({ total, gap });
   });
 });
 

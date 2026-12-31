@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { lostSpaces, markupOf, nothing, piece, pieces, propsOf, wordsIn } from './markup';
+import { classesOf, lostSpaces, markupOf, nothing, parse, piece, pieces, propsOf, tagged, textIn, withAttr, wordsIn } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import { columnsShown, registerColumns } from '../columns';
 import { NO_SUPPLIER, type SupplierOption } from '../filter';
@@ -95,6 +95,20 @@ describe('the bar under the cards', () => {
     expect(pieces(html, COUNT)).toHaveLength(2);
     expect(pieces(html, LINES)).toHaveLength(1);
     expect(pieces(html, SUPPLIER)).toHaveLength(1);
+  });
+
+  it('a tablet, whose rows are those of a phone, keeps the file: it has no columns to choose and no density', () => {
+    const drawn = parse(bar());
+    /** The widths under which a menu is not drawn, from the elements around its button. */
+    const hiddenBelow = (words: string) => {
+      const around = withAttr(drawn, 'class').filter((el) => tagged(el, 'button').some((button) => textIn(button).trim() === words));
+      return ['max-md:hidden', 'max-lg:hidden'].filter((name) => around.some((el) => classesOf(el).includes(name)));
+    };
+    expect(['עמודות', 'צפיפות', 'ייצוא'].map((words) => [words, hiddenBelow(words).at(-1)])).toEqual([
+      ['עמודות', 'max-lg:hidden'],
+      ['צפיפות', 'max-lg:hidden'],
+      ['ייצוא', 'max-md:hidden'],
+    ]);
   });
 
   it.each(['he', 'en'] as const)('loses no space between two texts (%s)', (locale) => {

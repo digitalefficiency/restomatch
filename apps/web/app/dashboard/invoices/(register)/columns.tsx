@@ -57,11 +57,8 @@ export function columnsShown(cols: readonly string[] | null): ColumnId[] {
   return cols == null ? [...COLUMN_IDS] : COLUMN_IDS.filter((id) => ALWAYS.includes(id) || cols.includes(id));
 }
 
-/** The words over the columns: the bookkeeper's dense table says the ₪ in them, and beside an open summary one is short. */
-export function columnHeads(
-  { figuresOnly, summaryOpen }: { figuresOnly: boolean; summaryOpen: boolean },
-  locale: Locale,
-): Record<ColumnId, string> {
+/** The words over the columns: the bookkeeper's dense table says the ₪ in them. */
+export function columnHeads({ figuresOnly }: { figuresOnly: boolean }, locale: Locale): Record<ColumnId, string> {
   const t = createTranslator(locale, invoices);
   return {
     supplier: t('register.col.supplier'),
@@ -70,7 +67,7 @@ export function columnHeads(
     total: t(figuresOnly ? 'list.table.totalFigures' : 'register.col.total'),
     due: t('register.col.due'),
     status: t('register.col.status'),
-    who: t(summaryOpen ? 'list.table.whoShort' : 'list.table.who'),
+    who: t('list.table.who'),
     gap: t(figuresOnly ? 'list.table.gapFigures' : 'register.col.gap'),
   };
 }
@@ -84,7 +81,7 @@ const shekels = (agorot: number): number => Math.round(agorot) / 100;
 export function registerColumns(ctx: RowContext): ColumnDef<RegisterRow>[] {
   const { locale, timeZone } = ctx;
   const t = createTranslator(locale, invoices);
-  const heads = columnHeads({ figuresOnly: false, summaryOpen: false }, locale);
+  const heads = columnHeads({ figuresOnly: false }, locale);
   const defs: Record<ColumnId, Omit<ColumnDef<RegisterRow>, 'id' | 'header'>> = {
     supplier: { identity: true, value: (r) => r.supplierName ?? t('needsLines.noSupplier') },
     number: { value: (r) => r.invoiceNumber ?? '' },

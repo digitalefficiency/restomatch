@@ -130,13 +130,13 @@ describe('the group of cards', () => {
     for (const { attrs } of drawn) expect(attrs).toMatchObject({ type: 'button', 'data-count': '2', 'data-total': '118050', 'data-record': '' });
   });
 
-  it('gives up the third line at a desk while a summary is open, and keeps it on a phone', () => {
-    const note = (summaryOpen: boolean) => {
-      const drawn = draw({ cards: [card({ note: 'שני פערים' })], summaryOpen });
-      return classesOf(one(tagged(drawn, 'span').filter((e) => textIn(e) === 'שני פערים')));
-    };
-    expect(note(true)).toContain('lg:hidden');
+  it('gives up the third line at a desk while a summary is open, where the table gives up its reasons; a phone and a wide desk keep it', () => {
+    const drawn = (summaryOpen: boolean) => draw({ cards: [card({ note: 'שני פערים' })], summaryOpen });
+    const note = (summaryOpen: boolean) => classesOf(one(tagged(drawn(summaryOpen), 'span').filter((e) => textIn(e) === 'שני פערים')));
+    expect(note(true)).toEqual(expect.arrayContaining(['lg:hidden', 'lg:[@container(min-width:950px)]:block']));
     expect(note(false)).not.toContain('lg:hidden');
+    // By the width of the cards themselves.
+    expect(classesOf(only(drawn(true), 'role', 'group'))).toContain('[container-type:inline-size]');
   });
 
   it('hands over the card that was pressed, a pressed one too', () => {

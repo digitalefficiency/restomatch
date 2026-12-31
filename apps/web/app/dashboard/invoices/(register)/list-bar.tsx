@@ -93,10 +93,15 @@ export function ListBar({
       {hasInvoices ? (
         <div className="ms-auto flex items-center gap-3">
           {summaryOpen ? null : (
-            <div className={`${QUIET_MENUS} max-lg:hidden print:hidden`}>
-              <ColumnsMenu columns={columns} visible={[...columnsShown]} onChange={onColumns} />
-              <DensityMenu value={density} onChange={onDensity} />
-              <ExportMenu onCsv={onExport} />
+            // A tablet has the rows of a phone, with no columns to choose and no density: the file is left.
+            <div className="flex items-center gap-0.5 max-md:hidden print:hidden">
+              <div className={`${QUIET_MENUS} max-lg:hidden`}>
+                <ColumnsMenu columns={columns} visible={[...columnsShown]} onChange={onColumns} />
+                <DensityMenu value={density} onChange={onDensity} />
+              </div>
+              <div className={`${QUIET_MENUS} max-lg:[&>div>button]:min-h-11`}>
+                <ExportMenu onCsv={onExport} />
+              </div>
             </div>
           )}
           <div className="relative w-[150px]">

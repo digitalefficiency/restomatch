@@ -42,12 +42,13 @@ const TAG = 'e2e-INV-02';
  * The fixture's months, counted back from the day of the run (the list opens ?month=-24…0). The seed and the other
  * specs write a few months back at most; INV-02-keyboard.spec.ts has the three before these.
  */
-const MONTH = { full: -14, paged: -15, calm: -16, empty: -17, two: -18, unread: -19 } as const;
+const MONTH = { bare: -13, full: -14, paged: -15, calm: -16, empty: -17, two: -18, unread: -19 } as const;
 type Sql = ReturnType<typeof e2eSql>;
 
 type Key =
   | 'OWN' | 'OWN2' | 'PAGE' | 'MGR' | 'MGRB' | 'DUP' | 'CONS' | 'WAIT' | 'HELD' | 'ALLOC' | 'CAR' | 'INC' | 'CREDIT'
   | 'BILLED' | 'NULL' | 'PAID' | 'PAIDGAP' // full
+  | 'BARE' | 'PRICED' // bare
   | 'ONLYPAGE' // paged
   | 'CALM1' | 'CALM2' // calm
   | 'TWO1' | 'TWO2' // two
@@ -201,6 +202,9 @@ async function seed(sql: Sql): Promise<Fx> {
   await run(await invoice('PAID', 6, 900, { by: 1, status: 'paid' }), 0);
   gap.paid = await addGap(await run(await invoice('PAIDGAP', 5, 1100, { status: 'paid' }), 45), { severity: 'warn', delta: 45, role: 'owner', days: 1 });
 
+  // An arrival with no order: the owner's gap, with no ₪. It stands beside a gap that has some.
+  await addGap(await run(await invoice('BARE', 11, 500, { month: MONTH.bare }), 0), { type: 'UNORDERED_ARRIVAL', severity: 'block', delta: 0, role: 'owner', rule: 'severity-block', days: 4 });
+  await addGap(await run(await invoice('PRICED', 10, 400, { month: MONTH.bare, by: 1 }), 40), { severity: 'warn', delta: 40, role: 'owner', days: 2 });
   gap.onlyPage = await addGap(await run(await invoice('ONLYPAGE', 10, 250, { month: MONTH.paged }), 35), { type: 'QTY_OVER', severity: 'block', delta: 35, exp: 1, act: 2, role: 'owner', rule: 'severity-block', days: 3 });
   await openPage(inv.ONLYPAGE, 2);
   await run(await invoice('CALM1', 11, 150, { month: MONTH.calm }), 0);
@@ -613,7 +617,8 @@ for (const viewer of VIEWERS) {
       CARDS[viewer].slice(0, -1).map((id) => {
         const p = list.places.find((x) => x.id === id)!;
         const dot = CARD_DOT[id] ?? null;
-        const note = id.startsWith('r-') ? gapsOfText(p.openCount, p.openAgorot, 'he') : (CARD_NOTE[id] ?? '');
+        // "שולמו" too: a paid invoice whose gap is still open, as the line of the whole month counts it.
+        const note = p.openCount > 0 ? gapsOfText(p.openCount, p.openAgorot, 'he') : (CARD_NOTE[id] ?? '');
         return {
           id, dot, dotDrawn: dot != null, count: p.count, total: p.totalInclVatAgorot, record: true, pressed: false,
           text: tight(`${dot ? LEVEL[dot] : ''} ${id === `r-${viewer}` ? 'אצלכם' : CARD_NAME[id]} ${p.count} ${amountText(p.totalInclVatAgorot, 'incl', 'he')} ${note}`),
@@ -675,6 +680,25 @@ test('the only gap is on a page open in the inbox: the sentence stays, the butto
     await expect(lead(page).locator('a, button'), viewer).toHaveText(['למסך האישורים']);
     await expect(lead(page).getByRole('link'), viewer).toHaveAttribute('href', '/dashboard/approvals');
     expect(await filled(page), viewer).toEqual([]);
+    await page.context().close();
+  }
+});
+
+test('a gap with no ₪ beside one that has some: the sentence and the whole month say how many they are', async ({ browser }) => {
+  const SAY: Record<Viewer, (amount: string) => string> = {
+    owner: (amount) => `2 פערים בסך ${amount} מחכים לכם.`,
+    manager: (amount) => `אין פער שמחכה לכם, ו־2 פערים בסך ${amount} אצל הבעלים.`,
+    bookkeeper: (amount) => `אין פער שמחכה לכם, ו־2 פערים בסך ${amount} אצל הבעלים.`,
+  };
+  for (const viewer of VIEWERS) {
+    const page = await open(browser, viewer, { month: 'bare' });
+    const { open: gaps, totals } = await listOf(page, monthNow('bare'));
+    const amount = openAmountText(gaps.openAgorot, 'he')!;
+    expect([gaps.count, amount]).toEqual([2, amountText(4_000, 'excl', 'he')]);
+    expect(await sentence(page), viewer).toBe(plain(SAY[viewer](amount)));
+    const notes = Object.fromEntries((await cardsOf(page)).map((c) => [c.id, c.text]));
+    expect(Object.keys(notes).sort(), viewer).toEqual(['all', 'r-owner', 'wait']);
+    expect(notes.all, viewer).toBe(tight(`כל החודש 2 ${amountText(totals.totalInclVatAgorot, 'incl', 'he')} 2 פערים פתוחים · ${amount}`));
     await page.context().close();
   }
 });
@@ -1254,6 +1278,22 @@ test('a phone, the bookkeeper: no dense rows, whatever was chosen, and ₪ and i
   await page.context().close();
 });
 
+test('a tablet has the rows of a phone, with no columns or density to choose, and keeps the file; a phone has none', async ({ browser }) => {
+  const page = await open(browser, 'owner', { device: { ...PHONE, viewport: { width: 834, height: 1112 } } });
+  await expect(rows(page)).toHaveCount(8);
+  const menu = (name: string) => page.locator('main').getByRole('button', { name, exact: true });
+  for (const name of ['עמודות', 'צפיפות']) await expect(menu(name), name).toBeHidden();
+  await menu('ייצוא').tap();
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'הורדת CSV (Excel)' }).tap()]);
+  const lines = csvLines(readFileSync(await file.path(), 'utf8'));
+  expect(lines.filter((l) => l[1]?.startsWith(PREFIX)).map((l) => l[1]!.replace(PREFIX, '')), 'every row, not the eight that are drawn').toEqual(ORDER.owner);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await smallTargets(page)).toEqual([]);
+  await page.setViewportSize({ width: 767, height: 1112 });
+  await expect(menu('ייצוא')).toBeHidden();
+  await page.context().close();
+});
+
 /** The words of a cell that stand over the words of another cell of the same line. */
 const collisions = (page: Page) =>
   page.locator('main tr').evaluateAll((lines) =>
@@ -1268,11 +1308,19 @@ const collisions = (page: Page) =>
     }),
   );
 
-for (const width of [1440, 1280, 1024]) {
-  test(`at ${width} the summary stands beside the table, which gives up columns for it; the row does not move, and nothing scrolls sideways or prints over its neighbour`, async ({ browser }) => {
-    const page = await open(browser, 'owner', { device: { viewport: { width, height: 900 } } });
+// Once with motion reduced, when globals.css puts off by a frame every size that has a transition: the bookkeeper's dense rows
+// at 1280 wrap by the new sizes, and moved by 48 px.
+for (const [width, reducedMotion, viewer] of [
+  [1600, 'no-preference', 'owner'], [1440, 'no-preference', 'owner'], [1280, 'reduce', 'bookkeeper'], [1024, 'no-preference', 'owner'],
+] as const) {
+  // A wide desk has room for the whole table beside the summary; the others give up what the summary says.
+  const wide = width === 1600;
+  test(`at ${width} the summary stands beside the table, which ${wide ? 'stays whole' : 'gives up columns for it'}; the row does not move, and nothing scrolls sideways or prints over its neighbour`, async ({ browser }) => {
+    const page = await open(browser, viewer, { device: { viewport: { width, height: 900 } } });
+    await page.emulateMedia({ reducedMotion });
     const heads = () => page.locator('main thead th').evaluateAll((els) => els.filter((el) => el.checkVisibility()).map((el) => el.getAttribute('data-col')));
-    expect(await heads()).toEqual(expect.arrayContaining(['supplier', 'date', 'total', 'due', 'status', 'who', 'gap']));
+    const atRest = await heads();
+    expect(atRest).toEqual(expect.arrayContaining(['supplier', 'date', 'total', 'due', 'status', 'who', 'gap']));
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     expect(await collisions(page)).toEqual([]);
 
@@ -1289,9 +1337,12 @@ for (const width of [1440, 1280, 1024]) {
     const [r, s] = [(await pressed.boundingBox())!, (await summary(page).boundingBox())!];
     expect(s.x + s.width <= r.x + 1 || r.x + r.width <= s.x + 1).toBe(true);
     const beside = await heads();
-    for (const col of ['date', 'due']) expect(beside, col).not.toContain(col);
+    if (wide) expect(beside).toEqual(atRest);
+    else for (const col of ['date', 'due']) expect(beside, col).not.toContain(col);
     expect(beside).toEqual(expect.arrayContaining(['supplier', 'total', 'status', 'who', 'gap']));
-    await expect(page.locator('main thead [data-col="who"]')).toHaveText('אצל מי');
+    expect(plain(await page.locator('main thead [data-col="who"]').innerText())).toBe(wide ? 'אצל מי ולמה' : 'אצל מי');
+    expect((await cellOf(page, 'MGRB', 'who')).includes('חיוב על יותר ממה שהתקבל'), 'the reason').toBe(wide);
+    expect(await card(page, 'r-manager').innerText().then((text) => text.includes('פער')), "the card's third line").toBe(wide);
     await page.keyboard.press('Escape');
     await expect(summary(page)).toHaveCount(0);
     expect(await moved(), 'px, closed').toBeLessThanOrEqual(1);

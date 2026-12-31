@@ -191,12 +191,27 @@ const expectOn = (page: Page, index: number, why?: string) => expect.poll(() => 
 const focusKept = (page: Page, why: string) =>
   expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-testid="invoice-register"]') != null), why).toBe(true);
 const top = async (page: Page, index: number) => (await at(page, index).boundingBox())!.y;
+/** The page as it is printed: what is on the paper beside the list, and whether the head and the foot of the table stand where they are. */
+async function onPaper(page: Page) {
+  await page.emulateMedia({ media: 'print' });
+  const paper = await page.evaluate(() => {
+    const list = document.querySelector('[data-testid="invoice-register"]')!;
+    const says = (el: Element) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+    const outside = [...document.querySelectorAll('body *')].filter((el) => !list.contains(el) && says(el) && el.checkVisibility({ visibilityProperty: true }));
+    const moves = [...list.querySelectorAll('*')].filter((el) => ['sticky', 'fixed'].includes(getComputedStyle(el).position) && el.checkVisibility());
+    return { outside: outside.map((el) => el.textContent!.trim()), standsStill: moves.length === 0 };
+  });
+  await page.emulateMedia({ media: null });
+  return paper;
+}
 /** How the server answers from here on when the list is read: another month, or this one again. A link's prefetch goes through. */
 const onRead = (page: Page, answer: (route: Route) => Promise<unknown>) =>
   page.route(
     (url) => url.pathname === '/dashboard/invoices' && url.searchParams.has('_rsc'),
     (route) => (route.request().headers()['next-router-prefetch'] ? route.continue() : answer(route)),
   );
+/** The sign of life that the app asks of its server. */
+const HEALTH = /\/api\/healthz/;
 /** Only after a while: there is time to press something else. */
 const slowly = async (route: Route) => {
   await new Promise((later) => setTimeout(later, 1_500));
@@ -452,6 +467,7 @@ test('the file and the paper hold every page', async ({ browser }) => {
   // What a browser does around a print: every row over their sum on the paper, then the page as it was.
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   await expect(rows(page)).toHaveCount(COUNT);
+  expect(await onPaper(page), 'a small print scale is a sheet as wide as a desk').toEqual({ outside: [], standsStill: true });
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await expect(rows(page)).toHaveCount(PAGE_SIZE);
   await done(page);
@@ -461,6 +477,7 @@ test('the file and the paper hold every page', async ({ browser }) => {
   await phone.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   await expect(rows(phone)).toHaveCount(COUNT);
   await expect(sheet(phone), 'no sheet on the paper').toHaveCount(0);
+  expect(await onPaper(phone), 'nor the bar at the foot of the window, over the last lines').toEqual({ outside: [], standsStill: true });
   await phone.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await expect(sheet(phone)).toBeVisible();
   await expect(rows(phone)).toHaveCount(8);
@@ -562,6 +579,7 @@ test('a double click on a row opens its summary, whatever the second press comes
     await page.mouse.dblclick(...point);
     await page.waitForTimeout(500); // what a second press that counts would do
     await shows(page, OWN - 1);
+    await expect(at(page, OWN - 1), 'the focus stays on the row that is open').toBeFocused();
     expect(left, 'the list is not left').toEqual([]);
     return page.evaluate(([x, y]) => {
       const el = document.elementFromPoint(x, y);
@@ -820,14 +838,15 @@ test('a tablet turned with the summary open keeps the summary, and the focus on 
 /* ───────────────────────────── months, and the way back (acceptance 12) ───────────────────────────── */
 
 test('the months step from the keyboard: the focus stays on its arrow, another month starts over, and at the end of the range the arrow leads nowhere', async ({ browser }) => {
-  const page = await open(browser, address('many', `&view=ok&page=2&sel=${fx.many[COUNT - 1]}`));
+  const page = await open(browser, address('many', `&view=ok&page=2&d=compact&sel=${fx.many[COUNT - 1]}`));
   const [prev, next] = [page.getByRole('link', { name: 'החודש הקודם' }), page.getByRole('link', { name: 'החודש הבא' })];
   await shows(page, COUNT - 1);
   await prev.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator(`tr[data-row-id="${fx.back}"]`)).toBeVisible();
   await expect(prev).toBeFocused();
-  await expect(page).toHaveURL(address('back'));
+  await expect(page, 'the table keeps its density').toHaveURL(address('back', '&d=compact'));
+  await expect(page.locator('table[data-dense]')).toHaveCount(1);
   await expect(pane(page)).toHaveCount(0);
   await expect(card(page, 'all')).toHaveAttribute('aria-pressed', 'true');
   const month = await page.getByTestId('register-month').innerText();
@@ -845,10 +864,10 @@ test('the months step from the keyboard: the focus stays on its arrow, another m
   await expect(card(page, 'ok')).toHaveAttribute('aria-pressed', 'true');
   // A place and a page without a summary stay behind with their month too.
   await pane(page).getByRole('button', { name: 'סגירת התקציר' }).click();
-  await expect(page).toHaveURL(address('many', '&view=ok&page=2'));
+  await expect(page).toHaveURL(address('many', '&view=ok&page=2&d=compact'));
   await prev.click();
   await expect(page.locator(`tr[data-row-id="${fx.back}"]`)).toBeVisible();
-  await expect(page).toHaveURL(address('back'));
+  await expect(page).toHaveURL(address('back', '&d=compact'));
   await expect(card(page, 'all')).toHaveAttribute('aria-pressed', 'true');
 
   for (const [offset, end] of [[0, next], [-24, prev]] as const) {
@@ -889,7 +908,10 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
   const said = page.locator('[data-live="polite"]').first();
   // As `page.tsx` sends what it could not read: null in its place.
   let missing: RegExp | null = /("list":)\{.*?\}(,"lines":)/s;
+  let down = false;
+  await page.route(HEALTH, (route) => (down ? route.abort() : route.continue()));
   await onRead(page, async (route) => {
+    if (down) return route.abort();
     if (!missing) return route.continue();
     const answer = await route.fetch();
     await route.fulfill({ response: answer, body: (await answer.text()).replace(missing, '$1null$2') });
@@ -900,6 +922,14 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
   await expect(list).not.toContainText(/₪|חשבוניות החודש|אין כאן/);
   const month = await page.getByTestId('register-month').innerText();
   await expect(said).toHaveText(`${month}. ${failed}`);
+  // No way to the server: "נסו שוב" asks first and stays. The router would leave the list for the browser's own error page.
+  down = true;
+  await page.evaluate(() => Object.assign(window, { samePage: true }));
+  await retry.click();
+  await page.waitForTimeout(1_000);
+  expect(await page.evaluate(() => 'samePage' in window), 'the page was not loaded anew').toBe(true);
+  await expect(list).toContainText(failed);
+  down = false;
   missing = /("lines":)\{.*?\}(,"unread":)/s;
   await retry.click();
   await expect(page.locator(`tr[data-row-id="${fx.back}"]`)).toBeVisible();
@@ -931,7 +961,7 @@ test('Back from an invoice brings the list as it was left, with no network too: 
   });
   await page.waitForURL(new RegExp(`/dashboard/invoices/${fx.many[10]}\\?from=register`));
   // The list would read itself again. With no way to the server that ends on the browser's own error page, in the list's place.
-  await page.route(/\/api\/healthz/, (route) => route.abort());
+  await page.route(HEALTH, (route) => route.abort());
   await onRead(page, (route) => route.abort());
   await page.evaluate(() => Object.assign(window, { samePage: true }));
   await page.goBack();
@@ -940,6 +970,30 @@ test('Back from an invoice brings the list as it was left, with no network too: 
   await expect(rows(page)).toHaveCount(10);
   await page.waitForTimeout(1_000);
   expect(await page.evaluate(() => 'samePage' in window), 'the page was not loaded anew').toBe(true);
+  // The shell puts the focus on the page's title. The arrows go on from the open row all the same.
+  await expect(page.getByRole('heading', { level: 1, name: 'חשבוניות', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await shows(page, 11);
+  await expect(at(page, 11)).toBeFocused();
+  await done(page);
+});
+
+test('with no connection the list stays: the months rest, a summary says that a part is missing, and goes on by itself when the network is back', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  await page.evaluate(() => Object.assign(window, { samePage: true }));
+  await page.context().setOffline(true);
+  await expect(page.getByTestId('offline-chip')).toBeVisible();
+  await page.getByRole('link', { name: 'החודש הקודם' }).click();
+  await at(page, 1).click();
+  await shows(page, 1);
+  await expect(pane(page)).toContainText('חלק מהנתונים לא נטען.');
+  await expect(pane(page).locator('[aria-busy="true"]'), 'no grey bars that wait for nothing').toHaveCount(0);
+  await page.waitForTimeout(500); // what the arrow would do
+  await expect(page).toHaveURL(address('many', `&sel=${fx.many[1]}`));
+  expect(await page.evaluate(() => 'samePage' in window), 'the list was not left').toBe(true);
+  await page.context().setOffline(false);
+  await expect(pane(page)).toContainText('פער של');
+  await expect(pane(page)).not.toContainText('חלק מהנתונים לא נטען.');
   await done(page);
 });
 

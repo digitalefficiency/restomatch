@@ -8,6 +8,7 @@ import { cn } from '@/lib/components/cn';
  * side menu open and 336 px narrower beside a summary. The steps (container queries at 560, 700, 950,
  * 1050 and 1250 px) set three variables once, on the table, and the cells read them:
  *   --cx  a cell's side · --sup  the supplier's least width · --who  the least width of "with whom".
+ * Beside a summary the dates and the reasons go, and from 950 px (a window of about 1570) there is room for them again.
  * Tailwind writes these utilities in the order that must win: base, `max-lg:`, `lg:`, `lg:[@container(…)]:`.
  */
 export const T = {
@@ -18,15 +19,19 @@ export const T = {
       'lg:[--supw:8.5rem] lg:[@container(min-width:1250px)]:[--supw:auto]',
       open
         ? 'lg:[--cx:5px] lg:[--sup:6.5rem] lg:[--who:6.25rem] lg:[@container(min-width:700px)]:[--cx:7px] lg:[@container(min-width:700px)]:[--sup:6.875rem] lg:[@container(min-width:700px)]:[--who:6.75rem]'
-        : 'lg:[--cx:6px] lg:[--sup:6.875rem] lg:[--who:6.75rem] lg:[@container(min-width:950px)]:[--cx:7px] lg:[@container(min-width:950px)]:[--who:8.5rem] lg:[@container(min-width:1050px)]:[--cx:8px] lg:[@container(min-width:1050px)]:[--sup:7.75rem] lg:[@container(min-width:1050px)]:[--who:9.5rem]',
+        : 'lg:[--cx:6px] lg:[--sup:6.875rem] lg:[--who:6.75rem]',
+      'lg:[@container(min-width:950px)]:[--cx:7px] lg:[@container(min-width:950px)]:[--who:8.5rem] lg:[@container(min-width:1050px)]:[--cx:8px] lg:[@container(min-width:1050px)]:[--sup:7.75rem] lg:[@container(min-width:1050px)]:[--who:9.5rem]',
       dense && 'lg:text-sub',
     ),
   thead: 'max-lg:hidden',
   /** Not sticky on paper: a wide sheet (a small print scale) is a desk too, and the head and the foot would stand over its rows. */
-  th: 'print:static sticky top-[calc(var(--rm-header-h,0px)/var(--text-zoom,1))] z-20 whitespace-nowrap border-b border-line bg-canvas px-[var(--cx)] pb-2 pt-3 text-start align-bottom text-caption font-medium text-fg-tertiary',
+  th: 'transition-none print:static sticky top-[calc(var(--rm-header-h,0px)/var(--text-zoom,1))] z-20 whitespace-nowrap border-b border-line bg-canvas px-[var(--cx)] pb-2 pt-3 text-start align-bottom text-caption font-medium text-fg-tertiary',
   thNum: 'text-right',
   /** The second half of a money head: under the first half until the row has room for one line. */
-  headBasis: (open: boolean) => (open ? 'block' : 'block lg:[@container(min-width:1050px)]:inline'),
+  headBasis: 'block lg:[@container(min-width:1050px)]:inline',
+  /** Where the reasons go, the head says "with whom" and not "and why". */
+  headShort: 'lg:[@container(min-width:950px)]:hidden',
+  headLong: 'hidden lg:[@container(min-width:950px)]:inline',
 
   tbody: 'max-lg:block',
   /** Another month is on its way. On the rows only: on the table or its block the sticky head and foot would let the rows show through. */
@@ -44,9 +49,13 @@ export const T = {
   /** The first eight rows of a phone, until "show all". */
   rowCut: '[@media_screen_and_(max-width:1023.98px)]:[&:nth-child(n+9)]:hidden',
 
+  /**
+   * `transition-none`: with motion reduced, globals.css gives every element a transition of .01 ms, so new paddings and widths
+   * come one frame late, after the row that was pressed has been put back in its place.
+   */
   td: (density: 'compact' | 'default' | 'touch') =>
     cn(
-      'border-b border-line-rule px-[var(--cx)] py-2 max-lg:block max-lg:border-0 max-lg:p-0 max-lg:empty:hidden',
+      'transition-none border-b border-line-rule px-[var(--cx)] py-2 max-lg:block max-lg:border-0 max-lg:p-0 max-lg:empty:hidden',
       // A finger never gets a row below the touch height, whatever the density (as DataTable's COARSE).
       'lg:[@media(pointer:coarse)]:h-[var(--row-touch,56px)]',
       density === 'compact' && 'lg:py-1',
@@ -71,11 +80,13 @@ export const T = {
       'hidden text-fg-secondary [overflow-wrap:anywhere] lg:w-[7rem] lg:min-w-[6.75rem] max-lg:col-start-1 max-lg:row-start-2 max-lg:block max-lg:pt-0.5',
       open ? 'lg:[@container(min-width:700px)]:table-cell' : 'lg:[@container(min-width:950px)]:table-cell',
     ),
-  date: (open: boolean) => cn('whitespace-nowrap text-fg-secondary max-lg:col-start-2 max-lg:row-start-2 max-lg:justify-self-end max-lg:pt-0.5', open && 'lg:hidden'),
+  date: (open: boolean) => cn('whitespace-nowrap text-fg-secondary max-lg:col-start-2 max-lg:row-start-2 max-lg:justify-self-end max-lg:pt-0.5', open && T.ifWideCell),
+  /** Beside a summary: only where the table has room for all of it. */
+  ifWideCell: 'lg:hidden lg:[@container(min-width:950px)]:table-cell',
   total: 'whitespace-nowrap text-right max-lg:col-span-2 max-lg:row-start-3 max-lg:pt-0.5 max-lg:text-start',
   phoneLabel: 'text-caption font-normal text-fg-secondary lg:hidden',
   due: (open: boolean) =>
-    cn('whitespace-nowrap text-fg-secondary max-lg:col-span-2 max-lg:row-start-4 max-lg:pt-0.5 max-lg:text-sub', open && 'lg:hidden'),
+    cn('whitespace-nowrap text-fg-secondary max-lg:col-span-2 max-lg:row-start-4 max-lg:pt-0.5 max-lg:text-sub', open && T.ifWideCell),
   dueLeft: 'text-caption text-fg-tertiary max-lg:ms-1 lg:block lg:[@container(min-width:1050px)]:ms-1 lg:[@container(min-width:1050px)]:inline',
   status: (open: boolean) =>
     cn('whitespace-nowrap max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', open && 'lg:whitespace-normal lg:[@container(min-width:560px)]:whitespace-nowrap'),
@@ -83,7 +94,7 @@ export const T = {
   whoLine: (mine: boolean) => cn('block text-sub', mine ? 'font-semibold text-fg' : 'text-fg-secondary'),
   whoName: (mine: boolean) => (mine ? 'font-semibold' : 'font-medium'),
   whoWait: 'whitespace-nowrap text-caption font-normal text-fg-tertiary',
-  whoReason: (open: boolean) => cn('block text-caption text-fg-tertiary', open && 'lg:hidden'),
+  whoReason: (open: boolean) => cn('block text-caption text-fg-tertiary', open && 'lg:hidden lg:[@container(min-width:950px)]:block'),
   whoCalm: 'block text-sub text-fg-tertiary',
   gap: (calm: boolean) =>
     cn(
@@ -101,7 +112,7 @@ export const T = {
   footRow: 'max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-x-3 max-lg:border-t-4 max-lg:border-double max-lg:border-fg max-lg:pt-2.5',
   footCell: (dense: boolean) =>
     cn(
-      'print:static sticky bottom-[calc(var(--consent-h,0px)/var(--text-zoom,1))] z-20 border-t-4 border-double border-fg bg-canvas px-[var(--cx)] pb-3 pt-2.5 align-top font-semibold text-fg max-lg:static max-lg:block max-lg:border-0 max-lg:p-0',
+      'transition-none print:static sticky bottom-[calc(var(--consent-h,0px)/var(--text-zoom,1))] z-20 border-t-4 border-double border-fg bg-canvas px-[var(--cx)] pb-3 pt-2.5 align-top font-semibold text-fg max-lg:static max-lg:block max-lg:border-0 max-lg:p-0',
       dense && 'lg:pb-1.5 lg:pt-1',
     ),
   /**
@@ -111,11 +122,8 @@ export const T = {
   footLabel: (open: boolean, shown: { number: boolean; date: boolean }) =>
     cn(
       'block lg:w-0 lg:min-w-full',
-      open
-        ? shown.number && 'lg:[@container(min-width:700px)]:whitespace-nowrap'
-        : shown.date
-          ? 'lg:whitespace-nowrap'
-          : shown.number && 'lg:[@container(min-width:950px)]:whitespace-nowrap',
+      shown.number && (open ? 'lg:[@container(min-width:700px)]:whitespace-nowrap' : 'lg:[@container(min-width:950px)]:whitespace-nowrap'),
+      shown.date && (open ? 'lg:[@container(min-width:950px)]:whitespace-nowrap' : 'lg:whitespace-nowrap'),
     ),
   /** The label may run over the empty cells beside it, so its cell stands above theirs. */
   footFirst: 'lg:z-[21]',

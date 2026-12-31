@@ -45,7 +45,8 @@ function MonthStep({ kind, monthOffset, hrefOf, onMonth }: { kind: keyof typeof 
         'inline-flex size-8 shrink-0 items-center justify-center rounded-control transition-colors duration-micro ease-standard',
         // A link gets no 44 px floor from the base layer, as a button does.
         'max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
-        leads ? 'text-fg-secondary hover:bg-surface-hover hover:text-fg' : 'cursor-default text-subtle forced-colors:text-[color:GrayText]',
+        // Off: lighter than the kit's `text-subtle`, which nobody can tell from a live arrow (as the arrows of `DateField`).
+        leads ? 'text-fg-secondary hover:bg-surface-hover hover:text-fg' : 'cursor-default text-line-strong forced-colors:text-[color:GrayText]',
       )}
     >
       <DirIcon kind={kind} />

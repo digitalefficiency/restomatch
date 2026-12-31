@@ -70,6 +70,8 @@ describe('the month and its arrows', () => {
     const end = hooked(drawn, still);
     expect([end.tag, end.attrs['aria-disabled'], end.attrs.href]).toEqual(['a', 'true', `/dashboard/invoices?month=${monthOffset}`]);
     expect(end.attrs.class).not.toContain('hover:');
+    // And it looks so: the kit's own `text-subtle` is as dark as an arrow that leads somewhere.
+    expect(end.attrs.class).toContain('text-line-strong');
     const other = hooked(drawn, leads);
     expect([other.attrs['aria-disabled'], other.attrs.href]).toEqual([undefined, `/dashboard/invoices?month=${to}`]);
   });

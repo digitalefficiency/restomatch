@@ -291,6 +291,8 @@ describe('whether the gap a row prints is still open', () => {
     ['an open gap of the VAT alone', makeOpenRow({ openAgorot: agorot({ vat: 1_700 }) }), true],
     ['one that is open beside one that was decided', partlyDecidedRow({ excl: 3_000 }, 7_000, { amountAgorot: 4_000 }), true],
     ['a possible duplicate', makeOpenRow({ openAgorot: agorot({ incl: 118_000 }) }, COPY), true],
+    // With no order the server counts no open ₪ for it, and its total is still to be decided.
+    ['a possible duplicate that has no order', makeOpenRow({ openAgorot: agorot() }, COPY), true],
     ['a decided gap', decidedRow(4_000, { amountAgorot: 4_000 }), false],
     // What is open there is the unit of a line: the ₪ belong to the gap that was decided.
     ['a decided gap beside an open one with no ₪', partlyDecidedRow({}, 4_000, { amountAgorot: 4_000 }), false],

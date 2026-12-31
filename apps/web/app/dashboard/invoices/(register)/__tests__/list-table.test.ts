@@ -291,10 +291,12 @@ describe('the parts of the table', () => {
   });
 
   it('has over each column its own head; beside an open summary, which gives the rest, the heads of fewer columns', () => {
-    const heads = (openId: string | null) => tagged(draw({ rows: [makeRow({ id: 'a' })], openId }), 'th').map((th) => seen(th));
+    const heads = (openId: string | null, width: Form) => tagged(draw({ rows: [makeRow({ id: 'a' })], openId }), 'th').map((th) => seen(th, width));
     const [total, gap] = ['סכום כולל מע״מ', 'פער לפני מע״מ'];
-    expect(heads(null)).toEqual(['ספק', 'מספר', 'תאריך', total, 'לתשלום עד', 'מצב', 'אצל מי ולמה', gap]);
-    expect(heads('a')).toEqual(['ספק', 'מספר', '', total, '', 'מצב', 'אצל מי', gap]);
+    const all = ['ספק', 'מספר', 'תאריך', total, 'לתשלום עד', 'מצב', 'אצל מי ולמה', gap];
+    expect(heads(null, 950)).toEqual(all);
+    expect(heads('a', 949)).toEqual(['ספק', 'מספר', '', total, '', 'מצב', 'אצל מי', gap]);
+    expect(heads('a', 950), 'with room for all of them').toEqual(all);
   });
 
   it('gives the VAT basis of a money head a line of its own, until the table has room for one line', () => {
@@ -314,6 +316,12 @@ describe('the parts of the table', () => {
     expect(sticky.filter((el) => !classesOf(el).includes('print:static'))).toEqual([]);
   });
 
+  it('changes the room of its cells at once, with motion reduced too: the row that was pressed is put back in the same frame', () => {
+    const cells = ['th', 'td'].flatMap((tag) => tagged(draw({ rows: EVERY_KIND, ctx: EVERY_CTX }), tag));
+    expect(cells.length).toBeGreaterThan(0);
+    expect(cells.filter((el) => !classesOf(el).includes('transition-none'))).toEqual([]);
+  });
+
   it('is measured by its own width, not by the window', () => {
     const [frame] = inside(draw());
     expect(frame && classesOf(frame)).toContain('[container-type:inline-size]');
@@ -322,7 +330,9 @@ describe('the parts of the table', () => {
   it.each<[string, string | null, Form, ColumnId[]]>([
     ['a desk with room for all', null, 950, []],
     ['a narrower desk: the number is under the supplier', null, 949, ['number']],
-    ['beside an open summary, which says the dates', 'mine', 700, ['date', 'due']],
+    ['a wide desk, also beside an open summary', 'mine', 950, []],
+    ['beside an open summary, which says the dates', 'mine', 949, ['date', 'due']],
+    ['the same, down to the least room for the number', 'mine', 700, ['date', 'due']],
     ['a narrower desk beside an open summary', 'mine', 699, ['number', 'date', 'due']],
   ])('draws the same columns in the head, in every row and in the foot: %s', (_where, openId, width, hidden) => {
     const shown = columnsShown(null).map((id) => !hidden.includes(id));
@@ -534,11 +544,12 @@ describe('with whom a gap is, and why', () => {
     ['an invoice that waits for its order', 'to-link', ['מחכה לשיוך להזמנה']],
     ['a consolidated invoice', 'consolidated', ['השיוך לתעודות המשלוח עוד לא פעיל']],
     ['an invoice that a person has to read first', 'unread', ['הקריאה נכשלה']],
-  ])('is said in full; beside a summary, of whichever row, a desk keeps the first line: %s', (_what, id, words) => {
+  ])('is said in full; beside a summary, of whichever row, a desk with less room keeps the first line: %s', (_what, id, words) => {
     const cell = (openId: string | null) => cellOf(kind(id), 'who', { ctx: EVERY_CTX, rows: [kind(id), makeRow({ id: 'other' })], openId });
     expect(lines(cell(null))).toEqual(words);
     for (const openId of [id, 'other']) {
-      expect([lines(cell(openId)), lines(cell(openId), 'phone')], `summary open: ${openId}`).toEqual([words.slice(0, 1), words]);
+      const drawn = ([949, 950, 'phone'] as const).map((form) => lines(cell(openId), form));
+      expect(drawn, `summary open: ${openId}`).toEqual([words.slice(0, 1), words, words]);
     }
   });
 

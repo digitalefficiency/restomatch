@@ -51,10 +51,13 @@ function openParts(row: GapFields): AgorotByBasis {
   return row.state === 'held_duplicate' ? { ...NONE, incl: open.excl + open.incl + open.vat } : open;
 }
 
-/** Some of the gap a row prints is still open: the gap that is open may be one with no ₪, beside another that was decided. */
+/**
+ * Some of the gap a row prints is still open. With no decision on the invoice all of it is, also where the server counts no
+ * open ₪ (a suspected duplicate that has no order); after one, what is open may be another gap, one with no ₪.
+ */
 export function isGapOpen(row: GapFields): boolean {
   const open = openParts(row);
-  return BASES.some((b) => open[b] !== 0);
+  return row.holding != null && (row.lastDecision == null || BASES.some((b) => open[b] !== 0));
 }
 
 /** An invoice whose open gaps carry no ₪ at all: one that arrived with no order, a line missing on it. */

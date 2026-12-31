@@ -65,7 +65,7 @@ export function ListTable(props: ListTableProps) {
 
   const open = openId != null;
   const has = (id: ColumnId) => columns.includes(id);
-  const heads = columnHeads({ figuresOnly, summaryOpen: open }, locale);
+  const heads = columnHeads({ figuresOnly }, locale);
   const cellClass: Record<ColumnId, string> = {
     supplier: T.supplier,
     number: T.number(open),
@@ -91,7 +91,12 @@ export function ListTable(props: ListTableProps) {
                 className={cn(columnClass(id, open), T.th, (id === 'total' || id === 'gap') && T.thNum)}
               >
                 {id === 'total' || id === 'gap' ? (
-                  <MoneyHead text={heads[id]} basis={basisText(id === 'total' ? 'incl' : 'excl', locale)} open={open} />
+                  <MoneyHead text={heads[id]} basis={basisText(id === 'total' ? 'incl' : 'excl', locale)} />
+                ) : id === 'who' && open ? (
+                  <>
+                    <span className={T.headShort}>{t('list.table.whoShort')}</span>
+                    <span className={T.headLong}>{heads[id]}</span>
+                  </>
                 ) : (
                   heads[id]
                 )}
@@ -166,13 +171,13 @@ function columnClass(id: ColumnId, open: boolean): string | undefined {
 }
 
 /** "סכום כולל מע״מ": the VAT basis, the end of the head, stands on its own line where the column is narrow. */
-function MoneyHead({ text, basis, open }: { text: string; basis: string; open: boolean }) {
+function MoneyHead({ text, basis }: { text: string; basis: string }) {
   const at = text.lastIndexOf(basis);
   if (at <= 0) return <>{text}</>;
   return (
     <>
       {`${text.slice(0, at).trimEnd()} `}
-      <span className={T.headBasis(open)}>{basis}</span>
+      <span className={T.headBasis}>{basis}</span>
     </>
   );
 }

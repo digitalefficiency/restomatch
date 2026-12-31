@@ -257,13 +257,21 @@ function notTwice(e: React.MouseEvent) {
 /** At a desk: the summary beside the table, from the shell's header to the foot of the window. */
 export function SummaryPane({ row, ctx, invoiceHref, read, headingRef, onRefresh, onClose }: SummaryProps) {
   const t = useT(invoices);
+  const pressed = useRef(false);
   return (
     <section
       aria-label={t('list.summary.aria.title')}
       tabIndex={-1}
       onClickCapture={notTwice}
+      onMouseDownCapture={(e) => {
+        // Nor does that press take the focus from the row. A double click that began here selects a word.
+        if (e.detail < 2) pressed.current = true;
+        else if (!pressed.current) e.preventDefault();
+      }}
+      // It ends at the window's edge, over the padding of the page's column. Where the window is wider than the column (1,600 px
+      // beside the side menu, 248 px of it or a rail of 64) it ends with the column, as the approvals desk does.
       // Not on paper: a wide sheet of paper is a desk too, and there the list needs the room.
-      className="-me-8 ms-4 w-80 shrink-0 border-s border-line-rule bg-surface focus:outline-none max-lg:hidden lg:mb-[calc(-2rem-2rem/var(--text-zoom,1))] min-[1665px]:border-e print:hidden"
+      className="-me-8 ms-4 w-80 shrink-0 border-s border-line-rule bg-surface focus:outline-none max-lg:hidden lg:mb-[calc(-2rem-2rem/var(--text-zoom,1))] min-[1849px]:me-0 min-[1849px]:border-e [[data-rail=on]_&]:min-[1665px]:me-0 [[data-rail=on]_&]:min-[1665px]:border-e print:hidden"
     >
       <div
         data-testid="invoice-summary"

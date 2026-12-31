@@ -13,7 +13,7 @@ import { cardPressed, type CardId, type PlaceCard } from './places-view';
 export interface PlaceCardsProps {
   cards: readonly PlaceCard[];
   view: ViewParam | null;
-  /** A summary stands beside the list: the cards drop their third line. */
+  /** A summary stands beside the list: where it takes their room, the cards drop their third line. */
   summaryOpen: boolean;
   onPick: (id: CardId) => void;
 }
@@ -42,7 +42,7 @@ export function PlaceCards({ cards, view, summaryOpen, onPick }: PlaceCardsProps
       role="group"
       aria-label={t('list.places.groupSr')}
       className={cn(
-        'mt-3 flex flex-wrap gap-1.5 max-lg:grid max-lg:grid-cols-2 max-lg:gap-2',
+        'mt-3 flex flex-wrap gap-1.5 [container-type:inline-size] max-lg:grid max-lg:grid-cols-2 max-lg:gap-2',
         summaryOpen && IN_THREES,
       )}
     >
@@ -91,7 +91,7 @@ export function PlaceCards({ cards, view, summaryOpen, onPick }: PlaceCardsProps
             {card.note ? (
               <>
                 {' '}
-                <span className={cn('w-0 min-w-full text-caption text-fg-tertiary', summaryOpen && 'lg:hidden')}>{card.note}</span>
+                <span className={cn('w-0 min-w-full text-caption text-fg-tertiary', summaryOpen && 'lg:hidden lg:[@container(min-width:950px)]:block')}>{card.note}</span>
               </>
             ) : null}
           </button>

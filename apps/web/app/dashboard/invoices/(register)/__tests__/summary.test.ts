@@ -457,6 +457,20 @@ describe('beside the table', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('a second press that began on the row leaves the focus there; a double click of its own selects a word', () => {
+    /** Presses with the mouse in turn, by their number in a double click: which of them the browser is kept from acting on. */
+    const held = (...details: number[]) => {
+      const down = propsOf(part('pane', { row: makeOpenRow() }), 'aria-label', 'תקציר החשבונית').onMouseDownCapture as (press: unknown) => void;
+      return details.map((detail) => {
+        const press = { detail, preventDefault: vi.fn() };
+        down(press);
+        return press.preventDefault.mock.calls.length > 0;
+      });
+    };
+    expect(held(2, 1, 2)).toEqual([true, false, false]);
+    expect(held(1, 2, 3)).toEqual([false, false, false]);
+  });
+
   it('is not there on a phone, where the sheet is, nor on paper, where the list needs the room', () => {
     expect(classesOf(one(tagged(pane(), 'section')))).toEqual(expect.arrayContaining(['max-lg:hidden', 'print:hidden']));
   });
