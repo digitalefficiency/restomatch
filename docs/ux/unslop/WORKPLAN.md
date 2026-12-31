@@ -208,6 +208,15 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - The incoming-invoices screen is yours for item 24 and for its title, "חשבוניות נכנסות" (item 16). The right
   alignment of the WhatsApp paste example (item 22) is yours too.
 - `packages/api/src/orders/importPo.ts` belongs to pull request 380.
+- **The owner's answer of 31.12.2026, given in this package's own session: yes to a "טופל" mark.** Built in `9048cde5` to
+  `4ee45576` (#414): "סימון כטופל" on the order page takes the order out of "דורש טיפול", count and list together, says who
+  and when, and can be undone. Owners, managers and chefs may mark. The lead read it as the independent review that it had
+  not had, with its tests and pictures: the roles, the tenant isolation, the row lock (every member procedure runs in one
+  transaction) and the log's index are right. One correction, which UNSLOP-09 makes when it joins these commits, because its
+  pull request is the one that is merged: `packages/api/src/audit.ts` says that new code never writes to `audit_log`
+  directly. So the two names, `order.supplier_changes_handled` and `order.supplier_changes_reopened`, join `AuditAction`
+  under "Orders (W2-06)", and `setChangesHandled` writes through `recordAudit`, which gets an optional `at`: the time
+  under the lock (`clock_timestamp()`) has to stay, or two quick taps could be stored in the wrong order.
 
 ## UNSLOP-06 · Suppliers, the catalogue, contracts, the team
 
@@ -364,8 +373,9 @@ What the packages' own jobs showed, each against the 61 of `main`:
   90 seconds and passes or fails by a few of them on every branch. The second one passed in 8 s on #409 and passes on
   the joined packages.
 - #410: `DS3-00.spec.ts:196`, ours, and corrected there in `7c0ff662`: the test wanted green for money that was only
-  asked for, and item 15 made it ink. Merge the branch again instead of changing the line yourself.
-- #414: nothing new.
+  asked for, and item 15 made it ink. Merge the branch again instead of changing the line yourself. The job of
+  `7c0ff662`: 60 failed, all of them on `main`'s list, nothing new.
+- #414: nothing new in the job of `ea31f746`. The one of `4ee45576`, with the "טופל" mark, is running.
 - #416: `W3-03.spec.ts:104`, chance. The test cuts the browser off the network and expects the "no connection" page, but
   in both attempts the page's request still reached the server (two `GET /dashboard?source=pwa` in the server's lines,
   one where it passes). No file of that kind changed, and the same code passes 10 of 10 here.
@@ -390,8 +400,10 @@ and #400, without package 10.
 - **Local browser runs are much faster with the query compiler of Postgres off** (`alter system set jit = off; select
   pg_reload_conf();`). The approvals page answers in 0.25 s instead of 8 s: the count in `computeQueueSummary` compiles
   411 functions on every call, for 0 rows. #398 repairs it in the product (`withJitOff`), so nothing to do here.
-- The same version with the branches of the invoice area (#398, #411, INV-02), #412, #413 and package 10: type check, web
-  5,489 passed and one failed (`with-invoices.patch` corrects it), API 4,511 and worker 479 passed.
+- Together with the invoice area, twice. At 19:30 UTC with #398, #411, INV-02, #412, #413 and package 10: type check, web
+  5,489 passed and one failed (`with-invoices.patch` corrects it), API 4,511 and worker 479 passed. At 20:46 UTC
+  `6e0e48c4` of UNSLOP-09 with #398 at `17764322`, which holds #411, INV-02 and #413 by now, #412, package 10 and both
+  patches below: type check, web 5,509 and worker 479 passed, none failed; API 4,520 passed (20 skipped).
 
 The list of 61 is from 28.12.2026, near the end of a month. On the first days of January the current month is almost
 empty, so tests that expect numbers of this month can fail on `main` too. If your job shows new names of that kind, look
@@ -426,10 +438,19 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 
 ## To tell the lead of the invoice area when #398 is ready
 
-- The sentence "מספר הקצאה לא נדרש בסכום הזה." twice, once both are in, and the failing `copy-budget.test.ts`. The one
-  that is merged second needs `docs/ux/unslop/with-invoices.patch` (see UNSLOP-09, item 21). Everything else was tried
-  on 31.12.2026 at 19:30 UTC with #398, #411, INV-02, #412, #413 and the ten packages: no conflict in either order, the
-  type check passes, and of the 5,490 web unit tests only this one failed.
+- Two small things for the one that is merged second. Both are ready and tried on `17764322` of #398:
+  1. **One conflict**, in `apps/web/lib/components/notifications/NavBadgesProvider.tsx`: #398 holds the answer in a store,
+     and UNSLOP-08 shows a receiver's waiting deliveries on "היום". Take the invoice area's version of the file whole and
+     put the second change on top of it.
+  2. **One sentence twice**, "מספר הקצאה לא נדרש בסכום הזה.", and `copy-budget.test.ts` fails on it (see UNSLOP-09, item
+     21). No conflict announces this one.
+
+  ```bash
+  # in the middle of the merge; <invoices> is origin/claude/admiring-faraday-3oxulo, or main once #398 is in it
+  git checkout <invoices> -- apps/web/lib/components/notifications/NavBadgesProvider.tsx
+  git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices-badges.patch | git apply --index
+  git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices.patch | git apply --index
+  ```
 - Words that item 22 retired and that stand in files of that area: `approvals/he.ts` 484 to 488 (rule names with
   "הפרש" and "מנהל"; on the joined copy 28, 311, 315, 468, 469, 471), `invoices/he.ts:45` ("מוצלבת"),
   and `packages/api/src/payRun/copy/he.ts:13` ("חציון").
@@ -455,8 +476,6 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   count it: the tab counts drafts, late orders and orders the supplier changed (`packages/api/src/orders/views.ts`).
 - The English privacy page says "Digital Efficiency Ltd.." with two full stops (clause 1.1). The legal wording does not
   change here, so it goes to counsel with the list of `docs/legal/SITE-PAGES-REVIEW.he.md`.
-- An order that the supplier changed leaves "דורש טיפול" only when the goods arrive or the order is cancelled. A question
-  for the owner: is that right, or is a "טופל" mark wanted? (#414)
 - When the supplier's answers are switched off after an answer came in, the order still counts under "דורש טיפול", but
   its page can no longer show the answer (#414).
 - `supplierConfirm.responses` (`packages/api/src/routers/supplierConfirm.ts:29`) gives every member of the restaurant,
