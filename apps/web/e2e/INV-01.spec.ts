@@ -513,6 +513,49 @@ test('the whole screen is a real dialog: from the toolbar, Escape and its button
   await manager.context().close();
 });
 
+test('"large text" (the content zoomed 1.1): the document\'s dialog and the framed screen still fit the window (owner)', async ({ browser }) => {
+  const large = async (viewport: typeof DESK) => {
+    const page = await signedIn(browser, 'owner', 'he', viewport);
+    await page.context().addCookies([{ name: 'rm_text', value: 'large', url: test.info().project.use.baseURL! }]);
+    await page.addInitScript(() => localStorage.setItem('rm:text', 'large'));
+    await page.goto(`/dashboard/invoices/${own.owner.id}`);
+    expect(await page.locator('.rm-text-zoom').evaluate((el) => Number(getComputedStyle(el).zoom))).toBeCloseTo(1.1, 5);
+    return page;
+  };
+  /** The dialog and what stands at its foot, in window pixels: nothing of them is outside the window. */
+  const fits = async (page: Page) => {
+    for (const id of ['doc-dialog', 'doc-dialog-close', 'doc-dialog-foot']) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      const { width, height } = page.viewportSize()!;
+      expect(Math.min(box.x, box.y), id).toBeGreaterThanOrEqual(-1);
+      expect(box.x + box.width, id).toBeLessThanOrEqual(width + 1);
+      expect(box.y + box.height, id).toBeLessThanOrEqual(height + 1);
+    }
+  };
+
+  const desk = await large(DESK);
+  await expect(desk.getByTestId('viewer-full')).toBeVisible();
+  // The framed panes scroll inside themselves: the page ends where its content ends, not far below it.
+  await expect
+    .poll(() =>
+      desk.evaluate(() => {
+        const last = document.getElementById('main-content')!.getBoundingClientRect().bottom + scrollY;
+        return document.documentElement.scrollHeight - Math.max(last, innerHeight);
+      }),
+    )
+    .toBeLessThanOrEqual(2);
+  await desk.getByTestId('viewer-full').click();
+  await expect(desk.getByTestId('doc-dialog')).toHaveAttribute('open', '');
+  await fits(desk);
+  await desk.context().close();
+
+  const phone = await large(PHONE);
+  await phone.getByTestId('doc-window-open').click();
+  await expect(phone.getByTestId('doc-dialog')).toHaveAttribute('open', '');
+  await fits(phone);
+  await phone.context().close();
+});
+
 test('the gap card and the button to the desk (S7, S8): "להחלטה" carries the invoice and the gap; the role that may not decide reads the sentence', async ({ browser }) => {
   await withoutTheDecision();
   // The owner may decide the owner's gap and the manager's.
