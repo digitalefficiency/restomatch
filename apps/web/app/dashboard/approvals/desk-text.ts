@@ -52,9 +52,9 @@ function supplierText(t: T, supplier: string | null | undefined): string {
 }
 
 /**
- * The row's sub-line (§4.3): an item → "{supplier}, {type}"; an invoice-level gap → by its amount's basis: before VAT
- * "{supplier}, חשבונית {number}", incl. VAT "כולל מע״מ, …", the VAT itself "המע״מ עצמו, …". A row whose amount is not
- * before VAT STARTS with its basis: the line truncates at its end (R7a).
+ * The row's second line (docs/ux/inv/SPEC.md §5.2): "<supplier> · <invoice number>", or the supplier alone when the
+ * invoice has no number. An invoice-level gap whose amount is not before VAT STARTS with its basis ("כולל מע״מ, …",
+ * "המע״מ עצמו, …"): the line truncates at its end (R7a). The gap's kind is on the third line (`rowKind`).
  */
 export function rowSub(
   t: T,
@@ -62,12 +62,30 @@ export function rowSub(
   row: NamedRow & Pick<QueueItem, 'type' | 'supplierName' | 'supplierNameEn' | 'invoiceNumber'>,
 ): string {
   const supplier = supplierText(t, displayName(locale, row.supplierName, row.supplierNameEn));
-  if (itemName(locale, row)) return t('desk.row.sub', { supplier, type: discrepancyLabel(t, row.type) });
-  const number = row.invoiceNumber ?? '';
-  const basis = amountBasisOf(row.type);
-  if (basis === 'incl') return t('desk.row.subInvoiceInclVat', { supplier, number });
-  if (basis === 'vat') return t('desk.row.subInvoiceVat', { supplier, number });
-  return t('desk.row.subNoItem', { supplier, number });
+  const number = row.invoiceNumber?.trim();
+  const name = number ? t('desk.row.sub', { supplier, number }) : supplier;
+  const basis = itemName(locale, row) ? 'before' : amountBasisOf(row.type);
+  if (basis === 'incl') return t('desk.row.subInclVat', { name });
+  if (basis === 'vat') return t('desk.row.subVat', { name });
+  return name;
+}
+
+/** The reasons whose phrase already says what is wrong ("חיוב על יותר ממה שהתקבל…", "עליית מחיר של…"). */
+const NAMES_THE_GAP: ReadonlySet<QueueItem['reason']['kind']> = new Set(['billed_over_received', 'price_rise'] as const);
+
+/**
+ * The gap's kind, for the row's third line: said once, and only when nothing else on the row says it. An invoice-level
+ * row has it as its title; the two phrases above name it themselves. `why` is the reason phrase the row prints, or null.
+ */
+export function rowKind(
+  t: T,
+  locale: Locale,
+  row: NamedRow & Pick<QueueItem, 'type' | 'reason' | 'passedOn'>,
+  why: string | null,
+): string | null {
+  if (!itemName(locale, row)) return null;
+  if (why && !row.passedOn && NAMES_THE_GAP.has(row.reason.kind)) return null;
+  return discrepancyLabel(t, row.type);
 }
 
 /** A unit as written (Hebrew), or its English name when one exists (as vocab.ts does for the why-line). */

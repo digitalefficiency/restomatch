@@ -40,7 +40,7 @@ import { BatchBar } from '@/lib/components/table/BatchBar';
 import { DecidedSection } from './decided';
 import { batchBasisBlock, deltaAgorot, tierOf } from './desk-facts';
 import { serverOpenTotal } from './desk-groups';
-import { keysAllowed, keysAskingSrText, keysSrText, midSentence, rowSub, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
+import { keysAllowed, keysAskingSrText, keysSrText, midSentence, rowKind, rowSub, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
 import type { DeskController, DeskGroupView, DeskMode, How, QueueItem, QueueRowView } from './desk-types';
 import { Template } from './rich-message';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
@@ -83,7 +83,8 @@ const HEAD: Record<DeskMode, string> = {
 const FC_OUTLINE =
   'forced-colors:[outline:var(--focus-width)_solid_Highlight] forced-colors:[outline-offset:calc(var(--focus-width)*-1)]';
 
-/** 53 px regular (7 + 20 + 18 + 8) / 43 px compact (4 + 18 + 16 + 5): the dials follow `data-density` on the root. */
+/** Two lines: 53 px regular (7 + 20 + 18 + 8) / 43 px compact (4 + 18 + 16 + 5); each line of the reason adds 18 / 16.
+ *  The dials follow `data-density` on the root. */
 const ROW =
   'relative flex items-start rounded-control ps-1 pe-3 pt-[var(--decision-row-pt)] pb-[var(--decision-row-pb)] transition-colors duration-micro ease-standard';
 
@@ -411,7 +412,9 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
 
   const title = rowTitle(t, locale, row);
   const sub = rowSub(t, locale, row);
+  // The third line: why the gap is where it is, once and never cut; a decided gap keeps only its kind.
   const why = open ? whyLineOf(t, locale, row) : null;
+  const kind = rowKind(t, locale, row, why);
   const tier = tierOf(row);
   const dotTone = open && tier === 'block' ? 'leak' : open && tier === 'warn' ? 'warn' : 'neutral';
   // R6: a block row and a VAT gap never join a batch (the server would still accept the VAT gap).
@@ -472,15 +475,17 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
             {title}
           </span>
           <span className={cn('block truncate text-row-sub', open ? 'text-fg-secondary' : 'text-fg-tertiary')}>{sub}</span>
-          {why ? (
-            <span data-testid="row-why" className="block truncate text-row-sub text-fg-tertiary">
-              {why}
-            </span>
-          ) : null}
         </span>
+        {/* Under the amount column too: a phrase that needs the width takes it, and a longer one wraps. */}
+        {kind || why ? (
+          <span data-testid="row-reason" className="col-span-2 col-start-2 row-start-2 text-row-sub text-fg-tertiary">
+            {kind ? <span data-testid="row-kind">{why ? `${kind}. ` : kind}</span> : null}
+            {why ? <span data-testid="row-why">{why}</span> : null}
+          </span>
+        ) : null}
         {/* The column's own line metrics are the row title's: an inline-block in a block takes the inherited
-            16/24 strut otherwise, and the column would outgrow title + sub-line (53 / 43 px rows, R17/P14). */}
-        <span className="text-end text-row-title">
+            16/24 strut otherwise, and the column would outgrow title + sub-line (38 / 34 px of the row, R17/P14). */}
+        <span className="col-start-3 row-start-1 text-end text-row-title">
           {absAgorot > 0n ? (
             <span
               data-testid="card-amount"

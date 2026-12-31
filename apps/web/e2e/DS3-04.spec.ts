@@ -864,16 +864,19 @@ test.describe('8 · narrow 390×844', () => {
 /* ───────────────────────────── 9 · density ───────────────────────────── */
 
 test.describe('9 · density', () => {
+  // The row's two lines are 53 / 43 px. Its third (the reason, or the gap's kind when its rule has no phrase) adds one
+  // line of 18 / 16: Unslop item 21, approved 31.12.2026. This row's third line is short, so it is exactly one.
+  const ROW_PX = { comfortable: 53 + 18, compact: 43 + 16 } as const;
   const rowHeight = async (page: Page) => (await box(page.getByTestId('approval-row').first())).height;
   const barMinHeight = (page: Page) => page.getByTestId('decision-bar').evaluate((el) => getComputedStyle(el).minHeight);
 
-  test('1440: compact 43 px rows and a 60 px bar (regular 53 / 72); the cookie resolves on the server; the address wins', async ({ page, context }) => {
+  test('1440: compact 43 + 16 px rows and a 60 px bar (regular 53 + 18 / 72); the cookie resolves on the server; the address wins', async ({ page, context }) => {
     const url = `/dashboard/approvals?invoice=${fx.inv.A}`;
     await open(page, `${url}&d=compact`);
-    expect(Math.abs((await rowHeight(page)) - 43)).toBeLessThanOrEqual(1);
+    expect(Math.abs((await rowHeight(page)) - ROW_PX.compact)).toBeLessThanOrEqual(1);
     expect(await barMinHeight(page)).toBe('60px');
     await open(page, `${url}&d=comfortable`);
-    expect(Math.abs((await rowHeight(page)) - 53)).toBeLessThanOrEqual(1);
+    expect(Math.abs((await rowHeight(page)) - ROW_PX.comfortable)).toBeLessThanOrEqual(1);
     expect(await barMinHeight(page)).toBe('72px');
 
     // The stored choice, no `d`: compact in the first HTML and after hydration (no switch).
@@ -893,11 +896,11 @@ test.describe('9 · density', () => {
     await page.waitForLoadState('networkidle');
     await hydrated(page);
     const late = await rowHeight(page);
-    expect(Math.abs(early - 43)).toBeLessThanOrEqual(1);
-    expect(Math.abs(late - 43)).toBeLessThanOrEqual(1);
+    expect(Math.abs(early - ROW_PX.compact)).toBeLessThanOrEqual(1);
+    expect(Math.abs(late - ROW_PX.compact)).toBeLessThanOrEqual(1);
     expect(late).toBe(early);
     await open(page, `${url}&d=comfortable`);
-    expect(Math.abs((await rowHeight(page)) - 53)).toBeLessThanOrEqual(1);
+    expect(Math.abs((await rowHeight(page)) - ROW_PX.comfortable)).toBeLessThanOrEqual(1);
   });
 
   test.describe('390', () => {

@@ -105,10 +105,9 @@ export const en: Shape<typeof he> = {
       info: 'FYI',
     },
     row: {
-      sub: '{supplier}, {type}',
-      subNoItem: '{supplier}, invoice {number}',
-      subInvoiceInclVat: 'Incl. VAT, {supplier}, invoice {number}',
-      subInvoiceVat: 'The VAT itself, {supplier}, invoice {number}',
+      sub: '{supplier} · {number}',
+      subInclVat: 'Incl. VAT, {name}',
+      subVat: 'The VAT itself, {name}',
       why: '{reason}.',
     },
     nav: {

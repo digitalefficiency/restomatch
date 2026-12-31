@@ -1087,7 +1087,12 @@ describe('INV-04 slice 5 · a queue row: its days and its why line', () => {
 
   it('the why line: INV-00\'s phrase with a full stop for a rule the owner read; none for the others; English starts upper-case', () => {
     expect(text(byTestId(rowHtml(blocking), 'row-why'))).toBe('חיוב על יותר ממה שהתקבל חוסם תשלום.');
+    expect(byTestId(rowHtml(blocking), 'row-kind')).toBe('');
+    // No phrase for its rule yet: the gap's kind stands there, so no row loses it.
     expect(byTestId(rowHtml(BASE), 'row-why')).toBe('');
+    expect(text(byTestId(rowHtml(BASE), 'row-kind'))).toBe('מחיר גבוה מהמצופה');
+    // The reason is never cut (the owner's approval of 31.12.2026, Unslop item 21).
+    expect(byTestId(rowHtml(blocking), 'row-reason')).not.toContain('truncate');
     expect(text(byTestId(rowHtml(blocking, 'en'), 'row-why'))).toMatch(/^[A-Z][^.]*\.$/);
     // After the sub line: DS3-04's `span:nth-child(2) > span:nth-child(2)` still reads the sub line.
     const cell = byTestId(rowHtml(blocking), 'card-evidence');

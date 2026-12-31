@@ -120,7 +120,7 @@ const ROW_CURRENT =
   'bg-surface-selected before:absolute before:inset-y-2.5 before:start-0 before:w-[var(--rail-w)] before:rounded-pill before:bg-info-dot forced-colors:[outline:var(--focus-width)_solid_Highlight] forced-colors:[outline-offset:calc(var(--focus-width)*-1)]';
 
 /**
- * A gap of "הוחלט היום" (SPEC §5.2): in calm grey — a grey dot, the item, "<supplier> · <type or invoice>", the result
+ * A gap of "הוחלט היום" (SPEC §5.2): in calm grey — a grey dot, the item, "<supplier> · <invoice number>", the result
  * and the role that decided ("נוסף לבקשת הזיכוי · בעלים", "הפער: שולם כפי שחויב · ניהול"), and at the end the ₪ the
  * decision was about (the server's, as the head sums them; none for a gap with no ₪). Picked by a click, by focus or
  * by J/K, like any row; never decided again (no checkbox, no keys 1 / 2 / 3 on it).

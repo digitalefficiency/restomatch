@@ -643,6 +643,18 @@ test.describe('A2 · why each gap is where it is, and what the head says', () =>
     await expect(ao.getByTestId('row-why')).toHaveText(`${gapHe.reason.billedOverReceived}.`);
     const am = page.locator(`[data-testid="approval-row"][data-id="${fx.gap.AM}"]`);
     await expect(am.getByTestId('row-why')).toHaveCount(0);
+    // Unslop item 21: the second line is the supplier and the invoice; the third is said once and never cut.
+    await expect(ao.getByTestId('row-kind')).toHaveCount(0);
+    await expect(am.getByTestId('row-kind')).not.toBeEmpty();
+    for (const gapRow of [ao, am]) {
+      const number = await gapRow.getAttribute('data-invoice-number');
+      expect(number).toBeTruthy();
+      await expect(gapRow).toContainText(` · `);
+      await expect(gapRow).toContainText(number!);
+      const third = gapRow.getByTestId('row-reason');
+      expect(await third.evaluate((el) => el.scrollWidth - el.clientWidth), 'the third line is not cut').toBeLessThanOrEqual(0);
+      expect(await third.evaluate((el) => getComputedStyle(el).textOverflow)).not.toBe('ellipsis');
+    }
     // The fixture's gaps were made today: "מהיום".
     await expect(am).toContainText(gapHe.wait.today);
   });

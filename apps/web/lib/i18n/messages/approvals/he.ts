@@ -108,10 +108,9 @@ export const he = {
       info: 'לידיעה',
     },
     row: {
-      sub: '{supplier}, {type}',
-      subNoItem: '{supplier}, חשבונית {number}',
-      subInvoiceInclVat: 'כולל מע״מ, {supplier}, חשבונית {number}',
-      subInvoiceVat: 'המע״מ עצמו, {supplier}, חשבונית {number}',
+      sub: '{supplier} · {number}',
+      subInclVat: 'כולל מע״מ, {name}',
+      subVat: 'המע״מ עצמו, {name}',
       why: '{reason}.',
     },
     nav: {
