@@ -238,6 +238,16 @@ test.describe('owner', () => {
       for (const row of await rows.all()) expect(await color(row.locator('td').nth(2))).toBe(ink);
 
       expect(await axe(page)).toEqual([]);
+
+      // A long branch name shortens inside its row: it never makes the page wider than a phone.
+      const names = page.getByTestId('chain-alerts-branch').locator('.truncate');
+      expect(await names.count()).toBeGreaterThanOrEqual(2);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await names.first().evaluate((el) => {
+        el.textContent = 'כפר הזיתים והכרמים של משפחת אלמוג — ירושלים, מתחם התחנה הראשונה';
+      });
+      expect(await sideways(page), 'a long branch name on a phone').toBeLessThanOrEqual(0);
+      await page.setViewportSize({ width: 1440, height: 900 });
       await all.click();
       await expect(page).toHaveURL(/\/dashboard\/chain\/matrix/);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.matrix.title);

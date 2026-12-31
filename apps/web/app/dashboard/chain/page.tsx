@@ -350,7 +350,7 @@ export default async function ChainPage({
               <p className="mb-2 text-xs font-semibold text-subtle">{t('dashboard.alerts.byBranch')}</p>
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {alerts.branches.map((b) => (
-                  <li key={b.restaurantId} className="rounded-lg border border-line/60 bg-surface-2/40 px-3 py-2 text-sm" data-testid="chain-alerts-branch">
+                  <li key={b.restaurantId} className="min-w-0 rounded-lg border border-line/60 bg-surface-2/40 px-3 py-2 text-sm" data-testid="chain-alerts-branch">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="truncate font-semibold text-ink" {...originalProps(b.name)}>{b.name}</span>
                       <span className={cn('shrink-0 font-mono tabular-nums', b.leakIls > 0 ? 'text-ink' : 'text-subtle')}>{ils(b.leakIls)}</span>
