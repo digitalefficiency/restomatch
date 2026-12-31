@@ -18,7 +18,7 @@ import { PLAN_SEED } from '@restomatch/db';
 import { he as overviewHe } from '../../../../lib/i18n/messages/overview/he';
 import { PRODUCT_LABEL_KEYS } from '../../../showcase/dashboard/_components/productLabels';
 import { LEAD_FIELD_MAX, LEADS_RATE_LIMIT, leadFormPermalink, monthlyAgorotOf, submitLead, type LeadCreateInput } from '../leadAction.core';
-import { planCtaHref, planDisplayOrder } from '../../pricing/pricing.logic';
+import { planCtaHref, planDifferences, planDisplayOrder } from '../../pricing/pricing.logic';
 import { SAMPLE_CAUGHT_THIS_MONTH_ILS } from '../../../showcase/_components/ShowcaseEndCard';
 import { PROBLEM_C1_YEAR_ILS } from '../detail-sections';
 
@@ -121,6 +121,25 @@ describe('W3-06 · pricing', () => {
     expect(planDisplayOrder(['trial', 'basic', 'pro', 'chain'], 'pro')).toEqual(['pro', 'trial', 'basic', 'chain']);
     expect(planDisplayOrder(['trial', 'basic'], 'pro')).toEqual(['trial', 'basic']);
     expect(planDisplayOrder(['trial', 'basic'], undefined)).toEqual(['trial', 'basic']);
+  });
+
+  it('a ladder card lists only what differs from Pro (UNSLOP-01 item 6)', () => {
+    const all = ['integrations', 'whatsapp_alerts'];
+    const plans = [
+      { key: 'trial', features: all },
+      { key: 'basic', features: [] },
+      { key: 'pro', features: all },
+      { key: 'chain', features: [...all, 'extra'] },
+    ];
+    const diff = (key: string) => planDifferences(plans.find((p) => p.key === key)!, plans);
+    expect(diff('trial')).toEqual({ allOfPro: false, features: [] });
+    expect(diff('basic')).toEqual({ allOfPro: false, features: [] });
+    expect(diff('pro')).toEqual({ allOfPro: false, features: all });
+    expect(diff('chain')).toEqual({ allOfPro: true, features: ['extra'] });
+    // A plan that lacks one Pro feature never claims all of Pro.
+    expect(planDifferences({ key: 'chain', features: ['integrations'] }, plans)).toEqual({ allOfPro: false, features: ['integrations'] });
+    // No Pro in the table: nothing to compare with, so the plan lists its own features.
+    expect(planDifferences({ key: 'chain', features: all }, [])).toEqual({ allOfPro: false, features: all });
   });
 
   it('two lists, each in its own visual order — never CSS reordering; compare icons are named images (Q6/R2/Q7)', () => {

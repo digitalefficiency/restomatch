@@ -53,7 +53,7 @@ export function DemoCta({ token }: { token: string }) {
           <button
             type="submit"
             disabled={state === 'sending'}
-            className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-on-primary shadow-glow-primary hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-70"
+            className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-on-primary hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-70"
           >
             {t('result.ctaDemo')}
           </button>

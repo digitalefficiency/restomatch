@@ -52,7 +52,6 @@ export function ChainPricing({ chain, perBranchAgorot, includedBranches, basic, 
 
   return (
     <section aria-labelledby="growth-chain-title" className="mx-auto mt-14 max-w-4xl rounded-3xl border border-line bg-surface p-6 shadow-card sm:p-8">
-      <p className="mb-2 text-xs font-semibold uppercase text-gold ltr:font-mono ltr:tracking-[0.2em] rtl:text-sm">{t('pricing.eyebrow')}</p>
       <h2 id="growth-chain-title" className="text-2xl font-extrabold tracking-tight text-ink">{t('pricing.title')}</h2>
       <p className="mt-2 text-sm text-muted">{t('pricing.lead')}</p>
 
@@ -132,7 +131,7 @@ export function ChainPricing({ chain, perBranchAgorot, includedBranches, basic, 
           {cycle === 'annual' ? (
             <p className="mt-1 text-sm text-muted">
               {t('pricing.billedAnnually', { price: ils(q.chargeAgorot, locale) })} ·{' '}
-              <span className="text-gold">{t('pricing.youSave', { price: ils(q.annualSavingsAgorot, locale) })}</span>
+              <span className="text-ink">{t('pricing.youSave', { price: ils(q.annualSavingsAgorot, locale) })}</span>
             </p>
           ) : null}
           <p className="mt-3 text-sm text-muted">
@@ -143,7 +142,7 @@ export function ChainPricing({ chain, perBranchAgorot, includedBranches, basic, 
         </div>
         <a
           href={ctaHref}
-          className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-on-primary shadow-glow-primary hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-on-primary hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
         >
           {t('pricing.cta')}
         </a>

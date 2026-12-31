@@ -1,7 +1,6 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Scale, TrendingDown } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { marketing } from '@/lib/i18n/messages/marketing';
@@ -17,7 +16,7 @@ import { SAMPLE_LEAK_PCT, SAMPLE_PURCHASING_ILS } from './sampleMonth';
  *
  * `proPriceIls` comes from PLAN_SEED via the server page (single price source).
  * The math lives in roi.logic.ts (integer agorot, half-up); an empty or zero
- * amount shows a neutral prompt, never a danger-styled ₪0. While the inputs
+ * amount shows a neutral prompt, never a ₪0 result. While the inputs
  * still equal the sample month the card says so ("דוגמה"), on every page.
  */
 export function RoiCalculator({ proPriceIls }: { proPriceIls: number }) {
@@ -128,37 +127,30 @@ export function RoiCalculator({ proPriceIls }: { proPriceIls: number }) {
                 year: formatIls(roi.annualLeakIls, { locale }),
               })}
             </p>
-            <div className="relative overflow-hidden rounded-2xl border border-danger/25 bg-danger/[0.08] p-5 shadow-glow-danger">
-              <span aria-hidden="true" className="absolute inset-y-0 start-0 w-0.5 leak-gradient" />
-              <div className="flex items-center gap-2 text-danger">
-                <TrendingDown className="h-5 w-5" aria-hidden="true" />
-                <span className="text-sm font-semibold">{t('roi.monthlyLeak')}</span>
-              </div>
-              <p className="mt-2 text-4xl font-extrabold tabular-nums tracking-tight text-danger drop-shadow-glow-danger">
-                {formatIls(roi.monthlyLeakIls, { locale })}
-              </p>
-              <p className="mt-1 text-sm text-muted">
-                <span className="font-semibold tabular-nums text-ink">{formatIls(roi.annualLeakIls, { locale })}</span>{' '}
-                {t('roi.annualLeak')} · {t('roi.annualSub')}
-              </p>
-            </div>
-
-            <div className="relative overflow-hidden rounded-2xl border border-gold/25 bg-gold/[0.08] p-5 shadow-glow-gold">
-              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
-              <div className="flex items-center gap-2 text-gold">
-                <Scale className="h-5 w-5" aria-hidden="true" />
-                <span className="text-sm font-semibold">{t('roi.breakevenTitle')}</span>
-              </div>
-              <p className="mt-2 text-sm leading-relaxed text-ink">
-                {t('roi.breakevenBody', { price: formatIls(proPriceIls, { locale }), pct: breakeven })}
-              </p>
-              {roi.showCovered ? (
-                <p className="mt-1 text-sm leading-relaxed text-muted" data-testid="roi-ratio">
-                  {t('roi.breakevenRatio', { ratio: pct(roi.coveredPct, 0) })}
+            <div className="divide-y divide-line rounded-2xl border border-line bg-surface" data-testid="roi-results">
+              <div className="p-5">
+                <p className="text-sm font-semibold text-ink">{t('roi.monthlyLeak')}</p>
+                <p className="mt-2 text-4xl font-extrabold tabular-nums tracking-tight text-ink">
+                  {formatIls(roi.monthlyLeakIls, { locale })}
                 </p>
-              ) : !roi.pays ? (
-                <p className="mt-1 text-sm leading-relaxed text-muted">{t('roi.breakevenOver')}</p>
-              ) : null}
+                <p className="mt-1 text-sm text-muted">
+                  <span className="font-semibold tabular-nums text-ink">{formatIls(roi.annualLeakIls, { locale })}</span>{' '}
+                  {t('roi.annualLeak')} · {t('roi.annualSub')}
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="text-sm font-semibold text-ink">{t('roi.breakevenTitle')}</p>
+                <p className="mt-2 text-sm leading-relaxed text-ink">
+                  {t('roi.breakevenBody', { price: formatIls(proPriceIls, { locale }), pct: breakeven })}
+                </p>
+                {roi.showCovered ? (
+                  <p className="mt-1 text-sm leading-relaxed text-muted" data-testid="roi-ratio">
+                    {t('roi.breakevenRatio', { ratio: pct(roi.coveredPct, 0) })}
+                  </p>
+                ) : !roi.pays ? (
+                  <p className="mt-1 text-sm leading-relaxed text-muted">{t('roi.breakevenOver')}</p>
+                ) : null}
+              </div>
             </div>
           </>
         )}

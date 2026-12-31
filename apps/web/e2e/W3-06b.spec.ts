@@ -94,7 +94,8 @@ test.describe('W3-06b · hero media gate', () => {
     test('#320: the 16:9 film is not offered on a phone — the /showcase link is', async ({ page }) => {
       await open(page, '/');
       await expect(page.getByRole('button', { name: lHe.hero.ctaWatch })).toBeHidden();
-      await expect(page.getByRole('link', { name: lHe.hero.ctaDemo })).toBeVisible();
+      // UNSLOP-01 item 4: every demo link has this name now, so look inside the hero.
+      await expect(page.locator('section[aria-labelledby="hero-title"]').getByRole('link', { name: lHe.hero.ctaDemo })).toBeVisible();
     });
 
     test('Q1: an English phone gets HeroMatch and never fetches the Hebrew 9:16 cut', async ({ page }) => {

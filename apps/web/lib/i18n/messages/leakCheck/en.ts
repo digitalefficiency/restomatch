@@ -72,7 +72,7 @@ export const en: Shape<typeof he> = {
     sampleBanner: 'Demo mode: invoice reading isn’t connected in this environment, so these numbers come from a set of sample invoices — not from your files.',
     expires: 'Your results are kept until {date}, then deleted.',
     findingsTitle: 'What we found — line by line',
-    colWhat: 'Finding',
+    colWhat: 'Gap',
     colWhere: 'Where',
     colAmount: 'Amount',
     where: 'Invoice {n}',
