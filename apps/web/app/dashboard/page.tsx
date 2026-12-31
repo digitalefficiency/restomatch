@@ -7,6 +7,9 @@ import { parseView } from '@/lib/components/views';
 import { viewDefaults } from '@/lib/components/views/defaults';
 import { formatDate } from '@/lib/i18n/format';
 import { getLocale, getT } from '@/lib/i18n/server';
+import { enabledFeatures } from '@/lib/ingest/features';
+import { ReceiverPwa } from '@/lib/pwa/ReceiverPwa';
+import { snapshotPathsFor } from '@/lib/pwa/fieldSnapshot';
 import { overview } from '@/lib/i18n/messages/overview';
 import { views as viewsNs } from '@/lib/i18n/messages/views';
 import { leaks as leaksNs } from '@/lib/i18n/messages/leaks';
@@ -62,11 +65,25 @@ export default async function DashboardPage({
   const questionsLine = <HomeQuestions caller={caller} role={role} locale={locale} />;
 
   if (role === 'receiver') {
+    // "היום" opens without a connection too (UNSLOP-08). The flag is read beside the list, and the app
+    // comes with the list: a "היום" whose list failed to load never replaces the phone's good copy.
+    const userId = session?.user?.id;
+    const features = enabledFeatures(active.restaurantId);
     return (
       <div data-home="receiver">
         {header}
         {/* The receiving board IS the receiver's "מחכה לך" (one home per number): no strip above it. */}
-        <ReceiverHome caller={homeCaller(caller, 'receiver')} t={t} locale={locale} fail={fail} />
+        <ReceiverHome
+          caller={homeCaller(caller, 'receiver')}
+          t={t}
+          locale={locale}
+          fail={fail}
+          withList={async (rows) =>
+            userId && (await features).includes('receiverPwa') ? (
+              <ReceiverPwa userId={userId} restaurantId={active.restaurantId} role={role} snapshotPaths={snapshotPathsFor(role, rows)} installChip={false} />
+            ) : null
+          }
+        />
       </div>
     );
   }

@@ -1,5 +1,6 @@
 'use client';
 
+import type { UserRole } from '@restomatch/db';
 import { registerReceivingWorker } from './registerWorker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloudOff, Download, Loader2, UploadCloud } from 'lucide-react';
@@ -10,7 +11,7 @@ import { formatNumber } from '@/lib/i18n/format';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
 import { ensurePhotosMigrated } from './fieldOutbox';
-import { refreshFieldSnapshot } from './fieldSnapshot';
+import { SNAPSHOT_OWNER_ATTR, markSnapshot, refreshFieldSnapshot, snapshotDue, snapshotOwnerKey } from './fieldSnapshot';
 import { QUEUE_EVENT, idbAvailable, queueDbExists } from './offlineQueue';
 import { OUTBOX_EVENT, countOutbox, idbOutboxStore, type DrainResult, type OutboxItem } from './outbox';
 import { OutboxStatusSheet } from './OutboxStatusSheet';
@@ -29,10 +30,6 @@ export const SYNC_CHIP_DELAY_MS = 400;
 /** How long "uploaded · taken by …" stays up. */
 const ATTRIBUTION_MS = 8_000;
 
-/** The read snapshot of today's deliveries is refreshed at most this often per tab. */
-const SNAPSHOT_EVERY_MS = 5 * 60_000;
-const SNAPSHOT_STAMP = 'rm-rcv-snapshot-at';
-
 /**
  * Large-touch-target "installed" mode: only when launched from the home screen
  * (display-mode: standalone, or the manifest's ?source=pwa start URL).
@@ -47,10 +44,10 @@ html[data-pwa='installed'] body { overscroll-behavior-y: contain; }
 `;
 
 /**
- * Receiver PWA shell (flag `receiverPwa`), mounted on the receiving pages:
- * manifest + theme links, service-worker registration (scope
- * /dashboard/receiving), the offline photo queue uploader and the install
- * prompt. Its state is ONE fixed chip under the header (mobile-field
+ * Receiver PWA shell (flag `receiverPwa`), mounted on the receiving pages and
+ * on a receiver's "היום" (UNSLOP-08): manifest + theme links, service-worker
+ * registration (scope /dashboard/receiving), the offline photo queue uploader
+ * and the install prompt. Its state is ONE fixed chip under the header (mobile-field
  * §3.7) — it never sits in the content flow, so it can't push the delivery
  * cards under the receiver's thumb (CLS). Offline is neutral (T4), never a
  * warning. Renders nothing while online with an empty queue. A colleague's
@@ -60,12 +57,17 @@ html[data-pwa='installed'] body { overscroll-behavior-y: contain; }
 export function ReceiverPwa({
   restaurantId,
   userId,
+  role,
   snapshotPaths,
+  installChip = true,
 }: {
   restaurantId: string;
   userId: string;
-  /** Pages to keep readable offline (the board and today's open POs); refreshed while online. */
+  role: UserRole;
+  /** Pages to keep readable offline (snapshotPathsFor); refreshed while online. */
   snapshotPaths?: string[];
+  /** Off on "היום": the app-wide shell asks there, once two deliveries are done (AppPwa). */
+  installChip?: boolean;
 }) {
   const t = useT(ingest);
   const tr = useT(receivingDelivery);
@@ -151,16 +153,15 @@ export function ReceiverPwa({
   const snapshotKey = (snapshotPaths ?? []).join('|');
   useEffect(() => {
     if (!snapshotKey || !navigator.onLine) return;
-    try {
-      const last = Number(sessionStorage.getItem(SNAPSHOT_STAMP) ?? 0);
-      if (Date.now() - last < SNAPSHOT_EVERY_MS) return;
-      sessionStorage.setItem(SNAPSHOT_STAMP, String(Date.now()));
-    } catch {
-      /* storage blocked: refresh anyway */
-    }
-    const id = setTimeout(() => void refreshFieldSnapshot({ userId, restaurantId }, snapshotKey.split('|')), 3_000);
+    const owner = { userId, restaurantId, role };
+    const what = `${snapshotOwnerKey(owner)}|${snapshotKey}`;
+    if (!snapshotDue(what)) return;
+    const id = setTimeout(() => {
+      markSnapshot(what);
+      void refreshFieldSnapshot(owner, snapshotKey.split('|')).then((stored) => (stored === 0 ? markSnapshot(null) : undefined));
+    }, 3_000);
     return () => clearTimeout(id);
-  }, [snapshotKey, userId, restaurantId]);
+  }, [snapshotKey, userId, restaurantId, role]);
 
   // Signed in again: upload what waited.
   useReauthResumed(() => {
@@ -255,8 +256,10 @@ export function ReceiverPwa({
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <style>{INSTALLED_CSS}</style>
 
-      {/* Fixed, out of the flow: appearing or leaving never moves the page (CLS ≤ 0.05). */}
+      {/* Fixed, out of the flow: appearing or leaving never moves the page (CLS ≤ 0.05).
+          It also says whom this page was drawn for: only that owner's copy is ever kept (fieldSnapshot). */}
       <div
+        {...{ [SNAPSHOT_OWNER_ATTR]: snapshotOwnerKey({ userId, restaurantId, role }) }}
         className="pointer-events-none fixed inset-x-0 z-40 flex flex-col items-center gap-2 px-4"
         style={{ top: 'calc(var(--rm-header-h, 4.25rem) + 0.5rem)' }}
       >
@@ -294,7 +297,7 @@ export function ReceiverPwa({
             {tr('pwa.othersQueued', { count: formatNumber(others, locale) })}
           </p>
         ) : null}
-        {installEvent && !installed ? (
+        {installChip && installEvent && !installed ? (
           <button
             type="button"
             data-testid="pwa-install"

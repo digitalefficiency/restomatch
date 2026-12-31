@@ -15,9 +15,10 @@
  *   `immutable` (never a dev server's chunks), capped at STATIC_MAX entries.
  * - "rm-receiver-snapshot-v1" — today's receiving pages for the signed-in
  *   user. Written ONLY by the page (lib/pwa/fieldSnapshot.ts: an allow-list of
- *   /dashboard/receiving and /dashboard/receiving/<uuid>, owner-stamped,
- *   purged on sign-out); this worker only READS it, and only when a
- *   navigation's network request fails.
+ *   /dashboard/receiving, /dashboard/receiving/<uuid> and, for a receiver only,
+ *   their home /dashboard ("היום", UNSLOP-08); owner-stamped, purged on
+ *   sign-out and when the person, the branch or the role changes); this worker
+ *   only READS it, and only when a navigation's network request fails.
  * NEVER CACHED HERE: any page HTML from the network, any /api/* or tRPC
  * response, any /scans/* file, any POST. Navigations go to the network first;
  * offline, the snapshot of that exact page (only while its owner holds a live
@@ -45,7 +46,7 @@ const SHARE_ACTION = '/dashboard/share/receive';
 const SHARE_OWNER_PATH = '/__share/owner';
 // Two registrations run this script: scope /dashboard/receiving (W2-05, the
 // offline shell) and scope /dashboard (W3-03b, share/push). Only the first
-// answers receiving navigations (the second: only an offline /dashboard launch). No registration info (an old test harness) = shell.
+// answers receiving navigations (the second: only an offline /dashboard). No registration info (an old test harness) = shell.
 const RECEIVING_SHELL = !(self.registration && self.registration.scope)
   || new URL(self.registration.scope).pathname.replace(/\/$/, '').endsWith('/dashboard/receiving');
 const SHARE_MAX_FILES = 10;
@@ -232,35 +233,45 @@ const MANIFEST_PATH = '/pwa/manifest.webmanifest';
 // The receiving snapshot is one user's board on a possibly shared phone. The
 // page purges another user's snapshot on mount, but an offline cold start
 // never mounts a page, so the worker checks it here before serving or linking
-// it: the snapshot's owner stamp ("<userId>:<restaurantId>") must name the user
-// of a LIVE login stamp (/__share/owner {userId, exp}: written on every
+// it: the snapshot's owner stamp ("<userId>:<restaurantId>:<role>") must name
+// the user of a LIVE login stamp (/__share/owner {userId, exp}: written on every
 // signed-in mount, deleted on sign-out, exp = the login's real end). A
 // lapsed or missing login → the board is neither served nor linked.
 // caches.match with cacheName never creates a cache (no empty snapshot cache
 // on a phone that never had one).
 const SNAPSHOT_OWNER_PATH = '/dashboard/receiving/__snapshot-owner';
-async function snapshotIsLive() {
+// The live snapshot's owner ([userId, restaurantId, role]), or null.
+async function liveSnapshotOwner() {
   try {
     const stamp = await caches.match(SNAPSHOT_OWNER_PATH, { cacheName: SNAPSHOT_CACHE });
-    const owner = stamp ? (await stamp.text()).split(':')[0] : '';
-    if (!owner) return false;
+    const owner = stamp ? (await stamp.text()).split(':') : [''];
+    if (!owner[0]) return null;
     const login = await caches.match(SHARE_OWNER_PATH, { cacheName: SHARE_CACHE });
     const s = login ? await login.json().catch(() => null) : null;
-    return !!(s && typeof s.userId === 'string' && typeof s.exp === 'number' && s.exp > Date.now() && s.userId === owner);
+    const live = !!(s && typeof s.userId === 'string' && typeof s.exp === 'number' && s.exp > Date.now() && s.userId === owner[0]);
+    return live ? owner : null;
   } catch {
-    return false;
+    return null;
   }
 }
 function snapshotMatch(path) {
   return caches.match(path, { cacheName: SNAPSHOT_CACHE, ignoreSearch: true }).catch(() => undefined);
+}
+// A receiver's "today" (UNSLOP-08). /dashboard is every role's home, the
+// owner's with amounts: the page keeps a receiver's only, and the worker
+// serves it only under a receiver's stamp.
+async function receiverToday() {
+  const owner = await liveSnapshotOwner();
+  return owner && owner[2] === 'receiver' ? snapshotMatch('/dashboard') : undefined;
 }
 
 // offline.html's one action leads into receiving (the receiving shell's
 // fallback: its snapshot serves the board). Every role launches the app,
 // though, and a lapsed login must not reach the last user's board: the action
 // keeps that link only when a live snapshot of the board is on this phone,
-// so a receiver's cold offline start still reaches it. Otherwise it retries
-// the launch.
+// so a cold offline start still reaches it. Otherwise it retries the launch.
+// A receiver whose "today" is kept needs no detour: the launch IS that page,
+// and from a receiving page that is not kept the action leads to it.
 const RECEIVING_RETRY = 'href="/dashboard/receiving?source=pwa"';
 const LAUNCH_RETRY = 'href="/dashboard?source=pwa"';
 async function offlinePage(linkBoard) {
@@ -271,14 +282,16 @@ async function offlinePage(linkBoard) {
   return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 async function offlineLaunch() {
-  const board = (await snapshotIsLive()) && (await snapshotMatch('/dashboard/receiving'));
+  const today = await receiverToday();
+  if (today) return today;
+  const board = (await liveSnapshotOwner()) && (await snapshotMatch('/dashboard/receiving'));
   return offlinePage(Boolean(board));
 }
 
 async function offlineNavigation(url) {
-  if (!(await snapshotIsLive())) return offlinePage(false);
+  if (!(await liveSnapshotOwner())) return offlinePage(false);
   const page = await snapshotMatch(url.pathname);
-  return page || caches.match('/pwa/offline.html');
+  return page || offlinePage(!(await receiverToday()));
 }
 
 self.addEventListener('fetch', (event) => {
@@ -312,10 +325,11 @@ self.addEventListener('fetch', (event) => {
   // offline shell, registered by ReceiverPwa for the roles that open receiving).
   // The app-wide registration (W3-03b) leaves every other navigation to the
   // browser, so the real status (the in-shell 403, a 404) reaches the page.
-  // The app-wide registration answers exactly one navigation: the launch page
-  // /dashboard, and only offline (network first, no HTML stored, so an online
-  // 403/404/redirect reaches the page as is). Its offline page retries the
-  // launch (every role can open /dashboard; not all can open receiving).
+  // The app-wide registration answers exactly one navigation: /dashboard (the
+  // launch page and a receiver's "today"), and only offline (network first, no
+  // HTML stored here, so an online 403/404/redirect reaches the page as is): the
+  // receiver's kept "today", else an offline page that retries the launch
+  // (every role can open /dashboard; not all can open receiving).
   if (req.mode === 'navigate' && !RECEIVING_SHELL && url.pathname === '/dashboard') {
     event.respondWith(fetch(req).catch(() => offlineLaunch()));
     return;

@@ -172,7 +172,12 @@ describe('receiver service worker', () => {
     expect(w.fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('the page may snapshot only the receiving board and PO pages', () => {
+  it('the page may snapshot only the receiving board and PO pages, and a receiver also their home', () => {
+    // UNSLOP-08: /dashboard is every role's home, the owner's with amounts. Only a receiver's may be kept.
+    expect(snapshotPathAllowed('/dashboard', 'receiver')).toBe(true);
+    for (const role of [undefined, 'owner', 'manager', 'bookkeeper', 'chef'] as const) expect(snapshotPathAllowed('/dashboard', role)).toBe(false);
+    expect(snapshotPathAllowed('/dashboard/', 'receiver')).toBe(false);
+    expect(snapshotPathAllowed('/dashboard/approvals', 'receiver')).toBe(false);
     expect(snapshotPathAllowed('/dashboard/receiving')).toBe(true);
     expect(snapshotPathAllowed('/dashboard/receiving/11111111-1111-4111-8111-111111111111')).toBe(true);
     expect(snapshotPathAllowed('/dashboard/approvals')).toBe(false);

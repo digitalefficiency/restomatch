@@ -143,7 +143,7 @@ export default async function ReceivingPoPage({
 
   return (
     <div>
-      {pwa && restaurantId && userId ? <ReceiverPwa restaurantId={restaurantId} userId={userId} /> : null}
+      {pwa && restaurantId && userId && role ? <ReceiverPwa restaurantId={restaurantId} userId={userId} role={role} /> : null}
       <Link
         href={deliveriesHref(role)}
         className="mb-2 inline-flex min-h-12 items-center gap-1.5 text-base text-muted transition-colors hover:text-ink"

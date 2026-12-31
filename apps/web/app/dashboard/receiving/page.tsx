@@ -9,6 +9,7 @@ import { nav } from '@/lib/i18n/messages/nav';
 import { auth } from '@/auth';
 import { enabledFeatures } from '@/lib/ingest/features';
 import { ReceiverPwa } from '@/lib/pwa/ReceiverPwa';
+import { snapshotPathsFor } from '@/lib/pwa/fieldSnapshot';
 import { buildBoard } from '../home/board';
 import { ReceivingBoard } from '../home/receiving-board';
 import { ReceiptView } from '../home/receipt-view';
@@ -64,17 +65,13 @@ export default async function ReceivingPage({
 
   return (
     <div>
-      {features.includes('receiverPwa') && session?.user?.restaurantId && session.user.id ? (
+      {features.includes('receiverPwa') && session?.user?.restaurantId && session.user.id && role ? (
         <ReceiverPwa
           restaurantId={session.user.restaurantId}
           userId={session.user.id}
+          role={role}
           // Offline shell (W2-05): the board and every still-open delivery stay readable with zero bars.
-          snapshotPaths={[
-            '/dashboard/receiving',
-            ...expectations
-              .filter((r) => r.receiptStatus === null || r.receiptStatus === 'pending')
-              .map((r) => `/dashboard/receiving/${r.poId}`),
-          ]}
+          snapshotPaths={snapshotPathsFor(role, expectations)}
         />
       ) : null}
       {receiver ? (

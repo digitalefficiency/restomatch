@@ -5,27 +5,60 @@
  * `/dashboard/receiving/[poId]` still renders with zero bars. The receiver
  * service worker only READS it, and only when the network fails.
  *
+ * A receiver's "היום" is kept too (UNSLOP-08): it is where their deliveries wait.
+ * Its address, `/dashboard`, is also the home of the owner, with amounts, so:
+ * - only a receiver's list of pages may name it (snapshotPathAllowed);
+ * - a page is stored only when the server drew it for this very person, branch
+ *   and role (SNAPSHOT_OWNER_ATTR). Another tab may have signed someone else in
+ *   or changed branch since, and the same address then answers with their home;
+ * - the worker serves it only under a receiver's owner stamp.
+ *
  * It is this user's tenant data, so:
- * - the cache records whose snapshot it is; a different user (or branch)
- *   wipes it before writing their own;
+ * - the cache records whose snapshot it is (person, branch, role); a refresh as
+ *   anyone else wipes it before writing their own, and so does the signed-in
+ *   shell on its first mount as another person, in another branch or role;
  * - sign-out purges it, and the parked shares with it (PwaSessionGuard), and so does any 401 while refreshing it;
- * - nothing but same-origin `/dashboard/receiving` GET pages ever goes in.
+ * - nothing but those same-origin GET pages ever goes in.
  */
 
+import type { UserRole } from '@restomatch/db';
 import { dropShareOwner, purgeShares } from './shareInbox';
 
 export const SNAPSHOT_CACHE = 'rm-receiver-snapshot-v1';
-/** Synthetic entry that names the snapshot's owner (`<userId>:<restaurantId>`). */
+/** Synthetic entry that names the snapshot's owner (snapshotOwnerKey). */
 export const SNAPSHOT_OWNER_PATH = '/dashboard/receiving/__snapshot-owner';
+/** On every page that keeps a copy (ReceiverPwa): the owner key the server drew it for. */
+export const SNAPSHOT_OWNER_ATTR = 'data-snapshot-owner';
 /** At most this many pages (a board day is ~3–15 deliveries). */
 export const SNAPSHOT_MAX_PAGES = 30;
 const SCOPE = '/dashboard/receiving';
+/** A receiver's "היום". For every other role the same address is their own home; the owner's shows amounts. */
+const TODAY = '/dashboard';
 
-export function snapshotPathAllowed(path: string): boolean {
+/** Whose copy it is. What a page shows depends on all three. */
+export interface SnapshotOwner {
+  userId: string;
+  restaurantId: string;
+  role: UserRole;
+}
+
+/** `<userId>:<restaurantId>:<role>`. The worker reads the first and the last part. */
+export function snapshotOwnerKey(o: SnapshotOwner): string {
+  return `${o.userId}:${o.restaurantId}:${o.role}`;
+}
+
+export function snapshotPathAllowed(path: string, role?: UserRole): boolean {
+  if (path === TODAY) return role === 'receiver';
   return (
     path === SCOPE ||
     (/^\/dashboard\/receiving\/[0-9a-f-]{36}$/i.test(path) && !path.includes('..'))
   );
+}
+
+/** What this role keeps readable: its lists, then every delivery that is still open. */
+export function snapshotPathsFor(role: UserRole, rows: ReadonlyArray<{ poId: string; receiptStatus: string | null }>): string[] {
+  const open = rows.filter((r) => r.receiptStatus === null || r.receiptStatus === 'pending');
+  return [TODAY, SCOPE, ...open.map((r) => `${SCOPE}/${r.poId}`)].filter((p) => snapshotPathAllowed(p, role));
 }
 
 function cachesApi(): CacheStorage | null {
@@ -89,18 +122,20 @@ export async function purgeSnapshotIfSignedOut(probe: SessionProbe = probeSessio
 }
 
 /**
- * The signed-in user is not the snapshot's owner (another user signed in on
- * this device, even without our sign-out): wipe it before anything can read it.
- * Run on every mount of the signed-in shell. Returns whether it purged.
+ * The snapshot is not this person's, or not of the branch and role they are in
+ * now (another user signed in on this device, even without our sign-out; they
+ * switched branch; their role changed): wipe it before anything can read it.
+ * Run on every mount of the signed-in shell. The sign-in screen knows only the
+ * person, so it leaves `at` out. Returns whether it purged.
  */
-export async function purgeSnapshotIfNotOwner(userId: string): Promise<boolean> {
+export async function purgeSnapshotIfNotOwner(userId: string, at?: Omit<SnapshotOwner, 'userId'>): Promise<boolean> {
   const api = cachesApi();
   if (!api) return false;
   try {
     if (!(await api.keys()).includes(SNAPSHOT_CACHE)) return false;
     const stamp = await (await api.open(SNAPSHOT_CACHE)).match(SNAPSHOT_OWNER_PATH);
-    const owner = stamp ? (await stamp.text()).split(':')[0] : null;
-    if (owner === userId) return false;
+    const owner = stamp ? await stamp.text() : '';
+    if (at ? owner === snapshotOwnerKey({ userId, ...at }) : owner.split(':')[0] === userId) return false;
     await api.delete(SNAPSHOT_CACHE); // no stamp at all is not trusted either
     return true;
   } catch {
@@ -109,27 +144,33 @@ export async function purgeSnapshotIfNotOwner(userId: string): Promise<boolean> 
 }
 
 /**
+ * Make the cache this owner's: whatever anyone else left (or nobody signed)
+ * goes first, then the pages no longer on today's list. Works on the handle the
+ * refresh opened, so a purge that ran meanwhile (sign-out, a branch switch)
+ * stays final: the writes land in a cache nobody can open any more.
+ */
+async function claimCache(cache: Cache, ownerKey: string, wanted: string[]): Promise<void> {
+  const prev = await cache.match(SNAPSHOT_OWNER_PATH);
+  const mine = prev ? (await prev.text()) === ownerKey : false;
+  for (const req of await cache.keys()) {
+    const p = new URL(req.url).pathname;
+    if (!mine || (p !== SNAPSHOT_OWNER_PATH && !wanted.includes(p))) await cache.delete(req);
+  }
+  if (!mine) await cache.put(SNAPSHOT_OWNER_PATH, new Response(ownerKey, { headers: { 'content-type': 'text/plain' } }));
+}
+
+/**
  * Refresh the snapshot with these pages (best effort, sequential: a phone on
  * a weak link). Returns how many pages were stored.
  */
-export async function refreshFieldSnapshot(owner: { userId: string; restaurantId: string }, paths: string[]): Promise<number> {
+export async function refreshFieldSnapshot(owner: SnapshotOwner, paths: string[]): Promise<number> {
   const api = cachesApi();
   if (!api || typeof fetch === 'undefined') return 0;
-  const ownerKey = `${owner.userId}:${owner.restaurantId}`;
+  const ownerKey = snapshotOwnerKey(owner);
+  const drawnForMe = `${SNAPSHOT_OWNER_ATTR}="${ownerKey}"`;
   try {
     const cache = await api.open(SNAPSHOT_CACHE);
-    const prev = await cache.match(SNAPSHOT_OWNER_PATH);
-    if (prev && (await prev.text()) !== ownerKey) {
-      await api.delete(SNAPSHOT_CACHE);
-      return refreshFieldSnapshot(owner, paths);
-    }
-    await cache.put(SNAPSHOT_OWNER_PATH, new Response(ownerKey, { headers: { 'content-type': 'text/plain' } }));
-    const wanted = [...new Set(paths)].filter(snapshotPathAllowed).slice(0, SNAPSHOT_MAX_PAGES);
-    // Pages no longer on today's list leave the snapshot.
-    for (const req of await cache.keys()) {
-      const p = new URL(req.url).pathname;
-      if (p !== SNAPSHOT_OWNER_PATH && !wanted.includes(p)) await cache.delete(req);
-    }
+    const wanted = [...new Set(paths)].filter((p) => snapshotPathAllowed(p, owner.role)).slice(0, SNAPSHOT_MAX_PAGES);
     let stored = 0;
     for (const path of wanted) {
       const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual' }).catch(() => null);
@@ -140,11 +181,38 @@ export async function refreshFieldSnapshot(owner: { userId: string; restaurantId
         return 0;
       }
       if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) continue;
+      // Someone else's page, another branch's, or one that failed to load its list: keep what we have.
+      if (!(await res.clone().text()).includes(drawnForMe)) continue;
+      if (stored === 0) await claimCache(cache, ownerKey, wanted);
       await cache.put(path, res);
       stored += 1;
     }
     return stored;
   } catch {
     return 0;
+  }
+}
+
+/** The snapshot is refreshed at most this often per tab, and at once when its owner or today's list changed. */
+export const SNAPSHOT_EVERY_MS = 5 * 60_000;
+const SNAPSHOT_STAMP = 'rm-rcv-snapshot-at';
+
+/** Is it time to refresh this snapshot (`what` = its owner and its pages)? */
+export function snapshotDue(what: string, now = Date.now()): boolean {
+  try {
+    const last = JSON.parse(sessionStorage.getItem(SNAPSHOT_STAMP) ?? 'null') as { at: number; what: string } | null;
+    return last?.what !== what || now - last.at >= SNAPSHOT_EVERY_MS;
+  } catch {
+    return true; // storage blocked: refresh anyway
+  }
+}
+
+/** A refresh of `what` started, or (null) stored nothing, so the next screen tries again. */
+export function markSnapshot(what: string | null, now = Date.now()): void {
+  try {
+    if (what === null) sessionStorage.removeItem(SNAPSHOT_STAMP);
+    else sessionStorage.setItem(SNAPSHOT_STAMP, JSON.stringify({ at: now, what }));
+  } catch {
+    /* storage blocked */
   }
 }
