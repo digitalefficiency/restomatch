@@ -499,7 +499,8 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 - **Words that item 22 retired and that stand in files of that area**, ready as a patch, nine lines with the test that pins
   one of them: `approvals/he.ts` 484, 485, 487 and 488 ("הפרש" is "פער", "מנהל" is "ניהול"), `invoices/he.ts:45` and
   `en.ts:44` ("מותאמת לתעודות המשלוח"), `packages/api/src/payRun/copy` ("חציון" goes). It applies on #398 alone and on the
-  merge of both, not on the Unslop branch alone. #398 takes it if it is pushed once more, otherwise the second one does:
+  merge of both, not on the Unslop branch alone. The lead of the invoice area took it into the last push of #398, shortly
+  after 00:00 UTC on 1 January. Only if `packages/api/src/payRun/copy/he.ts` still says "חציון", it was left out, and this adds it:
 
   ```bash
   git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices-words.patch | git apply --index
@@ -572,7 +573,8 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   generated id on the server. #398 gives them fixed ids (`ccbdee7e`). The tests of 06, 07 and 09 let only that one through.
 - `packages/api/src/__tests__/close.test.ts:155` takes the month from UTC and the product takes it from Israel, so the test
   fails in the last two hours of every month (three in summer), on `main` too. A pull request opened in those hours shows a
-  red unit check for that alone.
+  red unit check for that alone. The last push of #398 corrects the test (it counts the month in Israel), so nobody else
+  repairs it.
 - Contract import, last check: one new product is marked "חדשים", the plural (#417).
 - English contract cards write the unit in Hebrew, "per ק״ג" (#417).
 - English catalogue on a phone: the hint in the search field is cut (#417).
