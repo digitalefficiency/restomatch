@@ -3,6 +3,24 @@
 Newest first. When an entry names your package, refresh your copy of the handoff (`README.md`, "Where this
 folder lives") and read the sections it points to. Your contract is still your section of `WORKPLAN.md`.
 
+## 31.12.2026 · the parts are merged into one branch
+
+**Why.** The area was ten open pull requests, stacked on each other, and the owner merges each by hand. The parts
+that are finished are now merged on this folder's branch, `claude/admiring-faraday-3oxulo` (pull request 398),
+in this order: 405 and 406, 396, `INV-00` (397), `INV-01` (401), `INV-03` (403), `INV-04` (399). Each keeps its
+own commits, so GitHub marks its pull request as merged when 398 merges. No session takes `main` in by itself any
+more.
+
+- **One conflict,** in `packages/api/src/routers/approvals.ts`: 396 reads the queue inside `withJitOff`, and
+  `INV-00` reads each row's gap facts right after it. Both stay.
+- **Changed on the merged branch,** outside the packages' own branches: the queue's row (`SPEC.md` §5.2, proposal 21
+  of the Unslop audit, approved on 31.12.2026); the last retired role word on the invoice screen, with its spec; and
+  the percentage's base in the hints of the settings screen.
+- **`INV-02` and `INV-05` were opened on 31.12.2026** and are merged here when they are ready. `INV-06` is not
+  opened. "Not opened" in the entry below was true on 06.12.2026.
+- **Left to the Unslop package 09** (`docs/ux/unslop/WORKPLAN.md` on `claude/unslop-audit`): the false "חסר" beside an
+  allocation number that is not needed, and the words of the consolidated panel.
+
 ## 06.12.2026 · first correction
 
 **What happened.** `INV-00` and `INV-01` started on 28.11.2026 and stopped the same day: the account's weekly

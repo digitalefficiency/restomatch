@@ -731,7 +731,9 @@ An empty own group still shows, and says what will arrive: "פערים חדשי�
 לניהול יופיעו כאן." (manager), "חשבונית שנראית כפולה תגיע לכאן." (bookkeeper).
 
 **A row:** the dot (red, amber, grey once decided); the item; "<supplier> · <number>"; under them the "why"
-line (the rule's phrase with a full stop); at the end the amount and under it the days it waits ("10 ימים",
+line (the rule's phrase with a full stop), said once and never cut: it takes the row's whole width and wraps
+(the owner's approval of 31.12.2026, proposal 21 of `docs/ux/unslop/AUDIT.he.md`). A rule with no phrase shows the
+gap's kind there, and a phrase that does not name the gap (a band of amounts, a pass-on) follows it; at the end the amount and under it the days it waits ("10 ימים",
 "מהיום"). A decided row, in calm grey: the amount and "נוסף לבקשת הזיכוי · בעלים" or "הפער: שולם כפי שחויב".
 
 **Keys** (the queue holds the focus): ↑ ↓ or J K move; 1 "בקשת זיכוי"; 2 "שלמו כפי שחויב" (asks why); 3
@@ -771,7 +773,8 @@ focus stays inside and returns to the link. Its numbers come from `settings.effe
 
 - "כל פער מגיע לתפקיד שמחליט עליו, והכלל הראשון שמתאים קובע."
 - The base, stated once: **"הסכומים לפני מע״מ, והאחוז מסכום החשבונית כולל מע״מ."**
-- Table "מה נמצא" · "אצל מי": "חשבונית שנראית כפולה" · הנהלת חשבונות; "פער שחוסם תשלום" · בעלים; "הפערים
+- Table "מה נמצא" · "אצל מי": "חשבונית שנראית כפולה" · הנהלת חשבונות; "חשבונית בלי הזמנה, בכל סכום" · בעלים;
+  "פריט שלא הוזמן, בכל סכום" · בעלים (both added by `INV-04`, 31.12.2026); "פער שחוסם תשלום" · בעלים; "הפערים
   בחשבונית מעל ₪300, או מעל 5%" · בעלים; "הפערים בחשבונית בין ₪50 ל־₪300, או בין 2% ל־5%" · ניהול; 'פער ברמת
   "מידע", כשהפערים בחשבונית עד ₪50 ועד 2%' · נסגר לבד; "כל פער אחר, גם אזהרה קטנה" · ניהול.
 - "מה חוסם תשלום": "חיוב על יותר ממה שהתקבל" · "מחיר שעלה ב־10% ומעלה" · "פריט או חשבונית בלי הזמנה" · "סכום

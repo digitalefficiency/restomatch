@@ -197,9 +197,9 @@ edit.
   on 28.11.2026 the open menu was 248 px there and the box 712 px).
 - **Two retired words on this screen today.** `invoices:correction.linesLocked.consolidated` says "חשבונית
   ריכוז" (`apps/web/lib/i18n/messages/invoices/he.ts:45`): `INV-01` rewords it with "חשבונית מרכזת", both
-  languages. `invoices:needsLines.heldTitleReadOnly` says "הבעלים או המנהל" (`he.ts:113`): it stays in this
-  batch, because `apps/web/e2e/pilot-unread-invoices.spec.ts:117`, which nobody may edit, pins it; name it in
-  the pull request under "Requests to other packages".
+  languages. `invoices:needsLines.heldTitleReadOnly` said "הבעלים או המנהל" (`he.ts:113`), pinned by
+  `apps/web/e2e/pilot-unread-invoices.spec.ts:117`: both say "הבעלים או הניהול" since 31.12.2026, on the merged
+  branch.
 - **The payment block has two drawn states.** "בהשהיה" because of the gap, and "ניתן לשלם". The allocation
   line is fixed text ("מספר הקצאה לא נדרש בסכום הזה.") and the check line is always ticked. The product has
   ten reasons for a hold (`packages/api/src/routers/payRun.ts:566-592`, `:618-645` at `12464f82`: pull
@@ -280,7 +280,8 @@ edit.
   takes the numbers from `settings.effective` and the order from the engine, which has eight rule ids and a
   fallback, among them one added after the proposal's research (`non-leak-acknowledge`) and two whose amounts
   do not change who decides (an invoice with no order, an item that was not ordered: both reach the owner at
-  any amount). Whether the card lists those is the owner's to say. Pull request 359 (merged on 06.12.2026)
+  any amount). `INV-04` built eight rows: the six, and these two with no amount ("חשבונית בלי הזמנה, בכל סכום",
+  "פריט שלא הוזמן, בכל סכום"). Pull request 359 (merged on 06.12.2026)
   made the no-order rule count its boundary: it reads "₪5,000 ומעלה", compared in agorot
   (`packages/api/src/approvals/engine.ts:159-168` at `12464f82`). The lists "מה חוסם תשלום" and
   "מה נחשב מידע" are facts of the matching engine: take them from the code, read-only, not from the mock-up.

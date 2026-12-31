@@ -8,6 +8,11 @@ work packages, one coding session and one draft pull request each. Nothing here 
 sessions stopped on 28.11.2026, `main` moved 163 commits while they were stopped, and the sentences this
 made false are rewritten in place. Read `CHANGES.md` first.
 
+**On 31.12.2026** `INV-00`, `INV-01`, `INV-03` and `INV-04` are built and merged together on this folder's
+branch, `claude/admiring-faraday-3oxulo` (pull request 398), with pull requests 396, 405 and 406, so that the
+owner merges one pull request and the parts are tested as one. `INV-02` and `INV-05` are being built and join
+it when they are ready (`CHANGES.md`, 31.12.2026).
+
 ## What this is
 
 The owner wrote that the invoices area is the most important part of the product for them, and that the main
@@ -92,8 +97,10 @@ package that meets one writes the need into its pull request and leaves that sli
   with `main`, also after `INV-04` has pushed, and resolved its conflicts there on 06.12.2026. No `INV`
   session pushes to that branch or resolves a conflict in a file that is not its own; `INV-04` confirms
   the desk's merge as its slice 0 (`WORKPLAN.md`, S10).
-- The sentence about the percentage's base on the settings screen (decided 28.11.2026). The folder is
-  DS3-06's, and its screen is on `main` since pull request 349 merged on 06.12.2026, without the sentence.
+- Done on 31.12.2026, on the merged branch: the settings screen states the percentage's base, inside the hints
+  of the two rules that have a percentage ("או האחוז מסכום החשבונית כולל מע״מ"). Not as the card's sentence: "הסכומים
+  לפני מע״מ" would be wrong beside the rule for a large payment, whose amount includes VAT. What stood here: the
+  sentence about the percentage's base on the settings screen (decided 28.11.2026). The folder is DS3-06's, and its screen is on `main` since pull request 349 merged on 06.12.2026, without the sentence.
   So one follow-up pull request, outside the batch and after `INV-04`'s key is on `main`, adds the card's
   own sentence, "הסכומים לפני מע״מ, והאחוז מסכום החשבונית כולל מע״מ.", printed from the key `INV-04`
   adds in `messages/approvals` and never written a second time: the copy guard fails the same text in two
@@ -107,9 +114,9 @@ package that meets one writes the need into its pull request and leaves that sli
   feminine. The group `state` is frozen for every package: a change is the owner's word.
 - The owner's approval of a payment (pull request 380, a person's proposal, in `payRun.markPaid`): only a
   person merges it. Three of its seven files are inside `INV-03`'s boundary (`OPEN-PRS.md`).
-- The sentence "החשבונית ממתינה לבדיקה של הבעלים או המנהל" on the invoice screen keeps the retired role word
-  "המנהל" in this batch: `apps/web/e2e/pilot-unread-invoices.spec.ts:117` pins it and no package may edit that
-  spec. The string and the spec change together, outside the batch (`KNOWN-ISSUES.md`, the invoice screen).
+- Done on 31.12.2026, on the merged branch: the sentence "החשבונית ממתינה לבדיקה של הבעלים או הניהול" on the
+  invoice screen lost its retired role word, together with the spec that pins it
+  (`apps/web/e2e/pilot-unread-invoices.spec.ts:117`).
 
 **Never decided by the owner, so not built:** passing a gap on with one press and no note (the product's sheet
 stays); moving the invoice page under "חשבוניות" in the menu; removing from the list the month links, the

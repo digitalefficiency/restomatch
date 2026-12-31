@@ -337,8 +337,8 @@ languages (`dsHe`, `dsEn`) under one group key.
     `apps/web/e2e/pilot-unread-invoices.spec.ts:102`, `:106-107`, `:117` and by
     `apps/web/app/dashboard/invoices/__tests__/hold-reasons.test.ts:34-36`. The keys are type-checked
     (`apps/web/lib/i18n/translate.ts:38`), so a deleted key fails the type check of the other package's
-    screen once both are merged. `heldTitleReadOnly` keeps "הבעלים או המנהל" in this batch although "המנהל"
-    is a retired role word (`KNOWN-ISSUES.md`, the invoice screen); a new sentence for the payment block
+    screen once both are merged. `heldTitleReadOnly` says "הבעלים או הניהול" since 31.12.2026, changed with its
+    spec on the merged branch (`KNOWN-ISSUES.md`, the invoice screen); a new sentence for the payment block
     goes to `screen.ts`;
   - the text of `needsLines.reason.ocr_failed` ("הקריאה נכשלה", pinned at `:57` of the same spec).
 
@@ -2186,9 +2186,9 @@ credential, or a branch or a spec that is not an `INV` session's.
   The DS3-04 session keeps the desk's branch merged with `main`, also after `INV-04` has pushed (it did
   twice on 06.12.2026: S10). No `INV` session does, and none resolves a conflict in a file that is not
   its own.
-- **The retired role word in "החשבונית ממתינה לבדיקה של הבעלים או המנהל"** (`needsLines.heldTitleReadOnly`,
-  S3): `apps/web/e2e/pilot-unread-invoices.spec.ts:117` pins the sentence and no package may edit that spec.
-  The string and the spec change together, outside the batch.
+- **Done on 31.12.2026, on the merged branch:** the retired role word in `needsLines.heldTitleReadOnly` (S3),
+  with the spec that pins it, and the percentage's base on the settings screen, inside the hints of the two rules
+  that have a percentage (`README.md` says why not as the card's sentence). What was written before:
 - **The sentence about the percentage's base on the settings screen** (decided 28.11.2026). The folder is
   DS3-06's, not an `INV` session's, and its screen is on `main` since pull request 349 merged on
   06.12.2026 (the head read for 353, `04dcd181`, is inside `main`; whether 353 is still open was not read
