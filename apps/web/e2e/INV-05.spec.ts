@@ -430,16 +430,24 @@ async function hold(page: Page, procedure: 'approve' | 'reopen'): Promise<() => 
   return go;
 }
 
-/** Somebody who presses on and on because nothing seems to happen: for a second, and again as soon as `shown` is there. */
+/** Somebody who claims and presses on and on because nothing seems to happen: for a second, and again from the very moment
+ *  the answer draws `shown`, more than a second later. On a clock that stands (`openStill`): on a slow machine the first of
+ *  these would come late enough after `shown` to be meant. */
 async function impatient(page: Page, once: () => Promise<void>, shown: Locator) {
-  const again = async () => {
-    await once();
-    await page.waitForTimeout(150);
+  const again = async (times: number) => {
+    for (let i = 0; i < times; i++) {
+      await once();
+      await page.clock.runFor(150);
+    }
   };
-  await unhurried(page);
-  for (let i = 0; i < 6 && (await shown.count()) === 0; i++) await again();
-  await shown.waitFor();
-  for (let i = 0; i < 5; i++) await again();
+  const answer = await hold(page, 'approve');
+  await page.clock.runFor(1_100);
+  await again(6);
+  await page.clock.runFor(1_100);
+  await expect(shown).toHaveCount(0);
+  answer();
+  await until(page, async () => (await shown.count()) === 1);
+  await again(5);
 }
 /** One tap, where `on` stands now: what comes to stand there later is tapped too. */
 async function tapAt(page: Page, on: Locator): Promise<() => Promise<void>> {
@@ -994,6 +1002,13 @@ const until = (page: Page, ok: () => Promise<boolean> | boolean) =>
       { intervals: [50] },
     )
     .toBe(true);
+/** The invoice, on a clock that stands from then on. */
+async function openStill(page: Page, inv: Inv) {
+  const t0 = Date.now();
+  await page.clock.install({ time: t0 });
+  await open(page, inv);
+  await page.clock.pauseAt(t0 + 60_000);
+}
 /** What the screen reads after a decision draws the card's result and its button to the next gap. On a paused clock that
  *  is this very moment too, whenever the server answers, so a second is counted from there. */
 const readAgain = (page: Page, gap: Gap) =>
@@ -1256,19 +1271,21 @@ for (const [name, viewport] of [['Enter at a desk', DESK], ['a finger on a phone
   test(`8 · pressed on and on, ${name}: a sum that changed is not approved unseen, and what a claim brings is not pressed`, async ({ browser }) => {
     await as(browser, 'owner', { viewport }, async (page) => {
       const calls = record(page);
-      await open(page, 'ONE');
+      await openStill(page, 'ONE');
       const url = page.url();
       await withDb((sql) => sql`update discrepancies set delta_amount = 45 where id = ${fx.gap.one}`);
       const claim = claimIn(at(page, viewport === PHONE ? 'dock' : 'card', 'one'));
       await claim.focus();
       const once = viewport === PHONE ? await tapAt(page, claim) : () => page.keyboard.press('Enter');
-      await impatient(page, once, claim.filter({ hasText: '45.00' }));
+      // A finger presses what is drawn, a key what has the focus: that comes later, with the screen's next read.
+      const pressable = (on: Locator) => (viewport === PHONE ? on : on.and(page.locator(':focus')));
+      await impatient(page, once, pressable(claim.filter({ hasText: '45.00' })));
       await page.waitForTimeout(500);
       expect(decisions(calls).map((c) => c.input)).toEqual([{ discrepancyId: fx.gap.one, expectedStatus: 'open', seenClaimAgorot: 6000 }]);
       expect(await statusOf('one')).toBe('open owner');
       // Read, and meant. The message with "בטלו" comes under the finger, the button to the next gap gets the focus.
       await expect(claim).toBeFocused();
-      await impatient(page, once, cardOf(page, 'one').getByTestId('next-gap'));
+      await impatient(page, once, pressable(cardOf(page, 'one').getByTestId('next-gap')));
       await page.waitForTimeout(500);
       expect(decisions(calls).map((c) => c.path)).toEqual(['approvals.approve', 'approvals.approve']);
       expect(await statusOf('one')).toBe('accepted owner');
@@ -1424,7 +1441,7 @@ test('9 · a phone: the dock above the bottom bar with two targets of 44 px; the
 test('9 · an impatient second tap in the dock never decides the next gap too', async ({ browser }) => {
   await as(browser, 'owner', { viewport: PHONE }, async (page) => {
     const calls = record(page);
-    await open(page, 'ROLES');
+    await openStill(page, 'ROLES');
     await impatient(page, await tapAt(page, claimIn(at(page, 'dock', 'ofOwner'))), claimIn(at(page, 'dock', 'ofManager')));
     // The dock went on to the next gap of the invoice. A press that is meant decides it: a second after the last one,
     // and once there was time to see what the dock now says.
@@ -1432,6 +1449,7 @@ test('9 · an impatient second tap in the dock never decides the next gap too', 
     expect(decisions(calls)).toEqual([
       { path: 'approvals.approve', input: { discrepancyId: fx.gap.ofOwner, expectedStatus: 'open', seenClaimAgorot: 6000 } },
     ]);
+    await page.clock.resume();
     await answered(page, () => press(claimIn(at(page, 'dock', 'ofManager')), 'tap'));
     await expectStored('ofManager', 'accepted manager');
     expect(await statusOf('ofNobody')).toBe('open null');
