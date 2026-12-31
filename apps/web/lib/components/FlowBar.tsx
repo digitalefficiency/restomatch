@@ -1,6 +1,7 @@
-import { cn } from './cn';
-
-/** Money-flow signature motif — an emerald→lime gradient stream. */
-export function FlowBar({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cn('h-0.5 w-full rounded-full flow-stream', className)} />;
+/**
+ * @deprecated Draws nothing. This was the green gradient bar; it is gone (UNSLOP-07, item 17 of the
+ * report). The export stays while another branch still imports it.
+ */
+export function FlowBar(_props: { className?: string }) {
+  return null;
 }
