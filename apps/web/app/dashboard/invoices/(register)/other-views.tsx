@@ -101,7 +101,7 @@ export function NotRead({ older = false, onRetry, className }: { older?: boolean
       title={t(older ? 'list.older' : 'register.error')}
       className={className}
       action={
-        <Button variant="secondary" size="sm" className="max-lg:min-h-11" onClick={onRetry}>
+        <Button variant="secondary" size="sm" className="max-lg:min-h-11 print:hidden" onClick={onRetry}>
           {t('register.retry')}
         </Button>
       }

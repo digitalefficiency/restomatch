@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { control, lostSpaces, markupOf, nothing, piece, pieces, wordsIn } from './markup';
+import { control, lostSpaces, markupOf, nothing, onPaper, parse, piece, pieces, tagged, textIn, tidy, wordsIn } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import { createTranslator } from '@/lib/i18n/translate';
 import { INBOX_HREF, unreadHref } from '../links';
@@ -183,6 +183,13 @@ describe('?view=lines, the invoices that wait for a person', () => {
     const onRetry = vi.fn();
     press({ older: true, onRetry }, 'נסו שוב');
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('on paper that line stands without its button', () => {
+    const line = parse(view({ older: true }));
+    expect(textIn(onPaper(line))).toContain('הרשימה לא התעדכנה.');
+    expect(tagged(onPaper(line), 'button').map((button) => tidy(textIn(button)))).not.toContain('נסו שוב');
+    expect(tagged(line, 'button').map((button) => tidy(textIn(button)))).toContain('נסו שוב');
   });
 
   it('speaks English around the words it is given', () => {

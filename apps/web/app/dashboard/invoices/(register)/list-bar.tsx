@@ -104,7 +104,7 @@ export function ListBar({
               </div>
             </div>
           )}
-          <div className="relative w-[150px]">
+          <div className={supplier ? 'relative w-[150px]' : 'relative w-[150px] print:hidden'}>
             <Select
               aria-label={t('list.supplier.labelAria')}
               data-testid="register-supplier"

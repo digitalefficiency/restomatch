@@ -42,7 +42,7 @@ function MonthStep({ kind, monthOffset, hrefOf, onMonth }: { kind: keyof typeof 
         if (leads) onMonth(to);
       }}
       className={cn(
-        'inline-flex size-8 shrink-0 items-center justify-center rounded-control transition-colors duration-micro ease-standard',
+        'inline-flex size-8 shrink-0 items-center justify-center rounded-control transition-colors duration-micro ease-standard print:hidden',
         // A link gets no 44 px floor from the base layer, as a button does.
         'max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
         // Off: lighter than the kit's `text-subtle`, which nobody can tell from a live arrow (as the arrows of `DateField`).
@@ -104,13 +104,14 @@ export function ListHead({ monthOffset, monthLabel, fellBack, pending, hrefOf, o
             e.preventDefault();
             onMonth(0);
           }}
-          className="inline-flex min-h-6 items-center text-sub text-primary underline-offset-4 hover:underline max-lg:min-h-11 max-lg:basis-full [@media(pointer:coarse)]:min-h-11"
+          className="inline-flex min-h-6 items-center text-sub text-primary underline-offset-4 hover:underline max-lg:min-h-11 max-lg:basis-full print:hidden [@media(pointer:coarse)]:min-h-11"
         >
           {t('register.currentMonth')}
         </Link>
       ) : null}
       {search ? (
-        <div className="relative ms-auto max-w-64 grow basis-40 max-lg:max-w-none max-lg:basis-full">
+        // On paper only what was searched for: it says which rows these are.
+        <div className={cn('relative ms-auto max-w-64 grow basis-40 max-lg:max-w-none max-lg:basis-full', search.value.trim() === '' && 'print:hidden')}>
           <Icon as={Search} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-fg-tertiary" />
           <Input
             ref={search.ref}
@@ -154,7 +155,7 @@ export function ListLead({ text, action }: ListLeadProps) {
         <LinkButton
           href={action.href}
           variant={action.kind === 'decide' ? 'primary' : 'secondary'}
-          className="shrink-0 whitespace-nowrap max-lg:min-h-11"
+          className="shrink-0 whitespace-nowrap max-lg:min-h-11 print:hidden"
         >
           {t(action.kind === 'decide' ? 'list.actions.decide' : 'list.actions.toDesk')}
         </LinkButton>
