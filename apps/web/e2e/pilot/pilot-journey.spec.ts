@@ -636,6 +636,8 @@ test('12 · isolation: one branch, no demo names, a demo PO id is not found', as
 
 test('13 · /accessibility and /privacy return 200, cookie banner on a fresh visit', async ({ browser }, info) => {
   const ctx = await newContext(browser, DESKTOP);
+  // The banner is off while nothing needs consent (UNSLOP-10); the test cookie switches it on.
+  await ctx.addCookies([{ name: 'rm_consent_force', value: '1', url: info.project.use.baseURL! }]);
   const page = await ctx.newPage();
   for (const path of ['/accessibility', '/privacy']) {
     const res = await page.goto(path);

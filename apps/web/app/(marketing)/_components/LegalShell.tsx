@@ -80,7 +80,7 @@ export function LegalClause({ children }: { children: React.ReactNode }) {
   return <p>{children}</p>;
 }
 
-/** A titled legal section. */
+/** A titled legal section. With an `id` it is a link's target, so it stops clear of the sticky header. */
 export function LegalSection({
   id,
   heading,
@@ -91,7 +91,7 @@ export function LegalSection({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="space-y-3">
+    <section id={id} className="scroll-mt-24 space-y-3">
       <h2 className="text-xl font-bold text-ink">{heading}</h2>
       {children}
     </section>

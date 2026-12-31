@@ -27,8 +27,8 @@ export type LegalLink = {
   label: Localized;
   /**
    * `page`: a public document (sitemap + robots). `action`: opens a control —
-   * `cookieSettings` is intercepted by the consent UI (H-02) to open the sheet;
-   * until then it lands on the cookie policy's settings anchor.
+   * `cookieSettings` will open the consent sheet of H-02; until then it lands on
+   * the cookie policy's list: every cookie, what it is for and how long it stays.
    */
   kind: 'page' | 'action';
 };

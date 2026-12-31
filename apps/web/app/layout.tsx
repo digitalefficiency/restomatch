@@ -5,7 +5,7 @@ import { fontPreloads } from '@restomatch/ui-tokens';
 import { CookieConsent } from '@/lib/components/CookieConsent';
 import { ChromeMetrics } from '@/lib/components/overlay/ChromeMetrics';
 import { RouteProgress } from '@/lib/components/RouteProgress';
-import { CONSENT_COOKIE, readConsentFrom } from '@/lib/cookieConsent';
+import { shouldAskConsent } from '@/lib/cookieConsent';
 import { I18nProvider } from '@/lib/i18n/client';
 import { baseLocaleOf, dirOf } from '@/lib/i18n/config';
 import { getAppLocale, getLocale } from '@/lib/i18n/server';
@@ -55,9 +55,8 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
   // A receiver locale (ar/ru/th/ti) preloads its base locale's subsets, unless the
   // face draws its script too (Google Sans: Cyrillic, so ru has its own list).
   const locale = await getAppLocale();
-  // The consent cookie is read here so the banner renders (or not) in the first paint.
-  const consent = (await cookies()).get(CONSENT_COOKIE)?.value;
-  const consentDecided = readConsentFrom(consent ? `${CONSENT_COOKIE}=${consent}` : null) !== null;
+  // Decided here, so the consent window is in the first paint or not at all (UNSLOP-10).
+  const askConsent = shouldAskConsent((await cookies()).toString());
   const fontPreloadList = (locale === 'ru' ? FONT_PRELOADS.ru : undefined) ?? FONT_PRELOADS[baseLocaleOf(locale)];
   for (const href of fontPreloadList) {
     preload(href, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
@@ -67,7 +66,7 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
       <body className="min-h-screen bg-bg font-sans text-ink antialiased">
         <I18nProvider locale={locale}>
           {/* First in the DOM, so it is the first stop in the focus order (a11y-12). */}
-          <CookieConsent decided={consentDecided} />
+          {askConsent ? <CookieConsent /> : null}
           {/* tRPC/react-query is provided by the routes that use it (dashboard, admin,
               onboarding, the lazy lead form) so public pages don't ship it. */}
           {props.children}

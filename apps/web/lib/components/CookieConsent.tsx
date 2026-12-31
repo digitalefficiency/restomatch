@@ -9,10 +9,12 @@ import { useT } from '@/lib/i18n/client';
 import { marketing } from '@/lib/i18n/messages/marketing';
 
 /**
- * Cookie-consent banner (E.3; a11y-12). Shown until the visitor makes a choice;
- * the choice is a first-party cookie, so it does not reappear after reload.
- * Strictly-necessary cookies (Auth.js session/CSRF) are always active and are
- * disclosed in the cookie policy; analytics stay off until "accept all".
+ * Cookie-consent banner (E.3; a11y-12). The root layout mounts it only while
+ * `shouldAskConsent()` says that there is something to ask (UNSLOP-10; today there
+ * is not) and the visitor has not chosen; the choice is a first-party cookie, so
+ * it does not reappear after reload. Strictly-necessary cookies (Auth.js
+ * session/CSRF) are always active and are disclosed in the cookie policy;
+ * analytics stay off until "accept all".
  *
  * - A labelled `region` (not a dialog, not a live region), rendered FIRST in
  *   <body> by the root layout, so it is the first stop in the focus order.
@@ -22,14 +24,14 @@ import { marketing } from '@/lib/i18n/messages/marketing';
  *   marketing pages a floating card that publishes its height as `--consent-h`
  *   and waits until the page's `[data-keep-clear]` CTA is clear.
  *
- * `decided` comes from the server (the consent cookie), so the inline strip
- * renders in the first paint and never shifts the layout.
+ * The server decides, so the inline strip renders in the first paint and never
+ * shifts the layout.
  */
-export function CookieConsent({ decided = false }: { decided?: boolean }) {
+export function CookieConsent() {
   const t = useT(marketing);
   const pathname = usePathname();
   const placement = consentPlacement(pathname);
-  const [visible, setVisible] = useState(!decided);
+  const [visible, setVisible] = useState(true);
   // Floating only: measured before it's shown — if it would cover the page's
   // primary CTA ([data-keep-clear]), it waits until that CTA is scrolled clear.
   const [shown, setShown] = useState(false);

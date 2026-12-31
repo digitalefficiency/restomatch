@@ -139,6 +139,7 @@ test.describe('phone conversion basics', () => {
   });
 
   test('sticky CTA sits above the cookie banner', async ({ page }) => {
+    await page.context().addCookies([{ name: 'rm_consent_force', value: '1', url: test.info().project.use.baseURL! }]); // UNSLOP-10: the window is off by default
     await open(page, '/', { consent: false });
     // W1-01 (2ac9674c) made the banner a non-modal region, never a dialog (W1-01.spec pins both).
     const banner = page.getByRole('region', { name: mHe.cookie.label });

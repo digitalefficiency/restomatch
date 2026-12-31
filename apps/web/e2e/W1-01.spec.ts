@@ -33,7 +33,8 @@ async function setLang(page: Page, lang: 'he' | 'en', consent = true) {
   const url = test.info().project.use.baseURL!;
   await page.context().addCookies([
     { name: 'rm_locale', value: lang, url },
-    ...(consent ? [{ name: 'rm_cookie_consent', value: 'necessary', url }] : []),
+    // The window shows only when there is something to ask: the test cookie switches it on (UNSLOP-10).
+    consent ? { name: 'rm_cookie_consent', value: 'necessary', url } : { name: 'rm_consent_force', value: '1', url },
   ]);
   if (!consent) await page.context().clearCookies({ name: 'rm_cookie_consent' });
 }
@@ -426,6 +427,7 @@ test.describe('9 · cookie consent', () => {
 
   test('inline on /login, floating card on the landing', async ({ page }) => {
     await page.context().clearCookies();
+    await page.context().addCookies([{ name: 'rm_consent_force', value: '1', url: test.info().project.use.baseURL! }]);
     await page.goto('/login');
     const region = page.getByRole('region', { name: cookieLabel.he });
     await expect(region).toBeVisible();
