@@ -23,7 +23,7 @@ export const en: Shape<typeof he> = {
     view: 'View',
     loading: 'Loading suppliers…',
     count: '{count, plural, one {1 supplier} other {# suppliers}}',
-    countActive: '{active} active of {count}',
+    countActive: '{active, plural, one {1 active} other {# active}} of {count}',
     filterPlaceholder: 'Filter by name, company ID or email…',
     filterLabel: 'Filter suppliers',
     noMatch: 'No suppliers match the filter.',
