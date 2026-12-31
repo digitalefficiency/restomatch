@@ -98,6 +98,11 @@ test.beforeAll(async () => {
         values (${rid}, ${inv}, ${po}, ${gr}, ${status}, 0) returning id`;
       return m!.id;
     };
+    // INV-04: the desk orders the gaps of one level by their wait, to the millisecond, then by id (INV-00's order,
+    // the server's too). Inserted one after another, two gaps can share a millisecond on a quick database, and then
+    // their random ids order them: each gap starts its wait 1 ms after the one before it, so A1 comes before A2 and
+    // E1 before E2, the order they were made in.
+    let made = 0;
     const gap = async (
       mr: string,
       type: string,
@@ -107,9 +112,10 @@ test.beforeAll(async () => {
     ) => {
       const [d] = await sql<{ id: string }[]>`
         insert into discrepancies (match_run_id, restaurant_id, type, severity, delta_amount, expected_value, actual_value,
-          tolerance_used, requires_role, resolution_status, invoice_line_id, po_line_id, gr_line_id, rule_id)
+          tolerance_used, requires_role, resolution_status, invoice_line_id, po_line_id, gr_line_id, rule_id, created_at)
         values (${mr}, ${rid}, ${type}, ${severity}, ${delta}, ${o.exp ?? null}, ${o.act ?? null}, ${o.tol ?? null},
-          ${o.role ?? 'owner'}, 'open', ${o.il ?? null}, ${o.pl ?? null}, ${o.gl ?? null}, ${TAG})
+          ${o.role ?? 'owner'}, 'open', ${o.il ?? null}, ${o.pl ?? null}, ${o.gl ?? null}, ${TAG},
+          now() + ${made++}::int * interval '1 millisecond')
         returning id`;
       return d!.id;
     };
