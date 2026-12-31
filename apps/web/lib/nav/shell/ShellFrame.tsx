@@ -1,10 +1,11 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { UserRole } from '@restomatch/db';
 import { cn } from '@/lib/components/cn';
 import { usePalette } from '@/lib/components/palette';
+import { createHeldStore, useHeld, useHeldStore, type HeldStore } from '@/lib/heldStore';
 import {
   RAIL_STORAGE,
   railCookie,
@@ -19,7 +20,6 @@ import css from './shell.module.css';
 import { NavTooltip } from './NavTooltip';
 import { PaletteMount } from './PaletteMount';
 import { closeNavPopovers } from './events';
-import { createShellStore, type ShellStore } from './shellStore';
 import type { NavViewer } from '../types';
 
 /** ≥ 1280 · 1024–1279 · < 1024 (sidebar spec §7.1). */
@@ -64,20 +64,17 @@ export interface ShellUi {
   goCheck: React.MutableRefObject<(href: string) => boolean>;
 }
 
-/** The store, never the state itself: see `shellStore.ts`. */
-const ShellUiContext = createContext<ShellStore<ShellUi> | null>(null);
+/** The state's store, never the state itself (`lib/heldStore.ts`): null outside the frame. */
+const ShellUiContext = createContext<HeldStore<ShellUi | null>>(createHeldStore<ShellUi | null>(null));
 // Cast like the other providers: two @types/react copies (see lib/i18n/client.tsx).
 const ShellUiProvider = ShellUiContext.Provider as unknown as React.ComponentType<{
-  value: ShellStore<ShellUi> | null;
+  value: HeldStore<ShellUi | null>;
   children: React.ReactNode;
 }>;
 
-const noStore = { subscribe: () => () => {}, get: (): ShellUi | null => null };
-
 /** The shell UI when mounted inside the dashboard frame, else null (shared components, tests). */
 export function useOptionalShellUi(): ShellUi | null {
-  const store = useContext(ShellUiContext);
-  return useSyncExternalStore<ShellUi | null>(store?.subscribe ?? noStore.subscribe, store?.get ?? noStore.get, store?.first ?? noStore.get);
+  return useHeld(useContext(ShellUiContext));
 }
 
 export function useShellUi(): ShellUi {
@@ -382,9 +379,7 @@ export function ShellFrame({
     ],
   );
 
-  const [store] = useState(() => createShellStore(value));
-  // Before the paint: the frame and its parts always show the same state.
-  useLayoutEffect(() => store.set(value), [store, value]);
+  const store = useHeldStore<ShellUi | null>(value);
 
   // DS3 "Personal preferences: one contract": #rm-app carries data-density ("compact" or none) and data-text
   // ("large" or none). The first HTML takes them from the layout (DS3-06's shellAttrs, from the cookies); after
