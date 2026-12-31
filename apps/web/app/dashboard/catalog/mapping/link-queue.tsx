@@ -137,7 +137,7 @@ export function LinkQueue({ initial }: { initial: Queue }) {
       </div>
       <p className="hidden text-xs text-subtle md:block">{t('linkQueue.keysHint')}</p>
 
-      <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <ul role="listbox" aria-label={t('linkQueue.listLabel')} className="divide-y divide-line rounded-xl border border-line bg-surface">
           {rows.map((row, i) => {
             const active = focused?.key === row.key;
@@ -154,7 +154,7 @@ export function LinkQueue({ initial }: { initial: Queue }) {
                 className={`flex min-h-[72px] cursor-pointer items-center justify-between gap-3 px-4 py-3 ${active ? 'bg-info-subtle' : 'hover:bg-surface-2'}`}
               >
                 <div className="min-w-0">
-                  <div className="truncate font-medium text-ink" lang="he">
+                  <div className="break-words font-medium text-ink md:truncate" lang="he">
                     {row.nameRaw || row.supplierSku}
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
