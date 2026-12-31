@@ -348,9 +348,16 @@ gh api repos/digitalefficiency/restomatch/actions/jobs/<job id>/logs > /tmp/run.
 python3 ../unslop-handoff/docs/ux/unslop/e2e_compare.py /tmp/run.log
 ```
 
-One kind of new name is chance: "magic link for … did not appear" with `magic-link rate limit` in the server's lines
-near it. The tests signed in as the same person too often in a short time. #409 had one, `W3-05.spec.ts:86`. #407 had
-no new name at all.
+What the packages' own jobs showed, each against the 61 of `main`:
+
+- #407: nothing new.
+- #409: `W3-05.spec.ts:86`, chance. "magic link for … did not appear" with `magic-link rate limit` in the server's lines
+  near it: the tests signed in as the same person too often in a short time.
+- #408: `IA-01.spec.ts:112` (owner) and `DS3-04.spec.ts:508`, a slow machine. The first one measures 20 screens inside
+  90 seconds and passes or fails by a few of them on every branch. The second one passed in 8 s on #409 and passes on
+  the joined packages.
+- #410: `DS3-00.spec.ts:196`, **ours**. Line 216 still wants green for money that was only asked for, and item 15 made it
+  ink. In your branch move `claimed` to the list of line 217.
 
 A new name on that list is ours until the log shows otherwise: correct it, or say in the pull request why it is not. The
 unit of proof for the owner is "nothing new fails", with both numbers.
