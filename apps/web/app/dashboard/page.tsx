@@ -80,7 +80,7 @@ export default async function DashboardPage({
           fail={fail}
           withList={async (rows) =>
             userId && (await features).includes('receiverPwa') ? (
-              <ReceiverPwa userId={userId} restaurantId={active.restaurantId} role={role} snapshotPaths={snapshotPathsFor(role, rows)} listedAt={now.getTime()} installChip={false} />
+              <ReceiverPwa userId={userId} restaurantId={active.restaurantId} role={role} snapshotPaths={snapshotPathsFor(role, rows)} listedAt={now.getTime()} home />
             ) : null
           }
         />

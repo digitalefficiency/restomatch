@@ -61,7 +61,7 @@ export function ReceiverPwa({
   role,
   snapshotPaths,
   listedAt,
-  installChip = true,
+  home = false,
 }: {
   restaurantId: string;
   userId: string;
@@ -73,8 +73,12 @@ export function ReceiverPwa({
    * connection the chip names its day if that is not today, and once back online the list is drawn again.
    */
   listedAt?: number;
-  /** Off on "היום": the app-wide shell asks there, once two deliveries are done (AppPwa). */
-  installChip?: boolean;
+  /**
+   * On "היום", under the app-wide shell (AppPwa): that one asks to install, once two deliveries are done, and its
+   * worker already serves this address. The receiving pages' worker comes once their copy is complete, not at once:
+   * it fetches its files, and one asked for just before a branch switch brings the old branch back.
+   */
+  home?: boolean;
 }) {
   const t = useT(ingest);
   const tr = useT(receivingDelivery);
@@ -165,10 +169,14 @@ export function ReceiverPwa({
     if (!snapshotDue(what)) return;
     const id = setTimeout(() => {
       markSnapshot(what);
-      void refreshFieldSnapshot(owner, snapshotKey.split('|')).then((stored) => (stored === 0 ? markSnapshot(null) : undefined));
+      void refreshFieldSnapshot(owner, snapshotKey.split('|')).then((stored) => {
+        if (stored === 0) markSnapshot(null);
+        // Due again already: a branch switch or a sign-out stopped this round, and nothing may be asked for now.
+        else if (home && !snapshotDue(what)) void registerReceivingWorker();
+      });
     }, 3_000);
     return () => clearTimeout(id);
-  }, [snapshotKey, userId, restaurantId, role, listedAt]);
+  }, [snapshotKey, userId, restaurantId, role, listedAt, home]);
 
   // A list that was on the screen without a connection is from then: back online, draw it again. Only the
   // lists: a delivery being counted passes no `listedAt`, and is never touched.
@@ -210,8 +218,8 @@ export function ReceiverPwa({
       document.documentElement.dataset.pwa = 'installed';
       setInstalled(true);
     }
-    // The offline shell at the receiving scope (lib/pwa/registerWorker).
-    if ('serviceWorker' in navigator) void registerReceivingWorker();
+    // The offline shell at the receiving scope (lib/pwa/registerWorker); on "היום" it waits for the copy (above).
+    if (!home && 'serviceWorker' in navigator) void registerReceivingWorker();
     // Back online (browser event): start a sync. The chip itself follows useOnline().
     const onOnline = () => void sync();
     const onQueue = () => void refreshCount();
@@ -235,7 +243,7 @@ export function ReceiverPwa({
       window.removeEventListener('beforeinstallprompt', onInstall);
       window.clearInterval(timer);
     };
-  }, [refreshCount, sync, onDrained]);
+  }, [refreshCount, sync, onDrained, home]);
 
   const fromDay = !online && listedAt !== undefined ? keptDay(listedAt, locale) : null;
   const chip = !online
@@ -334,7 +342,7 @@ export function ReceiverPwa({
             {tr('pwa.othersQueued', { count: formatNumber(others, locale) })}
           </p>
         ) : null}
-        {installChip && installEvent && !installed ? (
+        {!home && installEvent && !installed ? (
           <button
             type="button"
             data-testid="pwa-install"
