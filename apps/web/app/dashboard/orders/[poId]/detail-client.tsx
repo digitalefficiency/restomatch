@@ -42,7 +42,8 @@ import {
 } from '../order-logic';
 import { RowMenu } from '../row-menu';
 import { UNDO_MS, UndoCountdown } from '../undo-bar';
-import { SendStatusNote, useSendStatus } from '../send-status';
+import { dayAndDate } from '../date-text';
+import { SendStatusNote, useSendStatus, type SendStatusData } from '../send-status';
 import type { SendState } from '../order-logic';
 
 type OrderData = inferRouterOutputs<AppRouter>['orders']['get'];
@@ -56,23 +57,12 @@ interface LineDraft {
   unitPriceExpected: string;
 }
 
-/** "25.10.2026 · 09:00" — date and 24h time, one separator (orders-35). */
-export function DateTimeText({ value, locale }: { value: Date | string; locale: 'he' | 'en' }) {
-  const d = typeof value === 'string' ? new Date(value) : value;
-  const date = formatDate(d, locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
-  const time = formatDate(d, locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  return (
-    <time dateTime={d.toISOString()} className="tabular-nums">
-      {date} · {time}
-    </time>
-  );
-}
-
 export function OrderDetail({
   data,
   canEdit,
   pricedDocument = false,
   restaurantName = '',
+  initialSend,
 }: {
   data: OrderData;
   canEdit: boolean;
@@ -80,6 +70,8 @@ export function OrderDetail({
   pricedDocument?: boolean;
   /** Signs the cancellation notice to the supplier. */
   restaurantName?: string;
+  /** orders.sendStatus as the server read it (a placed order only). */
+  initialSend?: SendStatusData;
 }) {
   const t = useT(ordersNs);
   const tc = useT(components);
@@ -89,7 +81,7 @@ export function OrderDetail({
   const router = useRouter();
   const po = data.po!;
   // What really happened to the order message, polled until final (orders.sendStatus).
-  const sendStatus = useSendStatus(po.id, { enabled: !!po.sentAt });
+  const sendStatus = useSendStatus(po.id, { enabled: !!po.sentAt, initial: initialSend });
   const sendState: SendState = sendStatus.data?.state ?? (po.sentAt ? (po.sentChannel ? 'queued' : 'none') : 'none');
   const sendChannel = sendStatus.data?.channel ?? (po.sentChannel === 'email' || po.sentChannel === 'whatsapp' ? po.sentChannel : null);
   const isDraft = po.status === 'draft';
@@ -268,9 +260,9 @@ export function OrderDetail({
 
   return (
     <div className="space-y-6">
-      <Card flow elevated padding="lg" data-testid="order-header">
+      <Card elevated padding="lg" data-testid="order-header">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <OrderStatusBadge status={po.status} receiptStatus={data.receiptStatus} send={po.sentAt ? sendState : null} />
+          <OrderStatusBadge status={po.status} receiptStatus={data.receiptStatus} sentManually={sendStatus.data?.manual} send={po.sentAt ? sendState : null} />
           <span className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-0.5 text-sm text-ink">
             <span className="sr-only">{t('detail.refLabel')} </span>
             <bdi dir="ltr" className="font-mono tabular-nums" data-testid="order-ref">
@@ -301,32 +293,11 @@ export function OrderDetail({
           ) : null}
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-4">
-            <div>
-              <dt className="text-xs text-subtle">{t('detail.created')}</dt>
-              <dd className="text-ink">
-                <DateTimeText value={po.createdAt} locale={locale} />
-              </dd>
-            </div>
-            {po.sentAt ? (
-              <div>
-                {/* Pilot (S16 step 4): "sent" only when the provider took it; else "recorded". */}
-                <dt className="text-xs text-subtle" data-testid="placed-label">
-                  {sendState === 'sent' && sendChannel
-                    ? t('detail.sentVia', { channel: t(`detail.channelNames.${sendChannel}`) })
-                    : t('detail.recordedAt')}
-                </dt>
-                <dd className="text-ink">
-                  <DateTimeText value={sendStatus.data?.sentAt ?? po.sentAt} locale={locale} />
-                </dd>
-              </div>
-            ) : null}
+          <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm">
             <div>
               <dt className="text-xs text-subtle">{t('detail.expectedDelivery')}</dt>
               <dd className="tabular-nums text-ink">
-                {po.expectedDeliveryAt
-                  ? formatDate(po.expectedDeliveryAt, locale, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
-                  : '—'}
+                {po.expectedDeliveryAt ? dayAndDate(po.expectedDeliveryAt, locale) : '—'}
               </dd>
             </div>
             <div>
@@ -341,7 +312,7 @@ export function OrderDetail({
               ) : null}
             </div>
             {po.notes ? (
-              <div className="col-span-2 sm:col-span-4">
+              <div className="col-span-2">
                 <dt className="text-xs text-subtle">{t('detail.notes')}</dt>
                 <dd className="text-ink">{po.notes}</dd>
               </div>
@@ -397,7 +368,8 @@ export function OrderDetail({
             </div>
           ) : null}
         </div>
-        {po.sentAt && po.status !== 'cancelled' ? (
+        {/* Sent by hand: the badge already says it. */}
+        {po.sentAt && po.status !== 'cancelled' && !sendStatus.data?.manual ? (
           <SendStatusNote
             className="mt-4"
             poId={po.id}
@@ -610,7 +582,7 @@ export function OrderDetail({
                 ref: ltrIsolate(`#${ref}`),
                 total: money(po.totalEstimated),
                 date: po.expectedDeliveryAt
-                  ? formatDate(po.expectedDeliveryAt, locale, { weekday: 'short', day: 'numeric', month: 'numeric' })
+                  ? dayAndDate(po.expectedDeliveryAt, locale)
                   : '—',
               })}
             </p>

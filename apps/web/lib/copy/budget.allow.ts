@@ -204,7 +204,6 @@ export const COPY_ALLOW: AllowList = {
   'orders:send.undone': { words: 5, reason: 'baseline', owner: 'W2-06' },
   'orders:sendStatus.copyFailed': { words: 7, reason: 'baseline', owner: 'W2-06' },
   'orders:sendStatus.failed': { words: 5, reason: 'baseline', owner: 'W2-06' },
-  'orders:subtitle': { words: 7, reason: 'baseline', owner: 'W2-06' },
   'orders:w2.guideEmpty': { words: 9, reason: 'baseline', owner: 'W2-06' },
   'orders:w2.manual.hint': { words: 9, reason: 'baseline', owner: 'W2-06' },
   'orders:w2.manual.noPhone': { words: 8, reason: 'baseline', owner: 'W2-06' },

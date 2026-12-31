@@ -18,11 +18,11 @@ export const en: Shape<typeof he> = {
     ocrFailed: 'Reading failed: {reason}',
     settingsLink: 'Intake addresses and approved senders',
     tabsLabel: 'Inbox filter',
-    title: 'Invoice inbox',
+    title: 'Incoming invoices',
     subtitle: 'Invoices your suppliers send by WhatsApp or e-mail land here and go to automatic reading.',
     filters: { all: 'All', needs_review: 'Needs review', errors: 'Errors' },
     emptyTitle: 'No invoices received yet',
-    emptyDescription: 'Set up an e-mail address or a WhatsApp number below and send a test invoice to it.',
+    emptyDescription: 'Set up an e-mail address or a WhatsApp number in "{settings}", and send a test invoice to it.',
     from: 'From {sender}',
     unknownSender: 'Unknown sender',
     knownSender: 'Approved sender',
@@ -243,7 +243,7 @@ export const en: Shape<typeof he> = {
   intakeSettings: {
     title: 'Intake addresses and approved senders',
     subtitle: 'Where invoices come in from, and who goes straight to reading.',
-    back: 'Back to the inbox',
+    back: 'Back to incoming invoices',
   },
   docType: {
     label: 'Document type',

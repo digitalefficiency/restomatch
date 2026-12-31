@@ -565,9 +565,8 @@ export const ordersRouter = router({
         conds.push(inArray(purchaseOrders.status, ['sent', 'confirmed']));
         conds.push(input.answer === 'pending' ? sql`${latest} is null` : sql`${latest} = ${input.answer}`);
       }
-      if (input?.view) {
-        conds.push(orderViewConditions(restaurantId, await restaurantTz(ctx.db, restaurantId))[input.view]);
-      }
+      const views = orderViewConditions(restaurantId, await restaurantTz(ctx.db, restaurantId));
+      if (input?.view) conds.push(views[input.view]);
       if (input?.delivery) {
         conds.push(inArray(purchaseOrders.status, [...OPEN_PO_STATUSES]));
         if (input.delivery === 'received') conds.push(sql`${receipt} = 'completed'`);
@@ -601,7 +600,21 @@ export const ordersRouter = router({
           /** Sent from the manager's/chef's own WhatsApp: whatsapp, and nothing was queued by us. */
           sentManually: sql<boolean>`(${purchaseOrders.sentChannel} = 'whatsapp' and not exists (
             select 1 from notifications_outbox o where o.restaurant_id = ${restaurantId}
-              and o.related_entity_type = 'purchase_order' and o.related_entity_id = ${purchaseOrders.id}))`,
+              and o.dedupe_key = 'po:' || ${purchaseOrders.id}::text || ':placed'))`,
+          /** What happened to the order message: the same states, words and rules as orders.sendStatus. */
+          sendState: sql<SendState | null>`(case
+            when ${purchaseOrders.status} <> 'sent' or ${purchaseOrders.sentAt} is null then null
+            when ${purchaseOrders.sentChannel} is null then 'none'
+            else coalesce((select case
+                when o.status = 'sent' then 'sent'
+                when o.last_error = ${SKIPPED_NO_PROVIDER} then 'skipped'
+                when o.status in ('failed', 'cancelled') then 'failed'
+                else 'queued' end
+              from notifications_outbox o
+              where o.restaurant_id = ${restaurantId} and o.dedupe_key = 'po:' || ${purchaseOrders.id}::text || ':placed'
+              order by o.created_at desc limit 1), 'sent') end)`,
+          /** In the "late" view (same definition): the list tags it. */
+          late: sql<boolean>`coalesce(${views.late}, false)`,
         })
         .from(purchaseOrders)
         .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
@@ -1108,6 +1121,9 @@ export const ordersRouter = router({
    *   failed  — failed or cancelled after retries;
    *   skipped — no provider configured (outboxDispatch's skipped_no_provider);
    *   none    — recorded only ("ללא שליחה"), or still a draft: no message exists.
+   * A placed order that has a channel and no message of ours was sent by hand: `sent`,
+   * at the time it was placed; `manual` when that was the user's own WhatsApp. The list
+   * (orders.list `sendState`, `sentManually`) says the same.
    * `final` tells the PO page to stop polling. Read-only, tenant-scoped (NOT_FOUND
    * for another restaurant's PO, as orders.get).
    */
@@ -1142,14 +1158,16 @@ export const ordersRouter = router({
         )
         .orderBy(desc(notificationsOutbox.createdAt))
         .limit(1);
-      const state = sendStateOf(po.status, msg ?? null);
+      const byHand = !msg && po.status !== 'draft' && po.sentChannel !== null && po.placedAt !== null;
+      const state: SendState = byHand ? 'sent' : sendStateOf(po.status, msg ?? null);
       const channel = msg && msg.channel !== 'push' ? msg.channel : po.sentChannel === 'email' || po.sentChannel === 'whatsapp' ? po.sentChannel : null;
       return {
         state,
         channel,
         poStatus: po.status,
         placedAt: po.placedAt ? po.placedAt.toISOString() : null,
-        sentAt: state === 'sent' && msg?.sentAt ? msg.sentAt.toISOString() : null,
+        sentAt: byHand ? po.placedAt!.toISOString() : state === 'sent' && msg?.sentAt ? msg.sentAt.toISOString() : null,
+        manual: byHand && po.sentChannel === 'whatsapp',
         final: state !== 'queued',
       };
     }),

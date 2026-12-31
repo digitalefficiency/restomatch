@@ -1018,7 +1018,7 @@ export function NewOrderWizard({
         ) : null}
 
         {step === 'SUPPLIER' && (
-          <Card elevated flow>
+          <Card elevated>
             {suppliers.isLoading ? (
               <div className="flex items-center gap-2 py-4 text-muted">
                 <Spinner className="h-4 w-4" />
@@ -1302,7 +1302,7 @@ export function NewOrderWizard({
         )}
 
         {step === 'REVIEW' && (
-          <Card elevated flow>
+          <Card elevated>
             {reorderInfo ? <ReorderNotice info={reorderInfo} compact /> : null}
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-ink">{t('wizard.reviewTitle', { supplier: supplierLabel })}</h2>
@@ -1508,7 +1508,7 @@ export function NewOrderWizard({
         )}
 
         {step === 'SENT' && sent && (
-          <Card elevated flow className="text-center">
+          <Card elevated className="text-center">
             {sent.channel === 'manual' ? (
               <>
                 <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden="true" />
