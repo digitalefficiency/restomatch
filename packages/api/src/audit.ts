@@ -87,6 +87,7 @@ export type AuditAction =
   | 'idempotency.recorded'
   // Intake, discrepancy decisions, recovery claims
   | 'intake.approved'
+  | 'intake.supplier_set' // AU-02: a read invoice linked to its supplier by a person
   | 'discrepancy.decided'
   | 'discrepancy.reopened'
   | 'recovery.transitioned'

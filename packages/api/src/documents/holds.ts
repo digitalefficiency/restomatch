@@ -21,6 +21,10 @@ export const PARTIAL_PAGE_REASONS = [
   'vat_mismatch',
   'total_mismatch',
   'continues_on_another_page',
+  // AU-02: a continuation page names no supplier of its own (the carrier's is the document's),
+  // and a number already on file is judged by its stamp (raw.duplicateOf), below.
+  'supplier_unknown',
+  'duplicate_number',
 ] as const;
 
 const PARTIAL = sql.raw(`array[${PARTIAL_PAGE_REASONS.map((r) => `'${r}'`).join(', ')}]`);
