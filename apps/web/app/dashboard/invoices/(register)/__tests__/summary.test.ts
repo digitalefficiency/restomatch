@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { classesOf, control, ils, inside, lostSpaces, markupOf, nothing, one, only, parse, tagged, tidy, withAttr, type El } from './markup';
+import { classesOf, control, ils, inside, lostSpaces, markupOf, nothing, one, only, parse, propsOf, tagged, tidy, withAttr, type El } from './markup';
 import type { Locale } from '@/lib/i18n/config';
 import type { Holding, InvoiceDetail, QueueRow } from '@/lib/invoices/types';
 import type { RegisterRow, RowContext } from '../model';
@@ -44,22 +44,24 @@ interface Case {
   detail?: InvoiceDetail | 'loading' | 'failed';
   read?: boolean;
   focus?: () => void;
+  onRefresh?: () => void;
   onClose?: () => void;
 }
 
 const pageOf = (row: RegisterRow) => `/dashboard/invoices/${row.id}?from=register&month=-2`;
 
-function part(form: Form, { row = makeRow(), ctx, queue = [makeGap()], detail = THE_GAP, read = true, focus = nothing, onClose = nothing }: Case) {
+function part(form: Form, { row = makeRow(), ctx, queue = [makeGap()], detail = THE_GAP, read = true, ...on }: Case) {
   server.answers = { queue, detail };
   const props: SummaryProps = {
     row,
     ctx: context(ctx),
     invoiceHref: pageOf(row),
     read,
-    headingRef: { current: { focus } as HTMLHeadingElement },
-    onClose,
+    headingRef: { current: { focus: on.focus ?? nothing } as HTMLHeadingElement },
+    onRefresh: on.onRefresh ?? nothing,
+    onClose: on.onClose ?? nothing,
   };
-  return form === 'pane' ? createElement(SummaryPane, props) : createElement(SummarySheet, { summary: props, onClose });
+  return form === 'pane' ? createElement(SummaryPane, props) : createElement(SummarySheet, { summary: props, onClose: props.onClose });
 }
 const draw = (of: Case, form: Form = 'pane') => parse(markupOf(part(form, of), of.ctx?.locale));
 
@@ -305,12 +307,22 @@ describe('when the rest could not be read', () => {
   });
 
   it('"נסו שוב" reads again only what failed, and gives the focus to the title: the button goes away', () => {
-    const focus = vi.fn();
-    control(part('pane', { row: makeOpenRow(), queue: 'failed', focus }), 'נסו שוב').onClick?.();
+    const [focus, onRefresh] = [vi.fn(), vi.fn()];
+    control(part('pane', { row: makeOpenRow(), queue: 'failed', focus, onRefresh }), 'נסו שוב').onClick?.();
     expect(server.again).toEqual(['queue']);
     expect(focus).toHaveBeenCalledOnce();
-    control(part('pane', { ...unread({ row: makeOpenRow() }, 'failed'), focus }), 'נסו שוב').onClick?.();
+    control(part('pane', { ...unread({ row: makeOpenRow() }, 'failed'), focus, onRefresh }), 'נסו שוב').onClick?.();
     expect(server.again.slice(1).sort()).toEqual(['detail', 'queue']);
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('the gap is no longer in the queue, decided a moment ago: "נסו שוב" reads the list again', () => {
+    const onRefresh = vi.fn();
+    const decided: Case = { row: makeOpenRow(), queue: [makeGap({ id: 'gap-2' })], onRefresh };
+    expect(lines(draw(decided))).toContain(FAILED);
+    control(part('pane', decided), 'נסו שוב').onClick?.();
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(server.again).toEqual([]);
   });
 });
 
@@ -451,6 +463,18 @@ describe('in a sheet', () => {
     const closed = parse(markupOf(createElement(SummarySheet, { summary: null, onClose: nothing })));
     expect(one(tagged(closed, 'dialog')).children).toEqual([]);
   });
+});
+
+it.each(FORMS)('the second press of a double click on a row, which comes down on the summary, presses nothing: the %s', (form) => {
+  const [name, value] = form === 'pane' ? ['aria-label', 'תקציר החשבונית'] : ['data-testid', 'invoice-summary'];
+  const before = propsOf(part(form, { row: makeOpenRow() }), name, value).onClickCapture as (press: unknown) => void;
+  const stops = (detail: number) => {
+    const press = { detail, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    before(press);
+    return [press.preventDefault, press.stopPropagation].map((stop) => stop.mock.calls.length);
+  };
+  // 0 is the key Enter on a link, 1 one press.
+  expect([0, 1, 2, 3].map(stops)).toEqual([[0, 0], [0, 0], [1, 1], [1, 1]]);
 });
 
 it('other code finds the summary by one hook, in either form', () => {

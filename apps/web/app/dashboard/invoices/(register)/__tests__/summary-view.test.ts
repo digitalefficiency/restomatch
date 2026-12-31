@@ -37,7 +37,7 @@ const NOTHING: Told = { line: null, about: null, figures: [], notes: [], action:
 
 /** Every text of a story, each part on its own. */
 const textsOf = ({ line, about, figures, notes, action }: Story): string[] =>
-  [line, about?.kind, about?.item, ...figures, ...notes.flat(), action?.kind === 'theirs' ? action.text : action?.href].filter(
+  [line, about?.kind, about?.item, ...figures, ...notes.flatMap((note) => note.parts), action?.kind === 'theirs' ? action.text : action?.href].filter(
     (text) => text != null,
   );
 
@@ -45,7 +45,7 @@ const toldOf = (story: Story): Told => ({
   line: story.line && stripIsolates(story.line),
   about: story.about && { kind: stripIsolates(story.about.kind), item: story.about.item && stripIsolates(story.about.item) },
   figures: story.figures.map(stripIsolates),
-  notes: story.notes.map((parts) => stripIsolates(parts.join(' | '))),
+  notes: story.notes.map(({ parts }) => stripIsolates(parts.join(' | '))),
   action: story.action?.kind === 'theirs' ? { kind: 'theirs', text: stripIsolates(story.action.text) } : story.action,
   missing: story.missing,
 });
@@ -63,7 +63,7 @@ interface Reads {
 function tell(row: RegisterRow, { queue = [makeGap()], detail = WITH_THE_GAP, ctx = {} }: Reads = {}): Told {
   const story = (over: Partial<RowContext>) => storyOf({ row, queue, detail, ctx: context({ ...ctx, ...over }) });
   for (const text of LOCALES.flatMap((locale) => textsOf(story({ locale })))) expect(text).not.toMatch(NEVER_PRINTED);
-  expect(story({}).notes).not.toContainEqual([]);
+  expect(story({}).notes.map((note) => note.parts)).not.toContainEqual([]);
   return toldOf(story({}));
 }
 
@@ -490,6 +490,16 @@ describe('an open gap beside a decided one', () => {
 
   it('says both: the open gap, then what was decided', () => {
     expect(tell(row, { detail })).toEqual({ ...OPEN, notes: DECIDED });
+  });
+
+  it('marks the result of a decision, and no other line', () => {
+    const waits = { ...row, state: 'awaiting_link', allocationMissing: true } as const;
+    const waiting = { ...detail, payment: heldFor('pending_link').payment };
+    const marksOf = (of: RegisterRow, from: StoryInput['detail']) =>
+      storyOf({ row: of, ctx: context(), queue: [makeGap()], detail: from }).notes.map((note) => note.result ?? false);
+    expect(marksOf(waits, waiting)).toEqual([false, true, false]);
+    expect(marksOf({ ...waits, holding: null }, detail)).toEqual([true, false, false]);
+    expect(marksOf(makeRow(), makeDetail())).toEqual([false]);
   });
 
   it.each(UNREAD)('while the detail is %s: only the open gap, and that a part is missing', (unread) => {

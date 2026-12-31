@@ -49,7 +49,12 @@ export type StoryAction =
   /** "ההחלטה אצל הבעלים.": the viewer may not decide. */
   | { kind: 'theirs'; text: string };
 
-export type NoteLine = readonly string[];
+/** One line, in parts the screen joins with " · " (each part stands on its own: a person's words may be in any language). */
+export interface NoteLine {
+  parts: readonly string[];
+  /** The result of a decision, the first part. When it was decided and by whom is the next line. */
+  result?: true;
+}
 
 export interface Story {
   /** An open gap: "אצלכם 10 ימים, כי …". */
@@ -58,10 +63,7 @@ export interface Story {
   about: { kind: string; item: string | null } | null;
   /** The two calculation lines, then all of the invoice's open gaps when there are more. */
   figures: string[];
-  /**
-   * What was decided, what the invoice waits for, or that nothing is open: one line each, in parts
-   * the screen joins with " · " (each part stands on its own: a person's words may be in any language).
-   */
+  /** What was decided, what the invoice waits for, or that nothing is open. */
   notes: NoteLine[];
   action: StoryAction | null;
   /** Part of the story is still being read, or could not be read. */
@@ -80,6 +82,7 @@ const EMPTY: Readonly<Story> = Object.freeze({ line: null, about: null, figures:
 const BASES = ['excl', 'incl', 'vat'] as const satisfies ReadonlyArray<VatBasis>;
 const onBasis = (basis: VatBasis, agorot: number): AgorotByBasis => ({ excl: 0, incl: 0, vat: 0, [basis]: agorot });
 const isText = (s: string | null | undefined): s is string => s != null && s !== '';
+const said = (...parts: string[]): NoteLine => ({ parts });
 
 /** The gap the summary shows: the one "להחלטה" opens, else the one the row's words are about. */
 export function shownGapId(holding: Pick<Holding, 'decideGapId' | 'leadingGapId'>): string {
@@ -94,7 +97,7 @@ export function shownGapId(holding: Pick<Holding, 'decideGapId' | 'leadingGapId'
 function waitingNotes({ row, ctx, detail }: StoryInput): Pick<Story, 'notes' | 'missing'> {
   const t = createTranslator(ctx.locale, invoices);
   const unread = ctx.unread[row.id];
-  if (unread) return { notes: [[t(`needsLines.reason.${unread}`)]], missing: null };
+  if (unread) return { notes: [said(t(`needsLines.reason.${unread}`))], missing: null };
   if (detail === 'loading' || detail === 'failed') return { notes: [], missing: detail };
   if (!detail.payment?.reasons.includes('pending_link')) return { notes: [], missing: null };
   // The month's spend leaves an unlinked invoice out; the leak does not when it already has a gap.
@@ -102,7 +105,7 @@ function waitingNotes({ row, ctx, detail }: StoryInput): Pick<Story, 'notes' | '
   const sentences = row.consolidated
     ? [t('list.summary.consolidated'), t('list.summary.consolidatedNote'), ...outside]
     : [t('list.summary.waitOrder'), ...outside];
-  return { notes: sentences.map((sentence) => [sentence]), missing: null };
+  return { notes: sentences.map((sentence) => said(sentence)), missing: null };
 }
 
 function actionOf(row: RegisterRow, holding: Holding, pageOpen: boolean, ctx: RowContext): StoryAction {
@@ -174,17 +177,17 @@ function decisionsOf(detail: SummaryDetail): DecisionRecord[] {
  */
 function decidedNotes(decisions: readonly DecisionRecord[], { locale, now, timeZone }: RowContext): NoteLine[] {
   const t = createTranslator(locale, invoices);
-  const said = new Map<string, { of: DecisionRecord; count: number; agorot: AgorotByBasis; second: string[] }>();
+  const alike = new Map<string, { of: DecisionRecord; count: number; agorot: AgorotByBasis; second: string[] }>();
   for (const decision of decisions) {
     const reason = decision.result === 'reviewed' ? null : decisionReasonText(decision, locale);
     const second = [decidedWhenText(decision, now, locale, timeZone), decidedByText(decision, locale), reason].filter(isText);
     const key = JSON.stringify([decision.result, ...second]);
-    const same = said.get(key) ?? { of: decision, count: 0, agorot: onBasis('excl', 0), second };
+    const same = alike.get(key) ?? { of: decision, count: 0, agorot: onBasis('excl', 0), second };
     same.count += 1;
     same.agorot[decision.basis] += decision.amountAgorot;
-    said.set(key, same);
+    alike.set(key, same);
   }
-  return [...said.values()].flatMap(({ of, count, agorot, second }) => {
+  return [...alike.values()].flatMap(({ of, count, agorot, second }) => {
     const closed = of.result === 'as_billed' || of.result === 'not_duplicate';
     const result = closed ? t('list.summary.asBilled') : resultText(of.result, locale);
     // The money of a gap closed as billed stayed with the supplier: "פער של", never the amount alone.
@@ -195,7 +198,7 @@ function decidedNotes(decisions: readonly DecisionRecord[], { locale, now, timeZ
         : closed
           ? gapsOfText(count, agorot, locale)
           : openAmountText(agorot, locale);
-    return [[result, amount].filter(isText), second].filter((parts) => parts.length > 0);
+    return [{ parts: [result, amount].filter(isText), result: true }, said(...second)];
   });
 }
 
@@ -214,7 +217,7 @@ function isMatched(detail: SummaryDetail): boolean {
 export function storyOf(input: StoryInput): Story {
   const { row, ctx, detail } = input;
   if (row.holding) return gapStory(input, row.holding);
-  const alloc: NoteLine[] = row.allocationMissing ? [[placeName('alloc', ctx.viewer, ctx.locale)]] : [];
+  const alloc: NoteLine[] = row.allocationMissing ? [said(placeName('alloc', ctx.viewer, ctx.locale))] : [];
   if (row.lastDecision) {
     // The row knows its last decision; when the gap is more than that one, the others are read first.
     // The ₪ of "not a duplicate" is the invoice's own total, no part of a gap.
@@ -233,7 +236,7 @@ export function storyOf(input: StoryInput): Story {
     if (detail === 'loading') return { ...EMPTY, notes: alloc, missing: 'loading' };
     const matched = detail !== 'failed' && isMatched(detail);
     const clear = matched ? createTranslator(ctx.locale, invoices)('list.summary.clear') : placeName('ok', ctx.viewer, ctx.locale);
-    return { ...EMPTY, notes: [[clear], ...alloc], missing: detail === 'failed' ? 'failed' : null };
+    return { ...EMPTY, notes: [said(clear), ...alloc], missing: detail === 'failed' ? 'failed' : null };
   }
   // In reading, waiting for its count, approved, paid or held as a copy: the state word says it all.
   return { ...EMPTY, notes: alloc };

@@ -12,7 +12,7 @@ import { useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { originalProps } from '@/lib/i18n/original';
 import { ddmmyyyy } from '@/lib/invoices/state';
-import { basisText, resultText } from '@/lib/invoices/words';
+import { basisText } from '@/lib/invoices/words';
 import { trpc } from '@/lib/trpc/client';
 import { dueOf } from './due';
 import { knownTotal } from './gaps';
@@ -34,6 +34,8 @@ export interface SummaryProps {
   read: boolean;
   /** The pane's title: where Enter puts the focus. The sheet focuses its own. */
   headingRef: React.RefObject<HTMLHeadingElement | null>;
+  /** Reads the list again: the row itself is out of date. */
+  onRefresh: () => void;
   onClose: () => void;
 }
 
@@ -92,16 +94,13 @@ function Figure({ text, locale }: { text: string; locale: Locale }) {
 }
 
 /** What was decided or what the invoice waits for. A decision is two lines, its result and then when and by whom. */
-function Notes({ notes, locale }: { notes: readonly NoteLine[]; locale: Locale }) {
-  const t = useT(invoices);
-  const results = [t('list.summary.asBilled'), ...(['credit', 'duplicate_held', 'reviewed'] as const).map((r) => resultText(r, locale))];
-  const isResult = (line: NoteLine | undefined) => results.includes(line?.[0] ?? '');
-  return notes.map((line, i) => (
-    <p key={i} className={cn('num text-sub text-fg-secondary', !isResult(notes[i - 1]) && 'mt-2 first:mt-0')}>
-      {line.map((part, j) => (
+function Notes({ notes }: { notes: readonly NoteLine[] }) {
+  return notes.map(({ parts, result }, i) => (
+    <p key={i} className={cn('num text-sub text-fg-secondary', !notes[i - 1]?.result && 'mt-2 first:mt-0')}>
+      {parts.map((part, j) => (
         <Fragment key={j}>
           {j > 0 ? ' · ' : null}
-          <bdi className={j === 0 && isResult(line) ? 'font-medium text-fg' : undefined} {...originalProps(part)}>
+          <bdi className={result && j === 0 ? 'font-medium text-fg' : undefined} {...originalProps(part)}>
             {part}
           </bdi>
         </Fragment>
@@ -151,8 +150,10 @@ function StillRead({ row, line }: { row: RegisterRow; line: string | null }) {
 
 const readOf = <T,>({ data, isError }: { data: T | undefined; isError: boolean }): Read<T> => data ?? (isError ? 'failed' : 'loading');
 
+type BodyProps = Pick<SummaryProps, 'row' | 'ctx' | 'read' | 'onRefresh'> & { focusTitle: () => void };
+
 /** Everything under the title but the link to the invoice. `focusTitle`: "נסו שוב" goes away once pressed, and the focus not with it. */
-function SummaryBody({ row, ctx, read, focusTitle }: Pick<SummaryProps, 'row' | 'ctx' | 'read'> & { focusTitle: () => void }) {
+function SummaryBody({ row, ctx, read, onRefresh, focusTitle }: BodyProps) {
   const t = useT(invoices);
   const { locale, timeZone } = ctx;
   const detail = trpc.invoices.detail.useQuery({ invoiceId: row.id }, { enabled: read });
@@ -162,6 +163,8 @@ function SummaryBody({ row, ctx, read, focusTitle }: Pick<SummaryProps, 'row' | 
   const due = dueOf(row, ctx);
   const retry = () => {
     focusTitle();
+    // All of it was read, but the row's gap is no longer in the queue: it was decided a moment ago.
+    if (!detail.isError && !queue.isError) onRefresh();
     if (detail.isError) void detail.refetch();
     if (queue.isError) void queue.refetch();
   };
@@ -209,7 +212,7 @@ function SummaryBody({ row, ctx, read, focusTitle }: Pick<SummaryProps, 'row' | 
         ))}
         {/* What is still read stands before the notes that are known. */}
         {story.missing === 'loading' ? <StillRead row={row} line={story.line} /> : null}
-        <Notes notes={story.notes} locale={locale} />
+        <Notes notes={story.notes} />
         {story.missing === 'failed' ? (
           <div className="flex flex-wrap items-center">
             <p className="text-sub text-fg-secondary">{t('cockpit.loadError')}</p>
@@ -240,13 +243,21 @@ function OpenInvoice({ href, read }: { href: string; read: boolean }) {
   );
 }
 
+/** The second press of a double click on a row comes down in the summary that the first one opened: it presses nothing there. */
+function notTwice(e: React.MouseEvent) {
+  if (e.detail < 2) return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+
 /** At a desk: the summary beside the table, from the shell's header to the foot of the window. */
-export function SummaryPane({ row, ctx, invoiceHref, read, headingRef, onClose }: SummaryProps) {
+export function SummaryPane({ row, ctx, invoiceHref, read, headingRef, onRefresh, onClose }: SummaryProps) {
   const t = useT(invoices);
   return (
     <section
       aria-label={t('list.summary.aria.title')}
       tabIndex={-1}
+      onClickCapture={notTwice}
       // Not on paper: a wide sheet of paper is a desk too, and there the list needs the room.
       className="-me-8 ms-4 w-80 shrink-0 border-s border-line-rule bg-surface focus:outline-none max-lg:hidden lg:mb-[calc(-2rem-2rem/var(--text-zoom,1))] min-[1665px]:border-e print:hidden"
     >
@@ -261,7 +272,7 @@ export function SummaryPane({ row, ctx, invoiceHref, read, headingRef, onClose }
             </h2>
             <IconButton label={t('list.summary.aria.close')} icon={<Icon as={X} size="bar" />} className="-me-2" onClick={onClose} />
           </div>
-          <SummaryBody row={row} ctx={ctx} read={read} focusTitle={() => headingRef.current?.focus()} />
+          <SummaryBody row={row} ctx={ctx} read={read} onRefresh={onRefresh} focusTitle={() => headingRef.current?.focus()} />
         </div>
         {/* Under a banner of the shell the box starts lower and its foot is below the window's: the link stays in sight. */}
         <p className="sticky bottom-[calc(var(--consent-h,0px)/var(--text-zoom,1))] bg-surface px-5 pb-5 pt-5">
@@ -303,8 +314,8 @@ export function SummarySheet({ summary, onClose }: { summary: SummaryProps | nul
       }
     >
       {summary ? (
-        <div key={id} data-testid="invoice-summary" className="break-words pb-[env(safe-area-inset-bottom)]">
-          <SummaryBody row={summary.row} ctx={summary.ctx} read={summary.read} focusTitle={focusTitle} />
+        <div key={id} data-testid="invoice-summary" onClickCapture={notTwice} className="break-words pb-[env(safe-area-inset-bottom)]">
+          <SummaryBody {...summary} focusTitle={focusTitle} />
           <p className="pt-5">
             <OpenInvoice href={summary.invoiceHref} read={summary.read} />
           </p>

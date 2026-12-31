@@ -519,6 +519,7 @@ export function RegisterClient({
         invoiceHref: invoiceHref(open, view, monthOffset),
         read: settledId === open.id,
         headingRef: summaryRef,
+        onRefresh: () => router.refresh(),
         onClose: closeSummary,
       }
     : null;
