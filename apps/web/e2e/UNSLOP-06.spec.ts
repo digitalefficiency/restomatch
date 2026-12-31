@@ -104,6 +104,20 @@ async function outOfReach(menu: Locator): Promise<string[]> {
   );
 }
 
+/**
+ * Now and then `next dev` gives the app's frame other generated ids (React's `useId`, "_R_…_") in the
+ * browser than on the server, and React lists every pair, from the frame's own install sheets down.
+ * That warning alone is left out: one attribute that differs and is not such an id keeps it. (React
+ * also prints the text inside such an element, unchanged, as a "+" line without a name and "=".)
+ */
+function realErrors(errors: string[]): string[] {
+  return errors.filter((text) => {
+    if (!text.includes('A tree hydrated but some attributes')) return true;
+    const changed = text.match(/^(?:- {2,}.+|\+ {2,}[\w-]+=.+)$/gm) ?? [];
+    return changed.length === 0 || changed.some((line) => !/="_R_\w+_[\w-]*"$/.test(line));
+  });
+}
+
 async function sidewaysScroll(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 }
@@ -163,7 +177,7 @@ test.describe('desk', () => {
     expect([...filled].sort(), 'the demo has a supplier of each kind').toEqual(
       [suppliersHe.overview.awaitingCta, suppliersHe.overview.newOrder].sort(),
     );
-    expect(errors).toEqual([]);
+    expect(realErrors(errors)).toEqual([]);
   });
 
   test('item 18 · the ledger: a tag for the exception, none for a month in order', async ({ page }) => {
@@ -231,7 +245,7 @@ test.describe('desk', () => {
     await expect(items).toHaveCount(3);
     await page.mouse.wheel(0, -300);
     await expect(menu).toHaveCount(0);
-    expect(errors).toEqual([]);
+    expect(realErrors(errors)).toEqual([]);
   });
 
   test('item 18 · the catalogue: turn off, turn on and delete through "⋯"; a deletion asks first', async ({ page }) => {
@@ -307,7 +321,7 @@ test.describe('desk', () => {
     } finally {
       await sql.end();
     }
-    expect(errors).toEqual([]);
+    expect(realErrors(errors)).toEqual([]);
   });
 });
 
@@ -378,7 +392,7 @@ for (const [locale, nav, device] of [
         expect(await sidewaysScroll(page), path).toBeLessThanOrEqual(0);
         expect(await seriousAxe(page), path).toEqual([]);
       }
-      expect(errors).toEqual([]);
+      expect(realErrors(errors)).toEqual([]);
     });
   });
 }
