@@ -157,6 +157,9 @@ export const place = {
 
   hasCard: (id: string) => cardOf(id) !== null,
 
+  /** Whether the gap's card has a result. */
+  isDecided: (id: string) => one(`${byId('data-gap-card', id)} [data-testid="gap-decided"]`) !== null,
+
   /** The id of the screen's current gap (INV-01 marks its card), or null. */
   currentGap: () => one('[data-gap-card][data-current]')?.dataset.gapCard ?? null,
 

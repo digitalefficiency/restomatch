@@ -1,6 +1,6 @@
 import { constants, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1061,6 +1061,37 @@ test('8 · "שלמו כפי שחויב" that was not saved gives the focus back 
   const paid = { path: 'approvals.reject', input: { discrepancyId: fx.gap.one, reason: apHe.reasons.negligible, reasonCode: 'negligible' } };
   expect(decisions(calls)).toEqual([paid, paid]);
 });
+
+for (const [name, viewport] of [['a desk', DESK], ['a phone', PHONE]] as const) {
+  test(`8 · matched again under the open screen, at ${name}: the refusal of the old gap stands on the new one’s card, and the claim there goes through`, async ({ browser }) => {
+    await as(browser, 'owner', { viewport }, async (page) => {
+      const calls = record(page);
+      await open(page, 'ONE');
+      const slot = viewport === PHONE ? 'dock' : 'card';
+      const before = fx.gap.one;
+      const old = claimIn(at(page, slot, 'one'));
+      // A count that is submitted runs the match again: the same finding under a new id (packages/api/src/match).
+      const after = randomUUID();
+      await withDb((sql) => sql`update discrepancies set id = ${after} where id = ${before}`);
+      fx.gap.one = after;
+      await answered(page, () => press(old));
+      const card = cardOf(page, 'one');
+      const words = card.getByTestId('gap-elsewhere');
+      await expect(words).toHaveText(apHe.card.error);
+      await expect(words).toBeInViewport();
+      await expect(page.getByTestId('invoice-announcer')).toHaveText(apHe.card.error);
+      await expect.poll(() => focus(page)).not.toMatch(/^body$|out of sight/);
+      expect(await statusOf('one')).toBe('open owner');
+
+      await answered(page, () => press(claimIn(at(page, slot, 'one'))));
+      await expectStored('one', 'accepted owner');
+      await expect(card.getByTestId('gap-decided')).toBeVisible();
+      await expect(words).toHaveCount(0);
+      const claimOf = (id: string) => ({ path: 'approvals.approve', input: { discrepancyId: id, expectedStatus: 'open', seenClaimAgorot: 6_000 } });
+      expect(decisions(calls)).toEqual([claimOf(before), claimOf(after)]);
+    });
+  });
+}
 
 /* ───────────── 9 · a phone's dock, the whole-screen dialog, the pinned amount ───────────── */
 

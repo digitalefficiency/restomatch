@@ -39,10 +39,10 @@ const MESSAGE = '[&_[data-testid=approvals-undo]]:shadow-e2 [&_[data-testid=appr
 
 /** The message on the page: above the dock on a phone; at a desk at the foot of the data pane, in sight while the pane
  *  scrolls. */
-export const MESSAGE_ON_PAGE = `max-lg:px-3 max-lg:pb-2 lg:sticky lg:bottom-2 lg:z-action-bar lg:max-w-md ${MESSAGE}`;
+export const MESSAGE_ON_PAGE = `max-lg:px-4 max-lg:pb-2 lg:sticky lg:bottom-2 lg:z-action-bar lg:max-w-md ${MESSAGE}`;
 
 /** The message in the whole-screen dialog, above its foot and on the foot's own line. */
-export const MESSAGE_IN_DIALOG = `shrink-0 px-3 pb-2 lg:px-[max(1rem,calc((100%-920px)/2))] lg:[&_[data-testid=approvals-undo]]:max-w-md ${MESSAGE}`;
+export const MESSAGE_IN_DIALOG = `shrink-0 px-4 pb-2 lg:px-[max(1rem,calc((100%-920px)/2))] lg:[&_[data-testid=approvals-undo]]:max-w-md ${MESSAGE}`;
 
 /** The pinned amount's button stands inside the band at the top that a focus is scrolled clear of, so the browser would
  *  take it for hidden and move the pane by half its height. Its margins say it stands under the band: nothing moves. */

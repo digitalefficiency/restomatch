@@ -14,6 +14,8 @@ export interface FlowDeps {
   presses: Pick<Presses, 'undisturbed' | 'byPointer' | 'sent' | 'ended'>;
   /** The open queue of every role (`NEXT_GAP_READ`). */
   readQueue(): Promise<readonly QueueRow[]>;
+  /** The gaps this tab holds for settled. */
+  settled(): Iterable<string>;
 }
 
 /** An undo of the decision about one gap: which (`sentAt`, the clock's time of the decision), until when the server
@@ -55,12 +57,15 @@ export const msSinceSent = (): number => performance.now() - sentAt;
 export class Flow {
   /** The queue as last read for the next gap; null until read, and when the read failed (then there is no button). */
   rows: readonly QueueRow[] | null = null;
+  /** What this tab held for settled as that read was asked for: about those gaps the rows know better by now. */
+  settled: ReadonlySet<string> = new Set();
   /** The decided gap whose card holds the one button to the next gap. */
   after: string | null = null;
   /** The queue is being read after a decision here: the button's place is kept, so what is below the card moves once. */
   looking = false;
-  /** This person's press did not count, and the decided card does not say so by itself: someone else decided first, or
-   *  "בטלו" was refused after its message had gone. The desk's sentence stays on the card for this visit. */
+  /** This person's press did not count, and the card does not say so by itself: someone else decided first, "בטלו" was
+   *  refused after its message had gone, or the gap that was not decided came back under another id. The desk's sentence
+   *  stays on the card for this visit. */
   note: { id: string; text: string } | null = null;
 
   /** The last gap decided on this screen: where the focus goes when the message about it ends under it. */
@@ -79,7 +84,8 @@ export class Flow {
   /** The pass-on sheet is open, and what could not be said meanwhile: the page behind it is silent. */
   private sheet = false;
   private unsaid: string | null = null;
-  /** The gaps decided on this screen, the last one sent at the end. */
+  /** The decided gaps of this screen: those of before this visit, then those decided in it, the last one sent at the
+   *  end. Its last one's card has the button. */
   private readonly decided: string[] = [];
   private readonly listeners = new Set<() => void>();
   /** The gaps whose card still draws a row to decide: a decided one leaves with the screen's next read. */
@@ -95,7 +101,7 @@ export class Flow {
   };
   version = (): number => this.changes;
 
-  private set(patch: Partial<Pick<Flow, 'rows' | 'after' | 'looking' | 'note'>>): void {
+  private set(patch: Partial<Pick<Flow, 'rows' | 'settled' | 'after' | 'looking' | 'note'>>): void {
     Object.assign(this, patch);
     this.changes += 1;
     for (const listener of [...this.listeners]) listener();
@@ -124,9 +130,9 @@ export class Flow {
     this.compare(id, 'decided');
     if (this.unsure === id) {
       this.unsure = null;
-      this.decided.unshift(id);
       if (words !== null) this.say(words);
     }
+    if (!this.decided.includes(id)) this.decided.unshift(id);
     if (this.after !== null) return;
     this.after = id;
     void this.readNext();
@@ -155,16 +161,22 @@ export class Flow {
 
   /** The gap was decided last on this screen: its card gets the button to the next one. */
   private decidedLast(id: string, patch: Partial<Pick<Flow, 'note'>> = {}): void {
-    this.openAgain(id);
+    this.drop(id);
     this.decided.push(id);
     this.set({ after: id, rows: null, looking: true, ...patch });
   }
 
-  /** The gap is no longer decided: when its card had the button, the one decided before it gets it. */
+  /** The gap is not decided (any more): when its card had the button, the one decided before it gets it. It may be the
+   *  next gap itself now, so the queue is asked again. */
   private openAgain(id: string): void {
+    this.drop(id);
+    if (this.after === id) this.set({ after: this.decided.at(-1) ?? null, rows: null });
+    if (this.after !== null) void this.readNext();
+  }
+
+  private drop(id: string): void {
     const at = this.decided.indexOf(id);
     if (at >= 0) this.decided.splice(at, 1);
-    if (this.after === id) this.set({ after: this.decided.at(-1) ?? null, rows: null });
   }
 
   /** The person pressed something of this gap. */
@@ -213,8 +225,10 @@ export class Flow {
       const { place, presses, screen } = this.deps;
       const { kind } = outcome;
       const here = place.hasCard(gapId);
-      // The note of these two is an alert: said by itself, unless it is on no page or behind a dialog.
-      if ((kind !== 'error' && kind !== 'forbidden') || !here || place.dialogOpen() || this.sheet) this.say(message);
+      // The note of these two is an alert: said by itself, unless it is on no page or behind a dialog. The document's own
+      // foot has the current gap's.
+      const unheard = !here || this.sheet || (place.dialogOpen() && place.currentGap() !== gapId);
+      if ((kind !== 'error' && kind !== 'forbidden') || unheard) this.say(message);
       const elsewhere = kind === 'elsewhere';
       if (elsewhere) made.set(gapId, 'decided');
       if (!here) return;
@@ -222,12 +236,23 @@ export class Flow {
       if (kind === 'error') this.unsure = gapId;
       // Nothing to read again after these two: the page's question is what the note says, and a role is no figure.
       const read = kind !== 'blocked' && kind !== 'forbidden';
+      const drawn = () => {
+        if (elsewhere) this.passedOnElsewhere(gapId);
+      };
+      const words = () => {
+        this.passedOnAfterAll(gapId, procedure, result);
+        return kind === 'error' ? this.keepWords(gapId, message) : gapId;
+      };
       // The page and the focus go to the refusal only with a person who did nothing since their press. Somebody who went
       // on (they roll to another gap, open its reasons, type there) keeps their place, or their next press would land on
       // this gap's claim: the words are on the card, and were spoken.
       if (this.wentOn(gapId) || !place.focusIsFree()) {
         if (elsewhere) void this.readNext();
-        if (read) void screen.refresh().then(() => this.passedOnAfterAll(gapId, procedure, result));
+        if (read)
+          void screen.refresh().then(() => {
+            drawn();
+            words();
+          });
         return;
       }
       const button = CAME_FROM[procedure];
@@ -236,9 +261,9 @@ export class Flow {
       if (!read) this.arrive(turn, button, gapId);
       if (presses.undisturbed) place.showNote(gapId);
       if (!read) return;
-      void (elsewhere ? this.settle(gapId, 'next', false) : this.settle(gapId, button)).then((there) => {
-        if (there) place.showNote(gapId);
-        this.passedOnAfterAll(gapId, procedure, result);
+      void (elsewhere ? this.settle(gapId, 'next', false, drawn) : this.settle(gapId, button)).then((there) => {
+        const id = words();
+        if (there) place.showNote(id);
       });
     },
 
@@ -250,7 +275,6 @@ export class Flow {
       this.openAgain(id);
       if (this.deps.place.hasCard(id)) void this.settle(id, 'primary', true);
       else this.back(this.happened(), null);
-      if (this.after !== null) void this.readNext();
     },
 
     onUndoExpired: ({ hadFocus }) => {
@@ -285,6 +309,26 @@ export class Flow {
     this.say(words);
   }
 
+  /** "Someone else decided first", and the read has it open: they passed it on, or took it back since. */
+  private passedOnElsewhere(id: string): void {
+    if (!this.shown || this.deps.place.isDecided(id)) return;
+    made.delete(id);
+    this.set({ note: null });
+    this.openAgain(id);
+  }
+
+  /** "Not saved", and the read has the gap no more: the invoice was matched anew meanwhile, its gaps have other ids, and
+   *  the words left with the card. The card that stands there now gets them. Returns the gap whose card has them. */
+  private keepWords(id: string, text: string): string {
+    const { place } = this.deps;
+    if (!this.shown || place.hasCard(id)) return id;
+    const now = place.currentGap();
+    if (now !== null) this.set({ note: { id: now, text } });
+    this.say(text);
+    place.draw();
+    return now ?? id;
+  }
+
   /** The question or the pass-on sheet closed: back to the button that opened it, when the person closed it. When the
    *  screen did (the gap came with other facts, or left), to the card, once what held the focus is gone. */
   private closed(id: string, why: string, button: Spot): void {
@@ -313,15 +357,16 @@ export class Flow {
   /**
    * Reads the screen again after the server answered, and gives the focus its place. `offered`: whether the gap's card
    * should then draw it as one to decide; when it is drawn otherwise, an older render of the page came in between and
-   * replaced the read (`Screen.refresh`), so it is asked for once more.
+   * replaced the read (`Screen.refresh`), so it is asked for once more. `then` runs once the read is drawn.
    */
-  private async settle(id: string, to: Spot, offered?: boolean): Promise<boolean> {
+  private async settle(id: string, to: Spot, offered?: boolean, then?: () => void): Promise<boolean> {
     const { place, screen } = this.deps;
     const turn = this.happened();
     const drawn = screen.refresh();
     const next = to === 'next' ? this.readNext() : null;
     await drawn;
     if (offered !== undefined && this.shown && place.hasCard(id) && this.open.has(id) !== offered) await screen.refresh();
+    then?.();
     if (!next) return this.arrive(turn, to, id);
     // The card was drawn anew: it holds the focus while the queue is still read.
     const onCard = this.arrive(turn, 'card', id);
@@ -356,13 +401,14 @@ export class Flow {
   private async readNext(): Promise<void> {
     const read = ++this.reads;
     await pause(0);
+    const settled = new Set(this.deps.settled());
     let rows: readonly QueueRow[] | null;
     try {
       rows = await this.deps.readQueue();
     } catch {
       rows = null; // no button: the list and the desk still say what waits
     }
-    if (read === this.reads) this.set({ rows, looking: false });
+    if (read === this.reads) this.set({ rows, settled, looking: false });
   }
 
   /** "בטלו" is taken: nothing holds the focus until the answer, and the card does. Its message may end before that, and

@@ -445,7 +445,17 @@ describe('who decides what', () => {
 
   it('the owner reads what was written with a gap that was passed on, on its card', () => {
     const passed = row({ resolutionStatus: 'escalated', passedOn: { byRole: 'manager', at: new Date('2026-10-24T09:00:00.000Z'), waitedDays: 4, carried: false }, message: 'הספק מתעקש' });
-    expect(place('card', passed).replace(/[\u2066-\u2069]/g, '')).toMatch(/data-testid="gap-passed-on-note"[^>]*>ההערה לבעלים: הספק מתעקש</);
+    const noteOf = (over: Partial<NonNullable<QueueRow['passedOn']>> = {}) =>
+      place('card', { ...passed, passedOn: { ...passed.passedOn!, ...over } })
+        .replace(/[\u2066-\u2069]/g, '')
+        .match(/data-testid="gap-passed-on-note"[^>]*>(.*?)<\/div>/)?.[1]
+        ?.replace(/<\/p>/g, '|')
+        .replace(/<[^>]+>/g, '');
+    // The card's own line says "כי הניהול העביר אחרי 4 ימים".
+    expect(noteOf()).toBe('ההערה לבעלים: הספק מתעקש|');
+    // It does not say who for a pass-on on the first day, or by the bookkeeper: then the note does.
+    expect(noteOf({ waitedDays: 0 })).toBe('הועבר לבעלים · ניהול|ההערה לבעלים: הספק מתעקש|');
+    expect(noteOf({ byRole: 'bookkeeper' })).toBe('הועבר לבעלים · הנהלת חשבונות|ההערה לבעלים: הספק מתעקש|');
     for (const slot of ['dock', 'dialog', 'bar'] as const) expect(has(place(slot, passed), 'gap-passed-on-note'), slot).toBe(false);
     expect(has(place('card', { ...passed, message: null }), 'gap-passed-on-note')).toBe(false);
     // No pass-on that is known (the desk's rule): the text may be the server's own, never drawn.
@@ -572,6 +582,26 @@ describe('one state in every place of the gap', () => {
     expect(beside).not.toContain(':bg-primary-bold');
   });
 
+  it('the page was answered, and the gap that was refused for it is passed on by now: the claim beside it is filled again', async () => {
+    h.role = 'manager';
+    const gap = own(routedTo('manager'));
+    const beside = { ...own(routedTo('manager')), invoiceId: gap.invoiceId };
+    await refuse(gap, conflict('page question', { appCode: 'invoice.pageQuestionOpen' }));
+    const FILLED = ':bg-primary-bold';
+    expect(place('card', beside)).not.toContain(FILLED);
+    h.answer = () => Promise.resolve({});
+    store.lastDecisionAt = 0;
+    place('card', gap);
+    press('decide-escalate');
+    place('message', null);
+    press('escalate-send');
+    await settle();
+    store.dispatch({ type: 'undo/expire', sentAt: store.getState().undo!.sentAt });
+    // The tab still has the refused row, marked as waiting for the page.
+    expect(store.getState().items.find((r) => r.id === gap.id)?.pageQuestion).toBe(true);
+    expect(place('card', beside)).toContain(FILLED);
+  });
+
   it('refused, no answer: the note says so with "נסו שוב", which sends the same request', async () => {
     const html = await refuse(own(row()), new TypeError('Failed to fetch'));
     expect(html).toContain('role="alert"');
@@ -602,6 +632,31 @@ describe('one state in every place of the gap', () => {
     // The card waits for the read it has asked for; only then does it do the same (e2e).
     const card = place('card', gap);
     for (const id of [...CONTROLS, 'gap-result', 'cockpit-decide']) expect(has(card, id), id).toBe(false);
+  });
+});
+
+// ── the export's markup ──────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('what look.ts and presses.ts take for granted in the export\'s markup', () => {
+  it('the two buttons stand directly in their pair', () => {
+    const pair = place('dock', own(row())).match(/data-testid="decide-pair"[^>]*>(.*)<\/div>/)![1]!;
+    expect(pair).toMatch(/^<button[^>]*data-testid="decide-approve"/);
+    expect(pair).toMatch(/<\/button><button[^>]*data-testid="decide-reject"/);
+  });
+
+  it('the message says its words in a paragraph of its own', async () => {
+    place('card', own(row()));
+    press('decide-approve');
+    await settle();
+    expect(place('message', null)).toMatch(/data-testid="approvals-undo"(?:(?!<\/p>).)*<p[^>]*>[^<]*נוסף לבקשת הזיכוי/);
+  });
+
+  it('the pass-on sheet is a dialog inside the message\'s own place', () => {
+    h.role = 'manager';
+    place('card', own(routedTo('manager')));
+    press('decide-escalate');
+    expect(place('message', null)).toMatch(/^<div data-testid="gap-actions" data-slot="message".*<dialog(?:(?!<\/dialog>).)*data-testid="escalate-send"/);
+    store.dispatch({ type: 'escalate/close' });
   });
 });
 

@@ -1,5 +1,6 @@
 // INV-05 · what decide/ may touch (WORKPLAN S9 and the package's write boundary): the desk's decision through its one
-// door, no request of its own beside the queue read, and nothing of the desk in the screen's first load.
+// door, no request of its own beside the queue read, nothing of the desk run before one of its mounts is drawn; and the
+// names it finds INV-01's page by.
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +49,28 @@ describe('decide/', () => {
     }
     // Inside the component: at the top of the file it would run with the screen, key on or off.
     expect(code(first.find((f) => f.name === 'index.ts')!.source)).toMatch(/export function DecideGap\([^)]*\) \{\s*const \w+ = require\('\.\/decide-gap'\)/);
+  });
+
+  // With one of these renamed, a decision would be sent and the screen would read nothing again, silently.
+  it('finds its places on the page by names INV-01 gives them', () => {
+    const NAMES: Record<string, string[]> = {
+      'gap-card.tsx': ['data-gap-card={', 'data-current={', '<div data-gap-evidence', "'group/card ", 'data-testid="gap-decided"'],
+      'cockpit.tsx': ['data-testid="gap-dock"'],
+      'doc-dialog.tsx': ['data-testid="doc-dialog"', 'data-testid="doc-dialog-close"'],
+      'frame.tsx': ['data-testid="invoice-data-pane"'],
+      'header.tsx': ['data-testid="cockpit-title"'],
+    };
+    for (const [file, names] of Object.entries(NAMES)) {
+      const source = code(readFileSync(join(DIR, '..', file), 'utf8'));
+      for (const name of names) expect(source, `${file}: ${name}`).toContain(name);
+    }
+    // And there are no others: what place.ts and look.ts ask for is one of these, the export's or decide/'s own.
+    const own = /^(gap-actions|claim-notes|waive-reasons|gap-result|next-gap|gap-elsewhere|decide-\w+|approvals-undo)$/;
+    const asked = files
+      .filter((f) => f.name === 'place.ts' || f.name === 'look.ts')
+      .flatMap(({ source }) => [...code(source).matchAll(/data-testid="?([\w-]+)"?\]/g)].map((m) => m[1]!))
+      .filter((id) => !own.test(id));
+    expect([...new Set(asked)].sort()).toEqual(['cockpit-title', 'doc-dialog', 'doc-dialog-close', 'gap-decided', 'gap-dock', 'invoice-data-pane']);
   });
 
   it('is never lazy: a full load would throw away the invoice the server drew (index.ts)', () => {

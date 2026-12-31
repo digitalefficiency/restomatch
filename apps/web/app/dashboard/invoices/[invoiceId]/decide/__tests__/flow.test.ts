@@ -18,7 +18,17 @@ type Failed = Args<'onFailed'>[0];
 function setup() {
   /** Everything the flow did, in order. */
   const did: string[] = [];
-  const page = { cards: new Set([GAP]), dialog: false, lost: false, free: true, undisturbed: true, byPointer: false };
+  const page = {
+    cards: new Set([GAP]),
+    decided: new Set<string>(),
+    current: GAP as string | null,
+    settled: [] as string[],
+    dialog: false,
+    lost: false,
+    free: true,
+    undisturbed: true,
+    byPointer: false,
+  };
   const reads: Array<() => void> = [];
   const queue: Array<{ resolve: (rows: QueueRow[]) => void; reject: (e: Error) => void }> = [];
   let onTop: (() => void) | null = null;
@@ -43,7 +53,8 @@ function setup() {
   const place = {
     dialogOpen: () => page.dialog,
     hasCard: (id: string) => page.cards.has(id),
-    currentGap: () => GAP,
+    isDecided: (id: string) => page.decided.has(id),
+    currentGap: () => page.current,
     draw: () => did.push('draw'),
     focusIsLost: () => page.lost,
     focusIsFree: () => page.free || page.lost,
@@ -74,6 +85,7 @@ function setup() {
       did.push('ask for the queue');
       return new Promise((resolve, reject) => queue.push({ resolve, reject }));
     },
+    settled: () => page.settled,
   });
   flow.onScreen();
   const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -437,6 +449,7 @@ describe('the server refused', () => {
     s.on.onFailed(failedEvent('elsewhere'));
     expect(s.flow.note).toEqual({ id: GAP, text: 'note: elsewhere' });
     expect(s.flow.after).toBe(GAP);
+    s.page.decided.add(GAP); // so the read has it
     await s.flush();
     s.queue[0]!.resolve([]);
     await s.land();
@@ -445,6 +458,63 @@ describe('the server refused', () => {
     s.on.onSent(sentEvent());
     expect(s.flow.note).toBeNull();
   });
+
+  it.each([true, false])(
+    'someone else passed it on first, or it was taken back: nobody decided it, so the button to the next gap stays on the card that had it (the person stayed: %s)',
+    async (stayed) => {
+      const s = setup();
+      s.page.cards.add(OTHER_GAP);
+      s.page.decided.add(OTHER_GAP);
+      s.flow.decidedShown(OTHER_GAP, 'אושר'); // decided before this visit
+      await s.flush();
+      s.on.onSent(sentEvent());
+      s.page.free = stayed;
+      s.on.onFailed(failedEvent('elsewhere'));
+      await s.flush();
+      await s.land();
+      expect(s.flow.after).toBe(OTHER_GAP);
+      await s.flush();
+      s.queue.at(-1)!.resolve([row({ id: 'a third' })]);
+      await s.flush();
+      expect(s.flow.rows).toHaveLength(1);
+      // The read could draw it so: this tab holds nothing against it.
+      const later = setup();
+      later.flow.offers(GAP);
+      await later.flush();
+      expect(later.did).not.toContain('read');
+    },
+  );
+
+  it.each([true, false])(
+    'the invoice was matched anew meanwhile and the gap has another id: the words stay, on the card that stands there now (the person stayed: %s)',
+    async (stayed) => {
+      const s = setup();
+      s.on.onSent(sentEvent());
+      s.page.free = stayed;
+      s.on.onFailed(failedEvent('error'));
+      s.page.cards = new Set([OTHER_GAP]);
+      s.page.current = OTHER_GAP;
+      await s.land();
+      expect(s.flow.note).toEqual({ id: OTHER_GAP, text: 'note: error' });
+      expect(s.did.filter((d) => d.startsWith('say'))).toEqual(['say note: error']);
+      s.on.onSent(sentEvent({ gapId: OTHER_GAP }));
+      expect(s.flow.note).toBeNull();
+      // No gap is left to stand on: they are said.
+      const none = setup();
+      none.on.onFailed(failedEvent('error'));
+      none.page.cards.clear();
+      none.page.current = null;
+      await none.land();
+      expect(none.flow.note).toBeNull();
+      expect(none.did).toContain('say note: error');
+      // A network that fails leaves the gap's own card, with its own words.
+      const same = setup();
+      same.on.onFailed(failedEvent('error'));
+      await same.land();
+      expect(same.flow.note).toBeNull();
+      expect(same.did.filter((d) => d.startsWith('say'))).toEqual([]);
+    },
+  );
 
   it.each(['amountChanged', 'elsewhere', 'error', 'blocked'] as const)(
     '%s, while the person types somewhere else: said and read, and what they are at stays where it is',
@@ -500,8 +570,14 @@ describe('the server refused', () => {
   it('the note is behind the open dialog, or on another invoice: then it is said even when it is an alert', () => {
     const behind = setup();
     behind.page.dialog = true;
+    behind.page.current = OTHER_GAP;
     behind.on.onFailed(failedEvent('error'));
     expect(behind.did[0]).toBe('say note: error');
+    // The dialog's foot is the current gap's, with the same alert in it.
+    const inFoot = setup();
+    inFoot.page.dialog = true;
+    inFoot.on.onFailed(failedEvent('error'));
+    expect(inFoot.did.filter((d) => d.startsWith('say'))).toEqual([]);
     const away = setup();
     away.page.cards.clear();
     away.on.onFailed(failedEvent('forbidden'));
@@ -755,6 +831,50 @@ describe('the reasons and the pass-on sheet', () => {
 });
 
 describe('the next gap', () => {
+  it('a gap decided before this visit has the button again once the one decided here is taken back', async () => {
+    const s = setup();
+    s.page.cards.add(OTHER_GAP);
+    s.flow.decidedShown(OTHER_GAP, 'אושר');
+    s.on.onDecided(decidedEvent());
+    expect(s.flow.after).toBe(GAP);
+    await s.land();
+    await s.flush();
+    const asked = () => s.did.filter((d) => d === 'ask for the queue').length;
+    const before = asked();
+    s.on.onUndone(undoneEvent());
+    expect(s.flow.after).toBe(OTHER_GAP);
+    // The one taken back is open again, and may be the next one itself.
+    await s.flush();
+    expect(asked()).toBe(before + 1);
+  });
+
+  it('and when the answer of that undo was lost, once the read shows that it went through', async () => {
+    const s = setup();
+    s.page.cards.add(OTHER_GAP);
+    s.flow.decidedShown(OTHER_GAP, 'אושר');
+    s.on.onDecided(decidedEvent());
+    await s.land();
+    await s.flush();
+    const n = s.did.length;
+    s.flow.offers(GAP);
+    s.flow.undoFailed(undo());
+    await s.land();
+    await s.flush();
+    expect(s.flow.after).toBe(OTHER_GAP);
+    expect(s.since(n)).toContain('ask for the queue');
+  });
+
+  it('keeps what this tab had settled when the queue was asked: about those the server answered, not about later ones', async () => {
+    const s = setup();
+    s.page.settled = ['before'];
+    s.on.onDecided(decidedEvent());
+    await s.flush();
+    s.page.settled = ['before', 'since'];
+    s.queue[0]!.resolve([]);
+    await s.flush();
+    expect([...s.flow.settled]).toEqual(['before']);
+  });
+
   it('with no decision here yet, the first decided card drawn asks once; the others do not', async () => {
     const s = setup();
     s.flow.decidedShown(GAP, 'אושר');
@@ -873,6 +993,7 @@ describe('Tab and "בטלו"', () => {
       place: { restOf: (id: string | null) => (id === GAP ? rest : null) } as unknown as Place,
       presses: { undisturbed: true, byPointer: false, sent: () => undefined, ended: () => undefined },
       readQueue: () => Promise.resolve([]),
+      settled: () => [],
     });
     const press = (over: object = {}, about: string | null = GAP) => {
       const e = tab(over);

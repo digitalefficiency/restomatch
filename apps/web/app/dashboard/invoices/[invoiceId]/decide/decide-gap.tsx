@@ -28,14 +28,14 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import type { DecisionRecord, QueueRow } from '@/lib/invoices/types';
-import { amountText, decisionLine, mayDecideTooText, roleWord } from '@/lib/invoices/words';
+import { amountText, decisionLine, mayDecideTooText, reasonText, roleWord } from '@/lib/invoices/words';
 import { useNavViewer } from '@/lib/nav/NavProvider';
 import { trpc } from '@/lib/trpc/client';
 import { GapActions as WithoutDecision, type GapActionsProps, type GapSlot } from '../gap-actions';
 import type { Screen } from '../screen-controller';
 import { Flow, msSinceSent } from './flow';
 import * as look from './look';
-import { NEXT_GAP_READ, mayReadQueue, nextGapHref, nextGapLabel, nextGapOf } from './next-gap';
+import { NEXT_GAP_READ, decidedMeanwhile, mayReadQueue, nextGapHref, nextGapLabel, nextGapOf } from './next-gap';
 import { place } from './place';
 import { presses } from './presses';
 
@@ -68,8 +68,21 @@ function useFlow(screen: Screen): Flow {
   const utils = trpc.useUtils();
   const made = flows.get(screen);
   if (made) return made;
-  const flow = new Flow({ screen, place, presses, readQueue: () => utils.client.approvals.myQueue.query(NEXT_GAP_READ) });
+  const flow = new Flow({
+    screen,
+    place,
+    presses,
+    readQueue: () => utils.client.approvals.myQueue.query(NEXT_GAP_READ),
+    settled: () => store.getState().hidden,
+  });
   flows.set(screen, flow);
+  return flow;
+}
+
+/** The flow, and drawn anew with what it knows. */
+function useFlowNow(screen: Screen): Flow {
+  const flow = useFlow(screen);
+  useSyncExternalStore(flow.subscribe, flow.version, () => 0);
   return flow;
 }
 
@@ -89,10 +102,10 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
   const viewerRole = useViewerRole();
   const t = useT(invoices);
   const locale = useLocale();
-  const flow = useFlow(screen);
+  const flow = useFlowNow(screen);
   const d = useGapDecision({ gap, viewerRole, ...flow.callbacks });
   // A page of the invoice waits (a refusal said so): its link is then the one filled button.
-  const pageWaits = useStore((s) => s.items.some((r) => r.invoiceId === gap.invoiceId && r.pageQuestion === true));
+  const pageWaits = useStore((s) => s.items.some((r) => r.invoiceId === gap.invoiceId && r.pageQuestion === true && !s.hidden.has(r.id)));
   const inCard = slot === 'card';
   const asking = d.asking !== null;
   const typing = d.asking?.draft?.otherOpen === true;
@@ -168,6 +181,7 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
     <div {...root} ref={box} className={cn('space-y-2.5', look.CARD_TOUCH, look.CARD_LEAVES_PAIR_TO_DOCK, !pageWaits && look.CARD_FILL)}>
       {viewerRole === 'owner' ? <PassedOnNote gap={gap} /> : null}
       <GapNotes d={d} />
+      {d.state === 'open' ? <Note flow={flow} id={gap.id} /> : null}
       {asking ? (
         <GapReasons d={d} layout="card" singleKeys={false} />
       ) : (
@@ -185,6 +199,16 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
         </>
       )}
     </div>
+  );
+}
+
+/** The desk's words about a press that did not count, where nothing else on the card has them (`Flow.note`). */
+function Note({ flow, id }: { flow: Flow; id: string }) {
+  if (flow.note?.id !== id) return null;
+  return (
+    <p data-testid="gap-elsewhere" className="text-body-sm text-ink">
+      {flow.note.text}
+    </p>
   );
 }
 
@@ -214,8 +238,9 @@ function Result({ d }: { d: GapDecision }) {
 }
 
 /** The two lines under the pair (SPEC §4.5): what the claim adds to the request, and what paying as billed does. Only
- *  where the pair is these two (a copy's and a review's buttons say what they do). A claim of ₪0 adds nothing. For a row
- *  whose claim the supplier has answered already neither line is true: the claim adds nothing, and stands either way. */
+ *  where the pair is these two: a review has one button, and SPEC has no line for a held copy, whose whole sum goes into
+ *  the request as well. A claim of ₪0 adds nothing. For a row whose claim the supplier has answered already neither line
+ *  is true: the claim adds nothing, and stands either way. */
 function WhatEachDoes({ d }: { d: GapDecision }) {
   const t = useT(invoices);
   const locale = useLocale();
@@ -248,15 +273,20 @@ function Kind({ type }: { type: QueueRow['type'] }) {
   );
 }
 
-/** What whoever passed the gap on wrote to the owner, who may now decide it here: the desk's line. */
+/** What whoever passed the gap on wrote to the owner, who may now decide it here, and which role that was when the card's
+ *  own line does not say it ("כי הניהול העביר אחרי 4 ימים"): the desk's two lines. */
 function PassedOnNote({ gap }: { gap: QueueRow }) {
   const t = useT(approvals);
   const locale = useLocale();
-  if (!gap.passedOn?.byRole || !gap.message) return null;
+  const by = gap.passedOn?.byRole;
+  if (!by || !gap.message) return null;
   return (
-    <p data-testid="gap-passed-on-note" className="text-body-sm text-ink">
-      {t('desk.passedOn.note', { role: roleWord('owner', 'to', locale), note: gap.message })}
-    </p>
+    <div data-testid="gap-passed-on-note" className="space-y-0.5 text-body-sm">
+      {reasonText(gap, locale) === null ? (
+        <p className="text-muted">{t('desk.passedOn.lineNoTime', { result: t('decision.escalated'), role: roleWord(by, 'bare', locale) })}</p>
+      ) : null}
+      <p className="text-ink">{t('desk.passedOn.note', { role: roleWord('owner', 'to', locale), note: gap.message })}</p>
+    </div>
   );
 }
 
@@ -342,8 +372,7 @@ function DecidedGap({ decided, screen }: { decided: DecisionRecord; screen: Scre
   const router = useRouter();
   const from = useSearchParams().get('from');
   const { invoiceId } = useParams<{ invoiceId: string }>();
-  const flow = useFlow(screen);
-  useSyncExternalStore(flow.subscribe, flow.version, () => 0);
+  const flow = useFlowNow(screen);
   const known = useStore((s) => s);
   const mayRead = mayReadQueue(viewerRole);
 
@@ -355,7 +384,7 @@ function DecidedGap({ decided, screen }: { decided: DecisionRecord; screen: Scre
   const next =
     flow.after === decided.gapId && flow.rows
       ? nextGapOf(flow.rows, viewerRole, {
-          exclude: [...known.done.keys(), ...known.inFlight, ...known.hidden, ...known.elsewhere.keys()],
+          exclude: decidedMeanwhile(known, flow.settled),
           here: invoiceId,
         })
       : null;
@@ -363,16 +392,11 @@ function DecidedGap({ decided, screen }: { decided: DecisionRecord; screen: Scre
   useLayoutEffect(() => {
     if (nextId !== undefined) presses.drew('card', decided.gapId);
   }, [nextId, decided.gapId]);
-  const note = flow.note?.id === decided.gapId ? flow.note.text : null;
   const looking = flow.looking && flow.after === decided.gapId;
-  if (!next && !looking && note === null) return null;
+  if (!next && !looking && flow.note?.id !== decided.gapId) return null;
   return (
     <div data-testid="gap-actions" data-slot="card" data-gap={decided.gapId} className="space-y-2.5">
-      {note !== null ? (
-        <p data-testid="gap-elsewhere" className="text-body-sm text-ink">
-          {note}
-        </p>
-      ) : null}
+      <Note flow={flow} id={decided.gapId} />
       {next ? (
         <Button
           type="button"

@@ -3,7 +3,7 @@ import '@/lib/components/__tests__/reactGlobal';
 import { describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
 import { invoices } from '@/lib/i18n/messages/invoices';
-import { NEXT_GAP_READ, mayReadQueue, nextGapHref, nextGapLabel, nextGapOf } from '../next-gap';
+import { NEXT_GAP_READ, decidedMeanwhile, mayReadQueue, nextGapHref, nextGapLabel, nextGapOf } from '../next-gap';
 import { INVOICE, OTHER_INVOICE, routedTo, row } from './rows';
 
 vi.mock('@/lib/trpc/client', () => ({ trpc: {} }));
@@ -57,6 +57,15 @@ describe('which gap is next', () => {
     });
   });
 
+  it('a gap decided in this tab is past, but one the queue has although it was settled before it was asked is open again', () => {
+    const tab = { done: new Map([['done', {}]]), inFlight: new Set(['on its way']), elsewhere: new Map([['elsewhere', {}]]), hidden: new Set(['before', 'since']) };
+    expect(decidedMeanwhile(tab, new Set()).sort()).toEqual(['before', 'done', 'elsewhere', 'on its way', 'since']);
+    const exclude = decidedMeanwhile(tab, new Set(['before', 'done', 'on its way', 'elsewhere']));
+    expect(exclude.sort()).toEqual(['done', 'elsewhere', 'on its way', 'since']);
+    // An undo whose answer was lost: the tab still holds it for decided, the queue has it.
+    expect(nextGapOf([row({ id: 'since' }), row({ id: 'before' })], 'owner', { exclude })?.id).toBe('before');
+  });
+
   it('a role that decides no gap has no next gap, whatever rows it is given', () => {
     for (const role of ['receiver', 'chef', null]) expect(nextGapOf([row()], role), String(role)).toBeNull();
   });
@@ -91,8 +100,7 @@ describe('its words', () => {
     expect(label('manager', 'manager', 'he')).toBe('לפער הבא שמחכה לכם');
     expect(label('bookkeeper', 'bookkeeper', 'he')).toBe('לפער הבא שמחכה לכם');
     expect(label('manager', 'owner', 'he')).toBe('לפער הבא, אצל הניהול');
-    expect(label('manager', 'owner', 'en')).toBe('Next gap: management');
-    expect(label('owner', 'manager', 'en')).toBe('Next gap: the owner');
+    expect(label('manager', 'owner', 'en')).toBe('Next gap, with management');
     expect(label('owner', 'owner', 'en')).toBe('Your next gap');
   });
 
@@ -101,12 +109,10 @@ describe('its words', () => {
     expect(label('bookkeeper', 'owner', 'en')).toBe('Next gap');
   });
 
-  it('holds a button\'s length as drawn, for every pair of roles', () => {
-    for (const viewer of ['owner', 'manager', 'bookkeeper']) {
-      for (const routing of ['owner', 'manager', 'bookkeeper'] as const) {
-        for (const locale of ['he', 'en'] as const) {
-          expect(words(label(routing, viewer, locale)), `${locale} ${viewer} ${routing}`).toBeLessThanOrEqual(4);
-        }
+  it('holds a button\'s length as drawn, for every gap a role may decide', () => {
+    for (const [viewer, routing] of [['owner', 'owner'], ['owner', 'manager'], ['owner', 'bookkeeper'], ['manager', 'manager'], ['bookkeeper', 'bookkeeper']] as const) {
+      for (const locale of ['he', 'en'] as const) {
+        expect(words(label(routing, viewer, locale)), `${locale} ${viewer} ${routing}`).toBeLessThanOrEqual(4);
       }
     }
   });

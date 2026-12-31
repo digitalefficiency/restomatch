@@ -22,6 +22,24 @@ export const NEXT_GAP_READ = { scope: 'all', limit: 100 } as const;
 const QUEUE_ROLES: ReadonlySet<string> = new Set<GapRole>(['owner', 'manager', 'bookkeeper']);
 export const mayReadQueue = (viewerRole: string | null): viewerRole is GapRole => viewerRole !== null && QUEUE_ROLES.has(viewerRole);
 
+/** What the desk's store knows of the gaps. */
+interface Known {
+  done: ReadonlyMap<string, unknown>;
+  inFlight: ReadonlySet<string>;
+  elsewhere: ReadonlyMap<string, unknown>;
+  hidden: ReadonlySet<string>;
+}
+
+/** The gaps decided in this tab, by the one before the screen or by someone else, that the queue may still have as open.
+ *  Not those it held for `settled` before the queue was read: when the rows have one all the same, it is open again (an
+ *  undo whose answer was lost). */
+export const decidedMeanwhile = ({ done, inFlight, elsewhere, hidden }: Known, settled: ReadonlySet<string>): string[] => [
+  ...done.keys(),
+  ...inFlight,
+  ...elsewhere.keys(),
+  ...[...hidden].filter((id) => !settled.has(id)),
+];
+
 /**
  * The next gap out of `approvals.myQueue(NEXT_GAP_READ)`: the first in the desk's own order (the export's), past the
  * gaps decided here (`exclude`), those with no invoice to open, and an arrival with no order, which has nothing to

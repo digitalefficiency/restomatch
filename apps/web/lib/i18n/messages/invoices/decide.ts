@@ -38,7 +38,7 @@ export const decideHe = {
 
 export const decideEn: Shape<typeof decideHe> = {
   effect: {
-    credit: 'Requesting credit adds {amount} to the supplier credit request.',
+    credit: 'Requesting credit adds {amount} to the request to the supplier.',
     asBilled: 'Paying as billed closes the gap without a credit request.',
     billedLess: {
       vat: 'The VAT on the invoice is below the rate.',
@@ -47,7 +47,7 @@ export const decideEn: Shape<typeof decideHe> = {
   },
   actions: {
     nextMine: 'Your next gap',
-    nextAt: 'Next gap: {role}',
+    nextAt: 'Next gap, with {role}',
     nextPlain: 'Next gap',
   },
   bar: { aria: { decide: 'To decide on the gap' } },
