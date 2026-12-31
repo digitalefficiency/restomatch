@@ -119,8 +119,9 @@ test.describe('W2-12 queue (owner, he 1440)', () => {
 
   test('header ₪152.50 = Σ billed cards; math line; unpaid primary; legacy tabs; money/bidi; axe', async ({ page }) => {
     await as(page, OWNER, 'he');
-    // Exact and inside the page: the side menu's own "לטיפולי" contains this tab's word.
-    await expect(page.locator('main').getByRole('link', { name: he.tabs.queue, exact: true })).toHaveAttribute('aria-current', 'page');
+    // From the bar of tabs: the side menu's own "לטיפולי" contains the first tab's word.
+    const tabs = page.getByRole('navigation', { name: he.tabs.label });
+    await expect(tabs.getByRole('link', { name: he.tabs.queue })).toHaveAttribute('aria-current', 'page');
     const header = page.getByTestId('queue-header');
     await expect(header).toContainText('152.50');
     await expect(header).toContainText(he.queue.billed);
@@ -168,7 +169,7 @@ test.describe('W2-12 queue (owner, he 1440)', () => {
     for (const tab of ['contracts', 'alerts', 'thresholds'] as const) {
       const res = await page.goto(`/dashboard/contracts?tab=${tab}`);
       expect(res?.status()).toBe(200);
-      await expect(page.locator('main').getByRole('link', { name: he.tabs[tab], exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(tabs.getByRole('link', { name: he.tabs[tab] })).toHaveAttribute('aria-current', 'page');
     }
   });
 });
