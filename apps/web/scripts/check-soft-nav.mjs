@@ -139,7 +139,6 @@ async function crossRoute(label, home, target) {
 const LOADING_BOUNDARIES = [
   '/dashboard/approvals',
   '/dashboard/exports',
-  '/dashboard/receiving',
   '/dashboard/settings',
   '/dashboard/suppliers',
 ];
@@ -158,6 +157,8 @@ async function firstSupplierPath() {
 }
 
 const toolbarSelect = (n) => (v) => page.locator('[role=toolbar] select').nth(n).selectOption(v);
+/** Any two order ids: an unknown one still renders the page ("not found"), and the URL is what is checked. */
+const RECEIPTS = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'];
 const results = [];
 for (const lang of LANGS) {
   // ?lang= sets the locale cookie for the session; the checks then run in it.
@@ -195,6 +196,13 @@ for (const lang of LANGS) {
       (_v, i) =>
         page.evaluate((m) => window.next.router.push(`/dashboard/approvals/pay-run?m=${m}`), i % 2 === 0 ? -1 : 0),
       (_v, i) => `m=${i % 2 === 0 ? -1 : 0}`,
+    ),
+    // A closed receipt opens on the receiving page's own route (UNSLOP-08: this is what every row of "קבלות" does).
+    await check(
+      `[${lang}] a closed receipt (?receipt=)`,
+      '/dashboard/receiving',
+      (_v, i) => page.evaluate((id) => window.next.router.push(`/dashboard/receiving?receipt=${id}`), RECEIPTS[i % 2]),
+      (_v, i) => `receipt=${RECEIPTS[i % 2]}`,
     ),
   );
   const supplier = await firstSupplierPath();

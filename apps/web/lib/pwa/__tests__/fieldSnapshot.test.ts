@@ -5,6 +5,8 @@ import {
   SNAPSHOT_EVERY_MS,
   SNAPSHOT_OWNER_ATTR,
   SNAPSHOT_OWNER_PATH,
+  STATIC_CACHE,
+  buildFilesOf,
   keptDay,
   markSnapshot,
   purgeFieldSnapshot,
@@ -46,6 +48,7 @@ function installCaches() {
     },
     delete: async (n: string) => stores.delete(n),
     keys: async () => [...stores.keys()],
+    match: async (r: string, o: { cacheName: string }) => stores.get(o.cacheName)?.get(path(r))?.clone(),
   });
   return stores;
 }
@@ -297,6 +300,83 @@ describe('a refresh never runs on into a sign-out or a branch switch', () => {
     vi.stubGlobal('fetch', serverFor(as({ restaurantId: 'r2' })));
     expect(await refreshFieldSnapshot(as({ restaurantId: 'r2' }), [TODAY, RECEIPTS])).toBe(2);
     expect([...stores.get(SNAPSHOT_CACHE)!.keys()].sort()).toEqual([TODAY, RECEIPTS, SNAPSHOT_OWNER_PATH].sort());
+  });
+});
+
+/**
+ * A delivery that was never opened on this phone still opens without a connection: the page is kept only
+ * together with the files it runs on. The worker keeps those as they are asked for (receiver-sw.js).
+ */
+describe('the files a kept page runs on', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const SHARED = '/_next/static/chunks/main-app-5c1f0e2a7b9d4c31.js';
+  const LIST = '/_next/static/chunks/app/dashboard/page-0aa1bb2cc3dd4ee5.js';
+  const DELIVERY = '/_next/static/chunks/app/dashboard/receiving/%5BpoId%5D/page-1c0245b989d954d2.js';
+  const tags = (...files: string[]) => files.map((f) => `<script src="${f}" async=""></script>`).join('');
+  const filesOf = (path: string) => (path.startsWith(`${RECEIPTS}/`) ? [SHARED, DELIVERY] : [SHARED, LIST]);
+
+  /** The server and, for build files, the worker in front of it. `build` answers for a file. */
+  function phone(build: (file: string, init?: RequestInit) => Promise<Response> | Response = () => new Response('js')) {
+    const stores = installCaches();
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (!path.startsWith('/_next/')) return page(`<div ${SNAPSHOT_OWNER_ATTR}="${snapshotOwnerKey(as())}">${path}</div>${tags(...filesOf(path))}`);
+        asked.push(path);
+        const res = await build(path, init);
+        if (res.ok) await (await caches.open(STATIC_CACHE)).put(path, res.clone());
+        return res;
+      }),
+    );
+    const kept = () => [...(stores.get(SNAPSHOT_CACHE)?.keys() ?? [])].filter((p) => p !== SNAPSHOT_OWNER_PATH);
+    return { stores, asked, kept };
+  }
+
+  it('each is asked for once, and never again while the phone has it', async () => {
+    const { asked, kept } = phone();
+    expect(await refreshFieldSnapshot(as(), [TODAY, PO1, PO2])).toBe(3);
+    expect(asked).toEqual([SHARED, LIST, DELIVERY]);
+    expect(kept()).toEqual([TODAY, PO1, PO2]);
+    await refreshFieldSnapshot(as(), [TODAY, PO1, PO2]);
+    expect(asked).toHaveLength(3);
+  });
+
+  it('the connection goes before a delivery’s files are here: that delivery is not kept, the list before it is', async () => {
+    const { kept } = phone((file) => (file === DELIVERY ? Promise.reject(new TypeError('Failed to fetch')) : new Response('js')));
+    expect(await refreshFieldSnapshot(as(), [TODAY, PO1, PO2])).toBe(1);
+    expect(kept()).toEqual([TODAY]);
+  });
+
+  it('a file the server does not have never costs a page its copy', async () => {
+    const { kept } = phone((file) => (file === DELIVERY ? new Response('', { status: 404 }) : new Response('js')));
+    expect(await refreshFieldSnapshot(as(), [TODAY, PO1, PO2])).toBe(3);
+    expect(kept()).toEqual([TODAY, PO1, PO2]);
+  });
+
+  it('a sign-out while they are on their way: the page is not kept', async () => {
+    const { stores, asked } = phone(
+      (_file, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError')))),
+    );
+    const refresh = refreshFieldSnapshot(as(), [TODAY]);
+    await vi.waitFor(() => expect(asked).toEqual([SHARED, LIST]));
+    await purgeFieldSnapshot();
+    expect(await refresh).toBe(0);
+    expect(stores.has(SNAPSHOT_CACHE)).toBe(false);
+  });
+
+  it('only Next’s build files, spelled as the page itself asks for them; no other address a page may contain', () => {
+    const font = '/_next/static/media/4473ecc91f70f139-s.p.woff2';
+    const html = [
+      tags(SHARED, DELIVERY, SHARED, '/_next/static/chunks/polyfills-42372ed130431b0a.js', `${LIST}?dpl=dpl_1`),
+      `<link rel="preload" href="${font}" as="font"/><script>self.__next_f.push([1,":HL[\\"/_next/static/css/ab12.css\\",\\"style\\"]"])</script>`,
+      // Next splits this data anywhere, also inside a name: the first half names no file.
+      '<script>self.__next_f.push([1,"b:[\\"/_next/static/css/ab12.c"])</script><script>self.__next_f.push([1,"ss\\"]"])</script>',
+      '<p>/_next/static/../../dashboard/x.js /_next/static/%2e%2e/%2e%2e/api/x.js /_next/static/chunks /_next/image?url=a.js /dashboard/approvals</p>',
+    ].join('');
+    expect(buildFilesOf(html)).toEqual([SHARED, DELIVERY, `${LIST}?dpl=dpl_1`, font, '/_next/static/css/ab12.css']);
+    expect(buildFilesOf('<main>₪</main>')).toEqual([]);
   });
 });
 

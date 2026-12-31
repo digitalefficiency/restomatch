@@ -28,6 +28,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  *
  * That is the owner's and the manager's page. For a receiver it is the second tab,
  * "קבלות" (UNSLOP-08): only what was already received. Their deliveries wait on "היום".
+ *
+ * No loading.tsx beside this page: a receipt opens on this same route, and a route-level
+ * skeleton leaves such a tap hanging in a production build (scripts/check-soft-nav.mjs).
  */
 export default async function ReceivingPage({
   searchParams,

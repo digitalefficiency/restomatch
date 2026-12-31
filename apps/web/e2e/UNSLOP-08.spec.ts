@@ -158,6 +158,8 @@ async function toBranch(page: Page, name: string) {
   await expect(chip).toContainText(name, { timeout: 60_000 });
 }
 
+/** Inside the page itself: while a production page streams in, React holds the same element a second time, hidden, at the end of the body. */
+const inMain = (page: Page, id: string) => page.locator('#main-content').getByTestId(id);
 const card = (page: Page, id: string) => page.locator(`[data-po="${id}"]`).first();
 const barDot = (page: Page, href: string) => page.getByTestId('bottom-bar').locator(`a[href="${href}"] [data-badge-dot]`);
 
@@ -187,11 +189,11 @@ test.describe('the receiver’s two tabs (item 20)', () => {
     await expect(page.locator('main h1')).toHaveText(ovHe.homeTitle.receiver);
     for (const id of [po.late, po.today, po.undated]) await expect(card(page, id)).toBeVisible();
     await expect(page.locator(`[data-po="${po.received}"]`)).toHaveCount(0);
-    await expect(page.getByTestId('board-group-received')).toHaveCount(0);
+    await expect(inMain(page, 'board-group-received')).toHaveCount(0);
 
     // The approved order: the summary, the next truck, late, now, later, without a date, an invoice without an order.
     const order = ['board-summary', 'board-next', 'board-group-late', 'board-group-now', 'board-group-later', 'board-group-undated', 'board-no-po'];
-    const shown = await page.getByTestId('receiving-board').locator('[data-testid^="board-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!));
+    const shown = await inMain(page, 'receiving-board').locator('[data-testid^="board-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!));
     const parts = shown.filter((id) => order.includes(id));
     expect(parts).toEqual(order.filter((id) => parts.includes(id)));
     expect(parts[0]).toBe('board-summary');
@@ -218,7 +220,7 @@ test.describe('the receiver’s two tabs (item 20)', () => {
     expect(await h1.evaluate((el) => getComputedStyle(el).fontSize)).toBe('24px');
     await expect(card(page, po.received)).toHaveAttribute('data-state', 'received');
     for (const id of [po.late, po.today, po.undated]) await expect(page.locator(`[data-po="${id}"]`)).toHaveCount(0);
-    for (const state of await page.getByTestId('receiving-po-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')))) {
+    for (const state of await inMain(page, 'receiving-po-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')))) {
       expect(['received', 'receivedPartial']).toContain(state);
     }
     await expect(page.locator('main')).not.toContainText('₪');
@@ -226,7 +228,7 @@ test.describe('the receiver’s two tabs (item 20)', () => {
 
     await card(page, po.received).tap();
     await page.waitForURL(new RegExp(`receipt=${po.received}`));
-    await expect(page.getByTestId('receipt-view')).toContainText(ovHe.board.receipt.readOnly);
+    await expect(inMain(page, 'receipt-view')).toContainText(ovHe.board.receipt.readOnly);
     await page.getByRole('link', { name: ovHe.board.receipts.back }).tap();
     await page.waitForURL(/\/dashboard\/receiving$/);
     await expect(h1).toHaveText(navHe.bar.receipts);
@@ -236,12 +238,12 @@ test.describe('the receiver’s two tabs (item 20)', () => {
   test('a branch with nothing today: both tabs say so, and "קבלות" leads to today’s deliveries', async ({ browser, baseURL }) => {
     test.setTimeout(150_000);
     const { context, page } = await receiverPhone(browser, baseURL!, SECOND_BRANCH);
-    await expect(page.getByTestId('board-empty')).toBeVisible();
-    await expect(page.getByTestId('board-no-po')).toBeVisible();
+    await expect(inMain(page, 'board-empty')).toBeVisible();
+    await expect(inMain(page, 'board-no-po')).toBeVisible();
     await expect(barDot(page, '/dashboard')).toHaveCount(0);
     expect(await axeSerious(page)).toEqual([]);
     await page.goto('/dashboard/receiving');
-    await expect(page.getByTestId('receipts-empty')).toContainText(ovHe.board.receipts.empty);
+    await expect(inMain(page, 'receipts-empty')).toContainText(ovHe.board.receipts.empty);
     expect(await axeSerious(page)).toEqual([]);
     await page.getByRole('link', { name: ovHe.board.receipts.toDeliveries }).tap();
     await page.waitForURL(/\/dashboard$/);
@@ -294,8 +296,8 @@ test.describe('the receiver’s two tabs (item 20)', () => {
       await page.goto('/dashboard/receiving');
       await expect(page.locator('main h1')).toHaveText('קבלת סחורה');
       for (const id of Object.values(po)) await expect(card(page, id)).toBeVisible();
-      await expect(page.getByTestId('board-group-received').locator(`[data-po="${po.received}"]`)).toHaveCount(1);
-      await expect(page.getByTestId('receipts-list')).toHaveCount(0);
+      await expect(inMain(page, 'board-group-received').locator(`[data-po="${po.received}"]`)).toHaveCount(1);
+      await expect(inMain(page, 'receipts-list')).toHaveCount(0);
       await context.close();
     }
   });
@@ -323,6 +325,10 @@ test.describe('"היום" without a connection (item 20)', () => {
     await page.locator(`main a[href="${keptDelivery()}"]`).first().tap();
     await page.waitForURL(new RegExp(`${keptDelivery()}$`));
     await expect(page.getByRole('heading', OFFLINE_PAGE)).toHaveCount(0);
+    // Never opened on this phone before. A finished build runs its scripts from the phone too (the "no connection"
+    // line is drawn by them), and the page stays; a dev server's scripts are never kept, so there it only shows.
+    const scriptsKept = await page.evaluate(async () => (await (await caches.open('rm-receiver-static-v1')).keys()).length > 0);
+    if (scriptsKept) await expect(page.getByTestId('pwa-offline-banner')).toBeVisible();
     await expect(page.locator('main h1')).toBeVisible();
     await page.goto('/dashboard/receiving');
     await expect(page.locator('main h1')).toHaveText(navHe.bar.receipts);
@@ -374,7 +380,7 @@ test.describe('"היום" without a connection (item 20)', () => {
     expect((await kept(page)).stamp).toBe(`${userId}:${mainId}:receiver`);
 
     await toBranch(page, SECOND_BRANCH);
-    await expect(page.getByTestId('board-empty')).toBeVisible();
+    await expect(inMain(page, 'board-empty')).toBeVisible();
     await expect.poll(async () => (await kept(page)).stamp, { timeout: 40_000 }).toBe(`${userId}:${secondId}:receiver`);
     await expect.poll(() => keptPaths(page), { timeout: 40_000 }).toEqual(expect.arrayContaining(['/dashboard', '/dashboard/receiving']));
     for (const [path, html] of Object.entries((await kept(page)).pages)) {
@@ -383,7 +389,7 @@ test.describe('"היום" without a connection (item 20)', () => {
 
     await context.setOffline(true);
     await page.goto('/dashboard');
-    await expect(page.getByTestId('board-empty')).toBeVisible();
+    await expect(inMain(page, 'board-empty')).toBeVisible();
     // A delivery of the first branch, kept a moment ago, is not there any more.
     await page.goto(keptDelivery());
     await expect(page.getByRole('heading', OFFLINE_PAGE)).toBeVisible();
