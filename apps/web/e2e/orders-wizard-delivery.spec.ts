@@ -31,8 +31,10 @@ test.beforeAll(async () => {
       select s.id from suppliers s join restaurants r on r.id = s.restaurant_id
       where r.name = ${DEMO_RESTAURANT_NAME} and s.order_schedule is null
         and exists (select 1 from supplier_catalog_items c where c.supplier_id = s.id and c.active)
+        -- The wizard opens a supplier's own open draft (dock-slip.spec leaves one): this order starts empty.
+        and not exists (select 1 from purchase_orders p where p.supplier_id = s.id and p.status = 'draft')
       order by s.name limit 1`;
-    if (!row) throw new Error('seed needs a supplier without a schedule that has catalog items');
+    if (!row) throw new Error('seed needs a supplier without a schedule or an open draft that has catalog items');
     supplierId = row.id;
   } finally {
     await sql.end();

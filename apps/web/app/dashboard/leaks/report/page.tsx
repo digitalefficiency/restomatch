@@ -476,7 +476,11 @@ export default async function LeakReportPage({
         </section>
 
         <footer className="space-y-1 border-t border-line pt-3 text-xs leading-snug text-subtle">
-          {report.capAdjustmentIls > 0 ? <p>{t('report.capNote', { amount: ils(report.capAdjustmentIls) })}</p> : null}
+          {report.capAdjustmentIls > 0 ? (
+            <p data-testid="report-cap-note" data-amount={report.capAdjustmentIls}>
+              {t('report.capNote', { amount: ils(report.capAdjustmentIls) })}
+            </p>
+          ) : null}
           <p>{t('report.method')}</p>
         </footer>
       </article>

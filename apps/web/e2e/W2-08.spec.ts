@@ -113,19 +113,17 @@ test.describe('owner: one figure on the home row, the badge and the bell', () =>
     await expect(page.getByTestId('needs-decide-sub')).toContainText(interpolate(ovHe.needs.blocking, { count: summary.blockers }, 'he-IL'));
 
     const link = page.locator('aside a[href="/dashboard/approvals"], nav a[href="/dashboard/approvals"]').first();
-    // The badge words are the link's description (aria-describedby → a hidden span), not its name.
+    // The badge words are part of the link's own name: a span for screen readers after its label.
     // Same count as the home row (the lab seed alone: 4; another spec's parity rows add info rows, never ₪).
     // DS3-03: one gap reads "פער אחד" (needs.decideGaps, an ICU plural), more read "N פערים".
     const gaps = /(?:(\d[\d,]*)\s*פערים|פער אחד)/.exec(((await page.getByTestId('needs-decide-sub').innerText()) ?? '').replace(BIDI, ''));
     const rowCount = gaps ? (gaps[1] ? Number(gaps[1].replace(/,/g, '')) : 1) : Number.NaN;
     expect(rowCount).toBe(summary.count);
     await expect(link.locator('[data-nav-badge]')).toBeVisible({ timeout: 20_000 });
-    const descId = (await link.getAttribute('aria-describedby')) ?? 'none';
-    const desc = (await page.locator(`[id="${descId}"]`).first().textContent()) ?? '';
-    expect(`${descId} | ${desc}`).toContain(`${rowCount} פריטים`);
-    const aria = ((await page.locator(`[id="${await link.getAttribute('aria-describedby')}"]`).first().textContent()) ?? '').replace(BIDI, '');
-    expect(aria.replace(/[^\d]/g, '')).toContain(amount.replace('.', ''));
-    expect(aria).toContain('חוסם תשלום');
+    const words = (await link.locator('.sr-only').allTextContents()).join(' ').replace(BIDI, '');
+    expect(words).toContain(`${rowCount} פריטים`);
+    expect(words.replace(/[^\d]/g, '')).toContain(amount.replace('.', ''));
+    expect(words).toContain('חוסם תשלום');
     await expect(link.locator('[data-nav-badge="block"]')).toBeVisible();
     // Badges are not tab stops: nothing inside the link is focusable on its own.
     expect(await link.locator('[tabindex], button, a').count()).toBe(0);

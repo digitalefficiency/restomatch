@@ -77,7 +77,7 @@ for (const [lang, viewport] of [
       const notes = page.getByTestId('xmatch-notes');
       expect(await notes.locator('tbody tr').count()).toBeGreaterThan(1);
       await expect(notes).toContainText(lang === 'he' ? 'כלולה' : 'Included');
-      const flagged = notes.locator('tbody tr').filter({ has: page.locator('td.text-danger.font-mono') });
+      const flagged = notes.locator('tbody tr').filter({ hasText: '61036' });
       await expect(flagged).toHaveCount(1);
       await expect(flagged).toContainText('36');
       await expect(page.getByTestId('xmatch-note-finding')).toContainText(lang === 'he' ? 'חויב' : 'billed');

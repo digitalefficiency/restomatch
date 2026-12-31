@@ -558,7 +558,7 @@ test('8 · manager approves one finding, rejects one with a note, undoes within 
   const reasons = page.getByTestId('waive-reasons');
   await reasons.getByRole('button', { name: 'אחר' }).click();
   await reasons.locator('textarea').fill('בדיקת פיילוט — הספק אישר בטלפון');
-  await reasons.getByRole('button', { name: 'שלם כפי שחויב' }).click();
+  await reasons.getByRole('button', { name: 'שלמו כפי שחויב' }).click();
   await expect(page.getByTestId('approvals-undo')).toBeVisible();
   await expect(cards).toHaveCount(before - 1);
   await page.getByTestId('approvals-undo-button').click();

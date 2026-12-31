@@ -57,8 +57,9 @@ test.describe('AU-03 · digest links land on the right desk row', () => {
         values (${restaurantId}, ${SUPPLIER}, '052-123-4567', 'office@au03.test') returning id`;
       supplierId = s!.id;
       const [base] = await sql<{ id: string }[]>`
-        insert into invoices (restaurant_id, supplier_id, invoice_number, invoice_date, total_excl_vat, vat_amount, status, source)
-        values (${restaurantId}, ${supplierId}, ${BASE_INVOICE}, ${daysAgo(15)}, '500.00', '90.00', 'matched', 'photo') returning id`;
+        insert into invoices (restaurant_id, supplier_id, invoice_number, invoice_date, total_excl_vat, vat_amount, total_incl_vat, status, source)
+        -- With its total: an invoice's claims never pass it, so without one they are all worth ₪0.
+        values (${restaurantId}, ${supplierId}, ${BASE_INVOICE}, ${daysAgo(15)}, '500.00', '90.00', '590.00', 'matched', 'photo') returning id`;
       invoiceIds.push(base!.id);
       const [run] = await sql<{ id: string }[]>`
         insert into match_runs (restaurant_id, invoice_id, overall_status, total_discrepancy_amount)

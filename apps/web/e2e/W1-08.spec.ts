@@ -283,9 +283,13 @@ test('report: like-for-like compare, the money partition adds up', async ({ page
   const parts = await amounts(page, 'report-part');
   const found = Number(await page.getByTestId('report-found').getAttribute('data-amount'));
   expect(sumAgora(parts)).toBe(agora(found));
-  // "Found" is built from its parts, so check it against an independent sum: the by-type table.
+  // "Found" is built from its parts, so check it against an independent sum: the by-type table. Its rows
+  // are the gaps before the per-invoice cap (a gap never passes its invoice's total), and the note under
+  // the page names exactly what the cap took off.
   const byType = Number(await page.getByTestId('report-type-total').getAttribute('data-amount'));
-  expect(agora(found), 'found = Σ the discrepancy lines by type').toBe(agora(byType));
+  const note = page.getByTestId('report-cap-note');
+  const capped = (await note.count()) > 0 ? Number(await note.getAttribute('data-amount')) : 0;
+  expect(agora(found), 'found = Σ the discrepancy lines by type, less the cap').toBe(agora(byType) - agora(capped));
   await expect(page.locator('main')).not.toContainText('יעד: 1.5%');
   // Owner decision: numbers in tables are physically right-aligned (Hebrew too).
   const align = await page.getByTestId('report-supplier-total').evaluate((el) => getComputedStyle(el).textAlign);
