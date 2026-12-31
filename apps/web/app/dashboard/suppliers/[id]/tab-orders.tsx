@@ -7,7 +7,8 @@ import { OrdersTable } from '../../orders/orders-table';
 
 /**
  * Orders tab — this supplier's purchase orders (orders.list filtered by
- * supplierId): date + status + estimated total. Empty → first-order CTA.
+ * supplierId): date + status + estimated total. Empty → first-order CTA. Both
+ * buttons are outlined: the page's one filled button is in the header.
  */
 export async function SupplierOrdersTab({ supplierId }: { supplierId: string }) {
   const caller = await createServerCaller();
@@ -21,7 +22,7 @@ export async function SupplierOrdersTab({ supplierId }: { supplierId: string }) 
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <LinkButton href={newOrderHref} size="sm">
+        <LinkButton href={newOrderHref} variant="secondary" size="sm">
           <Plus className="h-4 w-4" aria-hidden="true" /> {t('ordersTab.newOrder')}
         </LinkButton>
       </div>
@@ -33,7 +34,7 @@ export async function SupplierOrdersTab({ supplierId }: { supplierId: string }) 
             title={t('ordersTab.emptyTitle')}
             description={t('ordersTab.emptyBody')}
             action={
-              <LinkButton href={newOrderHref} size="sm">
+              <LinkButton href={newOrderHref} variant="secondary" size="sm">
                 {t('ordersTab.firstOrder')}
               </LinkButton>
             }

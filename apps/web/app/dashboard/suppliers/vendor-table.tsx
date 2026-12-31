@@ -8,7 +8,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { formatIls } from '@/lib/money';
 import { termsValueOf } from './terms';
-import { deliveryDayLabel } from './delivery-label';
+import { deliveryLabel } from './delivery-label';
 
 export interface VendorRow {
   supplierId: string;
@@ -34,6 +34,7 @@ export interface VendorTotals {
  * default) · פתוח לדרישה · משלוח הבא · תנאי תשלום. One server query
  * (`suppliers.table`); the totals row is the server Σ of the leak column, and
  * the summary line names all three totals. Over-contract ₪ joins with W2-12.
+ * On a phone every value stands beside its name (UNSLOP-06, item 14).
  */
 export function VendorTable({ rows, totals }: { rows: VendorRow[]; totals: VendorTotals }) {
   const t = useT(suppliersNs);
@@ -61,9 +62,9 @@ export function VendorTable({ rows, totals }: { rows: VendorRow[]; totals: Vendo
         </span>
       ),
     },
-    { id: 'monthSpend', header: t('table.monthSpend'), kind: 'money', decimals: 0, sortable: true, value: (r) => r.monthSpendAgorot },
-    { id: 'leak', header: t('table.leak'), kind: 'money', decimals: 0, sortable: true, value: (r) => r.leakAgorot, mobile: 'primary' },
-    { id: 'open', header: t('table.open'), kind: 'money', decimals: 0, sortable: true, value: (r) => r.openAgorot },
+    { id: 'monthSpend', header: t('table.monthSpend'), kind: 'money', decimals: 0, sortable: true, value: (r) => r.monthSpendAgorot, mobileLabel: t('table.phoneMonthSpend') },
+    { id: 'leak', header: t('table.leak'), kind: 'money', decimals: 0, sortable: true, value: (r) => r.leakAgorot, mobileLabel: t('table.phoneLeak') },
+    { id: 'open', header: t('table.open'), kind: 'money', decimals: 0, sortable: true, value: (r) => r.openAgorot, mobileLabel: t('table.phoneOpen') },
     {
       id: 'nextDelivery',
       header: t('table.nextDelivery'),
@@ -72,7 +73,7 @@ export function VendorTable({ rows, totals }: { rows: VendorRow[]; totals: Vendo
       value: (r) => (r.nextDeliveryAt ? new Date(r.nextDeliveryAt).getTime() : null),
       cell: (r) =>
         r.nextDeliveryAt
-          ? `${deliveryDayLabel(r.nextDeliveryAt, locale)}${r.nextDeliveryTime ? ` ${r.nextDeliveryTime}` : ''}`
+          ? deliveryLabel({ at: r.nextDeliveryAt, time: r.nextDeliveryTime ?? null }, locale)
           : t('table.none'),
       exportValue: (r) => r.nextDeliveryAt?.slice(0, 10) ?? '',
     },

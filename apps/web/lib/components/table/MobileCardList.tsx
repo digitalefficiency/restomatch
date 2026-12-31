@@ -16,6 +16,8 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
  * line 1 is the identity and the first ₪ column (₪ at the line end, full
  * `formatIls` with the glyph since there is no header to carry it), line 2 the
  * remaining visible columns, then one action. No horizontal scroll at 390.
+ * A table whose columns carry a `mobileLabel` gets the named form instead: the
+ * identity, the ₪ columns side by side under their names, then "name: value".
  */
 export function MobileCardList<Row>({
   rows,
@@ -47,6 +49,7 @@ export function MobileCardList<Row>({
   const identity = columns.find((c) => c.identity) ?? columns[0];
   const money = columns.find((c) => c.kind === 'money' && c.mobile !== 'hidden');
   const rest = columns.filter((c) => c !== identity && c !== money && c.mobile !== 'hidden');
+  const named = columns.some((c) => c.mobileLabel != null);
 
   if (status === 'loading')
     return (
@@ -98,6 +101,25 @@ export function MobileCardList<Row>({
     return String(v);
   };
 
+  const facts = columns.filter((c) => c !== identity && c.mobile !== 'hidden');
+  const namedFacts = (row: Row) => (
+    <dl className="mt-2 grid grid-cols-3 items-end gap-x-2 gap-y-1.5 tabular-nums">
+      {facts.map((c) =>
+        c.kind === 'money' ? (
+          <div key={c.id} className="min-w-0 pb-1">
+            <dt className="text-xs text-muted">{c.mobileLabel ?? c.header}</dt>
+            <dd className="mt-0.5 text-base font-semibold text-ink">{text(c, row)}</dd>
+          </div>
+        ) : (
+          <div key={c.id} className="col-span-3 flex flex-wrap gap-x-1 text-sm">
+            <dt className="text-muted">{c.mobileLabel ?? c.header}:</dt>
+            <dd className="text-ink">{text(c, row)}</dd>
+          </div>
+        ),
+      )}
+    </dl>
+  );
+
   return (
     <ul aria-label={caption} className="space-y-2" data-mobile-cards="">
       {rows.map((row) => {
@@ -112,9 +134,11 @@ export function MobileCardList<Row>({
               >
                 <span className="line-clamp-2 break-words">{identity ? text(identity, row) : rowKey(row)}</span>
               </button>
-              {money ? <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{text(money, row)}</span> : null}
+              {money && !named ? <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{text(money, row)}</span> : null}
             </div>
-            {rest.length > 0 ? (
+            {named ? (
+              namedFacts(row)
+            ) : rest.length > 0 ? (
               <p className="mt-1 flex flex-wrap gap-x-2 text-sm tabular-nums text-muted">
                 {rest.map((c, i) => (
                   <span key={c.id}>

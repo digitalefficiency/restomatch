@@ -9,10 +9,9 @@ import { waLink } from '@/lib/messageTemplates';
 import { components } from '@/lib/i18n/messages/components';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { formatIls } from '@/lib/money';
 import { formatPercent } from '@/lib/i18n/format';
 import { SupplierTabBar } from './tab-bar';
-import { loadSupplierOverview } from './overview-data';
+import { loadSupplierOverview, loadSupplierQueue } from './overview-data';
 import { ServerMoney } from './server-money';
 import { telHref } from '../terms';
 
@@ -21,9 +20,13 @@ export const dynamic = 'force-dynamic';
 /**
  * Supplier-as-hub shell. Loads the supplier (404 via notFound() when missing —
  * ownership is enforced server-side in suppliers.get), renders the breadcrumb +
- * header (name, active badge, the 90-day leak ₪, [וואטסאפ] [חיוג] and the
- * primary [הזמנה חדשה]) and the URL-driven tab bar (W2-11). The tab panels
+ * header (name, the 90-day leak ₪ with "איך הגענו לסכום?" under it, [וואטסאפ]
+ * [חיוג] [הזמנה חדשה]) and the URL-driven tab bar (W2-11). The tab panels
  * render as `children` per ?tab=.
+ *
+ * One filled button per page (UNSLOP-06, item 14): while something waits for a
+ * decision it is the overview's [להחלטה] and [הזמנה חדשה] is outlined; with
+ * nothing to decide [הזמנה חדשה] is the filled one.
  */
 export default async function SupplierDetailLayout({
   params,
@@ -49,7 +52,8 @@ export default async function SupplierDetailLayout({
   // W2-11 · ONE 90-day leak ₪ — suppliers.overview, the same figure as the
   // leak card and owner.leakGrouped for this supplier (finance roles; null =
   // unavailable, never ₪0). The overview tab reuses this cached load.
-  const overview = await loadSupplierOverview(id);
+  const [overview, queue] = await Promise.all([loadSupplierOverview(id), loadSupplierQueue(id)]);
+  const somethingToDecide = (queue?.toDecide.count ?? 0) > 0;
   const role = ((await auth())?.user as { role?: string } | undefined)?.role;
   const canOrder = role === 'owner' || role === 'manager' || role === 'chef';
 
@@ -64,14 +68,10 @@ export default async function SupplierDetailLayout({
       />
 
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 title={name.primary} className="truncate text-[28px] font-semibold tracking-tight text-ink sm:text-4xl">
-              {name.primary}
-            </h1>
-            <Badge tone={supplier.active ? 'accent' : 'neutral'}>
-              {supplier.active ? t('detail.active') : t('detail.inactive')}
-            </Badge>
+        <div className="min-w-0 flex-1 basis-72">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 className="min-w-0 break-words text-2xl font-semibold text-ink">{name.primary}</h1>
+            {supplier.active ? null : <Badge tone="neutral">{t('detail.inactive')}</Badge>}
             {supplier.sourcePlatform && <Badge tone="info">{supplier.sourcePlatform}</Badge>}
             <Badge tone="neutral">
               <span className="tabular-nums" data-testid="supplier-vat">
@@ -88,18 +88,22 @@ export default async function SupplierDetailLayout({
           ) : null}
         </div>
         <div className="flex shrink-0 flex-col items-stretch gap-3 sm:items-end">
-          <div className="text-end" data-testid="supplier-leak-header" data-agorot={overview?.leakAgorot}>
+          <div className="sm:text-end" data-testid="supplier-leak-header" data-agorot={overview?.leakAgorot}>
             <p className="text-xs text-subtle">{t('overview.leakLabel')}</p>
             {overview ? (
               <>
-                <ServerMoney agorot={overview.leakAgorot} decimals={2} locale={locale} unavailableText={t('overview.unavailable')} className="text-metric-hero text-[28px] font-semibold" hero />
+                <p>
+                  <ServerMoney agorot={overview.leakAgorot} decimals={2} locale={locale} unavailableText={t('overview.unavailable')} className="text-metric-hero text-[28px] font-semibold" hero />
+                </p>
                 {overview.leakAgorot > 0 && supplier.leakCardEnabled ? (
-                  <Link
-                    href={`/dashboard/suppliers/${id}?tab=overview#leak-card`}
-                    className="inline-flex min-h-11 items-center text-xs font-semibold text-primary underline-offset-2 hover:underline [@media(pointer:fine)]:min-h-6"
-                  >
-                    {t('overview.leakHow', { amount: formatIls(overview.leakAgorot / 100, { locale, maximumFractionDigits: 2 }) })}
-                  </Link>
+                  <p>
+                    <Link
+                      href={`/dashboard/suppliers/${id}?tab=overview#leak-card`}
+                      className="inline-flex min-h-11 items-center text-sm font-semibold text-primary underline-offset-2 hover:underline [@media(pointer:fine)]:min-h-6"
+                    >
+                      {t('overview.leakHow')}
+                    </Link>
+                  </p>
                 ) : null}
               </>
             ) : (
@@ -118,7 +122,7 @@ export default async function SupplierDetailLayout({
               </>
             ) : null}
             {canOrder ? (
-              <LinkButton href={`/dashboard/orders/new?supplierId=${id}`} variant="primary" size="md">
+              <LinkButton href={`/dashboard/orders/new?supplierId=${id}`} variant={somethingToDecide ? 'secondary' : 'primary'} size="md">
                 {t('overview.newOrder')}
               </LinkButton>
             ) : null}

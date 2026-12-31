@@ -47,7 +47,9 @@ const STATUS_TONE: Record<ReturnType<typeof contractStatus>, BadgeTone> = {
  * owners/managers. W2-12: grouped by supplier with expiry chips (≤30 days), a
  * right-aligned table on desktop and cards on phone (no sideways scroll),
  * inline edit with a ₪ text field, ConfirmDialog for delete. Read-only
- * (bookkeeper) when `canManage` is false.
+ * (bookkeeper) when `canManage` is false. On a supplier's page
+ * (`lockedSupplierId`) the add button is outlined: that page's one filled
+ * button is in its header.
  */
 export function ContractsPanel({
   suppliers,
@@ -87,6 +89,7 @@ export function ContractsPanel({
   const remove = trpc.contracts.delete.useMutation();
 
   const day = (d: string) => formatDate(d, locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const addVariant = lockedSupplierId ? 'secondary' : 'primary';
   const importHref = `/dashboard/contracts/import${filter ? `?supplierId=${encodeURIComponent(filter)}` : ''}`;
 
   function refreshAll() {
@@ -279,7 +282,7 @@ export function ContractsPanel({
               {t('list.import')}
             </LinkButton>
             {!adding ? (
-              <Button variant="primary" onClick={() => setAdding(true)}>
+              <Button variant={addVariant} onClick={() => setAdding(true)}>
                 <Plus className="h-4 w-4" aria-hidden="true" /> {t('list.add')}
               </Button>
             ) : null}
@@ -325,7 +328,7 @@ export function ContractsPanel({
             description={t('list.emptyBody')}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Button variant="primary" onClick={() => setAdding(true)}>
+                <Button variant={addVariant} onClick={() => setAdding(true)}>
                   {t('queue.addContract')}
                 </Button>
                 <LinkButton href={importHref} variant="secondary">

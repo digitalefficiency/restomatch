@@ -1,4 +1,5 @@
 /** W2-11 · the order-rhythm sentence parts, on the restaurant clock, 24 h. Pure; unit-tested. */
+import { deliveryLabel } from '../delivery-label';
 
 const HE_DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 
@@ -35,20 +36,13 @@ export interface RhythmLike {
   tz: string;
 }
 
-/** {cutoff: "ב׳ 12:00", left: "2:10", delivery: "ג׳ 09:30"}. */
+/** {cutoff: "ב׳ 12:00", left: "2:10", delivery: "ג׳ 27.10.2026 · 09:30"}. */
 export function rhythmParts(r: RhythmLike, locale: string): { cutoff: string; left: string; delivery: string } {
   const c = parts(r.cutoffAt, r.tz);
-  // deliveryAt is the START of the local delivery day; its weekday is the delivery day.
-  const d = parts(r.deliveryAt, r.tz);
   return {
     cutoff: `${dayName(c.weekday, locale)} ${c.hhmm}`,
     left: formatLeft(r.minutesLeft, locale),
-    delivery: r.deliveryTime ? `${dayName(d.weekday, locale)} ${r.deliveryTime}` : dayName(d.weekday, locale),
+    // deliveryAt is the START of the local delivery day, so its date is the delivery date.
+    delivery: deliveryLabel({ at: r.deliveryAt, time: r.deliveryTime }, locale, r.tz),
   };
-}
-
-/** "ג׳ 09:30" / "Tue 09:30" for a next delivery (start of the local delivery day + its saved time). */
-export function deliveryText(d: { at: string; time: string | null }, locale: string, tz = 'Asia/Jerusalem'): string {
-  const day = parts(d.at, tz);
-  return d.time ? `${dayName(day.weekday, locale)} ${d.time}` : dayName(day.weekday, locale);
 }

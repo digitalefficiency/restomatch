@@ -35,6 +35,11 @@ export interface ColumnDef<Row> {
   exportValue?: (row: Row) => string | number | null | undefined;
   /** Hide in MobileCardList (line 1 shows identity + the first money column). */
   mobile?: 'primary' | 'secondary' | 'hidden';
+  /**
+   * The column's name on a phone card, where there is no header row to carry it. Once one column of
+   * a table has it, the card writes every value with its name (a column without one uses `header`).
+   */
+  mobileLabel?: string;
 }
 
 export interface SortSpec {
