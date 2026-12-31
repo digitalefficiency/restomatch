@@ -155,7 +155,8 @@ describe('decision verbs name what happens to the money (approvals-01, functiona
 
   it('UNORDERED_ARRIVAL only links; PRICE_LOWER and MISSING only mark as checked', () => {
     expect(decisionActions('UNORDERED_ARRIVAL')).toEqual([{ kind: 'link', label: 'decision.link' }]);
-    expect(he('decision.link')).toBe('שייך להזמנה');
+    // INV-04 slice 9: a button speaks to the person in the plural (README); the key stays.
+    expect(he('decision.link')).toBe('שייכו להזמנה');
     for (const type of ['PRICE_LOWER', 'MISSING_ON_INVOICE']) {
       const acts = decisionActions(type);
       expect(acts).toHaveLength(1);
@@ -305,7 +306,8 @@ describe('pre-merge review findings (#141), web', () => {
   it('F6: the ₪ label states a true fact for every type', () => {
     expect(he(amountLabelKey('MISSING_ON_INVOICE'))).toBe('שווי השורה שלא חויבה');
     expect(he(amountLabelKey('UNORDERED_ITEM'))).toBe('חויב על פריט שלא הוזמן');
-    expect(he(amountLabelKey('VAT_MISMATCH'))).toBe('הפרש במע״מ');
+    // INV-04 slice 9: the retired word "הפרש" becomes "פער" (WORKPLAN INV-04 slice 9); the key stays.
+    expect(he(amountLabelKey('VAT_MISMATCH'))).toBe('פער במע״מ');
     for (const type of ['MISSING_ON_INVOICE', 'UNORDERED_ITEM', 'VAT_MISMATCH']) {
       expect(he(amountLabelKey(type)), type).not.toBe('חויב על חוסר');
       expect(HEBREW.test(en(amountLabelKey(type))), type).toBe(false);

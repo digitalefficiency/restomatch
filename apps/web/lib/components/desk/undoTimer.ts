@@ -25,6 +25,34 @@ export function startUndoClock(now: number, capAt: number, visibleMs: number): U
   return { endsAt, capAt, paused: false, remaining: Math.max(0, endsAt - now), visibleMs };
 }
 
+/** A clock whose visible window began at `startedAt` (a toast mounted again for the same undo continues it):
+ *  endsAt = min(startedAt + visibleMs, capAt), running. `startUndoClock(now, …)` is `startUndoClockFrom(now, now, …)`. */
+export function startUndoClockFrom(startedAt: number, now: number, capAt: number, visibleMs: number): UndoClock {
+  const endsAt = Math.min(Math.min(startedAt, now) + visibleMs, capAt);
+  return { endsAt, capAt, paused: false, remaining: Math.max(0, endsAt - now), visibleMs };
+}
+
+/**
+ * INV-04 · the clock of a toast mounted again for the same undo (the invoice screen's whole-screen dialog opened or
+ * closed, and another view now shows the message). It continues `handed`, the clock the toast before it left (its
+ * pause included), or else the window that began at `startedAt`. Like a resume, it gives back at least
+ * UNDO_RESUME_MIN_MS, and it never runs past capAt. A first mount (no clock handed, the window begins now) is
+ * `startUndoClock(now, …)`.
+ */
+export function continueUndoClock(
+  handed: UndoClock | null | undefined,
+  startedAt: number,
+  now: number,
+  capAt: number,
+  visibleMs: number,
+): UndoClock {
+  const own = handed != null && Object.is(handed.capAt, capAt) ? handed : null;
+  if (own == null && startedAt >= now) return startUndoClock(now, capAt, visibleMs);
+  const left = own ? (own.paused ? own.remaining : Math.max(0, own.endsAt - now)) : Math.max(0, startedAt + visibleMs - now);
+  const endsAt = Math.min(now + Math.max(UNDO_RESUME_MIN_MS, left), capAt);
+  return { endsAt, capAt, paused: false, remaining: Math.max(0, endsAt - now), visibleMs };
+}
+
 /** Holds the time left (remaining = max(0, endsAt − now)). Pausing a paused clock changes nothing. */
 export function pauseUndoClock(c: UndoClock, now: number): UndoClock {
   if (c.paused) return c;

@@ -28,12 +28,15 @@ export function EscalateSheet({
   busy,
   onClose,
   onSend,
+  description,
 }: {
   open: boolean;
   t: T;
   busy: boolean;
   onClose: () => void;
   onSend: (note: string | undefined) => void;
+  /** INV-04: the sheet's description; default the desk's (which names the desk's queue). */
+  description?: string;
 }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [text, setText] = useState('');
@@ -44,7 +47,7 @@ export function EscalateSheet({
       open={open}
       onClose={onClose}
       title={t('desk.escalateTitle')}
-      description={t('desk.escalateDescription')}
+      description={description ?? t('desk.escalateDescription')}
       primary={
         <div className="grid grid-cols-2 gap-2">
           <Button size="xl" disabled={busy} onClick={() => onSend(note)} data-testid="escalate-send">
@@ -97,10 +100,12 @@ const KEY_LINES_ON = [
   'desk.keySelect',
   'desk.keyEvidence',
   'desk.keyEscalate',
+  'desk.keyJump',
+  'desk.keyPage',
   'desk.keyHelp',
 ] as const;
 /** Keys off: the other lines name keys that do nothing then (R20); arrows and Esc still work. */
-const KEY_LINES_OFF = ['desk.legend.keysOff', 'desk.keyEsc'] as const;
+const KEY_LINES_OFF = ['desk.legend.keysOff', 'desk.keyJump', 'desk.keyPage', 'desk.keyEsc'] as const;
 
 /**
  * "קיצורי מקלדת" (`?`, or the legend's keys button). What it lists follows the single-key preference as drawn

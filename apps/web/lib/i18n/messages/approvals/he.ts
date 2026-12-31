@@ -8,13 +8,8 @@ export const he = {
   title: 'תור אישורים',
   empty: {
     title: 'הכול מטופל',
-    description: 'אין פערים שמחכים להחלטה שלך.',
     clearTitle: 'הכול מטופל',
     clearDescription: 'פערים חדשים יופיעו כאן.',
-    othersWaiting:
-      '{count, plural, =1 {פער אחד ממתין} other {# פערים ממתינים}} ל{role}, {amount} לפני מע״מ',
-    othersWaitingMany:
-      '{count, plural, =1 {פער אחד ממתין} other {# פערים ממתינים}} לאחרים, {amount} לפני מע״מ',
   },
   summary: {
     inQueue: 'מחכים לך',
@@ -25,19 +20,13 @@ export const he = {
     oldest: 'הוותיק ביותר',
     line: '{count} בתור · {amount} לבקשת זיכוי · {blockers} חוסמים',
     duplicates: '+ {amount} בחשבוניות כפולות (כולל מע״מ)',
-    vat: '+ {amount} בהפרשי מע״מ (סכום המע״מ עצמו)',
-  },
-  others: {
-    title: 'ממתין לאחרים',
-    line: '{count} · {amount}',
-    role: '{role}: {count} ({amount})',
-    readOnly: 'צפייה בלבד',
+    vat: '+ {amount} בפערי מע״מ (סכום המע״מ עצמו)',
   },
   roles: {
     owner: 'בעלים',
-    manager: 'מנהל',
+    manager: 'ניהול',
     bookkeeper: 'הנהלת חשבונות',
-    unrouted: 'מנהל או בעלים',
+    unrouted: 'ניהול או בעלים',
   },
   desk: {
     batchUnknown: 'לא ידוע אם האישור נשמר, מרעננים את התור',
@@ -75,7 +64,9 @@ export const he = {
     historyRetry: 'נסו שוב',
     historyCreated: 'נפתח',
     escalateTitle: 'העברה לבעלים',
-    escalateDescription: 'הבעלים יקבלו הודעה עם הסכום והספק, והפער יישאר אצלך תחת "ממתין לבעלים"',
+    escalateDescription: 'הבעלים יקבלו הודעה עם הסכום והספק, והפער יעבור אליהם',
+    /** INV-04 (S9): the pass-on sheet where there is no queue (the invoice screen): no "waiting for the owner". */
+    escalateDescriptionNoQueue: 'הבעלים יקבלו הודעה עם הסכום והספק.',
     escalateNote: 'הערה לבעלים (לא חובה)',
     escalateChipPrice: 'מחיר חריג',
     escalateChipSupplier: 'ספק חדש',
@@ -95,29 +86,22 @@ export const he = {
     keyEscalate: '3 · העברה לבעלים',
     keyUndo: 'Z · ביטול ההחלטה האחרונה',
     keyHelp: '? · העזרה הזו',
+    /** INV-04 slice 10: the list's platform keys, whatever the single-key preference. */
+    keyJump: 'Home / End · הפער הראשון והאחרון',
+    keyPage: 'PageUp / PageDown · שלושה פערים',
     keysClose: 'סגירה',
     landingTitle: 'החלטה על חשבונית',
     landingDone: 'כל הפערים בחשבונית טופלו',
+    emptyFiltered: 'אין פער פתוח בסינון הזה',
     landingBack: 'לתור האישורים',
     landingLeft: 'נותרו {count} בחשבונית',
     head: {
       gaps: '{count, plural, =1 {פער אחד} other {{n} פערים}}',
-      sum: 'על {amount} לפני מע״מ',
-      noSum: 'בלי סכום לבקשת זיכוי',
-      sentence: '{gaps} {sum}',
-      sentenceBlock: '{gaps} {sum}, {blockers}',
-      blockOne: 'והוא חוסם תשלום',
-      blockBoth: 'שניהם חוסמים תשלום',
-      blockAll: 'כולם חוסמים תשלום',
-      blockSome: '{count, plural, =1 {אחד מהם חוסם תשלום} other {{n} מהם חוסמים תשלום}}',
-      empty: 'אין פערים פתוחים',
-      duplicates: 'ועוד {amount} בחשבוניות כפולות (כולל מע״מ)',
-      vat: 'ועוד {amount} בפערי מע״מ (סכום המע״מ עצמו)',
-    },
-    tier: {
-      block: 'חוסמים תשלום',
-      warn: 'אזהרות',
-      info: 'לידיעה',
+      mine: '{gaps} {who}, {amount}.',
+      mineNoSum: '{gaps} {who}.',
+      noneMine: 'אין פער שמחכה לכם.',
+      invoices: '{invoices} עם פער פתוח, {amount}.',
+      empty: 'אין פערים פתוחים.',
     },
     pill: {
       block: 'חוסם תשלום',
@@ -128,7 +112,7 @@ export const he = {
       subNoItem: '{supplier}, חשבונית {number}',
       subInvoiceInclVat: 'כולל מע״מ, {supplier}, חשבונית {number}',
       subInvoiceVat: 'המע״מ עצמו, {supplier}, חשבונית {number}',
-      late: 'באיחור מ־{date}',
+      why: '{reason}.',
     },
     nav: {
       position: '{pos} מתוך {total}',
@@ -145,7 +129,16 @@ export const he = {
     },
     sr: {
       queue: 'פערים שמחכים להחלטה',
-      keysOn: 'מקשי J ו־K למעבר, 1 לבקשת זיכוי, 2 לתשלום כפי שחויב, Z לביטול',
+      /** INV-04 slice 10: the rows' accessible description, by what the current row allows (SPEC §5.2). */
+      keys: {
+        move: 'מקשי J ו־K למעבר',
+        claimPay: '1 לבקשת זיכוי, 2 לתשלום כפי שחויב',
+        duplicate: '1 לעצירת התשלום על העותק, 2 לתשלום',
+        review: '1 לסימון כנבדק',
+        link: '1 לשיוך להזמנה',
+        escalate: '3 להעברה {role}',
+        undo: 'Z לביטול',
+      },
       keysOff: 'החצים עוברים בין הפערים',
       tableCaption: 'השוואה בין מה שהוזמן, מה שהתקבל ומה שחויב',
       paperCaption: 'שורות החשבונית',
@@ -154,7 +147,9 @@ export const he = {
       decided:
         '{verb} · {what}. {count, plural, =1 {נותר פער אחד} other {נותרו # פערים}}. הבא: {next}',
       decidedLast: '{verb} · {what}. אין עוד פערים',
+      decidedNoneMine: '{verb} · {what}. אין פער שמחכה לכם',
       undoKey: 'לביטול ההחלטה: Z',
+      inPlace: '{what}, {inPlace}',
     },
     table: {
       ordered: 'הוזמן',
@@ -224,10 +219,11 @@ export const he = {
       arrival: 'סה״כ החשבונית, כולל מע״מ: {amount}',
       unit: 'בחשבונית {billed}, בהזמנה {ordered}',
     },
-    next: {
-      line: '{count, plural, =0 {זה הפער האחרון} =1 {אחרי ההחלטה עוברים לבא בתור, נשאר עוד פער אחד} other {אחרי ההחלטה עוברים לבא בתור, נשארו עוד #}}',
-      landing:
-        '{count, plural, =0 {זה הפער האחרון בחשבונית} =1 {אחרי ההחלטה נשאר עוד פער אחד בחשבונית} other {אחרי ההחלטה נשארו עוד # פערים בחשבונית}}',
+    /** INV-04 slice 10 · the bar's hint (SPEC §5.3): what is left for the viewer after this gap. */
+    hint: {
+      left: '{count, plural, =1 {אחריו נשאר עוד פער אחד} other {אחריו נשארים עוד # פערים}}',
+      lastMine: 'הפער האחרון שמחכה לכם',
+      lastOpen: 'הפער האחרון שנשאר פתוח',
     },
     cost: {
       priceOrder: 'תשלמו ל{supplier} {amount} לפני מע״מ מעל המחיר שבהזמנה.',
@@ -249,8 +245,23 @@ export const he = {
       back: 'חזרה',
       claim: 'בקשת זיכוי',
     },
+    passedOn: {
+      line: '{result} · {role} · {when}',
+      lineNoTime: '{result} · {role}',
+      note: 'ההערה {role}: {note}',
+    },
+    /** INV-04 slice 7 · "הוחלט היום": a row ("נוסף לבקשת הזיכוי · בעלים") and the bar of a decided gap (when, the role,
+     *  the reason given; the words are INV-00's). */
+    decided: {
+      row: '{result} · {role}',
+      hint: '{when} · {role} · {reason}',
+      hintNoReason: '{when} · {role}',
+      hintNoRole: '{when} · {reason}',
+    },
     group: {
       more: '{count, plural, =1 {עוד פער אחד בחשבונית} other {עוד # פערים בחשבונית}}',
+      emptyManager: 'פערים שמגיעים {role} יופיעו כאן.',
+      emptyBookkeeper: 'חשבונית שנראית כפולה תגיע לכאן.',
     },
     docs: {
       paperTitle: 'השורה בחשבונית',
@@ -268,6 +279,9 @@ export const he = {
       move: 'מעבר',
       claim: 'בקשת זיכוי',
       pay: 'כפי שחויב',
+      /** INV-04 slice 10: a duplicate's two keys. */
+      hold: 'אל תשלמו',
+      payDuplicate: 'שלמו',
       undo: 'ביטול',
       asking: 'חזרה בלי להחליט',
       keysOff: 'קיצורים בתו אחד כבויים, החצים עוברים בין הפערים',
@@ -283,6 +297,7 @@ export const he = {
     toast: {
       done: '{verb} · {amount} {basis}',
       batchDone: '{count, plural, =1 {אושר פער אחד} other {אושרו # פערים}} · {amount} לפני מע״מ',
+      inPlace: '{done}, {inPlace}',
     },
   },
   filters: {
@@ -298,7 +313,7 @@ export const he = {
     rejected: 'שולם כפי שחויב',
     escalated: 'הועבר לבעלים',
     reopened: 'ההחלטה בוטלה',
-    link: 'שייך להזמנה',
+    link: 'שייכו להזמנה',
     reviewed: 'סמנו כנבדק',
     reviewedDone: 'סומן כנבדק',
     duplicateApprove: 'אל תשלמו את העותק',
@@ -308,11 +323,11 @@ export const he = {
   amountLabel: {
     price: 'חויב ביותר',
     qty: 'חויב על חוסר',
-    vat: 'הפרש במע״מ',
+    vat: 'פער במע״מ',
     missing: 'שווי השורה שלא חויבה',
     unordered: 'חויב על פריט שלא הוזמן',
     duplicate: 'סכום בסיכון',
-    other: 'הפרש',
+    other: 'פער',
   },
   reasons: {
     title: 'למה לשלם כפי שחויב?',
@@ -339,7 +354,6 @@ export const he = {
     waiting: 'ממתין {age}',
     age: '{count, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}}',
     waitingToday: 'ממתין מהיום',
-    due: 'לתשלום עד {date}',
     overdue: 'מועד התשלום עבר ({date})',
     expected: 'צפוי',
     actual: 'בפועל',
@@ -350,7 +364,8 @@ export const he = {
     forbidden: 'אין הרשאה להחליט על הפער הזה.',
     decidedBy: 'כבר הוחלט ע״י {who} · {time} · {status}',
     decidedBySelf: 'כבר החלטת על הפער הזה · {time} · {status}',
-    someone: 'משתמש אחר',
+    /** INV-04 slice 9: "כבר הוחלט" when no role was recorded (a name is never printed). */
+    decidedByUnknown: 'כבר הוחלט · {time} · {status}',
     hide: 'הסתירו',
     loadMore: 'טעינת עוד',
     srSummary: '{label} · {who} · {amount}',
@@ -372,6 +387,8 @@ export const he = {
     action: 'בטלו',
     done: '{verb} · {amount}',
     undone: 'ההחלטה בוטלה · הפער חזר לתור',
+    /** INV-04 (S9): the line after an undo for a host with no queue (the invoice screen): no "back in the queue". */
+    undoneNoQueue: 'ההחלטה בוטלה',
     failed: 'כבר אי אפשר לבטל.',
     announce: '{verb} · {what} · נותרו {count}',
   },
@@ -470,5 +487,40 @@ export const he = {
     'non-leak-acknowledge': 'פער ללא ₪ לדליפה, נרשם לידיעה',
     'minor-info': 'הפרש זניח — אושר אוטומטית',
     fallback: 'ברירת מחדל — מנהל',
+  },
+  /**
+   * INV-04 slice 8 · the card "מי מחליט על מה" (SPEC §5.4). `base` is the one copy of the base sentence: the settings
+   * screen (DS3-06) is asked to print `approvals:whoDecides.base`, never a second text. The rows' numbers are the
+   * restaurant's (settings.effective); the two lists are the matching engine's facts (packages/matching/src/engine.ts:
+   * the blocking severities, PRICE_LOWER and the small quantity deviations at `info`).
+   */
+  whoDecides: {
+    title: 'מי מחליט על מה',
+    lede: 'כל פער מגיע לתפקיד שמחליט עליו, והכלל הראשון שמתאים קובע.',
+    base: 'הסכומים לפני מע״מ, והאחוז מסכום החשבונית כולל מע״מ.',
+    colFound: 'מה נמצא',
+    colWho: 'אצל מי',
+    rows: {
+      duplicate: 'חשבונית שנראית כפולה',
+      blocking: 'פער שחוסם תשלום',
+      large: 'הפערים בחשבונית מעל {amount}, או מעל {percent}',
+      medium: 'הפערים בחשבונית בין {min} ל־{max}, או בין {pctMin} ל־{pctMax}',
+      info: 'פער ברמת {level}, כשהפערים בחשבונית עד {amount} ועד {percent}',
+      fallback: 'כל פער אחר, גם אזהרה קטנה',
+    },
+    auto: 'נסגר לבד',
+    blocksTitle: 'מה חוסם תשלום',
+    blocks: {
+      overReceived: 'חיוב על יותר ממה שהתקבל',
+      priceRise: 'מחיר שעלה ב־{percent} ומעלה',
+      noOrder: 'פריט או חשבונית בלי הזמנה',
+      total: 'סכום שלא תואם לשורות',
+    },
+    infoTitle: 'מה נחשב מידע',
+    info: {
+      qty: 'סטייה קטנה בכמות',
+    },
+    noteOwner: '{owner} יכולים להחליט גם על פער שהגיע {manager} או {bookkeeper}.',
+    noteSettings: 'את הסכומים והאחוזים משנים {owner} במסך ההגדרות.',
   },
 };

@@ -541,10 +541,11 @@ test('8 · manager approves one finding, rejects one with a note, undoes within 
   await visit(page, 'manager', '/dashboard/approvals');
   await shot(page, info, '8-approvals-manager');
   // Routing (owner decision 31.10): the blocking onion line waits for the owner, the ₪50 gap is the
-  // manager's. With items of their own, the manager sees the owner's under "ממתין לאחרים".
-  const others = page.getByTestId('approvals-others');
-  await others.locator('summary').click();
-  await expect(others, 'blocking / large findings are routed to the owner').toContainText(/בעלים/);
+  // manager's. INV-04: the desk lists every open gap by who decides it, so the manager sees the owner's
+  // in the owner's group ("אצל הבעלים", read-only), where the box "ממתין לאחרים" used to hold them.
+  const others = page.getByTestId('desk-group-owner');
+  await expect(others, 'blocking / large findings are routed to the owner').toContainText('אצל הבעלים');
+  await expect(others, 'the unordered onions wait for the owner').toContainText('בצל יבש');
   await expect(others, 'the unordered onions (16.00 ₪) wait for the owner').toContainText(/16\.00[\s\u200e\u200f]*₪/);
   const cards = page.getByTestId('approval-card');
   const gap = cards.filter({ hasText: SUPPLIER_PRODUCE }).filter({ hasText: MANAGER_GAP });

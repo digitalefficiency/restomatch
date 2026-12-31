@@ -10,20 +10,28 @@ import type { Translator } from '@/lib/i18n/translate';
 import { translateUnit } from '@restomatch/translate/units';
 import {
   amountBasisOf,
+  barKindOf,
   costOf,
+  decisionBlockOf,
   deltaAgorot,
-  remainingAfter,
   toNumber4,
   type AmountBasis,
-  type HeadParts,
+  type BarKind,
 } from './desk-facts';
-import type { DeskMode, QueueItem } from './desk-types';
-import { discrepancyLabel, displayName } from './vocab';
+import type { DeskController, QueueItem, QueueSummary } from './desk-types';
+import { amountText, countInvoicesText, openAmountText, roleWord, withWhom } from '@/lib/invoices/words';
+import { canEscalate, discrepancyLabel, displayName } from './vocab';
 
 type T = Translator<typeof approvalsHe>;
 type Locale = 'he' | 'en';
 /** The row facts the names read (a QueueItem satisfies it). */
 type NamedRow = Pick<QueueItem, 'productName' | 'productNameEn' | 'lineDescription' | 'lineDescriptionEn'>;
+
+/** A label inside a sentence: English starts it lower-case (INV-00's "With you" → "3 gaps with you"); Hebrew has no
+ *  case. */
+export function midSentence(label: string, locale: Locale): string {
+  return locale === 'en' && label ? label.charAt(0).toLowerCase() + label.slice(1) : label;
+}
 
 /** The catalog product's name, else the invoice line's own text. (Moved from list.tsx:1572-1577.) */
 export function itemName(locale: Locale, d: NamedRow): string {
@@ -89,9 +97,60 @@ export function costText(t: T, locale: Locale, cost: ReturnType<typeof costOf>, 
   });
 }
 
-/** The bar's next line: what comes after this decision (desk) or what is left on this invoice (landing). */
-export function nextLineText(t: T, summaryCount: number, mode: DeskMode): string {
-  return t(mode === 'single' ? 'desk.next.landing' : 'desk.next.line', { count: remainingAfter(summaryCount) });
+/** INV-04 slice 10 · what the current row allows, for the keys legend and the screen reader's list name (SPEC §5.2). */
+export interface KeysAllowed {
+  /** 1 (and 2): the bar's kind, when the current gap is open, the viewer may decide it and no page question holds it. */
+  decide: BarKind | null;
+  /** 3, where `canEscalate` allows it (a page question does not stop a pass-on). */
+  escalate: boolean;
+  /** Z, while a decision can be taken back. */
+  undo: boolean;
+}
+
+/** The keys the current row allows: decided from the same facts the bar draws (`barKindOf`, `decisionBlockOf`). */
+export function keysAllowed(
+  c: Pick<DeskController, 'current' | 'currentState' | 'undo'>,
+  viewerRole: string | null,
+): KeysAllowed {
+  const g = c.current;
+  const canAct = g != null && c.currentState === 'open' && g.canAct !== false;
+  return {
+    decide: g && canAct && !decisionBlockOf(g) ? barKindOf(g) : null,
+    escalate: g != null && canAct && canEscalate(g.requiredRole, viewerRole),
+    undo: c.undo != null && !c.undo.failed,
+  };
+}
+
+/** The rows' accessible description (`#desk-keys-sr`): the same keys as the legend, in one sentence. */
+export function keysSrText(t: T, locale: Locale, k: KeysAllowed): string {
+  const parts = [t('desk.sr.keys.move')];
+  if (k.decide) parts.push(t(`desk.sr.keys.${k.decide}`));
+  if (k.escalate) parts.push(t('desk.sr.keys.escalate', { role: roleWord('owner', 'to', locale) }));
+  if (k.undo) parts.push(t('desk.sr.keys.undo'));
+  return parts.join(', ');
+}
+
+/** INV-04 slice 10: the gaps the viewer may decide, the server's count over the routings it may decide
+ *  (`queueSummary.byRouting`, `canAct`), never the loaded rows. Under `?invoice=` it is that invoice's. */
+export function mayDecideCount(summary: Pick<QueueSummary, 'byRouting'>): number {
+  return summary.byRouting.reduce((n, e) => n + (e.canAct ? e.count : 0), 0);
+}
+
+/**
+ * INV-04 slice 10 · the bar's hint (SPEC §5.3): what is left for the viewer after this gap. "אחריו נשארים עוד 2 פערים" /
+ * "אחריו נשאר עוד פער אחד"; nothing left: "הפער האחרון שמחכה לכם" on a gap that waits for the viewer, else "הפער האחרון
+ * שנשאר פתוח" (the owner on the manager's last gap). The landing says the same: it is narrowed to one invoice, and so is
+ * the count. Never "זה הפער האחרון" while others' gaps stay open.
+ */
+export function hintText(
+  t: T,
+  summary: Pick<QueueSummary, 'byRouting'>,
+  row: Pick<QueueItem, 'waitingOn' | 'canAct'>,
+  viewerRole: string | null,
+): string {
+  const left = Math.max(0, mayDecideCount(summary) - (row.canAct !== false ? 1 : 0));
+  if (left > 0) return t('desk.hint.left', { count: left });
+  return row.waitingOn === viewerRole ? t('desk.hint.lastMine') : t('desk.hint.lastOpen');
 }
 
 /** R7: the basis word beside an amount: excl "לפני מע״מ", vat "סכום המע״מ עצמו", incl "כולל מע״מ". */
@@ -144,8 +203,10 @@ export function announceDecided(
   next: QueueItem | null,
   remaining: number,
   singleKeys: boolean,
+  /** INV-04: the owner on another role's gap, "החלטתם במקום הניהול" (gap-decision `inPlaceEnding`). */
+  inPlace: string | null = null,
 ): string {
-  const what = decidedWhat(t, locale, decided, amount);
+  const what = withInPlace(t, decidedWhat(t, locale, decided, amount), inPlace);
   const said = next
     ? t('desk.sr.decided', {
         verb,
@@ -169,8 +230,31 @@ export function announceDecidedNoNext(
   decided: QueueItem,
   amount: { agorot: bigint; basis: AmountBasis } | null,
   singleKeys: boolean,
+  inPlace: string | null = null,
 ): string {
-  return withUndoKey(t, `${verb} · ${decidedWhat(t, locale, decided, amount)}`, singleKeys);
+  return withUndoKey(t, `${verb} · ${withInPlace(t, decidedWhat(t, locale, decided, amount), inPlace)}`, singleKeys);
+}
+
+/**
+ * INV-04: the announcer when the viewer may decide no other loaded gap while gaps routed to others stay open: "{verb} ·
+ * {what}. אין פער שמחכה לכם" (never "אין עוד פערים": the desk is not empty). The undo key follows as in the others.
+ */
+export function announceNoneMine(
+  t: T,
+  locale: Locale,
+  verb: string,
+  decided: QueueItem,
+  amount: { agorot: bigint; basis: AmountBasis } | null,
+  singleKeys: boolean,
+  inPlace: string | null = null,
+): string {
+  const what = withInPlace(t, decidedWhat(t, locale, decided, amount), inPlace);
+  return withUndoKey(t, t('desk.sr.decidedNoneMine', { verb, what }), singleKeys);
+}
+
+/** The decided gap's words, ended with "החלטתם במקום …" when the owner decided another role's gap. */
+function withInPlace(t: T, what: string, inPlace: string | null): string {
+  return inPlace ? t('desk.sr.inPlace', { what, inPlace }) : what;
 }
 
 /** The decided gap in the announcer: its title and the amount with its basis (R7d). */
@@ -185,22 +269,41 @@ function withUndoKey(t: T, said: string, singleKeys: boolean): string {
   return singleKeys ? `${said} ${t('desk.sr.undoKey')}` : said;
 }
 
-/** Tests only: the head sentence as plain text, `{n}` replaced by the number (the view renders it with <Template>). */
-export function headPlainText(t: T, locale: Locale, parts: HeadParts): string {
-  if (parts.kind === 'empty') return t('desk.head.empty');
-  const gaps = t('desk.head.gaps', { count: parts.count, n: formatNumber(parts.count, locale) });
-  const sum =
-    parts.claimableIls > 0
-      ? t('desk.head.sum', { amount: ilsText(locale, Math.round(parts.claimableIls * 100)) })
-      : t('desk.head.noSum');
-  if (parts.clause === 'none') return t('desk.head.sentence', { gaps, sum });
-  const blockers =
-    parts.clause === 'one'
-      ? t('desk.head.blockOne')
-      : parts.clause === 'both'
-        ? t('desk.head.blockBoth')
-        : parts.clause === 'all'
-          ? t('desk.head.blockAll')
-          : t('desk.head.blockSome', { count: parts.blockers, n: formatNumber(parts.blockers, locale) });
-  return t('desk.head.sentenceBlock', { gaps, sum, blockers });
+/**
+ * The head's two lines as plain text (SPEC §5.2; the view renders the same words with <Template>, the count isolated):
+ * 1. what is with the viewer, from the own routing in `byRouting`: "3 פערים אצלכם, ‏143.50 ₪ לפני מע״מ." (every basis
+ *    of its open ₪, INV-00's `openAmountText`), "{gaps} אצלכם." with no ₪, "אין פער שמחכה לכם." when gaps are open
+ *    elsewhere, "אין פערים פתוחים." when none is;
+ * 2. "2 חשבוניות עם פער פתוח, ‏2,360.00 ₪ כולל מע״מ." (`summary.invoices`), or null when no invoice is open.
+ */
+export function headLines(
+  t: T,
+  locale: Locale,
+  summary: Pick<QueueSummary, 'byRouting' | 'invoices'>,
+): { mine: string; invoices: string | null } {
+  const own = summary.byRouting.find((e) => e.mine);
+  const open = summary.byRouting.reduce((n, e) => n + e.count, 0);
+  let mine: string;
+  if (own && own.count > 0) {
+    const gaps = t('desk.head.gaps', { count: own.count, n: formatNumber(own.count, locale) });
+    const who = midSentence(withWhom({ role: own.role, mine: true }, locale), locale);
+    const amount = openAmountText(own.openAgorot, locale);
+    mine = amount ? t('desk.head.mine', { gaps, who, amount }) : t('desk.head.mineNoSum', { gaps, who });
+  } else {
+    mine = open > 0 ? t('desk.head.noneMine') : t('desk.head.empty');
+  }
+  const inv = summary.invoices;
+  const invoices =
+    inv.count > 0
+      ? t('desk.head.invoices', {
+          invoices: countInvoicesText(inv.count, locale),
+          amount: amountText(inv.totalInclVatAgorot, 'incl', locale),
+        })
+      : null;
+  return { mine, invoices };
+}
+
+/** English row lines: INV-00's reason phrases are written to follow "because"; a line of its own starts upper-case. */
+export function sentenceCase(text: string): string {
+  return text.length > 0 ? text[0]!.toUpperCase() + text.slice(1) : text;
 }

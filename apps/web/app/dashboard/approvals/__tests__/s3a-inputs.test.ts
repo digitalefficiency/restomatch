@@ -79,6 +79,13 @@ const BASE: QueueItem = {
   pageQuestion: false,
   canAct: true,
   waitingOn: 'owner',
+  // INV-00's row facts (#397, merged into this branch): why it is with its role, its pass-on, the role it reads as,
+  // since when it waits there, and the VAT basis of its claim.
+  reason: { ruleId: null, kind: 'other', blockPricePercent: null, bandAgorot: null },
+  passedOn: null,
+  routing: 'owner',
+  since: new Date('2026-10-20T08:00:00.000Z'),
+  claimBasis: 'excl',
 };
 const row = (o: Partial<QueueItem>): QueueItem => ({ ...BASE, ...o });
 const ESCALATED = row({ id: '0e8d7c6b-5a49-4382-8170-6f5e4d3c2b1a', resolutionStatus: 'escalated', claimAgorot: 0 });
@@ -345,6 +352,10 @@ describe('a batch over the rows still open restores exactly what it marked (batc
     toReview: { count: 0 },
     pageHeld: { count: 0 },
     others: { count: 0, amountIls: 0, byRole: [] },
+    // INV-00's summary facts (#397): every open row by the role that decides it, the open invoices, the zone.
+    byRouting: [],
+    invoices: { count: 0, totalInclVatAgorot: 0 },
+    timeZone: 'Asia/Jerusalem',
   };
   const run = (s: DeskState, ...actions: DeskAction[]) => actions.reduce(deskReducer, s);
   it('a candidate decided meanwhile (in flight) never joins, and the rollback leaves it decided', () => {
