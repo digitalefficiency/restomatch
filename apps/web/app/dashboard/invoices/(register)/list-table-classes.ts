@@ -129,10 +129,11 @@ export const T = {
   /** The label may run over the empty cells beside it, so its cell stands above theirs. */
   footFirst: 'lg:z-[21]',
   /**
-   * Under the sum of the gaps: a sum on another VAT basis. In a narrow table it may break before its basis, so that it does not hold
-   * the column open; from 1050 px there is room for it on one line, and the sticky foot takes 16 px less of the rows.
+   * Under the sum of the gaps: a sum on another VAT basis. It asks for no width of its own, and breaks before its basis where the
+   * column is narrow: its words would widen the column by 10-25 px, and up to a window of 1440 the reasons beside it would take a
+   * line more, in every row that has one.
    */
-  footSmall: 'block whitespace-normal text-caption font-normal text-fg-secondary lg:[@container(min-width:65.625rem)]:whitespace-nowrap',
+  footSmall: 'block whitespace-normal text-caption font-normal text-fg-secondary lg:w-min lg:min-w-full',
   /** "פתוח ₪296.00", under the sum of the gaps: one short line. */
   footOpen: 'block whitespace-nowrap text-caption font-normal text-fg-secondary max-lg:whitespace-normal',
   /**

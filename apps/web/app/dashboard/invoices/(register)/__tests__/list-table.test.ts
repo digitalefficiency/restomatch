@@ -687,9 +687,10 @@ describe('the foot', () => {
     expect(textIn(cellOf(makeOpenRow({ reason }), 'who'))).toMatch(/50.*300.*לפני\u00a0מע״מ\.$/);
   });
 
-  it('has each sum on one line with its basis where the table is wide: the foot stands over the rows, and takes no more of them than it must', () => {
-    const second = tagged(footOf([priced, vat]), 'span').filter((el) => classesOf(el).includes('whitespace-normal'));
-    expect(second.map((el) => classesOf(el).includes('lg:[@container(min-width:65.625rem)]:whitespace-nowrap'))).toEqual([true]);
+  it('takes no width from the reasons beside it with a sum on another basis: its words may go on a second line', () => {
+    const second = one(tagged(footOf([priced, vat]), 'span').filter((el) => classesOf(el).includes('whitespace-normal')));
+    expect(classesOf(second)).toEqual(expect.arrayContaining(['lg:w-min', 'lg:min-w-full']));
+    expect(classesOf(second).filter((name) => name.endsWith('whitespace-nowrap'))).toEqual([]);
   });
 
   it('has no figure when no total is known and no row has a gap', () => {

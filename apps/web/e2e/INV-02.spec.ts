@@ -789,8 +789,11 @@ test('the head names the month, and the foot sums what is shown, each VAT basis 
   expect(tight(await foot.locator('[data-totals-cell="total"]').innerText())).toBe(tight(ils(total)));
   const gap = foot.locator('[data-totals-cell="gap"]');
   expect(tight(await gap.innerText())).toBe(tight(`${ils(excl!)} ${amountText(incl!, 'incl', 'he')}`));
-  const lines = await gap.locator('> span').filter({ visible: true }).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))));
-  expect(lines, 'each sum is one line with its basis: the foot stands over the rows').toEqual([1, 1]);
+  // The sum on another basis asks for no width of its own: it would take it from the reasons, and their rows would be a line higher.
+  const width = () => page.locator('tbody [data-col="gap"]').first().evaluate((el) => el.getBoundingClientRect().width);
+  const drawn = await width();
+  await gap.locator('> span').filter({ visible: true, hasText: 'כולל מע״מ' }).evaluate((el) => { el.style.display = 'none'; });
+  expect(Math.abs((await width()) - drawn), 'the foot widens the column of the gaps').toBeLessThan(1);
   expect(tight(await foot.innerText())).toContain(tight(`פתוח ${openAmountText(list.open.openAgorot, 'he')}`));
   // `totals.gapAgorot` adds amounts on two VAT bases: it is no sum of this foot.
   expect(tight(await foot.innerText())).not.toContain(tight(ils(list.totals.gapAgorot)));
