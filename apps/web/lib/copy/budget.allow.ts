@@ -115,11 +115,6 @@ export const COPY_ALLOW: AllowList = {
   'invoices:status.clean': { words: 3, reason: 'baseline', owner: 'W2-02' },
   'scans:notLoading': { words: 11, reason: 'baseline', owner: 'W2-02' },
   // ── W2-03 (5) ──
-  'payRun:kpis.link': { words: 11, reason: 'baseline', owner: 'W2-03' },
-  'payRun:note': { words: 23, reason: 'baseline', owner: 'W2-03' },
-  'payRun:status.hold': { words: 3, reason: 'baseline', owner: 'W2-03' },
-  'payRun:status.holdDuplicate': { words: 5, reason: 'baseline', owner: 'W2-03' },
-  'payRun:subtitle': { words: 15, reason: 'baseline', owner: 'W2-03' },
   // ── W2-04 (10) ──
   'approvals:card.error': { words: 5, reason: 'baseline', owner: 'W2-04' },
   'approvals:errorPage.bodyPayRun': { words: 9, reason: 'baseline', owner: 'W2-04' },
