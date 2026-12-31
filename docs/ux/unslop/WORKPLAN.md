@@ -392,7 +392,8 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   home rounds to 448 ₪ and the approvals carry 447.96 ₪.
 - Signing out has no working browser test. Since the new menu of 14.11 the sign-out form exists only while "עוד" or the
   account menu is open, and `W1-06.spec.ts:764` (a photo that waits to be sent) and `W2-05.spec.ts:281` (signing out
-  erases the copy of the day on the phone) submit it without opening anything. Both time out on `main`.
+  erases the copy of the day on the phone) submit it without opening anything. Both time out on `main`. #400 repairs
+  them, an open draft since 06.12; `UNSLOP-08` takes its lines, so #400 can be closed after the joint merge.
 - On a phone the five tabs of "עלות מנה" are printed over each other. `globals.css:1060` gives every button on a touch
   screen `min-width: 44px`, so buttons in a row that scrolls sideways shrink below their text instead of scrolling.
   `shrink-0` on the tabs of `recipes/recipes-home.tsx` repairs it. It is the only such row left: `UNSLOP-05` replaced
