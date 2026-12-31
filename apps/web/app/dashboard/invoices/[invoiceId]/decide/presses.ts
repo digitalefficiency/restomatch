@@ -24,17 +24,17 @@ export interface PressAt {
 }
 
 /**
- * Whether a press counts. It does not when what it lands on was drawn after the last press, it comes by keyboard (the
- * focus was moved there for the person) or from the same place, and it comes too soon to be meant. A press anywhere
- * else always counts: "בטלו", another gap's button.
+ * Whether a press counts. It does not when controls were drawn since the last press (`drawnAt`; null when none were),
+ * it comes by keyboard (the focus was moved there for the person) or from the same place, and it comes too soon to be
+ * meant. A press anywhere else always counts: "בטלו", another gap's button.
  */
 export function takesPress(
   now: number,
-  drawnAt: number,
+  drawnAt: number | null,
   last: PressAt | null,
   press: { keyboard: boolean; x: number; y: number },
 ): boolean {
-  if (!last || drawnAt <= last.at) return true;
+  if (!last || drawnAt === null) return true;
   if (!press.keyboard && Math.hypot(press.x - last.x, press.y - last.y) > SAME_PLACE_PX) return true;
   return now >= Math.max(last.at + AFTER_PRESS_MS, drawnAt + AFTER_DRAWN_MS);
 }
@@ -56,10 +56,11 @@ function closest(target: EventTarget | null, selector: string): Element | null {
  */
 export class Presses {
   private last: PressAt | null = null;
-  private drawnAt = -Infinity;
+  /** When controls were last drawn since that press. Null, and no older time, when none were: a browser may round its
+   *  clock to 100 ms, so two times cannot say which came first. */
+  private drawnAt: number | null = null;
   private dockAt = -Infinity;
-  private pressedAt = -Infinity;
-  private touchedAt = -Infinity;
+  private still = true;
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
@@ -73,14 +74,14 @@ export class Presses {
   /** The person did nothing since their last press here: no key, no tap, no scroll. A focus may still bring the page
    *  with it; after that it never does. */
   get undisturbed(): boolean {
-    return this.touchedAt <= this.pressedAt;
+    return this.still;
   }
 
   /** Listens on the window, before the page: a press that does not count reaches nothing, not even the bottom bar the
    *  closed dialog uncovered. Returns the way to stop. */
   bind(target: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void {
     const touched = () => {
-      this.touchedAt = this.now();
+      this.still = false;
     };
     const onKeyDown = (e: KeyboardEvent) => {
       // Enter alone moves nothing: when it presses a control, the click below says so.
@@ -99,12 +100,13 @@ export class Presses {
         e.preventDefault();
         e.stopPropagation();
         // The first press's echo is no new act: the focus may still go where the first one sends it.
-        this.touchedAt = Math.min(this.touchedAt, this.pressedAt);
+        this.still = true;
         return;
       }
       if (closest(control, OURS)) {
         this.last = { at: now, x: press.x, y: press.y };
-        this.pressedAt = now;
+        this.drawnAt = null;
+        this.still = true;
       } else {
         this.last = null;
         touched();
