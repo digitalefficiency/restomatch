@@ -183,6 +183,8 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - "הזמנה חדשה" stays the primary button of the supplier page when nothing waits for a decision
   (`docs/ux/wave2/W2-11.md:128`).
 - The titles "קטלוג", "חוזים ומחירים" and "כרטסת ספקים" of item 16 are yours.
+- `messages/team/he.ts`: `UNSLOP-03` changes the role name quoted in `invite.subtitle`, because it names an option
+  of the role select. The rest of the file, `managerNote` included, is yours.
 
 ## UNSLOP-07 · The shared finish
 

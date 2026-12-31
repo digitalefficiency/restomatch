@@ -210,6 +210,18 @@
           "what": "Only a line that pins an old role name on the team screen."
         },
         {
+          "file": "apps/web/lib/i18n/messages/team/he.ts",
+          "owner": "UNSLOP-06",
+          "who": "UNSLOP-03",
+          "what": "Only the role name quoted in invite.subtitle: it names an option of the role select."
+        },
+        {
+          "file": "apps/web/e2e/W1-04.spec.ts",
+          "owner": "shared",
+          "who": "UNSLOP-03",
+          "what": "Only the line that pins the role names of the \"no access\" screen."
+        },
+        {
           "file": "apps/web/lib/copy/budget.allow.ts",
           "owner": "shared",
           "who": "UNSLOP-03",
