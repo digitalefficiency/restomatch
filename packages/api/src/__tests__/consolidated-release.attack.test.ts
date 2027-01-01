@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   and, applyAuditImmutableRls, applyAuthCredentialTables, applyCoreTenantRls, asc, auditLog, createDb, discrepancies, ensureRlsAppRole, eq, goodsReceipts, grLines, inArray,
-  invoiceLines, invoices, matchRuns, poLines, purchaseOrders, restaurants, sql, testDbUrl, type Database, type UserRole,
+  invoiceLines, invoices, matchRuns, poLines, purchaseOrders, restaurants, sql, supplierContractPrices, testDbUrl, type Database, type UserRole,
 } from '@restomatch/db';
 import { appRouter } from '../index';
 import { computePayRunPayable } from '../routers/payRun';
@@ -87,7 +87,7 @@ beforeEach(async () => {
   await seedPlans(ownerDb);
   A = await seedTenant(ownerDb, 'A');
   B = await seedTenant(ownerDb, 'B');
-  await ownerDb.update(restaurants).set({ settings: { features: { consolidatedMatch: true, payRun: true } } as never });
+  await ownerDb.update(restaurants).set({ settings: { features: { consolidatedMatch: true, payRun: true, contracts: true } } as never });
 });
 afterAll(() => resetDb(ownerDb));
 
@@ -208,6 +208,7 @@ describe('something changed since', () => {
     ['the total', (id) => ownerDb.update(invoices).set({ totalInclVat: '500.00' }).where(eq(invoices.id, id))],
     ['what came on a note', (_id, gr) => ownerDb.update(grLines).set({ qtyReceived: '9' }).where(eq(grLines.grId, gr))],
     ['a note billed on another invoice', (_id, gr) => ownerDb.update(matchRuns).set({ grId: gr }).where(eq(matchRuns.invoiceId, A.invoiceId))],
+    ['a lower contract price', () => ownerDb.insert(supplierContractPrices).values({ restaurantId: A.restaurantId, supplierId: A.supplierId, productId: A.productId, unit: 'kg', contractPrice: '8.0000', validFrom: '2020-01-01' })],
     ['disputed', (id) => ownerDb.update(invoices).set({ status: 'disputed' }).where(eq(invoices.id, id))],
   ];
   it.each(changes)('%s: held again, and the old press is refused', async (_name, change) => {
