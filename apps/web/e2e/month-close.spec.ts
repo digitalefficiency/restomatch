@@ -23,6 +23,7 @@ const day = (iso: string) => iso.split('-').reverse().join('.');
 const wipe = async () => {
   const sql = e2eSql();
   try {
+    await sql`delete from leak_month_corrections where restaurant_id = (select id from restaurants where name = ${DEMO_RESTAURANT_NAME})`;
     await sql`delete from leak_month_snapshots where restaurant_id = (select id from restaurants where name = ${DEMO_RESTAURANT_NAME})`;
   } finally {
     await sql.end();

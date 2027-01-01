@@ -71,9 +71,7 @@ beforeAll(async () => {
       VALUES (${A.restaurantId}::uuid, ${rows[0]!.id}::uuid, ${delta}, ${code}, 'invoice', ${A.invoiceId}::uuid, now())`);
   }
 });
-afterAll(async () => {
-  for (const t of [A, B]) await db.delete(restaurants).where(eq(restaurants.id, t.restaurantId)).catch(() => undefined);
-});
+afterAll(() => resetDb(db));
 
 describe('one number on every surface', () => {
   it('the hero, the view, the report, its export, the pay run', async () => {
