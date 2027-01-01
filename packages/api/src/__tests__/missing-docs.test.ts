@@ -300,6 +300,28 @@ describe('missingDocsReport', () => {
     expect(r.suppliers[0]!.invoicesWithoutNote.map((i) => i.invoiceId)).toEqual([first]);
   });
 
+  it('a copy a person confirmed (AU-10) is in no part, and hides no note', async () => {
+    await note(A, '2026-11-03T08:00:00+02:00', { number: '4512' });
+    const original = await invoice(A, { day: '2026-11-03', number: 'C-1', status: 'parsed' });
+    const same = { duplicateOf: { invoiceId: original, invoiceNumber: 'C-1', basis: 'cross_channel' } };
+    // Checked before a person answered: still an arrival without a note, and now a copy.
+    await run(A, await invoice(A, { day: '2026-11-03', number: 'C-2', raw: same }), { gaps: [['UNORDERED_ARRIVAL', 'open']] });
+    // Would need an allocation number on its own.
+    await invoice(A, { day: '2026-11-04', number: 'C-3', excl: '6000.00', vat: '1080.00', incl: '7080.00', raw: same });
+    // A consolidated copy lists the note: the copy is no bill, so the note is still missing one.
+    await invoice(A, {
+      day: '2026-11-30',
+      number: 'C-4',
+      status: 'parsed',
+      raw: { kind: 'consolidated', periodStart: '2026-11-01', periodEnd: '2026-11-30', deliveryNotes: [{ number: '4512', date: '2026-11-03' }], ...same },
+    });
+    const { totals } = await report();
+    expect(totals.notes?.count).toBe(1);
+    expect(totals.invoices).toEqual({ count: 0, totalInclAgorot: 0 });
+    expect(totals.allocation).toEqual({ count: 0, vatAgorot: 0 });
+    expect(totals.credits?.count).toBe(0);
+  });
+
   it('only the latest check counts', async () => {
     const inv = await invoice(A, { day: '2026-11-07' });
     const n = await note(A, '2026-11-07T08:00:00+02:00');
