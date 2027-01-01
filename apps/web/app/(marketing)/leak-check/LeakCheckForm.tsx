@@ -282,7 +282,7 @@ export function LeakCheckForm() {
       <button
         type="submit"
         disabled={busy}
-        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-base font-semibold text-on-primary shadow-glow-primary transition-all hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-wait disabled:opacity-70"
+        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-base font-semibold text-on-primary transition-all hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-wait disabled:opacity-70"
       >
         {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : null}
         {busy ? t(`form.working.${phase as Exclude<Phase, 'idle'>}`) : t('form.submit')}

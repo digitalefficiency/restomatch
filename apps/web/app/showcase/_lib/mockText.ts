@@ -14,7 +14,7 @@ const EN: Record<string, string> = {
   'מחיר עלה ב-6.7% מהממוצע. אושר במחיר ההזמנה עד בירור מול ההסכם.': 'Price 6.7% above average. Approved at the order price pending a check against the agreement.',
   'התאמה מלאה · כל הפריטים תאמו': 'Full match · every item matched',
   'מחיר גולדסטאר גבוה, פריט לא בהזמנה (תוויות ללא עלות)': 'Goldstar price up, item not ordered (labels, no charge)',
-  'מ-4.5 ל-4.8 לבקבוק ב-INV-3344. בדוק מול הסכם.': 'From 4.5 to 4.8 a bottle on INV-3344. Check against the agreement.',
+  'מ-4.5 ל-4.8 לבקבוק ב-INV-3344. בדקו מול ההסכם.': 'From 4.5 to 4.8 a bottle on INV-3344. Check against the agreement.',
   'גולדסטאר אושר במחיר ההזמנה · תוויות מבצע ללא עלות': 'Goldstar approved at the order price · promo labels at no charge',
   'פטרוזיליה': 'Parsley',
   'הוזמן ולא סופק — לא חויב.': 'Ordered but not delivered — not billed.',
@@ -57,7 +57,7 @@ const EN: Record<string, string> = {
   'מאיר אזולאי': 'Meir Azoulay',
   'נועה ברק': 'Noa Barak',
   'שיינוס לוי': 'Shainos Levi',
-  'רומי המנהל': 'Romi (manager)',
+  'רומי (ניהול)': 'Romi (management)',
   מערכת: 'System',
   אוטומטי: 'Automatic',
   'נסרק ע״י יוסי כהן': 'Scanned by Yossi Cohen',
@@ -112,12 +112,12 @@ const EN: Record<string, string> = {
     'Free marketing labels from the supplier. Logged for the record.',
 
   // ── Invoice-audit timeline ───────────────────────────────────────────────
-  'PO-1234 הופעל לקבלה': 'PO-1234 opened for receiving',
+  'הקבלה של הזמנה PO-1234 נפתחה': 'Receiving opened for order PO-1234',
   'צילם את החשבונית': 'Photographed the invoice',
   'צילמה את החשבונית': 'Photographed the invoice',
-  'OCR בביטחון 94%': 'OCR confidence 94%',
-  'זיהתה 4 פערים': 'Found 4 variances',
-  'זיהתה 2 פערים': 'Found 2 variances',
+  'קריאת החשבונית, 94% ביטחון': 'Invoice reading, 94% confidence',
+  'זיהתה 4 פערים': 'Found 4 gaps',
+  'זיהתה 2 פערים': 'Found 2 gaps',
   'מחיר גבוה, כמות חסרה, פריט לא בהזמנה, פריט שלא סופק':
     'Price up, short quantity, item not ordered, item not delivered',
   'עדכן כמות פלפל אדום': 'Corrected red pepper quantity',
@@ -126,14 +126,14 @@ const EN: Record<string, string> = {
   'מ-4 ל-3.2 ק״ג': 'From 4 to 3.2 kg',
   'סגר את הקבלה': 'Closed the receiving',
   'סגרה את הקבלה': 'Closed the receiving',
-  '4 סטטוסים סודרו · 1 לאישור מנהל': '4 lines resolved · 1 sent for manager approval',
+  '4 שורות סודרו, אחת מהן ממתינה לאישור': '4 lines resolved, one of them awaiting approval',
   'חשבונית כפולה זוהתה': 'Duplicate invoice detected',
   'סומן: לא לשלם עד החלטה': 'Flagged: hold payment until decided',
-  'נשלחה התראה לחשב + בעלים': 'Bookkeeper and owner alerted',
+  'נשלחה התראה להנהלת החשבונות ולבעלים': 'Bookkeeping and the owner alerted',
   'התאמה מלאה': 'Full match',
-  '2/2 פריטים תואמים': '2/2 lines match',
+  '2 מתוך 2 פריטים תואמים': '2 of 2 items match',
   'אישר אוטומטית': 'Auto-approved',
-  'כמות קצרה + מחיר גבוה': 'Short quantity + price up',
+  'כמות חסרה, מחיר גבוה': 'Short quantity, price up',
   'מחיר דניס מסומן לבירור': 'Sea bream price flagged for follow-up',
   'אישר את הקבלה': 'Approved the receiving',
 
@@ -160,14 +160,6 @@ const EN: Record<string, string> = {
   'מחלוקת על חוסר במשלוח': 'Dispute over a short delivery',
   'חסרו 4 בקבוקי וודקה — ממתינים לתגובת הספק':
     '4 bottles of vodka missing — waiting on the supplier',
-
-  // ── Owner dashboard live feed ────────────────────────────────────────────
-  'INV-4882 מקצביית הכרם — סומנה לבירור': 'INV-4882 from HaKerem Butchery — flagged for review',
-  'PO-1235 התקבל מלא': 'PO-1235 received in full',
-  'פער מחיר ממתין לאישור': 'Price variance awaiting approval',
-  'סנכרון Market Man': 'MarketMan sync',
-  '14 הזמנות חדשות נכנסו ל-PO queue': '14 new orders added to the PO queue',
-  'PO-1234 בקבלה': 'PO-1234 being received',
 
   // ── Approval rules ───────────────────────────────────────────────────────
   'חשבונית כפולה': 'Duplicate invoice',
@@ -202,10 +194,7 @@ export function mockText(value: string | undefined, locale: Locale): string | un
 
 /** Mock strings built from live mock values (a date, a count, a %). */
 const PATTERNS: [RegExp, string][] = [
-  [/^INV-(\d+) כבר קיימת מ-([\d/]+)$/, 'INV-$1 already on file since $2'],
-  [/^דנה אישרה (\d+) פריטים$/, 'Dana approved $1 items'],
-  [/^ירקני אבי — (\d+) פריטים בתהליך$/, "Avi's Produce — $1 items in progress"],
-  [/^עגבניה שרי — עלייה (\d+)% מעל ממוצע 60 ימים$/, 'Cherry tomatoes — $1% above the 60-day average'],
+  [/^INV-(\d+) כבר קיימת מ-([\d.]+)$/, 'INV-$1 already on file since $2'],
   [/^INV-(\d+) \u200e\(קצביית הכרם\) זוהה כקיים מ-([\d/]+)$/, 'INV-$1 (HaKerem Butchery) already on file since $2'],
 ];
 

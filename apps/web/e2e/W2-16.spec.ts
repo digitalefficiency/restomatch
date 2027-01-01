@@ -131,6 +131,9 @@ for (const s of SCREENS) {
     expect.soft(m.first, `${s.id} first screen grew`).toBeLessThanOrEqual(base.first + SLACK);
     expect.soft(m.page, `${s.id} page grew`).toBeLessThanOrEqual(base.page + SLACK);
     expect(await foldContract(page)).toEqual([]);
+    // A receiver's page goes on keeping its deliveries for a phone without a connection: close it, so that it
+    // does not slow the next screen's wait for a quiet network.
+    await page.context().close();
   });
 }
 

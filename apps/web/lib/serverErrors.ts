@@ -1,6 +1,7 @@
 import type { AppErrorCode } from '@restomatch/api';
 import { auth as authMessages } from './i18n/messages/auth';
 import type { Locale } from './i18n/config';
+import { formatDay } from './i18n/format';
 import { createTranslator, type MessageKey } from './i18n/translate';
 
 type Key = MessageKey<typeof authMessages.he.serverErrors>;
@@ -44,6 +45,8 @@ const BY_APP_CODE: Record<AppErrorCode, Key> = {
   'invoice.linesLocked': 'invoiceLinesLocked',
   'invoice.receiptOpen': 'invoiceReceiptOpen',
   'invoice.beingRead': 'invoiceBeingRead',
+  // AU-02: the chip also names the role that linked it (appParams.role).
+  'intake.supplierAlreadySet': 'invoiceSupplierSet',
   'invoice.pageQuestionOpen': 'invoicePageQuestionOpen',
   'invoice.partialHeaderClear': 'invoicePartialHeaderClear',
   'invoice.claimInProgress': 'invoiceClaimInProgress',
@@ -91,12 +94,14 @@ interface ErrorLike {
   cause?: { appCode?: unknown; appParams?: unknown } | null;
 }
 
-function appCodeOf(e: ErrorLike): { key: Key; params: Record<string, string | number> } | null {
+function appCodeOf(e: ErrorLike, locale: Locale): { key: Key; params: Record<string, string | number> } | null {
   const code = e.data?.appCode ?? e.cause?.appCode;
   if (typeof code !== 'string' || !Object.prototype.hasOwnProperty.call(BY_APP_CODE, code)) return null;
   const rawParams = e.data?.appParams ?? e.cause?.appParams;
   const params =
-    rawParams && typeof rawParams === 'object' ? (rawParams as Record<string, string | number>) : {};
+    rawParams && typeof rawParams === 'object' ? { ...(rawParams as Record<string, string | number>) } : {};
+  // The server names the day as 2026-12-31; the sentence writes it like every other date.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(params.holderDate))) params.holderDate = formatDay(params.holderDate!, locale);
   return { key: BY_APP_CODE[code as AppErrorCode], params };
 }
 
@@ -114,7 +119,7 @@ function firstZodMessage(message: string): string | null {
 export function localizeServerError(err: unknown, locale: Locale, fallback?: string): string {
   const t = createTranslator(locale, authMessages);
   const e = (err ?? {}) as ErrorLike;
-  const coded = appCodeOf(e);
+  const coded = appCodeOf(e, locale);
   if (coded) return t(`serverErrors.${coded.key}`, coded.params);
   const raw = typeof e.message === 'string' ? e.message.trim() : '';
   const message = firstZodMessage(raw) ?? raw;

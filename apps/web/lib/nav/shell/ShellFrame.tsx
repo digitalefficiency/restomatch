@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import type { UserRole } from '@restomatch/db';
 import { cn } from '@/lib/components/cn';
 import { usePalette } from '@/lib/components/palette';
+import { createHeldStore, useHeld, useHeldStore, type HeldStore } from '@/lib/heldStore';
 import {
   RAIL_STORAGE,
   railCookie,
@@ -63,22 +64,23 @@ export interface ShellUi {
   goCheck: React.MutableRefObject<(href: string) => boolean>;
 }
 
-const ShellUiContext = createContext<ShellUi | null>(null);
+/** The state's store, never the state itself (`lib/heldStore.ts`): null outside the frame. */
+const ShellUiContext = createContext<HeldStore<ShellUi | null>>(createHeldStore<ShellUi | null>(null));
 // Cast like the other providers: two @types/react copies (see lib/i18n/client.tsx).
 const ShellUiProvider = ShellUiContext.Provider as unknown as React.ComponentType<{
-  value: ShellUi | null;
+  value: HeldStore<ShellUi | null>;
   children: React.ReactNode;
 }>;
 
-export function useShellUi(): ShellUi {
-  const ctx = useContext(ShellUiContext);
-  if (!ctx) throw new Error('ShellFrame missing');
-  return ctx;
-}
-
 /** The shell UI when mounted inside the dashboard frame, else null (shared components, tests). */
 export function useOptionalShellUi(): ShellUi | null {
-  return useContext(ShellUiContext);
+  return useHeld(useContext(ShellUiContext));
+}
+
+export function useShellUi(): ShellUi {
+  const ui = useOptionalShellUi();
+  if (!ui) throw new Error('ShellFrame missing');
+  return ui;
 }
 
 const FLAT_ROLES: ReadonlySet<UserRole> = new Set(['chef', 'receiver']);
@@ -377,6 +379,8 @@ export function ShellFrame({
     ],
   );
 
+  const store = useHeldStore<ShellUi | null>(value);
+
   // DS3 "Personal preferences: one contract": #rm-app carries data-density ("compact" or none) and data-text
   // ("large" or none). The first HTML takes them from the layout (DS3-06's shellAttrs, from the cookies); after
   // hydration they follow DS3-06's store, so a change in settings or the palette applies at once, without a
@@ -384,7 +388,7 @@ export function ShellFrame({
   const densityNow = hydrated ? densityAttr(prefs.appliedDensity) : density;
   const textNow = hydrated ? textAttr(prefs.textSize) : textSize;
   return (
-    <ShellUiProvider value={value}>
+    <ShellUiProvider value={store}>
       <div
         id="rm-app"
         className={cn(css.app, 'min-h-screen')}

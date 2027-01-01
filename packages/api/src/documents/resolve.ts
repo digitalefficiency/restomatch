@@ -123,8 +123,9 @@ export async function carrierCoverage(
  * none read), included nowhere and on hold for nothing. On a 3+ page document every
  * continuation names page 1, so answering the LAST page (the one printing the total) first
  * sees only [page 1, last page]; its siblings belong to the same document and join it.
+ * `carrierId` = the member that pays for the document (the hold rule asks about its supplier).
  */
-export async function openSiblingPages(tx: Database, restaurantId: string, memberIds: string[]): Promise<string[]> {
+export async function openSiblingPages(tx: Database, restaurantId: string, memberIds: string[], carrierId: string): Promise<string[]> {
   if (memberIds.length === 0) return [];
   const members = sql`array[${sql.join(memberIds.map((id) => sql`${id}::text`), sql`, `)}]::text[]`;
   const flags = sql`array[${sql.join(PAGE_ONE_FLAGS.map((f) => sql`${f}::text`), sql`, `)}]::text[]`;
@@ -140,7 +141,7 @@ export async function openSiblingPages(tx: Database, restaurantId: string, membe
                         where h.id = any(${members})))
        and (i.supplier_id is null or i.supplier_id in (select m.supplier_id from ${invoices} m where m.restaurant_id = ${restaurantId} and m.id::text = any(${members}) and m.supplier_id is not null)
             or not exists (select 1 from ${invoices} m where m.restaurant_id = ${restaurantId} and m.id::text = any(${members}) and m.supplier_id is not null))
-       and not ${pageOnHoldSql('i', sql`(${members} || array[i.id::text])::uuid[]`)}
+       and not ${pageOnHoldSql('i', sql`(${members} || array[i.id::text])::uuid[]`, sql`${carrierId}::uuid`)}
      order by 1`)) as unknown as Array<{ id: string }>;
   return r.map((x) => x.id);
 }
@@ -180,8 +181,13 @@ export function isForeignKeyViolation(err: unknown): boolean {
   return e?.code === '23503' || e?.cause?.code === '23503';
 }
 
-/** Round 12 (#6): answers and undos of one restaurant run one at a time. */
-async function lockTogether(tx: Database, restaurantId: string): Promise<void> {
+/**
+ * Round 12 (#6): answers and undos of one restaurant run one at a time. Round 19 (C): EVERY
+ * page-flag action takes it FIRST — before any document row lock — since an answer also locks
+ * OTHER pages' document rows (a sibling's question it closes; an undo re-opening them): a
+ * document lock taken before this lock made a cycle (40P01). Re-entrant within a transaction.
+ */
+export async function lockTogether(tx: Database, restaurantId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'g09.checked_together:' + restaurantId}, 0))`);
 }
 
@@ -235,6 +241,8 @@ export async function resolvePageFlag(
   const { restaurantId, documentId, action } = args;
   const out = await db.transaction(async (raw) => {
     const tx = raw as unknown as Database;
+    // Round 19 (C): the restaurant's lock first, then this document's row — one lock order.
+    await lockTogether(tx, restaurantId);
     const [doc] = await tx
       .select({ id: ingestDocuments.id, error: ingestDocuments.error, invoiceId: ingestDocuments.invoiceId })
       .from(ingestDocuments)
@@ -242,9 +250,8 @@ export async function resolvePageFlag(
       .limit(1)
       .for('update');
     if (!doc || !doc.invoiceId) throw documentNotFound();
-    // Round 13 (#6): an answer or undo takes the restaurant's lock right after its own
-    // document row, BEFORE any invoice or finding row — one lock order everywhere.
-    if (action === 'checked_together' || action === 'undo_checked_together') await lockTogether(tx, restaurantId);
+    // Round 13 (#6) / round 19 (C): the restaurant's lock is held (taken above, before the
+    // document row) BEFORE any invoice or finding row — one lock order everywhere.
     let flag = doc.error as PageFlag | null;
     // Round 6: "separate" on a possible duplicate is reversible — a page a
     // person separated while it was page_duplicate can still be deleted.
@@ -626,7 +633,7 @@ export async function resolvePageFlag(
       // never rides in on a short-total acceptance.
       let joined: string[] = [];
       if ((await carrierCoverage(tx, restaurantId, memberIds)).get(payable)?.linesShort) {
-        const siblings = await openSiblingPages(tx, restaurantId, memberIds);
+        const siblings = await openSiblingPages(tx, restaurantId, memberIds, payable);
         if (siblings.length > 0) {
           const beforeSiblings = memberIds;
           memberIds = [...new Set([...memberIds, ...siblings])].sort();
@@ -663,7 +670,7 @@ export async function resolvePageFlag(
                i.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'invoiceId' as dup_of,
                i.ocr_payload -> 'raw' -> 'duplicateOf' as dup_json,
                -- round 14 (N4/N5/M3): the one hold rule (documents/holds.ts), shared with the re-match
-               ${pageOnHoldSql('i', sql`array[${sql.join(memberIds.map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`)} as on_hold,
+               ${pageOnHoldSql('i', sql`array[${sql.join(memberIds.map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`, sql`${payable}::uuid`)} as on_hold,
                i.ocr_payload -> 'raw' -> ${CARRIER_OF_KEY} as carrier_of,
                exists (select 1 from ${matchRuns} mr join ${discrepancies} d on d.match_run_id = mr.id and d.restaurant_id = mr.restaurant_id
                         where mr.invoice_id = i.id and mr.restaurant_id = i.restaurant_id

@@ -1,5 +1,5 @@
 import NextAuth from 'next-auth';
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import type { UserRole } from '@restomatch/db';
 import { authConfig } from './auth.config';
 import {
@@ -12,6 +12,7 @@ import {
 import { isPublicPath } from './lib/publicPaths';
 import { forbiddenRewrite } from './lib/net/access';
 import { buildCsp, cspHeaderName, generateNonce, isCspReportOnly } from './lib/securityHeaders';
+import { dropSessionCookie, renewsSession } from './lib/sessionRenewal';
 
 const { auth } = NextAuth(authConfig);
 
@@ -20,7 +21,7 @@ function unauthorizedJson(): NextResponse {
   return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
 }
 
-export default auth((req) => {
+const gate = auth((req) => {
   // NOTE: /scans is intentionally NOT public — invoice documents are tenant
   // data. The page itself re-checks the session and tenant ownership; keeping
   // it out of the public list means unauthenticated requests redirect to login.
@@ -135,6 +136,16 @@ export default auth((req) => {
   }
   return res;
 });
+
+/**
+ * The gate, and then the session cookie: Auth.js sets it on every answer, and here it stays only on the answer to a
+ * page's own navigation. A late answer to a query would bring back the branch the person has just left.
+ */
+export default async function middleware(req: NextRequest, event: NextFetchEvent) {
+  const res = await gate(req, event as unknown as Parameters<typeof gate>[1]);
+  if (res && !renewsSession(req.headers, req.nextUrl.pathname)) dropSessionCookie(res.headers);
+  return res;
+}
 
 // Next requires a static literal here (it is read at build time, not run).
 // Excluded — middleware never runs, so no Auth.js Set-Cookie and no CSP on them:

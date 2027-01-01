@@ -126,12 +126,14 @@ export function SkuMapper({ initial, chef = false }: { initial: UnmappedSku[]; c
         <>
           {questions > 0 && (
             <p className="text-sm text-muted">
-              {t('mapping.pendingQuestions', { count: formatNumber(questions, locale) })}
+              {questions === 1
+                ? t('mapping.pendingQuestion')
+                : t('mapping.pendingQuestions', { count: formatNumber(questions, locale) })}
             </p>
           )}
           {rows.length - questions > 0 && (
             <p className="text-sm text-muted">
-              {t('mapping.pending', { count: formatNumber(rows.length - questions, locale) })}
+              {t('mapping.pending', { count: rows.length - questions })}
             </p>
           )}
           <ul className="space-y-3">
@@ -164,12 +166,11 @@ function ChargeKeys() {
   const toast = useToast();
   const utils = trpc.useUtils();
   const keys = trpc.mapping.chargeKeys.useQuery();
-  const locale = useLocale();
   const remove = trpc.mapping.removeChargeKey.useMutation({
     onSuccess: (r) => {
       toast.success(r.linesReturned > 0 || r.linesLocked > 0
-        ? t('mapping.chargeKeyRemoved', { count: formatNumber(r.linesReturned, locale) }) +
-          (r.linesLocked > 0 ? ` ${t('mapping.chargeKeyLocked', { count: formatNumber(r.linesLocked, locale) })}` : '')
+        ? t('mapping.chargeKeyRemoved', { count: r.linesReturned }) +
+          (r.linesLocked > 0 ? ` ${t('mapping.chargeKeyLocked', { count: r.linesLocked })}` : '')
         : t('mapping.chargeKeyRemovedNone'));
       void utils.mapping.chargeKeys.invalidate();
       void utils.mapping.unmapped.invalidate();
@@ -215,14 +216,13 @@ function ChargeKeys() {
 function LinkStatus({ last, chef, onUndone }: { last: LastLink; chef: boolean; onUndone: () => void }) {
   const t = useT(catalogNs);
   const tc = useT(components);
-  const locale = useLocale();
   const toast = useToast();
   const { row, result } = last;
   const undoHandlers = {
     onSuccess: (r: LinkResult) => {
       toast.success(
         t('mapping.undone', {
-          count: formatNumber(r.poLinesUpdated + r.invoiceLinesUpdated, locale),
+          count: r.poLinesUpdated + r.invoiceLinesUpdated,
         }),
       );
       onUndone();
@@ -234,7 +234,6 @@ function LinkStatus({ last, chef, onUndone }: { last: LastLink; chef: boolean; o
   const undoAnswer = trpc.mapping.answerLink.useMutation(undoHandlers);
   const viaAnswer = chef || !!last.answered;
   const undo = viaAnswer ? undoAnswer : undoConfirm;
-  const n = (v: number) => formatNumber(v, locale);
   // The linked row just left the list, so focus would fall to <body>: move it to
   // the undo (the next likely action), where it also pauses the 10 s window.
   useEffect(() => {
@@ -242,15 +241,15 @@ function LinkStatus({ last, chef, onUndone }: { last: LastLink; chef: boolean; o
   }, []);
   const skipped = (key: 'linkedBlocked' | 'linkedSettled' | 'linkedConsolidated', count: number) =>
     count > 0 ? (
-      <p className="text-xs text-muted">{t(`mapping.${key}`, { count: n(count) })}</p>
+      <p className="text-xs text-muted">{t(`mapping.${key}`, { count })}</p>
     ) : null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm text-ink">
       <div className="min-w-0">
         <p className="font-medium">
           {t('mapping.linked', {
-            count: n(result.poLinesUpdated + result.invoiceLinesUpdated),
-            invoices: n(result.rematch.requeued),
+            count: result.poLinesUpdated + result.invoiceLinesUpdated,
+            invoices: result.rematch.requeued,
           })}
         </p>
         {skipped('linkedBlocked', result.rematch.blockedByClaims)}
@@ -258,7 +257,7 @@ function LinkStatus({ last, chef, onUndone }: { last: LastLink; chef: boolean; o
         {skipped('linkedConsolidated', result.rematch.consolidated)}
         {result.rematch.failed > 0 && (
           <p className="text-xs text-danger">
-            {t('mapping.linkedFailed', { count: n(result.rematch.failed) })}
+            {t('mapping.linkedFailed', { count: result.rematch.failed })}
           </p>
         )}
       </div>
@@ -346,7 +345,7 @@ function MapRow({
     onSuccess: (r) => {
       setOpen(false);
       const undo = r.undo;
-      if (r.linesNotShown > 0) toast.info(t('mapping.chargeNotShown', { count: formatNumber(r.linesNotShown, locale) }));
+      if (r.linesNotShown > 0) toast.info(t('mapping.chargeNotShown', { count: r.linesNotShown }));
       toast.success(
         t('mapping.chargeMarked'),
         undo
@@ -358,7 +357,7 @@ function MapRow({
                     .mutateAsync({ ...confirmKey(row), undo })
                     .then(
                       (u) => {
-                        if (u.linesLocked > 0) toast.info(t('mapping.chargeKeyLocked', { count: formatNumber(u.linesLocked, locale) }));
+                        if (u.linesLocked > 0) toast.info(t('mapping.chargeKeyLocked', { count: u.linesLocked }));
                         // Round 8: past the undo window the learned range stays widened — say so.
                         if (u.rangeRestored === false) toast.info(t('mapping.chargeRangeKept'));
                         refresh();

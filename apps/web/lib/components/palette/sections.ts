@@ -18,6 +18,7 @@
  * line shows (`paletteStatus`) and what choosing an option does
  * (`chooseOption`).
  */
+import { formatDay } from '@/lib/i18n/format';
 import { normalizeHe, searchVariants } from './normalizeHe';
 
 export type PaletteKind =
@@ -491,8 +492,8 @@ export function recordItems(
         kind: 'order',
         id: o.id,
         label: opts.orderLabel(o.supplierName, o.customerRef),
-        // Same-supplier orders differ by date: show the expected delivery (d.m).
-        secondary: o.expectedDeliveryAt ? shortDate(o.expectedDeliveryAt) : undefined,
+        // Same-supplier orders differ by date: show the expected delivery.
+        secondary: o.expectedDeliveryAt ? deliveryDay(o.expectedDeliveryAt, opts.locale) : undefined,
         href: `/dashboard/orders/${o.id}`,
       });
   if (opts.canSee('/dashboard/recipes'))
@@ -506,8 +507,8 @@ export function recordItems(
   return out;
 }
 
-/** d.m (he-IL numerals, no year): enough to tell same-supplier orders apart. */
-function shortDate(d: Date | string): string | undefined {
+/** The delivery day, written like every other date. */
+function deliveryDay(d: Date | string, locale: 'he' | 'en'): string | undefined {
   const t = new Date(d);
-  return Number.isNaN(t.getTime()) ? undefined : `${t.getDate()}.${t.getMonth() + 1}`;
+  return Number.isNaN(t.getTime()) ? undefined : formatDay(t, locale);
 }

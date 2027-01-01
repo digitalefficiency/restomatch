@@ -208,7 +208,7 @@ test('exports: the summary says what the file will contain; one primary, no gold
   await prepare(page, 'he', 1440, { pinClock: true });
   await page.goto('/dashboard/exports');
   const summary = page.getByTestId('export-summary');
-  await expect(summary).toContainText(/חשבוניות|אין חשבוניות/);
+  await expect(summary).toContainText(/חשבוניות|חשבונית אחת/);
   const firstMoney = summary.locator('bdi').first();
   if (await firstMoney.count()) {
     expect(await shekelIsLeftOfDigits(firstMoney)).toBe(true);
@@ -226,7 +226,7 @@ test('exports: the summary says what the file will contain; one primary, no gold
   await shot(page, 'exports-he-390');
   await prepare(page, 'en', 1440, { pinClock: true });
   await page.goto('/dashboard/exports');
-  await expect(page.getByTestId('export-summary')).toContainText(/invoices/);
+  await expect(page.getByTestId('export-summary')).toContainText(/invoices?/);
   await shot(page, 'exports-en-1440');
   expect(await seriousAxe(page)).toEqual([]);
   // The browser clock is pinned to the seed date while the dev server runs on the

@@ -5,6 +5,7 @@
  * then plays the OCR worker: write the page's OCR header + a line, then call
  * settleDocumentPages exactly where the worker does. No network, no paid OCR.
  */
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -44,6 +45,7 @@ import { rematchHoldReason } from '../receiving/matchTriggers';
 import { buildClaimLetters } from '../recovery/letters';
 import { fetchInvoices } from '../routers/exports';
 import { computeExportPreview } from '../exports/preview';
+import { openPageQuestionSql } from '../documents/questions';
 import { computePayRunMonth, computePayRunPayable, payableOfMonth } from '../routers/payRun';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
@@ -1672,6 +1674,41 @@ describe('round 7 · R4: an open page question holds approvals (its invoice and 
     const [d2] = await ownerDb.select().from(ingestDocuments).where(eq(ingestDocuments.invoiceId, p2!));
     await owner().ingest.resolvePageFlag({ documentId: d2!.id, action: 'separate' });
     await expect(owner().approvals.approve({ discrepancyId: gap!.id })).resolves.toBeTruthy();
+  });
+
+  it('round 21 (III.1): decideMany refuses the WHOLE batch when any row waits for a page question — accepted and rejected — and decides both once the page is answered', async () => {
+    // a free finding on an invoice of its own
+    const [f1] = await pages(1, 'r21free', 1, 6000);
+    await ocr(f1!, { ...ACME, invoiceNumber: 'A-2101' });
+    const [fr] = await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: f1!, grId: A.grId, overallStatus: 'minor' }).returning();
+    const [free] = await ownerDb
+      .insert(discrepancies)
+      .values({ matchRunId: fr!.id, restaurantId: A.restaurantId, type: 'PRICE_HIGHER', severity: 'warn', requiresRole: 'manager', deltaAmount: '3.00' })
+      .returning();
+    // a held finding: page 1 of a 2-page document whose page 2 is page_merge_blocked
+    const [p1, p2] = await pages(2, 'r21held', 1, 6200);
+    await ocr(p1!, { ...ACME, invoiceNumber: 'A-2102' });
+    const [hr] = await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p1!, grId: A.grId, overallStatus: 'minor' }).returning();
+    const [held] = await ownerDb
+      .insert(discrepancies)
+      .values({ matchRunId: hr!.id, restaurantId: A.restaurantId, type: 'PRICE_HIGHER', severity: 'warn', requiresRole: 'manager', deltaAmount: '4.00' })
+      .returning();
+    expect(await ocr(p2!, NOHEAD)).toMatchObject({ flagged: [{ invoiceId: p2, reason: 'page_merge_blocked' }] });
+    const statusOf = async (id: string) => (await ownerDb.select().from(discrepancies).where(eq(discrepancies.id, id)))[0]!.resolutionStatus;
+    const items = [free!, held!].map((d) => ({ discrepancyId: d.id, expectedStatus: 'open' as const }));
+    for (const [k, decision] of (['accepted', 'rejected'] as const).entries()) {
+      await expect(
+        owner().approvals.decideMany({ items, decision, ...(decision === 'rejected' ? { reason: 'x' } : {}), clientMutationId: `r21-many-held-${k}` }),
+      ).rejects.toMatchObject({ code: 'CONFLICT', cause: { appCode: 'invoice.pageQuestionOpen' } });
+      expect(await statusOf(free!.id), decision).toBe('open');
+      expect(await statusOf(held!.id), decision).toBe('open');
+    }
+    // the person answers the page ("separate") → the batch goes through, both rows decided
+    const [d2] = await ownerDb.select().from(ingestDocuments).where(eq(ingestDocuments.invoiceId, p2!));
+    await owner().ingest.resolvePageFlag({ documentId: d2!.id, action: 'separate' });
+    await owner().approvals.decideMany({ items, decision: 'accepted', clientMutationId: 'r21-many-held-ok' });
+    expect(await statusOf(free!.id)).not.toBe('open');
+    expect(await statusOf(held!.id)).not.toBe('open');
   });
 });
 
@@ -3318,6 +3355,9 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
     expect((await docOf(p3)).error).toBe(flag3);
     for (const id of [p1, p2]) expect((await rawOf(id)).paidWith).toBeUndefined();
     expect((await rawOf(p3)).carrierOf).toBeUndefined();
+    // round 19 (D): the pages the undo re-opens wait for their questions — no re-match stamp left on them
+    expect((await rawOf(p3)).groupRematchPending).toBeUndefined();
+    expect((await rawOf(p2)).groupRematchPending).toBeUndefined();
   });
 
   it('round 18 F4: a charge line INSIDE the subtotal never explains a misread total — refused carrier_totals_unreconciled', async () => {
@@ -3361,6 +3401,39 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
       expect(paid?.invoiceId === p3, label).toBe(false);
     }
   });
+
+  it('round 19 C: answers and undos racing on pages of ONE document never deadlock (one lock order: the restaurant\'s, then the document row)', async () => {
+    const undoOf = async (page: string) => owner().ingest.resolvePageFlag({ documentId: (await docOf(page)).id, action: 'undo_checked_together' });
+    const failures = (rs: PromiseSettledResult<unknown>[]) =>
+      rs
+        .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+        .map((r) => ({ code: (r.reason as { code?: string }).code, message: String((r.reason as Error).message) }))
+        .filter((e) => e.code === 'INTERNAL_SERVER_ERROR' || /deadlock|40P01/i.test(e.message));
+    for (let k = 0; k < 4; k++) {
+      const { p2, p3 } = await threePages(`r19c-${k}`, `A-19${k}0`, 4000 + k * 240);
+      // the carrier page closes p2's question (its document row) while p2's own answer holds it
+      const docs = await Promise.all([docOf(p2), docOf(p3)]);
+      const answered = await Promise.allSettled([
+        owner().ingest.resolvePageFlag({ documentId: docs[1].id, action: 'checked_together', payableInvoiceId: p3 }),
+        owner().ingest.resolvePageFlag({ documentId: docs[0].id, action: 'checked_together', payableInvoiceId: p2, acceptShortTotal: true }),
+      ]);
+      expect(failures(answered), `answers ${k}`).toEqual([]);
+      expect(answered.some((r) => r.status === 'fulfilled'), `answers ${k}`).toBe(true); // round 20 (H2): never vacuous
+      // the undo re-opens p2's question while an undo from p2's own page holds its row
+      const undone = await Promise.allSettled([undoOf(p3), undoOf(p2)]);
+      expect(failures(undone), `undos ${k}`).toEqual([]);
+      expect(undone.some((r) => r.status === 'fulfilled'), `undos ${k}`).toBe(true);
+    }
+  });
+
+  it('round 20 (G): the page-question rule is false — never NULL — for a run with no invoice', async () => {
+    const [p1, p2] = (await pages(2, 'r20g', 1, 5000)) as [string, string];
+    await ocr(p1, { ...ACME, invoiceNumber: 'A-2001' });
+    await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: p1, grId: A.grId, overallStatus: 'clean' });
+    await ocr(p2, { ...NOHEAD }); // an open page-one question: the heads set is not empty
+    const [r] = (await ownerDb.execute(sql`select ${openPageQuestionSql(A.restaurantId, sql`null::uuid`)} as q`)) as unknown as Array<{ q: boolean | null }>;
+    expect(r!.q).toBe(false);
+  });
 });
 
 
@@ -3372,5 +3445,77 @@ describe('round 15 #5 · the FK-violation test reads a wrapped cause too', () =>
     expect(isForeignKeyViolation({ code: '23505' })).toBe(false);
     expect(isForeignKeyViolation({ cause: { code: '42P01' } })).toBe(false);
     expect(isForeignKeyViolation(null)).toBe(false);
+  });
+});
+
+describe('AU-02 · pages that both print the ח״פ and the number of a supplier nobody linked yet', () => {
+  const PRINTED = '514778125';
+  let acme: string;
+  beforeEach(async () => {
+    matchCalls = [];
+    ocrCalls = [];
+    // the sender is known, its supplier is not: every page is read with no supplier
+    await ownerDb.update(ingestSenders).set({ supplierId: null }).where(eq(ingestSenders.restaurantId, A.restaurantId));
+    acme = (await ownerDb.insert(suppliers).values({ restaurantId: A.restaurantId, name: 'ירקות השדה', businessId: PRINTED }).returning())[0]!.id;
+  });
+  const owner = () =>
+    appRouter.createCaller({ db: ownerDb, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } } as AppContext);
+  const docOf = async (invoiceId: string) => (await ownerDb.select().from(ingestDocuments).where(eq(ingestDocuments.invoiceId, invoiceId)))[0]!;
+  const row = async (id: string) => (await ownerDb.select().from(invoices).where(eq(invoices.id, id)))[0]!;
+  const rawOf = async (id: string) => ((await row(id)).ocrPayload as { raw: Record<string, unknown> }).raw;
+  const link = (invoiceId: string, supplierId = acme) =>
+    owner().ingest.setInvoiceSupplier({ invoiceId, supplierId, expectedSupplierId: null, clientMutationId: randomUUID() });
+  const answer = async (page: string, payable: string) =>
+    owner().ingest.resolvePageFlag({ documentId: (await docOf(page)).id, action: 'checked_together', payableInvoiceId: payable, acceptShortTotal: true });
+  /** One e-mail, two pages, both read with no supplier; page 1 prints the document's total, page 2 its own subtotal, so settle asks. */
+  const twoPages = async (number: string, suggestedForP2 = acme) => {
+    const out = await send(ch.email, mail([1, 2].map((n) => ({ name: `${number}-${n}.jpg`, bytes: jpegBytes(`${number}-${n}`, 40_000) }))), at(0));
+    const [p1, p2] = (await docsOf((out as { messageId: string }).messageId)).map((d) => d.invoiceId!);
+    const head = (supplierId: string): OcrHead => ({
+      supplierName: 'ירקות השדה', businessId: PRINTED, invoiceNumber: number, status: 'parsed',
+      reviewReasons: ['supplier_suggested'], rawExtra: { supplierSuggestion: { supplierId, basis: 'business_id', printed: PRINTED } },
+    });
+    const product = { productId: A.productId };
+    await writeOcr(p1!, { ...head(acme), lines: [{ qty: '1', total: '400.00', desc: 'עגבניות שרי ארגז' }], totalExclVat: '1000.00', totalInclVat: '1170.00' });
+    await writeOcr(p2!, { ...head(suggestedForP2), lines: [{ qty: '1', total: '600.00', desc: 'מלפפונים ארגז' }], totalExclVat: '600.00' });
+    await ownerDb.update(invoiceLines).set(product).where(inArray(invoiceLines.invoiceId, [p1!, p2!]));
+    await settle(p1!);
+    await settle(p2!);
+    expect((await docOf(p2!)).error).toMatch(/^page_(merge_blocked|not_merged)$/);
+    return { p1: p1!, p2: p2! };
+  };
+
+  it('page 1 linked, page 2 has the same number there: it joins page 1; then it asks nothing and cannot be linked', async () => {
+    const { p1, p2 } = await twoPages('AU-2001');
+    // nobody linked the document yet: it waits, whichever page is picked
+    await expect(answer(p2, p1)).rejects.toMatchObject({ message: 'member_on_hold' });
+    expect(await link(p1)).toMatchObject({ linked: true });
+    expect(await link(p2)).toMatchObject({ linked: false, duplicateOf: { invoiceId: p1 } });
+    await answer(p2, p1);
+    expect((await rawOf(p2)).paidWith).toEqual({ invoiceId: p1 });
+    expect((await row(p1)).status).toBe('matched');
+
+    expect(await owner().ingest.supplierSuggestionOf({ invoiceId: p2 })).toBeNull();
+    const before = await row(p2);
+    await expect(link(p2)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(link(p2, A.supplierId)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await row(p2)).toEqual(before);
+  });
+
+  it('a page that suggests ANOTHER supplier stays a hold', async () => {
+    const { p1, p2 } = await twoPages('AU-2002', A.supplierId);
+    await link(p1);
+    await expect(answer(p2, p1)).rejects.toMatchObject({ message: 'member_on_hold' });
+  });
+
+  it.each(['supplier_suggested', 'supplier_unknown'])('the paying page with no supplier still waits (%s), also when the other page has one', async (reason) => {
+    const { p1, p2 } = await twoPages('AU-2003');
+    await ownerDb
+      .update(invoices)
+      .set({ ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{raw,reviewReasons}', ${JSON.stringify([reason])}::jsonb)` })
+      .where(eq(invoices.id, p1));
+    expect(await link(p2)).toMatchObject({ linked: true });
+    await expect(answer(p2, p1)).rejects.toMatchObject({ message: 'member_on_hold' });
+    expect((await row(p1)).status).toBe('parsed');
   });
 });

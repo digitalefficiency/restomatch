@@ -199,7 +199,7 @@ export const growthRouter = router({
         throw appError('BAD_REQUEST', 'growth.referralInvalid', 'קוד ההפניה אינו תקין');
       }
       if (referrerId === restaurantId) {
-        throw appError('BAD_REQUEST', 'growth.referralSelf', 'אי אפשר לממש את קוד ההפניה של עצמך');
+        throw appError('BAD_REQUEST', 'growth.referralSelf', 'אי אפשר לממש את קוד ההפניה של עצמכם');
       }
       // Anti-abuse: the same people on both sides (an owner opening a second
       // restaurant to refer themselves) and A↔B swaps between two new

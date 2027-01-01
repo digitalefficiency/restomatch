@@ -10,8 +10,6 @@ interface CardProps extends React.HTMLAttributes<HTMLElement> {
   elevated?: boolean;
   /** Inner padding shorthand. */
   padding?: 'none' | 'sm' | 'md' | 'lg';
-  /** Render the signature money-flow gradient as a thin top-accent strip. */
-  flow?: boolean;
   /** Border tone. `danger` outlines a T1/T2 card (set here — a border colour in
    *  `className` would fight `border-line`, since `cn` doesn't merge classes). */
   tone?: 'default' | 'danger' | 'warn' | 'info';
@@ -26,16 +24,14 @@ const paddings = {
 } as const;
 
 /**
- * Surface container ("Command Center" language): dark `surface` card on the
- * near-black canvas with a soft `line` hairline border. `elevated` adds the
- * dark soft shadow; `flow` adds the signature money-flow top-accent.
+ * The surface container (DS3 SPEC §4): a white card with 12 px corners and a 1 px border, on a soft
+ * shadow. No line, stripe or glow: a sign that is really needed is a dot beside the title (`StatusDot`).
  */
 export function Card({
   children,
   className,
   elevated = false,
   padding = 'md',
-  flow = false,
   tone = 'default',
   as: Tag = 'div',
   ...rest
@@ -46,7 +42,6 @@ export function Card({
         // SPEC §4 / D6: a card is white, 12 px corners, a 1 px --rule border, resting on --sh1.
         'relative rounded-card border bg-surface',
         tone === 'danger' ? 'border-danger/40' : tone === 'warn' ? 'border-warn/40' : tone === 'info' ? 'border-info/30' : 'border-line-rule',
-        flow && 'overflow-hidden',
         'shadow-e1',
         paddings[padding],
         className,
@@ -54,9 +49,6 @@ export function Card({
       data-elevated={elevated || undefined}
       {...rest}
     >
-      {flow ? (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px flow-stream" />
-      ) : null}
       {children}
     </Tag>
   );

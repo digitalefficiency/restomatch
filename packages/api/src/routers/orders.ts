@@ -37,6 +37,7 @@ import { loadDraft, openDraft as openServerDraft, saveDraft as saveServerDraft }
 import { dismissAutopilotDraft, listAutopilotDrafts } from '../orders/autopilot';
 import { withIdempotency } from '../lib/idempotency';
 import { ORDER_VIEWS, orderViewConditions } from '../orders/views';
+import { changesHandledSql, readChangesHandled, setChangesHandled } from '../orders/changesHandled';
 import { buildThreeWay } from '../orders/threeWay';
 import { assertNoReceipt, lockPo, markSentManually as markPoSentManually, supplierAddress } from '../orders/manualSend';
 import { assertPoOwned, assertSupplierOwned } from '../tenant';
@@ -565,9 +566,8 @@ export const ordersRouter = router({
         conds.push(inArray(purchaseOrders.status, ['sent', 'confirmed']));
         conds.push(input.answer === 'pending' ? sql`${latest} is null` : sql`${latest} = ${input.answer}`);
       }
-      if (input?.view) {
-        conds.push(orderViewConditions(restaurantId, await restaurantTz(ctx.db, restaurantId))[input.view]);
-      }
+      const views = orderViewConditions(restaurantId, await restaurantTz(ctx.db, restaurantId));
+      if (input?.view) conds.push(views[input.view]);
       if (input?.delivery) {
         conds.push(inArray(purchaseOrders.status, [...OPEN_PO_STATUSES]));
         if (input.delivery === 'received') conds.push(sql`${receipt} = 'completed'`);
@@ -596,12 +596,28 @@ export const ordersRouter = router({
           supplierAnswerChanges: sql<number | null>`(select jsonb_array_length(r.lines) from supplier_responses r
             where r.po_id = ${purchaseOrders.id} and r.restaurant_id = ${restaurantId}
             order by r.submitted_at desc limit 1)`,
+          /** Someone marked the supplier's changes as handled: no longer an exception. */
+          supplierChangesHandled: sql<boolean>`${changesHandledSql(restaurantId)}`,
           createdBy: purchaseOrders.createdBy,
           createdByName: sql<string | null>`(select coalesce(u.name, u.email) from users u where u.id = ${purchaseOrders.createdBy})`,
           /** Sent from the manager's/chef's own WhatsApp: whatsapp, and nothing was queued by us. */
           sentManually: sql<boolean>`(${purchaseOrders.sentChannel} = 'whatsapp' and not exists (
             select 1 from notifications_outbox o where o.restaurant_id = ${restaurantId}
-              and o.related_entity_type = 'purchase_order' and o.related_entity_id = ${purchaseOrders.id}))`,
+              and o.dedupe_key = 'po:' || ${purchaseOrders.id}::text || ':placed'))`,
+          /** What happened to the order message: the same states, words and rules as orders.sendStatus. */
+          sendState: sql<SendState | null>`(case
+            when ${purchaseOrders.status} <> 'sent' or ${purchaseOrders.sentAt} is null then null
+            when ${purchaseOrders.sentChannel} is null then 'none'
+            else coalesce((select case
+                when o.status = 'sent' then 'sent'
+                when o.last_error = ${SKIPPED_NO_PROVIDER} then 'skipped'
+                when o.status in ('failed', 'cancelled') then 'failed'
+                else 'queued' end
+              from notifications_outbox o
+              where o.restaurant_id = ${restaurantId} and o.dedupe_key = 'po:' || ${purchaseOrders.id}::text || ':placed'
+              order by o.created_at desc limit 1), 'sent') end)`,
+          /** In the "late" view (same definition): the list tags it. */
+          late: sql<boolean>`coalesce(${views.late}, false)`,
         })
         .from(purchaseOrders)
         .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
@@ -683,7 +699,17 @@ export const ordersRouter = router({
         supplierName: supplier?.name ?? null,
         supplierNameEn: supplier?.nameEn ?? null,
         receiptStatus: receipt?.status ?? null,
+        changesHandled: po ? await readChangesHandled(ctx.db, restaurantId, input.poId) : null,
       });
+    }),
+
+  /** "טופל": the change was settled with the supplier, so the order leaves "needs action". Can be undone. */
+  setChangesHandled: orderWriteProcedure
+    .input(z.object({ poId: z.string().uuid(), handled: z.boolean() }).strict())
+    .mutation(async ({ ctx, input }) => {
+      const restaurantId = ctx.session.restaurantId;
+      await assertPoOwned(ctx.db, input.poId, restaurantId);
+      return setChangesHandled(ctx.db, { restaurantId, userId: ctx.session.userId, ...input });
     }),
 
   createDraft: chefProcedure
@@ -1108,6 +1134,9 @@ export const ordersRouter = router({
    *   failed  — failed or cancelled after retries;
    *   skipped — no provider configured (outboxDispatch's skipped_no_provider);
    *   none    — recorded only ("ללא שליחה"), or still a draft: no message exists.
+   * A placed order that has a channel and no message of ours was sent by hand: `sent`,
+   * at the time it was placed; `manual` when that was the user's own WhatsApp. The list
+   * (orders.list `sendState`, `sentManually`) says the same.
    * `final` tells the PO page to stop polling. Read-only, tenant-scoped (NOT_FOUND
    * for another restaurant's PO, as orders.get).
    */
@@ -1142,14 +1171,16 @@ export const ordersRouter = router({
         )
         .orderBy(desc(notificationsOutbox.createdAt))
         .limit(1);
-      const state = sendStateOf(po.status, msg ?? null);
+      const byHand = !msg && po.status !== 'draft' && po.sentChannel !== null && po.placedAt !== null;
+      const state: SendState = byHand ? 'sent' : sendStateOf(po.status, msg ?? null);
       const channel = msg && msg.channel !== 'push' ? msg.channel : po.sentChannel === 'email' || po.sentChannel === 'whatsapp' ? po.sentChannel : null;
       return {
         state,
         channel,
         poStatus: po.status,
         placedAt: po.placedAt ? po.placedAt.toISOString() : null,
-        sentAt: state === 'sent' && msg?.sentAt ? msg.sentAt.toISOString() : null,
+        sentAt: byHand ? po.placedAt!.toISOString() : state === 'sent' && msg?.sentAt ? msg.sentAt.toISOString() : null,
+        manual: byHand && po.sentChannel === 'whatsapp',
         final: state !== 'queued',
       };
     }),

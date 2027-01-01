@@ -271,6 +271,7 @@ export function LeakHero(p: LeakHeroProps) {
 
       {fold ? (
         <HeroFold
+          foldId="leak-hero-why"
           className="mt-5"
           line={hasFootLine ? footLine : null}
           label={fold.label}

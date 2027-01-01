@@ -164,7 +164,7 @@ export function AssignPlanForm({
             ? t('assign.daysInvalid')
             : now === null
               ? null
-              : t('assign.endsOn', { date: formatDate(trialEnd(now, trialDays), locale, { dateStyle: 'full' }) })}
+              : t('assign.endsOn', { date: formatDate(trialEnd(now, trialDays), locale) })}
       </p>
       {staged ? (
         <StagedChange

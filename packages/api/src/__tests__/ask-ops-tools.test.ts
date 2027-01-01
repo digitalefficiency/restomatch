@@ -131,6 +131,16 @@ describe('who_owes_me (recovery listClaims + overdueSql)', () => {
     expect((r.data as unknown as { suppliers: Array<{ oldestWaitingDays: number }> }).suppliers[0]!.oldestWaitingDays).toBe(15);
   });
 
+  it('an unsent request has no days without an answer; the sums and the waiting days stay', async () => {
+    type Row = { suppliers: Array<{ oldestWaitingDays: number; oldestUnansweredDays: number | null }>; outstandingIls: number };
+    await claim(A, { status: 'claimed', claimedAt: new Date('2026-10-05T09:00:00Z') });
+    const before = (await runOpsTool('who_owes_me', {}, ctx(A))).data as unknown as Row;
+    expect(before).toMatchObject({ outstandingIls: 10, suppliers: [{ oldestWaitingDays: 20, oldestUnansweredDays: null }] });
+    await claim(A, { status: 'letter_sent', claimedAt: new Date('2026-10-05T09:00:00Z'), letterSentAt: new Date('2026-10-22T09:00:00Z') });
+    const after = (await runOpsTool('who_owes_me', {}, ctx(A))).data as unknown as Row;
+    expect(after).toMatchObject({ outstandingIls: 20, suppliers: [{ oldestWaitingDays: 20, oldestUnansweredDays: 3 }] });
+  });
+
   it('recovery off → an honest "not available", never ₪0', async () => {
     await setFeatures(A, { aiAssistant: true });
     const r = await runOpsTool('who_owes_me', {}, ctx(A));
@@ -175,8 +185,7 @@ describe('vat_at_risk (vat/vatAtRisk — its own figure)', () => {
 });
 
 describe('interim tools (sources not merged yet) answer honestly', () => {
-  it('intake_stuck / to_pay_this_week → available:false, never ₪0 (waiting_for_me is live on G-12a)', async () => {
-    expect((await runOpsTool('intake_stuck', {}, ctx(A))).data).toEqual({ available: false, reason: 'not_live' });
+  it('to_pay_this_week → available:false, never ₪0 (waiting_for_me is live on G-12a, intake_stuck on AU-02)', async () => {
     expect((await runOpsTool('to_pay_this_week', {}, ctx(A))).data).toEqual({ available: false, reason: 'due_dates_not_live' });
     await setFeatures(A, { aiAssistant: true });
     expect((await runOpsTool('to_pay_this_week', {}, ctx(A))).data).toEqual({ available: false, reason: 'feature_off', feature: 'payRun' });

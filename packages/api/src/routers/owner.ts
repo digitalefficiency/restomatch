@@ -1,3 +1,4 @@
+import { withJitOff } from '../payRun/jit';
 import {
   computeLeakGrouped,
   computeLeakSummary,
@@ -186,7 +187,9 @@ export const ownerRouter = router({
   leakHero: memberProcedure
     .input(z.object({ monthOffset: z.number().int().min(-24).max(0).optional() }).optional())
     .query(async ({ ctx, input }): Promise<LeakHeroView> => {
-      const hero = await computeLeakHero(ctx.db, ctx.session.restaurantId, { monthOffset: input?.monthOffset });
+      // G-09 round 21 (II): JIT off for the hero read (a savepoint) — its plan sits near the JIT
+      // optimize threshold, where an estimate drift costs ~1.2 s of LLVM per call.
+      const hero = await withJitOff(ctx.db, (tx) => computeLeakHero(tx, ctx.session.restaurantId, { monthOffset: input?.monthOffset }));
       return seesNoMoney(ctx.session.role) ? stripHero(hero) : hero;
     }),
 

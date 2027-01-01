@@ -21,9 +21,7 @@ export async function NotFoundContent() {
       className="mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center sm:py-28"
       data-testid="not-found"
     >
-      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/25">
-        <Compass className="h-6 w-6" aria-hidden="true" />
-      </span>
+      <Compass className="h-8 w-8 text-primary" aria-hidden="true" />
       <p className="mt-5 text-sm font-semibold tabular-nums text-primary">{t('notFound.code')}</p>
       <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-ink">
         {t('notFound.title')}

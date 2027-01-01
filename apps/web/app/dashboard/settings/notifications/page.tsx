@@ -21,7 +21,7 @@ export default async function NotificationsPage() {
   const t = await getT(common);
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <SectionHeader level={1} title={t('pwa.notify.title')} subtitle={t('pwa.notify.subtitle')} />
+      <SectionHeader title={t('pwa.notify.title')} subtitle={t('pwa.notify.subtitle')} />
       <NotificationsClient />
     </div>
   );

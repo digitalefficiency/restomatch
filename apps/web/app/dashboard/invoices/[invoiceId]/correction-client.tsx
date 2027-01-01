@@ -75,6 +75,8 @@ export function InvoiceCorrection({
 
   // B8: hand-entered lines (an invoice the OCR could not read / held for review).
   const linesEditable = canEdit && !consolidated && invoice.linesEditable;
+  // A month invoice may list only its notes: no empty table, and nothing to add.
+  const noTable = consolidated && invoice.lines.length === 0;
   /** poLineId: the order line this hand line bills ('' = a line that was not ordered). */
   // #216's new line: quantity and unit price as numbers (unit prices keep 4 decimals, NUMERIC(12,4)); no type=number.
   const emptyNew: { poLineId: string; rawDescription: string; qtyBilled: number | null; unit: string; unitPriceBilled: number | null } = {
@@ -304,8 +306,8 @@ export function InvoiceCorrection({
           data-testid="correction-error"
           className={
             openQuestions
-              ? 'rounded-md border-s-4 border-line bg-surface-2 px-3 py-2 text-sm text-ink'
-              : 'rounded-md border-s-4 border-danger bg-danger/5 px-3 py-2 text-sm text-danger'
+              ? 'rounded-md bg-surface-2 px-3 py-2 text-sm text-ink'
+              : 'rounded-md bg-danger/5 px-3 py-2 text-sm text-danger'
           }
         >
           {error}
@@ -345,7 +347,7 @@ export function InvoiceCorrection({
         <div
           role="status"
           data-testid="invoice-duplicate-notice"
-          className="rounded-md border-s-4 border-line bg-surface-2 px-3 py-2 text-sm text-ink"
+          className="rounded-md bg-surface-2 px-3 py-2 text-sm text-ink"
         >
           {t('correction.duplicateOf', { number: invoice.duplicateOf.invoiceNumber })}
         </div>
@@ -355,7 +357,7 @@ export function InvoiceCorrection({
         <div
           role="status"
           data-testid={invoice.ocrFailed ? 'invoice-ocr-failed' : 'invoice-ocr-pending'}
-          className="rounded-md border-s-4 border-line bg-surface-2 px-3 py-2 text-sm text-ink"
+          className="rounded-md bg-surface-2 px-3 py-2 text-sm text-ink"
         >
           {invoice.ocrFailed
             ? invoice.ocrFailureReason === 'quota_exceeded'
@@ -369,14 +371,14 @@ export function InvoiceCorrection({
         <div
           role="status"
           data-testid="invoice-lines-locked"
-          className="rounded-md border-s-4 border-line bg-surface-2 px-3 py-2 text-sm text-ink"
+          className="rounded-md bg-surface-2 px-3 py-2 text-sm text-ink"
         >
           {t(`correction.linesLocked.${lockNotice}`)}
         </div>
       ) : null}
 
       {/* Header */}
-      <Card flow elevated padding="lg">
+      <Card elevated padding="lg">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-ink">{t('correction.details')}</h2>
@@ -458,6 +460,7 @@ export function InvoiceCorrection({
           <HebrewToggle />
         </div>
       ) : null}
+      {noTable ? null : (
       <Card elevated padding="none" className="overflow-x-auto">
         <table className="w-full text-start text-sm">
           <thead>
@@ -666,6 +669,7 @@ export function InvoiceCorrection({
           </tbody>
         </table>
       </Card>
+      )}
 
     </div>
   );

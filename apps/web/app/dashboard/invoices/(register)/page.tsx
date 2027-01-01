@@ -1,151 +1,79 @@
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
-import { SectionHeader } from '@/lib/components';
-import { getLocale, getT } from '@/lib/i18n/server';
-import { invoices as invoicesNs } from '@/lib/i18n/messages/invoices';
-import { createServerCaller } from '@/lib/trpc/server';
-import { RegisterClient, type RegisterPageCopy } from './register-client';
-import type { InvoiceStateKey, RegisterRow } from './columns';
-import { pickRegisterMonth } from './month';
 import { auth } from '@/auth';
+import { getLocale } from '@/lib/i18n/server';
 import { enabledFeatures } from '@/lib/ingest/features';
-import { formatDate } from '@/lib/i18n/format';
-import { holdReasonKeys } from '../hold-reasons';
-import type { LinesView } from './register-client';
+import type { GapRole } from '@/lib/invoices/types';
+import { createServerCaller } from '@/lib/trpc/server';
+import { readMonth } from './read-month';
+import { RegisterClient } from './register-client';
+import { RegisterSkeleton } from './register-skeleton';
 
 export const dynamic = 'force-dynamic';
 
-const TABS = ['review', 'lines', 'awaiting', 'matched', 'held', 'paid', 'noAllocation', 'intake'] as const;
-const STATES: InvoiceStateKey[] = [
-  'included',
-  'in_ocr',
-  'awaiting_count',
-  'awaiting_link',
-  'clean',
-  'flagged_open',
-  'claim_open',
-  'held_duplicate',
-  'approved',
-  'paid',
-];
+/**
+ * No route-level loading.tsx here: on a same-route navigation (the previous or the next month) it
+ * replaced the whole page and could leave the transition suspended (W1-04's soft-nav gate, as
+ * `approvals/page.tsx` records). An un-keyed Suspense inside the page streams the skeleton on the
+ * first load only; a later month keeps the current one on screen until the new one is ready.
+ */
+// Cast wrapper: two @types/react majors are hoisted in the workspace (STATE.md).
+const SuspenseBoundary = Suspense as unknown as React.ComponentType<{
+  fallback: React.ReactNode;
+  children?: React.ReactNode;
+}>;
+
+type SearchParams = Promise<{ month?: string | string[] }>;
+
+/** The roles that enter this area, each with its own "אצלכם". The receiver and the chef never do. */
+const viewerOf = (role: string | null | undefined): GapRole | null =>
+  role === 'owner' || role === 'manager' || role === 'bookkeeper' ? role : null;
 
 /**
- * W2-02 · the invoice register (exec-desktop-02, ia-nav-13): every invoice of the
- * month by its ONE canonical state (G-05 `invoices/state.ts`), with the ₪ gap.
- * Owner, manager and bookkeeper (`money.view`); the receiver and chef never.
+ * INV-02 · the invoices list (W2-02's register, SPEC §3): where each invoice of the month stands.
+ * One sentence, one card per place with sums that add up to the month, and rows that say with whom
+ * their gap is and why. It reads only: a decision is made on the approvals desk.
  */
-export default async function InvoicesRegisterPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ month?: string }>;
-}) {
-  const { month } = await searchParams;
-  const [caller, t, locale, session] = await Promise.all([createServerCaller(), getT(invoicesNs), getLocale(), auth()]);
-  // ?view=lines (train-C B2): the invoices waiting for a person — a failed or empty read, or a
-  // held one — from invoices.needsLines (not month-scoped). Its own error state; never "none".
-  const linesRes = await caller.invoices.needsLines().then(
-    (v) => ({ ok: true as const, v }),
-    () => ({ ok: false as const }),
-  );
-
-  let data: Awaited<ReturnType<typeof caller.invoices.list>> | null = null;
-  let monthOffset = pickRegisterMonth({ param: month, now: new Date(), currentMonthCount: 1 }).monthOffset;
-  let fellBack = false;
-  try {
-    data = await caller.invoices.list({ monthOffset });
-    // First days of a month: an empty current month opens the previous one, with a chip back.
-    const pick = pickRegisterMonth({ param: month, now: new Date(), currentMonthCount: data.rows.length });
-    if (pick.fellBack) {
-      monthOffset = pick.monthOffset;
-      fellBack = true;
-      data = await caller.invoices.list({ monthOffset });
-    }
-  } catch (err) {
-    if (err instanceof TRPCError && err.code === 'FORBIDDEN') notFound();
-    data = null; // in-shell error state with retry, never an empty ₪0 register
-  }
-
-  const copy: RegisterPageCopy = {
-    caption: t('register.caption'),
-    tabs: Object.fromEntries(TABS.map((k) => [k, t(`register.tabs.${k}`)])) as RegisterPageCopy['tabs'],
-    col: {
-      date: t('register.col.date'),
-      supplier: t('register.col.supplier'),
-      number: t('register.col.number'),
-      total: t('register.col.total'),
-      due: t('register.col.due'),
-      gap: t('register.col.gap'),
-      status: t('register.col.status'),
-      allocation: t('register.col.allocation'),
-    },
-    state: Object.fromEntries(STATES.map((s) => [s, t(`state.${s}`)])) as RegisterPageCopy['state'],
-    allocationYes: t('register.allocationYes'),
-    allocationNo: t('register.allocationNo'),
-    allocationNa: t('register.allocationNa'),
-    consolidated: t('register.consolidated'),
-    open: t('register.open'),
-    intakeHint: t('register.intakeHint'),
-    intakeCta: t('register.intakeCta'),
-    prevMonth: t('register.prevMonth'),
-    nextMonth: t('register.nextMonth'),
-    prevMonthShown: t('register.prevMonthShown'),
-    currentMonth: t('register.currentMonth'),
-    error: t('register.error'),
-    retry: t('register.retry'),
-    peekTotal: t('register.peekTotal'),
-    peekGap: t('register.peekGap'),
-  };
-
-  const readOnly = session?.user?.role === 'bookkeeper';
-  // B4: the 'נכנסות' tab and its inbox CTA exist only when an intake channel is on —
-  // with ingestWhatsapp and ingestEmail off, /dashboard/inbox is a 404 (a dead end).
-  const features = await enabledFeatures(session?.user?.restaurantId);
-  const intakeOn = features.includes('ingestWhatsapp') || features.includes('ingestEmail');
-  const dd = (d: Date | string | null) =>
-    d ? formatDate(new Date(d), locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '.') : null;
-  const lines: LinesView | null = linesRes.ok
-    ? {
-        count: linesRes.v.count,
-        rows: linesRes.v.rows.map((r) => {
-          const held = r.reason === 'held';
-          return {
-            id: r.id,
-            supplier: (locale === 'en' && r.supplierNameEn ? r.supplierNameEn : r.supplierName) ?? t('needsLines.noSupplier'),
-            meta: [dd(r.invoiceDate), r.invoiceNumber ?? t('needsLines.noNumber')].filter(Boolean).join(' · '),
-            held,
-            reason: held ? null : t(`needsLines.reason.${r.reason}`),
-            chips: holdReasonKeys(r.reviewReasons).map((k) => t(`needsLines.held.${k}`)),
-            open: t(readOnly ? 'needsLines.openReadOnly' : held ? 'needsLines.openHeld' : 'needsLines.open'),
-          };
-        }),
-        empty: t('needsLines.empty'),
-        emptyBody: t('needsLines.emptyBody'),
-        caption: t('needsLines.caption'),
-      }
-    : null;
-
-  const rows: RegisterRow[] | null = data
-    ? data.rows.map((r) => ({
-        id: r.id,
-        invoiceNumber: r.invoiceNumber,
-        invoiceDate: r.invoiceDate ? new Date(r.invoiceDate).toISOString() : null,
-        dueDate: r.dueDate ? new Date(r.dueDate).toISOString() : null,
-        supplierName: r.supplierName,
-        totalInclVatAgorot: r.totalInclVatAgorot,
-        gapAgorot: r.gapAgorot,
-        state: r.state,
-        tab: r.tab,
-        hasAllocation: r.hasAllocation,
-        allocationNumber: r.allocationNumber,
-        allocationRequired: r.allocationRequired,
-        consolidated: r.consolidated,
-      }))
-    : null;
-
+export default async function InvoicesListPage({ searchParams }: { searchParams: SearchParams }) {
+  const session = await auth();
+  const viewer = viewerOf(session?.user?.role);
+  if (!viewer) notFound();
   return (
-    <div>
-      <SectionHeader level={1} title={t('register.title')} subtitle={t('register.subtitle')} />
-      <RegisterClient rows={rows} counts={data?.counts ?? null} lines={lines} intake={intakeOn} monthOffset={monthOffset} fellBack={fellBack} locale={locale} copy={copy} />
-    </div>
+    <SuspenseBoundary fallback={<RegisterSkeleton />}>
+      <Register searchParams={searchParams} viewer={viewer} restaurantId={session?.user?.restaurantId} />
+    </SuspenseBoundary>
+  );
+}
+
+async function Register({
+  searchParams,
+  viewer,
+  restaurantId,
+}: {
+  searchParams: SearchParams;
+  viewer: GapRole;
+  restaurantId: Parameters<typeof enabledFeatures>[0];
+}) {
+  const { month: monthParam } = await searchParams;
+  const month = (Array.isArray(monthParam) ? monthParam[0] : monthParam) ?? null;
+  const [caller, locale] = await Promise.all([createServerCaller(), getLocale()]);
+  const [read, features] = await Promise.all([
+    readMonth(caller.invoices, { month, viewer, locale, now: new Date() }, (err) => {
+      if (err instanceof TRPCError && err.code === 'FORBIDDEN') notFound();
+    }),
+    enabledFeatures(restaurantId),
+  ]);
+  return (
+    <>
+      {/* Paper alone: Chromium cuts a side off a right-to-left page that is not printed at 100 %. The list keeps its direction. */}
+      <style>{'@page { direction: ltr; }'}</style>
+      <RegisterClient
+        sent={read}
+        intakeOn={features.includes('ingestWhatsapp') || features.includes('ingestEmail')}
+        viewer={viewer}
+        monthParam={month}
+      />
+    </>
   );
 }

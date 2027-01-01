@@ -25,6 +25,8 @@ describe('inventory.submitForClose', () => {
     expect(rows.map((x) => x.target).sort()).toEqual(['manager-HA@w207.test', 'owner-HA@attack.test']);
     expect(rows.every((x) => x.channel === 'email' && !x.target.startsWith('role:'))).toBe(true);
     for (const x of rows) expect(`${x.subject} ${x.body}`).not.toMatch(/₪/);
+    // The day is written like every other date, never 2026-12-31.
+    for (const x of rows) expect(x.body).toMatch(/^ספירת המלאי מ-\d{2}\.\d{2}\.\d{4} מוכנה לסגירה/);
   });
 
   it('a replay adds no second audit row and no second notification', async () => {

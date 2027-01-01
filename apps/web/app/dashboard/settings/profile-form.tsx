@@ -69,7 +69,7 @@ export function ProfileForm({ initial, canEdit }: { initial: Profile; canEdit: b
       ) : null}
 
       {/* The section's head (פרטי המסעדה, its subtitle) names this card: no second title here. */}
-      <Card flow elevated padding="lg">
+      <Card elevated padding="lg">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={t('profile.name')} htmlFor="prof-name">
             <Input

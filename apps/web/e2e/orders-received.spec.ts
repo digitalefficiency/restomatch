@@ -172,6 +172,8 @@ for (const vp of VIEWPORTS) {
         await expect(badge).toHaveAttribute('data-status', 'received');
         await expect(badge).toHaveText(RECEIVED_LABEL[locale]);
 
+        // UNSLOP-05: the status filter is inside "סינון".
+        await page.getByTestId('orders-filter').getByRole('button').first().click();
         await page.getByRole('button', { name: RECEIVED_FILTER[locale], exact: true }).click();
         await expect(rowStatus(page)).toHaveAttribute('data-status', 'received');
 

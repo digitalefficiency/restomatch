@@ -135,7 +135,7 @@ async function prodRolesAndLocales(browser: Browser) {
         await expectPage(page, '/dashboard/inbox', locale);
         const msgs = await page.getByTestId('ingest-message').count();
         check(msgs >= 4, `${role}: inbox lists ${msgs} received messages`);
-        const title = locale === 'he' ? 'תיבת חשבוניות' : 'Invoice inbox';
+        const title = locale === 'he' ? 'חשבוניות נכנסות' : 'Incoming invoices';
         check(await page.getByRole('heading', { name: title }).first().isVisible(), `${role}: inbox title "${title}"`);
         const manage = await page.getByRole('button', { name: locale === 'he' ? 'דחייה' : 'Reject' }).count();
         check(role === 'bookkeeper' ? manage === 0 : manage > 0, `${role}: review buttons ${role === 'bookkeeper' ? 'hidden (read-only)' : 'shown'}`);
@@ -352,7 +352,7 @@ async function devApprove(browser: Browser, rid: string) {
   const page = await login(context, 'manager', 'en');
   await page.goto(`${BASE}/dashboard/inbox?filter=needs_review`, { waitUntil: 'networkidle' });
   const before = await page.getByTestId('ingest-document').count();
-  await page.getByRole('button', { name: 'Approve and read' }).first().click();
+  await page.getByRole('button', { name: 'Approve and send for reading' }).first().click();
   await page.getByText('The document was sent for reading').waitFor({ timeout: 20_000 });
   let after = before;
   for (let i = 0; i < 40 && after === before; i += 1) {

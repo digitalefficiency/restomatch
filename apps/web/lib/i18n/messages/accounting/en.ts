@@ -2,18 +2,18 @@ import type { Shape } from '../../translate';
 import type { he } from './he';
 
 export const en: Shape<typeof he> = {
-  title: 'Accounting exports',
+  title: 'Accounting export',
   subtitle:
     'Every checked invoice — including invoices with an open gap (flagged in the file). CSV for spreadsheets, or the Israeli “uniform file” (1000) for bookkeeping software.',
   summary: {
     label: 'What the file will contain',
     loading: 'Counting the invoices in this range…',
-    invoices: '{count} invoices',
+    invoices: '{count, plural, one {# invoice} other {# invoices}}',
     withGap: '{count} with an open gap',
     inDispute: 'under review with the supplier',
     none: 'No checked invoices in this range.',
     disputedNote: 'Invoices with an open gap are included and flagged in the “status” and “₪ under review with suppliers” columns — don’t post them as fully payable before the decision.',
-    undated: '{count} without a date will be left out',
+    undated: '{count, plural, other {# without a date}} will be left out',
   },
   range: 'Date range',
   from: 'From',
@@ -37,11 +37,11 @@ export const en: Shape<typeof he> = {
     body: 'For bookkeeping software / the Israel Tax Authority',
     button: 'Download uniform file',
   },
-  downloaded: 'Downloaded — {count} invoices.',
+  downloaded: 'Downloaded — {count, plural, one {# invoice} other {# invoices}}.',
   downloadedEmpty: 'No checked invoices in this range. The file downloaded empty (headers only).',
   undated: 'Not in the file — checked invoices from this range with no invoice date: {count}. Add the date on the invoice page and download again.',
   failed: 'Download failed.',
-  note: 'Every checked invoice is included: “matched”, “disputed” (flagged in the status column), “approved” and “paid”. Invoices still in OCR, and consolidated invoices waiting for their delivery notes, are left out, as is a copy flagged as a duplicate invoice (unless the flag was rejected as “not a duplicate”). Dates follow Israel time.',
+  note: 'Every checked invoice is included: “matched”, “disputed” (flagged in the status column), “approved” and “paid”. Invoices still being read, and consolidated invoices waiting for their delivery notes, are left out, as is a copy flagged as a duplicate invoice (unless the flag was rejected as “not a duplicate”). Dates follow Israel time.',
   close: {
     title: 'Month close',
     subtitle: 'What is still open before you close the month for the accountant',
@@ -57,11 +57,11 @@ export const en: Shape<typeof he> = {
       pending: 'Waiting',
       off: 'Not active',
     },
-    count: '{count} items',
+    count: '{count, plural, one {# item} other {# items}}',
     notTracked: 'Not recorded yet',
     steps: {
       unchecked: { title: 'Invoices not checked yet', body: 'This month’s invoices still being read or waiting to be linked to an order', verb: 'Check invoices' },
-      gaps: { title: 'Discrepancies awaiting a decision', body: 'The same figure as “Waiting for your decision” on the home page.', verb: 'Decide discrepancies' },
+      gaps: { title: 'Discrepancies awaiting a decision', body: 'The same figure as “Awaiting your decision” on the home page.', verb: 'Decide discrepancies' },
       claims: { title: 'Credit requests not sent', body: 'Credits you decided to request that have not been sent to the supplier.', verb: 'Send requests' },
       consolidated: { title: 'Consolidated invoices waiting', body: 'Consolidated invoices waiting for their delivery notes, which is normal', verb: 'Open the consolidated invoice' },
       deliveryNotes: { title: 'Delivery notes with no invoice', body: 'Goods received this month that no invoice covers yet (before VAT).', verb: 'Open the supplier ledger' },
@@ -73,7 +73,7 @@ export const en: Shape<typeof he> = {
     label: 'Before you download',
     vat: 'VAT',
     excludedLabel: 'Not in the file',
-    count: '{count} invoices',
+    count: '{count, plural, one {# invoice} other {# invoices}}',
     fix: 'Fix',
     reasons: {
       notChecked: 'Not checked yet',
@@ -81,7 +81,7 @@ export const en: Shape<typeof he> = {
       undated: 'No invoice date',
       notInUniform: 'Missing from the uniform file',
     },
-    missingBusinessId: '{count} from suppliers with no business ID',
+    missingBusinessId: '{count, plural, one {1 from a supplier with no business ID} other {# from suppliers with no business ID}}',
     shortTotal: '{count} at a total accepted as short of its pages',
   },
 };

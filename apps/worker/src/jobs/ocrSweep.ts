@@ -40,7 +40,7 @@
  * retry could only be refused ('disabled') or re-stub the demo, so with nobody
  * listed the sweep does nothing.
  */
-import { multiPageEnabled, REMATCH_PENDING_KEY, WINDOW_MAX_ATTEMPTS } from '@restomatch/api';
+import { multiPageEnabled, OCR_STUCK_MAX_AGE_MS, REMATCH_PENDING_KEY, WINDOW_MAX_ATTEMPTS } from '@restomatch/api';
 import type { Sql } from '@restomatch/queue';
 import { insertJob } from '@restomatch/queue';
 import { makeWorker, workerSql, type WorkerJob } from '../queue';
@@ -49,8 +49,6 @@ import { claudeOcrRestaurantIds, rowScanUrl } from './ocrInvoice';
 export type OcrSweepJob = { now?: string };
 
 export const OCR_SWEEP_STALE_AFTER_MS = 10 * 60_000;
-/** Signed scan URLs live 30 min; leave a margin for the OCR fetch itself. */
-export const OCR_SWEEP_MAX_AGE_MS = 25 * 60_000;
 /** Max invoices re-enqueued per sweep. */
 export const OCR_SWEEP_BATCH = 50;
 
@@ -86,7 +84,7 @@ export async function runOcrSweep(
   const only = [...restaurantIds].map((id) => id.toLowerCase());
   if (only.length === 0) return { requeued: [], raced: [] };
   const staleBefore = new Date(now.getTime() - OCR_SWEEP_STALE_AFTER_MS);
-  const notBefore = new Date(now.getTime() - OCR_SWEEP_MAX_AGE_MS);
+  const notBefore = new Date(now.getTime() - OCR_STUCK_MAX_AGE_MS);
   // A scan is pending since it was registered — or since its latest RETAKE
   // (registerInvoice: same invoice, new photo, back to ocr_pending; audited
   // 'receiving.invoice_retaken'). Only jobs from that moment on are "on record":

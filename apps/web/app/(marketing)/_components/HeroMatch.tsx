@@ -125,14 +125,11 @@ export function HeroMatch() {
 
   return (
     <figure ref={root} className="relative mx-auto w-full max-w-xl">
-      <div aria-hidden="true" className="glow-primary-blob pointer-events-none absolute -inset-10 rounded-full blur-3xl" />
       <div
         role="img"
         aria-label={t('visual.labelFull', { amount: formatIls(TOTAL, { locale }) })}
         className="relative overflow-hidden rounded-3xl border border-line bg-surface/90 shadow-card backdrop-blur"
       >
-        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
-
         {/* Three documents, linked */}
         <div className="flex items-center gap-1.5 border-b border-line px-4 py-3 sm:gap-2 sm:px-5">
           {docs.map((d, i) => {
@@ -169,7 +166,7 @@ export function HeroMatch() {
           <span
             data-beam
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-2 top-0 rounded-xl border border-primary/40 bg-primary/[0.06] opacity-0 shadow-glow-primary sm:inset-x-3"
+            className="pointer-events-none absolute inset-x-2 top-0 rounded-xl border border-primary/40 bg-primary/[0.06] opacity-0 sm:inset-x-3"
           />
           <div className="grid grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_auto] items-center gap-x-2 px-2 pb-1.5 text-[11px] text-muted ltr:font-mono ltr:text-[10px] ltr:uppercase ltr:tracking-wider sm:text-xs ltr:sm:text-[11px]">
             <span>{t('visual.colItem')}</span>
@@ -209,7 +206,7 @@ export function HeroMatch() {
                           <TriangleAlert className="h-3 w-3" aria-hidden="true" />
                           {t(STATUS_LABEL[r.status])}
                         </span>
-                        <span className="tabular-nums">{formatIls(r.delta, { locale })}</span>
+                        <span className="tabular-nums text-ink">{formatIls(r.delta, { locale })}</span>
                       </span>
                     ) : (
                       <>
@@ -227,17 +224,16 @@ export function HeroMatch() {
         {/* The ₪ landing */}
         <div
           data-totalcard
-          className="relative m-3 mt-0 overflow-hidden rounded-2xl border border-danger/30 bg-danger/[0.08] p-4 shadow-glow-danger sm:m-4 sm:mt-0"
+          className="m-3 mt-0 rounded-2xl border border-line bg-surface p-4 sm:m-4 sm:mt-0"
         >
-          <span aria-hidden="true" className="absolute inset-y-0 start-0 w-0.5 leak-gradient" />
           <div className="flex items-end justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold text-danger">{t('visual.totalLabel')}</p>
+              <p className="text-xs font-semibold text-ink">{t('visual.totalLabel')}</p>
               <p className="mt-1 text-xs text-muted">{t('visual.totalSub')}</p>
             </div>
             <p
               data-total
-              className="text-3xl font-extrabold tabular-nums tracking-tight text-danger drop-shadow-glow-danger sm:text-4xl"
+              className="text-3xl font-extrabold tabular-nums tracking-tight text-ink sm:text-4xl"
             >
               {formatIls(TOTAL, { locale })}
             </p>

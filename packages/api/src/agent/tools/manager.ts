@@ -4,7 +4,7 @@
  * (owner.ts, shared `roles`).
  */
 import type { AgentTool } from '../registry';
-import { count, name } from '../render';
+import { count, counted, name } from '../render';
 import { arr, obj, PO_INPUT, PO_INPUT_JSON, procedureTool } from './common';
 
 const SEND_STATE_HE: Record<string, string> = {
@@ -55,7 +55,7 @@ export const supplierConfirmResponses = procedureTool<{ poId: string }>({
     if (!s.answered) return ['הספק עדיין לא ענה על אישור ההזמנה.'];
     if (s.status === 'confirmed') return ['הספק אישר את ההזמנה כפי שהיא.'];
     return [
-      `הספק עדכן ${count(arr(s.changedLines).length)} שורות`,
+      `הספק עדכן ${counted(arr(s.changedLines).length, 'שורה אחת', 'שורות')}`,
       ...arr(s.changedLines)
         .slice(0, 3)
         .map((l) => `${name(l.item)}: ${count(l.qtyAvailable)} במקום ${count(l.qtyOrdered)}`),

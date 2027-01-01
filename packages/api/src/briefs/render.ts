@@ -1,4 +1,4 @@
-import { renderEmail } from '../notifications/templates';
+import { emailLink, renderEmail } from '../notifications/templates';
 import type { BriefLocale } from './types';
 
 export function esc(s: string): string {
@@ -30,7 +30,7 @@ export function briefHtml(args: {
     .map(
       (l) =>
         `<li style="margin:4px 0;text-align:${align}">${esc(l.text)}${
-          l.href ? ` · <a href="${esc(l.href)}" style="color:#4f46e5">${esc(l.linkLabel ?? '')}</a>` : ''
+          l.href ? ` · ${emailLink(l.href, l.linkLabel ?? '')}` : ''
         }</li>`,
     )
     .join('');

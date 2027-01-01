@@ -316,13 +316,14 @@ test.describe('owner home', () => {
       await expect(page.getByTestId('needs-decide-notes')).toBeVisible();
       await page.getByTestId('needs-decide').click();
       await page.waitForURL(/\/dashboard\/approvals/);
-      // DS3-04: the four tiles became one head sentence; `summary-claimable` keeps the sum, its basis "לפני מע״מ"
-      // beside it.
-      await expect(page.getByTestId('approvals-summary-line')).toContainText(apHe.summary.atRiskBasis);
-      const tile = page.getByTestId('summary-claimable');
-      await expect(tile).toBeVisible();
-      // Home renders whole ₪, the tile agorot: compare at whole-shekel precision.
-      expect(Math.abs(amount(await tile.innerText()) - v), 'approvals claimable ₪ vs the Needs-you row').toBeLessThanOrEqual(0.5);
+      // DS3-04: the four tiles became one head sentence. INV-04 slice 5 (SPEC §5.2): the head prints the ₪ routed to
+      // the viewer, its basis "לפני מע״מ" beside it; the server's "you may decide" ₪ stays on the line as
+      // `data-claimable-agorot`, the figure the Needs-you row shows.
+      const head = page.getByTestId('approvals-summary-line');
+      await expect(head).toContainText(apHe.summary.atRiskBasis);
+      const claimable = Number(await head.getAttribute('data-claimable-agorot')) / 100;
+      // Home renders whole ₪, the line agorot: compare at whole-shekel precision.
+      expect(Math.abs(claimable - v), 'approvals claimable ₪ vs the Needs-you row').toBeLessThanOrEqual(0.5);
       checked.push('decide');
       await page.goto('/dashboard');
     }

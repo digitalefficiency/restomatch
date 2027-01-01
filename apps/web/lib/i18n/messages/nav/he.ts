@@ -142,7 +142,7 @@ export const he = {
   loading: 'טוען',
   /** W2-08: nav badges, the bell and the cross-branch 404. */
   badge: {
-    items: '{count} פריטים',
+    items: '{count, plural, one {פריט אחד} other {# פריטים}}',
     atRisk: '{amount} בסיכון',
     owed: '{amount} זיכויים פתוחים',
     unchecked: '{amount} עוד לא נבדקו',
@@ -152,9 +152,9 @@ export const he = {
   bell: {
     activity: 'מה קרה',
     label: 'מחכה לך',
-    unseen: '{count} חדשים',
+    unseen: 'חדשים: {count}',
     title: 'מחכה לך',
-    empty: 'אצלך הכול מטופל ✓',
+    empty: 'אצלכם הכול מטופל ✓',
     close: 'סגירה',
     all: 'לדף הבית',
     failed: 'לא נטען · נסו שוב',

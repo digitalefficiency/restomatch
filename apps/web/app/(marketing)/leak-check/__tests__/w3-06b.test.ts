@@ -83,7 +83,10 @@ describe('W3-06b · a11y: focus after ✕ and DOM order (conductor Q9 / Q6)', ()
 describe('W3-06b · ₪ on the leak-check result is never mono (conductor M8)', () => {
   it('the per-row and total ₪ cells keep tabular-nums without font-mono', () => {
     const page = readFileSync(join(__dirname, '../result/page.tsx'), 'utf8');
-    for (const line of page.split('\n').filter((l) => /text-danger/.test(l) && /tabular-nums/.test(l))) {
+    // UNSLOP-01 item 5: amounts are ink, not red.
+    const cells = page.split('\n').filter((l) => /text-ink/.test(l) && /tabular-nums/.test(l));
+    expect(cells.length).toBeGreaterThanOrEqual(2);
+    for (const line of cells) {
       expect(line).not.toMatch(/(^|[\s"])font-mono/);
     }
     expect(page).toMatch(/tabular-nums/);

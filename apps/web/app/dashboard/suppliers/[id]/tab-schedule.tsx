@@ -146,7 +146,7 @@ export function SupplierScheduleTab({
           description={hasSaved ? t('schedule.clearedPending') : t('schedule.emptyBody')}
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button variant="primary" size="sm" onClick={() => setRowsAnd([newWindow()])}>
+              <Button variant="secondary" size="sm" onClick={() => setRowsAnd([newWindow()])}>
                 <Plus className="h-4 w-4" aria-hidden="true" /> {t('schedule.define')}
               </Button>
               {hasSaved ? (
@@ -164,7 +164,7 @@ export function SupplierScheduleTab({
   return (
     <div className="space-y-4">
       {current.map((row, i) => (
-        <Card key={row.key} elevated flow>
+        <Card key={row.key} elevated>
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-base font-semibold text-ink">
               {current.length > 1 ? t('schedule.windowN', { n: i + 1 }) : t('schedule.window')}

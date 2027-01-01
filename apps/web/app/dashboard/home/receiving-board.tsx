@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { ArrowLeft, Clock, FileQuestion, PackageCheck, Truck } from 'lucide-react';
 import { Badge, cn } from '@/lib/components';
+import { formatClock, formatDay } from '@/lib/components/money/format';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import type { Translator } from '@/lib/i18n/translate';
 import type { he as overviewHe } from '@/lib/i18n/messages/overview/he';
-import { buildBoard, isClosed, truckHref, type BoardExpectation, type BoardItem } from './board';
+import { buildBoard, hasHour, isClosed, truckHref, type BoardExpectation, type BoardItem } from './board';
 
 type T = Translator<typeof overviewHe>;
 
@@ -16,21 +17,28 @@ const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
  * with one 56 px CTA naming its next state, then late / now / later / no date /
  * received. Open receipts are neutral (never a warning); closed ones read
  * "התקבל ✓" and open read-only. No ₪ anywhere: this is the back door.
+ *
+ * `show`: 'all' is the owner's and the manager's one board. The receiver has two tabs
+ * (UNSLOP-08): "היום" passes 'open' and lists only what still has to be received; what
+ * was already received is on "קבלות" (receiving/receipts-list.tsx).
  */
 export function ReceivingBoard({
   rows,
   t,
   locale,
   now = new Date(),
+  show = 'all',
 }: {
   rows: readonly BoardExpectation[];
   t: T;
   locale: Locale;
   now?: Date;
+  show?: 'all' | 'open';
 }) {
   const board = buildBoard(rows, now);
   const n = (v: number) => formatNumber(v, locale);
-  const empty = rows.length === 0;
+  // With the received ones elsewhere, a day of nothing open and nothing received is an empty day.
+  const empty = show === 'open' ? !board.next && board.received.length === 0 : rows.length === 0;
   return (
     <div className="space-y-5" data-testid="receiving-board">
       {!empty ? (
@@ -56,7 +64,7 @@ export function ReceivingBoard({
       <Group id="now" title={t('board.groups.now')} items={board.now} t={t} locale={locale} />
       <Group id="later" title={t('board.groups.later')} items={board.later} t={t} locale={locale} />
       <Group id="undated" title={t('board.groups.undated')} items={board.undated} t={t} locale={locale} />
-      <Group id="received" title={t('board.groups.received')} items={board.received} t={t} locale={locale} />
+      {show === 'all' ? <Group id="received" title={t('board.groups.received')} items={board.received} t={t} locale={locale} /> : null}
 
       <div
         data-testid="board-no-po"
@@ -78,8 +86,16 @@ function supplierOf(item: BoardItem, locale: Locale) {
 
 function timeOf(item: BoardItem, t: T, locale: Locale) {
   if (!item.hasDeliveryDate) return t('board.noDate');
-  if (item.late) return t('board.state.lateSince', { date: formatDate(item.expectedAt, locale, { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) });
+  if (item.late) {
+    const day = formatDay(item.expectedAt, locale);
+    return t('board.state.lateSince', { date: hasHour(item) ? `${day} · ${formatClock(item.expectedAt, locale)}` : day });
+  }
   return formatDate(item.expectedAt, locale, { hour: '2-digit', minute: '2-digit' });
+}
+
+/** Late from an earlier day: its time is a whole date, which takes a line of its own where the card is narrow. */
+function showsDate(item: BoardItem) {
+  return item.late && item.hasDeliveryDate && !isClosed(item.state);
 }
 
 function ctaLabel(item: BoardItem, t: T) {
@@ -108,17 +124,19 @@ function NextTruck({ item, t, locale }: { item: BoardItem; t: T; locale: Locale 
         {t('board.next')}
       </h2>
       <div className="mt-2 flex items-start gap-3" data-record="">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-ink">
-          <Truck className="h-6 w-6" aria-hidden="true" />
-        </div>
+        <Truck className="mt-0.5 h-6 w-6 shrink-0 text-ink" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="text-xl font-semibold text-ink">
             <bdi>{supplierOf(item, locale)}</bdi>
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-muted">
-            <Clock className="h-4 w-4" aria-hidden="true" />
-            <span className="tabular-nums">{timeOf(item, t, locale)}</span>
-            <span aria-hidden="true">·</span>
+            <span className={cn('inline-flex items-center gap-2 tabular-nums', showsDate(item) && 'max-sm:basis-full')}>
+              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {timeOf(item, t, locale)}
+            </span>
+            <span aria-hidden="true" className={cn(showsDate(item) && 'max-sm:hidden')}>
+              ·
+            </span>
             <span className="tabular-nums">{t('board.items', { count: formatNumber(item.lineCount, locale) })}</span>
             <StateBadge item={item} t={t} />
           </p>
@@ -157,7 +175,8 @@ function Group({ id, title, items, t, locale }: { id: string; title: string; ite
   );
 }
 
-function TruckRow({ item, t, locale }: { item: BoardItem; t: T; locale: Locale }) {
+/** One truck: its supplier, time and items, and the one thing to do with it. Closed ones open the receipt. */
+export function TruckRow({ item, t, locale }: { item: BoardItem; t: T; locale: Locale }) {
   const closed = isClosed(item.state);
   return (
     <Link
@@ -176,12 +195,14 @@ function TruckRow({ item, t, locale }: { item: BoardItem; t: T; locale: Locale }
           <bdi>{supplierOf(item, locale)}</bdi>
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-          <span className="tabular-nums">
+          <span className={cn('tabular-nums', showsDate(item) && 'max-sm:basis-full lg:max-xl:basis-full')}>
             {closed && item.closedAt
               ? t('board.closedAt', { time: formatDate(item.closedAt, locale, { hour: '2-digit', minute: '2-digit' }) })
               : timeOf(item, t, locale)}
           </span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true" className={cn(showsDate(item) && 'max-sm:hidden lg:max-xl:hidden')}>
+            ·
+          </span>
           <span className="tabular-nums">{t('board.items', { count: formatNumber(item.lineCount, locale) })}</span>
           <StateBadge item={item} t={t} />
         </span>

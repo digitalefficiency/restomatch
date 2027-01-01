@@ -254,4 +254,41 @@ describe('baseline scan', () => {
     ]);
     expect(() => scan.parseContractCsv('תיאור,יחידה\nא,ב')).toThrow(/מחיר חוזה/);
   });
+
+  it('contract CSV: blank lines above the headers change nothing', () => {
+    const rows = scan.parseContractCsv(CONTRACT_CSV);
+    for (const eol of ['\n', '\r\n']) {
+      const file = CONTRACT_CSV.replaceAll('\n', eol);
+      for (const above of [eol, eol + eol, ` \t${eol}`, `\uFEFF${eol}`, `""${eol}`, `,,,,,${eol}`]) {
+        expect(scan.parseContractCsv(above + file)).toEqual(rows);
+      }
+    }
+  });
+
+  it('contract CSV: one line without its optional dates does not hand the file to the ";" in the names', () => {
+    const lines = ['5%,10.90,01/08/2026,30/09/2026', '9%,11.90', '28%,12.90,01/08/2026,30/09/2026'].map((rest) => `גבינה; 250 גרם; ${rest}`);
+    const rows = scan.parseContractCsv(['תיאור,מחיר חוזה לפני מע״מ,בתוקף מתאריך,בתוקף עד,יחידה', ...lines].join('\n'));
+    expect(rows.map((r) => [r.description, r.unitPrice, r.validTo])).toEqual([
+      ['גבינה; 250 גרם; 5%', 10.9, '2026-09-30'],
+      ['גבינה; 250 גרם; 9%', 11.9, null],
+      ['גבינה; 250 גרם; 28%', 12.9, '2026-09-30'],
+    ]);
+  });
+
+  it('contract CSV: a line that a comma without quotes cut in the wrong place stops the scan, by its line in the file', () => {
+    const head = 'מק״ט,תיאור,יחידה,מחיר חוזה לפני מע״מ,בתוקף מתאריך,בתוקף עד';
+    const fine = '7001,פרגית,קג,50.00,01/08/2026,30/09/2026';
+    const parse = (...lines: string[]) => scan.parseContractCsv(lines.join('\n'), 'x.csv');
+    for (const end of [',01/08/2026,30/09/2026', ',01/08/2026,', ',01/08/2026', ',,', '']) {
+      expect(() => parse('', head, fine, '', `7002,אנטריקוט,קג,3,261.50${end}`)).toThrow('x.csv row 5: "3,261.50"');
+    }
+    expect(() => parse(head, fine, '7002,אנטריקוט,קג,45,90,01/08/2026,')).toThrow('x.csv row 3: "45,90"');
+    // In quotes it is read, and a comma after every line changes nothing.
+    expect(parse(head, `${fine},`, '7002,אנטריקוט,קג,"3,261.50",01/08/2026,,').map((r) => r.unitPrice)).toEqual([50, 3261.5]);
+  });
+
+  it('contract CSV: a line without a price is named by its line in the file, blank lines counted', () => {
+    const file = '\n\nתיאור,יחידה,מחיר חוזה לפני מע״מ\nא,קג,5\n , \nב,קג,';
+    expect(() => scan.parseContractCsv(file, 'x.csv')).toThrow('x.csv row 6: needs a description and a positive contract price');
+  });
 });

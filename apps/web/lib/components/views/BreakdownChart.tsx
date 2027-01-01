@@ -5,7 +5,7 @@ import { formatNumber, formatPercent } from '@/lib/i18n/format';
 import { views } from '@/lib/i18n/messages/views';
 import { formatIls } from '@/lib/money';
 import { cn } from '../cn';
-import { DeltaBadge } from './DeltaBadge';
+import { Delta } from '../money/Delta';
 import type { ChartType, Compare, Density } from './state';
 
 export interface ChartRow {
@@ -47,7 +47,7 @@ export function BreakdownChart({
   chart: ChartType;
   density?: Density;
   compare?: Compare;
-  /** The comparison period is too thin to compare (isThinBase): ₪ differences only. */
+  /** The comparison period is too thin to judge (hero/model tooEarlyForPct): the changes stay grey. */
   thinBase?: boolean;
   caption: string;
   keyHeader: string;
@@ -74,13 +74,21 @@ export function BreakdownChart({
   const max = Math.max(...rows.map((r) => Math.max(r.value, r.previous ?? 0)), 0.01);
   const total = rows.reduce((s, r) => s + Math.round(r.value * 100), 0) / 100;
   const label = summary ?? caption;
+  // With no base for any row there is nothing to say about a change.
+  const compared = compare !== 'off' && rows.some((r) => r.previous != null);
 
   if (chart === 'line') return <LineFace rows={rows} max={max} caption={caption} label={label} ils={ils} compare={compare} />;
 
   if (chart === 'table') {
     const cell = compact ? 'px-3 py-1.5' : 'p-3';
     return (
-      <div className="overflow-x-auto rounded-2xl border border-line">
+      // Scrolls inside the card on a phone, so it takes the keyboard focus.
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label={caption}
+        className="overflow-x-auto rounded-2xl border border-line focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+      >
         <table className="w-full min-w-[520px] text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead className="border-b border-line bg-surface-2 text-xs text-subtle">
@@ -116,7 +124,7 @@ export function BreakdownChart({
                       {r.previous != null ? ils(r.previous) : '—'}
                     </td>
                     <td className={cell}>
-                      <DeltaBadge current={r.value} previous={r.previous} compare={compare} thinBase={thinBase} bare />
+                      <RowChange row={r} thinBase={thinBase} />
                     </td>
                   </>
                 ) : null}
@@ -144,46 +152,64 @@ export function BreakdownChart({
   return (
     <figure aria-label={label}>
       <figcaption className="sr-only">{label}</figcaption>
-      <ul className={compact ? 'space-y-1.5' : 'space-y-2.5'} data-record="">
-        {rows.map((r) => (
-          <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-body-sm">
-            <span className="col-start-1 row-start-1 min-w-0 truncate text-fg">{r.label}</span>
-            <div className={cn('col-start-1 row-start-2', compact ? 'h-1.5' : 'h-2')}>
-              {isZero(r.value) ? (
-                // A clean ₪0 row: a muted baseline tick, not a red stub.
-                <div className="h-full w-1 rounded-xs bg-line-strong" />
-              ) : (
-                <div className="rm-bar h-full rounded-xs bg-fg" style={{ width: `${Math.max(1.5, (r.value / max) * 100)}%` }} />
-              )}
-              {compare !== 'off' && r.previous != null && r.previous > 0 ? (
-                <div className="mt-0.5 h-1 rounded-xs bg-viz-prev" style={{ width: `${(r.previous / max) * 100}%` }} />
-              ) : null}
-            </div>
-            <span className="col-start-2 row-span-2 row-start-1 flex shrink-0 items-baseline gap-2 self-center">
-              {compare !== 'off' ? (
-                <DeltaBadge current={r.value} previous={r.previous} compare={compare} thinBase={thinBase} bare />
+      {/* One grid for all rows and the total: the bars, the changes and the amounts each share a column. On a phone the change sits under its amount. */}
+      <div
+        className={cn(
+          'grid gap-x-4 text-body-sm',
+          compared ? 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-8' : 'grid-cols-[minmax(0,1fr)_auto]',
+        )}
+      >
+        <ul className={cn('col-span-full grid grid-cols-subgrid', compact ? 'gap-y-1.5' : 'gap-y-2.5')} data-record="">
+          {rows.map((r) => (
+            <li key={r.key} className="col-span-full grid grid-cols-subgrid items-center">
+              <div className={cn('col-start-1 row-start-1 min-w-0', compared && 'max-sm:row-span-2')}>
+                <span className="mb-1 block truncate text-fg" title={r.label}>
+                  {r.label}
+                </span>
+                <div className={compact ? 'h-1.5' : 'h-2'}>
+                  {isZero(r.value) ? (
+                    // A clean ₪0 row: a muted baseline tick, not a red stub.
+                    <div className="h-full w-1 rounded-xs bg-line-strong" />
+                  ) : (
+                    <div className="rm-bar h-full rounded-xs bg-fg" style={{ width: `${Math.max(1.5, (r.value / max) * 100)}%` }} />
+                  )}
+                </div>
+                {compared && r.previous != null && r.previous > 0 ? (
+                  <div className="mt-0.5 h-1 rounded-xs bg-viz-prev" style={{ width: `${(r.previous / max) * 100}%` }} />
+                ) : null}
+              </div>
+              {compared ? (
+                <span className="col-start-2 row-start-2 flex justify-end sm:row-start-1 sm:justify-start rtl:justify-start">
+                  <RowChange row={r} thinBase={thinBase} />
+                </span>
               ) : null}
               <span
-                className={cn('num font-medium', isZero(r.value) ? 'text-fg-tertiary' : 'text-fg')}
+                className={cn('num col-start-2 row-start-1 text-right font-medium', compared && 'sm:col-start-3', isZero(r.value) ? 'text-fg-tertiary' : 'text-fg')}
                 data-testid="chart-row"
                 data-amount={r.value}
               >
                 {ils(r.value)}
               </span>
+            </li>
+          ))}
+        </ul>
+        {totalLabel ? (
+          <p className="col-span-full mt-3 grid grid-cols-subgrid items-baseline border-t border-line-rule pt-2 font-semibold text-fg">
+            <span className="col-start-1">{totalLabel}</span>
+            <span className={cn('num col-start-2 text-right', compared && 'sm:col-start-3')} data-testid="chart-total" data-amount={total}>
+              {ils(total)}
             </span>
-          </li>
-        ))}
-      </ul>
-      {totalLabel ? (
-        <p className="mt-3 flex items-baseline justify-between gap-3 border-t border-line-rule pt-2 text-body-sm">
-          <span className="font-semibold text-fg">{totalLabel}</span>
-          <span className="num font-semibold text-fg" data-testid="chart-total" data-amount={total}>
-            {ils(total)}
-          </span>
-        </p>
-      ) : null}
+          </p>
+        ) : null}
+      </div>
     </figure>
   );
+}
+
+/** The change of one row, in shekels: a rise in ink with a red arrow; a fall (not money that came back) and a thin base in grey. */
+function RowChange({ row, thinBase }: { row: ChartRow; thinBase: boolean }) {
+  if (row.previous == null) return <span className="text-fg-tertiary">—</span>;
+  return <Delta current={row.value} previous={row.previous} goodWhen={thinBase || row.value < row.previous ? 'neutral' : 'down'} />;
 }
 
 function LineFace({

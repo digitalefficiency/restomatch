@@ -6,7 +6,7 @@ import { History, Undo2 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Badge, Button, Card, Spinner, friendlyError, useToast, type BadgeTone } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDateTime, formatNumber } from '@/lib/i18n/format';
+import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { catalog as catalogNs } from '@/lib/i18n/messages/catalog';
 import { components } from '@/lib/i18n/messages/components';
 
@@ -35,6 +35,9 @@ export function ImportHistory({ supplierId }: { supplierId: string }) {
     },
   );
   const n = (v: number) => formatNumber(v, locale);
+  // "30.12.2026 · 10:00", as everywhere else.
+  const when = (at: Date | string) =>
+    `${formatDate(at, locale, { day: '2-digit', month: '2-digit', year: 'numeric' })} · ${formatDate(at, locale, { hour: '2-digit', minute: '2-digit' })}`;
   const tc = useT(components);
   const toast = useToast();
   const utils = trpc.useUtils();
@@ -44,11 +47,11 @@ export function ImportHistory({ supplierId }: { supplierId: string }) {
   const revert = trpc.catalog.revertImport.useMutation({
     onSuccess: (r) => {
       setConfirming(null);
-      toast.success(t('history.revertDone', { restored: n(r.restored), deactivated: n(r.deactivated) }));
+      toast.success(t('history.revertDone', { restored: r.restored, deactivated: r.deactivated }));
       const changed = r.skipped.filter((x) => x.reason === 'CHANGED_SINCE').length;
       const gone = r.skipped.filter((x) => x.reason === 'GONE').length;
-      if (changed > 0) toast.info(t('history.revertSkippedChanged', { count: n(changed) }));
-      if (gone > 0) toast.info(t('history.revertSkippedGone', { count: n(gone) }));
+      if (changed > 0) toast.info(t('history.revertSkippedChanged', { count: changed }));
+      if (gone > 0) toast.info(t('history.revertSkippedGone', { count: gone }));
       void utils.catalog.imports.invalidate();
       void utils.catalog.items.invalidate();
     },
@@ -82,7 +85,7 @@ export function ImportHistory({ supplierId }: { supplierId: string }) {
                   <span className="min-w-0 flex-1 truncate font-medium text-ink" dir="auto" title={imp.filename}>
                     {imp.filename}
                   </span>
-                  <span className="tabular-nums text-xs text-subtle">{formatDateTime(imp.createdAt, locale)}</span>
+                  <span className="tabular-nums text-xs text-subtle">{when(imp.createdAt)}</span>
                   <Badge tone={TONE[status] ?? 'neutral'}>{t(`history.statuses.${status}`)}</Badge>
                   <span className="text-xs tabular-nums text-muted">
                     {t('history.rows')}: {n(imp.rowCount)} · {t('history.created')}: {n(imp.createdItems)} ·{' '}
@@ -93,7 +96,7 @@ export function ImportHistory({ supplierId }: { supplierId: string }) {
                       href={`/dashboard/catalog/import?supplierId=${encodeURIComponent(supplierId)}&review=${encodeURIComponent(imp.id)}`}
                       className="inline-flex min-h-6 items-center rounded text-xs font-semibold text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [@media(pointer:coarse)]:min-h-[44px]"
                     >
-                      {t('history.review', { count: n(imp.unlinkedItems) })}
+                      {t('history.review', { count: imp.unlinkedItems })}
                     </Link>
                   ) : null}
                   {imp.reverted ? (

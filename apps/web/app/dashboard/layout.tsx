@@ -258,11 +258,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
                   {/* rm-text-zoom: large text enlarges the content beside the menu (DS3-00, data-text on #rm-app);
                       not <main> or the column, whose padding-start holds the fixed menu, and not the top bar. */}
                   <div className="rm-text-zoom mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-                    <WorkerStatusBanner status={workerStatus} />
+                    {/* Awaited here, not left for React to wait on inside this <div>: an answer that came at the
+                        wrong instant made React throw the server's page away ("Hydration failed") and draw it again. */}
+                    {await WorkerStatusBanner({ status: workerStatus })}
                     <LocaleSync />
                     {/* Always mounted: it only touches an EXISTING receiver queue, so a sign-out from a branch
                         without receiverPwa still wipes photos queued on another branch. */}
-                    <PwaSessionGuard userId={userId} sessionExpires={session.loginEndsAt ?? null} loginKey={session.loginKey ?? null} appPwa={features.includes('receiverPwa')} />
+                    <PwaSessionGuard userId={userId} restaurantId={active.restaurantId} role={active.role} sessionExpires={session.loginEndsAt ?? null} loginKey={session.loginKey ?? null} appPwa={features.includes('receiverPwa')} />
                     {children}
                   </div>
                 </main>

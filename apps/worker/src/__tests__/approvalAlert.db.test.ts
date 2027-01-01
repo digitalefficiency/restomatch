@@ -148,7 +148,7 @@ describe('approval alert = the ?invoice= queue (Train C B1)', () => {
     const id = await invoiceWith(t, [{ type: 'VAT_MISMATCH', severity: 'warn', delta: '50.00' }]);
     const { a, email } = await render(t, id);
     expect(a.count).toBe(await queueCount(t, id));
-    expect(a.figure).toBe(`${ils(5000)} מע״מ (הפרש מע״מ)`);
+    expect(a.figure).toBe(`${ils(5000)} מע״מ (פער במע״מ)`);
     expect(email.text).toContain('אפשר לבקש זיכוי');
     expect(email.text).not.toMatch(/ללא סכום/);
   });
@@ -218,7 +218,7 @@ describe('end-of-day digest (Train C B2)', () => {
   it('openCreditsFigure: each VAT basis on its own, null (never ₪0) when all are zero', () => {
     const f = (a: number) => formatIlsAgorot(a, { maximumFractionDigits: 0 });
     expect(openCreditsFigure({ excl: 100, incl: 0, vat: 0 })).toBe(f(10_000));
-    expect(openCreditsFigure({ excl: 0, incl: 1170, vat: 50 })).toBe(`${f(117_000)} כולל מע״מ (חשבוניות כפולות) + ${f(5000)} מע״מ (הפרשי מע״מ)`);
+    expect(openCreditsFigure({ excl: 0, incl: 1170, vat: 50 })).toBe(`${f(117_000)} כולל מע״מ (חשבוניות כפולות) + ${f(5000)} מע״מ (פערי מע״מ)`);
     expect(openCreditsFigure(null)).toBeNull();
     expect(openCreditsFigure({ excl: 0, incl: 0, vat: 0 })).toBeNull();
   });

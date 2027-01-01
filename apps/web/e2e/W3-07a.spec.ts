@@ -163,7 +163,7 @@ test.describe('slice 2 · connections hub and plan usage (demo owner)', () => {
   test('the hub groups every connection with a status chip', async ({ page }) => {
     await page.goto('/dashboard/integrations');
     const board = page.getByTestId('hub-status');
-    await expect(board.getByRole('heading', { name: 'חיבורים' })).toBeVisible();
+    await expect(board.getByRole('heading', { name: 'מצב החיבורים' })).toBeVisible();
     for (const group of ['accounting', 'pos', 'procurement']) {
       await expect(board.locator(`[data-group="${group}"]`)).toBeVisible();
     }
@@ -174,7 +174,8 @@ test.describe('slice 2 · connections hub and plan usage (demo owner)', () => {
   });
 
   test('settings shows a read-only plan and usage, with no ₪', async ({ page }) => {
-    await page.goto('/dashboard/settings');
+    // The plan sits in "פרטי המסעדה" since the settings became sections (DS3-06).
+    await page.goto('/dashboard/settings?s=restaurant');
     const plan = page.getByTestId('plan-usage');
     await expect(plan).toBeVisible();
     // The usage rows sit in a "פרטים" fold (the settings page has a W2-16 word budget).

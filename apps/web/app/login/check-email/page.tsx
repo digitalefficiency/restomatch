@@ -44,9 +44,7 @@ export default async function CheckEmailPage({ searchParams }: { searchParams: P
   return (
     <AuthShell>
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/25">
-          <Mail className="h-6 w-6" aria-hidden="true" />
-        </div>
+        <Mail className="mx-auto mb-4 h-6 w-6 text-primary" aria-hidden="true" />
         <h1 className="mb-2 text-2xl font-bold text-ink">{t('checkEmail.title')}</h1>
         <p className="text-base text-ink" data-testid="check-email-body">
           {hint ? t('mail.sentTo', { email: maskEmail(hint.email) }) : t('checkEmail.body')}

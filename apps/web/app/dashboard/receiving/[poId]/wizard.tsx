@@ -22,6 +22,7 @@ import type { Translator } from '@/lib/i18n/translate';
 import { isReceiverLocale } from '@/lib/i18n/config';
 import type { UploadedScan } from '@/lib/supabase/client';
 import { ingest } from '@/lib/i18n/messages/ingest';
+import { RECEIVING_PATH } from '@/lib/nav/deliveries';
 import { requestReauth } from '@/lib/net/reauth';
 import { blobToBase64, ensureUploadable } from '@/lib/scanPrep';
 import { isSessionExpired } from '@/lib/pwa/authGate';
@@ -115,6 +116,7 @@ export function ReceivingWizard({
   showMoney = false,
   receiverName = null,
   countFirst = false,
+  listHref = RECEIVING_PATH,
   readOnly = false,
 }: {
   po: PoForClient;
@@ -142,6 +144,8 @@ export function ReceivingWizard({
    * screen while counting). Off: today's order of steps, unchanged.
    */
   countFirst?: boolean;
+  /** Where "back to the deliveries" leads (lib/nav/deliveries): a receiver's are on their home. */
+  listHref?: string;
   /**
    * View only (IA-03: routeAccess(role, path) === 'read'). Every line, count and
    * invoice comparison stays visible; no photo, no receipt is started, no mark is
@@ -1168,6 +1172,7 @@ export function ReceivingWizard({
             marks={closedView.initialMarks}
             // The manager sees what was closed without a count (T4, never a false alarm); the receiver doesn't.
             closedUncounted={showMoney ? (closedAtOpen.closedUncounted ?? 0) : 0}
+            listHref={listHref}
           />
           {dockSlipOn ? (
             <div className="mx-auto max-w-md">
@@ -1354,9 +1359,9 @@ export function ReceivingWizard({
           countFirst={countFirst}
           closeQueued={closeQueued}
           resetLabel={next?.label ?? t('steps.confirmed.backToInbox')}
-          onReset={() => router.push(next ? `/dashboard/receiving/${next.poId}` : '/dashboard/receiving')}
+          onReset={() => router.push(next ? `/dashboard/receiving/${next.poId}` : listHref)}
           listLabel={next ? t('steps.confirmed.backToInbox') : undefined}
-          onList={next ? () => router.push('/dashboard/receiving') : undefined}
+          onList={next ? () => router.push(listHref) : undefined}
         >
           {/* After the close the engine may add findings the count didn't show (VAT,
               total, duplicate): the slip decides itself whether there is anything to say. */}

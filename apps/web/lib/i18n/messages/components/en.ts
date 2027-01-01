@@ -23,6 +23,8 @@ export const en: Shape<typeof he> = {
       accounting_export: 'Accounting export',
       whatsapp_alerts: 'WhatsApp alerts',
       integrations: 'Integrations',
+      chain: 'A chain of branches',
+      other: 'This feature',
     },
     compactTitle: 'Upgrade to unlock {feature}',
     compactBody: 'This feature is available on paid plans.',

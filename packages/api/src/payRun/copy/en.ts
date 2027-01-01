@@ -8,7 +8,7 @@ export const en: Record<CopyKey, string> = {
   'preflight.reason.first_payment': 'First payment to this supplier · check the bank details',
   'preflight.reason.bank_changed':
     "{supplierName}'s bank details changed on {changedOn} (account …{accountLast4}) · confirm by phone with the supplier before paying",
-  'preflight.reason.unusual_amount': 'Unusual amount: {ratio}× the usual for this supplier (median {median})',
+  'preflight.reason.unusual_amount': 'Unusual amount: {ratio}× the usual for this supplier ({median})',
   'preflight.ack.possible_duplicate': 'Checked: possible duplicate of {otherNumber}',
   'preflight.ack.unusual_amount': 'Checked: the unusual amount is right',
   'preflight.ack.first_payment': "Checked: a new supplier's bank details",

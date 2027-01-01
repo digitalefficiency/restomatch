@@ -78,7 +78,7 @@ export function DsrSection() {
       {deleted ? (
         <p
           role="status"
-          className="rounded-md border-s-4 border-primary bg-primary/5 px-3 py-2 text-sm text-ink"
+          className="rounded-md bg-primary/5 px-3 py-2 text-sm text-ink"
         >
           {t('dsr.deleted')}
         </p>
@@ -87,7 +87,7 @@ export function DsrSection() {
       {error ? (
         <p
           role="alert"
-          className="rounded-md border-s-4 border-danger bg-danger/5 px-3 py-2 text-sm text-danger"
+          className="rounded-md bg-danger/5 px-3 py-2 text-sm text-danger"
         >
           {error}
         </p>

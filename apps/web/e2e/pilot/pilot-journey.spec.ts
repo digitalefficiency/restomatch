@@ -384,7 +384,8 @@ test('5b · receiver uploads a 6 MB phone photo of the invoice', async ({}, info
   const { orderLateId } = state();
   expect(orderLateId, "step 4's late order (state file)").toBeTruthy();
   const page = await as('receiver');
-  await visit(page, 'receiver', '/dashboard/receiving');
+  // UNSLOP-08: a receiver's open deliveries wait on "היום" (their home); "קבלות" lists what was received.
+  await visit(page, 'receiver', '/dashboard');
   await page.locator(`a[href*="/dashboard/receiving/${orderLateId}"]`).first().click();
   await page.waitForURL(new RegExp(`/dashboard/receiving/${orderLateId}`));
   await page.waitForLoadState('networkidle').catch(() => {});
@@ -541,10 +542,11 @@ test('8 · manager approves one finding, rejects one with a note, undoes within 
   await visit(page, 'manager', '/dashboard/approvals');
   await shot(page, info, '8-approvals-manager');
   // Routing (owner decision 31.10): the blocking onion line waits for the owner, the ₪50 gap is the
-  // manager's. With items of their own, the manager sees the owner's under "ממתין לאחרים".
-  const others = page.getByTestId('approvals-others');
-  await others.locator('summary').click();
-  await expect(others, 'blocking / large findings are routed to the owner').toContainText(/בעלים/);
+  // manager's. INV-04: the desk lists every open gap by who decides it, so the manager sees the owner's
+  // in the owner's group ("אצל הבעלים", read-only), where the box "ממתין לאחרים" used to hold them.
+  const others = page.getByTestId('desk-group-owner');
+  await expect(others, 'blocking / large findings are routed to the owner').toContainText('אצל הבעלים');
+  await expect(others, 'the unordered onions wait for the owner').toContainText('בצל יבש');
   await expect(others, 'the unordered onions (16.00 ₪) wait for the owner').toContainText(/16\.00[\s\u200e\u200f]*₪/);
   const cards = page.getByTestId('approval-card');
   const gap = cards.filter({ hasText: SUPPLIER_PRODUCE }).filter({ hasText: MANAGER_GAP });
@@ -557,7 +559,7 @@ test('8 · manager approves one finding, rejects one with a note, undoes within 
   const reasons = page.getByTestId('waive-reasons');
   await reasons.getByRole('button', { name: 'אחר' }).click();
   await reasons.locator('textarea').fill('בדיקת פיילוט — הספק אישר בטלפון');
-  await reasons.getByRole('button', { name: 'שלם כפי שחויב' }).click();
+  await reasons.getByRole('button', { name: 'שלמו כפי שחויב' }).click();
   await expect(page.getByTestId('approvals-undo')).toBeVisible();
   await expect(cards).toHaveCount(before - 1);
   await page.getByTestId('approvals-undo-button').click();

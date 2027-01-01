@@ -236,22 +236,40 @@ export function LinkButton({
   iconEnd,
   fullWidth = false,
   kbd,
+  hard = false,
   className: extraClassName,
   children,
   ...rest
 }: CommonProps & {
   href: string;
+  /**
+   * A plain link: the browser opens the address when it is pressed, and not before. For an address
+   * whose GET changes something (`/dashboard/go` changes the branch), which Next would fetch ahead.
+   */
+  hard?: boolean;
   className?: string;
   children: React.ReactNode;
 } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
   const href = safeHref(rawHref);
-  const className = cn(fullWidth && 'w-full', extraClassName);
-  return (
-    <Link href={href} className={cn(base, variants[variant], sizes[size], className)} aria-keyshortcuts={kbd} {...rest}>
+  const className = cn(base, variants[variant], sizes[size], fullWidth && 'w-full', extraClassName);
+  const inside = (
+    <>
       {icon}
       {children}
       {iconEnd}
       {kbd ? <Kbd tone={FILLED.has(variant) ? 'onBold' : 'default'}>{kbd}</Kbd> : null}
+    </>
+  );
+  if (hard) {
+    return (
+      <a href={href} className={className} aria-keyshortcuts={kbd} {...rest}>
+        {inside}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={className} aria-keyshortcuts={kbd} {...rest}>
+      {inside}
     </Link>
   );
 }

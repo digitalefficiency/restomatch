@@ -10,14 +10,14 @@ function enDay(orderDay: string | undefined): string {
 
 export const ordersAutopilotEn = {
   preparedTitle: (supplier: string, items: number, cutoff: string | null) =>
-    `Draft ready for ${supplier} · ${items} items${cutoff ? ` · send by ${cutoff}` : ''}`,
+    `Draft ready for ${supplier} · ${items === 1 ? '1 item' : `${items} items`}${cutoff ? ` · send by ${cutoff}` : ''}`,
   preparedTomorrowTitle: (supplier: string, items: number, cutoff: string | null, orderDay?: string) =>
-    `Draft ready for ${supplier} for ${enDay(orderDay)} · ${items} items${cutoff ? ` · send by ${cutoff}` : ''}`,
+    `Draft ready for ${supplier} for ${enDay(orderDay)} · ${items === 1 ? '1 item' : `${items} items`}${cutoff ? ` · send by ${cutoff}` : ''}`,
   preparedCta: 'Open the draft',
   preparedDetailNote: 'Prepared automatically · check quantities before sending',
   preparedOpenBy: (name: string) => `Open with ${name}`,
   backorderTitle: (supplier: string, missing: number) =>
-    `${missing} items were missing from ${supplier} · a follow-up draft is ready`,
+    `${missing === 1 ? '1 item was' : `${missing} items were`} missing from ${supplier} · a follow-up draft is ready`,
   backorderCta: 'Open',
   backorderNotes: (poRef: string) => `Follow-up to order #${poRef}`,
   backorderBilledInFull: (product: string) =>

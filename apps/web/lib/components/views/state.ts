@@ -265,16 +265,17 @@ export type DeltaView =
   | { kind: 'flat' }
   /** Thin base: the ₪/count difference only — no %, no ▲, no good/bad colour. */
   | { kind: 'thin'; diff: number; up: boolean }
-  | { kind: 'change'; diff: number; up: boolean; pct: number | null };
+  | { kind: 'change'; diff: number; up: boolean; pct: number };
 
-/** What a ▲/▼ badge shows for current vs previous (DeltaBadge renders it). */
+/** What a ▲/▼ badge shows for current vs previous (DeltaBadge renders it). Against a zero, or when a figure is not known yet, there is no change to show. */
 export function deltaView(
-  current: number,
+  current: number | null,
   previous: number | null | undefined,
   opts: { thinBase?: boolean; kind?: 'ils' | 'ratio' | 'count' } = {},
 ): DeltaView {
+  if (current == null) return { kind: 'none' };
   const d = delta(current, previous);
-  if (!d || (d.pct == null && d.diff === 0)) return { kind: 'none' };
+  if (!d || d.pct == null) return { kind: 'none' };
   if (Math.abs(d.diff) < (opts.kind === 'ratio' ? 0.00005 : 0.005)) return { kind: 'flat' };
   // A leak % against a thin base is as meaningless as the % change itself.
   if (opts.thinBase) return opts.kind === 'ratio' ? { kind: 'none' } : { kind: 'thin', diff: d.diff, up: d.diff > 0 };

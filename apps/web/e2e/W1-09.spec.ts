@@ -168,7 +168,7 @@ test.describe('login', () => {
     await expect(page).toHaveURL(/\/login\/check-email/);
     await expect(page.getByTestId('check-email-body')).toContainText('e2•••@restomatch.test');
     await expect(page.getByTestId('resend')).toBeDisabled();
-    await expect(page.getByTestId('resend')).toContainText(/שליחה חוזרת בעוד \d+ שניות/);
+    await expect(page.getByTestId('resend')).toContainText(/שליחה חוזרת בעוד \d+ שנ׳/);
     await expect(page.getByRole('link', { name: 'פתיחת Gmail' })).toBeVisible();
     await expect(page.getByText('בדקו בתיקיית הספאם')).toBeVisible();
   });

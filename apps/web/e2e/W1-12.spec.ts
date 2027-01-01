@@ -99,6 +99,8 @@ test.describe('accessibility statement', () => {
         )
         .count();
       expect(overlay).toBe(0);
+      // After an in-app navigation the title is streamed in: wait for it, axe checks it.
+      await expect(page).toHaveTitle(m.a11y.metaTitle);
       expect(await axeSerious(page)).toEqual([]);
     });
   }
@@ -117,7 +119,9 @@ test.describe('accessibility statement', () => {
 
 test('pricing states the 30-day Pro trial', async ({ page }) => {
   await open(page, '/pricing');
-  await expect(page.getByTestId('trial-terms')).toHaveText(mHe.pricing.trialTerms);
+  // UNSLOP-01 item 6: the lead and the trial card's tagline say it; the third line is gone.
+  await expect(page.getByText(mHe.pricing.lead)).toBeVisible();
+  await expect(page.getByTestId('plan-trial')).toContainText(mHe.pricing.plans.trial.tagline);
 });
 
 test.describe('phone conversion basics', () => {
@@ -298,7 +302,7 @@ test.describe('showcase chrome', () => {
     );
   });
 
-  for (const path of ['/showcase/dashboard', '/showcase/deliveries', '/showcase/approvals']) {
+  for (const path of ['/showcase/dashboard', '/showcase/dashboard/invoices', '/showcase/approvals']) {
     test(`${path} ends in an end card`, async ({ page }) => {
       await open(page, path);
       await expect(page.getByTestId('showcase-end-card')).toBeVisible();

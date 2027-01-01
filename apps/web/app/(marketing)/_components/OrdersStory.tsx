@@ -4,7 +4,7 @@ import type { Translator } from '@/lib/i18n/translate';
 import type { he as landingHe } from '@/lib/i18n/messages/landing/he';
 import { formatIls } from '@/lib/money';
 import { mockText } from '@/app/showcase/_lib/mockText';
-import { Eyebrow, Forward } from './detail-sections';
+import { Forward } from './detail-sections';
 
 /**
  * The worked example: the cherry-tomato line of the showcase's INV-7821 (ירקני
@@ -52,7 +52,6 @@ export function OrdersStory({ t, locale }: { t: Translator<typeof landingHe>; lo
       aria-labelledby="story-title"
     >
       <div className="mx-auto mb-12 max-w-2xl text-center">
-        <Eyebrow>{t('v2.story.eyebrow')}</Eyebrow>
         <h2
           id="story-title"
           className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl"
@@ -66,22 +65,10 @@ export function OrdersStory({ t, locale }: { t: Translator<typeof landingHe>; lo
         {steps.map(({ icon: Icon, title, body }, i) => (
           <li
             key={title}
-            className={
-              i === 2
-                ? 'relative flex flex-col rounded-2xl border border-danger/40 bg-surface p-5 shadow-card'
-                : 'relative flex flex-col rounded-2xl border border-line bg-surface p-5 shadow-card'
-            }
+            className="flex flex-col rounded-2xl border border-line bg-surface p-5 shadow-card"
           >
             <div className="flex items-center gap-3">
-              <span
-                className={
-                  i === 2
-                    ? 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger'
-                    : 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary'
-                }
-              >
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
+              <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
               <h3 className="text-base font-bold text-ink">
                 <span className="sr-only">{i + 1}. </span>
                 {title}
@@ -112,7 +99,7 @@ export function OrdersStory({ t, locale }: { t: Translator<typeof landingHe>; lo
                     </p>
                     <p className="mt-1 flex justify-between gap-2 text-muted">
                       <span>{t('v2.story.billed')}</span>
-                      <span className="tabular-nums font-semibold text-gold">
+                      <span className="tabular-nums font-semibold text-ink">
                         {t('v2.story.perKg', { price: ils(ex.billedIls, 2) })}
                       </span>
                     </p>
@@ -121,7 +108,7 @@ export function OrdersStory({ t, locale }: { t: Translator<typeof landingHe>; lo
                 {i === 2 && (
                   <p className="mt-1 flex items-baseline justify-between gap-2 text-muted">
                     <span>{t('v2.story.gap')}</span>
-                    <span className="text-xl font-bold tabular-nums text-danger">
+                    <span className="text-xl font-bold tabular-nums text-ink">
                       {t('v2.story.gapValue', { amount: ils(ordersStoryGapIls()) })}
                     </span>
                   </p>

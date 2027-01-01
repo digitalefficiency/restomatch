@@ -34,4 +34,11 @@ export const en: BriefCopy = {
     ils: (ils) => `Credit you can request: ${ils}`,
     cta: 'Review the invoice',
   },
+  consolidatedReceived: {
+    subject: (s) => (s ? `Consolidated invoice received from ${s}` : 'Consolidated invoice received'),
+    notes: (n) => (n === 1 ? '1 delivery note' : `${n} delivery notes`),
+    ready: 'The proposal is ready to review',
+    unknownSupplier: 'Supplier not recognised · choose a supplier to see the proposal',
+    cta: 'Open the invoice',
+  },
 };

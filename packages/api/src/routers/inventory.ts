@@ -711,7 +711,7 @@ export const inventoryRouter = router({
         channel: 'email',
         target: r.email,
         subject: `ספירת מלאי מוכנה לסגירה · ${counted}/${lines.length}`,
-        body: `ספירת המלאי מ-${c.countDate} מוכנה לסגירה: ${counted} מתוך ${lines.length} פריטים נספרו. פתחו את מסך ספירת המלאי כדי לבדוק ולסגור.`,
+        body: `ספירת המלאי מ-${c.countDate.split('-').reverse().join('.')} מוכנה לסגירה: ${counted} מתוך ${lines.length} פריטים נספרו. פתחו את מסך ספירת המלאי כדי לבדוק ולסגור.`,
         payload: { kind: 'inventory.count_submitted', countId: c.id, counted, lines: lines.length },
         relatedEntityType: 'inventory_count',
         relatedEntityId: c.id,

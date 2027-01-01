@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { UnitText } from '@/lib/components/UnitText';
-import Link from 'next/link';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { Boxes, Check, Languages, Pencil, Plus, Power, Search, Trash2, X } from 'lucide-react';
@@ -30,7 +29,9 @@ import { formatNumber } from '@/lib/i18n/format';
 import { catalog as catalogNs } from '@/lib/i18n/messages/catalog';
 import { components } from '@/lib/i18n/messages/components';
 import { formatIls } from '@/lib/money';
+import { ItemName } from './item-name';
 import { formatPriceInput, parsePriceInput } from './money-logic';
+import { RowMenu, type RowMenuItem } from './row-menu';
 
 type Outputs = inferRouterOutputs<AppRouter>;
 type CatalogItem = Outputs['catalog']['items'][number];
@@ -58,6 +59,30 @@ function draftFrom(it: CatalogItem): Draft {
 }
 
 const th = 'px-4 py-3 font-medium text-start';
+
+/** Edit, turn off, delete: in the row's "⋯", so that nothing destructive stands beside the price. */
+function ItemMenu({
+  item,
+  busy,
+  onEdit,
+  onToggle,
+  onDelete,
+}: {
+  item: CatalogItem;
+  busy: boolean;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  const t = useT(catalogNs);
+  const icon = 'h-4 w-4 shrink-0';
+  const items: RowMenuItem[] = [
+    { key: 'edit', label: t('item.edit'), icon: <Pencil className={icon} aria-hidden="true" />, disabled: busy, onSelect: onEdit },
+    { key: 'toggle', label: item.active ? t('item.deactivate') : t('item.activate'), icon: <Power className={icon} aria-hidden="true" />, disabled: busy, onSelect: onToggle },
+    { key: 'delete', label: t('item.delete'), icon: <Trash2 className={icon} aria-hidden="true" />, danger: true, disabled: busy, onSelect: onDelete },
+  ];
+  return <RowMenu label={`${t('columns.actions')}: ${item.supplierNameRaw}`} items={items} />;
+}
 
 export function CatalogBrowser({
   suppliers,
@@ -209,8 +234,8 @@ export function CatalogBrowser({
     }
   };
 
-  // Columns: [supplier?] desc, product, english, sku, unit, price, [actions]
-  const colCount = (locked ? 0 : 1) + 6 + (canEdit ? 1 : 0);
+  // Columns: [supplier?] product, english, sku, unit, price, [actions]
+  const colCount = (locked ? 0 : 1) + 5 + (canEdit ? 1 : 0);
   const money = (v: string | null) =>
     v != null ? formatIls(Number(v), { locale, maximumFractionDigits: 2 }) : '—';
 
@@ -308,14 +333,14 @@ export function CatalogBrowser({
           {q.isSuccess
             ? hasMore
               ? t('browser.countMore', { count: formatNumber(items.length, locale) })
-              : t('browser.count', { count: formatNumber(items.length, locale) })
+              : t('browser.count', { count: items.length })
             : ''}
         </span>
         {canEdit && !effectiveSupplierId && <span>{t('browser.pickSupplierToAdd')}</span>}
       </div>
 
       {rowError && (
-        <div role="alert" className="rounded-md border-s-4 border-danger bg-danger/5 px-3 py-2 text-sm text-danger">
+        <div role="alert" className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">
           {rowError}
         </div>
       )}
@@ -382,11 +407,10 @@ export function CatalogBrowser({
           money={money}
         />
         <Card elevated padding="none" className={cn('hidden overflow-x-auto transition-opacity md:block', q.isFetching && 'opacity-80')}>
-          <table className="w-full min-w-[760px] text-start text-sm">
+          <table className="w-full min-w-[640px] text-start text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-subtle ltr:uppercase ltr:tracking-wide">
                 {!locked && <th scope="col" className={th}>{t('columns.supplier')}</th>}
-                <th scope="col" className={th}>{t('columns.supplierDescription')}</th>
                 <th scope="col" className={th}>{t('columns.product')}</th>
                 <th scope="col" className={th}>{t('columns.nameEn')}</th>
                 <th scope="col" className={th}>{t('columns.sku')}</th>
@@ -414,7 +438,6 @@ export function CatalogBrowser({
                       autoFocus
                     />
                   </td>
-                  <td className="px-4 py-2 text-subtle">—</td>
                   <td className="px-4 py-2 text-subtle">—</td>
                   <td className="px-4 py-2">
                     <Input
@@ -481,31 +504,25 @@ export function CatalogBrowser({
                         {displayName(it.supplierName, it.supplierNameEn, locale).primary}
                       </td>
                     )}
-                    <td className="px-4 py-3 text-ink">
+                    <td className="px-4 py-3">
                       {editing ? (
-                        <Input
-                          value={draft.supplierNameRaw}
-                          onChange={(e) => setDraft({ ...draft, supplierNameRaw: e.target.value })}
-                          onKeyDown={onRowKey(() => saveEdit(it), cancelEdit)}
-                          aria-label={t('columns.supplierDescription')}
-                          maxLength={400}
-                          autoFocus
-                        />
+                        <>
+                          <Input
+                            value={draft.supplierNameRaw}
+                            onChange={(e) => setDraft({ ...draft, supplierNameRaw: e.target.value })}
+                            onKeyDown={onRowKey(() => saveEdit(it), cancelEdit)}
+                            aria-label={t('columns.supplierDescription')}
+                            maxLength={400}
+                            autoFocus
+                          />
+                          {it.canonicalName ? (
+                            <span className="mt-1 block text-xs text-muted">
+                              {t('card.product')}: <bdi lang="he">{it.canonicalName}</bdi>
+                            </span>
+                          ) : null}
+                        </>
                       ) : (
-                        <span lang="he">{it.supplierNameRaw}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-muted">
-                      {it.productId ? (
-                        <Link
-                          href={`/dashboard/products/${it.productId}`}
-                          className="rounded text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-                          lang="he"
-                        >
-                          {it.canonicalName ?? '—'}
-                        </Link>
-                      ) : (
-                        (it.canonicalName ?? '—')
+                        <ItemName item={it} />
                       )}
                     </td>
                     <td className="px-4 py-3">
@@ -579,39 +596,15 @@ export function CatalogBrowser({
                             </Button>
                           </div>
                         ) : (
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="flex items-center justify-end gap-2">
                             {!it.active && <Badge tone="neutral">{t('item.inactive')}</Badge>}
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              title={t('item.edit')}
-                              aria-label={`${t('item.edit')}: ${it.supplierNameRaw}`}
-                              disabled={busy}
-                              onClick={() => startEdit(it)}
-                            >
-                              <Pencil className="h-4 w-4" aria-hidden="true" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              title={it.active ? t('item.deactivate') : t('item.activate')}
-                              aria-label={`${it.active ? t('item.deactivate') : t('item.activate')}: ${it.supplierNameRaw}`}
-                              aria-pressed={!it.active}
-                              disabled={busy}
-                              onClick={() => toggle.mutate({ itemId: it.id, active: !it.active })}
-                            >
-                              <Power className={`h-4 w-4 ${it.active ? '' : 'text-subtle'}`} aria-hidden="true" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              title={t('item.delete')}
-                              aria-label={`${t('item.delete')}: ${it.supplierNameRaw}`}
-                              disabled={busy}
-                              onClick={() => setPendingDelete(it)}
-                            >
-                              <Trash2 className="h-4 w-4 text-danger" aria-hidden="true" />
-                            </Button>
+                            <ItemMenu
+                              item={it}
+                              busy={busy}
+                              onEdit={() => startEdit(it)}
+                              onToggle={() => toggle.mutate({ itemId: it.id, active: !it.active })}
+                              onDelete={() => setPendingDelete(it)}
+                            />
                           </div>
                         )}
                       </td>
@@ -746,8 +739,10 @@ function MobileCards({
       ) : null}
       {items.map((it) => {
         const editing = editingId === it.id;
+        // The card's own content only: the "⋯" and its list stay at full strength.
+        const dim = !it.active && 'opacity-70';
         return (
-          <li key={it.id} className={cn('rounded-2xl border border-line bg-surface p-4 shadow-card', !it.active && 'opacity-70')}>
+          <li key={it.id} className="rounded-2xl border border-line bg-surface p-4 shadow-card">
             {editing ? (
               <>
                 {fields(draft, setDraft, it.id)}
@@ -762,32 +757,22 @@ function MobileCards({
               </>
             ) : (
               <>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ink" lang="he">
-                      {it.supplierNameRaw}
-                    </p>
+                <div className="flex items-start gap-3">
+                  <div className={cn('min-w-0 flex-1 font-semibold', dim)}>
+                    <ItemName item={it} touch />
                     {!locked ? (
-                      <p className="text-xs text-muted">{displayName(it.supplierName, it.supplierNameEn, locale).primary}</p>
+                      <p className="text-xs font-normal text-muted">{displayName(it.supplierName, it.supplierNameEn, locale).primary}</p>
                     ) : null}
                   </div>
-                  <p className="shrink-0 text-base font-semibold tabular-nums text-ink">{money(it.listPrice)}</p>
+                  <p className={cn('shrink-0 text-base font-semibold tabular-nums text-ink', dim)}>{money(it.listPrice)}</p>
+                  {canEdit ? (
+                    <div className="-me-2.5 -mt-2.5 shrink-0">
+                      <ItemMenu item={it} busy={busy} onEdit={() => onStartEdit(it)} onToggle={() => onToggle(it)} onDelete={() => onDelete(it)} />
+                    </div>
+                  ) : null}
                 </div>
-                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                  <dt className="text-subtle">{t('card.product')}</dt>
-                  <dd className="truncate text-end">
-                    {it.productId ? (
-                      <Link
-                        href={`/dashboard/products/${it.productId}`}
-                        className="inline-flex min-h-6 max-w-full items-center truncate text-primary hover:underline [@media(pointer:coarse)]:min-h-[44px]"
-                        lang="he"
-                      >
-                        {it.canonicalName ?? '—'}
-                      </Link>
-                    ) : (
-                      '—'
-                    )}
-                  </dd>
+                {canEdit && !it.active ? <Badge tone="neutral" className="mt-2">{t('item.inactive')}</Badge> : null}
+                <dl className={cn('mt-2 grid grid-cols-2 items-center gap-x-3 gap-y-1 text-xs', dim)}>
                   <dt className="text-subtle">{t('columns.nameEn')}</dt>
                   <dd className="flex justify-end">
                     <EnglishNameCell productId={it.productId} value={it.productNameEn} canEdit={canEdit} onSaved={onRefresh} />
@@ -799,27 +784,6 @@ function MobileCards({
                     <UnitText unit={it.unit} />
                   </dd>
                 </dl>
-                {canEdit ? (
-                  <div className="mt-3 flex items-center justify-end gap-1 border-t border-line pt-2">
-                    {!it.active && <Badge tone="neutral" className="me-auto">{t('item.inactive')}</Badge>}
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => onStartEdit(it)} aria-label={`${t('item.edit')}: ${it.supplierNameRaw}`}>
-                      <Pencil className="h-4 w-4" aria-hidden="true" /> {t('item.edit')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      aria-pressed={!it.active}
-                      onClick={() => onToggle(it)}
-                      aria-label={`${it.active ? t('item.deactivate') : t('item.activate')}: ${it.supplierNameRaw}`}
-                    >
-                      <Power className={`h-4 w-4 ${it.active ? '' : 'text-subtle'}`} aria-hidden="true" />
-                    </Button>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDelete(it)} aria-label={`${t('item.delete')}: ${it.supplierNameRaw}`}>
-                      <Trash2 className="h-4 w-4 text-danger" aria-hidden="true" />
-                    </Button>
-                  </div>
-                ) : null}
               </>
             )}
           </li>

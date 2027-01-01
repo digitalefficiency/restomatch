@@ -148,36 +148,38 @@ export function vatTasks(v: VatLike | null): Task[] {
 
 export interface PayRunLike {
   enabled: boolean;
-  totals: { payableIls: number; payableCount: number };
+  payableIls: number;
+  payableCount: number;
 }
 
 /**
- * "ריצת התשלומים של החודש": what the pay-run page lets you pay THIS invoice month — the same
- * month window the row links to (`?m=0`), and the same payable set as payRun.list (pay + claim,
- * net of every hold, the VAT-at-risk one included).
+ * "ריצת תשלומים": what the pay-run page lets you pay as it opens — every unpaid invoice, of any
+ * month (`computePayRunPayable`, the menu badge's own read: pay + claim, net of every hold, the
+ * VAT-at-risk one included). One month's window would say nothing on the first days of a month.
  */
 export function payRunTasks(p: PayRunLike | null): Task[] {
-  if (!p?.enabled || p.totals.payableIls <= 0) return [];
+  if (!p?.enabled || p.payableIls <= 0) return [];
   return [
     {
       type: 'payment_due',
-      entityId: 'payRun:month',
+      entityId: 'payRun:open',
       title: 'paymentDue',
-      ilsAgorot: toAgorot(p.totals.payableIls),
-      count: p.totals.payableCount,
+      ilsAgorot: toAgorot(p.payableIls),
+      count: p.payableCount,
       blocking: 0,
       tier: 'T2',
       tone: 'neutral',
       due: null,
       ageDays: null,
       verb: 'pay',
-      deepLink: '/dashboard/approvals/pay-run?m=0',
+      deepLink: '/dashboard/approvals/pay-run',
       scope: 'mine',
     },
   ];
 }
 
-export function deliveryTasks(rows: readonly ExpectationLike[], now: Date, today: string): Task[] {
+/** `deepLink`: where this viewer's deliveries wait: the receiving board, or a receiver's own home (UNSLOP-08). */
+export function deliveryTasks(rows: readonly ExpectationLike[], now: Date, today: string, deepLink = '/dashboard/receiving'): Task[] {
   if (rows.length === 0) return [];
   const s = deliverySummary(rows, now);
   // Open trucks today (late ones carried over count; an undated open PO is not "today").
@@ -196,7 +198,7 @@ export function deliveryTasks(rows: readonly ExpectationLike[], now: Date, today
       due: today,
       ageDays: null,
       verb: 'receive',
-      deepLink: '/dashboard/receiving',
+      deepLink,
       scope: 'mine',
       detail: { total: s.total, received: s.received, late: s.late },
     },

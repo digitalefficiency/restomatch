@@ -93,6 +93,9 @@ export const appRouter = router({
 export type AppRouter = typeof appRouter;
 export { automationOption, AUTOMATIONS, type AutomationDef, type AutomationOptionKey } from './automations/options';
 export type { ConsolidatedProposal, DeliveryNoteCoverage } from './match/consolidated';
+export type { ConsolidatedSetProposal, SetChoiceView, SetOption } from './match/consolidatedChoice';
+export type { Residual, ResidualCause, ResidualLine } from './match/consolidatedPropose';
+export type { NoteSum, NoteSumState } from './match/consolidatedNoteSums';
 export type {
   AppContext,
   AuthedContext,
@@ -156,6 +159,8 @@ export {
   isResendConfigured,
   isWhatsAppCloudConfigured,
   renderEmail,
+  emailCodeHtml,
+  emailNoteHtml,
   magicLinkEmail,
   passwordResetEmail,
   inviteEmail,
@@ -332,6 +337,10 @@ export {
 export { devOcrStubEnabled, buildDevOcrStub } from './receiving/devOcrStub';
 export { isAllowedScanUrl } from './lib/scanUrls';
 export { signedUrlForStoragePath } from './ingest/store';
+// AU-02: the supplier from the printed ח״פ, and the auto-match decision the OCR job and the link share.
+export { intakeAttention, OCR_STUCK_MAX_AGE_MS, type IntakeAttention } from './ingest/attention';
+export { SUPPLIER_HOLD_REASONS, suggestSupplier, type SupplierSuggestion } from './ingest/supplierSuggest';
+export { markHeldForCount, ocrAutoMatchDecision, ocrAutoMatchHold, ocrMayAutoMatch, type OcrMatchHold } from './ingest/autoMatch';
 export {
   localScanStorageEnabled,
   readLocalScan,

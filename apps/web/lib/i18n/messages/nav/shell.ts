@@ -35,7 +35,7 @@ export const he = {
   /** Screen-reader suffix on a folded group that holds T2 money (§5.1: a dot, never an amount). */
   t2: {
     danger: 'יש בפנים תשלום שמחכה להחלטה',
-    warn: 'יש בפנים כסף שמחכה לך',
+    warn: 'יש בפנים כסף שמחכה לכם',
   },
   viewOnly: 'צפייה בלבד',
   /** A badge's count in screen-reader words where '{count} פריטים' does not fit (§5.1: "99+" reads "יותר מ־99"). */
@@ -88,7 +88,7 @@ export const en: Shape<typeof he> = {
   queue: 'My queue',
   favourites: 'Favourites',
   search: {
-    field: 'Search or command',
+    field: 'Search',
     tile: 'Search',
   },
   short: {

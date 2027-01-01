@@ -44,8 +44,12 @@ async function freshDrafts(page: Page, lang: 'he' | 'en' = 'he') {
 
 const dirtyState = (page: Page) => page.getByTestId('drafts-state');
 
+/** The first family of the design system's UI face (`--font-ui`). */
+const uiFace = (page: Page) =>
+  page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--font-ui').split(',')[0]!.replace(/["']/g, '').trim());
+
 test.describe('W2-15 · drafts kit, print rule, font-mono ₪', () => {
-  test('3 · a font-mono ₪ on the tokens lab resolves its glyph to the UI face (Plex), never JetBrains Mono or a system font', async ({ page }) => {
+  test('3 · a font-mono ₪ on the tokens lab resolves its glyph to the UI face, never JetBrains Mono or a system font', async ({ page }) => {
     await setLang(page, 'he');
     await page.goto(TOKENS);
     await page.evaluate(() => {
@@ -57,8 +61,9 @@ test.describe('W2-15 · drafts kit, print rule, font-mono ₪', () => {
     });
     await page.evaluate(() => document.fonts.ready);
     const stack = await page.locator('#w2-15-mono-ils').evaluate((el) => getComputedStyle(el).fontFamily);
-    // DS2 β (D3): --font-mono → var(--font-id) → the UI face; no mono family is first.
-    expect(stack.replace(/["']/g, '')).toMatch(/^IBM Plex Sans Hebrew/);
+    // DS2 β (D3): --font-mono → var(--font-id) → the UI face (the owner's choice, read from the token); no mono family is first.
+    const face = await uiFace(page);
+    expect(stack.replace(/["']/g, '').split(',')[0]!.trim()).toBe(face);
 
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('DOM.enable');
@@ -67,7 +72,7 @@ test.describe('W2-15 · drafts kit, print rule, font-mono ₪', () => {
     const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#w2-15-mono-ils' });
     const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
     const families = fonts.map((f) => f.familyName);
-    expect(families.length > 0 && families.every((f) => /IBM Plex Sans Hebrew/i.test(f)), families.join(', ')).toBe(true);
+    expect(families.length > 0 && families.every((f) => f.toLowerCase().startsWith(face.toLowerCase())), families.join(', ')).toBe(true);
     expect(families.some((f) => /jetbrains/i.test(f)), families.join(', ')).toBe(false);
   });
 

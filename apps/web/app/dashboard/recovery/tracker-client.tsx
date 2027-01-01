@@ -265,7 +265,9 @@ export function TrackerClient({
   const selectedMoves = batchMoves(selectedIds.map((id) => byId.get(id)!.next)) as Move[];
 
   const countdownText = (cd: Countdown) =>
-    cd.tone === 'danger'
+    'daysToSend' in cd
+      ? t('countdown.toSend', { days: formatNumber(cd.daysToSend, locale) })
+      : cd.tone === 'danger'
       ? t('countdown.late', { days: formatNumber(cd.daysLate, locale) })
       : cd.daysLeft === 0
         ? t('countdown.today', { date: formatDate(cd.dueIso, locale) })
@@ -322,7 +324,11 @@ export function TrackerClient({
 
   const statusChips = (c: Claim) => {
     const status = statusOf(c);
-    const cd = countdownOf({ status: status as RecoveryStatus, letterSentAt: c.letterSentAt, claimedAt: c.claimedAt }, nowIso);
+    // A request the invoice cap left at ₪0 has nothing to send (R5-4): no "waiting to be sent" chip.
+    const cd =
+      status === 'claimed' && isCappedAway(c)
+        ? null
+        : countdownOf({ status: status as RecoveryStatus, letterSentAt: c.letterSentAt, claimedAt: c.claimedAt }, nowIso);
     return (
       <span className="flex flex-wrap items-center gap-1">
         <Badge tone={TONE[status]}>{t(`status.${status}`)}</Badge>

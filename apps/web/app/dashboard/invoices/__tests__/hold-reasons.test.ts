@@ -44,6 +44,9 @@ describe('held-invoice reasons (pilot #222)', () => {
     expect(tEn('needsLines.count', { count: 1 })).toBe('1 invoice');
     expect(tEn('needsLines.count', { count: 3 })).toBe('3 invoices');
   });
+  it('AU-02: the supplier question and a taken number have their own words', () => {
+    expect(holdReasonKeys(['supplier_suggested', 'supplier_unknown', 'duplicate_number'])).toEqual(['supplier_suggested', 'supplier_unknown', 'duplicate_number']);
+  });
   it('prototype keys never resolve to a reason', () => {
     expect(holdReasonKeys(['toString', '__proto__', 'constructor'])).toEqual(['unknown']);
   });

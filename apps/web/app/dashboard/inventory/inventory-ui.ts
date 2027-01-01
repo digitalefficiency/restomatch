@@ -5,9 +5,9 @@ import type { Locale } from '@/lib/i18n/config';
 export const AREAS = ['fridge', 'freezer', 'produce', 'dry', 'bar', 'other'] as const;
 export type Area = (typeof AREAS)[number];
 
-/** A local calendar date (YYYY-MM-DD) → "24 Oct 2026" / "24 באוק׳ 2026". Noon UTC is that date in Israel. */
+/** A local calendar date (YYYY-MM-DD) → "24.10.2026" / "24/10/2026". Noon UTC is that date in Israel. */
 export function dayText(ymd: string, locale: Locale): string {
-  return formatDate(`${ymd}T12:00:00Z`, locale, { dateStyle: 'medium' });
+  return formatDate(`${ymd}T12:00:00Z`, locale);
 }
 
 /**

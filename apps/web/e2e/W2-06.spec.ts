@@ -204,7 +204,7 @@ test.describe('desktop 1440 (he)', () => {
     await expect(drafts).toContainText(/\d/, { timeout: 15_000 });
     const count = Number((await drafts.innerText()).replace(/\D+/g, ' ').trim().split(' ').pop());
     await drafts.click();
-    await expect(page.getByTestId('order-row').first().or(page.getByText(M.list.emptyFilteredTitle))).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('order-row').first().or(page.getByText(M.list.emptyView.drafts))).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('order-row')).toHaveCount(Math.min(count, 50));
   });
 });

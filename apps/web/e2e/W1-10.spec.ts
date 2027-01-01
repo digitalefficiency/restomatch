@@ -9,6 +9,7 @@ import { collectPageErrors, e2eSql } from './helpers';
  *   - A price list with "1,250" imports as ₪1,250.00 (not ₪1.25); "-5" is held
  *     out as "מחיר לא ברור"; the VAT basis must be chosen; the preview shows the
  *     parsed "₪ שיובא" with the ₪ on the correct side.
+ *   - A price that a comma without quotes cut ("3,261.50" read as ₪3) is held out too.
  *   - Typed catalog prices are text + inputMode=decimal and format on blur.
  *   - The product page shows ₪ per default unit.
  *   - axe (WCAG 2.1 AA): no critical/serious violation on catalog, import,
@@ -118,7 +119,7 @@ test('import: "1,250" → ₪1,250.00, "-5" held, VAT basis required, ₪ on the
   expect(await shekelIsLeftOfDigits(imported.first())).toBe(true);
   // Owner decision: numbers in tables are always physically right-aligned (he and en).
   expect(await imported.first().evaluate((el) => getComputedStyle(el).textAlign)).toBe('right');
-  await expect(page.getByText('מחיר לא ברור · 1 שורות לא ייובאו')).toBeVisible();
+  await expect(page.getByText('מחיר לא ברור · שורה אחת לא תיובא')).toBeVisible();
   // The file's "-5" is bidi-isolated: it must not read "5-" in RTL (review finding 15).
   await expect(page.locator('bdi[dir=ltr]', { hasText: '"-5"' })).toBeVisible();
   if (SHOTS) {
@@ -134,7 +135,7 @@ test('import: "1,250" → ₪1,250.00, "-5" held, VAT basis required, ₪ on the
   await page.getByRole('button', { name: /ייבוא 2 שורות/ }).click();
   // The toast and the done card both announce it.
   await expect(page.getByRole('status').filter({ hasText: 'הייבוא הושלם' }).first()).toBeVisible();
-  await expect(page.getByText('מחיר לא ברור · 1 שורות לא ייובאו')).toBeVisible();
+  await expect(page.getByText('מחיר לא ברור · שורה אחת לא תיובא')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/import-done-he-1440.png`, fullPage: true });
 
   const sql = e2eSql();
@@ -154,6 +155,29 @@ test('import: "1,250" → ₪1,250.00, "-5" held, VAT basis required, ₪ on the
   expect(errors).toEqual([]);
 });
 
+test('import: a price that a comma without quotes cut is held, shown as the file has it', async ({ page }) => {
+  await setLocale(page, 'he');
+  await page.goto(`/dashboard/catalog/import?supplierId=${supplierId}`);
+  await page.locator('input[type=file]').setInputFiles(csvFile([`${SKU}-C,אנטריקוט W110,ק"ג,3,261.50`]));
+  await page.getByRole('button', { name: 'ניתוח הקובץ' }).click();
+  const held = page.getByRole('group', { name: 'מחיר לא ברור · שורה אחת לא תיובא' });
+  // Not "3", and no quotes around it: a price in quotes would not have been cut.
+  await expect(held.locator('bdi')).toHaveText('3,261.50');
+  await expect(held).toContainText('כתבו את המחיר עם אגורות ובלי פסיק');
+  // Nothing is left to import, and the list above the button says why.
+  await expect(page.getByRole('button', { name: /ייבוא 0 שורות/ })).toBeDisabled();
+});
+
+test('import: a cut line does not switch the button off while the name column is missing', async ({ page }) => {
+  await setLocale(page, 'he');
+  await page.goto(`/dashboard/catalog/import?supplierId=${supplierId}`);
+  const rows = ['מק"ט,דגם,יחידה,מחיר', '1000,עגבניות,ק"ג,8.50', '1001,אנטריקוט,ק"ג,3,261.50'];
+  await page.locator('input[type=file]').setInputFiles({ name: 'מחירון.csv', mimeType: 'text/csv', buffer: Buffer.from(rows.join('\n'), 'utf8') });
+  await page.getByRole('button', { name: 'ניתוח הקובץ' }).click();
+  await page.getByRole('button', { name: /ייבוא 0 שורות/ }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'חובה להתאים עמודת' })).toBeVisible();
+});
+
 test('a 0.6–0.9 match is never linked: "בדיקה" step, accept learns the alias (catalog-01)', async ({ page }) => {
   // On the demo seed "עגבניות שרי טרי" scores 0.80 (fuzzy) against "עגבניות שרי" — main linked it silently.
   const RAW = 'עגבניות שרי טרי';
@@ -169,9 +193,9 @@ test('a 0.6–0.9 match is never linked: "בדיקה" step, accept learns the al
     await page.locator('input[type=file]').setInputFiles(csvFile([`${SKU}-T,${RAW},ק"ג,9.80`]));
     await page.getByRole('button', { name: 'ניתוח הקובץ' }).click();
     await page.getByLabel('לא כולל מע״מ').check();
-    await page.getByRole('button', { name: /ייבוא 1 שורות/ }).click();
+    await page.getByRole('button', { name: 'ייבוא שורה אחת' }).click();
 
-    await expect(page.getByRole('heading', { name: 'בדיקה · 1 התאמות דורשות אישור' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'בדיקה · התאמה אחת דורשת אישור' })).toBeVisible();
     await expect(page.getByText('הצעה: עגבניות שרי')).toBeVisible();
     await expect(page.getByText(/התאמה בינונית · שם דומה · אותו ספק/)).toBeVisible();
     await expect(page.getByText(/%/)).toHaveCount(0); // a word, not a false-precision %
@@ -187,8 +211,8 @@ test('a 0.6–0.9 match is never linked: "בדיקה" step, accept learns the al
     // supplier's import history links back to it (review finding 4).
     await page.getByRole('button', { name: 'אבדוק אחר כך' }).click();
     await page.goto(`/dashboard/suppliers/${tomato!.supplier_id}?tab=catalog`);
-    await page.getByRole('link', { name: 'בדיקה · 1 התאמות דורשות אישור' }).first().click();
-    await expect(page.getByRole('heading', { name: 'בדיקה · 1 התאמות דורשות אישור' })).toBeVisible();
+    await page.getByRole('link', { name: 'בדיקה · התאמה אחת דורשת אישור' }).first().click();
+    await expect(page.getByRole('heading', { name: 'בדיקה · התאמה אחת דורשת אישור' })).toBeVisible();
     await expect(page.getByText(RAW)).toBeVisible();
 
     await page.getByRole('button', { name: 'בחירת מוצר אחר' }).click();
@@ -216,7 +240,9 @@ test('a typed catalog price is text + decimal keypad and formats "7,5" → "7.50
   await setLocale(page, 'he');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/dashboard/catalog');
-  await page.getByRole('button', { name: /^עריכת פריט:/ }).first().click();
+  // Edit moved into the row's "⋯" (UNSLOP-06, item 18).
+  await page.locator('table').getByRole('button', { name: /^פעולות:/ }).first().click();
+  await page.getByRole('menuitem', { name: 'עריכת פריט' }).click();
   const price = page.getByRole('textbox', { name: 'מחיר מחירון' }).first();
   await expect(price).toHaveAttribute('type', 'text');
   await expect(price).toHaveAttribute('inputmode', 'decimal');

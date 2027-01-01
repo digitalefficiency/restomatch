@@ -7,8 +7,12 @@
  * authority); they only drive inline feedback before a round-trip.
  */
 
+import type { Locale } from '@/lib/i18n/config';
+import { formatDay } from '@/lib/i18n/format';
+
 export type AllocationStage = 'new' | 'requested' | 'overdue_request' | 'closing' | 'expired';
-export type NumberState = 'missing' | 'invalid' | 'valid';
+/** The server's `AllocationNumberState` (`vat.invoiceCase`): it decides whether the invoice needs a number at all. */
+export type NumberState = 'missing' | 'invalid' | 'valid' | 'not_required' | 'unknown';
 
 export interface ViewLine {
   key: string;
@@ -43,9 +47,21 @@ export function numberStateOf(raw: string | null | undefined): NumberState {
   return normaliseAllocationInput(v) ? 'valid' : 'invalid';
 }
 
-/** The field's state chip: "חסר" / "לא תקין" / "תקין (פורמט)". Never claims more than the format. */
-export function numberStateLine(state: NumberState): ViewLine {
-  return { key: state === 'valid' ? 'field.validFormat' : state === 'invalid' ? 'field.invalid' : 'field.missing' };
+const STATE_KEY: Record<NumberState, string | null> = {
+  missing: 'field.missing',
+  invalid: 'field.invalid',
+  valid: 'field.validFormat',
+  not_required: 'field.notRequired',
+  unknown: null,
+};
+
+/**
+ * What the field says about the number: the chip "חסר" / "לא תקין" / "תקין (פורמט)" (never more than
+ * the format), the one sentence "מספר הקצאה לא נדרש בסכום הזה.", or null when nothing can be said yet.
+ */
+export function numberStateLine(state: NumberState): ViewLine | null {
+  const key = STATE_KEY[state];
+  return key ? { key } : null;
 }
 
 /**
@@ -87,9 +103,9 @@ export function handoffCtaKey(requestedAt: string | null): string {
   return requestedAt ? 'case.reminderCta' : 'case.requestCta';
 }
 
-/** The cockpit deadline line ("אפשר לקזז את המע״מ עד 31.03.2027 (עוד 42 ימים)"). */
-export function deadlineLine(deadlineIso: string, daysLeft: number): ViewLine {
-  const date = `${deadlineIso.slice(8, 10)}.${deadlineIso.slice(5, 7)}.${deadlineIso.slice(0, 4)}`;
+/** The cockpit deadline line ("אפשר לקזז את המע״מ עד 31.03.2027 (עוד 42 ימים)", in English 31/03/2027). */
+export function deadlineLine(deadlineIso: string, daysLeft: number, locale: Locale = 'he'): ViewLine {
+  const date = formatDay(deadlineIso, locale);
   if (daysLeft < 0) return { key: 'field.expired', params: { date } };
   if (daysLeft === 0) return { key: 'field.deadlineToday', params: { date } };
   return { key: 'field.deadline', params: { date, days: daysLeft } };

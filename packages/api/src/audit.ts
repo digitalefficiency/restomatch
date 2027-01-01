@@ -1,4 +1,4 @@
-import { auditLog, type Database } from '@restomatch/db';
+import { auditLog, type Database, type sql } from '@restomatch/db';
 
 /**
  * Anything that can INSERT — the tenant `ctx.db`, the owner `adminDb`, or a
@@ -87,6 +87,7 @@ export type AuditAction =
   | 'idempotency.recorded'
   // Intake, discrepancy decisions, recovery claims
   | 'intake.approved'
+  | 'intake.supplier_set' // AU-02: a read invoice linked to its supplier by a person
   | 'discrepancy.decided'
   | 'discrepancy.reopened'
   | 'recovery.transitioned'
@@ -103,6 +104,8 @@ export type AuditAction =
   | 'order.sent'
   | 'order.sent_manually'
   | 'order.amended'
+  | 'order.supplier_changes_handled'
+  | 'order.supplier_changes_reopened'
   // Order autopilot (W3-09 / AU-11, orchestrator 14.11)
   | 'order.prepared_draft_created'
   | 'order.prepared_draft_opened'
@@ -117,7 +120,10 @@ export type AuditAction =
   | 'contracts.price_set'
   | 'contracts.prices_locked'
   | 'price_alert.dismissed'
-  | 'price_alert.reopened';
+  | 'price_alert.reopened'
+  // AU-09: a person checked which delivery notes a consolidated invoice covers, and took it back
+  | 'consolidated.set_chosen'
+  | 'consolidated.set_undone';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */
@@ -131,6 +137,8 @@ export interface AuditEntry {
   before?: unknown;
   /** New state. */
   after?: unknown;
+  /** When it happened, if not the start of the transaction (the column's default): e.g. the time a lock was taken, or to order two rows. */
+  at?: Date | ReturnType<typeof sql>;
 }
 
 /**
@@ -146,5 +154,6 @@ export async function recordAudit(db: AuditDb, entry: AuditEntry): Promise<void>
     entityId: entry.entityId ?? null,
     before: (entry.before ?? null) as never,
     after: (entry.after ?? null) as never,
+    ...(entry.at ? { at: entry.at as never } : {}),
   });
 }

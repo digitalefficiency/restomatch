@@ -330,6 +330,47 @@ describe('recipes: refuter regressions', () => {
     expect(ok.ok).toBe(true);
   });
 
+  /** A thousands comma with no quotation marks splits the price in two and moves the rest of the row. */
+  describe('a comma inside the price', () => {
+    const H = 'recipe,ingredient,quantity,unit,menu_price';
+    const errorsOf = async (csv: string) => (await caller().recipes.importCsv({ csv, dryRun: true })).errors;
+
+    it.each([
+      ['the price is the last column', H, 'g1,Flour,1,ק״ג,1,200', '1200'],
+      ['with agorot', H, 'g1,Flour,1,ק״ג,1,200.50', '1200.50'],
+      ['with the sign before it', H, 'g1,Flour,1,ק״ג,₪12,500', '12500'],
+      ['with the sign after it', H, 'g1,Flour,1,ק״ג,1,200 ₪', '1200'],
+      ['a full row, with columns after the price', `${H},yield_qty,yield_unit,category`, 'g1,Flour,1,ק״ג,1,200,4,מנה,עיקריות', '1200'],
+      ['the same row, its empty cells kept', `${H},yield_qty,yield_unit,category`, 'g1,Flour,1,ק״ג,1,200,,,', '1200'],
+      ['the cells at the end left out, before a column of words', `${H},category,name_en`, 'g1,Flour,1,ק״ג,1,200', '1200'],
+      ['the cells at the end left out, before the waste', `${H},waste_pct,category`, 'g1,Flour,1,ק״ג,1,200', '1200'],
+      ['the unit comes after the price and got a number', 'recipe,ingredient,menu_price,quantity,unit,category', 'g1,Flour,1,200,3,ק״ג', '1200'],
+      ['a row that holds only the price', H, 'g1,,,,1,200', '1200'],
+    ])('%s: the row is named', async (_name, header, row, value) => {
+      expect(await errorsOf(`${header}\n${row}`)).toEqual([{ row: 2, code: 'commaInPrice', value }]);
+    });
+
+    it('saves nothing, also of the good rows beside it', async () => {
+      const csv = [H, 'comma-ok,Flour,1,ק״ג,68', 'comma-bad,Flour,1,ק״ג,1,200'].join('\n');
+      const res = await caller().recipes.importCsv({ csv, dryRun: false });
+      expect(res).toMatchObject({ ok: false, errors: [{ row: 3, code: 'commaInPrice', value: '1200' }] });
+      const names = (await caller().recipes.list()).recipes.map((r) => r.name);
+      expect(names).not.toContain('comma-ok');
+      expect(names).not.toContain('comma-bad');
+    });
+
+    it.each([
+      ['in quotation marks', H, 'g2,Flour,1,ק״ג,"1,200"', 120_000],
+      ['with no comma', H, 'g2,Flour,1,ק״ג,1200', 120_000],
+      ['a price beside a yield of three digits', `${H},yield_qty,yield_unit`, 'g2,Flour,1,ק״ג,68,250,גרם', 6_800],
+    ])('%s: the price is as written', async (_name, header, row, agorot) => {
+      expect(await caller().recipes.importCsv({ csv: `${header}\n${row}`, dryRun: false })).toMatchObject({ ok: true });
+      const { recipes } = await caller().recipes.list();
+      const { recipe } = await caller().recipes.get({ id: recipes.find((r) => r.name === 'g2')!.id });
+      expect(recipe.menuPriceAgorot).toBe(agorot);
+    });
+  });
+
   it('names are unique case-insensitively; waste keeps ≤ 2 decimals exactly', async () => {
     await caller().recipes.save({ name: 'Pasta', items: [] });
     await expect(caller().recipes.save({ name: 'pasta', items: [] })).rejects.toMatchObject({ message: 'recipes.duplicateName' });

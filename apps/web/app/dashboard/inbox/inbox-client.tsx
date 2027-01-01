@@ -5,13 +5,15 @@ import Link from 'next/link';
 import { AlertTriangle, Eye, FileText, Mail, MessageCircle, Settings, X } from 'lucide-react';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, LinkButton, Money, Select, cn, useToast, type BadgeTone } from '@/lib/components';
 import { Tabs } from '@/lib/components/form';
+import { SupplierSuggestion, type SuggestedSupplier } from '@/lib/components/invoice/SupplierSuggestion';
 import { formatIls } from '@/lib/money';
 import { localizeServerError } from '@/lib/serverErrors';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDateTime, formatNumber } from '@/lib/i18n/format';
+import { formatNumber } from '@/lib/i18n/format';
 import { originalProps } from '@/lib/i18n/original';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { trpc } from '@/lib/trpc/client';
+import { dateTimeDot } from '../orders/date-text';
 import { REFUSALS } from './refusals';
 
 type Kind = 'whatsapp' | 'email';
@@ -52,6 +54,8 @@ export interface InboxMessage {
       lineCount: number;
       failureReason: string | null;
     } | null;
+    /** AU-02: the supplier with the ח״פ printed on the read invoice, when it has none. */
+    supplierSuggestion?: SuggestedSupplier | null;
     /** W3-11: suggested type (chip); confirming it is persisted once ingest_documents.doc_type exists. */
     docTypeSuggestion: {
       type: 'credit_note' | 'statement' | 'consolidated' | 'delivery_note' | 'invoice' | null;
@@ -243,11 +247,15 @@ export function InboxClient(props: Props) {
 
       {/* Messages */}
       {messages.length === 0 ? (
-        <EmptyState
-          icon={<Mail className="h-6 w-6" />}
-          title={t('inbox.emptyTitle')}
-          description={t('inbox.emptyDescription')}
-        />
+        props.filter === 'all' ? (
+          <EmptyState
+            icon={<Mail className="h-6 w-6" />}
+            title={t('inbox.emptyTitle')}
+            description={t('inbox.emptyDescription', { settings: t('inbox.settingsLink') })}
+          />
+        ) : (
+          <EmptyState icon={<Mail className="h-6 w-6" />} title={t(`inbox.emptyView.${props.filter}`)} />
+        )
       ) : (
         <ul className="space-y-3" data-testid="ingest-messages">
           {messages.map((m) => (
@@ -276,7 +284,7 @@ export function InboxClient(props: Props) {
                         <span>{t(`kind.${m.kind}`)}</span>
                         <span aria-hidden="true">·</span>
                         <span>
-                          {t('inbox.receivedAt', { when: formatDateTime(m.receivedAt, locale) })}
+                          {t('inbox.receivedAt', { when: dateTimeDot(m.receivedAt, locale) })}
                         </span>
                         {m.supplierName ? (
                           <>
@@ -323,7 +331,7 @@ export function InboxClient(props: Props) {
 
                 {m.documents.length > 0 ? (
                   <ul className="mt-3 space-y-2 border-t border-line pt-3">
-                    {m.documents.map((d) => (
+                    {m.documents.map((d, i) => (
                       <li
                         key={d.id}
                         className="flex flex-wrap items-center justify-between gap-2"
@@ -604,6 +612,10 @@ export function InboxClient(props: Props) {
                                     })}
                           </p>
                         ) : null}
+                        {/* AU-02: asked once per invoice, whatever number of its pages came in this message. */}
+                        {props.canManage && d.invoiceId && d.supplierSuggestion && m.documents.findIndex((x) => x.invoiceId === d.invoiceId) === i ? (
+                          <SupplierSuggestion invoiceId={d.invoiceId} suggestion={d.supplierSuggestion} onLinked={refetch} className="w-full" />
+                        ) : null}
                         {preview?.docId === d.id ? (
                           <div id={`preview-${d.id}`} className="w-full overflow-hidden rounded-xl border border-line bg-surface-2" data-testid="ingest-preview">
                             {preview.state === 'loading' ? (
@@ -690,7 +702,7 @@ export function InboxClient(props: Props) {
         }}
       />
 
-      {/* Bulk "פענחו N": sending to OCR is not a payment approval — no ₪ cap applies. */}
+      {/* Bulk "שלחו N לקריאה": sending to OCR is not a payment approval — no ₪ cap applies. */}
       {pickedIds.length > 0 ? (
         <div className="sticky bottom-[calc(var(--rm-bottomnav-h,0px)+var(--consent-h,0px)+env(safe-area-inset-bottom)+0.75rem)] z-10 flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-card" role="region" aria-label={t('inbox.selected', { count: formatNumber(pickedIds.length, locale) })} data-testid="ingest-batch-bar">
           <span className="text-sm text-ink">{t('inbox.selected', { count: formatNumber(pickedIds.length, locale) })}</span>

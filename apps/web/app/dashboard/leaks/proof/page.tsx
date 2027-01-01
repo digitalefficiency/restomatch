@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { heroWithMoney } from '@/lib/heroMoney';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { ArrowLeft, FileText, Hourglass, ListChecks, Scale, Sigma } from 'lucide-react';
+import { ArrowLeft, FileText, ListChecks } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { auth } from '@/auth';
 import { canSeeRoute } from '@/lib/roles';
@@ -11,6 +11,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { leakProof as leakProofNs } from '@/lib/i18n/messages/leakProof';
 import { approvals as approvalsNs } from '@/lib/i18n/messages/approvals';
 import { Card, SectionHeader } from '@/lib/components';
+import { StatusDot } from '@/lib/components/feedback';
 import { buildProof } from '@/lib/leakProof';
 import { discrepancyLabel, displayName } from '../../approvals/vocab';
 import { PrintButton } from './print-button';
@@ -101,62 +102,53 @@ export default async function LeakProofPage({
       <SectionHeader level={1} title={t('title', { amount: exact(hero.leakIls) })} subtitle={t('subtitle', { month })} />
 
       {/* T1 — the number and how it is made. */}
-      <Card padding="lg" elevated data-testid="proof-number" className={hero.leakIls > 0 ? 'relative overflow-hidden border-danger/35' : 'relative overflow-hidden'}>
-        {hero.leakIls > 0 ? <div className="absolute inset-y-0 start-0 w-1.5 bg-danger" aria-hidden="true" /> : null}
-        <div className="flex items-start gap-3">
-          <Sigma className="mt-1 h-5 w-5 shrink-0 text-danger" aria-hidden="true" />
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-ink">{t('numberTitle')}</h2>
-            <p className="mt-1 text-4xl font-semibold tabular-nums text-ink" data-testid="proof-leak">
-              {exact(hero.leakIls)}
-            </p>
-            <p className="mt-2 text-sm text-ink">
-              {t('number', {
-                amount: exact(hero.leakIls),
-                withLeak: num(hero.invoicesWithLeak),
-                matched: num(hero.matchedInvoiceCount),
-                total: num(hero.invoiceCount),
-              })}
-            </p>
-          </div>
+      <Card padding="lg" elevated data-testid="proof-number">
+        <div className="flex items-center gap-2.5">
+          {hero.leakIls > 0 ? <StatusDot tone="leak" /> : null}
+          <h2 className="text-sm font-semibold text-ink">
+            {t('numberTitle', { month: formatDate(hero.monthStart, locale, { month: 'long' }) })}
+          </h2>
         </div>
-        <div className="mt-5 flex items-start gap-3 border-t border-line pt-4">
-          <Scale className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-ink">{t('pctTitle')}</h2>
-            <p className="mt-1 text-sm text-ink" data-testid="proof-pct">
-              {hero.leakPct != null && hero.spendIls > 0
-                ? t('pct', { pct: formatPercent(hero.leakPct, locale, 2), amount: exact(hero.leakIls), spend: exact(hero.spendIls) })
-                : t('pctNone')}
-            </p>
-          </div>
+        <p className="mt-1 text-4xl font-semibold tabular-nums text-ink" data-testid="proof-leak">
+          {exact(hero.leakIls)}
+        </p>
+        <p className="mt-2 text-sm text-ink">
+          {t('number', {
+            amount: exact(hero.leakIls),
+            withLeak: hero.invoicesWithLeak,
+            matched: num(hero.matchedInvoiceCount),
+            total: num(hero.invoiceCount),
+          })}
+        </p>
+        <div className="mt-5 border-t border-line pt-4">
+          <h2 className="text-sm font-semibold text-ink">{t('pctTitle')}</h2>
+          <p className="mt-1 text-sm text-ink" data-testid="proof-pct">
+            {hero.leakPct != null && hero.spendIls > 0
+              ? t('pct', { pct: formatPercent(hero.leakPct, locale, 2), amount: exact(hero.leakIls), spend: exact(hero.spendIls) })
+              : t('pctNone')}
+          </p>
         </div>
       </Card>
 
       {/* T4 — pending invoices: neutral, never an alarm. */}
       <Card padding="lg" className="bg-surface-2" data-testid="proof-pending">
-        <div className="flex items-start gap-3">
-          <Hourglass className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-ink">{t('pendingTitle')}</h2>
-            <p className="mt-1 text-sm text-muted">
-              {hero.pendingLinkCount > 0
-                ? t('pending', { count: num(hero.pendingLinkCount), amount: exact(hero.pendingLinkIls) })
-                : t('pendingNone')}
-            </p>
-            {/* G-08: held for a "זה אותו מוצר?" question — in neither leak nor spend. */}
-            {(hero.awaitingQuestionCount ?? 0) > 0 ? (
-              <p className="mt-1 text-sm text-muted" data-testid="proof-awaiting-question">
-                {t('awaitingQuestion', { count: num(hero.awaitingQuestionCount ?? 0), amount: exact(hero.awaitingQuestionIls ?? 0) })}{' '}
-                {canAnswer ? (
-                  <Link href="/dashboard/catalog/mapping" className="font-medium text-primary underline-offset-2 hover:underline">
-                    {t('awaitingQuestionCta')}
-                  </Link>
-                ) : null}
-              </p>
+        <h2 className="text-sm font-semibold text-ink">{t('pendingTitle')}</h2>
+        <p className="mt-1 text-sm text-muted">
+          {hero.pendingLinkCount > 0
+            ? t('pending', { count: hero.pendingLinkCount, amount: exact(hero.pendingLinkIls) })
+            : t('pendingNone')}
+        </p>
+        {/* G-08: held for a "זה אותו מוצר?" question — in neither leak nor spend. */}
+        {(hero.awaitingQuestionCount ?? 0) > 0 ? (
+          <p className="mt-1 text-sm text-muted" data-testid="proof-awaiting-question">
+            {t('awaitingQuestion', { count: hero.awaitingQuestionCount ?? 0, amount: exact(hero.awaitingQuestionIls ?? 0) })}{' '}
+            {canAnswer ? (
+              <Link href="/dashboard/catalog/mapping" className="font-medium text-primary underline-offset-2 hover:underline">
+                {t('awaitingQuestionCta')}
+              </Link>
             ) : null}
-          </div>
-        </div>
+          </p>
+        ) : null}
       </Card>
 
       {/* The biggest catches, each finding linked to its invoice line (or the invoice). */}
@@ -229,7 +221,7 @@ export default async function LeakProofPage({
             {restIls > 0.005 ? (
               <li data-testid="proof-rest" data-amount={restIls}>
                 <Card padding="md" className="flex flex-wrap items-center justify-between gap-3 bg-surface-2">
-                  <span className="text-sm text-ink">{t('rest', { count: num(restCount), amount: exact(restIls) })}</span>
+                  <span className="text-sm text-ink">{t('rest', { count: restCount, amount: exact(restIls) })}</span>
                   <Link
                     href={`/dashboard/leaks/breakdown${monthOffset ? `?m=${monthOffset}` : ''}`}
                     data-print-hide
@@ -244,12 +236,12 @@ export default async function LeakProofPage({
         )}
         {proof.top.length > 0 ? (
           <p className="mt-2 text-sm font-semibold text-ink" data-testid="proof-sum" data-amount={sumAgora([topIls, Math.max(0, restIls)])}>
-            {t('topSum', { count: num(hero.invoicesWithLeak), amount: exact(sumAgora([topIls, Math.max(0, restIls)])) })}
+            {t('topSum', { count: hero.invoicesWithLeak, amount: exact(sumAgora([topIls, Math.max(0, restIls)])) })}
           </p>
         ) : null}
       </section>
 
-      {/* T3 — the good news, with the hero's own definitions. */}
+      {/* Caught before payment (T3) and approved to ask for (ink: not back yet), with the hero's own definitions. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
         {SHOW_CAUGHT_BEFORE_PAYMENT ? (
           <Card padding="lg" data-testid="proof-caught">
@@ -260,7 +252,7 @@ export default async function LeakProofPage({
         ) : null}
         <Card padding="lg" data-testid="proof-recovered">
           <h2 className="text-sm font-semibold text-ink">{t('recoveredTitle')}</h2>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-primary">{exact(hero.recoveredIls)}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{exact(hero.recoveredIls)}</p>
           <p className="mt-1 text-xs text-muted">{t('recovered', { amount: exact(hero.recoveredIls) })}</p>
           {resolvedIls > 0 ? (
             <p className="mt-1 text-xs text-muted" data-testid="proof-resolved-note">

@@ -101,6 +101,8 @@ test.describe('owner', () => {
   test('phone 390: chips wrap, no horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/dashboard/ask');
+    // UNSLOP-08 (item 23): three questions show on a phone, the rest open under "עוד שאלות".
+    await page.getByTestId('ask-more').click();
     await askChip(page, 'vatAtRisk');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);

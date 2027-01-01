@@ -62,8 +62,9 @@ export function ConfirmDialog({
     <dialog
       ref={ref}
       role="alertdialog"
-      aria-labelledby={titleId}
-      aria-describedby={body || amount !== undefined || party ? bodyId : undefined}
+      // Only while it is open, as its heading and body are (see overlay/Sheet.tsx).
+      aria-labelledby={open ? titleId : undefined}
+      aria-describedby={open && (body || amount !== undefined || party) ? bodyId : undefined}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       className="rm-dialog !m-auto w-[min(92vw,28rem)] rounded-overlay border border-line bg-surface p-0 text-ink shadow-e3"

@@ -64,9 +64,7 @@ export function InventoryHome({
       {reader ? null : (
         <Card padding="md" className="flex min-h-[4.5rem] flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <ClipboardList className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <ClipboardList className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-sm text-muted">
                 {draft
@@ -132,16 +130,17 @@ export function InventoryHome({
                       {t('home.items', { counted: h.counted })}
                       {money && h.unpriced > 0 ? <Badge tone="neutral">{t('home.unpriced', { count: h.unpriced })}</Badge> : null}
                     </span>
-                    {money && h.foodValueAgorot != null && h.totalValueAgorot != null ? (
-                      <span className="block text-sm text-muted" data-testid="history-stock-line">
-                        {t('home.stockLine', { food: ils2(h.foodValueAgorot), total: ils2(h.totalValueAgorot) })}
-                      </span>
-                    ) : null}
                   </span>
+                  {/* The food value once and exact, and under it what the bar adds (item 22 of the report). */}
                   {money && h.foodValueAgorot != null ? (
-                    <span className="text-end">
+                    <span className="text-end" data-testid="history-value">
                       <span className="block text-sm text-muted">{t('home.foodValue')}</span>
-                      <Money agorot={h.foodValueAgorot} context="tile" className="font-semibold text-ink" />
+                      <Money agorot={h.foodValueAgorot} context="line" className="font-semibold text-ink" />
+                      {h.totalValueAgorot != null ? (
+                        <span className="block text-sm text-muted" data-testid="history-stock-line">
+                          {t('home.stockLine', { total: ils2(h.totalValueAgorot) })}
+                        </span>
+                      ) : null}
                     </span>
                   ) : null}
                 </Link>

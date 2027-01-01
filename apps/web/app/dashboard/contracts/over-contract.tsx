@@ -37,6 +37,7 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
   if (variant === 'compact' && data.lines.length === 0) return null;
   const [t, locale] = await Promise.all([getT(contractsNs), getLocale()]);
   const money = (ils: number) => formatIls(ils, { locale, maximumFractionDigits: 4 });
+  const day = (d: Date) => formatDate(d, locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
   // W2-12: every ₪ is a <Money> (₪ left of the digits in he; no dir=ltr, no mono).
   const total = <Money agorot={data.totalOverAgorot} context="tile" decimals={2} state="atRisk" locale={locale} />;
   const lines = [...data.lines].sort((a, b) => b.overAgorot - a.overAgorot);
@@ -44,15 +45,15 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
   if (variant === 'compact') {
     const top = lines.slice(0, 3);
     return (
-      <Card elevated flow padding="md" className="mb-6 border-warn/30">
+      <Card elevated padding="md" className="mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="flex items-center gap-2 text-sm font-semibold text-warn">
-              <FileWarning className="h-4 w-4" aria-hidden="true" />
+            <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <FileWarning className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
               {t('over.leaksTitle')}
             </p>
             <p className="mt-1 text-sm text-muted">
-              {t('over.leaksBody', { count: formatNumber(lines.length, locale) })}
+              {t('over.leaksBody', { count: lines.length })}
             </p>
           </div>
           <div className="shrink-0 text-end">
@@ -108,7 +109,7 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
             <p className="text-xs text-subtle">{t('over.total')}</p>
             <p className="text-2xl font-semibold">{total}</p>
             <p className="text-xs text-subtle">
-              {t('over.lines', { count: formatNumber(data.lineCount ?? lines.length, locale) })}
+              {t('over.lines', { count: data.lineCount ?? lines.length })}
             </p>
             {data.truncated ? <p className="text-xs text-warn">{t('over.truncated')}</p> : null}
           </div>
@@ -121,7 +122,7 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
           description={t('over.emptyBody')}
         />
       ) : (
-        <Card elevated padding="none" flow className="overflow-x-auto">
+        <Card elevated padding="none" className="overflow-x-auto">
           <table className="w-full text-sm">
             <caption className="sr-only">{t('over.caption')}</caption>
             <thead className="border-b border-line bg-surface-2 text-xs text-subtle">
@@ -144,7 +145,7 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
                       {l.invoiceNumber ?? t('over.noNumber')}
                     </Link>
                   </td>
-                  <td className="p-3 tabular-nums text-muted">{formatDate(l.invoiceDate, locale)}</td>
+                  <td className="p-3 tabular-nums text-muted">{day(l.invoiceDate)}</td>
                   <td className="p-3 text-muted">
                     {displayName(l.supplierName, l.supplierNameEn, locale).primary}
                   </td>
@@ -169,7 +170,7 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
           </table>
           {lines.length > shown.length ? (
             <p className="border-t border-line p-3 text-xs text-subtle">
-              {t('over.more', { count: formatNumber(lines.length - shown.length, locale) })}
+              {t('over.more', { count: lines.length - shown.length })}
             </p>
           ) : null}
         </Card>

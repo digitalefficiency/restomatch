@@ -7,7 +7,7 @@ import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from '
 import { cn } from '@/lib/components/cn';
 import { toRouteBadges, useNavBadges } from '@/lib/components/notifications';
 import { trpc } from '@/lib/trpc/client';
-import { useLocale, useT } from '@/lib/i18n/client';
+import { useAppLocale, useLocale, useT } from '@/lib/i18n/client';
 import { dirOf } from '@/lib/i18n/config';
 import { nav } from '@/lib/i18n/messages/nav';
 import { common } from '@/lib/i18n/messages/common';
@@ -25,7 +25,7 @@ import { shellModel, type ShellItem } from '../shellModel';
 import { activeNavKey } from '../visibility';
 import { routeBadgeMap } from '../badges';
 import { UTILITY_ICONS } from '../icons';
-import { SUPPORT_LINKS } from '../support';
+import { SUPPORT_LINKS, supportLinkName } from '../support';
 import { useShellUi } from './ShellFrame';
 import { NavGroup, type FlyKey } from './NavGroup';
 import { NavIcon, NavItem, badgeWordsFor, useNavBadgeWords } from './NavItem';
@@ -76,6 +76,7 @@ export function Sidebar({ viewer, restaurantName, roleLabel, switcher, subline, 
   const ts = useT(navShell) as unknown as (key: string, vars?: Record<string, string | number>) => string;
   const tc = useT(common) as unknown as (key: string) => string;
   const locale = useLocale();
+  const appLocale = useAppLocale();
   const apple = useIsApple();
   const dir = dirOf(locale);
   const pathname = usePathname();
@@ -716,20 +717,20 @@ export function Sidebar({ viewer, restaurantName, roleLabel, switcher, subline, 
               {model.footer.map((g) => renderGroup(g.group, g.items))}
               <ul className={cn(css.list, css.help, 'text-xs leading-4')} aria-label={t('shell.support')} data-testid="support-links-sidebar">
                 {SUPPORT_LINKS.map((l) => {
-                  const Icon = UTILITY_ICONS[l.icon];
-                  // A short visible word where the full name is long; the accessible name keeps the full words,
-                  // which contain the visible ones (label in name, WCAG 2.5.3).
+                  const Icon = 'icon' in l ? UTILITY_ICONS[l.icon] : null;
+                  // A short visible word where the full name is long; the accessible name always contains it.
                   const full = t(`shell.${l.key}`);
                   const shown = l.key === 'help' ? full : ts(`short.${l.key}`);
+                  const name = supportLinkName(shown, full, appLocale);
                   return (
-                    <li key={l.key}>
+                    <li key={l.key} className={Icon ? undefined : css.quiet}>
                       <Link
                         href={l.href}
                         prefetch={false}
                         className={css.helpLink}
-                        aria-label={shown === full ? undefined : full}
+                        aria-label={name === shown ? undefined : name}
                       >
-                        <Icon aria-hidden="true" width={16} height={16} strokeWidth={1.75} />
+                        {Icon ? <Icon aria-hidden="true" width={16} height={16} strokeWidth={1.75} /> : null}
                         <span className={css.helpText}>{shown}</span>
                       </Link>
                     </li>

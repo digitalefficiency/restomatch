@@ -10,7 +10,7 @@ import { trpc } from '@/lib/trpc/client';
 import { useLocale } from '@/lib/i18n/client';
 import { units4 } from './desk-facts';
 import { itemName } from './desk-text';
-import type { GapDocument, PaperLine, QueueItem } from './desk-types';
+import type { EvidenceRow, GapDocument, PaperLine } from './desk-types';
 
 type Detail = inferRouterOutputs<AppRouter>['invoices']['detail'];
 type DetailLine = Detail['lines'][number];
@@ -62,7 +62,7 @@ function agorotOfNumber(n: number | null | undefined): bigint | null {
 }
 
 /** The row's own invoice line, exact, from the row (shown at once while the detail loads); null without a line. */
-function ownLine(locale: 'he' | 'en', row: QueueItem): PaperLine | null {
+function ownLine(locale: 'he' | 'en', row: EvidenceRow): PaperLine | null {
   if (!row.invoiceLineId) return null;
   const total4 = units4(row.lineTotal);
   return {
@@ -78,7 +78,7 @@ function ownLine(locale: 'he' | 'en', row: QueueItem): PaperLine | null {
 
 /** The paper (§5.13): the hit line first, then up to two other lines in detail order — no layout shift and no line
  *  number (§0.4). A row whose line is not on the invoice (MISSING, invoice-level gaps) gets the first three, no hit. */
-function readyOf(locale: 'he' | 'en', row: QueueItem, d: Detail): GapDocument {
+function readyOf(locale: 'he' | 'en', row: EvidenceRow, d: Detail): GapDocument {
   const all = d.lines;
   const at = row.invoiceLineId ? all.findIndex((l) => l.id === row.invoiceLineId) : -1;
   const toLine = (l: DetailLine, hit: boolean): PaperLine => ({
@@ -112,7 +112,7 @@ function readyOf(locale: 'he' | 'en', row: QueueItem, d: Detail): GapDocument {
  * it differs; rows of one invoice share the cache. While it loads, the row's own line shows at once. A skeleton that
  * became visible (≥ 1 s) is held SKELETON_HOLD_MS so it never flashes; answers under 1 s switch at once.
  */
-export function useGapDocument(current: QueueItem | null, next: QueueItem | null): GapDocument {
+export function useGapDocument(current: EvidenceRow | null, next: EvidenceRow | null): GapDocument {
   const locale = useLocale();
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();

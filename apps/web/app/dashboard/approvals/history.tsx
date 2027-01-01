@@ -2,7 +2,9 @@
 
 /**
  * "היסטוריה" in the evidence of the current gap (DS3-04 spec §4.4, §5.10; moved from desk.tsx:204-263): the last
- * three audit rows of the gap — who, role, when, decision, note — loaded only when the disclosure opens.
+ * three audit rows of the gap — the role that acted, when, the decision, the note — loaded only when the disclosure
+ * opens. INV-04 slice 9 (decision 4, roles never names): the role alone, INV-00's words; never the person's name and
+ * never "משתמש אחר".
  *
  * The one view with its own read: `approvals.history` (read-only, `limit: 3`, 30 s stale, enabled on open), as
  * desk.tsx had it. The spec keeps the props to `{ id }` and the controller holds no history, so the query moved with
@@ -11,8 +13,10 @@
 import { useState } from 'react';
 import { History } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
+import type { Locale } from '@/lib/i18n/config';
 import { approvals } from '@/lib/i18n/messages/approvals';
+import { actorText } from '@/lib/invoices/words';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import type { MessageKey } from '@/lib/i18n/translate';
 import { DateTime } from '@/lib/components/money/DateTime';
@@ -24,16 +28,22 @@ const DECISION_OF: Record<string, MessageKey<typeof approvalsHe>> = {
   'discrepancy.reopened': 'decision.reopened',
 };
 
-/** "היסטוריה": the last 3 audit rows (who, role, when, decision, note), loaded on open. */
+/**
+ * Who acted on the gap, as a role (decision 4: roles, never names): INV-00's words for the owner, management and
+ * bookkeeping ("בעלים", "ניהול", "הנהלת חשבונות"), from the audit row's role (`after.role`, a pass-on's `fromRole`);
+ * null when it records none of the three. Never the person's name. Pure.
+ */
+export function historyWho(after: { role?: string; fromRole?: string } | null | undefined, locale: Locale): string | null {
+  const r = after?.role ?? after?.fromRole;
+  return r === 'owner' || r === 'manager' || r === 'bookkeeper' ? actorText(r, locale) : null;
+}
+
+/** "היסטוריה": the last 3 audit rows (the role, when, decision, note), loaded on open. */
 export function HistoryDisclosure({ id }: { id: string }) {
   const t = useT(approvals);
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const q = trpc.approvals.history.useQuery({ discrepancyId: id, limit: 3 }, { enabled: open, staleTime: 30_000 });
-  const role = (r: string | undefined) => {
-    if (!r) return null;
-    const out = t(`roles.${r}` as MessageKey<typeof approvalsHe>);
-    return out.startsWith('roles.') ? r : out;
-  };
   return (
     <details
       className="mt-2 text-body-sm"
@@ -62,11 +72,17 @@ export function HistoryDisclosure({ id }: { id: string }) {
           {q.data.map((a) => {
             const after = (a.after ?? {}) as { role?: string; fromRole?: string; note?: string | null; reason?: string | null };
             const what = DECISION_OF[a.action] ? t(DECISION_OF[a.action]!) : t('desk.historyCreated');
-            const who = [a.actorName ?? t('card.someone'), role(after.role ?? after.fromRole)].filter(Boolean).join(' · ');
+            const who = historyWho(after, locale);
             const note = after.reason ?? after.note;
             return (
               <li key={a.id}>
-                <bdi>{who}</bdi> · <DateTime value={a.at} variant="datetime" /> · {what}
+                {who ? (
+                  <>
+                    <bdi>{who}</bdi>
+                    {' · '}
+                  </>
+                ) : null}
+                <DateTime value={a.at} variant="datetime" /> · {what}
                 {note ? (
                   <>
                     {' · '}

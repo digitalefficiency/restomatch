@@ -138,7 +138,7 @@ export const nav: Shape<typeof he> = {
   },
   loading: 'ይጽዓን ኣሎ',
   badge: {
-    items: '{count} ኣቕሓታት',
+    items: '{count, plural, other {# ኣቕሓታት}}',
     atRisk: '{amount} ኣብ ሓደጋ',
     owed: '{amount} ክፉት ክረዲት',
     unchecked: '{amount} ገና ኣይተፈተሸን',
@@ -148,7 +148,7 @@ export const nav: Shape<typeof he> = {
   bell: {
     activity: 'እንታይ ተፈጺሙ',
     label: 'ይጽበየካ ኣሎ',
-    unseen: '{count} ሓደሽቲ',
+    unseen: 'ሓደሽቲ: {count}',
     title: 'ይጽበየካ ኣሎ',
     empty: 'ብወገንካ ኩሉ ተፈጺሙ ✓',
     close: 'ዕጸው',

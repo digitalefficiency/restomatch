@@ -7,7 +7,7 @@ import { collectPageErrors, e2eSql } from './helpers';
 /**
  * W2-02 · invoice register, cockpit and intake.
  *   register tabs + counts, Σ visible rows, row → cockpit with ?from=register
- *   cockpit at 1440 / 390 (₪ left of the first digit in he), [ / ] stepping
+ *   cockpit at 1440 / 390 (₪ left of the first digit in he), [ / ] stepping (the screen itself: INV-01.spec)
  *   edit mode → save re-matches → "before → after"
  *   inbox: preview, intake settings (revoke asks first, honest clipboard)
  *   chef: 404 on /scans/<id> and its file route; no register
@@ -82,6 +82,10 @@ async function openEditMode(page: Page): Promise<void> {
   }).toPass({ timeout: 20_000 });
 }
 
+/**
+ * 'open': the newest invoice with a gap a person decides. An arrival with no order has nothing to decide (`takes.ts`),
+ * and an invoice whose date was not read sorts last: other files leave both behind, and early in a month they came first.
+ */
 async function invoiceIdInState(where: 'open' | 'any'): Promise<string> {
   const sql = e2eSql();
   try {
@@ -91,9 +95,10 @@ async function invoiceIdInState(where: 'open' | 'any'): Promise<string> {
         and exists (select 1 from match_runs m where m.invoice_id = i.id)
         and (${where} = 'any' or exists (
           select 1 from match_runs m join discrepancies d on d.match_run_id = m.id
-          where m.invoice_id = i.id and d.resolution_status in ('open','escalated') and abs(d.delta_amount) > 0))
+          where m.invoice_id = i.id and d.resolution_status in ('open','escalated') and abs(d.delta_amount) > 0
+            and d.type <> 'UNORDERED_ARRIVAL'))
         and coalesce(i.ocr_payload -> 'raw' ->> 'kind', '') <> 'consolidated'
-      order by i.invoice_date desc limit 1`;
+      order by i.invoice_date desc nulls last limit 1`;
     if (!rows[0]) throw new Error(`no ${where} invoice in the e2e seed`);
     return rows[0].id;
   } finally {
@@ -115,7 +120,7 @@ async function monthParamOf(invoiceId: string): Promise<string> {
   }
 }
 
-test('register: tabs with counts, Σ visible rows, row opens the cockpit (he 1440)', async ({ browser }) => {
+test('register: the places of the month, Σ visible rows, a row opens its summary and the invoice (he 1440)', async ({ browser }) => {
   const page = await signedIn(browser, 'owner');
   const errors = collectPageErrors(page);
   // The month of a flagged invoice (the default tab), not "now": at a month's start
@@ -124,9 +129,11 @@ test('register: tabs with counts, Σ visible rows, row opens the cockpit (he 144
   await expect(page.getByRole('heading', { level: 1, name: 'חשבוניות' })).toBeVisible();
   const register = page.getByTestId('invoice-register');
   await expect(register).toBeVisible();
-  for (const label of ['לבדיקה', 'ממתינות לשיוך', 'הותאמו', 'בהשהיה', 'שולמו', 'ללא מספר הקצאה', 'נכנסות']) {
-    await expect(register.getByText(label, { exact: false }).first()).toBeVisible();
-  }
+  // INV-02: the eight tabs went; the places of the month stand in their stead, toggles in one named group, the whole
+  // month last. (Which places hold an invoice depends on the day of the run, so only the group and its last card.)
+  const places = register.getByRole('group', { name: /^איפה הכסף של החודש/ }).getByRole('button');
+  expect(await places.count()).toBeGreaterThan(1);
+  await expect(places.last()).toContainText('כל החודש');
   // Σ visible rows: the data attribute is the sum the TotalsRow prints.
   const rows = register.locator('tbody tr');
   const n = await rows.count();
@@ -136,7 +143,7 @@ test('register: tabs with counts, Σ visible rows, row opens the cockpit (he 144
   const align = await rows.first().locator('td.text-right').count();
   expect(align).toBeGreaterThan(0);
   expect(await axe(page)).toEqual([]);
-  // A row click opens the split pane on ?sel= (shareable, survives Back); its link opens the cockpit.
+  // A row click opens its summary on ?sel= (shareable); the summary's link opens the invoice.
   await rows.first().click();
   await expect(page).toHaveURL(/[?&]sel=[0-9a-f-]{36}/);
   await page.locator('a[href*="/dashboard/invoices/"][href*="from=register"]').first().click();
@@ -147,35 +154,42 @@ test('register: tabs with counts, Σ visible rows, row opens the cockpit (he 144
   await page.context().close();
 });
 
-test('cockpit: three-way lines, decide CTA with ₪ left of the digit, [ ] stepping (he 1440)', async ({ browser }) => {
+test('cockpit: the gap card, the lines by the three documents, "להחלטה" to the gap on the desk, [ ] stepping (he 1440)', async ({ browser }) => {
   const page = await signedIn(browser, 'owner');
   const id = await invoiceIdInState('open');
   await page.goto(`/dashboard/invoices/${id}?from=register`);
   await expect(page.getByTestId('cockpit-lines')).toBeVisible();
-  await expect(page.getByTestId('cockpit-finding').first()).toBeVisible();
-  const decide = page.getByTestId('cockpit-decide');
-  await expect(decide).toHaveAttribute('href', `/dashboard/approvals?invoice=${id}`);
-  expect(await shekelLeftOfDigit(page, '[data-testid=cockpit-decide]')).toBe(true);
-  await expect(page.getByTestId('document-flow')).toBeVisible();
+  // INV-01: one card per open gap; the current one carries the button to the desk (S8: the invoice and the gap).
+  const card = page.locator('[data-testid=gap-card][data-current=true]');
+  await expect(card).toBeVisible();
+  // INV-05: with its key on (the default) the card carries the decision itself, never both. Nothing is pressed here.
+  await expect(card.locator('[data-testid=gap-actions][data-slot=card]').getByTestId('decide-pair')).toBeVisible();
+  await expect(card.getByTestId('cockpit-decide')).toHaveCount(0);
+  expect(await shekelLeftOfDigit(page, '[data-current=true] [data-testid=gap-amount]')).toBe(true);
   expect(await axe(page)).toEqual([]);
-  // [ / ] step through the register tab (KeyboardEvent.code; inactive in inputs).
-  const next = page.locator('a[aria-keyshortcuts=BracketRight]');
-  const prev = page.locator('a[aria-keyshortcuts=BracketLeft]');
-  await expect(next.or(prev).first()).toBeVisible({ timeout: 10_000 });
-  const target = (await next.count()) ? await next.getAttribute('href') : await prev.getAttribute('href');
-  await page.keyboard.press((await next.count()) ? 'BracketRight' : 'BracketLeft');
-  await expect(page).toHaveURL(new RegExp(target!.split('?')[0]!));
+  // [ / ] step through the place the person came from (KeyboardEvent.code; inactive in inputs).
+  const next = page.getByTestId('invoice-next');
+  const prev = page.getByTestId('invoice-prev');
+  await expect(page.getByTestId('invoice-place')).toBeVisible({ timeout: 20_000 });
+  const forward = await next.isEnabled();
+  expect(forward || (await prev.isEnabled()), 'the month holds a neighbour to step to').toBe(true);
+  await page.locator('h1').click();
+  await page.keyboard.press(forward ? 'BracketRight' : 'BracketLeft');
+  await expect(page).not.toHaveURL(new RegExp(`/dashboard/invoices/${id}\\?`));
+  await expect(page).toHaveURL(/\/dashboard\/invoices\/[0-9a-f-]{36}\?from=register/);
   await page.context().close();
 });
 
-test('cockpit on a phone: line cards, מסמך | שורות when there is a document, no sideways scroll (he 390)', async ({ browser }) => {
+test('cockpit on a phone: one column, the line rows, the window or one calm line, no sideways scroll (he 390)', async ({ browser }) => {
   const page = await signedIn(browser, 'bookkeeper', 'he', { width: 390, height: 844 });
   const id = await invoiceIdInState('open');
   await page.goto(`/dashboard/invoices/${id}`);
   await expect(page.getByTestId('cockpit-line-cards')).toBeVisible();
-  // A stored document → the מסמך | שורות switch; none (the e2e lab stores no scans) → one calm line, no switch.
+  // INV-01: no "מסמך | שורות" switch; a stored document → the window onto it; none → one calm line.
+  await expect(page.getByRole('radio', { name: 'שורות', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'מסמך', exact: true })).toHaveCount(0);
   const hasDoc = (await page.getByTestId('cockpit-no-doc').count()) === 0;
-  if (hasDoc) await expect(page.getByRole('radiogroup').or(page.getByRole('group')).first()).toBeVisible();
+  if (hasDoc) await expect(page.getByTestId('doc-window')).toBeVisible();
   else {
     await expect(page.getByTestId('cockpit-no-doc')).toBeVisible();
     const box = await page.getByTestId('cockpit-no-doc').boundingBox();
@@ -268,9 +282,9 @@ test('inbox: real h1 + tabs, document preview, intake settings off the queue', a
   const doc = page.getByTestId('ingest-document').filter({ hasText: fname });
   await doc.getByTestId('ingest-preview-toggle').click();
   await expect(doc.getByTestId('ingest-preview')).toBeVisible();
-  // Bulk "פענחו N" appears once a document is picked.
+  // Bulk "שלחו N לקריאה" appears once a document is picked.
   await doc.getByTestId('ingest-pick').check();
-  await expect(page.getByTestId('ingest-bulk-read')).toContainText('פענחו');
+  await expect(page.getByTestId('ingest-bulk-read')).toContainText('לקריאה');
   // No config cards on the queue — they live behind one link.
   await expect(page.getByTestId('ingest-channels')).toHaveCount(0);
   await expect(page.getByTestId('intake-settings-link')).toHaveAttribute('href', '/dashboard/inbox?view=settings');

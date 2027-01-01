@@ -10,7 +10,10 @@ import { approvals } from '@/lib/i18n/messages/approvals';
 import { views as viewsNs } from '@/lib/i18n/messages/views';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { ApprovalsList, FiltersDisclosure, type QueueFilters } from './list';
+import { ClearFilterButton, InvoiceFilter } from './invoice-filter';
+import { FILTER_KEYS, filteredTitleKey } from './filter-href';
 import { ApprovalsSkeleton } from './skeleton';
+import { whoDecidesData } from './who-decides-data';
 import { BranchStrip } from '../chain/branch-strip';
 import { discrepancyLabel, displayName, severityLabel } from './vocab';
 
@@ -64,10 +67,16 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
     getT(payRunNs),
     getLocale(),
   ]);
-  const [queue, summary, options, session, memberships] = await Promise.all([
-    caller.approvals.myQueue({ limit: 50, ...filters }),
+  const [queue, summary, decided, effective, options, session, memberships] = await Promise.all([
+    // INV-04 slice 2: every open gap, the other roles' too (read-only); never part of `filters` (they key the remount
+    // and feed queueSummary).
+    caller.approvals.myQueue({ limit: 50, ...filters, scope: 'all' }),
     // Server totals: the tiles never sum only the loaded page (approvals-08).
     caller.approvals.queueSummary(filters),
+    // INV-04 slice 7: "הוחלט היום" under the same filters (INV-00); without it the desk draws no such group.
+    caller.approvals.decided({ period: 'today', ...filters }).catch(() => null),
+    // INV-04 slice 8: the card "מי מחליט על מה" (the restaurant's numbers, the engine's order).
+    caller.settings.effective().catch(() => null),
     caller.owner.viewOptions(),
     auth(),
     caller.onboarding.myMemberships(),
@@ -112,6 +121,16 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
       {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). */}
       <BranchStrip kind="approvals" then="/dashboard/approvals" />
 
+      {/* INV-04 (SPEC §5.5): the desk opened on one invoice says so and clears in one press. Always mounted (it renders
+          nothing without `?invoice=`), so it hands focus over after a clear (invoice-filter.tsx). */}
+      <InvoiceFilter
+        invoiceId={invoiceParam}
+        invoiceNumber={queue.find((d) => d.invoiceId === invoiceParam)?.invoiceNumber ?? null}
+        filterKey={JSON.stringify(filters)}
+        label={tv('filteredNote')}
+        clearLabel={tv('toolbar.clearFilters')}
+      />
+
       {showToolbar ? (
         <FiltersDisclosure active={activeFilters}>
           <ViewToolbar
@@ -152,9 +171,15 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         key={JSON.stringify(filters)}
         initial={queue}
         initialSummary={summary}
+        initialDecided={decided}
+        whoDecides={effective ? whoDecidesData(effective) : null}
         filters={filters}
         filtered={filtered}
+        // INV-04 (SPEC §5.5): a filtered view never says "הכול מטופל". One invoice and nothing else: "כל הפערים בחשבונית
+        // טופלו"; any view filter: "אין פער פתוח בסינון הזה" (a view filter may hide the invoice's other gaps).
+        filteredTitle={t(filteredTitleKey(invoiceParam != null, hasFilters(filterView)))}
         filteredNote={tv('filteredNote')}
+        clearAction={<ClearFilterButton drop={FILTER_KEYS} label={tv('toolbar.clearFilters')} />}
         density={view.density}
         viewerRole={viewerRole}
         // #418: the server's clock for this render — the deadline days hydrate unchanged.

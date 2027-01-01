@@ -7,7 +7,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
   homeTitle: { receiver: 'ናይ ሎሚ ጽዕነታት' },
   homeSubtitle: { receiver: 'ዝቕጽል መኪና ኣብ ላዕሊ፣ ድሕሪኡ ኩሉ እቲ ዝተረፈ።' },
   board: {
-    summary: 'ሎሚ: {total} ጽዕነታት · {received} ተቐቢልና · {late} ደንጒዮም',
+    summary: 'ሎሚ: {total, plural, =1 {ሓደ ጽዕነት} other {# ጽዕነታት}} · {received, plural, other {# ተቐቢልና}} · {late} ደንጒዮም',
     next: 'ዝቕጽል መኪና',
     groups: {
       late: 'ደንጒዮም',
@@ -27,7 +27,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
       late: 'ደንጒዩ',
       lateSince: 'ኣብ {date} ይጽበ ነይሩ',
     },
-    items: '{count} ኣቕሑ',
+    items: '{count, plural, other {# ኣቕሑ}}',
     noDate: 'ዕለት ምብጻሕ የብሉን',
     closedAt: 'ኣብ {time} ተዓጽዩ',
     noPo: {
@@ -37,6 +37,12 @@ export const overview: Shape<OverviewReceiverSlice> = {
     empty: {
       title: 'ሎሚ ዝጽበ ጽዕነት የለን',
       hint: 'ምስ ዕለት ምብጻሕ ትእዛዝ ናብ ኣቕራቢ ምስ ተላእከ፣ መኪና ኣብዚ ክትርኣ እያ።',
+    },
+    receipts: {
+      count: '{count, plural, =1 {ሎሚ ሓደ ጽዕነት ተቐቢልና} other {ሎሚ # ጽዕነታት ተቐቢልና}}',
+      empty: 'ሎሚ ክሳብ ሕጂ ጽዕነት ኣይተቐበልናን',
+      toDeliveries: 'ናብ ናይ ሎሚ ጽዕነታት',
+      back: 'ናብ ቅበላታት ተመለሱ',
     },
     receipt: {
       title: 'ምቕባል ካብ {supplier}',

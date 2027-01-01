@@ -2,7 +2,7 @@ import type { UserRole } from '@restomatch/db';
 
 /**
  * The settings map (DS3-06, SPEC §10.5): two groups ("אני", "המסעדה"), one
- * section per route, a scope per section ("במכשיר הזה" / "אצלך, בכל מכשיר" /
+ * section per route, a scope per section ("במכשיר הזה" / "אצלכם, בכל מכשיר" /
  * "לכל המסעדה") and every single setting, so the search field and the command
  * palette (DS3-02) find any setting. Pure data: titles are message keys of the
  * `settings` namespace (resolve with `useT(settings)`), hrefs are routes with

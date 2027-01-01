@@ -33,10 +33,11 @@ const DEFAULT_COLOR = '#1d4ed8';
 const RESTAURANT_NAME = 'מסעדת השיפוד הזהוב';
 const RESTAURANT_BUSINESS_ID = '516778421';
 
+/** The same company numbers as the supplier page (numbers.test.ts holds them together). */
 const SUPPLIER_BUSINESS_IDS: Record<string, string> = {
-  'sup-avi': '514223178',
-  'sup-kerem': '513998206',
-  'sup-kobi': '514441290',
+  'sup-avi': '514778123',
+  'sup-kerem': '516223890',
+  'sup-kobi': '511445672',
   'sup-brans': '512887901',
   'sup-shegev': '514779203',
 };
@@ -97,11 +98,16 @@ export function fromAuditRecord(record: InvoiceAuditRecord): ScanData {
     customerBusinessId: RESTAURANT_BUSINESS_ID,
     customerBalanceIls: 24_335,
     lines,
-    ocrConfidence: record.discrepanciesCount === 0 ? 0.97 : 0.88,
+    ocrConfidence: readConfidence(record),
     capturedBy: `נסרק ע״י ${record.scannedBy}`,
     driverSignature: 'יוסי',
     rawImageUrl: record.rawImageUrl,
   };
+}
+
+/** How sure the read of an audited invoice was: the figure its timeline quotes ("94% ביטחון"). */
+function readConfidence(record: InvoiceAuditRecord): number {
+  return record.discrepanciesCount === 0 ? 0.97 : 0.94;
 }
 
 /**
@@ -128,10 +134,10 @@ export function fromAuditRecordToCompare(record: InvoiceAuditRecord): {
     poNumber: record.poNumber,
     poIssuedAt: issuedAt.toISOString(),
     poExpectedAt: record.scannedAt,
-    poApprovedBy: 'רומי המנהל',
+    poApprovedBy: 'רומי (ניהול)',
     invoiceNumber: record.invoiceNumber,
     invoiceDate: record.scannedAt,
-    ocrConfidence: record.discrepanciesCount === 0 ? 0.97 : 0.88,
+    ocrConfidence: readConfidence(record),
     rawImageUrl: record.rawImageUrl,
   };
 

@@ -82,9 +82,9 @@ describe('"מחכה לך" rows from tasks (W2-08 §5.2)', () => {
     expect(taskRow(task({ type: 'claim_to_send', entityId: 'claims:unsent', ilsAgorot: 12_345 }), t, 'he', () => '')!.decimals).toBe(2);
   });
 
-  it('"אצלך הכול מטופל · 4 ממתינים אצל הבעלים · ₪296" names the whole restaurant', () => {
+  it('"אצלכם הכול מטופל · 4 ממתינים אצל הבעלים · ₪296" names the whole restaurant', () => {
     const line = othersLine([task({ type: 'waiting_on_others', scope: 'others', withRole: 'owner', count: 4, ilsAgorot: 29_600 })], t, 'he', (a) => `₪${a / 100}`);
-    expect(line).toBe('אצלך הכול מטופל · 4 ממתינים אצל הבעלים · ₪296');
+    expect(line).toBe('אצלכם הכול מטופל · 4 ממתינים אצל הבעלים · ₪296');
     expect(othersLine([task({})], t, 'he', () => '')).toBeNull();
   });
 });

@@ -145,3 +145,67 @@ export function deskActionOf(e: KeyLike, o: DeskActionOptions): DeskAction | nul
       return null;
   }
 }
+
+/** The navigation keys a numpad digit turns into with Num Lock off (1 End, 2 ↓, 3 PageDown, 4 ←, 6 →, 7 Home, 8 ↑,
+ *  9 PageUp); 0 Insert, 5 Clear and the decimal Delete mean nothing to the desk. */
+const NUMPAD_NAV: ReadonlySet<string> = new Set([
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+]);
+
+/** With Num Lock off, the numpad's 0, 5 and decimal: keys that mean nothing to the desk. */
+const NUMPAD_NONE: ReadonlySet<string> = new Set(['Insert', 'Clear', 'Delete']);
+
+/**
+ * INV-04 · a numpad key with Num Lock off: `code` still names the digit (Numpad1) while `key` names the key it is now
+ * (End). The person moves, so a digit's decision must never fire: the key as that navigation key (its `code` the
+ * key's own, the rest kept), `null` for one that means nothing to the desk (Insert, Clear, Delete), and the event itself
+ * for every other key — a digit with Num Lock on in any script (1, or Arabic-Indic ١ on an Arabic keypad), or an event
+ * that names no `key`. Read before `deskActionOf` and `deskJumpOf`. Pure.
+ */
+export function numLockOff(e: KeyLike): KeyLike | null {
+  if (!/^Numpad(?:\d|Decimal)$/.test(e.code)) return e;
+  const key = e.key;
+  if (key != null && NUMPAD_NONE.has(key)) return null;
+  if (key == null || !NUMPAD_NAV.has(key)) return e;
+  return {
+    code: key,
+    key,
+    ctrlKey: e.ctrlKey,
+    metaKey: e.metaKey,
+    altKey: e.altKey,
+    shiftKey: e.shiftKey,
+    repeat: e.repeat,
+    target: e.target,
+  };
+}
+
+/**
+ * INV-04 slice 10 · Home / End / PageUp / PageDown in the queue (SPEC §5.2): the first or the last gap, three gaps up or
+ * down. Bound by `code`, so a Hebrew layout works too; never while typing, with a modifier, or in the evidence (whose
+ * own scroll keys these are). Not gated by the single-key preference (SPEC §2.6): they are the list's platform keys.
+ * A numpad key with Num Lock off reads as the key it is (`numLockOff` first).
+ */
+export type DeskJump = 'first' | 'last' | 'pageUp' | 'pageDown';
+export function deskJumpOf(e: KeyLike, o: { region: 'rows' | 'evidence' }): DeskJump | null {
+  if (o.region !== 'rows' || isTypingTarget(e.target)) return null;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
+  switch (e.code) {
+    case 'Home':
+      return 'first';
+    case 'End':
+      return 'last';
+    case 'PageUp':
+      return 'pageUp';
+    case 'PageDown':
+      return 'pageDown';
+    default:
+      return null;
+  }
+}

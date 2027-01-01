@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import postgres from 'postgres';
 import { promoVideoFor } from '../lib/heroMedia';
 import { he as accountingHe } from '../lib/i18n/messages/accounting/he';
@@ -25,6 +25,7 @@ import { en as receivingEn } from '../lib/i18n/messages/receiving/en';
 import { he as receivingHe } from '../lib/i18n/messages/receiving/he';
 import { en as viewsEn } from '../lib/i18n/messages/views/en';
 import { he as viewsHe } from '../lib/i18n/messages/views/he';
+import { interpolate } from '../lib/i18n/translate';
 
 /**
  * The demo, click by click (docs/client-ready/DEMO-PACK.md §4), exactly as the
@@ -204,36 +205,6 @@ function amounts(text: string): number[] {
   const out: number[] = [];
   for (let m = re.exec(clean); m; m = re.exec(clean)) out.push(Number((m[1] ?? m[2])!.replace(/,/g, '')));
   return out;
-}
-
-/**
- * The value of a KPI tile/stat: finds the element whose own text is exactly
- * `label`, walks up to its card and returns the first line after the label
- * that holds a digit. Works for the dt/dd hero stats and the tile KPIs alike.
- */
-async function valueAfter(scope: Page | Locator, label: string): Promise<string> {
-  const root = 'goto' in scope ? scope.locator('body') : scope;
-  const read = () => root.evaluate((el, label) => {
-    const leaves = [...el.querySelectorAll('*')].filter((e) => e.textContent?.trim() === label && ![...e.children].some((c) => c.textContent?.trim() === label));
-    for (const leaf of leaves) {
-      let node: Element | null = leaf;
-      for (let i = 0; i < 4 && node; i += 1) {
-        node = node.parentElement;
-        if (!node) break;
-        const txt = (node as HTMLElement).innerText;
-        const after = txt.slice(txt.indexOf(label) + label.length);
-        const line = after.split('\n').find((l) => /\d/.test(l));
-        if (line) return line.trim();
-      }
-    }
-    return '';
-  }, label);
-  // Soft navigations commit the URL before the new page renders: poll.
-  let value = '';
-  await expect
-    .poll(async () => (value = await read()), { message: `a value after the label ${JSON.stringify(label)}`, timeout: 15_000 })
-    .not.toBe('');
-  return value;
 }
 
 /* ───────────────────────────── navigation helpers ───────────────────────────── */
@@ -425,7 +396,7 @@ test('A · landing + 60-second promo (logged out)', async ({ page }, info) => {
       // #320: the film is 16:9 only — below sm it would play ~360 px wide, so phones get the
       // /showcase link instead of the Watch button (until a 9:16 cut exists).
       await expect(page.getByRole('button', { name: t.hero.ctaWatch })).toBeHidden();
-      await expect(page.getByRole('link', { name: t.hero.ctaDemo })).toBeVisible();
+      await expect(page.locator('section[aria-labelledby="hero-title"]').getByRole('link', { name: t.hero.ctaDemo })).toBeVisible();
       return;
     }
     await page.getByRole('button', { name: t.hero.ctaWatch }).click();
@@ -513,13 +484,15 @@ test('B · owner: hero ₪, leak detective, approvals, claims, report, chain, br
   await test.step('leak hub (דליפה): same ₪ / % / spend, then price creep (מחירים שעלו)', async () => {
     await clickNav(page, m.nav.links.leaks, '/dashboard/leaks');
     await expect(page.locator('main h1, main h2').first()).toBeVisible();
-    // The default view is this month, so the T1 tile reads "דליפה החודש" (W1-08: the label names its period).
-    expect(num(await valueAfter(page, m.views.kpis.leakMonth)), 'leak detective ₪ vs dashboard hero').toBe(n.leak);
-    // The exact leak (to the agora) behind the whole-shekel tiles — the breakdown shows it at 2 dp.
+    // The default view is this month, so the card reads "דליפה החודש" (W1-08: the label names its period).
+    await expect(page.getByTestId('leak-card')).toContainText(m.views.kpis.leakMonth);
+    // The exact leak (to the agora) behind the whole-shekel figure — the breakdown shows it at 2 dp.
     n.leakExact = Number(await page.getByTestId('explorer-leak').getAttribute('data-amount'));
     expect(Math.round(n.leakExact), 'leak detective exact ₪ rounds to the dashboard hero').toBe(n.leak);
-    expect(num(await valueAfter(page, m.views.kpis.pct)), 'leak detective % vs dashboard hero').toBe(n.pct);
-    expect(num(await valueAfter(page, m.views.kpis.spend)), 'leak detective spend vs dashboard hero').toBe(n.spend);
+    // UNSLOP-04: the share and its base are one sentence, in the hero's own words ("1.9% מהרכש שנבדק, מתוך 61,395 ₪ …").
+    const [shownPct, shownSpend] = (await page.getByTestId('explorer-pct').innerText()).replace(BIDI, '').match(/\d[\d,]*(?:\.\d+)?/g)!.map((v) => Number(v.replace(/,/g, '')));
+    expect(shownPct, 'leak detective % vs dashboard hero').toBe(n.pct);
+    expect(shownSpend, 'leak detective spend vs dashboard hero').toBe(n.spend);
     // Price creep: the beer keg (+10.6% in the pack) is the worst offender.
     await expect(page.locator('main')).toContainText('%');
     await checkScreen(page, errors, L, 'B3-leaks');
@@ -662,14 +635,15 @@ test('C · receiver: HaSharon Produce → photo → OCR → review → Delivery 
     await checkScreen(page, errors, L, 'C1-login');
   });
 
-  await test.step('receiving inbox lists HaSharon Produce today', async () => {
-    await clickNav(page, M[L].nav.links.receiving, '/dashboard/receiving');
+  await test.step('"היום" lists HaSharon Produce', async () => {
+    // What still has to be received is on "היום"; "קבלות" holds what already was (UNSLOP-08).
+    await clickNav(page, M[L].nav.bar.today, '/dashboard');
     // The board shows the next truck enlarged (its own card) and the rest as rows.
     const card = page
       .locator('[data-testid="receiving-po-card"], [data-testid="board-next"]')
       .filter({ hasText: L === 'en' ? HASHARON_EN : 'ירקות השרון' });
     if (israelToday() === DEMO_TODAY) {
-      await expect(card, `HaSharon card in the receiving inbox on ${DEMO_TODAY}`).toHaveCount(1);
+      await expect(card, `HaSharon card on "היום" on ${DEMO_TODAY}`).toHaveCount(1);
       await expect(card.locator('xpath=self::a | .//a').first()).toHaveAttribute('href', new RegExp(original));
     } else {
       info.annotations.push({ type: 'note', description: `inbox check skipped: today is ${israelToday()}, seed is for ${DEMO_TODAY}` });
@@ -836,7 +810,7 @@ test('D · bookkeeper: CSV + uniform-file exports', async ({ page, context }, in
         const lines = body.toString('utf8').replace(/^﻿/, '').trim().split(/\r?\n/);
         expect(lines.length, 'CSV has a header + at least one invoice').toBeGreaterThan(1);
         // The status line reports the same row count as the file.
-        await expect(page.getByText(new RegExp(a.downloaded.replace('{count}', String(lines.length - 1)).replace(/[.—]/g, '.')))).toBeVisible();
+        await expect(page.getByText(new RegExp(interpolate(a.downloaded, { count: lines.length - 1 }, `${L}-IL`).replace(/[.—]/g, '.')))).toBeVisible();
       }
       await checkScreen(page, errors, L, `D2-${kind}`);
     });

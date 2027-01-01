@@ -216,7 +216,7 @@ test('flag off (a real boolean false): a receipt WITH differences shows no slip 
     expect(flag).toBe(false); // a JSON boolean, not the string "false"
     const invoiceId = await scanAndProcess(page, f.poId);
     await writeOcrWithDifferences(invoiceId, f);
-    await expect(page.getByRole('heading', { name: 'תוצאת ההצלבה' })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('heading', { name: 'תוצאת ההתאמה' })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('continue-adjust')).toBeVisible();
     await expect(page.getByTestId('open-dock-slip')).toHaveCount(0);
     await closeReceipt(page);
@@ -237,7 +237,7 @@ test('390 px: quantities on the review; the engine ₪ only after the receipt is
   await writeOcrWithDifferences(invoiceId, f);
 
   // Review (receipt still open): header + quantities, never ₪ — not even in the WhatsApp text.
-  await expect(page.getByRole('heading', { name: 'תוצאת ההצלבה' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'תוצאת ההתאמה' })).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('open-dock-slip').click();
   const review = page.getByTestId('dock-slip');
   await expect(review).toBeVisible();
@@ -308,7 +308,7 @@ test('390 px: a count "= order" with an engine-only finding (VAT) still gets a s
   } finally {
     await sql.end();
   }
-  await expect(page.getByRole('heading', { name: 'תוצאת ההצלבה' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'תוצאת ההתאמה' })).toBeVisible({ timeout: 60_000 });
   // Nothing differs on the count: no slip button on the review.
   await expect(page.getByTestId('open-dock-slip')).toHaveCount(0);
   await page.getByTestId('continue-adjust').click();

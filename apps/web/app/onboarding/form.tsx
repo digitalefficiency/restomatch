@@ -134,7 +134,7 @@ export function OnboardingForm({ next, initialName }: { next: string; initialNam
       </div>
 
       {serverError ? (
-        <div role="alert" className="rounded-md border-s-4 border-danger bg-danger/5 px-3 py-2 text-sm text-danger">
+        <div role="alert" className="rounded-md bg-danger/5 px-3 py-2 text-sm text-danger">
           {serverError}
         </div>
       ) : null}

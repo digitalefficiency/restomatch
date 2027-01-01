@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deskActionOf, deskKeyOf, isTypingTarget, moveIndex, type DeskActionOptions, type KeyLike } from '../keys';
+import { deskActionOf, deskJumpOf, deskKeyOf, isTypingTarget, moveIndex, numLockOff, type DeskActionOptions, type KeyLike } from '../keys';
 
 describe('desk keys bind by KeyboardEvent.code', () => {
   it('J/K work on a Hebrew layout (key = ח/ל, code = KeyJ/KeyK)', () => {
@@ -161,5 +161,61 @@ describe('deskActionOf (the approvals desk)', () => {
     expect(act({ code: 'KeyX', target: checkbox })).toBe('select');
     expect(act({ code: 'KeyJ', target: checkbox })).toBe('next');
     expect(act({ code: 'Digit1', target: target({ tagName: 'BUTTON' }) })).toBe('claim');
+  });
+});
+
+describe('INV-04 slice 10 · deskJumpOf: Home / End / PageUp / PageDown in the rows', () => {
+  const k = (code: string, o: Partial<KeyLike> = {}): KeyLike => ({ code, ...o });
+  it('by code, in the rows only', () => {
+    expect(deskJumpOf(k('Home'), { region: 'rows' })).toBe('first');
+    expect(deskJumpOf(k('End'), { region: 'rows' })).toBe('last');
+    expect(deskJumpOf(k('PageUp'), { region: 'rows' })).toBe('pageUp');
+    expect(deskJumpOf(k('PageDown'), { region: 'rows' })).toBe('pageDown');
+    expect(deskJumpOf(k('Home'), { region: 'evidence' })).toBeNull();
+    expect(deskJumpOf(k('KeyJ'), { region: 'rows' })).toBeNull();
+  });
+  it('never with a modifier, never while typing', () => {
+    for (const o of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }]) {
+      expect(deskJumpOf(k('End', o), { region: 'rows' })).toBeNull();
+    }
+    const input = { tagName: 'INPUT', type: 'text' } as unknown as EventTarget;
+    expect(deskJumpOf(k('Home', { target: input }), { region: 'rows' })).toBeNull();
+  });
+});
+
+describe('INV-04 · numLockOff: a numpad key with Num Lock off reads as the key it is now', () => {
+  const k = (code: string, key?: string, o: Partial<KeyLike> = {}): KeyLike => ({ code, key, ...o });
+  it('End, PageDown, Home, PageUp and the arrows: their own code, the modifiers kept', () => {
+    expect(numLockOff(k('Numpad1', 'End'))).toMatchObject({ code: 'End', key: 'End' });
+    expect(numLockOff(k('Numpad3', 'PageDown'))?.code).toBe('PageDown');
+    expect(numLockOff(k('Numpad7', 'Home'))?.code).toBe('Home');
+    expect(numLockOff(k('Numpad9', 'PageUp'))?.code).toBe('PageUp');
+    expect(numLockOff(k('Numpad2', 'ArrowDown'))?.code).toBe('ArrowDown');
+    expect(numLockOff(k('Numpad8', 'ArrowUp'))?.code).toBe('ArrowUp');
+    expect(numLockOff(k('Numpad4', 'ArrowLeft'))?.code).toBe('ArrowLeft');
+    expect(numLockOff(k('Numpad6', 'ArrowRight'))?.code).toBe('ArrowRight');
+    expect(numLockOff(k('Numpad1', 'End', { shiftKey: true, repeat: true }))).toMatchObject({ shiftKey: true, repeat: true });
+    // As the key it is: End jumps to the last row, it never claims.
+    expect(deskJumpOf(numLockOff(k('Numpad1', 'End'))!, { region: 'rows' })).toBe('last');
+    expect(deskActionOf(numLockOff(k('Numpad1', 'End'))!, { singleKeys: true, asking: false, region: 'rows' })).toBeNull();
+    expect(deskActionOf(numLockOff(k('Numpad3', 'PageDown'))!, { singleKeys: true, asking: false, region: 'evidence' })).toBeNull();
+  });
+  it('Insert, Clear and Delete mean nothing to the desk: null', () => {
+    expect(numLockOff(k('Numpad0', 'Insert'))).toBeNull();
+    expect(numLockOff(k('Numpad5', 'Clear'))).toBeNull();
+    expect(numLockOff(k('NumpadDecimal', 'Delete'))).toBeNull();
+  });
+  it('the event itself for a digit with Num Lock on, an event with no key, and every other key', () => {
+    for (const e of [k('Numpad1', '1'), k('Numpad3', '3'), k('NumpadDecimal', '.'), k('Numpad1'), k('Numpad1', ''), k('Digit1', '1'), k('End', 'End'), k('NumpadEnter', 'Enter')]) {
+      expect(numLockOff(e)).toBe(e);
+    }
+  });
+  it('a digit in another script with Num Lock on (an Arabic or a Persian keypad) is still the digit: 1 claims', () => {
+    for (const key of ['\u0661', '\u06F1', 'Unidentified']) {
+      const e = k('Numpad1', key);
+      expect(numLockOff(e)).toBe(e);
+      expect(deskActionOf(numLockOff(e)!, { singleKeys: true, asking: false, region: 'rows' })).toBe('claim');
+    }
+    expect(numLockOff(k('Numpad3', '\u0663'))?.code).toBe('Numpad3');
   });
 });

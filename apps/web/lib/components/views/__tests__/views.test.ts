@@ -10,7 +10,8 @@ import {
   toViewInput,
 } from '../state';
 import { toCsv } from '../csv';
-import { compareSpanLabel, spanLabel } from '../labels';
+import { tooEarlyForPct } from '../../hero/model';
+import { compareSpanLabel, rangeLabel, spanLabel } from '../labels';
 import { localDay } from '../labels';
 import { deleteSavedView, listSavedViews, saveView } from '../savedViews';
 
@@ -113,6 +114,39 @@ describe('view state ⇄ URL', () => {
     expect(he.current).toMatch(/^1–25 /);
     expect(he.previous).toMatch(/^1–25 /);
     expect(spanLabel('2026-09-27T21:00:00.000Z', '2026-10-03T21:00:00.000Z', 'en')).toBe('28 Sept – 3 Oct');
+  });
+
+  it('one day is a whole date, as everywhere: "01/12/2026", never "1–1 Dec"', () => {
+    // 1.1.2027 against 1.12.2026.
+    const cur = { monthStart: '2026-12-31T22:00:00.000Z', monthEnd: '2027-01-31T22:00:00.000Z' };
+    const prev = { monthStart: '2026-11-30T22:00:00.000Z', monthEnd: '2026-12-01T22:00:00.000Z' };
+    expect(compareSpanLabel(cur, prev, 'he', '2027-01-01T08:00:00.000Z')).toEqual({ current: '01.01.2027', previous: '01.12.2026' });
+    expect(compareSpanLabel(cur, prev, 'en', '2027-01-01T08:00:00.000Z')).toEqual({ current: '01/01/2027', previous: '01/12/2026' });
+    // The 2nd day is a span again.
+    expect(compareSpanLabel(cur, { ...prev, monthEnd: '2026-12-02T22:00:00.000Z' }, 'he', '2027-01-02T08:00:00.000Z').previous).toMatch(/^1–2 /);
+  });
+
+  it('a change needs both figures: nothing against zero, nothing for a figure not known yet', () => {
+    expect(deltaView(50, 0)).toEqual({ kind: 'none' });
+    expect(deltaView(null, 1200)).toEqual({ kind: 'none' });
+    expect(deltaView(null, 0.03, { kind: 'ratio' })).toEqual({ kind: 'none' });
+    // A real zero now (checked, nothing leaked) against a real figure is a change.
+    expect(deltaView(0, 100)).toMatchObject({ kind: 'change', diff: -100 });
+  });
+
+  it('too early for a percent: the home’s rule (few checked invoices, either side), and a thin spend', () => {
+    const f = (matchedInvoiceCount: number, spendIls = 10_000) => ({ matchedInvoiceCount, spendIls });
+    expect(tooEarlyForPct(f(3), f(40))).toBe(true); // 1.1: three checked invoices so far
+    expect(tooEarlyForPct(f(40), f(4))).toBe(true);
+    expect(tooEarlyForPct(f(40, 60_000), f(40, 1_200))).toBe(true);
+    expect(tooEarlyForPct(f(5), f(5))).toBe(false);
+  });
+
+  it('writes a chosen range with whole dates, and a month by its name', () => {
+    const [start, end] = ['2019-12-31T22:00:00.000Z', '2020-01-31T22:00:00.000Z'];
+    expect(rangeLabel('custom', start, end, 'he')).toBe('01.01.2020 – 31.01.2020');
+    expect(rangeLabel('custom', start, end, 'en')).toBe('01/01/2020 – 31/01/2020');
+    expect(rangeLabel('last_month', start, end, 'en')).toBe('January 2020');
   });
 
   it('toViewInput sends only what the router needs', () => {

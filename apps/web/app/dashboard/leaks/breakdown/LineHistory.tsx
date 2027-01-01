@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDate } from '@/lib/i18n/format';
+import { formatDateTime } from '@/lib/i18n/format';
 import { leaks } from '@/lib/i18n/messages/leaks';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { trpc } from '@/lib/trpc/client';
@@ -59,10 +59,7 @@ export function LineHistory({ discrepancyId }: { discrepancyId: string }) {
                   ) : null}
                   <time dateTime={e.at} className="tabular-nums">
                     <bdi>
-                      {formatDate(e.at, locale, {
-                        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-                        hour12: false, timeZone: 'Asia/Jerusalem',
-                      })}
+                      {formatDateTime(e.at, locale)}
                     </bdi>
                   </time>
                 </li>

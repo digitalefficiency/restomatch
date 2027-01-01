@@ -7,10 +7,9 @@ import { components } from '@/lib/i18n/messages/components';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { OrderDetail } from './detail-client';
 import { SupplierDocumentPreview } from '../supplier-document';
-import { SupplierConfirmCard } from './supplier-confirm-card';
+import { SupplierAnswer, SupplierConfirmCard } from './supplier-confirm-card';
 import { ThreeWayCard } from './three-way-card';
 import { OrderTimeline } from './order-timeline';
-import { ltrIsolate, poRefOf } from '../order-logic';
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ poId: string }> }) {
   const { poId } = await params;
@@ -29,11 +28,15 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
   }
   if (!data.po) notFound();
 
-  const [memberships, session, docSettings] = await Promise.all([
+  const [memberships, session, docSettings, send, supplierSide] = await Promise.all([
     caller.onboarding.myMemberships(),
     auth(),
     caller.orders.documentSettings(),
+    data.po.sentAt ? caller.orders.sendStatus({ poId }) : undefined,
+    // Wave-1 `supplierConfirm`: null when the flag is off (the procedure refuses) or on any error.
+    caller.supplierConfirm.responses({ poId }).catch(() => null),
   ]);
+  const answer = supplierSide?.response ?? null;
   const active =
     memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0];
   // Owner decision 31.10 (pilot): the chef creates, edits, sends and cancels orders.
@@ -43,29 +46,49 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
     ? displayName(data.supplierName, data.supplierNameEn, locale).primary
     : null;
   const title = supplier ? t('detail.title', { supplier }) : t('detail.titleNoSupplier');
-  const ref = poRefOf(data.po.id);
 
   return (
     <div>
-      <Breadcrumbs
-        label={tc('breadcrumbs.label')}
-        items={[
-          { label: t('detail.breadcrumb'), href: '/dashboard/orders' },
-          // Isolated: in RTL a bare "#F8E05686" renders as "F8E05686#".
-          { label: ltrIsolate(`#${ref}`) },
-        ]}
-      />
+      {/* From lg up the top bar carries the same path. The code is written once, in the header card. */}
+      <div className="lg:hidden">
+        <Breadcrumbs
+          label={tc('breadcrumbs.label')}
+          items={[{ label: t('detail.breadcrumb'), href: '/dashboard/orders' }, { label: t('detail.titleNoSupplier') }]}
+        />
+      </div>
       <SectionHeader
         level={1}
         title={title}
-        subtitle={data.po?.status === 'draft' ? t('detail.subtitle') : undefined}
+        subtitle={
+          <OrderTimeline
+            poId={data.po.id}
+            draft={data.po.status === 'draft'}
+            createdAt={data.po.createdAt}
+            placedAt={data.po.sentAt}
+            initialSend={send}
+            answeredAt={answer?.submittedAt ?? null}
+          />
+        }
       />
-      <OrderTimeline poId={data.po.id} sentAt={data.po.sentAt} sentChannel={data.po.sentChannel} />
+      {answer ? (
+        <SupplierAnswer
+          answer={answer}
+          poId={data.po.id}
+          open={
+            (data.po.status === 'sent' || data.po.status === 'confirmed') &&
+            data.receiptStatus !== 'completed' &&
+            data.receiptStatus !== 'partial'
+          }
+          canEdit={canEdit}
+          handled={data.changesHandled}
+        />
+      ) : null}
       <OrderDetail
         data={data}
         canEdit={canEdit}
         pricedDocument={docSettings.enabled}
         restaurantName={active?.restaurantName ?? ''}
+        initialSend={send}
       />
       {canEdit && docSettings.enabled && data.lines.length > 0 ? (
         <div className="mt-6">
@@ -82,13 +105,16 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
       ) : null}
       {/* W2-06 §5.5: ordered · received · billed · gap ₪, once the order left draft. */}
       {data.po.status !== 'draft' && data.po.status !== 'cancelled' ? <ThreeWayCard poId={data.po.id} /> : null}
-      {/* Wave-1 `supplierConfirm`: renders nothing when the flag is off. */}
-      <SupplierConfirmCard
-        poId={data.po.id}
-        status={data.po.status}
-        canEdit={canManage}
-        restaurantName={active?.restaurantName ?? ''}
-      />
+      {/* The link for the supplier: only while there is no answer. */}
+      {supplierSide && !answer ? (
+        <SupplierConfirmCard
+          poId={data.po.id}
+          status={data.po.status}
+          canEdit={canManage}
+          restaurantName={active?.restaurantName ?? ''}
+          latestLink={supplierSide.latestLink}
+        />
+      ) : null}
     </div>
   );
 }

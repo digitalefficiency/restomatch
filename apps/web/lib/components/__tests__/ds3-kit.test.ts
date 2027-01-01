@@ -94,11 +94,12 @@ describe('<Money> in the clean finish (SPEC §3)', () => {
     const tile = render(h(Money, { value: 760, context: 'tile', split: true }));
     expect(tile).toContain('data-money="cur"');
     expect(tile).not.toContain('data-money="dec"');
-    const green = render(h(Money, { value: 296, context: 'line', state: 'claimed', split: true }));
-    // `claimed` reads the T3 family since DS3-00 700952c0 (it was text-primary; both are #00573B).
+    // Green is money that came back; money asked for (`claimed`) is ink (UNSLOP-04).
+    const green = render(h(Money, { value: 296, context: 'line', state: 'returned', split: true }));
     expect(green).toContain('text-gold');
     expect(green).not.toContain('text-primary');
     expect(green).not.toContain('text-fg-tertiary');
+    expect(render(h(Money, { value: 296, context: 'line', state: 'claimed' }))).not.toContain('text-gold');
     expect(render(h(Money, { value: 296, context: 'line', split: true, quietParts: false }))).not.toContain('text-fg-tertiary');
   });
 
@@ -649,11 +650,11 @@ describe("DS3-03's requests to the shared components", () => {
     expect(render(h(Money, { value: 760, context: 'hero' }))).toContain('text-metric-hero');
   });
 
-  it('DeltaBadge: a good change in the T3 role, a bad one in ink with the leak-coloured arrow', async () => {
+  it('DeltaBadge: a fall is calm (green is only for money that came back), a rise in ink with the leak-coloured arrow', async () => {
     const { DeltaBadge } = await import('../views/DeltaBadge');
     const good = render(h(DeltaBadge, { current: 80, previous: 100, compare: 'prev' }));
-    expect(good).toContain('text-gold');
-    expect(good).not.toContain('text-primary');
+    expect(good).toContain('text-muted');
+    expect(good).not.toMatch(/text-gold|text-primary|stroke-danger-dot/);
     const bad = render(h(DeltaBadge, { current: 120, previous: 100, compare: 'prev' }));
     expect(bad).toContain('text-fg');
     expect(bad).toMatch(/stroke-danger-dot/);
@@ -754,6 +755,24 @@ describe('review fixes (accessibility of the shared components)', () => {
     for (const f of figures) expect(f, f).toContain('₪');
     const count = render(h(Delta, { current: 12, previous: 10, goodWhen: 'down', kind: 'count', showPercent: true }));
     expect(count.match(/<bdi class="num/g) ?? []).toHaveLength(0);
+  });
+
+  it('a closed sheet or dialog carries no name; an open one is named by its own heading and text', async () => {
+    // The heading is drawn only while it is open. A name on the closed one came from the server, and the browser's `useId()`
+    // was now and then another: the sheet that opened then had no name for a screen reader.
+    const { Sheet } = await import('../overlay/Sheet');
+    const { ConfirmDialog } = await import('../ConfirmDialog');
+    const on = () => {};
+    const both = (open: boolean) => [
+      render(h(Sheet, { open, onClose: on, title: 'כותרת', description: 'הסבר' }, 'x')),
+      render(h(ConfirmDialog, { open, title: 'כותרת', body: 'הסבר', confirmLabel: 'כן', cancelLabel: 'לא', onConfirm: on, onClose: on })),
+    ];
+    for (const html of both(false)) expect(html).not.toMatch(/aria-(labelledby|describedby)=/);
+    for (const html of both(true)) {
+      const named = (attr: string) => html.match(new RegExp(`<dialog[^>]* ${attr}="([^"]+)"`))?.[1];
+      expect(html).toMatch(new RegExp(`<h2 id="${named('aria-labelledby')}"[^>]*>כותרת<`));
+      expect(html).toMatch(new RegExp(`<(p|div) id="${named('aria-describedby')}"[^>]*>הסבר<`));
+    }
   });
 
   it('the credit-request track keeps its markers in forced colours (like the dots)', () => {

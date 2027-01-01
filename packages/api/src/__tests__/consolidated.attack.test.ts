@@ -98,8 +98,9 @@ beforeAll(async () => {
   // restaurant's (Israeli) month, not the runner's: on the 1st between local midnight
   // and 02:00/03:00 the runner's getDate() is still last month's last day.
   const dayOfMonth = Number(restaurantDateKey({ now }).slice(8, 10));
-  const d1 = dayOfMonth > 2 ? day(2) : now;
-  const d2 = dayOfMonth > 1 ? day(1) : now;
+  // d1 comes before d2 on every day of the month, because the notes are listed by date: on the 1st both are today, a second apart.
+  const d1 = dayOfMonth > 2 ? day(2) : dayOfMonth > 1 ? day(1) : now;
+  const d2 = dayOfMonth > 2 ? day(1) : dayOfMonth > 1 ? now : new Date(now.getTime() + 1000);
   ownNotes.push(await deliveryNote(A, A.supplierId, A.productId, 10, 8.5, d1));
   ownNotes.push(await deliveryNote(A, A.supplierId, A.productId, 5, 8.5, d2));
   const [otherSupplier] = await ownerDb

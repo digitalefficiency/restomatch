@@ -540,6 +540,60 @@ describe('two registrations, one script (W3-03b)', () => {
     expect(body).toContain('href="/dashboard/receiving?source=pwa"');
     expect(body).not.toContain('href="/dashboard?source=pwa"');
   });
+  describe('a receiver\'s "היום" (UNSLOP-08)', () => {
+    const HOUR = 3600_000;
+    const offlineHtml = () => readFileSync(join(__dirname, '../../../public/pwa/offline.html'), 'utf8');
+    const down = async () => Promise.reject(new TypeError('offline'));
+    /** A phone that keeps /dashboard and the board, stamped `owner`, with this login on it (null = signed out). */
+    const phone = async (scope: string, owner: string, login: { userId: string; exp: number } | null, net: Parameters<typeof loadWorker>[1] = down) => {
+      const w = await loadWorker(`${ORIGIN}${scope}`, net);
+      await (await w.caches.open('rm-receiver-v2')).put('/pwa/offline.html', new Response(offlineHtml()));
+      const snap = await w.caches.open('rm-receiver-snapshot-v1');
+      await snap.put('/dashboard', new Response('<html>today</html>'));
+      await snap.put('/dashboard/receiving', new Response('<html>receipts</html>'));
+      await snap.put('/dashboard/receiving/__snapshot-owner', new Response(owner));
+      if (login) await (await w.caches.open('rm-share-v1')).put('/__share/owner', new Response(JSON.stringify(login)));
+      return w;
+    };
+    const mine = () => ({ userId: 'user-a', exp: Date.now() + HOUR });
+
+    it('opens without a connection: from the app icon and from the tab', async () => {
+      for (const path of ['/dashboard?source=pwa', '/dashboard']) {
+        const w = await phone('/dashboard', 'user-a:rest-1:receiver', mine());
+        expect(await (await nav(w, path))!.text(), path).toBe('<html>today</html>');
+      }
+    });
+    it('online, the network answers as is, a kept copy or not', async () => {
+      const w = await phone('/dashboard', 'user-a:rest-1:receiver', mine(), async () => new Response('fresh'));
+      expect(await (await nav(w, '/dashboard'))!.text()).toBe('fresh');
+    });
+    it('is served to its receiver only: not to another role, not under a stamp without a role, not after the login ended', async () => {
+      const cases: Array<[string, string, { userId: string; exp: number } | null]> = [
+        ['stamped as the owner', 'user-a:rest-1:owner', mine()],
+        ['stamped as the manager', 'user-a:rest-1:manager', mine()],
+        ['stamped before roles were', 'user-a:rest-1', mine()],
+        ['signed out', 'user-a:rest-1:receiver', null],
+        ['the login lapsed', 'user-a:rest-1:receiver', { userId: 'user-a', exp: Date.now() - 1 }],
+        ['another person signed in', 'user-a:rest-1:receiver', { userId: 'user-b', exp: Date.now() + HOUR }],
+      ];
+      for (const [why, owner, login] of cases) {
+        const w = await phone('/dashboard', owner, login);
+        const body = await (await nav(w, '/dashboard'))!.text();
+        expect(body, why).not.toContain('today');
+        expect(body, why).toContain('אין חיבור לאינטרנט');
+      }
+    });
+    it('from a receiving page that is not kept, "נסו שוב" leads to it; for the other roles, to the board as before', async () => {
+      for (const [role, href] of [
+        ['receiver', '/dashboard?source=pwa'],
+        ['owner', '/dashboard/receiving?source=pwa'],
+      ]) {
+        const w = await phone('/dashboard/receiving', `user-a:rest-1:${role}`, mine());
+        const body = await (await nav(w, '/dashboard/receiving/x'))!.text();
+        expect(body, role).toContain(`href="${href}"`);
+      }
+    });
+  });
   it("the previous user's board is never linked from the launch: lapsed login, no login stamp, or someone else's", async () => {
     const html = readFileSync(join(__dirname, '../../../public/pwa/offline.html'), 'utf8');
     for (const login of [{ userId: 'user-a', exp: Date.now() - 1 }, null, { userId: 'user-b', exp: Date.now() + 3600_000 }]) {

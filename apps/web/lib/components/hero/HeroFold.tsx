@@ -67,8 +67,11 @@ export interface Fold {
  * tall (v4 H5): this one brings the panel into view after the rows finish growing, at once under
  * reduced motion. Focus stays where the caller puts it (on the toggle for the hero).
  */
-export function useFold(): Fold {
-  const panelId = `fold-${cleanId(useId())}`;
+export function useFold(id?: string): Fold {
+  // `id`: for a fold that stands on a page once. React 19.2's `useId()` loses a level of the tree when a part of the page
+  // arrives while it is being hydrated, so the browser's id was not the server's now and then, and React logged it.
+  const own = useId();
+  const panelId = `fold-${id ?? cleanId(own)}`;
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -140,6 +143,7 @@ export function HeroFold({
   regionClassName,
   panelClassName,
   children,
+  foldId,
 }: {
   /** The context at the start of the foot row ("35 חשבוניות נבדקו, ב־13 מהן נמצא פער"). */
   line?: React.ReactNode;
@@ -157,8 +161,10 @@ export function HeroFold({
   /** The panel's surface. */
   panelClassName?: string;
   children: React.ReactNode;
+  /** Names the panel, for a fold that stands on its page once (see useFold). */
+  foldId?: string;
 }) {
-  const fold = useFold();
+  const fold = useFold(foldId);
   const { ref, ...panel } = fold.panelProps;
   return (
     <div data-testid={testId} data-open={fold.open ? 'true' : 'false'} className={className}>
