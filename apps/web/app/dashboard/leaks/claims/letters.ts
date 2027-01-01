@@ -302,6 +302,33 @@ export function lineMath(l: Pick<LetterLine, 'type' | 'expected' | 'actual' | 'd
   }
 }
 
+/** The units a quantity line is about: billed − received, or received − ordered (as shown, 3 dp). */
+export function unitsOver(m: Extract<LineMath, { unitPrice: number }>): number {
+  return m.kind === 'qty' ? round(m.billed - m.received, 3) : round(m.received - m.ordered, 3);
+}
+
+/**
+ * Do the numbers printed on the line give the claimed sum, to the agora? Only then may the line say "=".
+ * A capped request or a rounded price does not; units with no price beside them give no sum at all.
+ */
+export function mathGivesSum(m: LineMath, amount: number): boolean {
+  const agorot = (v: number) => Math.round(v * 100);
+  const times = (qty: number, priceAgorot: number) => Math.round((Math.round(qty * 1000) * priceAgorot) / 1000);
+  const asked = agorot(amount);
+  switch (m.kind) {
+    case 'price':
+      return times(m.qty, agorot(m.charged) - agorot(m.expected)) === asked;
+    case 'qty':
+    case 'qtyReceived':
+      return times(unitsOver(m), agorot(m.unitPrice)) === asked;
+    case 'vat':
+    case 'total':
+      return Math.abs(agorot(m.charged) - agorot(m.expected)) === asked;
+    case 'unordered':
+      return false;
+  }
+}
+
 /** Calendar days left until `fromIso + days`, in Israel days (negative = late). */
 export function daysLeft(fromIso: string, days: number, nowIso: string): number {
   const day = (iso: string) => {

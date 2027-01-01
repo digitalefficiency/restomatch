@@ -200,11 +200,13 @@ export const he = {
   },
   letter: {
     line: '{body}{ref} = {amount}',
+    /** The line's numbers do not give the sum (a capped request, a rounded price): the sum stands on its own. */
+    lineNoSum: '{body}{ref}',
     ref: ' (הזמנה {po}, {date})',
     priceOrder: 'בחשבונית {qty} × {charged} · בהזמנה {expected}',
     priceUsual: 'בחשבונית {qty} × {charged} · המחיר הרגיל {expected} (חציון 90 יום)',
-    qty: 'בחשבונית {billed} · התקבלו {received} · × {price}',
-    qtyReceived: 'בהזמנה {ordered} · התקבלו {received} · × {price}',
+    qty: 'בחשבונית {billed} · התקבלו {received} · {diff} × {price}',
+    qtyReceived: 'בהזמנה {ordered} · התקבלו {received} · {diff} × {price}',
     vat: 'מע״מ בחשבונית {charged} · מע״מ מחושב {expected}',
     total: 'סה״כ בחשבונית {charged} · סכום השורות {expected}',
     unordered: 'בחשבונית {qty} יח׳ שלא הוזמנו',

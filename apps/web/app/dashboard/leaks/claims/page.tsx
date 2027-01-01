@@ -232,7 +232,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
         </div>
         <h2 className="mt-4 text-base font-semibold text-ink print:text-black" data-testid="letter-subject">{subjectOf(letter)}</h2>
         <p className="mt-2 text-sm text-muted print:text-black">
-          {t('claims.intro')} <bdi className="font-semibold text-ink print:text-black">{ils(letter.total)}</bdi>{' '}
+          {t('claims.intro')} <bdi className="font-semibold text-ink print:text-black">{ils(letter.total)}</bdi>
           {t('claims.introReplyBy', { date: replyBy })}
         </p>
 

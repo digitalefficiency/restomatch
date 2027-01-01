@@ -124,6 +124,9 @@ test('claims: one letter per supplier, sums to the agora, signed by the active r
   expect(agora(Number(await page.getByTestId('claims-summary').getAttribute('data-amount')))).toBe(sumAgora(totals));
   // Lines show their ₪ basis (expected vs charged).
   await expect(page.getByTestId('letter-math').first()).toBeVisible();
+  // The supplier reads this: a × has its number of units before it, and no space stands before a full stop.
+  for (const line of await page.getByTestId('letter-math').allInnerTexts()) expect(line).not.toMatch(/· ×/);
+  for (const letter of await page.getByTestId('supplier-letter').allInnerTexts()) expect(letter).not.toMatch(/\s\.\s/);
   // No "תביעה" (lawsuit) anywhere in the letters.
   await expect(page.locator('main')).not.toContainText('תביע');
   // A late sent letter offers a DRAFT reminder to the supplier — a wa.me link the user sends, nothing auto-sends.
