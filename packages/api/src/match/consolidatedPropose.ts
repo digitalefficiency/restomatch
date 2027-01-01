@@ -31,6 +31,8 @@ export const MAX_SEARCH_STEPS = 50_000;
 export const MAX_FITTING_SETS = 3;
 
 const QTY_EPS = 1e-6;
+/** Two sets this close fit equally: quantities have three decimals, and adding them as floats leaves less than this. */
+export const MISFIT_TIE = 1e-10;
 
 export function setQtyTolerance(qtyBilled: number, unit: string): number {
   const floor =
@@ -45,7 +47,7 @@ export interface SetCandidate {
   receivedAt: Date;
   /** Σ received × order price, before VAT. Never decides whether a set fits. */
   valueAgorot: number;
-  /** Received per billed product, in the invoice's unit for it. */
+  /** Received per billed product, in the invoice's unit for it. On a named note: only what its own lines do not bill. */
   qtyByProduct: Readonly<Record<string, number>>;
   /** It carries goods the invoice does not bill (or bills in a unit that does not convert). */
   otherGoods: boolean;
@@ -53,10 +55,11 @@ export interface SetCandidate {
 
 export interface NoteSetInput {
   subtotalAgorot: number;
+  /** What is searched: the lines that name no note. A line that names one is compared with that note. */
   billed: ReadonlyArray<{ key: string; unit: string; qty: number }>;
   /** The numbers the invoice lists. When it lists any, the candidates are the listed notes found. */
   listedNumbers: readonly string[];
-  /** Numbers the invoice's lines name though it has no list: these notes are always in the set. */
+  /** Numbers the invoice's lines name: these notes are always in the set, whatever else they hold. */
   namedNumbers?: readonly string[];
   candidates: readonly SetCandidate[];
 }
@@ -74,7 +77,11 @@ export type NoteSetResult = 'exact' | 'ambiguous' | 'none';
 
 export interface NoteSetProposal {
   mode: 'listed' | 'search';
-  /** exact: one best set · ambiguous: two or more fit equally well · none: no set covers the invoice. */
+  /**
+   * exact: one best set, every other tried · ambiguous: two or more fit equally well, or the search
+   * was cut · none: no set covers the invoice (`sets` may still hold the notes that were found,
+   * when a listed or named number has no note to compare).
+   */
   result: NoteSetResult;
   sets: NoteSet[];
   /** Steps the search took (0: nothing was left to choose). */
@@ -83,6 +90,8 @@ export interface NoteSetProposal {
   truncated: boolean;
   /** There are, or may be, fitting sets beyond the ones returned. */
   more: boolean;
+  /** Listed and named numbers with no note to compare. */
+  absent: number;
 }
 
 /** Date order, then id: the one order everything here runs in. */
@@ -92,29 +101,36 @@ const byDate = (a: SetCandidate, b: SetCandidate) =>
 export function proposeNoteSets(input: NoteSetInput): NoteSetProposal {
   const sorted = [...input.candidates].sort(byDate);
   const billed = input.billed.filter((b) => b.qty > 0);
+  const numbers = new Set(sorted.map((n) => n.number));
+  const namedNumbers = new Set(input.namedNumbers ?? []);
+  const absent = [...new Set([...input.listedNumbers, ...namedNumbers])].filter((n) => !numbers.has(n)).length;
+  const isNamed = (n: SetCandidate) => n.number != null && namedNumbers.has(n.number);
+  // What the named notes bring beside their own lines counts where it fits; else it is their gap.
+  const extra = billed.map((b) => {
+    const q = sorted.filter(isNamed).reduce((t, n) => t + (n.qtyByProduct[b.key] ?? 0), 0);
+    return q <= b.qty + setQtyTolerance(b.qty, b.unit) + QTY_EPS ? q : 0;
+  });
   const setOf = (notes: readonly SetCandidate[]): NoteSet => ({
     grIds: notes.map((n) => n.grId),
-    qtyMisfit: round9(
-      billed.reduce((s, b) => s + Math.abs(b.qty - notes.reduce((q, n) => q + (n.qtyByProduct[b.key] ?? 0), 0)) / b.qty, 0),
+    qtyMisfit: round12(
+      billed.reduce((s, b, i) => s + Math.abs(b.qty - notes.reduce((q, n) => q + (isNamed(n) ? 0 : (n.qtyByProduct[b.key] ?? 0)), extra[i]!)) / b.qty, 0),
     ),
     valueGapAgorot: input.subtotalAgorot - notes.reduce((s, n) => s + n.valueAgorot, 0),
   });
 
   if (input.listedNumbers.length > 0) {
-    const found = new Set(sorted.map((n) => n.number));
-    const all = input.listedNumbers.every((n) => found.has(n));
     return {
       mode: 'listed',
-      result: all ? 'exact' : 'none',
+      result: absent === 0 && sorted.length > 0 ? 'exact' : 'none',
       sets: sorted.length > 0 ? [setOf(sorted)] : [],
       searched: 0,
       truncated: false,
       more: false,
+      absent,
     };
   }
 
-  const nothing: NoteSetProposal = { mode: 'search', result: 'none', sets: [], searched: 0, truncated: false, more: false };
-  if (billed.length === 0) return nothing;
+  const nothing: NoteSetProposal = { mode: 'search', result: 'none', sets: [], searched: 0, truncated: false, more: false, absent };
   const lo = billed.map((b) => b.qty - setQtyTolerance(b.qty, b.unit) - QTY_EPS);
   const hi = billed.map((b) => b.qty + setQtyTolerance(b.qty, b.unit) + QTY_EPS);
 
@@ -125,25 +141,19 @@ export function proposeNoteSets(input: NoteSetInput): NoteSetProposal {
     note,
     parts: Object.entries(note.qtyByProduct).flatMap(([k, q]) => (q > 0 && index.has(k) ? [[index.get(k)!, q] as [number, number]] : [])),
   });
-  // A note with other goods cannot be in a set; one with nothing received changes none.
-  let open = sorted.filter((n) => !n.otherGoods).map(node).filter((n) => n.parts.length > 0);
+  // A named note is in. Any other with other goods cannot be in a set; one with nothing received changes none.
+  const inSet: Node[] = sorted.filter(isNamed).map((note) => ({ note, parts: [] }));
+  let open = sorted.filter((n) => !isNamed(n) && !n.otherGoods).map(node).filter((n) => n.parts.length > 0);
 
   // What is not a choice, decided first and losslessly: a note that overshoots a product beside the
   // notes already in is out; a note the others cannot make up for is in. A monthly invoice that
   // bills every open note is settled here, however many there are.
-  const inSet: Node[] = [];
-  const have = billed.map(() => 0);
+  const have = [...extra];
   const fits = (n: Node, sum: readonly number[]) => n.parts.every(([p, q]) => sum[p]! + q <= hi[p]!);
   const take = (n: Node) => {
     inSet.push(n);
     for (const [p, q] of n.parts) have[p]! += q;
   };
-  const named = new Set(input.namedNumbers ?? []);
-  for (const n of open.filter((x) => x.note.number != null && named.has(x.note.number))) {
-    if (!fits(n, have)) return nothing;
-    take(n);
-  }
-  open = open.filter((n) => !inSet.includes(n));
   for (let changed = true; changed; ) {
     changed = false;
     const kept = open.filter((n) => fits(n, have));
@@ -165,6 +175,7 @@ export function proposeNoteSets(input: NoteSetInput): NoteSetProposal {
   const seen = new Set<string>();
   const keep = (chosen: readonly Node[]) => {
     const set = setOf([...inSet, ...chosen].map((n) => n.note).sort(byDate));
+    if (set.grIds.length === 0) return; // no note covers nothing
     const id = set.grIds.join();
     if (seen.has(id)) return;
     seen.add(id);
@@ -172,7 +183,7 @@ export function proposeNoteSets(input: NoteSetInput): NoteSetProposal {
     best.push(set);
     best.sort(
       (a, b) =>
-        a.qtyMisfit - b.qtyMisfit ||
+        byMisfit(a, b) ||
         Math.abs(a.valueGapAgorot) - Math.abs(b.valueGapAgorot) ||
         rankOf(a, rank) - rankOf(b, rank) ||
         (a.grIds.join() < b.grIds.join() ? -1 : 1),
@@ -227,18 +238,26 @@ export function proposeNoteSets(input: NoteSetInput): NoteSetProposal {
   }
 
   if (best.length === 0) return { ...nothing, searched, truncated, more: truncated };
-  const tied = best.filter((s) => s.qtyMisfit === best[0]!.qtyMisfit).length;
   return {
     mode: 'search',
-    result: tied > 1 ? 'ambiguous' : 'exact',
+    result: resultOf(best, truncated, absent),
     sets: best,
     searched,
     truncated,
     more: truncated || found > best.length,
+    absent,
   };
 }
 
-const round9 = (v: number) => Math.round(v * 1e9) / 1e9;
+const round12 = (v: number) => Math.round(v * 1e12) / 1e12;
+/** The closer set first; 0 when the two are equally close. */
+export const byMisfit = (a: NoteSet, b: NoteSet) => (Math.abs(a.qtyMisfit - b.qtyMisfit) <= MISFIT_TIE ? 0 : a.qtyMisfit - b.qtyMisfit);
+/** Of sets found by searching, the best first. A cut search never knows that its best is the only one. */
+export function resultOf(sets: readonly NoteSet[], truncated: boolean, absent: number): NoteSetResult {
+  if (sets.length === 0) return 'none';
+  if (truncated || (sets.length > 1 && byMisfit(sets[0]!, sets[1]!) === 0)) return 'ambiguous';
+  return absent > 0 ? 'none' : 'exact';
+}
 /** Equal sets: the one that starts earlier in the month first. */
 const rankOf = (s: NoteSet, rank: ReadonlyMap<string, number>) => s.grIds.reduce((a, id) => a + (rank.get(id) ?? 0), 0);
 
@@ -247,13 +266,16 @@ export function noteSetInput(args: {
   subtotalAgorot: number;
   lines: readonly InvoiceLineInput[];
   lineTexts: ReadonlyMap<string, string | null>;
+  /** The note each line names, if it names one. */
+  lineNotes: ReadonlyMap<string, string>;
   notes: readonly DeliveryNoteData[];
   listedNumbers: readonly string[];
   namedNumbers: readonly string[];
 }): NoteSetInput {
+  const own = ownLines(args.lines, args.lineNotes, args.lineTexts);
   const billed = new Map<string, { key: string; unit: string; qty: number }>();
   for (const l of args.lines) {
-    if (isDiscountLine(l, args.lineTexts.get(l.id) ?? null)) continue;
+    if (args.lineNotes.has(l.id) || isDiscountLine(l, args.lineTexts.get(l.id) ?? null)) continue;
     const key = lineKey(l);
     const b = billed.get(key);
     const factor = b ? convFactor(l.unit, b.unit) : 1;
@@ -265,7 +287,7 @@ export function noteSetInput(args: {
     const qtyByProduct: Record<string, number> = {};
     let otherGoods = false;
     for (const l of n.lines) {
-      if (l.qtyReceived <= 0) continue;
+      if (l.qtyReceived <= 0 || (n.number && own.has(ownKey(n.number, productKey(l))))) continue;
       const b = billed.get(productKey(l));
       const factor = b && b.qty > 0 ? convFactor(l.unit, b.unit) : null;
       if (!b || factor == null) otherGoods = true;
@@ -285,27 +307,37 @@ export function noteSetInput(args: {
 const lineKey = (l: InvoiceLineInput) =>
   productKey({ productId: l.productId, supplierSku: l.supplierSku ?? null, poLineId: l.id, unit: l.unit });
 
+const ownKey = (number: string, key: string) => `#${number}|${key}`;
+/** The products that lines naming a note bill on it: compared there, and nowhere else. */
+function ownLines(lines: readonly InvoiceLineInput[], lineNotes: ReadonlyMap<string, string>, lineTexts: ReadonlyMap<string, string | null>) {
+  return new Set(
+    lines.flatMap((l) => {
+      const number = lineNotes.get(l.id);
+      return number && !isDiscountLine(l, lineTexts.get(l.id) ?? null) ? [ownKey(number, lineKey(l))] : [];
+    }),
+  );
+}
+
 const lineValueAgorot = (l: { poPrice: number | null; qtyReceived: number }) =>
   l.poPrice == null ? 0 : Math.round((p4Of(l.poPrice) * l.qtyReceived) / 100);
 /** Σ received × order price, each line to the agora: the note's value as the proposal prints it. */
 export const noteValueAgorot = (n: Pick<DeliveryNoteData, 'lines'>) => n.lines.reduce((s, l) => s + lineValueAgorot(l), 0);
 
-const DISCOUNT_TEXT = /הנחה|הנחת|discount/i;
+const DISCOUNT_TEXT = /^\s*(?:הנחה|הנחת|discount)/i;
 /**
- * A discount line: a negative amount that is not returned goods, or a line that says so and names no
- * product. A product whose text says "אחרי הנחה" is goods.
+ * A discount line takes money off: a negative amount that is not returned goods (a negative quantity,
+ * unless the line names no product and its text opens with "הנחה"). A positive amount never is one.
  */
 export function isDiscountLine(l: InvoiceLineInput, text: string | null): boolean {
-  const goods = !!l.productId || !!l.supplierSku;
-  if (l.lineTotal < 0) return !(goods && l.qtyBilled < 0);
-  return !goods && !!text && DISCOUNT_TEXT.test(text);
+  const says = !l.productId && !l.supplierSku && !!text && DISCOUNT_TEXT.test(text);
+  return says ? l.lineTotal <= 0 : l.lineTotal < 0 && l.qtyBilled >= 0;
 }
 
 // ── What the gap is made of ───────────────────────────────────────────────────
 
 export const RESIDUAL_CAUSES = ['price', 'quantity', 'discount', 'otherMonth', 'billedTwice', 'unexplained'] as const;
 export type ResidualCause = (typeof RESIDUAL_CAUSES)[number];
-/** Why a closed note that a line names is not among the notes compared. */
+/** Why a note that the invoice names is not among the notes compared. */
 export type OutsideReason = 'otherMonth' | 'billedTwice';
 
 export interface ResidualLine {
@@ -338,8 +370,8 @@ export interface Residual {
 /**
  * The gap of a proposal by cause. Per product over the whole set: the quantity part is (billed −
  * received) × order price, the price part what is left of the product's own difference. A discount
- * line is its own amount. A line of a note that is not among the notes compared is that note's cause.
- * Whatever has no order price, no note or no common unit to measure by stays "unexplained".
+ * line is its own amount. A line that names its note is compared with that note and no other; when that
+ * note is not among the notes compared, the whole line is that note's cause. Whatever has no order price, no note or no common unit to measure by stays "unexplained".
  *
  * A note from another month, or billed twice, that IS among the notes compared makes no gap by
  * itself (its value is on both sides), so it adds nothing here: the proposal's own review items name it.
@@ -352,9 +384,10 @@ export function explainResidual(
     notes: readonly DeliveryNoteData[];
     lineNotes: ReadonlyMap<string, string>;
     lineTexts: ReadonlyMap<string, string | null>;
+    /** Why a named note is not among them. One with no reason (no closed receipt) stays "unexplained". */
     outside: ReadonlyMap<string, OutsideReason>;
-    /** Numbers with no closed receipt (not in the system, or still being counted). */
-    noReceipt: ReadonlySet<string>;
+    /** Notes the invoice lists, and no line names, that another invoice bills: their value is billed twice. */
+    twice?: readonly DeliveryNoteData[];
     notInSystem: number;
   },
 ): Residual {
@@ -368,11 +401,16 @@ export function explainResidual(
 
   type Received = { productId: string | null; name: string | null; nameEn: string | null; unit: string; qty: number; valueAg: number; pricedQty: number; p4: number; price: number | null };
   const received = new Map<string, Received>();
-  for (const n of facts.notes) {
+  const own = ownLines(facts.lines, facts.lineNotes, facts.lineTexts);
+  const twice = facts.twice ?? [];
+  // Their goods answer the lines, as the other listed notes' do; what they come to is the cause.
+  for (const n of [...facts.notes, ...twice]) {
     for (const l of n.lines) {
-      const at = received.get(productKey(l));
+      const mine = n.number ? ownKey(n.number, productKey(l)) : '';
+      const base = own.has(mine) ? mine : productKey(l);
+      const at = received.get(base);
       const factor = at ? convFactor(l.unit, at.unit) : 1;
-      const key = factor == null ? `${productKey(l)}|u:${l.unit}` : productKey(l);
+      const key = factor == null ? `${base}|u:${l.unit}` : base;
       const r = received.get(key) ?? { productId: l.productId, name: l.name, nameEn: l.nameEn, unit: l.unit, qty: 0, valueAg: 0, pricedQty: 0, p4: 0, price: null };
       const f = factor ?? 1;
       r.qty += l.qtyReceived * f;
@@ -386,7 +424,11 @@ export function explainResidual(
     }
   }
 
-  type Billed = { productId: string | null; unit: string; qty: number; ag: number; text: string | null };
+  for (const n of twice) {
+    push('billedTwice', { productId: null, name: null, nameEn: null, unit: null, qtyBilled: null, qtyReceived: null, billedPrice: null, orderPrice: null, noteNumber: n.number, agorot: noteValueAgorot(n) });
+  }
+
+  type Billed = { base: string; number: string | null; productId: string | null; unit: string; qty: number; ag: number; text: string | null };
   const billed = new Map<string, Billed>();
   const plain = (l: InvoiceLineInput): ResidualLine => {
     const named = l.productId ? names.get(l.productId) : undefined;
@@ -411,24 +453,43 @@ export function explainResidual(
       continue;
     }
     if (number && !inSet.has(number)) {
-      const why = facts.outside.get(number) ?? (facts.noReceipt.has(number) ? 'unexplained' : null);
-      if (why) {
-        push(why, plain(l));
-        continue;
-      }
+      push(facts.outside.get(number) ?? 'unexplained', plain(l));
+      continue;
     }
+    const base = number ? ownKey(number, lineKey(l)) : lineKey(l);
     // The unit the product was received in, where the two convert; else a product of its own.
-    const key = [lineKey(l), `${lineKey(l)}|u:${l.unit}`].find((k) => received.has(k) && convFactor(l.unit, received.get(k)!.unit) != null);
+    const key = [base, `${base}|u:${l.unit}`].find((k) => received.has(k) && convFactor(l.unit, received.get(k)!.unit) != null);
     const r = key ? received.get(key)! : null;
-    const own = r ? key! : `${lineKey(l)}|only:${l.unit}`;
-    const b = billed.get(own) ?? { productId: l.productId, unit: r?.unit ?? l.unit, qty: 0, ag: 0, text };
+    const bucket = r ? key! : `${base}|only:${l.unit}`;
+    const b = billed.get(bucket) ?? { base, number: number ?? null, productId: l.productId, unit: r?.unit ?? l.unit, qty: 0, ag: 0, text };
     b.qty += l.qtyBilled * (r ? convFactor(l.unit, r.unit)! : 1);
     b.ag += ag(l.lineTotal);
-    billed.set(own, b);
+    billed.set(bucket, b);
   }
 
-  /** Billed with nothing that converts: then the received side of that product is not "not billed" either. */
-  const stranded = new Set([...billed].filter(([k, b]) => k.includes('|only:') && b.productId).map(([, b]) => b.productId!));
+  // A product billed in a unit that does not convert to the one it was received in: how much of it is
+  // quantity and how much price is not known, so its whole difference is one line, not explained.
+  for (const base of new Set([...billed].filter(([k]) => k.includes('|only:')).map(([, b]) => b.base))) {
+    const ofBase = (k: string) => k === base || k.startsWith(`${base}|u:`) || k.startsWith(`${base}|only:`);
+    const bs = [...billed].filter(([k]) => ofBase(k));
+    const rs = [...received].filter(([k]) => ofBase(k));
+    if (rs.length === 0) continue;
+    const r = rs[0]![1];
+    push('unexplained', {
+      productId: r.productId,
+      name: r.name,
+      nameEn: r.nameEn,
+      unit: null,
+      qtyBilled: null,
+      qtyReceived: null,
+      billedPrice: null,
+      orderPrice: null,
+      noteNumber: bs[0]![1].number,
+      agorot: bs.reduce((t, [, b]) => t + b.ag, 0) - rs.reduce((t, [, x]) => t + x.valueAg, 0),
+    });
+    for (const [k] of bs) billed.delete(k);
+    for (const [k] of rs) received.delete(k);
+  }
   for (const key of new Set([...billed.keys(), ...received.keys()])) {
     const b = billed.get(key);
     const r = received.get(key);
@@ -446,11 +507,11 @@ export function explainResidual(
       qtyReceived: r ? qtyReceived : null,
       billedPrice: b && qtyBilled > 0 ? Math.round((b.ag * 100) / qtyBilled) / 10_000 : null,
       orderPrice: orderP4 == null ? null : Math.round(orderP4) / 10_000,
-      noteNumber: null,
+      noteNumber: b?.number ?? null,
       agorot,
     });
     const diff = (b?.ag ?? 0) - (r?.valueAg ?? 0);
-    if (orderP4 == null || (!b && productId && stranded.has(productId))) {
+    if (orderP4 == null) {
       push('unexplained', line(diff));
       continue;
     }

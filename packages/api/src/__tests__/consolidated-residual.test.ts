@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TOLERANCES, type InvoiceLineInput, type MatchInput } from '@restomatch/matching';
 import { buildConsolidatedProposal, type DeliveryNoteData, type DeliveryNoteLineData } from '../match/consolidated';
-import { RESIDUAL_CAUSES, explainResidual, type OutsideReason, type Residual } from '../match/consolidatedPropose';
+import { RESIDUAL_CAUSES, explainResidual, isDiscountLine, type OutsideReason, type Residual } from '../match/consolidatedPropose';
 
 /**
  * AU-09 acceptance 2 · what the gap is made of, in agorot. Every case goes through the real
@@ -40,7 +40,7 @@ function explain(billed: Billed[], notes: DeliveryNoteData[], over: { subtotal?:
   const proposal = buildConsolidatedProposal({
     invoiceId: 'i', supplierId: 's', periodStart: new Date(0), periodEnd: new Date(), base, notes, invoiceLineNotes: lineNotes, missingNoteNumbers: missing,
   });
-  const r = explainResidual(proposal, { lines, notes, lineNotes, lineTexts: texts, outside: over.outside ?? new Map(), noReceipt: missing, notInSystem: missing.size });
+  const r = explainResidual(proposal, { lines, notes, lineNotes, lineTexts: texts, outside: over.outside ?? new Map(), notInSystem: missing.size });
   return { proposal, r };
 }
 /** The parts that are not zero, and the identity, always. */
@@ -59,7 +59,7 @@ describe('explainResidual', () => {
   it('price only: 24 litres at 7.90 in place of 6.40 → 36.00', () => {
     const e = explain([{ product: 'milk', qty: 24, price: 7.9, unit: 'ליטר', note: '1' }, { product: 'milk', qty: 30, price: 6.4, unit: 'ליטר', note: '2' }], [noteOf('a', [milk(24)], '1'), noteOf('b', [milk(30)], '2')]);
     expect(parts(e)).toEqual({ price: 3600 });
-    expect(e.r.parts.price.lines).toMatchObject([{ productId: 'milk', agorot: 3600, qtyBilled: 54, qtyReceived: 54, orderPrice: 6.4 }]);
+    expect(e.r.parts.price.lines).toMatchObject([{ productId: 'milk', noteNumber: '1', agorot: 3600, qtyBilled: 24, qtyReceived: 24, billedPrice: 7.9, orderPrice: 6.4 }]);
   });
   it('quantity only, at the order price', () => {
     expect(parts(explain([{ product: 'milk', qty: 30, price: 6.4, unit: 'ליטר' }], [noteOf('a', [milk(24)])]))).toEqual({ quantity: 3840 });
@@ -96,6 +96,28 @@ describe('explainResidual', () => {
     expect(parts(explain([{ product: 'milk', qty: 24, price: 6.4, unit: 'ליטר' }, { product: 'cake', qty: 1, price: 40 }], [noteOf('a', [milk(24)])]))).toEqual({ unexplained: 4000 });
     expect(parts(explain([{ product: 'milk', qty: 2, price: 80, unit: 'ארגז' }], [noteOf('a', [milk(24)])]))).toEqual({ unexplained: 640 });
     expect(parts(explain([{ product: 'milk', qty: 24, price: 6.4, unit: 'ליטר' }], [noteOf('a', [milk(24)])], { subtotal: 150 }))).toEqual({ unexplained: -360 });
+  });
+  it('a line that names its note is compared with that note: two gaps that cancel out are still two gaps', () => {
+    const line = (note: string, qty: number): Billed => ({ product: 'milk', qty, price: 6.4, unit: 'ליטר', note });
+    const e = explain([line('1', 10), line('2', 5)], [noteOf('a', [milk(8)], '1'), noteOf('b', [milk(7)], '2')]);
+    expect(e.r.gapAgorot).toBe(0);
+    expect(e.r.parts.quantity.lines.map((l) => [l.noteNumber, l.agorot])).toEqual(expect.arrayContaining([['1', 1280], ['2', -1280]]));
+  });
+  it('a discount takes money off: a positive amount is goods, and so is a return', () => {
+    expect(isDiscountLine({ id: 'x', productId: null, qtyBilled: 10, unit: 'kg', unitPriceBilled: 24, lineTotal: 240 }, 'מלפפון אחרי הנחה')).toBe(false);
+    for (const productId of [null, 'cucumber']) {
+      for (const text of ['מלפפון', 'מלפפון אחרי הנחה']) expect(isDiscountLine({ id: 'x', productId, qtyBilled: -2, unit: 'kg', unitPriceBilled: 5, lineTotal: -10 }, text)).toBe(false);
+    }
+    expect(isDiscountLine({ id: 'x', productId: null, qtyBilled: 1, unit: 'kg', unitPriceBilled: -5, lineTotal: -5 }, null)).toBe(true);
+    expect(isDiscountLine({ id: 'x', productId: null, qtyBilled: -1, unit: 'kg', unitPriceBilled: 5, lineTotal: -5 }, 'הנחת כמות')).toBe(true);
+    expect(parts(explain([{ product: 'milk', qty: 24, price: 6.4, unit: 'ליטר' }, { product: null, qty: 10, price: 24, text: 'מלפפון אחרי הנחה' }], [noteOf('a', [milk(24)])]))).toEqual({ unexplained: 24000 });
+  });
+  it('one product billed in two units, one of which does not convert: its whole difference is not explained', () => {
+    const half: Billed = { product: 'milk', qty: 12, price: 6.4, unit: 'ליטר' };
+    const same = explain([half, { product: 'milk', qty: 1, price: 76.8, unit: 'ארגז' }], [noteOf('a', [milk(24)])]);
+    expect(parts(same)).toEqual({});
+    expect(RESIDUAL_CAUSES.flatMap((c) => same.r.parts[c].lines)).toEqual([]);
+    expect(parts(explain([half, { product: 'milk', qty: 1, price: 80, unit: 'ארגז' }], [noteOf('a', [milk(24)])]))).toEqual({ unexplained: 320 });
   });
   it('kilograms against grams', () => {
     expect(parts(explain([{ product: 'salt', qty: 2000, price: 0.005, unit: 'גרם' }], [noteOf('a', [{ product: 'salt', qty: 2, price: 4, unit: 'ק״ג' }])]))).toEqual({ price: 200 });

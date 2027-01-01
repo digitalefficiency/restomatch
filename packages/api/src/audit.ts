@@ -1,4 +1,4 @@
-import { auditLog, type Database } from '@restomatch/db';
+import { auditLog, sql, type Database } from '@restomatch/db';
 
 /**
  * Anything that can INSERT — the tenant `ctx.db`, the owner `adminDb`, or a
@@ -135,6 +135,8 @@ export interface AuditEntry {
   before?: unknown;
   /** New state. */
   after?: unknown;
+  /** When it happened, if not the start of the transaction (the column's default): e.g. the time a lock was taken. */
+  at?: ReturnType<typeof sql>;
 }
 
 /**
@@ -150,5 +152,6 @@ export async function recordAudit(db: AuditDb, entry: AuditEntry): Promise<void>
     entityId: entry.entityId ?? null,
     before: (entry.before ?? null) as never,
     after: (entry.after ?? null) as never,
+    ...(entry.at ? { at: entry.at as never } : {}),
   });
 }

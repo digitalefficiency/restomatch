@@ -1229,6 +1229,16 @@ export function periodsNear(a: { start: Date; end: Date }, b: { start: Date; end
   return a.start.getTime() - slack < b.end.getTime() && b.start.getTime() - slack < a.end.getTime();
 }
 
+async function invoiceNumbersOf(db: Database, restaurantId: string, ids: ReadonlyArray<string | null | undefined>) {
+  const wanted = [...new Set(ids.filter((x): x is string => !!x))];
+  if (wanted.length === 0) return new Map<string, string | null>();
+  const rows = await db
+    .select({ id: invoices.id, number: invoices.invoiceNumber })
+    .from(invoices)
+    .where(and(eq(invoices.restaurantId, restaurantId), inArray(invoices.id, wanted)));
+  return new Map(rows.map((r) => [r.id, r.number]));
+}
+
 async function timezoneOf(db: Database, restaurantId: string) {
   const [restaurant] = await db
     .select({ timezone: restaurants.timezone })
@@ -1280,7 +1290,21 @@ export interface ConsolidatedContext {
   windows: Array<{ start: Date; end: Date; notes: DeliveryNoteData[] }>;
   build: (period: { start: Date; end: Date }, notes: DeliveryNoteData[]) => ConsolidatedProposal;
   /** Closed notes its lines name that are in no window: another month's, or billed on another invoice. */
-  outsideNotes: () => Promise<Map<string, 'otherMonth' | 'billedTwice'>>;
+  outsideNotes: () => Promise<Map<string, OutsideNote>>;
+  /** Disputed, a held duplicate, superseded or credited: false. It bills nothing. */
+  active: boolean;
+  status: string;
+  /** All that decides what is paid, as stored: the header's totals and every line, charge lines too. */
+  paid: { totals: Array<string | null>; lines: unknown[][] };
+  /** The supplier's other consolidated invoices that bill something (`active`). */
+  otherInvoices: OtherInvoice[];
+}
+export interface OutsideNote {
+  why: 'otherMonth' | 'billedTwice';
+  /** billedTwice: the invoice that bills it. */
+  otherInvoice: OtherInvoice | null;
+  /** Israel day, YYYY-MM-DD. */
+  receivedOn: string;
 }
 
 /** The proposal of the window that fits better; with `grIds`, of the first window that has them all. */
@@ -1314,6 +1338,9 @@ export async function loadConsolidatedContext(
       invoiceDate: invoices.invoiceDate,
       createdAt: invoices.createdAt,
       ocrPayload: invoices.ocrPayload,
+      totalExclVat: invoices.totalExclVat,
+      vatAmount: invoices.vatAmount,
+      totalInclVat: invoices.totalInclVat,
     })
     .from(invoices)
     .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId)))
@@ -1326,7 +1353,8 @@ export async function loadConsolidatedContext(
 
   const tz = await timezoneOf(db, restaurantId);
   const at = inv.invoiceDate ?? inv.createdAt;
-  const others = (await consolidatedInvoicesOf(db, restaurantId, inv.supplierId, tz)).filter((c) => c.id !== invoiceId);
+  const ofSupplier = await consolidatedInvoicesOf(db, restaurantId, inv.supplierId, tz);
+  const others = ofSupplier.filter((c) => c.id !== invoiceId);
 
   // Which delivery note each invoice line bills (`ת.מ. <n>` / `DN <n>` in its description).
   const lineRows = await db
@@ -1335,6 +1363,10 @@ export async function loadConsolidatedContext(
       d: invoiceLines.rawDescription,
       dEn: invoiceLines.rawDescriptionEn,
       productId: invoiceLines.productId,
+      supplierSku: invoiceLines.supplierSku,
+      qtyBilled: invoiceLines.qtyBilled,
+      unit: invoiceLines.unit,
+      unitPriceBilled: invoiceLines.unitPriceBilled,
       lineTotal: invoiceLines.lineTotal,
     })
     .from(invoiceLines)
@@ -1450,6 +1482,7 @@ export async function loadConsolidatedContext(
     });
 
   const supplierId = inv.supplierId;
+  const goodsLines = new Set(built.input.invoiceLines.map((l) => l.id));
   const contextOf = (windows: ConsolidatedContext['windows']): ConsolidatedContext => ({
     invoiceId,
     supplierId,
@@ -1463,10 +1496,19 @@ export async function loadConsolidatedContext(
     pendingNoteNumbers,
     windows,
     build,
+    active: ofSupplier.some((c) => c.id === invoiceId && c.active),
+    status: inv.status,
+    paid: {
+      totals: [inv.totalExclVat, inv.vatAmount, inv.totalInclVat],
+      lines: lineRows.map((l) => [l.productId, l.supplierSku, l.d ?? l.dEn, l.qtyBilled, l.unit, l.unitPriceBilled, l.lineTotal, goodsLines.has(l.id)]),
+    },
+    otherInvoices: others.filter((o) => o.active).map((o) => ({ invoiceId: o.id, invoiceNumber: o.number })),
     outsideNotes: async () => {
       const compared = new Set(windows.flatMap((w) => w.notes.map((n) => n.number)));
       const closed = new Set(receipts.filter((r) => r.closed).map((r) => r.number));
       const numbers = named.filter((n) => closed.has(n) && !compared.has(n));
+      const out = new Map<string, OutsideNote>();
+      if (numbers.length === 0) return out;
       const from = Math.min(...periods.map((p) => p.start.getTime()));
       const to = Math.max(...periods.map((p) => p.end.getTime()));
       const found = await loadDeliveryNotes(
@@ -1476,14 +1518,18 @@ export async function loadConsolidatedContext(
         { numbers, from: addCalendarDaysInTz(new Date(from), -NUMBER_MATCH_DAYS, tz), to: addCalendarDaysInTz(new Date(to), NUMBER_MATCH_DAYS, tz) },
         { excludeCoveredExcept: invoiceId },
       );
-      const out = new Map<string, 'otherMonth' | 'billedTwice'>();
+      const numberOf = await invoiceNumbersOf(db, restaurantId, found.map((n) => n.coveredByInvoiceId));
       for (const n of found) {
-        const elsewhere =
-          !!n.coveredByInvoiceId ||
-          others.some((o) => o.active && o.raw.deliveryNoteNumbers.includes(n.number!) && periodsNear(o.period, { start: n.receivedAt, end: n.receivedAt }));
+        const lister = others.find((o) => o.active && o.raw.deliveryNoteNumbers.includes(n.number!) && periodsNear(o.period, { start: n.receivedAt, end: n.receivedAt }));
+        const otherInvoice = n.coveredByInvoiceId
+          ? { invoiceId: n.coveredByInvoiceId, invoiceNumber: numberOf.get(n.coveredByInvoiceId) ?? null }
+          : lister
+            ? { invoiceId: lister.id, invoiceNumber: lister.number }
+            : null;
         const inPeriod = periods.some((p) => n.receivedAt >= p.start && n.receivedAt < p.end);
-        if (elsewhere) out.set(n.number!, 'billedTwice');
-        else if (!inPeriod) out.set(n.number!, 'otherMonth');
+        const receivedOn = localDateKey(n.receivedAt, tz);
+        if (otherInvoice) out.set(n.number!, { why: 'billedTwice', otherInvoice, receivedOn });
+        else if (!inPeriod) out.set(n.number!, { why: 'otherMonth', otherInvoice: null, receivedOn });
       }
       return out;
     },
@@ -1521,15 +1567,7 @@ export async function loadConsolidatedContext(
     for (const c of earlier) {
       for (const n of c.raw.deliveryNoteNumbers) if (!listedBy.has(n)) listedBy.set(n, { invoiceId: c.id, invoiceNumber: c.number });
     }
-    const coveringIds = [...new Set(loaded.map((n) => n.coveredByInvoiceId).filter((x): x is string => !!x))];
-    const numberOf = new Map<string, string | null>();
-    if (coveringIds.length > 0) {
-      const rows = await db
-        .select({ id: invoices.id, number: invoices.invoiceNumber })
-        .from(invoices)
-        .where(and(eq(invoices.restaurantId, restaurantId), inArray(invoices.id, coveringIds)));
-      for (const r of rows) numberOf.set(r.id, r.number);
-    }
+    const numberOf = await invoiceNumbersOf(db, restaurantId, loaded.map((n) => n.coveredByInvoiceId));
     const notes = loaded.map((n) => ({
       ...n,
       alreadyBilledOn:
@@ -1622,15 +1660,7 @@ export async function deliveryNoteCoverage(
     .filter((c) => c.raw.deliveryNoteNumbers.length === 0)
     .map((c) => ({ id: c.id, number: c.number, settled: SETTLED_STATUSES.has(c.status), consolidated: true, period: c.period }));
 
-  const numberOf = new Map<string, string | null>();
-  const coveringIds = [...new Set(notes.map((n) => n.coveredByInvoiceId).filter((x): x is string => !!x))];
-  if (coveringIds.length > 0) {
-    const rows = await db
-      .select({ id: invoices.id, number: invoices.invoiceNumber })
-      .from(invoices)
-      .where(and(eq(invoices.restaurantId, restaurantId), inArray(invoices.id, coveringIds)));
-    for (const r of rows) numberOf.set(r.id, r.number);
-  }
+  const numberOf = await invoiceNumbersOf(db, restaurantId, notes.map((n) => n.coveredByInvoiceId));
 
   return notes.map((n) => {
     const valueAg = n.lines.reduce((s, l) => s + (l.poPrice == null ? 0 : Math.round((p4Of(l.poPrice) * l.qtyReceived) / 100)), 0);

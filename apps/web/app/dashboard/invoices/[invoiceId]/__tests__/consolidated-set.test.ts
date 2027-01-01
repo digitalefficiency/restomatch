@@ -39,7 +39,7 @@ const ils = (v: number) => plain(formatIls(v, { locale: 'he', maximumFractionDig
 const data = (over: Partial<ConsolidatedSetProposal> = {}): ConsolidatedSetProposal => ({
   mode: 'search', result: 'exact', sets: [], more: false, shown: option(['9001', '9002']),
   chosen: { invoiceId: 'inv', invoiceStatus: 'parsed' } as never,
-  flags: { otherMonth: [], billedTwice: [], notInSystem: 0 }, proposalStatus: 'matched', choice: null, ...over,
+  flags: { otherMonth: [], billedTwice: [], notInSystem: 0, checkedElsewhere: 0 }, canCheck: true, proposalStatus: 'matched', choice: null, ...over,
 });
 const text = (d: ConsolidatedSetProposal, locale: 'he' | 'en' = 'he') => {
   const html = renderToStaticMarkup(createElement(ConsolidatedSet, { data: d, t: createTranslator(locale, consolidated), locale }));
@@ -71,7 +71,10 @@ describe('ConsolidatedSet', () => {
     expect(words).toContain('יש 2 אפשרויות שמתאימות לכמויות');
     expect(words).toContain('ת.מ. 2 · 05.12.2026');
     expect(words).toContain('ת.מ. 3 · 05.12.2026');
-    expect(words).not.toContain('ת.מ. 1 ');
+    // What they share is said once, above them.
+    expect(words.match(/ת\.מ\. 1(?!\d)/g)).toHaveLength(1);
+    expect(words).toMatch(/בכל האפשרויות: ת\.מ\. 1\|/);
+    expect(words.indexOf('בכל האפשרויות')).toBeLessThan(words.indexOf('אפשרות 1'));
     expect([...html.matchAll(/data-gr="([^"]+)"/g)].map((m) => m[1])).toEqual(['1,2', '1,3']);
     expect(words.match(/בחרו את האפשרות הזאת/g)).toHaveLength(2);
     expect(words).not.toContain('סמנו כנבדק');
@@ -83,9 +86,57 @@ describe('ConsolidatedSet', () => {
     expect(after.html).not.toContain('<button');
   });
 
+  it('the search was cut: one option to choose, with all its notes, never "covers"', () => {
+    const { html, words } = text(data({ result: 'ambiguous', more: true, sets: [option(['1', '2'])], shown: option(['1', '2', '3']) }));
+    expect(words).toContain('אפשרות אחת מתאימה לכמויות');
+    expect(words).toContain('ייתכן שיש אפשרויות נוספות.');
+    expect(words).toContain('ת.מ. 1 · 05.12.2026');
+    expect(words).not.toMatch(/מכס|בכל האפשרויות|רק התעודות/);
+    expect([...html.matchAll(/data-gr="([^"]+)"/g)].map((m) => m[1])).toEqual(['1,2']);
+  });
+
+  it('an invoice lower than its notes: said in words, never with a minus', () => {
+    const low = option(['1', '2'], residual({ quantity: -5000 }));
+    const words = [data({ shown: low }), data({ result: 'ambiguous', sets: [low, option(['1', '3'])], shown: option(['1', '2', '3']) })].map((d) => text(d).words);
+    for (const w of words) {
+      expect(w).toContain(`החשבונית נמוכה מהתעודות ב-${ils(50)} לפני מע״מ`);
+      expect(w).not.toContain('פער של');
+    }
+  });
+
+  it('gaps that cancel out are shown, though the totals are the same', () => {
+    const { html, words } = text(data({ shown: option(['1'], residual({ quantity: -5100, billedTwice: 5100 })) }));
+    expect(words).toContain('הסכומים זהים, ויש פערים שמתקזזים');
+    expect([...html.matchAll(/set-cause-(\w+)/g)].map((m) => m[1])).toEqual(['quantity', 'billedTwice']);
+  });
+
+  it('a named note could not be compared: what was found is not said to cover the invoice, checked or not', () => {
+    const one = option(['1'], residual({ unexplained: 4250 }));
+    const d = data({ result: 'none', sets: [one], shown: one });
+    expect(text(d).words).toContain('ההשוואה היא רק לתעודות שנמצאו');
+    for (const choice of [null, { choiceId: 'c', role: 'owner' as const, at: '2027-01-03T08:00:00.000Z', upToDate: true }]) {
+      expect(text({ ...d, choice }).words).not.toMatch(/מכס|כל התעודות הפתוחות/);
+    }
+  });
+
+  it('notes checked on another invoice are counted; the server decides whether there is a button', () => {
+    const none = data({ result: 'none', shown: option([]), canCheck: false, flags: { otherMonth: [], billedTwice: [], notInSystem: 0, checkedElsewhere: 2 } });
+    expect(text(none).words).toContain('2 תעודות בתקופה נבדקו בחשבונית אחרת');
+    expect(text(none).html).not.toContain('<button');
+    expect(text(data({ canCheck: false })).html).not.toContain('<button');
+  });
+
+  it('a note billed twice as a whole: its number, and no "unnamed product"', () => {
+    const r0 = residual({ billedTwice: 5100 });
+    r0.parts.billedTwice.lines = [{ productId: null, name: null, nameEn: null, unit: null, qtyBilled: null, qtyReceived: null, billedPrice: null, orderPrice: null, noteNumber: '9002', agorot: 5100 }];
+    const { words } = text(data({ shown: option(['1'], r0) }));
+    expect(words).toContain('|ת.מ. 9002|');
+    expect(words).not.toContain('מוצר ללא שם');
+  });
+
   it('none fits, and notes that are not in the system', () => {
     expect(text(data({ result: 'none' })).words).toContain('לא נמצאה התאמה מדויקת. מוצגות כל התעודות הפתוחות בתקופה.');
-    const listed = text(data({ result: 'none', mode: 'listed', flags: { otherMonth: [], billedTwice: [], notInSystem: 2 } })).words;
+    const listed = text(data({ result: 'none', mode: 'listed', flags: { otherMonth: [], billedTwice: [], notInSystem: 2, checkedElsewhere: 0 } })).words;
     expect(listed).toContain('2 תעודות בחשבונית לא נקלטו במערכת');
     expect(listed).not.toMatch(/מכסות|לא נמצאה/);
   });
@@ -101,8 +152,8 @@ describe('ConsolidatedSet', () => {
   });
 
   it('a settled invoice, or one with no notes, has no button; English has no Hebrew words', () => {
-    expect(text(data({ chosen: { invoiceId: 'inv', invoiceStatus: 'paid' } as never })).html).not.toContain('<button');
-    expect(text(data({ result: 'none', shown: option([]) })).html).toBe('');
+    expect(text(data({ canCheck: false, chosen: { invoiceId: 'inv', invoiceStatus: 'paid' } as never })).html).not.toContain('<button');
+    expect(text(data({ result: 'none', shown: option([]), canCheck: false })).html).toBe('');
     const en = text(data({ shown: option(['9001'], residual({ price: 3600, quantity: 100 })), choice: { choiceId: 'c', role: 'manager', at: '2027-01-03T08:00:00Z', upToDate: false } }), 'en').words;
     expect(en).not.toMatch(/[א-ת]/);
     expect(en).toContain('Checked on 03/01/2027');

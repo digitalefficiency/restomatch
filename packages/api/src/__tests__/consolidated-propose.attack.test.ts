@@ -17,6 +17,7 @@ import {
   invoices,
   matchRuns,
   poLines,
+  products,
   purchaseOrders,
   restaurants,
   sql,
@@ -27,7 +28,7 @@ import {
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
 import { consolidatedProposal } from '../match/consolidated';
-import { SET_UNDO_WINDOW_MS, latestSetChoice } from '../match/consolidatedChoice';
+import { SET_UNDO_WINDOW_MS, chooseSet, latestSetChoice, undoSetChoice } from '../match/consolidatedChoice';
 import { resetDb, seedPlans, seedTenant, type Tenant } from './fixtures';
 
 /**
@@ -43,6 +44,7 @@ let otherSupplierId: string;
 let otherSupplierGr: string;
 let bInvoice: string;
 let bGr: string;
+let salt: string;
 
 const caller = (t: Tenant, role: Session['role'] = 'bookkeeper', userId = t.ownerUserId) =>
   appRouter.createCaller({ db: appDb, session: { userId, restaurantId: t.restaurantId, role } } satisfies AppContext).consolidated;
@@ -50,18 +52,22 @@ const caller = (t: Tenant, role: Session['role'] = 'bookkeeper', userId = t.owne
 /** 23:30 in Israel on 31.10.2026: still October there (and the clocks went back on the 25th). */
 const at = (day: number, utc = '06:00') => new Date(`2026-10-${String(day).padStart(2, '0')}T${utc}:00Z`);
 
-async function note(t: Tenant, qty: number, when: Date, o: { price?: number; supplierId?: string; number?: string } = {}) {
+async function note(t: Tenant, qty: number, when: Date, o: { price?: number; supplierId?: string; number?: string; status?: 'completed' | 'pending'; salt?: number } = {}) {
   const supplierId = o.supplierId ?? t.supplierId;
   const [po] = await ownerDb.insert(purchaseOrders).values({ restaurantId: t.restaurantId, supplierId, expectedDeliveryAt: when, status: 'closed', source: 'manual' }).returning();
   const [pl] = await ownerDb.insert(poLines).values({ poId: po!.id, productId: t.productId, qtyOrdered: String(qty), unit: 'kg', unitPriceExpected: String(o.price ?? 8.5) }).returning();
   const [gr] = await ownerDb
     .insert(goodsReceipts)
-    .values({ restaurantId: t.restaurantId, poId: po!.id, receivedAt: when, status: 'completed', notes: o.number ? `ת.מ. ${o.number}` : null })
+    .values({ restaurantId: t.restaurantId, poId: po!.id, receivedAt: when, status: o.status ?? 'completed', notes: o.number ? `ת.מ. ${o.number}` : null })
     .returning();
   await ownerDb.insert(grLines).values({ grId: gr!.id, poLineId: pl!.id, productId: t.productId, qtyReceived: String(qty), qtyRejected: '0' });
+  if (o.salt) {
+    const [sl] = await ownerDb.insert(poLines).values({ poId: po!.id, productId: salt, qtyOrdered: String(o.salt), unit: 'kg', unitPriceExpected: '4' }).returning();
+    await ownerDb.insert(grLines).values({ grId: gr!.id, poLineId: sl!.id, productId: salt, qtyReceived: String(o.salt), qtyRejected: '0' });
+  }
   return gr!.id;
 }
-type Line = { qty: number; price: number; text?: string; product?: boolean };
+type Line = { qty: number; price: number; text?: string; product?: boolean | string; unit?: string };
 async function invoice(t: Tenant, lines: Line[], listed: string[] = []) {
   const total = lines.reduce((s, l) => s + l.qty * l.price, 0);
   const [inv] = await ownerDb
@@ -73,7 +79,7 @@ async function invoice(t: Tenant, lines: Line[], listed: string[] = []) {
     })
     .returning();
   await ownerDb.insert(invoiceLines).values(
-    lines.map((l) => ({ invoiceId: inv!.id, productId: l.product === false ? null : t.productId, rawDescription: l.text ?? 'חודש', qtyBilled: String(l.qty), unit: 'kg', unitPriceBilled: String(l.price), lineTotal: (l.qty * l.price).toFixed(2) })),
+    lines.map((l) => ({ invoiceId: inv!.id, productId: typeof l.product === 'string' ? l.product : l.product === false ? null : t.productId, rawDescription: l.text ?? 'חודש', qtyBilled: String(l.qty), unit: l.unit ?? 'kg', unitPriceBilled: String(l.price), lineTotal: (l.qty * l.price).toFixed(2) })),
   );
   return inv!.id;
 }
@@ -118,6 +124,7 @@ beforeEach(async () => {
   B = await seedTenant(ownerDb, 'B');
   await flag(A, true);
   await flag(B, true);
+  salt = (await ownerDb.insert(products).values({ restaurantId: A.restaurantId, canonicalName: 'מלח', category: 'יבש', defaultUnit: 'kg' } as never).returning())[0]!.id;
   const [s] = await ownerDb.insert(suppliers).values({ restaurantId: A.restaurantId, name: 'ספק אחר' }).returning();
   otherSupplierId = s!.id;
   otherSupplierGr = await note(A, 4, at(8), { supplierId: otherSupplierId });
@@ -162,7 +169,7 @@ describe('consolidated.proposeSet', () => {
     expect(after.shown.grIds).toEqual([a, c]);
     expect(after.choice).toEqual({ choiceId: r.choiceId, role: 'bookkeeper', at: r.at, upToDate: true });
     const [row] = await records(id);
-    expect(row!.after).toMatchObject({ automationId: 'A14', result: 'ambiguous', matchedProposal: false, grIds: [a, c].sort() });
+    expect(row!.after).toMatchObject({ automationId: 'A14', proposed: 'ambiguous', result: 'option', clean: false, grIds: [a, c].sort() });
   });
 
   it('none fits: every open note, as today', async () => {
@@ -358,5 +365,265 @@ describe('the record', () => {
       after: { ...(row!.after as object), choiceId } as never, at: new Date(Date.now() - SET_UNDO_WINDOW_MS - 1000),
     });
     await expect(caller(A).undoSet({ invoiceId: late, choiceId })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+  });
+});
+
+const propose = async (invoiceId: string) => (await caller(A).proposeSet({ invoiceId }))!;
+const stands = (invoiceId: string) => latestSetChoice(ownerDb, A.restaurantId, invoiceId);
+const mark = (invoiceId: string, raw: Record<string, unknown>) =>
+  ownerDb.update(invoices).set({ ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{raw}', (${invoices.ocrPayload} -> 'raw') || ${JSON.stringify(raw)}::jsonb)` }).where(eq(invoices.id, invoiceId));
+const billedBy = (grId: string) => ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: A.invoiceId, grId, overallStatus: 'major' } as never);
+
+describe('one delivery on two invoices', () => {
+  let n1: string;
+  let n2: string;
+  let one: string;
+  beforeEach(async () => {
+    n1 = await note(A, 10, at(5), { number: '9001' });
+    n2 = await note(A, 6, at(12), { number: '9002' });
+    one = await invoice(A, [{ qty: 16, price: 8.5 }]);
+  });
+
+  it('notes of a standing check are out of the search of another invoice, and come back when it is taken back', async () => {
+    const two = await invoice(A, [{ qty: 10, price: 8.5 }, { qty: 6, price: 8.5 }]);
+    const before = await propose(two);
+    expect(before.result).toBe('exact');
+    const { choiceId } = await check(one);
+    const after = await propose(two);
+    expect(after).toMatchObject({ result: 'none', sets: [], canCheck: false, flags: { checkedElsewhere: 2 } });
+    expect(after.shown.grIds).toEqual([]);
+    await expect(press(A, two, [n1, n2], before.shown.seen)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(press(A, two, [n1], before.shown.seen)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await records(two)).toEqual([]);
+    // Today's read is not the record's business: what it says of the second invoice is as it was.
+    expect(after.chosen).toEqual(before.chosen);
+    expect(await caller(A).proposal({ invoiceId: two })).toEqual(before.chosen);
+    await caller(A).undoSet({ invoiceId: one, choiceId });
+    expect((await propose(two)).result).toBe('exact');
+  });
+
+  it.each([['a line', 5400], ['a list', 5100]] as const)('%s that names it: "billed twice", naming the other invoice, never exact', async (how, amount) => {
+    await check(one);
+    const [{ number }] = (await ownerDb.select({ number: invoices.invoiceNumber }).from(invoices).where(eq(invoices.id, one))) as [{ number: string }];
+    const n3 = await note(A, 4, at(14), { number: '9003' });
+    const id =
+      how === 'a line'
+        ? await invoice(A, [{ qty: 4, price: 8.5, text: 'ת.מ. 9003' }, { qty: 6, price: 9, text: 'ת.מ. 9002' }])
+        : await invoice(A, [{ qty: 10, price: 8.5 }], ['9003', '9002']);
+    const p = await propose(id);
+    expect(p.result).toBe('none');
+    expect(p.shown.grIds).toEqual([n3]);
+    expect(p.shown.residual.gapAgorot).toBe(amount);
+    expect(p.shown.residual.parts.billedTwice).toMatchObject({ agorot: amount, lines: [{ noteNumber: '9002', agorot: amount }] });
+    expect(p.flags.billedTwice).toMatchObject([{ noteNumber: '9002', amountIls: amount / 100, otherInvoice: { invoiceId: one, invoiceNumber: number } }]);
+    await expect(press(A, id, [n3, n2], p.shown.seen)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await check(id);
+    expect(await stands(id)).toMatchObject({ grIds: [n3], result: 'none', clean: false, upToDate: true, review: { billedTwice: ['9002'] } });
+  });
+
+  it('a listed note that an ordinary invoice billed is flagged, though a month-total line bills it', async () => {
+    await billedBy(n2);
+    const id = await invoice(A, [{ qty: 16, price: 8.5 }], ['9001', '9002']);
+    const p = await propose(id);
+    expect(p.result).toBe('none');
+    // The second is the month-total line that `one` bills too, as today.
+    expect(p.flags.billedTwice).toMatchObject([{ noteNumber: '9002', otherInvoice: { invoiceId: A.invoiceId } }, { noteNumber: null, otherInvoice: { invoiceId: one } }]);
+    expect(p.shown.residual.parts.billedTwice.agorot).toBe(5100);
+    // The panel under it compares as today: a note billed twice is a question there, never a claim.
+    expect(p.chosen).toEqual(await caller(A).proposal({ invoiceId: id }));
+  });
+
+  it('two presses at once on two invoices: one is recorded, the other refused', async () => {
+    const two = await invoice(A, [{ qty: 16, price: 8.5 }]);
+    const [p1, p2] = [await propose(one), await propose(two)];
+    const r = await Promise.allSettled([press(A, one, p1.shown.grIds, p1.shown.seen), press(A, two, p2.shown.grIds, p2.shown.seen)]);
+    expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect((r.find((x) => x.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ code: 'CONFLICT' });
+    expect([...(await records(one)), ...(await records(two))]).toHaveLength(1);
+  });
+
+  it('two records that hold one note: neither is up to date', async () => {
+    await check(one);
+    await mark(one, { duplicateOf: { invoiceId: randomUUID() } });
+    const two = await invoice(A, [{ qty: 16, price: 8.5 }]);
+    await check(two);
+    expect((await stands(two))!.upToDate).toBe(true);
+    await mark(one, { duplicateOf: null });
+    expect([(await stands(one))!.upToDate, (await stands(two))!.upToDate]).toEqual([false, false]);
+  });
+});
+
+describe('a check covers everything that decides what is paid', () => {
+  it.each<[string, (id: string) => Promise<unknown>]>([
+    ['the total incl. VAT', (id) => appRouter.createCaller({ db: appDb, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'manager' } }).receiving.updateInvoiceHeader({ invoiceId: id, patch: { totalInclVat: 1604.8 } })],
+    ['the VAT alone', (id) => ownerDb.update(invoices).set({ vatAmount: '99.00' }).where(eq(invoices.id, id))],
+    ['a charge line', (id) => ownerDb.update(invoiceLines).set({ unitPriceBilled: '500', lineTotal: '500.00' }).where(and(eq(invoiceLines.invoiceId, id), eq(invoiceLines.rawDescription, 'משלוח')))],
+    ['a line marked not a product', (id) => ownerDb.update(invoices).set({ ocrPayload: sql`${invoices.ocrPayload} || '{"chargeLineIds": []}'::jsonb` }).where(eq(invoices.id, id))],
+  ])('out of date: %s', async (_name, change) => {
+    await note(A, 10, at(5));
+    const id = await invoice(A, [{ qty: 10, price: 8.5 }, { qty: 1, price: 50, text: 'משלוח', product: false }]);
+    const [fee] = await ownerDb.select().from(invoiceLines).where(and(eq(invoiceLines.invoiceId, id), eq(invoiceLines.rawDescription, 'משלוח')));
+    await ownerDb.update(invoices).set({ ocrPayload: sql`${invoices.ocrPayload} || ${JSON.stringify({ chargeLineIds: [fee!.id] })}::jsonb` }).where(eq(invoices.id, id));
+    await check(id);
+    expect(await stands(id)).toMatchObject({ upToDate: true, result: 'exact' });
+    await change(id);
+    expect((await stands(id))!.upToDate).toBe(false);
+  });
+});
+
+describe('which invoices take a check', () => {
+  let id: string;
+  beforeEach(async () => {
+    await note(A, 10, at(5));
+    id = await invoice(A, [{ qty: 10, price: 8.5 }]);
+  });
+  const status = (v: string) => ownerDb.update(invoices).set({ status: v as never }).where(eq(invoices.id, id));
+  const away: Array<[string, () => Promise<unknown>]> = [
+    ['disputed', () => status('disputed')],
+    ['a duplicate', () => mark(id, { duplicateOf: { invoiceId: randomUUID() } })],
+    ['superseded', () => mark(id, { supersededBy: { invoiceId: randomUUID() } })],
+    ['credited', () => mark(id, { credited: true })],
+  ];
+  const settled: typeof away = [['matched', () => status('matched')], ['approved', () => status('approved')], ['paid', () => status('paid')]];
+
+  it.each([...away, ...settled])('%s: the server refuses, and the screen offers nothing', async (_n, change) => {
+    const p = await propose(id);
+    expect(p.canCheck).toBe(true);
+    await change();
+    await expect(press(A, id, p.shown.grIds, p.shown.seen)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect((await propose(id)).canCheck).toBe(false);
+    expect(await records(id)).toEqual([]);
+  });
+  it.each(away)('%s after the check: out of date', async (_n, change) => {
+    await check(id);
+    await change();
+    expect((await stands(id))!.upToDate).toBe(false);
+  });
+  it.each(settled)('%s after the check: it stands', async (_n, change) => {
+    await check(id);
+    await change();
+    expect((await stands(id))!.upToDate).toBe(true);
+  });
+});
+
+describe('what was checked is decided by the server', () => {
+  it('the one exact set with no gap is clean; the second best, and a pick of a person, say so', async () => {
+    const a = await note(A, 10, at(5));
+    const b = await note(A, 6, at(12));
+    const c = await note(A, 6.05, at(20));
+    const id = await invoice(A, [{ qty: 16, price: 8.5 }]);
+    const p = await propose(id);
+    expect(p.result).toBe('exact');
+    await check(id);
+    expect(await stands(id)).toMatchObject({ grIds: [a, b].sort(), result: 'exact', clean: true, review: { billedTwice: [], otherMonth: [], notInSystem: [], cut: false } });
+    const second = p.sets.find((s) => s.grIds.includes(c))!;
+    await press(A, id, second.grIds, second.seen);
+    expect(await stands(id)).toMatchObject({ grIds: [a, c].sort(), result: 'option', clean: false });
+    // Any notes, with a `seen` the client worked out by itself: recorded for what they are.
+    const grIds = [a];
+    const { seen } = (await caller(A).proposeSet({ invoiceId: await invoice(A, [{ qty: 16, price: 8.5 }]) }))!.shown;
+    await expect(press(A, id, grIds, seen)).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('a gap, and a note of another month, are not clean', async () => {
+    await note(A, 10, at(5));
+    const dear = await invoice(A, [{ qty: 10, price: 9 }]);
+    await check(dear);
+    expect(await stands(dear)).toMatchObject({ result: 'exact', clean: false });
+    await note(A, 3, new Date('2026-09-28T06:00:00Z'), { number: '9050' });
+    const listed = await invoice(A, [{ qty: 3, price: 8.5 }], ['9050']);
+    await check(listed);
+    expect(await stands(listed)).toMatchObject({ result: 'exact', clean: false, review: { otherMonth: ['9050'] } });
+  });
+
+  it('a total that does not add up is not clean, though the notes fit', async () => {
+    await note(A, 10, at(5));
+    const id = await invoice(A, [{ qty: 10, price: 8.5 }]);
+    await ownerDb.update(invoices).set({ totalInclVat: '1003.00' }).where(eq(invoices.id, id));
+    await check(id);
+    expect(await stands(id)).toMatchObject({ result: 'exact', clean: false });
+  });
+
+  it('a cut search: an option to choose, recorded as such', async () => {
+    const qty = [11, 12, 19, 10, 9, 15, 7, 11, 13, 14, 10, 10, 19, 12, 7, 14, 5, 5, 16, 5, 10, 14, 10, 5, 18];
+    for (const [i, q] of qty.entries()) await note(A, q, at(i + 1));
+    const id = await invoice(A, [{ qty: 253, price: 8.5 }]);
+    const p = await propose(id);
+    expect(p).toMatchObject({ result: 'ambiguous', more: true });
+    await press(A, id, p.sets[0]!.grIds, p.sets[0]!.seen);
+    expect(await stands(id)).toMatchObject({ result: 'option', clean: false, review: { cut: true } });
+  });
+});
+
+describe('a line that names its note', () => {
+  it('the named note is in, whatever else it holds: its other goods are a gap', async () => {
+    const named = await note(A, 5, at(5), { number: '9001', salt: 2 });
+    await note(A, 5, at(6), { number: '9100' });
+    const p = await propose(await invoice(A, [{ qty: 5, price: 8.5, text: '5 kg ת.מ. 9001' }]));
+    expect(p.result).toBe('exact');
+    expect(p.shown.grIds).toEqual([named]);
+    expect(p.shown.residual.parts.quantity.agorot).toBe(-800);
+  });
+
+  it.each<[string, () => Promise<unknown>, string]>([
+    ['billed elsewhere', async () => billedBy(await note(A, 5, at(6), { number: '9002' })), 'billedTwice'],
+    ['of another month', () => note(A, 5, new Date('2026-09-20T06:00:00Z'), { number: '9002' }), 'otherMonth'],
+    ['still being counted', () => note(A, 5, at(6), { number: '9002', status: 'pending' }), 'unexplained'],
+    ['not in the system', async () => undefined, 'unexplained'],
+  ])('a named note %s is never replaced by another note, and the set is never exact', async (_n, make, cause) => {
+    const named = await note(A, 10, at(5), { number: '9001' });
+    await make();
+    await note(A, 5, at(7), { number: '9100' });
+    const id = await invoice(A, [{ qty: 10, price: 8.5, text: 'ת.מ. 9001' }, { qty: 5, price: 8.5, text: 'ת.מ. 9002' }]);
+    const p = await propose(id);
+    expect(p.result).toBe('none');
+    expect(p.shown.grIds).toEqual([named]);
+    expect(p.shown.residual.parts[cause as 'otherMonth'].agorot).toBe(4250);
+    // The letter to the supplier never asks for more than today's read does: the goods did arrive.
+    expect(p.chosen.claim).toEqual((await caller(A).proposal({ invoiceId: id }))!.claim);
+    expect(p.shown.residual.gapAgorot).toBe(4250);
+    await check(id);
+    expect(await stands(id)).toMatchObject({ result: 'none', clean: false });
+  });
+
+  it('less received on it than billed is its gap, not another note', async () => {
+    const named = await note(A, 8, at(5), { number: '9001' });
+    await note(A, 2, at(6), { number: '9100' });
+    const p = await propose(await invoice(A, [{ qty: 10, price: 8.5, text: 'ת.מ. 9001' }]));
+    expect(p.shown.grIds).toEqual([named]);
+    expect(p.shown.residual.parts.quantity).toMatchObject({ agorot: 1700, lines: [{ noteNumber: '9001', qtyBilled: 10, qtyReceived: 8 }] });
+  });
+
+  it('the lines that name no note are searched beside it', async () => {
+    const named = await note(A, 10, at(5), { number: '9001' });
+    const other = await note(A, 4, at(6));
+    await note(A, 7, at(7));
+    const p = await propose(await invoice(A, [{ qty: 10, price: 8.5, text: 'ת.מ. 9001' }, { qty: 4, price: 8.5 }]));
+    expect(p.result).toBe('exact');
+    expect(p.shown.grIds).toEqual([named, other]);
+    expect(p.shown.residual.gapAgorot).toBe(0);
+  });
+});
+
+describe('two people at once', () => {
+  it('a check that began first and was recorded second has its own time, and can be taken back', async () => {
+    const a = await note(A, 10, at(5));
+    await note(A, 6, at(12));
+    await note(A, 6, at(20));
+    const id = await invoice(A, [{ qty: 16, price: 8.5 }]);
+    const { sets } = await propose(id);
+    const actor = { restaurantId: A.restaurantId, userId: A.ownerUserId, role: 'owner' as const };
+    const late = await ownerDb.transaction(async (tx) => {
+      await tx.execute(sql`select now()`);
+      const early = await press(A, id, sets[0]!.grIds, sets[0]!.seen);
+      const mine = await chooseSet(tx as unknown as Database, actor, { invoiceId: id, grIds: sets[1]!.grIds, seen: sets[1]!.seen });
+      expect(mine.recorded).toBe(true);
+      expect(mine.choiceId).not.toBe(early.choiceId);
+      expect(Date.parse(mine.at)).toBeGreaterThan(Date.parse(early.at));
+      return mine;
+    });
+    expect(await stands(id)).toMatchObject({ choiceId: late.choiceId, chosenAt: new Date(late.at), upToDate: true });
+    expect((await stands(id))!.grIds).toContain(a);
+    expect(await undoSetChoice(ownerDb, actor, { invoiceId: id, choiceId: late.choiceId })).toEqual({ undone: true });
   });
 });

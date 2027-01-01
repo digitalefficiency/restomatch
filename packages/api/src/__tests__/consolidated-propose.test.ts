@@ -84,9 +84,12 @@ describe('proposeNoteSets · search by quantities', () => {
     expect(r.sets.length).toBe(3);
   });
   it('a note whose number a line names is always in the set', () => {
-    const r = proposeNoteSets(input({ [MILK]: 5 }, [cand('a', 3, { [MILK]: 5 }, 0, '71'), cand('b', 4, { [MILK]: 5 }, 0, '72')], { namedNumbers: ['72'] }));
+    // `72` is billed by the line that names it, so its milk is not among what is searched.
+    const notes = [cand('a', 3, { [MILK]: 5 }, 0, '71'), { ...cand('b', 4, {}, 0, '72'), otherGoods: true }, cand('c', 5, { [MILK]: 3 }, 0, '73')];
+    expect(ids(proposeNoteSets(input({}, notes, { namedNumbers: ['72'] })))).toEqual([['b']]);
+    const r = proposeNoteSets(input({ [MILK]: 5 }, notes, { namedNumbers: ['72'] }));
     expect(r.result).toBe('exact');
-    expect(ids(r)).toEqual([['b']]);
+    expect(ids(r)).toEqual([['a', 'b']]);
   });
   it('a note with goods the invoice does not bill is never in a set; an empty note makes no second option', () => {
     const r = proposeNoteSets(
@@ -159,6 +162,30 @@ describe('proposeNoteSets · bounded and deterministic', () => {
       expect(r.more).toBe(all.length > MAX_FITTING_SETS);
       for (const s of ids(r)) expect(all).toContainEqual(s);
     }
+  });
+});
+
+describe('proposeNoteSets · never exact when it is not known', () => {
+  it('a cut search that found one set offers it as an option', () => {
+    const qty = [11, 12, 19, 10, 9, 15, 7, 11, 13, 14, 10, 10, 19, 12, 7, 14, 5, 5, 16, 5, 10, 14, 10, 5, 18];
+    const r = proposeNoteSets(input({ [MILK]: 253 }, qty.map((q, i) => cand(`n${String(i).padStart(2, '0')}`, i + 1, { [MILK]: q }))));
+    expect(r).toMatchObject({ truncated: true, more: true });
+    expect(r.result).not.toBe('exact');
+  });
+  it('two sets whose distance differs only by adding floats are a tie', () => {
+    const notes = [4.147, 21.452, 12.451, 13.148].map((q, i) => cand(`n${i}`, i + 1, { [MILK]: q }));
+    const r = proposeNoteSets({ ...input({}, notes), billed: [{ key: MILK, unit: 'kg', qty: 25.6 }] });
+    expect(r.result).toBe('ambiguous');
+    expect(ids(r)).toEqual(expect.arrayContaining([['n0', 'n1'], ['n2', 'n3']]));
+  });
+  it('a set with no note is no set', () => {
+    const r = proposeNoteSets({ ...input({}, [cand('a', 3, { [MILK]: 5 })]), billed: [{ key: MILK, unit: 'kg', qty: 0.001 }] });
+    expect(r).toMatchObject({ result: 'none', sets: [] });
+  });
+  it('a named number with no note to compare: what was found, never exact', () => {
+    const notes = [cand('a', 3, { [MILK]: 5 }, 0, '71'), cand('b', 4, { [MILK]: 5 })];
+    expect(proposeNoteSets(input({}, notes, { namedNumbers: ['71', '72'] }))).toMatchObject({ result: 'none', sets: [{ grIds: ['a'] }] });
+    expect(proposeNoteSets(input({}, notes, { namedNumbers: ['72'] }))).toMatchObject({ result: 'none', sets: [] });
   });
 });
 

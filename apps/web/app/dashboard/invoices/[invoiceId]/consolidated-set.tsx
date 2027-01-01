@@ -13,8 +13,6 @@ import { ConsolidatedSetCheck } from './consolidated-set-check';
 
 type T = Translator<typeof consolidatedHe>;
 
-/** Already decided: the same words, and nothing left to mark. */
-const SETTLED = new Set(['matched', 'approved', 'paid']);
 const CAUSES: readonly ResidualCause[] = ['price', 'quantity', 'discount', 'otherMonth', 'billedTwice', 'unexplained'];
 
 /**
@@ -24,27 +22,30 @@ const CAUSES: readonly ResidualCause[] = ['price', 'quantity', 'discount', 'othe
  */
 export function ConsolidatedSet({ data, t, locale }: { data: ConsolidatedSetProposal; t: T; locale: Locale }) {
   const { shown, sets, result, mode, choice, flags, chosen } = data;
-  const canMark = !SETTLED.has(chosen.invoiceStatus) && shown.grIds.length > 0;
+  const canMark = data.canCheck;
   const checked = choice?.upToDate === true;
   const key = (o: SetOption) => o.grIds.join();
   // Two sets fit and nobody chose: the options are shown, and no gap of a set that is not known.
   const open = result === 'ambiguous' && !checked;
-  const covered = result === 'exact' || (checked && sets.some((s) => key(s) === key(shown)));
+  const covered = result === 'exact' || (checked && result === 'ambiguous' && sets.some((s) => key(s) === key(shown)));
   const words = covered
     ? t('set.covers', { count: shown.grIds.length })
     : open
       ? t('set.ambiguous', { count: sets.length })
       : result === 'none' && mode === 'search' && shown.grIds.length > 0
-        ? t('set.none')
+        ? t(sets.length > 0 ? 'set.partial' : 'set.none')
         : null;
-  const showGap = !open && shown.grIds.length > 0 && shown.residual.gapAgorot !== 0;
-  if (!words && !showGap && !choice && flags.notInSystem === 0 && !canMark) return null;
+  const showGap = !open && shown.grIds.length > 0 && (shown.residual.gapAgorot !== 0 || causesOf(shown.residual).length > 0);
+  if (!words && !showGap && !choice && flags.notInSystem === 0 && flags.checkedElsewhere === 0 && !canMark) return null;
 
   return (
     <div className="mb-6 rounded-card border border-line-rule bg-surface p-5 shadow-e1 print:hidden" data-testid="consolidated-set">
       {words ? <p className="font-semibold text-ink" data-testid="set-words">{words}</p> : null}
       {flags.notInSystem > 0 ? (
         <p className="mt-1 text-sm text-ink" data-testid="set-not-in-system">{t('set.notInSystem', { count: flags.notInSystem })}</p>
+      ) : null}
+      {flags.checkedElsewhere > 0 ? (
+        <p className="mt-1 text-sm text-ink" data-testid="set-checked-elsewhere">{t('set.checkedElsewhere', { count: flags.checkedElsewhere })}</p>
       ) : null}
       {open ? <Options data={data} t={t} locale={locale} canMark={canMark} /> : null}
       {showGap ? <Gap residual={shown.residual} t={t} locale={locale} /> : null}
@@ -57,7 +58,7 @@ export function ConsolidatedSet({ data, t, locale }: { data: ConsolidatedSetProp
           </bdi>
         </p>
       ) : null}
-      {canMark && !open && !checked ? (
+      {canMark && !open && !checked && shown.grIds.length > 0 ? (
         <ConsolidatedSetCheck invoiceId={chosen.invoiceId} grIds={shown.grIds} seen={shown.seen} label={t('set.check')} />
       ) : null}
     </div>
@@ -67,11 +68,17 @@ export function ConsolidatedSet({ data, t, locale }: { data: ConsolidatedSetProp
 const roleOf = (role: string | null, locale: Locale) =>
   role === 'owner' || role === 'manager' || role === 'bookkeeper' ? roleWord(role, 'bare', locale) : null;
 
-/** The sets that fit, side by side: only the notes that differ between them. */
+/** The sets that fit, side by side: what they share said once, and in each only the notes that differ. */
 function Options({ data, t, locale, canMark }: { data: ConsolidatedSetProposal; t: T; locale: Locale; canMark: boolean }) {
-  const common = new Set(data.sets[0]!.grIds.filter((id) => data.sets.every((s) => s.grIds.includes(id))));
+  const shared = data.sets.length > 1 ? data.sets[0]!.notes.filter((n) => data.sets.every((s) => s.grIds.includes(n.grId))) : [];
+  const common = new Set(shared.map((n) => n.grId));
   return (
     <>
+      {shared.length > 0 ? (
+        <p className="mt-2 break-words text-sm text-ink" data-testid="set-common">
+          <bdi>{t('set.common', { notes: shared.map((n) => (n.number ? t('finding.note', { number: n.number }) : formatDay(n.receivedAt, locale))).join(', ') })}</bdi>
+        </p>
+      ) : null}
       <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="set-options">
         {data.sets.map((s, i) => {
           const own = s.notes.filter((n) => !common.has(n.grId));
@@ -95,7 +102,7 @@ function Options({ data, t, locale, canMark }: { data: ConsolidatedSetProposal; 
               )}
               {s.residual.gapAgorot !== 0 ? (
                 <p className="mt-2 text-sm text-muted">
-                  <bdi>{t('set.gap', { amount: ils(s.residual.gapAgorot, locale) })}</bdi>
+                  <bdi>{gapWords(s.residual.gapAgorot, t, locale)}</bdi>
                 </p>
               ) : null}
               {canMark ? (
@@ -112,13 +119,18 @@ function Options({ data, t, locale, canMark }: { data: ConsolidatedSetProposal; 
   );
 }
 
+const causesOf = (r: Residual) => CAUSES.filter((c) => r.parts[c].agorot !== 0 || r.parts[c].lines.length > 0);
+/** An invoice lower than its notes is said in words, never with a minus. */
+const gapWords = (agorot: number, t: T, locale: Locale) =>
+  agorot === 0 ? t('set.gapEven') : t(agorot < 0 ? 'set.gapBelow' : 'set.gap', { amount: ils(Math.abs(agorot), locale) });
+
 /** The gap by cause: a row for each that is not zero, and its lines under it. */
 function Gap({ residual, t, locale }: { residual: Residual; t: T; locale: Locale }) {
-  const causes = CAUSES.filter((c) => residual.parts[c].agorot !== 0 || residual.parts[c].lines.length > 0);
+  const causes = causesOf(residual);
   return (
     <div className="mt-4" data-testid="set-gap">
       <p className="text-sm font-semibold text-ink">
-        <bdi>{t('set.gap', { amount: ils(residual.gapAgorot, locale) })}</bdi>
+        <bdi>{gapWords(residual.gapAgorot, t, locale)}</bdi>
       </p>
       <ul className="mt-2 divide-y divide-line border-y border-line">
         {causes.map((cause) => {
@@ -168,7 +180,8 @@ function lineWords(cause: ResidualCause, l: ResidualLine, t: T, locale: Locale):
   const qty = (v: number) => `${formatNumber(v, locale, { maximumFractionDigits: 3 })}${unit}`;
   const parts: Array<string | null> = [
     l.noteNumber ? t('finding.note', { number: l.noteNumber }) : null,
-    l.name ? displayName(l.name, l.nameEn, locale).primary : t('products.unnamed'),
+    // A note billed twice as a whole has no product: its number says it.
+    l.name ? displayName(l.name, l.nameEn, locale).primary : l.noteNumber && !l.productId && l.qtyBilled == null ? null : t('products.unnamed'),
   ];
   if (cause === 'price') {
     parts.push(l.billedPrice != null ? `${t('set.averagePrice')} ${price(l.billedPrice)}` : null);

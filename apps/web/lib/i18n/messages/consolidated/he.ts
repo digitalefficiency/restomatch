@@ -86,15 +86,20 @@ export const he = {
   // AU-09: which notes the invoice covers, what the gap is made of, and the mark that a person checked it.
   set: {
     covers: '{count, plural, one {תעודת משלוח אחת מכסה את החשבונית} other {# תעודות משלוח מכסות את החשבונית}}',
-    ambiguous: 'יש {count} אפשרויות שמתאימות לכמויות',
+    ambiguous: '{count, plural, one {אפשרות אחת מתאימה לכמויות} other {יש # אפשרויות שמתאימות לכמויות}}',
     more: 'ייתכן שיש אפשרויות נוספות.',
+    common: 'בכל האפשרויות: {notes}',
     option: 'אפשרות {n}',
     optionNotes: '{count, plural, one {תעודה אחת} other {# תעודות}}',
     onlyCommon: 'רק התעודות המשותפות לכל האפשרויות',
     choose: 'בחרו את האפשרות הזאת',
     none: 'לא נמצאה התאמה מדויקת. מוצגות כל התעודות הפתוחות בתקופה.',
+    partial: 'ההשוואה היא רק לתעודות שנמצאו.',
+    checkedElsewhere: '{count, plural, one {תעודה אחת בתקופה נבדקה בחשבונית אחרת} other {# תעודות בתקופה נבדקו בחשבונית אחרת}}',
     notInSystem: '{count, plural, one {תעודה אחת בחשבונית לא נקלטה במערכת} other {# תעודות בחשבונית לא נקלטו במערכת}}',
     gap: 'פער של {amount} לפני מע״מ',
+    gapBelow: 'החשבונית נמוכה מהתעודות ב-{amount} לפני מע״מ',
+    gapEven: 'הסכומים זהים, ויש פערים שמתקזזים',
     cause: {
       price: 'מחיר',
       quantity: 'כמות',
