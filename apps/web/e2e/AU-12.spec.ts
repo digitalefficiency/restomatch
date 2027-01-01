@@ -86,6 +86,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
     await expect(page.getByTestId('digest-subject')).toContainText('לסיום היום');
     const frame = page.getByTestId('digest-frame');
+    // The page has no row of its own in the settings menu, so none is marked.
+    await expect(page.getByRole('navigation', { name: 'אזורי ההגדרות' }).locator('[aria-current]')).toHaveCount(0);
     await expect(frame).toHaveAttribute('sandbox', '');
     await expect(page.frameLocator('[data-testid=digest-frame]').locator('li', { hasText: 'מחכים להחלטה שלכם' }).first()).toBeVisible();
     await shot(page, `owner-evening-${viewport.width}`);
