@@ -7,7 +7,7 @@ export const deliveryNote: Shape<DeliveryNoteReceiverSlice> = {
   receipt: {
     label: 'رقم سند التسليم',
     short: 'سند {number}',
-    add: 'أضيفوا رقم السند',
+    add: 'أضيفوا الرقم',
     edit: 'غيّروا الرقم',
     save: 'احفظوا الرقم',
     cancel: 'إلغاء',

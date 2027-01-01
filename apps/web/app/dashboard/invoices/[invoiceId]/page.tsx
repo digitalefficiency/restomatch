@@ -252,7 +252,7 @@ export default async function InvoiceCockpitPage({
         // (a failed read that a person has already completed opens on the lines, like #222's list).
         // A month invoice that lists only its notes has none to add: it opens on the comparison.
         canFixNumber={canEdit}
-        startEditing={(sp.edit === '1' && canEdit) || invoice.status === 'ocr_pending' || (invoice.lines.length === 0 && !noteSet?.chosen.noteSums)}
+        startEditing={(sp.edit === '1' && canEdit) || invoice.status === 'ocr_pending' || (invoice.lines.length === 0 && !detail.deliveryNote?.number && !noteSet?.chosen.noteSums)}
         fieldMounted={fieldMounted}
         // Today's held-reasons note and VAT note, inside the payment block (their test ids kept).
         paymentNotes={
@@ -318,7 +318,7 @@ export default async function InvoiceCockpitPage({
               supplierName={invoice.supplierName}
               invoiceNumber={invoice.invoiceNumber}
               set={<ConsolidatedSet data={noteSet} t={tc} locale={locale} />}
-              missing={missingNotes && missingNotes.notes.length > 0 ? <MissingNotes invoiceId={invoiceId} data={missingNotes} /> : null}
+              missing={missingNotes && missingNotes.notes.length > 0 ? <MissingNotes invoiceId={invoiceId} data={missingNotes} inGap={noteSet.chosen.status === 'differences'} /> : null}
               release={release}
             />
           ) : (

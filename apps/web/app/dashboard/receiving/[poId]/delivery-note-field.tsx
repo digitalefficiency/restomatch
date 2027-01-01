@@ -41,8 +41,8 @@ export function DeliveryNoteField({ receiptId, number, canEdit, onSaved }: { rec
   return (
     <div className="mb-4 rounded-card border border-line bg-surface px-4 py-2" data-testid="delivery-note-field">
       {draft === null ? (
-        <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3">
-          <p className="text-body text-ink">
+        <div className="flex min-h-12 items-center justify-between gap-x-2">
+          <p className="min-w-0 flex-1 text-body text-ink">
             <span className="text-muted">{t('receipt.label')}</span>{' '}
             <bdi className="block font-semibold tabular-nums" data-testid="delivery-note-number">
               {number ? t('receipt.short', { number }) : t('receipt.none')}
@@ -53,7 +53,7 @@ export function DeliveryNoteField({ receiptId, number, canEdit, onSaved }: { rec
               type="button"
               variant="ghost"
               size="lg"
-              className="min-h-12"
+              className="min-h-12 shrink-0 px-2 text-primary"
               data-testid="delivery-note-edit"
               onClick={() => {
                 setSaid(null);
@@ -86,7 +86,10 @@ export function DeliveryNoteField({ receiptId, number, canEdit, onSaved }: { rec
             value={draft}
             aria-invalid={said?.failed || undefined}
             aria-describedby={said ? `${id}-said` : undefined}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setSaid(null);
+              setDraft(e.target.value);
+            }}
             className="min-h-12 text-body tabular-nums"
             data-testid="delivery-note-input"
           />

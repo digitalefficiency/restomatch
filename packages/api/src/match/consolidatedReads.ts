@@ -343,6 +343,7 @@ export function consolidatedReads(db: Database, restaurantId: string) {
           supplierId: invoices.supplierId,
           number: invoices.invoiceNumber,
           source: invoices.source,
+          status: invoices.status,
           invoiceDate: invoices.invoiceDate,
           createdAt: invoices.createdAt,
           finer: finerThanMs(DATED),

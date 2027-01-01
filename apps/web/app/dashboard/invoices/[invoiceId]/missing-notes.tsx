@@ -21,7 +21,7 @@ const dayText = (day: string) => day.split('-').reverse().join('.');
  * The notes a month invoice lists that no receipt carries. Beside each, the supplier's closed receipts
  * that have no number: the one receipt of the printed day first. A person presses; nothing links itself.
  */
-export function MissingNotes({ invoiceId, data }: { invoiceId: string; data: MissingNotesData }) {
+export function MissingNotes({ invoiceId, data, inGap }: { invoiceId: string; data: MissingNotesData; /** The screen shows a gap: what these notes bill is part of it. */ inGap: boolean }) {
   const t = useT(deliveryNote);
   const tc = useT(components);
   const ts = useT(consolidated);
@@ -82,7 +82,7 @@ export function MissingNotes({ invoiceId, data }: { invoiceId: string; data: Mis
       <h3 id={`${id}-title`} className="text-title-sm text-ink">
         {t('missing.title')}
       </h3>
-      <p className="mb-2 text-body-sm text-muted">{t(data.receipts.length > 0 ? 'missing.body' : 'missing.none')}</p>
+      <p className="mb-2 text-body-sm text-muted">{t(data.receipts.length === 0 ? 'missing.none' : inGap ? 'missing.inGap' : 'missing.body')}</p>
       <ul className="divide-y divide-line-rule rounded-card border border-line-rule bg-surface">
         {data.notes.map((n) => {
           const offer = data.receipts.find((r) => r.receiptId === n.offer);

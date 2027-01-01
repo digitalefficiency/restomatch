@@ -112,6 +112,20 @@ describe('a month invoice that lists its notes (the measured case: two kilos nev
     expect(await as('bookkeeper').consolidated.missingNotes({ invoiceId: id })).toMatchObject({ notes: [], receipts: [] });
   });
 
+  it('the photographed note is not another invoice that bills the goods', async () => {
+    const r = await delivery(5);
+    const note = await photographed(r, { number: '61036' });
+    await settle(note, '61036');
+    const id = await monthInvoice([{ number: '61036' }]);
+    const set = await as('bookkeeper').consolidated.proposeSet({ invoiceId: id });
+    expect(set!.chosen.deliveryNotes.map((n) => n.number)).toEqual(['61036']);
+    expect(JSON.stringify(set)).not.toContain('note_billed_twice');
+    // Ruled a regular invoice, it bills them: now it is said.
+    await as().deliveryNote.isInvoice({ invoiceId: note });
+    await as().deliveryNote.set({ receiptId: r, number: '61036' });
+    expect(JSON.stringify(await as('bookkeeper').consolidated.proposeSet({ invoiceId: id }))).toContain('note_billed_twice');
+  });
+
   it('the ledger compares the two numbers as numbers: 007702 is 7702', async () => {
     const r = await delivery(5);
     await monthInvoice([{ number: '007702' }]);

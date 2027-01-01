@@ -5,7 +5,7 @@ export const en: Shape<typeof he> = {
   receipt: {
     label: 'Delivery note number',
     short: 'DN {number}',
-    add: 'Add the note number',
+    add: 'Add number',
     edit: 'Change number',
     save: 'Save number',
     cancel: 'Cancel',
@@ -26,6 +26,7 @@ export const en: Shape<typeof he> = {
   missing: {
     title: 'Notes with no receipt',
     body: 'Choose the receipt of each note.',
+    inGap: 'Until you choose, the gap includes these notes too.',
     printed: 'dated {date}',
     offer: 'One receipt is from this date.',
     receipt: 'Receipt of {date}',

@@ -54,7 +54,8 @@ export async function loadOtherBills(reads: ConsolidatedReads, ctx: Consolidated
   const calendar = reads.calendar(ctx.timeZone);
   const mine = rows.find((r) => r.id === ctx.invoiceId);
   const others = rows
-    .filter((r) => r.id !== ctx.invoiceId && !isVoid(r.payload?.raw ?? {}) && !(mine && documentOf(r) === documentOf(mine)))
+    // A held delivery note, photographed on the receipt, asks for no money.
+    .filter((r) => r.id !== ctx.invoiceId && !isVoid(r.payload?.raw ?? {}) && !(r.status === 'parsed' && r.payload?.raw.kind === 'delivery_note') && !(mine && documentOf(r) === documentOf(mine)))
     .map((r) => {
       const raw = readConsolidatedRaw(r.payload);
       const at = r.invoiceDate ?? r.createdAt;

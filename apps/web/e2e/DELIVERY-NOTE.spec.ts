@@ -167,6 +167,7 @@ test('the month invoice: the typed note is compared, and the other one gets its 
   await expect(panel).toContainText('61036');
   const missing = page.getByTestId('missing-note');
   await expect(missing).toHaveCount(1);
+  await expect(page.getByTestId('missing-notes')).toContainText(he.missing.inGap);
   await expect(missing).toContainText('ת״מ 61038');
   await expect(missing.getByTestId('missing-note-offer')).toContainText('הזמנה 1038');
   await missing.scrollIntoViewIfNeeded();
@@ -181,7 +182,7 @@ test('the month invoice: the typed note is compared, and the other one gets its 
   await phone.context.close();
 
   await missing.getByTestId('missing-note-link').click();
-  await expect(page.getByText('ת״מ 61038 נרשמה בקבלה.')).toBeVisible();
+  await expect(page.getByText('ת״מ 61038 נרשמה בקבלה.').first()).toBeVisible();
   await expect(page.getByTestId('missing-notes')).toHaveCount(0, { timeout: 30_000 });
   expect(await numberOf(receipt.second)).toBe('61038');
   await expect(page.getByTestId('xmatch-differences')).toContainText('17.00');

@@ -3,7 +3,7 @@ export const he = {
   receipt: {
     label: 'מספר תעודת משלוח',
     short: 'ת״מ {number}',
-    add: 'הוסיפו מספר תעודה',
+    add: 'הוסיפו מספר',
     edit: 'שנו מספר',
     save: 'שמרו מספר',
     cancel: 'ביטול',
@@ -24,6 +24,7 @@ export const he = {
   missing: {
     title: 'תעודות בלי קבלה',
     body: 'בחרו לכל תעודה את הקבלה שלה.',
+    inGap: 'עד שתבחרו קבלה, הפער כולל גם את התעודות האלה.',
     printed: 'מתאריך {date}',
     offer: 'יש קבלה אחת מהתאריך הזה.',
     receipt: 'קבלה מ־{date}',

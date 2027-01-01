@@ -212,6 +212,8 @@ export function ConsolidatedPanel({
         <span>{t(settled ? 'referenceNote' : release ? 'proposalNoteRelease' : 'proposalNote')}</span>
       </p>
 
+      {missing}
+
       {reviewOnly ? (
         // Only review items block "תואמת": calm, no ₪ hero, no letter (G-04 §9).
         <Card padding="md" className="mb-4 flex items-start gap-3 print:hidden" data-testid="xmatch-review-only">
@@ -270,8 +272,6 @@ export function ConsolidatedPanel({
           </div>
         </Card>
       )}
-
-      {missing}
 
       {review.length > 0 || pending.length > 0 ? (
         <div className="mb-6 print:hidden" data-testid="xmatch-review">

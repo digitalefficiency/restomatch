@@ -7,7 +7,7 @@ export const deliveryNote: Shape<DeliveryNoteReceiverSlice> = {
   receipt: {
     label: 'ቁጽሪ ናይ መረከቢ ወረቐት',
     short: 'መረከቢ {number}',
-    add: 'ቁጽሪ መረከቢ ወስኹ',
+    add: 'ቁጽሪ ወስኹ',
     edit: 'ቁጽሪ ቀይሩ',
     save: 'ቁጽሪ ዓቅቡ',
     cancel: 'ሰርዙ',
