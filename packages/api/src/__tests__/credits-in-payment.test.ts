@@ -351,7 +351,11 @@ describe('a file that went to the bank before the credit arrived', () => {
     const g = await gap(two.matchRunId, '50.00');
     const { seen: _, ...press } = await request([one.invoiceId, two.invoiceId]);
     const late = await credit(10_000, 'LATE');
-    await expect(as('owner').payRun.markPaid(press)).rejects.toMatchObject({ code: 'CONFLICT', cause: { appCode: 'payment.changed', appParams: { invoiceId: one.invoiceId, invoiceNumber: 'DESK-1' } } });
+    // Same day on both: whichever the plan puts the late credit on is the one that is named.
+    const [now] = await as('owner').payRun.deductions({ invoiceIds: [one.invoiceId, two.invoiceId] });
+    const hit = now!.deductions.find((d) => d.creditNoteId === late)!.invoiceId;
+    const number = now!.invoices.find((i) => i.invoiceId === hit)!.number;
+    await expect(as('owner').payRun.markPaid(press)).rejects.toMatchObject({ code: 'CONFLICT', cause: { appCode: 'payment.changed', appParams: { invoiceId: hit, invoiceNumber: number } } });
     expect(await LEDGER()).toEqual([]);
     // The transfer was really made: the late credit is left out by its key, and waits.
     const done = await as('owner').payRun.markPaid({ ...press, leaveOut: [creditKey(late)], clientMutationId: key() });

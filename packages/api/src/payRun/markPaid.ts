@@ -79,8 +79,8 @@ function assertPayDay(day: string, now: Date): void {
 }
 
 /**
- * Lock order, everywhere (routers/match.ts): the invoice rows in id order, then recovery. NO KEY UPDATE
- * lets a claim's foreign-key check through. The statuses are read after both locks: id → status.
+ * Lock order, everywhere: invoice rows in id order, recovery, supplier, receipt. NO KEY UPDATE lets a
+ * claim's foreign-key check through. The statuses are read after both locks: id → status.
  */
 async function lockInvoices(a: PayActor, ids: readonly string[]): Promise<Map<string, string>> {
   const mine = sql`i.restaurant_id = ${a.restaurantId}::uuid AND i.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`;
