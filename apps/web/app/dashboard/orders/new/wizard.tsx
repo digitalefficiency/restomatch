@@ -883,7 +883,7 @@ export function NewOrderWizard({
   // A delivery in a line of text: "ה׳ 31.12.2026". Only the small day buttons stay short.
   const dayLong = (iso: string) => dayAndDate(`${iso}T12:00:00Z`, locale);
   const dayShort = (iso: string) => formatDate(`${iso}T12:00:00Z`, locale, { weekday: 'short', day: 'numeric', month: 'numeric' });
-  const itemsLabel = (n: number) => (n === 1 ? t('wizard.itemsOne') : t('wizard.items', { count: formatNumber(n, locale) }));
+  const itemsLabel = (n: number) => t('wizard.items', { count: formatNumber(n, locale) });
   const excludesLabel = unpriced === 0 ? null : unpriced === 1 ? t('wizard.totalExcludesOne') : t('wizard.totalExcludes', { count: formatNumber(unpriced, locale) });
   const ctaLabel =
     effectiveChannel === 'manual'

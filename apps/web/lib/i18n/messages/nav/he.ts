@@ -142,7 +142,7 @@ export const he = {
   loading: 'טוען',
   /** W2-08: nav badges, the bell and the cross-branch 404. */
   badge: {
-    items: '{count} פריטים',
+    items: '{count, plural, one {פריט אחד} other {# פריטים}}',
     atRisk: '{amount} בסיכון',
     owed: '{amount} זיכויים פתוחים',
     unchecked: '{amount} עוד לא נבדקו',

@@ -11,7 +11,7 @@ export const receiving: Shape<typeof he> = {
     emptyDescription:
       'Здесь появляются заказы на сегодня. Когда приедет поставщик, начните приёмку и отметьте все расхождения, чтобы зафиксировать экономию.',
     receiveFrom: 'Приёмка от «{supplier}»',
-    items: 'Позиций: {count}',
+    items: '{count, plural, other {Позиций: #}}',
     noDeliveryDate: 'Дата поставки не указана',
     continueReceipt: 'Продолжить начатую приёмку',
     openReceipt: 'Начать новую приёмку',

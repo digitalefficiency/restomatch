@@ -11,7 +11,7 @@ export const receiving: Shape<typeof he> = {
     emptyDescription:
       'ใบสั่งซื้อที่ต้องส่งวันนี้จะแสดงที่นี่ เมื่อผู้จำหน่ายมาถึง ให้เริ่มรับสินค้าและบันทึกส่วนที่ไม่ตรงกัน เพื่อบันทึกเงินที่ประหยัดได้',
     receiveFrom: 'รับสินค้าจาก {supplier}',
-    items: '{count} รายการ',
+    items: '{count, plural, other {# รายการ}}',
     noDeliveryDate: 'ไม่มีวันส่ง',
     continueReceipt: 'รับสินค้าที่ค้างไว้ต่อ',
     openReceipt: 'เริ่มรับสินค้าใหม่',

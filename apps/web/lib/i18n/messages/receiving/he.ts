@@ -9,7 +9,7 @@ export const he = {
     emptyTitle: 'אין משלוחים שמתוכננים להיום',
     emptyDescription: 'הזמנות עם תאריך אספקה היום יופיעו כאן. כשספק מגיע, פתחו קבלה וסמנו מה הגיע.',
     receiveFrom: 'קליטה מ{supplier}',
-    items: '{count} פריטים',
+    items: '{count, plural, one {פריט אחד} other {# פריטים}}',
     noDeliveryDate: 'ללא תאריך אספקה',
     continueReceipt: 'המשך קבלה קיימת',
     openReceipt: 'פתחו קבלה חדשה',

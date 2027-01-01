@@ -8,7 +8,7 @@ export const en: Shape<typeof he> = {
     emptyTitle: 'No deliveries scheduled for today',
     emptyDescription: 'Orders due today show up here. When a supplier arrives, open a receipt and mark what arrived.',
     receiveFrom: 'Receive from {supplier}',
-    items: '{count} items',
+    items: '{count, plural, one {# item} other {# items}}',
     noDeliveryDate: 'No delivery date',
     continueReceipt: 'Continue open receipt',
     openReceipt: 'Start a new receipt',

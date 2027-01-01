@@ -18,6 +18,7 @@ import { leaks } from '../../leaks';
 import { nav } from '../../nav';
 import { onboarding } from '../../onboarding';
 import { orders } from '../../orders';
+import { receiving } from '../../receiving';
 import { scans } from '../../scans';
 import { vat } from '../../vat';
 
@@ -41,6 +42,7 @@ const translators = (locale: 'he' | 'en') => ({
   leaks: createTranslator(locale, leaks),
   nav: createTranslator(locale, nav),
   orders: createTranslator(locale, orders),
+  receiving: createTranslator(locale, receiving),
   recovery: createTranslator(locale, recovery),
   scans: createTranslator(locale, scans),
   vat: createTranslator(locale, vat),
@@ -54,6 +56,12 @@ describe('one of a thing is written in words', () => {
     // the report's own example: the month close
     [he.accounting('close.count', { count: '1' }), 'פריט אחד'],
     [he.accounting('close.count', { count: '1,234' }), '1,234 פריטים'],
+    [he.nav('badge.items', { count: '1' }), 'פריט אחד'],
+    [he.nav('badge.items', { count: '1,234' }), '1,234 פריטים'],
+    [he.orders('wizard.items', { count: '1' }), 'פריט אחד'],
+    [he.orders('wizard.items', { count: '12' }), '12 פריטים'],
+    [he.receiving('inbox.items', { count: '1' }), 'פריט אחד'],
+    [he.receiving('inbox.items', { count: '12' }), '12 פריטים'],
     // recovery
     [he.recovery('tracker.outstandingHint', { claimed: '120 ₪', count: '1' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שביקשתם בבקשה אחת'],
     [he.recovery('tracker.outstandingHint', { claimed: '120 ₪', count: '4' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שביקשתם ב-4 בקשות'],
@@ -106,6 +114,10 @@ describe('one of a thing is written in words', () => {
 
   it.each([
     [en.accounting('close.count', { count: '1' }), '1 item'],
+    [en.nav('badge.items', { count: '1' }), '1 item'],
+    [en.orders('wizard.items', { count: '1' }), '1 item'],
+    [en.orders('wizard.items', { count: '12' }), '12 items'],
+    [en.receiving('inbox.items', { count: '1' }), '1 item'],
     [en.recovery('tracker.outstandingHint', { claimed: '₪120', count: '1' }), 'Money still due back to you from suppliers · of ₪120 requested in 1 request'],
     [en.recovery('countdown.toSend', { days: '0' }), 'Decided today'],
     [en.recovery('countdown.toSend', { days: '1' }), 'Waiting 1 day to be sent'],

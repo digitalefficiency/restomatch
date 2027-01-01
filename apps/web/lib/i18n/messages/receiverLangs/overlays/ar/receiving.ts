@@ -11,7 +11,7 @@ export const receiving: Shape<typeof he> = {
     emptyDescription:
       'تظهر هنا الطلبيات المتوقعة اليوم. عندما يصل المورد، ابدأ استلامًا جديدًا وسجّل أي فروق لتثبيت التوفير.',
     receiveFrom: 'استلام من {supplier}',
-    items: '{count} أصناف',
+    items: '{count, plural, one {صنف واحد} two {صنفان} few {# أصناف} many {# صنفًا} other {# صنف}}',
     noDeliveryDate: 'بدون تاريخ توصيل',
     continueReceipt: 'متابعة الاستلام المفتوح',
     openReceipt: 'بدء استلام جديد',

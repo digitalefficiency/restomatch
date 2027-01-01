@@ -11,7 +11,7 @@ export const receiving: Shape<typeof he> = {
     emptyDescription:
       'ሎሚ ክበጽሑ ዘለዎም ትእዛዛት ኣብዚ ይርኣዩ። ኣቕራቢ ምስ መጸ፡ ምቕባል ጀምሩ፡ ቁጠባ ንምሕላው ድማ ዝኾነ ፍልልይ መዝግቡ።',
     receiveFrom: 'ካብ {supplier} ተቐበሉ',
-    items: '{count} ኣቕሑት',
+    items: '{count, plural, other {# ኣቕሑት}}',
     noDeliveryDate: 'ዕለት ኣቕርቦት የለን',
     continueReceipt: 'ዝተኸፍተ ምቕባል ቀጽሉ',
     openReceipt: 'ሓድሽ ምቕባል ጀምሩ',
