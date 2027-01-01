@@ -1298,10 +1298,10 @@ export async function claimHistory(db: Database, restaurantId: string, claimId: 
  * `credited → recovered` by itself, with the note "קוזז בחשבונית X ששולמה
  * dd.MM" (the paid event's time, Israel date) and no actor (a system step). A partly credited claim stays: the
  * shortfall is a person's call (a reason). Idempotent.
- * Driven by the paid event: G-05 `invoice.paid` once it ships (W2-03
- * `markPaid` after H-03); until then the caller is the test fixture.
+ * Driven by `payRun.markPaid` (payRun/markPaid.ts), whose undo takes it back. `at` is the
+ * payment's day; `recordedAt`, when it was recorded, keeps the claim's history in order.
  */
-export async function autoAdvanceOnPaid(db: Database, restaurantId: string, invoiceId: string, at: Date = new Date()): Promise<string[]> {
+export async function autoAdvanceOnPaid(db: Database, restaurantId: string, invoiceId: string, at: Date = new Date(), recordedAt: Date = at): Promise<string[]> {
   await lockRecovery(db, restaurantId);
   const rows = rowsOf(
     await db.execute(sql`
@@ -1333,7 +1333,7 @@ export async function autoAdvanceOnPaid(db: Database, restaurantId: string, invo
       toStatus: 'recovered',
       actorId: null,
       note,
-      createdAt: at,
+      createdAt: recordedAt,
     });
   }
   return rows.map((r) => String(r.id));

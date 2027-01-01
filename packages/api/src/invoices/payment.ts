@@ -33,7 +33,7 @@ export type HoldReasonCode = HoldReason['kind'];
 /**
  * `held` · the pay run holds it (`payRun.list` returns a hold: the reasons say why);
  * `payable` · unpaid and nothing holds it;
- * `paid` · marked paid (`invoices.status = 'paid'`, which nothing writes for a real restaurant yet);
+ * `paid` · marked paid (`invoices.status = 'paid'`);
  * `reading` · still being read (`invoices.status = 'ocr_pending'`, the state `in_ocr` or a page
  *   read again): the pay run does not list it yet.
  */

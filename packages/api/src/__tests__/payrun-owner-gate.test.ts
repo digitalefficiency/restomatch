@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { auditLog, createDb, discrepancies, eq, goodsReceipts, invoiceLines, invoices, matchRuns, memberships, purchaseOrders, restaurants, sql, suppliers, testDbUrl, users, type Database } from '@restomatch/db';
 import { appRouter } from '../index';
-import { assertOwnerPayApprovals } from '../routers/payRun';
+import { assertOwnerPayApprovals } from '../payRun/markPaid';
 import { payApprovalFor } from '../approvals/payApproval';
 import type { AppContext, Session } from '../context';
 import { resetDb, seedPlans, seedTenant, type Tenant } from './fixtures';
@@ -37,7 +37,19 @@ async function invoice(
         : {}),
     })
     .returning({ id: invoices.id, status: invoices.status });
+  // Checked against its goods: the pay run shows it as payable, so only this gate is in play.
+  if (status !== 'paid') await db.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: row!.id, overallStatus: 'clean', totalDiscrepancyAmount: '0' });
   return { invoiceId: row!.id, expectedStatus: row!.status };
+}
+/** Back to what it was, so the same invoice can be asked about again. */
+async function takeBack(invoiceId: string) {
+  await appRouter
+    .createCaller({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } })
+    .payRun.unmarkPaid({ items: [{ invoiceId, expectedStatus: 'paid' }], reason: 'בדיקה חוזרת', clientMutationId: `cmid-og-${crypto.randomUUID()}` });
+}
+/** The gate alone: with no total there is nothing to mark, whoever asks (payment.noAmount comes first). */
+async function gateAlone(invoiceId: string) {
+  await expect(assertOwnerPayApprovals(db, { restaurantId: A.restaurantId, role: 'manager' }, [invoiceId])).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
 }
 async function newSupplier(name: string) {
   const [s] = await db.insert(suppliers).values({ restaurantId: A.restaurantId, name }).returning({ id: suppliers.id });
@@ -132,14 +144,14 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     await expect(markPaid('bookkeeper', item)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('the owner passes the gate (and reaches the not-yet-wired write)', async () => {
+  it('the owner passes the gate and marks it', async () => {
     const item = await invoice('5000.00', 'matched');
-    await expect(markPaid('owner', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('owner', item)).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it('a manager under the threshold passes the gate', async () => {
     const item = await invoice('4999.99', 'matched');
-    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item)).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it('an already-approved invoice is gated again (fail closed — review of #380)', async () => {
@@ -149,7 +161,8 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
 
   it('an unknown total (header NULL, no OCR total, no lines) ⇒ owner only (fail closed)', async () => {
     const item = await invoice(null, 'matched');
-    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
+    await gateAlone(item.invoiceId);
+    await expect(markPaid('manager', item)).rejects.toMatchObject({ cause: { appCode: 'payment.noAmount' } });
   });
 
   it('a header lowered below ₪5,000 under an OCR-read ₪12,000 ⇒ still owner only (the higher figure counts)', async () => {
@@ -173,7 +186,8 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
 
   it('a total raised after approval (₪4,000 approved → ₪40,000) ⇒ re-gated, owner only', async () => {
     const item = await invoice('4000.00', 'approved');
-    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item)).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
+    await takeBack(item.invoiceId);
     await db.update(invoices).set({ totalInclVat: '40000.00' }).where(eq(invoices.id, item.invoiceId));
     await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
   });
@@ -208,7 +222,7 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     const item = await invoice('120.00', 'matched', sid);
     await expect(markPaid('manager', item, true)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await invoice('300.00', 'paid', sid);
-    await expect(markPaid('manager', item, true)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item, true)).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   // ── review 2 of #380: no OCR document total ──
@@ -236,26 +250,28 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     const owner = appRouter.createCaller({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } });
     await owner.receiving.updateInvoiceLine({ lineId: l, patch: { lineTotal: 100, unitPriceBilled: 100 } });
     await owner.receiving.updateInvoiceHeader({ invoiceId: item.invoiceId, patch: { totalExclVat: 100, vatAmount: 18, totalInclVat: 118 } });
-    await expect(markPaid('manager', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item, ['possible_duplicate'])).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it('P6: header NULL, no OCR total, Σ lines ₪100 ⇒ owner only (lines alone are never the basis)', async () => {
     const item = await invoice(null, 'matched');
     await line(item.invoiceId, '84.75', '0.18');
-    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
+    await gateAlone(item.invoiceId);
+    await expect(markPaid('manager', item)).rejects.toMatchObject({ cause: { appCode: 'payment.noAmount' } });
   });
 
   it('P6b: header NULL, a ₪0.00 line ⇒ owner only', async () => {
     const item = await invoice(null, 'matched');
     await line(item.invoiceId, '0.00');
-    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await gateAlone(item.invoiceId);
+    await expect(markPaid('manager', item)).rejects.toMatchObject({ cause: { appCode: 'payment.noAmount' } });
   });
 
   it("Σ lines use the header's VAT chain: a VAT-exempt supplier's ₪4,300.00 stays under ₪5,000 ⇒ a manager may mark it", async () => {
     await db.update(suppliers).set({ vatRate: '0' }).where(eq(suppliers.id, A.supplierId));
     const item = await invoice('4300.00', 'matched');
     await line(item.invoiceId, '4300.00');
-    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item)).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it("…and the PO's rate wins over the supplier's (latest match run)", async () => {
@@ -266,7 +282,7 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
       .values({ restaurantId: A.restaurantId, supplierId: A.supplierId, status: 'closed', source: 'manual', vatRate: '0' })
       .returning({ id: purchaseOrders.id });
     await db.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: item.invoiceId, poId: po!.id, overallStatus: 'clean', totalDiscrepancyAmount: '0' });
-    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item)).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   // ── review 3 of #380 ──
@@ -291,7 +307,7 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     const item = await invoice('8260.00', 'matched', A.supplierId, 8260);
     await audit(A.ownerUserId, 'receiving.invoice_retaken', item.invoiceId, { status: 'matched' }, { status: 'ocr_pending' });
     await db.update(invoices).set({ totalInclVat: '900.00', ocrPayload: ocrPayload(900) }).where(eq(invoices.id, item.invoiceId));
-    await expect(markPaid('manager', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item, ['possible_duplicate'])).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it('a re-OCR request (G-09 invoice.reocr_requested) by a non-owner ⇒ owner only', async () => {
@@ -323,7 +339,7 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     const item = await invoice('9000.00', 'matched');
     const owner = appRouter.createCaller({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } });
     await owner.receiving.updateInvoiceHeader({ invoiceId: item.invoiceId, patch: { totalExclVat: 762.71, vatAmount: 137.29, totalInclVat: 900 } });
-    await expect(markPaid('manager', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item, ['possible_duplicate'])).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it('…but with a higher OCR total still on the invoice (₪9,000 read, owner corrects to ₪900) it stays owner only — fail closed; the owner can still pay it', async () => {
@@ -331,14 +347,14 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     const owner = appRouter.createCaller({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } });
     await owner.receiving.updateInvoiceHeader({ invoiceId: item.invoiceId, patch: { totalExclVat: 762.71, vatAmount: 137.29, totalInclVat: 900 } });
     await expect(markPaid('manager', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
-    await expect(markPaid('owner', item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('owner', item, ['possible_duplicate'])).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it("Σ lines VAT ignores a line's own rate (the header's rule): exempt supplier ₪4,300 + a 0.18 line ⇒ passes", async () => {
     await db.update(suppliers).set({ vatRate: '0' }).where(eq(suppliers.id, A.supplierId));
     const item = await invoice('4300.00', 'matched');
     await line(item.invoiceId, '4300.00', '0.18');
-    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item)).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it("Σ lines VAT: the PO comes from the scan's receipt stamp when no run has one (invoiceOrderRef)", async () => {
@@ -350,7 +366,7 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     const item = await invoice('4300.00', 'matched');
     await db.update(invoices).set({ ocrPayload: { provider: 'reconciled', raw: { scanGrId: gr!.id } } }).where(eq(invoices.id, item.invoiceId));
     await line(item.invoiceId, '4300.00');
-    await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid('manager', item)).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it('200 invoices: one batched audit read; the gate stays fast', async () => {
@@ -362,7 +378,7 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
       if (i % 20 === 0) await audit(A.ownerUserId, 'receiving.invoice_header_updated', it.invoiceId, { totalInclVat: '100.00' }, { totalInclVat: (100 + i).toFixed(2) });
     }
     const t0 = performance.now();
-    await assertOwnerPayApprovals(db, { restaurantId: A.restaurantId, role: 'manager' }, map);
+    await assertOwnerPayApprovals(db, { restaurantId: A.restaurantId, role: 'manager' }, [...map.keys()]);
     const ms = performance.now() - t0;
     expect(ms).toBeLessThan(15_000);
     void mgr;
@@ -399,7 +415,7 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     });
     await isLocked;
     const gate = db.transaction((tx) =>
-      assertOwnerPayApprovals(tx as unknown as Database, { restaurantId: A.restaurantId, role: 'manager' }, map),
+      assertOwnerPayApprovals(tx as unknown as Database, { restaurantId: A.restaurantId, role: 'manager' }, [...map.keys()]),
     );
     const settled = gate.then(() => 'passed', (e: unknown) => e);
     // Commit the edit once the gate waits on the row lock (or after 150 ms if it never does).
@@ -440,7 +456,7 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
     const upper = item.invoiceId.toUpperCase();
     expect((await payApprovalFor(db, A.restaurantId, upper))?.requiresOwner).toBe(true);
     await expect(
-      db.transaction((tx) => assertOwnerPayApprovals(tx as unknown as Database, { restaurantId: A.restaurantId, role: 'manager' }, new Map([[upper, 'matched']]))),
+      db.transaction((tx) => assertOwnerPayApprovals(tx as unknown as Database, { restaurantId: A.restaurantId, role: 'manager' }, [upper])),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
@@ -458,7 +474,8 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
         .where(eq(invoices.id, item.invoiceId));
       await line(item.invoiceId, probe.excl);
       for (const role of ['manager', 'bookkeeper'] as const) {
-        await expect(markPaid(role, item, ['possible_duplicate'])).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+        await expect(markPaid(role, item, ['possible_duplicate'])).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
+        await takeBack(item.invoiceId);
       }
     });
   }
@@ -516,7 +533,7 @@ describe('payRun.markPaid × owner pay-approval (G-15b)', () => {
   });
 
   it('flag off ⇒ NOT_IMPLEMENTED before the gate, even for a manager on ₪5,000+', async () => {
-    delete process.env.PAY_RUN_MARK_PAID;
+    process.env.PAY_RUN_MARK_PAID = '0';
     const item = await invoice('5000.00', 'matched');
     await expect(markPaid('manager', item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidOff' });
   });

@@ -6,8 +6,8 @@
  * no per-invoice query (no N+1): ≤ 3 queries for any batch size.
  *
  * On main today:
- *  • "paid" = `status = 'paid'` (H-03 adds `invoices.paid_at`; `paidAt` stays null until then:
- *    such a supplier counts as paid before, and the bank rule uses the 90-day window);
+ *  • "paid" = `status = 'paid'`, its day `invoices.paid_at`, null when nobody knows it (such a
+ *    supplier still counts as paid before, and the bank rule uses the 90-day window);
  *  • the candidates are the unpaid invoices past OCR (W2-03's INVOICE_CHECKED replaces this on merge);
  *  • bank changes come from a BankChangeSource. Until H-03's `supplier_bank_account_changes`
  *    and W2-11's form exist there are none, so `bank_changed` cannot fire yet. The rule itself is
@@ -79,7 +79,7 @@ export async function readPreflightFacts(
       WHERE i.restaurant_id = ${rid} AND i.id IN (SELECT id FROM cand) AND i.supplier_id IS NOT NULL
     )
     SELECT i.id, i.supplier_id, s.name AS supplier_name, i.invoice_number,
-           COALESCE(i.invoice_date, i.created_at) AS at, i.total_incl_vat, i.status, i.source,
+           COALESCE(i.invoice_date, i.created_at) AS at, i.total_incl_vat, i.status, i.source, i.paid_at,
            i.ocr_payload -> 'duplicateOf' ->> 'invoiceId' AS dup_of_id,
            i.ocr_payload -> 'duplicateOf' ->> 'basis' AS dup_of_basis,
            (i.ocr_payload -> 'duplicateOf') IS NOT NULL AND jsonb_typeof(i.ocr_payload -> 'duplicateOf') = 'object' AS has_dup_of,
@@ -109,7 +109,7 @@ export async function readPreflightFacts(
       totalAgorot: parseAgorot(r.total_incl_vat),
       status: String(r.status),
       source: String(r.source),
-      paidAt: null, // H-03 `paid_at`
+      paidAt: r.paid_at == null ? null : iso(r.paid_at),
       duplicateOf: r.has_dup_of === true ? { invoiceId: str(r.dup_of_id), basis: str(r.dup_of_basis) } : null,
       heldAsDuplicate: r.held_dup === true,
     };

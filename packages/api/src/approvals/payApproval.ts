@@ -19,10 +19,10 @@ import {
   desc,
   eq,
   goodsReceipts,
+  inArray,
   invoiceLines,
   invoices,
   matchRuns,
-  ne,
   purchaseOrders,
   restaurants,
   sql,
@@ -55,25 +55,29 @@ export interface PayApprovalInputs {
 }
 
 /**
- * Count the supplier's earlier PAID invoices at this restaurant, never the
- * invoice itself, and never a live duplicate copy (a DUPLICATE_INVOICE finding
- * that was not rejected as "not a duplicate").
+ * The supplier's earlier PAID invoices at this restaurant, never a live duplicate copy (a
+ * DUPLICATE_INVOICE finding that was not rejected as "not a duplicate"): their number, and which of
+ * `invoiceIds` are among them (an invoice never counts for itself).
  */
 async function priorPaidInvoices(
   db: Database,
   restaurantId: string,
-  supplierId: string,
-  invoiceId: string,
-): Promise<number> {
-  const [row] = (await db
-    .select({ n: sql<number>`count(*)::int` })
+  supplierIds: readonly string[],
+  invoiceIds: readonly string[],
+): Promise<Map<string, { n: number; self: ReadonlySet<string> }>> {
+  if (supplierIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      supplierId: invoices.supplierId,
+      n: sql<number>`count(*)::int`,
+      self: sql<string[] | null>`array_agg(${invoices.id}::text) FILTER (WHERE ${inArray(invoices.id, [...invoiceIds])})`,
+    })
     .from(invoices)
     .where(
       and(
         eq(invoices.restaurantId, restaurantId),
-        eq(invoices.supplierId, supplierId),
+        inArray(invoices.supplierId, [...supplierIds]),
         eq(invoices.status, 'paid'),
-        ne(invoices.id, invoiceId),
         sql`NOT EXISTS (
           SELECT 1 FROM discrepancies d
           JOIN match_runs mr ON mr.id = d.match_run_id AND mr.restaurant_id = ${restaurantId}
@@ -83,8 +87,9 @@ async function priorPaidInvoices(
             AND d.resolution_status <> 'rejected'
         )`,
       ),
-    )) as [{ n: number }];
-  return row?.n ?? 0;
+    )
+    .groupBy(invoices.supplierId);
+  return new Map(rows.map((r) => [r.supplierId!, { n: r.n, self: new Set(r.self ?? []) }]));
 }
 
 /** The actions that change (or replace) an invoice's figures. */
@@ -133,17 +138,20 @@ export async function loadPayApprovalAuditFacts(
   db: Database,
   restaurantId: string,
   invoiceIds: readonly string[],
+  /** `lock: false` only for a read that decides nothing (the pay run's list names the owner's rows). */
+  opts: { lock?: boolean } = {},
 ): Promise<Map<string, PayApprovalAuditFacts>> {
   const out = new Map<string, PayApprovalAuditFacts>();
   const ids = [...new Set(invoiceIds.map((x) => x.toLowerCase()))].filter((x) => UUID_RE.test(x));
   if (!ids.length) return out;
-  await db.execute(sql`
-    SELECT i.id FROM invoices i
-    WHERE i.restaurant_id = ${restaurantId}
-      AND i.id IN (${sql.join(ids.map((x) => sql`${x}::uuid`), sql`, `)})
-    ORDER BY i.id
-    FOR SHARE OF i
-  `);
+  if (opts.lock !== false)
+    await db.execute(sql`
+      SELECT i.id FROM invoices i
+      WHERE i.restaurant_id = ${restaurantId}
+        AND i.id IN (${sql.join(ids.map((x) => sql`${x}::uuid`), sql`, `)})
+      ORDER BY i.id
+      FOR SHARE OF i
+    `);
   const key = sql`lower(coalesce(a.before ->> 'invoiceId', a.after ->> 'invoiceId', a.entity_id::text))`;
   const res = await db.execute(sql`
     SELECT ${key} AS invoice_id, a.action, a.user_id, a.before, a.after
@@ -217,68 +225,85 @@ function ocrVatRatio(ocrPayload: unknown): number | null {
  * (review 4: the supplier / PO rate is editable with no invoice trail), capped at the
  * restaurant's rate (review 5: a misread-high ratio must not pin the invoice to the owner).
  */
-async function linesTotalInclVat(
+async function linesTotalsInclVat(
   db: Database,
   restaurantId: string,
-  inv: { id: string; supplierId: string | null; ocrPayload: unknown; source: string | null },
+  invs: ReadonlyArray<{ id: string; supplierId: string | null; ocrPayload: unknown; source: string | null }>,
   restaurantVatRate: string | null,
-): Promise<number | null> {
-  const [l] = (await db
-    .select({ excl: sql<string | null>`sum(${invoiceLines.lineTotal})::text`, n: sql<number>`count(*)::int` })
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const sums = await db
+    .select({ invoiceId: invoiceLines.invoiceId, excl: sql<string | null>`sum(${invoiceLines.lineTotal})::text` })
     .from(invoiceLines)
-    .where(eq(invoiceLines.invoiceId, inv.id))) as [{ excl: string | null; n: number }];
-  if (!l || l.n === 0 || l.excl == null) return null;
+    .where(inArray(invoiceLines.invoiceId, invs.map((i) => i.id)))
+    .groupBy(invoiceLines.invoiceId);
+  const exclOf = new Map(sums.filter((s) => s.excl != null).map((s) => [s.invoiceId, s.excl!]));
+  const withLines = invs.filter((i) => exclOf.has(i.id));
+  if (withLines.length === 0) return out;
   // The PO the way invoiceOrderRef resolves it: the latest run's, else the scan's receipt's.
-  const [run] = await db
-    .select({ poId: matchRuns.poId, grId: matchRuns.grId })
+  const runs = await db
+    .selectDistinctOn([matchRuns.invoiceId], { invoiceId: matchRuns.invoiceId, poId: matchRuns.poId, grId: matchRuns.grId })
     .from(matchRuns)
-    .where(and(eq(matchRuns.invoiceId, inv.id), eq(matchRuns.restaurantId, restaurantId)))
-    .orderBy(desc(matchRuns.runAt))
-    .limit(1);
-  let poId = run?.poId ?? null;
-  const grId = scanOwnerReceipt(inv.ocrPayload, inv.source) ?? run?.grId ?? null;
-  if (!poId && grId) {
-    const [gr] = await db
-      .select({ poId: goodsReceipts.poId })
-      .from(goodsReceipts)
-      .where(and(eq(goodsReceipts.id, grId), eq(goodsReceipts.restaurantId, restaurantId)))
-      .limit(1);
-    poId = gr?.poId ?? null;
-  }
-  const [po] = poId
+    .where(and(inArray(matchRuns.invoiceId, withLines.map((i) => i.id)), eq(matchRuns.restaurantId, restaurantId)))
+    .orderBy(matchRuns.invoiceId, desc(matchRuns.runAt));
+  const runOf = new Map(runs.map((r) => [r.invoiceId, r]));
+  const grOf = new Map(withLines.map((i) => [i.id, scanOwnerReceipt(i.ocrPayload, i.source) ?? runOf.get(i.id)?.grId ?? null]));
+  const grIds = [...new Set(withLines.filter((i) => !runOf.get(i.id)?.poId).flatMap((i) => grOf.get(i.id) ?? []))];
+  const grs = grIds.length
     ? await db
-        .select({ vatRate: purchaseOrders.vatRate })
+        .select({ id: goodsReceipts.id, poId: goodsReceipts.poId })
+        .from(goodsReceipts)
+        .where(and(inArray(goodsReceipts.id, grIds), eq(goodsReceipts.restaurantId, restaurantId)))
+    : [];
+  const poOfGr = new Map(grs.map((g) => [g.id, g.poId]));
+  const poOf = new Map(withLines.map((i) => [i.id, runOf.get(i.id)?.poId ?? poOfGr.get(grOf.get(i.id) ?? '') ?? null]));
+  const poIds = [...new Set([...poOf.values()].filter((x): x is string => x != null))];
+  const pos = poIds.length
+    ? await db
+        .select({ id: purchaseOrders.id, vatRate: purchaseOrders.vatRate })
         .from(purchaseOrders)
-        .where(and(eq(purchaseOrders.id, poId), eq(purchaseOrders.restaurantId, restaurantId)))
-        .limit(1)
+        .where(and(inArray(purchaseOrders.id, poIds), eq(purchaseOrders.restaurantId, restaurantId)))
     : [];
-  const [sup] = inv.supplierId
+  const poRate = new Map(pos.map((p) => [p.id, p.vatRate]));
+  const supIds = [...new Set(withLines.flatMap((i) => i.supplierId ?? []))];
+  const sups = supIds.length
     ? await db
-        .select({ vatRate: suppliers.vatRate })
+        .select({ id: suppliers.id, vatRate: suppliers.vatRate })
         .from(suppliers)
-        .where(and(eq(suppliers.id, inv.supplierId), eq(suppliers.restaurantId, restaurantId)))
-        .limit(1)
+        .where(and(inArray(suppliers.id, supIds), eq(suppliers.restaurantId, restaurantId)))
     : [];
-  // ONE invoice rate (the engine's rule): PO → supplier → restaurant → default. Never a line's own.
-  // Floored at the OCR's printed VAT ratio, so an untracked rate edit can't lower the raiser — and
-  // that floor is capped at the restaurant's rate (18% default), so a misread-high VAT or subtotal
-  // left in ocr_payload can't keep the invoice owner-only for good (review 5).
-  const ocrRatio = ocrVatRatio(inv.ocrPayload);
-  const ocrFloor = ocrRatio == null ? 0 : Math.min(ocrRatio, vatRateOf(restaurantVatRate));
-  const rate = Math.max(firstVatRate(po?.vatRate ?? null, sup?.vatRate ?? null, restaurantVatRate), ocrFloor);
-  const exclAgorot = Math.round(Number(l.excl) * 100);
-  return (exclAgorot + Math.round(exclAgorot * rate)) / 100;
+  const supRate = new Map(sups.map((s) => [s.id, s.vatRate]));
+  for (const inv of withLines) {
+    // ONE invoice rate (the engine's rule): PO → supplier → restaurant → default. Never a line's own.
+    // Floored at the OCR's printed VAT ratio, so an untracked rate edit can't lower the raiser — and
+    // that floor is capped at the restaurant's rate (18% default), so a misread-high VAT or subtotal
+    // left in ocr_payload can't keep the invoice owner-only for good (review 5).
+    const ocrRatio = ocrVatRatio(inv.ocrPayload);
+    const ocrFloor = ocrRatio == null ? 0 : Math.min(ocrRatio, vatRateOf(restaurantVatRate));
+    const rate = Math.max(
+      firstVatRate(poRate.get(poOf.get(inv.id) ?? '') ?? null, supRate.get(inv.supplierId ?? '') ?? null, restaurantVatRate),
+      ocrFloor,
+    );
+    const exclAgorot = Math.round(Number(exclOf.get(inv.id)) * 100);
+    out.set(inv.id, (exclAgorot + Math.round(exclAgorot * rate)) / 100);
+  }
+  return out;
 }
 
-/** Load the rule's inputs for one invoice of the caller's restaurant (null: not found here). */
-export async function loadPayApprovalInputs(
+/**
+ * The rule's inputs for many invoices of the caller's restaurant, keyed by the row's own id, in a
+ * number of reads that does not grow with them. An id not found here is absent.
+ */
+async function loadPayApprovalInputsMany(
   db: Database,
   restaurantId: string,
-  invoiceId: string,
-  facts?: PayApprovalAuditFacts,
+  invoiceIds: readonly string[],
+  facts: ReadonlyMap<string, PayApprovalAuditFacts>,
   shared?: PayApprovalShared,
-): Promise<PayApprovalInputs | null> {
-  const [inv] = await db
+): Promise<Map<string, PayApprovalInputs>> {
+  const out = new Map<string, PayApprovalInputs>();
+  if (invoiceIds.length === 0) return out;
+  const rows = await db
     .select({
       id: invoices.id,
       total: invoices.totalInclVat,
@@ -290,32 +315,55 @@ export async function loadPayApprovalInputs(
         THEN (${invoices.ocrPayload}->'raw'->'reconciled'->'totals'->>'total') END`,
     })
     .from(invoices)
-    .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId)))
-    .limit(1);
-  if (!inv) return null;
-  // Keyed by the row's own id (never the caller's spelling of it — review 4).
-  const f = facts ?? (await loadPayApprovalAuditFacts(db, restaurantId, [inv.id])).get(inv.id.toLowerCase()) ?? NO_FACTS;
+    .where(and(inArray(invoices.id, [...invoiceIds]), eq(invoices.restaurantId, restaurantId)));
+  if (rows.length === 0) return out;
   const { thresholds, restaurantVatRate } = shared ?? (await loadPayApprovalShared(db, restaurantId));
-  // An invoice with no supplier yet has no history: it counts as a new supplier.
-  const supplierPriorInvoices = inv.supplierId
-    ? await priorPaidInvoices(db, restaurantId, inv.supplierId, invoiceId)
-    : 0;
-  const header = finite(inv.total);
-  const ocr = finite(inv.ocrTotal);
-  const lines = await linesTotalInclVat(
-    db,
-    restaurantId,
-    { id: inv.id, supplierId: inv.supplierId, ocrPayload: inv.ocrPayload, source: inv.source },
-    restaurantVatRate,
-  );
-  // Known only from a header or the OCR's document total; Σ lines and the audit high-water mark
-  // may RAISE the figure, never be its only basis. Non-owner edits never lower it; with no OCR
-  // total they are not trusted at all; a non-owner retake / re-read / lowered or removed line
-  // leaves nothing to rebuild ⇒ unknown.
-  const amountKnown = (header != null || ocr != null) && !f.untrusted && (ocr != null || !f.editedByNonOwner);
-  const known = [header, ocr, lines, f.highWater].filter((n): n is number => n != null);
-  return { totalInclVat: amountKnown ? Math.max(...known) : 0, amountKnown, supplierPriorInvoices, thresholds };
+  const prior = await priorPaidInvoices(db, restaurantId, [...new Set(rows.flatMap((r) => r.supplierId ?? []))], rows.map((r) => r.id));
+  const lineTotals = await linesTotalsInclVat(db, restaurantId, rows, restaurantVatRate);
+  for (const inv of rows) {
+    const f = facts.get(inv.id.toLowerCase()) ?? NO_FACTS;
+    // An invoice with no supplier yet has no history: it counts as a new supplier.
+    const paid = inv.supplierId ? prior.get(inv.supplierId) : undefined;
+    const supplierPriorInvoices = paid ? paid.n - (paid.self.has(inv.id) ? 1 : 0) : 0;
+    const header = finite(inv.total);
+    const ocr = finite(inv.ocrTotal);
+    const lines = lineTotals.get(inv.id) ?? null;
+    // Known only from a header or the OCR's document total; Σ lines and the audit high-water mark
+    // may RAISE the figure, never be its only basis. Non-owner edits never lower it; with no OCR
+    // total they are not trusted at all; a non-owner retake / re-read / lowered or removed line
+    // leaves nothing to rebuild ⇒ unknown.
+    const amountKnown = (header != null || ocr != null) && !f.untrusted && (ocr != null || !f.editedByNonOwner);
+    const known = [header, ocr, lines, f.highWater].filter((n): n is number => n != null);
+    out.set(inv.id, { totalInclVat: amountKnown ? Math.max(...known) : 0, amountKnown, supplierPriorInvoices, thresholds });
+  }
+  return out;
 }
+
+/** Load the rule's inputs for one invoice of the caller's restaurant (null: not found here). */
+export async function loadPayApprovalInputs(
+  db: Database,
+  restaurantId: string,
+  invoiceId: string,
+  facts?: PayApprovalAuditFacts,
+  shared?: PayApprovalShared,
+): Promise<PayApprovalInputs | null> {
+  // Keyed by the row's own id (never the caller's spelling of it — review 4).
+  const id = invoiceId.toLowerCase();
+  const byId = facts ? new Map([[id, facts]]) : await loadPayApprovalAuditFacts(db, restaurantId, [id]);
+  return (await loadPayApprovalInputsMany(db, restaurantId, [id], byId, shared)).get(id) ?? null;
+}
+
+const decide = (inputs: PayApprovalInputs): PayApprovalDecision & { inputs: PayApprovalInputs } => ({
+  // An unknown amount fails closed: compared as +∞, i.e. "over the amount" → owner only.
+  ...evaluatePayApproval(
+    {
+      totalInclVat: inputs.amountKnown ? inputs.totalInclVat : Number.POSITIVE_INFINITY,
+      supplierPriorInvoices: inputs.supplierPriorInvoices,
+    },
+    inputs.thresholds,
+  ),
+  inputs,
+});
 
 /** The rule's decision for one invoice (null: invoice not found in this restaurant). */
 export async function payApprovalFor(
@@ -326,18 +374,25 @@ export async function payApprovalFor(
   shared?: PayApprovalShared,
 ): Promise<(PayApprovalDecision & { inputs: PayApprovalInputs }) | null> {
   const inputs = await loadPayApprovalInputs(db, restaurantId, invoiceId, facts, shared);
-  if (!inputs) return null;
-  return {
-    // An unknown amount fails closed: compared as +∞, i.e. "over the amount" → owner only.
-    ...evaluatePayApproval(
-      {
-        totalInclVat: inputs.amountKnown ? inputs.totalInclVat : Number.POSITIVE_INFINITY,
-        supplierPriorInvoices: inputs.supplierPriorInvoices,
-      },
-      inputs.thresholds,
-    ),
-    inputs,
-  };
+  return inputs ? decide(inputs) : null;
+}
+
+/**
+ * The rule's decision for many invoices, in a constant number of reads: for the pay run's list (which
+ * rows wait for the owner) and for the marking itself. `lock: false` only for the list: a caller that
+ * then writes keeps the lock of `loadPayApprovalAuditFacts`. An id not found here is absent.
+ */
+export async function payApprovalForMany(
+  db: Database,
+  restaurantId: string,
+  invoiceIds: readonly string[],
+  opts: { lock?: boolean } = {},
+): Promise<Map<string, PayApprovalDecision>> {
+  const ids = [...new Set(invoiceIds.map((x) => x.toLowerCase()))];
+  if (ids.length === 0) return new Map();
+  const facts = await loadPayApprovalAuditFacts(db, restaurantId, ids, opts);
+  const inputs = await loadPayApprovalInputsMany(db, restaurantId, ids, facts);
+  return new Map([...inputs].map(([id, i]) => [id, decide(i)]));
 }
 
 /**

@@ -127,6 +127,10 @@ export type AuditAction =
   // Owner decision 01.01.2027: the owner or management released a consolidated invoice for payment, and took it back
   | 'consolidated.released'
   | 'consolidated.release_undone'
+  // The first day: old invoices marked as paid in one batch, the batch undone, the offer dismissed
+  | 'pay_run.past_marked'
+  | 'pay_run.past_undone'
+  | 'pay_run.past_dismissed'
   // Supplier VAT rate (the owner pay-approval raiser reads it — review 4 of #380)
   | 'supplier.vat_rate_changed'
   | 'purchase_order.vat_rate_changed';

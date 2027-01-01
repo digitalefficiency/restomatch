@@ -62,6 +62,15 @@ export const APP_ERROR_CODES = [
   // G-15b: ₪N and above, or a new supplier's first invoice → only the owner approves for
   // payment (owner 11.11). params: reasons ('over_amount,new_supplier'), amount, threshold.
   'payment.ownerApprovalRequired',
+  // Marking as paid and its undo (payRun/markPaid.ts): the screen is behind, a hold stands, there is
+  // no amount to pay, an undo needs a reason, is the owner's, or has no record to go back to.
+  'payment.changed',
+  'payment.held',
+  'payment.noAmount',
+  'payment.badDate',
+  'payment.reasonRequired',
+  'payment.ownerUndo',
+  'payment.noRecord',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

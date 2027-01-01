@@ -8,6 +8,7 @@ import {
   eq,
   invoiceLines,
   invoices,
+  matchRuns,
   memberships,
   restaurants,
   testDbUrl,
@@ -46,6 +47,8 @@ async function invoice(total: string) {
     .insert(invoices)
     .values({ restaurantId: A.restaurantId, supplierId: A.supplierId, totalInclVat: total, status: 'matched', source: 'manual' })
     .returning({ id: invoices.id, status: invoices.status });
+  // Checked against its goods: payable, so only this gate is in play.
+  await ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId: row!.id, overallStatus: 'clean', totalDiscrepancyAmount: '0' });
   return { invoiceId: row!.id, expectedStatus: row!.status };
 }
 async function line(invoiceId: string, lineTotal: string) {
@@ -119,7 +122,7 @@ describe('owner pay-approval gate on the app role', () => {
     const l = await line(item.invoiceId, '5000.00');
     await as(A.ownerUserId, 'owner').receiving.updateInvoiceLine({ lineId: l, patch: { lineTotal: 100, unitPriceBilled: 100 } });
     await as(A.ownerUserId, 'owner').receiving.updateInvoiceHeader({ invoiceId: item.invoiceId, patch: { totalExclVat: 100, vatAmount: 18, totalInclVat: 118 } });
-    await expect(markPaid(marker, item)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await expect(markPaid(marker, item)).resolves.toMatchObject({ invoiceIds: [item.invoiceId] });
   });
 
   it("an owner of ANOTHER restaurant who is only a manager here counts as a non-owner", async () => {
