@@ -13,7 +13,10 @@ import type { Shape } from '../../translate';
 export const listHe = {
   /** The one sentence that opens the page: what waits for the viewer, then what waits for others. */
   lead: {
-    none: 'אין פערים פתוחים החודש.',
+    /** `{when}`: "none" is said of the month on screen and of no other, so it names it (the desk counts every month). */
+    thisMonth: 'החודש',
+    inMonth: 'ב{month}',
+    none: 'אין פערים פתוחים {when}.',
     mine: '{count, plural, one {פער של {amount} מחכה לכם.} other {פערים של {amount} מחכים לכם.}}',
     /** The gaps carry no ₪ (an arrival with no order, a line missing on the invoice). */
     mineCount: '{count, plural, one {פער אחד מחכה לכם.} other {# פערים מחכים לכם.}}',
@@ -24,11 +27,11 @@ export const listHe = {
     bothSum:
       '{count, plural, one {פער אחד בסך {amount} מחכה לכם, ועוד {rest} אצל {role}.} other {# פערים בסך {amount} מחכים לכם, ועוד {rest} אצל {role}.}}',
     theirs:
-      '{count, plural, one {אין פער שמחכה לכם, ופער של {amount} אצל {role}.} other {אין פער שמחכה לכם, ופערים של {amount} אצל {role}.}}',
+      '{count, plural, one {אין פער שמחכה לכם {when}, ופער של {amount} אצל {role}.} other {אין פער שמחכה לכם {when}, ופערים של {amount} אצל {role}.}}',
     theirsCount:
-      '{count, plural, one {אין פער שמחכה לכם, ופער אחד אצל {role}.} other {אין פער שמחכה לכם, ו־# פערים אצל {role}.}}',
+      '{count, plural, one {אין פער שמחכה לכם {when}, ופער אחד אצל {role}.} other {אין פער שמחכה לכם {when}, ו־# פערים אצל {role}.}}',
     theirsSum:
-      '{count, plural, one {אין פער שמחכה לכם, ופער אחד בסך {amount} אצל {role}.} other {אין פער שמחכה לכם, ו־# פערים בסך {amount} אצל {role}.}}',
+      '{count, plural, one {אין פער שמחכה לכם {when}, ופער אחד בסך {amount} אצל {role}.} other {אין פער שמחכה לכם {when}, ו־# פערים בסך {amount} אצל {role}.}}',
     /** In place of a role when the gaps are with two other roles. */
     others: 'אחרים',
   },
@@ -61,7 +64,7 @@ export const listHe = {
     labelAria: 'סינון לפי ספק',
   },
   count: {
-    all: '{count, plural, one {חשבונית אחת החודש} two {שתי החשבוניות של החודש} other {כל # החשבוניות של החודש}}',
+    all: '{count, plural, one {החשבונית היחידה של החודש} two {שתי החשבוניות של החודש} other {כל # החשבוניות של החודש}}',
     some: '{count, plural, one {מוצגת חשבונית אחת מתוך {total}} other {מוצגות # מתוך {total}}}',
     /** A phone shows the first eight of the rows that match a filter. */
     someMatching:
@@ -112,7 +115,9 @@ export const listHe = {
 
 export const listEn: Shape<typeof listHe> = {
   lead: {
-    none: 'No open gaps in the month.',
+    thisMonth: 'this month',
+    inMonth: 'in {month}',
+    none: 'No open gaps {when}.',
     mine: '{count, plural, one {A gap of {amount} is waiting for you.} other {Gaps of {amount} are waiting for you.}}',
     mineCount: '{count, plural, one {# gap is waiting for you.} other {# gaps are waiting for you.}}',
     mineSum: '{count, plural, one {# gap of {amount} is waiting for you.} other {# gaps, {amount} in total, are waiting for you.}}',
@@ -122,11 +127,11 @@ export const listEn: Shape<typeof listHe> = {
     bothSum:
       '{count, plural, one {# gap of {amount} is waiting for you, and {rest} with {role}.} other {# gaps, {amount} in total, are waiting for you, and {rest} with {role}.}}',
     theirs:
-      '{count, plural, one {No gap is waiting for you, and a gap of {amount} is with {role}.} other {No gap is waiting for you, and gaps of {amount} are with {role}.}}',
+      '{count, plural, one {No gap is waiting for you {when}, and a gap of {amount} is with {role}.} other {No gap is waiting for you {when}, and gaps of {amount} are with {role}.}}',
     theirsCount:
-      '{count, plural, one {No gap is waiting for you, and # gap is with {role}.} other {No gap is waiting for you, and # gaps are with {role}.}}',
+      '{count, plural, one {No gap is waiting for you {when}, and # gap is with {role}.} other {No gap is waiting for you {when}, and # gaps are with {role}.}}',
     theirsSum:
-      '{count, plural, one {No gap is waiting for you, and # gap of {amount} is with {role}.} other {No gap is waiting for you, and # gaps, {amount} in total, are with {role}.}}',
+      '{count, plural, one {No gap is waiting for you {when}, and # gap of {amount} is with {role}.} other {No gap is waiting for you {when}, and # gaps, {amount} in total, are with {role}.}}',
     others: 'others',
   },
   actions: {

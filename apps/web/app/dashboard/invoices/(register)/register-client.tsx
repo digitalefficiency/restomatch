@@ -651,7 +651,10 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
         {head}
         {/* An open summary says it itself. */}
         {older && !beside ? <NotRead older onRetry={readAgain} className="mt-3" /> : null}
-        <ListLead text={headlineOf(month, list.open, locale)} action={headlineAction(month, list.open, viewer)} />
+        <ListLead
+          text={headlineOf(month, list.open, { monthOffset, monthLabel }, locale)}
+          action={headlineAction(month, list.open, viewer)}
+        />
         <PlaceCards cards={placeCards(list, viewer, locale)} view={view} summaryOpen={beside} onPick={pickCard} />
         <ListBar
           count={count}

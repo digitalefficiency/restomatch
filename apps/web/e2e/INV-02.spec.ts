@@ -478,6 +478,8 @@ const pressedCards = async (page: Page) => (await cardsOf(page)).filter((c) => c
 
 const lead = (page: Page) => page.getByTestId('register-lead');
 const sentence = async (page: Page) => plain(await lead(page).locator('p').innerText());
+/** "בנובמבר 2025": how a sentence that says "none" names the fixture's month, always an earlier one. */
+const inMonth = async (page: Page) => `ב${plain(await page.getByTestId('register-month').innerText())}`;
 /** Two spans carry the count, a desk's and a phone's: the one drawn. */
 const countLine = (page: Page) => page.getByTestId('register-count').filter({ visible: true });
 const search = (page: Page) => page.getByLabel('חיפוש ספק או מספר חשבונית');
@@ -672,18 +674,18 @@ for (const viewer of VIEWERS) {
 }
 
 test('two roles, one gap each: the sentence names the other role, the dot is red or amber, and who has nothing to decide gets no filled button', async ({ browser }) => {
-  const TWO: Record<Viewer, { says: (owners: number, managers: number) => string; first: [Key, GapKey] | null }> = {
+  const TWO: Record<Viewer, { says: (owners: number, managers: number, when: string) => string; first: [Key, GapKey] | null }> = {
     // One basis in the whole sentence is said once.
     owner: { says: (o, m) => `פער של ${amountText(o, 'excl', 'he')} מחכה לכם, ועוד ${ils(m)} אצל הניהול.`, first: ['TWO1', 'two1'] },
     manager: { says: (o, m) => `פער של ${amountText(m, 'excl', 'he')} מחכה לכם, ועוד ${ils(o)} אצל הבעלים.`, first: ['TWO2', 'two2'] },
-    bookkeeper: { says: (o, m) => `אין פער שמחכה לכם, ופערים של ${amountText(o + m, 'excl', 'he')} אצל אחרים.`, first: null },
+    bookkeeper: { says: (o, m, when) => `אין פער שמחכה לכם ${when}, ופערים של ${amountText(o + m, 'excl', 'he')} אצל אחרים.`, first: null },
   };
   for (const viewer of VIEWERS) {
     const page = await open(browser, viewer, { month: 'two' });
     const { open: gaps } = await listOf(page, monthNow('two'));
     const at = (role: Viewer) => gaps.byRouting.find((r) => r.role === role)!.openAgorot.excl;
     const { says, first } = TWO[viewer];
-    expect(await sentence(page), viewer).toBe(plain(says(at('owner'), at('manager'))));
+    expect(await sentence(page), viewer).toBe(plain(says(at('owner'), at('manager'), await inMonth(page))));
     await expect(lead(page).locator('a, button'), viewer).toHaveText([first ? 'להחלטה' : 'למסך האישורים']);
     await expect(lead(page).getByRole('link'), viewer).toHaveAttribute('href', first ? deskHref(...first) : '/dashboard/approvals');
     expect(await filled(page), viewer).toEqual(first ? ['להחלטה'] : []);
@@ -696,7 +698,7 @@ test('the only gap is on a page open in the inbox: the sentence stays, the butto
   for (const viewer of VIEWERS) {
     const page = await open(browser, viewer, { month: 'paged' });
     const amount = openAmountText((await listOf(page, monthNow('paged'))).open.openAgorot, 'he');
-    expect(await sentence(page), viewer).toBe(plain(viewer === 'owner' ? `פער של ${amount} מחכה לכם.` : `אין פער שמחכה לכם, ופער של ${amount} אצל הבעלים.`));
+    expect(await sentence(page), viewer).toBe(plain(viewer === 'owner' ? `פער של ${amount} מחכה לכם.` : `אין פער שמחכה לכם ${await inMonth(page)}, ופער של ${amount} אצל הבעלים.`));
     await expect(lead(page).locator('a, button'), viewer).toHaveText(['למסך האישורים']);
     await expect(lead(page).getByRole('link'), viewer).toHaveAttribute('href', '/dashboard/approvals');
     expect(await filled(page), viewer).toEqual([]);
@@ -705,17 +707,17 @@ test('the only gap is on a page open in the inbox: the sentence stays, the butto
 });
 
 test('a gap with no ₪ beside one that has some: the sentence and the whole month say how many they are', async ({ browser }) => {
-  const SAY: Record<Viewer, (amount: string) => string> = {
+  const SAY: Record<Viewer, (amount: string, when: string) => string> = {
     owner: (amount) => `2 פערים בסך ${amount} מחכים לכם.`,
-    manager: (amount) => `אין פער שמחכה לכם, ו־2 פערים בסך ${amount} אצל הבעלים.`,
-    bookkeeper: (amount) => `אין פער שמחכה לכם, ו־2 פערים בסך ${amount} אצל הבעלים.`,
+    manager: (amount, when) => `אין פער שמחכה לכם ${when}, ו־2 פערים בסך ${amount} אצל הבעלים.`,
+    bookkeeper: (amount, when) => `אין פער שמחכה לכם ${when}, ו־2 פערים בסך ${amount} אצל הבעלים.`,
   };
   for (const viewer of VIEWERS) {
     const page = await open(browser, viewer, { month: 'bare' });
     const { open: gaps, totals } = await listOf(page, monthNow('bare'));
     const amount = openAmountText(gaps.openAgorot, 'he')!;
     expect([gaps.count, amount]).toEqual([2, amountText(4_000, 'excl', 'he')]);
-    expect(await sentence(page), viewer).toBe(plain(SAY[viewer](amount)));
+    expect(await sentence(page), viewer).toBe(plain(SAY[viewer](amount, await inMonth(page))));
     const notes = Object.fromEntries((await cardsOf(page)).map((c) => [c.id, c.text]));
     expect(Object.keys(notes).sort(), viewer).toEqual(['all', 'r-owner', 'wait']);
     expect(notes.all, viewer).toBe(tight(`כל החודש 2 ${amountText(totals.totalInclVatAgorot, 'incl', 'he')} 2 פערים פתוחים · ${amount}`));
@@ -723,9 +725,21 @@ test('a gap with no ₪ beside one that has some: the sentence and the whole mon
   }
 });
 
+test('"none" names its month: the present one is "החודש", and a gap that waits for the viewer needs no month', async ({ browser }) => {
+  for (const viewer of VIEWERS) {
+    const page = await pageAs(browser, viewer);
+    await page.goto('/dashboard/invoices?month=0');
+    await settled(page);
+    const mine = (await listOf(page, 0)).open.byRouting.find((r) => r.mine)?.count ?? 0;
+    const said = await sentence(page);
+    expect([/ החודש[,.]/.test(said), said.includes(await inMonth(page))], `${viewer}: ${said}`).toEqual([mine === 0, false]);
+    await page.context().close();
+  }
+});
+
 test('no open gap: one quiet sentence, no button, and no card for what the month does not hold', async ({ browser }) => {
   const page = await open(browser, 'owner', { month: 'calm' });
-  expect(await sentence(page)).toBe('אין פערים פתוחים החודש.');
+  expect(await sentence(page)).toBe(`אין פערים פתוחים ${await inMonth(page)}.`);
   await expect(lead(page).locator('a, button')).toHaveCount(0);
   expect(await filled(page)).toEqual([]);
   expect((await listOf(page, monthNow('calm'))).counts.paid).toBe(0);
@@ -739,7 +753,7 @@ test('no open gap: one quiet sentence, no button, and no card for what the month
 test('a month with no invoice says so and offers no count, no menu, no filter and no button', async ({ browser }) => {
   const page = await open(browser, 'owner', { month: 'empty' });
   await expect(page.locator('main').getByText('אין כאן חשבוניות', { exact: true })).toBeVisible();
-  expect(await sentence(page)).toBe('אין פערים פתוחים החודש.');
+  expect(await sentence(page)).toBe(`אין פערים פתוחים ${await inMonth(page)}.`);
   await expect(lead(page).locator('a, button')).toHaveCount(0);
   expect((await cardsOf(page)).map((c) => [c.id, c.count, c.total, c.pressed])).toEqual([['all', 0, 0, true]]);
   await expect(page.locator('main table')).toHaveCount(0);

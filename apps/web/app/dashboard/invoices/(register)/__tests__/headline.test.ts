@@ -33,7 +33,7 @@ const SENTENCES: Sentence[] = [
     when: 'no gap is open',
     open: makeOpen({}),
     he: 'אין פערים פתוחים החודש.',
-    en: 'No open gaps in the month.',
+    en: 'No open gaps this month.',
   },
   // Only the viewer has gaps.
   {
@@ -109,32 +109,32 @@ const SENTENCES: Sentence[] = [
   {
     when: 'none is mine, and one gap is with one other role',
     open: makeOpen({ owner: { count: 1, agorot: { excl: 4_050 } } }, 'manager'),
-    he: `אין פער שמחכה לכם, ופער של ${he(40.5)} לפני מע״מ אצל הבעלים.`,
-    en: `No gap is waiting for you, and a gap of ${en(40.5)} before VAT is with the owner.`,
+    he: `אין פער שמחכה לכם החודש, ופער של ${he(40.5)} לפני מע״מ אצל הבעלים.`,
+    en: `No gap is waiting for you this month, and a gap of ${en(40.5)} before VAT is with the owner.`,
   },
   {
     when: 'none is mine although I may decide it: a possible duplicate, with the bookkeeper',
     open: makeOpen({ bookkeeper: { count: 1, agorot: { incl: 118_000 } } }, 'owner'),
-    he: `אין פער שמחכה לכם, ופער של ${he(1180)} כולל מע״מ אצל הנהלת החשבונות.`,
-    en: `No gap is waiting for you, and a gap of ${en(1180)} incl. VAT is with bookkeeping.`,
+    he: `אין פער שמחכה לכם החודש, ופער של ${he(1180)} כולל מע״מ אצל הנהלת החשבונות.`,
+    en: `No gap is waiting for you this month, and a gap of ${en(1180)} incl. VAT is with bookkeeping.`,
   },
   {
     when: 'none is mine, and several are with two other roles',
     open: makeOpen({ owner: { count: 2, agorot: { excl: 12_050 } }, manager: { count: 1, agorot: { excl: 8_000 } } }, 'bookkeeper'),
-    he: `אין פער שמחכה לכם, ופערים של ${he(200.5)} לפני מע״מ אצל אחרים.`,
-    en: `No gap is waiting for you, and gaps of ${en(200.5)} before VAT are with others.`,
+    he: `אין פער שמחכה לכם החודש, ופערים של ${he(200.5)} לפני מע״מ אצל אחרים.`,
+    en: `No gap is waiting for you this month, and gaps of ${en(200.5)} before VAT are with others.`,
   },
   {
     when: 'none is mine, and the one gap of another role has no ₪',
     open: makeOpen({ owner: { count: 1 } }, 'manager'),
-    he: 'אין פער שמחכה לכם, ופער אחד אצל הבעלים.',
-    en: 'No gap is waiting for you, and 1 gap is with the owner.',
+    he: 'אין פער שמחכה לכם החודש, ופער אחד אצל הבעלים.',
+    en: 'No gap is waiting for you this month, and 1 gap is with the owner.',
   },
   {
     when: 'none is mine, and the several gaps of two other roles have no ₪',
     open: makeOpen({ owner: { count: 2 }, manager: { count: 1 } }, 'bookkeeper'),
-    he: 'אין פער שמחכה לכם, ו־3 פערים אצל אחרים.',
-    en: 'No gap is waiting for you, and 3 gaps are with others.',
+    he: 'אין פער שמחכה לכם החודש, ו־3 פערים אצל אחרים.',
+    en: 'No gap is waiting for you this month, and 3 gaps are with others.',
   },
   // Only some of a side's gaps carry ₪: its number is said beside what they come to.
   {
@@ -162,8 +162,8 @@ const SENTENCES: Sentence[] = [
     when: 'none is mine, and some of the other role’s have no ₪',
     rows: [noAmount(false)],
     open: makeOpen({ manager: { count: 5, agorot: { excl: 8_000 } } }),
-    he: `אין פער שמחכה לכם, ו־5 פערים בסך ${he(80)} לפני מע״מ אצל הניהול.`,
-    en: `No gap is waiting for you, and 5 gaps, ${en(80)} before VAT in total, are with management.`,
+    he: `אין פער שמחכה לכם החודש, ו־5 פערים בסך ${he(80)} לפני מע״מ אצל הניהול.`,
+    en: `No gap is waiting for you this month, and 5 gaps, ${en(80)} before VAT in total, are with management.`,
   },
   {
     when: 'the one with no ₪ is an invoice that is included in another one: it is in no count',
@@ -212,20 +212,56 @@ const SENTENCES: Sentence[] = [
   {
     when: 'none is mine, and theirs are on two VAT bases',
     open: makeOpen({ owner: { count: 1, agorot: { excl: 5_000 } }, bookkeeper: { count: 1, agorot: { incl: 118_000 } } }, 'manager'),
-    he: 'אין פער שמחכה לכם, ו־2 פערים אצל אחרים.',
-    en: 'No gap is waiting for you, and 2 gaps are with others.',
+    he: 'אין פער שמחכה לכם החודש, ו־2 פערים אצל אחרים.',
+    en: 'No gap is waiting for you this month, and 2 gaps are with others.',
   },
 ];
+
+/** The month on screen: the present one, and an earlier one. */
+const PRESENT = { monthOffset: 0, monthLabel: 'דצמבר 2026' };
+const OCTOBER = { monthOffset: -2, monthLabel: 'אוקטובר 2026' };
 
 describe('the opening sentence', () => {
   const EACH = SENTENCES.map((s): [string, Sentence] => [s.when, s]);
 
   it.each(EACH)('in Hebrew, when %s', (_when, s) => {
-    expect(stripIsolates(headlineOf(s.rows ?? [], s.open, 'he'))).toBe(s.he);
+    expect(stripIsolates(headlineOf(s.rows ?? [], s.open, PRESENT, 'he'))).toBe(s.he);
   });
 
   it.each(EACH)('in English, when %s', (_when, s) => {
-    expect(stripIsolates(headlineOf(s.rows ?? [], s.open, 'en'))).toBe(s.en);
+    expect(stripIsolates(headlineOf(s.rows ?? [], s.open, PRESENT, 'en'))).toBe(s.en);
+  });
+
+  // "None" is true of one month only: the desk and the badge beside it count every month.
+  it.each<[string, Pick<Sentence, 'rows' | 'open'>, string, string]>([
+    ['no gap is open', { open: makeOpen({}) }, 'אין פערים פתוחים באוקטובר 2026.', 'No open gaps in October 2026.'],
+    [
+      'the gap is with another role',
+      { open: makeOpen({ owner: { count: 1, agorot: { excl: 4_050 } } }, 'manager') },
+      `אין פער שמחכה לכם באוקטובר 2026, ופער של ${he(40.5)} לפני מע״מ אצל הבעלים.`,
+      `No gap is waiting for you in October 2026, and a gap of ${en(40.5)} before VAT is with the owner.`,
+    ],
+    [
+      'the gaps of others have no ₪',
+      { open: makeOpen({ owner: { count: 2 }, manager: { count: 1 } }, 'bookkeeper') },
+      'אין פער שמחכה לכם באוקטובר 2026, ו־3 פערים אצל אחרים.',
+      'No gap is waiting for you in October 2026, and 3 gaps are with others.',
+    ],
+    [
+      'only some of the other role’s have ₪',
+      { rows: [noAmount(false)], open: makeOpen({ manager: { count: 5, agorot: { excl: 8_000 } } }) },
+      `אין פער שמחכה לכם באוקטובר 2026, ו־5 פערים בסך ${he(80)} לפני מע״מ אצל הניהול.`,
+      `No gap is waiting for you in October 2026, and 5 gaps, ${en(80)} before VAT in total, are with management.`,
+    ],
+  ])('on an earlier month "none" names it, when %s', (_when, s, inHebrew, inEnglish) => {
+    expect(stripIsolates(headlineOf(s.rows ?? [], s.open, OCTOBER, 'he'))).toBe(inHebrew);
+    expect(stripIsolates(headlineOf(s.rows ?? [], s.open, { ...OCTOBER, monthLabel: 'October 2026' }, 'en'))).toBe(inEnglish);
+  });
+
+  it('gaps that wait for the viewer wait in every month: the sentence is the same', () => {
+    const waiting = SENTENCES.filter((s) => s.open.byRouting.some((r) => r.mine));
+    expect(waiting.length).toBeGreaterThan(10);
+    for (const s of waiting) expect(stripIsolates(headlineOf(s.rows ?? [], s.open, OCTOBER, 'he')), s.when).toBe(s.he);
   });
 
   it('a role with no open gap is not one of the others', () => {
@@ -234,7 +270,7 @@ describe('the opening sentence', () => {
       manager: { count: 1, agorot: { excl: 8_000 } },
       bookkeeper: { count: 0 },
     });
-    expect(headlineOf([], open, 'he')).toMatch(/ אצל הניהול\.$/);
+    expect(headlineOf([], open, PRESENT, 'he')).toMatch(/ אצל הניהול\.$/);
   });
 });
 

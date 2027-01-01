@@ -936,7 +936,7 @@ test('the months step from the keyboard: the focus stays on its arrow, another m
   await expect(pane(page)).toHaveCount(0);
   await expect(card(page, 'all')).toHaveAttribute('aria-pressed', 'true');
   const month = await page.getByTestId('register-month').innerText();
-  await expect(page.locator('[data-live="polite"]').first()).toHaveText(`${month}. חשבונית אחת החודש`);
+  await expect(page.locator('[data-live="polite"]').first()).toHaveText(`${month}. החשבונית היחידה של החודש`);
   await next.focus();
   await page.keyboard.press('Enter');
   await expect(rows(page)).toHaveCount(PAGE_SIZE);
@@ -1425,7 +1425,7 @@ test('Back from the approvals desk shows what was decided there: the row, the ca
   expect(reads).toBe(1);
   await expect(card(page, 'r-owner')).toHaveCount(0);
   await expect(card(page, 'ok')).toHaveAttribute('data-count', '1');
-  await expect(sentence).toHaveText('אין פערים פתוחים החודש.');
+  await expect(sentence).toHaveText(`אין פערים פתוחים ב${await page.getByTestId('register-month').innerText()}.`);
   await row.click();
   await expect(pane(page)).toContainText('נוסף לבקשת הזיכוי');
   await done(page);

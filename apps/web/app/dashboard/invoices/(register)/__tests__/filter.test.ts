@@ -157,7 +157,7 @@ describe('the count line', () => {
     [
       'the whole month with one invoice: the singular',
       { shown: 1, total: 1, whole: true },
-      'חשבונית אחת החודש',
+      'החשבונית היחידה של החודש',
       '1 invoice in the month',
     ],
     [

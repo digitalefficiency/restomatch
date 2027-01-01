@@ -8,6 +8,7 @@ import { formatIls } from '@/lib/money';
 import { hasOpenGapWithoutAmount, onlyToLink } from './gaps';
 import { DESK_HREF, deskHref } from './links';
 import type { RegisterRow } from './model';
+import type { MonthRead } from './read-month';
 
 /**
  * INV-02 · the one sentence that opens the page and its one button (SPEC §3.3): what waits for the
@@ -15,7 +16,8 @@ import type { RegisterRow } from './model';
  * routed them. A side has its ₪ in the sentence when all of it is on one VAT basis, which is said;
  * else its gaps are counted: with no ₪ there is no "₪0", and two sums are for the cards. When only some
  * of a side's gaps carry ₪, how many there are is said beside it: "פערים של ₪40.00" alone would leave
- * out every invoice that arrived with no order. Pure.
+ * out every invoice that arrived with no order. A sentence that says "none" names its month: a gap of
+ * another month can wait for the viewer all the same, and the menu and the desk count it. Pure.
  */
 
 const BASES = ['excl', 'incl', 'vat'] as const satisfies ReadonlyArray<VatBasis>;
@@ -27,9 +29,16 @@ function onlyBasis(open: AgorotByBasis): VatBasis | null {
   return used.length === 1 ? (used[0] ?? null) : null;
 }
 
-export function headlineOf(rows: readonly RegisterRow[], open: MonthOpenGaps, locale: Locale): string {
+/** `rows` and `open` are of `month`, the month on screen; `monthOffset` 0 is the present one. */
+export function headlineOf(
+  rows: readonly RegisterRow[],
+  open: MonthOpenGaps,
+  month: Pick<MonthRead, 'monthOffset' | 'monthLabel'>,
+  locale: Locale,
+): string {
   const t = createTranslator(locale, invoices);
-  if (open.count === 0) return t('list.lead.none');
+  const when = month.monthOffset === 0 ? t('list.lead.thisMonth') : t('list.lead.inMonth', { month: month.monthLabel });
+  if (open.count === 0) return t('list.lead.none', { when });
 
   const own = open.byRouting.find((r) => r.mine);
   const others = open.byRouting.filter((r) => !r.mine && r.count > 0);
@@ -53,8 +62,8 @@ export function headlineOf(rows: readonly RegisterRow[], open: MonthOpenGaps, lo
   const restCount = countGapsText(rest.count, locale);
 
   if (mine.count === 0) {
-    if (restAmount == null) return t('list.lead.theirsCount', { count: rest.count, role });
-    return t(isPart(false) ? 'list.lead.theirsSum' : 'list.lead.theirs', { count: rest.count, amount: restAmount, role });
+    if (restAmount == null) return t('list.lead.theirsCount', { count: rest.count, when, role });
+    return t(isPart(false) ? 'list.lead.theirsSum' : 'list.lead.theirs', { count: rest.count, when, amount: restAmount, role });
   }
   if (rest.count === 0) {
     if (mineAmount == null) return t('list.lead.mineCount', { count: mine.count });
