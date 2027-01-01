@@ -17,11 +17,14 @@ import { basisCaption } from './basis';
 import { ClaimActions, ClaimAmount, ClaimStatus, DeskMessage } from './claim-cells';
 import { ClaimPeek } from './claim-peek';
 import { DeferredScope, UndoBar } from './deferred';
+import type { SentLetterNotice } from './handoff';
+import { LetterNotices, LetterSendScope, useLetterSend } from './letter-send';
 import { closeStep, openStep, setStage } from './desk-url';
 import { ExportButtons } from './export-buttons';
 import {
   ANSWER_DAYS,
   STAGES,
+  checkingCount,
   batchMoves,
   bySupplier,
   followUps,
@@ -59,6 +62,8 @@ export function CreditsDesk({
   period,
   sender,
   promptLetterhead,
+  sentLetters,
+  canAddPhone,
   head,
 }: {
   claims: Claim[];
@@ -68,6 +73,10 @@ export function CreditsDesk({
   period: Period;
   sender: { restaurant: string; signer: string };
   promptLetterhead: boolean;
+  /** The letters the server still takes back. */
+  sentLetters: SentLetterNotice[];
+  /** This role may save a supplier's number. */
+  canAddPhone: boolean;
   /** The figures line, drawn by the server: it stands between the title's button and the stages. */
   head: React.ReactNode;
 }) {
@@ -76,7 +85,8 @@ export function CreditsDesk({
   const locale = useLocale();
   const router = useRouter();
   const params = useSearchParams();
-  const api = useClaims(serverClaims);
+  const sends = useLetterSend(sentLetters, { canAddPhone });
+  const api = useClaims(serverClaims, sends.overrideOf);
   const [sort, setSort] = useState<Sort>('rank');
   const [shownRows, setShownRows] = useState(PAGE_ROWS);
   const [peekId, setPeekId] = useState<string | null>(null);
@@ -93,7 +103,7 @@ export function CreditsDesk({
   // A letter marked just now starts its week of waiting now, never from the day the gap was decided.
   const live = api.claims.map((c) => {
     const status = api.statusOf(c);
-    return status === 'letter_sent' && c.status !== status ? { ...c, status, letterSentAt: nowIso, daysOverdue: 0 } : { ...c, status };
+    return status === 'letter_sent' && c.status !== status ? { ...c, status, letterSentAt: nowIso, daysOverdue: 0 } : status === 'claimed' && c.status !== status ? { ...c, status, letterSentAt: null, daysOverdue: 0 } : { ...c, status };
   });
   const totals = stageTotals(live);
   const queues = followUps(live, nowIso);
@@ -127,7 +137,7 @@ export function CreditsDesk({
   type Group = (typeof groups)[number];
 
   // A letter waits while one of its requests is still to send.
-  const toSend = new Map(letters.filter((l) => l.claimIds.some((id) => live.some((c) => c.id === id && c.status === 'claimed'))).map((l) => [l.supplierId!, l]));
+  const toSend = new Map(letters.filter((l) => !sends.isUsed(l.handoff?.letterId) && l.claimIds.some((id) => live.some((c) => c.id === id && c.status === 'claimed'))).map((l) => [l.supplierId!, l]));
   const sendOrder = [...new Set([...groups.map((g) => g.supplierId), ...toSend.keys()])].filter((id): id is string => id != null && toSend.has(id));
 
   const docClaims = docKey ? live.filter((c) => c.supplierId === docKey) : [];
@@ -196,10 +206,15 @@ export function CreditsDesk({
   const amountHead = stage === 'approved' ? t('desk.colApproved') : stage === 'returned' ? t('desk.colReturned') : t('tracker.colAmount');
 
   const mix = (g: Group) => {
-    if (stage) return null;
+    const checking = checkingCount(g.claims);
+    const toCheck = checking > 0 ? [t('desk.checking', { count: checking })] : [];
+    if (stage) return toCheck[0] ?? null;
     const of = stageTotals(g.claims);
-    const parts = STAGES.filter((s) => of[s].count > 0);
-    return parts.length < 2 ? null : parts.map((s) => `${formatNumber(of[s].count, locale)} ${t(`desk.stage.${s}`)}`).join(' · ');
+    const parts = STAGES.flatMap((s) => {
+      const count = of[s].count - (s === 'wait' ? checking : 0);
+      return [...(count > 0 ? [`${formatNumber(count, locale)} ${t(`desk.stage.${s}`)}`] : []), ...(s === 'wait' ? toCheck : [])];
+    });
+    return parts.length < 2 && checking === 0 ? null : parts.join(' · ');
   };
   // Every supplier's sum says its VAT basis once the sums on screen are not all before VAT.
   const allExcl = sumBasis(shown, figure) === 'excl';
@@ -243,6 +258,7 @@ export function CreditsDesk({
 
   return (
     <DeferredScope value={api.deferred}>
+      <LetterSendScope value={sends}>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         {head}
         <div className="flex flex-wrap items-center gap-1 max-lg:w-full max-lg:flex-row-reverse max-lg:justify-end">
@@ -270,6 +286,7 @@ export function CreditsDesk({
       <div className="mt-4">
         <StageNav
           totals={totals}
+          checking={checkingCount(live)}
           current={stage}
           history={false}
           hrefOf={hrefOf}
@@ -282,6 +299,8 @@ export function CreditsDesk({
           }}
         />
       </div>
+
+      <LetterNotices className="mt-3" />
 
       {queues.waiting.count > 0 ? (
         <div className="mt-3 flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-card border border-line-rule bg-surface px-4 py-1.5" data-testid="recovery-followups">
@@ -599,9 +618,9 @@ export function CreditsDesk({
               router.refresh();
             }}
             onMarked={() => {
-              // Beside the table the next supplier's letter takes this one's place; over it, the list comes back.
+              // The next supplier's letter takes this one's place, beside the table and over it alike.
               const next = sendOrder.find((id) => id !== docKey);
-              if (next && window.matchMedia('(min-width: 1280px)').matches) openDoc(next);
+              if (next) openDoc(next);
               else closeDoc();
             }}
             onClose={closeDoc}
@@ -634,6 +653,7 @@ export function CreditsDesk({
         undoLabel={t('undo.cta')}
         countdownLabel={(s) => t('undo.seconds', { seconds: formatNumber(s, locale) })}
       />
+      </LetterSendScope>
     </DeferredScope>
   );
 }

@@ -95,3 +95,65 @@ export async function supplierAnswers(db: Database, restaurantId: string, suppli
   }
   return [...visits.values()];
 }
+
+/** What a supplier asked to check together and nobody here has moved since. */
+export interface SupplierChecks {
+  /** Lines. */
+  count: number;
+  /** Suppliers behind them. */
+  suppliers: number;
+  /** When the oldest of them was asked. */
+  oldestAt: string | null;
+  /** The supplier of the latest answer, and their words (the line's note, else the general one). */
+  supplierId: string | null;
+  supplierName: string | null;
+  supplierNameEn: string | null;
+  words: string | null;
+}
+
+/**
+ * One jsonb value, for a caller's own SELECT list (`approvals.queueSummary`): the claims in
+ * `disputed` whose LATEST event is the supplier's own "נבדוק יחד" (no actor). Once a person moves
+ * the claim, or records anything on it, it is no longer theirs to pick up.
+ */
+export function supplierChecksSql(restaurantId: string) {
+  return sql`
+    SELECT jsonb_build_object(
+      'count', count(*)::int,
+      'suppliers', count(DISTINCT x.supplier_id)::int,
+      'oldestAt', min(x.created_at),
+      'latest', (array_agg(jsonb_build_object(
+        'supplierId', x.supplier_id, 'name', x.name, 'nameEn', x.name_en, 'note', x.note) ORDER BY x.created_at DESC, x.claim_id))[1])
+    FROM (
+      SELECT c.id AS claim_id, c.supplier_id, s.name, s.name_en, e.note, e.created_at
+      FROM recovery_claims c
+      JOIN LATERAL (
+        SELECT ev.note, ev.created_at, ev.actor_id FROM recovery_events ev
+        WHERE ev.claim_id = c.id AND ev.restaurant_id = ${restaurantId}
+        ORDER BY ev.created_at DESC, ev.id DESC LIMIT 1
+      ) e ON e.actor_id IS NULL AND e.note LIKE ${`${ANSWER_PREFIX}%`}
+      LEFT JOIN suppliers s ON s.id = c.supplier_id AND s.restaurant_id = ${restaurantId}
+      WHERE c.restaurant_id = ${restaurantId} AND c.status = 'disputed'
+    ) x`;
+}
+
+/** Null while no line waits on "check together". */
+export function parseSupplierChecks(v: unknown): SupplierChecks | null {
+  const o = (typeof v === 'string' ? JSON.parse(v) : v) as {
+    count: number;
+    suppliers: number;
+    oldestAt: string | null;
+    latest: { supplierId: string | null; name: string | null; nameEn: string | null; note: string | null } | null;
+  } | null;
+  if (!o || Number(o.count) === 0) return null;
+  const answer = parseAnswerNote(o.latest?.note ?? null);
+  return {
+    count: Number(o.count),
+    suppliers: Number(o.suppliers),
+    oldestAt: o.oldestAt ? new Date(o.oldestAt).toISOString() : null,
+    supplierId: o.latest?.supplierId ?? null,
+    supplierName: o.latest?.name ?? null,
+    supplierNameEn: o.latest?.nameEn ?? null,
+    words: answer?.note ?? answer?.generalNote ?? null,
+  };
+}

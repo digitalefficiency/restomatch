@@ -7,6 +7,7 @@ import { accounting } from '@/lib/i18n/messages/accounting';
 import { components } from '@/lib/i18n/messages/components';
 import { basisText } from '@/lib/invoices/words';
 import { trpc } from '@/lib/trpc/client';
+import { basisCaption } from '../recovery/basis';
 
 /**
  * What the file of this range will hold, BEFORE the download (W2-14, admin-04): the count and the ₪
@@ -71,6 +72,7 @@ export function ExportSummary({ from, to }: { from: string; to: string }) {
               </dt>
               <dd className="text-right">
                 <Money value={Number(q.data.amountInDispute)} context="line" />
+                <span className="block text-caption text-fg-tertiary">{basisCaption(q.data.amountInDisputeBasis, locale)}</span>
               </dd>
               <dd className="basis-full text-caption text-warn">{t('summary.disputedNote')}</dd>
             </div>

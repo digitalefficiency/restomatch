@@ -20,6 +20,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 import { bookkeeperProcedure, requireFeature, router } from '../trpc';
+import { vatBasisOf, type VatBasis } from '../lib/claims';
 import { discrepancyDecidableSql } from '../lifecycle/predicates';
 
 /** Bookkeeping exports require the accounting_export plan feature. */
@@ -107,7 +108,7 @@ export const exportsRouter = router({
       input.to,
     );
     const ids = rows.map((r) => r.id);
-    const gaps = await openGapByInvoice(ctx.db, ctx.session.restaurantId, ids);
+    const gaps = await openGapRows(ctx.db, ctx.session.restaurantId, ids);
     const [totals] = ids.length
       ? await ctx.db
           .select({
@@ -118,13 +119,15 @@ export const exportsRouter = router({
       : [{ total: '0.00' }];
     const disputedIds = rows.filter((r) => r.status === 'disputed').map((r) => r.id);
     // Σ in integer agorot (each value is a 2-dp NUMERIC string from Postgres).
-    const inDisputeAgorot = [...gaps.values()].reduce((acc, v) => acc + shekelStringToAgorot(v), 0n);
+    const inDisputeAgorot = gaps.reduce((acc, g) => acc + shekelStringToAgorot(g.amount), 0n);
     return {
       invoiceCount: rows.length,
       totalInclVat: totals?.total ?? '0.00',
       disputedCount: disputedIds.length,
-      withOpenGapCount: gaps.size,
+      withOpenGapCount: gaps.length,
       amountInDispute: agorotToShekelString(inDisputeAgorot),
+      /** What that sum is counted in; 'mixed' when its gaps are on several VAT bases. */
+      amountInDisputeBasis: basisOfTypes(gaps.flatMap((g) => g.types)),
       undatedCount,
       missingTotalCount: rows.filter((r) => r.totalInclVat === null).length,
       missingBusinessIdCount: rows.filter((r) => !r.supplierBusinessId).length,
@@ -434,7 +437,22 @@ export async function openGapByInvoice(
   restaurantId: string,
   invoiceIds: string[],
 ): Promise<Map<string, string>> {
-  if (invoiceIds.length === 0) return new Map();
+  return new Map((await openGapRows(db, restaurantId, invoiceIds)).map((r) => [r.invoiceId, r.amount]));
+}
+
+/** One basis, or 'mixed' when the gap types of a sum are on several. */
+function basisOfTypes(types: readonly string[]): VatBasis | 'mixed' {
+  const bases = new Set(types.map(vatBasisOf));
+  return bases.size > 1 ? 'mixed' : ([...bases][0] ?? 'excl');
+}
+
+/** The open ₪ of each invoice, and the types of the gaps that add to it. */
+async function openGapRows(
+  db: import('@restomatch/db').Database,
+  restaurantId: string,
+  invoiceIds: string[],
+): Promise<{ invoiceId: string; amount: string; types: string[] }[]> {
+  if (invoiceIds.length === 0) return [];
   const latest = db
     .selectDistinctOn([matchRuns.invoiceId], { id: matchRuns.id, invoiceId: matchRuns.invoiceId })
     .from(matchRuns)
@@ -445,6 +463,7 @@ export async function openGapByInvoice(
     .select({
       invoiceId: latest.invoiceId,
       amount: sql<string>`sum(abs(coalesce(${discrepancies.deltaAmount}, 0)))::numeric(14,2)::text`,
+      types: sql<string[] | null>`array_agg(distinct ${discrepancies.type}::text) filter (where coalesce(${discrepancies.deltaAmount}, 0) <> 0)`,
     })
     .from(discrepancies)
     .innerJoin(latest, eq(latest.id, discrepancies.matchRunId))
@@ -456,7 +475,7 @@ export async function openGapByInvoice(
       ),
     )
     .groupBy(latest.invoiceId);
-  return new Map(rows.map((r) => [r.invoiceId as string, r.amount]));
+  return rows.map((r) => ({ invoiceId: r.invoiceId as string, amount: r.amount, types: r.types ?? [] }));
 }
 
 /** "1234.50" / "-3.1" → integer agorot (exact; no float). */

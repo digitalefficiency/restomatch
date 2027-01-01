@@ -66,7 +66,12 @@ export interface LetterView {
   totalText: string;
   mixedBasis: boolean;
   claimIds: string[];
-  /** The plain text pasted into WhatsApp / email: exactly the letter's lines and total. */
+  /** The press's own id, link and address (server-built), or null for a letter with no supplier. */
+  handoff: { letterId: string; token: string | null; fingerprint: string; whatsapp: string | null; email: string | null } | null;
+  /**
+   * The plain text handed to WhatsApp / mail: exactly the letter's lines and total, and the link to the
+   * supplier's reply page when that page is on. The printed letter never carries the link.
+   */
   message: string;
 }
 
@@ -125,6 +130,15 @@ export function letterView(
     totalText,
     mixedBasis: new Set(all.map((l) => l.basis)).size > 1,
     claimIds: letter.claimIds,
+    handoff: letter.handoff
+      ? {
+          letterId: letter.handoff.letterId,
+          token: letter.handoff.token,
+          fingerprint: letter.handoff.fingerprint,
+          whatsapp: letter.handoff.whatsapp,
+          email: letter.handoff.email,
+        }
+      : null,
     message: [
       t('claims.text.greeting', { supplier }),
       t('claims.text.intro', { restaurant, amount: totalText, count: formatNumber(all.length, locale) }),
@@ -133,6 +147,8 @@ export function letterView(
       ),
       t('claims.text.total', { amount: totalText }),
       t('claims.text.replyBy', { date: replyBy }),
+      ...(letter.handoff?.replyUrl ? // The address stands alone on its line: the translator's direction marks would become part of the link.
+          [t('claims.text.link'), letter.handoff.replyUrl] : []),
       t('claims.text.sign', { signer: signer || restaurant, restaurant }),
     ].join('\n'),
   };

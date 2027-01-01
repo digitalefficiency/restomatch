@@ -117,6 +117,13 @@ export const en: Shape<typeof he> = {
       vat: '+ {amount} in VAT differences',
     },
     claimsWaiting: { label: 'Waiting over {days} days for the supplier', sub: '{count, plural, one {# request} other {# requests}}', verb: 'Reminders' },
+    supplierCheck: {
+      label: 'Supplier answer: {supplier}',
+      labelMany: 'Answers from {count} suppliers',
+      value: '{count, plural, one {# line to check together} other {# lines to check together}}',
+      words: '“{words}”',
+      verb: 'See the answer',
+    },
     claimsUnsent: { label: 'Credit requests to send', sub: '{count, plural, one {# request} other {# requests}}', verb: 'Send' },
     vat: { label: 'Missing allocation number', sub: '{count, plural, one {# invoice} other {# invoices}} · {days, plural, one {# day left} other {# days left}}', verb: 'Ask the supplier' },
     payRun: { label: 'Pay run', sub: '{count, plural, one {# invoice to pay} other {# invoices to pay}}', verb: 'Open pay run' },

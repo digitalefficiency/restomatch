@@ -118,8 +118,8 @@ test('claims: one letter per supplier, sums to the agora, signed by the active r
     totals.push(total);
     await expect(letter.getByTestId('letter-from')).toHaveText(new RegExp(`${DEMO_RESTAURANT_NAME}$`));
     await expect(letter.getByTestId('letter-signature')).toContainText(DEMO_RESTAURANT_NAME);
-    await expect(letter.getByTestId('letter-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\/\?text=/);
-    await expect(letter.getByTestId('letter-mail')).toHaveAttribute('href', /^mailto:/);
+    await expect(letter.getByTestId('letter-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\/972\d{8,9}\?text=/);
+    await expect(letter.getByTestId('letter-mail')).toHaveAttribute('href', /^mailto:[^?]+\?subject=/);
   }
   expect(agora(Number(await page.getByTestId('claims-summary').getAttribute('data-amount')))).toBe(sumAgora(totals));
   // Lines show their ₪ basis (expected vs charged).
@@ -131,7 +131,7 @@ test('claims: one letter per supplier, sums to the agora, signed by the active r
   await expect(page.locator('main')).not.toContainText('תביע');
   // A late sent letter offers a DRAFT reminder to the supplier — a wa.me link the user sends, nothing auto-sends.
   const reminder = page.getByTestId('sent-reminder').first();
-  if (await reminder.count()) await expect(reminder).toHaveAttribute('href', /^https:\/\/wa\.me\/\?text=/);
+  if (await reminder.count()) await expect(reminder).toHaveAttribute('href', /^https:\/\/wa\.me\/972\d{8,9}\?text=/);
 });
 
 test('claims: "mark as sent" waits 10 s with undo, then moves the claims in one call', async ({ page }) => {

@@ -52,7 +52,7 @@ export const PUBLIC_PREFIX_PATHS = [
   '/s',
   '/api/supplier-confirm',
   // H-06ʰ supplier reply link for a "מכתב בקשת זיכוי" (page under '/s/c'): a signed
-  // 72 h token, guardPublicRequest per IP and per token hash, CLAIM_PORTAL_SECRET-gated.
+  // signed token (72 h per supplier, 14 days per letter), guardPublicRequest per IP and per token hash, CLAIM_PORTAL_SECRET-gated.
   '/api/claims',
   '/_next',
 ] as const;

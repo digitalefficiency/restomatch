@@ -37,6 +37,12 @@ export function ClaimPeek({
   const ils = (agorot: number) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
   const when = (v: string | Date) => formatDateTime(v, locale);
   const roleOf = (r: string | null) => ((ROLES as readonly string[]).includes(r ?? '') ? t(`peek.role.${r as (typeof ROLES)[number]}`) : '');
+  /** The server's own notes are codes; what a person wrote is shown as it is. */
+  const noteText = (note: string) => {
+    if (note === 'letter taken back') return t('peek.note.back');
+    const channel = /^(?:letter|reminder) sent \((whatsapp|email|print)\)$/.exec(note)?.[1];
+    return channel ? t(`peek.note.${channel as 'whatsapp' | 'email' | 'print'}`) : note;
+  };
   return (
     <Peek open={claim != null} title={claim ? `${claim.supplierLabel} · ${claim.itemLabel}` : ''} onClose={onClose}>
       {claim ? (
@@ -74,7 +80,7 @@ export function ClaimPeek({
                 {history.data.map((e) => (
                   <li key={e.id}>
                     <p className="text-fg">
-                      <span className="font-semibold">{t(`status.${e.toStatus as RecoveryStatus}`)}</span>
+                      <span className="font-semibold">{e.note?.startsWith('reminder sent') ? t('peek.reminded') : t(`status.${e.toStatus as RecoveryStatus}`)}</span>
                       {e.amountAgorot != null ? <span className="tabular-nums"> · {ils(e.amountAgorot)}</span> : null}
                     </p>
                     <p className="text-sub text-fg-secondary">
@@ -88,7 +94,7 @@ export function ClaimPeek({
                         t('peek.system')
                       )}
                     </p>
-                    {e.note ? <p className="text-sub text-fg-secondary">{e.note}</p> : null}
+                    {e.note ? <p className="text-sub text-fg-secondary">{noteText(e.note)}</p> : null}
                   </li>
                 ))}
               </ol>

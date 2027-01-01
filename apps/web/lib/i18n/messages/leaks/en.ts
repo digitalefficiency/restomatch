@@ -189,6 +189,7 @@ export const en: Shape<typeof he> = {
       line: '• {invoice} · {item} · {reason} {amount}',
       total: 'Total of the credit request: {amount}',
       replyBy: 'Please issue a credit invoice by {date}.',
+      link: 'You can answer us here:',
       sign: 'Thank you, {signer} · {restaurant}',
     },
     basis: {
