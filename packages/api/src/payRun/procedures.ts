@@ -8,7 +8,7 @@
  *
  *  • preflight       finance (owner / manager / bookkeeper): read-only. Flags per invoice + counts.
  *  • remittanceText  finance: a he/en text draft + wa.me / mailto links. Nothing is sent.
- *  • confirmBankChange (owner only): lands with H-03's `supplier_bank_account_changes`.
+ *  • Confirming a change of bank details (owner only) is `supplierBank.confirmChange`.
  *
  * Every procedure is restaurant-scoped. A foreign supplier or invoice id → NOT_FOUND.
  */

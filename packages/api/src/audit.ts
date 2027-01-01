@@ -156,7 +156,13 @@ export type AuditAction =
   // AU-18: the missing-documents list was sent to a person, had nothing in it, or a supplier's text was opened
   | 'missingDocs.sent'
   | 'missingDocs.clean'
-  | 'missingDocs.request_opened';
+  | 'missingDocs.request_opened'
+  // AU-19: a supplier's bank details (masked: bank, branch, last digits), the owner's word that a change was
+  // checked by phone, a bank file (after: a keyed fingerprint, count, total, invoices), the Masav codes
+  | 'supplier.bank_details_set'
+  | 'supplier.bank_change_confirmed'
+  | 'payrun.bank_file_built'
+  | 'settings.masav_codes_updated';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */
