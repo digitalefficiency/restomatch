@@ -59,7 +59,7 @@ export const en: Shape<typeof he> = {
   },
   review: {
     title: 'To review',
-    body: 'Items to review, not a confirmed loss. They are not part of any credit claim.',
+    body: 'Items to review. They are not part of any credit request.',
     blocked: 'The invoice will not read "matches" until these are reviewed.',
     note_billed_twice: 'Possibly billed twice',
     note_not_in_system: 'Delivery note not recorded in the system',

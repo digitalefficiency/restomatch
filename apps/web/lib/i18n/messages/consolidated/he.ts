@@ -57,7 +57,7 @@ export const he = {
   // G-04 §9 review items: read-only, never a claim (T2 billed twice · warn · T4).
   review: {
     title: 'לבדיקה',
-    body: 'פריטים לבדיקה, לא הפסד מאומת. הם לא נכנסים לדרישת זיכוי.',
+    body: 'פריטים לבדיקה. הם לא נכנסים לבקשת זיכוי.',
     blocked: 'החשבונית לא תסומן "תואמת" עד שהפריטים ייבדקו.',
     note_billed_twice: 'אפשר שחויב פעמיים',
     note_not_in_system: 'תעודה שלא נקלטה במערכת',
