@@ -354,9 +354,9 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   // An included invoice prints no ₪ (its ₪ is its carrier's); a held row's basis is there for a screen reader at a desk.
   expect(await page.locator(`[data-testid="payrun-included"][data-invoice="${ids.inc}"]`).innerText()).not.toContain('₪');
   expect(await page.locator('[data-testid="payrun-group"] [data-testid="payrun-invoice"]').first().textContent()).toContain('כולל מע״מ');
-  // Nothing records a payment, so nothing says an invoice was paid (the flag is off); "שולם כפי שחויב" and
-  // "שמשולמת" are a gap's decision and an included invoice's carrier.
-  expect(await page.locator('main').innerText()).not.toMatch(/שולמה|שולמו|כשולם/);
+  // Every row here is unpaid, so none says it was paid ("שולם כפי שחויב" and "שמשולמת" are a gap's decision
+  // and an included invoice's carrier). Outside the rows, only the owner's offer for old invoices names it.
+  for (const text of await page.locator('[data-testid="payrun-invoice"], [data-testid="payrun-included"]').allInnerTexts()) expect(text).not.toMatch(/שולמה|שולמו|כשולם/);
 
   // Decision 6 in words: while a decision group holds an invoice, the sentence sums it ("… מחזיקים חשבוניות
   // של ₪Y …"), never "none" ("אין פער שמחזיק חשבונית." contains "מחזיק" too) and, as no holding read fails
