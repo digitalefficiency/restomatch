@@ -64,7 +64,6 @@ beforeEach(async () => {
 afterAll(async () => {
   await sql`delete from restaurants where id = ${rid}`;
   await sql`delete from users where email like ${`${TAG}-%`}`;
-  await sql.end();
 });
 
 describe('processMissingDocs', () => {

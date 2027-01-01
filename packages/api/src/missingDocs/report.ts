@@ -1,7 +1,8 @@
 import { eq, inArray, restaurants, sql, suppliers, type Database } from '@restomatch/db';
 import type { AgorotByBasis } from '../invoices/holding';
-import { isNeverClaimable, UNDECIDED_STATUSES, vatBasisOf, type VatBasis } from '../lib/claims';
+import { isNeverClaimable, vatBasisOf, type VatBasis } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
+import { discrepancyDecidableSql, INVOICE_PAST_INTAKE, statusInSql } from '../lifecycle/predicates';
 import { deliveryNoteCoverage, readConsolidatedRaw } from '../match/consolidated';
 import { closedReceiptSql } from '../match/receiptTruth';
 import { mailtoLink, waMeLink } from '../briefs/links';
@@ -235,7 +236,6 @@ async function notesWithoutInvoice(db: Database, rid: string, start: Date, end: 
  * A line missing on an invoice (MISSING_ON_INVOICE) is a line, not a document, and is not here.
  */
 async function invoicesWithoutNote(db: Database, rid: string, start: Date, end: Date, tz: string): Promise<Array<OfSupplier<InvoiceWithoutNote>>> {
-  const undecided = sql.join(UNDECIDED_STATUSES.map((s) => sql`${s}`), sql`, `);
   const rows = (await db.execute(sql`
     SELECT i.id, i.invoice_number, i.supplier_id, i.invoice_date, i.total_incl_vat::float8 AS total, i.ocr_payload AS payload
     FROM invoices i
@@ -245,7 +245,7 @@ async function invoicesWithoutNote(db: Database, rid: string, start: Date, end: 
       ORDER BY mr.run_at DESC LIMIT 1
     ) mr ON true
     WHERE i.restaurant_id = ${rid}::uuid
-      AND i.status IN ('matched', 'disputed', 'approved', 'paid')
+      AND ${statusInSql(sql`i.status`, INVOICE_PAST_INTAKE)}
       AND COALESCE(i.invoice_date, i.created_at) >= ${start.toISOString()}::timestamptz
       AND COALESCE(i.invoice_date, i.created_at) < ${end.toISOString()}::timestamptz
       AND i.total_incl_vat > 0
@@ -254,7 +254,7 @@ async function invoicesWithoutNote(db: Database, rid: string, start: Date, end: 
         THEN EXISTS (
           SELECT 1 FROM discrepancies d
           WHERE d.match_run_id = mr.id AND d.restaurant_id = i.restaurant_id
-            AND d.type = 'UNORDERED_ARRIVAL' AND d.resolution_status::text IN (${undecided}))
+            AND d.type = 'UNORDERED_ARRIVAL' AND ${discrepancyDecidableSql(sql`d.resolution_status`)})
         ELSE NOT EXISTS (
           SELECT 1 FROM goods_receipts gr
           WHERE gr.po_id = mr.po_id AND gr.restaurant_id = i.restaurant_id AND ${closedReceiptSql('gr')})
