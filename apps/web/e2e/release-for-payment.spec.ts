@@ -35,6 +35,7 @@ async function cleanup(sql: Sql) {
   const sup = sql`select id from suppliers where name = ${SUPPLIER}`;
   const inv = sql`select id from invoices where supplier_id in (${sup})`;
   const runs = sql`select id from match_runs where invoice_id in (${inv})`;
+  await sql`delete from activity_events where entity_id in (select id from discrepancies where match_run_id in (${runs}))`;
   await sql`delete from audit_log where entity_id in (select id from discrepancies where match_run_id in (${runs}))`;
   await sql`delete from match_runs where invoice_id in (${inv})`;
   await sql`delete from invoices where supplier_id in (${sup})`;

@@ -261,9 +261,12 @@ export function ExportsForm({ initial, initialKind }: { initial: { from: string;
                 />
                 <span className="min-w-0 text-body-sm text-fg">
                   {isPackageKind(k) ? ti(`accounting.formats.${k}.name`) : t(k === 'csv' ? 'csv.title' : 'uniform.title')}
-                  <span className="ms-2 text-caption text-fg-tertiary">
-                    {isPackageKind(k) ? ti(`accounting.formats.${k}.hint`) : t(k === 'csv' ? 'csv.body' : 'uniform.body')}
-                  </span>
+                  {/* What a file is for shows once it is chosen: five explanations at once are a wall of words. */}
+                  {kind === k ? (
+                    <span className="ms-2 text-caption text-fg-tertiary">
+                      {isPackageKind(k) ? ti(`accounting.formats.${k}.hint`) : t(k === 'csv' ? 'csv.body' : 'uniform.body')}
+                    </span>
+                  ) : null}
                 </span>
               </label>
             ))}

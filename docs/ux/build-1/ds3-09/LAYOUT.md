@@ -41,6 +41,6 @@ list (a row of cards that filters, 44 px rows), the invoice screen (the scan bes
 4. In the file: one line per status with count and amount, and the sum with its VAT.
    The amount under review with suppliers is part of those invoices, so it says "סכום בבירור מול הספק ב-7 חשבוניות".
 5. Not in the file: one line per reason with "לתיקון".
-6. File type: one list of choices (CSV, the uniform file, and the accounting programs when they are on).
+6. File type: one list of choices (CSV, the uniform file, and the accounting programs when they are on). What a file is for shows once it is chosen.
 7. One filled button, "הורידו קובץ", and under it the file's first five rows.
 8. What was downloaded, and what was left out of it, is said under the button.
