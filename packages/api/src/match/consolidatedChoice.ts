@@ -346,7 +346,7 @@ async function loadSets(db: Database, restaurantId: string, invoiceId: string): 
   const ctx = await loadConsolidatedContext(db, restaurantId, invoiceId);
   if (!ctx) return null;
   const open = await openNotesOf(db, restaurantId, ctx);
-  return { ...open, found: searchOf(open.free), outside: await ctx.outsideNotes() };
+  return { ...open, found: searchOf(open.free), outside: ctx.outsideNotes };
 }
 
 interface Compared {

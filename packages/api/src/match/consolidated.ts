@@ -357,6 +357,8 @@ export const productKey = (l: { productId: string | null; supplierSku?: string |
 const POOL = '*';
 /** Bucket prefix of invoice lines billing a note that has no closed receipt yet. */
 const PENDING = '?';
+/** Bucket prefix of invoice lines billing a received note that is not this invoice's: another month's, or billed elsewhere. */
+const OUTSIDE = '!';
 
 /**
  * Pure: the proposal for a consolidated invoice, given its base MatchInput (invoice
@@ -389,6 +391,11 @@ export function buildConsolidatedProposal(args: {
   otherMonthNotes?: ReadonlyArray<{ number: string; receivedOn: string; daysOutside: number }>;
   /** §9 note_billed_twice for month-total lines: overlap with an earlier consolidated invoice of the same period. */
   monthTotalOverlaps?: ReadonlyArray<{ otherInvoice: OtherInvoice; amountIls: number }>;
+  /**
+   * Notes the lines name whose goods were received, in another month or on a note another invoice
+   * bills: each is a review item with its sum, never a finding (the goods did arrive).
+   */
+  outsideNotes?: ReadonlyMap<string, OutsideNote>;
   /** Display names for invoice-only products (not on any delivery note). */
   productNames?: Map<string, { name: string | null; nameEn: string | null }>;
 }): ConsolidatedProposal {
@@ -414,6 +421,7 @@ export function buildConsolidatedProposal(args: {
     const pending = pendingNoteOf(il);
     if (pending) return `${PENDING}${pending}`;
     const n = lineNotes.get(il.id);
+    if (n && !noteNumbers.has(n) && args.outsideNotes?.has(n)) return `${OUTSIDE}${n}`;
     return n && noteNumbers.has(n) && noteProducts.has(`${n}|${invKey(il)}`) ? n : POOL;
   };
   const itemizedPairs = new Set(
@@ -546,9 +554,11 @@ export function buildConsolidatedProposal(args: {
   const pendingLineIds = new Set(
     [...lineGroups.entries()].filter(([gk]) => gk.startsWith(PENDING)).map(([, l]) => l.id),
   );
+  // Nor does a line of a received note that is not this invoice's: a review item says it, no finding.
+  const outsideLineIds = new Set([...lineGroups.entries()].filter(([gk]) => gk.startsWith(OUTSIDE)).map(([, l]) => l.id));
   const input: MatchInput = {
     ...args.base,
-    invoiceLines: orderedLines.map((l) => (pendingLineIds.has(l.id) ? { ...l, productId: null, supplierSku: null } : l)),
+    invoiceLines: orderedLines.map((l) => (pendingLineIds.has(l.id) || outsideLineIds.has(l.id) ? { ...l, productId: null, supplierSku: null } : l)),
     poLines: poLineInputs,
     grLines: grLineInputs,
   };
@@ -562,7 +572,7 @@ export function buildConsolidatedProposal(args: {
       .filter(([gk]) => !gk.startsWith(`${POOL}|`))
       .map(([gk, l]) => {
         const bucket = gk.slice(0, gk.indexOf('|'));
-        return [l.id, bucket.startsWith(PENDING) ? bucket.slice(PENDING.length) : bucket];
+        return [l.id, bucket.startsWith(PENDING) || bucket.startsWith(OUTSIDE) ? bucket.slice(1) : bucket];
       }),
   );
   // A pooled product is billed as one month's total against many notes: compare
@@ -641,6 +651,7 @@ export function buildConsolidatedProposal(args: {
     (d.poLineId ? noteOfPoLine.get(d.poLineId) : undefined) ?? (d.invoiceLineId ? noteOfInvoiceLine.get(d.invoiceLineId) : undefined);
   const engineFindings = result.discrepancies.filter(
     (d) =>
+      !(d.invoiceLineId && outsideLineIds.has(d.invoiceLineId)) &&
       !((d.type === 'PRICE_HIGHER' || d.type === 'PRICE_LOWER') && d.poLineId && pooledPoLines.has(d.poLineId)) &&
       !(d.type === 'QTY_OVER' && d.poLineId && notAboveDelivered.has(d.poLineId)) &&
       !twiceNotes.has(noteOf(d) ?? ''),
@@ -699,6 +710,7 @@ export function buildConsolidatedProposal(args: {
   }
   const billed = new Map<string, { qty: number; totalAg: number; productId: string | null; unit: string }>();
   for (const [gk, il] of lineGroups) {
+    if (gk.startsWith(OUTSIDE)) continue; // received, on a note that is not compared here
     const key = gk.slice(gk.indexOf('|') + 1);
     const unit = received.get(key)?.unit ?? il.unit;
     const f = convFactor(il.unit, unit) ?? 1;
@@ -792,7 +804,13 @@ export function buildConsolidatedProposal(args: {
     const n = gk.slice(PENDING.length, gk.indexOf('|'));
     pendingAg.set(n, (pendingAg.get(n) ?? 0) + ag(l.lineTotal));
   }
-  const pendingTotalAg = [...pendingAg.values()].reduce((a, b) => a + b, 0);
+  const outsideAg = new Map<string, number>();
+  for (const [gk, l] of lineGroups) {
+    if (!gk.startsWith(OUTSIDE)) continue;
+    const n = gk.slice(OUTSIDE.length, gk.indexOf('|'));
+    outsideAg.set(n, (outsideAg.get(n) ?? 0) + ag(l.lineTotal));
+  }
+  const notComparedAg = [...pendingAg.values(), ...outsideAg.values()].reduce((a, b) => a + b, 0);
 
   // ── §9 review items. ──
   const valueOfNote = new Map(deliveryNotes.filter((n) => n.number).map((n) => [n.number!, n.receivedValueIls]));
@@ -805,7 +823,8 @@ export function buildConsolidatedProposal(args: {
       otherInvoice: null,
       blocksMatched: true,
     })),
-    ...(args.otherMonthNotes ?? []).map((o) => ({
+    // A line of goods on such a note is below, with its sum.
+    ...(args.otherMonthNotes ?? []).filter((o) => !outsideAg.has(o.number)).map((o) => ({
       flag: 'note_other_month' as const,
       tier: o.daysOutside <= 1 ? ('T4' as const) : ('warn' as const),
       noteNumber: o.number,
@@ -833,6 +852,18 @@ export function buildConsolidatedProposal(args: {
         otherInvoice: m.otherInvoice,
         blocksMatched: true,
       })),
+    ...[...outsideAg].map(([number, a]) => {
+      const o = args.outsideNotes!.get(number)!;
+      return {
+        flag: o.why === 'billedTwice' ? ('note_billed_twice' as const) : ('note_other_month' as const),
+        tier: o.why === 'billedTwice' ? ('T2' as const) : ('warn' as const),
+        noteNumber: number,
+        amountIls: ils(a),
+        otherInvoice: o.otherInvoice,
+        ...(o.why === 'otherMonth' ? { receivedOn: o.receivedOn } : {}),
+        blocksMatched: true,
+      };
+    }),
   ];
   const blocked = reviewItems.some((r) => r.blocksMatched);
   const pendingNotes = [...pendingAg].filter(([number]) => !missingNumbers.has(number)).map(([number, a]) => ({ number, billedIls: ils(a) }));
@@ -864,7 +895,7 @@ export function buildConsolidatedProposal(args: {
     status:
       notes.length === 0 && pendingNotes.length === 0
         ? 'no_delivery_notes'
-        : leakAg > 0 || blocked || subtotalAg - pendingTotalAg > deliveryNotesAg
+        : leakAg > 0 || blocked || subtotalAg - notComparedAg > deliveryNotesAg
           ? 'differences'
           : pendingNotes.length > 0
             ? 'pending'
@@ -1290,7 +1321,7 @@ export interface ConsolidatedContext {
   windows: Array<{ start: Date; end: Date; notes: DeliveryNoteData[] }>;
   build: (period: { start: Date; end: Date }, notes: DeliveryNoteData[]) => ConsolidatedProposal;
   /** Closed notes its lines name that are in no window: another month's, or billed on another invoice. */
-  outsideNotes: () => Promise<Map<string, OutsideNote>>;
+  outsideNotes: ReadonlyMap<string, OutsideNote>;
   /** Disputed, a held duplicate, superseded or credited: false. It bills nothing. */
   active: boolean;
   status: string;
@@ -1464,6 +1495,7 @@ export async function loadConsolidatedContext(
       .where(and(eq(products.restaurantId, restaurantId), inArray(products.id, invoiceProductIds)));
     for (const r of rows) productNames.set(r.id, { name: r.name, nameEn: r.nameEn ?? null });
   }
+  const outsideNotes = new Map<string, OutsideNote>();
   const build = (period: { start: Date; end: Date }, notes: DeliveryNoteData[]) =>
     buildConsolidatedProposal({
       invoiceId,
@@ -1478,62 +1510,65 @@ export async function loadConsolidatedContext(
       missingNoteNumbers,
       otherMonthNotes,
       monthTotalOverlaps,
+      outsideNotes,
       productNames,
     });
 
   const supplierId = inv.supplierId;
   const goodsLines = new Set(built.input.invoiceLines.map((l) => l.id));
-  const contextOf = (windows: ConsolidatedContext['windows']): ConsolidatedContext => ({
-    invoiceId,
-    supplierId,
-    listedNumbers: raw.deliveryNoteNumbers,
-    namedNumbers: named,
-    subtotalIls: built.input.invoice.totalExclVat,
-    lines: built.input.invoiceLines,
-    lineNotes: invoiceLineNotes,
-    lineTexts: new Map(lineRows.map((l) => [l.id, l.d ?? l.dEn ?? null])),
-    missingNoteNumbers,
-    pendingNoteNumbers,
-    windows,
-    build,
-    active: ofSupplier.some((c) => c.id === invoiceId && c.active),
-    status: inv.status,
-    paid: {
-      totals: [inv.totalExclVat, inv.vatAmount, inv.totalInclVat],
-      lines: lineRows.map((l) => [l.productId, l.supplierSku, l.d ?? l.dEn, l.qtyBilled, l.unit, l.unitPriceBilled, l.lineTotal, goodsLines.has(l.id)]),
-    },
-    otherInvoices: others.filter((o) => o.active).map((o) => ({ invoiceId: o.id, invoiceNumber: o.number })),
-    outsideNotes: async () => {
-      const compared = new Set(windows.flatMap((w) => w.notes.map((n) => n.number)));
-      const closed = new Set(receipts.filter((r) => r.closed).map((r) => r.number));
-      const numbers = named.filter((n) => closed.has(n) && !compared.has(n));
-      const out = new Map<string, OutsideNote>();
-      if (numbers.length === 0) return out;
-      const from = Math.min(...periods.map((p) => p.start.getTime()));
-      const to = Math.max(...periods.map((p) => p.end.getTime()));
-      const found = await loadDeliveryNotes(
-        db,
-        restaurantId,
-        supplierId,
-        { numbers, from: addCalendarDaysInTz(new Date(from), -NUMBER_MATCH_DAYS, tz), to: addCalendarDaysInTz(new Date(to), NUMBER_MATCH_DAYS, tz) },
-        { excludeCoveredExcept: invoiceId },
-      );
-      const numberOf = await invoiceNumbersOf(db, restaurantId, found.map((n) => n.coveredByInvoiceId));
-      for (const n of found) {
-        const lister = others.find((o) => o.active && o.raw.deliveryNoteNumbers.includes(n.number!) && periodsNear(o.period, { start: n.receivedAt, end: n.receivedAt }));
-        const otherInvoice = n.coveredByInvoiceId
-          ? { invoiceId: n.coveredByInvoiceId, invoiceNumber: numberOf.get(n.coveredByInvoiceId) ?? null }
-          : lister
-            ? { invoiceId: lister.id, invoiceNumber: lister.number }
-            : null;
-        const inPeriod = periods.some((p) => n.receivedAt >= p.start && n.receivedAt < p.end);
-        const receivedOn = localDateKey(n.receivedAt, tz);
-        if (otherInvoice) out.set(n.number!, { why: 'billedTwice', otherInvoice, receivedOn });
-        else if (!inPeriod) out.set(n.number!, { why: 'otherMonth', otherInvoice: null, receivedOn });
-      }
-      return out;
-    },
-  });
+  const findOutside = async (windows: ConsolidatedContext['windows']) => {
+    const compared = new Set(windows.flatMap((w) => w.notes.map((n) => n.number)));
+    const closed = new Set(receipts.filter((r) => r.closed).map((r) => r.number));
+    const numbers = named.filter((n) => closed.has(n) && !compared.has(n));
+    if (numbers.length === 0) return;
+    const from = Math.min(...periods.map((p) => p.start.getTime()));
+    const to = Math.max(...periods.map((p) => p.end.getTime()));
+    const found = await loadDeliveryNotes(
+      db,
+      restaurantId,
+      supplierId,
+      { numbers, from: addCalendarDaysInTz(new Date(from), -NUMBER_MATCH_DAYS, tz), to: addCalendarDaysInTz(new Date(to), NUMBER_MATCH_DAYS, tz) },
+      { excludeCoveredExcept: invoiceId },
+    );
+    const numberOf = await invoiceNumbersOf(db, restaurantId, found.map((n) => n.coveredByInvoiceId));
+    for (const n of found) {
+      const lister = others.find((o) => o.active && o.raw.deliveryNoteNumbers.includes(n.number!) && periodsNear(o.period, { start: n.receivedAt, end: n.receivedAt }));
+      const otherInvoice = n.coveredByInvoiceId
+        ? { invoiceId: n.coveredByInvoiceId, invoiceNumber: numberOf.get(n.coveredByInvoiceId) ?? null }
+        : lister
+          ? { invoiceId: lister.id, invoiceNumber: lister.number }
+          : null;
+      const inPeriod = periods.some((p) => n.receivedAt >= p.start && n.receivedAt < p.end);
+      const receivedOn = localDateKey(n.receivedAt, tz);
+      if (otherInvoice) outsideNotes.set(n.number!, { why: 'billedTwice', otherInvoice, receivedOn });
+      else if (!inPeriod) outsideNotes.set(n.number!, { why: 'otherMonth', otherInvoice: null, receivedOn });
+    }
+  };
+  const contextOf = async (windows: ConsolidatedContext['windows']): Promise<ConsolidatedContext> => {
+    await findOutside(windows);
+    return {
+      invoiceId,
+      supplierId,
+      listedNumbers: raw.deliveryNoteNumbers,
+      namedNumbers: named,
+      subtotalIls: built.input.invoice.totalExclVat,
+      lines: built.input.invoiceLines,
+      lineNotes: invoiceLineNotes,
+      lineTexts: new Map(lineRows.map((l) => [l.id, l.d ?? l.dEn ?? null])),
+      missingNoteNumbers,
+      pendingNoteNumbers,
+      windows,
+      build,
+      active: ofSupplier.some((c) => c.id === invoiceId && c.active),
+      status: inv.status,
+      paid: {
+        totals: [inv.totalExclVat, inv.vatAmount, inv.totalInclVat],
+        lines: lineRows.map((l) => [l.productId, l.supplierSku, l.d ?? l.dEn, l.qtyBilled, l.unit, l.unitPriceBilled, l.lineTotal, goodsLines.has(l.id)]),
+      },
+      otherInvoices: others.filter((o) => o.active).map((o) => ({ invoiceId: o.id, invoiceNumber: o.number })),
+      outsideNotes,
+    };
+  };
 
   if (raw.deliveryNoteNumbers.length > 0) {
     // The notes it lists, looked up around its period — for an early-month invoice

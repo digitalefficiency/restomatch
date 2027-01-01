@@ -627,3 +627,22 @@ describe('two people at once', () => {
     expect(await undoSetChoice(ownerDb, actor, { invoiceId: id, choiceId: late.choiceId })).toEqual({ undone: true });
   });
 });
+
+describe('goods that arrived on a note that is not this invoice’s', () => {
+  it.each<[string, () => Promise<unknown>, string]>([
+    ['billed elsewhere', async () => billedBy(await note(A, 5, at(6), { number: '9002' })), 'note_billed_twice'],
+    ['of another month', () => note(A, 5, new Date('2026-09-20T06:00:00Z'), { number: '9002' }), 'note_other_month'],
+  ])('%s: a review item with its sum, never a leak and never in the letter', async (_n, make, flagName) => {
+    await note(A, 10, at(5), { number: '9001' });
+    await make();
+    const id = await invoice(A, [{ qty: 10, price: 8.5, text: 'ת.מ. 9001' }, { qty: 5, price: 8.5, text: 'ת.מ. 9002' }]);
+    const p = (await caller(A).proposal({ invoiceId: id }))!;
+    expect(p.claim).toEqual({ exclIls: 0, inclIls: 0 });
+    expect(p.totals.leakIls).toBe(0);
+    expect(p.findings.filter((f) => f.countsAsLeak)).toEqual([]);
+    expect(p.reviewItems).toMatchObject([{ flag: flagName, noteNumber: '9002', amountIls: 42.5, blocksMatched: true }]);
+    expect(p.status).toBe('differences');
+    // The product table does not say "not received" of goods that arrived.
+    expect(p.products).toMatchObject([{ qtyReceived: 10, qtyBilled: 10, status: 'ok' }]);
+  });
+});
