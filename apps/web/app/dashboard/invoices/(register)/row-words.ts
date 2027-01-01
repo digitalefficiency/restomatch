@@ -36,7 +36,7 @@ export type WhoWords =
 function waitingText(row: Pick<RegisterRow, 'id' | 'state' | 'consolidated'>, ctx: RowContext): string | null {
   if (row.state !== 'awaiting_link') return null;
   const unread = ctx.unread[row.id];
-  return unread ? createTranslator(ctx.locale, invoices)(`needsLines.reason.${unread}`) : awaitingLinkText(row.consolidated, ctx.locale);
+  return unread ? createTranslator(ctx.locale, invoices)(`needsLines.reason.${unread}`) : awaitingLinkText(row.consolidated, ctx.locale, ctx.releases);
 }
 
 /** The rule's phrase on a line of its own: "חיוב על יותר ממה שהתקבל חוסם תשלום." (in English with a capital). */

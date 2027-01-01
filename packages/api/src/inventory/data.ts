@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { heldNonPurchaseSql, LEAK_FILTER, LIVE_DUPLICATE } from '@restomatch/charts';
+import { isPurchaseSql, LEAK_FILTER, LIVE_DUPLICATE } from '@restomatch/charts';
 import {
   and,
   asc,
@@ -299,7 +299,7 @@ export async function purchasesInPeriod(
         ${claims('accepted', false)} as to_receive
       from invoices i
       where i.restaurant_id = ${restaurantId}
-        and not ${heldNonPurchaseSql('i')}
+        and ${isPurchaseSql('i')}
     ),
     t as (select *, coalesce(excl, 0) as total from inv where not dup),
     -- Lines out of food cost are capped at the invoice total, with its sign (a credit note's lines are negative).

@@ -1,36 +1,14 @@
 'use client';
 
-import { useId, useState } from 'react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
-import { Button } from '@/lib/components/Button';
-import { Textarea } from '@/lib/components/Input';
 import { Money } from '@/lib/components/money/Money';
 import { costOf } from './desk-facts';
 import { qtyText } from './desk-text';
 import type { DeskMode, How, QueueItem, ReasonsDraft } from './desk-types';
+import { ReasonsQuestion } from './reasons-question';
 import { Template } from './rich-message';
 import { displayName, waiveReasons, type WaiveReason } from './vocab';
-
-/** Two literal class maps (§4.0): the landing ('single') takes the narrow values unprefixed. */
-const CHIP: Record<DeskMode, string> = {
-  desk: 'inline-flex min-h-8 items-center rounded-pill border border-line-strong bg-surface px-3 text-body-sm text-fg transition-colors duration-micro ease-standard hover:bg-surface-hover max-xl:min-h-11 max-xl:px-3.5',
-  single:
-    'inline-flex min-h-11 items-center rounded-pill border border-line-strong bg-surface px-3.5 text-body-sm text-fg transition-colors duration-micro ease-standard hover:bg-surface-hover',
-};
-/** "חזרה" (Button merges with cnMerge: the size override is safe). */
-const BACK: Record<DeskMode, string> = {
-  desk: 'ms-auto max-xl:order-last max-xl:min-h-11 max-xl:[&_[data-kbd]]:hidden',
-  single: 'order-last ms-auto min-h-11 [&_[data-kbd]]:hidden',
-};
-/** The "אחר" buttons: 44 px on a phone and on the landing. */
-const OTHER_BTN: Record<DeskMode, string> = {
-  desk: 'max-xl:min-h-11',
-  single: 'min-h-11',
-};
-
-/** pointer click (detail ≥ 1) · keyboard-activated button (detail 0). */
-const howOf = (e: React.MouseEvent): How => (e.detail === 0 ? 'keyboard' : 'pointer');
 
 export interface ReasonsRowProps {
   g: QueueItem;
@@ -57,15 +35,6 @@ export interface ReasonsRowProps {
 export function ReasonsRow({ g, mode, onPick, onBack, draft, onDraft }: ReasonsRowProps) {
   const t = useT(approvals);
   const locale = useLocale();
-  const [ownOpen, setOwnOpen] = useState(false);
-  const [ownText, setOwnText] = useState('');
-  const held = draft != null && onDraft != null ? { draft, onDraft } : null;
-  const otherOpen = held ? held.draft.otherOpen : ownOpen;
-  const text = held ? held.draft.text : ownText;
-  const toggleOther = () => (held ? held.onDraft({ otherOpen: !otherOpen, text }) : setOwnOpen((o) => !o));
-  const setText = (value: string) => (held ? held.onDraft({ otherOpen, text: value }) : setOwnText(value));
-  const otherId = useId();
-
   const cost = costOf(g);
   const supplier = displayName(locale, g.supplierName, g.supplierNameEn);
   // The cost sentence with its amount left as {amount}: Template puts the <Money> in its place (one text node).
@@ -75,20 +44,14 @@ export function ReasonsRow({ g, mode, onPick, onBack, draft, onDraft }: ReasonsR
   });
 
   return (
-    <div
-      id="desk-reasons"
-      role="group"
-      aria-labelledby="desk-reasons-cost desk-reasons-q"
-      data-testid="waive-reasons"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onBack();
-        }
-      }}
-      className="flex w-full flex-wrap items-center gap-2"
-    >
-      <p id="desk-reasons-cost" data-testid="desk-cost-line" className="w-full text-body-sm text-fg-secondary">
+    <ReasonsQuestion
+      codes={waiveReasons(g.type)}
+      mode={mode}
+      onPick={onPick}
+      onBack={onBack}
+      draft={draft}
+      onDraft={onDraft}
+      cost={
         <Template
           text={costLine}
           values={{
@@ -99,62 +62,7 @@ export function ReasonsRow({ g, mode, onPick, onBack, draft, onDraft }: ReasonsR
             ),
           }}
         />
-      </p>
-      <p id="desk-reasons-q" className="me-auto text-body-sm font-medium text-fg">
-        {t('reasons.title')}
-      </p>
-      <div className="flex w-full flex-wrap gap-2">
-        {waiveReasons(g.type).map((code) => (
-          <button
-            type="button"
-            data-reason-chip=""
-            key={code}
-            aria-pressed={code === 'other' ? otherOpen : undefined}
-            className={CHIP[mode]}
-            onClick={(e) => {
-              if (code === 'other') toggleOther();
-              else if (e.detail <= 1) onPick(code, t(`reasons.${code}`), howOf(e));
-            }}
-          >
-            {t(`reasons.${code}`)}
-          </button>
-        ))}
-        <Button
-          variant="ghost"
-          size="sm"
-          kbd="Esc"
-          aria-keyshortcuts="Escape"
-          data-testid="reasons-back"
-          className={BACK[mode]}
-          onClick={onBack}
-        >
-          {t('desk.actions.back')}
-        </Button>
-      </div>
-      {otherOpen ? (
-        <div className="w-full space-y-2">
-          <label htmlFor={otherId} className="block text-body-sm font-medium text-fg">
-            {t('reasons.otherLabel')}
-          </label>
-          <Textarea id={otherId} autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={2} />
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="md" className={OTHER_BTN[mode]} onClick={onBack}>
-              {t('reasons.cancel')}
-            </Button>
-            <Button
-              variant="secondary"
-              size="md"
-              disabled={!text.trim()}
-              className={OTHER_BTN[mode]}
-              onClick={(e) => {
-                if (e.detail <= 1) onPick('other', text.trim(), howOf(e));
-              }}
-            >
-              {t('reasons.otherConfirm')}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-    </div>
+      }
+    />
   );
 }

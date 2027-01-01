@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
+import { creditNoteDocumentSql, creditNoteRecordedSql, creditNoteWaitingSql } from '@restomatch/charts';
 import { and, creditNotes, eq, invoices, matchRuns, sql, type Database } from '@restomatch/db';
 import { recordAudit } from '../audit';
 import { invoiceQuestionCount, pruneAnsweredReasons, releaseQuestionHolds } from '../catalog/linkQuestions';
@@ -110,7 +110,7 @@ async function onFile(
 export async function creditDocuments(db: Database, restaurantId: string): Promise<CreditDocument[]> {
   const rows = rowsOf(
     await db.execute(sql`${DOCUMENT_ROW(restaurantId)}
-      WHERE i.restaurant_id = ${restaurantId} AND ${creditNoteDocumentSql('i')} AND NOT ${creditNoteRecordedSql('i')}
+      WHERE i.restaurant_id = ${restaurantId} AND ${creditNoteWaitingSql('i')}
       ORDER BY COALESCE(i.invoice_date, i.created_at), i.id
       LIMIT 50`),
   );

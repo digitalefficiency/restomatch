@@ -24,7 +24,7 @@ export async function createIntakeInvoice(
     restaurantId: string;
     supplierId: string | null;
     rawImageUrl: string;
-    source: 'whatsapp' | 'email' | 'photo';
+    source: 'whatsapp' | 'email' | 'photo' | 'manual';
     createdBy: string | null;
   },
 ): Promise<string> {

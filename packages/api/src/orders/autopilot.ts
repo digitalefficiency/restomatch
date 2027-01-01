@@ -36,7 +36,7 @@ import {
   users,
   type Database,
 } from '@restomatch/db';
-import { buildOrderGuide } from './guide';
+import { buildOrderGuide, lastOrderSentHere } from './guide';
 import { planBackorder, type BackorderLineInput, type BackorderPlan } from './backorder';
 import {
   AUTOPILOT_REF_LIKES,
@@ -67,7 +67,7 @@ export { ordersAutopilotEn, ordersAutopilotHe } from './messages';
 
 export type AutopilotOptionKey = 'preparedOrderDraft' | 'backorderDraft' | 'sendRescue';
 
-/** The AU-01 reader: the stored boolean, else the registry default (prepared OFF, the others ON). */
+/** The AU-01 reader: the stored boolean, else the registry default (all three ON). */
 export function autopilotOption(settings: unknown, key: AutopilotOptionKey): boolean {
   return automationOption(settings, key);
 }
@@ -189,7 +189,13 @@ export async function prepareOrderDraft(db: Database, args: PrepareArgs): Promis
     frequency: r.timesOrdered,
   }));
   const skip = preparedSkipReason(
-    { supplierActive: supplier.active, hasPoToday: !!today, hasOpenHumanDraft: !!human },
+    {
+      supplierActive: supplier.active,
+      hasPoToday: !!today,
+      hasOpenHumanDraft: !!human,
+      lastOrderSentHereAt: await lastOrderSentHere(db, args),
+      now: args.now,
+    },
     rows,
   );
   if (skip) return { status: 'skipped', reason: skip };
@@ -692,7 +698,7 @@ export async function notifySendRescue(
 }
 
 /**
- * The 09:00 "טיוטה מוכנה ל<ספק>" message (A16a), through G-06 `notify()` like
+ * The 09:00 "טיוטת הזמנה מוכנה ל<ספק>" message (A16a), through G-06 `notify()` like
  * AU-04's A5 line: e-mail, quiet hours / Shabbat / ≤6 a day. One per supplier per
  * person per order day: `au:A16:<orderDay>:<rid>:<sid>:<userId>:email`. No ₪.
  * Owner / manager / chef only.
@@ -736,8 +742,8 @@ export async function notifyPreparedDraft(
     now: args.now,
     // `notice` tells the order-day run which rows announced TODAY's draft: a row made
     // the day before (tomorrow's notice) shares the dedupe key but never replaces A5.
-    // Tomorrow's notice carries its usefulness limit for the dispatcher (not yet read by
-    // outboxDispatch: a "before preparedOrderDraft ON" item in the PR body).
+    // Tomorrow's notice carries its usefulness limit: outboxDispatch cancels the row instead of
+    // sending it at or after `expiresAt`.
     payload: {
       automationId: 'A16',
       poId: args.poId,

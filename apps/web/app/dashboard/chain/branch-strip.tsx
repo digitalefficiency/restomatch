@@ -17,6 +17,9 @@ import { SwitchBranchButton } from './switch-button';
  */
 type Kind = 'approvals' | 'payRun';
 
+/** Who the chain's numbers are for (`chain.byBranch` refuses anyone else, and a refusal is logged as an error). */
+export const readsBranches = (role: string | null | undefined): boolean => role === 'owner' || role === 'bookkeeper';
+
 export async function BranchStrip({
   kind,
   then,

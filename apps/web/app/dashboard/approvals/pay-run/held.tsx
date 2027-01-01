@@ -150,7 +150,7 @@ function RowAction({ row, ctx, canAnswer }: { row: HeldRow; ctx: Ctx; canAnswer:
       {label}
     </LinkButton>
   );
-  switch (rowActionOf(row, canAnswer)) {
+  switch (rowActionOf(row, canAnswer, ctx.mayRelease)) {
     case 'carrier':
       return row.first.kind === 'included_in' ? link(`/dashboard/invoices/${row.first.invoiceId}`, ctx.t('table.openCarrier'), 'payrun-carrier') : null;
     case 'inbox':
@@ -160,6 +160,9 @@ function RowAction({ row, ctx, canAnswer }: { row: HeldRow; ctx: Ctx; canAnswer:
       return link('/dashboard/catalog/mapping', ctx.t('table.toQuestions'), 'payrun-to-questions');
     case 'invoice':
       return link(`/dashboard/invoices/${r.invoiceId}`, ctx.t('table.openInvoice'), 'payrun-open-invoice');
+    case 'release':
+      // The notes and the gap are read there, and the button stands under them.
+      return link(`/dashboard/invoices/${r.invoiceId}#consolidated-release`, ctx.t('table.toRelease'), 'payrun-to-release');
     default:
       return null;
   }

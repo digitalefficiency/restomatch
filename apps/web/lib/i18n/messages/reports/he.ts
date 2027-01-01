@@ -9,8 +9,19 @@ export const he = {
   coverKicker: 'דוח החודש',
   printHeader: 'דוח החודש · {month} · {restaurant}',
   month: 'חודש',
-  show: 'הצגה',
   print: 'הדפסה',
+  loading: 'טוען את הדוח',
+  /** "מה קרה לכסף": the parts of the month's leak, in order. */
+  path: {
+    asOf: 'נכון ל־{date}',
+    undecided: 'לא הוחלט',
+    decided: 'הוחלט לבקש',
+    sent: 'נשלח',
+    returned: 'הוחזר',
+    waived: 'לא נבקש',
+    other: 'עוד לא סווג',
+    returnedAll: '{amount} חזרו החודש, גם על חשבוניות מחודשים קודמים.',
+  },
   tabsLabel: 'חלקי הדוח',
   tabs: {
     proof: 'המספר וההוכחה',
@@ -53,7 +64,7 @@ export const he = {
     explainLink: 'כל שורה במספר, חשבונית אחרי חשבונית',
   },
   next: {
-    chaseOverdue: '{count, plural, one {בקשת זיכוי אחת} other {# בקשות זיכוי}} בלי תשובה 7+ ימים',
+    chaseOverdue: '{count, plural, one {בקשת זיכוי אחת מחכה} other {# בקשות זיכוי מחכות}} 7+ ימים',
     chaseOverdueCta: 'הכנת תזכורת',
     decideOpen: '{count, plural, one {פער אחד מחכה} other {# פערים מחכים}} להחלטה',
     decideOpenCta: 'לאישורים',

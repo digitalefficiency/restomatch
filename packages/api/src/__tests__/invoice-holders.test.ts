@@ -220,7 +220,7 @@ describe('every screen names the same holder, for every staff (RLS app role)', (
     await staff(A, ['owner']);
     const c = as('owner');
     const [list, summary] = [await c.invoices.list({}), await c.approvals.queueSummary()];
-    const one = [{ role: 'owner', count: 3, unroutedCount: 0, openAgorot: { excl: 16_870, incl: 0, vat: 0 }, mine: true, canAct: true }];
+    const one = [{ role: 'owner', count: 3, actCount: 3, unroutedCount: 0, openAgorot: { excl: 16_870, incl: 0, vat: 0 }, mine: true, canAct: true }];
     expect(list.open.byRouting).toEqual(one);
     expect(summary.byRouting).toEqual(one);
     expect(list.places.filter((p) => p.openCount > 0).map((p) => [p.id, p.count, p.openCount])).toEqual([['r-owner', 3, 3]]);

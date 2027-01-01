@@ -20,8 +20,8 @@ export const en: Shape<typeof he> = {
     heldForCount: '{amount} in discrepancies on an invoice waiting for a count — re-checked when the count closes',
     outstandingHint: 'Money still due back to you from suppliers · of {claimed} requested in {count, plural, one {# request} other {# requests}}',
     outstandingHintUnsent:
-      'Money still due back to you from suppliers · of {claimed} you decided to request in {count, plural, one {# request} other {# requests}}',
-    notSentYet: '{amount} of it has not been sent to suppliers yet.',
+      'Due back to you from suppliers · of {claimed} you decided to request in {count, plural, one {# request} other {# requests}}',
+    notSentYet: '{amount} of it has not been sent yet.',
     rate: 'Credit rate',
     rateHint: 'credited ÷ claimed',
     returnedThisMonthLabel: 'Returned this month',
@@ -124,7 +124,7 @@ export const en: Shape<typeof he> = {
   },
   followUp: {
     sendTo: 'Send to {count, plural, one {# supplier} other {# suppliers}}',
-    waiting: '{count} with no reply for {days}+ days · {amount}',
+    waiting: '{count, plural, other {#}} waiting {days}+ days · {amount}',
     waitingCta: 'Draft reminders to suppliers',
   },
   countdown: {
@@ -333,7 +333,7 @@ export const en: Shape<typeof he> = {
     emailFrame: 'Email preview',
   },
   next: {
-    chaseOverdue: 'Chase {count, plural, one {# overdue credit request} other {# overdue credit requests}} ({amount})',
+    chaseOverdue: 'Chase {count, plural, one {# credit request} other {# credit requests}} waiting 7+ days ({amount})',
     decideOpen: 'Decide on {count, plural, one {# open discrepancy} other {# open discrepancies}} ({amount})',
     sendClaims: '{count, plural, one {Send a claim letter for # discrepancy} other {Send claim letters for # discrepancies}} ({amount})',
     linkPending: 'Link {count, plural, one {# pending invoice to its order} other {# pending invoices to their orders}}',

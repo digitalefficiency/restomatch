@@ -34,10 +34,10 @@ describe('which gap is next', () => {
     expect(nextGapOf([], 'owner')).toBeNull();
   });
 
-  it('an arrival with no order has nothing to decide on its invoice: it is passed over', () => {
+  it('an invoice without an order is decided on its screen: it comes in the desk\'s order', () => {
     const arrival = row({ id: 'arrival', type: 'UNORDERED_ARRIVAL', severity: 'block', claimable: false, claimAgorot: 0 });
-    expect(nextGapOf([arrival], 'owner')).toBeNull();
-    expect(nextGapOf([arrival, row({ id: 'a-price' })], 'owner')?.id).toBe('a-price');
+    expect(nextGapOf([arrival], 'owner')?.id).toBe('arrival');
+    expect(nextGapOf([{ ...arrival, canAct: false }, row({ id: 'a-price' })], 'owner')?.id).toBe('a-price');
   });
 
   describe('when it is on the invoice at hand', () => {

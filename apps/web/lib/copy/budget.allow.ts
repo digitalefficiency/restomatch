@@ -473,7 +473,6 @@ export const COPY_ALLOW: AllowList = {
   'auth:serverErrors.lifecycleConflict': { words: 14, reason: 'baseline', owner: 'W2-16b' },
   'auth:serverErrors.orderUnlinkedLines': { words: 21, reason: 'baseline', owner: 'W2-16b' },
   'auth:serverErrors.quotaExceeded': { words: 7, reason: 'baseline', owner: 'W2-16b' },
-  'auth:serverErrors.subscriptionInactive': { words: 5, reason: 'baseline', owner: 'W2-16b' },
   'auth:serverErrors.unauthorized': { words: 5, reason: 'baseline', owner: 'W2-16b' },
   'auth:setPassword.errors.generic': { words: 4, reason: 'baseline', owner: 'W2-16b' },
   'auth:shell.home': { words: 3, reason: 'baseline', owner: 'W2-16b' },

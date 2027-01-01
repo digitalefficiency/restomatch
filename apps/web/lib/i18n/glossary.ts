@@ -161,9 +161,9 @@ export const GLOSSARY = [
   },
   {
     concept: 'overdueClaim',
-    he: 'בקשה בלי תשובה 7+ ימים',
-    en: 'No answer for 7+ days',
-    define: 'בקשת זיכוי שלא נענתה תוך 7 ימים.',
+    he: 'בקשה שמחכה 7+ ימים',
+    en: 'Waiting 7+ days',
+    define: 'בקשת זיכוי שנשלחה ומחכה לזיכוי יותר מ-7 ימים.',
     retireHe: ['מעל 14 יום'],
     retireEn: ['over 14 days'],
     allow: [],

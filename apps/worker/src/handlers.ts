@@ -1,4 +1,5 @@
 import type { WorkerJob } from './queue';
+import { processAllocationDeadline } from './jobs/allocationDeadline';
 import { processBaselines } from './jobs/baselines';
 import { processDailyExpectations } from './jobs/dailyExpectations';
 import { processEndOfDayReport } from './jobs/endOfDayReport';
@@ -7,6 +8,7 @@ import { processImportCatalog } from './jobs/importCatalog';
 import { processMatchInvoice } from './jobs/matchInvoice';
 import { processMonthlyReport } from './jobs/monthlyReport';
 import { processOcrInvoice } from './jobs/ocrInvoice';
+import { processMissingDocs } from './jobs/missingDocs';
 import { processOcrSweep } from './jobs/ocrSweep';
 import { processOrderReminders } from './jobs/orderReminders';
 import { processOutboxDispatch } from './jobs/outboxDispatch';
@@ -15,6 +17,7 @@ import { processRecoveryReminders } from './jobs/recoveryReminders';
 import { processRetention } from './jobs/retention';
 import { processSupplierDelays } from './jobs/supplierDelays';
 import { processSyncPlatforms } from './jobs/syncPlatforms';
+import { processWeeklyDigest } from './jobs/weeklyDigest';
 
 /**
  * Every queue's processor, by queue name — the ONE place the job logic is
@@ -46,6 +49,9 @@ export const JOB_HANDLERS: Readonly<Record<string, JobProcessor>> = {
   'monthly-report': processMonthlyReport,
   'health-digest': processHealthDigest,
   'ocr-sweep': processOcrSweep,
+  'weekly-digest': processWeeklyDigest,
+  'allocation-deadline': processAllocationDeadline,
+  'missing-docs': processMissingDocs,
 };
 
 export const HANDLED_QUEUES: readonly string[] = Object.keys(JOB_HANDLERS);

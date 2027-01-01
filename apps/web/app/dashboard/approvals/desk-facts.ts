@@ -532,6 +532,7 @@ export type CostForm =
   | 'qtyShort'
   | 'unordered'
   | 'duplicate'
+  | 'arrival'
   | 'vat'
   | 'vatBelow'
   | 'total'
@@ -541,7 +542,7 @@ export type CostForm =
 /** "תשלמו ל{ספק} ₪X …": amount = |Δ| (0n when unparsable). PRICE order → priceOrder, contract → priceContract,
  *  p90 → priceP90, expected → other · QTY_OVER 5b → qtyNotReceived (A−E, Uo) · 5a → qtyOverOrder (A−E) ·
  *  QTY_SHORT → qtyShort (E−A) · a qty form with a null unit → other · UNORDERED_ITEM → unordered ·
- *  DUPLICATE_INVOICE → duplicate · VAT_MISMATCH: A ≥ E → vat, A < E → vatBelow · TOTAL_MISMATCH (E = sum of lines,
+ *  DUPLICATE_INVOICE → duplicate · UNORDERED_ARRIVAL → arrival (the invoice's total) · VAT_MISMATCH: A ≥ E → vat, A < E → vatBelow · TOTAL_MISMATCH (E = sum of lines,
  *  A = printed subtotal): A ≥ E → total, A < E → totalBelow (a lower printed figure is never "מעל", R4) ·
  *  A or E unparsable on VAT/TOTAL → other · anything else → other.
  *  A qty form whose quantity is missing or not positive is also `other` (no "0 שלא התקבלו"). */
@@ -570,6 +571,8 @@ export function costOf(g: GapInput): { form: CostForm; amountAgorot: bigint; qty
       return { form: 'unordered', amountAgorot };
     case 'DUPLICATE_INVOICE':
       return { form: 'duplicate', amountAgorot };
+    case 'UNORDERED_ARRIVAL':
+      return { form: 'arrival', amountAgorot };
     case 'VAT_MISMATCH':
       if (A == null || E == null) return { form: 'other', amountAgorot };
       return { form: A >= E ? 'vat' : 'vatBelow', amountAgorot };
@@ -590,7 +593,7 @@ export function remainingAfter(summaryCount: number): number {
 
 export type BarKind = 'claimPay' | 'duplicate' | 'review' | 'link';
 
-/** From vocab.decisionActions (pinned by vocab.test.ts): kind 'link' → 'link'; a single 'review' → 'review';
+/** From vocab.decisionActions (pinned by vocab.test.ts): kind 'link' → 'link' (link, or pay as billed); a single 'review' → 'review';
  *  DUPLICATE_INVOICE with an approve action → 'duplicate'; else 'claimPay'. */
 export function barKindOf(g: { type: string; claimable: boolean; claimed?: boolean }): BarKind {
   const actions = decisionActions(g.type, g.claimable, g.claimed);

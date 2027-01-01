@@ -14,6 +14,16 @@ export const he = {
     title: 'דליפה',
     subtitle: 'כסף שחויבתם מעבר להזמנה ולמה שהתקבל, בחשבוניות שנבדקו, לפני מע״מ.',
     loadingLabel: 'טוען את נתוני הדליפה',
+    /** Six small columns in the band. */
+    strip: { label: 'דליפה לפי חודש', none: 'לא נבדקו חשבוניות' },
+    table: { invoices: 'חשבוניות', invoiceCount: '{count, plural, one {חשבונית אחת} other {# חשבוניות}}' },
+    panel: {
+      title: 'החשבוניות שמאחורי הסכום',
+      close: 'סגירה',
+      /** A long period: the server reads the 200 largest invoices. */
+      partial: 'מוצגות רק החשבוניות עם הפערים הגדולים.',
+      all: 'לפירוק המלא',
+    },
     error: {
       title: 'נתוני הדליפה לא זמינים כרגע',
       body: 'שום נתון לא אבד.',

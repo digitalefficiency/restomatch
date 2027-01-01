@@ -1,7 +1,8 @@
-import type { CoverageFragment } from './index';
-
-/** A12: a supplier's credit note that arrived as a document, and how long a credit takes (see ./README.md). */
-const coverage: CoverageFragment = {
+/** AU-12 COVERAGE fragment (W2-01 pattern). Add-only. */
+const coverage: Readonly<Record<string, string>> = {
+  'digests.preview':
+    "isolation — digests-preview.test.ts: A's caller never reads B's gaps and a forged restaurantId changes nothing; manager/bookkeeper as another role and receiver/chef → FORBIDDEN; no outbox or audit row",
+  // A supplier's credit note that arrived as a document, and how long a credit takes.
   'recovery.creditDocuments':
     "isolation — credit-document.attack.test.ts: A's list never holds B's document; receiver/chef FORBIDDEN; read-only (no credit note, no status change)",
   'recovery.recordCreditDocument':

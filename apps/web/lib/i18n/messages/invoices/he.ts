@@ -109,6 +109,8 @@ export const he = {
       supplier_suggested: 'יש ספק מוצע לפי הח״פ, ממתין לשיוך',
       supplier_unknown: 'הספק לא זוהה, ממתינה לשיוך',
       duplicate_number: 'המספר כבר רשום אצל הספק, ממתינה לבדיקה',
+      possible_duplicate: 'ייתכן שזו אותה חשבונית, ממתינה להחלטה',
+      confirmed_copy: 'סומנה כעותק, ולא תשולם',
       consolidated_unknown_supplier: 'חשבונית מרכזת מספק שלא זוהה — נבדקת',
       consolidated_evidence: 'נראית כמו חשבונית מרכזת — בדקו לפני התאמה',
       math: 'הסכומים לא מסתדרים — השוו לסריקה ותקנו',
@@ -173,6 +175,8 @@ export const he = {
     approved: 'אושרה לתשלום',
     paid: 'שולמה',
   },
+  /** A paper a person ruled a copy of another invoice (AU-10). */
+  markedCopy: 'סומנה כעותק',
   cockpit: {
     backToInvoice: 'חזרה לחשבונית',
     back: 'חזרה',

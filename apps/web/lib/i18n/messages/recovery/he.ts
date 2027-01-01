@@ -21,8 +21,8 @@ export const he = {
     heldForCount: 'פערים בסך {amount} בחשבונית שממתינה לספירה — ייבדקו מחדש כשהספירה תיסגר',
     outstandingHint: 'כסף שעוד אמור לחזור אליכם מספקים · מתוך {claimed} שביקשתם {count, plural, one {בבקשה אחת} other {ב-# בקשות}}',
     outstandingHintUnsent:
-      'כסף שעוד אמור לחזור אליכם מספקים · מתוך {claimed} שהוחלט לבקש {count, plural, one {בבקשה אחת} other {ב-# בקשות}}',
-    notSentYet: 'מזה {amount} עוד לא נשלחו לספקים.',
+      'אמור לחזור אליכם מספקים · מתוך {claimed} שהוחלט לבקש {count, plural, one {בבקשה אחת} other {ב-# בקשות}}',
+    notSentYet: 'מזה {amount} עוד לא נשלחו.',
     rate: 'שיעור זיכוי',
     rateHint: 'זוכה ÷ נדרש',
     returnedThisMonthLabel: 'הוחזר החודש',
@@ -127,7 +127,7 @@ export const he = {
   },
   followUp: {
     sendTo: 'שלחו {count, plural, one {לספק אחד} other {ל-# ספקים}}',
-    waiting: '{count} בלי תשובה {days}+ ימים · {amount}',
+    waiting: '{count, plural, one {אחת מחכה} other {# מחכות}} {days}+ ימים · {amount}',
     waitingCta: 'להכנת תזכורות לספקים',
   },
   countdown: {
@@ -338,7 +338,7 @@ export const he = {
     emailFrame: 'תצוגת המייל',
   },
   next: {
-    chaseOverdue: 'לתזכר על {count, plural, one {בקשת זיכוי אחת} other {# בקשות זיכוי}} בלי תשובה 7+ ימים ({amount})',
+    chaseOverdue: 'לתזכר על {count, plural, one {בקשת זיכוי אחת שמחכה} other {# בקשות זיכוי שמחכות}} 7+ ימים ({amount})',
     decideOpen: 'להחליט על {count, plural, one {פער פתוח אחד} other {# פערים פתוחים}} ({amount})',
     sendClaims: '{count, plural, one {לשלוח מכתב בקשת זיכוי על פער אחד} other {לשלוח מכתבי בקשת זיכוי על # פערים}} ({amount})',
     linkPending: 'לשייך {count, plural, one {חשבונית ממתינה אחת} other {# חשבוניות ממתינות}} להזמנה',

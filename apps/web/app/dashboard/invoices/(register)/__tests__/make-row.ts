@@ -32,6 +32,7 @@ export function makeHolding(over: Partial<Holding> = {}): Holding {
   const severity = over.severity ?? 'block';
   return {
     role: 'owner',
+    shared: false,
     routed: true,
     mine: true,
     since: daysAgo(10),
@@ -93,6 +94,7 @@ export function makeRow(over: Partial<RegisterRow> = {}): RegisterRow {
     allocationRequestedAt: null,
     payBy: null,
     pageQuestionOpen: false,
+    confirmedCopy: false,
     ...over,
   };
 }
@@ -165,6 +167,7 @@ export function makeOpen(
       openAgorot: agorot(part.agorot),
       mine: role === viewer,
       canAct: CAN_DECIDE[viewer].includes(role),
+      actCount: CAN_DECIDE[viewer].includes(role) ? part.count : 0,
     };
   });
   const sum = (basis: keyof AgorotByBasis) => byRouting.reduce((n, r) => n + r.openAgorot[basis], 0);

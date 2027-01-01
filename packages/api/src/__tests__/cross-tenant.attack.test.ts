@@ -145,6 +145,12 @@ const BASE_COVERAGE: Record<string, 'attack' | 'isolation' | string> = {
     'isolation — consolidated.attack.test.ts: RLS app role; A sees only its own uncovered notes of that supplier (not B, not another supplier, not a note covered by another invoice); foreign/unknown invoiceId rejected; finance roles only (receiver + chef FORBIDDEN); only a consolidated invoice gets one; read-only',
   'consolidated.coverage':
     "isolation — consolidated.attack.test.ts: RLS app role; B's receipts never listed, B's supplierId from A's session → []; chef FORBIDDEN; flag off → []",
+  'consolidated.releaseView':
+    "isolation — consolidated-release.attack.test.ts: RLS app role; another restaurant's invoiceId → NOT_FOUND; receiver + chef FORBIDDEN; the bookkeeper reads it with canRelease false",
+  'consolidated.release':
+    "isolation — consolidated-release.attack.test.ts: RLS app role; another restaurant's invoiceId rejected and nothing written; owner + manager only (bookkeeper, receiver, chef FORBIDDEN)",
+  'consolidated.undoRelease':
+    "isolation — consolidated-release.attack.test.ts: RLS app role; another restaurant's invoiceId rejected and its release stands; owner + manager only (bookkeeper, receiver, chef FORBIDDEN)",
   'chain.overview':
     'isolation — chain.attack.test.ts: per-branch withRestaurant (RLS) sums; totals = A + A2 only, B/M/X excluded; forged session restaurantId → FORBIDDEN',
   'chain.alerts':

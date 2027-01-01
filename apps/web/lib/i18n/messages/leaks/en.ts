@@ -9,6 +9,14 @@ export const en: Shape<typeof he> = {
     title: 'Leak',
     subtitle: 'Money billed beyond the order and what arrived, on checked invoices, before VAT.',
     loadingLabel: 'Loading the leak figures',
+    strip: { label: 'Leak by month', none: 'No checked invoices' },
+    table: { invoices: 'Invoices', invoiceCount: '{count, plural, one {# invoice} other {# invoices}}' },
+    panel: {
+      title: 'The invoices behind the amount',
+      close: 'Close',
+      partial: 'Only the invoices with the largest gaps are shown.',
+      all: 'Full breakdown',
+    },
     error: {
       title: 'The leak figures are not available right now',
       body: 'Nothing was lost.',

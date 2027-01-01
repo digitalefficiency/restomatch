@@ -76,6 +76,10 @@ describe('the settings map (two groups, a scope per section)', () => {
     expect(sectionFromParam(undefined)).toBe('display');
     expect(activeSection('/dashboard/settings/automations', null)).toBe('automations');
     expect(activeSection('/dashboard/settings', 'letterhead')).toBe('letterhead');
+    expect(activeSection('/dashboard/settings', null)).toBe('display');
+    // A settings page with no row of its own marks none.
+    expect(activeSection('/dashboard/settings/notifications', null)).toBeNull();
+    expect(activeSection('/dashboard/settings/notifications/digest-preview', null)).toBeNull();
   });
 
   it('old one-page anchors still land on their section', () => {

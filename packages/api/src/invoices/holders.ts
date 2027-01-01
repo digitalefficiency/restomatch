@@ -1,4 +1,6 @@
-import { eq, memberships, type Database, type UserRole } from '@restomatch/db';
+import type { SQL } from 'drizzle-orm';
+import { eq, memberships, sql, type Database, type UserRole } from '@restomatch/db';
+import { isSharedArrival, LARGE_WITHOUT_ORDER_RULE, type GapAuthority } from '../lib/roles';
 import type { AwaitingRouting } from '../approvals/awaiting';
 import type { GapRole } from './holding';
 
@@ -20,6 +22,10 @@ import type { GapRole } from './holding';
  * "Holds a role" = a row in `memberships` with that role in this restaurant. The table knows no
  * inactive member: who is removed or moved to another role loses the row (`routers/team.ts`), and
  * an invited person gets one only on accepting.
+ *
+ * One gap is two roles' at once: an invoice without an order under the owner's limit (owner decision
+ * 01.01.2027, `isSharedArrival`). It is counted with the manager's own for the manager (`holderFor`)
+ * and with the owner's for everybody else, so that each count still adds up to the open gaps.
  *
  * Import rule: types only from holding.ts and approvals/** (holding.ts reads this module).
  */
@@ -63,6 +69,20 @@ export function routedRoleOf(routing: string | null | undefined): GapRole {
 export function holderOf(routing: string | null | undefined, held: HeldRoles): GapRole {
   const role = routedRoleOf(routing);
   return held.has(role) ? role : 'owner';
+}
+
+/** `isSharedArrival` (lib/roles.ts) as SQL, on the `discrepancies` row `d`. */
+export const managerArrivalSql = (d: SQL) =>
+  sql`(${d}.type = 'UNORDERED_ARRIVAL' AND ${d}.resolution_status = 'open' AND ${d}.requires_role = 'owner' AND ${d}.rule_id <> ${LARGE_WITHOUT_ORDER_RULE})`;
+
+/** Pure: the gap is the owner's and the manager's alike, and somebody is the manager here. */
+export function isShared(g: GapAuthority, held: HeldRoles): boolean {
+  return held.has('manager') && isSharedArrival(g);
+}
+
+/** Pure: whose one gap is for `viewer`: `holderOf`, and for the manager also what they share with the owner. */
+export function holderFor(viewer: UserRole, g: GapAuthority, held: HeldRoles): GapRole {
+  return viewer === 'manager' && isShared(g, held) ? 'manager' : holderOf(g.requiredRole, held);
 }
 
 /** Pure: whom a desk row waits for: its holder, or 'unrouted' for a gap with no routed role (nobody's "mine"). */

@@ -3,6 +3,7 @@ export const he = {
   subtitle: 'החשבונית המרכזת מול תעודות המשלוח של הספק בתקופה {period}',
   proposal: 'לעיון — טרם שויכה',
   proposalNote: 'לקריאה בלבד: החשבונית עדיין ממתינה לשיוך, ולא נספרת בדליפה או בהוצאה.',
+  proposalNoteRelease: 'עוד לא שויכה, ולכן לא נספרת בדליפה או בהוצאה.',
   reference: 'התאמה לעיון',
   referenceNote: 'לקריאה בלבד: החשבונית כבר טופלה — ההתאמה מוצגת לעיון.',
   status: {
@@ -141,5 +142,21 @@ export const he = {
     undoCheck: 'בטלו את הסימון',
     undone: 'הסימון בוטל',
     conflict: 'החשבונית השתנתה בינתיים. העמוד עודכן.',
+  },
+  // Owner decision 01.01.2027: the owner or management releases the invoice for payment.
+  release: {
+    title: 'שחרור לתשלום',
+    press: 'שחררו לתשלום',
+    asBilled: 'שלמו כפי שחויב',
+    cost: 'תשלמו ל{supplier} {amount} כולל מע״מ.',
+    supplierFallback: 'ספק',
+    notCompared: 'לא הצלחנו להשוות את החשבונית לתעודות המשלוח.',
+    who: 'בעלים או ניהול משחררים לתשלום.',
+    done: 'שוחררה לתשלום',
+    changed: 'השחרור מ-{date} כבר לא תקף, כי משהו השתנה מאז.',
+    saved: 'השחרור לתשלום נשמר',
+    undo: 'בטלו',
+    undoRelease: 'בטלו את השחרור',
+    undone: 'השחרור בוטל',
   },
 };

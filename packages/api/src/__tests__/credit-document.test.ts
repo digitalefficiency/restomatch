@@ -143,6 +143,23 @@ describe('a credit of ₪30,000 before VAT, ₪35,400 with it', () => {
   });
 });
 
+it('a credit note a person ruled a copy waits for nobody and is in no sum', async () => {
+  const without = await numbers();
+  await document({}, { duplicateOf: { invoiceId: crypto.randomUUID(), invoiceNumber: 'CN-30000', basis: 'cross_channel' } });
+  const now = await numbers();
+  expect(now).toMatchObject({
+    openBalance: without.openBalance,
+    vatAtRisk: without.vatAtRisk,
+    foodPurchases: without.foodPurchases,
+    unchecked: without.unchecked,
+    closeWaiting: 0,
+    previewWaiting: 0,
+    queued: 0,
+    onDesk: 0,
+    payable: false,
+  });
+});
+
 describe.each(['delivery_note', 'quote', 'receipt'])('a held %s', (kind) => {
   it('is no purchase either, and the close says it is there', async () => {
     const without = await numbers();

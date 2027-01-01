@@ -30,8 +30,10 @@ export const nav: Shape<typeof he> = {
     ledger: 'كشف حساب الموردين',
     supplierDetail: 'مورد',
     supplierLeakCard: 'بطاقة خسائر المورد',
+    supplierPack: 'التحضير للقاء المورد',
     exports: 'إغلاق الشهر والتصدير',
     close: 'إغلاق الشهر', // review
+    missingDocs: 'مستندات ناقصة', // review
     reports: 'التقارير',
     monthlyReport: 'التقرير الشهري',
     digest: 'معاينة البريد الشهري',
@@ -64,6 +66,7 @@ export const nav: Shape<typeof he> = {
     settings: 'الإعدادات',
     automations: 'الأتمتة',
     notificationSettings: 'الإشعارات', // review
+    digestPreview: 'معاينة الرسائل', // review
     share: 'مشاركة', // review
   },
   bar: {

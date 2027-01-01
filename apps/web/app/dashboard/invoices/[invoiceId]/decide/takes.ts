@@ -5,18 +5,12 @@ import type { GapActionsProps } from '../gap-actions';
 export const DECIDE_ON_INVOICE = 'decideOnInvoice';
 
 /**
- * The one kind of gap with nothing to decide: an arrival with no order, which the desk links to one. INV-01's button to
- * the desk stays for it. (Pinned to the desk's own kinds by takes.test.ts: this file is in the first load of the screen
- * and of INV-01's unit tests, so it imports nothing of the decision; see ./index.ts.)
+ * A gap the viewer decides on this screen: the server lets them act on it (`canAct` of the queue row) and no page
+ * of its invoice waits in the inbox (pull request 190: INV-01's link to the page stays, S7). Every kind has a decision: an
+ * arrival with no order is paid as billed (owner 01.01.2027).
  */
-const NOTHING_TO_DECIDE: QueueRow['type'] = 'UNORDERED_ARRIVAL';
-
-/**
- * A gap the viewer decides on this screen: the server lets them act on it (`canAct` of the queue row), no page of its
- * invoice waits in the inbox (pull request 190: INV-01's link to the page stays, S7), and its kind has a decision.
- */
-export function decidesHere(gap: Pick<QueueRow, 'canAct' | 'pageQuestion' | 'type'>): boolean {
-  return gap.canAct === true && gap.pageQuestion !== true && gap.type !== NOTHING_TO_DECIDE;
+export function decidesHere(gap: Pick<QueueRow, 'canAct' | 'pageQuestion'>): boolean {
+  return gap.canAct === true && gap.pageQuestion !== true;
 }
 
 /**

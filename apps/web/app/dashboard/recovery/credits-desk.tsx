@@ -314,7 +314,7 @@ export function CreditsDesk({
             data-count={queues.waiting.count}
           >
             {t('followUp.waiting', {
-              count: formatNumber(queues.waiting.count, locale),
+              count: queues.waiting.count,
               amount: api.ils(queues.waiting.agorot),
               days: formatNumber(ANSWER_DAYS, locale),
             })}

@@ -567,10 +567,18 @@ export function KeysLegend({
                 </span>
               </>
             ) : k.decide === 'review' || k.decide === 'link' ? (
-              <span className="inline-flex items-center gap-1">
-                <Kbd>1</Kbd>
-                {t(k.decide === 'review' ? 'decision.reviewed' : 'decision.link')}
-              </span>
+              <>
+                <span className="inline-flex items-center gap-1">
+                  <Kbd>1</Kbd>
+                  {t(k.decide === 'review' ? 'decision.reviewed' : 'decision.link')}
+                </span>
+                {k.decide === 'link' ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Kbd>2</Kbd>
+                    {t('desk.legend.pay')}
+                  </span>
+                ) : null}
+              </>
             ) : null}
             {k.escalate ? (
               <span className="inline-flex items-center gap-1">

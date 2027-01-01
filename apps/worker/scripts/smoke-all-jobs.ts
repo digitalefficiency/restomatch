@@ -99,7 +99,9 @@ async function main() {
     const ocr: InvoiceOcrResult = {
       supplier: {},
       invoiceNumber: `SMOKE-ALL-${Date.now()}`,
-      invoiceDate: new Date().toISOString().slice(0, 10),
+      // Far from the invoice it is cloned from: the same supplier, total and days by another way in
+      // is the same paper twice, and waits for a person before its match (AU-10).
+      invoiceDate: new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10),
       lines: lines.map((l) => ({ sku: l.supplierSku, rawDescription: l.rawDescription ?? 'item', qty: Number(l.qtyBilled), unit: l.unit, unitPrice: Number(l.unitPriceBilled), lineTotal: Number(l.lineTotal), confidence: 0.99 })),
       totals: { subtotal: Number(src.totalExclVat ?? 0), vat: Number(src.vatAmount ?? 0), total: Number(src.totalInclVat ?? 0) },
       confidence: 0.99,

@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { and, eq, inArray, invoices, restaurants, sql, type Database } from '@restomatch/db';
-import { creditNoteDocumentSql, creditNoteRecordedSql, heldNonPurchaseSql } from '@restomatch/charts';
+import { creditNoteDocumentSql, creditNoteWaitingSql, heldNonPurchaseSql } from '@restomatch/charts';
 import { invoiceStatesForMonth } from '../invoices/state';
 import { featureEnabled } from '../lib/features';
 import { zonedMidnight } from '../ledger/months';
@@ -84,7 +84,8 @@ async function invoiceFigures(db: Database, restaurantId: string, monthOffset: n
   const states = await invoiceStatesForMonth(db, restaurantId, { monthOffset, now });
   const agorot = (ils: number) => Math.round(ils * 100);
   // Consolidated (חשבונית מרכזת) and not yet in the register's matched/paid tabs → pending (T4).
-  const open = states.filter((s) => tabOfState(s.state) !== 'matched' && tabOfState(s.state) !== 'paid');
+  // A paper a person ruled a copy (AU-10) waits for nobody.
+  const open = states.filter((s) => tabOfState(s.state) !== 'matched' && tabOfState(s.state) !== 'paid' && !s.confirmedCopy);
   const payloads = open.length
     ? await db
         .select({ id: invoices.id, payload: invoices.ocrPayload, at: sql<string>`COALESCE(${invoices.invoiceDate}, ${invoices.createdAt})` })
@@ -126,7 +127,7 @@ async function invoiceFigures(db: Database, restaurantId: string, monthOffset: n
   // A held credit note, delivery note, quote or receipt is no purchase to check: counted apart.
   const held = open.length
     ? await db
-        .select({ id: invoices.id, credit: sql<boolean>`${creditNoteDocumentSql('invoices')}`, recorded: sql<boolean>`${creditNoteRecordedSql('invoices')}` })
+        .select({ id: invoices.id, credit: sql<boolean>`${creditNoteDocumentSql('invoices')}`, waiting: sql<boolean>`${creditNoteWaitingSql('invoices')}` })
         .from(invoices)
         .where(and(eq(invoices.restaurantId, restaurantId), inArray(invoices.id, open.map((s) => s.invoiceId)), heldNonPurchaseSql('invoices')))
     : [];
@@ -134,7 +135,7 @@ async function invoiceFigures(db: Database, restaurantId: string, monthOffset: n
   const included = new Set([...carrierOf].filter(([, to]) => liveCarriers.has(to)).map(([id]) => id));
   const unchecked = states.filter((s) => tabOfState(s.state) === 'awaiting' && !consSet.has(s.invoiceId) && !included.has(s.invoiceId) && !heldIds.has(s.invoiceId));
   return {
-    heldDocuments: { creditNotes: held.filter((h) => h.credit && !h.recorded).length, other: held.filter((h) => !h.credit).length },
+    heldDocuments: { creditNotes: held.filter((h) => h.waiting).length, other: held.filter((h) => !h.credit).length },
     unchecked: {
       count: unchecked.length,
       amountIls: unchecked.reduce((t, s) => t + agorot(s.totalInclVat), 0) / 100,

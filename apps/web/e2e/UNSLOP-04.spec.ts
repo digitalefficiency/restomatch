@@ -55,9 +55,10 @@ test('the list: rows add up to the total, a change is in shekels with one arrow,
   const q = await openLeaks(page);
   const rows = await page.getByTestId('chart-row').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-amount'))));
   expect(rows.reduce((s, v) => s + agora(v), 0)).toBe(agora(Number(await page.getByTestId('chart-total').getAttribute('data-amount'))));
-  const list = page.locator('li:has([data-testid="chart-row"])');
+  const list = page.locator('tr:has([data-testid="chart-row"])');
   for (const row of await list.all()) {
-    const change = row.locator('[data-delta]');
+    // The change stands in its own column, and under the amount where the table is narrow (DS3-08): one of the two shows.
+    const change = row.locator('[data-delta]').filter({ visible: true });
     if ((await change.count()) === 0) continue;
     expect(plain(await change.innerText())).toMatch(/^(עלייה|ירידה) של [\d,]+ ₪$|^ללא שינוי/);
     await expect(change.locator('svg')).toHaveCount(1);
@@ -136,7 +137,7 @@ test('monthly report: the leak is named by its month, and money asked for is in 
         const ink = document.querySelector('main h2')!;
         return { figure: getComputedStyle(figure).color, ink: getComputedStyle(ink).color };
       });
-  const asked = await color('הוחלט לבקש מהספקים');
+  const asked = await color('הוחלט לבקש');
   expect(asked.figure).toBe(asked.ink);
 });
 

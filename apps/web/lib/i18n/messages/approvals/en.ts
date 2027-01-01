@@ -130,7 +130,7 @@ export const en: Shape<typeof he> = {
         claimPay: '1 requests a credit, 2 pays as billed',
         duplicate: '1 stops paying the copy, 2 pays it',
         review: '1 marks it as checked',
-        link: '1 links it to an order',
+        link: '1 links it to an order, 2 pays as billed',
         escalate: '3 sends it {role}',
         undo: 'Z undoes',
       },
@@ -228,6 +228,7 @@ export const en: Shape<typeof he> = {
       qtyShort: 'You will pay {supplier} {amount} before VAT for {qty} that are missing.',
       unordered: 'You will pay {supplier} {amount} before VAT for an item nobody ordered.',
       duplicate: 'You will pay {supplier} {amount} incl. VAT for the copy.',
+      arrival: 'You will pay {supplier} {amount} incl. VAT without an order.',
       vat: 'You will pay {supplier} {amount} of VAT above the rate.',
       vatBelow: 'The VAT on the invoice is {amount} below the rate.',
       total: 'You will pay {supplier} {amount} before VAT above the sum of the lines.',
@@ -331,6 +332,8 @@ export const en: Shape<typeof he> = {
     not_duplicate: 'A different invoice, not a duplicate',
     negligible: 'Too small to chase',
     rule_wrong: 'The rule or threshold is wrong',
+    ordered_by_phone: 'Ordered by phone',
+    standing_service: 'Standing service, no order',
     other: 'Other',
     otherLabel: 'Reason',
     otherConfirm: 'Pay as billed',
@@ -434,8 +437,7 @@ export const en: Shape<typeof he> = {
     },
     UNORDERED_ARRIVAL: {
       label: 'Waiting for a PO link',
-      explain:
-        'No matching purchase order was found — usually a consolidated invoice or one outside the date window. Not counted as a leak until linked.',
+      explain: 'No order that matches the invoice was found.',
     },
     DUPLICATE_INVOICE: {
       label: 'Duplicate invoice',
@@ -487,8 +489,12 @@ export const en: Shape<typeof he> = {
     colWho: 'With whom',
     rows: {
       duplicate: 'An invoice that looks like a duplicate',
-      /** 31.12.2026: no amount (the matching engine blocks both at any amount; who-decides.ts). */
-      noOrder: 'An invoice with no order, at any amount',
+      /** 01.01.2027: management may release one under the owner's limit (who-decides.ts). */
+      noOrder: 'An invoice with no order, {amount} incl. VAT or more',
+      noOrderSmall: 'An invoice with no order, under {amount} incl. VAT',
+      noOrderAny: 'An invoice with no order, at any amount',
+      consolidated: 'A consolidated invoice, at any amount',
+      /** 31.12.2026: no amount (the matching engine blocks it at any amount). */
       unordered: 'An item that was not ordered, at any amount',
       blocking: 'A gap that blocks payment',
       large: 'Invoice gaps over {amount}, or over {percent}',
@@ -497,6 +503,7 @@ export const en: Shape<typeof he> = {
       fallback: 'Any other gap, a small warning too',
     },
     auto: 'Closes by itself',
+    either: '{owner} or {manager}',
     blocksTitle: 'What blocks payment',
     blocks: {
       overReceived: 'Billed for more than was received',

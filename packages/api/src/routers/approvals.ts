@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
+import type { SQL } from 'drizzle-orm';
 import {
   and,
   activityEvents,
@@ -16,6 +17,7 @@ import {
   invoices,
   lt,
   matchRuns,
+  or,
   poLines,
   products,
   purchaseOrders,
@@ -31,7 +33,7 @@ import { parseSupplierChecks, supplierChecksSql } from '../recovery/answers';
 import { appError } from '../errors';
 import { openPageQuestionSql } from '../documents/questions';
 import { withJitOff } from '../payRun/jit';
-import { canActOn, expandVisibleRoles } from '../lib/roles';
+import { canActOn, canDecideGap, expandVisibleRoles } from '../lib/roles';
 import { seesNoMoney } from '../lib/staffMoney';
 import { claimableLines, isNeverClaimable, type VatBasis } from '../lib/claims';
 import { formatIlsAgorot } from '../reports/money';
@@ -48,7 +50,7 @@ import {
 import { recipientsForRestaurant } from '../notifications/recipients';
 import { enqueueNotification } from '../notifications/outbox';
 import { stripTrailingSlashes } from '../lib/urls';
-import { heldRolesOf, holderOf, waitingOnOf } from '../invoices/holders';
+import { heldRolesOf, holderFor, isShared, managerArrivalSql, waitingOnOf } from '../invoices/holders';
 import { areaTimeZoneOf, byRoutingOf, gapBasisOf, gapFactsOf, openInvoicesOf, type OpenInvoicesSummary } from '../invoices/holding';
 import { DECIDED_PERIODS, loadDecided, type DecidedList } from '../invoices/history';
 import type { Database } from '@restomatch/db';
@@ -104,6 +106,9 @@ export const WAIVE_REASON_CODES = [
   'not_duplicate',
   'negligible',
   'rule_wrong',
+  // An invoice that came without an order, released as billed (owner decision 01.01.2027).
+  'ordered_by_phone',
+  'standing_service',
   'reviewed',
   'other',
 ] as const;
@@ -210,6 +215,12 @@ function filterWhere(input: QueueFilterInput | undefined) {
     input?.supplierIds?.length ? inArray(invoices.supplierId, input.supplierIds) : undefined,
     input?.invoiceIds?.length ? inArray(matchRuns.invoiceId, input.invoiceIds) : undefined,
   ];
+}
+
+/** The rows of a role's own queue: routed to it, and for the manager the arrivals they may release. */
+function mineWhere(role: UserRole, roles: UserRole[]) {
+  const routed = inArray(discrepancies.requiresRole, roles);
+  return role === 'manager' ? or(routed, managerArrivalSql(sql`${discrepancies}`)) : routed;
 }
 
 /** block → warn → info, then the invoice that is due first, then the biggest ₪ (approvals-14). */
@@ -371,7 +382,7 @@ export const approvalsRouter = router({
             eq(discrepancies.restaurantId, rid),
             inArray(discrepancies.resolutionStatus, [...OPEN_STATUSES]),
             notZeroShortTwin(),
-            scope === 'mine' ? inArray(discrepancies.requiresRole, roles) : undefined,
+            scope === 'mine' ? mineWhere(ctx.session.role, roles) : undefined,
             cursorDate ? lt(discrepancies.createdAt, cursorDate) : undefined,
             !cursorDate && input?.afterId ? afterRow(rid, input.afterId) : undefined,
             ...filterWhere(input),
@@ -398,6 +409,8 @@ export const approvalsRouter = router({
       // A reopened row that still holds a live claim is already claimed (G-14 Q3 R5-5): not
       // "claimable" here either, exactly as queueSummary's count (awaiting.ts) — one allocation.
       const claimable = (r: (typeof rows)[number]) => isClaimableRow(r) && !claims.claimed.has(r.id);
+      const viewer = ctx.session.role;
+      const authority = (r: (typeof rows)[number]) => ({ ...r, status: r.resolutionStatus });
       return rows.map((r) => ({
         ...(r.poId
           ? r
@@ -410,19 +423,21 @@ export const approvalsRouter = router({
          * which would waive it (a rejected duplicate leaves the hold and the leak). Round 7, item 4.
          */
         claimed: claims.claimed.has(r.id),
-        canAct: canActOn(ctx.session.role, r.requiredRole),
+        canAct: canDecideGap(viewer, authority(r)),
         /** Whom it waits for: its routed role, the owner when nobody holds it, or 'unrouted' (owner / manager). */
-        waitingOn: waitingOnOf(r.requiredRole, held),
+        waitingOn: (r.requiredRole == null ? 'unrouted' : holderFor(viewer, authority(r), held)) as AwaitingRouting,
         /** INV-00: why it is with its role (`invoices/holding.ts` GapReason), and who passed it on. */
         reason: gapFacts.reasonOf(r),
         passedOn: gapFacts.passedOnOf(r.id),
         /**
-         * INV-00: whose it is (`holderOf`: as `waitingOn`, but the manager's for no routing, where
+         * INV-00: whose it is for the viewer (`holderFor`: as `waitingOn`, but the manager's for no routing, where
          * `waitingOn` keeps 'unrouted') and since when it waits there (its pass-on, else its
          * creation), the same definition as `holding`, and the VAT basis of `claimAgorot`.
          * `requiredRole` stays the stored role: who may decide is `canAct`.
          */
-        routing: holderOf(r.requiredRole, held),
+        routing: holderFor(viewer, authority(r), held),
+        /** The owner's and the manager's alike (an invoice without an order under the owner's limit). */
+        shared: isShared(authority(r), held),
         since: gapFacts.passedOnOf(r.id)?.at ?? r.createdAt,
         claimBasis: gapBasisOf(r.type),
       }));
@@ -476,7 +491,7 @@ export const approvalsRouter = router({
     )
     .mutation(async ({ ctx, input }) =>
       inTx(ctx, async (tx) => {
-        const row = await loadDecisionRows(tx, ctx, [input.discrepancyId]).then((m) => m.get(input.discrepancyId)!);
+        const row = await loadDecisionRows(tx, ctx, [input.discrepancyId], 'accepted').then((m) => m.get(input.discrepancyId)!);
         if (input.channel === 'quick') {
           const why = quickApproveRefusal(row);
           if (why) {
@@ -512,7 +527,7 @@ export const approvalsRouter = router({
     )
     .mutation(async ({ ctx, input }) =>
       inTx(ctx, async (tx) => {
-        const row = await loadDecisionRows(tx, ctx, [input.discrepancyId]).then((m) => m.get(input.discrepancyId)!);
+        const row = await loadDecisionRows(tx, ctx, [input.discrepancyId], 'rejected').then((m) => m.get(input.discrepancyId)!);
         const { updated } = await decide(tx, ctx, row, {
           decision: 'rejected',
           reason: input.reason,
@@ -554,7 +569,7 @@ export const approvalsRouter = router({
       if (replay) return replay;
       return inTx(ctx, async (tx) => {
         const ids = [...new Set(input.items.map((i) => i.discrepancyId))];
-        const rows = await loadDecisionRows(tx, ctx, ids);
+        const rows = await loadDecisionRows(tx, ctx, ids, input.decision);
         const refusals = bulkRefusals([...rows.values()].map((r) => ({ ...r, discrepancyId: r.id })));
         if (refusals.size > 0) {
           throw new TRPCError({
@@ -602,6 +617,7 @@ export const approvalsRouter = router({
               discrepancyId: d.discrepancyId,
               invoiceId: rows.get(d.discrepancyId)!.invoiceId,
               severity: rows.get(d.discrepancyId)!.severity,
+              type: rows.get(d.discrepancyId)!.type,
               claimAgorot: d.amountAgorot,
             })),
           );
@@ -640,7 +656,7 @@ export const approvalsRouter = router({
     )
     .mutation(async ({ ctx, input }) =>
       inTx(ctx, async (tx) => {
-        const row = await loadDecisionRows(tx, ctx, [input.discrepancyId]).then((m) => m.get(input.discrepancyId)!);
+        const row = await loadDecisionRows(tx, ctx, [input.discrepancyId], 'escalated').then((m) => m.get(input.discrepancyId)!);
         const { updated, auditId } = await decide(tx, ctx, row, {
           decision: 'escalated',
           note: input.note ?? null,
@@ -765,6 +781,7 @@ interface DecisionRow {
   severity: string;
   status: string;
   requiresRole: UserRole | null;
+  ruleId: string | null;
   note: string | null;
   deltaAmount: string | null;
   invoiceId: string | null;
@@ -816,7 +833,7 @@ async function inSavepoint(tx: Database, what: string, fn: (sp: Database) => Pro
  * each (`ensureCanAct` rules). Any id that is not this tenant's → NOT_FOUND
  * (a batch with one foreign id changes nothing).
  */
-async function loadDecisionRows(tx: Database, ctx: Ctx, ids: readonly string[]): Promise<Map<string, DecisionRow>> {
+async function loadDecisionRows(tx: Database, ctx: Ctx, ids: readonly string[], decision: Decision): Promise<Map<string, DecisionRow>> {
   const rid = ctx.session.restaurantId;
   const found = await tx
     .select({
@@ -825,6 +842,7 @@ async function loadDecisionRows(tx: Database, ctx: Ctx, ids: readonly string[]):
       severity: discrepancies.severity,
       status: discrepancies.resolutionStatus,
       requiresRole: discrepancies.requiresRole,
+      ruleId: discrepancies.ruleId,
       note: discrepancies.resolutionNote,
       deltaAmount: discrepancies.deltaAmount,
       invoiceId: matchRuns.invoiceId,
@@ -837,11 +855,14 @@ async function loadDecisionRows(tx: Database, ctx: Ctx, ids: readonly string[]):
     .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.restaurantId, rid)))
     .where(and(eq(discrepancies.restaurantId, rid), inArray(discrepancies.id, [...ids])));
   if (found.length !== new Set(ids).size) throw new TRPCError({ code: 'NOT_FOUND', message: 'discrepancy not found' });
+  // In the order the ids came in: the database gives them in any order, and a refusal names its rows in this one.
+  const byId = new Map(found.map((r) => [r.id, r]));
+  const rows = [...new Set(ids)].map((id) => byId.get(id)!);
   const tctx = { ...ctx, db: tx };
-  for (const r of found) await assertCanAct(tctx, r);
-  const { amounts } = await claimsByRow(tx, rid, found);
+  for (const r of rows) await assertCanAct(tctx, r, decision);
+  const { amounts } = await claimsByRow(tx, rid, rows);
   return new Map(
-    found.map((r) => {
+    rows.map((r) => {
       const a = amounts.get(r.id);
       return [r.id, { ...r, claimAgorot: a && isClaimableRow(r) ? Math.round(a.amount * 100) : 0 }];
     }),
@@ -1129,7 +1150,13 @@ async function replayOf(ctx: Ctx, clientMutationId: string) {
 async function reopenOne(tx: Database, ctx: Ctx, discrepancyId: string) {
   const rid = ctx.session.restaurantId;
   const [row] = await tx
-    .select({ id: discrepancies.id, resolutionStatus: discrepancies.resolutionStatus })
+    .select({
+      id: discrepancies.id,
+      type: discrepancies.type,
+      ruleId: discrepancies.ruleId,
+      requiresRole: discrepancies.requiresRole,
+      resolutionStatus: discrepancies.resolutionStatus,
+    })
     .from(discrepancies)
     .where(and(eq(discrepancies.id, discrepancyId), eq(discrepancies.restaurantId, rid)))
     .limit(1);
@@ -1154,6 +1181,11 @@ async function reopenOne(tx: Database, ctx: Ctx, discrepancyId: string) {
   }
   const prior = (last.before ?? {}) as { status?: string; requiresRole?: UserRole | null; note?: string | null };
   const priorStatus = prior.status === 'escalated' ? 'escalated' : 'open';
+  // Who takes a decision back could still give it now: the role may have changed since.
+  const priorRole = prior.requiresRole !== undefined ? prior.requiresRole : row.requiresRole;
+  if (!canDecideGap(ctx.session.role, { type: row.type, ruleId: row.ruleId, requiredRole: priorRole, status: priorStatus })) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: `role ${ctx.session.role} cannot act on this discrepancy` });
+  }
   const [updated] = await tx
     .update(discrepancies)
     .set({
@@ -1305,8 +1337,11 @@ async function claimsByRow(
  */
 async function assertCanAct(
   ctx: Ctx,
-  row: { id: string; status: string; requiresRole: UserRole | null },
+  row: { id: string; type: string; status: string; requiresRole: UserRole | null; ruleId: string | null },
+  decision: Decision,
 ): Promise<void> {
+  // A release always says why, so the manager's exception covers a waive (or passing it on), never a bare approval.
+  if (decision !== 'accepted' && canDecideGap(ctx.session.role, { ...row, requiredRole: row.requiresRole })) return;
   if (!row.requiresRole) {
     if (canActOn(ctx.session.role, null)) return;
     throw new TRPCError({
@@ -1364,7 +1399,7 @@ export async function computeQueueSummary(
       join ${matchRuns} mr on mr.id = d.match_run_id and mr.restaurant_id = d.restaurant_id
      where d.restaurant_id = ${rid}
        and d.resolution_status in (${sql.join(OPEN_STATUSES.map((st) => sql`${st}`), sql`, `)})
-       and d.requires_role in (${sql.join(visible.map((r) => sql`${r}`), sql`, `)})
+       and (d.requires_role in (${sql.join(visible.map((r) => sql`${r}`), sql`, `)})${role === 'manager' ? sql` or ${managerArrivalSql(sql`d`)}` : sql``})
        and ${openPageQuestionSql(rid, sql`mr.invoice_id`)}`))) as unknown as Array<{ n: number; supplier_checks: unknown }>;
   // Others lane: the routings I do not decide (incl. unrouted), before-VAT ₪
   // like the tile. What I decide goes by the stored routing, so mine ∪ others = all; a lane is
@@ -1372,10 +1407,12 @@ export async function computeQueueSummary(
   const holders = await heldRolesOf(db, rid);
   const laneOf = new Map<AwaitingRouting, { count: number; agorot: number }>();
   for (const l of all?.byRole ?? []) {
-    if (l.role !== 'unrouted' && canActOn(role, l.role)) continue;
+    // What the viewer decides is theirs, also an arrival under the limit that the engine gave the owner (it asks no ₪ back).
+    const count = l.role === 'unrouted' ? l.count : l.count - l.actCount;
+    if (count === 0) continue;
     const name = waitingOnOf(l.role, holders);
     const e = laneOf.get(name) ?? { count: 0, agorot: 0 };
-    laneOf.set(name, { count: e.count + l.count, agorot: e.agorot + Math.round((l.ils?.excl ?? 0) * 100) });
+    laneOf.set(name, { count: e.count + count, agorot: e.agorot + Math.round((l.ils?.excl ?? 0) * 100) });
   }
   const lanes = [...laneOf].map(([name, l]) => ({ role: name, ...l }));
   return {

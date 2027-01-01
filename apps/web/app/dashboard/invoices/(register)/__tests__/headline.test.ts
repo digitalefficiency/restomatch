@@ -348,7 +348,7 @@ describe('the button after the sentence', () => {
 
   /** A gap that comes first in every order, on an invoice the button may not lead to. */
   const SKIPPED: [string, RegisterRow][] = [
-    ['waits to be linked', gapRow('first', { since: daysAgo(40) }, { state: 'awaiting_link', tab: 'awaiting', place: 'wait' })],
+    ['waits for its count', gapRow('first', { since: daysAgo(40) }, { state: 'awaiting_count', tab: 'held', place: 'wait' })],
     ['is included in another', gapRow('first', { since: daysAgo(40) }, { state: 'included', tab: 'included', place: null })],
     ['has a page open in the inbox', gapRow('first', { since: daysAgo(40) }, { pageQuestionOpen: true })],
     // On the desk a gap with no order is linked, not decided; the duplicate itself is the bookkeeper's.
@@ -365,6 +365,14 @@ describe('the button after the sentence', () => {
 
   it.each(SKIPPED)('leads to the desk itself when the only gap is on an invoice that %s', (_why, only) => {
     expect(headlineAction([only], OPEN, 'owner')).toEqual(DESK);
+  });
+
+  it('leads to an invoice that came without an order: it can be paid as billed (owner 01.01.2027)', () => {
+    const arrival = gapRow('first', { since: daysAgo(40) }, { state: 'awaiting_link', tab: 'awaiting', place: 'wait' });
+    expect(headlineAction([arrival, gapRow('next', { severity: 'warn', since: daysAgo(1) })], OPEN, 'owner')).toEqual({
+      kind: 'decide',
+      href: '/dashboard/approvals?invoice=first&sel=gap-first',
+    });
   });
 
   it('leads to the desk itself when the viewer may decide none of the open gaps', () => {

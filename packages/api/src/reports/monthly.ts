@@ -344,7 +344,7 @@ export function issueLabel(type: string, locale: ReportLocale): string {
 const COPY = {
   he: {
     title: 'הדוח החודשי',
-    oneNumber: (amount: string, pct: string) => `${amount} דלפו בחודש שעבר · ${pct} מהרכש`,
+    oneNumber: (amount: string, pct: string | null) => `${amount} דלפו בחודש שעבר${pct ? ` · ${pct} מהרכש` : ''}`,
     leak: 'דליפה',
     ofSpend: 'מהרכש',
     spend: 'רכש שנבדק',
@@ -365,13 +365,13 @@ const COPY = {
       sendClaims: (p: Params, f: Fmt) => `לשלוח ${p.count === 1 ? 'בקשת זיכוי על פער אחד' : `בקשות זיכוי על ${p.count} פערים`} (${f.ils(p.agorot ?? 0)})`,
       linkPending: (p: Params) => `לשייך ${p.count === 1 ? 'חשבונית ממתינה אחת' : `${p.count} חשבוניות ממתינות`} להזמנה`,
       answerQuestions: (p: Params) => `לענות על "זה אותו מוצר?" — ${p.count === 1 ? 'חשבונית אחת מחכה' : `${p.count} חשבוניות מחכות`} לשאלה`,
-      talkToSupplier: (p: Params, f: Fmt) => `לשוחח עם ${p.supplier} — דליפה של ${f.pct(Number(p.pct))} מהרכש`,
+      talkToSupplier: (p: Params, f: Fmt, share = true) => `לשוחח עם ${p.supplier}${share ? ` — דליפה של ${f.pct(Number(p.pct))} מהרכש` : ''}`,
       allClear: () => 'אין משימות פתוחות — כל הכבוד',
     },
   },
   en: {
     title: 'Monthly report',
-    oneNumber: (amount: string, pct: string) => `${amount} leaked last month · ${pct} of spend`,
+    oneNumber: (amount: string, pct: string | null) => `${amount} leaked last month${pct ? ` · ${pct} of spend` : ''}`,
     leak: 'Leak',
     ofSpend: 'of spend',
     spend: 'Checked spend',
@@ -392,7 +392,7 @@ const COPY = {
       sendClaims: (p: Params, f: Fmt) => `Send ${p.count === 1 ? 'a credit request for 1 discrepancy' : `credit requests for ${p.count} discrepancies`} (${f.ils(p.agorot ?? 0)})`,
       linkPending: (p: Params) => `Link ${p.count === 1 ? '1 pending invoice to its order' : `${p.count} pending invoices to their orders`}`,
       answerQuestions: (p: Params) => `Answer "Is this the same product?" — ${p.count === 1 ? '1 invoice is' : `${p.count} invoices are`} waiting for a question`,
-      talkToSupplier: (p: Params, f: Fmt) => `Talk to ${p.supplierEn} — ${f.pct(Number(p.pct))} of spend leaked`,
+      talkToSupplier: (p: Params, f: Fmt, share = true) => `Talk to ${p.supplierEn}${share ? ` — ${f.pct(Number(p.pct))} of spend leaked` : ''}`,
       allClear: () => 'Nothing open — well done',
     },
   },
@@ -428,9 +428,22 @@ export function supplierLabel(s: MonthlyReportSupplier, locale: ReportLocale): s
   return locale === 'en' && s.nameEn ? s.nameEn : s.name;
 }
 
-export function nextActionText(a: NextAction, locale: ReportLocale): string {
-  const fn = COPY[locale].action[a.code] as (p: Params, f: Fmt) => string;
-  return fn(a.params, reportFormatter(locale));
+/** `share: false` leaves the percent out (see showsReportPct). */
+export function nextActionText(a: NextAction, locale: ReportLocale, share = true): string {
+  const fn = COPY[locale].action[a.code] as (p: Params, f: Fmt, share?: boolean) => string;
+  return fn(a.params, reportFormatter(locale), share);
+}
+
+/** Fewer checked invoices than this, and a percent says nothing (the web's `THIN_BASE_INVOICES`; a test holds them equal). */
+export const REPORT_PCT_MIN_INVOICES = 5;
+
+/**
+ * Does the report quote a share of the purchases? The rule of the report's screen (`pctState`): never with nothing checked,
+ * and never while few invoices were. A report closed before the count was kept stays as it was sent.
+ */
+export function showsReportPct(d: Pick<MonthlyReportData, 'spendAgorot' | 'leakPct' | 'checkedInvoiceCount'>): boolean {
+  if (d.spendAgorot <= 0 || d.leakPct == null) return false;
+  return d.checkedInvoiceCount == null || d.checkedInvoiceCount >= REPORT_PCT_MIN_INVOICES;
 }
 
 /* ───────────────────────────── renderers ───────────────────────────── */
@@ -450,7 +463,8 @@ export function monthlyReportEmail(
   const align = locale === 'en' ? 'left' : 'right';
   const opp = locale === 'en' ? 'right' : 'left';
   const month = monthLabel(data.month, locale);
-  const headline = c.oneNumber(f.ils(data.leakAgorot), f.pct(data.leakPct));
+  const share = showsReportPct(data);
+  const headline = c.oneNumber(f.ils(data.leakAgorot), share ? f.pct(data.leakPct) : null);
   const row = (label: string, value: string) =>
     `<tr><td style="padding:7px 0;border-bottom:1px solid ${C.line};color:${C.muted};font-size:14px;text-align:${align}">${esc(label)}</td>` +
     `<td style="padding:7px 0;border-bottom:1px solid ${C.line};font-size:15px;text-align:${opp};white-space:nowrap">${value}</td></tr>`;
@@ -461,7 +475,7 @@ export function monthlyReportEmail(
   const h2 = (t: string) => `<h2 style="margin:16px 0 4px;font-size:15px;font-weight:600;color:${C.ink};text-align:${align}">${esc(t)}</h2>`;
 
   const bodyHtml = `
-    <p style="margin:0 0 8px;font-size:17px;font-weight:700">${ilsSpan(f.ils(data.leakAgorot))} · ${esc(f.pct(data.leakPct))} ${esc(c.ofSpend)}</p>
+    <p style="margin:0 0 8px;font-size:17px;font-weight:700">${ilsSpan(f.ils(data.leakAgorot))}${share ? ` · ${esc(f.pct(data.leakPct))} ${esc(c.ofSpend)}` : ''}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0">
       ${row(c.spend, ilsSpan(f.ils(data.spendAgorot)))}
       ${SHOW_CAUGHT ? row(c.caught, ilsSpan(f.ils(data.caughtAgorot))) : ''}
@@ -470,11 +484,11 @@ export function monthlyReportEmail(
       ${data.recoveryTracked === false ? '' : row(c.outstanding, ilsSpan(f.ils(data.outstandingAgorot)))}
     </table>
     ${h2(c.topSuppliers)}
-    ${list(data.topSuppliers.map((s) => `<strong>${esc(supplierLabel(s, locale))}</strong> — ${ilsSpan(f.ils(s.leakAgorot))} (${esc(f.pct(s.leakPct))})`))}
+    ${list(data.topSuppliers.map((s) => `<strong>${esc(supplierLabel(s, locale))}</strong> — ${ilsSpan(f.ils(s.leakAgorot))}${share ? ` (${esc(f.pct(s.leakPct))})` : ''}`))}
     ${h2(c.topIssues)}
     ${list(data.topIssues.map((i) => `${esc(issueLabel(i.type, locale))} — ${ilsSpan(f.ils(i.amountAgorot))} · ${i.count}`))}
     ${h2(c.nextActions)}
-    ${list(data.nextActions.map((a) => esc(nextActionText(a, locale))))}`;
+    ${list(data.nextActions.map((a) => esc(nextActionText(a, locale, share))))}`;
 
   const html = renderEmail({
     locale,
@@ -496,13 +510,13 @@ export function monthlyReportEmail(
       : [`${c.returned}: ${f.ils(data.returnedAgorot)}`, `${c.outstanding}: ${f.ils(data.outstandingAgorot)}`]),
     '',
     `${c.topSuppliers}:`,
-    ...data.topSuppliers.map((s, i) => `${i + 1}. ${supplierLabel(s, locale)} — ${f.ils(s.leakAgorot)} (${f.pct(s.leakPct)})`),
+    ...data.topSuppliers.map((s, i) => `${i + 1}. ${supplierLabel(s, locale)} — ${f.ils(s.leakAgorot)}${share ? ` (${f.pct(s.leakPct)})` : ''}`),
     '',
     `${c.topIssues}:`,
     ...data.topIssues.map((x, i) => `${i + 1}. ${issueLabel(x.type, locale)} — ${f.ils(x.amountAgorot)}`),
     '',
     `${c.nextActions}:`,
-    ...data.nextActions.map((a) => `• ${nextActionText(a, locale)}`),
+    ...data.nextActions.map((a) => `• ${nextActionText(a, locale, share)}`),
     ...(opts.reportUrl ? ['', opts.reportUrl] : []),
   ].join('\n');
 
@@ -518,9 +532,10 @@ export function monthlyReportWhatsApp(
   const locale = opts.locale ?? 'he';
   const c = COPY[locale];
   const f = reportFormatter(locale);
+  const share = showsReportPct(data);
   const lines = [
     `*${c.title} · ${monthLabel(data.month, locale)}*`,
-    c.oneNumber(f.ils(data.leakAgorot), f.pct(data.leakPct)),
+    c.oneNumber(f.ils(data.leakAgorot), share ? f.pct(data.leakPct) : null),
     (SHOW_CAUGHT ? `${c.caught}: ${f.ils(data.caughtAgorot)} · ` : '') +
       `${c.claimed}: ${f.ils(data.claimedAgorot)}` +
       (data.recoveryTracked === false ? '' : ` · ${c.returned}: ${f.ils(data.returnedAgorot)}`),
@@ -528,7 +543,7 @@ export function monthlyReportWhatsApp(
   const top = data.topSuppliers[0];
   if (top) lines.push(`${c.topSupplier}: ${supplierLabel(top, locale)} (${f.ils(top.leakAgorot)})`);
   const first = data.nextActions[0];
-  if (first) lines.push(`➜ ${nextActionText(first, locale)}`);
+  if (first) lines.push(`➜ ${nextActionText(first, locale, share)}`);
   // Truncate the body, never the link (it goes last and must survive).
   const tail = opts.reportUrl ? `\n${opts.reportUrl}` : '';
   let text = lines.join('\n');

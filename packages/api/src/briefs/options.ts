@@ -10,7 +10,11 @@ export type BriefOptionKey =
   | 'rematchAlerts'
   | 'orderReminders'
   | 'supplierDelays'
-  | 'eveningDigest';
+  | 'eveningDigest'
+  // AU-12
+  | 'slaNudge'
+  | 'weeklyDigest'
+  | 'allocationCountdown';
 
 export function briefOptionOn(settings: unknown, key: BriefOptionKey): boolean {
   return automationOption(settings, key);

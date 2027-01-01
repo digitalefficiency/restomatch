@@ -32,6 +32,18 @@ export const en: Shape<typeof he> = {
     title: 'Upgrade your plan to unlock {feature}',
     body: '{feature} is available on paid plans. Upgrade your account for full access.',
     cta: 'See plans & upgrade',
+    newWork: {
+      trialGrace: 'The trial ended on {date}, new invoices are read until {until}',
+      trialStopped: 'New invoices are not being read, the trial ended on {date}',
+      paymentFailed: 'The last charge did not go through, new invoices are still read',
+      canceledUntil: 'The plan was canceled, new invoices are read until {until}',
+      canceledOn: 'New invoices are not being read, the plan ended on {date}',
+      canceled: 'New invoices are not being read, the plan was canceled',
+      management: 'New invoices are not being read now, talk to the owner',
+      floor: 'New invoices are waiting, talk to the owner',
+      kept: 'Everything you already have stays open to view and download',
+      actions: { plans: 'Choose a plan', contact: 'Talk to us' },
+    },
   },
   errorNotice: { title: 'Something went wrong' },
   activity: {

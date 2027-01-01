@@ -36,8 +36,8 @@ async function guide(supplierId: string) {
   for (const daysAgo of [21, 14, 7]) {
     const at = new Date(new Date(SLOT).getTime() - daysAgo * 86_400_000).toISOString();
     const [po] = await sql<{ id: string }[]>`
-      insert into purchase_orders (restaurant_id, supplier_id, status, source, created_at, sent_at, created_by)
-      values (${rid}, ${supplierId}, 'sent', 'manual', ${at}, ${at}, ${uids.chef!}) returning id`;
+      insert into purchase_orders (restaurant_id, supplier_id, status, source, created_at, sent_at, sent_channel, created_by)
+      values (${rid}, ${supplierId}, 'sent', 'manual', ${at}, ${at}, 'whatsapp', ${uids.chef!}) returning id`;
     await sql`insert into po_lines (po_id, product_id, raw_description, qty_ordered, unit, unit_price_expected)
               values (${po!.id}, ${pid}, 'עגבניות', 10, 'kg', 8.5), (${po!.id}, null, 'בצל', 3, 'kg', 4)`;
   }
@@ -91,8 +91,9 @@ afterAll(async () => {
 });
 
 describe('09:00 prepared drafts (AU-11 a)', () => {
-  it('option off (default) → AU-04 A5 lines only, no prepared draft', async () => {
+  it('option off → AU-04 A5 lines only, no prepared draft', async () => {
     await guide(sid);
+    await setOption({ preparedOrderDraft: false });
     await processOrderReminders(job({ restaurantId: rid, forDate: SLOT }));
     const drafts = await sql`select id from purchase_orders where restaurant_id = ${rid} and source = 'recurring'`;
     expect(drafts).toHaveLength(0);
@@ -101,9 +102,8 @@ describe('09:00 prepared drafts (AU-11 a)', () => {
     expect(out).toHaveLength(3); // owner, manager, chef
   });
 
-  it('option on → one draft; one "טיוטה מוכנה" message per orderer instead of A5; a re-run adds nothing', async () => {
+  it('on by default → one draft; one "טיוטה מוכנה" message per orderer instead of A5; a re-run adds nothing', async () => {
     await guide(sid);
-    await setOption({ preparedOrderDraft: true });
     await processOrderReminders(job({ restaurantId: rid, forDate: SLOT }));
     const drafts = await sql<{ id: string; source_ref: string; created_by: string | null }[]>`
       select id, source_ref, created_by from purchase_orders where restaurant_id = ${rid} and supplier_id = ${sid} and status = 'draft'`;
@@ -113,7 +113,7 @@ describe('09:00 prepared drafts (AU-11 a)', () => {
     expect(forSupplier.map((o) => o.dedupe_key.split(':')[1])).toEqual(['A16', 'A16', 'A16']); // never an A5 line for it
     expect(forSupplier.map((o) => o.target.split('-').pop()).sort()).toEqual(['chef@example.test', 'manager@example.test', 'owner@example.test']);
     for (const o of forSupplier) {
-      expect(o.subject).toBe('טיוטה מוכנה לתנובה · 2 פריטים · השליחה עד 14:00');
+      expect(o.subject).toBe('טיוטת הזמנה מוכנה לתנובה · 2 פריטים · שלחו עד 14:00');
       expect(o.body).toContain(`/dashboard/go?r=${rid}`);
       expect(o.body).not.toMatch(/₪|\d+\.\d{2}(?!\d)/);
     }
@@ -134,7 +134,7 @@ describe('09:00 prepared drafts (AU-11 a)', () => {
     expect(d!.source_ref).toBe(`au:A16:${earlySid}:2026-10-26`);
     const msgs = (await rows()).filter((o) => o.dedupe_key.includes(earlySid));
     expect(msgs).toHaveLength(3);
-    expect(msgs[0]!.subject).toBe('טיוטה מוכנה לשטראוס ליום שני 26/10 · 2 פריטים · השליחה עד 07:30');
+    expect(msgs[0]!.subject).toBe('טיוטת הזמנה מוכנה לשטראוס · 2 פריטים · שלחו עד יום שני 26/10 ב-07:30');
   });
 
   it('a supplier already ordered today → no draft, no message', async () => {
@@ -194,8 +194,8 @@ describe('early cut-off, daily supplier (review fixes)', () => {
   it("today's prepared draft was already sent yesterday → today's order, no A5 nag and no new draft", async () => {
     await guide(dailySid);
     await setOption({ preparedOrderDraft: true });
-    await sql`insert into purchase_orders (restaurant_id, supplier_id, status, source, source_ref, created_at, sent_at)
-              values (${rid}, ${dailySid}, 'sent', 'recurring', ${`au:A16:${dailySid}:2026-10-25`}, '2026-10-24T07:00:00Z', '2026-10-24T12:00:00Z')`;
+    await sql`insert into purchase_orders (restaurant_id, supplier_id, status, source, source_ref, created_at, sent_at, sent_channel)
+              values (${rid}, ${dailySid}, 'sent', 'recurring', ${`au:A16:${dailySid}:2026-10-25`}, '2026-10-24T07:00:00Z', '2026-10-24T12:00:00Z', 'email')`;
     await processOrderReminders(job({ restaurantId: rid, forDate: SLOT }));
     const msgs = (await rows()).filter((o) => o.dedupe_key.includes(dailySid));
     expect(msgs.some((o) => o.dedupe_key.startsWith('au:A5:'))).toBe(false);
@@ -205,8 +205,8 @@ describe('early cut-off, daily supplier (review fixes)', () => {
     await guide(dailySid);
     await setOption({ preparedOrderDraft: true });
     // 08:30 IL today = after today's 08:00 cut-off → it is tomorrow's order.
-    await sql`insert into purchase_orders (restaurant_id, supplier_id, status, source, created_at, sent_at)
-              values (${rid}, ${dailySid}, 'sent', 'manual', '2026-10-25T06:30:00Z', '2026-10-25T06:30:00Z')`;
+    await sql`insert into purchase_orders (restaurant_id, supplier_id, status, source, created_at, sent_at, sent_channel)
+              values (${rid}, ${dailySid}, 'sent', 'manual', '2026-10-25T06:30:00Z', '2026-10-25T06:30:00Z', 'email')`;
     await processOrderReminders(job({ restaurantId: rid, forDate: SLOT }));
     expect(await sql`select id from purchase_orders where restaurant_id = ${rid} and supplier_id = ${dailySid} and status = 'draft'`).toHaveLength(0);
   });
@@ -363,7 +363,7 @@ describe("yesterday's notice never hides today's A5; tomorrow's deadline is IL w
     for (const x of r) {
       expect(x.status).toBe('queued');
       expect(new Date(x.scheduled_at!).toISOString()).toBe('2026-10-29T04:00:00.000Z');
-      expect(x.subject).toBe('טיוטה מוכנה לדגי חמישי ליום חמישי 29/10 · 2 פריטים · השליחה עד 08:00');
+      expect(x.subject).toBe('טיוטת הזמנה מוכנה לדגי חמישי · 2 פריטים · שלחו עד יום חמישי 29/10 ב-08:00');
       expect(x.payload.expiresAt).toBe('2026-10-29T06:00:00.000Z');
     }
   });

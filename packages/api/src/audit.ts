@@ -123,9 +123,33 @@ export type AuditAction =
   | 'contracts.prices_locked'
   | 'price_alert.dismissed'
   | 'price_alert.reopened'
+  // AU-10: intake with less handwork
+  | 'ingest.loose_registered'
+  | 'ingest.bulk_approved'
+  | 'ingest.sender_proposal_accepted'
+  | 'ingest.sender_proposal_dismissed'
+  | 'ingest.copy_held'
+  | 'ingest.copy_resolved'
   // AU-09: a person checked which delivery notes a consolidated invoice covers, and took it back
   | 'consolidated.set_chosen'
-  | 'consolidated.set_undone';
+  | 'consolidated.set_undone'
+  // Owner decision 01.01.2027: the owner or management released a consolidated invoice for payment, and took it back
+  | 'consolidated.released'
+  | 'consolidated.release_undone'
+  // AU-12: a gap nobody decided was told to its holder (level 24) or to the owner (level 48)
+  | 'approvals.sla_nudged'
+  // AU-15: a proposed contract price (after: key, contractPrice, validFrom, waives, automationId 'A20')
+  | 'suggestion.accepted'
+  | 'suggestion.dismissed'
+  | 'suggestion.restored'
+  // AU-22: the page for a supplier meeting (after: period, sections; never a price)
+  | 'supplier.pack_opened'
+  | 'supplier.pack_exported'
+  | 'supplier.reply_drafted'
+  // AU-18: the missing-documents list was sent to a person, had nothing in it, or a supplier's text was opened
+  | 'missingDocs.sent'
+  | 'missingDocs.clean'
+  | 'missingDocs.request_opened';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */

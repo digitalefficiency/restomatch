@@ -320,6 +320,7 @@ async function settingsEffective(page: Page) {
   type V = Record<string, { value: number }>;
   const d = ((await res.json()) as { result: { data: { json: { approvalThresholds: V; tolerances: V } } } }).result.data.json;
   return {
+    largeNoOrder: d.approvalThresholds.largeInvoiceWithoutPo!.value,
     large: d.approvalThresholds.cumulativeLargeAmount!.value,
     largePct: d.approvalThresholds.cumulativeLargePct!.value,
     medium: d.approvalThresholds.cumulativeMediumAmountMin!.value,
@@ -866,6 +867,8 @@ test.describe('A8 · the card "מי מחליט על מה"', () => {
         expect(ids).toEqual([
           'duplicate-invoice',
           'large-invoice-without-po',
+          'no-order-small',
+          'consolidated',
           'unordered-item-significant',
           'severity-block',
           'cumulative-large',
@@ -873,14 +876,22 @@ test.describe('A8 · the card "מי מחליט על מה"', () => {
           'minor-info',
           'fallback',
         ]);
-        // An invoice with no order and an unordered item: the owner, at any amount (no ₪ on either row, 31.12).
-        for (const id of ['large-invoice-without-po', 'unordered-item-significant']) {
-          await expect(row(id)).toContainText(gapHe.role.owner.bare);
-          await expect(row(id)).toContainText('בכל סכום');
-          expect(await row(id).innerText()).not.toMatch(/\d|₪/);
-        }
+        // An unordered item: the owner, at any amount (no ₪ on the row, 31.12).
+        await expect(row('unordered-item-significant')).toContainText(gapHe.role.owner.bare);
+        await expect(row('unordered-item-significant')).toContainText('בכל סכום');
+        expect(await row('unordered-item-significant').innerText()).not.toMatch(/\d|₪/);
         // The restaurant's numbers, read from the server as the same viewer: never typed here.
         const eff = await settingsEffective(page);
+        // An invoice with no order: the owner's from the limit, either's under it; a consolidated one: either's (owner, 01.01.2027).
+        const limit = eff.largeNoOrder.toLocaleString('en-US');
+        await expect(row('large-invoice-without-po')).toContainText(limit);
+        await expect(row('large-invoice-without-po')).toContainText(gapHe.role.owner.bare);
+        await expect(row('large-invoice-without-po')).not.toContainText(gapHe.role.manager.bare);
+        await expect(row('no-order-small')).toContainText(limit);
+        for (const id of ['no-order-small', 'consolidated']) {
+          await expect(row(id)).toContainText(gapHe.role.owner.bare);
+          await expect(row(id)).toContainText(gapHe.role.manager.bare);
+        }
         await expect(row('cumulative-large')).toContainText(String(eff.large));
         await expect(row('cumulative-large')).toContainText(pct(eff.largePct));
         await expect(row('cumulative-medium')).toContainText(String(eff.medium));

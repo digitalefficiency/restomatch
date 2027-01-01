@@ -93,6 +93,7 @@ export const he = {
     openCarrier: 'לחשבונית שמשולמת',
     toQuestions: 'לשאלות',
     openInvoice: 'פתיחת החשבונית',
+    toRelease: 'לשחרור לתשלום',
   },
   csv: {
     /** `{role}`: INV-00's `roleWord('bookkeeper', 'to')` ("להנהלת החשבונות"). */

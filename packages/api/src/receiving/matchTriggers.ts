@@ -11,7 +11,8 @@ import {
   sql,
   type Database,
 } from '@restomatch/db';
-import { HELD_FOR_RECEIPTS_KEY } from '@restomatch/charts';
+import { confirmedCopySql, HELD_FOR_RECEIPTS_KEY } from '@restomatch/charts';
+import { INVOICE_REREADABLE, statusInSql } from '../lifecycle/predicates';
 import { buildMatchInputForInvoice, PO_MATCH_WINDOW_DAYS } from '../match/buildMatchInput';
 
 /**
@@ -291,11 +292,32 @@ export async function invoicesWaitingOnReceipt(
       and(
         eq(invoices.restaurantId, restaurantId),
         sql`${invoices.ocrPayload} -> 'raw' -> ${sql.raw(`'${HELD_FOR_RECEIPTS_KEY}'`)} = jsonb_build_array(${grId}::text)`,
-        sql`${invoices.status} not in ('approved', 'paid', 'ocr_pending')`,
+        sql`${invoices.status} not in ('approved', 'paid', 'ocr_pending')
+          and not coalesce((${invoices.ocrPayload} -> 'raw') ?| array['duplicateOf', 'possibleDuplicateOf'], false)`,
       ),
     );
   for (const h of held) if (!out.includes(h.id)) out.push(h.id);
+  for (const id of await originalsOfScansOn(tx, restaurantId, grId)) if (!out.includes(id)) out.push(id);
   return out;
+}
+
+/**
+ * AU-10: the invoices whose COPY is a scan of this receipt. The photo taken at the dock says which
+ * delivery the paper belongs to; once a person ruled the photo a copy, the invoice that is paid (the
+ * e-mailed one, often matched before the goods came, with no receipt) is the one to compare with the
+ * count. Never a signed-off one, nor one already matched with a receipt.
+ */
+export async function originalsOfScansOn(tx: Database, restaurantId: string, grId: string): Promise<string[]> {
+  const rows = (await tx.execute(sql`
+    SELECT DISTINCT o.id FROM invoices c
+      JOIN invoices o ON o.restaurant_id = c.restaurant_id AND o.supplier_id = c.supplier_id
+       AND o.id::text = c.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'invoiceId'
+     WHERE c.restaurant_id = ${restaurantId} AND ${confirmedCopySql('c')}
+       AND (c.ocr_payload -> 'raw' ->> 'scanGrId' = ${grId}
+         OR c.ocr_payload -> 'raw' -> ${sql.raw(`'${HELD_FOR_RECEIPTS_KEY}'`)} = jsonb_build_array(${grId}::text))
+       AND ${statusInSql(sql`o.status`, INVOICE_REREADABLE)}
+       AND NOT EXISTS (SELECT 1 FROM match_runs mr WHERE mr.invoice_id = o.id AND mr.restaurant_id = o.restaurant_id AND mr.gr_id IS NOT NULL)`)) as unknown as Array<{ id: string }>;
+  return rows.map((r) => r.id);
 }
 
 /** Statuses a receipt submit must never re-open: a person already signed the invoice off. */
@@ -360,8 +382,9 @@ export function rematchHoldReason(
   grId?: string | null,
 ): 'settled' | 'awaiting_review' | null {
   if (hasPriorRun) return inv.status === 'approved' || inv.status === 'paid' ? 'settled' : null;
-  const raw = (inv.ocrPayload as { raw?: { duplicateOf?: unknown } } | null | undefined)?.raw;
-  if (raw?.duplicateOf !== undefined) return 'awaiting_review';
+  const raw = (inv.ocrPayload as { raw?: { duplicateOf?: unknown; possibleDuplicateOf?: unknown } } | null | undefined)?.raw;
+  // A copy, or a paper that may be one (AU-10): a person answers first.
+  if (raw?.duplicateOf !== undefined || raw?.possibleDuplicateOf !== undefined) return 'awaiting_review';
   if (inv.status === 'matched') return null;
   return grId && heldForReceipts(inv.ocrPayload).includes(grId) ? null : 'awaiting_review';
 }

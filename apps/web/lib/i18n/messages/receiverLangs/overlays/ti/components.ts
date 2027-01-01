@@ -33,6 +33,18 @@ export const components: Shape<typeof he> = {
     title: '{feature} ንምኽፋት ፓኬጅኩም ኣመሓይሹ',
     body: '{feature} ኣብ ናይ ክፍሊት ፓኬጃት ይርከብ። ምሉእ ተበጻሕነት ንምርካብ ኣካውንትኩም ኣመሓይሹ።',
     cta: 'ፓኬጃት ርኣዩ እሞ ኣመሓይሹ',
+    newWork: {
+      trialGrace: 'ናይ ፈተነ ግዜ ብ{date} ተወዲኡ፡ ሓደስቲ ፋቱራታት ክሳብ {until} ይንበቡ',
+      trialStopped: 'ሓደስቲ ፋቱራታት ኣይንበቡን ኣለዉ፡ ናይ ፈተነ ግዜ ብ{date} ተወዲኡ',
+      paymentFailed: 'ናይ መወዳእታ ክፍሊት ኣይሓለፈን፡ ሓደስቲ ፋቱራታት ግን ይንበቡ ኣለዉ',
+      canceledUntil: 'ውጥን ተሰሪዙ፡ ሓደስቲ ፋቱራታት ክሳብ {until} ይንበቡ',
+      canceledOn: 'ሓደስቲ ፋቱራታት ኣይንበቡን ኣለዉ፡ ውጥን ብ{date} ተወዲኡ',
+      canceled: 'ሓደስቲ ፋቱራታት ኣይንበቡን ኣለዉ፡ ውጥን ተሰሪዙ',
+      management: 'ሓደስቲ ፋቱራታት ሕጂ ኣይንበቡን ኣለዉ፡ ንዋና ቤት ምግቢ ኣዘራርቡ',
+      floor: 'ሓደስቲ ፋቱራታት ይጽበዩ ኣለዉ፡ ንዋና ቤት ምግቢ ኣዘራርቡ',
+      kept: 'ኩሉ ዘሎ ክርአን ክወርድን ክፉት እዩ',
+      actions: { plans: 'ውጥን ምረጹ', contact: 'ኣዘራርቡና' },
+    },
   },
   errorNotice: { title: 'ገለ ጌጋ ተፈጢሩ' },
   activity: {

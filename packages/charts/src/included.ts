@@ -61,3 +61,27 @@ export function creditNoteRecordedSql(alias: string) {
   const a = sql.raw(alias);
   return sql`EXISTS (SELECT 1 FROM credit_notes cn WHERE cn.restaurant_id = ${a}.restaurant_id AND cn.idempotency_key = ${a}.id)`;
 }
+
+/**
+ * AU-10 (A15c): a person ruled this invoice the same paper as another ("זו אותה חשבונית"). It is
+ * finished: it waits for nobody and no sum counts it, its ₪ being the other invoice's. A copy by
+ * number that nobody answered yet has no basis and is not this. Alias given.
+ */
+export function confirmedCopySql(alias: string) {
+  return sql`COALESCE(${sql.raw(alias)}.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'basis' = 'cross_channel', false)`;
+}
+
+/**
+ * The same rule as a filter: this invoice is a purchase. Two conditions side by side, so the planner
+ * joins the notes once; NOT over the OR above is a subquery per row (the export's JIT guard).
+ */
+export function isPurchaseSql(alias: string) {
+  const a = sql.raw(alias);
+  return sql`(NOT COALESCE(${a}.status = 'parsed' AND ${a}.ocr_payload -> 'raw' ->> 'kind' IN (${sql.join(NOT_PURCHASE_KINDS.map((k) => sql`${k}`), sql`, `)}), false)
+    AND NOT EXISTS (SELECT 1 FROM credit_notes cn WHERE cn.restaurant_id = ${a}.restaurant_id AND cn.idempotency_key = ${a}.id))`;
+}
+
+/** A credit note that waits for a person's press: not recorded, and not ruled a copy. Alias given. */
+export function creditNoteWaitingSql(alias: string) {
+  return sql`(${creditNoteDocumentSql(alias)} AND NOT ${confirmedCopySql(alias)} AND NOT ${creditNoteRecordedSql(alias)})`;
+}

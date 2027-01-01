@@ -56,7 +56,7 @@ import {
 } from '../receiving/matchTriggers';
 import { devOcrStubEnabled, buildDevOcrStub } from '../receiving/devOcrStub';
 import { isAllowedScanUrl } from '../lib/scanUrls';
-import { isInvoiceNumberTaken, readDuplicateOf, withoutDuplicateOf } from '../lib/invoiceDedupe';
+import { isConfirmedCopy, isInvoiceNumberTaken, readDuplicateOf, withoutDuplicateOf } from '../lib/invoiceDedupe';
 import { appError } from '../errors';
 import { recordAudit } from '../audit';
 import type { MemberSession } from '../context';
@@ -862,7 +862,8 @@ export const receivingRouter = router({
       if (p.invoiceNumber !== undefined) set.invoiceNumber = p.invoiceNumber?.trim() || null;
       // A real number that saves cleanly settles a "possible duplicate" read;
       // null keeps the marker (the correction form sends null on every save).
-      if (set.invoiceNumber && readDuplicateOf(current.ocrPayload)) {
+      // AU-10: nor does a number undo what a person ruled a copy; only its own undo does.
+      if (set.invoiceNumber && readDuplicateOf(current.ocrPayload) && !isConfirmedCopy(current.ocrPayload)) {
         set.ocrPayload = withoutDuplicateOf(current.ocrPayload);
       }
       if (p.invoiceDate !== undefined) set.invoiceDate = p.invoiceDate;

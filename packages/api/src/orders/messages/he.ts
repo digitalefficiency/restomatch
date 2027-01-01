@@ -14,11 +14,11 @@ function heDay(orderDay: string | undefined): string {
 
 export const ordersAutopilotHe = {
   preparedTitle: (supplier: string, items: number, cutoff: string | null) =>
-    `טיוטה מוכנה ל${supplier} · ${items === 1 ? 'פריט אחד' : `${items} פריטים`}${cutoff ? ` · השליחה עד ${cutoff}` : ''}`,
+    `טיוטת הזמנה מוכנה ל${supplier} · ${items === 1 ? 'פריט אחד' : `${items} פריטים`}${cutoff ? ` · שלחו עד ${cutoff}` : ''}`,
   // Names the order day, not "מחר": a capped row can be delivered on the order day itself.
   preparedTomorrowTitle: (supplier: string, items: number, cutoff: string | null, orderDay?: string) =>
-    `טיוטה מוכנה ל${supplier} ל${heDay(orderDay)} · ${items === 1 ? 'פריט אחד' : `${items} פריטים`}${cutoff ? ` · השליחה עד ${cutoff}` : ''}`,
-  preparedCta: 'פתחו את הטיוטה',
+    `טיוטת הזמנה מוכנה ל${supplier} · ${items === 1 ? 'פריט אחד' : `${items} פריטים`} · שלחו עד ${heDay(orderDay)}${cutoff ? ` ב-${cutoff}` : ''}`,
+  preparedCta: 'נשלחת לספק רק בלחיצה שלכם · פתחו את הטיוטה',
   preparedDetailNote: 'הוכנה אוטומטית · בדקו כמויות לפני שליחה',
   preparedOpenBy: (name: string) => `פתוחה אצל ${name}`,
   backorderTitle: (supplier: string, missing: number) =>

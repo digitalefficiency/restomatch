@@ -9,6 +9,7 @@ import { CheckCircle2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Badge, Button, Card, Field, Input, type BadgeTone } from '@/lib/components';
 import { DateField, MoneyInput, QuantityInput } from '@/lib/components/form';
+import { QuotaReason } from '@/lib/components/QuotaReason';
 import { formatIls } from '@/lib/money';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
@@ -361,11 +362,13 @@ export function InvoiceCorrection({
           data-testid={invoice.ocrFailed ? 'invoice-ocr-failed' : 'invoice-ocr-pending'}
           className="rounded-md bg-surface-2 px-3 py-2 text-sm text-ink"
         >
-          {invoice.ocrFailed
-            ? invoice.ocrFailureReason === 'quota_exceeded'
-              ? t('correction.ocrQuota')
-              : t('correction.ocrFailed')
-            : t('correction.ocrPending')}
+          {!invoice.ocrFailed ? (
+            t('correction.ocrPending')
+          ) : invoice.ocrFailureReason === 'quota_exceeded' ? (
+            <QuotaReason>{t('correction.ocrQuota')}</QuotaReason>
+          ) : (
+            t('correction.ocrFailed')
+          )}
         </div>
       ) : null}
 

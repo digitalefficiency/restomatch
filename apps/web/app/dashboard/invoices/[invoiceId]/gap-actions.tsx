@@ -87,7 +87,7 @@ export function GapActions({ gap, decided, slot, features, screen }: GapActionsP
     return (
       <div data-testid="gap-actions" data-slot={slot} data-gap={gap.id}>
         <p data-testid="gap-readonly" className="text-sub text-muted">
-          {notYoursText(gap.routing, slot === 'dialog' ? 'short' : 'full', locale)}
+          {notYoursText(gap.routing, slot === 'dialog' ? 'short' : 'full', locale, gap.shared)}
         </p>
       </div>
     );

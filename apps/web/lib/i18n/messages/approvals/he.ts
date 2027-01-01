@@ -134,7 +134,7 @@ export const he = {
         claimPay: '1 לבקשת זיכוי, 2 לתשלום כפי שחויב',
         duplicate: '1 לעצירת התשלום על העותק, 2 לתשלום',
         review: '1 לסימון כנבדק',
-        link: '1 לשיוך להזמנה',
+        link: '1 לשיוך להזמנה, 2 לתשלום כפי שחויב',
         escalate: '3 להעברה {role}',
         undo: 'Z לביטול',
       },
@@ -233,6 +233,7 @@ export const he = {
       qtyShort: 'תשלמו ל{supplier} {amount} לפני מע״מ על {qty} שחסרו.',
       unordered: 'תשלמו ל{supplier} {amount} לפני מע״מ על פריט שלא הוזמן.',
       duplicate: 'תשלמו ל{supplier} {amount} כולל מע״מ על העותק.',
+      arrival: 'תשלמו ל{supplier} {amount} כולל מע״מ בלי הזמנה.',
       vat: 'תשלמו ל{supplier} {amount} של מע״מ מעל השיעור.',
       vatBelow: 'המע״מ בחשבונית נמוך מהשיעור ב־{amount}.',
       total: 'תשלמו ל{supplier} {amount} לפני מע״מ מעל סכום השורות.',
@@ -338,6 +339,8 @@ export const he = {
     not_duplicate: 'זו חשבונית אחרת, לא כפולה',
     negligible: 'סכום זניח',
     rule_wrong: 'הכלל או הסף שגויים',
+    ordered_by_phone: 'הוזמן בטלפון',
+    standing_service: 'שירות קבוע בלי הזמנה',
     other: 'אחר',
     otherLabel: 'הסיבה',
     otherConfirm: 'שלמו כפי שחויב',
@@ -442,8 +445,7 @@ export const he = {
     },
     UNORDERED_ARRIVAL: {
       label: 'ממתינה לשיוך להזמנה',
-      explain:
-        'לא נמצאה הזמנה תואמת — לרוב חשבונית מרכזת או חשבונית שהגיעה מחוץ לחלון התאריכים. לא נספר כדליפה עד שיוך.',
+      explain: 'לא נמצאה הזמנה שמתאימה לחשבונית.',
     },
     DUPLICATE_INVOICE: {
       label: 'חשבונית כפולה',
@@ -501,8 +503,12 @@ export const he = {
     colWho: 'אצל מי',
     rows: {
       duplicate: 'חשבונית שנראית כפולה',
-      /** 31.12.2026: no amount (the matching engine blocks both at any amount; who-decides.ts). */
-      noOrder: 'חשבונית בלי הזמנה, בכל סכום',
+      /** 01.01.2027: management may release one under the owner's limit (who-decides.ts). */
+      noOrder: 'חשבונית בלי הזמנה, {amount} כולל מע״מ ומעלה',
+      noOrderSmall: 'חשבונית בלי הזמנה, פחות מ־{amount} כולל מע״מ',
+      noOrderAny: 'חשבונית בלי הזמנה, בכל סכום',
+      consolidated: 'חשבונית מרכזת, בכל סכום',
+      /** 31.12.2026: no amount (the matching engine blocks it at any amount). */
       unordered: 'פריט שלא הוזמן, בכל סכום',
       blocking: 'פער שחוסם תשלום',
       large: 'הפערים בחשבונית מעל {amount}, או מעל {percent}',
@@ -511,6 +517,7 @@ export const he = {
       fallback: 'כל פער אחר, גם אזהרה קטנה',
     },
     auto: 'נסגר לבד',
+    either: '{owner} או {manager}',
     blocksTitle: 'מה חוסם תשלום',
     blocks: {
       overReceived: 'חיוב על יותר ממה שהתקבל',

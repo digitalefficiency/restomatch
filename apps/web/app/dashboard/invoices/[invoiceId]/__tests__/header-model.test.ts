@@ -131,7 +131,8 @@ describe('headerFacts: the total with its basis, and the days left by the Israel
     expect(headerFacts(detail({ state: 'paid' }), new Date('2026-11-16T12:00:00Z'), 'he', TZ).payBy?.remainder).toBeNull();
   });
 
-  it('no date to pay by: none from the server, or a page included in another invoice', () => {
+  it('no date to pay by: none from the server, or a page included in another invoice, or a copy of one', () => {
+    expect(headerFacts({ ...detail({ state: 'held_duplicate' }), confirmedCopy: true }, new Date(), 'he', TZ).payBy).toBeNull();
     expect(headerFacts(detail({ payBy: null }), new Date(), 'he', TZ).payBy).toBeNull();
     expect(headerFacts(detail({ state: 'included' }), new Date(), 'he', TZ).payBy).toBeNull();
   });

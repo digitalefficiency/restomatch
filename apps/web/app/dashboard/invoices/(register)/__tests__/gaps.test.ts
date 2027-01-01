@@ -164,6 +164,12 @@ describe('the totals under the rows', () => {
     });
   });
 
+  it('a paper ruled a copy is listed, but its ₪ is in no sum (AU-10)', () => {
+    const copy = makeRow({ state: 'held_duplicate', tab: 'review', place: 'dup', confirmedCopy: true });
+    expect(listTotals([makeRow(), copy])).toMatchObject({ count: 2, totalAgorot: 118_000 });
+    expect(listTotals([copy]).totalAgorot).toBeNull();
+  });
+
   it('an invoice that was not read yet is counted, and its total is left out', () => {
     const beingRead = makeRow({ state: 'in_ocr', tab: 'awaiting', place: 'wait', totalInclVatAgorot: 0 });
     const rows = [makeRow({ totalInclVatAgorot: 118_000 }), beingRead];
@@ -340,12 +346,13 @@ describe('an invoice whose open gaps carry no ₪', () => {
   });
 });
 
-describe('a gap that the desk can only link', () => {
+describe('a gap "להחלטה" does not lead to', () => {
   const WAITS = { state: 'awaiting_link', tab: 'awaiting', place: 'wait' } as const satisfies Partial<RegisterRow>;
   const duplicateRule = { ruleId: 'duplicate-invoice', kind: 'duplicate', blockPricePercent: null, bandAgorot: null } as const;
 
   it.each<[string, RegisterRow, boolean]>([
-    ['an invoice that waits to be linked', makeOpenRow({ openAgorot: agorot() }, WAITS), true],
+    ['an invoice that waits to be linked: linked, or paid as billed', makeOpenRow({ openAgorot: agorot() }, WAITS), false],
+    ['an invoice that waits for its count', makeOpenRow({ openAgorot: agorot() }, { ...WAITS, state: 'awaiting_count' }), true],
     ['a held copy whose own gap is that it has no order', makeOpenRow({ openAgorot: agorot() }, COPY), true],
     ['the same copy for the bookkeeper: is it a duplicate?', makeOpenRow({ openAgorot: agorot(), reason: duplicateRule }, COPY), false],
     ['a held copy with a gap of ₪', makeOpenRow({ openAgorot: agorot({ vat: 1_700 }) }, COPY), false],

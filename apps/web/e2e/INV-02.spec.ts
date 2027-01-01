@@ -709,7 +709,8 @@ test('the only gap is on a page open in the inbox: the sentence stays, the butto
 test('a gap with no ₪ beside one that has some: the sentence and the whole month say how many they are', async ({ browser }) => {
   const SAY: Record<Viewer, (amount: string, when: string) => string> = {
     owner: (amount) => `2 פערים בסך ${amount} מחכים לכם.`,
-    manager: (amount, when) => `אין פער שמחכה לכם ${when}, ו־2 פערים בסך ${amount} אצל הבעלים.`,
+    // The one with no ₪ is an invoice without an order under the owner's limit: management's own too (owner, 01.01.2027).
+    manager: () => 'פער אחד מחכה לכם, ועוד פער אחד אצל הבעלים.',
     bookkeeper: (amount, when) => `אין פער שמחכה לכם ${when}, ו־2 פערים בסך ${amount} אצל הבעלים.`,
   };
   for (const viewer of VIEWERS) {
@@ -875,7 +876,7 @@ test('every row says its state, with whom its gap is, since when and why, or wha
     DUP: `אצל הנהלת החשבונות · ${wait('DUP')}`,
     MGRB: `אצל הניהול · ${wait('MGRB')} ${why}`,
     MGR: `אצל הניהול · ${wait('MGR')}`,
-    CONS: 'השיוך לתעודות המשלוח עוד לא פעיל',
+    CONS: 'מחכה לשחרור לתשלום',
     WAIT: 'מחכה לשיוך להזמנה',
     HELD: `העותק מוחזק · לא ישולם ${decidedOn(list, 'HELD')} · בעלים, במקום הנהלת החשבונות`,
     CREDIT: `הפער: נוסף לבקשת הזיכוי ${decidedOn(list, 'CREDIT')} · בעלים`,
@@ -1207,7 +1208,7 @@ test('the summary of an invoice with no gap to decide: what was decided, by whom
     BILLED: [`הפער נסגר, שולם כפי שחויב · פער של ${amountText(1500, 'excl', 'he')}`, `${decidedOn(list, 'BILLED')} · בעלים · המחיר עודכן בהסכמה`],
     HELD: [`העותק מוחזק · לא ישולם · ${amountText(23_600, 'incl', 'he')}`, `${decidedOn(list, 'HELD')} · בעלים, במקום הנהלת החשבונות`],
     WAIT: ['החשבונית מחכה לשיוך להזמנה.', 'עד השיוך היא לא נספרת בדליפה או בהוצאה.'],
-    CONS: ['חשבונית מרכזת.', 'השיוך שלה לתעודות המשלוח עוד לא פעיל.'],
+    CONS: ['חשבונית מרכזת.', 'בעלים או ניהול משחררים אותה לתשלום במסך החשבונית.'],
     ALLOC: ['בלי פער פתוח', 'חסר מספר הקצאה'],
     CAR: ['בלי פער פתוח'],
     NULL: ['ספק לא זוהה', 'בלי פער פתוח'],

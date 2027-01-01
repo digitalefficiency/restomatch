@@ -5,6 +5,7 @@ import { permanentRedirect } from 'next/navigation';
 import { legacyPeriodRedirect, monthParams } from '../period-url';
 import { ReportExportButtons } from './ExportButtons';
 import { StatusDot } from '@/lib/components/feedback';
+import { HubHead } from '../hub-head';
 import { HubTabs } from '../hub-tabs';
 import { WithOriginal } from '@/lib/i18n/original';
 import { auth } from '@/auth';
@@ -192,12 +193,8 @@ export default async function LeakReportPage({
         }
       `}</style>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link href="/dashboard/leaks" className={`${navLink} -ms-2 text-muted`}>
-          <ArrowRight className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
-          {t('hub.title')}
-        </Link>
-        <div className="flex flex-wrap items-center gap-2">
+      <HubHead title={t('hub.tabs.report')} heading={false} className="print:hidden">
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           <Link href={reportMonthHref(shiftMonth(month, -1), cmpQ)} className={navLink}>
             <ArrowRight className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
             {t('report.prevMonth')}
@@ -211,7 +208,7 @@ export default async function LeakReportPage({
           <ReportExportButtons month={month} />
           <PrintButton label={t('report.print')} />
         </div>
-      </div>
+      </HubHead>
 
       <HubTabs active="report" proof={flags.leakProof} />
       <ViewToolbar

@@ -52,6 +52,31 @@ const normKey = (raw: string) => `raw:${raw.trim().replace(/\s+/g, ' ').toLowerC
 /** Statuses of an order that was actually placed with the supplier. */
 const PLACED = ['sent', 'confirmed', 'partial', 'closed'] as const;
 
+/** The supplier's placed orders: never a draft, a cancelled order or a walk-in. */
+const placedWith = (args: { restaurantId: string; supplierId: string }) =>
+  and(
+    eq(purchaseOrders.restaurantId, args.restaurantId),
+    eq(purchaseOrders.supplierId, args.supplierId),
+    inArray(purchaseOrders.status, [...PLACED]),
+    sql`(${purchaseOrders.sourceRef} is null or ${purchaseOrders.sourceRef} not like 'walk_in:%')`,
+  );
+const newestPlacedFirst = () => [desc(sql`coalesce(${purchaseOrders.sentAt}, ${purchaseOrders.createdAt})`), desc(purchaseOrders.id)];
+
+/**
+ * When the supplier's NEWEST placed order left from the app, or null. `sent_channel` is the sign:
+ * only a send by the app and "marked as sent by hand" set it. A synced order, an order captured
+ * from a message and one recorded as "ordered elsewhere" have none.
+ */
+export async function lastOrderSentHere(db: Database, args: { restaurantId: string; supplierId: string }): Promise<Date | null> {
+  const [po] = await db
+    .select({ sentAt: purchaseOrders.sentAt, sentChannel: purchaseOrders.sentChannel, source: purchaseOrders.source })
+    .from(purchaseOrders)
+    .where(placedWith(args))
+    .orderBy(...newestPlacedFirst())
+    .limit(1);
+  return po && po.sentChannel !== null && po.source !== 'platform' ? po.sentAt : null;
+}
+
 export async function buildOrderGuide(
   db: Database,
   args: { restaurantId: string; supplierId: string; at?: Date },
@@ -59,15 +84,8 @@ export async function buildOrderGuide(
   const pos = await db
     .select({ id: purchaseOrders.id, at: sql<Date>`coalesce(${purchaseOrders.sentAt}, ${purchaseOrders.createdAt})` })
     .from(purchaseOrders)
-    .where(
-      and(
-        eq(purchaseOrders.restaurantId, args.restaurantId),
-        eq(purchaseOrders.supplierId, args.supplierId),
-        inArray(purchaseOrders.status, [...PLACED]),
-        sql`(${purchaseOrders.sourceRef} is null or ${purchaseOrders.sourceRef} not like 'walk_in:%')`,
-      ),
-    )
-    .orderBy(desc(sql`coalesce(${purchaseOrders.sentAt}, ${purchaseOrders.createdAt})`), desc(purchaseOrders.id))
+    .where(placedWith(args))
+    .orderBy(...newestPlacedFirst())
     .limit(GUIDE_PO_WINDOW);
   if (pos.length === 0) return { supplierId: args.supplierId, poCount: 0, rows: [] };
 

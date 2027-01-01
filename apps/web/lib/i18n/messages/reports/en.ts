@@ -6,8 +6,18 @@ export const en: Shape<typeof he> = {
   coverKicker: 'Month report',
   printHeader: 'Month report · {month} · {restaurant}',
   month: 'Month',
-  show: 'Show',
   print: 'Print',
+  loading: 'Loading the report',
+  path: {
+    asOf: 'As of {date}',
+    undecided: 'Not decided',
+    decided: 'Decided to request',
+    sent: 'Sent',
+    returned: 'Returned',
+    waived: 'Will not request',
+    other: 'Not sorted yet',
+    returnedAll: '{amount} came back this month, also on invoices from earlier months.',
+  },
   tabsLabel: 'Report sections',
   tabs: {
     proof: 'The number and the proof',
@@ -49,7 +59,7 @@ export const en: Shape<typeof he> = {
     explainLink: 'Every line in the number, invoice by invoice',
   },
   next: {
-    chaseOverdue: '{count, plural, one {# credit request} other {# credit requests}} with no reply for 7+ days',
+    chaseOverdue: '{count, plural, one {# credit request} other {# credit requests}} waiting 7+ days',
     chaseOverdueCta: 'Prepare a reminder',
     decideOpen: '{count, plural, one {# gap is} other {# gaps are}} waiting for a decision',
     decideOpenCta: 'To approvals',

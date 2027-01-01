@@ -21,6 +21,12 @@ describe('planUsageRows', () => {
     expect(planUsageRows({ ...base, scans: { ...base.scans, used: 450 } })[0]!.tone).toBe('T2');
     expect(planUsageRows({ ...base, scans: { metered: true, used: 3, limit: 0, withinLimit: false } })[0]!.tone).toBe('T2');
   });
+  it('stopped new work is not "close to the limit": only the real count warns', () => {
+    const newWork = { audience: 'management', open: false } as const;
+    const scans = (used: number) => ({ metered: true, used, limit: 500, withinLimit: false });
+    expect(planUsageRows({ ...base, newWork, scans: scans(3) })[0]!.tone).toBe('T4');
+    expect(planUsageRows({ ...base, newWork, scans: scans(480) })[0]!.tone).toBe('T2');
+  });
   it('an implicit trial is unmetered: no limit, no percentage', () => {
     const r = planUsageRows({ ...base, scans: { metered: false, used: 0, limit: null, withinLimit: true } })[0]!;
     expect(r.limit).toBeNull();

@@ -42,8 +42,7 @@ export const decidedMeanwhile = ({ done, inFlight, elsewhere, hidden }: Known, s
 
 /**
  * The next gap out of `approvals.myQueue(NEXT_GAP_READ)`: the first in the desk's own order (the export's), past the
- * gaps decided here (`exclude`), those with no invoice to open, and an arrival with no order, which has nothing to
- * decide. When it is on the invoice at hand (`here`), it is the gap the screen goes on to by itself, INV-00's first of
+ * gaps decided here (`exclude`) and those with no invoice to open. When it is on the invoice at hand (`here`), it is the gap the screen goes on to by itself, INV-00's first of
  * the invoice: the desk goes role by role, and the button would name one gap while the dock's filled button holds
  * another.
  */

@@ -43,6 +43,8 @@ export const CAP = {
   'order.cancel': ['owner', 'manager', 'chef'],
 
   'intake.approve': ['owner', 'manager', 'bookkeeper'],
+  /** Store the file of an invoice (`scans.upload`): the dock, and bookkeeping for one that came with no delivery (AU-10). */
+  'scan.upload': ['owner', 'manager', 'receiver', 'bookkeeper'],
   'invoice.correct': ['owner', 'manager', 'bookkeeper'],
   /** Gate only — WHICH items a role decides is `ACT_ON` (lib/roles.ts). */
   'discrepancy.decide': ['owner', 'manager', 'bookkeeper'],
