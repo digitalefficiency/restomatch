@@ -722,6 +722,7 @@ export function Cockpit({
         state={d.state}
         worstSeverity={d.holding?.worstSeverity ?? null}
         confirmedCopy={d.confirmedCopy}
+        creditNote={d.creditNote}
         includedHref={includedHref}
         facts={facts}
         invoiceDate={ddmmyyyy(d.invoiceDate, locale, timeZone)}

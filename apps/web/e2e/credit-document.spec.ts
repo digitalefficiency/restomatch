@@ -142,6 +142,56 @@ test('a credit already typed by hand is confirmed, and a second copy of the pape
   await shot(page, 'document-copy-390');
 });
 
+for (const [where, viewport] of [
+  ['1440', { width: 1440, height: 900 }],
+  ['390', { width: 390, height: 844 }],
+] as const) {
+  test(`${where}: in the invoices it waits for its recording, then is quiet, and is never offered for payment`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const errors = collectPageErrors(page);
+    const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const listed = async (address: string, word: string) => {
+      await page.goto(address);
+      const row = page.locator(`[data-row-id="${documentId}"]`).filter({ visible: true });
+      const all = page.getByTestId('register-show-all');
+      await expect(page.locator('[data-row-id]').first()).toBeVisible();
+      if (!(await row.count()) && (await all.count())) await all.click();
+      await expect(row.getByTestId('invoice-state')).toHaveText(word);
+      await expect(row).not.toContainText('ממתינה לשיוך');
+      await row.scrollIntoViewIfNeeded();
+      await fits();
+    };
+    const opened = async (word: string) => {
+      await page.goto(`/dashboard/invoices/${documentId}`);
+      await expect(page.getByTestId('invoice-state').first()).toHaveText(word);
+      await expect(page.getByTestId('invoice-facts')).not.toContainText('לתשלום עד');
+      await expect(page.getByTestId('invoice-payment')).toHaveCount(0);
+      await fits();
+    };
+    const note = page.getByTestId('invoice-credit-note');
+
+    await listed('/dashboard/invoices?view=awaiting', 'זיכוי שמחכה לרישום');
+    await shot(page, `register-waiting-${where}`);
+    await opened('זיכוי שמחכה לרישום');
+    const toDesk = note.getByRole('link');
+    if (where === '390') expect((await toDesk.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await shot(page, `invoice-waiting-${where}`);
+    await toDesk.click();
+    await page.locator(`[data-document="${documentId}"]`).getByTestId('credit-document-approve').click();
+    await expect(page.getByText('הזיכוי נרשם.')).toBeVisible();
+
+    await listed('/dashboard/invoices', 'זיכוי שנרשם');
+    await shot(page, `register-recorded-${where}`);
+    await opened('זיכוי שנרשם');
+    await expect(note).toHaveCount(0);
+    await shot(page, `invoice-recorded-${where}`);
+    await page.goto('/dashboard/invoices?view=awaiting');
+    await expect(page.getByTestId('invoice-register')).toBeVisible();
+    await expect(page.locator(`[data-row-id="${documentId}"]`)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('the close and the export preview say one waits, and lead to it', async ({ page }) => {
   const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit' }).format(new Date());
   await page.goto(`/dashboard/close?month=${month}`);

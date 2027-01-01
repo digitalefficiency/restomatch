@@ -183,8 +183,19 @@ export default async function InvoiceCockpitPage({
         retryHref={`/dashboard/invoices/${invoiceId}${retryQuery ? `?${retryQuery}` : ''}`}
         nowIso={new Date().toISOString()}
         notes={
-          (pageQuestion || supplierQuestion) && !detail.confirmedCopy ? (
+          (pageQuestion || supplierQuestion || detail.creditNote === 'waiting') && !detail.confirmedCopy ? (
             <div key="notes" className="space-y-4">
+              {detail.creditNote === 'waiting' ? (
+                // A supplier's credit note: recorded or returned to the invoices on the credits desk, when there is one.
+                <div key="credit-note" role="note" data-testid="invoice-credit-note" className="flex flex-wrap items-center gap-3 rounded-card border border-line-rule bg-surface px-4 py-3">
+                  <p className="min-w-0 flex-1 text-body-sm text-ink">{t('creditNote.body')}</p>
+                  {finance && features.includes('recovery') ? (
+                    <LinkButton href="/dashboard/recovery#credit-documents" size="sm" variant="secondary" className="max-lg:min-h-11">
+                      {t('creditNote.cta')}
+                    </LinkButton>
+                  ) : null}
+                </div>
+              ) : null}
               {supplierQuestion ? <SupplierQuestion invoiceId={invoiceId} suggestion={supplierQuestion.suggestion} /> : null}
               {pageQuestion ? (
         // G-09: a page of this invoice waits for a person in the inbox — held until answered.

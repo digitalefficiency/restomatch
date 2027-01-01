@@ -170,6 +170,13 @@ describe('the totals under the rows', () => {
     expect(listTotals([copy]).totalAgorot).toBeNull();
   });
 
+  it("a supplier's credit note is listed, but it is in no sum; a recorded one is no invoice to count", () => {
+    const waiting = makeRow({ state: 'awaiting_link', tab: 'awaiting', place: 'wait', notPurchase: true, creditNote: 'waiting' });
+    const recorded = makeRow({ state: 'included', tab: 'included', place: null, notPurchase: true, creditNote: 'recorded' });
+    expect(listTotals([makeRow(), waiting])).toMatchObject({ count: 2, totalAgorot: 118_000 });
+    expect(listTotals([makeRow(), recorded])).toMatchObject({ count: 1, totalAgorot: 118_000 });
+  });
+
   it('an invoice that was not read yet is counted, and its total is left out', () => {
     const beingRead = makeRow({ state: 'in_ocr', tab: 'awaiting', place: 'wait', totalInclVatAgorot: 0 });
     const rows = [makeRow({ totalInclVatAgorot: 118_000 }), beingRead];

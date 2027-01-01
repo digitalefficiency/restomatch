@@ -271,7 +271,7 @@ export const en: Shape<typeof he> = {
   },
   timings: {
     title: 'How long a credit takes',
-    hint: 'Median days from the gap to the credit, over closed requests.',
+    hint: 'The usual days from the gap to the credit, in closed requests.',
     all: 'All suppliers',
     days: '{days, plural, =0 {less than a day} one {# day} other {# days}}',
     none: 'Not measured yet',

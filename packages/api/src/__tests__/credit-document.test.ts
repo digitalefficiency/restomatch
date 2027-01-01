@@ -4,11 +4,13 @@
  * after "a regular invoice after all".
  */
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { createDb, creditNotes, eq, invoices, recoveryClaims, testDbUrl } from '@restomatch/db';
+import { computeLeakBreakdown, computeLeakHero } from '@restomatch/charts';
+import { createDb, creditNotes, eq, invoiceLines, invoices, recoveryClaims, testDbUrl } from '@restomatch/db';
 import { appRouter } from '../index';
 import { computeSupplierLedger } from '../ledger/ledger';
 import { reconcileSupplierStatement } from '../ledger/statementData';
 import { purchasesInPeriod } from '../inventory/data';
+import { invoiceStateOf } from '../invoices/state';
 import { vatAtRisk } from '../vat/vatAtRisk';
 import { addClaim, setSettings } from './au03-helpers';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
@@ -39,6 +41,34 @@ async function document(over: Partial<typeof invoices.$inferInsert> = {}, raw: R
     })
     .returning({ id: invoices.id });
   return row!.id;
+}
+
+/** The invoices area and the home page: what the month adds up, and what it says waits. */
+async function screens() {
+  const c = caller();
+  const [list, awaiting, noAllocation, counts, hero, breakdown] = await Promise.all([
+    c.invoices.list({}),
+    c.invoices.list({ tab: 'awaiting' }),
+    c.invoices.list({ tab: 'noAllocation' }),
+    c.invoices.counts({}),
+    computeLeakHero(db, A.restaurantId),
+    computeLeakBreakdown(db, A.restaurantId),
+  ]);
+  expect(counts).toEqual(list.counts);
+  expect(noAllocation.rows).toHaveLength(list.counts.noAllocation);
+  return {
+    registerTotal: list.totals.totalInclVatAgorot,
+    placesTotal: list.places.reduce((n, p) => n + p.totalInclVatAgorot, 0),
+    placed: list.places.reduce((n, p) => n + p.count, 0),
+    waitingTab: list.counts.awaiting,
+    waitingTabTotal: awaiting.totals.totalInclVatAgorot,
+    noAllocation: list.counts.noAllocation,
+    homePending: [hero.pendingLinkCount, hero.pendingLinkIls],
+    homeQuestions: [hero.awaitingQuestionCount, hero.awaitingQuestionIls],
+    homeAwaitingCount: [hero.awaitingCountCount, hero.awaitingCountIls],
+    homeSpend: hero.spendIls,
+    homePendingList: breakdown.filter((r) => r.pendingLink).length,
+  };
 }
 
 /** Every sum of purchases, and the statement's view of one credit of ₪35,400. */
@@ -160,11 +190,66 @@ it('a credit note a person ruled a copy waits for nobody and is in no sum', asyn
   });
 });
 
+// A credit note's line has no order behind it, so an unlinked one is normal.
+describe.each([['with no lines', false], ['with an unlinked line', true]])('the invoices area and the home page, a credit note %s', (_name, unlinked) => {
+  const place = async () => {
+    const id = await document({}, unlinked ? { reviewReasons: ['doc_kind_credit_note', 'unlinked'] } : {});
+    if (unlinked)
+      await db.insert(invoiceLines).values({ invoiceId: id, rawDescription: 'זיכוי על סחורה', qtyBilled: '1', unit: 'unit', unitPriceBilled: '30000.00', lineTotal: '30000.00' } as never);
+    return id;
+  };
+  const row = async (id: string) => (await caller().invoices.list({})).rows.find((r) => r.id === id);
+
+  it('waiting: in the waiting tab under its own word, and in no total', async () => {
+    const without = await screens();
+    const id = await place();
+    expect(await screens()).toEqual({ ...without, waitingTab: without.waitingTab + 1, placed: without.placed + 1 });
+    const fact = { state: 'awaiting_link', notPurchase: true, creditNote: 'waiting', payBy: null };
+    expect(await row(id)).toMatchObject({ ...fact, tab: 'awaiting', place: 'wait' });
+    expect(await caller().invoices.detail({ invoiceId: id })).toMatchObject({ ...fact, payment: null });
+    expect(await invoiceStateOf(db, A.restaurantId, id)).toMatchObject({ pendingLink: false, awaitingCount: false });
+  });
+
+  it('recorded: it waits for nobody, and can still be opened from the list', async () => {
+    const without = await screens();
+    const id = await place();
+    await caller().recovery.recordCreditDocument({ invoiceId: id, claimIds: [], expectedExclVatAgorot: 3_000_000 });
+    expect(await screens()).toEqual(without);
+    const fact = { state: 'included', notPurchase: true, creditNote: 'recorded', payBy: null };
+    expect(await row(id)).toMatchObject({ ...fact, tab: 'included', place: null });
+    expect(await caller().invoices.detail({ invoiceId: id })).toMatchObject({ ...fact, payment: null, includedIn: null });
+  });
+
+  it('"a regular invoice after all": back in every one of them', async () => {
+    const without = await screens();
+    const id = await place();
+    await caller().recovery.creditDocumentIsInvoice({ invoiceId: id });
+    const after = await screens();
+    // Counted, and waiting where any photographed invoice waits: a product question for an unlinked
+    // line (the waiting tab), else its delivery's count (the held tab). Never spend before a match.
+    const waits = unlinked ? 'homeQuestions' : 'homeAwaitingCount';
+    expect(after).toEqual({
+      ...without,
+      registerTotal: without.registerTotal + 3_540_000,
+      placesTotal: without.placesTotal + 3_540_000,
+      placed: without.placed + 1,
+      waitingTab: without.waitingTab + (unlinked ? 1 : 0),
+      waitingTabTotal: without.waitingTabTotal + (unlinked ? 3_540_000 : 0),
+      noAllocation: without.noAllocation + 1,
+      [waits]: [without[waits][0]! + 1, without[waits][1]! + 35_400],
+    });
+    expect(await row(id)).toMatchObject({ notPurchase: false, creditNote: null });
+  });
+});
+
 describe.each(['delivery_note', 'quote', 'receipt'])('a held %s', (kind) => {
   it('is no purchase either, and the close says it is there', async () => {
     const without = await numbers();
+    const area = await screens();
     await document({}, { kind, reviewReasons: [`doc_kind_${kind}`] });
     const now = await numbers();
+    // It still waits for a person in the list, under the word of today, and adds nothing up.
+    expect(await screens()).toEqual({ ...area, waitingTab: area.waitingTab + 1, placed: area.placed + 1 });
     expect(now).toMatchObject({ openBalance: without.openBalance, vatAtRisk: without.vatAtRisk, foodPurchases: without.foodPurchases, unchecked: without.unchecked, onDesk: 0, payable: false });
     expect((await caller().close.checklist({ month: day().slice(0, 7) })).heldDocuments).toEqual({ creditNotes: 0, other: 1 });
   });

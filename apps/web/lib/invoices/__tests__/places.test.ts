@@ -373,6 +373,16 @@ describe('a page included in another invoice (G-09): no place, drawn nowhere, ne
     expect(walk(rows, 'owner', 'ok', 'O')).toEqual({ index: -1, total: 14, prevId: null, nextId: null });
   });
 
+  it('but a recorded credit note is its own paper: the whole month lists it, no place or walk does', () => {
+    const row = { ...included(), notPurchase: true, creditNote: 'recorded' } as const;
+    expect(inView(row, null)).toBe(true);
+    for (const v of [...PLACE_IDS, ...OLD_VIEWS]) expect(inView(row, v), v).toBe(false);
+    expect(walk([row, ...monthFor('owner')], 'owner', null, 'K')).toEqual(walk(monthFor('owner'), 'owner', null, 'K'));
+    // One that waits is in its place, and lacks no allocation number.
+    const waiting = { ...row, place: 'wait', tab: 'awaiting', state: 'awaiting_link', creditNote: 'waiting' } as const;
+    expect([null, 'awaiting', 'noAllocation'].map((v) => inView(waiting, v as never))).toEqual([true, true, false]);
+  });
+
   it('comes last if a list orders it anyway; it has no place name and no dot', () => {
     for (const viewer of ROLES) {
       const rows = [included(), ...monthFor(viewer)];
