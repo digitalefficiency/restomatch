@@ -19,8 +19,7 @@ import { discrepancyDecidableSql, duplicateHoldingSql } from '../lifecycle/predi
  *                  its ₪ is the carrier's; in no money tab and no register total
  *   awaiting_count no match run yet and the OCR held it for its receipt's count (#94)
  *   in_ocr         still in OCR (ocr_pending)
- *   held_duplicate a live duplicate finding (open/escalated/accepted): "don't pay this copy"; or a
- *                  person ruled it a copy (AU-10), which also ends its wait for a count or a link
+ *   held_duplicate a live duplicate finding (open/escalated/accepted): "don't pay this copy"
  *   awaiting_link  no PO link yet: no match run, or an open UNORDERED_ARRIVAL (T4)
  *   flagged_open   an undecided (open/escalated) real leak finding (T2)
  *   claim_open     an accepted real finding: a credit to ask for

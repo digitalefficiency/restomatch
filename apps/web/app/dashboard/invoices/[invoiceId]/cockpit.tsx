@@ -453,7 +453,8 @@ export function Cockpit({
     : null;
 
   // A queue that could not be read: one calm line in the cards' place, never "no gap" (G-16).
-  const cardsSection = data.queueFailed ? (
+  // AU-10: a paper ruled a copy says so, offers the way back, and nothing else (the page sends no notes for it).
+  const cardsSection = d.confirmedCopy ? null : data.queueFailed ? (
     <p data-testid="gap-cards-failed" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-line-rule bg-surface-2 px-3 py-2 text-sub text-muted">
       <span>{tx('screen.card.notLoaded')}</span>
       <button
@@ -613,22 +614,19 @@ export function Cockpit({
           screen={screen}
         />
       ) : null}
-      {d.confirmedCopy ? null : notes}
+      {notes}
       {docSlot}
-      {/* AU-10: a paper ruled a copy says so, offers the way back, and nothing else. */}
-      {d.confirmedCopy ? null : cardsSection}
-      {d.confirmedCopy ? null : (
-        <PaymentBlock
-          detail={d}
-          payBy={facts.payBy}
-          fieldMounted={fieldMounted}
-          notes={paymentNotes}
-          field={allocationField}
-          showMoney={showMoney}
-          locale={locale}
-        />
-      )}
-      {d.confirmedCopy ? null : consolidated}
+      {cardsSection}
+      <PaymentBlock
+        detail={d}
+        payBy={facts.payBy}
+        fieldMounted={fieldMounted}
+        notes={paymentNotes}
+        field={allocationField}
+        showMoney={showMoney}
+        locale={locale}
+      />
+      {consolidated}
       {linesPane}
       {layout === 'phone' && !d.confirmedCopy ? <DocumentChain nodes={chainOf(d, now, locale, timeZone)} /> : null}
       {showMoney && !d.confirmedCopy ? <HistorySection history={data.history} failed={data.historyFailed} locale={locale} timeZone={timeZone} /> : null}

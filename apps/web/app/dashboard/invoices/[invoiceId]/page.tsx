@@ -167,7 +167,7 @@ export default async function InvoiceCockpitPage({
         retryHref={`/dashboard/invoices/${invoiceId}${retryQuery ? `?${retryQuery}` : ''}`}
         nowIso={new Date().toISOString()}
         notes={
-          pageQuestion || supplierQuestion ? (
+          (pageQuestion || supplierQuestion) && !detail.confirmedCopy ? (
             <div key="notes" className="space-y-4">
               {supplierQuestion ? <SupplierQuestion invoiceId={invoiceId} suggestion={supplierQuestion.suggestion} /> : null}
               {pageQuestion ? (
@@ -267,7 +267,7 @@ export default async function InvoiceCockpitPage({
         }
         // A חשבונית מרכזת: its cross-match, after the gap cards and the payment block.
         consolidated={
-          noteSet ? (
+          noteSet && !detail.confirmedCopy ? (
             <ConsolidatedPanel
               key="consolidated"
               proposal={noteSet.chosen}
@@ -281,7 +281,8 @@ export default async function InvoiceCockpitPage({
         }
         editor={
           <InvoiceCorrection
-            invoice={invoice}
+            // The question above says it already, with what can be done about it.
+            invoice={copyQuestion ? { ...invoice, duplicateOf: null } : invoice}
             canEdit={canEdit}
             canRematch={canRematch}
             lineBadges={mergeLineBadges(overContract, dockPrice)}

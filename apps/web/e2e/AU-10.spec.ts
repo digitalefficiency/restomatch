@@ -210,7 +210,8 @@ test.describe('AU-10 · intake', () => {
     await expect(page.getByTestId('intake-group')).toHaveCount(0);
     const waiting = await withSql((sql) => sql`select d.id from ingest_documents d join ingest_messages m on m.id = d.message_id where m.sender = ${PHONE_SENDER} and d.status = 'needs_review'`);
     expect([presses, waiting.length]).toEqual([1, 0]);
-    expect(await filled(page)).toEqual(['העלו חשבונית']);
+    // The fill fades in (a CSS transition), so it is read until it has settled.
+    await expect.poll(() => filled(page)).toEqual(['העלו חשבונית']);
   });
 
   test('a known sender: one press adds it, "בטלו" takes it back', async ({ page }) => {
