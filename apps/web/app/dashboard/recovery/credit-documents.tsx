@@ -67,6 +67,8 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (done: { text: string;
   const [picked, setPicked] = useState(() => new Set(doc.proposal.map((p) => p.claimId)));
   const [error, setError] = useState<string | null>(null);
   const [settled, setSettled] = useState(false);
+  const [another, setAnother] = useState(false);
+  const asks = doc.state === 'maybe' && !another;
   const record = trpc.recovery.recordCreditDocument.useMutation();
   const invoice = trpc.recovery.creditDocumentIsInvoice.useMutation();
   const confirm = trpc.recovery.confirmCreditDocumentRecorded.useMutation();
@@ -104,7 +106,7 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (done: { text: string;
         </p>
       </div>
 
-      {doc.openClaims.length > 0 && doc.exclVatAgorot != null ? (
+      {!asks && doc.openClaims.length > 0 && doc.exclVatAgorot != null ? (
         <fieldset>
           <legend className="text-sub font-medium text-fg-secondary">{t('creditDocument.fits')}</legend>
           <ul className="max-h-56 divide-y divide-line-rule overflow-y-auto">
@@ -139,9 +141,9 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (done: { text: string;
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {doc.state === 'copy' ? (
           <p className="text-fg-secondary">{t('creditDocument.copy')}</p>
-        ) : doc.state === 'typed' ? (
+        ) : doc.state === 'typed' || asks ? (
           <>
-            <p className="text-fg-secondary">{t('creditDocument.typed')}</p>
+            <p className="text-fg-secondary">{t(asks ? 'creditDocument.maybe' : 'creditDocument.typed')}</p>
             <Button
               variant="secondary"
               className="max-md:min-h-11"
@@ -151,6 +153,11 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (done: { text: string;
             >
               {t('creditDocument.confirm')}
             </Button>
+            {asks ? (
+              <Button variant="ghost" className="max-md:min-h-11" disabled={busy} onClick={() => setAnother(true)} data-testid="credit-document-another">
+                {t('creditDocument.another')}
+              </Button>
+            ) : null}
           </>
         ) : doc.supplierId == null || doc.exclVatAgorot == null ? (
           <p className="text-fg-secondary">{t(doc.supplierId == null ? 'creditDocument.noSupplier' : 'creditDocument.noAmount')}</p>
@@ -162,7 +169,7 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (done: { text: string;
               disabled={busy}
               onClick={() =>
                 run(
-                  () => record.mutateAsync({ invoiceId: doc.invoiceId, claimIds: [...picked], expectedExclVatAgorot: doc.exclVatAgorot! }),
+                  () => record.mutateAsync({ invoiceId: doc.invoiceId, claimIds: [...picked], expectedExclVatAgorot: doc.exclVatAgorot!, ...(another ? { another } : {}) }),
                   t('creditDocument.recorded'),
                   doc.invoiceId,
                 )

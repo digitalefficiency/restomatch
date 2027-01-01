@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, invoices, recoveryClaims, recoveryEvents, restaurants, sql, type Database, type UserRole } from '@restomatch/db';
+import { and, eq, inArray, invoices, recoveryClaims, restaurants, sql, type Database, type UserRole } from '@restomatch/db';
 import { recordAudit } from '../audit';
 import { payApprovalForMany } from '../approvals/payApproval';
 import { appError, type AppErrorCode } from '../errors';
@@ -10,7 +10,7 @@ import { hasColumn, rowsOf } from '../lifecycle/capabilities';
 import { transitionMany, type BatchFailure, type BatchItem } from '../lifecycle/kernel';
 import { invoiceMachine, type InvoiceStatus, type PaymentMethod } from '../lifecycle/machines';
 import { paymentMarks, type PaymentMark } from '../lifecycle/paymentMarks';
-import { putBack, takeOff, type Taken } from '../recovery/creditUse';
+import { lineClaimsOf, putBack, reopenLineClaims, takeOff, type Taken } from '../recovery/creditUse';
 import { autoAdvanceOnPaid, lockRecovery } from '../recovery/service';
 import { payRunRowsOf, type HoldReason } from '../routers/payRun';
 import type { AcknowledgedFlags } from './preflight';
@@ -152,21 +152,14 @@ async function deductionsOf(a: PayActor, input: MarkPaidInput): Promise<Taken[]>
   return taken;
 }
 
-/** The credit requests that the payment of each invoice closes as offset, with the note they had. */
+/** The credit requests behind a credit line of each invoice, with the note they had: what the undo needs. */
 async function offsetClaimsOf(a: PayActor, ids: readonly string[]): Promise<Map<string, Array<{ id: string; note: string | null }>>> {
-  const res = await a.db.execute(sql`
-    SELECT cn.invoice_id, c.id, c.note FROM recovery_claims c
-    JOIN credit_notes cn ON cn.id = c.credit_note_id AND cn.restaurant_id = ${a.restaurantId}::uuid
-    WHERE c.restaurant_id = ${a.restaurantId}::uuid AND c.status = 'credited' AND c.credited_agorot >= c.amount_agorot
-      AND cn.invoice_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
-    ORDER BY c.id
-  `);
-  const out = new Map<string, Array<{ id: string; note: string | null }>>();
-  for (const r of rowsOf(res)) {
-    const k = String(r.invoice_id);
-    out.set(k, [...(out.get(k) ?? []), { id: String(r.id), note: r.note == null ? null : String(r.note) }]);
-  }
-  return out;
+  const claims = await lineClaimsOf(a.db, a.restaurantId, ids);
+  const all = [...new Set([...claims.values()].flat())];
+  if (all.length === 0) return new Map();
+  const rows = await a.db.select({ id: recoveryClaims.id, note: recoveryClaims.note }).from(recoveryClaims).where(and(eq(recoveryClaims.restaurantId, a.restaurantId), inArray(recoveryClaims.id, all)));
+  const note = new Map(rows.map((r) => [r.id, r.note]));
+  return new Map([...claims].map(([k, list]) => [k, list.map((id) => ({ id, note: note.get(id) ?? null }))]));
 }
 
 export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): Promise<MarkPaidResult> {
@@ -220,8 +213,9 @@ export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): P
     const done = await transitionMany(a.db, invoiceMachine, { restaurantId: a.restaurantId, event: 'mark_paid', actorId: a.userId, items, at: now });
     if (!done.ok) throw failed(done.failures);
     const payDay = new Date(`${input.paidOn}T12:00:00Z`);
-    for (const id of offset.keys()) await autoAdvanceOnPaid(a.db, a.restaurantId, id, payDay, now);
+    // First what came off, then the credit lines: a request with both behind it closes when both were used.
     await takeOff(a, taken, payDay, now);
+    for (const id of offset.keys()) await autoAdvanceOnPaid(a.db, a.restaurantId, id, payDay, now);
     return {
       markId,
       invoiceIds: ids,
@@ -269,29 +263,7 @@ async function unmark(a: PayActor, ids: readonly string[], opts: { undoOf?: stri
   });
   if (!done.ok) throw failed(done.failures);
   await putBack(a, ids, all.flatMap((m) => (Array.isArray(m.payload.cameOff) ? (m.payload.cameOff as Taken[]) : [])), now);
-  for (const m of all) await reopenOffsetClaims(a, m, now);
-}
-
-/** The credit requests this payment closed as offset are open again, as they were. */
-async function reopenOffsetClaims(a: PayActor, mark: PaymentMark, now: Date): Promise<void> {
-  const claims = Array.isArray(mark.payload.offsetClaims) ? (mark.payload.offsetClaims as Array<{ id: string; note: string | null }>) : [];
-  for (const c of claims) {
-    const [back] = await a.db
-      .update(recoveryClaims)
-      .set({ status: 'credited', recoveredAt: null, note: c.note })
-      .where(and(eq(recoveryClaims.id, c.id), eq(recoveryClaims.restaurantId, a.restaurantId), eq(recoveryClaims.status, 'recovered')))
-      .returning({ id: recoveryClaims.id });
-    if (!back) continue;
-    await a.db.insert(recoveryEvents).values({
-      restaurantId: a.restaurantId,
-      claimId: back.id,
-      fromStatus: 'recovered',
-      toStatus: 'credited',
-      actorId: a.userId,
-      note: 'סימון התשלום של החשבונית בוטל',
-      createdAt: now,
-    });
-  }
+  await reopenLineClaims(a, all.flatMap((m) => (Array.isArray(m.payload.offsetClaims) ? (m.payload.offsetClaims as Array<{ id: string; note: string | null }>) : [])), now);
 }
 
 export function unmarkPaid(a: PayActor, input: UnmarkPaidInput, now = new Date()): Promise<{ invoiceIds: string[] }> {

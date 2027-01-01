@@ -5,7 +5,7 @@ import { appError } from '../errors';
 import { NEVER_CLAIMABLE_TYPES, vatBasisOf } from '../lib/claims';
 import { owedAgorot } from './owed';
 import { DISCREPANCY_CLAIMED, statusInSql } from '../lifecycle/predicates';
-import { creditVatRateBp, exclVatAgorot, lockRecovery } from './service';
+import { exclVatAgorot, lockRecovery } from './service';
 
 /**
  * What came off a payment, and what is left to come off. `payment_deductions` is the one ledger:
@@ -16,11 +16,11 @@ import { creditVatRateBp, exclVatAgorot, lockRecovery } from './service';
  *   credit alone                the credit was settled outside the system
  *
  * Left of a credit = its value incl. VAT, less its rows, less what a person already closed as money
- * back before this ledger existed. A credit line inside an invoice (`invoice_line`) is in that
+ * back (the closing step has a person). A credit line inside an invoice (`invoice_line`) is in that
  * invoice's total already, so it is never here.
  *
  * A request closes by itself (`credited → recovered`) only when all of it is credited and every
- * credit behind it was used. Every writer holds the recovery lock. Integer agorot, incl. VAT.
+ * credit behind it was used: a credit line by its paid invoice, any other with nothing left of it. Every writer holds the recovery lock. Integer agorot, incl. VAT.
  */
 
 /** Event notes of the ledger's own steps (with no actor): what tells them from a person's. */
@@ -41,19 +41,163 @@ function onBasis(inclAgorot: number, basis: 'incl' | 'excl' | 'vat', rateBp: num
   return basis === 'excl' && inclAgorot > 0 ? exclVatAgorot(inclAgorot, 'incl', rateBp) : inclAgorot;
 }
 
-/** The claim (alias c) was closed by this ledger, not by a person. */
-const closedByLedger = (restaurantId: string) => sql`COALESCE((
-  SELECT e.actor_id IS NULL AND e.note = ${OFFSET_NOTE} FROM recovery_events e
+/**
+ * The VAT rate of a request (alias c), in basis points: of its own line; else 0 when its invoice prints
+ * a sum before VAT and no VAT; else the supplier's; else the restaurant's.
+ */
+const claimRateBp = sql`(
+  SELECT round(COALESCE(rl.vat_rate, CASE WHEN ri.total_excl_vat <> 0 AND ri.vat_amount = 0 THEN 0 END, rs.vat_rate, rr.vat_rate) * 10000)::int
+  FROM restaurants rr
+  JOIN discrepancies rd ON rd.id = c.discrepancy_id AND rd.restaurant_id = rr.id
+  LEFT JOIN match_runs rm ON rm.id = rd.match_run_id AND rm.restaurant_id = rr.id
+  LEFT JOIN invoices ri ON ri.id = rm.invoice_id AND ri.restaurant_id = rr.id
+  LEFT JOIN invoice_lines rl ON rl.id = rd.invoice_line_id AND rl.invoice_id = ri.id
+  LEFT JOIN suppliers rs ON rs.id = c.supplier_id AND rs.restaurant_id = rr.id
+  WHERE rr.id = c.restaurant_id)`;
+
+/** What an amount of a request is measured on, and the VAT rate that turns it into a payment's sum. */
+export interface ClaimVat {
+  basis: 'incl' | 'excl' | 'vat';
+  rateBp: number;
+}
+export async function claimVatOf(db: Database, restaurantId: string, claimIds: readonly string[]): Promise<Map<string, ClaimVat>> {
+  if (claimIds.length === 0) return new Map();
+  const rows = rowsOf(
+    await db.execute(sql`
+      SELECT c.id, d.type, ${claimRateBp} AS rate_bp FROM recovery_claims c
+      JOIN discrepancies d ON d.id = c.discrepancy_id AND d.restaurant_id = c.restaurant_id
+      WHERE c.restaurant_id = ${restaurantId}::uuid AND c.id IN (${uuids(claimIds)})`),
+  );
+  return new Map(rows.map((r) => [String(r.id), { basis: vatBasisOf(String(r.type)), rateBp: Number(r.rate_bp) }]));
+}
+
+/**
+ * A credit typed before VAT, incl. VAT: each part at the rate of the request it was given for, and a
+ * rest at theirs when they all have one rate, else at the supplier's.
+ */
+export function creditValueAgorot(amountAgorot: number, parts: ReadonlyArray<ClaimVat & { agorot: number }>, supplierRateBp: number): number {
+  const byRate = new Map<number, number>();
+  for (const p of parts) if (p.basis === 'excl') byRate.set(p.rateBp, (byRate.get(p.rateBp) ?? 0) + p.agorot);
+  const one = byRate.size === 1 && parts.every((p) => p.basis === 'excl') ? [...byRate.keys()][0]! : null;
+  if (one !== null) return inclVatAgorot(amountAgorot, 'excl', one);
+  let rest = amountAgorot;
+  let value = 0;
+  for (const [rateBp, agorot] of byRate) {
+    const part = Math.min(rest, agorot);
+    rest -= part;
+    value += inclVatAgorot(part, 'excl', rateBp);
+  }
+  return value + inclVatAgorot(rest, 'excl', supplierRateBp);
+}
+
+/** The note of a request that a credit line closed, when its invoice was paid (`autoAdvanceOnPaid`). */
+export const LINE_OFFSET_NOTE = 'קוזז בחשבונית ';
+
+/** The request (alias c) was closed by a payment, not by a person: no actor, and one of the two notes. */
+const closedByPayment = (restaurantId: string) => sql`COALESCE((
+  SELECT e.actor_id IS NULL AND (e.note = ${OFFSET_NOTE} OR starts_with(e.note, ${LINE_OFFSET_NOTE})) FROM recovery_events e
   WHERE e.claim_id = c.id AND e.restaurant_id = ${restaurantId} AND e.to_status = 'recovered' AND e.from_status IS DISTINCT FROM 'recovered'
   ORDER BY e.created_at DESC, e.id DESC LIMIT 1), false)`;
 
-/** The credit (alias cn) paid part of the claim (alias c): its event carries the credit's own instant. */
-const fundedBy = (restaurantId: string) => sql`((c.credit_note_id = cn.id OR EXISTS (
-  SELECT 1 FROM recovery_events e WHERE e.claim_id = c.id AND e.restaurant_id = ${restaurantId}
-    AND e.created_at = cn.created_at AND e.amount_agorot > 0 AND e.from_status IS NOT NULL
-    AND e.note IS DISTINCT FROM ${OFFSET_NOTE} AND c.supplier_id = cn.supplier_id))
-  -- Not where it only documents a gap that had already come off.
-  AND NOT EXISTS (SELECT 1 FROM payment_deductions gap WHERE gap.claim_id = c.id AND gap.credit_note_id = cn.id AND gap.restaurant_id = ${restaurantId}))`;
+/** What one credit paid of one request. What it only documents (a gap that had already come off) is not in it. */
+interface Share extends ClaimVat {
+  creditNoteId: string;
+  claimId: string;
+  /** On the request's own basis. */
+  agorot: number;
+  /** Of a credit line: its invoice is not paid yet. */
+  lineWaits: boolean;
+  typed: boolean;
+  /** A person closed the request as money back. */
+  settled: boolean;
+}
+
+/** Every share of these credits, or of these requests. Set based: one read, whatever their number. */
+async function sharesOf(db: Database, restaurantId: string, of: { creditNoteIds: readonly string[] } | { claimIds: readonly string[] } | 'all'): Promise<Share[]> {
+  let scope = sql`TRUE`;
+  if (of !== 'all') {
+    const ids = 'claimIds' in of ? of.claimIds : of.creditNoteIds;
+    if (ids.length === 0) return [];
+    scope = 'claimIds' in of ? sql`c.id IN (${uuids(ids)})` : sql`cn.id IN (${uuids(ids)})`;
+  }
+  const rows = rowsOf(
+    await db.execute(sql`
+      WITH given AS (
+        -- The event of a credit carries the credit's own instant.
+        SELECT cn.id AS note, c.id AS claim, SUM(e.amount_agorot) AS agorot
+        FROM credit_notes cn
+        JOIN recovery_events e ON e.restaurant_id = cn.restaurant_id AND e.created_at = cn.created_at
+        JOIN recovery_claims c ON c.id = e.claim_id AND c.restaurant_id = cn.restaurant_id AND c.supplier_id = cn.supplier_id
+        WHERE cn.restaurant_id = ${restaurantId}::uuid AND ${scope}
+          AND e.amount_agorot > 0 AND e.from_status IS NOT NULL AND e.note IS DISTINCT FROM ${OFFSET_NOTE}
+        GROUP BY cn.id, c.id
+      ), linked AS (
+        SELECT note, claim, agorot FROM given
+        UNION ALL
+        SELECT cn.id, c.id, c.credited_agorot FROM recovery_claims c
+        JOIN credit_notes cn ON cn.id = c.credit_note_id AND cn.restaurant_id = c.restaurant_id
+        WHERE c.restaurant_id = ${restaurantId}::uuid AND ${scope} AND NOT EXISTS (SELECT 1 FROM given g WHERE g.note = cn.id AND g.claim = c.id)
+      ), documented AS (
+        SELECT credit_note_id AS note, claim_id AS claim, SUM(amount_agorot) AS agorot FROM payment_deductions
+        WHERE restaurant_id = ${restaurantId}::uuid AND credit_note_id IS NOT NULL AND claim_id IS NOT NULL
+        GROUP BY credit_note_id, claim_id
+      )
+      SELECT l.note, l.claim, l.agorot::bigint AS agorot, COALESCE(dc.agorot, 0)::bigint AS documented, d.type, ${claimRateBp} AS rate_bp,
+             cn.source = 'manual' AS typed, COALESCE(cn.source = 'invoice_line' AND i.status <> 'paid', false) AS line_waits,
+             c.status = 'recovered' AND NOT ${closedByPayment(restaurantId)} AS settled
+      FROM linked l
+      JOIN credit_notes cn ON cn.id = l.note
+      JOIN recovery_claims c ON c.id = l.claim
+      JOIN discrepancies d ON d.id = c.discrepancy_id AND d.restaurant_id = c.restaurant_id
+      LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.restaurant_id = cn.restaurant_id
+      LEFT JOIN documented dc ON dc.note = l.note AND dc.claim = l.claim
+      WHERE cn.restaurant_id = ${restaurantId}::uuid AND c.restaurant_id = ${restaurantId}::uuid
+      ORDER BY l.claim, l.note
+    `),
+  );
+  return rows.flatMap((r) => {
+    const basis = vatBasisOf(String(r.type));
+    const rateBp = Number(r.rate_bp);
+    const documented = onBasis(Number(r.documented), basis, rateBp);
+    const agorot = Number(r.agorot) - documented;
+    // One agora is the rounding of VAT.
+    if (agorot <= (documented > 0 ? 1 : 0)) return [];
+    return [{ creditNoteId: String(r.note), claimId: String(r.claim), agorot, basis, rateBp, lineWaits: r.line_waits === true, typed: r.typed === true, settled: r.settled === true }];
+  });
+}
+
+/** Of these requests, those whose every credit was used: a line by its paid invoice, any other with nothing left of it. */
+async function usedUp(db: Database, restaurantId: string, claimIds: readonly string[]): Promise<Set<string>> {
+  const shares = await sharesOf(db, restaurantId, { claimIds });
+  const left = new Map((await creditsOf(db, restaurantId, { creditNoteIds: [...new Set(shares.flatMap((s) => (s.typed ? [s.creditNoteId] : [])))] })).map((c) => [c.creditNoteId, c.leftAgorot]));
+  const waits = new Set(shares.flatMap((s) => (s.lineWaits || (s.typed && (left.get(s.creditNoteId) ?? 0) > 0) ? [s.claimId] : [])));
+  return new Set(claimIds.filter((id) => !waits.has(id)));
+}
+
+/** The requests that a credit line of these invoices is behind, whatever else is. */
+export async function lineClaimsOf(db: Database, restaurantId: string, invoiceIds: readonly string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (invoiceIds.length === 0) return out;
+  const notes = new Map(
+    rowsOf(await db.execute(sql`SELECT id, invoice_id FROM credit_notes WHERE restaurant_id = ${restaurantId}::uuid AND source = 'invoice_line' AND invoice_id IN (${uuids(invoiceIds)})`)).map((r) => [String(r.id), String(r.invoice_id)]),
+  );
+  for (const s of await sharesOf(db, restaurantId, { creditNoteIds: [...notes.keys()] })) {
+    const k = notes.get(s.creditNoteId)!;
+    if (!out.get(k)?.includes(s.claimId)) out.set(k, [...(out.get(k) ?? []), s.claimId]);
+  }
+  return out;
+}
+
+/** Of these requests (locked, in id order), those that close by themselves now: all credited, and every credit used. */
+export async function closableClaims(db: Database, restaurantId: string, claimIds: readonly string[]): Promise<string[]> {
+  if (claimIds.length === 0) return [];
+  const rows = rowsOf(
+    await db.execute(sql`SELECT c.id FROM recovery_claims c WHERE c.restaurant_id = ${restaurantId}::uuid AND c.id IN (${uuids(claimIds)})
+      AND c.status = 'credited' AND c.credited_agorot >= c.amount_agorot ORDER BY c.id FOR UPDATE OF c`),
+  ).map((r) => String(r.id));
+  const used = await usedUp(db, restaurantId, rows);
+  return rows.filter((id) => used.has(id));
+}
 
 export interface SupplierCredit {
   creditNoteId: string;
@@ -81,40 +225,35 @@ export async function creditsOf(db: Database, restaurantId: string, of: { suppli
   }
   const rows = rowsOf(
     await db.execute(sql`
-      SELECT cn.id, cn.supplier_id, s.name AS supplier_name, s.name_en AS supplier_name_en, cn.number,
+      SELECT cn.id, cn.supplier_id, s.name AS supplier_name, s.name_en AS supplier_name_en, COALESCE(NULLIF(cn.number, ''), doc.invoice_number) AS number,
              cn.issued_on::text AS issued_on, doc.id AS document_id, cn.amount_agorot, cn.total_agorot,
              round(abs(doc.total_incl_vat) * 100)::bigint AS document_agorot,
              round(COALESCE(s.vat_rate, rt.vat_rate) * 10000)::int AS rate_bp,
-             COALESCE(led.used, 0)::bigint AS used, COALESCE(led.gaps, 0)::int AS gaps,
-             COALESCE(closed.agorot, 0)::bigint AS closed
+             COALESCE(led.used, 0)::bigint AS used, COALESCE(led.gaps, 0)::int AS gaps, COALESCE(led.documented, 0)::bigint AS documented
       FROM credit_notes cn
       JOIN suppliers s ON s.id = cn.supplier_id AND s.restaurant_id = cn.restaurant_id
       JOIN restaurants rt ON rt.id = cn.restaurant_id
       LEFT JOIN invoices doc ON doc.id = cn.idempotency_key AND doc.restaurant_id = cn.restaurant_id
-      LEFT JOIN LATERAL (
-        SELECT SUM(pd.amount_agorot) AS used, COUNT(pd.claim_id) AS gaps FROM payment_deductions pd
-        WHERE pd.credit_note_id = cn.id AND pd.restaurant_id = cn.restaurant_id
-      ) led ON true
-      LEFT JOIN LATERAL (
-        -- Closed as money back by a person: that share of the credit is settled.
-        SELECT SUM(COALESCE((SELECT SUM(e.amount_agorot) FROM recovery_events e
-                             WHERE e.claim_id = c.id AND e.restaurant_id = cn.restaurant_id AND e.created_at = cn.created_at
-                               AND e.amount_agorot > 0 AND e.from_status IS NOT NULL AND e.note IS DISTINCT FROM ${OFFSET_NOTE}), c.credited_agorot)) AS agorot
-        FROM recovery_claims c
-        WHERE c.restaurant_id = cn.restaurant_id AND c.supplier_id = cn.supplier_id AND c.status = 'recovered'
-          AND ${fundedBy(restaurantId)} AND NOT ${closedByLedger(restaurantId)}
-      ) closed ON true
+      LEFT JOIN (
+        SELECT credit_note_id, SUM(amount_agorot) AS used, COUNT(claim_id) AS gaps, SUM(amount_agorot) FILTER (WHERE claim_id IS NOT NULL) AS documented
+        FROM payment_deductions WHERE restaurant_id = ${restaurantId}::uuid AND credit_note_id IS NOT NULL GROUP BY credit_note_id
+      ) led ON led.credit_note_id = cn.id
       WHERE cn.restaurant_id = ${restaurantId}::uuid AND cn.source = 'manual' AND ${scope}
       ORDER BY cn.issued_on, cn.id
     `),
   );
+  const shares = new Map<string, Share[]>();
+  for (const s of await sharesOf(db, restaurantId, of === 'all' ? 'all' : { creditNoteIds: rows.map((r) => String(r.id)) })) shares.set(s.creditNoteId, [...(shares.get(s.creditNoteId) ?? []), s]);
   return rows.map((r) => {
     const amount = Number(r.amount_agorot);
-    const document = Number(r.document_agorot ?? 0);
-    const value = Number(r.total_agorot ?? 0) || document || inclVatAgorot(amount, 'excl', Number(r.rate_bp));
-    const closed = Number(r.closed);
-    const settled = closed >= amount ? value : Math.round((closed * value) / amount);
-    const left = Math.max(0, value - Number(r.used) - settled);
+    const mine = shares.get(String(r.id)) ?? [];
+    const value = Number(r.total_agorot ?? 0) || Number(r.document_agorot ?? 0) || creditValueAgorot(amount, mine, Number(r.rate_bp));
+    // Closed as money back by a person: that share is settled, each on its own basis.
+    const settled = mine.filter((s) => s.settled);
+    const all = Number(r.documented) === 0 && settled.every((s) => s.basis === 'excl') && settled.reduce((n, s) => n + s.agorot, 0) >= amount;
+    const back = settled.reduce((n, s) => n + inclVatAgorot(s.agorot, s.basis, s.rateBp), 0);
+    const left = all ? 0 : Math.max(0, value - Number(r.used) - back);
+    const parts = Number(r.gaps) + settled.length;
     return {
       creditNoteId: String(r.id),
       supplierId: String(r.supplier_id),
@@ -124,8 +263,8 @@ export async function creditsOf(db: Database, restaurantId: string, of: { suppli
       issuedOn: String(r.issued_on),
       documentId: (r.document_id as string | null) ?? null,
       valueAgorot: value,
-      // A document that arrived for a gap already taken off may differ from it by the rounding of VAT.
-      leftAgorot: Number(r.gaps) > 0 && left <= 2 * Number(r.gaps) ? 0 : left,
+      // A part that was settled, or a gap already taken off, may differ from the paper by the rounding of VAT.
+      leftAgorot: parts > 0 && left <= 2 * parts ? 0 : left,
     };
   });
 }
@@ -156,13 +295,11 @@ export async function openGapsOf(db: Database, restaurantId: string, invoiceIds:
     await db.execute(sql`
       SELECT c.id, c.discrepancy_id, c.invoice_id, c.status, c.letter_sent_at, c.amount_agorot, c.credited_agorot,
              GREATEST(0, c.amount_agorot - c.credited_agorot) AS outstanding, mr.invoice_id AS finding_invoice_id, d.type,
-             round(COALESCE(s.vat_rate, rt.vat_rate) * 10000)::int AS rate_bp,
+             ${claimRateBp} AS rate_bp,
              COALESCE(p.canonical_name, il.raw_description) AS product_name, COALESCE(p.name_en, il.raw_description_en) AS product_name_en
       FROM recovery_claims c
-      JOIN restaurants rt ON rt.id = c.restaurant_id
       JOIN discrepancies d ON d.id = c.discrepancy_id AND d.restaurant_id = c.restaurant_id
       JOIN match_runs mr ON mr.id = d.match_run_id AND mr.restaurant_id = c.restaurant_id
-      LEFT JOIN suppliers s ON s.id = c.supplier_id AND s.restaurant_id = c.restaurant_id
       LEFT JOIN products p ON p.id = d.product_id AND p.restaurant_id = c.restaurant_id
       LEFT JOIN invoice_lines il ON il.id = d.invoice_line_id
       WHERE c.restaurant_id = ${restaurantId}::uuid AND c.invoice_id IN (${uuids(invoiceIds)})
@@ -245,27 +382,19 @@ async function followCredits(w: Who, of: { creditNoteIds: readonly string[]; cla
   const extra = [...new Set(of.claimIds ?? [])];
   if (notes.length + extra.length === 0) return;
   const rid = w.restaurantId;
+  const ids = [...new Set([...extra, ...(await sharesOf(w.db, rid, { creditNoteIds: notes })).map((s) => s.claimId)])];
+  if (ids.length === 0) return;
   const rows = rowsOf(
     await w.db.execute(sql`
-      SELECT c.id, c.status, c.credited_agorot >= c.amount_agorot AS whole, ${closedByLedger(rid)} AS by_ledger,
-             ARRAY(SELECT cn.id::text FROM credit_notes cn WHERE cn.restaurant_id = c.restaurant_id AND cn.supplier_id = c.supplier_id AND cn.source = 'manual' AND ${fundedBy(rid)}) AS credits,
-             EXISTS (SELECT 1 FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id AND i.restaurant_id = cn.restaurant_id
-                     WHERE cn.restaurant_id = c.restaurant_id AND cn.supplier_id = c.supplier_id AND cn.source = 'invoice_line' AND i.status <> 'paid' AND ${fundedBy(rid)}) AS line_waits
+      SELECT c.id, c.status, c.credited_agorot >= c.amount_agorot AS whole, ${closedByPayment(rid)} AS by_payment
       FROM recovery_claims c
-      WHERE c.restaurant_id = ${rid}::uuid AND c.status IN ('credited', 'recovered') AND (
-        ${extra.length ? sql`c.id IN (${uuids(extra)})` : sql`FALSE`}
-        OR ${notes.length ? sql`EXISTS (SELECT 1 FROM credit_notes cn WHERE cn.id IN (${uuids(notes)}) AND cn.restaurant_id = c.restaurant_id AND ${fundedBy(rid)})` : sql`FALSE`})
+      WHERE c.restaurant_id = ${rid}::uuid AND c.status IN ('credited', 'recovered') AND c.id IN (${uuids(ids)})
       ORDER BY c.id FOR UPDATE OF c
     `),
   );
-  const left = new Map((await creditsOf(w.db, rid, { creditNoteIds: [...new Set(rows.flatMap((r) => r.credits as string[]))] })).map((c) => [c.creditNoteId, c.leftAgorot]));
-  const close: string[] = [];
-  const reopen: string[] = [];
-  for (const r of rows) {
-    const used = r.line_waits !== true && (r.credits as string[]).every((id) => (left.get(id) ?? 0) === 0);
-    if (r.status === 'credited' && (r.whole === true || extra.includes(String(r.id))) && used) close.push(String(r.id));
-    if (r.status === 'recovered' && r.by_ledger === true && !used) reopen.push(String(r.id));
-  }
+  const used = await usedUp(w.db, rid, rows.map((r) => String(r.id)));
+  const close = rows.filter((r) => r.status === 'credited' && (r.whole === true || extra.includes(String(r.id))) && used.has(String(r.id))).map((r) => String(r.id));
+  const reopen = rows.filter((r) => r.status === 'recovered' && r.by_payment === true && !used.has(String(r.id))).map((r) => String(r.id));
   const mine = (ids: string[]) => and(eq(recoveryClaims.restaurantId, rid), inArray(recoveryClaims.id, ids));
   if (close.length) {
     await w.db.update(recoveryClaims).set({ status: 'recovered', recoveredAt: day }).where(mine(close));
@@ -312,6 +441,27 @@ export async function takeOff(w: Who, taken: readonly Taken[], payDay: Date, now
   await followCredits(w, { creditNoteIds, claimIds: closing }, payDay, now);
 }
 
+/** The mark of these invoices was taken back, so their credit lines wait again: the requests a payment closed are open. */
+export async function reopenLineClaims(w: Who, claims: ReadonlyArray<{ id: string; note: string | null }>, now: Date): Promise<void> {
+  if (claims.length === 0) return;
+  const rid = w.restaurantId;
+  const rows = rowsOf(
+    await w.db.execute(sql`SELECT c.id, c.status, c.note, ${closedByPayment(rid)} AS by_payment FROM recovery_claims c
+      WHERE c.restaurant_id = ${rid}::uuid AND c.id IN (${uuids(claims.map((c) => c.id))}) ORDER BY c.id FOR UPDATE OF c`),
+  );
+  for (const r of rows) {
+    const reopens = r.status === 'recovered' && r.by_payment === true;
+    const ours = String(r.note ?? '').startsWith(LINE_OFFSET_NOTE);
+    if (!reopens && !ours) continue;
+    const claimId = String(r.id);
+    await w.db
+      .update(recoveryClaims)
+      .set({ ...(reopens ? { status: 'credited' as const, recoveredAt: null } : {}), ...(ours ? { note: claims.find((c) => c.id === claimId)!.note } : {}) })
+      .where(and(eq(recoveryClaims.id, claimId), eq(recoveryClaims.restaurantId, rid)));
+    if (reopens) await w.db.insert(recoveryEvents).values(event(rid, { claimId, from: 'recovered', to: 'credited', note: 'סימון התשלום של החשבונית בוטל', at: now, actorId: w.userId }));
+  }
+}
+
 /** Take back everything that came off these invoices. `taken` is what the mark recorded for them. */
 export async function putBack(w: Who, invoiceIds: readonly string[], taken: readonly Taken[], now: Date): Promise<void> {
   if (invoiceIds.length === 0) return;
@@ -321,6 +471,7 @@ export async function putBack(w: Who, invoiceIds: readonly string[], taken: read
     .where(and(eq(paymentDeductions.restaurantId, rid), inArray(paymentDeductions.invoiceId, [...invoiceIds])))
     .returning({ claimId: paymentDeductions.claimId, creditNoteId: paymentDeductions.creditNoteId, amountAgorot: paymentDeductions.amountAgorot });
   const gaps = taken.flatMap((t) => (t.kind === 'gap' && t.claimId && t.claimAgorot && t.fromStatus ? [{ claimId: t.claimId, claimAgorot: t.claimAgorot, fromStatus: t.fromStatus }] : []));
+  const vat = await claimVatOf(w.db, rid, gaps.map((g) => g.claimId));
   for (const g of gaps.sort((a, b) => a.claimId.localeCompare(b.claimId))) {
     const rows = gone.filter((r) => r.claimId === g.claimId);
     if (rows.length === 0) continue;
@@ -329,7 +480,7 @@ export async function putBack(w: Who, invoiceIds: readonly string[], taken: read
     // What a document confirmed since is a credit like any other: it stays credited, and free to come off.
     const noted = rows.some((r) => r.creditNoteId !== null);
     const bare = rows.filter((r) => r.creditNoteId === null).reduce((n, r) => n + r.amountAgorot, 0);
-    const back = noted ? Math.min(g.claimAgorot, await basisAgorot(w.db, rid, c, bare)) : g.claimAgorot;
+    const back = noted ? Math.min(g.claimAgorot, onBasis(bare, vat.get(c.id)?.basis ?? 'excl', vat.get(c.id)?.rateBp ?? 0)) : g.claimAgorot;
     const to = noted ? ('credited' as const) : g.fromStatus;
     await w.db
       .update(recoveryClaims)
@@ -338,13 +489,6 @@ export async function putBack(w: Who, invoiceIds: readonly string[], taken: read
     await w.db.insert(recoveryEvents).values(event(rid, { claimId: c.id, from: c.status, to, note: OFFSET_UNDONE_NOTE, at: now, actorId: w.userId }));
   }
   await followCredits(w, { creditNoteIds: gone.flatMap((r) => (r.creditNoteId ? [r.creditNoteId] : [])) }, now, now);
-}
-
-async function basisAgorot(db: Database, restaurantId: string, claim: { discrepancyId: string; supplierId: string | null }, incl: number): Promise<number> {
-  if (incl <= 0) return 0;
-  const [d] = rowsOf(await db.execute(sql`SELECT type FROM discrepancies WHERE id = ${claim.discrepancyId}::uuid AND restaurant_id = ${restaurantId}::uuid`));
-  const basis = vatBasisOf(String(d?.type));
-  return onBasis(incl, basis, basis === 'excl' && claim.supplierId ? await creditVatRateBp(db, restaurantId, claim.supplierId) : 0);
 }
 
 // ── a gap that came off, and its document ────────────────────────────────────
@@ -363,17 +507,15 @@ export async function awaitingDocument(db: Database, restaurantId: string, of: {
   if (of.supplierIds?.length === 0 || of.claimIds?.length === 0) return new Map();
   const rows = rowsOf(
     await db.execute(sql`
-      SELECT c.id, d.type, c.credited_agorot, round(COALESCE(s.vat_rate, rt.vat_rate) * 10000)::int AS rate_bp,
+      SELECT c.id, d.type, c.credited_agorot, ${claimRateBp} AS rate_bp,
              min(pd.invoice_id::text) AS invoice_id, SUM(pd.amount_agorot)::bigint AS agorot
       FROM payment_deductions pd
       JOIN recovery_claims c ON c.id = pd.claim_id AND c.restaurant_id = pd.restaurant_id
       JOIN discrepancies d ON d.id = c.discrepancy_id AND d.restaurant_id = c.restaurant_id
-      JOIN restaurants rt ON rt.id = c.restaurant_id
-      LEFT JOIN suppliers s ON s.id = c.supplier_id AND s.restaurant_id = c.restaurant_id
       WHERE pd.restaurant_id = ${restaurantId}::uuid AND pd.credit_note_id IS NULL
         ${of.supplierIds ? sql`AND c.supplier_id IN (${uuids(of.supplierIds)})` : sql``}
         ${of.claimIds ? sql`AND c.id IN (${uuids(of.claimIds)})` : sql``}
-      GROUP BY c.id, d.type, c.credited_agorot, s.vat_rate, rt.vat_rate
+      GROUP BY c.id, d.type
     `),
   );
   return new Map(
