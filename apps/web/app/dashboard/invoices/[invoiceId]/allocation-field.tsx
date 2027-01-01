@@ -1,6 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
+import type { inferRouterOutputs } from '@trpc/server';
+import type { AppRouter } from '@restomatch/api';
 import { Copy, ExternalLink } from 'lucide-react';
 import { Button, Input, StatusChip, friendlyError, useToast, type StatusTone } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -14,6 +16,8 @@ import {
   numberStateLine,
   type NumberState,
 } from '@/lib/vat/caseView';
+
+type InvoiceCase = inferRouterOutputs<AppRouter>['vat']['invoiceCase'];
 
 /** The states that show a chip. `not_required` is a sentence, `unknown` says nothing. */
 const STATE_TONE: Partial<Record<NumberState, StatusTone>> = { missing: 'warn', invalid: 'danger', valid: 'success' };
@@ -31,8 +35,9 @@ const STATE_TONE: Partial<Record<NumberState, StatusTone>> = { missing: 'warn', 
  * plain copy values for the Tax Authority form.
  *
  * Mounted by the cockpit (W2-02) with one line: `<AllocationField invoiceId={id} />`.
+ * `initial` is the same read, made with the page, so the field is in the first paint and pushes nothing down.
  */
-export function AllocationField({ invoiceId }: { invoiceId: string }) {
+export function AllocationField({ invoiceId, initial }: { invoiceId: string; initial?: InvoiceCase }) {
   const locale = useLocale();
   const t = useT(vat);
   const tc = useT(components);
@@ -44,7 +49,7 @@ export function AllocationField({ invoiceId }: { invoiceId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const q = trpc.vat.invoiceCase.useQuery({ invoiceId }, { retry: false });
+  const q = trpc.vat.invoiceCase.useQuery({ invoiceId }, { retry: false, initialData: initial });
   const save = trpc.vat.setAllocationNumber.useMutation({
     onSuccess: async () => {
       setEditing(false);
