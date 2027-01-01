@@ -270,8 +270,8 @@ test('report: like-for-like compare, the money partition adds up', async ({ page
   const offset = await seededLeakMonth(page.request);
   await page.goto(offset === 0 ? '/dashboard/leaks/report' : `/dashboard/leaks/report?month=${seededMonthKey(offset)}`);
   if (offset === 0) {
-    // The open month: like-for-like ("1–25 … מול 1–25 …") and marked as still open.
-    await expect(page.getByTestId('report-compare')).toContainText(/1–\d+ .+ מול 1–\d+/);
+    // The open month: like-for-like ("1–25 … מול 1–25 …"; "1 … מול 1 …" on the 1st) and marked as still open.
+    await expect(page.getByTestId('report-compare')).toContainText(/1(–\d+)? .+ מול 1(–\d+)? /);
     await expect(page.getByTestId('report-freshness')).toContainText(/פתוח/);
   } else {
     // A closed month: marked as ended, still compared — never "open".

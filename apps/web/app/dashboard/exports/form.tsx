@@ -15,22 +15,21 @@ import {
   type EntitlementCause,
 } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatNumber } from '@/lib/i18n/format';
+import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { accounting } from '@/lib/i18n/messages/accounting';
 import { components } from '@/lib/i18n/messages/components';
-import { presetRange, rangeError, withBom, type RangePreset } from './range';
+import { monthOfRange, presetRange, rangeError, withBom, type RangePreset } from './range';
 import { AccountingFiles } from './accounting-files';
 import { ExportSummary } from './summary';
 import { ExportPreview } from './preview';
 
 const PRESETS: RangePreset[] = ['thisMonth', 'lastMonth', 'last30', 'thisYear'];
 
-export function ExportsForm() {
+export function ExportsForm({ initial }: { initial: { from: string; to: string } }) {
   const t = useT(accounting);
   const tc = useT(components);
   const locale = useLocale();
   const toast = useToast();
-  const initial = presetRange('thisMonth');
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [busy, setBusy] = useState<'csv' | 'uniform1000' | null>(null);
@@ -46,6 +45,10 @@ export function ExportsForm() {
   // Wave-1 `integrations` flag: accounting-package files show only when it's on.
   const integrationsOn = trpc.integrations.status.useQuery(undefined, { staleTime: 60_000 }).data?.enabled ?? false;
   const invalid = rangeError(from, to);
+  // The same count the summary shows: with no invoice in the range a file would be empty, so its buttons are off.
+  const summary = trpc.exports.summary.useQuery({ from, to }, { staleTime: 30_000, retry: false, enabled: !invalid });
+  const empty = !invalid && summary.data?.invoiceCount === 0;
+  const month = monthOfRange(from, to);
   const activePreset = PRESETS.find((p) => {
     const r = presetRange(p);
     return r.from === from && r.to === to;
@@ -89,7 +92,15 @@ export function ExportsForm() {
   return (
     <Card elevated padding="lg" className="max-w-2xl">
       <fieldset className="mb-6">
-        <legend className="mb-2 text-sm font-medium text-muted">{t('range')}</legend>
+        <legend className="mb-2 text-sm font-medium text-muted">
+          {t('range')}
+          {month ? (
+            <span data-testid="export-month">
+              {' · '}
+              {formatDate(`${month}-15T12:00:00Z`, locale, { month: 'long', year: 'numeric' })}
+            </span>
+          ) : null}
+        </legend>
         <div role="group" aria-label={t('presets.label')} className="mb-3 flex flex-wrap gap-1.5">
           {PRESETS.map((p) => (
             <button
@@ -152,6 +163,11 @@ export function ExportsForm() {
       {!invalid ? <ExportSummary from={from} to={to} /> : null}
       {!invalid ? <ExportPreview from={from} to={to} /> : null}
 
+      {empty ? (
+        <p id="export-empty" role="status" data-testid="export-empty" className="mb-3 text-sm text-ink">
+          {t('summary.none')}
+        </p>
+      ) : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-line bg-surface-2 p-4">
           <div className="mb-3 flex items-start gap-2">
@@ -165,7 +181,8 @@ export function ExportsForm() {
             variant="primary"
             className="w-full"
             onClick={() => download('csv')}
-            disabled={busy !== null || !!invalid}
+            disabled={busy !== null || !!invalid || empty}
+            aria-describedby={empty ? 'export-empty' : undefined}
             loading={busy === 'csv'}
           >
             <FileDown className="h-4 w-4" aria-hidden="true" />
@@ -185,7 +202,8 @@ export function ExportsForm() {
             variant="secondary"
             className="w-full"
             onClick={() => download('uniform1000')}
-            disabled={busy !== null || !!invalid}
+            disabled={busy !== null || !!invalid || empty}
+            aria-describedby={empty ? 'export-empty' : undefined}
             loading={busy === 'uniform1000'}
           >
             <FileDown className="h-4 w-4" aria-hidden="true" />
@@ -204,7 +222,7 @@ export function ExportsForm() {
         </p>
       ) : null}
 
-      {integrationsOn ? <AccountingFiles from={from} to={to} disabled={!!invalid} /> : null}
+      {integrationsOn ? <AccountingFiles from={from} to={to} disabled={!!invalid || empty} /> : null}
 
       <p className="mt-6 border-t border-line pt-4 text-xs text-subtle">{t('note')}</p>
     </Card>

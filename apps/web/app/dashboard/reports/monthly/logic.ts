@@ -5,6 +5,8 @@
  * it links, and that the rows add up to the number.
  */
 
+import { opensOnLastMonth } from '../../opening-month';
+
 export const REPORT_TABS = ['proof', 'by', 'sent'] as const;
 export type ReportTab = (typeof REPORT_TABS)[number];
 
@@ -51,12 +53,29 @@ export function monthOptions(now: Date = new Date(), count = 12): string[] {
  * window; anything else is this month.
  */
 export function parseMonth(sp: { month?: string | string[]; m?: string | string[] }, now: Date = new Date()): string {
+  return monthInAddress(sp, now) ?? monthKey(0, now);
+}
+
+/** The month the address names, or null when it names none of the 12. */
+export function monthInAddress(sp: { month?: string | string[]; m?: string | string[] }, now: Date = new Date()): string | null {
   const options = monthOptions(now);
   const raw = Array.isArray(sp.month) ? sp.month[0] : sp.month;
   if (raw && MONTH_RE.test(raw) && options.includes(raw)) return raw;
   const off = Number.parseInt((Array.isArray(sp.m) ? sp.m[0] : sp.m) ?? '', 10);
   if (Number.isFinite(off) && off <= 0 && off > -options.length) return monthKey(off, now);
-  return options[0]!;
+  return null;
+}
+
+/**
+ * The month the report opens on. A month in the address wins; with none, in the first days of a month that
+ * has no checked invoice, it is the month that has just ended.
+ */
+export function openingMonth(
+  sp: { month?: string | string[]; m?: string | string[] },
+  checkedThisMonth: number | null,
+  now: Date = new Date(),
+): string {
+  return !monthInAddress(sp, now) && opensOnLastMonth(checkedThisMonth, now) ? monthKey(-1, now) : parseMonth(sp, now);
 }
 
 /** Is `month` the Israel month of `now`? Its days so far are compared with the same days before, never with a whole month. */

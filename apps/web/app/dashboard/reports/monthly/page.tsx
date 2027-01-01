@@ -20,11 +20,12 @@ import {
   coverText,
   deltaOf,
   isOpenMonth,
+  monthInAddress,
   monthKey,
   monthOptions,
   monthsBetween,
   nextSteps,
-  parseMonth,
+  openingMonth,
   parseTab,
   previousMonth,
   reportHref,
@@ -60,7 +61,9 @@ export default async function MonthReportPage({
   const sp = await searchParams;
   const now = new Date();
   const tab = parseTab(sp.tab);
-  const month = parseMonth(sp, now);
+  // Asked only when the address names no month: how many invoices of this month were checked.
+  const checked = monthInAddress(sp, now) ? null : await caller.owner.leakHero().then((h) => h.matchedInvoiceCount, () => null);
+  const month = openingMonth(sp, checked, now);
   const thisMonth = monthKey(0, now);
   const offset = monthsBetween(thisMonth, month);
 

@@ -18,6 +18,9 @@ function israelParts(now: Date): { y: number; m: number; d: number } {
   return { y: get('year'), m: get('month'), d: get('day') };
 }
 
+/** The day of the month in Israel: 1 to 31. */
+export const israelDay = (now: Date): number => israelParts(now).d;
+
 export function isoDate(y: number, m: number, d: number): string {
   // Normalize overflow (e.g. month 0 → December of the previous year).
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -38,6 +41,11 @@ export function presetRange(preset: RangePreset, now: Date = new Date()): { from
     case 'thisYear':
       return { from: isoDate(y, 1, 1), to: isoDate(y, m, d) };
   }
+}
+
+/** 'YYYY-MM' when the range starts on the first of a month and stays inside it, else null. */
+export function monthOfRange(from: string, to: string): string | null {
+  return from.endsWith('-01') && from.slice(0, 7) === to.slice(0, 7) ? from.slice(0, 7) : null;
 }
 
 /** null when valid, else the reason. ISO dates compare correctly as strings. */
