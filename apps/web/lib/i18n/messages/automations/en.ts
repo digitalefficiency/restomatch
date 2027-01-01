@@ -15,7 +15,7 @@ export const en: Shape<typeof he> = {
   /** AU-12: the preview of the two messages, /dashboard/settings/notifications/digest-preview. */
   preview: {
     title: 'How your messages will look',
-    subtitle: 'From the data right now. Nothing is sent from here.',
+    subtitle: 'From the data right now, and nothing is sent from here.',
     linkTitle: 'E-mail messages',
     linkHint: 'The evening message and the weekly summary, before they arrive.',
     link: 'Show your messages',
@@ -24,7 +24,7 @@ export const en: Shape<typeof he> = {
     evening: 'Evening: {role}',
     eveningOwn: 'The evening message',
     weekly: 'Weekly summary',
-    eveningWhen: 'Sent at 19:00. On Friday and Saturday it arrives on Saturday evening.',
+    eveningWhen: 'Sent at 19:00, and on Friday and Saturday it arrives on Saturday evening.',
     weeklyWhen: 'Sent on Sunday at 19:00 to bookkeeping, in place of the evening message.',
     subject: 'Subject',
     frame: 'The message as it arrives by e-mail',
@@ -105,7 +105,7 @@ export const en: Shape<typeof he> = {
     // AU-12
     slaNudge: {
       name: 'Reminder about an undecided gap',
-      what: 'After a day: a reminder to whoever decides. After two: the owner learns who has it.',
+      what: 'After a day a reminder to whoever decides, and after two a notice to the owner.',
       when: 'Inside the evening message, at 19:00',
     },
     weeklyDigest: {
