@@ -280,8 +280,9 @@ export interface FontPreloads {
  * so nothing paints in a fallback weight once they arrive; ru also preloads Cyrillic.
  * Rule 2 costs Google Sans first paint on a slow phone: Chromium holds the first paint
  * for the preloaded files, and the latin file (34.7 KiB, every weight) arrives last.
- * Measured (Pixel 7, 4× CPU, 1.6 Mbps): Hebrew pages preloading the hebrew file alone
- * painted 236 ms sooner, on a par with Plex, and the latin file swapped in with CLS ≤ 0.0013;
+ * Measured 6.12.2026 (Pixel 7, 4× CPU, 1.6 Mbps; a lab with only the `he` line below changed):
+ * Hebrew pages preloading the hebrew file alone painted 160–180 ms sooner, as early as Plex
+ * or earlier, and the latin file swapped in with CLS ≤ 0.0099;
  * the cost is that digits (and so amounts) show in the fallback until it arrives.
  */
 export function fontPreloads(face: FaceId = ACTIVE_FACE): FontPreloads {
