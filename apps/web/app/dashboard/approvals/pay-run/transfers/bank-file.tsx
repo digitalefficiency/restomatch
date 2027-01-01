@@ -31,7 +31,7 @@ function save(contentBase64: string, fileName: string) {
 }
 
 /** One file of the list. Making it marks nothing and sends nothing. */
-export function BankFile({ data, file, isOwner, nameOf }: { data: TransfersData; file: NonNullable<TransfersData['file']>; isOwner: boolean; nameOf: (r: Row) => string }) {
+export function BankFile({ data, leaveOut, reading, file, isOwner, nameOf }: { data: TransfersData; leaveOut: string[]; reading: boolean; file: NonNullable<TransfersData['file']>; isOwner: boolean; nameOf: (r: Row) => string }) {
   const t = useT(ns);
   const locale = useLocale();
   const toast = useToast();
@@ -51,6 +51,7 @@ export function BankFile({ data, file, isOwner, nameOf }: { data: TransfersData;
       const f = await utils.client.bankTransfers.buildFile.mutate({
         items: inFile.flatMap((r) => r.invoices.map((i) => ({ invoiceId: i.invoiceId, expectedAgorot: i.payAgorot }))),
         payOn,
+        leaveOut,
         again,
       });
       save(f.contentBase64, f.fileName);
@@ -122,7 +123,7 @@ export function BankFile({ data, file, isOwner, nameOf }: { data: TransfersData;
                   </label>
                 </div>
               ) : null}
-              <Button type="submit" variant="secondary" loading={busy} disabled={file.again.length > 0 && !again} data-testid="bank-file-build">
+              <Button type="submit" variant="secondary" loading={busy} disabled={reading || (file.again.length > 0 && !again)} data-testid="bank-file-build">
                 {t('file.build')}
               </Button>
             </form>

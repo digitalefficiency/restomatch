@@ -15,6 +15,8 @@ import { financeProcedure, ownerProcedure, router } from '../trpc';
  * the file and signs at the bank; nothing here moves money.
  */
 const ID = z.string().uuid().toLowerCase();
+/** What may come off a payment, as `supplierPayments` names it. */
+const LEAVE_OUT = z.array(z.string().regex(/^(credit|gap):[0-9a-f-]{36}$/)).max(2000).default([]);
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const actorOf = (ctx: { db: Database; session: { restaurantId: string; userId: string; role: UserRole } }) => ({ db: ctx.db, ...ctx.session });
@@ -23,9 +25,9 @@ async function assertPayRun(db: Database, restaurantId: string): Promise<void> {
 }
 
 export const bankTransfersRouter = router({
-  list: financeProcedure.input(z.object({ invoiceIds: z.array(ID).max(TRANSFERS_MAX) })).query(async ({ ctx, input }) => {
+  list: financeProcedure.input(z.object({ invoiceIds: z.array(ID).max(TRANSFERS_MAX), leaveOut: LEAVE_OUT })).query(async ({ ctx, input }) => {
     if (!(await payRunOptionOn(ctx.db, ctx.session.restaurantId))) return { enabled: false as const };
-    return { enabled: true as const, markPaidEnabled: await markPaidEnabled(ctx.db), ...(await listTransfers(actorOf(ctx), input.invoiceIds)) };
+    return { enabled: true as const, markPaidEnabled: await markPaidEnabled(ctx.db), ...(await listTransfers(actorOf(ctx), input.invoiceIds, input.leaveOut)) };
   }),
 
   /** For the pay run's line "a file waits for its mark"; 0 where there is no file. */
@@ -41,6 +43,7 @@ export const bankTransfersRouter = router({
           .max(TRANSFERS_MAX)
           .refine((l) => new Set(l.map((i) => i.invoiceId)).size === l.length, 'a file lists each invoice once'),
         payOn: DAY,
+        leaveOut: LEAVE_OUT,
         again: z.boolean().default(false),
       }),
     )

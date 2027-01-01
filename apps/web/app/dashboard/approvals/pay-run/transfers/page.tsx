@@ -5,16 +5,18 @@ import { EmptyState, SectionHeader } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
 import { bankTransfers as ns } from '@/lib/i18n/messages/bankTransfers';
 import { createServerCaller } from '@/lib/trpc/server';
-import { idsFrom } from './ids';
+import { idsFrom, leaveOutFrom } from './ids';
 import { Transfers } from './transfers';
 
 /**
  * AU-19 · what to transfer to each supplier for the invoices chosen in the pay run, and, for a restaurant
  * with the bank file, the file and marking it as paid. Nothing here sends money.
  */
-export default async function TransfersPage({ searchParams }: { searchParams: Promise<{ i?: string | string[] }> }) {
-  const ids = idsFrom((await searchParams).i);
-  const [t, data, session] = await Promise.all([getT(ns), createServerCaller().then((c) => c.bankTransfers.list({ invoiceIds: ids })), auth()]);
+export default async function TransfersPage({ searchParams }: { searchParams: Promise<{ i?: string | string[]; o?: string | string[] }> }) {
+  const q = await searchParams;
+  const ids = idsFrom(q.i);
+  const leaveOut = leaveOutFrom(q.o);
+  const [t, data, session] = await Promise.all([getT(ns), createServerCaller().then((c) => c.bankTransfers.list({ invoiceIds: ids, leaveOut })), auth()]);
   if (!data.enabled) notFound();
   return (
     <div className="mx-auto max-w-5xl">
@@ -32,7 +34,7 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
           }
         />
       ) : (
-        <Transfers data={data} chosen={ids.length > 0} isOwner={session?.user?.role === 'owner'} />
+        <Transfers data={data} ids={ids} leaveOut={leaveOut} isOwner={session?.user?.role === 'owner'} />
       )}
     </div>
   );

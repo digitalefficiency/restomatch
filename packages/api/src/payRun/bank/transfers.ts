@@ -54,6 +54,8 @@ export interface Transfers {
   rows: TransferRow[];
   leftOut: LeftOutInvoice[];
   totalAgorot: number;
+  /** The suppliers with something that may come off now, for the rows a person takes out. */
+  plan: SupplierPaymentPlan[];
 }
 
 const agorot = (ils: number) => Math.round(ils * 100);
@@ -92,7 +94,7 @@ interface Read extends Transfers {
   accounts: Map<string, SupplierAccount>;
 }
 
-async function read(a: PayActor, ids: readonly string[], opts: { now: Date; readable: ReadonlySet<string> | null; reserved: readonly string[]; lock?: boolean }): Promise<Read> {
+async function read(a: PayActor, ids: readonly string[], opts: { now: Date; readable: ReadonlySet<string> | null; reserved: readonly string[]; leaveOut: readonly string[]; lock?: boolean }): Promise<Read> {
   const own = await ownInvoices(a.db, a.restaurantId, ids);
   const byId = new Map(own.map((i) => [i.id, i]));
   const rows = new Map((await payRunRowsOf(a.db, a.restaurantId, a.role, { invoiceIds: ids, now: opts.now })).map((r) => [r.inv.invoiceId, r]));
@@ -124,9 +126,11 @@ async function read(a: PayActor, ids: readonly string[], opts: { now: Date; read
   }
   // In the order the person chose them, whatever order the sums come in.
   const at = new Map(ids.map((id, i) => [id, i]));
-  const payments = (await supplierPayments(a.db, a.restaurantId, { invoiceIds: pay.map((i) => i.id), leaveOut: opts.reserved }))
+  const payments = (await supplierPayments(a.db, a.restaurantId, { invoiceIds: pay.map((i) => i.id), leaveOut: [...opts.reserved, ...opts.leaveOut] }))
     .map((p) => ({ ...p, invoices: [...p.invoices].sort((x, y) => at.get(x.invoiceId)! - at.get(y.invoiceId)!) }))
     .sort((x, y) => at.get(x.invoices[0]!.invoiceId)! - at.get(y.invoices[0]!.invoiceId)!);
+  // What another file already took is not offered again.
+  const plan = payments.map((p) => ({ ...p, options: p.options.filter((o) => !opts.reserved.includes(o.key)) })).filter((p) => p.options.length > 0);
   const out: TransferRow[] = [];
   for (const p of payments) {
     if (p.payAgorot <= 0) {
@@ -146,7 +150,7 @@ async function read(a: PayActor, ids: readonly string[], opts: { now: Date; read
       notInFile: notInFileOf(account, opts.readable),
     });
   }
-  return { rows: out, leftOut, totalAgorot: out.reduce((s, r) => s + r.payAgorot, 0), accounts };
+  return { rows: out, leftOut, totalAgorot: out.reduce((s, r) => s + r.payAgorot, 0), plan, accounts };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -241,7 +245,7 @@ async function openOf(db: Database, restaurantId: string, files: readonly FileRe
   return new Set(rowsOf(await db.execute(sql`SELECT i.id FROM invoices i WHERE i.restaurant_id = ${restaurantId}::uuid AND i.status <> 'paid' AND i.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`)).map((r) => String(r.id)));
 }
 
-export async function listTransfers(a: PayActor, ids: readonly string[], now = new Date()) {
+export async function listTransfers(a: PayActor, ids: readonly string[], leaveOut: readonly string[] = [], now = new Date()) {
   const masav = await masavFor(a.db, a.restaurantId);
   const files = masav ? await filesOf(a.db, a.restaurantId) : [];
   const open = await openOf(a.db, a.restaurantId, files);
@@ -256,7 +260,7 @@ export async function listTransfers(a: PayActor, ids: readonly string[], now = n
       readable = new Set();
     }
   }
-  const { accounts: _accounts, ...transfers } = ids.length > 0 ? await read(a, ids, { now, readable, reserved: reservedBy(files, open, ids) }) : { rows: [], leftOut: [], totalAgorot: 0, accounts: null };
+  const { accounts: _accounts, ...transfers } = ids.length > 0 ? await read(a, ids, { now, readable, reserved: reservedBy(files, open, ids), leaveOut }) : { rows: [], leftOut: [], totalAgorot: 0, plan: [], accounts: null };
   const inFile = transfers.rows.filter((r) => r.notInFile === null);
   return {
     ...transfers,
@@ -292,6 +296,8 @@ export interface BuildInput {
   /** Exactly the invoices of the file the person saw, each with what is paid on it. */
   items: Array<{ invoiceId: string; expectedAgorot: number }>;
   payOn: string;
+  /** What the person took out of this payment: it waits for the next one. */
+  leaveOut: readonly string[];
   /** The person read that some of them are already in a file. */
   again: boolean;
 }
@@ -323,7 +329,7 @@ export async function buildBankFile(a: PayActor, input: BuildInput, now = new Da
 
   const files = await filesOf(a.db, a.restaurantId);
   const reserved = reservedBy(files, await openOf(a.db, a.restaurantId, files), ids);
-  const { rows, leftOut, accounts } = await read(a, ids, { now, readable: new Set(keys.byKid.keys()), reserved, lock: true });
+  const { rows, leftOut, accounts } = await read(a, ids, { now, readable: new Set(keys.byKid.keys()), reserved, leaveOut: input.leaveOut, lock: true });
   const seen = new Map(input.items.map((i) => [i.invoiceId, i.expectedAgorot]));
   const moved = [...leftOut, ...rows.flatMap((r) => r.invoices.filter((i) => r.notInFile !== null || seen.get(i.invoiceId) !== i.payAgorot))];
   if (moved.length > 0) throw changed(moved);

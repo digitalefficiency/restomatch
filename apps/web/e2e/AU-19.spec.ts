@@ -260,6 +260,35 @@ test('the list: chosen in the pay run, one row per supplier, printable and a CSV
   await en.page.context().close();
 });
 
+test('the list: a credit comes off, and a press takes it out of this payment', async ({ browser, baseURL }) => {
+  const sql = e2eSql();
+  const [note] = await sql`insert into credit_notes (restaurant_id, supplier_id, number, amount_agorot, issued_on, source) values (${demo.restaurantId}, ${demo.two.supplierId}, 'CN-AU19', 1000, now() - interval '9 days', 'manual') returning id`;
+  try {
+    for (const device of [DESK, PHONE]) {
+      const { page } = await open(browser, baseURL!, 'bookkeeper', device, listOf(demo.two.invoiceId));
+      const list = page.locator('[data-testid="transfer-row"]:visible, [data-testid="transfer-card"]:visible');
+      await expect(list).toContainText('אחרי קיזוז');
+      const row = page.getByTestId('comes-off-row').filter({ hasText: 'CN-AU19' });
+      await row.getByRole('checkbox').click();
+      await page.waitForURL(/[&]o=c/);
+      await expect(row.getByRole('checkbox')).not.toBeChecked();
+      await expect(list).not.toContainText('אחרי קיזוז');
+      // The address keeps it.
+      await page.reload();
+      await expect(row.getByRole('checkbox')).not.toBeChecked();
+      await row.getByRole('checkbox').click();
+      await expect(list).toContainText('אחרי קיזוז');
+      expect(await axeSerious(page)).toEqual([]);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      await shot(page, `transfer-list-credit-${device === DESK ? 1440 : 390}`);
+      await page.context().close();
+    }
+  } finally {
+    await sql`delete from credit_notes where id = ${note!.id}`;
+    await sql.end();
+  }
+});
+
 test('the file: the owner sets the codes, a person downloads it, and after the bank marks exactly its invoices', async ({ browser, baseURL }) => {
   const path = listOf(demo.one.invoiceId, demo.two.invoiceId);
   const books = await open(browser, baseURL!, 'bookkeeper', DESK, path);

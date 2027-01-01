@@ -513,6 +513,38 @@ describe('what comes off', () => {
     expect(await status(b[0]!)).toBe('matched');
   });
 
+  it('a row taken out on the page: the file pays more, and the credit stays free', async () => {
+    await set();
+    const a = [await clean('1', '300.00')];
+    await credit(10_000);
+    const [p] = (await list(a)).plan;
+    const leaveOut = [p!.options[0]!.key];
+    const l = await as('owner').bankTransfers.list({ invoiceIds: a, leaveOut });
+    if (!l.enabled) throw new Error('off');
+    expect([l.rows[0]!.payAgorot, l.rows[0]!.creditInOtherFile, l.plan[0]!.options[0]!.on]).toEqual([30_000, false, false]);
+    const file = { items: [{ invoiceId: a[0]!, expectedAgorot: 30_000 }], payOn: day() };
+    // Without saying so, the sum is another one: no file.
+    expect(await refused(as('owner').bankTransfers.buildFile(file))).toBe('bankFile.changed');
+    const f = await as('owner').bankTransfers.buildFile({ ...file, leaveOut });
+    expect([movement(f.contentBase64), f.totalAgorot]).toEqual([[30_000], 30_000]);
+    await markFile(f.fileId, a);
+    expect(await paidAgorot(a)).toBe(30_000);
+    const next = [await clean('2', '300.00')];
+    expect((await list(next)).plan[0]!.options[0]).toMatchObject({ key: leaveOut[0], on: true });
+  });
+
+  it('a credit of the file that came off elsewhere since: refused, and named', async () => {
+    await set();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
+    await credit(10_000);
+    const f = await build([a]);
+    const plan = await as('owner').payRun.deductions({ invoiceIds: [b] });
+    const seen = plan.flatMap((s) => s.deductions.map((d) => ({ key: `credit:${d.creditNoteId}`, invoiceId: d.invoiceId, amountAgorot: d.amountAgorot })));
+    await as('owner').payRun.markPaid({ items: [{ invoiceId: b, expectedStatus: 'matched' }], paidOn: today(), method: 'bank_transfer', acknowledgedFlags: [{ invoiceId: b, kinds: [...KINDS] }], deductions: { leaveOut: [], seen }, clientMutationId: key() });
+    await expect(markFile(f.fileId, [a])).rejects.toMatchObject({ cause: { appCode: 'bankFile.changed', appParams: { numbers: 'DESK-1' } } });
+    expect(await status(a)).toBe('matched');
+  });
+
   it('a supplier whose credit covers it all is not in the list, and says so', async () => {
     await set();
     const a = [await clean('1', '100.00')];

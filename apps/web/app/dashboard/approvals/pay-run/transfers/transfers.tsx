@@ -1,6 +1,8 @@
 'use client';
 
+import { useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { bankName } from '@restomatch/api/bank';
@@ -13,14 +15,22 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { bankTransfers as ns } from '@/lib/i18n/messages/bankTransfers';
 import { formatIls } from '@/lib/money';
 import { displayName } from '../../vocab';
-import { PaidNotes } from '../comes-off';
+import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
+import { ComesOff, PaidNotes } from '../comes-off';
 import { BankFile, PreparedFiles } from './bank-file';
+import { transfersHref } from './ids';
 
 export type TransfersData = Extract<inferRouterOutputs<AppRouter>['bankTransfers']['list'], { enabled: true }>;
 type Row = TransfersData['rows'][number];
 
 /** The list a person types from at the bank: complete by itself, on screen, on paper and as a CSV. */
-export function Transfers({ data, chosen, isOwner }: { data: TransfersData; chosen: boolean; isOwner: boolean }) {
+export function Transfers({ data, ids, leaveOut, isOwner }: { data: TransfersData; ids: string[]; leaveOut: string[]; isOwner: boolean }) {
+  const tp = useT(payRunNs);
+  const router = useRouter();
+  const [reading, startReading] = useTransition();
+  // In the address, so a reload, a print and "back" keep the same sums.
+  const toggle = (key: string) =>
+    startReading(() => router.replace(transfersHref(ids, leaveOut.includes(key) ? leaveOut.filter((k) => k !== key) : [...leaveOut, key]), { scroll: false }));
   const t = useT(ns);
   const locale = useLocale();
   const nameOf = (r: { supplierName: string | null; supplierNameEn: string | null }) => displayName(locale, r.supplierName ?? '', r.supplierNameEn) || t('list.noSupplier');
@@ -94,7 +104,7 @@ export function Transfers({ data, chosen, isOwner }: { data: TransfersData; chos
   return (
     <div className="space-y-8" data-testid="transfers">
       <PaidNotes />
-      {chosen ? (
+      {ids.length > 0 ? (
         <section aria-label={t('list.title')}>
           {data.rows.length === 0 ? (
             <EmptyState title={t('list.nothing')} />
@@ -195,6 +205,14 @@ export function Transfers({ data, chosen, isOwner }: { data: TransfersData; chos
               </div>
             </>
           )}
+          {data.plan.length > 0 ? (
+            <section aria-labelledby="transfers-off" data-testid="transfers-off" className="mt-6 max-w-2xl print:hidden">
+              <h2 id="transfers-off" className="mb-2 text-title-sm text-fg">
+                {tp('batch.off.title')}
+              </h2>
+              <ComesOff plan={data.plan} failed={false} busy={reading} onToggle={toggle} onRetry={() => router.refresh()} />
+            </section>
+          ) : null}
           {data.leftOut.length > 0 ? (
             <section aria-labelledby="transfers-left" data-testid="transfers-left" className="mt-6">
               <h2 id="transfers-left" className="mb-2 text-title-sm text-fg">
@@ -223,7 +241,7 @@ export function Transfers({ data, chosen, isOwner }: { data: TransfersData; chos
           ) : null}
         </section>
       ) : null}
-      {data.file && data.rows.length > 0 ? <BankFile data={data} file={data.file} isOwner={isOwner} nameOf={nameOf} /> : null}
+      {data.file && data.rows.length > 0 ? <BankFile data={data} leaveOut={leaveOut} reading={reading} file={data.file} isOwner={isOwner} nameOf={nameOf} /> : null}
       {data.files.length > 0 ? <PreparedFiles files={data.files} today={data.today} markPaidEnabled={data.markPaidEnabled} /> : null}
     </div>
   );
