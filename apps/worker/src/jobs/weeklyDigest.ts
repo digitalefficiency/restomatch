@@ -1,10 +1,9 @@
 /**
  * weekly-digest — the bookkeeper's week, Sunday 08:00 IL (AU-12, A17w).
  *
- * Nothing enqueues this queue until cron.ts gets its slot (a human change). Until then the Sunday
- * 19:00 run of endOfDayReport.ts sends the same message in place of the bookkeeper's evening one.
- * Both use one key per person per week (`weeklyEvent`), so once this slot is live the 19:00 run
- * sees the week was sent and sends the ordinary evening message. Reminders ride 19:00 only.
+ * If this run did not send it (an error, or a person with no address that morning), the Sunday 19:00
+ * run of endOfDayReport.ts sends it in place of the bookkeeper's evening message. Both use one key
+ * per person per week (`weeklyEvent`). Reminders ride 19:00 only.
  */
 import {
   briefOptionOn,

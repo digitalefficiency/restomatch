@@ -5,8 +5,8 @@
  * notify(): verified addresses, quiet hours, Shabbat, at most 6 a day. Two sections ride it:
  * the gaps nobody decided for 24 hours, to whoever holds them, and the owner's notice of what
  * waits 48 hours and with whom (`briefs/waiting.ts`; each gap once per level). On a Sunday the
- * bookkeeper's message is the week's summary, until cron.ts has its Sunday 08:00 slot. Friday's
- * evening is told with Saturday's (`eveningDays`): Shabbat holds both until the same minute.
+ * bookkeeper's message is the week's summary, if the 08:00 run did not send it. Friday's evening is
+ * told with Saturday's (`eveningDays`): Shabbat holds both until the same minute.
  *
  * It reads gaps and never changes one. The one thing it records is that a reminder was sent, in
  * the same transaction as the message that carries it. Delivery happens through outbox-dispatch.

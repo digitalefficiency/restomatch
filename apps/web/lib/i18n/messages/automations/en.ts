@@ -25,7 +25,7 @@ export const en: Shape<typeof he> = {
     eveningOwn: 'The evening message',
     weekly: 'Weekly summary',
     eveningWhen: 'Sent at 19:00, and on Friday and Saturday it arrives on Saturday evening.',
-    weeklyWhen: 'Sent on Sunday at 19:00 to bookkeeping, in place of the evening message.',
+    weeklyWhen: 'Sent on Sunday at 08:00 to bookkeeping.',
     subject: 'Subject',
     frame: 'The message as it arrives by e-mail',
     text: 'The message as plain text',
@@ -111,7 +111,18 @@ export const en: Shape<typeof he> = {
     weeklyDigest: {
       name: 'Weekly summary for bookkeeping',
       what: 'What to pay this week, what is on hold and why, and credit requests waiting 7+ days.',
-      when: 'Sunday at 19:00, in place of the evening message',
+      when: 'Sunday at 08:00',
+    },
+    allocationCountdown: {
+      name: 'Allocation number countdown',
+      what: 'A tax invoice with no allocation number: a reminder as the date gets close.',
+      when: 'Every day at 08:15, when there is one',
+    },
+    // AU-18
+    missingDocsReport: {
+      name: 'What is missing for last month',
+      what: 'Delivery notes, invoices, allocation numbers and credits still to arrive, by supplier.',
+      when: 'On the 8th of every month at 08:00',
     },
     receiverBrief: {
       name: 'Morning brief for the receiver',

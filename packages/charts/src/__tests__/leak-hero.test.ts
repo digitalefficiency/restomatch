@@ -343,7 +343,9 @@ describe('duplicate invoices (a held, re-photographed copy)', () => {
       t.invoice({ date: THIS_MONTH, exclVat: '100', inclVat: '118', number: null, duplicateOf: original, d: [noOrder, { type: 'DUPLICATE_INVOICE', severity: 'block', delta: '118', status }] });
     await copy('open');
     // Its whole sum is in the leak; the line "waiting to be linked … not included" counts the original alone.
-    expect(await computeLeakHero(db, t.restaurantId, { now: NOW })).toMatchObject({ leakIls: 118, invoiceCount: 2, pendingLinkCount: 1, pendingLinkIls: 118 });
+    const hero = await computeLeakHero(db, t.restaurantId, { now: NOW });
+    expect(hero).toMatchObject({ leakIls: 118, invoiceCount: 2, pendingLinkCount: 1, pendingLinkIls: 118 });
+    expect(await computeLeakSummary(db, t.restaurantId, { period: 'this_month', now: NOW })).toEqual(hero);
     // One that a person ruled is no copy waits for its own order.
     await copy('rejected');
     expect(await computeLeakHero(db, t.restaurantId, { now: NOW })).toMatchObject({ leakIls: 118, invoiceCount: 3, pendingLinkCount: 2, pendingLinkIls: 236 });

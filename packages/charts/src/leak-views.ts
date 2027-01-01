@@ -1,6 +1,7 @@
 import { AWAITING_QUESTION_SQL } from './awaiting-question';
 import { sql, type Database } from '@restomatch/db';
 import { scanAwaitingCountSql } from './awaiting-count';
+import { confirmedCopySql, heldNonPurchaseSql, includedInLiveCarrierSql, isPurchaseSql } from './included';
 import type { LeakHero } from './leak-hero';
 
 type SQL = ReturnType<typeof sql>;
@@ -236,10 +237,15 @@ function invoicesCte(restaurantId: string, f: ViewFilters | undefined): SQL {
     inv AS (
       SELECT i.id, i.supplier_id, i.status, i.total_excl_vat, i.total_incl_vat,
              COALESCE(i.invoice_date, i.created_at) AS at,
-             ${scanAwaitingCountSql(restaurantId, sql`i`)} AS counting,
+             -- As in leak-hero.ts: a confirmed copy (AU-10) and a document that is no purchase (a credit
+             -- note) wait for nothing here, whatever their read still says.
+             ${scanAwaitingCountSql(restaurantId, sql`i`)} AND NOT ${confirmedCopySql('i')} AND ${isPurchaseSql('i')} AS counting,
              -- G-08: held for a "זה אותו מוצר?" question (no run yet) — in neither
              -- leak, spend nor "waiting to be linked to an order".
-             ${AWAITING_QUESTION_SQL} AS question
+             ${AWAITING_QUESTION_SQL} AND NOT ${confirmedCopySql('i')} AND ${isPurchaseSql('i')} AS question,
+             ${confirmedCopySql('i')} AS copy,
+             -- pending_link itself stays true, or it would be spend.
+             (${includedInLiveCarrierSql('i')} OR ${confirmedCopySql('i')} OR ${heldNonPurchaseSql('i')}) AS included
       FROM invoices i, b
       WHERE i.restaurant_id = ${restaurantId}
         AND COALESCE(i.invoice_date, i.created_at) >= b.lo
@@ -262,7 +268,10 @@ function invoicesCte(restaurantId: string, f: ViewFilters | undefined): SQL {
         -- A receiving scan held for its count (#94) — same rule as the hero (leak-hero.ts).
         (NOT bool_or(mr.id IS NOT NULL)) AND inv.counting AS awaiting_count,
         (NOT bool_or(mr.id IS NOT NULL)) AND inv.question AS awaiting_question,
-        COALESCE(bool_or(${LIVE_DUPLICATE}), false) AND ${originalChecked(restaurantId, sql`inv.id`)} AS dup_copy
+        -- As in leak-hero.ts: a copy of an invoice that has no order waits for none of its own.
+        COALESCE(bool_or(${LIVE_DUPLICATE}), false) AS live_copy,
+        COALESCE(bool_or(${LIVE_DUPLICATE}), false) AND ${originalChecked(restaurantId, sql`inv.id`)} OR bool_or(inv.copy) AS dup_copy,
+        bool_or(inv.included) AS included
       FROM inv
       LEFT JOIN match_runs mr ON mr.invoice_id = inv.id AND mr.restaurant_id = ${restaurantId}
       LEFT JOIN discrepancies d ON d.match_run_id = mr.id AND d.restaurant_id = ${restaurantId}
@@ -289,8 +298,8 @@ export async function computeLeakSummary(
       COALESCE(SUM(LEAST(raw_leak, total)) FILTER (WHERE status <> 'paid'), 0) AS caught,
       COALESCE(SUM(LEAST(raw_recovered, LEAST(raw_leak, total))), 0) AS recovered,
       COUNT(*) FILTER (WHERE raw_leak > 0) AS with_leak,
-      COUNT(*) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question) AS pending_count,
-      COALESCE(SUM(total) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question), 0) AS pending_amount,
+      COUNT(*) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question AND NOT included AND NOT live_copy) AS pending_count,
+      COALESCE(SUM(total) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question AND NOT included AND NOT live_copy), 0) AS pending_amount,
       COUNT(*) FILTER (WHERE awaiting_count) AS awaiting_count,
       COALESCE(SUM(total) FILTER (WHERE awaiting_count), 0) AS awaiting_amount,
       COUNT(*) FILTER (WHERE awaiting_question AND NOT awaiting_count) AS question_count,
