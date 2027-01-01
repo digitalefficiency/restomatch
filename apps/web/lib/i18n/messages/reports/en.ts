@@ -34,7 +34,7 @@ export const en: Shape<typeof he> = {
     updating: "The month's gaps keep updating",
     openHint: 'The numbers can move until the closing.',
     closedHint: 'The number will not change. Changes are listed beside it as corrections.',
-    dueHint: 'The closing runs at night. Until then the numbers can move.',
+    dueHint: 'The numbers can move until the closing at night.',
     updatingHint: 'The month ended before you started working here, so it does not close.',
   },
   corrections: {

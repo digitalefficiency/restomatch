@@ -33,6 +33,6 @@ describe('the monthly report', () => {
   it('a month that has ended and is not closed yet is not "still open"', () => {
     expect(statusOf({ state: 'due', closesOn: '2027-01-05' }).state).toBe('due');
     expect(reports.he.status.due).not.toContain('פתוח');
-    expect(reports.he.status.dueHint).toBe('הסגירה רצה בלילה. עד אז המספרים יכולים לזוז.');
+    expect(reports.he.status.dueHint).toBe('המספרים יכולים לזוז עד הסגירה בלילה.');
   });
 });

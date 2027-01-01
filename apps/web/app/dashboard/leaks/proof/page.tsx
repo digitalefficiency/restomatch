@@ -68,7 +68,8 @@ export default async function LeakProofPage({
   const restCount = Math.max(0, hero.invoicesWithLeak - proof.top.length);
   // "טופל" lines are in "approved to claim" but no letter claims them: name them.
   const tracked = flags.recovery ? await caller.recovery.list({ limit: ALL_CLAIMS }).catch(() => null) : null;
-  const resolved = (tracked ? approvedNotClaimed(breakdown, tracked) : []).map(({ invoice, line }) => ({
+  // Of a closed month the tile is as of the closing and these lines as of today: not one sentence.
+  const resolved = (tracked && !hero.closedAt ? approvedNotClaimed(breakdown, tracked) : []).map(({ invoice, line }) => ({
     amount: Math.abs(line.deltaAmount),
     type: line.type,
     supplier: displayName(locale, invoice.supplierName, invoice.supplierNameEn),
