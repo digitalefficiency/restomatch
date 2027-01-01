@@ -33,6 +33,7 @@ import { featureEnabled } from '../lib/features';
 import { createIntakeInvoice, upsertInvoiceScan } from '../documents/intake';
 import { objectRefMatchValues, signObjectRef, storedImageValue, tenantPath } from '../documents/objectRef';
 import { groupMinutes, INLINE_IMAGE_MAX_BYTES, isPageMime, mimeOfRef, multiPageEnabled, ocrDedupeKey, reviewGroupOf } from './grouping';
+import { lockFile, looseInvoiceOf } from './looseRef';
 import { storeIngestedFile } from './store';
 
 /** Feature key per channel kind (MASTER-PLAN §3). */
@@ -262,6 +263,19 @@ export function messageStatus(statuses: IngestDocumentStatus[]): IngestMessageSt
   return 'failed';
 }
 
+/** A message's status follows its documents'. */
+export async function refreshMessageStatus(db: Database, restaurantId: string, messageId: string) {
+  const docs = await db
+    .select({ status: ingestDocuments.status })
+    .from(ingestDocuments)
+    .where(and(eq(ingestDocuments.messageId, messageId), eq(ingestDocuments.restaurantId, restaurantId)));
+  const status = messageStatus(docs.map((d) => d.status));
+  await db
+    .update(ingestMessages)
+    .set({ status })
+    .where(and(eq(ingestMessages.id, messageId), eq(ingestMessages.restaurantId, restaurantId)));
+}
+
 /**
  * The pipeline for ONE inbound message on an already-resolved channel. Every
  * read and write runs under the channel's restaurant GUC (RLS), so even a bug
@@ -388,6 +402,7 @@ export async function processInboundMessage(
         continue;
       }
       // Same bytes already registered for this restaurant → link, don't re-OCR.
+      await lockFile(tx, channel.restaurantId, sha256);
       const [dup] = await tx
         .select({ invoiceId: ingestDocuments.invoiceId })
         .from(ingestDocuments)
@@ -399,10 +414,12 @@ export async function processInboundMessage(
           ),
         )
         .limit(1);
-      if (dup?.invoiceId) {
+      // AU-10: or uploaded by a person before it was sent here.
+      const known = dup?.invoiceId ?? (await looseInvoiceOf(tx, channel.restaurantId, sha256));
+      if (known) {
         const [d] = await tx
           .insert(ingestDocuments)
-          .values({ ...base, mimeType: mime, sizeBytes: bytes.byteLength, sha256, invoiceId: dup.invoiceId, status: 'duplicate' })
+          .values({ ...base, mimeType: mime, sizeBytes: bytes.byteLength, sha256, invoiceId: known, status: 'duplicate' })
           .returning({ id: ingestDocuments.id });
         docs.push({ id: d!.id, status: 'duplicate' });
         continue;

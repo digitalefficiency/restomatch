@@ -12,7 +12,6 @@ import {
   ingestDocuments,
   ingestMessages,
   ingestSenders,
-  invoiceLines,
   invoices,
   restaurants,
   sql,
@@ -30,7 +29,10 @@ import {
 } from '@restomatch/ingest';
 import { appError } from '../errors';
 import { featureEnabled } from '../lib/features';
-import { enqueueIngestJobs, INGEST_FEATURE, messageStatus, registerIngestedDocument } from '../ingest/pipeline';
+import { enqueueIngestJobs, INGEST_FEATURE, refreshMessageStatus, registerIngestedDocument } from '../ingest/pipeline';
+import { readOutcomes, registerLooseInvoice, type LooseResult, type ReadOutcome } from '../ingest/loose';
+import { SHA256 } from '../ingest/looseRef';
+import { requireOption } from '../ingest/options';
 import { linkInvoiceSupplier, matchLinkedInvoice, type LinkSupplierResult } from '../ingest/invoiceSupplier';
 import { openSupplierQuestions, type OpenSupplierQuestion } from '../ingest/supplierSuggest';
 import { withIdempotency } from '../lib/idempotency';
@@ -205,18 +207,6 @@ async function approveOne(
   return reg;
 }
 
-async function refreshMessageStatus(db: Database, restaurantId: string, messageId: string) {
-  const docs = await db
-    .select({ status: ingestDocuments.status })
-    .from(ingestDocuments)
-    .where(and(eq(ingestDocuments.messageId, messageId), eq(ingestDocuments.restaurantId, restaurantId)));
-  const status = messageStatus(docs.map((d) => d.status));
-  await db
-    .update(ingestMessages)
-    .set({ status })
-    .where(and(eq(ingestMessages.id, messageId), eq(ingestMessages.restaurantId, restaurantId)));
-}
-
 /**
  * Invoice ingestion settings + inbox (flags ingestWhatsapp / ingestEmail).
  * Reads are financeProcedure; anything that changes routing (tokens, the
@@ -324,6 +314,40 @@ export const ingestRouter = router({
         if (out.linked && out.matching) ctx.afterCommit((db) => matchLinkedInvoice(db, restaurantId, input.invoiceId));
         return out;
       });
+    }),
+
+  /**
+   * AU-10: an invoice that came without a delivery. The file was stored by `scans.upload` under the id
+   * derived from its bytes, so the same file is one invoice however often, and by whomever, it is sent.
+   * Needs no intake channel: a restaurant with WhatsApp and e-mail off uploads too.
+   */
+  registerLooseInvoice: can('intake.approve', financeProcedure)
+    .input(
+      z.object({
+        storagePath: z.string().min(1).max(512),
+        sha256: z.string().regex(SHA256),
+        supplierId: z.string().uuid().nullable().default(null),
+        clientMutationId: z.string().uuid(),
+      }),
+    )
+    .mutation(async ({ ctx, input }): Promise<LooseResult> => {
+      const { restaurantId, userId } = ctx.session;
+      const { clientMutationId, ...request } = input;
+      await requireOption(ctx.db, restaurantId, 'looseUpload');
+      if (input.supplierId) await assertSupplierOwned(ctx.db, input.supplierId, restaurantId);
+      return withIdempotency(ctx, { key: clientMutationId, procedure: 'ingest.registerLooseInvoice', input: request }, async () => {
+        const { job, ...out } = await registerLooseInvoice(ctx.db, { restaurantId, userId, ...request });
+        if (job) ctx.afterCommit(() => enqueueIngestJobs([job]));
+        return out;
+      });
+    }),
+
+  /** AU-10: how the reading of the files just uploaded is going. Foreign and unknown ids are absent. */
+  readStatus: financeProcedure
+    .input(z.object({ invoiceIds: z.array(z.string().uuid()).min(1).max(50) }))
+    .query(async ({ ctx, input }): Promise<Array<{ invoiceId: string } & ReadOutcome>> => {
+      const out = await readOutcomes(ctx.db, ctx.session.restaurantId, input.invoiceIds);
+      return [...out].map(([invoiceId, o]) => ({ invoiceId, ...o }));
     }),
 
   /** New secret for a channel; the old one stops working at once. Plaintext returned ONCE. */
@@ -527,33 +551,7 @@ export const ingestRouter = router({
         : [];
       // W2-02 (approvals-38): the OCR outcome inline — supplier, ₪, lines, or the failure reason.
       const invoiceIds = [...new Set(docs.map((d) => d.invoiceId).filter((x): x is string => !!x))];
-      const ocrRows = invoiceIds.length
-        ? await ctx.db
-            .select({
-              id: invoices.id,
-              status: invoices.status,
-              totalInclVat: invoices.totalInclVat,
-              supplierName: suppliers.name,
-              failure: sql<string | null>`CASE WHEN (${invoices.ocrPayload} -> 'raw' ->> 'ocrFailed') = 'true'
-                THEN COALESCE(${invoices.ocrPayload} -> 'raw' ->> 'reason', 'extraction_failed') END`,
-              lineCount: sql<number>`(SELECT count(*)::int FROM ${invoiceLines} il WHERE il.invoice_id = ${invoices.id})`,
-            })
-            .from(invoices)
-            .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.restaurantId, rid)))
-            .where(and(eq(invoices.restaurantId, rid), inArray(invoices.id, invoiceIds)))
-        : [];
-      const ocrOf = new Map(
-        ocrRows.map((r) => [
-          r.id,
-          {
-            state: r.failure ? ('failed' as const) : r.status === 'ocr_pending' ? ('reading' as const) : ('read' as const),
-            supplierName: r.supplierName,
-            totalInclVatAgorot: r.totalInclVat != null ? Math.round(Number(r.totalInclVat) * 100) : null,
-            lineCount: Number(r.lineCount ?? 0),
-            failureReason: r.failure,
-          },
-        ]),
-      );
+      const ocrOf = await readOutcomes(ctx.db, rid, invoiceIds);
       // AU-02: the supplier question of a read invoice that has none (the chip on its row).
       const supplierQuestions = await openSupplierQuestions(ctx.db, rid, invoiceIds);
       // Never expose storage paths — only whether a file is stored.

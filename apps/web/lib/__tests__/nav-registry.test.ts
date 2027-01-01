@@ -354,8 +354,10 @@ describe('nav per role', () => {
   it('a flag that is off hides its item (the page still 404s on its own)', () => {
     const v = viewer('bookkeeper', { features: [] });
     expect(keysOf(v)).not.toContain('payRun');
-    expect(keysOf(v)).not.toContain('inbox');
+    expect(keysOf(v)).not.toContain('recovery');
     expect(keysOf(v)).toContain('approvals');
+    // AU-10: the inbox needs no intake channel; an invoice is uploaded there without one.
+    expect(keysOf(v)).toContain('inbox');
   });
 
   it('groups come in job order with ≤ 7 top-level groups', () => {
@@ -484,10 +486,11 @@ describe('matching, field routes, active item, crumbs, titles', () => {
     ]);
     // The bookkeeper may open an invoice and its inbox parent.
     expect(crumbsFor('/dashboard/invoices/abc', viewer('bookkeeper'))[0]).toEqual({ key: 'inbox', href: '/dashboard/inbox' });
-    // Flag-aware: without the ingest flags the inbox 404s, so the crumb is plain text.
-    expect(crumbsFor('/dashboard/invoices/abc', viewer('owner', { features: [] }))[0]).toEqual({ key: 'inbox' });
-    expect(canFollowPath(viewer('owner', { features: [] }), '/dashboard/inbox')).toBe(false);
-    expect(canFollowPath(viewer('owner', { features: ['ingestEmail'] }), '/dashboard/inbox')).toBe(true);
+    // AU-10: the inbox opens with the ingest flags off too (an invoice is uploaded there), so it is still a link.
+    expect(crumbsFor('/dashboard/invoices/abc', viewer('owner', { features: [] }))[0]).toEqual({ key: 'inbox', href: '/dashboard/inbox' });
+    // Flag-aware: a page whose flag is off 404s, so nothing links to it.
+    expect(canFollowPath(viewer('owner', { features: [] }), '/dashboard/recovery')).toBe(false);
+    expect(canFollowPath(viewer('owner', { features: ['recovery'] }), '/dashboard/recovery')).toBe(true);
     expect(canFollowPath(viewer('owner', { features: [] }), '/dashboard/approvals')).toBe(true);
     // Owner decision 7.11: the bookkeeper reads the suppliers hub; the receiver still cannot.
     expect(canOpenPath('bookkeeper', '/dashboard/suppliers')).toBe(true);
@@ -584,10 +587,10 @@ describe('Breadcrumbs: a crumb the role cannot open is plain text', () => {
       h(
         NavProvider,
         { value: { ...viewer('owner', { features: [] }), branch: null } },
-        h(Breadcrumbs, { items: [{ label: 'נכנסות', href: '/dashboard/inbox' }, { label: 'MF-1' }], label: 'x' }),
+        h(Breadcrumbs, { items: [{ label: 'זיכויים', href: '/dashboard/recovery' }, { label: 'MF-1' }], label: 'x' }),
       ),
     );
-    expect(html).not.toContain('href="/dashboard/inbox"');
+    expect(html).not.toContain('href="/dashboard/recovery"');
   });
 
   it('outside the dashboard (no viewer) links stay as given', () => {

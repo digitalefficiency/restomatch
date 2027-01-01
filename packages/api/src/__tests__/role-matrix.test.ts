@@ -110,7 +110,7 @@ describe('CAP — role matrix snapshot', () => {
     expect(Object.fromEntries(USER_ROLES.map((r) => [r, capsOf(r)]))).toEqual({
       owner: CAPS,
       manager: CAPS.filter((c) => !['accounting.edit', 'settings.edit', 'team.manage'].includes(c)),
-      receiver: ['receipt.count'],
+      receiver: ['scan.upload', 'receipt.count'],
       bookkeeper: [
         'money.view',
         'price.view',
@@ -120,6 +120,7 @@ describe('CAP — role matrix snapshot', () => {
         'order.money.view',
         'recipe.money.view',
         'intake.approve',
+        'scan.upload',
         'invoice.correct',
         'discrepancy.decide',
         'accounting.edit',

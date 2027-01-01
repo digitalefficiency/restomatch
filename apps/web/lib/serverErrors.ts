@@ -47,6 +47,9 @@ const BY_APP_CODE: Record<AppErrorCode, Key> = {
   'invoice.beingRead': 'invoiceBeingRead',
   // AU-02: the chip also names the role that linked it (appParams.role).
   'intake.supplierAlreadySet': 'invoiceSupplierSet',
+  OPTION_OFF: 'optionOff',
+  'intake.proposalStale': 'intakeProposalStale',
+  'intake.copyStale': 'intakeCopyStale',
   'invoice.pageQuestionOpen': 'invoicePageQuestionOpen',
   'invoice.partialHeaderClear': 'invoicePartialHeaderClear',
   'invoice.claimInProgress': 'invoiceClaimInProgress',
