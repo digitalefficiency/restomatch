@@ -178,6 +178,16 @@ export function deliveryNoteNumbersIn(text: string | null | undefined): { number
   return { numbers: [...numbers], ranges };
 }
 
+/** What may stand beside a note's number and still say nothing but the note: its date, "לפי", "סה״כ". */
+const BESIDE_A_NOTE = /(?<![א-תA-Za-z])(?:מתאריך|בתאריך|תאריך|מיום|ביום|מ-|לפי|עבור|בגין|סה["״]כ|סך הכל|date|dated|of|from|for|total)(?![א-תA-Za-z])/gi;
+/** The one note of a text that says nothing else ("תעודת משלוח 9001 מתאריך 05/10"), normalised; else null. */
+export function onlyNoteNumberIn(text: string | null | undefined): string | null {
+  const { numbers, ranges } = deliveryNoteNumbersIn(text);
+  if (numbers.length !== 1 || ranges.length > 0) return null;
+  const rest = withoutDates(text ?? '').replace(NOTES_RE, ' ').replace(/\d{1,2}[./]\d{1,2}/g, ' ').replace(BESIDE_A_NOTE, ' ');
+  return /[\p{L}\p{N}]/u.test(rest) ? null : numbers[0]!;
+}
+
 /** Postgres twins of the patterns (ARE has the same look-around; `''` is a quote inside the literal). */
 const NOTE_PG_HE = `(?<![א-ת])ת\\s*[.״"׳'']\\s*מ(?![א-ת])\\s*[.״"׳'']?\\s*#?\\s*([0-9][0-9A-Za-z]*)`;
 const NOTE_PG_DN = `(?<![A-Za-z0-9_])[Dd][Nn](?![A-Za-z0-9_])\\s*#?\\s*([0-9][0-9A-Za-z]*)`;

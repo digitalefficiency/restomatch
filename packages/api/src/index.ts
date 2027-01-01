@@ -95,6 +95,7 @@ export { automationOption, AUTOMATIONS, type AutomationDef, type AutomationOptio
 export type { ConsolidatedProposal, DeliveryNoteCoverage } from './match/consolidated';
 export type { ConsolidatedSetProposal, SetChoiceView, SetOption } from './match/consolidatedChoice';
 export type { Residual, ResidualCause, ResidualLine } from './match/consolidatedPropose';
+export type { NoteSum, NoteSumState } from './match/consolidatedNoteSums';
 export type {
   AppContext,
   AuthedContext,

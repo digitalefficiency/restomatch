@@ -14,10 +14,12 @@ import {
   purchaseOrders,
   restaurants,
   sql,
+  suppliers,
   type Database,
 } from '@restomatch/db';
 import { isLeakType } from '@restomatch/charts';
 import {
+  DEFAULT_TOLERANCES,
   runMatch,
   unitConversionFactor,
   type Discrepancy,
@@ -29,7 +31,9 @@ import {
 } from '@restomatch/matching';
 import { claimableLines, sumClaims, vatBasisOf, type VatBasis } from '../lib/claims';
 import { addCalendarDaysInTz, startOfDayInTz } from '../lib/time';
-import { buildMatchInputForInvoice, readChargeLineIds } from './buildMatchInput';
+import { buildMatchInputForInvoice, firstVatRate, readChargeLineIds } from './buildMatchInput';
+import { compareNoteSums, goodsOnly, listedSums, printedNotesOf, withNoteSums, type NoteSum, type PrintedNotes } from './consolidatedNoteSums';
+import { noteValueAgorot } from './consolidatedPropose';
 import { normalizeLinkName } from '@restomatch/catalog';
 import { chargeKeyCovers } from '../catalog/linkQuestions';
 import { localDateKey } from '../contracts/core';
@@ -170,6 +174,8 @@ export interface ProposalFinding {
   notReceivedYet?: boolean;
   /** The line names a note with no receipt in RestoMatch at all (§9 note_not_in_system): reviewed, never claimed. */
   noteNotInSystem?: boolean;
+  /** `expected` and `actual` are the whole note: what came on it, and the sum the invoice prints for it. */
+  noteSum?: true;
 }
 
 /**
@@ -225,9 +231,12 @@ export interface ConsolidatedProposal {
   };
   /**
    * Delivery notes the invoice bills by number that have no closed goods receipt yet
-   * (not received, or still being counted): pending, never a leak. Σ billed before VAT.
+   * (not received, or still being counted): pending, never a leak. Σ billed before VAT (null: the
+   * invoice prints no sum for it).
    */
-  pendingNotes?: Array<{ number: string; billedIls: number }>;
+  pendingNotes?: Array<{ number: string; billedIls: number | null }>;
+  /** An invoice that lists notes and no products: each note as a whole. Its notes have no product rows. */
+  noteSums?: NoteSum[];
   /** G-04 §9 review items (other month · not in the system · billed twice). */
   reviewItems?: ConsolidatedReviewItem[];
   /** matched = nothing counts as leak; differences = something does; no_delivery_notes = nothing to cross-match. */
@@ -1340,6 +1349,17 @@ async function invoiceNumbersOf(db: Database, restaurantId: string, ids: Readonl
   return new Map(rows.map((r) => [r.id, r.number]));
 }
 
+/** The rate this supplier bills at, else the restaurant's, else the default. */
+async function vatRateOf(db: Database, restaurantId: string, supplierId: string): Promise<number> {
+  const [r] = await db
+    .select({ own: restaurants.vatRate, supplier: suppliers.vatRate })
+    .from(restaurants)
+    .leftJoin(suppliers, and(eq(suppliers.restaurantId, restaurants.id), eq(suppliers.id, supplierId)))
+    .where(eq(restaurants.id, restaurantId))
+    .limit(1);
+  return firstVatRate(null, r?.supplier ?? null, r?.own ?? null);
+}
+
 async function timezoneOf(db: Database, restaurantId: string) {
   const [restaurant] = await db
     .select({ timezone: restaurants.timezone })
@@ -1394,7 +1414,14 @@ export interface ConsolidatedContext {
   missingNoteNumbers: ReadonlySet<string>;
   pendingNoteNumbers: ReadonlySet<string>;
   windows: Array<{ start: Date; end: Date; notes: DeliveryNoteData[] }>;
-  build: (period: { start: Date; end: Date }, notes: DeliveryNoteData[]) => ConsolidatedProposal;
+  /** `elsewhere`: notes compared by their sum that another invoice bills, as the check knows it. */
+  build: (period: { start: Date; end: Date }, notes: DeliveryNoteData[], elsewhere?: ReadonlyMap<string, OutsideNote>) => ConsolidatedProposal;
+  /** The notes compared by the sum printed for each (`consolidatedNoteSums`); empty: by lines, as always. */
+  printed: PrintedNotes['notes'];
+  /** The value of a note of a window, as the comparison counts it. */
+  valueOf: (n: DeliveryNoteData) => number;
+  /** No line was compared, and the printed VAT is not the rate's. */
+  vatOff: boolean;
   /** Closed notes its lines name that are in no window: another month's, or billed on another invoice. */
   outsideNotes: ReadonlyMap<string, OutsideNote>;
   /** Disputed, a held duplicate, superseded or credited: false. It bills nothing. */
@@ -1510,8 +1537,9 @@ export async function loadConsolidatedContext(
   if (!inv?.supplierId) return null;
   const raw = readConsolidatedRaw(inv.ocrPayload);
   if (!raw) return null;
+  // Null for an invoice with no lines: one that lists its notes is compared by them all the same.
   const built = await buildMatchInputForInvoice(db, restaurantId, invoiceId, { skipPoDiscovery: true });
-  if (!built) return null;
+  if (!built && (listedSums(inv.ocrPayload).size === 0 || (inv.ocrPayload?.raw as { paidWith?: unknown } | null | undefined)?.paidWith)) return null;
 
   const tz = await timezoneOf(db, restaurantId);
   const at = inv.invoiceDate ?? inv.createdAt;
@@ -1539,13 +1567,47 @@ export async function loadConsolidatedContext(
     const n = deliveryNoteNumberIn(l.d) ?? deliveryNoteNumberIn(l.dEn);
     if (n) invoiceLineNotes.set(l.id, n);
   }
+  const marked = readChargeLineIds(inv.ocrPayload);
+  const agOf = (v: string | null) => (v == null ? null : toAgorot(Number(v)));
+  const sumOf = (rows: number[]) => rows.reduce((a, b) => a + b, 0);
+  const [exclAg, vatAg, inclAg] = [inv.totalExclVat, inv.vatAmount, inv.totalInclVat].map(agOf) as [number | null, number | null, number | null];
+  const listedNotes = listedSums(inv.ocrPayload);
+  const headerAg = exclAg ?? (inclAg != null && vatAg != null ? inclAg - vatAg : sumOf([...listedNotes.values()].map((p) => p.agorot ?? 0)));
+  const subtotalAg = headerAg - sumOf(lineRows.filter((l) => marked.has(l.id)).map((l) => agOf(l.lineTotal)!));
+  const printed = printedNotesOf({
+    listed: listedNotes,
+    lines: lineRows.filter((l) => !marked.has(l.id)).map((l) => ({ id: l.id, texts: [l.d, l.dEn], productId: l.productId, lineTotal: l.lineTotal, note: invoiceLineNotes.get(l.id) ?? null })),
+    subtotalAgorot: subtotalAg,
+  });
+  if (!built && (lineRows.length > 0 || printed.notes.size === 0)) return null;
+  const bySum = printed.notes.size > 0;
+  const engineInput: MatchInput = built?.input ?? {
+    invoice: { invoiceNumber: '', invoiceDate: at, supplierId: inv.supplierId, totalExclVat: ils(subtotalAg), vatAmount: ils(vatAg ?? 0), totalInclVat: ils(inclAg ?? 0) },
+    poLines: [],
+    grLines: [],
+    invoiceLines: [],
+    vatRate: await vatRateOf(db, restaurantId, inv.supplierId),
+    tolerances: DEFAULT_TOLERANCES,
+  };
+  // The engine gets lines of goods, and the part of the totals that is theirs.
+  const goods = goodsOnly(engineInput.invoiceLines, printed).filter((l) => !bySum || !marked.has(l.id));
+  const sumsAg = sumOf([...printed.notes.values()].map((p) => p.agorot ?? 0));
+  const base: MatchInput = {
+    ...engineInput,
+    invoiceLines: goods,
+    ...(bySum
+      ? { invoice: { ...engineInput.invoice, totalExclVat: ils(subtotalAg - sumsAg), vatAmount: ils(toAgorot(engineInput.invoice.vatAmount) - Math.round(sumsAg * engineInput.vatRate)) } }
+      : {}),
+  };
+  const vatOff =
+    bySum && goods.length === 0 && Math.abs(toAgorot(engineInput.invoice.vatAmount) - Math.round(toAgorot(engineInput.invoice.totalExclVat) * engineInput.vatRate)) > 2 * ROUNDING_AGOROT;
   // §9 + the pending rule, from ONE lookup of the receipts carrying any note the
   // invoice lists or its lines name (numbering wraps: ±NUMBER_MATCH_DAYS around its periods):
   // - no receipt at all → note_not_in_system (warn, blocks "תואמת"; its lines are never claimed);
   // - only open receipts → not received yet (T4 pending; never claimed);
   // - a closed one → cross-matched; note_other_month when its Israel day is outside the stated period.
   const named = [...new Set(invoiceLineNotes.values())];
-  const listed = [...new Set([...raw.deliveryNoteNumbers, ...named])];
+  const listed = [...new Set([...raw.deliveryNoteNumbers, ...named, ...printed.notes.keys()])];
   // What only the check reads (the sets below, and so today's comparison, know nothing of them).
   const alsoNamed = [
     ...new Set([...listedNumbersIn(inv.ocrPayload), ...lineRows.flatMap((l) => [l.d, l.dEn].flatMap((t) => deliveryNoteNumbersIn(t).numbers))]),
@@ -1624,7 +1686,7 @@ export async function loadConsolidatedContext(
 
   // Names for products billed but on no delivery note.
   const invoiceProductIds = [
-    ...new Set(built.input.invoiceLines.map((l) => l.productId).filter((p): p is string => !!p)),
+    ...new Set(goods.map((l) => l.productId).filter((p): p is string => !!p)),
   ];
   const productNames = new Map<string, { name: string | null; nameEn: string | null }>();
   if (invoiceProductIds.length > 0) {
@@ -1635,34 +1697,59 @@ export async function loadConsolidatedContext(
     for (const r of rows) productNames.set(r.id, { name: r.name, nameEn: r.nameEn ?? null });
   }
   const outsideNotes = new Map<string, OutsideNote>();
-  const build = (period: { start: Date; end: Date }, notes: DeliveryNoteData[]) =>
-    buildConsolidatedProposal({
+  let orderFees: ReadonlyMap<string, OrderFee[]> = new Map();
+  const withoutPrinted = (numbers: Iterable<string>) => new Set([...numbers].filter((n) => !printed.notes.has(n)));
+  const isPrinted = (n: DeliveryNoteData) => n.number != null && printed.notes.has(n.number);
+  const sumsOf = (notes: DeliveryNoteData[], elsewhere?: ReadonlyMap<string, OutsideNote>) =>
+    compareNoteSums(
+      {
+        printed: printed.notes,
+        missing: missingNoteNumbers,
+        pending: pendingNoteNumbers,
+        otherMonth: otherMonthNotes,
+        outside: elsewhere ? new Map([...outsideNotes, ...elsewhere]) : outsideNotes,
+        orderFees,
+        dayOf: (d) => localDateKey(d, tz),
+      },
+      notes.filter(isPrinted),
+    );
+  const build: ConsolidatedContext['build'] = (period, notes, elsewhere) => {
+    const byLines = buildConsolidatedProposal({
       invoiceId,
       supplierId: inv.supplierId,
       invoiceStatus: inv.status,
       periodStart: period.start,
       periodEnd: period.end,
-      base: built.input,
-      notes,
+      base,
+      notes: bySum ? notes.filter((n) => !isPrinted(n)) : notes,
       invoiceLineNotes,
-      pendingNoteNumbers,
-      missingNoteNumbers,
-      otherMonthNotes,
+      pendingNoteNumbers: withoutPrinted(pendingNoteNumbers),
+      missingNoteNumbers: withoutPrinted(missingNoteNumbers),
+      otherMonthNotes: otherMonthNotes.filter((o) => !printed.notes.has(o.number)),
       monthTotalOverlaps,
       outsideNotes,
       productNames,
     });
+    if (!bySum) return byLines;
+    return withNoteSums(byLines, {
+      compared: sumsOf(notes, elsewhere),
+      notes: notes.filter(isPrinted),
+      otherMonth: otherMonthNotes,
+      subtotalAgorot: subtotalAg,
+      asks: !isVoid((inv.ocrPayload?.raw ?? {}) as Parameters<typeof isVoid>[0]),
+      split: claimSplit,
+    });
+  };
 
   const supplierId = inv.supplierId;
-  const marked = readChargeLineIds(inv.ocrPayload);
   const fees: Fee[] = lineRows
     .filter((l) => marked.has(l.id) && Number(l.lineTotal) !== 0)
     .map((l) => ({ name: normalizeLinkName(l.d ?? l.dEn ?? ''), sku: l.supplierSku, agorot: toAgorot(Number(l.lineTotal)) }));
-  const goodsLines = new Set(built.input.invoiceLines.map((l) => l.id));
+  const goodsLines = new Set(engineInput.invoiceLines.map((l) => l.id));
   const findOutside = async (windows: ConsolidatedContext['windows']) => {
     const compared = new Set(windows.flatMap((w) => w.notes.map((n) => n.number)));
     const closed = new Set(receipts.filter((r) => r.closed).map((r) => r.number));
-    const numbers = [...named, ...alsoNamed].filter((n) => closed.has(n) && !compared.has(n));
+    const numbers = [...new Set([...named, ...alsoNamed, ...printed.notes.keys()])].filter((n) => closed.has(n) && !compared.has(n));
     if (numbers.length === 0) return;
     const from = Math.min(...periods.map((p) => p.start.getTime()));
     const to = Math.max(...periods.map((p) => p.end.getTime()));
@@ -1687,16 +1774,21 @@ export async function loadConsolidatedContext(
       else if (!inPeriod) outsideNotes.set(n.number!, { why: 'otherMonth', otherInvoice: null, receivedOn });
     }
   };
+  // Its own list; on a paper of notes alone, the notes its lines name are the list.
+  const listedNumbers = raw.deliveryNoteNumbers.length > 0 || (bySum && goods.length === 0) ? [...new Set([...raw.deliveryNoteNumbers, ...printed.notes.keys()])] : [];
   const contextOf = async (windows: ConsolidatedContext['windows']): Promise<ConsolidatedContext> => {
     await findOutside(windows);
+    const poIds = [...new Set(windows.flatMap((w) => w.notes.flatMap((n) => n.poId ?? [])))];
+    if (fees.length > 0 || bySum) orderFees = await orderFeesOf(db, restaurantId, supplierId, poIds);
+    const values = new Map(windows.flatMap((w) => [...sumsOf(w.notes).values]));
     return {
       invoiceId,
       supplierId,
-      listedNumbers: raw.deliveryNoteNumbers,
+      listedNumbers,
       timeZone: tz,
       namedNumbers: [...named, ...alsoNamed],
-      subtotalIls: built.input.invoice.totalExclVat,
-      lines: built.input.invoiceLines,
+      subtotalIls: bySum ? ils(subtotalAg) : base.invoice.totalExclVat,
+      lines: goods,
       lineNotes: invoiceLineNotes,
       lineTexts: new Map(lineRows.map((l) => [l.id, l.d ?? l.dEn ?? null])),
       missingNoteNumbers: new Set([...missingNoteNumbers, ...alsoMissing]),
@@ -1710,13 +1802,16 @@ export async function loadConsolidatedContext(
         lines: lineRows.map((l) => [l.productId, l.supplierSku, l.d ?? l.dEn, l.qtyBilled, l.unit, l.unitPriceBilled, l.lineTotal, goodsLines.has(l.id)]),
       },
       fees,
-      orderFees: fees.length > 0 ? await orderFeesOf(db, restaurantId, supplierId, [...new Set(windows.flatMap((w) => w.notes.flatMap((n) => n.poId ?? [])))]) : new Map(),
+      orderFees,
+      printed: printed.notes,
+      valueOf: (n) => values.get(n.grId) ?? noteValueAgorot(n),
+      vatOff,
       otherInvoices: others.filter((o) => !o.void).map((o) => ({ invoiceId: o.id, invoiceNumber: o.number, disputed: !o.active })),
       outsideNotes,
     };
   };
 
-  if (raw.deliveryNoteNumbers.length > 0) {
+  if (listedNumbers.length > 0) {
     // The notes it lists, looked up around its period — for an early-month invoice
     // without a stated period, its own month and the one before, keeping the window
     // that finds the most listed notes (ties: its own month) — and flagged when
@@ -1730,7 +1825,7 @@ export async function loadConsolidatedContext(
         restaurantId,
         inv.supplierId,
         {
-          numbers: raw.deliveryNoteNumbers,
+          numbers: listedNumbers,
           from: addCalendarDaysInTz(p.start, -LISTED_NOTE_SLACK_DAYS, tz),
           to: addCalendarDaysInTz(p.end, LISTED_NOTE_SLACK_DAYS, tz),
         },
