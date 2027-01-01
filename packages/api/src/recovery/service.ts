@@ -14,6 +14,7 @@ import { creditNoteDocumentSql, creditNoteRecordedSql, TOLERATED_SQL } from '@re
 import { normalizeInvoiceNumber } from '../match/buildMatchInput';
 import { claimBasis } from './owed';
 import { isCappedAway } from './cappedAway';
+import { awaitingDocument, claimVatOf, closableClaims, creditValueAgorot, DOCUMENT_ARRIVED_NOTE, documentArrived, LINE_OFFSET_NOTE, lineClaimsOf, type AwaitingDocument } from './creditUse';
 import { assertSupplierOwned } from '../tenant';
 import { appError } from '../errors';
 import { HELD_FOR_RECEIPTS_KEY } from '@restomatch/charts';
@@ -508,6 +509,10 @@ export interface RecoveryClaimListRow extends RecoveryClaimRow {
    * the supplier. The desk ranks suppliers by owed ₪ × these days.
    */
   daysOverdue: number;
+  /** Came off a payment while its credit document has not arrived (the request's own basis); 0 = nothing awaited. */
+  awaitingDocumentAgorot: number;
+  /** Closed because it came off a payment, and not by a person's press. */
+  cameOff: boolean;
 }
 
 /** Waiting on the supplier this many days after the letter (or the claim) ⇒ overdue (owner 31.10: a week). */
@@ -540,6 +545,10 @@ export async function listClaims(
       c.id, c.discrepancy_id, c.status, c.amount_agorot, c.credited_agorot, c.supplier_id, c.invoice_id,
       c.claimed_at, c.letter_sent_at, c.acknowledged_at, c.credited_at, c.recovered_at, c.closed_at,
       c.last_reminder_at, c.note, GREATEST(0, c.amount_agorot - c.credited_agorot) AS outstanding,
+      -- Closed by the payment itself (the ledger, or a credit line of a paid invoice), not by a person.
+      (c.status = 'recovered' AND COALESCE((SELECT e.actor_id IS NULL FROM recovery_events e
+        WHERE e.claim_id = c.id AND e.restaurant_id = ${restaurantId} AND e.to_status = 'recovered' AND e.from_status IS DISTINCT FROM 'recovered'
+        ORDER BY e.created_at DESC, e.id DESC LIMIT 1), false)) AS came_off,
       c.letter_id, cl.channel AS letter_channel, cl.status AS letter_status, cl.sent_at AS letter_out_at,
       s.name AS supplier_name, s.name_en AS supplier_name_en,
       round(COALESCE(s.vat_rate, tz.vat_rate) * 10000)::int AS vat_rate_bp,
@@ -582,6 +591,7 @@ export async function listClaims(
   // tracker and the letters ask for the cap, never Σ of the stored claim amounts.
   const basis = await claimBasis(db, restaurantId, rows as never);
   const owedOf = basis.map((b) => b.owedAgorot);
+  const awaiting = await awaitingDocument(db, restaurantId, opts.supplierId ? { supplierIds: [opts.supplierId] } : {});
   return rows.map((r, k) => {
     const status = String(r.status) as RecoveryStatus;
     const amount = int(r.amount_agorot);
@@ -627,6 +637,8 @@ export async function listClaims(
         (CHASE_STATUSES as readonly string[]).includes(status) && r.waiting_overdue === true && open && owedOf[k]! > 0
           ? int(r.days_past)
           : 0,
+      cameOff: r.came_off === true,
+      awaitingDocumentAgorot: awaiting.get(String(r.id))?.claimAgorot ?? 0,
     };
   });
 }
@@ -1056,6 +1068,8 @@ export interface RecordCreditNoteInput {
   note?: string | null;
   /** Client-generated per form submission: a double submit records the note once. */
   idempotencyKey?: string;
+  /** The same credit incl. VAT, when the paper prints it; else the supplier's rate gives it. Frozen on the note. */
+  totalAgorot?: number;
   /** The credit-note document this was recorded from (recovery/creditDocument.ts only): it becomes the note's key. */
   documentId?: string;
   actorId?: string | null;
@@ -1188,8 +1202,12 @@ export async function recordCreditNote(
   const claims = (await loadOwnedClaims(db, restaurantId, [...new Set(input.claimIds)], true)).sort(
     (a, b) => a.claimedAt.getTime() - b.claimedAt.getTime() || a.id.localeCompare(b.id),
   );
+  // A gap that already came off a payment only waits for this document: the credit closes it and
+  // never comes off again. A credit LINE cannot: its invoice's total is lower by it already.
+  const awaiting = input.invoiceLineId ? new Map<string, AwaitingDocument>() : await awaitingDocument(db, restaurantId, { claimIds: claims.map((c) => c.id) });
   for (const c of claims) {
     if (c.supplierId !== supplierId) throw notFound('claim');
+    if (awaiting.has(c.id)) continue;
     if (!(CREDITABLE as readonly string[]).includes(c.status) || c.creditedAgorot >= c.amountAgorot) {
       throw new TRPCError({ code: 'CONFLICT', message: `claim is ${c.status}` });
     }
@@ -1207,6 +1225,19 @@ export async function recordCreditNote(
       throw new TRPCError({ code: 'CONFLICT', message: `credit note ${number} is already recorded for this supplier` });
   }
 
+  const { allocations, remainder } = allocateCredit(
+    amountAgorot,
+    claims.map((c) => {
+      const waits = awaiting.get(c.id)?.claimAgorot ?? 0;
+      return c.status === 'recovered' ? { id: c.id, amountAgorot: waits, creditedAgorot: 0 } : { id: c.id, amountAgorot: c.amountAgorot + waits, creditedAgorot: c.creditedAgorot };
+    }),
+  );
+  let totalAgorot: number | null = input.invoiceLineId ? null : (input.totalAgorot ?? null);
+  if (!input.invoiceLineId && totalAgorot === null) {
+    const vat = await claimVatOf(db, restaurantId, allocations.map((a) => a.id));
+    totalAgorot = creditValueAgorot(amountAgorot, allocations.map((a) => ({ ...vat.get(a.id)!, agorot: a.agorot })), await creditVatRateBp(db, restaurantId, supplierId));
+  }
+
   const at = input.at ?? new Date();
   let note: { id: string } | undefined;
   try {
@@ -1217,6 +1248,7 @@ export async function recordCreditNote(
         supplierId,
         number,
         amountAgorot,
+        totalAgorot,
         issuedOn,
         source: input.invoiceLineId ? 'invoice_line' : 'manual',
         invoiceLineId: input.invoiceLineId ?? null,
@@ -1236,15 +1268,17 @@ export async function recordCreditNote(
   }
   if (!note) throw new Error('credit note insert failed');
 
-  const { allocations, remainder } = allocateCredit(amountAgorot, claims);
   const byId = new Map(claims.map((c) => [c.id, c]));
   for (const a of allocations) {
     const c = byId.get(a.id)!;
+    const gap = awaiting.get(a.id);
+    const documented = gap ? Math.min(a.agorot, gap.claimAgorot) : 0;
+    const fresh = a.agorot - documented;
+    if (gap && documented > 0) await documentArrived(db, restaurantId, note.id, gap, documented);
     await db
       .update(recoveryClaims)
       .set({
-        status: 'credited',
-        creditedAgorot: c.creditedAgorot + a.agorot,
+        ...(fresh > 0 ? { status: 'credited' as const, creditedAgorot: c.creditedAgorot + fresh } : {}),
         creditNoteId: note.id,
         creditedAt: at,
       })
@@ -1253,10 +1287,10 @@ export async function recordCreditNote(
       restaurantId,
       claimId: c.id,
       fromStatus: c.status,
-      toStatus: 'credited',
+      toStatus: fresh > 0 ? 'credited' : c.status,
       amountAgorot: a.agorot,
       actorId: input.actorId ?? null,
-      note: number ? `credit note ${number}` : null,
+      note: fresh === 0 ? DOCUMENT_ARRIVED_NOTE : number ? `credit note ${number}` : null,
       createdAt: at,
     });
   }
@@ -1351,32 +1385,30 @@ export async function claimHistory(db: Database, restaurantId: string, claimId: 
  * Auto-advance (W2-10, chain-10): a fully credited claim whose credit line
  * sits on an invoice that is now PAID was offset in that payment — it moves
  * `credited → recovered` by itself, with the note "קוזז בחשבונית X ששולמה
- * dd.MM" (the paid event's time, Israel date) and no actor (a system step). A partly credited claim stays: the
+ * dd.MM" (the paid event's time, Israel date) and no actor (a system step). With another credit behind it
+ * as well, it waits until that one was used too (recovery/creditUse.ts). A partly credited claim stays: the
  * shortfall is a person's call (a reason). Idempotent.
  * Driven by `payRun.markPaid` (payRun/markPaid.ts), whose undo takes it back. `at` is the
  * payment's day; `recordedAt`, when it was recorded, keeps the claim's history in order.
  */
 export async function autoAdvanceOnPaid(db: Database, restaurantId: string, invoiceId: string, at: Date = new Date(), recordedAt: Date = at): Promise<string[]> {
   await lockRecovery(db, restaurantId);
+  const behind = (await lineClaimsOf(db, restaurantId, [invoiceId])).get(invoiceId) ?? [];
+  const ready = await closableClaims(db, restaurantId, behind);
+  if (ready.length === 0) return [];
   const rows = rowsOf(
     await db.execute(sql`
       SELECT c.id, i.invoice_number,
              to_char((${at.toISOString()}::timestamptz AT TIME ZONE rt.timezone), 'DD.MM') AS paid_on
       FROM recovery_claims c
-      JOIN credit_notes cn ON cn.id = c.credit_note_id AND cn.restaurant_id = ${restaurantId}
-      JOIN invoices i ON i.id = cn.invoice_id AND i.restaurant_id = ${restaurantId}
+      JOIN invoices i ON i.id = ${invoiceId}::uuid AND i.restaurant_id = ${restaurantId}
       JOIN restaurants rt ON rt.id = ${restaurantId}
-      WHERE c.restaurant_id = ${restaurantId}
-        AND cn.invoice_id = ${invoiceId}::uuid
-        AND i.status = 'paid'
-        AND c.status = 'credited'
-        AND c.credited_agorot >= c.amount_agorot
+      WHERE c.restaurant_id = ${restaurantId} AND c.id IN (${sql.join(ready.map((id) => sql`${id}::uuid`), sql`, `)})
       ORDER BY c.id
-      FOR UPDATE OF c
     `),
   );
   for (const r of rows) {
-    const note = `קוזז בחשבונית ${String(r.invoice_number ?? '—')} ששולמה ${String(r.paid_on)}`;
+    const note = `${LINE_OFFSET_NOTE}${String(r.invoice_number ?? '—')} ששולמה ${String(r.paid_on)}`;
     await db
       .update(recoveryClaims)
       .set({ status: 'recovered', recoveredAt: at, note })

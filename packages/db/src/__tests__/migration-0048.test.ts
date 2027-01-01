@@ -65,6 +65,7 @@ describe('0048/0049 migration shape', () => {
     `) as unknown as Array<{ table_name: string; column_name: string; data_type: string }>;
     expect(rows.map((r) => `${r.table_name}.${r.column_name}:${r.data_type}`)).toEqual([
       'credit_notes.amount_agorot:bigint',
+      'credit_notes.total_agorot:bigint',
       'recovery_claims.amount_agorot:bigint',
       'recovery_claims.credited_agorot:bigint',
       'recovery_events.amount_agorot:bigint',

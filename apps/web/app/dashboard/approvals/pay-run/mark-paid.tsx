@@ -7,7 +7,10 @@ import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { formatIls } from '@/lib/money';
 import { localizeServerError } from '@/lib/serverErrors';
 import { trpc } from '@/lib/trpc/client';
-import type { PayRunPaymentMethod } from '@restomatch/api';
+import type { AppRouter, PayRunPaymentMethod } from '@restomatch/api';
+import type { inferRouterOutputs } from '@trpc/server';
+import { displayName } from '../vocab';
+import { ComesOff, showPaidNotes } from './comes-off';
 import type { LeftOut } from './chosen';
 
 /** One invoice to mark, as the screen showed it: the server refuses it when it is no longer so. */
@@ -25,8 +28,9 @@ export interface MarkItem {
 const METHODS = ['bank_transfer', 'check', 'cash', 'card', 'offset', 'other'] as const satisfies readonly PayRunPaymentMethod[];
 type Method = (typeof METHODS)[number];
 
+type Plan = inferRouterOutputs<AppRouter>['payRun']['deductions'];
 type Dialog = { kind: 'mark'; items: MarkItem[]; left: LeftOut; key: string } | { kind: 'undo'; ids: string[] };
-type ServerError = { data?: { code?: string; appCode?: string } | null; message?: string };
+type ServerError = { data?: { code?: string; appCode?: string; appParams?: Record<string, string | number> } | null; message?: string };
 const appCodeOf = (e: unknown) => (e as ServerError).data?.appCode;
 
 /** The Israeli day now, 'YYYY-MM-DD'. */
@@ -47,12 +51,15 @@ export function useMarkPaid(onChanged: (marked: boolean) => void): {
   const locale = useLocale();
   const toast = useToast();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const utils = trpc.useUtils();
   const markPaid = trpc.payRun.markPaid.useMutation();
   const unmarkPaid = trpc.payRun.unmarkPaid.useMutation();
   const close = useCallback(() => setDialog(null), []);
 
   const errText = (e: unknown) => {
     const { data, message } = e as ServerError;
+    const changed = data?.appCode === 'payment.changed' ? data.appParams?.invoiceNumber : undefined;
+    if (changed) return t('batch.payChanged', { number: String(changed) });
     if (data?.appCode) return localizeServerError(e as never, locale);
     // AU-14 refuses with its own message: a warning that showed up after the dialog was read.
     if (data?.code === 'PRECONDITION_FAILED' && message?.startsWith('preflight_')) return t('batch.checkAgain');
@@ -64,6 +71,8 @@ export function useMarkPaid(onChanged: (marked: boolean) => void): {
     try {
       await unmarkPaid.mutateAsync({ items: ids.map((invoiceId) => ({ invoiceId, expectedStatus: 'paid' as const })), ...by, clientMutationId: crypto.randomUUID() });
       close();
+      showPaidNotes([]);
+      void utils.payRun.deductions.invalidate();
       toast.success(t('batch.undone'));
       onChanged(false);
     } catch (e) {
@@ -74,21 +83,30 @@ export function useMarkPaid(onChanged: (marked: boolean) => void): {
   };
 
   const mark = async (d: Extract<Dialog, { kind: 'mark' }>, form: MarkForm) => {
+    const payOf = new Map(form.plan.flatMap((s) => s.invoices.map((i) => [i.invoiceId, i.payAgorot] as const)));
     try {
       const done = await markPaid.mutateAsync({
-        items: d.items.map((r) => ({ invoiceId: r.invoiceId, expectedStatus: r.invoiceStatus as never, expectedTotalAgorot: r.agorot })),
+        items: d.items.map((r) => ({ invoiceId: r.invoiceId, expectedStatus: r.invoiceStatus as never, expectedTotalAgorot: r.agorot, expectedPayAgorot: payOf.get(r.invoiceId) ?? r.agorot })),
         paidOn: form.paidOn,
         method: form.method,
         reference: form.reference || undefined,
         acknowledgedFlags: form.acknowledgedFlags,
+        leaveOut: form.leaveOut,
+        seen: form.plan.flatMap((s) => s.deductions.map((x) => ({ key: x.claimId ? `gap:${x.claimId}` : `credit:${x.creditNoteId}`, invoiceId: x.invoiceId, amountAgorot: x.amountAgorot }))),
         clientMutationId: d.key,
       });
       close();
-      toast.success(t('batch.done', { count: done.invoiceIds.length, amount: formatIls(done.totalAgorot / 100, { locale, maximumFractionDigits: 2 }) }), {
+      showPaidNotes(
+        form.plan.flatMap((s) => (s.supplierId ? [{ supplierId: s.supplierId, name: displayName(locale, s.supplierName, s.supplierNameEn) || '—', invoiceIds: s.invoices.map((i) => i.invoiceId), paidOn: form.paidOn }] : [])),
+      );
+      void utils.payRun.deductions.invalidate();
+      toast.success(t('batch.done', { count: done.invoiceIds.length, amount: formatIls(done.payAgorot / 100, { locale, maximumFractionDigits: 2 }) }), {
         action: { label: t('batch.undo'), onClick: () => void undo(done.invoiceIds, { undoOf: done.markId }) },
       });
       onChanged(true);
     } catch (e) {
+      // Something else comes off now: the open dialog reads it again.
+      void utils.payRun.deductions.invalidate();
       toast.error(errText(e));
     }
   };
@@ -115,9 +133,11 @@ function useModal(onCancel: () => void) {
   }, [onCancel]);
   return ref;
 }
-const DIALOG = '!m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-card border border-line bg-surface p-5 text-start text-ink';
+const DIALOG = '!m-auto max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-card border border-line bg-surface p-5 text-start text-ink';
 
 interface MarkForm {
+  leaveOut: string[];
+  plan: Plan;
   paidOn: string;
   method: Method;
   reference: string;
@@ -136,8 +156,17 @@ function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: Mar
   // AU-14: what to look at before the money leaves, asked for exactly these invoices.
   const check = trpc.payRun.preflight.useQuery({ invoiceIds: items.map((i) => i.invoiceId) }, { refetchOnWindowFocus: false });
   const flagged = check.data?.invoices ?? [];
-  const blocked = flagged.some((i) => i.flags.some((f) => f.severity !== 'soft'));
-  const amount = formatIls(items.reduce((s, r) => s + r.agorot, 0) / 100, { locale, maximumFractionDigits: 2 });
+  const stops = new Set(flagged.flatMap((i) => i.flags.filter((f) => f.severity !== 'soft').map((f) => f.kind)));
+  const blocked = stops.size > 0;
+  const [leaveOut, setLeaveOut] = useState<string[]>([]);
+  const comesOff = trpc.payRun.deductions.useQuery({ invoiceIds: items.map((i) => i.invoiceId), leaveOut }, { placeholderData: (prev) => prev, refetchOnWindowFocus: false, staleTime: 0, gcTime: 0 });
+  const plan = comesOff.data;
+  const reading = comesOff.isPending || comesOff.isPlaceholderData || comesOff.isFetching;
+  const pay = plan?.reduce((n, s) => n + s.payAgorot, 0);
+  // A request that is open and does not come off now stays as it is, and the dialog says so.
+  const offNow = new Set(plan?.flatMap((s) => s.deductions.filter((x) => x.kind === 'gap').map((x) => x.invoiceId)));
+  const creditStays = plan !== undefined && items.some((i) => i.creditOpen && !offNow.has(i.invoiceId));
+  const amount = formatIls((pay ?? items.reduce((s, r) => s + r.agorot, 0)) / 100, { locale, maximumFractionDigits: 2 });
   return (
     <dialog ref={ref} className={DIALOG} data-testid="payrun-mark-dialog" aria-labelledby="mark-paid-title">
       <form
@@ -145,8 +174,8 @@ function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: Mar
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (busy) return;
-          onConfirm({ paidOn, method, reference: reference.trim(), acknowledgedFlags: flagged.map((i) => ({ invoiceId: i.invoiceId, kinds: i.flags.map((f) => f.kind) })) });
+          if (busy || reading || !plan || comesOff.isError) return;
+          onConfirm({ plan, leaveOut, paidOn, method, reference: reference.trim(), acknowledgedFlags: flagged.map((i) => ({ invoiceId: i.invoiceId, kinds: i.flags.map((f) => f.kind) })) });
         }}
       >
         <h2 id="mark-paid-title" className="text-title-sm text-ink">
@@ -158,6 +187,13 @@ function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: Mar
             {left.noAmount > 0 ? <p>{t('batch.leftNoAmount', { count: left.noAmount })}</p> : null}
           </div>
         ) : null}
+        <ComesOff
+          plan={plan}
+          failed={comesOff.isError}
+          busy={busy || reading}
+          onRetry={() => void comesOff.refetch()}
+          onToggle={(key) => setLeaveOut((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))}
+        />
         <label className="grid gap-1.5 text-body-sm font-medium">
           {t('batch.paidOn')}
           <Input type="date" required min="2000-01-01" max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
@@ -176,7 +212,7 @@ function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: Mar
           {t('batch.reference')}
           <Input value={reference} maxLength={120} dir="auto" onChange={(e) => setReference(e.target.value)} />
         </label>
-        {items.some((i) => i.creditOpen) ? (
+        {creditStays ? (
           <p className="text-sub text-muted" data-testid="mark-paid-credit">
             {t('batch.creditStays')}
           </p>
@@ -200,7 +236,10 @@ function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: Mar
               )}
             </ul>
             {blocked ? (
-              <p className="text-sub text-ink">{t('batch.blocked')}</p>
+              <div className="text-sub text-ink" data-testid="mark-paid-blocked">
+                {stops.has('confirmed_copy') ? <p>{t('batch.blocked')}</p> : null}
+                {stops.has('bank_changed') ? <p>{t('batch.blockedBank')}</p> : null}
+              </div>
             ) : (
               <label className="flex items-center gap-2 text-body-sm">
                 <input type="checkbox" className="h-5 w-5 accent-primary" checked={read} onChange={(e) => setRead(e.target.checked)} data-testid="mark-paid-ack" />
@@ -214,7 +253,7 @@ function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: Mar
             {t('batch.cancel')}
           </Button>
           {/* Records a payment: never the filled button (SPEC §6.6). */}
-          <Button type="submit" variant="secondary" loading={busy || check.isLoading} disabled={blocked || (flagged.length > 0 && !read)}>
+          <Button type="submit" variant="secondary" loading={busy || check.isLoading || (reading && !comesOff.isError)} disabled={blocked || comesOff.isError || (flagged.length > 0 && !read)}>
             {t('batch.confirm', { count: items.length })}
           </Button>
         </div>

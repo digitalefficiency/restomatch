@@ -25,7 +25,8 @@ import { recoveryTimings } from '../recovery/timings';
 import { recordReminder, supplierReminderDraft } from '../recovery/reminders';
 import { proposeCreditAllocation } from '../recovery/allocation';
 import { matchLinkedInvoice } from '../ingest/invoiceSupplier';
-import { confirmCreditDocumentRecorded, creditDocumentIsInvoice, creditDocuments, recordCreditDocument } from '../recovery/creditDocument';
+import { confirmCreditDocumentRecorded, creditDocumentIsInvoice, creditDocuments, recordCreditDocument, undoCreditDocument } from '../recovery/creditDocument';
+import { creditsDesk, settleCredit, unsettleCredit } from '../recovery/creditUse';
 import { confirmCreditSuggestion, creditSuggestions } from '../recovery/creditSuggest';
 import { financeProcedure, memberProcedure } from '../trpc';
 import { router } from '../trpc';
@@ -188,7 +189,7 @@ export const recoveryRouter = router({
         const rateBp = await creditVatRateBp(ctx.db, ctx.session.restaurantId, rest.supplierId);
         amountAgorot = exclVatAgorot(printedAgorot, vat, rateBp);
       }
-      return recordCreditNote(ctx.db, ctx.session.restaurantId, { ...rest, amountAgorot, actorId: ctx.session.userId });
+      return recordCreditNote(ctx.db, ctx.session.restaurantId, { ...rest, amountAgorot, ...(vat === 'incl' ? { totalAgorot: printedAgorot } : {}), actorId: ctx.session.userId });
     }),
 
   /**
@@ -322,6 +323,8 @@ export const recoveryRouter = router({
         invoiceId: z.string().uuid(),
         claimIds: z.array(z.string().uuid()).max(200),
         expectedExclVatAgorot: z.number().int().positive().max(100_000_000_00),
+        /** "זה זיכוי אחר": not the one typed in for the same sum. Without it, such a document is refused. */
+        another: z.boolean().optional(),
       }),
     )
     .mutation(({ ctx, input }) => recordCreditDocument(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
@@ -330,6 +333,25 @@ export const recoveryRouter = router({
   confirmCreditDocumentRecorded: recoveryProcedure
     .input(z.object({ invoiceId: z.string().uuid() }))
     .mutation(({ ctx, input }) => confirmCreditDocumentRecorded(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
+
+  /** Takes the recording back while no money came off by it. */
+  undoCreditDocument: recoveryProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .mutation(({ ctx, input }) => undoCreditDocument(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
+
+  /**
+   * The credits suppliers gave that have not come off yet, incl. VAT, and those that did lately.
+   * With or without a request behind them. Read only.
+   */
+  credits: recoveryProcedure.query(({ ctx }) => creditsDesk(ctx.db, ctx.session.restaurantId)),
+
+  /** A credit that was settled outside the system: all that is left of it, once. */
+  settleCredit: recoveryProcedure
+    .input(z.object({ creditNoteId: z.string().uuid() }))
+    .mutation(({ ctx, input }) => settleCredit({ db: ctx.db, restaurantId: ctx.session.restaurantId, userId: ctx.session.userId }, input.creditNoteId)),
+  unsettleCredit: recoveryProcedure
+    .input(z.object({ settlementId: z.string().uuid() }))
+    .mutation(({ ctx, input }) => unsettleCredit({ db: ctx.db, restaurantId: ctx.session.restaurantId, userId: ctx.session.userId }, input.settlementId)),
 
   /** A person rules it a regular invoice after all: it goes back to the normal route and into the sums. */
   creditDocumentIsInvoice: recoveryProcedure

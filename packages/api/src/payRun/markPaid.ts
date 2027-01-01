@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, invoices, recoveryClaims, recoveryEvents, restaurants, sql, type Database, type UserRole } from '@restomatch/db';
+import { and, eq, inArray, invoices, recoveryClaims, restaurants, sql, type Database, type UserRole } from '@restomatch/db';
 import { recordAudit } from '../audit';
 import { payApprovalForMany } from '../approvals/payApproval';
 import { appError, type AppErrorCode } from '../errors';
@@ -10,11 +10,13 @@ import { hasColumn, rowsOf } from '../lifecycle/capabilities';
 import { transitionMany, type BatchFailure, type BatchItem } from '../lifecycle/kernel';
 import { invoiceMachine, type InvoiceStatus, type PaymentMethod } from '../lifecycle/machines';
 import { paymentMarks, type PaymentMark } from '../lifecycle/paymentMarks';
+import { lineClaimsOf, putBack, reopenLineClaims, takeOff, type Taken } from '../recovery/creditUse';
 import { autoAdvanceOnPaid, lockRecovery } from '../recovery/service';
 import { payRunRowsOf, type HoldReason } from '../routers/payRun';
 import type { AcknowledgedFlags } from './preflight';
 import { runPreflight } from './preflightData';
 import { assertPreflightClear } from './procedures';
+import { keyOf, planPayments, supplierPayments } from './supplierPayments';
 
 /**
  * Marking invoices as paid, and taking it back.
@@ -25,7 +27,8 @@ import { assertPreflightClear } from './procedures';
  *    people at once make one payment (the second reads that the screen changed).
  *  - The undo puts back exactly what was there: the status the mark left (from its audit row), no
  *    payment fact, and the credit requests the payment had closed as offset.
- *  - Marking never closes, deletes or changes an open credit request or a gap.
+ *  - What came off the payment (`supplierPayments.ts`) is what the person saw, worked out again under
+ *    the lock. `paid_amount` is what was really paid. Marking changes no other request and no gap.
  */
 
 export interface PayActor {
@@ -75,14 +78,15 @@ function assertPayDay(day: string, now: Date): void {
   if (!real || day < '2000-01-01' || day > jerusalemDayKey(now)!) throw refuse('BAD_REQUEST', 'payment.badDate');
 }
 
-/** The rows, locked in id order after the recovery lock (the order of every other writer): id → status. */
+/**
+ * Lock order, everywhere: invoice rows in id order, recovery, supplier, receipt. NO KEY UPDATE lets a
+ * claim's foreign-key check through. The statuses are read after both locks: id → status.
+ */
 async function lockInvoices(a: PayActor, ids: readonly string[]): Promise<Map<string, string>> {
+  const mine = sql`i.restaurant_id = ${a.restaurantId}::uuid AND i.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`;
+  await a.db.execute(sql`SELECT 1 FROM invoices i WHERE ${mine} ORDER BY i.id FOR NO KEY UPDATE`);
   await lockRecovery(a.db, a.restaurantId);
-  const res = await a.db.execute(sql`
-    SELECT i.id, i.status::text AS status FROM invoices i
-    WHERE i.restaurant_id = ${a.restaurantId}::uuid AND i.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
-    ORDER BY i.id FOR UPDATE
-  `);
+  const res = await a.db.execute(sql`SELECT i.id, i.status::text AS status FROM invoices i WHERE ${mine}`);
   return new Map(rowsOf(res).map((r) => [String(r.id), String(r.status)]));
 }
 
@@ -106,36 +110,56 @@ export async function assertOwnerPayApprovals(db: Database, who: { restaurantId:
 }
 
 export interface MarkPaidInput {
-  items: Array<{ invoiceId: string; expectedStatus: InvoiceStatus; expectedTotalAgorot?: number }>;
+  /**
+   * `expectedPayAgorot`: what the person saw left to pay on this invoice. Another sum now is a CONFLICT
+   * that names the invoice, and nothing is marked. A caller that sends none of it (and no `leaveOut` or
+   * `seen`) showed full totals, so nothing comes off.
+   */
+  items: Array<{ invoiceId: string; expectedStatus: InvoiceStatus; expectedTotalAgorot?: number; expectedPayAgorot?: number }>;
   paidOn: string;
   method: PaymentMethod;
   reference?: string;
   acknowledgedFlags: AcknowledgedFlags;
+  /** Keys (`supplierPayments`) left out of this payment: they wait. Absent: everything planned comes off. */
+  leaveOut?: string[];
+  /** Each row the person saw coming off: also an exchange of one credit for another is then a CONFLICT. */
+  seen?: Array<{ key: string; invoiceId: string; amountAgorot: number }>;
   clientMutationId: string;
 }
 export interface MarkPaidResult {
   /** Names this press: the message right after it takes it back with this. */
   markId: string;
   invoiceIds: string[];
+  /** The invoices' full totals, and what was really paid: the totals less what came off. */
   totalAgorot: number;
+  payAgorot: number;
   paidOn: string;
 }
 
-/** The credit requests that the payment of each invoice closes as offset, with the note they had. */
-async function offsetClaimsOf(a: PayActor, ids: readonly string[]): Promise<Map<string, Array<{ id: string; note: string | null }>>> {
-  const res = await a.db.execute(sql`
-    SELECT cn.invoice_id, c.id, c.note FROM recovery_claims c
-    JOIN credit_notes cn ON cn.id = c.credit_note_id AND cn.restaurant_id = ${a.restaurantId}::uuid
-    WHERE c.restaurant_id = ${a.restaurantId}::uuid AND c.status = 'credited' AND c.credited_agorot >= c.amount_agorot
-      AND cn.invoice_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
-    ORDER BY c.id
-  `);
-  const out = new Map<string, Array<{ id: string; note: string | null }>>();
-  for (const r of rowsOf(res)) {
-    const k = String(r.invoice_id);
-    out.set(k, [...(out.get(k) ?? []), { id: String(r.id), note: r.note == null ? null : String(r.note) }]);
+/** What comes off now, under the lock: exactly what the screen showed, or nothing is marked. */
+async function deductionsOf(a: PayActor, input: MarkPaidInput): Promise<Taken[]> {
+  if (!input.leaveOut && !input.seen && input.items.every((i) => i.expectedPayAgorot === undefined)) return [];
+  const { suppliers, taken } = await planPayments(a.db, a.restaurantId, { invoiceIds: input.items.map((i) => i.invoiceId), leaveOut: input.leaveOut });
+  const planned = new Map(suppliers.flatMap((s) => s.invoices).map((i) => [i.invoiceId, i]));
+  const rowsOfInvoice = (rows: ReadonlyArray<{ key: string; invoiceId: string; amountAgorot: number }>, id: string) =>
+    rows.filter((r) => r.invoiceId === id).map((r) => `${r.key}|${r.amountAgorot}`).sort().join();
+  const now = taken.map((t) => ({ key: keyOf(t), invoiceId: t.invoiceId, amountAgorot: t.amountAgorot }));
+  for (const item of input.items) {
+    const p = planned.get(item.invoiceId)!;
+    const same = p.payAgorot === (item.expectedPayAgorot ?? p.totalAgorot) && (!input.seen || rowsOfInvoice(now, item.invoiceId) === rowsOfInvoice(input.seen, item.invoiceId));
+    if (!same) throw refuse('CONFLICT', 'payment.changed', { invoiceId: item.invoiceId, ...(p.number ? { invoiceNumber: p.number } : {}) });
   }
-  return out;
+  return taken;
+}
+
+/** The credit requests behind a credit line of each invoice, with the note they had: what the undo needs. */
+async function offsetClaimsOf(a: PayActor, ids: readonly string[]): Promise<Map<string, Array<{ id: string; note: string | null }>>> {
+  const claims = await lineClaimsOf(a.db, a.restaurantId, ids);
+  const all = [...new Set([...claims.values()].flat())];
+  if (all.length === 0) return new Map();
+  const rows = await a.db.select({ id: recoveryClaims.id, note: recoveryClaims.note }).from(recoveryClaims).where(and(eq(recoveryClaims.restaurantId, a.restaurantId), inArray(recoveryClaims.id, all)));
+  const note = new Map(rows.map((r) => [r.id, r.note]));
+  return new Map([...claims].map(([k, list]) => [k, list.map((id) => ({ id, note: note.get(id) ?? null }))]));
 }
 
 export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): Promise<MarkPaidResult> {
@@ -160,6 +184,9 @@ export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): P
     // a warning must have been ticked for its invoice.
     const acknowledged = await assertPreflightClear(a.db, a.restaurantId, ids, input.acknowledgedFlags, { now });
     const owners = await assertOwnerPayApprovals(a.db, a, ids);
+    const taken = await deductionsOf(a, input);
+    const cameOff = (id: string) => taken.filter((t) => t.invoiceId === id);
+    const payOf = (id: string) => agorot(rows.get(id)!.inv.totalInclVat) - cameOff(id).reduce((n, t) => n + t.amountAgorot, 0);
     const offset = await offsetClaimsOf(a, ids);
     const items: BatchItem<InvoiceStatus>[] = input.items.map((i) => ({
       id: i.invoiceId,
@@ -173,16 +200,27 @@ export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): P
         ...(owners.has(i.invoiceId) ? { ownerRule: true } : {}),
         ...(acknowledged.has(i.invoiceId) ? { automationId: 'A19', acknowledged: acknowledged.get(i.invoiceId) } : {}),
         ...(offset.has(i.invoiceId) ? { offsetClaims: offset.get(i.invoiceId) } : {}),
+        ...(cameOff(i.invoiceId).length > 0
+          ? {
+              paidAmount: (payOf(i.invoiceId) / 100).toFixed(2),
+              // Nothing is left to transfer: the payment IS the offset.
+              ...(payOf(i.invoiceId) === 0 ? { paymentMethod: 'offset' } : {}),
+              cameOff: cameOff(i.invoiceId),
+            }
+          : {}),
       },
     }));
     const done = await transitionMany(a.db, invoiceMachine, { restaurantId: a.restaurantId, event: 'mark_paid', actorId: a.userId, items, at: now });
     if (!done.ok) throw failed(done.failures);
     const payDay = new Date(`${input.paidOn}T12:00:00Z`);
+    // First what came off, then the credit lines: a request with both behind it closes when both were used.
+    await takeOff(a, taken, payDay, now);
     for (const id of offset.keys()) await autoAdvanceOnPaid(a.db, a.restaurantId, id, payDay, now);
     return {
       markId,
       invoiceIds: ids,
       totalAgorot: ids.reduce((s, id) => s + agorot(rows.get(id)!.inv.totalInclVat), 0),
+      payAgorot: ids.reduce((s, id) => s + payOf(id), 0),
       paidOn: input.paidOn,
     };
   });
@@ -224,29 +262,8 @@ async function unmark(a: PayActor, ids: readonly string[], opts: { undoOf?: stri
     }),
   });
   if (!done.ok) throw failed(done.failures);
-  for (const m of all) await reopenOffsetClaims(a, m, now);
-}
-
-/** The credit requests this payment closed as offset are open again, as they were. */
-async function reopenOffsetClaims(a: PayActor, mark: PaymentMark, now: Date): Promise<void> {
-  const claims = Array.isArray(mark.payload.offsetClaims) ? (mark.payload.offsetClaims as Array<{ id: string; note: string | null }>) : [];
-  for (const c of claims) {
-    const [back] = await a.db
-      .update(recoveryClaims)
-      .set({ status: 'credited', recoveredAt: null, note: c.note })
-      .where(and(eq(recoveryClaims.id, c.id), eq(recoveryClaims.restaurantId, a.restaurantId), eq(recoveryClaims.status, 'recovered')))
-      .returning({ id: recoveryClaims.id });
-    if (!back) continue;
-    await a.db.insert(recoveryEvents).values({
-      restaurantId: a.restaurantId,
-      claimId: back.id,
-      fromStatus: 'recovered',
-      toStatus: 'credited',
-      actorId: a.userId,
-      note: 'סימון התשלום של החשבונית בוטל',
-      createdAt: now,
-    });
-  }
+  await putBack(a, ids, all.flatMap((m) => (Array.isArray(m.payload.cameOff) ? (m.payload.cameOff as Taken[]) : [])), now);
+  await reopenLineClaims(a, all.flatMap((m) => (Array.isArray(m.payload.offsetClaims) ? (m.payload.offsetClaims as Array<{ id: string; note: string | null }>) : [])), now);
 }
 
 export function unmarkPaid(a: PayActor, input: UnmarkPaidInput, now = new Date()): Promise<{ invoiceIds: string[] }> {
@@ -264,10 +281,17 @@ export function unmarkPaid(a: PayActor, input: UnmarkPaidInput, now = new Date()
 // One invoice's screen
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** One thing that came off a payment. `waitsForDocument`: a gap whose credit note has not arrived. */
+export interface PaymentCameOff {
+  kind: 'credit' | 'gap';
+  number: string | null;
+  agorot: number;
+  waitsForDocument: boolean;
+}
 /** What the invoice screen says and offers about the payment itself. */
 export interface PaymentRecord {
   /** Of a paid invoice: the day (null = not known), how, and the reference; `canUndo` for this viewer. */
-  paid: { on: string | null; method: PaymentMethod | null; reference: string | null; canUndo: boolean } | null;
+  paid: { on: string | null; method: PaymentMethod | null; reference: string | null; canUndo: boolean; agorot: number | null; cameOff: PaymentCameOff[] } | null;
   /** Of a payable one, while marking is on: null when it is off. */
   mark: { ownerOnly: boolean; noAmount: boolean; canMark: boolean; creditOpen: boolean; expectedStatus: InvoiceStatus } | null;
 }
@@ -279,12 +303,14 @@ export async function paymentRecordOf(a: Pick<PayActor, 'db' | 'restaurantId' | 
   if (status === 'paid') {
     const mark = (await paymentMarks(a.db, a.restaurantId, [invoiceId])).get(invoiceId);
     const canUndo = on && mark !== undefined && mayUnmark(mark, a.role);
-    if (!(await hasColumn(a.db, 'invoices', 'paid_at'))) return { paid: { on: null, method: null, reference: null, canUndo: false }, mark: null };
+    if (!(await hasColumn(a.db, 'invoices', 'paid_at'))) return { paid: { on: null, method: null, reference: null, canUndo: false, agorot: null, cameOff: [] }, mark: null };
     const [r] = await a.db
-      .select({ at: invoices.paidAt, method: invoices.paymentMethod, reference: invoices.paymentRef })
+      .select({ at: invoices.paidAt, method: invoices.paymentMethod, reference: invoices.paymentRef, paid: invoices.paidAmount })
       .from(invoices)
       .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, a.restaurantId)));
-    return { paid: { on: r?.at ? jerusalemDayKey(r.at) : null, method: (r?.method as PaymentMethod | null) ?? null, reference: r?.reference ?? null, canUndo }, mark: null };
+    const [plan] = await supplierPayments(a.db, a.restaurantId, { invoiceIds: [invoiceId] });
+    const cameOff = (plan?.deductions ?? []).map((d) => ({ kind: d.kind, number: d.number, agorot: d.amountAgorot, waitsForDocument: d.kind === 'gap' && d.creditNoteId === null }));
+    return { paid: { on: r?.at ? jerusalemDayKey(r.at) : null, method: (r?.method as PaymentMethod | null) ?? null, reference: r?.reference ?? null, canUndo, agorot: r?.paid == null ? null : Math.round(Number(r.paid) * 100), cameOff }, mark: null };
   }
   if (!on) return none;
   const [row] = await payRunRowsOf(a.db, a.restaurantId, a.role, { invoiceIds: [invoiceId] });
