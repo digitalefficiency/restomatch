@@ -540,7 +540,7 @@ describe('what comes off', () => {
     const f = await build([a]);
     const plan = await as('owner').payRun.deductions({ invoiceIds: [b] });
     const seen = plan.flatMap((s) => s.deductions.map((d) => ({ key: `credit:${d.creditNoteId}`, invoiceId: d.invoiceId, amountAgorot: d.amountAgorot })));
-    await as('owner').payRun.markPaid({ items: [{ invoiceId: b, expectedStatus: 'matched' }], paidOn: today(), method: 'bank_transfer', acknowledgedFlags: [{ invoiceId: b, kinds: [...KINDS] }], deductions: { leaveOut: [], seen }, clientMutationId: key() });
+    await as('owner').payRun.markPaid({ items: [{ invoiceId: b, expectedStatus: 'matched', expectedPayAgorot: plan[0]!.payAgorot }], paidOn: today(), method: 'bank_transfer', acknowledgedFlags: [{ invoiceId: b, kinds: [...KINDS] }], seen, clientMutationId: key() });
     await expect(markFile(f.fileId, [a])).rejects.toMatchObject({ cause: { appCode: 'bankFile.changed', appParams: { numbers: 'DESK-1' } } });
     expect(await status(a)).toBe('matched');
   });

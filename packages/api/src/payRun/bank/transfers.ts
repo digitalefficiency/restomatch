@@ -398,12 +398,13 @@ export function markBankFilePaid(a: PayActor, input: { fileId: string; paidOn: s
     return markPaid(
       a,
       {
-        items: file.invoices.map((i) => ({ invoiceId: i.id, expectedStatus: rows.get(i.id)!.status as never, expectedTotalAgorot: i.totalAgorot })),
+        items: file.invoices.map((i) => ({ invoiceId: i.id, expectedStatus: rows.get(i.id)!.status as never, expectedTotalAgorot: i.totalAgorot, expectedPayAgorot: i.payAgorot })),
         paidOn: input.paidOn,
         method: 'bank_transfer',
         reference: `מס״ב ${file.reference}`,
         acknowledgedFlags: input.acknowledgedFlags,
-        deductions: { leaveOut, seen: file.cameOff },
+        leaveOut,
+        seen: file.cameOff,
         clientMutationId: `file-${clientMutationId}`,
       },
       now,
