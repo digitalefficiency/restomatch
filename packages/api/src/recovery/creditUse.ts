@@ -443,7 +443,6 @@ export async function unsettleCredit(w: Who, settlementId: string, now = new Dat
   return { creditNoteId: row.creditNoteId };
 }
 
-
 // ── taking a recorded credit back ────────────────────────────────────────────
 
 /** Remove a credit by which no money came off: its requests go back to what they were before it. */

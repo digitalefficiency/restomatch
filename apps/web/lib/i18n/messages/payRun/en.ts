@@ -123,6 +123,8 @@ export const en = {
       notTold: 'The supplier has not had a letter about it.',
       waits: 'Waits for the next payment.',
       rest: '{amount} stays for the next payment.',
+      staysAsked: 'Stays as a credit request.',
+      restAsked: '{amount} stays as a credit request.',
       pay: 'To pay',
       basis: 'incl. VAT',
       nothing: 'Nothing to transfer: the credit covers it all.',

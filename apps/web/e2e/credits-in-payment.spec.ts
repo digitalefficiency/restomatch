@@ -125,6 +125,11 @@ for (const [where, viewport] of [
     await expect(credit).toContainText('מחכה לתשלום הבא');
     await credit.click();
     await expect(dialog.getByTestId('comes-off-pay')).toContainText('1,711.00');
+    const gap = dialog.locator('[data-testid="comes-off-row"][data-kind="gap"]');
+    await gap.click();
+    await expect(gap).toContainText('נשאר בבקשת זיכוי לספק');
+    await gap.click();
+    await expect(dialog.getByTestId('comes-off-pay')).toContainText('1,711.00');
     await shot(page, `dialog-${where}`);
     const ack = dialog.getByTestId('mark-paid-ack');
     if (await ack.count()) await ack.check();
