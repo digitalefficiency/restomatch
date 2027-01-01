@@ -37,7 +37,7 @@ Read 01.01.2027. Supabase and Vercel pages were read through their documentation
 
 ### How
 
-The production build ran locally on demo data (3 restaurants, 603 invoices), signed in as an owner. A small proxy between the product and Postgres counted the round trips and added a fixed delay. Page time grew in a straight line with the delay, so the slope gives the trips that wait **one after another**. Median of 3 loads per setting (0, 20 and 60 ms). The live system was not touched.
+The production build ran locally on demo data (3 restaurants, 603 invoices), signed in as an owner. A small proxy between the product and Postgres counted the round trips and added a fixed delay. Page time grew in a straight line with the delay, so the slope gives the trips that wait **one after another**. Median of 3 loads per setting (0, 20 and 60 ms). The build was commit `a7b870cf` (the branch of pull request 422), not `main`, so the counts on `main` may differ. The live system was not touched.
 
 ### Database round trips per page
 
