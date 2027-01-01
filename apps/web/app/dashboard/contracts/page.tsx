@@ -34,11 +34,12 @@ export default async function ContractsPage({
   const tab = resolveTab(rawTab, tabs)!;
 
   const caller = await createServerCaller();
-  const [t, locale, suppliers, queue] = await Promise.all([
+  const [t, locale, suppliers, queue, suggestions] = await Promise.all([
     getT(contractsNs),
     getLocale(),
     caller.suppliers.list({}),
     tab === 'queue' ? caller.contracts.queue() : Promise.resolve(null),
+    tab === 'queue' ? caller.suggestions.list().catch(() => null) : Promise.resolve(null),
   ]);
   const supplierOptions = suppliers.map((s) => ({ id: s.id, name: s.name, nameEn: s.nameEn }));
 
@@ -71,7 +72,7 @@ export default async function ContractsPage({
       </nav>
 
       {tab === 'queue' && queue ? (
-        <QueuePanel initial={queue} canManage={access.canManage} />
+        <QueuePanel initial={queue} suggestions={suggestions} canManage={access.canManage} />
       ) : tab === 'contracts' ? (
         <ContractsPanel suppliers={supplierOptions} canManage={access.canManage} startAdding={add === '1'} />
       ) : tab === 'alerts' ? (

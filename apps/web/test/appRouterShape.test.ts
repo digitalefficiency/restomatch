@@ -54,6 +54,7 @@ const ROUTER_KEYS = [
   'scans',
   'search',
   'settings',
+  'suggestions',
   'supplierConfirm',
   'suppliers',
   'tasks',
