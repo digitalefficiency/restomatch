@@ -17,6 +17,7 @@ export function LetterDocument({
   scope,
   promptLetterhead,
   actions,
+  actionsInView = false,
   className,
 }: {
   letter: LetterView;
@@ -25,6 +26,8 @@ export function LetterDocument({
   /** Offer the settings link while the letterhead is empty (the roles that can fill it in). */
   promptLetterhead: boolean;
   actions: ReactNode;
+  /** The actions above the letter and always in sight: beside the credits table its end is under the fold. */
+  actionsInView?: boolean;
   className?: string;
 }) {
   const t = useT(leaks);
@@ -43,6 +46,7 @@ export function LetterDocument({
       )}
     >
       <style>{`@media print { ${on} ${root}, ${on} ${root} * { visibility: visible; } ${on} ${root} { position: absolute; inset-inline: 0; top: 0; } }`}</style>
+      {actionsInView ? <div className="sticky top-[var(--panel-head,0px)] z-10 border-b border-line-rule bg-surface px-6 py-2 print:hidden">{actions}</div> : null}
       <div className="px-6 pb-6 pt-5 print:p-0">
         <div className="flex justify-between gap-4 text-sub text-fg-secondary print:text-black">
           <div className="min-w-0">
@@ -157,7 +161,7 @@ export function LetterDocument({
           <span className="font-semibold text-fg print:text-black">{letter.restaurant}</span>
         </p>
       </div>
-      <div className="mt-auto border-t border-line-rule bg-surface px-6 py-3 print:hidden">{actions}</div>
+      {actionsInView ? null : <div className="mt-auto border-t border-line-rule px-6 py-3 print:hidden">{actions}</div>}
     </article>
   );
 }

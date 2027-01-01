@@ -220,7 +220,7 @@ export function UndoBar({
             key={p.id}
             role="status"
             data-testid="undo-bar"
-            className="pointer-events-auto flex w-full max-w-lg items-center gap-3 rounded-xl border border-line bg-ink px-4 py-2.5 text-sm text-on-primary shadow-card"
+            className="pointer-events-auto flex w-full max-w-lg items-center gap-3 rounded-card bg-ink px-4 py-2 text-body-sm text-on-primary shadow-e2"
           >
             <p className="min-w-0 flex-1">{p.label}</p>
             <span aria-hidden="true" className="shrink-0 text-xs tabular-nums opacity-80">
@@ -274,6 +274,11 @@ export function DeferredProvider({ children, undoLabel, secondsLabel }: { childr
       />
     </DeferredCtxProvider>
   );
+}
+
+/** A screen that runs its own queue (and draws its own bar) lends it to the parts inside it. */
+export function DeferredScope({ value, children }: { value: DeferredCommit; children: ReactNode }) {
+  return <DeferredCtxProvider value={value}>{children}</DeferredCtxProvider>;
 }
 
 export function useSharedDeferred(): DeferredCommit {
