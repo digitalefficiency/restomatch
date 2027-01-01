@@ -161,6 +161,25 @@ describe('POS CSV adapter — S1 cross-QA', () => {
     ]);
   });
 
+  it('a blank line does not hand a short comma file to the ";" in its item names', () => {
+    const items = ['קטן', 'גדול', 'משפחתי'].map((size, i) => `01/10/2026,${i + 1},סלט; ירקות; ${size},2,${i + 1}0.50`);
+    const out = csvPosProvider.parse(csv(['תאריך,קוד פריט,שם פריט,כמות,מכירות נטו', '', ...items, '31/02/2026,4,סלט; ירקות; שבור,1,9.00', ''].join('\r\n')));
+    expect(out.rows.map((r) => [r.itemRef, r.itemName, r.qtyMilli, r.netAgorot])).toEqual([
+      ['1', 'סלט; ירקות; קטן', 2000, 1050],
+      ['2', 'סלט; ירקות; גדול', 2000, 2050],
+      ['3', 'סלט; ירקות; משפחתי', 2000, 3050],
+    ]);
+    expect(out.issues).toEqual([{ line: 6, code: 'BAD_DATE' }]); // still the line in the file
+  });
+
+  it('amounts with an unquoted thousands comma are reported, and the other rows are read', () => {
+    const amounts = ['1,050.00', '10.50', '1,150.00', '30.50'];
+    const items = amounts.map((net, i) => `01/10/2026,${i + 1},סלט; ירקות; ${i + 1},2,${net}`);
+    const out = csvPosProvider.parse(csv(['תאריך,קוד פריט,שם פריט,כמות,מכירות נטו', ...items].join('\n')));
+    expect(out.rows.map((r) => [r.itemRef, r.netAgorot])).toEqual([['2', 1050], ['4', 3050]]);
+    expect(out.issues).toEqual([{ line: 2, code: 'BAD_ROW' }, { line: 4, code: 'BAD_ROW' }]);
+  });
+
   it('a day whose every row was rejected is reported (its old data stays)', () => {
     const out = csvPosProvider.parse(csv('date,item,qty,net\n2026-10-01,A,1,10\n2026-10-02,B,x,10\n'));
     expect(out.rejectedDays).toEqual(['2026-10-02']);

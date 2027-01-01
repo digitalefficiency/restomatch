@@ -4,6 +4,7 @@
  * One list for the side menu's help row, its rail tile and the phone sheet.
  * Pure data (no React, no icons): `icon` names a glyph in `UTILITY_ICONS`.
  */
+import { isReceiverLocale, type AppLocale } from '@/lib/i18n/config';
 import { legalHref } from '@/lib/legal/registry';
 
 export const SUPPORT_LINKS = [
@@ -16,3 +17,19 @@ export const SUPPORT_LINKS = [
 ] as const;
 
 export type SupportLink = (typeof SUPPORT_LINKS)[number];
+
+/** The text's whole words, one space around each. Words in parentheses do not count: axe leaves them out as well. */
+const words = (text: string) =>
+  ` ${(text.replace(/\([^()]*\)/g, ' ').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(' ')} `;
+
+/**
+ * The accessible name of a help row link. It contains the link's visible word (label in name, WCAG
+ * 2.5.3), because that is the word people say when they navigate by voice:
+ *  • the full name when it has that word: "הצהרת נגישות" for "נגישות";
+ *  • otherwise the word itself: "תנאים", which "תנאי שימוש" does not have;
+ *  • in a receiver language the word is the Hebrew fallback and the full name is translated: both.
+ */
+export function supportLinkName(shown: string, full: string, locale: AppLocale): string {
+  if (words(full).includes(words(shown))) return full;
+  return isReceiverLocale(locale) ? `${shown}, ${full}` : shown;
+}
