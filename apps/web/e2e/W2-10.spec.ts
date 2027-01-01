@@ -81,9 +81,12 @@ test('letters: preview → wa.me href → undo leaves claimed → confirm gives 
   await page.getByTestId('undo-button').first().click();
   await page.waitForTimeout(11_000);
   expect(calls).toHaveLength(0);
+  const recorded = page.waitForResponse((r) => r.url().includes('recovery.sendLetter'), { timeout: 30_000 });
   await letter.getByTestId('letter-mark-sent').click();
-  await page.waitForTimeout(10_500);
-  await expect.poll(() => calls.filter((u) => u.includes('recovery.sendLetter')).length).toBe(1);
+  // Undone only once it is recorded: an undo that ran first left the letter sent, and its ten-minute way back was
+  // then counted in the copy budget of the credits screen (W2-16).
+  expect((await recorded).ok()).toBe(true);
+  expect(calls.filter((u) => u.includes('recovery.sendLetter'))).toHaveLength(1);
   await restoreSent();
 });
 

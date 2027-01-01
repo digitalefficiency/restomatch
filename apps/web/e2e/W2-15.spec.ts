@@ -52,6 +52,10 @@ test.describe('W2-15 · drafts kit, print rule, font-mono ₪', () => {
   test('3 · a font-mono ₪ on the tokens lab resolves its glyph to the UI face, never JetBrains Mono or a system font', async ({ page }) => {
     await setLang(page, 'he');
     await page.goto(TOKENS);
+    // Before the page has hydrated, React would take a node it does not know out again.
+    await expect
+      .poll(() => page.locator('[data-lab="tokens"]').evaluate((el) => Object.keys(el).some((k) => k.startsWith('__reactFiber'))))
+      .toBe(true);
     await page.evaluate(() => {
       const probe = document.createElement('span');
       probe.id = 'w2-15-mono-ils';

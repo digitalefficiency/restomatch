@@ -12,8 +12,11 @@
  *
  * Measured locally (15 GB, 21.11): one run → 1 restart at +32 min, 514 passed /
  * 90 failed; 4 shards → 0 restarts, 592 passed / 33 failed (no new failure), peak
- * heap 55/55/69/73% of the limit (trigger 80%). Default 6 keeps that margin in CI,
- * which grows faster (~22 min to the trigger on one server).
+ * heap 55/55/69/73% of the limit (trigger 80%). In CI one server reaches the
+ * trigger after 14 to 18 minutes. The suite doubled since: on 1.1.2027 (1,227
+ * tests, 6 shards of 20 to 29 minutes) 5 servers restarted, and each restart
+ * failed the test in flight. By that run's times the longest of 16 shards takes
+ * 14 minutes; a shard costs under a minute to start.
  *
  * Same DB state and order as one run: shard 1 seeds (playwright.config.ts →
  * e2e/prepare-db.ts); shards 2…N run with E2E_SKIP_SEED=1 on the same DB.
@@ -36,7 +39,7 @@ const PORT = Number(process.env.E2E_PORT ?? 3100);
 const args = process.argv.slice(2);
 const PASS_THROUGH = /^(-g|--grep|--grep-invert|--list|--shard|--ui|--debug|--last-failed|--only-changed)(=|$)/;
 const filtered = args.some((a) => !a.startsWith('-') || PASS_THROUGH.test(a));
-const shards = filtered ? 1 : Math.max(1, Number(process.env.E2E_SHARDS ?? 6));
+const shards = filtered ? 1 : Math.max(1, Number(process.env.E2E_SHARDS ?? 16));
 
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 const RESTART = /approaching the used memory threshold/;
