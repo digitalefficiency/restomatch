@@ -26,6 +26,8 @@ export const gapHe = {
     manager: 'אצל הניהול',
     bookkeeper: 'אצל הנהלת החשבונות',
   },
+  /** The owner's and management's alike: an invoice without an order under the owner's limit. */
+  either: { the: 'הבעלים או הניהול', who: 'אצל הבעלים או הניהול' },
   /** How long it has waited: whole days on the restaurant's calendar. */
   wait: {
     today: 'מהיום',
@@ -124,6 +126,7 @@ export const gapEn: Shape<typeof gapHe> = {
     manager: 'With management',
     bookkeeper: 'With bookkeeping',
   },
+  either: { the: 'the owner or management', who: 'With the owner or management' },
   wait: {
     today: 'Since today',
     days: '{days, plural, one {# day} other {# days}}',

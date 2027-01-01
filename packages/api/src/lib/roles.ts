@@ -96,15 +96,15 @@ export interface GapAuthority {
 }
 
 /**
- * Who may release for payment an invoice that came without an order (owner decision 01.01.2027): the
+ * An open arrival that is the owner's and the manager's alike: routed to the owner, but not by the owner's
+ * ₪ limit, and not passed on. Who may release for payment an invoice that came without an order (owner decision 01.01.2027): the
  * owner for any sum; the manager too, unless the owner's own rule of 11.11 routed it. The engine routes
  * every such row to the owner (`severity-block` under the limit), so this is the one exception to
  * `ACT_ON`, which stays as it is. Fails closed: a row with no stored rule, or one that was passed on to
  * the owner, is the owner's.
  */
-function managerReleasesArrival(role: UserRole, g: GapAuthority): boolean {
+export function isSharedArrival(g: GapAuthority): boolean {
   return (
-    role === 'manager' &&
     g.type === 'UNORDERED_ARRIVAL' &&
     g.status !== 'escalated' &&
     g.requiredRole === 'owner' &&
@@ -115,5 +115,5 @@ function managerReleasesArrival(role: UserRole, g: GapAuthority): boolean {
 
 /** May `role` decide this gap: `canActOn` of its routing, or the arrival exception above. */
 export function canDecideGap(role: UserRole, g: GapAuthority): boolean {
-  return canActOn(role, g.requiredRole) || managerReleasesArrival(role, g);
+  return canActOn(role, g.requiredRole) || (role === 'manager' && isSharedArrival(g));
 }

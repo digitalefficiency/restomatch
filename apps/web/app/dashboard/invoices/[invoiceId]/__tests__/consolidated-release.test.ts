@@ -34,8 +34,8 @@ const view = (over: Partial<ConsolidatedReleaseView> = {}): ConsolidatedReleaseV
 });
 const STANDING = { releaseId: 'r-1', role: 'manager', at: '2027-01-01T09:00:00.000Z', reasonCode: 'negligible', reason: 'סכום זניח', upToDate: true } as const;
 const plain = (v: string) => v.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
-const draw = (v: ConsolidatedReleaseView, compared = true) => {
-  const html = renderToStaticMarkup(createElement(ConsolidatedRelease, { invoiceId: 'inv', view: v, supplierName: 'תנובה', totalAgorot: 118_000, compared }));
+const draw = (v: ConsolidatedReleaseView, compared = true, totalAgorot: number | null = 118_000) => {
+  const html = renderToStaticMarkup(createElement(ConsolidatedRelease, { invoiceId: 'inv', view: v, supplierName: 'תנובה', totalAgorot, compared }));
   return { html, words: plain(html.replace(/<[^>]*>/g, '|')) };
 };
 
@@ -76,6 +76,16 @@ describe('ConsolidatedRelease', () => {
     expect(words).not.toContain('שחררו לתשלום');
     buttons.find((b) => b['data-testid'] === 'release-as-billed')!.onClick!();
     expect(sent.release).toEqual([]);
+  });
+
+  it('the sum stands above either button, with its VAT; none without a total, or when nothing is to be pressed', () => {
+    const said = (v: ConsolidatedReleaseView, total: number | null = 118_000) => draw(v, true, total).words.replace(/\|+/g, '');
+    const cost = /תשלמו לתנובה 1,180\.00 ?₪ כולל מע״מ\./;
+    expect(said(view())).toMatch(cost);
+    expect(said(view({ fits: false }))).toMatch(cost);
+    expect(said(view()).search(cost)).toBeLessThan(said(view()).indexOf('שחררו לתשלום'));
+    expect(said(view(), null)).not.toContain('תשלמו');
+    for (const v of [view({ canRelease: false }), view({ waiting: false, canRelease: false, release: STANDING })]) expect(said(v)).not.toContain('תשלמו');
   });
 
   it('nothing to compare with is said in words', () => {

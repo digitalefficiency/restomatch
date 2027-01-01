@@ -709,7 +709,8 @@ test('the only gap is on a page open in the inbox: the sentence stays, the butto
 test('a gap with no ₪ beside one that has some: the sentence and the whole month say how many they are', async ({ browser }) => {
   const SAY: Record<Viewer, (amount: string, when: string) => string> = {
     owner: (amount) => `2 פערים בסך ${amount} מחכים לכם.`,
-    manager: (amount, when) => `אין פער שמחכה לכם ${when}, ו־2 פערים בסך ${amount} אצל הבעלים.`,
+    // The one with no ₪ is an invoice without an order under the owner's limit: management's own too (owner, 01.01.2027).
+    manager: () => 'פער אחד מחכה לכם, ועוד פער אחד אצל הבעלים.',
     bookkeeper: (amount, when) => `אין פער שמחכה לכם ${when}, ו־2 פערים בסך ${amount} אצל הבעלים.`,
   };
   for (const viewer of VIEWERS) {

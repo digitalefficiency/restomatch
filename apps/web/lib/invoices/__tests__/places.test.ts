@@ -47,6 +47,7 @@ function holdingOf(id: string, gap: Gap, viewer: GapRole): Holding {
   return {
     role: gap.role,
     routed: true,
+    shared: false,
     mine: gap.role === viewer,
     canAct,
     since: new Date(gap.since),

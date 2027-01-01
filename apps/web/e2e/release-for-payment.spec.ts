@@ -191,11 +191,16 @@ test('without an order, on a phone: the card, and above the limit management rea
   await as(browser, 'manager', PHONE, async (page) => {
     await go(page, `/dashboard/approvals/${arrivals.PHONE.id}?lang=he`);
     await tall(page, 'decide-reject');
+    // Management's own, said once: the headline counts it, and the line names both roles.
+    await expect(page.locator('#main-content')).toContainText('פער אחד אצלכם.');
+    await expect(page.locator('#main-content').getByTestId('desk-who-line')).toContainText('אצל הבעלים או הניהול');
     await payArrival(page, 'PHONE', 'arrival-card-390');
     await go(page, `/dashboard/approvals/${arrivals.LARGE.id}?lang=he`);
     const main = page.locator('#main-content');
     await expect(main).toContainText('בעלים');
     await expect(main.getByTestId('decide-reject')).toHaveCount(0);
+    await expect(main).toContainText('אין פער שמחכה לכם.');
+    await expect(main.getByTestId('desk-who-line')).toHaveText(/אצל הבעלים מהיום/);
     await shot(page, 'arrival-large-manager-390');
     const res = await page.request.post('/api/trpc/approvals.reject', { data: { json: { discrepancyId: arrivals.LARGE.gap, reason: 'הוזמן בטלפון', reasonCode: 'ordered_by_phone' } } });
     expect(res.status()).toBe(403);
@@ -221,6 +226,7 @@ for (const [size, viewport, role] of [['1440', DESK, 'owner'], ['390', PHONE, 'm
       const block = release(page);
       await expect(block).toHaveAttribute('data-state', 'press');
       await tall(page, 'release-press');
+      await expect(block.getByTestId('release-cost')).toHaveText(/^תשלמו ל.+₪.* כולל מע״מ\.$/);
       expect(await axe(page, '[data-testid="consolidated-release"]')).toEqual([]);
       await block.scrollIntoViewIfNeeded();
       await shot(page, `fits-${size}-1-open`);
@@ -253,6 +259,7 @@ for (const [size, viewport, role] of [['1440', DESK, 'owner'], ['390', PHONE, 'm
       const block = release(page);
       await expect(block).toHaveAttribute('data-state', 'ask');
       await tall(page, 'release-as-billed');
+      await expect(block.getByTestId('release-cost')).toHaveText(/^תשלמו ל.+₪.* כולל מע״מ\.$/);
       await block.scrollIntoViewIfNeeded();
       await shot(page, `gap-${size}-1-open`);
       await block.getByTestId('release-as-billed').click();
