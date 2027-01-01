@@ -123,7 +123,11 @@ export type AuditAction =
   | 'price_alert.reopened'
   // AU-09: a person checked which delivery notes a consolidated invoice covers, and took it back
   | 'consolidated.set_chosen'
-  | 'consolidated.set_undone';
+  | 'consolidated.set_undone'
+  // AU-18: the missing-documents list was sent to a person, had nothing in it, or a supplier's text was opened
+  | 'missingDocs.sent'
+  | 'missingDocs.clean'
+  | 'missingDocs.request_opened';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */

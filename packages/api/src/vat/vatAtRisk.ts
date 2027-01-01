@@ -105,7 +105,13 @@ export async function vatAtRisk(
   db: Database,
   restaurantId: string,
   period: VatAtRiskPeriod,
-  opts: { invoiceId?: string; now?: Date } = {},
+  opts: {
+    invoiceId?: string;
+    now?: Date;
+    /** Only invoices dated on these days, both inclusive ('YYYY-MM-DD', the restaurant's calendar; AU-18). */
+    from?: string;
+    to?: string;
+  } = {},
 ): Promise<VatAtRiskResult> {
   const now = opts.now ?? new Date();
   const rows = (await db.execute(sql`
@@ -122,6 +128,8 @@ export async function vatAtRisk(
       and i.total_excl_vat > 0
       and i.invoice_date >= '2024-05-05'
       and (${opts.invoiceId ?? null}::uuid is null or i.id = ${opts.invoiceId ?? null}::uuid)
+      and (${opts.from ?? null}::date is null or (i.invoice_date at time zone coalesce(r.timezone, 'Asia/Jerusalem'))::date >= ${opts.from ?? null}::date)
+      and (${opts.to ?? null}::date is null or (i.invoice_date at time zone coalesce(r.timezone, 'Asia/Jerusalem'))::date <= ${opts.to ?? null}::date)
       and not exists (
         select 1 from discrepancies d
         where d.restaurant_id = i.restaurant_id

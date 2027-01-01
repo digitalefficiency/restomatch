@@ -18,6 +18,7 @@ import { startBaselinesWorker } from './jobs/baselines';
 import { startDailyExpectationsWorker } from './jobs/dailyExpectations';
 import { startImportCatalogWorker } from './jobs/importCatalog';
 import { startEndOfDayReportWorker } from './jobs/endOfDayReport';
+import { startMissingDocsWorker } from './jobs/missingDocs';
 import { startMonthlyReportWorker } from './jobs/monthlyReport';
 import { startRecoveryRemindersWorker } from './jobs/recoveryReminders';
 import { startHealthDigestWorker } from './jobs/healthDigest';
@@ -69,6 +70,7 @@ const workers = [
   startRetentionWorker(),
   startRecoveryRemindersWorker(),
   startMonthlyReportWorker(),
+  startMissingDocsWorker(),
   startHealthDigestWorker(),
   startOcrSweepWorker(),
 ];

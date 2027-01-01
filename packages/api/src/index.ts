@@ -43,6 +43,7 @@ import { pushRouter } from './routers/push';
 import { closeRouter } from './routers/close';
 import { automationsRouter } from './routers/automations';
 import { vatRouter } from './routers/vat';
+import { missingDocsRouter } from './routers/missingDocs';
 
 export const appRouter = router({
   owner: ownerRouter,
@@ -88,6 +89,7 @@ export const appRouter = router({
   close: closeRouter,
   automations: automationsRouter,
   vat: vatRouter,
+  missingDocs: missingDocsRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -456,6 +458,7 @@ export { SKIPPED_NO_PROVIDER, providerConfigured, supplierMessageState, type Sup
 export { settleDocumentPages, windowCloseGate, WINDOW_MAX_ATTEMPTS, multiPageEnabled, signObjectRef, toObjectRef, REMATCH_PENDING_KEY, resolvePageFlag } from './documents';
 export { pageOnHoldSql, PARTIAL_PAGE_REASONS, GROUP_TOTAL_TOLERANCE_ILS, GROUP_LINES_SHORT_TOLERANCE_ILS } from './documents/holds';
 export * from './briefs';
+export * from './missingDocs';
 // W3-09 / AU-11 order autopilot (worker: prepared drafts + failed-send rescue at 09:00).
 export * from './orders/autopilot';
 export * from './notifications/sendWindow';
