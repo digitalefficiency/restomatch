@@ -64,6 +64,8 @@ export const DIGEST_QUEUES = [
   'allocation-deadline',
   // AU-18 (watched from the day its cron slot exists).
   'missing-docs',
+  // A month that could not be closed is a failed job here the next morning.
+  'leak-month-close',
 ] as const;
 
 export const OCR_STALE_AFTER_MS = 30 * 60_000;

@@ -1,8 +1,8 @@
 import { withJitOff } from '../payRun/jit';
 import {
   computeLeakGrouped,
-  computeLeakSummary,
-  computeLeakTrend,
+  readLeakSummary,
+  readLeakTrend,
   computeViewOptions,
   LEAK_SEVERITIES,
   RESOLUTION_STATUSES,
@@ -281,8 +281,8 @@ export const ownerRouter = router({
       const spec = specOf(input.view);
       const rid = ctx.session.restaurantId;
       const [current, previous] = await Promise.all([
-        computeLeakSummary(ctx.db, rid, spec),
-        input.compare === 'off' ? Promise.resolve(null) : computeLeakSummary(ctx.db, rid, spec, input.compare),
+        readLeakSummary(ctx.db, rid, spec),
+        input.compare === 'off' ? Promise.resolve(null) : readLeakSummary(ctx.db, rid, spec, input.compare),
       ]);
       if (seesNoMoney(ctx.session.role)) {
         return { current: stripHero(current), previous: previous ? stripHero(previous) : null };
@@ -328,8 +328,8 @@ export const ownerRouter = router({
         const spec = specOf(input.view);
         const rid = ctx.session.restaurantId;
         const [cur, prev] = await Promise.all([
-          computeLeakTrend(ctx.db, rid, spec),
-          input.compare === 'off' ? Promise.resolve(null) : computeLeakTrend(ctx.db, rid, spec, input.compare),
+          readLeakTrend(ctx.db, rid, spec),
+          input.compare === 'off' ? Promise.resolve(null) : readLeakTrend(ctx.db, rid, spec, input.compare),
         ]);
         return { bucket: cur.bucket, points: cur.points, previous: prev?.points ?? null };
       },

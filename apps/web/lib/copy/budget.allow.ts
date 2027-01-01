@@ -540,7 +540,6 @@ export const COPY_ALLOW: AllowList = {
   'recipes:workbench.overviewUnavailable': { words: 10, reason: 'baseline', owner: 'W2-16b' },
   'recipes:workbench.previewError': { words: 8, reason: 'baseline', owner: 'W2-16b' },
   'recipes:workbench.qtyAmbiguous': { words: 5, reason: 'baseline', owner: 'W2-16b' },
-  'reports:by.restatedNote': { words: 14, reason: 'baseline', owner: 'W2-16b' },
   'reports:proof.pending': { words: 9, reason: 'baseline', owner: 'W2-16b' },
   'reports:proof.rules': { words: 29, reason: 'baseline', owner: 'W2-16b' },
   'reports:sent.note': { words: 14, reason: 'baseline', owner: 'W2-16b' },

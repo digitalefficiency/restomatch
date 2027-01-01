@@ -22,6 +22,7 @@ import { noDataCtaFor, zeroNoteOf } from '../states';
 import { legacyPeriodRedirect, monthParams } from '../period-url';
 import { leakWhyLabels } from '../why-labels';
 import { LineHistory } from './LineHistory';
+import { ClosedMonthNote } from '../closed-note';
 import { HubHead } from '../hub-head';
 import { HubTabs } from '../hub-tabs';
 import {
@@ -107,7 +108,8 @@ export default async function LeakBreakdownPage({
   const state = leakStateOf(hero);
   const rowsTotal = sumAgora(leaking.map((r) => r.leakIls));
   // The list is capped (limit); anything it does not show is named, so Σ rows + rest = the hero.
-  const notShownIls = Math.round((hero.leakIls - rowsTotal) * 100) / 100;
+  // A closed month's rows are as of today: the difference is its corrections (ClosedMonthNote), not hidden rows.
+  const notShownIls = hero.closedAt ? 0 : Math.round((hero.leakIls - rowsTotal) * 100) / 100;
   const previous = summary.previous && summary.previous.invoiceCount > 0 ? heroWithMoney(summary.previous) : null;
   const vs = previous
     ? tv('delta.vsSpan', compareSpanLabel(hero, previous, locale, new Date().toISOString()))
@@ -186,6 +188,7 @@ export default async function LeakBreakdownPage({
             </p>
           )}
           {pctLine ? <p className="text-body-sm text-fg-secondary" data-testid="breakdown-pct">{pctLine}</p> : null}
+          <ClosedMonthNote hero={hero} />
           {previous && hero.matchedInvoiceCount > 0 ? (
             <DeltaBadge
               className="mt-1"

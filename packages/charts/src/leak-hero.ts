@@ -6,6 +6,7 @@ import { LEAK_FILTER, LIVE_DUPLICATE, lineFilter, originalChecked, viewInvoicesS
 import { confirmedCopySql, heldNonPurchaseSql, includedInLiveCarrierSql, isPurchaseSql } from './included';
 export { includedInLiveCarrierSql } from './included';
 import { claimedAgorotOf, computeLeakPartition, invoiceAllocationSql } from './leak-ledger';
+import { readClosedLeakMonth } from './leak-month';
 
 /**
  * The owner's 10-second story: "₪X leaked this month, Y% of spend, Z caught
@@ -58,6 +59,8 @@ export interface LeakHero {
   /** Invoices held for a "זה אותו מוצר?" question (G-08) — in neither leak, spend nor pending link. */
   awaitingQuestionCount: number;
   awaitingQuestionIls: number;
+  /** The month is closed: every figure here is as it was at that moment (ISO). Absent = computed now. */
+  closedAt?: string;
 }
 
 export interface LeakHeroOptions {
@@ -70,6 +73,8 @@ export interface LeakHeroOptions {
    * skips a second ledger pass. Must be claimedAgorotOf(computeLeakPartition(this month)).
    */
   claimedAgorot?: number;
+  /** Compute a closed month again from today's rows: only for the closing itself and for what is shown "as of today". */
+  live?: boolean;
 }
 
 /**
@@ -155,6 +160,11 @@ export async function computeLeakHero(
 ): Promise<LeakHero> {
   const now = options.now ?? new Date();
   const offset = options.monthOffset ?? 0;
+  // The month of today is never closed: no lookup.
+  if (!options.live && (options.now || offset !== 0)) {
+    const closed = await readClosedLeakMonth(db, restaurantId, { now, offset });
+    if (closed) return closed.report.hero;
+  }
   const res = await db.execute(sql`
     WITH ${monthInvoicesCte(restaurantId, now, offset)}
     SELECT

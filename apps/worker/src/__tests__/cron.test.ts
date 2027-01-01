@@ -1,3 +1,5 @@
+import { AUTOMATIONS } from '@restomatch/api';
+import { LEAK_CLOSE_DAY } from '@restomatch/charts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -40,7 +42,8 @@ describe('cron schedules', () => {
       { queue: 'end-of-day-report', id: 'end-of-day-report-19', repeat: { pattern: '0 19 * * *', tz: TZ } },
       { queue: 'price-alerts', id: 'price-alerts-07', repeat: { pattern: '0 7 * * *', tz: TZ } },
       { queue: 'recovery-reminders', id: 'recovery-reminders-0830', repeat: { pattern: '30 8 * * *', tz: TZ } },
-      { queue: 'monthly-report', id: 'monthly-report-1st-0745', repeat: { pattern: '45 7 1 * *', tz: TZ } },
+      { queue: 'monthly-report', id: 'monthly-report-1st-0745', repeat: { pattern: '45 7 10 * *', tz: TZ } },
+      { queue: 'leak-month-close', id: 'leak-month-close-0415', repeat: { pattern: '15 4 * * *', tz: TZ } },
       { queue: 'health-digest', id: 'health-digest-0645', repeat: { pattern: '45 6 * * *', tz: TZ } },
       { queue: 'ocr-sweep', id: 'ocr-sweep-5m', repeat: { every: 5 * 60_000 } },
     ]);
@@ -56,9 +59,18 @@ describe('cron schedules', () => {
         'price-alerts-07',
         'recovery-reminders-0830',
         'monthly-report-1st-0745',
+        'leak-month-close-0415',
         'health-digest-0645',
         'ocr-sweep-5m',
       ]),
     );
+  });
+
+  it('the monthly report goes out on the closing day: LEAK_CLOSE_DAY, cron.ts and the registry slot move together', async () => {
+    const { registerCronSchedules } = await import('../cron');
+    await registerCronSchedules();
+    const report = calls.find((c) => c.queue === 'monthly-report')!;
+    expect(report.repeat).toMatchObject({ pattern: `45 7 ${LEAK_CLOSE_DAY} * *` });
+    expect(AUTOMATIONS.filter((a) => a.slot === `${LEAK_CLOSE_DAY}th 07:45`)).toHaveLength(1);
   });
 });

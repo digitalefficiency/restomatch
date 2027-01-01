@@ -1,5 +1,5 @@
 /**
- * monthly-report — 1st of the month, 07:45 IL (flag `monthlyReport`): freeze
+ * monthly-report — 10th of the month, 07:45 IL, after the month closed (flag `monthlyReport`): freeze
  * last month's "one number" report and send it (email via the outbox, WhatsApp
  * through the stub notifier). Idempotent per restaurant-month (sendMonthlyReports).
  */
@@ -10,7 +10,7 @@ import { appBaseUrl } from '../lib/notifyHelpers';
 
 export interface MonthlyReportJob {
   restaurantId?: string;
-  /** Override "now" (tests / manual re-run for a given 1st). */
+  /** Override "now" (tests / manual re-run for a given month). */
   forDate?: string;
 }
 

@@ -1,8 +1,9 @@
 import { owedAgorot } from '../recovery/owed';
-import { LEAK_EXCLUDED_TYPES, computeLeakReport } from '@restomatch/charts';
+import { computeCappedIssues, computeLeakReport, readClosedLeakMonth, readLeakMonthClose, type LeakMonthClose } from '@restomatch/charts';
 import { and, eq, isNull, monthlyReports, restaurants, sql, type Database } from '@restomatch/db';
 import { EMAIL_COLORS as C, renderEmail, ilsSpan, type RenderedEmail } from '../notifications/templates';
 import { isFeatureOn } from '../lib/featureGate';
+import { localDateKeyInTz } from '../lib/time';
 import { computeRecoverySummary, returnedInMonth, syncClaims } from '../recovery/service';
 import { formatIlsAgorot, formatPct, ilsToAgorot, type ReportLocale } from './money';
 
@@ -19,7 +20,8 @@ const SHOW_CAUGHT = false;
  * snapshot; ₪ strings exist only in the renderers below.
  *
  * Numbers come from the same SQL as the dashboard (charts leak-report → the
- * hero), so the email, WhatsApp text, PDF and dashboard always agree.
+ * hero), so the email, WhatsApp text, PDF and dashboard always agree. A closed
+ * month's first part comes from its closing, never computed again.
  */
 
 export interface MonthlyReportSupplier {
@@ -80,6 +82,12 @@ export interface MonthlyReportData {
   topIssues: MonthlyReportIssue[];
   nextActions: NextAction[];
   generatedAt: string;
+  /**
+   * The month's gaps are closed (charts leak-month.ts): the leak, the purchases it is a percent of, the
+   * counts, the suppliers and the issues are as they were at `at`. What was asked, came back and is still
+   * owed, and the next steps, are as of `generatedAt`. Absent = all of it is as of `generatedAt`.
+   */
+  closed?: { at: string; corrections: number; correctionsAgorot: number };
 }
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -104,37 +112,6 @@ function monthOffsetOf(month: string, now: Date, tz: string): number {
 
 type Row = Record<string, unknown>;
 const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : ((res as { rows?: Row[] }).rows ?? []));
-
-/**
- * Leak by issue type with the hero's per-invoice cap: inside each invoice the
- * leak lines take, oldest first, only what is left of the invoice total — so
- * the types sum exactly to the hero leak (a ₪1,000 invoice with a ₪1,000
- * DUPLICATE and a ₪50 PRICE_HIGHER counts ₪1,000, not ₪1,050).
- */
-async function cappedIssues(db: Database, restaurantId: string, lo: string, hi: string): Promise<MonthlyReportIssue[]> {
-  const res = await db.execute(sql`
-    WITH lines AS (
-      SELECT d.type,
-             round(abs(d.delta_amount) * 100)::bigint AS raw,
-             round(COALESCE(i.total_incl_vat, 0) * 100)::bigint AS cap,
-             SUM(round(abs(d.delta_amount) * 100)::bigint) OVER (PARTITION BY i.id ORDER BY d.created_at, d.id) AS cum
-      FROM invoices i
-      JOIN match_runs mr ON mr.invoice_id = i.id AND mr.restaurant_id = ${restaurantId}
-      JOIN discrepancies d ON d.match_run_id = mr.id AND d.restaurant_id = ${restaurantId}
-      WHERE i.restaurant_id = ${restaurantId}
-        AND COALESCE(i.invoice_date, i.created_at) >= ${lo}::timestamptz
-        AND COALESCE(i.invoice_date, i.created_at) < ${hi}::timestamptz
-        AND d.delta_amount IS NOT NULL
-        AND d.severity IN ('warn','block') AND d.type NOT IN (${sql.join(LEAK_EXCLUDED_TYPES.map((t) => sql`${t}`), sql`, `)})
-    )
-    SELECT type, COUNT(*) AS cnt, SUM(LEAST(raw, GREATEST(0, cap - (cum - raw)))) AS agorot
-    FROM lines
-    GROUP BY type
-    HAVING SUM(LEAST(raw, GREATEST(0, cap - (cum - raw)))) > 0
-    ORDER BY agorot DESC, type
-  `);
-  return rowsOf(res).map((r) => ({ type: String(r.type), count: Number(r.cnt), amountAgorot: Number(r.agorot) }));
-}
 
 /** What suppliers still owe on claims raised for THIS month's invoices (month-scoped, like the rest of the report). */
 async function outstandingForMonth(db: Database, restaurantId: string, lo: string, hi: string): Promise<number> {
@@ -171,9 +148,11 @@ export async function computeMonthlyReport(
     .where(eq(restaurants.id, restaurantId))
     .limit(1);
   const tz = r?.timezone ?? 'Asia/Jerusalem';
-  const report = await computeLeakReport(db, restaurantId, month);
+  const closed = await readClosedLeakMonth(db, restaurantId, month);
+  const today = await computeLeakReport(db, restaurantId, month, { live: true });
+  const report = closed?.report ?? today;
   // Claims are materialised lazily (tracker views, the 08:30 reminders job);
-  // this job runs at 07:45 on the 1st and its snapshot is frozen once sent, so
+  // this job runs at 07:45 on the 10th and its snapshot is frozen once sent, so
   // sync first or every discrepancy accepted since the last sync is missing
   // from "still owed" / sendClaims for good.
   const recoveryTracked = await isFeatureOn(db, restaurantId, 'recovery');
@@ -181,9 +160,11 @@ export async function computeMonthlyReport(
   const [returned, recovery, issues, owedThisMonth] = await Promise.all([
     returnedInMonth(db, restaurantId, { monthOffset: monthOffsetOf(month, now, tz), now }),
     computeRecoverySummary(db, restaurantId, now),
-    cappedIssues(db, restaurantId, report.hero.monthStart, report.hero.monthEnd),
+    closed?.issues ?? computeCappedIssues(db, restaurantId, report.hero.monthStart, report.hero.monthEnd),
     outstandingForMonth(db, restaurantId, report.hero.monthStart, report.hero.monthEnd),
   ]);
+
+  const close = closed ? await readLeakMonthClose(db, restaurantId, month, now) : null;
 
   const topSuppliers = report.bySupplier
     .filter((s) => s.leakIls > 0)
@@ -200,20 +181,20 @@ export async function computeMonthlyReport(
   if (recovery.overdueCount > 0) {
     nextActions.push({ code: 'chaseOverdue', params: { count: recovery.overdueCount, agorot: recovery.overdueAgorot } });
   }
-  if (report.status.stillOpenCount > 0) {
+  if (today.status.stillOpenCount > 0) {
     nextActions.push({
       code: 'decideOpen',
-      params: { count: report.status.stillOpenCount, agorot: ilsToAgorot(report.status.stillOpenIls) },
+      params: { count: today.status.stillOpenCount, agorot: ilsToAgorot(today.status.stillOpenIls) },
     });
   }
   const unsent = recovery.byStatus.claimed;
   if (unsent.count > 0) nextActions.push({ code: 'sendClaims', params: { count: unsent.count, agorot: unsent.agorot } });
-  if (report.hero.pendingLinkCount > 0) {
-    nextActions.push({ code: 'linkPending', params: { count: report.hero.pendingLinkCount } });
+  if (today.hero.pendingLinkCount > 0) {
+    nextActions.push({ code: 'linkPending', params: { count: today.hero.pendingLinkCount } });
   }
   // G-08: held invoices are in neither leak nor spend — say how many wait for an answer.
-  if (report.hero.awaitingQuestionCount > 0) {
-    nextActions.push({ code: 'answerQuestions', params: { count: report.hero.awaitingQuestionCount } });
+  if (today.hero.awaitingQuestionCount > 0) {
+    nextActions.push({ code: 'answerQuestions', params: { count: today.hero.awaitingQuestionCount } });
   }
   const loud = topSuppliers.find((s) => (s.leakPct ?? 0) >= SUPPLIER_ALERT_PCT);
   if (loud) {
@@ -233,7 +214,7 @@ export async function computeMonthlyReport(
     leakPct: report.hero.leakPct,
     caughtAgorot: ilsToAgorot(report.hero.caughtBeforePaymentIls),
     // The hero's claimed figure: accepted lines, capped per invoice (never Σ raw deltas).
-    claimedAgorot: ilsToAgorot(report.hero.recoveredIls),
+    claimedAgorot: ilsToAgorot(today.hero.recoveredIls),
     returnedAgorot: returned.returnedAgorot,
     outstandingAgorot: owedThisMonth,
     recoveryTracked,
@@ -246,6 +227,9 @@ export async function computeMonthlyReport(
     topIssues,
     nextActions: nextActions.slice(0, 4),
     generatedAt: now.toISOString(),
+    ...(close?.state === 'closed'
+      ? { closed: { at: close.closedAt, corrections: close.corrections.length, correctionsAgorot: close.correctionsAgorot } }
+      : {}),
   };
 }
 
@@ -284,24 +268,39 @@ export async function ensureMonthlyReport(
   return { id: row.id, data, sentAt: row.sentAt, created: !existing };
 }
 
+/** The report as it went out (or is ready to): the stored row, never computed again. */
+export interface SentMonthlyReport {
+  data: MonthlyReportData;
+  /** When it was prepared for sending (ISO). */
+  generatedAt: string;
+  /** When the first e-mail really left (ISO); null = not known to have left. */
+  sentAt: string | null;
+}
+
 /**
- * The report for a month as the owner received it: the frozen snapshot when
- * the worker already generated that month, otherwise computed live (the
- * current month, or a month generated before the flag was on). Read-only.
+ * The report for a month: `data` with the closed month's own numbers once it closed (else as of
+ * now), `close` = is it closed and what was corrected since, and `sent` = the stored report, which
+ * is only what the e-mail said and decides nothing. Read-only.
  */
 export async function loadMonthlyReport(
   db: Database,
   restaurantId: string,
   month: string,
   opts: { now?: Date } = {},
-): Promise<{ data: MonthlyReportData; frozen: boolean }> {
-  const [row] = await db
-    .select({ snapshot: monthlyReports.snapshot })
-    .from(monthlyReports)
-    .where(and(eq(monthlyReports.restaurantId, restaurantId), eq(monthlyReports.month, `${month}-01`)))
-    .limit(1);
-  if (row) return { data: row.snapshot as unknown as MonthlyReportData, frozen: true };
-  return { data: await computeMonthlyReport(db, restaurantId, month, opts), frozen: false };
+): Promise<{ data: MonthlyReportData; close: LeakMonthClose; sent: SentMonthlyReport | null }> {
+  const [[row], data, close] = await Promise.all([
+    db
+      .select({ snapshot: monthlyReports.snapshot, generatedAt: monthlyReports.generatedAt, sentAt: monthlyReports.sentAt })
+      .from(monthlyReports)
+      .where(and(eq(monthlyReports.restaurantId, restaurantId), eq(monthlyReports.month, `${month}-01`)))
+      .limit(1),
+    computeMonthlyReport(db, restaurantId, month, opts),
+    readLeakMonthClose(db, restaurantId, month, opts.now),
+  ]);
+  const sent = row
+    ? { data: row.snapshot as unknown as MonthlyReportData, generatedAt: row.generatedAt.toISOString(), sentAt: row.sentAt?.toISOString() ?? null }
+    : null;
+  return { data, close, sent };
 }
 
 /* ───────────────────────────── vocabulary ───────────────────────────── */
@@ -359,6 +358,9 @@ const COPY = {
     noLeak: 'לא נמצאה דליפה החודש',
     cta: 'פתיחת הדוח המלא',
     footer: 'RestoMatch · מוקד הבקרה של הכסף',
+    closedOn: (date: string) => `פערי החודש נסגרו ב־${date}`,
+    corrections: (count: number, amount: string) => `תיקונים מאז הסגירה (${count}): ${amount}`,
+    asOf: (date: string) => `מה שהתבקש וחזר נכון ל־${date}`,
     action: {
       chaseOverdue: (p: Params, f: Fmt) => `לתזכר ${p.count === 1 ? 'בקשת זיכוי אחת' : `${p.count} בקשות זיכוי`} באיחור (${f.ils(p.agorot ?? 0)})`,
       decideOpen: (p: Params, f: Fmt) => `להחליט על ${p.count === 1 ? 'פער פתוח אחד' : `${p.count} פערים פתוחים`} (${f.ils(p.agorot ?? 0)})`,
@@ -386,6 +388,9 @@ const COPY = {
     noLeak: 'No leak found this month',
     cta: 'Open the full report',
     footer: 'RestoMatch · Command center for your money',
+    closedOn: (date: string) => `The month's gaps closed on ${date}`,
+    corrections: (count: number, amount: string) => `Corrections since the closing (${count}): ${amount}`,
+    asOf: (date: string) => `Requested and returned as of ${date}`,
     action: {
       chaseOverdue: (p: Params, f: Fmt) => `Chase ${p.count === 1 ? '1 overdue credit request' : `${p.count} overdue credit requests`} (${f.ils(p.agorot ?? 0)})`,
       decideOpen: (p: Params, f: Fmt) => `Decide on ${p.count === 1 ? '1 open discrepancy' : `${p.count} open discrepancies`} (${f.ils(p.agorot ?? 0)})`,
@@ -446,6 +451,26 @@ export function showsReportPct(d: Pick<MonthlyReportData, 'spendAgorot' | 'leakP
   return d.checkedInvoiceCount == null || d.checkedInvoiceCount >= REPORT_PCT_MIN_INVOICES;
 }
 
+/** A change, with its sign: "+₪50" / "-₪50" (the same text as the negative amount, so both read alike in Hebrew). */
+function formatIlsSigned(agorot: number, opts: { locale?: ReportLocale; maximumFractionDigits?: number } = {}): string {
+  return agorot > 0 ? formatIlsAgorot(-agorot, opts).replace('-', '+') : formatIlsAgorot(agorot, opts);
+}
+
+/** dd.MM.yyyy, the restaurant's calendar day. */
+function reportDay(iso: string): string {
+  return localDateKeyInTz(new Date(iso), 'Asia/Jerusalem').split('-').reverse().join('.');
+}
+
+/** The lines a closed month adds to the e-mail, the WhatsApp text and the PDF; none while it is open. */
+export function closedLines(d: MonthlyReportData, locale: ReportLocale): string[] {
+  if (!d.closed) return [];
+  const c = COPY[locale];
+  return [
+    `${c.closedOn(reportDay(d.closed.at))} · ${c.asOf(reportDay(d.generatedAt))}`,
+    ...(d.closed.corrections > 0 ? [c.corrections(d.closed.corrections, formatIlsSigned(d.closed.correctionsAgorot, { locale }))] : []),
+  ];
+}
+
 /* ───────────────────────────── renderers ───────────────────────────── */
 
 function esc(s: string): string {
@@ -476,6 +501,7 @@ export function monthlyReportEmail(
 
   const bodyHtml = `
     <p style="margin:0 0 8px;font-size:17px;font-weight:700">${ilsSpan(f.ils(data.leakAgorot))}${share ? ` · ${esc(f.pct(data.leakPct))} ${esc(c.ofSpend)}` : ''}</p>
+    ${closedLines(data, locale).map((l) => `<p style="margin:0 0 4px;font-size:13px;color:${C.muted}">${esc(l)}</p>`).join('')}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0">
       ${row(c.spend, ilsSpan(f.ils(data.spendAgorot)))}
       ${SHOW_CAUGHT ? row(c.caught, ilsSpan(f.ils(data.caughtAgorot))) : ''}
@@ -502,6 +528,7 @@ export function monthlyReportEmail(
     `${c.title} · ${month} · ${data.restaurantName}`,
     '',
     headline,
+    ...closedLines(data, locale),
     `${c.spend}: ${f.ils(data.spendAgorot)}`,
     ...(SHOW_CAUGHT ? [`${c.caught}: ${f.ils(data.caughtAgorot)}`] : []),
     `${c.claimed}: ${f.ils(data.claimedAgorot)}`,
@@ -536,6 +563,7 @@ export function monthlyReportWhatsApp(
   const lines = [
     `*${c.title} · ${monthLabel(data.month, locale)}*`,
     c.oneNumber(f.ils(data.leakAgorot), share ? f.pct(data.leakPct) : null),
+    ...closedLines(data, locale),
     (SHOW_CAUGHT ? `${c.caught}: ${f.ils(data.caughtAgorot)} · ` : '') +
       `${c.claimed}: ${f.ils(data.claimedAgorot)}` +
       (data.recoveryTracked === false ? '' : ` · ${c.returned}: ${f.ils(data.returnedAgorot)}`),

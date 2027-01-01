@@ -4,6 +4,7 @@ import { visualOrder } from './bidi';
 import { DISPLAY_TTF_BASE64 } from './fonts/reportDisplayFont';
 import { BOLD_TTF_BASE64, REGULAR_TTF_BASE64 } from './fonts/reportFont';
 import {
+  closedLines,
   issueLabel,
   monthLabel,
   nextActionText,
@@ -167,6 +168,10 @@ export async function renderMonthlyReportPdf(
   if (share) draw(ctx, `${f.pct(data.leakPct)} ${c.ofSpend}`, { size: 16, bold: true, color: C.ink, at: 'end' });
   ctx.y -= 20;
   draw(ctx, c.oneNumber(f.ils(data.leakAgorot), share ? f.pct(data.leakPct) : null), { size: 10, color: C.muted });
+  for (const line of closedLines(data, locale)) {
+    ctx.y -= 15;
+    draw(ctx, line, { size: 10, color: C.muted });
+  }
 
   // Money flow.
   ctx.y -= 30;

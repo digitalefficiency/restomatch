@@ -80,7 +80,7 @@ export const en: Shape<typeof he> = {
     monthlyReport: {
       name: 'Monthly report',
       what: 'Last month in summary: what was found, sent and returned.',
-      when: 'On the 1st of each month at 07:45',
+      when: 'On the 10th of each month at 07:45',
     },
     vatAtRisk: {
       name: 'VAT at risk',

@@ -1,5 +1,6 @@
 import type { Database } from '@restomatch/db';
-import { computeLeakSummary, type ViewSpec } from './leak-views';
+import { readLeakSummary } from './leak-month';
+import type { ViewSpec } from './leak-views';
 import type { LeakHero } from './leak-hero';
 
 /**
@@ -10,7 +11,7 @@ import type { LeakHero } from './leak-hero';
  * the current window ends today and the previous one covers the same days
  * (1–25.10 vs 1–25.09; on 31.10 vs 1–30.09: clamped to the shorter month);
  * after close it is full vs full. `computeLeakComparison` runs both windows
- * through the same `computeLeakSummary` (so the ₪ is the hero's definition)
+ * through the same `readLeakSummary` (so the ₪ is the hero's definition)
  * and adds coverage: how many of each window's invoices were checked.
  */
 
@@ -157,7 +158,7 @@ const windowOf = (span: DateSpan, h: LeakHero): LeakComparisonWindow => {
   return { ...span, ...cov, leakIls: h.leakIls, spendIls: h.spendIls, leakPct: h.leakPct, state: measuredStateOf({ leakIls: h.leakIls, ...cov }) };
 };
 
-/** The view's current window vs the same span before it, with coverage. The ₪ is `computeLeakSummary`'s. */
+/** The view's current window vs the same span before it, with coverage. The ₪ is `readLeakSummary`'s. */
 export async function computeLeakComparison(
   db: Database,
   restaurantId: string,
@@ -167,8 +168,8 @@ export async function computeLeakComparison(
   const now = view.now ?? new Date();
   const spec = { ...view, now };
   const [cur, prev] = await Promise.all([
-    computeLeakSummary(db, restaurantId, spec, 'off'),
-    computeLeakSummary(db, restaurantId, spec, 'prev'),
+    readLeakSummary(db, restaurantId, spec, 'off'),
+    readLeakSummary(db, restaurantId, spec, 'prev'),
   ]);
   const w = resolveWindow(view, now, tz);
   const current = windowOf(w.current, cur);
