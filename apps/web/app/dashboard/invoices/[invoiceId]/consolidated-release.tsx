@@ -91,6 +91,20 @@ export function ConsolidatedRelease({
   const busy = release.isPending || undo.isPending;
   const r = view.release;
   const why = r ? waiveReasonText({ reasonCode: r.reasonCode as WaiveReason | null, reasonText: r.reason }, locale) : null;
+  /** What a release pays, said before the press. No total, no sentence. */
+  const cost =
+    totalAgorot === null ? null : (
+      <Template
+        text={t('release.cost', { supplier: supplierName?.trim() || t('release.supplierFallback') })}
+        values={{
+          amount: (
+            <b className="font-semibold text-fg">
+              <Money agorot={totalAgorot} context="line" />
+            </b>
+          ),
+        }}
+      />
+    );
 
   return (
     <div
@@ -124,6 +138,11 @@ export function ConsolidatedRelease({
       {state === 'others' ? (
         <p className="text-body-sm text-muted" data-testid="release-who">
           {t('release.who')}
+        </p>
+      ) : null}
+      {cost && (state === 'press' || (state === 'ask' && !asking)) ? (
+        <p className="text-body-sm text-ink" data-testid="release-cost">
+          {cost}
         </p>
       ) : null}
       {state === 'press' ? (
@@ -163,20 +182,7 @@ export function ConsolidatedRelease({
             id="release-reasons"
             mode="single"
             codes={RELEASE_REASONS}
-            cost={
-              totalAgorot === null ? null : (
-                <Template
-                  text={t('release.cost', { supplier: supplierName?.trim() || t('release.supplierFallback') })}
-                  values={{
-                    amount: (
-                      <b className="font-semibold text-fg">
-                        <Money agorot={totalAgorot} context="line" />
-                      </b>
-                    ),
-                  }}
-                />
-              )
-            }
+            cost={cost}
             onPick={(reasonCode, reason) => send({ reasonCode, reason })}
             onBack={() => {
               focus.current = 'button';
