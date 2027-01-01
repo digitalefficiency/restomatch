@@ -43,9 +43,7 @@ const STATUS_HE: Record<string, string> = {
 };
 
 /** The order the statuses are read in: what still needs a decision first. */
-const CONTENT_STATUSES = ['disputed', 'matched', 'approved', 'paid'] as const satisfies ReadonlyArray<
-  (typeof EXPORTABLE_INVOICE_STATUSES)[number]
->;
+const CONTENT_STATUSES = [...EXPORTABLE_INVOICE_STATUSES].sort((a, b) => Number(b === 'disputed') - Number(a === 'disputed'));
 /** How many of the file's rows the screen shows before the download. */
 const FIRST_ROWS = 5;
 
