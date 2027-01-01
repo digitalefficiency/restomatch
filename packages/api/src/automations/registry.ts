@@ -29,8 +29,9 @@ export const AUTOMATION_OPTION_KEYS = [
   'priceCreepDigest',
   'contractExpiry',
   'priceListDiff',
-  // W3-09 / AU-11 (orchestrator 14.11): the order autopilot. preparedOrderDraft OFF until
-  // icp-keeper signs; backorderDraft ON (an in-app draft only); sendRescue ON (a staff
+  // W3-09 / AU-11 (orchestrator 14.11): the order autopilot. preparedOrderDraft ON since
+  // 01.01.2027: the owner approved it and icp-keeper signed it with changes (AU-12: its words, and
+  // only for a supplier ordered from in the app within 30 days); backorderDraft ON (an in-app draft only); sendRescue ON (a staff
   // notice only — it never sends anything to a supplier).
   'preparedOrderDraft',
   'backorderDraft',
@@ -286,7 +287,7 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
   {
     id: 'A16',
     key: 'orderPrepared',
-    control: { kind: 'option', option: 'preparedOrderDraft', default: false },
+    control: { kind: 'option', option: 'preparedOrderDraft', default: true },
     slot: '09:00',
     audience: ['owner', 'manager', 'chef'],
     carriesIls: false,

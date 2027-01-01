@@ -17,7 +17,7 @@ const row = (i: number, usualQty: number | null = 3, frequency = 1): GuideRow =>
   usualQty,
   frequency,
 });
-const ctx = { supplierActive: true, hasPoToday: false, hasOpenHumanDraft: false };
+const ctx = { supplierActive: true, hasPoToday: false, hasOpenHumanDraft: false, lastOrderSentHereAt: new Date('2026-11-08T07:00:00Z'), now: new Date('2026-11-15T07:00:00Z') };
 
 describe('source refs', () => {
   it('one key per supplier per order day; backorder per GR', () => {
@@ -37,6 +37,14 @@ describe('preparedSkipReason', () => {
     expect(preparedSkipReason({ ...ctx, hasPoToday: true }, rows)).toBe('po_today');
     expect(preparedSkipReason({ ...ctx, hasOpenHumanDraft: true }, rows)).toBe('human_draft');
     expect(preparedSkipReason(ctx, [row(1), row(2, null)])).toBe('thin_guide');
+  });
+
+  it('skips a supplier whose newest order did not leave from the app within 30 days', () => {
+    const rows = [row(1), row(2)];
+    const at = (iso: string) => preparedSkipReason({ ...ctx, lastOrderSentHereAt: new Date(iso) }, rows);
+    expect(preparedSkipReason({ ...ctx, lastOrderSentHereAt: null }, rows)).toBe('not_ordered_here');
+    expect(at('2026-10-16T07:00:00Z')).toBeNull(); // exactly 30 days
+    expect(at('2026-10-16T06:59:59Z')).toBe('not_ordered_here');
   });
 });
 

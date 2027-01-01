@@ -38,23 +38,28 @@ describe('order autopilot notices', () => {
   });
 
   it('the prepared title names supplier, count and cut-off', () => {
-    expect(ordersAutopilotHe.preparedTitle('תנובה', 9, '14:00')).toBe('טיוטה מוכנה לתנובה · 9 פריטים · השליחה עד 14:00');
-    expect(ordersAutopilotHe.preparedTitle('תנובה', 9, null)).toBe('טיוטה מוכנה לתנובה · 9 פריטים');
+    expect(ordersAutopilotHe.preparedTitle('תנובה', 9, '14:00')).toBe('טיוטת הזמנה מוכנה לתנובה · 9 פריטים · שלחו עד 14:00');
+    expect(ordersAutopilotHe.preparedTitle('תנובה', 9, null)).toBe('טיוטת הזמנה מוכנה לתנובה · 9 פריטים');
+  });
+
+  it('the line beside the link says only a tap sends it', () => {
+    expect(ordersAutopilotHe.preparedCta).toBe('נשלחת לספק רק בלחיצה שלכם · פתחו את הטיוטה');
+    expect(ordersAutopilotEn.preparedCta).toBe('Sent to the supplier only on your tap · open the draft');
   });
 
   it('one item reads as one', () => {
-    expect(ordersAutopilotHe.preparedTitle('תנובה', 1, null)).toBe('טיוטה מוכנה לתנובה · פריט אחד');
-    expect(ordersAutopilotHe.preparedTomorrowTitle('תנובה', 1, null, '2026-10-29')).toBe('טיוטה מוכנה לתנובה ליום חמישי 29/10 · פריט אחד');
+    expect(ordersAutopilotHe.preparedTitle('תנובה', 1, null)).toBe('טיוטת הזמנה מוכנה לתנובה · פריט אחד');
+    expect(ordersAutopilotHe.preparedTomorrowTitle('תנובה', 1, null, '2026-10-29')).toBe('טיוטת הזמנה מוכנה לתנובה · פריט אחד · שלחו עד יום חמישי 29/10');
     expect(ordersAutopilotHe.backorderTitle('תנובה', 1)).toBe('חסר פריט אחד מתנובה · הכנו טיוטת השלמה');
     expect(ordersAutopilotHe.backorderTitle('תנובה', 3)).toBe('חסרו 3 פריטים מתנובה · הכנו טיוטת השלמה');
-    expect(ordersAutopilotEn.preparedTitle('Tnuva', 1, null)).toBe('Draft ready for Tnuva · 1 item');
+    expect(ordersAutopilotEn.preparedTitle('Tnuva', 1, null)).toBe('Order draft ready for Tnuva · 1 item');
     expect(ordersAutopilotEn.backorderTitle('Tnuva', 1)).toBe('1 item was missing from Tnuva · a follow-up draft is ready');
   });
 
   it("tomorrow's title names the order day and date, never \"מחר\" (it may arrive on the day itself)", () => {
     const he = ordersAutopilotHe.preparedTomorrowTitle('תנובה', 9, '08:00', '2026-10-29');
-    expect(he).toBe('טיוטה מוכנה לתנובה ליום חמישי 29/10 · 9 פריטים · השליחה עד 08:00');
+    expect(he).toBe('טיוטת הזמנה מוכנה לתנובה · 9 פריטים · שלחו עד יום חמישי 29/10 ב-08:00');
     expect(he).not.toMatch(/\d+\.\d{2}(?!\d)/);
-    expect(ordersAutopilotEn.preparedTomorrowTitle('Tnuva', 9, '08:00', '2026-10-29')).toBe('Draft ready for Tnuva for Thursday 29/10 · 9 items · send by 08:00');
+    expect(ordersAutopilotEn.preparedTomorrowTitle('Tnuva', 9, '08:00', '2026-10-29')).toBe('Order draft ready for Tnuva · 9 items · send by Thursday 29/10 at 08:00');
   });
 });

@@ -210,11 +210,12 @@ describe('automationOption', () => {
     expect(automationOption({ automations: [] }, 'supplierDelays')).toBe(true);
     expect(automationOption({}, 'receiverBrief')).toBe(true);
     expect(automationOption({ automations: { receiverBrief: false } }, 'receiverBrief')).toBe(false);
-    // AU-12: the reminder and the week ON, the countdown OFF; A16 waits for its wording sign-off (pull request 338)
+    // AU-12: the reminder and the week ON, the countdown OFF; A16 ON since its sign-off (01.01.2027)
     expect(automationOption({}, 'slaNudge')).toBe(true);
     expect(automationOption({}, 'weeklyDigest')).toBe(true);
     expect(automationOption({}, 'allocationCountdown')).toBe(false);
-    expect(automationOption({}, 'preparedOrderDraft')).toBe(false);
+    expect(automationOption({}, 'preparedOrderDraft')).toBe(true);
+    expect(automationOption({ automations: { preparedOrderDraft: false } }, 'preparedOrderDraft')).toBe(false);
     // AU-13 rows (orchestrator 7.11): digest + contract expiry ON, list diff OFF
     expect(automationOption({}, 'priceCreepDigest')).toBe(true);
     expect(automationOption({}, 'contractExpiry')).toBe(true);
