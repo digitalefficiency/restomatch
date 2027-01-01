@@ -43,6 +43,7 @@ import { pushRouter } from './routers/push';
 import { closeRouter } from './routers/close';
 import { automationsRouter } from './routers/automations';
 import { vatRouter } from './routers/vat';
+import { digestsRouter } from './routers/digests';
 
 export const appRouter = router({
   owner: ownerRouter,
@@ -88,6 +89,7 @@ export const appRouter = router({
   close: closeRouter,
   automations: automationsRouter,
   vat: vatRouter,
+  digests: digestsRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -456,10 +458,13 @@ export { SKIPPED_NO_PROVIDER, providerConfigured, supplierMessageState, type Sup
 export { settleDocumentPages, windowCloseGate, WINDOW_MAX_ATTEMPTS, multiPageEnabled, signObjectRef, toObjectRef, REMATCH_PENDING_KEY, resolvePageFlag } from './documents';
 export { pageOnHoldSql, PARTIAL_PAGE_REASONS, GROUP_TOTAL_TOLERANCE_ILS, GROUP_LINES_SHORT_TOLERANCE_ILS } from './documents/holds';
 export * from './briefs';
+// AU-12 (worker): whose a gap is, the allocation countdown's list, and one person's message key.
+export { heldRolesOf, holderOf } from './invoices/holders';
+export { allocationDeadlineItems } from './vat/allocationCase';
 // W3-09 / AU-11 order autopilot (worker: prepared drafts + failed-send rescue at 09:00).
 export * from './orders/autopilot';
 export * from './notifications/sendWindow';
 export { awaitingDecision, awaitingDecisionDetail, type AwaitingDecision } from './approvals/awaiting';
-export { notify, notifyEffect, resolveAudience, type Address, type Audience } from './notifications/notify';
+export { notify, notifyDedupeKey, notifyEffect, resolveAudience, type Address, type Audience } from './notifications/notify';
 export { KIND_ROLES as WHERE_IS_KIND_ROLES, WHERE_IS_KINDS, type WhereIsKind } from './tasks/whereIs';
 export { rebindDecidedClaims } from './approvals/rebind'; // W2-04 (orchestrator-approved line)

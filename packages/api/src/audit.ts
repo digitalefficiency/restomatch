@@ -123,7 +123,9 @@ export type AuditAction =
   | 'price_alert.reopened'
   // AU-09: a person checked which delivery notes a consolidated invoice covers, and took it back
   | 'consolidated.set_chosen'
-  | 'consolidated.set_undone';
+  | 'consolidated.set_undone'
+  // AU-12: a gap nobody decided was told to its holder (level 24) or to the owner (level 48)
+  | 'approvals.sla_nudged';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */

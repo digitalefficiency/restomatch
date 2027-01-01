@@ -17,7 +17,9 @@ import {
 import { startBaselinesWorker } from './jobs/baselines';
 import { startDailyExpectationsWorker } from './jobs/dailyExpectations';
 import { startImportCatalogWorker } from './jobs/importCatalog';
+import { startAllocationDeadlineWorker } from './jobs/allocationDeadline';
 import { startEndOfDayReportWorker } from './jobs/endOfDayReport';
+import { startWeeklyDigestWorker } from './jobs/weeklyDigest';
 import { startMonthlyReportWorker } from './jobs/monthlyReport';
 import { startRecoveryRemindersWorker } from './jobs/recoveryReminders';
 import { startHealthDigestWorker } from './jobs/healthDigest';
@@ -66,6 +68,8 @@ const workers = [
   startSupplierDelaysWorker(),
   startPriceAlertsWorker(),
   startEndOfDayReportWorker(),
+  startWeeklyDigestWorker(),
+  startAllocationDeadlineWorker(),
   startRetentionWorker(),
   startRecoveryRemindersWorker(),
   startMonthlyReportWorker(),

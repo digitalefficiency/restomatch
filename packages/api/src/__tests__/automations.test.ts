@@ -137,17 +137,16 @@ describe('registry (pure)', () => {
 
   it('AU-04: every brief row is an option its job honours; new sends default OFF', () => {
     const by = (k: string) => AUTOMATIONS.find((a) => a.key === k)!;
-    // A4 is a NEW send (receivers get no 06:00 mail today) and no owner decision says
-    // default-on (AD3 is the channel only) → OFF for existing tenants until an admin turns it on.
+    // A4: the owner approved default-on on 01.01.2027 (AU-12); the off switch stays.
     expect(by('receiverBrief')).toMatchObject({
       id: 'A4',
-      control: { kind: 'option', option: 'receiverBrief', default: false },
+      control: { kind: 'option', option: 'receiverBrief', default: true },
       slot: '06:00',
       audience: ['receiver'],
       carriesIls: false,
       outboxMatch: { kind: 'prefix', prefix: 'au:A4:' },
     });
-    expect(automationOption({}, 'receiverBrief')).toBe(false);
+    expect(automationOption({}, 'receiverBrief')).toBe(true);
     // The A6 day-1 receiver notice and the A1 re-match alert are NEW sends on their own switches → OFF.
     expect(by('receiverLateNotice')).toMatchObject({
       id: 'A6b',
@@ -209,8 +208,13 @@ describe('automationOption', () => {
     expect(automationOption({ automations: { eveningDigest: false } }, 'eveningDigest')).toBe(false);
     expect(automationOption({ automations: { eveningDigest: 'no' } }, 'eveningDigest')).toBe(true);
     expect(automationOption({ automations: [] }, 'supplierDelays')).toBe(true);
-    expect(automationOption({}, 'receiverBrief')).toBe(false);
-    expect(automationOption({ automations: { receiverBrief: true } }, 'receiverBrief')).toBe(true);
+    expect(automationOption({}, 'receiverBrief')).toBe(true);
+    expect(automationOption({ automations: { receiverBrief: false } }, 'receiverBrief')).toBe(false);
+    // AU-12: the reminder and the week ON, the countdown OFF; A16 waits for its wording sign-off (pull request 338)
+    expect(automationOption({}, 'slaNudge')).toBe(true);
+    expect(automationOption({}, 'weeklyDigest')).toBe(true);
+    expect(automationOption({}, 'allocationCountdown')).toBe(false);
+    expect(automationOption({}, 'preparedOrderDraft')).toBe(false);
     // AU-13 rows (orchestrator 7.11): digest + contract expiry ON, list diff OFF
     expect(automationOption({}, 'priceCreepDigest')).toBe(true);
     expect(automationOption({}, 'contractExpiry')).toBe(true);
@@ -323,7 +327,7 @@ describe('automations.list', () => {
     expect(rows.orderReminders).toMatchObject({ countThisWeek: 1 });
     expect(rows.supplierDelays).toMatchObject({ countThisWeek: 2 });
     expect(rows.supplierDelays!.lastRunAt?.toISOString()).toBe('2026-11-03T08:00:00.000Z');
-    expect(rows.receiverBrief).toMatchObject({ countThisWeek: 1, on: false, kind: 'option', controllable: true });
+    expect(rows.receiverBrief).toMatchObject({ countThisWeek: 1, on: true, kind: 'option', controllable: true });
     expect(rows.matchAlerts).toMatchObject({ countThisWeek: 2, on: true, kind: 'always', controllable: false });
     // never ran → lastRunAt null (UI: "עוד לא רץ"), not a fake 0 date
     expect(rows.priceAlerts).toMatchObject({ lastRunAt: null, countThisWeek: 0, measured: true });
@@ -343,7 +347,7 @@ describe('automations.list', () => {
     expect(by.orderReminders).toMatchObject({ on: true, controllable: true, kind: 'option' });
     expect(by.eveningDigest).toMatchObject({ on: true, controllable: true, kind: 'option', controlKey: 'eveningDigest' });
     expect(by.supplierDelays).toMatchObject({ on: true, controllable: true, kind: 'option', controlKey: 'supplierDelays' });
-    expect(by.receiverBrief).toMatchObject({ on: false, controllable: true, kind: 'option', controlKey: 'receiverBrief' });
+    expect(by.receiverBrief).toMatchObject({ on: true, controllable: true, kind: 'option', controlKey: 'receiverBrief' });
     expect(by.orderCapture).toMatchObject({ on: false, controllable: false, blockedBy: 'ingestWhatsapp' });
   });
 

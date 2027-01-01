@@ -16,9 +16,9 @@ import {
   testDbUrl,
   users,
 } from '@restomatch/db';
-import { appRouter, approvalNeededEmail, formatIlsAgorot, type AppContext } from '@restomatch/api';
+import { appRouter, approvalNeededEmail, basisIls, formatIlsAgorot, type AppContext } from '@restomatch/api';
 import { approvalSummary, invoiceAlert } from '../jobs/matchInvoice';
-import { openCreditsFigure, processEndOfDayReport } from '../jobs/endOfDayReport';
+import { processEndOfDayReport } from '../jobs/endOfDayReport';
 import { startOfIlDay } from '../lib/notifyHelpers';
 
 /**
@@ -215,12 +215,12 @@ describe('end-of-day digest (Train C B2)', () => {
     expect(rows[0]!.subject).not.toContain(formatIlsAgorot(0, { maximumFractionDigits: 0 }));
   });
 
-  it('openCreditsFigure: each VAT basis on its own, null (never ₪0) when all are zero', () => {
+  it('basisIls: each VAT basis on its own, null (never ₪0) when all are zero', () => {
     const f = (a: number) => formatIlsAgorot(a, { maximumFractionDigits: 0 });
-    expect(openCreditsFigure({ excl: 100, incl: 0, vat: 0 })).toBe(f(10_000));
-    expect(openCreditsFigure({ excl: 0, incl: 1170, vat: 50 })).toBe(`${f(117_000)} כולל מע״מ (חשבוניות כפולות) + ${f(5000)} מע״מ (פערי מע״מ)`);
-    expect(openCreditsFigure(null)).toBeNull();
-    expect(openCreditsFigure({ excl: 0, incl: 0, vat: 0 })).toBeNull();
+    expect(basisIls({ excl: 10_000, incl: 0, vat: 0 })).toBe(`${f(10_000)} לפני מע״מ`);
+    expect(basisIls({ excl: 0, incl: 117_000, vat: 5000 })).toBe(`${f(117_000)} כולל מע״מ, ועוד ${f(5000)} מע״מ`);
+    expect(basisIls(null)).toBeNull();
+    expect(basisIls({ excl: 0, incl: 0, vat: 0 })).toBeNull();
   });
 
   it('R4-2: claimables only on invoices waiting for an order link → no ₪0 anywhere, a pending-link count instead', async () => {
@@ -304,14 +304,13 @@ describe('R6 (M-2): the 19:00 digest never prints ₪0 and its count matches its
         expect(s).not.toContain('אין זיכויים פתוחים');
       }
       expect(html).not.toContain(GOLD_RULE);
-      expect(r.subject).toContain('ממתינות לקישור להזמנה');
       expect(r.body).toContain('ממתינות לקישור להזמנה: 1');
-      expect(r.body).toContain('פערים שנמצאו היום'); // the ₪25 caught today is real
-      expect(r.body).not.toContain('זיכויים פתוחים:'); // no ₪ → no open-credits row
+      expect(r.body).toContain(`נמצאו היום: פער אחד · ${f0(2500)} לפני מע״מ`); // the ₪25 caught today is real
+      expect(r.body).toMatch(/מחכים להחלטה שלכם: 2 פערים · הוותיק מהיום/); // the desk's count, no ₪ beside it
     }
   });
 
-  it('mixed priced + pending-link → the count beside the ₪ is 1 (the priced row), plus the pending-link line', async () => {
+  it('mixed priced + pending-link → the ₪ says it covers 1 (the priced row), plus the pending-link line', async () => {
     const t = await tenant(`r6m-${Date.now()}`);
     await invoiceWith(t, [{ type: 'PRICE_HIGHER', severity: 'warn', delta: '40.00' }]);
     await invoiceWith(t, PENDING_LINK);
@@ -320,13 +319,11 @@ describe('R6 (M-2): the 19:00 digest never prints ₪0 and its count matches its
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
       const html = htmlOf(r);
-      expect(r.subject).toContain('זיכוי פתוח אחד');
-      expect(r.subject).toContain(f0(4000));
-      expect(r.subject).not.toMatch(/שני זיכויים|# זיכויים/);
-      expect(r.body).toContain(`זיכויים פתוחים: ${f0(4000)} (1)`);
+      expect(r.subject).toContain(`3 פערים מחכים להחלטה שלכם · באחד מהם ${f0(4000)} לפני מע״מ`);
+      expect(r.body).toContain(`מחכים להחלטה שלכם: 3 פערים · באחד מהם ${f0(4000)} לפני מע״מ`);
       expect(r.body).toContain('ממתינות לקישור להזמנה: 1');
-      expect(html).toContain('זיכוי פתוח אחד'); // the preview line
-      expect(html).not.toContain('שני זיכויים');
+      expect(html).toContain('3 פערים · באחד מהם'); // the preview line
+      expect(html).not.toContain(`3 פערים · ${f0(4000)}`);
       for (const s of [r.subject ?? '', r.body, html]) noZero(s);
     }
   });
@@ -340,9 +337,9 @@ describe('R6 (M-2): the 19:00 digest never prints ₪0 and its count matches its
     for (const r of rows) {
       const html = htmlOf(r);
       expect(r.subject).toContain(f0(4000));
-      expect(r.body).toContain(`זיכויים פתוחים: ${f0(4000)} (1)`);
+      expect(r.body).toContain(`מחכים להחלטה שלכם: פער אחד · ${f0(4000)} לפני מע״מ`);
       for (const s of [r.body, html]) {
-        expect(s).not.toContain('פערים שנמצאו היום');
+        expect(s).not.toContain('נמצאו היום');
         expect(s).not.toMatch(/(?<!\d)0 פערים/);
       }
       for (const s of [r.subject ?? '', r.body, html]) noZero(s);
@@ -358,8 +355,8 @@ describe('R6 (M-2): the 19:00 digest never prints ₪0 and its count matches its
     const cents = formatIlsAgorot(40, { maximumFractionDigits: 2 });
     for (const r of rows) {
       expect(r.subject).toContain(cents);
-      expect(r.body).toContain(`זיכויים פתוחים: ${cents} (1)`);
-      expect(r.body).toContain(`פערים שנמצאו היום: ${cents} (1)`);
+      expect(r.body).toContain(`מחכים להחלטה שלכם: פער אחד · ${cents} לפני מע״מ`);
+      expect(r.body).toContain(`נמצאו היום: פער אחד · ${cents} לפני מע״מ`);
       for (const s of [r.subject ?? '', r.body, htmlOf(r)]) noZero(s);
     }
   });
