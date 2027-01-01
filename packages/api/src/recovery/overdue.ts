@@ -2,6 +2,7 @@ import { sql } from '@restomatch/db';
 
 type SQL = ReturnType<typeof sql>;
 import { CLAIM_ANSWER_DAYS, NEVER_CLAIMABLE_TYPES, isNeverClaimable } from '../lib/claims';
+import { dayFormat } from '../lib/time';
 
 /**
  * AU-03 · the ONE "waiting on the supplier too long" rule (catalogue A12).
@@ -59,7 +60,7 @@ export function calendarDaysBetween(aIso: string, bIso: string, tz = 'Asia/Jerus
 }
 
 function dayNumber(iso: string, tz: string): number {
-  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
+  const [y, m, d] = dayFormat(tz)
     .format(new Date(iso))
     .split('-')
     .map(Number) as [number, number, number];

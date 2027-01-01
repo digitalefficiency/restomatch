@@ -91,6 +91,8 @@ export type AuditAction =
   | 'discrepancy.decided'
   | 'discrepancy.reopened'
   | 'recovery.transitioned'
+  | 'recovery.credit_document_recorded' // a supplier's credit note, recorded by a person
+  | 'recovery.credit_document_is_invoice' // a person ruled it a regular invoice
   // Receiving
   | 'receipt.walk_in_confirmed'
   // Settings and team (W2-14)
@@ -134,6 +136,13 @@ export type AuditAction =
   // Owner decision 01.01.2027: the owner or management released a consolidated invoice for payment, and took it back
   | 'consolidated.released'
   | 'consolidated.release_undone'
+  // The first day: old invoices marked as paid in one batch, the batch undone, the offer dismissed
+  | 'pay_run.past_marked'
+  | 'pay_run.past_undone'
+  | 'pay_run.past_dismissed'
+  // Supplier VAT rate (the owner pay-approval raiser reads it — review 4 of #380)
+  | 'supplier.vat_rate_changed'
+  | 'purchase_order.vat_rate_changed'
   // AU-12: a gap nobody decided was told to its holder (level 24) or to the owner (level 48)
   | 'approvals.sla_nudged'
   // AU-15: a proposed contract price (after: key, contractPrice, validFrom, waives, automationId 'A20')

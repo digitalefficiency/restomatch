@@ -59,7 +59,7 @@ export const en: Shape<typeof he> = {
     explainLink: 'Every line in the number, invoice by invoice',
   },
   next: {
-    chaseOverdue: '{count, plural, one {# credit request} other {# credit requests}} with no reply for 7+ days',
+    chaseOverdue: '{count, plural, one {# credit request} other {# credit requests}} waiting 7+ days',
     chaseOverdueCta: 'Prepare a reminder',
     decideOpen: '{count, plural, one {# gap is} other {# gaps are}} waiting for a decision',
     decideOpenCta: 'To approvals',

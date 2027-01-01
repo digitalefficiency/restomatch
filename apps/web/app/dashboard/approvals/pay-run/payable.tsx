@@ -1,9 +1,10 @@
 import { Money, cn } from '@/lib/components';
 import { NUM_ALIGN } from '@/lib/components/money/format';
+import { StatusDot } from '@/lib/components/feedback';
 import { allUnknown, type PayableRow } from './model';
 import { DueCell, InvoiceNumber, SupplierName } from './rows';
 import { RowCheck } from './selection';
-import { decidedToday, dueText, noteText, totalText, type Ctx } from './text';
+import { decidedToday, dueText, markText, noteText, totalText, type Ctx } from './text';
 
 /**
  * INV-03 · "ניתן לשלם": one table in due-date order with a totals row (SPEC §6.4). Today's five due
@@ -16,6 +17,7 @@ export function PayableTable({
   totalAgorot,
   count,
   figuresOnly,
+  marking,
   ctx,
   supplierOf,
 }: {
@@ -25,15 +27,17 @@ export function PayableTable({
   count: number;
   /** The bookkeeper's compact table at a desk: ₪ once in the amount's head, figures alone in the cells. */
   figuresOnly: boolean;
+  /** "סימון כשולם" is on: a row this viewer may not mark says so. Every row can be picked, for the export. */
+  marking: boolean;
   ctx: Ctx;
   supplierOf: (row: PayableRow) => string;
 }) {
   const { t, locale } = ctx;
-  const items = rows.map((p) => ({ p, due: dueText(p.row, ctx), note: noteText(p, ctx), today: decidedToday(p.decision, ctx) }));
+  const items = rows.map((p) => ({ p, due: dueText(p.row, ctx), note: noteText(p, ctx), mark: marking ? markText(p.row, ctx) : null, today: decidedToday(p.decision, ctx) }));
   // An unknown total (the server sends 0 for none) is never printed as ₪0.
   const amount = (p: PayableRow, symbol: 'inline' | 'header') =>
     p.agorot === 0 ? <span className="text-fg-tertiary">{t('payable.unknown')}</span> : <Money agorot={p.agorot} context="line" locale={locale} symbol={symbol} />;
-  const hasNotes = items.some((i) => i.note);
+  const hasNotes = items.some((i) => i.note || i.mark);
   // Every row without a total (the server sends 0): the totals read "לא זמין", never ₪0.
   const totalUnknown = allUnknown(rows);
   const total = totalText(count, ctx);
@@ -73,7 +77,7 @@ export function PayableTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-line-rule">
-            {items.map(({ p, due, note, today }) => (
+            {items.map(({ p, due, note, mark, today }) => (
               <tr
                 key={p.row.invoiceId}
                 data-row=""
@@ -83,11 +87,14 @@ export function PayableTable({
                 data-due={p.row.dueDate ?? ''}
                 className={cn('align-baseline', today && 'bg-surface-sunken')}
               >
-                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1">
-                  {/* A 24 px target at a desk (DS3 §5), 44 px on a coarse pointer (globals: a label holding a checkbox). */}
-                  <label className="touch-target inline-flex min-h-6 min-w-6 items-center justify-center">
-                    <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} />
-                  </label>
+                <td className="px-3 py-2 align-top group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 [@media(pointer:coarse)]:h-11">
+                  {/* As tall as the first line of text, so the box is centred on it; its target (24 px at a desk, DS3 §5;
+                      44 px on a coarse pointer, globals) reaches past the line on both sides. */}
+                  <div className="flex h-[1lh] items-center justify-center">
+                    <label className="touch-target inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center">
+                      <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} />
+                    </label>
+                  </div>
                 </td>
                 <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-fg">
                   <SupplierName name={supplierOf(p)} className="block font-medium" />
@@ -100,6 +107,7 @@ export function PayableTable({
                 </td>
                 <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-sub text-fg-secondary" data-testid="payrun-status">
                   {note}
+                  {mark ? <MarkNote text={mark} own={p.row.canMark} /> : null}
                 </td>
                 <td className={cn('whitespace-nowrap px-3 py-2 text-fg group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1', NUM_ALIGN)}>{amount(p, figuresOnly ? 'header' : 'inline')}</td>
               </tr>
@@ -125,7 +133,7 @@ export function PayableTable({
       {/* Tablet and phone (<1024 px): cards; ₪ and "כולל מע״מ" after every amount; density is fixed. */}
       <div className="rounded-card border border-line-rule bg-surface px-4 shadow-e1 lg:hidden">
         <ul data-record="" className="divide-y divide-line-rule">
-          {items.map(({ p, due, note, today }) => (
+          {items.map(({ p, due, note, mark, today }) => (
             <li
               key={p.row.invoiceId}
               data-row=""
@@ -133,8 +141,13 @@ export function PayableTable({
               data-status="pay"
               data-invoice={p.row.invoiceId}
               data-due={p.row.dueDate ?? ''}
-              className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2.5 text-row-title', today && 'bg-surface-sunken')}
+              className={cn('grid gap-x-3 gap-y-0.5 py-2.5 text-row-title', marking ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto]', today && 'bg-surface-sunken')}
             >
+              {marking ? (
+                <label className="touch-target row-span-3 inline-flex items-center justify-center self-start">
+                  <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} />
+                </label>
+              ) : null}
               <SupplierName name={supplierOf(p)} className="font-medium text-fg" />
               <span className={cn('whitespace-nowrap text-fg', NUM_ALIGN)}>
                 {amount(p, 'inline')}
@@ -147,9 +160,10 @@ export function PayableTable({
                 </span>
                 <DueCell due={due} row={p.row} unknownLabel={t('due.unknown')} />
               </span>
-              {note ? (
+              {note || mark ? (
                 <span className="col-span-2 text-row-sub text-fg-secondary" data-testid="payrun-status">
                   {note}
+                  {mark ? <MarkNote text={mark} own={p.row.canMark} /> : null}
                 </span>
               ) : null}
             </li>
@@ -173,5 +187,15 @@ export function PayableTable({
         </p>
       </div>
     </>
+  );
+}
+
+/** Who marks this row, or why nobody can: in ink with a dot when it waits for the viewer, quiet otherwise. */
+function MarkNote({ text, own }: { text: string; own: boolean }) {
+  return (
+    <span data-testid="payrun-mark-note" data-own={own ? '' : undefined} className={cn('flex items-center gap-1.5', own ? 'font-medium text-fg' : 'text-fg-secondary')}>
+      {own ? <StatusDot tone="warn" /> : null}
+      {text}
+    </span>
   );
 }

@@ -1,4 +1,4 @@
-import { confirmedCopySql, uuidOrNull } from '@restomatch/charts';
+import { confirmedCopySql, isPurchaseSql, uuidOrNull } from '@restomatch/charts';
 import { z } from 'zod';
 import {
   and,
@@ -236,6 +236,7 @@ export async function fetchInvoices(
     inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]),
     notDuplicate,
     notConfirmedCopySql,
+    isPurchaseSql('invoices'),
     notIncludedSql,
   );
   const pick = {

@@ -7,6 +7,7 @@ import { recovery as recoveryNs } from '@/lib/i18n/messages/recovery';
 import { EmptyState, LinkButton } from '@/lib/components';
 import { loadLetterViews } from '../leaks/claims/load-letters';
 import { basisCaption } from './basis';
+import { CreditDocuments } from './credit-documents';
 import { ClosedClaims } from './closed-claims';
 import { takeBackable } from './handoff';
 import { displayName } from '../approvals/vocab';
@@ -47,6 +48,7 @@ export default async function RecoveryPage({
     period === 'last' ? caller.recovery.returnedThisMonth({ monthOffset: -1 }) : Promise.resolve(null),
   ]);
   const nowIso = new Date().toISOString();
+  const waitingDocuments = history ? null : <CreditDocuments key="documents" documents={await caller.recovery.creditDocuments()} />;
   // The period filter (acceptance 11): claimed, credited or recovered inside the window.
   const claims = allClaims.filter((c) => inPeriod(c, periodWindow(period, nowIso)));
   const returnedThisMonth = returnedLast ?? returnedNow;
@@ -127,6 +129,7 @@ export default async function RecoveryPage({
       <div>
         {held}
         {head}
+        {waitingDocuments}
         <EmptyState
           className="mt-6"
           kind="inbox-zero"
@@ -162,7 +165,7 @@ export default async function RecoveryPage({
           <PeriodNav period={period} tab="history" />
         </div>
         {paged}
-        <WhatHappened summary={summary} funnel={funnel} />
+        <WhatHappened summary={summary} funnel={funnel} timings={await caller.recovery.timings()} />
         <ClosedClaims claims={claims} nowIso={nowIso} />
       </div>
     );
@@ -181,6 +184,7 @@ export default async function RecoveryPage({
         claims={claims}
         letters={letters}
         suggestions={suggestions}
+        documents={waitingDocuments}
         nowIso={nowIso}
         period={period}
         sender={{ restaurant, signer: signer || restaurant }}

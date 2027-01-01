@@ -90,7 +90,11 @@ export default async function InvoiceCockpitPage({
   const features = restaurantId ? await enabledFeatures(restaurantId) : [];
   // One read of the invoice: the correction, the SKUs and the stored file's path all come from it.
   const invoiceRead = caller.receiving.getInvoice({ invoiceId });
-  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, releaseRes, scan, needsRes, queueRes, historyRes] = await Promise.all([
+  // The allocation field's own read comes with the page, after the read it stands beside (not next to it: no
+  // further connection), so the field is in the first paint. When it fails the field asks for itself.
+  const vatRead = finance && features.includes('vatAtRisk') ? settled(caller.owner.vatAtRisk({ period: 'all', invoiceId })) : Promise.resolve(null);
+  const caseRead = vatRead.then((r) => (r ? settled(caller.vat.invoiceCase({ invoiceId })) : null));
+  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, releaseRes, scan, needsRes, queueRes, historyRes, caseRes] = await Promise.all([
     invoiceRead,
     // Wave-1 line badges — {} when the flag/role is off.
     overContractBadgesForInvoice(invoiceId),
@@ -98,7 +102,7 @@ export default async function InvoiceCockpitPage({
     getT(consolidatedNs),
     // VAT at risk and the consolidated cross-match are ₪ reads: a failure is an
     // in-shell error with retry, never a silent "nothing here" (approvals-45).
-    finance && features.includes('vatAtRisk') ? settled(caller.owner.vatAtRisk({ period: 'all', invoiceId })) : Promise.resolve(null),
+    vatRead,
     finance && detail.consolidated ? settled(caller.consolidated.proposeSet({ invoiceId })) : Promise.resolve(null),
     finance && detail.consolidated ? settled(caller.consolidated.releaseView({ invoiceId })) : Promise.resolve(null),
     // A file that cannot be resolved is null here; the screen then says it cannot show it (with a
@@ -113,6 +117,7 @@ export default async function InvoiceCockpitPage({
     finance ? settled(caller.approvals.myQueue({ scope: 'all', invoiceIds: [invoiceId], limit: 100 })) : Promise.resolve(null),
     // INV-01: the invoice's story (INV-00's read: roles, never names).
     finance ? settled(caller.invoices.history({ invoiceId })) : Promise.resolve(null),
+    caseRead,
   ]);
   const vatRow = valueOf(vatRes)?.rows[0] ?? null;
   const tv = vatRow ? await getT(vat) : null;
@@ -183,8 +188,19 @@ export default async function InvoiceCockpitPage({
         retryHref={`/dashboard/invoices/${invoiceId}${retryQuery ? `?${retryQuery}` : ''}`}
         nowIso={new Date().toISOString()}
         notes={
-          (pageQuestion || supplierQuestion) && !detail.confirmedCopy ? (
+          (pageQuestion || supplierQuestion || detail.creditNote === 'waiting') && !detail.confirmedCopy ? (
             <div key="notes" className="space-y-4">
+              {detail.creditNote === 'waiting' ? (
+                // A supplier's credit note: recorded or returned to the invoices on the credits desk, when there is one.
+                <div key="credit-note" role="note" data-testid="invoice-credit-note" className="flex flex-wrap items-center gap-3 rounded-card border border-line-rule bg-surface px-4 py-3">
+                  <p className="min-w-0 flex-1 text-body-sm text-ink">{t('creditNote.body')}</p>
+                  {finance && features.includes('recovery') ? (
+                    <LinkButton href="/dashboard/recovery#credit-documents" size="sm" variant="secondary" className="max-lg:min-h-11">
+                      {t('creditNote.cta')}
+                    </LinkButton>
+                  ) : null}
+                </div>
+              ) : null}
               {supplierQuestion ? <SupplierQuestion invoiceId={invoiceId} suggestion={supplierQuestion.suggestion} /> : null}
               {pageQuestion ? (
         // G-09: a page of this invoice waits for a person in the inbox — held until answered.
@@ -277,7 +293,7 @@ export default async function InvoiceCockpitPage({
             // Keyed, as every node the page hands the screen: React checks the keys of a node a server
             // component passes down when the client draws it beside others.
             <div key="allocation-slot" data-testid="invoice-allocation-slot">
-              <AllocationField invoiceId={invoiceId} />
+              <AllocationField invoiceId={invoiceId} initial={caseRes?.ok ? caseRes.value : undefined} />
             </div>
           ) : null
         }

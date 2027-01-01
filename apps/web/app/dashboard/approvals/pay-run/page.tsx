@@ -11,7 +11,7 @@ import { formatDate, formatNumber } from '@/lib/i18n/format';
 import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
 import { AREA_TIME_ZONE, roleWord } from '@/lib/invoices/words';
 import { displayName } from '../vocab';
-import { BranchStrip, readsBranches } from '../../chain/branch-strip';
+import { BranchStrip, BranchStripPlaceholder, readsBranches } from '../../chain/branch-strip';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
 import { localMonth } from './dates';
@@ -21,6 +21,8 @@ import { creditLineAmount, csvColumns, groupFileTitle, heldCsvRow, payableCsvRow
 import { PayRunTiles } from './tiles';
 import { HeldGroups } from './held';
 import { PayableTable } from './payable';
+import { PastPayments } from './past-offer';
+import { StatusDot } from '@/lib/components/feedback';
 
 /**
  * `invoices.holding` answers at most this many ids a call (INV-00's `HOLDING_MAX_IDS`, which the
@@ -31,6 +33,9 @@ const HOLDING_MAX_IDS = 200;
 const HOLDING_CONCURRENCY = 2;
 
 type Caller = Awaited<ReturnType<typeof createServerCaller>>;
+
+/** The Israeli day of an instant, 'YYYY-MM-DD'. */
+const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: AREA_TIME_ZONE }).format(new Date(iso));
 
 /**
  * Who holds every listed invoice, from `invoices.holding` (INV-00), asked in calls of at most 200
@@ -56,8 +61,9 @@ async function readHoldings(caller: Caller, rows: readonly PayRunRow[]): Promise
  * INV-03 · the pay run: why each invoice is held, and what can be paid. Held invoices are grouped
  * by who holds them (the viewer's own decisions first), each group with its sum, adding up to
  * "בהשהיה"; one sentence sets the gaps against what they hold; one "להחלטה" per group; then what
- * can be paid, in one table by due date. Nothing here records a payment ("סמנו כשולם" stays
- * behind the server flag PAY_RUN_MARK_PAID and is never the filled button). `?m=0|-1` keeps
+ * can be paid, in one table by due date, where chosen invoices are marked as paid (never the filled
+ * button; the server switch PAY_RUN_MARK_PAID turns it off). The owner reads first which of them wait
+ * for the owner alone, and, until used or dismissed, a quiet offer to mark the old ones together. `?m=0|-1` keeps
  * the "by invoice month" filter. No route-level loading file (it stalled this filter's soft navigation).
  */
 export default async function PayRunPage({
@@ -129,6 +135,10 @@ export default async function PayRunPage({
   const csvByInvoice = new Map(model.payable.map((p, i) => [p.row.invoiceId, csvPayable[i]!]));
   const csvFile = t('csv.file', { month: data.monthStart ? localMonth(data.monthStart) : data.today }, { raw: ['month'] });
 
+  // The owner's own rows, and whether an older month still has something to mark.
+  const onlyYou = data.markPaidEnabled ? model.payable.filter((p) => p.row.ownerOnly && p.row.canMark).length : 0;
+  const hasPast = model.payable.some((p) => dayOf(p.row.invoiceDate) < `${data.today.slice(0, 7)}-01`);
+
   const filterHref = (m: 0 | -1 | undefined) => `/dashboard/approvals/pay-run${m === undefined ? '' : `?m=${m}`}`;
   const month = data.monthStart ? formatDate(data.monthStart, locale, { month: 'long', year: 'numeric' }) : '';
 
@@ -154,7 +164,7 @@ export default async function PayRunPage({
       {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). It streams
           in on its own (one pay-run read per branch), so it never holds up the page (review 4 of #384). */}
       {readsBranches(role) ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<BranchStripPlaceholder kind="payRun" />}>
           <BranchStrip
             kind="payRun"
             monthOffset={monthOffset}
@@ -206,6 +216,13 @@ export default async function PayRunPage({
         )}
       </p>
 
+      {data.past ? (
+        <PastPayments
+          standing={data.past.standing ? { markId: data.past.standing.markId, count: data.past.standing.count, on: formatDate(data.past.standing.at, locale) } : null}
+          offer={data.past.offer && hasPast}
+        />
+      ) : null}
+
       {data.rows.length === 0 ? (
         <EmptyState
           className="mt-8"
@@ -223,16 +240,24 @@ export default async function PayRunPage({
                 </h2>
                 <span className="num text-body-sm text-fg-tertiary">{formatNumber(data.totals.payableCount, locale)}</span>
               </div>
+              {onlyYou > 0 ? (
+                <p className="mb-2 flex items-center gap-1.5 text-sub text-fg" data-testid="payrun-only-you">
+                  <StatusDot tone="warn" />
+                  {t('mark.onlyYouCount', { count: onlyYou })}
+                </p>
+              ) : null}
               <PayRunSelection
                 rows={model.payable.map((p) => ({
                   invoiceId: p.row.invoiceId,
                   invoiceNumber: p.row.invoiceNumber,
                   invoiceStatus: p.row.invoiceStatus,
                   agorot: p.agorot,
+                  creditOpen: p.row.creditIls > 0,
+                  canMark: p.row.canMark,
+                  noAmount: p.row.noAmount,
                   csv: csvByInvoice.get(p.row.invoiceId)!,
                 }))}
                 markPaidEnabled={data.markPaidEnabled}
-                today={data.today}
                 csvColumns={columns}
                 csvFile={csvFile}
               >
@@ -241,6 +266,7 @@ export default async function PayRunPage({
                   totalAgorot={model.payableAgorot}
                   count={data.totals.payableCount}
                   figuresOnly={figuresOnly}
+                  marking={data.markPaidEnabled}
                   ctx={ctx}
                   supplierOf={supplierOf}
                 />

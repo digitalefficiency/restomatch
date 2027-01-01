@@ -7,7 +7,6 @@ import {
   lte,
   or,
   products,
-  restaurants,
   sql,
   supplierContractPrices,
   type Database,
@@ -18,13 +17,13 @@ import { contractInForce, contractPriceInUnit, indexContracts, localDateKey, typ
 
 /**
  * Contract rows covering `day` (with `until`: any day from `day` to it) for one
- * supplier and a set of products. Scoped by restaurant_id explicitly (runs on
+ * supplier (or several) and a set of products. Scoped by restaurant_id explicitly (runs on
  * the worker's service connection too).
  */
 export async function loadContractsInForce(
   db: Database,
   restaurantId: string,
-  supplierId: string,
+  supplierId: string | readonly string[],
   productIds: string[],
   day: string,
   until: string = day,
@@ -46,7 +45,7 @@ export async function loadContractsInForce(
     .where(
       and(
         eq(supplierContractPrices.restaurantId, restaurantId),
-        eq(supplierContractPrices.supplierId, supplierId),
+        typeof supplierId === 'string' ? eq(supplierContractPrices.supplierId, supplierId) : inArray(supplierContractPrices.supplierId, [...supplierId]),
         inArray(supplierContractPrices.productId, productIds),
         lte(supplierContractPrices.validFrom, until),
         or(isNull(supplierContractPrices.validTo), gte(supplierContractPrices.validTo, day)),
@@ -102,20 +101,16 @@ export async function applyContractPrices(
 export async function contractPricesByDelivery(
   db: Database,
   restaurantId: string,
-  supplierId: string,
-  lines: ReadonlyArray<{ productId: string | null; unit: string; price: number | null; receivedAt: Date }>,
+  lines: ReadonlyArray<{ supplierId: string; productId: string | null; unit: string; price: number | null; receivedAt: Date }>,
+  restaurant: () => Promise<{ settings: unknown; timezone: string } | null>,
 ): Promise<Array<number | null>> {
   const own = lines.map((l) => l.price);
   const productIds = [...new Set(lines.flatMap((l) => l.productId ?? []))];
   if (productIds.length === 0) return own;
-  const [restaurant] = await db
-    .select({ settings: restaurants.settings, timezone: restaurants.timezone })
-    .from(restaurants)
-    .where(eq(restaurants.id, restaurantId))
-    .limit(1);
-  if (!featureEnabled(restaurant?.settings, 'contracts')) return own;
-  const days = lines.map((l) => localDateKey(l.receivedAt, restaurant?.timezone ?? 'Asia/Jerusalem'));
+  const r = await restaurant();
+  if (!featureEnabled(r?.settings, 'contracts')) return own;
+  const days = lines.map((l) => localDateKey(l.receivedAt, r?.timezone ?? 'Asia/Jerusalem'));
   const [first, last] = [days.reduce((a, b) => (b < a ? b : a)), days.reduce((a, b) => (b > a ? b : a))];
-  const byKey = indexContracts(await loadContractsInForce(db, restaurantId, supplierId, productIds, first, last));
-  return lines.map((l, i) => (l.productId ? ceilingOn(byKey.get(`${supplierId}:${l.productId}`) ?? [], days[i]!, l.unit, l.price) : null) ?? l.price);
+  const byKey = indexContracts(await loadContractsInForce(db, restaurantId, [...new Set(lines.map((l) => l.supplierId))], productIds, first, last));
+  return lines.map((l, i) => (l.productId ? ceilingOn(byKey.get(`${l.supplierId}:${l.productId}`) ?? [], days[i]!, l.unit, l.price) : null) ?? l.price);
 }

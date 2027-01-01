@@ -97,6 +97,7 @@ export function shownGapId(holding: Pick<Holding, 'decideGapId' | 'leadingGapId'
  * product question: then the state word alone stands, and no sentence about linking is printed.
  */
 function waitingNotes({ row, ctx, detail }: StoryInput): Pick<Story, 'notes' | 'missing'> {
+  if (row.creditNote) return { notes: [], missing: null }; // its state's word says what it waits for
   const t = createTranslator(ctx.locale, invoices);
   const unread = ctx.unread[row.id];
   if (unread) return { notes: [said(t(`needsLines.reason.${unread}`))], missing: null };

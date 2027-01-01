@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   confirmedCopySql,
   AWAITING_QUESTION_SQL,
+  isPurchaseSql,
   LEAK_EXCLUDED_TYPES,
   LEAK_FILTER,
   TOLERATED_SQL,
@@ -11,7 +12,7 @@ import {
   scanAwaitingCountSql,
   type LeakBreakdownInvoice,
 } from '@restomatch/charts';
-import { eq, invoiceStatus, restaurants, sql, type Database, type UserRole } from '@restomatch/db';
+import { invoiceStatus, sql, type Database, type UserRole } from '@restomatch/db';
 import { CLAIMABLE_DECIDED_STATUSES, NEVER_CLAIMABLE_TYPES, claimableLines, sumClaims, type VatBasis } from '../lib/claims';
 import {
   DISCREPANCY_DECIDABLE,
@@ -31,16 +32,29 @@ import {
   type DueBucket,
   type DueDateSource,
 } from '../lib/dueDate';
-import { featureEnabled } from '../lib/features';
+import { isFeatureOn } from '../lib/featureGate';
 import { canActOn } from '../lib/roles';
 import { releaseStandings } from '../match/consolidatedRelease';
 import { vatAtRisk } from '../vat/vatAtRisk';
 
-import { financeProcedure, router } from '../trpc';
+import { financeProcedure, ownerProcedure, router } from '../trpc';
 import { openPageQuestionSql, uuidOrNullSql } from '../documents/questions';
 import { heldRolesOf, holderOf } from '../invoices/holders';
 import { withJitOff } from '../payRun/jit';
-import { acknowledgedFlagsSchema, assertPreflightClear, makePreflightProcedures } from '../payRun/procedures';
+import {
+  PAST_MAX,
+  dismissPast,
+  markPaid,
+  markPaidEnabled,
+  markPast,
+  ownerOnlyInvoices,
+  pastOfferOf,
+  pastPreview,
+  undoPast,
+  unmarkPaid,
+  type PastOffer,
+} from '../payRun/markPaid';
+import { acknowledgedFlagsSchema, makePreflightProcedures } from '../payRun/procedures';
 
 /** The charts leak exclusion list (LEAK_EXCLUDED_TYPES) as SQL values. */
 const LEAK_EXCLUDED_SQL = sql.join(
@@ -221,7 +235,8 @@ export function payRunStatusOf(b: LeakBreakdownInvoice | null): {
 }
 
 /** The unpaid, read invoices of `rid` (optionally inside an invoice-month window) with every pay-run input. */
-function unpaidInvoicesSql(rid: string, window: { start: string; end: string } | null) {
+function unpaidInvoicesSql(rid: string, window: { start: string; end: string } | null, ids?: readonly string[]) {
+  const idsSql = ids ? (ids.length ? sql`AND i.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})` : sql`AND false`) : sql``;
   const windowSql = window
     ? sql`AND COALESCE(i.invoice_date, i.created_at) >= ${window.start}::timestamptz
           AND COALESCE(i.invoice_date, i.created_at) < ${window.end}::timestamptz`
@@ -232,7 +247,7 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
                (jsonb_typeof(i.ocr_payload -> 'raw' -> 'reviewReasons') = 'array'
                  AND jsonb_array_length(i.ocr_payload -> 'raw' -> 'reviewReasons') > 0
                  AND COALESCE(i.ocr_payload -> 'raw' ->> 'kind', '') <> 'consolidated') AS review_held,
-               COALESCE(i.total_incl_vat, 0) AS total_incl, COALESCE(i.total_excl_vat, 0) AS total_excl,
+               COALESCE(i.total_incl_vat, 0) AS total_incl, COALESCE(i.total_excl_vat, 0) AS total_excl, i.total_incl_vat IS NULL AS no_total,
                COALESCE(i.ocr_payload -> 'raw' ->> 'kind' = 'consolidated', false) AS consolidated,
                i.supplier_id, s.name AS supplier_name, s.name_en AS supplier_name_en,
                -- G-14 Q3: does it have any leak line? Only those need the per-invoice leak batch.
@@ -324,9 +339,12 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
         LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${rid}
         WHERE i.restaurant_id = ${rid}
           AND i.status <> 'paid'
+          -- A supplier's credit note (or a delivery note, a quote, a receipt) is not waiting to be paid.
+          AND ${isPurchaseSql('i')}
           -- AU-10: a paper a person ruled a copy is not waiting to be paid.
           AND NOT ${confirmedCopySql('i')}
           ${windowSql}
+          ${idsSql}
           -- Checked invoices, plus the read-but-unmatched ones (consolidated invoices waiting
           -- for their PO link, shown as T4 "waiting to be linked"); not invoices still in OCR.
           AND i.status <> 'ocr_pending'
@@ -411,13 +429,13 @@ function invoiceOfRow(row: Row, b: LeakBreakdownInvoice | null): PayRunInvoice {
  * rows, their capped-leak breakdown and the VAT-at-risk map (read ONCE per request). Shared by
  * `list` and `computePayRunPayable`, so the page and the nav badge classify the same rows.
  */
-async function loadPayRunInputs(db: Database, rid: string, monthOffset: 0 | -1 | undefined, now: Date) {
+async function loadPayRunInputs(db: Database, rid: string, monthOffset: 0 | -1 | undefined, now: Date, ids?: readonly string[]) {
   let window: { start: string; end: string } | null = null;
   if (monthOffset !== undefined) {
     const hero = await computeLeakHero(db, rid, { monthOffset, now });
     window = { start: hero.monthStart, end: hero.monthEnd };
   }
-  const raw = await readReleases(db, rid, rowsOf(await db.execute(unpaidInvoicesSql(rid, window))));
+  const raw = await readReleases(db, rid, rowsOf(await db.execute(unpaidInvoicesSql(rid, window, ids))));
   // Per-invoice capped leak for every listed invoice WITH a leak line (G-14 Q3: the batch
   // computeInvoicesLeak, no 200-row window; an invoice with no leak line has nothing to cap),
   // so each row's claim ₪ comes from the same lines and rules as the letters.
@@ -462,6 +480,28 @@ function classifyPayRunRow(
     paidWith: inv.paidWith,
   });
   return { inv, holds };
+}
+
+/** An invoice whose amount cannot be paid out: its total was not read, or it is a credit note (below ₪0). */
+const noAmountOf = (row: Row) => row.no_total === true || Number(row.total_incl) < 0;
+
+/**
+ * The unpaid invoices as the pay run reads and classifies them (all, or only these ids), for whoever
+ * acts on them (payRun/markPaid.ts): the same rows, the same rule.
+ */
+export async function payRunRowsOf(db: Database, rid: string, role: UserRole, opts: { invoiceIds?: readonly string[]; now?: Date } = {}) {
+  const now = opts.now ?? new Date();
+  const { raw, byInvoice, vatByInvoice } = await withJitOff(db, (tx) => loadPayRunInputs(tx, rid, undefined, now, opts.invoiceIds));
+  const today = jerusalemDayKey(now)!;
+  return raw.map((row) => ({
+    ...classifyPayRunRow(row, byInvoice, vatByInvoice, role, today),
+    status: String(row.inv_status),
+    supplierId: row.supplier_id == null ? null : String(row.supplier_id),
+    supplierName: row.supplier_name == null ? null : String(row.supplier_name),
+    supplierNameEn: row.supplier_name_en == null ? null : String(row.supplier_name_en),
+    noTotal: row.no_total === true,
+    noAmount: noAmountOf(row),
+  }));
 }
 
 export interface PayRunPayable {
@@ -526,27 +566,12 @@ export function payableOfMonth(m: PayRunResult): PayRunPayable {
 }
 
 async function flagOn(db: Database, rid: string): Promise<boolean> {
-  const [r] = await db
-    .select({ settings: restaurants.settings })
-    .from(restaurants)
-    .where(eq(restaurants.id, rid))
-    .limit(1);
-  return featureEnabled(r?.settings ?? {}, 'payRun');
+  return isFeatureOn(db, rid, 'payRun');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // W2-03 · the due-date desk: all unpaid checked invoices, bucketed by due date.
 // ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Server flag for "סמן כשולם": OFF until H-03 (`invoices.paid_at/paid_amount/
- * payment_method/payment_ref`) is deployed and G-05's `mark_paid` transition is on
- * the base (owner: ON after the Tue 1.12 deploy, with a signed before/after).
- */
-export function markPaidEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const v = (env.PAY_RUN_MARK_PAID ?? '').trim().toLowerCase();
-  return v === '1' || v === 'true' || v === 'on';
-}
 
 /**
  * G-17's `termsCheck(agreedTerms, invoiceDate, printedTerms, printedDueDate)` result.
@@ -682,6 +707,12 @@ export interface PayRunRow extends PayRunInvoice {
   holds: HoldReason[];
   /** Can go into a mark-paid batch: no hold of any kind. */
   selectable: boolean;
+  /** Payable, and only the owner marks it (owner decision 11.11). Never the threshold or the reason. */
+  ownerOnly: boolean;
+  /** Payable, but there is no amount to record: the total was not read, or it is a credit note. */
+  noAmount: boolean;
+  /** This viewer may mark it now. */
+  canMark: boolean;
 }
 
 export interface PayRunListResult {
@@ -706,8 +737,10 @@ export interface PayRunListResult {
     /** Σ accepted credit ₪ (to offset before payment, decision 19). */
     creditIls: number;
   };
-  /** The server flag; the UI shows "סמן כשולם" only when on. */
+  /** The server switch; the screen offers "סימון כשולם" only when it is on. */
   markPaidEnabled: boolean;
+  /** The first day's action for old invoices: the owner's alone, null for everyone else. */
+  past: PastOffer | null;
   /** G-08: may this role answer questions in the mapper? (never the bookkeeper) */
   canAnswer: boolean;
 }
@@ -728,10 +761,15 @@ export function sortByDue(a: PayRunRow, b: PayRunRow): number {
 }
 
 const ITEM = z.object({
-  invoiceId: z.string().uuid(),
+  invoiceId: z.string().uuid().toLowerCase(),
   /** The status the client saw; a stale one is a CONFLICT (G-05 `expectedFrom`). */
   expectedStatus: z.enum(invoiceStatus.enumValues),
 });
+const ITEMS = z
+  .array(ITEM)
+  .min(1)
+  .max(200)
+  .refine((l) => new Set(l.map((i) => i.invoiceId)).size === l.length, 'a batch lists each row once');
 /**
  * The payment methods mark-paid accepts — exactly H-03's signed 0072 `invoices_payment_method_check`
  * and G-05's `PAYMENT_METHODS` (lifecycle/machines.ts). A parity test pins the two together.
@@ -746,23 +784,28 @@ export const paymentMethodInput = z.preprocess(
   z.enum(PAY_RUN_PAYMENT_METHODS),
 );
 
+const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const MARK_PAID_INPUT = z.object({
-  items: z.array(ITEM).min(1).max(200),
+  items: z
+    .array(ITEM.extend({ /** The total the person saw, integer agorot: another one now is a CONFLICT. */ expectedTotalAgorot: z.number().int().optional() }))
+    .min(1)
+    .max(200)
+    .refine((l) => new Set(l.map((i) => i.invoiceId)).size === l.length, 'a batch lists each row once'),
   /** 'YYYY-MM-DD' Israeli day the payment went out. */
-  paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  paidOn: DAY,
   method: paymentMethodInput,
   reference: z.string().trim().max(120).optional(),
   /** AU-14: the soft pre-flight flags the person ticked in the confirm dialog, per invoice. */
   acknowledgedFlags: acknowledgedFlagsSchema,
   clientMutationId: z.string().min(8).max(80),
 });
+const REASON = z.string().trim().min(3).max(300);
 const UNMARK_PAID_INPUT = z.object({
-  items: z.array(ITEM).min(1).max(200),
-  /**
-   * Owner decision I7 (7.11): a paid invoice is locked; reopening it (G-05 `unmark`, paid →
-   * approved) REQUIRES a reason ("סיבה (חובה)"). Passed through to G-05, which enforces it.
-   */
-  reason: z.string().trim().min(3).max(300),
+  items: ITEMS,
+  /** The `markId` of the mark it takes back: the message right after it, with no typed reason. */
+  undoOf: z.string().min(8).max(80).optional(),
+  /** Owner decision I7 (7.11): any later undo needs a reason; the server refuses one without. */
+  reason: REASON.optional(),
   clientMutationId: z.string().min(8).max(80),
 });
 
@@ -776,7 +819,7 @@ async function assertOwnInvoices(
   ids: string[],
 ): Promise<Map<string, string>> {
   const uniq = [...new Set(ids)];
-  const res = await db.execute(sql`
+  const res = uniq.length === 0 ? [] : await db.execute(sql`
     SELECT i.id, i.status FROM invoices i
     WHERE i.restaurant_id = ${rid} AND i.id IN (${sql.join(
       uniq.map((id) => sql`${id}::uuid`),
@@ -792,25 +835,13 @@ async function assertOwnInvoices(
   return found;
 }
 
-/**
- * Pure: the per-item refusal before a mark-paid write (null = may proceed).
- *  • stale `expectedStatus` → CONFLICT (no write, no audit row);
- *  • until G-14: a capped leak > 0 → PRECONDITION_FAILED `{reason: 'open_leak', ils}`
- *    ("יש פערים בחשבונית · החליטו לפני סימון כשולם").
- */
-export function markPaidRefusal(
-  item: { expectedStatus: string },
-  current: { status: string; cappedLeakIls: number },
-):
-  | { code: 'CONFLICT'; status: string }
-  | { code: 'PRECONDITION_FAILED'; reason: 'open_leak'; ils: number }
-  | null {
-  if (current.status !== item.expectedStatus) return { code: 'CONFLICT', status: current.status };
-  if (current.status === 'paid') return { code: 'CONFLICT', status: current.status };
-  if (current.cappedLeakIls > 0)
-    return { code: 'PRECONDITION_FAILED', reason: 'open_leak', ils: current.cappedLeakIls };
-  return null;
+/** Ownership first (a foreign id learns nothing), then the restaurant's option, then the switch. */
+async function assertMayMark(ctx: { db: Database; session: { restaurantId: string } }, ids: string[]): Promise<void> {
+  await assertOwnInvoices(ctx.db, ctx.session.restaurantId, ids);
+  if (!(await markPaidEnabled(ctx.db))) throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidOff' });
 }
+const actorOf = (ctx: { db: Database; session: { restaurantId: string; userId: string; role: UserRole } }) => ({ db: ctx.db, ...ctx.session });
+const PAST_IDS = z.array(z.string().uuid().toLowerCase()).min(1).max(PAST_MAX);
 
 export const payRunRouter = router({
   /** AU-14: `payRun.preflight` + `payRun.remittanceText` (payRun/procedures.ts). */
@@ -864,7 +895,8 @@ export const payRunRouter = router({
           disputeIls: 0,
           creditIls: 0,
         },
-        markPaidEnabled: markPaidEnabled(),
+        markPaidEnabled: await markPaidEnabled(ctx.db),
+        past: null,
         canAnswer: ctx.session.role !== 'bookkeeper',
       };
       if (!(await flagOn(ctx.db, rid))) return base;
@@ -875,8 +907,14 @@ export const payRunRouter = router({
       // `holdReasonsOf` read from the stored role.
       const held = await heldRolesOf(ctx.db, rid);
 
-      const rows: PayRunRow[] = raw.map((row) => {
-        const { inv, holds } = classifyPayRunRow(row, byInvoice, vatByInvoice, ctx.session.role, today);
+      const classified = raw.map((row) => ({ row, ...classifyPayRunRow(row, byInvoice, vatByInvoice, ctx.session.role, today) }));
+      // Which payable rows only the owner marks: said before the press, in one batched read.
+      const payableIds = classified.filter((c) => c.holds.length === 0).map((c) => c.inv.invoiceId);
+      const owners = base.markPaidEnabled ? await ownerOnlyInvoices(ctx.db, rid, payableIds, { lock: false }) : new Set<string>();
+      const rows: PayRunRow[] = classified.map(({ row, inv, holds }) => {
+        const payable = holds.length === 0;
+        const ownerOnly = owners.has(inv.invoiceId);
+        const noAmount = payable && noAmountOf(row);
         const due = computeDueDate(
           row.at as Date | string,
           row.payment_terms as string | null,
@@ -903,7 +941,10 @@ export const payRunRouter = router({
             row.printed_due_date as string | null,
           ),
           holds: holds.map((h) => (h.kind === 'decision' && h.waitingFor ? { ...h, waitingFor: holderOf(h.waitingFor, held) } : h)),
-          selectable: holds.length === 0,
+          selectable: payable,
+          ownerOnly,
+          noAmount,
+          canMark: base.markPaidEnabled && payable && !noAmount && (ctx.session.role === 'owner' || !ownerOnly),
         };
       });
       rows.sort(sortByDue);
@@ -931,6 +972,7 @@ export const payRunRouter = router({
       return {
         ...base,
         enabled: true,
+        past: base.markPaidEnabled && ctx.session.role === 'owner' ? await pastOfferOf(ctx.db, rid) : null,
         monthStart: window?.start ?? null,
         monthEnd: window?.end ?? null,
         rows,
@@ -948,35 +990,13 @@ export const payRunRouter = router({
     }),
 
   /**
-   * "סמן כשולם" — finance tier. All-or-nothing over `items`; a foreign id is NOT_FOUND.
-   * Behind PAY_RUN_MARK_PAID (OFF): until H-03 is deployed and G-05's `mark_paid`
-   * transition + idempotency are on the base, it answers NOT_IMPLEMENTED after the
-   * ownership check. At the γ rebase the write lands: G-05 `mark_paid` (`expectedFrom`),
-   * `paid_at/paid_amount/payment_method/payment_ref`, one audit row per invoice, replay
-   * of `clientMutationId` = the recorded result, `markPaidRefusal` per item.
-   * Marking paid NEVER deletes a claim (lib/claims keeps a paid invoice's claims).
+   * "סימון כשולם" (payRun/markPaid.ts): the whole invoice, one day, one method. All or nothing; a
+   * foreign id is NOT_FOUND. Only what this pay run shows as payable, and by the owner alone where the
+   * owner's rule says so.
    */
   markPaid: financeProcedure.input(MARK_PAID_INPUT).mutation(async ({ ctx, input }) => {
-    await assertOwnInvoices(
-      ctx.db,
-      ctx.session.restaurantId,
-      input.items.map((i) => i.invoiceId),
-    );
-    if (!markPaidEnabled())
-      throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidOff' });
-    // AU-14 pre-flight guard, before anything is written, for the whole batch: a bank-detail
-    // change the owner has not confirmed or a confirmed copy → PRECONDITION_FAILED (always on,
-    // AD12); a soft flag not acknowledged → PRECONDITION_FAILED. The acknowledged kinds go into
-    // each paid invoice's audit row (`automationId: 'A19'`) with the write below.
-    const acknowledged = await assertPreflightClear(
-      ctx.db,
-      ctx.session.restaurantId,
-      input.items.map((i) => i.invoiceId),
-      input.acknowledgedFlags,
-    );
-    void acknowledged;
-    // TODO(H-03 + G-05, γ rebase): the guarded write. Until then the flag stays OFF.
-    throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await assertMayMark(ctx, input.items.map((i) => i.invoiceId));
+    return markPaid(actorOf(ctx), input);
   }),
 
   /**
@@ -991,17 +1011,33 @@ export const payRunRouter = router({
     throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'payRun.remindAwaitsG06' });
   }),
 
-  /** Undo of "סמן כשולם" (the ≥10 s toast action). Same guards as `markPaid`. */
+  /** Takes a mark back: each invoice is again exactly what it was. */
   unmarkPaid: financeProcedure.input(UNMARK_PAID_INPUT).mutation(async ({ ctx, input }) => {
-    await assertOwnInvoices(
-      ctx.db,
-      ctx.session.restaurantId,
-      input.items.map((i) => i.invoiceId),
-    );
-    if (!markPaidEnabled())
-      throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidOff' });
-    // TODO(H-03 + G-05, γ rebase): G-05 `unmark` transition (expectedFrom 'paid').
-    throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidAwaitsH03' });
+    await assertMayMark(ctx, input.items.map((i) => i.invoiceId));
+    return unmarkPaid(actorOf(ctx), input);
+  }),
+
+  /** The first day, the owner's alone: old invoices up to a day, per supplier, and what is held. */
+  pastPreview: ownerProcedure.input(z.object({ until: DAY })).query(async ({ ctx, input }) => {
+    await assertMayMark(ctx, []);
+    return pastPreview(actorOf(ctx), input.until);
+  }),
+  /** Marks those the owner left ticked as paid on a day that is not known. */
+  markPast: ownerProcedure.input(z.object({ until: DAY, invoiceIds: PAST_IDS, clientMutationId: z.string().min(8).max(80) })).mutation(async ({ ctx, input }) => {
+    await assertMayMark(ctx, input.invoiceIds);
+    return markPast(actorOf(ctx), input);
+  }),
+  /** One undo for the whole batch. */
+  undoPast: ownerProcedure
+    .input(z.object({ markId: z.string().min(8).max(80), reason: REASON.optional(), clientMutationId: z.string().min(8).max(80) }))
+    .mutation(async ({ ctx, input }) => {
+      await assertMayMark(ctx, []);
+      return undoPast(actorOf(ctx), input);
+    }),
+  /** The offer is not shown again. */
+  dismissPast: ownerProcedure.mutation(async ({ ctx }) => {
+    await assertMayMark(ctx, []);
+    return dismissPast(actorOf(ctx));
   }),
 });
 

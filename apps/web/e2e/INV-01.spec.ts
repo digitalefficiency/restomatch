@@ -300,6 +300,35 @@ test('desk 1440: two panes, the document at the end edge 58 %, the divider moves
   await page.context().close();
 });
 
+// A press in the first moment must not miss: the server draws the phone's layout (it does not know the window), and CSS
+// draws the desk in it. With the page's scripts blocked the browser stays at that first paint.
+for (const kind of ['a document', 'a document and no gap', 'no document'] as const) {
+  test(`desk 1440: the first paint holds its place after hydration, ${kind} (owner)`, async ({ browser }) => {
+    const withDoc = kind !== 'no document';
+    const id = withDoc ? own[kind === 'a document' ? 'owner' : 'webp'].id : await demoInvoiceWithGapOf('owner');
+    const place = async (scripts: boolean) => {
+      const page = await signedIn(browser, 'owner');
+      if (!scripts) await page.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+      await page.goto(`/dashboard/invoices/${id}`);
+      const pane = page.getByTestId('invoice-data-pane').filter({ visible: true });
+      await expect(pane.locator('..')).toHaveAttribute('data-layout', scripts ? (withDoc ? 'frame' : 'single') : 'phone');
+      const box = async (testId: string) => {
+        // The server's stream waits in a hidden box for a moment before it is shown.
+        const drawn = page.getByTestId(testId).filter({ visible: true });
+        await expect(drawn).toHaveCount(1);
+        const b = (await drawn.boundingBox())!;
+        return { left: Math.round(b.x), width: Math.round(b.width), top: Math.round(b.y) };
+      };
+      const found = { pane: await box('invoice-data-pane'), payment: await box('invoice-payment') };
+      await page.context().close();
+      return found;
+    };
+    const first = await place(false);
+    console.log(`[INV-01 first paint] ${kind}: ${JSON.stringify(first)}`);
+    expect(await place(true)).toEqual(first);
+  });
+}
+
 // The side menu of pull request 349: the 64 px rail from 1024 to 1279 px, the 248 px panel from 1280 px
 // unless the person chose the rail (SPEC §4.1: frames of 896, 968 and 1,152 px, without a scrollbar).
 for (const c of [

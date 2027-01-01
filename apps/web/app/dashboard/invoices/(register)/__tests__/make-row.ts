@@ -95,6 +95,8 @@ export function makeRow(over: Partial<RegisterRow> = {}): RegisterRow {
     payBy: null,
     pageQuestionOpen: false,
     confirmedCopy: false,
+    notPurchase: false,
+    creditNote: null,
     ...over,
   };
 }

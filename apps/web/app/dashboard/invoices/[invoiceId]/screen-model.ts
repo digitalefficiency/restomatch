@@ -400,12 +400,12 @@ export interface HeaderFacts {
  * the remainder; a page included in another invoice is not paid on its own, so it has no date to pay by.
  */
 export function headerFacts(
-  d: Pick<InvoiceDetail, 'totalInclVatAgorot' | 'payBy' | 'state'> & { confirmedCopy?: boolean },
+  d: Pick<InvoiceDetail, 'totalInclVatAgorot' | 'payBy' | 'state'> & { confirmedCopy?: boolean; notPurchase?: boolean },
   now: Date,
   locale: Locale,
   timeZone: string,
 ): HeaderFacts {
-  const payBy: PayBy | null = d.state === 'included' || d.confirmedCopy ? null : d.payBy;
+  const payBy: PayBy | null = d.state === 'included' || d.confirmedCopy || d.notPurchase ? null : d.payBy;
   return {
     totalAgorot: d.totalInclVatAgorot ?? null,
     payBy: payBy
@@ -694,6 +694,17 @@ export function historyItems(events: readonly HistoryEvent[], locale: Locale, ti
         return { ...base, text: t('screen.history.released'), why: waiveReasonText(e, locale) };
       case 'release_undone':
         return { ...base, text: t('screen.history.releaseUndone') };
+      case 'marked_paid':
+        return {
+          ...base,
+          text: e.past
+            ? t('screen.history.markedPaidPast')
+            : e.paidOn
+              ? t('screen.history.markedPaidOn', { date: ddmmyyyy(`${e.paidOn}T12:00:00Z`, locale, timeZone) })
+              : t('screen.history.markedPaid'),
+        };
+      case 'unmarked_paid':
+        return { ...base, text: t('screen.history.unmarkedPaid'), why: e.reasonText };
       default: {
         const unworded: never = e;
         void unworded;

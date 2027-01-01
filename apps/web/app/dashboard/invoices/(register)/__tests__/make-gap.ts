@@ -233,6 +233,7 @@ export function makeDetail(over: Partial<InvoiceDetail> = {}): InvoiceDetail {
     holding: null,
     lastDecision: null,
     queueOpenCount: 0,
+    paymentRecord: null,
     payment: { status: 'payable', reasons: [], onlyOpenGap: false },
     allocation: null,
     payBy: null,
@@ -241,6 +242,8 @@ export function makeDetail(over: Partial<InvoiceDetail> = {}): InvoiceDetail {
     includedIn: null,
     pageQuestionOpen: false,
     confirmedCopy: false,
+    notPurchase: false,
+    creditNote: null,
     ...over,
   };
 }

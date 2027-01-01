@@ -83,6 +83,12 @@ export const he = {
     },
     count: '{count, plural, one {פריט אחד} other {# פריטים}}',
     notTracked: 'עוד לא נרשם',
+    held: {
+      credits: '{count, plural, one {זיכוי אחד שהגיע עוד לא נרשם ולא נספר} other {# זיכויים שהגיעו עוד לא נרשמו ולא נספרים}}',
+      creditsVerb: 'רשמו את הזיכויים',
+      other: '{count, plural, one {מסמך אחד שאינו חשבונית לא נספר} other {# מסמכים שאינם חשבונית לא נספרים}}',
+      otherVerb: 'בדקו את המסמכים',
+    },
     steps: {
       unchecked: { title: 'חשבוניות שעוד לא נבדקו', body: 'חשבוניות החודש שעוד בקריאה או מחכות לשיוך להזמנה', verb: 'בדקו את החשבוניות' },
       gaps: { title: 'פערים שמחכים להחלטה', body: 'אותו מספר כמו "ממתין להחלטה שלכם" בדף הבית.', verb: 'החליטו על הפערים' },
@@ -98,9 +104,12 @@ export const he = {
     vat: 'מע״מ',
     excludedLabel: 'לא בקובץ',
     count: '{count, plural, one {חשבונית אחת} other {# חשבוניות}}',
+    documents: '{count, plural, one {מסמך אחד} other {# מסמכים}}',
+    recordedCredits: '{count, plural, one {זיכוי אחד נרשם ואינו בקובץ} other {# זיכויים נרשמו ואינם בקובץ}}',
     fix: 'לתיקון',
     reasons: {
       notChecked: 'עוד לא נבדקו',
+      creditNote: 'זיכויים שעוד לא נרשמו',
       duplicate: 'סומנו ככפולות',
       undated: 'בלי תאריך חשבונית',
       notInUniform: 'חסרות בקובץ האחיד',

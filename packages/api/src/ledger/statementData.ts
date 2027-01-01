@@ -1,4 +1,4 @@
-import { confirmedCopySql } from '@restomatch/charts';
+import { confirmedCopySql, isPurchaseSql } from '@restomatch/charts';
 import { and, creditNotes, eq, sql, type Database } from '@restomatch/db';
 import { decimalToScaled } from '../orders/document/build';
 import { listClaims } from '../recovery/service';
@@ -40,6 +40,7 @@ export async function reconcileSupplierStatement(
       FROM invoices
       WHERE restaurant_id = ${restaurantId}::uuid AND supplier_id = ${supplierId}::uuid
         AND NOT ${confirmedCopySql('invoices')}
+        AND ${isPurchaseSql('invoices')}
         AND COALESCE(invoice_date, created_at) >= ${from.toISOString()}::timestamptz
         AND COALESCE(invoice_date, created_at) < ${to.toISOString()}::timestamptz
       ORDER BY invoice_date NULLS LAST

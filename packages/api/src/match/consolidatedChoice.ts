@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
-import { and, auditLog, desc, eq, goodsReceipts, inArray, invoices, purchaseOrders, sql, type Database, type UserRole } from '@restomatch/db';
+import { and, auditLog, eq, goodsReceipts, inArray, invoices, purchaseOrders, sql, type Database, type UserRole } from '@restomatch/db';
 import { recordAudit } from '../audit';
 import { localDateKey } from '../contracts/core';
 import { canonicalJson } from '../lifecycle/kernel';
@@ -20,6 +20,7 @@ import {
   type OutsideNote,
 } from './consolidated';
 import { loadOtherBills, standingChecks, type OtherBills } from './consolidatedBillers';
+import { consolidatedReads, type ConsolidatedReads } from './consolidatedReads';
 import { residualWithNoteSums } from './consolidatedNoteSums';
 import {
   MAX_FITTING_SETS,
@@ -163,25 +164,6 @@ interface ChoiceRow extends Stamp {
   residual: ConsolidatedSetChoice['residual'];
 }
 
-const CHECKS = inArray(auditLog.action, ['consolidated.set_chosen', 'consolidated.set_undone']);
-
-async function lastRecord(db: Database, restaurantId: string, invoiceId: string) {
-  const [row] = await db
-    .select({ action: auditLog.action, userId: auditLog.userId, before: auditLog.before, after: auditLog.after, at: auditLog.at })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.restaurantId, restaurantId),
-        eq(auditLog.entityType, 'invoice'),
-        eq(auditLog.entityId, invoiceId),
-        CHECKS,
-      ),
-    )
-    .orderBy(desc(auditLog.at), desc(auditLog.id))
-    .limit(1);
-  return row ?? null;
-}
-
 // ── A delivery is billed once ────────────────────────────────────────────────
 
 /** A note of a window that another invoice bills: by its match run, by an earlier list, or by a standing check. */
@@ -198,8 +180,8 @@ interface OpenNotes {
   bills: OtherBills;
 }
 
-async function openNotesOf(db: Database, restaurantId: string, ctx: ConsolidatedContext): Promise<OpenNotes> {
-  const checks = await standingChecks(db, restaurantId, ctx.otherInvoices.map((o) => o.invoiceId));
+async function openNotesOf(reads: ConsolidatedReads, ctx: ConsolidatedContext): Promise<OpenNotes> {
+  const checks = await standingChecks(reads, ctx.otherInvoices.map((o) => o.invoiceId));
   const checkedOn = new Map<string, OtherInvoice>();
   for (const { disputed, ...by } of ctx.otherInvoices) if (!disputed) for (const grId of checks.get(by.invoiceId) ?? []) checkedOn.set(grId, by);
   const taken = new Map<string, TakenNote>();
@@ -208,7 +190,7 @@ async function openNotesOf(db: Database, restaurantId: string, ctx: Consolidated
     const by = checked ?? note.alreadyBilledOn;
     if (by) taken.set(note.grId, { note, by, checked: !!checked });
   }
-  return { ctx, taken, bills: await loadOtherBills(db, restaurantId, ctx, checks), free: { ...ctx, windows: ctx.windows.map((w) => ({ ...w, notes: w.notes.filter((n) => !taken.has(n.grId)) })) } };
+  return { ctx, taken, bills: await loadOtherBills(reads, ctx, checks), free: { ...ctx, windows: ctx.windows.map((w) => ({ ...w, notes: w.notes.filter((n) => !taken.has(n.grId)) })) } };
 }
 
 /**
@@ -221,11 +203,12 @@ export async function latestSetChoice(
   restaurantId: string,
   invoiceId: string,
   loaded?: Loaded | null,
+  reads: ConsolidatedReads = consolidatedReads(db, restaurantId),
 ): Promise<ConsolidatedSetChoice | null> {
-  const row = await lastRecord(db, restaurantId, invoiceId);
+  const row = await reads.lastCheck(invoiceId);
   if (!row || row.action !== 'consolidated.set_chosen') return null;
   const was = row.after as ChoiceRow;
-  const now = loaded ?? (await loadSets(db, restaurantId, invoiceId));
+  const now = loaded ?? (await loadSets(db, restaurantId, invoiceId, reads));
   const picked = now?.ctx.active ? compare(now, was.grIds) : null;
   const verdict = now && picked ? verdictOf(now, picked) : { result: was.result, review: was.review, clean: false };
   const { grIds, subtotalAgorot, gapAgorot, paidHash, notesHash } = was;
@@ -347,12 +330,11 @@ interface Loaded extends OpenNotes {
   found: NoteSetProposal;
   outside: ReadonlyMap<string, OutsideNote>;
 }
-async function loadSets(db: Database, restaurantId: string, invoiceId: string): Promise<Loaded | null> {
-  const ctx = await loadConsolidatedContext(db, restaurantId, invoiceId);
-  if (!ctx) return null;
-  const open = await openNotesOf(db, restaurantId, ctx);
-  return { ...open, found: searchOf(open.free), outside: ctx.outsideNotes };
+async function loadSets(db: Database, restaurantId: string, invoiceId: string, reads: ConsolidatedReads = consolidatedReads(db, restaurantId)): Promise<Loaded | null> {
+  const ctx = await loadConsolidatedContext(db, restaurantId, invoiceId, reads);
+  return ctx && loadedOf(await openNotesOf(reads, ctx));
 }
+const loadedOf = (open: OpenNotes): Loaded => ({ ...open, found: searchOf(open.free), outside: open.ctx.outsideNotes });
 
 interface Compared {
   option: SetOption;
@@ -542,10 +524,31 @@ function shownOf(loaded: Loaded, standing: Compared | null, first: Compared | un
  * to ask, and a token of all of it. Another note, sum, line, other invoice or state gives another token.
  * Null when the invoice cannot be compared (no supplier or no lines).
  */
-export async function shownComparison(db: Database, restaurantId: string, invoiceId: string): Promise<{ seen: string; fits: boolean; gapAgorot: number } | null> {
-  const loaded = await loadSets(db, restaurantId, invoiceId);
-  if (!loaded) return null;
-  const choice = await latestSetChoice(db, restaurantId, invoiceId, loaded);
+export async function shownComparison(db: Database, restaurantId: string, invoiceId: string): Promise<ShownComparison | null> {
+  return (await shownComparisons(db, restaurantId, [invoiceId])).get(invoiceId) ?? null;
+}
+export interface ShownComparison {
+  seen: string;
+  fits: boolean;
+  gapAgorot: number;
+}
+
+/** `shownComparison` of many invoices. Step by step for all of them, so that each step asks the database once. */
+export async function shownComparisons(db: Database, restaurantId: string, invoiceIds: readonly string[]): Promise<Map<string, ShownComparison>> {
+  const reads = consolidatedReads(db, restaurantId);
+  const contexts = (await Promise.all(invoiceIds.map((id) => loadConsolidatedContext(db, restaurantId, id, reads)))).flatMap((ctx) => ctx ?? []);
+  const open = await Promise.all(contexts.map((ctx) => openNotesOf(reads, ctx)));
+  const shown = await Promise.all(
+    open.map(async (notes) => {
+      const loaded = loadedOf(notes);
+      const choice = await latestSetChoice(db, restaurantId, loaded.ctx.invoiceId, loaded, reads);
+      return [loaded.ctx.invoiceId, shownNow(loaded, choice)] as const;
+    }),
+  );
+  return new Map(shown);
+}
+
+function shownNow(loaded: Loaded, choice: ConsolidatedSetChoice | null): ShownComparison {
   const best = loaded.found.result === 'ambiguous' ? undefined : loaded.found.sets[0];
   const shown = shownOf(loaded, standingOf(loaded, choice), (best && compare(loaded, best.grIds)) ?? undefined);
   const { result, review, clean } = verdictOf(loaded, shown);
@@ -652,7 +655,7 @@ export async function chooseSet(
   const [mine] = await db
     .select({ at: auditLog.at })
     .from(auditLog)
-    .where(and(eq(auditLog.restaurantId, restaurantId), eq(auditLog.entityId, invoiceId), CHECKS, sql`${auditLog.after}->>'choiceId' = ${after.choiceId}`))
+    .where(and(eq(auditLog.restaurantId, restaurantId), eq(auditLog.entityId, invoiceId), inArray(auditLog.action, ['consolidated.set_chosen', 'consolidated.set_undone']), sql`${auditLog.after}->>'choiceId' = ${after.choiceId}`))
     .limit(1);
   return { choiceId: after.choiceId, role: actor.role, at: mine!.at.toISOString(), upToDate: true, recorded: true };
 }
@@ -665,7 +668,7 @@ export async function chooseSet(
 export async function undoSetChoice(db: Database, actor: Actor, input: { invoiceId: string; choiceId: string }): Promise<{ undone: true }> {
   const { restaurantId } = actor;
   await lockSupplier(db, restaurantId, input.invoiceId);
-  const last = await lastRecord(db, restaurantId, input.invoiceId);
+  const last = await consolidatedReads(db, restaurantId).lastCheck(input.invoiceId);
   if (last?.action === 'consolidated.set_undone' && (last.before as { choiceId?: string } | null)?.choiceId === input.choiceId) {
     return { undone: true };
   }

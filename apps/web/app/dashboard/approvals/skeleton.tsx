@@ -2,6 +2,7 @@ import { Skeleton } from '@/lib/components/Skeleton';
 import { cn } from '@/lib/components/cn';
 import { getT } from '@/lib/i18n/server';
 import { overview } from '@/lib/i18n/messages/overview';
+import { BranchStripPlaceholder } from '../chain/branch-strip';
 
 /**
  * Every bar is DS3-01's delayed skeleton: nothing shows before the one-second wait (`--dur-skeleton-wait`), reduced
@@ -35,6 +36,7 @@ export async function ApprovalsSkeleton() {
   return (
     <div role="status" aria-label={t('loading')} data-testid="approvals-loading">
       <Skeleton delayed className={cn(SK, 'mb-6 h-8 w-44')} />
+      <BranchStripPlaceholder kind="approvals" />
       <Skeleton delayed className={cn(SK, 'mb-4 h-5 w-72')} />
       <div className="hidden xl:flex xl:h-[36rem] xl:overflow-hidden xl:rounded-card xl:border xl:border-line-rule">
         <div className="xl:flex xl:w-[22rem] xl:shrink-0 xl:flex-col xl:gap-1 xl:border-e xl:border-line-rule xl:px-2 xl:pt-3 2xl:w-[24.25rem]">

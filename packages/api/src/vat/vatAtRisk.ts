@@ -1,7 +1,8 @@
-import { confirmedCopySql } from '@restomatch/charts';
+import { confirmedCopySql, isPurchaseSql } from '@restomatch/charts';
 import { sql, type Database } from '@restomatch/db';
 import { mulIls, quantizeIls, sumIls } from '@restomatch/matching';
-import { loadCaseState, type AllocationStage } from './caseState';
+import { oncePerTx } from '../lib/perTx';
+import { israelDay, loadCaseState, type AllocationStage } from './caseState';
 
 /**
  * VAT at risk (flag `vatAtRisk`) — Israel Invoices reform ("חשבוניות ישראל").
@@ -85,6 +86,16 @@ export interface VatAtRiskRow {
   stage: AllocationStage;
 }
 
+export interface VatAtRiskOptions {
+  invoiceId?: string;
+  now?: Date;
+  /** Only invoices dated on these days, both inclusive ('YYYY-MM-DD', the restaurant's calendar; AU-18). */
+  from?: string;
+  to?: string;
+  /** Only this supplier's. */
+  supplierId?: string;
+}
+
 export interface VatAtRiskResult {
   rows: VatAtRiskRow[];
   count: number;
@@ -102,19 +113,14 @@ export interface VatAtRiskResult {
  * rejected that flag (same rule as the accounting export: a duplicate is not a
  * second deductible invoice).
  */
-export async function vatAtRisk(
-  db: Database,
-  restaurantId: string,
-  period: VatAtRiskPeriod,
-  opts: {
-    invoiceId?: string;
-    now?: Date;
-    /** Only invoices dated on these days, both inclusive ('YYYY-MM-DD', the restaurant's calendar; AU-18). */
-    from?: string;
-    to?: string;
-  } = {},
-): Promise<VatAtRiskResult> {
-  const now = opts.now ?? new Date();
+export function vatAtRisk(db: Database, restaurantId: string, period: VatAtRiskPeriod, opts: VatAtRiskOptions = {}): Promise<VatAtRiskResult> {
+  const { now = new Date(), ...which } = opts;
+  // Of `now` only its day counts, so two callers of one request share the answer.
+  const today = israelDay(now);
+  return oncePerTx(db, `vatAtRisk ${JSON.stringify([restaurantId, period, which, today])}`, () => readVatAtRisk(db, restaurantId, period, which, today));
+}
+
+async function readVatAtRisk(db: Database, restaurantId: string, period: VatAtRiskPeriod, opts: Omit<VatAtRiskOptions, 'now'>, today: string): Promise<VatAtRiskResult> {
   const rows = (await db.execute(sql`
     select i.id, i.invoice_number, i.supplier_id, s.name as supplier_name, s.name_en as supplier_name_en,
            to_char(i.invoice_date at time zone coalesce(r.timezone, 'Asia/Jerusalem'), 'YYYY-MM-DD') as invoice_day,
@@ -127,6 +133,7 @@ export async function vatAtRisk(
       and i.status <> 'ocr_pending'
       -- AU-10: a confirmed copy is never deducted, so no number is missing for it
       and not ${confirmedCopySql('i')}
+      and ${isPurchaseSql('i')}
       and i.invoice_date is not null
       and i.total_excl_vat > 0
       and i.invoice_date >= '2024-05-05'
@@ -159,9 +166,9 @@ export async function vatAtRisk(
     allocation_number: string | null;
   }>;
 
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const out: VatAtRiskRow[] = [];
   for (const r of rows) {
+    if (opts.supplierId && r.supplier_id !== opts.supplierId) continue;
     const threshold = allocationThreshold(r.invoice_day);
     if (threshold == null || !(r.total_excl_vat > threshold)) continue;
     if (isValidAllocationNumber(r.allocation_number)) continue;

@@ -110,7 +110,7 @@ export const en: Shape<typeof he> = {
     },
     weeklyDigest: {
       name: 'Weekly summary for bookkeeping',
-      what: 'What to pay this week, what is on hold and why, and unanswered credit requests.',
+      what: 'What to pay this week, what is on hold and why, and credit requests waiting 7+ days.',
       when: 'Sunday at 19:00, in place of the evening message',
     },
     receiverBrief: {

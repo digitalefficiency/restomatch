@@ -582,13 +582,16 @@ export function Cockpit({
     router.refresh();
   }, [d.id, router]);
 
+  // The pinned bar's place at the head of the data (a desk only).
+  const pinned = !editing && current != null && gapCards.some((c) => c.id === current);
   // The document's place in the data column: the phone's window, or the quiet line of a desk with no
   // document. At a desk with a document it has its own pane.
   const docSlot =
     layout === 'frame' ? null : scan ? (
       layout === 'phone' ? (
         // Hidden by CSS at a desk too: the first paint follows the server's phone snapshot.
-        <div className="lg:hidden">
+        // Hidden at the head of the data, it leaves no space above what follows, as a desk has none there.
+        <div className={cn('lg:hidden', !notes && !pinned && 'lg:[&+*]:!mt-0')}>
           <PhoneWindow key={scan.src} src={scan.src} pdf={pdf} kind={kind} lookFor={lookFor} onOpen={() => setDialogOpen(true)} onFailed={onScanFailed} />
         </div>
       ) : null
@@ -602,7 +605,7 @@ export function Cockpit({
   // the header on a phone.
   const dataColumn = (
     <div ref={dataTopRef} className="min-w-0 space-y-4 scroll-mt-20">
-      {layout !== 'phone' && !editing && current && gapCards.some((c) => c.id === current) ? (
+      {layout !== 'phone' && pinned ? (
         <PinnedBar
           // At a desk with a document the card scrolls in the data pane; with none, in the page itself.
           pane={layout === 'frame' ? pane : 'page'}
@@ -629,7 +632,12 @@ export function Cockpit({
       />
       {consolidated}
       {linesPane}
-      {layout === 'phone' && !d.confirmedCopy ? <DocumentChain nodes={chainOf(d, now, locale, timeZone)} /> : null}
+      {layout === 'phone' && !d.confirmedCopy ? (
+        // Hidden by CSS at a desk too, as the phone's window is.
+        <div className="lg:hidden">
+          <DocumentChain nodes={chainOf(d, now, locale, timeZone)} />
+        </div>
+      ) : null}
       {showMoney && !d.confirmedCopy ? <HistorySection history={data.history} failed={data.historyFailed} locale={locale} timeZone={timeZone} /> : null}
       {/* At a desk the message about a decision stands at the foot of the data pane (S7, `message`). */}
       {wide ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
@@ -722,6 +730,7 @@ export function Cockpit({
         state={d.state}
         worstSeverity={d.holding?.worstSeverity ?? null}
         confirmedCopy={d.confirmedCopy}
+        creditNote={d.creditNote}
         includedHref={includedHref}
         facts={facts}
         invoiceDate={ddmmyyyy(d.invoiceDate, locale, timeZone)}
@@ -731,7 +740,7 @@ export function Cockpit({
         prevLabel={t.prev}
         nextLabel={t.next}
       />
-      <DocFrame ref={frameRef} layout={layout} dir={dir} data={dataColumn} doc={layout === 'frame' ? docPane : null} />
+      <DocFrame ref={frameRef} layout={layout} hasDoc={hasDoc} dir={dir} data={dataColumn} doc={layout === 'frame' ? docPane : null} />
       {scan && (wide || !pdf) ? (
         // A phone's frame may not draw a PDF: there the window shows a calm line and the link instead.
         <DocDialog

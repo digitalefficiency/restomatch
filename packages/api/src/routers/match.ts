@@ -10,6 +10,8 @@ import { invoiceStateOf } from '../invoices/state';
 import { assertInvoiceOwned } from '../tenant';
 import { buildMatchInputForInvoice } from '../match/buildMatchInput';
 import { readConsolidatedRaw } from '../match/consolidated';
+import { creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
+import { isFeatureOn } from '../lib/featureGate';
 import { appError } from '../errors';
 import { pageOnHoldSql } from '../documents/holds';
 import { invoiceQuestionCount, linkPinPoIdOf, orderQuestionCount } from '../catalog/linkQuestions';
@@ -27,7 +29,7 @@ export interface RunForInvoiceResult {
   discrepancyCount: number;
   poMatched: boolean;
   /** Why it was held: its receipt is still being counted, or (a possible duplicate) it waits for review. */
-  held?: 'receipt_open' | 'awaiting_review';
+  held?: 'receipt_open' | 'awaiting_review' | 'credit_document';
   /**
    * The invoice's gap (G-05 `leakIls`, the register's and hero's figure) before
    * and after this run, integer agorot — the cockpit's "₪ לפני → אחרי" (W2-02).
@@ -61,7 +63,13 @@ export const matchRouter = router({
       // Row-locked, and never while the invoice is being read again (a retake):
       // the same rule as the match job's persist step.
       const [kind] = await ctx.db
-        .select({ ocrPayload: invoices.ocrPayload, source: invoices.source, status: invoices.status })
+        .select({
+          ocrPayload: invoices.ocrPayload,
+          source: invoices.source,
+          status: invoices.status,
+          creditWaiting: sql<boolean>`${creditNoteDocumentSql('invoices')}`,
+          creditRecorded: sql<boolean>`${creditNoteRecordedSql('invoices')}`,
+        })
         .from(invoices)
         .where(and(eq(invoices.id, input.invoiceId), eq(invoices.restaurantId, restaurantId)))
         .limit(1)
@@ -74,6 +82,14 @@ export const matchRouter = router({
           code: 'PRECONDITION_FAILED',
           message: 'A consolidated invoice is cross-matched against its delivery notes, not re-matched to a PO.',
         });
+      }
+
+      // A supplier's credit note is no purchase: a match would make it one, with its leak. A person
+      // decides on the credits desk; "a regular invoice" there brings it here. Without the desk
+      // (recovery off) a manual match stays the way back, unless its credit is recorded.
+      if (kind?.creditRecorded || (kind?.creditWaiting && (await isFeatureOn(ctx.db, restaurantId, 'recovery')))) {
+        const now = agorotOf((await invoiceStateOf(ctx.db, restaurantId, input.invoiceId))?.leakIls);
+        return { matchRunId: null, status: 'held', totalDiscrepancyAmount: 0, leakIls: 0, discrepancyCount: 0, poMatched: false, held: 'credit_document', before: now, after: now };
       }
 
       // G-08 hold: an unlinked line is an open "זה אותו מוצר?" question — the engine

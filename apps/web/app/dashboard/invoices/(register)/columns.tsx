@@ -35,7 +35,8 @@ export const STATE_TONE: Record<InvoiceStateKey, { tone: StatusTone; emphasis: '
   approved: { tone: 'success', emphasis: 'subtle' },
   // G-09: one page of an invoice counted at its carrier — calm, never an alarm (T4)
   included: { tone: 'neutral', emphasis: 'subtle' },
-  paid: { tone: 'success', emphasis: 'subtle' },
+  // Green is for money that came back; a paid invoice is simply done.
+  paid: { tone: 'neutral', emphasis: 'subtle' },
   awaiting_link: { tone: 'neutral', emphasis: 'subtle' },
   awaiting_count: { tone: 'neutral', emphasis: 'subtle' },
   in_ocr: { tone: 'neutral', emphasis: 'subtle' },
@@ -90,7 +91,7 @@ export function registerColumns(ctx: RowContext): ColumnDef<RegisterRow>[] {
     // Agorot, and no text of its own: the shared export writes a word for a total that is not known.
     total: { kind: 'money', value: knownTotal },
     due: { value: (r) => dueOf(r, ctx)?.date ?? '' },
-    status: { value: (r) => t(drawnState(r.state, null, r.confirmedCopy).key) },
+    status: { value: (r) => t(drawnState(r.state, null, r.confirmedCopy, r.creditNote).key) },
     who: { hideable: false, value: (r) => whoText(r, ctx) },
     gap: {
       kind: 'money',

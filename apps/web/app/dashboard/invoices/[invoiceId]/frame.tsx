@@ -24,6 +24,14 @@ export interface FrameHandle {
  */
 export type FrameLayout = 'frame' | 'single' | 'phone';
 
+/** The desk's layouts as CSS alone draws them, for the first paint: `framed`'s and `single`'s own classes, from 1024 px. */
+const FIRST_PAINT = {
+  // DATA_FLOOR_PX, GUTTER_PX and DOC_DEFAULT: the floor wins over the 58 %, as `docStop` has it.
+  frame:
+    'lg:grid lg:h-[clamp(480px,calc(100dvh_/_var(--text-zoom,1)_-_15rem),860px)] lg:min-h-0 lg:grid-cols-[minmax(448px,1fr)_20px_minmax(0,58%)] print:block print:h-auto',
+  single: 'lg:max-w-[55rem]',
+};
+
 /**
  * INV-01 · two panes in a frame as tall as the window (SPEC §4.1): the data at the start edge, the
  * document at the end edge, a 20 px divider between them; each pane scrolls on its own and hands the
@@ -34,10 +42,11 @@ export type FrameLayout = 'frame' | 'single' | 'phone';
  * it (the reading correction's open editor, the allocation field) is never mounted again when the
  * layout changes — the first paint follows the server's phone snapshot and a desk flips right after
  * hydration, and a tablet that turns crosses 1024 px. Only the classes and the two desk-only children
- * after it change.
+ * after it change. In that first paint CSS draws the desk already (`FIRST_PAINT`): the same columns, with
+ * the document's place still empty, so nothing moves under a press when the layout flips.
  */
-export const DocFrame = forwardRef<FrameHandle, { layout: FrameLayout; data: React.ReactNode; doc: React.ReactNode; dir: Dir }>(
-  function DocFrame({ layout, data, doc, dir }, ref) {
+export const DocFrame = forwardRef<FrameHandle, { layout: FrameLayout; hasDoc: boolean; data: React.ReactNode; doc: React.ReactNode; dir: Dir }>(
+  function DocFrame({ layout, hasDoc, data, doc, dir }, ref) {
     const t = useT(invoices);
     const frameRef = useRef<HTMLDivElement>(null);
     const dataRef = useRef<HTMLDivElement>(null);
@@ -90,6 +99,7 @@ export const DocFrame = forwardRef<FrameHandle, { layout: FrameLayout; data: Rea
         className={cn(
           framed && 'grid h-[var(--inv-frame-h,clamp(480px,calc(100dvh_/_var(--text-zoom,1)_-_15rem),860px))] min-h-0 print:block print:h-auto',
           layout === 'single' && 'max-w-[55rem]',
+          layout === 'phone' && (hasDoc ? FIRST_PAINT.frame : FIRST_PAINT.single),
         )}
         style={
           framed
@@ -110,6 +120,7 @@ export const DocFrame = forwardRef<FrameHandle, { layout: FrameLayout; data: Rea
             // `relative`: what is hidden for the eye only (the lines table's caption) is placed in the pane, not
             // on the page, which it made longer by the pane's own scroll.
             framed && 'relative min-h-0 scroll-pt-14 overflow-y-auto overscroll-auto p-1 print:overflow-visible',
+            layout === 'phone' && hasDoc && 'lg:relative lg:min-h-0 lg:scroll-pt-14 lg:overflow-y-auto lg:overscroll-auto lg:p-1 print:overflow-visible',
           )}
         >
           {data}

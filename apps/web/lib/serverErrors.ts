@@ -54,6 +54,13 @@ const BY_APP_CODE: Record<AppErrorCode, Key> = {
   'invoice.partialHeaderClear': 'invoicePartialHeaderClear',
   'invoice.claimInProgress': 'invoiceClaimInProgress',
   'payment.ownerApprovalRequired': 'paymentOwnerApprovalRequired',
+  'payment.changed': 'paymentChanged',
+  'payment.held': 'paymentHeld',
+  'payment.noAmount': 'paymentNoAmount',
+  'payment.badDate': 'paymentBadDate',
+  'payment.reasonRequired': 'paymentReasonRequired',
+  'payment.ownerUndo': 'paymentOwnerUndo',
+  'payment.noRecord': 'paymentNoRecord',
   'invoice.unlinkedLines': 'invoiceUnlinkedLines',
   'order.unlinkedLines': 'orderUnlinkedLines',
   // Wave-1 (S15) codes: generic fallbacks here; the owning screens (growth /

@@ -182,6 +182,7 @@ describe('ROUTE_ROLES generated from the registry', () => {
       ['/dashboard/settings/automations']: automations,
       ['/dashboard/settings/notifications/digest-preview']: digestPreview,
       ['/dashboard/ask']: ask,
+      ['/dashboard/approvals/pay-run/past']: payRunPast,
       ...rest
     } = without(ROUTE_ROLES);
     const {
@@ -195,6 +196,8 @@ describe('ROUTE_ROLES generated from the registry', () => {
       ...restBefore
     } = without(ROUTE_ROLES_BEFORE);
     expect(sorted(rest)).toEqual(sorted(restBefore));
+    // New: marking old invoices as paid together is the owner's alone.
+    expect(payRunPast).toEqual(['owner']);
     // The only deltas (owner decision 2026-10-25: the receiver sees no ₪) tighten, never loosen:
     // no supplier ledger (₪ totals) and no invoice page (unit prices, line totals, VAT ₪).
     expect(ledgerBefore).toContain('receiver');
