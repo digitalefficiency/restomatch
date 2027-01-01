@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { OWNER_STATE } from './env';
+import { OWNER_STATE, PORT } from './env';
 import { collectPageErrors, e2eSql, expectShekelLeftOfDigits } from './helpers';
 
 /**
@@ -11,7 +11,7 @@ import { collectPageErrors, e2eSql, expectShekelLeftOfDigits } from './helpers';
  */
 const REPLY = process.env.E2E_REPLY_PAGE !== 'off';
 const SHOTS = process.env.CREDIT_LOOP_SHOTS;
-test.use({ storageState: OWNER_STATE });
+test.use({ storageState: OWNER_STATE, deviceScaleFactor: SHOTS ? 2 : 1 });
 
 type Row = { id: string };
 let claims: Row[] = [];
@@ -49,11 +49,17 @@ test.beforeEach(reset);
 test.afterAll(reset);
 
 /** WhatsApp is not opened for real: its page is an empty one here. */
-const quietWhatsapp = (context: BrowserContext) => context.route('https://wa.me/**', (r) => r.fulfill({ contentType: 'text/html', body: 'ok' }));
+const quietWhatsapp = async (context: BrowserContext) => {
+  await noCookieQuestion(context);
+  await context.route('https://wa.me/**', (r) => r.fulfill({ contentType: 'text/html', body: 'ok' }));
+};
 const doc = (page: Page) => new URL(page.url()).searchParams.get('doc');
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
+  // Only the product in the picture: no development badge.
+  await page.addStyleTag({ content: 'nextjs-portal, [data-testid="worker-status-banner"] { display: none !important; }' });
+  await page.waitForTimeout(600);
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 /** Press the letter's WhatsApp button; gives back the address it opened. */
@@ -66,8 +72,12 @@ async function press(page: Page) {
   return { href, text: new URL(href).searchParams.get('text') ?? '' };
 }
 const linkOf = (text: string) => /https?:\/\/\S+\/s\/c\/\S+/.exec(text)?.[0] ?? null;
+/** Pictures without the cookie question over them. */
+const noCookieQuestion = (context: BrowserContext) =>
+  SHOTS ? context.addCookies([{ name: 'rm_cookie_consent', value: 'necessary', url: `http://localhost:${PORT}` }]) : Promise.resolve();
 async function asSupplier(browser: Browser, url: string, viewport = { width: 390, height: 844 }) {
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport, locale: 'he-IL', deviceScaleFactor: SHOTS ? 2 : 1 });
+  await noCookieQuestion(context);
   const page = await context.newPage();
   await page.goto(url);
   return page;
