@@ -16,6 +16,10 @@ export const en: Shape<typeof he> = {
     differences: 'Differences against the delivery notes',
     differencesBody: 'The invoice is {amount} above what was delivered at order prices.',
     differencesBodyLines: 'Differences on the lines billed against their delivery notes. Notes this invoice does not bill are not counted.',
+    ask: 'To be credited',
+    askExcl: 'To be credited, before VAT',
+    askIncl: 'To be credited, VAT included',
+    beforeVat: 'Before VAT',
     none: 'No open delivery notes from this supplier in the period',
     noneBody: "Once deliveries arrive from the supplier in the invoice's month, the match with them will show here.",
   },
@@ -117,6 +121,7 @@ export const en: Shape<typeof he> = {
     gap: 'Gap of {amount} before VAT',
     gapBelow: 'The invoice is {amount} below the notes, before VAT',
     gapEven: 'The totals are equal, with gaps that cancel out',
+    byNote: 'By note',
     cause: {
       price: 'Price',
       quantity: 'Quantity',
