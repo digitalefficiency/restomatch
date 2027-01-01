@@ -11,6 +11,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { recovery } from '@/lib/i18n/messages/recovery';
 import { amountText } from '@/lib/invoices/words';
 import { formatIls } from '@/lib/money';
+import { localizeServerError } from '@/lib/serverErrors';
 import { trpc } from '@/lib/trpc/client';
 import { displayName } from '../approvals/vocab';
 
@@ -22,16 +23,33 @@ type Doc = inferRouterOutputs<AppRouter>['recovery']['creditDocuments'][number];
  */
 export function CreditDocuments({ documents }: { documents: Doc[] }) {
   const t = useT(recovery);
-  const [done, setDone] = useState<string | null>(null);
+  const locale = useLocale();
+  const router = useRouter();
+  const [done, setDone] = useState<{ text: string; undo?: string } | null>(null);
+  const undo = trpc.recovery.undoCreditDocument.useMutation();
+  const takeBack = async (invoiceId: string) => {
+    try {
+      await undo.mutateAsync({ invoiceId });
+      setDone({ text: t('credits.documentUndone') });
+    } catch (e) {
+      setDone({ text: localizeServerError(e as never, locale) });
+    }
+    router.refresh();
+  };
   if (documents.length === 0 && !done) return null;
   return (
     <section id="credit-documents" aria-labelledby="credit-documents-title" className="mt-3 scroll-mt-24 rounded-card border border-line-rule bg-surface px-4 py-3" data-testid="credit-documents">
       <h2 id="credit-documents-title" className="text-title-sm text-fg">
         {t('creditDocument.title')}
       </h2>
-      <p role="status" className="text-body-sm text-fg-secondary">
-        {done}
-      </p>
+      <div role="status" className="flex flex-wrap items-center gap-x-3 text-body-sm text-fg-secondary">
+        {done ? <span>{done.text}</span> : null}
+        {done?.undo ? (
+          <Button size="sm" variant="ghost" className="max-md:min-h-11" disabled={undo.isPending} onClick={() => void takeBack(done.undo!)} data-testid="credit-document-undo">
+            {t('credits.undo')}
+          </Button>
+        ) : null}
+      </div>
       <ul className="divide-y divide-line-rule" data-record="">
         {documents.map((d) => (
           // A new sum or a new proposal is a new question: the ticks start from it again.
@@ -42,7 +60,7 @@ export function CreditDocuments({ documents }: { documents: Doc[] }) {
   );
 }
 
-function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (text: string) => void }) {
+function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (done: { text: string; undo?: string }) => void }) {
   const t = useT(recovery);
   const locale = useLocale();
   const router = useRouter();
@@ -58,12 +76,12 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (text: string) => void
   const date = formatDate(new Date(`${doc.issuedOn}T12:00:00Z`), locale);
   const proposed = doc.proposal.length === picked.size && doc.proposal.every((p) => picked.has(p.claimId));
 
-  const run = async (action: () => Promise<unknown>, text: string) => {
+  const run = async (action: () => Promise<unknown>, text: string, undo?: string) => {
     setError(null);
     try {
       await action();
       setSettled(true);
-      onDone(text);
+      onDone({ text, undo });
       router.refresh();
     } catch (e) {
       const code = (e as { data?: { code?: string } }).data?.code;
@@ -128,7 +146,7 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (text: string) => void
               variant="secondary"
               className="max-md:min-h-11"
               disabled={busy}
-              onClick={() => run(() => confirm.mutateAsync({ invoiceId: doc.invoiceId }), t('creditDocument.recorded'))}
+              onClick={() => run(() => confirm.mutateAsync({ invoiceId: doc.invoiceId }), t('creditDocument.recorded'), doc.invoiceId)}
               data-testid="credit-document-confirm"
             >
               {t('creditDocument.confirm')}
@@ -146,6 +164,7 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (text: string) => void
                 run(
                   () => record.mutateAsync({ invoiceId: doc.invoiceId, claimIds: [...picked], expectedExclVatAgorot: doc.exclVatAgorot! }),
                   t('creditDocument.recorded'),
+                  doc.invoiceId,
                 )
               }
               data-testid="credit-document-approve"

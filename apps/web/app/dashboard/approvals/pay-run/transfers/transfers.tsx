@@ -13,6 +13,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { bankTransfers as ns } from '@/lib/i18n/messages/bankTransfers';
 import { formatIls } from '@/lib/money';
 import { displayName } from '../../vocab';
+import { PaidNotes } from '../comes-off';
 import { BankFile, PreparedFiles } from './bank-file';
 
 export type TransfersData = Extract<inferRouterOutputs<AppRouter>['bankTransfers']['list'], { enabled: true }>;
@@ -44,8 +45,12 @@ export function Transfers({ data, chosen, isOwner }: { data: TransfersData; chos
     </ul>
   );
   const off = (r: Row) => r.deductions.reduce((s, d) => s + d.amountAgorot, 0);
-  const offLine = (r: Row) =>
-    off(r) > 0 ? <span className="block text-row-sub text-fg-secondary">{t('list.off', { amount: formatIls(off(r) / 100, { locale, maximumFractionDigits: 2 }) })}</span> : null;
+  const offLine = (r: Row) => (
+    <>
+      {off(r) > 0 ? <span className="block text-row-sub text-fg-secondary">{t('list.off', { amount: formatIls(off(r) / 100, { locale, maximumFractionDigits: 2 }) })}</span> : null}
+      {r.creditInOtherFile ? <span className="block text-row-sub text-fg-secondary">{t('list.inOtherFile')}</span> : null}
+    </>
+  );
   const missing = (r: Row) => (
     <span className="text-fg-secondary" data-testid="transfer-no-details">
       {t('list.noDetails')}
@@ -88,6 +93,7 @@ export function Transfers({ data, chosen, isOwner }: { data: TransfersData; chos
 
   return (
     <div className="space-y-8" data-testid="transfers">
+      <PaidNotes />
       {chosen ? (
         <section aria-label={t('list.title')}>
           {data.rows.length === 0 ? (

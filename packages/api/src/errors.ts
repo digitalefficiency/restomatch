@@ -88,6 +88,10 @@ export const APP_ERROR_CODES = [
   'bankFile.already',
   'bankFile.unreadable',
   'bankFile.doesNotFit',
+  // A supplier's credit (recovery/creditUse.ts): nothing of it is left to come off; its document
+  // cannot be taken back because it was already used.
+  'credit.alreadyUsed',
+  'credit.inUse',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

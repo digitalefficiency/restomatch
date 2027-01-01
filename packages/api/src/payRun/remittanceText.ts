@@ -3,7 +3,7 @@
  * PURE. The server sends nothing and writes no outbox row.
  *
  *  • the invoices paid, with their totals;
- *  • offsets (G-03 `payment_deductions`), each with its credit-request number, named ONCE
+ *  • what came off (`payment_deductions`): each gap with its credit-request number, named ONCE
  *    (decision 19: one channel per state. An offset is never also listed as a credit request);
  *  • invoices held on an UNDECIDED gap: "בבדיקה · נעדכן", with NO ₪ and NO reason (decision 18);
  *  • the net = Σ paid − Σ offsets.
@@ -76,6 +76,14 @@ export interface RemittanceOffset {
   amountAgorot: number;
   /** A DECIDED reason (accepted / resolved, M5), e.g. "חוסר 2 ק״ג סלמון". */
   reason: string;
+  /** The same as a key, said in each language; wins over `reason`. */
+  reasonKey?: CopyKey;
+}
+/** A credit the supplier gave that came off: its own document's number. */
+export interface RemittanceCredit {
+  creditNoteId: string;
+  number: string | null;
+  amountAgorot: number;
 }
 export interface RemittanceInReview {
   invoiceId: string;
@@ -89,6 +97,9 @@ export interface RemittanceInput {
   paidOn: string;
   paid: RemittancePaid[];
   offsets: RemittanceOffset[];
+  credits?: RemittanceCredit[];
+  /** Offsets whose credit document has not arrived: the text asks for the paper, never for money. */
+  documentWanted?: boolean;
   /** Held on an undecided gap: named as "in review" only. */
   inReview: RemittanceInReview[];
 }
@@ -110,8 +121,15 @@ function normalise(input: RemittanceInput) {
   // An invoice paid in this run is never also "in review".
   const inReview = input.inReview.filter((r) => !paidIds.has(r.invoiceId));
   const paidSum = input.paid.reduce((s, p) => s + p.totalAgorot, 0);
-  const offSum = offsets.reduce((s, o) => s + o.amountAgorot, 0);
-  return { offsets, inReview, netAgorot: paidSum - offSum };
+  // A credit that came off several invoices is one line with its whole amount.
+  const byNote = new Map<string, RemittanceCredit>();
+  for (const c of input.credits ?? []) {
+    const had = byNote.get(c.creditNoteId);
+    byNote.set(c.creditNoteId, had ? { ...had, amountAgorot: had.amountAgorot + c.amountAgorot } : c);
+  }
+  const credits = [...byNote.values()];
+  const offSum = [...offsets, ...credits].reduce((s, o) => s + o.amountAgorot, 0);
+  return { offsets, credits, inReview, netAgorot: paidSum - offSum };
 }
 
 function render(locale: ReportLocale, input: RemittanceInput, n: ReturnType<typeof normalise>): string {
@@ -121,10 +139,12 @@ function render(locale: ReportLocale, input: RemittanceInput, n: ReturnType<type
   for (const p of input.paid) {
     lines.push(t(locale, 'remit.paidLine', { invoiceNumber: num(p.invoiceNumber), amount: ilsText(p.totalAgorot, locale) }));
   }
-  if (n.offsets.length > 0) lines.push('');
+  if (n.offsets.length + n.credits.length > 0) lines.push('');
   for (const o of n.offsets) {
-    lines.push(t(locale, 'remit.offset', { amount: ilsText(o.amountAgorot, locale), claimNo: o.claimNo, reason: o.reason }));
+    lines.push(t(locale, 'remit.offset', { amount: ilsText(o.amountAgorot, locale), claimNo: o.claimNo, reason: o.reasonKey ? t(locale, o.reasonKey) : o.reason }));
   }
+  for (const c of n.credits) lines.push(t(locale, 'remit.credit', { amount: ilsText(c.amountAgorot, locale), number: num(c.number) }));
+  if (input.documentWanted) lines.push(t(locale, 'remit.documentWanted'));
   if (n.inReview.length > 0) lines.push('');
   for (const r of n.inReview) lines.push(t(locale, 'remit.inReview', { invoiceNumber: num(r.invoiceNumber) }));
   lines.push('', t(locale, 'remit.net', { amount: ilsText(n.netAgorot, locale) }), '', t(locale, 'remit.thanks'), input.restaurantName);

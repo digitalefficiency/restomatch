@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  and, applyAuditImmutableRls, applyAuthCredentialTables, applyCoreTenantRls, auditLog, createDb, ensureRlsAppRole, eq, invoices, restaurants, sql, supplierBankAccountChanges, supplierBankAccounts,
+  and, applyAuditImmutableRls, applyAuthCredentialTables, applyCoreTenantRls, auditLog, createDb, creditNotes, ensureRlsAppRole, eq, invoices, restaurants, sql, supplierBankAccountChanges, supplierBankAccounts,
   suppliers, testDbUrl, type Database, type UserRole,
 } from '@restomatch/db';
 import { appRouter } from '../index';
@@ -446,6 +446,78 @@ describe('after the bank', () => {
     expect(await refused(as('owner', B).bankTransfers.markPaid({ fileId: f.fileId, paidOn: today(), acknowledgedFlags: [], clientMutationId: key() }))).toBe('NOT_FOUND');
     expect((await list([], 'owner', B)).files).toEqual([]);
     expect(await status(big)).toBe('matched');
+  });
+});
+
+describe('what comes off', () => {
+  const movement = (content: string) => Buffer.from(content, 'base64').toString('latin1').split('\r\n').filter((l) => l[0] === '1').map((l) => Number(l.slice(61, 74)));
+  const credit = (agorot: number) =>
+    ownerDb.insert(creditNotes).values({ restaurantId: A.restaurantId, supplierId: A.supplierId, amountAgorot: agorot, issuedOn: '2026-12-01', number: `CN-${agorot}` });
+  const paidAgorot = async (ids: string[]) => {
+    const rows = await Promise.all(ids.map(async (id) => (await ownerDb.select({ p: invoices.paidAmount }).from(invoices).where(eq(invoices.id, id)))[0]!.p));
+    return rows.reduce((s, p) => s + Math.round(Number(p) * 100), 0);
+  };
+
+  it('the list, the file, the sums function and what is recorded agree to the agora', async () => {
+    await set();
+    const ids = [await clean('1', '1000.01'), await clean('2', '500.02')];
+    await credit(100_333);
+    const [row] = (await list(ids)).rows;
+    const plan = await as('owner').payRun.deductions({ invoiceIds: ids });
+    expect(row!.payAgorot).toBe(plan.reduce((s, p) => s + p.payAgorot, 0));
+    expect(row!.payAgorot).toBe(row!.invoices.reduce((s, i) => s + i.totalAgorot, 0) - row!.deductions.reduce((s, d) => s + d.amountAgorot, 0));
+    expect(row!.deductions.length).toBeGreaterThan(0);
+    const f = await build(ids);
+    expect([movement(f.contentBase64), f.totalAgorot]).toEqual([[row!.payAgorot], row!.payAgorot]);
+    const done = await markFile(f.fileId, ids);
+    expect([done.payAgorot, await paidAgorot(ids)]).toEqual([f.totalAgorot, f.totalAgorot]);
+  });
+
+  it('one credit does not come off in two files that both wait', async () => {
+    await set();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
+    await credit(10_000);
+    const one = await build([a]);
+    const [second] = (await list([b])).rows;
+    expect(second).toMatchObject({ deductions: [], payAgorot: 40_000, creditInOtherFile: true });
+    const two = await build([b]);
+    expect(one.totalAgorot).toBeLessThan(30_000);
+    expect(two.totalAgorot).toBe(40_000);
+    // Marked in the other order too: each is recorded as it was paid.
+    await markFile(two.fileId, [b]);
+    await markFile(one.fileId, [a]);
+    expect([await paidAgorot([a]), await paidAgorot([b])]).toEqual([one.totalAgorot, 40_000]);
+  });
+
+  it('a file made again for the same invoice takes the same credit, not none', async () => {
+    await set();
+    const a = [await clean('1', '300.00')];
+    await credit(10_000);
+    const one = await build(a);
+    expect((await build(a, { again: true })).totalAgorot).toBe(one.totalAgorot);
+  });
+
+  it('a credit that came after the file stays for the next payment; one that is gone stops the marking', async () => {
+    await set();
+    const a = [await clean('1', '300.00')];
+    const f = await build(a);
+    await credit(10_000);
+    await markFile(f.fileId, a);
+    expect(await paidAgorot(a)).toBe(30_000);
+    const b = [await clean('2', '300.00')];
+    const g = await build(b);
+    expect(g.totalAgorot).toBeLessThan(30_000);
+    await ownerDb.delete(creditNotes);
+    await expect(markFile(g.fileId, b)).rejects.toMatchObject({ cause: { appCode: 'bankFile.changed', appParams: { numbers: 'DESK-2' } } });
+    expect(await status(b[0]!)).toBe('matched');
+  });
+
+  it('a supplier whose credit covers it all is not in the list, and says so', async () => {
+    await set();
+    const a = [await clean('1', '100.00')];
+    await credit(50_000);
+    const r = await list(a);
+    expect([r.rows, r.leftOut.map((x) => x.reason)]).toEqual([[], ['nothingToPay']]);
   });
 });
 

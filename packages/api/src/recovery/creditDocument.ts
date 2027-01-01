@@ -5,6 +5,7 @@ import { recordAudit } from '../audit';
 import { invoiceQuestionCount, pruneAnsweredReasons, releaseQuestionHolds } from '../catalog/linkQuestions';
 import { vatBasisOf } from '../lib/claims';
 import { readDuplicateOf } from '../lib/invoiceDedupe';
+import { removeCredit } from './creditUse';
 import { openClaimsFor, type OpenClaimForCredit } from './creditSuggest';
 import { creditVatRateBp, exclVatAgorot, lockRecovery, recordCreditNote, sameNumberNote, type CreditVatMode } from './service';
 import { suggestAllocation, type SuggestBasis } from './suggest';
@@ -114,7 +115,7 @@ export async function creditDocuments(db: Database, restaurantId: string): Promi
       ORDER BY COALESCE(i.invoice_date, i.created_at), i.id
       LIMIT 50`),
   );
-  const claims = await openClaimsFor(db, restaurantId, [...new Set(rows.flatMap((r) => (r.supplier_id ? [String(r.supplier_id)] : [])))]);
+  const claims = await openClaimsFor(db, restaurantId, [...new Set(rows.flatMap((r) => (r.supplier_id ? [String(r.supplier_id)] : [])))], { documents: true });
   // What an earlier document already takes is not offered to the next one.
   const left = new Map(claims.map((c) => [c.id, Math.max(0, c.amountAgorot - c.creditedAgorot)]));
   const out: CreditDocument[] = [];
@@ -216,6 +217,7 @@ export async function recordCreditDocument(db: Database, restaurantId: string, i
     supplierId,
     number: (row.invoice_number as string | null) || null,
     amountAgorot,
+    ...(Number(row.incl_agorot ?? 0) > 0 ? { totalAgorot: Number(row.incl_agorot) } : {}),
     issuedOn: String(row.issued_on),
     documentId: input.invoiceId,
     actorId: input.actorId,
@@ -245,7 +247,13 @@ export async function confirmCreditDocumentRecorded(
   if (state !== 'typed' || !noteId) throw new TRPCError({ code: 'CONFLICT', message: 'no_matching_credit' });
   await db
     .update(creditNotes)
-    .set({ idempotencyKey: input.invoiceId })
+    .set({
+      idempotencyKey: input.invoiceId,
+      // The paper's own total is the value, as long as nothing came off by the typed one.
+      ...(Number(row.incl_agorot ?? 0) > 0
+        ? { totalAgorot: sql`CASE WHEN EXISTS (SELECT 1 FROM payment_deductions pd WHERE pd.credit_note_id = ${noteId}::uuid AND pd.restaurant_id = ${restaurantId}::uuid) THEN total_agorot ELSE ${Number(row.incl_agorot)}::bigint END` as never }
+        : {}),
+    })
     .where(and(eq(creditNotes.id, noteId), eq(creditNotes.restaurantId, restaurantId)));
   await recordAudit(db, {
     restaurantId,
@@ -256,6 +264,36 @@ export async function confirmCreditDocumentRecorded(
     after: { creditNoteId: noteId, alreadyOnFile: true },
   });
   return { creditNoteId: noteId };
+}
+
+/**
+ * Takes press one back, as long as no money came off by this credit: its requests are again what they
+ * were, and the document waits for a press. A credit that was only tied to the document is untied.
+ */
+export async function undoCreditDocument(db: Database, restaurantId: string, input: { invoiceId: string; actorId: string }): Promise<{ invoiceId: string }> {
+  await db.execute(sql`SELECT 1 FROM invoices i WHERE i.id = ${input.invoiceId} AND i.restaurant_id = ${restaurantId} FOR NO KEY UPDATE`);
+  await lockRecovery(db, restaurantId);
+  const [note] = await db.select().from(creditNotes).where(and(eq(creditNotes.restaurantId, restaurantId), eq(creditNotes.idempotencyKey, input.invoiceId))).for('update');
+  if (!note) throw new TRPCError({ code: 'NOT_FOUND', message: 'credit not found' });
+  const [press] = rowsOf(
+    await db.execute(sql`
+      SELECT a.after ->> 'alreadyOnFile' AS tied FROM audit_log a
+      WHERE a.restaurant_id = ${restaurantId}::uuid AND a.entity_type = 'invoice' AND a.entity_id = ${input.invoiceId}::uuid AND a.action = 'recovery.credit_document_recorded'
+      ORDER BY a.at DESC, a.id DESC LIMIT 1`),
+  );
+  if (!press) throw new TRPCError({ code: 'NOT_FOUND', message: 'credit not found' });
+  const tied = press.tied === 'true';
+  if (tied) await db.update(creditNotes).set({ idempotencyKey: null }).where(and(eq(creditNotes.id, note.id), eq(creditNotes.restaurantId, restaurantId)));
+  else await removeCredit(db, restaurantId, note, input.actorId);
+  await recordAudit(db, {
+    restaurantId,
+    userId: input.actorId,
+    action: 'recovery.credit_document_undone',
+    entityType: 'invoice',
+    entityId: input.invoiceId,
+    before: { creditNoteId: note.id, amountAgorot: note.amountAgorot, ...(tied ? { alreadyOnFile: true } : {}) },
+  });
+  return { invoiceId: input.invoiceId };
 }
 
 /**

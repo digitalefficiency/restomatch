@@ -71,16 +71,22 @@ export default async function SupplierDetailPage({
     case 'ledger':
       return <SupplierLedgerTab supplierId={id} />;
     case 'details':
-    default:
+    default: {
+      // AU-19: the bank details, for the three roles that see money; the other two get nothing.
+      const bank = seesBank ? await caller.supplierBank.get({ supplierId: id }) : null;
+      const bankSection = bank ? <SupplierBank supplierId={id} initial={bank} /> : null;
+      // Payments that are stopped are said first, above the details form.
+      const waits = bank?.enabled === true && bank.account?.waits === true;
       return (
         <div className="space-y-8">
+          {waits ? bankSection : null}
           <SupplierDetailsTab supplierId={id} initial={initial} canEdit={canEdit} />
-          {/* AU-19: the bank details, for the three roles that see money; the other two get nothing. */}
-          {seesBank ? <SupplierBank supplierId={id} initial={await caller.supplierBank.get({ supplierId: id })} /> : null}
+          {waits ? null : bankSection}
           <section id="days-and-times" className="scroll-mt-24">
             <SupplierScheduleTab supplierId={id} initial={initial} canEdit={canEdit} />
           </section>
         </div>
       );
+    }
   }
 }

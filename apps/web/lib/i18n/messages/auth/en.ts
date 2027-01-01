@@ -260,6 +260,8 @@ export const en: Shape<typeof he> = {
     invoicePageQuestionOpen: 'A page of this invoice, or one that may belong to it, waits for a decision. Decide on it first.',
     invoiceReceiptOpen: "The goods receipt for this invoice is still being counted. The match runs when the count is closed, and you can edit the lines after that.",
     paymentOwnerApprovalRequired: 'Marking this one as paid is kept for the owner.',
+    creditAlreadyUsed: 'This credit was already used.',
+    creditInUse: 'Money already came off by this credit, so it stays.',
     paymentChanged: 'Something changed since the page loaded; refresh and try again.',
     paymentHeld: 'The invoice is on hold, so it was not marked; refresh the page.',
     paymentNoAmount: 'This invoice has no amount to mark as paid.',

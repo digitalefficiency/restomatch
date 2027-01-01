@@ -13,11 +13,11 @@ import { letterheadOf } from '../../routers/settings';
 import { markPaid, ownerOnlyInvoices, type MarkPaidResult, type PayActor } from '../markPaid';
 import { isBlocking, type AcknowledgedFlags } from '../preflight';
 import { runPreflight } from '../preflightData';
+import { keyOf, supplierPayments, type SupplierPayment, type SupplierPaymentPlan } from '../supplierPayments';
 import { accountsOf, changeWaits, type SupplierAccount } from './changes';
 import { ACCOUNT_WIDTH } from './details';
 import { bankAad, bankKeys } from './key';
 import { buildMasavFile, fitsMasav, masavOffered, masavReference } from './masav';
-import { supplierPayments, type SupplierPayment } from './supplierPayments';
 
 /**
  * What to transfer to each supplier for the invoices a person chose, the bank file of it, and marking
@@ -25,6 +25,8 @@ import { supplierPayments, type SupplierPayment } from './supplierPayments';
  *
  *  - The sums are read again on the server every time. A file is made only of exactly what the person
  *    saw: one invoice that changed since, and there is no file.
+ *  - What comes off (supplierPayments.ts) is worked out by the same function that marking uses. A credit
+ *    that came off in a file that still waits is not taken again by another one.
  *  - The file is built in memory and given once. What stays is one audit row: a keyed fingerprint (a
  *    plain hash would let the account number be guessed), the count, the total and the invoices.
  */
@@ -43,6 +45,8 @@ export interface LeftOutInvoice {
 export interface TransferRow extends SupplierPayment {
   supplierNameEn: string | null;
   bank: { bankCode: string; branchCode: string; last4: string; holderName: string | null } | null;
+  /** A credit of this supplier already came off in a file that was not marked yet. */
+  creditInOtherFile: boolean;
   /** Null: this row is in the file (when there is one). */
   notInFile: NotInFileReason | null;
 }
@@ -88,7 +92,7 @@ interface Read extends Transfers {
   accounts: Map<string, SupplierAccount>;
 }
 
-async function read(a: PayActor, ids: readonly string[], opts: { now: Date; readable: ReadonlySet<string> | null; lock?: boolean }): Promise<Read> {
+async function read(a: PayActor, ids: readonly string[], opts: { now: Date; readable: ReadonlySet<string> | null; reserved: readonly string[]; lock?: boolean }): Promise<Read> {
   const own = await ownInvoices(a.db, a.restaurantId, ids);
   const byId = new Map(own.map((i) => [i.id, i]));
   const rows = new Map((await payRunRowsOf(a.db, a.restaurantId, a.role, { invoiceIds: ids, now: opts.now })).map((r) => [r.inv.invoiceId, r]));
@@ -120,7 +124,7 @@ async function read(a: PayActor, ids: readonly string[], opts: { now: Date; read
   }
   // In the order the person chose them, whatever order the sums come in.
   const at = new Map(ids.map((id, i) => [id, i]));
-  const payments = (await supplierPayments(a.db, a.restaurantId, { invoiceIds: pay.map((i) => i.id) }))
+  const payments = (await supplierPayments(a.db, a.restaurantId, { invoiceIds: pay.map((i) => i.id), leaveOut: opts.reserved }))
     .map((p) => ({ ...p, invoices: [...p.invoices].sort((x, y) => at.get(x.invoiceId)! - at.get(y.invoiceId)!) }))
     .sort((x, y) => at.get(x.invoices[0]!.invoiceId)! - at.get(y.invoices[0]!.invoiceId)!);
   const out: TransferRow[] = [];
@@ -131,7 +135,12 @@ async function read(a: PayActor, ids: readonly string[], opts: { now: Date; read
     }
     const account = accounts.get(p.supplierId);
     out.push({
-      ...p,
+      supplierId: p.supplierId,
+      supplierName: p.supplierName,
+      invoices: p.invoices,
+      deductions: p.deductions,
+      payAgorot: p.payAgorot,
+      creditInOtherFile: p.options.some((o) => opts.reserved.includes(o.key)),
       supplierNameEn: byId.get(p.invoices[0]!.invoiceId)!.supplierNameEn,
       bank: account ? { bankCode: account.bankCode, branchCode: account.branchCode, last4: account.last4, holderName: account.holderName } : null,
       notInFile: notInFileOf(account, opts.readable),
@@ -175,6 +184,19 @@ interface FileRecord {
   role: string;
   /** The invoice's own total, and what the file pays on it. */
   invoices: Array<{ id: string; number: string | null; totalAgorot: number; payAgorot: number }>;
+  /** What came off in it, as `markPaid` names it. */
+  cameOff: Array<{ key: string; invoiceId: string; amountAgorot: number }>;
+}
+const cameOffOf = (plans: ReadonlyArray<Pick<SupplierPayment, 'deductions'>>): FileRecord['cameOff'] =>
+  plans.flatMap((p) => p.deductions.map((d) => ({ key: keyOf(d), invoiceId: d.invoiceId, amountAgorot: d.amountAgorot })));
+
+/**
+ * Credits that came off in a file that still waits for its mark: two files must not both take one.
+ * A file of some of these same invoices is not counted, since this one replaces it.
+ */
+function reservedBy(files: readonly FileRecord[], open: ReadonlySet<string>, ids: readonly string[]): string[] {
+  const mine = new Set(ids);
+  return [...new Set(files.filter((x) => x.invoices.some((i) => open.has(i.id)) && !x.invoices.some((i) => mine.has(i.id))).flatMap((x) => x.cameOff.map((c) => c.key)))];
 }
 async function filesOf(db: Database, restaurantId: string, by: { fileId?: string; payOn?: string } = {}): Promise<Array<FileRecord & { fileId: string; at: Date }>> {
   const rows = await db
@@ -234,7 +256,7 @@ export async function listTransfers(a: PayActor, ids: readonly string[], now = n
       readable = new Set();
     }
   }
-  const { accounts: _accounts, ...transfers } = ids.length > 0 ? await read(a, ids, { now, readable }) : { rows: [], leftOut: [], totalAgorot: 0, accounts: null };
+  const { accounts: _accounts, ...transfers } = ids.length > 0 ? await read(a, ids, { now, readable, reserved: reservedBy(files, open, ids) }) : { rows: [], leftOut: [], totalAgorot: 0, accounts: null };
   const inFile = transfers.rows.filter((r) => r.notInFile === null);
   return {
     ...transfers,
@@ -299,13 +321,15 @@ export async function buildBankFile(a: PayActor, input: BuildInput, now = new Da
   if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== input.payOn || input.payOn < today || input.payOn > last) throw appError('BAD_REQUEST', 'bankFile.badDate', 'bankFile.badDate');
   await lockFiles(a);
 
-  const { rows, leftOut, accounts } = await read(a, ids, { now, readable: new Set(keys.byKid.keys()), lock: true });
+  const files = await filesOf(a.db, a.restaurantId);
+  const reserved = reservedBy(files, await openOf(a.db, a.restaurantId, files), ids);
+  const { rows, leftOut, accounts } = await read(a, ids, { now, readable: new Set(keys.byKid.keys()), reserved, lock: true });
   const seen = new Map(input.items.map((i) => [i.invoiceId, i.expectedAgorot]));
   const moved = [...leftOut, ...rows.flatMap((r) => r.invoices.filter((i) => r.notInFile !== null || seen.get(i.invoiceId) !== i.payAgorot))];
   if (moved.length > 0) throw changed(moved);
   const totals = new Map(rows.flatMap((r) => r.invoices.map((i) => [i.invoiceId, i])));
   if (!input.again) {
-    const before = new Set((await filesOf(a.db, a.restaurantId)).flatMap((x) => x.invoices.map((i) => i.id)));
+    const before = new Set(files.flatMap((x) => x.invoices.map((i) => i.id)));
     const twice = [...totals.values()].filter((i) => before.has(i.invoiceId));
     if (twice.length > 0) throw appError('CONFLICT', 'bankFile.already', 'bankFile.already', { numbers: numbersText(twice) });
   }
@@ -331,6 +355,7 @@ export async function buildBankFile(a: PayActor, input: BuildInput, now = new Da
     totalAgorot: file.totalAgorot,
     role: a.role,
     invoices: [...totals.values()].map((i) => ({ id: i.invoiceId, number: i.number, totalAgorot: i.totalAgorot, payAgorot: i.payAgorot })),
+    cameOff: cameOffOf(rows),
   };
   await recordAudit(a.db, { restaurantId: a.restaurantId, userId: a.userId, action: FILE, entityType: 'bank_file', entityId: fileId, after: record, at: now });
   return { fileId, reference, count: file.count, totalAgorot: file.totalAgorot, fileName: `masav-${reference}.txt`, contentBase64: Buffer.from(file.bytes).toString('base64') };
@@ -353,8 +378,12 @@ export function markBankFilePaid(a: PayActor, input: { fileId: string; paidOn: s
     await lockFiles(a);
     const ids = file.invoices.map((i) => i.id);
     const rows = new Map((await payRunRowsOf(a.db, a.restaurantId, a.role, { invoiceIds: ids, now })).map((r) => [r.inv.invoiceId, r]));
-    // What is recorded is what the file paid: a credit that came since also makes it another payment.
-    const pays = new Map((await supplierPayments(a.db, a.restaurantId, { invoiceIds: ids })).flatMap((p) => p.invoices.map((i) => [i.invoiceId, i.payAgorot])));
+    // What is recorded is what the file paid. A credit or a gap that came since stays for the next
+    // payment; one of the file's own that is no longer there makes it another payment.
+    const took = new Set(file.cameOff.map((c) => c.key));
+    const plan = (leaveOut: string[]): Promise<SupplierPaymentPlan[]> => supplierPayments(a.db, a.restaurantId, { invoiceIds: ids, leaveOut });
+    const leaveOut = (await plan([])).flatMap((p) => p.options.map((o) => o.key)).filter((k) => !took.has(k));
+    const pays = new Map((await plan(leaveOut)).flatMap((p) => p.invoices.map((i) => [i.invoiceId, i.payAgorot])));
     const moved = file.invoices.filter((i) => {
       const r = rows.get(i.id);
       return !r || r.holds.length > 0 || agorot(r.inv.totalInclVat) !== i.totalAgorot || pays.get(i.id) !== i.payAgorot;
@@ -368,6 +397,7 @@ export function markBankFilePaid(a: PayActor, input: { fileId: string; paidOn: s
         method: 'bank_transfer',
         reference: `מס״ב ${file.reference}`,
         acknowledgedFlags: input.acknowledgedFlags,
+        deductions: { leaveOut, seen: file.cameOff },
         clientMutationId: `file-${clientMutationId}`,
       },
       now,

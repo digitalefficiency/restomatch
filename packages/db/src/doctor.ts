@@ -319,6 +319,11 @@ const CROSS_TENANT_CHECKS: Array<{ name: string; needs: Array<[string, string]>;
     needs: [['invoice_scans', 'restaurant_id']],
     sql: 'select count(*) from invoice_scans sc join invoices i on i.id::text = sc.invoice_id::text where sc.restaurant_id is not null and i.restaurant_id <> sc.restaurant_id',
   },
+  {
+    name: 'payment_deduction.credit_note same tenant',
+    needs: [['payment_deductions', 'credit_note_id']],
+    sql: 'select count(*) from payment_deductions d join credit_notes c on c.id = d.credit_note_id where c.restaurant_id <> d.restaurant_id',
+  },
   ...WAVE1_CROSS_TENANT_CHECKS, // 0048/0050 single-column FKs (wave1Checks.ts)
 ];
 

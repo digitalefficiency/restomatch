@@ -129,6 +129,34 @@ export const he = {
     reference: 'אסמכתא (לא חובה)',
     /** Said only when one of them has an open credit request. */
     creditStays: 'בקשת הזיכוי נשארת פתוחה מול הספק.',
+    /** What comes off, per supplier: a press takes a row out, and it waits for the next payment. */
+    off: {
+      title: 'מה יורד מהתשלום',
+      supplier: '{count, plural, one {חשבונית אחת} other {# חשבוניות}}',
+      credit: 'חשבונית זיכוי {number}',
+      gap: 'פער בחשבונית {number}',
+      noNumber: 'בלי מספר',
+      notTold: 'הספק עוד לא קיבל על זה מכתב.',
+      waits: 'מחכה לתשלום הבא.',
+      rest: 'נשארו {amount} לתשלום הבא.',
+      pay: 'לתשלום',
+      basis: 'כולל מע״מ',
+      nothing: 'אין מה להעביר, הזיכוי מכסה הכול.',
+      failed: 'לא ידוע מה יורד, אי אפשר לסמן.',
+      retry: 'נסו שוב',
+      left: 'לתשלום {amount} אחרי קיזוז',
+    },
+    /** After the marking: a text a person copies or opens. Nothing is sent by itself. */
+    note: {
+      title: 'הודעה לספק על התשלום',
+      open: 'הציגו הודעה',
+      copy: 'העתיקו',
+      copied: 'ההודעה הועתקה',
+      whatsapp: 'פתחו בוואטסאפ',
+      mail: 'פתחו במייל',
+      failed: 'ההודעה לא נטענה.',
+      close: 'סגירה',
+    },
     check: 'כדאי לבדוק לפני הסימון',
     checked: 'בדקנו, אפשר לסמן',
     blocked: 'אי אפשר לסמן חשבונית שהיא עותק.',
@@ -160,6 +188,9 @@ export const he = {
     unknownDay: 'שולמה, התאריך לא ידוע.',
     reference: 'אסמכתא',
     undo: 'בטלו את הסימון…',
+    paid: 'שולם {amount} כולל מע״מ',
+    off: 'ירדו מהתשלום',
+    waits: 'מחכה לחשבונית זיכוי',
   },
   /** The first day: old invoices that were paid before anything here recorded it. */
   past: {

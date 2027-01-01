@@ -13,6 +13,8 @@ import { countInvoicesText } from '@/lib/invoices/words';
 import { formatIls } from '@/lib/money';
 import { localizeServerError } from '@/lib/serverErrors';
 import { trpc } from '@/lib/trpc/client';
+import { displayName } from '../../vocab';
+import { showPaidNotes } from '../comes-off';
 import type { TransfersData } from './transfers';
 
 type Row = TransfersData['rows'][number];
@@ -178,6 +180,7 @@ function MarkFile({ file, today, onClose }: { file: FileRow; today: string; onCl
   const locale = useLocale();
   const toast = useToast();
   const router = useRouter();
+  const utils = trpc.useUtils();
   const ref = useRef<HTMLDialogElement>(null);
   // One dialog, one key: a press sent again after a lost answer is the same press.
   const [key] = useState(() => crypto.randomUUID());
@@ -200,6 +203,7 @@ function MarkFile({ file, today, onClose }: { file: FileRow; today: string; onCl
   const undo = async (done: { invoiceIds: string[]; markId: string }) => {
     try {
       await unmark.mutateAsync({ items: done.invoiceIds.map((invoiceId) => ({ invoiceId, expectedStatus: 'paid' as const })), undoOf: done.markId, clientMutationId: crypto.randomUUID() });
+      showPaidNotes([]);
       toast.success(tp('batch.undone'));
       router.refresh();
     } catch (e) {
@@ -214,10 +218,13 @@ function MarkFile({ file, today, onClose }: { file: FileRow; today: string; onCl
         acknowledgedFlags: flagged.map((i) => ({ invoiceId: i.invoiceId, kinds: i.flags.map((f) => f.kind) })),
         clientMutationId: key,
       });
-      toast.success(tp('batch.done', { count: done.invoiceIds.length, amount: formatIls(done.totalAgorot / 100, { locale, maximumFractionDigits: 2 }) }), {
+      toast.success(tp('batch.done', { count: done.invoiceIds.length, amount: formatIls(done.payAgorot / 100, { locale, maximumFractionDigits: 2 }) }), {
         action: { label: tp('batch.undo'), onClick: () => void undo(done) },
       });
       onClose();
+      // The message to each supplier, to read and copy; nothing is sent from here.
+      const paid = await utils.client.payRun.deductions.query({ invoiceIds: done.invoiceIds }).catch(() => []);
+      showPaidNotes(paid.map((s) => ({ supplierId: s.supplierId, name: displayName(locale, s.supplierName, s.supplierNameEn) || '—', invoiceIds: s.invoices.map((i) => i.invoiceId), paidOn: done.paidOn })));
     } catch (e) {
       failed(e);
     }

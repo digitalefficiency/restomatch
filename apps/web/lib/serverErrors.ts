@@ -55,6 +55,8 @@ const BY_APP_CODE: Record<AppErrorCode, Key> = {
   'invoice.claimInProgress': 'invoiceClaimInProgress',
   'payment.ownerApprovalRequired': 'paymentOwnerApprovalRequired',
   'payment.changed': 'paymentChanged',
+  'credit.alreadyUsed': 'creditAlreadyUsed',
+  'credit.inUse': 'creditInUse',
   'payment.held': 'paymentHeld',
   'payment.noAmount': 'paymentNoAmount',
   'payment.badDate': 'paymentBadDate',

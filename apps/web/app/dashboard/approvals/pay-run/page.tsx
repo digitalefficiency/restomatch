@@ -14,6 +14,7 @@ import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
 import { AREA_TIME_ZONE, roleWord } from '@/lib/invoices/words';
 import { displayName } from '../vocab';
 import { BranchStrip, BranchStripPlaceholder, readsBranches } from '../../chain/branch-strip';
+import { PaidNotes } from './comes-off';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
 import { localMonth } from './dates';
@@ -235,6 +236,8 @@ export default async function PayRunPage({
           offer={data.past.offer && hasPast}
         />
       ) : null}
+
+      <PaidNotes />
 
       {data.rows.length === 0 ? (
         <EmptyState

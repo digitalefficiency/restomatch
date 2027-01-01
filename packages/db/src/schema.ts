@@ -2218,7 +2218,10 @@ export const creditNotes = pgTable(
     /** Composite same-tenant FK (supplier_id, restaurant_id) in 0048 — Drizzle mirrors the column only. */
     supplierId: uuid('supplier_id').notNull(),
     number: varchar('number', { length: 64 }),
+    /** Before VAT. */
     amountAgorot: bigint('amount_agorot', { mode: 'number' }).notNull(),
+    /** The same credit incl. VAT, frozen when recorded (0074); null on older rows until their first use. */
+    totalAgorot: bigint('total_agorot', { mode: 'number' }),
     issuedOn: date('issued_on').notNull(),
     source: varchar('source', { length: 16 }).$type<'manual' | 'invoice_line'>().notNull().default('manual'),
     /** (invoice_line_id, invoice_id) → invoice_lines MATCH FULL; (invoice_id, restaurant_id) → invoices (0048). */
@@ -2539,8 +2542,8 @@ export const PAYMENT_DEDUCTION_VAT_BASES = ['incl_vat', 'excl_vat'] as const;
 export type PaymentDeductionVatBasis = (typeof PAYMENT_DEDUCTION_VAT_BASES)[number];
 
 /**
- * A SHORT-PAY record: ₪ held back from an invoice's payment, optionally for a
- * claim. Never a credit note; it changes neither the invoice nor the claim.
+ * What came off a payment: one row per credit (or accepted gap) and invoice. The one ledger that
+ * keeps each credit to one use (payRun/deductions.ts). No invoice = settled outside the system.
  */
 export const paymentDeductions = pgTable(
   'payment_deductions',
@@ -2549,10 +2552,12 @@ export const paymentDeductions = pgTable(
     restaurantId: uuid('restaurant_id')
       .notNull()
       .references(() => restaurants.id, { onDelete: 'cascade' }),
-    /** Same-tenant composite FK → invoices (ON DELETE NO ACTION) in 0071. */
-    invoiceId: uuid('invoice_id').notNull(),
+    /** Same-tenant composite FK → invoices (ON DELETE NO ACTION) in 0071; nullable since 0074 (CHECK: an invoice or a credit). */
+    invoiceId: uuid('invoice_id'),
     /** Same-tenant composite FK → recovery_claims (ON DELETE SET NULL (claim_id)) in 0071. */
     claimId: uuid('claim_id'),
+    /** The credit that came off, or that later documented this gap. Same-tenant FK in 0074. */
+    creditNoteId: uuid('credit_note_id'),
     /** Integer agorot, > 0. */
     amountAgorot: bigint('amount_agorot', { mode: 'number' }).notNull(),
     /** Whether amount_agorot includes VAT: 'incl_vat' | 'excl_vat' (CHECK in 0071). */
@@ -2563,6 +2568,7 @@ export const paymentDeductions = pgTable(
   (t) => [
     unique('payment_deductions_id_restaurant_id_key').on(t.id, t.restaurantId),
     index('payment_deductions_invoice_idx').on(t.invoiceId, t.restaurantId),
+    index('payment_deductions_credit_note_idx').on(t.creditNoteId, t.restaurantId),
     index('payment_deductions_claim_idx').on(t.claimId, t.restaurantId),
     index('payment_deductions_restaurant_idx').on(t.restaurantId, t.createdAt),
     index('payment_deductions_created_by_idx').on(t.createdBy),

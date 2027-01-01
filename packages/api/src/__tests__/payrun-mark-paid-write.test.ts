@@ -77,7 +77,7 @@ describe('the mark', () => {
     const d = await as('bookkeeper').invoices.detail({ invoiceId: id });
     expect(d.payment!.status).toBe('paid');
     // Of a supplier never paid before: the owner's mark, so the owner's undo.
-    expect(d.paymentRecord).toEqual({ mark: null, paid: { on: '2026-12-28', method: 'check', reference: '1044', canUndo: false } });
+    expect(d.paymentRecord).toEqual({ mark: null, paid: { on: '2026-12-28', method: 'check', reference: '1044', canUndo: false, agorot: 117_000, cameOff: [] } });
   });
 
   it('an invoice whose gaps are decided is payable; an open one holds it, whatever the leak', async () => {
@@ -317,7 +317,7 @@ describe('the undo leaves the invoice exactly as it was', () => {
 
   it('a paid invoice with no record of how it came to be paid is not taken back to a guess', async () => {
     const { invoiceId } = await paidBefore();
-    expect((await as('owner').invoices.detail({ invoiceId })).paymentRecord!.paid).toEqual({ on: null, method: null, reference: null, canUndo: false });
+    expect((await as('owner').invoices.detail({ invoiceId })).paymentRecord!.paid).toEqual({ on: null, method: null, reference: null, canUndo: false, agorot: null, cameOff: [] });
     await expect(undo([invoiceId], { reason: 'נרשם בטעות' })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED', cause: { appCode: 'payment.noRecord' } });
   });
 

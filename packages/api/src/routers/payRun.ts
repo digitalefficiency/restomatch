@@ -54,6 +54,7 @@ import {
   unmarkPaid,
   type PastOffer,
 } from '../payRun/markPaid';
+import { supplierPayments } from '../payRun/supplierPayments';
 import { acknowledgedFlagsSchema, makePreflightProcedures } from '../payRun/procedures';
 
 /** The charts leak exclusion list (LEAK_EXCLUDED_TYPES) as SQL values. */
@@ -785,6 +786,8 @@ export const paymentMethodInput = z.preprocess(
 );
 
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const DEDUCTION_KEY = z.string().regex(/^(credit|gap):[0-9a-f-]{36}$/);
+const LEAVE_OUT = z.array(DEDUCTION_KEY).max(2000);
 const MARK_PAID_INPUT = z.object({
   items: z
     .array(ITEM.extend({ /** The total the person saw, integer agorot: another one now is a CONFLICT. */ expectedTotalAgorot: z.number().int().optional() }))
@@ -797,6 +800,13 @@ const MARK_PAID_INPUT = z.object({
   reference: z.string().trim().max(120).optional(),
   /** AU-14: the soft pre-flight flags the person ticked in the confirm dialog, per invoice. */
   acknowledgedFlags: acknowledgedFlagsSchema,
+  /** What the dialog showed coming off (payRun.deductions), and the rows a press left out. */
+  deductions: z
+    .object({
+      leaveOut: LEAVE_OUT,
+      seen: z.array(z.object({ key: DEDUCTION_KEY, invoiceId: z.string().uuid(), amountAgorot: z.number().int().positive() })).max(5000),
+    })
+    .optional(),
   clientMutationId: z.string().min(8).max(80),
 });
 const REASON = z.string().trim().min(3).max(300);
@@ -998,6 +1008,17 @@ export const payRunRouter = router({
     await assertMayMark(ctx, input.items.map((i) => i.invoiceId));
     return markPaid(actorOf(ctx), input);
   }),
+
+  /**
+   * What each supplier is paid for these invoices: what comes off and why, and what is left. Of a
+   * paid invoice: what did come off. Read only; `leaveOut` is what a press took out of this payment.
+   */
+  deductions: financeProcedure
+    .input(z.object({ invoiceIds: z.array(z.string().uuid()).min(1).max(200), leaveOut: LEAVE_OUT.default([]) }))
+    .query(async ({ ctx, input }) => {
+      await assertOwnInvoices(ctx.db, ctx.session.restaurantId, input.invoiceIds);
+      return supplierPayments(ctx.db, ctx.session.restaurantId, input);
+    }),
 
   /**
    * "שלחו תזכורת" on a held row the viewer cannot decide: ONE in-app reminder to the decider of

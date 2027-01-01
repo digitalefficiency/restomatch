@@ -91,6 +91,9 @@ export type AuditAction =
   | 'discrepancy.decided'
   | 'discrepancy.reopened'
   | 'recovery.transitioned'
+  | 'recovery.credit_settled'
+  | 'recovery.credit_settle_undone'
+  | 'recovery.credit_document_undone'
   | 'recovery.credit_document_recorded' // a supplier's credit note, recorded by a person
   | 'recovery.credit_document_is_invoice' // a person ruled it a regular invoice
   // Receiving
