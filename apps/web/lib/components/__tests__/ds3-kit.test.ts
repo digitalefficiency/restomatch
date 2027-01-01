@@ -650,11 +650,11 @@ describe("DS3-03's requests to the shared components", () => {
     expect(render(h(Money, { value: 760, context: 'hero' }))).toContain('text-metric-hero');
   });
 
-  it('DeltaBadge: a good change in the T3 role, a bad one in ink with the leak-coloured arrow', async () => {
+  it('DeltaBadge: a fall is calm (green is only for money that came back), a rise in ink with the leak-coloured arrow', async () => {
     const { DeltaBadge } = await import('../views/DeltaBadge');
     const good = render(h(DeltaBadge, { current: 80, previous: 100, compare: 'prev' }));
-    expect(good).toContain('text-gold');
-    expect(good).not.toContain('text-primary');
+    expect(good).toContain('text-muted');
+    expect(good).not.toMatch(/text-gold|text-primary|stroke-danger-dot/);
     const bad = render(h(DeltaBadge, { current: 120, previous: 100, compare: 'prev' }));
     expect(bad).toContain('text-fg');
     expect(bad).toMatch(/stroke-danger-dot/);

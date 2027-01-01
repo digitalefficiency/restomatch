@@ -10,8 +10,8 @@ import { deltaView, type Compare } from './state';
 
 /**
  * A change against the comparison period: one arrow, a word and the figure (UNSLOP-04). For a leak, up is bad (ink words, the arrow in the
- * leak colour; DS3) and down is good (the T3 green, `text-gold`); `upIsGood` flips that for spend-like figures shown
- * neutrally. Renders nothing when compare is off or `previous` is undefined (not compared). With `thinBase` (isThinBase)
+ * leak colour; DS3) and down is calm grey: green is only for money that came back. `upIsGood` flips that for spend-like
+ * figures shown neutrally. Renders nothing when compare is off or `previous` is undefined (not compared). With `thinBase` (hero/model tooEarlyForPct)
  * it shows only the calm ₪ difference — never a % or a red arrow against a period
  * that has almost no data.
  */
@@ -28,7 +28,8 @@ export function DeltaBadge({
   thinBase = false,
   className,
 }: {
-  current: number;
+  /** null = not known yet: no change is shown. */
+  current: number | null;
   /** null = compared, but there is no base (says so); undefined = not compared here (renders nothing). */
   previous: number | null | undefined;
   /** What it is compared with, e.g. "מול 1–25 בספט׳" (default: "vs the previous period"). */
@@ -43,7 +44,7 @@ export function DeltaBadge({
   bare?: boolean;
   /** What the numbers are: ₪ (default), a ratio (leak %) or a count. */
   kind?: 'ils' | 'ratio' | 'count';
-  /** The comparison period is too thin to compare (isThinBase). */
+  /** Too early for a percent (hero/model tooEarlyForPct). */
   thinBase?: boolean;
   className?: string;
 }) {
@@ -86,9 +87,9 @@ export function DeltaBadge({
   // DS3: colour by meaning, and a money figure is never red. Bad keeps its words in ink; only the
   // arrow takes the leak colour.
   const bad = !flat && !neutral && up !== upIsGood;
-  const tone = flat || neutral ? 'text-muted' : bad ? 'text-fg' : 'text-gold';
+  const tone = bad ? 'text-fg' : 'text-muted';
   const Icon = flat ? Minus : up ? TrendingUp : TrendingDown;
-  const pct = v.kind === 'change' && v.pct != null ? formatPercent(Math.abs(v.pct), locale, 1) : null;
+  const pct = v.kind === 'change' ? formatPercent(Math.abs(v.pct), locale, 1) : null;
   const byPct = pct !== null && !showAmount;
   const text = flat ? t('delta.flat') : t(up ? 'delta.up' : 'delta.down', { by: byPct ? pct : abs(Math.abs(diff)) });
   return (

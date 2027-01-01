@@ -34,12 +34,13 @@ export function bucketLabel(bucket: 'day' | 'month', iso: string, locale: Locale
 
 /**
  * A compact day span for a comparison sentence: "1–25 באוק׳" / "1–25 Oct", or
- * "28 בספט׳ – 3 באוק׳" across months. `endIso` is exclusive; a span still
+ * "28 בספט׳ – 3 באוק׳" across months; one day is "1 בדצמבר", never "1–1 בדצמ׳". `endIso` is exclusive; a span still
  * running is cut at `nowIso` (the to-date stretch an aligned compare covers).
  */
 export function spanLabel(startIso: string, endIso: string, locale: Locale, nowIso?: string): string {
   const end = new Date(endIso).getTime() - 1;
   const last = new Date(nowIso ? Math.min(end, new Date(nowIso).getTime()) : end);
+  if (localDay(startIso) === localDay(last)) return formatDate(startIso, locale, { day: 'numeric', month: 'long' });
   const sameMonth = localDay(startIso).slice(0, 7) === localDay(last).slice(0, 7);
   const dm: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
   return sameMonth

@@ -1,4 +1,5 @@
 import type { PaceSeries } from '../data-viz';
+import { isThinBase } from '../views/state';
 
 /**
  * The honest leak hero's rules (W1-05, DS3 SPEC §10.1), kept pure so the home, the showcase and
@@ -73,6 +74,21 @@ export function heroDelta(
     amountIls: Math.abs(diffAgorot) / 100,
     pct: thin ? null : diffAgorot / Math.round(previous.leakIls * 100),
   };
+}
+
+/**
+ * "מוקדם לאחוז", one rule for the home and the leak screens: few checked invoices now or in the period
+ * compared with, or a comparison period with almost no spend. Then a change is its ₪ alone, never a %.
+ */
+export function tooEarlyForPct(
+  current: Pick<HeroFigures, 'matchedInvoiceCount' | 'spendIls'>,
+  previous: Pick<HeroFigures, 'matchedInvoiceCount' | 'spendIls'>,
+): boolean {
+  return (
+    current.matchedInvoiceCount < THIN_BASE_INVOICES ||
+    previous.matchedInvoiceCount < THIN_BASE_INVOICES ||
+    isThinBase(current.spendIls, previous.spendIls)
+  );
 }
 
 /**

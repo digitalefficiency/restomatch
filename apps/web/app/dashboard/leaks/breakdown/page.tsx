@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { UserRole } from '@restomatch/db';
 import { heroWithMoney } from '@/lib/heroMoney';
+import { tooEarlyForPct } from '@/lib/components/hero';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ArrowRight, ExternalLink, FileBarChart, FileCheck2, FileText, Hourglass, Info } from 'lucide-react';
 import { WhyLine, whySegments } from '@/lib/components/flags';
@@ -31,7 +32,6 @@ import { views as viewsNs } from '@/lib/i18n/messages/views';
 import {
   DeltaBadge,
   compareSpanLabel,
-  isThinBase,
   ViewToolbar,
   isDefaultData,
   localDay,
@@ -100,7 +100,7 @@ export default async function LeakBreakdownPage({
   const rowsTotal = sumAgora(leaking.map((r) => r.leakIls));
   // The list is capped (limit); anything it does not show is named, so Σ rows + rest = the hero.
   const notShownIls = Math.round((hero.leakIls - rowsTotal) * 100) / 100;
-  const previous = summary.previous && summary.previous.invoiceCount > 0 ? summary.previous : null;
+  const previous = summary.previous && summary.previous.invoiceCount > 0 ? heroWithMoney(summary.previous) : null;
   const vs = previous
     ? tv('delta.vsSpan', compareSpanLabel(hero, previous, locale, new Date().toISOString()))
     : undefined;
@@ -185,13 +185,13 @@ export default async function LeakBreakdownPage({
           {hero.leakPct != null ? (
             <p className="text-sm text-muted">{t('breakdown.ofSpend', { pct: formatPercent(hero.leakPct, locale, 1) })}</p>
           ) : null}
-          {previous ? (
+          {previous && hero.matchedInvoiceCount > 0 ? (
             <DeltaBadge
               className="mt-1"
               current={hero.leakIls}
               previous={previous.leakIls}
               compare={view.compare}
-              thinBase={isThinBase(hero.spendIls, previous.spendIls)}
+              thinBase={tooEarlyForPct(hero, previous)}
               vs={vs}
               showAmount
             />

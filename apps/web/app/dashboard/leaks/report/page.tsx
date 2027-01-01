@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { heroWithMoney } from '@/lib/heroMoney';
+import { tooEarlyForPct } from '@/lib/components/hero';
 import { permanentRedirect } from 'next/navigation';
 import { legacyPeriodRedirect, monthParams } from '../period-url';
 import { ReportExportButtons } from './ExportButtons';
@@ -20,7 +21,7 @@ import { Card, SectionHeader } from '@/lib/components';
 import { discrepancyLabel, displayName } from '../../approvals/vocab';
 import { PrintButton } from '../claims/print-button';
 import { views as viewsNs } from '@/lib/i18n/messages/views';
-import { DeltaBadge, ViewToolbar, compareSpanLabel, isThinBase, parseView } from '@/lib/components/views';
+import { DeltaBadge, ViewToolbar, compareSpanLabel, parseView } from '@/lib/components/views';
 import { approvedNotClaimed, sumAgora } from '../claims/letters';
 import { ALL_CLAIMS } from '../../recovery/logic';
 import { LeakStateNote, leakStateOf } from '../leak-state';
@@ -95,7 +96,7 @@ export default async function LeakReportPage({
     return <RoleCard title={t('report.title')} body={t('report.roleOnly')} />;
   }
   let report: Awaited<ReturnType<typeof caller.owner.leakReport>>;
-  let previous: { leakIls: number; spendIls: number; invoiceCount: number; monthStart: string; monthEnd: string } | null = null;
+  let previous: { leakIls: number; spendIls: number; invoiceCount: number; matchedInvoiceCount: number; monthStart: string; monthEnd: string } | null = null;
   try {
     const [r, prev] = await Promise.all([
       caller.owner.leakReport({ month }),
@@ -260,21 +261,21 @@ export default async function LeakReportPage({
             {hero.spendIls > 0 ? (
               <p className="text-sm text-muted">{t('report.spendBase', { spend: ils(hero.spendIls, 0), count: num(checkedCount) })}</p>
             ) : null}
-            {previous && vs ? (
+            {previous && vs && hero.matchedInvoiceCount > 0 ? (
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1" data-testid="report-compare">
                 <DeltaBadge
                   current={hero.leakIls}
                   previous={previous.leakIls}
                   compare={view.compare}
-                  thinBase={isThinBase(hero.spendIls, previous.spendIls)}
+                  thinBase={tooEarlyForPct(hero, previous)}
                   vs={vs}
                   showAmount
                 />
                 <DeltaBadge
-                  current={hero.spendIls}
+                  current={hero.spendIls || null}
                   previous={previous.spendIls}
                   compare={view.compare}
-                  thinBase={isThinBase(hero.spendIls, previous.spendIls)}
+                  thinBase={tooEarlyForPct(hero, previous)}
                   vs={vs}
                   neutral
                 />

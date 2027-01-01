@@ -16,7 +16,7 @@ import { overview as overviewNs } from '@/lib/i18n/messages/overview';
 import { cn } from '@/lib/components';
 import { DrillLink } from '@/lib/components/drill';
 import { StatusDot } from '@/lib/components/feedback';
-import { HeroFold, THIN_BASE_INVOICES, agorotOf, heroDelta, heroMonthKey, showsPct } from '@/lib/components/hero';
+import { HeroFold, THIN_BASE_INVOICES, agorotOf, heroDelta, heroMonthKey, showsPct, tooEarlyForPct } from '@/lib/components/hero';
 import { HERO_LINK } from '@/lib/components/hero/classes';
 import {
   BreakdownChart,
@@ -27,7 +27,6 @@ import {
   ViewGroupPicker,
   ViewNavProvider,
   hasFilters,
-  isThinBase,
   rangeLabel,
   serializeView,
   toViewInput,
@@ -67,8 +66,8 @@ export async function LeakExplorer({ view }: { view: ViewState }) {
   const prevMoney = summary.previous ? heroWithMoney(summary.previous) : null;
   // As on the home: a period in which nothing was checked is no base, even when it has invoices.
   const prev = prevMoney && prevMoney.matchedInvoiceCount > 0 ? prevMoney : null;
-  // A comparison period with almost no data gets a calm ₪ difference, not a % alarm.
-  const thinBase = prev ? isThinBase(cur.spendIls, prev.spendIls) : false;
+  // Where the home says "מוקדם לאחוז" (or last month has almost no data): a calm ₪ difference, no %.
+  const thinBase = prev ? tooEarlyForPct(cur, prev) : false;
   const whole = (v: number) => formatIls(v, { locale });
   const exact = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });
   const state = leakStateOf(cur);
@@ -203,7 +202,7 @@ export async function LeakExplorer({ view }: { view: ViewState }) {
                   <p
                     className={cn(
                       'mt-1.5 flex items-start gap-x-1.5 text-body-sm tabular-nums',
-                      change.direction === 'same' || thinBase ? 'text-fg-secondary' : change.direction === 'down' ? 'font-medium text-gold' : 'font-medium text-fg',
+                      change.direction === 'up' && !thinBase ? 'font-medium text-fg' : 'text-fg-secondary',
                     )}
                     data-testid="explorer-delta"
                     data-direction={change.direction}
@@ -252,11 +251,11 @@ export async function LeakExplorer({ view }: { view: ViewState }) {
                     <div className="mt-3 text-body-sm first:mt-0" data-testid="explorer-changes">
                       <h3 className="font-medium text-fg-secondary">{t('explorer.changes', { against })}</h3>
                       <dl className="mt-1 max-w-md">
-                        <ChangeRow label={t('kpis.pct')} value={cur.leakPct != null ? formatPercent(cur.leakPct, locale, 1) : '—'}>
-                          <DeltaBadge current={cur.leakPct ?? 0} previous={prev.leakPct ?? 0} compare={view.compare} thinBase={thinBase} kind="ratio" bare />
+                        <ChangeRow label={t('kpis.pct')} value={pct ?? '—'}>
+                          <DeltaBadge current={cur.leakPct} previous={prev.leakPct} compare={view.compare} thinBase={thinBase} kind="ratio" bare />
                         </ChangeRow>
                         <ChangeRow label={t('kpis.spend')} value={whole(cur.spendIls)}>
-                          <DeltaBadge current={cur.spendIls} previous={prev.spendIls} compare={view.compare} thinBase={thinBase} neutral bare />
+                          <DeltaBadge current={cur.spendIls || null} previous={prev.spendIls} compare={view.compare} thinBase={thinBase} neutral bare />
                         </ChangeRow>
                         <ChangeRow label={t('kpis.invoices')} value={formatNumber(cur.invoicesWithLeak, locale)}>
                           <DeltaBadge current={cur.invoicesWithLeak} previous={prev.invoicesWithLeak} compare={view.compare} thinBase={thinBase} kind="count" bare />

@@ -47,7 +47,7 @@ export function BreakdownChart({
   chart: ChartType;
   density?: Density;
   compare?: Compare;
-  /** The comparison period is too thin to judge (isThinBase): the changes stay grey. */
+  /** The comparison period is too thin to judge (hero/model tooEarlyForPct): the changes stay grey. */
   thinBase?: boolean;
   caption: string;
   keyHeader: string;
@@ -206,10 +206,10 @@ export function BreakdownChart({
   );
 }
 
-/** The change of one row, in shekels: a rise in ink with a red arrow, a fall in green, grey on a thin base. */
+/** The change of one row, in shekels: a rise in ink with a red arrow; a fall (not money that came back) and a thin base in grey. */
 function RowChange({ row, thinBase }: { row: ChartRow; thinBase: boolean }) {
   if (row.previous == null) return <span className="text-fg-tertiary">—</span>;
-  return <Delta current={row.value} previous={row.previous} goodWhen={thinBase ? 'neutral' : 'down'} />;
+  return <Delta current={row.value} previous={row.previous} goodWhen={thinBase || row.value < row.previous ? 'neutral' : 'down'} />;
 }
 
 function LineFace({
