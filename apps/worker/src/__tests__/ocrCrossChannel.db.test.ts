@@ -33,7 +33,7 @@ const PRINTED = '514778125';
 const read = (businessId?: string, over: object = {}): InvoiceOcrResult =>
   ({
     supplier: { name: 'ירקות השדה', ...(businessId ? { businessId } : {}) },
-    invoiceNumber: null,
+    invoiceNumber: 'S-0',
     invoiceDate: '2026-10-30',
     allocationNumber: null,
     lines: [{ rawDescription: 'עגבניות', qty: 2, unit: 'kg', unitPrice: 10, lineTotal: 20, vatRate: 0.18, confidence: 0.99 }],
