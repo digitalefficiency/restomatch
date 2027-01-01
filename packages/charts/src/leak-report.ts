@@ -2,7 +2,7 @@ import { sql, type Database } from '@restomatch/db';
 import { computeLeakHero, type LeakHero } from './leak-hero';
 import { CLAIM_STATES, claimedAgorotOf, computeLeakLedger, heroLeakByInvoice, partitionOf, type LeakPartition } from './leak-ledger';
 import { readClosedLeakMonth, type LeakIssueRow } from './leak-month';
-import { LEAK_EXCLUDED_TYPES, LEAK_FILTER, LIVE_DUPLICATE, originalChecked } from './leak-views';
+import { LEAK_FILTER, LIVE_DUPLICATE, originalChecked } from './leak-views';
 
 /**
  * The monthly leak report — the one-page, print-ready story an owner can hand
@@ -311,7 +311,7 @@ export async function computeCappedIssues(db: Database, restaurantId: string, lo
         AND COALESCE(i.invoice_date, i.created_at) >= ${lo}::timestamptz
         AND COALESCE(i.invoice_date, i.created_at) < ${hi}::timestamptz
         AND d.delta_amount IS NOT NULL
-        AND d.severity IN ('warn','block') AND d.type NOT IN (${sql.join(LEAK_EXCLUDED_TYPES.map((t) => sql`${t}`), sql`, `)})
+        AND ${LEAK_FILTER}
     )
     SELECT type, COUNT(*) AS cnt, SUM(LEAST(raw, GREATEST(0, cap - (cum - raw)))) AS agorot
     FROM lines

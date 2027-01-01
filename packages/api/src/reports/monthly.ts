@@ -5,7 +5,7 @@ import { EMAIL_COLORS as C, renderEmail, ilsSpan, type RenderedEmail } from '../
 import { isFeatureOn } from '../lib/featureGate';
 import { localDateKeyInTz } from '../lib/time';
 import { computeRecoverySummary, returnedInMonth, syncClaims } from '../recovery/service';
-import { formatIlsAgorot, formatIlsSigned, formatPct, ilsToAgorot, type ReportLocale } from './money';
+import { formatIlsAgorot, formatPct, ilsToAgorot, type ReportLocale } from './money';
 
 /**
  * Owner G-14 Q2 (21.11): the monthly report shows no "נתפס לפני תשלום" until H-03 (the real
@@ -152,7 +152,7 @@ export async function computeMonthlyReport(
   const today = await computeLeakReport(db, restaurantId, month, { live: true });
   const report = closed?.report ?? today;
   // Claims are materialised lazily (tracker views, the 08:30 reminders job);
-  // this job runs at 07:45 on the 5th and its snapshot is frozen once sent, so
+  // this job runs at 07:45 on the 10th and its snapshot is frozen once sent, so
   // sync first or every discrepancy accepted since the last sync is missing
   // from "still owed" / sendClaims for good.
   const recoveryTracked = await isFeatureOn(db, restaurantId, 'recovery');
@@ -449,6 +449,11 @@ export const REPORT_PCT_MIN_INVOICES = 5;
 export function showsReportPct(d: Pick<MonthlyReportData, 'spendAgorot' | 'leakPct' | 'checkedInvoiceCount'>): boolean {
   if (d.spendAgorot <= 0 || d.leakPct == null) return false;
   return d.checkedInvoiceCount == null || d.checkedInvoiceCount >= REPORT_PCT_MIN_INVOICES;
+}
+
+/** A change, with its sign: "+₪50" / "-₪50" (the same text as the negative amount, so both read alike in Hebrew). */
+function formatIlsSigned(agorot: number, opts: { locale?: ReportLocale; maximumFractionDigits?: number } = {}): string {
+  return agorot > 0 ? formatIlsAgorot(-agorot, opts).replace('-', '+') : formatIlsAgorot(agorot, opts);
 }
 
 /** dd.MM.yyyy, the restaurant's calendar day. */
