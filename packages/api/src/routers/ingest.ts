@@ -12,7 +12,6 @@ import {
   ingestDocuments,
   ingestMessages,
   ingestSenders,
-  invoiceLines,
   invoices,
   restaurants,
   sql,
@@ -30,7 +29,14 @@ import {
 } from '@restomatch/ingest';
 import { appError } from '../errors';
 import { featureEnabled } from '../lib/features';
-import { enqueueIngestJobs, INGEST_FEATURE, messageStatus, registerIngestedDocument } from '../ingest/pipeline';
+import { enqueueIngestJobs, INGEST_FEATURE, refreshMessageStatus, registerIngestedDocument } from '../ingest/pipeline';
+import { readOutcomes, registerLooseInvoice, type LooseResult, type ReadOutcome } from '../ingest/loose';
+import { SHA256 } from '../ingest/looseRef';
+import { intakeOption, requireOption } from '../ingest/options';
+import { answerCopy, copyQuestions, crossChannelHold, rematchAnswered, type CopyAnswer, type CopyQuestion } from '../ingest/crossChannel';
+import { acceptProposal, dismissProposal, senderProposals, type SenderProposal } from '../ingest/senderProposals';
+import { waitingGroups, type WaitingGroup } from '../ingest/handwork';
+import { recordAudit } from '../audit';
 import { linkInvoiceSupplier, matchLinkedInvoice, type LinkSupplierResult } from '../ingest/invoiceSupplier';
 import { openSupplierQuestions, type OpenSupplierQuestion } from '../ingest/supplierSuggest';
 import { withIdempotency } from '../lib/idempotency';
@@ -205,18 +211,6 @@ async function approveOne(
   return reg;
 }
 
-async function refreshMessageStatus(db: Database, restaurantId: string, messageId: string) {
-  const docs = await db
-    .select({ status: ingestDocuments.status })
-    .from(ingestDocuments)
-    .where(and(eq(ingestDocuments.messageId, messageId), eq(ingestDocuments.restaurantId, restaurantId)));
-  const status = messageStatus(docs.map((d) => d.status));
-  await db
-    .update(ingestMessages)
-    .set({ status })
-    .where(and(eq(ingestMessages.id, messageId), eq(ingestMessages.restaurantId, restaurantId)));
-}
-
 /**
  * Invoice ingestion settings + inbox (flags ingestWhatsapp / ingestEmail).
  * Reads are financeProcedure; anything that changes routing (tokens, the
@@ -321,7 +315,125 @@ export const ingestRouter = router({
       await assertSupplierOwned(ctx.db, input.supplierId, restaurantId);
       return withIdempotency(ctx, { key: clientMutationId, procedure: 'ingest.setInvoiceSupplier', input: request }, async () => {
         const out = await linkInvoiceSupplier(ctx.db, { restaurantId, userId, invoiceId: input.invoiceId, supplierId: input.supplierId });
+        // AU-10: only now is it known whose invoice it is, so only now can it be seen to be the same paper as another.
+        if (out.linked && (await crossChannelHold(ctx.db, restaurantId, input.invoiceId))) return { ...out, matching: false };
         if (out.linked && out.matching) ctx.afterCommit((db) => matchLinkedInvoice(db, restaurantId, input.invoiceId));
+        return out;
+      });
+    }),
+
+  /**
+   * AU-10: an invoice that came without a delivery. The file was stored by `scans.upload` under the id
+   * derived from its bytes, so the same file is one invoice however often, and by whomever, it is sent.
+   * Needs no intake channel: a restaurant with WhatsApp and e-mail off uploads too.
+   */
+  registerLooseInvoice: can('intake.approve', financeProcedure)
+    .input(
+      z.object({
+        storagePath: z.string().min(1).max(512),
+        sha256: z.string().regex(SHA256),
+        supplierId: z.string().uuid().nullable().default(null),
+        clientMutationId: z.string().uuid(),
+      }),
+    )
+    .mutation(async ({ ctx, input }): Promise<LooseResult> => {
+      const { restaurantId, userId } = ctx.session;
+      const { clientMutationId, ...request } = input;
+      await requireOption(ctx.db, restaurantId, 'looseUpload');
+      if (input.supplierId) await assertSupplierOwned(ctx.db, input.supplierId, restaurantId);
+      return withIdempotency(ctx, { key: clientMutationId, procedure: 'ingest.registerLooseInvoice', input: request }, async () => {
+        const { job, ...out } = await registerLooseInvoice(ctx.db, { restaurantId, userId, ...request });
+        if (job) ctx.afterCommit(() => enqueueIngestJobs([job]));
+        return out;
+      });
+    }),
+
+  /** AU-10: how the reading of the files just uploaded is going. Foreign and unknown ids are absent. */
+  readStatus: financeProcedure
+    .input(z.object({ invoiceIds: z.array(z.string().uuid()).min(1).max(50) }))
+    .query(async ({ ctx, input }): Promise<Array<{ invoiceId: string } & ReadOutcome>> => {
+      const out = await readOutcomes(ctx.db, ctx.session.restaurantId, input.invoiceIds);
+      return [...out].map(([invoiceId, o]) => ({ invoiceId, ...o }));
+    }),
+
+  /**
+   * AU-10: what needs a hand, in one read: the waiting documents by sender, the known senders to add,
+   * and the invoices that may be one paper twice. Open with the channels off too: then only the last.
+   */
+  handwork: financeProcedure.query(
+    async ({ ctx }): Promise<{ groups: WaitingGroup[]; proposals: SenderProposal[]; copies: CopyQuestion[]; canUpload: boolean }> => {
+      const rid = ctx.session.restaurantId;
+      const flags = await ingestFlags(ctx.db, rid);
+      return {
+        groups: await waitingGroups(ctx.db, rid, flags),
+        proposals: (await intakeOption(ctx.db, rid, 'senderProposals')) ? await senderProposals(ctx.db, rid, new Date(), flags) : [],
+        copies: await copyQuestions(ctx.db, rid),
+        canUpload: await intakeOption(ctx.db, rid, 'looseUpload'),
+      };
+    },
+  ),
+
+  /** AU-10: one press puts a known sender on the list. A basis that no longer holds, or a sender already listed → CONFLICT. */
+  acceptSenderProposal: managerProcedure
+    .input(
+      z.object({
+        kind: KindEnum,
+        sender: z.string().min(3).max(320),
+        supplierId: z.string().uuid(),
+        basis: z.enum(['supplier_contact', 'approved_twice']),
+        clientMutationId: z.string().uuid(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { restaurantId, userId } = ctx.session;
+      const { clientMutationId, ...request } = input;
+      const on = await requireIngest(ctx.db, restaurantId, input.kind);
+      await requireOption(ctx.db, restaurantId, 'senderProposals');
+      await assertSupplierOwned(ctx.db, input.supplierId, restaurantId);
+      return withIdempotency(ctx, { key: clientMutationId, procedure: 'ingest.acceptSenderProposal', input: request }, () =>
+        acceptProposal(ctx.db, { restaurantId, userId, ...request, now: new Date(), on }),
+      );
+    }),
+
+  /** AU-10: "not now": the same proposal is not shown for 90 days. Writes only the audit row. */
+  dismissSenderProposal: managerProcedure
+    .input(z.object({ kind: KindEnum, sender: z.string().min(3).max(320) }))
+    .mutation(async ({ ctx, input }) => {
+      const { restaurantId, userId } = ctx.session;
+      const on = await requireIngest(ctx.db, restaurantId, input.kind);
+      await requireOption(ctx.db, restaurantId, 'senderProposals');
+      // Only what is proposed can be dismissed: a second press, or any other sender, writes nothing.
+      const shown = (await senderProposals(ctx.db, restaurantId, new Date(), on)).some((p) => p.kind === input.kind && p.sender === input.sender);
+      if (shown) await dismissProposal(ctx.db, { restaurantId, userId, kind: input.kind, sender: input.sender });
+      return { dismissed: shown };
+    }),
+
+  /** AU-10: may this invoice be the same paper as another, or was it ruled so? Null when neither. Finance roles only. */
+  copyQuestionOf: financeProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .query(async ({ ctx, input }): Promise<CopyQuestion | null> => {
+      const rid = ctx.session.restaurantId;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, rid);
+      return (await copyQuestions(ctx.db, rid, { invoiceId: input.invoiceId }))[0] ?? null;
+    }),
+
+  /**
+   * AU-10: the answer. `same` keeps the invoice out of the match and the payment; `separate` lets it
+   * go on; `reopen` takes `same` back. Works with the channels and the option off: an answer is not
+   * intake, and a question already open must never be stranded.
+   */
+  resolvePossibleDuplicate: can('intake.approve', financeProcedure)
+    .input(z.object({ invoiceId: z.string().uuid(), verdict: z.enum(['same', 'separate', 'reopen']), clientMutationId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }): Promise<CopyAnswer> => {
+      const { restaurantId, userId } = ctx.session;
+      const { clientMutationId, ...request } = input;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
+      return withIdempotency(ctx, { key: clientMutationId, procedure: 'ingest.resolvePossibleDuplicate', input: request }, async () => {
+        const out = await answerCopy(ctx.db, { restaurantId, userId, ...request });
+        if (out.match === 'first') ctx.afterCommit((db) => matchLinkedInvoice(db, restaurantId, input.invoiceId));
+        if (out.match === 'again') ctx.afterCommit(() => rematchAnswered(restaurantId, input.invoiceId));
+        const { recount } = out;
+        if (recount) ctx.afterCommit(() => rematchAnswered(restaurantId, recount.invoiceId, recount.poId));
         return out;
       });
     }),
@@ -527,33 +639,7 @@ export const ingestRouter = router({
         : [];
       // W2-02 (approvals-38): the OCR outcome inline — supplier, ₪, lines, or the failure reason.
       const invoiceIds = [...new Set(docs.map((d) => d.invoiceId).filter((x): x is string => !!x))];
-      const ocrRows = invoiceIds.length
-        ? await ctx.db
-            .select({
-              id: invoices.id,
-              status: invoices.status,
-              totalInclVat: invoices.totalInclVat,
-              supplierName: suppliers.name,
-              failure: sql<string | null>`CASE WHEN (${invoices.ocrPayload} -> 'raw' ->> 'ocrFailed') = 'true'
-                THEN COALESCE(${invoices.ocrPayload} -> 'raw' ->> 'reason', 'extraction_failed') END`,
-              lineCount: sql<number>`(SELECT count(*)::int FROM ${invoiceLines} il WHERE il.invoice_id = ${invoices.id})`,
-            })
-            .from(invoices)
-            .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.restaurantId, rid)))
-            .where(and(eq(invoices.restaurantId, rid), inArray(invoices.id, invoiceIds)))
-        : [];
-      const ocrOf = new Map(
-        ocrRows.map((r) => [
-          r.id,
-          {
-            state: r.failure ? ('failed' as const) : r.status === 'ocr_pending' ? ('reading' as const) : ('read' as const),
-            supplierName: r.supplierName,
-            totalInclVatAgorot: r.totalInclVat != null ? Math.round(Number(r.totalInclVat) * 100) : null,
-            lineCount: Number(r.lineCount ?? 0),
-            failureReason: r.failure,
-          },
-        ]),
-      );
+      const ocrOf = await readOutcomes(ctx.db, rid, invoiceIds);
       // AU-02: the supplier question of a read invoice that has none (the chip on its row).
       const supplierQuestions = await openSupplierQuestions(ctx.db, rid, invoiceIds);
       // Never expose storage paths — only whether a file is stored.
@@ -588,6 +674,10 @@ export const ingestRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      // The list of senders is the owner's and management's, here as in `addSender`.
+      if (input.allowSender && ctx.session.role !== 'owner' && ctx.session.role !== 'manager') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'only the owner or management adds a sender' });
+      }
       const out = await approveOne(ctx.db, ctx.session.restaurantId, ctx.session.userId, input);
       await enqueueIngestJobs(out.job ? [out.job] : []);
       // G-09 (round 8): one page per approval — never a page nobody looked at.
@@ -645,6 +735,14 @@ export const ingestRouter = router({
         const out = await approveOne(ctx.db, ctx.session.restaurantId, ctx.session.userId, { documentId, allowSender: false });
         if (out.job) jobs.push(out.job);
         invoiceIds.push(out.invoiceId);
+        await recordAudit(ctx.db, {
+          restaurantId: ctx.session.restaurantId,
+          userId: ctx.session.userId,
+          action: 'ingest.bulk_approved',
+          entityType: 'ingest_document',
+          entityId: documentId,
+          after: { invoiceId: out.invoiceId, automationId: 'A15' },
+        });
       }
       await enqueueIngestJobs(jobs);
       return { invoiceIds };

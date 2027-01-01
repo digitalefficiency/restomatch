@@ -49,6 +49,10 @@ export const APP_ERROR_CODES = [
   'invoice.beingRead',
   // AU-02: someone linked this invoice to a supplier first (params: supplier, role).
   'intake.supplierAlreadySet',
+  // AU-10: the option is off for this restaurant; a sender proposal or a copy question that no longer stands.
+  'OPTION_OFF',
+  'intake.proposalStale',
+  'intake.copyStale',
   // G-09: a decision while a page of the invoice still waits in the inbox.
   'invoice.pageQuestionOpen',
   'invoice.partialHeaderClear',

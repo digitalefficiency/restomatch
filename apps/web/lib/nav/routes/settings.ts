@@ -31,4 +31,14 @@ export const routes: RouteDef[] = [
     group: 'admin',
     nav: 'hidden',
   },
+  {
+    // AU-12: the evening message and the weekly summary before they are sent. They carry ₪ and
+    // go to the three finance roles only, so the receiver and the chef never open it.
+    key: 'digestPreview',
+    path: '/dashboard/settings/notifications/digest-preview',
+    parent: 'notificationSettings',
+    group: 'admin',
+    roles: ['owner', 'manager', 'bookkeeper'],
+    nav: 'hidden',
+  },
 ];

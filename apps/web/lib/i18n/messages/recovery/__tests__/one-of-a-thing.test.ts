@@ -66,9 +66,9 @@ describe('one of a thing is written in words', () => {
     [he.recovery('tracker.outstandingHint', { claimed: '120 ₪', count: '1' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שביקשתם בבקשה אחת'],
     [he.recovery('tracker.outstandingHint', { claimed: '120 ₪', count: '4' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שביקשתם ב-4 בקשות'],
     // a request that was decided and not sent: never "you asked", never "no reply"
-    [he.recovery('tracker.outstandingHintUnsent', { claimed: '120 ₪', count: '1' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שהוחלט לבקש בבקשה אחת'],
-    [he.recovery('tracker.outstandingHintUnsent', { claimed: '120 ₪', count: '55' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שהוחלט לבקש ב-55 בקשות'],
-    [he.recovery('tracker.notSentYet', { amount: '80 ₪' }), 'מזה 80 ₪ עוד לא נשלחו לספקים.'],
+    [he.recovery('tracker.outstandingHintUnsent', { claimed: '120 ₪', count: '1' }), 'אמור לחזור אליכם מספקים · מתוך 120 ₪ שהוחלט לבקש בבקשה אחת'],
+    [he.recovery('tracker.outstandingHintUnsent', { claimed: '120 ₪', count: '55' }), 'אמור לחזור אליכם מספקים · מתוך 120 ₪ שהוחלט לבקש ב-55 בקשות'],
+    [he.recovery('tracker.notSentYet', { amount: '80 ₪' }), 'מזה 80 ₪ עוד לא נשלחו.'],
     [he.recovery('countdown.toSend', { days: '0' }), 'הוחלט היום'],
     [he.recovery('countdown.toSend', { days: '1' }), 'מחכה לשליחה יום אחד'],
     [he.recovery('countdown.toSend', { days: '2' }), 'מחכה לשליחה יומיים'],

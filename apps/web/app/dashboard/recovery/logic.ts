@@ -3,6 +3,8 @@
  * agorot, as the recovery router returns it; formatting stays at display.
  */
 
+import { amountBasisOf, type AmountBasis } from '../approvals/desk-facts';
+
 export type RecoveryStatus =
   | 'claimed'
   | 'letter_sent'
@@ -373,4 +375,97 @@ export function inPeriod(
     const day = israelDay(iso);
     return day >= w.from && day < w.to;
   });
+}
+
+/** DS3-09 · where a request stands, as the credits desk shows it: one row of four stages. */
+export type Stage = 'send' | 'wait' | 'approved' | 'returned';
+export const STAGES: readonly Stage[] = ['send', 'wait', 'approved', 'returned'];
+
+interface StageClaim {
+  status: RecoveryStatus;
+  outstandingAgorot: number;
+  amountAgorot: number;
+  creditedAgorot: number;
+  cappedAgorot?: number;
+  discrepancyType?: string | null;
+}
+
+/**
+ * The stage of one request; null once it was closed without a credit (only "מה קרה" shows those).
+ * A capped-away request has nothing to send, so it waits with the ones already out (R5-4).
+ */
+export function stageOf(c: StageClaim): Stage | null {
+  switch (c.status) {
+    case 'claimed':
+      return isCappedAway(c) ? 'wait' : 'send';
+    case 'letter_sent':
+    case 'disputed':
+      return 'wait';
+    case 'acknowledged':
+    case 'credited':
+      return 'approved';
+    case 'recovered':
+      return 'returned';
+    default:
+      return null;
+  }
+}
+
+/**
+ * What a request adds to its stage: still owed while it is asked, the credit once the supplier gave
+ * one. A partly credited request still owes the rest, which stays in the open figure above the stages.
+ */
+export function stageAgorot(c: StageClaim): number {
+  return c.status === 'credited' || c.status === 'recovered' ? c.creditedAgorot : c.outstandingAgorot;
+}
+
+/** What a sum of requests is counted in: one basis, or 'mixed' when its requests are on several. */
+export type SumBasis = AmountBasis | 'mixed';
+/** A duplicate invoice is asked back incl. VAT and a VAT gap is VAT itself, so a sum is "before VAT" only when all of it is. */
+export function sumBasis<T extends { discrepancyType?: string | null }>(claims: ReadonlyArray<T>, agorotOf: (c: T) => number): SumBasis {
+  const bases = new Set(claims.filter((c) => agorotOf(c) !== 0).map((c) => amountBasisOf(c.discrepancyType ?? '')));
+  return bases.size > 1 ? 'mixed' : ([...bases][0] ?? 'excl');
+}
+
+export interface StageTotal {
+  count: number;
+  agorot: number;
+  basis: SumBasis;
+}
+
+export function stageTotals(claims: ReadonlyArray<StageClaim>): Record<Stage, StageTotal> {
+  const out = Object.fromEntries(
+    STAGES.map((s) => [s, { count: 0, agorot: 0, basis: sumBasis(claims.filter((c) => stageOf(c) === s), stageAgorot) }]),
+  ) as Record<Stage, StageTotal>;
+  for (const c of claims) {
+    const s = stageOf(c);
+    if (!s) continue;
+    out[s].count += 1;
+    out[s].agorot += stageAgorot(c);
+  }
+  return out;
+}
+
+/** Requests the supplier answered "נבדוק יחד": they stand in `wait`, but they wait for us, not for an answer. */
+export function checkingCount(claims: ReadonlyArray<Pick<StageClaim, 'status'>>): number {
+  return claims.filter((c) => c.status === 'disputed').length;
+}
+
+/** The one thing to do next with a supplier's requests, most pressing first. */
+export type SupplierStep = 'letter' | 'remind' | 'confirm' | 'credit' | null;
+export function supplierStep(
+  claims: ReadonlyArray<StageClaim & { letterSentAt: string | null; claimedAt: string; discrepancyType?: string | null }>,
+  nowIso: string,
+): SupplierStep {
+  if (claims.some((c) => c.status === 'claimed' && c.outstandingAgorot > 0)) return 'letter';
+  if (claims.some((c) => isAwaitingChaseWeb(c, nowIso, { chaseAcknowledged: false }))) return 'remind';
+  if (claims.some((c) => c.status === 'credited')) return 'confirm';
+  if (claims.some((c) => ASKING.includes(c.status) && c.outstandingAgorot > 0)) return 'credit';
+  return null;
+}
+
+/** Whole Israel days a request waits: for its letter, or for the answer since the letter went out. */
+export function waitingDays(c: { status: RecoveryStatus; letterSentAt: string | null; claimedAt: string }, nowIso: string): number | null {
+  if (!ASKING.includes(c.status)) return null;
+  return Math.max(0, israelDay(nowIso) - israelDay(c.letterSentAt ?? c.claimedAt));
 }

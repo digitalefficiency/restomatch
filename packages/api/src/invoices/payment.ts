@@ -233,7 +233,7 @@ export function holdInputsOf(
   missingAllocationVatIls: number | null,
 ): HoldInputs {
   const awaitingCount = state.awaitingCount;
-  const awaitingQuestion = !awaitingCount && !state.checked && facts.question;
+  const awaitingQuestion = !awaitingCount && !state.checked && facts.question && !state.duplicate;
   const awaitingReview =
     !awaitingCount && !awaitingQuestion && !state.checked && facts.invStatus === 'parsed' && facts.reviewHeld && !state.duplicate;
   const pendingLink = !awaitingCount && !awaitingQuestion && !awaitingReview && state.pendingLink;

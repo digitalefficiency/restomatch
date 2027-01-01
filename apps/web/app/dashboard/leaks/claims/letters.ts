@@ -65,6 +65,15 @@ export interface LetterLine {
   poRef?: string | null;
 }
 
+export interface LetterHandoffView {
+  letterId: string;
+  token: string | null;
+  replyUrl: string | null;
+  fingerprint: string;
+  whatsapp: string | null;
+  email: string | null;
+}
+
 export interface SupplierLetter {
   key: string;
   supplierId: string | null;
@@ -77,6 +86,8 @@ export interface SupplierLetter {
   total: number;
   /** Tracker claims a "mark as sent" moves to `letter_sent`. */
   claimIds: string[];
+  /** What the press needs, prepared by the server (absent on a letter it did not build). */
+  handoff?: LetterHandoffView | null;
 }
 
 /** A supplier whose letter already went out (claims in `letter_sent`, still owed). */
@@ -412,6 +423,7 @@ export interface ServerLetter {
   beforePayment: ServerLetterLine[];
   forCredit: ServerLetterLine[];
   claimIds: string[];
+  handoff?: LetterHandoffView | null;
 }
 
 const fromServerLine = (l: ServerLetterLine): LetterLine => ({
@@ -460,6 +472,7 @@ export function lettersFromServer(
       forCreditTotal,
       total: sumAgora([beforePaymentTotal, forCreditTotal]),
       claimIds: [...g.claimIds],
+      handoff: g.handoff ?? null,
     };
   });
   // Already sent: the same rule as buildLetters (one row per supplier, the latest send).

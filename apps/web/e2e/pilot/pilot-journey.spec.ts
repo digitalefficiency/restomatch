@@ -595,7 +595,7 @@ test('10 · bookkeeper downloads the CSV export', async ({}, info) => {
   const page = await as('bookkeeper');
   const text = await visit(page, 'bookkeeper', '/dashboard/exports');
   await shot(page, info, '10-exports');
-  const [download] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'הורדת CSV' }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'הורידו קובץ' }).click()]);
   expect(download.suggestedFilename()).toMatch(/\.csv$/);
   const path = await download.path();
   expect(path, 'the CSV downloaded').toBeTruthy();

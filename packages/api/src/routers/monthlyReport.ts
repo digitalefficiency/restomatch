@@ -3,7 +3,7 @@ import { assertFeatureOn, isFeatureOn } from '../lib/featureGate';
 import { recipientsForRestaurant } from '../notifications/recipients';
 import { loadMonthlyReport, monthlyReportEmail, monthlyReportWhatsApp, previousMonthKey } from '../reports/monthly';
 import { renderMonthlyReportPdf } from '../reports/pdf';
-import { computeLeakReport } from '@restomatch/charts';
+import { computeLeakPartition, computeLeakReport } from '@restomatch/charts';
 import { financeProcedure, router } from '../trpc';
 
 /**
@@ -72,7 +72,20 @@ export const monthlyReportRouter = router({
    */
   breakdown: reportProcedure.input(z.object({ month: monthInput })).query(async ({ ctx, input }) => {
     const r = await computeLeakReport(ctx.db, ctx.session.restaurantId, input.month);
-    return { month: r.month, hero: r.hero, byType: r.byType, bySupplier: r.bySupplier, capAdjustmentIls: r.capAdjustmentIls };
+    // DS3-08: where every agora of this month's leak stands now (one state each, the ledger's own partition).
+    const [y, m] = input.month.split('-').map(Number) as [number, number];
+    const ledger = await computeLeakPartition(ctx.db, ctx.session.restaurantId, {
+      period: 'this_month',
+      now: new Date(Date.UTC(y, m - 1, 15, 12)),
+    });
+    return {
+      month: r.month,
+      hero: r.hero,
+      byType: r.byType,
+      bySupplier: r.bySupplier,
+      capAdjustmentIls: r.capAdjustmentIls,
+      path: { states: ledger.states, heroAgorot: ledger.heroAgorot, driftAgorot: ledger.driftAgorot },
+    };
   }),
 
   /**

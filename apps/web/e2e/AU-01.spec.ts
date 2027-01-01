@@ -9,7 +9,7 @@ import { he as cHe } from '../lib/i18n/messages/common/he';
  * AU-01 · /dashboard/settings/automations on the seeded demo tenant
  * (features.all → every flag row is on).
  *   - owner: one row per automation, a switch with a confirm naming who gets it;
- *     price alerts off → on round-trips; the order-reminders row shows no ₪; the receiverBrief row is OFF by default (AU-04);
+ *     price alerts off → on round-trips; the order-reminders row shows no ₪; the receiverBrief row is ON by default (owner approval 01.01.2027, AU-12);
  *   - manager: the list, no switch;
  *   - receiver: the shell forbidden page (403), never the list;
  *   - he 390 / 1440 and en 1440 render without horizontal scroll; axe clean.
@@ -68,10 +68,13 @@ test.describe('AU-01 automations page', () => {
     for (const key of ['priceAlerts', 'recovery', 'monthlyReport', 'eveningDigest', 'orderReminders', 'matchAlerts']) {
       await expect(page.locator(`[data-automation=${key}]`)).toBeVisible();
     }
-    // AU-04: the receiver brief is sent now → its row shows, OFF by default (a new send);
-    // the evening digest and late trucks honour their option → a switch, ON (today's behaviour).
-    // New sends are OFF by default: the receiver brief, the receiver late notice, the re-match alert.
-    for (const key of ['receiverBrief', 'receiverLateNotice', 'rematchAlerts']) {
+    // The evening digest and late trucks honour their option → a switch, ON (today's behaviour).
+    // ON by the owner's approval of 01.01.2027 (AU-12): the receiver brief, the reminder, the weekly summary.
+    for (const key of ['receiverBrief', 'slaNudge', 'weeklyDigest']) {
+      await expect(page.locator(`[data-automation=${key}]`).getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    }
+    // New sends nobody approved as a default stay OFF: the receiver late notice, the re-match alert.
+    for (const key of ['receiverLateNotice', 'rematchAlerts']) {
       await expect(page.locator(`[data-automation=${key}]`).getByRole('switch')).toHaveAttribute('aria-checked', 'false');
     }
     for (const key of ['receiverBrief', 'receiverLateNotice']) {

@@ -106,6 +106,8 @@ export const en: Shape<typeof he> = {
       supplier_suggested: 'A supplier is suggested, waiting for you to link it',
       supplier_unknown: 'Supplier not recognised, waiting to be linked',
       duplicate_number: 'The supplier already has this number, waiting for a check',
+      possible_duplicate: 'May be the same invoice as another, waiting for a decision',
+      confirmed_copy: 'Marked as a copy, it will not be paid',
       consolidated_unknown_supplier: 'Consolidated invoice from an unrecognised supplier — being checked',
       consolidated_evidence: 'Looks like a consolidated invoice — check before matching',
       math: "The amounts don't add up — compare with the scan and correct",
@@ -170,6 +172,8 @@ export const en: Shape<typeof he> = {
     approved: 'Approved to pay',
     paid: 'Paid',
   },
+  /** A paper a person ruled a copy of another invoice (AU-10). */
+  markedCopy: 'Marked as a copy',
   cockpit: {
     backToInvoice: 'Back to the invoice',
     back: 'Back',

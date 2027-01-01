@@ -43,6 +43,7 @@ const ROW_KEY: Partial<Record<Task['type'], string>> = {
   decision: 'decide',
   claim_to_send: 'claimsUnsent',
   credit_to_match: 'claimsWaiting',
+  supplier_disputed: 'supplierCheck',
   allocation_missing: 'vat',
   payment_due: 'payRun',
   delivery_due: 'deliveries',
@@ -85,6 +86,19 @@ export function taskRow(task: Task, t: T, locale: Locale, sideMoney: (agorot: nu
       return { ...base, decimals: 2, label: t('needs.claimsUnsent.label'), sub: join(t('needs.claimsUnsent.sub', { count: n(task.count) }), age), verb: t('needs.claimsUnsent.verb') };
     case 'credit_to_match':
       return { ...base, decimals: 2, label: t('needs.claimsWaiting.label', { days: n(ANSWER_DAYS) }), sub: join(t('needs.claimsWaiting.sub', { count: n(task.count) }), age), verb: t('needs.claimsWaiting.verb') };
+    case 'supplier_disputed': {
+      const many = Number(d.suppliers) > 1;
+      const supplier = String((locale === 'en' && d.supplierEn) || d.supplier || '');
+      return {
+        ...base,
+        agorot: null,
+        label: many ? t('needs.supplierCheck.labelMany', { count: Number(d.suppliers) }) : t('needs.supplierCheck.label', { supplier }),
+        countText: t('needs.supplierCheck.value', { count: task.count }),
+        // The supplier's own words, with whose they are once there is more than one supplier.
+        sub: d.words ? t('needs.supplierCheck.words', { words: many ? `${supplier}: ${d.words}` : String(d.words) }) : undefined,
+        verb: t('needs.supplierCheck.verb'),
+      };
+    }
     case 'allocation_missing':
       return { ...base, label: t('needs.vat.label'), sub: t('needs.vat.sub', { count: n(task.count), days: n(d.daysLeft) }), verb: t('needs.vat.verb') };
     case 'payment_due':

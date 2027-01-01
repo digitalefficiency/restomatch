@@ -80,9 +80,9 @@ export async function readPreflightFacts(
     )
     SELECT i.id, i.supplier_id, s.name AS supplier_name, i.invoice_number,
            COALESCE(i.invoice_date, i.created_at) AS at, i.total_incl_vat, i.status, i.source, i.paid_at,
-           i.ocr_payload -> 'duplicateOf' ->> 'invoiceId' AS dup_of_id,
-           i.ocr_payload -> 'duplicateOf' ->> 'basis' AS dup_of_basis,
-           (i.ocr_payload -> 'duplicateOf') IS NOT NULL AND jsonb_typeof(i.ocr_payload -> 'duplicateOf') = 'object' AS has_dup_of,
+           i.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'invoiceId' AS dup_of_id,
+           i.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'basis' AS dup_of_basis,
+           (i.ocr_payload -> 'raw' -> 'duplicateOf') IS NOT NULL AND jsonb_typeof(i.ocr_payload -> 'raw' -> 'duplicateOf') = 'object' AS has_dup_of,
            (i.id IN (SELECT id FROM cand)) AS is_candidate,
            EXISTS (
              SELECT 1 FROM match_runs mr

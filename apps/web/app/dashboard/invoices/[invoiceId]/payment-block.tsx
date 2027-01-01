@@ -35,7 +35,7 @@ export function PaymentBlock({
   detail: Pick<
     InvoiceDetail,
     'id' | 'invoiceNumber' | 'payment' | 'paymentRecord' | 'allocation' | 'reconciliation' | 'queueOpenCount' | 'consolidated' | 'totalExclVatAgorot' | 'vatAgorot' | 'totalInclVatAgorot'
-  >;
+  > & { confirmedCopy?: boolean };
   payBy: HeaderFacts['payBy'];
   /** The allocation field is mounted in `field` (the feature `vatAtRisk`, a finance role): it says the number and its state. */
   fieldMounted: boolean;
@@ -69,6 +69,9 @@ export function PaymentBlock({
     if (d.totalInclVatAgorot != null)
       sums.push({ key: 'incl', label: basisText('incl', locale), value: <Money agorot={d.totalInclVatAgorot} context="line" />, total: true });
   }
+
+  // AU-10: a copy is never paid: its page has nothing to say about a payment.
+  if (d.confirmedCopy) return null;
 
   return (
     <section aria-labelledby="invoice-payment-title" data-testid="invoice-payment" className="space-y-2.5 rounded-card border border-line-rule bg-surface px-4 py-3.5">

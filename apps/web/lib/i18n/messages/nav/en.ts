@@ -30,6 +30,7 @@ export const en: Shape<typeof he> = {
     ledger: 'Supplier ledger',
     supplierDetail: 'Supplier',
     supplierLeakCard: 'Supplier leak card',
+    supplierPack: 'Supplier meeting',
     exports: 'Accounting export',
     reports: 'Reports',
     monthlyReport: 'Monthly report',
@@ -62,8 +63,10 @@ export const en: Shape<typeof he> = {
     integrations: 'Integrations',
     settings: 'Settings',
     close: 'Month close',
+    missingDocs: 'Missing documents',
     automations: 'Automations',
     notificationSettings: 'Notifications',
+    digestPreview: 'How your messages will look',
     share: 'Share',
   },
   bar: {

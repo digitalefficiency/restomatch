@@ -11,7 +11,7 @@ import { formatDate, formatNumber } from '@/lib/i18n/format';
 import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
 import { AREA_TIME_ZONE, roleWord } from '@/lib/invoices/words';
 import { displayName } from '../vocab';
-import { BranchStrip } from '../../chain/branch-strip';
+import { BranchStrip, readsBranches } from '../../chain/branch-strip';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
 import { localMonth } from './dates';
@@ -163,13 +163,15 @@ export default async function PayRunPage({
 
       {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). It streams
           in on its own (one pay-run read per branch), so it never holds up the page (review 4 of #384). */}
-      <Suspense fallback={null}>
-        <BranchStrip
-          kind="payRun"
-          monthOffset={monthOffset}
-          then={monthOffset === undefined ? '/dashboard/approvals/pay-run' : `/dashboard/approvals/pay-run?m=${monthOffset}`}
-        />
-      </Suspense>
+      {readsBranches(role) ? (
+        <Suspense fallback={null}>
+          <BranchStrip
+            kind="payRun"
+            monthOffset={monthOffset}
+            then={monthOffset === undefined ? '/dashboard/approvals/pay-run' : `/dashboard/approvals/pay-run?m=${monthOffset}`}
+          />
+        </Suspense>
+      ) : null}
 
       {/* The reference's quiet chip "כל מה שפתוח" (SPEC §6.1), with main's month filter behind it: all open /
           this invoice month / last invoice month. Closed, only the period in force shows. */}

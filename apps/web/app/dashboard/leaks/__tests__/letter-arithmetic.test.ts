@@ -49,9 +49,10 @@ describe('a letter line a supplier can check', () => {
 
 describe('the words around the lines', () => {
   it('no space is put before text that opens with a full stop', () => {
-    const page = readFileSync(join(__dirname, '../claims/page.tsx'), 'utf8');
+    // DS3-09: one document draws the letter on its own page and beside the credits table.
+    const page = readFileSync(join(__dirname, '../claims/letter-document.tsx'), 'utf8');
     for (const m of [leaks.he, leaks.en]) expect(m.claims.introReplyBy).toMatch(/^\. /);
-    expect(page).toMatch(/ils\(letter\.total\)\}<\/bdi>\s*\{t\('claims\.introReplyBy'/);
+    expect(page).toMatch(/letter\.totalText\}<\/bdi>\s*\{t\('claims\.introReplyBy'/);
   });
   it('letters hold every month, so an empty page does not speak of this one', () => {
     expect(leaks.he.claims.empty).toBe('אין כרגע שורות לבקשת זיכוי.');

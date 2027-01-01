@@ -71,8 +71,8 @@ async function setLocale(page: Page, locale: 'he' | 'en') {
   ]);
 }
 
-/** The VAT card lives on the month-close desk (step 6 · W3-05a), not on the homes (W2-08). */
-const CARD_PATH = '/dashboard/close';
+/** The VAT card is the detail of step 6 of the month close (W3-05a · DS3-09), not on the homes (W2-08). */
+const CARD_PATH = '/dashboard/close?open=vat';
 
 async function openSupplierBlock(page: Page) {
   await page.goto(CARD_PATH, { waitUntil: 'load' });

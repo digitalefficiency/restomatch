@@ -33,6 +33,7 @@ export const he = {
     ledger: 'כרטסת ספקים',
     supplierDetail: 'ספק',
     supplierLeakCard: 'כרטיס דליפה לספק',
+    supplierPack: 'הכנה לפגישה עם הספק',
     exports: 'ייצוא להנהלת חשבונות',
     reports: 'דוחות',
     monthlyReport: 'הדוח החודשי',
@@ -65,8 +66,10 @@ export const he = {
     integrations: 'חיבורים',
     settings: 'הגדרות',
     close: 'סגירת חודש',
+    missingDocs: 'מסמכים חסרים',
     automations: 'אוטומציות',
     notificationSettings: 'התראות',
+    digestPreview: 'כך ייראו ההודעות שלכם',
     share: 'שיתוף',
   },
   /** Bottom-bar labels: short, never truncated at 360 px. */

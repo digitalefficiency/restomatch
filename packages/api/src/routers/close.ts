@@ -78,7 +78,8 @@ async function invoiceFigures(db: Database, restaurantId: string, monthOffset: n
   const states = await invoiceStatesForMonth(db, restaurantId, { monthOffset, now });
   const agorot = (ils: number) => Math.round(ils * 100);
   // Consolidated (חשבונית מרכזת) and not yet in the register's matched/paid tabs → pending (T4).
-  const open = states.filter((s) => tabOfState(s.state) !== 'matched' && tabOfState(s.state) !== 'paid');
+  // A paper a person ruled a copy (AU-10) waits for nobody.
+  const open = states.filter((s) => tabOfState(s.state) !== 'matched' && tabOfState(s.state) !== 'paid' && !s.confirmedCopy);
   const payloads = open.length
     ? await db
         .select({ id: invoices.id, payload: invoices.ocrPayload, at: sql<string>`COALESCE(${invoices.invoiceDate}, ${invoices.createdAt})` })

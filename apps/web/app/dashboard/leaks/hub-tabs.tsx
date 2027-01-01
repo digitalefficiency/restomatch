@@ -34,15 +34,15 @@ export async function HubTabs({
   );
   return (
     <nav aria-label={t('hub.tabsLabel')} className="-mx-1 mb-4 overflow-x-auto print:hidden" data-testid="leak-hub-tabs">
-      <ul className="flex min-w-max gap-1 border-b border-line px-1">
+      <ul className="flex min-w-max gap-1 border-b border-line-rule px-1">
         {tabs.map((k) => (
           <li key={k}>
             <Link
               href={HREF[k]}
               aria-current={k === active ? 'page' : undefined}
               className={cn(
-                'inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-semibold transition-colors',
-                k === active ? 'border-primary text-ink' : 'border-transparent text-muted hover:text-ink',
+                'inline-flex min-h-9 items-center border-b-2 px-3 text-body-sm font-medium transition-colors duration-micro ease-standard max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11',
+                k === active ? 'border-primary text-fg' : 'border-transparent text-fg-secondary hover:text-fg',
               )}
             >
               {t(`hub.tabs.${k}`)}

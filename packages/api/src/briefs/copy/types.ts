@@ -1,3 +1,14 @@
+/** Why an invoice is held, as `payRun.list` says it (without the decision, which names its role). */
+export type WeeklyHoldKind =
+  | 'duplicate'
+  | 'pending_link'
+  | 'awaiting_count'
+  | 'awaiting_question'
+  | 'awaiting_review'
+  | 'missing_allocation'
+  | 'note_billed_twice'
+  | 'page_question';
+
 /** One locale's copy for the AU-04 briefs. Plain strings and functions; no ₪ formatting here. */
 export interface BriefCopy {
   receiverMorning: {
@@ -11,11 +22,52 @@ export interface BriefCopy {
   evening: {
     subject: (lines: number) => string;
     heading: string;
-    awaiting: (count: number, ils: string, oldestDays: number) => string;
+    /** `ils` null = no ₪ to name (review-only rows): the amount is left out, never "₪0". */
+    awaiting: (count: number, ils: string | null, oldestDays: number) => string;
+    /** Gaps with no routed role: nobody's own list shows them. */
+    unrouted: (count: number, ils: string | null) => string;
+    pendingLink: (count: number) => string;
+    caughtToday: (count: number, ils: string) => string;
+    /** The subject when gaps with ₪ wait for this person: the ₪ is read without opening the message. */
+    awaitingSubject: (count: number, ils: string) => string;
+    /** The subject when the only news is what was found today (nothing waits). */
+    caughtSubject: (count: number) => string;
     dueSoonHeld: (count: number) => string;
     openReceiptsToday: (count: number) => string;
     noReplyClaims: (count: number, ils: string) => string;
     intake: (count: number, oldestHours: number) => string;
+    open: string;
+  };
+  /** AU-12 (A17): gaps nobody decided for a day, and the owner's notice after two. */
+  waiting: {
+    role: Record<'owner' | 'manager' | 'bookkeeper', string>;
+    dayTitle: (count: number, ils: string | null, oldestDays: number) => string;
+    twoDaysTitle: (role: string, count: number, ils: string | null, oldestDays: number) => string;
+    item: (supplier: string | null, invoiceRef: string | null, ils: string | null, days: number) => string;
+    more: (count: number) => string;
+    decide: string;
+  };
+  /** AU-12 (A17w): the bookkeeper's week. */
+  weekly: {
+    subject: (weekStart: string) => string;
+    heading: string;
+    toPay: (count: number, ils: string) => string;
+    overdue: (count: number, ils: string) => string;
+    held: (count: number, ils: string) => string;
+    heldTitle: string;
+    /** Whose decision, how many invoices, and the ₪ in the gaps (null = none to name). */
+    reasonDecision: (role: string, count: number, ils: string | null) => string;
+    reason: Record<WeeklyHoldKind, (count: number) => string>;
+    vat: (count: number, ils: string, nearest: string) => string;
+    claims: (count: number, ils: string) => string;
+    eveningTitle: string;
+    open: string;
+  };
+  /** AU-12 (A13): VAT invoices with no allocation number, close to their date. */
+  allocation: {
+    subject: (count: number) => string;
+    heading: string;
+    item: (supplier: string | null, invoiceRef: string | null, ils: string | null, deadline: string, daysLeft: number) => string;
     open: string;
   };
   lateTruck: {

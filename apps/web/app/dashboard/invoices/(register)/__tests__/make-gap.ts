@@ -241,6 +241,7 @@ export function makeDetail(over: Partial<InvoiceDetail> = {}): InvoiceDetail {
     timeZone: 'Asia/Jerusalem',
     includedIn: null,
     pageQuestionOpen: false,
+    confirmedCopy: false,
     ...over,
   };
 }

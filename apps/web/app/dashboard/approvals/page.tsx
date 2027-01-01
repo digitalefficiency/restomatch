@@ -15,7 +15,7 @@ import { ClearFilterButton, InvoiceFilter } from './invoice-filter';
 import { FILTER_KEYS, filteredTitleKey } from './filter-href';
 import { ApprovalsSkeleton } from './skeleton';
 import { whoDecidesData } from './who-decides-data';
-import { BranchStrip } from '../chain/branch-strip';
+import { BranchStrip, readsBranches } from '../chain/branch-strip';
 import { discrepancyLabel, displayName, severityLabel } from './vocab';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -121,7 +121,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
       />
 
       {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). */}
-      <BranchStrip kind="approvals" then="/dashboard/approvals" />
+      {readsBranches(viewerRole) ? <BranchStrip kind="approvals" then="/dashboard/approvals" /> : null}
 
       {/* INV-04 (SPEC §5.5): the desk opened on one invoice says so and clears in one press. Always mounted (it renders
           nothing without `?invoice=`), so it hands focus over after a clear (invoice-filter.tsx). */}

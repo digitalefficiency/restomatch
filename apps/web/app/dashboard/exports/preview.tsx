@@ -25,25 +25,25 @@ export function ExportPreview({ from, to }: { from: string; to: string }) {
   const n = (v: number) => formatNumber(v, locale);
 
   return (
-    <section aria-label={t('preview.label')} data-testid="export-preview" className="-mt-4 mb-6 rounded-xl border border-line p-4 text-sm text-ink">
+    <section aria-label={t('preview.label')} data-testid="export-preview" className="text-body-sm text-fg">
       {p.invoiceCount > 0 ? (
-        <p className="flex flex-wrap items-center gap-x-2" data-testid="export-preview-vat">
-          <span className="text-muted">{t('preview.vat')}</span>
+        <p className="flex items-baseline justify-between gap-3 border-t border-line-rule py-1.5" data-testid="export-preview-vat">
+          <span className="text-fg-secondary">{t('preview.vat')}</span>
           <Money agorot={p.vatAgorot} context="line" />
         </p>
       ) : null}
       {p.excluded.length > 0 ? (
         <>
-          <p className="mt-3 text-xs font-medium text-muted">{t('preview.excludedLabel')}</p>
-          <ul className="mt-1 divide-y divide-line">
+          <p className="mt-2 text-sub font-medium text-fg">{t('preview.excludedLabel')}</p>
+          <ul className="divide-y divide-line-rule">
             {p.excluded.map((g) => (
-              <li key={g.reason} data-reason={g.reason} data-record className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+              <li key={g.reason} data-reason={g.reason} data-record className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-fg-secondary">
                 <span className="min-w-0 flex-1">
                   {t(`preview.reasons.${g.reason}`)}
-                  <span className="ms-2 text-xs text-muted tabular-nums">{t('preview.count', { count: g.count })}</span>
+                  <span className="ms-2 text-sub tabular-nums text-fg-tertiary">{t('preview.count', { count: g.count })}</span>
                 </span>
                 <Money agorot={g.totalInclVatAgorot} context="line" state="pending" />
-                <Link href={fixHref(g.reason, g.invoiceIds, g.count)} className="text-primary underline-offset-2 hover:underline" data-testid={`export-fix-${g.reason}`}>
+                <Link href={fixHref(g.reason, g.invoiceIds, g.count)} className="touch-target text-fg-link underline-offset-2 hover:underline" data-testid={`export-fix-${g.reason}`}>
                   {t('preview.fix')}
                 </Link>
               </li>
@@ -52,17 +52,17 @@ export function ExportPreview({ from, to }: { from: string; to: string }) {
         </>
       ) : null}
       {p.missingBusinessId.count > 0 && p.missingBusinessId.supplierIds[0] ? (
-        <p className="mt-3 text-xs text-muted" data-testid="export-preview-bizid" data-record>
+        <p className="mt-2 text-sub text-fg-secondary" data-testid="export-preview-bizid" data-record>
           {t('preview.missingBusinessId', { count: p.missingBusinessId.count })}{' '}
-          <Link href={`/dashboard/suppliers/${p.missingBusinessId.supplierIds[0]}`} className="text-primary underline-offset-2 hover:underline">
+          <Link href={`/dashboard/suppliers/${p.missingBusinessId.supplierIds[0]}`} className="touch-target text-fg-link underline-offset-2 hover:underline">
             {t('preview.fix')}
           </Link>
         </p>
       ) : null}
       {p.shortTotal && p.shortTotal.count > 0 && p.shortTotal.invoiceIds[0] ? (
-        <p className="mt-3 text-xs text-muted" data-testid="export-preview-short" data-record>
+        <p className="mt-2 text-sub text-fg-secondary" data-testid="export-preview-short" data-record>
           {t('preview.shortTotal', { count: n(p.shortTotal.count) })}{' '}
-          <Link href={`/dashboard/invoices/${p.shortTotal.invoiceIds[0]}`} className="text-primary underline-offset-2 hover:underline">
+          <Link href={`/dashboard/invoices/${p.shortTotal.invoiceIds[0]}`} className="touch-target text-fg-link underline-offset-2 hover:underline">
             {t('preview.fix')}
           </Link>
         </p>

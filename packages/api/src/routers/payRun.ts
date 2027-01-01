@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import {
+  confirmedCopySql,
   AWAITING_QUESTION_SQL,
   LEAK_EXCLUDED_TYPES,
   LEAK_FILTER,
@@ -337,6 +338,8 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
         LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${rid}
         WHERE i.restaurant_id = ${rid}
           AND i.status <> 'paid'
+          -- AU-10: a paper a person ruled a copy is not waiting to be paid.
+          AND NOT ${confirmedCopySql('i')}
           ${windowSql}
           ${idsSql}
           -- Checked invoices, plus the read-but-unmatched ones (consolidated invoices waiting

@@ -22,8 +22,9 @@ import {
   type UserRole,
 } from '@restomatch/db';
 import { can, financeProcedure, invoiceReaderProcedure, router } from '../trpc';
+import { confirmedCopySql } from '@restomatch/charts';
 import { canViewPrices } from '../lib/capabilities';
-import { readDuplicateOf } from '../lib/invoiceDedupe';
+import { isConfirmedCopy, readDuplicateOf } from '../lib/invoiceDedupe';
 import { readConsolidatedRaw } from '../match/consolidated';
 import { closedReceiptSql, countedLineSql } from '../match/receiptTruth';
 import { releaseStandings } from '../match/consolidatedRelease';
@@ -156,6 +157,8 @@ export interface RegisterRow {
   /** The invoice is above the allocation threshold for its date (VAT rule): a missing number is a real gap. */
   allocationRequired: boolean;
   consolidated: boolean;
+  /** AU-10: a person ruled it a copy. It is listed, and no total of the month counts it. */
+  confirmedCopy: boolean;
 }
 
 /**
@@ -246,6 +249,7 @@ async function registerRows(
       allocationNumber: hasAllocation(m.allocationNumber) ? m.allocationNumber!.trim() : null,
       allocationRequired: allocationRequiredFor(m.invoiceDate, m.totalExclVat),
       consolidated: readConsolidatedRaw(m.ocrPayload) !== null,
+      confirmedCopy: s.confirmedCopy,
     };
   });
 }
@@ -267,7 +271,7 @@ function countTabs(
   for (const r of rows) {
     if (r.tab === 'included') continue; // G-09 (round 13 #5): counted at its carrier
     out[r.tab] += 1;
-    if (!r.hasAllocation && r.state !== 'in_ocr') out.noAllocation += 1; // (included rows skipped above)
+    if (!r.hasAllocation && r.state !== 'in_ocr' && !r.confirmedCopy) out.noAllocation += 1; // (included rows skipped above)
   }
   out.intake = intake;
   // INV-00: `noAllocation` keeps its value (every invoice with no number); this one counts the
@@ -348,7 +352,7 @@ export function placesOf(rows: readonly InvoiceListRow[]): PlaceSummary[] {
       id,
       count: inPlace.length,
       openCount,
-      totalInclVatAgorot: inPlace.reduce((n, r) => n + r.totalInclVatAgorot, 0),
+      totalInclVatAgorot: inPlace.reduce((n, r) => n + (r.confirmedCopy ? 0 : r.totalInclVatAgorot), 0),
       openAgorot,
       worstSeverity: worst,
       consolidatedCount: inPlace.filter((r) => r.consolidated).length,
@@ -448,7 +452,7 @@ export const invoicesRouter = router({
       const visible = !input.tab
         ? rows
         : input.tab === 'noAllocation'
-          ? rows.filter((r) => !r.hasAllocation && r.state !== 'in_ocr' && r.state !== 'included')
+          ? rows.filter((r) => !r.hasAllocation && r.state !== 'in_ocr' && r.state !== 'included' && !r.confirmedCopy)
           : input.tab === 'intake'
             ? []
             : rows.filter((r) => r.tab === input.tab);
@@ -458,8 +462,8 @@ export const invoicesRouter = router({
         /** Σ visible rows, integer agorot (the TotalsRow). */
         // G-09 (round 13 #5): an "included" page is shown, never summed — its ₪ is the carrier's.
         totals: {
-          totalInclVatAgorot: visible.reduce((s, r) => s + (r.state === 'included' ? 0 : r.totalInclVatAgorot), 0),
-          gapAgorot: visible.reduce((s, r) => s + (r.state === 'included' ? 0 : r.gapAgorot), 0),
+          totalInclVatAgorot: visible.reduce((s, r) => s + (r.state === 'included' || r.confirmedCopy ? 0 : r.totalInclVatAgorot), 0),
+          gapAgorot: visible.reduce((s, r) => s + (r.state === 'included' || r.confirmedCopy ? 0 : r.gapAgorot), 0),
         },
         /**
          * INV-00 · the places of the month for the caller's role, every place with its count (zeros
@@ -747,6 +751,8 @@ export const invoicesRouter = router({
       state: state?.state ?? null,
       consolidated: readConsolidatedRaw(inv.ocrPayload) !== null,
       duplicateOf: dup ? { invoiceNumber: dup.invoiceNumber } : null,
+      /** AU-10: a person ruled it a copy: the screen says so and offers only the undo. */
+      confirmedCopy: isConfirmedCopy(inv.ocrPayload),
       hasAllocation: hasAllocation(inv.allocationNumber),
       hasImage: inv.hasImage === true,
       ocrConfidence: num(inv.ocrConfidence),
@@ -867,7 +873,7 @@ export const invoicesRouter = router({
     const failed = sql<boolean>`COALESCE((${invoices.ocrPayload} -> 'raw' ->> 'ocrFailed') = 'true', false)`;
     const noLines = sql<boolean>`NOT EXISTS (SELECT 1 FROM invoice_lines il WHERE il.invoice_id = ${invoices.id})`;
     const consolidated = sql<boolean>`COALESCE((${invoices.ocrPayload} -> 'raw' ->> 'kind') = 'consolidated', false)`;
-    const scannedNoLines = sql<boolean>`(NOT ${consolidated} AND ${invoices.status} <> 'ocr_pending' AND ${invoices.source} IN ('photo', 'email', 'whatsapp') AND ${noLines})`;
+    const scannedNoLines = sql<boolean>`(NOT ${consolidated} AND ${invoices.status} <> 'ocr_pending' AND (${invoices.source} IN ('photo', 'email', 'whatsapp') OR (${invoices.source} = 'manual' AND ${invoices.rawImageUrl} IS NOT NULL)) AND ${noLines})`;
     // ≥1 actionable review code (strings or {code: string}, non-empty — as holdReasonsOf); link codes and the 'consolidated' marker don't count.
     const reasonsJson = sql`${invoices.ocrPayload} -> 'raw' -> 'reviewReasons'`;
     const actionableHold = sql<boolean>`(CASE WHEN jsonb_typeof(${reasonsJson}) = 'array' THEN EXISTS (
@@ -897,7 +903,8 @@ export const invoicesRouter = router({
       .where(
         and(
           eq(invoices.restaurantId, rid),
-          sql`${invoices.status} <> 'paid'`,
+          // AU-10: a confirmed copy waits for nobody.
+          sql`${invoices.status} <> 'paid' AND NOT ${confirmedCopySql('invoices')}`,
           sql`(
             (${failed} AND ${noLines})
             OR ${scannedNoLines}

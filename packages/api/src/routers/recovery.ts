@@ -19,8 +19,9 @@ import {
 } from '../recovery/service';
 import { seesMoney } from '../lib/moneyVisibility';
 import { exportRecovery } from '../recovery/export';
-import { buildClaimLetters, sendLetter, unsendLetter } from '../recovery/letters';
-import { supplierReminderDraft } from '../recovery/reminders';
+import { MAX_LETTER_TEXT, openClaimLetters, sendLetter, unsendLetter } from '../recovery/letters';
+import { supplierAnswers } from '../recovery/answers';
+import { recordReminder, supplierReminderDraft } from '../recovery/reminders';
 import { proposeCreditAllocation } from '../recovery/allocation';
 import { confirmCreditSuggestion, creditSuggestions } from '../recovery/creditSuggest';
 import { financeProcedure, memberProcedure } from '../trpc';
@@ -94,6 +95,11 @@ export const recoveryRouter = router({
   history: recoveryProcedure
     .input(z.object({ claimId: z.string().uuid() }))
     .query(({ ctx, input }) => claimHistory(ctx.db, ctx.session.restaurantId, input.claimId)),
+
+  /** DS3-09: what this supplier answered through the letter's link page, newest first. Read-only. */
+  supplierAnswers: recoveryProcedure
+    .input(z.object({ supplierId: z.string().uuid() }))
+    .query(({ ctx, input }) => supplierAnswers(ctx.db, ctx.session.restaurantId, input.supplierId)),
 
   /**
    * Move one or more claims (letter sent, acknowledged, disputed, written off,
@@ -185,21 +191,32 @@ export const recoveryRouter = router({
   /**
    * Claim letters (W2-10): one draft per supplier, built ONLY from that
    * supplier's `claimed` claims, in two sections (before payment / for credit).
-   * Reads only. Finance tier, not behind the `recovery` flag: the composer
+   * Each carries its hand-off: a fresh letter id, its signed link while the reply page is
+   * on, and the supplier's own number and address. Reads only. Finance tier, not behind the `recovery` flag: the composer
    * (/dashboard/leaks/claims) works without the tracker screen, as before.
    */
   letters: financeProcedure
     .input(z.object({ supplierId: z.string().uuid().optional() }).optional())
-    .query(({ ctx, input }) => buildClaimLetters(ctx.db, ctx.session.restaurantId, { supplierId: input?.supplierId })),
+    .query(({ ctx, input }) => openClaimLetters(ctx.db, ctx.session.restaurantId, { supplierId: input?.supplierId })),
 
-  /** Confirm a letter went out (after the hand-off + 10 s undo): its claims → letter_sent, all or nothing. */
+  /**
+   * Record that a letter went out: the press that opens WhatsApp / mail, or "marked as sent" for
+   * paper. One `claim_letters` row and its claims → letter_sent, all or nothing. Sends nothing.
+   */
   sendLetter: financeProcedure
     .input(
       z.object({
         supplierId: z.string().uuid(),
         claimIds: z.array(z.string().uuid()).min(1).max(500),
         channel: z.enum(['whatsapp', 'email', 'print']),
-      }),
+        /** The signed token inside the letter that went out (names its id); absent when it carried no link. */
+        token: z.string().max(200).nullish(),
+        letterId: z.string().uuid().optional(),
+        fingerprint: z.string().length(64).optional(),
+        text: z.string().max(MAX_LETTER_TEXT).optional(),
+      })
+        // A prepared letter says which letter it was, so one that changed since is refused.
+        .refine((v) => (!v.token && !v.letterId) || v.fingerprint !== undefined, { path: ['fingerprint'], message: 'required with a prepared letter' }),
     )
     .mutation(({ ctx, input }) => sendLetter(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
 
@@ -212,6 +229,17 @@ export const recoveryRouter = router({
   reminderDraft: recoveryProcedure
     .input(z.object({ supplierId: z.string().uuid() }))
     .query(({ ctx, input }) => supplierReminderDraft(ctx.db, ctx.session.restaurantId, input.supplierId)),
+
+  /** The press that opens a reminder in WhatsApp / mail: recorded on its claims, once a day. Sends nothing. */
+  recordReminder: recoveryProcedure
+    .input(
+      z.object({
+        supplierId: z.string().uuid(),
+        claimIds: z.array(z.string().uuid()).min(1).max(500),
+        channel: z.enum(['whatsapp', 'email']),
+      }),
+    )
+    .mutation(({ ctx, input }) => recordReminder(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
 
   /** CSV / XLSX of every claim (no 200-row cut) plus its history. */
   export: recoveryProcedure

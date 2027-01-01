@@ -31,8 +31,10 @@ export const nav: Shape<typeof he> = {
     ledger: 'Карточки поставщиков',
     supplierDetail: 'Поставщик',
     supplierLeakCard: 'Карточка утечек поставщика',
+    supplierPack: 'Подготовка к встрече с поставщиком',
     exports: 'Закрытие месяца и экспорт',
     close: 'Закрытие месяца', // review
+    missingDocs: 'Недостающие документы', // review
     reports: 'Отчёты',
     monthlyReport: 'Ежемесячный отчёт',
     digest: 'Просмотр ежемесячного письма',
@@ -65,6 +67,7 @@ export const nav: Shape<typeof he> = {
     settings: 'Настройки',
     automations: 'Автоматизации',
     notificationSettings: 'Уведомления', // review
+    digestPreview: 'Предпросмотр сообщений', // review
     share: 'Поделиться', // review
   },
   bar: {

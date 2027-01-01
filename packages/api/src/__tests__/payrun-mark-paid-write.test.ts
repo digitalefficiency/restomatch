@@ -472,3 +472,44 @@ describe('the invoice’s history tells of the payment', () => {
     await expect(as('owner', B).invoices.history({ invoiceId: id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
+
+describe('what came in with the intake and the supplier’s answers', () => {
+  it('a paper a person ruled a copy is never marked, alone or with the old invoices, and is counted nowhere', async () => {
+    await paidBefore();
+    const original = await clean('paper');
+    const copy = await clean('paper-copy');
+    const before = (await as('owner').payRun.list({})).totals;
+    await ownerDb
+      .update(invoices)
+      .set({ ocrPayload: { raw: { duplicateOf: { invoiceId: original, invoiceNumber: 'paper', basis: 'cross_channel' } } } as never })
+      .where(eq(invoices.id, copy));
+    const after = await as('owner').payRun.list({});
+    expect(after.rows.map((r) => r.invoiceId)).not.toContain(copy);
+    expect(after.totals.payableCount).toBe(before.payableCount - 1);
+    expect((await as('owner').invoices.detail({ invoiceId: copy })).paymentRecord).toEqual({ paid: null, mark: null });
+    await expect(mark([copy])).rejects.toMatchObject({ code: 'CONFLICT', cause: { appCode: 'payment.changed' } });
+    await expect(mark([original, copy])).rejects.toMatchObject({ code: 'CONFLICT' });
+    const until = new Date().toISOString().slice(0, 10);
+    const preview = await as('owner').payRun.pastPreview({ until });
+    expect(JSON.stringify(preview)).not.toContain(copy);
+    await expect(as('owner').payRun.markPast({ until, invoiceIds: [copy], clientMutationId: key() })).rejects.toMatchObject({ code: 'CONFLICT' });
+    for (const id of [original, copy]) expect((await ROW(id)).status).toBe('matched');
+    expect(await audits(copy, 'invoice.marked_paid')).toHaveLength(0);
+  });
+
+  it.each(['disputed', 'acknowledged'] as const)('the supplier’s answer "%s" stays as it was through a mark and its undo', async (status) => {
+    await paidBefore();
+    const { invoiceId, matchRunId } = await addInvoice(ownerDb, A, `answer-${status}`);
+    const gap = await addGap(ownerDb, A, matchRunId, { deltaAmount: '40.00' });
+    await as('owner').approvals.approve({ discrepancyId: gap });
+    await ownerDb.update(recoveryClaims).set({ status, note: 'תשובת הספק' }).where(eq(recoveryClaims.discrepancyId, gap));
+    const claims = () => ownerDb.select().from(recoveryClaims).where(eq(recoveryClaims.discrepancyId, gap));
+    const before = await claims();
+    expect(before).toMatchObject([{ status }]);
+    const { markId } = await mark([invoiceId]);
+    expect((await ROW(invoiceId)).status).toBe('paid');
+    expect(await claims()).toEqual(before);
+    await undo([invoiceId], { undoOf: markId });
+    expect(await claims()).toEqual(before);
+  });
+});

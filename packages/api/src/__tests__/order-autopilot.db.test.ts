@@ -28,6 +28,7 @@ import {
   prepareBackorderDraft,
   prepareOrderDraft,
 } from '../orders/autopilot';
+import { buildMatchInputForInvoice } from '../match/buildMatchInput';
 import { openDraft } from '../orders/drafts';
 import { SKIPPED_NO_PROVIDER } from '../notifications/delivery';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
@@ -53,11 +54,16 @@ async function enablePrepared(t: Tenant, on = true) {
 }
 
 /** A placed PO `daysAgo` before `now`. */
-async function placed(t: Tenant, daysAgo: number, lines: Array<[string, number, string]>) {
+async function placed(
+  t: Tenant,
+  daysAgo: number,
+  lines: Array<[string, number, string]>,
+  over: Partial<typeof purchaseOrders.$inferInsert> = {},
+) {
   const at = new Date(now.getTime() - daysAgo * 86_400_000);
   const [row] = await db
     .insert(purchaseOrders)
-    .values({ restaurantId: t.restaurantId, supplierId: t.supplierId, status: 'sent', source: 'manual', sentAt: at, createdAt: at })
+    .values({ restaurantId: t.restaurantId, supplierId: t.supplierId, status: 'sent', source: 'manual', sentAt: at, sentChannel: 'whatsapp', createdAt: at, ...over })
     .returning({ id: purchaseOrders.id });
   await db
     .insert(poLines)
@@ -88,11 +94,12 @@ afterAll(async () => {
 });
 
 describe('options (inline defaults until the AU-01 rows land)', () => {
-  it('prepared off by default; backorder and rescue on', () => {
-    expect(autopilotOption(null, 'preparedOrderDraft')).toBe(false);
+  it('all three on by default; only a stored boolean changes that', () => {
+    expect(autopilotOption(null, 'preparedOrderDraft')).toBe(true);
     expect(autopilotOption({}, 'backorderDraft')).toBe(true);
     expect(autopilotOption({ automations: { sendRescue: false } }, 'sendRescue')).toBe(false);
-    expect(autopilotOption({ automations: { preparedOrderDraft: 'yes' } }, 'preparedOrderDraft')).toBe(false);
+    expect(autopilotOption({ automations: { preparedOrderDraft: false } }, 'preparedOrderDraft')).toBe(false);
+    expect(autopilotOption({ automations: { preparedOrderDraft: 'yes' } }, 'preparedOrderDraft')).toBe(true);
   });
 });
 
@@ -100,6 +107,7 @@ describe('prepareOrderDraft (A16a)', () => {
   const args = () => ({ restaurantId: A.restaurantId, supplierId: A.supplierId, orderDay: DAY, dayStart, dayEnd, now });
 
   it('option off → nothing', async () => {
+    await enablePrepared(A, false);
     await seedGuide(A);
     expect(await prepareOrderDraft(db, args())).toEqual({ status: 'skipped', reason: 'option_off' });
   });
@@ -123,6 +131,27 @@ describe('prepareOrderDraft (A16a)', () => {
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'order.prepared_draft_created'))).toHaveLength(1);
   });
 
+  it('matching never picks the unsent draft, by search or by pin', async () => {
+    await enablePrepared(A);
+    await seedGuide(A);
+    const { poId } = (await prepareOrderDraft(db, args())) as { poId: string };
+    // Only the draft is left for this supplier, and the invoice bills exactly what it lists.
+    await db.update(purchaseOrders).set({ status: 'cancelled' }).where(and(eq(purchaseOrders.supplierId, A.supplierId), eq(purchaseOrders.status, 'sent')));
+    await db.update(purchaseOrders).set({ status: 'cancelled' }).where(eq(purchaseOrders.id, A.poId));
+    const [inv] = await db
+      .insert(invoices)
+      .values({ restaurantId: A.restaurantId, supplierId: A.supplierId, invoiceNumber: 'A16-1', invoiceDate: now, source: 'photo', status: 'parsed' })
+      .returning({ id: invoices.id });
+    await db.insert(invoiceLines).values({ invoiceId: inv!.id, productId: A.productId, rawDescription: 'עגבניות', qtyBilled: '10', unit: 'kg', unitPriceBilled: '8.5', lineTotal: '85' });
+    for (const pinnedPoId of [null, poId]) {
+      const built = await buildMatchInputForInvoice(db, A.restaurantId, inv!.id, { pinnedPoId });
+      expect(built!.poId).toBeNull();
+    }
+    // Control: the very same order is found once a person sent it.
+    await db.update(purchaseOrders).set({ status: 'sent', sentAt: now, sentChannel: 'email' }).where(eq(purchaseOrders.id, poId));
+    expect((await buildMatchInputForInvoice(db, A.restaurantId, inv!.id, { pinnedPoId: null }))!.poId).toBe(poId);
+  });
+
   it('skipped: an open human draft, a PO already today, a thin guide', async () => {
     await enablePrepared(A);
     await seedGuide(A);
@@ -137,6 +166,49 @@ describe('prepareOrderDraft (A16a)', () => {
     expect(
       await prepareOrderDraft(db, { restaurantId: B.restaurantId, supplierId: B.supplierId, orderDay: DAY, dayStart, dayEnd, now, optionChecked: true }),
     ).toEqual({ status: 'skipped', reason: 'thin_guide' });
+  });
+
+  describe('only for a supplier whose newest order left from the app in the last 30 days', () => {
+    const lines = (): Array<[string, number, string]> => [[A.productId, 10, '8.5'], [onion, 2, '4']];
+    const skipped = { status: 'skipped', reason: 'not_ordered_here' };
+    const synced = { source: 'platform', sourcePlatform: 'zestt', sentChannel: null, sentAt: null } as const;
+
+    it('orders only synced from another system → no draft', async () => {
+      await enablePrepared(A);
+      await db.delete(poLines).where(eq(poLines.poId, A.poId));
+      await db.update(purchaseOrders).set({ status: 'cancelled', createdAt: new Date('2026-10-01T08:00:00Z') }).where(eq(purchaseOrders.id, A.poId));
+      for (const d of [9, 6, 3]) await placed(A, d, lines(), { ...synced, sourceRef: `z${d}` });
+      expect(await prepareOrderDraft(db, args())).toEqual(skipped);
+      expect(await db.select().from(purchaseOrders).where(eq(purchaseOrders.status, 'draft'))).toEqual([]);
+    });
+
+    it('a synced order newer than the last one sent here → no draft', async () => {
+      await enablePrepared(A);
+      await seedGuide(A);
+      await placed(A, 1, lines(), { ...synced, sourceRef: 'z1' });
+      expect(await prepareOrderDraft(db, args())).toEqual(skipped);
+    });
+
+    it('the last order sent here is older than 30 days → no draft', async () => {
+      await enablePrepared(A);
+      await db.update(purchaseOrders).set({ status: 'cancelled', createdAt: new Date('2026-09-01T08:00:00Z') }).where(eq(purchaseOrders.id, A.poId));
+      for (const d of [45, 38, 31]) await placed(A, d, lines());
+      expect(await prepareOrderDraft(db, args())).toEqual(skipped);
+    });
+
+    it('an order captured from a message and only recorded → no draft', async () => {
+      await enablePrepared(A);
+      await seedGuide(A);
+      await placed(A, 1, lines(), { source: 'whatsapp', sourceRef: 'capture:1', sentChannel: null });
+      expect(await prepareOrderDraft(db, args())).toEqual(skipped);
+    });
+
+    it('a delivery that came without an order changes nothing', async () => {
+      await enablePrepared(A);
+      await seedGuide(A);
+      await placed(A, 1, lines(), { sourceRef: 'walk_in:gr1', sentChannel: null });
+      expect(await prepareOrderDraft(db, args())).toMatchObject({ status: 'created' });
+    });
   });
 
   it("another restaurant's supplier id → skipped, nothing written for either", async () => {

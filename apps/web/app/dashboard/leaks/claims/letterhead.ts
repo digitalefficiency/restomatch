@@ -44,3 +44,8 @@ export function letterheadBlock(lh: LetterheadInput | null | undefined, profileB
 export function canEditLetterhead(role: string | null | undefined): boolean {
   return role === 'owner' || role === 'manager';
 }
+
+/** Who may save a supplier's number from the letter: the roles `suppliers.update` accepts. */
+export function canEditSupplier(role: string | null | undefined): boolean {
+  return role === 'owner' || role === 'manager';
+}
