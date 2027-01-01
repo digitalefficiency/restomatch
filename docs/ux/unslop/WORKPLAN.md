@@ -409,9 +409,11 @@ What the packages' own jobs showed, each against the 61 of `main`:
   (Playwright 1.60's own), the one in our containers is 159, where all four pass. In 148 the simulated "offline" ends for
   the service worker after the first page change: the server's lines show the second page's request arriving after the cut.
   Two older tests of `W3-03` are on `main`'s list for the same reason. `:494` measured in the middle of a smooth scroll.
-  Session 08 repairs the two files in one commit. The other four are not ours: `DS3-02.spec.ts:555` and
+  Session 08 repaired the two files in `87960f55`, and with them `W3-03.spec.ts:249` and `:299`, which are red on `main`.
+  The other four are not ours: `DS3-02.spec.ts:555` and
   `W1-05.spec.ts:284` fail on `main` in January too, `DS3-03.spec.ts:257` meets a month in which nothing was spent yet (no
-  percentage line), and `W2-11.spec.ts:72` meets its table twice while the page streams in.
+  percentage line), and `W2-11.spec.ts:72` meets its table twice while the page streams in
+  (UNSLOP-08 counted it on slow loads: 2 of 240 on `main`, 3 of 286 on its branch).
 - #417 at `b886a165`, its last push: 22 failed, 19 of them on `main`'s list, nothing of ours. The other three are
   `DS3-03.spec.ts:257` and `W1-05.spec.ts:284` (January) and `W1-03.spec.ts:231`, explained at #420.
 - **#420 at `9e4c5d83`: 835 passed and 20 failed; on `main` it was 627 and 61.** 13 of the 20 are on `main`'s list. The other
@@ -627,6 +629,9 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   במצב בדיקה: שום הודעה לא יוצאת עד ההפעלה" (`reports/he.ts:95`). One of the two is wrong, and the owner knows which.
 - The settings menu marks "תצוגה" while "/dashboard/settings/notifications" is open: `activeSection` knows only the
   automations page by its path (`settings/_index/sections.ts:349`).
+- **One unit test fails on the 2nd of every month**, on every branch and on `main`: `consolidated.attack.test.ts:190` (found by
+  UNSLOP-06). Its own data gives note 9001 a later date than 9002 then; on the 1st the order is chance. #420 takes the repair,
+  two dates in `beforeAll`. With the clock of node and Postgres on 2 January, every other unit test of the joined packages passes.
 - After a tap in the menu, a page whose content comes more than three seconds after its frame keeps the focus on the page area:
   a screen reader does not hear the new title (`useRouteFocus.ts`, `W1-03.spec.ts:231`). The same on `main`.
 - From UNSLOP-09, on `main` too: a name in the other script directly before a date flips in English (`needsIsolation` in
