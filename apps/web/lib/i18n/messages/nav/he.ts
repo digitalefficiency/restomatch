@@ -32,6 +32,7 @@ export const he = {
     ledger: 'כרטסת ספקים',
     supplierDetail: 'ספק',
     supplierLeakCard: 'כרטיס דליפה לספק',
+    supplierPack: 'הכנה לפגישה עם הספק',
     exports: 'ייצוא להנהלת חשבונות',
     reports: 'דוחות',
     monthlyReport: 'הדוח החודשי',

@@ -46,6 +46,15 @@ describe('prices that rose', () => {
     // 90 days to 31.12 hold three deliveries of 10: 6 × 30 ÷ 3.
     expect(rise(chicken)).toEqual([{ productId: 'חזה', name: 'חזה', nameEn: null, unit: 'ק״ג', from: 30, to: 36, change: 0.2, monthlyAgorot: 6000 }]);
   });
+  it('a rise late in the period counts, from the price before it to the last one', () => {
+    const weekly = (from: string, prices: number[]) => prices.map((price, i) => point('סלמון', new Date(Date.parse(`${from}T00:00:00Z`) + i * 7 * 86_400_000).toISOString().slice(0, 10), price));
+    const late = weekly('2026-07-06', [...Array<number>(22).fill(80), 92, 92, 96]);
+    expect(rise(late)).toMatchObject([{ from: 80, to: 96, change: 0.2 }]);
+    // It came back down, and then rose again: the second rise is the one that stands.
+    const twice = weekly('2026-07-06', [80, 80, 96, 96, 80, 80, 80, 80, 92, 92, 92]);
+    expect(rise(twice)).toMatchObject([{ from: 80, to: 92 }]);
+    expect(rise(weekly('2026-07-06', [80, 80, 96, 96, 96, 80, 80]))).toEqual([]);
+  });
   it('unknown quantities give no estimate, never 0, and come last', () => {
     const noQty = chicken.map((p) => ({ ...p, productId: 'א', name: 'א', qty: null }));
     const res = rise([...noQty, ...chicken]);

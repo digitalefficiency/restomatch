@@ -106,9 +106,13 @@ export function priceItems(points: readonly SupplierPricePoint[], top = TOP_ITEM
 }
 
 /**
- * Prices that rose and stayed up, by the rule of the price alerts (`detectSustainedIncrease`,
- * with the restaurant's own thresholds) over the whole period, each with the alerts' monthly
- * estimate (`monthlyImpactAgorot`, quantities of the last 90 days of the period).
+ * Prices that rose and stayed up, by the rule of the price alerts (`detectSustainedIncrease`, with
+ * the restaurant's own thresholds), each with the alerts' monthly estimate (`monthlyImpactAgorot`,
+ * quantities of the last 90 days of the period).
+ *
+ * The alerts look back from today; the period is longer. So the rule is asked as of every purchase
+ * day, and once over the whole period for what is bought rarely. The first rise that no later price
+ * took back counts, from its own start to the last price.
  */
 export function riseItems(points: readonly SupplierPricePoint[], o: { supplierId: string; rules: ThresholdRule[]; from: string; to: string; tz: string }): PackRise[] {
   const end = Date.parse(`${addDays(o.to, 1)}T00:00:00Z`);
@@ -118,11 +122,23 @@ export function riseItems(points: readonly SupplierPricePoint[], o: { supplierId
   for (const rows of byProduct(points)) {
     const threshold = resolveThreshold(o.rules, o.supplierId, rows[0]!.category);
     if (!threshold.enabled) continue;
-    const rise = detectSustainedIncrease(rows.map((r) => ({ observedAt: r.at, unitPrice: r.price })), { ...threshold, windowDays }, new Date(end), o.tz);
-    if (!rise) continue;
+    const series = rows.map((r) => ({ observedAt: r.at, unitPrice: r.price }));
+    const last = rows[rows.length - 1]!.price;
+    const asOf = [...rows.map((r) => ({ at: r.at, windowDays: threshold.windowDays })), { at: new Date(end), windowDays }];
+    let from: number | null = null;
+    for (const w of asOf) {
+      const found = detectSustainedIncrease(series, { ...threshold, windowDays: w.windowDays }, w.at, o.tz);
+      if (!found) continue;
+      // The rule's own line for "fell back": half the threshold above the start.
+      const floor = found.startPrice * (1 + threshold.thresholdPct / 2) - 1e-9;
+      if (last < floor || rows.some((r) => r.at > w.at && r.price < floor)) continue;
+      from = found.startPrice;
+      break;
+    }
+    if (from === null) continue;
     const recent = rows.filter((r) => r.day >= since && r.qty !== null);
     const qty90 = recent.reduce((s, r) => s + Math.round(r.qty! * 1000), 0) / 1000;
-    out.push({ ...named(rows[0]!), from: rise.startPrice, to: rise.endPrice, change: Math.round((rise.endPrice / rise.startPrice - 1) * 10_000) / 10_000, monthlyAgorot: qty90 > 0 ? monthlyImpactAgorot(rise.startPrice, rise.endPrice, qty90) : null });
+    out.push({ ...named(rows[0]!), from, to: last, change: Math.round((last / from - 1) * 10_000) / 10_000, monthlyAgorot: qty90 > 0 ? monthlyImpactAgorot(from, last, qty90) : null });
   }
   return out.sort((a, b) => rank(a.monthlyAgorot, b.monthlyAgorot) || byName(a, b));
 }

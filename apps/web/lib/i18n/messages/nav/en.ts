@@ -29,6 +29,7 @@ export const en: Shape<typeof he> = {
     ledger: 'Supplier ledger',
     supplierDetail: 'Supplier',
     supplierLeakCard: 'Supplier leak card',
+    supplierPack: 'Supplier meeting',
     exports: 'Accounting export',
     reports: 'Reports',
     monthlyReport: 'Monthly report',

@@ -37,7 +37,11 @@ export interface SupplierPack {
   from: string;
   to: string;
   preparedOn: string;
-  spend: { totalAgorot: number | null; months: Array<{ month: string; agorot: number }> };
+  spend: {
+    totalAgorot: number | null;
+    /** `agorot` is null for a month before the restaurant's first invoice here: not known, which is not 0. */
+    months: Array<{ month: string; agorot: number | null }>;
+  };
   prices: PackPrice[];
   risen: { items: PackRise[]; totalAgorot: number | null };
   /** Null when the restaurant does not use contract prices. */
@@ -177,6 +181,8 @@ export async function loadSupplierPack(db: Database, restaurantId: string, input
   ]);
   const all = priceItems(points, Infinity);
   const agreed = await loadAgreed(db, restaurantId, supplierId, billed.map((b) => b.id), new Map(all.map((p) => [p.productId, p.last])), c);
+  const [first] = await db.select({ at: sql<string | null>`min(${invoices.invoiceDate})` }).from(invoices).where(eq(invoices.restaurantId, restaurantId));
+  const firstMonth = first?.at ? localDateKey(new Date(first.at), c.tz).slice(0, 7) : '9999';
   const spendOf = new Map<string, number>();
   for (const p of trend.points) {
     const month = localDateKey(new Date(p.bucketStart), c.tz).slice(0, 7);
@@ -190,7 +196,7 @@ export async function loadSupplierPack(db: Database, restaurantId: string, input
     from: c.from,
     to: c.to,
     preparedOn: c.today,
-    spend: { totalAgorot: spend > 0 ? spend : null, months: monthsOf(c.from, months).map((month) => ({ month, agorot: spendOf.get(month) ?? 0 })) },
+    spend: { totalAgorot: spend > 0 ? spend : null, months: monthsOf(c.from, months).map((month) => ({ month, agorot: month < firstMonth ? null : (spendOf.get(month) ?? 0) })) },
     prices: priceItems(points),
     risen: { items: risen, totalAgorot: knownTotal(risen.map((r) => r.monthlyAgorot)) },
     agreed,

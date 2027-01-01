@@ -30,6 +30,7 @@ export const nav: Shape<typeof he> = {
     ledger: 'Карточки поставщиков',
     supplierDetail: 'Поставщик',
     supplierLeakCard: 'Карточка утечек поставщика',
+    supplierPack: 'Подготовка к встрече с поставщиком',
     exports: 'Закрытие месяца и экспорт',
     close: 'Закрытие месяца', // review
     reports: 'Отчёты',

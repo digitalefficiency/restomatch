@@ -29,10 +29,13 @@ export const routes: RouteDef[] = [
   },
   { key: 'supplierDetail', path: '/dashboard/suppliers/[id]', group: 'procure', parent: 'suppliers', nav: 'detail' },
   {
+    // The old address of the printed card: it leads to the meeting page (AU-22).
     key: 'supplierLeakCard',
     path: '/dashboard/suppliers/[id]/leak-card',
     group: 'procure',
     parent: 'supplierDetail',
     nav: 'detail',
   },
+  // Owner only: the page and supplierPack.* decide that; a rule by address cannot name a page under [id].
+  { key: 'supplierPack', path: '/dashboard/suppliers/[id]/pack', group: 'procure', parent: 'supplierDetail', nav: 'detail' },
 ];

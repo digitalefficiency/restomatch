@@ -37,7 +37,7 @@ const SECTION: Record<PackSection, (p: SupplierPack) => PackBlock[]> = {
   purchases: (p) => [
     { kind: 'heading', text: 'מה נקנה' },
     { kind: 'fact', label: `רכש בתקופה, ${BASIS}`, value: p.spend.totalAgorot === null ? UNKNOWN : sumText(p.spend.totalAgorot) },
-    ...(p.spend.totalAgorot === null ? [] : [{ kind: 'table' as const, widths: [0.5, 0.5], head: ['חודש', `רכש, ${BASIS}`], rows: p.spend.months.map((m) => [monthText(m.month), sumText(m.agorot)]) }]),
+    ...(p.spend.totalAgorot === null ? [] : [{ kind: 'table' as const, widths: [0.5, 0.5], head: ['חודש', `רכש, ${BASIS}`], rows: p.spend.months.map((m) => [monthText(m.month), m.agorot === null ? UNKNOWN : sumText(m.agorot)]) }]),
   ],
   prices: (p) => [
     { kind: 'heading', text: 'מחירים ששולמו, אז ועכשיו' },

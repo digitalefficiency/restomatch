@@ -71,6 +71,8 @@ describe('supplierPack.get', () => {
     expect(p.risen.totalAgorot).toBeGreaterThan(0);
     // This month's own invoice (the fixture's) is not in it.
     expect((await get(3)).spend.totalAgorot).toBe(108_000);
+    // Before the restaurant's first invoice nothing is known, and that is not 0.
+    expect((await get(12)).spend.months.map((m) => m.agorot)).toEqual([...Array<null>(6).fill(null), 30_000, 30_000, 0, 36_000, 36_000, 36_000]);
   });
   it('the leak equals the leak page for the same supplier and dates, and stands alone', async () => {
     await halfYear();

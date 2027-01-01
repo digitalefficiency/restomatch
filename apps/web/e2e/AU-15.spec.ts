@@ -93,7 +93,11 @@ async function serious(page: Page): Promise<string[]> {
     return r.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => v.id);
   });
 }
-const shot = (page: Page, name: string) => (process.env.AU_SHOTS ? page.screenshot({ path: path.join(SHOTS, `${name}.png`) }) : Promise.resolve());
+async function shot(page: Page, name: string) {
+  if (!process.env.AU_SHOTS) return;
+  await page.addStyleTag({ content: 'nextjs-portal { display: none }' }); // the dev server's own badge
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+}
 
 test.describe('1440', () => {
   test.use(DESK);
