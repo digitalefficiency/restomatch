@@ -188,7 +188,7 @@ export const en: Shape<typeof he> = {
     },
     approvals: {
       duplicate: { label: 'Duplicate invoice', hint: 'Blocks payment and goes to the bookkeeper' },
-      noPo: { label: 'An invoice without an order', hint: 'Blocks payment and goes to the owner at any amount; the amount only changes the reason shown' },
+      noPo: { label: 'An invoice without an order', hint: 'From this amount only the owner releases it for payment; under it management may too' },
       payApproval: { label: 'A large payment, or one to a new supplier', hint: 'From this amount incl. VAT, or a new supplier: owner approves' },
       unordered: { label: 'An item that was not ordered', hint: 'Blocks payment and goes to the owner at any amount; the amount only changes the reason shown' },
       blocking: { label: 'A gap that blocks payment', hint: 'Goes to the owner, except a duplicate invoice' },

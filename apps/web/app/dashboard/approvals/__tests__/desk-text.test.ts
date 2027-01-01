@@ -132,6 +132,7 @@ describe('INV-04 slice 5 · headLines: what is with the viewer, then the open in
     openAgorot: { excl, incl, vat: 0 },
     mine,
     canAct: true,
+    actCount: count,
   });
   const NO_INVOICES = { count: 0, totalInclVatAgorot: 0 };
   const amountHe = (excl: number, incl = 0) => stripIsolates(openAmountText({ excl, incl, vat: 0 }, 'he')!);
@@ -188,6 +189,7 @@ describe('costText: the reasons row cost line, every form', () => {
     qtyOverOrder: { form: 'qtyOverOrder', amountAgorot: 2000n, qty4: 20000n, unit: 'ק״ג' },
     qtyShort: { form: 'qtyShort', amountAgorot: 1200n, qty4: 10000n, unit: 'יח׳' },
     unordered: { form: 'unordered', amountAgorot: 9800n },
+    arrival: { form: 'arrival', amountAgorot: 480_000n },
     duplicate: { form: 'duplicate', amountAgorot: 118000n },
     vat: { form: 'vat', amountAgorot: 170n },
     vatBelow: { form: 'vatBelow', amountAgorot: 170n },
@@ -252,6 +254,7 @@ describe('INV-04 slice 10 · hintText: what is left for the viewer after this ga
     openAgorot: { excl: 0, incl: 0, vat: 0 },
     mine: false,
     canAct,
+    actCount: canAct ? count : 0,
   });
   const own = { routing: 'owner' as const, canAct: true };
 
@@ -261,6 +264,9 @@ describe('INV-04 slice 10 · hintText: what is left for the viewer after this ga
     const manager = { byRouting: [routing('manager', 2, true), routing('owner', 3, false)] };
     expect(plain(hintText(he, manager, { routing: 'manager', canAct: true }, 'manager'))).toBe('אחריו נשאר עוד פער אחד');
     expect(mayDecideCount(manager)).toBe(2);
+    // Management may release one of the owner's three gaps (an arrival under the limit): it counts, the two others do not.
+    const withArrival = { byRouting: [routing('manager', 2, true), { ...routing('owner', 3, false), actCount: 1 }] };
+    expect(mayDecideCount(withArrival)).toBe(3);
   });
 
   it('nothing left: "הפער האחרון שמחכה לכם" on the viewer\'s own gap, else "הפער האחרון שנשאר פתוח"; never "זה הפער האחרון"', () => {
@@ -520,7 +526,7 @@ describe('INV-04 slice 10 · keysAllowed and keysSrText: only what the current r
     expect(plain(keysSrText(he, 'he', { decide: 'duplicate', escalate: false, undo: false }))).toBe(
       'מקשי J ו־K למעבר, 1 לעצירת התשלום על העותק, 2 לתשלום',
     );
-    expect(keysSrText(en, 'en', { decide: 'link', escalate: false, undo: true })).toBe('J and K move, 1 links it to an order, Z undoes');
+    expect(keysSrText(en, 'en', { decide: 'link', escalate: false, undo: true })).toBe('J and K move, 1 links it to an order, 2 pays as billed, Z undoes');
     // The reasons question open: only Escape acts, in the legend's own words.
     expect(keysAskingSrText(he)).toBe('Esc חזרה בלי להחליט');
     expect(keysAskingSrText(en)).toBe(`Esc ${en('desk.legend.asking')}`);

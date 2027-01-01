@@ -145,6 +145,7 @@ export {
   type ApprovalAction,
   type ApprovalThresholds,
 } from './approvals/engine';
+export { canDecideGap, type GapAuthority } from './lib/roles';
 export {
   enqueueNotification,
   MockWhatsAppNotifier,

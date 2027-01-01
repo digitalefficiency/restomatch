@@ -165,7 +165,7 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
           <>
             {slot === 'dialog' ? <GapNotes d={d} /> : null}
             {claimNotes}
-            {d.barKind === 'review' ? <Kind type={gap.type} /> : null}
+            {d.barKind === 'review' || d.barKind === 'link' ? <Kind type={gap.type} /> : null}
             {buttons}
           </>
         )}
@@ -241,7 +241,7 @@ function Result({ d }: { d: GapDecision }) {
 }
 
 /** The two lines under the pair (SPEC §4.5): what the claim adds to the request, and what paying as billed does. Only
- *  where the pair is these two: a review has one button, and SPEC has no line for a held copy, whose whole sum goes into
+ *  where the pair is these two: a review and an arrival with no order have one button, and SPEC has no line for a held copy, whose whole sum goes into
  *  the request as well. A claim of ₪0 adds nothing. For a row whose claim the supplier has answered already neither line
  *  is true: the claim adds nothing, and stands either way. */
 function WhatEachDoes({ d }: { d: GapDecision }) {

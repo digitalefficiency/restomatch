@@ -228,8 +228,8 @@ describe('decide/fail: every outcome puts the row back and adds back exactly wha
       ...SUMMARY,
       count: 9,
       byRouting: [
-        { role: 'owner', count: 8, unroutedCount: 0, openAgorot: { excl: 43450, incl: 0, vat: 0 }, mine: true, canAct: true },
-        { role: 'manager', count: 1, unroutedCount: 0, openAgorot: { excl: 2000, incl: 0, vat: 0 }, mine: false, canAct: true },
+        { role: 'owner', count: 8, unroutedCount: 0, openAgorot: { excl: 43450, incl: 0, vat: 0 }, mine: true, canAct: true, actCount: 8 },
+        { role: 'manager', count: 1, unroutedCount: 0, openAgorot: { excl: 2000, incl: 0, vat: 0 }, mine: false, canAct: true, actCount: 1 },
       ],
     };
     const s = run(initDeskState({ initial: [...ITEMS, M], initialSummary: summary }), start('M'), {
@@ -673,14 +673,17 @@ describe('INV-04: adjustSummary and an unrouted gap', () => {
   it('moves the manager\'s routing entry, never the "mine" figures the server never counted it in', () => {
     const summary: QueueSummary = {
       ...SUMMARY,
-      byRouting: [{ role: 'manager', count: 1, unroutedCount: 1, openAgorot: { excl: 1500, incl: 0, vat: 0 }, mine: true, canAct: true }],
+      byRouting: [{ role: 'manager', count: 1, unroutedCount: 1, openAgorot: { excl: 1500, incl: 0, vat: 0 }, mine: true, canAct: true, actCount: 1 }],
     };
     const u = row({ id: 'U', requiredRole: null, waitingOn: 'unrouted', routing: 'manager', claimAgorot: 1500 });
     const after = adjustSummary(summary, u, -1);
     expect(after.byRouting[0]).toMatchObject({ count: 0, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 } });
     expect(after.count).toBe(summary.count);
     expect(after.claimableIls).toBe(summary.claimableIls);
+    expect(after.byRouting[0]!.actCount).toBe(0);
     expect(adjustSummary(after, u, 1)).toEqual(summary);
+    // A gap the viewer may not decide leaves what they may decide as it was.
+    expect(adjustSummary(summary, { ...u, canAct: false }, -1).byRouting[0]).toMatchObject({ count: 0, actCount: 1 });
   });
 });
 

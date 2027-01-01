@@ -2,7 +2,6 @@
 import '@/lib/components/__tests__/reactGlobal';
 import { describe, expect, it, vi } from 'vitest';
 import { discrepancyType } from '@restomatch/db';
-import { gapDecisionStore, gapViewOf } from '@/app/dashboard/approvals/gap-decision';
 import type { GapSlot } from '../../gap-actions';
 import { DECIDE_ON_INVOICE, decidesHere, takesGap } from '../takes';
 import { decided, routedTo, row } from './rows';
@@ -40,20 +39,15 @@ describe('a gap the viewer may decide', () => {
     for (const slot of GAP_SLOTS) expect(takesGap({ gap: row({ pageQuestion: true }), decided: null, slot, features: ON }), slot).toBe(false);
   });
 
-  it('is INV-01\'s when its kind has no decision: an arrival with no order is linked to one on the desk', () => {
-    const arrival = row({ type: 'UNORDERED_ARRIVAL', claimable: false, claimAgorot: 0 });
-    expect(decidesHere(arrival)).toBe(false);
-    for (const slot of GAP_SLOTS) expect(takesGap({ gap: arrival, decided: null, slot, features: ON }), slot).toBe(false);
-  });
-
-  it('the kinds are the desk\'s own: of every type the server writes, only the desk\'s "link" has no decision', () => {
+  it('every kind the server writes is decided here, an invoice without an order too: it is paid as billed', () => {
     const types = discrepancyType.enumValues;
     expect(types.length).toBeGreaterThanOrEqual(12);
     for (const type of types) {
       for (const [claimable, claimed] of [[true, false], [false, false], [false, true]] as const) {
         const gap = row({ type, claimable, claimed });
-        const kind = gapViewOf(gapDecisionStore().getServerState(), gap, 'owner').barKind;
-        expect(decidesHere(gap), `${type} ${kind}`).toBe(kind !== 'link');
+        expect(decidesHere(gap), type).toBe(true);
+        for (const slot of GAP_SLOTS) expect(takesGap({ gap, decided: null, slot, features: ON }), `${type} ${slot}`).toBe(true);
+        expect(decidesHere({ ...gap, canAct: false }), type).toBe(false);
       }
     }
   });

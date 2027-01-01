@@ -22,6 +22,7 @@ import {
   decidedByText,
   decisionLine,
   decisionReasonText,
+  waiveReasonText,
   payByRemainderText,
   reasonText,
   roleWord,
@@ -689,6 +690,10 @@ export function historyItems(events: readonly HistoryEvent[], locale: Locale, ti
         return { ...base, text: t('screen.history.setChecked') };
       case 'set_undone':
         return { ...base, text: t('screen.history.setUndone') };
+      case 'released':
+        return { ...base, text: t('screen.history.released'), why: waiveReasonText(e, locale) };
+      case 'release_undone':
+        return { ...base, text: t('screen.history.releaseUndone') };
       default: {
         const unworded: never = e;
         void unworded;

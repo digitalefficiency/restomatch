@@ -84,6 +84,8 @@ export const screenHe = {
     undoneDecision: 'ההחלטה בוטלה',
     setChecked: 'תעודות המשלוח סומנו כנבדקות',
     setUndone: 'הסימון בוטל',
+    released: 'החשבונית שוחררה לתשלום',
+    releaseUndone: 'השחרור לתשלום בוטל',
     undonePassOn: 'ההעברה בוטלה',
     /** The flag beside the role when the person reading did it. */
     you: 'אתם',
@@ -250,6 +252,8 @@ export const screenEn: Shape<typeof screenHe> = {
     undoneDecision: 'The decision was undone',
     setChecked: 'The delivery notes were marked as checked',
     setUndone: 'The mark was undone',
+    released: 'The invoice was released for payment',
+    releaseUndone: 'The release was undone',
     undonePassOn: 'The pass-on was undone',
     you: 'you',
     fresh: 'New',

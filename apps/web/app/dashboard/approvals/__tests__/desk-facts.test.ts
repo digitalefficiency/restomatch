@@ -967,7 +967,9 @@ describe('costOf (what paying as billed costs)', () => {
     expect(costOf(gap({ ...QTY_SHORT, orderedUnit: ' ' }))).toEqual({ form: 'other', amountAgorot: 9_523n });
     expect(costOf(gap({ ...VAT_ABOVE, actualValue: null }))).toEqual({ form: 'other', amountAgorot: 170n });
     expect(costOf(gap({ ...TOTAL_BELOW, expectedValue: 'x' }))).toEqual({ form: 'other', amountAgorot: 5_000n });
-    for (const g of [ARRIVAL, UNIT, DATE]) expect(costOf(g).form, g.type).toBe('other');
+    for (const g of [UNIT, DATE]) expect(costOf(g).form, g.type).toBe('other');
+    // The whole invoice, incl. VAT: never "before VAT", never "for this gap".
+    expect(costOf(ARRIVAL).form).toBe('arrival');
     expect(costOf(gap({ ...ST_24108, deltaAmount: null }))).toEqual({ form: 'priceOrder', amountAgorot: 0n });
   });
 });
@@ -995,7 +997,7 @@ describe('decision kinds and bases for all 12 types', () => {
           const actions = decisionActions(type, claimable, claimed);
           const shape = actions.map((a) => (a.kind === 'approve' ? `approve:${a.withAmount}` : a.kind));
           const want = {
-            link: ['link'],
+            link: ['link', 'reject'],
             review: ['review'],
             duplicate: ['approve:false', 'reject'],
             claimPay: [claimed ? 'approve:false' : 'approve:true', 'reject'],

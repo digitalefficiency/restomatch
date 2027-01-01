@@ -153,10 +153,10 @@ export function keysAskingSrText(t: T): string {
   return `Esc ${t('desk.legend.asking')}`;
 }
 
-/** INV-04 slice 10: the gaps the viewer may decide, the server's count over the routings it may decide
- *  (`queueSummary.byRouting`, `canAct`), never the loaded rows. Under `?invoice=` it is that invoice's. */
+/** INV-04 slice 10: the gaps the viewer may decide, the server's count in each routing
+ *  (`queueSummary.byRouting`, `actCount`), never the loaded rows. Under `?invoice=` it is that invoice's. */
 export function mayDecideCount(summary: Pick<QueueSummary, 'byRouting'>): number {
-  return summary.byRouting.reduce((n, e) => n + (e.canAct ? e.count : 0), 0);
+  return summary.byRouting.reduce((n, e) => n + e.actCount, 0);
 }
 
 /**

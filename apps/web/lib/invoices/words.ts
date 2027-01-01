@@ -88,6 +88,8 @@ const REASON_CODE_LABEL: Readonly<Record<WaiveReasonCode, MessageKey<ApprovalsMe
   not_duplicate: 'reasons.not_duplicate',
   negligible: 'reasons.negligible',
   rule_wrong: 'reasons.rule_wrong',
+  ordered_by_phone: 'reasons.ordered_by_phone',
+  standing_service: 'reasons.standing_service',
   reviewed: 'decision.reviewedDone',
   other: 'reasons.other',
 };
@@ -283,7 +285,10 @@ export function decidedWhenText(decision: DecisionRecord, now: Date, locale: Loc
  * (`messages/approvals` `reasons.*`, INV-04's group: its keys must stay; 'reviewed' reads the
  * frozen `decision.reviewedDone`); null when none.
  */
-export function decisionReasonText(decision: DecisionRecord, locale: Locale): string | null {
+export const decisionReasonText = (decision: DecisionRecord, locale: Locale): string | null => waiveReasonText(decision, locale);
+
+/** The same for a release of a consolidated invoice, which is no decision on a gap. */
+export function waiveReasonText(decision: Pick<DecisionRecord, 'reasonCode' | 'reasonText'>, locale: Locale): string | null {
   const typed = decision.reasonText?.trim();
   if (typed) return typed;
   if (decision.reasonCode == null) return null;

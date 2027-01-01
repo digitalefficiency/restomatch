@@ -739,6 +739,8 @@ describe('decided', () => {
       not_duplicate: 'זו חשבונית אחרת, לא כפולה',
       negligible: 'סכום זניח',
       rule_wrong: 'הכלל או הסף שגויים',
+      ordered_by_phone: 'הוזמן בטלפון',
+      standing_service: 'שירות קבוע בלי הזמנה',
       reviewed: 'סומן כנבדק',
       other: 'אחר',
     };

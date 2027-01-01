@@ -153,8 +153,12 @@ describe('decision verbs name what happens to the money (approvals-01, functiona
     }
   });
 
-  it('UNORDERED_ARRIVAL only links; PRICE_LOWER and MISSING only mark as checked', () => {
-    expect(decisionActions('UNORDERED_ARRIVAL')).toEqual([{ kind: 'link', label: 'decision.link' }]);
+  it('UNORDERED_ARRIVAL is linked or paid as billed; PRICE_LOWER and MISSING only mark as checked', () => {
+    expect(decisionActions('UNORDERED_ARRIVAL')).toEqual([
+      { kind: 'link', label: 'decision.link' },
+      { kind: 'reject', procedure: 'reject', label: 'decision.reject', done: 'decision.rejected' },
+    ]);
+    expect(waiveReasons('UNORDERED_ARRIVAL').map((c) => he(`reasons.${c}` as never))).toEqual(['הוזמן בטלפון', 'שירות קבוע בלי הזמנה', 'אחר']);
     // INV-04 slice 9: a button speaks to the person in the plural (README); the key stays.
     expect(he('decision.link')).toBe('שייכו להזמנה');
     for (const type of ['PRICE_LOWER', 'MISSING_ON_INVOICE']) {

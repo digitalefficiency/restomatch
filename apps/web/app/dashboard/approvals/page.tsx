@@ -5,6 +5,7 @@ import { createServerCaller } from '@/lib/trpc/server';
 import { LinkButton, SectionHeader } from '@/lib/components';
 import { ViewToolbar, hasFilters, localDay, parseView } from '@/lib/components/views';
 import { viewDefaults } from '@/lib/components/views/defaults';
+import { enabledFeatures } from '@/lib/ingest/features';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { views as viewsNs } from '@/lib/i18n/messages/views';
@@ -85,6 +86,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
   const viewerRole =
     (memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0])
       ?.role ?? null;
+  const features = await enabledFeatures(session?.user?.restaurantId);
   // The view with the device preference as the density default (the stored choice, else the role's — the bookkeeper
   // starts compact — and the regular size on a phone or tablet); an explicit `d` in the address still wins.
   const view = parseView(sp, await viewDefaults(viewerRole));
@@ -172,7 +174,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         initial={queue}
         initialSummary={summary}
         initialDecided={decided}
-        whoDecides={effective ? whoDecidesData(effective) : null}
+        whoDecides={effective ? whoDecidesData(effective, features.includes('consolidatedMatch')) : null}
         filters={filters}
         filtered={filtered}
         // INV-04 (SPEC §5.5): a filtered view never says "הכול מטופל". One invoice and nothing else: "כל הפערים בחשבונית

@@ -1249,7 +1249,8 @@ export function decisionRecordOf(
     result,
     at: gap.resolvedAt,
     role,
-    inPlaceOf: role && routed && routed !== role && held.has(routed) ? routed : null,
+    // Management on an owner's gap is an arrival under the owner's limit: theirs as much as the owner's (`canDecideGap`).
+    inPlaceOf: role && routed && routed !== role && held.has(routed) && !(role === 'manager' && routed === 'owner') ? routed : null,
     amountAgorot: Math.abs(closed ? own : (recorded ?? own)),
     basis: vatBasisOf(gap.type),
     reasonCode,
