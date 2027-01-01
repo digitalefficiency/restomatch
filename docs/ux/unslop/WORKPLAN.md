@@ -489,7 +489,8 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 
 ## To tell the lead of the invoice area when #398 is ready
 
-- Two small things for the one that is merged second. Both are ready and tried on `e5c3eb33` of #398:
+- Two small things for the one that is merged second. Both are ready and tried on the last push of both, `999ab58e` of #398
+  and `9e4c5d83` of UNSLOP-09:
   1. **One conflict**, in `apps/web/lib/components/notifications/NavBadgesProvider.tsx`: #398 holds the answer in a store,
      and UNSLOP-08 shows a receiver's waiting deliveries on "היום". Take the invoice area's version of the file whole and
      put the second change on top of it.
@@ -510,15 +511,12 @@ unit of proof for the owner is "nothing new fails", with both numbers.
   # on claude/unslop-10-legal, after merging main into it
   git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices-cookies.patch | git apply --index
   ```
-- **Words that item 22 retired and that stand in files of that area**, ready as a patch, nine lines with the test that pins
-  one of them: `approvals/he.ts` 484, 485, 487 and 488 ("הפרש" is "פער", "מנהל" is "ניהול"), `invoices/he.ts:45` and
-  `en.ts:44` ("מותאמת לתעודות המשלוח"), `packages/api/src/payRun/copy` ("חציון" goes). It applies on #398 alone and on the
-  merge of both, not on the Unslop branch alone. The lead of the invoice area took it into the last push of #398, shortly
-  after 00:00 UTC on 1 January. Only if `packages/api/src/payRun/copy/he.ts` still says "חציון", it was left out, and this adds it:
-
-  ```bash
-  git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices-words.patch | git apply --index
-  ```
+- **Words that item 22 retired and that stand in files of that area** are in #398 since `999ab58e`, its last push: nine
+  lines with the test that pins one of them (`with-invoices-words.patch`). Nobody has to apply that patch any more.
+- **Not every pull request closes by itself.** GitHub closes one only when its own base branch receives the commits, and this
+  repository does not delete a branch after a merge. After the joint request is merged, nine close: #400, #405, #407, #408,
+  #409, #410, #414, #416 and #418. #406 and #417 are built on other branches and stay open, with everything in them already
+  merged: close them by hand. After #398, #396, #397 and #405 close, and #399, #401, #403, #406, #411 and #419 stay open.
 
 ## Found on the way, and not in the report
 
