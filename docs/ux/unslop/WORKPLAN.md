@@ -412,9 +412,17 @@ What the packages' own jobs showed, each against the 61 of `main`:
   Session 08 repairs the two files in one commit. The other four are not ours: `DS3-02.spec.ts:555` and
   `W1-05.spec.ts:284` fail on `main` in January too, `DS3-03.spec.ts:257` meets a month in which nothing was spent yet (no
   percentage line), and `W2-11.spec.ts:72` meets its table twice while the page streams in.
+- #417 at `b886a165`, its last push: 22 failed, 19 of them on `main`'s list, nothing of ours. The other three are
+  `DS3-03.spec.ts:257` and `W1-05.spec.ts:284` (January) and `W1-03.spec.ts:231`, which waits three seconds for a heading
+  that the server was still compiling.
+- **#420 at `9e4c5d83`: 835 passed and 20 failed; on `main` it was 627 and 61.** 13 of the 20 are on `main`'s list. The other
+  seven: the four of #418 above, `DS3-03.spec.ts:257` and `W1-05.spec.ts:284` (January), and `W1-03.spec.ts:231`. The last
+  one never ran on `main`, because an older failure stops that file there and #405 repairs it. The code that moves the
+  focus is the same on both.
 
-The other way round as well: of the 627 tests that pass on `main`, none is missing from these five jobs without a reason.
-Two have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410), and the rest are the ones above.
+The other way round as well: of the 627 tests that pass on `main`, none is missing from these jobs without a reason. A few
+have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410, `W3-03` and `W1-06` in #418), twelve of
+`DS3-03` do not run once its line 257 has failed, and the rest are the ones above.
 
 **What the lead ran on the joined version**, 31.12.2026: `1a885b9b` of UNSLOP-09 with `7c0ff662` (04), `1a87e3a9` (08)
 and #400, without package 10.
