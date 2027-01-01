@@ -27,6 +27,7 @@ import { PlaceCards } from './place-cards';
 import { cardPressed, placeCards, type CardId } from './places-view';
 import type { MonthRead } from './read-month';
 import { rowActionOf } from './row-keys';
+import { keepOwnStep, leaveOwnStep, openInOwnStep } from './sheet-step';
 import { SummaryPane, SummarySheet } from './summary';
 import { useMonth } from './use-month';
 
@@ -222,9 +223,10 @@ export interface RegisterClientProps {
 }
 
 /**
- * INV-02 · the invoices list. The address holds the place (`view`), the open summary (`sel`), the
- * page, the columns and the density; the search and the supplier live here. Nothing is written to
- * the address on load. One tab stop in the rows; the focus never falls to the page.
+ * INV-02 · the invoices list. The address holds the place (`view`), the open summary (`sel`; on a phone
+ * a step of its own, `sheet-step.ts`), the page, the columns and the density; the search and the supplier
+ * live here. Nothing is written to the address on load. One tab stop in the rows; the focus never falls
+ * to the page.
  */
 export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterClientProps) {
   const t = useT(invoices);
@@ -349,26 +351,45 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
     setActiveId(row.id);
     if (!narrow && row.id !== openId) holdInPlace(row.id);
     carry(row.id);
-    updateTableUrl({ sel: row.id });
+    // No step while Back brings another month: the address is that one's already.
+    if (narrow && !openId && !leaving) openInOwnStep(row.id, url.page);
+    else updateTableUrl({ sel: row.id });
     if (into) afterRender(() => summaryRef.current?.focus({ preventScroll: true }));
   };
+  /** The summary of this row has closed. The row stands where it stood: only one that was scrolled away meanwhile is brought back. */
+  const backToRow = useCallback(
+    (id: string) => {
+      const el = rowEl(id);
+      if (el && isInSight(el)) el.focus({ preventScroll: true });
+      else focusRow(id);
+    },
+    [rowEl, focusRow],
+  );
   const closeSummary = () => {
     const id = openId;
     if (!id) return;
-    if (openIndex >= PHONE_ROWS) setAllOnPhone(true);
     if (!narrow) holdInPlace(id);
     setActiveId(id);
     // Another month on its way comes without a summary; a change of the address would take it back.
     if (monthPending) carry(null);
+    else if (narrow) {
+      if (!leaveOwnStep()) updateTableUrl({ sel: null });
+    }
     // The page on screen followed the open row: the address takes it over, or the row would leave with the summary.
-    else updateTableUrl(!narrow && page.page !== url.page ? { sel: null, page: page.page } : { sel: null });
-    afterRender(() => {
-      const el = rowEl(id);
-      // It stands where it stood. Only a row that was scrolled away meanwhile is brought back.
-      if (el && isInSight(el)) el.focus({ preventScroll: true });
-      else focusRow(id);
-    });
+    else updateTableUrl(page.page !== url.page ? { sel: null, page: page.page } : { sel: null });
+    if (!narrow) afterRender(() => backToRow(id));
   };
+  // Back closes a phone's sheet without a word to this screen. So while the sheet is open its row is the last one visited,
+  // and stays drawn; and once it has closed, in whatever way, the focus is on that row.
+  if (narrow && open && activeId !== open.id) setActiveId(open.id);
+  if (narrow && openIndex >= PHONE_ROWS && !allOnPhone) setAllOnPhone(true);
+  const inSheet = useRef<string | null>(null);
+  useEffect(() => {
+    const id = inSheet.current;
+    inSheet.current = narrow ? openId : null;
+    if (inSheet.current) keepOwnStep();
+    else if (id && !openId && rowEl(id)) backToRow(id);
+  }, [narrow, openId, rowEl, backToRow]);
 
   const onRowClick = (row: RegisterRow, e: React.MouseEvent<HTMLElement>) => {
     // The second press of a double click: the rows have moved since the first, and it may be on another invoice.

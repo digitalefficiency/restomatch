@@ -336,9 +336,15 @@ export function SummarySheet({ summary, onClose }: { summary: SummaryProps | nul
     const page = document.documentElement.style;
     page.overflow = 'hidden';
     page.scrollbarGutter = 'stable'; // a narrow window at a desk keeps its width without its scroll bar
+    // As it closes, the browser takes the list back to where it was before the tap (`sheet-step.ts`). At once: `html` scrolls
+    // smoothly (globals.css), and the rows would still be on the move under the next tap.
+    page.scrollBehavior = 'auto';
     return () => {
       page.overflow = '';
       page.scrollbarGutter = '';
+      requestAnimationFrame(() => {
+        page.scrollBehavior = '';
+      });
     };
   }, [isOpen]);
   const downAt = useRef(0);

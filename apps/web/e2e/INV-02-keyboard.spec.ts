@@ -236,6 +236,17 @@ const proceduresOf = (route: Route) => decodeURIComponent(new URL(route.request(
 const refusal = (path: string) => ({ error: { json: { message: 'e2e', code: -32600, data: { code: 'BAD_REQUEST', httpStatus: 400, path } } } });
 /** What the list says of itself when it could not be read again. */
 const OLDER = 'הרשימה לא התעדכנה.';
+/** The router itself: its `refresh` is what an answered page and a corrected reading end with, its `push` is a link. */
+const router = (page: Page, act: 'refresh' | 'push', to?: string) =>
+  page.evaluate(([name, path]) => (window as unknown as { next: { router: Record<string, (path?: string) => void> } }).next.router[name!]!(path), [act, to]);
+/** The invoice on screen has been read from the server again: the router holds no other page, and asks for the list on the way back. */
+async function readAgain(page: Page, invoiceId: string) {
+  const read = page.waitForResponse((r) => r.url().includes(`/dashboard/invoices/${invoiceId}?`) && r.request().headers().rsc != null);
+  await router(page, 'refresh');
+  // Read to its end, or three seconds: CI's browser never said that this answer had ended, while the page went on.
+  await Promise.race([(await read).finished(), page.waitForTimeout(3_000)]);
+  await page.waitForTimeout(500);
+}
 /** A mark in the window: gone once the page was loaded anew. */
 const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { samePage: true }));
 const isMarked = (page: Page) => page.evaluate(() => 'samePage' in window);
@@ -905,6 +916,156 @@ test('a phone: a link to an invoice further down draws every row under its sheet
   await done(page);
 });
 
+/** The steps in the browser's history. Another sheet takes the place of the one that was closed, so there are as many as before. */
+const stepsOf = (page: Page) => page.evaluate(() => history.length);
+/** Where the row stands in the first picture that has no sheet. */
+const withoutSheet = (page: Page, index: number) =>
+  page.evaluate(
+    (id) =>
+      new Promise<number>((seen) => {
+        const look = () => {
+          if (document.querySelector('dialog[open]')) requestAnimationFrame(look);
+          else seen(Math.round(document.querySelector(`tr[data-row-id="${id}"]`)!.getBoundingClientRect().top));
+        };
+        requestAnimationFrame(look);
+      }),
+    fx.many[index]!,
+  );
+/** Every way to close the sheet but Back. */
+const CLOSE: ((page: Page) => Promise<unknown>)[] = [
+  (page) => sheet(page).getByRole('button', { name: 'סגירה', exact: true }).tap(),
+  (page) => page.keyboard.press('Escape'),
+  (page) => page.touchscreen.tap(195, 20), // the dimmed ground
+];
+
+test('a phone: Back closes the sheet and stays on the list, as it was before the tap; closed in another way, the sheet leaves no step behind', async ({ browser }) => {
+  const page = await open(browser, address('many'), PHONE);
+  await card(page, 'r-owner').tap();
+  await expect(rows(page)).toHaveCount(OWN);
+  await at(page, 4).scrollIntoViewIfNeeded();
+  const [place, steps, y] = [page.url(), await stepsOf(page), Math.round(await top(page, 4))];
+  const closes = async (close: () => Promise<unknown>, why: string) => {
+    const [stands] = await Promise.all([withoutSheet(page, 4), close()]);
+    expect(Math.abs(stands - y), `${why}: the list is at once where it was, and not on its way there under the next tap`).toBeLessThanOrEqual(1);
+    await expect(sheet(page), why).toHaveCount(0);
+    await expect(page, why).toHaveURL(place);
+    await expectOn(page, 4, why);
+    expect(Math.abs(Math.round(await top(page, 4)) - y), why).toBeLessThanOrEqual(1);
+    await expect(rows(page), why).toHaveCount(OWN);
+  };
+  await at(page, 4).tap();
+  await shows(page, 4);
+  await expect(page).toHaveURL(new RegExp(`[?&]sel=${fx.many[4]}(&|$)`));
+  expect(await stepsOf(page), 'one step').toBe(steps + 1);
+  await closes(() => page.goBack(), 'Back');
+  await page.goForward();
+  await shows(page, 4);
+  await expect(title(page), 'Forward opens it again').toBeFocused();
+  await closes(() => page.goBack(), 'Back once more');
+  for (const [i, close] of CLOSE.entries()) {
+    await page.waitForTimeout(400); // two taps at one place within 300 ms are a double tap
+    await at(page, 4).tap();
+    await shows(page, 4);
+    expect(await stepsOf(page)).toBe(steps + 1);
+    await closes(() => close(page), `way ${i}`);
+  }
+  // The next Back is the list's own: it takes back the card.
+  await page.goBack();
+  await expect(page).toHaveURL(address('many'));
+  await expect(card(page, 'all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet(page)).toHaveCount(0);
+  await done(page);
+});
+
+test('a phone: from the sheet of a row further down to its invoice and Back: the sheet, then the list on that row, then what was before the list', async ({ browser }) => {
+  const page = await open(browser, address('many'), PHONE, (before) => before.goto(address('back')));
+  await page.getByRole('button', { name: `הציגו את כל ${COUNT}` }).tap();
+  const button = () => CLOSE[0]!(page);
+  for (const { close, again } of [{ close: () => page.goBack() }, { close: button }, { close: button, again: true }]) {
+    await at(page, 30).tap();
+    await shows(page, 30);
+    await sheet(page).getByRole('link', { name: 'פתחו את החשבונית' }).tap();
+    await expect(page.getByTestId('cockpit-title')).toBeVisible(COLD);
+    if (again) await readAgain(page, fx.many[30]!); // the router then writes the state of the sheet's step anew
+    await page.goBack();
+    await shows(page, 30);
+    await expect(title(page)).toBeFocused();
+    await close();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page).toHaveURL(address('many'));
+    await expect(rows(page), 'the row it came from stays').toHaveCount(COUNT);
+    await expectOn(page, 30);
+  }
+  await page.goBack();
+  await expect(page).toHaveURL(address('back'));
+  await done(page);
+});
+
+test('a phone: the address of an open summary has no step of its own: closed or not, Back goes to what was before it', async ({ browser }) => {
+  const page = await open(browser, address('many', `&sel=${fx.many[1]}`), PHONE, (before) => before.goto(address('back')));
+  await shows(page, 1);
+  await page.goBack();
+  await expect(page).toHaveURL(address('back'));
+  await page.goForward();
+  await shows(page, 1);
+  const steps = await stepsOf(page);
+  await CLOSE[0]!(page);
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(address('many'));
+  await expectOn(page, 1);
+  expect(await stepsOf(page)).toBe(steps);
+  await page.goBack();
+  await expect(page).toHaveURL(address('back'));
+  await done(page);
+});
+
+test('a phone: the sheet closed twice in one moment takes one step back, and closes also in a browser that takes none', async ({ browser }) => {
+  const page = await open(browser, address('many'), PHONE);
+  await card(page, 'r-owner').tap();
+  await expect(rows(page)).toHaveCount(OWN);
+  const place = page.url();
+  await at(page, 1).tap();
+  await shows(page, 1);
+  await sheet(page).evaluate((dialog) => {
+    dialog.querySelector<HTMLElement>('button[aria-label="סגירה"]')!.click();
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true })); // Escape, and Back on Android
+  });
+  await expect(sheet(page)).toHaveCount(0);
+  await page.waitForTimeout(700);
+  await expect(page, 'a second step back would take back the card').toHaveURL(place);
+  await expectOn(page, 1);
+
+  await page.evaluate(() => void (history.back = () => {}));
+  await at(page, 2).tap();
+  await shows(page, 2);
+  await CLOSE[0]!(page);
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(place);
+  await expectOn(page, 2);
+  await done(page);
+});
+
+test('at a desk a summary is no step: opened, moved and closed it leaves as many, and Back takes back the card', async ({ browser }) => {
+  const page = await open(browser, address('many'));
+  await card(page, 'r-owner').click();
+  await expect(rows(page)).toHaveCount(OWN);
+  const steps = await stepsOf(page);
+  await at(page, 1).click();
+  await shows(page, 1);
+  await page.keyboard.press('ArrowDown');
+  await shows(page, 2);
+  await page.keyboard.press('Escape');
+  await expect(pane(page)).toHaveCount(0);
+  await at(page, 3).click();
+  await shows(page, 3);
+  expect(await stepsOf(page)).toBe(steps);
+  await page.goBack();
+  await expect(page).toHaveURL(address('many'));
+  await expect(pane(page)).toHaveCount(0);
+  await expect(card(page, 'all')).toHaveAttribute('aria-pressed', 'true');
+  await done(page);
+});
+
 test('a tablet turned with the summary open keeps the summary, and the focus on its title', async ({ browser }) => {
   const page = await open(browser, address('many'), { viewport: { width: 820, height: 1180 }, hasTouch: true });
   await at(page, 1).tap();
@@ -1347,14 +1508,7 @@ test('Back from a screen that read the server again brings the list with its sea
   const invoice = new RegExp(`/dashboard/invoices/${fx.many[9]}\\?`);
   await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
   await page.waitForURL(invoice);
-  /** The router itself: its `refresh` is what an answered page and a corrected reading end with, its `push` is a link. */
-  const router = (act: 'refresh' | 'push', to?: string) =>
-    page.evaluate(([name, path]) => (window as unknown as { next: { router: Record<string, (path?: string) => void> } }).next.router[name!]!(path), [act, to]);
-  const read = page.waitForResponse((r) => invoice.test(r.url()) && r.request().headers().rsc != null);
-  await router('refresh');
-  // Read to its end, or three seconds: CI's browser never said that this answer had ended, while the page went on.
-  await Promise.race([(await read).finished(), page.waitForTimeout(3_000)]);
-  await page.waitForTimeout(500);
+  await readAgain(page, fx.many[9]!);
 
   await onRead(page, slowly);
   await page.goBack();
@@ -1366,7 +1520,7 @@ test('Back from a screen that read the server again brings the list with its sea
 
   await pane(page).getByRole('link', { name: 'פתחו את החשבונית' }).click();
   await page.waitForURL(invoice);
-  await router('push', address('many'));
+  await router(page, 'push', address('many'));
   await expect(rows(page)).toHaveCount(PAGE_SIZE);
   await expect(search(page)).toHaveValue('');
   await done(page);
