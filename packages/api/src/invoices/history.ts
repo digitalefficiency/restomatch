@@ -15,7 +15,6 @@ import {
   isNotNull,
   lt,
   matchRuns,
-  memberships,
   poLines,
   products,
   purchaseOrders,
@@ -29,6 +28,7 @@ import type { AwaitingRouting } from '../approvals/awaiting';
 import { openPageQuestionSql } from '../documents/questions';
 import type { VatBasis } from '../lib/claims';
 import { addCalendarDaysInTz, localDateKeyInTz, startOfDayInTz } from '../lib/time';
+import { heldRolesOf, holderOf, membersOf, rolesHeldBy, routedRoleOf, waitingOnOf } from './holders';
 import {
   DECIDED_STATUSES,
   GAP_ROLES,
@@ -36,7 +36,6 @@ import {
   decisionRecordOf,
   decisionsOf,
   gapBasisOf,
-  gapRoleOf,
   isPersonDecision,
   isZeroTwin,
   gapFactsOf,
@@ -94,7 +93,8 @@ interface HistoryEventBase {
  *  - `invoice_read` · the invoice came in and was read (`source`: photo, e-mail, …)
  *  - `checked` · it was checked against the order and the receipt (a match run); `gapsFound`
  *    counts the gaps that reached a person (not the ₪0 twin, not what the system closed itself)
- *  - `routed` · a gap reached a role (`role`, the role it first reached, and the rule's `reason`)
+ *  - `routed` · a gap reached a role (`role`, whose it first was, and the rule's `reason`): the
+ *    routed role, or the owner when nobody holds it and nobody of that role ever acted on the gap
  *  - `passed_on` · a gap was passed on to the owner
  *  - `decided` · a person decided a gap (the role, in whose place, the reason)
  *  - `undone` · a decision or a pass-on was taken back by the person who made it
@@ -250,6 +250,12 @@ const asGapRole = (v: unknown): GapRole | null =>
 
 type Json = Record<string, unknown>;
 
+/** Pure: the role a gap's audit row records for who acted on it: a pass-on's `fromRole`, else `role`. */
+const actedAs = (after: unknown): GapRole | null => {
+  const a = (after ?? {}) as Json;
+  return asGapRole(a.fromRole ?? a.role);
+};
+
 /**
  * Pure: a gap reached a person. Not the engine's ₪0 QTY_SHORT twin (the desk never shows it)
  * and not a gap the system closed by itself (accepted at insertion, with no decision time).
@@ -347,16 +353,11 @@ export async function loadInvoiceHistory(
         .orderBy(asc(auditLog.at), asc(auditLog.id))
     : [];
 
-  // The role each recorder holds in this restaurant (memberships are readable within the tenant).
-  const people = [...new Set([inv.createdBy, ...runs.map((r) => r.grReceivedBy)].filter((v): v is string => !!v))];
-  const roleOf = new Map<string, UserRole>();
-  if (people.length) {
-    const ms = await db
-      .select({ userId: memberships.userId, role: memberships.role })
-      .from(memberships)
-      .where(and(eq(memberships.restaurantId, rid), inArray(memberships.userId, people)));
-    for (const m of ms) roleOf.set(m.userId, m.role as UserRole);
-  }
+  // Who works in this restaurant (memberships are readable within the tenant), read once: the role
+  // each recorder holds, and whose each gap is.
+  const members = await membersOf(db, rid);
+  const held = rolesHeldBy(members);
+  const roleOf = new Map<string, UserRole>(members.map((m) => [m.userId, m.role]));
   const memberRole = (userId: string | null): HistoryActor => (userId ? (roleOf.get(userId) ?? null) : null);
 
   // A re-match deletes the runs and writes new gap rows; each run writes one `invoice_matched`.
@@ -427,11 +428,16 @@ export async function loadInvoiceHistory(
     const first = escalations[0];
     const firstBefore = (first?.before ?? null) as Json | null;
     const firstAfter = (first?.after ?? {}) as Json;
-    const firstRole: GapRole = first
+    const firstRouted: GapRole = first
       ? firstBefore && 'requiresRole' in firstBefore
-        ? gapRoleOf(firstBefore.requiresRole as string | null)
-        : (asGapRole(firstAfter.fromRole) ?? gapRoleOf(g.routing))
-      : gapRoleOf(g.routing);
+        ? routedRoleOf(firstBefore.requiresRole as string | null)
+        : (asGapRole(firstAfter.fromRole) ?? routedRoleOf(g.routing))
+      : routedRoleOf(g.routing);
+    // A gap of a role nobody holds was the owner's from the start. One that somebody of that role
+    // passed on, decided or took back did reach them, also when that person has left since: the
+    // story never says that a gap went to the owner and that the manager then passed it on.
+    const reached = (first != null && asGapRole(firstAfter.fromRole) !== 'owner') || trail.some((a) => actedAs(a.after) === firstRouted);
+    const firstRole = reached ? firstRouted : holderOf(firstRouted, held);
     const reason = provenReason(
       {
         ruleId: g.ruleId,
@@ -499,6 +505,7 @@ export async function loadInvoiceHistory(
           { ...decided, status: g.status, resolvedAt: g.resolvedAt!, resolvedBy: g.resolvedBy },
           auditOf,
           me,
+          held,
         );
         push({ kind: 'decided', at: decision.at, gapId: g.id, by: decision.role, byYou: decision.byYou, decision }, decision.at);
       } else {
@@ -512,6 +519,7 @@ export async function loadInvoiceHistory(
           },
           auditOf,
           me,
+          held,
         );
         push({ kind: 'decided', at: decision.at, gapId: g.id, by: decision.role, byYou: decision.byYou, decision }, decision.at);
       }
@@ -519,7 +527,7 @@ export async function loadInvoiceHistory(
     // A decision with no audit row of its own (carried through a re-match, or seeded).
     if (decidedNow && !currentRow) {
       if (run && g.resolvedAt!.getTime() < run.runAt.getTime()) carriedSeen = true;
-      const decision = decisionRecordOf({ ...decided, status: g.status, resolvedAt: g.resolvedAt!, resolvedBy: g.resolvedBy }, undefined, me);
+      const decision = decisionRecordOf({ ...decided, status: g.status, resolvedAt: g.resolvedAt!, resolvedBy: g.resolvedBy }, undefined, me, held);
       push({ kind: 'decided', at: decision.at, gapId: g.id, by: decision.role, byYou: decision.byYou, decision }, decision.at);
     }
   }
@@ -673,7 +681,9 @@ export async function loadDecided(
       resolvedBy: r.resolvedBy,
       deltaAmount: r.deltaAmount,
     }));
-  const records = await decisionsOf(db, session, decided);
+  // Whose each gap is, and in whose place it was decided: one read of who works here.
+  const held = await heldRolesOf(db, rid);
+  const records = await decisionsOf(db, session, decided, { held });
   // The rule that first routed each gap (proven numbers, as in the queue and the history).
   const facts = await gapFactsOf(
     db,
@@ -704,10 +714,10 @@ export async function loadDecided(
       claimAgorot: inRequest ? decision.amountAgorot : 0,
       claimed: liveClaims.has(r.id),
       canAct: false,
-      waitingOn: (r.requiredRole ?? 'unrouted') as AwaitingRouting,
+      waitingOn: waitingOnOf(r.requiredRole, held),
       reason: facts.reasonOf({ id: r.id, ruleId: r.ruleId, type: String(r.type) }),
       passedOn: null,
-      routing: gapRoleOf(r.requiredRole),
+      routing: holderOf(r.requiredRole, held),
       since: r.createdAt,
       claimBasis: gapBasisOf(String(r.type)),
       decision,

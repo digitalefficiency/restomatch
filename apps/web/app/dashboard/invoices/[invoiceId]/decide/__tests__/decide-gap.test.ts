@@ -362,6 +362,7 @@ describe('who decides what', () => {
     ['owner', "the owner's", routedTo('owner'), true, false, false],
     ['owner', "the manager's", routedTo('manager'), true, false, true],
     ['owner', "the bookkeeper's", COPY, true, false, true],
+    ['owner', "the manager's, where nobody is one,", routedTo('manager', { waitingOn: 'owner', routing: 'owner' }), true, false, false],
     ['owner', 'an unrouted one', row({ requiredRole: null, waitingOn: 'unrouted', routing: 'manager' }), true, false, true],
     ['manager', "the manager's", routedTo('manager'), true, true, false],
     ['manager', 'an unrouted one', row({ requiredRole: null, waitingOn: 'unrouted', routing: 'manager' }), true, true, false],

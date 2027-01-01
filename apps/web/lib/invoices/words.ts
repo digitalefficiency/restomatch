@@ -142,13 +142,13 @@ export function withWhom(gap: { role: GapRole; mine: boolean }, locale: Locale):
 
 /**
  * The line-input of a queue row (`approvals.myQueue`) for `viewer`: the same words as the list's
- * `holding`. A row with no routed role (`waitingOn: 'unrouted'`) reads as the manager's and is
- * nobody's own ("אצל הניהול" for every viewer), as `holding` returns it.
+ * `holding`. Whose the gap is comes from the server (`routing`: the owner's when nobody holds the
+ * routed role), never from `requiredRole`. A row with no routed role (`waitingOn: 'unrouted'`) is
+ * nobody's own, as `holding` returns it ("אצל הניהול" for every viewer, where there is a manager).
  */
 export function gapOfQueueRow(row: QueueRow, viewer: GapRole): GapLineInput {
-  const role: GapRole = row.waitingOn === 'owner' || row.waitingOn === 'bookkeeper' ? row.waitingOn : 'manager';
   return {
-    role,
+    role: row.routing,
     mine: row.waitingOn === viewer,
     since: row.passedOn?.at ?? row.createdAt,
     reason: row.reason,

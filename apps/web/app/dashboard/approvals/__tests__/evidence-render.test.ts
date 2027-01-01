@@ -645,6 +645,12 @@ describe('the evidence top line and body', () => {
     expect(byTestId(panel(ctl(ownerGap)), 'desk-who-also')).toBe('');
   });
 
+  it('INV-02, second round: in a restaurant with no manager the gap the rules sent to the manager is the owner\'s own', () => {
+    const html = panel(ctl(row({ ...BASE, requiredRole: 'manager', waitingOn: 'owner', routing: 'owner' })));
+    expect(text(byTestId(html, 'desk-who-line'))).toBe('אצלכם יומיים.');
+    expect(byTestId(html, 'desk-who-also')).toBe('');
+  });
+
   it('INV-04 slice 5: the who line is INV-00\'s gapLine (with whom, since when, why) on the restaurant\'s calendar', () => {
     const ownerGap = row({ ...BASE, requiredRole: 'owner', waitingOn: 'owner', routing: 'owner' });
     const line = (r: QueueItem, viewer: 'owner' | 'manager', mine: boolean) =>

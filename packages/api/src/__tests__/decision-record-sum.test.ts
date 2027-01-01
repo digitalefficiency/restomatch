@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { HeldRoles } from '../invoices/holders';
 import { decisionRecordOf } from '../invoices/holding';
 
 /**
@@ -12,7 +13,9 @@ const gap = (over: Partial<Gap> = {}): Gap =>
   ({ id: 'g1', type: 'MISSING_ON_INVOICE', status: 'rejected', deltaAmount: '150.00', resolvedAt: new Date('2026-12-30T10:00:00Z'), resolvedBy: 'u1', ...over }) as Gap;
 const audit = (action: 'discrepancy.approved' | 'discrepancy.rejected', after: Record<string, unknown>): Audit =>
   ({ action, userId: 'u1', before: { requiresRole: 'manager' }, after: { role: 'manager', ...after } }) as unknown as Audit;
-const sum = (g: Gap, a?: Audit) => decisionRecordOf(g, a, 'u1').amountAgorot;
+/** Who works there says nothing about the ₪. */
+const STAFF: HeldRoles = new Set(['owner', 'manager'] as const);
+const sum = (g: Gap, a?: Audit) => decisionRecordOf(g, a, 'u1', STAFF).amountAgorot;
 
 describe("a decision's ₪", () => {
   it('paid as billed: the gap’s own sum, not what could have been claimed for it', () => {

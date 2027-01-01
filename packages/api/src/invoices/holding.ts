@@ -15,7 +15,7 @@ import {
 } from '@restomatch/db';
 import { notZeroShortTwin } from '@restomatch/charts';
 import { resolveTolerances } from '@restomatch/matching';
-import { awaitingDecisionDetail } from '../approvals/awaiting';
+import { awaitingDecisionDetail, type AwaitingRouting } from '../approvals/awaiting';
 import { openPageQuestionSql } from '../documents/questions';
 import { buildRules, evaluateApproval, resolveApprovalThresholds, type ApprovalThresholds } from '../approvals/engine';
 import { vatBasisOf, type VatBasis } from '../lib/claims';
@@ -23,6 +23,7 @@ import type { WAIVE_REASON_CODES } from '../routers/approvals';
 import { canActOn } from '../lib/roles';
 import { localDateKeyInTz } from '../lib/time';
 import { DISCREPANCY_CLAIMED, discrepancyDecidableSql } from '../lifecycle/predicates';
+import { heldRolesOf, holderOf, type HeldRoles } from './holders';
 import type { InvoiceState } from './state';
 
 /**
@@ -37,7 +38,9 @@ import type { InvoiceState } from './state';
  * Reads only. The row set is the approvals queue's own (open or escalated, without the
  * engine's ₪0 QTY_SHORT twin: `routers/approvals.ts` myQueue), so every screen counts what the
  * desk counts. The open ₪ comes from `approvals/awaiting.ts` (`awaitingDecisionDetail`, the
- * letters' rule with the per-invoice cap), never from a sum of its own. The server returns
+ * letters' rule with the per-invoice cap), never from a sum of its own. WHOSE a gap is comes from
+ * `holders.ts` (`holderOf`: the routed role, or the owner when nobody holds it); who may DECIDE it
+ * is `canActOn` on the stored role, and the two are never mixed. The server returns
  * structures and never a printed word: `apps/web/lib/invoices/words.ts` words them (the
  * stored `rule_name` holds the retired word "הפרש", so it is never shown).
  */
@@ -147,25 +150,29 @@ export type GapSeverity = 'block' | 'warn' | 'info';
 /**
  * With whom an invoice's open gaps are. Null when the invoice has no open gap.
  *
- * The leading gap: when one of the invoice's open gaps is routed to the viewer's role it is
+ * Whose a gap is: the role it is routed to, or the owner when nobody in the restaurant holds that
+ * role (`holderOf`, invoices/holders.ts). The owner of a restaurant with no manager is never told
+ * that a gap waits "with the management".
+ *
+ * The leading gap: when one of the invoice's open gaps is the viewer's it is
  * the viewer's own (blocking first, then the longest wait) and `mine` is true; otherwise it
  * is the invoice's blocking-first, longest-waiting gap. `role`, `since`, `reason` and
  * `passedOn` describe the leading gap.
  *
  * A gap with no routed role (`requires_role` null; the engine leaves none open today) is in
  * nobody's "mine" (the product's one definition, `approvals/awaiting.ts`) and has `routed`
- * false; for a place and a role word it counts as the manager's, because `canActOn` lets
- * exactly the owner and the manager decide it, as a manager's gap, and the engine's fallback
- * routes there.
+ * false; for a place and a role word it counts as the manager's (the owner's with no manager),
+ * because `canActOn` lets exactly the owner and the manager decide it, as a manager's gap, and the
+ * engine's fallback routes there.
  */
 export interface Holding {
-  /** The leading gap's role (the manager's for a gap with no routed role: see `routed`). */
+  /** Whose the leading gap is (`holderOf`; the manager's for a gap with no routed role: see `routed`). */
   role: GapRole;
   /** The leading gap has a routed role (`requires_role` set). */
   routed: boolean;
   /**
-   * The leading gap is routed to the viewer's own role ("אצלכם"), not merely decidable by the
-   * viewer; never for a gap with no routed role.
+   * The leading gap is the viewer's ("אצלכם"): `role` is the viewer's own, not merely one the viewer
+   * may decide for; never for a gap with no routed role.
    */
   mine: boolean;
   /** Exactly `decideGapId !== null`. */
@@ -178,7 +185,7 @@ export interface Holding {
    */
   leadingGapId: string;
   /**
-   * The first gap of the invoice the viewer may decide (own routing first, blocking before
+   * The first gap of the invoice the viewer may decide (the viewer's own first, blocking before
    * warning, the longest wait first), or null. Every "להחלטה" links here, never to `leadingGapId`.
    */
   decideGapId: string | null;
@@ -220,7 +227,9 @@ export interface DecisionRecord {
   role: GapRole | null;
   /**
    * The role the gap was routed to when it was decided, when another role decided it (the
-   * owner on the manager's gap); else null, also for a gap that had no routed role.
+   * owner on the manager's gap); else null, also for a gap that had no routed role. Null as well
+   * when nobody holds that role now: nobody's place was taken. Who held it on the day of the
+   * decision is not recorded, so a place taken before the last manager left is not told any more.
    */
   inPlaceOf: GapRole | null;
   /**
@@ -245,8 +254,8 @@ export interface DecisionRecord {
  * one place (an `included` page carries none: see below).
  *  - `r-owner`, `r-manager`, `r-bookkeeper` · an open gap of the desk's row set holds it (open
  *    or escalated, not the ₪0 twin), with the role of its `holding`, in any state but paid and
- *    the waiting states (the viewer's own role's place is "אצלכם"; a gap with no routed role
- *    counts as the manager's)
+ *    the waiting states (the viewer's own role's place is "אצלכם"; a gap of a role nobody holds is
+ *    the owner's; a gap with no routed role counts as the manager's)
  *  - `wait` · being read, waiting for the count, or waiting to be linked (`in_ocr`,
  *    `awaiting_count`, `awaiting_link`), whatever gap it has
  *  - `dup` · a copy held as a duplicate with nothing left to decide
@@ -288,14 +297,6 @@ export interface PlaceSummary {
   allocationRequestedCount: number;
   /** How many of its invoices are in each canonical state. */
   byState: Record<InvoiceState, number>;
-}
-
-/**
- * The role a stored routing reads as: `requires_role` (or a queue row's `waitingOn`). No
- * routing (null, 'unrouted') reads as the manager's: see `Holding`.
- */
-export function gapRoleOf(routing: string | null | undefined): GapRole {
-  return routing === 'owner' || routing === 'bookkeeper' ? routing : 'manager';
 }
 
 const KIND_OF_RULE: Readonly<Record<string, ReasonKind>> = {
@@ -462,6 +463,10 @@ function byUrgency(since: (g: OpenGap) => Date) {
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
+/** Pure: the gap is `viewer`'s own, with the staff `held` (a gap with no routed role is nobody's own). */
+const isOwn = (g: Pick<OpenGap, 'routing'>, viewer: UserRole, held: HeldRoles): boolean =>
+  g.routing != null && holderOf(g.routing, held) === viewer;
+
 /**
  * Pure: the leading gap of one invoice's open gaps for `viewer` (see `Holding`), or null when
  * there is none. `since` gives each gap's wait start (its pass-on, else its creation).
@@ -469,26 +474,27 @@ function byUrgency(since: (g: OpenGap) => Date) {
 export function leadingGap(
   gaps: readonly OpenGap[],
   viewer: UserRole,
+  held: HeldRoles,
   since: (g: OpenGap) => Date = (g) => g.createdAt,
 ): OpenGap | null {
   if (gaps.length === 0) return null;
   const order = byUrgency(since);
-  // Own = routed to the viewer's role as stored (a gap with no routed role is nobody's own).
-  const own = gaps.filter((g) => g.routing != null && g.routing === viewer);
+  const own = gaps.filter((g) => isOwn(g, viewer, held));
   return [...(own.length > 0 ? own : gaps)].sort(order)[0] ?? null;
 }
 
 /**
- * Pure: the first gap `viewer` may decide (own routing first, blocking before warning, the
- * longest wait first), or null. Who may decide what is `canActOn` (lib/roles), unchanged.
+ * Pure: the first gap `viewer` may decide (the viewer's own first, blocking before warning, the
+ * longest wait first), or null. Who may decide what is `canActOn` on the stored role, unchanged.
  */
 export function decideGap(
   gaps: readonly OpenGap[],
   viewer: UserRole,
+  held: HeldRoles,
   since: (g: OpenGap) => Date = (g) => g.createdAt,
 ): OpenGap | null {
   const order = byUrgency(since);
-  const own = (g: OpenGap) => Number(g.routing != null && g.routing === viewer);
+  const own = (g: OpenGap) => Number(isOwn(g, viewer, held));
   const mineFirst = (a: OpenGap, b: OpenGap) => own(b) - own(a) || order(a, b);
   return [...gaps].filter((g) => canActOn(viewer, g.routing)).sort(mineFirst)[0] ?? null;
 }
@@ -571,9 +577,10 @@ export async function leadingRolesFor(
   invoiceIds: readonly string[],
 ): Promise<Map<string, GapRole>> {
   const out = new Map<string, GapRole>();
+  const held = await heldRolesOf(db, restaurantId);
   for (const [invoiceId, gaps] of byInvoice(await loadOpenGaps(db, restaurantId, invoiceIds))) {
-    const lead = leadingGap(gaps, viewer);
-    if (lead) out.set(invoiceId, gapRoleOf(lead.routing));
+    const lead = leadingGap(gaps, viewer, held);
+    if (lead) out.set(invoiceId, holderOf(lead.routing, held));
   }
   return out;
 }
@@ -602,21 +609,22 @@ export interface InvoiceHoldingEntry {
 export const HOLDING_MAX_IDS = 200;
 
 /**
- * One routing of the open gaps (`approvals.queueSummary.byRouting`, `invoices.list.byRouting`).
- * Rows with no routed role are counted in the manager's routing (see `Holding`) and also
+ * The open gaps of one holder (`approvals.queueSummary.byRouting`, `invoices.list.byRouting`): a
+ * role nobody holds has no group of its own, its gaps are in the owner's (`holderOf`).
+ * Rows with no routed role are counted in the manager's group (see `Holding`) and also
  * apart, in `unroutedCount`, so a screen can keep the desk's own "unrouted" lane.
  */
 export interface RoutingSummary {
   role: GapRole;
-  /** Open rows routed there (the desk's row set, under the read's filters). */
+  /** The open rows that are this role's (the desk's row set, under the read's filters). */
   count: number;
-  /** Of `count`, the rows with no routed role (only ever in the manager's routing). */
+  /** Of `count`, the rows with no routed role (in the manager's group, or the owner's with no manager). */
   unroutedCount: number;
   /** Their claimable ₪ by VAT basis, integer agorot (approvals/awaiting's rule). */
   openAgorot: AgorotByBasis;
-  /** Routed to the viewer's own role ("אצלכם"); rows with no routed role are nobody's. */
+  /** The viewer's own role ("אצלכם"); rows with no routed role are nobody's. */
   mine: boolean;
-  /** The viewer may decide gaps routed there (`canActOn`). */
+  /** The viewer may decide them (`canActOn`, on the stored roles). */
   canAct: boolean;
 }
 
@@ -624,19 +632,21 @@ const toAgorot = (ils: number | null | undefined) => Math.round((ils ?? 0) * 100
 
 /**
  * Pure: `approvals.queueSummary.byRouting` from `awaitingDecision({ scope: 'all' }).byRole`, in
- * the order owner, manager, bookkeeper, non-empty routings only. A row with no routing is
- * counted with the manager's (see `Holding`).
+ * the order owner, manager, bookkeeper, non-empty groups only, with the staff `held`
+ * (`holderOf`). A row with no routing is counted with the manager's (see `Holding`).
  */
 export function byRoutingOf(
-  byRole: ReadonlyArray<{ role: string; count: number; ils: { excl: number; incl: number; vat: number } | null }>,
+  byRole: ReadonlyArray<{ role: AwaitingRouting; count: number; ils: { excl: number; incl: number; vat: number } | null }>,
   viewer: UserRole,
+  held: HeldRoles,
 ): RoutingSummary[] {
-  const acc = new Map<GapRole, { count: number; unroutedCount: number; openAgorot: AgorotByBasis }>();
+  const acc = new Map<GapRole, { count: number; unroutedCount: number; openAgorot: AgorotByBasis; canAct: boolean }>();
   for (const l of byRole) {
-    const role = gapRoleOf(l.role);
-    const e = acc.get(role) ?? { count: 0, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 } };
+    const role = holderOf(l.role, held);
+    const e = acc.get(role) ?? { count: 0, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, canAct: true };
     e.count += l.count;
     if (l.role === 'unrouted') e.unroutedCount += l.count;
+    e.canAct &&= canActOn(viewer, l.role === 'unrouted' ? null : l.role);
     e.openAgorot.excl += toAgorot(l.ils?.excl);
     e.openAgorot.incl += toAgorot(l.ils?.incl);
     e.openAgorot.vat += toAgorot(l.ils?.vat);
@@ -646,7 +656,6 @@ export function byRoutingOf(
     role,
     ...acc.get(role)!,
     mine: role === viewer,
-    canAct: canActOn(viewer, role),
   }));
 }
 
@@ -666,7 +675,7 @@ export interface MonthOpenGaps {
   count: number;
   /** Their claimable ₪ by VAT basis, integer agorot. */
   openAgorot: AgorotByBasis;
-  /** The same gaps by the role that decides them (as `approvals.queueSummary.byRouting`). */
+  /** The same gaps by whose they are (as `approvals.queueSummary.byRouting`). */
   byRouting: RoutingSummary[];
 }
 
@@ -879,6 +888,7 @@ export async function monthOpenOf(
   db: Database,
   session: { restaurantId: string; role: UserRole },
   invoiceIds: readonly string[],
+  opts: { held?: HeldRoles } = {},
 ): Promise<{ open: MonthOpenGaps; agorot: Map<string, AgorotByBasis> }> {
   const ids = [...new Set(invoiceIds)];
   const agorot = new Map<string, AgorotByBasis>();
@@ -901,7 +911,7 @@ export async function monthOpenOf(
         incl: Math.round((summary.ils?.incl ?? 0) * 100),
         vat: Math.round((summary.ils?.vat ?? 0) * 100),
       },
-      byRouting: byRoutingOf(summary.byRole, session.role),
+      byRouting: byRoutingOf(summary.byRole, session.role, opts.held ?? (await heldRolesOf(db, session.restaurantId))),
     },
     agorot,
   };
@@ -937,31 +947,32 @@ export async function openAgorotByInvoice(
 /**
  * `holding` of each given invoice for the viewer (see `Holding`); invoices with no open gap are
  * absent. Reads only, under the caller's tenant: the open gaps (the queue's row set), the
- * restaurant's settings, the pass-ons, and the desk's own ₪.
+ * restaurant's settings, the pass-ons, the desk's own ₪ and who works there. A caller that read the
+ * ₪ or the staff already hands them in (`opts`), so that one answer reads each of them once.
  */
 export async function holdingsFor(
   db: Database,
   session: { restaurantId: string; role: UserRole },
   invoiceIds: readonly string[],
-  opts: { agorot?: ReadonlyMap<string, AgorotByBasis> } = {},
+  opts: { agorot?: ReadonlyMap<string, AgorotByBasis>; held?: HeldRoles } = {},
 ): Promise<Map<string, Holding>> {
   const out = new Map<string, Holding>();
   const gaps = await loadOpenGaps(db, session.restaurantId, invoiceIds);
   if (gaps.length === 0) return out;
+  const held = opts.held ?? (await heldRolesOf(db, session.restaurantId));
   const settings = await loadAreaSettings(db, session.restaurantId);
   const passOns = await loadPassOns(db, session.restaurantId, gaps, settings.timeZone);
   const since = (g: OpenGap) => passOns.get(g.id)?.at ?? g.createdAt;
   const grouped = byInvoice(gaps);
   const agorot = opts.agorot ?? (await openAgorotByInvoice(db, session, [...grouped.keys()]));
   for (const [invoiceId, list] of grouped) {
-    const lead = leadingGap(list, session.role, since)!;
-    const decide = decideGap(list, session.role, since);
+    const lead = leadingGap(list, session.role, held, since)!;
+    const decide = decideGap(list, session.role, held, since);
     const sev = lead.severity === 'block' || lead.severity === 'warn' ? lead.severity : 'info';
     out.set(invoiceId, {
-      role: gapRoleOf(lead.routing),
+      role: holderOf(lead.routing, held),
       routed: lead.routing != null,
-      // Routed to the viewer's own role as stored: a gap with no routed role is nobody's.
-      mine: lead.routing != null && lead.routing === session.role,
+      mine: isOwn(lead, session.role, held),
       canAct: decide !== null,
       since: since(lead),
       leadingGapId: lead.id,
@@ -1197,9 +1208,15 @@ const asGapRole = (v: unknown): GapRole | null =>
  * the same decision (approved for an accepted gap, rejected for a rejected one); a decision
  * carried through a re-match has no audit row of its own, so its role and reason are unknown.
  * `inPlaceOf` compares the decider's role with the role the gap was routed to when it was
- * decided (an unrouted gap is the manager's, as everywhere in this module).
+ * decided, and names it only while somebody holds it (`held`): an owner alone decides in nobody's
+ * place.
  */
-export function decisionRecordOf(gap: DecidedGap, audit: DecisionAudit | undefined, viewerUserId: string): DecisionRecord {
+export function decisionRecordOf(
+  gap: DecidedGap,
+  audit: DecisionAudit | undefined,
+  viewerUserId: string,
+  held: HeldRoles,
+): DecisionRecord {
   const accepted = gap.status !== 'rejected';
   const duplicate = gap.type === 'DUPLICATE_INVOICE';
   const a = audit && (audit.action === 'discrepancy.approved') === accepted ? audit : undefined;
@@ -1229,7 +1246,7 @@ export function decisionRecordOf(gap: DecidedGap, audit: DecisionAudit | undefin
     result,
     at: gap.resolvedAt,
     role,
-    inPlaceOf: role && routed && routed !== role ? routed : null,
+    inPlaceOf: role && routed && routed !== role && held.has(routed) ? routed : null,
     amountAgorot: Math.abs(closed ? own : (recorded ?? own)),
     basis: vatBasisOf(gap.type),
     reasonCode,
@@ -1243,9 +1260,11 @@ export async function decisionsOf(
   db: Database,
   session: { restaurantId: string; userId: string },
   gaps: readonly DecidedGap[],
+  opts: { held?: HeldRoles } = {},
 ): Promise<Map<string, DecisionRecord>> {
   const audits = await loadDecisionAudits(db, session.restaurantId, gaps.map((g) => g.id));
-  return new Map(gaps.map((g) => [g.id, decisionRecordOf(g, audits.get(g.id), session.userId)]));
+  const held = opts.held ?? (await heldRolesOf(db, session.restaurantId));
+  return new Map(gaps.map((g) => [g.id, decisionRecordOf(g, audits.get(g.id), session.userId, held)]));
 }
 
 /** Pure: the most recent of the decisions (the latest time, then the id), or null. */
@@ -1262,10 +1281,11 @@ export async function lastDecisionsFor(
   db: Database,
   session: { restaurantId: string; userId: string },
   invoiceIds: readonly string[],
+  opts: { held?: HeldRoles } = {},
 ): Promise<Map<string, DecisionRecord>> {
   const gaps = await loadDecidedGaps(db, session.restaurantId, invoiceIds);
   if (gaps.length === 0) return new Map();
-  const records = await decisionsOf(db, session, gaps);
+  const records = await decisionsOf(db, session, gaps, opts);
   const byInv = new Map<string, DecisionRecord[]>();
   for (const g of gaps) {
     const list = byInv.get(g.invoiceId) ?? [];

@@ -129,6 +129,12 @@ describe('groupsOf: the groups, their rows and the server\'s counts', () => {
     expect(groupsOf(s, 'bookkeeper').map((g) => g.role)).toEqual(['bookkeeper', 'owner', 'manager']);
   });
 
+  it('a restaurant with no manager and no bookkeeper: one group, the owner\'s, with every gap in it', () => {
+    const alone = [row('m', 'manager', { waitingOn: 'owner', routing: 'owner' }), row('k', 'bookkeeper', { waitingOn: 'owner', routing: 'owner' }), row('o', 'owner')];
+    const groups = groupsOf(state(alone, [entry('owner', 3, { mine: true })]), 'owner');
+    expect(groups.map((g) => [g.role, g.count, g.mine, g.rows.length])).toEqual([['owner', 3, true, 3]]);
+  });
+
   it('counts and ₪ are the server\'s, never a sum of the loaded rows; mine and canAct are the server\'s', () => {
     const s = state(rows, [entry('owner', 40, { mine: true }), entry('manager', 7, { unroutedCount: 2, canAct: false }), entry('bookkeeper', 1, { canAct: false })]);
     const [own, manager] = groupsOf(s, 'owner');

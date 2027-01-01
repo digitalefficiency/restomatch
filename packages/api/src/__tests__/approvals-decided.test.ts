@@ -28,7 +28,8 @@ import {
   type DecidedList,
   type DecidedPeriod,
 } from '../invoices/history';
-import { gapRoleOf, type DecisionRecord, type GapReason } from '../invoices/holding';
+import { routedRoleOf } from '../invoices/holders';
+import type { DecisionRecord, GapReason } from '../invoices/holding';
 import { resetDb } from './fixtures';
 import { addGap, addInvoice, seedDesk, type Desk } from './approvals-desk.fixtures';
 import { areaDbs, callerOn, deepKeys, IDENTITY_KEY, seedTwo } from './invoice-area.fixtures';
@@ -479,7 +480,8 @@ describe('approvals.decided · a person\'s decisions of the period', () => {
         canAct: false,
         passedOn: null,
         waitingOn: r.requiredRole ?? 'unrouted',
-        routing: gapRoleOf(r.requiredRole),
+        // Every role has a person in this restaurant: whose a gap is = the role it is routed to.
+        routing: routedRoleOf(r.requiredRole),
         since: r.createdAt,
         claimBasis: vatBasisOf(r.type),
         claimable: claimed && r.decision.amountAgorot > 0,

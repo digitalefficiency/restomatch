@@ -47,7 +47,8 @@ import {
 import { recipientsForRestaurant } from '../notifications/recipients';
 import { enqueueNotification } from '../notifications/outbox';
 import { stripTrailingSlashes } from '../lib/urls';
-import { areaTimeZoneOf, byRoutingOf, gapBasisOf, gapFactsOf, gapRoleOf, openInvoicesOf, type OpenInvoicesSummary } from '../invoices/holding';
+import { heldRolesOf, holderOf, waitingOnOf } from '../invoices/holders';
+import { areaTimeZoneOf, byRoutingOf, gapBasisOf, gapFactsOf, openInvoicesOf, type OpenInvoicesSummary } from '../invoices/holding';
 import { DECIDED_PERIODS, loadDecided, type DecidedList } from '../invoices/history';
 import type { Database } from '@restomatch/db';
 
@@ -386,6 +387,8 @@ export const approvalsRouter = router({
       );
       // INV-00: each row's reason (a structure, never words) and its pass-on, read by the row ids.
       const gapFacts = await gapFactsOf(ctx.db, rid, rows);
+      // Whose each row is (`invoices/holders.ts`): a role nobody holds has no one to wait for.
+      const held = await heldRolesOf(ctx.db, rid);
       // A PO line from another tenant can never be joined in (its PO join is
       // tenant-scoped); drop its orphan facts rather than show them.
       // The claimable ₪ per row (lib/claims rule, per-invoice cap): the group
@@ -407,17 +410,18 @@ export const approvalsRouter = router({
          */
         claimed: claims.claimed.has(r.id),
         canAct: canActOn(ctx.session.role, r.requiredRole),
-        /** Who decides it: its routed role, or 'unrouted' (owner / manager). */
-        waitingOn: (r.requiredRole ?? 'unrouted') as AwaitingRouting,
+        /** Whom it waits for: its routed role, the owner when nobody holds it, or 'unrouted' (owner / manager). */
+        waitingOn: waitingOnOf(r.requiredRole, held),
         /** INV-00: why it is with its role (`invoices/holding.ts` GapReason), and who passed it on. */
         reason: gapFacts.reasonOf(r),
         passedOn: gapFacts.passedOnOf(r.id),
         /**
-         * INV-00: the role it reads as (`gapRoleOf`: the manager's for no routing; `waitingOn`
-         * keeps 'unrouted') and since when it waits there (its pass-on, else its creation), the
-         * same definition as `holding`, and the VAT basis of `claimAgorot`.
+         * INV-00: whose it is (`holderOf`: as `waitingOn`, but the manager's for no routing, where
+         * `waitingOn` keeps 'unrouted') and since when it waits there (its pass-on, else its
+         * creation), the same definition as `holding`, and the VAT basis of `claimAgorot`.
+         * `requiredRole` stays the stored role: who may decide is `canAct`.
          */
-        routing: gapRoleOf(r.requiredRole),
+        routing: holderOf(r.requiredRole, held),
         since: gapFacts.passedOnOf(r.id)?.at ?? r.createdAt,
         claimBasis: gapBasisOf(r.type),
       }));
@@ -1361,9 +1365,17 @@ export async function computeQueueSummary(
        and d.requires_role in (${sql.join(visible.map((r) => sql`${r}`), sql`, `)})
        and ${openPageQuestionSql(rid, sql`mr.invoice_id`)}`))) as unknown as Array<{ n: number }>;
   // Others lane: the routings I do not decide (incl. unrouted), before-VAT ₪
-  // like the tile. A lane is exactly one stored routing, so mine ∪ others = all.
-  const lanes = (all?.byRole ?? []).filter((l) => l.role === 'unrouted' || !canActOn(role, l.role));
-  const laneAgorot = (l: (typeof lanes)[number]) => Math.round((l.ils?.excl ?? 0) * 100);
+  // like the tile. What I decide goes by the stored routing, so mine ∪ others = all; a lane is
+  // named by whose it is (`invoices/holders.ts`), so two routings of one holder are one lane.
+  const holders = await heldRolesOf(db, rid);
+  const laneOf = new Map<AwaitingRouting, { count: number; agorot: number }>();
+  for (const l of all?.byRole ?? []) {
+    if (l.role !== 'unrouted' && canActOn(role, l.role)) continue;
+    const name = waitingOnOf(l.role, holders);
+    const e = laneOf.get(name) ?? { count: 0, agorot: 0 };
+    laneOf.set(name, { count: e.count + l.count, agorot: e.agorot + Math.round((l.ils?.excl ?? 0) * 100) });
+  }
+  const lanes = [...laneOf].map(([name, l]) => ({ role: name, ...l }));
   return {
     count: mine.count,
     blockers: mine.blockers,
@@ -1376,11 +1388,11 @@ export async function computeQueueSummary(
     pageHeld: { count: Number(held?.n ?? 0) },
     others: {
       count: lanes.reduce((n, l) => n + l.count, 0),
-      amountIls: lanes.reduce((n, l) => n + laneAgorot(l), 0) / 100,
-      byRole: lanes.map((l) => ({ role: l.role as string, count: l.count, amountIls: laneAgorot(l) / 100 })),
+      amountIls: lanes.reduce((n, l) => n + l.agorot, 0) / 100,
+      byRole: lanes.map((l) => ({ role: l.role as string, count: l.count, amountIls: l.agorot / 100 })),
     },
-    /** INV-00: every open row by the role that decides it, ₪ in integer agorot by VAT basis. */
-    byRouting: byRoutingOf(all?.byRole ?? [], role),
+    /** INV-00: every open row by whose it is, ₪ in integer agorot by VAT basis. */
+    byRouting: byRoutingOf(all?.byRole ?? [], role, holders),
     /** INV-00: the invoices with an open gap under these filters, and Σ their totals incl. VAT. */
     invoices: (showOthers ? await openInvoicesOf(db, rid, filters) : { count: 0, totalInclVatAgorot: 0 }) as OpenInvoicesSummary,
     /** INV-00: the restaurant's IANA zone: the calendar the desk's waits and "today" are counted on. */

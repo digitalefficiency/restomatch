@@ -36,6 +36,7 @@ import { vatAtRisk } from '../vat/vatAtRisk';
 
 import { financeProcedure, router } from '../trpc';
 import { openPageQuestionSql, uuidOrNullSql } from '../documents/questions';
+import { heldRolesOf, holderOf } from '../invoices/holders';
 import { withJitOff } from '../payRun/jit';
 import { acknowledgedFlagsSchema, assertPreflightClear, makePreflightProcedures } from '../payRun/procedures';
 
@@ -567,7 +568,10 @@ export function termsCheckStub(
 export type HoldReason =
   | {
       kind: 'decision';
-      /** Who decides (the oldest open finding's routed role; null = owner / manager). */
+      /**
+       * Who decides: the oldest open finding's routed role (null = owner / manager). `payRun.list`
+       * answers with whose it is: the owner when nobody holds that role (`invoices/holders.ts`).
+       */
       waitingFor: UserRole | null;
       /** Whole Israeli days the oldest open finding has waited. */
       days: number;
@@ -853,6 +857,9 @@ export const payRunRouter = router({
 
       // round 19 (B): JIT off for the desk read itself (a savepoint), as nav.badges and the chain strip
       const { window, raw, byInvoice, vatByInvoice } = await withJitOff(ctx.db, (tx) => loadPayRunInputs(tx, rid, input?.monthOffset, now));
+      // Whose each open gap is, as the invoice's own screen and the desk say it. `canAct` stays what
+      // `holdReasonsOf` read from the stored role.
+      const held = await heldRolesOf(ctx.db, rid);
 
       const rows: PayRunRow[] = raw.map((row) => {
         const { inv, holds } = classifyPayRunRow(row, byInvoice, vatByInvoice, ctx.session.role, today);
@@ -881,7 +888,7 @@ export const payRunRouter = router({
             row.printed_terms as string | null,
             row.printed_due_date as string | null,
           ),
-          holds,
+          holds: holds.map((h) => (h.kind === 'decision' && h.waitingFor ? { ...h, waitingFor: holderOf(h.waitingFor, held) } : h)),
           selectable: holds.length === 0,
         };
       });

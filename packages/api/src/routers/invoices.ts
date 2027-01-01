@@ -40,7 +40,6 @@ import {
   PLACE_IDS,
   decisionsOf,
   gapFactsOf,
-  gapRoleOf,
   holdingsFor,
   isPersonDecision,
   isQueueRow,
@@ -62,6 +61,7 @@ import {
   areaTimeZoneOf,
   gapBasisOf,
 } from '../invoices/holding';
+import { heldRolesOf, holderOf } from '../invoices/holders';
 import type { VatBasis } from '../lib/claims';
 import {
   allocationAtRisk,
@@ -277,7 +277,9 @@ function countTabs(
  * `allocationRequestedAt` (the pay run's `vatAtRisk()` call), `payBy` (`computeDueDate`) and
  * the `place` they put the row in; the places of the month, which partition its invoices that
  * carry money (an `included` page is in none); and the
- * month's open gaps by routing (`open`), from the desk's own ₪ read once for the month.
+ * month's open gaps by whose they are (`open`), from the desk's own ₪ read once for the month.
+ * Who works in the restaurant is read once too, so the row, its place, the sentence and the cards
+ * all name the same holder.
  */
 async function listRowsOf(
   db: Parameters<typeof invoiceStatesForMonth>[0],
@@ -285,9 +287,10 @@ async function listRowsOf(
   rows: readonly RegisterRow[],
 ): Promise<{ rows: InvoiceListRow[]; places: PlaceSummary[]; allocationMissing: number; open: MonthOpenGaps }> {
   const ids = rows.map((r) => r.id);
-  const month = ids.length ? await monthOpenOf(db, session, ids) : null;
-  const holdings = ids.length ? await holdingsFor(db, session, ids, { agorot: month!.agorot }) : new Map<string, Holding>();
-  const decisions = ids.length ? await lastDecisionsFor(db, session, ids) : new Map<string, DecisionRecord>();
+  const held = ids.length ? await heldRolesOf(db, session.restaurantId) : undefined;
+  const month = ids.length ? await monthOpenOf(db, session, ids, { held }) : null;
+  const holdings = ids.length ? await holdingsFor(db, session, ids, { agorot: month!.agorot, held }) : new Map<string, Holding>();
+  const decisions = ids.length ? await lastDecisionsFor(db, session, ids, { held }) : new Map<string, DecisionRecord>();
   const atRisk = ids.length ? await allocationAtRisk(db, session.restaurantId) : new Map<string, { vatAgorot: number; requestedAt: Date | null }>();
   const facts = ids.length ? await loadPaymentFacts(db, session.restaurantId, ids) : new Map<string, PaymentFacts>();
   const paged = ids.length ? await pageQuestionInvoices(db, session.restaurantId, ids) : new Set<string>();
@@ -629,6 +632,8 @@ export const invoicesRouter = router({
     // each undecided gap (`gapFactsOf`, as `approvals.myQueue`), the decision of each decided one
     // (`decisionsOf`), and the payment block (`invoices/payment.ts`). Nothing is read without
     // money.view: the receiver reads this procedure.
+    /** Whose each gap is, and in whose place it was decided (`invoices/holders.ts`): one read for the answer. */
+    const held = money ? await heldRolesOf(ctx.db, rid) : undefined;
     const queueRows = money && run ? findings.filter(isQueueRow) : [];
     const gapFacts =
       queueRows.length > 0
@@ -657,7 +662,7 @@ export const invoicesRouter = router({
             deltaAmount: f.deltaAmount,
           }))
       : [];
-    const decisions = decidedRows.length > 0 ? await decisionsOf(ctx.db, ctx.session, decidedRows) : new Map<string, DecisionRecord>();
+    const decisions = decidedRows.length > 0 ? await decisionsOf(ctx.db, ctx.session, decidedRows, { held }) : new Map<string, DecisionRecord>();
     const findingOut = (f: (typeof findings)[number]) => {
       const priceLike = /PRICE|TOTAL|VAT|CONTRACT/.test(f.type);
       return {
@@ -678,10 +683,10 @@ export const invoicesRouter = router({
         basis: (money ? gapBasisOf(f.type) : null) as VatBasis | null,
         toleranceUsed: f.toleranceUsed,
         // INV-00 · an undecided gap (one of the approvals queue's rows: open or escalated, not
-        // the ₪0 twin): the role it waits for, its rule and since when. A decided one: the
+        // the ₪0 twin): whose it is (`holderOf`), its rule and since when. A decided one: the
         // decision. All null without money.view (the receiver reads this procedure).
-        routing: (gapFacts && isQueueRow(f) ? gapRoleOf(f.requiresRole) : null) as GapRole | null,
-        /** The gap has a routed role (`requires_role` set); false for one `routing` reads as the manager's. */
+        routing: (gapFacts && held && isQueueRow(f) ? holderOf(f.requiresRole, held) : null) as GapRole | null,
+        /** The gap has a routed role (`requires_role` set); false for one that `routing` reads as the manager's. */
         routed: (gapFacts && isQueueRow(f) ? f.requiresRole != null : null) as boolean | null,
         reason: (gapFacts && isQueueRow(f) ? gapFacts.reasonOf(f) : null) as GapReason | null,
         since: (gapFacts && isQueueRow(f) ? (gapFacts.passedOnOf(f.id)?.at ?? f.createdAt) : null) as Date | null,
@@ -700,7 +705,7 @@ export const invoicesRouter = router({
     };
     const dup = readDuplicateOf(inv.ocrPayload);
     const vatRate = num(run?.poVat ?? null) ?? num(inv.restaurantVat);
-    const holding = money ? ((await holdingsFor(ctx.db, ctx.session, [inv.id])).get(inv.id) ?? null) : null;
+    const holding = money ? ((await holdingsFor(ctx.db, ctx.session, [inv.id], { held })).get(inv.id) ?? null) : null;
     const facts = money ? (await loadPaymentFacts(ctx.db, rid, [inv.id], { pageQuestion: true })).get(inv.id) : undefined;
     // The pay run's own call (`vatAtRisk()` over the restaurant, as `payRun.list` reads it), so
     // the list, this screen and the pay run agree on the same invoice.
@@ -784,7 +789,7 @@ export const invoicesRouter = router({
       /** With whom its open gaps are, since when and why (as on the list row); null when none is open. */
       holding: holding as Holding | null,
       /** The last decision a person took on one of its gaps (as on the list row); null when none. */
-      lastDecision: (money ? ((await lastDecisionsFor(ctx.db, ctx.session, [inv.id])).get(inv.id) ?? null) : null) as DecisionRecord | null,
+      lastDecision: (money ? ((await lastDecisionsFor(ctx.db, ctx.session, [inv.id], { held })).get(inv.id) ?? null) : null) as DecisionRecord | null,
       /** The rows the approvals desk shows for this invoice (`openCount` also counts the ₪0 twin and keeps its value). */
       // The same definition as `holding.openCount` (the desk's rows on every run of the invoice).
       queueOpenCount: (money ? (holding?.openCount ?? 0) : null) as number | null,
@@ -907,8 +912,9 @@ export const invoicesRouter = router({
         .where(and(eq(invoices.restaurantId, ctx.session.restaurantId), inArray(invoices.id, asked)));
       if (own.length === 0) return [];
       const ids = own.map((r) => r.id);
-      const holdings = await holdingsFor(ctx.db, ctx.session, ids);
-      const decisions = await lastDecisionsFor(ctx.db, ctx.session, ids);
+      const held = await heldRolesOf(ctx.db, ctx.session.restaurantId);
+      const holdings = await holdingsFor(ctx.db, ctx.session, ids, { held });
+      const decisions = await lastDecisionsFor(ctx.db, ctx.session, ids, { held });
       const timeZone = await areaTimeZone(ctx.db, ctx.session.restaurantId);
       const paged = await pageQuestionInvoices(ctx.db, ctx.session.restaurantId, ids);
       const byId = new Map(own.map((r) => [r.id, r]));

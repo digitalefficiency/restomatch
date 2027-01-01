@@ -300,23 +300,41 @@ describe('role words and with whom', () => {
   it('a queue row with no routed role reads as the manager’s and is nobody’s own', () => {
     const row = {
       waitingOn: 'unrouted',
+      routing: 'manager',
       createdAt: new Date('2026-10-20T08:20:00Z'),
       passedOn: null,
       reason: NO_REASON,
-    } as Pick<QueueRow, 'waitingOn' | 'createdAt' | 'passedOn' | 'reason'> as QueueRow;
+    } as Pick<QueueRow, 'waitingOn' | 'routing' | 'createdAt' | 'passedOn' | 'reason'> as QueueRow;
     for (const viewer of ROLES) {
       const gap = gapOfQueueRow(row, viewer);
       expect(gap).toEqual({ role: 'manager', mine: false, since: row.createdAt, reason: NO_REASON, passedOn: null });
       expect(withWhom(gap, 'he')).toBe('אצל הניהול');
+    }
+    // With no manager in the restaurant the server answers with the owner, and the line names no one else.
+    expect(withWhom(gapOfQueueRow({ ...row, routing: 'owner' }, 'bookkeeper'), 'he')).toBe('אצל הבעלים');
+  });
+
+  it('a gap of a role nobody holds is the owner’s own, whatever role the rule stored on it', () => {
+    for (const requiredRole of ['manager', 'bookkeeper'] as const) {
+      const row = {
+        requiredRole,
+        waitingOn: 'owner',
+        routing: 'owner',
+        createdAt: new Date('2026-10-20T08:20:00Z'),
+        passedOn: null,
+        reason: NO_REASON,
+      } as Pick<QueueRow, 'requiredRole' | 'waitingOn' | 'routing' | 'createdAt' | 'passedOn' | 'reason'> as QueueRow;
+      expect(withWhom(gapOfQueueRow(row, 'owner'), 'he')).toBe('אצלכם');
+      expect(withWhom(gapOfQueueRow(row, 'manager'), 'he')).toBe('אצל הבעלים');
     }
   });
 
   it('a passed-on queue row waits from its pass-on', () => {
     const at = new Date('2026-10-25T07:00:00Z');
     const passedOn: PassedOn = { byRole: 'manager', at, waitedDays: 6, carried: false };
-    const row = { waitingOn: 'owner', createdAt: new Date('2026-10-19T06:50:00Z'), passedOn, reason: NO_REASON } as Pick<
+    const row = { waitingOn: 'owner', routing: 'owner', createdAt: new Date('2026-10-19T06:50:00Z'), passedOn, reason: NO_REASON } as Pick<
       QueueRow,
-      'waitingOn' | 'createdAt' | 'passedOn' | 'reason'
+      'waitingOn' | 'routing' | 'createdAt' | 'passedOn' | 'reason'
     > as QueueRow;
     expect(gapOfQueueRow(row, 'owner')).toMatchObject({ role: 'owner', mine: true, since: at });
     expect(gapOfQueueRow(row, 'manager')).toMatchObject({ role: 'owner', mine: false });

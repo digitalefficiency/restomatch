@@ -1470,6 +1470,16 @@ describe('INV-04 slice 4: the owner deciding another role\'s gap', () => {
     expect(b.message).toMatch(/, החלטתם במקום הנהלת החשבונות$/);
   });
 
+  it('nothing on a gap the rules sent to a manager who does not exist: the owner decides it in nobody\'s place', async () => {
+    // As the server answers in a restaurant with no manager: the stored role stays, whose it is is the owner.
+    const alone = { ...MANAGERS, waitingOn: 'owner', routing: 'owner' } as const;
+    expect(inPlaceEnding(alone, 'owner', 'he')).toBeNull();
+    const d = await decided(alone, 'owner');
+    expect(d.message).not.toContain('במקום');
+    expect(d.toast).toBe(d.message);
+    expect(d.calls.map((c) => c.path)).toEqual(['approvals.approve']);
+  });
+
   it('nothing for the owner\'s own gap, a gap with no routed role, or a viewer who is not the owner', async () => {
     expect((await decided(BASE, 'owner')).message).not.toContain('במקום');
     expect((await decided(UNROUTED, 'owner')).message).not.toContain('במקום');
