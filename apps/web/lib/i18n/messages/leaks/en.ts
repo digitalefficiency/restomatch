@@ -199,6 +199,11 @@ export const en: Shape<typeof he> = {
     },
     mixedBasis: 'Each line shows its VAT basis.',
   },
+  closedMonth: {
+    note: 'The number closed on {date}. The detail is as of today.',
+    link: 'See corrections',
+    report: "The month's gaps are closed · {date}",
+  },
   report: {
     open: 'Monthly leak report',
     title: 'Monthly leak report',

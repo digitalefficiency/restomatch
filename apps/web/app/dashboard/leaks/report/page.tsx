@@ -155,7 +155,8 @@ export default async function LeakReportPage({
   const checkedCount = Math.max(0, hero.invoiceCount - hero.pendingLinkCount - hero.awaitingCountCount - hero.awaitingQuestionCount);
   // "טופל" lines count as approved-to-claim but no letter claims them: say so, in ₪.
   const note = resolvedNoteState({ ok: true as const, value: lines }, tracked, approvedNotClaimed);
-  const resolved = (note.kind === 'items' ? note.items : []).map(({ invoice, line }) => ({
+  // Of a closed month the tiles are as of the closing and these lines as of today: not one sentence.
+  const resolved = (note.kind === 'items' && !hero.closedAt ? note.items : []).map(({ invoice, line }) => ({
     amount: Math.abs(line.deltaAmount),
     type: line.type,
     supplier: displayName(locale, invoice.supplierName, invoice.supplierNameEn),
@@ -239,7 +240,11 @@ export default async function LeakReportPage({
             </p>
           </div>
           <p className="text-xs text-subtle" data-testid="report-freshness">
-            {openMonth ? t('report.openMonth', { date: formatDateTime(nowIso, locale) }) : t('report.closedMonth')}
+            {openMonth
+              ? t('report.openMonth', { date: formatDateTime(nowIso, locale) })
+              : hero.closedAt
+                ? t('closedMonth.report', { date: formatDate(hero.closedAt, locale) })
+                : t('report.closedMonth')}
           </p>
         </header>
 

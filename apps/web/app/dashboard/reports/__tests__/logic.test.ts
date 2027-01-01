@@ -13,6 +13,7 @@ import {
   parseTab,
   previousMonth,
   reportHref,
+  sentLine,
   statusOf,
   totalsOf,
 } from '../monthly/logic';
@@ -67,9 +68,18 @@ describe('months (Israel time)', () => {
 });
 
 describe('status pill', () => {
-  it('a live month is open as of now; a snapshot is closed on its date', () => {
-    expect(statusOf({ frozen: false, generatedAt: '2026-10-01T05:00:00Z' }, NOW)).toEqual({ state: 'open', asOf: NOW.toISOString() });
-    expect(statusOf({ frozen: true, generatedAt: '2026-10-01T04:45:00Z' }, NOW)).toEqual({ state: 'closed', closedOn: '2026-10-01T04:45:00Z' });
+  it('closed on its date, open until its closing day; the other two carry no date', () => {
+    expect(statusOf({ state: 'closed', closedAt: '2026-10-05T01:15:00Z' })).toEqual({ state: 'closed', date: '2026-10-05T01:15:00Z' });
+    expect(statusOf({ state: 'open', closesOn: '2026-11-05' })).toEqual({ state: 'open', date: '2026-11-05T12:00:00Z' });
+    expect(statusOf({ state: 'due', closesOn: '2026-10-05' })).toEqual({ state: 'due', date: null });
+    expect(statusOf({ state: 'updating', closesOn: '2026-10-05' })).toEqual({ state: 'updating', date: null });
+  });
+  it('the e-mail line: sent, prepared, will go out; nothing for a day that passed with no e-mail', () => {
+    const at = { generatedAt: '2026-10-05T04:45:00Z', sentAt: '2026-10-05T04:46:00Z' };
+    expect(sentLine(at, '2026-10-05', NOW)).toEqual({ key: 'sent.sentOn', date: at.sentAt });
+    expect(sentLine({ ...at, sentAt: null }, '2026-10-05', NOW)).toEqual({ key: 'sent.preparedOn', date: at.generatedAt });
+    expect(sentLine(null, '2027-01-05', NOW)?.key).toBe('sent.sendOn');
+    expect(sentLine(null, '2026-01-05', NOW)).toBeNull();
   });
 });
 
