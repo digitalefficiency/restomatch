@@ -133,11 +133,14 @@ export const en: Shape<typeof he> = {
   /** AU-10: the same paper that came in twice. */
   copy: {
     title: 'This may be the same invoice twice',
+    number: 'The supplier already has this number',
+    numberDiffers: 'The amounts differ, so the number may have been misread',
+    fixNumber: 'Correct the number',
     isCopy: 'Marked as a copy. It will not be paid',
     this: 'This invoice:',
     other: 'The other invoice:',
     otherGone: 'The other invoice is no longer there to compare.',
-    facts: '{source}, {date}, {amount} incl. VAT',
+    fact: { number: 'No.', printed: 'dated {date}', arrived: 'arrived {date}', amount: '{amount} incl. VAT' },
     source: { whatsapp: 'WhatsApp', email: 'email', photo: 'photo at receiving', manual: 'uploaded file', other: 'another system' },
     same: 'Same invoice',
     separate: 'Separate invoice',

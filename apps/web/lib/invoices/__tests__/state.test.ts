@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { lookup, type MessageTree } from '@/lib/i18n/translate';
-import { ddmmyyyy, ddmmyyyyHHmm, severityDot, stateKey, stateLook, type StateLook } from '../state';
+import { ddmmyyyy, ddmmyyyyHHmm, drawnState, severityDot, stateKey, stateLook, type StateLook } from '../state';
 import type { GapSeverity, InvoiceState } from '../types';
 
 /**
@@ -137,5 +137,13 @@ describe('dates on the restaurant’s calendar', () => {
     expect(ddmmyyyyHHmm(new Date('2026-10-24T22:30:00Z'), 'he', TZ)).toBe('25.10.2026 · 01:30'); // summer time, UTC+3
     expect(ddmmyyyyHHmm(new Date('2026-10-24T23:30:00Z'), 'he', TZ)).toBe('25.10.2026 · 01:30'); // winter time, UTC+2
     expect(ddmmyyyyHHmm(new Date('2026-10-25T21:59:00Z'), 'he', TZ)).toBe('25.10.2026 · 23:59');
+  });
+});
+
+describe('drawnState: a paper ruled a copy is settled, not a question (AU-10)', () => {
+  it('a confirmed copy is a quiet word; a possible duplicate keeps its red pill', () => {
+    expect(drawnState('held_duplicate', null, true)).toEqual({ key: 'markedCopy', look: { tone: 'quiet', pill: false, icon: null } });
+    expect(drawnState('held_duplicate', null, false)).toEqual({ key: 'state.held_duplicate', look: stateLook('held_duplicate', null) });
+    expect(drawnState('paid', null, true).key).toBe('state.paid');
   });
 });

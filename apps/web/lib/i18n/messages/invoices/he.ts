@@ -174,6 +174,8 @@ export const he = {
     approved: 'אושרה לתשלום',
     paid: 'שולמה',
   },
+  /** A paper a person ruled a copy of another invoice (AU-10). */
+  markedCopy: 'סומנה כעותק',
   cockpit: {
     backToInvoice: 'חזרה לחשבונית',
     back: 'חזרה',

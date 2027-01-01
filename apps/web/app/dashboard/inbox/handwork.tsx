@@ -156,7 +156,7 @@ export function IntakeTop({
             {waiting.length > SHOWN ? <li className="py-3 text-sub text-muted">{t('hand.moreSenders', { count: count(waiting.length - SHOWN) })}</li> : null}
             {copies.slice(0, SHOWN).map((q) => (
               <li key={q.invoiceId} className="py-3 first:pt-0 last:pb-0">
-                <CopyQuestion question={q} onAnswered={refresh} />
+                <CopyQuestion question={q} canFixNumber={canList} onAnswered={refresh} />
               </li>
             ))}
             {canList

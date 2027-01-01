@@ -87,6 +87,19 @@ export function stateLook(state: InvoiceState, worstSeverity: GapSeverity | null
 }
 
 /**
+ * The word and the look of an invoice. A paper a person ruled a copy (AU-10) keeps the state
+ * `held_duplicate`, but it is settled: a quiet "סומנה כעותק", not a question that waits.
+ */
+export function drawnState(
+  state: InvoiceState,
+  worstSeverity: GapSeverity | null,
+  confirmedCopy = false,
+): { key: `state.${InvoiceState}` | 'markedCopy'; look: StateLook } {
+  if (confirmedCopy && state === 'held_duplicate') return { key: 'markedCopy', look: { ...QUIET } };
+  return { key: stateKey(state), look: stateLook(state, worstSeverity) };
+}
+
+/**
  * dd.MM.yyyy on the restaurant's calendar (`timeZone`, the payload's `timeZone`) in both
  * locales (owner spec); '' for no date.
  */

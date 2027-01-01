@@ -1,5 +1,5 @@
 import { sql, type Database } from '@restomatch/db';
-import { includedInLiveCarrierSql, invoiceLeakStateCte, LEAK_FILTER, monthInvoicesCte, scanAwaitingCountSql, TOLERATED_SQL } from '@restomatch/charts';
+import { confirmedCopySql, includedInLiveCarrierSql, invoiceLeakStateCte, LEAK_FILTER, monthInvoicesCte, scanAwaitingCountSql, TOLERATED_SQL } from '@restomatch/charts';
 import type { SQL } from 'drizzle-orm';
 import { discrepancyDecidableSql, duplicateHoldingSql } from '../lifecycle/predicates';
 
@@ -19,7 +19,8 @@ import { discrepancyDecidableSql, duplicateHoldingSql } from '../lifecycle/predi
  *                  its ₪ is the carrier's; in no money tab and no register total
  *   awaiting_count no match run yet and the OCR held it for its receipt's count (#94)
  *   in_ocr         still in OCR (ocr_pending)
- *   held_duplicate a live duplicate finding (open/escalated/accepted): "don't pay this copy"
+ *   held_duplicate a live duplicate finding (open/escalated/accepted): "don't pay this copy"; or a
+ *                  person ruled it a copy (AU-10), which also ends its wait for a count or a link
  *   awaiting_link  no PO link yet: no match run, or an open UNORDERED_ARRIVAL (T4)
  *   flagged_open   an undecided (open/escalated) real leak finding (T2)
  *   claim_open     an accepted real finding: a credit to ask for
@@ -65,6 +66,8 @@ export interface InvoiceStateRow {
   duplicate: boolean;
   openFinding: boolean;
   acceptedFinding: boolean;
+  /** AU-10: a person ruled it the same paper as another invoice. It waits for nobody and is in no sum. */
+  confirmedCopy: boolean;
 }
 
 /**
@@ -92,7 +95,8 @@ export function invoiceStateCte(restaurantId: string): SQL {
         ${finding(sql`d.type = 'DUPLICATE_INVOICE' AND d.severity IN ('warn','block') AND ${duplicateHoldingSql(sql`d.resolution_status`)}`)} AS duplicate,
         ${finding(sql`${LEAK_FILTER} AND ${discrepancyDecidableSql(sql`d.resolution_status`)} AND ABS(d.delta_amount) > 0`)} AS open_finding,
         -- G-14 Q3 / owner M7: a tolerance row the engine auto-approved is waived — never "claim_open".
-        ${finding(sql`${LEAK_FILTER} AND d.resolution_status = 'accepted' AND NOT ${TOLERATED_SQL} AND d.type <> 'DUPLICATE_INVOICE' AND ABS(d.delta_amount) > 0`)} AS accepted_finding
+        ${finding(sql`${LEAK_FILTER} AND d.resolution_status = 'accepted' AND NOT ${TOLERATED_SQL} AND d.type <> 'DUPLICATE_INVOICE' AND ABS(d.delta_amount) > 0`)} AS accepted_finding,
+        ${confirmedCopySql('si')} AS confirmed_copy
       FROM per
       JOIN invoices si ON si.id = per.id AND si.restaurant_id = ${restaurantId}
     ),
@@ -101,6 +105,7 @@ export function invoiceStateCte(restaurantId: string): SQL {
         CASE
           WHEN status = 'paid' THEN 'paid'
           WHEN included THEN 'included'
+          WHEN confirmed_copy AND status <> 'ocr_pending' THEN 'held_duplicate'
           WHEN awaiting_count THEN 'awaiting_count'
           WHEN status = 'ocr_pending' THEN 'in_ocr'
           WHEN duplicate THEN 'held_duplicate'
@@ -119,6 +124,7 @@ const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : (
 const money = (v: unknown) => Math.round(Number(v ?? 0) * 100) / 100;
 
 function rowOf(r: Row): InvoiceStateRow {
+  const confirmedCopy = r.confirmed_copy === true;
   return {
     invoiceId: String(r.id),
     state: String(r.state) as InvoiceState,
@@ -126,11 +132,12 @@ function rowOf(r: Row): InvoiceStateRow {
     totalInclVat: money(r.total),
     leakIls: money(r.leak),
     checked: r.checked === true,
-    pendingLink: r.pending_link === true,
-    awaitingCount: r.awaiting_count === true,
-    duplicate: r.duplicate === true,
+    pendingLink: r.pending_link === true && !confirmedCopy,
+    awaitingCount: r.awaiting_count === true && !confirmedCopy,
+    duplicate: r.duplicate === true || confirmedCopy,
     openFinding: r.open_finding === true,
     acceptedFinding: r.accepted_finding === true,
+    confirmedCopy,
   };
 }
 

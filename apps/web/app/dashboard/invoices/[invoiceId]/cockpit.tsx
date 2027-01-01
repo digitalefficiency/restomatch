@@ -119,6 +119,7 @@ export function Cockpit({
   consolidated = null,
   editor,
   startEditing = false,
+  canFixNumber = false,
 }: {
   detail: Detail;
   /** The invoice's open gaps: `approvals.myQueue({ scope: 'all', invoiceIds: [id] })` (finance roles; null otherwise). */
@@ -163,6 +164,8 @@ export function Cockpit({
   editor: React.ReactNode;
   /** Open in edit mode: the read failed, is still running, or found no lines — adding lines IS the job here (#216). */
   startEditing?: boolean;
+  /** Owner and management: may correct the invoice's number (the bookkeeper may not). */
+  canFixNumber?: boolean;
 }) {
   const router = useRouter();
   const tx = useT(invoices);
@@ -488,14 +491,13 @@ export function Cockpit({
     new Set(showMoney ? decidedGaps(d).map((g) => g.id) : []),
   );
   const dense = wide && prefs.appliedDensity === 'compact';
-  const linesPane = (
-    <div className="min-w-0 space-y-4">
-      {showMoney ? <InvoiceCopyQuestion invoiceId={d.id} onAnswered={() => router.refresh()} /> : null}
-      {d.duplicateOf ? (
-        <p role="alert" data-testid="invoice-duplicate-notice" className="rounded-control border border-danger-subtle bg-danger-subtle px-3 py-2 text-sub font-semibold text-ink">
-          {fill(t.duplicateTemplate, { number: d.duplicateOf.invoiceNumber })}
-        </p>
-      ) : null}
+  const duplicateNotice = d.duplicateOf ? (
+    <p role="alert" data-testid="invoice-duplicate-notice" className="rounded-control border border-danger-subtle bg-danger-subtle px-3 py-2 text-sub font-semibold text-ink">
+      {fill(t.duplicateTemplate, { number: d.duplicateOf.invoiceNumber })}
+    </p>
+  ) : null;
+  const linesAndEditor = (
+    <>
       {d.lines.length > 0 ? (
         <LinesSection
           rows={rows}
@@ -525,6 +527,27 @@ export function Cockpit({
           {editing ? editor : null}
         </div>
       ) : null}
+    </>
+  );
+  // AU-10: the number on file belongs to another invoice; this one's is corrected where the details are.
+  const fixNumber = () => {
+    setEditing(true);
+    requestAnimationFrame(() => document.getElementById('inv-num')?.focus());
+  };
+  const linesPane = (
+    <div className="min-w-0 space-y-4">
+      {showMoney ? (
+        <InvoiceCopyQuestion
+          invoiceId={d.id}
+          onAnswered={() => router.refresh()}
+          onFixNumber={canFixNumber ? fixNumber : undefined}
+          // The question says it itself: the notice stands only for a copy nobody can answer about here.
+          otherwise={d.confirmedCopy ? null : duplicateNotice}
+        />
+      ) : d.confirmedCopy ? null : (
+        duplicateNotice
+      )}
+      {d.confirmedCopy ? null : linesAndEditor}
     </div>
   );
 
@@ -590,22 +613,25 @@ export function Cockpit({
           screen={screen}
         />
       ) : null}
-      {notes}
+      {d.confirmedCopy ? null : notes}
       {docSlot}
-      {cardsSection}
-      <PaymentBlock
-        detail={d}
-        payBy={facts.payBy}
-        fieldMounted={fieldMounted}
-        notes={paymentNotes}
-        field={allocationField}
-        showMoney={showMoney}
-        locale={locale}
-      />
-      {consolidated}
+      {/* AU-10: a paper ruled a copy says so, offers the way back, and nothing else. */}
+      {d.confirmedCopy ? null : cardsSection}
+      {d.confirmedCopy ? null : (
+        <PaymentBlock
+          detail={d}
+          payBy={facts.payBy}
+          fieldMounted={fieldMounted}
+          notes={paymentNotes}
+          field={allocationField}
+          showMoney={showMoney}
+          locale={locale}
+        />
+      )}
+      {d.confirmedCopy ? null : consolidated}
       {linesPane}
-      {layout === 'phone' ? <DocumentChain nodes={chainOf(d, now, locale, timeZone)} /> : null}
-      {showMoney ? <HistorySection history={data.history} failed={data.historyFailed} locale={locale} timeZone={timeZone} /> : null}
+      {layout === 'phone' && !d.confirmedCopy ? <DocumentChain nodes={chainOf(d, now, locale, timeZone)} /> : null}
+      {showMoney && !d.confirmedCopy ? <HistorySection history={data.history} failed={data.historyFailed} locale={locale} timeZone={timeZone} /> : null}
       {/* At a desk the message about a decision stands at the foot of the data pane (S7, `message`). */}
       {wide ? <GapActions gap={null} decided={null} slot="message" features={features} screen={screen} /> : null}
     </div>
@@ -696,6 +722,7 @@ export function Cockpit({
         fallbackTitle={title}
         state={d.state}
         worstSeverity={d.holding?.worstSeverity ?? null}
+        confirmedCopy={d.confirmedCopy}
         includedHref={includedHref}
         facts={facts}
         invoiceDate={ddmmyyyy(d.invoiceDate, locale, timeZone)}

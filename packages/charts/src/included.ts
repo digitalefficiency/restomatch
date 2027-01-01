@@ -28,3 +28,12 @@ export function includedInLiveCarrierSql(alias: string) {
  * an owner-signed human PR (proposed separately, never in #190).
  */
 export const includedPerSql = sql`EXISTS (SELECT 1 FROM invoices x WHERE x.id = per.id AND ${includedInLiveCarrierSql('x')})`;
+
+/**
+ * AU-10 (A15c): a person ruled this invoice the same paper as another ("זו אותה חשבונית"). It is
+ * finished: it waits for nobody and no sum counts it, its ₪ being the other invoice's. A copy by
+ * number that nobody answered yet has no basis and is not this. Alias given.
+ */
+export function confirmedCopySql(alias: string) {
+  return sql`COALESCE(${sql.raw(alias)}.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'basis' = 'cross_channel', false)`;
+}

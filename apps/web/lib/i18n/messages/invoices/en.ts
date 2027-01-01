@@ -172,6 +172,8 @@ export const en: Shape<typeof he> = {
     approved: 'Approved to pay',
     paid: 'Paid',
   },
+  /** A paper a person ruled a copy of another invoice (AU-10). */
+  markedCopy: 'Marked as a copy',
   cockpit: {
     backToInvoice: 'Back to the invoice',
     back: 'Back',

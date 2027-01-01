@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef } from 'react';
+import { Fragment, useId, useRef } from 'react';
 import Link from 'next/link';
 import type { CopyQuestion as Question } from '@restomatch/api';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -9,7 +9,7 @@ import { ingest } from '@/lib/i18n/messages/ingest';
 import { originalProps } from '@/lib/i18n/original';
 import { localizeServerError } from '@/lib/serverErrors';
 import { trpc } from '@/lib/trpc/client';
-import { Button } from '../Button';
+import { Button, LinkButton } from '../Button';
 import { cn } from '../cn';
 import { moneyText } from '../money/format';
 import { useToast } from '../Toast';
@@ -21,16 +21,25 @@ type Verdict = 'same' | 'separate' | 'reopen';
  * AU-10 · "is this the same invoice?": two papers of one supplier, near in amount and in day. It
  * waits for a person before the match. Neutral: a question, not a problem. Finance roles only: the
  * server gives nobody else the question, and refuses the press.
+ *
+ * `number`: the printed number is already on file for the supplier. Two invoices cannot share one, so
+ * "a separate invoice" is not offered: the way out is to correct the number (owner and management).
  */
 export function CopyQuestion({
   question: q,
   link = true,
+  canFixNumber = false,
+  onFixNumber,
   onAnswered,
   className,
 }: {
   question: Question;
   /** Offer the way to this invoice too (the inbox); on its own page it is already open. */
   link?: boolean;
+  /** May correct the number: from the inbox, a way to the invoice opened for correction. */
+  canFixNumber?: boolean;
+  /** On the invoice's own page: open its details for correction. */
+  onFixNumber?: () => void;
   onAnswered: () => void | Promise<unknown>;
   className?: string;
 }) {
@@ -60,14 +69,33 @@ export function CopyQuestion({
     }
   }
 
-  const facts = (p: { source: string; arrivedAt: string; totalInclVatAgorot: number | null }) => {
+  const facts = (p: Omit<NonNullable<Question['other']>, 'invoiceId'>) => {
     const source = SOURCES.find((s) => s === p.source) ?? 'other';
-    return t('copy.facts', {
-      source: t(`copy.source.${source}`),
-      date: formatDay(p.arrivedAt, locale),
-      amount: p.totalInclVatAgorot === null ? '—' : moneyText(p.totalInclVatAgorot / 100, 'line', locale),
-    });
+    return [
+      t(`copy.source.${source}`),
+      p.invoiceNumber ? (
+        <span key="number" className="whitespace-nowrap">
+          {t('copy.fact.number')}{' '}
+          <bdi dir="ltr" className="num">
+            {p.invoiceNumber}
+          </bdi>
+        </span>
+      ) : null,
+      p.invoiceDate ? t('copy.fact.printed', { date: formatDay(p.invoiceDate, locale) }) : null,
+      t('copy.fact.arrived', { date: formatDay(p.arrivedAt, locale) }),
+      p.totalInclVatAgorot === null ? null : t('copy.fact.amount', { amount: moneyText(p.totalInclVatAgorot / 100, 'line', locale) }),
+    ]
+      .filter((f) => f !== null)
+      .map((f, i) => (
+        <Fragment key={i}>
+          {i > 0 ? ', ' : null}
+          {f}
+        </Fragment>
+      ));
   };
+  const byNumber = q.state === 'number';
+  const sums = [q.totalInclVatAgorot, q.other?.totalInclVatAgorot ?? null];
+  const differs = byNumber && sums[0] !== null && sums[1] !== null && sums[0] !== sums[1];
   const open = 'inline-flex min-h-11 items-center text-sm font-semibold text-primary underline-offset-4 hover:underline';
   return (
     <div
@@ -85,12 +113,20 @@ export function CopyQuestion({
               {' · '}
             </>
           ) : null}
-          {t(q.state === 'copy' ? 'copy.isCopy' : 'copy.title')}
+          {t(q.state === 'copy' ? 'copy.isCopy' : byNumber ? 'copy.number' : 'copy.title')}
         </p>
         <p className="text-sub text-muted">
           {t('copy.this')} {facts(q)}
         </p>
-        <p className="text-sub text-muted">{q.other ? `${t('copy.other')} ${facts(q.other)}` : t('copy.otherGone')}</p>
+        <p className="text-sub text-muted">{q.other ? (
+            <>
+              {t('copy.other')} {facts(q.other)}
+            </>
+          ) : (
+            t('copy.otherGone')
+          )}
+        </p>
+        {differs ? <p className="text-sub font-medium text-ink">{t('copy.numberDiffers')}</p> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {link ? (
@@ -114,9 +150,19 @@ export function CopyQuestion({
                 {t('copy.same')}
               </Button>
             ) : null}
-            <Button size="sm" variant="secondary" className="min-h-11" disabled={answer.isPending} onClick={() => void press('separate')}>
-              {t('copy.separate')}
-            </Button>
+            {!byNumber ? (
+              <Button size="sm" variant="secondary" className="min-h-11" disabled={answer.isPending} onClick={() => void press('separate')}>
+                {t('copy.separate')}
+              </Button>
+            ) : onFixNumber ? (
+              <Button size="sm" variant="secondary" className="min-h-11" disabled={answer.isPending} onClick={onFixNumber}>
+                {t('copy.fixNumber')}
+              </Button>
+            ) : canFixNumber ? (
+              <LinkButton href={`/dashboard/invoices/${q.invoiceId}?from=inbox&edit=1`} size="sm" variant="secondary" className="min-h-11">
+                {t('copy.fixNumber')}
+              </LinkButton>
+            ) : null}
           </>
         )}
       </div>
@@ -125,13 +171,27 @@ export function CopyQuestion({
 }
 
 /** The invoice page: shows nothing unless this invoice has the question, or was ruled a copy. */
-export function InvoiceCopyQuestion({ invoiceId, onAnswered, className }: { invoiceId: string; onAnswered: () => void; className?: string }) {
+export function InvoiceCopyQuestion({
+  invoiceId,
+  onAnswered,
+  onFixNumber,
+  otherwise = null,
+  className,
+}: {
+  invoiceId: string;
+  onAnswered: () => void;
+  onFixNumber?: () => void;
+  /** Shown when there is nothing to ask. */
+  otherwise?: React.ReactNode;
+  className?: string;
+}) {
   const question = trpc.ingest.copyQuestionOf.useQuery({ invoiceId });
-  if (!question.data) return null;
+  if (!question.data) return question.isPending ? null : otherwise;
   return (
     <CopyQuestion
       question={question.data}
       link={false}
+      onFixNumber={onFixNumber}
       className={className}
       onAnswered={async () => {
         await question.refetch();

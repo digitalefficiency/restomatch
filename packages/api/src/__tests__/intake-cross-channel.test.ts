@@ -150,8 +150,9 @@ describe('the hold and the answer', () => {
     expect((await rawOf(second)).duplicateOf).toMatchObject({ invoiceId: first, invoiceNumber: '77', basis: 'cross_channel' });
     expect(await jobsOf(second)).toBe(0);
     expect(await ownerDb.select().from(discrepancies).innerJoin(matchRuns, eq(matchRuns.id, discrepancies.matchRunId)).where(eq(matchRuns.invoiceId, second))).toEqual([]);
-    const payable = (await callerOn(appDb, A, 'owner').payRun.list()).rows as Array<{ invoiceId: string; status: string; selectable: boolean }>;
-    expect(payable.find((r) => r.invoiceId === second)).toMatchObject({ status: 'hold', selectable: false });
+    const payable = (await callerOn(appDb, A, 'owner').payRun.list()).rows as Array<{ invoiceId: string }>;
+    expect(payable.map((r) => r.invoiceId)).toContain(first);
+    expect(payable.map((r) => r.invoiceId)).not.toContain(second);
     expect(await callerOn(appDb, A, 'owner').ingest.copyQuestionOf({ invoiceId: second })).toMatchObject({ state: 'copy', other: { invoiceId: first } });
     await answer(A, 'manager', second, 'reopen');
     expect(await callerOn(appDb, A, 'owner').ingest.copyQuestionOf({ invoiceId: second })).toMatchObject({ state: 'open', other: { invoiceId: first, totalInclVatAgorot: 118_000 } });

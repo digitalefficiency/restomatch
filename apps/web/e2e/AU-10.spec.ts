@@ -10,6 +10,7 @@ import { e2eSql, loginViaMagicLink } from './helpers';
  *   - ten waiting documents of one sender: one press (it was one per document);
  *   - a known sender: proposed from the supplier card, one press by the owner, undone within 10 seconds;
  *   - the same paper by WhatsApp and by e-mail: a neutral question, "separate" and "same" (with undo);
+ *   - a number already on file: the same question, with a way to correct the number;
  *   - bookkeeping uploads an invoice with no delivery, also with both channels off; a file that failed
  *     is retried alone, and the same file twice is one invoice.
  * Own supplier, senders, documents and invoices; the demo rows are not touched.
@@ -28,7 +29,7 @@ const SHOTS = process.env.AU10_SHOTS;
 let restaurantId = '';
 let supplierId = '';
 let settings: unknown = null;
-const copies = { first: '', second: '', third: '', fourth: '' };
+const copies = { first: '', second: '', third: '', fourth: '', onFile: '', again: '' };
 const since = new Date();
 
 async function withSql<T>(fn: (sql: ReturnType<typeof e2eSql>) => Promise<T>): Promise<T> {
@@ -242,6 +243,9 @@ test.describe('AU-10 · intake', () => {
 
     for (const viewport of [PHONE, DESK]) {
       await open(page, `/dashboard/invoices/${copies.fourth}`, 'he', viewport);
+      // The question waits for bookkeeping too: never "for the owner or management" above its buttons.
+      await expect(page.getByTestId('invoice-held-reasons')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('invoice-held-reasons')).not.toContainText('של הבעלים או הניהול');
       const chip = page.getByTestId('copy-question');
       await expect(chip).toBeVisible({ timeout: 30_000 });
       expect(await axeSerious(page, 'copy-question')).toEqual([]);
@@ -253,8 +257,61 @@ test.describe('AU-10 · intake', () => {
     await chip.getByRole('button', { name: 'זו אותה חשבונית' }).click();
     await expect(chip).toHaveAttribute('data-state', 'copy');
     expect((await raw(copies.fourth)).duplicateOf).toMatchObject({ invoiceId: copies.third, basis: 'cross_channel' });
+    // A copy's page says so, offers the way back, and nothing else.
+    await expect(page.getByTestId('invoice-payment')).toHaveCount(0);
+    await expect(page.getByTestId('cockpit-edit-toggle')).toHaveCount(0);
+    await expect(page.getByTestId('invoice-state')).toHaveText('סומנה כעותק');
+    await expect(chip.getByRole('button')).toHaveText(['בטלו את הסימון']);
+    await chip.scrollIntoViewIfNeeded();
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, 'marked-1440.jpg'), type: 'jpeg', quality: 80 });
     await page.getByRole('button', { name: 'בטלו', exact: true }).click();
     await expect(chip).toHaveAttribute('data-state', 'open');
+    await expect(page.getByTestId('invoice-payment')).toBeVisible();
+  });
+
+  test('a number already on file: both amounts, "the same" or correct the number, never "separate"', async ({ page }) => {
+    await withSql(async (sql) => {
+      const add = async (number: string | null, total: string, source: string, raw: object) =>
+        (
+          await sql<{ id: string }[]>`
+            insert into invoices (restaurant_id, supplier_id, invoice_number, invoice_date, total_incl_vat, status, source, ocr_payload)
+            values (${restaurantId}, ${supplierId}, ${number}, '2026-11-12T10:00:00Z', ${total}, 'parsed', ${source}, ${sql.json({ raw: { kind: 'tax_invoice', ...raw } } as never)}) returning id`
+        )[0]!.id;
+      copies.onFile = await add('AU10-9001', '310.00', 'photo', {});
+      copies.again = await add(null, '345.00', 'email', { reviewReasons: ['duplicate_number'], duplicateOf: { invoiceId: copies.onFile, invoiceNumber: 'AU10-9001' } });
+    });
+    await signIn(page, BOOKKEEPER);
+    await open(page, `/dashboard/invoices/${copies.again}`, 'he', DESK);
+    const chip = page.getByTestId('copy-question');
+    await expect(chip).toHaveAttribute('data-state', 'number', { timeout: 30_000 });
+    await expect(chip).toContainText('הגיעה');
+    await expect(chip).toContainText('הסכומים שונים, ייתכן שהמספר נקרא לא נכון');
+    await expect(page.getByTestId('invoice-duplicate-notice')).toHaveCount(0);
+    // Bookkeeping cannot correct a number, so it is not offered what it may not do.
+    await expect(chip.getByRole('button')).toHaveText(['זו אותה חשבונית']);
+
+    await page.context().clearCookies();
+    await signIn(page, OWNER);
+    for (const viewport of [PHONE, DESK]) {
+      await open(page, '/dashboard/inbox', 'he', viewport);
+      const row = page.getByTestId('copy-question').filter({ hasText: 'AU10-9001' });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      expect(await fits(page)).toBe(true);
+      expect(await axeSerious(page, 'copy-question')).toEqual([]);
+      await row.scrollIntoViewIfNeeded();
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, `number-${viewport.width}.jpg`), type: 'jpeg', quality: 80 });
+    }
+    await page.getByTestId('copy-question').filter({ hasText: 'AU10-9001' }).getByRole('link', { name: 'תקנו את המספר' }).click();
+    await expect(page.locator('#inv-num')).toBeVisible({ timeout: 30_000 });
+    await expect(chip.getByRole('button')).toHaveText(['זו אותה חשבונית', 'תקנו את המספר']);
+    await chip.getByRole('button', { name: 'תקנו את המספר' }).click();
+    await expect(page.locator('#inv-num')).toBeFocused();
+    await page.locator('#inv-num').fill('AU10-9007');
+    await page.getByRole('button', { name: 'שמרו פרטים' }).click();
+    await expect.poll(() => withSql(async (sql) => (await sql<{ n: string }[]>`select invoice_number as n from invoices where id = ${copies.again}`)[0]!.n)).toBe('AU10-9007');
+    await page.reload();
+    await expect(page.getByTestId('cockpit-title')).toContainText('AU10-9007', { timeout: 30_000 });
+    await expect(page.getByTestId('copy-question')).toHaveCount(0);
   });
 
   test('bookkeeping uploads with both channels off: progress per file, a retry of the one that failed, the same file once', async ({ page }) => {

@@ -135,11 +135,14 @@ export const he = {
   /** AU-10: the same paper that came in twice. */
   copy: {
     title: 'ייתכן שזו אותה חשבונית פעמיים',
+    number: 'המספר הזה כבר רשום אצל הספק',
+    numberDiffers: 'הסכומים שונים, ייתכן שהמספר נקרא לא נכון',
+    fixNumber: 'תקנו את המספר',
     isCopy: 'סומנה כעותק, ולא תשולם',
     this: 'החשבונית הזאת:',
     other: 'החשבונית השנייה:',
     otherGone: 'החשבונית השנייה כבר לא זמינה להשוואה.',
-    facts: '{source}, {date}, {amount} כולל מע״מ',
+    fact: { number: 'מספר', printed: 'מתאריך {date}', arrived: 'הגיעה {date}', amount: '{amount} כולל מע״מ' },
     source: { whatsapp: 'וואטסאפ', email: 'מייל', photo: 'צילום בקבלה', manual: 'קובץ שהועלה', other: 'מערכת אחרת' },
     same: 'זו אותה חשבונית',
     separate: 'חשבונית נפרדת',

@@ -432,6 +432,8 @@ export const ingestRouter = router({
         const out = await answerCopy(ctx.db, { restaurantId, userId, ...request });
         if (out.match === 'first') ctx.afterCommit((db) => matchLinkedInvoice(db, restaurantId, input.invoiceId));
         if (out.match === 'again') ctx.afterCommit(() => rematchAnswered(restaurantId, input.invoiceId));
+        const { recount } = out;
+        if (recount) ctx.afterCommit(() => rematchAnswered(restaurantId, recount.invoiceId, recount.poId));
         return out;
       });
     }),
