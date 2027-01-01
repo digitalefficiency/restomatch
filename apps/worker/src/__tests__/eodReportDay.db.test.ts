@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { notifyDedupeKey } from '@restomatch/api';
 import { testDbUrl } from '@restomatch/db';
 import { queueSql } from '@restomatch/queue';
-import { eodDedupeKey, eodReportDay, legacyEodKey, processEndOfDayReport } from '../jobs/endOfDayReport';
+import { eodDedupeKey, eodReportDay, eveningEvent, legacyEodKey, processEndOfDayReport } from '../jobs/endOfDayReport';
 import type { WorkerJob } from '../queue';
 
 /**
@@ -44,6 +45,8 @@ describe('end-of-day report dedupe on the Israel day (DB)', () => {
   let uid = '';
   const email = `${TAG}-owner@example.test`;
 
+  const keyOf = (day: string) => notifyDedupeKey(eveningEvent(day), rid, rid, uid, 'email');
+
   async function outbox() {
     return sql<{ dedupe_key: string }[]>`
       select dedupe_key from notifications_outbox where restaurant_id = ${rid} order by created_at`;
@@ -85,8 +88,8 @@ describe('end-of-day report dedupe on the Israel day (DB)', () => {
     const fri = await processEndOfDayReport(job({ restaurantId: rid, forDate: FRI_1900 }));
     expect(fri).toMatchObject({ date: '2026-11-13', sent: 1 }); // Friday's digest still goes out
     expect((await outbox()).map((o) => o.dedupe_key)).toEqual([
-      eodDedupeKey(rid, '2026-11-12', email),
-      eodDedupeKey(rid, '2026-11-13', email),
+      keyOf('2026-11-12'),
+      keyOf('2026-11-13'),
     ]);
   });
 
@@ -94,7 +97,7 @@ describe('end-of-day report dedupe on the Israel day (DB)', () => {
     await sql`delete from notifications_outbox where restaurant_id = ${rid}`;
     const r = await processEndOfDayReport(job({ restaurantId: rid, forDate: FRI_0030 }));
     expect(r).toMatchObject({ date: '2026-11-12', sent: 1 });
-    expect((await outbox())[0]!.dedupe_key).toBe(eodDedupeKey(rid, '2026-11-12', email));
+    expect((await outbox())[0]!.dedupe_key).toBe(keyOf('2026-11-12'));
   });
 
   it('AU-04 A7: the eveningDigest option off → nothing; back on → sent', async () => {
@@ -114,16 +117,16 @@ describe('end-of-day report dedupe on the Israel day (DB)', () => {
     const evening = await sql<{ target: string; dedupe_key: string }[]>`
       select target, dedupe_key from notifications_outbox where restaurant_id = ${rid}`;
     expect(evening).toHaveLength(1);
-    expect(evening[0]!.dedupe_key.startsWith('eod-report:')).toBe(true);
-    // No second evening producer: no worker job sends the eveningBrief builder or an au:A7 key.
+    expect(evening[0]!.dedupe_key).toBe(keyOf('2026-11-12'));
+    // One evening producer: only this job sends the eveningBrief builder or an au:A7 key (AU-12).
     const { readFileSync, readdirSync } = await import('node:fs');
     const { join } = await import('node:path');
     const { fileURLToPath } = await import('node:url');
     const jobsDir = fileURLToPath(new URL('../jobs/', import.meta.url));
-    for (const f of readdirSync(jobsDir).filter((n) => n.endsWith('.ts'))) {
-      const src = readFileSync(join(jobsDir, f), 'utf8');
-      expect(src, f).not.toMatch(/eveningBrief\(|au:A7:/);
-    }
+    const producers = readdirSync(jobsDir).filter(
+      (n) => n.endsWith('.ts') && /eveningBrief\(|au:A7:/.test(readFileSync(join(jobsDir, n), 'utf8')),
+    );
+    expect(producers).toEqual(['endOfDayReport.ts']);
     await sql`delete from notifications_outbox where restaurant_id = ${rid}`;
   });
 
@@ -136,6 +139,15 @@ describe('end-of-day report dedupe on the Israel day (DB)', () => {
               values (${rid}, 'email', ${email}, 'old', 'sent', ${old})`;
     expect((await processEndOfDayReport(job({ restaurantId: rid, forDate: THU_1900 }))).sent).toBe(0);
     // …and the new-format Thursday key can never be mistaken for Friday's legacy key.
+    expect((await processEndOfDayReport(job({ restaurantId: rid, forDate: FRI_1900 }))).sent).toBe(1);
+  });
+
+  it('AU-12 go-live day: a person who already got the restaurant-wide mail of that day gets no second one', async () => {
+    await sql`delete from notifications_outbox where restaurant_id = ${rid}`;
+    await sql`insert into notifications_outbox (restaurant_id, channel, target, body, status, dedupe_key)
+              values (${rid}, 'email', ${email}, 'old', 'sent', ${eodDedupeKey(rid, '2026-11-12', email)})`;
+    expect((await processEndOfDayReport(job({ restaurantId: rid, forDate: THU_1900 }))).sent).toBe(0);
+    expect((await processEndOfDayReport(job({ restaurantId: rid, forDate: FRI_0030 }))).sent).toBe(0);
     expect((await processEndOfDayReport(job({ restaurantId: rid, forDate: FRI_1900 }))).sent).toBe(1);
   });
 });

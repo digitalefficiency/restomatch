@@ -26,6 +26,7 @@ const ROUTER_KEYS = [
   'close',
   'consolidated',
   'contracts',
+  'digests',
   'dsr',
   'exports',
   'growth',

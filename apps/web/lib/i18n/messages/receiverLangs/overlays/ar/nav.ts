@@ -64,6 +64,7 @@ export const nav: Shape<typeof he> = {
     settings: 'الإعدادات',
     automations: 'الأتمتة',
     notificationSettings: 'الإشعارات', // review
+    digestPreview: 'معاينة الرسائل', // review
     share: 'مشاركة', // review
   },
   bar: {

@@ -63,6 +63,7 @@ export const en: Shape<typeof he> = {
     close: 'Month close',
     automations: 'Automations',
     notificationSettings: 'Notifications',
+    digestPreview: 'How your messages will look',
     share: 'Share',
   },
   bar: {

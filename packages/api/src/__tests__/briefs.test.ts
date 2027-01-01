@@ -99,9 +99,9 @@ describe('A7 evening digest', () => {
   const full = {
     ...ctx,
     ilDate: '2026-10-25',
-    awaiting: { count: 4, agorot: 124_050, oldestDays: 3 },
+    awaiting: { count: 4, priced: 4, agorot: { excl: 124_050, incl: 11_800, vat: 0 }, oldestDays: 3 },
     openReceiptsToday: { count: 2 },
-    noReplyClaims: { count: 1, agorot: 30_000 },
+    noReplyClaims: { count: 1, agorot: 30_000, basis: 'excl' as const },
     intake: { count: 5, oldestHours: 6 },
   };
 
@@ -109,9 +109,10 @@ describe('A7 evening digest', () => {
     const m = eveningBrief({ ...full, role: 'owner' })!;
     const lines = m.text.split('\n').filter((l) => l.startsWith('• '));
     expect(lines).toEqual([
-      expect.stringMatching(/^• מחכות להחלטה שלכם: 4 · .*1,241.* · הוותיקה ביותר 3 ימים$/),
+      // Each VAT basis apart and named (AU-12), never added together.
+      expect.stringMatching(/^• מחכים להחלטה שלכם: 4 פערים · .*1,241.* לפני מע״מ, ועוד .*118.* כולל מע״מ · הוותיק 3 ימים$/),
       '• קבלות סחורה פתוחות מהיום: 2',
-      expect.stringMatching(/^• בקשות זיכוי בלי תשובה 7\+ ימים: 1 · .*300/),
+      expect.stringMatching(/^• בקשות זיכוי בלי תשובה 7\+ ימים: 1 · .*300.* לפני מע״מ$/),
       '• מסמכים ממתינים לבדיקה: 5 · הוותיק 6 שעות',
     ]);
     expect(m.text).toContain(goLink(BASE, RID, '/dashboard/approvals'));
@@ -122,10 +123,18 @@ describe('A7 evening digest', () => {
   });
 
   it('an unmerged source (null) omits its line, never shows 0', () => {
-    const m = eveningBrief({ ...ctx, role: 'manager', ilDate: '2026-10-25', awaiting: { count: 1, agorot: 5000, oldestDays: 0 } })!;
-    expect(m.text).toContain('הוותיקה ביותר מהיום');
+    const m = eveningBrief({ ...ctx, role: 'manager', ilDate: '2026-10-25', awaiting: { count: 1, priced: 1, agorot: { excl: 5000, incl: 0, vat: 0 }, oldestDays: 0 } })!;
+    expect(m.text).toContain('הוותיק מהיום');
     expect(m.text).not.toMatch(/: 0\b/);
     expect(m.text.split('\n').filter((l) => l.startsWith('• '))).toHaveLength(1);
+  });
+
+  it('AU-12: gaps with no ₪ yet are counted, and the ₪ says how many it covers', () => {
+    const of = (count: number, priced: number) =>
+      eveningBrief({ ...ctx, role: 'owner', ilDate: '2026-10-25', awaiting: { count, priced, agorot: { excl: 4000, incl: 0, vat: 0 }, oldestDays: 1 } })!;
+    expect(of(3, 1).subject).toMatch(/3 פערים מחכים להחלטה שלכם · באחד מהם .*40.* לפני מע״מ$/);
+    expect(of(5, 2).text).toMatch(/: 5 פערים · ב-2 מהם .*40/);
+    expect(of(2, 2).text).not.toContain('מהם');
   });
 
   it('the bookkeeper gets no intake line', () => {
@@ -137,13 +146,13 @@ describe('A7 evening digest', () => {
     expect(eveningBrief({ ...full, role: 'chef' })).toBeNull();
     expect(eveningBrief({ ...full, role: 'receiver' })).toBeNull();
     expect(
-      eveningBrief({ ...ctx, role: 'owner', ilDate: '2026-10-25', awaiting: { count: 0, agorot: 0, oldestDays: 0 }, openReceiptsToday: { count: 0 } }),
+      eveningBrief({ ...ctx, role: 'owner', ilDate: '2026-10-25', awaiting: { count: 0, priced: 0, agorot: { excl: 0, incl: 0, vat: 0 }, oldestDays: 0 }, openReceiptsToday: { count: 0 } }),
     ).toBeNull();
   });
 
   it('en', () => {
     const m = eveningBrief({ ...full, role: 'owner', locale: 'en' })!;
-    expect(m.subject).toBe('End of day · 4 things are waiting for you');
+    expect(m.subject).toMatch(/^End of day · 4 gaps waiting for your decision · .*1,241.* before VAT, plus .*118.* incl\. VAT$/);
   });
 });
 

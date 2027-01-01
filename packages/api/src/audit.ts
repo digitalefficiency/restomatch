@@ -126,7 +126,9 @@ export type AuditAction =
   | 'consolidated.set_undone'
   // Owner decision 01.01.2027: the owner or management released a consolidated invoice for payment, and took it back
   | 'consolidated.released'
-  | 'consolidated.release_undone';
+  | 'consolidated.release_undone'
+  // AU-12: a gap nobody decided was told to its holder (level 24) or to the owner (level 48)
+  | 'approvals.sla_nudged';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */

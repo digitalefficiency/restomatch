@@ -55,7 +55,7 @@ test('manager (no switch): the state stays readable', async ({ context, page }) 
   await signIn(context, page, 'manager');
   await page.goto(PATH);
   await expect(page.locator('[data-automation=priceAlerts]').getByText(he.row.on, { exact: true })).toBeVisible();
-  await expect(page.locator('[data-automation=receiverBrief]').getByText(he.row.off, { exact: true })).toBeVisible();
+  await expect(page.locator('[data-automation=receiverLateNotice]').getByText(he.row.off, { exact: true })).toBeVisible();
   await expect(page.getByRole('switch')).toHaveCount(0);
 });
 

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { and, createDb, eq, notificationsOutbox, restaurants, sql, testDbUrl } from '@restomatch/db';
+import { and, createDb, eq, memberships, notificationsOutbox, restaurants, sql, testDbUrl } from '@restomatch/db';
 import { awaitingDecision, claimableLines, formatIlsAgorot, materializeClaims } from '@restomatch/api';
 import { computeInvoiceLeak } from '@restomatch/charts';
 import { processEndOfDayReport } from '../jobs/endOfDayReport';
@@ -36,14 +36,12 @@ beforeAll(async () => {
 }, 180_000);
 
 describe('end-of-day digest = awaitingDecision', () => {
-  it('count and ₪ equal awaitingDecision (scope all), and the link is the branch-aware go-link', async () => {
-    const awaiting = await awaitingDecision(db, { session: { restaurantId, role: 'owner' } }, { scope: 'all' });
-    expect(awaiting.count).toBeGreaterThan(0);
+  it('each person reads their own awaitingDecision (count and ₪), with the branch-aware go-link', async () => {
     process.env.DATABASE_URL = testDbUrl();
     await processEndOfDayReport({
       id: 'eod-test',
       name: 'end-of-day-report',
-      data: { restaurantId, forDate: '2026-10-25T16:00:00Z' },
+      data: { restaurantId, forDate: '2026-10-25T17:00:00Z' },
       attemptsMade: 0,
       opts: { attempts: 1 },
     });
@@ -51,12 +49,25 @@ describe('end-of-day digest = awaitingDecision', () => {
       .select()
       .from(notificationsOutbox)
       .where(and(eq(notificationsOutbox.restaurantId, restaurantId), eq(notificationsOutbox.relatedEntityType, 'restaurant')));
-    expect(rows.length).toBeGreaterThan(0);
-    const body = rows[0]!.body;
-    const ils = formatIlsAgorot(Math.round((awaiting.ils?.excl ?? 0) * 100), { maximumFractionDigits: 0 });
-    expect(body).toContain(ils);
-    expect(body).toContain(String(awaiting.count));
-    expect(body).toContain(approvalsGoLink(restaurantId, null).replace(/^https?:\/\/[^/]+/, ''));
+    const staff = await db.select().from(memberships).where(eq(memberships.restaurantId, restaurantId));
+    let checked = 0;
+    for (const m of staff) {
+      const mine = rows.filter((r) => (r.payload as { userId?: string }).userId === m.userId);
+      if (m.role === 'chef' || m.role === 'receiver') {
+        expect(mine, m.role).toHaveLength(0);
+        continue;
+      }
+      const a = await awaitingDecision(db, { session: { restaurantId, role: m.role } }, { scope: 'mine' });
+      if (a.count === 0) continue;
+      expect(mine, m.role).toHaveLength(1);
+      const body = mine[0]!.body;
+      const ils = formatIlsAgorot(Math.round((a.ils?.excl ?? 0) * 100), { maximumFractionDigits: 0 });
+      if (a.ils?.excl) expect(body, m.role).toContain(`${ils} לפני מע״מ`);
+      expect(body, m.role).toMatch(new RegExp(`מחכים להחלטה שלכם: (פער אחד|${a.count} פערים)`));
+      expect(body, m.role).toContain(approvalsGoLink(restaurantId, null).replace(/^https?:\/\/[^/]+/, ''));
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThan(0);
     expect(rows.every((r) => !r.target.startsWith('role:'))).toBe(true);
   });
 });

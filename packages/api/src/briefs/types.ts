@@ -22,9 +22,10 @@ export interface BriefMessage {
    * The AU-01 registry id (automations/registry.ts), carried as `payload.automationId`
    * and in the outbox key prefix `au:<id>:` (AU-07 KPI hook): A4 receiver brief,
    * A5 order reminder, A6 late truck, A7 evening digest, A1 match alert,
-   * A9 consolidated invoice received (AU-02's catalogue number).
+   * A9 consolidated invoice received (AU-02's catalogue number). AU-12: A17w the weekly
+   * summary, A13 the allocation-number countdown (A17, the reminder, rides A7's message).
    */
-  automationId: 'A1' | 'A4' | 'A5' | 'A6' | 'A7' | 'A9';
+  automationId: 'A1' | 'A4' | 'A5' | 'A6' | 'A7' | 'A9' | 'A13' | 'A17w';
   /**
    * The one invoice the message concerns, carried as `payload.invoiceId` (AU-07
    * joins "acted within 48 h" through it). A7: always; A6: the PO's invoice if any.

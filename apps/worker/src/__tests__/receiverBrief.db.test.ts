@@ -119,11 +119,11 @@ describe('A4 receiver morning brief (DB)', () => {
     expect(await rows()).toHaveLength(0);
   });
 
-  it('default OFF: an existing tenant with no stored option gets no 06:00 brief', async () => {
+  it('default ON (owner approval 01.01.2027, AU-12): a restaurant with no stored choice gets the 06:00 brief', async () => {
     await po(TUE_0900);
     await sql`update restaurants set settings = '{}'::jsonb where id = ${rid}`;
     await processDailyExpectations(job({ restaurantId: rid, forDate: TUE_0600 }));
-    expect(await rows()).toHaveLength(0);
+    expect(await rows()).toHaveLength(1);
   });
 
   it('over the daily cap → the perishable brief is cancelled, never queued for tomorrow 06:00', async () => {

@@ -64,6 +64,7 @@ export const nav: Shape<typeof he> = {
     settings: 'ቅጥዕታት',
     automations: 'ኣውቶሜሽን',
     notificationSettings: 'መፍለጢታት', // review
+    digestPreview: 'ቅድመ-ርእይቶ መልእኽትታት', // review
     share: 'ምክፋል', // review
   },
   bar: {
