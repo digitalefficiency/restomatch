@@ -283,7 +283,7 @@ test.describe('AU-10 · intake', () => {
     await expect(items).toHaveCount(3);
     await expect(items.filter({ hasText: 'portal-1.pdf' })).toHaveAttribute('data-state', 'sent', { timeout: 30_000 });
     await expect(items.filter({ hasText: 'notes.txt' })).toContainText('אפשר להעלות PDF או תמונה בלבד');
-    await expect(items.filter({ hasText: 'portal-2.pdf' })).toContainText('הקובץ לא עלה. נסו שוב.');
+    await expect(items.filter({ hasText: 'portal-2.pdf' })).toContainText('הקובץ לא עלה, נסו שוב');
     await items.filter({ hasText: 'portal-2.pdf' }).getByRole('button', { name: /נסו שוב/ }).click();
     await expect(items.filter({ hasText: 'portal-2.pdf' })).toHaveAttribute('data-state', 'sent', { timeout: 30_000 });
     // The read ends (no reader runs in this suite): the row says what was read.

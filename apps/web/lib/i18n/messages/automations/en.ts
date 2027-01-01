@@ -128,7 +128,7 @@ export const en: Shape<typeof he> = {
     },
     senderProposals: {
       name: 'Known senders suggested',
-      what: 'A sender you know is suggested for the list. Only the owner or manager adds it.',
+      what: 'A sender you know is suggested, and only the owner or manager adds it',
       when: 'In the incoming invoices inbox',
     },
     crossChannelHold: {
