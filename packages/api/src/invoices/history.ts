@@ -98,6 +98,8 @@ interface HistoryEventBase {
  *  - `passed_on` · a gap was passed on to the owner
  *  - `decided` · a person decided a gap (the role, in whose place, the reason)
  *  - `undone` · a decision or a pass-on was taken back by the person who made it
+ *  - `set_checked` / `set_undone` · a person checked which delivery notes a consolidated invoice covers
+ *    (AU-09), or took such a check back
  */
 export type HistoryEvent =
   | (HistoryEventBase & { kind: 'order_sent' })
@@ -107,7 +109,9 @@ export type HistoryEvent =
   | (HistoryEventBase & { kind: 'routed'; role: GapRole; reason: GapReason })
   | (HistoryEventBase & { kind: 'passed_on'; passedOn: PassedOn })
   | (HistoryEventBase & { kind: 'decided'; decision: DecisionRecord })
-  | (HistoryEventBase & { kind: 'undone'; undid: 'decision' | 'pass_on'; role: GapRole | null });
+  | (HistoryEventBase & { kind: 'undone'; undid: 'decision' | 'pass_on'; role: GapRole | null })
+  | (HistoryEventBase & { kind: 'set_checked' })
+  | (HistoryEventBase & { kind: 'set_undone' });
 
 export type HistoryEventKind = HistoryEvent['kind'];
 
@@ -243,6 +247,8 @@ const KIND_RANK: Readonly<Record<HistoryEventKind, number>> = {
   passed_on: 5,
   decided: 6,
   undone: 7,
+  set_checked: 8,
+  set_undone: 9,
 };
 
 const asGapRole = (v: unknown): GapRole | null =>
@@ -415,6 +421,24 @@ export async function loadInvoiceHistory(
     push(
       { kind: 'checked', at: r.runAt, gapId: null, by: 'system', byYou: false, gapsFound: gaps.filter((g) => g.matchRunId === r.id).length },
       r.runAt,
+    );
+  }
+
+  const checks = await db
+    .select({ at: auditLog.at, userId: auditLog.userId, action: auditLog.action, after: auditLog.after })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.restaurantId, rid),
+        eq(auditLog.entityType, 'invoice'),
+        eq(auditLog.entityId, inv.id),
+        inArray(auditLog.action, ['consolidated.set_chosen', 'consolidated.set_undone']),
+      ),
+    );
+  for (const c of checks) {
+    push(
+      { kind: c.action === 'consolidated.set_chosen' ? 'set_checked' : 'set_undone', at: c.at, gapId: null, by: asGapRole((c.after as Json | null)?.role), byYou: c.userId === me },
+      c.at,
     );
   }
 

@@ -23,12 +23,13 @@ import {
   sql,
   suppliers,
   testDbUrl,
+  users,
   type Database,
 } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
 import { consolidatedProposal } from '../match/consolidated';
-import { SET_UNDO_WINDOW_MS, chooseSet, latestSetChoice, undoSetChoice } from '../match/consolidatedChoice';
+import { chooseSet, latestSetChoice, undoSetChoice } from '../match/consolidatedChoice';
 import { resetDb, seedPlans, seedTenant, type Tenant } from './fixtures';
 
 /**
@@ -44,6 +45,8 @@ let otherSupplierId: string;
 let otherSupplierGr: string;
 let bInvoice: string;
 let bGr: string;
+/** Another member of A. */
+let otherUser: string;
 let salt: string;
 
 const caller = (t: Tenant, role: Session['role'] = 'bookkeeper', userId = t.ownerUserId) =>
@@ -129,6 +132,7 @@ beforeEach(async () => {
   otherSupplierId = s!.id;
   otherSupplierGr = await note(A, 4, at(8), { supplierId: otherSupplierId });
   bGr = await note(B, 4, at(8));
+  otherUser = (await ownerDb.insert(users).values({ email: `${randomUUID()}@example.com` } as never).returning())[0]!.id;
   bInvoice = await invoice(B, [{ qty: 4, price: 8.5 }]);
 });
 afterAll(() => resetDb(ownerDb));
@@ -247,14 +251,19 @@ describe('attack', () => {
     for (const role of ['owner', 'manager', 'bookkeeper'] as const) expect((await caller(A, role).proposeSet({ invoiceId: id }))!.result).toBe('exact');
   });
 
-  it("B cannot take A's check back, and neither can another member of A", async () => {
+  it("B cannot take A's check back; any role of A that may check can, and the receiver and the chef cannot", async () => {
     await note(A, 4, at(5));
     const id = await invoice(A, [{ qty: 4, price: 8.5 }]);
     const { choiceId } = await check(id);
     await expect(caller(B).undoSet({ invoiceId: id, choiceId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(caller(A, 'owner', B.ownerUserId).undoSet({ invoiceId: id, choiceId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    for (const role of ['receiver', 'chef'] as const) await expect(caller(A, role).undoSet({ invoiceId: id, choiceId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect((await latestSetChoice(ownerDb, A.restaurantId, id))!.upToDate).toBe(true);
     expect(await latestSetChoice(ownerDb, B.restaurantId, id)).toBeNull();
+    expect(await caller(A, 'manager', otherUser).undoSet({ invoiceId: id, choiceId })).toEqual({ undone: true });
+    expect((await records(id)).map((x) => [x.action, x.userId, (x.after as { role: string }).role])).toEqual([
+      ['consolidated.set_chosen', A.ownerUserId, 'bookkeeper'],
+      ['consolidated.set_undone', otherUser, 'manager'],
+    ]);
   });
 
   it('a check and its undo change no row of any table but the audit log, and make no match run', async () => {
@@ -355,16 +364,34 @@ describe('the record', () => {
     await expect(caller(A).undoSet({ invoiceId: id, choiceId })).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
-  it('after the window it stands', async () => {
+  it('long after the press it can still be taken back: the screen is as before the check, and the story says so', async () => {
+    const before = await caller(A).proposeSet({ invoiceId: id });
+    expect(before!.canUndo).toBe(false);
     await check(id);
-    const [row] = await records(id);
+    const after = (await records(id))[0]!.after as object;
     const late = await invoice(A, [{ qty: 10, price: 9 }]);
     const choiceId = randomUUID();
     await ownerDb.insert(auditLog).values({
       restaurantId: A.restaurantId, userId: A.ownerUserId, action: 'consolidated.set_chosen', entityType: 'invoice', entityId: late,
-      after: { ...(row!.after as object), choiceId } as never, at: new Date(Date.now() - SET_UNDO_WINDOW_MS - 1000),
+      after: { ...after, choiceId } as never, at: new Date(Date.now() - 86_400_000),
     });
-    await expect(caller(A).undoSet({ invoiceId: late, choiceId })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    await ownerDb.delete(invoices).where(eq(invoices.id, id));
+    expect((await caller(A).proposeSet({ invoiceId: late }))!.canUndo).toBe(true);
+    await caller(A, 'owner').undoSet({ invoiceId: late, choiceId });
+    const now = (await caller(A).proposeSet({ invoiceId: late }))!;
+    expect({ ...now, chosen: null }).toEqual({ ...before!, chosen: null });
+    const story = await appRouter.createCaller({ db: appDb, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } }).invoices.history({ invoiceId: late });
+    const undone = story.events[0];
+    expect([undone, story.events.find((e) => e.kind === 'set_checked')]).toMatchObject([{ kind: 'set_undone', by: 'owner', byYou: true }, { kind: 'set_checked', by: 'bookkeeper', byYou: true }]);
+    expect(JSON.stringify(story)).not.toContain(A.ownerUserId);
+  });
+
+  it.each(['matched', 'approved', 'paid'])('once the invoice is %s it cannot be taken back', async (status) => {
+    const { choiceId } = await check(id);
+    await ownerDb.update(invoices).set({ status: status as never }).where(eq(invoices.id, id));
+    expect((await caller(A).proposeSet({ invoiceId: id }))!.canUndo).toBe(false);
+    await expect(caller(A).undoSet({ invoiceId: id, choiceId })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await records(id)).toHaveLength(1);
   });
 });
 

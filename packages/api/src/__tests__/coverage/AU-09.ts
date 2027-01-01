@@ -7,6 +7,6 @@ const coverage: CoverageFragment = {
   'consolidated.chooseSet':
     "attack — consolidated-propose.attack.test.ts: B's invoiceId, or a grId of B alone or mixed with A's → NOT_FOUND; another supplier's note → BAD_REQUEST; no audit row in either; receiver/chef FORBIDDEN",
   'consolidated.undoSet':
-    "attack — consolidated-propose.attack.test.ts: B undoing A's check → NOT_FOUND, the check stands; another member FORBIDDEN; receiver/chef FORBIDDEN",
+    "attack — consolidated-propose.attack.test.ts: B undoing A's check → NOT_FOUND, the check stands; receiver/chef FORBIDDEN; a settled invoice → CONFLICT",
 };
 export default coverage;

@@ -161,6 +161,16 @@ test('two sets fit: the notes that differ side by side; chosen, then out of date
   await expect(b.getByTestId('set-checked')).toHaveText(`נבדק ב-${formatDay(new Date(), 'he')}, ומאז החשבונית השתנתה`);
   await expect(b.getByTestId('set-option')).toHaveCount(2);
   await shot(page, 'outdated-1440-he');
+
+  // Long after the ten seconds: the mark is taken back from the screen, and the story says so.
+  const undo = b.getByTestId('set-undo');
+  await expect(undo).toHaveText(he.set.undoCheck);
+  expect((await undo.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await undo.click();
+  await expect(b.getByTestId('set-checked')).toHaveCount(0);
+  await expect(undo).toHaveCount(0);
+  const { events } = (await (await page.request.get(`/api/trpc/invoices.history?input=${encodeURIComponent(JSON.stringify({ json: { invoiceId: twoFit } }))}`)).json()).result.data.json as { events: Array<{ kind: string; by: string }> };
+  expect(events.slice(0, 2).map((e) => [e.kind, e.by])).toEqual([['set_undone', 'owner'], ['set_checked', 'owner']]);
   expect(errors).toEqual([]);
 });
 
@@ -175,7 +185,7 @@ test('English, and a phone: the same facts, no button, no sideways scroll', asyn
   for (const [name, invoice] of [['gd-m', id], ['two-fit', twoFit]] as const) {
     await open(page, invoice);
     await expect(block(page).getByTestId('set-words')).toBeVisible();
-    for (const button of await block(page).getByTestId('set-check').all()) await expect(button).toBeHidden();
+    for (const button of await block(page).getByTestId(/^set-(check|undo)$/).all()) await expect(button).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width + 1);
     expect(await axe(page)).toEqual([]);
     await shot(page, `${name}-390-he`);

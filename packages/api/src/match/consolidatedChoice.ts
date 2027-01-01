@@ -4,6 +4,7 @@ import { and, auditLog, desc, eq, goodsReceipts, inArray, invoices, purchaseOrde
 import { recordAudit } from '../audit';
 import { localDateKey } from '../contracts/core';
 import { canonicalJson } from '../lifecycle/kernel';
+import { CONSOLIDATED_COVERS_NOTES } from '../lifecycle/predicates';
 import {
   loadConsolidatedContext,
   notesOf,
@@ -41,9 +42,6 @@ import {
  * lets money out on them must call it INSIDE the transaction that does so: an answer read before it may
  * be untrue by the time the money is out.
  */
-
-/** As `approvals.reopen`: the screen offers 10 s, the server takes a late tap. */
-export const SET_UNDO_WINDOW_MS = 15_000;
 
 // ── What was checked, so that a change shows ─────────────────────────────────
 
@@ -287,6 +285,8 @@ export interface ConsolidatedSetProposal {
   };
   /** The server takes a check now: the invoice is open, and there are notes to check. */
   canCheck: boolean;
+  /** There is a check, and it can still be taken back. */
+  canUndo: boolean;
   proposalStatus: ConsolidatedProposal['status'];
   choice: SetChoiceView | null;
 }
@@ -424,6 +424,8 @@ function compare({ free, taken, outside, bills }: Loaded, grIds: readonly string
 /** A check is taken only while the invoice waits for one: read, and not decided, disputed or void. */
 const takesCheck = (ctx: ConsolidatedContext) => ctx.status === 'parsed' && ctx.active;
 
+const isSettled = (status: string) => (CONSOLIDATED_COVERS_NOTES as readonly string[]).includes(status);
+
 /** Subtotal + VAT is the total to pay, but for cash rounding. No finding says so when it is not. */
 function addsUp(ctx: ConsolidatedContext): boolean {
   const [excl, vat, incl] = ctx.paid.totals;
@@ -503,6 +505,7 @@ export async function consolidatedSetProposal(db: Database, restaurantId: string
       checkedElsewhere: [...taken.values()].filter((t) => t.checked).length,
     },
     canCheck: takesCheck(ctx) && (shown.option.grIds.length > 0 || sets.length > 0),
+    canUndo: choice != null && !isSettled(ctx.status),
     proposalStatus: chosen.status,
     choice: choice && viewOf(choice),
   };
@@ -610,23 +613,27 @@ export async function chooseSet(
 }
 
 /**
- * Takes a check back: a compensating row, after which nothing is checked. Only the person who
- * checked, only inside the window, only the check that stands. Asked twice, it answers the same.
+ * Takes the check that stands back: a compensating row with the role, after which nothing is checked. By
+ * anyone who may check, whenever they see it is wrong; not once the invoice is matched, approved or paid.
+ * Asked twice, it answers the same.
  */
 export async function undoSetChoice(db: Database, actor: Actor, input: { invoiceId: string; choiceId: string }): Promise<{ undone: true }> {
   const { restaurantId } = actor;
   await lockSupplier(db, restaurantId, input.invoiceId);
   const last = await lastRecord(db, restaurantId, input.invoiceId);
-  if (last?.action === 'consolidated.set_undone' && last.userId === actor.userId && (last.before as { choiceId?: string } | null)?.choiceId === input.choiceId) {
+  if (last?.action === 'consolidated.set_undone' && (last.before as { choiceId?: string } | null)?.choiceId === input.choiceId) {
     return { undone: true };
   }
   if (last?.action !== 'consolidated.set_chosen' || (last.after as ChoiceRow).choiceId !== input.choiceId) {
     throw new TRPCError({ code: 'CONFLICT', message: 'nothing to undo' });
   }
-  if (last.userId !== actor.userId) throw new TRPCError({ code: 'FORBIDDEN', message: 'only the person who checked can undo it' });
-  if (last.at.getTime() < Date.now() - SET_UNDO_WINDOW_MS) {
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'the undo window has passed' });
-  }
+  // Held to the end: an approval at the same moment waits, or is seen here.
+  const [inv] = await db
+    .select({ status: invoices.status })
+    .from(invoices)
+    .where(and(eq(invoices.id, input.invoiceId), eq(invoices.restaurantId, restaurantId)))
+    .for('share');
+  if (!inv || isSettled(inv.status)) throw new TRPCError({ code: 'CONFLICT', message: 'the invoice is already decided' });
   await recordAudit(db, {
     restaurantId,
     userId: actor.userId,

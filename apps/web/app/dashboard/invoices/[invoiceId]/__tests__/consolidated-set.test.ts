@@ -9,6 +9,7 @@ import { formatIls } from '@/lib/money';
 (globalThis as unknown as { React?: typeof React }).React = React;
 vi.mock('../consolidated-set-check', () => ({
   ConsolidatedSetCheck: (p: { label: string; grIds: string[] }) => createElement('button', { 'data-gr': p.grIds.join(',') }, p.label),
+  ConsolidatedSetUndo: (p: { choiceId: string }) => createElement('button', { 'data-undo': p.choiceId }, 'undo'),
 }));
 const { ConsolidatedSet } = await import('../consolidated-set');
 
@@ -39,7 +40,7 @@ const ils = (v: number) => plain(formatIls(v, { locale: 'he', maximumFractionDig
 const data = (over: Partial<ConsolidatedSetProposal> = {}): ConsolidatedSetProposal => ({
   mode: 'search', result: 'exact', sets: [], more: false, shown: option(['9001', '9002']),
   chosen: { invoiceId: 'inv', invoiceStatus: 'parsed' } as never,
-  flags: { otherMonth: [], billedTwice: [], notInSystem: 0, checkedElsewhere: 0 }, canCheck: true, proposalStatus: 'matched', choice: null, ...over,
+  flags: { otherMonth: [], billedTwice: [], notInSystem: 0, checkedElsewhere: 0, sameMonth: [], notGoods: null }, canCheck: true, canUndo: false, proposalStatus: 'matched', choice: null, ...over,
 });
 const text = (d: ConsolidatedSetProposal, locale: 'he' | 'en' = 'he') => {
   const html = renderToStaticMarkup(createElement(ConsolidatedSet, { data: d, t: createTranslator(locale, consolidated), locale }));
@@ -120,7 +121,7 @@ describe('ConsolidatedSet', () => {
   });
 
   it('notes checked on another invoice are counted; the server decides whether there is a button', () => {
-    const none = data({ result: 'none', shown: option([]), canCheck: false, flags: { otherMonth: [], billedTwice: [], notInSystem: 0, checkedElsewhere: 2 } });
+    const none = data({ result: 'none', shown: option([]), canCheck: false, flags: { otherMonth: [], billedTwice: [], notInSystem: 0, checkedElsewhere: 2, sameMonth: [], notGoods: null } });
     expect(text(none).words).toContain('2 תעודות בתקופה נבדקו בחשבונית אחרת');
     expect(text(none).html).not.toContain('<button');
     expect(text(data({ canCheck: false })).html).not.toContain('<button');
@@ -136,7 +137,7 @@ describe('ConsolidatedSet', () => {
 
   it('none fits, and notes that are not in the system', () => {
     expect(text(data({ result: 'none' })).words).toContain('לא נמצאה התאמה מדויקת. מוצגות כל התעודות הפתוחות בתקופה.');
-    const listed = text(data({ result: 'none', mode: 'listed', flags: { otherMonth: [], billedTwice: [], notInSystem: 2, checkedElsewhere: 0 } })).words;
+    const listed = text(data({ result: 'none', mode: 'listed', flags: { otherMonth: [], billedTwice: [], notInSystem: 2, checkedElsewhere: 0, sameMonth: [], notGoods: null } })).words;
     expect(listed).toContain('2 תעודות בחשבונית לא נקלטו במערכת');
     expect(listed).not.toMatch(/מכסות|לא נמצאה/);
   });
@@ -157,5 +158,29 @@ describe('ConsolidatedSet', () => {
     const en = text(data({ shown: option(['9001'], residual({ price: 3600, quantity: 100 })), choice: { choiceId: 'c', role: 'manager', at: '2027-01-03T08:00:00Z', upToDate: false } }), 'en').words;
     expect(en).not.toMatch(/[א-ת]/);
     expect(en).toContain('Checked on 03/01/2027');
+  });
+
+  it('what is left to look at: a row each, and not what the comparison under it says already', () => {
+    const twice = (noteNumber: string | null, over = {}) => ({ flag: 'note_billed_twice' as const, tier: 'T2' as const, noteNumber, amountIls: null, otherInvoice: { invoiceId: 'x', invoiceNumber: 'A-7' }, blocksMatched: true, ...over });
+    const flags = {
+      otherMonth: [], billedTwice: [twice('9001'), twice('9002'), twice(null, { receivedOn: '2026-10-05' })], notInSystem: 0, checkedElsewhere: 0,
+      sameMonth: [{ invoiceId: 'm', invoiceNumber: 'M-8' }], notGoods: { plusAgorot: 4000, minusAgorot: -4000 },
+    };
+    const d = data({ flags, chosen: { invoiceId: 'inv', invoiceStatus: 'parsed', reviewItems: [twice('9002')] } as never });
+    const { words } = text(d);
+    expect(words).toContain('אפשר שחויב פעמיים · ת.מ. 9001 · חשבונית A-7');
+    expect(words).toContain('אפשר שחויב פעמיים · התקבלה ב-05.10.2026 · חשבונית A-7');
+    expect(words).not.toContain('9002 ·');
+    expect(words).toContain('בתקופה הזאת יש עוד חשבונית מרכזת: M-8');
+    expect(words).toContain(`שורות שאינן מוצר: ${ils(40)} · ${ils(-40)} לפני מע״מ`);
+    expect(text(d, 'en').words).toContain('There is another consolidated invoice for this period: M-8');
+    expect(text(data()).html).not.toContain('set-review');
+  });
+
+  it('a check can be taken back from the screen while the server says so, also one that is out of date', () => {
+    const choice = { choiceId: 'c1', role: 'owner' as const, at: '2027-01-03T08:00:00.000Z', upToDate: true };
+    expect(text(data({ choice, canUndo: true })).html).toContain('data-undo="c1"');
+    expect(text(data({ choice: { ...choice, upToDate: false }, canUndo: true })).html).toContain('data-undo="c1"');
+    expect(text(data({ choice, canUndo: false })).html).not.toContain('data-undo');
   });
 });

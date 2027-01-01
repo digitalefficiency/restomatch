@@ -684,6 +684,10 @@ export function historyItems(events: readonly HistoryEvent[], locale: Locale, ti
         };
       case 'undone':
         return { ...base, text: t(e.undid === 'decision' ? 'screen.history.undoneDecision' : 'screen.history.undonePassOn') };
+      case 'set_checked':
+        return { ...base, text: t('screen.history.setChecked') };
+      case 'set_undone':
+        return { ...base, text: t('screen.history.setUndone') };
       default: {
         const unworded: never = e;
         void unworded;

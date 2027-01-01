@@ -9,7 +9,7 @@ import type { Translator } from '@/lib/i18n/translate';
 import { roleWord } from '@/lib/invoices/words';
 import { formatIls } from '@/lib/money';
 import { translateUnit } from '@restomatch/translate/units';
-import { ConsolidatedSetCheck } from './consolidated-set-check';
+import { ConsolidatedSetCheck, ConsolidatedSetUndo } from './consolidated-set-check';
 
 type T = Translator<typeof consolidatedHe>;
 
@@ -36,7 +36,8 @@ export function ConsolidatedSet({ data, t, locale }: { data: ConsolidatedSetProp
         ? t(sets.length > 0 ? 'set.partial' : 'set.none')
         : null;
   const showGap = !open && shown.grIds.length > 0 && (shown.residual.gapAgorot !== 0 || causesOf(shown.residual).length > 0);
-  if (!words && !showGap && !choice && flags.notInSystem === 0 && flags.checkedElsewhere === 0 && !canMark) return null;
+  const review = reviewRows(data, t, locale);
+  if (!words && !showGap && !choice && review.length === 0 && flags.notInSystem === 0 && flags.checkedElsewhere === 0 && !canMark) return null;
 
   return (
     <div className="mb-6 rounded-card border border-line-rule bg-surface p-5 shadow-e1 print:hidden" data-testid="consolidated-set">
@@ -46,6 +47,15 @@ export function ConsolidatedSet({ data, t, locale }: { data: ConsolidatedSetProp
       ) : null}
       {flags.checkedElsewhere > 0 ? (
         <p className="mt-1 text-sm text-ink" data-testid="set-checked-elsewhere">{t('set.checkedElsewhere', { count: flags.checkedElsewhere })}</p>
+      ) : null}
+      {review.length > 0 ? (
+        <ul className="mt-2 space-y-1 text-sm text-ink" data-testid="set-review">
+          {review.map((words) => (
+            <li key={words} className="break-words">
+              <bdi>{words}</bdi>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {open ? <Options data={data} t={t} locale={locale} canMark={canMark} /> : null}
       {showGap ? <Gap residual={shown.residual} t={t} locale={locale} /> : null}
@@ -61,8 +71,38 @@ export function ConsolidatedSet({ data, t, locale }: { data: ConsolidatedSetProp
       {canMark && !open && !checked && shown.grIds.length > 0 ? (
         <ConsolidatedSetCheck invoiceId={chosen.invoiceId} grIds={shown.grIds} seen={shown.seen} label={t('set.check')} />
       ) : null}
+      {data.canUndo && choice ? <ConsolidatedSetUndo invoiceId={chosen.invoiceId} choiceId={choice.choiceId} /> : null}
     </div>
   );
+}
+
+/** What a person should still look at and the comparison under it does not say, a row for each. */
+function reviewRows({ flags, chosen }: ConsolidatedSetProposal, t: T, locale: Locale): string[] {
+  type Item = (typeof flags.billedTwice)[number];
+  const said = new Set((chosen.reviewItems ?? []).map((r) => `${r.flag}|${r.noteNumber}|${r.otherInvoice?.invoiceId ?? ''}`));
+  const item = (r: Item) =>
+    said.has(`${r.flag}|${r.noteNumber}|${r.otherInvoice?.invoiceId ?? ''}`)
+      ? []
+      : [
+          [
+            t(`review.${r.flag}`),
+            r.noteNumber ? t('finding.note', { number: r.noteNumber }) : null,
+            r.receivedOn ? t('review.receivedOn', { date: formatDay(r.receivedOn, locale) }) : null,
+            r.otherInvoice ? t('review.otherInvoice', { number: r.otherInvoice.invoiceNumber ?? '—' }) : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ];
+  const fees = flags.notGoods ? [flags.notGoods.plusAgorot, flags.notGoods.minusAgorot].filter((a) => a !== 0) : [];
+  return [
+    ...new Set([
+      ...flags.billedTwice.flatMap(item),
+      ...flags.otherMonth.flatMap(item),
+      ...flags.sameMonth.map((o) => t('set.sameMonth', { number: o.invoiceNumber ?? '—' })),
+      // Both ways: +40 and −40 are two questions, not ₪0.
+      ...(fees.length > 0 ? [t('set.notGoods', { amount: fees.map((a) => ils(a, locale)).join(' · ') })] : []),
+    ]),
+  ];
 }
 
 const roleOf = (role: string | null, locale: Locale) =>

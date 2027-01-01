@@ -94,7 +94,7 @@ export const consolidatedRouter = router({
       );
     }),
 
-  /** AU-09: takes the check back (10 s on the screen). Only the person who checked. */
+  /** AU-09: takes the check back, by any role that may check, until the invoice is matched, approved or paid. */
   undoSet: financeProcedure
     .input(z.object({ invoiceId: z.string().uuid(), choiceId: z.string().uuid() }))
     .mutation(async ({ ctx, input }): Promise<{ undone: true }> => {

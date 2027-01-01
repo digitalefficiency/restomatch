@@ -83,6 +83,8 @@ export const screenHe = {
     passedOn: 'הועבר {role}',
     decided: 'הוחלט על הפער',
     undoneDecision: 'ההחלטה בוטלה',
+    setChecked: 'תעודות המשלוח סומנו כנבדקות',
+    setUndone: 'הסימון בוטל',
     undonePassOn: 'ההעברה בוטלה',
     /** The flag beside the role when the person reading did it. */
     you: 'אתם',
@@ -248,6 +250,8 @@ export const screenEn: Shape<typeof screenHe> = {
     passedOn: 'Passed on {role}',
     decided: 'The gap was decided',
     undoneDecision: 'The decision was undone',
+    setChecked: 'The delivery notes were marked as checked',
+    setUndone: 'The mark was undone',
     undonePassOn: 'The pass-on was undone',
     you: 'you',
     fresh: 'New',
