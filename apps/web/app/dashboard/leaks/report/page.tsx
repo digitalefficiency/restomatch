@@ -16,6 +16,7 @@ import { formatDate, formatDateTime, formatNumber, formatPercent } from '@/lib/i
 import { getLocale, getT } from '@/lib/i18n/server';
 import { leaks as leaksNs } from '@/lib/i18n/messages/leaks';
 import { approvals as approvalsNs } from '@/lib/i18n/messages/approvals';
+import { overview as overviewNs } from '@/lib/i18n/messages/overview';
 import { activeMembershipOf } from '@/lib/activeRestaurant';
 import { Card, SectionHeader } from '@/lib/components';
 import { discrepancyLabel, displayName } from '../../approvals/vocab';
@@ -24,6 +25,7 @@ import { views as viewsNs } from '@/lib/i18n/messages/views';
 import { DeltaBadge, ViewToolbar, compareSpanLabel, parseView } from '@/lib/components/views';
 import { approvedNotClaimed, sumAgora } from '../claims/letters';
 import { ALL_CLAIMS } from '../../recovery/logic';
+import { headlinePct } from '../headline-pct';
 import { LeakStateNote, leakStateOf } from '../leak-state';
 import { noDataCtaFor } from '../states';
 import { components as componentsNs } from '@/lib/i18n/messages/components';
@@ -87,7 +89,14 @@ export default async function LeakReportPage({
 
   const caller = await createServerCaller();
   const session = await auth();
-  const [t, ta, tv, tc, locale] = await Promise.all([getT(leaksNs), getT(approvalsNs), getT(viewsNs), getT(componentsNs), getLocale()]);
+  const [t, ta, tv, tc, th, locale] = await Promise.all([
+    getT(leaksNs),
+    getT(approvalsNs),
+    getT(viewsNs),
+    getT(componentsNs),
+    getT(overviewNs),
+    getLocale(),
+  ]);
   const role = (session?.user as { role?: string } | undefined)?.role;
 
   // Finance roles (owner, manager, bookkeeper — the bookkeeper reads everything) — a calm
@@ -133,7 +142,6 @@ export default async function LeakReportPage({
   const { hero, status } = report;
   const nowIso = new Date().toISOString();
   const ils = (v: number, digits = 2) => formatIls(v, { locale, maximumFractionDigits: digits });
-  const pct = (v: number) => formatPercent(v, locale, 1);
   // One decimal always ("2.0%", never "2%" beside "2.1%").
   const pct1 = (v: number) => formatNumber(v, locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const num = (v: number) => formatNumber(v, locale);
@@ -255,8 +263,8 @@ export default async function LeakReportPage({
                 <bdi>{ils(hero.leakIls)}</bdi>
               </p>
             )}
-            <p className="mt-1 text-base font-semibold text-ink">
-              {hero.leakPct != null ? t('report.ofSpend', { pct: pct(hero.leakPct) }) : t('report.noSpend')}
+            <p className="mt-1 text-base font-semibold text-ink" data-testid="leak-report-pct">
+              {headlinePct(hero, locale, th, (share) => t('report.ofSpend', { pct: share })) ?? t('report.noSpend')}
             </p>
             {hero.spendIls > 0 ? (
               <p className="text-sm text-muted">{t('report.spendBase', { spend: ils(hero.spendIls, 0), count: num(checkedCount) })}</p>

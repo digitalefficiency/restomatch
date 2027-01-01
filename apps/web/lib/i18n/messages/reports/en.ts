@@ -18,6 +18,7 @@ export const en: Shape<typeof he> = {
     open: 'Open · as of {date}',
     closed: 'Closed · {date} · will not change',
     openHint: 'This month is still open: the numbers can move until the report closes on the 1st.',
+    endedHint: 'The report is not closed yet, and the numbers can move.',
     closedHint: 'This is the report as it was closed and sent. This number will not change.',
   },
   delta: {

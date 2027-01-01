@@ -5,6 +5,7 @@
  * it links, and that the rows add up to the number.
  */
 
+import { THIN_BASE_INVOICES } from '@/lib/components/hero/model';
 import { opensOnLastMonth } from '../../opening-month';
 
 export const REPORT_TABS = ['proof', 'by', 'sent'] as const;
@@ -98,6 +99,20 @@ export type ReportStatus =
 
 export function statusOf(input: { frozen: boolean; generatedAt: string }, now: Date = new Date()): ReportStatus {
   return input.frozen ? { state: 'closed', closedOn: input.generatedAt } : { state: 'open', asOf: now.toISOString() };
+}
+
+/** The words beside a report that is not closed: the present month is still open; a month that has ended only waits to be closed. */
+export function openHintKey(month: string, now: Date = new Date()): 'status.openHint' | 'status.endedHint' {
+  return isOpenMonth(month, now) ? 'status.openHint' : 'status.endedHint';
+}
+
+/**
+ * The share of the purchases under the number, by the home's rule: too early while few invoices were checked.
+ * A report closed before the count was kept has none, and stays as it was sent.
+ */
+export function pctState(d: { spendAgorot: number; leakPct: number | null; checkedInvoiceCount?: number }): 'pct' | 'thin' | 'none' {
+  if (d.spendAgorot <= 0 || d.leakPct == null) return 'none';
+  return d.checkedInvoiceCount != null && d.checkedInvoiceCount < THIN_BASE_INVOICES ? 'thin' : 'pct';
 }
 
 /* ─────────────────────────── next steps ─────────────────────────── */

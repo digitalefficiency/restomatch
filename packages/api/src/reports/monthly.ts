@@ -70,6 +70,8 @@ export interface MonthlyReportData {
    */
   recoveryTracked?: boolean;
   invoiceCount: number;
+  /** Invoices checked against an order: too few, and the share of the purchases is not shown (absent in older snapshots). */
+  checkedInvoiceCount?: number;
   invoicesWithLeak: number;
   pendingLinkCount: number;
   /** G-08: invoices held for a "זה אותו מוצר?" question (absent in older snapshots). */
@@ -236,6 +238,7 @@ export async function computeMonthlyReport(
     outstandingAgorot: owedThisMonth,
     recoveryTracked,
     invoiceCount: report.hero.invoiceCount,
+    checkedInvoiceCount: report.hero.matchedInvoiceCount,
     invoicesWithLeak: report.hero.invoicesWithLeak,
     pendingLinkCount: report.hero.pendingLinkCount,
     awaitingQuestionCount: report.hero.awaitingQuestionCount,

@@ -21,6 +21,8 @@ export const he = {
     open: 'פתוח · נכון ל־{date}',
     closed: 'סגור · {date} · לא ישתנה',
     openHint: 'החודש עוד פתוח: המספרים יכולים לזוז עד שהדוח ייסגר ב־1 לחודש.',
+    /** A month that has ended and whose report is not closed yet. */
+    endedHint: 'הדוח עוד לא נסגר, והמספרים יכולים לזוז.',
     closedHint: 'זה הדוח כפי שנסגר ונשלח. המספר הזה לא ישתנה.',
   },
   delta: {

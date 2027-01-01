@@ -8,13 +8,15 @@ import { WhyLine, whySegments } from '@/lib/components/flags';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
-import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
+import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { leaks as leaksNs } from '@/lib/i18n/messages/leaks';
 import { approvals as approvalsNs } from '@/lib/i18n/messages/approvals';
+import { overview as overviewNs } from '@/lib/i18n/messages/overview';
 import { Badge, Card, SectionHeader, type BadgeTone } from '@/lib/components';
 import { StatusDot } from '@/lib/components/feedback';
 import { sumAgora } from '../claims/letters';
+import { headlinePct } from '../headline-pct';
 import { LeakStateNote, leakStateOf } from '../leak-state';
 import { noDataCtaFor, zeroNoteOf } from '../states';
 import { legacyPeriodRedirect, monthParams } from '../period-url';
@@ -65,7 +67,7 @@ export default async function LeakBreakdownPage({
   const monthOffset = 0;
 
   const caller = await createServerCaller();
-  const [t, ta, tv, locale] = await Promise.all([getT(leaksNs), getT(approvalsNs), getT(viewsNs), getLocale()]);
+  const [t, ta, tv, th, locale] = await Promise.all([getT(leaksNs), getT(approvalsNs), getT(viewsNs), getT(overviewNs), getLocale()]);
   const viewInput = toViewInput(view);
   const [summary, rows, options] = await Promise.all([
     viewMode
@@ -113,6 +115,8 @@ export default async function LeakBreakdownPage({
     const qs = new URLSearchParams(monthParams(y!, mm!, new Date())).toString();
     return `/dashboard/leaks/report${qs ? `?${qs}` : ''}`;
   })();
+
+  const pctLine = headlinePct(hero, locale, th, (pct) => t('breakdown.ofSpend', { pct }));
 
   const navLink =
     'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-primary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60';
@@ -182,9 +186,7 @@ export default async function LeakBreakdownPage({
               <bdi>{ils(hero.leakIls)}</bdi>
             </p>
           )}
-          {hero.leakPct != null ? (
-            <p className="text-sm text-muted">{t('breakdown.ofSpend', { pct: formatPercent(hero.leakPct, locale, 1) })}</p>
-          ) : null}
+          {pctLine ? <p className="text-sm text-muted" data-testid="breakdown-pct">{pctLine}</p> : null}
           {previous && hero.matchedInvoiceCount > 0 ? (
             <DeltaBadge
               className="mt-1"

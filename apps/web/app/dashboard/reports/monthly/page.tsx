@@ -25,8 +25,10 @@ import {
   monthOptions,
   monthsBetween,
   nextSteps,
+  openHintKey,
   openingMonth,
   parseTab,
+  pctState,
   previousMonth,
   reportHref,
   statusOf,
@@ -108,7 +110,7 @@ export default async function MonthReportPage({
                 {status.state === 'closed' ? t('status.closed', { date: day(status.closedOn) }) : t('status.open', { date: day(status.asOf) })}
               </span>
             </Badge>
-            <span className="text-xs text-muted">{status.state === 'closed' ? t('status.closedHint') : t('status.openHint')}</span>
+            <span className="text-xs text-muted">{status.state === 'closed' ? t('status.closedHint') : t(openHintKey(month, now))}</span>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2" data-print-hide>
@@ -186,6 +188,7 @@ export default async function MonthReportPage({
     const prevName = formatDate(`${previousMonth(month)}-15T12:00:00Z`, locale, { month: 'long' });
     const steps = nextSteps(data.nextActions, { month, thisMonth, suppliers: live?.bySupplier });
     const undecided = data.nextActions.find((a) => a.code === 'decideOpen');
+    const share = pctState(data);
     const tracked = data.recoveryTracked !== false;
 
     return (
@@ -243,12 +246,17 @@ export default async function MonthReportPage({
             {t('proof.number', { withLeak: data.invoicesWithLeak, total: data.invoiceCount })}
           </p>
           <p className="mt-1 text-sm text-muted" data-testid="report-pct">
-            {data.spendAgorot > 0
-              ? rich(t('proof.pct', { pct: pct(data.leakPct), spend: '{spend}' }), {
+            {share === 'none'
+              ? t('proof.pctNone')
+              : rich(share === 'pct' ? t('proof.pct', { pct: pct(data.leakPct), spend: '{spend}' }) : tHome('hero.spendBase', { spend: '{spend}' }), {
                   spend: <Money agorot={data.spendAgorot} context="inline" locale={locale} />,
-                })
-              : t('proof.pctNone')}
+                })}
           </p>
+          {share === 'thin' ? (
+            <p className="mt-0.5 text-sm text-muted" data-testid="report-thin">
+              {tHome('hero.thinBase', { count: data.checkedInvoiceCount ?? 0 })}
+            </p>
+          ) : null}
         </Card>
 
         {/* T4 — pending invoices: neutral, never an alarm. */}
