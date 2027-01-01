@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testDbUrl } from '@restomatch/db';
 import { queueSql } from '@restomatch/queue';
 import { processMissingDocs } from '../jobs/missingDocs';
@@ -22,7 +22,8 @@ const job = (forDate = SLOT): WorkerJob<{ restaurantId: string; forDate: string 
 
 let rid = '';
 let sid = '';
-const mail = (role: string) => `${TAG}-${role}@example.test`;
+/** Deliverable-looking: with a provider, reserved addresses (.test) are dropped. Nothing here dispatches. */
+const mail = (role: string) => `${TAG}-${role}@example.com`;
 
 const settings = (on: boolean) =>
   sql`update restaurants set settings = ${sql.json({ features: { supplierLedger: true }, automations: { missingDocsReport: on } })} where id = ${rid}`;
@@ -48,11 +49,13 @@ beforeAll(async () => {
   const [r] = await sql<{ id: string }[]>`insert into restaurants (name) values (${TAG}) returning id`;
   rid = r!.id;
   const [s] = await sql<{ id: string }[]>`
-    insert into suppliers (restaurant_id, name, contact_email) values (${rid}, 'תנובה', 'supplier@target.test') returning id`;
+    insert into suppliers (restaurant_id, name, contact_email) values (${rid}, 'תנובה', 'supplier@target.example.com') returning id`;
   sid = s!.id;
 });
 
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
+  vi.stubEnv('RESEND_API_KEY', 'test-only');
   await sql`delete from notifications_outbox where restaurant_id = ${rid}`;
   await sql`delete from goods_receipts where restaurant_id = ${rid}`;
   await sql`delete from purchase_orders where restaurant_id = ${rid}`;
@@ -96,6 +99,18 @@ describe('processMissingDocs', () => {
     expect(rows.map((r) => r.target)).toEqual([mail('bookkeeper')]);
     expect(rows[0]!.subject).toBe('מה חסר לחודש 11/2026');
     expect(rows[0]!.dedupe_key).toMatch(/^au:A23:2026-11:/);
+  });
+
+  it('with no e-mail provider it skips and writes nothing, so the month stays open', async () => {
+    await member('bookkeeper');
+    await note('2026-11-10T08:00:00Z');
+    vi.stubEnv('RESEND_API_KEY', '');
+    expect(await processMissingDocs(job())).toEqual({ sent: 0, clean: 0 });
+    expect(await outbox()).toHaveLength(0);
+    expect(await audits()).toHaveLength(0);
+
+    vi.stubEnv('RESEND_API_KEY', 'test-only');
+    expect(await processMissingDocs(job())).toEqual({ sent: 1, clean: 0 });
   });
 
   it('no bookkeeper: the owner gets it', async () => {

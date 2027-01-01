@@ -13,6 +13,7 @@ import {
   automationOption,
   missingDocsReport,
   previousMonth,
+  providerConfigured,
   queueMissingDocs,
   recordMissingDocsRun,
   resolveAudience,
@@ -56,6 +57,11 @@ export async function processMissingDocs(job: WorkerJob<MissingDocsJob>) {
       if (report.openItems === 0) {
         clean += 1;
         await recordMissingDocsRun(db, restaurant.id, { month, openItems: 0, people: 0 });
+        continue;
+      }
+      // A queued row would be parked and still use up the month's one message per person.
+      if (!providerConfigured('email')) {
+        console.warn(`[missing-docs] restaurant=${restaurant.id} skipped: no e-mail provider`);
         continue;
       }
       const userIds = await readers(db, restaurant.id);
