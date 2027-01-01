@@ -1256,7 +1256,7 @@ export const receivingRouter = router({
       }
       await ctx.db.delete(invoiceLines).where(eq(invoiceLines.id, line.id));
       const { [line.id]: _picked, ...restPicked } = m.manualLinePoLines;
-      const payload = await writeManualMarkers(ctx.db, restaurantId, inv, {
+      const payload = await writeManualMarkers(ctx.db, restaurantId, { ...inv, ocrPayload: withoutChargeLine(inv.ocrPayload, line.id) }, {
         manualLineIds: m.manualLineIds.filter((id) => id !== line.id),
         manualLinePoLines: restPicked,
       });
@@ -2484,13 +2484,23 @@ async function editableInvoice(db: Database, restaurantId: string, invoiceId: st
   return { id: inv.id, supplierId: inv.supplierId, totals, ocrPayload: inv.ocrPayload, handEntered, markers: readMarkers(inv.ocrPayload) };
 }
 
-/** ocr_payload with B8 markers merged into raw (the rest of the read kept). */
+/** ocr_payload with B8 markers merged into raw; the rest of the read and every other top-level key (chargeLineIds…) kept. */
 function withMarkers(payload: OcrPayload | null, patch: Partial<Markers>): OcrPayload {
   return {
+    ...payload,
     provider: payload?.provider ?? 'claude_vision',
-    ...(payload?.reconciledAt ? { reconciledAt: payload.reconciledAt } : {}),
     raw: { ...((payload?.raw as object | null) ?? {}), ...patch },
   };
+}
+/** ocr_payload without the "not a product" mark of a line that is being deleted. */
+function withoutChargeLine(payload: OcrPayload | null, lineId: string): OcrPayload | null {
+  const p = payload as (OcrPayload & { chargeLineIds?: string[]; chargeLines?: Array<{ id: string }> }) | null;
+  if (!p?.chargeLineIds?.includes(lineId)) return payload;
+  return {
+    ...p,
+    chargeLineIds: p.chargeLineIds.filter((id) => id !== lineId),
+    ...(p.chargeLines ? { chargeLines: p.chargeLines.filter((c) => c.id !== lineId) } : {}),
+  } as OcrPayload;
 }
 async function writeManualMarkers(
   db: Database,

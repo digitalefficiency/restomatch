@@ -129,6 +129,29 @@ describe('manual invoice lines (B8)', () => {
     expect(await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, A.invoiceId))).toHaveLength(1);
   });
 
+  it("what the payload holds beside `raw` outlives every edit by hand: a line marked not a product stays one", async () => {
+    const line = (rawDescription: string) => ({ rawDescription, qtyBilled: 1, unit: 'kg', unitPriceBilled: 10 });
+    const fee = await as('manager').receiving.addInvoiceLine({ invoiceId: failedId, line: line('דמי משלוח') });
+    const goods = await as('manager').receiving.addInvoiceLine({ invoiceId: failedId, line: line('עגבניות') });
+    const marked = { chargeLineIds: [fee.lineId], chargeLines: [{ id: fee.lineId, by: A.ownerUserId, at: '2026-12-01T08:00:00Z' }], linkReleasedAt: '2026-12-01' };
+    await db.update(invoices).set({ ocrPayload: sql`${invoices.ocrPayload} || ${JSON.stringify(marked)}::jsonb` }).where(eq(invoices.id, failedId));
+    const payload = async () => (await db.select({ p: invoices.ocrPayload }).from(invoices).where(eq(invoices.id, failedId)))[0]!.p;
+
+    await as('manager').receiving.updateInvoiceLine({ lineId: goods.lineId, patch: { unitPriceBilled: 11 } });
+    expect(await payload()).toMatchObject(marked);
+    await as('manager').receiving.updateInvoiceHeader({ invoiceId: failedId, patch: { totalExclVat: 31, vatAmount: 5.58, totalInclVat: 36.58 } });
+    expect(await payload()).toMatchObject({ ...marked, raw: { headerEntered: true } });
+    await as('manager').receiving.updateInvoiceHeader({ invoiceId: failedId, patch: { totalExclVat: null, vatAmount: null, totalInclVat: null } });
+    expect(await payload()).toMatchObject({ ...marked, raw: { manualHeader: true } });
+    const more = await as('manager').receiving.addInvoiceLine({ invoiceId: failedId, line: line('בצל') });
+    await as('manager').receiving.deleteInvoiceLine({ lineId: more.lineId });
+    expect(await payload()).toMatchObject(marked);
+    expect((await buildMatchInputForInvoice(db, A.restaurantId, failedId))!.input.invoiceLines.map((l) => l.id)).toEqual([goods.lineId]);
+    // The marked line itself deleted: its mark goes with it.
+    await as('manager').receiving.deleteInvoiceLine({ lineId: fee.lineId });
+    expect(await payload()).toMatchObject({ chargeLineIds: [], chargeLines: [] });
+  });
+
   it('each of the four invoice edits writes ONE audit row with before and after', async () => {
     const added = await as('manager').receiving.addInvoiceLine({
       invoiceId: failedId,
