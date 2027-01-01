@@ -33,6 +33,7 @@ export const he = {
     price: '{name} · {qty} {unit} · חויב {billed} במקום {po} = {delta}',
     twice: 'חויבה כבר בחשבונית {other} = {delta}',
     other: '{name} = {delta}',
+    noteSum: 'חויב {billed} במקום {received} = {delta}',
     note: 'ת.מ. {number}',
   },
   totals: {
@@ -47,12 +48,25 @@ export const he = {
     date: 'תאריך',
     po: 'הזמנה',
     value: 'שווי לפי הזמנה',
+    billed: 'חויב',
     delta: 'פער ₪',
     state: 'בחשבונית',
     covered: 'כלולה',
     partly: 'כלולה חלקית',
     not_billed: 'לא חויב בחשבונית הזו',
     noRef: 'ללא מספר',
+  },
+  // An invoice that lists notes and their sums: each note as a whole.
+  noteSum: {
+    within: 'עד {percent} יותר',
+    above: 'חויב יותר',
+    below: 'חויב פחות',
+    not_in_system: 'לא נקלטה במערכת',
+    being_counted: 'עדיין בספירה',
+    other_month: 'מחודש אחר',
+    billed_elsewhere: 'חויב בחשבונית אחרת',
+    no_price: 'אין מחיר בהזמנה',
+    no_sum: 'אין סכום בחשבונית',
   },
   // G-04 §9 review items: read-only, never a claim (T2 billed twice · warn · T4).
   review: {
@@ -111,6 +125,8 @@ export const he = {
     },
     averagePrice: 'מחיר ממוצע בחשבונית',
     rest: 'סכום החשבונית שונה מסכום השורות',
+    restNotes: 'סכום החשבונית שונה מסכום התעודות',
+    less: 'פחות',
     check: 'סמנו כנבדק',
     checked: 'נבדק',
     outdated: 'נבדק ב-{date}, ומאז החשבונית השתנתה',

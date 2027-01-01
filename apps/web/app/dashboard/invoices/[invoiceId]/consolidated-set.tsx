@@ -58,7 +58,7 @@ export function ConsolidatedSet({ data, t, locale }: { data: ConsolidatedSetProp
         </ul>
       ) : null}
       {open ? <Options data={data} t={t} locale={locale} canMark={canMark} /> : null}
-      {showGap ? <Gap residual={shown.residual} t={t} locale={locale} /> : null}
+      {showGap ? <Gap residual={shown.residual} byNote={(chosen.noteSums?.length ?? 0) > 0} t={t} locale={locale} /> : null}
       {choice ? (
         <p className="mt-4 text-sm text-ink" data-testid="set-checked">
           <bdi>
@@ -165,7 +165,9 @@ const gapWords = (agorot: number, t: T, locale: Locale) =>
   agorot === 0 ? t('set.gapEven') : t(agorot < 0 ? 'set.gapBelow' : 'set.gap', { amount: ils(Math.abs(agorot), locale) });
 
 /** The gap by cause: a row for each that is not zero, and its lines under it. */
-function Gap({ residual, t, locale }: { residual: Residual; t: T; locale: Locale }) {
+function Gap({ residual, byNote, t, locale }: { residual: Residual; byNote: boolean; t: T; locale: Locale }) {
+  // Notes compared by their sums: one billed below what came says so in a word, never with a minus.
+  const less = byNote ? t('set.less') : undefined;
   const causes = causesOf(residual);
   return (
     <div className="mt-4" data-testid="set-gap">
@@ -182,19 +184,19 @@ function Gap({ residual, t, locale }: { residual: Residual; t: T; locale: Locale
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm text-ink [&::-webkit-details-marker]:hidden">
                   <ChevronDown className="h-4 w-4 shrink-0 text-muted transition-transform duration-micro group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
                   <span className="flex-1">{t(`set.cause.${cause}`)}</span>
-                  <Money agorot={part.agorot} locale={locale} strong />
+                  <Money agorot={part.agorot} locale={locale} less={less} strong />
                 </summary>
                 <ul className="space-y-1 pb-3 ps-6 text-sm text-muted">
                   {part.lines.map((l, i) => (
                     <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-3">
                       <span className="min-w-0 break-words">{lineWords(cause, l, t, locale)}</span>
-                      <Money agorot={l.agorot} locale={locale} />
+                      <Money agorot={l.agorot} locale={locale} less={less} />
                     </li>
                   ))}
                   {rest !== 0 ? (
                     <li className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <span>{t('set.rest')}</span>
-                      <Money agorot={rest} locale={locale} />
+                      <span>{t(byNote ? 'set.restNotes' : 'set.rest')}</span>
+                      <Money agorot={rest} locale={locale} less={less} />
                     </li>
                   ) : null}
                 </ul>
@@ -209,8 +211,9 @@ function Gap({ residual, t, locale }: { residual: Residual; t: T; locale: Locale
 
 const ils = (agorot: number, locale: Locale) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
 
-function Money({ agorot, locale, strong = false }: { agorot: number; locale: Locale; strong?: boolean }) {
-  return <bdi className={`whitespace-nowrap font-mono tabular-nums text-ink ${strong ? 'font-semibold' : ''}`}>{ils(agorot, locale)}</bdi>;
+function Money({ agorot, locale, less, strong = false }: { agorot: number; locale: Locale; less?: string; strong?: boolean }) {
+  const words = less && agorot < 0 ? `${less} ${ils(-agorot, locale)}` : ils(agorot, locale);
+  return <bdi className={`whitespace-nowrap font-mono tabular-nums text-ink ${strong ? 'font-semibold' : ''}`}>{words}</bdi>;
 }
 
 /** "חלב · מחיר ממוצע בחשבונית ₪6.58 · מחיר הזמנה ₪6.40": a product's billed price is over all its lines. */

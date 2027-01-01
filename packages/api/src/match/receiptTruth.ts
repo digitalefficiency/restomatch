@@ -132,13 +132,25 @@ export function deliveryNoteNumberIn(text: string | null | undefined): string | 
   return m ? normalizeDeliveryNoteNumber(m[1]!) : null;
 }
 
-/** Every way a line says "delivery note": `ת.מ.`, `ת. משלוח`, `תעודה`, `תעודת משלוח מס׳`, `DN`, `delivery note`. */
-const NOTE_WORDS = String.raw`(?:${HE_PREFIX}|(?<![א-ת])ת\s*[.״"׳']\s*משלוח|(?<![א-ת])[הולבמש]{0,2}תעוד(?:ה|ת|ות)(?:\s+ה?משלוח)?(?![א-ת])|${DN_PREFIX}|\bdelivery\s+notes?\b)\s*(?:מס(?:פר|פרי)?['׳.]?|nos?\.?)?\s*[:#–-]?\s*`;
 /** Not a quantity, a price or a date: "9001, 12 ק״ג", "9001, 5.50". */
 const NOT_A_QTY = String.raw`(?![0-9A-Za-z])(?!\s*(?:\.\d|%|₪|[x×*]|ש["״]ח|ק["״]?ג|קילו|גר|ג['׳]|יח|ל['׳]|ליטר|מ["״]ל|ארגז|קרטון|kg|gr?\b|l\b|ml\b))`;
+/** A bare "משלוח" is a fee more often than a note: only with a number of four digits or more that is no sum. */
+const BARE_DELIVERY = String.raw`(?<![א-ת])(?<!דמי )משלוח(?=\s*(?:מס['׳.]?\s*)?[:#]?\s*\d{4,}${NOT_A_QTY})`;
+/** Every way a line says "delivery note": `ת.מ.`, `ת. משלוח`, `תעודה`, `תע׳`, `תעודת משלוח מס׳`, `משלוח 9077`, `DN`, `D.N.`, `delivery note`, `delivery no.`. */
+const NOTE_WORDS = String.raw`(?:${HE_PREFIX}|(?<![א-ת])ת\s*[.״"׳']\s*משלוח|(?<![א-ת])[הולבמש]{0,2}תעוד(?:ה|ת|ות)(?:\s+ה?משלוח)?(?![א-ת])|(?<![א-ת])תע['׳.]|${BARE_DELIVERY}|${DN_PREFIX}|\bD\.\s*N\b\.?|\bdelivery\s+(?:notes?\b|(?=nos?\b|#)))\s*(?:מס(?:פר|פרי)?['׳.]?|nos?\.?)?\s*[:#–-]?\s*`;
 const NOTES_RE = new RegExp(`${NOTE_WORDS}((?:[A-Za-z]{1,3}[-/]?)?\\d[0-9A-Za-z]*)((?:\\s*(?:[,،;/+&–—-]|ו-?|עד|and|to)\\s*(?:${NOTE_WORDS})?\\d+${NOT_A_QTY})*)`, 'gi');
 const MORE_RE = new RegExp(`\\s*([,،;/+&–—-]|ו-?|עד|and|to)\\s*(?:${NOTE_WORDS})?(\\d+)`, 'gi');
 const DATE_RE = /(?<!\d)\d{1,2}[./]\d{1,2}[./]\d{2,4}(?!\d)/g;
+/** "05/10" after a number of three digits or more: the note's date. ("ת.מ. 12/10" may be two notes.) */
+const SHORT_DATE_RE = /(?<=\d{3}[ ,;()–—-]{1,3})(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])(?![\d./])/g;
+/** More text than a line of an invoice has is not read: the patterns are slow on a text made to be slow. */
+const MAX_LINE_TEXT = 300;
+const lineText = (text: string) => {
+  const t = text.replace(/\s+/g, ' ');
+  return t.length <= MAX_LINE_TEXT ? t : t.slice(0, MAX_LINE_TEXT).replace(/[0-9A-Za-z]+$/, '');
+};
+/** The dates of a text taken out: the long ones, and the short ones that stand after a number. */
+const withoutDates = (text: string) => lineText(text).replace(DATE_RE, ' ').replace(SHORT_DATE_RE, ' ').replace(/\(\s*\)/g, ' ');
 
 /**
  * EVERY delivery-note number a line names, normalised, and the ranges it gives ("9001-9003", whose two
@@ -153,7 +165,7 @@ export function deliveryNoteNumbersIn(text: string | null | undefined): { number
     const n = normalizeDeliveryNoteNumber(raw);
     if (n) numbers.add(n);
   };
-  for (const m of (text ?? '').replace(DATE_RE, ' ').matchAll(NOTES_RE)) {
+  for (const m of withoutDates(text ?? '').matchAll(NOTES_RE)) {
     let last = m[1]!;
     add(last);
     for (const [, separator, digits] of (m[2] ?? '').matchAll(MORE_RE)) {
@@ -164,6 +176,16 @@ export function deliveryNoteNumbersIn(text: string | null | undefined): { number
     }
   }
   return { numbers: [...numbers], ranges };
+}
+
+/** What may stand beside a note's number and still say nothing but the note: its date, "לפי", "סה״כ". */
+const BESIDE_A_NOTE = /(?<![א-תA-Za-z])(?:מתאריך|בתאריך|תאריך|מיום|ביום|מ-|לפי|עבור|בגין|סה["״]כ|סך הכל|date|dated|of|from|for|total)(?![א-תA-Za-z])/gi;
+/** The one note of a text that says nothing else ("תעודת משלוח 9001 מתאריך 05/10"), normalised; else null. */
+export function onlyNoteNumberIn(text: string | null | undefined): string | null {
+  const { numbers, ranges } = deliveryNoteNumbersIn(text);
+  if (numbers.length !== 1 || ranges.length > 0) return null;
+  const rest = withoutDates(text ?? '').replace(NOTES_RE, ' ').replace(/\d{1,2}[./]\d{1,2}/g, ' ').replace(BESIDE_A_NOTE, ' ');
+  return /[\p{L}\p{N}]/u.test(rest) ? null : numbers[0]!;
 }
 
 /** Postgres twins of the patterns (ARE has the same look-around; `''` is a quote inside the literal). */

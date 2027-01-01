@@ -676,7 +676,7 @@ describe('goods that arrived on a note that is not this invoice’s', () => {
 });
 
 /**
- * Money is let out on `clean && upToDate` (by a later package). One setup: the note 9001, 10 kg at ₪10
+ * `clean` lets nothing out: it says that the system has nothing left to ask, and has to be true. One setup: the note 9001, 10 kg at ₪10
  * received on 05.10, and a checked month invoice that bills exactly those. Whatever makes it payable
  * twice, or hides something, must leave it not clean, whether it was there before the check or came after.
  */
@@ -816,26 +816,40 @@ describe('clean is asked now, never read from the row', () => {
   });
 
   describe('another month invoice whose notes nobody knows', () => {
-    const november = { periodStart: '2026-11-01', periodEnd: '2026-11-30' };
+    const unstated = { periodStart: null, periodEnd: null };
+    const on = (day: string) => new Date(`${day}T06:00:00Z`);
     it.each<[string, Parameters<typeof x>[0]]>([
       ['created later', {}],
-      ['with no stated period', { raw: { periodStart: null, periodEnd: null }, date: at(31) }],
+      ['dated 31.10 with no stated period', { raw: unstated, date: at(31) }],
+      ['dated 10.11 with no stated period: it bills October', { raw: unstated, date: on('2026-11-10') }],
       ['of other quantities and sums', { lines: [{ qty: 26.5, price: 9 }] }],
       ['in two lines', { lines: [{ qty: 4, price: 10 }, { qty: 6, price: 10 }] }],
       ['disputed', { status: 'disputed' }],
+      ['that lists a note nobody received', { listed: ['7001'] }],
+      ['that bills more than the note it lists', { listed: ['7002'] }],
+      ['one line of which names a note', { lines: [{ qty: 3, price: 10, text: 'ת.מ. 7002' }, { qty: 7, price: 10 }] }],
     ])('%s', async (_n, o) => {
+      await note(A, 3, at(7), { number: '7002', price: 10 });
       const id = await x({ month: true, ...o });
       await is(false);
       expect((await propose(y)).flags.sameMonth).toEqual([{ invoiceId: id, invoiceNumber: await numberOf(id) }]);
     });
     it.each<[string, () => Promise<unknown>]>([
-      ['it lists others', () => x({ month: true, listed: ['7001'] })],
-      ['a line names another', () => x({ month: true, lines: [{ qty: 3, price: 5, text: 'ת.מ. 7001' }] })],
-      ['of November', () => x({ month: true, raw: november })],
-      ['dated 30.11 with no period', () => x({ month: true, raw: { periodStart: null, periodEnd: null }, date: new Date('2026-11-30T06:00:00Z') })],
+      ['the note it lists comes to its sum', () => x({ month: true, listed: ['7002'], lines: [{ qty: 3, price: 10 }] })],
+      ['the notes its lines name come to its sum', () => x({ month: true, lines: [{ qty: 3, price: 10, text: 'תעודה 7002' }] })],
+      ['it is of November', () => x({ month: true, raw: { periodStart: '2026-11-01', periodEnd: '2026-11-30' } })],
+      ['dated 30.11 with no period', () => x({ month: true, raw: unstated, date: on('2026-11-30') })],
+      ['dated 10.10 with no period: it bills September', () => x({ month: true, raw: unstated, date: on('2026-10-10') })],
+      ['dated 4.10 with no period', () => x({ month: true, raw: unstated, date: on('2026-10-04') })],
     ])('not when %s', async (_n, make) => {
+      await note(A, 3, at(7), { number: '7002', price: 10 });
       await make();
-      await is(true);
+      expect((await propose(y)).flags.sameMonth).toEqual([]);
+    });
+    it.each([['2026-10-01', '2026-11-01'], ['2026-10-04', '2026-11-04']])('two invoices with no period, dated %s and %s, bill two months', async (one, two) => {
+      await x({ month: true, raw: unstated, date: on(one) });
+      await mark(y, unstated);
+      await set({ invoiceDate: on(two) });
       expect((await propose(y)).flags.sameMonth).toEqual([]);
     });
     it('not when a person checked which notes it covers', async () => {
@@ -850,8 +864,33 @@ describe('clean is asked now, never read from the row', () => {
     });
   });
 
+  it('400 invoices of the supplier, read fast', async () => {
+    await ownerDb.execute(sql`
+      with made as (
+        insert into invoices (restaurant_id, supplier_id, invoice_number, invoice_date, total_excl_vat, vat_amount, total_incl_vat, status, source, ocr_payload)
+        select ${A.restaurantId}, ${A.supplierId}, 'S-' || n, timestamptz '2026-10-31 06:00Z' - (n % 90) * interval '1 day', 50, 9, 59, 'paid', 'email',
+               jsonb_build_object('provider', 'reconciled', 'text', repeat('טקסט הסריקה ', 400), 'raw', case when n % 4 = 0
+                 then jsonb_build_object('kind', 'consolidated', 'deliveryNotes', jsonb_build_array(jsonb_build_object('number', (20000 + n)::text))) else '{}'::jsonb end)
+          from generate_series(1, 400) n returning id)
+      insert into invoice_lines (invoice_id, raw_description, qty_billed, unit, unit_price_billed, line_total)
+      select id, 'ת.מ. ' || (30000 + row_number() over ()), 1, 'kg', 50, 50 from made`);
+    await ownerDb.execute(sql`analyze invoices`);
+    const times: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      const t = performance.now();
+      await propose(y);
+      times.push(performance.now() - t);
+    }
+    const median = times.sort((a, b) => a - b)[3]!;
+    if (process.env.AU09_TIMES) console.log(`400 invoices: ${median.toFixed(0)} ms`);
+    // Under 100 ms on a quiet machine; the room is for a busy one.
+    expect(median).toBeLessThan(300);
+  });
+
   describe('what is not goods, or cannot be read', () => {
-    const fee = async (...fees: Array<{ text: string; total: number; qty?: number }>) => {
+    type Fee = { text: string; total: number; qty?: number };
+    const fee = async (...args: Array<Fee | { clean: true }>) => {
+      const fees = args.filter((a): a is Fee => 'text' in a);
       const rows = await ownerDb
         .insert(invoiceLines)
         .values(fees.map((f) => ({ invoiceId: y, rawDescription: f.text, qtyBilled: String(f.qty ?? 1), unit: 'kg', unitPriceBilled: String(Math.abs(f.total) / (f.qty ?? 1)), lineTotal: f.total.toFixed(2) })))
@@ -859,10 +898,20 @@ describe('clean is asked now, never read from the row', () => {
       const total = 100 + fees.reduce((s, f) => s + f.total, 0);
       await set({ totalExclVat: total.toFixed(2), vatAmount: (total * 0.18).toFixed(2), totalInclVat: (total * 1.18).toFixed(2), ocrPayload: sql`${invoices.ocrPayload} || ${JSON.stringify({ chargeLineIds: rows.map((r) => r.id) })}::jsonb` as never });
       await check(y);
-      await is(false);
+      await is(fees.length < args.length);
       return (await propose(y)).flags.notGoods;
     };
     it('a delivery fee', async () => expect(await fee({ text: 'משלוח', total: 500 })).toEqual({ plusAgorot: 50000, minusAgorot: 0 }));
+    const order = async (...lines: Array<{ text: string; price: number; qty?: number }>) =>
+      ownerDb.insert(poLines).values(await Promise.all(lines.map(async (l) => ({ poId: await poOf(gr), rawDescription: l.text, qtyOrdered: String(l.qty ?? 1), unit: 'יח', unitPriceExpected: String(l.price) }))));
+    it('the orders of these notes carry the same fee with the same sum: nothing to ask', async () => {
+      await order({ text: 'משלוח', price: 30 }, { text: 'פיקדון', price: 1.2, qty: 10 });
+      expect(await fee({ clean: true }, { text: 'משלוח', total: 30 }, { text: 'פיקדון', total: 12 })).toBeNull();
+    });
+    it.each<[string, number, string]>([['another sum', 31, 'משלוח'], ['another fee', 30, 'הובלה']])('the order has %s', async (_n, price, text) => {
+      await order({ text, price });
+      expect(await fee({ text: 'משלוח', total: 30 })).toEqual({ plusAgorot: 3000, minusAgorot: 0 });
+    });
     it('24 kg that never came', async () => expect(await fee({ text: 'מלפפון', total: 240, qty: 24 })).toEqual({ plusAgorot: 24000, minusAgorot: 0 }));
     it('+40 and −40', async () => expect(await fee({ text: 'פיקדון', total: 40 }, { text: 'החזר', total: -40 })).toEqual({ plusAgorot: 4000, minusAgorot: -4000 }));
     it('a fee of ₪0 is nothing to ask about', async () => {

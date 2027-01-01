@@ -184,3 +184,32 @@ describe('ConsolidatedSet', () => {
     expect(text(data({ choice, canUndo: false })).html).not.toContain('data-undo');
   });
 });
+
+describe('ConsolidatedSet · an invoice that lists notes and their sums', () => {
+  const rows = (...lines: Array<[string, number]>) => {
+    const r = residual();
+    const sum = lines.reduce((t, [, a]) => t + a, 0);
+    return {
+      ...r, gapAgorot: sum,
+      parts: { ...r.parts, unexplained: { agorot: sum, restAgorot: 0, lines: lines.map(([noteNumber, agorot]) => ({ productId: null, name: null, nameEn: null, unit: null, qtyBilled: null, qtyReceived: null, billedPrice: null, orderPrice: null, noteNumber, agorot })) } },
+    };
+  };
+  const noteSums = { invoiceId: 'inv', invoiceStatus: 'parsed', noteSums: [{ number: '9001' }] } as never;
+
+  it('a row for each note; less is said in words, never with a minus', () => {
+    const { words } = text(data({ mode: 'listed', chosen: noteSums, shown: option(['9001', '9002'], rows(['9001', 2000], ['9002', -3000])) }));
+    expect(words).toContain('ת.מ. 9001|');
+    expect(words).toContain(ils(20));
+    expect(words).toContain(`פחות ${ils(30)}`);
+    expect(words).not.toMatch(/(?<!ב)[-−]\s?₪?\d/); // "ב-10.00" is a word, not a minus
+    expect(words).not.toContain('מוצר ללא שם');
+  });
+  it('the rest of the gap is between the subtotal and the notes, not its lines', () => {
+    const r = rows();
+    r.gapAgorot = 2000;
+    r.parts.unexplained = { agorot: 2000, lines: [], restAgorot: 2000 };
+    const { words } = text(data({ mode: 'listed', chosen: noteSums, shown: option(['9001'], r) }));
+    expect(words).toContain('סכום החשבונית שונה מסכום התעודות');
+    expect(words).not.toContain('סכום השורות');
+  });
+});

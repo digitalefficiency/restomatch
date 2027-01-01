@@ -23,6 +23,19 @@ describe('deliveryNoteNumbersIn: every note a line names', () => {
     ['ת.מ. 9001, 5.50', ['9001']],
     ['ת.מ. 9001, 05/10/2026', ['9001']],
     ['ת.מ. 9001 5.10.2026', ['9001']],
+    ['ת.מ. 9001 - 05/10', ['9001']],
+    ['ת.מ. 9001 05/10', ['9001']],
+    ['ת.מ. 9001, 5.10', ['9001']],
+    ['ת.מ. 9001 (05/10), 9002 (06/10)', ['9001', '9002']],
+    ['משלוח 9077', ['9077']],
+    ['תע׳ 9077', ['9077']],
+    ["תע' 9077", ['9077']],
+    ['Delivery No. 9077', ['9077']],
+    ['D.N. 9077', ['9077']],
+    ['דמי משלוח 150', []],
+    ['משלוח 50 ₪', []],
+    ['משלוח 1 יח׳', []],
+    ['Delivery 3 kg', []],
     ['תמר מג׳הול 5 ק"ג', []],
     ['תעודת כשרות 123', []],
     ['חלב 3% 24 ליטר', []],
@@ -39,12 +52,21 @@ describe('deliveryNoteNumbersIn: every note a line names', () => {
     expect(deliveryNoteNumbersIn('תעודות 9001 עד 9005').ranges).toEqual([[9001, 9005]]);
     expect(deliveryNoteNumbersIn('ת.מ. 9001-3').ranges).toEqual([[9001, 9003]]);
     expect(deliveryNoteNumbersIn('ת.מ. 9001, 9003').ranges).toEqual([]);
+    expect(deliveryNoteNumbersIn('ת.מ. 9001 - 05/10').ranges).toEqual([]);
   });
 
   it('a long line of digits is read in no time', () => {
     const t = performance.now();
     deliveryNoteNumbersIn(`ת.מ. ${'9001, '.repeat(5000)}x`);
     deliveryNoteNumbersIn(`ת.מ. ${'1'.repeat(20000)}`);
-    expect(performance.now() - t).toBeLessThan(500);
+    for (const word of ['תעודה', 'ת.מ.', 'משלוח', 'delivery', 'D.N.']) deliveryNoteNumbersIn(`${word}${' '.repeat(3200)}x`);
+    expect(deliveryNoteNumbersIn(`תעודה${' '.repeat(3200)}9077`).numbers).toEqual(['9077']);
+    expect(performance.now() - t).toBeLessThan(200);
+  });
+
+  it('a text that is cut is not cut inside a number', () => {
+    const { numbers } = deliveryNoteNumbersIn(`ת.מ. ${Array.from({ length: 90 }, (_, i) => 9001 + i).join(', ')}`);
+    expect(numbers.length).toBeGreaterThan(40);
+    expect(numbers.every((n) => /^9\d{3}$/.test(n))).toBe(true);
   });
 });
