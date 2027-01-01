@@ -4,7 +4,7 @@
  * here are routed by the real rules (`evaluateApproval`), never by hand.
  */
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { activityEvents, and, auditLog, createDb, discrepancies, eq, matchRuns, purchaseOrders, restaurants, sql, testDbUrl, type UserRole } from '@restomatch/db';
+import { activityEvents, and, auditLog, createDb, discrepancies, eq, invoices, matchRuns, memberships, purchaseOrders, restaurants, sql, testDbUrl, type UserRole } from '@restomatch/db';
 import { appRouter } from '../index';
 import { evaluateApproval } from '../approvals/engine';
 import { bulkRefusals } from '../approvals/bulkPolicy';
@@ -124,9 +124,68 @@ describe('the counts of management', () => {
     expect(s.count).toBe(mine.length);
     expect(s.others.byRole).toEqual([{ role: 'owner', count: 1, amountIls: 0 }]);
     const owners = s.byRouting.find((r) => r.role === 'owner')!;
-    expect(owners).toMatchObject({ count: 2, actCount: 1, canAct: false });
+    expect(owners).toMatchObject({ count: 1, actCount: 0, canAct: false });
+    expect(s.byRouting.find((r) => r.mine)).toMatchObject({ role: 'manager', count: mine.length, actCount: mine.length, canAct: true });
     const all = (await manager.approvals.myQueue({ scope: 'all' })).filter((r) => r.canAct).length;
     expect(s.byRouting.reduce((n, r) => n + r.actCount, 0)).toBe(all);
+  });
+});
+
+describe('one answer to whose it is', () => {
+  /** One arrival under the limit, one above it, and an ordinary gap of each role; the seed has one more of management's. */
+  async function desk() {
+    const small = await arrival('100.00');
+    const large = await arrival('5000.00');
+    const { matchRunId } = await addInvoice(db, T, 'ua-gaps');
+    for (const requiresRole of ['owner', 'manager', 'bookkeeper'] as const) await addGap(db, T, matchRunId, { deltaAmount: '60.00', requiresRole });
+    await db.update(invoices).set({ invoiceDate: new Date() }).where(eq(invoices.restaurantId, T.restaurantId)); // the list is a month's
+    return { small, large };
+  }
+  const read = async (role: UserRole) => {
+    const me = callerAs(db, T, role);
+    const [badges, summary, rows, all, list] = [await me.nav.badges(), await me.approvals.queueSummary(), await me.approvals.myQueue({ scope: 'mine' }), await me.approvals.myQueue({ scope: 'all' }), await me.invoices.list({})];
+    return { badge: badges.badges.approvals?.count ?? 0, summary, rows, all, list };
+  };
+
+  it('management: the badge, the desk’s headline, the list’s headline and its own rows are one number', async () => {
+    const { small, large } = await desk();
+    const r = await read('manager');
+    expect(r.rows).toHaveLength(3);
+    expect(r.summary.byRouting.find((g) => g.mine)).toMatchObject({ role: 'manager', count: 3, canAct: true });
+    expect(r.list.open.byRouting.find((g) => g.mine)!.count).toBe(3);
+    expect(r.badge).toBe(3);
+    // Each row stands in the group that counts it, and the others are the rest.
+    for (const g of r.summary.byRouting) expect(r.all.filter((x) => x.routing === g.role), g.role).toHaveLength(g.count);
+    expect(r.summary.others.count).toBe(r.all.length - 3);
+    expect(r.list.open.count).toBe(r.all.length);
+    expect(r.all.find((x) => x.id === small.id)).toMatchObject({ routing: 'manager', waitingOn: 'manager', shared: true });
+    expect(r.all.find((x) => x.id === large.id)).toMatchObject({ routing: 'owner', waitingOn: 'owner', shared: false });
+    expect(r.list.rows.find((x) => x.id === small.invoiceId)!.holding).toMatchObject({ role: 'manager', mine: true, shared: true });
+    const detail = await callerAs(db, T, 'manager').invoices.detail({ invoiceId: small.invoiceId });
+    expect(detail.holding).toMatchObject({ role: 'manager', mine: true, shared: true });
+  });
+
+  it('the owner: every arrival stays in the owner’s own count', async () => {
+    const { small } = await desk();
+    const r = await read('owner');
+    expect(r.summary.byRouting.map((g) => [g.role, g.count])).toEqual([['owner', 3], ['manager', 2], ['bookkeeper', 1]]);
+    expect(r.all.find((x) => x.id === small.id)).toMatchObject({ routing: 'owner', shared: true });
+  });
+
+  it('a restaurant with no manager: it is the owner’s alone', async () => {
+    const { small } = await desk();
+    await db.delete(memberships).where(and(eq(memberships.restaurantId, T.restaurantId), eq(memberships.role, 'manager')));
+    const r = await read('owner');
+    expect(r.all.find((x) => x.id === small.id)).toMatchObject({ routing: 'owner', shared: false });
+  });
+
+  it('a month that is over leads management to what is theirs too', async () => {
+    const a = await arrival('100.00');
+    const then = new Date();
+    then.setUTCDate(1);
+    then.setUTCMonth(then.getUTCMonth() - 1, 15);
+    await db.update(invoices).set({ invoiceDate: then }).where(eq(invoices.id, a.invoiceId));
+    expect((await callerAs(db, T, 'manager').invoices.list({})).earlier).toMatchObject({ monthOffset: -1, count: 1 });
   });
 });
 

@@ -32,7 +32,7 @@ import { authedProcedure, financeProcedure, memberProcedure, router } from '../t
 import { appError } from '../errors';
 import { openPageQuestionSql } from '../documents/questions';
 import { withJitOff } from '../payRun/jit';
-import { LARGE_WITHOUT_ORDER_RULE, canActOn, canDecideGap, expandVisibleRoles } from '../lib/roles';
+import { canActOn, canDecideGap, expandVisibleRoles } from '../lib/roles';
 import { seesNoMoney } from '../lib/staffMoney';
 import { claimableLines, isNeverClaimable, type VatBasis } from '../lib/claims';
 import { formatIlsAgorot } from '../reports/money';
@@ -49,7 +49,7 @@ import {
 import { recipientsForRestaurant } from '../notifications/recipients';
 import { enqueueNotification } from '../notifications/outbox';
 import { stripTrailingSlashes } from '../lib/urls';
-import { heldRolesOf, holderOf, waitingOnOf } from '../invoices/holders';
+import { heldRolesOf, holderFor, isShared, managerArrivalSql, waitingOnOf } from '../invoices/holders';
 import { areaTimeZoneOf, byRoutingOf, gapBasisOf, gapFactsOf, openInvoicesOf, type OpenInvoicesSummary } from '../invoices/holding';
 import { DECIDED_PERIODS, loadDecided, type DecidedList } from '../invoices/history';
 import type { Database } from '@restomatch/db';
@@ -215,10 +215,6 @@ function filterWhere(input: QueueFilterInput | undefined) {
     input?.invoiceIds?.length ? inArray(matchRuns.invoiceId, input.invoiceIds) : undefined,
   ];
 }
-
-/** `canDecideGap`'s arrival exception as SQL (lib/roles.ts): an open arrival that the owner's ₪ limit did not route. */
-const managerArrivalSql = (d: SQL) =>
-  sql`(${d}.type = 'UNORDERED_ARRIVAL' AND ${d}.resolution_status = 'open' AND ${d}.requires_role = 'owner' AND ${d}.rule_id <> ${LARGE_WITHOUT_ORDER_RULE})`;
 
 /** The rows of a role's own queue: routed to it, and for the manager the arrivals they may release. */
 function mineWhere(role: UserRole, roles: UserRole[]) {
@@ -412,6 +408,8 @@ export const approvalsRouter = router({
       // A reopened row that still holds a live claim is already claimed (G-14 Q3 R5-5): not
       // "claimable" here either, exactly as queueSummary's count (awaiting.ts) — one allocation.
       const claimable = (r: (typeof rows)[number]) => isClaimableRow(r) && !claims.claimed.has(r.id);
+      const viewer = ctx.session.role;
+      const authority = (r: (typeof rows)[number]) => ({ ...r, status: r.resolutionStatus });
       return rows.map((r) => ({
         ...(r.poId
           ? r
@@ -424,19 +422,21 @@ export const approvalsRouter = router({
          * which would waive it (a rejected duplicate leaves the hold and the leak). Round 7, item 4.
          */
         claimed: claims.claimed.has(r.id),
-        canAct: canDecideGap(ctx.session.role, { ...r, status: r.resolutionStatus }),
+        canAct: canDecideGap(viewer, authority(r)),
         /** Whom it waits for: its routed role, the owner when nobody holds it, or 'unrouted' (owner / manager). */
-        waitingOn: waitingOnOf(r.requiredRole, held),
+        waitingOn: (r.requiredRole == null ? 'unrouted' : holderFor(viewer, authority(r), held)) as AwaitingRouting,
         /** INV-00: why it is with its role (`invoices/holding.ts` GapReason), and who passed it on. */
         reason: gapFacts.reasonOf(r),
         passedOn: gapFacts.passedOnOf(r.id),
         /**
-         * INV-00: whose it is (`holderOf`: as `waitingOn`, but the manager's for no routing, where
+         * INV-00: whose it is for the viewer (`holderFor`: as `waitingOn`, but the manager's for no routing, where
          * `waitingOn` keeps 'unrouted') and since when it waits there (its pass-on, else its
          * creation), the same definition as `holding`, and the VAT basis of `claimAgorot`.
          * `requiredRole` stays the stored role: who may decide is `canAct`.
          */
-        routing: holderOf(r.requiredRole, held),
+        routing: holderFor(viewer, authority(r), held),
+        /** The owner's and the manager's alike (an invoice without an order under the owner's limit). */
+        shared: isShared(authority(r), held),
         since: gapFacts.passedOnOf(r.id)?.at ?? r.createdAt,
         claimBasis: gapBasisOf(r.type),
       }));

@@ -111,7 +111,7 @@ function waitingNotes({ row, ctx, detail }: StoryInput): Pick<Story, 'notes' | '
 }
 
 function actionOf(row: RegisterRow, holding: Holding, pageOpen: boolean, ctx: RowContext): StoryAction {
-  if (holding.decideGapId == null) return { kind: 'theirs', text: notYoursText(holding.role, 'short', ctx.locale) };
+  if (holding.decideGapId == null) return { kind: 'theirs', text: notYoursText(holding.role, 'short', ctx.locale, holding.shared) };
   if (pageOpen) return { kind: 'page', href: pageQuestionHref(row.id) };
   return { kind: onlyToLink(row) ? 'desk' : 'decide', href: deskHref(row.id, holding.decideGapId) };
 }

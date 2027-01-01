@@ -204,6 +204,8 @@ export interface DecidedRow {
   passedOn: PassedOn | null;
   /** As on the queue row: the role it is routed to now (the manager's for no routing), and since when. */
   routing: GapRole;
+  /** Always false here: a decided gap waits for nobody. */
+  shared: boolean;
   since: Date;
   /** The VAT basis of `claimAgorot` (and of the decision's amount). */
   claimBasis: VatBasis;
@@ -755,6 +757,7 @@ export async function loadDecided(
       reason: facts.reasonOf({ id: r.id, ruleId: r.ruleId, type: String(r.type) }),
       passedOn: null,
       routing: holderOf(r.requiredRole, held),
+      shared: false,
       since: r.createdAt,
       claimBasis: gapBasisOf(String(r.type)),
       decision,

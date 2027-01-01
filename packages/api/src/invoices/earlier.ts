@@ -1,7 +1,7 @@
 import { and, discrepancies, eq, invoices, matchRuns, sql, type Database, type UserRole } from '@restomatch/db';
 import { notZeroShortTwin } from '@restomatch/charts';
 import { discrepancyDecidableSql } from '../lifecycle/predicates';
-import type { HeldRoles } from './holders';
+import { managerArrivalSql, type HeldRoles } from './holders';
 import { byRoutingOf } from './holding';
 
 /**
@@ -39,6 +39,8 @@ export async function earlierMonthOf(
       back: sql<number>`(${monthNo(present)} - ${monthNo(sql`(${dated} AT TIME ZONE ${timeZone})`)})::int`,
       routing: discrepancies.requiresRole,
       count: sql<number>`count(*)::int`,
+      /** Of them, what the manager shares with the owner (`byRoutingOf` reads it for the manager alone). */
+      shared: sql<number>`count(*) filter (where ${managerArrivalSql(sql`${discrepancies}`)})::int`,
     })
     .from(discrepancies)
     .innerJoin(matchRuns, and(eq(matchRuns.id, discrepancies.matchRunId), eq(matchRuns.restaurantId, session.restaurantId)))
@@ -56,7 +58,7 @@ export async function earlierMonthOf(
     .orderBy(sql`1`);
 
   for (const back of new Set(rows.map((r) => r.back))) {
-    const month = rows.filter((r) => r.back === back).map((r) => ({ role: r.routing ?? ('unrouted' as const), count: r.count, actCount: 0, ils: null })); // only whose they are is read
+    const month = rows.filter((r) => r.back === back).map((r) => ({ role: r.routing ?? ('unrouted' as const), count: r.count, actCount: session.role === 'manager' ? r.shared : 0, ils: null })); // only whose they are is read
     const own = byRoutingOf(month, session.role, held).find((g) => g.mine);
     if (own) return { monthOffset: -back, count: own.count };
   }

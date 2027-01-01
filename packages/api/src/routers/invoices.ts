@@ -63,7 +63,7 @@ import {
   gapBasisOf,
 } from '../invoices/holding';
 import { earlierMonthOf } from '../invoices/earlier';
-import { heldRolesOf, holderOf, type HeldRoles } from '../invoices/holders';
+import { heldRolesOf, holderFor, isShared, type HeldRoles } from '../invoices/holders';
 import type { VatBasis } from '../lib/claims';
 import { jerusalemDayKey } from '../lib/dueDate';
 import {
@@ -672,6 +672,7 @@ export const invoicesRouter = router({
           }))
       : [];
     const decisions = decidedRows.length > 0 ? await decisionsOf(ctx.db, ctx.session, decidedRows, { held }) : new Map<string, DecisionRecord>();
+    const authority = (f: (typeof findings)[number]) => ({ type: f.type, status: f.resolutionStatus, requiredRole: f.requiresRole, ruleId: f.ruleId });
     const findingOut = (f: (typeof findings)[number]) => {
       const priceLike = /PRICE|TOTAL|VAT|CONTRACT/.test(f.type);
       return {
@@ -692,9 +693,11 @@ export const invoicesRouter = router({
         basis: (money ? gapBasisOf(f.type) : null) as VatBasis | null,
         toleranceUsed: f.toleranceUsed,
         // INV-00 · an undecided gap (one of the approvals queue's rows: open or escalated, not
-        // the ₪0 twin): whose it is (`holderOf`), its rule and since when. A decided one: the
+        // the ₪0 twin): whose it is (`holderFor`), its rule and since when. A decided one: the
         // decision. All null without money.view (the receiver reads this procedure).
-        routing: (gapFacts && held && isQueueRow(f) ? holderOf(f.requiresRole, held) : null) as GapRole | null,
+        routing: (gapFacts && held && isQueueRow(f) ? holderFor(ctx.session.role, authority(f), held) : null) as GapRole | null,
+        /** An undecided gap that is the owner's and the manager's alike (`isShared`). */
+        shared: !!gapFacts && !!held && isQueueRow(f) && isShared(authority(f), held),
         /** The gap has a routed role (`requires_role` set); false for one that `routing` reads as the manager's. */
         routed: (gapFacts && isQueueRow(f) ? f.requiresRole != null : null) as boolean | null,
         reason: (gapFacts && isQueueRow(f) ? gapFacts.reasonOf(f) : null) as GapReason | null,

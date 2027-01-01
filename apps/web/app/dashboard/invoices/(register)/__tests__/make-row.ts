@@ -32,6 +32,7 @@ export function makeHolding(over: Partial<Holding> = {}): Holding {
   const severity = over.severity ?? 'block';
   return {
     role: 'owner',
+    shared: false,
     routed: true,
     mine: true,
     since: daysAgo(10),

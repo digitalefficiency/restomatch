@@ -150,6 +150,7 @@ function demoRow(g: DemoGap, viewer: GapRole): InvoiceListRow {
   const holding: Holding = {
     role: g.role,
     routed: true,
+    shared: false,
     mine: g.role === viewer,
     canAct,
     since: new Date(g.since),
@@ -261,6 +262,8 @@ describe('the demo on 25.10.2026: the reference’s own lines for its four open 
     expect(st.canAct).toBe(false);
     expect(notYoursText(st.role, 'full', 'he')).toBe('ההחלטה אצל הבעלים, ואין צורך בפעולה מצדכם.');
     expect(notYoursText(st.role, 'short', 'he')).toBe('ההחלטה אצל הבעלים.');
+    // An invoice without an order under the owner's limit: both roles.
+    expect(notYoursText('owner', 'short', 'he', true)).toBe('ההחלטה אצל הבעלים או הניהול.');
   });
 });
 
@@ -372,6 +375,8 @@ describe('how long: 0, 1, 2 and many days', () => {
     expect(gapLine(gap(1, 'billed_over_received'), NOW, 'he', TZ)).toBe('אצלכם יום אחד, כי חיוב על יותר ממה שהתקבל חוסם תשלום.');
     expect(gapLine(gap(2, 'billed_over_received'), NOW, 'he', TZ)).toBe('אצלכם יומיים, כי חיוב על יותר ממה שהתקבל חוסם תשלום.');
     expect(gapLine(gap(0, 'duplicate'), NOW, 'he', TZ)).toBe('אצלכם מהיום.');
+    // The owner's and management's alike: both are named, for whoever reads it.
+    for (const mine of [true, false]) expect(gapLine({ ...gap(0, 'blocking'), mine, shared: true }, NOW, 'he', TZ)).toBe('אצל הבעלים או הניהול מהיום.');
     expect(gapLine(gap(1, 'duplicate'), NOW, 'he', TZ)).toBe('אצלכם יום אחד.');
     expect(gapLine(gap(2, 'duplicate'), NOW, 'he', TZ)).toBe('אצלכם יומיים.');
     expect(gapLine(gap(4, 'duplicate'), NOW, 'he', TZ)).toBe('אצלכם 4 ימים.');
