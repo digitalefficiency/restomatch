@@ -499,10 +499,11 @@ describe('which invoices take a check', () => {
     await change();
     expect((await stands(id))!.upToDate).toBe(false);
   });
-  it.each(settled)('%s after the check: it stands', async (_n, change) => {
+  it.each(settled)('%s after the check: it stands, and lets nothing out', async (_n, change) => {
     await check(id);
+    expect((await stands(id))!.clean).toBe(true);
     await change();
-    expect((await stands(id))!.upToDate).toBe(true);
+    expect(await stands(id)).toMatchObject({ upToDate: true, clean: false });
   });
 });
 
@@ -644,5 +645,252 @@ describe('goods that arrived on a note that is not this invoice’s', () => {
     expect(p.status).toBe('differences');
     // The product table does not say "not received" of goods that arrived.
     expect(p.products).toMatchObject([{ qtyReceived: 10, qtyBilled: 10, status: 'ok' }]);
+  });
+});
+
+/**
+ * Money is let out on `clean && upToDate` (by a later package). One setup: the note 9001, 10 kg at ₪10
+ * received on 05.10, and a checked month invoice that bills exactly those. Whatever makes it payable
+ * twice, or hides something, must leave it not clean, whether it was there before the check or came after.
+ */
+describe('clean is asked now, never read from the row', () => {
+  let gr: string;
+  let y: string;
+  /** Another invoice of the supplier, paid. `month`: a consolidated one; else an ordinary one. */
+  async function x(o: { lines?: Line[]; month?: boolean; listed?: string[]; raw?: Record<string, unknown>; status?: string; number?: string; createdAt?: Date; date?: Date } = {}) {
+    const id = await invoice(A, o.lines ?? [{ qty: 10, price: 10 }], o.listed ?? []);
+    await ownerDb
+      .update(invoices)
+      .set({
+        status: (o.status ?? 'paid') as never, invoiceDate: o.date ?? at(6), ...(o.number ? { invoiceNumber: o.number } : {}), ...(o.createdAt ? { createdAt: o.createdAt } : {}),
+        ocrPayload: { provider: 'reconciled', raw: { ...(o.month ? { kind: 'consolidated', periodStart: '2026-10-01', periodEnd: '2026-10-31' } : {}), deliveryNotes: (o.listed ?? []).map((number) => ({ number })), ...o.raw } } as never,
+      })
+      .where(eq(invoices.id, id));
+    return id;
+  }
+  const numberOf = async (id: string) => (await ownerDb.select({ n: invoices.invoiceNumber }).from(invoices).where(eq(invoices.id, id)))[0]!.n!;
+  const poOf = async (grId: string) => (await ownerDb.select({ po: goodsReceipts.poId }).from(goodsReceipts).where(eq(goodsReceipts.id, grId)))[0]!.po!;
+  const runOf = (invoiceId: string, on: { grId?: string; poId?: string }) => ownerDb.insert(matchRuns).values({ restaurantId: A.restaurantId, invoiceId, ...on, overallStatus: 'major' } as never);
+  const is = async (clean: boolean, id = y) => expect(await stands(id)).toMatchObject({ clean });
+  const set = (v: Partial<typeof invoices.$inferInsert>, id = y) => ownerDb.update(invoices).set(v).where(eq(invoices.id, id));
+  const lineText = (rawDescription: string, id = y) => ownerDb.update(invoiceLines).set({ rawDescription }).where(eq(invoiceLines.invoiceId, id));
+  const cucumber = async () => (await ownerDb.insert(products).values({ restaurantId: A.restaurantId, canonicalName: 'מלפפון', category: 'ירקות', defaultUnit: 'kg' } as never).returning())[0]!.id;
+
+  beforeEach(async () => {
+    // The seeded tenant's own invoice is of this supplier too; it bills nothing of October.
+    gr = await note(A, 10, at(5), { number: '9001', price: 10 });
+    y = await invoice(A, [{ qty: 10, price: 10 }]);
+    await check(y);
+    expect(await stands(y)).toMatchObject({ clean: true, upToDate: true, result: 'exact' });
+  });
+
+  describe('the invoice and its notes as they are', () => {
+    it.each(['matched', 'approved', 'paid', 'ocr_pending'])('%s after the check', async (status) => {
+      await set({ status: status as never });
+      await is(false);
+      await set({ status: 'parsed' });
+      await is(true);
+    });
+    it.each(['before', 'after'])('its number is corrected to one that a paid invoice has, read in %s it', async (when) => {
+      await x({ number: 'INV-0100', lines: [{ qty: 1, price: 3, product: salt }], ...(when === 'before' ? { createdAt: new Date('2026-10-02T00:00:00Z') } : {}) });
+      await is(true);
+      await set({ invoiceNumber: 'inv 100' });
+      await is(false);
+    });
+    it('a paid invoice of the same month, line and sum, read in later and created earlier', async () => {
+      await x({ month: true, createdAt: new Date('2026-10-02T00:00:00Z') });
+      await is(false);
+    });
+    it('a second note of 10 kg arrives: a tie, and the other way when it is gone', async () => {
+      const second = await note(A, 10, at(9), { price: 10 });
+      await is(false);
+      const id = await invoice(A, [{ qty: 10, price: 10 }]);
+      await caller(A).undoSet({ invoiceId: y, choiceId: (await stands(y))!.choiceId });
+      await ownerDb.delete(invoices).where(eq(invoices.id, y));
+      const p = await propose(id);
+      expect(p.result).toBe('ambiguous');
+      const s = p.sets.find((o) => o.grIds[0] === gr)!;
+      await press(A, id, s.grIds, s.seen);
+      await is(false, id);
+      await ownerDb.delete(goodsReceipts).where(eq(goodsReceipts.id, second));
+      await is(true, id);
+    });
+    it('it lists the note and its period is corrected', async () => {
+      const raw = { kind: 'consolidated', periodStart: '2026-10-01', periodEnd: '2026-10-31', deliveryNotes: [{ number: '9001' }] };
+      await mark(y, raw);
+      await is(true);
+      await mark(y, { periodStart: '2026-10-08' });
+      await is(false);
+    });
+  });
+
+  describe('another invoice bills the note: a review item with its number', () => {
+    const flagged = async (other: string) => {
+      await is(false);
+      const p = await propose(y);
+      expect(p.flags.billedTwice).toContainEqual(expect.objectContaining({ flag: 'note_billed_twice', noteNumber: '9001', otherInvoice: { invoiceId: other, invoiceNumber: await numberOf(other) } }));
+      // Today's comparison is as it was: nothing of this enters a leak or a letter.
+      expect(p.chosen.claim).toEqual({ exclIls: 0, inclIls: 0 });
+    };
+    it.each(['no note', 'a line', 'a list'])('a line of it names the note, and this one has %s', async (how) => {
+      if (how === 'a line') await lineText('עגבניה ת.מ. 9001');
+      if (how === 'a list') await mark(y, { deliveryNotes: [{ number: '9001' }] });
+      await flagged(await x({ lines: [{ qty: 10, price: 10, text: 'עגבניה ת.מ. 9001' }] }));
+    });
+    it.each(['תעודה 9001', 'תעודת משלוח מס׳ 9001', 'ת.מ. 8999, 9001', 'ת.מ. 8999-9003'])('"%s"', async (text) => flagged(await x({ lines: [{ qty: 1, price: 10, text }] })));
+    it('it lists the note, was created later, and this one lists it too', async () => {
+      await mark(y, { deliveryNotes: [{ number: '9001' }] });
+      await flagged(await x({ month: true, listed: ['9001'] }));
+    });
+    it('disputed: the supplier still asks for the money', async () => flagged(await x({ month: true, listed: ['9001'], status: 'disputed' })));
+    it('a run on the receipt: one linked cucumber line does not hide an unlinked tomato line', async () => {
+      const c = await cucumber();
+      const id = await x({ lines: [{ qty: 3, price: 5, product: c }] });
+      await runOf(id, { grId: gr });
+      await is(true);
+      await ownerDb.insert(invoiceLines).values({ invoiceId: id, rawDescription: 'עגבניה', qtyBilled: '10', unit: 'kg', unitPriceBilled: '10', lineTotal: '100.00' });
+      await flagged(id);
+    });
+    it('a run on the order, made before the goods came', async () => {
+      const id = await x({ status: 'approved' });
+      await runOf(id, { poId: await poOf(gr) });
+      await flagged(id);
+    });
+    it('it was scanned on the receipt', async () => flagged(await x({ raw: { scanGrId: gr } })));
+    it('a standing check of a disputed invoice', async () => {
+      const id = await invoice(A, [{ qty: 10, price: 10, text: 'ת.מ. 9001' }]);
+      await caller(A).undoSet({ invoiceId: y, choiceId: (await stands(y))!.choiceId });
+      await check(id);
+      await lineText('חודש', id);
+      await set({ status: 'disputed' }, id);
+      await check(y);
+      await flagged(id);
+    });
+    it.each<[string, Parameters<typeof x>[0]]>([
+      ['superseded', { raw: { supersededBy: { invoiceId: randomUUID() } } }],
+      ['credited', { raw: { credited: true } }],
+      ['a held duplicate', { raw: { duplicateOf: { invoiceId: randomUUID() } } }],
+      ['of another year (numbers come round again)', { date: new Date('2025-10-06T06:00:00Z') }],
+    ])('not when it is %s', async (_n, o) => {
+      await x({ lines: [{ qty: 10, price: 10, text: 'ת.מ. 9001' }], ...o });
+      await is(true);
+    });
+    it('not when it is another page of this very document', async () => {
+      const id = await x({ lines: [{ qty: 10, price: 10, text: 'ת.מ. 9001' }] });
+      await mark(id, { paidWith: { invoiceId: y } });
+      await is(true);
+    });
+    it('another supplier’s, and another restaurant’s, invoice with the number says nothing here', async () => {
+      const [other, foreign] = [await x({ lines: [{ qty: 1, price: 10, text: 'ת.מ. 9001' }] }), await invoice(B, [{ qty: 1, price: 10, text: 'ת.מ. 9001' }], ['9001'])];
+      await set({ supplierId: otherSupplierId }, other);
+      await is(true);
+      expect(JSON.stringify(await propose(y))).not.toContain(foreign);
+    });
+  });
+
+  describe('another month invoice whose notes nobody knows', () => {
+    const november = { periodStart: '2026-11-01', periodEnd: '2026-11-30' };
+    it.each<[string, Parameters<typeof x>[0]]>([
+      ['created later', {}],
+      ['with no stated period', { raw: { periodStart: null, periodEnd: null }, date: at(31) }],
+      ['of other quantities and sums', { lines: [{ qty: 26.5, price: 9 }] }],
+      ['in two lines', { lines: [{ qty: 4, price: 10 }, { qty: 6, price: 10 }] }],
+      ['disputed', { status: 'disputed' }],
+    ])('%s', async (_n, o) => {
+      const id = await x({ month: true, ...o });
+      await is(false);
+      expect((await propose(y)).flags.sameMonth).toEqual([{ invoiceId: id, invoiceNumber: await numberOf(id) }]);
+    });
+    it.each<[string, () => Promise<unknown>]>([
+      ['it lists others', () => x({ month: true, listed: ['7001'] })],
+      ['a line names another', () => x({ month: true, lines: [{ qty: 3, price: 5, text: 'ת.מ. 7001' }] })],
+      ['of November', () => x({ month: true, raw: november })],
+      ['dated 30.11 with no period', () => x({ month: true, raw: { periodStart: null, periodEnd: null }, date: new Date('2026-11-30T06:00:00Z') })],
+    ])('not when %s', async (_n, make) => {
+      await make();
+      await is(true);
+      expect((await propose(y)).flags.sameMonth).toEqual([]);
+    });
+    it('not when a person checked which notes it covers', async () => {
+      const n2 = await note(A, 3, at(20), { price: 10 });
+      const id = await invoice(A, [{ qty: 3, price: 10 }]);
+      await is(false);
+      const p = await propose(id);
+      expect(p.shown.grIds).toEqual([n2]);
+      await check(id);
+      await is(true);
+      await is(true, id);
+    });
+  });
+
+  describe('what is not goods, or cannot be read', () => {
+    const fee = async (...fees: Array<{ text: string; total: number; qty?: number }>) => {
+      const rows = await ownerDb
+        .insert(invoiceLines)
+        .values(fees.map((f) => ({ invoiceId: y, rawDescription: f.text, qtyBilled: String(f.qty ?? 1), unit: 'kg', unitPriceBilled: String(Math.abs(f.total) / (f.qty ?? 1)), lineTotal: f.total.toFixed(2) })))
+        .returning();
+      const total = 100 + fees.reduce((s, f) => s + f.total, 0);
+      await set({ totalExclVat: total.toFixed(2), vatAmount: (total * 0.18).toFixed(2), totalInclVat: (total * 1.18).toFixed(2), ocrPayload: sql`${invoices.ocrPayload} || ${JSON.stringify({ chargeLineIds: rows.map((r) => r.id) })}::jsonb` as never });
+      await check(y);
+      await is(false);
+      return (await propose(y)).flags.notGoods;
+    };
+    it('a delivery fee', async () => expect(await fee({ text: 'משלוח', total: 500 })).toEqual({ plusAgorot: 50000, minusAgorot: 0 }));
+    it('24 kg that never came', async () => expect(await fee({ text: 'מלפפון', total: 240, qty: 24 })).toEqual({ plusAgorot: 24000, minusAgorot: 0 }));
+    it('+40 and −40', async () => expect(await fee({ text: 'פיקדון', total: 40 }, { text: 'החזר', total: -40 })).toEqual({ plusAgorot: 4000, minusAgorot: -4000 }));
+    it('a fee of ₪0 is nothing to ask about', async () => {
+      await ownerDb.insert(invoiceLines).values({ invoiceId: y, rawDescription: 'משלוח', qtyBilled: '1', unit: 'kg', unitPriceBilled: '0', lineTotal: '0.00' });
+      const [l] = await ownerDb.select().from(invoiceLines).where(and(eq(invoiceLines.invoiceId, y), eq(invoiceLines.rawDescription, 'משלוח')));
+      await set({ ocrPayload: sql`${invoices.ocrPayload} || ${JSON.stringify({ chargeLineIds: [l!.id] })}::jsonb` as never });
+      await check(y);
+      await is(true);
+      expect((await propose(y)).flags.notGoods).toBeNull();
+    });
+    it('a number in the list that is not digits only', async () => {
+      await mark(y, { deliveryNotes: [{ number: '9001' }, { number: 'A-77' }] });
+      await check(y);
+      await is(false);
+      expect((await propose(y)).flags.notInSystem).toBe(1);
+      expect((await stands(y))!.review.notInSystem).toEqual(['A77']);
+    });
+    it.each(['ת.מ. 9001, 9077', 'תעודה 9077', 'ת.מ. 9001/9077', 'ת.מ. 9001 ו-9077'])('"%s" names a note that is not in the system', async (text) => {
+      await lineText(text);
+      const today = await caller(A).proposal({ invoiceId: y });
+      await check(y);
+      await is(false);
+      const p = await propose(y);
+      expect(p.flags.notInSystem).toBe(1);
+      expect(p.result).toBe('none');
+      // For the check only: today's comparison reads the line as it did.
+      expect(today!.reviewItems).toEqual([]);
+    });
+    it('two numbers, both here and both in the set, are clean', async () => {
+      await note(A, 4, at(9), { number: '9077', price: 10 });
+      await ownerDb.update(invoiceLines).set({ rawDescription: 'ת.מ. 9001, 9077', qtyBilled: '14', lineTotal: '140.00' }).where(eq(invoiceLines.invoiceId, y));
+      await set({ totalExclVat: '140.00', vatAmount: '25.20', totalInclVat: '165.20' });
+      await check(y);
+      await is(true);
+      expect((await stands(y))!.grIds).toHaveLength(2);
+    });
+  });
+
+  it('rounding: a warning of one agora does not block when the whole gap is rounding too; six do', async () => {
+    await ownerDb.delete(goodsReceipts).where(eq(goodsReceipts.id, gr));
+    await ownerDb.delete(invoices).where(eq(invoices.id, y));
+    await note(A, 10.1, at(5), { price: 7.35 });
+    await note(A, 10.1, at(12), { price: 7.35 });
+    const bill = async (total: number) => {
+      const id = await invoice(A, [{ qty: 20.2, price: 7.35 }]);
+      await ownerDb.update(invoiceLines).set({ lineTotal: total.toFixed(2) }).where(eq(invoiceLines.invoiceId, id));
+      await set({ totalExclVat: total.toFixed(2), vatAmount: (total * 0.18).toFixed(2), totalInclVat: (total * 1.18).toFixed(2) }, id);
+      const c = await check(id);
+      const clean = (await stands(id))!.clean;
+      await caller(A).undoSet({ invoiceId: id, choiceId: c.choiceId });
+      await ownerDb.delete(invoices).where(eq(invoices.id, id));
+      return clean;
+    };
+    expect(await bill(148.48)).toBe(true);
+    expect(await bill(148.52)).toBe(true);
+    expect(await bill(148.53)).toBe(false); // the finding is six: the order prices, before each note is rounded, come to 148.47
   });
 });

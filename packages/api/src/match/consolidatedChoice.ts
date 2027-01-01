@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
 import { and, auditLog, desc, eq, goodsReceipts, inArray, invoices, purchaseOrders, sql, type Database, type UserRole } from '@restomatch/db';
 import { recordAudit } from '../audit';
+import { localDateKey } from '../contracts/core';
 import { canonicalJson } from '../lifecycle/kernel';
 import {
   loadConsolidatedContext,
@@ -15,6 +16,7 @@ import {
   type OtherInvoice,
   type OutsideNote,
 } from './consolidated';
+import { loadOtherBills, standingChecks, type OtherBills } from './consolidatedBillers';
 import {
   MAX_FITTING_SETS,
   RESIDUAL_CAUSES,
@@ -35,7 +37,9 @@ import {
  * AU-09 · the proposal a person checks, and the record that they did. The record is an audit row and
  * nothing else: it links no note, closes no gap, approves and pays nothing, and no leak, claim,
  * ledger or pay-run figure reads it. `latestSetChoice` is what a later package may read, and of it
- * only `clean` and `upToDate`, both of which must be true.
+ * only `clean` and `upToDate`, both of which must be true. Both are answers about now. A package that
+ * lets money out on them must call it INSIDE the transaction that does so: an answer read before it may
+ * be untrue by the time the money is out.
  */
 
 /** As `approvals.reopen`: the screen offers 10 s, the server takes a late tap. */
@@ -104,9 +108,13 @@ export interface SetReview {
   beingCounted: string[];
   /** The search was cut: other sets may fit. */
   cut: boolean;
+  /** Numbers of other month invoices of the same time whose notes nobody knows: one may bill these. */
+  sameMonth: Array<string | null>;
+  /** Lines marked "not a product" that are not ₪0: nothing compares them. */
+  notGoods: ConsolidatedContext['notGoods'];
 }
 
-/** The last check of a consolidated invoice's notes, as recorded (server-side: it holds a user id). */
+/** The last check of a consolidated invoice's notes (server-side: it holds a user id). */
 export interface ConsolidatedSetChoice {
   choiceId: string;
   invoiceId: string;
@@ -116,11 +124,14 @@ export interface ConsolidatedSetChoice {
   /** The role they held when they checked it: what screens show, never a name. */
   chosenByRole: UserRole | null;
   chosenAt: Date;
+  /** As they are now (as recorded, when the notes are no longer open to the invoice). */
   result: CheckedResult;
   review: SetReview;
   /**
-   * Nothing was left to ask when it was checked: the one exact set, no gap and no part of one, nothing
-   * to review, and no finding on the invoice itself (totals or VAT that do not add up).
+   * Nothing is left to ask now, whatever was true at the press: these notes are the one set that fits,
+   * there is no gap and no part of one beyond rounding, nothing to review, no finding on the invoice
+   * itself (totals or VAT that do not add up), and the invoice still waits for a check (it is not
+   * matched, approved, paid, or being read again).
    */
   clean: boolean;
   subtotalAgorot: number;
@@ -137,6 +148,7 @@ export interface ConsolidatedSetChoice {
 interface ChoiceRow extends Stamp {
   choiceId: string;
   role: UserRole | null;
+  /** These three as they were at the press: history, never an answer. */
   result: CheckedResult;
   review: SetReview;
   clean: boolean;
@@ -175,58 +187,40 @@ interface OpenNotes {
   ctx: ConsolidatedContext;
   free: ConsolidatedContext;
   taken: ReadonlyMap<string, TakenNote>;
+  bills: OtherBills;
 }
 
 async function openNotesOf(db: Database, restaurantId: string, ctx: ConsolidatedContext): Promise<OpenNotes> {
+  const checks = await standingChecks(db, restaurantId, ctx.otherInvoices.map((o) => o.invoiceId));
   const checkedOn = new Map<string, OtherInvoice>();
-  if (ctx.otherInvoices.length > 0) {
-    const rows = await db
-      .selectDistinctOn([auditLog.entityId], { invoiceId: auditLog.entityId, action: auditLog.action, after: auditLog.after })
-      .from(auditLog)
-      .where(
-        and(
-          eq(auditLog.restaurantId, restaurantId),
-          eq(auditLog.entityType, 'invoice'),
-          inArray(auditLog.entityId, ctx.otherInvoices.map((o) => o.invoiceId)),
-          CHECKS,
-        ),
-      )
-      .orderBy(auditLog.entityId, desc(auditLog.at), desc(auditLog.id));
-    for (const r of rows) {
-      if (r.action !== 'consolidated.set_chosen') continue;
-      const by = ctx.otherInvoices.find((o) => o.invoiceId === r.invoiceId)!;
-      for (const grId of (r.after as ChoiceRow).grIds) checkedOn.set(grId, by);
-    }
-  }
+  for (const { disputed, ...by } of ctx.otherInvoices) if (!disputed) for (const grId of checks.get(by.invoiceId) ?? []) checkedOn.set(grId, by);
   const taken = new Map<string, TakenNote>();
   for (const note of ctx.windows.flatMap((w) => w.notes)) {
     const checked = checkedOn.get(note.grId);
     const by = checked ?? note.alreadyBilledOn;
     if (by) taken.set(note.grId, { note, by, checked: !!checked });
   }
-  return { ctx, taken, free: { ...ctx, windows: ctx.windows.map((w) => ({ ...w, notes: w.notes.filter((n) => !taken.has(n.grId)) })) } };
+  return { ctx, taken, bills: await loadOtherBills(db, restaurantId, ctx, checks), free: { ...ctx, windows: ctx.windows.map((w) => ({ ...w, notes: w.notes.filter((n) => !taken.has(n.grId)) })) } };
 }
 
 /**
  * The check that stands for this invoice: null when nobody checked it, or the last check was taken
- * back. `upToDate` compares it with the invoice and the notes as they are now; a caller that acts on a
- * check must require it, and `clean`. `loaded` saves the read when the caller has it already.
+ * back. All it says of the invoice is worked out from the invoice and the notes as they are now, by the
+ * same function as the press. A caller that acts on a check requires `upToDate` and `clean`, and asks
+ * inside the transaction that acts. `loaded` saves the read when the caller has it already.
  */
 export async function latestSetChoice(
   db: Database,
   restaurantId: string,
   invoiceId: string,
-  loaded?: OpenNotes,
+  loaded?: Loaded | null,
 ): Promise<ConsolidatedSetChoice | null> {
   const row = await lastRecord(db, restaurantId, invoiceId);
   if (!row || row.action !== 'consolidated.set_chosen') return null;
   const was = row.after as ChoiceRow;
-  let free = loaded?.free;
-  if (!free) {
-    const ctx = await loadConsolidatedContext(db, restaurantId, invoiceId);
-    free = ctx ? (await openNotesOf(db, restaurantId, ctx)).free : undefined;
-  }
-  const today = free?.active ? notesOf(free, was.grIds) : null;
+  const now = loaded ?? (await loadSets(db, restaurantId, invoiceId));
+  const picked = now?.ctx.active ? compare(now, was.grIds) : null;
+  const verdict = now && picked ? verdictOf(now, picked) : { result: was.result, review: was.review, clean: false };
   const { grIds, subtotalAgorot, gapAgorot, paidHash, notesHash } = was;
   return {
     choiceId: was.choiceId,
@@ -235,12 +229,10 @@ export async function latestSetChoice(
     chosenBy: row.userId,
     chosenByRole: was.role,
     chosenAt: row.at,
-    result: was.result,
-    review: was.review,
-    clean: was.clean === true,
+    ...verdict,
     subtotalAgorot,
     residual: was.residual,
-    upToDate: !!free && !!today && seenOf(stampOf(free, today.notes)) === seenOf({ grIds, subtotalAgorot, gapAgorot, paidHash, notesHash }),
+    upToDate: picked?.option.seen === seenOf({ grIds, subtotalAgorot, gapAgorot, paidHash, notesHash }),
   };
 }
 
@@ -284,8 +276,11 @@ export interface ConsolidatedSetProposal {
   chosen: ConsolidatedProposal;
   flags: {
     otherMonth: ConsolidatedReviewItem[];
-    /** With the invoice that bills each. */
+    /** With the invoice that bills each. `noteNumber` null: a month-total line, a note with no number (its day is given), or the invoice's own number. */
     billedTwice: ConsolidatedReviewItem[];
+    /** Other month invoices of the same time whose notes nobody knows. */
+    sameMonth: OtherInvoice[];
+    notGoods: ConsolidatedContext['notGoods'];
     notInSystem: number;
     /** Notes of the period left out because a person checked another invoice against them. */
     checkedElsewhere: number;
@@ -352,11 +347,11 @@ async function loadSets(db: Database, restaurantId: string, invoiceId: string): 
 interface Compared {
   option: SetOption;
   proposal: ConsolidatedProposal;
-  review: { billedTwice: ConsolidatedReviewItem[]; otherMonth: ConsolidatedReviewItem[] };
+  review: { billedTwice: ConsolidatedReviewItem[]; otherMonth: ConsolidatedReviewItem[]; sameMonth: OtherInvoice[] };
 }
 
 /** The invoice against these notes; null when they are not all open to it. */
-function compare({ free, taken, outside }: Loaded, grIds: readonly string[]): Compared | null {
+function compare({ free, taken, outside, bills }: Loaded, grIds: readonly string[]): Compared | null {
   const found = notesOf(free, grIds);
   if (!found) return null;
   const proposal = free.build(found.window, found.notes);
@@ -373,8 +368,10 @@ function compare({ free, taken, outside }: Loaded, grIds: readonly string[]): Co
     notInSystem: free.missingNoteNumbers.size,
   });
 
+  /** Null when no line of the gap is this note's: its ₪ is not known here, and is never ₪0. */
   const amountOf = (cause: 'billedTwice' | 'otherMonth', number: string) =>
-    residual.parts[cause].lines.filter((l) => l.noteNumber === number).reduce((s, l) => s + l.agorot, 0) / 100;
+    residual.parts[cause].lines.filter((l) => l.noteNumber === number).reduce((s, l) => s + l.agorot, 0) / 100 || null;
+  const { month } = found.window;
   const billedOn = new Map([
     ...[...outside].flatMap(([n, o]) => (o.why === 'billedTwice' ? [[n, o.otherInvoice] as const] : [])),
     ...twice.map((t) => [t.note.number!, t.by] as const),
@@ -383,15 +380,27 @@ function compare({ free, taken, outside }: Loaded, grIds: readonly string[]): Co
     const own = new Set(more.map((m) => m.noteNumber));
     return [...more, ...(proposal.reviewItems ?? []).filter((r) => r.flag === flag && (r.noteNumber == null || !own.has(r.noteNumber)))];
   };
+  const twiceItem = (noteNumber: string | null, otherInvoice: OtherInvoice | null, more: Partial<ConsolidatedReviewItem> = {}): ConsolidatedReviewItem => ({
+    flag: 'note_billed_twice', tier: 'T2', noteNumber, amountIls: null, otherInvoice, blocksMatched: true, ...more,
+  });
   return {
     proposal,
     review: {
       billedTwice: items(
         'note_billed_twice',
-        [...billedOn].map(([noteNumber, otherInvoice]) => ({
-          flag: 'note_billed_twice', tier: 'T2', noteNumber, amountIls: amountOf('billedTwice', noteNumber), otherInvoice, blocksMatched: true,
-        })),
+        [
+          ...[...billedOn].map(([number, by]) => twiceItem(number, by, { amountIls: amountOf('billedTwice', number) })),
+          // Notes among those compared that another invoice asks for too.
+          ...found.notes.flatMap((n) => {
+            const by = bills.byNote.get(n.grId);
+            return by && !(n.number && billedOn.has(n.number)) ? [twiceItem(n.number, by, n.number ? {} : { receivedOn: localDateKey(n.receivedAt, free.timeZone) })] : [];
+          }),
+          ...(bills.sameNumber ? [twiceItem(null, bills.sameNumber)] : []),
+        ],
       ),
+      sameMonth: bills.unknownMonths
+        .filter((o) => o.months.some((m) => m.start < month.end && month.start < m.end))
+        .map(({ invoiceId, invoiceNumber }) => ({ invoiceId, invoiceNumber })),
       otherMonth: items(
         'note_other_month',
         [...outside].flatMap(([noteNumber, o]) =>
@@ -418,7 +427,48 @@ const takesCheck = (ctx: ConsolidatedContext) => ctx.status === 'parsed' && ctx.
 /** Subtotal + VAT is the total to pay, but for cash rounding. No finding says so when it is not. */
 function addsUp(ctx: ConsolidatedContext): boolean {
   const [excl, vat, incl] = ctx.paid.totals;
-  return excl != null && vat != null && incl != null && Math.abs(ag(Number(excl)) + ag(Number(vat)) - ag(Number(incl))) <= 5;
+  return excl != null && vat != null && incl != null && isRounding(ag(Number(excl)) + ag(Number(vat)) - ag(Number(incl)));
+}
+
+/** Agorot that only rounding makes: what a product or a whole invoice may be off by and still fit. */
+const ROUNDING_AGOROT = 5;
+const isRounding = (agorot: number) => Math.abs(agorot) <= ROUNDING_AGOROT;
+
+/**
+ * What a check of these notes is worth, now. The one place that says so: the press records its answer as
+ * history, and every later read asks again.
+ */
+function verdictOf({ free, found }: Loaded, { option, proposal, review: items }: Compared): Pick<ConsolidatedSetChoice, 'result' | 'review' | 'clean'> {
+  const ids = [...option.grIds].sort().join();
+  const offered = found.sets.findIndex((x) => [...x.grIds].sort().join() === ids);
+  const result: CheckedResult =
+    found.result === 'exact' ? (offered === 0 ? 'exact' : offered > 0 ? 'option' : 'none') : found.result === 'ambiguous' && offered >= 0 ? 'option' : 'none';
+  const review: SetReview = {
+    billedTwice: items.billedTwice.map((r) => r.noteNumber),
+    otherMonth: items.otherMonth.map((r) => r.noteNumber),
+    notInSystem: [...free.missingNoteNumbers].sort(),
+    beingCounted: [...free.pendingNoteNumbers].sort(),
+    cut: found.truncated,
+    sameMonth: items.sameMonth.map((o) => o.invoiceNumber),
+    notGoods: free.notGoods,
+  };
+  const { residual } = option;
+  const clean =
+    takesCheck(free) &&
+    result === 'exact' &&
+    !review.cut &&
+    !review.notGoods &&
+    review.billedTwice.length + review.otherMonth.length + review.notInSystem.length + review.beingCounted.length + review.sameMonth.length === 0 &&
+    (proposal.reviewItems ?? []).length + (proposal.pendingNotes ?? []).length === 0 &&
+    isRounding(residual.gapAgorot) &&
+    isRounding(residual.parts.unexplained.restAgorot) &&
+    RESIDUAL_CAUSES.every((c) => residual.parts[c].lines.every((l) => isRounding(l.agorot))) &&
+    // A finding of ₪0 is not rounding: its ₪ is not known.
+    proposal.findings.every((f) => f.severity === 'info' || (f.type !== 'DUPLICATE_INVOICE' && f.deltaAmount !== 0 && isRounding(ag(f.deltaAmount)))) &&
+    // Every line compared is a line of this invoice (none of another page of its document).
+    free.lines.every((l) => free.lineTexts.has(l.id)) &&
+    addsUp(free);
+  return { result, review, clean };
 }
 
 /** Null when the invoice is not a consolidated one (or has no supplier or no lines). */
@@ -448,6 +498,7 @@ export async function consolidatedSetProposal(db: Database, restaurantId: string
     chosen,
     flags: {
       ...shown.review,
+      notGoods: ctx.notGoods,
       notInSystem: ctx.missingNoteNumbers.size,
       checkedElsewhere: [...taken.values()].filter((t) => t.checked).length,
     },
@@ -531,16 +582,8 @@ export async function chooseSet(
   if (standing?.upToDate && standing.grIds.join() === stamp.grIds.join()) return { ...viewOf(standing), recorded: false };
 
   // What they chose, decided here and not by what the screen sent.
-  const offered = found.sets.findIndex((x) => [...x.grIds].sort().join() === stamp.grIds.join());
-  const result: CheckedResult = found.result === 'exact' ? (offered === 0 ? 'exact' : offered > 0 ? 'option' : 'none') : found.result === 'ambiguous' && offered >= 0 ? 'option' : 'none';
+  const verdict = verdictOf(loaded, picked);
   const { residual } = picked.option;
-  const review: SetReview = {
-    billedTwice: picked.review.billedTwice.map((r) => r.noteNumber),
-    otherMonth: picked.review.otherMonth.map((r) => r.noteNumber),
-    notInSystem: [...free.missingNoteNumbers].sort(),
-    beingCounted: [...free.pendingNoteNumbers].sort(),
-    cut: found.truncated,
-  };
   const after: ChoiceRow & Record<string, unknown> = {
     ...stamp,
     choiceId: randomUUID(),
@@ -548,19 +591,9 @@ export async function chooseSet(
     automationId: 'A14',
     mode: found.mode,
     proposed: found.result,
-    result,
+    ...verdict,
     // The product's one proposal is what the person confirmed (the package's own measure).
-    matchedProposal: result === 'exact',
-    review,
-    clean:
-      result === 'exact' &&
-      !review.cut &&
-      residual.gapAgorot === 0 &&
-      RESIDUAL_CAUSES.every((c) => residual.parts[c].agorot === 0 && residual.parts[c].lines.length === 0) &&
-      review.billedTwice.length + review.otherMonth.length + review.notInSystem.length + review.beingCounted.length === 0 &&
-      picked.proposal.status === 'matched' &&
-      picked.proposal.findings.every((f) => f.severity === 'info') &&
-      addsUp(free),
+    matchedProposal: verdict.result === 'exact',
     residual: {
       gapAgorot: residual.gapAgorot,
       parts: Object.fromEntries(RESIDUAL_CAUSES.map((c) => [c, residual.parts[c].agorot])) as Record<ResidualCause, number>,

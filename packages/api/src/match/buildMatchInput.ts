@@ -498,7 +498,7 @@ export async function buildMatchInputForInvoice(
     // hide it). When the invoice carries the same charge line, the two pair on a
     // synthetic key at ₪0 (no MISSING for a charge that did arrive); otherwise the
     // order's charge line is unpriced (₪0).
-    const invoiceCharges = invLineRows.filter((l) => chargeIds.has(l.id));
+    const invoiceCharges = invLineRows.filter(isCharge);
     const chargeOnly = kept.length === 0 ? poLineRows.filter((p) => p.charge === true) : [];
     const used = new Set<string>();
     const pairedChargePo = chargeOnly.map((p) => {

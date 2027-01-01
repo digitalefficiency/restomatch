@@ -132,6 +132,40 @@ export function deliveryNoteNumberIn(text: string | null | undefined): string | 
   return m ? normalizeDeliveryNoteNumber(m[1]!) : null;
 }
 
+/** Every way a line says "delivery note": `ת.מ.`, `ת. משלוח`, `תעודה`, `תעודת משלוח מס׳`, `DN`, `delivery note`. */
+const NOTE_WORDS = String.raw`(?:${HE_PREFIX}|(?<![א-ת])ת\s*[.״"׳']\s*משלוח|(?<![א-ת])[הולבמש]{0,2}תעוד(?:ה|ת|ות)(?:\s+ה?משלוח)?(?![א-ת])|${DN_PREFIX}|\bdelivery\s+notes?\b)\s*(?:מס(?:פר|פרי)?['׳.]?|nos?\.?)?\s*[:#–-]?\s*`;
+/** Not a quantity, a price or a date: "9001, 12 ק״ג", "9001, 5.50". */
+const NOT_A_QTY = String.raw`(?![0-9A-Za-z])(?!\s*(?:\.\d|%|₪|[x×*]|ש["״]ח|ק["״]?ג|קילו|גר|ג['׳]|יח|ל['׳]|ליטר|מ["״]ל|ארגז|קרטון|kg|gr?\b|l\b|ml\b))`;
+const NOTES_RE = new RegExp(`${NOTE_WORDS}((?:[A-Za-z]{1,3}[-/]?)?\\d[0-9A-Za-z]*)((?:\\s*(?:[,،;/+&–—-]|ו-?|עד|and|to)\\s*(?:${NOTE_WORDS})?\\d+${NOT_A_QTY})*)`, 'gi');
+const MORE_RE = new RegExp(`\\s*([,،;/+&–—-]|ו-?|עד|and|to)\\s*(?:${NOTE_WORDS})?(\\d+)`, 'gi');
+const DATE_RE = /(?<!\d)\d{1,2}[./]\d{1,2}[./]\d{2,4}(?!\d)/g;
+
+/**
+ * EVERY delivery-note number a line names, normalised, and the ranges it gives ("9001-9003", whose two
+ * ends are among the numbers). Wider than {@link deliveryNoteNumberIn}, for a person's check of an
+ * invoice (AU-09) and not for a comparison: it reads "תעודה 9077", lists and ranges, and when it is not
+ * sure it names a number too many, which is a question, and not one too few. "9001/2" is 9001 and 9002.
+ */
+export function deliveryNoteNumbersIn(text: string | null | undefined): { numbers: string[]; ranges: Array<[number, number]> } {
+  const numbers = new Set<string>();
+  const ranges: Array<[number, number]> = [];
+  const add = (raw: string) => {
+    const n = normalizeDeliveryNoteNumber(raw);
+    if (n) numbers.add(n);
+  };
+  for (const m of (text ?? '').replace(DATE_RE, ' ').matchAll(NOTES_RE)) {
+    let last = m[1]!;
+    add(last);
+    for (const [, separator, digits] of (m[2] ?? '').matchAll(MORE_RE)) {
+      const next = digits!.length < last.length && /^\d+$/.test(last) ? last.slice(0, last.length - digits!.length) + digits! : digits!;
+      add(next);
+      if (/^(?:[–—-]|עד|to)$/i.test(separator!) && Number(next) > Number(last)) ranges.push([Number(last), Number(next)]);
+      last = next;
+    }
+  }
+  return { numbers: [...numbers], ranges };
+}
+
 /** Postgres twins of the patterns (ARE has the same look-around; `''` is a quote inside the literal). */
 const NOTE_PG_HE = `(?<![א-ת])ת\\s*[.״"׳'']\\s*מ(?![א-ת])\\s*[.״"׳'']?\\s*#?\\s*([0-9][0-9A-Za-z]*)`;
 const NOTE_PG_DN = `(?<![A-Za-z0-9_])[Dd][Nn](?![A-Za-z0-9_])\\s*#?\\s*([0-9][0-9A-Za-z]*)`;

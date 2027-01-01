@@ -27,12 +27,13 @@ import {
 } from '@restomatch/matching';
 import { claimableLines, sumClaims, vatBasisOf, type VatBasis } from '../lib/claims';
 import { addCalendarDaysInTz, startOfDayInTz } from '../lib/time';
-import { buildMatchInputForInvoice } from './buildMatchInput';
+import { buildMatchInputForInvoice, readChargeLineIds } from './buildMatchInput';
 import { localDateKey } from '../contracts/core';
 import {
   closedReceiptSql,
   countedLineSql,
   deliveryNoteNumberIn,
+  deliveryNoteNumbersIn,
   deliveryNoteNumberSql,
   normalizeDeliveryNoteNumber,
 } from './receiptTruth';
@@ -953,6 +954,13 @@ export function readConsolidatedRaw(payload: unknown): ConsolidatedRaw | null {
   };
 }
 
+/** Every note number a payload lists, one that is not digits only ("A-77") too: a check says it, a comparison skips it. */
+export function listedNumbersIn(payload: unknown): string[] {
+  const notes = (payload as { raw?: { deliveryNotes?: unknown } | null } | null | undefined)?.raw?.deliveryNotes;
+  const texts = (Array.isArray(notes) ? notes : []).map((n) => String((n as { number?: unknown } | null)?.number ?? '').trim());
+  return [...new Set(texts.filter(Boolean).map((v) => normalizeDeliveryNoteNumber(v) ?? v))];
+}
+
 /** A local calendar date 'YYYY-MM-DD' → the start of that day in `tz`. */
 const localDayStart = (d: string, tz: string) => startOfDayInTz(new Date(`${d}T12:00:00Z`), tz);
 
@@ -990,6 +998,14 @@ export function candidatePeriods(at: Date, raw: ConsolidatedRaw | null, tz: stri
   if (day > EARLY_MONTH_DAYS) return [own];
   const prev = consolidatedPeriod(addCalendarDaysInTz(at, -day, tz), tz);
   return [own, { start: prev.start, end: prev.end }];
+}
+
+/** Pure: the months themselves of `candidatePeriods`, one for each and in their order, without the days at the edges. */
+export function candidateMonths(at: Date, raw: ConsolidatedRaw | null, tz: string = DEFAULT_TZ): Array<{ start: Date; end: Date }> {
+  if (raw?.periodStart && raw.periodEnd) return candidatePeriods(at, raw, tz);
+  const own = consolidatedPeriod(at, tz);
+  const months = [own, consolidatedPeriod(addCalendarDaysInTz(own.monthStart, -1, tz), tz)];
+  return candidatePeriods(at, raw, tz).map((_, i) => ({ start: months[i]!.monthStart, end: months[i]!.monthEnd }));
 }
 
 /**
@@ -1215,6 +1231,9 @@ async function noteReceipts(
 /** Whole days between two local dates 'YYYY-MM-DD' (b − a). */
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
+/** A held duplicate, superseded or credited invoice asks for no money. */
+export const isVoid = (raw: { duplicateOf?: unknown; supersededBy?: unknown; credited?: unknown }) => !!raw.duplicateOf || !!raw.supersededBy || !!raw.credited;
+
 /** The consolidated invoices of a supplier (payload kind 'consolidated'), with what they list. */
 async function consolidatedInvoicesOf(db: Database, restaurantId: string, supplierId: string, tz: string) {
   const rows = await db
@@ -1247,7 +1266,8 @@ async function consolidatedInvoicesOf(db: Database, restaurantId: string, suppli
       period: periodOfInvoice(r.invoiceDate ?? r.createdAt, raw, tz),
       // A disputed, held-duplicate, superseded or credited ריכוז bills nothing: it
       // never makes another invoice's note "billed twice" nor hides a note.
-      active: r.status !== 'disputed' && !flags.duplicateOf && !flags.supersededBy && !flags.credited,
+      active: r.status !== 'disputed' && !isVoid(flags),
+      void: isVoid(flags),
     };
   });
 }
@@ -1308,8 +1328,13 @@ export async function consolidatedProposal(
 export interface ConsolidatedContext {
   invoiceId: string;
   supplierId: string;
-  /** Its own list of notes (empty: it lists none), and the numbers its lines name. */
+  timeZone: string;
+  /** Its own list of notes (empty: it lists none). */
   listedNumbers: string[];
+  /**
+   * Every other number it names, read as widely as can be (`deliveryNoteNumbersIn`, and what the list
+   * holds that is not digits only). For the check: `build` compares by `lineNotes`, as always.
+   */
   namedNumbers: string[];
   subtotalIls: number;
   lines: InvoiceLineInput[];
@@ -1318,7 +1343,8 @@ export interface ConsolidatedContext {
   /** No receipt at all · only receipts still being counted. */
   missingNoteNumbers: ReadonlySet<string>;
   pendingNoteNumbers: ReadonlySet<string>;
-  windows: Array<{ start: Date; end: Date; notes: DeliveryNoteData[] }>;
+  /** `month`: the same period without the days at its edges. */
+  windows: Array<{ start: Date; end: Date; month: { start: Date; end: Date }; notes: DeliveryNoteData[] }>;
   build: (period: { start: Date; end: Date }, notes: DeliveryNoteData[]) => ConsolidatedProposal;
   /** Closed notes its lines name that are in no window: another month's, or billed on another invoice. */
   outsideNotes: ReadonlyMap<string, OutsideNote>;
@@ -1327,8 +1353,10 @@ export interface ConsolidatedContext {
   status: string;
   /** All that decides what is paid, as stored: the header's totals and every line, charge lines too. */
   paid: { totals: Array<string | null>; lines: unknown[][] };
-  /** The supplier's other consolidated invoices that bill something (`active`). */
-  otherInvoices: OtherInvoice[];
+  /** The lines marked "not a product" that are not ₪0, signed agorot before VAT; null when there is none. */
+  notGoods: { plusAgorot: number; minusAgorot: number } | null;
+  /** The supplier's other consolidated invoices that ask for money. A disputed one still does, though today's reads skip it. */
+  otherInvoices: Array<OtherInvoice & { disputed: boolean }>;
 }
 export interface OutsideNote {
   why: 'otherMonth' | 'billedTwice';
@@ -1414,8 +1442,12 @@ export async function loadConsolidatedContext(
   // - a closed one → cross-matched; note_other_month when its Israel day is outside the stated period.
   const named = [...new Set(invoiceLineNotes.values())];
   const listed = [...new Set([...raw.deliveryNoteNumbers, ...named])];
+  // What only the check reads (the sets below, and so today's comparison, know nothing of them).
+  const alsoNamed = [
+    ...new Set([...listedNumbersIn(inv.ocrPayload), ...lineRows.flatMap((l) => [l.d, l.dEn].flatMap((t) => deliveryNoteNumbersIn(t).numbers))]),
+  ].filter((n) => !listed.includes(n));
   const periods = candidatePeriods(at, raw, tz);
-  const receipts = await noteReceipts(db, restaurantId, inv.supplierId, listed, {
+  const receipts = await noteReceipts(db, restaurantId, inv.supplierId, [...listed, ...alsoNamed], {
     from: addCalendarDaysInTz(new Date(Math.min(...periods.map((p) => p.start.getTime()))), -NUMBER_MATCH_DAYS, tz),
     to: addCalendarDaysInTz(new Date(Math.max(...periods.map((p) => p.end.getTime()))), NUMBER_MATCH_DAYS, tz),
   });
@@ -1445,6 +1477,10 @@ export async function loadConsolidatedContext(
       if (outside.d > 0) otherMonthNotes.push({ number: n, receivedOn: outside.day, daysOutside: outside.d });
     }
   }
+
+  const alsoReceipts = (n: string) => receipts.filter((r) => r.number === n);
+  const alsoMissing = alsoNamed.filter((n) => alsoReceipts(n).length === 0);
+  const alsoPending = alsoNamed.filter((n) => !alsoReceipts(n).some((r) => r.closed) && alsoReceipts(n).some((r) => r.status === 'pending'));
 
   // §9 note_billed_twice for MONTH-TOTAL lines (no note number): an earlier active
   // consolidated invoice of this supplier for the same period billing the same line
@@ -1515,11 +1551,15 @@ export async function loadConsolidatedContext(
     });
 
   const supplierId = inv.supplierId;
+  const marked = readChargeLineIds(inv.ocrPayload);
+  const fees = lineRows.filter((l) => marked.has(l.id) && !l.productId).map((l) => toAgorot(Number(l.lineTotal))).filter((a) => a !== 0);
+  const sumOf = (rows: number[]) => rows.reduce((a, b) => a + b, 0);
+  const notGoods = fees.length > 0 ? { plusAgorot: sumOf(fees.filter((a) => a > 0)), minusAgorot: sumOf(fees.filter((a) => a < 0)) } : null;
   const goodsLines = new Set(built.input.invoiceLines.map((l) => l.id));
   const findOutside = async (windows: ConsolidatedContext['windows']) => {
     const compared = new Set(windows.flatMap((w) => w.notes.map((n) => n.number)));
     const closed = new Set(receipts.filter((r) => r.closed).map((r) => r.number));
-    const numbers = named.filter((n) => closed.has(n) && !compared.has(n));
+    const numbers = [...named, ...alsoNamed].filter((n) => closed.has(n) && !compared.has(n));
     if (numbers.length === 0) return;
     const from = Math.min(...periods.map((p) => p.start.getTime()));
     const to = Math.max(...periods.map((p) => p.end.getTime()));
@@ -1550,13 +1590,14 @@ export async function loadConsolidatedContext(
       invoiceId,
       supplierId,
       listedNumbers: raw.deliveryNoteNumbers,
-      namedNumbers: named,
+      timeZone: tz,
+      namedNumbers: [...named, ...alsoNamed],
       subtotalIls: built.input.invoice.totalExclVat,
       lines: built.input.invoiceLines,
       lineNotes: invoiceLineNotes,
       lineTexts: new Map(lineRows.map((l) => [l.id, l.d ?? l.dEn ?? null])),
-      missingNoteNumbers,
-      pendingNoteNumbers,
+      missingNoteNumbers: new Set([...missingNoteNumbers, ...alsoMissing]),
+      pendingNoteNumbers: new Set([...pendingNoteNumbers, ...alsoPending]),
       windows,
       build,
       active: ofSupplier.some((c) => c.id === invoiceId && c.active),
@@ -1565,7 +1606,8 @@ export async function loadConsolidatedContext(
         totals: [inv.totalExclVat, inv.vatAmount, inv.totalInclVat],
         lines: lineRows.map((l) => [l.productId, l.supplierSku, l.d ?? l.dEn, l.qtyBilled, l.unit, l.unitPriceBilled, l.lineTotal, goodsLines.has(l.id)]),
       },
-      otherInvoices: others.filter((o) => o.active).map((o) => ({ invoiceId: o.id, invoiceNumber: o.number })),
+      notGoods,
+      otherInvoices: others.filter((o) => !o.void).map((o) => ({ invoiceId: o.id, invoiceNumber: o.number, disputed: !o.active })),
       outsideNotes,
     };
   };
@@ -1576,9 +1618,10 @@ export async function loadConsolidatedContext(
     // that finds the most listed notes (ties: its own month) — and flagged when
     // another active, EARLIER invoice already lists them near that period, or another
     // invoice's match run used the very receipt.
-    let period = periodOfInvoice(at, raw, tz);
+    const months = candidateMonths(at, raw, tz);
+    let period = { ...periodOfInvoice(at, raw, tz), month: months[0]! };
     let loaded: LoadedNote[] = [];
-    for (const p of candidatePeriods(at, raw, tz)) {
+    for (const [i, p] of candidatePeriods(at, raw, tz).entries()) {
       const found = await loadDeliveryNotes(
         db,
         restaurantId,
@@ -1591,7 +1634,7 @@ export async function loadConsolidatedContext(
         { excludeCoveredExcept: invoiceId },
       );
       if (found.length > loaded.length) {
-        period = p;
+        period = { ...p, month: months[i]! };
         loaded = found;
       }
     }
@@ -1616,7 +1659,8 @@ export async function loadConsolidatedContext(
   // match run, or by listing them) — for an early-month invoice without a stated
   // period, its own month and the one before, whichever fits better.
   const windows: ConsolidatedContext['windows'] = [];
-  for (const period of candidatePeriods(at, raw, tz)) {
+  const months = candidateMonths(at, raw, tz);
+  for (const [i, period] of candidatePeriods(at, raw, tz).entries()) {
     // Notes another active ריכוז near this period lists are its, not this one's.
     const listedElsewhere = new Set(
       others.filter((c) => c.active && periodsNear(c.period, period)).flatMap((c) => c.raw.deliveryNoteNumbers),
@@ -1627,7 +1671,7 @@ export async function loadConsolidatedContext(
         onlyUncovered: true,
       })
     ).filter((n) => !n.number || !listedElsewhere.has(n.number));
-    windows.push({ ...period, notes });
+    windows.push({ ...period, month: months[i]!, notes });
   }
   return contextOf(windows);
 }
