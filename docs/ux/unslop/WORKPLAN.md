@@ -261,6 +261,7 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - Your own commits touch only your files and your seams. For the boundary check, give the script the paths of your own
   commits: `git log --no-merges --name-only --format= HEAD --not origin/main $(git branch -r --list
   'origin/claude/unslop-0[1-8]-*') | node … --changed UNSLOP-09 --stdin`.
+- **The joint pull request is #420**, open as a draft since 1 January, 00:05 UTC, at `9e4c5d83`.
 - Your pull request is the one the owner merges. Its text lists the packages it carries, one line and a link each.
   Before you open it: the type check, lint, all unit tests with a test database, and `apps/web/e2e/UNSLOP-*.spec.ts` of
   every package, in parts.
@@ -429,6 +430,9 @@ and #400, without package 10.
 - A third time at 22:40 UTC, with #398 at `e5c3eb33` and `e94cd5f0` of UNSLOP-09: type checks clean, web 5,567, API 4,526,
   worker 479 and the other packages 858 passed. Two failed: `close.test.ts:155`, which fails on `main` too in the last two
   hours of a month, and the cookie list test of #415, which met a new file of #398 (`with-invoices-cookies.patch`).
+- **The last time, on the last push of both**, 00:16 UTC on 1 January: #398 at `999ab58e`, `9e4c5d83` of UNSLOP-09, package 10
+  at `b43434b7` and #412, with the three patches. Type checks clean, and every unit test passes: web 5,568, API 4,527 (20
+  skipped), worker 479 and the other packages 858, none failed.
 
 **The whole browser suite, on `main` and on the joined version**, both on a finished build in the night of 31.12.2026 to
 01.01.2027 (22:00 UTC is midnight in Israel):
