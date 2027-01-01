@@ -183,7 +183,7 @@ function Gap({ residual, byNote, t, locale }: { residual: Residual; byNote: bool
               <details className="group" data-testid={`set-cause-${cause}`}>
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm text-ink [&::-webkit-details-marker]:hidden">
                   <ChevronDown className="h-4 w-4 shrink-0 text-muted transition-transform duration-micro group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
-                  <span className="flex-1">{t(`set.cause.${cause}`)}</span>
+                  <span className="flex-1">{byNote && cause === 'unexplained' ? t('set.byNote') : t(`set.cause.${cause}`)}</span>
                   <Money agorot={part.agorot} locale={locale} less={less} strong />
                 </summary>
                 <ul className="space-y-1 pb-3 ps-6 text-sm text-muted">

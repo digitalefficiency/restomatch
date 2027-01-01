@@ -8,7 +8,8 @@ import { unitConversionFactor } from '@restomatch/matching';
  *  1. A contract row covers a product from one supplier on [validFrom, validTo]
  *     (restaurant-local calendar dates, inclusive; validTo null = open-ended).
  *  2. The contract IN FORCE on the invoice's local date is the covering row with
- *     the LATEST validFrom (a renegotiated price supersedes the old one).
+ *     the LATEST validFrom (a renegotiated price supersedes the old one). On a
+ *     month invoice each delivery is held against the contract of the day it came.
  *  3. Contract beats PO as a CEILING: when both exist and the PO price is above
  *     the contract (or missing), the contract price is the expected unit price
  *     fed to the engine (buildMatchInput), so an over-contract line is a
