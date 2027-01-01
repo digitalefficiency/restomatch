@@ -240,6 +240,16 @@ describe('the paper photographed on the receipt', () => {
     await settle(id, '61036');
     expect((await receipt(r)).deliveryNoteNumber).toBe('700');
     expect(await waiting()).not.toContain(id);
+    // What a screen says of the paper is what the receipt carries, never the number that was not taken.
+    expect((await as('receiver').receiving.getInvoice({ invoiceId: id })).deliveryNote).toEqual({ number: '700' });
+  });
+
+  it('a person corrects the number that was read: the paper says the new one, and its printed number is kept', async () => {
+    const r = await delivery(5);
+    const id = await photographed(r, { number: '61036' });
+    await settle(id, '61036');
+    await as().deliveryNote.set({ receiptId: r, number: '61039' });
+    expect(await paper(id)).toMatchObject({ raw: { deliveryNote: { number: '61039', printed: '61036' } } });
   });
 
   it('no number could be read: it waits, until a person types the number on the receipt', async () => {

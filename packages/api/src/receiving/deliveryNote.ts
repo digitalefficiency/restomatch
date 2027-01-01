@@ -170,7 +170,7 @@ async function writeTyped(tx: Database, session: MemberSession, papers: Paper[],
   for (const p of papers) {
     const raw = objectOf(objectOf(p.ocrPayload).raw);
     if (number === null) await mark(tx, session.restaurantId, p, null);
-    else if (!raw[MARK] && !isOthers(raw)) await mark(tx, session.restaurantId, p, { receiptId: r.id, number });
+    else if (objectOf(raw[MARK]).number !== number && !isOthers(raw)) await mark(tx, session.restaurantId, p, { receiptId: r.id, number });
   }
   return changed;
 }
@@ -224,7 +224,7 @@ export function settleDeliveryNotePaper(
       number = read ?? (own && isNote && !isOthers(raw) ? number : null);
       await write(tx, by, r, number, { source: 'read', invoiceId: p.id });
     }
-    const done = isNote && !isOthers(raw) && number !== null ? { receiptId, number: read ?? number } : null;
+    const done = isNote && !isOthers(raw) && number !== null ? { receiptId, number } : null;
     await mark(tx, restaurantId, p, done);
     return done;
   });
