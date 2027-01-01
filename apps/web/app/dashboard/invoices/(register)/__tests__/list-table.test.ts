@@ -782,6 +782,13 @@ describe('with no rows', () => {
     expect(tagged(screen, 'table')).toEqual([]);
   });
 
+  it('a present month with none offers the way in, and a filter or a view keeps its own way back', () => {
+    const firstInvoice = { label: 'צלמו חשבונית', href: '/dashboard/inbox' };
+    const links = (empty: ListTableProps['empty']) => tagged(draw({ rows: [], empty, firstInvoice }), 'a').map((el) => [seen(el), el.attrs.href]);
+    expect(links(null)).toEqual([['צלמו חשבונית', '/dashboard/inbox']]);
+    expect([links('filter'), links('view')]).toEqual([[], []]);
+  });
+
   it('names the way back to the whole month, so that the focus can follow it', () => {
     expect(only(draw({ rows: [], empty: 'view' }), 'data-fk', 'whole-month').tag).toBe('button');
   });

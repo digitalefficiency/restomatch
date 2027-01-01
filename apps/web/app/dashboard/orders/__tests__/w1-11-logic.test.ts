@@ -325,6 +325,17 @@ describe('pilot: a placed order never reads "sent" on faith', () => {
     expect(sendStateOfRow({ status: 'sent', sentAt: '2026-11-08T07:00:00Z', sentChannel: 'email' })).toBeNull();
     expect(sendStateOfRow({ status: 'sent', sentAt: '2026-11-08T07:00:00Z' })).toBeNull();
   });
+  it('the supplier’s answer is awaited only for an order that left and did not arrive', async () => {
+    const { awaitsAnswer } = await import('../order-logic');
+    const order = { status: 'sent', sentAt: '2026-11-08T07:00:00Z', sentChannel: 'whatsapp' } as const;
+    expect(awaitsAnswer(order)).toBe(true);
+    expect(awaitsAnswer({ ...order, sentChannel: null })).toBe(false); // only recorded here
+    expect(awaitsAnswer({ ...order, sendState: 'failed' })).toBe(false);
+    expect(awaitsAnswer({ ...order, receiptStatus: 'completed' })).toBe(false);
+    expect(awaitsAnswer({ ...order, receiptStatus: 'partial' })).toBe(false);
+    expect(awaitsAnswer({ ...order, status: 'confirmed' })).toBe(false);
+    expect(awaitsAnswer({ ...order, status: 'draft' })).toBe(false);
+  });
 
   it('the "ללא שליחה" choice says why, in both locales; no "סימון כנשלחה" left', () => {
     expect(ordersHe.wizard.channelNone).toBe('ללא שליחה (כבר הזמנתי בטלפון/וואטסאפ)');

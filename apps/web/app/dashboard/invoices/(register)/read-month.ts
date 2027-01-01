@@ -71,6 +71,8 @@ export async function readMonth(source: MonthSource, asked: MonthAsked, onFailur
     // The first days of a month: an empty current month opens the previous one, with a way back.
     ({ monthOffset, fellBack } = pick(first.rows.length));
     read = monthOffset === tried ? first : await source.list({ monthOffset });
+    // That one is empty as well, as for a restaurant that has just started: then the present month stays.
+    if (monthOffset !== tried && read.rows.length === 0) [read, monthOffset, fellBack] = [first, tried, false];
   } catch (err) {
     onFailure(err);
   }

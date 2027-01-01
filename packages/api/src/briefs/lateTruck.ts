@@ -39,9 +39,10 @@ export interface LateTruckManagerMessage extends BriefMessage {
   mailtoLink: string | null;
 }
 
-/** "02/11 08:00" (dd/MM HH:mm, Israel time): never readable as an amount. */
+/** "02/11 08:00" (dd/MM HH:mm, Israel time): never readable as an amount. An order with a day and no hour is stored at 00:00: the day alone. */
 function plannedLabel(at: Date): string {
-  return `${ilDayMonthSlash(at)} ${ilTimeLabel(at)}`;
+  const time = ilTimeLabel(at);
+  return time === '00:00' ? ilDayMonthSlash(at) : `${ilDayMonthSlash(at)} ${time}`;
 }
 
 /**

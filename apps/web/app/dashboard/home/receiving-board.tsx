@@ -90,7 +90,7 @@ function timeOf(item: BoardItem, t: T, locale: Locale) {
     const day = formatDay(item.expectedAt, locale);
     return t('board.state.lateSince', { date: hasHour(item) ? `${day} · ${formatClock(item.expectedAt, locale)}` : day });
   }
-  return formatDate(item.expectedAt, locale, { hour: '2-digit', minute: '2-digit' });
+  return hasHour(item) ? formatDate(item.expectedAt, locale, { hour: '2-digit', minute: '2-digit' }) : formatDay(item.expectedAt, locale);
 }
 
 /** Late from an earlier day: its time is a whole date, which takes a line of its own where the card is narrow. */

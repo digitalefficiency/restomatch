@@ -138,6 +138,13 @@ export function sendStateOfRow(o: {
   return o.sentChannel === null ? 'none' : null;
 }
 
+/** Is the supplier's answer still awaited? Only while the order shows as sent: not one recorded here, unsent, confirmed or received. */
+export function awaitsAnswer(
+  o: Parameters<typeof sendStateOfRow>[0] & { status: PoStatus; receiptStatus?: ReceiptStatus },
+): boolean {
+  return deliveryStatusOf(o.status, o.receiptStatus, sendStateOfRow(o)) === 'sent';
+}
+
 /**
  * The order reference the supplier receives ("מס׳ הזמנה: F8E05686"): the first 8 hex
  * digits of the PO id, upper-case. Mirrors `poRefOf` in packages/api

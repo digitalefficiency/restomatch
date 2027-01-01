@@ -1,4 +1,5 @@
 import { restaurants, sql, eq, recoveryEvents, type Database, type RecoveryStatus } from '@restomatch/db';
+import { expectedSourceOf } from '@restomatch/charts';
 import { vatBasisOf, type VatBasis } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
 import { canTransition, stampFor } from '../recovery/lifecycle';
@@ -62,7 +63,7 @@ export async function resolveClaimLink(
 }
 
 /** The reason a line is in the letter, in partner wording (GLOSSARY §1a/§2). Never a type code. */
-export type ClaimLineReason = 'price' | 'quantity' | 'missing' | 'unit' | 'duplicate' | 'vat' | 'total' | 'other';
+export type ClaimLineReason = 'price' | 'usualPrice' | 'quantity' | 'missing' | 'unit' | 'duplicate' | 'vat' | 'total' | 'other';
 
 const REASON_BY_TYPE: Record<string, ClaimLineReason> = {
   PRICE_HIGHER: 'price',
@@ -76,6 +77,10 @@ const REASON_BY_TYPE: Record<string, ClaimLineReason> = {
   VAT_MISMATCH: 'vat',
   TOTAL_MISMATCH: 'total',
 };
+
+/** A price above this supplier's own past prices (the p90 rule) was never agreed: the page says "the usual price". */
+const reasonOf = (type: string, toleranceUsed: string | null): ClaimLineReason =>
+  type === 'PRICE_HIGHER' && expectedSourceOf(type, toleranceUsed) === 'p90' ? 'usualPrice' : (REASON_BY_TYPE[type] ?? 'other');
 
 export interface ClaimLetterLine {
   claimId: string;
@@ -148,7 +153,7 @@ async function shownRows(db: Database, link: ClaimLink, letter: LetterRow | null
   const rows = rowsOf(
     await db.execute(sql`
       SELECT c.id, c.amount_agorot, c.credited_agorot, c.letter_sent_at,
-             d.type AS discrepancy_type,
+             d.type AS discrepancy_type, d.tolerance_used,
              i.invoice_number, to_char(i.invoice_date AT TIME ZONE tz.tz, 'YYYY-MM-DD') AS invoice_date,
              COALESCE(p.canonical_name, il.raw_description) AS item,
              COALESCE(p.name_en, il.raw_description_en) AS item_en
@@ -217,7 +222,7 @@ export async function loadClaimLetter(db: Database, link: ClaimLink): Promise<Cl
         invoiceDate: (r.invoice_date as string | null) ?? null,
         item: (r.item as string | null) ?? null,
         itemEn: (r.item_en as string | null) ?? null,
-        reason: REASON_BY_TYPE[String(r.discrepancy_type)] ?? 'other',
+        reason: reasonOf(String(r.discrepancy_type), (r.tolerance_used as string | null) ?? null),
         amountAgorot: r.asked,
         basis: vatBasisOf(String(r.discrepancy_type)),
       };

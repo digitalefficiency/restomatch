@@ -204,6 +204,15 @@ describe('A6 late truck', () => {
     expect(decodeURIComponent(m.whatsappLink!)).not.toMatch(BANNED_HE);
   });
 
+  it('an order with a day and no hour (stored at 00:00 in Israel) names the day alone', () => {
+    const timed = lateTruckManagerBrief(base);
+    expect(timed.text).toMatch(/24\/10 \d\d:\d\d/);
+    const day = lateTruckManagerBrief({ ...base, expectedAt: at('2026-10-23T21:00:00Z') });
+    expect(day.text).toContain('24/10');
+    expect(day.text).not.toContain('00:00');
+    expect(day.html).not.toContain('00:00');
+  });
+
   it('missing / unreadable contact → the hint, no link', () => {
     const m = lateTruckManagerBrief({ ...base, contactWhatsapp: '123', contactEmail: null });
     expect(m.whatsappLink).toBeNull();

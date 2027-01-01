@@ -6,7 +6,7 @@
  * window; a stale screen is a CONFLICT.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createDb, discrepancies, eq, invoices, recoveryClaims, restaurants, sql, suppliers, testDbUrl } from '@restomatch/db';
+import { createDb, discrepancies, eq, invoices, purchaseOrders, recoveryClaims, restaurants, sql, suppliers, testDbUrl } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext } from '../context';
 import { buildClaimLetters, sendLetter, unsendLetter, UNSEND_WINDOW_MINUTES } from '../recovery/letters';
@@ -146,6 +146,35 @@ describe('send / unsend', () => {
     await expect(
       db.transaction((tx) => unsendLetter(tx as never, T.restaurantId, { claimIds: l!.claimIds, actorId: T.ownerUserId, now: later })),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+});
+
+describe('what a billed price is compared with, and the order as the supplier knows it', () => {
+  const SENT = new Date('2026-12-20T08:00:00.000Z');
+  const MADE = new Date('2026-12-18T08:00:00.000Z');
+  const P90 = 'actual exceeds historical p90';
+  const number = () => T.poId.replace(/-/g, '').slice(0, 8).toUpperCase();
+  const plain = { sourceRef: null, sourcePlatform: null, customerRef: null, sentAt: null, sentChannel: null, createdAt: MADE };
+  const sent = { sentAt: SENT, sentChannel: 'whatsapp' as const };
+
+  it.each([
+    // The seeded order line costs 8.5.
+    ['the price of the order, sent from here', { expectedValue: '8.5' }, sent, 'order', () => ({ poRef: number(), orderDate: SENT.toISOString() })],
+    ['a contract under the price of the order', { expectedValue: '8.0' }, sent, 'agreed', () => ({ poRef: number(), orderDate: SENT.toISOString() })],
+    ['this supplier’s own prices of 90 days', { expectedValue: '8.5', toleranceUsed: P90 }, sent, 'usual', () => ({ poRef: number(), orderDate: SENT.toISOString() })],
+    ['an order only recorded here has no number', { expectedValue: '8.5' }, {}, 'order', () => ({ poRef: null, orderDate: MADE.toISOString() })],
+    ['a key of this system is never a number', { expectedValue: '8.5' }, { sourceRef: 'capture:3f2a9b1c' }, 'order', () => ({ poRef: null, orderDate: MADE.toISOString() })],
+    ['an imported order: its number, and no day of its own', { expectedValue: '8.5' }, { sourcePlatform: 'zestt' as const, sourceRef: '600123' }, 'order', () => ({ poRef: '600123', orderDate: null })],
+    ['the buyer’s own number comes first', { expectedValue: '8.5' }, { sourcePlatform: 'zestt' as const, sourceRef: '600123', customerRef: 'K-77' }, 'order', () => ({ poRef: 'K-77', orderDate: null })],
+    ['a walk-in is no order', { expectedValue: '8.5' }, { sourceRef: 'walk_in:1' }, 'agreed', () => ({ poRef: null, orderDate: null })],
+  ])('%s', async (_why, gap, order, priceBasis, ref) => {
+    await db.update(discrepancies).set({ poLineId: T.poLineId, toleranceUsed: 'price: ±2% or ₪5', ...gap }).where(eq(discrepancies.id, T.discrepancyId));
+    await db.update(purchaseOrders).set({ ...plain, ...order }).where(eq(purchaseOrders.id, T.poId));
+    const [l] = await buildClaimLetters(db, T.restaurantId);
+    const lines = [...l!.beforePayment, ...l!.forCredit];
+    expect(lines.find((x) => x.discrepancyId === T.discrepancyId)).toMatchObject({ priceBasis, ...ref() });
+    // Only a price has such a basis.
+    expect(lines.find((x) => x.discrepancyId === second)!.priceBasis).toBeNull();
   });
 });
 

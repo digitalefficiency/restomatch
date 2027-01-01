@@ -2,6 +2,7 @@ import { eq, restaurants, sql, type Database } from '@restomatch/db';
 import { groupBy, idIn } from '../lib/batch';
 import { dayFormat } from '../lib/time';
 import { lineTotalAgorot } from '../orders/document/build';
+import { supplierRefSql } from '../orders/supplierRef';
 
 /**
  * Delivery-note ↔ invoice coverage for the supplier ledger.
@@ -95,7 +96,7 @@ export async function deliveryNoteCoverages(
   const tz = r?.tz ?? 'Asia/Jerusalem';
 
   const notes = (await db.execute(sql`
-    SELECT po.supplier_id, gr.id AS gr_id, gr.po_id, COALESCE(po.source_ref, po.customer_ref) AS po_ref, gr.received_at,
+    SELECT po.supplier_id, gr.id AS gr_id, gr.po_id, ${supplierRefSql(sql`po`)} AS po_ref, gr.received_at,
            substring(gr.notes from 'ת\\.מ\\.\\s*([0-9A-Za-z-]+)') AS note_number,
            link.invoice_id AS mr_invoice_id, link.invoice_number AS mr_invoice_number
     FROM goods_receipts gr

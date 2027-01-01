@@ -105,6 +105,24 @@ describe('supplier-delays only chases deliveries that never arrived (G-01)', () 
     expect(await outboxRows(t.restaurantId, id)).toEqual([]);
   });
 
+  it('the question to the supplier carries an order number, never a key of this system', async () => {
+    const t = await tenant('number');
+    await db.update(suppliers).set({ contactWhatsapp: '+972501234567' }).where(eq(suppliers.id, t.supplierId));
+    const text = async (values: Partial<typeof purchaseOrders.$inferInsert>) => {
+      const id = await po(t, values);
+      await run(t.restaurantId, 1);
+      const [row] = await db
+        .select({ body: notificationsOutbox.body })
+        .from(notificationsOutbox)
+        .where(and(eq(notificationsOutbox.restaurantId, t.restaurantId), eq(notificationsOutbox.relatedEntityId, id)));
+      return { id, body: decodeURIComponent(row!.body!) };
+    };
+    const read = await text({ sourceRef: `capture:${RUN}` });
+    expect(read.body).not.toContain('capture:');
+    expect(read.body).toContain(read.id.replace(/-/g, '').slice(0, 8).toUpperCase());
+    expect((await text({ source: 'platform', sourcePlatform: 'zestt', sourceRef: `Z${RUN}` })).body).toContain(`Z${RUN}`);
+  });
+
   it('a delivery that never came → one e-mail on days 1, 3 and 7; nothing on day 2 or 8; re-runs add nothing', async () => {
     const t = await tenant('missing');
     const id = await po(t);

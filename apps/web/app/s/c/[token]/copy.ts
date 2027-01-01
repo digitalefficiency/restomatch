@@ -64,6 +64,7 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     total: 'סך הכול',
     reasons: {
       price: 'המחיר בחשבונית גבוה מהמחיר שסוכם',
+      usualPrice: 'המחיר בחשבונית גבוה מהמחיר הרגיל',
       quantity: 'הכמות בחשבונית שונה ממה שהתקבל לפי תעודת המשלוח',
       missing: 'פער מול תעודת המשלוח',
       unit: 'יחידת המידה בחשבונית שונה מזו שבהזמנה',
@@ -111,6 +112,7 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     total: 'Total',
     reasons: {
       price: 'The invoice price is higher than the agreed price',
+      usualPrice: 'The invoice price is higher than the usual price',
       quantity: 'The invoiced quantity differs from what the delivery note shows',
       missing: 'A gap against the delivery note',
       unit: 'The invoice unit differs from the order',

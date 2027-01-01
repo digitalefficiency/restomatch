@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
+import { expectedSourceOf } from '@restomatch/charts';
 import { and, claimLetters, eq, inArray, sql, suppliers, type Database } from '@restomatch/db';
 import { claimLinkUrl, MAX_LETTER_LINES } from '../claimPortal/service';
 import { claimPortalSecret, signClaimToken, verifyClaimToken } from '../claimPortal/token';
+import { poRefOf } from '../orders/supplierMessage';
+import { supplierRefSql } from '../orders/supplierRef';
 import { owedAgorot } from './owed';
 import { CLAIM_ANSWER_DAYS, vatBasisOf, type VatBasis } from '../lib/claims';
 import { isFeatureOn } from '../lib/featureGate';
@@ -34,6 +37,24 @@ const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : (
 const num = (v: unknown): number | null => (v == null ? null : Number(v));
 const iso = (v: unknown): string | null => (v == null ? null : v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString());
 
+/**
+ * What the billed price of a PRICE_HIGHER line was compared with, so a letter never names an order or
+ * an agreement that is not there: the order's own price; another agreed price (a contract's, or one
+ * the order's line no longer shows); or this supplier's own prices of the last 90 days (the p90 rule).
+ */
+export type LetterPriceBasis = 'order' | 'agreed' | 'usual';
+
+function priceBasisOf(r: Row): LetterPriceBasis | null {
+  if (r.type !== 'PRICE_HIGHER') return null;
+  if (expectedSourceOf(String(r.type), (r.tolerance_used as string | null) ?? null) === 'p90') return 'usual';
+  const units4 = (v: unknown) => (v == null ? null : Math.round(Number(v) * 10_000));
+  const ordered = r.po_id == null ? null : units4(r.unit_price_expected);
+  return ordered !== null && ordered === units4(r.expected_value) ? 'order' : 'agreed';
+}
+
+const orderRefOf = (r: Row): string | null =>
+  (r.po_ref as string | null) ?? (r.po_id != null && r.sent_channel != null ? poRefOf(String(r.po_id)) : null);
+
 export interface ClaimLetterLine {
   claimId: string;
   discrepancyId: string;
@@ -54,8 +75,11 @@ export interface ClaimLetterLine {
   expected: number | null;
   actual: number | null;
   deltaAmount: number | null;
-  /** Order reference (buyer-side / source ref of the PO), when the invoice matched one. */
+  priceBasis: LetterPriceBasis | null;
+  /** The order's number as the supplier knows it: theirs, or ours when the order was sent from here. */
   poRef: string | null;
+  /** The day of that order (sent, else made here); null with no order, or one imported without its day. */
+  orderDate: string | null;
   /** Evidence links (originals): the invoice, and the delivery receipt when there is one. */
   evidence: { invoiceId: string | null; goodsReceiptId: string | null; receivedAt: string | null; hasDockPhoto: boolean };
   claimedAt: string;
@@ -84,12 +108,16 @@ export async function buildClaimLetters(db: Database, restaurantId: string, opts
            d.type, d.severity, d.expected_value, d.actual_value, d.delta_amount,
            p.canonical_name AS product_name, p.name_en AS product_name_en,
            il.raw_description AS line_description, il.raw_description_en AS line_description_en,
-           COALESCE(po.customer_ref, po.source_ref) AS po_ref,
+           d.tolerance_used, pl.unit_price_expected, po.id AS po_id, po.sent_channel, ${supplierRefSql(sql`po`)} AS po_ref,
+           COALESCE(po.sent_at, CASE WHEN po.source_platform IS NULL THEN po.created_at END) AS po_date,
            gr.id AS gr_id, gr.received_at, (jsonb_array_length(COALESCE(gr.photos, '[]'::jsonb)) > 0) AS has_photo
     FROM recovery_claims c
     JOIN discrepancies d ON d.id = c.discrepancy_id AND d.restaurant_id = ${restaurantId}
     LEFT JOIN match_runs mr ON mr.id = d.match_run_id AND mr.restaurant_id = ${restaurantId}
-    LEFT JOIN purchase_orders po ON po.id = mr.po_id AND po.restaurant_id = ${restaurantId}
+    -- The gap's own order line first: an invoice of several orders has none on its match. A walk-in is no order.
+    LEFT JOIN po_lines pl ON pl.id = d.po_line_id
+    LEFT JOIN purchase_orders po ON po.id = COALESCE(pl.po_id, mr.po_id) AND po.restaurant_id = ${restaurantId}
+      AND COALESCE(po.source_ref, '') NOT LIKE 'walk_in:%'
     LEFT JOIN goods_receipts gr ON gr.id = mr.gr_id AND gr.restaurant_id = ${restaurantId}
     LEFT JOIN suppliers s ON s.id = c.supplier_id AND s.restaurant_id = ${restaurantId}
     LEFT JOIN invoices i ON i.id = c.invoice_id AND i.restaurant_id = ${restaurantId}
@@ -148,7 +176,9 @@ export async function buildClaimLetters(db: Database, restaurantId: string, opts
       expected: num(r.expected_value),
       actual: num(r.actual_value),
       deltaAmount: num(r.delta_amount),
-      poRef: (r.po_ref as string | null) ?? null,
+      priceBasis: priceBasisOf(r),
+      poRef: orderRefOf(r),
+      orderDate: iso(r.po_date),
       evidence: {
         invoiceId: (r.invoice_id as string | null) ?? null,
         goodsReceiptId: (r.gr_id as string | null) ?? null,

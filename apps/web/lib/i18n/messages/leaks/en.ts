@@ -171,6 +171,8 @@ export const en: Shape<typeof he> = {
     },
     reason: {
       PRICE_HIGHER: 'The invoice price is above the price agreed on the order.',
+      PRICE_AGREED: 'The invoice price is above the agreed price.',
+      PRICE_USUAL: 'The invoice price is above the usual price.',
       PRICE_LOWER: 'The invoice price is below the agreed price.',
       QTY_SHORT: 'Less was delivered than ordered.',
       QTY_OVER: 'The invoice has more than actually arrived.',
@@ -183,6 +185,7 @@ export const en: Shape<typeof he> = {
       VAT_MISMATCH: 'The VAT on the invoice differs from the VAT on its subtotal.',
       TOTAL_MISMATCH: 'The invoice total differs from the sum of its lines.',
     },
+    noInvoiceNumber: 'Invoice without a number',
     text: {
       greeting: 'Hello {supplier},',
       intro: 'Here is a credit request from {restaurant} for {count, plural, one {# line} other {# lines}}, totalling {amount}:',

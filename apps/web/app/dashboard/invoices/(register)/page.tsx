@@ -2,10 +2,12 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
 import { auth } from '@/auth';
-import { getLocale } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
+import { invoices } from '@/lib/i18n/messages/invoices';
 import { enabledFeatures } from '@/lib/ingest/features';
 import type { GapRole } from '@/lib/invoices/types';
 import { createServerCaller } from '@/lib/trpc/server';
+import { noDataCtaFor } from '../../leaks/states';
 import { readMonth } from './read-month';
 import { RegisterClient } from './register-client';
 import { RegisterSkeleton } from './register-skeleton';
@@ -57,7 +59,7 @@ async function Register({
 }) {
   const { month: monthParam } = await searchParams;
   const month = (Array.isArray(monthParam) ? monthParam[0] : monthParam) ?? null;
-  const [caller, locale] = await Promise.all([createServerCaller(), getLocale()]);
+  const [caller, locale, t] = await Promise.all([createServerCaller(), getLocale(), getT(invoices)]);
   const [read, features] = await Promise.all([
     readMonth(caller.invoices, { month, viewer, locale, now: new Date() }, (err) => {
       if (err instanceof TRPCError && err.code === 'FORBIDDEN') notFound();
@@ -74,6 +76,7 @@ async function Register({
         releases={features.includes('consolidatedMatch')}
         viewer={viewer}
         monthParam={month}
+        firstInvoice={noDataCtaFor(viewer, t('list.actions.firstInvoice'))}
       />
     </>
   );

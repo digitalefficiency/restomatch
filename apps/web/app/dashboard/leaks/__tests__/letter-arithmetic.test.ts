@@ -5,6 +5,8 @@ import { formatIls } from '@/lib/money';
 import { leaks } from '@/lib/i18n/messages/leaks';
 import { lineMathText as mathText } from '../claims/why';
 import { letterLineText as lineText } from '../claims/letter-line';
+import { letterView } from '../claims/letter-view';
+import { lettersFromServer } from '../claims/letters';
 
 /** The text as it is read: without the invisible marks that isolate a value. */
 const read = (s: string | null) => s?.replace(/[\u2066-\u2069]/g, '');
@@ -12,7 +14,7 @@ const letterLineText = (...a: Parameters<typeof lineText>) => read(lineText(...a
 const lineMathText = (...a: Parameters<typeof mathText>) => read(mathText(...a));
 const he = (v: number) => formatIls(v, { locale: 'he', maximumFractionDigits: 2 });
 const en = (v: number) => formatIls(v, { locale: 'en', maximumFractionDigits: 2 });
-const base = { invoiceDate: null, poRef: null };
+const base = { poRef: null };
 const billed = { ...base, type: 'QTY_OVER', severity: 'block', expected: 7, actual: 9, deltaAmount: 119.8, amount: 119.8 };
 const arrived = { ...base, type: 'QTY_OVER', severity: 'warn', expected: 10, actual: 14, deltaAmount: 200, amount: 200 };
 
@@ -34,7 +36,7 @@ describe('a letter line a supplier can check', () => {
     expect(letterLineText({ ...billed, amount: 80 }, 'he')).toBe(`בחשבונית 9 · התקבלו 7 · 2 × ${he(59.9)}`);
     // A price that had to be rounded: 3 × 33.33 is 99.99, not 100.
     expect(letterLineText({ ...billed, expected: 6, deltaAmount: 100, amount: 100 }, 'he')).not.toContain('=');
-    const price = { ...base, type: 'PRICE_HIGHER', severity: 'warn', expected: 139, actual: 149, deltaAmount: 100, amount: 100 };
+    const price = { ...base, type: 'PRICE_HIGHER', severity: 'warn', priceBasis: 'order' as const, expected: 139, actual: 149, deltaAmount: 100, amount: 100 };
     expect(letterLineText(price, 'he')).toContain(`= ${he(100)}`);
     expect(letterLineText({ ...price, amount: 60 }, 'he')).not.toContain('=');
     // Units with no price beside them give no sum.
@@ -44,6 +46,76 @@ describe('a letter line a supplier can check', () => {
     const vat = { ...base, type: 'VAT_MISMATCH', expected: 180, actual: 192.66, deltaAmount: 12.66, amount: 12.66 };
     expect(letterLineText(vat, 'he')).toContain(`= ${he(12.66)}`);
     expect(letterLineText({ ...vat, amount: 10 }, 'he')).not.toContain('=');
+  });
+});
+
+describe('a price line says what the price was compared with', () => {
+  const price = { type: 'PRICE_HIGHER', severity: 'warn', expected: 139, actual: 149, deltaAmount: 100, amount: 100 };
+  const DAY = '2026-12-20T08:00:00.000Z';
+  const text = (l: Partial<Parameters<typeof lineText>[0]>) => letterLineText({ ...price, ...l }, 'he');
+  const end = ` = ${he(100)}`;
+
+  it('the order, another agreed price, or the usual price: never an order or an agreement that is not there', () => {
+    expect(text({ priceBasis: 'order' })).toBe(`בחשבונית 10 × ${he(149)} · בהזמנה ${he(139)}${end}`);
+    expect(text({ priceBasis: 'agreed' })).toBe(`בחשבונית 10 × ${he(149)} · המחיר שסוכם ${he(139)}${end}`);
+    expect(text({ priceBasis: 'usual' })).toBe(`בחשבונית 10 × ${he(149)} · המחיר הרגיל ב־90 הימים האחרונים ${he(139)}${end}`);
+    // Not known: the caller's neutral line.
+    expect(text({ priceBasis: null })).toBeUndefined();
+  });
+  it('the order by its number and its own day, each only when there is one', () => {
+    const ref = (l: { poRef?: string; orderDate?: string }) => text({ priceBasis: 'order', ...l })!.split(he(139))[1]!.replace(end, '');
+    expect(ref({ poRef: '3F2A9B1C', orderDate: DAY })).toBe(' (הזמנה 3F2A9B1C, 20.12.2026)');
+    expect(ref({ poRef: '600123' })).toBe(' (הזמנה 600123)');
+    expect(ref({ orderDate: DAY })).toBe(' (הזמנה מ־20.12.2026)');
+    expect(ref({})).toBe('');
+  });
+  it('the reason above it says the same, on the page and in the message', () => {
+    const view = (priceBasis: 'order' | 'agreed' | 'usual') =>
+      letterView(
+        lettersFromServer(
+          [
+            {
+              supplierId: 's1',
+              supplierName: 'קצביית הכרם',
+              supplierNameEn: null,
+              beforePayment: [
+                {
+                  ...price,
+                  claimId: 'c1',
+                  discrepancyId: 'd1',
+                  invoiceId: 'i1',
+                  invoiceNumber: null,
+                  invoiceDate: null,
+                  productName: 'אנטריקוט',
+                  productNameEn: null,
+                  lineDescription: null,
+                  lineDescriptionEn: null,
+                  amountAgorot: 10000,
+                  basis: 'excl',
+                  priceBasis,
+                  poRef: null,
+                  orderDate: null,
+                },
+              ],
+              forCredit: [],
+              claimIds: ['c1'],
+            },
+          ],
+          [],
+        ).letters[0]!,
+        { restaurant: 'כפר הזיתים', signer: 'דנה', sender: {} as never, nowIso: DAY },
+        'he',
+      );
+    for (const [basis, reason] of [
+      ['order', 'בחשבונית מחיר גבוה מהמחיר שסוכם בהזמנה.'],
+      ['agreed', 'בחשבונית מחיר גבוה מהמחיר שסוכם.'],
+      ['usual', 'בחשבונית מחיר גבוה מהמחיר הרגיל.'],
+    ] as const) {
+      const v = view(basis);
+      expect(v.sections[0]!.lines[0]!.reason).toBe(reason);
+      // An invoice without a number says so: a dash tells a supplier nothing.
+      expect(read(v.message)).toContain(`• חשבונית ללא מספר · אנטריקוט · ${reason} ${he(100)}`);
+    }
   });
 });
 

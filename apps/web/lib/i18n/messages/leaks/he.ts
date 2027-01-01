@@ -179,6 +179,8 @@ export const he = {
     },
     reason: {
       PRICE_HIGHER: 'בחשבונית מחיר גבוה מהמחיר שסוכם בהזמנה.',
+      PRICE_AGREED: 'בחשבונית מחיר גבוה מהמחיר שסוכם.',
+      PRICE_USUAL: 'בחשבונית מחיר גבוה מהמחיר הרגיל.',
       PRICE_LOWER: 'בחשבונית מחיר נמוך מהמחיר שסוכם.',
       QTY_SHORT: 'בהזמנה כמות גדולה מזו שסופקה.',
       QTY_OVER: 'בחשבונית כמות גדולה ממה שהתקבל בפועל.',
@@ -191,6 +193,7 @@ export const he = {
       VAT_MISMATCH: 'סכום המע״מ בחשבונית שונה מהמע״מ על סכום החשבונית.',
       TOTAL_MISMATCH: 'סה״כ החשבונית שונה מסכום השורות.',
     },
+    noInvoiceNumber: 'חשבונית ללא מספר',
     text: {
       greeting: 'שלום {supplier},',
       intro: 'מצורפת בקשת זיכוי מ{restaurant} על {count, plural, one {שורה אחת} other {# שורות}}, בסך {amount}:',

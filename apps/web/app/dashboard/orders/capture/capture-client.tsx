@@ -10,8 +10,10 @@ import { originalProps } from '@/lib/i18n/original';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { formatIls } from '@/lib/money';
+import { useNavViewer } from '@/lib/nav/NavProvider';
 import { localizeServerError } from '@/lib/serverErrors';
 import { trpc } from '@/lib/trpc/client';
+import { canEditSupplier } from '../../suppliers/[id]/read-only';
 
 type MatchedBy = 'picked' | 'phone' | 'name';
 interface Candidate {
@@ -30,6 +32,7 @@ export function CaptureClient({ initialText }: { initialText: string }) {
   const to = useT(ordersNs);
   const [pasteFailed, setPasteFailed] = useState(false);
   const locale = useLocale();
+  const role = useNavViewer()?.role;
   const [text, setText] = useState(initialText);
   const [error, setError] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
@@ -191,9 +194,11 @@ export function CaptureClient({ initialText }: { initialText: string }) {
         {candidates.length === 0 ? (
           <div className="mt-4 flex flex-col items-start gap-3">
             <p className="text-sm text-ink">{t('orderCapture.noSuppliers')}</p>
-            <LinkButton href="/dashboard/suppliers" variant="secondary">
-              {t('orderCapture.addSupplier')}
-            </LinkButton>
+            {canEditSupplier(role) ? (
+              <LinkButton href="/dashboard/suppliers?view=manage" variant="secondary">
+                {t('orderCapture.addSupplier')}
+              </LinkButton>
+            ) : null}
           </div>
         ) : (
           <>

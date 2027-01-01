@@ -222,6 +222,8 @@ export interface RegisterClientProps {
   viewer: GapRole;
   /** `month` as it stood in the address this page was read for. */
   monthParam: string | null;
+  /** Where an invoice comes in, for a present month that has none. */
+  firstInvoice?: { label: string; href: string };
 }
 
 /**
@@ -230,7 +232,7 @@ export interface RegisterClientProps {
  * live here. Nothing is written to the address on load. One tab stop in the rows; the focus never falls
  * to the page.
  */
-export function RegisterClient({ sent, intakeOn, releases, viewer, monthParam }: RegisterClientProps) {
+export function RegisterClient({ sent, intakeOn, releases, viewer, monthParam, firstInvoice }: RegisterClientProps) {
   const t = useT(invoices);
   const locale = useLocale();
   const { read, reading, busy, failures, readAgain } = useMonth(sent, { month: monthParam, viewer, locale });
@@ -712,6 +714,7 @@ export function RegisterClient({ sent, intakeOn, releases, viewer, monthParam }:
           phoneAll={phoneAll}
           busy={pending}
           empty={whole || month.length === 0 ? null : query.trim() !== '' || supplier ? 'filter' : 'view'}
+          firstInvoice={monthOffset === 0 ? firstInvoice : undefined}
           onClearFilter={clearFilter}
           onWholeMonth={showMonth}
           onRowClick={onRowClick}

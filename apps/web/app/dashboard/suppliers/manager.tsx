@@ -5,6 +5,7 @@ import { TimeField } from './time-field';
 import { businessIdProblem, telHref, termsProblem, termsStringOf, termsValueOf } from './terms';
 import { waLink } from '@/lib/messageTemplates';
 import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { WithOriginal } from '@/lib/i18n/original';
 import Link from 'next/link';
 import type { DeliverySchedule } from '@restomatch/db';
@@ -401,8 +402,11 @@ export function SupplierForm({
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        setTouched(true);
-        if (!blocked) onSubmit(form);
+        const fields = e.currentTarget;
+        // Drawn first: a field is marked as wrong only once the form was submitted.
+        flushSync(() => setTouched(true));
+        if (blocked) fields.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        else onSubmit(form);
       }}
     >
     <Card elevated>

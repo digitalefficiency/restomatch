@@ -44,6 +44,8 @@ import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
 import { components } from '@/lib/i18n/messages/components';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { formatIls } from '@/lib/money';
+import { useNavViewer } from '@/lib/nav/NavProvider';
+import { canEditSupplier } from '../../suppliers/[id]/read-only';
 import { OrderDocumentPreview } from '../order-document-preview';
 import {
   addOrMerge,
@@ -164,6 +166,7 @@ export function NewOrderWizard({
   const locale = useLocale();
   const toast = useToast();
   const utils = trpc.useUtils();
+  const role = useNavViewer()?.role;
 
   const [step, setStep] = useState<Step>(initialSupplierId || fromPoId ? 'BUILD' : 'SUPPLIER');
   const [supplierId, setSupplierId] = useState(initialSupplierId);
@@ -1029,9 +1032,11 @@ export function NewOrderWizard({
               <EmptyState
                 title={t('wizard.noSuppliers')}
                 action={
-                  <LinkButton href="/dashboard/suppliers" size="sm">
-                    {t('wizard.addSupplier')}
-                  </LinkButton>
+                  canEditSupplier(role) ? (
+                    <LinkButton href="/dashboard/suppliers?view=manage" size="sm">
+                      {t('wizard.addSupplier')}
+                    </LinkButton>
+                  ) : undefined
                 }
               />
             ) : (
@@ -1240,7 +1245,7 @@ export function NewOrderWizard({
                             placeholder={t('w2.qtyEmpty')}
                             onValue={(v) => patchLine(l.key, { qty: v ?? 0 })}
                             aria-label={t('wizard.qtyOf', { name: label })}
-                            className="mt-0.5 min-h-12 px-2 text-end text-base tabular-nums"
+                            className="mt-0.5 min-h-12 px-2 text-end text-base tabular-nums placeholder:text-xs"
                           />
                         </label>
                         <label className="order-3 min-w-0 text-xs text-subtle sm:order-none">
@@ -1293,6 +1298,7 @@ export function NewOrderWizard({
                   loading={delivery.isLoading}
                   options={options}
                   value={deliveryDay}
+                  chosen={!!deliveryDate}
                   onChange={setDeliveryDate}
                   disabled={busy}
                   dayShort={dayShort}
@@ -1749,6 +1755,7 @@ function DeliveryChips({
   loading,
   options,
   value,
+  chosen,
   onChange,
   disabled,
   dayShort,
@@ -1758,6 +1765,8 @@ function DeliveryChips({
   loading: boolean;
   options: DeliveryOption[];
   value: string;
+  /** `value` is a day a person picked, not the server's default. */
+  chosen: boolean;
   onChange: (v: string) => void;
   disabled?: boolean;
   dayShort: (iso: string) => string;
@@ -1810,7 +1819,7 @@ function DeliveryChips({
         d.derived.missedCutoff ? (
           <p className="mt-2 text-xs text-muted">{t('wizard.missedCutoff', { date: dayLong(d.defaultDate) })}</p>
         ) : null
-      ) : (
+      ) : chosen ? null : (
         <p className="mt-2 text-xs text-muted">{t('wizard.noSchedule')}</p>
       )}
       <details className="mt-2">

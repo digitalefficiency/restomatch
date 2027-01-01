@@ -89,17 +89,20 @@ export function letterView(
   const supplier = displayName(locale, letter.supplierName, letter.supplierNameEn) || '—';
   const itemOf = (l: LetterLine) =>
     displayName(locale, l.productName, l.productNameEn) || displayName(locale, l.lineDescription, l.lineDescriptionEn) || '—';
-  const reasonOf = (type: string) =>
-    (REASON_TYPES as readonly string[]).includes(type)
-      ? t(`claims.reason.${type as (typeof REASON_TYPES)[number]}`)
-      : discrepancyLabel(ta, type);
+  const reasonOf = ({ type, priceBasis }: LetterLine) =>
+    type === 'PRICE_HIGHER' && priceBasis !== 'order'
+      ? t(priceBasis === 'usual' ? 'claims.reason.PRICE_USUAL' : 'claims.reason.PRICE_AGREED')
+      : (REASON_TYPES as readonly string[]).includes(type)
+        ? t(`claims.reason.${type as (typeof REASON_TYPES)[number]}`)
+        : discrepancyLabel(ta, type);
+  const numberOf = (l: LetterLine) => l.invoiceNumber ?? t('claims.noInvoiceNumber');
   const all = [...letter.beforePayment, ...letter.forCredit];
   const lineOf = (l: LetterLine): LetterLineView => ({
     key: l.key,
-    invoiceNumber: l.invoiceNumber ?? '—',
+    invoiceNumber: numberOf(l),
     invoiceDate: l.invoiceDate ? formatDate(l.invoiceDate, locale) : null,
     item: itemOf(l),
-    reason: reasonOf(l.type),
+    reason: reasonOf(l),
     // W2-10: the supplier's words (the invoice is the subject, the order named); the leak card keeps lineMathText.
     math: letterLineText(l, locale) ?? lineMathText(l, locale),
     amount: l.amount,
@@ -143,7 +146,7 @@ export function letterView(
       t('claims.text.greeting', { supplier }),
       t('claims.text.intro', { restaurant, amount: totalText, count: formatNumber(all.length, locale) }),
       ...all.map((x) =>
-        t('claims.text.line', { invoice: x.invoiceNumber ?? '—', item: itemOf(x), reason: reasonOf(x.type), amount: ils(x.amount) }),
+        t('claims.text.line', { invoice: numberOf(x), item: itemOf(x), reason: reasonOf(x), amount: ils(x.amount) }),
       ),
       t('claims.text.total', { amount: totalText }),
       t('claims.text.replyBy', { date: replyBy }),

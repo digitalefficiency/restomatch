@@ -29,6 +29,7 @@ import type { AwaitingRouting } from '../approvals/awaiting';
 import { openPageQuestionSql } from '../documents/questions';
 import type { VatBasis } from '../lib/claims';
 import { addCalendarDaysInTz, localDateKeyInTz, startOfDayInTz } from '../lib/time';
+import { supplierRefSql } from '../orders/supplierRef';
 import type { WaiveReasonCode } from './holding';
 import { heldRolesOf, holderOf, membersOf, rolesHeldBy, routedRoleOf, waitingOnOf } from './holders';
 import {
@@ -664,7 +665,7 @@ export async function loadDecided(
       unitPriceExpected: poLines.unitPriceExpected,
       qtyReceived: grLines.qtyReceived,
       poId: purchaseOrders.id,
-      poRef: purchaseOrders.sourceRef,
+      poRef: supplierRefSql(),
       // As myQueue reads it (G-09, round 7): a page of this invoice waits in the inbox.
       pageQuestion: sql<boolean>`${openPageQuestionSql(rid, sql`${matchRuns.invoiceId}`)}`,
       poDate: sql<Date | null>`COALESCE(${purchaseOrders.sentAt}, ${purchaseOrders.createdAt})`.mapWith(
