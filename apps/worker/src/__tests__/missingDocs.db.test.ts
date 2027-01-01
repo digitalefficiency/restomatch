@@ -104,10 +104,11 @@ describe('processMissingDocs', () => {
   it('with no e-mail provider it skips and writes nothing, so the month stays open', async () => {
     await member('bookkeeper');
     await note('2026-11-10T08:00:00Z');
+    const before = (await audits()).length; // append-only: earlier tests' rows stay
     vi.stubEnv('RESEND_API_KEY', '');
     expect(await processMissingDocs(job())).toEqual({ sent: 0, clean: 0 });
     expect(await outbox()).toHaveLength(0);
-    expect(await audits()).toHaveLength(0);
+    expect(await audits()).toHaveLength(before);
 
     vi.stubEnv('RESEND_API_KEY', 'test-only');
     expect(await processMissingDocs(job())).toEqual({ sent: 1, clean: 0 });
