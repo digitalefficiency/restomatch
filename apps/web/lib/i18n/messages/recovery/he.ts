@@ -21,6 +21,9 @@ export const he = {
     outstanding: 'זיכויים פתוחים',
     heldForCount: 'פערים בסך {amount} בחשבונית שממתינה לספירה — ייבדקו מחדש כשהספירה תיסגר',
     outstandingHint: 'כסף שעוד אמור לחזור אליכם מספקים · מתוך {claimed} שביקשתם {count, plural, one {בבקשה אחת} other {ב-# בקשות}}',
+    outstandingHintUnsent:
+      'כסף שעוד אמור לחזור אליכם מספקים · מתוך {claimed} שהוחלט לבקש {count, plural, one {בבקשה אחת} other {ב-# בקשות}}',
+    notSentYet: 'מזה {amount} עוד לא נשלחו לספקים.',
     rate: 'שיעור זיכוי',
     rateHint: 'זוכה ÷ נדרש',
     returnedThisMonthLabel: 'הוחזר החודש',
@@ -96,6 +99,7 @@ export const he = {
     reminderNote: 'שום דבר לא נשלח לספק בלי לחיצה שלכם.',
   },
   countdown: {
+    toSend: '{days, plural, =0 {הוחלט היום} one {מחכה לשליחה יום אחד} two {מחכה לשליחה יומיים} other {מחכה לשליחה # ימים}}',
     left: '{days, plural, one {נותר יום אחד} other {נותרו # ימים}} · עד {date}',
     today: 'היום אחרון לתשובה · {date}',
     late: '{days, plural, one {יום אחד} other {# ימים}} אחרי המועד, אין תשובה',

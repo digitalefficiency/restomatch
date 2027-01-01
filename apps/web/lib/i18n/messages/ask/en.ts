@@ -91,6 +91,7 @@ export const en: Shape<typeof he> = {
     owedNone: 'No supplier owes you a credit on an open credit request right now.',
     owedIntro: '{count, plural, one {# supplier owes} other {# suppliers owe}} you {total} on credit requests · {overdue} of it overdue',
     owedItem: '{supplier} owes {amount} · {days, plural, one {# day} other {# days}} without an answer',
+    owedItemUnsent: '{supplier} owes {amount} · {days, plural, =0 {decided today} one {waiting # day to be sent} other {waiting # days to be sent}}',
     owedItemOverdue: '{supplier} owes {amount} · {days, plural, one {# day} other {# days}} without an answer (overdue)',
     toPay: 'Due this week: {due} ({dueCount, plural, one {# invoice} other {# invoices}}) · overdue: {overdue} ({overdueCount})',
     toPayHeld: '{count, plural, one {# payment} other {# payments}} on hold · {amount}',

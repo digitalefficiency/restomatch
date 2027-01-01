@@ -192,16 +192,24 @@ function israelDay(iso: string): number {
 }
 
 export type Countdown =
+  /** Not sent yet: whole days the request waits to be sent. Nobody was asked, so nobody is late. */
+  | { tone: 'neutral'; daysToSend: number }
   | { tone: 'neutral' | 'warn'; daysLeft: number; dueIso: string }
   | { tone: 'danger'; daysLate: number; dueIso: string };
 
-/** The answer countdown from COALESCE(letterSentAt, claimedAt) + ANSWER_DAYS; null when not waiting on the supplier. */
+/**
+ * The chip beside a request's status. The count for an answer starts only when the letter was sent
+ * (letterSentAt + ANSWER_DAYS; an acknowledged request with no letter date counts from claimedAt, as
+ * the server's chase rule does). A request still to send says how long it waits to be sent
+ * (letterSentAt of a reopened one is the day it was reopened). Null when not waiting on the supplier.
+ */
 export function countdownOf(
   c: { status: RecoveryStatus; letterSentAt: string | null; claimedAt: string },
   nowIso: string,
 ): Countdown | null {
   if (!AWAITING.includes(c.status)) return null;
   const from = c.letterSentAt ?? c.claimedAt;
+  if (c.status === 'claimed') return { tone: 'neutral', daysToSend: Math.max(0, israelDay(nowIso) - israelDay(from)) };
   const dueIso = new Date(new Date(from).getTime() + ANSWER_DAYS * 86_400_000).toISOString();
   const left = israelDay(from) + ANSWER_DAYS - israelDay(nowIso);
   if (left < 0) return { tone: 'danger', daysLate: -left, dueIso };

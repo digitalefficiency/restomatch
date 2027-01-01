@@ -20,6 +20,9 @@ export const en: Shape<typeof he> = {
     outstanding: 'Open credits',
     heldForCount: '{amount} in discrepancies on an invoice waiting for a count — re-checked when the count closes',
     outstandingHint: 'Money still due back to you from suppliers · of {claimed} requested in {count, plural, one {# request} other {# requests}}',
+    outstandingHintUnsent:
+      'Money still due back to you from suppliers · of {claimed} you decided to request in {count, plural, one {# request} other {# requests}}',
+    notSentYet: '{amount} of it has not been sent to suppliers yet.',
     rate: 'Credit rate',
     rateHint: 'credited ÷ claimed',
     returnedThisMonthLabel: 'Returned this month',
@@ -95,6 +98,7 @@ export const en: Shape<typeof he> = {
     reminderNote: 'Nothing reaches the supplier until you press send.',
   },
   countdown: {
+    toSend: '{days, plural, =0 {Decided today} one {Waiting # day to be sent} other {Waiting # days to be sent}}',
     left: '{days, plural, one {# day} other {# days}} left · by {date}',
     today: 'Answer due today · {date}',
     late: '{days, plural, one {# day} other {# days}} past the date, no reply',

@@ -49,10 +49,11 @@ export function opsLines(intent: string, f: Facts, t: T, locale: Locale): string
       return [
         t('answers.owedIntro', { count: n(f.supplierCount), total: ils(f.outstandingIls), overdue: ils(f.overdueIls) }),
         ...items.map((s) =>
-          t(s.overdue ? 'answers.owedItemOverdue' : 'answers.owedItem', {
+          // Nothing was sent to this supplier (null): nobody was asked, so it is not "without an answer".
+          t(s.oldestUnansweredDays === null ? 'answers.owedItemUnsent' : s.overdue ? 'answers.owedItemOverdue' : 'answers.owedItem', {
             supplier: s.supplier ?? '—',
             amount: ils(s.outstandingIls),
-            days: n(s.oldestWaitingDays),
+            days: n(s.oldestUnansweredDays ?? s.oldestWaitingDays),
           }),
         ),
       ];

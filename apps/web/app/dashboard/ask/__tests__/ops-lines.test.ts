@@ -29,6 +29,18 @@ describe('offline answers for the AU-06 intents', () => {
     expect(opsLines(r.intent!, r.facts, en, 'en')[1]).toContain('(overdue)');
   });
 
+  it('a supplier whose requests were never sent did not fail to answer: they wait to be sent', () => {
+    const lines = (s: Record<string, unknown>, t = he) =>
+      plain(opsLines('whoOwesMe', { available: true, supplierCount: 1, outstandingIls: 120, overdueIls: 0, suppliers: [{ supplier: 'X', outstandingIls: 120, oldestWaitingDays: 79, overdue: false, ...s }] }, t, t.locale)[1]!);
+    const amount = formatIls(120, { locale: 'he', maximumFractionDigits: 2 });
+    expect(lines({ oldestUnansweredDays: null })).toBe(`X חייב ${amount} · מחכה לשליחה 79 ימים`);
+    expect(lines({ oldestUnansweredDays: null, oldestWaitingDays: 2 })).toBe(`X חייב ${amount} · מחכה לשליחה יומיים`);
+    expect(lines({ oldestUnansweredDays: null, oldestWaitingDays: 0 })).toBe(`X חייב ${amount} · הוחלט היום`);
+    expect(lines({ oldestUnansweredDays: null }, en)).toContain('waiting 79 days to be sent');
+    // Some sent, some not: the days without an answer are those of the sent ones.
+    expect(lines({ oldestUnansweredDays: 3 })).toBe(`X חייב ${amount} · 3 ימים בלי תשובה`);
+  });
+
   it('honest unknowns: never ₪0', () => {
     const cases: Array<[string, Record<string, unknown>, string]> = [
       ['toPayThisWeek', { available: false, reason: 'due_dates_not_live' }, 'מועדי תשלום עוד לא מחושבים במערכת.'],

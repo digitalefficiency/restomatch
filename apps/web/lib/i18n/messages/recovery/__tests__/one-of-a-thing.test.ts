@@ -57,6 +57,14 @@ describe('one of a thing is written in words', () => {
     // recovery
     [he.recovery('tracker.outstandingHint', { claimed: '120 ₪', count: '1' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שביקשתם בבקשה אחת'],
     [he.recovery('tracker.outstandingHint', { claimed: '120 ₪', count: '4' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שביקשתם ב-4 בקשות'],
+    // a request that was decided and not sent: never "you asked", never "no reply"
+    [he.recovery('tracker.outstandingHintUnsent', { claimed: '120 ₪', count: '1' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שהוחלט לבקש בבקשה אחת'],
+    [he.recovery('tracker.outstandingHintUnsent', { claimed: '120 ₪', count: '55' }), 'כסף שעוד אמור לחזור אליכם מספקים · מתוך 120 ₪ שהוחלט לבקש ב-55 בקשות'],
+    [he.recovery('tracker.notSentYet', { amount: '80 ₪' }), 'מזה 80 ₪ עוד לא נשלחו לספקים.'],
+    [he.recovery('countdown.toSend', { days: '0' }), 'הוחלט היום'],
+    [he.recovery('countdown.toSend', { days: '1' }), 'מחכה לשליחה יום אחד'],
+    [he.recovery('countdown.toSend', { days: '2' }), 'מחכה לשליחה יומיים'],
+    [he.recovery('countdown.toSend', { days: '79' }), 'מחכה לשליחה 79 ימים'],
     [he.recovery('followUp.sendTo', { count: '1' }), 'שלחו לספק אחד'],
     [he.recovery('followUp.sendTo', { count: '3' }), 'שלחו ל-3 ספקים'],
     [he.recovery('countdown.left', { days: '1', date: '30.12.2026' }), 'נותר יום אחד · עד 30.12.2026'],
@@ -99,6 +107,9 @@ describe('one of a thing is written in words', () => {
   it.each([
     [en.accounting('close.count', { count: '1' }), '1 item'],
     [en.recovery('tracker.outstandingHint', { claimed: '₪120', count: '1' }), 'Money still due back to you from suppliers · of ₪120 requested in 1 request'],
+    [en.recovery('countdown.toSend', { days: '0' }), 'Decided today'],
+    [en.recovery('countdown.toSend', { days: '1' }), 'Waiting 1 day to be sent'],
+    [en.recovery('countdown.toSend', { days: '2' }), 'Waiting 2 days to be sent'],
     [en.recovery('countdown.left', { days: '1', date: '30/12/2026' }), '1 day left · by 30/12/2026'],
     [en.recovery('next.sendClaims', { count: '1', amount: '₪80' }), 'Send a claim letter for 1 discrepancy (₪80)'],
     [en.recovery('next.linkPending', { count: '1' }), 'Link 1 pending invoice to its order'],
