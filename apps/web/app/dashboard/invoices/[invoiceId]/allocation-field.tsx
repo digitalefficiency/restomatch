@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { Copy, ExternalLink } from 'lucide-react';
@@ -43,7 +43,8 @@ export function AllocationField({ invoiceId, initial }: { invoiceId: string; ini
   const tc = useT(components);
   const toast = useToast();
   const utils = trpc.useUtils();
-  const inputId = useId();
+  // One mount on the page: its ids are of the invoice, the same on the server and in the browser.
+  const inputId = `allocation-${invoiceId}`;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
