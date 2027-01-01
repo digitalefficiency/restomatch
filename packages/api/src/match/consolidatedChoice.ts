@@ -501,11 +501,8 @@ export async function consolidatedSetProposal(db: Database, restaurantId: string
     return c ? [{ ...c, option: { ...c.option, qtyMisfit: s.qtyMisfit } }] : [];
   });
   const choice = await latestSetChoice(db, restaurantId, invoiceId, loaded);
-  const standing = choice?.upToDate ? compare(loaded, choice.grIds) : null;
-  const shown =
-    standing ??
-    (found.result !== 'ambiguous' ? sets[0] : null) ??
-    compare(loaded, proposalOf(free)!.deliveryNotes.map((n) => n.grId))!;
+  const standing = standingOf(loaded, choice);
+  const shown = shownOf(loaded, standing, sets[0]);
   const leansOnTaken = [...taken.values()].some((t) => isNamed(ctx, t.note));
   // Notes compared by their sum say for each what it is: the same answer above and below.
   const asToday = ctx.printed.size === 0 && (leansOnTaken || loaded.outside.size > 0 || (taken.size > 0 && !standing && found.result !== 'exact'));
@@ -529,6 +526,36 @@ export async function consolidatedSetProposal(db: Database, restaurantId: string
   };
 }
 
+const standingOf = (loaded: Loaded, choice: ConsolidatedSetChoice | null): Compared | null => (choice?.upToDate ? compare(loaded, choice.grIds) : null);
+
+/** What the screen compares with (`ConsolidatedSetProposal.shown`). `first`: the best set that was found. */
+function shownOf(loaded: Loaded, standing: Compared | null, first: Compared | undefined): Compared {
+  return (
+    standing ??
+    (loaded.found.result !== 'ambiguous' ? first : null) ??
+    compare(loaded, proposalOf(loaded.free)!.deliveryNotes.map((n) => n.grId))!
+  );
+}
+
+/**
+ * For the release for payment (`consolidatedRelease.ts`): whether the notes the panel shows leave nothing
+ * to ask, and a token of all of it. Another note, sum, line, other invoice or state gives another token.
+ * Null when the invoice cannot be compared (no supplier or no lines).
+ */
+export async function shownComparison(db: Database, restaurantId: string, invoiceId: string): Promise<{ seen: string; fits: boolean; gapAgorot: number } | null> {
+  const loaded = await loadSets(db, restaurantId, invoiceId);
+  if (!loaded) return null;
+  const choice = await latestSetChoice(db, restaurantId, invoiceId, loaded);
+  const best = loaded.found.result === 'ambiguous' ? undefined : loaded.found.sets[0];
+  const shown = shownOf(loaded, standingOf(loaded, choice), (best && compare(loaded, best.grIds)) ?? undefined);
+  const { result, review, clean } = verdictOf(loaded, shown);
+  return {
+    seen: sha({ shown: shown.option.seen, result, review, clean, status: loaded.ctx.status, active: loaded.ctx.active }),
+    fits: clean,
+    gapAgorot: shown.option.residual.gapAgorot,
+  };
+}
+
 const viewOf = (c: ConsolidatedSetChoice): SetChoiceView => ({
   choiceId: c.choiceId,
   role: c.chosenByRole,
@@ -548,7 +575,7 @@ interface Actor {
  * One check at a time per supplier (released at commit or rollback): two invoices of one supplier can
  * want the same note, and the second press must see what the first recorded.
  */
-async function lockSupplier(db: Database, restaurantId: string, invoiceId: string): Promise<string | null> {
+export async function lockSupplier(db: Database, restaurantId: string, invoiceId: string): Promise<string | null> {
   const [inv] = await db
     .select({ supplierId: invoices.supplierId })
     .from(invoices)
@@ -559,7 +586,7 @@ async function lockSupplier(db: Database, restaurantId: string, invoiceId: strin
   return supplierId;
 }
 /** Rows written under the lock carry the time it was held: `now()` is when the transaction began, before the wait. */
-const HELD_AT = sql`clock_timestamp()`;
+export const HELD_AT = sql`clock_timestamp()`;
 
 /**
  * Records that a person checked this invoice against these notes. Every note must be this

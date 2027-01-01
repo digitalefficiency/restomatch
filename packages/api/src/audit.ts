@@ -123,7 +123,10 @@ export type AuditAction =
   | 'price_alert.reopened'
   // AU-09: a person checked which delivery notes a consolidated invoice covers, and took it back
   | 'consolidated.set_chosen'
-  | 'consolidated.set_undone';
+  | 'consolidated.set_undone'
+  // Owner decision 01.01.2027: the owner or management released a consolidated invoice for payment, and took it back
+  | 'consolidated.released'
+  | 'consolidated.release_undone';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */

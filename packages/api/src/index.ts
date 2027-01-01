@@ -93,6 +93,7 @@ export const appRouter = router({
 export type AppRouter = typeof appRouter;
 export { automationOption, AUTOMATIONS, type AutomationDef, type AutomationOptionKey } from './automations/options';
 export type { ConsolidatedProposal, DeliveryNoteCoverage } from './match/consolidated';
+export type { ConsolidatedReleaseView } from './match/consolidatedRelease';
 export type { ConsolidatedSetProposal, SetChoiceView, SetOption } from './match/consolidatedChoice';
 export type { Residual, ResidualCause, ResidualLine } from './match/consolidatedPropose';
 export type { NoteSum, NoteSumState } from './match/consolidatedNoteSums';

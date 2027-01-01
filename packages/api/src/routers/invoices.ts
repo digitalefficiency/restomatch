@@ -26,6 +26,7 @@ import { canViewPrices } from '../lib/capabilities';
 import { readDuplicateOf } from '../lib/invoiceDedupe';
 import { readConsolidatedRaw } from '../match/consolidated';
 import { closedReceiptSql, countedLineSql } from '../match/receiptTruth';
+import { releaseStandings } from '../match/consolidatedRelease';
 import { localDateKeyInTz } from '../lib/time';
 import { allocationThreshold } from '../vat/vatAtRisk';
 import {
@@ -878,6 +879,7 @@ export const invoicesRouter = router({
         reviewReasons: sql<unknown>`${invoices.ocrPayload} -> 'raw' -> 'reviewReasons'`,
         unreadLines: sql<boolean>`(${scannedNoLines})`,
         parsed: sql<boolean>`(${invoices.status} = 'parsed')`,
+        consolidated,
       })
       .from(invoices)
       .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.restaurantId, rid)))
@@ -894,8 +896,12 @@ export const invoicesRouter = router({
       )
       .orderBy(desc(invoices.createdAt))
       .limit(200);
+    // A consolidated invoice a person released for payment waits for nobody.
+    const asked = rows.filter((r) => r.consolidated).map((r) => r.id);
+    const released = asked.length > 0 ? await releaseStandings(ctx.db, rid, asked) : null;
     const out: NeedsLinesRow[] = [];
-    for (const { failed: f, lineless, reviewReasons: rr, unreadLines, parsed, ...r } of rows) {
+    for (const { failed: f, lineless, reviewReasons: rr, unreadLines, parsed, consolidated: _kind, ...r } of rows) {
+      if (released?.get(r.id) === 'live') continue;
       const reasons = parsed ? holdReasonsOf(rr) : [];
       if (f && lineless) out.push({ ...r, reason: 'ocr_failed', reviewReasons: reasons });
       else if (unreadLines) out.push({ ...r, reason: 'no_lines', reviewReasons: reasons });

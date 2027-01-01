@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { eq, restaurants, type Database } from '@restomatch/db';
-import { financeProcedure, invoiceReaderProcedure, router } from '../trpc';
+import { financeProcedure, invoiceReaderProcedure, managerProcedure, router } from '../trpc';
 import { assertInvoiceOwned } from '../tenant';
 import { appError } from '../errors';
 import { featureEnabled } from '../lib/features';
@@ -19,11 +19,13 @@ import {
   type ConsolidatedSetProposal,
   type SetChoiceView,
 } from '../match/consolidatedChoice';
+import { consolidatedReleaseView, releaseConsolidated, undoConsolidatedRelease, type ConsolidatedReleaseView } from '../match/consolidatedRelease';
+import { WAIVE_REASON_CODES } from './approvals';
 
 /**
  * Consolidated invoice ↔ delivery notes cross-match (flag `consolidatedMatch`).
- * READ-ONLY: proposals only — nothing is written, the invoice stays pending and
- * no hero / report / letter / chain figure changes. The proposal (₪ deltas) is for
+ * Proposals: no invoice row is written and no hero / report / letter / chain figure changes. Only
+ * `release` (owner and management) lets the pay run pay the invoice, by an audit row. The proposal (₪ deltas) is for
  * finance roles; coverage for invoice readers (not the chef, like the invoice page).
  */
 async function enabled(db: Parameters<typeof consolidatedProposal>[0], restaurantId: string): Promise<boolean> {
@@ -102,6 +104,50 @@ export const consolidatedRouter = router({
       await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
       await assertEnabled(ctx.db, restaurantId);
       return undoSetChoice(ctx.db, ctx.session, input);
+    }),
+
+  /** Whether the invoice waits for a release for payment, and the one that stands. Null as `proposal`. Reads only. */
+  releaseView: financeProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .query(async ({ ctx, input }): Promise<ConsolidatedReleaseView | null> => {
+      const { restaurantId, role } = ctx.session;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
+      if (!(await enabled(ctx.db, restaurantId))) return null;
+      return consolidatedReleaseView(ctx.db, restaurantId, input.invoiceId, role);
+    }),
+
+  /**
+   * Owner decision 01.01.2027: the owner or management releases the invoice for payment, any sum, as
+   * they saw it (`seen`, from `releaseView`). A reason is asked unless everything fits. Every other hold stays.
+   */
+  release: managerProcedure
+    .input(
+      z.object({
+        invoiceId: z.string().uuid(),
+        seen: z.string().length(64),
+        reasonCode: z.enum(WAIVE_REASON_CODES).optional(),
+        reason: z.string().trim().min(1).max(500).optional(),
+        clientMutationId: z.string().trim().min(8).max(64),
+      }),
+    )
+    .mutation(async ({ ctx, input }): Promise<{ releaseId: string; recorded: boolean }> => {
+      const { restaurantId } = ctx.session;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
+      await assertEnabled(ctx.db, restaurantId);
+      const { clientMutationId, ...request } = input;
+      return withIdempotency(ctx, { key: clientMutationId, procedure: 'consolidated.release', input: request }, () =>
+        releaseConsolidated(ctx.db, ctx.session, request),
+      );
+    }),
+
+  /** Takes the release back, by the owner or management, until the invoice is paid. */
+  undoRelease: managerProcedure
+    .input(z.object({ invoiceId: z.string().uuid(), releaseId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }): Promise<{ undone: true }> => {
+      const { restaurantId } = ctx.session;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
+      await assertEnabled(ctx.db, restaurantId);
+      return undoConsolidatedRelease(ctx.db, ctx.session, input);
     }),
 
   /** Each delivery note of a supplier in [from, to) and what covers it — for the supplier ledger (כרטסת). */
