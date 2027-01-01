@@ -28,9 +28,10 @@ export interface CreditDocument {
   /**
    * 'open' waits for a press. 'copy': the number is already on another document, so this one is not
    * recorded again. 'typed': a credit with its number, or from one of its lines, is already on file;
-   * a person confirms it is the same one, and nothing is added.
+   * a person confirms it is the same one, and nothing is added. 'maybe': a credit for the same sum was
+   * typed in, and one of the two has no number; a person says whether it is the same one.
    */
-  state: 'open' | 'copy' | 'typed';
+  state: 'open' | 'copy' | 'typed' | 'maybe';
   supplierId: string | null;
   supplierName: string | null;
   supplierNameEn: string | null;
@@ -97,7 +98,10 @@ async function onFile(
       LIMIT 1`),
   );
   const noteId = same ? String(same.id) : supplierId && number && excl ? await sameNumberNote(db, restaurantId, { supplierId, number, amountAgorot: excl }) : null;
-  if (!noteId) return { state: 'open', noteId: null };
+  if (!noteId) {
+    const maybe = excl && supplierId ? await sameSumNote(db, restaurantId, { supplierId, numbered: number !== null, excl, incl: Number(r.incl_agorot ?? 0) }) : null;
+    return maybe ? { state: 'maybe', noteId: maybe } : { state: 'open', noteId: null };
+  }
   // A note that came from another document: this paper is a second copy of that one.
   const [taken] = rowsOf(
     await db.execute(sql`
@@ -105,6 +109,20 @@ async function onFile(
       WHERE cn.restaurant_id = ${restaurantId} AND cn.id = ${noteId}::uuid`),
   );
   return taken ? { state: 'copy', noteId: null } : { state: 'typed', noteId };
+}
+
+/** A credit that was typed in for the same sum (2 agorot of rounding, before or incl. VAT), tied to no document, where a number is missing. */
+async function sameSumNote(db: Database, restaurantId: string, of: { supplierId: string; numbered: boolean; excl: number; incl: number }): Promise<string | null> {
+  const [note] = rowsOf(
+    await db.execute(sql`
+      SELECT cn.id FROM credit_notes cn
+      WHERE cn.restaurant_id = ${restaurantId}::uuid AND cn.supplier_id = ${of.supplierId}::uuid AND cn.source = 'manual'
+        AND (abs(cn.amount_agorot - ${of.excl}::bigint) <= 2 OR (${of.incl}::bigint > 0 AND abs(cn.total_agorot - ${of.incl}::bigint) <= 2))
+        ${of.numbered ? sql`AND NULLIF(btrim(cn.number), '') IS NULL` : sql``}
+        AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.id = cn.idempotency_key AND i.restaurant_id = cn.restaurant_id)
+      ORDER BY cn.issued_on, cn.id LIMIT 1`),
+  );
+  return note ? String(note.id) : null;
 }
 
 /** Read only: the credit notes waiting for a press, oldest first. */
@@ -124,7 +142,7 @@ export async function creditDocuments(db: Database, restaurantId: string): Promi
     const excl = await exclOf(db, restaurantId, r);
     const { state } = await onFile(db, restaurantId, r, excl);
     // Only a document that can still be recorded takes requests from the next one.
-    const open: OpenClaimForCredit[] = state === 'open' ? claims.filter((c) => c.supplierId === r.supplier_id) : [];
+    const open: OpenClaimForCredit[] = state === 'open' || state === 'maybe' ? claims.filter((c) => c.supplierId === r.supplier_id) : [];
     const fit = excl
       ? suggestAllocation(
           excl,
@@ -185,6 +203,8 @@ export interface RecordCreditDocumentInput {
   claimIds: string[];
   /** The sum before VAT the button showed: another sum by now is refused, never recorded quietly. */
   expectedExclVatAgorot: number;
+  /** The person said it is not the credit that was typed in for the same sum. */
+  another?: boolean;
   actorId: string;
 }
 
@@ -196,7 +216,8 @@ export async function recordCreditDocument(db: Database, restaurantId: string, i
   if (!amountAgorot) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'amount_missing' });
   if (amountAgorot !== input.expectedExclVatAgorot) throw new TRPCError({ code: 'CONFLICT', message: 'amount_changed' });
   const { state } = await onFile(db, restaurantId, row, amountAgorot);
-  if (state !== 'open') throw new TRPCError({ code: 'CONFLICT', message: state === 'copy' ? 'duplicate_document' : 'already_recorded' });
+  if (state === 'maybe' && !input.another) throw new TRPCError({ code: 'CONFLICT', message: 'maybe_recorded' });
+  if (state !== 'open' && state !== 'maybe') throw new TRPCError({ code: 'CONFLICT', message: state === 'copy' ? 'duplicate_document' : 'already_recorded' });
   const supplierId = String(row.supplier_id);
   const claimIds = [...new Set(input.claimIds)];
   if (claimIds.length > 0) {
@@ -244,7 +265,7 @@ export async function confirmCreditDocumentRecorded(
 ): Promise<{ creditNoteId: string }> {
   const row = await lockDocument(db, restaurantId, input.invoiceId);
   const { state, noteId } = await onFile(db, restaurantId, row, await exclOf(db, restaurantId, row));
-  if (state !== 'typed' || !noteId) throw new TRPCError({ code: 'CONFLICT', message: 'no_matching_credit' });
+  if ((state !== 'typed' && state !== 'maybe') || !noteId) throw new TRPCError({ code: 'CONFLICT', message: 'no_matching_credit' });
   await db
     .update(creditNotes)
     .set({

@@ -38,7 +38,7 @@ async function gap(matchRunId: string, ils: string, t = A): Promise<string> {
   return (await ownerDb.select().from(recoveryClaims).where(eq(recoveryClaims.discrepancyId, d)))[0]!.id;
 }
 /** A credit with no request behind it, before VAT. */
-async function credit(agorot: number, number: string, t = A, over: Partial<typeof creditNotes.$inferInsert> = {}): Promise<string> {
+async function credit(agorot: number, number: string | null, t = A, over: Partial<typeof creditNotes.$inferInsert> = {}): Promise<string> {
   const [n] = await ownerDb.insert(creditNotes).values({ restaurantId: t.restaurantId, supplierId: t.supplierId, amountAgorot: agorot, issuedOn: '2026-12-01', number, ...over }).returning();
   return n!.id;
 }
@@ -319,6 +319,174 @@ describe('each agora once, in any order', () => {
     await ownerDb.update(suppliers).set({ vatRate: '0.1900' });
     expect(await left(n)).toBe(0);
     expect((await pay([two.invoiceId])).payAgorot).toBe(118_000);
+  });
+});
+
+/** A credit line of `ils` inside an invoice, recorded over these requests. */
+async function lineCredit(invoiceId: string, claimIds: string[], ils: string) {
+  const [line] = await ownerDb.insert(invoiceLines).values({ invoiceId, rawDescription: 'זיכוי', qtyBilled: '1', unit: 'יח', unitPriceBilled: `-${ils}`, lineTotal: `-${ils}` } as never).returning();
+  await as('bookkeeper').recovery.recordCreditNote({ claimIds, invoiceLineId: line!.id });
+}
+
+describe('the VAT of a gap is its own line’s', () => {
+  /** The gap's line, with the VAT rate printed on it. */
+  async function onLine(claimId: string, invoiceId: string, vatRate: string | null) {
+    const [line] = await ownerDb.insert(invoiceLines).values({ invoiceId, rawDescription: 'עגבניות', qtyBilled: '1', unit: 'ק״ג', unitPriceBilled: '50', lineTotal: '50.00', vatRate } as never).returning();
+    await ownerDb.update(discrepancies).set({ invoiceLineId: line!.id }).where(eq(discrepancies.id, (await CLAIM(claimId)).discrepancyId));
+  }
+  it('vegetables at 0% beside a line at 18%, one supplier: each at its own rate, and the undo is exact', async () => {
+    const i = await inv('1', '1180.00');
+    const [veg, oil] = [await gap(i.matchRunId, '50.00'), await gap(i.matchRunId, '20.00')];
+    await onLine(veg, i.invoiceId, '0');
+    await onLine(oil, i.invoiceId, '0.18');
+    const before = await everything();
+    const done = await pay([i.invoiceId]);
+    expect(done.payAgorot).toBe(118_000 - 5_000 - 2_360);
+    expect(await CLAIM(veg)).toMatchObject({ status: 'recovered', creditedAgorot: 5_000 });
+    const list = await as('bookkeeper').recovery.list({});
+    expect(list.find((c) => c.id === veg)!.awaitingDocumentAgorot).toBe(5_000);
+    expect(list.find((c) => c.id === oil)!.awaitingDocumentAgorot).toBe(2_000);
+    // Its paper arrives for part of it, and then the payment is taken back: the rest is owed again, the paper is a credit.
+    const n = await typed([veg], 3_000, 'CN-V');
+    expect(await left(n)).toBe(0);
+    await undo([i.invoiceId], done.markId);
+    expect(await CLAIM(veg)).toMatchObject({ status: 'credited', creditedAgorot: 3_000 });
+    expect(await left(n)).toBe(3_000);
+    expect((await CLAIM(oil)).status).toBe('claimed');
+    expect((await everything()).invoices).toEqual(before.invoices);
+  });
+  it('an invoice that prints VAT 0.00', async () => {
+    const i = await inv('1', '500.00');
+    await ownerDb.update(invoices).set({ totalExclVat: '500.00', vatAmount: '0.00' }).where(eq(invoices.id, i.invoiceId));
+    await ownerDb.update(suppliers).set({ vatRate: null });
+    await gap(i.matchRunId, '50.00');
+    expect((await pay([i.invoiceId])).payAgorot).toBe(45_000);
+  });
+  it('a credit typed before VAT: over VAT-free requests its value is the same sum; over mixed ones each part at its own rate', async () => {
+    const i = await inv('1', '1180.00');
+    const [veg, oil] = [await gap(i.matchRunId, '50.00'), await gap(i.matchRunId, '20.00')];
+    await onLine(veg, i.invoiceId, '0');
+    expect(await left(await typed([veg], 4_000, 'CN-1'))).toBe(4_000);
+    expect(await left(await typed([veg, oil], 3_000, 'CN-2'))).toBe(1_000 + 2_360);
+  });
+});
+
+describe('two credits behind one request, one of them a line inside an invoice', () => {
+  it('typed first, line last: the line’s invoice is paid, and the typed credit still waits', async () => {
+    const [one, two, three] = [await inv('1', '1180.00'), await inv('2', '1109.20'), await inv('3', '590.00')];
+    const g = await gap(one.matchRunId, '100.00');
+    const n = await typed([g], 4_000, 'CN-1');
+    await lineCredit(two.invoiceId, [g], '60.00');
+    const before = await everything();
+    const first = await pay([two.invoiceId], { leaveOut: [creditKey(n)] });
+    expect((await CLAIM(g)).status).toBe('credited');
+    expect(await left(n)).toBe(4_720);
+    const last = await pay([three.invoiceId]);
+    expect(last.payAgorot).toBe(59_000 - 4_720);
+    expect((await CLAIM(g)).status).toBe('recovered');
+    await adds();
+    // Taken back in either order, everything is as it was.
+    await undo([two.invoiceId]);
+    expect((await CLAIM(g)).status).toBe('credited');
+    await undo([three.invoiceId], last.markId);
+    expect(await everything()).toEqual(before);
+    expect(first.markId).not.toBe(last.markId);
+  });
+  it('a payment smaller than the typed credit: the rest waits', async () => {
+    const [one, two] = [await inv('1', '1180.00'), await inv('2', '20.00')];
+    const g = await gap(one.matchRunId, '100.00');
+    const n = await typed([g], 4_000, 'CN-1');
+    await lineCredit(two.invoiceId, [g], '60.00');
+    await pay([two.invoiceId]);
+    expect(await left(n)).toBe(2_720);
+    expect((await CLAIM(g)).status).toBe('credited');
+  });
+  it('line first, typed last: the request closes when both were used', async () => {
+    const [one, two, three] = [await inv('1', '1180.00'), await inv('2', '1109.20'), await inv('3', '590.00')];
+    const g = await gap(one.matchRunId, '100.00');
+    await lineCredit(two.invoiceId, [g], '60.00');
+    const n = await typed([g], 4_000, 'CN-1');
+    const before = await everything();
+    const first = await pay([three.invoiceId]);
+    expect(await left(n)).toBe(0);
+    expect((await CLAIM(g)).status).toBe('credited');
+    const last = await pay([two.invoiceId]);
+    expect((await CLAIM(g)).status).toBe('recovered');
+    await undo([three.invoiceId]);
+    expect((await CLAIM(g)).status).toBe('credited');
+    await undo([two.invoiceId], last.markId);
+    expect(await everything()).toEqual(before);
+    expect(first.markId).not.toBe(last.markId);
+  });
+  it('both in one payment: it closes at once, and the undo is exact', async () => {
+    const [one, two] = [await inv('1', '1180.00'), await inv('2', '1109.20')];
+    const g = await gap(one.matchRunId, '100.00');
+    await lineCredit(two.invoiceId, [g], '60.00');
+    await typed([g], 4_000, 'CN-1');
+    const before = await everything();
+    const done = await pay([two.invoiceId]);
+    expect((await CLAIM(g)).status).toBe('recovered');
+    await undo([two.invoiceId], done.markId);
+    expect(await everything()).toEqual(before);
+  });
+});
+
+describe('a credit over requests of different bases', () => {
+  it('the copy that a person closed as money back counts incl. VAT, the rest waits', async () => {
+    const one = await inv('1', '1180.00');
+    const d = await addGap(ownerDb, A, one.matchRunId, { deltaAmount: '1180.00', type: 'DUPLICATE_INVOICE' });
+    await ownerDb.update(discrepancies).set({ resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: A.ownerUserId }).where(eq(discrepancies.id, d));
+    await materializeClaims(ownerDb, { restaurantId: A.restaurantId, discrepancyIds: [d], actorId: A.ownerUserId });
+    const copy = (await ownerDb.select().from(recoveryClaims).where(eq(recoveryClaims.discrepancyId, d)))[0]!;
+    expect(copy.amountAgorot).toBe(118_000);
+    const other = await inv('2', '5900.00');
+    const g = await gap(other.matchRunId, '1000.00');
+    const n = await typed([copy.id, g], 200_000, 'CN-1');
+    expect(await left(n)).toBe(236_000);
+    await as('bookkeeper').recovery.transition({ claimIds: [copy.id], to: 'recovered' });
+    expect(await left(n)).toBe(118_000);
+  });
+});
+
+describe('a credit typed with no number, and then its paper', () => {
+  const paper = async (number: string | null, excl = '100.00', incl = '118.00', t = A) =>
+    (await ownerDb
+      .insert(invoices)
+      .values({ restaurantId: t.restaurantId, supplierId: t.supplierId, invoiceNumber: number, invoiceDate: new Date('2026-12-20'), totalExclVat: excl, vatAmount: '18.00', totalInclVat: incl, status: 'parsed', source: 'photo', ocrPayload: { raw: { kind: 'credit_note' } } as never })
+      .returning())[0]!.id;
+  const docs = () => as('bookkeeper').recovery.creditDocuments();
+  const record = (invoiceId: string, another?: boolean) => as('bookkeeper').recovery.recordCreditDocument({ invoiceId, claimIds: [], expectedExclVatAgorot: 10_000, another });
+
+  it('asks first; the same one is tied and comes off once', async () => {
+    const n = await credit(10_000, null);
+    const doc = await paper('CN-5');
+    expect(await docs()).toMatchObject([{ invoiceId: doc, state: 'maybe' }]);
+    await expect(record(doc)).rejects.toMatchObject({ code: 'CONFLICT', message: 'maybe_recorded' });
+    expect(await as('bookkeeper').recovery.confirmCreditDocumentRecorded({ invoiceId: doc })).toEqual({ creditNoteId: n });
+    expect((await as('bookkeeper').recovery.credits()).waiting).toMatchObject([{ creditNoteId: n, number: 'CN-5', leftAgorot: 11_800 }]);
+    // And back: it asks again.
+    await as('bookkeeper').recovery.undoCreditDocument({ invoiceId: doc });
+    expect(await docs()).toMatchObject([{ state: 'maybe' }]);
+  });
+  it('a person says it is another one: both are credits', async () => {
+    await credit(10_000, null);
+    const doc = await paper('CN-5');
+    await record(doc, true);
+    expect((await as('bookkeeper').recovery.credits()).waiting.map((c) => c.leftAgorot)).toEqual([11_800, 11_800]);
+  });
+  it('a paper with no number, and a typed one that has it; two agorot of rounding', async () => {
+    await credit(9_998, 'CN-7');
+    await paper(null);
+    expect(await docs()).toMatchObject([{ state: 'maybe' }]);
+  });
+  it('no question: another sum, both have a number, another supplier or restaurant, or already tied to a paper', async () => {
+    await credit(20_000, null);
+    await credit(10_000, 'CN-1');
+    await credit(10_000, null, B);
+    await credit(10_000, null, A, { idempotencyKey: await paper('OLD') });
+    await ownerDb.update(invoices).set({ status: 'matched' }).where(eq(invoices.invoiceNumber, 'OLD'));
+    const doc = await paper('CN-5');
+    expect((await docs()).find((d) => d.invoiceId === doc)).toMatchObject({ state: 'open' });
   });
 });
 

@@ -265,6 +265,8 @@ export const en: Shape<typeof he> = {
     noAmount: 'No amount was read, check the document.',
     copy: 'Another document has this number, so correct it if misread.',
     typed: 'This credit is already on your records.',
+    maybe: 'The same credit that was already recorded?',
+    another: 'This is another credit',
     confirm: 'Mark as recorded',
     recorded: 'The credit is recorded.',
     returned: 'The document is back with the invoices and counted.',

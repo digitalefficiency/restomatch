@@ -323,6 +323,8 @@ export const recoveryRouter = router({
         invoiceId: z.string().uuid(),
         claimIds: z.array(z.string().uuid()).max(200),
         expectedExclVatAgorot: z.number().int().positive().max(100_000_000_00),
+        /** "זה זיכוי אחר": not the one typed in for the same sum. Without it, such a document is refused. */
+        another: z.boolean().optional(),
       }),
     )
     .mutation(({ ctx, input }) => recordCreditDocument(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
