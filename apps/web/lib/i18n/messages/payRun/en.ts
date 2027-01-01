@@ -145,6 +145,8 @@ export const en = {
     check: 'Worth a look before marking',
     checked: 'Checked, go ahead',
     blocked: 'A copy of an invoice cannot be marked as paid.',
+    blockedBank: "First confirm the bank details on the supplier's page.",
+    payChanged: 'The sum to pay for invoice {number} changed; check again.',
     confirm: '{count, plural, one {Mark as paid} other {Mark as paid}}',
     cancel: 'Cancel',
     done: '{count, plural, one {One invoice} other {# invoices}} marked as paid · {amount} incl. VAT',

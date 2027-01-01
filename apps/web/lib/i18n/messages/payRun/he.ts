@@ -163,6 +163,8 @@ export const he = {
     check: 'כדאי לבדוק לפני הסימון',
     checked: 'בדקנו, אפשר לסמן',
     blocked: 'אי אפשר לסמן חשבונית שהיא עותק.',
+    blockedBank: 'קודם מאשרים את פרטי הבנק בכרטיס הספק.',
+    payChanged: 'הסכום לתשלום של חשבונית {number} השתנה, בדקו שוב.',
     confirm: '{count, plural, one {סמנו כשולמה} other {סמנו כשולמו}}',
     cancel: 'ביטול',
     done: '{count, plural, one {חשבונית אחת סומנה כשולמה} other {# חשבוניות סומנו כשולמו}} · {amount} כולל מע״מ',

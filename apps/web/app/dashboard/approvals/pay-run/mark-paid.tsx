@@ -30,7 +30,7 @@ type Method = (typeof METHODS)[number];
 
 type Plan = inferRouterOutputs<AppRouter>['payRun']['deductions'];
 type Dialog = { kind: 'mark'; items: MarkItem[]; left: LeftOut; key: string } | { kind: 'undo'; ids: string[] };
-type ServerError = { data?: { code?: string; appCode?: string } | null; message?: string };
+type ServerError = { data?: { code?: string; appCode?: string; appParams?: Record<string, string | number> } | null; message?: string };
 const appCodeOf = (e: unknown) => (e as ServerError).data?.appCode;
 
 /** The Israeli day now, 'YYYY-MM-DD'. */
@@ -58,6 +58,8 @@ export function useMarkPaid(onChanged: (marked: boolean) => void): {
 
   const errText = (e: unknown) => {
     const { data, message } = e as ServerError;
+    const changed = data?.appCode === 'payment.changed' ? data.appParams?.invoiceNumber : undefined;
+    if (changed) return t('batch.payChanged', { number: String(changed) });
     if (data?.appCode) return localizeServerError(e as never, locale);
     // AU-14 refuses with its own message: a warning that showed up after the dialog was read.
     if (data?.code === 'PRECONDITION_FAILED' && message?.startsWith('preflight_')) return t('batch.checkAgain');
@@ -81,17 +83,16 @@ export function useMarkPaid(onChanged: (marked: boolean) => void): {
   };
 
   const mark = async (d: Extract<Dialog, { kind: 'mark' }>, form: MarkForm) => {
+    const payOf = new Map(form.plan.flatMap((s) => s.invoices.map((i) => [i.invoiceId, i.payAgorot] as const)));
     try {
       const done = await markPaid.mutateAsync({
-        items: d.items.map((r) => ({ invoiceId: r.invoiceId, expectedStatus: r.invoiceStatus as never, expectedTotalAgorot: r.agorot })),
+        items: d.items.map((r) => ({ invoiceId: r.invoiceId, expectedStatus: r.invoiceStatus as never, expectedTotalAgorot: r.agorot, expectedPayAgorot: payOf.get(r.invoiceId) ?? r.agorot })),
         paidOn: form.paidOn,
         method: form.method,
         reference: form.reference || undefined,
         acknowledgedFlags: form.acknowledgedFlags,
-        deductions: {
-          leaveOut: form.leaveOut,
-          seen: form.plan.flatMap((s) => s.deductions.map((x) => ({ key: x.claimId ? `gap:${x.claimId}` : `credit:${x.creditNoteId}`, invoiceId: x.invoiceId, amountAgorot: x.amountAgorot }))),
-        },
+        leaveOut: form.leaveOut,
+        seen: form.plan.flatMap((s) => s.deductions.map((x) => ({ key: x.claimId ? `gap:${x.claimId}` : `credit:${x.creditNoteId}`, invoiceId: x.invoiceId, amountAgorot: x.amountAgorot }))),
         clientMutationId: d.key,
       });
       close();
@@ -155,7 +156,8 @@ function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: Mar
   // AU-14: what to look at before the money leaves, asked for exactly these invoices.
   const check = trpc.payRun.preflight.useQuery({ invoiceIds: items.map((i) => i.invoiceId) }, { refetchOnWindowFocus: false });
   const flagged = check.data?.invoices ?? [];
-  const blocked = flagged.some((i) => i.flags.some((f) => f.severity !== 'soft'));
+  const stops = new Set(flagged.flatMap((i) => i.flags.filter((f) => f.severity !== 'soft').map((f) => f.kind)));
+  const blocked = stops.size > 0;
   const [leaveOut, setLeaveOut] = useState<string[]>([]);
   const comesOff = trpc.payRun.deductions.useQuery({ invoiceIds: items.map((i) => i.invoiceId), leaveOut }, { placeholderData: (prev) => prev, refetchOnWindowFocus: false, staleTime: 0, gcTime: 0 });
   const plan = comesOff.data;
@@ -234,7 +236,10 @@ function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: Mar
               )}
             </ul>
             {blocked ? (
-              <p className="text-sub text-ink">{t('batch.blocked')}</p>
+              <div className="text-sub text-ink" data-testid="mark-paid-blocked">
+                {stops.has('confirmed_copy') ? <p>{t('batch.blocked')}</p> : null}
+                {stops.has('bank_changed') ? <p>{t('batch.blockedBank')}</p> : null}
+              </div>
             ) : (
               <label className="flex items-center gap-2 text-body-sm">
                 <input type="checkbox" className="h-5 w-5 accent-primary" checked={read} onChange={(e) => setRead(e.target.checked)} data-testid="mark-paid-ack" />

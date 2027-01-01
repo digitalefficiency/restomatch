@@ -78,14 +78,15 @@ function assertPayDay(day: string, now: Date): void {
   if (!real || day < '2000-01-01' || day > jerusalemDayKey(now)!) throw refuse('BAD_REQUEST', 'payment.badDate');
 }
 
-/** The rows, locked in id order after the recovery lock (the order of every other writer): id → status. */
+/**
+ * Lock order, everywhere (routers/match.ts): the invoice rows in id order, then recovery. NO KEY UPDATE
+ * lets a claim's foreign-key check through. The statuses are read after both locks: id → status.
+ */
 async function lockInvoices(a: PayActor, ids: readonly string[]): Promise<Map<string, string>> {
+  const mine = sql`i.restaurant_id = ${a.restaurantId}::uuid AND i.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`;
+  await a.db.execute(sql`SELECT 1 FROM invoices i WHERE ${mine} ORDER BY i.id FOR NO KEY UPDATE`);
   await lockRecovery(a.db, a.restaurantId);
-  const res = await a.db.execute(sql`
-    SELECT i.id, i.status::text AS status FROM invoices i
-    WHERE i.restaurant_id = ${a.restaurantId}::uuid AND i.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
-    ORDER BY i.id FOR UPDATE
-  `);
+  const res = await a.db.execute(sql`SELECT i.id, i.status::text AS status FROM invoices i WHERE ${mine}`);
   return new Map(rowsOf(res).map((r) => [String(r.id), String(r.status)]));
 }
 
@@ -109,16 +110,20 @@ export async function assertOwnerPayApprovals(db: Database, who: { restaurantId:
 }
 
 export interface MarkPaidInput {
-  items: Array<{ invoiceId: string; expectedStatus: InvoiceStatus; expectedTotalAgorot?: number }>;
+  /**
+   * `expectedPayAgorot`: what the person saw left to pay on this invoice. Another sum now is a CONFLICT
+   * that names the invoice, and nothing is marked. A caller that sends none of it (and no `leaveOut` or
+   * `seen`) showed full totals, so nothing comes off.
+   */
+  items: Array<{ invoiceId: string; expectedStatus: InvoiceStatus; expectedTotalAgorot?: number; expectedPayAgorot?: number }>;
   paidOn: string;
   method: PaymentMethod;
   reference?: string;
   acknowledgedFlags: AcknowledgedFlags;
-  /**
-   * What the person saw coming off, and what they left out of this payment. Another answer now is a
-   * CONFLICT and nothing is marked. Absent: nothing comes off.
-   */
-  deductions?: { leaveOut: string[]; seen: Array<{ key: string; invoiceId: string; amountAgorot: number }> };
+  /** Keys (`supplierPayments`) left out of this payment: they wait. Absent: everything planned comes off. */
+  leaveOut?: string[];
+  /** Each row the person saw coming off: also an exchange of one credit for another is then a CONFLICT. */
+  seen?: Array<{ key: string; invoiceId: string; amountAgorot: number }>;
   clientMutationId: string;
 }
 export interface MarkPaidResult {
@@ -133,10 +138,17 @@ export interface MarkPaidResult {
 
 /** What comes off now, under the lock: exactly what the screen showed, or nothing is marked. */
 async function deductionsOf(a: PayActor, input: MarkPaidInput): Promise<Taken[]> {
-  if (!input.deductions) return [];
-  const { taken } = await planPayments(a.db, a.restaurantId, { invoiceIds: input.items.map((i) => i.invoiceId), leaveOut: input.deductions.leaveOut });
-  const lines = (rows: Array<{ key: string; invoiceId: string; amountAgorot: number }>) => rows.map((r) => `${r.key}|${r.invoiceId}|${r.amountAgorot}`).sort().join('\n');
-  if (lines(taken.map((t) => ({ key: keyOf(t), invoiceId: t.invoiceId, amountAgorot: t.amountAgorot }))) !== lines(input.deductions.seen)) throw refuse('CONFLICT', 'payment.changed');
+  if (!input.leaveOut && !input.seen && input.items.every((i) => i.expectedPayAgorot === undefined)) return [];
+  const { suppliers, taken } = await planPayments(a.db, a.restaurantId, { invoiceIds: input.items.map((i) => i.invoiceId), leaveOut: input.leaveOut });
+  const planned = new Map(suppliers.flatMap((s) => s.invoices).map((i) => [i.invoiceId, i]));
+  const rowsOfInvoice = (rows: ReadonlyArray<{ key: string; invoiceId: string; amountAgorot: number }>, id: string) =>
+    rows.filter((r) => r.invoiceId === id).map((r) => `${r.key}|${r.amountAgorot}`).sort().join();
+  const now = taken.map((t) => ({ key: keyOf(t), invoiceId: t.invoiceId, amountAgorot: t.amountAgorot }));
+  for (const item of input.items) {
+    const p = planned.get(item.invoiceId)!;
+    const same = p.payAgorot === (item.expectedPayAgorot ?? p.totalAgorot) && (!input.seen || rowsOfInvoice(now, item.invoiceId) === rowsOfInvoice(input.seen, item.invoiceId));
+    if (!same) throw refuse('CONFLICT', 'payment.changed', { invoiceId: item.invoiceId, ...(p.number ? { invoiceNumber: p.number } : {}) });
+  }
   return taken;
 }
 
