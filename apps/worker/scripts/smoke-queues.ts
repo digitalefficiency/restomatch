@@ -44,7 +44,8 @@ async function main(): Promise<void> {
   const ocr: InvoiceOcrResult = {
     supplier: {},
     invoiceNumber,
-    invoiceDate: new Date().toISOString().slice(0, 10),
+    // Far from the invoice it is cloned from, or it is held as the same paper twice (AU-10).
+    invoiceDate: new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10),
     lines: lines.map((l) => ({
       sku: l.supplierSku,
       rawDescription: l.rawDescription ?? 'פריט',
