@@ -79,8 +79,10 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      aria-labelledby={titleId}
-      aria-describedby={description ? descId : undefined}
+      // Named only while it is open, as its heading is. On a closed sheet the browser's `useId()` was not the server's now
+      // and then (see useFold in hero/HeroFold.tsx); React keeps the server's, which names nothing once the sheet opens.
+      aria-labelledby={open ? titleId : undefined}
+      aria-describedby={open && description ? descId : undefined}
       aria-modal="true"
       onClose={onClose}
       onCancel={(e) => {

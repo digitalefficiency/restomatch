@@ -82,6 +82,10 @@ async function openEditMode(page: Page): Promise<void> {
   }).toPass({ timeout: 20_000 });
 }
 
+/**
+ * 'open': the newest invoice with a gap a person decides. An arrival with no order has nothing to decide (`takes.ts`),
+ * and an invoice whose date was not read sorts last: other files leave both behind, and early in a month they came first.
+ */
 async function invoiceIdInState(where: 'open' | 'any'): Promise<string> {
   const sql = e2eSql();
   try {
@@ -91,9 +95,10 @@ async function invoiceIdInState(where: 'open' | 'any'): Promise<string> {
         and exists (select 1 from match_runs m where m.invoice_id = i.id)
         and (${where} = 'any' or exists (
           select 1 from match_runs m join discrepancies d on d.match_run_id = m.id
-          where m.invoice_id = i.id and d.resolution_status in ('open','escalated') and abs(d.delta_amount) > 0))
+          where m.invoice_id = i.id and d.resolution_status in ('open','escalated') and abs(d.delta_amount) > 0
+            and d.type <> 'UNORDERED_ARRIVAL'))
         and coalesce(i.ocr_payload -> 'raw' ->> 'kind', '') <> 'consolidated'
-      order by i.invoice_date desc limit 1`;
+      order by i.invoice_date desc nulls last limit 1`;
     if (!rows[0]) throw new Error(`no ${where} invoice in the e2e seed`);
     return rows[0].id;
   } finally {

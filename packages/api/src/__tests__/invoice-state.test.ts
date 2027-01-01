@@ -171,6 +171,7 @@ describe.skipIf(!LAB)('lab demo parity (W2-09a CTE + match_runs + findings; no â
       Math.round(hero.caughtBeforePaymentIls * 100),
     );
     expect(c).toEqual({
+      included: 0,
       in_ocr: 0,
       awaiting_count: 0,
       awaiting_link: 2,

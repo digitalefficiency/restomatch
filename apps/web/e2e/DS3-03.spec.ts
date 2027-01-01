@@ -304,17 +304,20 @@ test.describe('owner · desk 1440×900', () => {
     expect(num(await amount.innerText()), 'the hero figure').toBe(Math.round(figures.leakIls));
     await expect(amount).toHaveAttribute('href', '/dashboard/leaks/breakdown');
 
-    // The scale sentence: the % bold, the glossary's words, the base with its basis.
+    // The scale sentence: the % bold, the glossary's words, the base with its basis. Without a base there is no sentence:
+    // early in a month the only checked invoices can be the ones other files leave, which have no sum before VAT.
     const pct = hero.getByTestId('leak-hero-pct');
-    await expect(pct).toBeVisible();
-    const bold = pct.locator('b');
-    if (await bold.count()) {
-      expect(figures.leakPct, 'a % only with spend').not.toBeNull();
-      const expected = new Intl.NumberFormat('he-IL', { style: 'percent', maximumFractionDigits: 1 }).format(figures.leakPct!);
-      expect((await bold.innerText()).replace(BIDI, '').trim()).toBe(expected.replace(BIDI, ''));
-      await expect(pct).toContainText(ovHe.hero.pctOfChecked);
-    }
-    if (figures.spendIls > 0) expect(num(await hero.getByTestId('leak-hero-base').innerText()), 'the base').toBe(Math.round(figures.spendIls));
+    if (figures.spendIls > 0) {
+      await expect(pct).toBeVisible();
+      const bold = pct.locator('b');
+      if (await bold.count()) {
+        expect(figures.leakPct, 'a % only with spend').not.toBeNull();
+        const expected = new Intl.NumberFormat('he-IL', { style: 'percent', maximumFractionDigits: 1 }).format(figures.leakPct!);
+        expect((await bold.innerText()).replace(BIDI, '').trim()).toBe(expected.replace(BIDI, ''));
+        await expect(pct).toContainText(ovHe.hero.pctOfChecked);
+      }
+      expect(num(await hero.getByTestId('leak-hero-base').innerText()), 'the base').toBe(Math.round(figures.spendIls));
+    } else await expect(pct).toHaveCount(0);
 
     // The change against the same days last month, in words; a money figure is never red.
     const delta = hero.getByTestId('leak-hero-delta');
@@ -519,15 +522,22 @@ test.describe('owner · desk 1440×900', () => {
   });
 
   test('"עוד": the rows beyond three unfold above the button; focus moves to the first revealed row, closing leaves it on the button', async ({ page }) => {
-    // The seed leaves the owner three tasks: one photo invoice whose reading failed (W2-08's fixture) adds a
-    // fourth ("חשבוניות שממתינות לכם"), so one row waits behind "עוד". Removed again at the end.
+    // The seed leaves the owner three tasks, and two until the month has an invoice to pay. Two more are added here, so at
+    // least one row waits behind "עוד": a photo invoice whose reading failed (W2-08's fixture, "חשבוניות שממתינות לכם"),
+    // and one credit request that was sent a month ago and has no credit yet. Both are put back at the end.
     const NUMBER = 'E2E-DS303-MORE';
+    let sent: string | undefined;
     const sql = e2eSql();
     try {
       await sql`delete from invoices where invoice_number = ${NUMBER}`;
       await sql`insert into invoices (restaurant_id, invoice_number, invoice_date, status, source, ocr_payload)
                 select id, ${NUMBER}, now(), 'parsed', 'photo', ${sql.json({ raw: { ocrFailed: true } })}
                 from restaurants where name = ${DEMO_RESTAURANT_NAME} limit 1`;
+      const [claim] = await sql<Array<{ id: string }>>`update recovery_claims set status = 'letter_sent', letter_sent_at = now() - interval '30 days' where id = (
+                select c.id from recovery_claims c join restaurants r on r.id = c.restaurant_id
+                where r.name = ${DEMO_RESTAURANT_NAME} and c.status = 'claimed' and c.letter_sent_at is null order by c.claimed_at, c.id limit 1)
+                returning id`;
+      sent = claim?.id;
     } finally {
       await sql.end();
     }
@@ -574,7 +584,12 @@ test.describe('owner · desk 1440×900', () => {
       await expect(button, 'closing leaves focus on the button').toBeFocused();
     } finally {
       const clean = e2eSql();
-      await clean`delete from invoices where invoice_number = ${NUMBER}`.finally(() => clean.end());
+      try {
+        if (sent) await clean`update recovery_claims set status = 'claimed', letter_sent_at = null where id = ${sent}`;
+        await clean`delete from invoices where invoice_number = ${NUMBER}`;
+      } finally {
+        await clean.end();
+      }
     }
   });
 
