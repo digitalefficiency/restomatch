@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Money, Skeleton } from '@/lib/components';
-import { useLocale, useT } from '@/lib/i18n/client';
+import { useT } from '@/lib/i18n/client';
 import { originalProps } from '@/lib/i18n/original';
 import { accounting } from '@/lib/i18n/messages/accounting';
 import { trpc } from '@/lib/trpc/client';
@@ -18,7 +18,6 @@ const TD = 'px-2 py-2 align-top first:ps-0 last:pe-0';
  */
 export function FirstRows({ from, to, kind, enabled }: { from: string; to: string; kind: FileKind; enabled: boolean }) {
   const t = useT(accounting);
-  const locale = useLocale();
   const q = trpc.exports.contents.useQuery({ from, to }, { staleTime: 30_000, retry: false, enabled });
   const csv = kind === 'csv';
   const rows = (q.data?.firstRows ?? []).filter((r) => csv || (r.invoiceNumber && r.inclVatAgorot != null));

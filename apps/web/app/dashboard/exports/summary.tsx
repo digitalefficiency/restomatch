@@ -62,25 +62,21 @@ export function ExportSummary({ from, to }: { from: string; to: string }) {
             </div>
           ))}
           {q.data.withOpenGapCount > 0 ? (
-            <div className="py-1.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <dt>
-                  {t('summary.withGap', { count: n(q.data.withOpenGapCount) })} <span className="text-fg-secondary">{t('summary.inDispute')}</span>
-                </dt>
-                <dd className="text-right">
-                  <Money value={Number(q.data.amountInDispute)} context="line" />
-                </dd>
-              </div>
-              <p className="text-caption text-warn">{t('summary.disputedNote')}</p>
-            </div>
-          ) : null}
-          {q.data.undatedCount > 0 ? (
-            <div className="py-1.5 text-fg-secondary">
-              <dt>{t('summary.undated', { count: n(q.data.undatedCount) })}</dt>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
+              <dt>
+                {t('summary.withGap', { count: n(q.data.withOpenGapCount) })} <span className="text-fg-secondary">{t('summary.inDispute')}</span>
+              </dt>
+              <dd className="text-right">
+                <Money value={Number(q.data.amountInDispute)} context="line" />
+              </dd>
+              <dd className="basis-full text-caption text-warn">{t('summary.disputedNote')}</dd>
             </div>
           ) : null}
         </dl>
       )}
+      {q.data && q.data.undatedCount > 0 ? (
+        <p className="border-t border-line-rule py-1.5 text-fg-secondary">{t('summary.undated', { count: n(q.data.undatedCount) })}</p>
+      ) : null}
     </div>
   );
 }

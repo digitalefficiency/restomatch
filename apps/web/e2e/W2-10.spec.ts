@@ -89,6 +89,8 @@ test('letters: preview → wa.me href → undo leaves claimed → confirm gives 
 
 test('credit form: empty, nothing pre-selected, no VAT default; ₪118.00 incl. on a ₪100.00 claim shows ✓', async ({ page }) => {
   await page.goto('/dashboard/recovery');
+  // DS3-09: one row per supplier; the credit button is under the supplier's lines.
+  await page.locator('[data-supplier-toggle]').first().click();
   // Owner 7.11 wording: "רשמו חשבונית זיכוי שהגיעה" (the supplier's document), per supplier.
   const open = page.getByRole('button', { name: /^רשמו (חשבונית|תעודת) זיכוי/ }).first();
   await open.click();

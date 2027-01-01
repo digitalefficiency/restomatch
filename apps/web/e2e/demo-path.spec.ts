@@ -799,9 +799,11 @@ test('D · bookkeeper: CSV + uniform-file exports', async ({ page, context }, in
 
   for (const kind of ['csv', 'uniform'] as const) {
     await test.step(`download ${kind}`, async () => {
+      // DS3-09: the file type is a choice and there is one button.
+      await page.locator(`input[name="export-type"][value="${kind === 'csv' ? 'csv' : 'uniform1000'}"]`).check();
       const [download] = await Promise.all([
         page.waitForEvent('download'),
-        page.getByRole('button', { name: a[kind].button }).click(),
+        page.getByRole('button', { name: a.download }).click(),
       ]);
       const path = await download.path();
       const body = readFileSync(path!);

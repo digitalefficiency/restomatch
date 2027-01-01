@@ -43,10 +43,15 @@ export function CloseChecklist({ steps, vat }: { steps: StepView[]; vat: ReactNo
   const [unfolded, setUnfolded] = useState(() => done.some((s) => s.key === openKey));
 
   // Links from before the list moved into its step end with #vat-at-risk.
+  const hasVat = steps.some((s) => s.key === 'vat' && s.state !== 'off');
   useEffect(() => {
-    if (window.location.hash === `#${VAT_ID}` && steps.some((s) => s.key === 'vat' && s.state !== 'off')) openStep('open', 'vat');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const follow = () => {
+      if (hasVat && window.location.hash === `#${VAT_ID}`) openStep('open', 'vat');
+    };
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, [hasVat]);
 
   const toggle = (key: StepKey) => (openKey === key ? closeStep('open') : openStep('open', key));
 
