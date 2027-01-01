@@ -35,6 +35,8 @@ export const AUTOMATION_OPTION_KEYS = [
   'preparedOrderDraft',
   'backorderDraft',
   'sendRescue',
+  // AU-15 (A20): a price accepted three times is proposed as the contract price. ON: it only shows a card.
+  'ruleSuggestions',
 ] as const;
 export type AutomationOptionKey = (typeof AUTOMATION_OPTION_KEYS)[number];
 
@@ -298,6 +300,16 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
     audience: ['owner', 'manager', 'chef'],
     carriesIls: false,
     outboxMatch: { kind: 'prefix', prefix: 'au:A16c:' },
+  },
+  {
+    id: 'A20',
+    key: 'ruleSuggestions',
+    control: { kind: 'option', option: 'ruleSuggestions', default: true },
+    slot: 'view',
+    audience: ['owner', 'manager'],
+    carriesIls: true,
+    outboxMatch: { kind: 'none' },
+    requires: 'contracts',
   },
 ];
 

@@ -123,7 +123,15 @@ export type AuditAction =
   | 'price_alert.reopened'
   // AU-09: a person checked which delivery notes a consolidated invoice covers, and took it back
   | 'consolidated.set_chosen'
-  | 'consolidated.set_undone';
+  | 'consolidated.set_undone'
+  // AU-15: a proposed contract price (after: key, contractPrice, validFrom, waives, automationId 'A20')
+  | 'suggestion.accepted'
+  | 'suggestion.dismissed'
+  | 'suggestion.restored'
+  // AU-22: the page for a supplier meeting (after: period, sections; never a price)
+  | 'supplier.pack_opened'
+  | 'supplier.pack_exported'
+  | 'supplier.reply_drafted';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */
