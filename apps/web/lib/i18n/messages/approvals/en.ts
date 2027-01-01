@@ -158,6 +158,7 @@ export const en: Shape<typeof he> = {
       notOrdered: 'Not ordered',
       notBilled: 'Not billed',
       noReceipt: 'No linked goods receipt',
+      notOnReceipt: 'Not on the goods receipt',
       noOrderPrice: 'No price on the order',
       unknown: 'Unknown',
       byContract: 'per contract',

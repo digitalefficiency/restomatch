@@ -162,6 +162,7 @@ export const he = {
       notOrdered: 'לא הוזמן',
       notBilled: 'לא חויב',
       noReceipt: 'אין קבלת סחורה מקושרת',
+      notOnReceipt: 'לא נרשם בקבלת הסחורה',
       noOrderPrice: 'אין מחיר בהזמנה',
       unknown: 'לא ידוע',
       byContract: 'לפי החוזה',

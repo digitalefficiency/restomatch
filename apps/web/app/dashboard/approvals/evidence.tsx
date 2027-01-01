@@ -530,10 +530,13 @@ function EvidenceTable({
   if (!facts) return null;
   const layout = mode === 'single' ? 'narrow' : 'responsive';
   const gap = gapText(facts.gap, t, locale);
+  // A delivery that is known here and did not count this item: not the same as having no delivery.
+  const counted = doc.status === 'ready' && doc.grReceivedAt != null;
+  const valueOf = (v: CellValue): CellValue => (counted && v.kind === 'word' && v.word === 'noReceipt' ? { kind: 'word', word: 'notOnReceipt' } : v);
   const cells = (row: 'qty' | 'price'): [MatchCellView, MatchCellView, MatchCellView] => {
     const [ordered, received, billed] = CELLS.map((cell): MatchCellView => {
       const flagged = facts.flagged.row === row && facts.flagged.cell === cell;
-      return { cell, flagged, gap: flagged ? gap : undefined, content: cellNode(facts[row][cell], flagged, layout, t, locale) };
+      return { cell, flagged, gap: flagged ? gap : undefined, content: cellNode(valueOf(facts[row][cell]), flagged, layout, t, locale) };
     });
     return [ordered!, received!, billed!];
   };

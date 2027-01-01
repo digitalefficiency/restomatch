@@ -737,6 +737,16 @@ describe('the documents block', () => {
     const none = panel(ctl(BASE), { doc: { ...READY, grId: null, grReceivedAt: null } as GapDocument });
     expect(text(byTestId(none, 'desk-docs-receipt'))).toContain('אין קבלת סחורה מקושרת');
   });
+
+  it('the table never denies a delivery its own header names', () => {
+    const withReceipt = text(panel(ctl(ROWS.UNORDERED_ITEM)));
+    expect(withReceipt).toContain('קבלת סחורה מ־15.10.2026');
+    expect(withReceipt).toContain('לא נרשם בקבלת הסחורה');
+    expect(withReceipt).not.toContain('אין קבלת סחורה מקושרת');
+    const without = text(panel(ctl(ROWS.UNORDERED_ITEM), { doc: { ...READY, grId: null, grReceivedAt: null } as GapDocument }));
+    expect(without).toContain('אין קבלת סחורה מקושרת');
+    expect(without).not.toContain('לא נרשם בקבלת הסחורה');
+  });
 });
 
 // ── the decision bar ────────────────────────────────────────────────────────────────────────────

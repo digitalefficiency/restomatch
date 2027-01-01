@@ -173,7 +173,7 @@ export function tierOf(g: { severity: string }): Tier {
 
 export type Cell = 'ordered' | 'received' | 'billed';
 /** Each Word is the suffix of a message key `desk.table.<word>` (§6.1). */
-export type Word = 'noPriceOnReceipt' | 'noOrderPrice' | 'notChecked' | 'noReceipt' | 'unknown' | 'notOrdered' | 'notBilled';
+export type Word = 'noPriceOnReceipt' | 'noOrderPrice' | 'notChecked' | 'noReceipt' | 'notOnReceipt' | 'unknown' | 'notOrdered' | 'notBilled';
 export type CellValue =
   | { kind: 'qty'; v4: bigint; unit: string | null }
   | { kind: 'price'; v4: bigint; per: string | null; contract?: true }
