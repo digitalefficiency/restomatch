@@ -25,7 +25,7 @@ import { recoveryTimings } from '../recovery/timings';
 import { recordReminder, supplierReminderDraft } from '../recovery/reminders';
 import { proposeCreditAllocation } from '../recovery/allocation';
 import { matchLinkedInvoice } from '../ingest/invoiceSupplier';
-import { creditDocumentIsInvoice, creditDocuments, recordCreditDocument } from '../recovery/creditDocument';
+import { confirmCreditDocumentRecorded, creditDocumentIsInvoice, creditDocuments, recordCreditDocument } from '../recovery/creditDocument';
 import { confirmCreditSuggestion, creditSuggestions } from '../recovery/creditSuggest';
 import { financeProcedure, memberProcedure } from '../trpc';
 import { router } from '../trpc';
@@ -325,6 +325,11 @@ export const recoveryRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => recordCreditDocument(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
+
+  /** A person confirms that the document's credit is already on file (typed by hand): ties them, adds nothing. */
+  confirmCreditDocumentRecorded: recoveryProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .mutation(({ ctx, input }) => confirmCreditDocumentRecorded(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
 
   /** A person rules it a regular invoice after all: it goes back to the normal route and into the sums. */
   creditDocumentIsInvoice: recoveryProcedure

@@ -53,12 +53,11 @@ export function creditNoteDocumentSql(alias: string) {
 }
 
 /**
- * Its credit is recorded: the note carries the document's own id as its idempotency key (unique in
- * a restaurant, so one document never becomes two notes), or it was recorded before, from one of its
- * lines or by hand under the same supplier and number. Alias given.
+ * Its credit is recorded: a note carries the document's own id as its idempotency key (unique in a
+ * restaurant, so one document never becomes two notes). Only that. A note that merely has the same
+ * number is for a person to confirm on the desk, or a misread invoice would vanish. Alias given.
  */
 export function creditNoteRecordedSql(alias: string) {
   const a = sql.raw(alias);
-  return sql`EXISTS (SELECT 1 FROM credit_notes cn WHERE cn.restaurant_id = ${a}.restaurant_id AND (cn.idempotency_key = ${a}.id OR cn.invoice_id = ${a}.id
-      OR (cn.supplier_id = ${a}.supplier_id AND cn.number = ${a}.invoice_number)))`;
+  return sql`EXISTS (SELECT 1 FROM credit_notes cn WHERE cn.restaurant_id = ${a}.restaurant_id AND cn.idempotency_key = ${a}.id)`;
 }

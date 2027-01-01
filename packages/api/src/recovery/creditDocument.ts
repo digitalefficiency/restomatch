@@ -1,11 +1,12 @@
 import { TRPCError } from '@trpc/server';
 import { creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
-import { and, eq, invoices, matchRuns, sql, type Database } from '@restomatch/db';
+import { and, creditNotes, eq, invoices, matchRuns, sql, type Database } from '@restomatch/db';
 import { recordAudit } from '../audit';
 import { invoiceQuestionCount, pruneAnsweredReasons, releaseQuestionHolds } from '../catalog/linkQuestions';
 import { vatBasisOf } from '../lib/claims';
+import { readDuplicateOf } from '../lib/invoiceDedupe';
 import { openClaimsFor, type OpenClaimForCredit } from './creditSuggest';
-import { creditVatRateBp, exclVatAgorot, lockRecovery, recordCreditNote, type CreditVatMode } from './service';
+import { creditVatRateBp, exclVatAgorot, lockRecovery, recordCreditNote, sameNumberNote, type CreditVatMode } from './service';
 import { suggestAllocation, type SuggestBasis } from './suggest';
 
 /**
@@ -23,6 +24,12 @@ export interface CreditDocument {
   /** yyyy-MM-dd on the restaurant's calendar: the printed date, else the day it arrived. */
   issuedOn: string;
   dated: boolean;
+  /**
+   * 'open' waits for a press. 'copy': the number is already on another document, so this one is not
+   * recorded again. 'typed': a credit with its number, or from one of its lines, is already on file;
+   * a person confirms it is the same one, and nothing is added.
+   */
+  state: 'open' | 'copy' | 'typed';
   supplierId: string | null;
   supplierName: string | null;
   supplierNameEn: string | null;
@@ -44,7 +51,7 @@ const objectOf = (v: unknown): Record<string, unknown> => (v && typeof v === 'ob
 
 const DOCUMENT_ROW = (restaurantId: string) => sql`
   SELECT i.id, i.invoice_number, i.supplier_id, s.name AS supplier_name, s.name_en AS supplier_name_en,
-         i.invoice_date IS NOT NULL AS dated,
+         i.ocr_payload, i.invoice_date IS NOT NULL AS dated,
          to_char(COALESCE(i.invoice_date, i.created_at) AT TIME ZONE
            (SELECT COALESCE(timezone, 'Asia/Jerusalem') FROM restaurants WHERE id = ${restaurantId}), 'YYYY-MM-DD') AS issued_on,
          round(abs(i.total_excl_vat) * 100)::bigint AS excl_agorot,
@@ -70,6 +77,35 @@ async function exclOf(db: Database, restaurantId: string, r: Record<string, unkn
   return exclVatAgorot(printed.printedAgorot, printed.vat, await creditVatRateBp(db, restaurantId, String(r.supplier_id)));
 }
 
+/** What is already on file for this document: another document with its number, or a credit that looks the same. */
+async function onFile(
+  db: Database,
+  restaurantId: string,
+  r: Record<string, unknown>,
+  excl: number | null,
+): Promise<{ state: CreditDocument['state']; noteId: string | null }> {
+  if (objectOf(objectOf(r.ocr_payload).raw).duplicateOf !== undefined) return { state: 'copy', noteId: null };
+  const number = (r.invoice_number as string | null) || null;
+  const supplierId = (r.supplier_id as string | null) ?? null;
+  const [same] = rowsOf(
+    await db.execute(sql`
+      SELECT cn.id FROM credit_notes cn
+      WHERE cn.restaurant_id = ${restaurantId}
+        AND (cn.invoice_id = ${String(r.id)}::uuid OR (cn.supplier_id = ${supplierId}::uuid AND cn.number = ${number}::text))
+      ORDER BY (cn.invoice_id = ${String(r.id)}::uuid) DESC NULLS LAST, cn.id
+      LIMIT 1`),
+  );
+  const noteId = same ? String(same.id) : supplierId && number && excl ? await sameNumberNote(db, restaurantId, { supplierId, number, amountAgorot: excl }) : null;
+  if (!noteId) return { state: 'open', noteId: null };
+  // A note that came from another document: this paper is a second copy of that one.
+  const [taken] = rowsOf(
+    await db.execute(sql`
+      SELECT 1 FROM credit_notes cn JOIN invoices i ON i.id = cn.idempotency_key AND i.restaurant_id = cn.restaurant_id
+      WHERE cn.restaurant_id = ${restaurantId} AND cn.id = ${noteId}::uuid`),
+  );
+  return taken ? { state: 'copy', noteId: null } : { state: 'typed', noteId };
+}
+
 /** Read only: the credit notes waiting for a press, oldest first. */
 export async function creditDocuments(db: Database, restaurantId: string): Promise<CreditDocument[]> {
   const rows = rowsOf(
@@ -85,7 +121,9 @@ export async function creditDocuments(db: Database, restaurantId: string): Promi
   for (const r of rows) {
     const printed = printedOf(r);
     const excl = await exclOf(db, restaurantId, r);
-    const open: OpenClaimForCredit[] = claims.filter((c) => c.supplierId === r.supplier_id);
+    const { state } = await onFile(db, restaurantId, r, excl);
+    // Only a document that can still be recorded takes requests from the next one.
+    const open: OpenClaimForCredit[] = state === 'open' ? claims.filter((c) => c.supplierId === r.supplier_id) : [];
     const fit = excl
       ? suggestAllocation(
           excl,
@@ -98,7 +136,8 @@ export async function creditDocuments(db: Database, restaurantId: string): Promi
     for (const a of fit?.allocations ?? []) left.set(a.id, (left.get(a.id) ?? 0) - a.agorot);
     out.push({
       invoiceId: String(r.id),
-      number: (r.invoice_number as string | null) || null,
+      number: (r.invoice_number as string | null) || readDuplicateOf(r.ocr_payload)?.invoiceNumber || null,
+      state,
       issuedOn: String(r.issued_on),
       dated: r.dated === true,
       supplierId: (r.supplier_id as string | null) ?? null,
@@ -123,10 +162,11 @@ export async function creditDocuments(db: Database, restaurantId: string): Promi
 
 /** The document, locked. Another restaurant's id, or any other invoice, is simply not found. */
 async function lockDocument(db: Database, restaurantId: string, invoiceId: string): Promise<Record<string, unknown>> {
-  // The recovery lock first, then the row: the order every other writer of a claim takes them in.
-  await lockRecovery(db, restaurantId);
+  // Lock order, everywhere (routers/match.ts): the invoice row, then recovery. NO KEY UPDATE lets a
+  // claim's foreign-key check through. What was read before the locks is read again after them.
   const own = sql`i.id = ${invoiceId} AND i.restaurant_id = ${restaurantId}`;
-  await db.execute(sql`SELECT 1 FROM invoices i WHERE ${own} FOR UPDATE`);
+  await db.execute(sql`SELECT 1 FROM invoices i WHERE ${own} FOR NO KEY UPDATE`);
+  await lockRecovery(db, restaurantId);
   const [row] = rowsOf(
     await db.execute(sql`
       SELECT d.*, ${creditNoteDocumentSql('i')} AS waiting, ${creditNoteRecordedSql('i')} AS recorded
@@ -154,6 +194,8 @@ export async function recordCreditDocument(db: Database, restaurantId: string, i
   const amountAgorot = await exclOf(db, restaurantId, row);
   if (!amountAgorot) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'amount_missing' });
   if (amountAgorot !== input.expectedExclVatAgorot) throw new TRPCError({ code: 'CONFLICT', message: 'amount_changed' });
+  const { state } = await onFile(db, restaurantId, row, amountAgorot);
+  if (state !== 'open') throw new TRPCError({ code: 'CONFLICT', message: state === 'copy' ? 'duplicate_document' : 'already_recorded' });
   const supplierId = String(row.supplier_id);
   const claimIds = [...new Set(input.claimIds)];
   if (claimIds.length > 0) {
@@ -187,6 +229,33 @@ export async function recordCreditDocument(db: Database, restaurantId: string, i
     after: { creditNoteId: out.creditNoteId, amountAgorot, claimIds: out.creditedClaimIds },
   });
   return out;
+}
+
+/**
+ * The same press when its credit is already on file, typed by hand or from one of its lines: a person
+ * confirms it is the same credit. The note is tied to the document; no amount and no request changes.
+ */
+export async function confirmCreditDocumentRecorded(
+  db: Database,
+  restaurantId: string,
+  input: { invoiceId: string; actorId: string },
+): Promise<{ creditNoteId: string }> {
+  const row = await lockDocument(db, restaurantId, input.invoiceId);
+  const { state, noteId } = await onFile(db, restaurantId, row, await exclOf(db, restaurantId, row));
+  if (state !== 'typed' || !noteId) throw new TRPCError({ code: 'CONFLICT', message: 'no_matching_credit' });
+  await db
+    .update(creditNotes)
+    .set({ idempotencyKey: input.invoiceId })
+    .where(and(eq(creditNotes.id, noteId), eq(creditNotes.restaurantId, restaurantId)));
+  await recordAudit(db, {
+    restaurantId,
+    userId: input.actorId,
+    action: 'recovery.credit_document_recorded',
+    entityType: 'invoice',
+    entityId: input.invoiceId,
+    after: { creditNoteId: noteId, alreadyOnFile: true },
+  });
+  return { creditNoteId: noteId };
 }
 
 /**

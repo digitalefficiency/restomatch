@@ -2600,7 +2600,7 @@ function decimalHalfUp(n: number, scale: number): string | null {
   return scale > 0 ? `${whole}.${rest}` : `${whole}`;
 }
 
-type RematchOutcome = { rematched: boolean; rematchSkipped?: 'receipt_open' | 'no_lines' | 'refused' | 'awaiting_review' };
+type RematchOutcome = { rematched: boolean; rematchSkipped?: 'receipt_open' | 'no_lines' | 'refused' | 'awaiting_review' | 'credit_document' };
 
 /**
  * Re-match after a manual line edit — through match.runForInvoice itself (its

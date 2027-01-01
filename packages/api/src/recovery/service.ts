@@ -10,7 +10,8 @@ import {
   type Database,
   type RecoveryStatus,
 } from '@restomatch/db';
-import { creditNoteDocumentSql, TOLERATED_SQL } from '@restomatch/charts';
+import { creditNoteDocumentSql, creditNoteRecordedSql, TOLERATED_SQL } from '@restomatch/charts';
+import { normalizeInvoiceNumber } from '../match/buildMatchInput';
 import { claimBasis } from './owed';
 import { isCappedAway } from './cappedAway';
 import { assertSupplierOwned } from '../tenant';
@@ -1061,6 +1062,23 @@ export interface RecordCreditNoteInput {
   at?: Date;
 }
 
+/** A note of this supplier for the same sum whose number differs only in how it is typed ("CN 1", "CN-01"). */
+export async function sameNumberNote(
+  db: Database,
+  restaurantId: string,
+  of: { supplierId: string; number: string; amountAgorot: number },
+): Promise<string | null> {
+  const wanted = normalizeInvoiceNumber(of.number);
+  if (!wanted) return null;
+  const rows = await db
+    .select({ id: creditNotes.id, number: creditNotes.number })
+    .from(creditNotes)
+    .where(
+      and(eq(creditNotes.restaurantId, restaurantId), eq(creditNotes.supplierId, of.supplierId), eq(creditNotes.amountAgorot, of.amountAgorot)),
+    );
+  return rows.find((r) => normalizeInvoiceNumber(r.number) === wanted)?.id ?? null;
+}
+
 /**
  * Record a supplier credit note and apply it to the claims the user SELECTED
  * (oldest first, never to any other claim). Amounts are on the hero's basis:
@@ -1120,6 +1138,8 @@ export async function recordCreditNote(
   let invoiceId: string | null = null;
 
   if (input.invoiceLineId) {
+    // Under the lock: a press on the whole document at this moment is seen, not raced.
+    await lockRecovery(db, restaurantId);
     const res = await db.execute(sql`
       SELECT i.id AS invoice_id, i.supplier_id, i.invoice_number,
              -- The restaurant's calendar day, never the session's (UTC on Supabase): an undated
@@ -1129,7 +1149,7 @@ export async function recordCreditNote(
                (SELECT COALESCE(timezone, 'Asia/Jerusalem') FROM restaurants WHERE id = ${restaurantId}),
                'YYYY-MM-DD') AS issued_on,
              il.line_total, round(abs(il.line_total) * 100)::bigint AS amount_agorot,
-             ${creditNoteDocumentSql('i')} AS credit_document
+             (${creditNoteDocumentSql('i')} OR ${creditNoteRecordedSql('i')}) AS credit_document
       FROM invoice_lines il
       JOIN invoices i ON i.id = il.invoice_id AND i.restaurant_id = ${restaurantId}
       WHERE il.id = ${input.invoiceLineId}
@@ -1183,7 +1203,8 @@ export async function recordCreditNote(
         and(eq(creditNotes.restaurantId, restaurantId), eq(creditNotes.supplierId, supplierId), eq(creditNotes.number, number)),
       )
       .limit(1);
-    if (dup) throw new TRPCError({ code: 'CONFLICT', message: `credit note ${number} is already recorded for this supplier` });
+    if (dup || (await sameNumberNote(db, restaurantId, { supplierId, number, amountAgorot })))
+      throw new TRPCError({ code: 'CONFLICT', message: `credit note ${number} is already recorded for this supplier` });
   }
 
   const at = input.at ?? new Date();

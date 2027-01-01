@@ -8,6 +8,7 @@ import { createDb, creditNotes, eq, invoices, recoveryClaims, testDbUrl } from '
 import { appRouter } from '../index';
 import { computeSupplierLedger } from '../ledger/ledger';
 import { reconcileSupplierStatement } from '../ledger/statementData';
+import { purchasesInPeriod } from '../inventory/data';
 import { vatAtRisk } from '../vat/vatAtRisk';
 import { addClaim, setSettings } from './au03-helpers';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
@@ -43,7 +44,7 @@ async function document(over: Partial<typeof invoices.$inferInsert> = {}, raw: R
 /** Every sum of purchases, and the statement's view of one credit of ₪35,400. */
 async function numbers() {
   const c = caller();
-  const [ledger, vat, close, preview, statement, queue, docs, pay] = await Promise.all([
+  const [ledger, vat, close, preview, statement, queue, docs, pay, food] = await Promise.all([
     computeSupplierLedger(db, A.restaurantId, A.supplierId, 1),
     vatAtRisk(db, A.restaurantId, 'all'),
     c.close.checklist({ month: day().slice(0, 7) }),
@@ -54,10 +55,12 @@ async function numbers() {
     c.invoices.needsLines(),
     c.recovery.creditDocuments(),
     c.payRun.list({} as never),
+    purchasesInPeriod(db, A.restaurantId, 'Asia/Jerusalem', PERIOD.from, PERIOD.to),
   ]);
   return {
     openBalance: ledger.months[0]!.openBalanceAgorot,
     vatAtRisk: vat.totalVatAtRisk,
+    foodPurchases: food.purchasesAgorot,
     unchecked: close.unchecked,
     closeWaiting: close.heldDocuments.creditNotes,
     previewWaiting: preview.excluded.find((g) => g.reason === 'creditNote')?.count ?? 0,
@@ -84,6 +87,7 @@ describe('a credit of ₪30,000 before VAT, ₪35,400 with it', () => {
     expect(before).toMatchObject({
       openBalance: without.openBalance,
       vatAtRisk: without.vatAtRisk,
+      foodPurchases: without.foodPurchases,
       unchecked: without.unchecked,
       previewUnchecked: without.previewUnchecked,
       closeWaiting: 1,
@@ -100,6 +104,7 @@ describe('a credit of ₪30,000 before VAT, ₪35,400 with it', () => {
     expect(after).toMatchObject({
       openBalance: without.openBalance,
       vatAtRisk: without.vatAtRisk,
+      foodPurchases: without.foodPurchases,
       unchecked: without.unchecked,
       closeWaiting: 0,
       previewWaiting: 0,
@@ -122,6 +127,7 @@ describe('a credit of ₪30,000 before VAT, ₪35,400 with it', () => {
     const after = await numbers();
     expect(after.openBalance - without.openBalance).toBe(3_540_000);
     expect(Math.round((after.vatAtRisk - without.vatAtRisk) * 100)).toBe(540_000);
+    expect(after.foodPurchases - without.foodPurchases).toBe(3_000_000);
     expect(after).toMatchObject({ closeWaiting: 0, previewWaiting: 0, queued: 0, onDesk: 0 });
     // Nothing else held it: it goes on to the match, as the read itself would have sent it.
     const [row] = await db.select().from(invoices).where(eq(invoices.id, id));
@@ -142,7 +148,7 @@ describe.each(['delivery_note', 'quote', 'receipt'])('a held %s', (kind) => {
     const without = await numbers();
     await document({}, { kind, reviewReasons: [`doc_kind_${kind}`] });
     const now = await numbers();
-    expect(now).toMatchObject({ openBalance: without.openBalance, vatAtRisk: without.vatAtRisk, unchecked: without.unchecked, onDesk: 0, payable: false });
+    expect(now).toMatchObject({ openBalance: without.openBalance, vatAtRisk: without.vatAtRisk, foodPurchases: without.foodPurchases, unchecked: without.unchecked, onDesk: 0, payable: false });
     expect((await caller().close.checklist({ month: day().slice(0, 7) })).heldDocuments).toEqual({ creditNotes: 0, other: 1 });
   });
 });

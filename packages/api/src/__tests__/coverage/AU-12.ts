@@ -6,6 +6,8 @@ const coverage: CoverageFragment = {
     "isolation — credit-document.attack.test.ts: A's list never holds B's document; receiver/chef FORBIDDEN; read-only (no credit note, no status change)",
   'recovery.recordCreditDocument':
     "attack — credit-document.attack.test.ts: B's document or B's request from A's session → NOT_FOUND, B untouched; another supplier's request → BAD_REQUEST; approved twice or at the same moment → one credit note",
+  'recovery.confirmCreditDocumentRecorded':
+    "attack — credit-document.attack.test.ts: B's document from A's session → NOT_FOUND; with no credit on file → CONFLICT; adds no credit note and changes no request",
   'recovery.creditDocumentIsInvoice':
     "attack — credit-document.attack.test.ts: B's document from A's session → NOT_FOUND and still held; a recorded document → CONFLICT",
   'recovery.timings':

@@ -51,7 +51,8 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (text: string) => void
   const [settled, setSettled] = useState(false);
   const record = trpc.recovery.recordCreditDocument.useMutation();
   const invoice = trpc.recovery.creditDocumentIsInvoice.useMutation();
-  const busy = record.isPending || invoice.isPending || settled;
+  const confirm = trpc.recovery.confirmCreditDocumentRecorded.useMutation();
+  const busy = record.isPending || invoice.isPending || confirm.isPending || settled;
   const ils = (agorot: number) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
   // The printed day at noon UTC, so no time zone moves it.
   const date = formatDate(new Date(`${doc.issuedOn}T12:00:00Z`), locale);
@@ -118,7 +119,22 @@ function DocumentRow({ doc, onDone }: { doc: Doc; onDone: (text: string) => void
       ) : null}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {doc.supplierId == null || doc.exclVatAgorot == null ? (
+        {doc.state === 'copy' ? (
+          <p className="text-fg-secondary">{t('creditDocument.copy')}</p>
+        ) : doc.state === 'typed' ? (
+          <>
+            <p className="text-fg-secondary">{t('creditDocument.typed')}</p>
+            <Button
+              variant="secondary"
+              className="max-md:min-h-11"
+              disabled={busy}
+              onClick={() => run(() => confirm.mutateAsync({ invoiceId: doc.invoiceId }), t('creditDocument.recorded'))}
+              data-testid="credit-document-confirm"
+            >
+              {t('creditDocument.confirm')}
+            </Button>
+          </>
+        ) : doc.supplierId == null || doc.exclVatAgorot == null ? (
           <p className="text-fg-secondary">{t(doc.supplierId == null ? 'creditDocument.noSupplier' : 'creditDocument.noAmount')}</p>
         ) : (
           <span className="flex flex-wrap items-center gap-2">
