@@ -429,7 +429,7 @@ What the packages' own jobs showed, each against the 61 of `main`:
   The six repaired offline tests pass. Five tests passed on the second try, none of them because of our change: the browser
   closed before the test began, the development server restarted for memory, `DS3-00.spec.ts:224` counts before the page
   stands, and `W1-04.spec.ts:251` and `:361` met a late answer that puts the old login cookie back. That last one is a fault
-  of today's product, and #398 repairs it. **The request is marked ready for review since 06:05 UTC and waits for the owner.**
+  of today's product, and #398 repairs it. **The request is marked ready for review since 06:05 UTC. It reaches `main` inside the joint request with the invoice area, see "To tell the lead of the invoice area".**
 
 The other way round as well: of the 627 tests that pass on `main`, none is missing from these jobs without a reason. A few
 have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410, `W3-03` and `W1-06` in #418), twelve of
@@ -529,8 +529,16 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 
 ## To tell the lead of the invoice area when #398 is ready
 
-- Two small things for the one that is merged second. Both are ready and tried on the last push of both, `c2a7a164` of #398
-  and `452b742b` of UNSLOP-09:
+- **The order since 07:28 UTC on 1 January.** The owner merges #405 and then #396 and uploads them. Then one joint request
+  brings everything else: `claude/second-upload`, base `main`, built by the session of #422. It holds #398, #419 and #421 of
+  the invoice area with #420 and #422, so nobody merges #420 on its own and nobody pushes to it any more. The text of #420
+  says so, and it gets the number of the joint request once there is one.
+- **Tried here without a commit**, #421 at `e874ffab` with #422 at `d96dfacd`: five files conflict, the one below and
+  `overview/he.ts`, `overview/en.ts`, `packages/api/src/audit.ts` and `packages/api/src/tasks/collect.ts`. In each of the
+  four both changes are wanted. The two patches below apply, and so does `lost-taps.patch`. The other two
+  `with-invoices*.patch` stay out of the joint request.
+- Two small things for whoever joins the two. Both are ready and tried on the last push of both, `c2a7a164` of #398 and
+  `452b742b` of UNSLOP-09:
   1. **One conflict**, in `apps/web/lib/components/notifications/NavBadgesProvider.tsx`: #398 holds the answer in a store,
      and UNSLOP-08 shows a receiver's waiting deliveries on "היום". Take the invoice area's version of the file whole and
      put the second change on top of it.
@@ -554,9 +562,9 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 - **Words that item 22 retired and that stand in files of that area** are in #398 since `999ab58e`: nine
   lines with the test that pins one of them (`with-invoices-words.patch`). Nobody has to apply that patch any more.
 - **Not every pull request closes by itself.** GitHub closes one only when its own base branch receives the commits, and this
-  repository does not delete a branch after a merge. After the joint request is merged, nine close: #400, #405, #407, #408,
-  #409, #410, #414, #416 and #418. #406 and #417 are built on other branches and stay open, with everything in them already
-  merged: close them by hand. After #398, #396, #397 and #405 close, and #399, #401, #403, #406, #411 and #419 stay open.
+  repository does not delete a branch after a merge. After the joint request (`claude/second-upload`) these close: #397, #398,
+  #400, #407, #408, #409, #410, #414, #416, #418 and #420, and #396 and #405 if they are not merged before. These stay open
+  with everything in them already merged, and are closed by hand: #399, #401, #403, #406, #411, #417, #419, #421 and #422.
 
 ## Found on the way, and not in the report
 
