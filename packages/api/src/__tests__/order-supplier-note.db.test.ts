@@ -40,9 +40,9 @@ async function draft(over: { sourceRef?: string; notes: string }) {
 /** Every text the supplier can get for this order; `doc.notes` is the one thing the PDF prints as a note. */
 async function supplierTexts(poId: string) {
   const preview = await caller().orders.documentPreview({ poId });
-  const byHand = await caller().orders.supplierMessagePreview({ poId });
+  const byHand = await caller().orders.prepareManualSend({ poId });
   const loaded = await loadOrderDocument(db, A.restaurantId, poId, { mode: 'preview', userId: null });
-  return { email: preview.emailText, whatsapp: preview.whatsappText, byHand: JSON.stringify(byHand), pdfNote: loaded!.doc.notes };
+  return { email: preview.emailText, whatsapp: preview.whatsappText, byHand: byHand.text, pdfNote: loaded!.doc.notes };
 }
 
 beforeEach(async () => {
@@ -59,7 +59,7 @@ describe("the supplier's copy of an order the system drafted", () => {
   it('backorder: only "השלמה להזמנה #…" in the e-mail, WhatsApp, PDF and by-hand text', async () => {
     const poId = await draft({ sourceRef: backorderSourceRef('gr9'), notes: BACKORDER_NOTE });
     const t = await supplierTexts(poId);
-    for (const text of [t.email, t.whatsapp, t.byHand]) {
+    for (const text of [t.byHand, t.email, t.whatsapp]) {
       expect(text).toContain(`הערות: ${FOLLOW_UP}`);
       expect(text).not.toMatch(INTERNAL);
     }
@@ -69,7 +69,7 @@ describe("the supplier's copy of an order the system drafted", () => {
   it('prepared draft: no note at all', async () => {
     const poId = await draft({ sourceRef: preparedSourceRef(A.supplierId, '2026-11-15'), notes: PREPARED_NOTE });
     const t = await supplierTexts(poId);
-    for (const text of [t.email, t.whatsapp, t.byHand]) {
+    for (const text of [t.byHand, t.email, t.whatsapp]) {
       expect(text).not.toContain('הערות');
       expect(text).not.toMatch(INTERNAL);
     }
@@ -89,7 +89,7 @@ describe("the supplier's copy of an order the system drafted", () => {
   it('what a person typed still prints, whatever it says', async () => {
     const typed = 'להשאיר ליד הדלת האחורית\nבדקו שהספק לא חייב';
     const t = await supplierTexts(await draft({ notes: typed }));
-    for (const text of [t.email, t.whatsapp]) expect(text).toContain(`הערות: ${typed}`);
+    for (const text of [t.email, t.whatsapp, t.byHand]) expect(text).toContain(`הערות: ${typed}`);
     expect(t.pdfNote).toBe(typed);
   });
 
