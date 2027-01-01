@@ -413,7 +413,7 @@ What the packages' own jobs showed, each against the 61 of `main`:
   The other four are not ours: `DS3-02.spec.ts:555` and
   `W1-05.spec.ts:284` fail on `main` in January too, `DS3-03.spec.ts:257` meets a month in which nothing was spent yet (no
   percentage line), and `W2-11.spec.ts:72` meets its table twice while the page streams in
-  (UNSLOP-08 counted it on slow loads: 2 of 240 on `main`, 3 of 286 on its branch).
+  (UNSLOP-08 counted it with the content held back behind the frame: 2 of 140 loads on `main`, 2 of 70 on its branch).
 - #417 at `b886a165`, its last push: 22 failed, 19 of them on `main`'s list, nothing of ours. The other three are
   `DS3-03.spec.ts:257` and `W1-05.spec.ts:284` (January) and `W1-03.spec.ts:231`, explained at #420.
 - **#420 at `9e4c5d83`: 835 passed and 20 failed; on `main` it was 627 and 61.** 13 of the 20 are on `main`'s list. The other
