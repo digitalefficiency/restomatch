@@ -279,7 +279,7 @@ test('the list: a credit comes off, and a press takes it out of this payment', a
       // After a transfer by hand: the pay run's dialog, with the sum of the list and the same row out.
       const pay = await page.locator('[data-testid="transfers-off"] [data-testid="comes-off-pay"]').innerText();
       const press = page.getByTestId('transfers-mark');
-      expect(await press.getAttribute('class')).not.toMatch(/bg-primary/);
+      expect(await press.evaluate((e) => e.matches('.bg-primary, .bg-primary-bold'))).toBe(false);
       await press.click();
       const dialog = page.getByTestId('payrun-mark-dialog');
       await expect(dialog.getByTestId('comes-off-pay')).toHaveText(pay);
