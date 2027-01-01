@@ -59,6 +59,11 @@ export function parseMonth(sp: { month?: string | string[]; m?: string | string[
   return options[0]!;
 }
 
+/** Is `month` the Israel month of `now`? Its days so far are compared with the same days before, never with a whole month. */
+export function isOpenMonth(month: string, now: Date = new Date()): boolean {
+  return month === monthKey(0, now);
+}
+
 /** Query string for a tab + month (the month always survives a tab change). */
 export function reportHref(tab: ReportTab, month: string): string {
   return `/dashboard/reports/monthly?tab=${tab}&month=${month}`;
@@ -169,7 +174,7 @@ export interface Delta {
   bad: boolean;
 }
 
-/** Aligned delta of the leak vs the previous month (both in integer agorot). */
+/** A whole month's leak vs the whole month before (both in integer agorot); an open month uses home/same-days. */
 export function deltaOf(currentAgorot: number, previousAgorot: number | null): Delta | null {
   if (previousAgorot == null) return null;
   const d = Math.round(currentAgorot) - Math.round(previousAgorot);

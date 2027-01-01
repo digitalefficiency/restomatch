@@ -9,12 +9,17 @@ import { approvals as approvalsNs } from '@/lib/i18n/messages/approvals';
 import { Badge, Card, cn } from '@/lib/components';
 import { StatusDot } from '@/lib/components/feedback';
 import { MetricTile, Money } from '@/lib/components/money';
+import { heroWithMoney } from '@/lib/heroMoney';
+import { overview as overviewNs } from '@/lib/i18n/messages/overview';
+import { loadHeroPair } from '../../home/data';
+import { THIS_MONTH, sameDaysChange } from '../../home/same-days';
 import { discrepancyLabel, displayName } from '../../approvals/vocab';
 import { PrintButton } from '../../leaks/claims/print-button';
 import {
   REPORT_TABS,
   coverText,
   deltaOf,
+  isOpenMonth,
   monthKey,
   monthOptions,
   monthsBetween,
@@ -164,11 +169,17 @@ export default async function MonthReportPage({
   async function ProofTab() {
     const prevOffset = offset - 1;
     const needSuppliers = data.nextActions.some((a) => a.code === 'talkToSupplier');
-    const [prevHero, live] = await Promise.all([
-      prevOffset >= -24 ? caller.owner.leakHero({ monthOffset: prevOffset }).catch(() => null) : Promise.resolve(null),
+    // An open month: its days so far against the same days last month, the home's figure and sentence.
+    const open = isOpenMonth(month, now);
+    const [pair, tHome, prevHero, live] = await Promise.all([
+      open ? loadHeroPair(THIS_MONTH, 'prev', true).catch(() => null) : Promise.resolve(null),
+      getT(overviewNs),
+      !open && prevOffset >= -24 ? caller.owner.leakHero({ monthOffset: prevOffset }).catch(() => null) : Promise.resolve(null),
       needSuppliers ? caller.monthlyReport.breakdown({ month }).catch(() => null) : Promise.resolve(null),
     ]);
     const delta = deltaOf(data.leakAgorot, prevHero && prevHero.leakIls !== null ? toAgorot(prevHero.leakIls) : null);
+    const current = pair ? heroWithMoney(pair.current) : null;
+    const sameDays = current ? sameDaysChange(current, pair?.previous ? heroWithMoney(pair.previous) : null, tHome, locale) : null;
     const prevName = formatDate(`${previousMonth(month)}-15T12:00:00Z`, locale, { month: 'long' });
     const steps = nextSteps(data.nextActions, { month, thisMonth, suppliers: live?.bySupplier });
     const undecided = data.nextActions.find((a) => a.code === 'decideOpen');
@@ -187,7 +198,24 @@ export default async function MonthReportPage({
           <p className="mt-1 text-ink" data-testid="report-number" data-agorot={data.leakAgorot}>
             <Money agorot={data.leakAgorot} context="hero" decimals={2} state={data.leakAgorot > 0 ? 'leak' : 'zero'} locale={locale} />
           </p>
-          {delta ? (
+          {sameDays ? (
+            'none' in sameDays ? (
+              <p className="mt-1 text-sm text-muted" data-testid="report-delta" data-direction="none">
+                {sameDays.none}
+              </p>
+            ) : (
+              <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-ink" data-testid="report-delta" data-direction={sameDays.direction}>
+                {sameDays.direction === 'up' ? (
+                  <TrendingUp className="h-4 w-4 shrink-0 stroke-danger-dot" aria-hidden="true" />
+                ) : sameDays.direction === 'down' ? (
+                  <TrendingDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : null}
+                <span>
+                  {sameDays.word} {sameDays.text}
+                </span>
+              </p>
+            )
+          ) : delta ? (
             <p
               className={cn('mt-1 flex items-center gap-1.5 text-sm font-semibold', delta.bad ? 'text-ink' : 'text-muted')}
               data-testid="report-delta"
