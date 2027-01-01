@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   applyAuditImmutableRls,
   applyAuthCredentialTables,
+  billingAccounts,
   applyCoreTenantRls,
   createDb,
   ensureRlsAppRole,
@@ -123,5 +124,28 @@ describe('settings.newWork tells each role only what is theirs', () => {
     await ownerDb.update(subscriptions).set({ status: 'past_due' }).where(eq(subscriptions.billingAccountId, endedAccount));
     expect(await as('owner')).toEqual({ audience: 'owner', open: true, reason: 'payment_failed', since: null, until: null });
     for (const role of ['manager', 'bookkeeper', 'receiver', 'chef'] as const) expect(await as(role), role).toBeNull();
+  });
+});
+
+describe('the chain screens of a plan with one branch', () => {
+  const setPlan = (planKey: 'chain' | 'pro', status: 'active' | 'canceled') =>
+    attachSubscription(ownerDb, ended.restaurantId, { planKey, status });
+
+  it('an ended chain plan still sees them, and adds no branch', async () => {
+    const account = await setPlan('chain', 'active');
+    await ownerDb.update(billingAccounts).set({ ownerUserId: ended.ownerUserId }).where(eq(billingAccounts.id, account));
+    // While it runs the payer may add a branch, so the refusal below is the ended plan's.
+    expect(await caller(ended).chain.branches()).toMatchObject({ chainEnabled: true, canAddBranch: true });
+
+    await ownerDb.update(subscriptions).set({ status: 'canceled' }).where(eq(subscriptions.billingAccountId, account));
+    expect(await caller(ended).chain.branches()).toMatchObject({ chainEnabled: true, canAddBranch: false });
+    await expect(caller(ended).chain.overview()).resolves.toBeDefined();
+    await expect(caller(ended).chain.addBranch({ name: 'סניף חדש' })).rejects.toMatchObject({ message: 'ENTITLEMENT_REQUIRED:chain' });
+  });
+
+  it.each(['active', 'canceled'] as const)('a %s plan that never was a chain opens nothing', async (status) => {
+    await setPlan('pro', status);
+    expect(await caller(ended).chain.branches()).toMatchObject({ chainEnabled: false, canAddBranch: false });
+    await expect(caller(ended).chain.overview()).rejects.toMatchObject({ message: 'ENTITLEMENT_REQUIRED:chain' });
   });
 });
