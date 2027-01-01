@@ -267,7 +267,8 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
   if (data.rematch && rematchHoldReason(inv, Boolean(priorRun), built.grId)) {
     return { result: CLEAN, persisted: null, replaced: false, skipped: 'awaiting_review' };
   }
-  if (data.poId && built.poId !== data.poId && built.input.invoiceLines.length > 0) {
+  // Goods that came without an order, not confirmed yet: no fallback either. The invoice is an arrival with no order.
+  if (data.poId && built.poId !== data.poId && built.input.invoiceLines.length > 0 && !built.walkInWaiting) {
     console.warn(`[match-invoice] invoice=${invoiceId} does not pair with the job's po=${data.poId} — skipping`);
     return { result: CLEAN, persisted: null, replaced: false, skipped: 'po_rejected' };
   }
@@ -287,7 +288,7 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
   // Round 7 HIGH: a RE-match waits too (an undo re-opened an order line): the
   // prior run and its decisions stay until the question is answered — never a
   // run that reads the unlinked order line as MISSING + the invoice line as UNORDERED.
-  if (built.poId && (await orderQuestionCount(db, restaurantId, built.poId)) > 0) {
+  if (built.poId && (await orderQuestionCount(db, restaurantId, built.poId)) > (built.namePaired ?? 0)) {
     if (!priorRun) await holdForOrderQuestions(db, restaurantId, invoiceId, built.poId);
     return { result: CLEAN, persisted: null, replaced: false, skipped: 'awaiting_review' };
   }

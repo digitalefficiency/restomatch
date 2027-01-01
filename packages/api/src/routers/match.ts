@@ -163,7 +163,7 @@ export const matchRouter = router({
       // still has name-only questions would report a false MISSING + UNORDERED pair:
       // the same rule as the match-invoice job (shared helper).
       if (built && built.poId) {
-        const orderOpen = await orderQuestionCount(ctx.db, restaurantId, built.poId);
+        const orderOpen = (await orderQuestionCount(ctx.db, restaurantId, built.poId)) - (built.namePaired ?? 0);
         if (orderOpen > 0) {
           throw appError('PRECONDITION_FAILED', 'order.unlinkedLines', 'Order lines are not linked to a product yet.', {
             count: orderOpen,

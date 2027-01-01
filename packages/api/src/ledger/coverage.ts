@@ -2,6 +2,7 @@ import { eq, restaurants, sql, type Database } from '@restomatch/db';
 import { groupBy, idIn } from '../lib/batch';
 import { dayFormat } from '../lib/time';
 import { lineTotalAgorot } from '../orders/document/build';
+import { receiptCountsSql } from '../receiving/walkInRules';
 
 /**
  * Delivery-note ↔ invoice coverage for the supplier ledger.
@@ -109,7 +110,7 @@ export async function deliveryNoteCoverages(
     ) link ON true
     WHERE gr.restaurant_id = ${restaurantId}::uuid
       AND ${idIn(sql`po.supplier_id`, supplierIds)}
-      AND gr.status <> 'pending'
+      AND gr.status <> 'pending' AND ${receiptCountsSql('po')}
       AND gr.received_at >= ${from.toISOString()}::timestamptz AND gr.received_at < ${to.toISOString()}::timestamptz
     ORDER BY gr.received_at, gr.id
   `)) as unknown as NoteRow[];

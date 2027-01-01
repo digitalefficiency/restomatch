@@ -66,6 +66,15 @@ export const APP_ERROR_CODES = [
   // G-15b: ₪N and above, or a new supplier's first invoice → only the owner approves for
   // payment (owner 11.11). params: reasons ('over_amount,new_supplier'), amount, threshold.
   'payment.ownerApprovalRequired',
+  // Goods that arrived with no order: the count is closed; it is not empty; nothing was counted;
+  // the delivery changed since the screen was read; the sum is the owner's alone (params: limit);
+  // the answer can no longer be taken back.
+  'walkIn.countClosed',
+  'walkIn.notEmpty',
+  'walkIn.nothingCounted',
+  'walkIn.stale',
+  'walkIn.ownerOnly',
+  'walkIn.undoTooLate',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

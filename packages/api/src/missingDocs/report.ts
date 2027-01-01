@@ -13,6 +13,7 @@ import { calendarDaysBetween, chaseClockFrom } from '../recovery/overdue';
 import { listClaims } from '../recovery/service';
 import { ilsToAgorot } from '../reports/money';
 import { monthOffsetOf, monthWindow } from '../routers/close';
+import { receiptCountsSql } from '../receiving/walkInRules';
 import type { AllocationStage } from '../vat/caseState';
 import { vatAtRisk } from '../vat/vatAtRisk';
 
@@ -210,7 +211,7 @@ async function notesWithoutInvoice(db: Database, rid: string, start: Date, end: 
     WHERE gr.restaurant_id = ${rid}::uuid
       AND gr.received_at >= ${start.toISOString()}::timestamptz
       AND gr.received_at < ${end.toISOString()}::timestamptz
-      AND po.supplier_id IS NOT NULL
+      AND po.supplier_id IS NOT NULL AND ${receiptCountsSql('po')}
   `)) as unknown as Array<{ id: string }>;
   const reads = consolidatedReads(db, rid);
   const rows = await Promise.all(ids.map(({ id }) => notesWithoutInvoiceOf(db, rid, id, start, end, tz, reads)));

@@ -117,6 +117,8 @@ const TodayExpectationSchema = z.object({
   late: z.boolean(),
   /** ISO time the receipt was closed (completed / partial); null while open or not started. */
   closedAt: z.string().nullable(),
+  /** Goods that came without an order (receiving/walkIn): never late, and no ordered quantity. */
+  walkIn: z.boolean(),
 });
 export type TodayExpectation = z.infer<typeof TodayExpectationSchema>;
 
@@ -167,6 +169,7 @@ export const receivingRouter = router({
         receiptId: goodsReceipts.id,
         receiptStatus: goodsReceipts.status,
         receiptUpdatedAt: goodsReceipts.updatedAt,
+        kind: purchaseOrders.kind,
       })
       .from(purchaseOrders)
       .innerJoin(
@@ -187,13 +190,20 @@ export const receivingRouter = router({
           // (one per PO), never from purchase_orders.status: a platform sync can mark
           // a PO 'partial' or 'closed' whatever happened at the back door. Open POs are
           // listed; a closed one only when it has a receipt here (its GR decides).
+          // Goods that came without an order are listed by their receipt alone: while it is
+          // open (whatever the day), and on the day it was closed.
           or(
             inArray(purchaseOrders.status, ['sent', 'confirmed', 'partial']),
             and(eq(purchaseOrders.status, 'closed'), isNotNull(goodsReceipts.id)),
+            and(
+              eq(purchaseOrders.kind, 'walk_in'),
+              or(eq(goodsReceipts.status, 'pending'), gte(goodsReceipts.updatedAt, startOfDay)),
+            ),
           ),
           // R5: a PO without a delivery date used to be invisible here — the
           // receiver could never open it. Show recent undated open POs too.
           or(
+            and(eq(purchaseOrders.kind, 'walk_in'), ne(purchaseOrders.status, 'closed')),
             and(
               gte(purchaseOrders.expectedDeliveryAt, startOfDay),
               lte(purchaseOrders.expectedDeliveryAt, endOfDay),
@@ -244,13 +254,16 @@ export const receivingRouter = router({
       supplierName: r.supplierName,
       supplierNameEn: r.supplierNameEn ?? null,
       expectedAt: (r.expectedAt ?? r.sentAt ?? r.createdAt).toISOString(),
-      hasDeliveryDate: r.expectedAt !== null,
+      // A delivery without an order came when its receipt was opened.
+      hasDeliveryDate: r.expectedAt !== null || r.kind === 'walk_in',
+      walkIn: r.kind === 'walk_in',
       lineCount: lineCountMap.get(r.poId) ?? 0,
       status: r.status,
       receiptId: r.receiptId ?? null,
       receiptStatus: r.receiptStatus ?? null,
       late:
         r.expectedAt !== null &&
+        r.kind !== 'walk_in' &&
         r.expectedAt.getTime() < startOfDay.getTime() &&
         (r.receiptStatus === null || r.receiptStatus === 'pending'),
       closedAt:
@@ -275,6 +288,8 @@ export const receivingRouter = router({
           expectedAt: purchaseOrders.expectedDeliveryAt,
           status: purchaseOrders.status,
           totalEstimated: purchaseOrders.totalEstimated,
+          /** Goods that came without an order: nobody ordered a quantity, no screen shows one. */
+          walkIn: sql<boolean>`(${purchaseOrders.kind} = 'walk_in')`,
         })
         .from(purchaseOrders)
         .innerJoin(
@@ -379,7 +394,8 @@ export const receivingRouter = router({
           productNameEn: products.nameEn,
           rawDescription: poLines.rawDescription,
           rawDescriptionEn: poLines.rawDescriptionEn,
-          orderedQty: poLines.qtyOrdered,
+          // Goods that came without an order have no ordered quantity (receiving/walkIn).
+          orderedQty: sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM purchase_orders w WHERE w.id = ${poLines.poId} AND w.kind = 'walk_in') THEN NULL ELSE ${poLines.qtyOrdered} END`,
           unit: poLines.unit,
           qtyReceived: grLines.qtyReceived,
           qtyRejected: grLines.qtyRejected,
@@ -2078,6 +2094,19 @@ async function submitReceiptOnce(
       .from(grLines)
       .where(and(eq(grLines.grId, input.grId), sql`NOT ${countedLineSql('gr_lines')}`))
   ).map((r) => r.id);
+  // Goods that came without an order: every line on it was added by hand, so each is counted
+  // or removed, and an empty count is never a delivery that arrived.
+  const [walkIn] = await db
+    .select({ id: purchaseOrders.id })
+    .from(goodsReceipts)
+    .innerJoin(purchaseOrders, eq(purchaseOrders.id, goodsReceipts.poId))
+    .where(and(eq(goodsReceipts.id, input.grId), eq(goodsReceipts.restaurantId, session.restaurantId), eq(purchaseOrders.kind, 'walk_in')))
+    .limit(1);
+  if (walkIn) {
+    if (uncounted.length > 0) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: JSON.stringify({ uncounted_lines: uncounted.length }) });
+    const [any] = await db.select({ id: grLines.id }).from(grLines).where(eq(grLines.grId, input.grId)).limit(1);
+    if (!any) throw appError('PRECONDITION_FAILED', 'walkIn.nothingCounted', 'עוד לא נספרו פריטים');
+  }
   if (uncounted.length > 0 && input.closeAs !== 'partial' && opts.strict) {
     throw new TRPCError({ code: 'PRECONDITION_FAILED', message: JSON.stringify({ uncounted_lines: uncounted.length }) });
   }

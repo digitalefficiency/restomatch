@@ -10,6 +10,7 @@ import { onboardingRouter } from './routers/onboarding';
 import { ownerRouter } from './routers/owner';
 import { plansRouter } from './routers/plans';
 import { receivingRouter } from './routers/receiving';
+import { walkInRouter } from './routers/walkIn';
 import { scansRouter } from './routers/scans';
 import { searchRouter } from './routers/search';
 import { settingsRouter } from './routers/settings';
@@ -96,6 +97,7 @@ export const appRouter = router({
   suggestions: suggestionsRouter,
   supplierPack: supplierPackRouter,
   missingDocs: missingDocsRouter,
+  walkIn: walkInRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -206,6 +208,9 @@ export {
   scannedInvoicesForReceipt,
   withScanGrId,
 } from './receiving/matchTriggers';
+export { notWalkInSql } from './receiving/walkInRules';
+export { walkInPriceSources, type WalkInPriceSource } from './receiving/walkInPrices';
+export type { WalkInItem, WalkInLine, WalkInReview, WalkInState, WalkInSupplier } from './receiving/walkIn';
 export { backfillPriceHistory, writePriceHistoryForInvoice } from './match/priceHistory';
 export { loadPriorDecisions, matchActivitySummary, matchAlert, persistMatchRun, type PersistMatchArgs, type PersistMatchResult } from './match/persist';
 export {

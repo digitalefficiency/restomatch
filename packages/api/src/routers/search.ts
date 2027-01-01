@@ -11,6 +11,7 @@ import {
   type UserRole,
 } from '@restomatch/db';
 import { memberProcedure, router } from '../trpc';
+import { receiptCountsSql } from '../receiving/walkInRules';
 
 /**
  * Global fuzzy search (Phase 5) across suppliers, products and invoices for the
@@ -127,6 +128,7 @@ export const searchRouter = router({
               .where(
                 and(
                   eq(purchaseOrders.restaurantId, rid),
+                  receiptCountsSql(),
                   sql`(${suppliers.name} ILIKE ${like} OR ${purchaseOrders.customerRef} ILIKE ${like} OR ${purchaseOrders.sourceRef} ILIKE ${like})`,
                 ),
               )

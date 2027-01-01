@@ -7,6 +7,7 @@ import { featureEnabled } from '../lib/features';
 import { zonedMidnight } from '../ledger/months';
 import { deliveryNoteCoverage, readConsolidatedRaw } from '../match/consolidated';
 import { consolidatedReads } from '../match/consolidatedReads';
+import { receiptCountsSql } from '../receiving/walkInRules';
 import { financeProcedure, router } from '../trpc';
 import { tabOfState } from './invoices';
 
@@ -158,7 +159,7 @@ async function uncoveredNotes(db: Database, restaurantId: string, start: Date, e
     WHERE gr.restaurant_id = ${restaurantId}::uuid
       AND gr.received_at >= ${start.toISOString()}::timestamptz
       AND gr.received_at < ${end.toISOString()}::timestamptz
-      AND po.supplier_id IS NOT NULL
+      AND po.supplier_id IS NOT NULL AND ${receiptCountsSql('po')}
   `)) as unknown as Array<{ id: string }>;
   let count = 0;
   let agorot = 0;

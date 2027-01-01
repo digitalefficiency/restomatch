@@ -58,6 +58,7 @@ import { isPerishableSkip } from '../briefs/perishable';
 import { SKIPPED_NO_PROVIDER } from '../notifications/delivery';
 import { poRefOf } from './supplierMessage';
 import { automationOption } from '../automations/options';
+import { notWalkInSql } from '../receiving/walkInRules';
 import type { AuditAction } from '../audit';
 import type { SendState } from '../routers/orders';
 
@@ -163,6 +164,7 @@ export async function prepareOrderDraft(db: Database, args: PrepareArgs): Promis
         eq(purchaseOrders.supplierId, args.supplierId),
         ne(purchaseOrders.status, 'cancelled'),
         gte(purchaseOrders.createdAt, args.dayStart),
+        notWalkInSql(), // goods that came without an order are not today's order
         lt(purchaseOrders.createdAt, args.dayEnd),
       ),
     )
@@ -176,6 +178,7 @@ export async function prepareOrderDraft(db: Database, args: PrepareArgs): Promis
         eq(purchaseOrders.supplierId, args.supplierId),
         eq(purchaseOrders.status, 'draft'),
         isNotNull(purchaseOrders.createdBy),
+        notWalkInSql(),
       ),
     )
     .limit(1);
