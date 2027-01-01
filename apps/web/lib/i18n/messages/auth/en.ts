@@ -278,6 +278,7 @@ export const en: Shape<typeof he> = {
     bankFileAlready: 'Invoices {numbers} are already in an earlier file.',
     bankFileUnreadable: 'The bank details of {supplier} cannot be read; enter them again.',
     bankFileDoesNotFit: 'The bank details of {supplier} do not fit the file.',
+    bankFileSetAside: 'The file was marked as not uploaded; refresh and try again.',
     invoiceLinesLocked: "This invoice's lines can't be changed: it was approved or paid, it has a credit claim with history or a recorded credit note, its findings were already decided, or it is a consolidated invoice.",
     invoiceUnlinkedLines: 'This invoice has {count, plural, one {# line} other {# lines}} not linked to a product yet. Answer "Is this the same product?" in mapping first, then re-run the match.',
     orderUnlinkedLines: 'The order for this invoice has {count, plural, one {# line} other {# lines}} not linked to a product yet. Answer "Is this the same product?" in mapping first, then re-run the match.',

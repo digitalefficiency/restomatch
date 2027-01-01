@@ -54,7 +54,7 @@ import {
   unmarkPaid,
   type PastOffer,
 } from '../payRun/markPaid';
-import { supplierPayments } from '../payRun/supplierPayments';
+import { planBesideFiles } from '../payRun/bank/waiting';
 import { acknowledgedFlagsSchema, makePreflightProcedures } from '../payRun/procedures';
 
 /** The charts leak exclusion list (LEAK_EXCLUDED_TYPES) as SQL values. */
@@ -1013,7 +1013,7 @@ export const payRunRouter = router({
     .input(z.object({ invoiceIds: z.array(z.string().uuid()).min(1).max(200), leaveOut: LEAVE_OUT.default([]) }))
     .query(async ({ ctx, input }) => {
       await assertOwnInvoices(ctx.db, ctx.session.restaurantId, input.invoiceIds);
-      return supplierPayments(ctx.db, ctx.session.restaurantId, input);
+      return (await planBesideFiles(ctx.db, ctx.session.restaurantId, input)).suppliers;
     }),
 
   /**

@@ -6,7 +6,8 @@ import { appError } from '../errors';
 import { markPaidEnabled, payRunOptionOn } from '../payRun/markPaid';
 import { acknowledgedFlagsSchema } from '../payRun/procedures';
 import { TRANSFERS_MAX } from '../payRun/bank/details';
-import { buildBankFile, filesWaiting, listTransfers, markBankFilePaid, masavCodesOf, masavFor } from '../payRun/bank/transfers';
+import { buildBankFile, listTransfers, markBankFilePaid, masavCodesOf, masavFor, setBankFileAside } from '../payRun/bank/transfers';
+import { filesWaiting } from '../payRun/bank/waiting';
 import { financeProcedure, ownerProcedure, router } from '../trpc';
 
 /**
@@ -30,7 +31,7 @@ export const bankTransfersRouter = router({
     return { enabled: true as const, markPaidEnabled: await markPaidEnabled(ctx.db), ...(await listTransfers(actorOf(ctx), input.invoiceIds, input.leaveOut)) };
   }),
 
-  /** For the pay run's line "a file waits for its mark"; 0 where there is no file. */
+  /** For the pay run: how many files wait for their mark, and which invoices wait in them. */
   waiting: financeProcedure.query(({ ctx }) => filesWaiting(ctx.db, ctx.session.restaurantId)),
 
   /** The answer holds the file, once. It is not kept for a replay: pressing again makes another one. */
@@ -59,6 +60,16 @@ export const bankTransfersRouter = router({
       if (!(await markPaidEnabled(ctx.db))) throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'payRun.markPaidOff' });
       return markBankFilePaid(actorOf(ctx), input);
     }),
+
+  /** "לא הועלה לבנק": the file is finished, and what came off in it is free. */
+  setAside: financeProcedure.input(z.object({ fileId: ID })).mutation(async ({ ctx, input }) => {
+    await assertPayRun(ctx.db, ctx.session.restaurantId);
+    return setBankFileAside(actorOf(ctx), input.fileId, true);
+  }),
+  undoSetAside: financeProcedure.input(z.object({ fileId: ID })).mutation(async ({ ctx, input }) => {
+    await assertPayRun(ctx.db, ctx.session.restaurantId);
+    return setBankFileAside(actorOf(ctx), input.fileId, false);
+  }),
 
   /** `null` while the file is not offered to this restaurant: the settings then say nothing of it. */
   codes: financeProcedure.query(async ({ ctx }) => {

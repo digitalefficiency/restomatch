@@ -108,7 +108,7 @@ export function BankFile({ data, leaveOut, reading, file, isOwner, nameOf }: { d
             >
               <label className="grid max-w-xs gap-1.5 text-body-sm font-medium text-fg">
                 {t('file.payOn')}
-                <Input type="date" required min={data.today} value={payOn} onChange={(e) => setPayOn(e.target.value)} data-testid="bank-file-day" />
+                <Input type="date" required min={data.today} max={file.lastDay} value={payOn} onChange={(e) => setPayOn(e.target.value)} data-testid="bank-file-day" />
               </label>
               {file.again.length > 0 ? (
                 <div className="space-y-1 text-body-sm text-fg" data-testid="bank-file-again">
@@ -133,11 +133,25 @@ export function BankFile({ data, leaveOut, reading, file, isOwner, nameOf }: { d
   );
 }
 
-/** Files of the last 30 days: after the bank, a person marks exactly the invoices of one of them. */
+/** The waiting files and those finished lately: after the bank, a person marks exactly the invoices of one. */
 export function PreparedFiles({ files, today, markPaidEnabled }: { files: FileRow[]; today: string; markPaidEnabled: boolean }) {
   const t = useT(ns);
   const locale = useLocale();
   const [open, setOpen] = useState<FileRow | null>(null);
+  const toast = useToast();
+  const router = useRouter();
+  const aside = trpc.bankTransfers.setAside.useMutation();
+  const back = trpc.bankTransfers.undoSetAside.useMutation();
+  const press = async (fileId: string, undo: boolean) => {
+    try {
+      await (undo ? back : aside).mutateAsync({ fileId });
+      if (undo) toast.success(t('files.backAgain'));
+      else toast.success(t('files.wasNotUploaded'), { action: { label: t('files.undo'), onClick: () => void press(fileId, true) } });
+    } catch (e) {
+      toast.error(localizeServerError(e, locale));
+    }
+    router.refresh();
+  };
   return (
     <section aria-labelledby="bank-files-title" data-testid="bank-files" className="print:hidden">
       <h2 id="bank-files-title" className="mb-2 text-title-sm text-fg">
@@ -157,13 +171,22 @@ export function PreparedFiles({ files, today, markPaidEnabled }: { files: FileRo
                 {t('files.suppliers', { count: f.count })} · {countInvoicesText(f.invoiceIds.length, locale)} · {t('files.payOn', { date: formatDate(f.payOn, locale) })} · {t('files.builtOn', { date: formatDate(f.builtOn, locale) })}
               </p>
             </div>
-            {f.unpaid === 0 ? (
+            {f.setAside ? (
+              <span className="text-body-sm text-fg-secondary">{t('files.notUploaded')}</span>
+            ) : f.unpaid === 0 ? (
               <span className="text-body-sm text-fg-secondary">{t('files.marked')}</span>
-            ) : !markPaidEnabled ? null : f.canMark ? (
-              <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(f)}>
-                {t('files.mark')}
-              </Button>
-            ) : (
+            ) : f.canMark ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="tertiary" size="sm" loading={aside.isPending && aside.variables?.fileId === f.fileId} onClick={() => void press(f.fileId, false)}>
+                  {t('files.notUploaded')}
+                </Button>
+                {markPaidEnabled ? (
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(f)}>
+                    {t('files.mark')}
+                  </Button>
+                ) : null}
+              </div>
+            ) : !markPaidEnabled ? null : (
               <span className="text-body-sm text-fg-secondary">{t('files.ownerMarks')}</span>
             )}
           </li>

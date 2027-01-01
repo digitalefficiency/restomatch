@@ -18,6 +18,7 @@ export function PayableTable({
   count,
   figuresOnly,
   marking,
+  inFile,
   ctx,
   supplierOf,
 }: {
@@ -29,15 +30,17 @@ export function PayableTable({
   figuresOnly: boolean;
   /** "סימון כשולם" is on: a row this viewer may not mark says so. Every row can be picked, for the export. */
   marking: boolean;
+  /** Invoices in a bank file that waits for its mark, and what their row says: nobody pays them another way. */
+  inFile?: { ids: ReadonlySet<string>; text: string };
   ctx: Ctx;
   supplierOf: (row: PayableRow) => string;
 }) {
   const { t, locale } = ctx;
-  const items = rows.map((p) => ({ p, due: dueText(p.row, ctx), note: noteText(p, ctx), mark: marking ? markText(p.row, ctx) : null, today: decidedToday(p.decision, ctx) }));
+  const items = rows.map((p) => ({ p, due: dueText(p.row, ctx), note: noteText(p, ctx), mark: marking ? markText(p.row, ctx) : null, today: decidedToday(p.decision, ctx), file: inFile?.ids.has(p.row.invoiceId) ? inFile.text : null }));
   // An unknown total (the server sends 0 for none) is never printed as ₪0.
   const amount = (p: PayableRow, symbol: 'inline' | 'header') =>
     p.agorot === 0 ? <span className="text-fg-tertiary">{t('payable.unknown')}</span> : <Money agorot={p.agorot} context="line" locale={locale} symbol={symbol} />;
-  const hasNotes = items.some((i) => i.note || i.mark);
+  const hasNotes = items.some((i) => i.note || i.mark || i.file);
   // Every row without a total (the server sends 0): the totals read "לא זמין", never ₪0.
   const totalUnknown = allUnknown(rows);
   const total = totalText(count, ctx);
@@ -77,7 +80,7 @@ export function PayableTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-line-rule">
-            {items.map(({ p, due, note, mark, today }) => (
+            {items.map(({ p, due, note, mark, today, file }) => (
               <tr
                 key={p.row.invoiceId}
                 data-row=""
@@ -107,6 +110,7 @@ export function PayableTable({
                 </td>
                 <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-sub text-fg-secondary" data-testid="payrun-status">
                   {note}
+                  {file ? <FileNote text={file} /> : null}
                   {mark ? <MarkNote text={mark} own={p.row.canMark} /> : null}
                 </td>
                 <td className={cn('whitespace-nowrap px-3 py-2 text-fg group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1', NUM_ALIGN)}>{amount(p, figuresOnly ? 'header' : 'inline')}</td>
@@ -133,7 +137,7 @@ export function PayableTable({
       {/* Tablet and phone (<1024 px): cards; ₪ and "כולל מע״מ" after every amount; density is fixed. */}
       <div className="rounded-card border border-line-rule bg-surface px-4 shadow-e1 lg:hidden">
         <ul data-record="" className="divide-y divide-line-rule">
-          {items.map(({ p, due, note, mark, today }) => (
+          {items.map(({ p, due, note, mark, today, file }) => (
             <li
               key={p.row.invoiceId}
               data-row=""
@@ -160,9 +164,10 @@ export function PayableTable({
                 </span>
                 <DueCell due={due} row={p.row} unknownLabel={t('due.unknown')} />
               </span>
-              {note || mark ? (
+              {note || mark || file ? (
                 <span className="col-span-2 text-row-sub text-fg-secondary" data-testid="payrun-status">
                   {note}
+                  {file ? <FileNote text={file} /> : null}
                   {mark ? <MarkNote text={mark} own={p.row.canMark} /> : null}
                 </span>
               ) : null}
@@ -187,6 +192,16 @@ export function PayableTable({
         </p>
       </div>
     </>
+  );
+}
+
+/** It is already in a file for the bank (AU-19). */
+function FileNote({ text }: { text: string }) {
+  return (
+    <span data-testid="payrun-in-file" className="flex items-center gap-1.5 font-medium text-fg">
+      <StatusDot tone="warn" />
+      {text}
+    </span>
   );
 }
 

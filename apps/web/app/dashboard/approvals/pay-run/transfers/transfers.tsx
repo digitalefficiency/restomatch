@@ -17,6 +17,7 @@ import { formatIls } from '@/lib/money';
 import { displayName } from '../../vocab';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { ComesOff, PaidNotes } from '../comes-off';
+import { useMarkPaid } from '../mark-paid';
 import { BankFile, PreparedFiles } from './bank-file';
 import { transfersHref } from './ids';
 
@@ -31,6 +32,8 @@ export function Transfers({ data, ids, leaveOut, isOwner }: { data: TransfersDat
   // In the address, so a reload, a print and "back" keep the same sums.
   const toggle = (key: string) =>
     startReading(() => router.replace(transfersHref(ids, leaveOut.includes(key) ? leaveOut.filter((k) => k !== key) : [...leaveOut, key]), { scroll: false }));
+  const { openMark, dialogs } = useMarkPaid(() => router.refresh());
+  const stays = (reason: string) => data.leftOut.filter((i) => i.reason === reason).length;
   const t = useT(ns);
   const locale = useLocale();
   const nameOf = (r: { supplierName: string | null; supplierNameEn: string | null }) => displayName(locale, r.supplierName ?? '', r.supplierNameEn) || t('list.noSupplier');
@@ -116,6 +119,19 @@ export function Transfers({ data, ids, leaveOut, isOwner }: { data: TransfersDat
                   <Download className="h-4 w-4" aria-hidden="true" />
                   {t('list.csv')}
                 </Button>
+                {/* After a transfer by hand: the pay run's own dialog, with these invoices and the same rows taken out. */}
+                {data.markPaidEnabled ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={reading}
+                    onClick={() => openMark(data.mark, { owner: stays('ownerOnly'), noAmount: stays('noAmount') }, leaveOut)}
+                    data-testid="transfers-mark"
+                  >
+                    {t('list.mark')}
+                  </Button>
+                ) : null}
               </div>
               <div data-print-root="transfers">
                 <div className="mb-3 hidden print:block">
@@ -243,6 +259,7 @@ export function Transfers({ data, ids, leaveOut, isOwner }: { data: TransfersDat
       ) : null}
       {data.file && data.rows.length > 0 ? <BankFile data={data} leaveOut={leaveOut} reading={reading} file={data.file} isOwner={isOwner} nameOf={nameOf} /> : null}
       {data.files.length > 0 ? <PreparedFiles files={data.files} today={data.today} markPaidEnabled={data.markPaidEnabled} /> : null}
+      {dialogs}
     </div>
   );
 }

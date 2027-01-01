@@ -230,10 +230,10 @@ export default async function PayRunPage({
       </p>
 
       {/* AU-19: a file that went to the bank and was not marked. Only where the bank file is on. */}
-      {filesWaiting > 0 ? (
+      {filesWaiting.files > 0 ? (
         <p className="mb-2 flex flex-wrap items-center gap-x-2 text-sub text-fg" data-testid="payrun-files">
           <StatusDot tone="warn" />
-          {tb('files.waiting', { count: filesWaiting })}
+          {tb('files.waiting', { count: filesWaiting.files })}
           <Link href="/dashboard/approvals/pay-run/transfers" className="touch-target inline-flex min-h-6 items-center font-medium underline underline-offset-2">
             {tb('files.open')}
           </Link>
@@ -293,6 +293,7 @@ export default async function PayRunPage({
                   count={data.totals.payableCount}
                   figuresOnly={figuresOnly}
                   marking={data.markPaidEnabled}
+                  inFile={{ ids: new Set(filesWaiting.invoiceIds), text: tb('files.inRow') }}
                   ctx={ctx}
                   supplierOf={supplierOf}
                 />

@@ -29,7 +29,7 @@ const METHODS = ['bank_transfer', 'check', 'cash', 'card', 'offset', 'other'] as
 type Method = (typeof METHODS)[number];
 
 type Plan = inferRouterOutputs<AppRouter>['payRun']['deductions'];
-type Dialog = { kind: 'mark'; items: MarkItem[]; left: LeftOut; key: string } | { kind: 'undo'; ids: string[] };
+type Dialog = { kind: 'mark'; items: MarkItem[]; left: LeftOut; leaveOut: readonly string[]; key: string } | { kind: 'undo'; ids: string[] };
 type ServerError = { data?: { code?: string; appCode?: string; appParams?: Record<string, string | number> } | null; message?: string };
 const appCodeOf = (e: unknown) => (e as ServerError).data?.appCode;
 
@@ -42,8 +42,8 @@ export const israelToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'A
  * server decides everything; this only shows what it says.
  */
 export function useMarkPaid(onChanged: (marked: boolean) => void): {
-  /** `left`: what was chosen with them and stays as it is. */
-  openMark: (items: MarkItem[], left?: LeftOut) => void;
+  /** `left`: what was chosen with them and stays as it is. `leaveOut`: what a screen before already took out of this payment. */
+  openMark: (items: MarkItem[], left?: LeftOut, leaveOut?: readonly string[]) => void;
   openUndo: (ids: string[]) => void;
   dialogs: ReactNode;
 } {
@@ -112,11 +112,11 @@ export function useMarkPaid(onChanged: (marked: boolean) => void): {
   };
 
   return {
-    openMark: useCallback((items, left = { owner: 0, noAmount: 0 }) => setDialog({ kind: 'mark', items, left, key: crypto.randomUUID() }), []),
+    openMark: useCallback((items, left = { owner: 0, noAmount: 0 }, leaveOut = []) => setDialog({ kind: 'mark', items, left, leaveOut, key: crypto.randomUUID() }), []),
     openUndo: useCallback((ids) => setDialog({ kind: 'undo', ids }), []),
     dialogs:
       dialog?.kind === 'mark' ? (
-        <MarkPaidDialog items={dialog.items} left={dialog.left} busy={markPaid.isPending} onCancel={close} onConfirm={(f) => void mark(dialog, f)} />
+        <MarkPaidDialog items={dialog.items} left={dialog.left} initialLeaveOut={dialog.leaveOut} busy={markPaid.isPending} onCancel={close} onConfirm={(f) => void mark(dialog, f)} />
       ) : dialog ? (
         <UndoDialog busy={unmarkPaid.isPending} onCancel={close} onConfirm={(reason) => void undo(dialog.ids, { reason })} />
       ) : null,
@@ -144,7 +144,7 @@ interface MarkForm {
   acknowledgedFlags: Array<{ invoiceId: string; kinds: Array<'possible_duplicate' | 'bank_changed' | 'first_payment' | 'unusual_amount' | 'confirmed_copy'> }>;
 }
 
-function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: MarkItem[]; left: LeftOut; busy: boolean; onCancel: () => void; onConfirm: (f: MarkForm) => void }) {
+function MarkPaidDialog({ items, left, initialLeaveOut, busy, onCancel, onConfirm }: { items: MarkItem[]; left: LeftOut; initialLeaveOut: readonly string[]; busy: boolean; onCancel: () => void; onConfirm: (f: MarkForm) => void }) {
   const t = useT(payRunNs);
   const locale = useLocale();
   const ref = useModal(onCancel);
@@ -158,7 +158,7 @@ function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: Mar
   const flagged = check.data?.invoices ?? [];
   const stops = new Set(flagged.flatMap((i) => i.flags.filter((f) => f.severity !== 'soft').map((f) => f.kind)));
   const blocked = stops.size > 0;
-  const [leaveOut, setLeaveOut] = useState<string[]>([]);
+  const [leaveOut, setLeaveOut] = useState<string[]>([...initialLeaveOut]);
   const comesOff = trpc.payRun.deductions.useQuery({ invoiceIds: items.map((i) => i.invoiceId), leaveOut }, { placeholderData: (prev) => prev, refetchOnWindowFocus: false, staleTime: 0, gcTime: 0 });
   const plan = comesOff.data;
   const reading = comesOff.isPending || comesOff.isPlaceholderData || comesOff.isFetching;

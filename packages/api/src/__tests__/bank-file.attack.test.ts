@@ -403,7 +403,7 @@ describe('after the bank', () => {
     const [a, b, other] = [await clean('1'), await clean('2'), await clean('3')];
     const f = await build([a, b]);
     expect((await list([])).files).toMatchObject([{ fileId: f.fileId, unpaid: 2, canMark: true }]);
-    expect([await as('bookkeeper').bankTransfers.waiting(), await as('owner', B).bankTransfers.waiting()]).toEqual([1, 0]);
+    expect([await as('bookkeeper').bankTransfers.waiting(), await as('owner', B).bankTransfers.waiting()]).toEqual([{ files: 1, invoiceIds: expect.arrayContaining([a, b]) }, { files: 0, invoiceIds: [] }]);
     const id = key();
     const done = await markFile(f.fileId, [a, b], { id });
     expect(done).toMatchObject({ totalAgorot: 234_000, paidOn: today() });
@@ -412,7 +412,7 @@ describe('after the bank', () => {
     const [row] = await ownerDb.select().from(invoices).where(eq(invoices.id, a));
     expect(row).toMatchObject({ paymentMethod: 'bank_transfer', paymentRef: `מס״ב ${f.reference}` });
     expect((await list([])).files[0]).toMatchObject({ unpaid: 0, canMark: false });
-    expect(await as('owner').bankTransfers.waiting()).toBe(0);
+    expect(await as('owner').bankTransfers.waiting()).toEqual({ files: 0, invoiceIds: [] });
     // Its undo is the pay run's own.
     await as('owner').payRun.unmarkPaid({ items: [a, b].map((invoiceId) => ({ invoiceId, expectedStatus: 'paid' })), undoOf: done.markId, clientMutationId: key() });
     expect(await status(a)).toBe('matched');
@@ -450,14 +450,178 @@ describe('after the bank', () => {
   });
 });
 
+const credit = (agorot: number) =>
+  ownerDb.insert(creditNotes).values({ restaurantId: A.restaurantId, supplierId: A.supplierId, amountAgorot: agorot, issuedOn: '2026-12-01', number: `CN-${agorot}` });
+const paidAgorot = async (ids: string[]) => {
+  const rows = await Promise.all(ids.map(async (id) => (await ownerDb.select({ p: invoices.paidAmount }).from(invoices).where(eq(invoices.id, id)))[0]!.p));
+  return rows.reduce((s, p) => s + Math.round(Number(p) * 100), 0);
+};
+/** What the pay run's dialog shows for these invoices, and its press. */
+const dialog = async (ids: string[], role: UserRole = 'owner') => {
+  const plan = await as(role).payRun.deductions({ invoiceIds: ids });
+  const seen = plan.flatMap((s) => s.deductions.map((d) => ({ key: d.claimId ? `gap:${d.claimId}` : `credit:${d.creditNoteId}`, invoiceId: d.invoiceId, amountAgorot: d.amountAgorot })));
+  const press = () =>
+    as(role).payRun.markPaid({
+      items: plan.flatMap((s) => s.invoices).map((i) => ({ invoiceId: i.invoiceId, expectedStatus: 'matched' as const, expectedPayAgorot: i.payAgorot })),
+      paidOn: today(), method: 'check', leaveOut: [], seen, acknowledgedFlags: ids.map((invoiceId) => ({ invoiceId, kinds: [...KINDS] })), clientMutationId: key(),
+    });
+  return { plan, pay: plan.reduce((n, s) => n + s.payAgorot, 0), press };
+};
+/** As if it was made `days` ago (the log itself cannot be edited by the site). */
+const age = (fileId: string, days: number, payOn?: string) =>
+  ownerDb.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+    await tx.execute(sql`UPDATE audit_log SET at = at - make_interval(days => ${days}), after = after || ${JSON.stringify(payOn ? { payOn } : {})}::jsonb WHERE entity_id = ${fileId}::uuid`);
+  });
+
+describe('a file waits until it is marked or set aside', () => {
+  it('whatever its age: it stays on the page, holds its credit, and its invoice is not in another file unasked', async () => {
+    await set();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
+    await credit(10_000);
+    const f = await build([a], { payOn: day(14) });
+    await age(f.fileId, 31);
+    expect(await as('owner').bankTransfers.waiting()).toEqual({ files: 1, invoiceIds: [a] });
+    expect((await list([])).files).toMatchObject([{ fileId: f.fileId, unpaid: 1, canMark: true, setAside: false }]);
+    expect((await list([b])).rows[0]).toMatchObject({ payAgorot: 40_000, creditInOtherFile: true });
+    expect(await refused(build([a]))).toBe('bankFile.already');
+    await markFile(f.fileId, [a]);
+    expect(await as('owner').bankTransfers.waiting()).toEqual({ files: 0, invoiceIds: [] });
+  });
+
+  it('a hundred finished files do not push a waiting one out, and a finished one leaves after 30 days', async () => {
+    await set();
+    const [a, b, c] = [await clean('1', '300.00'), await clean('2', '400.00'), await clean('3', '500.00')];
+    const wait = await build([a]);
+    const done = await build([b]);
+    await markFile(done.fileId, [b]);
+    await age(wait.fileId, 2);
+    await ownerDb.execute(sql`
+      INSERT INTO audit_log (restaurant_id, user_id, action, entity_type, entity_id, after)
+      SELECT restaurant_id, user_id, action, entity_type, gen_random_uuid(), after FROM audit_log, generate_series(1, 120) WHERE entity_id = ${done.fileId}::uuid`);
+    const { files } = await list([]);
+    expect([files.length, files.some((x) => x.fileId === wait.fileId)]).toEqual([101, true]);
+    // The number of the day goes on counting, past a hundred.
+    expect((await build([c])).reference).toMatch(/-123$/);
+    for (const x of (await ownerDb.select({ id: auditLog.entityId }).from(auditLog).where(eq(auditLog.action, 'payrun.bank_file_built')))) await age(x.id!, 40, day(-40));
+    expect((await list([])).files.every((x) => x.unpaid > 0)).toBe(true);
+    expect((await list([])).files).toHaveLength(2);
+  });
+
+  it('its credit stays held when only another of its invoices is chosen', async () => {
+    await set();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
+    await credit(10_000);
+    const f = await build([a, b]);
+    const took = (await list([a, b])).rows[0]!.deductions[0]!.invoiceId;
+    expect((await dialog([took === a ? b : a])).plan[0]!.deductions).toEqual([]);
+    expect((await dialog([a, b])).pay).toBe(f.totalAgorot);
+  });
+});
+
+describe('marking in the pay run knows what a waiting file took', () => {
+  it('the dialog does not offer its credit, says why, and the file can still be marked', async () => {
+    await set();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
+    await credit(10_000);
+    const f = await build([a]);
+    const d = await dialog([b]);
+    expect([d.pay, d.plan[0]!.options[0]]).toEqual([40_000, expect.objectContaining({ inFile: true, on: false, takenAgorot: 0 })]);
+    await d.press();
+    await markFile(f.fileId, [a]);
+    expect([await paidAgorot([a]), await paidAgorot([b])]).toEqual([f.totalAgorot, 40_000]);
+  });
+
+  it('a dialog that was read before the file is refused, and nothing is marked', async () => {
+    await set();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
+    await credit(10_000);
+    const before = await dialog([b]);
+    await build([a]);
+    expect(await refused(before.press())).toBe('payment.changed');
+    expect(await status(b)).toBe('matched');
+  });
+
+  it('the file and the dialog at the same moment never both take it', async () => {
+    await set();
+    for (let n = 0; n < 4; n++) {
+      const [a, b] = [await clean(`a${n}`, '300.00'), await clean(`b${n}`, '400.00')];
+      await ownerDb.insert(creditNotes).values({ restaurantId: A.restaurantId, supplierId: A.supplierId, amountAgorot: 5_000, issuedOn: '2026-12-01', number: `R-${n}` });
+      const [d, i] = [await dialog([b]), await items([a])];
+      const both = await Promise.allSettled([d.press(), as('owner').bankTransfers.buildFile({ items: i, payOn: day() })]);
+      expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+      await ownerDb.update(invoices).set({ status: 'paid' }).where(eq(invoices.restaurantId, A.restaurantId));
+    }
+  });
+
+  it('a second file of the same invoice does not stop the first one\'s mark', async () => {
+    await set();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
+    await credit(10_000);
+    const one = await build([a]);
+    await build([a, b], { again: true });
+    await markFile(one.fileId, [a]);
+    expect(await paidAgorot([a])).toBe(one.totalAgorot);
+  });
+
+  it('with the option off no file is read', async () => {
+    await set();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
+    await credit(10_000);
+    await build([a]);
+    await settings({ automations: {} });
+    expect((await dialog([b])).plan[0]!.options[0]).toMatchObject({ inFile: false, on: true });
+    expect(await as('owner').bankTransfers.waiting()).toEqual({ files: 0, invoiceIds: [] });
+  });
+});
+
+describe('a file that was not uploaded', () => {
+  it('is set aside by a person: its credit is free, its invoices carry no warning, and it is not marked; the undo brings it back', async () => {
+    await set();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
+    await credit(10_000);
+    const f = await build([a]);
+    const pay = as('owner').bankTransfers;
+    const press = { fileId: f.fileId };
+    await pay.setAside(press);
+    await pay.setAside(press);
+    expect(await audits('payrun.bank_file_set_aside')).toMatchObject([{ entityId: f.fileId, userId: A.users.owner, after: { reference: f.reference } }]);
+    expect(await pay.waiting()).toEqual({ files: 0, invoiceIds: [] });
+    expect((await list([a])).file!.again).toEqual([]);
+    expect((await list([b])).rows[0]!.payAgorot).toBeLessThan(40_000);
+    expect((await list([])).files).toMatchObject([{ setAside: true, canMark: false }]);
+    expect(await refused(markFile(f.fileId, [a]))).toBe('bankFile.setAside');
+    await pay.undoSetAside(press);
+    expect(await pay.waiting()).toEqual({ files: 1, invoiceIds: [a] });
+    await markFile(f.fileId, [a]);
+    expect(await refused(pay.setAside(press))).toBe('bankFile.changed');
+  });
+
+  it('only by whoever may mark it, and only in its own restaurant', async () => {
+    await set();
+    const { fileId } = await build([await clean('1', '6000.00')]);
+    for (const act of ['setAside', 'undoSetAside'] as const) {
+      expect(await refused(as('bookkeeper').bankTransfers[act]({ fileId }))).toBe('payment.ownerApprovalRequired');
+      expect(await refused(as('owner', B).bankTransfers[act]({ fileId }))).toBe('NOT_FOUND');
+      for (const role of ['receiver', 'chef'] as const) expect(await refused(as(role).bankTransfers[act]({ fileId }))).toBe('FORBIDDEN');
+    }
+    expect((await as('owner').bankTransfers.waiting()).files).toBe(1);
+  });
+});
+
+describe('a transfer by hand', () => {
+  it('the list names what may be marked from it: its own invoices, with the same sums', async () => {
+    await paidBefore();
+    const [a, b] = [await clean('1', '300.00'), await clean('2', '6000.00')];
+    await credit(10_000);
+    const l = await list([a, b], 'bookkeeper');
+    expect(l.mark).toEqual([{ invoiceId: a, invoiceNumber: 'DESK-1', invoiceStatus: 'matched', agorot: 30_000, creditOpen: false }]);
+    expect((await dialog([a], 'bookkeeper')).pay).toBe(l.totalAgorot);
+  });
+});
+
 describe('what comes off', () => {
   const movement = (content: string) => Buffer.from(content, 'base64').toString('latin1').split('\r\n').filter((l) => l[0] === '1').map((l) => Number(l.slice(61, 74)));
-  const credit = (agorot: number) =>
-    ownerDb.insert(creditNotes).values({ restaurantId: A.restaurantId, supplierId: A.supplierId, amountAgorot: agorot, issuedOn: '2026-12-01', number: `CN-${agorot}` });
-  const paidAgorot = async (ids: string[]) => {
-    const rows = await Promise.all(ids.map(async (id) => (await ownerDb.select({ p: invoices.paidAmount }).from(invoices).where(eq(invoices.id, id)))[0]!.p));
-    return rows.reduce((s, p) => s + Math.round(Number(p) * 100), 0);
-  };
 
   it('the list, the file, the sums function and what is recorded agree to the agora', async () => {
     await set();
@@ -538,9 +702,10 @@ describe('what comes off', () => {
     const [a, b] = [await clean('1', '300.00'), await clean('2', '400.00')];
     await credit(10_000);
     const f = await build([a]);
-    const plan = await as('owner').payRun.deductions({ invoiceIds: [b] });
-    const seen = plan.flatMap((s) => s.deductions.map((d) => ({ key: `credit:${d.creditNoteId}`, invoiceId: d.invoiceId, amountAgorot: d.amountAgorot })));
-    await as('owner').payRun.markPaid({ items: [{ invoiceId: b, expectedStatus: 'matched', expectedPayAgorot: plan[0]!.payAgorot }], paidOn: today(), method: 'bank_transfer', acknowledgedFlags: [{ invoiceId: b, kinds: [...KINDS] }], seen, clientMutationId: key() });
+    // While the option is off no file is read, and its credit may come off elsewhere.
+    await settings({ automations: {} });
+    await (await dialog([b])).press();
+    await settings();
     await expect(markFile(f.fileId, [a])).rejects.toMatchObject({ cause: { appCode: 'bankFile.changed', appParams: { numbers: 'DESK-1' } } });
     expect(await status(a)).toBe('matched');
   });
@@ -608,6 +773,8 @@ describe('a full number is nowhere but in the file', () => {
       await run('bankTransfers.waiting', () => pay.waiting());
       await run('bankTransfers.codes', () => pay.codes());
       await run('bankTransfers.setCodes', () => pay.setCodes({ instituteCode: '87654321', senderCode: '11111' }));
+      await run('bankTransfers.setAside', () => pay.setAside({ fileId: file!.fileId }));
+      await run('bankTransfers.undoSetAside', () => pay.undoSetAside({ fileId: file!.fileId }));
       await run('bankTransfers.markPaid', () => markFile(file!.fileId, [id]));
       await run('bankTransfers.markPaid', () => markFile(randomUUID(), [id]));
     } finally {

@@ -276,6 +276,25 @@ test('the list: a credit comes off, and a press takes it out of this payment', a
       // The address keeps it.
       await page.reload();
       await expect(row.getByRole('checkbox')).not.toBeChecked();
+      // After a transfer by hand: the pay run's dialog, with the sum of the list and the same row out.
+      const pay = await page.locator('[data-testid="transfers-off"] [data-testid="comes-off-pay"]').innerText();
+      const press = page.getByTestId('transfers-mark');
+      expect(await press.getAttribute('class')).not.toMatch(/bg-primary/);
+      await press.click();
+      const dialog = page.getByTestId('payrun-mark-dialog');
+      await expect(dialog.getByTestId('comes-off-pay')).toHaveText(pay);
+      await expect(dialog.getByTestId('comes-off-row').filter({ hasText: 'CN-AU19' }).getByRole('checkbox')).not.toBeChecked();
+      expect(await axeSerious(page)).toEqual([]);
+      await shot(page, `transfer-list-mark-${device === DESK ? 1440 : 390}`);
+      if (device === DESK) {
+        const ack = dialog.getByTestId('mark-paid-ack');
+        await expect(dialog.getByRole('button', { name: 'סמנו כשולמה' })).not.toHaveAttribute('aria-busy', 'true');
+        if (await ack.count()) await ack.check();
+        await dialog.getByRole('button', { name: 'סמנו כשולמה' }).click();
+        await expect(page.getByTestId('transfers-left')).toContainText('כבר סומנה כשולמה');
+        await page.getByRole('button', { name: 'בטלו', exact: true }).click();
+        await expect(list).toHaveCount(1);
+      } else await dialog.getByRole('button', { name: 'ביטול' }).click();
       await row.getByRole('checkbox').click();
       await expect(list).toContainText('אחרי קיזוז');
       expect(await axeSerious(page)).toEqual([]);
@@ -318,6 +337,8 @@ test('the file: the owner sets the codes, a person downloads it, and after the b
   await expect(made).toHaveCount(1);
   await expect(page.getByTestId('bank-file-again')).toContainText(demo.one.number);
   await expect(page.getByTestId('bank-file-build')).toBeDisabled();
+  const day = page.getByTestId('bank-file-day');
+  expect((Date.parse((await day.getAttribute('max'))!) - Date.parse((await day.getAttribute('min'))!)) / 86_400_000).toBe(150);
   expect(await axeSerious(page)).toEqual([]);
   await shot(page, 'bank-file-1440', '[data-testid=bank-files]');
   const phone = await open(browser, baseURL!, 'bookkeeper', PHONE, path);
@@ -327,8 +348,16 @@ test('the file: the owner sets the codes, a person downloads it, and after the b
 
   // The next day: from the pay run's own line to the file, and marked.
   await page.goto(PAY_RUN);
-  await expect(page.locator(`[data-testid="payrun-payable-table"] [data-invoice="${demo.one.invoiceId}"]`)).toHaveCount(1);
+  const inRow = page.locator(`[data-testid="payrun-payable-table"] [data-invoice="${demo.one.invoiceId}"]`);
+  await expect(inRow.getByTestId('payrun-in-file')).toHaveText('בקובץ לבנק, מחכה לסימון');
+  await shot(page, 'pay-run-in-file-1440', '[data-testid=payrun-in-file]');
   await page.getByTestId('payrun-files').getByRole('link').click();
+  // Never uploaded: one press, with its undo.
+  await made.getByRole('button', { name: 'לא הועלה לבנק' }).click();
+  await expect(made.getByRole('button')).toHaveCount(0);
+  await expect(made).toContainText('לא הועלה לבנק');
+  await shot(page, 'bank-file-not-uploaded-1440', '[data-testid=bank-files]');
+  await page.getByRole('button', { name: 'בטלו', exact: true }).click();
   await made.getByRole('button', { name: 'סמנו כשולם…' }).click();
   const dialog = page.getByTestId('mark-file-dialog');
   await expect(dialog.getByRole('button', { name: 'סמנו כשולם' })).not.toHaveAttribute('aria-busy', 'true');
@@ -343,4 +372,32 @@ test('the file: the owner sets the codes, a person downloads it, and after the b
   await expect(made.getByRole('button', { name: 'סמנו כשולם…' })).toBeVisible();
   await expect(page.getByTestId('paid-notes')).toHaveCount(0);
   await page.context().close();
+});
+
+test('the pay run does not offer a credit that a waiting file took', async ({ browser, baseURL }) => {
+  const sql = e2eSql();
+  // As if a file of another invoice of the same supplier took it.
+  const [note] = await sql`insert into credit_notes (restaurant_id, supplier_id, number, amount_agorot, issued_on, source) values (${demo.restaurantId}, ${demo.two.supplierId}, 'CN-FILE', 1000, now() - interval '9 days', 'manual') returning id`;
+  const file = { reference: '20270101-900', payOn: '2027-01-01', fingerprint: '-', count: 1, totalAgorot: 1, role: 'owner', invoices: [{ id: demo.one.invoiceId, number: demo.one.number, totalAgorot: 1, payAgorot: 1 }], cameOff: [{ key: `credit:${note!.id}`, invoiceId: demo.one.invoiceId, amountAgorot: 1000 }] };
+  const [row] = await sql`insert into audit_log (restaurant_id, action, entity_type, entity_id, after) values (${demo.restaurantId}, 'payrun.bank_file_built', 'bank_file', gen_random_uuid(), ${sql.json(file)}) returning id`;
+  try {
+    const { page } = await open(browser, baseURL!, 'bookkeeper', PHONE, PAY_RUN);
+    await page.locator(`[data-testid="payrun-invoice"][data-invoice="${demo.two.invoiceId}"]:visible`).getByTestId('payrun-select').check();
+    await page.getByRole('button', { name: 'סמנו כשולמו…' }).click();
+    const off = page.getByTestId('payrun-mark-dialog').getByTestId('comes-off-row').filter({ hasText: 'CN-FILE' });
+    await expect(off).toContainText('זיכוי כבר ירד בקובץ קודם');
+    await expect(off.getByRole('checkbox')).toBeDisabled();
+    await expect(off.getByRole('checkbox')).not.toBeChecked();
+    expect(await axeSerious(page)).toEqual([]);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await shot(page, 'pay-run-credit-in-file-390');
+    await page.context().close();
+  } finally {
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`delete from audit_log where id = ${row!.id}`;
+    });
+    await sql`delete from credit_notes where id = ${note!.id}`;
+    await sql.end();
+  }
 });

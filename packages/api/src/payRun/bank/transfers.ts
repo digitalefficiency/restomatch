@@ -1,23 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { decryptField, fingerprint } from '@restomatch/crypto/field';
-import { and, auditLog, desc, eq, restaurants, sql, type Database } from '@restomatch/db';
+import { eq, restaurants, sql, type Database } from '@restomatch/db';
 import { TRPCError } from '@trpc/server';
 import { recordAudit } from '../../audit';
-import { automationOption } from '../../automations/options';
 import { appError } from '../../errors';
 import { jerusalemDayKey } from '../../lib/dueDate';
 import { withIdempotency } from '../../lib/idempotency';
 import { rowsOf } from '../../lifecycle/capabilities';
 import { payRunRowsOf } from '../../routers/payRun';
 import { letterheadOf } from '../../routers/settings';
-import { markPaid, ownerOnlyInvoices, type MarkPaidResult, type PayActor } from '../markPaid';
+import { assertOwnerPayApprovals, markPaid, ownerOnlyInvoices, type MarkPaidResult, type PayActor } from '../markPaid';
 import { isBlocking, type AcknowledgedFlags } from '../preflight';
 import { runPreflight } from '../preflightData';
-import { keyOf, supplierPayments, type SupplierPayment, type SupplierPaymentPlan } from '../supplierPayments';
+import { keyOf, supplierPayments, type SupplierPayment } from '../supplierPayments';
 import { accountsOf, changeWaits, type SupplierAccount } from './changes';
 import { ACCOUNT_WIDTH } from './details';
 import { bankAad, bankKeys } from './key';
 import { buildMasavFile, fitsMasav, masavOffered, masavReference } from './masav';
+import { bankFiles, FILE_BUILT, FILE_SET_ASIDE, FILE_SET_ASIDE_UNDONE, lockBankFiles, masavOn, planBesideFiles, type BankFile, type FileRecord, type PaymentPlan } from './waiting';
 
 /**
  * What to transfer to each supplier for the invoices a person chose, the bank file of it, and marking
@@ -26,7 +26,7 @@ import { buildMasavFile, fitsMasav, masavOffered, masavReference } from './masav
  *  - The sums are read again on the server every time. A file is made only of exactly what the person
  *    saw: one invoice that changed since, and there is no file.
  *  - What comes off (supplierPayments.ts) is worked out by the same function that marking uses. A credit
- *    that came off in a file that still waits is not taken again by another one.
+ *    that came off in a file that still waits is not taken again (waiting.ts).
  *  - The file is built in memory and given once. What stays is one audit row: a keyed fingerprint (a
  *    plain hash would let the account number be guessed), the count, the total and the invoices.
  */
@@ -55,7 +55,9 @@ export interface Transfers {
   leftOut: LeftOutInvoice[];
   totalAgorot: number;
   /** The suppliers with something that may come off now, for the rows a person takes out. */
-  plan: SupplierPaymentPlan[];
+  plan: PaymentPlan[];
+  /** The invoices of the list, for marking them after a transfer by hand: what the pay run's dialog takes. */
+  mark: Array<{ invoiceId: string; invoiceNumber: string | null; invoiceStatus: string; agorot: number; creditOpen: boolean }>;
 }
 
 const agorot = (ils: number) => Math.round(ils * 100);
@@ -94,7 +96,7 @@ interface Read extends Transfers {
   accounts: Map<string, SupplierAccount>;
 }
 
-async function read(a: PayActor, ids: readonly string[], opts: { now: Date; readable: ReadonlySet<string> | null; reserved: readonly string[]; leaveOut: readonly string[]; lock?: boolean }): Promise<Read> {
+async function read(a: PayActor, ids: readonly string[], opts: { now: Date; readable: ReadonlySet<string> | null; files: readonly BankFile[]; leaveOut: readonly string[]; lock?: boolean }): Promise<Read> {
   const own = await ownInvoices(a.db, a.restaurantId, ids);
   const byId = new Map(own.map((i) => [i.id, i]));
   const rows = new Map((await payRunRowsOf(a.db, a.restaurantId, a.role, { invoiceIds: ids, now: opts.now })).map((r) => [r.inv.invoiceId, r]));
@@ -126,11 +128,11 @@ async function read(a: PayActor, ids: readonly string[], opts: { now: Date; read
   }
   // In the order the person chose them, whatever order the sums come in.
   const at = new Map(ids.map((id, i) => [id, i]));
-  const payments = (await supplierPayments(a.db, a.restaurantId, { invoiceIds: pay.map((i) => i.id), leaveOut: [...opts.reserved, ...opts.leaveOut] }))
+  const payments = (await planBesideFiles(a.db, a.restaurantId, { invoiceIds: pay.map((i) => i.id), leaveOut: opts.leaveOut }, opts.files)).suppliers
     .map((p) => ({ ...p, invoices: [...p.invoices].sort((x, y) => at.get(x.invoiceId)! - at.get(y.invoiceId)!) }))
     .sort((x, y) => at.get(x.invoices[0]!.invoiceId)! - at.get(y.invoices[0]!.invoiceId)!);
   // What another file already took is not offered again.
-  const plan = payments.map((p) => ({ ...p, options: p.options.filter((o) => !opts.reserved.includes(o.key)) })).filter((p) => p.options.length > 0);
+  const plan = payments.map((p) => ({ ...p, options: p.options.filter((o) => !o.inFile) })).filter((p) => p.options.length > 0);
   const out: TransferRow[] = [];
   for (const p of payments) {
     if (p.payAgorot <= 0) {
@@ -144,13 +146,17 @@ async function read(a: PayActor, ids: readonly string[], opts: { now: Date; read
       invoices: p.invoices,
       deductions: p.deductions,
       payAgorot: p.payAgorot,
-      creditInOtherFile: p.options.some((o) => opts.reserved.includes(o.key)),
+      creditInOtherFile: p.options.some((o) => o.inFile),
       supplierNameEn: byId.get(p.invoices[0]!.invoiceId)!.supplierNameEn,
       bank: account ? { bankCode: account.bankCode, branchCode: account.branchCode, last4: account.last4, holderName: account.holderName } : null,
       notInFile: notInFileOf(account, opts.readable),
     });
   }
-  return { rows: out, leftOut, totalAgorot: out.reduce((s, r) => s + r.payAgorot, 0), plan, accounts };
+  const mark = out.flatMap((r) => r.invoices).map((i) => {
+    const r = rows.get(i.invoiceId)!;
+    return { invoiceId: i.invoiceId, invoiceNumber: i.number, invoiceStatus: String(r.status), agorot: i.totalAgorot, creditOpen: r.inv.creditIls > 0 };
+  });
+  return { rows: out, leftOut, totalAgorot: out.reduce((s, r) => s + r.payAgorot, 0), plan, mark, accounts };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -173,51 +179,11 @@ export function masavCodesOf(settings: unknown): MasavCodes | null {
 export async function masavFor(db: Database, restaurantId: string): Promise<{ codes: MasavCodes | null; name: string } | null> {
   if (!masavOffered()) return null;
   const { settings, name } = await settingsOf(db, restaurantId);
-  return automationOption(settings, 'masavFile') ? { codes: masavCodesOf(settings), name: letterheadOf(settings).legalName ?? name } : null;
+  return masavOn(settings) ? { codes: masavCodesOf(settings), name: letterheadOf(settings).legalName ?? name } : null;
 }
 
-const FILE = 'payrun.bank_file_built';
-/** How long a file waits on the page for "סמנו כשולם". */
-export const FILE_DAYS = 30;
-interface FileRecord {
-  reference: string;
-  payOn: string;
-  fingerprint: string;
-  count: number;
-  totalAgorot: number;
-  role: string;
-  /** The invoice's own total, and what the file pays on it. */
-  invoices: Array<{ id: string; number: string | null; totalAgorot: number; payAgorot: number }>;
-  /** What came off in it, as `markPaid` names it. */
-  cameOff: Array<{ key: string; invoiceId: string; amountAgorot: number }>;
-}
 const cameOffOf = (plans: ReadonlyArray<Pick<SupplierPayment, 'deductions'>>): FileRecord['cameOff'] =>
   plans.flatMap((p) => p.deductions.map((d) => ({ key: keyOf(d), invoiceId: d.invoiceId, amountAgorot: d.amountAgorot })));
-
-/**
- * Credits that came off in a file that still waits for its mark: two files must not both take one.
- * A file of some of these same invoices is not counted, since this one replaces it.
- */
-function reservedBy(files: readonly FileRecord[], open: ReadonlySet<string>, ids: readonly string[]): string[] {
-  const mine = new Set(ids);
-  return [...new Set(files.filter((x) => x.invoices.some((i) => open.has(i.id)) && !x.invoices.some((i) => mine.has(i.id))).flatMap((x) => x.cameOff.map((c) => c.key)))];
-}
-async function filesOf(db: Database, restaurantId: string, by: { fileId?: string; payOn?: string } = {}): Promise<Array<FileRecord & { fileId: string; at: Date }>> {
-  const rows = await db
-    .select({ id: auditLog.entityId, at: auditLog.at, after: auditLog.after })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.restaurantId, restaurantId),
-        eq(auditLog.action, FILE),
-        by.fileId ? eq(auditLog.entityId, by.fileId) : undefined,
-        by.payOn ? sql`${auditLog.after}->>'payOn' = ${by.payOn}` : by.fileId ? undefined : sql`${auditLog.at} > now() - make_interval(days => ${FILE_DAYS})`,
-      ),
-    )
-    .orderBy(desc(auditLog.at))
-    .limit(100);
-  return rows.map((r) => ({ ...(r.after as unknown as FileRecord), fileId: String(r.id), at: r.at }));
-}
 
 export interface BankFileView {
   fileId: string;
@@ -229,26 +195,16 @@ export interface BankFileView {
   invoiceIds: string[];
   /** Of its invoices, those not marked as paid yet. */
   unpaid: number;
+  /** A person said that it was not uploaded. */
+  setAside: boolean;
   canMark: boolean;
-}
-
-/** How many files wait for "סמנו כשולם". No read at all where there is no file. */
-export async function filesWaiting(db: Database, restaurantId: string): Promise<number> {
-  if (!(await masavFor(db, restaurantId))) return 0;
-  const files = await filesOf(db, restaurantId);
-  const open = await openOf(db, restaurantId, files);
-  return files.filter((x) => x.invoices.some((i) => open.has(i.id))).length;
-}
-async function openOf(db: Database, restaurantId: string, files: readonly FileRecord[]): Promise<Set<string>> {
-  const ids = [...new Set(files.flatMap((x) => x.invoices.map((i) => i.id)))];
-  if (ids.length === 0) return new Set();
-  return new Set(rowsOf(await db.execute(sql`SELECT i.id FROM invoices i WHERE i.restaurant_id = ${restaurantId}::uuid AND i.status <> 'paid' AND i.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`)).map((r) => String(r.id)));
 }
 
 export async function listTransfers(a: PayActor, ids: readonly string[], leaveOut: readonly string[] = [], now = new Date()) {
   const masav = await masavFor(a.db, a.restaurantId);
-  const files = masav ? await filesOf(a.db, a.restaurantId) : [];
-  const open = await openOf(a.db, a.restaurantId, files);
+  const files = masav ? await bankFiles(a.db, a.restaurantId, { finished: true }) : [];
+  // The invoices that wait in a file for their mark.
+  const open = new Set(files.filter((x) => x.waits).flatMap((x) => [...x.open]));
   const owners = a.role === 'owner' || open.size === 0 ? new Set<string>() : await ownerOnlyInvoices(a.db, a.restaurantId, [...open], { lock: false });
   let keyOk = false;
   let readable: ReadonlySet<string> | null = null;
@@ -260,7 +216,7 @@ export async function listTransfers(a: PayActor, ids: readonly string[], leaveOu
       readable = new Set();
     }
   }
-  const { accounts: _accounts, ...transfers } = ids.length > 0 ? await read(a, ids, { now, readable, reserved: reservedBy(files, open, ids), leaveOut }) : { rows: [], leftOut: [], totalAgorot: 0, plan: [], accounts: null };
+  const { accounts: _accounts, ...transfers } = ids.length > 0 ? await read(a, ids, { now, readable, files, leaveOut }) : { rows: [], leftOut: [], totalAgorot: 0, plan: [], mark: [], accounts: null };
   const inFile = transfers.rows.filter((r) => r.notInFile === null);
   return {
     ...transfers,
@@ -270,6 +226,8 @@ export async function listTransfers(a: PayActor, ids: readonly string[], leaveOu
       ? {
           hasCodes: masav.codes !== null,
           keyOk,
+          /** The last day a file may pay on. */
+          lastDay: lastPayDay(jerusalemDayKey(now)!),
           count: inFile.length,
           totalAgorot: inFile.reduce((s, r) => s + r.payAgorot, 0),
           /** Chosen now, and already in a file that was not marked: said before another one is made. */
@@ -285,8 +243,9 @@ export async function listTransfers(a: PayActor, ids: readonly string[], leaveOu
         count: x.count,
         totalAgorot: x.totalAgorot,
         invoiceIds: x.invoices.map((i) => i.id),
-        unpaid: x.invoices.filter((i) => open.has(i.id)).length,
-        canMark: x.invoices.some((i) => open.has(i.id)) && !x.invoices.some((i) => owners.has(i.id)),
+        unpaid: x.open.size,
+        setAside: x.setAside,
+        canMark: x.waits && ![...x.open].some((id) => owners.has(id)),
       }),
     ),
   };
@@ -303,15 +262,13 @@ export interface BuildInput {
 }
 /** Masav takes a file up to 150 days ahead (its page on credits, https://www.masav.co.il/solution/credits/). */
 const AHEAD_DAYS = 150;
+const lastPayDay = (today: string) => new Date(Date.parse(`${today}T00:00:00Z`) + AHEAD_DAYS * 86_400_000).toISOString().slice(0, 10);
 
 const numbersText = (l: ReadonlyArray<{ number: string | null }>) => {
   const shown = l.slice(0, 5).map((i) => i.number ?? '—').join(', ');
   return l.length > 5 ? `${shown} +${l.length - 5}` : shown;
 };
 const changed = (l: ReadonlyArray<{ number: string | null }>) => appError('CONFLICT', 'bankFile.changed', 'bankFile.changed', { numbers: numbersText(l) });
-
-/** One writer of files and of their marks at a time: a file's number of the day, and "already in a file". */
-const lockFiles = (a: PayActor) => a.db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'bank-file:' + a.restaurantId}))`);
 
 export async function buildBankFile(a: PayActor, input: BuildInput, now = new Date()) {
   const masav = await masavFor(a.db, a.restaurantId);
@@ -322,20 +279,18 @@ export async function buildBankFile(a: PayActor, input: BuildInput, now = new Da
   if (!masav.codes) throw appError('PRECONDITION_FAILED', 'bankFile.noCode', 'bankFile.noCode');
   const keys = bankKeys();
   const today = jerusalemDayKey(now)!;
-  const last = new Date(Date.parse(`${today}T00:00:00Z`) + AHEAD_DAYS * 86_400_000).toISOString().slice(0, 10);
   const day = new Date(`${input.payOn}T00:00:00Z`);
-  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== input.payOn || input.payOn < today || input.payOn > last) throw appError('BAD_REQUEST', 'bankFile.badDate', 'bankFile.badDate');
-  await lockFiles(a);
+  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== input.payOn || input.payOn < today || input.payOn > lastPayDay(today)) throw appError('BAD_REQUEST', 'bankFile.badDate', 'bankFile.badDate');
+  await lockBankFiles(a.db, a.restaurantId);
 
-  const files = await filesOf(a.db, a.restaurantId);
-  const reserved = reservedBy(files, await openOf(a.db, a.restaurantId, files), ids);
-  const { rows, leftOut, accounts } = await read(a, ids, { now, readable: new Set(keys.byKid.keys()), reserved, leaveOut: input.leaveOut, lock: true });
+  const files = await bankFiles(a.db, a.restaurantId, { finished: false });
+  const { rows, leftOut, accounts } = await read(a, ids, { now, readable: new Set(keys.byKid.keys()), files, leaveOut: input.leaveOut, lock: true });
   const seen = new Map(input.items.map((i) => [i.invoiceId, i.expectedAgorot]));
   const moved = [...leftOut, ...rows.flatMap((r) => r.invoices.filter((i) => r.notInFile !== null || seen.get(i.invoiceId) !== i.payAgorot))];
   if (moved.length > 0) throw changed(moved);
   const totals = new Map(rows.flatMap((r) => r.invoices.map((i) => [i.invoiceId, i])));
   if (!input.again) {
-    const before = new Set(files.flatMap((x) => x.invoices.map((i) => i.id)));
+    const before = new Set(files.flatMap((x) => [...x.open]));
     const twice = [...totals.values()].filter((i) => before.has(i.invoiceId));
     if (twice.length > 0) throw appError('CONFLICT', 'bankFile.already', 'bankFile.already', { numbers: numbersText(twice) });
   }
@@ -349,7 +304,10 @@ export async function buildBankFile(a: PayActor, input: BuildInput, now = new Da
     if (!fitsMasav(details)) throw appError('PRECONDITION_FAILED', 'bankFile.doesNotFit', 'bankFile.doesNotFit', { supplier: r.supplierName });
     return { ...details, name: account.holderName ?? r.supplierName, businessId: businessIds.get(r.supplierId) ?? null, agorot: r.payAgorot };
   });
-  const serial = (await filesOf(a.db, a.restaurantId, { payOn: input.payOn })).length + 1;
+  const [made] = rowsOf(
+    await a.db.execute(sql`SELECT count(*)::int AS n FROM audit_log WHERE restaurant_id = ${a.restaurantId}::uuid AND entity_type = 'bank_file' AND action = ${FILE_BUILT} AND after->>'payOn' = ${input.payOn}`),
+  );
+  const serial = Number(made!.n) + 1;
   const reference = masavReference(input.payOn, serial);
   const file = buildMasavFile({ ...masav.codes, instituteName: masav.name, payOn: input.payOn, createdOn: today, serial, payments });
   const fileId = randomUUID();
@@ -363,7 +321,7 @@ export async function buildBankFile(a: PayActor, input: BuildInput, now = new Da
     invoices: [...totals.values()].map((i) => ({ id: i.invoiceId, number: i.number, totalAgorot: i.totalAgorot, payAgorot: i.payAgorot })),
     cameOff: cameOffOf(rows),
   };
-  await recordAudit(a.db, { restaurantId: a.restaurantId, userId: a.userId, action: FILE, entityType: 'bank_file', entityId: fileId, after: record, at: now });
+  await recordAudit(a.db, { restaurantId: a.restaurantId, userId: a.userId, action: FILE_BUILT, entityType: 'bank_file', entityId: fileId, after: record, at: now });
   return { fileId, reference, count: file.count, totalAgorot: file.totalAgorot, fileName: `masav-${reference}.txt`, contentBase64: Buffer.from(file.bytes).toString('base64') };
 }
 
@@ -375,19 +333,38 @@ function open(enc: string, aad: string, keys: ReturnType<typeof bankKeys>, suppl
   }
 }
 
+async function lockedFile(a: PayActor, fileId: string): Promise<BankFile> {
+  await lockBankFiles(a.db, a.restaurantId);
+  const [file] = await bankFiles(a.db, a.restaurantId, { fileId });
+  if (!file) throw new TRPCError({ code: 'NOT_FOUND', message: 'bank file not found' });
+  return file;
+}
+
+/**
+ * "לא הועלה לבנק" and its undo, by whoever may mark the file. A file set aside is finished: what came off
+ * in it is free, and it cannot be marked. Pressing the same again changes nothing.
+ */
+export async function setBankFileAside(a: PayActor, fileId: string, aside: boolean): Promise<{ fileId: string }> {
+  const file = await lockedFile(a, fileId);
+  await assertOwnerPayApprovals(a.db, a, [...file.open]);
+  if (file.setAside === aside) return { fileId };
+  if (aside && !file.waits) throw changed(file.invoices);
+  await recordAudit(a.db, { restaurantId: a.restaurantId, userId: a.userId, action: aside ? FILE_SET_ASIDE : FILE_SET_ASIDE_UNDONE, entityType: 'bank_file', entityId: fileId, after: { reference: file.reference } });
+  return { fileId };
+}
+
 /** "סמנו כשולם" for exactly the invoices of one file, after the person signed at the bank. */
 export function markBankFilePaid(a: PayActor, input: { fileId: string; paidOn: string; acknowledgedFlags: AcknowledgedFlags; clientMutationId: string }, now = new Date()): Promise<MarkPaidResult> {
   const { clientMutationId, ...request } = input;
   return withIdempotency({ db: a.db, session: a }, { key: clientMutationId, procedure: 'bankTransfers.markPaid', input: request }, async () => {
-    const [file] = await filesOf(a.db, a.restaurantId, { fileId: input.fileId });
-    if (!file) throw new TRPCError({ code: 'NOT_FOUND', message: 'bank file not found' });
-    await lockFiles(a);
+    const file = await lockedFile(a, input.fileId);
+    if (file.setAside) throw appError('CONFLICT', 'bankFile.setAside', 'bankFile.setAside');
     const ids = file.invoices.map((i) => i.id);
     const rows = new Map((await payRunRowsOf(a.db, a.restaurantId, a.role, { invoiceIds: ids, now })).map((r) => [r.inv.invoiceId, r]));
     // What is recorded is what the file paid. A credit or a gap that came since stays for the next
     // payment; one of the file's own that is no longer there makes it another payment.
     const took = new Set(file.cameOff.map((c) => c.key));
-    const plan = (leaveOut: string[]): Promise<SupplierPaymentPlan[]> => supplierPayments(a.db, a.restaurantId, { invoiceIds: ids, leaveOut });
+    const plan = (leaveOut: string[]) => supplierPayments(a.db, a.restaurantId, { invoiceIds: ids, leaveOut });
     const leaveOut = (await plan([])).flatMap((p) => p.options.map((o) => o.key)).filter((k) => !took.has(k));
     const pays = new Map((await plan(leaveOut)).flatMap((p) => p.invoices.map((i) => [i.invoiceId, i.payAgorot])));
     const moved = file.invoices.filter((i) => {
@@ -408,6 +385,7 @@ export function markBankFilePaid(a: PayActor, input: { fileId: string; paidOn: s
         clientMutationId: `file-${clientMutationId}`,
       },
       now,
+      { ofBankFile: true },
     );
   });
 }

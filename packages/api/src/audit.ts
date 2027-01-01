@@ -165,6 +165,9 @@ export type AuditAction =
   | 'supplier.bank_details_set'
   | 'supplier.bank_change_confirmed'
   | 'payrun.bank_file_built'
+  // A file that was not uploaded to the bank, and its undo (after: its reference).
+  | 'payrun.bank_file_set_aside'
+  | 'payrun.bank_file_set_aside_undone'
   | 'settings.masav_codes_updated';
 
 export interface AuditEntry {

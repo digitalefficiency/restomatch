@@ -17,6 +17,7 @@ import type { AcknowledgedFlags } from './preflight';
 import { runPreflight } from './preflightData';
 import { assertPreflightClear } from './procedures';
 import { keyOf, planPayments, supplierPayments } from './supplierPayments';
+import { lockBankFilesIfOn, planBesideFiles } from './bank/waiting';
 
 /**
  * Marking invoices as paid, and taking it back.
@@ -137,9 +138,10 @@ export interface MarkPaidResult {
 }
 
 /** What comes off now, under the lock: exactly what the screen showed, or nothing is marked. */
-async function deductionsOf(a: PayActor, input: MarkPaidInput): Promise<Taken[]> {
+async function deductionsOf(a: PayActor, input: MarkPaidInput, ofBankFile: boolean): Promise<Taken[]> {
   if (!input.leaveOut && !input.seen && input.items.every((i) => i.expectedPayAgorot === undefined)) return [];
-  const { suppliers, taken } = await planPayments(a.db, a.restaurantId, { invoiceIds: input.items.map((i) => i.invoiceId), leaveOut: input.leaveOut });
+  // Of a bank file: its own plan. Else without what a waiting file took, as the screen read it.
+  const { suppliers, taken } = await (ofBankFile ? planPayments : planBesideFiles)(a.db, a.restaurantId, { invoiceIds: input.items.map((i) => i.invoiceId), leaveOut: input.leaveOut });
   const planned = new Map(suppliers.flatMap((s) => s.invoices).map((i) => [i.invoiceId, i]));
   const rowsOfInvoice = (rows: ReadonlyArray<{ key: string; invoiceId: string; amountAgorot: number }>, id: string) =>
     rows.filter((r) => r.invoiceId === id).map((r) => `${r.key}|${r.amountAgorot}`).sort().join();
@@ -169,11 +171,12 @@ async function offsetClaimsOf(a: PayActor, ids: readonly string[]): Promise<Map<
   return out;
 }
 
-export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): Promise<MarkPaidResult> {
+export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date(), { ofBankFile = false } = {}): Promise<MarkPaidResult> {
   const { clientMutationId: markId, ...request } = input;
   return withIdempotency({ db: a.db, session: a }, { key: markId, procedure: 'payRun.markPaid', input: request }, async () => {
     assertPayDay(input.paidOn, now);
     const ids = input.items.map((i) => i.invoiceId);
+    if (!ofBankFile) await lockBankFilesIfOn(a.db, a.restaurantId);
     const statuses = await lockInvoices(a, ids);
     const rows = new Map((await payRunRowsOf(a.db, a.restaurantId, a.role, { invoiceIds: ids, now })).map((r) => [r.inv.invoiceId, r]));
     for (const item of input.items) {
@@ -191,7 +194,7 @@ export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): P
     // a warning must have been ticked for its invoice.
     const acknowledged = await assertPreflightClear(a.db, a.restaurantId, ids, input.acknowledgedFlags, { now });
     const owners = await assertOwnerPayApprovals(a.db, a, ids);
-    const taken = await deductionsOf(a, input);
+    const taken = await deductionsOf(a, input, ofBankFile);
     const cameOff = (id: string) => taken.filter((t) => t.invoiceId === id);
     const payOf = (id: string) => agorot(rows.get(id)!.inv.totalInclVat) - cameOff(id).reduce((n, t) => n + t.amountAgorot, 0);
     const offset = await offsetClaimsOf(a, ids);
