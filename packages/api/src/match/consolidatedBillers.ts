@@ -184,8 +184,12 @@ async function unknownOf(db: Database, restaurantId: string, ctx: ConsolidatedCo
     from: new Date(Math.min(...ofMonth.map((o) => o.period.start.getTime())) - slack),
     to: new Date(Math.max(...ofMonth.map((o) => o.period.end.getTime())) + slack),
   });
+  // At the prices of the orders too: a contract below them does not make it bill other notes.
+  const atOrders = (n: DeliveryNoteData) => ({ lines: n.lines.map((l) => (l.orderPrice === undefined ? l : { ...l, poPrice: l.orderPrice })) });
   const comesTo = (o: MonthInvoice, its: readonly DeliveryNoteData[]) =>
-    its.length > 0 && o.subtotalAgorot != null && Math.abs(o.subtotalAgorot - its.reduce((t, n) => t + noteValueAgorot(n), 0)) <= ROUNDING_AGOROT;
+    its.length > 0 &&
+    o.subtotalAgorot != null &&
+    [its, its.map(atOrders)].some((at) => Math.abs(o.subtotalAgorot! - at.reduce((t, n) => t + noteValueAgorot(n), 0)) <= ROUNDING_AGOROT);
   return ofMonth
     .filter(
       (o) =>

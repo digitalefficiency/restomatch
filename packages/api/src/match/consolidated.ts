@@ -37,6 +37,7 @@ import { noteValueAgorot } from './consolidatedPropose';
 import { normalizeLinkName } from '@restomatch/catalog';
 import { chargeKeyCovers } from '../catalog/linkQuestions';
 import { localDateKey } from '../contracts/core';
+import { contractPricesByDelivery } from '../contracts/load';
 import {
   closedReceiptSql,
   countedLineSql,
@@ -84,8 +85,10 @@ export interface DeliveryNoteLineData {
   unit: string;
   qtyOrdered: number;
   qtyReceived: number;
-  /** The PO's agreed unit price (before VAT). */
+  /** The PO's agreed unit price (before VAT); the contract's where it is lower (contracts/core.ts, rule 3). */
   poPrice: number | null;
+  /** The order's own price, when `poPrice` is the contract's. */
+  orderPrice?: number | null;
 }
 
 export interface DeliveryNoteData {
@@ -235,6 +238,8 @@ export interface ConsolidatedProposal {
    * invoice prints no sum for it).
    */
   pendingNotes?: Array<{ number: string; billedIls: number | null }>;
+  /** Some of the prices compared with are the supplier contract's, not the order's. */
+  byContract?: true;
   /** An invoice that lists notes and no products: each note as a whole. Its notes have no product rows. */
   noteSums?: NoteSum[];
   /** With `noteSums`: how far above its goods a sum is no claim (0.03: 3%), the restaurant's own. */
@@ -1204,9 +1209,17 @@ export async function loadDeliveryNotes(
         countedLineSql(),
       ),
     );
+  const cameAt = new Map(grs.map((g) => [g.id, g.receivedAt]));
+  const prices = await contractPricesByDelivery(
+    db,
+    restaurantId,
+    supplierId,
+    lines.map((l) => ({ productId: l.productId, unit: l.unit ?? '', price: l.poPrice == null ? null : Number(l.poPrice), receivedAt: cameAt.get(l.grId)! })),
+  );
   const byGr = new Map<string, DeliveryNoteLineData[]>();
-  for (const l of lines) {
+  for (const [i, l] of lines.entries()) {
     const list = byGr.get(l.grId) ?? [];
+    const own = l.poPrice == null ? null : Number(l.poPrice);
     list.push({
       grLineId: l.grLineId,
       poLineId: l.poLineId,
@@ -1217,7 +1230,8 @@ export async function loadDeliveryNotes(
       unit: l.unit ?? '',
       qtyOrdered: l.qtyOrdered == null ? 0 : Number(l.qtyOrdered),
       qtyReceived: Number(l.qtyReceived),
-      poPrice: l.poPrice == null ? null : Number(l.poPrice),
+      poPrice: prices[i]!,
+      ...(prices[i] !== own ? { orderPrice: own } : {}),
     });
     byGr.set(l.grId, list);
   }
@@ -1723,6 +1737,7 @@ export async function loadConsolidatedContext(
       notes.filter(isPrinted),
     );
   const build: ConsolidatedContext['build'] = (period, notes, elsewhere) => {
+    const mark = notes.some((n) => n.lines.some((l) => l.orderPrice !== undefined)) ? { byContract: true as const } : {};
     const byLines = buildConsolidatedProposal({
       invoiceId,
       supplierId: inv.supplierId,
@@ -1739,8 +1754,8 @@ export async function loadConsolidatedContext(
       outsideNotes,
       productNames,
     });
-    if (!bySum) return byLines;
-    return withNoteSums(byLines, {
+    if (!bySum) return { ...byLines, ...mark };
+    const bySums = withNoteSums(byLines, {
       compared: sumsOf(notes, elsewhere),
       notes: notes.filter(isPrinted),
       otherMonth: otherMonthNotes,
@@ -1750,6 +1765,7 @@ export async function loadConsolidatedContext(
       asks: !isVoid((inv.ocrPayload?.raw ?? {}) as Parameters<typeof isVoid>[0]),
       split: claimSplit,
     });
+    return { ...bySums, ...mark };
   };
 
   const supplierId = inv.supplierId;
