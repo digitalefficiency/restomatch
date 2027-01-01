@@ -544,7 +544,7 @@ describe('INV-00 · invoices.list places, open gaps and allocationMissing', () =
     });
     // `dueDate` is only the date a person typed; the pay run's date is `payBy`.
     expect(row('typedDue').dueDate).toEqual(typedDue);
-    expect(row('typedDue').payBy).toEqual({ date: restaurantDateKey({ dayOffset: 12 }), source: 'explicit' });
+    expect(row('typedDue').payBy).toEqual({ date: restaurantDateKey({ dayOffset: 12 }), source: 'explicit', late: false });
     expect(row('terms').dueDate).toBeNull();
     expect(row('terms').payBy).toMatchObject({ source: 'agreed' });
     expect(row('seeded').payBy).toBeNull();

@@ -328,13 +328,15 @@ export function payByDaysLeft(payBy: PayBy, now: Date, timeZone: string): number
 }
 
 /**
- * The quiet remainder after a due date (SPEC §2.3): "נותרו N ימים" ("נותר יום אחד"), or "היום
- * האחרון" on the day itself; null when `payBy` is null or the day has passed (a late invoice
- * has no words), and for a paid invoice (the screen does not call it). Days on the
- * restaurant's calendar (`timeZone`).
+ * The quiet remainder after a due date (SPEC §2.3): "נותרו N ימים" ("נותר יום אחד"), "היום
+ * האחרון" on the day itself, and "באיחור" once the server says so (`payBy.late`, the pay run's
+ * own rule); never an alarm colour. Null when `payBy` is null, when the day passed only on this
+ * clock (a page left open since the last day), and for a paid invoice (the screen does not call
+ * it). Days on the restaurant's calendar (`timeZone`).
  */
 export function payByRemainderText(payBy: PayBy | null, now: Date, locale: Locale, timeZone: string): string | null {
   if (!payBy) return null;
+  if (payBy.late) return tr(locale)('gap.payBy.late');
   const days = payByDaysLeft(payBy, now, timeZone);
   if (!Number.isFinite(days) || days < 0) return null;
   return days === 0 ? tr(locale)('gap.payBy.lastDay') : tr(locale)('gap.payBy.left', { days });

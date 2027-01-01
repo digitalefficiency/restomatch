@@ -91,7 +91,7 @@ describe('the rows and the columns of the file', () => {
         invoiceNumber: 'T-3001',
         invoiceDate: new Date('2026-12-26T07:30:00Z'),
         totalInclVatAgorot: 123_456,
-        payBy: { date: '2027-01-15', source: 'agreed' },
+        payBy: { date: '2027-01-15', source: 'agreed', late: false },
       },
     );
     const file = exported([row]);

@@ -63,6 +63,7 @@ import {
 } from '../invoices/holding';
 import { heldRolesOf, holderOf } from '../invoices/holders';
 import type { VatBasis } from '../lib/claims';
+import { jerusalemDayKey } from '../lib/dueDate';
 import {
   allocationAtRisk,
   allocationOf,
@@ -294,6 +295,7 @@ async function listRowsOf(
   const atRisk = ids.length ? await allocationAtRisk(db, session.restaurantId) : new Map<string, { vatAgorot: number; requestedAt: Date | null }>();
   const facts = ids.length ? await loadPaymentFacts(db, session.restaurantId, ids) : new Map<string, PaymentFacts>();
   const paged = ids.length ? await pageQuestionInvoices(db, session.restaurantId, ids) : new Set<string>();
+  const today = jerusalemDayKey(new Date())!;
   const out: InvoiceListRow[] = rows.map((r) => {
     const holding = holdings.get(r.id) ?? null;
     const f = facts.get(r.id);
@@ -307,7 +309,7 @@ async function listRowsOf(
       place: placeOf(r.state, holding?.role ?? null, risk !== undefined),
       allocationMissing: risk !== undefined,
       allocationRequestedAt: risk?.requestedAt ?? null,
-      payBy: f ? payByOf(f.invoiceAt, f.supplierTerms, f.dueDate, f.printedDueDate) : null,
+      payBy: f ? payByOf(f, today) : null,
       pageQuestionOpen: paged.has(r.id),
     };
   });
@@ -801,8 +803,8 @@ export const invoicesRouter = router({
       allocation: (facts
         ? allocationOf(facts, allocationRequiredFor(inv.invoiceDate, inv.totalExclVat), missingVatAgorot, risk?.requestedAt ?? null)
         : null) as Allocation | null,
-      /** The pay run's date (`computeDueDate`), or null when unknown. */
-      payBy: (facts ? payByOf(facts.invoiceAt, facts.supplierTerms, facts.dueDate, facts.printedDueDate) : null) as PayBy | null,
+      /** The pay run's date (`computeDueDate`) and whether it has passed, or null when unknown. */
+      payBy: (facts ? payByOf(facts, jerusalemDayKey(new Date())!) : null) as PayBy | null,
       /**
        * The order's date as the approvals desk shows it (`COALESCE(purchase_orders.sent_at,
        * created_at)`, the queue row's `poDate`), so both screens print the same date.

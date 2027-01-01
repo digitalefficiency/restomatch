@@ -58,7 +58,6 @@ export const he = {
     unknown: 'אין תנאי תשלום · הגדירו',
     lawLimit: 'מעבר לתקרת החוק',
     shorterTerms: 'תנאים קצרים מהמוסכם · בחשבונית {printed} · מוסכם {agreed}',
-    late: 'באיחור',
   },
   holdReason: {
     pageQuestion: 'עמוד של החשבונית מחכה להחלטה בתיבת הקליטה',

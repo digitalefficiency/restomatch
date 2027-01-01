@@ -514,14 +514,14 @@ const filled = (page: Page) =>
       .map((el) => el.innerText.trim());
   });
 
-/** The elements that print a figure in red or in amber: money is ink (SPEC §2.3; DS3-03 `dangerColours`). */
+/** The elements that print a figure, or that a day to pay by has passed, in red or in amber: money is ink (SPEC §2.3; DS3-03 `dangerColours`). */
 const alarmFigures = (page: Page) =>
   page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
     const names = ['danger', 'warn'].flatMap((family) => ['', '-bold', '-bold-hover', '-dot'].map((shade) => `--c-${family}${shade}`));
     const alarm = new Set(names.map((name) => `rgb(${root.getPropertyValue(name).trim().split(/\s+/).join(', ')})`));
     return [...document.querySelectorAll<HTMLElement>('main *')]
-      .filter((el) => el.checkVisibility() && alarm.has(getComputedStyle(el).color) && [...el.childNodes].some((n) => n.nodeType === 3 && /\d/.test(n.textContent ?? '')))
+      .filter((el) => el.checkVisibility() && alarm.has(getComputedStyle(el).color) && [...el.childNodes].some((n) => n.nodeType === 3 && /\d|באיחור|Overdue/.test(n.textContent ?? '')))
       .map((el) => el.innerText.trim().slice(0, 60));
   });
 
@@ -858,11 +858,12 @@ test('every row says its state, with whom its gap is, since when and why, or wha
   for (const key of ['DUP', 'HELD'] as const) expect(tight(gaps[key]!), key).toBe(tight(amountText(gapOf(key), 'incl', 'he')));
   for (const key of ['CONS', 'WAIT', 'ALLOC', 'CAR', 'NULL', 'PAID'] as const) expect(gaps[key], key).toBe('');
 
-  // The time to pay: what is left, the last day, and no word for one that is late, paid or not known.
+  // The time to pay: what is left, the word of one that is late, and no word for one that was paid or has no day.
   const due = await columnOf(page, ORDER.owner, 'due');
   expect(due.OWN).toMatch(/^\d{2}\.\d{2}\.\d{4} נותרו \d+ ימים$/);
-  for (const key of ['OWN', 'OWN2'] as const) expect(due[key], key).toBe(payOn(list, key));
-  for (const key of ['ALLOC', 'MGR', 'PAID', 'PAIDGAP'] as const) expect(due[key], key).toMatch(/^\d{2}\.\d{2}\.\d{4}$/);
+  for (const key of ['ALLOC', 'MGR'] as const) expect(due[key], key).toMatch(/^\d{2}\.\d{2}\.\d{4} באיחור$/);
+  for (const key of ['OWN', 'OWN2', 'ALLOC', 'MGR'] as const) expect(due[key], key).toBe(payOn(list, key));
+  for (const key of ['PAID', 'PAIDGAP'] as const) expect(due[key], key).toMatch(/^\d{2}\.\d{2}\.\d{4}$/);
   expect(due.NULL).toBe('');
 
   // Only its number was read: the rest is said in words, and nothing is made up.

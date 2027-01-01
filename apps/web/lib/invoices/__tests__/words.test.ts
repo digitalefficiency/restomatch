@@ -182,7 +182,7 @@ function demoRow(g: DemoGap, viewer: GapRole): InvoiceListRow {
     place: `r-${g.role}`,
     allocationMissing: false,
     allocationRequestedAt: null,
-    payBy: { date: g.payBy, source: 'agreed' },
+    payBy: { date: g.payBy, source: 'agreed', late: false },
     pageQuestionOpen: false,
   };
 }
@@ -813,9 +813,8 @@ describe('waiting to be linked', () => {
 // ───────────────────────────────────────────────────────────────────────────────
 
 describe('pay by: the quiet remainder', () => {
-  const payBy = (date: string) => ({ date, source: 'agreed' as const });
+  const payBy = (date: string, late = false) => ({ date, source: 'agreed' as const, late });
   it.each([
-    ['2026-10-24', -1, null, null],
     ['2026-10-25', 0, 'היום האחרון', 'Last day'],
     ['2026-10-26', 1, 'נותר יום אחד', '1 day left'],
     ['2026-10-27', 2, 'נותרו יומיים', '2 days left'],
@@ -824,6 +823,18 @@ describe('pay by: the quiet remainder', () => {
     expect(payByDaysLeft(payBy(date), NOW, TZ)).toBe(days);
     expect(payByRemainderText(payBy(date), NOW, 'he', TZ)).toBe(he);
     expect(payByRemainderText(payBy(date), NOW, 'en', TZ)).toBe(en);
+  });
+
+  it('a late one is "באיחור", without counting the days, and the server says which is late', () => {
+    for (const date of ['2026-10-24', '2026-07-01']) {
+      expect(payByRemainderText(payBy(date, true), NOW, 'he', TZ)).toBe('באיחור');
+      expect(payByRemainderText(payBy(date, true), NOW, 'en', TZ)).toBe('Overdue');
+    }
+    // A page open since the last day: its day has passed here, and the server was not asked again yet.
+    expect(payByDaysLeft(payBy('2026-10-24'), NOW, TZ)).toBe(-1);
+    expect(payByRemainderText(payBy('2026-10-24'), NOW, 'he', TZ)).toBeNull();
+    // Another zone's clock does not turn the server's word into "the last day".
+    expect(payByRemainderText(payBy('2026-10-25', true), NOW, 'he', TZ)).toBe('באיחור');
   });
 
   it('no date, no words', () => {

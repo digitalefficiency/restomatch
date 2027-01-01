@@ -112,7 +112,8 @@ const NOT_READ = {
   totalInclVatAgorot: 0,
 } as const satisfies Partial<RegisterRow>;
 /** Twenty days after NOW. */
-const PAY_BY = { payBy: { date: '2027-01-20', source: 'agreed' } } as const satisfies Partial<RegisterRow>;
+const PAY_BY = { payBy: { date: '2027-01-20', source: 'agreed', late: false } } as const satisfies Partial<RegisterRow>;
+const LATE = { payBy: { date: '2026-12-22', source: 'agreed', late: true } } as const satisfies Partial<RegisterRow>;
 
 const open = (gap: Parameters<typeof agorot>[0], over: Partial<RegisterRow> = {}) => makeOpenRow({ openAgorot: agorot(gap) }, over);
 const credited = (amountAgorot: number, over: Partial<RegisterRow> = {}) =>
@@ -465,6 +466,13 @@ describe('the days of an invoice', () => {
     expect(lines(cell, 1049)).toEqual(['20.01.2027', 'נותרו 20 ימים']);
     expect(lines(cell, 1050)).toEqual(['20.01.2027 נותרו 20 ימים']);
     expect(lines(cell, 'phone')).toEqual(['לתשלום עד 20.01.2027 נותרו 20 ימים']);
+  });
+
+  it('says that a day has passed in the same quiet text as the days that are left: no colour is an alarm here', () => {
+    const late = cellOf(makeRow(LATE), 'due');
+    expect([seen(late, 1050), seen(late, 'phone')]).toEqual(['22.12.2026 באיחור', 'לתשלום עד 22.12.2026 באיחור']);
+    const looks = (cell: El) => inside(cell).map(classesOf);
+    expect(looks(late)).toEqual(looks(cellOf(makeRow(PAY_BY), 'due')));
   });
 
   it('leaves the day alone when nothing is left to say of it, as on a paid invoice', () => {

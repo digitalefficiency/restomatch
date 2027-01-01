@@ -49,7 +49,6 @@ export const en = {
     unknown: 'No payment terms · set them',
     lawLimit: 'Beyond the legal limit',
     shorterTerms: 'Terms shorter than agreed · on the invoice {printed} · agreed {agreed}',
-    late: 'Overdue',
   },
   holdReason: {
     pageQuestion: 'A page of this invoice waits for a decision in the intake inbox',

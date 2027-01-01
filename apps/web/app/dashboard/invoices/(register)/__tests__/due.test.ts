@@ -4,7 +4,7 @@ import type { RegisterRow } from '../model';
 import { context, makeRow } from './make-row';
 
 /** INV-02 · "לתשלום עד" (SPEC §2.3, §3.6): the clock is NOW, 31.12.2026 09:30 in Israel. */
-const payBy = (date: string): Partial<RegisterRow> => ({ payBy: { date, source: 'agreed' } });
+const payBy = (date: string, late = false): Partial<RegisterRow> => ({ payBy: { date, source: 'agreed', late } });
 
 describe('the pay-by date and what is left', () => {
   it.each([
@@ -17,15 +17,17 @@ describe('the pay-by date and what is left', () => {
     expect(dueOf(makeRow(payBy(day)), context({ locale: 'en' }))).toEqual({ date, left: en });
   });
 
-  it('a day that has passed stands alone: nobody approved a word for it', () => {
-    expect(dueOf(makeRow(payBy('2026-12-22')), context())).toEqual({ date: '22.12.2026', left: null });
+  it('a day that has passed is "באיחור", the word of the pay run', () => {
+    expect(dueOf(makeRow(payBy('2026-12-22', true)), context())).toEqual({ date: '22.12.2026', left: 'באיחור' });
+    expect(dueOf(makeRow(payBy('2026-12-22', true)), context({ locale: 'en' }))?.left).toBe('Overdue');
   });
 
   it.each<[string, Partial<RegisterRow>]>([
     ['a paid invoice', { state: 'paid', tab: 'paid', place: 'paid' }],
     ['a credit note', { totalInclVatAgorot: -35_400 }],
-  ])('%s waits for no payment: the date with no countdown', (_what, over) => {
+  ])('%s waits for no payment: the date with no countdown, and it is late for nobody', (_what, over) => {
     expect(dueOf(makeRow({ ...payBy('2027-01-30'), ...over }), context())).toEqual({ date: '30.01.2027', left: null });
+    expect(dueOf(makeRow({ ...payBy('2026-12-22', true), ...over }), context())).toEqual({ date: '22.12.2026', left: null });
   });
 
   it('an invoice whose total was not read still has its countdown: it is to be paid all the same', () => {

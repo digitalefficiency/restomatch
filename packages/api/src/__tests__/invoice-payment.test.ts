@@ -20,7 +20,8 @@ import {
 import { appRouter } from '../index';
 import type { AppContext } from '../context';
 import { daysBetweenIn } from '../invoices';
-import { dueDateFromTerms, parsePaymentTerms } from '../lib/dueDate';
+import { payByOf } from '../invoices/payment';
+import { dueDateFromTerms, jerusalemDayKey, parsePaymentTerms } from '../lib/dueDate';
 import type { HoldReason } from '../routers/payRun';
 import { allocationThreshold, vatAtRisk } from '../vat/vatAtRisk';
 import { resetDb } from './fixtures';
@@ -34,7 +35,8 @@ import { restaurantDateKey, restaurantDaysAgo, restaurantTodayAt } from './helpe
  * answers (`payRun.list`) on fixtures seeded here: `payment` says "held" exactly where the pay
  * run holds the invoice, with the pay run's hold kinds in its order; `allocationMissing` is the
  * pay run's `missing_allocation` hold (vatAtRisk()'s rule, never `allocationRequired && !number`);
- * `payBy` is the pay run's own date and source (`computeDueDate`). Seeded with the owner
+ * `payBy` is the pay run's own date and source (`computeDueDate`), and `late` exactly where the pay
+ * run puts the invoice under "באיחור". Seeded with the owner
  * connection; every procedure under test runs on the RLS app role.
  */
 let ownerDb: Database;
@@ -69,6 +71,9 @@ const EXPECTED_HOLDS: Record<string, string[]> = {
   atThreshold: [],
   credit: [],
   clean: [],
+  // By when they are to be paid: until yesterday, and until today.
+  lateDue: [],
+  lastDay: [],
   claim: [],
   approved: [],
   zeroTwin: [],
@@ -240,6 +245,10 @@ beforeAll(async () => {
   await addInvoice('credit', { excl: -above });
   // Clean and payable (agreed terms).
   await addInvoice('clean', { supplierId: termsSupplierId });
+  // The day to pay by was yesterday; it is today; and it was yesterday for one that was paid.
+  await addInvoice('lateDue', { dueDate: restaurantTodayAt(12, { dayOffset: -1 }) });
+  await addInvoice('lastDay', { dueDate: restaurantTodayAt(12) });
+  await addInvoice('latePaid', { status: 'paid', dueDate: restaurantTodayAt(12, { dayOffset: -1 }) });
   // A gap a person accepted: a credit to ask for, not a hold.
   const claim = await addInvoice('claim');
   const claimGap = await addGap(ownerDb, A, claim.matchRunId!, { deltaAmount: '40.00' });
@@ -348,6 +357,9 @@ describe('the fixture, as the pay run reads it', () => {
       allocMissing: 'clean',
       credit: 'clean',
       clean: 'clean',
+      lateDue: 'clean',
+      lastDay: 'clean',
+      latePaid: 'paid',
       claim: 'claim_open',
       approved: 'approved',
       zeroTwin: 'clean',
@@ -386,7 +398,7 @@ describe('invoices.detail.payment = the pay run (parity, every unpaid invoice th
           reasons: kinds,
           onlyOpenGap: kinds.length === 1 && kinds[0] === 'decision',
         });
-        const payBy = p.dueSource === 'unknown' ? null : { date: p.dueDate, source: p.dueSource };
+        const payBy = p.dueSource === 'unknown' ? null : { date: p.dueDate, source: p.dueSource, late: p.bucket === 'overdue' };
         expect(d.payBy, name).toEqual(payBy);
         const row = rowOf.get(p.invoiceId);
         expect(row, name).toBeDefined();
@@ -612,12 +624,12 @@ describe('payBy: the pay run\'s own date and its source; the row\'s dueDate stay
     const c = callerOn(appDb, A, 'owner');
     const rows = new Map((await c.invoices.list({})).rows.map((r) => [r.id, r]));
     const agreed = dueDateFromTerms(restaurantDateKey(), parsePaymentTerms('שוטף+30'))!;
-    const cases: Array<[string, { date: string; source: string } | null]> = [
-      ['dup', { date: restaurantDateKey({ dayOffset: 10 }), source: 'explicit' }],
-      ['noRun', { date: agreed, source: 'agreed' }],
-      ['clean', { date: agreed, source: 'agreed' }],
-      ['paid', { date: agreed, source: 'agreed' }],
-      ['allocMissing', { date: printedDue, source: 'printed' }],
+    const cases: Array<[string, { date: string; source: string; late: boolean } | null]> = [
+      ['dup', { date: restaurantDateKey({ dayOffset: 10 }), source: 'explicit', late: false }],
+      ['noRun', { date: agreed, source: 'agreed', late: false }],
+      ['clean', { date: agreed, source: 'agreed', late: false }],
+      ['paid', { date: agreed, source: 'agreed', late: false }],
+      ['allocMissing', { date: printedDue, source: 'printed', late: false }],
       ['gap', null],
       ['ocr', null],
     ];
@@ -628,6 +640,29 @@ describe('payBy: the pay run\'s own date and its source; the row\'s dueDate stay
     // `dueDate` keeps its value: only the date a person typed.
     expect(rows.get(inv.dup!)!.dueDate).toEqual(dupDueDate);
     for (const name of ['noRun', 'clean', 'paid', 'allocMissing', 'gap']) expect(rows.get(inv[name]!)!.dueDate, name).toBeNull();
+  });
+
+  it('late: once the day has passed, as the pay run says; on the day itself not yet, and never for one that was paid', async () => {
+    for (const role of ROLES) {
+      const c = callerOn(appDb, A, role);
+      const rows = new Map((await c.invoices.list({})).rows.map((r) => [r.id, r]));
+      const yesterday = restaurantDateKey({ dayOffset: -1 });
+      for (const [name, date, late] of [['lateDue', yesterday, true], ['lastDay', restaurantDateKey(), false], ['latePaid', yesterday, false]] as const) {
+        const payBy = { date, source: 'explicit', late };
+        expect(rows.get(inv[name]!)!.payBy, `${role} ${name}`).toEqual(payBy);
+        expect((await c.invoices.detail({ invoiceId: inv[name]! })).payBy, `${role} ${name}`).toEqual(payBy);
+      }
+    }
+  });
+
+  it('late is a day of the calendar in Israel, whatever the hour in UTC', () => {
+    const facts = { invoiceAt: new Date('2026-12-01T10:00:00Z'), supplierTerms: null, dueDate: null, printedDueDate: '2026-12-31', invStatus: 'matched' };
+    const dayOf = (now: string) => jerusalemDayKey(new Date(now))!;
+    const late = (now: string, over: Partial<typeof facts> = {}) => payByOf({ ...facts, ...over }, dayOf(now))?.late;
+    expect(late('2026-12-31T21:59:00Z')).toBe(false); // 23:59 of the last day
+    expect(late('2026-12-31T22:00:00Z')).toBe(true); // 00:00 of the day after, still the last day in UTC
+    expect(late('2027-06-01T12:00:00Z', { invStatus: 'paid' })).toBe(false);
+    expect(payByOf({ ...facts, printedDueDate: null }, dayOf('2027-06-01T12:00:00Z'))).toBeNull();
   });
 });
 

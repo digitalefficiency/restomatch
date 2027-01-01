@@ -84,6 +84,7 @@ export const gapHe = {
   /** The quiet remainder after a due date (SPEC §2.3). */
   payBy: {
     lastDay: 'היום האחרון',
+    late: 'באיחור',
     left: '{days, plural, one {נותר יום אחד} two {נותרו יומיים} other {נותרו # ימים}}',
   },
   /** The role beside an act of an invoice's story that is not a deciding role (SPEC §4.8). */
@@ -169,6 +170,7 @@ export const gapEn: Shape<typeof gapHe> = {
   },
   payBy: {
     lastDay: 'Last day',
+    late: 'Overdue',
     left: '{days, plural, one {# day left} other {# days left}}',
   },
   actor: {

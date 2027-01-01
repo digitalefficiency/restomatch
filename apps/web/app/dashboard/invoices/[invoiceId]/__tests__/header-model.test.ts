@@ -110,7 +110,7 @@ describe('placeOf: "חשבונית N מתוך M שנמצא בהן פער"', () =
 
 describe('headerFacts: the total with its basis, and the days left by the Israeli day', () => {
   const detail = (over: Partial<InvoiceDetail>) =>
-    ({ totalInclVatAgorot: 83358, state: 'flagged_open', payBy: { date: '2026-12-06', source: 'terms' }, ...over }) as InvoiceDetail;
+    ({ totalInclVatAgorot: 83358, state: 'flagged_open', payBy: { date: '2026-12-06', source: 'agreed', late: false }, ...over }) as InvoiceDetail;
   const TZ = 'Asia/Jerusalem';
 
   it('counts the days on the restaurant\'s calendar, not UTC', () => {
@@ -123,9 +123,11 @@ describe('headerFacts: the total with its basis, and the days left by the Israel
     expect(headerFacts(detail({}), twentyBefore, 'he', TZ).payBy?.remainder).toBe('נותרו 20 ימים');
   });
 
-  it('a late invoice keeps its date and says no remainder; so does a paid one', () => {
+  it('a late invoice says "באיחור" beside its date, as the list and the pay run do; a paid one says nothing', () => {
     const after = new Date('2026-12-09T12:00:00Z');
-    expect(headerFacts(detail({}), after, 'he', TZ).payBy).toEqual({ date: '06.12.2026', remainder: null });
+    const late = { payBy: { date: '2026-12-06', source: 'agreed', late: true } } as const;
+    expect(headerFacts(detail(late), after, 'he', TZ).payBy).toEqual({ date: '06.12.2026', remainder: 'באיחור' });
+    expect(headerFacts(detail({ ...late, state: 'paid' }), after, 'he', TZ).payBy).toEqual({ date: '06.12.2026', remainder: null });
     expect(headerFacts(detail({ state: 'paid' }), new Date('2026-11-16T12:00:00Z'), 'he', TZ).payBy?.remainder).toBeNull();
   });
 

@@ -130,7 +130,7 @@ describe('the date columns', () => {
   });
 
   it('take the pay-by date from payBy, not from the date a person typed (dueDate)', () => {
-    const row = makeRow({ dueDate: new Date('2026-11-30T10:00:00Z'), payBy: { date: '2026-12-15', source: 'agreed' } });
+    const row = makeRow({ dueDate: new Date('2026-11-30T10:00:00Z'), payBy: { date: '2026-12-15', source: 'agreed', late: false } });
     expect(written('due', row)).toBe('15.12.2026');
   });
 
@@ -139,7 +139,7 @@ describe('the date columns', () => {
   });
 
   it('and for a copy that is held, as on the screen: nobody is to pay it', () => {
-    const held = makeRow({ state: 'held_duplicate', tab: 'held', place: 'dup', payBy: { date: '2026-12-15', source: 'agreed' } });
+    const held = makeRow({ state: 'held_duplicate', tab: 'held', place: 'dup', payBy: { date: '2026-12-15', source: 'agreed', late: false } });
     expect(written('due', held)).toBe('');
   });
 });

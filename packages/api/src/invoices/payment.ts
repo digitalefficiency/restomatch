@@ -1,7 +1,7 @@
 import { AWAITING_QUESTION_SQL } from '@restomatch/charts';
 import { sql, type Database, type UserRole } from '@restomatch/db';
 import { openPageQuestionSql, uuidOrNullSql } from '../documents/questions';
-import { computeDueDate, type DateInput, type DueDateSource } from '../lib/dueDate';
+import { computeDueDate, dueBucket, type DueDateSource } from '../lib/dueDate';
 import { holdReasonsOf, type HoldInputs, type HoldReason, type PayRunStatus } from '../routers/payRun';
 import { isValidAllocationNumber, vatAtRisk } from '../vat/vatAtRisk';
 import type { InvoiceStateRow } from './state';
@@ -24,7 +24,7 @@ import type { InvoiceStateRow } from './state';
  *  - `payBy` is the pay run's own date, `computeDueDate()` (`lib/dueDate.ts`), called with the
  *    invoice's date, the supplier's terms, `invoices.due_date` and the printed due date, as
  *    `payRun.list` calls it. The list row's existing `dueDate` keeps its value (only the date
- *    a person typed).
+ *    a person typed). `payBy.late` is the pay run's `overdue` bucket ("באיחור").
  */
 
 /** Why the pay run holds an invoice: the kinds of `routers/payRun.ts` HoldReason, in its order. */
@@ -88,21 +88,22 @@ export interface PayBy {
   date: string;
   /** A person typed it, the supplier's agreed terms, or the date printed on the invoice. */
   source: Exclude<DueDateSource, 'unknown'>;
+  /** That day has passed: the pay run's `overdue`, on its own day. Never for a paid invoice, which the pay run does not list. */
+  late: boolean;
 }
 
 /**
  * Pure: the pay run's date (`computeDueDate`, called as `payRun.list` calls it), or null when
- * the rule answers `unknown`. A screen prints no remainder when it is null.
+ * the rule answers `unknown`. A screen prints no remainder when it is null. `today` is the pay
+ * run's own day (`jerusalemDayKey(now)`): no screen finds out by its own clock that one is late.
  */
 export function payByOf(
-  invoiceDate: DateInput,
-  supplierTerms: string | null | undefined,
-  explicitDueDate: DateInput,
-  printedDueDate: DateInput,
+  facts: Pick<PaymentFacts, 'invStatus' | 'invoiceAt' | 'supplierTerms' | 'dueDate' | 'printedDueDate'>,
+  today: string,
 ): PayBy | null {
-  const due = computeDueDate(invoiceDate, supplierTerms, explicitDueDate, { printedDueDate: printedDueDate ?? null });
+  const due = computeDueDate(facts.invoiceAt, facts.supplierTerms, facts.dueDate, { printedDueDate: facts.printedDueDate });
   if (!due.dueDate || due.source === 'unknown') return null;
-  return { date: due.dueDate, source: due.source };
+  return { date: due.dueDate, source: due.source, late: facts.invStatus !== 'paid' && dueBucket(due.dueDate, today) === 'overdue' };
 }
 
 // ───────────────────────────────────────────────────────────────────────────────

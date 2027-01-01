@@ -215,9 +215,9 @@ export function rowWhy(row: HeldRow, group: Group, c: Ctx): RowWhy {
   }
 }
 
-/** The pay run's own date as INV-00's due-date words read it (null: no due date). */
+/** The pay run's own date as INV-00's due-date words read it (null: no due date); late is exactly its `overdue` bucket. */
 export function payByOfRow(r: PayRunRow): PayBy | null {
-  return r.dueDate && r.dueSource !== 'unknown' ? { date: r.dueDate, source: r.dueSource } : null;
+  return r.dueDate && r.dueSource !== 'unknown' ? { date: r.dueDate, source: r.dueSource, late: r.bucket === 'overdue' } : null;
 }
 
 /** The due cell: "20.11.2026" and its quiet remainder ("נותרו 26 ימים", "היום האחרון", "באיחור"); notices beside it. */
@@ -240,9 +240,8 @@ export function dueText(r: PayRunRow, c: Pick<Ctx, 't' | 'locale' | 'today'>): D
   const serverDay = new Date(`${c.today}T12:00:00Z`);
   return {
     date: dayText(payBy.date, c.locale),
-    // A late invoice keeps the fact today's "באיחור" section gave it, as quiet text (INV-00's
-    // remainder has no words for it); never amber.
-    rest: r.bucket === 'overdue' ? c.t('due.late') : payByRemainderText(payBy, serverDay, c.locale, DUE_TIME_ZONE),
+    // A late invoice keeps the fact today's "באיחור" section gave it, as quiet text; never amber.
+    rest: payByRemainderText(payBy, serverDay, c.locale, DUE_TIME_ZONE),
     notices,
   };
 }

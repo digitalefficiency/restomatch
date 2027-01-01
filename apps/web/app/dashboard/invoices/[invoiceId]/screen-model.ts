@@ -394,7 +394,7 @@ export interface HeaderFacts {
 
 /**
  * The money facts of the header (SPEC §4.3): the total with "כולל מע״מ", and "לתשלום עד" with "נותרו N
- * ימים" counted by the restaurant's calendar day (`timeZone`). A paid invoice keeps its date and loses
+ * ימים" counted by the restaurant's calendar day (`timeZone`), or "באיחור". A paid invoice keeps its date and loses
  * the remainder; a page included in another invoice is not paid on its own, so it has no date to pay by.
  */
 export function headerFacts(

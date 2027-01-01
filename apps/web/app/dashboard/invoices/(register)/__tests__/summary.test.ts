@@ -154,7 +154,7 @@ beforeEach(() => {
 /* ── One story, two forms ─────────────────────────────────────────────────────────────────────── */
 
 describe('an open gap', () => {
-  const row = makeOpenRow({}, { invoiceNumber: 'T-1001', payBy: { date: '2027-01-30', source: 'agreed' } });
+  const row = makeOpenRow({}, { invoiceNumber: 'T-1001', payBy: { date: '2027-01-30', source: 'agreed', late: false } });
 
   it.each(FORMS)('is told in one order, from its number to the way on: the %s', (form) => {
     expect(lines(draw({ row }, form))).toEqual([
@@ -428,7 +428,7 @@ describe('what it asks of the server', () => {
 
 describe('the facts of the invoice', () => {
   const facts = (over: Partial<RegisterRow>) => tagged(draw({ row: makeRow(over), detail: makeDetail() }), 'dl').map(lines);
-  const payBy = (date: string): Partial<RegisterRow> => ({ payBy: { date, source: 'agreed' } });
+  const payBy = (date: string, late = false): Partial<RegisterRow> => ({ payBy: { date, source: 'agreed', late } });
 
   it('a total that was not read is not there, and no 0 in its place', () => {
     expect(facts({ totalInclVatAgorot: 0, ...payBy('2027-01-30') })).toEqual([['לתשלום עד 30.01.2027 · נותרו 30 ימים']]);
@@ -442,8 +442,8 @@ describe('the facts of the invoice', () => {
     expect(facts({ totalInclVatAgorot: 0 })).toEqual([]);
   });
 
-  it('a day that has passed stands alone', () => {
-    expect(facts({ totalInclVatAgorot: 0, ...payBy('2026-12-22') })).toEqual([['לתשלום עד 22.12.2026']]);
+  it('a day that has passed: the quiet word, and nothing about how many days', () => {
+    expect(facts({ totalInclVatAgorot: 0, ...payBy('2026-12-22', true) })).toEqual([['לתשלום עד 22.12.2026 · באיחור']]);
   });
 
   it('no number, no supplier, no date: said in words, or left out', () => {
