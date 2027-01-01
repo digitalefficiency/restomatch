@@ -595,6 +595,7 @@ export function Cockpit({
         detail={d}
         payBy={facts.payBy}
         fieldMounted={fieldMounted}
+        releases={features.includes('consolidatedMatch')}
         notes={paymentNotes}
         field={allocationField}
         showMoney={showMoney}

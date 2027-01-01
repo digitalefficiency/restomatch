@@ -37,4 +37,6 @@ export interface RowContext {
   locale: Locale;
   /** By invoice id; a row that is not here waits for nobody's reading. */
   unread: Readonly<Record<string, UnreadReason>>;
+  /** Consolidated invoices are released for payment here (the feature `consolidatedMatch`). */
+  releases?: boolean;
 }

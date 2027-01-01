@@ -808,6 +808,12 @@ describe('waiting to be linked', () => {
     expect(awaitingLinkText(false, 'en')).toBe('Waiting to be linked to an order');
     expect(awaitingLinkText(true, 'en')).toBe('Linking to delivery notes is not active yet');
   });
+
+  it('a consolidated invoice waits for its release where a restaurant has one; an order is an order either way', () => {
+    expect(awaitingLinkText(true, 'he', true)).toBe('מחכה לשחרור לתשלום');
+    expect(awaitingLinkText(true, 'en', true)).toBe('Waiting to be released for payment');
+    expect(awaitingLinkText(false, 'he', true)).toBe('מחכה לשיוך להזמנה');
+  });
 });
 
 // ───────────────────────────────────────────────────────────────────────────────

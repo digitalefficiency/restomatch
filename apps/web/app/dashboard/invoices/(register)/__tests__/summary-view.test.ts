@@ -597,6 +597,14 @@ describe('an invoice that waits to be linked', () => {
     expect(tell({ ...row, consolidated }, { detail, ctx: { locale: 'en' } })).toEqual({ ...NOTHING, notes: en });
   });
 
+  it('a consolidated invoice where the restaurant releases them: who does, and where', () => {
+    expect(tell({ ...row, consolidated: true }, { detail: heldFor('pending_link'), ctx: { releases: true } }).notes).toEqual([
+      'חשבונית מרכזת.',
+      'בעלים או ניהול משחררים אותה לתשלום במסך החשבונית.',
+      NOT_COUNTED,
+    ]);
+  });
+
   it.each<[string, number]>([
     ['a gap', 2_000],
     ['a negative gap, as a waiting credit invoice has', -2_000],

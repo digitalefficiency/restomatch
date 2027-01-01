@@ -55,6 +55,7 @@ export function ConsolidatedPanel({
   supplierName,
   invoiceNumber,
   set = null,
+  release = null,
 }: {
   proposal: ConsolidatedProposal;
   t: T;
@@ -63,6 +64,8 @@ export function ConsolidatedPanel({
   invoiceNumber: string | null;
   /** AU-09: which notes the invoice covers (`ConsolidatedSet`). */
   set?: React.ReactNode;
+  /** The release for payment, last: under the notes and the gap it is about. */
+  release?: React.ReactNode;
 }) {
   // Agorot: a cross-match is about small differences (₪0.86 must not read as ₪1).
   const ils = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });
@@ -193,7 +196,7 @@ export function ConsolidatedPanel({
         <Badge tone="neutral" icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}>
           {t(settled ? 'reference' : 'proposal')}
         </Badge>
-        <span>{t(settled ? 'referenceNote' : 'proposalNote')}</span>
+        <span>{t(settled ? 'referenceNote' : release ? 'proposalNoteRelease' : 'proposalNote')}</span>
       </p>
 
       {reviewOnly ? (
@@ -436,6 +439,7 @@ export function ConsolidatedPanel({
           </div>
         </>
       ) : null}
+      {release}
     </section>
   );
 }

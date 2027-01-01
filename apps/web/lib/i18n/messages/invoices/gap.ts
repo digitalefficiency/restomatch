@@ -80,6 +80,7 @@ export const gapHe = {
   link: {
     order: 'מחכה לשיוך להזמנה',
     deliveryNotes: 'השיוך לתעודות המשלוח עוד לא פעיל',
+    release: 'מחכה לשחרור לתשלום',
   },
   /** The quiet remainder after a due date (SPEC §2.3). */
   payBy: {
@@ -167,6 +168,7 @@ export const gapEn: Shape<typeof gapHe> = {
   link: {
     order: 'Waiting to be linked to an order',
     deliveryNotes: 'Linking to delivery notes is not active yet',
+    release: 'Waiting to be released for payment',
   },
   payBy: {
     lastDay: 'Last day',

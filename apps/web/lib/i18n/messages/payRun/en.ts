@@ -81,6 +81,7 @@ export const en = {
     openCarrier: 'Open the invoice that is paid',
     toQuestions: 'To the questions',
     openInvoice: 'Open the invoice',
+    toRelease: 'Release for payment',
   },
   csv: {
     button: 'Export {role}',

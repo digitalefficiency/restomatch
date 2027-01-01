@@ -320,8 +320,9 @@ export function notYoursText(role: GapRole, form: 'full' | 'short', locale: Loca
 }
 
 /** An invoice that waits to be linked: "מחכה לשיוך להזמנה", or "השיוך לתעודות המשלוח עוד לא פעיל" for a consolidated invoice (no full stop: a screen adds it in a sentence). */
-export function awaitingLinkText(consolidated: boolean, locale: Locale): string {
-  return tr(locale)(consolidated ? 'gap.link.deliveryNotes' : 'gap.link.order');
+/** `releases`: consolidated invoices are released for payment here (the feature `consolidatedMatch`). */
+export function awaitingLinkText(consolidated: boolean, locale: Locale, releases = false): string {
+  return tr(locale)(consolidated ? (releases ? 'gap.link.release' : 'gap.link.deliveryNotes') : 'gap.link.order');
 }
 
 /** Whole days from `now`'s day to the pay-by day (`payBy.date`, 'YYYY-MM-DD'): 0 on the day, negative when late. */

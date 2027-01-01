@@ -105,7 +105,7 @@ function waitingNotes({ row, ctx, detail }: StoryInput): Pick<Story, 'notes' | '
   // The month's spend leaves an unlinked invoice out; the leak does not when it already has a gap.
   const outside = row.gapAgorot === 0 ? [t('list.summary.notCounted')] : [];
   const sentences = row.consolidated
-    ? [t('list.summary.consolidated'), t('list.summary.consolidatedNote'), ...outside]
+    ? [t('list.summary.consolidated'), t(ctx.releases ? 'list.summary.consolidatedRelease' : 'list.summary.consolidatedNote'), ...outside]
     : [t('list.summary.waitOrder'), ...outside];
   return { notes: sentences.map((sentence) => said(sentence)), missing: null };
 }

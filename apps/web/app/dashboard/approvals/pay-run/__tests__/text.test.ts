@@ -291,6 +291,12 @@ describe('the one link a held row keeps, in any group', () => {
     // The bookkeeper answers no question (payRun.list's canAnswer).
     expect(rowActionOf({ first: { kind: 'awaiting_question' }, others: [] }, false)).toBeNull();
     expect(rowActionOf({ first: { kind: 'duplicate', ils: 500 }, others: [] }, true)).toBeNull();
+    // A consolidated invoice that waits leads the owner and management to its release; nobody else, and no other invoice.
+    const waits = (consolidated: boolean) => ({ first: { kind: 'pending_link' as const }, others: [], entry: { consolidated } as never });
+    expect(rowActionOf(waits(true), true, true)).toBe('release');
+    expect(rowActionOf(waits(true), true, false)).toBeNull();
+    expect(rowActionOf(waits(false), true, true)).toBeNull();
+    expect(rowActionOf({ ...waits(true), others: [{ kind: 'page_question' }] }, true, true)).toBe('inbox');
     // The server's own order puts several flags on one invoice (holdReasonsOf): each keeps its link.
     expect(rowActionOf({ first: { kind: 'awaiting_count' }, others: [{ kind: 'awaiting_question' }] }, true)).toBe('questions');
     expect(rowActionOf({ first: { kind: 'awaiting_count' }, others: [{ kind: 'awaiting_question' }] }, false)).toBeNull();

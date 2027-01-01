@@ -458,7 +458,7 @@ export interface PaymentWords {
  * invoice is held and never reads "ניתן לשלם"); the note and the header's link say the rest. The
  * decision alone has its own sentence (`onlyOpenGap`).
  */
-function holdReasonText(code: HoldReasonCode, consolidated: boolean, locale: Locale): string | null {
+function holdReasonText(code: HoldReasonCode, consolidated: boolean, locale: Locale, releases: boolean): string | null {
   const t = tr(locale);
   switch (code) {
     case 'decision':
@@ -466,7 +466,7 @@ function holdReasonText(code: HoldReasonCode, consolidated: boolean, locale: Loc
     case 'duplicate':
       return t('state.held_duplicate');
     case 'pending_link':
-      return awaitingLinkText(consolidated, locale);
+      return awaitingLinkText(consolidated, locale, releases);
     case 'awaiting_count':
       return t('state.awaiting_count');
     case 'awaiting_question':
@@ -500,7 +500,7 @@ function holdReasonText(code: HoldReasonCode, consolidated: boolean, locale: Loc
  */
 export function paymentWords(
   d: Pick<InvoiceDetail, 'payment' | 'allocation' | 'reconciliation' | 'queueOpenCount' | 'consolidated'>,
-  opts: { fieldMounted: boolean; locale: Locale },
+  opts: { fieldMounted: boolean; locale: Locale; releases?: boolean },
 ): PaymentWords {
   const t = tr(opts.locale);
   const p = d.payment;
@@ -518,7 +518,7 @@ export function paymentWords(
   if (p?.status === 'held') {
     line = p.onlyOpenGap
       ? t('screen.payment.onlyOpenGap')
-      : p.reasons.map((r) => holdReasonText(r, d.consolidated, opts.locale)).filter((x): x is string => !!x).join(' · ') || null;
+      : p.reasons.map((r) => holdReasonText(r, d.consolidated, opts.locale, opts.releases ?? false)).filter((x): x is string => !!x).join(' · ') || null;
   } else if (p?.status === 'payable' && (d.queueOpenCount ?? 0) === 0) {
     line = t('screen.payment.nothingHolds');
   }
