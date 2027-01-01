@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
 import { decode, encode } from 'next-auth/jwt';
 import { DEMO_RESTAURANT_NAME } from './env';
 import { e2eSql } from './helpers';
@@ -112,6 +112,20 @@ test('notification settings: field events only for the receiver, honest about st
   expect(await axeSerious(page)).toEqual([]);
 });
 
+const cutWorkers = (route: Route) => (route.request().serviceWorker() ? route.abort('internetdisconnected') : route.fallback());
+/**
+ * No connection, also for the service workers. In the browser build that Playwright installs on GitHub (Chromium 148)
+ * `setOffline` holds for them only until the first page change: after it, a worker reaches the server again.
+ */
+async function goOffline(context: BrowserContext) {
+  await context.route('**/*', cutWorkers);
+  await context.setOffline(true);
+}
+async function goOnline(context: BrowserContext) {
+  await context.unroute('**/*', cutWorkers);
+  await context.setOffline(false);
+}
+
 test('the installed app launches controlled, and with nothing kept its offline launch is the offline page', async ({ page, context }) => {
   test.setTimeout(120_000);
   // The app-wide registration, as AppPwa makes it (the receiverPwa flag is off for this tenant).
@@ -133,13 +147,13 @@ test('the installed app launches controlled, and with nothing kept its offline l
   await page.evaluate(() => caches.delete('rm-receiver-snapshot-v1'));
   // No signal: the launch shows the offline page, never the browser's error; its one
   // action retries the launch (every role can open it, not every role can open receiving).
-  await context.setOffline(true);
+  await goOffline(context);
   try {
     await page.goto('/dashboard?source=pwa');
     await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' })).toBeVisible();
     await expect(page.locator('a.retry')).toHaveAttribute('href', '/dashboard?source=pwa');
   } finally {
-    await context.setOffline(false);
+    await goOnline(context);
   }
   await page.evaluate(async () => {
     for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
@@ -211,14 +225,14 @@ test("a receiver's cold offline start opens their own \"היום\"", async ({ pa
   const me = await loginStamp(page);
   expect(me.exp).toBeGreaterThan(Date.now());
   await putBoard(page, me.userId);
-  await context.setOffline(true);
+  await goOffline(context);
   try {
     await page.goto('/dashboard?source=pwa');
     await expect(page.getByRole('heading', { name: 'היום (שמור)' })).toBeVisible();
     await page.goto('/dashboard/receiving?source=pwa');
     await expect(page.getByRole('heading', { name: 'לוח הקבלה (שמור)' })).toBeVisible();
   } finally {
-    await context.setOffline(false);
+    await goOnline(context);
   }
   await cleanUp(page);
 });
@@ -230,7 +244,7 @@ test("an owner's or a manager's home never opens from the copy: their cold offli
   const me = await loginStamp(page);
   for (const role of ['owner', 'manager']) {
     await putBoard(page, me.userId, role);
-    await context.setOffline(true);
+    await goOffline(context);
     try {
       await page.goto('/dashboard?source=pwa');
       await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' }), role).toBeVisible();
@@ -240,7 +254,7 @@ test("an owner's or a manager's home never opens from the copy: their cold offli
       await retry.click();
       await expect(page.getByRole('heading', { name: 'לוח הקבלה (שמור)' }), role).toBeVisible();
     } finally {
-      await context.setOffline(false);
+      await goOnline(context);
     }
   }
   await cleanUp(page);
@@ -265,7 +279,7 @@ test("the previous user's board never shows offline: lapsed login, no login stam
       if (login) await share.put('/__share/owner', new Response(JSON.stringify(login), { headers: { 'content-type': 'application/json' } }));
       else await share.delete('/__share/owner');
     }, c.login);
-    await context.setOffline(true);
+    await goOffline(context);
     try {
       await page.goto('/dashboard?source=pwa');
       await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' }), c.name).toBeVisible();
@@ -276,7 +290,7 @@ test("the previous user's board never shows offline: lapsed login, no login stam
       await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' }), c.name).toBeVisible();
       await expect(page.getByRole('heading', { name: 'לוח הקבלה (שמור)' }), c.name).toHaveCount(0);
     } finally {
-      await context.setOffline(false);
+      await goOnline(context);
     }
   }
   await cleanUp(page);
@@ -325,7 +339,7 @@ test('a lapsed session that keeps its cookie lands on the signed-out sign-in scr
         stamp: Boolean(await caches.match('/__share/owner', { cacheName: 'rm-share-v1' })),
       })), { timeout: 30_000 })
       .toEqual({ snapshot: false, stamp: false });
-    await context.setOffline(true);
+    await goOffline(context);
     try {
       await page.goto('/dashboard?source=pwa');
       await expect(page.getByRole('heading', { name: 'אין חיבור לאינטרנט' })).toBeVisible();
@@ -333,7 +347,7 @@ test('a lapsed session that keeps its cookie lands on the signed-out sign-in scr
       await page.goto('/dashboard/receiving?source=pwa');
       await expect(page.getByRole('heading', { name: 'לוח הקבלה (שמור)' })).toHaveCount(0);
     } finally {
-      await context.setOffline(false);
+      await goOnline(context);
     }
   } finally {
     await context.clearCookies();

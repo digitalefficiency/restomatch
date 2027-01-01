@@ -185,6 +185,14 @@ const receivingWorker = (page: Page) =>
     const own = (await navigator.serviceWorker.getRegistrations()).find((r) => r.scope.endsWith('/dashboard/receiving'));
     return own ? (own.active?.state ?? 'installing') : 'none';
   });
+/**
+ * No connection, also for the service workers. In the browser build that Playwright installs on GitHub (Chromium 148)
+ * `setOffline` holds for them only until the first page change: after it, a "kept" page would come from the server.
+ */
+async function goOffline(context: BrowserContext) {
+  await context.route('**/*', (route) => (route.request().serviceWorker() ? route.abort('internetdisconnected') : route.fallback()));
+  await context.setOffline(true);
+}
 /** The late delivery heads the list, so it is kept however many the full suite left open (30 pages at most). */
 const keptDelivery = () => `/dashboard/receiving/${po.late}`;
 
@@ -323,7 +331,7 @@ test.describe('"היום" without a connection (item 20)', () => {
       expect(html, `${path}: no price`).not.toMatch(/(unitPriceExpected|totalEstimated)\\?"\s*:\s*\\?"?\d/);
     }
     await expect.poll(() => receivingWorker(page), { timeout: 40_000 }).toBe('activated');
-    await context.setOffline(true);
+    await goOffline(context);
     await page.goto('/dashboard');
     await expect(page.locator('main h1')).toHaveText(ovHe.homeTitle.receiver);
     await expect(card(page, po.today)).toBeVisible();
@@ -395,7 +403,7 @@ test.describe('"היום" without a connection (item 20)', () => {
     }
 
     await expect.poll(() => receivingWorker(page), { timeout: 40_000 }).toBe('activated');
-    await context.setOffline(true);
+    await goOffline(context);
     await page.goto('/dashboard');
     await expect(inMain(page, 'board-empty')).toBeVisible();
     // A delivery of the first branch, kept a moment ago, is not there any more.
@@ -458,7 +466,7 @@ test.describe('"היום" without a connection (item 20)', () => {
     await expect.poll(() => kept(page), { timeout: 20_000 }).toEqual({ stamp: '', pages: {} });
     await page.waitForTimeout(4_000); // past the 3 s after which a page keeps its copy
     expect(await kept(page)).toEqual({ stamp: '', pages: {} });
-    await context.setOffline(true);
+    await goOffline(context);
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', OFFLINE_PAGE)).toBeVisible();
     await context.close();
@@ -479,7 +487,7 @@ test.describe('"היום" without a connection (item 20)', () => {
     const copy = await kept(page);
     expect(Object.keys(copy.pages)).not.toContain('/dashboard');
     expect(copy.stamp).toMatch(new RegExp(`:${mainId}:owner$`));
-    await context.setOffline(true);
+    await goOffline(context);
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', OFFLINE_PAGE)).toBeVisible();
     await expect(page.locator('body')).not.toContainText('₪');
@@ -526,7 +534,8 @@ test.describe('"שאלו את RestoMatch" (item 23)', () => {
       await expect(page.getByTestId('ask-answer').last()).not.toContainText(askHe.thinking);
     }
     for (const at of ['top', 'end'] as const) {
-      await page.evaluate((to) => window.scrollTo(0, to === 'top' ? 0 : document.documentElement.scrollHeight), at);
+      // At once: the site scrolls smoothly, and a measurement would fall into the movement.
+      await page.evaluate((to) => window.scrollTo({ top: to === 'top' ? 0 : document.documentElement.scrollHeight, behavior: 'instant' }), at);
       await expect
         .poll(async () => {
           const c = (await page.getByTestId('ask-composer').boundingBox())!;
