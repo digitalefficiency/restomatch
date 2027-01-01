@@ -38,7 +38,6 @@ export const screenHe = {
       bothOff: 'השורות אינן מסתכמות בסכום שלפני מע״מ, והמע״מ אינו תואם.',
     },
     allocation: {
-      notRequired: 'מספר הקצאה לא נדרש בסכום הזה.',
       number: 'מספר הקצאה {number}',
       missing: 'חסר מספר הקצאה.',
     },
@@ -209,7 +208,6 @@ export const screenEn: Shape<typeof screenHe> = {
       bothOff: 'The lines and VAT both differ from the invoice totals.',
     },
     allocation: {
-      notRequired: 'No allocation number is needed for this amount.',
       number: 'Allocation number {number}',
       missing: 'The allocation number is missing.',
     },

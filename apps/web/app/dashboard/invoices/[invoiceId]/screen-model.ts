@@ -1,6 +1,7 @@
 import type { Locale } from '@/lib/i18n/config';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { payRun } from '@/lib/i18n/messages/payRun';
+import { vat } from '@/lib/i18n/messages/vat';
 import { createTranslator, type Translator } from '@/lib/i18n/translate';
 import { inView, viewPlaces, walk, type PlaceRowInput, type ViewParam } from '@/lib/invoices/places';
 import { ddmmyyyy, ddmmyyyyHHmm } from '@/lib/invoices/state';
@@ -493,8 +494,8 @@ function holdReasonText(code: HoldReasonCode, consolidated: boolean, locale: Loc
  *   (`onlyOpenGap`); otherwise the reasons not said elsewhere on the screen;
  * - payable with no open gap: "אין פער פתוח, והחשבונית בין אלה שניתן לשלם.";
  * - the check with no percentage (an invoice with no VAT never reads "18%"); none before a match;
- * - the allocation line: "not required" always; the number or "missing" only where the allocation
- *   field is not mounted (where it is, the field says them, and stays right the moment it saves).
+ * - the allocation line: "not required", the number or "missing", only where the allocation field is
+ *   not mounted (where it is, the field says them, and stays right the moment it saves).
  */
 export function paymentWords(
   d: Pick<InvoiceDetail, 'payment' | 'allocation' | 'reconciliation' | 'queueOpenCount' | 'consolidated'>,
@@ -530,10 +531,10 @@ export function paymentWords(
   const a = d.allocation;
   if (a) {
     const has = !a.missing && !!a.number;
-    const text = !a.required
-      ? t('screen.payment.allocation.notRequired')
-      : opts.fieldMounted
-        ? null
+    const text = opts.fieldMounted
+      ? null
+      : !a.required
+        ? createTranslator(opts.locale, vat)('field.notRequired')
         : has
           ? t('screen.payment.allocation.number', { number: a.number! })
           : t('screen.payment.allocation.missing');

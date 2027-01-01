@@ -111,9 +111,9 @@ describe('the allocation fact is said once', () => {
   const allocationLine = (d: D, fieldMounted: boolean) =>
     paymentWords(d, { fieldMounted, locale: 'he' }).checks.find((c) => c.key === 'allocation')?.text ?? null;
 
-  it('not required: the block says so, mounted field or not', () => {
+  it('not required: the field says so where it is mounted, the block where it is not', () => {
     expect(allocationLine(detail({}), false)).toBe('מספר הקצאה לא נדרש בסכום הזה.');
-    expect(allocationLine(detail({}), true)).toBe('מספר הקצאה לא נדרש בסכום הזה.');
+    expect(allocationLine(detail({}), true)).toBeNull();
   });
 
   it('where the field is mounted, the number and "missing" are the field\'s to say', () => {
