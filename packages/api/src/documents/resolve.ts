@@ -180,8 +180,13 @@ export function isForeignKeyViolation(err: unknown): boolean {
   return e?.code === '23503' || e?.cause?.code === '23503';
 }
 
-/** Round 12 (#6): answers and undos of one restaurant run one at a time. */
-async function lockTogether(tx: Database, restaurantId: string): Promise<void> {
+/**
+ * Round 12 (#6): answers and undos of one restaurant run one at a time. Round 19 (C): EVERY
+ * page-flag action takes it FIRST — before any document row lock — since an answer also locks
+ * OTHER pages' document rows (a sibling's question it closes; an undo re-opening them): a
+ * document lock taken before this lock made a cycle (40P01). Re-entrant within a transaction.
+ */
+export async function lockTogether(tx: Database, restaurantId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'g09.checked_together:' + restaurantId}, 0))`);
 }
 
@@ -235,6 +240,8 @@ export async function resolvePageFlag(
   const { restaurantId, documentId, action } = args;
   const out = await db.transaction(async (raw) => {
     const tx = raw as unknown as Database;
+    // Round 19 (C): the restaurant's lock first, then this document's row — one lock order.
+    await lockTogether(tx, restaurantId);
     const [doc] = await tx
       .select({ id: ingestDocuments.id, error: ingestDocuments.error, invoiceId: ingestDocuments.invoiceId })
       .from(ingestDocuments)
@@ -242,9 +249,8 @@ export async function resolvePageFlag(
       .limit(1)
       .for('update');
     if (!doc || !doc.invoiceId) throw documentNotFound();
-    // Round 13 (#6): an answer or undo takes the restaurant's lock right after its own
-    // document row, BEFORE any invoice or finding row — one lock order everywhere.
-    if (action === 'checked_together' || action === 'undo_checked_together') await lockTogether(tx, restaurantId);
+    // Round 13 (#6) / round 19 (C): the restaurant's lock is held (taken above, before the
+    // document row) BEFORE any invoice or finding row — one lock order everywhere.
     let flag = doc.error as PageFlag | null;
     // Round 6: "separate" on a possible duplicate is reversible — a page a
     // person separated while it was page_duplicate can still be deleted.
