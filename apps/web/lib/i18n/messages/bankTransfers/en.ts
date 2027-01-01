@@ -113,6 +113,7 @@ export const en: typeof he = {
     ownerMarks: 'Only the owner marks it',
   },
   mark: {
+    checkFailed: 'The check did not load, so it cannot be marked.',
     title: 'Mark file {reference} as paid',
     after: 'Mark it only after the bank made the transfers.',
     paidOn: 'Payment date',

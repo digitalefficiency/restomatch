@@ -284,6 +284,14 @@ function MarkFile({ file, today, onClose }: { file: FileRow; today: string; onCl
             )}
           </section>
         ) : null}
+        {check.isError ? (
+          <div role="alert" className="flex flex-wrap items-center gap-x-3 text-body-sm text-ink" data-testid="mark-file-check-failed">
+            {t('mark.checkFailed')}
+            <Button type="button" size="sm" variant="tertiary" onClick={() => void check.refetch()}>
+              {tp('batch.off.retry')}
+            </Button>
+          </div>
+        ) : null}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="tertiary" onClick={onClose}>
             {tp('batch.cancel')}

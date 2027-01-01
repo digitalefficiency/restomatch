@@ -360,14 +360,15 @@ describe('the file', () => {
     expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
   });
 
-  it('two files of one day, made at the same moment, have two numbers', async () => {
-    const fish = await otherSupplier('דגים');
-    await set();
-    await set({ account: SECOND }, 'owner', fish);
-    const one = [await clean('1')];
-    const two = [(await addInvoice(ownerDb, fish, '2')).invoiceId];
-    const files = await Promise.all([build(one), build(two)]);
-    expect(files.map((f) => f.reference.slice(-3)).sort()).toEqual(['001', '002']);
+  it('files of one day, made at the same moment, each have their own number', async () => {
+    const one = [];
+    for (let n = 0; n < 6; n++) {
+      const s = await otherSupplier(`ספק ${n}`);
+      await set({ account: `55566600${n}` }, 'owner', s);
+      one.push(await items([(await addInvoice(ownerDb, s, `p${n}`)).invoiceId]));
+    }
+    const files = await Promise.all(one.map((i) => as('owner').bankTransfers.buildFile({ items: i, payOn: day() })));
+    expect(files.map((f) => f.reference.slice(-3)).sort()).toEqual(['001', '002', '003', '004', '005', '006']);
   });
 
   it('a number copied from another supplier\'s row does not open', async () => {

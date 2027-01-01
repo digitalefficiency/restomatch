@@ -64,6 +64,7 @@ async function shot(page: Page, name: string, at?: string) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   if (at) await page.locator(at).first().evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await page.addStyleTag({ content: 'nextjs-portal, [data-testid="worker-status-banner"] { display: none !important; }' });
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
@@ -188,6 +189,8 @@ test('a change stops the payments until the owner says it was checked by phone',
   const waits = owner.page.getByTestId('bank-change-waits');
   await expect(waits).toContainText('חשבון הבנק הוחלף, התשלומים לספק עצורים');
   await expect(waits).toContainText('מסתיים ב־3579');
+  // Said first: above the details form.
+  expect(await owner.page.evaluate(() => document.querySelector('[data-testid=bank-change-waits]')!.getBoundingClientRect().top < document.querySelector('#days-and-times')!.getBoundingClientRect().top)).toBe(true);
   await expect(owner.page.getByTestId('bank-confirm')).toBeDisabled();
   expect(await axeSerious(owner.page)).toEqual([]);
   await shot(owner.page, 'bank-change-waits-1440', '[data-testid=supplier-bank]');
@@ -305,7 +308,10 @@ test('the file: the owner sets the codes, a person downloads it, and after the b
   expect(await axeSerious(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'סמנו כשולם' }).click();
   await expect(made).toContainText('סומן כשולם');
+  // The message to the supplier, to read and copy: the pay run's own component.
+  await expect(page.getByTestId('paid-notes')).toBeVisible();
   await page.getByRole('button', { name: 'בטלו', exact: true }).click();
   await expect(made.getByRole('button', { name: 'סמנו כשולם…' })).toBeVisible();
+  await expect(page.getByTestId('paid-notes')).toHaveCount(0);
   await page.context().close();
 });

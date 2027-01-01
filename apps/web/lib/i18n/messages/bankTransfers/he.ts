@@ -112,6 +112,7 @@ export const he = {
     ownerMarks: 'רק הבעלים מסמנים',
   },
   mark: {
+    checkFailed: 'הבדיקה לא נטענה, אי אפשר לסמן.',
     title: 'סימון הקובץ {reference} כשולם',
     after: 'סמנו רק אחרי שהבנק ביצע את ההעברות.',
     paidOn: 'תאריך תשלום',
