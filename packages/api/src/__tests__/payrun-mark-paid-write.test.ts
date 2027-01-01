@@ -411,6 +411,16 @@ describe('the first day', () => {
     expect([(await ROW(p.b)).status, (await ROW(p.c)).status]).toEqual(['paid', 'matched']);
   });
 
+  it('another restaurant’s batch cannot be taken back: the same answer as for one that never was', async () => {
+    const theirs = await clean('b', '100.00', B);
+    const { markId } = await as('owner', B).payRun.markPast(PRESS([theirs]));
+    const answer = (id: string) => as('owner').payRun.undoPast({ markId: id, reason: 'תאריך שגוי', clientMutationId: key() }).then(() => 'done', (e) => [e.code, e.cause?.appCode]);
+    const real = await answer(markId);
+    expect(real).not.toBe('done');
+    expect(real).toEqual(await answer(key()));
+    expect((await ROW(theirs)).status).toBe('paid');
+  });
+
   it('dismissed once, it is not offered again', async () => {
     await as('owner').payRun.dismissPast();
     await as('owner').payRun.dismissPast();
