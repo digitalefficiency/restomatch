@@ -21,8 +21,8 @@ export const en: Shape<typeof he> = {
     heldForCount: '{amount} in discrepancies on an invoice waiting for a count — re-checked when the count closes',
     outstandingHint: 'Money still due back to you from suppliers · of {claimed} requested in {count, plural, one {# request} other {# requests}}',
     outstandingHintUnsent:
-      'Money still due back to you from suppliers · of {claimed} you decided to request in {count, plural, one {# request} other {# requests}}',
-    notSentYet: '{amount} of it has not been sent to suppliers yet.',
+      'Due back to you from suppliers · of {claimed} you decided to request in {count, plural, one {# request} other {# requests}}',
+    notSentYet: '{amount} of it has not been sent yet.',
     rate: 'Credit rate',
     rateHint: 'credited ÷ claimed',
     returnedThisMonthLabel: 'Returned this month',

@@ -116,12 +116,12 @@ describe('view state ⇄ URL', () => {
     expect(spanLabel('2026-09-27T21:00:00.000Z', '2026-10-03T21:00:00.000Z', 'en')).toBe('28 Sept – 3 Oct');
   });
 
-  it('one day is a day: "1 December", never "1–1 Dec"', () => {
+  it('one day is a whole date, as everywhere: "01/12/2026", never "1–1 Dec"', () => {
     // 1.1.2027 against 1.12.2026.
     const cur = { monthStart: '2026-12-31T22:00:00.000Z', monthEnd: '2027-01-31T22:00:00.000Z' };
     const prev = { monthStart: '2026-11-30T22:00:00.000Z', monthEnd: '2026-12-01T22:00:00.000Z' };
-    expect(compareSpanLabel(cur, prev, 'he', '2027-01-01T08:00:00.000Z')).toEqual({ current: '1 בינואר', previous: '1 בדצמבר' });
-    expect(compareSpanLabel(cur, prev, 'en', '2027-01-01T08:00:00.000Z')).toEqual({ current: '1 January', previous: '1 December' });
+    expect(compareSpanLabel(cur, prev, 'he', '2027-01-01T08:00:00.000Z')).toEqual({ current: '01.01.2027', previous: '01.12.2026' });
+    expect(compareSpanLabel(cur, prev, 'en', '2027-01-01T08:00:00.000Z')).toEqual({ current: '01/01/2027', previous: '01/12/2026' });
     // The 2nd day is a span again.
     expect(compareSpanLabel(cur, { ...prev, monthEnd: '2026-12-02T22:00:00.000Z' }, 'he', '2027-01-02T08:00:00.000Z').previous).toMatch(/^1–2 /);
   });
