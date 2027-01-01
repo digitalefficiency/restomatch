@@ -9,7 +9,7 @@
  *   awaitingDecision(db, ctx, { scope, filters? }): Promise<AwaitingDecision>
  *
  *  • `scope: 'mine'`  — the rows the caller decides: routed to a role the caller
- *    may act on (`canActOn`, routed rows only). For the owner this is today's
+ *    may act on (`canDecideGap`, routed rows only). For the owner this is today's
  *    `approvals.queueSummary` "mine" set, byte for byte. An UNROUTED row (no
  *    `requiresRole`) is in no one's "mine" — exactly as in queueSummary — and is
  *    reported under `scope: 'all'` as `byRole` 'unrouted'. Never compare a "mine"
@@ -74,7 +74,7 @@ import {
 } from '@restomatch/charts';
 import { claimableLines, type VatBasis } from '../lib/claims';
 import { discrepancyDecidableSql } from '../lifecycle/predicates';
-import { canActOn } from '../lib/roles';
+import { canDecideGap } from '../lib/roles';
 import { isClaimableRow } from '../routers/approvals';
 
 export type AwaitingScope = 'mine' | 'all';
@@ -118,7 +118,13 @@ export interface AwaitingDecision {
   /** Invoices of the scope's rows still waiting for a PO link (no claim ₪ yet). */
   pendingLink: { count: number; inclVatIls: number | null };
   /** The same rows by who decides them. Non-empty routings only, fixed order. */
-  byRole: Array<{ role: AwaitingRouting; count: number; ils: IlsByBasis | null }>;
+  byRole: Array<{
+    role: AwaitingRouting;
+    count: number;
+    /** Of `count`, the rows the caller's role may decide (`canDecideGap`): an arrival routed to the owner may be the manager's too. */
+    actCount: number;
+    ils: IlsByBasis | null;
+  }>;
 }
 
 export interface AwaitingContext {
@@ -198,6 +204,8 @@ export async function awaitingDecisionDetail(
       type: discrepancies.type,
       severity: discrepancies.severity,
       requiredRole: discrepancies.requiresRole,
+      ruleId: discrepancies.ruleId,
+      status: discrepancies.resolutionStatus,
       deltaAmount: discrepancies.deltaAmount,
       createdAt: discrepancies.createdAt,
       invoiceId: matchRuns.invoiceId,
@@ -223,7 +231,7 @@ export async function awaitingDecisionDetail(
 
   const rows =
     opts.scope === 'mine'
-      ? all.filter((r) => r.requiredRole !== null && canActOn(role, r.requiredRole))
+      ? all.filter((r) => r.requiredRole !== null && canDecideGap(role, r))
       : all.filter((r) => canRead(role, r.requiredRole));
 
   const money = canViewMoney(role);
@@ -255,11 +263,12 @@ export async function awaitingDecisionDetail(
   const lineOf = new Map<string, { invoice: LeakBreakdownInvoice; line: LeakBreakdownLine }>();
   for (const inv of leaks.values())
     for (const l of inv.lines) lineOf.set(l.discrepancyId, { invoice: inv, line: l });
-  const perRole = new Map<AwaitingRouting, { count: number; agorot: Agorot }>();
+  const perRole = new Map<AwaitingRouting, { count: number; actCount: number; agorot: Agorot }>();
   for (const r of rows) {
     const key: AwaitingRouting = r.requiredRole ?? 'unrouted';
-    const e = perRole.get(key) ?? { count: 0, agorot: zero() };
+    const e = perRole.get(key) ?? { count: 0, actCount: 0, agorot: zero() };
     e.count += 1;
+    if (canDecideGap(role, r)) e.actCount += 1;
     const c = isClaimableRow(r) ? claimAgorot.get(r.id) : undefined;
     if (c) {
       e.agorot[c.basis] += c.agorot;
@@ -295,7 +304,7 @@ export async function awaitingDecisionDetail(
     pendingLink: { count: pendingCount, inclVatIls: money ? pendingAgorot / 100 : null },
     byRole: ROUTING_ORDER.filter((k) => perRole.has(k)).map((k) => {
       const e = perRole.get(k)!;
-      return { role: k, count: e.count, ils: money ? toIls(e.agorot) : null };
+      return { role: k, count: e.count, actCount: e.actCount, ils: money ? toIls(e.agorot) : null };
     }),
   };
   return { summary, claims: money ? claims : [] };

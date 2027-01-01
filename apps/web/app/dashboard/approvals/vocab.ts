@@ -122,20 +122,25 @@ export type DecisionAction =
   | { kind: 'reject'; procedure: 'reject'; label: MessageKey<Tree>; done: MessageKey<Tree> }
   /** reject() with the fixed reason 'reviewed': nothing to claim, just mark it checked. */
   | { kind: 'review'; procedure: 'reject'; label: MessageKey<Tree>; done: MessageKey<Tree> }
-  /** A link, not a decision: the invoice is linked to its order on the invoice screen. */
+  /** A link, not a decision: the invoice is linked to its order. */
   | { kind: 'link'; label: MessageKey<Tree> };
 
 /**
  * The per-type verb map (approvals-01). The SAME strings drive the activity
  * titles and the approval e-mail (packages/api DECISION_COPY — a unit test
  * locks them equal).
- *  • UNORDERED_ARRIVAL: only "שייך להזמנה" — nothing to decide until it is linked;
+ *  • UNORDERED_ARRIVAL: "שייכו להזמנה" / "שלמו כפי שחויב" (released without an order, owner 01.01.2027);
  *  • PRICE_LOWER, MISSING_ON_INVOICE: only "סמן כנבדק" — no money to claim;
  *  • DUPLICATE_INVOICE: "אל תשלם את העותק" / "שלם · זו לא כפולה";
  *  • everything else: "בקשת זיכוי · ₪X" / "שלמו כפי שחויב".
  */
 export function decisionActions(type: string, claimable = true, claimed = false): DecisionAction[] {
-  if (type === 'UNORDERED_ARRIVAL') return [{ kind: 'link', label: 'decision.link' }];
+  if (type === 'UNORDERED_ARRIVAL') {
+    return [
+      { kind: 'link', label: 'decision.link' },
+      { kind: 'reject', procedure: 'reject', label: 'decision.reject', done: 'decision.rejected' },
+    ];
+  }
   // No ₪ to claim (info severity, ₪0, PRICE_LOWER — packages/api isClaimableRow): a check, never "בקשת זיכוי · ₪X".
   // A row that already holds a live claim (`claimed`, reopened) is not "no ₪": it keeps its type's
   // real verbs at ₪0 below — "mark as reviewed" would waive it (G-14 Q3 round 7, item 4).
@@ -168,6 +173,8 @@ export type WaiveReason =
   | 'not_duplicate'
   | 'negligible'
   | 'rule_wrong'
+  | 'ordered_by_phone'
+  | 'standing_service'
   | 'other';
 
 /** 3–5 one-tap waive reasons per type (approvals-05); "other" always last and reveals a textarea. */
@@ -180,6 +187,8 @@ export function waiveReasons(type: string): WaiveReason[] {
       return ['received_actual', 'arrives_later', 'credited_elsewhere', 'negligible', 'other'];
     case 'DUPLICATE_INVOICE':
       return ['not_duplicate', 'credited_elsewhere', 'rule_wrong', 'other'];
+    case 'UNORDERED_ARRIVAL':
+      return ['ordered_by_phone', 'standing_service', 'other'];
     default:
       return ['credited_elsewhere', 'negligible', 'rule_wrong', 'other'];
   }

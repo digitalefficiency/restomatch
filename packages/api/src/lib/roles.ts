@@ -83,3 +83,37 @@ export function canActOn(role: UserRole, requiredRole: UserRole | null): boolean
   // A role added to the enum before this table: decides nothing (fail closed, no throw).
   return (ACT_ON[role] ?? []).includes(requiredRole ?? 'unrouted');
 }
+
+/** The engine's rule for an arrival of ₪5,000 and above with no order (owner decision 11.11): the owner's alone. */
+export const LARGE_WITHOUT_ORDER_RULE = 'large-invoice-without-po';
+
+/** What decides who may decide one gap: its stored routing, and what routed it. */
+export interface GapAuthority {
+  type: string;
+  status: string;
+  requiredRole: UserRole | null;
+  ruleId: string | null;
+}
+
+/**
+ * An open arrival that is the owner's and the manager's alike: routed to the owner, but not by the owner's
+ * ₪ limit, and not passed on. Who may release for payment an invoice that came without an order (owner decision 01.01.2027): the
+ * owner for any sum; the manager too, unless the owner's own rule of 11.11 routed it. The engine routes
+ * every such row to the owner (`severity-block` under the limit), so this is the one exception to
+ * `ACT_ON`, which stays as it is. Fails closed: a row with no stored rule, or one that was passed on to
+ * the owner, is the owner's.
+ */
+export function isSharedArrival(g: GapAuthority): boolean {
+  return (
+    g.type === 'UNORDERED_ARRIVAL' &&
+    g.status !== 'escalated' &&
+    g.requiredRole === 'owner' &&
+    g.ruleId != null &&
+    g.ruleId !== LARGE_WITHOUT_ORDER_RULE
+  );
+}
+
+/** May `role` decide this gap: `canActOn` of its routing, or the arrival exception above. */
+export function canDecideGap(role: UserRole, g: GapAuthority): boolean {
+  return canActOn(role, g.requiredRole) || (role === 'manager' && isSharedArrival(g));
+}

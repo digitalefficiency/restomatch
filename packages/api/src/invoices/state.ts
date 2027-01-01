@@ -2,6 +2,7 @@ import { sql, type Database } from '@restomatch/db';
 import { includedInLiveCarrierSql, invoiceLeakStateCte, LEAK_FILTER, monthInvoicesCte, scanAwaitingCountSql, TOLERATED_SQL } from '@restomatch/charts';
 import type { SQL } from 'drizzle-orm';
 import { discrepancyDecidableSql, duplicateHoldingSql } from '../lifecycle/predicates';
+import { releaseStandings } from '../match/consolidatedRelease';
 
 /**
  * THE canonical single state of an invoice (G-05, exec-desktop-02). Every
@@ -20,7 +21,8 @@ import { discrepancyDecidableSql, duplicateHoldingSql } from '../lifecycle/predi
  *   awaiting_count no match run yet and the OCR held it for its receipt's count (#94)
  *   in_ocr         still in OCR (ocr_pending)
  *   held_duplicate a live duplicate finding (open/escalated/accepted): "don't pay this copy"
- *   awaiting_link  no PO link yet: no match run, or an open UNORDERED_ARRIVAL (T4)
+ *   awaiting_link  no PO link yet: no match run, or an open UNORDERED_ARRIVAL (T4), but for a consolidated
+ *                  invoice a person released for payment (`withReleases`, match/consolidatedRelease.ts)
  *   flagged_open   an undecided (open/escalated) real leak finding (T2)
  *   claim_open     an accepted real finding: a credit to ask for
  *   approved       approved for payment, nothing left open
@@ -88,6 +90,7 @@ export function invoiceStateCte(restaurantId: string): SQL {
         COALESCE(per.matched, false) AS checked,
         COALESCE(per.pending_link, false) AS pending_link,
         ${includedInLiveCarrierSql('si')} AS included,
+        COALESCE(si.ocr_payload -> 'raw' ->> 'kind' = 'consolidated', false) AS consolidated,
         (NOT COALESCE(per.matched, false)) AND ${scanAwaitingCountSql(restaurantId, sql`si`)} AS awaiting_count,
         ${finding(sql`d.type = 'DUPLICATE_INVOICE' AND d.severity IN ('warn','block') AND ${duplicateHoldingSql(sql`d.resolution_status`)}`)} AS duplicate,
         ${finding(sql`${LEAK_FILTER} AND ${discrepancyDecidableSql(sql`d.resolution_status`)} AND ABS(d.delta_amount) > 0`)} AS open_finding,
@@ -134,6 +137,27 @@ function rowOf(r: Row): InvoiceStateRow {
   };
 }
 
+/** Past the link hold, in the order of `invoiceStateCte`. */
+const PAST_LINK: ReadonlySet<InvoiceState> = new Set(['flagged_open', 'claim_open', 'approved', 'clean']);
+
+/**
+ * The rows with the releases for payment applied: a release that stands lifts "waiting for a link" and
+ * nothing before it; one that something changed since holds the invoice again, as the pay run reads it.
+ * Reads nothing when no unpaid invoice of them is a consolidated one.
+ */
+async function withReleases(db: Database, restaurantId: string, raw: readonly Row[]): Promise<InvoiceStateRow[]> {
+  const ids = raw.filter((r) => r.consolidated === true && r.status !== 'paid' && r.status !== 'ocr_pending').map((r) => String(r.id));
+  const standing = ids.length > 0 ? await releaseStandings(db, restaurantId, ids) : null;
+  return raw.map((r) => {
+    const row = rowOf(r);
+    const release = standing?.get(row.invoiceId);
+    if (!release) return row;
+    if (release === 'held') return { ...row, pendingLink: true, state: PAST_LINK.has(row.state) ? 'awaiting_link' : row.state };
+    const past = row.openFinding ? 'flagged_open' : row.acceptedFinding ? 'claim_open' : row.status === 'approved' ? 'approved' : 'clean';
+    return { ...row, pendingLink: false, state: row.state === 'awaiting_link' ? past : row.state };
+  });
+}
+
 /** Every invoice of the hero's month (same tz and date rule), with its state. */
 export async function invoiceStatesForMonth(
   db: Database,
@@ -145,7 +169,7 @@ export async function invoiceStatesForMonth(
     ${invoiceStateCte(restaurantId)}
     SELECT * FROM st ORDER BY id
   `);
-  return rowsOf(res).map(rowOf);
+  return withReleases(db, restaurantId, rowsOf(res));
 }
 
 /** The state of the given invoices, whatever their dates. Foreign or unknown ids are absent. */
@@ -163,7 +187,7 @@ export async function invoiceStatesOf(
       ${invoiceStateCte(restaurantId)}
       SELECT * FROM st
     `);
-    for (const r of rowsOf(res)) out.set(String(r.id), rowOf(r));
+    for (const r of await withReleases(db, restaurantId, rowsOf(res))) out.set(r.invoiceId, r);
   }
   return out;
 }

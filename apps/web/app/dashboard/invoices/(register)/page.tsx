@@ -71,6 +71,7 @@ async function Register({
       <RegisterClient
         sent={read}
         intakeOn={features.includes('ingestWhatsapp') || features.includes('ingestEmail')}
+        releases={features.includes('consolidatedMatch')}
         viewer={viewer}
         monthParam={month}
       />

@@ -16,6 +16,8 @@ import { overContractBadgesForInvoice } from '../../contracts/over-contract';
 import { InvoiceCorrection } from './correction-client';
 import { dockPriceNotesForInvoice, mergeLineBadges } from './dock-price-notes';
 import { ConsolidatedPanel } from './consolidated-panel';
+import { ConsolidatedRelease } from './consolidated-release';
+import { releaseState } from './release-state';
 import { ConsolidatedSet } from './consolidated-set';
 import { SupplierQuestion } from './supplier-question';
 import { AllocationField } from './allocation-field';
@@ -88,7 +90,7 @@ export default async function InvoiceCockpitPage({
   const features = restaurantId ? await enabledFeatures(restaurantId) : [];
   // One read of the invoice: the correction, the SKUs and the stored file's path all come from it.
   const invoiceRead = caller.receiving.getInvoice({ invoiceId });
-  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, scan, needsRes, queueRes, historyRes] = await Promise.all([
+  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, releaseRes, scan, needsRes, queueRes, historyRes] = await Promise.all([
     invoiceRead,
     // Wave-1 line badges — {} when the flag/role is off.
     overContractBadgesForInvoice(invoiceId),
@@ -98,6 +100,7 @@ export default async function InvoiceCockpitPage({
     // in-shell error with retry, never a silent "nothing here" (approvals-45).
     finance && features.includes('vatAtRisk') ? settled(caller.owner.vatAtRisk({ period: 'all', invoiceId })) : Promise.resolve(null),
     finance && detail.consolidated ? settled(caller.consolidated.proposeSet({ invoiceId })) : Promise.resolve(null),
+    finance && detail.consolidated ? settled(caller.consolidated.releaseView({ invoiceId })) : Promise.resolve(null),
     // A file that cannot be resolved is null here; the screen then says it cannot show it (with a
     // retry), never "no file" (`detail.hasImage` stays true).
     detail.hasImage && restaurantId
@@ -115,8 +118,21 @@ export default async function InvoiceCockpitPage({
   const tv = vatRow ? await getT(vat) : null;
   // AU-09: the cross-match is read against the notes the invoice covers (every open note when no set fits).
   const noteSet = valueOf(proposalRes);
+  // Owner decision 01.01.2027: its release for payment, also when it could not be compared with any note.
+  const releaseView = valueOf(releaseRes);
+  const release =
+    releaseView && releaseState(releaseView) ? (
+      <ConsolidatedRelease
+        key="release"
+        invoiceId={invoiceId}
+        view={releaseView}
+        supplierName={(locale === 'en' && detail.supplierNameEn) || detail.supplierName}
+        totalAgorot={detail.totalInclVatAgorot ?? null}
+        compared={!!noteSet}
+      />
+    ) : null;
   // A failed read is "couldn't load" (neutral T4 + retry), never ₪0 / "nothing at risk" / "not held" (G-16).
-  const partialError = anyFailed(vatRes, proposalRes, needsRes, queueRes, historyRes);
+  const partialError = anyFailed(vatRes, proposalRes, releaseRes, needsRes, queueRes, historyRes);
   const held = valueOf(needsRes)?.rows.find((r) => r.id === invoiceId && r.reviewReasons.length > 0) ?? null;
   const fieldMounted = finance && features.includes('vatAtRisk');
 
@@ -272,8 +288,11 @@ export default async function InvoiceCockpitPage({
               supplierName={invoice.supplierName}
               invoiceNumber={invoice.invoiceNumber}
               set={<ConsolidatedSet data={noteSet} t={tc} locale={locale} />}
+              release={release}
             />
-          ) : null
+          ) : (
+            release
+          )
         }
         editor={
           <InvoiceCorrection

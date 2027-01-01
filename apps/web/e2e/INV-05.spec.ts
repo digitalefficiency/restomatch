@@ -29,7 +29,7 @@ import { screenHe } from '../lib/i18n/messages/invoices/screen';
  *   INV05-CAP     a gap of ₪150.00 on an invoice of ₪118.00: the claim is not the gap;
  *   INV05-KINDS   what is not a plain claim: a gap already in a credit request, a gap only to review, a ₪0 twin the desk
  *                 hides, a gap the system closed;
- *   INV05-ARRIVAL an arrival with no order: nothing to decide;
+ *   INV05-ARRIVAL an arrival with no order: paid as billed;
  *   INV05-PAGE    a page of the invoice still waits in the inbox;
  *   INV05-NEXT    one gap of the owner's and one of the manager's, blocking and a month old: the next gap of each.
  *
@@ -763,10 +763,11 @@ test('6 · already claimed: no ₪; only to review: one button; a ₪0 twin, a g
     { path: 'approvals.reject', input: { discrepancyId: fx.gap.review, reason: apHe.decision.reviewed, reasonCode: 'reviewed' } },
   ]);
 
-  // Nothing to decide here: INV-01's own button to the desk, and its link to the page that waits.
+  // An invoice without an order is paid as billed (owner 01.01.2027): one button, no claim.
   await open(page, 'ARRIVAL');
-  await expect(at(page, 'card', 'arrival').getByTestId('cockpit-decide')).toHaveAttribute('href', new RegExp(`sel=${fx.gap.arrival}`));
-  await expect(page.getByTestId('decide-pair')).toHaveCount(0);
+  await expect(at(page, 'card', 'arrival').getByTestId('decide-reject')).toHaveText(apHe.decision.reject);
+  await expect(at(page, 'card', 'arrival').getByTestId('decide-approve')).toHaveCount(0);
+  // INV-01's own link to the page that waits.
   await open(page, 'PAGE');
   await expect(page.getByTestId('invoice-page-question')).toBeVisible();
   await expect(at(page, 'card', 'page').getByTestId('gap-page-question')).toBeVisible();

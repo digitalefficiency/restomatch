@@ -201,7 +201,7 @@ export function initDeskState(input: Pick<DeskControllerInput, 'initial' | 'init
 export function adjustSummary(
   s: QueueSummary,
   d: Pick<QueueItem, 'type' | 'severity' | 'claimable' | 'claimAgorot'> &
-    Partial<Pick<QueueItem, 'routing' | 'waitingOn' | 'claimBasis' | 'requiredRole'>>,
+    Partial<Pick<QueueItem, 'routing' | 'waitingOn' | 'claimBasis' | 'requiredRole' | 'canAct'>>,
   sign: 1 | -1,
 ): QueueSummary {
   const claim = Number.isFinite(d.claimAgorot) ? Math.trunc(d.claimAgorot) : 0;
@@ -214,6 +214,7 @@ export function adjustSummary(
             : {
                 ...e,
                 count: Math.max(0, e.count + sign),
+                actCount: d.canAct !== false ? Math.max(0, e.actCount + sign) : e.actCount,
                 unroutedCount: d.waitingOn === 'unrouted' ? Math.max(0, e.unroutedCount + sign) : e.unroutedCount,
                 openAgorot:
                   d.claimable && d.claimBasis

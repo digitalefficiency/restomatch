@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { ReceiptText } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
+import { enabledFeatures } from '@/lib/ingest/features';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { EmptyState, SectionHeader } from '@/lib/components';
@@ -112,7 +113,8 @@ export default async function PayRunPage({
       credit: [model.credit.agorot, agorotOf(data.totals.creditIls)],
     });
   }
-  const ctx: Ctx = { t, locale, now, timeZone: model.timeZone ?? AREA_TIME_ZONE, today: data.today };
+  const releases = (await enabledFeatures(session?.user?.restaurantId)).includes('consolidatedMatch');
+  const ctx: Ctx = { t, locale, now, timeZone: model.timeZone ?? AREA_TIME_ZONE, today: data.today, releases, mayRelease: releases && (role === 'owner' || role === 'manager') };
   const supplierOf = (r: { row: PayRunRow }) => displayName(locale, r.row.supplierName, r.row.supplierNameEn) || '—';
   const credit = creditLineAmount(model.credit, ctx);
 

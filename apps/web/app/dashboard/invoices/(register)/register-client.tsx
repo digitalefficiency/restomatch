@@ -217,6 +217,8 @@ export interface RegisterClientProps {
   sent: MonthRead;
   /** An intake channel is on: only then "נכנסות" and its link (with both off the inbox is a 404). */
   intakeOn: boolean;
+  /** Consolidated invoices are released for payment here. */
+  releases: boolean;
   viewer: GapRole;
   /** `month` as it stood in the address this page was read for. */
   monthParam: string | null;
@@ -228,7 +230,7 @@ export interface RegisterClientProps {
  * live here. Nothing is written to the address on load. One tab stop in the rows; the focus never falls
  * to the page.
  */
-export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterClientProps) {
+export function RegisterClient({ sent, intakeOn, releases, viewer, monthParam }: RegisterClientProps) {
   const t = useT(invoices);
   const locale = useLocale();
   const { read, reading, busy, failures, readAgain } = useMonth(sent, { month: monthParam, viewer, locale });
@@ -268,8 +270,8 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
   const more: MoreLists = { lines: lines ? lines.count : null, intake };
 
   const ctx = useMemo<RowContext>(
-    () => ({ viewer, now: new Date(nowMs), timeZone, locale, unread }),
-    [viewer, nowMs, timeZone, locale, unread],
+    () => ({ viewer, now: new Date(nowMs), timeZone, locale, unread, releases }),
+    [viewer, nowMs, timeZone, locale, unread, releases],
   );
   const month = useMemo(() => (list ? monthRows(list.rows, viewer) : NO_ROWS), [list, viewer]);
   const {

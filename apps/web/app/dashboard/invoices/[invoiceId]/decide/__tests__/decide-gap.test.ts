@@ -400,14 +400,15 @@ describe('who decides what', () => {
     expect(place('card', routedTo('manager'))).toMatch(/data-testid="gap-may-decide-too"[^>]*>גם אתם רשאים להחליט</);
   });
 
-  it('a gap with nothing to claim has no claim, and one with an order to find keeps the way to the desk (acceptance 6)', () => {
+  it('a gap with nothing to claim has no claim, and an invoice without an order is only paid as billed (acceptance 6, owner 01.01.2027)', () => {
     const review = place('card', REVIEW);
     expect(has(review, 'decide-review')).toBe(true);
     for (const id of PAIR) expect(has(review, id)).toBe(false);
     for (const slot of ['card', 'dock', 'dialog'] as const) {
       const link = place(slot, row({ type: 'UNORDERED_ARRIVAL', claimable: false, claimAgorot: 0 }));
-      expect(link).toContain('cockpit-decide');
-      for (const id of CONTROLS) expect(has(link, id)).toBe(false);
+      expect(link).not.toContain('cockpit-decide');
+      expect(has(link, 'decide-reject')).toBe(true);
+      for (const id of CONTROLS) if (id !== 'decide-reject' && id !== 'decide-pair') expect(has(link, id), id).toBe(false);
     }
   });
 

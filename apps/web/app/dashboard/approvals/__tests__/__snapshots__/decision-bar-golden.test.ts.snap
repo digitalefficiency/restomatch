@@ -288,53 +288,53 @@ exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layo
 
 exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > duplicateClaimable · single · wide · keys on · owner 1`] = `"f4dca4c267e8b3c11e9924b1e53e366ce72a97766ac77415aa4365a1900ae157 · 2102"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys off · bookkeeper 1`] = `"34b6bc962abcd3a55e3c3f62b09f1ed009583a9e59d6d2df73db552b66336519 · 2106"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys off · bookkeeper 1`] = `"b475c0cfa05998acae56ab04cd7c47b756ac50bcdb210dce337fffbf673dc561 · 2692"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys off · manager 1`] = `"5d3da145c6d88371503c63010a7aea8b33d1c595fe2ce3b9a3229d90edca43c0 · 2105"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys off · manager 1`] = `"fdaa93a22d2fd019b06c934f6817461156862d237ed0267dd0de4cc486631047 · 2691"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys off · owner 1`] = `"eeceab871a248d20f9bf305804f2acee106a6d482ce16ebfc973724d0a8dda69 · 1569"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys off · owner 1`] = `"4d17dfc36033d9284808f8235093330c9feec7adb4de0bd66173458239b1ab40 · 2155"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys on · bookkeeper 1`] = `"e676f1abafe4cbf4321d91ad40d52b09a3487c5952012dd69a3ffdb6fa44a128 · 2594"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys on · bookkeeper 1`] = `"3f5ed66579295e940966b02f52aedd117007eb20b1d6eeb16ed513b209ecdf2e · 3424"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys on · manager 1`] = `"fa5f96f26573bc41b98da65d7ad2b1acffc514b4ee0adba3e4ccb9ab3fdd15d5 · 2593"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys on · manager 1`] = `"2527e730bc44ede88b99c83709e2d90cbc23a74da9c6a173595c14e1065fe78c · 3423"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys on · owner 1`] = `"91230b15bf1db7724f468ee1fae899306d902e14031f6d7114f4d4d77b1df91f · 1813"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · narrow · keys on · owner 1`] = `"35a947c71ec970ce3477459524fc9c4260a83e7025874f6667d0d9a6ea9b5119 · 2643"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys off · bookkeeper 1`] = `"34b6bc962abcd3a55e3c3f62b09f1ed009583a9e59d6d2df73db552b66336519 · 2106"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys off · bookkeeper 1`] = `"b475c0cfa05998acae56ab04cd7c47b756ac50bcdb210dce337fffbf673dc561 · 2692"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys off · manager 1`] = `"5d3da145c6d88371503c63010a7aea8b33d1c595fe2ce3b9a3229d90edca43c0 · 2105"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys off · manager 1`] = `"fdaa93a22d2fd019b06c934f6817461156862d237ed0267dd0de4cc486631047 · 2691"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys off · owner 1`] = `"eeceab871a248d20f9bf305804f2acee106a6d482ce16ebfc973724d0a8dda69 · 1569"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys off · owner 1`] = `"4d17dfc36033d9284808f8235093330c9feec7adb4de0bd66173458239b1ab40 · 2155"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys on · bookkeeper 1`] = `"e676f1abafe4cbf4321d91ad40d52b09a3487c5952012dd69a3ffdb6fa44a128 · 2594"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys on · bookkeeper 1`] = `"3f5ed66579295e940966b02f52aedd117007eb20b1d6eeb16ed513b209ecdf2e · 3424"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys on · manager 1`] = `"fa5f96f26573bc41b98da65d7ad2b1acffc514b4ee0adba3e4ccb9ab3fdd15d5 · 2593"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys on · manager 1`] = `"2527e730bc44ede88b99c83709e2d90cbc23a74da9c6a173595c14e1065fe78c · 3423"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys on · owner 1`] = `"91230b15bf1db7724f468ee1fae899306d902e14031f6d7114f4d4d77b1df91f · 1813"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · desk · wide · keys on · owner 1`] = `"35a947c71ec970ce3477459524fc9c4260a83e7025874f6667d0d9a6ea9b5119 · 2643"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys off · bookkeeper 1`] = `"4894681852b9bcd232c7b2996b7a96c14cc278454099ea1ef5f3a50f3fb6ea12 · 1681"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys off · bookkeeper 1`] = `"ab55d2296e522e08893edc1574202112061f8058ab2d5aca7003efab6c2832f9 · 2198"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys off · manager 1`] = `"cea86f91a6049eae9cfd1adcb14af02040b307a7b85f00c358da706d008772f7 · 1680"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys off · manager 1`] = `"7bdf74a5abb95dd8dd077fed082d501b2309e0aef4175cb09699a71df6fdf955 · 2197"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys off · owner 1`] = `"6a02016ec7e2de79684b774e8ba4d1ea3e552bb4dc4530eb277aca8a197be9cb · 1166"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys off · owner 1`] = `"b676a37923b5db2b1b1178ccf16e2d37a262bfcf5c50acb1029b9b6e00e13009 · 1683"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys on · bookkeeper 1`] = `"5e51bbcdfff0a33b70312c813cc610766f6fb97d6d5d05ab7506fd71d54e2b9e · 2169"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys on · bookkeeper 1`] = `"dede11acb28e4dc404d7961e48d7f03400753fe3007124b83dbad5de196e7132 · 2930"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys on · manager 1`] = `"4205df9a2880abba3c939d225437c04e946aeba8750c47b964242322f667fcda · 2168"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys on · manager 1`] = `"d590d735dfa00925da159ec61e430d5fd18ef14121008af79919df42012df4eb · 2929"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys on · owner 1`] = `"4690853035eab872b568916bc82fb4be7483667d58724a75c5cf625f8765d7c1 · 1410"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · narrow · keys on · owner 1`] = `"f093638646ab0a4e93225e03207e264220874ab0454f0f7a3939c2504ce8a791 · 2171"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys off · bookkeeper 1`] = `"4894681852b9bcd232c7b2996b7a96c14cc278454099ea1ef5f3a50f3fb6ea12 · 1681"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys off · bookkeeper 1`] = `"ab55d2296e522e08893edc1574202112061f8058ab2d5aca7003efab6c2832f9 · 2198"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys off · manager 1`] = `"cea86f91a6049eae9cfd1adcb14af02040b307a7b85f00c358da706d008772f7 · 1680"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys off · manager 1`] = `"7bdf74a5abb95dd8dd077fed082d501b2309e0aef4175cb09699a71df6fdf955 · 2197"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys off · owner 1`] = `"6a02016ec7e2de79684b774e8ba4d1ea3e552bb4dc4530eb277aca8a197be9cb · 1166"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys off · owner 1`] = `"b676a37923b5db2b1b1178ccf16e2d37a262bfcf5c50acb1029b9b6e00e13009 · 1683"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys on · bookkeeper 1`] = `"5e51bbcdfff0a33b70312c813cc610766f6fb97d6d5d05ab7506fd71d54e2b9e · 2169"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys on · bookkeeper 1`] = `"dede11acb28e4dc404d7961e48d7f03400753fe3007124b83dbad5de196e7132 · 2930"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys on · manager 1`] = `"4205df9a2880abba3c939d225437c04e946aeba8750c47b964242322f667fcda · 2168"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys on · manager 1`] = `"d590d735dfa00925da159ec61e430d5fd18ef14121008af79919df42012df4eb · 2929"`;
 
-exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys on · owner 1`] = `"4690853035eab872b568916bc82fb4be7483667d58724a75c5cf625f8765d7c1 · 1410"`;
+exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > link · single · wide · keys on · owner 1`] = `"f093638646ab0a4e93225e03207e264220874ab0454f0f7a3939c2504ce8a791 · 2171"`;
 
 exports[`DecisionBar, byte for byte with DS3-04 (golden) > every variant × layout × width × key caps × role > ownerRouted · desk · narrow · keys off · bookkeeper 1`] = `"f7e1511abbfd547fd705ec985fd6dd4231eeaa67026d889787e404bf958003d6 · 2203"`;
 

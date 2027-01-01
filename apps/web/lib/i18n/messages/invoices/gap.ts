@@ -26,6 +26,8 @@ export const gapHe = {
     manager: 'אצל הניהול',
     bookkeeper: 'אצל הנהלת החשבונות',
   },
+  /** The owner's and management's alike: an invoice without an order under the owner's limit. */
+  either: { the: 'הבעלים או הניהול', who: 'אצל הבעלים או הניהול' },
   /** How long it has waited: whole days on the restaurant's calendar. */
   wait: {
     today: 'מהיום',
@@ -80,6 +82,7 @@ export const gapHe = {
   link: {
     order: 'מחכה לשיוך להזמנה',
     deliveryNotes: 'השיוך לתעודות המשלוח עוד לא פעיל',
+    release: 'מחכה לשחרור לתשלום',
   },
   /** The quiet remainder after a due date (SPEC §2.3). */
   payBy: {
@@ -123,6 +126,7 @@ export const gapEn: Shape<typeof gapHe> = {
     manager: 'With management',
     bookkeeper: 'With bookkeeping',
   },
+  either: { the: 'the owner or management', who: 'With the owner or management' },
   wait: {
     today: 'Since today',
     days: '{days, plural, one {# day} other {# days}}',
@@ -167,6 +171,7 @@ export const gapEn: Shape<typeof gapHe> = {
   link: {
     order: 'Waiting to be linked to an order',
     deliveryNotes: 'Linking to delivery notes is not active yet',
+    release: 'Waiting to be released for payment',
   },
   payBy: {
     lastDay: 'Last day',

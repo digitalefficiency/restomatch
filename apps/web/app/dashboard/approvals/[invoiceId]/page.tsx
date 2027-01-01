@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { LinkButton, SectionHeader } from '@/lib/components';
+import { enabledFeatures } from '@/lib/ingest/features';
 import { getT } from '@/lib/i18n/server';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { ApprovalsList } from '../list';
@@ -31,6 +32,7 @@ export default async function ApprovalInvoicePage({ params }: { params: Promise<
     auth(),
     caller.onboarding.myMemberships(),
   ]);
+  const features = await enabledFeatures(session?.user?.restaurantId);
   const viewerRole =
     (memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0])?.role ?? null;
   return (
@@ -48,7 +50,7 @@ export default async function ApprovalInvoicePage({ params }: { params: Promise<
         initial={queue}
         initialSummary={summary}
         initialDecided={decided}
-        whoDecides={effective ? whoDecidesData(effective) : null}
+        whoDecides={effective ? whoDecidesData(effective, features.includes('consolidatedMatch')) : null}
         filters={filters}
         filtered
         // INV-04 (SPEC §5.5): the empty landing's title is "כל הפערים בחשבונית טופלו" (never "הכול מטופל"); it was the

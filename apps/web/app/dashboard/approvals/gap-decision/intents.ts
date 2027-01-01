@@ -59,12 +59,12 @@ export function claimGap(deps: DecisionDeps, host: IntentHost, id: string, how: 
   }
 }
 
-/** "שלמו כפי שחויב" opens the reasons question (only the variants that pay as billed). Returns whether it opened. */
+/** "שלמו כפי שחויב" opens the reasons question (every variant but the review). Returns whether it opened. */
 export function openReasonsFor(deps: DecisionDeps, id: string, origin: Origin): boolean {
   const cur = decidableRow(deps, id);
   if (!cur) return false;
   const kind = barKindOf(cur);
-  if (kind !== 'claimPay' && kind !== 'duplicate') return false;
+  if (kind === 'review') return false;
   deps.store.dispatch({ type: 'ask/open', id: cur.id, origin });
   return deps.store.getState().asking?.id === cur.id;
 }

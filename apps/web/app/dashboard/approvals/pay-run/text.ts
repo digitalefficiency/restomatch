@@ -58,6 +58,9 @@ export interface Ctx {
    * "נותרו N ימים" is its `daysToDue` and "באיחור" is exactly its `overdue` bucket.
    */
   today: string;
+  /** Consolidated invoices are released for payment here (the feature `consolidatedMatch`), and whether the viewer may. */
+  releases?: boolean;
+  mayRelease?: boolean;
 }
 
 /** The zone a due date ('YYYY-MM-DD') is a day in: `payRun.list` computes due dates and buckets on the Israeli calendar. */
@@ -176,7 +179,7 @@ export function rowWhy(row: HeldRow, group: Group, c: Ctx): RowWhy {
   switch (first.kind) {
     case 'pending_link':
       return {
-        line: row.entry ? `${awaitingLinkText(row.entry.consolidated, c.locale)}.` : c.t('holdReason.pendingLink'),
+        line: row.entry ? `${awaitingLinkText(row.entry.consolidated, c.locale, c.releases)}.` : c.t('holdReason.pendingLink'),
         sub: withWhom,
         also,
       };
@@ -422,16 +425,18 @@ export function payableCsvRow(p: PayableRow, groupName: string, supplier: string
 
 /**
  * The one link a held row keeps, in whatever group it sits, over all its reasons in main's order: an
- * included invoice's carrier, an open page, a question (for a role that answers it), a held reading.
+ * included invoice's carrier, an open page, a question (for a role that answers it), a held reading, and
+ * the release of a consolidated invoice, on its screen (`mayRelease`).
  * A reason the mock-up does not draw keeps its action (INV-03 acceptance 9), wherever its row is.
  */
-export type RowActionKind = 'carrier' | 'inbox' | 'questions' | 'invoice';
+export type RowActionKind = 'carrier' | 'inbox' | 'questions' | 'invoice' | 'release';
 
-export function rowActionOf(row: Pick<HeldRow, 'first' | 'others'>, canAnswer: boolean): RowActionKind | null {
+export function rowActionOf(row: Pick<HeldRow, 'first' | 'others'> & { entry?: HeldRow['entry'] }, canAnswer: boolean, mayRelease = false): RowActionKind | null {
   if (row.first.kind === 'included_in') return 'carrier';
   const kinds = new Set([row.first.kind, ...row.others.map((h) => h.kind)]);
   if (kinds.has('page_question')) return 'inbox';
   if (kinds.has('awaiting_question') && canAnswer) return 'questions';
   if (kinds.has('awaiting_review')) return 'invoice';
+  if (mayRelease && row.first.kind === 'pending_link' && row.entry?.consolidated) return 'release';
   return null;
 }

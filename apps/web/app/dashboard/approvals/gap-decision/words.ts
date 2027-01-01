@@ -24,8 +24,8 @@ export type DecisionHostKind = 'queue' | 'screen';
  * בפעולה מצדכם." (`full`), or "ההחלטה אצל הבעלים." (`short`: the foot of the invoice screen's whole-screen dialog).
  * The role is the one the gap is with (`routing`: a gap with no routed role is the manager's). INV-00's words.
  */
-export function readOnlySentence(row: Pick<QueueItem, 'routing'>, form: 'full' | 'short', locale: Locale): string {
-  return notYoursText(row.routing, form, locale);
+export function readOnlySentence(row: Pick<QueueItem, 'routing'> & Partial<Pick<QueueItem, 'shared'>>, form: 'full' | 'short', locale: Locale): string {
+  return notYoursText(row.routing, form, locale, row.shared);
 }
 
 /**

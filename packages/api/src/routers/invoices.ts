@@ -26,6 +26,7 @@ import { canViewPrices } from '../lib/capabilities';
 import { readDuplicateOf } from '../lib/invoiceDedupe';
 import { readConsolidatedRaw } from '../match/consolidated';
 import { closedReceiptSql, countedLineSql } from '../match/receiptTruth';
+import { releaseStandings } from '../match/consolidatedRelease';
 import { localDateKeyInTz } from '../lib/time';
 import { allocationThreshold } from '../vat/vatAtRisk';
 import {
@@ -62,7 +63,7 @@ import {
   gapBasisOf,
 } from '../invoices/holding';
 import { earlierMonthOf } from '../invoices/earlier';
-import { heldRolesOf, holderOf, type HeldRoles } from '../invoices/holders';
+import { heldRolesOf, holderFor, isShared, type HeldRoles } from '../invoices/holders';
 import type { VatBasis } from '../lib/claims';
 import { jerusalemDayKey } from '../lib/dueDate';
 import {
@@ -671,6 +672,7 @@ export const invoicesRouter = router({
           }))
       : [];
     const decisions = decidedRows.length > 0 ? await decisionsOf(ctx.db, ctx.session, decidedRows, { held }) : new Map<string, DecisionRecord>();
+    const authority = (f: (typeof findings)[number]) => ({ type: f.type, status: f.resolutionStatus, requiredRole: f.requiresRole, ruleId: f.ruleId });
     const findingOut = (f: (typeof findings)[number]) => {
       const priceLike = /PRICE|TOTAL|VAT|CONTRACT/.test(f.type);
       return {
@@ -691,9 +693,11 @@ export const invoicesRouter = router({
         basis: (money ? gapBasisOf(f.type) : null) as VatBasis | null,
         toleranceUsed: f.toleranceUsed,
         // INV-00 · an undecided gap (one of the approvals queue's rows: open or escalated, not
-        // the ₪0 twin): whose it is (`holderOf`), its rule and since when. A decided one: the
+        // the ₪0 twin): whose it is (`holderFor`), its rule and since when. A decided one: the
         // decision. All null without money.view (the receiver reads this procedure).
-        routing: (gapFacts && held && isQueueRow(f) ? holderOf(f.requiresRole, held) : null) as GapRole | null,
+        routing: (gapFacts && held && isQueueRow(f) ? holderFor(ctx.session.role, authority(f), held) : null) as GapRole | null,
+        /** An undecided gap that is the owner's and the manager's alike (`isShared`). */
+        shared: !!gapFacts && !!held && isQueueRow(f) && isShared(authority(f), held),
         /** The gap has a routed role (`requires_role` set); false for one that `routing` reads as the manager's. */
         routed: (gapFacts && isQueueRow(f) ? f.requiresRole != null : null) as boolean | null,
         reason: (gapFacts && isQueueRow(f) ? gapFacts.reasonOf(f) : null) as GapReason | null,
@@ -878,6 +882,7 @@ export const invoicesRouter = router({
         reviewReasons: sql<unknown>`${invoices.ocrPayload} -> 'raw' -> 'reviewReasons'`,
         unreadLines: sql<boolean>`(${scannedNoLines})`,
         parsed: sql<boolean>`(${invoices.status} = 'parsed')`,
+        consolidated,
       })
       .from(invoices)
       .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.restaurantId, rid)))
@@ -894,8 +899,12 @@ export const invoicesRouter = router({
       )
       .orderBy(desc(invoices.createdAt))
       .limit(200);
+    // A consolidated invoice a person released for payment waits for nobody.
+    const asked = rows.filter((r) => r.consolidated).map((r) => r.id);
+    const released = asked.length > 0 ? await releaseStandings(ctx.db, rid, asked) : null;
     const out: NeedsLinesRow[] = [];
-    for (const { failed: f, lineless, reviewReasons: rr, unreadLines, parsed, ...r } of rows) {
+    for (const { failed: f, lineless, reviewReasons: rr, unreadLines, parsed, consolidated: _kind, ...r } of rows) {
+      if (released?.get(r.id) === 'live') continue;
       const reasons = parsed ? holdReasonsOf(rr) : [];
       if (f && lineless) out.push({ ...r, reason: 'ocr_failed', reviewReasons: reasons });
       else if (unreadLines) out.push({ ...r, reason: 'no_lines', reviewReasons: reasons });
