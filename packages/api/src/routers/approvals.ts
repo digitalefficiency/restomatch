@@ -27,6 +27,7 @@ import {
 } from '@restomatch/db';
 import { computeInvoicesLeak, notZeroShortTwin } from '@restomatch/charts';
 import { authedProcedure, financeProcedure, memberProcedure, router } from '../trpc';
+import { parseSupplierChecks, supplierChecksSql } from '../recovery/answers';
 import { appError } from '../errors';
 import { openPageQuestionSql } from '../documents/questions';
 import { withJitOff } from '../payRun/jit';
@@ -1356,14 +1357,15 @@ export async function computeQueueSummary(
   // G-09 (round 7): the viewer's open rows held by an open page question (decide in the inbox first).
   const visible = expandVisibleRoles(role);
   // round 20 (E): JIT off for this count (a savepoint), as the pay-run reads.
+  // The same one-row read carries the lines a supplier asked to check together (claimPortal): no extra trip.
   const [held] = (await withJitOff(db, (tx) => tx.execute(sql`
-    select count(*)::int as n
+    select count(*)::int as n, (${supplierChecksSql(rid)}) as supplier_checks
       from ${discrepancies} d
       join ${matchRuns} mr on mr.id = d.match_run_id and mr.restaurant_id = d.restaurant_id
      where d.restaurant_id = ${rid}
        and d.resolution_status in (${sql.join(OPEN_STATUSES.map((st) => sql`${st}`), sql`, `)})
        and d.requires_role in (${sql.join(visible.map((r) => sql`${r}`), sql`, `)})
-       and ${openPageQuestionSql(rid, sql`mr.invoice_id`)}`))) as unknown as Array<{ n: number }>;
+       and ${openPageQuestionSql(rid, sql`mr.invoice_id`)}`))) as unknown as Array<{ n: number; supplier_checks: unknown }>;
   // Others lane: the routings I do not decide (incl. unrouted), before-VAT ₪
   // like the tile. What I decide goes by the stored routing, so mine ∪ others = all; a lane is
   // named by whose it is (`invoices/holders.ts`), so two routings of one holder are one lane.
@@ -1386,6 +1388,8 @@ export async function computeQueueSummary(
     toDecide: { count: mine.toDecide.count, amountIls: claimableIls },
     toReview: { count: mine.reviewOnly.count },
     pageHeld: { count: Number(held?.n ?? 0) },
+    /** Lines a supplier answered "נבדוק יחד" on and nobody here has moved since, with the latest words. */
+    supplierChecks: parseSupplierChecks(held?.supplier_checks),
     others: {
       count: lanes.reduce((n, l) => n + l.count, 0),
       amountIls: lanes.reduce((n, l) => n + l.agorot, 0) / 100,

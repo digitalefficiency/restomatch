@@ -485,6 +485,11 @@ export interface RecoveryClaimRow {
   recoveredAt: string | null;
   closedAt: string | null;
   lastReminderAt: string | null;
+  /** The recorded letter this claim went out in, and how; null before it, and for letters older than the record. */
+  letterId: string | null;
+  letterChannel: 'whatsapp' | 'email' | 'print' | null;
+  /** Until when that letter can be taken back (`unsendLetter`); null once the window closed. */
+  takeBackUntil: string | null;
   ageDays: number;
   overdue: boolean;
   creditNoteNumber: string | null;
@@ -511,6 +516,16 @@ export const REMIND_EVERY_DAYS = REMIND_EVERY_CALENDAR_DAYS;
 /** Upper bound for one page of the claims LIST (totals never truncate — see computeRecoverySummary). */
 export const MAX_CLAIMS = 5000;
 
+/** How long a sent letter may be taken back (server-side undo, deep-fix class 6). */
+export const UNSEND_WINDOW_MINUTES = 10;
+
+/** The end of a letter's take-back window, or null when it is over. */
+function takeBackUntilOf(sentAt: string | null, now: Date): string | null {
+  if (!sentAt) return null;
+  const until = Date.parse(sentAt) + UNSEND_WINDOW_MINUTES * 60_000;
+  return until > now.getTime() ? new Date(until).toISOString() : null;
+}
+
 export async function listClaims(
   db: Database,
   restaurantId: string,
@@ -524,6 +539,7 @@ export async function listClaims(
       c.id, c.discrepancy_id, c.status, c.amount_agorot, c.credited_agorot, c.supplier_id, c.invoice_id,
       c.claimed_at, c.letter_sent_at, c.acknowledged_at, c.credited_at, c.recovered_at, c.closed_at,
       c.last_reminder_at, c.note, GREATEST(0, c.amount_agorot - c.credited_agorot) AS outstanding,
+      c.letter_id, cl.channel AS letter_channel,
       s.name AS supplier_name, s.name_en AS supplier_name_en,
       round(COALESCE(s.vat_rate, tz.vat_rate) * 10000)::int AS vat_rate_bp,
       i.invoice_number,
@@ -549,6 +565,7 @@ export async function listClaims(
     LEFT JOIN products p ON p.id = d.product_id AND p.restaurant_id = ${restaurantId}
     LEFT JOIN invoice_lines il ON il.id = d.invoice_line_id
     LEFT JOIN credit_notes cn ON cn.id = c.credit_note_id AND cn.restaurant_id = ${restaurantId}
+    LEFT JOIN claim_letters cl ON cl.id = c.letter_id AND cl.restaurant_id = ${restaurantId}
     WHERE c.restaurant_id = ${restaurantId}
       ${opts.status ? sql`AND c.status = ${opts.status}` : sql``}
       ${opts.supplierId ? sql`AND c.supplier_id = ${opts.supplierId}` : sql``}
@@ -594,6 +611,9 @@ export async function listClaims(
       recoveredAt: isoOrNull(r.recovered_at),
       closedAt: isoOrNull(r.closed_at),
       lastReminderAt: isoOrNull(r.last_reminder_at),
+      letterId: (r.letter_id as string | null) ?? null,
+      letterChannel: (r.letter_channel as RecoveryClaimRow['letterChannel']) ?? null,
+      takeBackUntil: status === 'letter_sent' && r.letter_id ? takeBackUntilOf(isoOrNull(r.letter_sent_at), now) : null,
       ageDays: int(r.age_days),
       // A chase figure: only a claim whose letter went out (train-C gate 11.11 — never an unsent request).
       // isAwaitingChase's `outstandingAgorot > 0`, on the capped owed ₪ (G-14 Q3 R5-1).
@@ -838,6 +858,8 @@ export async function transitionClaim(
   const patch: Partial<typeof recoveryClaims.$inferInsert> = { status: input.to };
   if (stamp) patch[stamp] = at;
   if (input.to === 'claimed') patch.closedAt = null;
+  // A claim belongs to a letter only from that letter's press (sendLetter stamps it after this move).
+  if (input.to === 'claimed' || claim.status === 'claimed') patch.letterId = null;
   // H-06 security review: a re-opened request is a new request. Re-stamping
   // letter_sent_at gives H-06's supplier-link verifier the instant to reject links
   // issued before the re-open (that check lands with H-06; nothing enforces it yet),

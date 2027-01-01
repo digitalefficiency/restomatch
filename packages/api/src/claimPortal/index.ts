@@ -1,5 +1,6 @@
 /** H-06ʰ — the supplier's reply link for a "מכתב בקשת זיכוי" (public, token-scoped). */
 export {
+  CLAIM_LETTER_LINK_TTL_MS,
   CLAIM_LINK_TTL_MS,
   CLAIM_TOKEN_LENGTH,
   CLAIM_TOKEN_LENGTH_WITH_LETTER,
@@ -15,6 +16,7 @@ export {
   MAX_LETTER_LINES,
   MAX_NOTE_CHARS,
   claimLinkUrl,
+  letterIsOut,
   loadClaimLetter,
   mintClaimLink,
   resolveClaimLink,

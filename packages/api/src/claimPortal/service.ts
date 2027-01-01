@@ -12,9 +12,12 @@ import { signClaimToken, verifyClaimToken, type ClaimLinkClaims } from './token'
  *    flag) on the caller's auth connection. Everything else runs inside the
  *    link's withRestaurant() transaction under RLS, with explicit
  *    `restaurant_id` AND `supplier_id` filters on every statement.
- *  - One link = one supplier's letter of one restaurant: the claims in
- *    `letter_sent` whose `letter_sent_at ≤ issuedAt`. Claims sent later need a
- *    new link.
+ *  - A c2 link = ONE `claim_letters` row: exactly its claims, and nothing at all
+ *    (NOT_FOUND, as a forged link) unless the letter is recorded as sent, belongs
+ *    to this restaurant and supplier, and was not taken back. Its ₪ are the
+ *    letter's own (`content_snapshot`), less what was credited since.
+ *  - A c1 link = one supplier of one restaurant: the claims in `letter_sent`
+ *    whose `letter_sent_at ≤ issuedAt`. Claims sent later need a new link.
  *  - The supplier can move a line only `letter_sent → acknowledged` ("מאשרים")
  *    or `letter_sent → disputed` ("נבדוק יחד"). The first answer per line wins.
  *    No ₪ is ever written: no amount, no credit, no credit_notes row — a credit
@@ -36,14 +39,15 @@ const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : (
 
 /**
  * Token → link. Malformed / forged / portal-off / unknown restaurant / `recovery`
- * flag off ⇒ NOT_FOUND (indistinguishable); a genuine link past 72 h ⇒ EXPIRED.
+ * flag off ⇒ NOT_FOUND (indistinguishable); a genuine link past its lifetime ⇒ EXPIRED.
+ * An expired c2 carries `link`: ask `letterIsOut` inside the tenant before saying "expired".
  */
 export async function resolveClaimLink(
   adminDb: Database,
   token: string,
   now: Date = new Date(),
   env: NodeJS.ProcessEnv = process.env,
-): Promise<{ ok: true; link: ClaimLink } | { ok: false; error: ClaimLinkError }> {
+): Promise<{ ok: true; link: ClaimLink } | { ok: false; error: ClaimLinkError; link?: ClaimLink }> {
   const v = verifyClaimToken(token, now, env);
   if (!v.ok) return v;
   const [r] = await adminDb
@@ -79,7 +83,7 @@ export interface ClaimLetterLine {
   item: string | null;
   itemEn: string | null;
   reason: ClaimLineReason;
-  /** What the letter still asks for on this line: amount − credited, integer agorot. */
+  /** What the letter still asks for on this line, integer agorot. */
   amountAgorot: number;
 }
 
@@ -94,7 +98,68 @@ export interface ClaimLetterView {
   totalAgorot: number;
 }
 
-function linesSql(link: ClaimLink, extra = sql``) {
+/** Which claims this link may reach: its letter (c2), or what was sent to the supplier before it was issued (c1). */
+function scopeSql(link: ClaimLink) {
+  return link.letterId
+    ? sql`AND c.letter_id = ${link.letterId}::uuid`
+    : sql`AND c.letter_sent_at <= ${link.issuedAt.toISOString()}::timestamptz`;
+}
+
+interface LetterRow {
+  /** What the letter asked on each claim, and what was already credited then. */
+  lines: Map<string, { amountAgorot: number; creditedAgorot: number }>;
+}
+
+/** The c2 link's letter when it is out (recorded as sent, not taken back), else null. */
+async function loadLetterRow(db: Database, link: ClaimLink): Promise<LetterRow | null> {
+  const [row] = rowsOf(
+    await db.execute(sql`
+      SELECT content_snapshot -> 'lines' AS lines
+      FROM claim_letters
+      WHERE id = ${link.letterId}::uuid
+        AND restaurant_id = ${link.restaurantId}
+        AND supplier_id = ${link.supplierId}
+        AND status IN ('sent', 'answered')
+    `),
+  );
+  if (!row) return null;
+  const lines = (Array.isArray(row.lines) ? row.lines : []) as { claimId: string; amountAgorot: number; creditedAgorot: number }[];
+  return { lines: new Map(lines.map((l) => [l.claimId, { amountAgorot: Number(l.amountAgorot), creditedAgorot: Number(l.creditedAgorot) }])) };
+}
+
+/** Is the letter of this link out? A c1 link names no letter: always true. Run inside the link's tenant. */
+export async function letterIsOut(db: Database, link: ClaimLink): Promise<boolean> {
+  return !link.letterId || (await loadLetterRow(db, link)) !== null;
+}
+
+/**
+ * The lines the page shows, and therefore the only ones an answer may touch:
+ * one function for both, so they cannot drift apart.
+ */
+async function shownRows(db: Database, link: ClaimLink, letter: LetterRow | null): Promise<(Row & { asked: number })[]> {
+  const rows = rowsOf(
+    await db.execute(sql`
+      SELECT c.id, c.amount_agorot, c.credited_agorot, c.letter_sent_at,
+             d.type AS discrepancy_type,
+             i.invoice_number, to_char(i.invoice_date AT TIME ZONE tz.tz, 'YYYY-MM-DD') AS invoice_date,
+             COALESCE(p.canonical_name, il.raw_description) AS item,
+             COALESCE(p.name_en, il.raw_description_en) AS item_en
+      ${linesSql(link)}
+      ${LINE_ORDER}
+      LIMIT ${MAX_LETTER_LINES}
+    `),
+  );
+  return rows
+    .map((r) => {
+      const credited = Number(r.credited_agorot);
+      const sent = letter?.lines.get(String(r.id));
+      const asked = sent ? sent.amountAgorot - Math.max(0, credited - sent.creditedAgorot) : Number(r.amount_agorot) - credited;
+      return { ...r, asked: Math.max(0, asked) };
+    })
+    .filter((r) => r.asked > 0);
+}
+
+function linesSql(link: ClaimLink) {
   return sql`
     FROM recovery_claims c
     CROSS JOIN (SELECT COALESCE(timezone, 'Asia/Jerusalem') AS tz FROM restaurants WHERE id = ${link.restaurantId}) tz
@@ -109,9 +174,8 @@ function linesSql(link: ClaimLink, extra = sql``) {
       AND c.supplier_id = ${link.supplierId}
       AND c.status = 'letter_sent'
       AND c.letter_sent_at IS NOT NULL
-      AND c.letter_sent_at <= ${link.issuedAt.toISOString()}::timestamptz
+      ${scopeSql(link)}
       AND c.amount_agorot > c.credited_agorot
-      ${extra}
   `;
 }
 
@@ -120,8 +184,8 @@ const LINE_ORDER = sql`ORDER BY i.invoice_date ASC NULLS LAST, i.invoice_number 
 
 /**
  * The letter as the supplier sees it. `db` must be the link's tenant
- * transaction (withRestaurant). Returns null when the restaurant row is not
- * visible (should not happen after resolveClaimLink).
+ * transaction (withRestaurant). Returns null (the page says "not found") when
+ * a c2 link's letter is not out, or the restaurant row is not visible.
  */
 export async function loadClaimLetter(db: Database, link: ClaimLink): Promise<ClaimLetterView | null> {
   const head = rowsOf(
@@ -133,21 +197,10 @@ export async function loadClaimLetter(db: Database, link: ClaimLink): Promise<Cl
     `),
   )[0];
   if (!head) return null;
-  const rows = rowsOf(
-    await db.execute(sql`
-      SELECT c.id, c.amount_agorot, c.credited_agorot, c.letter_sent_at,
-             d.type AS discrepancy_type,
-             i.invoice_number, to_char(i.invoice_date AT TIME ZONE tz.tz, 'YYYY-MM-DD') AS invoice_date,
-             COALESCE(p.canonical_name, il.raw_description) AS item,
-             COALESCE(p.name_en, il.raw_description_en) AS item_en
-      ${linesSql(link)}
-      ${LINE_ORDER}
-      LIMIT ${MAX_LETTER_LINES}
-    `),
-  );
+  const letter = link.letterId ? await loadLetterRow(db, link) : null;
+  if (link.letterId && !letter) return null;
   let sentAt: Date | null = null;
-  const lines: ClaimLetterLine[] = rows
-    .map((r) => {
+  const lines: ClaimLetterLine[] = (await shownRows(db, link, letter)).map((r) => {
       const sent = r.letter_sent_at ? new Date(r.letter_sent_at as string) : null;
       if (sent && (!sentAt || sent < sentAt)) sentAt = sent;
       return {
@@ -157,10 +210,9 @@ export async function loadClaimLetter(db: Database, link: ClaimLink): Promise<Cl
         item: (r.item as string | null) ?? null,
         itemEn: (r.item_en as string | null) ?? null,
         reason: REASON_BY_TYPE[String(r.discrepancy_type)] ?? 'other',
-        amountAgorot: Math.max(0, Number(r.amount_agorot) - Number(r.credited_agorot)),
+        amountAgorot: r.asked,
       };
-    })
-    .filter((l) => l.amountAgorot > 0);
+    });
   return {
     restaurantName: String(head.restaurant_name),
     supplierName: (head.supplier_name as string | null) ?? null,
@@ -183,7 +235,7 @@ export interface ClaimAnswerInput {
 
 export type ClaimAnswerResult =
   | { ok: true; acknowledged: number; checking: number }
-  | { ok: false; error: 'INVALID_LINES' | 'ALREADY_ANSWERED' };
+  | { ok: false; error: 'INVALID_LINES' | 'ALREADY_ANSWERED' | 'NOT_FOUND' };
 
 const TARGET: Record<ClaimAnswer, RecoveryStatus> = { agree: 'acknowledged', check: 'disputed' };
 const ANSWER_HE: Record<ClaimAnswer, string> = { agree: 'מאשרים', check: 'נבדוק יחד' };
@@ -200,7 +252,8 @@ function clean(s: string | null | undefined, max: number): string | null {
  * Record the supplier's answer. `db` must be the link's tenant transaction:
  * every line is checked and moved in it, so the answer is all-or-nothing.
  *  - an empty list, a duplicate id, or an id that is not this letter's ⇒ INVALID_LINES;
- *  - a line of this letter that is no longer `letter_sent` ⇒ ALREADY_ANSWERED.
+ *  - a line of this letter that is no longer `letter_sent` ⇒ ALREADY_ANSWERED;
+ *  - a c2 link whose letter is not out (never sent, taken back) ⇒ NOT_FOUND.
  * The claim's own (internal) `note` is never overwritten: the supplier's words
  * go into the recovery_events row only, with `actor_id` NULL.
  */
@@ -214,8 +267,10 @@ export async function submitClaimAnswer(
   if (ids.length === 0 || ids.length > MAX_LETTER_LINES || new Set(ids).size !== ids.length) {
     return { ok: false, error: 'INVALID_LINES' };
   }
-  // Every id must belong to this restaurant + supplier and to this letter
-  // (sent ≤ issuedAt), whatever its status now. Locked for the transition.
+  const letter = link.letterId ? await loadLetterRow(db, link) : null;
+  if (link.letterId && !letter) return { ok: false, error: 'NOT_FOUND' };
+  // Every id must belong to this restaurant + supplier and to this letter,
+  // whatever its status now. Locked for the transition.
   const held = rowsOf(
     await db.execute(sql`
       SELECT c.id, c.status
@@ -223,7 +278,7 @@ export async function submitClaimAnswer(
       WHERE c.restaurant_id = ${link.restaurantId}
         AND c.supplier_id = ${link.supplierId}
         AND c.letter_sent_at IS NOT NULL
-        AND c.letter_sent_at <= ${link.issuedAt.toISOString()}::timestamptz
+        ${scopeSql(link)}
         AND c.id IN (${sql.join(
           ids.map((id) => sql`${id}::uuid`),
           sql`, `,
@@ -235,9 +290,7 @@ export async function submitClaimAnswer(
   if (held.some((h) => h.status !== 'letter_sent')) return { ok: false, error: 'ALREADY_ANSWERED' };
   // Exactly the page's line set (same joins, credited filter, order and cap):
   // a line the supplier was never shown cannot be answered.
-  const shown = new Set(
-    rowsOf(await db.execute(sql`SELECT c.id ${linesSql(link)} ${LINE_ORDER} LIMIT ${MAX_LETTER_LINES}`)).map((r) => String(r.id)),
-  );
+  const shown = new Set((await shownRows(db, link, letter)).map((r) => String(r.id)));
   if (ids.some((id) => !shown.has(id))) return { ok: false, error: 'INVALID_LINES' };
 
   const creditNo = clean(input.creditNoteNumber, MAX_CREDIT_NOTE_NUMBER_CHARS);
@@ -276,6 +329,14 @@ export async function submitClaimAnswer(
     if (to === 'acknowledged') acknowledged++;
     else checking++;
   }
+  if (link.letterId) {
+    await db.execute(sql`
+      UPDATE claim_letters SET status = 'answered', version = version + 1
+      WHERE id = ${link.letterId}::uuid AND restaurant_id = ${link.restaurantId} AND status = 'sent'
+        AND NOT EXISTS (SELECT 1 FROM recovery_claims c
+          WHERE c.letter_id = claim_letters.id AND c.restaurant_id = ${link.restaurantId} AND c.status = 'letter_sent')
+    `);
+  }
   return { ok: true, acknowledged, checking };
 }
 
@@ -283,18 +344,15 @@ export async function submitClaimAnswer(
  * Mint the reply link for a supplier's sent letter. `db` must be scoped to
  * `restaurantId` (a member transaction). Returns null when the portal is off,
  * the supplier is not this restaurant's, or nothing of theirs is in
- * `letter_sent`. The raw token is returned once and never stored.
- *
- * NOTE: no tRPC procedure calls this yet — the mint button belongs to the
- * letters screen (W2-10 / W3-11's `routers/recovery.ts`) and the send path to
- * H-05ʰ. Those adopt it with a `coverage/<ID>.ts` entry and a role gate
- * (owner / manager / bookkeeper).
+ * `letter_sent`. With a `letterId` the claims must be that letter's: a fresh
+ * link to the same letter, for a reminder. The raw token is returned once and
+ * never stored.
  */
 export async function mintClaimLink(
   db: Database,
   restaurantId: string,
   supplierId: string,
-  opts: { now?: Date; env?: NodeJS.ProcessEnv; /** G-03 claim_letters.id, once deployed (signed into a c2 token). */ letterId?: string | null } = {},
+  opts: { now?: Date; env?: NodeJS.ProcessEnv; /** claim_letters.id (signed into a c2 token). */ letterId?: string | null } = {},
 ): Promise<{ token: string; expiresAt: Date } | null> {
   const env = opts.env ?? process.env;
   const now = opts.now ?? new Date();
@@ -308,6 +366,12 @@ export async function mintClaimLink(
         AND c.status = 'letter_sent'
         AND c.letter_sent_at IS NOT NULL
         AND c.letter_sent_at <= ${now.toISOString()}::timestamptz
+        ${
+          opts.letterId
+            ? sql`AND c.letter_id = ${opts.letterId}::uuid AND EXISTS (SELECT 1 FROM claim_letters l
+                WHERE l.id = c.letter_id AND l.restaurant_id = ${restaurantId} AND l.supplier_id = ${supplierId} AND l.status IN ('sent', 'answered'))`
+            : sql``
+        }
     `),
   );
   if (!row || Number(row.n) === 0) return null;

@@ -37,7 +37,7 @@ function Shell({ title, body }: { title: string; body: string }) {
 
 /**
  * H-06ʰ — the supplier's reply link for a "מכתב בקשת זיכוי". No account, no
- * session: the signed 72 h token is the credential. Unknown / forged / off ⇒ the
+ * session: the signed, time-limited token is the credential. Unknown / forged / off ⇒ the
  * portal's own not-found; expired ⇒ explains itself and how to get a new link.
  */
 export default async function ClaimLetterPage({ params }: { params: Promise<{ token: string }> }) {
