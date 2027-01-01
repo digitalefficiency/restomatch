@@ -40,7 +40,7 @@ const SECTION: Record<PackSection, (p: SupplierPack) => PackBlock[]> = {
     ...(p.spend.totalAgorot === null ? [] : [{ kind: 'table' as const, widths: [0.5, 0.5], head: ['חודש', `רכש, ${BASIS}`], rows: p.spend.months.map((m) => [monthText(m.month), m.agorot === null ? UNKNOWN : sumText(m.agorot)]) }]),
   ],
   prices: (p) => [
-    { kind: 'heading', text: 'מחירים ששולמו, אז ועכשיו' },
+    { kind: 'heading', text: 'מחירים שחויבו, אז ועכשיו' },
     p.prices.length === 0
       ? { kind: 'line', text: UNKNOWN }
       : {
@@ -74,7 +74,7 @@ const SECTION: Record<PackSection, (p: SupplierPack) => PackBlock[]> = {
           {
             kind: 'table' as const,
             widths: [0.32, 0.2, 0.16, 0.14, 0.18],
-            head: ['מוצר', 'המחיר שסוכם', 'המחיר האחרון', 'מעל הסיכום', `פער, ${BASIS}`],
+            head: ['מוצר', 'המחיר שסוכם', 'חויב לאחרונה', 'מעל הסיכום', `פער, ${BASIS}`],
             rows: p.agreed.items.map((i) => [
               i.endsOn ? `${i.name} (עד ${dayText(i.endsOn)})` : i.name,
               unitPrice(i.agreed, i.unit),
@@ -84,6 +84,8 @@ const SECTION: Record<PackSection, (p: SupplierPack) => PackBlock[]> = {
             ]),
           },
           { kind: 'fact' as const, label: `חויב מעל המחיר שסוכם, ${BASIS}`, value: sumText(p.agreed.overAgorot) },
+          // The same line can be in both sums; the supplier's copy calls the leak by its name here, "פערים בחשבוניות".
+          ...(p.agreed.lines > 0 ? [{ kind: 'line' as const, text: 'יכול להופיע גם בפערים בחשבוניות.' }] : []),
         ]),
   ],
   record: (p) => {

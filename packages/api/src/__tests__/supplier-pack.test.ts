@@ -90,7 +90,7 @@ const words = (p: SupplierPack, sections?: Parameters<typeof packDocument>[1]) =
 describe('the shared copy', () => {
   it('holds price history, agreed against billed and our record, unless more is chosen', () => {
     const text = words(pack());
-    for (const s of ['מחירים ששולמו, אז ועכשיו', 'המחיר שסוכם מול המחיר שחויב', 'הרישום שלנו', '01.07.2026–31.12.2026', 'הוכן ב-01.01.2027']) expect(text).toContain(s);
+    for (const s of ['מחירים שחויבו, אז ועכשיו', 'המחיר שסוכם מול המחיר שחויב', 'יכול להופיע גם בפערים בחשבוניות.', 'הרישום שלנו', '01.07.2026–31.12.2026', 'הוכן ב-01.01.2027']) expect(text).toContain(s);
     for (const s of ['מחירים שעלו', 'מה נקנה', 'אספקות מלאות', '12,345']) expect(text).not.toContain(s);
     expect(words(pack(), ['deliveries'])).toContain('92% משורות ההזמנה הגיעו מלאות (46 מתוך 50)');
   });

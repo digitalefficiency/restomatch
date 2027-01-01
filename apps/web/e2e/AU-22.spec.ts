@@ -99,7 +99,9 @@ test.describe('1440', () => {
     const rows = ((await res.json()) as { result: { data: { json: { rows: Array<{ key: string; leakIls: number }> } } } }).result.data.json.rows;
     expect(Number(await page.getByTestId('fact-leak').getAttribute('data-agorot'))).toBe(Math.round(rows.find((r) => r.key === id)!.leakIls * 100));
     await expect(page.getByTestId('fact-risen')).toContainText(he.facts.risenNote);
-    await expect(page.getByTestId('fact-agreed')).toContainText('528'); // four invoices of 12, 11 ₪ above the agreed price
+    await expect(page.getByTestId('fact-agreed')).toContainText(he.facts.agreedNote);
+    // Four invoices of 12, 11 ₪ above the agreed price. Its own row: another spec may leave agreed prices of this supplier.
+    await expect(page.getByTestId('pack-agreed').getByRole('row').filter({ hasText: PRODUCT })).toContainText('528.00');
     // The strip stands in the first view.
     const strip = (await page.getByTestId('fact-full').boundingBox())!;
     expect(strip.y + strip.height).toBeLessThan(400);

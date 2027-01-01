@@ -112,7 +112,7 @@ export function PackView({ pack }: { pack: Pack }) {
             </>
           )}
         </Figure>
-        <Figure name={t('facts.agreed')} note={agreed ? `${t('lines', { count: agreed.lines })} · ${t('beforeVat')}` : undefined} testId="fact-agreed" none={agreed?.items.length === 0 ? t('agreed.none') : undefined}>
+        <Figure name={t('facts.agreed')} note={agreed ? [t('lines', { count: agreed.lines }), t('beforeVat'), ...(agreed.lines > 0 ? [t('facts.agreedNote')] : [])].join(' · ') : undefined} testId="fact-agreed" none={agreed?.items.length === 0 ? t('agreed.none') : undefined}>
           {agreed && agreed.items.length > 0 ? <Money agorot={agreed.overAgorot} context="tile" /> : null}
         </Figure>
         <Figure name={t('facts.leak')} note={`${t('gaps', { count: record.leakCount })} · ${t('beforeVat')}`} testId="fact-leak" agorot={record.leakAgorot}>
