@@ -50,10 +50,13 @@ export default async function MissingDocsPage({ searchParams }: { searchParams: 
 
   return (
     <div data-testid="missing-docs-page">
-      <Breadcrumbs
-        label={tc('breadcrumbs.label')}
-        items={[{ label: tn('links.close'), href: `/dashboard/close?month=${month}` }, { label: t('title') }]}
-      />
+      {/* At the desk the top bar already carries this trail. */}
+      <div className="lg:hidden">
+        <Breadcrumbs
+          label={tc('breadcrumbs.label')}
+          items={[{ label: tn('links.close'), href: `/dashboard/close?month=${month}` }, { label: t('title') }]}
+        />
+      </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 tabIndex={-1} className="text-title-lg text-fg outline-none">
           {t('title')}

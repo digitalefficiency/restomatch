@@ -18,7 +18,6 @@ export const en: Shape<typeof he> = {
     allocation: 'No allocation number',
     credits: 'Credits not received',
   },
-  vat: 'VAT',
   items: '{count, plural, one {1 item} other {# items}}',
   note: 'Delivery note {number}',
   noteNoNumber: 'Delivery note, no number',

@@ -38,7 +38,7 @@ export function RequestSheet({
 
   return (
     <Sheet open onClose={onClose} title={t('request.title', { supplier: name })} description={t('request.hint')} detent="auto">
-      <div data-testid="missing-docs-request">
+      <div className="max-w-3xl" data-testid="missing-docs-request">
         {failed ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-body-sm text-fg">
             {t('request.failed')}

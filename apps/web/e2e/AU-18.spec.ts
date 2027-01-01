@@ -41,6 +41,14 @@ async function signIn(page: Page, who: string) {
   await clearThrottle();
   await loginViaMagicLink(page, `${who}@kfar-hazeitim.test`);
 }
+/** A picture for docs/ux/build-2/au-18 (AU18_SHOTS=<folder>), without the dev server's own badge. */
+async function shot(page: Page, name: string) {
+  if (!process.env.AU18_SHOTS) return;
+  await page.addStyleTag({ content: 'nextjs-portal{display:none}' });
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.AU18_SHOTS}/${name}.png` });
+}
 async function setLocale(page: Page, locale: 'he' | 'en') {
   const url = test.info().project.use.baseURL ?? 'http://localhost:3100';
   await page.context().addCookies([
@@ -165,11 +173,11 @@ test.describe('AU-18 · missing documents', () => {
     await expect(row.locator('[data-section="invoices"]').getByRole('link')).toHaveAttribute('href', `/dashboard/invoices/${invoiceId}`);
     await expect(row.getByRole('link', { name: 'לבקשות הזיכוי' })).toHaveAttribute('href', `/dashboard/recovery?tab=track&open=${bakery}`);
     for (const href of [`/dashboard/suppliers/${bakery}?tab=ledger`, `/dashboard/invoices/${invoiceId}`, '/dashboard/recovery?tab=track']) {
-      expect((await page.request.get(href, { maxRedirects: 0 })).status(), href).toBe(200);
+      expect((await page.request.get(href, { maxRedirects: 0, maxRetries: 2 })).status(), href).toBe(200);
     }
     expect(await expectShekelLeftOfDigits(page)).toEqual([]);
     expect(await axeSerious(page, '[data-testid="missing-docs-page"]')).toEqual([]);
-    if (process.env.AU18_SHOTS) await page.screenshot({ path: `${process.env.AU18_SHOTS}/desktop-1440x900.png` });
+    await shot(page, 'desktop-1440x900');
     expect(errors).toEqual([]);
   });
 
@@ -185,10 +193,8 @@ test.describe('AU-18 · missing documents', () => {
     await expect(sheet.getByRole('link', { name: 'פתחו במייל' })).toHaveAttribute('href', /^mailto:office@bakery\.test\?subject=/);
     await expect(sheet.getByRole('link', { name: 'פתחו בוואטסאפ' })).toHaveAttribute('href', /^https:\/\/wa\.me\/972541234567\?text=/);
     expect(await axeSerious(page, 'dialog[open]')).toEqual([]);
-    if (process.env.AU18_SHOTS) {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.screenshot({ path: `${process.env.AU18_SHOTS}/request-1440x900.png` });
-    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await shot(page, 'request-1440x900');
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
 
@@ -250,18 +256,26 @@ test.describe('AU-18 · missing documents', () => {
     await expect(page.getByTestId('missing-docs-send')).toHaveCount(0);
   });
 
+  test.describe('on a phone', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test('phone 390: no sideways scroll, 44 px targets; English is clean too', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page, 'bookkeeper');
     await setLocale(page, 'he');
     await page.goto(`${PATH}?month=${MONTH}`);
     await page.locator(`[data-supplier="${bakery}"]`).getByRole('button', { expanded: false }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(await expectShekelLeftOfDigits(page)).toEqual([]);
-    if (process.env.AU18_SHOTS) await page.screenshot({ path: `${process.env.AU18_SHOTS}/phone-390x844.png` });
+    await shot(page, 'phone-390x844');
+    const small = await page.getByTestId('missing-docs-page').evaluate((root) =>
+      [...root.querySelectorAll('a, button')]
+        .map((el) => ({ text: el.textContent, h: el.getBoundingClientRect().height }))
+        .filter((b) => b.h > 0 && b.h < 44),
+    );
+    expect(small).toEqual([]);
     await setLocale(page, 'en');
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'Missing documents' })).toBeVisible();
     expect(await axeSerious(page, '[data-testid="missing-docs-page"]')).toEqual([]);
+  });
   });
 });

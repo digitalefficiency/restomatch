@@ -20,7 +20,6 @@ export const he = {
     allocation: 'בלי מספר הקצאה',
     credits: 'זיכויים שלא התקבלו',
   },
-  vat: 'מע״מ',
   items: '{count, plural, one {פריט אחד} other {# פריטים}}',
   note: 'תעודה {number}',
   noteNoNumber: 'תעודה ללא מספר',

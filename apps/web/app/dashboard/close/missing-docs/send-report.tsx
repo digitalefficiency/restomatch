@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Mail } from 'lucide-react';
-import { Button } from '@/lib/components';
+import { Button, cn } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDateTime } from '@/lib/i18n/format';
 import { missingDocs } from '@/lib/i18n/messages/missingDocs';
@@ -26,8 +26,8 @@ export function SendReport({ month }: { month: string }) {
   });
   const done = send.isSuccess;
   return (
-    <div className="flex flex-wrap items-center gap-3 lg:ms-auto">
-      <p role="status" className="text-body-sm text-fg-secondary" data-testid="missing-docs-sent">
+    <div className="flex flex-wrap items-center gap-y-2 lg:ms-auto">
+      <p role="status" className={cn('text-body-sm text-fg-secondary', said && !done && 'me-3')} data-testid="missing-docs-sent">
         {said}
       </p>
       {done ? null : (

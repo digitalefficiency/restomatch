@@ -17,7 +17,8 @@ type Report = MissingDocsReport;
 type Supplier = Report['suppliers'][number];
 type Basis = 'excl' | 'incl' | 'vat';
 
-const PARTS = ['notes', 'invoices', 'allocation', 'credits'] as const;
+/** The VAT comes last, behind a rule: it is never read together with the other amounts. */
+const PARTS = ['notes', 'invoices', 'credits', 'allocation'] as const;
 type Part = (typeof PARTS)[number];
 
 /** Supplier, the four parts, the action: one set of columns for the head and every line. */
@@ -25,7 +26,7 @@ const LINE =
   'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 lg:grid-cols-[minmax(0,1.3fr)_repeat(4,minmax(7.5rem,1fr))_8.5rem] lg:gap-x-6';
 /** The VAT is its own figure: a rule before its column, on every line. */
 const VAT_COLUMN = 'lg:self-stretch lg:border-s lg:border-line-rule lg:ps-6';
-const LINK = 'touch-target text-fg-link underline-offset-2 hover:underline';
+const LINK = 'touch-target inline-flex items-center text-fg-link underline-offset-2 hover:underline';
 
 function Amount({ agorot, basis }: { agorot: number; basis: Basis }) {
   const locale = useLocale();
@@ -222,19 +223,6 @@ function Documents({ supplier: s, opensNotes }: { supplier: Supplier; opensNotes
           />
         ))}
       </Section>
-      <Section part="allocation" count={s.missingAllocation.length}>
-        {s.missingAllocation.map((d) => (
-          <Row
-            key={d.invoiceId}
-            href={invoiceHref(d.invoiceId)}
-            label={invoiceLabel(d.invoiceNumber)}
-            about={[day(d.day), d.daysLeft < 0 ? t('deductClosed') : d.requestedAt ? t('numberAsked', { date: formatDate(d.requestedAt, locale) }) : null]
-              .filter(Boolean)
-              .join(' · ')}
-            amount={<Amount agorot={d.vatAgorot} basis="vat" />}
-          />
-        ))}
-      </Section>
       <Section
         part="credits"
         count={s.creditsOwed?.count ?? 0}
@@ -251,6 +239,19 @@ function Documents({ supplier: s, opensNotes }: { supplier: Supplier; opensNotes
             label={invoiceLabel(c.invoiceNumber)}
             about={t('asked', { days: c.days })}
             amount={<Amount agorot={c.owedAgorot} basis={c.basis} />}
+          />
+        ))}
+      </Section>
+      <Section part="allocation" count={s.missingAllocation.length}>
+        {s.missingAllocation.map((d) => (
+          <Row
+            key={d.invoiceId}
+            href={invoiceHref(d.invoiceId)}
+            label={invoiceLabel(d.invoiceNumber)}
+            about={[day(d.day), d.daysLeft < 0 ? t('deductClosed') : d.requestedAt ? t('numberAsked', { date: formatDate(d.requestedAt, locale) }) : null]
+              .filter(Boolean)
+              .join(' · ')}
+            amount={<Amount agorot={d.vatAgorot} basis="vat" />}
           />
         ))}
       </Section>
