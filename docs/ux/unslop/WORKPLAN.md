@@ -261,7 +261,9 @@ node /tmp/check-partition.cjs . --manifest ../unslop-handoff/docs/ux/unslop/pack
 - Your own commits touch only your files and your seams. For the boundary check, give the script the paths of your own
   commits: `git log --no-merges --name-only --format= HEAD --not origin/main $(git branch -r --list
   'origin/claude/unslop-0[1-8]-*') | node … --changed UNSLOP-09 --stdin`.
-- **The joint pull request is #420**, open as a draft since 1 January, 00:05 UTC, at `9e4c5d83`.
+- **The joint pull request is #420**, open as a draft since 1 January, 00:05 UTC, first at `9e4c5d83`. Its last push is
+  `452b742b` (03:34 UTC): the same, with the repaired offline tests of UNSLOP-08 (`87960f55`) and the repair of the one test
+  that fails on the 2nd of a month. Only tests changed.
 - Your pull request is the one the owner merges. Its text lists the packages it carries, one line and a link each.
   Before you open it: the type check, lint, all unit tests with a test database, and `apps/web/e2e/UNSLOP-*.spec.ts` of
   every package, in parts.
@@ -436,7 +438,8 @@ and #400, without package 10.
   corrects both. Without these two, every step passes 6 of 6 except the tabs of the supplier page, below.
 - The tabs of the supplier page: 4 of 60 taps on "קטלוג" were lost in the production build, and 5 of 60 on a build of
   `main`, so this is older than our work. The page stands under `suppliers/loading.tsx`, the arrangement that hung the
-  taps on the receiving page. Without that file none of 60 was lost, and every other step passed too.
+  taps on the receiving page. Without that file none of 60 was lost, and every other step passed too. The cause was found
+  later: "Taps that are not caught" in the last part.
 - The browser suite up to `IA-01`: 3 failed that are on the list of 61, and `DS3-07.spec.ts:62` (he) once, the generated
   id of the closed "install the app" sheet in a dev server. No pass lost.
 - Again on `42d5a7a7` of UNSLOP-09 with `e994e9c9` (08): type check, web 3,400, API 4,238, worker 470 and the other
@@ -454,6 +457,12 @@ and #400, without package 10.
 - **The last time, on the last push of both**, 00:16 UTC on 1 January: #398 at `999ab58e`, `9e4c5d83` of UNSLOP-09, package 10
   at `b43434b7` and #412, with the three patches. Type checks clean, and every unit test passes: web 5,568, API 4,527 (20
   skipped), worker 479 and the other packages 858, none failed.
+- **Both together in the browser**, 03:35 to 04:11 UTC on 1 January: `452b742b` of UNSLOP-09 with `c2a7a164` of #398 and the
+  two patches for the second merge, on a finished build. 97 files, 1,162 passed and 13 failed; `main` fails 60 here. Nine of
+  the 13 fail on `main` in the same place, and `DS3-03.spec.ts:521` since January began. `W2-15.spec.ts:52` puts its probe
+  into a page that is still streaming in, which only a finished build does (it passes on GitHub). The last two are taps that
+  were not caught, `DS3-06.spec.ts:102` (settings) and `INV-04.spec.ts:457` ("ניקוי הסינון" of the approvals page). Neither
+  comes from joining: see "Taps that are not caught" in the last part. So nothing clashes between the two requests.
 
 **The whole browser suite, on `main` and on the joined version**, both on a finished build in the night of 31.12.2026 to
 01.01.2027 (22:00 UTC is midnight in Israel):
@@ -476,7 +485,7 @@ and #400, without package 10.
 - `check-soft-nav.mjs` on the final version: 21 of 24 steps passed. The supplier tabs lost one tap of 6 in Hebrew, as on
   `main`. "leaks explorer group-by" failed in both languages, because nothing is checked yet on the first of a month and the
   page shows no list; on December it passes 6 of 6 in both, and the step starts there from now on.
-- The final head is `9e4c5d83`: `1e583664`, the last test of package 06 (`b886a165`) and that one line of the navigation
+- The last head with a change in the product is `9e4c5d83`: `1e583664`, the last test of package 06 (`b886a165`) and that one line of the navigation
   check. Every package's last commit is in it. UNSLOP-09 saw all six of the others fail on `main` too when it repeated
   them there, `pilot-unread-invoices.spec.ts:73` in 10 of 15 tries (4 of 15 on ours).
 - Nothing that passes on `main` is lost. Six tests have a new name because an item changed them: `DS3-00` "lab money
@@ -514,8 +523,8 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 
 ## To tell the lead of the invoice area when #398 is ready
 
-- Two small things for the one that is merged second. Both are ready and tried on the last push of both, `999ab58e` of #398
-  and `9e4c5d83` of UNSLOP-09:
+- Two small things for the one that is merged second. Both are ready and tried on the last push of both, `c2a7a164` of #398
+  and `452b742b` of UNSLOP-09:
   1. **One conflict**, in `apps/web/lib/components/notifications/NavBadgesProvider.tsx`: #398 holds the answer in a store,
      and UNSLOP-08 shows a receiver's waiting deliveries on "היום". Take the invoice area's version of the file whole and
      put the second change on top of it.
@@ -536,7 +545,7 @@ unit of proof for the owner is "nothing new fails", with both numbers.
   # on claude/unslop-10-legal, after merging main into it
   git show origin/claude/unslop-audit:docs/ux/unslop/with-invoices-cookies.patch | git apply --index
   ```
-- **Words that item 22 retired and that stand in files of that area** are in #398 since `999ab58e`, its last push: nine
+- **Words that item 22 retired and that stand in files of that area** are in #398 since `999ab58e`: nine
   lines with the test that pins one of them (`with-invoices-words.patch`). Nobody has to apply that patch any more.
 - **Not every pull request closes by itself.** GitHub closes one only when its own base branch receives the commits, and this
   repository does not delete a branch after a merge. After the joint request is merged, nine close: #400, #405, #407, #408,
@@ -595,14 +604,35 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
 - On the bookkeeper's home a button breaks into two lines, on a computer and on a phone, because the column of the amount
   sets its width: "לבקשה מהספק" in Hebrew, "Open pay run" and "Ask the supplier" in English. The same on `main`.
 - 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.
-- **A tap on a tab of the supplier page is sometimes lost** in a production build: the address and the page do not change.
-  5 of 60 taps on "קטלוג" on `main`, 4 of 60 on the joined version. Counted again by UNSLOP-09, both builds at the same
-  time: 10 of 96 taps on `main`, 12 of 96 on ours, every time the tap on "קטלוג". The cause is `suppliers/loading.tsx`, which stands
-  above the page of one supplier; without it none of 60 was lost. The repair is to move that file and the list's page
-  into a folder of their own, so that the list keeps its loading picture. The same fault hung the taps on the receiving
-  page, and `UNSLOP-08` removed it there.
-  `UNSLOP-08` counted the same fault on two more pages that have a `loading.tsx` of their own, `/dashboard/recovery` and
-  `/dashboard/leaks/proof`: 6 of 16 taps each, on `main`. One yes of the owner can cover the three.
+- **Taps that are not caught: one cause, and one line repairs all of them.** In a production build a tap that stays on the same
+  page and changes only its address (a tab, a filter, a month) is sometimes lost. The browser asks, the answer is there after
+  0.2 seconds, and the page never shows it. A second tap is often lost as well. Counted on finished builds, the same page at
+  the same time with and without the corrected line:
+
+  | | today's `main` | both requests | both, with the line corrected |
+  | --- | --- | --- | --- |
+  | "מעקב ₪ חוזר" (`/dashboard/recovery`) | 12 of 24 lost | 41 of 64 | 0 of 64 |
+  | the page of a supplier | 3 of 24 | 11 of 64 | 0 of 64 |
+  | the menu of the settings | 4 of 24 | 4 of 32 | 0 of 32 |
+  | "ניקוי הסינון", approvals opened on one invoice (new in #398) | | 5 of 20 on #398 alone | 0 of 20 |
+  | the receipts under "קבלות" | 3 of 24 | 0 of 24 | 0 of 64 |
+
+  The cause is a known error of React (its pull request 36134). When the data arrives in the middle of a render,
+  `pingSuspendedRoot` drops that message and nothing draws the page again. The React inside Next 15.5.28 has it, and so has
+  15.5.31, the newest of that line; Next 16.3.0 is the first version with the correction. A `loading.tsx` above the page only
+  makes it more frequent, so moving such a file, as this plan said before, would have been half a repair. `next dev` does not
+  show the fault, and GitHub's browser job runs on `next dev`, so no check there can see it.
+
+  `lost-taps.patch` beside this file holds the repair: React's own correction as a patch of the library (`patches/`), its
+  entry in `package.json`, a test that it stays, and one line in the worker's `Dockerfile`, which fetches the libraries before
+  it has the sources and would stop without that folder. It fits #398 and #420, and `main` once one of them is merged:
+
+  ```bash
+  git show origin/claude/unslop-audit:docs/ux/unslop/lost-taps.patch | git apply --index && pnpm install
+  ```
+
+  It needs a yes of the owner. An update of Next inside 15.5 stops at `pnpm install` until the patch is renamed; 16.3.0 or
+  newer no longer needs it.
 - A receiver who works on a computer reads "קבלת סחורה" in the side menu, the browser tab and the breadcrumb, and "קבלות"
   as the title of that page. On the phone the bar and the title agree. The name in the menu would have to follow the role.
 - Item 20 needs people: a real iPhone (the question field with the keyboard open, and "היום" in airplane mode), and native

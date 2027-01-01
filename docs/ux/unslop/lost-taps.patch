@@ -1,0 +1,89 @@
+diff --git a/apps/web/lib/__tests__/react-lost-ping.test.ts b/apps/web/lib/__tests__/react-lost-ping.test.ts
+new file mode 100644
+index 00000000..02c275ff
+--- /dev/null
++++ b/apps/web/lib/__tests__/react-lost-ping.test.ts
+@@ -0,0 +1,19 @@
++import { readFileSync } from 'node:fs';
++import { createRequire } from 'node:module';
++import { describe, expect, it } from 'vitest';
++
++/**
++ * React can drop the message "the data is here" when it comes in the middle of a render (pull request 36134 of React). The
++ * page then never shows the answer: a tap on a tab, a filter or a month does nothing until the page is loaded again. Next
++ * 15.5 brings a React without the correction, so `patches/next@15.5.28.patch` adds it. Next has it from 16.3.0: the patch and
++ * this test go there. `next dev` does not show the fault; `scripts/check-soft-nav.mjs` counts the taps on a production build.
++ */
++describe('the React inside Next', () => {
++  it('keeps a ping that comes while it renders', () => {
++    const file = createRequire(import.meta.url).resolve('next/dist/compiled/react-dom/cjs/react-dom-client.production.js');
++    const source = readFileSync(file, 'utf8').replace(/\s+/g, ' ');
++    expect(source).toContain(
++      '0 === (executionContext & 2) ? prepareFreshStack(root, 0) : (workInProgressRootPingedLanes |= pingedLanes)',
++    );
++  });
++});
+diff --git a/apps/worker/Dockerfile b/apps/worker/Dockerfile
+index 373d5ca3..df4d7139 100644
+--- a/apps/worker/Dockerfile
++++ b/apps/worker/Dockerfile
+@@ -28,6 +28,8 @@ RUN --mount=type=secret,id=ca,required=false \
+ # 2) Download every package from the lockfile alone — this layer is cached until
+ #    pnpm-lock.yaml changes, so code-only changes rebuild in seconds.
+ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc* ./
++# The lockfile names the patched libraries, so the fetch needs their patches too.
++COPY patches ./patches
+ RUN --mount=type=secret,id=ca,required=false \
+     if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi; \
+     pnpm fetch --frozen-lockfile
+diff --git a/package.json b/package.json
+index 65b48c14..805eaf3a 100644
+--- a/package.json
++++ b/package.json
+@@ -103,6 +103,9 @@
+       "shell-quote@<1.9.0": "1.12.0",
+       "form-data@>=3.0.0 <3.0.5": "^3.0.5",
+       "nanoid@>=3.0.0 <3.3.18": "^3.3.18"
++    },
++    "patchedDependencies": {
++      "next@15.5.28": "patches/next@15.5.28.patch"
+     }
+   }
+ }
+diff --git a/patches/next@15.5.28.patch b/patches/next@15.5.28.patch
+new file mode 100644
+index 00000000..9619be1e
+--- /dev/null
++++ b/patches/next@15.5.28.patch
+@@ -0,0 +1,31 @@
++diff --git a/dist/compiled/react-dom/cjs/react-dom-client.development.js b/dist/compiled/react-dom/cjs/react-dom-client.development.js
++index 4376913076151ad78dcc4059ad4152fad25478da..4995c843e0dcb901efc61832ddb0e8728bd08885 100644
++--- a/dist/compiled/react-dom/cjs/react-dom-client.development.js
+++++ b/dist/compiled/react-dom/cjs/react-dom-client.development.js
++@@ -16469,8 +16469,9 @@
++           (workInProgressRootRenderLanes & 62914560) ===
++             workInProgressRootRenderLanes &&
++           now$1() - globalMostRecentFallbackTime < FALLBACK_THROTTLE_MS)
++-          ? (executionContext & RenderContext) === NoContext &&
++-            prepareFreshStack(root, 0)
+++          ? (executionContext & RenderContext) === NoContext
+++            ? prepareFreshStack(root, 0)
+++            : (workInProgressRootPingedLanes |= pingedLanes)
++           : (workInProgressRootPingedLanes |= pingedLanes),
++         workInProgressSuspendedRetryLanes === workInProgressRootRenderLanes &&
++           (workInProgressSuspendedRetryLanes = 0));
++diff --git a/dist/compiled/react-dom/cjs/react-dom-client.production.js b/dist/compiled/react-dom/cjs/react-dom-client.production.js
++index 755076a5cf15273f024c18fdc6a8805f1e36860b..8ba86221b864cfa4b416dec9af6023219835eab9 100644
++--- a/dist/compiled/react-dom/cjs/react-dom-client.production.js
+++++ b/dist/compiled/react-dom/cjs/react-dom-client.production.js
++@@ -11733,7 +11733,9 @@ function pingSuspendedRoot(root, wakeable, pingedLanes) {
++       (workInProgressRootRenderLanes & 62914560) ===
++         workInProgressRootRenderLanes &&
++       300 > now() - globalMostRecentFallbackTime)
++-      ? 0 === (executionContext & 2) && prepareFreshStack(root, 0)
+++      ? 0 === (executionContext & 2)
+++        ? prepareFreshStack(root, 0)
+++        : (workInProgressRootPingedLanes |= pingedLanes)
++       : (workInProgressRootPingedLanes |= pingedLanes),
++     workInProgressSuspendedRetryLanes === workInProgressRootRenderLanes &&
++       (workInProgressSuspendedRetryLanes = 0));
