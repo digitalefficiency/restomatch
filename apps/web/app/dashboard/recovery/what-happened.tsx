@@ -101,7 +101,7 @@ export async function WhatHappened({
               const v = summary.ageing[b];
               const w = ageingTotal > 0 ? Math.round((v / ageingTotal) * 100) : 0;
               return (
-                <li key={b} className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 py-2 text-body-sm">
+                <li key={b} className="grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center gap-3 py-2 text-body-sm">
                   <span className="text-fg-secondary">{t(`tracker.ageing.${b}`)}</span>
                   <span className="h-1.5 rounded-full bg-surface-2" aria-hidden="true">
                     {/* Money still owed is not good news: ink, and amber only past 60 days. */}

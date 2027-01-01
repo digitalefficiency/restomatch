@@ -3,8 +3,6 @@ import type { he } from './he';
 
 export const en: Shape<typeof he> = {
   title: 'Accounting export',
-  subtitle:
-    'Every checked invoice — including invoices with an open gap (flagged in the file). CSV for spreadsheets, or the Israeli “uniform file” (1000) for bookkeeping software.',
   summary: {
     label: 'What the file will contain',
     loading: 'Counting the invoices in this range…',

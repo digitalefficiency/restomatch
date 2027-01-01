@@ -45,10 +45,12 @@ export function ExportSummary({ from, to }: { from: string; to: string }) {
       ) : (
         <dl className="divide-y divide-line-rule">
           <div className="flex items-baseline justify-between gap-3 pb-1.5">
-            <dt className="text-row-title">{t('summary.invoices', { count: q.data.invoiceCount })}</dt>
+            <dt className="text-row-title">
+              {t('summary.invoices', { count: q.data.invoiceCount })}
+              <span className="ms-1.5 text-caption font-normal text-fg-tertiary">{basisText('incl', locale)}</span>
+            </dt>
             <dd className="text-right text-metric-sm">
               <Money value={Number(q.data.totalInclVat)} context="line" />
-              <span className="ms-1.5 text-caption font-normal text-fg-tertiary">{basisText('incl', locale)}</span>
             </dd>
           </div>
           {contents.data?.byStatus.map((s) => (

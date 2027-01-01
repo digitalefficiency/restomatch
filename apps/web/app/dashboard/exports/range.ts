@@ -58,9 +58,3 @@ export function rangeError(from: string, to: string): 'missing' | 'invalid' | nu
 export function withBom(csv: string): string {
   return csv.charCodeAt(0) === 0xfeff ? csv : `﻿${csv}`;
 }
-
-/** 'YYYY-MM-DD' → 'DD.MM.YYYY', without a clock or a time zone. */
-export function dayFirst(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return `${d}.${m}.${y}`;
-}

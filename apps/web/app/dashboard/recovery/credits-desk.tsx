@@ -242,7 +242,7 @@ export function CreditsDesk({
         <div className="flex flex-wrap items-center gap-1 max-lg:w-full max-lg:flex-row-reverse max-lg:justify-end">
           <Link
             href="/dashboard/leaks/claims"
-            className="touch-target inline-flex min-h-9 items-center rounded-control px-3 text-body-sm text-fg-secondary hover:text-fg"
+            className="inline-flex min-h-11 items-center lg:min-h-9 rounded-control px-3 text-body-sm text-fg-secondary hover:text-fg"
           >
             {t('tracker.lettersLink')}
           </Link>

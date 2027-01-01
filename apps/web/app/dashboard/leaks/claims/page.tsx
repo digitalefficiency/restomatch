@@ -92,7 +92,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
   const monthQuery = monthOffset ? `?m=${monthOffset}` : '';
 
   return (
-    <div className="mx-auto w-full max-w-3xl">
+    <div className="w-full max-w-3xl">
       <div className="print:hidden">
         <Link
           href={`/dashboard/leaks/breakdown${monthQuery}`}

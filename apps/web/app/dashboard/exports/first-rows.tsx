@@ -1,12 +1,12 @@
 'use client';
 
 import { Button, Money, Skeleton } from '@/lib/components';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
+import { formatDate } from '@/lib/i18n/format';
 import { originalProps } from '@/lib/i18n/original';
 import { accounting } from '@/lib/i18n/messages/accounting';
 import { trpc } from '@/lib/trpc/client';
 import type { FileKind } from './address';
-import { dayFirst } from './range';
 
 const TH = 'border-b border-line-rule px-2 py-2 text-caption font-medium text-fg-tertiary first:ps-0 last:pe-0';
 const TD = 'px-2 py-2 align-top first:ps-0 last:pe-0';
@@ -18,6 +18,8 @@ const TD = 'px-2 py-2 align-top first:ps-0 last:pe-0';
  */
 export function FirstRows({ from, to, kind, enabled }: { from: string; to: string; kind: FileKind; enabled: boolean }) {
   const t = useT(accounting);
+  const locale = useLocale();
+  const day = (iso: string | null) => (iso ? formatDate(`${iso}T12:00:00Z`, locale) : '—');
   const q = trpc.exports.contents.useQuery({ from, to }, { staleTime: 30_000, retry: false, enabled });
   const csv = kind === 'csv';
   const rows = (q.data?.firstRows ?? []).filter((r) => csv || (r.invoiceNumber && r.inclVatAgorot != null));
@@ -65,7 +67,7 @@ export function FirstRows({ from, to, kind, enabled }: { from: string; to: strin
                   <td className={`${TD} whitespace-nowrap text-start tabular-nums text-fg`}>
                     <bdi dir="ltr">{r.invoiceNumber ?? '—'}</bdi>
                   </td>
-                  <td className={`${TD} whitespace-nowrap tabular-nums text-fg-secondary`}>{r.date ? dayFirst(r.date) : '—'}</td>
+                  <td className={`${TD} whitespace-nowrap tabular-nums text-fg-secondary`}>{day(r.date)}</td>
                   <td className={`${TD} text-fg`}>
                     {r.supplierName ? <span {...originalProps(r.supplierName)}>{r.supplierName}</span> : '—'}
                     {r.supplierBusinessId ? <span className="block text-caption tabular-nums text-fg-tertiary">{r.supplierBusinessId}</span> : null}
@@ -89,7 +91,7 @@ export function FirstRows({ from, to, kind, enabled }: { from: string; to: strin
                 <span className="min-w-0 text-fg">
                   {r.supplierName ? <span {...originalProps(r.supplierName)}>{r.supplierName}</span> : '—'}
                   <span className="block text-caption tabular-nums text-fg-tertiary">
-                    <bdi dir="ltr">{r.invoiceNumber ?? '—'}</bdi> · {r.date ? dayFirst(r.date) : '—'}
+                    <bdi dir="ltr">{r.invoiceNumber ?? '—'}</bdi> · {day(r.date)}
                     {csv ? ` · ${t(`rowStatus.${r.status}`)}` : null}
                   </span>
                 </span>

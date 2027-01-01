@@ -82,7 +82,7 @@ export function StageNav({
         href={hrefOf('history')}
         aria-current={history ? 'page' : undefined}
         className={cn(
-          'touch-target inline-flex min-h-9 items-center gap-1.5 rounded-control px-2 text-body-sm max-lg:self-start',
+          'inline-flex min-h-11 items-center lg:min-h-9 gap-1.5 rounded-control px-2 text-body-sm max-lg:self-start',
           history ? 'bg-surface-sunken font-medium text-fg' : 'text-fg-secondary hover:text-fg',
         )}
       >

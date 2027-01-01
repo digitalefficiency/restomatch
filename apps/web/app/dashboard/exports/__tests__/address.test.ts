@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { fileKind, rangeFromAddress } from '../address';
-import { dayFirst } from '../range';
 
 describe('DS3-09 · the export address', () => {
   it('opens a range only when both days exist and are in order', () => {
@@ -15,8 +14,5 @@ describe('DS3-09 · the export address', () => {
     expect(fileKind(['rivhit', 'csv'])).toBe('rivhit');
     expect(fileKind('exe')).toBe('csv');
     expect(fileKind(undefined)).toBe('csv');
-  });
-  it('the range in words is day first', () => {
-    expect(dayFirst('2026-12-01')).toBe('01.12.2026');
   });
 });

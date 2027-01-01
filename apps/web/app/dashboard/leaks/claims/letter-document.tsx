@@ -124,7 +124,7 @@ export function LetterDocument({
                         </p>
                       ) : null}
                     </div>
-                    <div className="shrink-0 text-right">
+                    <div className="min-w-20 shrink-0 text-right">
                       <span className="font-semibold tabular-nums text-fg print:text-black" data-testid="letter-line-amount" data-amount={l.amount}>
                         {l.amountText}
                       </span>

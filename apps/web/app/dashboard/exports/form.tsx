@@ -24,7 +24,7 @@ import { base64ToBytes } from '../integrations/logic';
 import { FILE_KINDS, isPackageKind, type FileKind } from './address';
 import { FirstRows } from './first-rows';
 import { PackageResult, type PackageResultView } from './package-result';
-import { dayFirst, monthOfRange, presetRange, rangeError, withBom, type RangePreset } from './range';
+import { monthOfRange, presetRange, rangeError, withBom, type RangePreset } from './range';
 import { ExportSummary } from './summary';
 import { ExportPreview } from './preview';
 
@@ -87,6 +87,7 @@ export function ExportsForm({ initial, initialKind }: { initial: { from: string;
   const summary = trpc.exports.summary.useQuery({ from, to }, { staleTime: 30_000, retry: false, enabled: !invalid });
   const empty = !invalid && summary.data?.invoiceCount === 0;
   const month = monthOfRange(from, to);
+  const day = (iso: string) => formatDate(`${iso}T12:00:00Z`, locale);
   const activePreset = PRESETS.find((p) => {
     const r = presetRange(p);
     return r.from === from && r.to === to;
@@ -162,7 +163,7 @@ export function ExportsForm({ initial, initialKind }: { initial: { from: string;
                     {' · '}
                   </span>
                 ) : null}
-                <bdi>{dayFirst(from)}</bdi>–<bdi>{dayFirst(to)}</bdi>
+                <bdi>{day(from)}</bdi>–<bdi>{day(to)}</bdi>
               </p>
             )
           }
