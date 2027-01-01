@@ -46,7 +46,10 @@ describe('AU-10 the same paper twice, in the OCR job (DB)', () => {
   const saved = { ...process.env };
   let rid = '';
   let supplierId = '';
+  let n = 0;
+  /** The two papers are read with two numbers (one of them misread): an equal number is the number rule's. */
   async function readInvoice(source: 'email' | 'whatsapp') {
+    h.result = { ...(h.result as InvoiceOcrResult), invoiceNumber: `S-${++n}` };
     const [inv] = await db
       .insert(invoices)
       .values({ restaurantId: rid, supplierId, status: 'ocr_pending', source, rawImageUrl: `${SCAN_PREFIX}${rid}/x.pdf?token=t` })
@@ -68,7 +71,7 @@ describe('AU-10 the same paper twice, in the OCR job (DB)', () => {
     process.env.OCR_REAL_RESTAURANT_IDS = rid;
     supplierId = (await db.insert(suppliers).values({ restaurantId: rid, name: 'ירקות השדה', businessId: PRINTED }).returning())[0]!.id;
     const [p] = await db.insert(products).values({ restaurantId: rid, canonicalName: 'עגבנייה' }).returning();
-    await db.insert(productAliases).values({ productId: p!.id, supplierId: null, supplierNameRaw: 'עגבניות', confidence: '1.000' });
+    await db.insert(productAliases).values({ productId: p!.id, supplierId, supplierNameRaw: 'עגבניות', confidence: '1.000' });
   });
   afterEach(async () => {
     await qsql`DELETE FROM job_queue WHERE restaurant_id = ${rid}`;
@@ -79,7 +82,7 @@ describe('AU-10 the same paper twice, in the OCR job (DB)', () => {
 
   it('the second paper is held with the question and gets no match job; the first was matched', async () => {
     const first = await readInvoice('whatsapp');
-    expect([first.status, first.jobs]).toEqual(['matched', 1]);
+    expect([first.status, first.jobs], JSON.stringify(first.raw.reviewReasons)).toEqual(['matched', 1]);
     const second = await readInvoice('email');
     expect([second.status, second.jobs]).toEqual(['parsed', 0]);
     expect(second.raw).toMatchObject({ possibleDuplicateOf: { invoiceId: first.id, clean: true }, reviewReasons: ['possible_duplicate'] });

@@ -198,7 +198,7 @@ export function UploadInvoices({ primary }: { primary: boolean }) {
                       </p>
                     </div>
                   </div>
-                  {i.state === 'failed' ? (
+                  {i.state === 'failed' && i.why === 'failed' ? (
                     <Button
                       size="sm"
                       variant="secondary"
