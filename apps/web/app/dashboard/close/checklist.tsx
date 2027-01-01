@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Check, ChevronDown } from 'lucide-react';
 import { Button, LinkButton, Money, cn } from '@/lib/components';
@@ -8,16 +8,17 @@ import { formatNumber } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { accounting } from '@/lib/i18n/messages/accounting';
 import { basisText } from '@/lib/invoices/words';
-import { closeStep, openStep } from '../recovery/desk-url';
+import { closeStep, landOn, openStep } from '../recovery/desk-url';
 import type { Step, StepKey } from './steps';
 
-export type StepView = Omit<Step, 'amountIls'> & { agorot: number | null };
+export type StepView = Omit<Step, 'amountIls'> & { agorot: number | null; /** The VAT words under its amount, when its own sum decides them. */ basis?: string };
 
 /** What each step's amount is counted in, as its own screen counts it. The VAT step is VAT itself. */
 const BASIS: Record<StepKey, 'incl' | 'excl' | null> = {
   unchecked: 'incl',
   gaps: 'excl',
-  claims: 'excl',
+  // Requests are on several bases: the page says what this sum is.
+  claims: null,
   consolidated: 'incl',
   deliveryNotes: 'excl',
   vat: null,
@@ -46,12 +47,19 @@ export function CloseChecklist({ steps, vat }: { steps: StepView[]; vat: ReactNo
   const hasVat = steps.some((s) => s.key === 'vat' && s.state !== 'off');
   useEffect(() => {
     const follow = () => {
-      if (hasVat && window.location.hash === `#${VAT_ID}`) openStep('open', 'vat');
+      if (hasVat && window.location.hash === `#${VAT_ID}`) landOn('open', 'vat');
     };
     follow();
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, [hasVat]);
+
+  // A link may open a step that stands below a phone's first screen.
+  const list = useRef<HTMLOListElement>(null);
+  const linked = useRef(openKey);
+  useEffect(() => {
+    if (linked.current) list.current?.querySelector(`[data-step="${CSS.escape(linked.current)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, []);
 
   const toggle = (key: StepKey) => (openKey === key ? closeStep('open') : openStep('open', key));
 
@@ -73,7 +81,7 @@ export function CloseChecklist({ steps, vat }: { steps: StepView[]; vat: ReactNo
 
   return (
     <div className="mt-4 overflow-hidden rounded-card border border-line-rule bg-surface shadow-e1" onKeyDown={onKeyDown}>
-      <ol className="divide-y divide-line-rule" data-testid="close-steps">
+      <ol ref={list} className="divide-y divide-line-rule" data-testid="close-steps">
         {steps.map((s, i) => {
           const copy = `close.steps.${s.key}` as const;
           const open = openKey === s.key;
@@ -82,6 +90,7 @@ export function CloseChecklist({ steps, vat }: { steps: StepView[]; vat: ReactNo
             <li
               key={s.key}
               data-step={s.key}
+              className="scroll-my-24"
               data-state={s.state}
               data-primary={s.primary ? 'true' : undefined}
               hidden={s.state === 'done' && !unfolded}
@@ -134,7 +143,9 @@ export function CloseChecklist({ steps, vat }: { steps: StepView[]; vat: ReactNo
                         <span className={cn('block text-metric-sm', s.state === 'todo' ? 'text-fg' : 'text-fg-secondary')}>
                           <Money agorot={s.agorot} context="line" split quietParts />
                         </span>
-                        {BASIS[s.key] ? <span className="block text-caption text-fg-tertiary">{basisText(BASIS[s.key]!, locale)}</span> : null}
+                        {s.basis || BASIS[s.key] ? (
+                          <span className="block text-caption text-fg-tertiary">{s.basis ?? basisText(BASIS[s.key]!, locale)}</span>
+                        ) : null}
                       </>
                     )}
                   </span>

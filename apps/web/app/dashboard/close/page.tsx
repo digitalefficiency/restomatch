@@ -6,7 +6,8 @@ import { createServerCaller } from '@/lib/trpc/server';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { accounting } from '@/lib/i18n/messages/accounting';
-import { followUps } from '../recovery/logic';
+import { basisCaption } from '../recovery/basis';
+import { followUps, stageTotals } from '../recovery/logic';
 import { loadDecide, loadRecoveryClaims, loadVatAtRisk } from '../home/data';
 import { VatAtRiskCard } from '../vat-at-risk';
 import { CloseChecklist, type StepView } from './checklist';
@@ -81,6 +82,7 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
     href: st.href,
     primary: st.primary,
     openNow: st.openNow,
+    ...(st.key === 'claims' && claims ? { basis: basisCaption(stageTotals(claims).send.basis, locale) } : {}),
   }));
   const arrow = 'inline-flex h-9 w-9 items-center justify-center rounded-control text-fg-secondary transition-colors duration-micro ease-standard hover:bg-surface-2 hover:text-fg max-lg:h-11 max-lg:w-11';
 

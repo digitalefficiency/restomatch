@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { STAGES, stageAgorot, stageOf, stageTotals, supplierStep, waitingDays, type RecoveryStatus } from '../logic';
+import { overview } from '@/lib/i18n/messages/overview';
+import { basisCaption } from '../basis';
+import { STAGES, stageAgorot, stageOf, stageTotals, sumBasis, supplierStep, waitingDays, type RecoveryStatus } from '../logic';
 
 const NOW = '2027-01-01T10:00:00Z';
 const claim = (status: RecoveryStatus, over: Partial<Parameters<typeof supplierStep>[0][number]> = {}) => ({
@@ -9,7 +11,7 @@ const claim = (status: RecoveryStatus, over: Partial<Parameters<typeof supplierS
   creditedAgorot: status === 'credited' || status === 'recovered' ? 1000 : 0,
   claimedAt: '2026-12-01T10:00:00Z',
   letterSentAt: status === 'claimed' ? null : '2026-12-31T10:00:00Z',
-  discrepancyType: 'PRICE',
+  discrepancyType: 'PRICE_HIGHER',
   ...over,
 });
 
@@ -27,10 +29,10 @@ describe('DS3-09 · the four stages', () => {
   it('the stages add up to the requests they hold, to the agora', () => {
     const rows = [claim('claimed', { outstandingAgorot: 101 }), claim('claimed', { outstandingAgorot: 202 }), claim('letter_sent', { outstandingAgorot: 303 }), claim('recovered', { creditedAgorot: 404 }), claim('written_off')];
     const totals = stageTotals(rows);
-    expect(totals.send).toEqual({ count: 2, agorot: 303 });
-    expect(totals.wait).toEqual({ count: 1, agorot: 303 });
-    expect(totals.approved).toEqual({ count: 0, agorot: 0 });
-    expect(totals.returned).toEqual({ count: 1, agorot: 404 });
+    expect(totals.send).toEqual({ count: 2, agorot: 303, basis: 'excl' });
+    expect(totals.wait).toEqual({ count: 1, agorot: 303, basis: 'excl' });
+    expect(totals.approved).toEqual({ count: 0, agorot: 0, basis: 'excl' });
+    expect(totals.returned).toEqual({ count: 1, agorot: 404, basis: 'excl' });
     expect(STAGES.reduce((s, k) => s + totals[k].count, 0)).toBe(rows.filter((r) => stageOf(r)).length);
   });
 
@@ -56,5 +58,36 @@ describe('DS3-09 · days waiting', () => {
     expect(waitingDays(claim('letter_sent'), NOW)).toBe(1);
     expect(waitingDays(claim('letter_sent', { letterSentAt: '2027-01-02T10:00:00Z' }), NOW)).toBe(0);
     expect(waitingDays(claim('recovered'), NOW)).toBeNull();
+  });
+});
+
+describe('DS3-09 · a sum says "before VAT" only when every request in it is', () => {
+  const price = claim('claimed');
+  const duplicate = claim('claimed', { discrepancyType: 'DUPLICATE_INVOICE' });
+  const vat = claim('letter_sent', { discrepancyType: 'VAT_MISMATCH' });
+
+  it('one duplicate invoice among the requests makes its stage mixed, and no other stage', () => {
+    const totals = stageTotals([price, duplicate, claim('letter_sent')]);
+    expect(totals.send).toEqual({ count: 2, agorot: 2000, basis: 'mixed' });
+    expect(totals.wait.basis).toBe('excl');
+  });
+
+  it('requests of one other basis say that basis', () => {
+    const totals = stageTotals([duplicate, vat]);
+    expect(totals.send.basis).toBe('incl');
+    expect(totals.wait.basis).toBe('vat');
+  });
+
+  it('a request that adds ₪0 to the sum does not change its basis', () => {
+    expect(sumBasis([price, { ...duplicate, outstandingAgorot: 0 }], (c) => c.outstandingAgorot)).toBe('excl');
+    expect(sumBasis([], () => 0)).toBe('excl');
+  });
+
+  it("a mixed sum uses the home page's own words", () => {
+    for (const locale of ['he', 'en'] as const) {
+      expect(basisCaption('mixed', locale)).toBe(overview[locale].needs.basisMixed);
+    }
+    expect(basisCaption('excl', 'he')).toBe('לפני מע״מ');
+    expect(basisCaption('incl', 'he')).toBe('כולל מע״מ');
   });
 });

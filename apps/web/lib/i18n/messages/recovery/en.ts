@@ -245,7 +245,6 @@ export const en: Shape<typeof he> = {
     claims: 'Applied only to the selected claims ({count}, {amount}), oldest first.',
     selectClaims: 'Which claims does this credit note cover?',
     noneSelected: 'Select at least one claim',
-    vatNote: 'All tracker amounts are before VAT, like the leak on the dashboard.',
     submit: 'Save',
     cancel: 'Cancel',
     invalidAmount: 'Invalid amount',

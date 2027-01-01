@@ -13,6 +13,7 @@ import { recovery } from '@/lib/i18n/messages/recovery';
 import { singleKeysEnabled } from '@/lib/prefs';
 import { discrepancyLabel, displayName } from '../approvals/vocab';
 import type { LetterView } from '../leaks/claims/letter-view';
+import { basisCaption } from './basis';
 import { ClaimActions, ClaimAmount, ClaimStatus, DeskMessage } from './claim-cells';
 import { ClaimPeek } from './claim-peek';
 import { DeferredScope, UndoBar } from './deferred';
@@ -29,6 +30,7 @@ import {
   stageAgorot,
   stageOf,
   stageTotals,
+  sumBasis,
   supplierStep,
   waitingDays,
   type Stage,
@@ -199,6 +201,10 @@ export function CreditsDesk({
     const parts = STAGES.filter((s) => of[s].count > 0);
     return parts.length < 2 ? null : parts.map((s) => `${formatNumber(of[s].count, locale)} ${t(`desk.stage.${s}`)}`).join(' · ');
   };
+  // Every supplier's sum says its VAT basis once the sums on screen are not all before VAT.
+  const allExcl = sumBasis(shown, figure) === 'excl';
+  const basis = (g: Group) =>
+    allExcl ? null : <span className="block text-caption font-normal text-fg-tertiary">{basisCaption(sumBasis(g.claims, figure), locale)}</span>;
   const days = (g: Group) =>
     g.days == null ? null : (
       <span className={g.late ? 'font-medium text-warn' : 'text-fg-secondary'}>{t('desk.days', { days: formatNumber(g.days, locale) })}</span>
@@ -465,6 +471,7 @@ export function CreditsDesk({
                           <td className={cn(td, 'text-right tabular-nums text-fg-secondary')}>{formatNumber(g.claims.length, locale)}</td>
                           <td className={cn(td, 'whitespace-nowrap text-right font-medium tabular-nums', stage === 'returned' ? 'text-gold' : 'text-fg')} data-agorot={g.amount}>
                             <Money agorot={g.amount} context="line" split quietParts={stage !== 'returned'} />
+                            {basis(g)}
                           </td>
                           <td className={cn(td, 'whitespace-nowrap')}>{days(g)}</td>
                           <td className={cn(td, 'whitespace-nowrap text-end')}>{stepButton(g)}</td>
@@ -523,6 +530,7 @@ export function CreditsDesk({
                             <span className="min-w-0 text-row-title text-fg">{g.name}</span>
                             <span className={cn('shrink-0 font-medium tabular-nums', stage === 'returned' ? 'text-gold' : 'text-fg')} data-testid="group-outstanding">
                               <Money agorot={g.amount} context="line" split quietParts={stage !== 'returned'} />
+                              {basis(g)}
                             </span>
                           </span>
                           <span className="mt-0.5 flex flex-wrap gap-x-2 text-sub text-fg-secondary">

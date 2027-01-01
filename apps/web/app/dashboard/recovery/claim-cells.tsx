@@ -4,6 +4,8 @@ import { Money, Button, StatusChip, cn, type StatusTone } from '@/lib/components
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { recovery } from '@/lib/i18n/messages/recovery';
+import { amountBasisOf } from '../approvals/desk-facts';
+import { basisCaption } from './basis';
 import { basisOf, countdownOf, isCappedAway, menuMoves, nextStep, type Countdown, type RecoveryStatus } from './logic';
 import { RowMenu } from './row-menu';
 import { CREDITABLE, type Claim, type ClaimsApi, type Move, type Status } from './use-claims';
@@ -23,6 +25,7 @@ const TONE: Record<Status, StatusTone> = {
 /** Under a money cell: what the request asked, and what was credited with which document. */
 export function ClaimAmount({ c, api }: { c: Claim; api: ClaimsApi }) {
   const t = useT(recovery);
+  const locale = useLocale();
   const capped = isCappedAway(c);
   // Nothing owed: the request's basis (its capped share, never below what came back), "מתוך" beside it.
   const shown = c.outstandingAgorot > 0 || capped ? c.outstandingAgorot : basisOf(c);
@@ -31,6 +34,7 @@ export function ClaimAmount({ c, api }: { c: Claim; api: ClaimsApi }) {
       <span className="tabular-nums text-fg" data-testid={capped ? 'claim-capped-away' : undefined}>
         <Money agorot={shown} context="line" split />
       </span>
+      <span className="block text-caption text-fg-tertiary">{basisCaption(amountBasisOf(c.discrepancyType ?? ''), locale)}</span>
       {capped ? (
         <span className="block text-caption text-fg-tertiary">{t('tracker.cappedAway', { amount: api.ils(c.amountAgorot) })}</span>
       ) : shown !== c.amountAgorot ? (
