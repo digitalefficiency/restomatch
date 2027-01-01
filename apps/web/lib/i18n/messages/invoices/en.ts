@@ -56,7 +56,7 @@ export const en: Shape<typeof he> = {
     rematchedNote: 'The match was re-run.',
     rematchLater: "The match didn't run this time — run it again with the button above.",
     rematchAwaitingReview: 'This may be a duplicate invoice — check the number below, then run the match with the button above.',
-    rematchCreditDocument: 'This is a credit note, so no match was run. It is handled in the credits tracker.',
+    rematchCreditDocument: 'This is a credit note, and it waits in the credits tracker.',
     noLinesAddBelow: 'No lines yet — add the invoice lines below.',
     newLineDescription: 'Item as written on the invoice',
     newLineUnit: 'kg / unit',
