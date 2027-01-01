@@ -76,7 +76,7 @@ export const en: Shape<typeof he> = {
     vatProduce: '0% (fresh fruit and vegetables)',
     vatDefault: 'Restaurant default',
     vatOther: '{rate} (kept as is)',
-    vatHint: 'Fresh fruit and vegetable suppliers bill 0% VAT. Without this every invoice of theirs reads as a VAT mismatch.',
+    vatHint: 'Fresh fruit and vegetable suppliers bill 0% VAT. Without this every invoice of theirs shows a VAT gap.',
   },
   duplicate: {
     businessIdTitle: 'An active supplier already has this company ID',

@@ -190,7 +190,7 @@ export const en: Shape<typeof he> = {
       excluded: 'Out of the measure: {count} (consolidated / awaiting link / duplicate)',
       arrival: 'Arrival → matched (hours)',
       arrivalP: 'median {p50} · 90% {p90}',
-      exceptions: 'Exceptions',
+      exceptions: 'With a gap',
       decisionAge: 'Decision age (hours, median)',
       runs: 'Automation runs',
     },
