@@ -81,6 +81,12 @@ export const en: Shape<typeof he> = {
     },
     count: '{count, plural, one {# item} other {# items}}',
     notTracked: 'Not recorded yet',
+    held: {
+      credits: '{count, plural, one {# credit that arrived is not recorded or counted yet} other {# credits that arrived are not recorded or counted yet}}',
+      creditsVerb: 'Record the credits',
+      other: '{count, plural, one {# document that is not an invoice is not counted} other {# documents that are not invoices are not counted}}',
+      otherVerb: 'Check the documents',
+    },
     steps: {
       unchecked: { title: 'Invoices not checked yet', body: 'This month’s invoices still being read or waiting to be linked to an order', verb: 'Check invoices' },
       gaps: { title: 'Discrepancies awaiting a decision', body: 'The same figure as “Awaiting your decision” on the home page.', verb: 'Decide discrepancies' },
@@ -96,9 +102,12 @@ export const en: Shape<typeof he> = {
     vat: 'VAT',
     excludedLabel: 'Not in the file',
     count: '{count, plural, one {# invoice} other {# invoices}}',
+    documents: '{count, plural, one {# document} other {# documents}}',
+    recordedCredits: '{count, plural, one {# recorded credit is not in the file} other {# recorded credits are not in the file}}',
     fix: 'Fix',
     reasons: {
       notChecked: 'Not checked yet',
+      creditNote: 'Credits not recorded yet',
       duplicate: 'Flagged as duplicates',
       undated: 'No invoice date',
       notInUniform: 'Missing from the uniform file',

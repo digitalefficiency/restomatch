@@ -1,5 +1,6 @@
 import { creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
-import { and, inArray, invoices, not, sql, type Database } from '@restomatch/db';
+import { and, creditNotes, eq, gte, inArray, invoices, lte, not, sql, type Database } from '@restomatch/db';
+import { isFeatureOn } from '../lib/featureGate';
 import { carrierCoverageMany } from '../documents/resolve';
 import { fetchInvoices, placedInPeriodRows, unacceptedDuplicate, undatedRows } from '../routers/exports';
 import { EXPORTABLE_INVOICE_STATUSES, exportPeriodBounds } from './period';
@@ -51,6 +52,10 @@ export interface ExportPreview {
   disputedCount: number;
   /** Groups with count > 0 only, in EXCLUDED_REASONS order. */
   excluded: ExcludedGroup[];
+  /** Credit notes recorded in the range: the file carries purchases only, so none of them is in it. */
+  recordedCredits: number;
+  /** The credits desk is on here: where a waiting credit note is recorded. */
+  creditsDesk: boolean;
   /** In the file, but the supplier has no ח״פ (the 1000 file's field stays empty). */
   missingBusinessId: { count: number; supplierIds: string[] };
   /**
@@ -97,6 +102,13 @@ export async function computeExportPreview(db: Database, restaurantId: string, f
   // The 1000 file's own filter (routers/exports.ts uniform1000): number + total required.
   const notInUniform = rows.filter((r) => !r.invoiceNumber || r.totalInclVat === null);
   const noBizId = rows.filter((r) => !r.supplierBusinessId);
+  const [[credits], creditsDesk] = await Promise.all([
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(creditNotes)
+      .where(and(eq(creditNotes.restaurantId, restaurantId), gte(creditNotes.issuedOn, from), lte(creditNotes.issuedOn, to))),
+    isFeatureOn(db, restaurantId, 'recovery'),
+  ]);
   const supplierIds = [...new Set(noBizId.map((r) => r.supplierId).filter((s): s is string => !!s))];
   // G-09 (rounds 15–16): carriers whose printed total is short of their document's lines —
   // the answer's own coverage rule, judged on each group as it is now, in ONE query.
@@ -121,6 +133,8 @@ export async function computeExportPreview(db: Database, restaurantId: string, f
       group('undated', undated),
       group('notInUniform', notInUniform),
     ].filter((g) => g.count > 0),
+    recordedCredits: Number(credits?.n ?? 0),
+    creditsDesk,
     missingBusinessId: { count: noBizId.length, supplierIds: supplierIds.slice(0, PREVIEW_ID_LIMIT) },
     shortTotal: { count: short.length, invoiceIds: short.slice(0, PREVIEW_ID_LIMIT) },
   };

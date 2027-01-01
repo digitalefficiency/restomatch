@@ -1,0 +1,137 @@
+import { mkdirSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { OWNER_STATE, PORT } from './env';
+import { collectPageErrors, e2eSql } from './helpers';
+
+/**
+ * A supplier's credit note that arrived as a document: the desk proposes it, one press records it or
+ * returns it to the invoices, and the close and the export preview say how many wait.
+ * CREDIT_LOOP_SHOTS=<dir> keeps pictures.
+ */
+const SHOTS = process.env.CREDIT_LOOP_SHOTS;
+test.use({ storageState: OWNER_STATE, deviceScaleFactor: SHOTS ? 2 : 1 });
+
+const NUMBER = 'CN-E2E-1';
+let claim: { id: string; row: Record<string, unknown>; supplierId: string; restaurantId: string; agorot: number };
+let startedAt: Date;
+let documentId: string;
+
+async function shot(page: Page, name: string) {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  await page.addStyleTag({ content: 'nextjs-portal, [data-testid="worker-status-banner"] { display: none !important; }' });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
+
+test.beforeAll(async () => {
+  const sql = e2eSql();
+  // An open request measured before VAT: the document is worth exactly it, with 18% VAT on top.
+  const [c] = await sql`
+    select c.id, to_jsonb(c) as row, c.supplier_id, c.restaurant_id, (c.amount_agorot - c.credited_agorot)::int as agorot
+    from recovery_claims c join discrepancies d on d.id = c.discrepancy_id
+    join memberships m on m.restaurant_id = c.restaurant_id join users u on u.id = m.user_id and u.email = 'owner@kfar-hazeitim.test'
+    where c.status in ('letter_sent', 'claimed') and c.amount_agorot > c.credited_agorot and d.type = 'PRICE_HIGHER'
+    order by c.claimed_at, c.id limit 1`;
+  claim = { id: c!.id, row: c!.row, supplierId: c!.supplier_id, restaurantId: c!.restaurant_id, agorot: c!.agorot };
+  startedAt = (await sql`select now() as now`)[0]!.now as Date;
+  await sql.end();
+});
+
+async function reset() {
+  const sql = e2eSql();
+  try {
+    await sql`delete from recovery_events where created_at >= ${startedAt} and claim_id = ${claim.id}`;
+    await sql`update recovery_claims c set status = o.status, credited_agorot = o.credited_agorot, credit_note_id = o.credit_note_id, credited_at = o.credited_at
+      from jsonb_populate_record(null::recovery_claims, ${sql.json(claim.row as never)}) o where o.id = c.id`;
+    await sql`delete from credit_notes where number = ${NUMBER}`;
+    await sql`delete from invoices where invoice_number = ${NUMBER}`;
+  } finally {
+    await sql.end();
+  }
+}
+test.beforeEach(async ({ context }) => {
+  await reset();
+  if (SHOTS) await context.addCookies([{ name: 'rm_cookie_consent', value: 'necessary', url: `http://localhost:${PORT}` }]);
+  const sql = e2eSql();
+  const excl = claim.agorot / 100;
+  const vat = Math.round(claim.agorot * 0.18) / 100;
+  const payload = { raw: { kind: 'credit_note', reviewReasons: ['doc_kind_credit_note'] } };
+  const [row] = await sql`
+    insert into invoices (restaurant_id, supplier_id, invoice_number, invoice_date, total_excl_vat, vat_amount, total_incl_vat, status, source, ocr_payload)
+    values (${claim.restaurantId}, ${claim.supplierId}, ${NUMBER}, date_trunc('day', now()), ${excl.toFixed(2)}, ${vat.toFixed(2)}, ${(excl + vat).toFixed(2)}, 'parsed', 'photo', ${sql.json(payload)})
+    returning id`;
+  documentId = row!.id;
+  await sql.end();
+});
+test.afterAll(reset);
+
+const state = async () => {
+  const sql = e2eSql();
+  const [r] = await sql`
+    select (select count(*)::int from credit_notes where idempotency_key = ${documentId}) as notes,
+           (select amount_agorot::int from credit_notes where idempotency_key = ${documentId}) as agorot,
+           (select status from recovery_claims where id = ${claim.id}) as claim,
+           (select ocr_payload -> 'raw' ->> 'kind' from invoices where id = ${documentId}) as kind`;
+  await sql.end();
+  return r!;
+};
+
+for (const [where, viewport] of [
+  ['1440', { width: 1440, height: 900 }],
+  ['390', { width: 390, height: 844 }],
+] as const) {
+  test(`${where}: the document is proposed with the request it fits, and one press records it once`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const errors = collectPageErrors(page);
+    await page.goto('/dashboard/recovery#credit-documents');
+    const row = page.locator(`[data-document="${documentId}"]`);
+    await expect(row.getByTestId('credit-document-printed')).toContainText('כולל מע״מ');
+    await expect(row.getByRole('checkbox', { checked: true })).toHaveCount(1);
+    expect(await state()).toMatchObject({ notes: 0, kind: 'credit_note' });
+    // Nothing runs off the side of the screen, and both presses are a full touch target.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (where === '390') for (const id of ['approve', 'invoice']) expect((await row.getByTestId(`credit-document-${id}`).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await row.scrollIntoViewIfNeeded();
+    await shot(page, `document-${where}`);
+
+    await row.getByTestId('credit-document-approve').click();
+    await expect(page.getByText('הזיכוי נרשם.')).toBeVisible();
+    await expect(row).toHaveCount(0);
+    expect(await state()).toMatchObject({ notes: 1, agorot: claim.agorot, claim: 'credited' });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('"a regular invoice" puts it back with the invoices and records no credit', async ({ page }) => {
+  await page.goto('/dashboard/recovery');
+  const row = page.locator(`[data-document="${documentId}"]`);
+  await row.getByTestId('credit-document-invoice').click();
+  await expect(page.getByText('המסמך חזר לחשבוניות ונספר.')).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect(await state()).toMatchObject({ notes: 0, kind: 'tax_invoice' });
+});
+
+test('the close and the export preview say one waits, and lead to it', async ({ page }) => {
+  const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit' }).format(new Date());
+  await page.goto(`/dashboard/close?month=${month}`);
+  const held = page.getByTestId('close-held-documents');
+  await expect(held).toContainText('זיכוי אחד שהגיע עוד לא נרשם ולא נספר');
+  await shot(page, 'document-close');
+  await held.getByRole('link').click();
+  await expect(page.locator(`[data-document="${documentId}"]`)).toBeVisible();
+
+  await page.goto(`/dashboard/exports?from=${month}-01&to=${month}-28`);
+  const group = page.locator('[data-testid="export-preview"] [data-reason="creditNote"]');
+  await expect(group).toContainText('מסמך אחד');
+  await expect(page.getByTestId('export-fix-creditNote')).toHaveAttribute('href', '/dashboard/recovery#credit-documents');
+});
+
+test('"what happened" says how long a credit takes, without an amount', async ({ page }) => {
+  await page.goto('/dashboard/recovery?tab=history');
+  const card = page.getByTestId('recovery-timings');
+  await expect(card).toContainText('כמה זמן לוקח זיכוי');
+  await expect(card).not.toContainText('₪');
+  await card.scrollIntoViewIfNeeded();
+  await shot(page, 'timings');
+});

@@ -110,6 +110,8 @@ describe('a credit of ₪30,000 before VAT, ₪35,400 with it', () => {
     });
     const notes = await db.select().from(creditNotes).where(eq(creditNotes.restaurantId, A.restaurantId));
     expect(notes).toHaveLength(1);
+    // The accountant's file carries purchases only: the preview says a recorded credit is not in it.
+    expect(await caller().exports.preview(PERIOD)).toMatchObject({ recordedCredits: 1, creditsDesk: true });
     expect(notes[0]).toMatchObject({ amountAgorot: 3_000_000, number: 'CN-30000', idempotencyKey: id });
   });
 
