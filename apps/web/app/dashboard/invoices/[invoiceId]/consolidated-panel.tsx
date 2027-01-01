@@ -30,6 +30,9 @@ const PRODUCT_TONE: Record<ConsolidatedProposal['products'][number]['status'], B
   not_billed: 'neutral',
 };
 
+type NoteSum = NonNullable<ConsolidatedProposal['noteSums']>[number];
+const SUM_TONE: Partial<Record<NoteSum['state'], BadgeTone>> = { fits: 'accent', above: 'warning', no_price: 'warning' };
+
 type Finding = ConsolidatedProposal['findings'][number];
 type ReviewItem = NonNullable<ConsolidatedProposal['reviewItems']>[number];
 
@@ -90,6 +93,7 @@ export function ConsolidatedPanel({
             : null;
     const name =
       headerLabel ?? (f.productName ? displayName(f.productName, f.productNameEn, locale).primary : t('products.unnamed'));
+    if (f.noteSum && f.actual != null && f.expected != null) return t('finding.noteSum', { billed: ils(f.actual), received: ils(f.expected), delta: ils(f.deltaAmount) });
     if (f.alreadyBilledOn) return t('finding.twice', { other: f.alreadyBilledOn.invoiceNumber ?? '—', delta: ils(f.deltaAmount) });
     if ((f.type === 'PRICE_HIGHER' || f.type === 'PRICE_LOWER') && f.qty != null && f.actual != null && f.expected != null) {
       return t('finding.price', {
@@ -103,6 +107,21 @@ export function ConsolidatedPanel({
     }
     return t('finding.other', { name, delta: ils(f.deltaAmount) });
   };
+  // AU-09: an invoice that lists notes and their sums is read note by note.
+  const sums = new Map((proposal.noteSums ?? []).map((r) => [r.number, r]));
+  const sumOf = (number: string | null) => (number ? sums.get(number) : undefined);
+  const stateOf = (n: ConsolidatedProposal['deliveryNotes'][number]) => {
+    const r = sumOf(n.number);
+    return r ? <Badge tone={SUM_TONE[r.state] ?? 'neutral'}>{t(`noteSum.${r.state}`)}</Badge> : <Badge tone={NOTE_TONE[n.status]}>{t(`notes.${n.status}`)}</Badge>;
+  };
+  /** What came on the note; goods with no order price have no value, and a part of one is not said. */
+  const valueOf = (n: ConsolidatedProposal['deliveryNotes'][number]) => (sumOf(n.number)?.state === 'no_price' ? <CellStateView state="na" /> : ils(n.receivedValueIls));
+  const billedOf = (number: string | null) => {
+    const agorot = sumOf(number)?.billedAgorot;
+    return agorot == null ? null : ils(agorot / 100);
+  };
+  // The printed page goes to the supplier: of the notes' sums it holds the letter, not the notes billed less.
+  const onScreen = sums.size > 0 ? 'print:hidden' : '';
   const findingsOf = (number: string | null) => (number ? leaking.filter((f) => f.deliveryNoteNumber === number) : []);
   // The ask is the API's claim, capped exactly like the claims letters and split by
   // each line's VAT basis (lib/claims.ts): "+ מע״מ" only on amounts before VAT.
@@ -120,7 +139,7 @@ export function ConsolidatedPanel({
   const review = proposal.reviewItems ?? [];
   const pending = proposal.pendingNotes ?? [];
   const reviewOnly =
-    proposal.status === 'differences' && exclAsk + inclAsk <= 0 && totals.leakIls <= 0 && review.some((r) => r.blocksMatched);
+    proposal.status === 'differences' && exclAsk + inclAsk <= 0 && totals.leakIls <= 0 && (sums.size > 0 || review.some((r) => r.blocksMatched));
   const showDifferences = proposal.status === 'differences' && !reviewOnly;
   /** One review row, its parts joined: "ת.מ. 9001 · חשבונית A-M-1 · 36.00 ₪". ₪ only when known — never ₪0. */
   const reviewParts = (r: ReviewItem) =>
@@ -158,7 +177,9 @@ export function ConsolidatedPanel({
         </div>
       ) : null}
 
-      <SectionHeader title={t('title')} subtitle={t('subtitle', { period })} />
+      <div className={onScreen}>
+        <SectionHeader title={t('title')} subtitle={t('subtitle', { period })} />
+      </div>
       {set}
 
       {/* T4: a proposal, not counted yet — calm and neutral. */}
@@ -252,7 +273,7 @@ export function ConsolidatedPanel({
               >
                 <Badge tone="neutral">{t('review.pending')}</Badge>
                 <span className="text-ink">
-                  <bdi>{[t('finding.note', { number: p.number }), t('review.billed', { amount: ils(p.billedIls) })].join(' · ')}</bdi>
+                  <bdi>{[t('finding.note', { number: p.number }), p.billedIls == null ? null : t('review.billed', { amount: ils(p.billedIls) })].filter(Boolean).join(' · ')}</bdi>
                 </span>
               </li>
             ))}
@@ -261,12 +282,12 @@ export function ConsolidatedPanel({
       ) : null}
 
       {proposal.deliveryNotes.length > 0 ? (
-        <>
+        <div className={onScreen} data-testid="xmatch-notes-block">
           <dl className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="xmatch-totals">
             {[
               [t('totals.notes'), ils(totals.deliveryNotesIls)],
               [t('totals.invoice'), ils(totals.invoiceSubtotalIls)],
-              [t('totals.difference'), <Delta key="d" current={totals.invoiceSubtotalIls} previous={totals.deliveryNotesIls} goodWhen="down" />],
+              [t(sums.size > 0 ? 'totals.gap' : 'totals.difference'), <Delta key="d" current={totals.invoiceSubtotalIls} previous={totals.deliveryNotesIls} goodWhen="down" />],
             ].map(([label, value]) => (
               <div key={String(label)} className="rounded-xl border border-line bg-surface-2 px-4 py-3">
                 <dt className="text-xs text-muted">{label}</dt>
@@ -286,14 +307,15 @@ export function ConsolidatedPanel({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-xs text-ink">{n.number ?? <CellStateView state="na" />}</span>
                   <span className="text-xs text-muted">{day(n.receivedAt)}</span>
-                  <Badge tone={NOTE_TONE[n.status]}>{t(`notes.${n.status}`)}</Badge>
+                  {stateOf(n)}
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-2">
-                  <span className="font-mono tabular-nums text-ink">{ils(n.receivedValueIls)}</span>
+                  <span className="font-mono tabular-nums text-ink">{valueOf(n)}</span>
+                  {billedOf(n.number) ? <bdi className="text-xs text-muted">{t('review.billed', { amount: billedOf(n.number)! })}</bdi> : null}
                   {n.deltaIls > 0 ? <span className="font-mono font-semibold tabular-nums text-ink">{ils(n.deltaIls)}</span> : null}
                 </div>
                 {findingsOf(n.number).map((f, i) => (
-                  <p key={i} className="mt-1 text-xs text-danger">
+                  <p key={i} className={`mt-1 text-xs ${f.noteSum ? 'text-ink' : 'text-danger'}`}>
                     {findingText(f)}
                   </p>
                 ))}
@@ -313,6 +335,7 @@ export function ConsolidatedPanel({
                   <th scope="col" className={`${cell} text-start font-semibold`}>{t('notes.date')}</th>
                   <th scope="col" className={`${cell} text-start font-semibold`}>{t('notes.po')}</th>
                   <th scope="col" className={`${cell} text-end font-semibold`}>{t('notes.value')}</th>
+                  {sums.size > 0 ? <th scope="col" className={`${cell} text-end font-semibold`}>{t('notes.billed')}</th> : null}
                   {noteDeltas ? <th scope="col" className={`${cell} text-end font-semibold`}>{t('notes.delta')}</th> : null}
                   <th scope="col" className={`${cell} text-end font-semibold`}>{t('notes.state')}</th>
                 </tr>
@@ -324,14 +347,17 @@ export function ConsolidatedPanel({
                       <td className={`${cell} font-mono text-xs text-ink`}>{n.number ?? <CellStateView state="na" />}</td>
                       <td className={`${cell} text-ink`}>{day(n.receivedAt)}</td>
                       <td className={`${cell} font-mono text-xs text-muted`}>{n.poRef ?? t('notes.noRef')}</td>
-                      <td className={`${cell} text-end font-mono tabular-nums text-ink`}>{ils(n.receivedValueIls)}</td>
+                      <td className={`${cell} text-end font-mono tabular-nums text-ink`}>{valueOf(n)}</td>
+                      {sums.size > 0 ? (
+                        <td className={`${cell} text-end font-mono tabular-nums text-ink`}>{billedOf(n.number) ?? <CellStateView state="na" />}</td>
+                      ) : null}
                       {noteDeltas ? (
                         <td className={`${cell} text-end font-mono tabular-nums ${n.deltaIls > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
                           {n.deltaIls > 0 ? ils(n.deltaIls) : <CellStateView state="na" />}
                         </td>
                       ) : null}
                       <td className={`${cell} text-end`}>
-                        <Badge tone={NOTE_TONE[n.status]}>{t(`notes.${n.status}`)}</Badge>
+                        {stateOf(n)}
                       </td>
                     </tr>,
                   ];
@@ -339,7 +365,7 @@ export function ConsolidatedPanel({
                   if (fs.length > 0) {
                     rows.push(
                       <tr key={`${n.grId}-f`} data-testid="xmatch-note-finding">
-                        <td colSpan={noteDeltas ? 6 : 5} className="px-3 pb-2 text-xs text-danger">
+                        <td colSpan={5 + (noteDeltas ? 1 : 0) + (sums.size > 0 ? 1 : 0)} className={`px-3 pb-2 text-xs ${fs.every((f) => f.noteSum) ? 'text-ink' : 'text-danger'}`}>
                           {fs.map((f) => findingText(f)).join(' · ')}
                         </td>
                       </tr>,
@@ -350,7 +376,7 @@ export function ConsolidatedPanel({
               </tbody>
             </table>
           </div>
-        </>
+        </div>
       ) : null}
 
       {proposal.products.length > 0 ? (

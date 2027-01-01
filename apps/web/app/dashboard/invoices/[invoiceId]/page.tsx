@@ -205,7 +205,8 @@ export default async function InvoiceCockpitPage({
         canRematch={canRematch && !detail.consolidated}
         // Open in edit mode while there is nothing to decide yet: still being read, or no lines
         // (a failed read that a person has already completed opens on the lines, like #222's list).
-        startEditing={invoice.status === 'ocr_pending' || invoice.lines.length === 0}
+        // A month invoice that lists only its notes has none to add: it opens on the comparison.
+        startEditing={invoice.status === 'ocr_pending' || (invoice.lines.length === 0 && !noteSet?.chosen.noteSums)}
         fieldMounted={fieldMounted}
         // Today's held-reasons note and VAT note, inside the payment block (their test ids kept).
         paymentNotes={

@@ -31,7 +31,7 @@ const withSql = async <T>(fn: (sql: Sql) => Promise<T>): Promise<T> => {
 };
 
 async function cleanup(sql: Sql) {
-  const sup = sql`select id from suppliers where name = 'AU09 ירקות'`;
+  const sup = sql`select id from suppliers where name in ('AU09 ירקות', 'AU09 מאפייה')`;
   const pos = sql`select id from purchase_orders where supplier_id in (${sup})`;
   const inv = sql`select id from invoices where supplier_id in (${sup})`;
   await sql`delete from audit_log where entity_id in (${inv})`;
@@ -42,10 +42,12 @@ async function cleanup(sql: Sql) {
   await sql`delete from po_lines where po_id in (${pos})`;
   await sql`delete from purchase_orders where supplier_id in (${sup})`;
   await sql`delete from products where canonical_name = 'AU09 עגבניות'`;
-  await sql`delete from suppliers where name = 'AU09 ירקות'`;
+  await sql`delete from suppliers where name in ('AU09 ירקות', 'AU09 מאפייה')`;
 }
 
 let twoFit: string;
+/** Lists four notes and their sums, and no products: one billed above, one below, one not received. */
+let notesOnly: string;
 test.beforeAll(() =>
   withSql(async (sql) => {
     await cleanup(sql);
@@ -69,6 +71,23 @@ test.beforeAll(() =>
     twoFit = inv!.id;
     await sql`insert into invoice_lines (invoice_id, product_id, raw_description, qty_billed, unit, unit_price_billed, line_total)
       values (${twoFit}, ${p!.id}, 'AU09 עגבניות', 16, 'kg', 9, 144)`;
+
+    const [baker] = await sql<{ id: string }[]>`insert into suppliers (restaurant_id, name) values (${r!.id}, 'AU09 מאפייה') returning id`;
+    for (const [day, qty, number] of [[5, 10, '80001'], [12, 6, '80002'], [20, 8, '80003']] as const) {
+      const at = `2026-10-${String(day).padStart(2, '0')}T06:00:00Z`;
+      const [po] = await sql<{ id: string }[]>`
+        insert into purchase_orders (restaurant_id, supplier_id, expected_delivery_at, status, source) values (${r!.id}, ${baker!.id}, ${at}, 'closed', 'manual') returning id`;
+      const [pl] = await sql<{ id: string }[]>`
+        insert into po_lines (po_id, product_id, qty_ordered, unit, unit_price_expected) values (${po!.id}, ${p!.id}, ${qty}, 'kg', 10) returning id`;
+      const [gr] = await sql<{ id: string }[]>`
+        insert into goods_receipts (restaurant_id, po_id, received_at, status, notes) values (${r!.id}, ${po!.id}, ${at}, 'completed', ${`ת.מ. ${number}`}) returning id`;
+      await sql`insert into gr_lines (gr_id, po_line_id, product_id, qty_received, qty_rejected) values (${gr!.id}, ${pl!.id}, ${p!.id}, ${qty}, 0)`;
+    }
+    const deliveryNotes = [['80001', 120, '05'], ['80002', 60, '12'], ['80003', 70, '20'], ['80004', 40, '27']].map(([number, totalExclVat, d]) => ({ number, totalExclVat, date: `2026-10-${d}` }));
+    const [only] = await sql<{ id: string }[]>`
+      insert into invoices (restaurant_id, supplier_id, invoice_number, invoice_date, total_excl_vat, vat_amount, total_incl_vat, status, source, ocr_payload)
+      values (${r!.id}, ${baker!.id}, 'AU09-N', '2026-10-31T10:00:00Z', 290, 52.2, 342.2, 'parsed', 'manual', ${sql.json({ ...payload, raw: { ...payload.raw, deliveryNotes } } as never)}) returning id`;
+    notesOnly = only!.id;
   }),
 );
 test.afterAll(() => withSql(cleanup));
@@ -171,6 +190,41 @@ test('two sets fit: the notes that differ side by side; chosen, then out of date
   await expect(undo).toHaveCount(0);
   const { events } = (await (await page.request.get(`/api/trpc/invoices.history?input=${encodeURIComponent(JSON.stringify({ json: { invoiceId: twoFit } }))}`)).json()).result.data.json as { events: Array<{ kind: string; by: string }> };
   expect(events.slice(0, 2).map((e) => [e.kind, e.by])).toEqual([['set_undone', 'owner'], ['set_checked', 'owner']]);
+  expect(errors).toEqual([]);
+});
+
+test('an invoice that lists only notes: each against what came, a letter for the one billed above, no lines table', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  await open(page, notesOnly);
+  const panel = page.getByTestId('consolidated-panel');
+  const row = (n: string) => panel.getByTestId('xmatch-notes').locator('tbody tr', { has: page.getByRole('cell', { name: n, exact: true }) });
+  await expect(row('80001')).toContainText(he.noteSum.above);
+  await expect(row('80002')).toContainText(he.noteSum.fits);
+  await expect(row('80003')).toContainText(he.noteSum.below);
+  await expect(panel.getByTestId('xmatch-review-note_not_in_system')).toContainText('80004');
+  await expect(panel.getByTestId('xmatch-note-finding')).toContainText('120.00');
+  await expect(panel.getByTestId('xmatch-products')).toHaveCount(0);
+  // Not in edit mode, no empty table, nothing that asks for lines.
+  await expect(page.getByTestId('add-invoice-line-row')).toHaveCount(0);
+  await expect(page.locator('#inv-num')).toHaveCount(0);
+  const whole = (name: string) => (process.env.AU09_SHOTS ? panel.screenshot({ animations: 'disabled', path: `${SHOTS}/${name}.png` }) : undefined);
+  await whole('notes-only-1440-he');
+
+  await page.emulateMedia({ media: 'print' });
+  const letter = page.getByTestId('xmatch-letter');
+  await expect(letter.locator('li')).toHaveCount(1);
+  await expect(letter.locator('li')).toContainText('80001');
+  // What the supplier gets says nothing of the note billed less.
+  await expect(panel.getByText('80003').filter({ visible: true })).toHaveCount(0);
+  await whole('notes-only-letter-he');
+  await page.emulateMedia({ media: 'screen' });
+
+  await page.setViewportSize(PHONE);
+  await open(page, notesOnly);
+  await expect(panel.getByTestId('xmatch-note-cards')).toContainText(he.noteSum.below);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width + 1);
+  await page.setViewportSize({ ...PHONE, height: 2600 }); // the bar at the foot, out of the picture
+  await whole('notes-only-390-he');
   expect(errors).toEqual([]);
 });
 
