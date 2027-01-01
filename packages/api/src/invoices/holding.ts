@@ -20,7 +20,7 @@ import { openPageQuestionSql } from '../documents/questions';
 import { buildRules, evaluateApproval, resolveApprovalThresholds, type ApprovalThresholds } from '../approvals/engine';
 import { vatBasisOf, type VatBasis } from '../lib/claims';
 import type { WAIVE_REASON_CODES } from '../routers/approvals';
-import { canActOn } from '../lib/roles';
+import { canDecideGap } from '../lib/roles';
 import { localDateKeyInTz } from '../lib/time';
 import { DISCREPANCY_CLAIMED, discrepancyDecidableSql } from '../lifecycle/predicates';
 import { heldRolesOf, holderOf, type HeldRoles } from './holders';
@@ -40,7 +40,7 @@ import type { InvoiceState } from './state';
  * desk counts. The open ₪ comes from `approvals/awaiting.ts` (`awaitingDecisionDetail`, the
  * letters' rule with the per-invoice cap), never from a sum of its own. WHOSE a gap is comes from
  * `holders.ts` (`holderOf`: the routed role, or the owner when nobody holds it); who may DECIDE it
- * is `canActOn` on the stored role, and the two are never mixed. The server returns
+ * is `canDecideGap` on the stored role and rule, and the two are never mixed. The server returns
  * structures and never a printed word: `apps/web/lib/invoices/words.ts` words them (the
  * stored `rule_name` holds the retired word "הפרש", so it is never shown).
  */
@@ -485,7 +485,7 @@ export function leadingGap(
 
 /**
  * Pure: the first gap `viewer` may decide (the viewer's own first, blocking before warning, the
- * longest wait first), or null. Who may decide what is `canActOn` on the stored role, unchanged.
+ * longest wait first), or null. Who may decide what is `canDecideGap`, as the desk's `canAct`.
  */
 export function decideGap(
   gaps: readonly OpenGap[],
@@ -496,7 +496,7 @@ export function decideGap(
   const order = byUrgency(since);
   const own = (g: OpenGap) => Number(isOwn(g, viewer, held));
   const mineFirst = (a: OpenGap, b: OpenGap) => own(b) - own(a) || order(a, b);
-  return [...gaps].filter((g) => canActOn(viewer, g.routing)).sort(mineFirst)[0] ?? null;
+  return [...gaps].filter((g) => canDecideGap(viewer, { type: g.type, status: g.status, requiredRole: g.routing, ruleId: g.ruleId })).sort(mineFirst)[0] ?? null;
 }
 
 /** Pure: the worst severity of a set of open gaps. */
@@ -624,8 +624,10 @@ export interface RoutingSummary {
   openAgorot: AgorotByBasis;
   /** The viewer's own role ("אצלכם"); rows with no routed role are nobody's. */
   mine: boolean;
-  /** The viewer may decide them (`canActOn`, on the stored roles). */
+  /** The viewer may decide every one of them (`canDecideGap`). */
   canAct: boolean;
+  /** Of `count`, the rows the viewer may decide: under the limit, an invoice with no order is the manager's too. */
+  actCount: number;
 }
 
 const toAgorot = (ils: number | null | undefined) => Math.round((ils ?? 0) * 100);
@@ -636,17 +638,17 @@ const toAgorot = (ils: number | null | undefined) => Math.round((ils ?? 0) * 100
  * (`holderOf`). A row with no routing is counted with the manager's (see `Holding`).
  */
 export function byRoutingOf(
-  byRole: ReadonlyArray<{ role: AwaitingRouting; count: number; ils: { excl: number; incl: number; vat: number } | null }>,
+  byRole: ReadonlyArray<{ role: AwaitingRouting; count: number; actCount: number; ils: { excl: number; incl: number; vat: number } | null }>,
   viewer: UserRole,
   held: HeldRoles,
 ): RoutingSummary[] {
-  const acc = new Map<GapRole, { count: number; unroutedCount: number; openAgorot: AgorotByBasis; canAct: boolean }>();
+  const acc = new Map<GapRole, { count: number; unroutedCount: number; openAgorot: AgorotByBasis; actCount: number }>();
   for (const l of byRole) {
     const role = holderOf(l.role, held);
-    const e = acc.get(role) ?? { count: 0, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, canAct: true };
+    const e = acc.get(role) ?? { count: 0, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, actCount: 0 };
     e.count += l.count;
     if (l.role === 'unrouted') e.unroutedCount += l.count;
-    e.canAct &&= canActOn(viewer, l.role === 'unrouted' ? null : l.role);
+    e.actCount += l.actCount;
     e.openAgorot.excl += toAgorot(l.ils?.excl);
     e.openAgorot.incl += toAgorot(l.ils?.incl);
     e.openAgorot.vat += toAgorot(l.ils?.vat);
@@ -655,6 +657,7 @@ export function byRoutingOf(
   return GAP_ROLES.filter((r) => acc.has(r)).map((role) => ({
     role,
     ...acc.get(role)!,
+    canAct: acc.get(role)!.actCount === acc.get(role)!.count,
     mine: role === viewer,
   }));
 }

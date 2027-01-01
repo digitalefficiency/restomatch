@@ -56,7 +56,7 @@ export async function earlierMonthOf(
     .orderBy(sql`1`);
 
   for (const back of new Set(rows.map((r) => r.back))) {
-    const month = rows.filter((r) => r.back === back).map((r) => ({ role: r.routing ?? ('unrouted' as const), count: r.count, ils: null }));
+    const month = rows.filter((r) => r.back === back).map((r) => ({ role: r.routing ?? ('unrouted' as const), count: r.count, actCount: 0, ils: null })); // only whose they are is read
     const own = byRoutingOf(month, session.role, held).find((g) => g.mine);
     if (own) return { monthOffset: -back, count: own.count };
   }
