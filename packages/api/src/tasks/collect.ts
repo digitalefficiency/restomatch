@@ -84,7 +84,7 @@ export async function collectTasks(ctx: MemberContext, opts: { now?: Date; only?
     // The same read says which lines a supplier asked to check together (common to the three finance roles).
     decision: async () => {
       const s = await approvalsRouter.createCaller(sub).queueSummary();
-      const checks = s.supplierChecks.count > 0 && (await on('recovery')) ? supplierCheckTasks(s.supplierChecks, today) : [];
+      const checks = s.supplierChecks && (await on('recovery')) ? supplierCheckTasks(s.supplierChecks, today) : [];
       return [...decisionTasks(s, today), ...checks];
     },
     orders: async () => orderTasks(await suppliersRouter.createCaller(sub).list(), now, today),

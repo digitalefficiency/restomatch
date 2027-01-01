@@ -137,21 +137,23 @@ export function supplierChecksSql(restaurantId: string) {
     ) x`;
 }
 
-export function parseSupplierChecks(v: unknown): SupplierChecks {
+/** Null while no line waits on "check together". */
+export function parseSupplierChecks(v: unknown): SupplierChecks | null {
   const o = (typeof v === 'string' ? JSON.parse(v) : v) as {
     count: number;
     suppliers: number;
     oldestAt: string | null;
     latest: { supplierId: string | null; name: string | null; nameEn: string | null; note: string | null } | null;
   } | null;
-  const answer = parseAnswerNote(o?.latest?.note ?? null);
+  if (!o || Number(o.count) === 0) return null;
+  const answer = parseAnswerNote(o.latest?.note ?? null);
   return {
-    count: Number(o?.count ?? 0),
-    suppliers: Number(o?.suppliers ?? 0),
-    oldestAt: o?.oldestAt ? new Date(o.oldestAt).toISOString() : null,
-    supplierId: o?.latest?.supplierId ?? null,
-    supplierName: o?.latest?.name ?? null,
-    supplierNameEn: o?.latest?.nameEn ?? null,
+    count: Number(o.count),
+    suppliers: Number(o.suppliers),
+    oldestAt: o.oldestAt ? new Date(o.oldestAt).toISOString() : null,
+    supplierId: o.latest?.supplierId ?? null,
+    supplierName: o.latest?.name ?? null,
+    supplierNameEn: o.latest?.nameEn ?? null,
     words: answer?.note ?? answer?.generalNote ?? null,
   };
 }

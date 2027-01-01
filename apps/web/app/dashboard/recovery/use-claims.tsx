@@ -31,7 +31,11 @@ const RECOVERED_REASONS = ['offset', 'refund', 'other'] as const;
  * a request (write-off, money back) goes through a confirm that names the ₪ and the supplier, with
  * the reason sent as the transition note. Several requests move in ONE call.
  */
-export function useClaims(serverClaims: Claim[]) {
+export function useClaims(
+  serverClaims: Claim[],
+  /** The letter pressed a moment ago, before the server's rows say so. */
+  pressed: (c: Claim) => 'letter_sent' | 'claimed' | null = () => null,
+) {
   const t = useT(recovery);
   const ta = useT(approvals);
   const locale = useLocale();
@@ -89,7 +93,7 @@ export function useClaims(serverClaims: Claim[]) {
   };
 
   /** The status a row shows: a pending (undoable) move wins. */
-  const statusOf = (c: Claim): Status => (queue.pendingTo(c.id) as Status | null) ?? c.status;
+  const statusOf = (c: Claim): Status => (queue.pendingTo(c.id) as Status | null) ?? pressed(c) ?? c.status;
   const byId = useMemo(() => new Map(claims.map((c) => [c.id, c])), [claims]);
   /** A row whose move is still in its undo window is not selectable (it acts on a status not yet written). */
   const isPending = (id: string) => queue.pendingTo(id) != null;

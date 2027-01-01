@@ -187,6 +187,7 @@ export const he = {
       line: '• {invoice} · {item} · {reason} {amount}',
       total: 'סה״כ בקשת הזיכוי: {amount}',
       replyBy: 'נבקש חשבונית זיכוי עד {date}.',
+      link: 'אפשר לענות לנו כאן: {url}',
       sign: 'תודה, {signer} · {restaurant}',
     },
     basis: {

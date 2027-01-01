@@ -15,6 +15,7 @@ import { LetterDocument } from '../leaks/claims/letter-document';
 import type { LetterView } from '../leaks/claims/letter-view';
 import { useCountdownText } from './claim-cells';
 import { CreditForm } from './credit-form';
+import { LetterNotices } from './letter-send';
 import { countdownOf, isAwaitingChaseWeb, type RecoveryStatus } from './logic';
 import { SupplierReminder } from './reminder-drafts';
 import { CREDITABLE, type Claim, type ClaimsApi, type Suggestion } from './use-claims';
@@ -61,6 +62,8 @@ export function SupplierPanel(props: PanelProps) {
       <Peek open title={title} onClose={props.onClose}>
         <style>{PAPER}</style>
         <div data-testid="supplier-panel" className="-mx-4 -my-4">
+          {/* Over the list the notices above it are covered, so they stand here too. */}
+          <LetterNotices className="px-4 pt-4" />
           <Body {...props} />
         </div>
       </Peek>

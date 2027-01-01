@@ -11,10 +11,12 @@ import { activeMembershipOf } from '@/lib/activeRestaurant';
 import { EmptyState, LinkButton, StatusChip } from '@/lib/components';
 import { displayName } from '../../approvals/vocab';
 import { DeferredProvider } from '../../recovery/deferred';
+import { takeBackable } from '../../recovery/handoff';
+import { SentReminder } from '../../recovery/reminder-drafts';
 import { ALL_CLAIMS, ANSWER_DAYS, ANSWER_WARN_DAYS } from '../../recovery/logic';
 import { LetterList } from './letter-list';
 import { letterView } from './letter-view';
-import { canEditLetterhead, letterheadBlock } from './letterhead';
+import { canEditLetterhead, canEditSupplier, letterheadBlock } from './letterhead';
 import { buildLetters, daysLeft, lettersFromServer, sumAgora } from './letters';
 import { PrintButton } from './print-button';
 
@@ -89,6 +91,10 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
   const supplierOf = (l: { supplierName: string | null; supplierNameEn: string | null }) =>
     displayName(locale, l.supplierName, l.supplierNameEn) || '—';
   const views = letters.map((l) => letterView(l, { restaurant, signer, sender, nowIso }, locale));
+  const nameOfId = (id: string) => {
+    const c = tracked.find((x) => x.supplierId === id);
+    return displayName(locale, c?.supplierName ?? null, c?.supplierNameEn ?? null) || '—';
+  };
   const monthQuery = monthOffset ? `?m=${monthOffset}` : '';
 
   return (
@@ -148,7 +154,12 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
       ) : (
         <div className="mt-4 space-y-8">
           <DeferredProvider undoLabel={tr('undo.cta')} secondsLabel={tr('undo.seconds')}>
-            <LetterList letters={views} promptLetterhead={canEditLetterhead(role)} />
+            <LetterList
+              letters={views}
+              promptLetterhead={canEditLetterhead(role)}
+              sentLetters={takeBackable(tracked, nameOfId, nowIso)}
+              canAddPhone={canEditSupplier(role)}
+            />
           </DeferredProvider>
 
           {sent.length > 0 ? (
@@ -178,28 +189,9 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
                           }
                         />
                         <span className="min-w-20 text-right font-semibold tabular-nums text-fg">{ils(s.outstandingAgorot / 100)}</span>
-                        {left < 0 ? (
+                        {left < 0 && s.supplierId ? (
                           // Owner decision §8.16: a DRAFT reminder to the supplier, sent only by the user's own click.
-                          <LinkButton
-                            href={`https://wa.me/?text=${encodeURIComponent(
-                              tr('reminder.body', {
-                                supplier: supplierOf(s),
-                                restaurant,
-                                date: formatDate(s.sentAt, locale),
-                                count: formatNumber(s.count, locale),
-                                amount: ils(s.outstandingAgorot / 100),
-                                signer: signer || restaurant,
-                              }),
-                            )}`}
-                            hard
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            variant="secondary"
-                            size="sm"
-                            data-testid="sent-reminder"
-                          >
-                            {t('claims.reminder.cta')}
-                          </LinkButton>
+                          <SentReminder supplierId={s.supplierId} name={supplierOf(s)} sender={{ restaurant, signer }} label={t('claims.reminder.cta')} />
                         ) : null}
                       </span>
                     </li>

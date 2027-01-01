@@ -7,6 +7,8 @@ import { recovery as recoveryNs } from '@/lib/i18n/messages/recovery';
 import { EmptyState, LinkButton } from '@/lib/components';
 import { loadLetterViews } from '../leaks/claims/load-letters';
 import { ClosedClaims } from './closed-claims';
+import { takeBackable } from './handoff';
+import { displayName } from '../approvals/vocab';
 import { CreditsDesk } from './credits-desk';
 import { WhatHappened } from './what-happened';
 import { ALL_CLAIMS, PERIODS, followUps, funnelOf, inPeriod, periodWindow, stageTotals, type Period } from './logic';
@@ -162,7 +164,11 @@ export default async function RecoveryPage({
     );
   }
 
-  const { letters, restaurant, signer, promptLetterhead } = await loadLetterViews(caller, allClaims, locale);
+  const { letters, restaurant, signer, promptLetterhead, canAddPhone } = await loadLetterViews(caller, allClaims, locale);
+  const nameOf = (id: string) => {
+    const c = allClaims.find((x) => x.supplierId === id);
+    return displayName(locale, c?.supplierName ?? null, c?.supplierNameEn ?? null) || '—';
+  };
   return (
     <div>
       {held}
@@ -175,6 +181,8 @@ export default async function RecoveryPage({
         period={period}
         sender={{ restaurant, signer: signer || restaurant }}
         promptLetterhead={promptLetterhead}
+        sentLetters={takeBackable(allClaims, nameOf, nowIso)}
+        canAddPhone={canAddPhone}
         head={head}
       />
     </div>
