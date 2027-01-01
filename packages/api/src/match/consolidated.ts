@@ -243,9 +243,9 @@ const unitKey = (u: string) => {
   return COUNT_UNITS.has(n) ? 'unit' : n;
 };
 /** qty_to = qty_from × factor — 1 for the same unit (aliases included), kg↔g / l↔ml, else null. */
-const convFactor = (from: string, to: string) => (unitKey(from) === unitKey(to) ? 1 : unitConversionFactor(from, to));
+export const convFactor = (from: string, to: string) => (unitKey(from) === unitKey(to) ? 1 : unitConversionFactor(from, to));
 /** A unit price at scale 4 (NUMERIC(12,4)) → integer price units (1/100 agora). */
-const p4Of = (price: number) => Math.round(price * 10_000);
+export const p4Of = (price: number) => Math.round(price * 10_000);
 
 /**
  * The hero's LEAK_FILTER (packages/charts) for an in-memory finding — narrowed for
@@ -350,7 +350,7 @@ export function claimableIls(
   return claimSplit(findings, invoiceTotalInclVat).totalIls;
 }
 
-const productKey = (l: { productId: string | null; supplierSku?: string | null; poLineId?: string | null; unit: string }) =>
+export const productKey = (l: { productId: string | null; supplierSku?: string | null; poLineId?: string | null; unit: string }) =>
   l.productId ? `p:${l.productId}` : l.supplierSku ? `s:${l.supplierSku}` : `l:${l.poLineId ?? 'none'}`;
 
 /** The bucket of the notes / invoice lines that don't name a delivery note. */
