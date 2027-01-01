@@ -1231,6 +1231,7 @@ test('what could not be read says so, aloud too, and does not look empty: a mont
 
 test('Back from an invoice brings the list as it was left, with no network too: the search, its rows, and the summary the last arrow opened', async ({ browser }) => {
   const page = await open(browser, address('many'));
+  await page.waitForTimeout(1_200); // the list reads again what was on the screen for more than a second
   await search(page).fill('k-1');
   await expect(rows(page)).toHaveCount(10);
   await at(page, 9).click();
