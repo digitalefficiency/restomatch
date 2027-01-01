@@ -126,7 +126,10 @@ export type AuditAction =
   | 'consolidated.set_undone'
   // Owner decision 01.01.2027: the owner or management released a consolidated invoice for payment, and took it back
   | 'consolidated.released'
-  | 'consolidated.release_undone';
+  | 'consolidated.release_undone'
+  // Supplier VAT rate (the owner pay-approval raiser reads it — review 4 of #380)
+  | 'supplier.vat_rate_changed'
+  | 'purchase_order.vat_rate_changed';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */
