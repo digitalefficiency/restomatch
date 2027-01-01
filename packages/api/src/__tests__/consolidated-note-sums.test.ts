@@ -117,7 +117,7 @@ describe('each note, its sum against its goods', () => {
     await press(id);
     expect((await latestSetChoice(db, A.restaurantId, id))!.clean).toBe(false);
   });
-  it.each([[100.05, 'fits 5'], [100.06, 'above 6'], [99.95, 'fits -5']])('rounding: %s for 100', async (sum, state) => {
+  it.each([[100.05, 'fits 5'], [100.06, 'within 6'], [99.95, 'fits -5']])('rounding: %s for 100', async (sum, state) => {
     expect(states(await proposal(await paper({ listed: sums(sum), subtotal: sum + 60 })))[9001]).toBe(state);
   });
   it('an agora for each line of a long note', async () => {
@@ -125,10 +125,10 @@ describe('each note, its sum against its goods', () => {
     const p = await proposal(await paper({ listed: [{ number: '9003', totalExclVat: 40.08 }], subtotal: 40.08 }));
     expect(states(p)).toEqual({ 9003: 'fits 8' });
   });
-  it('sums that come to more than the subtotal (a discount at the foot, sums with VAT) ask nothing back', async () => {
-    const p = await proposal(await paper({ listed: sums(118, 70.8), subtotal: 160 }));
+  it('mixed VAT: sums with VAT cannot be compared, and ask nothing back', async () => {
+    const p = await proposal(await paper({ listed: sums(118, 60), subtotal: 160, vat: 18 })); // 9002 has no VAT
     expect(p).toMatchObject({ findings: [], claim: { exclIls: 0, inclIls: 0 } });
-    expect(states(p)).toEqual({ 9001: 'above 1800', 9002: 'above 1080' });
+    expect(states(p)).toEqual({ 9001: 'no_sum', 9002: 'no_sum' });
   });
   it('a subtotal above the sums is the whole’s gap, and is not asked back', async () => {
     const id = await paper({ listed: sums(), subtotal: 190 });
@@ -138,6 +138,70 @@ describe('each note, its sum against its goods', () => {
   it.each(['duplicateOf', 'supersededBy', 'credited'])('a %s invoice asks nothing back', async (k) => {
     const p = await proposal(await paper({ listed: sums(120), subtotal: 180, raw: { [k]: k === 'credited' ? true : { invoiceId: randomUUID() } } }));
     expect(p.claim.exclIls).toBe(0);
+  });
+});
+
+describe('a weighing difference is no claim', () => {
+  const tolerances = (v: Record<string, number>) => db.update(restaurants).set({ settings: { features: { consolidatedMatch: true }, tolerances: v } as never }).where(eq(restaurants.id, A.restaurantId));
+  it('1 kg in a hundred on two notes: said with its sum, no letter, no leak, not clean', async () => {
+    await note('9003', [{ qty: 42, price: 10 }], { when: at(14) });
+    const id = await paper({ listed: [{ number: '9001', totalExclVat: 101 }, { number: '9003', totalExclVat: 424.2 }], subtotal: 525.2 });
+    const p = await proposal(id);
+    expect(states(p)).toEqual({ 9001: 'within 100', 9003: 'within 420' });
+    expect(p).toMatchObject({ status: 'differences', findings: [], claim: { exclIls: 0, inclIls: 0 }, totals: { leakIls: 0, differenceIls: 5.2 }, noteSumPercent: 0.03 });
+    expect(p.deliveryNotes.map((n) => n.deltaIls)).toEqual([1, 4.2]);
+    await press(id);
+    expect((await latestSetChoice(db, A.restaurantId, id))!.clean).toBe(false);
+    expect((await propose(id)).shown.residual.gapAgorot).toBe(520);
+  });
+  it.each([[100.3, 'within 30', 0], [101.5, 'within 150', 0], [103, 'within 300', 0], [103.01, 'above 301', 3.01], [120, 'above 2000', 20]])('%s for 100: %s, asked %s', async (sum, state, claim) => {
+    const p = await proposal(await paper({ listed: sums(sum), subtotal: sum + 60 }));
+    expect(states(p)[9001]).toBe(state);
+    expect(p.claim.exclIls).toBe(claim);
+  });
+  it.each([['qtyPercent', 104.9, 'within 490'], ['pricePercent', 104.9, 'within 490'], ['qtyPercent', 105.1, 'above 510']])('the restaurant’s own 5%% (%s): %s', async (key, sum, state) => {
+    await tolerances({ [key]: 0.05 });
+    const p = await proposal(await paper({ listed: sums(sum), subtotal: sum + 60 }));
+    expect(states(p)[9001]).toBe(state);
+    expect(p.noteSumPercent).toBe(0.05);
+    const byLines = await proposal(await paper({ lines: [{ text: 'תעודת משלוח 9001', total: sum }], subtotal: sum }));
+    expect(byLines.noteSumPercent).toBe(0.05);
+  });
+  it('nothing came on the note: any sum is above', async () => {
+    await note('9003', [{ qty: 4, price: 10, received: 0 }], { when: at(14) });
+    expect(asked(await proposal(await paper({ listed: [{ number: '9003', totalExclVat: 1 }], subtotal: 1 })))).toEqual([['9003', 1, 0, 1]]);
+  });
+});
+
+describe('sums printed with VAT', () => {
+  const vatSums = sums(118, 70.8);
+  it('one rate on all of it: each before VAT, and nothing is wrong', async () => {
+    const id = await paper({ listed: vatSums, subtotal: 160 });
+    const p = await proposal(id);
+    expect(p.noteSums!.map((r) => [r.number, r.state, r.billedAgorot])).toEqual([['9001', 'fits', 10000], ['9002', 'fits', 6000]]);
+    expect(p).toMatchObject({ status: 'matched', findings: [], claim: { exclIls: 0 } });
+    await press(id);
+    expect((await latestSetChoice(db, A.restaurantId, id))!.clean).toBe(true);
+  });
+  it('a note billed above is asked before VAT', async () => {
+    expect(asked(await proposal(await paper({ listed: sums(141.6, 70.8), subtotal: 180 })))).toEqual([['9001', 120, 100, 20]]);
+  });
+  it('the same on lines that only name a note', async () => {
+    const p = await proposal(await paper({ lines: [{ text: 'תעודת משלוח 9001', total: 118 }, { text: 'תעודת משלוח 9002', total: 70.8 }], subtotal: 160 }));
+    expect(states(p)).toEqual({ 9001: 'fits 0', 9002: 'fits 0' });
+  });
+  it('beside lines of products: nothing false is asked', async () => {
+    const p = await proposal(await paper({ listed: ['9001', '9002'], lines: [{ text: 'עגבניות ת.מ. 9001', total: 100, qty: 10, product: true }, { text: 'תעודת משלוח 9002', total: 70.8 }], subtotal: 160 }));
+    expect(p.claim).toEqual({ exclIls: 0, inclIls: 0 });
+    expect(p.noteSums).toMatchObject([{ number: '9002', state: 'fits', billedAgorot: 6000 }]);
+  });
+  it('a discount at the foot: more than the subtotal, not the total with VAT, asks nothing back', async () => {
+    const p = await proposal(await paper({ listed: sums(120, 60), subtotal: 170 }));
+    expect(p).toMatchObject({ findings: [], claim: { exclIls: 0 } });
+  });
+  it('the same discount beside lines of products asks nothing back', async () => {
+    const p = await proposal(await paper({ listed: ['9001', '9002'], lines: [{ text: 'עגבניות ת.מ. 9001', total: 100, qty: 10, product: true }, { text: 'תעודת משלוח 9002', total: 75 }], subtotal: 165 }));
+    expect(p.claim).toEqual({ exclIls: 0, inclIls: 0 });
   });
 });
 
@@ -191,6 +255,8 @@ describe('notes that are not compared', () => {
   it.each(['lists it', 'was checked against it'])('billed elsewhere: another invoice %s', async (how) => {
     const first = await paper({ listed: how === 'lists it' ? sums() : [], lines: how === 'lists it' ? [] : [{ text: 'עגבניות', total: 100, qty: 10, product: true }], subtotal: how === 'lists it' ? 160 : 100 });
     if (how !== 'lists it') await press(first);
+    // Read in first, and not in the same millisecond: then it is the later one that bills twice.
+    await db.update(invoices).set({ createdAt: new Date('2026-10-31T00:00:00Z') }).where(eq(invoices.id, first));
     const id = await paper({ listed: [{ number: '9001', totalExclVat: 120 }], subtotal: 120 });
     const p = await propose(id);
     expect(states(p.chosen)).toMatchObject({ 9001: expect.stringContaining('billed_elsewhere') });

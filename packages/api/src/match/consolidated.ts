@@ -19,7 +19,7 @@ import {
 } from '@restomatch/db';
 import { isLeakType } from '@restomatch/charts';
 import {
-  DEFAULT_TOLERANCES,
+  resolveTolerances,
   runMatch,
   unitConversionFactor,
   type Discrepancy,
@@ -237,6 +237,8 @@ export interface ConsolidatedProposal {
   pendingNotes?: Array<{ number: string; billedIls: number | null }>;
   /** An invoice that lists notes and no products: each note as a whole. Its notes have no product rows. */
   noteSums?: NoteSum[];
+  /** With `noteSums`: how far above its goods a sum is no claim (0.03: 3%), the restaurant's own. */
+  noteSumPercent?: number;
   /** G-04 §9 review items (other month · not in the system · billed twice). */
   reviewItems?: ConsolidatedReviewItem[];
   /** matched = nothing counts as leak; differences = something does; no_delivery_notes = nothing to cross-match. */
@@ -1349,15 +1351,15 @@ async function invoiceNumbersOf(db: Database, restaurantId: string, ids: Readonl
   return new Map(rows.map((r) => [r.id, r.number]));
 }
 
-/** The rate this supplier bills at, else the restaurant's, else the default. */
-async function vatRateOf(db: Database, restaurantId: string, supplierId: string): Promise<number> {
+/** The rate this supplier bills at, else the restaurant's, else the default; and the restaurant's tolerances. */
+async function billingRulesOf(db: Database, restaurantId: string, supplierId: string): Promise<Pick<MatchInput, 'vatRate' | 'tolerances'>> {
   const [r] = await db
-    .select({ own: restaurants.vatRate, supplier: suppliers.vatRate })
+    .select({ own: restaurants.vatRate, supplier: suppliers.vatRate, settings: restaurants.settings })
     .from(restaurants)
     .leftJoin(suppliers, and(eq(suppliers.restaurantId, restaurants.id), eq(suppliers.id, supplierId)))
     .where(eq(restaurants.id, restaurantId))
     .limit(1);
-  return firstVatRate(null, r?.supplier ?? null, r?.own ?? null);
+  return { vatRate: firstVatRate(null, r?.supplier ?? null, r?.own ?? null), tolerances: resolveTolerances(r?.settings?.tolerances) };
 }
 
 async function timezoneOf(db: Database, restaurantId: string) {
@@ -1574,10 +1576,14 @@ export async function loadConsolidatedContext(
   const listedNotes = listedSums(inv.ocrPayload);
   const headerAg = exclAg ?? (inclAg != null && vatAg != null ? inclAg - vatAg : sumOf([...listedNotes.values()].map((p) => p.agorot ?? 0)));
   const subtotalAg = headerAg - sumOf(lineRows.filter((l) => marked.has(l.id)).map((l) => agOf(l.lineTotal)!));
+  const rules = built?.input ?? (await billingRulesOf(db, restaurantId, inv.supplierId));
+  const headerInclAg = inclAg ?? headerAg + (vatAg ?? 0);
+  const oneRate = Math.abs(headerInclAg - headerAg - Math.round(headerAg * rules.vatRate)) <= 2 * ROUNDING_AGOROT;
   const printed = printedNotesOf({
     listed: listedNotes,
     lines: lineRows.filter((l) => !marked.has(l.id)).map((l) => ({ id: l.id, texts: [l.d, l.dEn], productId: l.productId, lineTotal: l.lineTotal, note: invoiceLineNotes.get(l.id) ?? null })),
     subtotalAgorot: subtotalAg,
+    vat: { exclAgorot: headerAg, inclAgorot: headerInclAg, oneRate },
   });
   if (!built && (lineRows.length > 0 || printed.notes.size === 0)) return null;
   const bySum = printed.notes.size > 0;
@@ -1586,11 +1592,13 @@ export async function loadConsolidatedContext(
     poLines: [],
     grLines: [],
     invoiceLines: [],
-    vatRate: await vatRateOf(db, restaurantId, inv.supplierId),
-    tolerances: DEFAULT_TOLERANCES,
+    vatRate: rules.vatRate,
+    tolerances: rules.tolerances,
   };
   // The engine gets lines of goods, and the part of the totals that is theirs.
   const goods = goodsOnly(engineInput.invoiceLines, printed).filter((l) => !bySum || !marked.has(l.id));
+  const { pricePercent, qtyPercent } = resolveTolerances(rules.tolerances);
+  const within = Math.max(pricePercent, qtyPercent);
   const sumsAg = sumOf([...printed.notes.values()].map((p) => p.agorot ?? 0));
   const base: MatchInput = {
     ...engineInput,
@@ -1710,6 +1718,7 @@ export async function loadConsolidatedContext(
         outside: elsewhere ? new Map([...outsideNotes, ...elsewhere]) : outsideNotes,
         orderFees,
         dayOf: (d) => localDateKey(d, tz),
+        within,
       },
       notes.filter(isPrinted),
     );
@@ -1736,6 +1745,8 @@ export async function loadConsolidatedContext(
       notes: notes.filter(isPrinted),
       otherMonth: otherMonthNotes,
       subtotalAgorot: subtotalAg,
+      goodsAgorot: sumOf(goods.map((l) => toAgorot(l.lineTotal))),
+      within,
       asks: !isVoid((inv.ocrPayload?.raw ?? {}) as Parameters<typeof isVoid>[0]),
       split: claimSplit,
     });

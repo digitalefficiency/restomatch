@@ -60,6 +60,7 @@ export const he = {
   // An invoice that lists notes and their sums: each note as a whole.
   noteSum: {
     fits: 'תואם',
+    within: 'עד {percent} יותר',
     above: 'חויב יותר',
     below: 'חויב פחות',
     not_in_system: 'לא נקלטה במערכת',

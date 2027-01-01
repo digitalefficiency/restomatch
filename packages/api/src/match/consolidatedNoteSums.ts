@@ -59,8 +59,14 @@ export function listedSums(payload: unknown): Map<string, PrintedNote> {
  * Which notes this paper bills by a sum. Lines of products that add up to the subtotal are the bill, and
  * the sums beside the notes only repeat it. `lines`: without those marked "not a product".
  */
-export function printedNotesOf(args: { listed: ReadonlyMap<string, PrintedNote>; lines: readonly PaperLine[]; subtotalAgorot: number }): PrintedNotes {
-  const { listed, lines, subtotalAgorot } = args;
+export function printedNotesOf(args: {
+  listed: ReadonlyMap<string, PrintedNote>;
+  lines: readonly PaperLine[];
+  subtotalAgorot: number;
+  /** The invoice's own totals, to tell sums printed with VAT. `oneRate`: its VAT is one rate on all of it. */
+  vat?: { exclAgorot: number; inclAgorot: number; oneRate: boolean };
+}): PrintedNotes {
+  const { listed, lines, subtotalAgorot, vat } = args;
   const noteOf = new Map<string, string>();
   for (const l of lines) {
     const number = l.productId ? null : (onlyNoteNumberIn(l.texts[0]) ?? onlyNoteNumberIn(l.texts[1]));
@@ -83,6 +89,19 @@ export function printedNotesOf(args: { listed: ReadonlyMap<string, PrintedNote>;
   for (const [number, agorot] of byLine) if (!all.has(number)) all.set(number, { agorot, on: null });
   for (const number of noteOf.values()) if (!all.has(number)) all.set(number, { agorot: null, on: null });
 
+  // Sums that come to the total with VAT, and not to the subtotal, are with VAT: each is compared before
+  // it, and when it is not one rate on all of it, nobody can say how much of each is VAT.
+  const left = subtotalAgorot - goodsAgorot;
+  const printedSums = [...all.values()].flatMap((p) => (p.agorot == null ? [] : [p.agorot]));
+  const comesTo = (agorot: number) => Math.abs(sumOf(printedSums) - agorot) <= slackOf(printedSums.length);
+  if (vat && vat.exclAgorot > 0 && left > 0 && printedSums.length > 0 && !comesTo(left)) {
+    const beforeVat = vat.exclAgorot / vat.inclAgorot;
+    if (comesTo(left / beforeVat) || (goods.length === 0 && comesTo(vat.inclAgorot))) {
+      const known = vat.oneRate || goods.length > 0;
+      for (const [number, p] of all) if (p.agorot != null) all.set(number, { ...p, agorot: known ? Math.round(p.agorot * beforeVat) : null });
+    }
+  }
+
   // Beside lines of products: the sums of the list count when the two together are the subtotal.
   const sums = [...all.values()].flatMap((p) => (p.agorot == null ? [] : [p.agorot]));
   const together = goods.length === 0 || (sums.length > 0 && near(goodsAgorot + sumOf(sums), goods.length + sums.length));
@@ -104,11 +123,12 @@ const slackOf = (rows: number) => Math.max(5, rows);
 // ── Each note: the sum against the goods ──────────────────────────────────────
 
 /**
- * fits · above / below: billed more / less than what came · not_in_system: no receipt · being_counted ·
+ * fits · above / below: billed more / less than what came · within: more, by no more than the
+ * restaurant lets a line of goods differ (weighing) · not_in_system: no receipt · being_counted ·
  * other_month · billed_elsewhere · no_price: goods with no order price · no_sum: the paper gives none.
  * Only `above` is ever asked back.
  */
-export type NoteSumState = 'fits' | 'above' | 'below' | 'not_in_system' | 'being_counted' | 'other_month' | 'billed_elsewhere' | 'no_price' | 'no_sum';
+export type NoteSumState = 'fits' | 'within' | 'above' | 'below' | 'not_in_system' | 'being_counted' | 'other_month' | 'billed_elsewhere' | 'no_price' | 'no_sum';
 
 export interface NoteSum {
   number: string;
@@ -134,6 +154,8 @@ export interface NoteSumFacts {
   outside: ReadonlyMap<string, OutsideNote>;
   orderFees: ReadonlyMap<string, readonly OrderFee[]>;
   dayOf: (at: Date) => string;
+  /** The share of what came that a sum may be above it and still be no claim (0.03: 3%). */
+  within: number;
 }
 
 export function compareNoteSums(facts: NoteSumFacts, notes: readonly DeliveryNoteData[]): { rows: NoteSum[]; values: Map<string, number> } {
@@ -166,7 +188,7 @@ export function compareNoteSums(facts: NoteSumFacts, notes: readonly DeliveryNot
     if (month && month.daysOutside > 1) return { ...known, state: 'other_month', daysOutside: month.daysOutside };
     if (!priced) return { ...known, state: 'no_price' };
     if (p.agorot == null) return { ...known, state: 'no_sum' };
-    return { ...known, state: fits(received) ? 'fits' : p.agorot > received ? 'above' : 'below' };
+    return { ...known, state: fits(received) ? 'fits' : p.agorot < received ? 'below' : p.agorot - received <= received * facts.within + 1e-6 ? 'within' : 'above' };
   });
   return { rows, values };
 }
@@ -186,6 +208,9 @@ export function withNoteSums(
     notes: readonly DeliveryNoteData[];
     otherMonth: NoteSumFacts['otherMonth'];
     subtotalAgorot: number;
+    /** What the lines of goods beside the sums come to. */
+    goodsAgorot: number;
+    within: number;
     /** False for a held duplicate, a superseded or a credited invoice: nothing is asked back. */
     asks: boolean;
     split: (findings: ProposalFinding[], totalInclVat: number) => { totalIls: number; exclIls: number; inclIls: number };
@@ -193,8 +218,8 @@ export function withNoteSums(
 ): ConsolidatedProposal {
   const { rows, values } = args.compared;
   const sums = rows.flatMap((r) => (r.billedAgorot == null ? [] : [r.billedAgorot]));
-  // Sums that come to more than the subtotal (a discount at the foot, sums with VAT) are not what is paid.
-  const asks = args.asks && sumOf(sums) <= args.subtotalAgorot + slackOf(sums.length) && !base.findings.some((f) => f.type === 'DUPLICATE_INVOICE');
+  // Sums that come to more than the subtotal (a discount at the foot) are not what is paid.
+  const asks = args.asks && sumOf(sums) + args.goodsAgorot <= args.subtotalAgorot + slackOf(sums.length) && !base.findings.some((f) => f.type === 'DUPLICATE_INVOICE');
   const findings: ProposalFinding[] = [
     ...base.findings,
     ...rows
@@ -233,7 +258,7 @@ export function withNoteSums(
           poRef: n.poRef,
           receivedAt: n.receivedAt.toISOString(),
           receivedValueIls: ils(values.get(n.grId)!),
-          deltaIls: first && asks && r.state === 'above' ? ils(r.gapAgorot!) : 0,
+          deltaIls: first && (r.state === 'within' || (asks && r.state === 'above')) ? ils(r.gapAgorot!) : 0,
           status: 'covered' as const,
           alreadyBilledOn: r.otherInvoice,
         };
@@ -259,7 +284,7 @@ export function withNoteSums(
   ];
   const notesAgorot = sumOf(deliveryNotes.map((n) => ag(n.receivedValueIls)));
   const claim = args.split(findings, base.totals.invoiceTotalInclVat);
-  const asked = rows.some((r) => r.state === 'above' || r.state === 'below' || r.state === 'no_price') || reviewItems.some((r) => r.blocksMatched);
+  const asked = rows.some((r) => r.state === 'above' || r.state === 'within' || r.state === 'below' || r.state === 'no_price') || reviewItems.some((r) => r.blocksMatched);
   // What is billed for notes that are not among those compared says nothing about those that are.
   const apart = rows.filter((r) => !deliveryNotes.some((n) => n.number === r.number));
   const above = apart.every((r) => r.billedAgorot != null) && args.subtotalAgorot - sumOf(apart.map((r) => r.billedAgorot!)) > notesAgorot + slackOf(rows.length);
@@ -270,6 +295,7 @@ export function withNoteSums(
     reviewItems,
     pendingNotes,
     noteSums: rows,
+    noteSumPercent: args.within,
     claim: { exclIls: claim.exclIls, inclIls: claim.inclIls },
     totals: {
       ...base.totals,

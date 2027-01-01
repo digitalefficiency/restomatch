@@ -246,6 +246,20 @@ describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09
     expect(table).not.toMatch(/[-−]\s?₪?\d/);
     if (state === 'no_price') expect(table).not.toContain('50.00'); // part of the goods is no value
   });
+  it.each([[0.03, '3%'], [0.05, '5%'], [0.025, '2.5%']])('within %s: a neutral word with the number, the gap in the table, no letter', (noteSumPercent, words) => {
+    const html = render(
+      proposal({
+        status: 'differences', noteSumPercent,
+        deliveryNotes: [{ ...note('9001', 100), deltaIls: 1 }],
+        noteSums: [row('9001', 'within', 10100, 10000)],
+        totals: { deliveryNotesIls: 100, invoiceSubtotalIls: 101, differenceIls: 1, leakIls: 0, invoiceTotalInclVat: 119.18 },
+      }),
+    );
+    expect(html).not.toContain('data-testid="xmatch-letter"');
+    const table = clean(textOf(html, 'xmatch-notes'));
+    expect(table).toContain(`עד ${words} יותר`);
+    expect(table).toMatch(/(₪1\.00|1\.00 ₪)/);
+  });
   it('a note still being counted with no sum shows no amount', () => {
     const html = render(proposal({ status: 'pending', noteSums: [row('9003', 'being_counted', null, null)], pendingNotes: [{ number: '9003', billedIls: null }] }));
     const li = clean(textOf(html, 'xmatch-review-pending'));

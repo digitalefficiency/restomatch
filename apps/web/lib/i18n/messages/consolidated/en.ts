@@ -63,6 +63,7 @@ export const en: Shape<typeof he> = {
   // An invoice that lists notes and their sums: each note as a whole.
   noteSum: {
     fits: 'Fits',
+    within: 'Up to {percent} more',
     above: 'Billed more',
     below: 'Billed less',
     not_in_system: 'Not in the system',

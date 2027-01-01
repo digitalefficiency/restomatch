@@ -5,7 +5,7 @@ import { Card } from '@/lib/components/Card';
 import { SectionHeader } from '@/lib/components';
 import { displayName } from '@/lib/components/displayName';
 import { UnitText } from '@/lib/components/UnitText';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import type { Translator } from '@/lib/i18n/translate';
 import type { he as consolidatedHe } from '@/lib/i18n/messages/consolidated/he';
@@ -112,7 +112,7 @@ export function ConsolidatedPanel({
   const sumOf = (number: string | null) => (number ? sums.get(number) : undefined);
   const stateOf = (n: ConsolidatedProposal['deliveryNotes'][number]) => {
     const r = sumOf(n.number);
-    return r ? <Badge tone={SUM_TONE[r.state] ?? 'neutral'}>{t(`noteSum.${r.state}`)}</Badge> : <Badge tone={NOTE_TONE[n.status]}>{t(`notes.${n.status}`)}</Badge>;
+    return r ? <Badge tone={SUM_TONE[r.state] ?? 'neutral'}>{r.state === 'within' ? t('noteSum.within', { percent: formatPercent(proposal.noteSumPercent ?? 0, locale) }) : t(`noteSum.${r.state}`)}</Badge> : <Badge tone={NOTE_TONE[n.status]}>{t(`notes.${n.status}`)}</Badge>;
   };
   /** What came on the note; goods with no order price have no value, and a part of one is not said. */
   const valueOf = (n: ConsolidatedProposal['deliveryNotes'][number]) => (sumOf(n.number)?.state === 'no_price' ? <CellStateView state="na" /> : ils(n.receivedValueIls));
