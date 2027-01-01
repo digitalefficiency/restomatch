@@ -6,7 +6,7 @@ import { FileText, Loader2, Upload } from 'lucide-react';
 import { Button, Card, cn } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { ingest } from '@/lib/i18n/messages/ingest';
-import { formatIls } from '@/lib/money';
+import { moneyText } from '@/lib/components/money/format';
 import { ScanPrepError, uploadScanFile } from '@/lib/scanPrep';
 import { trpc } from '@/lib/trpc/client';
 import { shaOfFile, uploadIdOfSha } from './uploadId';
@@ -18,7 +18,9 @@ type Item = {
   /** One id per file for its whole life: a retry after a lost answer registers nothing twice. */
   clientMutationId: string;
 } & (
-  | { state: 'waiting' | 'preparing' | 'uploading' }
+  | { state: 'waiting' }
+  | { state: 'preparing' }
+  | { state: 'uploading' }
   | { state: 'failed'; why: Failure; mb?: number }
   | { state: 'sent'; invoiceId: string; known: boolean; at: number }
 );
@@ -27,7 +29,6 @@ const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 const POLL_MS = 4_000;
 /** After this the list stops asking; the read goes on and the invoice has its own page. */
 const POLL_FOR_MS = 3 * 60_000;
-const AT_ONCE = 2;
 
 /**
  * AU-10 · "העלו חשבונית": invoices that came without a delivery. Several files at once, dropped
@@ -40,7 +41,7 @@ export function UploadInvoices({ primary }: { primary: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [dragging, setDragging] = useState(false);
-  const running = useRef(new Set<string>());
+  const running = useRef(false);
   const { mutateAsync: uploadScan } = trpc.scans.upload.useMutation();
   const { mutateAsync: register } = trpc.ingest.registerLooseInvoice.useMutation();
 
@@ -57,8 +58,10 @@ export function UploadInvoices({ primary }: { primary: boolean }) {
           return uploadScan({ contentBase64, mimeType: ready.type, clientUploadId: uploadIdOfSha(sha256) });
         });
         const out = await register({ storagePath: stored.storagePath, sha256, supplierId: null, clientMutationId: item.clientMutationId });
+        running.current = false;
         patch(item.key, () => ({ ...base, state: 'sent', invoiceId: out.invoiceId, known: out.outcome === 'known', at: Date.now() }));
       } catch (err) {
+        running.current = false;
         const prep = err instanceof ScanPrepError ? err : null;
         patch(item.key, () => ({
           ...base,
@@ -66,21 +69,19 @@ export function UploadInvoices({ primary }: { primary: boolean }) {
           why: prep ? (prep.code === 'too_large' ? 'tooLarge' : 'unsupported') : 'failed',
           ...(prep ? { mb: prep.maxMb } : {}),
         }));
-      } finally {
-        running.current.delete(item.key);
       }
     },
     [patch, register, uploadScan],
   );
 
-  // Two at a time: a phone on a weak line still finishes the first files soon.
+  // One at a time. Two calls made together travel as one request: one that
+  // failed would fail the other, and two photos would pass the size a request may have.
   useEffect(() => {
-    for (const i of items) {
-      if (running.current.size >= AT_ONCE) break;
-      if (i.state !== 'waiting' || running.current.has(i.key)) continue;
-      running.current.add(i.key);
-      void send(i);
-    }
+    if (running.current) return;
+    const next = items.find((i) => i.state === 'waiting');
+    if (!next) return;
+    running.current = true;
+    void send(next);
   }, [items, send]);
 
   const add = useCallback((files: Iterable<File>) => {
@@ -141,7 +142,7 @@ export function UploadInvoices({ primary }: { primary: boolean }) {
     const r = status.data?.find((x) => x.invoiceId === i.invoiceId);
     if (r?.state === 'failed') return { text: t(r.failureReason === 'ocr_disabled' ? 'upload.readOff' : 'upload.readFailed'), busy: false, bad: false };
     if (r?.state === 'read') {
-      const amount = r.totalInclVatAgorot === null ? '—' : formatIls(r.totalInclVatAgorot / 100);
+      const amount = r.totalInclVatAgorot === null ? '—' : moneyText(r.totalInclVatAgorot / 100, 'line', locale);
       return { text: r.supplierName ? t('upload.read', { supplier: r.supplierName, amount }) : t('upload.readNoSupplier', { amount }), busy: false, bad: false };
     }
     return now - i.at >= POLL_FOR_MS ? { text: t('upload.stillReading'), busy: false, bad: false } : { text: t('upload.reading'), busy: true, bad: false };

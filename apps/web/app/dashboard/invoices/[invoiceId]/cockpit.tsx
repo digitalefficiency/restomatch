@@ -11,6 +11,7 @@ import { cn } from '@/lib/components/cn';
 import { Banner } from '@/lib/components/feedback';
 import { isTypingTarget, useActionBarHeight, useMediaQuery } from '@/lib/components/desk';
 import { InvoiceScanViewer, type ScanViewerCopy } from '@/lib/components/invoice';
+import { InvoiceCopyQuestion } from '@/lib/components/invoice/CopyQuestion';
 import { singleKeysEnabled, usePrefs } from '@/lib/prefs';
 import { useNavViewer } from '@/lib/nav/NavProvider';
 import { orderGaps, parseView } from '@/lib/invoices/places';
@@ -489,6 +490,7 @@ export function Cockpit({
   const dense = wide && prefs.appliedDensity === 'compact';
   const linesPane = (
     <div className="min-w-0 space-y-4">
+      {showMoney ? <InvoiceCopyQuestion invoiceId={d.id} onAnswered={() => router.refresh()} /> : null}
       {d.duplicateOf ? (
         <p role="alert" data-testid="invoice-duplicate-notice" className="rounded-control border border-danger-subtle bg-danger-subtle px-3 py-2 text-sub font-semibold text-ink">
           {fill(t.duplicateTemplate, { number: d.duplicateOf.invoiceNumber })}

@@ -6,6 +6,7 @@ import { getT } from '@/lib/i18n/server';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { createServerCaller } from '@/lib/trpc/server';
 import Link from 'next/link';
+import { IntakeTop } from './handwork';
 import { InboxClient, type InboxMessage } from './inbox-client';
 import { IntakeSettings } from './intake-settings-client';
 
@@ -14,7 +15,8 @@ export const dynamic = 'force-dynamic';
 /**
  * Invoice inbox (flags ingestWhatsapp / ingestEmail): documents received by
  * WhatsApp / e-mail with their status and errors, the secret receiving
- * addresses, and the sender allow-list. A disabled feature is invisible (404).
+ * addresses, and the sender allow-list. AU-10: with both channels off the page still opens, for
+ * uploading an invoice that came without a delivery. Receiving and the kitchen get a 404.
  */
 export default async function InboxPage({
   searchParams,
@@ -25,14 +27,25 @@ export default async function InboxPage({
   const filter = rawFilter === 'needs_review' || rawFilter === 'errors' ? rawFilter : 'all';
   const caller = await createServerCaller();
   const session = await auth();
-  let overview;
-  try {
-    overview = await caller.ingest.overview();
-  } catch (err) {
-    if (err instanceof TRPCError && (err.code === 'FORBIDDEN' || err.code === 'NOT_FOUND')) notFound();
+  const refusedIsNull = (err: unknown) => {
+    if (err instanceof TRPCError && (err.code === 'FORBIDDEN' || err.code === 'NOT_FOUND')) return null;
     throw err;
-  }
+  };
+  // `handwork` refuses by role only; `overview` also when both channels are off.
+  const [handwork, overview] = await Promise.all([caller.ingest.handwork().catch(refusedIsNull), caller.ingest.overview().catch(refusedIsNull)]);
+  if (!handwork) notFound();
   const role = session?.user?.role ?? null;
+  const canList = role === 'owner' || role === 'manager';
+  if (!overview) {
+    if (view === 'settings') notFound();
+    const t = await getT(ingest);
+    return (
+      <div>
+        <SectionHeader level={1} title={t('inbox.title')} subtitle={t(handwork.canUpload ? 'upload.channelsOff' : 'upload.allOff')} />
+        <IntakeTop initial={handwork} canList={canList} />
+      </div>
+    );
+  }
   if (view === 'settings') {
     // W2-02 (approvals-35): intake addresses + approved senders, off the queue. W2-14's settings link here.
     const [senders, suppliers, t] = await Promise.all([caller.ingest.senders(), caller.suppliers.list().catch(() => []), getT(ingest)]);
@@ -44,7 +57,7 @@ export default async function InboxPage({
         </Link>
         <SectionHeader level={1} title={t('intakeSettings.title')} subtitle={t('intakeSettings.subtitle')} />
         <IntakeSettings
-          canManage={role === 'owner' || role === 'manager'}
+          canManage={canList}
           kinds={[...kinds]}
           channels={overview.channels.map((c) => ({ kind: c.kind, tokenHint: c.tokenHint, phoneNumberId: c.phoneNumberId }))}
           senders={senders.map((s) => ({ id: s.id, kind: s.kind, sender: s.sender, label: s.label, supplierName: s.supplierName ?? null }))}
@@ -67,6 +80,8 @@ export default async function InboxPage({
         filter={filter}
         // G-07 intake.approve: owner, manager and bookkeeper approve intake (functional-flows-07).
         canManage={role === 'owner' || role === 'manager' || role === 'bookkeeper'}
+        canList={canList}
+        handwork={handwork}
         features={overview.features}
         needsReview={overview.needsReview}
         suppliers={suppliers.map((s) => ({ id: s.id, name: s.name, nameEn: s.nameEn ?? null }))}
