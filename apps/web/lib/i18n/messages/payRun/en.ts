@@ -13,6 +13,7 @@ export const en = {
     held: 'On hold',
     credit: 'Credits to offset',
     zeroCredit: 'No credits to offset.',
+    creditGiven: 'Credit notes to offset: {amount} incl. VAT',
   },
   sentence: {
     // The verb's branches end in their space: a bare `{holds}` would read as a placeholder.
