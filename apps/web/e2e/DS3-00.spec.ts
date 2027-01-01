@@ -237,7 +237,8 @@ test.describe('4 · tiers keep their meaning', () => {
       expect(c, 'a request to return').toBeTruthy();
       for (const path of ['/dashboard', '/dashboard/recovery']) {
         await page.goto(path);
-        await page.locator('main').first().waitFor();
+        // The figure itself, not the loading skeleton that fills `main` first: each page shows one.
+        await page.locator('main .text-gold, main .text-ok').first().waitFor();
         // The recovered amount is its own role (#00573B); `text-ok` is SPEC §2 `--ok`, the T3 bold.
         const golds = await page.locator('main .text-gold').evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
         const oks = await page.locator('main .text-ok').evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
