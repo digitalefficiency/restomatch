@@ -132,11 +132,14 @@ export interface ListTotals {
   decided: boolean;
 }
 
+/** The invoices among the rows: a recorded credit note is listed, and the month's places do not count it. */
+export const invoiceCount = (rows: readonly RegisterRow[]): number => rows.filter((r) => r.creditNote !== 'recorded').length;
+
 /** The totals of the given rows: each is the sum of what those rows print. */
 export function listTotals(rows: readonly RegisterRow[]): ListTotals {
-  const totals: ListTotals = { count: rows.length, totalAgorot: null, gap: { ...NONE }, open: { ...NONE }, decided: false };
+  const totals: ListTotals = { count: invoiceCount(rows), totalAgorot: null, gap: { ...NONE }, open: { ...NONE }, decided: false };
   for (const row of rows) {
-    if (row.confirmedCopy) continue; // AU-10: its ₪ is the other invoice's, as in the server's sums
+    if (row.confirmedCopy || row.notPurchase) continue; // AU-10: its ₪ is the other invoice's, or no purchase: as in the server's sums
     const known = knownTotal(row);
     if (known != null) totals.totalAgorot = (totals.totalAgorot ?? 0) + known;
     const gap = gapParts(row);

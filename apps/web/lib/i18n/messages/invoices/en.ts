@@ -56,7 +56,7 @@ export const en: Shape<typeof he> = {
     rematchedNote: 'The match was re-run.',
     rematchLater: "The match didn't run this time — run it again with the button above.",
     rematchAwaitingReview: 'This may be a duplicate invoice — check the number below, then run the match with the button above.',
-    rematchCreditDocument: 'This is a credit note, and it waits in the credits tracker.',
+    rematchCreditDocument: 'This is a credit note, and it is in the credits tracker.',
     noLinesAddBelow: 'No lines yet — add the invoice lines below.',
     newLineDescription: 'Item as written on the invoice',
     newLineUnit: 'kg / unit',
@@ -175,6 +175,10 @@ export const en: Shape<typeof he> = {
   },
   /** A paper a person ruled a copy of another invoice (AU-10). */
   markedCopy: 'Marked as a copy',
+  /** A supplier's credit note: waiting for a person's press, or recorded. */
+  creditWaiting: 'Credit to be recorded',
+  creditRecorded: 'Credit recorded',
+  creditNote: { body: 'This is a credit note, and it is not counted as an invoice.', cta: 'To the credits tracker' },
   cockpit: {
     backToInvoice: 'Back to the invoice',
     back: 'Back',

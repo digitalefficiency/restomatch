@@ -186,6 +186,8 @@ function demoRow(g: DemoGap, viewer: GapRole): InvoiceListRow {
     payBy: { date: g.payBy, source: 'agreed', late: false },
     pageQuestionOpen: false,
     confirmedCopy: false,
+    notPurchase: false,
+    creditNote: null,
   };
 }
 
