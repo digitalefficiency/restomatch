@@ -33,7 +33,7 @@ import { recordAudit, type AuditAction } from '../audit';
 import { appError } from '../errors';
 import { vatRateOf } from '../lib/vat';
 import { financeProcedure, managerProcedure, memberProcedure, ownerProcedure, router } from '../trpc';
-import { getEntitlements, getQuota } from '../entitlements';
+import { getEntitlements, getQuota, newWorkNotice } from '../entitlements';
 import { hasNoControlChars, NO_CONTROL_CHARS_MESSAGE } from '../lib/text';
 
 /**
@@ -986,6 +986,13 @@ export const settingsRouter = router({
       limits: ent.limits,
       scans: { metered: scans.metered, used: scans.used, limit: scans.limit, withinLimit: scans.withinLimit },
       seatsUsed: seatRows[0]?.n ?? 0,
+      /** What the caller's role is told when new invoices stop being read, or are about to. */
+      newWork: newWorkNotice(ent.newWork, ctx.session.role),
     };
   }),
+
+  /** The same notice for the screens where a new invoice is not read. Every role; null = nothing to tell. */
+  newWork: memberProcedure.query(async ({ ctx }) =>
+    newWorkNotice((await getEntitlements(ctx.db, ctx.session.restaurantId)).newWork, ctx.session.role),
+  ),
 });
