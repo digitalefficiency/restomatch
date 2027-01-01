@@ -12,6 +12,7 @@ import {
   type Database,
 } from '@restomatch/db';
 import { confirmedCopySql, HELD_FOR_RECEIPTS_KEY } from '@restomatch/charts';
+import { INVOICE_REREADABLE, statusInSql } from '../lifecycle/predicates';
 import { buildMatchInputForInvoice, PO_MATCH_WINDOW_DAYS } from '../match/buildMatchInput';
 
 /**
@@ -314,7 +315,7 @@ export async function originalsOfScansOn(tx: Database, restaurantId: string, grI
      WHERE c.restaurant_id = ${restaurantId} AND ${confirmedCopySql('c')}
        AND (c.ocr_payload -> 'raw' ->> 'scanGrId' = ${grId}
          OR c.ocr_payload -> 'raw' -> ${sql.raw(`'${HELD_FOR_RECEIPTS_KEY}'`)} = jsonb_build_array(${grId}::text))
-       AND o.status NOT IN ('approved', 'paid', 'ocr_pending')
+       AND ${statusInSql(sql`o.status`, INVOICE_REREADABLE)}
        AND NOT EXISTS (SELECT 1 FROM match_runs mr WHERE mr.invoice_id = o.id AND mr.restaurant_id = o.restaurant_id AND mr.gr_id IS NOT NULL)`)) as unknown as Array<{ id: string }>;
   return rows.map((r) => r.id);
 }
