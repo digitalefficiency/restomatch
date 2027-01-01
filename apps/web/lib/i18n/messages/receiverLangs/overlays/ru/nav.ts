@@ -64,6 +64,7 @@ export const nav: Shape<typeof he> = {
     settings: 'Настройки',
     automations: 'Автоматизации',
     notificationSettings: 'Уведомления', // review
+    digestPreview: 'Предпросмотр сообщений', // review
     share: 'Поделиться', // review
   },
   bar: {

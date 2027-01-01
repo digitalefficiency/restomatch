@@ -180,6 +180,7 @@ describe('ROUTE_ROLES generated from the registry', () => {
       ['/dashboard/recipes/new']: recipesNew,
       ['/dashboard/chain/matrix']: chainMatrix,
       ['/dashboard/settings/automations']: automations,
+      ['/dashboard/settings/notifications/digest-preview']: digestPreview,
       ['/dashboard/ask']: ask,
       ...rest
     } = without(ROUTE_ROLES);
@@ -218,6 +219,8 @@ describe('ROUTE_ROLES generated from the registry', () => {
     expect(ROUTE_ROLES_BEFORE['/dashboard/chain/matrix']).toBeUndefined();
     expect([...(chainMatrix ?? [])].sort()).toEqual(['bookkeeper', 'owner']);
     // AU-01 (new page, orchestrator 7.11): narrower than its /settings parent — no receiver, no chef.
+    // AU-12: the message previews carry ₪: the three finance roles, explicit (the parent is open to all).
+    expect(digestPreview).toEqual(['owner', 'manager', 'bookkeeper']);
     expect(automations).toEqual(['owner', 'manager', 'bookkeeper']);
     // AU-06, owner decision I3: the bookkeeper reads Ask (read-only tools; never receiver or chef).
     expect(askBefore).toEqual(['owner', 'manager']);

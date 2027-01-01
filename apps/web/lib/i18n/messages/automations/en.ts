@@ -12,6 +12,28 @@ export const en: Shape<typeof he> = {
     adminTitle: 'Automations (read-only)',
     adminHint: 'What the owner sees, and flags change only in the features panel.',
   },
+  /** AU-12: the preview of the two messages, /dashboard/settings/notifications/digest-preview. */
+  preview: {
+    title: 'How your messages will look',
+    subtitle: 'From the data right now. Nothing is sent from here.',
+    linkTitle: 'E-mail messages',
+    linkHint: 'The evening message and the weekly summary, before they arrive.',
+    link: 'Show your messages',
+    back: 'Back to notifications',
+    which: 'Which message to show',
+    evening: 'Evening: {role}',
+    eveningOwn: 'The evening message',
+    weekly: 'Weekly summary',
+    eveningWhen: 'Sent at 19:00. On Friday and Saturday it arrives on Saturday evening.',
+    weeklyWhen: 'Sent on Sunday at 19:00 to bookkeeping, in place of the evening message.',
+    subject: 'Subject',
+    frame: 'The message as it arrives by e-mail',
+    text: 'The message as plain text',
+    quietTitle: 'Nothing to write about right now',
+    quietBody: 'On a day like this no message is sent.',
+    offTitle: 'This message is off',
+    offBody: 'You can turn it on under Automations.',
+  },
   row: {
     line: '{when}, {audience}, {amounts}. {run}.',
     withIls: 'with amounts',
@@ -77,8 +99,19 @@ export const en: Shape<typeof he> = {
     },
     eveningDigest: {
       name: 'Daily summary',
-      what: 'What arrived today, what was checked and what awaits a decision.',
+      what: 'One message per role: what awaits a decision and what was found today.',
       when: 'Every day at 19:00',
+    },
+    // AU-12
+    slaNudge: {
+      name: 'Reminder about an undecided gap',
+      what: 'After a day: a reminder to whoever decides. After two: the owner learns who has it.',
+      when: 'Inside the evening message, at 19:00',
+    },
+    weeklyDigest: {
+      name: 'Weekly summary for bookkeeping',
+      what: 'What to pay this week, what is on hold and why, and unanswered credit requests.',
+      when: 'Sunday at 19:00, in place of the evening message',
     },
     receiverBrief: {
       name: 'Morning brief for the receiver',

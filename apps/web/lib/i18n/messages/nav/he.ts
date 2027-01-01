@@ -66,6 +66,7 @@ export const he = {
     close: 'סגירת חודש',
     automations: 'אוטומציות',
     notificationSettings: 'התראות',
+    digestPreview: 'כך ייראו ההודעות שלכם',
     share: 'שיתוף',
   },
   /** Bottom-bar labels: short, never truncated at 360 px. */
