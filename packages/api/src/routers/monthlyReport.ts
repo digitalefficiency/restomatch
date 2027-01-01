@@ -3,7 +3,7 @@ import { assertFeatureOn, isFeatureOn } from '../lib/featureGate';
 import { recipientsForRestaurant } from '../notifications/recipients';
 import { loadMonthlyReport, monthlyReportEmail, monthlyReportWhatsApp, previousMonthKey } from '../reports/monthly';
 import { renderMonthlyReportPdf } from '../reports/pdf';
-import { computeLeakPartition, computeLeakReportWithPartition } from '@restomatch/charts';
+import { LEAK_CLOSE_DAY, computeLeakPartition, computeLeakReportWithPartition } from '@restomatch/charts';
 import { financeProcedure, router } from '../trpc';
 
 /**
@@ -32,10 +32,11 @@ function currentMonthKey(now: Date): string {
   return `${parts.find((p) => p.type === 'year')!.value}-${parts.find((p) => p.type === 'month')!.value}`;
 }
 
-/** 'YYYY-MM-01' of the month after `month` — the day the monthly email goes out. */
+/** The closing day of the month after `month`: the email goes out that morning, on the closed number. */
 function sendDateFor(month: string): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  const day = String(LEAK_CLOSE_DAY).padStart(2, '0');
+  return m === 12 ? `${y + 1}-01-${day}` : `${y}-${String(m + 1).padStart(2, '0')}-${day}`;
 }
 
 const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);

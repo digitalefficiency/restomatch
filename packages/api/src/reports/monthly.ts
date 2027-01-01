@@ -152,7 +152,7 @@ export async function computeMonthlyReport(
   const today = await computeLeakReport(db, restaurantId, month, { live: true });
   const report = closed?.report ?? today;
   // Claims are materialised lazily (tracker views, the 08:30 reminders job);
-  // this job runs at 07:45 on the 1st and its snapshot is frozen once sent, so
+  // this job runs at 07:45 on the 5th and its snapshot is frozen once sent, so
   // sync first or every discrepancy accepted since the last sync is missing
   // from "still owed" / sendClaims for good.
   const recoveryTracked = await isFeatureOn(db, restaurantId, 'recovery');

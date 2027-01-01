@@ -15,7 +15,7 @@
  *                          (wave-1 `priceAlerts`; no-op for tenants with the flag off)
  *   • recovery-reminders — every day at 08:30 IL: chase overdue credit
  *                          requests (flag `recovery`, wave 1)
- *   • monthly-report     — 1st of the month at 07:45 IL: last month's
+ *   • monthly-report     — 5th of the month at 07:45 IL, after the closing: last month's
  *                          "one number" report (flag `monthlyReport`, wave 1)
  *   • leak-month-close   — every day at 04:15 IL: closes a month's leak on the 5th of
  *                          the next one, then records what changed since
@@ -114,10 +114,11 @@ export async function registerCronSchedules(): Promise<void> {
     { name: 'recovery-reminders', data: {} },
   );
 
-  // Monthly report — 1st of the month 07:45 IL: last month's one-number report
+  // Monthly report — 5th of the month 07:45 IL, after the month closed at 04:15. The id stays: the
+  // live SERVERLESS_CRON_SKIP names it, and a new id would start sending.
   await monthlyReportQueue.upsertJobScheduler(
     'monthly-report-1st-0745',
-    { pattern: '45 7 1 * *', tz: TZ },
+    { pattern: '45 7 5 * *', tz: TZ },
     { name: 'monthly-report', data: {} },
   );
 
@@ -156,7 +157,7 @@ export async function registerCronSchedules(): Promise<void> {
   console.log(
     '[cron] registered: daily-expectations(06:00), baselines(02:00), outbox-dispatch(60s), ' +
       'order-reminders(09:00), supplier-delays(10:00), end-of-day-report(19:00), price-alerts(07:00), ' +
-      'recovery-reminders(08:30), monthly-report(1st 07:45), leak-month-close(04:15), health-digest(06:45), ocr-sweep(5m)' +
+      'recovery-reminders(08:30), monthly-report(5th 07:45), leak-month-close(04:15), health-digest(06:45), ocr-sweep(5m)' +
       (RETENTION_CRON_ENABLED ? ', retention(03:30)' : ''),
   );
 }

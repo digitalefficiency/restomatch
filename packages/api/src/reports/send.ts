@@ -34,7 +34,7 @@ export async function reconcileMonthlyReportSentAt(db: Database, reportId: strin
 }
 
 /**
- * The 1st-of-the-month job body: for every restaurant with `monthlyReport` on,
+ * The monthly job body (the 5th, after the closing): for every restaurant with `monthlyReport` on,
  * freeze last month's report and hand it to `notify()` for the owner/manager
  * members — an e-mail each (in the member's language) and a WhatsApp-length
  * text for members with a VERIFIED phone (none until G-03 + W2-14's OTP).

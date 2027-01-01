@@ -40,7 +40,7 @@ describe('cron schedules', () => {
       { queue: 'end-of-day-report', id: 'end-of-day-report-19', repeat: { pattern: '0 19 * * *', tz: TZ } },
       { queue: 'price-alerts', id: 'price-alerts-07', repeat: { pattern: '0 7 * * *', tz: TZ } },
       { queue: 'recovery-reminders', id: 'recovery-reminders-0830', repeat: { pattern: '30 8 * * *', tz: TZ } },
-      { queue: 'monthly-report', id: 'monthly-report-1st-0745', repeat: { pattern: '45 7 1 * *', tz: TZ } },
+      { queue: 'monthly-report', id: 'monthly-report-1st-0745', repeat: { pattern: '45 7 5 * *', tz: TZ } },
       { queue: 'leak-month-close', id: 'leak-month-close-0415', repeat: { pattern: '15 4 * * *', tz: TZ } },
       { queue: 'health-digest', id: 'health-digest-0645', repeat: { pattern: '45 6 * * *', tz: TZ } },
       { queue: 'ocr-sweep', id: 'ocr-sweep-5m', repeat: { every: 5 * 60_000 } },
