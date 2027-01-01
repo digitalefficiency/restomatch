@@ -34,6 +34,10 @@ export const PILOT_FEATURES: PilotFeatureKey[] = [
   'supplierLedger',
   'monthlyReport',
   'monthlyDigestPreview',
+  'priceAlerts',
+  'vatAtRisk',
+  'payRun',
+  'consolidatedMatch',
 ];
 
 /** RFC 4180 CSV: quotes, doubled quotes, CRLF/LF, a leading BOM. */

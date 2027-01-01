@@ -15,7 +15,11 @@
     "supplierLeakCard": true,
     "supplierLedger": true,
     "monthlyReport": true,
-    "monthlyDigestPreview": true
+    "monthlyDigestPreview": true,
+    "priceAlerts": true,
+    "vatAtRisk": true,
+    "payRun": true,
+    "consolidatedMatch": true
   },
   "members": [
     { "email": "qa-owner@example.invalid", "name": "QA Owner", "role": "owner" },

@@ -34,6 +34,10 @@ const PILOT_DEFAULTS = [
   'supplierLedger',
   'monthlyReport',
   'monthlyDigestPreview',
+  'priceAlerts',
+  'vatAtRisk',
+  'payRun',
+  'consolidatedMatch',
 ] as const;
 
 /** On for this tenant before any kill-switch — what a ticked box means. */
