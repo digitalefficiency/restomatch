@@ -1,5 +1,5 @@
 import type { Locale } from '@/lib/i18n/config';
-import type { GapRole, InvoiceListRow, MonthOpenGaps, PlaceSummary } from '@/lib/invoices/types';
+import type { GapRole, InvoiceListOutput, InvoiceListRow, MonthOpenGaps, PlaceSummary } from '@/lib/invoices/types';
 
 /**
  * INV-02 · what the invoices list draws. Every fact comes from `invoices.list` as the server sent
@@ -22,6 +22,8 @@ export interface ListData {
   rows: RegisterRow[];
   places: PlaceSummary[];
   open: MonthOpenGaps;
+  /** On the present month: the newest earlier one that still holds gaps of the viewer's own, and how many. */
+  earlier: InvoiceListOutput['earlier'];
   /** The month's total, incl. VAT: the "כל החודש" card. */
   totalInclVatAgorot: number;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { stripIsolates } from '@/lib/i18n/translate';
 import type { GapRole, Holding, MonthOpenGaps } from '@/lib/invoices/types';
 import { formatIls } from '@/lib/money';
-import { headlineAction, headlineOf } from '../headline';
+import { earlierText, headlineAction, headlineOf } from '../headline';
 import type { RegisterRow } from '../model';
 import { agorot, daysAgo, makeOpen, makeOpenRow, makeRow } from './make-row';
 
@@ -271,6 +271,20 @@ describe('the opening sentence', () => {
       bookkeeper: { count: 0 },
     });
     expect(headlineOf([], open, PRESENT, 'he')).toMatch(/ אצל הניהול\.$/);
+  });
+});
+
+describe('the line that leads to an earlier month', () => {
+  const NEW_YEARS_DAY = new Date('2027-01-01T10:00:00Z');
+
+  it.each([
+    [{ monthOffset: -1, count: 7 }, 'מדצמבר מחכים לכם עוד 7 פערים.', '7 more gaps from December are waiting for you.'],
+    [{ monthOffset: -1, count: 1 }, 'מדצמבר מחכה לכם עוד פער אחד.', '1 more gap from December is waiting for you.'],
+    [{ monthOffset: -3, count: 2 }, 'מאוקטובר מחכים לכם עוד 2 פערים.', '2 more gaps from October are waiting for you.'],
+    [{ monthOffset: -14, count: 37 }, 'מנובמבר 2025 מחכים לכם עוד 37 פערים.', '37 more gaps from November 2025 are waiting for you.'],
+  ])('names the month and how many wait there, with no ₪ (%o)', (earlier, inHebrew, inEnglish) => {
+    expect(stripIsolates(earlierText(earlier, NEW_YEARS_DAY, 'he'))).toBe(inHebrew);
+    expect(stripIsolates(earlierText(earlier, NEW_YEARS_DAY, 'en'))).toBe(inEnglish);
   });
 });
 

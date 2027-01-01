@@ -756,6 +756,24 @@ describe('review fixes (accessibility of the shared components)', () => {
     expect(count.match(/<bdi class="num/g) ?? []).toHaveLength(0);
   });
 
+  it('a closed sheet or dialog carries no name; an open one is named by its own heading and text', async () => {
+    // The heading is drawn only while it is open. A name on the closed one came from the server, and the browser's `useId()`
+    // was now and then another: the sheet that opened then had no name for a screen reader.
+    const { Sheet } = await import('../overlay/Sheet');
+    const { ConfirmDialog } = await import('../ConfirmDialog');
+    const on = () => {};
+    const both = (open: boolean) => [
+      render(h(Sheet, { open, onClose: on, title: 'כותרת', description: 'הסבר' }, 'x')),
+      render(h(ConfirmDialog, { open, title: 'כותרת', body: 'הסבר', confirmLabel: 'כן', cancelLabel: 'לא', onConfirm: on, onClose: on })),
+    ];
+    for (const html of both(false)) expect(html).not.toMatch(/aria-(labelledby|describedby)=/);
+    for (const html of both(true)) {
+      const named = (attr: string) => html.match(new RegExp(`<dialog[^>]* ${attr}="([^"]+)"`))?.[1];
+      expect(html).toMatch(new RegExp(`<h2 id="${named('aria-labelledby')}"[^>]*>כותרת<`));
+      expect(html).toMatch(new RegExp(`<(p|div) id="${named('aria-describedby')}"[^>]*>הסבר<`));
+    }
+  });
+
   it('the credit-request track keeps its markers in forced colours (like the dots)', () => {
     const src = readFileSync(new URL('../StatusRail.tsx', import.meta.url), 'utf8');
     expect(src).toContain('size-2.5 rounded-full forced-color-adjust-none');

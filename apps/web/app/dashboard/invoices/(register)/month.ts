@@ -36,10 +36,22 @@ export function pickRegisterMonth(args: {
   return { monthOffset: 0, fellBack: false };
 }
 
-/** The name of a register month with its year ("אוקטובר 2026"), counted from the month of `now` in Israel time. */
-export function monthName(monthOffset: number, now: Date, locale: Locale): string {
+/** The middle of a register month, counted from the month of `now` in Israel time. */
+function middleOf(monthOffset: number, now: Date): Date {
   const ym = ilDayAndMonth(now).ym + monthOffset;
   // Noon UTC on the 15th is the same month in every zone.
-  const middle = new Date(Date.UTC(Math.floor(ym / 12), ((ym % 12) + 12) % 12, 15, 12));
-  return formatDate(middle, locale, { month: 'long', year: 'numeric' });
+  return new Date(Date.UTC(Math.floor(ym / 12), ((ym % 12) + 12) % 12, 15, 12));
+}
+
+/** The name of a register month with its year ("אוקטובר 2026"). */
+export function monthName(monthOffset: number, now: Date, locale: Locale): string {
+  return formatDate(middleOf(monthOffset, now), locale, { month: 'long', year: 'numeric' });
+}
+
+/**
+ * An earlier month inside a sentence on the present one: by its name alone ("דצמבר") while it can be no other, and with
+ * its year from the month that shares this one's name on.
+ */
+export function monthInText(monthOffset: number, now: Date, locale: Locale): string {
+  return monthOffset > -12 ? formatDate(middleOf(monthOffset, now), locale, { month: 'long' }) : monthName(monthOffset, now, locale);
 }

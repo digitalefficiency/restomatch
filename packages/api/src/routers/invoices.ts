@@ -61,7 +61,8 @@ import {
   areaTimeZoneOf,
   gapBasisOf,
 } from '../invoices/holding';
-import { heldRolesOf, holderOf } from '../invoices/holders';
+import { earlierMonthOf } from '../invoices/earlier';
+import { heldRolesOf, holderOf, type HeldRoles } from '../invoices/holders';
 import type { VatBasis } from '../lib/claims';
 import { jerusalemDayKey } from '../lib/dueDate';
 import {
@@ -279,16 +280,16 @@ function countTabs(
  * the `place` they put the row in; the places of the month, which partition its invoices that
  * carry money (an `included` page is in none); and the
  * month's open gaps by whose they are (`open`), from the desk's own ₪ read once for the month.
- * Who works in the restaurant is read once too, so the row, its place, the sentence and the cards
- * all name the same holder.
+ * Who works in the restaurant (`held`) is read once for the whole answer, so the row, its place,
+ * the sentence and the cards all name the same holder.
  */
 async function listRowsOf(
   db: Parameters<typeof invoiceStatesForMonth>[0],
   session: { restaurantId: string; role: UserRole; userId: string },
   rows: readonly RegisterRow[],
+  held: HeldRoles,
 ): Promise<{ rows: InvoiceListRow[]; places: PlaceSummary[]; allocationMissing: number; open: MonthOpenGaps }> {
   const ids = rows.map((r) => r.id);
-  const held = ids.length ? await heldRolesOf(db, session.restaurantId) : undefined;
   const month = ids.length ? await monthOpenOf(db, session, ids, { held }) : null;
   const holdings = ids.length ? await holdingsFor(db, session, ids, { agorot: month!.agorot, held }) : new Map<string, Holding>();
   const decisions = ids.length ? await lastDecisionsFor(db, session, ids, { held }) : new Map<string, DecisionRecord>();
@@ -436,11 +437,11 @@ export const invoicesRouter = router({
         .default({}),
     )
     .query(async ({ ctx, input }) => {
-      const area = await listRowsOf(
-        ctx.db,
-        ctx.session,
-        await registerRows(ctx.db, ctx.session.restaurantId, input.monthOffset),
-      );
+      const now = new Date();
+      const month = await registerRows(ctx.db, ctx.session.restaurantId, input.monthOffset, now);
+      const held = await heldRolesOf(ctx.db, ctx.session.restaurantId);
+      const area = await listRowsOf(ctx.db, ctx.session, month, held);
+      const timeZone = await areaTimeZone(ctx.db, ctx.session.restaurantId);
       const rows = area.rows;
       const visible = !input.tab
         ? rows
@@ -471,8 +472,13 @@ export const invoicesRouter = router({
          * sentence and the "כל החודש" card: an invoice with gaps at two roles counts in both.
          */
         open: area.open,
+        /**
+         * INV-02 · on the present month alone: the newest earlier month that holds a gap of the
+         * caller's own, and how many wait there (that month's own `open`, counted the same way).
+         */
+        earlier: input.monthOffset === 0 ? await earlierMonthOf(ctx.db, ctx.session, { held, now, timeZone }) : null,
         /** INV-00 · the restaurant's IANA zone: the calendar every wait and "today" here is counted on. */
-        timeZone: await areaTimeZone(ctx.db, ctx.session.restaurantId),
+        timeZone,
       };
     }),
 

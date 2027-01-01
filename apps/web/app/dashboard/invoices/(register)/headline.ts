@@ -7,7 +7,8 @@ import { countGapsText, openAmountText, roleWord } from '@/lib/invoices/words';
 import { formatIls } from '@/lib/money';
 import { hasOpenGapWithoutAmount, onlyToLink } from './gaps';
 import { DESK_HREF, deskHref } from './links';
-import type { RegisterRow } from './model';
+import type { ListData, RegisterRow } from './model';
+import { monthInText } from './month';
 import type { MonthRead } from './read-month';
 
 /**
@@ -82,6 +83,15 @@ export function headlineOf(
     rest: restIls == null || isPart(false) ? restCount : restIls,
     role,
   });
+}
+
+/**
+ * The line under the sentence of the present month: an earlier one still holds gaps that wait for the viewer. Without it
+ * the first days of a month read "אין פערים פתוחים החודש." beside a menu that counts last month's, and nothing led there.
+ * A count and no ₪: they may be on several bases, and the month's own page says them.
+ */
+export function earlierText({ monthOffset, count }: NonNullable<ListData['earlier']>, now: Date, locale: Locale): string {
+  return createTranslator(locale, invoices)('list.lead.earlier', { count, month: monthInText(monthOffset, now, locale) });
 }
 
 /** The one button after the sentence: the first gap the viewer may decide, or the approvals desk; null in a month with no open gap. */

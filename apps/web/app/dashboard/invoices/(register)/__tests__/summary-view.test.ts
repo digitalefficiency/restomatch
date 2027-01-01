@@ -80,7 +80,7 @@ const theirs = (text: string) => ({ kind: 'theirs', text }) as const;
 const LINE = 'אצלכם 10 ימים, כי חיוב על יותר ממה שהתקבל חוסם תשלום.';
 const ABOUT = { kind: 'חיוב על יותר ממה שהתקבל', item: 'מוצר א' };
 const FIGURES = ['חויבו 12 ק״ג, התקבלו 7 ק״ג', `5 ק״ג × ${ils(20)} = ${beforeVat(100)}`];
-const PRICE_FIGURES = [`${ils(55)} במקום ${ils(50)} לק״ג, 10.0% יותר`, `20 ק״ג × ${ils(5)} = ${beforeVat(100)}`];
+const PRICE_FIGURES = [`${ils(55)} במקום ${ils(50)} לק״ג, 10% יותר`, `20 ק״ג × ${ils(5)} = ${beforeVat(100)}`];
 /** The gap of `makeGap()`, told whole. */
 const OPEN: Told = { ...NOTHING, line: LINE, about: ABOUT, figures: FIGURES, action: toDesk('gap-1') };
 

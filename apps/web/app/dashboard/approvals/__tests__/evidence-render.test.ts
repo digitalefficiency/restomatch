@@ -1106,6 +1106,47 @@ describe('INV-04 slice 5 · a queue row: its days and its why line', () => {
   });
 });
 
+// ── the second line of a row, of an open gap and of a decided one ────────────────────────────────────────────────
+describe('a queue row: its second line is never cut, and the invoice\'s number stands whole', () => {
+  const VAT = { type: 'VAT_MISMATCH', productName: null, productNameEn: null } as const;
+  const view = { current: false, roving: false };
+  const open = (r: QueueItem) => h(QueueRow, { v: { ...view, row: r, state: 'open', result: null, checked: false }, c: ctl(r), selectable: true });
+  const decided = (r: QueueItem) => {
+    const decision = {
+      gapId: r.id, result: 'credit', at: new Date(NOW), role: 'owner', inPlaceOf: null, amountAgorot: 170, basis: 'vat', reasonCode: null, reasonText: null, byYou: true,
+    };
+    const g = { kind: 'decided', count: 1, amountAgorot: { excl: 0, incl: 0, vat: 170 }, rows: [{ ...view, row: { ...r, decision } }] };
+    return h(DecidedSection, { g, c: ctl(null), today: new Date(NOW) });
+  };
+
+  describe.each([
+    ['an open gap', open],
+    ['a decided gap', decided],
+  ])('%s', (_kind, draw) => {
+    const line = (over: Partial<QueueItem> = {}, locale: 'he' | 'en' = 'he') =>
+      byTestId(renderToStaticMarkup(h(I18nProvider, { locale }, h(NowProvider, { value: NOW }, draw(row({ ...BASE, ...over }))))), 'row-sub');
+
+    it('is the supplier and the number, after the basis of an amount that is not before VAT', () => {
+      expect(text(line())).toBe('משקאות שטיינברג · ST-24108');
+      expect(text(line(VAT))).toBe('המע״מ עצמו, משקאות שטיינברג · ST-24108');
+      expect(text(line({ ...VAT, type: 'DUPLICATE_INVOICE' }))).toBe('כולל מע״מ, משקאות שטיינברג · ST-24108');
+      expect(text(line(VAT, 'en'))).toBe('The VAT itself, Steinberg Drinks · ST-24108');
+    });
+
+    it('is the supplier alone when the invoice has no number, with no dot left over', () => {
+      expect(text(line({ invoiceNumber: null }))).toBe('משקאות שטיינברג');
+      expect(text(line({ ...VAT, invoiceNumber: null }))).toBe('המע״מ עצמו, משקאות שטיינברג');
+    });
+
+    it('wraps in place of losing its end: after the basis first, and never inside a number that the column can hold', () => {
+      const html = line(VAT);
+      expect(html).not.toContain('truncate');
+      expect(text(outer(html, 'class="inline-block max-w-full"'))).toBe('משקאות שטיינברג · ST-24108');
+      expect(text(outer(html, 'class="inline-block max-w-full [overflow-wrap:anywhere]"'))).toBe('ST-24108');
+    });
+  });
+});
+
 // ── INV-04 slice 7 · "הוחלט היום" ───────────────────────────────────────────────────────────────────────────────
 describe('INV-04 slice 7 · "הוחלט היום": its rows, a picked gap\'s grey evidence and its bar', () => {
   const D = (id: string, o: Partial<DecidedItem['decision']> = {}, r: Partial<QueueItem> = {}): DecidedItem => ({

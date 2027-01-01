@@ -40,9 +40,10 @@ import { BatchBar } from '@/lib/components/table/BatchBar';
 import { DecidedSection } from './decided';
 import { batchBasisBlock, deltaAgorot, tierOf } from './desk-facts';
 import { serverOpenTotal } from './desk-groups';
-import { keysAllowed, keysAskingSrText, keysSrText, midSentence, rowKind, rowSub, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
+import { keysAllowed, keysAskingSrText, keysSrText, midSentence, rowKind, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
 import type { DeskController, DeskGroupView, DeskMode, How, QueueItem, QueueRowView } from './desk-types';
 import { Template } from './rich-message';
+import { RowSub } from './row-sub';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
 
 type T = Translator<typeof approvalsHe>;
@@ -83,8 +84,8 @@ const HEAD: Record<DeskMode, string> = {
 const FC_OUTLINE =
   'forced-colors:[outline:var(--focus-width)_solid_Highlight] forced-colors:[outline-offset:calc(var(--focus-width)*-1)]';
 
-/** Two lines: 53 px regular (7 + 20 + 18 + 8) / 43 px compact (4 + 18 + 16 + 5); each line of the reason adds 18 / 16.
- *  The dials follow `data-density` on the root. */
+/** Two lines: 53 px regular (7 + 20 + 18 + 8) / 43 px compact (4 + 18 + 16 + 5); each line of the reason adds 18 / 16,
+ *  and so does a second line that wraps. The dials follow `data-density` on the root. */
 const ROW =
   'relative flex items-start rounded-control ps-1 pe-3 pt-[var(--decision-row-pt)] pb-[var(--decision-row-pb)] transition-colors duration-micro ease-standard';
 
@@ -411,7 +412,6 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
   }, [current]);
 
   const title = rowTitle(t, locale, row);
-  const sub = rowSub(t, locale, row);
   // The third line: why the gap is where it is, once and never cut; a decided gap keeps only its kind.
   const why = open ? whyLineOf(t, locale, row) : null;
   const kind = rowKind(t, locale, row, why);
@@ -474,7 +474,7 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
           <span className={cn('block truncate text-row-title', open ? 'font-medium text-fg' : 'font-normal text-fg-secondary')}>
             {title}
           </span>
-          <span className={cn('block truncate text-row-sub', open ? 'text-fg-secondary' : 'text-fg-tertiary')}>{sub}</span>
+          <RowSub row={row} className={open ? 'text-fg-secondary' : 'text-fg-tertiary'} />
         </span>
         {/* Under the amount column too: a phrase that needs the width takes it, and a longer one wraps. */}
         {kind || why ? (

@@ -15,7 +15,7 @@ import { COLUMN_IDS, columnsShown, registerColumns } from './columns';
 import { listCsv } from './export';
 import { countLine, supplierOptions, type SupplierOption } from './filter';
 import { listTotals } from './gaps';
-import { headlineAction, headlineOf } from './headline';
+import { earlierText, headlineAction, headlineOf } from './headline';
 import { invoiceHref, monthHref } from './links';
 import { ListBar } from './list-bar';
 import { ListHead, ListLead } from './list-head';
@@ -675,6 +675,9 @@ export function RegisterClient({ sent, intakeOn, viewer, monthParam }: RegisterC
         <ListLead
           text={headlineOf(month, list.open, { monthOffset, monthLabel }, locale)}
           action={headlineAction(month, list.open, viewer)}
+          earlier={list.earlier && { text: earlierText(list.earlier, ctx.now, locale), monthOffset: list.earlier.monthOffset }}
+          hrefOf={hrefOf}
+          onMonth={goToMonth}
         />
         <PlaceCards cards={placeCards(list, viewer, locale)} view={view} summaryOpen={beside} onPick={pickCard} />
         <ListBar

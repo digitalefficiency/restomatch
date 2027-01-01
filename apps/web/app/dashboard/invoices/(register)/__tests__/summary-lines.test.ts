@@ -31,7 +31,7 @@ function linesOf(gap: QueueRow, { notCounted = null, locale = 'he' }: { notCount
 }
 
 const BILLED_12_RECEIVED_7 = 'חויבו 12 ק״ג, התקבלו 7 ק״ג';
-const PRICE_55_FOR_50 = `${ils(55)} במקום ${ils(50)} לק״ג, 10.0% יותר`;
+const PRICE_55_FOR_50 = `${ils(55)} במקום ${ils(50)} לק״ג, 10% יותר`;
 const gapOf = (shekels: number) => `פער של ${ils(shekels)} לפני מע״מ`;
 
 describe('billed for more than was received', () => {
@@ -109,18 +109,19 @@ describe('billed for more than was received', () => {
 describe('a price above the agreed one', () => {
   it.each<[Locale, Lines]>([
     ['he', [PRICE_55_FOR_50, `20 ק״ג × ${ils(5)} = ${ils(100)} לפני מע״מ`]],
-    ['en', [`${ils(55, 'en')} instead of ${ils(50, 'en')} per kg, 10.0% more`, `20 kg × ${ils(5, 'en')} = ${ils(100, 'en')} before VAT`]],
+    ['en', [`${ils(55, 'en')} instead of ${ils(50, 'en')} per kg, 10% more`, `20 kg × ${ils(5, 'en')} = ${ils(100, 'en')} before VAT`]],
   ])('says both prices for the unit and the percent, then the quantity times the difference (%s)', (locale, lines) => {
     expect(linesOf(makePriceGap(), { locale })).toEqual(lines);
   });
 
-  it('counts the percent from the agreed price, to one decimal', () => {
+  // "10% יותר", never "10.0%": the invoice's own screen and the approvals desk print it so for the same gap.
+  it('counts the percent from the agreed price, to one decimal where it has one', () => {
     const gap = makePriceGap({ expectedValue: '49.0000', actualValue: '53.0000', deltaAmount: '80.00', claimAgorot: 8_000 });
     expect(linesOf(gap)[0]).toBe(`${ils(53)} במקום ${ils(49)} לק״ג, 8.2% יותר`);
   });
 
-  // 0.02%: "0.0% more" would deny the gap it stands on.
-  it('says no percent of a rise that rounds to 0.0%, only the two prices', () => {
+  // 0.02%: "0% more" would deny the gap it stands on.
+  it('says no percent of a rise that rounds to 0%, only the two prices', () => {
     const gap = makePriceGap({ expectedValue: '5000.0000', actualValue: '5001.0000', deltaAmount: '20.00', claimAgorot: 2_000 });
     expect(linesOf(gap)).toEqual([`${ils(5001)} במקום ${ils(5000)} לק״ג, לפני מע״מ`, `20 ק״ג × ${ils(1)} = ${ils(20)} לפני מע״מ`]);
     const least = makePriceGap({ expectedValue: '5000.0000', actualValue: '5002.5000', deltaAmount: '50.00', claimAgorot: 5_000 });
@@ -142,7 +143,7 @@ describe('a price above the agreed one', () => {
       claimAgorot: 1_300,
     };
     expect(linesOf(makePriceGap(cheap))).toEqual([
-      `${ils(0.0565, 'he', 4)} במקום ${ils(0.05)} ליח׳, 13.0% יותר`,
+      `${ils(0.0565, 'he', 4)} במקום ${ils(0.05)} ליח׳, 13% יותר`,
       `2,000 יח׳ × ${ils(0.0065, 'he', 4)} = ${ils(13)} לפני מע״מ`,
     ]);
   });
@@ -151,7 +152,7 @@ describe('a price above the agreed one', () => {
     [
       'no unit on the order: the prices with no "per"',
       { orderedUnit: null },
-      [`${ils(55)} במקום ${ils(50)}, 10.0% יותר`, `20 ק״ג × ${ils(5)} = ${ils(100)} לפני מע״מ`],
+      [`${ils(55)} במקום ${ils(50)}, 10% יותר`, `20 ק״ג × ${ils(5)} = ${ils(100)} לפני מע״מ`],
     ],
     // ₪120 for a crate of 5 kg is not "₪120 instead of ₪24 per kg, 400% more".
     [
@@ -164,7 +165,7 @@ describe('a price above the agreed one', () => {
       { billedUnit: 'קילו' },
       [PRICE_55_FOR_50, gapOf(100)],
     ],
-    ['no unit at all: no "per"', { orderedUnit: null, billedUnit: null }, [`${ils(55)} במקום ${ils(50)}, 10.0% יותר`, gapOf(100)]],
+    ['no unit at all: no "per"', { orderedUnit: null, billedUnit: null }, [`${ils(55)} במקום ${ils(50)}, 10% יותר`, gapOf(100)]],
     [
       'billed in grams and ordered in kilograms: the price per kilogram, and the amount alone',
       { qtyBilled: '20000.000', billedUnit: 'גרם', unitPriceBilled: '0.0550' },
@@ -176,7 +177,7 @@ describe('a price above the agreed one', () => {
 
   it('keeps a unit that has no English word as it was written', () => {
     const gap = makePriceGap({ billedUnit: 'קומקום', orderedUnit: 'קומקום' });
-    expect(linesOf(gap, { locale: 'en' })[0]).toBe(`${ils(55, 'en')} instead of ${ils(50, 'en')} per קומקום, 10.0% more`);
+    expect(linesOf(gap, { locale: 'en' })[0]).toBe(`${ils(55, 'en')} instead of ${ils(50, 'en')} per קומקום, 10% more`);
   });
 
   it.each([true, null])('does not depend on a count of the line (not counted: %s)', (notCounted) => {

@@ -34,6 +34,8 @@ export const listHe = {
       '{count, plural, one {אין פער שמחכה לכם {when}, ופער אחד בסך {amount} אצל {role}.} other {אין פער שמחכה לכם {when}, ו־# פערים בסך {amount} אצל {role}.}}',
     /** In place of a role when the gaps are with two other roles. */
     others: 'אחרים',
+    /** On the present month, under the sentence: a link to the newest earlier month with gaps of the viewer's own. */
+    earlier: '{count, plural, one {מ{month} מחכה לכם עוד פער אחד.} other {מ{month} מחכים לכם עוד # פערים.}}',
   },
   actions: {
     decide: 'להחלטה',
@@ -133,6 +135,7 @@ export const listEn: Shape<typeof listHe> = {
     theirsSum:
       '{count, plural, one {No gap is waiting for you {when}, and # gap of {amount} is with {role}.} other {No gap is waiting for you {when}, and # gaps, {amount} in total, are with {role}.}}',
     others: 'others',
+    earlier: '{count, plural, one {# more gap from {month} is waiting for you.} other {# more gaps from {month} are waiting for you.}}',
   },
   actions: {
     decide: 'Decide',

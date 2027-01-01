@@ -77,7 +77,7 @@ export async function readMonth(source: MonthSource, asked: MonthAsked, onFailur
   const timeZone = read?.timeZone ?? AREA_TIME_ZONE;
   const needsLines = await linesRead;
   return {
-    list: read && { rows: read.rows, places: read.places, open: read.open, totalInclVatAgorot: read.totals.totalInclVatAgorot },
+    list: read && { rows: read.rows, places: read.places, open: read.open, earlier: read.earlier, totalInclVatAgorot: read.totals.totalInclVatAgorot },
     lines: needsLines && linesView(needsLines, { viewer, locale, timeZone }),
     unread: Object.fromEntries((needsLines?.rows ?? []).map((r) => [r.id, r.reason])),
     intakeCount: read?.counts.intake ?? null,

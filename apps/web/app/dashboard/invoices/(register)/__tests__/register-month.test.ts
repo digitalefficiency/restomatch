@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ilDayAndMonth, monthName, OLDEST_MONTH_OFFSET, pickRegisterMonth } from '../month';
+import { ilDayAndMonth, monthInText, monthName, OLDEST_MONTH_OFFSET, pickRegisterMonth } from '../month';
 
 /** 00:05 on 1.11.2026, Israel time (UTC+2 after the October clock change). */
 const FIRST_0005 = new Date('2026-11-01T00:05:00+02:00');
@@ -79,5 +79,24 @@ describe('the name of a month', () => {
 
   it('is not skipped on the 31st, when the month before is shorter', () => {
     expect(monthName(-1, new Date('2026-12-31T07:30:00Z'), 'en')).toBe('November 2026');
+  });
+});
+
+describe('the name of an earlier month inside a sentence', () => {
+  const JANUARY = new Date('2027-01-01T10:00:00Z');
+
+  it.each([
+    [-1, 'דצמבר', 'December'],
+    [-3, 'אוקטובר', 'October'],
+    [-11, 'פברואר', 'February'],
+  ])('stands alone for the eleven months before this one (%i): it can be no other', (monthOffset, inHebrew, inEnglish) => {
+    expect([monthInText(monthOffset, JANUARY, 'he'), monthInText(monthOffset, JANUARY, 'en')]).toEqual([inHebrew, inEnglish]);
+  });
+
+  it.each([
+    [-12, 'ינואר 2026', 'January 2026'],
+    [-24, 'ינואר 2025', 'January 2025'],
+  ])('has its year from the month that shares its name with this one on (%i)', (monthOffset, inHebrew, inEnglish) => {
+    expect([monthInText(monthOffset, JANUARY, 'he'), monthInText(monthOffset, JANUARY, 'en')]).toEqual([inHebrew, inEnglish]);
   });
 });

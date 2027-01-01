@@ -28,7 +28,7 @@ interface Month {
 /** The cards of a month that holds these places, for the owner and in Hebrew unless said otherwise. */
 function cardsOf(places: PlaceSummary[], month: Month = {}): PlaceCard[] {
   const { rows = [], open = makeOpen({}), totalInclVatAgorot = 0, viewer = 'owner', locale = 'he' } = month;
-  return placeCards({ rows, places, open, totalInclVatAgorot }, viewer, locale);
+  return placeCards({ rows, places, open, earlier: null, totalInclVatAgorot }, viewer, locale);
 }
 
 /** One of those cards. A card that is not drawn fails the test instead of reading as "no line". */
@@ -126,6 +126,7 @@ describe('the count and the sum', () => {
         makePlace('ok', { count: 2, totalInclVatAgorot: 241_001 }),
       ],
       open: makeOpen({ owner: { count: 1 } }),
+      earlier: null,
       totalInclVatAgorot: 359_002,
     };
     expect(placeCards(month, 'owner', 'he').map((c) => [c.id, c.count, c.totalAgorot])).toEqual([

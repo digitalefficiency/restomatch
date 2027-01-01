@@ -17,7 +17,7 @@ import { useFold } from '@/lib/components/hero/HeroFold';
  * children (their own `ul[data-record]`).
  */
 export function NeedsMore({ label, preview, children }: { label: string; preview?: string; children: React.ReactNode }) {
-  const fold = useFold();
+  const fold = useFold('needs-more');
   const { ref, ...panel } = fold.panelProps;
   const wasOpen = useRef(false);
 

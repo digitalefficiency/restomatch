@@ -1009,7 +1009,16 @@ test('12 · VAT gaps: the basis first, the larger figure first, never in a batch
   const calls = recordTrpc(page);
   await open(page, `/dashboard/approvals?invoice=${fx.inv.V}`);
   // The row's sub-line (the summary cell: dot, title + sub, amount) starts with its basis (R7a).
-  await expect(cell(page, fx.gap.V1).locator(':scope > span:nth-child(2) > span:nth-child(2)')).toHaveText(/^המע״מ עצמו/);
+  const subLine = cell(page, fx.gap.V1).locator(':scope > span:nth-child(2) > span:nth-child(2)');
+  await expect(subLine).toHaveText(/^המע״מ עצמו/);
+  // It is the longest second line of the desk, and nothing of it is cut: a cut number reads as another one ("07…").
+  for (const d of ['comfortable', 'compact']) {
+    await open(page, `/dashboard/approvals?invoice=${fx.inv.V}&d=${d}`);
+    const number = subLine.getByText('DS304-V', { exact: true });
+    const shown = await subLine.evaluate((el) => ({ cut: el.scrollWidth - el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
+    expect(shown, d).toEqual({ cut: 0, ellipsis: 'clip' });
+    expect(await number.evaluate((el) => el.getClientRects().length), `${d}: the number on one line`).toBe(1);
+  }
   await expect(row(page, fx.gap.V1).getByTestId('card-select')).toBeDisabled();
   await expect(row(page, fx.gap.V2).getByTestId('card-select')).toBeEnabled();
   await cell(page, fx.gap.V1).focus();
