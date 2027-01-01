@@ -24,6 +24,8 @@ const OWNER_ONLY = /₪|חיוב|ניסיון|תוכנית|בוטלה/;
 
 let restaurantId = '';
 let accountId = '';
+/** This file's own rows, removed at the end: an unread invoice would put a count on the menu for later files. */
+const made = { invoices: [] as string[], orders: [] as string[] };
 let before: { billing: string | null; countFirst: string | null } = { billing: null, countFirst: null };
 const states = new Map<Role, Awaited<ReturnType<BrowserContext['storageState']>>>();
 
@@ -61,6 +63,9 @@ test.afterAll(async () => {
     } else {
       await sql`update restaurants set settings = jsonb_set(${sql.unsafe(SETTINGS)}, '{features,dockCountFirst}', to_jsonb(${before.countFirst === 'true'}::boolean), true) where id = ${restaurantId}`;
     }
+    await sql`delete from invoices where id = any(${made.invoices}::uuid[])`;
+    await sql`delete from goods_receipts where po_id = any(${made.orders}::uuid[])`;
+    await sql`delete from purchase_orders where id = any(${made.orders}::uuid[])`;
     await sql`delete from subscriptions where billing_account_id = ${accountId}`;
     await sql`delete from billing_accounts where id = ${accountId}`;
   });
@@ -124,6 +129,7 @@ async function failedInvoice(): Promise<string> {
       select ${restaurantId}, (select id from suppliers where restaurant_id = ${restaurantId} order by name limit 1), 'parsed', 'photo',
              'https://example.com/waiting.jpg', 0, ${sql.json({ provider: 'claude_vision', raw: { ocrFailed: true, reason: 'quota_exceeded' } })}
       returning id`;
+    made.invoices.push(inv!.id);
     return inv!.id;
   });
 }
@@ -209,6 +215,7 @@ test('receiving on a phone: the receiver reads that new invoices wait, and keeps
       insert into purchase_orders (restaurant_id, supplier_id, expected_delivery_at, status, source, notes)
       select ${restaurantId}, id, now() + interval '1 hour', 'sent', 'manual', 'e2e-access-rules' from suppliers
       where restaurant_id = ${restaurantId} order by name limit 1 returning id`;
+    made.orders.push(po!.id);
     await sql`insert into po_lines (po_id, product_id, raw_description, qty_ordered, unit, unit_price_expected)
       select ${po!.id}, id, canonical_name, 3, 'ק״ג', 10 from products
       where restaurant_id = ${restaurantId} and canonical_name ~ '[א-ת]' order by canonical_name limit 3`;
@@ -230,6 +237,7 @@ test('receiving on a phone: the receiver reads that new invoices wait, and keeps
   await expect(page.getByTestId('scan-status')).toBeVisible({ timeout: 60_000 });
   await page.getByRole('button', { name: /^קראו את החשבונית/ }).click();
   await expect.poll(() => invoiceId, { timeout: 30_000 }).not.toBe('');
+  made.invoices.push(invoiceId);
   await withSql(
     (sql) => sql`update invoices set status = 'parsed', ocr_confidence = 0,
       ocr_payload = ${sql.json({ provider: 'claude_vision', raw: { ocrFailed: true, reason: 'quota_exceeded' } })} where id = ${invoiceId}`,
