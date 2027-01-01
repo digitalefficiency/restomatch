@@ -267,7 +267,7 @@ test('the file: the owner sets the codes, a person downloads it, and after the b
   await codes.getByLabel('קוד מוסד שולח, 5 ספרות').fill('54321');
   expect(await axeSerious(owner.page)).toEqual([]);
   await codes.getByRole('button', { name: 'שמרו קודים' }).click();
-  await expect(owner.page.getByText('הקודים נשמרו')).toBeVisible();
+  await expect(owner.page.getByText('הקודים נשמרו').first()).toBeVisible();
   await owner.page.context().close();
 
   const { page } = books;
