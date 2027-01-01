@@ -73,8 +73,8 @@ describe('ConsolidatedSet', () => {
     expect(words).toContain('ת״מ 2 · 05.12.2026');
     expect(words).toContain('ת״מ 3 · 05.12.2026');
     // What they share is said once, above them.
-    expect(words.match(/ת\.מ\. 1(?!\d)/g)).toHaveLength(1);
-    expect(words).toMatch(/בכל האפשרויות: ת\.מ\. 1\|/);
+    expect(words.match(/ת״מ 1(?!\d)/g)).toHaveLength(1);
+    expect(words).toMatch(/בכל האפשרויות: ת״מ 1\|/);
     expect(words.indexOf('בכל האפשרויות')).toBeLessThan(words.indexOf('אפשרות 1'));
     expect([...html.matchAll(/data-gr="([^"]+)"/g)].map((m) => m[1])).toEqual(['1,2', '1,3']);
     expect(words.match(/בחרו את האפשרות הזאת/g)).toHaveLength(2);
