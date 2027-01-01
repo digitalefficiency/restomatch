@@ -6,6 +6,7 @@ import { invoiceStatesForMonth } from '../invoices/state';
 import { featureEnabled } from '../lib/features';
 import { zonedMidnight } from '../ledger/months';
 import { deliveryNoteCoverage, readConsolidatedRaw } from '../match/consolidated';
+import { consolidatedReads } from '../match/consolidatedReads';
 import { financeProcedure, router } from '../trpc';
 import { tabOfState } from './invoices';
 
@@ -161,12 +162,12 @@ async function uncoveredNotes(db: Database, restaurantId: string, start: Date, e
   `)) as unknown as Array<{ id: string }>;
   let count = 0;
   let agorot = 0;
-  for (const s of suppliers) {
-    for (const n of await deliveryNoteCoverage(db, restaurantId, s.id, start, end)) {
-      if (n.state !== 'not_invoiced') continue;
-      count += 1;
-      agorot += Math.round(n.receivedValueIls * 100);
-    }
+  const reads = consolidatedReads(db, restaurantId);
+  const notes = await Promise.all(suppliers.map((s) => deliveryNoteCoverage(db, restaurantId, s.id, start, end, reads)));
+  for (const n of notes.flat()) {
+    if (n.state !== 'not_invoiced') continue;
+    count += 1;
+    agorot += Math.round(n.receivedValueIls * 100);
   }
   return { count, amountIls: agorot / 100 };
 }

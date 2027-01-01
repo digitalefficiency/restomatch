@@ -112,6 +112,8 @@ export async function vatAtRisk(
     /** Only invoices dated on these days, both inclusive ('YYYY-MM-DD', the restaurant's calendar; AU-18). */
     from?: string;
     to?: string;
+    /** Only this supplier's. */
+    supplierId?: string;
   } = {},
 ): Promise<VatAtRiskResult> {
   const now = opts.now ?? new Date();
@@ -163,6 +165,7 @@ export async function vatAtRisk(
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const out: VatAtRiskRow[] = [];
   for (const r of rows) {
+    if (opts.supplierId && r.supplier_id !== opts.supplierId) continue;
     const threshold = allocationThreshold(r.invoice_day);
     if (threshold == null || !(r.total_excl_vat > threshold)) continue;
     if (isValidAllocationNumber(r.allocation_number)) continue;
