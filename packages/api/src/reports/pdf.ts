@@ -9,6 +9,7 @@ import {
   nextActionText,
   reportCopy,
   reportFormatter,
+  showsReportPct,
   supplierLabel,
   type MonthlyReportData,
 } from './monthly';
@@ -163,9 +164,10 @@ export async function renderMonthlyReportPdf(
   draw(ctx, c.leak, { size: 12, color: C.muted });
   ctx.y -= 40;
   draw(ctx, f.ils(data.leakAgorot), { size: 38, bold: true, color: C.danger });
-  draw(ctx, `${f.pct(data.leakPct)} ${c.ofSpend}`, { size: 16, bold: true, color: C.ink, at: 'end' });
+  const share = showsReportPct(data);
+  if (share) draw(ctx, `${f.pct(data.leakPct)} ${c.ofSpend}`, { size: 16, bold: true, color: C.ink, at: 'end' });
   ctx.y -= 20;
-  draw(ctx, c.oneNumber(f.ils(data.leakAgorot), f.pct(data.leakPct)), { size: 10, color: C.muted });
+  draw(ctx, c.oneNumber(f.ils(data.leakAgorot), share ? f.pct(data.leakPct) : null), { size: 10, color: C.muted });
 
   // Money flow.
   ctx.y -= 30;
@@ -205,7 +207,7 @@ export async function renderMonthlyReportPdf(
 
   section(
     c.topSuppliers,
-    data.topSuppliers.map((s) => [supplierLabel(s, locale), `${f.ils(s.leakAgorot)} · ${f.pct(s.leakPct)}`]),
+    data.topSuppliers.map((s) => [supplierLabel(s, locale), `${f.ils(s.leakAgorot)}${share ? ` · ${f.pct(s.leakPct)}` : ''}`]),
     c.noLeak,
   );
   section(
@@ -215,7 +217,7 @@ export async function renderMonthlyReportPdf(
   );
   section(
     c.nextActions,
-    data.nextActions.map((a) => [nextActionText(a, locale), '']),
+    data.nextActions.map((a) => [nextActionText(a, locale, share), '']),
     c.noLeak,
   );
 
