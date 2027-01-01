@@ -743,6 +743,15 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
   }
 }
 
+/** A note as the document lists it, with the date and the sum before VAT printed beside it (when they are). */
+export interface PrintedNoteFact {
+  number: string;
+  printed?: string;
+  /** YYYY-MM-DD. */
+  date?: string;
+  totalExclVat?: number;
+}
+
 /**
  * What kind of document the read was, from the extraction (S14 PR-OCR-2 /
  * claude/pilot-ocr-consolidated add documentKind, billingPeriod, deliveryNotes).
@@ -756,7 +765,7 @@ export interface DocumentFacts {
   periodStart: string | null;
   periodEnd: string | null;
   /** The delivery notes (ת.מ.) the document lists, by canonical number (written for consolidated only). */
-  deliveryNotes: Array<{ number: string; printed?: string }>;
+  deliveryNotes: PrintedNoteFact[];
   /**
    * A document read as an ordinary invoice that nonetheless carries the marks of
    * a consolidated one (≥ 2 distinct delivery-note numbers, or a printed billing
@@ -808,7 +817,7 @@ export function documentFacts(extraction: unknown): DocumentFacts {
   const period = (e.billingPeriod ?? {}) as Record<string, unknown>;
   const day = (v: unknown) => (typeof v === 'string' && LOCAL_DAY.test(v.trim()) ? v.trim() : null);
   const notes = Array.isArray(e.deliveryNotes) ? e.deliveryNotes : [];
-  const byNumber = new Map<string, { number: string; printed?: string }>();
+  const byNumber = new Map<string, PrintedNoteFact>();
   // Evidence the canonical numbers alone miss: a raw entry that is a range or a
   // list ('1001-1005', '12, 14'), or ≥ 2 distinct alphanumeric raw entries.
   const rawEntries = new Set<string>();
@@ -824,7 +833,15 @@ export function documentFacts(extraction: unknown): DocumentFacts {
     }
     if (!number || byNumber.has(number)) continue;
     const printed = typeof v === 'string' && v.trim() !== number ? v.trim().slice(0, 64) : undefined;
-    byNumber.set(number, printed ? { number, printed } : { number });
+    const beside = (typeof n === 'object' && n !== null ? n : {}) as { date?: unknown; totalExclVat?: unknown };
+    const date = day(beside.date);
+    const sum = beside.totalExclVat;
+    byNumber.set(number, {
+      number,
+      ...(printed ? { printed } : {}),
+      ...(date ? { date } : {}),
+      ...(typeof sum === 'number' && Number.isFinite(sum) ? { totalExclVat: sum } : {}),
+    });
   }
   const periodStart = day(period.start ?? period.from ?? e.periodStart);
   const periodEnd = day(period.end ?? period.to ?? e.periodEnd);

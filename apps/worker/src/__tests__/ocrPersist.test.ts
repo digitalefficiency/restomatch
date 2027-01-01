@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, eq, invoiceLines, invoices, matchRuns, productAliases, products, restaurants, suppliers, testDbUrl } from '@restomatch/db';
 import { appRouter, buildMatchInputForInvoice } from '@restomatch/api';
@@ -111,6 +112,22 @@ describe('documentFacts', () => {
     expect(canonicalNoteNumber('abc')).toBeNull();
     expect(documentFacts({ consolidation: 'consolidated', deliveryNotes: ['ת.מ. 9001', { number: '9001' }, '9001-9003'] }).deliveryNotes)
       .toEqual([{ number: '9001', printed: 'ת.מ. 9001' }]);
+  });
+  it('the date and the sum printed beside each note are kept: benchmark paper 2', () => {
+    const truth = JSON.parse(readFileSync(new URL('../../../../packages/ocr/bench/invoice-2.truth.json', import.meta.url), 'utf8')) as { deliveryNotes: unknown[] };
+    const f = documentFacts(truth);
+    expect(f.kind).toBe('consolidated');
+    expect(f.deliveryNotes).toEqual([
+      { number: '30512', date: '2026-10-03', totalExclVat: 412.5 },
+      { number: '30587', date: '2026-10-08', totalExclVat: 388 },
+      { number: '30644', date: '2026-10-15', totalExclVat: 455.2 },
+      { number: '30702', date: '2026-10-22', totalExclVat: 401.3 },
+      { number: '30771', date: '2026-10-29', totalExclVat: 420 },
+    ]);
+  });
+  it('a date or a sum that cannot be read is left out', () => {
+    expect(documentFacts({ consolidation: 'consolidated', deliveryNotes: [{ number: '9001', date: '3.10.26', totalExclVat: '412' }, { number: '9002', date: null, totalExclVat: Number.NaN }, { number: '9003', totalExclVat: 0 }] }).deliveryNotes)
+      .toEqual([{ number: '9001' }, { number: '9002' }, { number: '9003', totalExclVat: 0 }]);
   });
   it('consolidated evidence on a document read as an ordinary invoice (review #8)', () => {
     expect(documentFacts({ deliveryNotes: [{ number: '1' }, { number: '2' }] })).toMatchObject({ kind: 'tax_invoice', consolidatedEvidence: true });
