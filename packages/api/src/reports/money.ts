@@ -18,6 +18,11 @@ export function formatIlsAgorot(
   }).format(agorot / 100);
 }
 
+/** A change, with its sign: "+₪50" / "-₪50" (the same text as the negative amount, so both read alike in Hebrew). */
+export function formatIlsSigned(agorot: number, opts: { locale?: ReportLocale; maximumFractionDigits?: number } = {}): string {
+  return agorot > 0 ? formatIlsAgorot(-agorot, opts).replace('-', '+') : formatIlsAgorot(agorot, opts);
+}
+
 /** 0.0163 → "1.6%" (one decimal, locale digits). */
 export function formatPct(ratio: number | null, locale: ReportLocale = 'he'): string {
   if (ratio == null) return '—';

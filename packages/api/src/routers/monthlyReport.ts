@@ -3,17 +3,16 @@ import { assertFeatureOn, isFeatureOn } from '../lib/featureGate';
 import { recipientsForRestaurant } from '../notifications/recipients';
 import { loadMonthlyReport, monthlyReportEmail, monthlyReportWhatsApp, previousMonthKey } from '../reports/monthly';
 import { renderMonthlyReportPdf } from '../reports/pdf';
-import { computeLeakReportWithPartition } from '@restomatch/charts';
+import { computeLeakPartition, computeLeakReportWithPartition } from '@restomatch/charts';
 import { financeProcedure, router } from '../trpc';
 
 /**
  * Monthly "one number" report (flag `monthlyReport`): preview this month's (or
- * any past month's — the frozen snapshot once the worker sent it) report in the dashboard — the data, the email exactly as it
- * will be sent, the WhatsApp text — and download the PDF. Finance roles: owner,
+ * any past month's) report in the dashboard — the data, with a closed month's own numbers and the corrections
+ * since; the email and the WhatsApp text, as they went out once they did — and download the PDF. Finance roles: owner,
  * manager and the bookkeeper, who reads every month report read-only (owner
  * decision I3, 7.11; W3-08). Receiver and chef never (it lists supplier spend).
- * No report data is written here, with one caveat: for a month without a frozen
- * snapshot, computeMonthlyReport runs syncClaims (recovery flag on), the same
+ * No report data is written here, with one caveat: computeMonthlyReport runs syncClaims (recovery flag on), the same
  * claim sync recovery.summary/list already trigger for these roles.
  */
 const reportProcedure = financeProcedure.use(async ({ ctx, next }) => {
@@ -48,9 +47,16 @@ export const monthlyReportRouter = router({
     .query(async ({ ctx, input }) => {
       const month = input?.month ?? previousMonthKey(new Date());
       const locale = input?.locale ?? 'he';
-      const { data, frozen } = await loadMonthlyReport(ctx.db, ctx.session.restaurantId, month);
-      const email = monthlyReportEmail(data, { locale });
-      return { data, frozen, email, whatsapp: monthlyReportWhatsApp(data, { locale }) };
+      const { data, close, sent } = await loadMonthlyReport(ctx.db, ctx.session.restaurantId, month);
+      // What went out stays as it went out, also when the month closed on another number.
+      const message = sent?.data ?? data;
+      return {
+        data,
+        close,
+        sent: sent && { generatedAt: sent.generatedAt, sentAt: sent.sentAt, leakAgorot: sent.data.leakAgorot },
+        email: monthlyReportEmail(message, { locale }),
+        whatsapp: monthlyReportWhatsApp(message, { locale }),
+      };
     }),
 
   pdf: reportProcedure
@@ -65,21 +71,27 @@ export const monthlyReportRouter = router({
     }),
 
   /**
-   * "לפי ספק וסוג" of "דוח החודש" (W3-08): the month's live breakdown by
+   * "לפי ספק וסוג" of "דוח החודש" (W3-08): the month's breakdown (a closed month's: as it closed) by
    * supplier and by discrepancy type, the same computeLeakReport behind
    * owner.leakReport, behind this router's finance gate so the bookkeeper can
    * read it (I3). Caller-scoped: no id input, the session's restaurant only.
    */
   breakdown: reportProcedure.input(z.object({ month: monthInput })).query(async ({ ctx, input }) => {
-    // DS3-08: `partition` = where every agora of this month's leak stands now (one state each, the ledger's own).
+    // DS3-08: `partition` = where every agora of this month's leak stands (one state each, the ledger's own).
     const { report: r, partition: ledger } = await computeLeakReportWithPartition(ctx.db, ctx.session.restaurantId, input.month);
+    const pathOf = (p: typeof ledger) => ({ states: p.states, heroAgorot: p.heroAgorot, driftAgorot: p.driftAgorot });
+    // A closed month: `path` is where the money stood at the closing, `pathToday` where the same invoices' money stands now.
+    const today = r.hero.closedAt
+      ? await computeLeakPartition(ctx.db, ctx.session.restaurantId, { period: 'this_month', now: new Date(`${input.month}-15T12:00:00Z`) })
+      : null;
     return {
       month: r.month,
       hero: r.hero,
       byType: r.byType,
       bySupplier: r.bySupplier,
       capAdjustmentIls: r.capAdjustmentIls,
-      path: { states: ledger.states, heroAgorot: ledger.heroAgorot, driftAgorot: ledger.driftAgorot },
+      path: pathOf(ledger),
+      pathToday: today && pathOf(today),
     };
   }),
 
@@ -94,15 +106,15 @@ export const monthlyReportRouter = router({
     .query(async ({ ctx, input }) => {
       const month = input?.month ?? currentMonthKey(new Date());
       const locale = input?.locale ?? 'he';
-      const [{ data, frozen }, recipients, fullReport] = await Promise.all([
+      const [{ data, sent }, recipients, fullReport] = await Promise.all([
         loadMonthlyReport(ctx.db, ctx.session.restaurantId, month),
         recipientsForRestaurant(ctx.db, ctx.session.restaurantId, ['owner']),
         isFeatureOn(ctx.db, ctx.session.restaurantId, 'monthlyReport'),
       ]);
       return {
         data,
-        frozen,
-        subject: monthlyReportEmail(data, { locale }).subject,
+        sent: sent && { generatedAt: sent.generatedAt, sentAt: sent.sentAt },
+        subject: monthlyReportEmail(sent?.data ?? data, { locale }).subject,
         to: recipients.map((r) => r.email),
         sendOn: sendDateFor(month),
         fullReport,
