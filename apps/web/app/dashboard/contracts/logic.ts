@@ -136,6 +136,14 @@ export function approvalsDeepLink(invoiceId: string): string {
   return `/dashboard/approvals?invoice=${encodeURIComponent(invoiceId)}`;
 }
 
+/**
+ * How the draft to the supplier names the invoice: by what is printed on it. A number we did not read
+ * is not "no number", and the day it reached us is not its date.
+ */
+export function draftInvoiceKey(number: string | null, printedDate: Date | null): 'waInvoice' | 'waNumber' | 'waDay' | 'waUnknown' {
+  return number ? (printedDate ? 'waInvoice' : 'waNumber') : printedDate ? 'waDay' : 'waUnknown';
+}
+
 /** A wa.me draft (the person sends it; nothing is sent by us). Digits only; Israeli 0XX → 972XX. */
 export function waDraftLink(text: string, phone?: string | null): string {
   const digits = (phone ?? '').replace(/\D/g, '');

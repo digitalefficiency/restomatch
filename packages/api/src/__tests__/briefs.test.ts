@@ -258,6 +258,13 @@ describe('A6 late truck', () => {
     expect(decodeURIComponent(m.whatsappLink!)).not.toMatch(BANNED_HE);
   });
 
+  it('a supplier that was never given an order number is asked by the day alone', () => {
+    const m = lateTruckManagerBrief({ ...base, poRef: null });
+    const q = 'שלום תנובה, ההזמנה שתוכננה ל-24.10 עדיין לא הגיעה. מתי צפוי המשלוח? תודה, ציקטי';
+    expect(m.whatsappLink).toBe(`https://wa.me/972521234567?text=${encodeURIComponent(q)}`);
+    expect(m.mailtoLink).toContain(encodeURIComponent('ההזמנה שתוכננה ל-24.10: מתי צפוי המשלוח?'));
+  });
+
   it('an order with a day and no hour (stored at 00:00 in Israel) names the day alone', () => {
     const timed = lateTruckManagerBrief(base);
     expect(timed.text).toMatch(/24\/10 \d\d:\d\d/);

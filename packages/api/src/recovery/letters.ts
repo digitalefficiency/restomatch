@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
-import { expectedSourceOf } from '@restomatch/charts';
 import { and, claimLetters, eq, inArray, sql, suppliers, type Database } from '@restomatch/db';
 import { claimLinkUrl, MAX_LETTER_LINES } from '../claimPortal/service';
 import { claimPortalSecret, signClaimToken, verifyClaimToken } from '../claimPortal/token';
-import { poRefOf } from '../orders/supplierMessage';
-import { supplierRefSql } from '../orders/supplierRef';
+import { printedNumberSql } from '../lib/printedNumber';
+import { supplierOrderDaySql, supplierOrderRefSql } from '../orders/supplierRef';
 import { owedAgorot } from './owed';
+import { priceBasesOf, type LetterPriceBasis } from './priceBasis';
 import { CLAIM_ANSWER_DAYS, vatBasisOf, type VatBasis } from '../lib/claims';
 import { isFeatureOn } from '../lib/featureGate';
 import { supplierAppBaseUrl } from '../supplierConfirm/documentExtension';
@@ -15,6 +15,7 @@ import { validEmail, waPhoneE164 } from './chase';
 import { lockClaims, lockRecovery, transitionClaims, UNSEND_WINDOW_MINUTES } from './service';
 
 export { UNSEND_WINDOW_MINUTES };
+export type { LetterPriceBasis };
 
 /**
  * Claim letters (W2-10, leaks-06 / deep-fix class 6): ONE draft per supplier,
@@ -37,29 +38,13 @@ const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : (
 const num = (v: unknown): number | null => (v == null ? null : Number(v));
 const iso = (v: unknown): string | null => (v == null ? null : v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString());
 
-/**
- * What the billed price of a PRICE_HIGHER line was compared with, so a letter never names an order or
- * an agreement that is not there: the order's own price; another agreed price (a contract's, or one
- * the order's line no longer shows); or this supplier's own prices of the last 90 days (the p90 rule).
- */
-export type LetterPriceBasis = 'order' | 'agreed' | 'usual';
-
-function priceBasisOf(r: Row): LetterPriceBasis | null {
-  if (r.type !== 'PRICE_HIGHER') return null;
-  if (expectedSourceOf(String(r.type), (r.tolerance_used as string | null) ?? null) === 'p90') return 'usual';
-  const units4 = (v: unknown) => (v == null ? null : Math.round(Number(v) * 10_000));
-  const ordered = r.po_id == null ? null : units4(r.unit_price_expected);
-  return ordered !== null && ordered === units4(r.expected_value) ? 'order' : 'agreed';
-}
-
-const orderRefOf = (r: Row): string | null =>
-  (r.po_ref as string | null) ?? (r.po_id != null && r.sent_channel != null ? poRefOf(String(r.po_id)) : null);
-
 export interface ClaimLetterLine {
   claimId: string;
   discrepancyId: string;
   invoiceId: string | null;
+  /** As printed on the paper, also while another invoice holds that number. Null: none is known. */
   invoiceNumber: string | null;
+  /** The printed date; null when none was read (never the day the paper came in). */
   invoiceDate: string | null;
   invoicePaid: boolean;
   type: string;
@@ -75,10 +60,11 @@ export interface ClaimLetterLine {
   expected: number | null;
   actual: number | null;
   deltaAmount: number | null;
+  /** What the billed price was compared with; null on a line that is not about a price. */
   priceBasis: LetterPriceBasis | null;
-  /** The order's number as the supplier knows it: theirs, or ours when the order was sent from here. */
+  /** The order's number as the supplier knows it. Null: they have none, or the line's price is not that order's. */
   poRef: string | null;
-  /** The day of that order (sent, else made here); null with no order, or one imported without its day. */
+  /** The day the order left from here; null when it did not, and whenever the order is not what the price rests on. */
   orderDate: string | null;
   /** Evidence links (originals): the invoice, and the delivery receipt when there is one. */
   evidence: { invoiceId: string | null; goodsReceiptId: string | null; receivedAt: string | null; hasDockPhoto: boolean };
@@ -104,20 +90,18 @@ export async function buildClaimLetters(db: Database, restaurantId: string, opts
            GREATEST(0, c.amount_agorot - c.credited_agorot) AS outstanding, c.credited_agorot,
            mr.invoice_id AS finding_invoice_id,
            s.name AS supplier_name, s.name_en AS supplier_name_en,
-           i.invoice_number, COALESCE(i.invoice_date, i.created_at) AS invoice_date, (i.status = 'paid') AS paid,
+           ${printedNumberSql('i')} AS invoice_number, i.invoice_date, (i.status = 'paid') AS paid,
            d.type, d.severity, d.expected_value, d.actual_value, d.delta_amount,
            p.canonical_name AS product_name, p.name_en AS product_name_en,
            il.raw_description AS line_description, il.raw_description_en AS line_description_en,
-           d.tolerance_used, pl.unit_price_expected, po.id AS po_id, po.sent_channel, ${supplierRefSql(sql`po`)} AS po_ref,
-           COALESCE(po.sent_at, CASE WHEN po.source_platform IS NULL THEN po.created_at END) AS po_date,
+           ${supplierOrderRefSql(sql`po`)} AS po_ref, ${supplierOrderDaySql(sql`po`)} AS po_date,
            gr.id AS gr_id, gr.received_at, (jsonb_array_length(COALESCE(gr.photos, '[]'::jsonb)) > 0) AS has_photo
     FROM recovery_claims c
     JOIN discrepancies d ON d.id = c.discrepancy_id AND d.restaurant_id = ${restaurantId}
     LEFT JOIN match_runs mr ON mr.id = d.match_run_id AND mr.restaurant_id = ${restaurantId}
-    -- The gap's own order line first: an invoice of several orders has none on its match. A walk-in is no order.
+    -- The gap's own order line first: an invoice of several orders has none on its match.
     LEFT JOIN po_lines pl ON pl.id = d.po_line_id
     LEFT JOIN purchase_orders po ON po.id = COALESCE(pl.po_id, mr.po_id) AND po.restaurant_id = ${restaurantId}
-      AND COALESCE(po.source_ref, '') NOT LIKE 'walk_in:%'
     LEFT JOIN goods_receipts gr ON gr.id = mr.gr_id AND gr.restaurant_id = ${restaurantId}
     LEFT JOIN suppliers s ON s.id = c.supplier_id AND s.restaurant_id = ${restaurantId}
     LEFT JOIN invoices i ON i.id = c.invoice_id AND i.restaurant_id = ${restaurantId}
@@ -137,6 +121,7 @@ export async function buildClaimLetters(db: Database, restaurantId: string, opts
   // claims first, at LEAST(claim, |Δ|)) less what was credited — never Σ stored amounts above the
   // cap (an invoice total lowered after the claims were made). A claim the cap leaves ₪0 is not asked.
   const owedOf = await owedAgorot(db, restaurantId, rows as never);
+  const bases = await priceBasesOf(db, restaurantId, rows.map((r) => String(r.discrepancy_id)));
   const groups = new Map<string, ClaimLetter>();
   for (const [k, r] of rows.entries()) {
     const owed = owedOf[k]!;
@@ -158,6 +143,9 @@ export async function buildClaimLetters(db: Database, restaurantId: string, opts
       groups.set(key, g);
     }
     const paid = r.paid === true;
+    const priceBasis = bases.get(String(r.discrepancy_id)) ?? null;
+    // A price that is not the order's does not stand in that order: the line names no order.
+    const byOrder = priceBasis === null || priceBasis === 'order';
     const line: ClaimLetterLine = {
       claimId: String(r.id),
       discrepancyId: String(r.discrepancy_id),
@@ -176,9 +164,9 @@ export async function buildClaimLetters(db: Database, restaurantId: string, opts
       expected: num(r.expected_value),
       actual: num(r.actual_value),
       deltaAmount: num(r.delta_amount),
-      priceBasis: priceBasisOf(r),
-      poRef: orderRefOf(r),
-      orderDate: iso(r.po_date),
+      priceBasis,
+      poRef: byOrder ? ((r.po_ref as string | null) ?? null) : null,
+      orderDate: byOrder ? iso(r.po_date) : null,
       evidence: {
         invoiceId: (r.invoice_id as string | null) ?? null,
         goodsReceiptId: (r.gr_id as string | null) ?? null,

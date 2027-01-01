@@ -84,6 +84,14 @@ describe('cancelNoticeText', () => {
     expect(body).toContain('אספקה ג׳ 27.10');
     expect(body).toContain('כפר הזיתים');
   });
+
+  it('a supplier that was never given a number is told by the day', () => {
+    const notice = (deliveryLabel: string | null) => cancelNoticeText({ supplierName: 'ירקות השרון', poRef: null, deliveryLabel, restaurantName: 'כפר הזיתים' });
+    expect(notice('ג׳ 27.10').subject).toBe('ביטול הזמנה · אספקה ג׳ 27.10');
+    expect(notice('ג׳ 27.10').body).toContain('נא לבטל את ההזמנה (אספקה ג׳ 27.10).');
+    expect(notice(null).subject).toBe('ביטול הזמנה');
+    expect(notice(null).body).toContain('נא לבטל את ההזמנה.');
+  });
 });
 
 describe('reorderLines', () => {

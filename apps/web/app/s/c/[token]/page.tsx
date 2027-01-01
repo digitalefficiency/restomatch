@@ -56,13 +56,14 @@ export default async function ClaimLetterPage({ params }: { params: Promise<{ to
   const v = res.view;
   const supplier = displayName(v.supplierName ?? "", v.supplierNameEn, locale).primary;
   const ils = (agorot: number) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
+  const invoiceOf = (number: string | null, day: string | null) => {
+    const date = day ? formatDate(day, locale) : null;
+    if (number) return date ? fill(c.invoice, { number, date }) : fill(c.invoiceNoDate, { number });
+    return date ? fill(c.invoiceNoNumber, { date }) : c.invoiceUnknown;
+  };
   const lines: ClaimFormLine[] = v.lines.map((l) => ({
     claimId: l.claimId,
-    invoice: l.invoiceNumber
-      ? l.invoiceDate
-        ? fill(c.invoice, { number: l.invoiceNumber, date: formatDate(l.invoiceDate, locale) })
-        : fill(c.invoiceNoDate, { number: l.invoiceNumber })
-      : null,
+    invoice: invoiceOf(l.invoiceNumber, l.invoiceDate),
     item: displayName(l.item ?? "", l.itemEn, locale).primary,
     reason: c.reasons[l.reason],
     amount: ils(l.amountAgorot),

@@ -426,7 +426,8 @@ describe('the request to a supplier', () => {
     const d = (await missingDocsSupplierDraft(db, A.restaurantId, A.supplierId, MONTH, NOW))!;
     expect(d.text).toContain('חודש 11/2026');
     expect(d.text).toContain('תעודה 4512 מיום 03.11.2026');
-    expect(d.text).toContain('תעודה ללא מספר מיום 09.11.2026');
+    // A number that nobody recorded is not "no number": the supplier's paper has one.
+    expect(d.text).toContain('• תעודה מיום 09.11.2026');
     expect(d.text).toContain('חשבונית מרכזת');
     expect(d.text).toContain('חשבונית B-1 מיום 20.11.2026');
     expect(d.text).not.toMatch(/₪|ריכוז|דרישה|תביעה|חוב/);

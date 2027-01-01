@@ -9,7 +9,7 @@ import { claimCopy, fill } from './copy';
 export interface ClaimFormLine {
   claimId: string;
   /** "חשבונית 123 · 12 באוק׳ 2026", already formatted (or null when unknown). */
-  invoice: string | null;
+  invoice: string;
   item: string;
   /** The reason, already in partner wording. */
   reason: string;
@@ -126,7 +126,7 @@ export function ClaimAnswerForm({
                         <span className="block text-sm font-normal text-muted">{l.basis}</span>
                       </span>
                     </span>
-                    {l.invoice ? <span className="mt-0.5 block text-sm text-muted">{l.invoice}</span> : null}
+                    <span className="mt-0.5 block text-sm text-muted">{l.invoice}</span>
                     <span className="mt-1 block text-sm text-ink">{l.reason}</span>
                   </legend>
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">

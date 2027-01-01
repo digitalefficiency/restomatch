@@ -15,8 +15,8 @@ import type { BriefContext, BriefMessage } from './types';
  */
 export interface LateTruckInput extends BriefContext {
   poId: string;
-  /** The order number the supplier knows (customer_ref / source_ref), or a short id. */
-  poRef: string;
+  /** The number the supplier knows the order by (`supplierOrderRefSql`); null: they were never given one. */
+  poRef: string | null;
   supplierName: string;
   restaurantName: string;
   expectedAt: Date;
@@ -53,7 +53,7 @@ export function lateTruckManagerBrief(input: LateTruckInput): LateTruckManagerMe
   const locale = input.locale ?? 'he';
   const supplierText = lateTruckSupplierText(input);
   const wa = waMeLink(input.contactWhatsapp, supplierText);
-  const mail = mailtoLink(input.contactEmail, briefCopy('he').lateTruck.supplierSubject(input.poRef), supplierText);
+  const mail = mailtoLink(input.contactEmail, briefCopy('he').lateTruck.supplierSubject(input.poRef, ilDayMonthDot(input.expectedAt)), supplierText);
   const deepLink = goLink(input.baseUrl, input.restaurantId, `/dashboard/receiving/${encodeURIComponent(input.poId)}`);
   const m = supplierDelayEmail({
     supplierName: input.supplierName,

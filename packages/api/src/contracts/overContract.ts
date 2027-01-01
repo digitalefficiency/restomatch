@@ -27,6 +27,8 @@ export interface OverContractLine {
   invoiceId: string;
   invoiceNumber: string | null;
   invoiceDate: Date;
+  /** The day printed on the invoice. Null: none was read, and `invoiceDate` is the day it reached us. */
+  printedDate: Date | null;
   supplierId: string;
   supplierName: string;
   supplierNameEn: string | null;
@@ -156,6 +158,7 @@ export async function findOverContractLines(
       invoiceId: l.invoiceId,
       invoiceNumber: l.invoiceNumber,
       invoiceDate: date,
+      printedDate: l.invoiceDate,
       supplierId: l.supplierId!,
       supplierName: l.supplierName,
       supplierNameEn: l.supplierNameEn,

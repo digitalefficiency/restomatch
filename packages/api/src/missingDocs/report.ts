@@ -381,7 +381,7 @@ export async function missingDocsSupplierDraft(
     parts.push(
       '',
       notes.length === 1 ? 'לתעודת המשלוח הזו עוד לא הגיעה חשבונית:' : 'לתעודות המשלוח האלה עוד לא הגיעה חשבונית:',
-      ...notes.map((n) => `• תעודה ${n.number ?? 'ללא מספר'} מיום ${dayText(n.day)}${!n.number && n.poRef ? ` (הזמנה ${n.poRef})` : ''}`),
+      ...notes.map((n) => `• תעודה ${n.number ? `${n.number} ` : ''}מיום ${dayText(n.day)}${!n.number && n.poRef ? ` (הזמנה ${n.poRef})` : ''}`),
       'נשמח לקבל חשבונית, או חשבונית מרכזת.',
     );
   }
@@ -389,7 +389,7 @@ export async function missingDocsSupplierDraft(
     parts.push(
       '',
       numbers.length === 1 ? 'החשבונית הזו הגיעה בלי מספר הקצאה תקין:' : 'החשבוניות האלה הגיעו בלי מספר הקצאה תקין:',
-      ...numbers.map((a) => `• חשבונית ${a.invoiceNumber ?? 'ללא מספר'} מיום ${dayText(a.day)}`),
+      ...numbers.map((a) => `• חשבונית ${a.invoiceNumber ? `${a.invoiceNumber} ` : ''}מיום ${dayText(a.day)}`),
       numbers.length === 1 ? 'נשמח לקבל חשבונית מתוקנת עם מספר הקצאה.' : 'נשמח לקבל חשבוניות מתוקנות עם מספר הקצאה.',
     );
   }

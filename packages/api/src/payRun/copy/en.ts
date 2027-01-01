@@ -27,4 +27,5 @@ export const en: Record<CopyKey, string> = {
   'remit.net': 'Total transferred: {amount}',
   'remit.thanks': 'Thank you,',
   'remit.noNumber': 'no number',
+  'remit.unreadNumber': '(we did not capture its number)',
 };

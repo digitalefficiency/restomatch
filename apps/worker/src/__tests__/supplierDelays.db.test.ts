@@ -115,12 +115,16 @@ describe('supplier-delays only chases deliveries that never arrived (G-01)', () 
         .select({ body: notificationsOutbox.body })
         .from(notificationsOutbox)
         .where(and(eq(notificationsOutbox.restaurantId, t.restaurantId), eq(notificationsOutbox.relatedEntityId, id)));
-      return { id, body: decodeURIComponent(row!.body!) };
+      const question = /wa\.me\/972501234567\?text=([^\s"&)]+)/.exec(row!.body!)![1]!;
+      return { question: decodeURIComponent(question), ours: id.replace(/-/g, '').slice(0, 8).toUpperCase() };
     };
+    // Read out of a message and only recorded here: the supplier was never given a number.
     const read = await text({ sourceRef: `capture:${RUN}` });
-    expect(read.body).not.toContain('capture:');
-    expect(read.body).toContain(read.id.replace(/-/g, '').slice(0, 8).toUpperCase());
-    expect((await text({ source: 'platform', sourcePlatform: 'zestt', sourceRef: `Z${RUN}` })).body).toContain(`Z${RUN}`);
+    expect(read.question).toContain('ההזמנה שתוכננה ל-');
+    // The same order, sent from here: the number that order had.
+    const sent = await text({ sourceRef: `capture:${RUN}-2`, sentAt: EXPECTED, sentChannel: 'whatsapp' });
+    expect(sent.question).toContain(`ההזמנה ${sent.ours} שתוכננה ל-`);
+    expect((await text({ source: 'platform', sourcePlatform: 'zestt', sourceRef: `Z${RUN}` })).question).toContain(`ההזמנה Z${RUN} שתוכננה ל-`);
   });
 
   it('a delivery that never came → one e-mail on days 1, 3 and 7; nothing on day 2 or 8; re-runs add nothing', async () => {

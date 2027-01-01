@@ -6,7 +6,7 @@ import { leaks } from '@/lib/i18n/messages/leaks';
 import { lineMathText as mathText } from '../claims/why';
 import { letterLineText as lineText } from '../claims/letter-line';
 import { letterView } from '../claims/letter-view';
-import { lettersFromServer } from '../claims/letters';
+import { lettersFromServer, type ServerLetterLine } from '../claims/letters';
 
 /** The text as it is read: without the invisible marks that isolate a value. */
 const read = (s: string | null) => s?.replace(/[\u2066-\u2069]/g, '');
@@ -55,22 +55,23 @@ describe('a price line says what the price was compared with', () => {
   const text = (l: Partial<Parameters<typeof lineText>[0]>) => letterLineText({ ...price, ...l }, 'he');
   const end = ` = ${he(100)}`;
 
-  it('the order, another agreed price, or the usual price: never an order or an agreement that is not there', () => {
+  it('the order, another agreed price, the usual price, or the one in our books: never an order or an agreement that is not there', () => {
     expect(text({ priceBasis: 'order' })).toBe(`בחשבונית 10 × ${he(149)} · בהזמנה ${he(139)}${end}`);
     expect(text({ priceBasis: 'agreed' })).toBe(`בחשבונית 10 × ${he(149)} · המחיר שסוכם ${he(139)}${end}`);
     expect(text({ priceBasis: 'usual' })).toBe(`בחשבונית 10 × ${he(149)} · המחיר הרגיל ב־90 הימים האחרונים ${he(139)}${end}`);
+    expect(text({ priceBasis: 'ours' })).toBe(`בחשבונית 10 × ${he(149)} · המחיר שרשום אצלנו ${he(139)}${end}`);
     // Not known: the caller's neutral line.
     expect(text({ priceBasis: null })).toBeUndefined();
   });
-  it('the order by its number and its own day, each only when there is one', () => {
+  it('the order by the number the supplier knows, with its day when there is one; a day alone names nothing', () => {
     const ref = (l: { poRef?: string; orderDate?: string }) => text({ priceBasis: 'order', ...l })!.split(he(139))[1]!.replace(end, '');
     expect(ref({ poRef: '3F2A9B1C', orderDate: DAY })).toBe(' (הזמנה 3F2A9B1C, 20.12.2026)');
     expect(ref({ poRef: '600123' })).toBe(' (הזמנה 600123)');
-    expect(ref({ orderDate: DAY })).toBe(' (הזמנה מ־20.12.2026)');
+    expect(ref({ orderDate: DAY })).toBe('');
     expect(ref({})).toBe('');
   });
   it('the reason above it says the same, on the page and in the message', () => {
-    const view = (priceBasis: 'order' | 'agreed' | 'usual') =>
+    const view = (l: Partial<ServerLetterLine>) =>
       letterView(
         lettersFromServer(
           [
@@ -92,9 +93,10 @@ describe('a price line says what the price was compared with', () => {
                   lineDescriptionEn: null,
                   amountAgorot: 10000,
                   basis: 'excl',
-                  priceBasis,
+                  priceBasis: null,
                   poRef: null,
                   orderDate: null,
+                  ...l,
                 },
               ],
               forCredit: [],
@@ -106,16 +108,27 @@ describe('a price line says what the price was compared with', () => {
         { restaurant: 'כפר הזיתים', signer: 'דנה', sender: {} as never, nowIso: DAY },
         'he',
       );
-    for (const [basis, reason] of [
-      ['order', 'בחשבונית מחיר גבוה מהמחיר שסוכם בהזמנה.'],
-      ['agreed', 'בחשבונית מחיר גבוה מהמחיר שסוכם.'],
-      ['usual', 'בחשבונית מחיר גבוה מהמחיר הרגיל.'],
+    for (const [line, reason] of [
+      [{ priceBasis: 'order' }, 'בחשבונית מחיר גבוה מהמחיר שבהזמנה.'],
+      [{ priceBasis: 'agreed' }, 'בחשבונית מחיר גבוה מהמחיר שסוכם.'],
+      [{ priceBasis: 'usual' }, 'בחשבונית מחיר גבוה מהמחיר הרגיל.'],
+      [{ priceBasis: 'ours' }, 'בחשבונית מחיר גבוה מהמחיר שרשום אצלנו.'],
+      // Billed for what came: the invoice is not "more than arrived", more arrived than was ordered.
+      [{ type: 'QTY_OVER', severity: 'block' }, 'בחשבונית כמות גדולה ממה שהתקבל בפועל.'],
+      [{ type: 'QTY_OVER', severity: 'warn' }, 'התקבלה כמות גדולה מזו שהוזמנה.'],
+      [{ type: 'QTY_OVER', severity: 'info' }, 'התקבלה כמות גדולה מזו שהוזמנה.'],
     ] as const) {
-      const v = view(basis);
+      const v = view({ ...line, invoiceNumber: 'HK-1' });
       expect(v.sections[0]!.lines[0]!.reason).toBe(reason);
-      // An invoice without a number says so: a dash tells a supplier nothing.
-      expect(read(v.message)).toContain(`• חשבונית ללא מספר · אנטריקוט · ${reason} ${he(100)}`);
+      expect(read(v.message)).toContain(`• HK-1 · אנטריקוט · ${reason} ${he(100)}`);
     }
+    // A number we did not read is ours to say; the day, when it is known, tells the supplier which paper.
+    const dated = view({ invoiceDate: DAY });
+    expect(dated.sections[0]!.lines[0]).toMatchObject({ invoiceNumber: 'חשבונית שמספרה לא נקלט אצלנו', invoiceDate: '20.12.2026' });
+    expect(read(dated.message)).toContain('• חשבונית מ־20.12.2026 (המספר לא נקלט אצלנו) · אנטריקוט · ');
+    const undated = view({});
+    expect(undated.sections[0]!.lines[0]).toMatchObject({ invoiceNumber: 'חשבונית שמספרה לא נקלט אצלנו', invoiceDate: null });
+    expect(read(undated.message)).toContain('• חשבונית שמספרה לא נקלט אצלנו · אנטריקוט · ');
   });
 });
 

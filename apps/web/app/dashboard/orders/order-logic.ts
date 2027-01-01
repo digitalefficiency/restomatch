@@ -290,17 +290,19 @@ export function reorderLines(
 /**
  * The cancel notice for the supplier (Hebrew: it goes to an Israeli supplier
  * whatever the UI language). Names the order ref, the delivery day and the sender.
+ * No `poRef`: the supplier was never given a number, so the day stands for the order.
  */
 export function cancelNoticeText(input: {
   supplierName: string;
-  poRef: string;
+  poRef: string | null;
   deliveryLabel: string | null;
   restaurantName: string;
 }): { subject: string; body: string } {
-  const subject = `ביטול הזמנה ${input.poRef}`;
+  const delivery = input.deliveryLabel ? `אספקה ${input.deliveryLabel}` : null;
+  const subject = input.poRef ? `ביטול הזמנה ${input.poRef}` : ['ביטול הזמנה', delivery].filter(Boolean).join(' · ');
   const body = [
     `שלום ${input.supplierName},`,
-    `נא לבטל את הזמנה מס׳ ${input.poRef}${input.deliveryLabel ? ` (אספקה ${input.deliveryLabel})` : ''}.`,
+    `נא לבטל את ${input.poRef ? `הזמנה מס׳ ${input.poRef}` : 'ההזמנה'}${delivery ? ` (${delivery})` : ''}.`,
     'תודה,',
     input.restaurantName,
   ]

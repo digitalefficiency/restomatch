@@ -19,8 +19,8 @@ import { createTranslator } from '@/lib/i18n/translate';
  * No new money math: every amount is a breakdown or tracker amount as is.
  */
 
-/** The server's word for it (recovery/letters.ts): an order's price, another agreed price, or the supplier's usual one. */
-export type LetterPriceBasis = 'order' | 'agreed' | 'usual';
+/** The server's word for it (recovery/priceBasis.ts): a price the supplier saw in the order, an agreed one, their usual one, or the one in our books. */
+export type LetterPriceBasis = 'order' | 'agreed' | 'usual' | 'ours';
 
 /** The fields of a tracker claim the letters use (recovery.list rows). */
 export interface TrackedClaim {

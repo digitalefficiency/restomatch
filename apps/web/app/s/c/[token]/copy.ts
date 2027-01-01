@@ -22,6 +22,8 @@ type Dict = {
   expires: string;
   invoice: string;
   invoiceNoDate: string;
+  invoiceNoNumber: string;
+  invoiceUnknown: string;
   total: string;
   reasons: Record<ClaimLineReason, string>;
   agree: string;
@@ -61,11 +63,17 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     expires: 'הקישור פעיל עד {date}',
     invoice: 'חשבונית {number} · {date}',
     invoiceNoDate: 'חשבונית {number}',
+    invoiceNoNumber: 'חשבונית מ־{date} (המספר לא נקלט אצלנו)',
+    invoiceUnknown: 'חשבונית שמספרה לא נקלט אצלנו',
     total: 'סך הכול',
     reasons: {
-      price: 'המחיר בחשבונית גבוה מהמחיר שסוכם',
+      price: 'המחיר בחשבונית גבוה מהמחיר שרשום אצלנו',
+      orderPrice: 'המחיר בחשבונית גבוה מהמחיר שבהזמנה',
+      agreedPrice: 'המחיר בחשבונית גבוה מהמחיר שסוכם',
       usualPrice: 'המחיר בחשבונית גבוה מהמחיר הרגיל',
-      quantity: 'הכמות בחשבונית שונה ממה שהתקבל לפי תעודת המשלוח',
+      quantity: 'הכמות בחשבונית גדולה ממה שהתקבל אצלנו',
+      overOrder: 'התקבלה כמות גדולה מזו שהוזמנה',
+      underOrder: 'סופקה כמות קטנה מזו שהוזמנה',
       missing: 'פער מול תעודת המשלוח',
       unit: 'יחידת המידה בחשבונית שונה מזו שבהזמנה',
       duplicate: 'נראה שהחשבונית הזו הגיעה אלינו פעמיים',
@@ -109,11 +117,17 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     expires: 'This link is active until {date}',
     invoice: 'Invoice {number} · {date}',
     invoiceNoDate: 'Invoice {number}',
+    invoiceNoNumber: 'Invoice of {date} (we did not capture its number)',
+    invoiceUnknown: 'Invoice whose number we did not capture',
     total: 'Total',
     reasons: {
-      price: 'The invoice price is higher than the agreed price',
+      price: 'The invoice price is higher than the price in our records',
+      orderPrice: 'The invoice price is higher than the price on the order',
+      agreedPrice: 'The invoice price is higher than the agreed price',
       usualPrice: 'The invoice price is higher than the usual price',
-      quantity: 'The invoiced quantity differs from what the delivery note shows',
+      quantity: 'The invoiced quantity is larger than what arrived here',
+      overOrder: 'More arrived than was ordered',
+      underOrder: 'Less was supplied than was ordered',
       missing: 'A gap against the delivery note',
       unit: 'The invoice unit differs from the order',
       duplicate: 'This invoice seems to have reached us twice',

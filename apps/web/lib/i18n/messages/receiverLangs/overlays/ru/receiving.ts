@@ -192,8 +192,8 @@ export const receiving: Shape<typeof he> = {
     issue: {
       short: 'Недостача: заказано {ordered}, получено {received}',
       rejected: 'Брак / повреждено: {rejected}',
-      overPrice: 'Цена: в заказе {po}, в накладной {invoice}',
-      overPriceNoAmount: 'Цена в накладной выше, чем в заказе',
+      overPrice: 'Цена: у нас записано {po}, в накладной {invoice}',
+      overPriceNoAmount: 'Цена в накладной выше, чем у нас записано',
       unordered: 'Не заказано — выставлено {invoiced}',
       billedNotReceived: 'Выставлено {invoiced}, получено {received}',
     },

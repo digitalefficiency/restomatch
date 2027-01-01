@@ -248,7 +248,11 @@ export const en: Shape<typeof he> = {
       adopted: 'Contract price updated from today',
       undo: 'Undo',
       undone: 'Update undone',
-      waText: 'Hello, invoice {number} of {date} billed {product} at {billed} per unit. Our contract price is {contract} per unit. Please bill at the contract price. Thank you',
+      waInvoice: 'invoice {number} of {date}',
+      waNumber: 'invoice {number}',
+      waDay: 'the invoice of {date}',
+      waUnknown: 'your invoice',
+      waText: 'Hello, {invoice} billed {product} at {billed} per unit. Our contract price is {contract} per unit. Please bill at the contract price. Thank you',
     },
     alert: {
       kicker: 'Prices that went up',

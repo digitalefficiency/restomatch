@@ -166,8 +166,8 @@ export const en: Shape<typeof he> = {
     issue: {
       short: 'Short: ordered {ordered}, received {received}',
       rejected: 'Rejected / damaged: {rejected}',
-      overPrice: 'Price: order {po}, invoice {invoice}',
-      overPriceNoAmount: 'Invoice price is above the order',
+      overPrice: 'Price: our records {po}, invoice {invoice}',
+      overPriceNoAmount: 'Invoice price is above the price in our records',
       unordered: 'Not ordered — billed {invoiced}',
       billedNotReceived: 'Billed {invoiced}, received {received}',
     },

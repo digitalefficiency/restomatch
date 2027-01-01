@@ -22,7 +22,7 @@ export function supplierRequestText(args: {
 }): string {
   const lines = args.invoices.map(
     (i) =>
-      `• חשבונית ${i.invoiceNumber ? `מס׳ ${i.invoiceNumber}` : 'ללא מספר'} מיום ${heDay(i.invoiceDate)} — ${formatIls(i.totalExclVat, { maximumFractionDigits: 2, locale: 'he' })} לפני מע״מ`,
+      `• חשבונית ${i.invoiceNumber ? `מס׳ ${i.invoiceNumber} ` : ''}מיום ${heDay(i.invoiceDate)} — ${formatIls(i.totalExclVat, { maximumFractionDigits: 2, locale: 'he' })} לפני מע״מ`,
   );
   const one = args.invoices.length === 1;
   return [

@@ -46,7 +46,7 @@ import {
   type EmailAttachment,
   type NotificationPayload,
 } from '@restomatch/api';
-import { eq, notificationsOutbox, sql } from '@restomatch/db';
+import { and, eq, notificationsOutbox, sql } from '@restomatch/db';
 import { redactString } from '@restomatch/observability';
 import { makeWorker, type WorkerJob } from '../queue';
 import { jobDb } from '../db';
@@ -257,7 +257,8 @@ export async function processOutboxDispatch(job: WorkerJob<OutboxDispatchJob>) {
       } else {
         // Retry: release the claim by flipping back to `queued` and clearing
         // claimedAt, so the next tick re-claims it once the backoff elapses.
-        // (Without this the row stays stuck in `sending` forever.)
+        // (Without this the row stays stuck in `sending` forever.) A row withdrawn
+        // meanwhile (its order was cancelled) is no longer `sending`: no retry.
         await db
           .update(notificationsOutbox)
           .set({
@@ -267,7 +268,7 @@ export async function processOutboxDispatch(job: WorkerJob<OutboxDispatchJob>) {
             scheduledAt: backoff(newAttempt),
             claimedAt: null,
           })
-          .where(eq(notificationsOutbox.id, row.id));
+          .where(and(eq(notificationsOutbox.id, row.id), eq(notificationsOutbox.status, 'sending')));
         retried += 1;
         // One line per retry: the channel and the provider's error, first line
         // only and redacted (never the recipient address or a token).

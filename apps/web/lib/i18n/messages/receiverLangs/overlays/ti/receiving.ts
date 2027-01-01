@@ -193,8 +193,8 @@ export const receiving: Shape<typeof he> = {
     issue: {
       short: 'ጎደሎ: ዝተኣዘዘ {ordered}፣ ዝመጸ {received}',
       rejected: 'ዝተነጸገ / ዝተጎድአ: {rejected}',
-      overPrice: 'ዋጋ: ኣብ ትእዛዝ {po}፣ ኣብ ፋቱራ {invoice}',
-      overPriceNoAmount: 'ዋጋ ኣብ ፋቱራ ካብ ትእዛዝ ይበልጽ', // review
+      overPrice: 'ዋጋ: ኣብ መዝገብና {po}፣ ኣብ ፋቱራ {invoice}', // review
+      overPriceNoAmount: 'ዋጋ ኣብ ፋቱራ ካብቲ ኣብ መዝገብና ዘሎ ይበልጽ', // review
       unordered: 'ዘይተኣዘዘ — ኣብ ፋቱራ {invoiced}',
       billedNotReceived: 'ኣብ ፋቱራ {invoiced}፣ ዝመጸ {received}',
     },

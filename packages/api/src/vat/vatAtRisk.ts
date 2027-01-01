@@ -2,6 +2,7 @@ import { confirmedCopySql, isPurchaseSql } from '@restomatch/charts';
 import { sql, type Database } from '@restomatch/db';
 import { mulIls, quantizeIls, sumIls } from '@restomatch/matching';
 import { oncePerTx } from '../lib/perTx';
+import { printedNumberSql } from '../lib/printedNumber';
 import { israelDay, loadCaseState, type AllocationStage } from './caseState';
 
 /**
@@ -122,7 +123,7 @@ export function vatAtRisk(db: Database, restaurantId: string, period: VatAtRiskP
 
 async function readVatAtRisk(db: Database, restaurantId: string, period: VatAtRiskPeriod, opts: Omit<VatAtRiskOptions, 'now'>, today: string): Promise<VatAtRiskResult> {
   const rows = (await db.execute(sql`
-    select i.id, i.invoice_number, i.supplier_id, s.name as supplier_name, s.name_en as supplier_name_en,
+    select i.id, ${printedNumberSql('i')} as invoice_number, i.supplier_id, s.name as supplier_name, s.name_en as supplier_name_en,
            to_char(i.invoice_date at time zone coalesce(r.timezone, 'Asia/Jerusalem'), 'YYYY-MM-DD') as invoice_day,
            i.total_excl_vat::float8 as total_excl_vat, i.vat_amount::float8 as vat_amount,
            coalesce(s.vat_rate, r.vat_rate)::float8 as vat_rate, i.allocation_number

@@ -114,6 +114,9 @@ describe('AU-08 pure helpers', () => {
     expect(text).toMatch(/6,000\.00.*₪|₪.*6,000\.00/);
     expect(text).toContain('לפני 05.04.2027');
     for (const banned of ['דרישה', 'תביעה', 'מחלוקת', 'חוב', 'באיחור', 'דליפה']) expect(text).not.toContain(banned);
+    // A number we did not read is left out: the supplier's paper has one.
+    const unread = [{ invoiceNumber: null, invoiceDate: '2026-10-05', totalExclVat: 6000, deductionDeadline: '2027-04-05' }];
+    expect(allocationRequestText({ supplierName: 'טרי בע״מ', restaurantName: 'ציקטי', invoices: unread })).toContain('• חשבונית מיום 05.10.2026');
   });
 
   it('reminder text: a small, polite chase that names the earlier request and keeps the facts', () => {

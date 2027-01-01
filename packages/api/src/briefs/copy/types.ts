@@ -74,9 +74,9 @@ export interface BriefCopy {
     open: string;
   };
   lateTruck: {
-    /** The supplier draft (dd.MM). Partner wording: a question, never a demand. Hebrew always. */
-    supplierText: (supplier: string, poRef: string, plannedDate: string, restaurant: string) => string;
-    supplierSubject: (poRef: string) => string;
+    /** The supplier draft (dd.MM). Partner wording: a question, never a demand. Hebrew always. No `poRef`: the supplier was never given one. */
+    supplierText: (supplier: string, poRef: string | null, plannedDate: string, restaurant: string) => string;
+    supplierSubject: (poRef: string | null, plannedDate: string) => string;
   };
   matchAlert: {
     subject: (count: number, supplier: string) => string;

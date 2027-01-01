@@ -19,9 +19,8 @@ import {
   lateTruckManagerBrief,
   lateTruckReceiverBrief,
   localDaysBetween,
-  poRefOf,
   startOfDayInTz,
-  supplierRefSql,
+  supplierOrderRefSql,
 } from '@restomatch/api';
 import {
   and,
@@ -91,7 +90,7 @@ export async function processSupplierDelays(job: WorkerJob<SupplierDelaysJob>) {
         supplierName: suppliers.name,
         contactWhatsapp: suppliers.contactWhatsapp,
         contactEmail: suppliers.contactEmail,
-        ref: supplierRefSql(),
+        poRef: supplierOrderRefSql(),
         expectedAt: purchaseOrders.expectedDeliveryAt,
       })
       .from(purchaseOrders)
@@ -146,8 +145,7 @@ export async function processSupplierDelays(job: WorkerJob<SupplierDelaysJob>) {
         restaurantId: restaurant.id,
         baseUrl: appBaseUrl(),
         poId: r.poId,
-        // The order number the supplier knows, else the one our order message carries.
-        poRef: r.ref ?? poRefOf(r.poId),
+        poRef: r.poRef,
         supplierName: r.supplierName,
         restaurantName: restaurant.name,
         expectedAt: r.expectedAt!,

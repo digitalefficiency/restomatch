@@ -73,8 +73,8 @@ export const en: BriefCopy = {
   },
   lateTruck: {
     supplierText: (s, ref, d, r) =>
-      `שלום ${s}, ההזמנה ${ref} שתוכננה ל-${d} עדיין לא הגיעה. מתי צפוי המשלוח? תודה, ${r}`,
-    supplierSubject: (ref) => `ההזמנה ${ref}: מתי צפוי המשלוח?`,
+      `שלום ${s}, ההזמנה ${ref ? `${ref} ` : ''}שתוכננה ל-${d} עדיין לא הגיעה. מתי צפוי המשלוח? תודה, ${r}`,
+    supplierSubject: (ref, d) => `ההזמנה ${ref ?? `שתוכננה ל-${d}`}: מתי צפוי המשלוח?`,
   },
   matchAlert: {
     subject: (n, s) => (n === 1 ? `A new gap on an invoice from ${s}` : `${n} new gaps on an invoice from ${s}`),

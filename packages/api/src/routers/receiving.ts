@@ -64,7 +64,7 @@ import { matchRouter } from './match';
 import { invoiceHasClaimHistory, lockRecovery, releaseClaimsForRematch } from '../recovery/service';
 import { firstVatRate, readChargeLineIds } from '../match/buildMatchInput';
 import { lineTotalAgorot } from '../orders/document/build';
-import { supplierRefSql } from '../orders/supplierRef';
+import { supplierOrderRefSql } from '../orders/supplierRef';
 import { agorotToPlain, numericToAgorot } from '../integrations/accounting/common';
 import { endOfDayInTz, startOfDayInTz } from '../lib/time';
 import { claimableLines } from '../lib/claims';
@@ -447,7 +447,7 @@ export const receivingRouter = router({
           receivedAt: goodsReceipts.receivedAt,
           receivedBy: goodsReceipts.receivedBy,
           poId: purchaseOrders.id,
-          poRef: supplierRefSql(),
+          poRef: supplierOrderRefSql(),
           supplierName: suppliers.name,
           supplierNameEn: suppliers.nameEn,
           supplierWhatsapp: suppliers.contactWhatsapp,

@@ -171,6 +171,7 @@ export const he = {
     cancel: 'ביטול הזמנה',
     confirmCancel: 'לבטל את ההזמנה? לא ניתן לשחזר.',
     cancelled: 'ההזמנה בוטלה.',
+    cancelledUnsent: 'ההזמנה בוטלה לפני שנשלחה לספק.',
     placed: 'ההזמנה נשלחה.',
     placedNoChannel: 'ההזמנה נרשמה במערכת.',
     lineUpdated: 'השורה עודכנה.',

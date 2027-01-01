@@ -2,7 +2,7 @@ import { and, asc, auditLog, desc, eq, goodsReceipts, grLines, inArray, invoiceL
 import { chargeKeyCovers } from '../catalog/linkQuestions';
 import { contractPricesByDelivery } from '../contracts/load';
 import { batches, groupBy, idIn, unique } from '../lib/batch';
-import { supplierRefSql } from '../orders/supplierRef';
+import { supplierOrderRefSql } from '../orders/supplierRef';
 import { billingCalendar, type DeliveryNoteData, type DeliveryNoteLineData } from './consolidated';
 import { finerThanMs, lower, matchReads } from './matchReads';
 import { closedReceiptSql, countedLineSql, deliveryNoteNumberSql } from './receiptTruth';
@@ -135,7 +135,7 @@ export function consolidatedReads(db: Database, restaurantId: string) {
         status: goodsReceipts.status,
         receivedAt: goodsReceipts.receivedAt,
         place: sql<number>`row_number() OVER (ORDER BY "goods_receipts".ctid)`.mapWith(Number),
-        poRef: supplierRefSql(),
+        poRef: supplierOrderRefSql(),
         usedBy: sql<Array<string | null> | null>`(
           SELECT jsonb_agg(mr.invoice_id ORDER BY mr.run_at DESC) FROM match_runs mr
           WHERE mr.restaurant_id = ${restaurantId} AND mr.gr_id = "goods_receipts"."id"

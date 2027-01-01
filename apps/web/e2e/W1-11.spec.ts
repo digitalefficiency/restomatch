@@ -415,6 +415,48 @@ test.describe('phone 390 · manager · he', () => {
     expect(await axeSeriousOrWorse(page), 'axe on detail').toEqual([]);
     expect(errors, errors.join('\n')).toEqual([]);
   });
+
+  test('detail: an order is cancelled while its message still waits: the message is taken back, and nobody is asked to write to the supplier', async ({ page }) => {
+    const m = MSG.he;
+    const sql = e2eSql();
+    let poId = '';
+    try {
+      // What "send by e-mail" leaves until the next minute's run.
+      const [po] = await sql<{ id: string }[]>`
+        insert into purchase_orders (restaurant_id, supplier_id, status, source, notes, sent_at, sent_channel, total_estimated)
+        values (${restaurantId}, ${supplierA.id}, 'sent', 'manual', 'e2e-W1-11 cancel', now(), 'email', '40.00') returning id`;
+      poId = po!.id;
+      await sql`insert into po_lines (po_id, product_id, raw_description, qty_ordered, unit, unit_price_expected)
+                values (${poId}, null, 'W1-11 ביטול', 1, 'ארגז', 40)`;
+      await sql`insert into notifications_outbox (restaurant_id, channel, target, subject, body, status, related_entity_type, related_entity_id, dedupe_key)
+                values (${restaurantId}, 'email', 'orders@supplier.test', 'הזמנה', 'גוף', 'queued', 'purchase_order', ${poId}, ${`po:${poId}:placed`})`;
+      const opened: Page[] = [];
+      page.on('popup', (w) => opened.push(w));
+      await setLocale(page, 'he');
+      await page.goto(`/dashboard/orders/${poId}`);
+      const item = page.getByRole('menuitem', { name: m.detail.cancel });
+      await expect(async () => {
+        if (!(await item.isVisible())) await page.getByRole('button', { name: m.detail.more }).tap();
+        await expect(item).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 30_000 });
+      await item.tap();
+      const dialog = page.getByRole('alertdialog');
+      // The notice is on by default: its WhatsApp window opens inside the tap, and closes again when there is nothing to tell.
+      await dialog.getByRole('button', { name: m.detail.cancel }).tap();
+      await expect(page.getByText(m.detail.cancelledUnsent).first()).toBeVisible({ timeout: 30_000 });
+      const [row] = await sql<{ status: string }[]>`select status from notifications_outbox where dedupe_key = ${`po:${poId}:placed`}`;
+      expect(row!.status).toBe('cancelled');
+      expect(page.url()).toContain(`/dashboard/orders/${poId}`);
+      await expect.poll(() => opened.filter((w) => !w.isClosed()).length).toBe(0);
+      expect(opened.map((w) => w.url()).filter((u) => u !== 'about:blank')).toEqual([]);
+    } finally {
+      if (poId) {
+        await sql`delete from notifications_outbox where related_entity_id = ${poId}`;
+        await sql`delete from purchase_orders where id = ${poId}`;
+      }
+      await sql.end();
+    }
+  });
 });
 
 test.describe('phone 390 · manager · review fixes', () => {
@@ -728,7 +770,7 @@ test.describe('desktop 1440 · manager', () => {
     await page.goto(`/dashboard/orders/new?supplierId=${supplierA.id}`);
     await expect(page.getByTestId('catalog-item').first()).toBeVisible({ timeout: 30_000 });
     await addItem(page, page.getByTestId('catalog-item').first(), 'click');
-    await expect(page.getByTestId('delivery-reason').or(page.getByText(MSG.en.wizard.noSchedule))).toBeVisible();
+    await expect(page.getByTestId('order-delivery-headline')).toBeVisible();
     await page.getByTestId('cart-primary').click();
     await expect(page.getByTestId('cart-primary')).toContainText('Send to');
     expect(await axeSeriousOrWorse(page), 'axe on review (en)').toEqual([]);

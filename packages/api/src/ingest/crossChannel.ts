@@ -6,6 +6,7 @@ import { recordAudit } from '../audit';
 import { invoiceQuestionCount, releaseQuestionHolds } from '../catalog/linkQuestions';
 import { openPageQuestionSql } from '../documents/questions';
 import { appError } from '../errors';
+import { printedNumberSql } from '../lib/printedNumber';
 import { amountsClose, dayDiff, DUP_DAYS, israelDateKey, parseAgorot } from '../payRun/preflight';
 import { originalsOfScansOn, receiptState, scanOwnerReceipt } from '../receiving/matchTriggers';
 import { intakeOption } from './options';
@@ -227,9 +228,7 @@ export async function copyQuestions(db: Database, restaurantId: string, opts: { 
     : sql`((i.ocr_payload -> 'raw') ? 'possibleDuplicateOf' or ${byNumber})`;
   const rows = (await db.execute(sql`
     select i.id, i.invoice_date, i.source, i.created_at, i.total_incl_vat, s.name as supplier_name,
-           -- the number it printed is not stored on it while another invoice holds it
-           coalesce(i.invoice_number, case when ${confirmedCopySql('i')} and i.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'byNumber' is null
-             then null else i.ocr_payload -> 'raw' -> 'duplicateOf' ->> 'invoiceNumber' end) as invoice_number,
+           ${printedNumberSql('i')} as invoice_number,
            ${confirmedCopySql('i')} as copy, o.invoice_date as o_date,
            (i.ocr_payload -> 'raw') ? 'possibleDuplicateOf' as open,
            o.id as o_id, o.invoice_number as o_number, o.source as o_source, o.created_at as o_at, o.total_incl_vat as o_total,

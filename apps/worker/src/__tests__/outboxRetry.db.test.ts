@@ -62,4 +62,25 @@ describe('outbox dispatch — a provider error is a counted, logged retry', () =
     expect(retryLines.some((l) => l.includes('retry 1/5 email: Resend HTTP send failed (403)'))).toBe(true);
     for (const l of [...retryLines, summary ?? '']) expect(l).not.toContain(RECIPIENT);
   });
+
+  it('a message withdrawn while it was being sent (its order was cancelled) is not queued again', async () => {
+    const [row] = await db
+      .insert(notificationsOutbox)
+      // A second ago: a row written in this very millisecond is not due yet (the database counts finer than the job's clock).
+      .values({ restaurantId, channel: 'email', target: RECIPIENT, subject: 'הזמנה', body: 'גוף', scheduledAt: new Date(Date.now() - 1_000) })
+      .returning();
+    process.env.RESEND_API_KEY = 'test-key-not-real';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await db.update(notificationsOutbox).set({ status: 'cancelled' }).where(eq(notificationsOutbox.id, row!.id));
+        return new Response('{"message":"try later"}', { status: 503 });
+      }),
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    await processOutboxDispatch(job);
+    const [after] = await db.select().from(notificationsOutbox).where(eq(notificationsOutbox.id, row!.id));
+    expect(after!.status).toBe('cancelled');
+  });
 });
