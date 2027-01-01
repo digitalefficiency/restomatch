@@ -4,7 +4,7 @@ import { AWAITING_QUESTION_SQL, scanAwaitingCountSql } from '@restomatch/charts'
 import { and, auditLog, desc, discrepancies, eq, inArray, sql, type Database, type UserRole } from '@restomatch/db';
 import { recordAudit } from '../audit';
 import { canonicalJson } from '../lifecycle/kernel';
-import { discrepancyDecidableSql, invoiceCheckedSql } from '../lifecycle/predicates';
+import { discrepancyDecidableSql, INVOICE_PAY_RUN_CANDIDATE, invoiceCheckedSql } from '../lifecycle/predicates';
 import type { WAIVE_REASON_CODES } from '../routers/approvals';
 import { isVoid } from './consolidated';
 import { HELD_AT, lockSupplier, shownComparison } from './consolidatedChoice';
@@ -96,7 +96,9 @@ async function factsOf(db: Database, restaurantId: string, invoiceIds: readonly 
         {
           status,
           blocked:
-            ['paid', 'ocr_pending', 'disputed'].includes(status) ||
+            // Being read or paid: not the pay run's. Disputed: a gap is open on it.
+            !(INVOICE_PAY_RUN_CANDIDATE as readonly string[]).includes(status) ||
+            status === 'disputed' ||
             isVoid(r) ||
             r.paid_with != null ||
             Number(r.incl ?? 0) < 0 ||
