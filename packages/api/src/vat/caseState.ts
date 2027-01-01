@@ -1,4 +1,5 @@
 import { sql, type Database } from '@restomatch/db';
+import { dayFormat } from '../lib/time';
 
 /**
  * AU-08 (catalogue A13) — the case state of an invoice at VAT risk, read from
@@ -43,12 +44,7 @@ export function normaliseAllocationNumber(raw: string | null | undefined): strin
 
 /** Israel calendar day (YYYY-MM-DD) of an instant. */
 export function israelDay(at: Date): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jerusalem',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(at);
+  return dayFormat('Asia/Jerusalem').format(at);
 }
 
 function wholeDays(fromIso: string, toIso: string): number {

@@ -1,4 +1,5 @@
 import { DrizzleAdapter } from '@auth/drizzle-adapter';
+import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import NextAuth, { type DefaultSession } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
@@ -44,6 +45,13 @@ import {
   sessionLoginEndsAt,
   sessionLoginKey,
 } from './lib/sessionLifetime';
+
+/**
+ * The revocation check's read, once per page render: `auth()` runs several times while one page renders and
+ * every run asked again. React's `cache` lives for ONE server render and is a plain call everywhere else
+ * (route handlers, server actions), so every request still reads the database.
+ */
+const securityStateOfRequest = cache(getSessionSecurityState);
 
 declare module 'next-auth' {
   interface Session extends DefaultSession {
@@ -373,7 +381,7 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
       // jwt callback is the authoritative per-request revocation gate (middleware
       // only honours the emptied token it re-issues — see middleware.ts).
       if (!isSignIn) {
-        const sec = await getSessionSecurityState(t.userId);
+        const sec = await securityStateOfRequest(t.userId);
         if ((t.ver ?? 0) !== sec.tokenVersion) {
           return {} as AppJwt; // revoked ⇒ unauthenticated
         }

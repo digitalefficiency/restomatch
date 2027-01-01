@@ -12,7 +12,7 @@ import {
   scanAwaitingCountSql,
   type LeakBreakdownInvoice,
 } from '@restomatch/charts';
-import { eq, invoiceStatus, restaurants, sql, type Database, type UserRole } from '@restomatch/db';
+import { invoiceStatus, sql, type Database, type UserRole } from '@restomatch/db';
 import { CLAIMABLE_DECIDED_STATUSES, NEVER_CLAIMABLE_TYPES, claimableLines, sumClaims, type VatBasis } from '../lib/claims';
 import {
   DISCREPANCY_DECIDABLE,
@@ -32,7 +32,7 @@ import {
   type DueBucket,
   type DueDateSource,
 } from '../lib/dueDate';
-import { featureEnabled } from '../lib/features';
+import { isFeatureOn } from '../lib/featureGate';
 import { canActOn } from '../lib/roles';
 import { releaseStandings } from '../match/consolidatedRelease';
 import { vatAtRisk } from '../vat/vatAtRisk';
@@ -529,12 +529,7 @@ export function payableOfMonth(m: PayRunResult): PayRunPayable {
 }
 
 async function flagOn(db: Database, rid: string): Promise<boolean> {
-  const [r] = await db
-    .select({ settings: restaurants.settings })
-    .from(restaurants)
-    .where(eq(restaurants.id, rid))
-    .limit(1);
-  return featureEnabled(r?.settings ?? {}, 'payRun');
+  return isFeatureOn(db, rid, 'payRun');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -14,7 +14,8 @@
  * (params: reasons, amount, threshold) when the rule says owner-only and the
  * caller is not the owner. It never writes.
  */
-import { and, eq, invoices, ne, restaurants, sql, type Database, type UserRole } from '@restomatch/db';
+import { and, eq, invoices, ne, sql, type Database, type UserRole } from '@restomatch/db';
+import { restaurantSettings } from '../lib/featureGate';
 import { TRPCError } from '@trpc/server';
 import { appError } from '../errors';
 import { evaluatePayApproval, resolvePayApprovalThresholds, type PayApprovalDecision } from './engine';
@@ -70,13 +71,9 @@ export async function loadPayApprovalInputs(
     .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId)))
     .limit(1);
   if (!inv) return null;
-  const [r] = await db
-    .select({ settings: restaurants.settings })
-    .from(restaurants)
-    .where(eq(restaurants.id, restaurantId))
-    .limit(1);
+  const settings = await restaurantSettings(db, restaurantId);
   const thresholds = resolvePayApprovalThresholds(
-    (r?.settings?.approvalThresholds ?? null) as Record<string, unknown> | null,
+    (settings?.approvalThresholds ?? null) as Record<string, unknown> | null,
   );
   // An invoice with no supplier yet has no history: it counts as a new supplier.
   const supplierPriorInvoices = inv.supplierId

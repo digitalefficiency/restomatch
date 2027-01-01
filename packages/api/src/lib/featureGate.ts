@@ -1,15 +1,19 @@
 import { eq, restaurants, type Database } from '@restomatch/db';
 import { appError } from '../errors';
 import { featureEnabled, type FeatureKey } from './features';
+import { oncePerTx } from './perTx';
+
+/** `restaurants.settings`, null when the restaurant is not visible. Read once per request (`perTx.ts`). */
+export function restaurantSettings(db: Database, restaurantId: string) {
+  return oncePerTx(db, `settings ${restaurantId}`, async () => {
+    const [row] = await db.select({ settings: restaurants.settings }).from(restaurants).where(eq(restaurants.id, restaurantId)).limit(1);
+    return row?.settings ?? null;
+  });
+}
 
 /** True when a wave-1 feature flag is on for this restaurant (reads restaurants.settings). */
 export async function isFeatureOn(db: Database, restaurantId: string, key: FeatureKey): Promise<boolean> {
-  const [row] = await db
-    .select({ settings: restaurants.settings })
-    .from(restaurants)
-    .where(eq(restaurants.id, restaurantId))
-    .limit(1);
-  return featureEnabled(row?.settings, key);
+  return featureEnabled(await restaurantSettings(db, restaurantId), key);
 }
 
 /**
