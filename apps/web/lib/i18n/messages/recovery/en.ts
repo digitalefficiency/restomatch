@@ -70,6 +70,7 @@ export const en: Shape<typeof he> = {
     colApproved: 'Approved',
     colReturned: 'Returned',
     lines: '{count, plural, one {# line} other {# lines}}',
+    checking: '{count, plural, one {# line} other {# lines}} to check together',
     days: '{days, plural, =0 {Under a day} one {# day} other {# days}}',
     step: { letter: 'Open the letter', remind: 'Prepare a reminder', confirm: 'Confirm the money is back', credit: 'Record a credit' },
     pick: 'Select {supplier}',

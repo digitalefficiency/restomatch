@@ -225,6 +225,12 @@ test('the whole path: letter, press, answer, credit note, closed', async ({ page
     await shot(supplier, 'supplier-390');
     const lines = form.locator('li');
     await expect(lines).toHaveCount(pick!.n as number);
+    // Every amount says its VAT basis, and nothing can be sent before a line is answered.
+    for (const line of await lines.all()) await expect(line).toContainText('מע״מ');
+    await expect(form.getByTestId('claim-portal-total')).toContainText('מע״מ');
+    const submit = form.locator('button[type="submit"]');
+    await expect(submit).toBeDisabled();
+    await expect(submit).toHaveText('שליחת התשובה');
     // The first line is to check together, with words; the rest are agreed.
     await form.getByRole('button', { name: 'מאשרים את כל השורות' }).click();
     await lines.first().locator('input[value="check"]').check();
@@ -238,12 +244,15 @@ test('the whole path: letter, press, answer, credit note, closed', async ({ page
 
     // It reaches a person: one task on the home, with the supplier's words, and it opens this supplier.
     await page.goto('/dashboard');
-    const task = page.locator(`a[href*="/dashboard/recovery?doc=${supplierId}"]`).first();
+    const task = page.locator(`main a[href*="/dashboard/recovery?doc=${supplierId}"]`).first();
     await expect(task).toBeVisible();
     await expect(page.locator('main')).toContainText('יש לנו תעודה חתומה');
     await shot(page, 'task-1440');
     await task.click();
     await expect(page.getByTestId('supplier-answer')).toContainText('יש לנו תעודה חתומה');
+    // The supplier answered that line: it is to check together, not waiting for an answer.
+    await expect(page.locator(`[data-supplier="${supplierId}"]`).first()).toContainText('שורה אחת לבדיקה יחד');
+    await expect(page.locator(`[data-supplier="${supplierId}"]`).first()).not.toContainText('מחכים לתשובה');
     await shot(page, 'answer-1440');
   } else {
     await page.goto(`/dashboard/recovery?doc=${supplierId}`);

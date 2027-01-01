@@ -1,4 +1,5 @@
 import { restaurants, sql, eq, recoveryEvents, type Database, type RecoveryStatus } from '@restomatch/db';
+import { vatBasisOf, type VatBasis } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
 import { canTransition, stampFor } from '../recovery/lifecycle';
 import { signClaimToken, verifyClaimToken, type ClaimLinkClaims } from './token';
@@ -86,6 +87,8 @@ export interface ClaimLetterLine {
   reason: ClaimLineReason;
   /** What the letter still asks for on this line, integer agorot. */
   amountAgorot: number;
+  /** What that amount is counted in: the letter's own rule. */
+  basis: VatBasis;
 }
 
 export interface ClaimLetterView {
@@ -96,7 +99,10 @@ export interface ClaimLetterView {
   sentAt: string | null;
   expiresAt: string;
   lines: ClaimLetterLine[];
+  /** Every line added up, whatever its VAT basis: a check figure, never shown. */
   totalAgorot: number;
+  /** What the page shows: one sum for each VAT basis, before VAT first. */
+  totals: { basis: VatBasis; agorot: number }[];
 }
 
 /** Which claims this link may reach: its letter (c2), or what was sent to the supplier before it was issued (c1). */
@@ -213,6 +219,7 @@ export async function loadClaimLetter(db: Database, link: ClaimLink): Promise<Cl
         itemEn: (r.item_en as string | null) ?? null,
         reason: REASON_BY_TYPE[String(r.discrepancy_type)] ?? 'other',
         amountAgorot: r.asked,
+        basis: vatBasisOf(String(r.discrepancy_type)),
       };
     });
   return {
@@ -223,6 +230,9 @@ export async function loadClaimLetter(db: Database, link: ClaimLink): Promise<Cl
     expiresAt: link.expiresAt.toISOString(),
     lines,
     totalAgorot: lines.reduce((s, l) => s + l.amountAgorot, 0),
+    totals: (['excl', 'incl', 'vat'] as const)
+      .map((basis) => ({ basis, agorot: lines.reduce((s, l) => (l.basis === basis ? s + l.amountAgorot : s), 0) }))
+      .filter((t) => t.agorot > 0),
   };
 }
 

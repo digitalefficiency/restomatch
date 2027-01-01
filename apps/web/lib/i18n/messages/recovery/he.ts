@@ -72,6 +72,7 @@ export const he = {
     colApproved: 'אושר',
     colReturned: 'הוחזר',
     lines: '{count, plural, one {שורה אחת} other {# שורות}}',
+    checking: '{count, plural, one {שורה אחת} other {# שורות}} לבדיקה יחד',
     days: '{days, plural, =0 {היום} one {יום אחד} two {יומיים} other {# ימים}}',
     step: { letter: 'פתחו את המכתב', remind: 'הכינו תזכורת', confirm: 'אשרו שהכסף חזר', credit: 'רשמו זיכוי' },
     pick: 'בחירת {supplier}',

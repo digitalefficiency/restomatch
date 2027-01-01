@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { overview } from '@/lib/i18n/messages/overview';
 import { basisCaption } from '../basis';
-import { STAGES, stageAgorot, stageOf, stageTotals, sumBasis, supplierStep, waitingDays, type RecoveryStatus } from '../logic';
+import { STAGES, checkingCount, stageAgorot, stageOf, stageTotals, sumBasis, supplierStep, waitingDays, type RecoveryStatus } from '../logic';
 
 const NOW = '2027-01-01T10:00:00Z';
 const claim = (status: RecoveryStatus, over: Partial<Parameters<typeof supplierStep>[0][number]> = {}) => ({
@@ -34,6 +34,12 @@ describe('DS3-09 · the four stages', () => {
     expect(totals.approved).toEqual({ count: 0, agorot: 0, basis: 'excl' });
     expect(totals.returned).toEqual({ count: 1, agorot: 404, basis: 'excl' });
     expect(STAGES.reduce((s, k) => s + totals[k].count, 0)).toBe(rows.filter((r) => stageOf(r)).length);
+  });
+
+  it('a line the supplier answered "נבדוק יחד" is counted apart from those still waiting for an answer', () => {
+    const rows = [claim('letter_sent'), claim('letter_sent'), claim('disputed'), claim('acknowledged')];
+    expect(stageTotals(rows).wait.count - checkingCount(rows)).toBe(2);
+    expect(checkingCount(rows)).toBe(1);
   });
 
   it('only money that came back counts as returned: a credit note is "approved"', () => {

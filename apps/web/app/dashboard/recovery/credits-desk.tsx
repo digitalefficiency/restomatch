@@ -24,6 +24,7 @@ import { ExportButtons } from './export-buttons';
 import {
   ANSWER_DAYS,
   STAGES,
+  checkingCount,
   batchMoves,
   bySupplier,
   followUps,
@@ -205,10 +206,15 @@ export function CreditsDesk({
   const amountHead = stage === 'approved' ? t('desk.colApproved') : stage === 'returned' ? t('desk.colReturned') : t('tracker.colAmount');
 
   const mix = (g: Group) => {
-    if (stage) return null;
+    const checking = checkingCount(g.claims);
+    const toCheck = checking > 0 ? [t('desk.checking', { count: checking })] : [];
+    if (stage) return toCheck[0] ?? null;
     const of = stageTotals(g.claims);
-    const parts = STAGES.filter((s) => of[s].count > 0);
-    return parts.length < 2 ? null : parts.map((s) => `${formatNumber(of[s].count, locale)} ${t(`desk.stage.${s}`)}`).join(' · ');
+    const parts = STAGES.flatMap((s) => {
+      const count = of[s].count - (s === 'wait' ? checking : 0);
+      return [...(count > 0 ? [`${formatNumber(count, locale)} ${t(`desk.stage.${s}`)}`] : []), ...(s === 'wait' ? toCheck : [])];
+    });
+    return parts.length < 2 && checking === 0 ? null : parts.join(' · ');
   };
   // Every supplier's sum says its VAT basis once the sums on screen are not all before VAT.
   const allExcl = sumBasis(shown, figure) === 'excl';
@@ -280,6 +286,7 @@ export function CreditsDesk({
       <div className="mt-4">
         <StageNav
           totals={totals}
+          checking={checkingCount(live)}
           current={stage}
           history={false}
           hrefOf={hrefOf}

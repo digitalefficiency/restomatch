@@ -23,6 +23,7 @@ const plain = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !
  */
 export function StageNav({
   totals,
+  checking,
   current,
   history,
   hrefOf,
@@ -30,6 +31,8 @@ export function StageNav({
   onPick,
 }: {
   totals: Record<Stage, StageTotal>;
+  /** Requests in `wait` that the supplier did answer: "נבדוק יחד". Named apart, never as waiting for an answer. */
+  checking: number;
   current: Stage | null;
   /** "מה קרה" is on screen. */
   history: boolean;
@@ -47,6 +50,7 @@ export function StageNav({
         {STAGES.map((s) => {
           const on = current === s;
           const back = s === 'returned' && totals[s].agorot > 0;
+          const count = totals[s].count - (s === 'wait' ? checking : 0);
           const probe = s === 'send' ? { 'data-testid': 'recovery-followup-unsent', 'data-agorot': unsent.agorot, 'data-count': unsent.count } : {};
           return (
             <Link
@@ -68,7 +72,8 @@ export function StageNav({
             >
               <span className="text-sub font-medium text-fg-secondary">
                 {t(`desk.stage.${s}`)}
-                <span className="ms-1 font-normal tabular-nums text-fg-tertiary">{formatNumber(totals[s].count, locale)}</span>
+                <span className="ms-1 font-normal tabular-nums text-fg-tertiary">{formatNumber(count, locale)}</span>
+                {s === 'wait' && checking > 0 ? <span className="ms-1 font-normal text-fg-tertiary">· {t('desk.checking', { count: checking })}</span> : null}
               </span>
               <span className={cn('text-metric-sm', back ? 'text-gold' : 'text-fg')} {...probe}>
                 <Money agorot={totals[s].agorot} context="line" split quietParts={!back} />

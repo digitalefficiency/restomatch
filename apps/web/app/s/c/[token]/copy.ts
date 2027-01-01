@@ -33,6 +33,8 @@ type Dict = {
   note: string;
   notePlaceholder: string;
   submit: string;
+  submitOne: string;
+  submitMany: string;
   pickOne: string;
   sending: string;
   doneTitle: string;
@@ -78,7 +80,9 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     creditNoteNumber: 'מספר חשבונית הזיכוי, אם כבר יש',
     note: 'הערה למסעדה',
     notePlaceholder: 'אפשר להשאיר ריק',
-    submit: 'שליחת התשובה · {count} שורות',
+    submit: 'שליחת התשובה',
+    submitOne: 'שליחת התשובה · שורה אחת',
+    submitMany: 'שליחת התשובה · {count} שורות',
     pickOne: 'נשמח לתשובה לפחות על שורה אחת.',
     sending: 'שולחים…',
     doneTitle: 'תודה! התשובה התקבלה',
@@ -123,7 +127,9 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     creditNoteNumber: 'Credit note number, if you already have one',
     note: 'A note for the restaurant',
     notePlaceholder: 'You can leave this empty',
-    submit: 'Send the answer · {count} lines',
+    submit: 'Send the answer',
+    submitOne: 'Send the answer · 1 line',
+    submitMany: 'Send the answer · {count} lines',
     pickOne: 'We’d be glad of an answer on at least one line.',
     sending: 'Sending…',
     doneTitle: 'Thank you! Your answer arrived',

@@ -446,6 +446,11 @@ export function stageTotals(claims: ReadonlyArray<StageClaim>): Record<Stage, St
   return out;
 }
 
+/** Requests the supplier answered "נבדוק יחד": they stand in `wait`, but they wait for us, not for an answer. */
+export function checkingCount(claims: ReadonlyArray<Pick<StageClaim, 'status'>>): number {
+  return claims.filter((c) => c.status === 'disputed').length;
+}
+
 /** The one thing to do next with a supplier's requests, most pressing first. */
 export type SupplierStep = 'letter' | 'remind' | 'confirm' | 'credit' | null;
 export function supplierStep(

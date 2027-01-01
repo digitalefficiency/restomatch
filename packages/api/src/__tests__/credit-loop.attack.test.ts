@@ -237,6 +237,26 @@ describe('one link, one letter', () => {
     expect(v.ok && v.view.totalAgorot).toBe(1700);
   });
 
+  it('each line of the page says its VAT basis, by the rule of the letter, and two bases are never one sum', async () => {
+    const before = [await claimFor(A), await claimFor(A, A.supplierId, '3.50')];
+    const vat = await claimFor(A, A.supplierId, '5.00');
+    await db
+      .update(discrepancies)
+      .set({ type: 'VAT_MISMATCH' })
+      .where(eq(discrepancies.id, (await claimRow(vat)).discrepancyId));
+    const l = await open(A);
+    await press(A, l);
+    const v = await view(l.handoff!.token!);
+    if (!v.ok) throw new Error('not found');
+    const letterBasis = new Map([...l.beforePayment, ...l.forCredit].map((x) => [x.claimId, x.basis]));
+    for (const line of v.view.lines) expect(line.basis).toBe(letterBasis.get(line.claimId));
+    expect(before.map((id) => letterBasis.get(id))).toEqual(['excl', 'excl']);
+    expect(v.view.totals).toEqual([
+      { basis: 'excl', agorot: 2050 },
+      { basis: 'vat', agorot: 500 },
+    ]);
+  });
+
   it('an answered line is not answered twice; the letter is answered when its last line is', async () => {
     const ids = [await claimFor(A), await claimFor(A, A.supplierId, '2.00')];
     const l = await open(A);

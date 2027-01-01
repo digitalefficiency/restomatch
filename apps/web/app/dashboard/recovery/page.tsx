@@ -12,7 +12,7 @@ import { takeBackable } from './handoff';
 import { displayName } from '../approvals/vocab';
 import { CreditsDesk } from './credits-desk';
 import { WhatHappened } from './what-happened';
-import { ALL_CLAIMS, PERIODS, followUps, funnelOf, inPeriod, periodWindow, stageTotals, sumBasis, type Period } from './logic';
+import { ALL_CLAIMS, PERIODS, followUps, funnelOf, inPeriod, periodWindow, checkingCount, stageTotals, sumBasis, type Period } from './logic';
 import { PeriodNav } from './period-nav';
 import { StageNavLinks } from './stage-nav-links';
 
@@ -156,7 +156,7 @@ export default async function RecoveryPage({
         {held}
         {head}
         <div className="mt-4">
-          <StageNavLinks totals={stageTotals(claims)} period={period} unsent={followUps(claims, nowIso).unsent} />
+          <StageNavLinks totals={stageTotals(claims)} checking={checkingCount(claims)} period={period} unsent={followUps(claims, nowIso).unsent} />
         </div>
         <div className="mb-3 mt-3">
           <PeriodNav period={period} tab="history" />
