@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { channels, colorVars, colorVarsV2, elevation, focus, indicator, menuMotion, motion, status, surfaces, text } from '@restomatch/ui-tokens';
 import { labHe } from '../app/dashboard/lab/tokens/copy';
-import { OWNER_STATE } from './env';
+import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
+import { e2eSql } from './helpers';
 
 /**
  * DS3-00 · the clean finish's tokens, checked in a real browser (docs/ux/ds3/WORKPLAN.md §DS3-00,
@@ -223,16 +224,30 @@ test.describe('4 · tiers keep their meaning', () => {
 
   test('wherever a page uses the T3 family as text, it renders green (home, credit requests)', async ({ page }) => {
     await setLang(page, 'he');
+    // DS3-09: ₪0 returned is not green, and the demo has nothing returned: one request comes back for this test only.
+    const sql = e2eSql();
     let seen = 0;
-    for (const path of ['/dashboard', '/dashboard/recovery']) {
-      await page.goto(path);
-      await page.locator('main').first().waitFor();
-      // The recovered amount is its own role (#00573B); `text-ok` is SPEC §2 `--ok`, the T3 bold.
-      const golds = await page.locator('main .text-gold').evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
-      const oks = await page.locator('main .text-ok').evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
-      for (const c of golds) expect(c, path).toBe(rgb(status.gold.text));
-      for (const c of oks) expect(c, path).toBe(rgb(status.gold.bgBold));
-      seen += golds.length + oks.length;
+    const [c] = await sql<{ id: string }[]>`
+      update recovery_claims set status = 'recovered', credited_agorot = amount_agorot, credited_at = now(), recovered_at = now(), closed_at = now()
+      where id = (select c.id from recovery_claims c join restaurants r on r.id = c.restaurant_id
+                  where r.name = ${DEMO_RESTAURANT_NAME} and c.status = 'claimed' and c.credited_agorot = 0 and c.amount_agorot > 0
+                    and c.credited_at is null and c.recovered_at is null and c.closed_at is null order by c.id limit 1)
+      returning id`;
+    try {
+      expect(c, 'a request to return').toBeTruthy();
+      for (const path of ['/dashboard', '/dashboard/recovery']) {
+        await page.goto(path);
+        await page.locator('main').first().waitFor();
+        // The recovered amount is its own role (#00573B); `text-ok` is SPEC §2 `--ok`, the T3 bold.
+        const golds = await page.locator('main .text-gold').evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
+        const oks = await page.locator('main .text-ok').evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
+        for (const c of golds) expect(c, path).toBe(rgb(status.gold.text));
+        for (const c of oks) expect(c, path).toBe(rgb(status.gold.bgBold));
+        seen += golds.length + oks.length;
+      }
+    } finally {
+      if (c) await sql`update recovery_claims set status = 'claimed', credited_agorot = 0, credited_at = null, recovered_at = null, closed_at = null where id = ${c.id}`;
+      await sql.end();
     }
     expect(seen, 'credit requests render at least one T3 figure').toBeGreaterThan(0);
   });
