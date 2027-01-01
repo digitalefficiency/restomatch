@@ -279,8 +279,10 @@ export async function buildMatchInputForInvoice(
   const chargeIds = isDuplicate
     ? new Set<string>()
     : new Set([...readChargeLineIds(inv.ocrPayload), ...groupRows.flatMap((r) => [...readChargeLineIds(r.ocrPayload)])]);
-  let chargeRows = invLineRows.filter((l) => chargeIds.has(l.id));
-  let productRows = chargeRows.length > 0 ? invLineRows.filter((l) => !chargeIds.has(l.id)) : invLineRows;
+  // A line that was given a product since is that product, whatever mark is left on it.
+  const isCharge = (l: (typeof invLineRows)[number]) => chargeIds.has(l.id) && !l.productId;
+  let chargeRows = invLineRows.filter(isCharge);
+  let productRows = chargeRows.length > 0 ? invLineRows.filter((l) => !isCharge(l)) : invLineRows;
   const invoiceDate = inv.invoiceDate ?? inv.createdAt;
 
   // ── Restaurant settings: timezone, tolerances, vat rate, baseline window. ──

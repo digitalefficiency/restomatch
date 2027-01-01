@@ -1058,7 +1058,10 @@ export const receivingRouter = router({
       await ctx.db.update(invoiceLines).set(set).where(eq(invoiceLines.id, input.lineId));
       // A: a person corrected a line — a re-scan never reads it away (the
       // retake predicate resumes). Under the invoice row lock (FOR UPDATE above).
-      const payload = await writeManualMarkers(ctx.db, restaurantId, { id: owned.invoiceId, ocrPayload: parent.ocrPayload }, { linesCorrected: true });
+      // A line marked "not a product" that is typed over is another line: the mark was of the old words.
+      const retyped = p.rawDescription !== undefined && p.rawDescription !== owned.rawDescription.trim();
+      const ocrPayload = retyped ? withoutChargeLine(parent.ocrPayload, input.lineId) : parent.ocrPayload;
+      const payload = await writeManualMarkers(ctx.db, restaurantId, { id: owned.invoiceId, ocrPayload }, { linesCorrected: true });
       const keys = (['rawDescription', 'qtyBilled', 'unit', 'unitPriceBilled', 'lineTotal'] as const).filter(
         (k) => set[k] !== undefined,
       );
@@ -2492,7 +2495,7 @@ function withMarkers(payload: OcrPayload | null, patch: Partial<Markers>): OcrPa
     raw: { ...((payload?.raw as object | null) ?? {}), ...patch },
   };
 }
-/** ocr_payload without the "not a product" mark of a line that is being deleted. */
+/** ocr_payload without the "not a product" mark of a line that is deleted or typed over. */
 function withoutChargeLine(payload: OcrPayload | null, lineId: string): OcrPayload | null {
   const p = payload as (OcrPayload & { chargeLineIds?: string[]; chargeLines?: Array<{ id: string }> }) | null;
   if (!p?.chargeLineIds?.includes(lineId)) return payload;
