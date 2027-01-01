@@ -72,11 +72,10 @@ async function asSupplier(browser: Browser, url: string, viewport = { width: 390
   await page.goto(url);
   return page;
 }
-const NOT_FOUND = 'claim-portal-form';
 async function expectNotFound(browser: Browser, url: string) {
   const page = await asSupplier(browser, url);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByTestId(NOT_FOUND)).toHaveCount(0);
+  await expect(page.getByTestId('claim-portal-form')).toHaveCount(0);
   const words = await page.locator('main, body').first().innerText();
   await page.context().close();
   return words;
@@ -131,8 +130,11 @@ for (const [where, viewport] of [
       await expect(supplier.getByTestId('claim-portal-form')).toBeVisible();
       await supplier.context().close();
     }
-    await notice.getByTestId('letter-take-back').click();
-    await expect(notice).toHaveCount(0);
+    // Right after a reload the button may be drawn before the page answers a press.
+    await expect(async () => {
+      if (await notice.count()) await notice.getByTestId('letter-take-back').click({ timeout: 2_000 });
+      await expect(notice).toHaveCount(0, { timeout: 3_000 });
+    }).toPass();
     await expect.poll(async () => (await sql`select count(*)::int as n from recovery_claims where supplier_id = ${first} and status = 'letter_sent' and letter_sent_at >= ${startedAt}`)[0]!.n).toBe(0);
     await sql.end();
     // Taken back: the same page as before the press.
@@ -257,12 +259,12 @@ test('the whole path: letter, press, answer, credit note, closed', async ({ page
   await page.locator(`[data-supplier="${supplierId}"]`).getByRole('button', { name: /^אשרו שהכסף חזר/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'אישור: הכסף חזר' }).click();
   await expect.poll(async () => new Set(await statuses())).toEqual(new Set(['recovered']));
-  if (link) await expectNotFoundOrEmpty(browser, link);
+  if (link) await expectNothingAsked(browser, link);
   await sql.end();
 });
 
 /** After everything is closed the letter's page asks for nothing more. */
-async function expectNotFoundOrEmpty(browser: Browser, url: string) {
+async function expectNothingAsked(browser: Browser, url: string) {
   const page = await asSupplier(browser, url);
   await expect(page.getByTestId('claim-portal-form')).toHaveCount(0);
   await page.context().close();
