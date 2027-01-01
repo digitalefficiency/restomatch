@@ -424,6 +424,12 @@ What the packages' own jobs showed, each against the 61 of `main`:
   finished builds of both, with the content of the approvals page held back: when it comes more than three seconds after
   the grey frame, the focus stays on the page area instead of the title, on both alike. GitHub's development server needs
   six to seven seconds for that page.
+- **#420 at `452b742b`, its last push: 841 passed and 14 failed**, as expected, and every other check green. 11 of the 14 are on
+  `main`'s list, the other three are `DS3-03.spec.ts:257`, `W1-05.spec.ts:284` (January) and `W1-03.spec.ts:231` from above.
+  The six repaired offline tests pass. Five tests passed on the second try, none of them because of our change: the browser
+  closed before the test began, the development server restarted for memory, `DS3-00.spec.ts:224` counts before the page
+  stands, and `W1-04.spec.ts:251` and `:361` met a late answer that puts the old login cookie back. That last one is a fault
+  of today's product, and #398 repairs it. **The request is marked ready for review since 06:08 UTC and waits for the owner.**
 
 The other way round as well: of the 627 tests that pass on `main`, none is missing from these jobs without a reason. A few
 have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410, `W3-03` and `W1-06` in #418), twelve of
