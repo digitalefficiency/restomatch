@@ -4,6 +4,25 @@ One package, one session, one branch, one draft pull request. `AUDIT.he.md` besi
 contract: it holds the exact words, sizes and pictures of each of the 24 proposals. This file says who
 builds what, in which files, and what to watch. `packages.json` is the same partition for a machine.
 
+## Where it stands
+
+**1 January 2027, 12:45 UTC: every package except `UNSLOP-10` is in `main`** (`08cc7569`), through #422, which the owner had
+merged at 12:36 UTC together with the invoice area. Compared line by line: of the 10,251 different lines that #420 added, 21
+read differently in `main`, and #422 or the invoice area changed each of them on purpose. The live site follows when the
+owner uploads. New work starts from `main`.
+
+What is left, in this order:
+
+1. **Taps that are not caught** (last part of this file): `lost-taps.patch` applies on `main` and waits for the owner's yes.
+   If the library update #432 (Next 15.5.31) comes first, the patch fits that version too: give the file the new name and
+   change its entry in `package.json`.
+2. **The demo's approvals page, the four product pictures and the videos: after #435.** That request changes the approvals
+   page, the invoice screen and the leak screens once more, so a picture taken before it would be old at once.
+3. **`UNSLOP-10` (#415): after counsel's answer.** Then merge `main` into it and apply `with-invoices-cookies.patch`.
+4. **The price list and five sentences on the public site:** the session that coordinates all batches has asked the owner.
+   Nobody changes those lines before the answer.
+5. **The list "Found on the way"**, each line only with a yes of its own.
+
 ## The approval
 
 The owner answered the report on 31.12.2026, in the audit session, in two messages:
@@ -64,7 +83,7 @@ artifact `29062b55-fea5-426a-860a-c18585b3d23b`, https://claude.ai/artifact/64pT
 finished or retakes a picture, run `page/pictures.py <folder>` and `page/build.py <folder>` (they read the pushed
 branches), look at the page, and republish it. The texts are in `page/build.py`.
 
-**After the invoices area is on `main`** (pull requests 397, 401, 399, 403 and the two still being built):
+**After the invoices area is on `main`** (it is, since 1 January 2027; now these wait for #435, see "Where it stands"):
 - the new videos of item 2 and the four product pictures of item 5, which show those screens;
 - the demo's approvals page of item 1, which reuses the words of the card "מי מחליט על מה" (#399);
 - the queue row of item 21, in `apps/web/app/dashboard/approvals/`: the `INV-04` session took it into its own
@@ -529,14 +548,8 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 
 ## To tell the lead of the invoice area when #398 is ready
 
-- **The order since 07:28 UTC on 1 January.** The owner merges #405 and then #396 and uploads them. Then one joint request
-  brings everything else: `claude/second-upload`, base `main`, built by the session of #422. It holds #398, #419 and #421 of
-  the invoice area with #420 and #422, so nobody merges #420 on its own and nobody pushes to it any more. The text of #420
-  says so, and it gets the number of the joint request once there is one.
-- **Tried here without a commit**, #421 at `e874ffab` with #422 at `d96dfacd`: five files conflict, the one below and
-  `overview/he.ts`, `overview/en.ts`, `packages/api/src/audit.ts` and `packages/api/src/tasks/collect.ts`. In each of the
-  four both changes are wanted. The two patches below apply, and so does `lost-taps.patch`. The other two
-  `with-invoices*.patch` stay out of the joint request.
+- **Done on 1 January 2027.** #422 joined #398, #419 and #421 of the invoice area with #420 and is in `main`, with both
+  patches below in it. Only the third one, for #415, is still to be used.
 - Two small things for whoever joins the two. Both are ready and tried on the last push of both, `c2a7a164` of #398 and
   `452b742b` of UNSLOP-09:
   1. **One conflict**, in `apps/web/lib/components/notifications/NavBadgesProvider.tsx`: #398 holds the answer in a store,
@@ -561,20 +574,16 @@ unit of proof for the owner is "nothing new fails", with both numbers.
   ```
 - **Words that item 22 retired and that stand in files of that area** are in #398 since `999ab58e`: nine
   lines with the test that pins one of them (`with-invoices-words.patch`). Nobody has to apply that patch any more.
-- **Not every pull request closes by itself.** GitHub closes one only when its own base branch receives the commits, and this
-  repository does not delete a branch after a merge. After the joint request (`claude/second-upload`) these close: #397, #398,
-  #400, #407, #408, #409, #410, #414, #416, #418 and #420, and #396 and #405 if they are not merged before. These stay open
-  with everything in them already merged, and are closed by hand: #399, #401, #403, #406, #411, #417, #419, #421 and #422.
+- **Not every pull request closes by itself.** GitHub closes one only when its own base branch receives the commits. On
+  1 January the rest was closed by hand: #399, #401, #403, #406, #411, #417, #419 and #421. Everything in them is in `main`.
 
 ## Found on the way, and not in the report
 
 Nobody builds these without a new yes from the owner. The lead puts them in the closing report.
 
-Not in this list any more: eight sentences on the money screens that say something untrue. Since 1 January the session of
-`claude/fix-money-sentences` repairs them on top of #420 (the month in the subject of a supplier's letter, "late" on a request
-that was never sent, the monthly report against a whole month, percents on a thin base on the leak screen, "1 פריטים" in the
-month's close, the month in which the export and the report open, "רשת" on the page of the branches, a comma in the recipe
-file). Its request stands on the branch of #420, so after that merge its base has to be changed to `main` by hand.
+Not in this list any more, because they are repaired and in `main` since 1 January: eight sentences on the money screens
+that said something untrue (#422), the monthly report that compared one day with a whole month (#422), and a change of branch
+that was sometimes lost (#398).
 
 - The demo's invoice windows (detail, comparison, scan) are not announced as dialogs, do not hold the keyboard focus,
   and one Esc closes two of them (#409).
@@ -613,11 +622,6 @@ file). Its request stands on the branch of #420, so after that merge its base ha
   screen `min-width: 44px`, so buttons in a row that scrolls sideways shrink below their text instead of scrolling.
   `shrink-0` on the tabs of `recipes/recipes-home.tsx` repairs it. It is the only such row left: `UNSLOP-05` replaced
   the two on the orders list. Older than this work, and not in the report.
-- **Switching to another branch is sometimes lost: repaired in #398** (`3d7266fe`: `lib/sessionRenewal.ts`, `middleware.ts`
-  and the sign-in route), so nothing is left to decide here. A tap right after the page opened was lost, 1 of 46 on `main`,
-  because every late answer put the sign-in cookie of the first branch back. The invoice area measured 16 of 40 on a slow
-  connection before, and 0 of 80 after. Until #398 is merged the fault stays as on `main`; `UNSLOP-08` keeps its own share
-  small by asking for the second worker only when the phone's copy is complete.
 - English only: the small labels over figures and some table headings are printed in spaced capitals ("DISHES ABOVE
   TARGET"): 65 lines of code on `main`, 34 after the join (`uppercase`). Hebrew has no capitals, so the report did not
   see it.
@@ -646,7 +650,7 @@ file). Its request stands on the branch of #420, so after that merge its base ha
 
   `lost-taps.patch` beside this file holds the repair: React's own correction as a patch of the library (`patches/`), its
   entry in `package.json`, a test that it stays, and one line in the worker's `Dockerfile`, which fetches the libraries before
-  it has the sources and would stop without that folder. It fits #398 and #420, and `main` once one of them is merged:
+  it has the sources and would stop without that folder. It applies on `main`:
 
   ```bash
   git show origin/claude/unslop-audit:docs/ux/unslop/lost-taps.patch | git apply --index && pnpm install
@@ -667,9 +671,6 @@ file). Its request stands on the branch of #420, so after that merge its base ha
   readers of Arabic, Russian, Thai and Tigrinya for the new sentences of the receiver (#418).
 - In a dev server React sometimes warns that the closed sheets of the shell ("install the app", the outbox) got another
   generated id on the server. #398 gives them fixed ids (`ccbdee7e`). The tests of 06, 07 and 09 let only that one through.
-- (`claude/fix-money-sentences` repairs it) The monthly report compares a month that is still open with the whole month before it: on 1 January it says "ירידה של
-  1,390.09 ₪ לעומת דצמבר". `main` does the same with an arrow (`reports/monthly/page.tsx:165–206`). The leak page compares
-  the same number of days since #405, and the report could do that too, or compare only once the month is closed.
 - In the product, on a computer, the text of the cookie row stands under the side menu: of the sentence only "ת. למדיניות
   העוגיות" can be read, while both buttons are free. The row is as wide as the window, and the menu covers its first
   247 px (`main`, 1440 px). On a phone it is whole. #415 takes the row away as long as nothing is measured, so it matters
