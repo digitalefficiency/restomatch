@@ -1,16 +1,17 @@
 import { and, asc, desc, discrepancies, eq, goodsReceipts, grLines, inArray, invoiceLines, matchRuns, poLines, sql, type Database } from '@restomatch/db';
+import { countedLineSql } from '../match/receiptTruth';
 
 /**
  * The order's 3-way view (W2-06 §5.5, orders-11): per PO line, what was
  * ordered, received and billed, and the gap in ₪, so the detail page is not an
  * island. Read-only; the caller has already checked the PO is the tenant's.
  *
- * - received = Σ (received − rejected) over the PO's goods receipts;
+ * - received = Σ (received − rejected) over the PO's goods receipts, counted lines only;
  * - billed   = the invoice line a discrepancy pairs with this PO line, else the
  *              invoice line of the same product+unit, in the invoices the match
  *              runs tie to this PO (latest run per invoice);
  * - gap ₪    = Σ |deltaAmount| of that line's discrepancies in those runs.
- * Unknown stays null (never ₪0).
+ * Unknown stays null (never ₪0), and so does a line nobody counted: 0 says it did not come.
  */
 export interface ThreeWayLine {
   poLineId: string;
@@ -37,13 +38,13 @@ export async function buildThreeWay(
   const grRows = await db
     .select({
       poLineId: grLines.poLineId,
-      received: sql<string>`sum(${grLines.qtyReceived} - coalesce(${grLines.qtyRejected}, 0))`,
+      received: sql<string | null>`sum(${grLines.qtyReceived} - coalesce(${grLines.qtyRejected}, 0)) filter (where ${countedLineSql()})`,
     })
     .from(grLines)
     .innerJoin(goodsReceipts, eq(goodsReceipts.id, grLines.grId))
     .where(and(eq(goodsReceipts.poId, args.poId), eq(goodsReceipts.restaurantId, args.restaurantId)))
     .groupBy(grLines.poLineId);
-  const receivedBy = new Map(grRows.filter((r) => r.poLineId).map((r) => [r.poLineId!, Number(r.received)] as const));
+  const receivedBy = new Map(grRows.filter((r) => r.poLineId && r.received !== null).map((r) => [r.poLineId!, Number(r.received)] as const));
   const hasReceipt =
     (
       await db
@@ -96,7 +97,7 @@ export async function buildThreeWay(
       name: l.rawDescription?.trim() || '',
       unit: l.unit,
       ordered: Number(l.qtyOrdered),
-      received: hasReceipt ? (receivedBy.get(l.id) ?? 0) : null,
+      received: receivedBy.get(l.id) ?? null,
       billed: invoiceIds.length ? (inv ? Number(inv.qtyBilled) : 0) : null,
       unitPriceExpected: l.unitPriceExpected == null ? null : Number(l.unitPriceExpected),
       unitPriceBilled: inv ? Number(inv.unitPriceBilled) : null,

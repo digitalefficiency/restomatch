@@ -1,6 +1,6 @@
 import { testDbUrl } from '@restomatch/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, discrepancies, eq, invoiceLines } from '@restomatch/db';
+import { createDb, discrepancies, eq, grLines, invoiceLines, poLines } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
@@ -48,6 +48,16 @@ describe('orders.threeWay', () => {
     const r = await callerFor(A, 'receiver').orders.threeWay({ poId: A.poId });
     expect(r.lines[0]).toMatchObject({ ordered: 10, received: 5, billed: 10 });
     expect(JSON.stringify(r)).not.toMatch(/"(unitPrice\w*|\w*Ils|total\w*)"/);
+  });
+
+  it('a line nobody counted is unknown, and goods marked missing are 0', async () => {
+    for (const [name, rejectReason] of [['שורה שלא נספרה', null], ['שורה שלא הגיעה', 'missing']] as const) {
+      const [pl] = await db.insert(poLines).values({ poId: B.poId, productId: B.productId, rawDescription: name, qtyOrdered: '4', unit: 'kg' }).returning();
+      await db.insert(grLines).values({ grId: B.grId, poLineId: pl!.id, qtyReceived: '0', qtyRejected: '0', rejectReason });
+    }
+    const r = await callerFor(B).orders.threeWay({ poId: B.poId });
+    const received = Object.fromEntries(r.lines.map((l) => [l.name, l.received]));
+    expect(received).toMatchObject({ 'שורה שלא נספרה': null, 'שורה שלא הגיעה': 0 });
   });
 
   it("B's PO → NOT_FOUND", async () => {
