@@ -279,10 +279,8 @@ export async function buildMatchInputForInvoice(
   const chargeIds = isDuplicate
     ? new Set<string>()
     : new Set([...readChargeLineIds(inv.ocrPayload), ...groupRows.flatMap((r) => [...readChargeLineIds(r.ocrPayload)])]);
-  // A line that was given a product since is that product, whatever mark is left on it.
-  const isCharge = (l: (typeof invLineRows)[number]) => chargeIds.has(l.id) && !l.productId;
-  let chargeRows = invLineRows.filter(isCharge);
-  let productRows = chargeRows.length > 0 ? invLineRows.filter((l) => !isCharge(l)) : invLineRows;
+  let chargeRows = invLineRows.filter((l) => chargeIds.has(l.id));
+  let productRows = chargeRows.length > 0 ? invLineRows.filter((l) => !chargeIds.has(l.id)) : invLineRows;
   const invoiceDate = inv.invoiceDate ?? inv.createdAt;
 
   // ── Restaurant settings: timezone, tolerances, vat rate, baseline window. ──
@@ -498,7 +496,7 @@ export async function buildMatchInputForInvoice(
     // hide it). When the invoice carries the same charge line, the two pair on a
     // synthetic key at ₪0 (no MISSING for a charge that did arrive); otherwise the
     // order's charge line is unpriced (₪0).
-    const invoiceCharges = invLineRows.filter(isCharge);
+    const invoiceCharges = invLineRows.filter((l) => chargeIds.has(l.id));
     const chargeOnly = kept.length === 0 ? poLineRows.filter((p) => p.charge === true) : [];
     const used = new Set<string>();
     const pairedChargePo = chargeOnly.map((p) => {

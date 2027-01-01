@@ -152,21 +152,16 @@ describe('manual invoice lines (B8)', () => {
     expect(await payload()).toMatchObject({ chargeLineIds: [], chargeLines: [] });
   });
 
-  it('a "not a product" line typed over as goods, or given a product, is goods again', async () => {
-    const line = (rawDescription: string) => ({ rawDescription, qtyBilled: 1, unit: 'יח', unitPriceBilled: 30 });
-    const fee = await as('manager').receiving.addInvoiceLine({ invoiceId: failedId, line: line('משלוח') });
-    const other = await as('manager').receiving.addInvoiceLine({ invoiceId: failedId, line: line('פיקדון') });
-    const ids = [fee.lineId, other.lineId];
-    await db.update(invoices).set({ ocrPayload: sql`${invoices.ocrPayload} || ${JSON.stringify({ chargeLineIds: ids, chargeLines: ids.map((id) => ({ id, by: null, at: 'x' })) })}::jsonb` }).where(eq(invoices.id, failedId));
-    const payload = async () => (await db.select({ p: invoices.ocrPayload }).from(invoices).where(eq(invoices.id, failedId)))[0]!.p;
-    // Its price alone, or the same words again: still the delivery fee.
-    await as('manager').receiving.updateInvoiceLine({ lineId: fee.lineId, patch: { rawDescription: 'משלוח ', unitPriceBilled: 31 } });
-    expect(await payload()).toMatchObject({ chargeLineIds: ids });
-    await as('manager').receiving.updateInvoiceLine({ lineId: fee.lineId, patch: { rawDescription: 'מלפפון', qtyBilled: 5, unitPriceBilled: 10 } });
-    expect(await payload()).toMatchObject({ chargeLineIds: [other.lineId], chargeLines: [{ id: other.lineId }] });
-    expect((await buildMatchInputForInvoice(db, A.restaurantId, failedId))!.input.invoiceLines.map((l) => l.id)).toEqual([fee.lineId]);
-    await db.update(invoiceLines).set({ productId: A.productId }).where(eq(invoiceLines.id, other.lineId));
-    expect((await buildMatchInputForInvoice(db, A.restaurantId, failedId))!.input.invoiceLines.map((l) => l.id).sort()).toEqual([...ids].sort());
+  it('a "not a product" line keeps its mark when its text is corrected, and the mark alone decides', async () => {
+    const fee = await as('manager').receiving.addInvoiceLine({ invoiceId: failedId, line: { rawDescription: 'משלוחח', qtyBilled: 1, unit: 'יח', unitPriceBilled: 50 } });
+    const goods = await as('manager').receiving.addInvoiceLine({ invoiceId: failedId, line: { rawDescription: 'מלפפון', qtyBilled: 5, unit: 'kg', unitPriceBilled: 10 } });
+    await db.update(invoices).set({ ocrPayload: sql`${invoices.ocrPayload} || ${JSON.stringify({ chargeLineIds: [fee.lineId], chargeLines: [{ id: fee.lineId, by: null, at: 'x' }] })}::jsonb` }).where(eq(invoices.id, failedId));
+    await as('manager').receiving.updateInvoiceLine({ lineId: fee.lineId, patch: { rawDescription: 'משלוח', unitPriceBilled: 51 } });
+    const [row] = await db.select({ p: invoices.ocrPayload }).from(invoices).where(eq(invoices.id, failedId));
+    expect(row!.p).toMatchObject({ chargeLineIds: [fee.lineId], chargeLines: [{ id: fee.lineId }] });
+    // With a product card too it is still no line of the comparison: nothing of it can reach a letter.
+    await db.update(invoiceLines).set({ productId: A.productId }).where(eq(invoiceLines.id, fee.lineId));
+    expect((await buildMatchInputForInvoice(db, A.restaurantId, failedId))!.input.invoiceLines.map((l) => l.id)).toEqual([goods.lineId]);
   });
 
   it('each of the four invoice edits writes ONE audit row with before and after', async () => {
