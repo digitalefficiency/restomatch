@@ -42,6 +42,8 @@ export const AUTOMATION_OPTION_KEYS = [
   'slaNudge',
   'weeklyDigest',
   'allocationCountdown',
+  // AU-15 (A20): a price accepted three times is proposed as the contract price. ON: it only shows a card.
+  'ruleSuggestions',
 ] as const;
 export type AutomationOptionKey = (typeof AUTOMATION_OPTION_KEYS)[number];
 
@@ -331,6 +333,16 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
     audience: ['bookkeeper'],
     carriesIls: true,
     outboxMatch: { kind: 'prefix', prefix: 'au:A17w:' },
+  },
+  {
+    id: 'A20',
+    key: 'ruleSuggestions',
+    control: { kind: 'option', option: 'ruleSuggestions', default: true },
+    slot: 'view',
+    audience: ['owner', 'manager'],
+    carriesIls: true,
+    outboxMatch: { kind: 'none' },
+    requires: 'contracts',
   },
 ];
 

@@ -128,7 +128,15 @@ export type AuditAction =
   | 'consolidated.released'
   | 'consolidated.release_undone'
   // AU-12: a gap nobody decided was told to its holder (level 24) or to the owner (level 48)
-  | 'approvals.sla_nudged';
+  | 'approvals.sla_nudged'
+  // AU-15: a proposed contract price (after: key, contractPrice, validFrom, waives, automationId 'A20')
+  | 'suggestion.accepted'
+  | 'suggestion.dismissed'
+  | 'suggestion.restored'
+  // AU-22: the page for a supplier meeting (after: period, sections; never a price)
+  | 'supplier.pack_opened'
+  | 'supplier.pack_exported'
+  | 'supplier.reply_drafted';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */

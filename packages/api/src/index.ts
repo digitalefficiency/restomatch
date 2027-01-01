@@ -44,6 +44,8 @@ import { closeRouter } from './routers/close';
 import { automationsRouter } from './routers/automations';
 import { vatRouter } from './routers/vat';
 import { digestsRouter } from './routers/digests';
+import { suggestionsRouter } from './routers/suggestions';
+import { supplierPackRouter } from './routers/supplierPack';
 
 export const appRouter = router({
   owner: ownerRouter,
@@ -90,6 +92,8 @@ export const appRouter = router({
   automations: automationsRouter,
   vat: vatRouter,
   digests: digestsRouter,
+  suggestions: suggestionsRouter,
+  supplierPack: supplierPackRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -6,7 +6,7 @@ import { collectPageErrors, e2eSql } from './helpers';
  * Flag `supplierLeakCard` on the seeded demo tenant (settings.features.all):
  *   - the supplier "Leak" tab's 90-day ₪ equals the leak explorer grouped by
  *     supplier for the same window (owner.leakGrouped, no supplier filter);
- *   - the negotiation card prints as ONE A4 page;
+ *   - the old address of the printed card leads to the meeting page (AU-22.spec.ts);
  *   - a supplier with no findings gets the calm good-news state.
  */
 test.use({ storageState: OWNER_STATE });
@@ -74,17 +74,10 @@ test('a supplier with no findings gets the calm good-news state', async ({ page 
   await expect(page.getByTestId('supplier-leak-total')).toHaveCount(0);
 });
 
-test('the negotiation card prints as one A4 page', async ({ page }) => {
+test('the old address of the printed card leads to the meeting page', async ({ page }) => {
   const errors = collectPageErrors(page);
-  await page.goto(`/dashboard/suppliers/${suppliers[0]!.id}?tab=leak`);
-  const any = page.locator('[data-testid="supplier-leak-total"], [data-testid="supplier-leak-clean"]').first();
-  const rows = await explorerBySupplier(page.request, (await any.getAttribute('data-from'))!, (await any.getAttribute('data-to'))!);
-  const top = rows.filter((r) => r.key && r.leakIls > 0).sort((a, b) => b.leakIls - a.leakIls)[0]!;
-  await page.goto(`/dashboard/suppliers/${top.key}/leak-card`);
-  await expect(page.locator('#supplier-leak-card')).toBeVisible();
-  await expect(page.locator('#supplier-leak-card')).toHaveAttribute('dir', 'rtl');
-  const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true });
-  const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
-  expect(pages).toBe(1);
+  await page.goto(`/dashboard/suppliers/${suppliers[0]!.id}/leak-card`);
+  await expect(page).toHaveURL(new RegExp(`/dashboard/suppliers/${suppliers[0]!.id}/pack$`));
+  await expect(page.getByTestId('supplier-pack')).toBeVisible();
   expect(errors).toEqual([]);
 });

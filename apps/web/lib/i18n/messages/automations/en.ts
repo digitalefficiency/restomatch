@@ -174,6 +174,11 @@ export const en: Shape<typeof he> = {
       what: 'An agreed supplier price that ends within 14 days.',
       when: 'Every day at 07:00',
     },
+    ruleSuggestions: {
+      name: 'Suggested contract price',
+      what: 'Suggests a price accepted three times to the owner as the contract price',
+      when: 'When the contracts page opens',
+    },
     priceListDiff: {
       name: 'Supplier price list changes',
       what: 'A new price list was loaded: what changed from the previous one.',

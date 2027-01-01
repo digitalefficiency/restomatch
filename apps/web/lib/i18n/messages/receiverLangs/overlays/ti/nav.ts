@@ -30,6 +30,7 @@ export const nav: Shape<typeof he> = {
     ledger: 'ሕሳብ ኣቕረብቲ',
     supplierDetail: 'ኣቕራቢ',
     supplierLeakCard: 'ካርድ ብኽነት ኣቕራቢ',
+    supplierPack: 'ምድላው ንርክብ ምስ ኣቕራቢ',
     exports: 'ምዕጻው ወርሒ ከምኡ’ውን ምውጻእ',
     close: 'ምዕጻው ወርሒ', // review
     reports: 'ጸብጻባት',

@@ -29,6 +29,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { contracts as contractsNs } from '@/lib/i18n/messages/contracts';
 import { components } from '@/lib/i18n/messages/components';
 import { approvalsDeepLink, waDraftLink } from './logic';
+import { SuggestionList, type Suggestions } from './suggestion-card';
 
 type Queue = inferRouterOutputs<AppRouter>['contracts']['queue'];
 type Item = Queue['items'][number];
@@ -50,7 +51,17 @@ function useBasis() {
  * One screen holds several cards, so every card's button is outlined; the sum
  * of a card is said in its math line and in its button, not in a corner too.
  */
-export function QueuePanel({ initial, canManage }: { initial: Queue; canManage: boolean }) {
+export function QueuePanel({ initial, suggestions, canManage }: { initial: Queue; suggestions: Suggestions | null; canManage: boolean }) {
+  return (
+    <div className="space-y-4">
+      {/* Whatever the queue holds: agreed prices are often there before the first contract is. */}
+      <SuggestionList initial={suggestions} />
+      <QueueBody initial={initial} canManage={canManage} />
+    </div>
+  );
+}
+
+function QueueBody({ initial, canManage }: { initial: Queue; canManage: boolean }) {
   const t = useT(contractsNs);
   const tc = useT(components);
   const q = trpc.contracts.queue.useQuery(undefined, { initialData: initial });
