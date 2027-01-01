@@ -429,7 +429,7 @@ What the packages' own jobs showed, each against the 61 of `main`:
   The six repaired offline tests pass. Five tests passed on the second try, none of them because of our change: the browser
   closed before the test began, the development server restarted for memory, `DS3-00.spec.ts:224` counts before the page
   stands, and `W1-04.spec.ts:251` and `:361` met a late answer that puts the old login cookie back. That last one is a fault
-  of today's product, and #398 repairs it. **The request is marked ready for review since 06:08 UTC and waits for the owner.**
+  of today's product, and #398 repairs it. **The request is marked ready for review since 06:05 UTC and waits for the owner.**
 
 The other way round as well: of the 627 tests that pass on `main`, none is missing from these jobs without a reason. A few
 have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410, `W3-03` and `W1-06` in #418), twelve of
