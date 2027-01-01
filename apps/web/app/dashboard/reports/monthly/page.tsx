@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Download, ListChecks, Mail, MessageCircle, Send, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Download, Mail, MessageCircle, Send, TrendingDown, TrendingUp } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -8,13 +8,18 @@ import { reports as reportsNs } from '@/lib/i18n/messages/reports';
 import { approvals as approvalsNs } from '@/lib/i18n/messages/approvals';
 import { Badge, Card, cn } from '@/lib/components';
 import { StatusDot } from '@/lib/components/feedback';
-import { MetricTile, Money } from '@/lib/components/money';
+import { Money } from '@/lib/components/money';
 import { heroWithMoney } from '@/lib/heroMoney';
 import { overview as overviewNs } from '@/lib/i18n/messages/overview';
 import { loadHeroPair } from '../../home/data';
 import { THIS_MONTH, sameDaysChange } from '../../home/same-days';
 import { discrepancyLabel, displayName } from '../../approvals/vocab';
 import { PrintButton } from '../../leaks/claims/print-button';
+import { HomeSection, Suspense, forcedFailures } from '../../home/section';
+import { MonthPicker } from './month-picker';
+import { pathParts } from './path';
+import { PrintCover, PrintProof } from './print-sheet';
+import { PathSkeleton, ReportSkeleton } from './skeleton';
 import {
   REPORT_TABS,
   coverText,
@@ -25,7 +30,6 @@ import {
   monthOptions,
   monthsBetween,
   nextSteps,
-  openHintKey,
   openingMonth,
   parseTab,
   pctState,
@@ -40,6 +44,9 @@ import { rich } from './rich';
 import { WhatsAppPreview } from './whatsapp-preview';
 import '../report.css';
 
+const textLink =
+  'inline-flex min-h-6 items-center text-body-sm font-medium text-primary underline decoration-1 underline-offset-2 hover:text-primary-bold-hover max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
+
 /**
  * "דוח החודש" (W3-08, owner decision I4): ONE copy of the month, in 3 tabs —
  * המספר וההוכחה · לפי ספק וסוג · כך זה נשלח — replacing the proof sheet, the
@@ -50,31 +57,47 @@ import '../report.css';
  * the live breakdown (`monthlyReport.breakdown`) and must add up to it; when a closed
  * month's live rows no longer do, a neutral note says so (the number never
  * restates). Owner, manager and bookkeeper (I3: she reads, read-only), flag `monthlyReport`. Read-only: nothing is sent.
+ *
+ * DS3-08: one head row, one band with the number, then the money's path in parts that add up to it. The flag is read before
+ * anything is streamed (a real 404); the report streams behind its skeleton on the first load only. The printed page is
+ * `print-sheet.tsx`.
  */
-export default async function MonthReportPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ tab?: string | string[]; month?: string | string[]; m?: string | string[] }>;
-}) {
+type SearchParams = Promise<{
+  tab?: string | string[];
+  month?: string | string[];
+  m?: string | string[];
+}>;
+
+export default async function MonthReportPage({ searchParams }: { searchParams: SearchParams }) {
   const caller = await createServerCaller();
   const flags = await caller.recovery.flags();
   if (!flags.monthlyReport) notFound();
+  return (
+    <Suspense fallback={<ReportSkeleton />}>
+      <MonthReport searchParams={searchParams} />
+    </Suspense>
+  );
+}
 
+async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
+  const caller = await createServerCaller();
+  const flags = await caller.recovery.flags();
   const sp = await searchParams;
   const now = new Date();
   const tab = parseTab(sp.tab);
+  const fail = forcedFailures(sp);
   // Asked only when the address names no month: how many invoices of this month were checked.
-  const checked = monthInAddress(sp, now) ? null : await caller.owner.leakHero().then((h) => h.matchedInvoiceCount, () => null);
+  const checked = monthInAddress(sp, now)
+    ? null
+    : await caller.owner.leakHero().then(
+        (h) => h.matchedInvoiceCount,
+        () => null,
+      );
   const month = openingMonth(sp, checked, now);
   const thisMonth = monthKey(0, now);
   const offset = monthsBetween(thisMonth, month);
 
-  const [t, ta, locale, preview] = await Promise.all([
-    getT(reportsNs),
-    getT(approvalsNs),
-    getLocale(),
-    caller.monthlyReport.preview({ month, locale: 'he' }),
-  ]);
+  const [t, ta, locale, preview] = await Promise.all([getT(reportsNs), getT(approvalsNs), getLocale(), caller.monthlyReport.preview({ month, locale: 'he' })]);
   // The e-mail / WhatsApp text in the viewer's language (the snapshot data is the same).
   const sentLocale = tab === 'sent' ? locale : 'he';
   const sentPreview = sentLocale !== 'he' ? await caller.monthlyReport.preview({ month, locale: sentLocale }) : preview;
@@ -86,64 +109,50 @@ export default async function MonthReportPage({
   const num = (n: number) => formatNumber(n, locale);
   // One decimal always ("2.0%", never "2%" beside "2.1%").
   const pct = (r: number | null) =>
-    r == null ? '—' : formatNumber(r, locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    r == null
+      ? '—'
+      : formatNumber(r, locale, {
+          style: 'percent',
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        });
   const [kicker, coverMonth, coverRestaurant] = coverText([t('coverKicker'), monthName, data.restaurantName]);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 print:max-w-none print:space-y-4" data-testid="month-report" data-tab={tab}>
+    <div className="mx-auto max-w-5xl space-y-4 print:max-w-none" data-testid="month-report" data-tab={tab}>
       {/* Print header (D11): the display face, never ₪. */}
       <p data-report-print-header className="report-display hidden border-b border-line pb-2 text-lg text-ink">
         {coverText([t('printHeader', { month: coverMonth!, restaurant: coverRestaurant! })])[0]}
       </p>
 
-      {/* Cover (D11): month + restaurant in Frank Ruhl Libre; the status pill and controls in the app face. */}
-      <div className="flex flex-wrap items-end justify-between gap-4" data-testid="report-cover">
-        <div className="min-w-0">
-          <p className="report-display text-base text-muted">{kicker}</p>
-          <h1 className="report-display mt-1 text-3xl text-ink sm:text-4xl" data-testid="report-cover-title">
+      <PrintCover kicker={kicker!} coverMonth={coverMonth!} coverRestaurant={coverRestaurant!} status={status} month={month} now={now} locale={locale} />
+
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 print:hidden" data-testid="report-cover">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 tabIndex={-1} className="text-title-lg text-fg focus:outline-none" data-testid="report-cover-title">
             {coverMonth}
           </h1>
-          {coverRestaurant ? <p className="report-display mt-1 text-lg text-ink">{coverRestaurant}</p> : null}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Badge tone="neutral">
-              <span data-testid="report-status" data-state={status.state}>
-                {status.state === 'closed' ? t('status.closed', { date: day(status.closedOn) }) : t('status.open', { date: day(status.asOf) })}
-              </span>
-            </Badge>
-            <span className="text-xs text-muted">{status.state === 'closed' ? t('status.closedHint') : t(openHintKey(month, now))}</span>
-          </div>
+          <Badge tone="neutral">
+            <span data-testid="report-status" data-state={status.state}>
+              {status.state === 'closed' ? t('status.closed', { date: day(status.closedOn) }) : t('status.open', { date: day(status.asOf) })}
+            </span>
+          </Badge>
         </div>
-        <div className="flex flex-wrap items-center gap-2" data-print-hide>
-          <form action="/dashboard/reports/monthly" method="get" className="flex items-center gap-2">
-            <input type="hidden" name="tab" value={tab} />
-            <label htmlFor="report-month" className="text-xs font-semibold text-muted">
-              {t('month')}
-            </label>
-            <select
-              id="report-month"
-              name="month"
-              defaultValue={month}
-              data-testid="report-month"
-              className="min-h-11 rounded-control border border-line bg-surface px-3 text-sm text-ink"
-            >
-              {monthOptions(now).map((m) => (
-                <option key={m} value={m}>
-                  {formatDate(`${m}-15T12:00:00Z`, locale, { month: 'long', year: 'numeric' })}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="inline-flex min-h-11 items-center rounded-control border border-line bg-surface-2 px-3 text-sm font-semibold text-ink hover:border-primary/40"
-            >
-              {t('show')}
-            </button>
-          </form>
+        <div className="flex items-center gap-2">
+          <MonthPicker
+            label={t('month')}
+            value={month}
+            options={monthOptions(now).map((m) => ({
+              value: m,
+              label: formatDate(`${m}-15T12:00:00Z`, locale, { month: 'long', year: 'numeric' }),
+              href: reportHref(tab, m),
+            }))}
+          />
           <PrintButton label={t('print')} />
         </div>
       </div>
 
-      <nav aria-label={t('tabsLabel')} className="flex w-full gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1 sm:w-fit" data-testid="report-tabs">
+      <nav aria-label={t('tabsLabel')} className="flex gap-1 overflow-x-auto border-b border-line-rule px-1" data-testid="report-tabs">
         {REPORT_TABS.map((k) => (
           <Link
             key={k}
@@ -151,8 +160,8 @@ export default async function MonthReportPage({
             aria-current={tab === k ? 'page' : undefined}
             data-testid={`report-tab-${k}`}
             className={cn(
-              'inline-flex min-h-11 shrink-0 items-center rounded-lg px-4 py-1.5 text-sm font-semibold',
-              tab === k ? 'bg-surface text-ink shadow-card' : 'text-muted hover:text-ink',
+              'inline-flex min-h-9 shrink-0 items-center border-b-2 px-3 text-body-sm font-medium transition-colors duration-micro ease-standard max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11',
+              tab === k ? 'border-primary text-fg' : 'border-transparent text-fg-secondary hover:text-fg',
             )}
           >
             {t(`tabs.${k}`)}
@@ -160,13 +169,7 @@ export default async function MonthReportPage({
         ))}
       </nav>
 
-      {tab === 'proof' ? (
-        <ProofTab />
-      ) : tab === 'by' ? (
-        <ByTab />
-      ) : (
-        <SentTab />
-      )}
+      {tab === 'proof' ? <ProofTab /> : tab === 'by' ? <ByTab /> : <SentTab />}
     </div>
   );
 
@@ -176,203 +179,264 @@ export default async function MonthReportPage({
     const needSuppliers = data.nextActions.some((a) => a.code === 'talkToSupplier');
     // An open month: its days so far against the same days last month, the home's figure and sentence.
     const open = isOpenMonth(month, now);
-    const [pair, tHome, prevHero, live] = await Promise.all([
+    // The number does not wait for the path: the path streams in its own section and fails on its own.
+    const live = caller.monthlyReport.breakdown({ month });
+    const named = needSuppliers
+      ? live.then(
+          (l) => l.bySupplier,
+          () => undefined,
+        )
+      : Promise.resolve(undefined);
+    live.catch(() => undefined);
+    const [pair, tHome, prevHero, suppliers] = await Promise.all([
       open ? loadHeroPair(THIS_MONTH, 'prev', true).catch(() => null) : Promise.resolve(null),
       getT(overviewNs),
       !open && prevOffset >= -24 ? caller.owner.leakHero({ monthOffset: prevOffset }).catch(() => null) : Promise.resolve(null),
-      needSuppliers ? caller.monthlyReport.breakdown({ month }).catch(() => null) : Promise.resolve(null),
+      named,
     ]);
     const delta = deltaOf(data.leakAgorot, prevHero && prevHero.leakIls !== null ? toAgorot(prevHero.leakIls) : null);
     const current = pair ? heroWithMoney(pair.current) : null;
     const sameDays = current ? sameDaysChange(current, pair?.previous ? heroWithMoney(pair.previous) : null, tHome, locale) : null;
     const prevName = formatDate(`${previousMonth(month)}-15T12:00:00Z`, locale, { month: 'long' });
-    const steps = nextSteps(data.nextActions, { month, thisMonth, suppliers: live?.bySupplier });
+    const steps = nextSteps(data.nextActions, { month, thisMonth, suppliers });
     const undecided = data.nextActions.find((a) => a.code === 'decideOpen');
     const share = pctState(data);
-    const tracked = data.recoveryTracked !== false;
+
+    const undecidedAgorot = undecided ? Number(undecided.params.agorot ?? 0) : 0;
+    const arrow = (direction: string) =>
+      direction === 'up' ? (
+        <TrendingUp className="h-4 w-4 shrink-0 stroke-danger-dot" aria-hidden="true" />
+      ) : direction === 'down' ? (
+        <TrendingDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+      ) : null;
 
     return (
-      <div className="space-y-6" data-testid="report-proof">
-        {/* T1 — the number, once. */}
-        <Card padding="lg" elevated>
-          <div className="flex items-center gap-2.5">
-            {data.leakAgorot > 0 ? <StatusDot tone="leak" /> : null}
-            <h2 className="text-sm font-semibold text-ink">
-              {t('proof.numberTitle', { month: formatDate(`${month}-15T12:00:00Z`, locale, { month: 'long' }) })}
-            </h2>
-          </div>
-          <p className="mt-1 text-ink" data-testid="report-number" data-agorot={data.leakAgorot}>
-            <Money agorot={data.leakAgorot} context="hero" decimals={2} state={data.leakAgorot > 0 ? 'leak' : 'zero'} locale={locale} />
-          </p>
-          {sameDays ? (
-            'none' in sameDays ? (
-              <p className="mt-1 text-sm text-muted" data-testid="report-delta" data-direction="none">
-                {sameDays.none}
+      <div data-testid="report-proof">
+        <PrintProof
+          {...{
+            data,
+            month,
+            offset,
+            locale,
+            sameDays,
+            delta,
+            prevName,
+            share,
+            undecidedAgorot,
+            steps,
+            pct,
+            t,
+            tHome,
+          }}
+        />
+
+        <div className="space-y-4 print:hidden">
+          {/* The number, once, and the facts beside it. */}
+          <section
+            aria-labelledby="report-number-title"
+            className="grid gap-x-10 gap-y-3 rounded-card border border-line-rule bg-surface px-4 py-4 shadow-e1 sm:px-6 md:grid-cols-[auto_minmax(0,1fr)]"
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5">
+                {data.leakAgorot > 0 ? <StatusDot tone="leak" /> : null}
+                <h2 id="report-number-title" className="text-title-sm text-fg">
+                  {t('proof.numberTitle', {
+                    month: formatDate(`${month}-15T12:00:00Z`, locale, { month: 'long' }),
+                  })}
+                </h2>
+              </div>
+              <p className="mt-1 text-fg" data-testid="report-number" data-agorot={data.leakAgorot}>
+                <Money agorot={data.leakAgorot} context="hero" decimals={2} state={data.leakAgorot > 0 ? 'leak' : 'zero'} locale={locale} />
               </p>
-            ) : (
-              <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-ink" data-testid="report-delta" data-direction={sameDays.direction}>
-                {sameDays.direction === 'up' ? (
-                  <TrendingUp className="h-4 w-4 shrink-0 stroke-danger-dot" aria-hidden="true" />
-                ) : sameDays.direction === 'down' ? (
-                  <TrendingDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-                ) : null}
-                <span>
-                  {sameDays.word} {sameDays.text}
-                </span>
-              </p>
-            )
-          ) : delta ? (
-            <p
-              className={cn('mt-1 flex items-center gap-1.5 text-sm font-semibold', delta.bad ? 'text-ink' : 'text-muted')}
-              data-testid="report-delta"
-              data-direction={delta.direction}
-            >
-              {/* The words and the amount stay in ink; only the arrow of a rise is red. */}
-              {delta.direction === 'up' ? (
-                <TrendingUp className="h-4 w-4 shrink-0 stroke-danger-dot" aria-hidden="true" />
-              ) : delta.direction === 'down' ? (
-                <TrendingDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : null}
-              <span>
-                {delta.direction === 'same'
-                  ? t('delta.same', { month: prevName })
-                  : rich(t(delta.direction === 'up' ? 'delta.up' : 'delta.down', { amount: '{amount}', month: prevName }), {
-                      amount: <Money agorot={Math.abs(delta.agorot)} context="inline" decimals={2} locale={locale} />,
+              <p className="text-body-sm text-fg-secondary" data-testid="report-pct">
+                {share === 'none'
+                  ? t('proof.pctNone')
+                  : rich(share === 'pct' ? t('proof.pct', { pct: pct(data.leakPct), spend: '{spend}' }) : tHome('hero.spendBase', { spend: '{spend}' }), {
+                      spend: <Money agorot={data.spendAgorot} context="inline" locale={locale} />,
                     })}
-              </span>
-            </p>
-          ) : null}
-          <p className="mt-3 text-sm text-ink">
-            {t('proof.number', { withLeak: data.invoicesWithLeak, total: data.invoiceCount })}
-          </p>
-          <p className="mt-1 text-sm text-muted" data-testid="report-pct">
-            {share === 'none'
-              ? t('proof.pctNone')
-              : rich(share === 'pct' ? t('proof.pct', { pct: pct(data.leakPct), spend: '{spend}' }) : tHome('hero.spendBase', { spend: '{spend}' }), {
-                  spend: <Money agorot={data.spendAgorot} context="inline" locale={locale} />,
-                })}
-          </p>
-          {share === 'thin' ? (
-            <p className="mt-0.5 text-sm text-muted" data-testid="report-thin">
-              {tHome('hero.thinBase', { count: data.checkedInvoiceCount ?? 0 })}
-            </p>
-          ) : null}
-        </Card>
+              </p>
+            </div>
+            <div className="flex min-w-0 flex-col justify-end gap-1 text-body-sm text-fg-secondary md:border-s md:border-line-rule md:ps-10">
+              {sameDays ? (
+                'none' in sameDays ? (
+                  <p data-testid="report-delta" data-direction="none">
+                    {sameDays.none}
+                  </p>
+                ) : (
+                  <p className="flex items-center gap-1.5 font-medium text-fg" data-testid="report-delta" data-direction={sameDays.direction}>
+                    {arrow(sameDays.direction)}
+                    <span>
+                      {sameDays.word} {sameDays.text}
+                    </span>
+                  </p>
+                )
+              ) : delta ? (
+                <p className={cn('flex items-center gap-1.5 font-medium', delta.bad ? 'text-fg' : 'text-fg-secondary')} data-testid="report-delta" data-direction={delta.direction}>
+                  {/* The words and the amount stay in ink; only the arrow of a rise is red. */}
+                  {arrow(delta.direction)}
+                  <span>
+                    {delta.direction === 'same'
+                      ? t('delta.same', { month: prevName })
+                      : rich(
+                          t(delta.direction === 'up' ? 'delta.up' : 'delta.down', {
+                            amount: '{amount}',
+                            month: prevName,
+                          }),
+                          {
+                            amount: <Money agorot={Math.abs(delta.agorot)} context="inline" decimals={2} locale={locale} />,
+                          },
+                        )}
+                  </span>
+                </p>
+              ) : null}
+              <p>{t('proof.number', { withLeak: data.invoicesWithLeak, total: data.invoiceCount })}</p>
+              {share === 'thin' ? <p data-testid="report-thin">{tHome('hero.thinBase', { count: data.checkedInvoiceCount ?? 0 })}</p> : null}
+              <p data-testid="report-pending">{data.pendingLinkCount > 0 ? t('proof.pending', { count: data.pendingLinkCount }) : t('proof.pendingNone')}</p>
+            </div>
+          </section>
 
-        {/* T4 — pending invoices: neutral, never an alarm. */}
-        <Card padding="lg" className="bg-surface-2" data-testid="report-pending">
-          <h2 className="text-sm font-semibold text-ink">{t('proof.pendingTitle')}</h2>
-          <p className="mt-1 text-sm text-muted">
-            {data.pendingLinkCount > 0 ? t('proof.pending', { count: data.pendingLinkCount }) : t('proof.pendingNone')}
-          </p>
-        </Card>
+          <HomeSection name="report-path" fallback={<PathSkeleton />} forceFail={fail.has('path')}>
+            <MoneyPath live={live} />
+          </HomeSection>
 
-        {/* What happened to the money: green only for what came back; asked for is ink, still open is neutral. */}
-        <section aria-labelledby="report-money">
-          <h2 id="report-money" className="mb-3 text-base font-semibold text-ink">
+          <section aria-labelledby="report-next" data-testid="report-next" className="rounded-card border border-line-rule bg-surface px-4 py-3 shadow-e1 sm:px-6">
+            <h2 id="report-next" className="text-title-sm text-fg">
+              {t('proof.nextTitle')}
+            </h2>
+            <ul className="mt-1">
+              {steps.map((s, i) => (
+                <StepRow key={`${s.code}-${i}`} step={s} />
+              ))}
+            </ul>
+          </section>
+
+          {/* Audit screen: the rules are the content, so they stay open (IA-SPEC:162). */}
+          <section aria-labelledby="report-rules" className="px-4 pb-2 sm:px-6">
+            <h2 id="report-rules" className="text-body-sm font-medium text-fg">
+              {t('proof.rulesTitle')}
+            </h2>
+            <p className="mt-1 max-w-[75ch] text-body-sm text-fg-secondary">{t('proof.rules')}</p>
+            <Link href={`/dashboard/leaks/breakdown${offset ? `?m=${offset}` : ''}`} className={textLink}>
+              {t('proof.explainLink')}
+            </Link>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  /** Where the month's leak stands today: parts that add up to it, each one leading to its list. */
+  async function MoneyPath({ live }: { live: ReturnType<typeof caller.monthlyReport.breakdown> }) {
+    const { path } = await live;
+    const tracked = data.recoveryTracked !== false;
+    const parts = pathParts(path, { tracked: flags.recovery });
+    const gap = path.heroAgorot - data.leakAgorot;
+    const back = parts.find((p) => p.key === 'returned')?.agorot ?? 0;
+    const bar = {
+      undecided: 'bg-viz-prev',
+      decided: 'bg-fg-tertiary',
+      sent: 'bg-fg',
+      returned: 'bg-gold',
+      waived: 'bg-line-strong',
+      other: 'bg-line-strong',
+    } as const;
+    return (
+      <section
+        aria-labelledby="report-money"
+        className="rounded-card border border-line-rule bg-surface px-4 pb-3 pt-4 shadow-e1 sm:px-6"
+        data-testid="report-path"
+        data-agorot={path.heroAgorot}
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <h2 id="report-money" className="text-title-sm text-fg">
             {t('proof.moneyTitle')}
           </h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="report-money-states">
-            <MetricTile
-              label={t('proof.claimed')}
-              state="claimed"
-              value={<Money agorot={data.claimedAgorot} context="tile" locale={locale} />}
-              context={t('proof.claimedHint')}
-            />
-            {tracked ? (
-              <MetricTile
-                label={t('proof.returned')}
-                state="returned"
-                value={<Money agorot={data.returnedAgorot} context="tile" locale={locale} />}
-                context={t('proof.returnedHint')}
-              />
-            ) : null}
-            {tracked ? (
-              <MetricTile
-                label={t('proof.awaiting')}
-                state="pending"
-                value={<Money agorot={data.outstandingAgorot} context="tile" locale={locale} />}
-                context={t('proof.awaitingHint')}
-              />
-            ) : null}
-            <MetricTile
-              label={t('proof.undecided')}
-              state="pending"
-              value={<Money agorot={undecided ? Number(undecided.params.agorot ?? 0) : 0} context="tile" locale={locale} />}
-              context={t('proof.undecidedHint')}
-            />
-          </div>
-        </section>
-
-        {/* Next steps: T2 rows (₪ + one verb link); "all clear" is calm. */}
-        <section aria-labelledby="report-next" data-testid="report-next">
-          <h2 id="report-next" className="mb-3 text-base font-semibold text-ink">
-            {t('proof.nextTitle')}
-          </h2>
-          <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-            {steps.map((s, i) => (
-              <StepRow key={`${s.code}-${i}`} step={s} />
-            ))}
-          </ul>
-        </section>
-
-        {/* Audit screen: the rules are the content, so they stay open (IA-SPEC:162). */}
-        <Card padding="lg">
-          <div className="flex items-start gap-3">
-            <ListChecks className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-ink">{t('proof.rulesTitle')}</h2>
-              <p className="mt-1 text-sm text-muted">{t('proof.rules')}</p>
-              <Link
-                href={`/dashboard/leaks/breakdown${offset ? `?m=${offset}` : ''}`}
-                data-print-hide
-                className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline"
-              >
-                {t('proof.explainLink')}
-                <ArrowLeft className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
-              </Link>
+          {frozen && path.heroAgorot > 0 ? <p className="text-caption text-fg-tertiary">{t('path.asOf', { date: day(now.toISOString()) })}</p> : null}
+        </div>
+        {path.heroAgorot === 0 ? (
+          <p className="mt-1 pb-1 text-body-sm text-fg-secondary">{t('by.none')}</p>
+        ) : (
+          <>
+            <div className="mt-3 flex h-2 gap-0.5" aria-hidden="true">
+              {parts.map((p) => (p.agorot > 0 ? <span key={p.key} className={cn('min-w-1 rounded-xs', bar[p.key])} style={{ flexGrow: p.agorot, flexBasis: 0 }} /> : null))}
             </div>
-          </div>
-        </Card>
-      </div>
+            <ol className="mt-1 grid sm:auto-cols-fr sm:grid-flow-col sm:gap-x-4" data-testid="report-money-states">
+              {parts.map((p) => {
+                const body = (
+                  <>
+                    <span className="flex items-center gap-2 text-body-sm text-fg-secondary">
+                      <span className={cn('h-2 w-2 shrink-0 rounded-xs', p.agorot === 0 ? 'bg-line-strong' : bar[p.key])} aria-hidden="true" />
+                      {t(`path.${p.key}`)}
+                    </span>
+                    {/* Green only for money that came back: a 0 is not. */}
+                    <span className={cn('text-metric-md tabular-nums', p.agorot === 0 ? 'text-fg-tertiary' : p.key === 'returned' ? 'text-gold' : 'text-fg')}>
+                      <Money agorot={p.agorot} context="inline" decimals={2} locale={locale} />
+                    </span>
+                  </>
+                );
+                const box = '-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-control px-2 py-1.5 sm:flex-col sm:items-start sm:justify-start sm:gap-0.5';
+                return (
+                  <li key={p.key} data-testid="report-path-part" data-part={p.key} data-agorot={p.agorot} className="border-b border-line-rule last:border-0 sm:border-0">
+                    {p.href ? (
+                      <Link href={p.href} className={cn(box, 'transition-colors duration-micro ease-standard hover:bg-surface-sunken')}>
+                        {body}
+                      </Link>
+                    ) : (
+                      <div className={box}>{body}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        )}
+        {gap !== 0 ? (
+          <p className="mt-1 text-caption text-fg-secondary" data-testid="report-path-restated">
+            {rich(t('by.restatedNote', { amount: '{amount}', gap: '{gap}' }), {
+              amount: <Money agorot={data.leakAgorot} context="inline" decimals={2} locale={locale} />,
+              gap: <Money agorot={Math.abs(gap)} context="inline" decimals={2} locale={locale} />,
+            })}
+          </p>
+        ) : null}
+        {tracked && data.returnedAgorot !== back && data.returnedAgorot > 0 ? (
+          <p className="mt-1 text-caption text-fg-secondary" data-testid="report-returned-all" data-agorot={data.returnedAgorot}>
+            {rich(t('path.returnedAll', { amount: '{amount}' }), {
+              amount: <Money agorot={data.returnedAgorot} context="inline" decimals={2} locale={locale} />,
+            })}
+          </p>
+        ) : null}
+      </section>
     );
   }
 
   function StepRow({ step }: { step: NextStep }) {
     if (step.tier === 'T3') {
       return (
-        <li className="px-4 py-3 text-sm font-semibold text-primary" data-testid="report-step" data-tier="T3" data-code={step.code}>
+        <li className="py-2 text-body-sm text-fg-secondary" data-testid="report-step" data-tier="T3" data-code={step.code}>
           {t('next.allClear')}
         </li>
       );
     }
     const label =
       step.code === 'talkToSupplier'
-        ? t('next.talkToSupplier', { supplier: locale === 'en' ? step.supplier!.en : step.supplier!.he, pct: pct(step.pct ?? 0) })
+        ? t('next.talkToSupplier', {
+            supplier: locale === 'en' ? step.supplier!.en : step.supplier!.he,
+            pct: pct(step.pct ?? 0),
+          })
         : t(`next.${step.code}`, { count: step.count ?? 0 });
     return (
-      <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="report-step" data-tier="T2" data-code={step.code}>
-        <span className="flex min-w-0 items-center gap-2 text-sm text-ink">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-warn" aria-hidden="true" />
-          {label}
-        </span>
-        <span className="flex shrink-0 items-center gap-3">
-          {step.agorot != null ? (
-            <span className="text-sm font-semibold text-ink">
-              <Money agorot={step.agorot} context="line" locale={locale} />
-            </span>
-          ) : null}
-          {step.href ? (
-            <Link
-              href={step.href}
-              data-print-hide
-              className="inline-flex min-h-11 items-center gap-1 rounded-control border border-line bg-surface-2 px-3 text-sm font-semibold text-ink hover:border-primary/40"
-            >
-              {t(`next.${step.code as Exclude<NextStep['code'], 'allClear'>}Cta`)}
-              <ArrowLeft className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
-            </Link>
-          ) : null}
-        </span>
+      <li className="flex flex-wrap items-center gap-x-4 border-b border-line-rule py-1 text-body-sm last:border-0" data-testid="report-step" data-tier="T2" data-code={step.code}>
+        <span className="min-w-0 flex-1 text-fg">{label}</span>
+        {step.agorot != null ? (
+          <span className="font-medium text-fg">
+            <Money agorot={step.agorot} context="line" locale={locale} />
+          </span>
+        ) : null}
+        {step.href ? (
+          <Link href={step.href} className={cn(textLink, 'sm:w-32')}>
+            {t(`next.${step.code as Exclude<NextStep['code'], 'allClear'>}Cta`)}
+          </Link>
+        ) : null}
       </li>
     );
   }
@@ -421,11 +485,21 @@ export default async function MonthReportPage({
               <table className="w-full min-w-[520px] text-sm">
                 <thead className="border-b border-line text-xs text-subtle">
                   <tr>
-                    <th scope="col" className={cn(th, 'ps-4 text-start')}>{t('by.colSupplier')}</th>
-                    <th scope="col" className={cn(th, 'text-end')}>{t('by.colLeak')}</th>
-                    <th scope="col" className={cn(th, 'text-end')}>{t('by.colPct')}</th>
-                    <th scope="col" className={cn(th, 'text-end')}>{t('by.colSpend')}</th>
-                    <th scope="col" className={cn(th, 'pe-4 text-end')}>{t('by.colInvoices')}</th>
+                    <th scope="col" className={cn(th, 'ps-4 text-start')}>
+                      {t('by.colSupplier')}
+                    </th>
+                    <th scope="col" className={cn(th, 'text-end')}>
+                      {t('by.colLeak')}
+                    </th>
+                    <th scope="col" className={cn(th, 'text-end')}>
+                      {t('by.colPct')}
+                    </th>
+                    <th scope="col" className={cn(th, 'text-end')}>
+                      {t('by.colSpend')}
+                    </th>
+                    <th scope="col" className={cn(th, 'pe-4 text-end')}>
+                      {t('by.colInvoices')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -456,7 +530,9 @@ export default async function MonthReportPage({
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row" className="py-2 pe-3 ps-4 text-start font-semibold text-ink">{t('by.total')}</th>
+                    <th scope="row" className="py-2 pe-3 ps-4 text-start font-semibold text-ink">
+                      {t('by.total')}
+                    </th>
                     <td className="py-2 pe-3 text-end font-semibold text-ink" data-testid="report-supplier-total" data-agorot={supplierTotal.sumAgorot}>
                       <Money agorot={supplierTotal.sumAgorot} context="line" locale={locale} />
                     </td>
@@ -483,9 +559,15 @@ export default async function MonthReportPage({
               <table className="w-full min-w-[420px] text-sm">
                 <thead className="border-b border-line text-xs text-subtle">
                   <tr>
-                    <th scope="col" className={cn(th, 'ps-4 text-start')}>{t('by.colType')}</th>
-                    <th scope="col" className={cn(th, 'text-end')}>{t('by.colCount')}</th>
-                    <th scope="col" className={cn(th, 'pe-4 text-end')}>{t('by.colAmount')}</th>
+                    <th scope="col" className={cn(th, 'ps-4 text-start')}>
+                      {t('by.colType')}
+                    </th>
+                    <th scope="col" className={cn(th, 'text-end')}>
+                      {t('by.colCount')}
+                    </th>
+                    <th scope="col" className={cn(th, 'pe-4 text-end')}>
+                      {t('by.colAmount')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -505,7 +587,9 @@ export default async function MonthReportPage({
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row" className="py-2 pe-3 ps-4 text-start font-semibold text-ink">{t('by.total')}</th>
+                    <th scope="row" className="py-2 pe-3 ps-4 text-start font-semibold text-ink">
+                      {t('by.total')}
+                    </th>
                     <td />
                     <td className="py-2 pe-4 text-end font-semibold text-ink" data-testid="report-type-total" data-agorot={typeTotal.sumAgorot}>
                       <Money agorot={typeTotal.sumAgorot} context="line" locale={locale} />
@@ -531,8 +615,7 @@ export default async function MonthReportPage({
   async function SentTab() {
     const digest = flags.monthlyDigestPreview ? await caller.monthlyReport.digest({ month, locale }).catch(() => null) : null;
     const { email, whatsapp } = sentPreview;
-    const pdfLink =
-      'inline-flex min-h-11 items-center gap-1.5 rounded-control border border-line bg-surface-2 px-3 py-2 text-sm font-semibold text-ink hover:border-primary/40';
+    const pdfLink = 'inline-flex min-h-11 items-center gap-1.5 rounded-control border border-line bg-surface-2 px-3 py-2 text-sm font-semibold text-ink hover:border-primary/40';
 
     return (
       <div className="space-y-6" data-testid="report-sent">

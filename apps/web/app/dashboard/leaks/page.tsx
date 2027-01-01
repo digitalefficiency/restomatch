@@ -23,13 +23,28 @@ import { viewDefaults } from '@/lib/components/views/defaults';
 import { displayName } from '../approvals/vocab';
 import { LeakExplorer } from './explorer';
 import { OverContractCard } from '../contracts/over-contract';
+import { Suspense } from '../home/section';
+import { HashScroll } from './hash-scroll';
+import { HubHead } from './hub-head';
 import { HubTabs } from './hub-tabs';
+import { LeaksSkeleton } from './skeleton';
 
-export default async function LeaksPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/**
+ * No route-level loading.tsx (W1-04's soft-nav gate): an un-keyed Suspense inside the page streams the skeleton on the
+ * first load only, and another period keeps the current one on screen until the new one is ready.
+ */
+export default function LeaksPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <Suspense fallback={<LeaksSkeleton />}>
+      <Leaks searchParams={searchParams} />
+      <HashScroll id="prices" />
+    </Suspense>
+  );
+}
+
+async function Leaks({ searchParams }: { searchParams: SearchParams }) {
   const caller = await createServerCaller();
   const [t, locale] = await Promise.all([getT(leaksNs), getLocale()]);
   let leaks: Awaited<ReturnType<typeof caller.owner.leaks>> = [];
@@ -63,18 +78,18 @@ export default async function LeaksPage({
   // The explorer is for every finance role (owner/manager/bookkeeper); the
   // detective below stays owner-only.
   const explorer = role && canSeeRoute(role, '/dashboard/leaks') ? (
-    <LeakExplorer view={view} />
-  ) : null;
+    <LeakExplorer view={view} tabs={tabs} />
+  ) : (
+    <>
+      <HubHead title={t('hub.title')} />
+      {tabs}
+    </>
+  );
 
   if (blocked === 'entitlement') {
     return (
       <div>
-        <SectionHeader level={1} title={t('hub.title')} subtitle={t('hub.subtitle')} />
-        <div className="flex flex-col">
-          {/* Phone: the T1 leak first (W1-08); the tabs follow it. */}
-          <div className="order-last sm:order-first">{tabs}</div>
-          {explorer}
-        </div>
+        {explorer}
         <OverContractCard variant="compact" />
         <div id="prices" className="scroll-mt-24">
           <SectionHeader title={t('detective.title')} />
@@ -87,12 +102,7 @@ export default async function LeaksPage({
   if (blocked === 'role') {
     return (
       <div>
-        <SectionHeader level={1} title={t('hub.title')} subtitle={t('hub.subtitle')} />
-        <div className="flex flex-col">
-          {/* Phone: the T1 leak first (W1-08); the tabs follow it. */}
-          <div className="order-last sm:order-first">{tabs}</div>
-          {explorer}
-        </div>
+        {explorer}
         <OverContractCard variant="compact" />
         {/* T4: a calm note, never an alarm, for a section this role does not see. */}
         <Card id="prices" padding="md" className="flex scroll-mt-24 items-center gap-3 bg-surface-2 text-muted" data-testid="creep-role-note">
@@ -117,12 +127,7 @@ export default async function LeaksPage({
 
   return (
     <div>
-      <SectionHeader level={1} title={t('hub.title')} subtitle={t('hub.subtitle')} />
-      <div className="flex flex-col">
-        {/* Phone: the T1 leak first (W1-08); the tabs follow it. */}
-        <div className="order-last sm:order-first">{tabs}</div>
-        {explorer}
-      </div>
+      {explorer}
       {/* Wave-1: lines billed above contract (renders nothing when off / none). */}
       <OverContractCard variant="compact" />
 
