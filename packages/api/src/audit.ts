@@ -121,16 +121,16 @@ export type AuditAction =
   | 'contracts.prices_locked'
   | 'price_alert.dismissed'
   | 'price_alert.reopened'
-  // AU-09: a person checked which delivery notes a consolidated invoice covers, and took it back
-  | 'consolidated.set_chosen'
-  | 'consolidated.set_undone'
   // AU-10: intake with less handwork
   | 'ingest.loose_registered'
   | 'ingest.bulk_approved'
   | 'ingest.sender_proposal_accepted'
   | 'ingest.sender_proposal_dismissed'
   | 'ingest.copy_held'
-  | 'ingest.copy_resolved';
+  | 'ingest.copy_resolved'
+  // AU-09: a person checked which delivery notes a consolidated invoice covers, and took it back
+  | 'consolidated.set_chosen'
+  | 'consolidated.set_undone';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */
