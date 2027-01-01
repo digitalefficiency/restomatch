@@ -57,7 +57,8 @@ export function ComesOff({ plan, failed, busy, onToggle, onRetry }: { plan: Plan
                     <span className="block text-sub text-muted">
                       {o.kind === 'credit' ? formatDate(new Date(`${o.issuedOn}T12:00:00Z`), locale) : displayName(locale, o.productName, o.productNameEn) || discrepancyLabel(ta, o.type ?? '')}
                       {o.told ? null : ` · ${t('batch.off.notTold')}`}
-                      {o.takenAgorot === 0 ? ` · ${t('batch.off.waits')}` : o.takenAgorot < o.leftAgorot ? ` · ${t('batch.off.rest', { amount: ils(o.leftAgorot - o.takenAgorot) })}` : null}
+                      {/* A gap comes off its own invoice only: what does not stays a request to the supplier. */}
+                      {o.takenAgorot === 0 ? ` · ${t(o.kind === 'gap' ? 'batch.off.staysAsked' : 'batch.off.waits')}` : o.takenAgorot < o.leftAgorot ? ` · ${t(o.kind === 'gap' ? 'batch.off.restAsked' : 'batch.off.rest', { amount: ils(o.leftAgorot - o.takenAgorot) })}` : null}
                     </span>
                   </span>
                   <span className={o.takenAgorot > 0 ? 'num text-ink' : 'num text-muted'}>

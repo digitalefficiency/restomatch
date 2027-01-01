@@ -30,7 +30,7 @@ async function clear() {
   const sql = e2eSql();
   try {
     const mine = sql`select s.id from suppliers s where s.name = ${NAME}`;
-    await sql`delete from payment_deductions where supplier_id in (${mine})`;
+    await sql`delete from payment_deductions where invoice_id in (select id from invoices where supplier_id in (${mine})) or credit_note_id in (select id from credit_notes where supplier_id in (${mine}))`;
     await sql`delete from recovery_events where claim_id in (select id from recovery_claims where supplier_id in (${mine}))`;
     await sql`delete from recovery_claims where supplier_id in (${mine})`;
     await sql`delete from credit_notes where supplier_id in (${mine})`;
@@ -55,6 +55,7 @@ test.beforeAll(async () => {
       values (${restaurantId}, ${supplierId}, ${number}, date_trunc('day', now()) - make_interval(days => ${daysAgo}), ${excl}, ${(Number(total) - Number(excl)).toFixed(2)}, ${total}, ${status}, 'photo',
               ${status === 'paid' ? sql`now() - interval '40 days'` : null}, ${status === 'paid' ? total : null}) returning id`;
     const [r] = await sql`insert into match_runs (restaurant_id, invoice_id, overall_status, total_discrepancy_amount) values (${restaurantId}, ${i!.id}, 'clean', 0) returning id`;
+    await sql`insert into invoice_lines (invoice_id, line_no, raw_description, qty_billed, unit, unit_price_billed, line_total) values (${i!.id}, 1, 'עגבניות', 10, 'kg', ${(Number(excl) / 10).toFixed(4)}, ${excl})`;
     id[number] = i!.id;
     return r!.id as string;
   };
@@ -80,7 +81,7 @@ test.beforeEach(async ({ context }) => {
 const paid = async () => {
   const sql = e2eSql();
   const rows = await sql`select round(coalesce(paid_amount, 0) * 100)::int as agorot, status from invoices where id in ${sql(Object.keys(TOTALS).map((n) => id[n]!))}`;
-  const [left] = await sql`select count(*)::int as n from payment_deductions where supplier_id = ${supplierId}`;
+  const [left] = await sql`select count(*)::int as n from payment_deductions where invoice_id in ${sql(Object.values(id))} or credit_note_id in (select id from credit_notes where supplier_id = ${supplierId})`;
   await sql.end();
   return { sum: rows.reduce((n, r) => n + r.agorot, 0), paid: rows.filter((r) => r.status === 'paid').length, rows: left!.n };
 };
@@ -107,6 +108,7 @@ for (const [where, viewport] of [
     await shot(page, `credits-before-${where}`);
 
     await choose(page);
+    await expect(page.getByTestId('payrun-credit-given')).toContainText('236.00');
     await expect(page.locator('[data-batch-detail]')).toContainText('1,711.00');
     await shot(page, `bar-${where}`);
     await page.locator('[data-batch-action="mark"]').click();
@@ -122,6 +124,11 @@ for (const [where, viewport] of [
     await expect(dialog.getByTestId('comes-off-pay')).toContainText('1,947.00');
     await expect(credit).toContainText('מחכה לתשלום הבא');
     await credit.click();
+    await expect(dialog.getByTestId('comes-off-pay')).toContainText('1,711.00');
+    const gap = dialog.locator('[data-testid="comes-off-row"][data-kind="gap"]');
+    await gap.click();
+    await expect(gap).toContainText('נשאר בבקשת זיכוי לספק');
+    await gap.click();
     await expect(dialog.getByTestId('comes-off-pay')).toContainText('1,711.00');
     await shot(page, `dialog-${where}`);
     const ack = dialog.getByTestId('mark-paid-ack');

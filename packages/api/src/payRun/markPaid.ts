@@ -297,7 +297,6 @@ export function unmarkPaid(a: PayActor, input: UnmarkPaidInput, now = new Date()
 // One invoice's screen
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** What the invoice screen says and offers about the payment itself. */
 /** One thing that came off a payment. `waitsForDocument`: a gap whose credit note has not arrived. */
 export interface PaymentCameOff {
   kind: 'credit' | 'gap';
@@ -305,6 +304,7 @@ export interface PaymentCameOff {
   agorot: number;
   waitsForDocument: boolean;
 }
+/** What the invoice screen says and offers about the payment itself. */
 export interface PaymentRecord {
   /** Of a paid invoice: the day (null = not known), how, and the reference; `canUndo` for this viewer. */
   paid: { on: string | null; method: PaymentMethod | null; reference: string | null; canUndo: boolean; agorot: number | null; cameOff: PaymentCameOff[] } | null;

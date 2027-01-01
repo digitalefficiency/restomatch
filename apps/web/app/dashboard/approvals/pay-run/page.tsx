@@ -14,6 +14,7 @@ import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
 import { AREA_TIME_ZONE, roleWord } from '@/lib/invoices/words';
 import { displayName } from '../vocab';
 import { BranchStrip, BranchStripPlaceholder, readsBranches } from '../../chain/branch-strip';
+import { formatIls } from '@/lib/money';
 import { PaidNotes } from './comes-off';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
@@ -122,7 +123,11 @@ export default async function PayRunPage({
       credit: [model.credit.agorot, agorotOf(data.totals.creditIls)],
     });
   }
-  const releases = (await enabledFeatures(session?.user?.restaurantId)).includes('consolidatedMatch');
+  const features = await enabledFeatures(session?.user?.restaurantId);
+  const releases = features.includes('consolidatedMatch');
+  // The credits suppliers already gave, not used yet: including VAT, so beside the open gaps, never added to them.
+  const given = features.includes('recovery') ? await caller.recovery.credits().catch(() => null) : null;
+  const givenAgorot = given ? given.waiting.reduce((n, c) => n + c.leftAgorot, 0) : 0;
   const ctx: Ctx = { t, locale, now, timeZone: model.timeZone ?? AREA_TIME_ZONE, today: data.today, releases, mayRelease: releases && (role === 'owner' || role === 'manager') };
   const supplierOf = (r: { row: PayRunRow }) => displayName(locale, r.row.supplierName, r.row.supplierNameEn) || '—';
   const credit = creditLineAmount(model.credit, ctx);
@@ -214,9 +219,14 @@ export default async function PayRunPage({
           <>
             {t('desk.credit')}: <bdi className="num font-medium text-fg">{credit}</bdi>
           </>
-        ) : (
+        ) : givenAgorot === 0 ? (
           t('desk.zeroCredit')
-        )}
+        ) : null}
+        {givenAgorot > 0 ? (
+          <span data-testid="payrun-credit-given" className={credit ? 'block' : undefined}>
+            {t('desk.creditGiven', { amount: formatIls(givenAgorot / 100, { locale, maximumFractionDigits: 2 }) })}
+          </span>
+        ) : null}
       </p>
 
       {/* AU-19: a file that went to the bank and was not marked. Only where the bank file is on. */}
