@@ -32,15 +32,14 @@ export function ExportButtons() {
     }
   }
   return (
-    <div className="flex flex-wrap items-center gap-2" data-testid="recovery-export">
+    <div className="flex flex-wrap items-center" data-testid="recovery-export">
       {(['csv', 'xlsx'] as const).map((f) => (
-        <Button key={f} size="sm" variant="ghost" className="min-h-11 md:min-h-9" loading={busy === f} onClick={() => void run(f)}>
-          <Download className="h-4 w-4" aria-hidden="true" />
+        <Button key={f} size="sm" variant="ghost" className="max-lg:px-2" loading={busy === f} onClick={() => void run(f)} icon={<Download className="h-4 w-4 max-lg:hidden" aria-hidden="true" />}>
           {t(`exportMenu.${f}`)}
         </Button>
       ))}
       {failed ? (
-        <span role="alert" className="text-xs text-danger">
+        <span role="alert" className="text-sub text-danger">
           {t('exportMenu.failed')}
         </span>
       ) : null}

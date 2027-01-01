@@ -139,7 +139,7 @@ export function vatTasks(v: VatLike | null): Task[] {
       due,
       ageDays: null,
       verb: 'fix',
-      deepLink: v.rows.length === 1 ? `/dashboard/invoices/${v.rows[0]!.invoiceId}` : '/dashboard#vat-at-risk',
+      deepLink: v.rows.length === 1 ? `/dashboard/invoices/${v.rows[0]!.invoiceId}` : '/dashboard/close?open=vat',
       scope: 'mine',
       detail: { daysLeft: Math.max(0, days) },
     },

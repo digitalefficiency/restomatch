@@ -516,8 +516,13 @@ describe('the subject names the months of the letter’s own lines', () => {
   });
   it('the page never puts the screen’s month in a letter', async () => {
     const { readFileSync } = await import('node:fs');
-    const page = readFileSync(new URL('../claims/page.tsx', import.meta.url), 'utf8');
-    expect(page).not.toContain('hero.monthStart');
-    expect(page.match(/subjectOf\(letter\)/g)).toHaveLength(2);
+    const read = (file: string) => readFileSync(new URL(`../claims/${file}`, import.meta.url), 'utf8');
+    for (const file of ['page.tsx', 'load-letters.ts', 'letter-view.ts', 'letter-document.tsx', 'letter-actions.tsx']) {
+      expect(read(file), file).not.toContain('hero.monthStart');
+    }
+    // One subject, made from the letter's own lines; the paper and the e-mail both read it.
+    expect(read('letter-view.ts').match(/subject: months \?/g)).toHaveLength(1);
+    expect(read('letter-document.tsx').match(/\{letter\.subject\}/g)).toHaveLength(1);
+    expect(read('letter-actions.tsx').match(/encodeURIComponent\(letter\.subject\)/g)).toHaveLength(1);
   });
 });

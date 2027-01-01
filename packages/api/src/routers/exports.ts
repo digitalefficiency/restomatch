@@ -42,6 +42,11 @@ const STATUS_HE: Record<string, string> = {
   disputed: 'פער פתוח',
 };
 
+/** The order the statuses are read in: what still needs a decision first. */
+const CONTENT_STATUSES = [...EXPORTABLE_INVOICE_STATUSES].sort((a, b) => Number(b === 'disputed') - Number(a === 'disputed'));
+/** How many of the file's rows the screen shows before the download. */
+const FIRST_ROWS = 5;
+
 const PeriodSchema = z.object({
   from: z.string().date(),
   to: z.string().date(),
@@ -136,6 +141,36 @@ export const exportsRouter = router({
     .query(({ ctx, input }): Promise<ExportPreview> =>
       computeExportPreview(ctx.db, ctx.session.restaurantId, input.from, input.to),
     ),
+
+  /**
+   * DS3-09: what is inside the file, for the screen before the download: count and ₪ incl. VAT per
+   * status, and the file's first rows. The same query, order and columns as `invoicesCsv` (the
+   * statuses add up to `summary`), in integer agorot; a row with no total counts and adds ₪0.
+   */
+  contents: exportProcedure.input(PeriodSchema).query(async ({ ctx, input }) => {
+    const { rows, tz } = await fetchInvoices(ctx.db, ctx.session.restaurantId, input.from, input.to);
+    const gaps = await openGapByInvoice(ctx.db, ctx.session.restaurantId, rows.slice(0, FIRST_ROWS).map((r) => r.id));
+    const agorot = (v: string | null) => (v === null ? null : Number(shekelStringToAgorot(v)));
+    const byStatus = CONTENT_STATUSES.map((status) => {
+      const of = rows.filter((r) => r.status === status);
+      return { status, count: of.length, totalInclVatAgorot: of.reduce((s, r) => s + (agorot(r.totalInclVat) ?? 0), 0) };
+    }).filter((s) => s.count > 0);
+    return {
+      byStatus,
+      firstRows: rows.slice(0, FIRST_ROWS).map((r) => ({
+        id: r.id,
+        invoiceNumber: r.invoiceNumber,
+        date: r.invoiceDate ? localIsoDate(r.invoiceDate, tz) : null,
+        supplierName: r.supplierName,
+        supplierBusinessId: r.supplierBusinessId,
+        exclVatAgorot: agorot(r.totalExclVat),
+        vatAgorot: agorot(r.vatAmount),
+        inclVatAgorot: agorot(r.totalInclVat),
+        status: r.status as (typeof CONTENT_STATUSES)[number],
+        openGapAgorot: agorot(gaps.get(r.id) ?? '0.00'),
+      })),
+    };
+  }),
 
   /**
    * Israeli uniform file (קובץ 1000) — record type C100 only for now.

@@ -1,17 +1,17 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { MoneyState } from '@restomatch/ui-tokens';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
-import { LinkButton, Money, SectionHeader, StatusChip, cn, type StatusTone } from '@/lib/components';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { accounting } from '@/lib/i18n/messages/accounting';
-import { followUps } from '../recovery/logic';
+import { basisCaption } from '../recovery/basis';
+import { followUps, stageTotals } from '../recovery/logic';
 import { loadDecide, loadRecoveryClaims, loadVatAtRisk } from '../home/data';
 import { VatAtRiskCard } from '../vat-at-risk';
-import { buildSteps, currentMonth, MAX_MONTHS_BACK, progress, resolveMonth, shiftMonth, type StepKey, type StepState } from './steps';
+import { CloseChecklist, type StepView } from './checklist';
+import { buildSteps, currentMonth, MAX_MONTHS_BACK, progress, resolveMonth, shiftMonth } from './steps';
 
 /** Owner and bookkeeper close the month; the manager reads it. Receiver and chef see no purchase ₪ (§7). */
 const CLOSE_ROLES = new Set(['owner', 'manager', 'bookkeeper']);
@@ -22,23 +22,6 @@ function hasVatMoney<R extends { totalExclVat: number | null; vatAtRisk: number 
 ): r is R & { totalExclVat: number; vatAtRisk: number; thresholdIls: number } {
   return r.totalExclVat !== null && r.vatAtRisk !== null && r.thresholdIls !== null;
 }
-
-const TONE: Record<StepState, { tone: StatusTone; emphasis: 'bold' | 'subtle' }> = {
-  todo: { tone: 'warn', emphasis: 'bold' }, // T2
-  done: { tone: 'success', emphasis: 'subtle' }, // T3
-  pending: { tone: 'neutral', emphasis: 'subtle' }, // T4
-  off: { tone: 'neutral', emphasis: 'subtle' }, // T4
-};
-
-const MONEY_STATE: Record<StepKey, MoneyState> = {
-  unchecked: 'spend',
-  gaps: 'atRisk',
-  claims: 'outstanding',
-  consolidated: 'pending',
-  deliveryNotes: 'spend',
-  vat: 'atRisk',
-  exports: 'pending',
-};
 
 /** A source that fails or is switched off reads as "not active" (T4), never as an alarm or a page error. */
 async function settle<T>(p: Promise<T>): Promise<T | null> {
@@ -91,116 +74,64 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
   const hasPrev = prev >= shiftMonth(currentMonth(now), -MAX_MONTHS_BACK);
   const n = (v: number) => formatNumber(v, locale);
 
+  const views: StepView[] = steps.map((st) => ({
+    key: st.key,
+    state: st.state,
+    count: st.count,
+    agorot: st.amountIls == null ? null : Math.round(st.amountIls * 100),
+    href: st.href,
+    primary: st.primary,
+    openNow: st.openNow,
+    ...(st.key === 'claims' && claims ? { basis: basisCaption(stageTotals(claims).send.basis, locale) } : {}),
+  }));
+  const arrow = 'inline-flex h-9 w-9 items-center justify-center rounded-control text-fg-secondary transition-colors duration-micro ease-standard hover:bg-surface-2 hover:text-fg max-lg:h-11 max-lg:w-11';
+
   return (
     <div data-testid="close-page">
-      <SectionHeader level={1} title={t('close.title')} subtitle={t('close.subtitle')} />
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label={t('close.monthLabel')} className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+        <h1 tabIndex={-1} className="text-title-lg text-fg outline-none">
+          {t('close.title')}
+        </h1>
+        <nav aria-label={t('close.monthLabel')} className="flex items-center">
           {hasPrev ? (
-            <Link
-              href={`/dashboard/close?month=${prev}`}
-              aria-label={t('close.prevMonth')}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface text-ink hover:bg-surface-2"
-            >
+            <Link href={`/dashboard/close?month=${prev}`} aria-label={t('close.prevMonth')} className={arrow}>
               {/* RTL: "previous" points right. */}
-              <ChevronRight className="h-5 w-5 rtl:block ltr:hidden" aria-hidden />
-              <ChevronLeft className="h-5 w-5 rtl:hidden ltr:block" aria-hidden />
+              <ChevronRight className="h-5 w-5 ltr:-scale-x-100" aria-hidden />
             </Link>
           ) : (
-            <span className="h-10 w-10" aria-hidden />
+            <span className="h-9 w-9 max-lg:h-11 max-lg:w-11" aria-hidden />
           )}
-          <h2 className="min-w-40 text-center text-base font-semibold text-ink" data-testid="close-month">
+          <h2 className="min-w-32 text-center text-title-sm text-fg" data-testid="close-month">
             {monthName}
           </h2>
           {hasNext ? (
-            <Link
-              href={`/dashboard/close?month=${next}`}
-              aria-label={t('close.nextMonth')}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface text-ink hover:bg-surface-2"
-            >
-              <ChevronLeft className="h-5 w-5 rtl:block ltr:hidden" aria-hidden />
-              <ChevronRight className="h-5 w-5 rtl:hidden ltr:block" aria-hidden />
+            <Link href={`/dashboard/close?month=${next}`} aria-label={t('close.nextMonth')} className={arrow}>
+              <ChevronLeft className="h-5 w-5 ltr:-scale-x-100" aria-hidden />
             </Link>
           ) : (
-            <span className="h-10 w-10" aria-hidden />
+            <span className="h-9 w-9 max-lg:h-11 max-lg:w-11" aria-hidden />
           )}
         </nav>
-        <p className="text-sm font-semibold text-muted tabular-nums" data-testid="close-progress">
+        <p className="text-body-sm tabular-nums text-fg-secondary lg:ms-auto" data-testid="close-progress">
           {open === 0 ? t('close.allDone') : t('close.progress', { done: n(done), total: n(total) })}
         </p>
       </div>
 
-      <ol className="mt-4 divide-y divide-line rounded-2xl border border-line bg-surface shadow-card" data-testid="close-steps">
-        {steps.map((st, i) => {
-          const tone = TONE[st.state];
-          const copyKey = `close.steps.${st.key}` as const;
-          return (
-            <li
-              key={st.key}
-              data-step={st.key}
-              data-state={st.state}
-              data-primary={st.primary ? 'true' : undefined}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 sm:flex-nowrap"
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums',
-                  st.state === 'todo' ? 'border-ink text-ink' : 'border-line text-muted',
-                )}
-              >
-                {n(i + 1)}
-              </span>
-              <div className="min-w-0 flex-1 basis-56">
-                <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
-                  {t(`${copyKey}.title`)}
-                  <StatusChip tone={tone.tone} emphasis={tone.emphasis} label={t(`close.state.${st.state}`)} />
-                </p>
-                <p className="mt-1 text-sm text-muted">{t(`${copyKey}.body`)}</p>
-                {st.openNow && st.state !== 'off' ? <p className="mt-1 text-xs text-muted">{t('close.openNow')}</p> : null}
-              </div>
-              <div className="flex shrink-0 flex-col items-end text-end" data-testid={`close-figure-${st.key}`}>
-                {st.key === 'exports' ? (
-                  <span className="text-sm text-muted">{t('close.notTracked')}</span>
-                ) : st.state === 'off' || st.amountIls == null ? (
-                  <span className="text-sm text-muted">—</span>
-                ) : (
-                  <>
-                    <Money value={st.amountIls} context="tile" state={st.state === 'todo' ? MONEY_STATE[st.key] : 'pending'} />
-                    <span className="text-xs text-muted tabular-nums">{t('close.count', { count: n(st.count ?? 0) })}</span>
-                  </>
-                )}
-              </div>
-              {st.href ? (
-                <div className="w-full shrink-0 sm:w-auto">
-                  <LinkButton
-                    href={st.href}
-                    variant={st.primary ? 'primary' : 'secondary'}
-                    size="sm"
-                    className="min-h-11 w-full sm:w-auto"
-                    data-testid={`close-link-${st.key}`}
-                  >
-                    {t(`${copyKey}.verb`)}
-                  </LinkButton>
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ol>
-
-      {/* AU-08: step 6's card — the allocation-number request / reminder hand-off (flag vatAtRisk; null when off). */}
-      {vat && vat.currentThresholdIls != null ? (
-        <div id="vat-at-risk" className="mt-6 scroll-mt-24 [&>section]:mt-0">
-          <VatAtRiskCard
-            rows={vat.rows.filter(hasVatMoney)}
-            total={vat.totalVatAtRisk ?? 0}
-            thresholdIls={vat.currentThresholdIls}
-            restaurantName={active.restaurantName}
-          />
-        </div>
-      ) : null}
+      <CloseChecklist
+        key={month}
+        steps={views}
+        vat={
+          /* AU-08: the allocation-number request / reminder hand-off (flag vatAtRisk; null when off). */
+          vat && vat.currentThresholdIls != null ? (
+            <VatAtRiskCard
+              rows={vat.rows.filter(hasVatMoney)}
+              total={vat.totalVatAtRisk ?? 0}
+              thresholdIls={vat.currentThresholdIls}
+              restaurantName={active.restaurantName}
+            />
+          ) : null
+        }
+      />
     </div>
   );
 }

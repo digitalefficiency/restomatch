@@ -1,13 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { BellRing, Mail, MessageCircle } from 'lucide-react';
+import { Mail, MessageCircle } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { formatIls } from '@/lib/money';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { recovery } from '@/lib/i18n/messages/recovery';
-import { Card } from '@/lib/components';
+import { LinkButton } from '@/lib/components';
 
 /**
  * Owner decision 16: an overdue reminder to a SUPPLIER is a per-supplier
@@ -25,22 +25,27 @@ export function ReminderDrafts({
   const t = useT(recovery);
   if (suppliers.length === 0) return null;
   return (
-    <Card padding="md" id="reminder-drafts" data-testid="reminder-drafts">
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
-        <BellRing className="h-4 w-4 text-warn" aria-hidden="true" />
+    <section
+      id="reminder-drafts"
+      data-testid="reminder-drafts"
+      aria-labelledby="reminder-drafts-title"
+      className="mt-3 scroll-mt-24 rounded-card border border-line-rule bg-surface px-4 py-3"
+    >
+      <h2 id="reminder-drafts-title" className="text-title-sm text-fg">
         {t('reminder.title')}
       </h2>
-      <p className="mt-0.5 text-xs text-muted">{t('reminder.hint')}</p>
-      <ul className="mt-2 divide-y divide-line/60">
+      <p className="text-sub text-fg-secondary">{t('reminder.hint')}</p>
+      <ul className="mt-1 divide-y divide-line-rule">
         {suppliers.map((s) => (
-          <ReminderRow key={s.supplierId} supplierId={s.supplierId} name={s.name} sender={sender} />
+          <SupplierReminder key={s.supplierId} supplierId={s.supplierId} name={s.name} sender={sender} />
         ))}
       </ul>
-    </Card>
+    </section>
   );
 }
 
-function ReminderRow({ supplierId, name, sender }: { supplierId: string; name: string; sender: { restaurant: string; signer: string } }) {
+/** One supplier's reminder, as a draft to open in WhatsApp or mail. */
+export function SupplierReminder({ supplierId, name, sender }: { supplierId: string; name: string; sender: { restaurant: string; signer: string } }) {
   const t = useT(recovery);
   const locale = useLocale();
   const [why, setWhy] = useState(false);
@@ -62,31 +67,36 @@ function ReminderRow({ supplierId, name, sender }: { supplierId: string; name: s
   const phone = d.whatsapp?.replace(/[^\d]/g, '') ?? '';
   const wa = `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
   const mail = `mailto:${encodeURIComponent(d.email ?? '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  const link =
-    'inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3 text-sm font-semibold text-ink hover:border-primary/40 hover:text-primary md:min-h-9';
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2" data-testid="reminder-draft">
-      <p className="text-sm text-ink">
+      <p className="text-body-sm text-fg">
         {t('reminder.line', { supplier: name, count })} · <bdi className="font-semibold tabular-nums">{amount}</bdi>{' '}
         <button
           type="button"
-          className="text-xs font-semibold text-primary underline-offset-2 hover:underline"
+          className="touch-target text-sub font-medium text-fg-link hover:underline"
           aria-expanded={why}
           onClick={() => setWhy((v) => !v)}
         >
           {t('reminder.why')}
         </button>
-        {why ? <span className="mt-1 block text-xs text-muted">{t('reminder.whyText', { days: formatNumber(d.oldestDays, locale) })}</span> : null}
+        {why ? <span className="mt-1 block text-sub text-fg-secondary">{t('reminder.whyText', { days: formatNumber(d.oldestDays, locale) })}</span> : null}
       </p>
-      <span className="flex gap-2">
-        <a href={wa} target="_blank" rel="noopener noreferrer" className={link} data-testid="reminder-whatsapp">
-          <MessageCircle className="h-4 w-4" aria-hidden="true" />
+      <span className="flex flex-wrap gap-2">
+        <LinkButton
+          href={wa}
+          hard
+          target="_blank"
+          rel="noopener noreferrer"
+          variant="secondary"
+          size="sm"
+          icon={<MessageCircle className="h-4 w-4" aria-hidden="true" />}
+          data-testid="reminder-whatsapp"
+        >
           {t('reminder.whatsapp')}
-        </a>
-        <a href={mail} className={link} data-testid="reminder-mail">
-          <Mail className="h-4 w-4" aria-hidden="true" />
+        </LinkButton>
+        <LinkButton href={mail} hard variant="secondary" size="sm" icon={<Mail className="h-4 w-4" aria-hidden="true" />} data-testid="reminder-mail">
           {t('reminder.mail')}
-        </a>
+        </LinkButton>
       </span>
     </li>
   );

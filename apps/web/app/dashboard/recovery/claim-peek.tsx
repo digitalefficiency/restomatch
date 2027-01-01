@@ -40,24 +40,24 @@ export function ClaimPeek({
   return (
     <Peek open={claim != null} title={claim ? `${claim.supplierLabel} · ${claim.itemLabel}` : ''} onClose={onClose}>
       {claim ? (
-        <div className="space-y-4 text-sm" data-testid="claim-peek">
+        <div className="space-y-4 text-body-sm" data-testid="claim-peek">
           <dl className="grid grid-cols-2 gap-2">
             <div>
-              <dt className="text-xs text-subtle">{t('peek.claimed')}</dt>
-              <dd className="text-right font-semibold tabular-nums text-ink">{ils(claim.amountAgorot)}</dd>
+              <dt className="text-caption text-fg-tertiary">{t('peek.claimed')}</dt>
+              <dd className="text-right font-semibold tabular-nums text-fg">{ils(claim.amountAgorot)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-subtle">{t('peek.owed')}</dt>
-              <dd className="text-right font-semibold tabular-nums text-ink">{ils(claim.outstandingAgorot)}</dd>
+              <dt className="text-caption text-fg-tertiary">{t('peek.owed')}</dt>
+              <dd className="text-right font-semibold tabular-nums text-fg">{ils(claim.outstandingAgorot)}</dd>
             </div>
           </dl>
           {claim.invoiceId ? (
-            <Link href={`/dashboard/invoices/${claim.invoiceId}`} className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline">
+            <Link href={`/dashboard/invoices/${claim.invoiceId}`} className="inline-flex min-h-11 items-center font-semibold text-fg-link hover:underline">
               {t('peek.invoice', { number: claim.invoiceNumber ?? '—' })}
             </Link>
           ) : null}
           <section aria-labelledby="claim-peek-history">
-            <h3 id="claim-peek-history" className="mb-2 text-xs font-semibold text-ink">
+            <h3 id="claim-peek-history" className="mb-2 text-sub font-medium text-fg-secondary">
               {t('peek.history')}
             </h3>
             {history.isError ? (
@@ -68,16 +68,16 @@ export function ClaimPeek({
                 </button>
               </p>
             ) : !history.data ? (
-              <p className="text-muted">{t('peek.loading')}</p>
+              <p className="text-fg-secondary">{t('peek.loading')}</p>
             ) : (
               <ol className="space-y-3" data-testid="claim-history">
                 {history.data.map((e) => (
                   <li key={e.id}>
-                    <p className="text-ink">
+                    <p className="text-fg">
                       <span className="font-semibold">{t(`status.${e.toStatus as RecoveryStatus}`)}</span>
                       {e.amountAgorot != null ? <span className="tabular-nums"> · {ils(e.amountAgorot)}</span> : null}
                     </p>
-                    <p className="text-xs text-muted">
+                    <p className="text-sub text-fg-secondary">
                       <bdi>{when(e.createdAt)}</bdi> ·{' '}
                       {e.actorName ? (
                         <>
@@ -88,7 +88,7 @@ export function ClaimPeek({
                         t('peek.system')
                       )}
                     </p>
-                    {e.note ? <p className="text-xs text-muted">{e.note}</p> : null}
+                    {e.note ? <p className="text-sub text-fg-secondary">{e.note}</p> : null}
                   </li>
                 ))}
               </ol>
