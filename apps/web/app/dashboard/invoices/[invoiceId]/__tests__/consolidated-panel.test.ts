@@ -246,7 +246,7 @@ describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09
       claim: { exclIls: 20, inclIls: 0 },
       totals: { deliveryNotesIls: 160, invoiceSubtotalIls: 180, differenceIls: 20, leakIls: 20, invoiceTotalInclVat: 212.4 },
     });
-  const clean = (v: string | null) => (v ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ');
+  const clean = (v: string | null) => (v ?? '').replace(/\s+/g, ' ');
 
   it('the letter holds the note billed above what came, and nothing else', () => {
     const letter = clean(textOf(render(above()), 'xmatch-letter'));
@@ -265,6 +265,29 @@ describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09
     expect(table.match(/חויב יותר/g)).toHaveLength(1);
     expect(html).not.toContain('text-danger');
     expect(html).not.toContain('data-testid="xmatch-products"');
+  });
+  it.each([
+    [20, 20, 0, 'לזיכוי, לפני מע״מ'],
+    [20, 0, 20, 'לזיכוי, כולל מע״מ'],
+    [20, 12, 8, 'לזיכוי'],
+    [0, 20, 0, 'לפני מע״מ'],
+    [20, 0, 0, null], // the credit notes already took it all: nothing is asked
+  ] as const)('the large number says what it is: leak %s, asked %s before VAT and %s with it', (leakIls, exclIls, inclIls, words) => {
+    const p = above();
+    const caption = textOf(render({ ...p, claim: { exclIls, inclIls }, totals: { ...p.totals, leakIls } }), 'xmatch-hero-caption');
+    expect(caption === null ? null : clean(caption)).toBe(words);
+  });
+  it.each([
+    [180, 160, /פער(₪20\.00|20\.00 ₪)$/],
+    [150, 160, /פערפחות (₪10\.00|10\.00 ₪)$/],
+  ])('the gap tile is an amount like its neighbours: %s against %s, no arrow, no minus, no words of a trend', (invoiceSubtotalIls, deliveryNotesIls, words) => {
+    const p = above();
+    const html = render({ ...p, totals: { ...p.totals, invoiceSubtotalIls, deliveryNotesIls, differenceIls: invoiceSubtotalIls - deliveryNotesIls } });
+    const tiles = html.slice(html.indexOf('data-testid="xmatch-totals"'), html.indexOf('</dl>'));
+    expect(tiles).not.toContain('<svg');
+    const said = clean(textOf(html, 'xmatch-totals')).replace(/[\u200e\u200f\u2066-\u2069]/g, '');
+    expect(said).toMatch(words);
+    expect(said).not.toMatch(/עלייה|ירידה|[-−]/);
   });
   it('every note fits: no state column at all', () => {
     const html = render(
@@ -311,6 +334,10 @@ describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09
     const table = clean(textOf(html, 'xmatch-notes'));
     expect(table).toContain(`עד ${words} יותר`);
     expect(table).toMatch(/(₪1\.00|1\.00 ₪)/);
+  });
+  it('says under the totals when a price is the contract’s, and only then', () => {
+    expect(render(proposal({}))).not.toContain('data-testid="xmatch-by-contract"');
+    expect(clean(textOf(render(proposal({ byContract: true })), 'xmatch-by-contract'))).toBe('חלק מהמחירים הם לפי החוזה עם הספק.');
   });
   it('a note still being counted with no sum shows no amount', () => {
     const html = render(proposal({ status: 'pending', noteSums: [row('9003', 'being_counted', null, null)], pendingNotes: [{ number: '9003', billedIls: null }] }));
