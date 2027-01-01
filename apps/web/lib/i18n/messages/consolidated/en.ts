@@ -41,6 +41,7 @@ export const en: Shape<typeof he> = {
   },
   totals: {
     notes: 'Delivery notes total (order prices)',
+    byContract: 'Some prices are from the contract with the supplier.',
     invoice: 'Invoice total before VAT',
     difference: 'Difference',
     leak: 'To review',

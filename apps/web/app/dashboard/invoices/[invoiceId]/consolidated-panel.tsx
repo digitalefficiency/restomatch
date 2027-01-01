@@ -304,6 +304,7 @@ export function ConsolidatedPanel({
               </div>
             ))}
           </dl>
+          {proposal.byContract ? <p className="-mt-3 mb-6 text-xs text-muted" data-testid="xmatch-by-contract">{t('totals.byContract')}</p> : null}
 
           <h3 className="mb-2 text-sm font-semibold text-ink">{t('notes.title')}</h3>
           {/* Phone: one card per note, so the Δ and the state are never clipped. */}

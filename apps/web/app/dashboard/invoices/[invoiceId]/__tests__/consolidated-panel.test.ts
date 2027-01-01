@@ -246,7 +246,7 @@ describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09
       claim: { exclIls: 20, inclIls: 0 },
       totals: { deliveryNotesIls: 160, invoiceSubtotalIls: 180, differenceIls: 20, leakIls: 20, invoiceTotalInclVat: 212.4 },
     });
-  const clean = (v: string | null) => (v ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ');
+  const clean = (v: string | null) => (v ?? '').replace(/\s+/g, ' ');
 
   it('the letter holds the note billed above what came, and nothing else', () => {
     const letter = clean(textOf(render(above()), 'xmatch-letter'));
@@ -311,6 +311,10 @@ describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09
     const table = clean(textOf(html, 'xmatch-notes'));
     expect(table).toContain(`עד ${words} יותר`);
     expect(table).toMatch(/(₪1\.00|1\.00 ₪)/);
+  });
+  it('says under the totals when a price is the contract’s, and only then', () => {
+    expect(render(proposal({}))).not.toContain('data-testid="xmatch-by-contract"');
+    expect(clean(textOf(render(proposal({ byContract: true })), 'xmatch-by-contract'))).toBe('חלק מהמחירים הם לפי החוזה עם הספק.');
   });
   it('a note still being counted with no sum shows no amount', () => {
     const html = render(proposal({ status: 'pending', noteSums: [row('9003', 'being_counted', null, null)], pendingNotes: [{ number: '9003', billedIls: null }] }));
