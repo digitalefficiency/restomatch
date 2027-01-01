@@ -140,7 +140,6 @@ test.describe('1440', () => {
 
   test('in English', async ({ page }) => {
     await open(page, 'en');
-    await shot(page, '06-meeting-english-1440');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.title);
     expect(await serious(page)).toEqual([]);
   });
