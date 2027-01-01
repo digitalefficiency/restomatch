@@ -22,7 +22,7 @@ const data = (checkedInvoiceCount?: number): MonthlyReportData => ({
   nextActions: [{ code: 'talkToSupplier', params: { supplier: 'קצביית הכרם', supplierEn: 'HaKerem Butchery', pct: 0.021 } }],
   generatedAt: '2026-11-01T05:45:00.000Z',
 });
-const words = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+const words = (html: string) => html.split(/<style[\s\S]*?<\/style>|<[^>]*>/).join(' ');
 const all = (d: MonthlyReportData, locale: 'he' | 'en') => {
   const mail = monthlyReportEmail(d, { locale });
   return [mail.subject, words(mail.html), mail.text, monthlyReportWhatsApp(d, { locale })];

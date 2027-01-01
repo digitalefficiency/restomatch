@@ -1,3 +1,4 @@
+import { confirmedCopySql } from '@restomatch/charts';
 import { eq, inArray, restaurants, sql, suppliers, type Database } from '@restomatch/db';
 import type { AgorotByBasis } from '../invoices/holding';
 import { isNeverClaimable, vatBasisOf, type VatBasis } from '../lib/claims';
@@ -259,6 +260,7 @@ async function invoicesWithoutNote(db: Database, rid: string, start: Date, end: 
           SELECT 1 FROM goods_receipts gr
           WHERE gr.po_id = mr.po_id AND gr.restaurant_id = i.restaurant_id AND ${closedReceiptSql('gr')})
         END
+      AND NOT ${confirmedCopySql('i')}
       AND NOT EXISTS (
         SELECT 1 FROM discrepancies d
         WHERE d.match_run_id = mr.id AND d.restaurant_id = i.restaurant_id
