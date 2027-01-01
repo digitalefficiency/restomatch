@@ -159,6 +159,21 @@ export const en: Shape<typeof he> = {
       what: 'An order that did not reach the supplier: its sender resends from WhatsApp.',
       when: 'Every day at 09:00',
     },
+    senderProposals: {
+      name: 'Known senders suggested',
+      what: 'A sender you know is suggested, and only the owner or manager adds it',
+      when: 'In the incoming invoices inbox',
+    },
+    crossChannelHold: {
+      name: 'One invoice, two channels',
+      what: 'An invoice that came by WhatsApp and by email waits for a decision before matching.',
+      when: 'After an invoice is read',
+    },
+    looseUpload: {
+      name: 'Upload without a delivery',
+      what: 'Upload the file of an invoice that came without a goods receipt.',
+      when: 'In the incoming invoices inbox',
+    },
     orderCapture: {
       name: 'Order capture from WhatsApp',
       what: 'An order sent on WhatsApp becomes a draft in the system.',

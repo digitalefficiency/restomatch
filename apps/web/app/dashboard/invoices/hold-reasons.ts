@@ -11,6 +11,8 @@ export const HOLD_REASON_KEYS = [
   'supplier_suggested',
   'supplier_unknown',
   'duplicate_number',
+  'possible_duplicate',
+  'confirmed_copy',
   'consolidated_unknown_supplier',
   'consolidated_evidence',
   'math',
@@ -37,6 +39,9 @@ const DIRECT: Record<string, HoldReasonKey> = {
   supplier_suggested: 'supplier_suggested',
   supplier_unknown: 'supplier_unknown',
   duplicate_number: 'duplicate_number',
+  // AU-10: maybe the same paper as another invoice, or ruled so by a person.
+  possible_duplicate: 'possible_duplicate',
+  confirmed_copy: 'confirmed_copy',
   consolidated_unknown_supplier: 'consolidated_unknown_supplier',
   consolidated_evidence: 'consolidated_evidence',
   line_math_mismatch: 'math',

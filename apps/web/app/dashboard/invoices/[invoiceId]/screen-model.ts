@@ -400,12 +400,12 @@ export interface HeaderFacts {
  * the remainder; a page included in another invoice is not paid on its own, so it has no date to pay by.
  */
 export function headerFacts(
-  d: Pick<InvoiceDetail, 'totalInclVatAgorot' | 'payBy' | 'state'>,
+  d: Pick<InvoiceDetail, 'totalInclVatAgorot' | 'payBy' | 'state'> & { confirmedCopy?: boolean },
   now: Date,
   locale: Locale,
   timeZone: string,
 ): HeaderFacts {
-  const payBy: PayBy | null = d.state === 'included' ? null : d.payBy;
+  const payBy: PayBy | null = d.state === 'included' || d.confirmedCopy ? null : d.payBy;
   return {
     totalAgorot: d.totalInclVatAgorot ?? null,
     payBy: payBy

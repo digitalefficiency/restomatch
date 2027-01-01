@@ -136,6 +136,7 @@ export interface ListTotals {
 export function listTotals(rows: readonly RegisterRow[]): ListTotals {
   const totals: ListTotals = { count: rows.length, totalAgorot: null, gap: { ...NONE }, open: { ...NONE }, decided: false };
   for (const row of rows) {
+    if (row.confirmedCopy) continue; // AU-10: its ₪ is the other invoice's, as in the server's sums
     const known = knownTotal(row);
     if (known != null) totals.totalAgorot = (totals.totalAgorot ?? 0) + known;
     const gap = gapParts(row);

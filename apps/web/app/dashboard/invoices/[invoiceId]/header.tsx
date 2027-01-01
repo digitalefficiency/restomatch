@@ -9,7 +9,7 @@ import { Money } from '@/lib/components/money';
 import type { Locale } from '@/lib/i18n/config';
 import { useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
-import { stateKey, stateLook } from '@/lib/invoices/state';
+import { drawnState } from '@/lib/invoices/state';
 import type { GapSeverity, InvoiceState } from '@/lib/invoices/types';
 import { basisText } from '@/lib/invoices/words';
 import type { Dir } from './divider-math';
@@ -46,6 +46,7 @@ export function InvoiceHeader({
   fallbackTitle,
   state,
   worstSeverity,
+  confirmedCopy = false,
   includedHref,
   facts,
   invoiceDate,
@@ -69,6 +70,8 @@ export function InvoiceHeader({
   fallbackTitle: string;
   state: InvoiceState | null;
   worstSeverity: GapSeverity | null;
+  /** A person ruled it a copy of another invoice (AU-10): said quietly. */
+  confirmedCopy?: boolean;
   /** A page included in another invoice: the address of the invoice that is paid. */
   includedHref: string | null;
   facts: HeaderFacts;
@@ -90,8 +93,9 @@ export function InvoiceHeader({
   const BackIcon = dir === 'rtl' ? ArrowRight : ArrowLeft;
   const step = (to: 'prev' | 'next') => onStep(to);
 
-  const look = state ? stateLook(state, worstSeverity) : null;
-  const word = state ? t(stateKey(state)) : null;
+  const drawn = state ? drawnState(state, worstSeverity, confirmedCopy) : null;
+  const look = drawn?.look ?? null;
+  const word = drawn ? t(drawn.key) : null;
   const ofParts = templateParts(t('screen.header.place.of', { i: '{i}', n: '{n}' }));
 
   return (

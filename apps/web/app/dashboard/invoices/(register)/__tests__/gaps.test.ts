@@ -164,6 +164,12 @@ describe('the totals under the rows', () => {
     });
   });
 
+  it('a paper ruled a copy is listed, but its ₪ is in no sum (AU-10)', () => {
+    const copy = makeRow({ state: 'held_duplicate', tab: 'review', place: 'dup', confirmedCopy: true });
+    expect(listTotals([makeRow(), copy])).toMatchObject({ count: 2, totalAgorot: 118_000 });
+    expect(listTotals([copy]).totalAgorot).toBeNull();
+  });
+
   it('an invoice that was not read yet is counted, and its total is left out', () => {
     const beingRead = makeRow({ state: 'in_ocr', tab: 'awaiting', place: 'wait', totalInclVatAgorot: 0 });
     const rows = [makeRow({ totalInclVatAgorot: 118_000 }), beingRead];

@@ -1,3 +1,4 @@
+import { confirmedCopySql } from '@restomatch/charts';
 import { sql, type Database } from '@restomatch/db';
 import { mulIls, quantizeIls, sumIls } from '@restomatch/matching';
 import { loadCaseState, type AllocationStage } from './caseState';
@@ -118,6 +119,8 @@ export async function vatAtRisk(
     left join suppliers s on s.id = i.supplier_id and s.restaurant_id = i.restaurant_id
     where i.restaurant_id = ${restaurantId}
       and i.status <> 'ocr_pending'
+      -- AU-10: a confirmed copy is never deducted, so no number is missing for it
+      and not ${confirmedCopySql('i')}
       and i.invoice_date is not null
       and i.total_excl_vat > 0
       and i.invoice_date >= '2024-05-05'

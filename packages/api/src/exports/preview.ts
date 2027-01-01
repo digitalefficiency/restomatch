@@ -1,6 +1,6 @@
 import { and, inArray, invoices, not, sql, type Database } from '@restomatch/db';
 import { carrierCoverageMany } from '../documents/resolve';
-import { fetchInvoices, placedInPeriodRows, unacceptedDuplicate, undatedRows } from '../routers/exports';
+import { fetchInvoices, notConfirmedCopySql, placedInPeriodRows, unacceptedDuplicate, undatedRows } from '../routers/exports';
 import { EXPORTABLE_INVOICE_STATUSES, exportPeriodBounds } from './period';
 
 /**
@@ -17,7 +17,7 @@ import { EXPORTABLE_INVOICE_STATUSES, exportPeriodBounds } from './period';
 export type ExcludedReason =
   /** Not checked yet (in OCR, or parsed and not matched): the numbers may still change. */
   | 'notChecked'
-  /** Flagged as a duplicate copy and not waived: exporting it would book the purchase twice. */
+  /** Flagged as a duplicate copy and not waived, or ruled a copy by a person (AU-10): exporting it would book the purchase twice. */
   | 'duplicate'
   /** Checked but no invoice date (OCR missed it): it can't be placed in a period. */
   | 'undated'
@@ -83,11 +83,13 @@ export async function computeExportPreview(db: Database, restaurantId: string, f
   // G-09 (rounds 15–16): placed by the document's date (a carrier's own, else its earliest
   // dated page), never a page included in a carrier — the file's own rules (fetchInvoices),
   // on plain columns plus a narrow branch for undated carriers (no per-row subquery).
-  const [notChecked, duplicate, undated] = await Promise.all([
-    placedInPeriodRows(db, restaurantId, start, end, not(inArray(invoices.status, exportable))),
-    placedInPeriodRows(db, restaurantId, start, end, and(inArray(invoices.status, exportable), dup)!),
+  const [notChecked, flagged, ruledCopies, undated] = await Promise.all([
+    placedInPeriodRows(db, restaurantId, start, end, and(not(inArray(invoices.status, exportable)), notConfirmedCopySql)!),
+    placedInPeriodRows(db, restaurantId, start, end, and(inArray(invoices.status, exportable), dup, notConfirmedCopySql)!),
+    // On its own: an OR with the finding's subquery made it run per row, past the JIT threshold.
+    placedInPeriodRows(db, restaurantId, start, end, not(notConfirmedCopySql)),
     // The same rule as fetchInvoices' undatedCount (checked, no date, created in the period, not a duplicate).
-    undatedRows(db, restaurantId, start, end, and(inArray(invoices.status, exportable), notDup)!),
+    undatedRows(db, restaurantId, start, end, and(inArray(invoices.status, exportable), notDup, notConfirmedCopySql)!),
   ]);
   // The 1000 file's own filter (routers/exports.ts uniform1000): number + total required.
   const notInUniform = rows.filter((r) => !r.invoiceNumber || r.totalInclVat === null);
@@ -111,7 +113,7 @@ export async function computeExportPreview(db: Database, restaurantId: string, f
     disputedCount: rows.filter((r) => r.status === 'disputed').length,
     excluded: [
       group('notChecked', notChecked),
-      group('duplicate', duplicate),
+      group('duplicate', [...flagged, ...ruledCopies]),
       group('undated', undated),
       group('notInUniform', notInUniform),
     ].filter((g) => g.count > 0),

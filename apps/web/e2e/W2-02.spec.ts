@@ -241,11 +241,12 @@ test('register intake tab: hidden with the ingest flags off (no dead /dashboard/
     await page.goto('/dashboard/invoices');
     await expect(page.getByTestId('invoice-register').first()).toBeVisible();
     await expect(page.getByRole('group').getByRole('button', { name: /נכנסות/ })).toHaveCount(0);
-    await expect(page.locator('a[href^="/dashboard/inbox"]')).toHaveCount(0);
+    // AU-10: the menu keeps the inbox (an invoice is uploaded there); the register still offers no intake tab.
+    await expect(page.locator('main a[href^="/dashboard/inbox"]')).toHaveCount(0);
     // A stale ?view=intake link lands on the default tab, never on a dead end.
     await page.goto('/dashboard/invoices?view=intake');
     await expect(page.getByTestId('invoice-register').first()).toBeVisible();
-    await expect(page.locator('a[href^="/dashboard/inbox"]')).toHaveCount(0);
+    await expect(page.locator('main a[href^="/dashboard/inbox"]')).toHaveCount(0);
     await setIngestFlags(true);
     await page.goto('/dashboard/invoices?view=intake');
     await expect(page.getByRole('group').getByRole('button', { name: /נכנסות/ })).toHaveCount(1);

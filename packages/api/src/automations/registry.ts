@@ -44,6 +44,10 @@ export const AUTOMATION_OPTION_KEYS = [
   'allocationCountdown',
   // AU-15 (A20): a price accepted three times is proposed as the contract price. ON: it only shows a card.
   'ruleSuggestions',
+  // AU-10 (catalogue A15): intake with less handwork. All ON: two only ask a person, the third only holds.
+  'senderProposals',
+  'crossChannelHold',
+  'looseUpload',
 ] as const;
 export type AutomationOptionKey = (typeof AUTOMATION_OPTION_KEYS)[number];
 
@@ -343,6 +347,34 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
     carriesIls: true,
     outboxMatch: { kind: 'none' },
     requires: 'contracts',
+  },
+  // AU-10 (catalogue A15): intake. Nothing here sends a message, pays or adds a sender by itself.
+  {
+    id: 'A15',
+    key: 'senderProposals',
+    control: { kind: 'option', option: 'senderProposals', default: true },
+    slot: 'view',
+    audience: ['owner', 'manager'],
+    carriesIls: false,
+    outboxMatch: { kind: 'none' },
+  },
+  {
+    id: 'A15c',
+    key: 'crossChannelHold',
+    control: { kind: 'option', option: 'crossChannelHold', default: true },
+    slot: 'event',
+    audience: ['owner', 'manager', 'bookkeeper'],
+    carriesIls: true,
+    outboxMatch: { kind: 'none' },
+  },
+  {
+    id: 'A15d',
+    key: 'looseUpload',
+    control: { kind: 'option', option: 'looseUpload', default: true },
+    slot: 'view',
+    audience: ['owner', 'manager', 'bookkeeper'],
+    carriesIls: false,
+    outboxMatch: { kind: 'none' },
   },
 ];
 

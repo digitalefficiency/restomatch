@@ -1,4 +1,4 @@
-import { uuidOrNull } from '@restomatch/charts';
+import { confirmedCopySql, uuidOrNull } from '@restomatch/charts';
 import { z } from 'zod';
 import {
   and,
@@ -197,6 +197,7 @@ export async function fetchInvoices(
     eq(invoices.restaurantId, restaurantId),
     inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]),
     notDuplicate,
+    notConfirmedCopySql,
     notIncludedSql,
   );
   const pick = {
@@ -241,10 +242,12 @@ export async function fetchInvoices(
   // Checked invoices with no invoice date (OCR missed it) can't be placed in a
   // period, so no export carries them. Count the ones created in this period so
   // the UI can warn the bookkeeper instead of silently dropping them.
-  const undated = await undatedRows(db, restaurantId, fromDate, toDate, and(inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]), notDuplicate)!);
+  const undated = await undatedRows(db, restaurantId, fromDate, toDate, and(inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]), notDuplicate, notConfirmedCopySql)!);
   return { rows, tz, undatedCount: undated.length };
 }
 
+/** AU-10 · not a paper a person ruled the same as another: exporting it would reclaim its VAT twice. */
+export const notConfirmedCopySql = sql`not ${confirmedCopySql('invoices')}`;
 /** G-09 · the carrier's recorded group (raw.carrierOf), as stored; null for any other invoice. */
 const carrierOfRawSql = sql<unknown>`(${invoices.ocrPayload} -> 'raw' -> 'carrierOf')`;
 /** G-09 · this invoice records a group (a jsonb key test on its own row, no subquery). */
