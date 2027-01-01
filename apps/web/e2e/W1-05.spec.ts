@@ -248,10 +248,11 @@ test.describe('owner home', () => {
     if (seeded.leakFindings > 0) expect(state, `oracle: ${seeded.leakFindings} seeded leak findings this month → hero in 'leak'`).toBe('leak');
     else if (seeded.matchedInvoices > 0) expect(['leak', 'clean'], `oracle: ${seeded.matchedInvoices} checked invoices this month → the hero has data`).toContain(state);
     else expect(['leak', 'noData', 'pendingOnly', 'clean'], 'hero state before the seed checks an invoice this month').toContain(state);
-    if (state === 'noData') {
-      // Nothing checked yet: no amount, no delta.
+    if (state === 'noData' || state === 'pendingOnly') {
+      // Nothing checked yet, or only invoices waiting for an order link (another spec left one today): no amount, no delta.
       await expect(page.getByTestId('leak-hero-delta')).toHaveCount(0);
-      test.info().annotations.push({ type: 'month-start', description: 'hero has no data yet this month: no-data state asserted' });
+      if (state === 'pendingOnly') await expect(page.getByTestId('leak-hero-amount')).toHaveText('—');
+      test.info().annotations.push({ type: 'month-start', description: `hero in '${state}' this month: no amount and no delta asserted` });
       expect(await axeSerious(page)).toEqual([]);
       return;
     }
