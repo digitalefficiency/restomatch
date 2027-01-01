@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   dueWaiting,
   eveningBrief,
+  eveningDays,
   eveningFacts,
   eveningInputFor,
   waitingGaps,
@@ -59,9 +60,13 @@ export const digestsRouter = router({
       const now = new Date();
       const [r] = await ctx.db.select({ settings: restaurants.settings }).from(restaurants).where(eq(restaurants.id, rid)).limit(1);
       const settings = r?.settings;
-      const start = startOfDayInTz(now, TZ);
-      const day = { start, end: startOfDayInTz(new Date(start.getTime() + 36 * 3_600_000), TZ) };
+      const today = startOfDayInTz(now, TZ);
       const ilDate = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(now);
+      // On a Saturday the message tells Friday too, as the job's does.
+      const days = Math.max(1, eveningDays(ilDate));
+      let start = today;
+      for (let i = 1; i < days; i += 1) start = startOfDayInTz(new Date(start.getTime() - 1), TZ);
+      const day = { start, end: startOfDayInTz(new Date(today.getTime() + 36 * 3_600_000), TZ) };
       const ctxOf = { restaurantId: rid, baseUrl: appBaseUrl(), locale: input.locale };
 
       const eveningOn = automationOption(settings, 'eveningDigest');
@@ -69,7 +74,7 @@ export const digestsRouter = router({
       const sections = automationOption(settings, 'slaNudge')
         ? waitingSections(ctxOf, role, dueWaiting(await waitingGaps(ctx.db, rid, now)))
         : [];
-      const evening = { ...(facts ? eveningInputFor(facts, role) : { role }), ...ctxOf, ilDate, sections };
+      const evening = { ...(facts ? eveningInputFor(facts, role) : { role }), ...ctxOf, ilDate, days, sections };
 
       let message: BriefMessage | null;
       if (input.kind === 'evening') {

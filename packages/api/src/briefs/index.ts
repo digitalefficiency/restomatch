@@ -9,6 +9,7 @@ export { receiverMorningBrief, type ReceiverDelivery, type ReceiverMorningInput 
 export { consolidatedReceivedBrief, type ConsolidatedReceivedInput } from './consolidatedReceived';
 export { EVENING_ROLES, eveningBrief, eveningIntake, eveningLines, type EveningInput, type EveningRole } from './evening';
 // AU-12: the per-person evening message, the 24 h / 48 h reminders and the bookkeeper's week.
+export { eveningDays } from './eveningDay';
 export { endOfDayFigures } from './caught';
 export { basisIls, type BasisAgorot } from './money';
 export { eveningFacts, eveningInputFor, weekStartOf, type EveningFacts } from './facts';
