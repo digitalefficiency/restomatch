@@ -790,7 +790,7 @@ const DEDUCTION_KEY = z.string().regex(/^(credit|gap):[0-9a-f-]{36}$/);
 const LEAVE_OUT = z.array(DEDUCTION_KEY).max(2000);
 const MARK_PAID_INPUT = z.object({
   items: z
-    .array(ITEM.extend({ /** The total the person saw, integer agorot: another one now is a CONFLICT. */ expectedTotalAgorot: z.number().int().optional() }))
+    .array(ITEM.extend({ /** The total the person saw, integer agorot: another one now is a CONFLICT. */ expectedTotalAgorot: z.number().int().optional(), /** What was left to pay on it, after what comes off (payRun.deductions). */ expectedPayAgorot: z.number().int().nonnegative().optional() }))
     .min(1)
     .max(200)
     .refine((l) => new Set(l.map((i) => i.invoiceId)).size === l.length, 'a batch lists each row once'),
@@ -800,13 +800,9 @@ const MARK_PAID_INPUT = z.object({
   reference: z.string().trim().max(120).optional(),
   /** AU-14: the soft pre-flight flags the person ticked in the confirm dialog, per invoice. */
   acknowledgedFlags: acknowledgedFlagsSchema,
-  /** What the dialog showed coming off (payRun.deductions), and the rows a press left out. */
-  deductions: z
-    .object({
-      leaveOut: LEAVE_OUT,
-      seen: z.array(z.object({ key: DEDUCTION_KEY, invoiceId: z.string().uuid(), amountAgorot: z.number().int().positive() })).max(5000),
-    })
-    .optional(),
+  /** The rows a press left out of this payment, and the rows the dialog showed coming off. */
+  leaveOut: LEAVE_OUT.optional(),
+  seen: z.array(z.object({ key: DEDUCTION_KEY, invoiceId: z.string().uuid(), amountAgorot: z.number().int().positive() })).max(5000).optional(),
   clientMutationId: z.string().min(8).max(80),
 });
 const REASON = z.string().trim().min(3).max(300);

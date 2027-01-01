@@ -4,13 +4,12 @@ import { useState, useSyncExternalStore } from 'react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { Button } from '@/lib/components';
-import { formatDate } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { approvals } from '@/lib/i18n/messages/approvals';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { formatIls } from '@/lib/money';
 import { trpc } from '@/lib/trpc/client';
-import { discrepancyLabel, displayName } from '../vocab';
+import { displayName } from '../vocab';
+import { ComesOffRows } from './comes-off-rows';
 
 type Plan = inferRouterOutputs<AppRouter>['payRun']['deductions'];
 
@@ -20,7 +19,6 @@ type Plan = inferRouterOutputs<AppRouter>['payRun']['deductions'];
  */
 export function ComesOff({ plan, failed, busy, onToggle, onRetry }: { plan: Plan | undefined; failed: boolean; busy: boolean; onToggle: (key: string) => void; onRetry: () => void }) {
   const t = useT(payRunNs);
-  const ta = useT(approvals);
   const locale = useLocale();
   const ils = (agorot: number) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
   if (failed)
@@ -49,23 +47,7 @@ export function ComesOff({ plan, failed, busy, onToggle, onRetry }: { plan: Plan
           {s.options.length > 0 ? (
             <fieldset className="mt-1 border-t border-line pt-1">
               <legend className="sr-only">{t('batch.off.title')}</legend>
-              {s.options.map((o) => (
-                <label key={o.key} className="flex min-h-11 items-center gap-2 py-1" data-testid="comes-off-row" data-kind={o.kind} data-taken={o.takenAgorot}>
-                  <input type="checkbox" className="h-5 w-5 shrink-0 accent-primary" checked={o.on} disabled={busy} onChange={() => onToggle(o.key)} />
-                  <span className="min-w-0 flex-1 text-ink">
-                    {t(`batch.off.${o.kind}`, { number: o.number ?? t('batch.off.noNumber') })}
-                    <span className="block text-sub text-muted">
-                      {o.kind === 'credit' ? formatDate(new Date(`${o.issuedOn}T12:00:00Z`), locale) : displayName(locale, o.productName, o.productNameEn) || discrepancyLabel(ta, o.type ?? '')}
-                      {o.told ? null : ` · ${t('batch.off.notTold')}`}
-                      {/* A gap comes off its own invoice only: what does not stays a request to the supplier. */}
-                      {o.takenAgorot === 0 ? ` · ${t(o.kind === 'gap' ? 'batch.off.staysAsked' : 'batch.off.waits')}` : o.takenAgorot < o.leftAgorot ? ` · ${t(o.kind === 'gap' ? 'batch.off.restAsked' : 'batch.off.rest', { amount: ils(o.leftAgorot - o.takenAgorot) })}` : null}
-                    </span>
-                  </span>
-                  <span className={o.takenAgorot > 0 ? 'num text-ink' : 'num text-muted'}>
-                    <bdi>{o.takenAgorot > 0 ? ils(-o.takenAgorot) : ils(o.leftAgorot)}</bdi>
-                  </span>
-                </label>
-              ))}
+              <ComesOffRows options={s.options} busy={busy} onToggle={onToggle} />
             </fieldset>
           ) : null}
           <p className="mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-1 font-medium text-ink">

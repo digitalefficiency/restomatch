@@ -4,6 +4,7 @@ import { recordAudit } from '../audit';
 import { appError } from '../errors';
 import { NEVER_CLAIMABLE_TYPES, vatBasisOf } from '../lib/claims';
 import { owedAgorot } from './owed';
+import { DISCREPANCY_CLAIMED, statusInSql } from '../lifecycle/predicates';
 import { creditVatRateBp, exclVatAgorot, lockRecovery } from './service';
 
 /**
@@ -167,7 +168,7 @@ export async function openGapsOf(db: Database, restaurantId: string, invoiceIds:
       WHERE c.restaurant_id = ${restaurantId}::uuid AND c.invoice_id IN (${uuids(invoiceIds)})
         AND c.status IN (${sql.join(COMES_OFF.map((s) => sql`${s}`), sql`, `)})
         AND c.amount_agorot > c.credited_agorot
-        AND d.resolution_status IN ('accepted', 'resolved')
+        AND ${statusInSql(sql`d.resolution_status`, DISCREPANCY_CLAIMED)}
         -- A whole invoice billed twice is never paid at all, so nothing comes off it.
         AND d.type NOT IN ('DUPLICATE_INVOICE', ${sql.join(NEVER_CLAIMABLE_TYPES.map((t) => sql`${t}`), sql`, `)})
       ORDER BY c.claimed_at, c.id

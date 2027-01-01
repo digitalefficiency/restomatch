@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   and, applyAuditImmutableRls, applyAuthCredentialTables, applyCoreTenantRls, auditLog, createDb, creditNotes, discrepancies, ensureRlsAppRole, eq, invoiceLines, invoices, paymentDeductions,
-  recoveryClaims, recoveryEvents, restaurants, suppliers, testDbUrl, type Database, type UserRole,
+  recoveryClaims, recoveryEvents, restaurants, sql, suppliers, testDbUrl, type Database, type UserRole,
 } from '@restomatch/db';
 import { computeLeakHero } from '@restomatch/charts';
 import { appRouter } from '../index';
-import { materializeClaims, returnedInMonth } from '../recovery/service';
+import { lockRecovery, materializeClaims, returnedInMonth } from '../recovery/service';
 import { creditsOf } from '../recovery/creditUse';
 import { creditKey, gapKey } from '../payRun/supplierPayments';
 import { addGap, addInvoice, seedDesk, type Desk } from './approvals-desk.fixtures';
@@ -51,16 +51,15 @@ async function request(ids: string[], o: Opts = {}) {
   const c = as(o.role ?? 'owner', o.t);
   const shown = await c.payRun.deductions({ invoiceIds: ids, leaveOut: o.leaveOut });
   const rows = await Promise.all(ids.map(INV));
+  const payOf = new Map(shown.flatMap((x) => x.invoices).map((i) => [i.invoiceId, i.payAgorot]));
   const kinds = ['first_payment', 'possible_duplicate', 'unusual_amount'] as const;
   return {
-    items: rows.map((r) => ({ invoiceId: r.id, expectedStatus: r.status, expectedTotalAgorot: Math.round(Number(r.totalInclVat) * 100) })),
+    items: rows.map((r) => ({ invoiceId: r.id, expectedStatus: r.status, expectedTotalAgorot: Math.round(Number(r.totalInclVat) * 100), expectedPayAgorot: payOf.get(r.id)! })),
     paidOn: '2026-12-28',
     method: o.method ?? ('check' as const),
     acknowledgedFlags: ids.map((invoiceId) => ({ invoiceId, kinds: [...kinds] })),
-    deductions: {
-      leaveOut: o.leaveOut ?? [],
-      seen: shown.flatMap((s) => s.deductions.map((d) => ({ key: d.claimId ? gapKey(d.claimId) : creditKey(d.creditNoteId!), invoiceId: d.invoiceId, amountAgorot: d.amountAgorot }))),
-    },
+    leaveOut: o.leaveOut,
+    seen: shown.flatMap((s) => s.deductions.map((d) => ({ key: d.claimId ? gapKey(d.claimId) : creditKey(d.creditNoteId!), invoiceId: d.invoiceId, amountAgorot: d.amountAgorot }))),
     clientMutationId: o.id ?? key(),
   };
 }
@@ -147,8 +146,8 @@ describe('what comes off', () => {
   it('a screen that does not say what comes off takes nothing off', async () => {
     const i = await inv('1', '1180.00');
     await credit(20_000, 'CN-1');
-    const { deductions: _, ...old } = await request([i.invoiceId]);
-    await as('owner').payRun.markPaid(old);
+    const { leaveOut: _, seen: __, ...old } = await request([i.invoiceId]);
+    await as('owner').payRun.markPaid({ ...old, items: old.items.map(({ expectedPayAgorot: ___, ...x }) => x) });
     expect((await INV(i.invoiceId)).paidAmount).toBe('1180.00');
     expect(await LEDGER()).toEqual([]);
   });
@@ -340,9 +339,61 @@ describe('a stale screen marks nothing', () => {
     const i = await inv('1', '1180.00');
     await credit(10_000, 'CN-1');
     const press = await request([i.invoiceId]);
-    const [row] = press.deductions.seen;
+    const [row] = press.seen;
     for (const seen of [[{ ...row!, amountAgorot: 100_000 }], [row!, row!], [{ ...row!, key: creditKey(randomUUID()) }], []])
-      await expect(as('owner').payRun.markPaid({ ...press, clientMutationId: key(), deductions: { leaveOut: [], seen } })).rejects.toMatchObject({ cause: { appCode: 'payment.changed' } });
+      await expect(as('owner').payRun.markPaid({ ...press, clientMutationId: key(), seen })).rejects.toMatchObject({ cause: { appCode: 'payment.changed' } });
+  });
+});
+
+describe('a file that went to the bank before the credit arrived', () => {
+  it('the sum on each invoice is enough; another sum marks nothing and names the invoice', async () => {
+    const [one, two] = [await inv('1', '1180.00'), await inv('2', '590.00')];
+    const g = await gap(two.matchRunId, '50.00');
+    const { seen: _, ...press } = await request([one.invoiceId, two.invoiceId]);
+    const late = await credit(10_000, 'LATE');
+    // Same day on both: whichever the plan puts the late credit on is the one that is named.
+    const [now] = await as('owner').payRun.deductions({ invoiceIds: [one.invoiceId, two.invoiceId] });
+    const hit = now!.deductions.find((d) => d.creditNoteId === late)!.invoiceId;
+    const number = now!.invoices.find((i) => i.invoiceId === hit)!.number;
+    await expect(as('owner').payRun.markPaid(press)).rejects.toMatchObject({ code: 'CONFLICT', cause: { appCode: 'payment.changed', appParams: { invoiceId: hit, invoiceNumber: number } } });
+    expect(await LEDGER()).toEqual([]);
+    // The transfer was really made: the late credit is left out by its key, and waits.
+    const done = await as('owner').payRun.markPaid({ ...press, leaveOut: [creditKey(late)], clientMutationId: key() });
+    expect(done.payAgorot).toBe(118_000 + 59_000 - 5_900);
+    expect(await left(late)).toBe(11_800);
+    expect((await CLAIM(g)).status).toBe('recovered');
+    await adds();
+  });
+});
+
+describe('two people at the same moment', () => {
+  it('a writer that holds the invoice row and then takes the recovery lock, and a marking: both finish', async () => {
+    const i = await inv('1', '1180.00');
+    await credit(10_000, 'CN-1');
+    const press = await request([i.invoiceId]);
+    let marking: Promise<unknown>;
+    await ownerDb.transaction(async (raw) => {
+      const tx = raw as unknown as Database;
+      await tx.execute(sql`SELECT 1 FROM invoices WHERE id = ${i.invoiceId}::uuid FOR NO KEY UPDATE`);
+      marking = as('owner').payRun.markPaid(press);
+      marking.catch(() => undefined);
+      await new Promise((r) => setTimeout(r, 400)); // the marking waits for the row by now
+      await lockRecovery(tx, A.restaurantId);
+    });
+    await expect(marking!).resolves.toMatchObject({ payAgorot: 106_200 });
+  });
+
+  it('a marking and a press on the credits desk, same supplier', async () => {
+    for (let k = 0; k < 5; k += 1) {
+      const i = await inv(`M${k}`, '1180.00');
+      const [doc] = await ownerDb
+        .insert(invoices)
+        .values({ restaurantId: A.restaurantId, supplierId: A.supplierId, invoiceNumber: `CN-${k}`, invoiceDate: new Date('2026-12-20'), totalExclVat: '100.00', vatAmount: '18.00', totalInclVat: '118.00', status: 'parsed', source: 'photo', ocrPayload: { raw: { kind: 'credit_note' } } as never })
+        .returning();
+      const press = await request([i.invoiceId]);
+      const both = await Promise.allSettled([as('owner').payRun.markPaid(press), as('bookkeeper').recovery.creditDocumentIsInvoice({ invoiceId: doc!.id })]);
+      expect(both.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    }
   });
 });
 
@@ -531,7 +582,7 @@ describe('attacks', () => {
     expect(await c.recovery.credits()).toEqual({ waiting: [], used: [] });
     const press = await request([mine.invoiceId]);
     for (const k of [creditKey(n), gapKey(g)])
-      await expect(c.payRun.markPaid({ ...press, clientMutationId: key(), deductions: { leaveOut: [], seen: [{ key: k, invoiceId: mine.invoiceId, amountAgorot: 100 }] } })).rejects.toMatchObject({ cause: { appCode: 'payment.changed' } });
+      await expect(c.payRun.markPaid({ ...press, clientMutationId: key(), seen: [{ key: k, invoiceId: mine.invoiceId, amountAgorot: 100 }] })).rejects.toMatchObject({ cause: { appCode: 'payment.changed' } });
     expect(await LEDGER(B)).toHaveLength(1);
   });
   it.each(['receiver', 'chef'] as const)('the %s sees and does none of it', async (role) => {
