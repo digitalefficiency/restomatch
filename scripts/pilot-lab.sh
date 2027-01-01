@@ -65,7 +65,9 @@ log "fresh database $DB_NAME"
   const sql = postgres(u.toString(), { max: 1, onnotice: () => {} });
   (async () => {
     await sql.unsafe(`drop database if exists "${name}" with (force)`);
-    await sql.unsafe(`create database "${name}"`);
+    // UTF-8 whatever the default of the local cluster is: production is UTF-8, and a price-list
+    // import normalizes Hebrew names in SQL, which Postgres refuses on another encoding.
+    await sql.unsafe(`create database "${name}" encoding \x27UTF8\x27 template template0 lc_collate \x27C\x27 lc_ctype \x27C\x27`);
     await sql.end();
   })().catch((e) => { console.error(e.message); process.exit(1); });
 ' "$DB_URL") || die "could not create $DB_NAME"
