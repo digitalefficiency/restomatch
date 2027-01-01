@@ -454,7 +454,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
           <h2 id="report-money" className="text-title-sm text-fg">
             {t('proof.moneyTitle')}
           </h2>
-          {path.heroAgorot > 0 ? (
+          {frozen && path.heroAgorot > 0 ? (
             <p className="text-caption text-fg-tertiary">
               {t('path.asOf', { date: day(now.toISOString()) })}
             </p>

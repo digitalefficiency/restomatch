@@ -18,7 +18,7 @@ export const he = {
     decided: 'הוחלט לבקש',
     sent: 'נשלח',
     returned: 'הוחזר',
-    waived: 'ויתרנו',
+    waived: 'לא נבקש',
     other: 'עוד לא סווג',
     returnedAll: '{amount} חזרו החודש, גם על חשבוניות מחודשים קודמים.',
   },

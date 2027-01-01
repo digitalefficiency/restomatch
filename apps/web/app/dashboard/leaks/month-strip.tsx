@@ -48,7 +48,8 @@ export function MonthStrip({ months }: { months: StripMonth[] }) {
             }}
             type="button"
             tabIndex={i === stop ? 0 : -1}
-            aria-label={`${name(m, 'long')}: ${said(m)}`}
+            // Begins with the words on the button, so a spoken command finds it.
+            aria-label={`${name(m, 'short')} ${m.key.slice(0, 4)}: ${said(m)}`}
             data-testid="leak-strip-month"
             data-month={m.key}
             data-amount={m.leakIls ?? undefined}

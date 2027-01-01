@@ -14,7 +14,7 @@ export const en: Shape<typeof he> = {
     decided: 'Decided to request',
     sent: 'Sent',
     returned: 'Returned',
-    waived: 'Waived',
+    waived: 'Will not request',
     other: 'Not sorted yet',
     returnedAll: '{amount} came back this month, also on invoices from earlier months.',
   },
