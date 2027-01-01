@@ -266,6 +266,29 @@ describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09
     expect(html).not.toContain('text-danger');
     expect(html).not.toContain('data-testid="xmatch-products"');
   });
+  it.each([
+    [20, 20, 0, 'לזיכוי, לפני מע״מ'],
+    [20, 0, 20, 'לזיכוי, כולל מע״מ'],
+    [20, 12, 8, 'לזיכוי'],
+    [0, 20, 0, 'לפני מע״מ'],
+    [20, 0, 0, null], // the credit notes already took it all: nothing is asked
+  ] as const)('the large number says what it is: leak %s, asked %s before VAT and %s with it', (leakIls, exclIls, inclIls, words) => {
+    const p = above();
+    const caption = textOf(render({ ...p, claim: { exclIls, inclIls }, totals: { ...p.totals, leakIls } }), 'xmatch-hero-caption');
+    expect(caption === null ? null : clean(caption)).toBe(words);
+  });
+  it.each([
+    [180, 160, /פער(₪20\.00|20\.00 ₪)$/],
+    [150, 160, /פערפחות (₪10\.00|10\.00 ₪)$/],
+  ])('the gap tile is an amount like its neighbours: %s against %s, no arrow, no minus, no words of a trend', (invoiceSubtotalIls, deliveryNotesIls, words) => {
+    const p = above();
+    const html = render({ ...p, totals: { ...p.totals, invoiceSubtotalIls, deliveryNotesIls, differenceIls: invoiceSubtotalIls - deliveryNotesIls } });
+    const tiles = html.slice(html.indexOf('data-testid="xmatch-totals"'), html.indexOf('</dl>'));
+    expect(tiles).not.toContain('<svg');
+    const said = clean(textOf(html, 'xmatch-totals')).replace(/[\u200e\u200f\u2066-\u2069]/g, '');
+    expect(said).toMatch(words);
+    expect(said).not.toMatch(/עלייה|ירידה|[-−]/);
+  });
   it('every note fits: no state column at all', () => {
     const html = render(
       proposal({

@@ -204,6 +204,15 @@ describe('ConsolidatedSet · an invoice that lists notes and their sums', () => 
     expect(words).not.toMatch(/(?<!ב)[-−]\s?₪?\d/); // "ב-10.00" is a word, not a minus
     expect(words).not.toContain('מוצר ללא שם');
   });
+  it('the row over the notes is named for them; without note sums it is still "not explained"', () => {
+    const shown = option(['9001'], rows(['9001', 2000]));
+    const byNote = text(data({ mode: 'listed', chosen: noteSums, shown })).words;
+    expect(byNote).toContain('לפי תעודות');
+    expect(byNote).not.toContain('לא מוסבר');
+    const byLines = text(data({ shown })).words;
+    expect(byLines).toContain('לא מוסבר');
+    expect(byLines).not.toContain('לפי תעודות');
+  });
   it('the rest of the gap is between the subtotal and the notes, not its lines', () => {
     const r = rows();
     r.gapAgorot = 2000;

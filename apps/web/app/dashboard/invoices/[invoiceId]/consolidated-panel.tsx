@@ -12,7 +12,6 @@ import type { he as consolidatedHe } from '@/lib/i18n/messages/consolidated/he';
 import { formatIls } from '@/lib/money';
 import { translateUnit } from '@restomatch/translate/units';
 import { PrintButton } from '../../leaks/claims/print-button';
-import { Delta } from '@/lib/components/money';
 import { formatDay } from '@/lib/components/money/format';
 import { CellStateView } from '@/lib/components/table';
 
@@ -139,6 +138,17 @@ export function ConsolidatedPanel({
       : inclAsk > 0
         ? t('letter.askIncl', { amount: ils(inclAsk) })
         : t('letter.ask', { amount: ils(exclAsk) });
+  /** What the large number is: the credit asked for, or, with nothing to ask, the whole gap. */
+  const heroCaption =
+    totals.leakIls > 0
+      ? exclAsk > 0 && inclAsk > 0
+        ? t('status.ask')
+        : inclAsk > 0
+          ? t('status.askIncl')
+          : exclAsk > 0
+            ? t('status.askExcl')
+            : null
+      : t('status.beforeVat');
   // G-04 §9: review items and notes still being counted are read-only rows. When they
   // are all that keeps the ריכוז from "תואמת" (nothing to claim, no leak), there is no
   // red "פערים" card and no supplier letter — never a letter asking ₪0.00.
@@ -213,8 +223,9 @@ export function ConsolidatedPanel({
             <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-ink">
               {ils(totals.leakIls > 0 ? totals.leakIls : Math.max(totals.differenceIls, 0))}
             </p>
+            {heroCaption ? <p className="text-xs text-muted" data-testid="xmatch-hero-caption">{heroCaption}</p> : null}
             {/* The copy follows the sign: "billed more than delivered" only when it is. */}
-            <p className="text-sm text-muted">
+            <p className="mt-2 text-sm text-muted">
               {totals.differenceIls > 0
                 ? t('status.differencesBody', { amount: ils(totals.differenceIls) })
                 : t('status.differencesBodyLines')}
@@ -293,12 +304,12 @@ export function ConsolidatedPanel({
             {[
               [t('totals.notes'), ils(totals.deliveryNotesIls)],
               [t('totals.invoice'), ils(totals.invoiceSubtotalIls)],
-              [t('totals.difference'), <Delta key="d" current={totals.invoiceSubtotalIls} previous={totals.deliveryNotesIls} goodWhen="down" />],
+              [t('totals.difference'), totals.differenceIls < 0 ? `${t('set.less')} ${ils(-totals.differenceIls)}` : ils(totals.differenceIls)],
             ].map(([label, value]) => (
               <div key={String(label)} className="rounded-xl border border-line bg-surface-2 px-4 py-3">
                 <dt className="text-xs text-muted">{label}</dt>
                 <dd className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">
-                  {/* bdi keeps a leading +/− with its ₪ amount (formatIls carries its own direction marks). */}
+                  {/* bdi: the amount keeps its own direction beside a word ("פחות 10.00 ₪"). */}
                   <bdi className="whitespace-nowrap">{value}</bdi>
                 </dd>
               </div>
