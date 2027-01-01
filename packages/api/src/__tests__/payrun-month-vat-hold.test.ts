@@ -4,16 +4,16 @@ import { appRouter } from '../index';
 import type { AppContext } from '../context';
 import { invoiceStatesOf } from '../invoices';
 import { jerusalemDayKey } from '../lib/dueDate';
-import { payRunTasks } from '../tasks/sources';
+import { collectTasks } from '../tasks/collect';
 import { payRunMonth } from '../agent/tools/bookkeeper';
 import { computePayRunMonth, computePayRunPayable, payableOfMonth } from '../routers/payRun';
 import { money } from '../agent/render';
 import { resetDb, seedPlans, seedTenant, type Tenant } from './fixtures';
 
 /**
- * The home row "ריצת התשלומים של החודש" and the pay-run page it OPENS must show the same ₪:
- *  · the row links to `/dashboard/approvals/pay-run?m=0`, i.e. payRun.list({ monthOffset: 0 });
- *  · its ₪ = payRun.month totals.payableIls = list's selectable Σ (pay + claim, net of holds);
+ * The home row "ריצת תשלומים" and the pay-run page it OPENS must show the same ₪:
+ *  · the row links to the bare `/dashboard/approvals/pay-run`, i.e. payRun.list() — every unpaid invoice;
+ *  · its ₪ = list's selectable Σ (pay + claim, net of holds), on any day of the month;
  *  · an invoice with VAT at risk (no allocation number above the threshold) is held on both.
  * (main e2e W1-05:277 — MF-24950 — and review of #384.)
  */
@@ -71,17 +71,24 @@ async function invoice(v: {
   }
   return row!.id;
 }
-function caller() {
-  const ctx: AppContext = { db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } };
+function caller(role: 'owner' | 'bookkeeper' = 'owner') {
+  const ctx: AppContext = { db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role } };
   return appRouter.createCaller(ctx);
+}
+/** The pay-run row of the home and of "לטיפולי". */
+async function homeRow(now = new Date(), role: 'owner' | 'bookkeeper' = 'owner') {
+  const { tasks, failed } = await collectTasks({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role } }, { now, only: ['payRun'] });
+  expect(failed).toEqual([]);
+  expect(tasks.length).toBeLessThanOrEqual(1);
+  return tasks[0];
 }
 /** The home row, and the list call its link opens. */
 async function homeAndPage() {
   const c = caller();
   const month = await c.payRun.month();
-  const [task] = payRunTasks(month);
-  expect(task?.deepLink ?? '/dashboard/approvals/pay-run?m=0').toBe('/dashboard/approvals/pay-run?m=0');
-  const page = await c.payRun.list({ monthOffset: 0 }); // what `?m=0` renders (pay-run/page.tsx)
+  const task = await homeRow();
+  expect(task?.deepLink ?? '/dashboard/approvals/pay-run').toBe('/dashboard/approvals/pay-run');
+  const page = await c.payRun.list(); // what the bare link renders (pay-run/page.tsx)
   return { month, task, page };
 }
 
@@ -98,7 +105,7 @@ afterAll(async () => {
   await resetDb(db);
 });
 
-describe('home "ריצת התשלומים של החודש" == the pay-run page it opens', () => {
+describe('home "ריצת תשלומים" == the pay-run page it opens', () => {
   it('VAT at risk: held in month() and on the page; home ₪ == page payable', async () => {
     const atRisk = await invoice({ exVat: '6240.00', vat: '1123.20', alloc: null, number: 'MF-24950' });
     await invoice({ exVat: '1000.00', vat: '180.00', alloc: null, number: 'OK-1' }); // under the threshold
@@ -129,15 +136,27 @@ describe('home "ריצת התשלומים של החודש" == the pay-run page i
     expect(task?.ilsAgorot).toBe(118000);
   });
 
-  it("last month's unpaid invoice is not in THIS month's row, and the row opens the month page, not the full desk", async () => {
+  it("last month's unpaid invoice is in the row, as on the page it opens; this month's window stays its own", async () => {
     await invoice({ exVat: '2000.00', vat: '360.00', number: 'LM-1', day: LAST_MONTH });
     await invoice({ exVat: '1000.00', vat: '180.00', number: 'TM-1' });
     const { month, task, page } = await homeAndPage();
     expect(month.totals.payableIls).toBe(1180);
-    expect(page.totals.payableIls).toBe(1180);
-    expect(task?.ilsAgorot).toBe(118000);
-    // The unfiltered desk (bare link) would show both — that is a different page.
-    expect((await caller().payRun.list()).totals.payableIls).toBe(3540);
+    expect(page.totals.payableIls).toBe(3540);
+    expect(task?.ilsAgorot).toBe(354000);
+    expect((await caller().payRun.list({ monthOffset: 0 })).totals.payableIls).toBe(1180);
+  });
+
+  it.each([1, 15])('day %i of a month: the unpaid of the month before are in the row, for the owner and the bookkeeper', async (dayOfMonth) => {
+    await invoice({ exVat: '2000.00', vat: '360.00', number: 'OCT', day: '2026-10-20' });
+    await invoice({ exVat: '1000.00', vat: '180.00', number: 'SEP', day: '2026-09-28' });
+    await invoice({ exVat: '6240.00', vat: '1123.20', alloc: null, number: 'HELD', day: '2026-10-21' }); // VAT at risk
+    const now = new Date(`2026-11-${String(dayOfMonth).padStart(2, '0')}T08:00:00+02:00`);
+    for (const role of ['owner', 'bookkeeper'] as const) {
+      const page = (await caller(role).payRun.list({ now })).totals;
+      const row = await homeRow(now, role);
+      expect(row).toMatchObject({ ilsAgorot: 354000, count: 2, deepLink: '/dashboard/approvals/pay-run' });
+      expect([row!.ilsAgorot, row!.count]).toEqual([Math.round(page.payableIls * 100), page.payableCount]);
+    }
   });
 
   it('with the allocation number in place it is payable on both again', async () => {
@@ -224,10 +243,9 @@ describe('other readers of the pay-run totals show the page they open (review of
     }
   });
 
-  it('nav badge appears for last month alone (the home row does not — it is this month only)', async () => {
+  it('last month alone: the nav badge and the home row both show it', async () => {
     await invoice({ exVat: '2000.00', vat: '360.00', number: 'LM-1', day: LAST_MONTH });
-    const c = caller();
-    expect(payRunTasks(await c.payRun.month())).toEqual([]);
-    expect((await c.nav.badges()).badges.payRun?.ilsAgorot).toBe(236000);
+    expect((await homeRow())?.ilsAgorot).toBe(236000);
+    expect((await caller().nav.badges()).badges.payRun?.ilsAgorot).toBe(236000);
   });
 });

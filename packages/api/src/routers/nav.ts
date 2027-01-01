@@ -5,7 +5,7 @@ import { connectionsBadge, foldBadges, linkBadge } from '../tasks/badges';
 import { integrationsRouter } from './integrations';
 import { buildLinkQueue, summarizeLinkQueue } from '../catalog/linkQueue';
 import { loadLinkQueueCandidates } from '../catalog/linkQueueLoad';
-import { collectTasks } from '../tasks/collect';
+import { SOURCES_BY_ROLE, collectTasks } from '../tasks/collect';
 import { WHERE_IS_KINDS, whereIs } from '../tasks/whereIs';
 import { priceAlertsRouter } from './priceAlerts';
 import { computePayRunPayable } from './payRun';
@@ -21,7 +21,10 @@ import { recoveryRouter } from './recovery';
  */
 export const navRouter = router({
   badges: memberProcedure.query(async ({ ctx }) => {
-    const { tasks, failed } = await collectTasks(ctx);
+    const { tasks, failed } = await collectTasks(ctx, {
+      // The pay-run badge is read below (the manager's too): the same figure, never computed twice.
+      only: SOURCES_BY_ROLE[ctx.session.role].filter((s) => s !== 'payRun'),
+    });
     const finance = ['owner', 'manager', 'bookkeeper'].includes(ctx.session.role);
     const rid = ctx.session.restaurantId;
     const sub = { db: ctx.db, adminDb: ctx.adminDb, session: { ...ctx.session } };
@@ -47,8 +50,8 @@ export const navRouter = router({
     }
     // The pay-run badge shows the ₪ of the page the nav item opens: the full unpaid desk —
     // computePayRunPayable(), the same rule and rows as payRun.list().totals without building
-    // the rows (review of #384) — not the home row's month figure. A failed read drops the
-    // badge (never a stale month ₪) and is reported. withJitOff runs it in a SAVEPOINT (as the
+    // the rows (review of #384), and the home row's own figure. A failed read leaves no badge and
+    // is reported. withJitOff runs it in a SAVEPOINT (as the
     // old createCaller path did): a DB-level error (statement timeout, cancel, SQL error) rolls
     // back only this read, so the other badges and the commit survive (review 4 of #384), and
     // JIT is off for this read only.
@@ -58,14 +61,14 @@ export const navRouter = router({
         const agorot = Math.round(desk.payableIls * 100);
         if (desk.enabled && agorot > 0) {
           badges.payRun = {
-            ...(badges.payRun ?? { block: false, tone: 'neutral' as const }),
+            block: false,
+            tone: 'neutral',
             count: desk.payableCount,
             ilsAgorot: agorot,
             money: 'payable',
           };
-        } else delete badges.payRun;
+        }
       } catch {
-        delete badges.payRun;
         failed.push('payRun');
       }
     }

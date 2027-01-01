@@ -141,7 +141,7 @@ export const he = {
     claimsWaiting: { label: 'ממתינות לתשובת ספק מעל {days} ימים', sub: '{count} בקשות', verb: 'לתזכורות' },
     claimsUnsent: { label: 'בקשות זיכוי לשליחה', sub: '{count} בקשות', verb: 'לשליחה' },
     vat: { label: 'ללא מספר הקצאה', sub: '{count} חשבוניות · נותרו {days} ימים', verb: 'לבקשה מהספק' },
-    payRun: { label: 'ריצת התשלומים של החודש', sub: '{count} חשבוניות לתשלום', verb: 'לריצה' },
+    payRun: { label: 'ריצת תשלומים', sub: '{count} חשבוניות לתשלום', verb: 'לריצה' },
     deliveries: { label: 'משלוחים היום', sub: '{received} התקבלו · {late} באיחור', verb: 'לקבלה' },
     deliveriesValue: '{count} משלוחים',
     count: { label: 'ספירת מלאי פתוחה', sub: '{counted} מתוך {lines} פריטים נספרו', verb: 'להמשך הספירה' },

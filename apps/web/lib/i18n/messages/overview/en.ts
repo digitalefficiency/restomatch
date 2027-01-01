@@ -119,7 +119,7 @@ export const en: Shape<typeof he> = {
     claimsWaiting: { label: 'Waiting over {days} days for the supplier', sub: '{count} requests', verb: 'Reminders' },
     claimsUnsent: { label: 'Credit requests to send', sub: '{count} requests', verb: 'Send' },
     vat: { label: 'Missing allocation number', sub: '{count} invoices · {days} days left', verb: 'Ask the supplier' },
-    payRun: { label: 'This month’s pay run', sub: '{count} invoices to pay', verb: 'Open pay run' },
+    payRun: { label: 'Pay run', sub: '{count} invoices to pay', verb: 'Open pay run' },
     deliveries: { label: 'Deliveries today', sub: '{received} received · {late} late', verb: 'Receiving' },
     deliveriesValue: '{count} deliveries',
     count: { label: 'Open stock count', sub: '{counted} of {lines} items counted', verb: 'Continue the count' },
