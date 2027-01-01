@@ -445,7 +445,7 @@ export const he = {
     },
     UNORDERED_ARRIVAL: {
       label: 'ממתינה לשיוך להזמנה',
-      explain: 'לא נמצאה הזמנה מתאימה: שייכו להזמנה, או שלמו כפי שחויב.',
+      explain: 'לא נמצאה הזמנה שמתאימה לחשבונית.',
     },
     DUPLICATE_INVOICE: {
       label: 'חשבונית כפולה',

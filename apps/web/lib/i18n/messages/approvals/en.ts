@@ -437,7 +437,7 @@ export const en: Shape<typeof he> = {
     },
     UNORDERED_ARRIVAL: {
       label: 'Waiting for a PO link',
-      explain: 'No matching order was found: link it to one, or pay as billed.',
+      explain: 'No order that matches the invoice was found.',
     },
     DUPLICATE_INVOICE: {
       label: 'Duplicate invoice',
