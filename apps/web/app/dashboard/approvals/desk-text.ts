@@ -52,22 +52,21 @@ function supplierText(t: T, supplier: string | null | undefined): string {
 }
 
 /**
- * The row's second line (docs/ux/inv/SPEC.md §5.2): "<supplier> · <invoice number>", or the supplier alone when the
- * invoice has no number. An invoice-level gap whose amount is not before VAT STARTS with its basis ("כולל מע״מ, …",
- * "המע״מ עצמו, …"): the line truncates at its end (R7a). The gap's kind is on the third line (`rowKind`).
+ * The row's second line (docs/ux/inv/SPEC.md §5.2) in its parts, drawn by `RowSub`: "<supplier> · <invoice number>", or
+ * the supplier alone when the invoice has no number. An invoice-level gap whose amount is not before VAT STARTS with its
+ * basis ("כולל מע״מ, …", "המע״מ עצמו, …", R7a). The gap's kind is on the third line (`rowKind`).
  */
 export function rowSub(
   t: T,
   locale: Locale,
   row: NamedRow & Pick<QueueItem, 'type' | 'supplierName' | 'supplierNameEn' | 'invoiceNumber'>,
-): string {
-  const supplier = supplierText(t, displayName(locale, row.supplierName, row.supplierNameEn));
-  const number = row.invoiceNumber?.trim();
-  const name = number ? t('desk.row.sub', { supplier, number }) : supplier;
-  const basis = itemName(locale, row) ? 'before' : amountBasisOf(row.type);
-  if (basis === 'incl') return t('desk.row.subInclVat', { name });
-  if (basis === 'vat') return t('desk.row.subVat', { name });
-  return name;
+): { basis: 'incl' | 'vat' | null; supplier: string; number: string | null } {
+  const basis = itemName(locale, row) ? 'excl' : amountBasisOf(row.type);
+  return {
+    basis: basis === 'excl' ? null : basis,
+    supplier: supplierText(t, displayName(locale, row.supplierName, row.supplierNameEn)),
+    number: row.invoiceNumber?.trim() || null,
+  };
 }
 
 /** The reasons whose phrase already says what is wrong ("חיוב על יותר ממה שהתקבל…", "עליית מחיר של…"). */

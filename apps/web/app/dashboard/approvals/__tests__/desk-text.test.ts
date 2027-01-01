@@ -439,21 +439,18 @@ describe('row names and sub-lines', () => {
     expect(rowTitle(he, 'he', BASE)).toBe('בירה מהחבית');
     expect(rowTitle(he, 'he', invoiceLevel({ type: 'TOTAL_MISMATCH' }))).toBe('סה״כ לא תואם לשורות');
   });
-  it('rowSub: "<supplier> · <number>" on every row; an invoice-level row that is not before VAT STARTS with its basis (R7a)', () => {
-    expect(stripIsolates(rowSub(he, 'he', BASE))).toBe('משקאות שטיינברג · ST-24108');
-    expect(stripIsolates(rowSub(he, 'he', invoiceLevel({ type: 'TOTAL_MISMATCH' })))).toBe('משקאות שטיינברג · ST-24108');
-    const incl = stripIsolates(rowSub(he, 'he', invoiceLevel({ type: 'DUPLICATE_INVOICE' })));
-    expect(incl.startsWith('כולל מע״מ, ')).toBe(true);
-    expect(incl).toBe('כולל מע״מ, משקאות שטיינברג · ST-24108');
-    const vat = stripIsolates(rowSub(he, 'he', invoiceLevel({ type: 'VAT_MISMATCH' })));
-    expect(vat.startsWith('המע״מ עצמו, ')).toBe(true);
-    expect(stripIsolates(rowSub(en, 'en', invoiceLevel({ type: 'VAT_MISMATCH' })))).toBe(
-      'The VAT itself, Steinberg Drinks · ST-24108',
-    );
+  // Drawn by `RowSub` (evidence-render.test.ts has the words of the line).
+  it('rowSub: the supplier and the number of every row; the basis of an invoice-level row that is not before VAT (R7a)', () => {
+    const line = { basis: null, supplier: 'משקאות שטיינברג', number: 'ST-24108' };
+    expect(rowSub(he, 'he', BASE)).toEqual(line);
+    expect(rowSub(he, 'he', invoiceLevel({ type: 'TOTAL_MISMATCH' }))).toEqual(line);
+    expect(rowSub(he, 'he', invoiceLevel({ type: 'DUPLICATE_INVOICE' }))).toEqual({ ...line, basis: 'incl' });
+    expect(rowSub(he, 'he', invoiceLevel({ type: 'VAT_MISMATCH' }))).toEqual({ ...line, basis: 'vat' });
+    expect(rowSub(en, 'en', BASE)).toEqual({ ...line, supplier: 'Steinberg Drinks' });
   });
-  it('rowSub: no supplier → the fallback; no number → the supplier alone, with no dot left over', () => {
-    expect(stripIsolates(rowSub(he, 'he', row({ supplierName: null, supplierNameEn: null })))).toBe('ספק · ST-24108');
-    for (const none of [null, '', '  ']) expect(rowSub(he, 'he', row({ invoiceNumber: none }))).toBe('משקאות שטיינברג');
+  it('rowSub: no supplier → the fallback; an empty number → none', () => {
+    expect(rowSub(he, 'he', row({ supplierName: null, supplierNameEn: null })).supplier).toBe('ספק');
+    for (const none of [null, '', '  ']) expect(rowSub(he, 'he', row({ invoiceNumber: none })).number).toBeNull();
   });
   it('rowKind: the kind is said once: not when the title or the reason says it, always when nothing else does', () => {
     const reason = (kind: QueueItem['reason']['kind']) => ({ reason: { ruleId: 'r', kind, blockPricePercent: null, bandAgorot: null } });

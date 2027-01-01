@@ -29,9 +29,10 @@ import {
   openAmountText,
   resultText,
 } from '@/lib/invoices/words';
-import { rowSub, rowTitle } from './desk-text';
+import { rowTitle } from './desk-text';
 import type { DecidedGroupView, DecidedItem, DecidedRowView, DeskController } from './desk-types';
 import { Template } from './rich-message';
+import { RowSub } from './row-sub';
 
 type T = Translator<typeof approvalsHe>;
 
@@ -161,7 +162,7 @@ function DecidedRow({ v, c }: { v: DecidedRowView; c: DeskController }) {
         <StatusDot tone="neutral" size="md" className="mt-1.5 forced-color-adjust-none" />
         <span className="min-w-0">
           <span className="block truncate text-row-title font-normal text-fg-secondary">{rowTitle(t, locale, row)}</span>
-          <span className="block truncate text-row-sub text-fg-tertiary">{rowSub(t, locale, row)}</span>
+          <RowSub row={row} className="text-fg-tertiary" />
           <span data-testid="decided-result" className="block truncate text-row-sub text-fg-secondary">
             {decidedLine(t, row, locale)}
           </span>
