@@ -42,17 +42,18 @@ const from = {
 const view = (replyUrl: string | null, locale: 'he' | 'en' = 'he') => letterView(lettersFromServer([server(replyUrl)], []).letters[0]!, from, locale);
 
 describe('the link inside the letter', () => {
-  it('on: one line of the message, after the date and before the signature', () => {
+  it('on: alone on its line, after the date and before the signature', () => {
     for (const locale of ['he', 'en'] as const) {
       const lines = view(URL_, locale).message.split('\n');
-      expect(lines.filter((l) => l.includes(URL_))).toHaveLength(1);
-      expect(lines.at(-2)).toContain(URL_);
+      // Exactly the address on its line: one more sign, even an unseen one, and the link is broken.
+      expect(lines.filter((l) => l.includes(URL_))).toEqual([URL_]);
+      expect(lines.at(-2)).toBe(URL_);
     }
   });
   it('off: the message is the one that always went out, with no word about a link', () => {
     const on = view(URL_).message.split('\n');
     const off = view(null).message;
-    expect(off.split('\n')).toEqual(on.filter((l) => !l.includes(URL_)));
+    expect(off.split('\n')).toEqual([...on.slice(0, -3), on.at(-1)]);
     expect(off).not.toMatch(/קישור|https?:|כאן/);
     expect(view(null).handoff).toMatchObject({ token: null, letterId: 'l1', whatsapp: '972501234567' });
   });

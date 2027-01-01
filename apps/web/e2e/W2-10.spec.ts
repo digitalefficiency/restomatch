@@ -72,7 +72,7 @@ test('letters: preview → wa.me href → undo leaves claimed → confirm gives 
   const root = await page.getByTestId('supplier-letter').filter({ has: page.getByTestId('letter-mark-sent') }).first().getAttribute('data-print-root');
   const letter = page.locator(`[data-print-root="${root}"]`);
   const wa = await letter.getByTestId('letter-whatsapp').getAttribute('href');
-  expect(wa).toMatch(/^https:\/\/wa\.me\/\?text=/);
+  expect(wa).toMatch(/^https:\/\/wa\.me\/972\d{8,9}\?text=/);
   const calls: string[] = [];
   page.on('request', (r) => {
     if (r.url().includes('recovery.sendLetter') || r.url().includes('recovery.transition')) calls.push(r.url());

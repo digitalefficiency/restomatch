@@ -205,7 +205,7 @@ export const he = {
   reminder: {
     title: 'תזכורות לספקים',
     hint: 'לחיצה פותחת את ההודעה ורושמת את התזכורת.',
-    link: 'אפשר לענות לנו כאן: {url}',
+    link: 'אפשר לענות לנו כאן:',
     recorded: 'תזכורת נרשמה ב-{date}',
     failed: 'התזכורת לא נרשמה.',
     line: 'תזכורת לספק {supplier} · {count, plural, one {שורה אחת} other {# שורות}}',

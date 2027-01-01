@@ -202,7 +202,7 @@ export const en: Shape<typeof he> = {
   reminder: {
     title: 'Supplier reminders',
     hint: 'A press opens the message and records the reminder.',
-    link: 'You can answer us here: {url}',
+    link: 'You can answer us here:',
     recorded: 'Reminder recorded on {date}',
     failed: 'The reminder was not recorded.',
     line: 'Reminder to {supplier} · {count, plural, one {# claim} other {# claims}}',

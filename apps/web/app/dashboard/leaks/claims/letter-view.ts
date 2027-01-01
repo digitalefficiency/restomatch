@@ -147,7 +147,8 @@ export function letterView(
       ),
       t('claims.text.total', { amount: totalText }),
       t('claims.text.replyBy', { date: replyBy }),
-      ...(letter.handoff?.replyUrl ? [t('claims.text.link', { url: letter.handoff.replyUrl })] : []),
+      ...(letter.handoff?.replyUrl ? // The address stands alone on its line: the translator's direction marks would become part of the link.
+          [t('claims.text.link'), letter.handoff.replyUrl] : []),
       t('claims.text.sign', { signer: signer || restaurant, restaurant }),
     ].join('\n'),
   };

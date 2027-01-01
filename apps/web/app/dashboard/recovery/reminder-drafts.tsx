@@ -66,7 +66,8 @@ function useReminder(supplierId: string, name: string, sender: { restaurant: str
       amount,
       signer: sender.signer || sender.restaurant,
     }),
-    ...d.replyUrls.map((url) => t('reminder.link', { url })),
+    // Each address alone on its line: the translator's direction marks would become part of the link.
+    ...(d.replyUrls.length > 0 ? [t('reminder.link'), ...d.replyUrls] : []),
   ].join('\n');
   const subject = t('reminder.subject', { count, amount });
   return {

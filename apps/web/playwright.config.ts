@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +78,9 @@ export default defineConfig({
       AUTH_URL: `http://localhost:${PORT}`,
       APP_URL: `http://localhost:${PORT}`,
       MAGIC_LINK_FILE,
+      // The supplier's reply page, with a key that lives only as long as this server (never written, never
+      // shared with a real environment). E2E_REPLY_PAGE=off runs the suite as it is before the owner sets one.
+      ...(process.env.E2E_REPLY_PAGE === 'off' ? {} : { CLAIM_PORTAL_SECRET: randomBytes(32).toString('hex') }),
       // The seed does not flag anyone is_platform_admin; this lets /admin render.
       PLATFORM_ADMIN_EMAILS: 'owner@kfar-hazeitim.test',
       NODE_ENV: 'development',
