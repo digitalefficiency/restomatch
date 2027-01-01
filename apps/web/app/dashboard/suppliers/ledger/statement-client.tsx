@@ -6,7 +6,7 @@ import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { trpc } from '@/lib/trpc/client';
 import { formatIls } from '@/lib/money';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatDate } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { Badge, Button, Card, Field, Select, Textarea, type BadgeTone } from '@/lib/components';
@@ -47,7 +47,7 @@ export function StatementClient({
   const t = useT(suppliersNs);
   const locale = useLocale();
   const ils = (agorot: number) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
-  const day = (iso: string | null) => (iso ? formatDate(`${iso}T12:00:00Z`, locale) : '—');
+  const day = (iso: string | null) => (iso ? formatDate(`${iso}T12:00:00Z`, locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');
   const [supplierId, setSupplierId] = useState(initialSupplierId);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +105,7 @@ export function StatementClient({
           {run.data && run.data.skipped.length > 0 ? (
             <p className="text-xs text-muted">
               {t('statement.skipped', {
-                count: formatNumber(run.data.skipped.length, locale),
+                count: run.data.skipped.length,
                 rows: run.data.skipped.slice(0, 8).map((s) => s.row).join(', '),
               })}
             </p>
@@ -131,8 +131,8 @@ export function StatementClient({
             </p>
             <p>
               {t('statement.matched', {
-                invoices: formatNumber(result.matched.invoices, locale),
-                credits: formatNumber(result.matched.credits, locale),
+                invoices: result.matched.invoices,
+                credits: result.matched.credits,
               })}
             </p>
           </div>
@@ -143,7 +143,7 @@ export function StatementClient({
           ) : (
             <>
               <h2 className="mt-4 text-base font-semibold text-ink">
-                {t('statement.flagsTitle', { count: formatNumber(result.flags.length, locale) })}
+                {t('statement.flagsTitle', { count: result.flags.length })}
               </h2>
               <ul className="mt-2 divide-y divide-line" data-testid="statement-flags">
                 {result.flags.map((f, i) => (

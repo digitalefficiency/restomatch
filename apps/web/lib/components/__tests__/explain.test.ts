@@ -58,7 +58,11 @@ describe('<Explain> markup and a11y contract', () => {
     const cls = attr(html, 'button', 'class')[0]!.replace(/&amp;/g, '&');
     for (const c of ['min-h-11', 'min-w-11', 'text-primary', 'rounded-control', '[[data-mode=field]_&]:min-h-12', 'print:hidden']) expect(cls).toContain(c);
     expect(cls).not.toMatch(/#[0-9a-f]{3,6}/i);
-    expect(attr(html, 'div', 'class').some((c) => c.includes('border-s-2') && c.includes('print:!block'))).toBe(true);
+    // UNSLOP-07 (item 17 of the report): the panel is quiet text under its line, with no stripe at the side.
+    const panel = attr(html, 'div', 'class').filter((c) => c.includes('print:!block'));
+    expect(panel).toHaveLength(1);
+    expect(panel[0]).toContain('text-muted');
+    expect(panel[0]).not.toMatch(/\bborder(-|\b)/);
   });
 
   it('the three labels render from the explain namespace (he and en)', () => {

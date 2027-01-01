@@ -23,7 +23,7 @@ describe('foldDigest (G-06 over-cap rows → one message)', () => {
     expect(msg!.rowIds).toEqual(['r01', 'r02', 'r03']);
     expect(msg!.dedupeKey).toBe('digest:rest-1:u-1:email:2026-11-08');
     expect(msg!.subject).toBe('סיכום עדכונים · 3');
-    expect(msg!.body.split('\n')).toEqual(['3 עדכונים שחיכו לך מאתמול:', '• התראה 1', '• התראה 2', '• התראה 3']);
+    expect(msg!.body.split('\n')).toEqual(['3 עדכונים שחיכו לכם מאתמול:', '• התראה 1', '• התראה 2', '• התראה 3']);
   });
 
   it('ignores non-digest rows and splits by person, channel and Israel day (not UTC day)', () => {

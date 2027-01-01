@@ -304,8 +304,8 @@ export function InvoiceCorrection({
           data-testid="correction-error"
           className={
             openQuestions
-              ? 'rounded-md border-s-4 border-line bg-surface-2 px-3 py-2 text-sm text-ink'
-              : 'rounded-md border-s-4 border-danger bg-danger/5 px-3 py-2 text-sm text-danger'
+              ? 'rounded-md bg-surface-2 px-3 py-2 text-sm text-ink'
+              : 'rounded-md bg-danger/5 px-3 py-2 text-sm text-danger'
           }
         >
           {error}
@@ -345,7 +345,7 @@ export function InvoiceCorrection({
         <div
           role="status"
           data-testid="invoice-duplicate-notice"
-          className="rounded-md border-s-4 border-line bg-surface-2 px-3 py-2 text-sm text-ink"
+          className="rounded-md bg-surface-2 px-3 py-2 text-sm text-ink"
         >
           {t('correction.duplicateOf', { number: invoice.duplicateOf.invoiceNumber })}
         </div>
@@ -355,7 +355,7 @@ export function InvoiceCorrection({
         <div
           role="status"
           data-testid={invoice.ocrFailed ? 'invoice-ocr-failed' : 'invoice-ocr-pending'}
-          className="rounded-md border-s-4 border-line bg-surface-2 px-3 py-2 text-sm text-ink"
+          className="rounded-md bg-surface-2 px-3 py-2 text-sm text-ink"
         >
           {invoice.ocrFailed
             ? invoice.ocrFailureReason === 'quota_exceeded'
@@ -369,14 +369,14 @@ export function InvoiceCorrection({
         <div
           role="status"
           data-testid="invoice-lines-locked"
-          className="rounded-md border-s-4 border-line bg-surface-2 px-3 py-2 text-sm text-ink"
+          className="rounded-md bg-surface-2 px-3 py-2 text-sm text-ink"
         >
           {t(`correction.linesLocked.${lockNotice}`)}
         </div>
       ) : null}
 
       {/* Header */}
-      <Card flow elevated padding="lg">
+      <Card elevated padding="lg">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-ink">{t('correction.details')}</h2>

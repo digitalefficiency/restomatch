@@ -1542,7 +1542,7 @@ export const receivingRouter = router({
       // Pilot rule: one order = one invoice. Only an owner / manager may put a
       // second invoice on a receipt — a receiver's re-scan resumes the first.
       if (input.additionalInvoice && ctx.session.role !== 'owner' && ctx.session.role !== 'manager') {
-        throw new TRPCError({ code: 'FORBIDDEN', message: 'רק בעלים או מנהל יכולים להוסיף חשבונית שנייה לקבלה' });
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'רק בעלים או ניהול יכולים להוסיף חשבונית שנייה לקבלה' });
       }
       // S4 / A.8: the worker fetches this URL server-side. Only a signed URL on
       // our private invoice-scans bucket is acceptable (no SSRF to internal hosts).
@@ -2261,7 +2261,7 @@ async function linesLockReason(
 }
 
 const LINES_LOCKED_MSG: Record<'consolidated' | 'credit_note' | 'claim' | 'settled' | 'decided', string> = {
-  consolidated: 'חשבונית ריכוז מוצלבת מול תעודות המשלוח — אין בה עריכת שורות ידנית',
+  consolidated: 'חשבונית מרכזת מותאמת מול תעודות המשלוח — אין בה עריכת שורות ידנית',
   credit_note: 'לחשבונית יש הודעת זיכוי רשומה — אי אפשר לשנות את שורותיה',
   claim: 'יש לחשבונית בקשת זיכוי עם היסטוריה — השורות נעולות, והבקשה נשארת במעקב ההחזרים',
   settled: 'החשבונית כבר אושרה או שולמה — אי אפשר לשנות את שורותיה',

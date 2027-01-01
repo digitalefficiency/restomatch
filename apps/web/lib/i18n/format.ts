@@ -15,20 +15,37 @@ function toDate(value: DateInput): Date {
   return value instanceof Date ? value : new Date(value);
 }
 
-export function formatDate(
-  value: DateInput,
-  locale: Locale,
-  opts: Intl.DateTimeFormatOptions = {},
-): string {
+/** The one way a day is written: `30.12.2026` in Hebrew, `30/12/2026` in English (Israel time), built from parts. */
+export function formatDay(value: DateInput, locale: Locale): string {
+  const parts = new Intl.DateTimeFormat(intlLocaleOf(locale), {
+    timeZone: TZ,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(toDate(value));
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+  return [get('day'), get('month'), get('year')].join(locale === 'he' ? '.' : '/');
+}
+
+/** `10:00`, 24 hours, Israel time. */
+export function formatClock(value: DateInput, locale: Locale): string {
+  return new Intl.DateTimeFormat(intlLocaleOf(locale), {
+    timeZone: TZ,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(toDate(value));
+}
+
+/** Without options: the day as `formatDay` writes it. Options are for a part of a date (a month, a weekday, a time). */
+export function formatDate(value: DateInput, locale: Locale, opts?: Intl.DateTimeFormatOptions): string {
+  if (!opts) return formatDay(value, locale);
   return new Intl.DateTimeFormat(intlLocaleOf(locale), { timeZone: TZ, ...opts }).format(toDate(value));
 }
 
-export function formatDateTime(
-  value: DateInput,
-  locale: Locale,
-  opts: Intl.DateTimeFormatOptions = {},
-): string {
-  return formatDate(value, locale, { dateStyle: 'short', timeStyle: 'short', ...opts });
+/** `30.12.2026 · 10:00`. */
+export function formatDateTime(value: DateInput, locale: Locale): string {
+  return `${formatDay(value, locale)} · ${formatClock(value, locale)}`;
 }
 
 export function formatNumber(value: number, locale: Locale, opts: Intl.NumberFormatOptions = {}): string {

@@ -52,7 +52,7 @@ export interface CopyScreen {
 export const SCREENS: CopyScreen[] = [
   // Phone task — 390×844
   { id: 'receiver-home', route: '/dashboard', role: 'receiver', vp: 'phone', type: 'phone', baseline: { first: 24, page: 24, blocks: 0 }, note: 'r7: Hebrew (was the seed receiver\'s English); first with records collapsed: the no-PO note is first-screen', adopter: 'W2-05' },
-  { id: 'receiving-board', route: '/dashboard/receiving', role: 'receiver', vp: 'phone', type: 'phone', baseline: { first: 26, page: 26, blocks: 0 }, note: 'r7: Hebrew (was the seed receiver\'s English); first with records collapsed: the no-PO note is first-screen', adopter: 'W2-05' },
+  { id: 'receiving-board', route: '/dashboard/receiving', role: 'receiver', vp: 'phone', type: 'phone', baseline: { first: 9, page: 9, blocks: 0 }, note: '"קבלות": only what was received today, and its rows are data; 4 with receipts, 9 on a day without any', adopter: 'UNSLOP-08' },
   { id: 'chef-home', route: '/dashboard', role: 'chef', vp: 'phone', type: 'phone', baseline: { first: 46, page: 46, blocks: 0 }, note: "r7: + the question line 'N מוצרים מחכים לשאלה: זה אותו מוצר?' + 'ענו על השאלות' (9)", adopter: 'W2-08' },
   { id: 'count', route: '/dashboard/inventory/count', role: 'manager', vp: 'phone', type: 'phone', baseline: { first: 22, page: 22, blocks: 1 }, adopter: 'W2-07' },
   { id: 'manager-approvals', route: '/dashboard/approvals', role: 'manager', vp: 'phone', type: 'phone', baseline: { first: 25, page: 25, blocks: 0 }, note: "approval cards are data (W2-04 desk); r7: + the duplicate (4) and VAT (5) lines under the tiles; 'ממתין לאחרים' + 'צפייה בלבד' are first-screen with records collapsed", adopter: 'W2-04' },

@@ -6,7 +6,8 @@ import { leakCheck as lc } from '@restomatch/api';
 import { PLAN_SEED } from '@restomatch/db';
 import { authDb } from '@/lib/authDb';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
+import { formatDay } from '@/lib/components/money/format';
+import { formatNumber, formatPercent } from '@/lib/i18n/format';
 import { leakCheck } from '@/lib/i18n/messages/leakCheck';
 import { formatIls } from '@/lib/money';
 import { DemoCta } from './DemoCta';
@@ -121,7 +122,7 @@ export default async function LeakCheckResultPage({ searchParams }: { searchPara
       </p>
       <p className="mt-2 text-sm text-subtle">
         {t('result.analysed', { n: report.analysedInvoices })} ·{' '}
-        {t('result.expires', { date: formatDate(view.expiresAt, locale, { dateStyle: 'medium' }) })}
+        {t('result.expires', { date: formatDay(view.expiresAt, locale) })}
       </p>
 
       {report.findings.length > 0 ? (
@@ -155,7 +156,7 @@ export default async function LeakCheckResultPage({ searchParams }: { searchPara
                         {inv(f.invoiceIndex)?.fileName}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3 text-end font-semibold tabular-nums text-danger">
+                    <td className="whitespace-nowrap px-5 py-3 text-end font-semibold tabular-nums text-ink">
                       {ils(f.amountAgorot)}
                     </td>
                   </tr>
@@ -168,7 +169,7 @@ export default async function LeakCheckResultPage({ searchParams }: { searchPara
                   Σ
                 </td>
                 <td className="hidden sm:table-cell" />
-                <td className="whitespace-nowrap px-5 py-3 text-end font-extrabold tabular-nums text-danger">
+                <td className="whitespace-nowrap px-5 py-3 text-end font-extrabold tabular-nums text-ink">
                   {ils(leak)}
                 </td>
               </tr>

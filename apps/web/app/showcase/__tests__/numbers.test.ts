@@ -3,7 +3,8 @@ import { SHOWCASE_VAT_RATE } from '../_lib/money';
 import { mockText } from '../_lib/mockText';
 import { invoiceAudits } from '../dashboard/invoices/_mock';
 import { supplierProfiles } from '../dashboard/suppliers/[supplierId]/_mock';
-import { MOCK_SUPPLIERS, mockReconcile } from '../receiver/_mock';
+import { fromAuditRecord, fromAuditRecordToCompare } from '../dashboard/_components/scanDataAdapters';
+import { MOCK_SUPPLIERS, mockReconcile, receiptGaps } from '../receiver/_mock';
 
 /**
  * The client clicks through the showcase: the same invoice must carry the same
@@ -78,10 +79,25 @@ describe('showcase numbers agree across screens', () => {
       expect(billed, s.supplierId).toBe(audit.totalInvoiceIls);
       // The receiver can't know about a duplicate number; every other gap matches.
       if (audit.status !== 'blocked') expect(r.summary.headlineDelta, s.supplierId).toBe(audit.savingsCapturedIls);
+      if (audit.status !== 'blocked') expect(receiptGaps(r), s.supplierId).toBe(audit.discrepanciesCount);
       // English names match the rest of the showcase.
       expect(s.supplierNameEn, s.supplierId).toBe(mockText(s.supplierName, 'en'));
       for (const l of r.lines) expect(l.productNameEn, l.productName).toBe(mockText(l.productName, 'en'));
     }
+  });
+
+  it('a supplier has one company number, on its page and on its papers', () => {
+    for (const r of invoiceAudits()) {
+      const id = supplierProfiles()[r.supplierId]!.metadata.businessId;
+      expect(fromAuditRecord(r).supplierBusinessId, r.supplierId).toBe(id);
+      expect(fromAuditRecordToCompare(r).data.supplierBusinessId, r.supplierId).toBe(id);
+    }
+  });
+
+  it('the timeline quotes the confidence the scan shows', () => {
+    const inv = byNumber('INV-7821');
+    const pct = Math.round(fromAuditRecord(inv).ocrConfidence * 100);
+    expect(inv.timeline.map((e) => e.detail)).toContain(`קריאת החשבונית, ${pct}% ביטחון`);
   });
 
   it('VAT is 18%', () => {

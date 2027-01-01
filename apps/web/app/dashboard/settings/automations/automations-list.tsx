@@ -7,7 +7,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { automations as ns } from '@/lib/i18n/messages/automations';
 import { localizeServerError } from '@/lib/serverErrors';
 import { trpc } from '@/lib/trpc/client';
-import { AutomationRowBody, itemText, rolesText, type AutomationRowView } from './rows';
+import { AutomationRowBody, audienceText, itemText, type AutomationRowView } from './rows';
 
 export function AutomationsList({ rows, canEdit }: { rows: AutomationRowView[]; canEdit: boolean }) {
   const t = useT(ns);
@@ -33,7 +33,7 @@ export function AutomationsList({ rows, canEdit }: { rows: AutomationRowView[]; 
   return (
     <>
       {!canEdit ? <p className="mb-4 text-sm text-muted">{t('page.readOnly')}</p> : null}
-      <ul className="space-y-3">
+      <ul className="divide-y divide-line-rule rounded-card border border-line-rule bg-surface px-4 shadow-e1">
         {rows.map((row) => {
           const switchable = canEdit && row.controllable && !row.killed && !row.blockedBy;
           return (
@@ -52,14 +52,24 @@ export function AutomationsList({ rows, canEdit }: { rows: AutomationRowView[]; 
                     })}
                     disabled={!switchable || save.isPending}
                     onClick={() => setPending(row)}
-                    className={cn(
-                      'inline-flex min-h-11 min-w-16 items-center rounded-full p-1 transition-colors',
-                      'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                      'disabled:cursor-not-allowed disabled:opacity-60',
-                      row.on ? 'justify-end bg-primary' : 'justify-start bg-surface-2 ring-1 ring-line',
-                    )}
+                    // The button is the 44 px touch area; the track inside it is the 44 × 26 switch (SPEC §5).
+                    // -my-2.5 keeps that height out of the row's own.
+                    className="group -my-2.5 inline-flex min-h-11 w-11 items-center rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed"
                   >
-                    <span aria-hidden className="block size-7 rounded-full bg-surface shadow-card" />
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'inline-flex h-[1.625rem] w-11 items-center rounded-pill p-[3px] transition-colors duration-short ease-standard forced-colors:border forced-colors:border-[color:ButtonText]',
+                        !switchable ? 'bg-line' : row.on ? 'bg-action group-hover:bg-action-hover' : 'bg-line-strong',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'size-5 rounded-full bg-surface shadow-e1 transition-transform duration-short ease-standard forced-colors:border forced-colors:border-[color:ButtonText]',
+                          row.on && 'ltr:translate-x-[1.125rem] rtl:-translate-x-[1.125rem]',
+                        )}
+                      />
+                    </span>
                   </button>
                 ) : undefined
               }
@@ -76,10 +86,10 @@ export function AutomationsList({ rows, canEdit }: { rows: AutomationRowView[]; 
           pending
             ? turningOn
               ? t('confirm.onBody', {
-                  roles: rolesText(pending.audience, locale),
+                  audience: audienceText(t, pending.audience, locale),
                   when: itemText(t, pending.key, 'when'),
                 })
-              : t('confirm.offBody', { roles: rolesText(pending.audience, locale) })
+              : t('confirm.offBody', { audience: audienceText(t, pending.audience, locale) })
             : null
         }
         confirmLabel={turningOn ? t('confirm.on') : t('confirm.off')}

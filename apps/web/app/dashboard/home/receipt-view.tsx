@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatClock, formatDay } from '@/lib/components/money/format';
+import { formatNumber } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import type { Translator } from '@/lib/i18n/translate';
 import type { he as overviewHe } from '@/lib/i18n/messages/overview/he';
@@ -51,7 +52,9 @@ export function ReceiptView({
             {receipt.status === 'partial' || receipt.status === 'rejected' ? t('board.cta.partial') : t('board.cta.received')}
           </span>
           <span aria-hidden="true">·</span>
-          <span className="tabular-nums">{formatDate(receipt.receivedAt, locale, { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+          <span className="tabular-nums">
+            {formatDay(receipt.receivedAt, locale)} · {formatClock(receipt.receivedAt, locale)}
+          </span>
           <span aria-hidden="true">·</span>
           <span>{t('board.receipt.readOnly')}</span>
         </p>

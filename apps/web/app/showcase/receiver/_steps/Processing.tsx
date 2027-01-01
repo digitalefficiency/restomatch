@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, FileScan, Loader2, Package, Scale } from 'lucide-react';
+import { Check, Circle, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   mockReconcile,
@@ -8,6 +8,7 @@ import {
   type ReconciliationLine,
   type ReconciliationResult,
 } from '../_mock';
+import { cn } from '@/lib/components/cn';
 import { useDir, useT } from '@/lib/i18n/client';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { StepHeader } from './SupplierSelect';
@@ -88,9 +89,9 @@ function ocrToReconciliation(
 }
 
 const STEPS = [
-  { id: 'ocr', label: 'steps.processing.ocr', icon: FileScan, duration: 1100 },
-  { id: 'catalog', label: 'steps.processing.catalog', icon: Package, duration: 900 },
-  { id: 'compare', label: 'steps.processing.compare', icon: Scale, duration: 800 },
+  { id: 'ocr', label: 'steps.processing.ocr', duration: 1100 },
+  { id: 'catalog', label: 'steps.processing.catalog', duration: 900 },
+  { id: 'compare', label: 'steps.processing.compare', duration: 800 },
 ] as const;
 
 export function Processing({ supplierId, imageUrl, onComplete }: Props) {
@@ -176,83 +177,56 @@ export function Processing({ supplierId, imageUrl, onComplete }: Props) {
         subtitle={t('steps.processing.subtitle')}
       />
 
-      <div className="relative overflow-hidden rounded-2xl border border-line bg-surface p-6 shadow-card">
-        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px flow-stream" />
-        <div className="space-y-4">
+      <div className="rounded-card border border-line-rule bg-surface p-5 shadow-e1">
+        <ol className="space-y-4">
           {STEPS.map((step, idx) => {
-            const Icon = step.icon;
             const isDone = idx < currentStep;
             const isActive = idx === currentStep;
-            const isPending = idx > currentStep;
-
             return (
-              <div
-                key={step.id}
-                className={`proc-step flex items-center gap-4 p-3 rounded-xl transition-all ${
-                  isActive ? 'bg-primary/8 border border-primary/25' : 'bg-transparent'
-                }`}
-              >
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
-                    isDone
-                      ? 'bg-primary/12 text-primary ring-1 ring-primary/25'
-                      : isActive
-                        ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
-                        : 'bg-surface-2 text-subtle ring-1 ring-line'
-                  }`}
-                >
+              <li key={step.id} className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-fg-secondary" aria-hidden="true">
                   {isDone ? (
-                    <Check className="w-5 h-5" strokeWidth={3} />
+                    <Check className="h-5 w-5" />
                   ) : isActive ? (
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
                   ) : (
-                    <Icon className="w-5 h-5" />
+                    <Circle className="h-5 w-5" />
                   )}
-                </div>
-                <div className="flex-1">
-                  <div
-                    className={`font-medium ${
-                      isPending ? 'text-subtle' : 'text-ink'
-                    }`}
-                  >
-                    {t(step.label)}
-                  </div>
-                  <div className="text-sm text-muted mt-0.5">
+                </span>
+                <div>
+                  <p className={cn('text-body text-fg', isActive && 'font-medium')}>{t(step.label)}</p>
+                  <p className="text-body-sm text-fg-secondary">
                     {isDone
                       ? t('steps.processing.done')
                       : isActive
                         ? t('steps.processing.running')
                         : t('steps.processing.waiting')}
-                  </div>
+                  </p>
                 </div>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ol>
 
-        <div className="mt-6 pt-4 border-t border-line">
-          <div className="flex items-center justify-between text-sm text-muted">
+        <div className="mt-5 border-t border-line-rule pt-4">
+          <div className="flex items-center justify-between text-body-sm text-fg-secondary">
             <span>
               {t('steps.processing.progress', {
                 current: Math.min(currentStep + 1, STEPS.length),
                 total: STEPS.length,
               })}
             </span>
-            <span className="tabular-nums">
-              {Math.round((currentStep / STEPS.length) * 100)}%
-            </span>
+            <span className="num">{Math.round((currentStep / STEPS.length) * 100)}%</span>
           </div>
           <div
             role="progressbar"
+            aria-label={t('steps.processing.title')}
             aria-valuemin={0}
             aria-valuemax={STEPS.length}
             aria-valuenow={currentStep}
-            className="mt-2 h-1.5 bg-surface-2 rounded-full overflow-hidden"
+            className="mt-2 h-1 overflow-hidden rounded-full bg-line-rule"
           >
-            <div
-              className="h-full flow-stream transition-all duration-500 ease-out"
-              style={{ width: `${(currentStep / STEPS.length) * 100}%` }}
-            />
+            <div className="h-full bg-primary" style={{ width: `${(currentStep / STEPS.length) * 100}%` }} />
           </div>
         </div>
       </div>

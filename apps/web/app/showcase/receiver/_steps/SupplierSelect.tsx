@@ -1,9 +1,12 @@
 'use client';
 
-import { ArrowLeft, Check, Clock, Package } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { Button } from '@/lib/components/Button';
+import { cn } from '@/lib/components/cn';
+import { StatusDot } from '@/lib/components/feedback/StatusChip';
 import { useDir, useLocale, useT } from '@/lib/i18n/client';
-import { formatNumber } from '@/lib/i18n/format';
 import { receiving } from '@/lib/i18n/messages/receiving';
+import { showcase } from '@/lib/i18n/messages/showcase';
 import { formatIls } from '@/lib/money';
 import { localTime } from '../../_lib/time';
 import { MOCK_SUPPLIERS, type MockSupplierExpectation } from '../_mock';
@@ -14,104 +17,71 @@ interface Props {
   onContinue: () => void;
 }
 
+/** The demo's first step, under the name it has in the demo's menu. */
 export function SupplierSelect({ selected, onSelect, onContinue }: Props) {
   const t = useT(receiving);
+  const s = useT(showcase);
   const locale = useLocale();
   const dir = useDir();
 
   return (
     <div dir={dir}>
-      <StepHeader
-        eyebrow={t('steps.stepOf', { current: 1, total: 5 })}
-        title={t('steps.supplier.title')}
-        subtitle={t('steps.supplier.subtitle')}
-      />
+      <h1 tabIndex={-1} data-step-heading="" className="text-title-lg text-fg outline-none">
+        {s('layout.nav.receiver')}
+      </h1>
+      <p className="mt-1 text-body text-fg-secondary">{t('steps.stepOf', { current: 1, total: 5 })}</p>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-8">
-        {MOCK_SUPPLIERS.map((s) => {
-          const isSelected = selected?.supplierId === s.supplierId;
+      <h2 className="mt-6 text-title-sm text-fg">{t('steps.supplier.title')}</h2>
+      <p className="mt-0.5 text-body text-fg-secondary">{t('steps.supplier.subtitle')}</p>
+
+      <div className="mb-8 mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+        {MOCK_SUPPLIERS.map((m) => {
+          const isSelected = selected?.supplierId === m.supplierId;
           return (
             <button
-              key={s.supplierId}
+              key={m.supplierId}
               type="button"
-              onClick={() => onSelect(s)}
-              className={`supplier-card group relative overflow-hidden text-start rounded-2xl border p-5 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
-                isSelected
-                  ? 'border-primary/50 bg-primary/8 shadow-glow-primary'
-                  : 'border-line bg-surface hover:border-primary/40 shadow-card'
-              }`}
+              aria-pressed={isSelected}
+              onClick={() => onSelect(m)}
+              className={cn(
+                'supplier-card rounded-card border bg-surface p-4 text-start shadow-e1 transition-colors duration-micro ease-standard sm:p-5',
+                isSelected ? 'border-primary ring-1 ring-inset ring-primary' : 'border-line-rule hover:border-line-strong',
+              )}
             >
-              {isSelected ? (
-                <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px flow-stream" />
-              ) : null}
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <div
-                    aria-hidden="true"
-                    className="w-12 h-12 rounded-xl bg-primary/12 border border-primary/25 flex items-center justify-center font-bold text-primary"
-                  >
-                    {locale === 'en' && s.supplierNameEn ? initialsOf(s.supplierNameEn) : s.supplierInitials}
-                  </div>
-                  <div>
-                    <div className="font-semibold text-ink text-base">
-                      {locale === 'en' && s.supplierNameEn ? s.supplierNameEn : s.supplierName}
-                    </div>
-                    <div className="text-sm text-muted flex items-center gap-2 mt-0.5">
-                      <Clock className="w-3 h-3" />
-                      <span className="tabular-nums">
-                        {localTime(s.expectedAt)}
-                      </span>
-                      <span className="text-subtle">·</span>
-                      <Package className="w-3 h-3" />
-                      <span className="tabular-nums">
-                        {t('steps.supplier.items', { count: formatNumber(s.totalLines, locale) })}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                {isSelected ? (
-                  <div className="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-glow-primary">
-                    <Check className="w-4 h-4" strokeWidth={3} />
-                  </div>
-                ) : null}
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted">
-                  {s.hasActiveReceipt ? (
-                    <span className="text-warn font-medium">{t('steps.supplier.receiptStarted')}</span>
-                  ) : (
-                    <span>
-                      {s.poIds.length === 1
-                        ? t('steps.supplier.expectedOnePo')
-                        : t('steps.supplier.expectedPos', { count: s.poIds.length })}
-                    </span>
-                  )}
+              <span className="flex items-start justify-between gap-3">
+                <span className="text-body font-medium text-fg">
+                  {locale === 'en' && m.supplierNameEn ? m.supplierNameEn : m.supplierName}
                 </span>
-                <span className="font-semibold text-ink tabular-nums">
-                  {formatIls(s.totalEstimated, { locale })}
-                </span>
-              </div>
+                {isSelected ? <Check className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /> : null}
+              </span>
+              <span className="mt-0.5 block text-body-sm text-fg-secondary">
+                <span className="num">{localTime(m.expectedAt)}</span>
+                {' · '}
+                {s('receiver.items', { count: m.totalLines })}
+              </span>
+              <span className="mt-3 flex items-baseline justify-between gap-3 text-body-sm">
+                {m.hasActiveReceipt ? (
+                  <span className="inline-flex items-center gap-1.5 text-fg">
+                    <StatusDot tone="warn" />
+                    {t('steps.supplier.receiptStarted')}
+                  </span>
+                ) : (
+                  <span className="text-fg-secondary">{s('receiver.expected', { count: m.poIds.length })}</span>
+                )}
+                <bdi className="num text-body font-medium text-fg">{formatIls(m.totalEstimated, { locale })}</bdi>
+              </span>
             </button>
           );
         })}
       </div>
 
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          className="text-sm text-muted hover:text-ink underline underline-offset-4 decoration-line"
-        >
+      <div className="flex items-center justify-between gap-3">
+        <Button type="button" variant="tertiary" size="lg" className="px-0">
           {t('steps.supplier.notListed')}
-        </button>
-        <button
-          type="button"
-          disabled={!selected}
-          onClick={onContinue}
-          className="inline-flex items-center gap-2 bg-primary hover:brightness-110 disabled:bg-surface-2 disabled:text-subtle text-on-primary min-h-12 rounded-xl px-5 py-3 font-medium shadow-glow-primary disabled:shadow-none transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-bg focus-visible:ring-primary"
-        >
+        </Button>
+        <Button type="button" size="lg" disabled={!selected} onClick={onContinue}>
           {t('steps.supplier.continue')}
-          <ArrowLeft className="w-4 h-4 ltr:-scale-x-100" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -151,13 +121,4 @@ export function StepHeader({
       {subtitle ? <p className="max-w-2xl text-base text-muted">{subtitle}</p> : null}
     </div>
   );
-}
-
-/** "Avi's Greengrocer" → "AG" — the avatar follows the name shown beside it. */
-function initialsOf(name: string): string {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('');
 }

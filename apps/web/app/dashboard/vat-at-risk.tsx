@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Copy, FileWarning, Mail, MessageCircle } from 'lucide-react';
-import { Badge, Button, cn, useToast } from '@/lib/components';
+import { CheckCircle2, Copy, Mail, MessageCircle } from 'lucide-react';
+import { Badge, Button, StatusDot, cn, useToast } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { originalProps } from '@/lib/i18n/original';
@@ -103,9 +103,9 @@ export function VatAtRiskCard({
   const minDays = Math.min(...rows.map((r) => r.daysLeft));
   const urgency: 'neutral' | 'warn' | 'danger' = minDays <= 7 ? 'danger' : minDays <= 30 ? 'warn' : 'neutral';
   const tone = {
-    neutral: { border: 'border-line', rail: 'bg-line-strong', icon: 'text-muted', badge: 'neutral' as const, amount: 'text-ink' },
-    warn: { border: 'border-warn/40', rail: 'bg-warn', icon: 'text-warn', badge: 'warning-solid' as const, amount: 'text-warn' },
-    danger: { border: 'border-danger/40', rail: 'bg-danger', icon: 'text-danger', badge: 'danger-solid' as const, amount: 'text-danger' },
+    neutral: { border: 'border-line', dot: 'neutral' as const, badge: 'neutral' as const },
+    warn: { border: 'border-warn/40', dot: 'warn' as const, badge: 'warning-solid' as const },
+    danger: { border: 'border-danger/40', dot: 'leak' as const, badge: 'danger-solid' as const },
   }[urgency];
 
   return (
@@ -113,13 +113,13 @@ export function VatAtRiskCard({
       data-testid="vat-at-risk-card"
       data-state="at-risk"
       data-urgency={urgency}
-      className={cn('relative mt-4 overflow-hidden rounded-2xl border bg-surface p-5 shadow-card', tone.border)}
+      className={cn('mt-4 rounded-2xl border bg-surface p-5 shadow-card', tone.border)}
     >
-      <span aria-hidden="true" className={cn('absolute inset-y-0 start-0 w-1', tone.rail)} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 font-semibold text-ink">
-            <FileWarning className={cn('h-5 w-5 shrink-0', tone.icon)} aria-hidden="true" />
+            {/* The sign is a dot beside the title, not a stripe down the side (UNSLOP-07 · item 17). */}
+            <StatusDot tone={tone.dot} />
             {t('card.title')}
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">{t('card.subtitle', { threshold })}</p>
@@ -132,7 +132,7 @@ export function VatAtRiskCard({
       <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-1">
         <div>
           <p className="text-xs font-semibold text-muted">{t('card.amountLabel')}</p>
-          <p className={cn('text-2xl font-semibold tabular-nums', tone.amount)} data-testid="vat-at-risk-total">
+          <p className="text-2xl font-semibold tabular-nums text-ink" data-testid="vat-at-risk-total">
             {formatIls(total, { locale })}
           </p>
         </div>

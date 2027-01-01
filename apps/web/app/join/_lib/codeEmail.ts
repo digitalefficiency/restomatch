@@ -1,5 +1,6 @@
 import 'server-only';
 import { isEmailConfigured, sendEmail } from '@/lib/email';
+import { emailCodeHtml, emailNoteHtml, renderEmail } from '@/lib/emailTemplates';
 
 /** HTML-escape for the few dynamic values in the code e-mail. */
 function esc(s: string): string {
@@ -16,11 +17,13 @@ export function joinCodeEmail(input: { code: string; restaurantName: string | nu
   const tail = he
     ? 'הקוד תקף ל-10 דקות. לא ביקשתם? אפשר להתעלם מהמייל.'
     : "The code is valid for 10 minutes. Didn't ask for it? You can ignore this e-mail.";
-  const dir = he ? 'rtl' : 'ltr';
-  const html = `<div dir="${dir}" style="font-family:Arial,sans-serif;font-size:16px;color:#1a1d21">
-<p>${esc(lead)}</p>
-<p style="font-size:28px;font-weight:700;letter-spacing:6px" dir="ltr">${esc(input.code)}</p>
-<p style="color:#4a5058">${esc(tail)}</p></div>`;
+  const html = renderEmail({
+    locale: input.locale,
+    preview: lead,
+    heading: he ? 'הקוד שלכם להצטרפות' : 'Your join code',
+    bodyHtml: `${esc(lead)}${emailCodeHtml(input.code)}${emailNoteHtml(tail)}`,
+    footer: false,
+  });
   const text = `${lead}\n\n${input.code}\n\n${tail}`;
   return { subject, html, text };
 }
@@ -87,11 +90,14 @@ export function joinSignInEmail(input: { url: string; restaurantName: string | n
     : 'This address already has a RestoMatch account. Sign in as usual to finish joining:';
   const cta = he ? 'כניסה והצטרפות' : 'Sign in and join';
   const tail = he ? 'לא ביקשתם? אפשר להתעלם מהמייל.' : "Didn't ask for it? You can ignore this e-mail.";
-  const dir = he ? 'rtl' : 'ltr';
-  const html = `<div dir="${dir}" style="font-family:Arial,sans-serif;font-size:16px;color:#1a1d21">
-<p>${esc(lead)}</p>
-<p><a href="${esc(input.url)}" style="display:inline-block;padding:12px 20px;background:#0b5cad;color:#ffffff;text-decoration:none;border-radius:8px">${esc(cta)}</a></p>
-<p style="color:#4a5058">${esc(tail)}</p></div>`;
+  const html = renderEmail({
+    locale: input.locale,
+    preview: lead,
+    heading: subject,
+    bodyHtml: `<p style="margin:0 0 10px">${esc(lead)}</p>`,
+    cta: { label: cta, url: input.url },
+    footer: tail,
+  });
   const text = `${lead}\n\n${input.url}\n\n${tail}`;
   return { subject, html, text };
 }

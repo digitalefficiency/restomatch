@@ -12,7 +12,7 @@ import { collectPageErrors, e2eSql } from './helpers';
  *      wa.me with E.164 digits (052… → 97252…). Opening the draft queues nothing.
  *   2. "זיכויים שמחכים לאישור" → the desk's credit-line card (`#credit-suggestions`):
  *      "סגירה עם השורה" on the supplier's ₪20.00 credit line → "הצעת שיוך" (W3-11's one
- *      engine) proposes the exact ₪20.00 request → "אשר שיוך" books exactly that claim.
+ *      engine) proposes the exact ₪20.00 request → "אישור השיוך" books exactly that claim.
  *
  * The spec makes its own supplier, invoices and claims (never the demo seed's rows) and
  * removes them afterwards; audit_log is append-only, so its rows stay.
@@ -147,7 +147,7 @@ test.describe('AU-03 · digest links land on the right desk row', () => {
     await form.getByRole('button', { name: 'הצעת שיוך' }).click();
     await expect(form.getByTestId('allocation-basis')).toContainText('הסכום תואם בקשת זיכוי אחת בדיוק');
     await expect(form.locator('input[type="checkbox"]:checked')).toHaveCount(1);
-    await form.getByRole('button', { name: 'אשר שיוך' }).click();
+    await form.getByRole('button', { name: 'אישור השיוך' }).click();
 
     const sql = e2eSql();
     try {

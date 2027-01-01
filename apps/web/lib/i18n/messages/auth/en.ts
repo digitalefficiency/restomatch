@@ -119,7 +119,7 @@ export const en: Shape<typeof he> = {
   mail: {
     sentTo: 'We sent a sign-in link to {email}, valid for 24 hours.',
     resend: 'Resend',
-    resendIn: 'Resend in {seconds} seconds',
+    resendIn: 'Resend in {seconds} s',
     resent: 'We sent a new link.',
     openGmail: 'Open Gmail',
     openOutlook: 'Open Outlook',
@@ -223,7 +223,7 @@ export const en: Shape<typeof he> = {
     sentTo: 'If {email} is registered with us, we sent it a reset link.',
     sentGeneric: 'If the address is registered with us, we sent it a reset link.',
     resend: 'Resend',
-    resendIn: 'Resend in {seconds} seconds',
+    resendIn: 'Resend in {seconds} s',
     otherEmail: 'Use another address',
   },
   serverErrors: {
@@ -258,8 +258,8 @@ export const en: Shape<typeof he> = {
     invoiceReceiptOpen: "The goods receipt for this invoice is still being counted. The match runs when the count is closed, and you can edit the lines after that.",
     paymentOwnerApprovalRequired: 'Only the owner can approve this payment: large amount or new supplier.',
     invoiceLinesLocked: "This invoice's lines can't be changed: it was approved or paid, it has a credit claim with history or a recorded credit note, its findings were already decided, or it is a consolidated invoice.",
-    invoiceUnlinkedLines: 'This invoice has {count} lines not linked to a product yet. Answer "Is this the same product?" in mapping first, then re-run the match.',
-    orderUnlinkedLines: 'The order for this invoice has {count} lines not linked to a product yet. Answer "Is this the same product?" in mapping first, then re-run the match.',
+    invoiceUnlinkedLines: 'This invoice has {count, plural, one {# line} other {# lines}} not linked to a product yet. Answer "Is this the same product?" in mapping first, then re-run the match.',
+    orderUnlinkedLines: 'The order for this invoice has {count, plural, one {# line} other {# lines}} not linked to a product yet. Answer "Is this the same product?" in mapping first, then re-run the match.',
     invoiceNumberTaken: 'Invoice number {invoiceNumber} is already on another invoice from this supplier (dated {holderDate}). Check the number — or open the existing invoice.',
     lifecycleConflict: 'Someone already updated this item in the meantime. Refresh to see its current state.',
     lifecycleRefused: 'This action is not possible in the item’s current state.',

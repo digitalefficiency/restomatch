@@ -40,7 +40,7 @@ test('breakdown: the invoice rows add up to the leak total, shown to the agora',
   expect(errors).toEqual([]);
 });
 
-test('explorer: bars total = Σ bars; the T1 tile carries the exact leak, the cap note explains any gap; compare is on by default', async ({ page }) => {
+test('explorer: bars total = Σ bars; the T1 figure carries the exact leak, the cap note explains any gap; compare is on by default', async ({ page }) => {
   // The month the seed populated (last month in a month's first days — e2e/seededMonth.ts).
   await page.goto('/dashboard');
   const offset = await seededLeakMonth(page.request);
@@ -57,8 +57,8 @@ test('explorer: bars total = Σ bars; the T1 tile carries the exact leak, the ca
   else await expect(page.getByTestId('explorer-cap-note')).toHaveCount(0);
   // A plain substring check — no hand-built regex from a number.
   expect(await tile.getAttribute('title')).toContain(at2dp(leak));
-  // "מול 1–25 בספט׳" (open month, aligned) / "מול 1–30 בספט׳" (a closed month): compare is on.
-  await expect(page.locator('main')).toContainText(/מול 1–\d+/);
+  // UNSLOP-04: "לעומת אותם ימים בנובמבר" (open month, aligned) / "לעומת אוקטובר" (a closed month): compare is on.
+  await expect(page.getByTestId('explorer-delta')).toContainText(/לעומת (אותם ימים ב)?[א-ת]+/);
 });
 
 test('no data yet: the CTA starts where the home does (receiving), never the flag-gated inbox', async ({ page }) => {
@@ -124,6 +124,9 @@ test('claims: one letter per supplier, sums to the agora, signed by the active r
   expect(agora(Number(await page.getByTestId('claims-summary').getAttribute('data-amount')))).toBe(sumAgora(totals));
   // Lines show their ₪ basis (expected vs charged).
   await expect(page.getByTestId('letter-math').first()).toBeVisible();
+  // The supplier reads this: a × has its number of units before it, and no space stands before a full stop.
+  for (const line of await page.getByTestId('letter-math').allInnerTexts()) expect(line).not.toMatch(/· ×/);
+  for (const letter of await page.getByTestId('supplier-letter').allInnerTexts()) expect(letter).not.toMatch(/\s\.\s/);
   // No "תביעה" (lawsuit) anywhere in the letters.
   await expect(page.locator('main')).not.toContainText('תביע');
   // A late sent letter offers a DRAFT reminder to the supplier — a wa.me link the user sends, nothing auto-sends.
@@ -270,8 +273,8 @@ test('report: like-for-like compare, the money partition adds up', async ({ page
   const offset = await seededLeakMonth(page.request);
   await page.goto(offset === 0 ? '/dashboard/leaks/report' : `/dashboard/leaks/report?month=${seededMonthKey(offset)}`);
   if (offset === 0) {
-    // The open month: like-for-like ("1–25 … מול 1–25 …") and marked as still open.
-    await expect(page.getByTestId('report-compare')).toContainText(/1–\d+ .+ מול 1–\d+/);
+    // The open month: like-for-like ("1–25 … מול 1–25 …"; "1 … מול 1 …" on the 1st) and marked as still open.
+    await expect(page.getByTestId('report-compare')).toContainText(/1(–\d+)? .+ מול 1(–\d+)? /);
     await expect(page.getByTestId('report-freshness')).toContainText(/פתוח/);
   } else {
     // A closed month: marked as ended, still compared — never "open".
@@ -322,10 +325,13 @@ test('recovery: the funnel adds up; no select writes money; a write-off needs a 
 test.describe('phone 390×844', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('the T1 leak sits in the top half; the view bar is one button', async ({ page }) => {
+  test('the T1 leak sits in the top half; the view controls are one row', async ({ page }) => {
     await page.goto('/dashboard');
     await page.goto(`/dashboard/leaks${explorerQuery(await seededLeakMonth(page.request))}`);
-    await expect(page.getByRole('button', { name: /^תצוגה/ })).toBeVisible();
+    // UNSLOP-04: the period, "סינון" and "⋯" on one line.
+    const tops = await page.getByTestId('view-bar').locator('button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size).toBe(1);
     const top = await page.getByTestId('explorer-leak').evaluate((el) => {
       // The lab-only worker banner is not part of the product (DoD-2).
       const banner = [...document.querySelectorAll('main [role=status]')].find((b) => b.className.includes('border-warn'));
@@ -338,7 +344,7 @@ test.describe('phone 390×844', () => {
   test('the view sheet closes when the window widens past phone width (the page never goes inert)', async ({ page }) => {
     await page.goto('/dashboard');
     await page.goto(`/dashboard/leaks${explorerQuery(await seededLeakMonth(page.request))}`);
-    await page.getByRole('button', { name: /^תצוגה/ }).click();
+    await page.getByTestId('view-filter').click();
     await expect(page.locator('dialog[open]')).toHaveCount(1);
     await page.setViewportSize({ width: 1280, height: 900 });
     await expect(page.locator('dialog[open]')).toHaveCount(0);

@@ -18,6 +18,7 @@ export function ExportSummary({ from, to }: { from: string; to: string }) {
   const q = trpc.exports.summary.useQuery({ from, to }, { staleTime: 30_000, retry: false });
 
   if (q.isError) return null; // the download buttons surface gating/errors
+  if (q.data?.invoiceCount === 0) return null; // said once, beside the buttons that are off (form.tsx)
   return (
     <section
       aria-label={t('summary.label')}
@@ -28,12 +29,10 @@ export function ExportSummary({ from, to }: { from: string; to: string }) {
       <p className="mb-1 text-xs font-medium text-muted">{t('summary.label')}</p>
       {!q.data ? (
         <p className="text-muted">{t('summary.loading')}</p>
-      ) : q.data.invoiceCount === 0 ? (
-        <p>{t('summary.none')}</p>
       ) : (
         <>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-            <span>{t('summary.invoices', { count: formatNumber(q.data.invoiceCount, locale) })}</span>
+            <span>{t('summary.invoices', { count: q.data.invoiceCount })}</span>
             <span aria-hidden="true">·</span>
             <Money value={Number(q.data.totalInclVat)} context="tile" />
             {q.data.withOpenGapCount > 0 ? (
@@ -43,7 +42,7 @@ export function ExportSummary({ from, to }: { from: string; to: string }) {
                   {t('summary.withGap', { count: formatNumber(q.data.withOpenGapCount, locale) })}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="text-warn">
+                <span>
                   <Money value={Number(q.data.amountInDispute)} context="line" /> {t('summary.inDispute')}
                 </span>
               </>

@@ -92,9 +92,7 @@ export default async function ResetPage({ searchParams }: PageProps) {
     return (
       <AuthShell>
         <div className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/25">
-            <MailCheck className="h-6 w-6" aria-hidden="true" />
-          </div>
+          <MailCheck className="mx-auto mb-4 h-6 w-6 text-primary" aria-hidden="true" />
           <h1 className="mb-2 text-2xl font-bold text-ink">{t('resetFlow.sentTitle')}</h1>
           <p role="status" className="text-base text-ink">
             {hint ? t('resetFlow.sentTo', { email: maskEmail(hint.email) }) : t('resetFlow.sentGeneric')}

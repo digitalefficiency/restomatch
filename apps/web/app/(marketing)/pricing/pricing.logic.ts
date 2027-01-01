@@ -15,3 +15,24 @@ export function planDisplayOrder(keys: readonly string[], highlightKey: string |
   if (!highlightKey || !keys.includes(highlightKey)) return [...keys];
   return [highlightKey, ...keys.filter((k) => k !== highlightKey)];
 }
+
+interface PlanFeatures {
+  key: string;
+  features: readonly string[];
+}
+
+/**
+ * What a ladder card (md+) lists beyond its limits; the compare table under the
+ * cards has the full list. A trial with everything Pro has lists nothing (its
+ * tagline says so), any other plan with everything Pro has says it in one line
+ * plus its extras, and every other plan lists its own features.
+ */
+export function planDifferences(
+  plan: PlanFeatures,
+  plans: readonly PlanFeatures[],
+): { allOfPro: boolean; features: string[] } {
+  const pro = plans.find((p) => p.key === 'pro')?.features ?? [];
+  const hasAllOfPro = plan.key !== 'pro' && pro.length > 0 && pro.every((f) => plan.features.includes(f));
+  if (!hasAllOfPro) return { allOfPro: false, features: [...plan.features] };
+  return { allOfPro: plan.key !== 'trial', features: plan.features.filter((f) => !pro.includes(f)) };
+}

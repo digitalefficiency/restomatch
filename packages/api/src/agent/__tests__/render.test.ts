@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { formatIlsAgorot } from '../../reports/money';
 import { HE } from '../copy/he';
 import { goLink, goLinks } from '../links';
-import { composeMessage, count, factsText, isolate, MAX_MESSAGE_CHARS, money, moneyAgorot, qty, toAgorot } from '../render';
+import { composeMessage, count, counted, factsText, isolate, MAX_MESSAGE_CHARS, money, moneyAgorot, qty, toAgorot } from '../render';
 
 const AGENT = join(dirname(fileURLToPath(import.meta.url)), '..');
 function files(dir: string): string[] {
@@ -35,6 +35,9 @@ describe('Hebrew renderer (WA-02 §5.5)', () => {
 
   it('counts and quantities', () => {
     expect(count(12345)).toBe(isolate('12,345'));
+    expect(counted(1, 'שורה אחת', 'שורות')).toBe('שורה אחת');
+    expect(counted(3, 'שורה אחת', 'שורות')).toBe(`${isolate('3')} שורות`);
+    expect(counted(0, 'שורה אחת', 'שורות')).toBe(`${isolate('0')} שורות`);
     expect(qty('12.500')).toBe(isolate('12.5'));
   });
 

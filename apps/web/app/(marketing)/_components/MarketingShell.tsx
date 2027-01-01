@@ -25,7 +25,7 @@ function Logo({ small = false }: { small?: boolean }) {
   return (
     <span
       className={
-        'flex items-center justify-center bg-primary text-on-primary shadow-glow-primary ' +
+        'flex items-center justify-center bg-primary text-on-primary ' +
         (small ? 'h-8 w-8 rounded-lg' : 'h-9 w-9 rounded-xl')
       }
     >
@@ -92,7 +92,7 @@ export async function MarketingShell({ children }: { children: React.ReactNode }
             </Link>
             <Link
               href={ctaHref}
-              className="hidden items-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary shadow-glow-primary transition-all hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg md:inline-flex"
+              className="hidden items-center rounded-xl border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-primary hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg md:inline-flex"
             >
               {t('shell.cta')}
             </Link>
@@ -161,9 +161,12 @@ export async function MarketingShell({ children }: { children: React.ReactNode }
                 <Link href="/about" className="touch-target inline-flex items-center text-muted hover:text-ink">
                   {t('shell.nav.about')}
                 </Link>
-                <Link href="/#lead" className="touch-target inline-flex items-center text-muted hover:text-ink">
-                  {t('shell.contactFormLink')}
-                </Link>
+                {/* With the public leak check on, the product column already links it. */}
+                {leakCheck ? null : (
+                  <Link href={ctaHref} className="touch-target inline-flex items-center text-muted hover:text-ink">
+                    {t('shell.contactFormLink')}
+                  </Link>
+                )}
                 {whatsapp ? (
                   <a
                     href={whatsapp.href}

@@ -100,7 +100,7 @@ export const en: Shape<typeof he> = {
       eyebrow: '403 · No access',
       title: "The '{screen}' screen isn't open to your role",
       allowed: 'Available to: {roles}.',
-      youAre: 'You are signed in as {role} at {branch}.',
+      youAre: 'Your role at {branch}: {role}.',
       requestTitle: 'Ask the owner for access',
       requestBody: 'We\'ll open a ready message with the link.',
       whatsapp: 'Ask on WhatsApp',

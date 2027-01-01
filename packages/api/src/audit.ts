@@ -1,4 +1,4 @@
-import { auditLog, sql, type Database } from '@restomatch/db';
+import { auditLog, type Database, type sql } from '@restomatch/db';
 
 /**
  * Anything that can INSERT — the tenant `ctx.db`, the owner `adminDb`, or a
@@ -104,6 +104,8 @@ export type AuditAction =
   | 'order.sent'
   | 'order.sent_manually'
   | 'order.amended'
+  | 'order.supplier_changes_handled'
+  | 'order.supplier_changes_reopened'
   // Order autopilot (W3-09 / AU-11, orchestrator 14.11)
   | 'order.prepared_draft_created'
   | 'order.prepared_draft_opened'
@@ -135,8 +137,8 @@ export interface AuditEntry {
   before?: unknown;
   /** New state. */
   after?: unknown;
-  /** When it happened, if not the start of the transaction (the column's default): e.g. the time a lock was taken. */
-  at?: ReturnType<typeof sql>;
+  /** When it happened, if not the start of the transaction (the column's default): e.g. the time a lock was taken, or to order two rows. */
+  at?: Date | ReturnType<typeof sql>;
 }
 
 /**

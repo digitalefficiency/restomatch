@@ -3,7 +3,7 @@
  * the decision queue, VAT at risk and credit requests (owner.ts).
  */
 import type { AgentTool } from '../registry';
-import { count, money } from '../render';
+import { counted, money } from '../render';
 import { arr, obj, procedureTool } from './common';
 import { z } from 'zod';
 
@@ -58,11 +58,11 @@ export const payRunMonth = procedureTool<{ previous?: boolean }>({
     const linkCount = Number(t.linkCount) || 0;
     // ≤ 4 lines: a grounded answer keeps only the first four facts (agent/index.ts).
     const lines = [
-      `${count(t.invoices)} חשבוניות ${month}`,
+      `${counted(t.invoices, 'חשבונית אחת', 'חשבוניות')} ${month}`,
       // Same words and figures as the pay-run page (payRun.list totals for this month).
       `ניתן לשלם: ${money(t.payableIls)}`,
       linkCount > 0
-        ? `בהמתנה: ${money(t.holdIls)} · ועוד ${count(linkCount)} ממתינות לקישור להזמנה: ${money(t.linkIls)}`
+        ? `בהמתנה: ${money(t.holdIls)} · ועוד ${counted(linkCount, 'אחת ממתינה', 'ממתינות')} לקישור להזמנה: ${money(t.linkIls)}`
         : `בהמתנה: ${money(t.holdIls)}`,
       `זיכוי לבקש: ${money(t.creditIls)}`,
     ];

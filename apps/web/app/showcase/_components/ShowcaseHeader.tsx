@@ -4,14 +4,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowLeft, Check, ChevronDown, FlaskConical, Receipt, X } from 'lucide-react';
+import { Check, ChevronDown, Receipt, X } from 'lucide-react';
 import { LocaleSwitcher } from '@/lib/i18n/LocaleSwitcher';
+import { LinkButton } from '@/lib/components/Button';
 import { cn } from '@/lib/components/cn';
 
 export type DemoLink = { href: string; label: string };
 
 /** The demo a path belongs to: the longest matching demo href (invoices beats dashboard). */
-export function activeDemo(pathname: string, demos: DemoLink[]): DemoLink | null {
+export function activeDemo(rawPathname: string, demos: DemoLink[]): DemoLink | null {
+  // A supplier is opened from the invoices screen and leads back to it.
+  const pathname = rawPathname.replace(/^\/showcase\/dashboard\/suppliers(?=\/)/, '/showcase/dashboard/invoices');
   let best: DemoLink | null = null;
   for (const d of demos) {
     if (pathname === d.href || pathname.startsWith(`${d.href}/`)) {
@@ -24,12 +27,12 @@ export function activeDemo(pathname: string, demos: DemoLink[]): DemoLink | null
 /**
  * Showcase chrome, one row ≤64 px on every width (W1-12 · mkt-16).
  *
- * - ≥xl: the five demos as tabs with an underlined active tab (`aria-current="page"`).
- * - <xl: a pill naming the current demo opens a bottom sheet listing all five
+ * - ≥xl: the demo screens as tabs with an underlined active tab (`aria-current="page"`).
+ * - <xl: a control naming the current screen opens a bottom sheet listing them all
  *   (active one marked, `aria-current`), plus the way back to the site.
- * - The "demo · illustrative data" badge opens a small popover with the note
- *   that used to take a second header row.
- * - Primary CTA (same label and destination as the marketing site) + language.
+ * - "דמו" is plain text beside the name; pressing it opens the note that says the data is fictional.
+ * - The CTA (same label and destination as the marketing site) is outlined, so the page keeps its
+ *   one filled button (UNSLOP-02), + language.
  */
 export function ShowcaseHeader({
   demos,
@@ -122,11 +125,11 @@ export function ShowcaseHeader({
   return (
     <>
       <header className="glass sticky top-0 z-40 border-b border-line">
-        <div className="mx-auto flex h-[60px] max-w-7xl items-center gap-1.5 px-3 sm:gap-3 sm:px-6">
+        <div className="mx-auto flex h-[60px] max-w-7xl items-center gap-1 px-4 sm:gap-3 sm:px-6">
           <Link
             href="/showcase"
             className={cn('flex shrink-0 items-center gap-2 rounded-lg', focus)}
-            aria-label={`RestoMatch — ${labels.brandTag}`}
+            aria-label={`RestoMatch, ${labels.brandTag}`}
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-on-primary">
               <Receipt className="h-4 w-4" aria-hidden="true" />
@@ -147,19 +150,18 @@ export function ShowcaseHeader({
               aria-controls="showcase-demo-note"
               onClick={() => setNoteOpen((o) => !o)}
               className={cn(
-                'inline-flex items-center gap-1 rounded-full border border-warn/40 bg-warn/10 px-2.5 py-1 text-xs font-semibold text-ink',
+                'inline-flex min-h-8 items-center rounded-control px-1 text-body-sm text-fg-secondary sm:px-1.5 hover:text-fg [@media(pointer:coarse)]:min-h-11',
                 focus,
               )}
             >
-              <FlaskConical className="h-3.5 w-3.5 text-warn" aria-hidden="true" />
-              <span className="sr-only sm:not-sr-only">{labels.badge}</span>
-              <span className="sr-only">— {labels.aboutDemo}</span>
+              {labels.badge}
+              <span className="sr-only">: {labels.aboutDemo}</span>
             </button>
             <div
               id="showcase-demo-note"
               role="note"
               hidden={!noteOpen}
-              className="absolute start-0 top-full z-50 mt-2 w-72 rounded-xl border border-line bg-surface p-3 text-sm leading-relaxed text-ink shadow-card"
+              className="absolute start-0 top-full z-50 mt-2 w-72 rounded-card border border-line-rule bg-surface p-3 text-body-sm text-fg shadow-card"
             >
               {labels.note}
             </div>
@@ -196,10 +198,7 @@ export function ShowcaseHeader({
             aria-label={current ? `${labels.pickDemo}: ${current.label}` : labels.pickDemo}
             data-testid="demo-picker"
             className={cn(
-              'inline-flex min-w-0 items-center gap-1 rounded-full border px-3 py-1.5 text-sm font-semibold xl:hidden',
-              current
-                ? 'border-primary/40 bg-primary/10 text-ink'
-                : 'border-line bg-surface-2 text-ink',
+              'inline-flex min-h-9 min-w-0 items-center gap-0.5 rounded-control px-1 text-body-sm font-medium text-fg hover:bg-surface-hover xl:hidden [@media(pointer:coarse)]:min-h-11',
               focus,
             )}
           >
@@ -207,27 +206,20 @@ export function ShowcaseHeader({
             <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
           </button>
 
-          <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <Link
               href="/"
               className={cn(
-                'hidden items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-medium text-muted hover:text-primary lg:inline-flex',
+                'hidden items-center rounded-control px-2.5 py-2 text-body-sm font-medium text-fg-secondary hover:text-fg lg:inline-flex',
                 focus,
               )}
             >
-              <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
               {labels.backToSite}
             </Link>
-            <Link
-              href={cta.href}
-              className={cn(
-                'inline-flex min-h-10 [@media(pointer:coarse)]:min-h-11 items-center rounded-full bg-primary px-3 text-sm font-semibold text-on-primary hover:brightness-110 sm:px-4',
-                focus,
-              )}
-            >
+            <LinkButton href={cta.href} variant="secondary" data-testid="demo-header-cta" className="max-sm:px-2.5">
               <span className="sm:hidden">{cta.short}</span>
               <span className="hidden sm:inline">{cta.label}</span>
-            </Link>
+            </LinkButton>
             <LocaleSwitcher />
           </div>
         </div>
@@ -278,9 +270,7 @@ export function ShowcaseHeader({
                             onClick={() => closeSheet(false)}
                             className={cn(
                               'flex min-h-12 items-center justify-between rounded-xl px-3 text-base font-medium',
-                              active
-                                ? 'bg-primary/10 text-ink ring-1 ring-primary/30'
-                                : 'text-ink hover:bg-surface-2',
+                              active ? 'bg-surface-2 text-fg' : 'text-fg hover:bg-surface-2',
                               focus,
                             )}
                           >
@@ -298,11 +288,10 @@ export function ShowcaseHeader({
                   href="/"
                   onClick={() => closeSheet(false)}
                   className={cn(
-                    'mt-3 flex min-h-12 items-center gap-2 rounded-xl px-3 text-base font-medium text-muted hover:bg-surface-2',
+                    'mt-3 flex min-h-12 items-center rounded-xl px-3 text-base font-medium text-muted hover:bg-surface-2',
                     focus,
                   )}
                 >
-                  <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                   {labels.backToSite}
                 </Link>
               </div>

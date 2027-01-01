@@ -11,7 +11,7 @@ import { UnitText } from '@/lib/components/UnitText';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { inventory as inventoryNs } from '@/lib/i18n/messages/inventory';
 import { originalProps } from '@/lib/i18n/original';
-import { AREAS, qtyText, type Area } from '../inventory-ui';
+import { AREAS, dayText, qtyText, type Area } from '../inventory-ui';
 import { scale4 } from '../count/guard';
 import { PriceWhy } from '../count/count-screen';
 import { AmendSheet } from './count-actions';
@@ -152,7 +152,7 @@ export function ClosedCount({ count }: { count: Count }) {
       </div>
       <DataTable<Line>
         id="inventory-count"
-        caption={t('detail.title', { date: count.countDate })}
+        caption={t('detail.title', { date: dayText(count.countDate, locale) })}
         rows={rows}
         columns={columns}
         rowKey={(l) => l.productId}

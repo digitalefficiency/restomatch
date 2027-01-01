@@ -5,6 +5,8 @@ import { useEffect } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useDir, useT } from '@/lib/i18n/client';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
+import { deliveriesHref } from '@/lib/nav/deliveries';
+import { useNavViewer } from '@/lib/nav/NavProvider';
 
 /**
  * The Delivery Check failed to render (RCV-28): stay in the shell, say so, and
@@ -14,6 +16,7 @@ import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
 export default function ReceivingPoError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const td = useT(receivingDelivery);
   const dir = useDir();
+  const listHref = deliveriesHref(useNavViewer()?.role);
   useEffect(() => {
     console.error(error);
   }, [error]);
@@ -31,7 +34,7 @@ export default function ReceivingPoError({ error, reset }: { error: Error & { di
           <RefreshCw className="h-5 w-5" aria-hidden="true" />
           {td('delivery.error.retry')}
         </button>
-        <Link href="/dashboard/receiving" className="inline-flex min-h-12 items-center justify-center text-base font-semibold text-primary underline underline-offset-4">
+        <Link href={listHref} className="inline-flex min-h-12 items-center justify-center text-base font-semibold text-primary underline underline-offset-4">
           {td('delivery.error.back')}
         </Link>
       </div>

@@ -11,7 +11,6 @@ import {
   Gavel,
   GitCompareArrows,
   KeyRound,
-  Languages,
   Lock,
   Moon,
   PackageX,
@@ -44,21 +43,6 @@ export function Forward({ className }: { className?: string }) {
   return <ArrowLeft className={cn('h-4 w-4 ltr:-scale-x-100', className)} aria-hidden="true" />;
 }
 
-export function Eyebrow({ children, tone = 'primary' }: { children: React.ReactNode; tone?: 'primary' | 'danger' | 'gold' }) {
-  return (
-    <p
-      className={cn(
-        'mb-3 text-xs font-semibold uppercase tracking-[0.2em] rtl:text-sm rtl:tracking-normal',
-        tone === 'primary' && 'text-primary',
-        tone === 'danger' && 'text-danger',
-        tone === 'gold' && 'text-gold',
-      )}
-    >
-      {children}
-    </p>
-  );
-}
-
 export function faqItems(t: T) {
   return (['1', '2', '3', '4', '5', '6', '7'] as const).map((n) => ({ q: t(`faq.q${n}`), a: t(`faq.a${n}`) }));
 }
@@ -75,9 +59,7 @@ export function FactsStrip({ t }: { t: T }) {
           { icon: BadgeCheck, text: t('facts.f4') },
         ].map(({ icon: Icon, text }) => (
           <li key={text} className="flex items-center gap-3 text-sm font-medium text-ink">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary ring-1 ring-primary/20">
-              <Icon className="h-4 w-4" aria-hidden="true" />
-            </span>
+            <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
             {text}
           </li>
         ))}
@@ -118,7 +100,6 @@ export function ProblemSection({ t, locale }: { t: T; locale: Locale }) {
   return (
     <section id="problem" className="scroll-mt-24 mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24" aria-labelledby="problem-title">
       <div className="rm-reveal mx-auto mb-12 max-w-2xl text-center">
-        <Eyebrow tone="danger">{t('problem.eyebrow')}</Eyebrow>
         <h2 id="problem-title" className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl">
           {t('problem.title')}
         </h2>
@@ -128,15 +109,12 @@ export function ProblemSection({ t, locale }: { t: T; locale: Locale }) {
         {problems.map(({ icon: Icon, title, body, amount }) => (
           <li
             key={title}
-            className="rm-reveal group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-surface p-6 shadow-card transition-colors hover:border-danger/40"
+            className="rm-reveal flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-card"
           >
-            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-danger/60 to-transparent" />
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-danger/12 text-danger ring-1 ring-danger/25">
-              <Icon className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <Icon className="h-6 w-6 text-primary" aria-hidden="true" />
             <h3 className="mt-4 text-base font-bold text-ink">{title}</h3>
             <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{body}</p>
-            <p className="mt-4 text-lg font-extrabold tabular-nums text-danger">{amount}</p>
+            <p className="mt-4 text-lg font-extrabold tabular-nums text-ink">{amount}</p>
           </li>
         ))}
       </ul>
@@ -146,7 +124,7 @@ export function ProblemSection({ t, locale }: { t: T; locale: Locale }) {
             purchasing: ils(SAMPLE_PURCHASING_ILS),
             pct: `${formatNumber(SAMPLE_LEAK_PCT, locale, { maximumFractionDigits: 1 })}%`,
           })}{' '}
-          <span className="text-2xl font-extrabold tabular-nums text-danger drop-shadow-glow-danger">
+          <span className="text-2xl font-extrabold tabular-nums text-ink">
             {ils(SAMPLE_LEAK_ILS)}
           </span>{' '}
           {t('problem.mathB')}
@@ -163,23 +141,16 @@ export function FeaturesSection({ t }: { t: T }) {
   return (
     <section id="features" className="scroll-mt-24 mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24" aria-labelledby="features-title">
       <div className="rm-reveal mx-auto mb-12 max-w-2xl text-center">
-        <Eyebrow>{t('features.eyebrow')}</Eyebrow>
         <h2 id="features-title" className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl">
           {t('features.title')}
         </h2>
       </div>
 
       {/* Flagship: Receiver in English */}
-      <article className="rm-reveal relative overflow-hidden rounded-3xl border border-primary/30 bg-surface shadow-glow-primary">
-        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
-        <div aria-hidden="true" className="glow-primary-blob pointer-events-none absolute -top-24 end-0 h-72 w-72 rounded-full blur-3xl" />
-        <div className="relative grid gap-10 p-6 sm:p-10 lg:grid-cols-2 lg:items-center">
+      <article className="rm-reveal rounded-3xl border border-line bg-surface shadow-card">
+        <div className="grid gap-10 p-6 sm:p-10 lg:grid-cols-2 lg:items-center">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-bold text-on-primary">
-              <Languages className="h-3.5 w-3.5" aria-hidden="true" />
-              {t('features.receiver.badge')}
-            </span>
-            <h3 className="mt-4 text-balance text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('features.receiver.title')}</h3>
+            <h3 className="text-balance text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('features.receiver.title')}</h3>
             <p className="mt-4 text-base leading-relaxed text-muted">{t('features.receiver.body')}</p>
             <ul className="mt-6 space-y-2.5">
               {[t('features.receiver.p1'), t('features.receiver.p2'), t('features.receiver.p3')].map((p) => (
@@ -269,16 +240,7 @@ export function FeaturesSection({ t }: { t: T }) {
           </div>
         </FeatureCard>
         {/* Calm */}
-        <FeatureCard icon={Moon} title={t('features.calm.title')} body={t('features.calm.body')}>
-          <div aria-hidden="true" className="flex items-center gap-2">
-            {[1, 1, 1, 0, 1, 1, 1, 1].map((ok, i) => (
-              <span
-                key={i}
-                className={cn('h-2 flex-1 rounded-full', ok ? 'bg-primary/50' : 'bg-info/60')}
-              />
-            ))}
-          </div>
-        </FeatureCard>
+        <FeatureCard icon={Moon} title={t('features.calm.title')} body={t('features.calm.body')} />
       </div>
     </section>
 
@@ -288,17 +250,12 @@ export function FeaturesSection({ t }: { t: T }) {
 export function RoiSection({ t, proIls }: { t: T; proIls: number }) {
   return (
     <section id="roi" className="scroll-mt-24 mx-auto max-w-6xl px-4 pb-20 sm:px-6 sm:pb-24" aria-labelledby="roi-title">
-      <div className="rm-reveal relative overflow-hidden rounded-3xl border border-line bg-surface shadow-card">
-        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
-        <div className="relative border-b border-line p-6 sm:p-10">
-          <div aria-hidden="true" className="glow-danger-blob pointer-events-none absolute -bottom-16 start-0 h-48 w-48 rounded-full blur-2xl" />
-          <div className="relative">
-            <Eyebrow tone="gold">{t('roi.eyebrow')}</Eyebrow>
-            <h2 id="roi-title" className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              {t('roi.title')}
-            </h2>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">{t('roi.lead')}</p>
-          </div>
+      <div className="rm-reveal rounded-3xl border border-line bg-surface shadow-card">
+        <div className="border-b border-line p-6 sm:p-10">
+          <h2 id="roi-title" className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+            {t('roi.title')}
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">{t('roi.lead')}</p>
         </div>
         <div className="p-6 sm:p-10">
           <RoiCalculator proPriceIls={proIls} />
@@ -320,7 +277,6 @@ export function TrustSection({ t }: { t: T }) {
     <section id="trust" className="scroll-mt-24 border-y border-line bg-surface/30" aria-labelledby="trust-title">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
         <div className="rm-reveal mx-auto mb-12 max-w-2xl text-center">
-          <Eyebrow>{t('trust.eyebrow')}</Eyebrow>
           <h2 id="trust-title" className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl">
             {t('trust.title')}
           </h2>
@@ -329,9 +285,7 @@ export function TrustSection({ t }: { t: T }) {
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {trust.map(({ icon: Icon, title, body }) => (
             <li key={title} className="rm-reveal rounded-2xl border border-line bg-surface p-6 shadow-card">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-info/12 text-info ring-1 ring-info/25">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
+              <Icon className="h-6 w-6 text-primary" aria-hidden="true" />
               <h3 className="mt-4 text-base font-bold text-ink">{title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
             </li>
@@ -353,7 +307,6 @@ export function FaqSection({ t }: { t: T }) {
     <section className="rm-defer border-t border-line bg-surface/30" aria-labelledby="faq-title">
       <div className="mx-auto max-w-3xl px-4 py-20 sm:px-6 sm:py-24">
         <div className="mb-10 text-center">
-          <Eyebrow>{t('faq.eyebrow')}</Eyebrow>
           <h2 id="faq-title" className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl">
             {t('faq.title')}
           </h2>
@@ -387,16 +340,14 @@ function FeatureCard({
   icon: LucideIcon;
   title: string;
   body: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   return (
-    <article className="rm-reveal flex flex-col rounded-3xl border border-line bg-surface p-6 shadow-card transition-colors hover:border-primary/30 sm:p-8">
-      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25">
-        <Icon className="h-5 w-5" aria-hidden="true" />
-      </span>
+    <article className="rm-reveal flex flex-col rounded-3xl border border-line bg-surface p-6 shadow-card sm:p-8">
+      <Icon className="h-6 w-6 text-primary" aria-hidden="true" />
       <h3 className="mt-4 text-lg font-bold text-ink">{title}</h3>
       <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{body}</p>
-      <div className="mt-6">{children}</div>
+      {children ? <div className="mt-6">{children}</div> : null}
     </article>
   );
 }

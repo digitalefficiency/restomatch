@@ -177,7 +177,7 @@ test('the chef walks the count with Enter, meets the guard without ₪, survives
     expect(box.width).toBeGreaterThanOrEqual(375 - 40);
     expect(box.y).toBeGreaterThan((667 * 2) / 3 - box.height);
     await primary.click();
-    await expect(page.getByTestId('count-submit')).toHaveText(/נשלח למנהל לסגירה/, { timeout: 20_000 });
+    await expect(page.getByTestId('count-submit')).toHaveText(/נשלח לניהול לסגירה/, { timeout: 20_000 });
     const targets = async () => {
       const sql2 = e2eSql();
       try {
@@ -203,7 +203,8 @@ test('the manager sees "ready to close", confirms the flag and closes; focus lan
   const page = await signIn(browser, MANAGER, 'he', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   try {
     await page.goto('/dashboard/inventory');
-    await expect(page.getByTestId('ready-to-close')).toBeVisible();
+    // Inside the page's own area: while a finished build streams the page in, the line is in the document twice for a moment.
+    await expect(page.locator('#main-content').getByTestId('ready-to-close')).toBeVisible();
     await page.getByRole('link', { name: 'המשך ספירה' }).click();
     // The money viewer's guard names the ₪.
     await expect(page.getByTestId(`line-${trapId}`).getByTestId('qty-guard')).toContainText('₪');
@@ -256,7 +257,7 @@ test('the closed count reads as a table with "not counted" listed; axe in Englis
   const page = await signIn(browser, MANAGER, 'en', { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
   try {
     await page.goto('/dashboard/inventory');
-    await expect(page.getByTestId('history-stock-line').first()).toContainText('incl. bar and beverages');
+    await expect(page.getByTestId('history-stock-line').first()).toContainText('Incl. bar and beverages');
     await page.getByTestId('count-history').getByRole('link').first().click();
     await expect(page.getByTestId('stock-line')).toBeVisible();
     await expect(page.getByRole('table')).toBeVisible();

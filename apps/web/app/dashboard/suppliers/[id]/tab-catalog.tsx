@@ -11,7 +11,9 @@ import { ImportHistory } from '../../catalog/import-history';
  * Catalog tab — the supplier's price list, scoped via CatalogBrowser's
  * lockedSupplierId (filter dropdown hidden, items locked to this supplier).
  * Owners/managers get the same inline add/edit controls as the catalog page.
- * Empty → a clear "import price list" CTA (pre-selects this supplier).
+ * Empty → a clear "import price list" CTA (pre-selects this supplier), outlined:
+ * the page's one filled button is [הזמנה חדשה] in the header, or [להחלטה] on the
+ * overview while something waits for a decision.
  */
 export async function SupplierCatalogTab({ supplierId }: { supplierId: string }) {
   const caller = await createServerCaller();
@@ -37,7 +39,7 @@ export async function SupplierCatalogTab({ supplierId }: { supplierId: string })
           title={t('catalogTab.emptyTitle')}
           description={t('catalogTab.emptyBody')}
           action={
-            <LinkButton href={importHref} size="sm">
+            <LinkButton href={importHref} variant="secondary" size="sm">
               <Upload className="h-4 w-4" aria-hidden="true" /> {t('catalogTab.import')}
             </LinkButton>
           }

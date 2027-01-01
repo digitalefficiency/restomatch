@@ -11,7 +11,6 @@
  */
 export const he = {
   frame: {
-    tagline: 'מוקד הבקרה של הכסף',
     footer: 'ההודעה נשלחה אוטומטית מ-RestoMatch. אם אינכם מזהים אותה, אפשר להתעלם ממנה.',
     unsubscribe: 'להסרה מרשימת הדיוור',
   },
@@ -108,13 +107,12 @@ export const he = {
     found: 'נמצא בפערים השבוע: {amount}',
     open: 'עוד פתוח, בלי החלטה: {amount}',
     topSupplier: 'הספק עם הכי הרבה פערים השבוע: {supplier}.',
-    cta: 'לחדר הבקרה',
+    cta: 'למסך הבית',
   },
   endOfDay: {
     subject: 'סיכום יומי · {count, plural, =0 {אין זיכויים פתוחים} one {זיכוי פתוח אחד} two {שני זיכויים פתוחים} other {# זיכויים פתוחים}} ({amount})',
     preview: '{count, plural, one {זיכוי פתוח אחד} two {שני זיכויים פתוחים} other {# זיכויים פתוחים}} בסך {amount} · {caught, plural, one {פער אחד נמצא} two {שני פערים נמצאו} other {# פערים נמצאו}} היום.',
-    heading: 'סיכום סוף יום · {date}',
-    intro: 'מה פתוח לטיפול ומה נמצא היום:',
+    heading: 'סיכום יומי · {date}',
     openLabel: 'זיכויים פתוחים',
     /** No ₪ to name (W2-04, Train C R4-2): never '(₪0)'. */
     subjectNoAmount: 'סיכום יומי · {count, plural, =0 {אין זיכויים פתוחים} one {זיכוי פתוח אחד} two {שני זיכויים פתוחים} other {# זיכויים פתוחים}}',

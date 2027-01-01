@@ -158,6 +158,8 @@ export {
   isResendConfigured,
   isWhatsAppCloudConfigured,
   renderEmail,
+  emailCodeHtml,
+  emailNoteHtml,
   magicLinkEmail,
   passwordResetEmail,
   inviteEmail,

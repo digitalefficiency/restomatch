@@ -42,9 +42,7 @@ export function EntitlementUpsell({
         className={`flex flex-col gap-3 border-primary/20 bg-primary/5 sm:flex-row sm:items-center sm:justify-between ${className ?? ''}`}
       >
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Lock className="h-4 w-4" aria-hidden="true" />
-          </span>
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
           <div>
             <p className="text-sm font-semibold text-ink">
               {title ?? t('entitlement.compactTitle', { feature: label })}
@@ -67,9 +65,7 @@ export function EntitlementUpsell({
       padding="lg"
       className={`flex flex-col items-center gap-4 border-primary/20 bg-primary/5 text-center ${className ?? ''}`}
     >
-      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
-        <Lock className="h-6 w-6" aria-hidden="true" />
-      </span>
+      <Lock className="h-6 w-6 text-muted" aria-hidden="true" />
       <div>
         <h3 className="text-lg font-bold text-ink">
           {title ?? t('entitlement.title', { feature: label })}

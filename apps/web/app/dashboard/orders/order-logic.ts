@@ -123,10 +123,17 @@ export function deliveryStatusOf(
 }
 
 /**
- * The send state the PO row alone tells (no outbox read): placed here (`sentAt`) with
- * no channel = recorded only. A synced or imported PO (no `sentAt`) keeps its status.
+ * The send state of a list row: `sendState` from orders.list, the same rule as the order
+ * page (orders.sendStatus). Without it, what the row alone tells: placed here (`sentAt`)
+ * with no channel = recorded only. A synced or imported PO (no `sentAt`) keeps its status.
  */
-export function sendStateOfRow(o: { status: string; sentAt?: Date | string | null; sentChannel?: string | null }): SendState | null {
+export function sendStateOfRow(o: {
+  status: string;
+  sentAt?: Date | string | null;
+  sentChannel?: string | null;
+  sendState?: SendState | null;
+}): SendState | null {
+  if (o.sendState !== undefined) return o.sendState;
   if (o.status !== 'sent' || o.sentChannel === undefined || !o.sentAt) return null;
   return o.sentChannel === null ? 'none' : null;
 }

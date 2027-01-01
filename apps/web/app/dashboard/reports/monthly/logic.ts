@@ -5,6 +5,9 @@
  * it links, and that the rows add up to the number.
  */
 
+import { THIN_BASE_INVOICES } from '@/lib/components/hero/model';
+import { opensOnLastMonth } from '../../opening-month';
+
 export const REPORT_TABS = ['proof', 'by', 'sent'] as const;
 export type ReportTab = (typeof REPORT_TABS)[number];
 
@@ -51,12 +54,34 @@ export function monthOptions(now: Date = new Date(), count = 12): string[] {
  * window; anything else is this month.
  */
 export function parseMonth(sp: { month?: string | string[]; m?: string | string[] }, now: Date = new Date()): string {
+  return monthInAddress(sp, now) ?? monthKey(0, now);
+}
+
+/** The month the address names, or null when it names none of the 12. */
+export function monthInAddress(sp: { month?: string | string[]; m?: string | string[] }, now: Date = new Date()): string | null {
   const options = monthOptions(now);
   const raw = Array.isArray(sp.month) ? sp.month[0] : sp.month;
   if (raw && MONTH_RE.test(raw) && options.includes(raw)) return raw;
   const off = Number.parseInt((Array.isArray(sp.m) ? sp.m[0] : sp.m) ?? '', 10);
   if (Number.isFinite(off) && off <= 0 && off > -options.length) return monthKey(off, now);
-  return options[0]!;
+  return null;
+}
+
+/**
+ * The month the report opens on. A month in the address wins; with none, in the first days of a month that
+ * has no checked invoice, it is the month that has just ended.
+ */
+export function openingMonth(
+  sp: { month?: string | string[]; m?: string | string[] },
+  checkedThisMonth: number | null,
+  now: Date = new Date(),
+): string {
+  return !monthInAddress(sp, now) && opensOnLastMonth(checkedThisMonth, now) ? monthKey(-1, now) : parseMonth(sp, now);
+}
+
+/** Is `month` the Israel month of `now`? Its days so far are compared with the same days before, never with a whole month. */
+export function isOpenMonth(month: string, now: Date = new Date()): boolean {
+  return month === monthKey(0, now);
 }
 
 /** Query string for a tab + month (the month always survives a tab change). */
@@ -74,6 +99,20 @@ export type ReportStatus =
 
 export function statusOf(input: { frozen: boolean; generatedAt: string }, now: Date = new Date()): ReportStatus {
   return input.frozen ? { state: 'closed', closedOn: input.generatedAt } : { state: 'open', asOf: now.toISOString() };
+}
+
+/** The words beside a report that is not closed: the present month is still open; a month that has ended only waits to be closed. */
+export function openHintKey(month: string, now: Date = new Date()): 'status.openHint' | 'status.endedHint' {
+  return isOpenMonth(month, now) ? 'status.openHint' : 'status.endedHint';
+}
+
+/**
+ * The share of the purchases under the number, by the home's rule: too early while few invoices were checked.
+ * A report closed before the count was kept has none, and stays as it was sent.
+ */
+export function pctState(d: { spendAgorot: number; leakPct: number | null; checkedInvoiceCount?: number }): 'pct' | 'thin' | 'none' {
+  if (d.spendAgorot <= 0 || d.leakPct == null) return 'none';
+  return d.checkedInvoiceCount != null && d.checkedInvoiceCount < THIN_BASE_INVOICES ? 'thin' : 'pct';
 }
 
 /* ─────────────────────────── next steps ─────────────────────────── */
@@ -169,7 +208,7 @@ export interface Delta {
   bad: boolean;
 }
 
-/** Aligned delta of the leak vs the previous month (both in integer agorot). */
+/** A whole month's leak vs the whole month before (both in integer agorot); an open month uses home/same-days. */
 export function deltaOf(currentAgorot: number, previousAgorot: number | null): Delta | null {
   if (previousAgorot == null) return null;
   const d = Math.round(currentAgorot) - Math.round(previousAgorot);

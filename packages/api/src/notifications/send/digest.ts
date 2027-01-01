@@ -71,7 +71,7 @@ export function foldDigest(rows: readonly DigestCandidate[], tz: string = DEFAUL
       target: head.target,
       subject: `סיכום עדכונים · ${list.length}`,
       body: [
-        `${list.length} עדכונים שחיכו לך מאתמול:`,
+        list.length === 1 ? 'עדכון אחד שחיכה לכם מאתמול:' : `${list.length} עדכונים שחיכו לכם מאתמול:`,
         ...shown,
         ...(more > 0 ? [`ועוד ${more} במסך המשימות.`] : []),
       ].join('\n'),

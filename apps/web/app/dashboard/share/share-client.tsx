@@ -15,7 +15,7 @@ export function ShareClient({
   fallback,
   filesLost,
   orderCapture,
-  canReceive,
+  receiveHref,
   userId,
   sessionExpires,
   loginKey,
@@ -24,7 +24,8 @@ export function ShareClient({
   fallback: { title: string; text: string; url: string };
   filesLost: boolean;
   orderCapture: boolean;
-  canReceive: boolean;
+  /** Where this viewer picks the delivery the files belong to; null = a role that does not receive. */
+  receiveHref: string | null;
   /** Another user's parked shares are wiped before anything is read (shared phone). */
   userId: string | null;
   /** When this login really ends (`session.loginEndsAt`, epoch ms): the owner stamp lapses with it. Required. */
@@ -100,10 +101,10 @@ export function ShareClient({
               </li>
             ))}
           </ul>
-          <p className="mb-4 text-body text-muted">{canReceive ? t('pwa.share.filesBody') : t('pwa.share.filesOther')}</p>
+          <p className="mb-4 text-body text-muted">{receiveHref ? t('pwa.share.filesBody') : t('pwa.share.filesOther')}</p>
           <div className="flex flex-col gap-3">
-            {canReceive ? (
-              <LinkButton href="/dashboard/receiving" size="xl" fullWidth>
+            {receiveHref ? (
+              <LinkButton href={receiveHref} size="xl" fullWidth>
                 {t('pwa.share.toReceiving')}
               </LinkButton>
             ) : null}

@@ -69,7 +69,7 @@ describe('contract expiry in the 07:00 mail', () => {
     expect((await runPriceAlertSweep(db, A.restaurantId, { now: run, notify: true, appBaseUrl: 'http://x' })).enqueued).toBe(1);
     const [mail] = await digestMail(A);
     expect(P(mail!.subject)).toBe('חוזה מחירים מסתיים בקרוב');
-    expect(P(mail!.body)).toContain(`חוזה מחירים עם ${A.supplierName} מסתיים ב-30.11 · מוצר אחד`);
+    expect(P(mail!.body)).toContain(`חוזה מחירים עם ${A.supplierName} מסתיים ב-30.11.2026 · מוצר אחד`);
     expect(P(mail!.body)).toContain('לחידוש');
     expect(await db.select().from(auditLog).where(and(eq(auditLog.restaurantId, A.restaurantId), eq(auditLog.action, 'prices.contract_expiry_notified')))).toHaveLength(1);
     // next morning: already announced

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { displayName } from '../displayName';
 import { entitlementCauseOf, featureLabel } from '../entitlement';
@@ -31,7 +33,49 @@ describe('entitlements', () => {
   it('labels features per locale', () => {
     expect(featureLabel('accounting_export', 'en')).toBe('Accounting export');
     expect(featureLabel('accounting_export')).toBe('ייצוא להנהלת חשבונות');
-    expect(featureLabel('unknown_feature', 'en')).toBe('unknown_feature');
+    expect(featureLabel('chain')).toBe('רשת סניפים');
+    expect(featureLabel('chain', 'en')).toBe('A chain of branches');
+  });
+  it('a key with no name of its own reads "this feature", never the key', () => {
+    expect(featureLabel('unknown_feature')).toBe('התכונה הזו');
+    expect(featureLabel('unknown_feature', 'en')).toBe('This feature');
+    expect(featureLabel('')).toBe('התכונה הזו');
+  });
+
+  /** Every key that can reach the card: a literal `feature="…"` on a screen, or the cause of a gate in the API. */
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.name === '__tests__' || e.name === 'node_modules' || e.name.startsWith('.')
+        ? []
+        : e.isDirectory()
+          ? sources(join(dir, e.name))
+          : /\.tsx?$/.test(e.name)
+            ? [readFileSync(join(dir, e.name), 'utf8')]
+            : [],
+    );
+  const root = join(__dirname, '../../../../..');
+  const keys = [
+    ...new Set(
+      [
+        ...sources(join(root, 'apps/web/app')).flatMap((s) => [...s.matchAll(/<EntitlementUpsell\b[^>]*?\bfeature=["']([\w-]+)["']/g)]),
+        ...sources(join(root, 'packages/api/src')).flatMap((s) => [
+          ...s.matchAll(/requireFeature\('(\w+)'/g),
+          ...s.matchAll(/ENTITLEMENT_REQUIRED', feature: '(\w+)'/g),
+        ]),
+      ].map((m) => m[1]!),
+    ),
+  ].sort();
+
+  it('finds the keys in the code', () => {
+    expect(keys).toEqual(expect.arrayContaining(['accounting_export', 'advanced_analytics', 'chain', 'whatsapp_alerts']));
+  });
+  it.each(['he', 'en'] as const)('%s: every key has a name, and no raw key is left', (locale) => {
+    for (const key of keys) {
+      const label = featureLabel(key, locale);
+      expect(label, key).not.toBe(key);
+      expect(label, key).not.toBe(featureLabel('unknown_feature', locale));
+      if (locale === 'he') expect(label, key).toMatch(/[א-ת]/);
+    }
   });
 });
 

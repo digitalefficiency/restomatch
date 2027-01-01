@@ -138,7 +138,7 @@ export const nav: Shape<typeof he> = {
   },
   loading: 'Загрузка',
   badge: {
-    items: '{count} шт.',
+    items: '{count, plural, other {# шт.}}',
     atRisk: '{amount} под риском',
     owed: '{amount} открытые кредиты',
     unchecked: '{amount} ещё не проверено',

@@ -42,13 +42,10 @@ export default async function InventoryCountDetailPage({ params }: { params: Pro
           <div className="min-w-0">
             <p className="text-sm text-muted">{t('home.foodValue')}</p>
             <p className="text-2xl font-semibold text-ink">
-              <Money agorot={count.foodValueAgorot} context="tile" />
+              <Money agorot={count.foodValueAgorot} context="line" />
             </p>
             <p className="text-sm text-muted" data-testid="stock-line">
-              {t('detail.stockLine', {
-                food: moneyText(count.foodValueAgorot / 100, 'line', locale),
-                total: moneyText(count.totalValueAgorot / 100, 'line', locale),
-              })}
+              {t('home.stockLine', { total: moneyText(count.totalValueAgorot / 100, 'line', locale) })}
             </p>
           </div>
         ) : null}

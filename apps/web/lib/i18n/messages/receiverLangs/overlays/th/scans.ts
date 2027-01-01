@@ -5,7 +5,7 @@ import type { he } from '../../../scans/he';
 export const scans: Shape<typeof he> = {
   scannedInvoice: 'บิลที่สแกน',
   secureLink: 'ลิงก์ปลอดภัย',
-  pages: '{count} หน้า',
+  pages: '{count, plural, other {# หน้า}}',
   localCopy: 'สำเนาในเครื่อง (สำหรับพัฒนา)',
   notLoading: 'เปิดไม่ขึ้น? อาจเป็นเพราะเบราว์เซอร์บล็อกป๊อปอัป หรือเปิดไฟล์ PDF ไม่ได้',
   openInTab: 'เปิดในแท็บใหม่',

@@ -4,7 +4,6 @@ import type { he } from './he';
 /** E-mail copy, English twin. Same keys as `he` (type-checked and parity-tested). */
 export const en = {
   frame: {
-    tagline: 'Command center for your money',
     footer: 'This message was sent automatically by RestoMatch. If you don’t recognise it, you can ignore it.',
     unsubscribe: 'Unsubscribe from this mailing list',
   },
@@ -96,13 +95,12 @@ export const en = {
     found: 'Found in discrepancies this week: {amount}',
     open: 'Still open, not decided: {amount}',
     topSupplier: 'Supplier with the most discrepancies this week: {supplier}.',
-    cta: 'Open the control room',
+    cta: 'Go to home',
   },
   endOfDay: {
     subject: 'Daily summary · {count, plural, =0 {no open credits} one {# open credit} other {# open credits}} ({amount})',
     preview: '{count, plural, one {# open credit} other {# open credits}} worth {amount} · {caught, plural, one {# discrepancy} other {# discrepancies}} found today.',
-    heading: 'End-of-day summary · {date}',
-    intro: 'What is open and what was found today:',
+    heading: 'Daily summary · {date}',
     openLabel: 'Open credits',
     subjectNoAmount: 'Daily summary · {count, plural, =0 {no open credits} one {# open credit} other {# open credits}}',
     pendingLinkLabel: 'Waiting for an order link',

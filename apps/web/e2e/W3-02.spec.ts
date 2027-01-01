@@ -7,7 +7,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
  *    is owner/manager only), so no error card and no ₪ period query;
  *  - the editor costs the draft live through recipes.preview (no save), with a
  *    share-of-plate bar and an ambiguous quantity flagged, never guessed;
- *  - "נסה בלי לשמור" hides save and the reset brings back the saved numbers.
+ *  - "נסו בלי לשמור" hides save and the reset brings back the saved numbers.
  */
 const PASSWORD = process.env.DEMO_PASSWORD ?? 'RestoMatch-Demo-2026!';
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };

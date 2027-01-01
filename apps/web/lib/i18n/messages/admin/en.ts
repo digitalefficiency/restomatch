@@ -24,7 +24,7 @@ export const en: Shape<typeof he> = {
   },
   list: {
     title: 'Restaurants',
-    count: '{count} restaurants on the platform',
+    count: '{count, plural, one {# restaurant} other {# restaurants}} on the platform',
     kpiTotal: 'Restaurants',
     kpiPaying: 'Active subscription',
     kpiImplicit: 'Implicit trial (no subscription)',
@@ -81,7 +81,7 @@ export const en: Shape<typeof he> = {
     saving: 'Saving…',
     saved: 'Saved ✓',
     noChanges: 'No changes to save',
-    confirm: 'Save {count} changes?\n{list}',
+    confirm: 'Save {count, plural, one {# change} other {# changes}}?\n{list}',
     colSource: 'Source',
     activeTitle: 'Active features: {count} of {total}',
     activeNone: 'No features are active for this restaurant.',
@@ -119,7 +119,7 @@ export const en: Shape<typeof he> = {
   },
   leads: {
     title: 'Leads',
-    count: '{count} enquiries from the marketing site',
+    count: '{count, plural, one {# enquiry} other {# enquiries}} from the marketing site',
     colName: 'Name',
     colContact: 'Contact',
     colRestaurant: 'Restaurant',

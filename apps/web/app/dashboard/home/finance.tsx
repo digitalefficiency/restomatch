@@ -6,7 +6,7 @@ import { vatBasisOf } from '@restomatch/api';
 import { LEAK_EXCLUDED_TYPES } from '@restomatch/charts';
 import { canSeeRoute } from '@/lib/roles';
 import { formatIls } from '@/lib/money';
-import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
+import { formatDate, formatPercent } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import type { Translator } from '@/lib/i18n/translate';
 import type { he as overviewHe } from '@/lib/i18n/messages/overview/he';
@@ -37,7 +37,7 @@ import {
   type LeakHeroProps,
 } from '@/lib/components/hero';
 import { HERO_LINK } from '@/lib/components/hero/classes';
-import { DEFAULT_VIEW, toViewInput, type ViewState } from '@/lib/components/views';
+import type { ViewState } from '@/lib/components/views';
 import { othersLine } from '@/lib/components/notifications/rows';
 import { discrepancyLabel } from '../approvals/vocab';
 import type { Caller } from './caller';
@@ -45,6 +45,7 @@ import { CalcRows, type CalcBasis } from './calc-rows';
 import { loadHeroPair, loadRecoveryFlags, loadTrend } from './data';
 import { needRowsOf, type BasisWords } from './need-rows';
 import { NeedsYou } from './needs-you';
+import { THIS_MONTH, sameDaysChange } from './same-days';
 import { HomeSection, Suspense } from './section';
 import { CardSkeleton, GoodSkeleton, HeroSkeleton, NeedsSkeleton } from './skeletons';
 
@@ -71,7 +72,6 @@ interface Ctx extends Translators {
 }
 
 /** The hero's month view (the home has no view toolbar, IA rule 7): this month, owner.leakHero. */
-const THIS_MONTH = JSON.stringify(toViewInput(DEFAULT_VIEW));
 
 /**
  * The VAT basis of every kind of gap the product names (the approvals vocabulary's types), as the
@@ -119,7 +119,8 @@ export function FinanceHome({ questions, ...ctx }: Ctx & { questions?: React.Rea
     );
   }
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4" data-home-blocks={role}>
+    // No centring: the cards start on the same line as the page title (UNSLOP-07 · item 16).
+    <div className="flex w-full max-w-3xl flex-col gap-4" data-home-blocks={role}>
       <HomeSection name="needs" fallback={<NeedsSkeleton rows={4} />} forceFail={fail.has('needs')}>
         <Needs {...ctx} max={5} />
       </HomeSection>
@@ -197,20 +198,7 @@ async function Hero(ctx: Ctx) {
   // The change against the same days last month, in words (heroDelta: exact agorot of the two
   // procedure figures, unchanged); the % unsigned, in parentheses. No comparable days — none at all,
   // or none with a checked invoice (its ₪0 is not a figure to compare with) → a caption.
-  let delta: LeakHeroProps['delta'] = null;
-  if (told) {
-    if (!d || !previous || previous.matchedInvoiceCount <= 0) delta = { none: t('hero.delta.none') };
-    else {
-      const pct = d.pct == null ? '' : ` (${formatNumber(Math.abs(d.pct), locale, { style: 'percent', maximumFractionDigits: 0 })})`;
-      const word =
-        d.direction === 'up'
-          ? `${t('hero.delta.upBy', { amount: ils(d.amountIls) })}${pct}`
-          : d.direction === 'down'
-            ? `${t('hero.delta.downBy', { amount: ils(d.amountIls) })}${pct}`
-            : t('hero.delta.same');
-      delta = { direction: d.direction, word, text: t('hero.delta.vsSameDays', { month: monthOf(previous.monthStart) }) };
-    }
-  }
+  const delta: LeakHeroProps['delta'] = sameDaysChange(current, previous, t, locale);
 
   // The scale sentence: "1.9% מהרכש שנבדק, מתוך ₪41,526 לפני מע״מ"; on a thin base the base alone.
   const pct = showsPct(current) && current.leakPct != null ? formatPercent(current.leakPct, locale, 1) : null;

@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { heroWithMoney } from '@/lib/heroMoney';
+import { tooEarlyForPct } from '@/lib/components/hero';
 import { permanentRedirect } from 'next/navigation';
 import { legacyPeriodRedirect, monthParams } from '../period-url';
 import { ReportExportButtons } from './ExportButtons';
+import { StatusDot } from '@/lib/components/feedback';
 import { HubTabs } from '../hub-tabs';
 import { WithOriginal } from '@/lib/i18n/original';
 import { auth } from '@/auth';
@@ -14,14 +16,16 @@ import { formatDate, formatDateTime, formatNumber, formatPercent } from '@/lib/i
 import { getLocale, getT } from '@/lib/i18n/server';
 import { leaks as leaksNs } from '@/lib/i18n/messages/leaks';
 import { approvals as approvalsNs } from '@/lib/i18n/messages/approvals';
+import { overview as overviewNs } from '@/lib/i18n/messages/overview';
 import { activeMembershipOf } from '@/lib/activeRestaurant';
 import { Card, SectionHeader } from '@/lib/components';
 import { discrepancyLabel, displayName } from '../../approvals/vocab';
 import { PrintButton } from '../claims/print-button';
 import { views as viewsNs } from '@/lib/i18n/messages/views';
-import { DeltaBadge, ViewToolbar, compareSpanLabel, isThinBase, parseView } from '@/lib/components/views';
+import { DeltaBadge, ViewToolbar, compareSpanLabel, parseView } from '@/lib/components/views';
 import { approvedNotClaimed, sumAgora } from '../claims/letters';
 import { ALL_CLAIMS } from '../../recovery/logic';
+import { headlinePct } from '../headline-pct';
 import { LeakStateNote, leakStateOf } from '../leak-state';
 import { noDataCtaFor } from '../states';
 import { components as componentsNs } from '@/lib/i18n/messages/components';
@@ -85,7 +89,14 @@ export default async function LeakReportPage({
 
   const caller = await createServerCaller();
   const session = await auth();
-  const [t, ta, tv, tc, locale] = await Promise.all([getT(leaksNs), getT(approvalsNs), getT(viewsNs), getT(componentsNs), getLocale()]);
+  const [t, ta, tv, tc, th, locale] = await Promise.all([
+    getT(leaksNs),
+    getT(approvalsNs),
+    getT(viewsNs),
+    getT(componentsNs),
+    getT(overviewNs),
+    getLocale(),
+  ]);
   const role = (session?.user as { role?: string } | undefined)?.role;
 
   // Finance roles (owner, manager, bookkeeper — the bookkeeper reads everything) — a calm
@@ -94,7 +105,7 @@ export default async function LeakReportPage({
     return <RoleCard title={t('report.title')} body={t('report.roleOnly')} />;
   }
   let report: Awaited<ReturnType<typeof caller.owner.leakReport>>;
-  let previous: { leakIls: number; spendIls: number; invoiceCount: number; monthStart: string; monthEnd: string } | null = null;
+  let previous: { leakIls: number; spendIls: number; invoiceCount: number; matchedInvoiceCount: number; monthStart: string; monthEnd: string } | null = null;
   try {
     const [r, prev] = await Promise.all([
       caller.owner.leakReport({ month }),
@@ -131,7 +142,6 @@ export default async function LeakReportPage({
   const { hero, status } = report;
   const nowIso = new Date().toISOString();
   const ils = (v: number, digits = 2) => formatIls(v, { locale, maximumFractionDigits: digits });
-  const pct = (v: number) => formatPercent(v, locale, 1);
   // One decimal always ("2.0%", never "2%" beside "2.1%").
   const pct1 = (v: number) => formatNumber(v, locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const num = (v: number) => formatNumber(v, locale);
@@ -238,9 +248,12 @@ export default async function LeakReportPage({
 
         {/* Headline */}
         <section className="grid gap-4 sm:grid-cols-[1.3fr_1fr] sm:items-end">
-          {/* T1 — the one number: danger start rail + ink figure when money leaked. */}
-          <div className={state === 'leak' ? 'relative border-s-4 border-danger ps-4' : undefined}>
-            <p className="text-sm font-semibold text-muted">{t('report.headline')}</p>
+          {/* T1 — the one number: the red dot beside its name when money leaked, the figure in ink. */}
+          <div>
+            <p className="flex items-center gap-2.5 text-sm font-semibold text-ink">
+              {state === 'leak' ? <StatusDot tone="leak" /> : null}
+              {t('report.headline')}
+            </p>
             {state === 'noData' ? (
               <p className="text-5xl font-semibold tabular-nums text-subtle" aria-label={t('states.noData')}>
                 —
@@ -250,27 +263,27 @@ export default async function LeakReportPage({
                 <bdi>{ils(hero.leakIls)}</bdi>
               </p>
             )}
-            <p className="mt-1 text-base font-semibold text-ink">
-              {hero.leakPct != null ? t('report.ofSpend', { pct: pct(hero.leakPct) }) : t('report.noSpend')}
+            <p className="mt-1 text-base font-semibold text-ink" data-testid="leak-report-pct">
+              {headlinePct(hero, locale, th, (share) => t('report.ofSpend', { pct: share })) ?? t('report.noSpend')}
             </p>
             {hero.spendIls > 0 ? (
               <p className="text-sm text-muted">{t('report.spendBase', { spend: ils(hero.spendIls, 0), count: num(checkedCount) })}</p>
             ) : null}
-            {previous && vs ? (
+            {previous && vs && hero.matchedInvoiceCount > 0 ? (
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1" data-testid="report-compare">
                 <DeltaBadge
                   current={hero.leakIls}
                   previous={previous.leakIls}
                   compare={view.compare}
-                  thinBase={isThinBase(hero.spendIls, previous.spendIls)}
+                  thinBase={tooEarlyForPct(hero, previous)}
                   vs={vs}
                   showAmount
                 />
                 <DeltaBadge
-                  current={hero.spendIls}
+                  current={hero.spendIls || null}
                   previous={previous.spendIls}
                   compare={view.compare}
-                  thinBase={isThinBase(hero.spendIls, previous.spendIls)}
+                  thinBase={tooEarlyForPct(hero, previous)}
                   vs={vs}
                   neutral
                 />
@@ -463,7 +476,7 @@ export default async function LeakReportPage({
                       <td className="py-2 pe-3 text-muted">{displayName(locale, r.supplierName, r.supplierNameEn)}</td>
                       <td className="py-2 pe-3 text-right tabular-nums text-muted">{ils(r.beforePrice)}</td>
                       <td className="py-2 pe-3 text-right tabular-nums text-ink">{ils(r.afterPrice)}</td>
-                      <td className="py-2 pe-3 text-right tabular-nums text-warn">
+                      <td className="py-2 pe-3 text-right tabular-nums text-ink">
                         <bdi>+{formatPercent(r.deltaPct, locale, 1)}</bdi>
                       </td>
                       <td className="py-2 text-right tabular-nums text-ink">{ils(r.excessIls)}</td>

@@ -94,7 +94,7 @@ describe('row actions: never a money move on select change (chain-01)', () => {
   });
 });
 
-describe('answer countdown from COALESCE(letterSentAt, claimedAt) + a week (owner 31.10)', () => {
+describe('answer countdown from the letter + a week (owner 31.10)', () => {
   const now = '2026-10-25T10:00:00.000Z';
   it('one constant with the server: ANSWER_DAYS = @restomatch/api CLAIM_ANSWER_DAYS = 7', () => {
     expect(ANSWER_DAYS).toBe(7);
@@ -111,7 +111,7 @@ describe('answer countdown from COALESCE(letterSentAt, claimedAt) + a week (owne
       tone: 'neutral',
       daysLeft: 6,
     });
-    expect(countdownOf({ status: 'claimed', letterSentAt: null, claimedAt: '2026-10-21T10:00:00.000Z' }, now)).toMatchObject({
+    expect(countdownOf({ status: 'letter_sent', letterSentAt: '2026-10-21T10:00:00.000Z', claimedAt: '2026-09-01T00:00:00Z' }, now)).toMatchObject({
       tone: 'warn',
       daysLeft: 3,
     });
@@ -123,6 +123,16 @@ describe('answer countdown from COALESCE(letterSentAt, claimedAt) + a week (owne
       tone: 'danger',
       daysLate: 2,
     });
+  });
+  it.each([
+    // 1.1: the row the owner saw as "79 days past the date, no reply".
+    ['2026-10-14T10:00:00.000Z', '2027-01-01T08:00:00.000Z', 79],
+    ['2026-12-31T10:00:00.000Z', '2027-01-01T08:00:00.000Z', 1],
+    ['2027-01-01T06:00:00.000Z', '2027-01-01T08:00:00.000Z', 0],
+    ['2026-12-31T22:30:00.000Z', '2027-01-01T08:00:00.000Z', 0], // already 1.1 in Israel
+    ['2027-01-29T10:00:00.000Z', '2027-01-31T10:00:00.000Z', 2],
+  ])('a request not sent yet (%s → %s) waits %i days to be sent: never a date for an answer, never late', (claimedAt, at, days) => {
+    expect(countdownOf({ status: 'claimed', letterSentAt: null, claimedAt }, at)).toEqual({ tone: 'neutral', daysToSend: days });
   });
   it('no countdown once the supplier is not the one we wait for', () => {
     for (const s of ['credited', 'recovered', 'disputed', 'written_off'] as const) {

@@ -159,7 +159,7 @@ export function ThresholdsPanel({ suppliers, canManage }: { suppliers: SupplierO
           description={t('thresholds.emptyBody')}
         />
       ) : (
-        <Card elevated padding="none" flow>
+        <Card elevated padding="none" className="overflow-x-auto">
           <table className="w-full text-sm">
             <caption className="sr-only">{t('thresholds.caption')}</caption>
             <thead className="border-b border-line bg-surface-2 text-xs text-subtle">
@@ -229,7 +229,7 @@ export function ThresholdsPanel({ suppliers, canManage }: { suppliers: SupplierO
       )}
 
       {canManage ? (
-        <Card elevated flow>
+        <Card elevated>
           <form onSubmit={submit} noValidate>
             <h2 className="mb-1 text-base font-semibold text-ink">{t('thresholds.formTitle')}</h2>
             <p className="mb-4 text-xs text-subtle">{t('thresholds.replaceHint')}</p>

@@ -74,6 +74,8 @@ export default async function RecoveryPage({
   const pct = (r: number | null) => (r == null ? '—' : formatPercent(r, locale, 0));
   const ageingTotal = Object.values(summary.ageing).reduce((s, v) => s + v, 0);
   const funnel = funnelOf(summary);
+  // Decided and not sent yet (every period, like the head's other figures): "asked" is not true of it.
+  const unsentAgorot = summary.byStatus.claimed.agorot;
   const queues = followUps(claims, nowIso);
   // "שלחו ל-6 ספקים": the requests to send go out per supplier (WF-3), so the button names suppliers.
   const unsentSuppliers = new Set(claims.filter((c) => c.status === 'claimed' && c.outstandingAgorot > 0).map((c) => c.supplierId ?? c.supplierName)).size;
@@ -144,8 +146,13 @@ export default async function RecoveryPage({
                   <bdi>{whole(Math.round(summary.outstandingAgorot / 100))}</bdi>
                 </p>
                 <p className="mt-1 text-sm text-muted">
-                  {t('tracker.outstandingHint', { claimed: whole(funnel.stages.claimed), count: formatNumber(summary.claimCount, locale) })}
+                  {t(unsentAgorot > 0 ? 'tracker.outstandingHintUnsent' : 'tracker.outstandingHint', { claimed: whole(funnel.stages.claimed), count: formatNumber(summary.claimCount, locale) })}
                 </p>
+                {unsentAgorot > 0 ? (
+                  <p className="text-sm text-muted" data-testid="recovery-not-sent" data-agorot={unsentAgorot}>
+                    {t('tracker.notSentYet', { amount: exact(unsentAgorot) })}
+                  </p>
+                ) : null}
               </div>
               <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                 <div>

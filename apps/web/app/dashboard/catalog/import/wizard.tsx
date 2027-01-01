@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import {
-  ArrowRight,
   Check,
   CheckCircle2,
   Download,
@@ -97,7 +96,6 @@ async function readFile(file: File): Promise<FileInput> {
   return { filename: file.name, base64: arrayBufferToBase64(await file.arrayBuffer()) };
 }
 
-const fwd = 'h-4 w-4 rtl:-scale-x-100';
 
 export function ImportWizard({
   initialSupplierId,
@@ -318,7 +316,7 @@ export function ImportWizard({
       void utils.catalog.items.invalidate();
       void utils.catalog.imports.invalidate();
       if (!res.queued)
-        toast.success(t('import.doneTitle', { count: formatNumber(res.rowCount, locale) }));
+        toast.success(t('import.doneTitle', { count: res.rowCount }));
     } catch (e) {
       setCommitError(serverError(e));
       // The server found flags this screen didn't show: refresh the check so they appear.
@@ -394,7 +392,7 @@ export function ImportWizard({
       </ol>
 
       {step === 'SUPPLIER' && (
-        <Card elevated flow>
+        <Card elevated>
           {noSuppliers ? (
             <p className="mb-3 text-sm text-muted">{t('import.noSuppliers')}</p>
           ) : (
@@ -454,7 +452,7 @@ export function ImportWizard({
                   supplierId ? setStep('UPLOAD') : setSupplierError(t('import.supplierRequired'))
                 }
               >
-                {t('import.continue')} <ArrowRight className={fwd} aria-hidden="true" />
+                {t('import.continue')}
               </Button>
             </div>
           )}
@@ -462,7 +460,7 @@ export function ImportWizard({
       )}
 
       {step === 'UPLOAD' && (
-        <Card elevated flow>
+        <Card elevated>
           <p className="mb-3 text-sm text-muted">
             {t('import.supplierLabel')}{' '}
             <span className="font-semibold text-ink">{supplierName}</span>
@@ -523,7 +521,7 @@ export function ImportWizard({
               loading={parsePreview.isPending}
               onClick={handlePreview}
             >
-              {t('import.analyze')} <ArrowRight className={fwd} aria-hidden="true" />
+              {t('import.analyze')}
             </Button>
             <Button variant="ghost" onClick={() => setStep('SUPPLIER')}>
               {t('import.back')}
@@ -533,9 +531,9 @@ export function ImportWizard({
       )}
 
       {step === 'MAP' && preview && (
-        <Card elevated flow>
+        <Card elevated>
           <p className="mb-3 text-sm text-muted">
-            {t('import.rowsDetected', { count: formatNumber(preview.rowCount, locale) })}
+            {t('import.rowsDetected', { count: preview.rowCount })}
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {FIELDS.map((key) => (
@@ -625,9 +623,7 @@ export function ImportWizard({
               loading={commitImport.isPending}
               onClick={() => void handleCommit()}
             >
-              {t('import.commit', {
-                count: formatNumber(check?.committable ?? preview.rowCount, locale),
-              })}
+              {t('import.commit', { count: check?.committable ?? preview.rowCount })}
             </Button>
             <Button variant="ghost" onClick={() => setStep('UPLOAD')}>
               {t('import.back')}
@@ -651,31 +647,25 @@ export function ImportWizard({
       )}
 
       {step === 'DONE' && result && (
-        <Card elevated flow className="text-center">
+        <Card elevated className="text-center">
           {result.queued && !jobDone ? (
             <ImportProgress job={job} rowCount={result.rowCount} />
           ) : (
             <>
               <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden="true" />
               <p className="mt-3 text-base font-semibold text-ink" role="status">
-                {t('import.doneTitle', { count: formatNumber(result.rowCount, locale) })}
+                {t('import.doneTitle', { count: result.rowCount })}
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2 text-sm">
                 <Badge tone="accent">
-                  {t('import.created', {
-                    count: formatNumber(job?.createdItems ?? result.created, locale),
-                  })}
+                  {t('import.created', { count: job?.createdItems ?? result.created })}
                 </Badge>
                 <Badge tone="info">
-                  {t('import.updated', {
-                    count: formatNumber(job?.updatedItems ?? result.updated, locale),
-                  })}
+                  {t('import.updated', { count: job?.updatedItems ?? result.updated })}
                 </Badge>
                 {!result.queued && (
                   <Badge tone="gold">
-                    {t('import.createdProducts', {
-                      count: formatNumber(result.createdProducts, locale),
-                    })}
+                    {t('import.createdProducts', { count: result.createdProducts })}
                   </Badge>
                 )}
               </div>
@@ -691,7 +681,7 @@ export function ImportWizard({
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             {pending.length > 0 ? (
               <Button variant="primary" onClick={() => setStep('REVIEW')}>
-                {t('import.doneReviewCta', { count: formatNumber(pending.length, locale) })}
+                {t('import.doneReviewCta', { count: pending.length })}
               </Button>
             ) : null}
             <LinkButton
@@ -727,7 +717,6 @@ function PriceCheck({
   money: (v: number | null) => string;
 }) {
   const t = useT(catalogNs);
-  const locale = useLocale();
   if (!check) return null;
   return (
     <section aria-labelledby="imp-check" className="mt-5" aria-busy={busy || undefined}>
@@ -744,12 +733,12 @@ function PriceCheck({
       {check.flaggedCount > 0 && (
         <p className="mb-2 flex items-start gap-1.5 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-sm text-ink">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-          {t('import.check.flaggedSummary', { count: formatNumber(check.flaggedCount, locale) })}
+          {t('import.check.flaggedSummary', { count: check.flaggedCount })}
         </p>
       )}
       {check.basisChangedCount > 0 && (
         <p className="mb-2 text-sm text-muted" data-testid="basis-summary">
-          {t('import.check.basisSummary', { count: formatNumber(check.basisChangedCount, locale) })}
+          {t('import.check.basisSummary', { count: check.basisChangedCount })}
         </p>
       )}
       <div className="overflow-x-auto rounded-xl border border-line">
@@ -854,7 +843,7 @@ function HeldList({
       aria-labelledby="imp-held"
     >
       <p id="imp-held" className="text-sm font-semibold text-ink">
-        {t('import.check.heldTitle', { count: formatNumber(count, locale) })}
+        {t('import.check.heldTitle', { count })}
       </p>
       <ul className="mt-1 space-y-0.5 text-sm text-muted">
         {shown.map((h) => (
@@ -870,7 +859,7 @@ function HeldList({
         ))}
         {count > shown.length && (
           <li>
-            {t('import.check.heldMore', { count: formatNumber(count - shown.length, locale) })}
+            {t('import.check.heldMore', { count: count - shown.length })}
           </li>
         )}
       </ul>
@@ -913,7 +902,7 @@ function ImportProgress({
         aria-valuenow={done}
         aria-valuetext={t('import.progress.rows', {
           done: formatNumber(done, locale),
-          total: formatNumber(rowCount, locale),
+          total: rowCount,
         })}
         className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2"
       >
@@ -925,7 +914,7 @@ function ImportProgress({
       <p className="mt-2 text-sm tabular-nums text-muted" aria-live="polite">
         {t('import.progress.rows', {
           done: formatNumber(done, locale),
-          total: formatNumber(rowCount, locale),
+          total: rowCount,
         })}
       </p>
       <p className="mt-1 text-xs text-subtle">{t('import.progress.leave')}</p>
@@ -953,7 +942,6 @@ function ReviewStep({
   onFinish: () => void;
 }) {
   const t = useT(catalogNs);
-  const locale = useLocale();
   /** Where focus goes once the resolved row has left the list. */
   const focusAt = useRef<{ index: number; itemId: string } | null>(null);
   useEffect(() => {
@@ -965,9 +953,9 @@ function ReviewStep({
     focusAt.current = null;
   }, [items]);
   return (
-    <Card elevated flow>
+    <Card elevated>
       <h2 className="text-base font-semibold text-ink">
-        {t('import.review.title', { count: formatNumber(items.length, locale) })}
+        {t('import.review.title', { count: items.length })}
       </h2>
       <p className="mt-1 text-sm text-muted">{t('import.review.intro')}</p>
       {/* Always mounted, so each change is announced. */}
@@ -979,7 +967,7 @@ function ReviewStep({
           </span>
         ) : null}
         <span className="text-xs text-subtle">
-          {t('import.review.remaining', { count: formatNumber(items.length, locale) })}
+          {t('import.review.remaining', { count: items.length })}
         </span>
       </p>
       {loading && items.length === 0 ? (

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { GET } from '../../app/receiver-sw.js/route';
-import { SNAPSHOT_CACHE, SNAPSHOT_OWNER_PATH, snapshotPathAllowed } from '../pwa/fieldSnapshot';
+import { SNAPSHOT_CACHE, SNAPSHOT_OWNER_PATH, STATIC_CACHE, snapshotPathAllowed } from '../pwa/fieldSnapshot';
 
 const ORIGIN = 'https://app.test';
 
@@ -106,6 +106,7 @@ describe('receiver service worker', () => {
     expect(staticFn).toMatch(/caches\.open\(STATIC_CACHE\)/);
     expect(src).toMatch(/const SNAPSHOT_CACHE = '([^']+)'/);
     expect(/const SNAPSHOT_CACHE = '([^']+)'/.exec(src)![1]).toBe(SNAPSHOT_CACHE);
+    expect(/const STATIC_CACHE = '([^']+)'/.exec(src)![1]).toBe(STATIC_CACHE); // the page looks there before it asks for a file
     expect(src).not.toMatch(/\/api/);
     expect(src).toMatch(/req\.method !== 'GET'/);
   });
@@ -172,7 +173,12 @@ describe('receiver service worker', () => {
     expect(w.fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('the page may snapshot only the receiving board and PO pages', () => {
+  it('the page may snapshot only the receiving board and PO pages, and a receiver also their home', () => {
+    // UNSLOP-08: /dashboard is every role's home, the owner's with amounts. Only a receiver's may be kept.
+    expect(snapshotPathAllowed('/dashboard', 'receiver')).toBe(true);
+    for (const role of [undefined, 'owner', 'manager', 'bookkeeper', 'chef'] as const) expect(snapshotPathAllowed('/dashboard', role)).toBe(false);
+    expect(snapshotPathAllowed('/dashboard/', 'receiver')).toBe(false);
+    expect(snapshotPathAllowed('/dashboard/approvals', 'receiver')).toBe(false);
     expect(snapshotPathAllowed('/dashboard/receiving')).toBe(true);
     expect(snapshotPathAllowed('/dashboard/receiving/11111111-1111-4111-8111-111111111111')).toBe(true);
     expect(snapshotPathAllowed('/dashboard/approvals')).toBe(false);

@@ -84,7 +84,7 @@ export const common: Shape<CommonReceiverSlice> = {
       eyebrow: '403 · لا توجد صلاحية',
       title: 'شاشة ‘{screen}’ غير متاحة لدورك',
       allowed: 'الشاشة متاحة لـ: {roles}.',
-      youAre: 'دخلت بصفة {role} في {branch}.',
+      youAre: 'دورك في {branch}: {role}.',
       requestTitle: 'اطلب الصلاحية من المالك',
       requestBody: 'سنجهّز رسالة مع الرابط. يمكن للمالك تغيير الدور في شاشة الفريق.',
       whatsapp: 'اطلب عبر واتساب',

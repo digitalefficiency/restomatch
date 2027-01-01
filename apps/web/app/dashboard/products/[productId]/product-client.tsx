@@ -100,7 +100,7 @@ export function ProductEditor({
 
   return (
     <div className="space-y-6">
-      <Card flow elevated padding="lg">
+      <Card elevated padding="lg">
         <h2 className="mb-4 text-base font-semibold text-ink">{t('form.title')}</h2>
         {!canEdit ? <p className="mb-4 text-xs text-subtle">{t('form.readOnly')}</p> : null}
         <form

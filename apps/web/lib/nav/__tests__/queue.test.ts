@@ -5,11 +5,11 @@ import type { UserRole } from '@restomatch/db';
 import type { Task } from '../../components/notifications/model';
 import { ALL_ROLES } from '../../roles';
 import { badgeLook } from '../badgeLook';
-import { DEFAULT_ROUTE_BADGES } from '../badges';
+import { DEFAULT_ROUTE_BADGES, routeBadgeMap } from '../badges';
 import { QUEUE_HREF, QUEUE_KEY, queueBadge, queueVisible } from '../queue';
 import { REGISTRY, routeByKey } from '../registry';
 import { BADGE_KEYS } from '../types';
-import { canOpenPath } from '../visibility';
+import { barItems, canOpenPath } from '../visibility';
 
 /** A full `tasks.mine` row (the real tRPC shape), so the tests also prove a Task[] fits queueBadge. */
 const task = (over: Partial<Task> = {}): Task => ({
@@ -59,6 +59,29 @@ describe('queue · the לטיפולי item', () => {
     expect(shown.sort()).toEqual<UserRole[]>(['bookkeeper', 'manager', 'owner']);
     expect(queueVisible('chef')).toBe(false);
     expect(queueVisible('receiver')).toBe(false);
+  });
+});
+
+describe('the dot of the deliveries that wait (UNSLOP-08)', () => {
+  it('hangs on "היום" for a receiver, where those deliveries are, and never on "קבלות"', () => {
+    const map = routeBadgeMap('receiver');
+    expect(map.home).toBe('receiving');
+    expect(map).not.toHaveProperty('receiving');
+    // In the phone bar: the first tab carries it, the second (what was already received) carries none.
+    const bar = barItems({ role: 'receiver', features: [], showChain: false });
+    expect(bar.map((b) => [b.label, map[b.def.key] ?? null])).toEqual([
+      ['today', 'receiving'],
+      ['receipts', null],
+    ]);
+  });
+
+  it('stays on the receiving entry for every other role, and nothing else moves for anyone', () => {
+    const base = routeBadgeMap();
+    expect(base.receiving).toBe('receiving');
+    expect(base).not.toHaveProperty('home');
+    for (const role of ALL_ROLES.filter((r) => r !== 'receiver')) expect(routeBadgeMap(role), role).toEqual(base);
+    const { home, ...rest } = routeBadgeMap('receiver');
+    expect({ ...rest, receiving: home }).toEqual(base);
   });
 });
 

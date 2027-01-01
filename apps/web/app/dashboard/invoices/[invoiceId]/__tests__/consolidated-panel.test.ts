@@ -172,6 +172,45 @@ describe('ConsolidatedPanel · G-04 §9 review items', () => {
     expect(html).toContain('data-testid="xmatch-review-note_not_in_system"');
   });
 
+  /** Item 21: only what is wrong is marked, dates are whole, and the retired words are gone. */
+  const product = (key: string, status: ConsolidatedProposal['products'][number]['status'], deltaIls = 0) => ({
+    key, productId: key, name: key, nameEn: null, unit: null, qtyReceived: 4, qtyBilled: 4, poPrice: 8.5, billedPrice: 8.5, deltaIls, status,
+  });
+  const headers = (html: string) => {
+    const at = html.indexOf('data-testid="xmatch-products"');
+    return (html.slice(at, html.indexOf('</thead>', at)).match(/<th /g) ?? []).length;
+  };
+
+  it('products that match carry no badge and no empty column; a product with a gap keeps its own', () => {
+    const quiet = render(proposal({ products: [product('בגט', 'ok'), product('פיתות', 'ok')] as never }));
+    expect(quiet).not.toContain('תקין');
+    expect(headers(quiet)).toBe(6);
+    const gap = render(proposal({ products: [product('בגט', 'ok'), product('חלב', 'difference', 2)] as never }));
+    expect(gap).not.toContain('תקין');
+    expect(headers(gap)).toBe(7);
+    const rows = gap.slice(gap.indexOf('data-testid="xmatch-products"')).split('<tr').slice(2);
+    expect(rows[0]).not.toContain('פער');
+    expect(rows[1]).toContain('פער');
+  });
+
+  it('dates are whole: the period and every note, in both languages', () => {
+    const he = render(proposal({}));
+    expect(he).toContain('01.06.2026 – 30.06.2026');
+    expect(textOf(he, 'xmatch-notes')).toContain('10.06.2026');
+    expect(he).not.toMatch(/ביוני|ביונ׳/);
+    const en = render(proposal({}), 'en');
+    expect(en).toContain('01/06/2026 – 30/06/2026');
+    expect(textOf(en, 'xmatch-notes')).toContain('10/06/2026');
+  });
+
+  it('says "התאמה" and "פער", never the retired words', () => {
+    const all = JSON.stringify(consolidated.he);
+    expect(consolidated.he.title).toBe('התאמה מול תעודות משלוח');
+    expect(consolidated.he.finding.vat).toBe('פער במע״מ');
+    expect(all).not.toMatch(/הצלב|יוצלב|הפרש/);
+    expect(JSON.stringify(consolidated.en)).not.toMatch(/cross-?match/i);
+  });
+
   it('en: the pending card has its own copy (parity)', () => {
     const html = render(proposal({ status: 'pending', pendingNotes: [{ number: '7702', billedIls: 51 }] }), 'en');
     expect(textOf(html, 'xmatch-pending')).toContain('Waiting for a count to finish');

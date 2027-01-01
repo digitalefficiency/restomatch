@@ -1,25 +1,19 @@
 'use client';
 
-import { useEffect, useOptimistic, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
 import {
-  BarChart3,
   Bookmark,
   CalendarRange,
   ChevronDown,
   Download,
   Filter,
   GitCompareArrows,
-  Layers,
-  LineChart,
-  Maximize2,
   RotateCcw,
   Rows3,
   SlidersHorizontal,
   X,
   Rows4,
-  Table2,
   Trash2,
 } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -31,12 +25,10 @@ import { cn, cnMerge } from '../cn';
 import { downloadCsv, type CsvColumn, type CsvRow } from './csv';
 import { deleteSavedView, listSavedViews, saveView, type SavedView } from './savedViews';
 import {
-  CHARTS,
   COMPARES,
   DEFAULT_VIEW,
   DENSITIES,
   DISCREPANCY_TYPES,
-  GROUPS,
   PERIODS,
   SEVERITIES,
   STATUSES,
@@ -46,6 +38,7 @@ import {
   type ViewFilters,
   type ViewState,
 } from './state';
+import { useViewNav } from './useViewNav';
 
 export type FilterName = 'supplier' | 'category' | 'type' | 'severity' | 'status';
 
@@ -56,8 +49,6 @@ export interface ViewToolbarProps {
   view: ViewState;
   period?: boolean;
   compare?: boolean;
-  group?: boolean;
-  chart?: boolean;
   /**
    * The density switch ("רגיל / צפוף"): an explicit choice for this view, in the address (`d`). Its
    * default is the device's display preference when the page parses with
@@ -65,7 +56,6 @@ export interface ViewToolbarProps {
    * while the choice equals that default.
    */
   density?: boolean;
-  tv?: boolean;
   saved?: boolean;
   filters?: FilterName[];
   /** Severities offered (approvals also has `info`). */
@@ -78,87 +68,37 @@ export interface ViewToolbarProps {
 
 // The toolbar's buttons are SPEC §5's small secondary button (32 px, 13 px text, white on the line-strong edge, --sunken
 // on hover); its filters are the kit's filter chip (a pill). Variants are merged (cnMerge), so a later class wins.
-const chip =
+export const chip =
   'inline-flex min-h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-sub font-medium text-fg transition-colors duration-micro ease-standard hover:bg-surface-sunken [@media(pointer:coarse)]:min-h-11';
-const selectCls =
+export const selectCls =
   'rounded-xl border border-line-strong bg-surface py-1.5 pe-8 ps-3 text-sm text-ink';
 const popover =
   'absolute top-full z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-card bg-surface p-3 shadow-e2 ring-1 ring-line-rule start-0';
 
 /**
- * The reusable dashboard view bar: period, compare, group-by, filters, chart
- * type, density, TV mode, CSV export and saved views. Every change navigates
+ * The reusable dashboard view bar: period, compare, filters,
+ * density, CSV export and saved views. Every change navigates
  * (router.replace) to the serialized URL, so the server re-renders the view and
  * the link is shareable. Each page opts into the controls it supports.
  */
 export function ViewToolbar(props: ViewToolbarProps) {
   const { page } = props;
   const t = useT(views);
-  const ta = useT(approvals);
-  const locale = useLocale();
-  const router = useRouter();
-  const pathname = usePathname();
   // Fixed per page, not useId() (see app/dashboard/search.tsx): one toolbar per page.
   const id = `view-toolbar-${page}`;
-  // Optimistic: the control shows the choice at once while the server re-renders the data
-  // (perf-states-12); the data regions are marked busy meanwhile and the result is announced.
-  const [isPending, startTransition] = useTransition();
-  const [view, setOptimisticView] = useOptimistic(props.view);
-  const [announcement, setAnnouncement] = useState('');
+  const { view, isPending, announcement, pathname, go, set, setFilter } = useViewNav(props.view);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const wasPending = useRef(false);
-
-  useEffect(() => {
-    const regions = document.querySelectorAll<HTMLElement>('[data-view-region]');
-    if (isPending) {
-      wasPending.current = true;
-      regions.forEach((el) => el.setAttribute('aria-busy', 'true'));
-      return;
-    }
-    regions.forEach((el) => el.removeAttribute('aria-busy'));
-    if (!wasPending.current) return;
-    wasPending.current = false;
-    // Announce what the new view shows (pages put it on [data-view-summary]), debounced.
-    const timer = setTimeout(() => {
-      const summary = document.querySelector('[data-view-summary]')?.getAttribute('data-view-summary');
-      setAnnouncement(summary ? t('toolbar.showing', { summary }) : t('toolbar.updated'));
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [isPending, t]);
 
   const [from, setFrom] = useState(view.from ?? '');
   const [to, setTo] = useState(view.to ?? '');
   const [customOpen, setCustomOpen] = useState(view.period === 'custom');
-  const [saved, setSaved] = useState<SavedView[]>([]);
-  const [saveName, setSaveName] = useState('');
-
-  useEffect(() => {
-    setSaved(listSavedViews(page));
-  }, [page]);
   useEffect(() => {
     setFrom(view.from ?? '');
     setTo(view.to ?? '');
     setCustomOpen(view.period === 'custom');
   }, [view.from, view.to, view.period]);
 
-  function go(next: ViewState) {
-    const keep = new URLSearchParams(window.location.search);
-    // The breakdown's legacy month offset would contradict the chosen period.
-    keep.delete('m');
-    const q = serializeView(next, keep).toString();
-    // Same-route soft navigation. It used to stall in production builds under the
-    // route-level loading.tsx boundary (removed; see scripts/check-soft-nav.mjs).
-    startTransition(() => {
-      setOptimisticView(next);
-      router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
-    });
-  }
-  const set = (patch: Partial<ViewState>) => go({ ...view, ...patch });
-  const setFilter = <K extends keyof ViewFilters>(key: K, values: ViewFilters[K]) =>
-    go({ ...view, filters: { ...view.filters, [key]: values } });
-
   const enabled = props.filters ?? [];
-  const tvLabel = t('toolbar.tv');
 
   function onPeriod(value: string) {
     if (value === 'custom') {
@@ -176,25 +116,12 @@ export function ViewToolbar(props: ViewToolbarProps) {
     set({ period: 'custom', from: a, to: b });
   }
 
-  function enterTv() {
-    set({ tv: true });
-    try {
-      void document.documentElement.requestFullscreen?.()?.catch(() => {});
-    } catch {
-      /* fullscreen not allowed — the overlay still fills the window */
-    }
-  }
-
-  const typeLabel = (v: string) => ta(`types.${v}.label` as MessageKey<typeof approvalsHe>);
-  const sevLabel = (v: string) => ta(`severity.${v}` as MessageKey<typeof approvalsHe>);
-  const statusLabel = (v: string) => ta(`resolution.${v}` as MessageKey<typeof approvalsHe>);
-
   const activeCount =
     (view.period !== DEFAULT_VIEW.period ? 1 : 0) +
     (view.compare !== DEFAULT_VIEW.compare ? 1 : 0) +
     (Object.values(view.filters) as string[][]).filter((v) => v.length > 0).length;
 
-  const controls = (sfx: string, inSheet: boolean) => (
+  const controls = (sfx: string) => (
     <>
       {props.period ? (
         <label className="inline-flex items-center gap-1.5">
@@ -265,76 +192,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
         </label>
       ) : null}
 
-      {props.group ? (
-        <label className="inline-flex items-center gap-1.5">
-          <Layers className="h-4 w-4 text-subtle" aria-hidden="true" />
-          <span className="text-xs text-subtle">{t('toolbar.groupBy')}</span>
-          <select
-            className={selectCls}
-            value={view.group}
-            onChange={(e) => set({ group: e.target.value as ViewState['group'] })}
-          >
-            {GROUPS.map((g) => (
-              <option key={g} value={g}>
-                {t(`groups.${g}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-
-      {enabled.includes('supplier') && props.options?.suppliers.length ? (
-        <MultiFilter
-          label={t('filterNames.supplier')}
-          selected={view.filters.supplierIds}
-          options={props.options.suppliers.map((s) => ({ value: s.id, label: locale === 'en' && s.nameEn?.trim() ? s.nameEn : s.name }))}
-          onChange={(v) => setFilter('supplierIds', v)}
-          record
-          allLabel={t('toolbar.all')}
-          countLabel={(n) => t('toolbar.selected', { count: n })}
-        />
-      ) : null}
-      {enabled.includes('category') && props.options?.categories.length ? (
-        <MultiFilter
-          label={t('filterNames.category')}
-          selected={view.filters.categories}
-          options={props.options.categories.map((c) => ({ value: c, label: c }))}
-          onChange={(v) => setFilter('categories', v)}
-          record
-          allLabel={t('toolbar.all')}
-          countLabel={(n) => t('toolbar.selected', { count: n })}
-        />
-      ) : null}
-      {enabled.includes('type') ? (
-        <MultiFilter
-          label={t('filterNames.type')}
-          selected={view.filters.types}
-          options={DISCREPANCY_TYPES.map((v) => ({ value: v, label: typeLabel(v) }))}
-          onChange={(v) => setFilter('types', v as ViewFilters['types'])}
-          allLabel={t('toolbar.all')}
-          countLabel={(n) => t('toolbar.selected', { count: n })}
-        />
-      ) : null}
-      {enabled.includes('severity') ? (
-        <MultiFilter
-          label={t('filterNames.severity')}
-          selected={view.filters.severities}
-          options={(props.severities ?? SEVERITIES).map((v) => ({ value: v, label: sevLabel(v) }))}
-          onChange={(v) => setFilter('severities', v as ViewFilters['severities'])}
-          allLabel={t('toolbar.all')}
-          countLabel={(n) => t('toolbar.selected', { count: n })}
-        />
-      ) : null}
-      {enabled.includes('status') ? (
-        <MultiFilter
-          label={t('filterNames.status')}
-          selected={view.filters.statuses}
-          options={STATUSES.map((v) => ({ value: v, label: statusLabel(v) }))}
-          onChange={(v) => setFilter('statuses', v as ViewFilters['statuses'])}
-          allLabel={t('toolbar.all')}
-          countLabel={(n) => t('toolbar.selected', { count: n })}
-        />
-      ) : null}
+      <ViewFilterList view={view} setFilter={setFilter} enabled={enabled} options={props.options} severities={props.severities} />
       {hasFilters(view) ? (
         <button
           type="button"
@@ -347,18 +205,6 @@ export function ViewToolbar(props: ViewToolbarProps) {
       ) : null}
 
       <div className="ms-auto flex flex-wrap items-center gap-2">
-        {props.chart ? (
-          <Segmented
-            label={t('toolbar.chart')}
-            value={view.chart}
-            onChange={(v) => set({ chart: v as ViewState['chart'] })}
-            options={CHARTS.map((c) => ({
-              value: c,
-              label: t(`charts.${c}`),
-              icon: c === 'bar' ? BarChart3 : c === 'line' ? LineChart : Table2,
-            }))}
-          />
-        ) : null}
         {props.density ? (
           <Segmented
             label={t('toolbar.density')}
@@ -395,64 +241,9 @@ export function ViewToolbar(props: ViewToolbarProps) {
               <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
             <div className={cn(popover, 'end-0 start-auto')}>
-              {saved.length === 0 ? (
-                <p className="px-1 py-2 text-xs text-muted">{t('toolbar.noSaved')}</p>
-              ) : (
-                <ul className="mb-2 max-h-56 space-y-1 overflow-y-auto">
-                  {saved.map((s) => (
-                    <li key={s.name} className="flex items-center justify-between gap-2">
-                      <Link
-                        href={s.query ? `${pathname}?${s.query}` : pathname}
-                        className="min-w-0 truncate rounded-lg px-2 py-1 text-sm text-ink hover:bg-surface-hover"
-                      >
-                        {s.name}
-                      </Link>
-                      <button
-                        type="button"
-                        aria-label={`${t('toolbar.delete')}: ${s.name}`}
-                        className="rounded-lg p-1 text-subtle hover:text-danger"
-                        onClick={() => setSaved(deleteSavedView(page, s.name))}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <form
-                className="flex items-center gap-2 border-t border-line pt-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const q = serializeView(view, new URLSearchParams(window.location.search));
-                  q.delete('tv');
-                  setSaved(saveView(page, saveName, q.toString()));
-                  setSaveName('');
-                }}
-              >
-                <label className="sr-only" htmlFor={`${id}${sfx}-save`}>
-                  {t('toolbar.saveName')}
-                </label>
-                <input
-                  id={`${id}${sfx}-save`}
-                  value={saveName}
-                  onChange={(e) => setSaveName(e.target.value)}
-                  placeholder={t('toolbar.saveCurrent')}
-                  maxLength={60}
-                  className={cn(selectCls, 'min-w-0 flex-1 pe-3')}
-                />
-                <button type="submit" disabled={!saveName.trim()} className={cnMerge(chip, 'disabled:opacity-45')}>
-                  {t('toolbar.save')}
-                </button>
-              </form>
-              <p className="mt-1.5 px-1 text-xs text-subtle">{t('toolbar.savedHint')}</p>
+              <SavedViewsPanel page={page} view={view} pathname={pathname} inputId={`${id}${sfx}-save`} />
             </div>
           </details>
-        ) : null}
-        {props.tv && !inSheet ? (
-          <button type="button" className={chip} onClick={enterTv} aria-label={tvLabel} title={tvLabel}>
-            <Maximize2 className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">{tvLabel}</span>
-          </button>
         ) : null}
         <button
           type="button"
@@ -498,7 +289,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
         aria-label={t('toolbar.label')}
         className="hidden flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/70 p-2.5 lg:flex"
       >
-        {controls('', false)}
+        {controls('')}
       </div>
       {isPending ? <div className="mt-1 h-0.5 w-full animate-pulse rounded-full bg-primary/50" aria-hidden="true" /> : null}
       <p className="sr-only" role="status" aria-live="polite">
@@ -506,15 +297,164 @@ export function ViewToolbar(props: ViewToolbarProps) {
       </p>
       <ViewSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={t('toolbar.label')} closeLabel={t('toolbar.close')}>
         <div role="toolbar" aria-label={t('toolbar.label')} className="flex flex-col items-stretch gap-3 [&_select]:w-full">
-          {controls('-sheet', true)}
+          {controls('-sheet')}
         </div>
       </ViewSheet>
     </div>
   );
 }
 
+/** The view's filters, one control each; `inline` opens the choices in the flow (inside a panel) and not over it. */
+export function ViewFilterList({
+  view,
+  setFilter,
+  enabled,
+  options,
+  severities,
+  inline = false,
+}: {
+  view: ViewState;
+  setFilter: <K extends keyof ViewFilters>(key: K, values: ViewFilters[K]) => void;
+  enabled: FilterName[];
+  options?: ViewToolbarProps['options'];
+  severities?: readonly string[];
+  inline?: boolean;
+}) {
+  const t = useT(views);
+  const ta = useT(approvals);
+  const locale = useLocale();
+  const typeLabel = (v: string) => ta(`types.${v}.label` as MessageKey<typeof approvalsHe>);
+  const sevLabel = (v: string) => ta(`severity.${v}` as MessageKey<typeof approvalsHe>);
+  const statusLabel = (v: string) => ta(`resolution.${v}` as MessageKey<typeof approvalsHe>);
+  return (
+    <>
+      {enabled.includes('supplier') && options?.suppliers.length ? (
+        <MultiFilter
+          label={t('filterNames.supplier')}
+          selected={view.filters.supplierIds}
+          options={options.suppliers.map((s) => ({ value: s.id, label: locale === 'en' && s.nameEn?.trim() ? s.nameEn : s.name }))}
+          onChange={(v) => setFilter('supplierIds', v)}
+          record
+          allLabel={t('toolbar.all')}
+          inline={inline}
+          countLabel={(n) => t('toolbar.selected', { count: n })}
+        />
+      ) : null}
+      {enabled.includes('category') && options?.categories.length ? (
+        <MultiFilter
+          label={t('filterNames.category')}
+          selected={view.filters.categories}
+          options={options.categories.map((c) => ({ value: c, label: c }))}
+          onChange={(v) => setFilter('categories', v)}
+          record
+          allLabel={t('toolbar.all')}
+          inline={inline}
+          countLabel={(n) => t('toolbar.selected', { count: n })}
+        />
+      ) : null}
+      {enabled.includes('type') ? (
+        <MultiFilter
+          label={t('filterNames.type')}
+          selected={view.filters.types}
+          options={DISCREPANCY_TYPES.map((v) => ({ value: v, label: typeLabel(v) }))}
+          onChange={(v) => setFilter('types', v as ViewFilters['types'])}
+          allLabel={t('toolbar.all')}
+          inline={inline}
+          countLabel={(n) => t('toolbar.selected', { count: n })}
+        />
+      ) : null}
+      {enabled.includes('severity') ? (
+        <MultiFilter
+          label={t('filterNames.severity')}
+          selected={view.filters.severities}
+          options={(severities ?? SEVERITIES).map((v) => ({ value: v, label: sevLabel(v) }))}
+          onChange={(v) => setFilter('severities', v as ViewFilters['severities'])}
+          allLabel={t('toolbar.all')}
+          inline={inline}
+          countLabel={(n) => t('toolbar.selected', { count: n })}
+        />
+      ) : null}
+      {enabled.includes('status') ? (
+        <MultiFilter
+          label={t('filterNames.status')}
+          selected={view.filters.statuses}
+          options={STATUSES.map((v) => ({ value: v, label: statusLabel(v) }))}
+          onChange={(v) => setFilter('statuses', v as ViewFilters['statuses'])}
+          allLabel={t('toolbar.all')}
+          inline={inline}
+          countLabel={(n) => t('toolbar.selected', { count: n })}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The saved views of a page (this browser only) and the form that saves the current one. */
+export function SavedViewsPanel({ page, view, pathname, inputId }: { page: string; view: ViewState; pathname: string; inputId: string }) {
+  const t = useT(views);
+  const [saved, setSaved] = useState<SavedView[]>([]);
+  const [saveName, setSaveName] = useState('');
+  useEffect(() => {
+    setSaved(listSavedViews(page));
+  }, [page]);
+  return (
+    <>
+      {saved.length === 0 ? (
+        <p className="px-1 py-2 text-xs text-muted">{t('toolbar.noSaved')}</p>
+      ) : (
+        <ul className="mb-2 max-h-56 space-y-1 overflow-y-auto">
+          {saved.map((s) => (
+            <li key={s.name} className="flex items-center justify-between gap-2">
+              <Link
+                href={s.query ? `${pathname}?${s.query}` : pathname}
+                className="min-w-0 truncate rounded-lg px-2 py-1 text-sm text-ink hover:bg-surface-hover"
+              >
+                {s.name}
+              </Link>
+              <button
+                type="button"
+                aria-label={`${t('toolbar.delete')}: ${s.name}`}
+                className="rounded-lg p-1 text-subtle hover:text-danger"
+                onClick={() => setSaved(deleteSavedView(page, s.name))}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex items-center gap-2 border-t border-line pt-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const q = serializeView(view, new URLSearchParams(window.location.search));
+          q.delete('tv');
+          setSaved(saveView(page, saveName, q.toString()));
+          setSaveName('');
+        }}
+      >
+        <label className="sr-only" htmlFor={inputId}>
+          {t('toolbar.saveName')}
+        </label>
+        <input
+          id={inputId}
+          value={saveName}
+          onChange={(e) => setSaveName(e.target.value)}
+          placeholder={t('toolbar.saveCurrent')}
+          maxLength={60}
+          className={cn(selectCls, 'min-w-0 flex-1 pe-3')}
+        />
+        <button type="submit" disabled={!saveName.trim()} className={cnMerge(chip, 'disabled:opacity-45')}>
+          {t('toolbar.save')}
+        </button>
+      </form>
+      <p className="mt-1.5 px-1 text-xs text-subtle">{t('toolbar.savedHint')}</p>
+    </>
+  );
+}
+
 /** The phone sheet: a modal <dialog> (focus stays inside, Esc closes), anchored to the bottom. */
-function ViewSheet({
+export function ViewSheet({
   open,
   onClose,
   title,
@@ -581,6 +521,7 @@ function MultiFilter({
   options,
   onChange,
   record = false,
+  inline = false,
   allLabel,
   countLabel,
 }: {
@@ -590,6 +531,8 @@ function MultiFilter({
   onChange: (values: string[]) => void;
   /** The options are the tenant's own rows (suppliers, categories): data, not copy (W2-16 [data-record]). */
   record?: boolean;
+  /** The choices open in the flow, under the control (inside a panel or a sheet). */
+  inline?: boolean;
   allLabel: string;
   countLabel: (n: number) => string;
 }) {
@@ -619,13 +562,14 @@ function MultiFilter({
           'cursor-pointer list-none rounded-pill [&::-webkit-details-marker]:hidden',
           // as the kit's FilterChip: an applied filter reads in medium weight, never in the action colour
           active ? 'font-medium' : 'font-normal',
+          inline && 'w-full rounded-control',
         )}
       >
         <span className="text-xs text-subtle">{label}:</span>
-        <span className="max-w-[10rem] truncate">{summary}</span>
+        <span className={cn('truncate', inline ? 'min-w-0 flex-1' : 'max-w-[10rem]')}>{summary}</span>
         <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <fieldset className={popover}>
+      <fieldset className={inline ? 'mt-1' : popover}>
         <legend className="sr-only">{label}</legend>
         <ul className="max-h-64 space-y-0.5 overflow-y-auto" data-record={record ? '' : undefined}>
           {options.map((o) => {
@@ -650,7 +594,7 @@ function MultiFilter({
   );
 }
 
-function Segmented({
+export function Segmented({
   label,
   value,
   options,

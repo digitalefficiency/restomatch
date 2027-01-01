@@ -14,15 +14,15 @@ function heDay(orderDay: string | undefined): string {
 
 export const ordersAutopilotHe = {
   preparedTitle: (supplier: string, items: number, cutoff: string | null) =>
-    `טיוטה מוכנה ל${supplier} · ${items} פריטים${cutoff ? ` · השליחה עד ${cutoff}` : ''}`,
+    `טיוטה מוכנה ל${supplier} · ${items === 1 ? 'פריט אחד' : `${items} פריטים`}${cutoff ? ` · השליחה עד ${cutoff}` : ''}`,
   // Names the order day, not "מחר": a capped row can be delivered on the order day itself.
   preparedTomorrowTitle: (supplier: string, items: number, cutoff: string | null, orderDay?: string) =>
-    `טיוטה מוכנה ל${supplier} ל${heDay(orderDay)} · ${items} פריטים${cutoff ? ` · השליחה עד ${cutoff}` : ''}`,
+    `טיוטה מוכנה ל${supplier} ל${heDay(orderDay)} · ${items === 1 ? 'פריט אחד' : `${items} פריטים`}${cutoff ? ` · השליחה עד ${cutoff}` : ''}`,
   preparedCta: 'פתחו את הטיוטה',
   preparedDetailNote: 'הוכנה אוטומטית · בדקו כמויות לפני שליחה',
   preparedOpenBy: (name: string) => `פתוחה אצל ${name}`,
   backorderTitle: (supplier: string, missing: number) =>
-    `חסרו ${missing} פריטים מ${supplier} · הכנו טיוטת השלמה`,
+    `${missing === 1 ? 'חסר פריט אחד' : `חסרו ${missing} פריטים`} מ${supplier} · הכנו טיוטת השלמה`,
   backorderCta: 'פתחו',
   backorderNotes: (poRef: string) => `השלמה להזמנה #${poRef}`,
   backorderBilledInFull: (product: string) =>

@@ -54,6 +54,11 @@ describe('G-08 home question line', () => {
     expect(caller.mapping.questionCount).toHaveBeenCalledTimes(1);
   });
 
+  it('one question reads as one', async () => {
+    expect(await render(element(callerWith(1), 'chef'))).toContain('מוצר אחד מחכה לשאלה: זה אותו מוצר?');
+    expect(await render(element(callerWith(3), 'chef'))).toContain('3 מוצרים מחכים לשאלה: זה אותו מוצר?');
+  });
+
   it('chef: questionCount = 0 → no link', async () => {
     const html = await render(element(callerWith(0), 'chef'));
     expect(html).not.toContain('/dashboard/catalog/mapping');

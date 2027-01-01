@@ -282,9 +282,9 @@ test('inbox: real h1 + tabs, document preview, intake settings off the queue', a
   const doc = page.getByTestId('ingest-document').filter({ hasText: fname });
   await doc.getByTestId('ingest-preview-toggle').click();
   await expect(doc.getByTestId('ingest-preview')).toBeVisible();
-  // Bulk "פענחו N" appears once a document is picked.
+  // Bulk "שלחו N לקריאה" appears once a document is picked.
   await doc.getByTestId('ingest-pick').check();
-  await expect(page.getByTestId('ingest-bulk-read')).toContainText('פענחו');
+  await expect(page.getByTestId('ingest-bulk-read')).toContainText('לקריאה');
   // No config cards on the queue — they live behind one link.
   await expect(page.getByTestId('ingest-channels')).toHaveCount(0);
   await expect(page.getByTestId('intake-settings-link')).toHaveAttribute('href', '/dashboard/inbox?view=settings');

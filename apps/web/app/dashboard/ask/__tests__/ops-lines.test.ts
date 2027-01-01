@@ -29,6 +29,18 @@ describe('offline answers for the AU-06 intents', () => {
     expect(opsLines(r.intent!, r.facts, en, 'en')[1]).toContain('(overdue)');
   });
 
+  it('a supplier whose requests were never sent did not fail to answer: they wait to be sent', () => {
+    const lines = (s: Record<string, unknown>, t = he) =>
+      plain(opsLines('whoOwesMe', { available: true, supplierCount: 1, outstandingIls: 120, overdueIls: 0, suppliers: [{ supplier: 'X', outstandingIls: 120, oldestWaitingDays: 79, overdue: false, ...s }] }, t, t.locale)[1]!);
+    const amount = formatIls(120, { locale: 'he', maximumFractionDigits: 2 });
+    expect(lines({ oldestUnansweredDays: null })).toBe(`X חייב ${amount} · מחכה לשליחה 79 ימים`);
+    expect(lines({ oldestUnansweredDays: null, oldestWaitingDays: 2 })).toBe(`X חייב ${amount} · מחכה לשליחה יומיים`);
+    expect(lines({ oldestUnansweredDays: null, oldestWaitingDays: 0 })).toBe(`X חייב ${amount} · הוחלט היום`);
+    expect(lines({ oldestUnansweredDays: null }, en)).toContain('waiting 79 days to be sent');
+    // Some sent, some not: the days without an answer are those of the sent ones.
+    expect(lines({ oldestUnansweredDays: 3 })).toBe(`X חייב ${amount} · 3 ימים בלי תשובה`);
+  });
+
   it('honest unknowns: never ₪0', () => {
     const cases: Array<[string, Record<string, unknown>, string]> = [
       ['toPayThisWeek', { available: false, reason: 'due_dates_not_live' }, 'מועדי תשלום עוד לא מחושבים במערכת.'],
@@ -43,10 +55,23 @@ describe('offline answers for the AU-06 intents', () => {
     }
   });
 
+  it('gaps that block a payment: one of several is "אחד מהם", the only one is not', () => {
+    const blocking = (count: number, blockingCount: number, t = he) =>
+      plain(opsLines('waitingForMe', { available: true, count, awaitingIls: 90, oldestAgeDays: 1, blockingCount }, t, t.locale)[1]!);
+    expect(blocking(1, 1)).toBe('הוא עוצר תשלום.');
+    expect(blocking(4, 1)).toBe('אחד מהם עוצר תשלום.');
+    expect(blocking(4, 3)).toBe('3 מהם עוצרים תשלום.');
+    expect([blocking(1, 1, en), blocking(4, 1, en), blocking(4, 3, en)]).toEqual([
+      'It blocks payment.',
+      '1 of them blocks payment.',
+      '3 of them block payment.',
+    ]);
+  });
+
   it('waiting, stuck and VAT render their figures', () => {
     expect(
       plain(opsLines('waitingForMe', { available: true, count: 4, awaitingIls: 296, oldestAgeDays: 3, blockingCount: 0 }, he, 'he')[0]!),
-    ).toBe(`4 פערים מחכים להחלטה שלך · ${formatIls(296, { locale: 'he', maximumFractionDigits: 2 })} · הוותיק ביותר 3 ימים`);
+    ).toBe(`4 פערים מחכים להחלטה שלכם · ${formatIls(296, { locale: 'he', maximumFractionDigits: 2 })} · הוותיק ביותר 3 ימים`);
     expect(opsLines('intakeStuck', { available: true, needsReviewCount: 3, oldestReviewAgeHours: 26 }, he, 'he').map(plain)).toEqual([
       '3 מסמכים מחכים לבדיקה בקליטה · הוותיק 26 שעות',
     ]);

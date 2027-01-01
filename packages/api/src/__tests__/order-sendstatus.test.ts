@@ -118,6 +118,62 @@ describe('orders.sendStatus', () => {
   });
 });
 
+describe('UNSLOP-05: the list and the order page say the same about the message', () => {
+  beforeEach(async () => {
+    await resetDb(db);
+    A = await seedTenant(db, 'A');
+    await db.update(suppliers).set({ contactEmail: 'orders@supplier-a.test' }).where(eq(suppliers.id, A.supplierId));
+  });
+
+  const row = async (poId: string) => (await callerFor(A).orders.list({ limit: 100 })).find((o) => o.id === poId)!;
+
+  it('sent by hand on WhatsApp: "sent", manual, at the time it was placed, never "not sent"', async () => {
+    const poId = await draft(A);
+    await callerFor(A).orders.placeOrder({ poId, channel: 'none' });
+    await db.update(purchaseOrders).set({ sentChannel: 'whatsapp' }).where(eq(purchaseOrders.id, poId));
+    const s = await callerFor(A).orders.sendStatus({ poId });
+    expect(s).toMatchObject({ state: 'sent', manual: true, channel: 'whatsapp', final: true });
+    expect(s.sentAt).toBe(s.placedAt);
+    expect(await row(poId)).toMatchObject({ sendState: 'sent', sentManually: true });
+    // A late-chase mail about the order is not the order message: still sent by hand.
+    await db.insert(notificationsOutbox).values({
+      restaurantId: A.restaurantId,
+      channel: 'email',
+      target: 'owner@restaurant-a.test',
+      body: 'ההזמנה עוד לא הגיעה',
+      status: 'failed',
+      relatedEntityType: 'purchase_order',
+      relatedEntityId: poId,
+      dedupeKey: `po:${poId}:late:d1:owner@restaurant-a.test`,
+    });
+    expect(await callerFor(A).orders.sendStatus({ poId })).toMatchObject({ state: 'sent', manual: true });
+    expect(await row(poId)).toMatchObject({ sendState: 'sent', sentManually: true });
+  });
+
+  it('every message state is the same on the row and on the page', async () => {
+    const poId = await draft(A);
+    expect((await row(poId)).sendState).toBeNull(); // a draft: nothing was placed
+    await callerFor(A).orders.placeOrder({ poId, channel: 'email' });
+    for (const patch of [
+      { status: 'queued', lastError: null },
+      { status: 'sending', lastError: null },
+      { status: 'sent', lastError: null },
+      { status: 'failed', lastError: 'Resend 500' },
+      { status: 'cancelled', lastError: null },
+      { status: 'failed', lastError: 'skipped_no_provider' },
+    ] as const) {
+      await setOutbox(poId, patch);
+      const s = await callerFor(A).orders.sendStatus({ poId });
+      expect((await row(poId)).sendState, `${patch.status} ${patch.lastError}`).toBe(s.state);
+      expect(s.manual).toBe(false);
+    }
+    const recorded = await draft(A);
+    await callerFor(A).orders.placeOrder({ poId: recorded, channel: 'none' });
+    expect((await row(recorded)).sendState).toBe('none');
+    expect((await callerFor(A).orders.sendStatus({ poId: recorded })).state).toBe('none');
+  });
+});
+
 /**
  * Train-A review (MEDIUM): the supplier-delays job (apps/worker/src/jobs/supplierDelays.ts)
  * writes late-chase mail to the owner/manager with the SAME relatedEntityType/Id as the

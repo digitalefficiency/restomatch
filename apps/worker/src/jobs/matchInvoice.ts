@@ -578,7 +578,7 @@ export function claimFigure(exclAgorot: number, inclAgorot: number, vatAgorot = 
   const parts: string[] = [];
   if (exclAgorot > 0) parts.push(ils(exclAgorot));
   if (inclAgorot > 0) parts.push(`${ils(inclAgorot)} כולל מע״מ (חשבונית כפולה)`);
-  if (vatAgorot > 0) parts.push(`${ils(vatAgorot)} מע״מ (הפרש מע״מ)`);
+  if (vatAgorot > 0) parts.push(`${ils(vatAgorot)} מע״מ (פער במע״מ)`);
   return parts.length ? parts.join(' + ') : null;
 }
 

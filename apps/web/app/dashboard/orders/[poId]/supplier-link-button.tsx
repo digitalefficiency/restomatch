@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { Copy, Link2, MessageCircle } from 'lucide-react';
 import { Button } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDateTime } from '@/lib/i18n/format';
 import { supplierConfirm } from '@/lib/i18n/messages/supplierConfirm';
 import { trpc } from '@/lib/trpc/client';
+import { dateTimeDot } from '../date-text';
 
 /** Mint a 72h supplier link and share it (copy / WhatsApp). The raw link is shown once. */
 export function SupplierLinkButton({ poId, restaurantName }: { poId: string; restaurantName: string }) {
@@ -60,7 +60,7 @@ export function SupplierLinkButton({ poId, restaurantName }: { poId: string; res
           {t('card.whatsapp')}
         </a>
         <span className="text-xs text-subtle">
-          {t('card.linkExpires', { date: formatDateTime(create.data!.expiresAt, locale) })}
+          {t('card.linkExpires', { date: dateTimeDot(create.data!.expiresAt, locale) })}
         </span>
       </div>
     </div>

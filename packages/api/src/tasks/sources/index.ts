@@ -178,7 +178,8 @@ export function payRunTasks(p: PayRunLike | null): Task[] {
   ];
 }
 
-export function deliveryTasks(rows: readonly ExpectationLike[], now: Date, today: string): Task[] {
+/** `deepLink`: where this viewer's deliveries wait: the receiving board, or a receiver's own home (UNSLOP-08). */
+export function deliveryTasks(rows: readonly ExpectationLike[], now: Date, today: string, deepLink = '/dashboard/receiving'): Task[] {
   if (rows.length === 0) return [];
   const s = deliverySummary(rows, now);
   // Open trucks today (late ones carried over count; an undated open PO is not "today").
@@ -197,7 +198,7 @@ export function deliveryTasks(rows: readonly ExpectationLike[], now: Date, today
       due: today,
       ageDays: null,
       verb: 'receive',
-      deepLink: '/dashboard/receiving',
+      deepLink,
       scope: 'mine',
       detail: { total: s.total, received: s.received, late: s.late },
     },
