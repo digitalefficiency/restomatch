@@ -14,12 +14,16 @@ import {
   walkInsWaiting,
   walkInSuppliers,
 } from '../receiving/walkIn';
+import { registerLooseInvoice } from '../ingest/loose';
+import { enqueueIngestJobs } from '../ingest/pipeline';
+import { SHA256 } from '../ingest/looseRef';
+import { requireOption } from '../ingest/options';
 import { hasCap } from '../lib/capabilities';
 import { appError } from '../errors';
 import type { MemberSession } from '../context';
 import { queueRematchOnPoSent } from '../match/rematchOnPoSent';
 import { requeueInvoicesForRematch } from './mapping';
-import { managerProcedure, receiverProcedure, router } from '../trpc';
+import { can, managerProcedure, receiverProcedure, router } from '../trpc';
 
 const id = z.string().uuid();
 const Answer = z.object({ receiptId: id, version: z.string().min(1).max(64), invoiceId: id.optional(), clientMutationId: id });
@@ -40,6 +44,23 @@ export const walkInRouter = router({
       return withIdempotency({ db: ctx.db, session: ctx.session }, { key: clientMutationId, procedure: 'walkIn.start', input: request }, () =>
         startWalkIn(ctx.db, ctx.session, request),
       );
+    }),
+
+  /**
+   * The supplier is not in the list: the invoice's photo alone goes to the incoming invoices, for the
+   * owner or management. The person at the door learns nothing of it but that it was sent.
+   */
+  photo: can('scan.upload', receiverProcedure)
+    .input(z.object({ storagePath: z.string().min(1).max(512), sha256: z.string().regex(SHA256), clientMutationId: id }))
+    .mutation(async ({ ctx, input }) => {
+      const { restaurantId, userId } = ctx.session;
+      const { clientMutationId, ...request } = input;
+      await requireOption(ctx.db, restaurantId, 'looseUpload');
+      return withIdempotency({ db: ctx.db, session: ctx.session }, { key: clientMutationId, procedure: 'walkIn.photo', input: request }, async () => {
+        const { job } = await registerLooseInvoice(ctx.db, { restaurantId, userId, ...request, supplierId: null });
+        if (job) ctx.afterCommit(() => enqueueIngestJobs([job]));
+        return { ok: true as const };
+      });
     }),
 
   discard: receiverProcedure.input(z.object({ receiptId: id })).mutation(({ ctx, input }) => discardWalkIn(ctx.db, ctx.session, input.receiptId)),

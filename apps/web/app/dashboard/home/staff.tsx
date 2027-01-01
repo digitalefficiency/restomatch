@@ -10,6 +10,7 @@ import type { HomeCaller } from './caller';
 import { HomeSection } from './section';
 import { BoardSkeleton, CardSkeleton } from './skeletons';
 import { ReceivingBoard } from './receiving-board';
+import { WalkInDoor } from '../receiving/walk-in-door';
 import { NeedsYou } from './needs-you';
 import { StaffNeedsSkeleton } from './skeletons';
 import { staffNeedRowsOf } from './need-rows';
@@ -63,7 +64,7 @@ async function ReceiverBoard({ caller, t, locale, withList }: { caller: HomeCall
   return (
     <>
       {await withList?.(rows)}
-      <ReceivingBoard rows={rows} t={t} locale={locale} show="open" />
+      <ReceivingBoard rows={rows} t={t} locale={locale} show="open" door={(emptyDay) => <WalkInDoor primary={emptyDay} canAddSupplier={false} />} />
     </>
   );
 }

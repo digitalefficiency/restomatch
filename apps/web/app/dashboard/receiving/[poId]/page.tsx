@@ -128,7 +128,9 @@ export default async function ReceivingPoPage({
     expectedAt: po.expectedAt ? new Date(po.expectedAt).toISOString() : null,
     status: po.status,
     totalEstimated: showMoney && po.totalEstimated != null ? Number(po.totalEstimated) : null,
-    features: { dockSlip: po.features.dockSlip },
+    // Goods that came without an order: nothing to compare with at the door, so no slip for the driver.
+    features: { dockSlip: po.features.dockSlip && !po.walkIn },
+    walkIn: po.walkIn,
     lines: localizePoLines(po.lines.map((l) => ({
       id: l.id,
       productId: l.productId ?? null,
@@ -162,7 +164,8 @@ export default async function ReceivingPoPage({
         existingReceipt={existingReceipt}
         showMoney={showMoney}
         receiverName={receiverName}
-        countFirst={countFirst}
+        // With no order the count is always first and blind: the invoice never stands beside it.
+        countFirst={countFirst || po.walkIn}
         listHref={deliveriesHref(role)}
         tolerance={{ qtyPercent: DEFAULT_TOLERANCES.qtyPercent, qtyAbsolute: DEFAULT_TOLERANCES.qtyAbsolute }}
       />

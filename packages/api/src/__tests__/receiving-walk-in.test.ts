@@ -19,6 +19,8 @@ import {
 } from '@restomatch/db';
 import { walkInPriceSources } from '../receiving/walkInPrices';
 import { deliveryNoteCoverage } from '../ledger/coverage';
+import { loadDraft } from '../orders/drafts';
+import { looseScanId } from '../ingest/looseRef';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
 import { confirmWalkIn, countWalkIn, member, mut, queuedMatches, type Caller } from './helpers/walk-in';
 
@@ -128,6 +130,26 @@ describe('at the door', () => {
   });
 });
 
+describe('a supplier who is not in the list', () => {
+  const sha = 'ab'.repeat(32);
+  it("the receiver's photo waits with the incoming invoices, and the answer says nothing of it", async () => {
+    const r = await receiver.walkIn.photo({ storagePath: `${A.restaurantId}/${looseScanId(A.restaurantId, sha)}.jpg`, sha256: sha, clientMutationId: mut() });
+    expect(r).toEqual({ ok: true });
+    expect(await db.select().from(purchaseOrders).where(eq(purchaseOrders.kind, 'walk_in'))).toHaveLength(0);
+  });
+});
+
+describe('the order screens', () => {
+  it('open, edit and load nothing of it before the answer', async () => {
+    const d = await countWalkIn(receiver, S, [TOMATO]);
+    await expect(owner.orders.get({ poId: d.poId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(owner.orders.addOrderLine({ poId: d.poId, line: { rawDescription: 'x', qty: 1, unit: 'יח׳' } })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(await loadDraft(db, A.restaurantId, d.poId)).toBeNull();
+    await confirmWalkIn(manager, d);
+    expect(await owner.orders.get({ poId: d.poId })).toMatchObject({ po: { status: 'closed' } });
+  });
+});
+
 describe('the count', () => {
   it('offers names and units from the invoice, never its quantities or prices', async () => {
     const d = await countWalkIn(receiver, S, [], { close: false });
@@ -203,7 +225,7 @@ describe('until it is confirmed it is not an order', () => {
 
   it('no document list and no price history counts it before the answer; both answers decide', async () => {
     const d = await countWalkIn(receiver, S, [TOMATO]);
-    const notes = async () => JSON.stringify(await deliveryNoteCoverage(db, A.restaurantId, S, new Date(Date.now() - 86_400_000), new Date(Date.now() + 86_400_000), 'Asia/Jerusalem'));
+    const notes = async () => JSON.stringify(await deliveryNoteCoverage(db, A.restaurantId, S, new Date(Date.now() - 86_400_000), new Date(Date.now() + 86_400_000)));
     expect(await notes()).not.toContain(d.receiptId);
     await confirmWalkIn(manager, d);
     expect(await notes()).toContain(d.receiptId);

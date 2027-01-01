@@ -170,7 +170,7 @@ export function LinesSection({
       <thead>
         <tr>
           <td />
-          {groupHead(t('cockpit.flow.po'), m?.poId ? `/dashboard/orders/${m.poId}` : null, m?.poRef || d.orderSentAt ? (
+          {groupHead(t('cockpit.flow.po'), m?.poId && !m.walkIn ? `/dashboard/orders/${m.poId}` : null, m?.poRef || d.orderSentAt ? (
             <>
               {/* The day stays whole; the line breaks between the reference and the day, and inside a long
                   reference where it must, so the reference never widens the table past the data pane's 448 px. */}

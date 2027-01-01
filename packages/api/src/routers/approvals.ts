@@ -354,7 +354,8 @@ export const approvalsRouter = router({
           orderedUnit: poLines.unit,
           unitPriceExpected: poLines.unitPriceExpected, // nulled with the other PO facts below
           qtyReceived: grLines.qtyReceived,
-          poId: purchaseOrders.id,
+          // Goods that came without an order (owner decision 21): no order's number, date, quantity or price is shown.
+          poId: sql<string | null>`CASE WHEN ${purchaseOrders.kind} <> 'walk_in' THEN ${purchaseOrders.id} END`,
           poRef: purchaseOrders.sourceRef,
           // G-09 (round 7): a page of this invoice (or a page that belongs to it) waits for a decision in the inbox.
           pageQuestion: sql<boolean>`${openPageQuestionSql(rid, sql`${matchRuns.invoiceId}`, { single: true })}`, // one page of rows: a probe each

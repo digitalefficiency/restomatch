@@ -30,10 +30,6 @@ export const overview: Shape<OverviewReceiverSlice> = {
     items: '{count, plural, one {صنف واحد} two {صنفان} few {# أصناف} many {# صنفًا} other {# صنف}}',
     noDate: 'بدون تاريخ توصيل',
     closedAt: 'أُغلقت {time}',
-    noPo: {
-      title: 'فاتورة بدون طلبية',
-      hint: 'وصل مورد بدون طلبية؟ اطلب من مدير الوردية فتح طلبية، وستظهر الشاحنة هنا للاستلام.',
-    },
     empty: {
       title: 'لا توجد شحنات متوقعة اليوم',
       hint: 'عندما تُرسل طلبية إلى مورد مع تاريخ توصيل، ستظهر الشاحنة هنا.',

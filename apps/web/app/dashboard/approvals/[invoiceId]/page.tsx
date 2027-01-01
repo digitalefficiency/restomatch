@@ -6,6 +6,7 @@ import { enabledFeatures } from '@/lib/ingest/features';
 import { getT } from '@/lib/i18n/server';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { ApprovalsList } from '../list';
+import { WalkInReview } from '../../receiving/walk-in-review';
 import { whoDecidesData } from '../who-decides-data';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,6 +36,8 @@ export default async function ApprovalInvoicePage({ params }: { params: Promise<
   const features = await enabledFeatures(session?.user?.restaurantId);
   const viewerRole =
     (memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0])?.role ?? null;
+  // The goods of this invoice came without an order (owner decision 21): the answer comes before the invoice's own.
+  const walkIn = viewerRole === 'owner' || viewerRole === 'manager' ? await caller.walkIn.forInvoice({ invoiceId }).catch(() => null) : null;
   return (
     <div className="mx-auto max-w-xl">
       <SectionHeader
@@ -46,6 +49,11 @@ export default async function ApprovalInvoicePage({ params }: { params: Promise<
           </LinkButton>
         }
       />
+      {walkIn && walkIn.state !== 'confirmed' ? (
+        <div className="mb-4">
+          <WalkInReview review={walkIn} invoiceId={invoiceId} place="invoice" />
+        </div>
+      ) : null}
       <ApprovalsList
         initial={queue}
         initialSummary={summary}

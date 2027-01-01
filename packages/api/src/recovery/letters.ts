@@ -101,6 +101,8 @@ export async function buildClaimLetters(db: Database, restaurantId: string, opts
     WHERE c.restaurant_id = ${restaurantId}
       AND c.status = 'claimed'
       AND c.amount_agorot > c.credited_agorot
+      -- Goods that came without an order: their expected price is no order's price, so a price gap is not asked for here.
+      AND NOT (po.kind IS NOT DISTINCT FROM 'walk_in' AND d.type::text ~ 'PRICE|CONTRACT')
       ${opts.supplierId ? sql`AND c.supplier_id = ${opts.supplierId}` : sql``}
     ORDER BY c.claimed_at, c.id
   `);

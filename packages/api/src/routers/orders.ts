@@ -641,8 +641,10 @@ export const ordersRouter = router({
       const [po] = await ctx.db
         .select()
         .from(purchaseOrders)
-        .where(eq(purchaseOrders.id, input.poId))
+        // A delivery that came without an order is no order until it is confirmed.
+        .where(and(eq(purchaseOrders.id, input.poId), receiptCountsSql()))
         .limit(1);
+      if (!po) throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
       const [receipt] = po
         ? await ctx.db
             .select({ status: latestReceiptStatus(restaurantId) })
@@ -1458,7 +1460,8 @@ export const ordersRouter = router({
       const restaurantId = ctx.session.restaurantId;
       await assertPoOwned(ctx.db, input.poId, restaurantId);
       const row = await lockPo(ctx.db, restaurantId, input.poId);
-      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
+      // The lines of a delivery that came without an order are its count, never an order's.
+      if (!row || row.kind === 'walk_in') throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
       if (row.status !== 'draft') throw new TRPCError({ code: 'CONFLICT', message: 'רק שורות בטיוטה ניתנות לעריכה' });
       const l = input.line;
       if (l.productId) await assertProductsOwned(ctx.db, restaurantId, [l.productId]);

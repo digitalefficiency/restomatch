@@ -30,6 +30,7 @@ import { payRun } from './payRun';
 import { products } from './products';
 import { receiving } from './receiving';
 import { receivingDelivery } from './receiving/delivery';
+import { walkIn } from './walkIn';
 import { leakProof } from './leakProof';
 import { recovery } from './recovery';
 import { reports } from './reports';
@@ -97,6 +98,7 @@ export const ALL_NAMESPACES = [
   explain,
   automations,
   missingDocs,
+  walkIn,
 ] as const;
 
 export { common, admin, approvals, auth, catalog, chain, components, contracts, supplierConfirm, dockPrice, emails, accounting, ingest, integrations, invoices, landing, leakProof, leaks, marketing, nav, onboarding, orders, overview, products, receiving, receivingDelivery, recovery, receiverLangs, ask, recipes, inventory, scans, settings, showcase, suppliers, team, views, leakCheck, growth, vat, explain };

@@ -196,6 +196,7 @@ const BASE_COVERAGE: Record<string, 'attack' | 'isolation' | string> = {
   // Goods that arrived with no order.
   'walkIn.suppliers': "isolation — receiving-walk-in.attack.test.ts: A lists only A's suppliers and open orders, no ₪; chef and bookkeeper FORBIDDEN",
   'walkIn.start': "attack — receiving-walk-in.attack.test.ts: B's supplierId → NOT_FOUND and nothing is written",
+  'walkIn.photo': "attack — receiving-walk-in.attack.test.ts: B's storagePath → NOT_FOUND, no invoice is written; chef FORBIDDEN",
   'walkIn.discard': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND, the receipt stands",
   'walkIn.items': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND",
   'walkIn.addLine': "attack — receiving-walk-in.attack.test.ts: B's receiptId or productId → NOT_FOUND, no line is written",

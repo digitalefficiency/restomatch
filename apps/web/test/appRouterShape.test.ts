@@ -63,6 +63,7 @@ const ROUTER_KEYS = [
   'tasks',
   'team',
   'vat',
+  'walkIn',
 ] as const satisfies readonly RouterKey[];
 
 // Fails to compile if the inferred type has a router the list doesn't name.

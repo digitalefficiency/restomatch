@@ -14,6 +14,7 @@ import { invoices } from '@/lib/i18n/messages/invoices';
 import { consolidated as consolidatedNs } from '@/lib/i18n/messages/consolidated';
 import { overContractBadgesForInvoice } from '../../contracts/over-contract';
 import { InvoiceCorrection } from './correction-client';
+import { WalkInReview } from '../../receiving/walk-in-review';
 import { dockPriceNotesForInvoice, mergeLineBadges } from './dock-price-notes';
 import { ConsolidatedPanel } from './consolidated-panel';
 import { ConsolidatedRelease } from './consolidated-release';
@@ -94,7 +95,7 @@ export default async function InvoiceCockpitPage({
   // further connection), so the field is in the first paint. When it fails the field asks for itself.
   const vatRead = finance && features.includes('vatAtRisk') ? settled(caller.owner.vatAtRisk({ period: 'all', invoiceId })) : Promise.resolve(null);
   const caseRead = vatRead.then((r) => (r ? settled(caller.vat.invoiceCase({ invoiceId })) : null));
-  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, releaseRes, scan, needsRes, queueRes, historyRes, caseRes] = await Promise.all([
+  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, releaseRes, scan, needsRes, queueRes, historyRes, caseRes, walkInRes] = await Promise.all([
     invoiceRead,
     // Wave-1 line badges — {} when the flag/role is off.
     overContractBadgesForInvoice(invoiceId),
@@ -118,7 +119,10 @@ export default async function InvoiceCockpitPage({
     // INV-01: the invoice's story (INV-00's read: roles, never names).
     finance ? settled(caller.invoices.history({ invoiceId })) : Promise.resolve(null),
     caseRead,
+    // Goods that came without an order (owner decision 21): what was counted, and the owner's or management's answer.
+    canEdit ? caller.walkIn.forInvoice({ invoiceId }).catch(() => null) : Promise.resolve(null),
   ]);
+  const walkInAnswer = walkInRes && walkInRes.state !== 'confirmed' ? walkInRes : null;
   const vatRow = valueOf(vatRes)?.rows[0] ?? null;
   const tv = vatRow ? await getT(vat) : null;
   // AU-09: the cross-match is read against the notes the invoice covers (every open note when no set fits).
@@ -188,8 +192,9 @@ export default async function InvoiceCockpitPage({
         retryHref={`/dashboard/invoices/${invoiceId}${retryQuery ? `?${retryQuery}` : ''}`}
         nowIso={new Date().toISOString()}
         notes={
-          (pageQuestion || supplierQuestion || detail.creditNote === 'waiting') && !detail.confirmedCopy ? (
+          (walkInAnswer || pageQuestion || supplierQuestion || detail.creditNote === 'waiting') && !detail.confirmedCopy ? (
             <div key="notes" className="space-y-4">
+              {walkInAnswer ? <WalkInReview key="walk-in" review={walkInAnswer} invoiceId={invoiceId} place="invoice" /> : null}
               {detail.creditNote === 'waiting' ? (
                 // A supplier's credit note: recorded or returned to the invoices on the credits desk, when there is one.
                 <div key="credit-note" role="note" data-testid="invoice-credit-note" className="flex flex-wrap items-center gap-3 rounded-card border border-line-rule bg-surface px-4 py-3">

@@ -109,7 +109,7 @@ export type HistoryEvent =
   | (HistoryEventBase & { kind: 'order_sent' })
   | (HistoryEventBase & { kind: 'goods_received'; counted: boolean })
   | (HistoryEventBase & { kind: 'invoice_read'; source: InvoiceSource })
-  | (HistoryEventBase & { kind: 'checked'; gapsFound: number })
+  | (HistoryEventBase & { kind: 'checked'; gapsFound: number; /** Goods that came without an order: checked against the count alone. */ noOrder?: boolean })
   | (HistoryEventBase & { kind: 'routed'; role: GapRole; reason: GapReason })
   | (HistoryEventBase & { kind: 'passed_on'; passedOn: PassedOn })
   | (HistoryEventBase & { kind: 'decided'; decision: DecisionRecord })
@@ -317,6 +317,7 @@ export async function loadInvoiceHistory(
       grId: matchRuns.grId,
       runTotal: matchRuns.totalDiscrepancyAmount,
       poSentAt: purchaseOrders.sentAt,
+      poKind: purchaseOrders.kind,
       grReceivedAt: goodsReceipts.receivedAt,
       grReceivedBy: goodsReceipts.receivedBy,
       grClosed: sql<boolean>`${goodsReceipts.status} IN ('completed', 'partial')`,
@@ -429,7 +430,7 @@ export async function loadInvoiceHistory(
   );
   for (const r of runs) {
     push(
-      { kind: 'checked', at: r.runAt, gapId: null, by: 'system', byYou: false, gapsFound: gaps.filter((g) => g.matchRunId === r.id).length },
+      { kind: 'checked', at: r.runAt, gapId: null, by: 'system', byYou: false, gapsFound: gaps.filter((g) => g.matchRunId === r.id).length, ...(r.poKind === 'walk_in' ? { noOrder: true } : {}) },
       r.runAt,
     );
   }
@@ -663,7 +664,8 @@ export async function loadDecided(
       orderedUnit: poLines.unit,
       unitPriceExpected: poLines.unitPriceExpected,
       qtyReceived: grLines.qtyReceived,
-      poId: purchaseOrders.id,
+      // As the queue: goods that came without an order show no order's facts.
+      poId: sql<string | null>`CASE WHEN ${purchaseOrders.kind} <> 'walk_in' THEN ${purchaseOrders.id} END`,
       poRef: purchaseOrders.sourceRef,
       // As myQueue reads it (G-09, round 7): a page of this invoice waits in the inbox.
       pageQuestion: sql<boolean>`${openPageQuestionSql(rid, sql`${matchRuns.invoiceId}`)}`,

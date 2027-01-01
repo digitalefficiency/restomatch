@@ -67,6 +67,7 @@ import {
 import { earlierMonthOf } from '../invoices/earlier';
 import { heldRolesOf, holderFor, isShared, type HeldRoles } from '../invoices/holders';
 import type { VatBasis } from '../lib/claims';
+import { walkInPriceSources } from '../receiving/walkInPrices';
 import { jerusalemDayKey } from '../lib/dueDate';
 import {
   allocationAtRisk,
@@ -553,6 +554,7 @@ export const invoicesRouter = router({
         poId: matchRuns.poId,
         grId: matchRuns.grId,
         poCustomerRef: purchaseOrders.customerRef,
+        poKind: purchaseOrders.kind,
         poVat: purchaseOrders.vatRate,
         poDate: sql<Date | null>`COALESCE(${purchaseOrders.expectedDeliveryAt}, ${purchaseOrders.createdAt})`,
         poOrderDate: sql<Date | null>`COALESCE(${purchaseOrders.sentAt}, ${purchaseOrders.createdAt})`.mapWith(
@@ -622,11 +624,15 @@ export const invoicesRouter = router({
     // The three-way columns: ordered (PO line) and received (receipt line) per product.
     const ordered = run?.poId
       ? await ctx.db
-          .select({ productId: poLines.productId, qty: poLines.qtyOrdered, price: poLines.unitPriceExpected })
+          .select({ id: poLines.id, productId: poLines.productId, qty: poLines.qtyOrdered, price: poLines.unitPriceExpected })
           .from(poLines)
           .innerJoin(purchaseOrders, and(eq(purchaseOrders.id, poLines.poId), eq(purchaseOrders.restaurantId, rid)))
           .where(eq(poLines.poId, run.poId))
       : [];
+    // Goods that came without an order (owner decision 21): nothing was recorded as ordered, so no ordered
+    // quantity and no order date; the expected price names its own source.
+    const walkIn = run?.poKind === 'walk_in';
+    const sources = walkIn && canViewPrices(ctx.session.role) ? await walkInPriceSources(ctx.db, rid, ordered.map((r) => r.id)) : null;
     const received = run?.grId
       ? await ctx.db
           .select({
@@ -652,7 +658,11 @@ export const invoicesRouter = router({
     const priceOrNull = (v: string | null) => (money ? num(v) : null);
     // The source of an "expected" figure: the PO price (a run with a PO) or the receipt count.
     const expectedSource = (type: string) =>
-      /PRICE|CONTRACT/.test(type) ? 'po_price' : /QTY|SHORT|OVER|MISSING|UNORDERED|RECEIV/.test(type) ? 'receipt' : 'invoice';
+      /PRICE|CONTRACT/.test(type) ? (walkIn ? 'expected' : 'po_price') : /QTY|SHORT|OVER|MISSING|UNORDERED|RECEIV/.test(type) ? 'receipt' : 'invoice';
+    const priceSourceOf = (productId: string | null): 'po_price' | 'contract' | 'last_po' | 'list' | null => {
+      const line = productId == null ? undefined : ordered.find((r) => r.productId === productId);
+      return !line ? null : walkIn ? (sources?.get(line.id) ?? null) : 'po_price';
+    };
     // INV-00 · one definition with the list and the desk: the proven reason and the pass-on of
     // each undecided gap (`gapFactsOf`, as `approvals.myQueue`), the decision of each decided one
     // (`decisionsOf`), and the payment block (`invoices/payment.ts`). Nothing is read without
@@ -781,6 +791,8 @@ export const invoicesRouter = router({
             overallStatus: run.overallStatus,
             poId: run.poId,
             poRef: run.poCustomerRef,
+            /** The goods came without an order: no link and no words of one. */
+            ...(walkIn ? { walkIn: true } : {}),
             grId: run.grId,
             grReceivedAt: run.grReceivedAt,
           }
@@ -795,7 +807,7 @@ export const invoicesRouter = router({
         unitPriceBilled: priceOrNull(l.unitPriceBilled),
         lineTotalAgorot: money ? agorot(l.lineTotal) : null,
         ocrConfidenceLine: num(l.ocrConfidenceLine),
-        qtyOrdered: sumBy(ordered, (r) => Number(r.qty), l.productId),
+        qtyOrdered: walkIn ? null : sumBy(ordered, (r) => Number(r.qty), l.productId),
         qtyReceived: sumBy(received, (r) => Number(r.qty) - Number(r.rejected ?? 0), l.productId),
         /**
          * G-04 Q3 (owner 11.11): the receipt is closed but nobody counted this product's
@@ -806,8 +818,8 @@ export const invoicesRouter = router({
           received.some((r) => r.productId === l.productId) &&
           received.filter((r) => r.productId === l.productId).every((r) => r.closed === true && r.counted !== true),
         expectedPrice: money ? num(ordered.find((r) => r.productId === l.productId && l.productId != null)?.price ?? null) : null,
-        expectedPriceSource: ordered.some((r) => r.productId === l.productId && l.productId != null) ? ('po_price' as const) : null,
-        expectedPriceAt: run?.poDate ?? null,
+        expectedPriceSource: priceSourceOf(l.productId),
+        expectedPriceAt: walkIn ? null : (run?.poDate ?? null),
         findings: findings.filter((f) => lineOf(f) === l.id).map(findingOut),
       })),
       /** Findings that sit on no invoice line (missing on invoice, totals, duplicate). */
@@ -840,7 +852,7 @@ export const invoicesRouter = router({
        * The order's date as the approvals desk shows it (`COALESCE(purchase_orders.sent_at,
        * created_at)`, the queue row's `poDate`), so both screens print the same date.
        */
-      orderSentAt: (money ? (run?.poOrderDate ?? null) : null) as Date | null,
+      orderSentAt: (money && !walkIn ? (run?.poOrderDate ?? null) : null) as Date | null,
       /**
        * The restaurant's IANA zone (`restaurants.timezone`): the calendar every wait and "today"
        * of this screen is counted on. Null without money.view, like every INV-00 field.

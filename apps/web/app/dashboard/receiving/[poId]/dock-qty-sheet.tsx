@@ -10,6 +10,7 @@ import { useUnitLabel } from '@/app/showcase/receiver/_steps/english';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber, formatPercent } from '@/lib/i18n/format';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
+import { walkIn as walkInNs } from '@/lib/i18n/messages/walkIn';
 import { farNote, isHurt } from './_dock';
 import { initialPadText, isWhole, padKeyFromKeyboard, padStep, padValue, sanitizeTyped, stepText, typeKey, type PadKey } from './_keypad';
 import { DockKeypad } from './dock-keypad';
@@ -41,6 +42,7 @@ export function DockQtySheet({
   blind,
   onSave,
   onClose,
+  onRemove,
 }: {
   open: boolean;
   line: ReconciliationLine;
@@ -50,13 +52,18 @@ export function DockQtySheet({
   blind: boolean;
   onSave: (patch: Partial<LineMark>) => void;
   onClose: () => void;
+  /** Goods without an order: an item added by mistake is removed (there is nothing it could be "missing" from). */
+  onRemove?: () => void;
 }) {
   const td = useT(receivingDelivery);
+  const tw = useT(walkInNs);
   const locale = useLocale();
   const unit = useUnitLabel();
   const u = line.poUnit ?? line.invoiceUnit;
   const unitText = u ? unit(u) : '';
   const onOrder = line.poLineId !== null && line.poQty !== null;
+  /** Whose damage is recorded: every line but an item the order does not have. */
+  const canHurt = onOrder || line.noOrder === true;
   const step = padStep(u);
   const whole = isWhole(u, line.poQty);
   const shown = (v: number) => `${formatNumber(v, locale, { maximumFractionDigits: 3 })}${unitText ? ` ${unitText}` : ''}`;
@@ -131,15 +138,16 @@ export function DockQtySheet({
   const save = useCallback(() => {
     if (value === null) return;
     if (value === 0) {
+      if (line.noOrder) return;
       onSave(MISSING_PATCH);
       return;
     }
     const base = qtyPatch(mark, value);
     // "פגום" left as the row said: keep what was recorded (a rejection on an earlier visit stays one).
-    if (onOrder && damaged && damagedAtOpen) onSave({ ...base, condition: mark.condition, qtyRejected: mark.qtyRejected, rejectReason: mark.rejectReason });
-    else if (onOrder && damaged) onSave({ ...base, ...DAMAGED_PATCH });
+    if (canHurt && damaged && damagedAtOpen) onSave({ ...base, condition: mark.condition, qtyRejected: mark.qtyRejected, rejectReason: mark.rejectReason });
+    else if (canHurt && damaged) onSave({ ...base, ...DAMAGED_PATCH });
     else onSave({ ...base, condition: 'ok', rejectReason: null });
-  }, [value, mark, onOrder, damaged, damagedAtOpen, onSave]);
+  }, [value, mark, line.noOrder, canHurt, damaged, damagedAtOpen, onSave]);
 
   // A hardware key pressed while focus is on a button of the sheet still types into the field.
   useEffect(() => {
@@ -169,7 +177,7 @@ export function DockQtySheet({
 
   const ordered = onOrder ? qtyInputText(line.poQty!) : null;
   const cta =
-    value === null
+    value === null || (value === 0 && line.noOrder)
       ? td('delivery.count.confirmQty')
       : value === 0
         ? onOrder
@@ -192,9 +200,9 @@ export function DockQtySheet({
       // the bottom, it grows upward when the note appears, so no key moves; the grabber never halves it.
       detent="auto"
       title={td('delivery.dock.sheet.title')}
-      description={onOrder ? td('delivery.dock.sheet.sub', { name, qty: shown(line.poQty!) }) : td('delivery.dock.sheet.subNotOrdered', { name })}
+      description={onOrder ? td('delivery.dock.sheet.sub', { name, qty: shown(line.poQty!) }) : line.noOrder ? <bdi>{name}</bdi> : td('delivery.dock.sheet.subNotOrdered', { name })}
       primary={
-        <Button size="xl" onClick={save} disabled={value === null} className={PHONE_CTA} data-testid="count-done">
+        <Button size="xl" onClick={save} disabled={value === null || (value === 0 && line.noOrder)} className={PHONE_CTA} data-testid="count-done">
           {cta}
         </Button>
       }
@@ -307,6 +315,13 @@ export function DockQtySheet({
           </div>
 
           <div className="flex flex-wrap gap-2">
+            {line.noOrder ? (
+              onRemove ? (
+                <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={onRemove} className={chip(false)} data-testid="walk-in-remove">
+                  {tw('count.remove')}
+                </button>
+              ) : null
+            ) : (
             <button
               type="button"
               onPointerDown={(e) => e.preventDefault()}
@@ -321,7 +336,8 @@ export function DockQtySheet({
             >
               {onOrder ? td('delivery.count.missingTag') : td('delivery.count.notArrived')}
             </button>
-            {onOrder ? (
+            )}
+            {canHurt ? (
               <button
                 type="button"
                 onPointerDown={(e) => e.preventDefault()}

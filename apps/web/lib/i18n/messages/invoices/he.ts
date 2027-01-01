@@ -201,7 +201,7 @@ export const he = {
     notCounted: 'לא נספר',
     billed: 'חויב',
     expected: 'מחיר צפוי',
-    expectedSource: { po_price: 'הזמנה', receipt: 'קבלת סחורה', invoice: 'חשבונית' },
+    expectedSource: { po_price: 'הזמנה', receipt: 'קבלת סחורה', invoice: 'חשבונית', contract: 'חוזה', last_po: 'המחיר האחרון שלכם', list: 'מחירון הספק' },
     invoicePrice: 'מחיר בחשבונית',
     item: 'פריט',
     flow: { label: 'שרשרת המסמכים', po: 'הזמנה', gr: 'קבלת סחורה', invoice: 'חשבונית', claim: 'בקשת זיכוי', missing: 'אין' },

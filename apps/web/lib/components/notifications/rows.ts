@@ -44,6 +44,7 @@ const ROW_KEY: Partial<Record<Task['type'], string>> = {
   claim_to_send: 'claimsUnsent',
   credit_to_match: 'claimsWaiting',
   supplier_disputed: 'supplierCheck',
+  receipt_exception: 'walkIn',
   allocation_missing: 'vat',
   payment_due: 'payRun',
   delivery_due: 'deliveries',
@@ -130,6 +131,15 @@ export function taskRow(task: Task, t: T, locale: Locale, sideMoney: (agorot: nu
         label: t('needs.invoiceLines.label'),
         countText: t('needs.invoiceLinesValue', { count: task.count }),
         verb: t('needs.invoiceLines.verb'),
+      };
+    case 'receipt_exception':
+      // Goods that came without an order: ₪ only when every one of them has its invoice.
+      return {
+        ...base,
+        label: t('needs.walkIn.label'),
+        countText: task.ilsAgorot === null ? t('needs.walkInValue', { count: task.count }) : null,
+        sub: task.ilsAgorot === null ? undefined : t('needs.walkInValue', { count: task.count }),
+        verb: t('needs.walkIn.verb'),
       };
     case 'order_due':
       return {

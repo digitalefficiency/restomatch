@@ -4,6 +4,7 @@ import { orderPriceKey, resolveExpectedPrice } from './expectedPrice';
 import { estimateTotal, qty3 } from './totals';
 import { adoptAutopilotDraft } from './autopilot';
 import { AUTOPILOT_REF_LIKES } from './prepared';
+import { notWalkInSql } from '../receiving/walkInRules';
 
 /**
  * Server drafts (W2-06 §5.7, deep-fix class 2, orders-07 P0). The wizard saves
@@ -102,7 +103,7 @@ export async function loadDraft(db: Database, restaurantId: string, draftId: str
       totalEstimated: purchaseOrders.totalEstimated,
     })
     .from(purchaseOrders)
-    .where(and(eq(purchaseOrders.id, draftId), eq(purchaseOrders.restaurantId, restaurantId)))
+    .where(and(eq(purchaseOrders.id, draftId), eq(purchaseOrders.restaurantId, restaurantId), notWalkInSql()))
     .limit(1);
   if (!po || po.status !== 'draft') return null;
   const lines = await db

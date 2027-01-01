@@ -10,7 +10,7 @@ import { InvoiceScan } from '@/app/showcase/receiver/_steps/InvoiceScan';
 import { Reconciliation } from '@/app/showcase/receiver/_steps/Reconciliation';
 import { StepHeader } from '@/app/showcase/receiver/_steps/SupplierSelect';
 import type { QtyTolerance } from '@/app/showcase/receiver/_steps/qtyEntry';
-import type { ReconciliationResult } from '@/app/showcase/receiver/_mock';
+import type { ReconciliationLine, ReconciliationResult } from '@/app/showcase/receiver/_mock';
 import { lineKey, type CapturedImage, type LineMark } from '@/app/showcase/receiver/_state';
 import { trpc } from '@/lib/trpc/client';
 import { useDockPriceLineExtra } from './dock-price-context';
@@ -21,13 +21,15 @@ import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
 import type { Translator } from '@/lib/i18n/translate';
 import { isReceiverLocale } from '@/lib/i18n/config';
 import type { UploadedScan } from '@/lib/supabase/client';
+import { walkIn as walkInNs } from '@/lib/i18n/messages/walkIn';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { RECEIVING_PATH } from '@/lib/nav/deliveries';
 import { requestReauth } from '@/lib/net/reauth';
 import { blobToBase64, ensureUploadable } from '@/lib/scanPrep';
 import { isSessionExpired } from '@/lib/pwa/authGate';
 import { SYNCED_EVENT, enqueuePhoto, idbAvailable, isNetworkError, isTransientFailure, type SyncedPhotoDetail } from '@/lib/pwa/offlineQueue';
-import { adaptReconciliation, keepAdjusted, markFromCount, type PoLineRow, type ReceiptLineRow } from './_adapters';
+import { adaptCount, walkInLines } from './_walkIn';
+import { keepAdjusted, markFromCount, type PoLineRow, type ReceiptLineRow } from './_adapters';
 import { QuotaReason } from '@/lib/components/QuotaReason';
 import { failedReadNotice, onRegisterError, type OcrNotice } from './_capture';
 import { fromGrLine } from './_count';
@@ -58,6 +60,7 @@ import { dockGaps, restoredMark } from './_dock';
 import type { DocState } from './dock-close-sheet';
 import { DockCount } from './dock-count';
 import { DockDone } from './dock-done';
+import { WalkInItems } from './walk-in-items';
 
 // The slip is only needed once there is something to dispute: keep it out of the first load.
 const DockSlip = dynamic(() => import('./dock-slip').then((m) => m.DockSlip), { ssr: false });
@@ -79,6 +82,8 @@ interface PoForClient {
   lines: PoLineRow[];
   /** Per-restaurant feature flags the wizard reads (receiving.getPo). */
   features?: { dockSlip?: boolean };
+  /** Goods that came without an order: the lines are what the receiver added. */
+  walkIn?: boolean;
 }
 
 /** The PO's goods receipt as the page found it (receiving.getReceipt), if one exists. */
@@ -157,6 +162,7 @@ export function ReceivingWizard({
   const t = useT(receiving);
   const td = useT(receivingDelivery);
   const tIngest = useT(ingest);
+  const tw = useT(walkInNs);
   const locale = useLocale();
   const appLocale = useAppLocale();
   const dir = useDir();
@@ -171,7 +177,7 @@ export function ReceivingWizard({
   // receipt yet: it starts on the receiver's first real action (a mark, the photo, the close).
   const [countFirstStart] = useState(() =>
     countFirst && !existingReceipt && !readOnly
-      ? adaptReconciliation({
+      ? adaptCount(po.walkIn, {
           po: { id: po.id, supplierId: po.supplierId, supplierName: po.supplierName, expectedAt: po.expectedAt, status: po.status, totalEstimated: po.totalEstimated },
           poLines: localizePoLines(po.lines, localNames ?? {}),
           receiptLines: [],
@@ -521,7 +527,7 @@ export function ReceivingWizard({
         grIdRef.current = id;
         const receipt = await loadReceipt(id);
         noteVersion(id, receipt.updatedAt);
-        const adapted = adaptReconciliation({
+        const adapted = adaptCount(po.walkIn, {
           po: { id: po.id, supplierId: po.supplierId, supplierName: po.supplierName, expectedAt: po.expectedAt, status: po.status, totalEstimated: po.totalEstimated },
           poLines: localizePoLines(poLines, localNamesRef.current),
           receiptLines: localizeReceiptLines(receipt.lines, localNamesRef.current),
@@ -802,7 +808,7 @@ export function ReceivingWizard({
   async function buildReconciliation(activeGrId: string, invoice: InvoiceSnapshot, toStep: Step = 'RECONCILIATION_REVIEW') {
     const receipt = await loadReceipt(activeGrId);
     noteVersion(activeGrId, receipt.updatedAt);
-    const adapted = adaptReconciliation({
+    const adapted = adaptCount(po.walkIn, {
       po: {
         id: po.id,
         supplierId: po.supplierId,
@@ -827,13 +833,13 @@ export function ReceivingWizard({
   }
 
   /** No invoice (or OCR failed / still reading): straight to the count, against the order (RCV-14/15). */
-  async function buildFromPoOnly(knownGrId: string | null) {
+  async function buildFromPoOnly(knownGrId: string | null, freshLines: PoLineRow[] = poLines) {
     try {
       // Read-only never starts a receipt: the order alone (plus its receipt's counts, if one exists).
       const activeGrId = readOnly ? (knownGrId ?? grId) : await ensureReceipt(knownGrId ?? grId);
       const receipt = activeGrId ? await loadReceipt(activeGrId) : null;
       if (activeGrId && receipt) noteVersion(activeGrId, receipt.updatedAt);
-      const adapted = adaptReconciliation({
+      const adapted = adaptCount(po.walkIn, {
         po: {
           id: po.id,
           supplierId: po.supplierId,
@@ -842,7 +848,7 @@ export function ReceivingWizard({
           status: po.status,
           totalEstimated: po.totalEstimated,
         },
-        poLines: localizePoLines(poLines, localNamesRef.current),
+        poLines: localizePoLines(freshLines, localNamesRef.current),
         receiptLines: localizeReceiptLines(receipt?.lines ?? [], localNamesRef.current),
         invoiceLines: [],
         invoiceMeta: null,
@@ -870,6 +876,56 @@ export function ReceivingWizard({
       setError(expired ? td('delivery.count.sessionExpired') : errorText(err, t, locale));
       setStep('SCAN_INVOICE');
     }
+  }
+
+  /* ── Goods without an order: items come and go one by one (needs a connection) ── */
+  const [itemsOpen, setItemsOpen] = useState(false);
+  const [added, setAdded] = useState<{ key: string; n: number } | null>(null);
+  const changingRef = useRef(false);
+  /** The count again, with the delivery's lines as the server has them; every mark on screen stays. */
+  async function reloadWalkIn() {
+    const fresh = await utils.client.receiving.getPo.query({ poId: po.id });
+    const lines = walkInLines(fresh.lines, localNamesRef.current);
+    setPoLines(lines);
+    await utils.receiving.getReceipt.invalidate();
+    await buildFromPoOnly(grIdRef.current, lines);
+  }
+  async function onItemAdded(poLineId: string) {
+    await reloadWalkIn();
+    setItemsOpen(false);
+    setAdded((was) => ({ key: `po-${poLineId}`, n: (was?.n ?? 0) + 1 }));
+  }
+  /** Remove one item, or (with no item) the whole empty delivery. */
+  async function changeWalkIn(run: (receiptId: string) => Promise<unknown>, after: () => Promise<void> | void) {
+    const id = grIdRef.current;
+    if (!id || changingRef.current || submittingRef.current || readOnly) return;
+    changingRef.current = true;
+    setFooterError(null);
+    try {
+      await run(id);
+      await after();
+    } catch (err) {
+      if (isSessionExpired(err)) requestReauth();
+      setFooterError(isSessionExpired(err) ? td('delivery.count.sessionExpired') : isTransientFailure(err) ? tw('count.offline') : errorText(err, t, locale));
+    } finally {
+      changingRef.current = false;
+    }
+  }
+  function removeWalkInLine(line: ReconciliationLine) {
+    const key = lineKey(line);
+    const grLineId = grLineIdByKeyRef.current[key];
+    if (!grLineId) return;
+    void changeWalkIn(
+      async (receiptId) => {
+        await outbox.flush(); // a count of this item still on its way must not arrive after it is gone
+        await utils.client.walkIn.removeLine.mutate({ receiptId, grLineId });
+      },
+      async () => {
+        adjustedKeysRef.current.delete(key);
+        outbox.discard(grLineId);
+        await reloadWalkIn();
+      },
+    );
   }
 
   // Read-only has no scan step: show the order (and any receipt counts) instead, once.
@@ -1117,7 +1173,7 @@ export function ReceivingWizard({
   // Read-only view of a receipt that was closed before this visit.
   const closedView = useMemo(() => {
     if (!closedAtOpen) return null;
-    const adapted = adaptReconciliation({
+    const adapted = adaptCount(po.walkIn, {
       po: { id: po.id, supplierId: po.supplierId, supplierName: po.supplierName, expectedAt: po.expectedAt, status: po.status, totalEstimated: po.totalEstimated },
       poLines: po.lines,
       receiptLines: closedAtOpen.lines,
@@ -1211,6 +1267,7 @@ export function ReceivingWizard({
           image={image}
           uploadFile={restaurantId ? authedUpload : undefined}
           onCapture={(img) => void onCapture(img)}
+          noInvoiceLabel={po.walkIn ? tw('count.noInvoice') : undefined}
           onNoInvoice={() => {
             // Count first: back to the count (marks kept), and no close waiting on a photo.
             if (countFirst && result) {
@@ -1337,7 +1394,31 @@ export function ReceivingWizard({
                 : undefined
             }
             readOnly={readOnly}
+            walkIn={
+              po.walkIn
+                ? {
+                    onAdd: () => setItemsOpen(true),
+                    onRemove: removeWalkInLine,
+                    onDiscard: () =>
+                      void changeWalkIn(
+                        (receiptId) => utils.client.walkIn.discard.mutate({ receiptId }),
+                        () => router.push(listHref),
+                      ),
+                    added,
+                  }
+                : undefined
+            }
           />
+          {po.walkIn && grId && !readOnly ? (
+            <WalkInItems
+              open={itemsOpen}
+              receiptId={grId}
+              photographed={invoiceId !== null}
+              taken={new Set(poLines.map((l) => `${(l.rawDescription ?? '').trim()}|${l.unit}`))}
+              onClose={() => setItemsOpen(false)}
+              onAdded={onItemAdded}
+            />
+          ) : null}
         </>
       ) : null}
 
@@ -1350,12 +1431,13 @@ export function ReceivingWizard({
           capturedImage={showMoney ? image : null}
           invoiceHref={showMoney && invoiceId ? `/dashboard/invoices/${invoiceId}` : null}
           invoiceNumber={result && !result.invoiceMeta.noInvoice ? result.invoiceMeta.invoiceNumber || null : null}
-          amount={showMoney && exceptions > 0 && !dockSlipOn ? td('delivery.confirmed.amountPending') : null}
+          amount={showMoney && exceptions > 0 && !dockSlipOn && !po.walkIn ? td('delivery.confirmed.amountPending') : null}
           receivedBy={receiverName}
           bulkCount={Object.values(marks).filter((m) => m.touched && m.method === 'bulk_as_ordered').length}
           gaps={dockGaps(result, marks, tolerance)}
           // The invoice or the slip still has something to say: a clean count is not called "all as ordered".
           otherFindings={exceptions > 0 || slipNeeded}
+          waitsFor={po.walkIn ? tw('count.done') : undefined}
           doc={docState}
           countFirst={countFirst}
           closeQueued={closeQueued}

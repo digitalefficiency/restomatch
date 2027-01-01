@@ -12,8 +12,10 @@ import {
   memberships,
   poLines,
   products,
+  recoveryClaims,
   restaurants,
   sql,
+  supplierCatalogItems,
   suppliers,
   testDbUrl,
   users,
@@ -209,6 +211,44 @@ describe('the match of a delivery without an order', () => {
     await rematch(inv);
     expect((await db.select().from(poLines).where(eq(poLines.poId, d.poId)))[0]!.unitPriceExpected).toBeNull();
     expect(await gaps(inv)).toEqual([]);
+  });
+});
+
+describe('no screen and no letter names an order nobody recorded', () => {
+  it('the desk, the invoice, its history and the letters', async () => {
+    const P = await product('גבינה');
+    await db.insert(supplierCatalogItems).values({ restaurantId: rid, supplierId: S, supplierNameRaw: 'גבינה', productId: P, unit: 'ק״ג', listPrice: '10' });
+    const d = await open();
+    const inv = await invoice([{ name: 'גבינה', qty: 10, price: 14, productId: P }], { scanGrId: d.receiptId });
+    await count(d, [{ name: 'גבינה', qty: 7, productId: P }], [inv]);
+    await confirm(manager, d);
+    await rematch(inv);
+    const found = await gaps(inv);
+    const price = found.find((g) => /PRICE/.test(g.type))!;
+    const qty = found.find((g) => g.type === 'QTY_OVER')!;
+    expect([price, qty].every(Boolean)).toBe(true);
+
+    const rows = await owner.approvals.myQueue({ scope: 'all', invoiceIds: [inv], limit: 50 });
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r).toMatchObject({ poId: null, poRef: null, poDate: null, qtyOrdered: null, unitPriceExpected: null });
+
+    const detail = await owner.invoices.detail({ invoiceId: inv });
+    expect(detail.match).toMatchObject({ walkIn: true, poRef: null });
+    expect(detail.orderSentAt).toBeNull();
+    expect(detail.lines[0]).toMatchObject({ qtyOrdered: null, qtyReceived: 7, expectedPrice: 10, expectedPriceSource: 'list', expectedPriceAt: null });
+    const { events } = await owner.invoices.history({ invoiceId: inv });
+    expect(events.find((e) => e.kind === 'checked')).toMatchObject({ noOrder: true });
+    expect(events.some((e) => e.kind === 'order_sent')).toBe(false);
+    expect(JSON.stringify([rows, detail, events])).not.toContain('walk_in:');
+
+    // A gap of the count is asked for in a letter; a gap of the price is not, until the letter can name its source.
+    await db.insert(recoveryClaims).values(
+      [price, qty].map((g) => ({ restaurantId: rid, discrepancyId: g.id, supplierId: S, invoiceId: inv, amountAgorot: 1000, status: 'claimed' as const })),
+    );
+    const letters = await owner.recovery.letters({});
+    const claims = letters.flatMap((l) => l.claimIds);
+    const [asked] = await db.select({ id: recoveryClaims.id }).from(recoveryClaims).where(eq(recoveryClaims.discrepancyId, qty.id));
+    expect(claims).toEqual([asked!.id]);
   });
 });
 

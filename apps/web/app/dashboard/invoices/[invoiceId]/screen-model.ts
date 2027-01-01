@@ -667,7 +667,13 @@ export function historyItems(events: readonly HistoryEvent[], locale: Locale, ti
       case 'checked':
         return {
           ...base,
-          text: e.gapsFound > 0 ? t('screen.history.checked', { count: e.gapsFound }) : t('screen.history.checkedNone'),
+          text: e.noOrder
+            ? e.gapsFound > 0
+              ? t('screen.history.checkedCount', { count: e.gapsFound })
+              : t('screen.history.checkedCountNone')
+            : e.gapsFound > 0
+              ? t('screen.history.checked', { count: e.gapsFound })
+              : t('screen.history.checkedNone'),
         };
       case 'routed':
         return {
@@ -737,9 +743,9 @@ export function chainOf(
     {
       key: 'po',
       sub: m?.poRef ?? (d.orderSentAt ? ddmmyyyy(d.orderSentAt, locale, timeZone) : null),
-      href: m?.poId ? `/dashboard/orders/${m.poId}` : null,
+      href: m?.poId && !m.walkIn ? `/dashboard/orders/${m.poId}` : null,
       here: false,
-      off: !m?.poId,
+      off: !m?.poId || m.walkIn === true,
     },
     {
       key: 'gr',

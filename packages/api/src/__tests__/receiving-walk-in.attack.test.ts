@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, eq, goodsReceipts, grLines, poLines, purchaseOrders, sql, testDbUrl } from '@restomatch/db';
+import { createDb, eq, goodsReceipts, grLines, invoices, poLines, purchaseOrders, sql, testDbUrl } from '@restomatch/db';
 import { walkInPriceSources } from '../receiving/walkInPrices';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
 import { confirmWalkIn, countWalkIn, member, mut, type Caller } from './helpers/walk-in';
@@ -84,6 +84,15 @@ describe('roles', () => {
       await expect(c.walkIn.forInvoice({ invoiceId: A.invoiceId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     }
     expect((await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, d.poId)))[0]!.status).toBe('draft');
+  });
+
+  it("the photo: another restaurant's file is not taken, and the kitchen sends none", async () => {
+    const n = async () => (await db.select().from(invoices)).length;
+    const before = await n();
+    const input = { storagePath: `${B.restaurantId}/x.jpg`, sha256: 'cd'.repeat(32), clientMutationId: mut() };
+    await expect(a.receiver.walkIn.photo(input)).rejects.toMatchObject(NOT_FOUND);
+    await expect(a.chef.walkIn.photo({ ...input, storagePath: `${A.restaurantId}/x.jpg`, clientMutationId: mut() })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await n()).toBe(before);
   });
 
   it('the kitchen and bookkeeping open nothing', async () => {

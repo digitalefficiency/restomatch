@@ -199,7 +199,7 @@ export const en: Shape<typeof he> = {
     notCounted: 'Not counted',
     billed: 'Billed',
     expected: 'Expected price',
-    expectedSource: { po_price: 'order', receipt: 'receiving', invoice: 'invoice' },
+    expectedSource: { po_price: 'order', receipt: 'receiving', invoice: 'invoice', contract: 'contract', last_po: 'your last price', list: 'the supplier’s price list' },
     invoicePrice: 'Invoice price',
     item: 'Item',
     flow: { label: 'Document chain', po: 'Order', gr: 'Receiving', invoice: 'Invoice', claim: 'Credit request', missing: 'None' },
