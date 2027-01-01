@@ -48,6 +48,9 @@ async function open(browser: Browser, baseURL: string, role: Role, locale: 'he' 
 }
 
 async function axeSerious(page: Page): Promise<string[]> {
+  // The menu's counts fade in when they arrive: judge the colours once every fade has ended.
+  await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((x) => x.effect?.getComputedTiming().endTime !== Infinity).map((x) => x.finished)));
   await page.addScriptTag({ content: AXE_SOURCE });
   return page.evaluate(async () => {
     const w = window as unknown as {
