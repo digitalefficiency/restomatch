@@ -62,6 +62,19 @@ describe('exports.summary (W2-14)', () => {
     });
   });
 
+  it('says what the ₪ in dispute is counted in: before VAT, or several bases; the number is the same sum', async () => {
+    expect((await callerFor('bookkeeper').exports.summary(PERIOD)).amountInDisputeBasis).toBe('excl');
+    const [vat] = await db
+      .insert(discrepancies)
+      .values({ matchRunId: A.matchRunId, restaurantId: A.restaurantId, type: 'VAT_MISMATCH', severity: 'warn', deltaAmount: '0.00', requiresRole: 'manager', resolutionStatus: 'open' })
+      .returning();
+    // A gap of ₪0 adds nothing to the sum, so it does not change its basis.
+    expect((await callerFor('bookkeeper').exports.summary(PERIOD)).amountInDisputeBasis).toBe('excl');
+    await db.update(discrepancies).set({ deltaAmount: '117.00' }).where(eq(discrepancies.id, vat!.id));
+    expect(await callerFor('bookkeeper').exports.summary(PERIOD)).toMatchObject({ amountInDispute: '229.34', amountInDisputeBasis: 'mixed' });
+    await db.delete(discrepancies).where(eq(discrepancies.id, vat!.id));
+  });
+
   it('only the LATEST match run counts', async () => {
     const [run] = await db
       .insert(matchRuns)
