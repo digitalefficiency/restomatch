@@ -56,6 +56,7 @@ const ROUTER_KEYS = [
   'settings',
   'suggestions',
   'supplierConfirm',
+  'supplierPack',
   'suppliers',
   'tasks',
   'team',
