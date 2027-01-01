@@ -20,6 +20,7 @@ import {
 import { seesMoney } from '../lib/moneyVisibility';
 import { exportRecovery } from '../recovery/export';
 import { buildClaimLetters, sendLetter, unsendLetter } from '../recovery/letters';
+import { supplierAnswers } from '../recovery/answers';
 import { supplierReminderDraft } from '../recovery/reminders';
 import { proposeCreditAllocation } from '../recovery/allocation';
 import { confirmCreditSuggestion, creditSuggestions } from '../recovery/creditSuggest';
@@ -94,6 +95,11 @@ export const recoveryRouter = router({
   history: recoveryProcedure
     .input(z.object({ claimId: z.string().uuid() }))
     .query(({ ctx, input }) => claimHistory(ctx.db, ctx.session.restaurantId, input.claimId)),
+
+  /** DS3-09: what this supplier answered through the letter's link page, newest first. Read-only. */
+  supplierAnswers: recoveryProcedure
+    .input(z.object({ supplierId: z.string().uuid() }))
+    .query(({ ctx, input }) => supplierAnswers(ctx.db, ctx.session.restaurantId, input.supplierId)),
 
   /**
    * Move one or more claims (letter sent, acknowledged, disputed, written off,
