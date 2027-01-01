@@ -1,7 +1,8 @@
 import { sql, type Database } from '@restomatch/db';
 import { computeLeakHero, type LeakHero } from './leak-hero';
 import { CLAIM_STATES, claimedAgorotOf, computeLeakLedger, heroLeakByInvoice, partitionOf, type LeakPartition } from './leak-ledger';
-import { LEAK_FILTER, LIVE_DUPLICATE, originalChecked } from './leak-views';
+import { readClosedLeakMonth, type LeakIssueRow } from './leak-month';
+import { LEAK_EXCLUDED_TYPES, LEAK_FILTER, LIVE_DUPLICATE, originalChecked } from './leak-views';
 
 /**
  * The monthly leak report — the one-page, print-ready story an owner can hand
@@ -96,23 +97,36 @@ export function parseReportMonth(month: string): { year: number; month: number }
   return { year: Number(m[1]), month: Number(m[2]) };
 }
 
+export interface LeakReportOptions {
+  priceCreepLimit?: number;
+  /** See LeakHeroOptions.live. */
+  live?: boolean;
+}
+
 export async function computeLeakReport(
   db: Database,
   restaurantId: string,
   month: string,
-  options: { priceCreepLimit?: number } = {},
+  options: LeakReportOptions = {},
 ): Promise<LeakReport> {
   return (await computeLeakReportWithPartition(db, restaurantId, month, options)).report;
 }
 
-/** The report, with the money-state partition of the same month that it is built on. */
+/**
+ * The report, with the money-state partition of the same month that it is built on. A closed month
+ * gives both as they were at the closing (leak-month.ts), never computed again.
+ */
 export async function computeLeakReportWithPartition(
   db: Database,
   restaurantId: string,
   month: string,
-  options: { priceCreepLimit?: number } = {},
+  options: LeakReportOptions = {},
 ): Promise<{ report: LeakReport; partition: LeakPartition }> {
   const { year, month: mm } = parseReportMonth(month);
+  if (!options.live) {
+    const closed = await readClosedLeakMonth(db, restaurantId, month);
+    if (closed) return { report: closed.report, partition: closed.partition };
+  }
   // Mid-month noon UTC is inside the same local month in every real timezone,
   // so the hero's tz-aware month bounds resolve to exactly this month.
   const anchor = new Date(Date.UTC(year, mm - 1, 15, 12, 0, 0));
@@ -125,7 +139,7 @@ export async function computeLeakReportWithPartition(
   ]);
   const partition = partitionOf(ledger, heroByInvoice);
   // One ledger pass: the hero's "recovered" is this partition's claimed ₪ (same month view).
-  const hero = await computeLeakHero(db, restaurantId, { now: anchor, claimedAgorot: claimedAgorotOf(partition) });
+  const hero = await computeLeakHero(db, restaurantId, { now: anchor, claimedAgorot: claimedAgorotOf(partition), live: true });
   const claimStates = new Set<string>(CLAIM_STATES);
   const claimedRows = ledger.filter((r) => claimStates.has(r.moneyState) && r.cappedAgorot - r.writtenOffAgorot > 0);
   const counts = {
@@ -274,4 +288,36 @@ export async function computeLeakReportWithPartition(
     ledgerDriftAgorot: partition.driftAgorot,
   };
   return { report, partition };
+}
+
+/**
+ * Leak by issue type with the hero's per-invoice cap: inside each invoice the
+ * leak lines take, oldest first, only what is left of the invoice total — so
+ * the types sum exactly to the hero leak (a ₪1,000 invoice with a ₪1,000
+ * DUPLICATE and a ₪50 PRICE_HIGHER counts ₪1,000, not ₪1,050). Always computed now:
+ * of a closed month read ClosedLeakMonth.issues.
+ */
+export async function computeCappedIssues(db: Database, restaurantId: string, lo: string, hi: string): Promise<LeakIssueRow[]> {
+  const res = await db.execute(sql`
+    WITH lines AS (
+      SELECT d.type,
+             round(abs(d.delta_amount) * 100)::bigint AS raw,
+             round(COALESCE(i.total_incl_vat, 0) * 100)::bigint AS cap,
+             SUM(round(abs(d.delta_amount) * 100)::bigint) OVER (PARTITION BY i.id ORDER BY d.created_at, d.id) AS cum
+      FROM invoices i
+      JOIN match_runs mr ON mr.invoice_id = i.id AND mr.restaurant_id = ${restaurantId}
+      JOIN discrepancies d ON d.match_run_id = mr.id AND d.restaurant_id = ${restaurantId}
+      WHERE i.restaurant_id = ${restaurantId}
+        AND COALESCE(i.invoice_date, i.created_at) >= ${lo}::timestamptz
+        AND COALESCE(i.invoice_date, i.created_at) < ${hi}::timestamptz
+        AND d.delta_amount IS NOT NULL
+        AND d.severity IN ('warn','block') AND d.type NOT IN (${sql.join(LEAK_EXCLUDED_TYPES.map((t) => sql`${t}`), sql`, `)})
+    )
+    SELECT type, COUNT(*) AS cnt, SUM(LEAST(raw, GREATEST(0, cap - (cum - raw)))) AS agorot
+    FROM lines
+    GROUP BY type
+    HAVING SUM(LEAST(raw, GREATEST(0, cap - (cum - raw)))) > 0
+    ORDER BY agorot DESC, type
+  `);
+  return rowsOf(res).map((r) => ({ type: String(r.type), count: Number(r.cnt), amountAgorot: Number(r.agorot) }));
 }

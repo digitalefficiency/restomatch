@@ -33,6 +33,24 @@ export {
   type LeakHeroOptions,
 } from './leak-hero';
 export {
+  closingInstantSql,
+  LEAK_CLOSE_DAY,
+  LEAK_CLOSE_SCHEMA,
+  LEAK_CORRECTION_CODES,
+  readClosedLeakMonth,
+  readLeakMonthClose,
+  readLeakSummary,
+  readLeakTrend,
+  type ClosedInvoice,
+  type ClosedLeakMonth,
+  type LeakCorrection,
+  type LeakCorrectionCode,
+  type LeakIssueRow,
+  type LeakMonthClose,
+  type LeakMonthPayload,
+} from './leak-month';
+export {
+  computeCappedIssues,
   computeLeakReport,
   computeLeakReportWithPartition,
   parseReportMonth,

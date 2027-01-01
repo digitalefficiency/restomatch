@@ -1,5 +1,5 @@
 import { owedAgorot } from '../recovery/owed';
-import { LEAK_EXCLUDED_TYPES, computeLeakReport } from '@restomatch/charts';
+import { computeCappedIssues, computeLeakReport } from '@restomatch/charts';
 import { and, eq, isNull, monthlyReports, restaurants, sql, type Database } from '@restomatch/db';
 import { EMAIL_COLORS as C, renderEmail, ilsSpan, type RenderedEmail } from '../notifications/templates';
 import { isFeatureOn } from '../lib/featureGate';
@@ -105,37 +105,6 @@ function monthOffsetOf(month: string, now: Date, tz: string): number {
 type Row = Record<string, unknown>;
 const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : ((res as { rows?: Row[] }).rows ?? []));
 
-/**
- * Leak by issue type with the hero's per-invoice cap: inside each invoice the
- * leak lines take, oldest first, only what is left of the invoice total — so
- * the types sum exactly to the hero leak (a ₪1,000 invoice with a ₪1,000
- * DUPLICATE and a ₪50 PRICE_HIGHER counts ₪1,000, not ₪1,050).
- */
-async function cappedIssues(db: Database, restaurantId: string, lo: string, hi: string): Promise<MonthlyReportIssue[]> {
-  const res = await db.execute(sql`
-    WITH lines AS (
-      SELECT d.type,
-             round(abs(d.delta_amount) * 100)::bigint AS raw,
-             round(COALESCE(i.total_incl_vat, 0) * 100)::bigint AS cap,
-             SUM(round(abs(d.delta_amount) * 100)::bigint) OVER (PARTITION BY i.id ORDER BY d.created_at, d.id) AS cum
-      FROM invoices i
-      JOIN match_runs mr ON mr.invoice_id = i.id AND mr.restaurant_id = ${restaurantId}
-      JOIN discrepancies d ON d.match_run_id = mr.id AND d.restaurant_id = ${restaurantId}
-      WHERE i.restaurant_id = ${restaurantId}
-        AND COALESCE(i.invoice_date, i.created_at) >= ${lo}::timestamptz
-        AND COALESCE(i.invoice_date, i.created_at) < ${hi}::timestamptz
-        AND d.delta_amount IS NOT NULL
-        AND d.severity IN ('warn','block') AND d.type NOT IN (${sql.join(LEAK_EXCLUDED_TYPES.map((t) => sql`${t}`), sql`, `)})
-    )
-    SELECT type, COUNT(*) AS cnt, SUM(LEAST(raw, GREATEST(0, cap - (cum - raw)))) AS agorot
-    FROM lines
-    GROUP BY type
-    HAVING SUM(LEAST(raw, GREATEST(0, cap - (cum - raw)))) > 0
-    ORDER BY agorot DESC, type
-  `);
-  return rowsOf(res).map((r) => ({ type: String(r.type), count: Number(r.cnt), amountAgorot: Number(r.agorot) }));
-}
-
 /** What suppliers still owe on claims raised for THIS month's invoices (month-scoped, like the rest of the report). */
 async function outstandingForMonth(db: Database, restaurantId: string, lo: string, hi: string): Promise<number> {
   // G-14 Q3 R5-2: "still owed" on the one basis — each open claim's capped share less credited
@@ -181,7 +150,7 @@ export async function computeMonthlyReport(
   const [returned, recovery, issues, owedThisMonth] = await Promise.all([
     returnedInMonth(db, restaurantId, { monthOffset: monthOffsetOf(month, now, tz), now }),
     computeRecoverySummary(db, restaurantId, now),
-    cappedIssues(db, restaurantId, report.hero.monthStart, report.hero.monthEnd),
+    computeCappedIssues(db, restaurantId, report.hero.monthStart, report.hero.monthEnd),
     outstandingForMonth(db, restaurantId, report.hero.monthStart, report.hero.monthEnd),
   ]);
 
