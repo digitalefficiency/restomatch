@@ -32,6 +32,7 @@ export const nav: Shape<typeof he> = {
     supplierLeakCard: 'ካርድ ብኽነት ኣቕራቢ',
     exports: 'ምዕጻው ወርሒ ከምኡ’ውን ምውጻእ',
     close: 'ምዕጻው ወርሒ', // review
+    missingDocs: 'ዝጎደሉ ሰነዳት', // review
     reports: 'ጸብጻባት',
     monthlyReport: 'ወርሓዊ ጸብጻብ',
     digest: 'ቅድመ-ርእይቶ ወርሓዊ ኢመይል',

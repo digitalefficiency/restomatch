@@ -61,6 +61,7 @@ export const en: Shape<typeof he> = {
     integrations: 'Integrations',
     settings: 'Settings',
     close: 'Month close',
+    missingDocs: 'Missing documents',
     automations: 'Automations',
     notificationSettings: 'Notifications',
     share: 'Share',

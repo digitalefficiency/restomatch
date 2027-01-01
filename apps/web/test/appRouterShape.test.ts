@@ -37,6 +37,7 @@ const ROUTER_KEYS = [
   'leakCheck',
   'mapping',
   'match',
+  'missingDocs',
   'monthlyReport',
   'nav',
   'onboarding',

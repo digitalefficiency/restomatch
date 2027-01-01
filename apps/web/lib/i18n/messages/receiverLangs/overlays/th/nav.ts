@@ -32,6 +32,7 @@ export const nav: Shape<typeof he> = {
     supplierLeakCard: 'การ์ดเงินรั่วไหลของผู้จำหน่าย',
     exports: 'ปิดเดือนและส่งออก',
     close: 'ปิดเดือน', // review
+    missingDocs: 'เอกสารที่ขาด', // review
     reports: 'รายงาน',
     monthlyReport: 'รายงานประจำเดือน',
     digest: 'ตัวอย่างอีเมลประจำเดือน',

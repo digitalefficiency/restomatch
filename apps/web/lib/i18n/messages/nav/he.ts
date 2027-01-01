@@ -64,6 +64,7 @@ export const he = {
     integrations: 'חיבורים',
     settings: 'הגדרות',
     close: 'סגירת חודש',
+    missingDocs: 'מסמכים חסרים',
     automations: 'אוטומציות',
     notificationSettings: 'התראות',
     share: 'שיתוף',
