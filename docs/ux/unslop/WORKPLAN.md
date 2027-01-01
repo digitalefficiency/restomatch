@@ -556,6 +556,12 @@ unit of proof for the owner is "nothing new fails", with both numbers.
 
 Nobody builds these without a new yes from the owner. The lead puts them in the closing report.
 
+Not in this list any more: eight sentences on the money screens that say something untrue. Since 1 January the session of
+`claude/fix-money-sentences` repairs them on top of #420 (the month in the subject of a supplier's letter, "late" on a request
+that was never sent, the monthly report against a whole month, percents on a thin base on the leak screen, "1 פריטים" in the
+month's close, the month in which the export and the report open, "רשת" on the page of the branches, a comma in the recipe
+file). Its request stands on the branch of #420, so after that merge its base has to be changed to `main` by hand.
+
 - The demo's invoice windows (detail, comparison, scan) are not announced as dialogs, do not hold the keyboard focus,
   and one Esc closes two of them (#409).
 - `MetricTile` aligns its figure to the right in English too. #409 corrects it inside the demo only.
@@ -639,7 +645,7 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   readers of Arabic, Russian, Thai and Tigrinya for the new sentences of the receiver (#418).
 - In a dev server React sometimes warns that the closed sheets of the shell ("install the app", the outbox) got another
   generated id on the server. #398 gives them fixed ids (`ccbdee7e`). The tests of 06, 07 and 09 let only that one through.
-- The monthly report compares a month that is still open with the whole month before it: on 1 January it says "ירידה של
+- (`claude/fix-money-sentences` repairs it) The monthly report compares a month that is still open with the whole month before it: on 1 January it says "ירידה של
   1,390.09 ₪ לעומת דצמבר". `main` does the same with an arrow (`reports/monthly/page.tsx:165–206`). The leak page compares
   the same number of days since #405, and the report could do that too, or compare only once the month is closed.
 - In the product, on a computer, the text of the cookie row stands under the side menu: of the sentence only "ת. למדיניות
