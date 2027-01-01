@@ -17,6 +17,7 @@ import {
 import { normalizeLinkName } from '@restomatch/catalog';
 import { recordAudit } from '../audit';
 import { appError } from '../errors';
+import { invoiceRematchLockedSql } from '../lifecycle/predicates';
 import { lineTotalAgorot } from '../orders/document/build';
 import { orderPriceKey, resolveExpectedPrice, type ExpectedPriceSource } from '../orders/expectedPrice';
 import { buildOrderGuide } from '../orders/guide';
@@ -432,7 +433,7 @@ async function invoicesOf(db: Database, restaurantId: string, w: WalkInRow): Pro
                             WHERE mr.invoice_id = i.id AND mr.restaurant_id = i.restaurant_id
                             ORDER BY mr.run_at DESC, mr.id DESC LIMIT 1) r ON true
        WHERE i.restaurant_id = ${restaurantId}::uuid AND i.supplier_id = ${w.supplierId}::uuid
-         AND i.status NOT IN ('approved', 'paid')
+         AND NOT ${invoiceRematchLockedSql(sql`i.status`)}
          AND NOT coalesce((i.ocr_payload -> 'raw') ?| array['duplicateOf', 'paidWith'], false)
          AND coalesce(i.ocr_payload -> 'raw' ->> 'kind', '') <> 'consolidated'
          AND (${scannedOnSql(w.receiptId)} OR r.po_id = ${w.poId}::uuid
@@ -808,7 +809,7 @@ export async function undoWalkIn(db: Database, session: WalkInSession, receiptId
   if (answer.action === 'receipt.walk_in_confirmed') {
     const used = rowsOf<{ id: string; decided: boolean }>(
       await db.execute(sql`
-        SELECT i.id, (i.status IN ('approved', 'paid') OR EXISTS (
+        SELECT i.id, (${invoiceRematchLockedSql(sql`i.status`)} OR EXISTS (
                  SELECT 1 FROM discrepancies d JOIN match_runs mr ON mr.id = d.match_run_id AND mr.po_id = ${w.poId}::uuid
                   WHERE mr.invoice_id = i.id AND d.restaurant_id = i.restaurant_id AND d.resolved_by IS NOT NULL)) AS decided
           FROM invoices i
