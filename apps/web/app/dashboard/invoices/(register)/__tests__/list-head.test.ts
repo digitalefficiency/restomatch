@@ -22,7 +22,9 @@ const headProps = (over: Partial<ListHeadProps> = {}): ListHeadProps => ({
 });
 const theHead = (over: Partial<ListHeadProps> = {}) => createElement(ListHead, headProps(over));
 const head = (over: Partial<ListHeadProps> = {}, locale?: Locale) => parse(markupOf(theHead(over), locale));
-const lead = (props: ListLeadProps, locale?: Locale) => parse(markupOf(createElement(ListLead, props), locale));
+type LeadProps = Pick<ListLeadProps, 'text' | 'action'> & Partial<ListLeadProps>;
+const theLead = (props: LeadProps) => createElement(ListLead, { earlier: null, hrefOf: (offset) => monthHref(offset), onMonth: nothing, ...props });
+const lead = (props: LeadProps, locale?: Locale) => parse(markupOf(theLead(props), locale));
 
 const hooked = (el: El, testId: string) => only(el, 'data-testid', testId);
 /** The hooks of these elements in the order in which they stand. */
@@ -213,7 +215,7 @@ describe('the opening sentence', () => {
   const decide = { kind: 'decide', href: '/dashboard/approvals?invoice=a&sel=gap-1' } as const;
   const desk = { kind: 'desk', href: '/dashboard/approvals' } as const;
   /** The words, the address and the ground of the one button. */
-  const button = (props: ListLeadProps) => {
+  const button = (props: LeadProps) => {
     const link = one(tagged(lead(props), 'a'));
     return { words: textIn(link), href: link.attrs.href, filled: classesOf(link).includes('bg-primary-bold') };
   };
@@ -240,6 +242,40 @@ describe('the opening sentence', () => {
   });
 });
 
+describe('the line that leads to an earlier month', () => {
+  const EARLIER = 'register-earlier-month';
+  const text = 'אין פערים פתוחים החודש.';
+  const earlier = { text: 'מדצמבר מחכים לכם עוד 7 פערים.', monthOffset: -1 };
+
+  it('stands under the sentence, before the button, and is the whole of a quiet link', () => {
+    const drawn = lead({ text, action: { kind: 'desk', href: '/dashboard/approvals' }, earlier });
+    const line = hooked(drawn, EARLIER);
+    expect([line.tag, textIn(line), line.attrs.href, line.attrs['data-fk']]).toEqual(['a', earlier.text, '/dashboard/invoices?month=-1', 'month-earlier']);
+    // The sentence is a paragraph of its own: what reads it does not read the line too.
+    expect(textIn(one(tagged(drawn, 'p')))).toBe(text);
+    expect(tagged(drawn, 'a').map(textIn)).toEqual([earlier.text, 'למסך האישורים']);
+    expect(classesOf(line)).not.toContain('bg-primary-bold');
+  });
+
+  it('is a target of 44 px under a finger', () => {
+    const line = hooked(lead({ text, action: null, earlier }), EARLIER);
+    expect(classesOf(line)).toEqual(expect.arrayContaining(['max-lg:min-h-11', '[@media(pointer:coarse)]:min-h-11']));
+  });
+
+  it('is not there when nothing waits', () => {
+    expect(withAttr(lead({ text, action: null }), 'data-testid', EARLIER)).toEqual([]);
+  });
+
+  it('goes there like an arrow, and leaves a press with Ctrl to the browser', () => {
+    const onMonth = vi.fn();
+    const line = propsOf(theLead({ text, action: null, earlier, onMonth }), 'data-testid', EARLIER);
+    line.onClick?.(click({ ctrlKey: true }));
+    expect(onMonth).not.toHaveBeenCalled();
+    line.onClick?.(click());
+    expect(onMonth.mock.calls).toEqual([[-1]]);
+  });
+});
+
 /* ── On paper ─────────────────────────────────────────────────────────────────────────────────── */
 
 describe('on paper', () => {
@@ -259,8 +295,12 @@ describe('on paper', () => {
     expect(controls(head({ search: { value: 'T-1001', onChange: nothing, ref: createRef() } }))).toEqual([SEARCH]);
   });
 
-  it('the sentence stands without its button', () => {
-    const drawn = lead({ text: 'פער אחד מחכה לכם.', action: { kind: 'decide', href: '/dashboard/approvals' } });
+  it('the sentence stands without its button, and without the way to another month', () => {
+    const drawn = lead({
+      text: 'פער אחד מחכה לכם.',
+      action: { kind: 'decide', href: '/dashboard/approvals' },
+      earlier: { text: 'מדצמבר מחכים לכם עוד 7 פערים.', monthOffset: -1 },
+    });
     expect(controls(drawn)).toEqual([]);
     expect(textIn(onPaper(drawn))).toBe('פער אחד מחכה לכם.');
   });

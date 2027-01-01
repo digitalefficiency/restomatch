@@ -737,6 +737,40 @@ test('"none" names its month: the present one is "החודש", and a gap that wa
   }
 });
 
+test('the present month leads to the newest earlier one whose gaps wait for the viewer: one quiet line with that month\'s own count, and none once there', async ({ browser }) => {
+  const line = (page: Page) => page.getByTestId('register-earlier-month');
+  const mineOf = ({ open: gaps }: List) => gaps.byRouting.find((r) => r.mine)?.count ?? 0;
+  for (const viewer of VIEWERS) {
+    const page = await pageAs(browser, viewer, { device: viewer === 'manager' ? PHONE : DESK });
+    await page.goto('/dashboard/invoices?month=0');
+    await settled(page);
+    // By the months' own answers, from the newest one back. The fixture has one for each role, 14 months back at most.
+    let back = 0;
+    let count = 0;
+    while (count === 0 && back < 24) count = mineOf(await listOf(page, -(back += 1)));
+    expect(count, viewer).toBeGreaterThan(0);
+    const there = ilMonth() - 1 - back;
+    const month = new Intl.DateTimeFormat('he-IL', { timeZone: 'UTC', month: 'long', ...(back > 11 && { year: 'numeric' }) }).format(
+      Date.UTC(Math.floor(there / 12), there % 12, 15),
+    );
+    await expect(line(page), viewer).toHaveText(count === 1 ? `מ${month} מחכה לכם עוד פער אחד.` : `מ${month} מחכים לכם עוד ${count} פערים.`);
+    await expect(line(page)).toHaveAttribute('href', `/dashboard/invoices?month=-${back}`);
+    const said = (await lead(page).locator('p').boundingBox())!;
+    const box = (await line(page).boundingBox())!;
+    expect(box.y, `${viewer}: under the sentence`).toBeGreaterThanOrEqual(said.y + said.height);
+    if (viewer === 'manager') expect(box.height, 'a target of 44 px on a phone').toBeGreaterThanOrEqual(44);
+    expect([await overflow(page), await axe(page)], viewer).toEqual([0, []]);
+
+    await line(page).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]month=-${back}(&|$)`));
+    await expect(line(page), 'an earlier month has none').toHaveCount(0);
+    expect(await sentence(page), viewer).not.toMatch(/^אין/);
+    await page.goBack();
+    await expect(line(page)).toBeVisible();
+    await page.context().close();
+  }
+});
+
 test('no open gap: one quiet sentence, no button, and no card for what the month does not hold', async ({ browser }) => {
   const page = await open(browser, 'owner', { month: 'calm' });
   expect(await sentence(page)).toBe(`אין פערים פתוחים ${await inMonth(page)}.`);

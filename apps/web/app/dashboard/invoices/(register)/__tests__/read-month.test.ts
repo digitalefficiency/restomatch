@@ -18,6 +18,7 @@ const month = (invoices: number, over: Partial<List> = {}): List => ({
   totals: { totalInclVatAgorot: invoices * 118_000, gapAgorot: 0 },
   places: [makePlace('ok', { count: invoices })],
   open: makeOpen({}),
+  earlier: null,
   timeZone: 'Asia/Jerusalem',
   ...over,
 });
@@ -91,6 +92,13 @@ describe('which month is read', () => {
     expect(got.list?.rows).toBe(december.rows);
   });
 
+  it('the previous one has its own answer: what the empty month said of earlier ones does not go along', async () => {
+    const empty = month(0, { earlier: { monthOffset: -1, count: 5 } });
+    expect((await read({ now: EARLY_JANUARY, months: { 0: empty, [-1]: month(5) } })).list?.earlier).toBeNull();
+    // Asked for by name, the empty month stays, and says where the gaps are.
+    expect((await read({ month: '0', now: EARLY_JANUARY, months: { 0: empty } })).list?.earlier).toEqual({ monthOffset: -1, count: 5 });
+  });
+
   it('read again, the previous month stays when the first invoice of the new one has come in', async () => {
     const months = { 0: month(1), [-1]: month(5) };
     const again = await read({ now: EARLY_JANUARY, fellBack: true, months });
@@ -111,10 +119,10 @@ describe('which month is read', () => {
 });
 
 describe('what the month holds', () => {
-  it('is what the server sent, untouched: the rows, the places, the open gaps and the total', async () => {
-    const sent = month(2, { open: makeOpen({ owner: { count: 1, agorot: { excl: 14_350 } } }), timeZone: 'Asia/Dubai' });
+  it('is what the server sent, untouched: the rows, the places, the open gaps, the earlier month that still holds some, and the total', async () => {
+    const sent = month(2, { open: makeOpen({ owner: { count: 1, agorot: { excl: 14_350 } } }), earlier: { monthOffset: -2, count: 7 }, timeZone: 'Asia/Dubai' });
     const got = await read({ months: { 0: sent } });
-    expect(got.list).toEqual({ rows: sent.rows, places: sent.places, open: sent.open, totalInclVatAgorot: 236_000 });
+    expect(got.list).toEqual({ rows: sent.rows, places: sent.places, open: sent.open, earlier: { monthOffset: -2, count: 7 }, totalInclVatAgorot: 236_000 });
     expect(got).toMatchObject({ intakeCount: 4, timeZone: 'Asia/Dubai' });
     expect(got.onFailure).not.toHaveBeenCalled();
   });
@@ -203,7 +211,7 @@ describe('a month that is read again', () => {
   const rows = (...ids: string[]) => ids.map((id) => makeRow({ id }));
   /** What a read brought: the month with these invoices, and one invoice to complete. */
   const got = (ids: string[] | null, over: Partial<MonthRead> = {}): MonthRead => ({
-    list: ids && { rows: rows(...ids), places: [], open: makeOpen({}), totalInclVatAgorot: 0 },
+    list: ids && { rows: rows(...ids), places: [], open: makeOpen({}), earlier: null, totalInclVatAgorot: 0 },
     lines: { count: 1, rows: [] },
     unread: { a: 'ocr_failed' },
     intakeCount: 0,

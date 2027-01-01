@@ -55,6 +55,39 @@ function MonthStep({ kind, monthOffset, hrefOf, onMonth }: { kind: keyof typeof 
   );
 }
 
+type MonthLinks = Pick<ListHeadProps, 'hrefOf' | 'onMonth'>;
+
+/** A quiet link to another month, in words. */
+function MonthLink({
+  to,
+  hrefOf,
+  onMonth,
+  testId,
+  fk,
+  className,
+  children,
+}: MonthLinks & { to: number; testId: string; fk: string; className?: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={hrefOf(to)}
+      scroll={false}
+      data-testid={testId}
+      data-fk={fk}
+      onClick={(e) => {
+        if (!isPlainClick(e)) return;
+        e.preventDefault();
+        onMonth(to);
+      }}
+      className={cn(
+        'inline-flex min-h-6 items-center text-sub text-primary underline-offset-4 hover:underline max-lg:min-h-11 print:hidden [@media(pointer:coarse)]:min-h-11',
+        className,
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
 /** Room for the longest name of the year ("ספטמבר", "September"): the arrows stay where they are pressed. */
 const NAME_ROOM = 'box-content min-w-24 ltr:min-w-[6.75rem]';
 /** On a phone the arrows are targets of their own, and only the name stands on the ground. */
@@ -95,20 +128,9 @@ export function ListHead({ monthOffset, monthLabel, fellBack, pending, hrefOf, o
         <MonthStep kind="next" monthOffset={monthOffset} hrefOf={hrefOf} onMonth={onMonth} />
       </div>
       {fellBack ? (
-        <Link
-          href={hrefOf(0)}
-          scroll={false}
-          data-testid="register-prev-month-shown"
-          data-fk="month-now"
-          onClick={(e) => {
-            if (!isPlainClick(e)) return;
-            e.preventDefault();
-            onMonth(0);
-          }}
-          className="inline-flex min-h-6 items-center text-sub text-primary underline-offset-4 hover:underline max-lg:min-h-11 max-lg:basis-full print:hidden [@media(pointer:coarse)]:min-h-11"
-        >
+        <MonthLink to={0} hrefOf={hrefOf} onMonth={onMonth} testId="register-prev-month-shown" fk="month-now" className="max-lg:basis-full">
           {t('register.currentMonth')}
-        </Link>
+        </MonthLink>
       ) : null}
       {search ? (
         // On paper only what was searched for: it says which rows these are.
@@ -138,13 +160,15 @@ export function ListHead({ monthOffset, monthLabel, fellBack, pending, hrefOf, o
   );
 }
 
-export interface ListLeadProps {
+export interface ListLeadProps extends MonthLinks {
   text: string;
   action: HeadlineAction;
+  /** An earlier month still holds gaps that wait for the viewer. */
+  earlier: { text: string; monthOffset: number } | null;
 }
 
-/** The one sentence that opens the page, and its one button. */
-export function ListLead({ text, action }: ListLeadProps) {
+/** The one sentence that opens the page, its one button, and on the present month the way to an earlier one that still waits. */
+export function ListLead({ text, action, earlier, hrefOf, onMonth }: ListLeadProps) {
   const t = useT(invoices);
   const locale = useLocale();
   return (
@@ -152,7 +176,14 @@ export function ListLead({ text, action }: ListLeadProps) {
       data-testid="register-lead"
       className="mt-2.5 flex items-center gap-4 max-lg:flex-col max-lg:items-stretch max-lg:gap-3 lg:min-h-9"
     >
-      <p className="num min-w-0 flex-1 text-title-md text-fg">{wholeBases(text, locale)}</p>
+      <div className="min-w-0 flex-1">
+        <p className="num text-title-md text-fg">{wholeBases(text, locale)}</p>
+        {earlier ? (
+          <MonthLink to={earlier.monthOffset} hrefOf={hrefOf} onMonth={onMonth} testId="register-earlier-month" fk="month-earlier">
+            {earlier.text}
+          </MonthLink>
+        ) : null}
+      </div>
       {action ? (
         <LinkButton
           href={action.href}
