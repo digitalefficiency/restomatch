@@ -49,12 +49,15 @@ export function ConsolidatedPanel({
   locale,
   supplierName,
   invoiceNumber,
+  set = null,
 }: {
   proposal: ConsolidatedProposal;
   t: T;
   locale: Locale;
   supplierName: string | null;
   invoiceNumber: string | null;
+  /** AU-09: which notes the invoice covers (`ConsolidatedSet`). */
+  set?: React.ReactNode;
 }) {
   // Agorot: a cross-match is about small differences (₪0.86 must not read as ₪1).
   const ils = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });
@@ -156,6 +159,7 @@ export function ConsolidatedPanel({
       ) : null}
 
       <SectionHeader title={t('title')} subtitle={t('subtitle', { period })} />
+      {set}
 
       {/* T4: a proposal, not counted yet — calm and neutral. */}
       <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted print:hidden">

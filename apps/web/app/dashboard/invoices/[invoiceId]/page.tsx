@@ -16,6 +16,7 @@ import { overContractBadgesForInvoice } from '../../contracts/over-contract';
 import { InvoiceCorrection } from './correction-client';
 import { dockPriceNotesForInvoice, mergeLineBadges } from './dock-price-notes';
 import { ConsolidatedPanel } from './consolidated-panel';
+import { ConsolidatedSet } from './consolidated-set';
 import { SupplierQuestion } from './supplier-question';
 import { AllocationField } from './allocation-field';
 import { Cockpit, type CockpitCopy, type CockpitFrom } from './cockpit';
@@ -96,7 +97,7 @@ export default async function InvoiceCockpitPage({
     // VAT at risk and the consolidated cross-match are ₪ reads: a failure is an
     // in-shell error with retry, never a silent "nothing here" (approvals-45).
     finance && features.includes('vatAtRisk') ? settled(caller.owner.vatAtRisk({ period: 'all', invoiceId })) : Promise.resolve(null),
-    finance && detail.consolidated ? settled(caller.consolidated.proposal({ invoiceId })) : Promise.resolve(null),
+    finance && detail.consolidated ? settled(caller.consolidated.proposeSet({ invoiceId })) : Promise.resolve(null),
     // A file that cannot be resolved is null here; the screen then says it cannot show it (with a
     // retry), never "no file" (`detail.hasImage` stays true).
     detail.hasImage && restaurantId
@@ -112,7 +113,8 @@ export default async function InvoiceCockpitPage({
   ]);
   const vatRow = valueOf(vatRes)?.rows[0] ?? null;
   const tv = vatRow ? await getT(vat) : null;
-  const proposal = valueOf(proposalRes);
+  // AU-09: the cross-match is read against the notes the invoice covers (every open note when no set fits).
+  const noteSet = valueOf(proposalRes);
   // A failed read is "couldn't load" (neutral T4 + retry), never ₪0 / "nothing at risk" / "not held" (G-16).
   const partialError = anyFailed(vatRes, proposalRes, needsRes, queueRes, historyRes);
   const held = valueOf(needsRes)?.rows.find((r) => r.id === invoiceId && r.reviewReasons.length > 0) ?? null;
@@ -260,8 +262,16 @@ export default async function InvoiceCockpitPage({
         }
         // A חשבונית מרכזת: its cross-match, after the gap cards and the payment block.
         consolidated={
-          proposal ? (
-            <ConsolidatedPanel key="consolidated" proposal={proposal} t={tc} locale={locale} supplierName={invoice.supplierName} invoiceNumber={invoice.invoiceNumber} />
+          noteSet ? (
+            <ConsolidatedPanel
+              key="consolidated"
+              proposal={noteSet.chosen}
+              t={tc}
+              locale={locale}
+              supplierName={invoice.supplierName}
+              invoiceNumber={invoice.invoiceNumber}
+              set={<ConsolidatedSet data={noteSet} t={tc} locale={locale} />}
+            />
           ) : null
         }
         editor={

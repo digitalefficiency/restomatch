@@ -81,7 +81,7 @@ export const consolidatedRouter = router({
         invoiceId: z.string().uuid(),
         grIds: z.array(z.string().uuid()).min(1).max(400),
         seen: z.string().length(64),
-        clientMutationId: z.string().uuid(),
+        clientMutationId: z.string().trim().min(8).max(64),
       }),
     )
     .mutation(async ({ ctx, input }): Promise<SetChoiceView & { recorded: boolean }> => {
