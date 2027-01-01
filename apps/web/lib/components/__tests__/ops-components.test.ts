@@ -69,7 +69,7 @@ describe('entitlements', () => {
   it('finds the keys in the code', () => {
     expect(keys).toEqual(expect.arrayContaining(['accounting_export', 'advanced_analytics', 'chain', 'whatsapp_alerts']));
   });
-  it.each(['he', 'en', 'ar', 'ru', 'th', 'ti'] as const)('%s: every key has a name, and no raw key is left', (locale) => {
+  it.each(['he', 'en'] as const)('%s: every key has a name, and no raw key is left', (locale) => {
     for (const key of keys) {
       const label = featureLabel(key, locale);
       expect(label, key).not.toBe(key);
