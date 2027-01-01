@@ -12,9 +12,7 @@ Written 01.01.2027. Status: **plan, waiting for the owner's decision.** Nothing 
 
 ### ⚠️ Correction: it is Tokyo, not Sydney
 
-The request and `docs/HANDOFF.md` say that the database is in Sydney. The newer files say that production is in **Tokyo** (`ap-northeast-1`): `STATE.md` line 13, `docs/legal/SUBPROCESSORS.md` and `docs/PILOT-CHECKLIST.md`. Sydney was the *previous* project. `apps/worker/fly.toml` also still says Sydney, but no separate worker runs in production.
-
-👤 **Confirm first:** Supabase → the live project → Project Settings → General → Region. If it does say Sydney, this runbook still works unchanged, and the gain is much larger.
+**Checked on 01.01.2027:** the live project is in `ap-northeast-1`, **Tokyo**. The coordinating session read it from the Supabase project list; this matches `STATE.md` line 13, `docs/legal/SUBPROCESSORS.md` and `docs/PILOT-CHECKLIST.md`. The request and the old text of `docs/HANDOFF.md` said Sydney, which was the *previous* project; `HANDOFF.md` is corrected. `apps/worker/fly.toml` still says Sydney, but no separate worker runs in production, and the patch in this runbook changes it on the day of the move.
 
 ## 2. What the official documentation says
 
@@ -69,13 +67,54 @@ This counts the page itself. In a browser, the 1 or 2 follow-up calls and the pr
 
 Network times come from third-party sites between cloud regions, not from a phone in a restaurant: [economize](https://www.economize.cloud/resources/aws/latency/ap-northeast-1-vs-eu-central-1/) (Tokyo to Frankfurt 228 ms) and [bluegoat](https://latency.bluegoat.net/) (249 ms).
 
-**Side finding.** 100 or more trips in a row is a lot even next door. Reducing them on `/dashboard/suppliers`, `/dashboard` and `/dashboard/approvals` is worth a separate task and does not need the move.
+**Side finding.** 100 or more trips in a row is a lot even next door. Reducing them on `/dashboard/suppliers`, `/dashboard` and `/dashboard/approvals` is worth a separate task and does not need the move. The list for `/dashboard` follows.
+
+### The 109 trips of `/dashboard`, by function
+
+One traced load as the owner, same build (`a7b870cf`), with a delay of 40 ms per trip. Trips that run beside this chain are not listed. Line by line the chain adds up to 108; the last one is time the queries themselves took.
+
+"Together" means: can it run at the same time as the other rows? Inside one transaction nothing can, because one connection answers one query at a time. "Yes, on its own connection" means the function needs nothing from the others, but must leave the shared transaction.
+
+| # | Function | Trips | Together? |
+|---|---|---|---|
+| 1 | `auth()`: session check in `user_credentials` | 2 | No, everything waits for it |
+| 2 | `onboarding.myMemberships` | 6 | No, the page needs the role first |
+| 3 | Waiting for a free connection (10 per pool, all busy) | 6 | Not a query. With `DB_POOL_MAX=30` the chain was 103 |
+| 4 | `tasks.mine`: open the transaction, set restaurant and user | 5 | No |
+| 5 | `approvals.queueSummary` | 33 | Yes, on its own connection |
+| 6 | `invoices.needsLines` | 7 | Yes, on its own connection |
+| 7 | `isFeatureOn('recovery')` | 2 | Yes, or drop it: row 8 checks again |
+| 8 | `recovery.list` | 11 | Yes, on its own connection |
+| 9 | `isFeatureOn('vatAtRisk')` | 2 | Yes, or drop it: row 10 checks again |
+| 10 | `owner.vatAtRisk` | 13 | Yes, on its own connection |
+| 11 | `computePayRunPayable` (in `withJitOff`) | 20 | Yes, on its own connection |
+| 12 | `tasks.mine`: commit | 1 | No |
+| | **Total** | **108** | |
+
+Rows 4 to 12 are one transaction, `collectTasks` in `packages/api/src/tasks/collect.ts`: **94 trips**. It runs its sources one by one on purpose ("one tenant transaction, one connection").
+
+Inside the three largest:
+
+| Function | Trips | Made of |
+|---|---|---|
+| `approvals.queueSummary` | 33 | savepoint and settings 5 · `awaitingDecision` for "mine" 8 and for "all" 8 · count of held rows with JIT off 6 · `heldRolesOf` 2 · `openInvoicesOf` 2 · `areaTimeZoneOf` 2 |
+| `computePayRunPayable` | 20 | savepoint and JIT 4 · feature check 2 · unpaid invoices 2 · `computeInvoicesLeak` 6 · `vatAtRisk` 6 |
+| `owner.vatAtRisk` | 13 | savepoint and settings 5 · feature check 2 · `vatAtRisk` 6 |
+
+What repeats inside those 94 trips (the groups overlap, so do not add them up):
+
+- **Every query with parameters costs two trips.** With `prepare: false` (`packages/db/src/client.ts`) the driver first asks for the parameter types and then runs the query. That is 42 queries, so 42 extra trips. Check what the Supabase pooler allows before changing it.
+- **Restaurant and user are set again** in each of the 4 nested calls, to the same values: 16 trips. This is the tenant boundary, so any change needs a security review.
+- **Restaurant settings are read 5 times** for feature checks: 10 trips.
+- **`computeInvoicesLeak` runs 3 times** (18 trips) and **`vatAtRisk` twice** (12 trips).
+
+Running the sources side by side needs about 5 connections per page, and the pool is already full (row 3). So remove repeats first.
 
 ## 4. Before the day
 
 ### One week before
 
-1. 👤 **Supabase:** confirm the region (§1) and the plan. Create a new project: region **Central EU (Frankfurt), `eu-central-1`**, same Postgres major version (17) and at least the same compute size. Save the database password in the password manager. Leave the **Data API on**: the picture viewer uses it.
+1. 👤 **Supabase:** confirm the plan. Create a new project: region **Central EU (Frankfurt), `eu-central-1`**, same Postgres major version (17) and at least the same compute size. Save the database password in the password manager. Leave the **Data API on**: the picture viewer uses it.
 2. 👤 **Cost:** a second small project adds about $10 a month on Pro ([pricing](https://supabase.com/pricing)). If the organisation is on Free, move to Pro first: Free has no daily backups.
 3. 🤖 **Tables, roles, row security, bucket.** From the commit that is live now:
    ```bash

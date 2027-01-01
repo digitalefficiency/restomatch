@@ -58,8 +58,9 @@ project (`docs/BACKUPS-STAGING.md` §4).
 
 ## 4. Data residency and privacy
 
-- ⚠️ **The production Supabase project is in `ap-southeast-2` (Sydney)** and the Fly worker
-  config targets `syd` to sit next to it. For an Israeli customer base, the usual choice is an EU
+- ⚠️ **The production Supabase project is in `ap-northeast-1` (Tokyo)**, checked on 01.01.2027
+  (Sydney was the previous project). The Fly worker config still targets `syd`; it changes with
+  the move (`docs/runbooks/REGION-MOVE.md`). For an Israeli customer base, the usual choice is an EU
   region (Frankfurt `eu-central-1`): Israel and the EU recognise each other's data-protection
   adequacy, and latency from Israel is far lower. Moving means a new Supabase project in the EU,
   a `pg_dump`/`pg_restore`, copying the storage bucket, and changing connection strings — about
