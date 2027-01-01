@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { heroWithMoney } from '@/lib/heroMoney';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { ArrowLeft, FileText, ListChecks } from 'lucide-react';
+import { FileText, ListChecks } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { auth } from '@/auth';
 import { canSeeRoute } from '@/lib/roles';
@@ -85,21 +85,10 @@ export default async function LeakProofPage({
       {/* Print: the sheet only — no app chrome, no buttons. */}
       <style>{'@media print { header, nav, [data-print-hide] { display: none !important; } }'}</style>
 
-      <div className="flex flex-wrap items-center justify-between gap-3" data-print-hide>
-        <Link
-          href="/dashboard/leaks"
-          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-        >
-          <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
-          {t('back')}
-        </Link>
-        <PrintButton label={t('print')} />
-      </div>
-
+      <SectionHeader level={1} title={t('title', { amount: exact(hero.leakIls) })} subtitle={t('subtitle', { month })} action={<span data-print-hide><PrintButton label={t('print')} /></span>} />
       <div data-print-hide>
         <HubTabs active="proof" />
       </div>
-      <SectionHeader level={1} title={t('title', { amount: exact(hero.leakIls) })} subtitle={t('subtitle', { month })} />
 
       {/* T1 — the number and how it is made. */}
       <Card padding="lg" elevated data-testid="proof-number">

@@ -135,7 +135,7 @@ export function LeakTable({
     else button?.focus();
   };
 
-  const cell = cn('border-b border-line-rule px-2 align-middle', dense ? 'py-1' : 'py-2');
+  const cell = cn('border-b border-line-rule px-2 align-middle', dense ? 'py-1' : 'py-1.5');
   const th = 'border-b border-line px-2 pb-2 text-caption font-medium text-fg-tertiary';
   /** Columns of their own when the table has the room; else under the name and the amount. */
   const wideOnly = 'hidden [@container(min-width:34rem)]:table-cell';
@@ -340,7 +340,7 @@ function RowChange({ row, thinBase }: { row: LeakTableRow; thinBase: boolean }) 
       current={row.value}
       previous={row.previous}
       goodWhen={thinBase || row.value < row.previous ? 'neutral' : 'down'}
-      className="text-[length:inherit]"
+      className="flex-nowrap text-[length:inherit]"
     />
   );
 }

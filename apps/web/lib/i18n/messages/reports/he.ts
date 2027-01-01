@@ -9,8 +9,19 @@ export const he = {
   coverKicker: 'דוח החודש',
   printHeader: 'דוח החודש · {month} · {restaurant}',
   month: 'חודש',
-  show: 'הצגה',
   print: 'הדפסה',
+  loading: 'טוען את הדוח',
+  /** "מה קרה לכסף": the parts of the month's leak, in order. */
+  path: {
+    asOf: 'נכון ל־{date}',
+    undecided: 'לא הוחלט',
+    decided: 'הוחלט לבקש',
+    sent: 'נשלח',
+    returned: 'הוחזר',
+    waived: 'ויתרנו',
+    other: 'עוד לא סווג',
+    returnedAll: '{amount} חזרו החודש, גם על חשבוניות מחודשים קודמים.',
+  },
   tabsLabel: 'חלקי הדוח',
   tabs: {
     proof: 'המספר וההוכחה',

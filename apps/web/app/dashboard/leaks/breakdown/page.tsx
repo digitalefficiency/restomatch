@@ -22,6 +22,7 @@ import { noDataCtaFor, zeroNoteOf } from '../states';
 import { legacyPeriodRedirect, monthParams } from '../period-url';
 import { leakWhyLabels } from '../why-labels';
 import { LineHistory } from './LineHistory';
+import { HubHead } from '../hub-head';
 import { HubTabs } from '../hub-tabs';
 import {
   discrepancyLabel,
@@ -34,13 +35,18 @@ import { views as viewsNs } from '@/lib/i18n/messages/views';
 import {
   DeltaBadge,
   compareSpanLabel,
-  ViewToolbar,
+  ViewBar,
+  ViewNavProvider,
   isDefaultData,
   localDay,
   parseView,
   rangeLabel,
   toViewInput,
 } from '@/lib/components/views';
+
+/** No filled button here: each invoice leads on by itself, and none of them is the screen's one action. */
+const BUTTON =
+  'inline-flex min-h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-body-sm font-medium text-fg transition-colors duration-micro ease-standard hover:bg-surface-hover max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11';
 
 /**
  * Drill-down behind the hero leak number: every invoice that contributed to the
@@ -119,25 +125,15 @@ export default async function LeakBreakdownPage({
   const pctLine = headlinePct(hero, locale, th, (pct) => t('breakdown.ofSpend', { pct }));
 
   const navLink =
-    'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-primary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60';
+    'inline-flex min-h-8 items-center gap-1 px-2 text-body-sm font-medium text-primary underline decoration-1 underline-offset-2 hover:text-primary-bold-hover max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11';
 
   return (
     <div>
-      <Link href="/dashboard/leaks" className={`${navLink} mb-3 -ms-2 text-muted`}>
-        <ArrowRight className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
-        {t('breakdown.backHub')}
-      </Link>
-
-      <SectionHeader level={1} title={t('breakdown.title')} subtitle={t('breakdown.subtitle', { month })} />
-      <HubTabs active="breakdown" proof={proofOn} />
-
-      <ViewToolbar
+      <ViewNavProvider view={view}>
+        <HubHead title={t('breakdown.title')} className="[&_dialog_[class*='sm:hidden']]:hidden">
+          <ViewBar
         page="breakdown"
-        view={view}
-        period
-        compare
-        density
-        saved
+        range={month}
         filters={['supplier', 'category', 'type', 'severity', 'status']}
         options={options}
         exportData={{
@@ -159,26 +155,29 @@ export default async function LeakBreakdownPage({
           })),
         }}
       />
+        </HubHead>
+      </ViewNavProvider>
+      <HubTabs active="breakdown" proof={proofOn} />
+
 
       {/* Month switcher + total — the same number as the hero, to the agora (its rows sum to it). */}
-      <Card
-        padding="md"
-        className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+      <section
+        className="mb-4 flex flex-col gap-4 rounded-card border border-line-rule bg-surface px-4 py-4 shadow-e1 sm:flex-row sm:items-end sm:justify-between sm:px-6"
         data-view-region
       >
         <div>
           {/* T1: the one number. The red dot beside its name when money leaked, as on the owner home. */}
-          <p className="flex items-center gap-2.5 text-sm font-semibold text-muted">
+          <p className="flex items-center gap-2.5 text-title-sm text-fg">
             {state === 'leak' ? <StatusDot tone="leak" /> : null}
             {viewMode && view.period !== 'this_month' ? t('breakdown.totalPeriod') : t('breakdown.total')} · {month}
           </p>
           {state === 'noData' ? (
-            <p className="mt-1 text-4xl font-semibold tabular-nums text-subtle" aria-label={t('states.noData')}>
+            <p className="text-metric-lg tabular-nums text-fg-tertiary" aria-label={t('states.noData')}>
               —
             </p>
           ) : (
             <p
-              className="mt-1 text-4xl font-semibold tabular-nums text-ink"
+              className="text-metric-lg tabular-nums text-fg"
               data-testid="breakdown-total"
               data-amount={hero.leakIls}
               title={ils(hero.leakIls)}
@@ -186,7 +185,7 @@ export default async function LeakBreakdownPage({
               <bdi>{ils(hero.leakIls)}</bdi>
             </p>
           )}
-          {pctLine ? <p className="text-sm text-muted" data-testid="breakdown-pct">{pctLine}</p> : null}
+          {pctLine ? <p className="text-body-sm text-fg-secondary" data-testid="breakdown-pct">{pctLine}</p> : null}
           {previous && hero.matchedInvoiceCount > 0 ? (
             <DeltaBadge
               className="mt-1"
@@ -202,7 +201,7 @@ export default async function LeakBreakdownPage({
         <nav className="flex flex-wrap items-center gap-2" aria-label={month}>
           <Link
             href={reportHref}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold text-primary ring-1 ring-line hover:bg-surface-2"
+            className={BUTTON}
           >
             <FileBarChart className="h-4 w-4" aria-hidden="true" />
             {t('report.open')}
@@ -210,7 +209,7 @@ export default async function LeakBreakdownPage({
           {leaking.length > 0 && claimsOffset != null ? (
             <Link
               href={`/dashboard/leaks/claims${claimsOffset ? `?m=${claimsOffset}` : ''}`}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:brightness-90"
+              className={BUTTON}
             >
               <FileCheck2 className="h-4 w-4" aria-hidden="true" />
               {t('claims.open')}
@@ -227,7 +226,7 @@ export default async function LeakBreakdownPage({
             </Link>
           ) : null}
         </nav>
-      </Card>
+      </section>
 
       {state === 'noData' ? (
         <LeakStateNote state="noData" labels={{ title: t('states.noData'), hint: t('states.noDataHint') }}
@@ -242,9 +241,9 @@ export default async function LeakBreakdownPage({
         <div className="space-y-4" data-view-region>
           {([['unpaid', unpaid], ['paid', paid]] as const).map(([group, list]) =>
             list.length === 0 ? null : (
-          <section key={group} className="space-y-4" aria-labelledby={`group-${group}`} data-testid={`breakdown-group-${group}`}
+          <section key={group} className="space-y-2" aria-labelledby={`group-${group}`} data-testid={`breakdown-group-${group}`}
             data-amount={sumAgora(list.map((r) => r.leakIls))}>
-          <h2 id={`group-${group}`} className="text-base font-semibold text-ink">
+          <h2 id={`group-${group}`} className="text-title-sm text-fg">
             {group === 'unpaid'
               ? t('breakdown.groupUnpaid', { amount: ils(sumAgora(list.map((r) => r.leakIls))) })
               : t('breakdown.groupPaid', { amount: ils(sumAgora(list.map((r) => r.leakIls))) })}
@@ -259,16 +258,16 @@ export default async function LeakBreakdownPage({
             );
             const undecidedIls = sumAgora(undecided.map((l) => Math.abs(l.deltaAmount)));
             return (
-              <Card key={inv.invoiceId} as="article" elevated padding="none" className="overflow-hidden">
-                <header className="flex flex-col gap-2 border-b border-line p-4 sm:flex-row sm:items-start sm:justify-between">
+              <Card key={inv.invoiceId} as="article" padding="none" className="overflow-hidden border-line-rule shadow-e1">
+                <header className="flex flex-col gap-2 border-b border-line-rule px-4 py-2.5 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
-                    <h3 className="text-base font-semibold text-ink">
+                    <h3 className="text-body-sm font-semibold text-fg">
                       {supplier || '—'}
-                      <span className="ms-2 text-sm font-normal text-muted">
+                      <span className="ms-2 text-body-sm font-normal text-fg-secondary">
                         {t('breakdown.invoice', { number: inv.invoiceNumber ?? t('breakdown.noNumber') })}
                       </span>
                     </h3>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-subtle">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-caption text-fg-tertiary">
                       {inv.invoiceDate ? formatDate(inv.invoiceDate, locale) : null}
                       {' · '}
                       {t('breakdown.invoiceTotal', { amount: ils(inv.totalInclVat) })}
@@ -279,15 +278,15 @@ export default async function LeakBreakdownPage({
                     </p>
                   </div>
                   <div className="shrink-0 sm:text-end">
-                    <p className="text-xs font-semibold text-subtle">{t('breakdown.leak')}</p>
-                    <p className="text-2xl font-semibold tabular-nums text-ink" data-testid="breakdown-row" data-amount={inv.leakIls}>
+                    <p className="text-caption text-fg-tertiary">{t('breakdown.leak')}</p>
+                    <p className="text-metric-md tabular-nums text-fg" data-testid="breakdown-row" data-amount={inv.leakIls}>
                       {ils(inv.leakIls)}
                     </p>
                     {capped ? <p className="text-xs text-muted">{t('breakdown.capped')}</p> : null}
                   </div>
                 </header>
 
-                <ul className="divide-y divide-line">
+                <ul className="divide-y divide-line-rule">
                   {inv.lines.map((l) => {
                     const item =
                       displayName(locale, l.productName, l.productNameEn) ||
@@ -296,7 +295,7 @@ export default async function LeakBreakdownPage({
                     return (
                       <li
                         key={l.discrepancyId}
-                        className={`flex flex-col gap-1 px-4 ${compact ? 'py-1.5' : 'py-3'} sm:flex-row sm:items-center sm:justify-between ${l.countsAsLeak && !noMoney ? '' : 'text-muted'}`}
+                        className={`flex flex-col gap-1 px-4 ${compact ? 'py-1' : 'py-2'} sm:flex-row sm:items-center sm:justify-between ${l.countsAsLeak && !noMoney ? '' : 'text-muted'}`}
                         data-testid={noMoney ? 'line-no-money' : 'line'}
                       >
                         <div className="min-w-0">
@@ -341,12 +340,12 @@ export default async function LeakBreakdownPage({
                   })}
                 </ul>
 
-                <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line bg-surface-2/50 px-4 py-2">
+                <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line-rule px-4 py-1.5">
                   {/* The CTA follows the invoice state (decision 19): one channel per state. */}
                   {inv.status !== 'paid' && undecided.length > 0 ? (
                     <Link
                       href={`/dashboard/approvals?inv=${inv.invoiceId}`}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:brightness-90"
+                      className={BUTTON}
                       data-testid="breakdown-cta-decide"
                     >
                       {t('breakdown.decideN', { count: undecided.length, amount: ils(undecidedIls) })}
@@ -355,7 +354,7 @@ export default async function LeakBreakdownPage({
                   {inv.status === 'paid' && inv.supplierId ? (
                     <Link
                       href={`/dashboard/leaks/claims?sup=${inv.supplierId}`}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold text-primary ring-1 ring-line hover:bg-surface-2"
+                      className={BUTTON}
                       data-testid="breakdown-cta-claim"
                     >
                       {t('breakdown.toClaim')}
@@ -364,7 +363,7 @@ export default async function LeakBreakdownPage({
                   ) : null}
                   <Link
                     href={`/dashboard/invoices/${inv.invoiceId}`}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-info hover:underline"
+                    className="inline-flex items-center gap-1 min-h-6 text-body-sm font-medium text-primary underline decoration-1 underline-offset-2 max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11"
                   >
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                     {t('breakdown.open')}
@@ -377,12 +376,12 @@ export default async function LeakBreakdownPage({
             ),
           )}
           <p
-            className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm"
+            className="flex flex-wrap items-baseline justify-between gap-2 rounded-card border border-line-rule bg-surface px-4 py-3 text-body-sm shadow-e1"
             data-testid="breakdown-rows-total"
             data-amount={rowsTotal}
           >
             <span className="font-semibold text-ink">{t('breakdown.rowsTotal', { count: formatNumber(leaking.length, locale) })}</span>
-            <span className="text-xl font-semibold tabular-nums text-ink">{ils(rowsTotal)}</span>
+            <span className="text-metric-md tabular-nums text-fg">{ils(rowsTotal)}</span>
             {notShownIls > 0.005 ? (
               <span className="w-full text-xs text-muted">
                 {t('breakdown.notShown', {
@@ -396,7 +395,7 @@ export default async function LeakBreakdownPage({
       )}
 
       {pending.length > 0 ? (
-        <section className="mt-10">
+        <section className="mt-8">
           <SectionHeader title={t('breakdown.pendingTitle')} subtitle={t('breakdown.pendingHint')} />
           <Card padding="none" className="divide-y divide-line">
             {pending.map((inv) => (
