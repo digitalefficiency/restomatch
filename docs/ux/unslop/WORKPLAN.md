@@ -612,8 +612,9 @@ file). Its request stands on the branch of #420, so after that merge its base ha
 - 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.
 - **Taps that are not caught: one cause, and one line repairs all of them.** In a production build a tap that stays on the same
   page and changes only its address (a tab, a filter, a month) is sometimes lost. The browser asks, the answer is there after
-  0.2 seconds, and the page never shows it. A second tap is often lost as well. Counted on finished builds, the same page at
-  the same time with and without the corrected line:
+  0.2 seconds, and the page never shows it. After a lost tap another view of the same page opened only 3 times of 8, and
+  another screen from the menu 8 of 8, so leaving the page and coming back helps. Counted on finished builds, the same page
+  at the same time with and without the corrected line:
 
   | | today's `main` | both requests | both, with the line corrected |
   | --- | --- | --- | --- |
@@ -636,6 +637,13 @@ file). Its request stands on the branch of #420, so after that merge its base ha
   ```bash
   git show origin/claude/unslop-audit:docs/ux/unslop/lost-taps.patch | git apply --index && pnpm install
   ```
+
+  Tried in full on 1 January. Both requests together with the corrected line: 1,163 browser tests passed and 12 failed,
+  nothing new, and the two lost taps of the run before pass. (`DS3-00.spec.ts:224` failed this time. It counts before a
+  finished build shows the page, and alone it fails 12 of 16 without the line and 13 of 16 with it.) Then the patch itself on
+  `452b742b`, installed and built as it would be delivered: no tap lost of 80 on the supplier and recovery pages, the
+  settings test 24 of 24, and `check-soft-nav.mjs` passes all its 24 steps for the first time (21 before). The
+  worker's installation works with the one line in its `Dockerfile` and stops without it.
 
   It needs a yes of the owner. An update of Next inside 15.5 stops at `pnpm install` until the patch is renamed; 16.3.0 or
   newer no longer needs it.
