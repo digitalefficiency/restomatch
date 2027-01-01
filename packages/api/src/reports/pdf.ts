@@ -46,7 +46,6 @@ const C = {
   ink: rgb(0.06, 0.09, 0.16),
   muted: rgb(0.39, 0.45, 0.55),
   line: rgb(0.89, 0.91, 0.94),
-  danger: rgb(0.86, 0.15, 0.15),
   gold: rgb(0.71, 0.33, 0.04),
   band: rgb(0.04, 0.05, 0.08),
   white: rgb(1, 1, 1),
@@ -163,7 +162,7 @@ export async function renderMonthlyReportPdf(
   ctx.y = A4[1] - 140;
   draw(ctx, c.leak, { size: 12, color: C.muted });
   ctx.y -= 40;
-  draw(ctx, f.ils(data.leakAgorot), { size: 38, bold: true, color: C.danger });
+  draw(ctx, f.ils(data.leakAgorot), { size: 38, bold: true, color: C.ink });
   const share = showsReportPct(data);
   if (share) draw(ctx, `${f.pct(data.leakPct)} ${c.ofSpend}`, { size: 16, bold: true, color: C.ink, at: 'end' });
   ctx.y -= 20;
@@ -179,7 +178,7 @@ export async function renderMonthlyReportPdf(
       ? []
       : ([
           [c.returned, data.returnedAgorot, C.gold],
-          [c.outstanding, data.outstandingAgorot, C.danger],
+          [c.outstanding, data.outstandingAgorot, C.ink],
         ] as Array<[string, number, ReturnType<typeof rgb>]>)),
   ];
   for (const [label, agorot, color] of flow) {
