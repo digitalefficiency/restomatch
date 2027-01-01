@@ -202,6 +202,20 @@ describe('each agora once, in any order', () => {
     expect(await as('bookkeeper').recovery.creditDocuments()).toHaveLength(1);
   });
 
+  it('the invoice and the credits desk say what came off, and what still waits for its paper', async () => {
+    const i = await inv('1', '1180.00');
+    const g = await gap(i.matchRunId, '100.00');
+    await credit(10_000, 'CN-1');
+    await pay([i.invoiceId]);
+    const paid = async () => (await as('bookkeeper').invoices.detail({ invoiceId: i.invoiceId })).paymentRecord!.paid!;
+    const row = async () => (await as('bookkeeper').recovery.list({})).find((c) => c.id === g)!;
+    expect(await paid()).toMatchObject({ agorot: 94_400, cameOff: [{ kind: 'gap', agorot: 11_800, waitsForDocument: true }, { kind: 'credit', number: 'CN-1', agorot: 11_800, waitsForDocument: false }] });
+    expect(await row()).toMatchObject({ cameOff: true, awaitingDocumentAgorot: 10_000 });
+    await typed([g], 10_000, 'CN-2');
+    expect((await paid()).cameOff[0]).toMatchObject({ kind: 'gap', number: 'CN-2', waitsForDocument: false });
+    expect(await row()).toMatchObject({ cameOff: true, awaitingDocumentAgorot: 0 });
+  });
+
   it('a credit for more than the gap that came off: only the rest comes off later', async () => {
     const [one, two] = [await inv('1', '1180.00'), await inv('2', '1180.00')];
     const g = await gap(one.matchRunId, '100.00');
