@@ -404,6 +404,14 @@ What the packages' own jobs showed, each against the 61 of `main`:
 - #416: `W3-03.spec.ts:104`, chance. The test cuts the browser off the network and expects the "no connection" page, but
   in both attempts the page's request still reached the server (two `GET /dashboard?source=pwa` in the server's lines,
   one where it passes). No file of that kind changed, and the same code passes 10 of 10 here.
+- #418 at `c5817e96`: 62 failed, 54 of them on `main`'s list. Four are ours and the fault is in the tests, not in the
+  product: `UNSLOP-08.spec.ts:383` and `:494`, `W3-03.spec.ts:207` and `:226`. **GitHub's browser is Chromium 148**
+  (Playwright 1.60's own), the one in our containers is 159, where all four pass. In 148 the simulated "offline" ends for
+  the service worker after the first page change: the server's lines show the second page's request arriving after the cut.
+  Two older tests of `W3-03` are on `main`'s list for the same reason. `:494` measured in the middle of a smooth scroll.
+  Session 08 repairs the two files in one commit. The other four are not ours: `DS3-02.spec.ts:555` and
+  `W1-05.spec.ts:284` fail on `main` in January too, `DS3-03.spec.ts:257` meets a month in which nothing was spent yet (no
+  percentage line), and `W2-11.spec.ts:72` meets its table twice while the page streams in.
 
 The other way round as well: of the 627 tests that pass on `main`, none is missing from these five jobs without a reason.
 Two have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410), and the rest are the ones above.
