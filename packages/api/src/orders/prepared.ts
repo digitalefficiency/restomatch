@@ -1,4 +1,5 @@
 import type { ExpectedPriceSource } from './expectedPrice';
+import { ordersAutopilotHe } from './messages';
 
 /**
  * W3-09 / AU-11 a · Prepared order draft: the pure core.
@@ -41,6 +42,18 @@ export function isBackorderSourceRef(ref: string | null | undefined): boolean {
 /** A draft the autopilot prepared (prepared or backorder), adoptable by the first orderer. */
 export function isAutopilotSourceRef(ref: string | null | undefined): boolean {
   return isPreparedSourceRef(ref) || isBackorderSourceRef(ref);
+}
+
+/**
+ * The note the SUPPLIER may read. An autopilot draft's note is internal ("check the supplier did
+ * not bill…"), and nothing in the app edits an order's note after it is created, so every word of
+ * it is the system's: a backorder gives only its first line ("השלמה להזמנה #…"), a prepared draft
+ * nothing. Any other order's note was typed or sent by a person and prints as it is.
+ */
+export function supplierNoteOf(po: { sourceRef: string | null; notes: string | null }): string | null {
+  if (!isAutopilotSourceRef(po.sourceRef)) return po.notes;
+  const first = po.notes?.split('\n')[0]?.trim() ?? '';
+  return isBackorderSourceRef(po.sourceRef) && first.startsWith(ordersAutopilotHe.backorderNotes('')) ? first : null;
 }
 
 /** SQL LIKE patterns for the two autopilot refs (never the W1-11 capture refs). */

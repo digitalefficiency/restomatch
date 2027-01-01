@@ -1,6 +1,7 @@
 import { eq, poLines, purchaseOrders, restaurants, sql, suppliers, type Database } from '@restomatch/db';
 import { applyOrderDocumentExtensions, buildOrderDocument } from './build';
 import { isFeatureOn } from '../../lib/featureGate';
+import { supplierNoteOf } from '../prepared';
 import type { ContractPriceResolver, OrderDocument, OrderDocumentExtension, OrderDocumentSettings } from './types';
 
 const DEFAULT_TZ = 'Asia/Jerusalem';
@@ -50,6 +51,7 @@ export async function loadOrderDocument(
       supplierId: purchaseOrders.supplierId,
       expectedDeliveryAt: purchaseOrders.expectedDeliveryAt,
       sentAt: purchaseOrders.sentAt,
+      sourceRef: purchaseOrders.sourceRef,
       notes: purchaseOrders.notes,
     })
     .from(purchaseOrders)
@@ -103,7 +105,8 @@ export async function loadOrderDocument(
     placedAt,
     expectedDeliveryAt: po.expectedDeliveryAt,
     timezone: restaurant?.timezone ?? DEFAULT_TZ,
-    notes: po.notes,
+    // Never the system's own notes to the restaurant (orders/prepared.ts).
+    notes: supplierNoteOf(po),
     showPrices: orderDocumentSettingsOf(restaurant?.settings).showPrices,
     lines: lines.map((l) => ({
       ...l,
