@@ -112,6 +112,36 @@ test('"a regular invoice" puts it back with the invoices and records no credit',
   expect(await state()).toMatchObject({ notes: 0, kind: 'tax_invoice' });
 });
 
+test('a credit already typed by hand is confirmed, and a second copy of the paper has nothing to record', async ({ page }) => {
+  const sql = e2eSql();
+  await sql`insert into credit_notes (restaurant_id, supplier_id, number, amount_agorot, issued_on, created_by)
+    select ${claim.restaurantId}, ${claim.supplierId}, ${NUMBER}, ${claim.agorot}, current_date, id from users where email = 'owner@kfar-hazeitim.test'`;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dashboard/recovery');
+  const row = page.locator(`[data-document="${documentId}"]`);
+  const confirm = row.getByTestId('credit-document-confirm');
+  await expect(confirm).toBeVisible();
+  await expect(row.getByTestId('credit-document-approve')).toHaveCount(0);
+  expect((await confirm.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await row.scrollIntoViewIfNeeded();
+  await shot(page, 'document-typed-390');
+  await confirm.click();
+  await expect(row).toHaveCount(0);
+  // Tied to the document, not added: still the one note, and the request did not move.
+  expect(await sql`select count(*)::int as n from credit_notes where number = ${NUMBER}`).toMatchObject([{ n: 1 }]);
+  expect(await state()).toMatchObject({ notes: 1, agorot: claim.agorot, claim: claim.row.status });
+
+  await sql`delete from credit_notes where number = ${NUMBER}`;
+  await sql`update invoices set ocr_payload = jsonb_set(ocr_payload, '{raw,duplicateOf}', ${sql.json({ invoiceId: documentId, invoiceNumber: NUMBER })}) where id = ${documentId}`;
+  await sql.end();
+  await page.reload();
+  await expect(row).toBeVisible();
+  await expect(row.getByTestId('credit-document-approve')).toHaveCount(0);
+  await expect(row.getByTestId('credit-document-confirm')).toHaveCount(0);
+  await row.scrollIntoViewIfNeeded();
+  await shot(page, 'document-copy-390');
+});
+
 test('the close and the export preview say one waits, and lead to it', async ({ page }) => {
   const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit' }).format(new Date());
   await page.goto(`/dashboard/close?month=${month}`);
