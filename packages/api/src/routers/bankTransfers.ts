@@ -5,7 +5,8 @@ import { recordAudit } from '../audit';
 import { appError } from '../errors';
 import { markPaidEnabled, payRunOptionOn } from '../payRun/markPaid';
 import { acknowledgedFlagsSchema } from '../payRun/procedures';
-import { buildBankFile, listTransfers, markBankFilePaid, masavCodesOf, masavFor } from '../payRun/bank/transfers';
+import { TRANSFERS_MAX } from '../payRun/bank/details';
+import { buildBankFile, filesWaiting, listTransfers, markBankFilePaid, masavCodesOf, masavFor } from '../payRun/bank/transfers';
 import { financeProcedure, ownerProcedure, router } from '../trpc';
 
 /**
@@ -15,8 +16,6 @@ import { financeProcedure, ownerProcedure, router } from '../trpc';
  */
 const ID = z.string().uuid().toLowerCase();
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-/** One marking takes up to 200 (`payRun.markPaid`), so one list and one file do. */
-export const TRANSFERS_MAX = 200;
 
 const actorOf = (ctx: { db: Database; session: { restaurantId: string; userId: string; role: UserRole } }) => ({ db: ctx.db, ...ctx.session });
 async function assertPayRun(db: Database, restaurantId: string): Promise<void> {
@@ -28,6 +27,9 @@ export const bankTransfersRouter = router({
     if (!(await payRunOptionOn(ctx.db, ctx.session.restaurantId))) return { enabled: false as const };
     return { enabled: true as const, markPaidEnabled: await markPaidEnabled(ctx.db), ...(await listTransfers(actorOf(ctx), input.invoiceIds)) };
   }),
+
+  /** For the pay run's line "a file waits for its mark"; 0 where there is no file. */
+  waiting: financeProcedure.query(({ ctx }) => filesWaiting(ctx.db, ctx.session.restaurantId)),
 
   /** The answer holds the file, once. It is not kept for a replay: pressing again makes another one. */
   buildFile: financeProcedure

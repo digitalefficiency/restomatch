@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { FieldKeyError, decryptField, encryptField, fieldKeyStatus, parseFieldKeys } from '../field';
+import { FieldKeyError, decryptField, encryptField, fieldKeyStatus, fingerprint, parseFieldKeys } from '../field';
 
 // Made-up numbers only.
 const ACCOUNT = '123456789';
@@ -89,5 +89,19 @@ describe('encryptField / decryptField', () => {
       expect(err).toBeInstanceOf(FieldKeyError);
       expect(`${err.message} ${err.stack} ${JSON.stringify(err)} ${String(err.cause)}`).not.toContain(ACCOUNT);
     }
+  });
+});
+
+describe('fingerprint', () => {
+  it('says whether a content is the same, and is of no use without the key', () => {
+    const keys = parseFieldKeys(`k1:${A}`);
+    const bytes = new TextEncoder().encode(ACCOUNT);
+    const f = fingerprint(bytes, 'bank-file', keys);
+    expect(f).toMatch(/^k1:[0-9a-f]{64}$/);
+    expect(fingerprint(bytes, 'bank-file', keys)).toBe(f);
+    expect(fingerprint(new TextEncoder().encode('123456780'), 'bank-file', keys)).not.toBe(f);
+    expect(fingerprint(bytes, 'other', keys)).not.toBe(f);
+    // Someone who tries every number with another key finds none that matches.
+    expect(fingerprint(bytes, 'bank-file', parseFieldKeys(`k1:${B}`))).not.toBe(f);
   });
 });

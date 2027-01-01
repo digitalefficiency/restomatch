@@ -6,7 +6,11 @@ import { BatchBar } from '@/lib/components/table/BatchBar';
 import { downloadCsv, type CsvColumn, type CsvRow } from '@/lib/components/views';
 import { useT } from '@/lib/i18n/client';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
+import { bankTransfers as bankTransfersNs } from '@/lib/i18n/messages/bankTransfers';
+import { useToast } from '@/lib/components';
 import { splitChosen } from './chosen';
+import { transfersHref } from './transfers/ids';
+import { TRANSFERS_MAX } from '@restomatch/api/bank';
 import { useMarkPaid, type MarkItem } from './mark-paid';
 
 /** One selectable pay-run row, as the server rendered it. */
@@ -50,6 +54,8 @@ export function PayRunSelection({
   children: ReactNode;
 }) {
   const t = useT(payRunNs);
+  const tb = useT(bankTransfersNs);
+  const toast = useToast();
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const byId = useMemo(() => new Map(rows.map((r) => [r.invoiceId, r])), [rows]);
@@ -97,6 +103,11 @@ export function PayRunSelection({
                 },
               ]
             : []),
+          {
+            id: 'transfers',
+            label: tb('fromPayRun'),
+            onRun: () => (chosen.length > TRANSFERS_MAX ? toast.error(tb('tooMany', { max: TRANSFERS_MAX })) : router.push(transfersHref(chosen.map((r) => r.invoiceId)))),
+          },
           {
             id: 'export',
             label: t('batch.exportSel'),

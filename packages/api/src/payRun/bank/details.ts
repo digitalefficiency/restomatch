@@ -28,6 +28,9 @@ export const bankName = (code: string, locale: 'he' | 'en' = 'he'): string | nul
 /** What a person types between the digits: spaces, dashes, slashes. Anything else stays and is refused. */
 const bare = (s: string) => s.replace(/[\s/\-–־.]/g, '');
 
+/** One marking takes up to 200 invoices (`payRun.markPaid`), so one list and one file do. */
+export const TRANSFERS_MAX = 200;
+
 /** The width of an account number in Masav's own file (./masav.ts). */
 export const ACCOUNT_WIDTH = 9;
 

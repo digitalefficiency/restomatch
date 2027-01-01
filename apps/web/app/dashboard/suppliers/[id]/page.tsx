@@ -1,4 +1,5 @@
 import { createServerCaller } from '@/lib/trpc/server';
+import { SupplierBank } from './bank';
 import { SupplierDetailsTab } from './tab-details';
 import { SupplierCatalogTab } from './tab-catalog';
 import { SupplierScheduleTab } from './tab-schedule';
@@ -35,7 +36,9 @@ export default async function SupplierDetailPage({
   const initial = await caller.suppliers.get({ supplierId: id });
   const tab = resolveSupplierTab(rawTab, { ledger: initial.ledgerEnabled });
   // Writes are managerProcedure: any other role reads the values, no edit form (IA warden #274).
-  const canEdit = canEditSupplier(((await auth())?.user as { role?: string } | undefined)?.role);
+  const role = ((await auth())?.user as { role?: string } | undefined)?.role;
+  const canEdit = canEditSupplier(role);
+  const seesBank = role === 'owner' || role === 'manager' || role === 'bookkeeper';
 
   switch (tab) {
     case 'overview':
@@ -72,6 +75,8 @@ export default async function SupplierDetailPage({
       return (
         <div className="space-y-8">
           <SupplierDetailsTab supplierId={id} initial={initial} canEdit={canEdit} />
+          {/* AU-19: the bank details, for the three roles that see money; the other two get nothing. */}
+          {seesBank ? <SupplierBank supplierId={id} initial={await caller.supplierBank.get({ supplierId: id })} /> : null}
           <section id="days-and-times" className="scroll-mt-24">
             <SupplierScheduleTab supplierId={id} initial={initial} canEdit={canEdit} />
           </section>

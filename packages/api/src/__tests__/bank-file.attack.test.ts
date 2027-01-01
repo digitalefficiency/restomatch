@@ -104,6 +104,7 @@ describe('bank details', () => {
       expect(await refused(get(role))).toBe('FORBIDDEN');
       expect(await refused(list([], role))).toBe('FORBIDDEN');
       expect(await refused(as(role).bankTransfers.codes())).toBe('FORBIDDEN');
+      expect(await refused(as(role).bankTransfers.waiting())).toBe('FORBIDDEN');
     }
     expect(await account()).toMatchObject({ last4: '8642', waits: true });
   });
@@ -401,6 +402,7 @@ describe('after the bank', () => {
     const [a, b, other] = [await clean('1'), await clean('2'), await clean('3')];
     const f = await build([a, b]);
     expect((await list([])).files).toMatchObject([{ fileId: f.fileId, unpaid: 2, canMark: true }]);
+    expect([await as('bookkeeper').bankTransfers.waiting(), await as('owner', B).bankTransfers.waiting()]).toEqual([1, 0]);
     const id = key();
     const done = await markFile(f.fileId, [a, b], { id });
     expect(done).toMatchObject({ totalAgorot: 234_000, paidOn: today() });
@@ -409,6 +411,7 @@ describe('after the bank', () => {
     const [row] = await ownerDb.select().from(invoices).where(eq(invoices.id, a));
     expect(row).toMatchObject({ paymentMethod: 'bank_transfer', paymentRef: `מס״ב ${f.reference}` });
     expect((await list([])).files[0]).toMatchObject({ unpaid: 0, canMark: false });
+    expect(await as('owner').bankTransfers.waiting()).toBe(0);
     // Its undo is the pay run's own.
     await as('owner').payRun.unmarkPaid({ items: [a, b].map((invoiceId) => ({ invoiceId, expectedStatus: 'paid' })), undoOf: done.markId, clientMutationId: key() });
     expect(await status(a)).toBe('matched');
@@ -497,6 +500,7 @@ describe('a full number is nowhere but in the file', () => {
         return rest;
       });
       const [file] = (await list([])).files;
+      await run('bankTransfers.waiting', () => pay.waiting());
       await run('bankTransfers.codes', () => pay.codes());
       await run('bankTransfers.setCodes', () => pay.setCodes({ instituteCode: '87654321', senderCode: '11111' }));
       await run('bankTransfers.markPaid', () => markFile(file!.fileId, [id]));

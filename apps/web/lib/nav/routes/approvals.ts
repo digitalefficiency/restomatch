@@ -48,4 +48,13 @@ export const routes: RouteDef[] = [
     features: ['payRun'],
     nav: 'detail',
   },
+  {
+    // AU-19: what to transfer to each supplier, for the invoices chosen in the pay run (roles from the parent).
+    key: 'payRunTransfers',
+    path: '/dashboard/approvals/pay-run/transfers',
+    group: 'money',
+    parent: 'payRun',
+    features: ['payRun'],
+    nav: 'detail',
+  },
 ];

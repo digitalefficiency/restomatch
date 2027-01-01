@@ -1,9 +1,11 @@
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { ReceiptText } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { enabledFeatures } from '@/lib/ingest/features';
 import { getLocale, getT } from '@/lib/i18n/server';
+import { bankTransfers as bankTransfersNs } from '@/lib/i18n/messages/bankTransfers';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { EmptyState, SectionHeader } from '@/lib/components';
 import { viewDefaults } from '@/lib/components/views/defaults';
@@ -90,7 +92,7 @@ export default async function PayRunPage({
     );
   }
 
-  const [entries, session] = await Promise.all([readHoldings(caller, data.rows), auth()]);
+  const [entries, session, filesWaiting, tb] = await Promise.all([readHoldings(caller, data.rows), auth(), caller.bankTransfers.waiting(), getT(bankTransfersNs)]);
   // The session's role: the one the server answered `invoices.holding` (`mine`, `canAct`) and
   // `payRun.list` (`canAnswer`) with, so the page never disagrees with its own data. The page is a
   // finance page: only the owner, the manager and the bookkeeper reach it.
@@ -215,6 +217,17 @@ export default async function PayRunPage({
           t('desk.zeroCredit')
         )}
       </p>
+
+      {/* AU-19: a file that went to the bank and was not marked. Only where the bank file is on. */}
+      {filesWaiting > 0 ? (
+        <p className="mb-2 flex flex-wrap items-center gap-x-2 text-sub text-fg" data-testid="payrun-files">
+          <StatusDot tone="warn" />
+          {tb('files.waiting', { count: filesWaiting })}
+          <Link href="/dashboard/approvals/pay-run/transfers" className="touch-target inline-flex min-h-6 items-center font-medium underline underline-offset-2">
+            {tb('files.open')}
+          </Link>
+        </p>
+      ) : null}
 
       {data.past ? (
         <PastPayments
