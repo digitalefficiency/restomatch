@@ -694,6 +694,17 @@ export function historyItems(events: readonly HistoryEvent[], locale: Locale, ti
         return { ...base, text: t('screen.history.released'), why: waiveReasonText(e, locale) };
       case 'release_undone':
         return { ...base, text: t('screen.history.releaseUndone') };
+      case 'marked_paid':
+        return {
+          ...base,
+          text: e.past
+            ? t('screen.history.markedPaidPast')
+            : e.paidOn
+              ? t('screen.history.markedPaidOn', { date: ddmmyyyy(`${e.paidOn}T12:00:00Z`, locale, timeZone) })
+              : t('screen.history.markedPaid'),
+        };
+      case 'unmarked_paid':
+        return { ...base, text: t('screen.history.unmarkedPaid'), why: e.reasonText };
       default: {
         const unworded: never = e;
         void unworded;

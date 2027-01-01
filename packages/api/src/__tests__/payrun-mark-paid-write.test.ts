@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   and, applyAuditImmutableRls, applyAuthCredentialTables, applyCoreTenantRls, auditLog, createDb, creditNotes, discrepancies, ensureRlsAppRole, eq, goodsReceipts, grLines, inArray,
-  invoiceLines, invoices, matchRuns, poLines, purchaseOrders, recoveryClaims, recoveryEvents, restaurants, suppliers, testDbUrl, type Database, type UserRole,
+  invoiceLines, invoices, matchRuns, memberships, poLines, purchaseOrders, recoveryClaims, recoveryEvents, restaurants, suppliers, testDbUrl, type Database, type UserRole,
 } from '@restomatch/db';
 import { payApprovalFor, payApprovalForMany } from '../approvals/payApproval';
 import { appRouter } from '../index';
+import { pastOfferOf } from '../payRun/markPaid';
 import { runPreflight } from '../payRun/preflightData';
 import { addGap, addInvoice, seedDesk, type Desk } from './approvals-desk.fixtures';
 import { resetDb, seedPlans } from './fixtures';
@@ -395,6 +396,10 @@ describe('the first day', () => {
     const pre = await runPreflight(ownerDb, A.restaurantId, { invoiceIds: [p.b] });
     expect((pre.flags.get(p.b) ?? []).map((f) => f.kind)).not.toContain('first_payment');
     expect((await as('owner').payRun.list({})).past).toMatchObject({ offer: false, standing: { markId: r.markId, count: 2 } });
+    // The line about the batch stands for 30 days; each invoice keeps its own undo after that.
+    const at = (days: number) => pastOfferOf(ownerDb, A.restaurantId, new Date(Date.now() + days * 86_400_000));
+    expect((await at(29)).standing).toMatchObject({ markId: r.markId });
+    expect(await at(31)).toEqual({ offer: false, standing: null });
     await ownerDb.update(auditLog).set({ at: new Date(Date.now() - 86_400_000) }).where(inArray(auditLog.action, ['invoice.marked_paid', 'pay_run.past_marked']));
     await expect(as('owner').payRun.undoPast({ markId: r.markId, clientMutationId: key() })).rejects.toMatchObject({ cause: { appCode: 'payment.reasonRequired' } });
     expect(await as('owner').payRun.undoPast({ markId: r.markId, reason: 'תאריך שגוי', clientMutationId: key() })).toEqual({ count: 2 });
@@ -427,5 +432,43 @@ describe('the first day', () => {
     expect((await as('owner').payRun.list({})).past).toEqual({ offer: false, standing: null });
     expect((await as('owner', B).payRun.list({})).past).toEqual({ offer: true, standing: null });
     expect(await ownerDb.select().from(auditLog).where(eq(auditLog.action, 'pay_run.past_dismissed'))).toHaveLength(1);
+  });
+});
+
+describe('the invoice’s history tells of the payment', () => {
+  const story = async (id: string, role: UserRole = 'owner') =>
+    (await as(role).invoices.history({ invoiceId: id })).events.filter((e) => e.kind === 'marked_paid' || e.kind === 'unmarked_paid');
+
+  it('who marked it and for what day, who took it back and why; roles only', async () => {
+    await paidBefore();
+    const id = await clean('told', '100.00');
+    const r = await mark([id], { role: 'bookkeeper', paidOn: '2026-12-28', reference: 'REF-9' });
+    await undo([id], { role: 'bookkeeper', undoOf: r.markId });
+    await mark([id], { role: 'manager', paidOn: '2026-12-27' });
+    await undo([id], { role: 'owner', reason: 'חשבונית אחרת' });
+    const events = await story(id, 'manager');
+    expect(events).toEqual([
+      { kind: 'unmarked_paid', at: expect.any(Date), gapId: null, by: 'owner', byYou: false, reasonText: 'חשבונית אחרת' },
+      { kind: 'marked_paid', at: expect.any(Date), gapId: null, by: 'manager', byYou: true, paidOn: '2026-12-27', past: false },
+      { kind: 'unmarked_paid', at: expect.any(Date), gapId: null, by: 'bookkeeper', byYou: false, reasonText: null },
+      { kind: 'marked_paid', at: expect.any(Date), gapId: null, by: 'bookkeeper', byYou: false, paidOn: '2026-12-28', past: false },
+    ]);
+    for (const u of Object.values(A.users)) expect(JSON.stringify(events)).not.toContain(u);
+  });
+
+  it('the role is the one held then, also after it changed', async () => {
+    await paidBefore();
+    const id = await clean('then', '100.00');
+    await mark([id], { role: 'bookkeeper' });
+    await ownerDb.update(memberships).set({ role: 'manager' }).where(and(eq(memberships.userId, A.users.bookkeeper), eq(memberships.restaurantId, A.restaurantId)));
+    expect(await story(id)).toMatchObject([{ kind: 'marked_paid', by: 'bookkeeper' }]);
+  });
+
+  it('a first-day batch says so and names no day; another restaurant reads nothing', async () => {
+    const id = await clean('old');
+    const until = new Date().toISOString().slice(0, 10);
+    await as('owner').payRun.markPast({ until, invoiceIds: [id], clientMutationId: key() });
+    expect(await story(id)).toMatchObject([{ kind: 'marked_paid', by: 'owner', byYou: true, paidOn: null, past: true }]);
+    await expect(as('owner', B).invoices.history({ invoiceId: id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

@@ -48,6 +48,8 @@ export async function markPaidEnabled(db: Database, env: Record<string, string |
 
 /** How long the message right after a mark may take it back with no typed reason (owner decision I7). */
 export const UNDO_WITHOUT_REASON_MS = 2 * 60_000;
+/** How long the owner's pay run says that the first-day batch stands, with its one undo. */
+export const PAST_STANDING_DAYS = 30;
 /** One first-day batch. */
 export const PAST_MAX = 1000;
 
@@ -164,6 +166,7 @@ export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): P
       expectedStatus: i.expectedStatus,
       payload: {
         markId,
+        role: a.role,
         paidOn: input.paidOn,
         paymentMethod: input.method,
         ...(input.reference ? { paymentRef: input.reference } : {}),
@@ -217,7 +220,7 @@ async function unmark(a: PayActor, ids: readonly string[], opts: { undoOf?: stri
     at: now,
     items: ids.map((id) => {
       const m = marks.get(id)!;
-      return { id, expectedStatus: 'paid', to: m.from as InvoiceStatus, payload: { ...(opts.reason ? { reason: opts.reason } : {}), markId: m.payload.markId ?? null } };
+      return { id, expectedStatus: 'paid', to: m.from as InvoiceStatus, payload: { ...(opts.reason ? { reason: opts.reason } : {}), role: a.role, markId: m.payload.markId ?? null } };
     }),
   });
   if (!done.ok) throw failed(done.failures);
@@ -381,7 +384,7 @@ export function markPast(a: PayActor, input: { until: string; invoiceIds: string
       event: 'mark_paid',
       actorId: a.userId,
       at: now,
-      items: ids.map((id) => ({ id, expectedStatus: may.get(id) as InvoiceStatus, payload: { markId, paidOn: null, past: true } })),
+      items: ids.map((id) => ({ id, expectedStatus: may.get(id) as InvoiceStatus, payload: { markId, role: a.role, paidOn: null, past: true } })),
     });
     if (!done.ok) throw failed(done.failures);
     await recordPast(a, 'pay_run.past_marked', { markId, until: input.until, count: ids.length, invoiceIds: ids });
@@ -409,15 +412,16 @@ async function lastPast(db: Database, restaurantId: string): Promise<{ action: P
 export interface PastOffer {
   /** Offer it: never used and not dismissed (or undone since). */
   offer: boolean;
-  /** The batch that stands, which one press takes back. */
+  /** The batch that stands, which one press takes back; said for PAST_STANDING_DAYS. */
   standing: { markId: string; count: number; at: Date } | null;
 }
-export async function pastOfferOf(db: Database, restaurantId: string): Promise<PastOffer> {
+export async function pastOfferOf(db: Database, restaurantId: string, now = new Date()): Promise<PastOffer> {
   const last = await lastPast(db, restaurantId);
   if (last?.action !== 'pay_run.past_marked') return { offer: last?.action !== 'pay_run.past_dismissed', standing: null };
   const count = Number(last.after.count ?? 0);
   // A full batch means older invoices are left: the offer stays.
-  return { offer: count >= PAST_MAX, standing: { markId: String(last.after.markId), count, at: last.at } };
+  const said = now.getTime() - last.at.getTime() <= PAST_STANDING_DAYS * 86_400_000;
+  return { offer: count >= PAST_MAX, standing: !said ? null : { markId: String(last.after.markId), count, at: last.at } };
 }
 
 export async function dismissPast(a: PayActor): Promise<{ dismissed: true }> {

@@ -107,6 +107,8 @@ export const en = {
     markPaid: 'Mark as paid…',
     exportSel: 'Export',
     dialogTitle: 'Mark {count, plural, one {one invoice} other {# invoices}} as paid · {amount} incl. VAT',
+    leftOwner: '{count, plural, one {One chosen invoice stays for the owner.} other {# chosen invoices stay for the owner.}}',
+    leftNoAmount: '{count, plural, one {One chosen invoice is left out: no amount to mark.} other {# chosen invoices are left out: no amount to mark.}}',
     paidOn: 'Payment date',
     method: 'Payment method',
     reference: 'Reference (optional)',

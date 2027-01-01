@@ -103,6 +103,8 @@ interface HistoryEventBase {
  *    (AU-09), or took such a check back
  *  - `released` / `release_undone` · a person released a consolidated invoice for payment (the reason, when
  *    there was something to give one for), or took the release back
+ *  - `marked_paid` / `unmarked_paid` · a person marked the invoice as paid (`paidOn`, 'YYYY-MM-DD', null when
+ *    nobody knows the day; `past` with the old invoices of the first day), or took that back (the typed reason)
  */
 export type HistoryEvent =
   | (HistoryEventBase & { kind: 'order_sent' })
@@ -116,7 +118,9 @@ export type HistoryEvent =
   | (HistoryEventBase & { kind: 'set_checked' })
   | (HistoryEventBase & { kind: 'set_undone' })
   | (HistoryEventBase & { kind: 'released'; reasonCode: WaiveReasonCode | null; reasonText: string | null })
-  | (HistoryEventBase & { kind: 'release_undone' });
+  | (HistoryEventBase & { kind: 'release_undone' })
+  | (HistoryEventBase & { kind: 'marked_paid'; paidOn: string | null; past: boolean })
+  | (HistoryEventBase & { kind: 'unmarked_paid'; reasonText: string | null });
 
 export type HistoryEventKind = HistoryEvent['kind'];
 
@@ -258,6 +262,8 @@ const KIND_RANK: Readonly<Record<HistoryEventKind, number>> = {
   set_undone: 9,
   released: 10,
   release_undone: 11,
+  marked_paid: 12,
+  unmarked_paid: 13,
 };
 
 const asGapRole = (v: unknown): GapRole | null =>
@@ -441,13 +447,19 @@ export async function loadInvoiceHistory(
         eq(auditLog.restaurantId, rid),
         eq(auditLog.entityType, 'invoice'),
         eq(auditLog.entityId, inv.id),
-        inArray(auditLog.action, ['consolidated.set_chosen', 'consolidated.set_undone', 'consolidated.released', 'consolidated.release_undone']),
+        inArray(auditLog.action, ['consolidated.set_chosen', 'consolidated.set_undone', 'consolidated.released', 'consolidated.release_undone', 'invoice.marked_paid', 'invoice.unmarked_paid']),
       ),
     );
   for (const c of checks) {
     const after = (c.after ?? {}) as Json;
     const who = { at: c.at, gapId: null, by: asGapRole(after.role), byYou: c.userId === me };
-    if (c.action === 'consolidated.released') {
+    if (c.action === 'invoice.marked_paid' || c.action === 'invoice.unmarked_paid') {
+      // The role the press recorded (the one held then), else the one held now.
+      const p = (after.payload ?? {}) as Json;
+      const payer = { ...who, by: asGapRole(p.role) ?? memberRole(c.userId) };
+      if (c.action === 'invoice.marked_paid') push({ kind: 'marked_paid', ...payer, paidOn: typeof p.paidOn === 'string' ? p.paidOn : null, past: p.past === true }, c.at);
+      else push({ kind: 'unmarked_paid', ...payer, reasonText: typeof p.reason === 'string' ? p.reason : null }, c.at);
+    } else if (c.action === 'consolidated.released') {
       const code = (after.reasonCode as WaiveReasonCode | null) ?? null;
       push({ kind: 'released', ...who, reasonCode: code, reasonText: code === 'other' ? ((after.reason as string | null) ?? null) : null }, c.at);
     } else if (c.action === 'consolidated.release_undone') {

@@ -2,6 +2,7 @@ import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { payRun } from '@/lib/i18n/messages/payRun';
+import { splitChosen } from '../chosen';
 import { buildPayRun } from '../model';
 import { markText, payRunT, type Ctx } from '../text';
 import { DEMO_NOW, row, TZ } from './fixtures';
@@ -20,7 +21,6 @@ const html = (rs: typeof rows, marking: boolean) => {
   const m = buildPayRun(rs, new Map());
   return renderToStaticMarkup(createElement(PayableTable, { rows: m.payable, totalAgorot: m.payableAgorot, count: rs.length, figuresOnly: false, marking, ctx: he, supplierOf: () => 'ספק' }));
 };
-const off = (h: string, id: string) => [...h.matchAll(/<i data-check="([^"]+)"( data-off="")?/g)].filter((m) => m[1] === id).map((m) => !!m[2]);
 
 describe('a payable row says who marks it as paid before anyone presses', () => {
   it('the owner’s row: in words to others, never the amount rule or its reason; the owner reads that it waits for them', () => {
@@ -30,17 +30,27 @@ describe('a payable row says who marks it as paid before anyone presses', () => 
     expect(markText(rows[2]!, he)).toBeNull();
   });
 
-  it('while marking is on, a row that cannot be marked by this viewer cannot be picked, at a desk and on a phone', () => {
-    const h = html(rows, true);
-    expect(off(h, rows[0]!.invoiceId)).toEqual([true, true]);
-    expect(off(h, rows[1]!.invoiceId)).toEqual([true, true]);
-    expect(off(h, rows[2]!.invoiceId)).toEqual([false, false]);
+  it('every payable row can be picked, marking on or off: the export needs the owner’s rows too', () => {
+    for (const marking of [true, false]) expect(html(rows, marking)).not.toContain('data-off');
   });
 
-  it('while it is off nothing changes: every row is picked for the export, and nothing is said of marking', () => {
-    const h = html(rows, false);
-    expect(h).not.toContain('data-off');
-    expect(h).not.toContain('מסמנים');
+  it('of the chosen, only what this viewer may mark is marked; the rest is counted by what keeps it', () => {
+    const pick = (r: (typeof rows)[number]) => ({ id: r.invoiceId, canMark: r.canMark, noAmount: r.noAmount });
+    const [own, nil, any] = rows.map(pick) as [ReturnType<typeof pick>, ReturnType<typeof pick>, ReturnType<typeof pick>];
+    expect(splitChosen([own, nil, any])).toEqual({ items: [any], left: { owner: 1, noAmount: 1 } });
+    expect(splitChosen([own, nil])).toEqual({ items: [], left: { owner: 1, noAmount: 1 } });
+    expect(splitChosen([{ ...own, canMark: true }, any]).left).toEqual({ owner: 0, noAmount: 0 });
+  });
+
+  it('what stays is said in one line', () => {
+    const t = payRunT('he');
+    expect(t('batch.leftOwner', { count: 1 })).toBe('חשבונית אחת שנבחרה נשארת לבעלים.');
+    expect(t('batch.leftOwner', { count: 3 })).toBe('3 חשבוניות שנבחרו נשארות לבעלים.');
+    expect(t('batch.leftNoAmount', { count: 1 })).toBe('חשבונית אחת שנבחרה לא תסומן, אין סכום לסמן.');
+  });
+
+  it('while it is off, nothing is said of marking', () => {
+    expect(html(rows, false)).not.toContain('מסמנים');
   });
 });
 

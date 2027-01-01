@@ -8,6 +8,7 @@ import { formatIls } from '@/lib/money';
 import { localizeServerError } from '@/lib/serverErrors';
 import { trpc } from '@/lib/trpc/client';
 import type { PayRunPaymentMethod } from '@restomatch/api';
+import type { LeftOut } from './chosen';
 
 /** One invoice to mark, as the screen showed it: the server refuses it when it is no longer so. */
 export interface MarkItem {
@@ -24,7 +25,7 @@ export interface MarkItem {
 const METHODS = ['bank_transfer', 'check', 'cash', 'card', 'offset', 'other'] as const satisfies readonly PayRunPaymentMethod[];
 type Method = (typeof METHODS)[number];
 
-type Dialog = { kind: 'mark'; items: MarkItem[]; key: string } | { kind: 'undo'; ids: string[] };
+type Dialog = { kind: 'mark'; items: MarkItem[]; left: LeftOut; key: string } | { kind: 'undo'; ids: string[] };
 type ServerError = { data?: { code?: string; appCode?: string } | null; message?: string };
 const appCodeOf = (e: unknown) => (e as ServerError).data?.appCode;
 
@@ -37,7 +38,8 @@ export const israelToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'A
  * server decides everything; this only shows what it says.
  */
 export function useMarkPaid(onChanged: (marked: boolean) => void): {
-  openMark: (items: MarkItem[]) => void;
+  /** `left`: what was chosen with them and stays as it is. */
+  openMark: (items: MarkItem[], left?: LeftOut) => void;
   openUndo: (ids: string[]) => void;
   dialogs: ReactNode;
 } {
@@ -92,11 +94,11 @@ export function useMarkPaid(onChanged: (marked: boolean) => void): {
   };
 
   return {
-    openMark: useCallback((items) => setDialog({ kind: 'mark', items, key: crypto.randomUUID() }), []),
+    openMark: useCallback((items, left = { owner: 0, noAmount: 0 }) => setDialog({ kind: 'mark', items, left, key: crypto.randomUUID() }), []),
     openUndo: useCallback((ids) => setDialog({ kind: 'undo', ids }), []),
     dialogs:
       dialog?.kind === 'mark' ? (
-        <MarkPaidDialog items={dialog.items} busy={markPaid.isPending} onCancel={close} onConfirm={(f) => void mark(dialog, f)} />
+        <MarkPaidDialog items={dialog.items} left={dialog.left} busy={markPaid.isPending} onCancel={close} onConfirm={(f) => void mark(dialog, f)} />
       ) : dialog ? (
         <UndoDialog busy={unmarkPaid.isPending} onCancel={close} onConfirm={(reason) => void undo(dialog.ids, { reason })} />
       ) : null,
@@ -122,7 +124,7 @@ interface MarkForm {
   acknowledgedFlags: Array<{ invoiceId: string; kinds: Array<'possible_duplicate' | 'bank_changed' | 'first_payment' | 'unusual_amount' | 'confirmed_copy'> }>;
 }
 
-function MarkPaidDialog({ items, busy, onCancel, onConfirm }: { items: MarkItem[]; busy: boolean; onCancel: () => void; onConfirm: (f: MarkForm) => void }) {
+function MarkPaidDialog({ items, left, busy, onCancel, onConfirm }: { items: MarkItem[]; left: LeftOut; busy: boolean; onCancel: () => void; onConfirm: (f: MarkForm) => void }) {
   const t = useT(payRunNs);
   const locale = useLocale();
   const ref = useModal(onCancel);
@@ -150,11 +152,17 @@ function MarkPaidDialog({ items, busy, onCancel, onConfirm }: { items: MarkItem[
         <h2 id="mark-paid-title" className="text-title-sm text-ink">
           {t('batch.dialogTitle', { count: items.length, amount })}
         </h2>
-        <label className="block text-body-sm font-medium">
+        {left.owner + left.noAmount > 0 ? (
+          <div className="text-sub text-muted" data-testid="mark-paid-left">
+            {left.owner > 0 ? <p>{t('batch.leftOwner', { count: left.owner })}</p> : null}
+            {left.noAmount > 0 ? <p>{t('batch.leftNoAmount', { count: left.noAmount })}</p> : null}
+          </div>
+        ) : null}
+        <label className="grid gap-1.5 text-body-sm font-medium">
           {t('batch.paidOn')}
           <Input type="date" required min="2000-01-01" max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
         </label>
-        <label className="block text-body-sm font-medium">
+        <label className="grid gap-1.5 text-body-sm font-medium">
           {t('batch.method')}
           <Select value={method} onChange={(e) => setMethod(e.target.value as Method)}>
             {METHODS.map((m) => (
@@ -164,7 +172,7 @@ function MarkPaidDialog({ items, busy, onCancel, onConfirm }: { items: MarkItem[
             ))}
           </Select>
         </label>
-        <label className="block text-body-sm font-medium">
+        <label className="grid gap-1.5 text-body-sm font-medium">
           {t('batch.reference')}
           <Input value={reference} maxLength={120} dir="auto" onChange={(e) => setReference(e.target.value)} />
         </label>
@@ -234,7 +242,7 @@ export function UndoDialog({ busy, onCancel, onConfirm, title }: { busy: boolean
         <h2 id="undo-paid-title" className="text-title-sm text-ink">
           {title ?? t('batch.undoTitle')}
         </h2>
-        <label className="block text-body-sm font-medium">
+        <label className="grid gap-1.5 text-body-sm font-medium">
           {t('batch.reason')}
           <Input required minLength={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
         </label>

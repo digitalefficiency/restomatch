@@ -98,7 +98,7 @@ export function PastInvoices({ initialUntil, today }: { initialUntil: string; to
         <p>{t('past.intro')}</p>
         <p>{t('past.unknownDay')}</p>
       </div>
-      <label className="block max-w-xs text-body-sm font-medium text-fg">
+      <label className="grid max-w-xs gap-1.5 text-body-sm font-medium text-fg">
         {t('past.until')}
         <Input type="date" required min="2000-01-01" max={today} value={until} onChange={(e) => setUntil(e.target.value)} data-testid="past-until" />
       </label>

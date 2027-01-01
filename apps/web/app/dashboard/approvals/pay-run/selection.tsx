@@ -6,11 +6,15 @@ import { BatchBar } from '@/lib/components/table/BatchBar';
 import { downloadCsv, type CsvColumn, type CsvRow } from '@/lib/components/views';
 import { useT } from '@/lib/i18n/client';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
+import { splitChosen } from './chosen';
 import { useMarkPaid, type MarkItem } from './mark-paid';
 
 /** One selectable pay-run row, as the server rendered it. */
 export interface SelectableRow extends MarkItem {
   csv: CsvRow;
+  /** This viewer may mark it as paid. */
+  canMark: boolean;
+  noAmount: boolean;
 }
 
 interface Ctx {
@@ -28,9 +32,9 @@ const SelectionProvider = SelectionCtx.Provider as unknown as React.ComponentTyp
 /**
  * W2-03 · the pay-run batch: a client island around the server-rendered table. Only payable rows
  * (no hold of any kind) get a checkbox. Mark-paid is NOT an approval, so there is no ₪200 cap
- * (`capAgorot: null`); held / duplicate / missing-allocation rows are never selectable. While marking
- * is on, a row this viewer may not mark (the owner's, or one with no amount) has its box disabled and
- * says why in its note: nobody finds out after the press.
+ * (`capAgorot: null`); held / duplicate / missing-allocation rows are never selectable. Every
+ * payable row can be picked, for the export; the marking takes only those this viewer may mark, and
+ * its dialog says what stays (each row's note says it before).
  */
 export function PayRunSelection({
   rows,
@@ -65,6 +69,7 @@ export function PayRunSelection({
   }, []);
   const clear = useCallback(() => setSelected(new Set()), []);
   const chosen = [...selected].map((id) => byId.get(id)).filter((r): r is SelectableRow => !!r);
+  const { items, left } = splitChosen(chosen);
   const sumAgorot = chosen.reduce((s, r) => s + r.agorot, 0);
   const { openMark, dialogs } = useMarkPaid((marked) => {
     if (marked) clear();
@@ -81,14 +86,14 @@ export function PayRunSelection({
         sum={{ kind: 'sum', sumAgorot, unknownCount: chosen.filter((r) => r.agorot === 0).length }}
         onClear={clear}
         actions={[
-          ...(markPaidEnabled
+          ...(markPaidEnabled && items.length > 0
             ? [
                 {
                   id: 'mark',
                   label: t('batch.markPaid'),
                   // A paying action is never the filled button (SPEC §6.6; DS3 §5).
                   primary: false,
-                  onRun: () => openMark(chosen),
+                  onRun: () => openMark(items, left),
                 },
               ]
             : []),
@@ -111,14 +116,13 @@ export function PayRunSelection({
 }
 
 /** The row checkbox (payable rows only). */
-export function RowCheck({ id, label, disabled = false }: { id: string; label: string; disabled?: boolean }) {
+export function RowCheck({ id, label }: { id: string; label: string }) {
   const { selected, toggle } = useContext(SelectionCtx);
   return (
     <input
       type="checkbox"
-      className="h-5 w-5 accent-primary disabled:cursor-not-allowed"
+      className="h-5 w-5 accent-primary"
       aria-label={label}
-      disabled={disabled}
       checked={selected.has(id)}
       onChange={() => toggle(id)}
       data-testid="payrun-select"

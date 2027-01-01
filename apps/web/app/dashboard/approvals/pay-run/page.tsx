@@ -251,6 +251,8 @@ export default async function PayRunPage({
                   invoiceStatus: p.row.invoiceStatus,
                   agorot: p.agorot,
                   creditOpen: p.row.creditIls > 0,
+                  canMark: p.row.canMark,
+                  noAmount: p.row.noAmount,
                   csv: csvByInvoice.get(p.row.invoiceId)!,
                 }))}
                 markPaidEnabled={data.markPaidEnabled}

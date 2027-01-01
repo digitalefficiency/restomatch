@@ -27,7 +27,7 @@ export function PayableTable({
   count: number;
   /** The bookkeeper's compact table at a desk: ₪ once in the amount's head, figures alone in the cells. */
   figuresOnly: boolean;
-  /** "סימון כשולם" is on: a row this viewer may not mark says so, and cannot be picked. */
+  /** "סימון כשולם" is on: a row this viewer may not mark says so. Every row can be picked, for the export. */
   marking: boolean;
   ctx: Ctx;
   supplierOf: (row: PayableRow) => string;
@@ -87,11 +87,14 @@ export function PayableTable({
                 data-due={p.row.dueDate ?? ''}
                 className={cn('align-baseline', today && 'bg-surface-sunken')}
               >
-                <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1">
-                  {/* A 24 px target at a desk (DS3 §5), 44 px on a coarse pointer (globals: a label holding a checkbox). */}
-                  <label className="touch-target inline-flex min-h-6 min-w-6 items-center justify-center">
-                    <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} disabled={marking && !p.row.canMark} />
-                  </label>
+                <td className="px-3 py-2 align-top group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 [@media(pointer:coarse)]:h-11">
+                  {/* As tall as the first line of text, so the box is centred on it; its target (24 px at a desk, DS3 §5;
+                      44 px on a coarse pointer, globals) reaches past the line on both sides. */}
+                  <div className="flex h-[1lh] items-center justify-center">
+                    <label className="touch-target inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center">
+                      <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} />
+                    </label>
+                  </div>
                 </td>
                 <td className="px-3 py-2 group-data-[density=compact]/payrun:[@media(pointer:fine)]:py-1 text-fg">
                   <SupplierName name={supplierOf(p)} className="block font-medium" />
@@ -142,7 +145,7 @@ export function PayableTable({
             >
               {marking ? (
                 <label className="touch-target row-span-3 inline-flex items-center justify-center self-start">
-                  <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} disabled={!p.row.canMark} />
+                  <RowCheck id={p.row.invoiceId} label={t('batch.select', { invoice: p.row.invoiceNumber ?? '—' })} />
                 </label>
               ) : null}
               <SupplierName name={supplierOf(p)} className="font-medium text-fg" />

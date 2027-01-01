@@ -121,6 +121,9 @@ export const he = {
     markPaid: 'סמנו כשולמו…',
     exportSel: 'ייצוא',
     dialogTitle: 'סימון {count, plural, one {חשבונית אחת כשולמה} other {# חשבוניות כשולמו}} · {amount} כולל מע״מ',
+    /** What was chosen and stays: nobody finds out after the press. */
+    leftOwner: '{count, plural, one {חשבונית אחת שנבחרה נשארת לבעלים.} other {# חשבוניות שנבחרו נשארות לבעלים.}}',
+    leftNoAmount: '{count, plural, one {חשבונית אחת שנבחרה לא תסומן, אין סכום לסמן.} other {# חשבוניות שנבחרו לא יסומנו, אין סכום לסמן.}}',
     paidOn: 'תאריך תשלום',
     method: 'אמצעי תשלום',
     reference: 'אסמכתא (לא חובה)',
