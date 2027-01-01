@@ -49,11 +49,11 @@ function isEntitlementCause(c: unknown): c is EntitlementCause {
   );
 }
 
-const FEATURE_KEYS = ['advanced_analytics', 'accounting_export', 'whatsapp_alerts', 'integrations'] as const;
+const FEATURE_KEYS = ['advanced_analytics', 'accounting_export', 'whatsapp_alerts', 'integrations', 'chain'] as const;
 type FeatureKey = (typeof FEATURE_KEYS)[number];
 
-/** Localized label for a feature key, falling back to the raw key. */
+/** The name of a feature in the reader's language. A key with no name reads "this feature": the key itself is never shown. */
 export function featureLabel(feature: string, locale: Locale = 'he'): string {
-  if (!(FEATURE_KEYS as readonly string[]).includes(feature)) return feature;
-  return createTranslator(locale, components)(`entitlement.features.${feature as FeatureKey}`);
+  const known = (FEATURE_KEYS as readonly string[]).includes(feature);
+  return createTranslator(locale, components)(`entitlement.features.${known ? (feature as FeatureKey) : 'other'}`);
 }

@@ -24,6 +24,8 @@ export const he = {
       accounting_export: 'ייצוא להנהלת חשבונות',
       whatsapp_alerts: 'התראות וואטסאפ',
       integrations: 'חיבורים',
+      chain: 'רשת סניפים',
+      other: 'התכונה הזו',
     },
     compactTitle: 'שדרגו כדי לפתוח את {feature}',
     compactBody: 'התכונה הזו זמינה במסלולים בתשלום.',

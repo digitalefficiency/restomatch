@@ -24,6 +24,8 @@ export const components: Shape<typeof he> = {
       accounting_export: 'ምውጻእ ናብ ሕሳብ',
       whatsapp_alerts: 'መጠንቀቕታ WhatsApp',
       integrations: 'ምትእስሳር ምስ ካልእ ሲስተም',
+      chain: 'መርበብ ጨንፈራት',
+      other: 'እዚ ኣገልግሎት',
     },
     compactTitle: '{feature} ንምኽፋት ኣመሓይሹ',
     compactBody: 'እዚ ኣገልግሎት ኣብ ናይ ክፍሊት ፓኬጃት ጥራይ ይርከብ።',

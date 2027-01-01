@@ -24,6 +24,8 @@ export const components: Shape<typeof he> = {
       accounting_export: 'ส่งออกข้อมูลบัญชี',
       whatsapp_alerts: 'แจ้งเตือนทาง WhatsApp',
       integrations: 'การเชื่อมต่อระบบ',
+      chain: 'เครือสาขา',
+      other: 'ฟีเจอร์นี้',
     },
     compactTitle: 'อัปเกรดเพื่อใช้ {feature}',
     compactBody: 'ฟีเจอร์นี้มีในแพ็กเกจแบบเสียเงิน',
