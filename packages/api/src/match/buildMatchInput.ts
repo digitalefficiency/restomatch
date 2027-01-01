@@ -6,20 +6,12 @@ import {
   grLines,
   gte,
   inArray,
-  invoiceLines,
-  invoices,
   isNull,
-  lt,
   lte,
-  ne,
-  not,
   or,
   poLines,
-  priceBaselines,
   purchaseOrders,
-  restaurants,
   sql,
-  suppliers,
   type Database,
 } from '@restomatch/db';
 import {
@@ -37,6 +29,7 @@ import { localDateKey } from '../contracts/core';
 import { closedReceiptSql, countedLineSql, isPoPinnable, PO_MATCHABLE } from './receiptTruth';
 import { chargeKeyCovers } from '../catalog/linkQuestions';
 import { normalizeLinkName } from '@restomatch/catalog';
+import { matchReads, type MatchReads } from './matchReads';
 
 const DEFAULT_TZ = 'Asia/Jerusalem';
 
@@ -128,24 +121,11 @@ export async function buildMatchInputForInvoice(
   invoiceId: string,
   /** skipPoDiscovery: build the invoice side only (lines, VAT, baselines, known numbers) — the consolidated cross-match adds its own multi-PO lines. */
   /** strictPin (S2): the pinned PO is the order the receiver COUNTED for this scan — when it is a valid candidate, it is the PO (no nearer order displaces it). */
-  options: { pinnedPoId?: string | null; skipPoDiscovery?: boolean; strictPin?: boolean } = {},
+  /** reads: shared by the invoices that are read side by side (`match/consolidated.ts`). */
+  options: { pinnedPoId?: string | null; skipPoDiscovery?: boolean; strictPin?: boolean; reads?: MatchReads } = {},
 ): Promise<BuiltMatchInput | null> {
-  const [inv] = await db
-    .select({
-      id: invoices.id,
-      supplierId: invoices.supplierId,
-      invoiceNumber: invoices.invoiceNumber,
-      invoiceDate: invoices.invoiceDate,
-      createdAt: invoices.createdAt,
-      totalExclVat: invoices.totalExclVat,
-      vatAmount: invoices.vatAmount,
-      totalInclVat: invoices.totalInclVat,
-      ocrPayload: invoices.ocrPayload,
-      source: invoices.source,
-    })
-    .from(invoices)
-    .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId)))
-    .limit(1);
+  const reads = options.reads ?? matchReads(db, restaurantId);
+  const inv = await reads.invoice(invoiceId);
   if (!inv) return null;
   // A consolidated invoice (חשבונית ריכוז, ocr_payload.raw.kind 'consolidated') is never
   // PO-matched, by any path (the worker's match-invoice job, a re-match, a receipt):
@@ -171,20 +151,7 @@ export async function buildMatchInputForInvoice(
   // members still linked back to this carrier count.
   const carrierOf = (inv.ocrPayload?.raw as { carrierOf?: unknown } | null | undefined)?.carrierOf;
   const claimedIds = Array.isArray(carrierOf) ? carrierOf.filter((id): id is string => typeof id === 'string' && UUID_RE.test(id)) : [];
-  const groupRows =
-    claimedIds.length === 0
-      ? []
-      : await db
-          .select({ id: invoices.id, ocrPayload: invoices.ocrPayload, createdAt: invoices.createdAt })
-          .from(invoices)
-          .where(
-            and(
-              eq(invoices.restaurantId, restaurantId),
-              inArray(invoices.id, claimedIds),
-              sql`${invoices.ocrPayload} -> 'raw' -> 'paidWith' ->> 'invoiceId' = ${invoiceId}::text`,
-            ),
-          )
-          .orderBy(asc(invoices.createdAt), asc(invoices.id));
+  const groupRows = claimedIds.length === 0 ? [] : await reads.pages({ carrierId: invoiceId, ids: claimedIds });
   const groupMemberIds = groupRows.map((r) => r.id);
   const groupMembers = new Set(groupMemberIds);
   // A scan whose number another invoice of this supplier already holds is
@@ -212,54 +179,17 @@ export async function buildMatchInputForInvoice(
       : null;
 
   // ── Known invoice numbers for the supplier (duplicate detection). ──
-  let knownInvoiceNumbers: Set<string> | undefined;
-  if (inv.supplierId) {
-    const rows = await db
-      .select({ invoiceNumber: invoices.invoiceNumber })
-      .from(invoices)
-      .where(
-        and(
-          eq(invoices.restaurantId, restaurantId),
-          eq(invoices.supplierId, inv.supplierId),
-          ne(invoices.id, invoiceId),
-          // G-09 (round 12 #2): the group's own pages are this document, not earlier invoices.
-          ...(groupMemberIds.length > 0 ? [not(inArray(invoices.id, groupMemberIds))] : []),
-          // Only invoices that arrived BEFORE this one: re-matching the original
-          // after its duplicate shows up must not flag the original too (the
-          // pair would otherwise both be blocked and the total counted twice).
-          // Ties (same-batch inserts) break on id so exactly one of a pair flags.
-          or(
-            lt(invoices.createdAt, inv.createdAt),
-            and(eq(invoices.createdAt, inv.createdAt), lt(invoices.id, invoiceId)),
-            ...(heldDuplicateOfId ? [eq(invoices.id, heldDuplicateOfId)] : []),
-          ),
-        ),
-      );
-    knownInvoiceNumbers = new Set(
-      rows.map((r) => normalizeInvoiceNumber(r.invoiceNumber)).filter((n): n is string => !!n),
-    );
-  }
+  // Only the supplier's invoices that arrived before this one (`matchReads.knownNumbers`); the group's
+  // own pages are this document, not earlier invoices (G-09, round 12 #2).
+  const knownInvoiceNumbers = inv.supplierId
+    ? await reads.knownNumbers({ invoiceId, supplierId: inv.supplierId, createdAt: inv.createdAt, groupMemberIds, heldDuplicateOfId })
+    : undefined;
 
   // G-08 charge (round 4): a duplicate copy is never charge-filtered — its
   // DUPLICATE_INVOICE ₪ is the whole printed invoice, charges included.
   const normalizedNumber = normalizeInvoiceNumber(invoiceNumber);
   const isDuplicate = !!normalizedNumber && (knownInvoiceNumbers?.has(normalizedNumber) ?? false);
 
-  const linesOf = (id: string) =>
-    db
-      .select({
-        id: invoiceLines.id,
-        productId: invoiceLines.productId,
-        supplierSku: invoiceLines.supplierSku,
-        rawDescription: invoiceLines.rawDescription, // G-08 charge (round 6)
-        qtyBilled: invoiceLines.qtyBilled,
-        unit: invoiceLines.unit,
-        unitPriceBilled: invoiceLines.unitPriceBilled,
-        lineTotal: invoiceLines.lineTotal,
-        vatRate: invoiceLines.vatRate, // G-08 charge
-      })
-      .from(invoiceLines)
-      .where(eq(invoiceLines.invoiceId, id));
   // No group ⇒ exactly main's single query. A group ⇒ the carrier's lines first (as main
   // reads them), then each member's lines appended after.
   // Round 13 (nit): the whole document in arrival order — the carrier among its pages by
@@ -267,8 +197,7 @@ export async function buildMatchInputForInvoice(
   const order = [{ id: invoiceId, createdAt: inv.createdAt }, ...groupRows]
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
     .map((r) => r.id);
-  const invLineRows = await linesOf(order[0]!);
-  for (const id of order.slice(1)) invLineRows.push(...(await linesOf(id)));
+  const invLineRows = (await Promise.all(order.map((id) => reads.lines(id)))).flat();
   if (invLineRows.length === 0) return null;
 
   // G-08 charge: lines a person answered "שורת חיוב — לא מוצר" (deposit, delivery,
@@ -286,30 +215,14 @@ export async function buildMatchInputForInvoice(
   // ── Restaurant settings: timezone, tolerances, vat rate, baseline window. ──
   // Loaded up-front because the ±window math below must anchor to the
   // restaurant's LOCAL calendar day, not the server's UTC clock.
-  const [restaurant] = await db
-    .select({
-      settings: restaurants.settings,
-      vatRate: restaurants.vatRate,
-      timezone: restaurants.timezone,
-    })
-    .from(restaurants)
-    .where(eq(restaurants.id, restaurantId))
-    .limit(1);
+  const restaurant = await reads.restaurant();
   const tz = restaurant?.timezone ?? DEFAULT_TZ;
 
   // VAT rate precedence: PO override → supplier override → restaurant default →
   // the 18% default. A supplier billing at a non-default rate (e.g. a 17%
   // legacy invoice or a VAT-exempt Eilat supplier) would otherwise false-fire
   // VAT_MISMATCH against the restaurant default. (The PO part is applied below.)
-  let supplierVatRate: string | null = null;
-  if (inv.supplierId) {
-    const [sup] = await db
-      .select({ vatRate: suppliers.vatRate })
-      .from(suppliers)
-      .where(and(eq(suppliers.id, inv.supplierId), eq(suppliers.restaurantId, restaurantId)))
-      .limit(1);
-    supplierVatRate = sup?.vatRate ?? null;
-  }
+  const supplierVatRate = inv.supplierId ? await reads.supplierVatRate(inv.supplierId) : null;
 
   // G-08 charge (rounds 3–5): "every line a charge" (a deposit-only slip) is
   // matched clean ONLY when the charges ARE the printed invoice — its subtotal,
@@ -595,25 +508,7 @@ export async function buildMatchInputForInvoice(
   ];
   let baselines: Record<string, BaselineEntry> | undefined;
   if (productIds.length > 0) {
-    const supplierFilter = inv.supplierId
-      ? or(eq(priceBaselines.supplierId, inv.supplierId), isNull(priceBaselines.supplierId))
-      : isNull(priceBaselines.supplierId);
-    const rows = await db
-      .select({
-        productId: priceBaselines.productId,
-        supplierId: priceBaselines.supplierId,
-        p50: priceBaselines.p50,
-        p90: priceBaselines.p90,
-      })
-      .from(priceBaselines)
-      .where(
-        and(
-          eq(priceBaselines.restaurantId, restaurantId),
-          inArray(priceBaselines.productId, productIds),
-          eq(priceBaselines.windowDays, baselineWindow),
-          supplierFilter,
-        ),
-      );
+    const rows = await reads.baselines({ supplierId: inv.supplierId, productIds, windowDays: baselineWindow });
     const acc: Record<string, BaselineEntry> = {};
     for (const r of rows) {
       if (r.p50 == null || r.p90 == null) continue;

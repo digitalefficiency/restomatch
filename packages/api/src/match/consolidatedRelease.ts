@@ -7,7 +7,7 @@ import { canonicalJson } from '../lifecycle/kernel';
 import { discrepancyDecidableSql, INVOICE_PAY_RUN_CANDIDATE, invoiceCheckedSql } from '../lifecycle/predicates';
 import type { WAIVE_REASON_CODES } from '../routers/approvals';
 import { isVoid } from './consolidated';
-import { HELD_AT, lockSupplier, shownComparison } from './consolidatedChoice';
+import { HELD_AT, lockSupplier, shownComparison, shownComparisons, type ShownComparison } from './consolidatedChoice';
 
 /**
  * Owner decision 01.01.2027 · the release of a consolidated invoice for payment, by the owner or
@@ -122,8 +122,9 @@ interface Seen {
 }
 
 /** What a person is shown now, as one token. */
-async function seenNow(db: Database, restaurantId: string, invoiceId: string, facts: Facts): Promise<Seen> {
-  const c = await shownComparison(db, restaurantId, invoiceId);
+const seenNow = async (db: Database, restaurantId: string, invoiceId: string, facts: Facts) => seenOf(facts, await shownComparison(db, restaurantId, invoiceId));
+
+function seenOf(facts: Facts, c: ShownComparison | null): Seen {
   if (!c) return { seen: sha(facts.own), fits: false, gapAgorot: null };
   const fits = c.fits && !facts.toReview;
   return { seen: sha({ seen: c.seen, fits }), fits, gapAgorot: c.gapAgorot };
@@ -163,19 +164,17 @@ export async function releaseStandings(db: Database, restaurantId: string, invoi
   const out = new Map<string, ReleaseStanding>();
   if (standing.size === 0) return out;
   const facts = await factsOf(db, restaurantId, [...standing.keys()]);
-  // Side by side: each comparison is a chain of small reads, and the connection sends those of all of them together.
-  await Promise.all(
-    [...standing].map(async ([id, { was }]) => {
-      const f = facts.get(id);
-      // No longer a consolidated invoice: what it is now decides.
-      if (f) out.set(id, (await isLive(db, restaurantId, id, f, was)) ? 'live' : 'held');
-    }),
-  );
+  const comparable = [...standing.keys()].filter((id) => facts.has(id) && !isHeldAnyway(facts.get(id)!));
+  const shown = await shownComparisons(db, restaurantId, comparable);
+  for (const [id, { was }] of standing) {
+    const f = facts.get(id);
+    // No longer a consolidated invoice: what it is now decides.
+    if (f) out.set(id, !isHeldAnyway(f) && seenOf(f, shown.get(id) ?? null).seen === was.seen ? 'live' : 'held');
+  }
   return out;
 }
 
-const isLive = async (db: Database, restaurantId: string, invoiceId: string, f: Facts, was: ReleaseRow) =>
-  !f.blocked && f.arrivals.length === 0 && (await seenNow(db, restaurantId, invoiceId, f)).seen === was.seen;
+const isHeldAnyway = (f: Facts) => f.blocked || f.arrivals.length > 0;
 
 // ── What the screen gets ─────────────────────────────────────────────────────
 

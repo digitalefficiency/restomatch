@@ -57,10 +57,13 @@ export function receiptsBeingCountedForScan(restaurantId: string, invoiceId: SQL
  * the invoices row alias (sql`i`). Callers add "and no match run".
  */
 export function scanAwaitingCountSql(restaurantId: string, inv: SQL): SQL {
+  const held = sql`${inv}.ocr_payload -> 'raw' -> ${sql.raw(`'${HELD_FOR_RECEIPTS_KEY}'`)}`;
+  // The first condition is of the invoice alone: one with no hold on record (nearly every one) reads no receipt.
   return sql`EXISTS (
     SELECT 1 FROM goods_receipts hg
-     WHERE hg.restaurant_id = ${restaurantId}
+     WHERE (${held}) IS NOT NULL
+       AND hg.restaurant_id = ${restaurantId}
        AND hg.status = 'pending'
-       AND (${inv}.ocr_payload -> 'raw' -> ${sql.raw(`'${HELD_FOR_RECEIPTS_KEY}'`)}) @> jsonb_build_array(hg.id::text)
+       AND (${held}) @> jsonb_build_array(hg.id::text)
   )`;
 }
