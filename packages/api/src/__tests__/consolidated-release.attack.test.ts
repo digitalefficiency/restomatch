@@ -111,6 +111,19 @@ describe('everything fits', () => {
     expect(await held(id)).toEqual([]);
   });
 
+  it('the history has both, by role and with the reason, and never a name', async () => {
+    await note(10);
+    const id = await invoice(10, { price: 9 });
+    const { releaseId } = await release(id, 'manager', { reasonCode: 'price_agreed', reason: 'המחיר עודכן בהסכמה' });
+    await as('owner').consolidated.undoRelease({ invoiceId: id, releaseId });
+    const story = await as('owner').invoices.history({ invoiceId: id });
+    expect(story.events.slice(0, 2)).toMatchObject([
+      { kind: 'release_undone', by: 'owner', gapId: null },
+      { kind: 'released', by: 'manager', gapId: null, reasonCode: 'price_agreed', reasonText: null },
+    ]);
+    expect(JSON.stringify(story)).not.toContain(A.ownerUserId);
+  });
+
   it('any sum is management’s', async () => {
     await note(2000);
     const id = await invoice(2000);

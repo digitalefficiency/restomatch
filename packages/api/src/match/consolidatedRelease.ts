@@ -161,11 +161,14 @@ export async function releaseStandings(db: Database, restaurantId: string, invoi
   const out = new Map<string, ReleaseStanding>();
   if (standing.size === 0) return out;
   const facts = await factsOf(db, restaurantId, [...standing.keys()]);
-  for (const [id, { was }] of standing) {
-    const f = facts.get(id);
-    // No longer a consolidated invoice: what it is now decides.
-    if (f) out.set(id, (await isLive(db, restaurantId, id, f, was)) ? 'live' : 'held');
-  }
+  // Side by side: each comparison is a chain of small reads, and the connection sends those of all of them together.
+  await Promise.all(
+    [...standing].map(async ([id, { was }]) => {
+      const f = facts.get(id);
+      // No longer a consolidated invoice: what it is now decides.
+      if (f) out.set(id, (await isLive(db, restaurantId, id, f, was)) ? 'live' : 'held');
+    }),
+  );
   return out;
 }
 
