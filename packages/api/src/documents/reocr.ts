@@ -7,6 +7,7 @@ import {
   invoiceLines,
   invoices,
   matchRuns,
+  or,
   priceHistory,
   sql,
   type Database,
@@ -126,7 +127,7 @@ export async function retireBlocker(
   const [note] = await tx
     .select({ id: creditNotes.id })
     .from(creditNotes)
-    .where(and(eq(creditNotes.restaurantId, restaurantId), eq(creditNotes.invoiceId, invoiceId)))
+    .where(and(eq(creditNotes.restaurantId, restaurantId), or(eq(creditNotes.invoiceId, invoiceId), eq(creditNotes.idempotencyKey, invoiceId))))
     .limit(1);
   if (note) return 'has_claim';
   const [grRun] = await tx

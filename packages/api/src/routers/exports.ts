@@ -1,4 +1,4 @@
-import { uuidOrNull } from '@restomatch/charts';
+import { heldNonPurchaseSql, uuidOrNull } from '@restomatch/charts';
 import { z } from 'zod';
 import {
   and,
@@ -235,6 +235,7 @@ export async function fetchInvoices(
     eq(invoices.restaurantId, restaurantId),
     inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]),
     notDuplicate,
+    sql`not ${heldNonPurchaseSql('invoices')}`,
     notIncludedSql,
   );
   const pick = {

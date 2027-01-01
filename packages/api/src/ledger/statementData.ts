@@ -1,3 +1,4 @@
+import { heldNonPurchaseSql } from '@restomatch/charts';
 import { and, creditNotes, eq, sql, type Database } from '@restomatch/db';
 import { decimalToScaled } from '../orders/document/build';
 import { listClaims } from '../recovery/service';
@@ -38,6 +39,7 @@ export async function reconcileSupplierStatement(
              status::text AS status, total_incl_vat::text AS total_incl_vat
       FROM invoices
       WHERE restaurant_id = ${restaurantId}::uuid AND supplier_id = ${supplierId}::uuid
+        AND NOT ${heldNonPurchaseSql('invoices')}
         AND COALESCE(invoice_date, created_at) >= ${from.toISOString()}::timestamptz
         AND COALESCE(invoice_date, created_at) < ${to.toISOString()}::timestamptz
       ORDER BY invoice_date NULLS LAST

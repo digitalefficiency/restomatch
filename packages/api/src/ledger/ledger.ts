@@ -1,4 +1,5 @@
 import { computeLeakBreakdown, computeLeakGrouped } from '@restomatch/charts';
+import { heldNonPurchaseSql } from '@restomatch/charts';
 import { eq, restaurants, sql, type Database } from '@restomatch/db';
 import { decimalToScaled } from '../orders/document/build';
 import { claimableLines, sumClaims } from '../lib/claims';
@@ -102,6 +103,7 @@ async function loadInvoices(
            total_excl_vat::text AS total_excl_vat, total_incl_vat::text AS total_incl_vat
     FROM invoices
     WHERE restaurant_id = ${restaurantId}::uuid AND status <> 'ocr_pending'
+      AND NOT ${heldNonPurchaseSql('invoices')}
       AND invoice_date >= ${from.toISOString()}::timestamptz AND invoice_date < ${to.toISOString()}::timestamptz
       ${supplierCond}
     ORDER BY invoice_date DESC, invoice_number

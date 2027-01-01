@@ -1,0 +1,189 @@
+/**
+ * A supplier's credit note that arrived as a document, counted once. The example of the PR: a credit
+ * of ₪30,000 before VAT (₪35,400 with it). Each number is pinned before the press, after it, and
+ * after "a regular invoice after all".
+ */
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { createDb, creditNotes, eq, invoices, recoveryClaims, testDbUrl } from '@restomatch/db';
+import { appRouter } from '../index';
+import { computeSupplierLedger } from '../ledger/ledger';
+import { reconcileSupplierStatement } from '../ledger/statementData';
+import { vatAtRisk } from '../vat/vatAtRisk';
+import { addClaim, setSettings } from './au03-helpers';
+import { resetDb, seedTenant, type Tenant } from './fixtures';
+import { restaurantTodayAt } from './helpers/il-day';
+
+const db = createDb(testDbUrl());
+let A: Tenant;
+const caller = () => appRouter.createCaller({ db, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } } as never);
+const today = () => restaurantTodayAt(11);
+const day = () => today().toISOString().slice(0, 10);
+const PERIOD = { from: '2000-01-01', to: '2100-12-31' };
+
+async function document(over: Partial<typeof invoices.$inferInsert> = {}, raw: Record<string, unknown> = {}): Promise<string> {
+  const [row] = await db
+    .insert(invoices)
+    .values({
+      restaurantId: A.restaurantId,
+      supplierId: A.supplierId,
+      invoiceNumber: 'CN-30000',
+      invoiceDate: today(),
+      totalExclVat: '30000.00',
+      vatAmount: '5400.00',
+      totalInclVat: '35400.00',
+      status: 'parsed',
+      source: 'photo',
+      ocrPayload: { raw: { kind: 'credit_note', reviewReasons: ['doc_kind_credit_note'], ...raw } } as never,
+      ...over,
+    })
+    .returning({ id: invoices.id });
+  return row!.id;
+}
+
+/** Every sum of purchases, and the statement's view of one credit of ₪35,400. */
+async function numbers() {
+  const c = caller();
+  const [ledger, vat, close, preview, statement, queue, docs, pay] = await Promise.all([
+    computeSupplierLedger(db, A.restaurantId, A.supplierId, 1),
+    vatAtRisk(db, A.restaurantId, 'all'),
+    c.close.checklist({ month: day().slice(0, 7) }),
+    c.exports.preview(PERIOD),
+    reconcileSupplierStatement(db, A.restaurantId, A.supplierId, [
+      { date: day(), number: 'CN-30000', amountAgorot: 3_540_000, kind: 'credit' } as never,
+    ]),
+    c.invoices.needsLines(),
+    c.recovery.creditDocuments(),
+    c.payRun.list({} as never),
+  ]);
+  return {
+    openBalance: ledger.months[0]!.openBalanceAgorot,
+    vatAtRisk: vat.totalVatAtRisk,
+    unchecked: close.unchecked,
+    closeWaiting: close.heldDocuments.creditNotes,
+    previewWaiting: preview.excluded.find((g) => g.reason === 'creditNote')?.count ?? 0,
+    previewUnchecked: preview.excluded.find((g) => g.reason === 'notChecked')?.count ?? 0,
+    statement: { flags: statement.flags.map((f) => f.kind), matchedCredits: statement.matched.credits },
+    queued: queue.rows.filter((r) => r.reviewReasons.includes('doc_kind_credit_note')).length,
+    onDesk: docs.length,
+    payable: JSON.stringify(pay).includes('CN-30000'),
+  };
+}
+
+beforeEach(async () => {
+  await resetDb(db);
+  A = await seedTenant(db, 'CD');
+  await setSettings(db, A, { features: { all: true } });
+});
+afterAll(() => resetDb(db));
+
+describe('a credit of ₪30,000 before VAT, ₪35,400 with it', () => {
+  it('is in no sum before the press and after it, and never disappears quietly', async () => {
+    const without = await numbers();
+    const id = await document();
+    const before = await numbers();
+    expect(before).toMatchObject({
+      openBalance: without.openBalance,
+      vatAtRisk: without.vatAtRisk,
+      unchecked: without.unchecked,
+      previewUnchecked: without.previewUnchecked,
+      closeWaiting: 1,
+      previewWaiting: 1,
+      queued: 1,
+      onDesk: 1,
+      payable: false,
+      // The supplier's statement lists it, we have not recorded it: said once, as a credit.
+      statement: { flags: ['credit_unrecorded'], matchedCredits: 0 },
+    });
+
+    await caller().recovery.recordCreditDocument({ invoiceId: id, claimIds: [], expectedExclVatAgorot: 3_000_000 });
+    const after = await numbers();
+    expect(after).toMatchObject({
+      openBalance: without.openBalance,
+      vatAtRisk: without.vatAtRisk,
+      unchecked: without.unchecked,
+      closeWaiting: 0,
+      previewWaiting: 0,
+      queued: 0,
+      onDesk: 0,
+      payable: false,
+      statement: { flags: [], matchedCredits: 1 },
+    });
+    const notes = await db.select().from(creditNotes).where(eq(creditNotes.restaurantId, A.restaurantId));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ amountAgorot: 3_000_000, number: 'CN-30000', idempotencyKey: id });
+  });
+
+  it('"a regular invoice after all" puts the same ₪35,400 back into the sums', async () => {
+    const without = await numbers();
+    const id = await document();
+    await caller().recovery.creditDocumentIsInvoice({ invoiceId: id });
+    const after = await numbers();
+    expect(after.openBalance - without.openBalance).toBe(3_540_000);
+    expect(Math.round((after.vatAtRisk - without.vatAtRisk) * 100)).toBe(540_000);
+    expect(after).toMatchObject({ closeWaiting: 0, previewWaiting: 0, queued: 0, onDesk: 0 });
+    // Nothing else held it: it goes on to the match, as the read itself would have sent it.
+    const [row] = await db.select().from(invoices).where(eq(invoices.id, id));
+    expect(row!.status).toBe('matched');
+  });
+
+  it('one that something else holds too goes back into the sums and keeps waiting', async () => {
+    const id = await document({}, { reviewReasons: ['doc_kind_credit_note', 'total_mismatch'] });
+    expect(await caller().recovery.creditDocumentIsInvoice({ invoiceId: id })).toEqual({ matching: false });
+    const [row] = await db.select().from(invoices).where(eq(invoices.id, id));
+    expect(row!.status).toBe('parsed');
+    expect((row!.ocrPayload as unknown as { raw: unknown }).raw).toMatchObject({ kind: 'tax_invoice', reviewReasons: ['total_mismatch'] });
+  });
+});
+
+describe.each(['delivery_note', 'quote', 'receipt'])('a held %s', (kind) => {
+  it('is no purchase either, and the close says it is there', async () => {
+    const without = await numbers();
+    await document({}, { kind, reviewReasons: [`doc_kind_${kind}`] });
+    const now = await numbers();
+    expect(now).toMatchObject({ openBalance: without.openBalance, vatAtRisk: without.vatAtRisk, unchecked: without.unchecked, onDesk: 0, payable: false });
+    expect((await caller().close.checklist({ month: day().slice(0, 7) })).heldDocuments).toEqual({ creditNotes: 0, other: 1 });
+  });
+});
+
+it('a tax invoice-receipt is a purchase: it stays in the sums', async () => {
+  const without = await numbers();
+  await document({}, { kind: 'tax_invoice_receipt' });
+  expect((await numbers()).openBalance - without.openBalance).toBe(3_540_000);
+});
+
+describe('the printed sum', () => {
+  const one = async () => (await caller().recovery.creditDocuments())[0]!;
+  it.each([
+    ['with VAT', { totalExclVat: '30000.00', totalInclVat: '35400.00' }, { printedAgorot: 3_540_000, vat: 'incl', exclVatAgorot: 3_000_000 }],
+    ['printed with a minus', { totalExclVat: '-30000.00', vatAmount: '-5400.00', totalInclVat: '-35400.00' }, { printedAgorot: 3_540_000, vat: 'incl', exclVatAgorot: 3_000_000 }],
+    ['before VAT only', { totalExclVat: '30000.00', vatAmount: null, totalInclVat: null }, { printedAgorot: 3_000_000, vat: 'excl', exclVatAgorot: 3_000_000 }],
+    ['with VAT only', { totalExclVat: null, vatAmount: null, totalInclVat: '35400.00' }, { printedAgorot: 3_540_000, vat: 'incl', exclVatAgorot: 3_000_000 }],
+    ['not read', { totalExclVat: null, vatAmount: null, totalInclVat: null }, { printedAgorot: null, vat: null, exclVatAgorot: null }],
+  ] as const)('%s', async (_name, totals, want) => {
+    await document(totals as never);
+    expect(await one()).toMatchObject(want);
+  });
+
+  it('is compared only with requests on its own basis', async () => {
+    const fits = await addClaim(db, A, { amountAgorot: 3_000_000, status: 'letter_sent' });
+    const withVat = await addClaim(db, A, { amountAgorot: 3_540_000, status: 'letter_sent', type: 'DUPLICATE_INVOICE' });
+    const id = await document();
+    const d = await one();
+    expect(d).toMatchObject({ basis: 'exact_single', proposal: [{ claimId: fits, agorot: 3_000_000 }], remainderAgorot: 0 });
+    expect(d.openClaims.map((c) => c.claimId)).toEqual([fits]);
+    await expect(
+      caller().recovery.recordCreditDocument({ invoiceId: id, claimIds: [withVat], expectedExclVatAgorot: 3_000_000 }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await caller().recovery.recordCreditDocument({ invoiceId: id, claimIds: [fits], expectedExclVatAgorot: 3_000_000 });
+    const [claim] = await db.select().from(recoveryClaims).where(eq(recoveryClaims.id, fits));
+    expect(claim).toMatchObject({ status: 'credited', creditedAgorot: 3_000_000 });
+  });
+
+  it('two documents never propose the same request twice', async () => {
+    await addClaim(db, A, { amountAgorot: 3_000_000, status: 'letter_sent' });
+    await document();
+    await document({ invoiceNumber: 'CN-2' });
+    const docs = await caller().recovery.creditDocuments();
+    expect(docs.reduce((n, d) => n + d.proposal.reduce((m, p) => m + p.agorot, 0), 0)).toBe(3_000_000);
+  });
+});

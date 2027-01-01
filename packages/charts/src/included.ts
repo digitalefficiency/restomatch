@@ -28,3 +28,37 @@ export function includedInLiveCarrierSql(alias: string) {
  * an owner-signed human PR (proposed separately, never in #190).
  */
 export const includedPerSql = sql`EXISTS (SELECT 1 FROM invoices x WHERE x.id = per.id AND ${includedInLiveCarrierSql('x')})`;
+
+/**
+ * What the read calls a document that is not a purchase: a credit note, a delivery note, a quote,
+ * a receipt. A tax invoice-receipt is a purchase, and an unknown kind stays in the sums.
+ */
+export const NOT_PURCHASE_KINDS = ['credit_note', 'delivery_note', 'quote', 'receipt'] as const;
+
+/**
+ * Such a document while it is held for a person ('parsed'): no sum of purchases counts it. A person
+ * who says "this is a regular invoice" clears its kind, and then it counts again. One whose credit
+ * was recorded never counts as a purchase, whatever happens to its row later. Alias given.
+ */
+export function heldNonPurchaseSql(alias: string) {
+  const a = sql.raw(alias);
+  return sql`(COALESCE(${a}.status = 'parsed' AND ${a}.ocr_payload -> 'raw' ->> 'kind' IN (${sql.join(NOT_PURCHASE_KINDS.map((k) => sql`${k}`), sql`, `)}), false)
+    OR EXISTS (SELECT 1 FROM credit_notes cn WHERE cn.restaurant_id = ${a}.restaurant_id AND cn.idempotency_key = ${a}.id))`;
+}
+
+/** A held credit note only: the one of these a person records on the credits desk. Alias given. */
+export function creditNoteDocumentSql(alias: string) {
+  const a = sql.raw(alias);
+  return sql`COALESCE(${a}.status = 'parsed' AND ${a}.ocr_payload -> 'raw' ->> 'kind' = 'credit_note', false)`;
+}
+
+/**
+ * Its credit is recorded: the note carries the document's own id as its idempotency key (unique in
+ * a restaurant, so one document never becomes two notes), or it was recorded before, from one of its
+ * lines or by hand under the same supplier and number. Alias given.
+ */
+export function creditNoteRecordedSql(alias: string) {
+  const a = sql.raw(alias);
+  return sql`EXISTS (SELECT 1 FROM credit_notes cn WHERE cn.restaurant_id = ${a}.restaurant_id AND (cn.idempotency_key = ${a}.id OR cn.invoice_id = ${a}.id
+      OR (cn.supplier_id = ${a}.supplier_id AND cn.number = ${a}.invoice_number)))`;
+}

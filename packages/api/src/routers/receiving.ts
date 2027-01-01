@@ -1666,7 +1666,7 @@ export const receivingRouter = router({
                   sql`not exists (select 1 from ${auditLog} where ${auditLog.restaurantId} = ${restaurantId} and ${auditLog.entityId} = ${invoices.id} and ${auditLog.action} = 'receiving.invoice_header_updated')`,
                   sql`not exists (select 1 from ${discrepancies} d join ${matchRuns} r on r.id = d.match_run_id where r.invoice_id = ${invoices.id} and d.resolution_status <> 'open' and not (d.resolution_status = 'accepted' and d.resolved_at is null))`,
                   sql`not exists (select 1 from ${recoveryClaims} c where c.invoice_id = ${invoices.id} and c.restaurant_id = ${restaurantId})`,
-                  sql`not exists (select 1 from ${creditNotes} n where n.invoice_id = ${invoices.id} and n.restaurant_id = ${restaurantId})`,
+                  sql`not exists (select 1 from ${creditNotes} n where (n.invoice_id = ${invoices.id} or n.idempotency_key = ${invoices.id}) and n.restaurant_id = ${restaurantId})`,
                 ),
               )
               .returning({ id: invoices.id });
@@ -2249,7 +2249,7 @@ async function linesLockReason(
   const [credit] = await db
     .select({ id: creditNotes.id })
     .from(creditNotes)
-    .where(and(eq(creditNotes.invoiceId, invoiceId), eq(creditNotes.restaurantId, restaurantId)))
+    .where(and(or(eq(creditNotes.invoiceId, invoiceId), eq(creditNotes.idempotencyKey, invoiceId)), eq(creditNotes.restaurantId, restaurantId)))
     .limit(1);
   if (credit) return 'credit_note';
   // The same rule a re-match releases claims by (claimReleasableSql): a claim

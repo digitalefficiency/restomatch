@@ -1,3 +1,4 @@
+import { creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
 import { and, inArray, invoices, not, sql, type Database } from '@restomatch/db';
 import { carrierCoverageMany } from '../documents/resolve';
 import { fetchInvoices, placedInPeriodRows, unacceptedDuplicate, undatedRows } from '../routers/exports';
@@ -17,6 +18,8 @@ import { EXPORTABLE_INVOICE_STATUSES, exportPeriodBounds } from './period';
 export type ExcludedReason =
   /** Not checked yet (in OCR, or parsed and not matched): the numbers may still change. */
   | 'notChecked'
+  /** A supplier's credit note not recorded yet: no purchase, and no credit in the file either. */
+  | 'creditNote'
   /** Flagged as a duplicate copy and not waived: exporting it would book the purchase twice. */
   | 'duplicate'
   /** Checked but no invoice date (OCR missed it): it can't be placed in a period. */
@@ -24,7 +27,7 @@ export type ExcludedReason =
   /** In the CSV, but the 1000 file needs an invoice number and a total. */
   | 'notInUniform';
 
-export const EXCLUDED_REASONS: readonly ExcludedReason[] = ['notChecked', 'duplicate', 'undated', 'notInUniform'];
+export const EXCLUDED_REASONS: readonly ExcludedReason[] = ['notChecked', 'creditNote', 'duplicate', 'undated', 'notInUniform'];
 
 /** At most this many ids per reason (for fix links); `count` is always the full number. */
 export const PREVIEW_ID_LIMIT = 20;
@@ -83,8 +86,10 @@ export async function computeExportPreview(db: Database, restaurantId: string, f
   // G-09 (rounds 15–16): placed by the document's date (a carrier's own, else its earliest
   // dated page), never a page included in a carrier — the file's own rules (fetchInvoices),
   // on plain columns plus a narrow branch for undated carriers (no per-row subquery).
-  const [notChecked, duplicate, undated] = await Promise.all([
-    placedInPeriodRows(db, restaurantId, start, end, not(inArray(invoices.status, exportable))),
+  const creditDoc = creditNoteDocumentSql('invoices');
+  const [notChecked, creditNote, duplicate, undated] = await Promise.all([
+    placedInPeriodRows(db, restaurantId, start, end, and(not(inArray(invoices.status, exportable)), sql`not ${creditDoc}`)!),
+    placedInPeriodRows(db, restaurantId, start, end, sql`${creditDoc} and not ${creditNoteRecordedSql('invoices')}`),
     placedInPeriodRows(db, restaurantId, start, end, and(inArray(invoices.status, exportable), dup)!),
     // The same rule as fetchInvoices' undatedCount (checked, no date, created in the period, not a duplicate).
     undatedRows(db, restaurantId, start, end, and(inArray(invoices.status, exportable), notDup)!),
@@ -111,6 +116,7 @@ export async function computeExportPreview(db: Database, restaurantId: string, f
     disputedCount: rows.filter((r) => r.status === 'disputed').length,
     excluded: [
       group('notChecked', notChecked),
+      group('creditNote', creditNote),
       group('duplicate', duplicate),
       group('undated', undated),
       group('notInUniform', notInUniform),

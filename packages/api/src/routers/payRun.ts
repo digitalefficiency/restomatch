@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import {
   AWAITING_QUESTION_SQL,
+  heldNonPurchaseSql,
   LEAK_EXCLUDED_TYPES,
   LEAK_FILTER,
   TOLERATED_SQL,
@@ -321,6 +322,8 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
         LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${rid}
         WHERE i.restaurant_id = ${rid}
           AND i.status <> 'paid'
+          -- A supplier's credit note (or a delivery note, a quote, a receipt) is not waiting to be paid.
+          AND NOT ${heldNonPurchaseSql('i')}
           ${windowSql}
           -- Checked invoices, plus the read-but-unmatched ones (consolidated invoices waiting
           -- for their PO link, shown as T4 "waiting to be linked"); not invoices still in OCR.

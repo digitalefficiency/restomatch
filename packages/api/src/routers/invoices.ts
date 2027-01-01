@@ -22,6 +22,7 @@ import {
   type UserRole,
 } from '@restomatch/db';
 import { can, financeProcedure, invoiceReaderProcedure, router } from '../trpc';
+import { creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
 import { canViewPrices } from '../lib/capabilities';
 import { readDuplicateOf } from '../lib/invoiceDedupe';
 import { readConsolidatedRaw } from '../match/consolidated';
@@ -885,6 +886,8 @@ export const invoicesRouter = router({
         and(
           eq(invoices.restaurantId, rid),
           sql`${invoices.status} <> 'paid'`,
+          // A credit note whose credit is recorded waits for nobody.
+          sql`NOT (${creditNoteDocumentSql('invoices')} AND ${creditNoteRecordedSql('invoices')})`,
           sql`(
             (${failed} AND ${noLines})
             OR ${scannedNoLines}

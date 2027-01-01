@@ -10,7 +10,7 @@ import {
   type Database,
   type RecoveryStatus,
 } from '@restomatch/db';
-import { TOLERATED_SQL } from '@restomatch/charts';
+import { creditNoteDocumentSql, TOLERATED_SQL } from '@restomatch/charts';
 import { claimBasis } from './owed';
 import { isCappedAway } from './cappedAway';
 import { assertSupplierOwned } from '../tenant';
@@ -987,6 +987,8 @@ export async function creditLineSuggestions(
     JOIN open_claims oc ON oc.supplier_id = i.supplier_id
     LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${restaurantId}
     WHERE il.line_total < 0
+      AND NOT ${creditNoteDocumentSql('i')}
+      AND NOT EXISTS (SELECT 1 FROM credit_notes cn WHERE cn.restaurant_id = ${restaurantId} AND cn.idempotency_key = i.id)
       AND COALESCE(i.invoice_date, i.created_at) >= date_trunc('day', oc.since)
       AND NOT EXISTS (SELECT 1 FROM credit_notes cn WHERE cn.invoice_line_id = il.id)
       ${opts.supplierId ? sql`AND i.supplier_id = ${opts.supplierId}` : sql``}
@@ -1053,6 +1055,8 @@ export interface RecordCreditNoteInput {
   note?: string | null;
   /** Client-generated per form submission: a double submit records the note once. */
   idempotencyKey?: string;
+  /** The credit-note document this was recorded from (recovery/creditDocument.ts only): it becomes the note's key. */
+  documentId?: string;
   actorId?: string | null;
   at?: Date;
 }
@@ -1078,6 +1082,11 @@ export async function recordCreditNote(
   duplicate?: boolean;
 }> {
   if (input.idempotencyKey) {
+    // A note keyed by an invoice's id means "recorded from that document": only that press writes it.
+    const taken = rowsOf(
+      await db.execute(sql`SELECT 1 FROM invoices WHERE id = ${input.idempotencyKey} AND restaurant_id = ${restaurantId}`),
+    );
+    if (taken.length > 0) throw new TRPCError({ code: 'BAD_REQUEST', message: 'bad idempotency key' });
     const [seen] = await db
       .select({
         id: creditNotes.id,
@@ -1119,7 +1128,8 @@ export async function recordCreditNote(
              to_char(COALESCE(i.invoice_date, i.created_at) AT TIME ZONE
                (SELECT COALESCE(timezone, 'Asia/Jerusalem') FROM restaurants WHERE id = ${restaurantId}),
                'YYYY-MM-DD') AS issued_on,
-             il.line_total, round(abs(il.line_total) * 100)::bigint AS amount_agorot
+             il.line_total, round(abs(il.line_total) * 100)::bigint AS amount_agorot,
+             ${creditNoteDocumentSql('i')} AS credit_document
       FROM invoice_lines il
       JOIN invoices i ON i.id = il.invoice_id AND i.restaurant_id = ${restaurantId}
       WHERE il.id = ${input.invoiceLineId}
@@ -1130,6 +1140,8 @@ export async function recordCreditNote(
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'not a credit line' });
     }
     if (supplierId && supplierId !== line.supplier_id) throw notFound('invoice line');
+    // A whole credit note is recorded once, as the document, never line by line.
+    if (line.credit_document === true) throw new TRPCError({ code: 'CONFLICT', message: 'credit_document' });
     supplierId = String(line.supplier_id);
     amountAgorot = int(line.amount_agorot);
     number = number ?? ((line.invoice_number as string | null) ?? null);
@@ -1189,7 +1201,7 @@ export async function recordCreditNote(
         invoiceLineId: input.invoiceLineId ?? null,
         invoiceId,
         note: input.note ?? null,
-        idempotencyKey: input.idempotencyKey ?? null,
+        idempotencyKey: input.documentId ?? input.idempotencyKey ?? null,
         createdBy: input.actorId ?? null,
         createdAt: at,
       })
