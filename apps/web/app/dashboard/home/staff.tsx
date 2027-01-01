@@ -10,7 +10,6 @@ import type { HomeCaller } from './caller';
 import { HomeSection } from './section';
 import { BoardSkeleton, CardSkeleton } from './skeletons';
 import { ReceivingBoard } from './receiving-board';
-import { WalkInDoor } from '../receiving/walk-in-door';
 import { NeedsYou } from './needs-you';
 import { StaffNeedsSkeleton } from './skeletons';
 import { staffNeedRowsOf } from './need-rows';
@@ -49,22 +48,24 @@ const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 
 /** What comes along once the list has loaded (page.tsx: the phone app, which keeps "היום" readable without a connection). */
 type WithList = (rows: Awaited<ReturnType<HomeCaller<'receiver'>['receiving']['todayExpectations']>>) => Promise<ReactNode>;
+/** "סחורה בלי הזמנה", drawn by the page (a client part); told whether the day is empty. */
+type Door = (emptyDay: boolean) => ReactNode;
 
 /** Receiver "Today": what still has to be received (UNSLOP-08). No ₪, no view toolbar, no owner calls. */
-export function ReceiverHome({ caller, t, locale, fail, withList }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale; fail: Set<string>; withList?: WithList }) {
+export function ReceiverHome({ caller, t, locale, fail, withList, door }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale; fail: Set<string>; withList?: WithList; door?: Door }) {
   return (
     <HomeSection name="board" fallback={<BoardSkeleton />} forceFail={fail.has('board')}>
-      <ReceiverBoard caller={caller} t={t} locale={locale} withList={withList} />
+      <ReceiverBoard caller={caller} t={t} locale={locale} withList={withList} door={door} />
     </HomeSection>
   );
 }
 
-async function ReceiverBoard({ caller, t, locale, withList }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale; withList?: WithList }) {
+async function ReceiverBoard({ caller, t, locale, withList, door }: { caller: HomeCaller<'receiver'>; t: T; locale: Locale; withList?: WithList; door?: Door }) {
   const rows = await caller.receiving.todayExpectations({ includeLate: true });
   return (
     <>
       {await withList?.(rows)}
-      <ReceivingBoard rows={rows} t={t} locale={locale} show="open" door={(emptyDay) => <WalkInDoor primary={emptyDay} canAddSupplier={false} />} />
+      <ReceivingBoard rows={rows} t={t} locale={locale} show="open" door={door} />
     </>
   );
 }

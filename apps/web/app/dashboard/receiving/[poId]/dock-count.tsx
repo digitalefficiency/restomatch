@@ -582,6 +582,14 @@ function CountRow({
         >
           {state === 'gap' ? <Minus className="h-7 w-7" strokeWidth={3} aria-hidden="true" /> : <Check className="h-7 w-7" strokeWidth={3} aria-hidden="true" />}
         </button>
+      ) : line.noOrder && state !== 'open' ? (
+        // Goods without an order have no "as ordered" to press; a counted item shows that it is.
+        <span
+          aria-hidden="true"
+          className={`inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-pill border-2 ${state === 'ok' ? 'border-ok-subtle bg-ok-subtle text-ok' : 'border-warn-dot-ring bg-warn-dot text-ink'}`}
+        >
+          {state === 'ok' ? <Check className="h-7 w-7" strokeWidth={3} /> : <Minus className="h-7 w-7" strokeWidth={3} />}
+        </span>
       ) : (
         <span aria-hidden="true" className="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-pill border-2 border-dashed border-line" />
       )}
@@ -618,6 +626,8 @@ function CountRow({
           <span className={`text-title-sm tabular-nums ${state === 'ok' ? 'font-normal text-muted' : 'font-medium text-ink'}`} data-testid="count-line-result">
             {result ?? qty(mark.qtyReceived)}
           </span>
+          {/* The space is for assistive technology: "8 ק״ג", as the button's name says it. */}
+          {!missing && unitText ? ' ' : null}
           {!missing && unitText ? <span className="text-caption text-muted">{unitText}</span> : null}
         </button>
       ) : (
