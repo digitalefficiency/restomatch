@@ -95,6 +95,16 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
+/** The same screen on a desk, for the pictures only. */
+async function wideShot(browser: Browser, baseURL: string, role: Role, url: string, ready: string, name: string) {
+  if (!SHOTS) return;
+  const { context, page } = await as(browser, baseURL, role, DESK);
+  await page.goto(url);
+  await expect(page.getByTestId(ready).first()).toBeVisible({ timeout: 60_000 });
+  await shot(page, name);
+  await context.close();
+}
+
 async function axeSerious(page: Page) {
   await page.waitForTimeout(400); // the sheet has settled
   await page.addScriptTag({ content: AXE });
@@ -139,6 +149,7 @@ test('the door: filled on an empty day, needs a connection, and the receiver is 
   await expect(door).toHaveAttribute('data-primary', 'true');
   expect((await door.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await shot(page, '01-today-empty-390');
+  await wideShot(browser, baseURL!, 'receiver', '/dashboard', 'walk-in-open', '01-today-empty-1440');
   await openDoor(page);
   await expect(page.getByTestId('walk-in-supplier')).toHaveCount(3);
   await expect(page.getByTestId('walk-in-missing')).toContainText(he.door.askToAdd);
@@ -196,6 +207,7 @@ test('the count: items are added and counted, nothing uncounted closes, and a re
   await expect(page.locator('main')).not.toContainText('₪');
   expect(await axeSerious(page)).toEqual([]);
   await shot(page, '04-count-390');
+  await wideShot(browser, baseURL!, 'receiver', url, 'count-line', '04-count-1440');
 
   await page.getByTestId('close-receipt').click();
   const nodoc = page.getByTestId('close-nodoc');
