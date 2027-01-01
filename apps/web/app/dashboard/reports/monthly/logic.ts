@@ -221,10 +221,13 @@ export interface Delta {
   bad: boolean;
 }
 
-/** A whole month's leak vs the whole month before (both in integer agorot); an open month uses home/same-days. */
-export function deltaOf(currentAgorot: number, previousAgorot: number | null): Delta | null {
-  if (previousAgorot == null) return null;
-  const d = Math.round(currentAgorot) - Math.round(previousAgorot);
+/**
+ * A whole month's leak (integer agorot) vs the whole month before; an open month uses home/same-days.
+ * The same rule as there: a month without a checked invoice is not a figure to compare with.
+ */
+export function deltaOf(currentAgorot: number, previous: { leakIls: number | null; matchedInvoiceCount: number } | null): Delta | null {
+  if (!previous || previous.leakIls === null || previous.matchedInvoiceCount <= 0) return null;
+  const d = Math.round(currentAgorot) - toAgorot(previous.leakIls);
   return { agorot: d, direction: d > 0 ? 'up' : d < 0 ? 'down' : 'same', bad: d > 0 };
 }
 

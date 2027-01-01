@@ -197,7 +197,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
       !open && prevOffset >= -24 ? caller.owner.leakHero({ monthOffset: prevOffset }).catch(() => null) : Promise.resolve(null),
       named,
     ]);
-    const delta = deltaOf(data.leakAgorot, prevHero && prevHero.leakIls !== null ? toAgorot(prevHero.leakIls) : null);
+    const delta = deltaOf(data.leakAgorot, prevHero);
     const current = pair ? heroWithMoney(pair.current) : null;
     const sameDays = current ? sameDaysChange(current, pair?.previous ? heroWithMoney(pair.previous) : null, tHome, locale) : null;
     const prevName = formatDate(`${previousMonth(month)}-15T12:00:00Z`, locale, { month: 'long' });

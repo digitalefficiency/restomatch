@@ -136,10 +136,15 @@ describe('next steps', () => {
 
 describe('delta', () => {
   it('is colour-only-when-bad', () => {
-    expect(deltaOf(76000, 74600)).toEqual({ agorot: 1400, direction: 'up', bad: true });
-    expect(deltaOf(74600, 76000)).toEqual({ agorot: -1400, direction: 'down', bad: false });
-    expect(deltaOf(100, 100)).toEqual({ agorot: 0, direction: 'same', bad: false });
+    const prev = (leakIls: number | null, matchedInvoiceCount = 1) => ({ leakIls, matchedInvoiceCount });
+    expect(deltaOf(76000, prev(746))).toEqual({ agorot: 1400, direction: 'up', bad: true });
+    expect(deltaOf(74600, prev(760))).toEqual({ agorot: -1400, direction: 'down', bad: false });
+    expect(deltaOf(100, prev(1))).toEqual({ agorot: 0, direction: 'same', bad: false });
     expect(deltaOf(100, null)).toBeNull();
+    expect(deltaOf(100, prev(null))).toBeNull();
+    // A month without a checked invoice is not a figure to compare with (home/same-days.ts): a first report shows no rise.
+    expect(deltaOf(106240, prev(0, 0))).toBeNull();
+    expect(deltaOf(106240, prev(0, 1))).toEqual({ agorot: 106240, direction: 'up', bad: true });
   });
 });
 
