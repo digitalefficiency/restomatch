@@ -126,6 +126,7 @@ export type AuditAction =
   | 'consolidated.set_undone'
   // AU-10: intake with less handwork
   | 'ingest.loose_registered'
+  | 'ingest.bulk_approved'
   | 'ingest.sender_proposal_accepted'
   | 'ingest.sender_proposal_dismissed'
   | 'ingest.copy_held'

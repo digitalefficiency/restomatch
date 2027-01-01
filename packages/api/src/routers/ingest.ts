@@ -32,7 +32,11 @@ import { featureEnabled } from '../lib/features';
 import { enqueueIngestJobs, INGEST_FEATURE, refreshMessageStatus, registerIngestedDocument } from '../ingest/pipeline';
 import { readOutcomes, registerLooseInvoice, type LooseResult, type ReadOutcome } from '../ingest/loose';
 import { SHA256 } from '../ingest/looseRef';
-import { requireOption } from '../ingest/options';
+import { intakeOption, requireOption } from '../ingest/options';
+import { answerCopy, copyQuestions, crossChannelHold, rematchAnswered, type CopyAnswer, type CopyQuestion } from '../ingest/crossChannel';
+import { acceptProposal, dismissProposal, senderProposals, type SenderProposal } from '../ingest/senderProposals';
+import { waitingGroups, type WaitingGroup } from '../ingest/handwork';
+import { recordAudit } from '../audit';
 import { linkInvoiceSupplier, matchLinkedInvoice, type LinkSupplierResult } from '../ingest/invoiceSupplier';
 import { openSupplierQuestions, type OpenSupplierQuestion } from '../ingest/supplierSuggest';
 import { withIdempotency } from '../lib/idempotency';
@@ -311,6 +315,8 @@ export const ingestRouter = router({
       await assertSupplierOwned(ctx.db, input.supplierId, restaurantId);
       return withIdempotency(ctx, { key: clientMutationId, procedure: 'ingest.setInvoiceSupplier', input: request }, async () => {
         const out = await linkInvoiceSupplier(ctx.db, { restaurantId, userId, invoiceId: input.invoiceId, supplierId: input.supplierId });
+        // AU-10: only now is it known whose invoice it is, so only now can it be seen to be the same paper as another.
+        if (out.linked && (await crossChannelHold(ctx.db, restaurantId, input.invoiceId))) return { ...out, matching: false };
         if (out.linked && out.matching) ctx.afterCommit((db) => matchLinkedInvoice(db, restaurantId, input.invoiceId));
         return out;
       });
@@ -348,6 +354,86 @@ export const ingestRouter = router({
     .query(async ({ ctx, input }): Promise<Array<{ invoiceId: string } & ReadOutcome>> => {
       const out = await readOutcomes(ctx.db, ctx.session.restaurantId, input.invoiceIds);
       return [...out].map(([invoiceId, o]) => ({ invoiceId, ...o }));
+    }),
+
+  /**
+   * AU-10: what needs a hand, in one read: the waiting documents by sender, the known senders to add,
+   * and the invoices that may be one paper twice. Open with the channels off too: then only the last.
+   */
+  handwork: financeProcedure.query(
+    async ({ ctx }): Promise<{ groups: WaitingGroup[]; proposals: SenderProposal[]; copies: CopyQuestion[]; canUpload: boolean }> => {
+      const rid = ctx.session.restaurantId;
+      const flags = await ingestFlags(ctx.db, rid);
+      return {
+        groups: await waitingGroups(ctx.db, rid, flags),
+        proposals: (await intakeOption(ctx.db, rid, 'senderProposals')) ? await senderProposals(ctx.db, rid, new Date(), flags) : [],
+        copies: await copyQuestions(ctx.db, rid),
+        canUpload: await intakeOption(ctx.db, rid, 'looseUpload'),
+      };
+    },
+  ),
+
+  /** AU-10: one press puts a known sender on the list. A basis that no longer holds, or a sender already listed → CONFLICT. */
+  acceptSenderProposal: managerProcedure
+    .input(
+      z.object({
+        kind: KindEnum,
+        sender: z.string().min(3).max(320),
+        supplierId: z.string().uuid(),
+        basis: z.enum(['supplier_contact', 'approved_twice']),
+        clientMutationId: z.string().uuid(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { restaurantId, userId } = ctx.session;
+      const { clientMutationId, ...request } = input;
+      const on = await requireIngest(ctx.db, restaurantId, input.kind);
+      await requireOption(ctx.db, restaurantId, 'senderProposals');
+      await assertSupplierOwned(ctx.db, input.supplierId, restaurantId);
+      return withIdempotency(ctx, { key: clientMutationId, procedure: 'ingest.acceptSenderProposal', input: request }, () =>
+        acceptProposal(ctx.db, { restaurantId, userId, ...request, now: new Date(), on }),
+      );
+    }),
+
+  /** AU-10: "not now": the same proposal is not shown for 90 days. Writes only the audit row. */
+  dismissSenderProposal: managerProcedure
+    .input(z.object({ kind: KindEnum, sender: z.string().min(3).max(320) }))
+    .mutation(async ({ ctx, input }) => {
+      const { restaurantId, userId } = ctx.session;
+      const on = await requireIngest(ctx.db, restaurantId, input.kind);
+      await requireOption(ctx.db, restaurantId, 'senderProposals');
+      // Only what is proposed can be dismissed: a second press, or any other sender, writes nothing.
+      const shown = (await senderProposals(ctx.db, restaurantId, new Date(), on)).some((p) => p.kind === input.kind && p.sender === input.sender);
+      if (shown) await dismissProposal(ctx.db, { restaurantId, userId, kind: input.kind, sender: input.sender });
+      return { dismissed: shown };
+    }),
+
+  /** AU-10: may this invoice be the same paper as another, or was it ruled so? Null when neither. Finance roles only. */
+  copyQuestionOf: financeProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .query(async ({ ctx, input }): Promise<CopyQuestion | null> => {
+      const rid = ctx.session.restaurantId;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, rid);
+      return (await copyQuestions(ctx.db, rid, { invoiceId: input.invoiceId }))[0] ?? null;
+    }),
+
+  /**
+   * AU-10: the answer. `same` keeps the invoice out of the match and the payment; `separate` lets it
+   * go on; `reopen` takes `same` back. Works with the channels and the option off: an answer is not
+   * intake, and a question already open must never be stranded.
+   */
+  resolvePossibleDuplicate: can('intake.approve', financeProcedure)
+    .input(z.object({ invoiceId: z.string().uuid(), verdict: z.enum(['same', 'separate', 'reopen']), clientMutationId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }): Promise<CopyAnswer> => {
+      const { restaurantId, userId } = ctx.session;
+      const { clientMutationId, ...request } = input;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
+      return withIdempotency(ctx, { key: clientMutationId, procedure: 'ingest.resolvePossibleDuplicate', input: request }, async () => {
+        const out = await answerCopy(ctx.db, { restaurantId, userId, ...request });
+        if (out.match === 'first') ctx.afterCommit((db) => matchLinkedInvoice(db, restaurantId, input.invoiceId));
+        if (out.match === 'again') ctx.afterCommit(() => rematchAnswered(restaurantId, input.invoiceId));
+        return out;
+      });
     }),
 
   /** New secret for a channel; the old one stops working at once. Plaintext returned ONCE. */
@@ -586,6 +672,10 @@ export const ingestRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      // The list of senders is the owner's and management's, here as in `addSender`.
+      if (input.allowSender && ctx.session.role !== 'owner' && ctx.session.role !== 'manager') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'only the owner or management adds a sender' });
+      }
       const out = await approveOne(ctx.db, ctx.session.restaurantId, ctx.session.userId, input);
       await enqueueIngestJobs(out.job ? [out.job] : []);
       // G-09 (round 8): one page per approval — never a page nobody looked at.
@@ -643,6 +733,14 @@ export const ingestRouter = router({
         const out = await approveOne(ctx.db, ctx.session.restaurantId, ctx.session.userId, { documentId, allowSender: false });
         if (out.job) jobs.push(out.job);
         invoiceIds.push(out.invoiceId);
+        await recordAudit(ctx.db, {
+          restaurantId: ctx.session.restaurantId,
+          userId: ctx.session.userId,
+          action: 'ingest.bulk_approved',
+          entityType: 'ingest_document',
+          entityId: documentId,
+          after: { invoiceId: out.invoiceId, automationId: 'A15' },
+        });
       }
       await enqueueIngestJobs(jobs);
       return { invoiceIds };
