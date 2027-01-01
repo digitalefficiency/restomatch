@@ -138,7 +138,7 @@ export const nav: Shape<typeof he> = {
   },
   loading: 'جارٍ التحميل',
   badge: {
-    items: '{count} عناصر',
+    items: '{count, plural, one {عنصر واحد} two {عنصران} few {# عناصر} many {# عنصرًا} other {# عنصر}}',
     atRisk: '{amount} معرّض للخطر',
     owed: '{amount} أرصدة دائنة مفتوحة',
     unchecked: '{amount} لم يُفحص بعد',
