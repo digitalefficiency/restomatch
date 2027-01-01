@@ -597,6 +597,20 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   fails in the last two hours of every month (three in summer), on `main` too. A pull request opened in those hours shows a
   red unit check for that alone. The last push of #398 corrects the test (it counts the month in Israel), so nobody else
   repairs it.
+- **The CSV file of the supplier list writes the next delivery one day early** for a supplier with fixed delivery days, on
+  `main` too. The day begins at midnight in Israel, which is 22:00 UTC of the day before, and the file cuts the date from the
+  UTC text (`suppliers/vendor-columns.tsx:65`, `vendor-table.tsx:77` on `main`). The screen is right. One line repairs it.
+- The price list sells "התראות בוואטסאפ" (`marketing/he.ts:149`), while the monthly report tells every customer "ספק הוואטסאפ
+  במצב בדיקה: שום הודעה לא יוצאת עד ההפעלה" (`reports/he.ts:95`). One of the two is wrong, and the owner knows which.
+- The settings menu marks "תצוגה" while "/dashboard/settings/notifications" is open: `activeSection` knows only the
+  automations page by its path (`settings/_index/sections.ts:349`).
+- From UNSLOP-09, on `main` too: a name in the other script directly before a date flips in English (`needsIsolation` in
+  `translate.ts`); on a phone the printable credit sheet and the operator's metrics page are wider than the screen; arrows
+  on "התחלת קבלה" and "התחלת ספירה"; wide letter spacing in the Hebrew table headers of the network page; English invoice
+  screens write dates with dots; a hyphen before a name ("הזמינו מ-חקלאי העמק"); `recovery/en.ts` says "claims" beside the
+  menu's "Credit requests"; 14 dead lines in the copy guard's list; a space before the full stop in the credit letter
+  (`leaks/claims/page.tsx:231`); no gap between the product table of a consolidated invoice and the strip under it.
+- `recovery.report.whatsappNote` ("… (stub) …") is a text that no screen shows any more.
 - Contract import, last check: one new product is marked "חדשים", the plural (#417).
 - English contract cards write the unit in Hebrew, "per ק״ג" (#417).
 - English catalogue on a phone: the hint in the search field is cut (#417).
