@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, eq, inArray, paymentDeductions, recoveryClaims, recoveryEvents, sql, type Database, type RecoveryStatus } from '@restomatch/db';
+import { and, creditNotes, eq, inArray, paymentDeductions, recoveryClaims, recoveryEvents, sql, type Database, type RecoveryStatus } from '@restomatch/db';
 import { recordAudit } from '../audit';
 import { appError } from '../errors';
 import { NEVER_CLAIMABLE_TYPES, vatBasisOf } from '../lib/claims';
@@ -134,6 +134,7 @@ export interface OpenGap {
   discrepancyId: string;
   invoiceId: string;
   type: string;
+  status: RecoveryStatus;
   /** The supplier was already told (a letter or a message went out). */
   told: boolean;
   productName: string | null;
@@ -182,6 +183,7 @@ export async function openGapsOf(db: Database, restaurantId: string, invoiceIds:
             discrepancyId: String(r.discrepancy_id),
             invoiceId: String(r.invoice_id),
             type: String(r.type),
+            status: String(r.status) as RecoveryStatus,
             told: r.letter_sent_at != null || r.status !== 'claimed',
             productName: (r.product_name as string | null) ?? null,
             productNameEn: (r.product_name_en as string | null) ?? null,
@@ -202,14 +204,9 @@ export interface Taken {
   amountAgorot: number;
   /** Of a gap: the same, on the request's own basis. */
   claimAgorot: number | null;
-  /** Of a gap: nothing is owed on the request after it. */
+  /** Of a gap: nothing is owed on the request after it; and where the request stood, for the undo. */
   closes?: boolean;
-}
-/** What the undo needs of one gap: where its request stood. */
-export interface TakenGap {
-  claimId: string;
-  claimAgorot: number;
-  fromStatus: RecoveryStatus;
+  fromStatus?: RecoveryStatus;
 }
 
 interface Who {
@@ -281,10 +278,10 @@ async function followCredits(w: Who, of: { creditNoteIds: readonly string[]; cla
 
 /**
  * Write what came off, and move the requests with it. The caller holds the recovery lock and has
- * just computed `taken` under it. Returns where each gap's request stood, for the undo.
+ * just computed `taken` under it.
  */
-export async function takeOff(w: Who, taken: readonly Taken[], payDay: Date, now: Date): Promise<TakenGap[]> {
-  if (taken.length === 0) return [];
+export async function takeOff(w: Who, taken: readonly Taken[], payDay: Date, now: Date): Promise<void> {
+  if (taken.length === 0) return;
   const rid = w.restaurantId;
   const creditNoteIds = taken.flatMap((t) => (t.creditNoteId ? [t.creditNoteId] : []));
   await freezeValue(w.db, rid, await creditsOf(w.db, rid, { creditNoteIds }));
@@ -292,7 +289,6 @@ export async function takeOff(w: Who, taken: readonly Taken[], payDay: Date, now
     taken.map((t) => ({ restaurantId: rid, invoiceId: t.invoiceId, claimId: t.claimId, creditNoteId: t.creditNoteId, amountAgorot: t.amountAgorot, vatBasis: 'incl_vat' as const, createdBy: w.userId, createdAt: now })),
   );
   const gaps = taken.filter((t) => t.kind === 'gap');
-  const before: TakenGap[] = [];
   const closing: string[] = [];
   if (gaps.length) {
     const claims = await w.db
@@ -308,24 +304,23 @@ export async function takeOff(w: Who, taken: readonly Taken[], payDay: Date, now
       const whole = gap.closes === true || c.creditedAgorot + agorot >= c.amountAgorot;
       if (whole) closing.push(c.id);
       const to = whole ? ('credited' as const) : c.status;
-      before.push({ claimId: c.id, claimAgorot: agorot, fromStatus: c.status });
       await w.db.update(recoveryClaims).set({ status: to, creditedAgorot: c.creditedAgorot + agorot }).where(and(eq(recoveryClaims.id, c.id), eq(recoveryClaims.restaurantId, rid)));
       await w.db.insert(recoveryEvents).values(event(rid, { claimId: c.id, from: c.status, to, note: OFFSET_NOTE, at: now, agorot }));
     }
   }
   await followCredits(w, { creditNoteIds, claimIds: closing }, payDay, now);
-  return before;
 }
 
-/** Take back everything that came off these invoices. `gaps` is what `takeOff` returned for them. */
-export async function putBack(w: Who, invoiceIds: readonly string[], gaps: readonly TakenGap[], now: Date): Promise<void> {
+/** Take back everything that came off these invoices. `taken` is what the mark recorded for them. */
+export async function putBack(w: Who, invoiceIds: readonly string[], taken: readonly Taken[], now: Date): Promise<void> {
   if (invoiceIds.length === 0) return;
   const rid = w.restaurantId;
   const gone = await w.db
     .delete(paymentDeductions)
     .where(and(eq(paymentDeductions.restaurantId, rid), inArray(paymentDeductions.invoiceId, [...invoiceIds])))
     .returning({ claimId: paymentDeductions.claimId, creditNoteId: paymentDeductions.creditNoteId, amountAgorot: paymentDeductions.amountAgorot });
-  for (const g of [...gaps].sort((a, b) => a.claimId.localeCompare(b.claimId))) {
+  const gaps = taken.flatMap((t) => (t.kind === 'gap' && t.claimId && t.claimAgorot && t.fromStatus ? [{ claimId: t.claimId, claimAgorot: t.claimAgorot, fromStatus: t.fromStatus }] : []));
+  for (const g of gaps.sort((a, b) => a.claimId.localeCompare(b.claimId))) {
     const rows = gone.filter((r) => r.claimId === g.claimId);
     if (rows.length === 0) continue;
     const [c] = await w.db.select().from(recoveryClaims).where(and(eq(recoveryClaims.id, g.claimId), eq(recoveryClaims.restaurantId, rid))).for('update');
@@ -448,3 +443,81 @@ export async function unsettleCredit(w: Who, settlementId: string, now = new Dat
   return { creditNoteId: row.creditNoteId };
 }
 
+
+// ── taking a recorded credit back ────────────────────────────────────────────
+
+/** Remove a credit by which no money came off: its requests go back to what they were before it. */
+export async function removeCredit(db: Database, restaurantId: string, note: { id: string; createdAt: Date }, actorId: string, now = new Date()): Promise<void> {
+  const own = and(eq(paymentDeductions.restaurantId, restaurantId), eq(paymentDeductions.creditNoteId, note.id));
+  const rows = await db.select({ claimId: paymentDeductions.claimId }).from(paymentDeductions).where(own).for('update');
+  const inUse = () => appError('CONFLICT', 'credit.inUse', 'credit.inUse');
+  // A row with a request only says that this paper documents it; any other row is money.
+  if (rows.some((r) => r.claimId === null)) throw inUse();
+  const claims = rowsOf(
+    await db.execute(sql`
+      SELECT c.id, c.status, c.credited_agorot, e.from_status, e.to_status, e.amount_agorot,
+             EXISTS (SELECT 1 FROM recovery_events l WHERE l.claim_id = c.id AND l.restaurant_id = c.restaurant_id AND l.created_at > e.created_at) AS moved,
+             (SELECT cn.id FROM credit_notes cn JOIN recovery_events p ON p.claim_id = c.id AND p.restaurant_id = c.restaurant_id AND p.created_at = cn.created_at AND p.amount_agorot > 0 AND p.from_status IS NOT NULL
+              WHERE cn.restaurant_id = c.restaurant_id AND cn.supplier_id = c.supplier_id AND cn.id <> ${note.id}::uuid ORDER BY cn.created_at DESC LIMIT 1) AS earlier_id,
+             (SELECT max(p.created_at) FROM recovery_events p WHERE p.claim_id = c.id AND p.restaurant_id = c.restaurant_id AND p.created_at < e.created_at
+                AND p.amount_agorot > 0 AND p.from_status IS NOT NULL AND p.note IS DISTINCT FROM ${OFFSET_NOTE}) AS earlier_at
+      FROM recovery_claims c
+      JOIN recovery_events e ON e.claim_id = c.id AND e.restaurant_id = c.restaurant_id AND e.amount_agorot > 0 AND e.from_status IS NOT NULL
+      JOIN credit_notes n ON n.id = ${note.id}::uuid AND n.restaurant_id = c.restaurant_id AND n.created_at = e.created_at AND n.supplier_id = c.supplier_id
+      WHERE c.restaurant_id = ${restaurantId}::uuid AND e.note IS DISTINCT FROM ${OFFSET_NOTE}
+      ORDER BY c.id FOR UPDATE OF c
+    `),
+  );
+  // A request that moved on since (a person's answer, a payment) is no longer this press's to undo.
+  if (claims.some((c) => c.moved === true || (c.from_status !== 'recovered' && rows.some((r) => r.claimId === c.id)))) throw inUse();
+  await db.update(paymentDeductions).set({ creditNoteId: null }).where(own);
+  for (const c of claims) {
+    const fresh = c.to_status === 'credited' && c.from_status !== 'recovered';
+    await db
+      .update(recoveryClaims)
+      .set({
+        ...(fresh ? { status: String(c.from_status) as RecoveryStatus, creditedAgorot: Math.max(0, Number(c.credited_agorot) - Number(c.amount_agorot)) } : {}),
+        creditNoteId: (c.earlier_id as string | null) ?? null,
+        creditedAt: c.earlier_at ? new Date(c.earlier_at as string | Date) : null,
+      })
+      .where(and(eq(recoveryClaims.id, String(c.id)), eq(recoveryClaims.restaurantId, restaurantId)));
+    await db.insert(recoveryEvents).values(
+      event(restaurantId, { claimId: String(c.id), from: String(c.status) as RecoveryStatus, to: String(c.from_status) as RecoveryStatus, note: 'רישום הזיכוי בוטל', at: now, actorId }),
+    );
+  }
+  await db.delete(creditNotes).where(and(eq(creditNotes.id, note.id), eq(creditNotes.restaurantId, restaurantId)));
+}
+
+// ── the credits desk ─────────────────────────────────────────────────────────
+
+/** How long a credit that came off stays listed as such. */
+export const USED_SHOWN_DAYS = 60;
+export interface CreditsDesk {
+  /** Comes off the next payment. */
+  waiting: SupplierCredit[];
+  /** Nothing is left of it: when the last of it came off, and how. `settlementId` only where it was settled outside. */
+  used: Array<SupplierCredit & { on: string; how: 'payment' | 'outside'; settlementId: string | null }>;
+}
+export async function creditsDesk(db: Database, restaurantId: string, now = new Date()): Promise<CreditsDesk> {
+  const all = await creditsOf(db, restaurantId, 'all');
+  const last = new Map(
+    rowsOf(
+      await db.execute(sql`
+        SELECT DISTINCT ON (pd.credit_note_id) pd.credit_note_id, pd.id, pd.invoice_id, to_char(COALESCE(i.paid_at, pd.created_at) AT TIME ZONE rt.timezone, 'YYYY-MM-DD') AS day
+        FROM payment_deductions pd
+        JOIN restaurants rt ON rt.id = pd.restaurant_id
+        LEFT JOIN invoices i ON i.id = pd.invoice_id AND i.restaurant_id = pd.restaurant_id
+        WHERE pd.restaurant_id = ${restaurantId}::uuid AND pd.credit_note_id IS NOT NULL AND pd.created_at >= ${new Date(now.getTime() - USED_SHOWN_DAYS * 86_400_000).toISOString()}::timestamptz
+        ORDER BY pd.credit_note_id, pd.created_at DESC, pd.id`),
+    ).map((r) => [String(r.credit_note_id), r]),
+  );
+  return {
+    waiting: all.filter((c) => c.leftAgorot > 0),
+    used: all.flatMap((c) => {
+      const r = last.get(c.creditNoteId);
+      if (!r || c.leftAgorot > 0) return [];
+      const outside = r.invoice_id == null;
+      return [{ ...c, on: String(r.day), how: outside ? ('outside' as const) : ('payment' as const), settlementId: outside ? String(r.id) : null }];
+    }).sort((a, b) => b.on.localeCompare(a.on)),
+  };
+}

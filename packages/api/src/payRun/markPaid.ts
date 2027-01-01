@@ -10,11 +10,13 @@ import { hasColumn, rowsOf } from '../lifecycle/capabilities';
 import { transitionMany, type BatchFailure, type BatchItem } from '../lifecycle/kernel';
 import { invoiceMachine, type InvoiceStatus, type PaymentMethod } from '../lifecycle/machines';
 import { paymentMarks, type PaymentMark } from '../lifecycle/paymentMarks';
+import { putBack, takeOff, type Taken } from '../recovery/creditUse';
 import { autoAdvanceOnPaid, lockRecovery } from '../recovery/service';
 import { payRunRowsOf, type HoldReason } from '../routers/payRun';
 import type { AcknowledgedFlags } from './preflight';
 import { runPreflight } from './preflightData';
 import { assertPreflightClear } from './procedures';
+import { keyOf, planPayments } from './supplierPayments';
 
 /**
  * Marking invoices as paid, and taking it back.
@@ -25,7 +27,8 @@ import { assertPreflightClear } from './procedures';
  *    people at once make one payment (the second reads that the screen changed).
  *  - The undo puts back exactly what was there: the status the mark left (from its audit row), no
  *    payment fact, and the credit requests the payment had closed as offset.
- *  - Marking never closes, deletes or changes an open credit request or a gap.
+ *  - What came off the payment (`supplierPayments.ts`) is what the person saw, worked out again under
+ *    the lock. `paid_amount` is what was really paid. Marking changes no other request and no gap.
  */
 
 export interface PayActor {
@@ -111,14 +114,30 @@ export interface MarkPaidInput {
   method: PaymentMethod;
   reference?: string;
   acknowledgedFlags: AcknowledgedFlags;
+  /**
+   * What the person saw coming off, and what they left out of this payment. Another answer now is a
+   * CONFLICT and nothing is marked. Absent: nothing comes off.
+   */
+  deductions?: { leaveOut: string[]; seen: Array<{ key: string; invoiceId: string; amountAgorot: number }> };
   clientMutationId: string;
 }
 export interface MarkPaidResult {
   /** Names this press: the message right after it takes it back with this. */
   markId: string;
   invoiceIds: string[];
+  /** The invoices' full totals, and what was really paid: the totals less what came off. */
   totalAgorot: number;
+  payAgorot: number;
   paidOn: string;
+}
+
+/** What comes off now, under the lock: exactly what the screen showed, or nothing is marked. */
+async function deductionsOf(a: PayActor, input: MarkPaidInput): Promise<Taken[]> {
+  if (!input.deductions) return [];
+  const { taken } = await planPayments(a.db, a.restaurantId, { invoiceIds: input.items.map((i) => i.invoiceId), leaveOut: input.deductions.leaveOut });
+  const lines = (rows: Array<{ key: string; invoiceId: string; amountAgorot: number }>) => rows.map((r) => `${r.key}|${r.invoiceId}|${r.amountAgorot}`).sort().join('\n');
+  if (lines(taken.map((t) => ({ key: keyOf(t), invoiceId: t.invoiceId, amountAgorot: t.amountAgorot }))) !== lines(input.deductions.seen)) throw refuse('CONFLICT', 'payment.changed');
+  return taken;
 }
 
 /** The credit requests that the payment of each invoice closes as offset, with the note they had. */
@@ -160,6 +179,9 @@ export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): P
     // a warning must have been ticked for its invoice.
     const acknowledged = await assertPreflightClear(a.db, a.restaurantId, ids, input.acknowledgedFlags, { now });
     const owners = await assertOwnerPayApprovals(a.db, a, ids);
+    const taken = await deductionsOf(a, input);
+    const cameOff = (id: string) => taken.filter((t) => t.invoiceId === id);
+    const payOf = (id: string) => agorot(rows.get(id)!.inv.totalInclVat) - cameOff(id).reduce((n, t) => n + t.amountAgorot, 0);
     const offset = await offsetClaimsOf(a, ids);
     const items: BatchItem<InvoiceStatus>[] = input.items.map((i) => ({
       id: i.invoiceId,
@@ -173,16 +195,26 @@ export function markPaid(a: PayActor, input: MarkPaidInput, now = new Date()): P
         ...(owners.has(i.invoiceId) ? { ownerRule: true } : {}),
         ...(acknowledged.has(i.invoiceId) ? { automationId: 'A19', acknowledged: acknowledged.get(i.invoiceId) } : {}),
         ...(offset.has(i.invoiceId) ? { offsetClaims: offset.get(i.invoiceId) } : {}),
+        ...(cameOff(i.invoiceId).length > 0
+          ? {
+              paidAmount: (payOf(i.invoiceId) / 100).toFixed(2),
+              // Nothing is left to transfer: the payment IS the offset.
+              ...(payOf(i.invoiceId) === 0 ? { paymentMethod: 'offset' } : {}),
+              cameOff: cameOff(i.invoiceId),
+            }
+          : {}),
       },
     }));
     const done = await transitionMany(a.db, invoiceMachine, { restaurantId: a.restaurantId, event: 'mark_paid', actorId: a.userId, items, at: now });
     if (!done.ok) throw failed(done.failures);
     const payDay = new Date(`${input.paidOn}T12:00:00Z`);
     for (const id of offset.keys()) await autoAdvanceOnPaid(a.db, a.restaurantId, id, payDay, now);
+    await takeOff(a, taken, payDay, now);
     return {
       markId,
       invoiceIds: ids,
       totalAgorot: ids.reduce((s, id) => s + agorot(rows.get(id)!.inv.totalInclVat), 0),
+      payAgorot: ids.reduce((s, id) => s + payOf(id), 0),
       paidOn: input.paidOn,
     };
   });
@@ -224,6 +256,7 @@ async function unmark(a: PayActor, ids: readonly string[], opts: { undoOf?: stri
     }),
   });
   if (!done.ok) throw failed(done.failures);
+  await putBack(a, ids, all.flatMap((m) => (Array.isArray(m.payload.cameOff) ? (m.payload.cameOff as Taken[]) : [])), now);
   for (const m of all) await reopenOffsetClaims(a, m, now);
 }
 

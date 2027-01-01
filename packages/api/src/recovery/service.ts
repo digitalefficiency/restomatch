@@ -14,6 +14,7 @@ import { creditNoteDocumentSql, creditNoteRecordedSql, TOLERATED_SQL } from '@re
 import { normalizeInvoiceNumber } from '../match/buildMatchInput';
 import { claimBasis } from './owed';
 import { isCappedAway } from './cappedAway';
+import { awaitingDocument, DOCUMENT_ARRIVED_NOTE, documentArrived, inclVatAgorot, type AwaitingDocument } from './creditUse';
 import { assertSupplierOwned } from '../tenant';
 import { appError } from '../errors';
 import { HELD_FOR_RECEIPTS_KEY } from '@restomatch/charts';
@@ -508,6 +509,8 @@ export interface RecoveryClaimListRow extends RecoveryClaimRow {
    * the supplier. The desk ranks suppliers by owed ₪ × these days.
    */
   daysOverdue: number;
+  /** Came off a payment while its credit document has not arrived (the request's own basis); 0 = nothing awaited. */
+  awaitingDocumentAgorot: number;
 }
 
 /** Waiting on the supplier this many days after the letter (or the claim) ⇒ overdue (owner 31.10: a week). */
@@ -582,6 +585,7 @@ export async function listClaims(
   // tracker and the letters ask for the cap, never Σ of the stored claim amounts.
   const basis = await claimBasis(db, restaurantId, rows as never);
   const owedOf = basis.map((b) => b.owedAgorot);
+  const awaiting = await awaitingDocument(db, restaurantId, opts.supplierId ? { supplierIds: [opts.supplierId] } : {});
   return rows.map((r, k) => {
     const status = String(r.status) as RecoveryStatus;
     const amount = int(r.amount_agorot);
@@ -627,6 +631,7 @@ export async function listClaims(
         (CHASE_STATUSES as readonly string[]).includes(status) && r.waiting_overdue === true && open && owedOf[k]! > 0
           ? int(r.days_past)
           : 0,
+      awaitingDocumentAgorot: awaiting.get(String(r.id))?.claimAgorot ?? 0,
     };
   });
 }
@@ -1056,6 +1061,8 @@ export interface RecordCreditNoteInput {
   note?: string | null;
   /** Client-generated per form submission: a double submit records the note once. */
   idempotencyKey?: string;
+  /** The same credit incl. VAT, when the paper prints it; else the supplier's rate gives it. Frozen on the note. */
+  totalAgorot?: number;
   /** The credit-note document this was recorded from (recovery/creditDocument.ts only): it becomes the note's key. */
   documentId?: string;
   actorId?: string | null;
@@ -1188,8 +1195,12 @@ export async function recordCreditNote(
   const claims = (await loadOwnedClaims(db, restaurantId, [...new Set(input.claimIds)], true)).sort(
     (a, b) => a.claimedAt.getTime() - b.claimedAt.getTime() || a.id.localeCompare(b.id),
   );
+  // A gap that already came off a payment only waits for this document: the credit closes it and
+  // never comes off again. A credit LINE cannot: its invoice's total is lower by it already.
+  const awaiting = input.invoiceLineId ? new Map<string, AwaitingDocument>() : await awaitingDocument(db, restaurantId, { claimIds: claims.map((c) => c.id) });
   for (const c of claims) {
     if (c.supplierId !== supplierId) throw notFound('claim');
+    if (awaiting.has(c.id)) continue;
     if (!(CREDITABLE as readonly string[]).includes(c.status) || c.creditedAgorot >= c.amountAgorot) {
       throw new TRPCError({ code: 'CONFLICT', message: `claim is ${c.status}` });
     }
@@ -1217,6 +1228,7 @@ export async function recordCreditNote(
         supplierId,
         number,
         amountAgorot,
+        totalAgorot: input.invoiceLineId ? null : (input.totalAgorot ?? inclVatAgorot(amountAgorot, 'excl', await creditVatRateBp(db, restaurantId, supplierId))),
         issuedOn,
         source: input.invoiceLineId ? 'invoice_line' : 'manual',
         invoiceLineId: input.invoiceLineId ?? null,
@@ -1236,15 +1248,24 @@ export async function recordCreditNote(
   }
   if (!note) throw new Error('credit note insert failed');
 
-  const { allocations, remainder } = allocateCredit(amountAgorot, claims);
+  const { allocations, remainder } = allocateCredit(
+    amountAgorot,
+    claims.map((c) => {
+      const waits = awaiting.get(c.id)?.claimAgorot ?? 0;
+      return c.status === 'recovered' ? { id: c.id, amountAgorot: waits, creditedAgorot: 0 } : { id: c.id, amountAgorot: c.amountAgorot + waits, creditedAgorot: c.creditedAgorot };
+    }),
+  );
   const byId = new Map(claims.map((c) => [c.id, c]));
   for (const a of allocations) {
     const c = byId.get(a.id)!;
+    const gap = awaiting.get(a.id);
+    const documented = gap ? Math.min(a.agorot, gap.claimAgorot) : 0;
+    const fresh = a.agorot - documented;
+    if (gap && documented > 0) await documentArrived(db, restaurantId, note.id, gap, documented);
     await db
       .update(recoveryClaims)
       .set({
-        status: 'credited',
-        creditedAgorot: c.creditedAgorot + a.agorot,
+        ...(fresh > 0 ? { status: 'credited' as const, creditedAgorot: c.creditedAgorot + fresh } : {}),
         creditNoteId: note.id,
         creditedAt: at,
       })
@@ -1253,10 +1274,10 @@ export async function recordCreditNote(
       restaurantId,
       claimId: c.id,
       fromStatus: c.status,
-      toStatus: 'credited',
+      toStatus: fresh > 0 ? 'credited' : c.status,
       amountAgorot: a.agorot,
       actorId: input.actorId ?? null,
-      note: number ? `credit note ${number}` : null,
+      note: fresh === 0 ? DOCUMENT_ARRIVED_NOTE : number ? `credit note ${number}` : null,
       createdAt: at,
     });
   }

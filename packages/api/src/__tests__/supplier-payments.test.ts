@@ -44,13 +44,13 @@ describe('allocateDeductions', () => {
   it('gaps come off their own invoice first, credits fill what is left, and the rest waits', () => {
     const t = allocateDeductions(
       [inv('a', 1000), inv('b', 500)],
-      [{ key: 'g', invoiceId: 'b', claimId: 'g', owedAgorot: 100, leftAgorot: 118 }],
+      [{ key: 'g', invoiceId: 'b', claimId: 'g', owedAgorot: 100, leftAgorot: 118, status: 'claimed' }],
       [{ key: 'c', creditNoteId: 'c', leftAgorot: 2000 }],
     );
     expect(t.map((x) => [x.kind, x.invoiceId, x.amountAgorot])).toEqual([['gap', 'b', 118], ['credit', 'a', 1000], ['credit', 'b', 382]]);
   });
   it('a gap above its invoice takes only the invoice, and only that share of the request', () => {
-    const [t] = allocateDeductions([inv('a', 59)], [{ key: 'g', invoiceId: 'a', claimId: 'g', owedAgorot: 100, leftAgorot: 118 }], []);
+    const [t] = allocateDeductions([inv('a', 59)], [{ key: 'g', invoiceId: 'a', claimId: 'g', owedAgorot: 100, leftAgorot: 118, status: 'claimed' }], []);
     expect(t).toMatchObject({ amountAgorot: 59, claimAgorot: 50, closes: false });
   });
   it('a negative or empty total is never below zero', () => {

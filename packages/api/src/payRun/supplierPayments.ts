@@ -1,4 +1,4 @@
-import { sql, type Database } from '@restomatch/db';
+import { sql, type Database, type RecoveryStatus } from '@restomatch/db';
 import { creditsOf, openGapsOf, type Taken } from '../recovery/creditUse';
 
 /**
@@ -49,6 +49,7 @@ export interface PlanGap {
   claimId: string;
   owedAgorot: number;
   leftAgorot: number;
+  status: RecoveryStatus;
 }
 export interface PlanCredit {
   key: string;
@@ -69,7 +70,7 @@ export function allocateDeductions(invoices: readonly PlanInvoice[], gaps: reado
     room.set(g.invoiceId, room.get(g.invoiceId)! - amountAgorot);
     const closes = amountAgorot === g.leftAgorot;
     const claimAgorot = closes ? g.owedAgorot : Math.min(g.owedAgorot, Math.round((g.owedAgorot * amountAgorot) / g.leftAgorot));
-    taken.push({ kind: 'gap', invoiceId: g.invoiceId, creditNoteId: null, claimId: g.claimId, amountAgorot, claimAgorot, closes });
+    taken.push({ kind: 'gap', invoiceId: g.invoiceId, creditNoteId: null, claimId: g.claimId, amountAgorot, claimAgorot, closes, fromStatus: g.status });
   }
   for (const c of credits) {
     let left = c.leftAgorot;
@@ -89,7 +90,7 @@ const rowsOf = (res: unknown) =>
 
 export const creditKey = (creditNoteId: string) => `credit:${creditNoteId}`;
 export const gapKey = (claimId: string) => `gap:${claimId}`;
-const keyOf = (t: Pick<Taken, 'creditNoteId' | 'claimId'>) => (t.claimId ? gapKey(t.claimId) : creditKey(t.creditNoteId!));
+export const keyOf = (t: Pick<Taken, 'creditNoteId' | 'claimId'>) => (t.claimId ? gapKey(t.claimId) : creditKey(t.creditNoteId!));
 
 /** What is planned for these invoices, with what `markPaid` writes. An id of another restaurant is not in it. */
 export async function planPayments(
