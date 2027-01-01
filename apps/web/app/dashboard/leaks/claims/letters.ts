@@ -1,5 +1,9 @@
 import type { LeakBreakdownInvoice, LeakBreakdownLine } from '@restomatch/charts';
 import { claimableLines, vatBasisOf, type VatBasis } from '@restomatch/api';
+import { formatDate } from '@/lib/i18n/format';
+import type { Locale } from '@/lib/i18n/config';
+import { leaks } from '@/lib/i18n/messages/leaks';
+import { createTranslator } from '@/lib/i18n/translate';
 
 /**
  * The claim-letter model (pure, unit-tested): ONE letter per supplier. A letter
@@ -434,4 +438,22 @@ export function lettersFromServer(
   // Already sent: the same rule as buildLetters (one row per supplier, the latest send).
   const { sent } = buildLetters({ month: [], tracked });
   return { letters, sent };
+}
+
+/**
+ * The months a letter is about, from its OWN lines (a letter holds every approved request that
+ * was not sent, whatever its month): "דצמבר 2026", "אוקטובר עד דצמבר 2026", "נובמבר 2026 עד ינואר 2027".
+ * Null when no line has a date: then the subject names no month.
+ */
+export function letterMonths(letter: Pick<SupplierLetter, 'beforePayment' | 'forCredit'>, locale: Locale): string | null {
+  const times = [...letter.beforePayment, ...letter.forCredit].flatMap((l) => (l.invoiceDate ? [new Date(l.invoiceDate).getTime()] : []));
+  if (times.length === 0) return null;
+  const first = Math.min(...times);
+  const last = Math.max(...times);
+  const year = (at: number) => formatDate(at, locale, { year: 'numeric' });
+  const monthYear = (at: number) => formatDate(at, locale, { month: 'long', year: 'numeric' });
+  const to = monthYear(last);
+  if (monthYear(first) === to) return to;
+  const from = year(first) === year(last) ? formatDate(first, locale, { month: 'long' }) : monthYear(first);
+  return createTranslator(locale, leaks)('claims.monthRange', { from, to });
 }

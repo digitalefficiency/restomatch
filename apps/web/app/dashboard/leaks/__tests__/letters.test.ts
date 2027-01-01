@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LeakBreakdownInvoice, LeakBreakdownLine } from '@restomatch/charts';
 import { activeMembershipOf } from '@/lib/activeRestaurant';
 import { formatIls } from '@/lib/money';
-import { approvedNotClaimed, buildLetters, daysLeft, letterAgorotFor, lettersFromServer, lineMath, sumAgora, type ServerLetter, type TrackedClaim } from '../claims/letters';
+import { approvedNotClaimed, buildLetters, daysLeft, letterAgorotFor, letterMonths, lettersFromServer, lineMath, sumAgora, type ServerLetter, type TrackedClaim } from '../claims/letters';
 import { lineMathText } from '../claims/why';
 import { leakStateOf, zeroNoteOf } from '../states';
 
@@ -453,5 +453,71 @@ describe('owner decision 31.10: MISSING_ON_INVOICE is never claimed', () => {
     const { letters, undecided } = buildLetters({ month: [inv], tracked: [] });
     expect(letters.flatMap((l) => [...l.beforePayment, ...l.forCredit]).map((l) => l.key)).toEqual(['ph']);
     expect(undecided.count).toBe(0);
+  });
+});
+
+describe('the subject names the months of the letter’s own lines', () => {
+  const letter = (...dates: Array<string | null>) =>
+    lettersFromServer(
+      [
+        {
+          supplierId: 's1',
+          supplierName: 'קצביית הכרם',
+          supplierNameEn: null,
+          beforePayment: dates.slice(0, 1).map((d, i) => serverLine(`a${i}`, d)),
+          forCredit: dates.slice(1).map((d, i) => serverLine(`b${i}`, d)),
+          claimIds: [],
+        },
+      ],
+      [],
+    ).letters[0]!;
+  const serverLine = (id: string, invoiceDate: string | null): ServerLetter['forCredit'][number] => ({
+    claimId: id,
+    discrepancyId: id,
+    invoiceId: id,
+    invoiceNumber: id,
+    invoiceDate,
+    type: 'PRICE_HIGHER',
+    severity: 'warn',
+    productName: 'אנטריקוט',
+    productNameEn: null,
+    lineDescription: null,
+    lineDescriptionEn: null,
+    amountAgorot: 100,
+    basis: 'excl',
+    expected: null,
+    actual: null,
+    deltaAmount: null,
+  });
+
+  it.each([
+    ['one month', ['2026-12-05T10:00:00Z', '2026-12-28T10:00:00Z'], 'דצמבר 2026', 'December 2026'],
+    ['several, in any order', ['2026-12-28T10:00:00Z', '2026-10-05T10:00:00Z'], 'אוקטובר עד דצמבר 2026', 'October to December 2026'],
+    ['across a year', ['2026-11-05T10:00:00Z', '2027-01-01T10:00:00Z'], 'נובמבר 2026 עד ינואר 2027', 'November 2026 to January 2027'],
+    ['a line with no date changes nothing', [null, '2026-10-05T10:00:00Z'], 'אוקטובר 2026', 'October 2026'],
+    ['the Israel day, not the UTC one', ['2026-12-31T22:30:00Z'], 'ינואר 2027', 'January 2027'],
+  ] as Array<[string, Array<string | null>, string, string]>)('%s', (_why, dates, he, en) => {
+    expect(letterMonths(letter(...dates), 'he')).toBe(he);
+    expect(letterMonths(letter(...dates), 'en')).toBe(en);
+  });
+  it('no dated line: no month at all', () => {
+    expect(letterMonths(letter(null, null), 'he')).toBeNull();
+  });
+  it('the sentence, with and without months; the page says the day', async () => {
+    const { leaks } = await import('@/lib/i18n/messages/leaks');
+    const { createTranslator } = await import('@/lib/i18n/translate');
+    const he = createTranslator('he', leaks);
+    const en = createTranslator('en', leaks);
+    const plain = (s: string) => s.replace(/[\u2066-\u2069\u200e\u200f]/g, '');
+    expect(plain(he('claims.subject', { months: 'אוקטובר 2026' }))).toBe('הנדון: בקשת זיכוי — פערים בחשבוניות אוקטובר 2026');
+    expect(he('claims.subjectNoMonth')).toBe('הנדון — בקשת זיכוי על פערים בחשבוניות');
+    expect(en('claims.subjectNoMonth')).toBe('Re: credit request for invoice discrepancies');
+    expect(plain(he('claims.subtitle', { date: '01.01.2027' }))).toBe('מכתב לכל ספק · נכון ל-01.01.2027');
+  });
+  it('the page never puts the screen’s month in a letter', async () => {
+    const { readFileSync } = await import('node:fs');
+    const page = readFileSync(new URL('../claims/page.tsx', import.meta.url), 'utf8');
+    expect(page).not.toContain('hero.monthStart');
+    expect(page.match(/subjectOf\(letter\)/g)).toHaveLength(2);
   });
 });
