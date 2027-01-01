@@ -6,7 +6,9 @@ import { localDateKey } from '../contracts/core';
 import { canonicalJson } from '../lifecycle/kernel';
 import { CONSOLIDATED_COVERS_NOTES } from '../lifecycle/predicates';
 import {
+  ROUNDING_AGOROT,
   loadConsolidatedContext,
+  notGoodsOf,
   notesOf,
   productKey,
   proposalOf,
@@ -37,10 +39,9 @@ import {
 /**
  * AU-09 · the proposal a person checks, and the record that they did. The record is an audit row and
  * nothing else: it links no note, closes no gap, approves and pays nothing, and no leak, claim,
- * ledger or pay-run figure reads it. `latestSetChoice` is what a later package may read, and of it
- * only `clean` and `upToDate`, both of which must be true. Both are answers about now. A package that
- * lets money out on them must call it INSIDE the transaction that does so: an answer read before it may
- * be untrue by the time the money is out.
+ * ledger or pay-run figure reads it. No right depends on it either: a
+ * payment on hold is released by the owner or management, with all of this in front of them, whatever
+ * `clean` and `upToDate` say.
  */
 
 // ── What was checked, so that a change shows ─────────────────────────────────
@@ -88,6 +89,9 @@ function stampOf(ctx: ConsolidatedContext, notes: readonly DeliveryNoteData[]): 
 /** What the screen showed, as one token: a check is recorded only for what is still so. */
 const seenOf = (s: Stamp) => sha(s);
 
+/** ₪ of lines marked "not a product" that no order of the notes carries: in and out apart. */
+type NotGoods = ReturnType<typeof notGoodsOf>;
+
 // ── The record ────────────────────────────────────────────────────────────────
 
 /**
@@ -109,7 +113,7 @@ export interface SetReview {
   /** Numbers of other month invoices of the same time whose notes nobody knows: one may bill these. */
   sameMonth: Array<string | null>;
   /** Lines marked "not a product" that are not ₪0: nothing compares them. */
-  notGoods: ConsolidatedContext['notGoods'];
+  notGoods: NotGoods;
 }
 
 /** The last check of a consolidated invoice's notes (server-side: it holds a user id). */
@@ -126,10 +130,14 @@ export interface ConsolidatedSetChoice {
   result: CheckedResult;
   review: SetReview;
   /**
-   * Nothing is left to ask now, whatever was true at the press: these notes are the one set that fits,
-   * there is no gap and no part of one beyond rounding, nothing to review, no finding on the invoice
-   * itself (totals or VAT that do not add up), and the invoice still waits for a check (it is not
-   * matched, approved, paid, or being read again).
+   * The system has nothing left to ask now, whatever was true at the press: these notes are the one set
+   * that fits, there is no gap and no part of one beyond rounding, nothing to review, no finding on the
+   * invoice itself (totals or VAT that do not add up), and the invoice still waits for a check (it is
+   * not matched, approved, paid, or being read again).
+   *
+   * It is not "nothing is wrong", and no right may depend on it. It cannot see that one of these notes
+   * is billed on an ordinary invoice which the matcher paired to nothing, or to one note of two; on a
+   * month invoice whose numbers are on no receipt; or on an invoice more than 30 days away.
    */
   clean: boolean;
   subtotalAgorot: number;
@@ -204,8 +212,7 @@ async function openNotesOf(db: Database, restaurantId: string, ctx: Consolidated
 /**
  * The check that stands for this invoice: null when nobody checked it, or the last check was taken
  * back. All it says of the invoice is worked out from the invoice and the notes as they are now, by the
- * same function as the press. A caller that acts on a check requires `upToDate` and `clean`, and asks
- * inside the transaction that acts. `loaded` saves the read when the caller has it already.
+ * same function as the press. `loaded` saves the read when the caller has it already.
  */
 export async function latestSetChoice(
   db: Database,
@@ -278,7 +285,7 @@ export interface ConsolidatedSetProposal {
     billedTwice: ConsolidatedReviewItem[];
     /** Other month invoices of the same time whose notes nobody knows. */
     sameMonth: OtherInvoice[];
-    notGoods: ConsolidatedContext['notGoods'];
+    notGoods: NotGoods;
     notInSystem: number;
     /** Notes of the period left out because a person checked another invoice against them. */
     checkedElsewhere: number;
@@ -347,7 +354,7 @@ async function loadSets(db: Database, restaurantId: string, invoiceId: string): 
 interface Compared {
   option: SetOption;
   proposal: ConsolidatedProposal;
-  review: { billedTwice: ConsolidatedReviewItem[]; otherMonth: ConsolidatedReviewItem[]; sameMonth: OtherInvoice[] };
+  review: { billedTwice: ConsolidatedReviewItem[]; otherMonth: ConsolidatedReviewItem[]; sameMonth: OtherInvoice[]; notGoods: NotGoods };
 }
 
 /** The invoice against these notes; null when they are not all open to it. */
@@ -371,7 +378,6 @@ function compare({ free, taken, outside, bills }: Loaded, grIds: readonly string
   /** Null when no line of the gap is this note's: its ₪ is not known here, and is never ₪0. */
   const amountOf = (cause: 'billedTwice' | 'otherMonth', number: string) =>
     residual.parts[cause].lines.filter((l) => l.noteNumber === number).reduce((s, l) => s + l.agorot, 0) / 100 || null;
-  const { month } = found.window;
   const billedOn = new Map([
     ...[...outside].flatMap(([n, o]) => (o.why === 'billedTwice' ? [[n, o.otherInvoice] as const] : [])),
     ...twice.map((t) => [t.note.number!, t.by] as const),
@@ -398,9 +404,8 @@ function compare({ free, taken, outside, bills }: Loaded, grIds: readonly string
           ...(bills.sameNumber ? [twiceItem(null, bills.sameNumber)] : []),
         ],
       ),
-      sameMonth: bills.unknownMonths
-        .filter((o) => o.months.some((m) => m.start < month.end && month.start < m.end))
-        .map(({ invoiceId, invoiceNumber }) => ({ invoiceId, invoiceNumber })),
+      sameMonth: bills.sameMonth,
+      notGoods: notGoodsOf(free, found.notes),
       otherMonth: items(
         'note_other_month',
         [...outside].flatMap(([noteNumber, o]) =>
@@ -432,8 +437,6 @@ function addsUp(ctx: ConsolidatedContext): boolean {
   return excl != null && vat != null && incl != null && isRounding(ag(Number(excl)) + ag(Number(vat)) - ag(Number(incl)));
 }
 
-/** Agorot that only rounding makes: what a product or a whole invoice may be off by and still fit. */
-const ROUNDING_AGOROT = 5;
 const isRounding = (agorot: number) => Math.abs(agorot) <= ROUNDING_AGOROT;
 
 /**
@@ -452,7 +455,7 @@ function verdictOf({ free, found }: Loaded, { option, proposal, review: items }:
     beingCounted: [...free.pendingNoteNumbers].sort(),
     cut: found.truncated,
     sameMonth: items.sameMonth.map((o) => o.invoiceNumber),
-    notGoods: free.notGoods,
+    notGoods: items.notGoods,
   };
   const { residual } = option;
   const clean =
@@ -500,7 +503,6 @@ export async function consolidatedSetProposal(db: Database, restaurantId: string
     chosen,
     flags: {
       ...shown.review,
-      notGoods: ctx.notGoods,
       notInSystem: ctx.missingNoteNumbers.size,
       checkedElsewhere: [...taken.values()].filter((t) => t.checked).length,
     },
