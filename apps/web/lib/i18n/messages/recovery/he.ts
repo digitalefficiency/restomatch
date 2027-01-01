@@ -22,8 +22,8 @@ export const he = {
     heldForCount: 'פערים בסך {amount} בחשבונית שממתינה לספירה — ייבדקו מחדש כשהספירה תיסגר',
     outstandingHint: 'כסף שעוד אמור לחזור אליכם מספקים · מתוך {claimed} שביקשתם {count, plural, one {בבקשה אחת} other {ב-# בקשות}}',
     outstandingHintUnsent:
-      'כסף שעוד אמור לחזור אליכם מספקים · מתוך {claimed} שהוחלט לבקש {count, plural, one {בבקשה אחת} other {ב-# בקשות}}',
-    notSentYet: 'מזה {amount} עוד לא נשלחו לספקים.',
+      'אמור לחזור אליכם מספקים · מתוך {claimed} שהוחלט לבקש {count, plural, one {בבקשה אחת} other {ב-# בקשות}}',
+    notSentYet: 'מזה {amount} עוד לא נשלחו.',
     rate: 'שיעור זיכוי',
     rateHint: 'זוכה ÷ נדרש',
     returnedThisMonthLabel: 'הוחזר החודש',
