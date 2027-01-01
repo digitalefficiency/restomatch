@@ -57,7 +57,8 @@ export function useLetterSend(letters: SentLetterNotice[], opts: { canAddPhone: 
     setEntries((xs) => xs.map((x) => (x.letterId === letterId ? { ...x, ...p } : x)));
 
   async function record(press: LetterPress) {
-    const { phone: _phone, supplier: _supplier, ...input } = press;
+    const { supplierId, claimIds, channel, token, letterId, fingerprint, text } = press;
+    const input = { supplierId, claimIds, channel, token, letterId, fingerprint, text };
     patch(press.letterId, { state: 'saving' });
     try {
       const sent = await send.mutateAsync(input);

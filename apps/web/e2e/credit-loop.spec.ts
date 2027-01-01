@@ -129,7 +129,8 @@ for (const [where, viewport] of [
         (select count(*)::int from recovery_claims c where c.letter_id = l.id and c.status = 'letter_sent') as claims,
         jsonb_array_length(l.content_snapshot->'lines') as lines
       from claim_letters l where l.supplier_id = ${first} and l.sent_at >= ${startedAt}`;
-    expect(row).toMatchObject({ status: 'sent', channel: 'whatsapp', text: sent.text });
+    // The record is the message as it went out, without the link itself.
+    expect(row).toMatchObject({ status: 'sent', channel: 'whatsapp', text: sent.text.replace(/\/s\/c\/\S+/, '/s/c/…') });
     expect(row!.claims).toBe(row!.lines);
 
     await page.reload();
