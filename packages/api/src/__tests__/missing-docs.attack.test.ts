@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   applyAuditImmutableRls,
   applyAuthCredentialTables,
@@ -13,6 +13,7 @@ import {
   restaurants,
   suppliers,
   testDbUrl,
+  users,
   type Database,
 } from '@restomatch/db';
 import { appRouter } from '../index';
@@ -44,7 +45,7 @@ beforeAll(async () => {
     await ownerDb.update(restaurants).set({ settings: { features: { all: true } } as never }).where(eq(restaurants.id, t.restaurantId));
     await ownerDb
       .update(suppliers)
-      .set({ contactEmail: 'supplier@target.test', contactWhatsapp: '0541234567' })
+      .set({ contactEmail: 'supplier@target.example.com', contactWhatsapp: '0541234567' })
       .where(eq(suppliers.id, t.supplierId));
   }
   // Only the victim has something missing.
@@ -84,9 +85,13 @@ describe('missingDocs · attack', () => {
 
   it('no message is ever addressed to a supplier', async () => {
     await caller(B, 'bookkeeper').missingDocs.requestDraft({ supplierId: B.supplierId, month });
+    // A provider exists (only looked at), and with one a reserved address is dropped as undeliverable.
+    vi.stubEnv('RESEND_API_KEY', 'test-only');
+    await ownerDb.update(users).set({ email: 'au18-owner-b@example.com' }).where(eq(users.id, B.ownerUserId));
     await caller(B, 'bookkeeper').missingDocs.sendNow({ month });
+    vi.unstubAllEnvs();
     const rows = (await ownerDb.select().from(notificationsOutbox)).filter((r) => !r.target.startsWith('ops-')); // the fixture's own rows
-    expect(rows.map((r) => r.target)).toEqual(['owner-B@attack.test']);
+    expect(rows.map((r) => r.target)).toEqual(['au18-owner-b@example.com']);
     expect(rows[0]!.restaurantId).toBe(B.restaurantId);
   });
 });

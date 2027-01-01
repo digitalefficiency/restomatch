@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { eq, restaurants, type Database, type UserRole } from '@restomatch/db';
 import { recordAudit } from '../audit';
+import { providerConfigured } from '../notifications/delivery';
 import { appBaseUrl } from '../notifications/notify';
 import {
   MISSING_DOCS_ID,
@@ -37,7 +38,7 @@ export interface SendMissingDocsResult {
   /** When it goes out, if later than now (night, Shabbat). */
   scheduledAt: Date | null;
   /** Why nothing was queued. */
-  reason?: 'already_sent' | 'empty' | 'no_address';
+  reason?: 'already_sent' | 'empty' | 'no_address' | 'not_connected';
 }
 
 export const missingDocsRouter = router({
@@ -59,6 +60,8 @@ export const missingDocsRouter = router({
       const now = new Date();
       const report = await missingDocsReport(ctx.db, rid, await monthOf(ctx.db, rid, input.month, now), now);
       if (report.openItems === 0) return { queued: false, scheduledAt: null, reason: 'empty' };
+      // A queued row would be parked and still use up the person's one message for this month.
+      if (!providerConfigured('email')) return { queued: false, scheduledAt: null, reason: 'not_connected' };
       const res = await queueMissingDocs(ctx.db, { restaurantId: rid, report, audience: { userIds: [userId] }, baseUrl: appBaseUrl(), now });
       if (res.failed > 0) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'the report was not queued' });
       if (res.enqueued === 0) return { queued: false, scheduledAt: null, reason: res.deduped > 0 ? 'already_sent' : 'no_address' };

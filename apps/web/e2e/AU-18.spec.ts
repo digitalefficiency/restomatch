@@ -211,18 +211,32 @@ test.describe('AU-18 · missing documents', () => {
     expect(n).toEqual({ opened: 1, toSupplier: 0 });
   });
 
-  test('"שלחו לי את הדוח" queues one message to the person, once a month', async ({ page }) => {
+  test('"שלחו לי את הדוח": with no e-mail provider it says so and queues nothing', async ({ page }) => {
+    // This server has no provider, as the product today. Queueing, once a month, is held by missing-docs.test.ts.
     await signIn(page, 'bookkeeper');
     await setLocale(page, 'he');
-    for (const said of [/^הדוח (בדרך|יישלח) אליכם/, 'הדוח לחודש הזה כבר נשלח אליכם.']) {
+    await page.goto(`${PATH}?month=${MONTH}`);
+    await page.getByTestId('missing-docs-send').click();
+    await expect(page.getByTestId('missing-docs-sent')).toHaveText('שליחת מיילים עוד לא מחוברת');
+    const sql = e2eSql();
+    const rows = await sql`select 1 from notifications_outbox where dedupe_key like 'au:A23:%'`;
+    await sql.end();
+    expect(rows).toHaveLength(0);
+  });
+
+  test('what the button says when the report was queued, and when it already was', async ({ page }) => {
+    await signIn(page, 'bookkeeper');
+    await setLocale(page, 'he');
+    for (const [answer, said] of [
+      [{ queued: true, scheduledAt: null }, 'הדוח בדרך אליכם במייל.'],
+      [{ queued: false, scheduledAt: null, reason: 'already_sent' }, 'הדוח לחודש הזה כבר נשלח אליכם.'],
+    ] as const) {
+      await page.route('**/api/trpc/missingDocs.sendNow**', (r) => r.fulfill({ json: [{ result: { data: { json: answer } } }] }));
       await page.goto(`${PATH}?month=${MONTH}`);
       await page.getByTestId('missing-docs-send').click();
       await expect(page.getByTestId('missing-docs-sent')).toHaveText(said);
+      await page.unroute('**/api/trpc/missingDocs.sendNow**');
     }
-    const sql = e2eSql();
-    const rows = await sql<{ target: string }[]>`select target from notifications_outbox where dedupe_key like 'au:A23:%'`;
-    await sql.end();
-    expect(rows.map((r) => r.target)).toEqual(['bookkeeper@kfar-hazeitim.test']);
   });
 
   test('a manager reads and opens the delivery itself, without the send button; the receiver is refused', async ({ page }) => {

@@ -34,6 +34,7 @@ export const en: Shape<typeof he> = {
     scheduled: 'The report will reach your e-mail on {when}.',
     already_sent: 'This month’s report was already sent to you.',
     empty: 'Nothing is missing, so no report was sent.',
+    not_connected: 'E-mail sending is not connected yet',
     no_address: 'Your account has no e-mail address.',
     failed: 'The report was not sent, try again',
   },

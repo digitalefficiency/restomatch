@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   auditLog,
   createDb,
@@ -165,7 +165,10 @@ async function claim(
 
 const report = (t: Tenant = A, month = MONTH) => missingDocsReport(db, t.restaurantId, month, NOW);
 
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
+  // An e-mail provider exists (only looked at: nothing here dispatches).
+  vi.stubEnv('RESEND_API_KEY', 'test-only');
   await resetDb(db);
   A = await seedTenant(db, 'A');
   B = await seedTenant(db, 'B');
@@ -451,19 +454,36 @@ describe('missingDocs router', () => {
     await expect(callerFor(A).missingDocs.report({ month: '2099-01' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
+  /** With a provider, reserved addresses such as @attack.test are dropped as undeliverable. */
+  const reachable = (t: typeof A) => db.update(users).set({ email: 'au18-owner@example.com' }).where(eq(users.id, t.ownerUserId));
+
   it('sendNow: one message to the caller, once a month, with its audit row', async () => {
     await note(A, inLast());
+    await reachable(A);
     const first = await callerFor(A).missingDocs.sendNow({ month: last() });
     expect(first).toMatchObject({ queued: true });
     const again = await callerFor(A).missingDocs.sendNow({ month: last() });
     expect(again).toMatchObject({ queued: false, reason: 'already_sent' });
     const rows = await sentRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ channel: 'email', target: 'owner-A@attack.test' });
+    expect(rows[0]).toMatchObject({ channel: 'email', target: 'au18-owner@example.com' });
     expect(rows[0]!.dedupeKey).toBe(`au:A23:${last()}:${A.restaurantId}:${A.restaurantId}:${A.ownerUserId}:email`);
     const audits = await db.select().from(auditLog).where(eq(auditLog.action, 'missingDocs.sent'));
     expect(audits).toHaveLength(1);
     expect(audits[0]!.after).toMatchObject({ month: last(), automationId: 'A23', openItems: 1 });
+  });
+
+  it('sendNow: with no e-mail provider it says so, queues nothing, and the month stays open', async () => {
+    await note(A, inLast());
+    await reachable(A);
+    vi.stubEnv('RESEND_API_KEY', '');
+    expect(await callerFor(A).missingDocs.sendNow({ month: last() })).toEqual({ queued: false, scheduledAt: null, reason: 'not_connected' });
+    expect(await sentRows()).toHaveLength(0);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'missingDocs.sent'))).toHaveLength(0);
+
+    vi.stubEnv('RESEND_API_KEY', 'test-only');
+    expect(await callerFor(A).missingDocs.sendNow({ month: last() })).toMatchObject({ queued: true });
+    expect(await sentRows()).toHaveLength(1);
   });
 
   it('sendNow: nothing missing sends nothing', async () => {
