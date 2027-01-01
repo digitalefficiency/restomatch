@@ -1,5 +1,6 @@
 import { LEAK_FILTER } from '@restomatch/charts';
 import { sql, type Database } from '@restomatch/db';
+import { discrepancyDecidableSql } from '../lifecycle/predicates';
 
 /**
  * The evening's "found today" ₪ (money review G; moved here from endOfDayReport.ts so the job and
@@ -42,7 +43,7 @@ export async function endOfDayFigures(
       types: [...new Set(String(rows[0]?.types ?? '').split(',').filter(Boolean))],
     };
   };
-  const open = await agg(sql`d.resolution_status IN ('open', 'escalated')`);
+  const open = await agg(discrepancyDecidableSql(sql`d.resolution_status`));
   const today = await agg(
     endOfDay
       ? sql`d.created_at >= ${startToday.toISOString()}::timestamptz AND d.created_at < ${endOfDay.toISOString()}::timestamptz`
