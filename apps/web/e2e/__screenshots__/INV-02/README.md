@@ -4,6 +4,7 @@
 |---|---|---|
 | `before/` | `main`'s list: this branch at `e665cbd8` (INV-00's reads merged, no screen file changed) | 31.12.2026, 08:06 UTC |
 | `after/` | this branch at `5300cc6a`; it holds INV-00 `e665cbd8` and `main` `25424f0a` | 31.12.2026, 22:16 UTC (01.01.2027 in Israel) |
+| `round-2/` | this branch at `22c3eb95`, on #398 at `c2a7a164` | 01.01.2027, 02:30 UTC |
 
 Where: the local lab (`docs/ux/wave2/lab.sh INV-02`), a production build (`next build`, `next start`), the demo restaurant seeded at
 DEMO_TODAY 2026-10-25, every feature on. The server is on the real clock: the demo's October is `?month=-2` in the first set and
@@ -47,3 +48,15 @@ It is on `main` too, and #405 repairs it.
 - **The rows:** the four open gaps first, the viewer's own before the others; with whom, for how long and why in the row itself.
 - **The summary of SH-24121:** 9.5 ק״ג billed, 6.5 received, 3 × 12.90 ₪ = 38.70 ₪ before VAT, and one way on.
 - **The bookkeeper's rows** are dense, with ₪ in the heads and not on every line.
+
+## The second round (`round-2/`)
+
+Questions A, C, G and H of the pull request, built as recommended and not answered yet. The `after/` set is the first round's and was not taken again:
+its sentences of "none" do not name their month, and its late dates have no word. These four were taken like the other sets, on a production
+build of the same lab. No console error, nothing scrolls sideways; axe was not run on them.
+
+- **`list-owner-alone-he-1440`:** a restaurant with an owner alone. The rules sent five of its six open gaps to the management, which nobody is
+  here; all six are the owner's: one sentence, one card "אצלכם", no "אצל הניהול" (G). "באיחור" stands beside the dates that have passed (C).
+- **`invoice-owner-alone-he-1440`:** one of the five on its own screen: whose the gap is (G), and the same word beside the date (C).
+- **`list-bookkeeper-he-1440`:** the sentence names its month (H).
+- **`list-owner-he-390-summary`:** the same word on a phone, in the rows and in the summary (C). Back now closes this summary (A).
