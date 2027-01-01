@@ -135,14 +135,14 @@ export function LeakTable({
     else button?.focus();
   };
 
-  const cell = cn('border-b border-line-rule px-2 align-middle', dense ? 'py-1' : 'py-1.5');
+  const cell = cn('border-b border-line-rule px-2 align-middle', dense ? 'py-1' : 'py-1.5 max-sm:py-1');
   const th = 'border-b border-line px-2 pb-2 text-caption font-medium text-fg-tertiary';
   /** Columns of their own when the table has the room; else under the name and the amount. */
   const wideOnly = 'hidden [@container(min-width:34rem)]:table-cell';
   const narrowOnly = '[@container(min-width:34rem)]:hidden';
 
   return (
-    <div className="mt-4 flex items-start gap-4" onKeyDown={onKeyDown}>
+    <div className="mt-4 flex items-start gap-4 max-sm:mt-3" onKeyDown={onKeyDown}>
       <div
         className="min-w-0 flex-1 rounded-card border border-line-rule bg-surface px-2 pb-3 pt-3 shadow-e1 [container-type:inline-size] sm:px-4"
         data-testid="leak-table"
@@ -153,7 +153,8 @@ export function LeakTable({
         ) : (
           <table className="w-full border-separate border-spacing-0 text-body-sm">
             <caption className="sr-only">{caption}</caption>
-            <thead>
+            {/* On a phone the list starts sooner: its two columns speak for themselves, and the names stay for a screen reader. */}
+            <thead className="max-sm:sr-only">
               <tr>
                 <th scope="col" className={cn(th, 'text-start')}>
                   {headers.key}
@@ -212,7 +213,11 @@ export function LeakTable({
                           {r.label}
                         </span>
                       )}
-                      <span className="mt-1 block h-1.5" aria-hidden="true">
+                      {/* Under a finger the button is 44 px high: the bar stands in the room below its words. */}
+                      <span
+                        className={cn('mt-1 block h-1.5', r.behind && '[@media(pointer:coarse)]:-mt-2.5')}
+                        aria-hidden="true"
+                      >
                         <span
                           className={cn(
                             'block h-full rounded-xs',

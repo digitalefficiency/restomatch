@@ -19,8 +19,8 @@ export async function LeaksSkeleton() {
         <Bar className="h-9 w-72 max-sm:basis-full max-sm:h-11" />
       </div>
       <Bar className="mb-4 h-11" />
-      <Bar className="h-[154px] rounded-card max-sm:h-[340px]" />
-      <Bar className="mt-4 h-[560px] rounded-card" />
+      <Bar className="h-[142px] rounded-card max-sm:h-[298px]" />
+      <Bar className="mt-4 h-[560px] max-sm:mt-3 rounded-card" />
     </div>
   );
 }

@@ -151,14 +151,17 @@ test('the monthly report: the path adds up to the number, a 0 is not green, each
       agorot: Number(e.getAttribute('data-agorot')),
       href: e.querySelector('a')?.getAttribute('href') ?? null,
       color: getComputedStyle(e.querySelector('.text-metric-md')!).color,
+      dot: getComputedStyle(e.querySelector('[aria-hidden="true"]')!).backgroundColor,
     })),
   );
   expect(read.map((p) => p.key).slice(0, 4)).toEqual(['undecided', 'decided', 'sent', 'returned']);
   expect(read.reduce((s, p) => s + p.agorot, 0)).toBe(number);
   for (const p of read.slice(0, 4)) expect((await page.request.get(p.href!)).status(), p.key!).toBe(200);
-  const zeros = read.filter((p) => p.agorot === 0);
-  const [r, g, b] = (zeros[0]?.color ?? 'rgb(0, 0, 0)').match(/\d+/g)!.map(Number) as [number, number, number];
-  expect(Math.max(r, g, b) - Math.min(r, g, b), 'a 0 is grey').toBeLessThan(24);
+  const grey = (color: string) => {
+    const [r, g, b] = color.match(/\d+/g)!.map(Number) as [number, number, number];
+    return Math.max(r, g, b) - Math.min(r, g, b) < 24;
+  };
+  for (const p of read.filter((x) => x.agorot === 0)) expect([grey(p.color), grey(p.dot)], `${p.key} at 0 is grey: ${p.color}, ${p.dot}`).toEqual([true, true]);
 });
 
 test('a part that fails says so, and comes back by its own button', async ({ page }) => {

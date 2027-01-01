@@ -365,7 +365,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                 const body = (
                   <>
                     <span className="flex items-center gap-2 text-body-sm text-fg-secondary">
-                      <span className={cn('h-2 w-2 shrink-0 rounded-xs', bar[p.key])} aria-hidden="true" />
+                      <span className={cn('h-2 w-2 shrink-0 rounded-xs', p.agorot === 0 ? 'bg-line-strong' : bar[p.key])} aria-hidden="true" />
                       {t(`path.${p.key}`)}
                     </span>
                     {/* Green only for money that came back: a 0 is not. */}

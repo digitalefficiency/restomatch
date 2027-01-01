@@ -63,7 +63,7 @@ export function MonthStrip({ months }: { months: StripMonth[] }) {
             onKeyDown={(e) => move(e, i)}
             className="group flex flex-col items-center gap-1 rounded-xs px-1"
           >
-            <span className="flex h-14 w-full max-w-8 items-end border-b border-line-strong">
+            <span className="flex h-14 w-full max-w-8 max-sm:h-8 items-end border-b border-line-strong">
               {m.leakIls === null ? null : (
                 <span
                   className={cn(

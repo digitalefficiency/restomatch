@@ -34,7 +34,7 @@ export function LeakBand({
       data-open={fold.open ? 'true' : 'false'}
       className="[container-type:inline-size]"
     >
-      <div className="grid gap-x-8 gap-y-3 px-4 py-4 sm:px-6 [@container(min-width:36rem)]:grid-cols-[auto_minmax(0,1fr)] [@container(min-width:58rem)]:grid-cols-[auto_minmax(0,1fr)_17rem]">
+      <div className="grid gap-x-8 gap-y-3 px-4 py-4 max-sm:gap-y-2 max-sm:py-3 sm:px-6 [@container(min-width:36rem)]:grid-cols-[auto_minmax(0,1fr)] [@container(min-width:58rem)]:grid-cols-[auto_minmax(0,1fr)_17rem]">
         <div className="min-w-0">{amount}</div>
         <div className="flex min-w-0 flex-col justify-end gap-1 [@container(min-width:58rem)]:border-s [@container(min-width:58rem)]:border-line-rule [@container(min-width:58rem)]:ps-8">
           {facts}
