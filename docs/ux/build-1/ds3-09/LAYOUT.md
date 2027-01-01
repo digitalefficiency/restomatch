@@ -6,8 +6,9 @@ list (a row of cards that filters, 44 px rows), the invoice screen (the scan bes
 
 ## מעקב זיכויים · `/dashboard/recovery`
 1. Head line: the title, and at its end the letters page (quiet) and one filled button "שלחו ל-9 ספקים".
-2. Figure line: "זיכויים פתוחים" as the one large number, beside it the credit rate and what came back this month.
-3. One row of four stage cards (name, count, amount), as on the invoices list. A press filters. "מה קרה" is a quiet link at the end.
+2. Figure line: "זיכויים פתוחים" as the one large number with its VAT basis, beside it the credit rate and what came back this month.
+3. One row of four stage cards (name, count, amount), as on the invoices list. A press filters.
+   A sum says "לפני מע״מ" only when every request in it is; with others in it, "לפי בסיס המע״מ של כל בקשה", and every line says its own. "מה קרה" is a quiet link at the end.
 4. Only when a supplier is past the answer window: one line with the sum and "הכינו תזכורות".
 5. Toolbar, 44 px: period, sort, export. When lines are ticked, the same 44 px hold the count, the sum and the moves.
 6. Table, one 44 px row per supplier: tick, name, lines, amount, days waiting, one next action.
@@ -30,14 +31,15 @@ list (a row of cards that filters, 44 px rows), the invoice screen (the scan bes
 3. Finished steps fold into one line that says how many; a press shows them.
 4. Only the next open step has a filled button; the others are outlined.
 5. A press on the step's name opens its sentence under the line. Closed on load.
-6. The VAT step opens in place to its list, directly under its own line.
+6. The VAT step opens in place to its list, directly under its own line. The VAT task opens it there (`?open=vat`).
 7. At 1440×900 the whole list is in the first view.
 
 ## ייצוא להנהלת חשבונות · `/dashboard/exports`
-1. The title and its sentence.
+1. The title alone: the panel says what goes in and in which file types.
 2. One panel in the order of the work, two columns from 1280 px: period and contents, then file type, button and rows.
 3. Period: four quick ranges, two date fields, and beside the heading the range in words: 01.12.2026–31.12.2026.
 4. In the file: one line per status with count and amount, and the sum with its VAT.
+   The amount under review with suppliers is part of those invoices, so it says "סכום בבירור מול הספק ב-7 חשבוניות".
 5. Not in the file: one line per reason with "לתיקון".
 6. File type: one list of choices (CSV, the uniform file, and the accounting programs when they are on).
 7. One filled button, "הורידו קובץ", and under it the file's first five rows.

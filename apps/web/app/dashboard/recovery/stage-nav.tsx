@@ -7,8 +7,8 @@ import { Money, cn } from '@/lib/components';
 import { formatNumber } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { recovery } from '@/lib/i18n/messages/recovery';
-import { basisText } from '@/lib/invoices/words';
-import { STAGES, type Stage } from './logic';
+import { basisCaption } from './basis';
+import { STAGES, type Stage, type StageTotal } from './logic';
 
 const PRESSED =
   'border-line-strong border-b-fg bg-surface-sunken shadow-[inset_0_-1px_0_rgb(var(--c-ink))] forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[color:Highlight]';
@@ -29,7 +29,7 @@ export function StageNav({
   unsent,
   onPick,
 }: {
-  totals: Record<Stage, { count: number; agorot: number }>;
+  totals: Record<Stage, StageTotal>;
   current: Stage | null;
   /** "מה קרה" is on screen. */
   history: boolean;
@@ -73,7 +73,7 @@ export function StageNav({
               <span className={cn('text-metric-sm', back ? 'text-gold' : 'text-fg')} {...probe}>
                 <Money agorot={totals[s].agorot} context="line" split quietParts={!back} />
               </span>
-              <span className="text-caption text-fg-tertiary">{basisText('excl', locale)}</span>
+              <span className="text-caption text-fg-tertiary">{basisCaption(totals[s].basis, locale)}</span>
             </Link>
           );
         })}

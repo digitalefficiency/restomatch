@@ -6,12 +6,13 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { recovery as recoveryNs } from '@/lib/i18n/messages/recovery';
 import { EmptyState, LinkButton } from '@/lib/components';
 import { loadLetterViews } from '../leaks/claims/load-letters';
+import { basisCaption } from './basis';
 import { ClosedClaims } from './closed-claims';
 import { takeBackable } from './handoff';
 import { displayName } from '../approvals/vocab';
 import { CreditsDesk } from './credits-desk';
 import { WhatHappened } from './what-happened';
-import { ALL_CLAIMS, PERIODS, followUps, funnelOf, inPeriod, periodWindow, stageTotals, type Period } from './logic';
+import { ALL_CLAIMS, PERIODS, followUps, funnelOf, inPeriod, periodWindow, stageTotals, sumBasis, type Period } from './logic';
 import { PeriodNav } from './period-nav';
 import { StageNavLinks } from './stage-nav-links';
 
@@ -68,6 +69,9 @@ export default async function RecoveryPage({
               <bdi>{whole(Math.round(summary.outstandingAgorot / 100))}</bdi>
             </span>
             <span className="text-body-sm text-fg-secondary">{t('tracker.outstanding')}</span>
+            <span className="text-caption text-fg-tertiary" data-testid="recovery-outstanding-basis">
+              {basisCaption(sumBasis(allClaims, (c) => c.outstandingAgorot), locale)}
+            </span>
           </p>
           <p className="text-body-sm text-fg-secondary" title={t('tracker.rateHint')}>
             {t('tracker.rate')} <span className="font-medium tabular-nums text-fg">{pct(summary.recoveryRate)}</span>

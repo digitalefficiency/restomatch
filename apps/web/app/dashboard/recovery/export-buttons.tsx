@@ -34,7 +34,7 @@ export function ExportButtons() {
   return (
     <div className="flex flex-wrap items-center" data-testid="recovery-export">
       {(['csv', 'xlsx'] as const).map((f) => (
-        <Button key={f} size="sm" variant="ghost" loading={busy === f} onClick={() => void run(f)} icon={<Download className="h-4 w-4" aria-hidden="true" />}>
+        <Button key={f} size="sm" variant="ghost" className="max-lg:px-2" loading={busy === f} onClick={() => void run(f)} icon={<Download className="h-4 w-4 max-lg:hidden" aria-hidden="true" />}>
           {t(`exportMenu.${f}`)}
         </Button>
       ))}

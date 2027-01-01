@@ -273,7 +273,6 @@ export const he = {
     claims: 'יוחל רק על הבקשות שסומנו ({count}, {amount}), מהישנה לחדשה.',
     selectClaims: 'על אילו בקשות החשבונית?',
     noneSelected: 'סמנו לפחות בקשה אחת',
-    vatNote: 'כל הסכומים במעקב הם לפני מע״מ, כמו הדליפה בדשבורד.',
     submit: 'שמירה',
     cancel: 'ביטול',
     invalidAmount: 'סכום לא תקין',

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
-import { OWNER_STATE } from './env';
-import { collectPageErrors, loginViaMagicLink } from './helpers';
+import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
+import { collectPageErrors, e2eSql, loginViaMagicLink } from './helpers';
 
 /**
  * DS3-09 · credits, month close and export in the clean finish, on the seeded demo tenant:
@@ -194,9 +194,53 @@ test.describe('1440×900', () => {
     expect(await seriousAxe(page)).toEqual([]);
     await page.goBack();
     await expect(vat).toBeHidden();
-    await page.goto('/dashboard/close#vat-at-risk');
-    await expect(vat).toBeVisible();
+    // Where the VAT task points, and the old address: both land on the open step, and Back leaves the page.
+    for (const link of ['/dashboard/close?open=vat', '/dashboard/close#vat-at-risk']) {
+      await page.goto('/dashboard/exports');
+      await page.goto(link);
+      await expect(vat).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/dashboard\/exports/);
+    }
     expect(errors).toEqual([]);
+  });
+
+  test('one duplicate invoice among the requests: no sum with it says "before VAT", every line says its own basis', async ({ page }) => {
+    const sql = e2eSql();
+    const [d] = await sql<{ id: string; type: string; supplier: string }[]>`
+      select d.id, d.type, c.supplier_id as supplier from recovery_claims c join discrepancies d on d.id = c.discrepancy_id
+        join restaurants r on r.id = c.restaurant_id
+      where r.name = ${DEMO_RESTAURANT_NAME} and c.status = 'claimed' and d.type = 'PRICE_HIGHER'
+        and (select count(*) from recovery_claims o where o.supplier_id = c.supplier_id and o.status = 'claimed') > 1
+      order by c.amount_agorot desc, c.id limit 1`;
+    const mixed = 'לפי בסיס המע״מ של כל בקשה';
+    const send = page.locator('[data-stage="send"]');
+    const big = page.getByTestId('recovery-outstanding-basis');
+    const closeStep = page.getByTestId('close-figure-claims');
+    try {
+      expect(d, 'a request to turn into a duplicate').toBeTruthy();
+      await page.goto('/dashboard/recovery');
+      await expect(send).toContainText('לפני מע״מ');
+      await expect(big).toHaveText('לפני מע״מ');
+      await sql`update discrepancies set type = 'DUPLICATE_INVOICE' where id = ${d!.id}`;
+
+      await page.goto(`/dashboard/recovery?open=${d!.supplier}`);
+      await expect(send).toContainText(mixed);
+      await expect(send).not.toContainText('לפני מע״מ');
+      await expect(big).toHaveText(mixed);
+      await expect(page.locator('[data-stage="wait"]')).toContainText('לפני מע״מ');
+      await expect(page.getByTestId('supplier-row').filter({ hasText: mixed })).toHaveCount(1);
+      const lines = page.getByTestId('claim-row');
+      await expect(lines.filter({ hasText: 'כולל מע״מ' })).toHaveCount(1);
+      await expect(lines.filter({ hasText: 'לפני מע״מ' })).toHaveCount((await lines.count()) - 1);
+      await page.goto('/dashboard/close');
+      await expect(closeStep).toContainText(mixed);
+    } finally {
+      if (d) await sql`update discrepancies set type = ${d.type} where id = ${d.id}`;
+      await sql.end();
+    }
+    await page.goto('/dashboard/close');
+    await expect(closeStep).toContainText('לפני מע״מ');
   });
 
   test('export: the lines by status are the file, the range is day first, one button, the first rows are its own', async ({ page }) => {
@@ -212,6 +256,8 @@ test.describe('1440×900', () => {
     await expect(box.locator('[data-status]').first()).toBeVisible();
     const lines = await box.locator('[data-status] dd').allInnerTexts();
     expect(lines.map(agorotIn).reduce((a, b) => a + b, 0)).toBe(Math.round(Number(summary.totalInclVat) * 100));
+    // The amount under review is inside those invoices: it is never one more line of them.
+    await expect(box.getByText('סכום בבירור מול הספק')).toBeVisible();
     const counts = await box.locator('[data-status] dt').allInnerTexts();
     expect(counts.map((c) => Number(/\d+/.exec(c)![0])).reduce((a, b) => a + b, 0)).toBe(summary.invoiceCount);
 
@@ -244,6 +290,8 @@ test.describe('phone 390×844', () => {
       await expect(page.locator('h1').first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), path).toBe(true);
     }
+    await page.goto('/dashboard/close?open=vat');
+    await expect(page.getByTestId('vat-at-risk-card')).toBeInViewport();
     await page.goto('/dashboard/recovery');
     await page.getByTestId('send-letters').click();
     await expect(page.getByTestId('supplier-letter')).toBeVisible();

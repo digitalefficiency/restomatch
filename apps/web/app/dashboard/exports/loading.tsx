@@ -8,7 +8,6 @@ export default async function Loading() {
   return (
     <div role="status" aria-label={t('loading')} data-testid="exports-loading">
       <Skeleton className="h-8 w-64" />
-      <Skeleton className="mt-2 h-4 w-80 max-w-full" />
       <div className="mt-4 grid grid-cols-1 overflow-hidden rounded-card border border-line-rule bg-surface xl:grid-cols-[26rem_minmax(0,1fr)]">
         <div className="xl:border-e xl:border-line-rule">
           <div className="border-b border-line-rule px-5 py-4">

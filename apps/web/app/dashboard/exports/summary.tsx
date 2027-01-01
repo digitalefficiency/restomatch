@@ -66,7 +66,8 @@ export function ExportSummary({ from, to }: { from: string; to: string }) {
           {q.data.withOpenGapCount > 0 ? (
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
               <dt>
-                {t('summary.withGap', { count: n(q.data.withOpenGapCount) })} <span className="text-fg-secondary">{t('summary.inDispute')}</span>
+                {t('summary.inDispute')}{' '}
+                <span className="text-fg-secondary">{t('summary.withGap', { count: q.data.withOpenGapCount })}</span>
               </dt>
               <dd className="text-right">
                 <Money value={Number(q.data.amountInDispute)} context="line" />

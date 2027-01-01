@@ -2,7 +2,7 @@
 
 import { periodHref } from './period-nav';
 import { StageNav } from './stage-nav';
-import type { Period, Stage } from './logic';
+import type { Period, Stage, StageTotal } from './logic';
 
 /** The stages above "מה קרה": plain links back to the desk. */
 export function StageNavLinks({
@@ -10,7 +10,7 @@ export function StageNavLinks({
   period,
   unsent,
 }: {
-  totals: Record<Stage, { count: number; agorot: number }>;
+  totals: Record<Stage, StageTotal>;
   period: Period;
   unsent: { count: number; agorot: number };
 }) {

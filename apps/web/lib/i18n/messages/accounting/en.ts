@@ -3,14 +3,12 @@ import type { he } from './he';
 
 export const en: Shape<typeof he> = {
   title: 'Accounting export',
-  subtitle:
-    'Every checked invoice — including invoices with an open gap (flagged in the file). CSV for spreadsheets, or the Israeli “uniform file” (1000) for bookkeeping software.',
   summary: {
     label: 'What the file will contain',
     loading: 'Counting the invoices in this range…',
     invoices: '{count, plural, one {# invoice} other {# invoices}}',
-    withGap: '{count} with an open gap',
-    inDispute: 'under review with the supplier',
+    withGap: '{count, plural, one {in # invoice} other {in # invoices}}',
+    inDispute: 'Amount under review with the supplier',
     none: 'No checked invoices in this range.',
     disputedNote: 'Invoices with an open gap are included and flagged in the “status” and “₪ under review with suppliers” columns — don’t post them as fully payable before the decision.',
     undated: '{count, plural, other {# without a date}} will be left out',

@@ -3,6 +3,8 @@
  * agorot, as the recovery router returns it; formatting stays at display.
  */
 
+import { amountBasisOf, type AmountBasis } from '../approvals/desk-facts';
+
 export type RecoveryStatus =
   | 'claimed'
   | 'letter_sent'
@@ -385,6 +387,7 @@ interface StageClaim {
   amountAgorot: number;
   creditedAgorot: number;
   cappedAgorot?: number;
+  discrepancyType?: string | null;
 }
 
 /**
@@ -416,8 +419,24 @@ export function stageAgorot(c: StageClaim): number {
   return c.status === 'credited' || c.status === 'recovered' ? c.creditedAgorot : c.outstandingAgorot;
 }
 
-export function stageTotals(claims: ReadonlyArray<StageClaim>): Record<Stage, { count: number; agorot: number }> {
-  const out = Object.fromEntries(STAGES.map((s) => [s, { count: 0, agorot: 0 }])) as Record<Stage, { count: number; agorot: number }>;
+/** What a sum of requests is counted in: one basis, or 'mixed' when its requests are on several. */
+export type SumBasis = AmountBasis | 'mixed';
+/** A duplicate invoice is asked back incl. VAT and a VAT gap is VAT itself, so a sum is "before VAT" only when all of it is. */
+export function sumBasis<T extends { discrepancyType?: string | null }>(claims: ReadonlyArray<T>, agorotOf: (c: T) => number): SumBasis {
+  const bases = new Set(claims.filter((c) => agorotOf(c) !== 0).map((c) => amountBasisOf(c.discrepancyType ?? '')));
+  return bases.size > 1 ? 'mixed' : ([...bases][0] ?? 'excl');
+}
+
+export interface StageTotal {
+  count: number;
+  agorot: number;
+  basis: SumBasis;
+}
+
+export function stageTotals(claims: ReadonlyArray<StageClaim>): Record<Stage, StageTotal> {
+  const out = Object.fromEntries(
+    STAGES.map((s) => [s, { count: 0, agorot: 0, basis: sumBasis(claims.filter((c) => stageOf(c) === s), stageAgorot) }]),
+  ) as Record<Stage, StageTotal>;
   for (const c of claims) {
     const s = stageOf(c);
     if (!s) continue;

@@ -37,6 +37,11 @@ export function closeStep(key: OpenKey): void {
   else go('replace', { [key]: null }, null);
 }
 
+/** An old link lands on a step that is open already: no step of its own, so Back leaves the page. */
+export function landOn(key: OpenKey, what: string): void {
+  go('replace', { [key]: what }, null);
+}
+
 /** Press a stage: the filter changes and what was open closes. */
 export function setStage(tab: string | null): void {
   go('push', { tab, open: null, doc: null, remind: null }, null);
