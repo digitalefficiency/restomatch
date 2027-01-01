@@ -159,6 +159,7 @@ export const en: Shape<typeof he> = {
       badUnit: 'Invalid unit “{value}”',
       badWaste: 'Invalid waste “{value}” (0–95)',
       badPrice: 'Invalid price “{value}”',
+      commaInPrice: 'A comma inside the price, write {value} without it.',
       badYield: 'Invalid yield “{value}”',
       unknownIngredient: 'No product or sub-recipe named “{value}”',
       empty: 'The file is empty or a row has no dish name',

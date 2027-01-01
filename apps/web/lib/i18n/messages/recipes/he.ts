@@ -157,6 +157,7 @@ export const he = {
       badUnit: 'יחידה לא תקינה "{value}"',
       badWaste: 'פחת לא תקין "{value}" (0–95)',
       badPrice: 'מחיר לא תקין "{value}"',
+      commaInPrice: 'פסיק באמצע המחיר, כתבו {value} בלי פסיק.',
       badYield: 'תפוקה לא תקינה "{value}"',
       unknownIngredient: 'לא נמצא מוצר או תת-מתכון בשם "{value}"',
       empty: 'הקובץ ריק או חסר שם מנה',
