@@ -124,7 +124,7 @@ test.describe('1440', () => {
     expect(download.suggestedFilename()).toMatch(/^supplier-meeting-.*\.pdf$/);
     const bytes = readFileSync((await download.path())!);
     expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
-    if (process.env.AU_SHOTS) writeFileSync(process.env.AU_PDF ?? '/tmp/au-22.pdf', bytes);
+    if (process.env.AU_PDF) writeFileSync(process.env.AU_PDF, bytes);
     expect((await page.request.get(`/dashboard/suppliers/${id}/pack/pdf?m=6&s=`)).status()).toBe(400);
   });
 
@@ -136,7 +136,7 @@ test.describe('1440', () => {
     await expect(text).toHaveValue(new RegExp(`^שלום ${SUPPLIER}, .* המחיר שסוכם בינינו הוא 88\\.00 ₪ לק״ג, עד `));
     await expect(sheet.getByRole('link', { name: he.reply.whatsapp })).toHaveAttribute('href', /^https:\/\/wa\.me\/972/);
     await text.fill('שלום, מה השתנה?');
-    await expect(sheet.getByRole('link', { name: he.reply.mail })).toHaveAttribute('href', new RegExp(`body=${encodeURIComponent('שלום, מה השתנה?').replace(/[?]/g, '\\?')}$`));
+    await expect(sheet.getByRole('link', { name: he.reply.mail })).toHaveAttribute('href', new RegExp(`body=${encodeURIComponent('שלום, מה השתנה?')}$`));
     expect(await serious(page)).toEqual([]);
   });
 

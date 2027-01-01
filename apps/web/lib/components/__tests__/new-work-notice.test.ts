@@ -64,7 +64,7 @@ describe('NewWorkNotice: one true line per role', () => {
   });
 
   it.each(['ru', 'th', 'ar', 'ti'])('the floor line is in the receiver language (%s)', (locale) => {
-    const text = html({ audience: 'floor', open: false }, locale).replace(/<[^>]+>/g, '');
+    const text = html({ audience: 'floor', open: false }, locale).split(/<[^>]*>/).join('');
     expect(text.length).toBeGreaterThan(5);
     expect(text).not.toMatch(/[֐-׿]|[A-Za-z]{4}/);
   });
