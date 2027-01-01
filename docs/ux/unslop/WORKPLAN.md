@@ -395,7 +395,9 @@ What the packages' own jobs showed, each against the 61 of `main`:
 - #410: `DS3-00.spec.ts:196`, ours, and corrected there in `7c0ff662`: the test wanted green for money that was only
   asked for, and item 15 made it ink. Merge the branch again instead of changing the line yourself. The job of
   `7c0ff662`: 60 failed, all of them on `main`'s list, nothing new.
-- #414: nothing new in the job of `ea31f746`. The one of `4ee45576`, with the "טופל" mark, is running.
+- #414: nothing of ours in the job of `4ee45576`, its last push. 63 failed, 60 of them on `main`'s list. The other three are
+  `W1-05.spec.ts:220` and `:284`, which fail on `main` too since January began, and `IA-01.spec.ts:112` (owner), which ran
+  out of its 90 seconds in both attempts.
 - #417: 24 failed, 21 of them on `main`'s list. The package stands on #406, so its new names are `DS3-04.spec.ts:508`
   and `W1-03.spec.ts:231`, a slow machine (both pass on the joined packages), and `W3-01.spec.ts:100`, which ran at 22:23
   UTC: it is January then, the network table of the new month is empty, and the test fails the same way on `main`.
