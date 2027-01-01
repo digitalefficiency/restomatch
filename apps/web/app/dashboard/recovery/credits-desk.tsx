@@ -114,7 +114,7 @@ export function CreditsDesk({
       claims,
       amount: claims.reduce((s, c) => s + figure(c), 0),
       days: ages.length > 0 ? Math.max(...ages) : null,
-      late: claims.some((c) => isAwaitingChaseWeb(c, nowIso)),
+      late: claims.some((c) => isAwaitingChaseWeb(c, nowIso, { chaseAcknowledged: false })),
       step: supplierStep(claims, nowIso),
       selectable: claims.filter((c) => c.next.length > 0 && !api.isPending(c.id) && !isCappedAway(c)).map((c) => c.id),
     };
@@ -446,7 +446,7 @@ export function CreditsDesk({
                           <td className={cn(td, 'w-10 pe-0 ps-4')}>
                             <GroupBox ids={g.selectable} selected={api.selected} label={t('desk.pick', { supplier: g.name })} onPick={setPicked} />
                           </td>
-                          <td className={td}>
+                          <td className={cn(td, 'min-w-48')}>
                             <button
                               type="button"
                               data-supplier-toggle=""

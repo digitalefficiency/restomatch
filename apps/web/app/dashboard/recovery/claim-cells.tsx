@@ -66,8 +66,9 @@ export function ClaimStatus({ c, api, nowIso }: { c: Claim; api: ClaimsApi; nowI
   const text = useCountdownText();
   const status = api.statusOf(c);
   // A request the invoice cap left at ₪0 has nothing to send (R5-4): no "waiting to be sent" line.
+  // One the supplier approved did get its answer: no "no answer" line beside "approved".
   const cd =
-    status === 'claimed' && isCappedAway(c)
+    status === 'acknowledged' || (status === 'claimed' && isCappedAway(c))
       ? null
       : countdownOf({ status: status as RecoveryStatus, letterSentAt: c.letterSentAt, claimedAt: c.claimedAt }, nowIso);
   return (

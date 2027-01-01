@@ -29,6 +29,7 @@ export default async function ExportsPage({
       <h1 tabIndex={-1} className="text-title-lg text-fg outline-none">
         {t('title')}
       </h1>
+      <p className="mt-1 text-body-sm text-fg-secondary">{t('subtitle')}</p>
       <ExportsForm initial={initial} initialKind={fileKind(sp.type)} />
     </div>
   );

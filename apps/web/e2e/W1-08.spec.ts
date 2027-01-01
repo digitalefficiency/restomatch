@@ -213,9 +213,9 @@ test('recovery: "the money came back" names the ₪ credited (never ₪0) and, o
       returning id, amount_agorot, credited_agorot`;
     const credited = Number(c!.credited_agorot) / 100;
     const letGo = (Number(c!.amount_agorot) - Number(c!.credited_agorot)) / 100;
-    // W2-10 (owner I5): credited requests sit under "מעקב", the default view.
+    // DS3-09: credited requests sit under "אושרו".
     await page.goto('/dashboard/recovery?tab=approved');
-    // DS3-09: one row per supplier; its requests open under it.
+    // One row per supplier; its requests open under it.
     await page.locator('[data-supplier-toggle]').first().click();
     const row = page.locator('[data-testid="claim-row"][data-status="credited"]').first();
     await row.getByRole('button', { name: /אשרו שהכסף חזר/ }).click();

@@ -40,6 +40,11 @@ const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(
 
 async function seriousAxe(page: Page): Promise<string[]> {
   await page.addScriptTag({ content: AXE_SOURCE });
+  // The menu's counts fade in once they arrive; a colour halfway through a fade is not the screen's colour.
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))),
+  );
   return page.evaluate(async () => {
     const w = window as unknown as {
       axe: { run: (c: unknown, o: unknown) => Promise<{ violations: { id: string; impact: string | null; nodes: { target: string[] }[] }[] }> };
