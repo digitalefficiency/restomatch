@@ -1,5 +1,5 @@
 import { sql, type Database } from '@restomatch/db';
-import { confirmedCopySql, creditNoteDocumentSql, creditNoteRecordedSql, heldNonPurchaseSql, includedInLiveCarrierSql, invoiceLeakStateCte, LEAK_FILTER, monthInvoicesCte, scanAwaitingCountSql, TOLERATED_SQL } from '@restomatch/charts';
+import { confirmedCopySql, creditNoteDocumentSql, creditNoteRecordedSql, heldNonPurchaseSql, includedInLiveCarrierSql, invoiceLeakStateCte, LEAK_FILTER, monthInvoicesCte, recordedDeliveryNoteSql, scanAwaitingCountSql, TOLERATED_SQL } from '@restomatch/charts';
 import type { SQL } from 'drizzle-orm';
 import { discrepancyDecidableSql, duplicateHoldingSql } from '../lifecycle/predicates';
 import { releaseStandings } from '../match/consolidatedRelease';
@@ -75,6 +75,8 @@ export interface InvoiceStateRow {
   notPurchase: boolean;
   /** A supplier's credit note: it waits for a person's press on the credits desk, or its credit is recorded. */
   creditNote: CreditNoteFact | null;
+  /** A delivery note whose number is on its receipt (charts `recordedDeliveryNoteSql`): it waits for nobody. */
+  deliveryNoteRecorded: boolean;
 }
 
 export type CreditNoteFact = 'waiting' | 'recorded';
@@ -109,7 +111,8 @@ export function invoiceStateCte(restaurantId: string): SQL {
         ${confirmedCopySql('si')} AS confirmed_copy,
         ${heldNonPurchaseSql('si')} AS not_purchase,
         ${creditNoteDocumentSql('si')} AS credit_document,
-        ${creditNoteRecordedSql('si')} AS credit_recorded
+        ${creditNoteRecordedSql('si')} AS credit_recorded,
+        ${recordedDeliveryNoteSql('si')} AS note_recorded
       FROM per
       JOIN invoices si ON si.id = per.id AND si.restaurant_id = ${restaurantId}
     ),
@@ -117,7 +120,7 @@ export function invoiceStateCte(restaurantId: string): SQL {
       SELECT st0.*,
         CASE
           WHEN status = 'paid' THEN 'paid'
-          WHEN included OR credit_recorded THEN 'included'
+          WHEN included OR credit_recorded OR note_recorded THEN 'included'
           WHEN confirmed_copy AND status <> 'ocr_pending' THEN 'held_duplicate'
           WHEN not_purchase AND NOT duplicate THEN 'awaiting_link'
           WHEN awaiting_count THEN 'awaiting_count'
@@ -156,6 +159,7 @@ function rowOf(r: Row): InvoiceStateRow {
     confirmedCopy,
     notPurchase,
     creditNote,
+    deliveryNoteRecorded: r.note_recorded === true,
   };
 }
 

@@ -34,7 +34,7 @@ import {
   type Database,
   type OcrPayload,
 } from '@restomatch/db';
-import { computeInvoiceLeak, HELD_FOR_RECEIPTS_KEY, LEAK_FILTER } from '@restomatch/charts';
+import { computeInvoiceLeak, HELD_FOR_RECEIPTS_KEY, LEAK_FILTER, recordedDeliveryNoteSql } from '@restomatch/charts';
 import { matchByAlias } from '@restomatch/catalog';
 import { enqueueMatchInvoice, enqueueOcrInvoice, isQueueUnavailableError } from '@restomatch/queue';
 import type { InvoiceOcrResult } from '@restomatch/types';
@@ -42,6 +42,7 @@ import { assertGrOwned, assertSupplierOwned } from '../tenant';
 import { fillEnglishNames } from '../receiving/english';
 import { lineOrder } from '../receiving/lineOrder';
 import { linkInvoiceToReceipt, linkedInvoiceId } from '../receiving/invoiceLink';
+import { deliveryNoteOf } from '../receiving/deliveryNote';
 import { countedLineSql, withIdempotency } from '../receiving/deps';
 import {
   invoicesWaitingOnReceipt,
@@ -740,6 +741,8 @@ export const receivingRouter = router({
       return {
         ...invoiceFields,
         ocrFailed: failure?.ocrFailed === true,
+        /** The paper is a delivery note; `number`: what is on the receipt (none: nobody could read it). */
+        deliveryNote: deliveryNoteOf(invoice),
         ocrFailureReason: failure?.ocrFailed === true ? (failure.reason ?? 'extraction_failed') : null,
         ...(await (async () => {
           // B8: may lines be added / deleted by hand (addInvoiceLine's own rule),
@@ -1530,7 +1533,7 @@ export const receivingRouter = router({
         const [inv] = await ctx.db
           .select({ id: invoices.id, status: invoices.status })
           .from(invoices)
-          .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId)))
+          .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId), sql`NOT ${recordedDeliveryNoteSql('invoices')}`))
           .limit(1);
         if (inv) invoice = { invoiceId: inv.id, status: inv.status };
       }
@@ -1637,6 +1640,8 @@ export const receivingRouter = router({
               and(
                 eq(invoices.restaurantId, restaurantId),
                 receiptInvoiceSql(restaurantId, input.grId),
+                // A recorded delivery note is not the invoice photographed again: the invoice gets a row of its own.
+                sql`NOT ${recordedDeliveryNoteSql('invoices')}`,
                 cycleStart ? sql`${invoices.createdAt} > ${cycleStart}` : undefined,
               ),
             )
@@ -1834,6 +1839,7 @@ export const receivingRouter = router({
         and(
           eq(invoices.restaurantId, ctx.session.restaurantId),
           inArray(invoices.status, ['ocr_pending', 'parsed']),
+          sql`NOT ${recordedDeliveryNoteSql('invoices')}`,
         ),
       )
       .orderBy(desc(invoices.createdAt));
@@ -2630,7 +2636,7 @@ function decimalHalfUp(n: number, scale: number): string | null {
   return scale > 0 ? `${whole}.${rest}` : `${whole}`;
 }
 
-type RematchOutcome = { rematched: boolean; rematchSkipped?: 'receipt_open' | 'no_lines' | 'refused' | 'awaiting_review' | 'credit_document' };
+type RematchOutcome = { rematched: boolean; rematchSkipped?: 'receipt_open' | 'no_lines' | 'refused' | 'awaiting_review' | 'credit_document' | 'delivery_note' };
 
 /**
  * Re-match after a manual line edit — through match.runForInvoice itself (its

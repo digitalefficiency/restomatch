@@ -435,7 +435,7 @@ async function invoicesOf(db: Database, restaurantId: string, w: WalkInRow): Pro
        WHERE i.restaurant_id = ${restaurantId}::uuid AND i.supplier_id = ${w.supplierId}::uuid
          AND NOT ${invoiceRematchLockedSql(sql`i.status`)}
          AND NOT coalesce((i.ocr_payload -> 'raw') ?| array['duplicateOf', 'paidWith'], false)
-         AND coalesce(i.ocr_payload -> 'raw' ->> 'kind', '') <> 'consolidated'
+         AND coalesce(i.ocr_payload -> 'raw' ->> 'kind', '') NOT IN ('consolidated', 'delivery_note')
          AND (${scannedOnSql(w.receiptId)} OR r.po_id = ${w.poId}::uuid
            OR (r.id IS NOT NULL AND r.po_id IS NULL AND (i.ocr_payload -> 'raw' ->> 'scanGrId') IS NULL
                AND abs(extract(epoch FROM (coalesce(i.invoice_date, i.created_at) - ${at}::timestamptz))) <= ${PO_MATCH_WINDOW_DAYS * 86_400}))

@@ -207,6 +207,12 @@ const BASE_COVERAGE: Record<string, 'attack' | 'isolation' | string> = {
   'walkIn.confirm': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND; receiver, chef and bookkeeper FORBIDDEN; a stale screen → CONFLICT",
   'walkIn.reject': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND; receiver FORBIDDEN",
   'walkIn.undo': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND; receiver FORBIDDEN",
+  // The delivery note's number.
+  'deliveryNote.set': "attack — delivery-note.test.ts: B's receiptId → NOT_FOUND, its receipt is unchanged; chef and bookkeeper FORBIDDEN",
+  'deliveryNote.isInvoice': "attack — delivery-note.test.ts: B's invoiceId → NOT_FOUND, its document is unchanged; receiver FORBIDDEN",
+  'consolidated.missingNotes': "attack — delivery-note.test.ts: B's invoiceId → NOT_FOUND; A never lists B's receipts; receiver FORBIDDEN",
+  'consolidated.linkNote': "attack — delivery-note.test.ts: B's receiptId → CONFLICT and B's invoiceId → NOT_FOUND, its receipt is unchanged; receiver FORBIDDEN",
+  'consolidated.unlinkNote': "attack — delivery-note.test.ts: B's receiptId → CONFLICT and B's invoiceId → NOT_FOUND; receiver FORBIDDEN",
   'scans.upload':
     'memberProcedure write keyed to ctx.session.restaurantId; takes NO client-supplied tenant id or storage prefix (PR1/A.3 — the tenant + object path are derived server-side from the session), so it cannot target another tenant. The actual byte upload + service-role mapping insert are Supabase-network-bound and verified by storage.attack.test (membership gate) + against real Supabase; role denial is implicit in memberProcedure.',
   'admin.listRestaurants': 'admin-denial',

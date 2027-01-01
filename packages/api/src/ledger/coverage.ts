@@ -1,6 +1,7 @@
 import { eq, restaurants, sql, type Database } from '@restomatch/db';
 import { groupBy, idIn } from '../lib/batch';
 import { dayFormat } from '../lib/time';
+import { deliveryNoteNumberSql, normalizeDeliveryNoteNumber } from '../match/receiptTruth';
 import { lineTotalAgorot } from '../orders/document/build';
 import { receiptCountsSql } from '../receiving/walkInRules';
 
@@ -97,7 +98,7 @@ export async function deliveryNoteCoverages(
 
   const notes = (await db.execute(sql`
     SELECT po.supplier_id, gr.id AS gr_id, gr.po_id, COALESCE(po.source_ref, po.customer_ref) AS po_ref, gr.received_at,
-           substring(gr.notes from 'ת\\.מ\\.\\s*([0-9A-Za-z-]+)') AS note_number,
+           ${deliveryNoteNumberSql(sql`gr.notes`)} AS note_number,
            link.invoice_id AS mr_invoice_id, link.invoice_number AS mr_invoice_number
     FROM goods_receipts gr
     JOIN purchase_orders po ON po.id = gr.po_id AND po.restaurant_id = gr.restaurant_id
@@ -150,7 +151,7 @@ export async function deliveryNoteCoverages(
 /** The rules above, for one supplier. `value`: agorot by receipt. */
 function coverageOf(notes: readonly NoteRow[], value: ReadonlyMap<string, number>, consolidated: readonly CandidateInvoice[], tz: string): DeliveryNoteCoverage[] {
   const byNumber = new Map<string, CandidateInvoice>();
-  for (const c of consolidated) for (const n of asArray(c.note_numbers)) byNumber.set(n, c);
+  for (const c of consolidated) for (const n of asArray(c.note_numbers)) byNumber.set(normalizeDeliveryNoteNumber(n) ?? n, c);
   const periodOf = (c: CandidateInvoice): [number, number] | null => {
     if (c.period_start && c.period_end) {
       return [Date.parse(`${c.period_start}T00:00:00Z`) - 3 * 3600_000, Date.parse(`${c.period_end}T23:59:59Z`)];

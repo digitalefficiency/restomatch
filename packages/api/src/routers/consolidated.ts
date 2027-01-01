@@ -20,6 +20,7 @@ import {
   type SetChoiceView,
 } from '../match/consolidatedChoice';
 import { consolidatedReleaseView, releaseConsolidated, undoConsolidatedRelease, type ConsolidatedReleaseView } from '../match/consolidatedRelease';
+import { linkMissingNote, missingNotesOf, unlinkMissingNote, type MissingNotes } from '../receiving/deliveryNote';
 import { WAIVE_REASON_CODES } from './approvals';
 
 /**
@@ -39,6 +40,8 @@ async function assertEnabled(db: Database, restaurantId: string) {
 
 /** A delivery note as the coverage read returns it: no ₪ for staff roles (H-11). */
 type DeliveryNoteCoverageView = Omit<DeliveryNoteCoverage, 'receivedValueIls'> & { receivedValueIls: number | null };
+
+const NoteLink = z.object({ invoiceId: z.string().uuid(), receiptId: z.string().uuid(), number: z.string().min(1).max(20) });
 
 export const consolidatedRouter = router({
   /**
@@ -100,6 +103,33 @@ export const consolidatedRouter = router({
       await assertEnabled(ctx.db, restaurantId);
       return undoSetChoice(ctx.db, ctx.session, input);
     }),
+
+  /** The notes the invoice lists that no receipt carries, and the closed receipts of the period with no number. Null as `proposal`. */
+  missingNotes: financeProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .query(async ({ ctx, input }): Promise<MissingNotes | null> => {
+      const { restaurantId } = ctx.session;
+      await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
+      if (!(await enabled(ctx.db, restaurantId))) return null;
+      return missingNotesOf(ctx.db, restaurantId, input.invoiceId);
+    }),
+
+  /** A person says which receipt a listed note is: its number is written on the receipt. Nothing else changes. */
+  linkNote: financeProcedure.input(NoteLink.extend({ clientMutationId: z.string().trim().min(8).max(64) })).mutation(async ({ ctx, input }): Promise<{ number: string }> => {
+    const { restaurantId } = ctx.session;
+    await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
+    await assertEnabled(ctx.db, restaurantId);
+    const { clientMutationId, ...request } = input;
+    return withIdempotency(ctx, { key: clientMutationId, procedure: 'consolidated.linkNote', input: request }, () => linkMissingNote(ctx.db, ctx.session, request));
+  }),
+
+  /** Takes that press back. */
+  unlinkNote: financeProcedure.input(NoteLink).mutation(async ({ ctx, input }): Promise<{ undone: true }> => {
+    const { restaurantId } = ctx.session;
+    await assertInvoiceOwned(ctx.db, input.invoiceId, restaurantId);
+    await assertEnabled(ctx.db, restaurantId);
+    return unlinkMissingNote(ctx.db, ctx.session, input);
+  }),
 
   /** Whether the invoice waits for a release for payment, and the one that stands. Null as `proposal`. Reads only. */
   releaseView: financeProcedure

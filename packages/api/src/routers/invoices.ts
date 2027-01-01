@@ -22,7 +22,7 @@ import {
   type UserRole,
 } from '@restomatch/db';
 import { can, financeProcedure, invoiceReaderProcedure, router } from '../trpc';
-import { confirmedCopySql, creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
+import { confirmedCopySql, creditNoteDocumentSql, creditNoteRecordedSql, recordedDeliveryNoteSql } from '@restomatch/charts';
 import { canViewPrices } from '../lib/capabilities';
 import { isConfirmedCopy, readDuplicateOf } from '../lib/invoiceDedupe';
 import { readConsolidatedRaw } from '../match/consolidated';
@@ -67,6 +67,7 @@ import {
 import { earlierMonthOf } from '../invoices/earlier';
 import { heldRolesOf, holderFor, isShared, type HeldRoles } from '../invoices/holders';
 import type { VatBasis } from '../lib/claims';
+import { deliveryNoteOf } from '../receiving/deliveryNote';
 import { walkInPriceSources } from '../receiving/walkInPrices';
 import { jerusalemDayKey } from '../lib/dueDate';
 import {
@@ -164,6 +165,8 @@ export interface RegisterRow {
   notPurchase: boolean;
   /** A supplier's credit note: waiting for a person's press, or recorded. Null for every other document. */
   creditNote: CreditNoteFact | null;
+  /** A delivery note whose number is on its receipt: finished, and no purchase. */
+  deliveryNoteRecorded: boolean;
 }
 
 /** Its ₪ is in no sum of the register: another invoice carries it, or it is no purchase at all. */
@@ -262,6 +265,7 @@ async function registerRows(
       confirmedCopy: s.confirmedCopy,
       notPurchase: s.notPurchase,
       creditNote: s.creditNote,
+      deliveryNoteRecorded: s.deliveryNoteRecorded,
     };
   });
 }
@@ -772,6 +776,8 @@ export const invoicesRouter = router({
       /** No purchase, and which credit note it is (as on the list row): nothing here is paid. */
       notPurchase: state?.notPurchase ?? false,
       creditNote: state?.creditNote ?? null,
+      /** A delivery note; `number` once it is recorded on its receipt. */
+      deliveryNote: deliveryNoteOf(inv),
       hasAllocation: hasAllocation(inv.allocationNumber),
       hasImage: inv.hasImage === true,
       ocrConfidence: num(inv.ocrConfidence),
@@ -926,6 +932,8 @@ export const invoicesRouter = router({
           sql`${invoices.status} <> 'paid' AND NOT ${confirmedCopySql('invoices')}`,
           // A credit note whose credit is recorded waits for nobody.
           sql`NOT (${creditNoteDocumentSql('invoices')} AND ${creditNoteRecordedSql('invoices')})`,
+          // Nor a delivery note whose number is on its receipt.
+          sql`NOT ${recordedDeliveryNoteSql('invoices')}`,
           sql`(
             (${failed} AND ${noLines})
             OR ${scannedNoLines}

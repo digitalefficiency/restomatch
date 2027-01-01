@@ -13,6 +13,7 @@ import {
   consolidatedReceivedBrief,
   crossChannelHold,
   isFeatureOn,
+  settleDeliveryNotePaper,
   settleDocumentPages,
   SUPPLIER_HOLD_REASONS,
   suggestSupplier,
@@ -590,6 +591,14 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
     // A number already on file holds the invoice for a human (no auto-match).
     let needsHumanReview = holdForHuman || duplicateOf !== undefined;
 
+    // A delivery note photographed on a receipt gives its number to the receipt and is finished. A paper
+    // read again as another kind takes its number back. Never fails the read: a person can type the number.
+    try {
+      await settleDeliveryNotePaper(db, job.data.restaurantId, { invoiceId: job.data.invoiceId, printed: printedNoteNumber(facts, r.invoiceNumber) });
+    } catch (err) {
+      console.warn(`[ocr-invoice] delivery-note number failed for invoice=${job.data.invoiceId}`, err);
+    }
+
     // G-08 charge (round 3): a line whose (supplier, SKU / name) a person already
     // answered "שורת חיוב — לא מוצר" is pre-marked a charge line; an invoice held
     // only for such lines is released and chains into the match below.
@@ -862,6 +871,15 @@ export function documentFacts(extraction: unknown): DocumentFacts {
       kind === 'tax_invoice' &&
       (byNumber.size >= 2 || rawEntries.size >= 2 || rangeOrList || periodStart !== null || periodEnd !== null),
   };
+}
+
+/** A delivery note's own number: the one note number it prints, else the document number. Two or more: unknown, never guessed. */
+export function printedNoteNumber(facts: DocumentFacts, documentNumber: string | null | undefined): string | null {
+  if (facts.kind !== 'delivery_note') return null;
+  const own = canonicalNoteNumber(documentNumber);
+  const listed = facts.deliveryNotes.map((n) => n.number);
+  if (own && (listed.length === 0 || listed.includes(own))) return own;
+  return listed.length === 1 ? listed[0]! : listed.length === 0 ? (documentNumber ?? null) : null;
 }
 
 /**

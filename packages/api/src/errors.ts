@@ -75,6 +75,11 @@ export const APP_ERROR_CODES = [
   'walkIn.stale',
   'walkIn.ownerOnly',
   'walkIn.undoTooLate',
+  // The delivery note's number: not one that a month invoice can name; the receipt is closed for the
+  // receiving staff; the receipt or the invoice changed since the screen was read.
+  'deliveryNote.unreadable',
+  'deliveryNote.receiptClosed',
+  'deliveryNote.stale',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];
