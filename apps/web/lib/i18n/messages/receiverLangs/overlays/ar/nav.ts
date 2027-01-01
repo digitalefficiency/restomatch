@@ -33,6 +33,7 @@ export const nav: Shape<typeof he> = {
     supplierPack: 'التحضير للقاء المورد',
     exports: 'إغلاق الشهر والتصدير',
     close: 'إغلاق الشهر', // review
+    missingDocs: 'مستندات ناقصة', // review
     reports: 'التقارير',
     monthlyReport: 'التقرير الشهري',
     digest: 'معاينة البريد الشهري',

@@ -12,4 +12,7 @@ export const routes: RouteDef[] = [
     nav: 'item',
     aliases: ['סגירת חודש', 'סגירה חודשית', 'צ׳קליסט סגירה', 'month close', 'close'],
   },
+  // AU-18: what is missing for the month, per supplier. The close's own roles (longest prefix).
+  // Reached from its e-mail; `linked` once the close page carries the link.
+  { key: 'missingDocs', path: '/dashboard/close/missing-docs', group: 'money', parent: 'close', nav: 'detail' },
 ];

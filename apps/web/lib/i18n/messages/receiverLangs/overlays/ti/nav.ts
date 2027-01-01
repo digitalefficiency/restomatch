@@ -33,6 +33,7 @@ export const nav: Shape<typeof he> = {
     supplierPack: 'ምድላው ንርክብ ምስ ኣቕራቢ',
     exports: 'ምዕጻው ወርሒ ከምኡ’ውን ምውጻእ',
     close: 'ምዕጻው ወርሒ', // review
+    missingDocs: 'ዝጎደሉ ሰነዳት', // review
     reports: 'ጸብጻባት',
     monthlyReport: 'ወርሓዊ ጸብጻብ',
     digest: 'ቅድመ-ርእይቶ ወርሓዊ ኢመይል',

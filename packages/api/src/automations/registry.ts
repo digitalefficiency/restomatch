@@ -48,6 +48,9 @@ export const AUTOMATION_OPTION_KEYS = [
   'senderProposals',
   'crossChannelHold',
   'looseUpload',
+  // AU-18: the missing-documents list on the 8th. OFF, and with no row below until its slot exists
+  // in cron.ts: a switch for a message that cannot be sent yet would mislead.
+  'missingDocsReport',
 ] as const;
 export type AutomationOptionKey = (typeof AUTOMATION_OPTION_KEYS)[number];
 

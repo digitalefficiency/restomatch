@@ -46,6 +46,7 @@ import { vatRouter } from './routers/vat';
 import { digestsRouter } from './routers/digests';
 import { suggestionsRouter } from './routers/suggestions';
 import { supplierPackRouter } from './routers/supplierPack';
+import { missingDocsRouter } from './routers/missingDocs';
 
 export const appRouter = router({
   owner: ownerRouter,
@@ -94,6 +95,7 @@ export const appRouter = router({
   digests: digestsRouter,
   suggestions: suggestionsRouter,
   supplierPack: supplierPackRouter,
+  missingDocs: missingDocsRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -468,6 +470,7 @@ export * from './briefs';
 // AU-12 (worker): whose a gap is, the allocation countdown's list, and one person's message key.
 export { heldRolesOf, holderOf } from './invoices/holders';
 export { allocationDeadlineItems } from './vat/allocationCase';
+export * from './missingDocs';
 // W3-09 / AU-11 order autopilot (worker: prepared drafts + failed-send rescue at 09:00).
 export * from './orders/autopilot';
 export * from './notifications/sendWindow';

@@ -8,6 +8,7 @@ import { processImportCatalog } from './jobs/importCatalog';
 import { processMatchInvoice } from './jobs/matchInvoice';
 import { processMonthlyReport } from './jobs/monthlyReport';
 import { processOcrInvoice } from './jobs/ocrInvoice';
+import { processMissingDocs } from './jobs/missingDocs';
 import { processOcrSweep } from './jobs/ocrSweep';
 import { processOrderReminders } from './jobs/orderReminders';
 import { processOutboxDispatch } from './jobs/outboxDispatch';
@@ -50,6 +51,7 @@ export const JOB_HANDLERS: Readonly<Record<string, JobProcessor>> = {
   'ocr-sweep': processOcrSweep,
   'weekly-digest': processWeeklyDigest,
   'allocation-deadline': processAllocationDeadline,
+  'missing-docs': processMissingDocs,
 };
 
 export const HANDLED_QUEUES: readonly string[] = Object.keys(JOB_HANDLERS);

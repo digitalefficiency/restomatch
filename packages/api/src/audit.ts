@@ -143,7 +143,11 @@ export type AuditAction =
   // AU-22: the page for a supplier meeting (after: period, sections; never a price)
   | 'supplier.pack_opened'
   | 'supplier.pack_exported'
-  | 'supplier.reply_drafted';
+  | 'supplier.reply_drafted'
+  // AU-18: the missing-documents list was sent to a person, had nothing in it, or a supplier's text was opened
+  | 'missingDocs.sent'
+  | 'missingDocs.clean'
+  | 'missingDocs.request_opened';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */
