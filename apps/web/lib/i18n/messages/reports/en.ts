@@ -10,7 +10,7 @@ export const en: Shape<typeof he> = {
   loading: 'Loading the report',
   path: {
     asOf: 'As of {date}',
-    atClosing: 'On the closing day, beside today {date}',
+    atClosing: 'As of the closing day',
     today: 'Today {amount}',
     todayHint: "Today's amounts include the corrections.",
     undecided: 'Not decided',
@@ -47,8 +47,8 @@ export const en: Shape<typeof he> = {
     late_invoice: 'The invoice arrived after the closing',
     decision_changed: 'The decision on the gap changed',
     rechecked: 'The invoice was checked again',
-    date_moved: 'Its date moved it to another month',
-    date_moved_in: 'Its date moved it to this month',
+    date_moved: 'The invoice date was changed to another month',
+    date_moved_in: 'The invoice date was changed to this month',
     deleted: 'The invoice was deleted',
   },
   delta: {
@@ -128,6 +128,6 @@ export const en: Shape<typeof he> = {
     downloadEn: 'Download PDF (English)',
     copyMe: 'Send me a copy',
     soon: 'Soon',
-    note: 'Nothing is sent from this page. The report goes out automatically on the 5th at 07:45 to owners and management.',
+    note: 'Nothing is sent from this page. The report goes out automatically on the 10th at 07:45 to owners and management.',
   },
 };

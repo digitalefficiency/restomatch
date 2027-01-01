@@ -71,7 +71,7 @@ export type AutomationSlot =
   | '10:00'
   | '19:00'
   | 'Sun 19:00'
-  | '5th 07:45'
+  | '10th 07:45'
   | 'event'
   | 'view';
 
@@ -127,7 +127,7 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
     id: 'A9',
     key: 'monthlyReport',
     control: { kind: 'flag', flag: 'monthlyReport' },
-    slot: '5th 07:45',
+    slot: '10th 07:45',
     audience: ['owner', 'manager'],
     carriesIls: true,
     outboxMatch: { kind: 'prefix', prefix: 'monthly-report:' },

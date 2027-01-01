@@ -17,8 +17,13 @@ import { computeLeakSummary, computeLeakTrend, type LeakTrendPoint, type ViewCom
  * What closes is the gaps of the month: not its purchases, and not the bookkeeping.
  */
 
-/** The day of the next month on which a month closes, at 00:00 in the restaurant's time zone. */
-export const LEAK_CLOSE_DAY = 5;
+/**
+ * The day of the next month on which a month closes, at 00:00 in the restaurant's time zone: after the
+ * list of missing documents (the 8th), so that what arrives in the first days is in the number. The
+ * report goes out that morning: cron.ts, the automations registry and the words name the day too, and
+ * their tests fail until they follow this line.
+ */
+export const LEAK_CLOSE_DAY = 10;
 export const LEAK_CLOSE_SCHEMA = 'leak-month-close/v1';
 
 /** What happened to a closed month afterwards: a code, the words are the screen's. */
@@ -71,6 +76,16 @@ const tzOf = (restaurantId: string): SQL =>
 /** The 00:00 at which `month` (a date, its first day) closes. */
 export const closingInstantSql = (month: SQL, tz: SQL): SQL =>
   sql`(((${month} + interval '1 month')::date + ${LEAK_CLOSE_DAY - 1}::int)::timestamp AT TIME ZONE ${tz})`;
+
+/** 00:00 on the 1st of the next month: when `month` has ended. */
+const monthEndSql = (month: SQL, tz: SQL): SQL => sql`((${month} + interval '1 month')::timestamp AT TIME ZONE ${tz})`;
+
+/**
+ * Did the restaurant already work here during `month`: did its first document come in before the month
+ * ended? THE rule of which months ever close: a month loaded afterwards may be half loaded.
+ */
+export const workedInMonthSql = (restaurantId: string, month: SQL, tz: SQL): SQL =>
+  sql`EXISTS (SELECT 1 FROM invoices i WHERE i.restaurant_id = ${restaurantId}::uuid AND i.created_at < ${monthEndSql(month, tz)})`;
 
 /** Which month: by name, as the month of `now` shifted, or by the exact instants it runs between. */
 export type LeakMonthRef = string | { now: Date; offset: number } | { from: string; to: string };
@@ -179,15 +194,17 @@ export async function readLeakMonthClose(db: Database, restaurantId: string, mon
     };
   }
   const first = sql`${`${month}-01`}::date`;
+  const tz = tzOf(restaurantId);
   const [r] = rowsOf(
     await db.execute(sql`
       SELECT to_char((${first} + interval '1 month')::date + ${LEAK_CLOSE_DAY - 1}::int, 'YYYY-MM-DD') AS closes_on,
-             c.at > ${now.toISOString()}::timestamptz AS ahead,
-             EXISTS (SELECT 1 FROM invoices i WHERE i.restaurant_id = ${restaurantId} AND i.created_at < c.at) AS worked
-      FROM (SELECT ${closingInstantSql(first, tzOf(restaurantId))} AS at) c
+             ${closingInstantSql(first, tz)} > ${now.toISOString()}::timestamptz AS ahead,
+             ${monthEndSql(first, tz)} <= ${now.toISOString()}::timestamptz AS ended,
+             ${workedInMonthSql(restaurantId, first, tz)} AS worked
     `),
   );
-  return { state: r!.ahead ? 'open' : r!.worked ? 'due' : 'updating', month, closesOn: String(r!.closes_on) };
+  // A month that ended before the restaurant worked here never closes: it must not promise a day.
+  return { state: r!.ended && !r!.worked ? 'updating' : r!.ahead ? 'open' : 'due', month, closesOn: String(r!.closes_on) };
 }
 
 /* ───────────────────────── the views' readers ───────────────────────── */

@@ -9,7 +9,7 @@
  *     Every month whose closing has passed and that has no snapshot gets version 1: the report as
  *     computeLeakReportWithPartition gives it at that moment, and the leak of each invoice as the
  *     base for corrections. Only months during which the restaurant already worked here: its first
- *     document came in before that month's closing. Older ones (documents brought in later) stay live.
+ *     document came in before that month ended (workedInMonthSql). Older ones (documents brought in later) stay live.
  *  2. Corrects. An invoice whose leak is no longer what the closing (plus its corrections so far)
  *     says gets one dated row: the signed difference and a code for what happened. A change and its
  *     reversal are two rows.
@@ -22,6 +22,7 @@
  */
 import {
   closingInstantSql,
+  workedInMonthSql,
   computeCappedIssues,
   computeLeakReportWithPartition,
   heroLeakByInvoice,
@@ -304,10 +305,9 @@ export async function closeRestaurantMonths(db: Database, restaurantId: string, 
     await db.execute(sql`
       SELECT to_char(m.month, 'YYYY-MM') AS month, r.tz,
              EXISTS (SELECT 1 FROM leak_month_snapshots s WHERE s.restaurant_id = r.id AND s.month = m.month) AS closed,
-             COALESCE(r.first_upload < ${closingInstantSql(sql`m.month`, sql`r.tz`)}, false) AS worked_here
+             ${workedInMonthSql(restaurantId, sql`m.month`, sql`r.tz`)} AS worked_here
       FROM (
-        SELECT id, COALESCE(timezone, 'Asia/Jerusalem') AS tz,
-               (SELECT MIN(i.created_at) FROM invoices i WHERE i.restaurant_id = restaurants.id) AS first_upload
+        SELECT id, COALESCE(timezone, 'Asia/Jerusalem') AS tz
         FROM restaurants WHERE id = ${restaurantId}::uuid
       ) r
       CROSS JOIN LATERAL (

@@ -500,7 +500,7 @@ describe('monthly report', () => {
     expect(d.data.topSuppliers).toEqual(r.topSuppliers);
     expect(d.to).toEqual(['owner-R@attack.test']);
     expect(d.fullReport).toBe(false); // independent of the monthlyReport flag
-    expect(d.sendOn).toMatch(/^\d{4}-\d{2}-05$/);
+    expect(d.sendOn).toMatch(/^\d{4}-\d{2}-10$/);
     expect(d.subject.length).toBeGreaterThan(0);
     expect(await db.select().from(notificationsOutbox).where(eq(notificationsOutbox.restaurantId, T.restaurantId))).toHaveLength(0);
     await expect(caller('receiver').monthlyReport.digest()).rejects.toMatchObject({ code: 'FORBIDDEN' });

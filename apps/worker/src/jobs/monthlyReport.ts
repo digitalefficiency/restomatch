@@ -1,5 +1,5 @@
 /**
- * monthly-report — 5th of the month, 07:45 IL, after the month closed (flag `monthlyReport`): freeze
+ * monthly-report — 10th of the month, 07:45 IL, after the month closed (flag `monthlyReport`): freeze
  * last month's "one number" report and send it (email via the outbox, WhatsApp
  * through the stub notifier). Idempotent per restaurant-month (sendMonthlyReports).
  */

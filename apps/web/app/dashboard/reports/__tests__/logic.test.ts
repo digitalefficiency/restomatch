@@ -18,6 +18,10 @@ import {
   totalsOf,
 } from '../monthly/logic';
 import { createTranslator } from '@/lib/i18n/translate';
+import { LEAK_CLOSE_DAY } from '@restomatch/charts';
+import { he as automationsHe } from '@/lib/i18n/messages/automations/he';
+import { he as recoveryHe } from '@/lib/i18n/messages/recovery/he';
+import { he as reportsHe } from '@/lib/i18n/messages/reports/he';
 import { overview } from '@/lib/i18n/messages/overview';
 import { formatIls } from '@/lib/money';
 import { sameDaysChange } from '../../home/same-days';
@@ -215,6 +219,14 @@ describe('an open month is compared with the same days, in the home’s own sent
     for (const src of [read('../../home/finance.tsx'), read('../monthly/page.tsx')]) {
       expect(src).toContain('loadHeroPair(THIS_MONTH');
       expect(src).toContain('sameDaysChange(');
+    }
+  });
+});
+
+describe('the words name the closing day', () => {
+  it('the report, the e-mail settings and the automations list all say LEAK_CLOSE_DAY', () => {
+    for (const text of [reportsHe.sent.note, recoveryHe.report.subtitle, automationsHe.items.monthlyReport.when]) {
+      expect(text).toMatch(new RegExp(`ב[־-]${LEAK_CLOSE_DAY} `));
     }
   });
 });

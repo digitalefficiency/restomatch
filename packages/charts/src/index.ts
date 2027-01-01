@@ -34,6 +34,7 @@ export {
 } from './leak-hero';
 export {
   closingInstantSql,
+  workedInMonthSql,
   LEAK_CLOSE_DAY,
   LEAK_CLOSE_SCHEMA,
   LEAK_CORRECTION_CODES,

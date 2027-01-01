@@ -362,7 +362,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
           <h2 id="report-money" className="text-title-sm text-fg">
             {t('proof.moneyTitle')}
           </h2>
-          {closed && !empty ? <p className="text-caption text-fg-tertiary">{t('path.atClosing', { date: day(now.toISOString()) })}</p> : null}
+          {closed && !empty ? <p className="text-caption text-fg-tertiary">{t('path.atClosing')}</p> : null}
         </div>
         {empty ? (
           <p className="mt-1 pb-1 text-body-sm text-fg-secondary">{t('by.none')}</p>

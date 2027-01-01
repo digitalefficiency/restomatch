@@ -31,7 +31,7 @@ describe('the monthly report', () => {
     expect(pctState({ spendAgorot: 310000, leakPct: 0.028 })).toBe('pct');
   });
   it('a month that has ended and is not closed yet is not "still open"', () => {
-    expect(statusOf({ state: 'due', closesOn: '2027-01-05' }).state).toBe('due');
+    expect(statusOf({ state: 'due', closesOn: '2027-01-10' }).state).toBe('due');
     expect(reports.he.status.due).not.toContain('פתוח');
     expect(reports.he.status.dueHint).toBe('המספרים יכולים לזוז עד הסגירה בלילה.');
   });

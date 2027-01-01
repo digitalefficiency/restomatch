@@ -14,8 +14,8 @@ import { dueSlot, firstTickKey, resetSchedulesForTests, tickSchedules } from '..
  * job row exists: one job per schedule, on the queue its worker listens on.
  *
  * The day is 2026-11-01, after Israel's DST ended (2026-10-25): Asia/Jerusalem is
- * UTC+2, so the monthly report's '45 7 5 * *' slot is 05:45Z on 2026-11-05 (it was
- * 04:45Z on 2026-10-05, under DST).
+ * UTC+2, so the monthly report's '45 7 10 * *' slot is 05:45Z on 2026-11-10 (it was
+ * 04:45Z on 2026-10-10, under DST).
  */
 const sql = queueSql(testDbUrl());
 const TZ = 'Asia/Jerusalem';
@@ -24,7 +24,7 @@ interface Expected {
   id: string;
   queue: string;
   repeat: { pattern: string; tz: string } | { every: number };
-  /** The slot on 2026-11-01, the monthly one on 2026-11-05 (UTC) and its Asia/Jerusalem wall-clock label. */
+  /** The slot on 2026-11-01, the monthly one on 2026-11-10 (UTC) and its Asia/Jerusalem wall-clock label. */
   slot?: { at: string; label: string };
 }
 
@@ -35,7 +35,7 @@ const EXPECTED: Expected[] = [
   { id: 'daily-expectations-06', queue: 'daily-expectations', repeat: { pattern: '0 6 * * *', tz: TZ }, slot: { at: '2026-11-01T04:00:00.000Z', label: '2026-11-01T06:00' } },
   { id: 'health-digest-0645', queue: 'health-digest', repeat: { pattern: '45 6 * * *', tz: TZ }, slot: { at: '2026-11-01T04:45:00.000Z', label: '2026-11-01T06:45' } },
   { id: 'price-alerts-07', queue: 'price-alerts', repeat: { pattern: '0 7 * * *', tz: TZ }, slot: { at: '2026-11-01T05:00:00.000Z', label: '2026-11-01T07:00' } },
-  { id: 'monthly-report-1st-0745', queue: 'monthly-report', repeat: { pattern: '45 7 5 * *', tz: TZ }, slot: { at: '2026-11-05T05:45:00.000Z', label: '2026-11-05T07:45' } },
+  { id: 'monthly-report-1st-0745', queue: 'monthly-report', repeat: { pattern: '45 7 10 * *', tz: TZ }, slot: { at: '2026-11-10T05:45:00.000Z', label: '2026-11-10T07:45' } },
   { id: 'recovery-reminders-0830', queue: 'recovery-reminders', repeat: { pattern: '30 8 * * *', tz: TZ }, slot: { at: '2026-11-01T06:30:00.000Z', label: '2026-11-01T08:30' } },
   { id: 'order-reminders-09', queue: 'order-reminders', repeat: { pattern: '0 9 * * *', tz: TZ }, slot: { at: '2026-11-01T07:00:00.000Z', label: '2026-11-01T09:00' } },
   { id: 'supplier-delays-10', queue: 'supplier-delays', repeat: { pattern: '0 10 * * *', tz: TZ }, slot: { at: '2026-11-01T08:00:00.000Z', label: '2026-11-01T10:00' } },
@@ -74,21 +74,21 @@ afterAll(async () => {
 });
 
 describe('cron.ts on the real Postgres queue shim', () => {
-  it("the monthly report's next slot after today is 2026-11-05T05:45Z (07:45 Asia/Jerusalem, after DST)", () => {
-    const pattern = '45 7 5 * *';
+  it("the monthly report's next slot after today is 2026-11-10T05:45Z (07:45 Asia/Jerusalem, after DST)", () => {
+    const pattern = '45 7 10 * *';
     const next = cronParser.parseExpression(pattern, { tz: TZ, currentDate: new Date('2026-10-24T12:00:00Z') }).next();
-    expect(next.toDate().toISOString()).toBe('2026-11-05T05:45:00.000Z');
+    expect(next.toDate().toISOString()).toBe('2026-11-10T05:45:00.000Z');
     // Under DST a month earlier the same wall time was 04:45Z.
     const prev = cronParser.parseExpression(pattern, { tz: TZ, currentDate: new Date('2026-09-24T12:00:00Z') }).next();
-    expect(prev.toDate().toISOString()).toBe('2026-10-05T04:45:00.000Z');
+    expect(prev.toDate().toISOString()).toBe('2026-10-10T04:45:00.000Z');
     // The shim agrees: due exactly at its instant, on time, labelled in local wall time …
-    expect(dueSlot({ pattern, tz: TZ }, new Date('2026-11-05T05:45:00.000Z'))).toEqual({
-      at: Date.parse('2026-11-05T05:45:00.000Z'),
-      label: '2026-11-05T07:45',
+    expect(dueSlot({ pattern, tz: TZ }, new Date('2026-11-10T05:45:00.000Z'))).toEqual({
+      at: Date.parse('2026-11-10T05:45:00.000Z'),
+      label: '2026-11-10T07:45',
       catchUp: false,
     });
     // … and not a millisecond before (October's slot is past its 3-day catch-up window).
-    expect(dueSlot({ pattern, tz: TZ }, new Date('2026-11-05T05:44:59.999Z'))).toBeNull();
+    expect(dueSlot({ pattern, tz: TZ }, new Date('2026-11-10T05:44:59.999Z'))).toBeNull();
   });
 
   it('every schedule in cron.ts is registered and fires exactly its own slot on its own queue', async () => {
@@ -115,7 +115,7 @@ describe('cron.ts on the real Postgres queue shim', () => {
     // Interval schedules fire on every tick, labelled with their UTC slot.
     for (const e of EXPECTED.filter((x) => 'every' in x.repeat)) {
       const every = (e.repeat as { every: number }).every;
-      const at = new Date(Date.parse('2026-11-05T05:45:00.000Z') + 2 * every);
+      const at = new Date(Date.parse('2026-11-10T05:45:00.000Z') + 2 * every);
       const ids = await tickSchedules(sql, at);
       ids.forEach((id) => fired.add(id));
       expect(ids).toContain(e.id);

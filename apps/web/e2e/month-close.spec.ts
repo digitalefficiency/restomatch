@@ -39,7 +39,7 @@ test.beforeAll(async () => {
       case jsonb_typeof(settings) when 'object' then settings when 'string' then (settings #>> '{}')::jsonb else '{}'::jsonb end,
       '{features,monthlyReport}', 'true'::jsonb, true) where id = ${r!.id}`;
     // 12:00 UTC on the closing day of that month: nothing later is closed.
-    const at = `${monthOf(1)}-05T12:00:00Z`;
+    const at = `${monthOf(1)}-10T12:00:00Z`;
     execFileSync(
       'pnpm',
       ['--filter', '@restomatch/worker', 'exec', 'tsx', '-e',
@@ -70,7 +70,7 @@ test.beforeEach(async ({ page }) => {
 test('a closed month: the number, its day, and what changed since beside it', async ({ page }) => {
   const errors = collectPageErrors(page);
   await page.goto(`/dashboard/reports/monthly?month=${CLOSED}`);
-  const words = he.status.closed.replace('{date}', day(`${monthOf(1)}-05`));
+  const words = he.status.closed.replace('{date}', day(`${monthOf(1)}-10`));
   await expect(page.getByTestId('report-status')).toContainText(words);
   const number = Number(await page.getByTestId('report-number').getAttribute('data-agorot'));
   const sql = e2eSql();
@@ -92,7 +92,7 @@ test('a closed month: the number, its day, and what changed since beside it', as
 });
 
 test('an open month says when it closes, the same on both pages', async ({ page }) => {
-  const words = he.status.open.replace('{date}', day(`${monthOf(-1)}-05`));
+  const words = he.status.open.replace('{date}', day(`${monthOf(-1)}-10`));
   await page.goto(`/dashboard/reports/monthly?month=${OPEN}`);
   await expect(page.getByTestId('report-status')).toContainText(words);
   await expect(page.getByTestId('report-corrections')).toHaveCount(0);

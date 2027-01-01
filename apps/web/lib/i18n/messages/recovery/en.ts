@@ -306,7 +306,7 @@ export const en: Shape<typeof he> = {
   },
   report: {
     title: 'Monthly report',
-    subtitle: "The month's one number — sent automatically on the 5th at 07:45 to owners and managers.",
+    subtitle: "The month's one number — sent automatically on the 10th at 07:45 to owners and managers.",
     preview: "Preview this month's report",
     month: 'Month',
     thisMonth: 'This month (to date)',
