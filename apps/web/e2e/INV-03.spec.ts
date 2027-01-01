@@ -378,14 +378,13 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   const carNote = plain(await page.locator(`[data-testid="payrun-payable-table"] tbody [data-invoice="${ids.car}"]`).innerText());
   expect(carNote).toMatch(/50\.00.*בבקשת זיכוי, לפני מע״מ/);
 
-  // No control records a payment (PAY_RUN_MARK_PAID is off): with a payable invoice selected (the bar
-  // renders nothing before), the batch bar offers no paying action and nothing filled.
+  // Marking as paid is in the batch bar alone, once something is selected, and is never filled.
+  await expect(page.getByRole('button', { name: /סמנו כשולמ/ })).toHaveCount(0);
   const pick = page.locator('[data-testid="payrun-payable-table"] [data-testid="payrun-select"]').first();
   await pick.check();
   const bar = page.locator('[data-batchbar]');
   await expect(bar).toBeVisible();
-  await expect(bar.getByRole('button', { name: /סמנו כשולם/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /סמנו כשולם/ })).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: 'סמנו כשולמו…' })).toBeVisible();
   await expect(bar.locator('button.bg-primary')).toHaveCount(0);
   await pick.uncheck();
   await expect(bar).toHaveCount(0);

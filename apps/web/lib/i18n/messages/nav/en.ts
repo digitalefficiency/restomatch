@@ -14,6 +14,7 @@ export const en: Shape<typeof he> = {
     labKit: 'Component kit',
     approvals: 'Approvals',
     approvalInvoice: 'Invoice decision',
+    payRunPast: 'Old paid invoices',
     payRun: 'Pay run',
     inbox: 'Incoming invoices',
     invoices: 'Invoices',

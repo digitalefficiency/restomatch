@@ -45,7 +45,7 @@ const payable = (...totals: number[]) => {
   const m = buildPayRun(rs, new Map());
   return words(
     renderToStaticMarkup(
-      createElement(PayableTable, { rows: m.payable, totalAgorot: m.payableAgorot, count: rs.length, figuresOnly: false, ctx: he, supplierOf: () => 'ספק' }),
+      createElement(PayableTable, { rows: m.payable, totalAgorot: m.payableAgorot, count: rs.length, figuresOnly: false, marking: false, ctx: he, supplierOf: () => 'ספק' }),
     ),
   );
 };

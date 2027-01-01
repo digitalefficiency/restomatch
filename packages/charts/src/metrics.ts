@@ -18,12 +18,12 @@
  * pay day = the Israel calendar day (`paid_on`) of the payment whose allocations first cover
  * it; `invoices.paid_*` (H-03, 24.11) is a denormalised summary the writer keeps in sync.
  * Transition, per invoice, until the ledger has allocations for it: H-03 `invoices.paid_at`,
- * else (today) `updated_at` of an invoice whose status is `paid`.
+ * else an invoice whose status is `paid` is paid on a day that is not known (never `updated_at`).
  */
 export const PAID_SOURCE = {
   truth: 'payment_invoices',
   summary: 'invoices.paid_at',
-  transition: ['payment_invoices', 'invoices.paid_at', "invoices.updated_at where status = 'paid'"],
+  transition: ['payment_invoices', 'invoices.paid_at', "invoices.status = 'paid' (day unknown)"],
   compare: 'israel_calendar_day',
 } as const;
 

@@ -37,8 +37,9 @@ type SQL = ReturnType<typeof sql>;
  * INTERIMS (removed in slice b):
  *  • paid (metrics.PAID_SOURCE): the H-04 payment ledger when present and allocated
  *    (detected at run time), else H-03's `invoices.paid_at` read schema-tolerantly as
- *    `to_jsonb(i) ->> 'paid_at'`, else `updated_at` of a `paid` invoice. Compared by
- *    the restaurant's calendar day (caughtBefore).
+ *    `to_jsonb(i) ->> 'paid_at'`. A `paid` invoice without either is paid on a day nobody
+ *    knows (the first-day batch): paid, and never measured by a day. Compared by the
+ *    restaurant's calendar day (caughtBefore).
  *  • basis: G-03 adds `discrepancies.basis` (jsonb). Read the same way, as opaque
  *    jsonb with the local DiscrepancyBasis type; G-14 never writes it.
  */
@@ -71,14 +72,15 @@ export interface LeakLedgerRow {
   /** 1 live claim · 2 decided · 3 undecided. */
   tier: 1 | 2 | 3;
   invoicePaid: boolean;
-  /** ISO; null = not paid. Interim source until H-03 deploys (see the module note). */
+  /** ISO; null = not paid, or paid on a day that is not known (`invoicePaid` tells them apart). */
   paidAt: string | null;
   /**
    * The gap was FOUND (detected or decided) on a day before the pay day, or nothing is paid
    * yet. It is not a saving: waived and undecided rows count too (G-14 acceptance 3).
+   * False for an invoice paid on an unknown day: nothing can be said of before.
    */
   caughtBeforePayment: boolean;
-  /** Where paidAt came from; 'interim' = the updated_at estimate until H-03/H-04 (label it). */
+  /** What says it is paid; 'unknown_day' = its status alone, with no day. */
   paidSource: PaidSource;
   /**
    * Part of cappedAgorot that a closed claim never got back (written off with part credited, or
@@ -102,14 +104,8 @@ const int = (v: unknown): number => (v == null ? 0 : Number(v));
 const isoOrNull = (v: unknown): string | null =>
   v == null ? null : v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString();
 
-/**
- * The summary/interim paid_at of invoice alias `i`: H-03's `invoices.paid_at` (read
- * schema-tolerantly), else `updated_at` of a `paid` invoice (today).
- */
-export const PAID_AT_SQL: SQL = sql`COALESCE(
-  NULLIF(to_jsonb(i) ->> 'paid_at', '')::timestamptz,
-  CASE WHEN i.status = 'paid' THEN i.updated_at END
-)`;
+/** The summary paid_at of invoice alias `i`: H-03's `invoices.paid_at` (read schema-tolerantly). Never a guess. */
+export const PAID_AT_SQL: SQL = sql`NULLIF(to_jsonb(i) ->> 'paid_at', '')::timestamptz`;
 
 /**
  * paid_at per metrics.PAID_SOURCE. With the H-04 payment ledger present (`hasLedger`) and
@@ -118,8 +114,8 @@ export const PAID_AT_SQL: SQL = sql`COALESCE(
  * first cover the invoice total; allocated but not covered = not paid yet. Without
  * allocations: PAID_AT_SQL. `tz` is the restaurant time zone expression.
  */
-/** Where a row's paid_at came from (metrics.PAID_SOURCE order); 'interim' = the updated_at estimate. */
-export type PaidSource = 'ledger' | 'paid_at' | 'interim' | null;
+/** What says a row's invoice is paid (metrics.PAID_SOURCE order); 'unknown_day' = its status alone. */
+export type PaidSource = 'ledger' | 'paid_at' | 'unknown_day' | null;
 
 /** SQL for the PaidSource of invoice alias `i` (mirrors paidAtSql's chain). */
 export function paidSourceSql(restaurantId: string, hasLedger: boolean): SQL {
@@ -130,7 +126,7 @@ export function paidSourceSql(restaurantId: string, hasLedger: boolean): SQL {
     : sql``;
   return sql`(CASE ${ledger}
     WHEN NULLIF(to_jsonb(i) ->> 'paid_at', '') IS NOT NULL THEN 'paid_at'
-    WHEN i.status = 'paid' THEN 'interim'
+    WHEN i.status = 'paid' THEN 'unknown_day'
     ELSE NULL END)`;
 }
 
@@ -285,7 +281,7 @@ function toLedgerRow(r: Row): LeakLedgerRow {
   const paidAt = isoOrNull(r.paid_at);
   const createdAt = isoOrNull(r.created_at)!;
   const resolvedAt = isoOrNull(r.resolved_at);
-  const invoicePaid = paidAt != null;
+  const invoicePaid = paidAt != null || r.paid_source === 'unknown_day';
   const tier = int(r.tier) as 1 | 2 | 3;
   // The SQL tier must be the decisions.ts rule (parity; a mismatch is a bug, not data).
   if ((tier === 1) !== isLiveClaim(claimStatus, creditedAgorot)) throw new Error('leak-ledger: tier/claim mismatch');
@@ -303,7 +299,7 @@ function toLedgerRow(r: Row): LeakLedgerRow {
     tier,
     invoicePaid,
     paidAt,
-    caughtBeforePayment: caughtBefore(createdAt, resolvedAt, paidAt, String(r.tz ?? ISRAEL_TZ)),
+    caughtBeforePayment: r.paid_source !== 'unknown_day' && caughtBefore(createdAt, resolvedAt, paidAt, String(r.tz ?? ISRAEL_TZ)),
     paidSource: (r.paid_source as PaidSource) ?? null,
     writtenOffAgorot: shortfallAgorot(claimStatus, creditedAgorot, int(r.capped_agorot)),
     claimId: r.claim_id == null ? null : String(r.claim_id),
@@ -386,8 +382,6 @@ export interface LeakPartition {
   driftInvoiceCount: number;
   /** Σ capped of rows found before payment (not a saving; see LeakLedgerRow.caughtBeforePayment). */
   caughtBeforePaymentAgorot: number;
-  /** Part of caughtBeforePaymentAgorot whose pay day is the interim updated_at estimate. */
-  caughtOnInterimPaidAgorot: number;
   rowCount: number;
 }
 
@@ -403,15 +397,11 @@ export function partitionOf(rows: readonly LeakLedgerRow[], hero: number | Reado
   const heroAgorot = typeof hero === 'number' ? hero : [...hero.values()].reduce((a, b) => a + b, 0);
   const states = emptyStates();
   let caught = 0;
-  let caughtInterim = 0;
   for (const r of rows) {
     // A written-off claim with part credited: credited for what came back, waived for the rest.
     states[r.moneyState] += r.cappedAgorot - r.writtenOffAgorot;
     states.waived += r.writtenOffAgorot;
-    if (r.caughtBeforePayment) {
-      caught += r.cappedAgorot;
-      if (r.paidSource === 'interim') caughtInterim += r.cappedAgorot;
-    }
+    if (r.caughtBeforePayment) caught += r.cappedAgorot;
   }
   const totalAgorot = MONEY_STATES.reduce((s, k) => s + states[k], 0);
   return {
@@ -421,7 +411,6 @@ export function partitionOf(rows: readonly LeakLedgerRow[], hero: number | Reado
     driftAgorot: heroAgorot - totalAgorot,
     ...perInvoiceDrift(rows, hero, heroAgorot - totalAgorot),
     caughtBeforePaymentAgorot: caught,
-    caughtOnInterimPaidAgorot: caughtInterim,
     rowCount: rows.length,
   };
 }

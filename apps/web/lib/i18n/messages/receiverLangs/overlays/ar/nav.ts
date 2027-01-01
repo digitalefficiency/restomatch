@@ -15,6 +15,7 @@ export const nav: Shape<typeof he> = {
     labKit: 'مختبر المكونات',
     approvals: 'الموافقات',
     approvalInvoice: 'قرار الفاتورة',
+    payRunPast: 'فواتير قديمة مدفوعة',
     payRun: 'دفعة المدفوعات',
     inbox: 'الفواتير الواردة',
     invoices: 'الفواتير',

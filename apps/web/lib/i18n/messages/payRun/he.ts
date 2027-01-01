@@ -2,7 +2,7 @@
  * Pay run (/dashboard/approvals/pay-run, flag payRun). Owner: INV-03.
  * Role words, rule phrases, waits, gap amounts and decision results are INV-00's
  * (`apps/web/lib/invoices/words.ts`, `messages/invoices/gap.ts`): none is written here.
- * The app has no payment rail: nothing on this screen records a payment.
+ * The app has no payment rail: marking as paid records a payment that was made elsewhere.
  */
 export const he = {
   title: 'ריצת תשלומים',
@@ -118,25 +118,72 @@ export const he = {
   disabled: 'ריצת התשלומים עוד לא הופעלה למסעדה הזו.',
   batch: {
     select: 'בחירת {invoice}',
-    markPaid: 'סמנו כשולם…',
+    markPaid: 'סמנו כשולמו…',
     exportSel: 'ייצוא',
-    dialogTitle: 'סימון {count} חשבוניות כשולמו · {amount} כולל מע״מ',
+    dialogTitle: 'סימון {count, plural, one {חשבונית אחת כשולמה} other {# חשבוניות כשולמו}} · {amount} כולל מע״מ',
     paidOn: 'תאריך תשלום',
     method: 'אמצעי תשלום',
     reference: 'אסמכתא (לא חובה)',
-    confirm: 'סמנו כשולם',
+    /** Said only when one of them has an open credit request. */
+    creditStays: 'בקשת הזיכוי נשארת פתוחה מול הספק.',
+    check: 'כדאי לבדוק לפני הסימון',
+    checked: 'בדקנו, אפשר לסמן',
+    blocked: 'אי אפשר לסמן חשבונית שהיא עותק.',
+    confirm: '{count, plural, one {סמנו כשולמה} other {סמנו כשולמו}}',
     cancel: 'ביטול',
-    done: 'סומנו כשולמו {count} חשבוניות · {amount} כולל מע״מ',
-    undo: 'ביטול',
-    undoTitle: 'ביטול סימון "שולם"',
+    done: '{count, plural, one {חשבונית אחת סומנה כשולמה} other {# חשבוניות סומנו כשולמו}} · {amount} כולל מע״מ',
+    undo: 'בטלו',
+    undoTitle: 'ביטול הסימון כשולם',
     reason: 'סיבה (חובה)',
-    undoConfirm: 'החזירו לרשימה',
+    undoConfirm: 'בטלו את הסימון',
     undone: 'הסימון בוטל',
-    openLeak: 'יש פערים בחשבונית · החליטו לפני סימון כשולם',
-    conflict: 'החשבונית השתנתה מאז שנטענה · רעננו',
-    ownerOnly: 'חשבונית {invoice}: רק הבעלים מאשר אותה לתשלום',
-    notYet: 'סימון כשולם ייפתח אחרי עדכון המערכת',
+    checkAgain: 'יש בחשבונית משהו לבדוק, פתחו שוב את הסימון.',
+    notYet: 'סימון כשולם לא פעיל כרגע.',
     methods: { bank_transfer: 'העברה בנקאית', check: 'צ׳ק', cash: 'מזומן', card: 'כרטיס אשראי', offset: 'קיזוז מזיכוי', other: 'אחר' },
+  },
+  /** What a payable row says of its marking, before any press. Never an amount or a reason. */
+  mark: {
+    ownerOnly: 'רק הבעלים מסמנים כשולמה',
+    onlyYou: 'מחכה רק לכם',
+    onlyYouCount: '{count, plural, one {חשבונית אחת מחכה} other {# חשבוניות מחכות}} רק לכם לסימון כשולם.',
+    noAmount: 'אין סכום לסמן',
+  },
+  /** One invoice, on its own screen. */
+  invoice: {
+    mark: 'סמנו כשולמה…',
+    ownerOnly: 'רק הבעלים מסמנים חשבונית זו כשולמה.',
+    noAmount: 'אין בחשבונית סכום לסמן כשולם.',
+    paidOn: 'שולמה ב־{date}',
+    unknownDay: 'שולמה, התאריך לא ידוע.',
+    reference: 'אסמכתא',
+    undo: 'בטלו את הסימון…',
+  },
+  /** The first day: old invoices that were paid before anything here recorded it. */
+  past: {
+    offer: 'יש כאן חשבוניות ישנות שכבר שולמו?',
+    open: 'סמנו אותן יחד',
+    dismiss: 'אל תציגו שוב',
+    standing: '{count, plural, one {חשבונית ישנה אחת סומנה} other {# חשבוניות ישנות סומנו}} כשולמו ב־{date}.',
+    undo: 'בטלו את הסימון…',
+    undoTitle: 'ביטול הסימון של כל החשבוניות הישנות',
+    undone: 'הסימון בוטל',
+    title: 'חשבוניות ישנות ששולמו',
+    back: 'ריצת תשלומים',
+    intro: 'בחרו תאריך, הסירו מה שעוד לא שולם, וסמנו.',
+    unknownDay: 'יום התשלום יירשם כלא ידוע.',
+    until: 'חשבוניות עד תאריך',
+    suppliers: 'לפי ספק',
+    include: 'סימון {name}',
+    invoices: 'חשבוניות',
+    noSupplier: 'ספק לא ידוע',
+    total: 'לסימון, {invoices}',
+    confirm: 'סמנו כשולמו',
+    none: 'אין חשבוניות לסמן עד תאריך זה.',
+    tooMany: 'יותר מאלף חשבוניות, בחרו תאריך מוקדם יותר.',
+    held: 'בהשהיה, לא יסומנו',
+    done: '{count, plural, one {חשבונית אחת סומנה כשולמה} other {# חשבוניות סומנו כשולמו}}',
+    failed: 'הרשימה לא נטענה.',
+    retry: 'נסו שוב',
   },
   errorPage: {
     title: 'ריצת התשלומים לא נטענה',
