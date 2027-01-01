@@ -363,7 +363,7 @@ export default async function LeakBreakdownPage({
                   ) : null}
                   <Link
                     href={`/dashboard/invoices/${inv.invoiceId}`}
-                    className="inline-flex items-center gap-1 min-h-6 text-body-sm font-medium text-primary underline decoration-1 underline-offset-2 max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11"
+                    className="inline-flex items-center gap-1 min-h-6 text-body-sm font-medium text-primary underline decoration-1 underline-offset-2 max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                   >
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                     {t('breakdown.open')}

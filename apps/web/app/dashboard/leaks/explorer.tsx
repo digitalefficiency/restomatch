@@ -16,14 +16,7 @@ import { overview as overviewNs } from '@/lib/i18n/messages/overview';
 import { cn } from '@/lib/components';
 import { DrillLink } from '@/lib/components/drill';
 import { StatusDot } from '@/lib/components/feedback';
-import {
-  THIN_BASE_INVOICES,
-  agorotOf,
-  heroDelta,
-  heroMonthKey,
-  showsPct,
-  tooEarlyForPct,
-} from '@/lib/components/hero';
+import { THIN_BASE_INVOICES, agorotOf, heroDelta, heroMonthKey, showsPct, tooEarlyForPct } from '@/lib/components/hero';
 import { HERO_LINK } from '@/lib/components/hero/classes';
 import {
   DeltaBadge,
@@ -50,9 +43,7 @@ import { noDataCtaFor } from './states';
 import { LeakTable, type LeakTableRow } from './table';
 
 /** The VAT basis of every kind of gap, as the server measures them (the home's calculation says it the same way). */
-const BASIS_BY_TYPE: Record<string, CalcBasis> = Object.fromEntries(
-  Object.keys(approvalsHe.types).map((type) => [type, vatBasisOf(type)]),
-);
+const BASIS_BY_TYPE: Record<string, CalcBasis> = Object.fromEntries(Object.keys(approvalsHe.types).map((type) => [type, vatBasisOf(type)]));
 
 /** The most invoices one read of the breakdown gives (`owner.leakBreakdown`). */
 const READ_INVOICES = 200;
@@ -69,13 +60,7 @@ const READ_CATEGORIES = 12;
  */
 export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: React.ReactNode }) {
   const caller = await createServerCaller();
-  const [t, tl, ta, th, locale] = await Promise.all([
-    getT(viewsNs),
-    getT(leaksNs),
-    getT(approvalsNs),
-    getT(overviewNs),
-    getLocale(),
-  ]);
+  const [t, tl, ta, th, locale] = await Promise.all([getT(viewsNs), getT(leaksNs), getT(approvalsNs), getT(overviewNs), getLocale()]);
   const input = toViewInput(view);
   const [summary, grouped, options, invoices] = await Promise.all([
     caller.owner.leakSummary({ view: input, compare: view.compare }),
@@ -104,8 +89,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
   };
   // An empty comparison period (no checked invoices) has no base: "—", never a rise from ₪0.
   const { rows, hasOther } = leakRows(grouped, prev !== null);
-  const categoryOf =
-    view.group === 'category' ? await categoriesOf(caller, input, rows) : undefined;
+  const categoryOf = view.group === 'category' ? await categoriesOf(caller, input, rows) : undefined;
   const behind = behindRows(rows, invoices, view.group, categoryOf);
   const filterOf = (key: string): Partial<ViewState['filters']> | null =>
     !key || key === '__other'
@@ -122,9 +106,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
     const rest = hasOther && r === rows[rows.length - 1];
     const own = behind.get(r.key)!;
     const filter = filterOf(r.key);
-    const query = filter
-      ? serializeView({ ...view, filters: { ...view.filters, ...filter } }).toString()
-      : '';
+    const query = filter ? serializeView({ ...view, filters: { ...view.filters, ...filter } }).toString() : '';
     return {
       key: r.key || 'none',
       label: rest ? t('explorer.rest') : labelOf(r.key, r.label, r.labelEn),
@@ -147,9 +129,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                     number: inv.invoiceNumber ?? tl('breakdown.noNumber'),
                   }),
                   about: [
-                    view.group === 'supplier'
-                      ? null
-                      : displayName(locale, inv.supplierName, inv.supplierNameEn),
+                    view.group === 'supplier' ? null : displayName(locale, inv.supplierName, inv.supplierNameEn),
                     inv.invoiceDate ? formatDate(inv.invoiceDate, locale) : null,
                   ]
                     .filter(Boolean)
@@ -158,10 +138,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                   lines: lines.map((l) => ({
                     id: l.discrepancyId,
                     href: l.invoiceLineId ? `${href}#line-${l.invoiceLineId}` : href,
-                    item:
-                      displayName(locale, l.productName, l.productNameEn) ||
-                      displayName(locale, l.lineDescription, l.lineDescriptionEn) ||
-                      null,
+                    item: displayName(locale, l.productName, l.productNameEn) || displayName(locale, l.lineDescription, l.lineDescriptionEn) || null,
                     cause: discrepancyLabel(ta, l.type),
                     agorot: lineAgorot(l),
                   })),
@@ -170,10 +147,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
             },
     };
   });
-  const linesTotal =
-    (grouped.rows.reduce((s, r) => s + Math.round(r.leakIls * 100), 0) +
-      Math.round(grouped.otherIls * 100)) /
-    100;
+  const linesTotal = (grouped.rows.reduce((s, r) => s + Math.round(r.leakIls * 100), 0) + Math.round(grouped.otherIls * 100)) / 100;
   const groupName = t(`groups.${view.group}`);
   const range = rangeLabel(view.period, cur.monthStart, cur.monthEnd, locale);
   const leakLabel = view.period === 'this_month' ? t('kpis.leakMonth') : t('kpis.leak');
@@ -184,8 +158,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
     .join(', ');
 
   // Against what, in words: the same days of last month, a whole month by name, or the dates themselves.
-  const monthName = (iso: string, year = false) =>
-    formatDate(iso, locale, { month: 'long', ...(year ? { year: 'numeric' as const } : {}) });
+  const monthName = (iso: string, year = false) => formatDate(iso, locale, { month: 'long', ...(year ? { year: 'numeric' as const } : {}) });
   const against = !prev
     ? null
     : view.period === 'this_month'
@@ -197,21 +170,12 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
           });
   const delta = view.compare === 'off' ? null : heroDelta(cur, prev);
   // What is read decides: a change shown as 0 ₪ is no rise.
-  const change =
-    delta && Math.round(Math.abs(delta.amountIls)) === 0
-      ? { ...delta, direction: 'same' as const }
-      : delta;
-  const changePct =
-    change?.pct != null && !thinBase
-      ? ` (${formatNumber(Math.abs(change.pct), locale, { style: 'percent', maximumFractionDigits: 0 })})`
-      : '';
+  const change = delta && Math.round(Math.abs(delta.amountIls)) === 0 ? { ...delta, direction: 'same' as const } : delta;
+  const changePct = change?.pct != null && !thinBase ? ` (${formatNumber(Math.abs(change.pct), locale, { style: 'percent', maximumFractionDigits: 0 })})` : '';
   const pct = showsPct(cur) && cur.leakPct != null ? formatPercent(cur.leakPct, locale, 1) : null;
   const filtered = hasFilters(view);
   // The rows of the calculation come from the month's report: only for one whole, unfiltered month.
-  const calcMonth =
-    !filtered && (view.period === 'this_month' || view.period === 'last_month')
-      ? heroMonthKey(cur.monthStart, cur.monthEnd)
-      : null;
+  const calcMonth = !filtered && (view.period === 'this_month' || view.period === 'last_month') ? heroMonthKey(cur.monthStart, cur.monthEnd) : null;
 
   // Six months, for the band: each one is the leak of its month, by the same filter. Without them the band still stands.
   const ask = stripRange(cur.monthEnd, new Date().toISOString());
@@ -224,9 +188,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
             compare: 'off',
           })
           .catch(() => null);
-  const months = trend
-    ? stripMonths(trend.points, ask.last, { startIso: cur.monthStart, endIso: cur.monthEnd })
-    : [];
+  const months = trend ? stripMonths(trend.points, ask.last, { startIso: cur.monthStart, endIso: cur.monthEnd }) : [];
 
   return (
     <section className="mb-8" aria-labelledby="leak-explorer">
@@ -271,18 +233,11 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                 <LeakStateNote
                   state="noData"
                   labels={{ title: tl('states.noData'), hint: tl('states.noDataHint') }}
-                  cta={noDataCtaFor(
-                    ((await auth())?.user as { role?: string } | undefined)?.role,
-                    tl('states.noDataCta'),
-                  )}
+                  cta={noDataCtaFor(((await auth())?.user as { role?: string } | undefined)?.role, tl('states.noDataCta'))}
                 />
               </>
             ) : (
-              <div
-                className="rounded-card border border-line-rule bg-surface shadow-e1"
-                data-testid="leak-card"
-                data-state={state}
-              >
+              <div className="rounded-card border border-line-rule bg-surface shadow-e1" data-testid="leak-card" data-state={state}>
                 <LeakBand
                   label={th('needs.why')}
                   panelLabel={th('hero.calcAria')}
@@ -295,30 +250,18 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                           {leakLabel}
                         </h2>
                         <span className="text-body-sm text-fg-tertiary">
-                          {view.period === 'this_month'
-                            ? th('hero.period', { month: monthName(cur.monthStart) })
-                            : range}
+                          {view.period === 'this_month' ? th('hero.period', { month: monthName(cur.monthStart) }) : range}
                           {filtered ? ` · ${t('filteredNote')}` : null}
                         </span>
                       </div>
 
                       {/* T1 — the leak: whole shekels, the exact figure in the title (and read out); a door to the rows that sum to it. */}
-                      <p
-                        className="mt-1 text-metric-hero font-normal text-fg"
-                        title={exact(cur.leakIls)}
-                        data-testid="explorer-leak"
-                        data-amount={cur.leakIls}
-                      >
+                      <p className="mt-1 text-metric-hero font-normal text-fg" title={exact(cur.leakIls)} data-testid="explorer-leak" data-amount={cur.leakIls}>
                         <bdi>
                           {state === 'clean' ? (
                             whole(cur.leakIls)
                           ) : (
-                            <DrillLink
-                              href={breakdownHref}
-                              totalAgorot={agorotOf(cur.leakIls)}
-                              label={leakLabel}
-                              rows={cur.invoicesWithLeak}
-                            >
+                            <DrillLink href={breakdownHref} totalAgorot={agorotOf(cur.leakIls)} label={leakLabel} rows={cur.invoicesWithLeak}>
                               {whole(cur.leakIls)}
                             </DrillLink>
                           )}
@@ -327,14 +270,10 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                       </p>
 
                       {cur.spendIls > 0 ? (
-                        <p
-                          className="text-body-sm tabular-nums text-fg-secondary"
-                          data-testid="explorer-pct"
-                        >
+                        <p className="text-body-sm tabular-nums text-fg-secondary" data-testid="explorer-pct">
                           {pct ? (
                             <>
-                              <b className="font-semibold text-fg">{pct}</b>{' '}
-                              {th('hero.pctOfChecked')}
+                              <b className="font-semibold text-fg">{pct}</b> {th('hero.pctOfChecked')}
                             </>
                           ) : null}
                           {th(pct ? 'hero.pctBase' : 'hero.spendBase', {
@@ -350,17 +289,12 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                         <p
                           className={cn(
                             'flex items-start gap-x-1.5 text-body-sm tabular-nums',
-                            change.direction === 'up' && !thinBase
-                              ? 'font-medium text-fg'
-                              : 'text-fg-secondary',
+                            change.direction === 'up' && !thinBase ? 'font-medium text-fg' : 'text-fg-secondary',
                           )}
                           data-testid="explorer-delta"
                           data-direction={change.direction}
                         >
-                          <ChangeIcon
-                            direction={change.direction}
-                            bad={change.direction === 'up' && !thinBase}
-                          />
+                          <ChangeIcon direction={change.direction} bad={change.direction === 'up' && !thinBase} />
                           <span className="min-w-0">
                             {change.direction === 'same'
                               ? th('hero.delta.same')
@@ -369,19 +303,12 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                           </span>
                         </p>
                       ) : (
-                        <p
-                          className="text-caption text-fg-tertiary"
-                          data-testid="explorer-delta"
-                          data-direction="none"
-                        >
+                        <p className="text-caption text-fg-tertiary" data-testid="explorer-delta" data-direction="none">
                           {th('hero.delta.none')}
                         </p>
                       )}
 
-                      <p
-                        className="text-body-sm tabular-nums text-fg-secondary"
-                        data-testid="explorer-checked"
-                      >
+                      <p className="text-body-sm tabular-nums text-fg-secondary" data-testid="explorer-checked">
                         {state === 'clean'
                           ? th('hero.clean', { count: cur.matchedInvoiceCount })
                           : th('hero.checkedLine', {
@@ -390,9 +317,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                             })}
                       </p>
                       {!pct && cur.matchedInvoiceCount < THIN_BASE_INVOICES ? (
-                        <p className="text-caption text-fg-tertiary">
-                          {th('hero.thinBase', { count: cur.matchedInvoiceCount })}
-                        </p>
+                        <p className="text-caption text-fg-tertiary">{th('hero.thinBase', { count: cur.matchedInvoiceCount })}</p>
                       ) : null}
                     </>
                   }
@@ -414,42 +339,16 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                   ) : null}
                   {prev && against && view.compare !== 'off' ? (
                     <div className="mt-3 text-body-sm first:mt-0" data-testid="explorer-changes">
-                      <h3 className="font-medium text-fg-secondary">
-                        {t('explorer.changes', { against })}
-                      </h3>
+                      <h3 className="font-medium text-fg-secondary">{t('explorer.changes', { against })}</h3>
                       <dl className="mt-1 max-w-md">
                         <ChangeRow label={t('kpis.pct')} value={pct ?? '—'}>
-                          <DeltaBadge
-                            current={cur.leakPct}
-                            previous={prev.leakPct}
-                            compare={view.compare}
-                            thinBase={thinBase}
-                            kind="ratio"
-                            bare
-                          />
+                          <DeltaBadge current={cur.leakPct} previous={prev.leakPct} compare={view.compare} thinBase={thinBase} kind="ratio" bare />
                         </ChangeRow>
                         <ChangeRow label={t('kpis.spend')} value={whole(cur.spendIls)}>
-                          <DeltaBadge
-                            current={cur.spendIls || null}
-                            previous={prev.spendIls}
-                            compare={view.compare}
-                            thinBase={thinBase}
-                            neutral
-                            bare
-                          />
+                          <DeltaBadge current={cur.spendIls || null} previous={prev.spendIls} compare={view.compare} thinBase={thinBase} neutral bare />
                         </ChangeRow>
-                        <ChangeRow
-                          label={t('kpis.invoices')}
-                          value={formatNumber(cur.invoicesWithLeak, locale)}
-                        >
-                          <DeltaBadge
-                            current={cur.invoicesWithLeak}
-                            previous={prev.invoicesWithLeak}
-                            compare={view.compare}
-                            thinBase={thinBase}
-                            kind="count"
-                            bare
-                          />
+                        <ChangeRow label={t('kpis.invoices')} value={formatNumber(cur.invoicesWithLeak, locale)}>
+                          <DeltaBadge current={cur.invoicesWithLeak} previous={prev.invoicesWithLeak} compare={view.compare} thinBase={thinBase} kind="count" bare />
                         </ChangeRow>
                       </dl>
                     </div>
@@ -458,10 +357,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                     <p>{th('hero.calcCounted')}</p>
                     <p className="mt-1">{th('hero.calcNotCounted')}</p>
                     <ul className="list-disc ps-5 marker:text-fg-tertiary">
-                      {[
-                        ...LEAK_EXCLUDED_TYPES.map((type) => discrepancyLabel(ta, type)),
-                        th('hero.calcNotDuplicate'),
-                      ].map((label) => (
+                      {[...LEAK_EXCLUDED_TYPES.map((type) => discrepancyLabel(ta, type)), th('hero.calcNotDuplicate')].map((label) => (
                         <li key={label}>{label}</li>
                       ))}
                     </ul>
@@ -496,10 +392,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                 head={<ViewGroupPicker label={t('explorer.by')} />}
                 foot={
                   linesTotal - cur.leakIls > 0.005 ? (
-                    <p
-                      className="mt-3 text-caption text-fg-tertiary"
-                      data-testid="explorer-cap-note"
-                    >
+                    <p className="mt-3 text-caption text-fg-tertiary" data-testid="explorer-cap-note">
                       {t('explorer.linesNote')}
                     </p>
                   ) : null
@@ -522,11 +415,7 @@ const NO_CHART_CHOICE = "[&_dialog_[class*='sm:hidden']]:hidden";
 type Caller = Awaited<ReturnType<typeof createServerCaller>>;
 
 /** Which category each line of the breakdown belongs to, asked category by category. */
-async function categoriesOf(
-  caller: Caller,
-  input: ReturnType<typeof toViewInput>,
-  rows: ReadonlyArray<{ key: string; leakIls: number }>,
-): Promise<Map<string, string>> {
+async function categoriesOf(caller: Caller, input: ReturnType<typeof toViewInput>, rows: ReadonlyArray<{ key: string; leakIls: number }>): Promise<Map<string, string>> {
   const names = rows
     .filter((r) => r.key && r.key !== '__other' && r.leakIls > 0)
     .map((r) => r.key)
@@ -539,35 +428,16 @@ async function categoriesOf(
       }),
     ),
   );
-  return new Map(
-    read.flatMap((list, i) =>
-      list.flatMap((inv) =>
-        inv.lines.filter((l) => l.countsAsLeak).map((l) => [l.discrepancyId, names[i]!] as const),
-      ),
-    ),
-  );
+  return new Map(read.flatMap((list, i) => list.flatMap((inv) => inv.lines.filter((l) => l.countsAsLeak).map((l) => [l.discrepancyId, names[i]!] as const))));
 }
 
 function ChangeIcon({ direction, bad }: { direction: 'up' | 'down' | 'same'; bad: boolean }) {
   const Arrow = direction === 'up' ? TrendingUp : direction === 'down' ? TrendingDown : Minus;
-  return (
-    <Arrow
-      className={cn('mt-0.5 h-4 w-4 shrink-0', bad && 'stroke-danger-dot')}
-      aria-hidden="true"
-    />
-  );
+  return <Arrow className={cn('mt-0.5 h-4 w-4 shrink-0', bad && 'stroke-danger-dot')} aria-hidden="true" />;
 }
 
 /** One figure of the calculation and its change: what the other three cards used to say. */
-function ChangeRow({
-  label,
-  value,
-  children,
-}: {
-  label: string;
-  value: string;
-  children: React.ReactNode;
-}) {
+function ChangeRow({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 py-1">
       <dt className="min-w-0 flex-1 text-fg">{label}</dt>

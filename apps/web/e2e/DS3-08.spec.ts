@@ -24,6 +24,15 @@ async function openLeaks(page: Page, extra = '') {
   await expect(page.getByTestId('leak-table')).toBeVisible();
   await page.waitForLoadState('networkidle');
 }
+/** Controls of the page itself below 44 px; a link inside running text is exempt (WCAG 2.5.5). */
+const small = (page: Page) =>
+  page.locator('main a[href], main button, main select, [data-testid="leak-panel"] a[href], [data-testid="leak-panel"] button').evaluateAll((els) =>
+    els
+      .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' && getComputedStyle(el).display !== 'inline')
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 1 && (r.width < 43.5 || r.height < 43.5))
+      .map(({ el, r }) => `${Math.round(r.width)}×${Math.round(r.height)} ${el.outerHTML.slice(0, 110)}`),
+  );
 async function serious(page: Page): Promise<string[]> {
   await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
   await page.addScriptTag({ content: AXE });
@@ -184,6 +193,28 @@ for (const [name, viewport] of [['desk', { width: 1440, height: 900 }], ['phone'
       await expect(page.getByTestId('report-path')).toBeVisible();
       await fits('report');
       expect(await serious(page), `${lang} report`).toEqual([]);
+      await page.goto(`/dashboard/leaks/breakdown${month}`);
+      await expect(page.getByTestId('breakdown-total')).toBeVisible();
+      await fits('breakdown');
+      expect(await serious(page), `${lang} breakdown`).toEqual([]);
     }
   });
 }
+
+test.describe('a phone under a finger', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('every control of the screens and of the panel is at least 44 px', async ({ page }) => {
+    const month = monthQuery(await seededLeakMonth(page.request));
+    await openLeaks(page);
+    expect(await small(page), 'leaks').toEqual([]);
+    await page.locator('[data-row-key]').first().tap();
+    await expect(page.getByTestId('leak-panel')).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await small(page), 'panel').toEqual([]);
+    for (const [path, id] of [['reports/monthly', 'report-path'], ['leaks/breakdown', 'breakdown-total'], ['leaks/proof', 'leak-proof']] as const) {
+      await page.goto(`/dashboard/${path}${month}`);
+      await expect(page.getByTestId(id)).toBeVisible();
+      expect(await small(page), path).toEqual([]);
+    }
+  });
+});

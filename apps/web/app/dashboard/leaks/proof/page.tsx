@@ -142,7 +142,8 @@ export default async function LeakProofPage({
 
       {/* The biggest catches, each finding linked to its invoice line (or the invoice). */}
       <section data-testid="proof-top">
-        <SectionHeader title={t('topTitle')} subtitle={t('topHint')} />
+        {/* A month with no gap has no largest ones: on screen the one line below says it; the printed sheet keeps its heading. */}
+        <SectionHeader title={t('topTitle')} subtitle={t('topHint')} className={proof.top.length === 0 ? 'hidden print:flex' : undefined} />
         {proof.top.length === 0 ? (
           <Card padding="lg">
             <p className="text-sm text-muted">{t('none')}</p>
@@ -242,7 +243,8 @@ export default async function LeakProofPage({
         <Card padding="lg" data-testid="proof-recovered">
           <h2 className="text-sm font-semibold text-ink">{t('recoveredTitle')}</h2>
           <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{exact(hero.recoveredIls)}</p>
-          <p className="mt-1 text-xs text-muted">{t('recovered', { amount: exact(hero.recoveredIls) })}</p>
+          {/* A 0 needs no explanation on screen; the printed sheet keeps it. */}
+          <p className={`mt-1 text-xs text-muted ${hero.recoveredIls === 0 ? 'hidden print:block' : ''}`}>{t('recovered', { amount: exact(hero.recoveredIls) })}</p>
           {resolvedIls > 0 ? (
             <p className="mt-1 text-xs text-muted" data-testid="proof-resolved-note">
               {t('resolvedNote', { amount: exact(resolvedIls), items: resolvedItems })}

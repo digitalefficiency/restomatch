@@ -1,14 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import {
-  ArrowLeft,
-  Download,
-  Mail,
-  MessageCircle,
-  Send,
-  TrendingDown,
-  TrendingUp,
-} from 'lucide-react';
+import { ArrowLeft, Download, Mail, MessageCircle, Send, TrendingDown, TrendingUp } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -53,7 +45,7 @@ import { WhatsAppPreview } from './whatsapp-preview';
 import '../report.css';
 
 const textLink =
-  'inline-flex min-h-6 items-center text-body-sm font-medium text-primary underline decoration-1 underline-offset-2 hover:text-primary-bold-hover max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11';
+  'inline-flex min-h-6 items-center text-body-sm font-medium text-primary underline decoration-1 underline-offset-2 hover:text-primary-bold-hover max-lg:min-h-11 max-lg:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
 
 /**
  * "דוח החודש" (W3-08, owner decision I4): ONE copy of the month, in 3 tabs —
@@ -105,18 +97,10 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
   const thisMonth = monthKey(0, now);
   const offset = monthsBetween(thisMonth, month);
 
-  const [t, ta, locale, preview] = await Promise.all([
-    getT(reportsNs),
-    getT(approvalsNs),
-    getLocale(),
-    caller.monthlyReport.preview({ month, locale: 'he' }),
-  ]);
+  const [t, ta, locale, preview] = await Promise.all([getT(reportsNs), getT(approvalsNs), getLocale(), caller.monthlyReport.preview({ month, locale: 'he' })]);
   // The e-mail / WhatsApp text in the viewer's language (the snapshot data is the same).
   const sentLocale = tab === 'sent' ? locale : 'he';
-  const sentPreview =
-    sentLocale !== 'he'
-      ? await caller.monthlyReport.preview({ month, locale: sentLocale })
-      : preview;
+  const sentPreview = sentLocale !== 'he' ? await caller.monthlyReport.preview({ month, locale: sentLocale }) : preview;
   const { data, frozen } = preview;
 
   const status = statusOf({ frozen, generatedAt: data.generatedAt }, now);
@@ -132,53 +116,25 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
           minimumFractionDigits: 1,
           maximumFractionDigits: 1,
         });
-  const [kicker, coverMonth, coverRestaurant] = coverText([
-    t('coverKicker'),
-    monthName,
-    data.restaurantName,
-  ]);
+  const [kicker, coverMonth, coverRestaurant] = coverText([t('coverKicker'), monthName, data.restaurantName]);
 
   return (
-    <div
-      className="mx-auto max-w-5xl space-y-4 print:max-w-none"
-      data-testid="month-report"
-      data-tab={tab}
-    >
+    <div className="mx-auto max-w-5xl space-y-4 print:max-w-none" data-testid="month-report" data-tab={tab}>
       {/* Print header (D11): the display face, never ₪. */}
-      <p
-        data-report-print-header
-        className="report-display hidden border-b border-line pb-2 text-lg text-ink"
-      >
+      <p data-report-print-header className="report-display hidden border-b border-line pb-2 text-lg text-ink">
         {coverText([t('printHeader', { month: coverMonth!, restaurant: coverRestaurant! })])[0]}
       </p>
 
-      <PrintCover
-        kicker={kicker!}
-        coverMonth={coverMonth!}
-        coverRestaurant={coverRestaurant!}
-        status={status}
-        month={month}
-        now={now}
-        locale={locale}
-      />
+      <PrintCover kicker={kicker!} coverMonth={coverMonth!} coverRestaurant={coverRestaurant!} status={status} month={month} now={now} locale={locale} />
 
-      <div
-        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 print:hidden"
-        data-testid="report-cover"
-      >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 print:hidden" data-testid="report-cover">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1
-            tabIndex={-1}
-            className="text-title-lg text-fg focus:outline-none"
-            data-testid="report-cover-title"
-          >
+          <h1 tabIndex={-1} className="text-title-lg text-fg focus:outline-none" data-testid="report-cover-title">
             {coverMonth}
           </h1>
           <Badge tone="neutral">
             <span data-testid="report-status" data-state={status.state}>
-              {status.state === 'closed'
-                ? t('status.closed', { date: day(status.closedOn) })
-                : t('status.open', { date: day(status.asOf) })}
+              {status.state === 'closed' ? t('status.closed', { date: day(status.closedOn) }) : t('status.open', { date: day(status.asOf) })}
             </span>
           </Badge>
         </div>
@@ -196,11 +152,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
         </div>
       </div>
 
-      <nav
-        aria-label={t('tabsLabel')}
-        className="flex gap-1 overflow-x-auto border-b border-line-rule px-1"
-        data-testid="report-tabs"
-      >
+      <nav aria-label={t('tabsLabel')} className="flex gap-1 overflow-x-auto border-b border-line-rule px-1" data-testid="report-tabs">
         {REPORT_TABS.map((k) => (
           <Link
             key={k}
@@ -209,9 +161,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
             data-testid={`report-tab-${k}`}
             className={cn(
               'inline-flex min-h-9 shrink-0 items-center border-b-2 px-3 text-body-sm font-medium transition-colors duration-micro ease-standard max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11',
-              tab === k
-                ? 'border-primary text-fg'
-                : 'border-transparent text-fg-secondary hover:text-fg',
+              tab === k ? 'border-primary text-fg' : 'border-transparent text-fg-secondary hover:text-fg',
             )}
           >
             {t(`tabs.${k}`)}
@@ -241,19 +191,12 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
     const [pair, tHome, prevHero, suppliers] = await Promise.all([
       open ? loadHeroPair(THIS_MONTH, 'prev', true).catch(() => null) : Promise.resolve(null),
       getT(overviewNs),
-      !open && prevOffset >= -24
-        ? caller.owner.leakHero({ monthOffset: prevOffset }).catch(() => null)
-        : Promise.resolve(null),
+      !open && prevOffset >= -24 ? caller.owner.leakHero({ monthOffset: prevOffset }).catch(() => null) : Promise.resolve(null),
       named,
     ]);
-    const delta = deltaOf(
-      data.leakAgorot,
-      prevHero && prevHero.leakIls !== null ? toAgorot(prevHero.leakIls) : null,
-    );
+    const delta = deltaOf(data.leakAgorot, prevHero && prevHero.leakIls !== null ? toAgorot(prevHero.leakIls) : null);
     const current = pair ? heroWithMoney(pair.current) : null;
-    const sameDays = current
-      ? sameDaysChange(current, pair?.previous ? heroWithMoney(pair.previous) : null, tHome, locale)
-      : null;
+    const sameDays = current ? sameDaysChange(current, pair?.previous ? heroWithMoney(pair.previous) : null, tHome, locale) : null;
     const prevName = formatDate(`${previousMonth(month)}-15T12:00:00Z`, locale, { month: 'long' });
     const steps = nextSteps(data.nextActions, { month, thisMonth, suppliers });
     const undecided = data.nextActions.find((a) => a.code === 'decideOpen');
@@ -303,25 +246,14 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                 </h2>
               </div>
               <p className="mt-1 text-fg" data-testid="report-number" data-agorot={data.leakAgorot}>
-                <Money
-                  agorot={data.leakAgorot}
-                  context="hero"
-                  decimals={2}
-                  state={data.leakAgorot > 0 ? 'leak' : 'zero'}
-                  locale={locale}
-                />
+                <Money agorot={data.leakAgorot} context="hero" decimals={2} state={data.leakAgorot > 0 ? 'leak' : 'zero'} locale={locale} />
               </p>
               <p className="text-body-sm text-fg-secondary" data-testid="report-pct">
                 {share === 'none'
                   ? t('proof.pctNone')
-                  : rich(
-                      share === 'pct'
-                        ? t('proof.pct', { pct: pct(data.leakPct), spend: '{spend}' })
-                        : tHome('hero.spendBase', { spend: '{spend}' }),
-                      {
-                        spend: <Money agorot={data.spendAgorot} context="inline" locale={locale} />,
-                      },
-                    )}
+                  : rich(share === 'pct' ? t('proof.pct', { pct: pct(data.leakPct), spend: '{spend}' }) : tHome('hero.spendBase', { spend: '{spend}' }), {
+                      spend: <Money agorot={data.spendAgorot} context="inline" locale={locale} />,
+                    })}
               </p>
             </div>
             <div className="flex min-w-0 flex-col justify-end gap-1 text-body-sm text-fg-secondary md:border-s md:border-line-rule md:ps-10">
@@ -331,11 +263,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                     {sameDays.none}
                   </p>
                 ) : (
-                  <p
-                    className="flex items-center gap-1.5 font-medium text-fg"
-                    data-testid="report-delta"
-                    data-direction={sameDays.direction}
-                  >
+                  <p className="flex items-center gap-1.5 font-medium text-fg" data-testid="report-delta" data-direction={sameDays.direction}>
                     {arrow(sameDays.direction)}
                     <span>
                       {sameDays.word} {sameDays.text}
@@ -343,14 +271,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                   </p>
                 )
               ) : delta ? (
-                <p
-                  className={cn(
-                    'flex items-center gap-1.5 font-medium',
-                    delta.bad ? 'text-fg' : 'text-fg-secondary',
-                  )}
-                  data-testid="report-delta"
-                  data-direction={delta.direction}
-                >
+                <p className={cn('flex items-center gap-1.5 font-medium', delta.bad ? 'text-fg' : 'text-fg-secondary')} data-testid="report-delta" data-direction={delta.direction}>
                   {/* The words and the amount stay in ink; only the arrow of a rise is red. */}
                   {arrow(delta.direction)}
                   <span>
@@ -362,32 +283,15 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                             month: prevName,
                           }),
                           {
-                            amount: (
-                              <Money
-                                agorot={Math.abs(delta.agorot)}
-                                context="inline"
-                                decimals={2}
-                                locale={locale}
-                              />
-                            ),
+                            amount: <Money agorot={Math.abs(delta.agorot)} context="inline" decimals={2} locale={locale} />,
                           },
                         )}
                   </span>
                 </p>
               ) : null}
-              <p>
-                {t('proof.number', { withLeak: data.invoicesWithLeak, total: data.invoiceCount })}
-              </p>
-              {share === 'thin' ? (
-                <p data-testid="report-thin">
-                  {tHome('hero.thinBase', { count: data.checkedInvoiceCount ?? 0 })}
-                </p>
-              ) : null}
-              <p data-testid="report-pending">
-                {data.pendingLinkCount > 0
-                  ? t('proof.pending', { count: data.pendingLinkCount })
-                  : t('proof.pendingNone')}
-              </p>
+              <p>{t('proof.number', { withLeak: data.invoicesWithLeak, total: data.invoiceCount })}</p>
+              {share === 'thin' ? <p data-testid="report-thin">{tHome('hero.thinBase', { count: data.checkedInvoiceCount ?? 0 })}</p> : null}
+              <p data-testid="report-pending">{data.pendingLinkCount > 0 ? t('proof.pending', { count: data.pendingLinkCount }) : t('proof.pendingNone')}</p>
             </div>
           </section>
 
@@ -395,11 +299,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
             <MoneyPath live={live} />
           </HomeSection>
 
-          <section
-            aria-labelledby="report-next"
-            data-testid="report-next"
-            className="rounded-card border border-line-rule bg-surface px-4 py-3 shadow-e1 sm:px-6"
-          >
+          <section aria-labelledby="report-next" data-testid="report-next" className="rounded-card border border-line-rule bg-surface px-4 py-3 shadow-e1 sm:px-6">
             <h2 id="report-next" className="text-title-sm text-fg">
               {t('proof.nextTitle')}
             </h2>
@@ -416,10 +316,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
               {t('proof.rulesTitle')}
             </h2>
             <p className="mt-1 max-w-[75ch] text-body-sm text-fg-secondary">{t('proof.rules')}</p>
-            <Link
-              href={`/dashboard/leaks/breakdown${offset ? `?m=${offset}` : ''}`}
-              className={textLink}
-            >
+            <Link href={`/dashboard/leaks/breakdown${offset ? `?m=${offset}` : ''}`} className={textLink}>
               {t('proof.explainLink')}
             </Link>
           </section>
@@ -454,74 +351,34 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
           <h2 id="report-money" className="text-title-sm text-fg">
             {t('proof.moneyTitle')}
           </h2>
-          {frozen && path.heroAgorot > 0 ? (
-            <p className="text-caption text-fg-tertiary">
-              {t('path.asOf', { date: day(now.toISOString()) })}
-            </p>
-          ) : null}
+          {frozen && path.heroAgorot > 0 ? <p className="text-caption text-fg-tertiary">{t('path.asOf', { date: day(now.toISOString()) })}</p> : null}
         </div>
         {path.heroAgorot === 0 ? (
           <p className="mt-1 pb-1 text-body-sm text-fg-secondary">{t('by.none')}</p>
         ) : (
           <>
             <div className="mt-3 flex h-2 gap-0.5" aria-hidden="true">
-              {parts.map((p) =>
-                p.agorot > 0 ? (
-                  <span
-                    key={p.key}
-                    className={cn('min-w-1 rounded-xs', bar[p.key])}
-                    style={{ flexGrow: p.agorot, flexBasis: 0 }}
-                  />
-                ) : null,
-              )}
+              {parts.map((p) => (p.agorot > 0 ? <span key={p.key} className={cn('min-w-1 rounded-xs', bar[p.key])} style={{ flexGrow: p.agorot, flexBasis: 0 }} /> : null))}
             </div>
-            <ol
-              className="mt-1 grid sm:auto-cols-fr sm:grid-flow-col sm:gap-x-4"
-              data-testid="report-money-states"
-            >
+            <ol className="mt-1 grid sm:auto-cols-fr sm:grid-flow-col sm:gap-x-4" data-testid="report-money-states">
               {parts.map((p) => {
                 const body = (
                   <>
                     <span className="flex items-center gap-2 text-body-sm text-fg-secondary">
-                      <span
-                        className={cn('h-2 w-2 shrink-0 rounded-xs', bar[p.key])}
-                        aria-hidden="true"
-                      />
+                      <span className={cn('h-2 w-2 shrink-0 rounded-xs', bar[p.key])} aria-hidden="true" />
                       {t(`path.${p.key}`)}
                     </span>
                     {/* Green only for money that came back: a 0 is not. */}
-                    <span
-                      className={cn(
-                        'text-metric-md tabular-nums',
-                        p.agorot === 0
-                          ? 'text-fg-tertiary'
-                          : p.key === 'returned'
-                            ? 'text-gold'
-                            : 'text-fg',
-                      )}
-                    >
+                    <span className={cn('text-metric-md tabular-nums', p.agorot === 0 ? 'text-fg-tertiary' : p.key === 'returned' ? 'text-gold' : 'text-fg')}>
                       <Money agorot={p.agorot} context="inline" decimals={2} locale={locale} />
                     </span>
                   </>
                 );
-                const box =
-                  '-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-control px-2 py-1.5 sm:flex-col sm:items-start sm:justify-start sm:gap-0.5';
+                const box = '-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-control px-2 py-1.5 sm:flex-col sm:items-start sm:justify-start sm:gap-0.5';
                 return (
-                  <li
-                    key={p.key}
-                    data-testid="report-path-part"
-                    data-part={p.key}
-                    data-agorot={p.agorot}
-                    className="border-b border-line-rule last:border-0 sm:border-0"
-                  >
+                  <li key={p.key} data-testid="report-path-part" data-part={p.key} data-agorot={p.agorot} className="border-b border-line-rule last:border-0 sm:border-0">
                     {p.href ? (
-                      <Link
-                        href={p.href}
-                        className={cn(
-                          box,
-                          'transition-colors duration-micro ease-standard hover:bg-surface-sunken',
-                        )}
-                      >
+                      <Link href={p.href} className={cn(box, 'transition-colors duration-micro ease-standard hover:bg-surface-sunken')}>
                         {body}
                       </Link>
                     ) : (
@@ -536,23 +393,15 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
         {gap !== 0 ? (
           <p className="mt-1 text-caption text-fg-secondary" data-testid="report-path-restated">
             {rich(t('by.restatedNote', { amount: '{amount}', gap: '{gap}' }), {
-              amount: (
-                <Money agorot={data.leakAgorot} context="inline" decimals={2} locale={locale} />
-              ),
+              amount: <Money agorot={data.leakAgorot} context="inline" decimals={2} locale={locale} />,
               gap: <Money agorot={Math.abs(gap)} context="inline" decimals={2} locale={locale} />,
             })}
           </p>
         ) : null}
         {tracked && data.returnedAgorot !== back && data.returnedAgorot > 0 ? (
-          <p
-            className="mt-1 text-caption text-fg-secondary"
-            data-testid="report-returned-all"
-            data-agorot={data.returnedAgorot}
-          >
+          <p className="mt-1 text-caption text-fg-secondary" data-testid="report-returned-all" data-agorot={data.returnedAgorot}>
             {rich(t('path.returnedAll', { amount: '{amount}' }), {
-              amount: (
-                <Money agorot={data.returnedAgorot} context="inline" decimals={2} locale={locale} />
-              ),
+              amount: <Money agorot={data.returnedAgorot} context="inline" decimals={2} locale={locale} />,
             })}
           </p>
         ) : null}
@@ -563,12 +412,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
   function StepRow({ step }: { step: NextStep }) {
     if (step.tier === 'T3') {
       return (
-        <li
-          className="py-2 text-body-sm text-fg-secondary"
-          data-testid="report-step"
-          data-tier="T3"
-          data-code={step.code}
-        >
+        <li className="py-2 text-body-sm text-fg-secondary" data-testid="report-step" data-tier="T3" data-code={step.code}>
           {t('next.allClear')}
         </li>
       );
@@ -581,12 +425,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
           })
         : t(`next.${step.code}`, { count: step.count ?? 0 });
     return (
-      <li
-        className="flex flex-wrap items-center gap-x-4 border-b border-line-rule py-1 text-body-sm last:border-0"
-        data-testid="report-step"
-        data-tier="T2"
-        data-code={step.code}
-      >
+      <li className="flex flex-wrap items-center gap-x-4 border-b border-line-rule py-1 text-body-sm last:border-0" data-testid="report-step" data-tier="T2" data-code={step.code}>
         <span className="min-w-0 flex-1 text-fg">{label}</span>
         {step.agorot != null ? (
           <span className="font-medium text-fg">
@@ -624,12 +463,8 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
           <Card padding="md" className="bg-surface-2" data-testid="report-restated-note">
             <p className="text-sm text-muted">
               {rich(t('by.restatedNote', { amount: '{amount}', gap: '{gap}' }), {
-                amount: (
-                  <Money agorot={data.leakAgorot} context="inline" decimals={2} locale={locale} />
-                ),
-                gap: (
-                  <Money agorot={Math.abs(liveGap)} context="inline" decimals={2} locale={locale} />
-                ),
+                amount: <Money agorot={data.leakAgorot} context="inline" decimals={2} locale={locale} />,
+                gap: <Money agorot={Math.abs(liveGap)} context="inline" decimals={2} locale={locale} />,
               })}
             </p>
           </Card>
@@ -646,12 +481,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
             <h2 id="report-by-supplier" className="mb-2 text-base font-semibold text-ink">
               {t('by.supplierTitle')}
             </h2>
-            <div
-              className="overflow-x-auto rounded-card border border-line bg-surface"
-              tabIndex={0}
-              role="region"
-              aria-labelledby="report-by-supplier"
-            >
+            <div className="overflow-x-auto rounded-card border border-line bg-surface" tabIndex={0} role="region" aria-labelledby="report-by-supplier">
               <table className="w-full min-w-[520px] text-sm">
                 <thead className="border-b border-line text-xs text-subtle">
                   <tr>
@@ -674,32 +504,19 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                 </thead>
                 <tbody>
                   {bySupplier.map((r) => {
-                    const name =
-                      displayName(locale, r.supplierName, r.supplierNameEn) || t('by.noSupplier');
+                    const name = displayName(locale, r.supplierName, r.supplierNameEn) || t('by.noSupplier');
                     return (
-                      <tr
-                        key={r.supplierId ?? 'none'}
-                        className="border-b border-line/60"
-                        data-testid="report-supplier-row"
-                      >
+                      <tr key={r.supplierId ?? 'none'} className="border-b border-line/60" data-testid="report-supplier-row">
                         <td className="py-2 pe-3 ps-4 text-ink">
                           {r.supplierId ? (
-                            <Link
-                              href={`/dashboard/suppliers/${r.supplierId}`}
-                              className="font-medium hover:text-primary hover:underline"
-                            >
+                            <Link href={`/dashboard/suppliers/${r.supplierId}`} className="font-medium hover:text-primary hover:underline">
                               {name}
                             </Link>
                           ) : (
                             name
                           )}
                         </td>
-                        <td
-                          className={cn(
-                            'py-2 pe-3 text-end font-semibold',
-                            r.leakIls > 0 ? 'text-ink' : 'text-subtle',
-                          )}
-                        >
+                        <td className={cn('py-2 pe-3 text-end font-semibold', r.leakIls > 0 ? 'text-ink' : 'text-subtle')}>
                           <Money value={r.leakIls} context="line" locale={locale} />
                         </td>
                         <td className="py-2 pe-3 text-end text-muted">{pct(r.leakPct)}</td>
@@ -716,11 +533,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                     <th scope="row" className="py-2 pe-3 ps-4 text-start font-semibold text-ink">
                       {t('by.total')}
                     </th>
-                    <td
-                      className="py-2 pe-3 text-end font-semibold text-ink"
-                      data-testid="report-supplier-total"
-                      data-agorot={supplierTotal.sumAgorot}
-                    >
+                    <td className="py-2 pe-3 text-end font-semibold text-ink" data-testid="report-supplier-total" data-agorot={supplierTotal.sumAgorot}>
                       <Money agorot={supplierTotal.sumAgorot} context="line" locale={locale} />
                     </td>
                     <td colSpan={3} />
@@ -737,21 +550,12 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
               <h2 id="report-by-type" className="text-base font-semibold text-ink">
                 {t('by.typeTitle')}
               </h2>
-              <Link
-                href={breakdown}
-                data-print-hide
-                className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline"
-              >
+              <Link href={breakdown} data-print-hide className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline">
                 {t('by.toBreakdown')}
                 <ArrowLeft className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
               </Link>
             </div>
-            <div
-              className="overflow-x-auto rounded-card border border-line bg-surface"
-              tabIndex={0}
-              role="region"
-              aria-labelledby="report-by-type"
-            >
+            <div className="overflow-x-auto rounded-card border border-line bg-surface" tabIndex={0} role="region" aria-labelledby="report-by-type">
               <table className="w-full min-w-[420px] text-sm">
                 <thead className="border-b border-line text-xs text-subtle">
                   <tr>
@@ -768,11 +572,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                 </thead>
                 <tbody>
                   {report.byType.map((r) => (
-                    <tr
-                      key={r.type}
-                      className="border-b border-line/60"
-                      data-testid="report-type-row"
-                    >
+                    <tr key={r.type} className="border-b border-line/60" data-testid="report-type-row">
                       <td className="py-2 pe-3 ps-4 text-ink">
                         <Link href={breakdown} className="hover:text-primary hover:underline">
                           {discrepancyLabel(ta, r.type)}
@@ -791,11 +591,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                       {t('by.total')}
                     </th>
                     <td />
-                    <td
-                      className="py-2 pe-4 text-end font-semibold text-ink"
-                      data-testid="report-type-total"
-                      data-agorot={typeTotal.sumAgorot}
-                    >
+                    <td className="py-2 pe-4 text-end font-semibold text-ink" data-testid="report-type-total" data-agorot={typeTotal.sumAgorot}>
                       <Money agorot={typeTotal.sumAgorot} context="line" locale={locale} />
                     </td>
                   </tr>
@@ -805,14 +601,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
             {!frozen && typeTotal.gapAgorot > 0 ? (
               <p className="mt-2 text-xs text-muted" data-testid="report-cap-note">
                 {rich(t('by.capNote', { amount: '{amount}' }), {
-                  amount: (
-                    <Money
-                      agorot={typeTotal.gapAgorot}
-                      context="inline"
-                      decimals={2}
-                      locale={locale}
-                    />
-                  ),
+                  amount: <Money agorot={typeTotal.gapAgorot} context="inline" decimals={2} locale={locale} />,
                 })}
               </p>
             ) : null}
@@ -824,12 +613,9 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
 
   /* ───────────────────────── כך זה נשלח ───────────────────────── */
   async function SentTab() {
-    const digest = flags.monthlyDigestPreview
-      ? await caller.monthlyReport.digest({ month, locale }).catch(() => null)
-      : null;
+    const digest = flags.monthlyDigestPreview ? await caller.monthlyReport.digest({ month, locale }).catch(() => null) : null;
     const { email, whatsapp } = sentPreview;
-    const pdfLink =
-      'inline-flex min-h-11 items-center gap-1.5 rounded-control border border-line bg-surface-2 px-3 py-2 text-sm font-semibold text-ink hover:border-primary/40';
+    const pdfLink = 'inline-flex min-h-11 items-center gap-1.5 rounded-control border border-line bg-surface-2 px-3 py-2 text-sm font-semibold text-ink hover:border-primary/40';
 
     return (
       <div className="space-y-6" data-testid="report-sent">
@@ -862,17 +648,11 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
               <>
                 <dt className="text-muted">{t('sent.to')}</dt>
                 <dd className="text-ink" dir="ltr">
-                  {digest.to.length ? (
-                    digest.to.join(', ')
-                  ) : (
-                    <span dir="auto">{t('sent.noRecipient')}</span>
-                  )}
+                  {digest.to.length ? digest.to.join(', ') : <span dir="auto">{t('sent.noRecipient')}</span>}
                 </dd>
                 <dt className="sr-only">{t('sent.sendOn', { date: '' })}</dt>
                 <dd className="col-span-2 text-muted">
-                  {frozen
-                    ? t('sent.sentOn', { date: day(data.generatedAt) })
-                    : t('sent.sendOn', { date: day(`${digest.sendOn}T09:00:00Z`) })}
+                  {frozen ? t('sent.sentOn', { date: day(data.generatedAt) }) : t('sent.sendOn', { date: day(`${digest.sendOn}T09:00:00Z`) })}
                 </dd>
               </>
             ) : null}
@@ -901,17 +681,10 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
               {t('sent.pdfTitle')}
             </h2>
             <div className="mt-3 flex flex-wrap gap-2" data-print-hide>
-              <a
-                href={`/dashboard/reports/monthly/pdf?month=${month}&locale=he`}
-                className={pdfLink}
-                data-testid="report-pdf-he"
-              >
+              <a href={`/dashboard/reports/monthly/pdf?month=${month}&locale=he`} className={pdfLink} data-testid="report-pdf-he">
                 {t('sent.downloadHe')}
               </a>
-              <a
-                href={`/dashboard/reports/monthly/pdf?month=${month}&locale=en`}
-                className={pdfLink}
-              >
+              <a href={`/dashboard/reports/monthly/pdf?month=${month}&locale=en`} className={pdfLink}>
                 {t('sent.downloadEn')}
               </a>
             </div>
