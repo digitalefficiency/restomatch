@@ -41,6 +41,11 @@ export function isBackorderSourceRef(ref: string | null | undefined): boolean {
   return !!ref && ref.startsWith('au:A16b:');
 }
 
+/** An order read out of a message (`captureSourceRef`): its note is the whole message, kept for the restaurant. */
+export function isCaptureSourceRef(ref: string | null | undefined): boolean {
+  return !!ref && ref.startsWith('capture:');
+}
+
 /** A draft the autopilot prepared (prepared or backorder), adoptable by the first orderer. */
 export function isAutopilotSourceRef(ref: string | null | undefined): boolean {
   return isPreparedSourceRef(ref) || isBackorderSourceRef(ref);
@@ -50,9 +55,11 @@ export function isAutopilotSourceRef(ref: string | null | undefined): boolean {
  * The note the SUPPLIER may read. An autopilot draft's note is internal ("check the supplier did
  * not bill…"), and nothing in the app edits an order's note after it is created, so every word of
  * it is the system's: a backorder gives only its first line ("השלמה להזמנה #…"), a prepared draft
- * nothing. Any other order's note was typed or sent by a person and prints as it is.
+ * nothing. An order read out of a message keeps that whole message as its note, and the lines of the
+ * order already say it: nothing prints. Any other order's note was typed by a person and prints as it is.
  */
 export function supplierNoteOf(po: { sourceRef: string | null; notes: string | null }): string | null {
+  if (isCaptureSourceRef(po.sourceRef)) return null;
   if (!isAutopilotSourceRef(po.sourceRef)) return po.notes;
   const first = po.notes?.split('\n')[0]?.trim() ?? '';
   return isBackorderSourceRef(po.sourceRef) && first.startsWith(ordersAutopilotHe.backorderNotes('')) ? first : null;

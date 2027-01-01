@@ -855,11 +855,14 @@ async function loadDecisionRows(tx: Database, ctx: Ctx, ids: readonly string[], 
     .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.restaurantId, rid)))
     .where(and(eq(discrepancies.restaurantId, rid), inArray(discrepancies.id, [...ids])));
   if (found.length !== new Set(ids).size) throw new TRPCError({ code: 'NOT_FOUND', message: 'discrepancy not found' });
+  // In the order the ids came in: the database gives them in any order, and a refusal names its rows in this one.
+  const byId = new Map(found.map((r) => [r.id, r]));
+  const rows = [...new Set(ids)].map((id) => byId.get(id)!);
   const tctx = { ...ctx, db: tx };
-  for (const r of found) await assertCanAct(tctx, r, decision);
-  const { amounts } = await claimsByRow(tx, rid, found);
+  for (const r of rows) await assertCanAct(tctx, r, decision);
+  const { amounts } = await claimsByRow(tx, rid, rows);
   return new Map(
-    found.map((r) => {
+    rows.map((r) => {
       const a = amounts.get(r.id);
       return [r.id, { ...r, claimAgorot: a && isClaimableRow(r) ? Math.round(a.amount * 100) : 0 }];
     }),

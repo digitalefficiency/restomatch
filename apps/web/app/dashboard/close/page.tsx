@@ -6,6 +6,7 @@ import { createServerCaller } from '@/lib/trpc/server';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { accounting } from '@/lib/i18n/messages/accounting';
+import { missingDocs } from '@/lib/i18n/messages/missingDocs';
 import { basisCaption } from '../recovery/basis';
 import { followUps, stageTotals } from '../recovery/logic';
 import { loadDecide, loadRecoveryClaims, loadVatAtRisk } from '../home/data';
@@ -35,11 +36,12 @@ async function settle<T>(p: Promise<T>): Promise<T | null> {
 export default async function ClosePage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const { month: rawMonth } = await searchParams;
   const caller = await createServerCaller();
-  const [session, memberships, locale, t] = await Promise.all([
+  const [session, memberships, locale, t, td] = await Promise.all([
     auth(),
     caller.onboarding.myMemberships(),
     getLocale(),
     getT(accounting),
+    getT(missingDocs),
   ]);
   if (memberships.length === 0) redirect('/onboarding');
   const active = memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0]!;
@@ -132,6 +134,11 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
           ) : null
         }
       />
+      <p className="mt-3 text-body-sm">
+        <Link href={`/dashboard/close/missing-docs?month=${month}`} className="touch-target inline-flex items-center text-fg-link underline-offset-2 hover:underline">
+          {td('title')}
+        </Link>
+      </p>
     </div>
   );
 }

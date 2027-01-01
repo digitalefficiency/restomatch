@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, eq, notificationsOutbox, purchaseOrders, restaurants, suppliers } from '@restomatch/db';
 import type { Session } from '../context';
 import { appRouter } from '../index';
+import { captureSourceRef } from '../orders/captureOrder';
 import { loadOrderDocument } from '../orders/document';
 import { ordersAutopilotHe } from '../orders/messages';
 import { backorderSourceRef, PREPARED_NOTE, preparedSourceRef, supplierNoteOf } from '../orders/prepared';
@@ -96,6 +97,16 @@ describe("the supplier's copy of an order the system drafted", () => {
   it('a backorder note that does not start with the follow-up line prints nothing', () => {
     expect(supplierNoteOf({ sourceRef: 'au:A16b:x', notes: ordersAutopilotHe.backorderInvoiceNotMatched })).toBeNull();
     expect(supplierNoteOf({ sourceRef: 'au:A16b:x', notes: null })).toBeNull();
-    expect(supplierNoteOf({ sourceRef: 'capture:x', notes: 'הערה' })).toBe('הערה');
+  });
+
+  it('an order read out of a message never prints that message back to the supplier', async () => {
+    const message = 'היי זה דני, תביאו מחר 20 קילו עגבניות. אם אין, נזמין מספק אחר';
+    const t = await supplierTexts(await draft({ sourceRef: captureSourceRef(message), notes: message }));
+    for (const text of [t.email, t.whatsapp, t.byHand]) {
+      expect(text).not.toContain('דני');
+      expect(text).not.toContain('הערות:');
+    }
+    expect(t.pdfNote).toBeNull();
+    expect(supplierNoteOf({ sourceRef: 'capture:x', notes: 'הערה' })).toBeNull();
   });
 });
