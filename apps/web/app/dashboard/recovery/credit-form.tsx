@@ -17,7 +17,7 @@ import type { Claim, Out, Suggestion } from './use-claims';
 export function CreditForm({
   supplier,
   supplierId,
-  claims,
+  claims: open,
   line,
   busy,
   onSubmit,
@@ -42,6 +42,11 @@ export function CreditForm({
   onCancel: () => void;
 }) {
   const t = useT(recovery);
+  // A gap that came off a payment waits only for its paper; a credit line on an invoice is not that paper.
+  const claims = open.flatMap((c) => {
+    const toCredit = (c.outstandingAgorot > 0 ? c.outstandingAgorot : 0) + (line ? 0 : c.awaitingDocumentAgorot);
+    return toCredit > 0 ? [{ ...c, outstandingAgorot: toCredit }] : [];
+  });
   const ta = useT(approvals);
   const locale = useLocale();
   const ils = (agorot: number) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });

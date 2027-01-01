@@ -93,6 +93,7 @@ export const he = {
     owedIntro: '{count, plural, one {ספק אחד חייב} other {# ספקים חייבים}} לכם {total} על בקשות זיכוי · מזה {overdue} באיחור',
     owedItem: '{supplier} חייב {amount} · {days, plural, one {יום אחד} two {יומיים} other {# ימים}} בלי תשובה',
     owedItemUnsent: '{supplier} חייב {amount} · {days, plural, =0 {הוחלט היום} one {מחכה לשליחה יום אחד} two {מחכה לשליחה יומיים} other {מחכה לשליחה # ימים}}',
+    owedItemAnswered: '{supplier} חייב {amount} · הספק כבר ענה',
     owedItemOverdue: '{supplier} חייב {amount} · {days, plural, one {יום אחד} two {יומיים} other {# ימים}} בלי תשובה (באיחור)',
     toPay: 'לתשלום השבוע: {due} ({dueCount, plural, one {חשבונית אחת} other {# חשבוניות}}) · באיחור: {overdue} ({overdueCount})',
     toPayHeld: '{count, plural, one {תשלום אחד מעוכב} other {# תשלומים מעוכבים}} · {amount}',

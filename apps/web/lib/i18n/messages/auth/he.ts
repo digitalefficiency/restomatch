@@ -272,6 +272,8 @@ export const he = {
     invoicePageQuestionOpen: 'עמוד של החשבונית מחכה להחלטה בתיבת הקליטה, ענו עליו לפני החלטה כאן',
     invoiceReceiptOpen: 'הספירה של הקבלה עדיין פתוחה. ההתאמה תרוץ כשהספירה תיסגר, ואז אפשר לערוך את השורות.',
     paymentOwnerApprovalRequired: 'הסימון כשולמה שמור כאן לבעלים.',
+    creditAlreadyUsed: 'הזיכוי הזה כבר קוזז.',
+    creditInUse: 'כבר קוזז כסף מהזיכוי הזה, אי אפשר לבטל.',
     paymentChanged: 'משהו השתנה מאז שהדף נטען, רעננו ונסו שוב.',
     paymentHeld: 'החשבונית בהשהיה ולכן לא סומנה, רעננו את הדף.',
     paymentNoAmount: 'אין בחשבונית סכום לסמן כשולם.',

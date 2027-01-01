@@ -4,8 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useRouter } from 'next/navigation';
 import { BatchBar } from '@/lib/components/table/BatchBar';
 import { downloadCsv, type CsvColumn, type CsvRow } from '@/lib/components/views';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
+import { formatIls } from '@/lib/money';
+import { trpc } from '@/lib/trpc/client';
 import { splitChosen } from './chosen';
 import { useMarkPaid, type MarkItem } from './mark-paid';
 
@@ -50,6 +52,7 @@ export function PayRunSelection({
   children: ReactNode;
 }) {
   const t = useT(payRunNs);
+  const locale = useLocale();
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const byId = useMemo(() => new Map(rows.map((r) => [r.invoiceId, r])), [rows]);
@@ -71,6 +74,11 @@ export function PayRunSelection({
   const chosen = [...selected].map((id) => byId.get(id)).filter((r): r is SelectableRow => !!r);
   const { items, left } = splitChosen(chosen);
   const sumAgorot = chosen.reduce((s, r) => s + r.agorot, 0);
+  // What is left to pay of what this viewer may mark, as the dialog will show it.
+  const ids = items.map((i) => i.invoiceId).sort();
+  const plan = trpc.payRun.deductions.useQuery({ invoiceIds: ids }, { enabled: markPaidEnabled && ids.length > 0 && ids.length <= 200, placeholderData: (prev) => prev, refetchOnWindowFocus: false });
+  const pay = plan.data && !plan.isPlaceholderData && ids.length > 0 ? plan.data.reduce((n, s) => n + s.payAgorot, 0) : null;
+  const cameOff = pay !== null && plan.data!.some((s) => s.deductions.length > 0);
   const { openMark, dialogs } = useMarkPaid((marked) => {
     if (marked) clear();
     router.refresh();
@@ -84,6 +92,7 @@ export function PayRunSelection({
         count={chosen.length}
         // A row whose total is unknown (the server sends 0) is counted as "+N", never summed as ₪0.
         sum={{ kind: 'sum', sumAgorot, unknownCount: chosen.filter((r) => r.agorot === 0).length }}
+        detail={cameOff ? t('batch.off.left', { amount: formatIls(pay! / 100, { locale, maximumFractionDigits: 2 }) }) : undefined}
         onClear={clear}
         actions={[
           ...(markPaidEnabled && items.length > 0

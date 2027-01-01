@@ -183,7 +183,7 @@ export async function planPayments(
 async function recordedOf(db: Database, restaurantId: string, invoiceIds: readonly string[]): Promise<SupplierPayment['deductions']> {
   return rowsOf(
     await db.execute(sql`
-      SELECT pd.invoice_id, pd.claim_id, pd.credit_note_id, pd.amount_agorot, COALESCE(cn.number, CASE WHEN pd.claim_id IS NOT NULL THEN i.invoice_number END) AS number
+      SELECT pd.invoice_id, pd.claim_id, pd.credit_note_id, pd.amount_agorot, CASE WHEN pd.credit_note_id IS NULL THEN i.invoice_number ELSE cn.number END AS number
       FROM payment_deductions pd
       JOIN invoices i ON i.id = pd.invoice_id AND i.restaurant_id = pd.restaurant_id
       LEFT JOIN credit_notes cn ON cn.id = pd.credit_note_id AND cn.restaurant_id = pd.restaurant_id

@@ -16,7 +16,7 @@ import { payRunRowsOf, type HoldReason } from '../routers/payRun';
 import type { AcknowledgedFlags } from './preflight';
 import { runPreflight } from './preflightData';
 import { assertPreflightClear } from './procedures';
-import { keyOf, planPayments } from './supplierPayments';
+import { keyOf, planPayments, supplierPayments } from './supplierPayments';
 
 /**
  * Marking invoices as paid, and taking it back.
@@ -298,9 +298,16 @@ export function unmarkPaid(a: PayActor, input: UnmarkPaidInput, now = new Date()
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** What the invoice screen says and offers about the payment itself. */
+/** One thing that came off a payment. `waitsForDocument`: a gap whose credit note has not arrived. */
+export interface PaymentCameOff {
+  kind: 'credit' | 'gap';
+  number: string | null;
+  agorot: number;
+  waitsForDocument: boolean;
+}
 export interface PaymentRecord {
   /** Of a paid invoice: the day (null = not known), how, and the reference; `canUndo` for this viewer. */
-  paid: { on: string | null; method: PaymentMethod | null; reference: string | null; canUndo: boolean } | null;
+  paid: { on: string | null; method: PaymentMethod | null; reference: string | null; canUndo: boolean; agorot: number | null; cameOff: PaymentCameOff[] } | null;
   /** Of a payable one, while marking is on: null when it is off. */
   mark: { ownerOnly: boolean; noAmount: boolean; canMark: boolean; creditOpen: boolean; expectedStatus: InvoiceStatus } | null;
 }
@@ -312,12 +319,14 @@ export async function paymentRecordOf(a: Pick<PayActor, 'db' | 'restaurantId' | 
   if (status === 'paid') {
     const mark = (await paymentMarks(a.db, a.restaurantId, [invoiceId])).get(invoiceId);
     const canUndo = on && mark !== undefined && mayUnmark(mark, a.role);
-    if (!(await hasColumn(a.db, 'invoices', 'paid_at'))) return { paid: { on: null, method: null, reference: null, canUndo: false }, mark: null };
+    if (!(await hasColumn(a.db, 'invoices', 'paid_at'))) return { paid: { on: null, method: null, reference: null, canUndo: false, agorot: null, cameOff: [] }, mark: null };
     const [r] = await a.db
-      .select({ at: invoices.paidAt, method: invoices.paymentMethod, reference: invoices.paymentRef })
+      .select({ at: invoices.paidAt, method: invoices.paymentMethod, reference: invoices.paymentRef, paid: invoices.paidAmount })
       .from(invoices)
       .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, a.restaurantId)));
-    return { paid: { on: r?.at ? jerusalemDayKey(r.at) : null, method: (r?.method as PaymentMethod | null) ?? null, reference: r?.reference ?? null, canUndo }, mark: null };
+    const [plan] = await supplierPayments(a.db, a.restaurantId, { invoiceIds: [invoiceId] });
+    const cameOff = (plan?.deductions ?? []).map((d) => ({ kind: d.kind, number: d.number, agorot: d.amountAgorot, waitsForDocument: d.kind === 'gap' && d.creditNoteId === null }));
+    return { paid: { on: r?.at ? jerusalemDayKey(r.at) : null, method: (r?.method as PaymentMethod | null) ?? null, reference: r?.reference ?? null, canUndo, agorot: r?.paid == null ? null : Math.round(Number(r.paid) * 100), cameOff }, mark: null };
   }
   if (!on) return none;
   const [row] = await payRunRowsOf(a.db, a.restaurantId, a.role, { invoiceIds: [invoiceId] });

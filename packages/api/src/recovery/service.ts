@@ -511,6 +511,8 @@ export interface RecoveryClaimListRow extends RecoveryClaimRow {
   daysOverdue: number;
   /** Came off a payment while its credit document has not arrived (the request's own basis); 0 = nothing awaited. */
   awaitingDocumentAgorot: number;
+  /** Closed because it came off a payment, and not by a person's press. */
+  cameOff: boolean;
 }
 
 /** Waiting on the supplier this many days after the letter (or the claim) ⇒ overdue (owner 31.10: a week). */
@@ -543,6 +545,10 @@ export async function listClaims(
       c.id, c.discrepancy_id, c.status, c.amount_agorot, c.credited_agorot, c.supplier_id, c.invoice_id,
       c.claimed_at, c.letter_sent_at, c.acknowledged_at, c.credited_at, c.recovered_at, c.closed_at,
       c.last_reminder_at, c.note, GREATEST(0, c.amount_agorot - c.credited_agorot) AS outstanding,
+      -- Closed by the payment itself (the ledger, or a credit line of a paid invoice), not by a person.
+      (c.status = 'recovered' AND COALESCE((SELECT e.actor_id IS NULL FROM recovery_events e
+        WHERE e.claim_id = c.id AND e.restaurant_id = ${restaurantId} AND e.to_status = 'recovered' AND e.from_status IS DISTINCT FROM 'recovered'
+        ORDER BY e.created_at DESC, e.id DESC LIMIT 1), false)) AS came_off,
       c.letter_id, cl.channel AS letter_channel, cl.status AS letter_status, cl.sent_at AS letter_out_at,
       s.name AS supplier_name, s.name_en AS supplier_name_en,
       round(COALESCE(s.vat_rate, tz.vat_rate) * 10000)::int AS vat_rate_bp,
@@ -631,6 +637,7 @@ export async function listClaims(
         (CHASE_STATUSES as readonly string[]).includes(status) && r.waiting_overdue === true && open && owedOf[k]! > 0
           ? int(r.days_past)
           : 0,
+      cameOff: r.came_off === true,
       awaitingDocumentAgorot: awaiting.get(String(r.id))?.claimAgorot ?? 0,
     };
   });
