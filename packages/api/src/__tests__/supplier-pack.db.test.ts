@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  auditLog, createDb, discrepancies, eq, invoiceLines, invoices, matchRuns, notificationsOutbox, priceHistory, products, recoveryClaims, restaurants,
-  supplierContractPrices, suppliers, testDbUrl, users,
+  auditLog, createDb, discrepancies, eq, goodsReceipts, grLines, invoiceLines, invoices, matchRuns, notificationsOutbox, poLines, priceHistory, products,
+  purchaseOrders, recoveryClaims, restaurants, supplierContractPrices, suppliers, testDbUrl, users,
 } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
@@ -117,6 +117,23 @@ describe('supplierPack.get', () => {
     const [empty] = await db.insert(suppliers).values({ restaurantId: A.restaurantId, name: 'ספק חדש' }).returning();
     const p = await caller().supplierPack.get({ supplierId: empty!.id, months: 12 });
     expect(p).toMatchObject({ spend: { totalAgorot: null }, prices: [], risen: { items: [], totalAgorot: null }, record: { leakAgorot: null, medianDays: null }, deliveries: { share: null } });
+  });
+  it('goods that never came are a line that did not arrive in full, as the count screen saves them', async () => {
+    const [po] = await db.insert(purchaseOrders).values({ restaurantId: A.restaurantId, supplierId: A.supplierId, status: 'sent', source: 'manual' }).returning();
+    for (const qtyOrdered of ['10', '4', '6']) await db.insert(poLines).values({ poId: po!.id, productId: A.productId, qtyOrdered, unit: 'kg' });
+    const { receiptId } = await caller().receiving.startReceipt({ poId: po!.id });
+    const lines = await db
+      .select({ id: grLines.id, ordered: poLines.qtyOrdered })
+      .from(grLines)
+      .innerJoin(poLines, eq(poLines.id, grLines.poLineId))
+      .where(eq(grLines.grId, receiptId));
+    const lineOf = (qty: number) => lines.find((l) => Number(l.ordered) === qty)!.id;
+    await caller().receiving.markGrLine({ grLineId: lineOf(10), qtyReceived: 10 });
+    await caller().receiving.markGrLine({ grLineId: lineOf(4), qtyReceived: 0, outcome: 'missing' });
+    // The third line is left alone: nobody knows whether it came.
+    await caller().receiving.submitReceipt({ grId: receiptId, closeAs: 'partial', clientMutationId: randomUUID() });
+    await db.update(goodsReceipts).set({ receivedAt: on(1, 12) }).where(eq(goodsReceipts.id, receiptId));
+    expect((await get()).deliveries).toEqual({ lines: 2, full: 1, share: 0.5 });
   });
   it('is counted once a day, and switched off with the card it replaces', async () => {
     await get();

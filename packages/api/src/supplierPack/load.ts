@@ -4,6 +4,7 @@ import { contractInForce, contractPriceInUnit, localDateKey } from '../contracts
 import { findOverContractLines, type OverContractLine } from '../contracts/overContract';
 import { isNeverClaimable } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
+import { countedLineSql } from '../match/receiptTruth';
 import type { ThresholdRule } from '../priceAlerts/detect';
 import { calendarDaysBetween } from '../recovery/overdue';
 import { listClaims } from '../recovery/service';
@@ -177,7 +178,7 @@ export async function loadSupplierPack(db: Database, restaurantId: string, input
     loadRises(db, restaurantId, supplierId, c),
     computeLeakTrend(db, restaurantId, { period: 'custom', from: c.from, to: c.to, filters: { supplierIds: [supplierId] }, now }),
     loadRecord(db, restaurantId, supplierId, c, now),
-    computeSupplierDeliveries(db, restaurantId, { supplierId, from: c.from, to: c.to }),
+    computeSupplierDeliveries(db, restaurantId, { supplierId, from: c.from, to: c.to }, countedLineSql('gl')),
   ]);
   const all = priceItems(points, Infinity);
   const agreed = await loadAgreed(db, restaurantId, supplierId, billed.map((b) => b.id), new Map(all.map((p) => [p.productId, p.last])), c);

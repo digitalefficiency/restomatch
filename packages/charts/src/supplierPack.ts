@@ -66,8 +66,17 @@ export async function computeSupplierPrices(db: Database, restaurantId: string, 
  * less sent back, at least what was ordered. There is one receipt per order. A line nobody
  * counted is unknown and stays out; an order opened at the dock is its own delivery, so it
  * says nothing about the supplier.
+ *
+ * `counted` is the caller's rule for a counted line, on the alias `gl`: the API passes the
+ * one the match uses, `countedLineSql('gl')`. Goods that never came are 0 received with the
+ * reason `missing`, so quantities alone would leave the worst lines out.
  */
-export async function computeSupplierDeliveries(db: Database, restaurantId: string, p: SupplierPeriod): Promise<{ lines: number; full: number }> {
+export async function computeSupplierDeliveries(
+  db: Database,
+  restaurantId: string,
+  p: SupplierPeriod,
+  counted: ReturnType<typeof sql>,
+): Promise<{ lines: number; full: number }> {
   const res = await db.execute(sql`
     WITH ${tzCte(restaurantId)},
     l AS (
@@ -79,7 +88,7 @@ export async function computeSupplierDeliveries(db: Database, restaurantId: stri
       JOIN gr_lines gl ON gl.gr_id = gr.id AND gl.po_line_id = pl.id
       WHERE gr.restaurant_id = ${restaurantId} AND po.supplier_id = ${p.supplierId} AND po.kind = 'standard'
         AND gr.status <> 'pending' AND ${inPeriod(sql`gr.received_at`, p)} AND pl.qty_ordered > 0
-        AND (gl.counted_at IS NOT NULL OR gl.qty_received > 0 OR gl.qty_rejected > 0)
+        AND ${counted}
       GROUP BY pl.id
     )
     SELECT COUNT(*) AS lines, COUNT(*) FILTER (WHERE kept >= ordered) AS complete FROM l
