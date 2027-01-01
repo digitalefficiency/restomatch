@@ -39,7 +39,7 @@ export const he = {
     twice: 'חויבה כבר בחשבונית {other} = {delta}',
     other: '{name} = {delta}',
     noteSum: 'חויב {billed} במקום {received} = {delta}',
-    note: 'ת.מ. {number}',
+    note: 'ת״מ {number}',
   },
   totals: {
     notes: 'סה״כ תעודות משלוח (מחירי הזמנה)',

@@ -279,6 +279,8 @@ export const he = {
     walkInCountClosed: 'הספירה כבר נסגרה, רעננו את המסך.',
     walkInNotEmpty: 'הסירו את הפריטים לפני הביטול.',
     walkInNothingCounted: 'עוד לא נספר פריט.',
+    deliveryNoteUnreadable: 'כתבו מספר אחד שמתחיל בספרה.',
+    deliveryNoteReceiptClosed: 'הקבלה נסגרה, ורק בעלים או ניהול יכולים לשנות את המספר.',
     walkInStale: 'משהו השתנה בינתיים, רעננו את המסך ובדקו שוב.',
     walkInOwnerOnly: 'בסכום הזה רק בעלים עונים.',
     walkInUndoTooLate: 'כבר אי אפשר לבטל.',

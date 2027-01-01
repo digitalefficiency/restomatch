@@ -57,6 +57,7 @@ export const he = {
     rematchedNote: 'ההתאמה רצה שוב.',
     rematchLater: 'ההתאמה לא רצה הפעם — הריצו אותה שוב מהכפתור למעלה.',
     rematchAwaitingReview: 'זו אולי חשבונית כפולה — בדקו את המספר למטה, ואז הריצו את ההתאמה מהכפתור למעלה.',
+    rematchDeliveryNote: 'זאת תעודת משלוח, ואין מה לבדוק בה.',
     rematchCreditDocument: 'זה מסמך זיכוי, והוא במעקב הזיכויים.',
     noLinesAddBelow: 'עדיין אין שורות — הוסיפו את שורות החשבונית למטה.',
     newLineDescription: 'תיאור הפריט כפי שמופיע בחשבונית',
@@ -180,6 +181,7 @@ export const he = {
   /** A supplier's credit note: waiting for a person's press, or recorded. */
   creditWaiting: 'זיכוי שמחכה לרישום',
   creditRecorded: 'זיכוי שנרשם',
+  noteRecorded: 'תעודת משלוח, נרשמה בקבלה',
   creditNote: { body: 'זה מסמך זיכוי, והוא לא נספר בחשבוניות.', cta: 'למעקב הזיכויים' },
   cockpit: {
     backToInvoice: 'חזרה לחשבונית',

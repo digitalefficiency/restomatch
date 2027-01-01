@@ -88,7 +88,7 @@ describe('ConsolidatedPanel · G-04 §9 review items', () => {
     expect(html).toContain('data-testid="xmatch-review-only"');
     const row = textOf(html, 'xmatch-review-note_billed_twice')!;
     expect(row).toContain('אפשר שחויב פעמיים');
-    expect(row).toContain('ת.מ. 9001');
+    expect(row).toContain('ת״מ 9001');
     expect(row).toContain('חשבונית A-M-1');
     expect(row).toMatch(/36\.00/);
   });
@@ -102,7 +102,7 @@ describe('ConsolidatedPanel · G-04 §9 review items', () => {
     );
     const row = textOf(html, 'xmatch-review-note_not_in_system')!;
     expect(row).toContain('תעודה שלא נקלטה במערכת');
-    expect(row).toContain('ת.מ. 7822');
+    expect(row).toContain('ת״מ 7822');
     expect(row).not.toMatch(/0\.00/);
     expect(html).not.toContain('data-testid="xmatch-letter"');
   });
@@ -132,7 +132,7 @@ describe('ConsolidatedPanel · G-04 §9 review items', () => {
     expect(html).not.toContain('data-testid="xmatch-none"');
     const row = textOf(html, 'xmatch-review-pending')!;
     expect(row).toContain('עדיין בספירה');
-    expect(row).toContain('ת.מ. 7702');
+    expect(row).toContain('ת״מ 7702');
     expect(row).toMatch(/51\.00/);
   });
 
@@ -148,7 +148,7 @@ describe('ConsolidatedPanel · G-04 §9 review items', () => {
     expect(html).toContain('data-testid="xmatch-matched"');
     const row = textOf(html, 'xmatch-review-note_other_month')!;
     expect(row).toContain('תעודת משלוח מחודש אחר');
-    expect(row).toContain('ת.מ. 7812');
+    expect(row).toContain('ת״מ 7812');
   });
 
   it('a real claim still gets its T2 card and its letter (no regression)', () => {
@@ -250,7 +250,7 @@ describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09
 
   it('the letter holds the note billed above what came, and nothing else', () => {
     const letter = clean(textOf(render(above()), 'xmatch-letter'));
-    expect(letter).toMatch(/ת\.מ\. 9001 · חויב (₪120\.00|120\.00 ₪) במקום (₪100\.00|100\.00 ₪) = (₪20\.00|20\.00 ₪)/);
+    expect(letter).toMatch(/ת״מ 9001 · חויב (₪120\.00|120\.00 ₪) במקום (₪100\.00|100\.00 ₪) = (₪20\.00|20\.00 ₪)/);
     expect(letter).not.toContain('9002');
     expect(letter).toMatch(/נא לזכות (₪20\.00|20\.00 ₪) \+ מע״מ/);
   });
@@ -342,7 +342,7 @@ describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09
   it('a note still being counted with no sum shows no amount', () => {
     const html = render(proposal({ status: 'pending', noteSums: [row('9003', 'being_counted', null, null)], pendingNotes: [{ number: '9003', billedIls: null }] }));
     const li = clean(textOf(html, 'xmatch-review-pending'));
-    expect(li).toContain('ת.מ. 9003');
+    expect(li).toContain('ת״מ 9003');
     expect(li).not.toContain('₪');
   });
 });

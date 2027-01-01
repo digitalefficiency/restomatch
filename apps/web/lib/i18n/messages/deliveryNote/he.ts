@@ -1,0 +1,41 @@
+/** The delivery note's number: on the receipt, at the door, on the paper's own page and in front of the month invoice. */
+export const he = {
+  receipt: {
+    label: 'מספר תעודת משלוח',
+    short: 'ת״מ {number}',
+    add: 'הוסיפו מספר תעודה',
+    edit: 'שנו מספר',
+    save: 'שמרו מספר',
+    cancel: 'ביטול',
+    saved: 'המספר נשמר.',
+    removed: 'המספר הוסר.',
+    none: 'אין מספר',
+    offline: 'אין חיבור, ושמירת המספר צריכה חיבור.',
+  },
+  door: {
+    recorded: 'תעודת משלוח, נרשמה בקבלה',
+    unread: 'זאת תעודת משלוח, כתבו את המספר שלה.',
+  },
+  paper: {
+    body: 'זאת תעודת משלוח, והיא לא נספרת בחשבוניות.',
+    isInvoice: 'סמנו כחשבונית',
+    done: 'המסמך חזר לחשבוניות.',
+  },
+  missing: {
+    title: 'תעודות בלי קבלה',
+    body: 'בחרו לכל תעודה את הקבלה שלה.',
+    printed: 'מתאריך {date}',
+    offer: 'יש קבלה אחת מהתאריך הזה.',
+    receipt: 'קבלה מ־{date}',
+    order: 'הזמנה {ref}',
+    noOrder: 'בלי הזמנה',
+    items: '{count, plural, one {פריט אחד} two {שני פריטים} other {# פריטים}}',
+    link: 'שייכו לקבלה',
+    choose: 'בחרו קבלה',
+    chooseOther: 'בחרו קבלה אחרת',
+    none: 'אין בתקופה קבלה סגורה בלי מספר.',
+    linked: 'ת״מ {number} נרשמה בקבלה.',
+    undo: 'ביטול',
+    undone: 'המספר הוסר מהקבלה.',
+  },
+} as const;

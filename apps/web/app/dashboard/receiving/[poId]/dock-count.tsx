@@ -54,6 +54,8 @@ interface Props {
   onPhoto?: (opts?: { closeAfter?: boolean }) => void;
   /** View only: every line and count stays visible; no tick, no sheet, no bulk, no close. */
   readOnly?: boolean;
+  /** Under the list (the delivery note's number). */
+  below?: React.ReactNode;
   /** Goods that came without an order: items are added one by one, and compared with nothing. */
   walkIn?: {
     onAdd: () => void;
@@ -97,6 +99,7 @@ export function DockCount({
   doc = 'none',
   onPhoto,
   readOnly = false,
+  below,
   walkIn,
 }: Props) {
   const t = useT(receiving);
@@ -322,6 +325,8 @@ export function DockCount({
           </div>
         ) : null}
       </fieldset>
+
+      {below}
 
       {onBack ? (
         <button type="button" onClick={onBack} className="min-h-12 text-body text-muted underline underline-offset-4 hover:text-ink">

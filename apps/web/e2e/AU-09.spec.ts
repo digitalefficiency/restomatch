@@ -161,7 +161,7 @@ test('two sets fit: the notes that differ side by side; chosen, then out of date
   await expect(options).toHaveCount(2);
   await expect(options.nth(0)).toContainText('70002');
   await expect(options.nth(1)).toContainText('70003');
-  await expect(b.getByTestId('set-common')).toHaveText('בכל האפשרויות: ת.מ. 70001');
+  await expect(b.getByTestId('set-common')).toHaveText('בכל האפשרויות: ת״מ 70001');
   for (const o of await options.all()) await expect(o).not.toContainText('70001');
   const [first, second] = [await options.nth(0).boundingBox(), await options.nth(1).boundingBox()];
   expect(Math.abs(first!.y - second!.y)).toBeLessThan(2);

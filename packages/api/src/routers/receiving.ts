@@ -42,7 +42,7 @@ import { assertGrOwned, assertSupplierOwned } from '../tenant';
 import { fillEnglishNames } from '../receiving/english';
 import { lineOrder } from '../receiving/lineOrder';
 import { linkInvoiceToReceipt, linkedInvoiceId } from '../receiving/invoiceLink';
-import { deliveryNoteOf } from '../receiving/deliveryNote';
+import { deliveryNoteOf, numberOnReceipt } from '../receiving/deliveryNote';
 import { countedLineSql, withIdempotency } from '../receiving/deps';
 import {
   invoicesWaitingOnReceipt,
@@ -373,6 +373,7 @@ export const receivingRouter = router({
           updatedAt: goodsReceipts.updatedAt,
           signatureUrl: goodsReceipts.signatureUrl,
           notes: goodsReceipts.notes,
+          deliveryNoteNumber: goodsReceipts.deliveryNoteNumber,
         })
         .from(goodsReceipts)
         .where(
@@ -426,6 +427,7 @@ export const receivingRouter = router({
       const uncountedIds = (closeAudit?.after as { uncountedLineIds?: unknown } | null)?.uncountedLineIds;
       return {
         ...receipt,
+        deliveryNoteNumber: numberOnReceipt(receipt),
         closedUncounted: Array.isArray(uncountedIds) ? uncountedIds.length : 0,
         lines: lines.map((l) => ({
           ...l,

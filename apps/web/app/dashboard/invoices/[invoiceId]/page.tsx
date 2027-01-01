@@ -20,6 +20,8 @@ import { ConsolidatedPanel } from './consolidated-panel';
 import { ConsolidatedRelease } from './consolidated-release';
 import { releaseState } from './release-state';
 import { ConsolidatedSet } from './consolidated-set';
+import { DeliveryNotePaper } from './delivery-note-paper';
+import { MissingNotes } from './missing-notes';
 import { SupplierQuestion } from './supplier-question';
 import { AllocationField } from './allocation-field';
 import { Cockpit, type CockpitCopy, type CockpitFrom } from './cockpit';
@@ -183,6 +185,8 @@ export default async function InvoiceCockpitPage({
         held || detail.duplicateOf ? caller.ingest.copyQuestionOf({ invoiceId }).catch(() => null) : null,
       ])
     : [null, null, null];
+  // The notes a month invoice lists that no receipt carries: a person says which receipt each one is.
+  const missingNotes = noteSet && finance ? await caller.consolidated.missingNotes({ invoiceId }).catch(() => null) : null;
   const theirsToAnswer = supplierQuestion !== null || (copyQuestion !== null && copyQuestion.state !== 'copy');
 
   return (
@@ -192,7 +196,7 @@ export default async function InvoiceCockpitPage({
         retryHref={`/dashboard/invoices/${invoiceId}${retryQuery ? `?${retryQuery}` : ''}`}
         nowIso={new Date().toISOString()}
         notes={
-          (walkInAnswer || pageQuestion || supplierQuestion || detail.creditNote === 'waiting') && !detail.confirmedCopy ? (
+          (walkInAnswer || pageQuestion || supplierQuestion || detail.creditNote === 'waiting' || detail.deliveryNote) && !detail.confirmedCopy ? (
             <div key="notes" className="space-y-4">
               {walkInAnswer ? <WalkInReview key="walk-in" review={walkInAnswer} invoiceId={invoiceId} place="invoice" /> : null}
               {detail.creditNote === 'waiting' ? (
@@ -206,6 +210,7 @@ export default async function InvoiceCockpitPage({
                   ) : null}
                 </div>
               ) : null}
+              {detail.deliveryNote ? <DeliveryNotePaper invoiceId={invoiceId} number={detail.deliveryNote.number} canRule={finance} /> : null}
               {supplierQuestion ? <SupplierQuestion invoiceId={invoiceId} suggestion={supplierQuestion.suggestion} /> : null}
               {pageQuestion ? (
         // G-09: a page of this invoice waits for a person in the inbox — held until answered.
@@ -313,6 +318,7 @@ export default async function InvoiceCockpitPage({
               supplierName={invoice.supplierName}
               invoiceNumber={invoice.invoiceNumber}
               set={<ConsolidatedSet data={noteSet} t={tc} locale={locale} />}
+              missing={missingNotes && missingNotes.notes.length > 0 ? <MissingNotes invoiceId={invoiceId} data={missingNotes} /> : null}
               release={release}
             />
           ) : (

@@ -56,6 +56,7 @@ export const en: Shape<typeof he> = {
     rematchedNote: 'The match was re-run.',
     rematchLater: "The match didn't run this time — run it again with the button above.",
     rematchAwaitingReview: 'This may be a duplicate invoice — check the number below, then run the match with the button above.',
+    rematchDeliveryNote: 'This is a delivery note, and it has nothing to check.',
     rematchCreditDocument: 'This is a credit note, and it is in the credits tracker.',
     noLinesAddBelow: 'No lines yet — add the invoice lines below.',
     newLineDescription: 'Item as written on the invoice',
@@ -178,6 +179,7 @@ export const en: Shape<typeof he> = {
   /** A supplier's credit note: waiting for a person's press, or recorded. */
   creditWaiting: 'Credit to be recorded',
   creditRecorded: 'Credit recorded',
+  noteRecorded: 'Delivery note, recorded on the receipt',
   creditNote: { body: 'This is a credit note, and it is not counted as an invoice.', cta: 'To the credits tracker' },
   cockpit: {
     backToInvoice: 'Back to the invoice',

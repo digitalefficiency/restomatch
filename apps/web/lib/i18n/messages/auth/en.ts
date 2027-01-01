@@ -267,6 +267,8 @@ export const en: Shape<typeof he> = {
     walkInCountClosed: 'The count is already closed, refresh the screen.',
     walkInNotEmpty: 'Remove the items before cancelling.',
     walkInNothingCounted: 'Nothing was counted yet.',
+    deliveryNoteUnreadable: 'Enter one number that starts with a digit.',
+    deliveryNoteReceiptClosed: 'The receipt is closed, and only the owner or management can change the number.',
     walkInStale: 'Something changed meanwhile, refresh and check again.',
     walkInOwnerOnly: 'For this amount only the owner answers.',
     walkInUndoTooLate: 'It can no longer be undone.',

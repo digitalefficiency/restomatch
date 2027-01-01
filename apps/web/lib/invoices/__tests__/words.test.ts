@@ -188,6 +188,7 @@ function demoRow(g: DemoGap, viewer: GapRole): InvoiceListRow {
     confirmedCopy: false,
     notPurchase: false,
     creditNote: null,
+    deliveryNoteRecorded: false,
   };
 }
 

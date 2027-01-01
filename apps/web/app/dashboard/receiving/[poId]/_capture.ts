@@ -4,7 +4,7 @@
  */
 
 /** Why the review was built without (fresh) invoice lines. */
-export type OcrNotice = null | 'reading' | 'failed' | 'quota' | 'disabled' | 'ready';
+export type OcrNotice = null | 'reading' | 'failed' | 'quota' | 'disabled' | 'ready' | 'note' | 'noteUnread';
 
 /**
  * The notice for a read that did not happen. 'ocr_disabled' is not an error:
