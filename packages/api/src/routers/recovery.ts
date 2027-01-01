@@ -214,7 +214,9 @@ export const recoveryRouter = router({
         letterId: z.string().uuid().optional(),
         fingerprint: z.string().length(64).optional(),
         text: z.string().max(MAX_LETTER_TEXT).optional(),
-      }),
+      })
+        // A prepared letter says which letter it was, so one that changed since is refused.
+        .refine((v) => (!v.token && !v.letterId) || v.fingerprint !== undefined, { path: ['fingerprint'], message: 'required with a prepared letter' }),
     )
     .mutation(({ ctx, input }) => sendLetter(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
 

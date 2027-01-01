@@ -539,7 +539,7 @@ export async function listClaims(
       c.id, c.discrepancy_id, c.status, c.amount_agorot, c.credited_agorot, c.supplier_id, c.invoice_id,
       c.claimed_at, c.letter_sent_at, c.acknowledged_at, c.credited_at, c.recovered_at, c.closed_at,
       c.last_reminder_at, c.note, GREATEST(0, c.amount_agorot - c.credited_agorot) AS outstanding,
-      c.letter_id, cl.channel AS letter_channel,
+      c.letter_id, cl.channel AS letter_channel, cl.status AS letter_status, cl.sent_at AS letter_out_at,
       s.name AS supplier_name, s.name_en AS supplier_name_en,
       round(COALESCE(s.vat_rate, tz.vat_rate) * 10000)::int AS vat_rate_bp,
       i.invoice_number,
@@ -613,7 +613,7 @@ export async function listClaims(
       lastReminderAt: isoOrNull(r.last_reminder_at),
       letterId: (r.letter_id as string | null) ?? null,
       letterChannel: (r.letter_channel as RecoveryClaimRow['letterChannel']) ?? null,
-      takeBackUntil: status === 'letter_sent' && r.letter_id ? takeBackUntilOf(isoOrNull(r.letter_sent_at), now) : null,
+      takeBackUntil: status === 'letter_sent' && r.letter_status === 'sent' ? takeBackUntilOf(isoOrNull(r.letter_out_at), now) : null,
       ageDays: int(r.age_days),
       // A chase figure: only a claim whose letter went out (train-C gate 11.11 — never an unsent request).
       // isAwaitingChase's `outstandingAgorot > 0`, on the capped owed ₪ (G-14 Q3 R5-1).

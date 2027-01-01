@@ -3,8 +3,25 @@
  * reminder and the supplier's "נבדוק יחד". Add-only. Every case asks one of two things: can a link
  * open anything but the one letter it was sent in, and can a press move a claim it did not show?
  */
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { claimLetters, discrepancies, eq, recoveryClaims, recoveryEvents, restaurants, suppliers, withRestaurant } from '@restomatch/db';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  applyAuditImmutableRls,
+  applyAuthCredentialTables,
+  applyCoreTenantRls,
+  claimLetters,
+  createDb,
+  discrepancies,
+  ensureRlsAppRole,
+  eq,
+  recoveryClaims,
+  recoveryEvents,
+  restaurants,
+  suppliers,
+  testDbUrl,
+  withRestaurant,
+  type Database,
+} from '@restomatch/db';
+import { appRouter } from '../index';
 import { letterIsOut, loadClaimLetter, resolveClaimLink, submitClaimAnswer } from '../claimPortal/service';
 import { CLAIM_LETTER_LINK_TTL_MS, CLAIM_LINK_TTL_MS, signClaimToken, verifyClaimToken } from '../claimPortal/token';
 import { openClaimLetters, sendLetter, unsendLetter } from '../recovery/letters';
@@ -107,7 +124,7 @@ describe('the press', () => {
     expect(sent).toMatchObject({ letterId: l.handoff!.letterId, seqNo: 1 });
     const row = (await letterRow(sent.letterId))!;
     expect(row).toMatchObject({ status: 'sent', channel: 'whatsapp', supplierId: A.supplierId, restaurantId: A.restaurantId, seqNo: 1 });
-    expect(row.contentSnapshot).toMatchObject({ totalAgorot: 2050, text: `message ${l.handoff!.replyUrl}`, hasLink: true, sentBy: A.ownerUserId });
+    expect(row.contentSnapshot).toMatchObject({ totalAgorot: 2050, text: 'message https://app.example/s/c/…', hasLink: true, sentBy: A.ownerUserId });
     expect((row.contentSnapshot!.lines as { claimId: string; amountAgorot: number }[]).map((x) => [x.claimId, x.amountAgorot]).sort()).toEqual(
       [[ids[0], 1700], [ids[1], 350]].sort(),
     );
@@ -398,5 +415,284 @@ describe('"נבדוק יחד" reaches a person', () => {
     await answer(l.handoff!.token!, [{ claimId: id, answer: 'agree' }]);
     expect((await claimRow(id)).status).toBe('acknowledged');
     expect((await as(A, 'owner').tasks.mine()).tasks.some((x) => x.type === 'supplier_disputed')).toBe(false);
+  });
+});
+
+/* ── Warden pass: the same guarantees under the RLS app role, in races, and against ids a client makes up ── */
+
+describe('under the RLS app role (restomatch_app)', () => {
+  let appDb: Database;
+  beforeAll(async () => {
+    await applyCoreTenantRls(testDbUrl());
+    await applyAuditImmutableRls(testDbUrl());
+    await applyAuthCredentialTables(testDbUrl());
+    appDb = createDb(await ensureRlsAppRole(testDbUrl()));
+  });
+  const callerOf = (t: Staffed) => appRouter.createCaller({ db: appDb, session: { userId: t.ownerUserId, restaurantId: t.restaurantId, role: 'owner' } });
+  const inApp = <T>(t: Staffed, fn: (tx: Database) => Promise<T>) => withRestaurant(appDb, t.restaurantId, fn);
+  const pressApp = (t: Staffed, l: Opened, over: Partial<Parameters<typeof sendLetter>[2]> = {}) =>
+    inApp(t, (tx) =>
+      sendLetter(tx, t.restaurantId, { supplierId: l.supplierId!, claimIds: l.claimIds, channel: 'whatsapp', token: l.handoff!.token, fingerprint: l.handoff!.fingerprint, actorId: t.ownerUserId, env: ENV, ...over }),
+    );
+  const refusal = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (e) {
+      return { code: (e as { code?: string }).code, message: (e as Error).message };
+    }
+    throw new Error('expected a refusal');
+  };
+
+  it('press, page, answer and take-back work, and the other tenant sees and moves none of it', async () => {
+    const id = await claimFor(A);
+    const l = await open(A);
+    const sent = await pressApp(A, l);
+    const r = await resolveClaimLink(db, l.handoff!.token!, new Date(), ENV);
+    if (!r.ok) throw new Error(r.error);
+    expect((await inApp(A, (tx) => loadClaimLetter(tx, r.link)))!.lines.map((x) => x.claimId)).toEqual([id]);
+    // The same genuine link inside the wrong tenant's transaction reaches nothing, and answers nothing.
+    expect(await inApp(B, (tx) => loadClaimLetter(tx, r.link))).toBeNull();
+    expect(await inApp(B, (tx) => letterIsOut(tx, r.link))).toBe(false);
+    expect(await inApp(B, (tx) => submitClaimAnswer(tx, r.link, { lines: [{ claimId: id, answer: 'agree' }] }))).toEqual({ ok: false, error: 'NOT_FOUND' });
+    expect(await inApp(B, (tx) => tx.select({ id: claimLetters.id }).from(claimLetters))).toEqual([]);
+    expect(await inApp(B, (tx) => tx.update(claimLetters).set({ status: 'closed' }).where(eq(claimLetters.id, sent.letterId)).returning({ id: claimLetters.id }))).toEqual([]);
+    await inApp(A, (tx) => unsendLetter(tx, A.restaurantId, { claimIds: [id], actorId: A.ownerUserId }));
+    expect(await letterRow(sent.letterId)).toMatchObject({ status: 'closed' });
+    const again = await open(A);
+    await pressApp(A, again);
+    const r2 = await resolveClaimLink(db, again.handoff!.token!, new Date(), ENV);
+    if (!r2.ok) throw new Error(r2.error);
+    expect(await inApp(A, (tx) => submitClaimAnswer(tx, r2.link, { lines: [{ claimId: id, answer: 'check' }] }))).toMatchObject({ ok: true, checking: 1 });
+  });
+
+  it("a letter id taken by a row RLS hides is the usual refusal, with the same words as a changed letter; that row is untouched", async () => {
+    const id = await claimFor(A);
+    await claimFor(B);
+    const sentB = await pressApp(B, await open(B));
+    const before = await letterRow(sentB.letterId);
+    const l = await open(A);
+    const taken = await refusal(pressApp(A, l, { token: null, letterId: sentB.letterId }));
+    const stale = await refusal(pressApp(A, l, { fingerprint: '0'.repeat(64) }));
+    expect(taken).toEqual(stale);
+    expect(taken.code).toBe('CONFLICT');
+    expect(await letterRow(sentB.letterId)).toEqual(before);
+    expect(await claimRow(id)).toMatchObject({ status: 'claimed', letterId: null });
+  });
+
+  it("another tenant's claim or supplier id answers exactly as an id that does not exist, in every new call", async () => {
+    await claimFor(A);
+    const idB = await claimFor(B);
+    const sentB = await press(B, await open(B));
+    const ghost = '00000000-0000-4000-8000-000000000001';
+    const a = callerOf(A).recovery;
+    const calls: Array<(claimId: string, supplierId: string) => Promise<unknown>> = [
+      (c) => a.sendLetter({ supplierId: A.supplierId, claimIds: [c], channel: 'print' }),
+      (_, s) => a.sendLetter({ supplierId: s, claimIds: [ghost], channel: 'print' }),
+      (c) => a.unsendLetter({ claimIds: [c] }),
+      (c) => a.recordReminder({ supplierId: A.supplierId, claimIds: [c], channel: 'email' }),
+      (_, s) => a.reminderDraft({ supplierId: s }),
+    ];
+    for (const [i, call] of calls.entries()) {
+      const foreign = await refusal(call(idB, B.supplierId));
+      expect(foreign, `call ${i}`).toEqual(await refusal(call(ghost, ghost)));
+      expect(foreign.code, `call ${i}`).toBe('NOT_FOUND');
+    }
+    expect(await a.letters({ supplierId: B.supplierId })).toEqual([]);
+    expect(await claimRow(idB)).toMatchObject({ status: 'letter_sent', letterId: sentB.letterId, lastReminderAt: null });
+    expect(await letterRow(sentB.letterId)).toMatchObject({ status: 'sent', version: 1 });
+  });
+});
+
+describe('the token, byte by byte', () => {
+  it('a change in any byte of the payload or the signature, or the other version on the same bytes, is not found', async () => {
+    await claimFor(A);
+    const l = await open(A);
+    await press(A, l);
+    const [v, p, s] = l.handoff!.token!.split('.') as [string, string, string];
+    const flip = (part: string, i: number) => {
+      const b = Buffer.from(part, 'base64url');
+      b[i] = b[i]! ^ 1;
+      return b.toString('base64url');
+    };
+    expect((await view(l.handoff!.token!)).ok).toBe(true);
+    for (let i = 0; i < 52; i++) expect(verifyClaimToken([v, flip(p, i), s].join('.'), new Date(), ENV), `payload ${i}`).toEqual(NOT_FOUND);
+    for (let i = 0; i < 32; i++) expect(verifyClaimToken([v, p, flip(s, i)].join('.'), new Date(), ENV), `signature ${i}`).toEqual(NOT_FOUND);
+    const c1 = signClaimToken({ restaurantId: A.restaurantId, supplierId: A.supplierId }, ENV).token.split('.');
+    for (const t of [`c1.${p}.${s}`, `c2.${c1[1]}.${c1[2]}`, `c1.${Buffer.from(p, 'base64url').subarray(0, 36).toString('base64url')}.${s}`]) {
+      expect(verifyClaimToken(t, new Date(), ENV)).toEqual(NOT_FOUND);
+    }
+    expect(verifyClaimToken(l.handoff!.token!, new Date(), { CLAIM_PORTAL_SECRET: 't'.repeat(31) } as never)).toEqual(NOT_FOUND);
+  });
+});
+
+describe('at the same moment', () => {
+  it('two screens with their own draft of the same letter: one goes out, the other is refused and its link opens nothing', async () => {
+    const id = await claimFor(A);
+    const [l1, l2] = [await open(A), await open(A)];
+    const out = await Promise.allSettled([press(A, l1), press(A, l2)]);
+    expect(out.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect((out.find((o) => o.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ code: 'CONFLICT' });
+    const [won, lost] = out[0]!.status === 'fulfilled' ? [l1, l2] : [l2, l1];
+    expect((await claimRow(id)).letterId).toBe(won.handoff!.letterId);
+    expect(await db.select().from(claimLetters)).toHaveLength(1);
+    expect(await view(lost.handoff!.token!)).toEqual(NOT_FOUND);
+  });
+
+  it('an answer against a take-back: exactly one of them holds, and the letter and its claims agree', async () => {
+    const ids = [await claimFor(A), await claimFor(A, A.supplierId, '2.00'), await claimFor(A, A.supplierId, '3.00')];
+    for (let round = 0; round < 12; round++) {
+      await db.update(recoveryClaims).set({ status: 'claimed', letterSentAt: null, letterId: null, acknowledgedAt: null }).where(eq(recoveryClaims.restaurantId, A.restaurantId));
+      const l = await open(A);
+      const sent = await press(A, l);
+      const lines = [...ids].reverse().map((claimId) => ({ claimId, answer: 'agree' as const }));
+      const [back, said] = await Promise.allSettled([
+        db.transaction((tx) => unsendLetter(tx as never, A.restaurantId, { claimIds: ids, actorId: A.ownerUserId })),
+        answer(l.handoff!.token!, lines),
+      ]);
+      const wentBack = back.status === 'fulfilled';
+      const answered = said.status === 'fulfilled' && said.value.ok;
+      expect(wentBack, `round ${round}`).toBe(!answered);
+      expect((await letterRow(sent.letterId))!.status).toBe(wentBack ? 'closed' : 'answered');
+      for (const id of ids) {
+        expect(await claimRow(id)).toMatchObject(wentBack ? { status: 'claimed', letterId: null } : { status: 'acknowledged', letterId: sent.letterId });
+      }
+      if (wentBack) expect(await view(l.handoff!.token!)).toEqual(NOT_FOUND);
+    }
+  });
+
+  it('the same answer twice is one answer; two reminders are one reminder', async () => {
+    const id = await claimFor(A);
+    const l = await open(A);
+    await press(A, l);
+    const go = () => db.transaction((tx) => recordReminder(tx as never, A.restaurantId, { supplierId: A.supplierId, claimIds: [id], channel: 'email', actorId: A.ownerUserId }));
+    expect((await Promise.all([go(), go()])).map((r) => r.recorded).sort()).toEqual([0, 1]);
+    const line = [{ claimId: id, answer: 'check' as const }];
+    const both = await Promise.all([answer(l.handoff!.token!, line), answer(l.handoff!.token!, line)]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect(both.find((r) => !r.ok)).toEqual({ ok: false, error: 'ALREADY_ANSWERED' });
+  });
+});
+
+describe('a recorded letter id', () => {
+  it('is a repeat only for the same supplier and the same lines; anything else under it is refused', async () => {
+    const id = await claimFor(A);
+    const l = await open(A);
+    await press(A, l);
+    const [s2] = await db.insert(suppliers).values({ restaurantId: A.restaurantId, name: 'ספק שני' }).returning();
+    const other = await claimFor(A, s2!.id, '5.00');
+    await expect(press(A, l, { claimIds: [id, other] })).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(press(A, l, { claimIds: [other] })).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(press(A, l, { token: null, supplierId: s2!.id, claimIds: [other] })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await claimRow(other)).toMatchObject({ status: 'claimed', letterId: null });
+  });
+});
+
+describe("the supplier's words and the roles without ₪", () => {
+  it('receiver and chef get no queue summary, no letters, no press and no answers, even when the words name a ₪', async () => {
+    const id = await claimFor(A);
+    const l = await open(A);
+    await press(A, l);
+    const words = 'זיכוי של ₪1,234.56 <img src=x onerror=alert(1)>';
+    await answer(l.handoff!.token!, [{ claimId: id, answer: 'check', note: words }]);
+    for (const role of ['receiver', 'chef'] as const) {
+      const c = as(A, role);
+      await expect(c.approvals.queueSummary()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(c.recovery.supplierAnswers({ supplierId: A.supplierId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(c.recovery.reminderDraft({ supplierId: A.supplierId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(c.recovery.sendLetter({ supplierId: A.supplierId, claimIds: [id], channel: 'print' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(c.recovery.unsendLetter({ claimIds: [id] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect(JSON.stringify(await c.tasks.mine())).not.toContain('1,234.56');
+    }
+    // Finance sees the words as typed (the screen escapes them); the other tenant's summary holds nothing.
+    expect((await as(A, 'owner').approvals.queueSummary()).supplierChecks).toMatchObject({ count: 1, suppliers: 1, supplierId: A.supplierId, words });
+    expect((await as(B, 'owner').approvals.queueSummary()).supplierChecks).toBeNull();
+  });
+});
+
+describe('what the security review found', () => {
+  it('a letter that was answered is never taken back, even when its line returns to letter_sent days later', async () => {
+    const id = await claimFor(A);
+    const l = await open(A);
+    const sent = await press(A, l, { at: new Date(Date.now() - 5 * DAY), token: null });
+    await db.update(claimLetters).set({ status: 'answered' }).where(eq(claimLetters.id, sent.letterId));
+    await db.update(recoveryClaims).set({ status: 'disputed' }).where(eq(recoveryClaims.id, id));
+    const back = () => db.transaction((tx) => unsendLetter(tx as never, A.restaurantId, { claimIds: [id], actorId: A.ownerUserId }));
+    await transitionClaim(db, A.restaurantId, { claimId: id, to: 'letter_sent', actorId: A.ownerUserId, note: 'again' });
+    expect((await listClaims(db, A.restaurantId)).find((c) => c.id === id)).toMatchObject({ status: 'letter_sent', takeBackUntil: null });
+    await expect(back()).rejects.toMatchObject({ code: 'CONFLICT' });
+    // Not answered, and only old: the letter's own hour decides, not the claim's new stamp.
+    await db.update(claimLetters).set({ status: 'sent' }).where(eq(claimLetters.id, sent.letterId));
+    expect((await listClaims(db, A.restaurantId)).find((c) => c.id === id)!.takeBackUntil).toBeNull();
+    await expect(back()).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect((await letterRow(sent.letterId))!.status).toBe('sent');
+  });
+
+  it('two people who answer different lines at once close the letter between them', async () => {
+    const ids = [await claimFor(A), await claimFor(A, A.supplierId, '2.00')];
+    for (let round = 0; round < 8; round++) {
+      await db.update(recoveryClaims).set({ status: 'claimed', letterSentAt: null, letterId: null, acknowledgedAt: null }).where(eq(recoveryClaims.restaurantId, A.restaurantId));
+      const l = await open(A);
+      const sent = await press(A, l);
+      const both = await Promise.all(ids.map((claimId) => answer(l.handoff!.token!, [{ claimId, answer: 'agree' }])));
+      expect(both.every((r) => r.ok), `round ${round}`).toBe(true);
+      expect((await letterRow(sent.letterId))!.status, `round ${round}`).toBe('answered');
+    }
+  });
+
+  it('a letter longer than the page can show goes out without a link, in the letter and in its reminder', async () => {
+    const id = await claimFor(A);
+    const [src] = await db.select().from(recoveryClaims).where(eq(recoveryClaims.id, id));
+    const ds = await db
+      .insert(discrepancies)
+      .values(Array.from({ length: 200 }, () => ({ matchRunId: A.matchRunId, restaurantId: A.restaurantId, invoiceLineId: A.invoiceLineId, productId: A.productId, type: 'PRICE_HIGHER' as const, severity: 'block' as const, deltaAmount: '0.01', resolutionStatus: 'accepted' as const, resolvedAt: new Date() })))
+      .returning({ id: discrepancies.id });
+    await materializeClaims(db, { restaurantId: A.restaurantId, discrepancyIds: ds.map((d) => d.id), actorId: A.ownerUserId });
+    expect(src).toBeTruthy();
+    const l = await open(A);
+    expect(l.claimIds).toHaveLength(201);
+    expect(l.handoff).toMatchObject({ token: null, replyUrl: null });
+    const sent = await press(A, l, { at: new Date(Date.now() - 9 * DAY) });
+    expect((await letterRow(sent.letterId))!.contentSnapshot).toMatchObject({ hasLink: false });
+    expect((await supplierReminderDraft(db, A.restaurantId, A.supplierId, new Date(), ENV)).replyUrls).toEqual([]);
+  });
+
+  it('with the feature off an expired link is not found, as a live one is', async () => {
+    await claimFor(A);
+    const l = await open(A);
+    await press(A, l);
+    const late = new Date(Date.now() + 15 * DAY);
+    expect(await resolveClaimLink(db, l.handoff!.token!, late, ENV)).toMatchObject({ ok: false, error: 'EXPIRED' });
+    await db.update(restaurants).set({ settings: { features: { all: true, recovery: false } } as never }).where(eq(restaurants.id, A.restaurantId));
+    expect(await resolveClaimLink(db, l.handoff!.token!, late, ENV)).toEqual(NOT_FOUND);
+  });
+
+  it('a prepared letter must say what it showed, and a repeat with another ₪ is not a repeat', async () => {
+    const id = await claimFor(A);
+    const l = await open(A);
+    await expect(
+      as(A, 'owner').recovery.sendLetter({ supplierId: A.supplierId, claimIds: [id], channel: 'print', letterId: l.handoff!.letterId }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await press(A, l);
+    await expect(press(A, l, { fingerprint: '0'.repeat(64) })).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('the stored record holds no usable link', async () => {
+    await claimFor(A);
+    const l = await open(A);
+    const sent = await press(A, l);
+    expect(JSON.stringify(await letterRow(sent.letterId))).not.toContain(l.handoff!.token!);
+  });
+
+  it('an answer that waited on a take-back is told "not found"', async () => {
+    const id = await claimFor(A);
+    const l = await open(A);
+    await press(A, l);
+    let said: Promise<unknown> = Promise.resolve();
+    await db.transaction(async (tx) => {
+      await unsendLetter(tx as never, A.restaurantId, { claimIds: [id], actorId: A.ownerUserId });
+      said = answer(l.handoff!.token!, [{ claimId: id, answer: 'agree' }]);
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect(await said).toEqual(NOT_FOUND);
   });
 });

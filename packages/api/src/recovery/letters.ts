@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
 import { and, claimLetters, eq, inArray, sql, suppliers, type Database } from '@restomatch/db';
-import { claimLinkUrl } from '../claimPortal/service';
+import { claimLinkUrl, MAX_LETTER_LINES } from '../claimPortal/service';
 import { claimPortalSecret, signClaimToken, verifyClaimToken } from '../claimPortal/token';
 import { owedAgorot } from './owed';
 import { CLAIM_ANSWER_DAYS, vatBasisOf, type VatBasis } from '../lib/claims';
@@ -221,7 +221,8 @@ export async function openClaimLetters(
   return letters.map((l) => {
     if (!l.supplierId) return { ...l, handoff: null };
     const letterId = randomUUID();
-    const token = on ? signClaimToken({ restaurantId, supplierId: l.supplierId, letterId, now: opts.now }, env).token : null;
+    // The page shows MAX_LETTER_LINES at most: a longer letter goes out without a link.
+    const token = on && l.claimIds.length <= MAX_LETTER_LINES ? signClaimToken({ restaurantId, supplierId: l.supplierId, letterId, now: opts.now }, env).token : null;
     const contact = contacts.get(l.supplierId);
     return {
       ...l,
@@ -302,7 +303,8 @@ export async function sendLetter(db: Database, restaurantId: string, input: Send
   if (known) {
     const ids = ((known.contentSnapshot?.lines ?? []) as { claimId: string }[]).map((l) => l.claimId).sort();
     const same = known.supplierId === input.supplierId && ids.length === want.length && ids.every((id, i) => id === want[i]);
-    if (!same || !known.sentAt || (known.status !== 'sent' && known.status !== 'answered')) throw changed();
+    const stale = input.fingerprint !== undefined && known.contentSnapshot?.fingerprint !== input.fingerprint;
+    if (!same || stale || !known.sentAt || (known.status !== 'sent' && known.status !== 'answered')) throw changed();
     return {
       letterId,
       seqNo: known.seqNo,
@@ -341,7 +343,8 @@ export async function sendLetter(db: Database, restaurantId: string, input: Send
     forCreditAgorot: letter.forCreditAgorot,
     totalAgorot: letter.totalAgorot,
     fingerprint,
-    text: input.text?.slice(0, MAX_LETTER_TEXT) ?? null,
+    // The link is a credential: the record keeps that there was one (hasLink), never the link itself.
+    text: (input.token ? input.text?.replaceAll(input.token, '…') : input.text)?.slice(0, MAX_LETTER_TEXT) ?? null,
     hasLink: link !== null,
     sentBy: input.actorId,
   };
@@ -389,17 +392,21 @@ export async function unsendLetter(
   const now = input.now ?? new Date();
   const idList = sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
   const res = await db.execute(sql`
-    SELECT id, status, letter_sent_at, letter_id,
-           (letter_sent_at >= ${now.toISOString()}::timestamptz - make_interval(mins => ${UNSEND_WINDOW_MINUTES})) AS in_window
-    FROM recovery_claims
-    WHERE restaurant_id = ${restaurantId} AND id IN (${idList})
-    FOR UPDATE
+    -- A letter's own row says when it went out: a claim that came back to letter_sent later is stamped anew.
+    SELECT c.id, c.status, c.letter_id, (c.letter_id IS NOT NULL AND l.status IS DISTINCT FROM 'sent') AS answered,
+           (CASE WHEN c.letter_id IS NULL THEN c.letter_sent_at ELSE l.sent_at END
+             >= ${now.toISOString()}::timestamptz - make_interval(mins => ${UNSEND_WINDOW_MINUTES})) AS in_window
+    FROM recovery_claims c
+    LEFT JOIN claim_letters l ON l.id = c.letter_id AND l.restaurant_id = ${restaurantId}
+    WHERE c.restaurant_id = ${restaurantId} AND c.id IN (${idList})
+    FOR UPDATE OF c
   `);
   const letterIds = new Set<string>();
   for (const r of rowsOf(res)) {
     if (r.status !== 'letter_sent') {
       throw new TRPCError({ code: 'CONFLICT', message: `claim ${String(r.id)} is ${String(r.status)}, not letter_sent — refresh` });
     }
+    if (r.answered === true) throw new TRPCError({ code: 'CONFLICT', message: 'the supplier already answered this letter — refresh' });
     if (r.in_window !== true) {
       throw new TRPCError({ code: 'CONFLICT', message: `the letter was sent more than ${UNSEND_WINDOW_MINUTES} minutes ago — it can no longer be taken back` });
     }

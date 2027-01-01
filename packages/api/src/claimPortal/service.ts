@@ -49,14 +49,15 @@ export async function resolveClaimLink(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ ok: true; link: ClaimLink } | { ok: false; error: ClaimLinkError; link?: ClaimLink }> {
   const v = verifyClaimToken(token, now, env);
-  if (!v.ok) return v;
+  const named = v.ok ? v.claims : v.link;
+  if (!named) return v.ok ? { ok: false, error: 'NOT_FOUND' } : v;
   const [r] = await adminDb
     .select({ settings: restaurants.settings })
     .from(restaurants)
-    .where(eq(restaurants.id, v.claims.restaurantId))
+    .where(eq(restaurants.id, named.restaurantId))
     .limit(1);
   if (!r || !featureEnabled(r.settings, 'recovery', env)) return { ok: false, error: 'NOT_FOUND' };
-  return { ok: true, link: v.claims };
+  return v.ok ? { ok: true, link: v.claims } : v;
 }
 
 /** The reason a line is in the letter, in partner wording (GLOSSARY §1a/§2). Never a type code. */
@@ -111,7 +112,7 @@ interface LetterRow {
 }
 
 /** The c2 link's letter when it is out (recorded as sent, not taken back), else null. */
-async function loadLetterRow(db: Database, link: ClaimLink): Promise<LetterRow | null> {
+async function loadLetterRow(db: Database, link: ClaimLink, opts: { lock?: boolean } = {}): Promise<LetterRow | null> {
   const [row] = rowsOf(
     await db.execute(sql`
       SELECT content_snapshot -> 'lines' AS lines
@@ -120,6 +121,7 @@ async function loadLetterRow(db: Database, link: ClaimLink): Promise<LetterRow |
         AND restaurant_id = ${link.restaurantId}
         AND supplier_id = ${link.supplierId}
         AND status IN ('sent', 'answered')
+      ${opts.lock ? sql`FOR UPDATE` : sql``}
     `),
   );
   if (!row) return null;
@@ -267,8 +269,6 @@ export async function submitClaimAnswer(
   if (ids.length === 0 || ids.length > MAX_LETTER_LINES || new Set(ids).size !== ids.length) {
     return { ok: false, error: 'INVALID_LINES' };
   }
-  const letter = link.letterId ? await loadLetterRow(db, link) : null;
-  if (link.letterId && !letter) return { ok: false, error: 'NOT_FOUND' };
   // Every id must belong to this restaurant + supplier and to this letter,
   // whatever its status now. Locked for the transition.
   const held = rowsOf(
@@ -286,6 +286,11 @@ export async function submitClaimAnswer(
       FOR UPDATE OF c
     `),
   );
+  // The letter is read after its claims are locked, in the take-back's own order (claims, then
+  // letter): a take-back that got in first reads "not found" here, and of two answers to
+  // different lines the second sees the first, so the last one closes the letter.
+  const letter = link.letterId ? await loadLetterRow(db, link, { lock: true }) : null;
+  if (link.letterId && !letter) return { ok: false, error: 'NOT_FOUND' };
   if (held.length !== ids.length) return { ok: false, error: 'INVALID_LINES' };
   if (held.some((h) => h.status !== 'letter_sent')) return { ok: false, error: 'ALREADY_ANSWERED' };
   // Exactly the page's line set (same joins, credited filter, order and cap):
@@ -374,7 +379,8 @@ export async function mintClaimLink(
         }
     `),
   );
-  if (!row || Number(row.n) === 0) return null;
+  // The page shows MAX_LETTER_LINES at most: a longer letter has no link, rather than a page that differs from it.
+  if (!row || Number(row.n) === 0 || (opts.letterId && Number(row.n) > MAX_LETTER_LINES)) return null;
   try {
     const { token, expiresAt } = signClaimToken({ restaurantId, supplierId, letterId: opts.letterId ?? null, now }, env);
     return { token, expiresAt };
