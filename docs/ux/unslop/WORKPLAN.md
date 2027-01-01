@@ -413,12 +413,13 @@ What the packages' own jobs showed, each against the 61 of `main`:
   `W1-05.spec.ts:284` fail on `main` in January too, `DS3-03.spec.ts:257` meets a month in which nothing was spent yet (no
   percentage line), and `W2-11.spec.ts:72` meets its table twice while the page streams in.
 - #417 at `b886a165`, its last push: 22 failed, 19 of them on `main`'s list, nothing of ours. The other three are
-  `DS3-03.spec.ts:257` and `W1-05.spec.ts:284` (January) and `W1-03.spec.ts:231`, which waits three seconds for a heading
-  that the server was still compiling.
+  `DS3-03.spec.ts:257` and `W1-05.spec.ts:284` (January) and `W1-03.spec.ts:231`, explained at #420.
 - **#420 at `9e4c5d83`: 835 passed and 20 failed; on `main` it was 627 and 61.** 13 of the 20 are on `main`'s list. The other
   seven: the four of #418 above, `DS3-03.spec.ts:257` and `W1-05.spec.ts:284` (January), and `W1-03.spec.ts:231`. The last
-  one never ran on `main`, because an older failure stops that file there and #405 repairs it. The code that moves the
-  focus is the same on both.
+  one never ran on `main`, because an older failure stops that file there and #405 repairs it. UNSLOP-09 measured it on
+  finished builds of both, with the content of the approvals page held back: when it comes more than three seconds after
+  the grey frame, the focus stays on the page area instead of the title, on both alike. GitHub's development server needs
+  six to seven seconds for that page.
 
 The other way round as well: of the 627 tests that pass on `main`, none is missing from these jobs without a reason. A few
 have a new name because an item changed them (`W1-12` in #409, `W1-08` in #410, `W3-03` and `W1-06` in #418), twelve of
@@ -626,6 +627,8 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
   במצב בדיקה: שום הודעה לא יוצאת עד ההפעלה" (`reports/he.ts:95`). One of the two is wrong, and the owner knows which.
 - The settings menu marks "תצוגה" while "/dashboard/settings/notifications" is open: `activeSection` knows only the
   automations page by its path (`settings/_index/sections.ts:349`).
+- After a tap in the menu, a page whose content comes more than three seconds after its frame keeps the focus on the page area:
+  a screen reader does not hear the new title (`useRouteFocus.ts`, `W1-03.spec.ts:231`). The same on `main`.
 - From UNSLOP-09, on `main` too: a name in the other script directly before a date flips in English (`needsIsolation` in
   `translate.ts`); on a phone the printable credit sheet and the operator's metrics page are wider than the screen; arrows
   on "התחלת קבלה" and "התחלת ספירה"; wide letter spacing in the Hebrew table headers of the network page; English invoice
