@@ -117,7 +117,7 @@ function Report({ data, t, locale }: { data: Kpis; t: T; locale: Locale }) {
         <h2 className="text-lg font-semibold text-ink">{data.restaurantName}</h2>
         <p className="text-sm text-subtle">
           {data.dataSince
-            ? t('automation.dataSince', { date: formatDate(data.dataSince, locale, { dateStyle: 'medium' }) })
+            ? t('automation.dataSince', { date: formatDate(data.dataSince, locale) })
             : t('automation.noDataAtAll')}
           {' · '}
           <Link href={`/admin/restaurants/${data.restaurantId}`} className="underline underline-offset-2 hover:text-ink">

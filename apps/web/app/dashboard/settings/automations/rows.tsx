@@ -31,55 +31,61 @@ export function itemText(t: T, key: string, part: 'name' | 'what' | 'when'): str
   return t(`items.${key}.${part}` as Parameters<T>[0]);
 }
 
-export function rolesText(audience: ReadonlyArray<UserRole>, locale: 'he' | 'en'): string {
-  return audience.map((r) => labelForRole(r, locale)).join(', ');
+/** Who gets it, ready for a sentence: "לבעלים ולניהול" / "to the owner and manager". */
+export function audienceText(t: T, audience: ReadonlyArray<UserRole>, locale: 'he' | 'en'): string {
+  return audience
+    .map((r, i) => {
+      const label = labelForRole(r, locale);
+      const role = locale === 'en' ? label.toLowerCase() : label;
+      return t(i === 0 ? 'audience.first' : i === audience.length - 1 ? 'audience.last' : 'audience.middle', { role });
+    })
+    .join('');
 }
 
 /**
- * The read-only part of a row: name, what / when / who, ₪ note, last run and
- * the count this week. The switch (owner only) is passed in as `control`.
+ * The read-only part of a row: name, one sentence, and a grey line that says when,
+ * to whom, with or without amounts, and the last run. The switch (owner only) is
+ * passed in as `control` and carries on / off by itself; a reader without a switch
+ * gets the state as a tag instead.
  */
 export function AutomationRowBody({ row, control }: { row: AutomationRowView; control?: React.ReactNode }) {
   const t = useT(ns);
   const locale = useLocale();
-  const status = row.killed
-    ? t('row.killed')
-    : row.blockedBy
-      ? t('row.blocked')
-      : row.kind === 'always'
-        ? t('row.always')
-        : !row.controllable
-          ? t('row.adminOnly')
-          : null;
-  const lastRun = !row.measured
+  // Off, and why: said in words under the row, so no tag repeats it.
+  const reason = row.killed ? t('row.killed') : row.blockedBy ? t('row.blocked') : null;
+  const always = row.kind === 'always';
+  const adminOnly = !always && !row.controllable;
+  const showState = !control && !always && !reason && (!adminOnly || !row.on);
+  const run = !row.measured
     ? t('row.notMeasured')
-    : row.lastRunAt
-      ? t('row.lastRun', { when: formatDateTime(row.lastRunAt, locale) })
-      : t('row.neverRan');
+    : !row.lastRunAt
+      ? t('row.neverRan')
+      : row.countThisWeek === null
+        ? t('row.lastRun', { when: formatDateTime(row.lastRunAt, locale) })
+        : t('row.lastRunWeek', {
+            when: formatDateTime(row.lastRunAt, locale),
+            count: formatNumber(row.countThisWeek, locale),
+          });
 
   return (
-    <li data-automation={row.key} className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 shadow-card sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0 flex-1 space-y-1.5">
+    <li data-automation={row.key} className="flex items-start justify-between gap-4 py-3">
+      <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-ink">{itemText(t, row.key, 'name')}</h3>
-          <Badge tone={row.on ? 'accent' : 'neutral'}>{row.on ? t('row.on') : t('row.off')}</Badge>
-          <Badge tone="neutral">{row.carriesIls ? t('row.withIls') : t('row.noIls')}</Badge>
+          {showState ? <Badge tone={row.on ? 'accent' : 'neutral'}>{row.on ? t('row.on') : t('row.off')}</Badge> : null}
+          {always ? <Badge tone="neutral">{t('row.always')}</Badge> : null}
+          {adminOnly && !reason ? <Badge tone="neutral">{t('row.adminOnly')}</Badge> : null}
         </div>
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-          <dt className="text-subtle">{t('row.what')}</dt>
-          <dd className="text-ink">{itemText(t, row.key, 'what')}</dd>
-          <dt className="text-subtle">{t('row.when')}</dt>
-          <dd className="text-ink">{itemText(t, row.key, 'when')}</dd>
-          <dt className="text-subtle">{t('row.who')}</dt>
-          <dd className="text-ink">{rolesText(row.audience, locale)}</dd>
-        </dl>
-        <p className="flex flex-wrap gap-x-4 text-xs text-muted">
-          <span>{lastRun}</span>
-          {row.measured && row.countThisWeek !== null ? (
-            <span>{t('row.week', { count: formatNumber(row.countThisWeek, locale) })}</span>
-          ) : null}
+        <p className="text-sm text-ink">{itemText(t, row.key, 'what')}</p>
+        <p className="text-sm text-muted">
+          {t('row.line', {
+            when: itemText(t, row.key, 'when'),
+            audience: audienceText(t, row.audience, locale),
+            amounts: row.carriesIls ? t('row.withIls') : t('row.noIls'),
+            run,
+          })}
         </p>
-        {status ? <p className={cn('text-xs', row.killed ? 'text-warn' : 'text-muted')}>{status}</p> : null}
+        {reason ? <p className={cn('text-sm', row.killed ? 'text-warn' : 'text-muted')}>{reason}</p> : null}
       </div>
       {control ? <div className="shrink-0">{control}</div> : null}
     </li>

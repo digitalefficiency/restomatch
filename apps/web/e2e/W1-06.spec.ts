@@ -299,7 +299,7 @@ test('invoice 10 = order 10, 8 arrived: recorded as qty_received 8 in ≤4 taps;
   const po = await freshPo('short');
   const invoiceId = await scanAndProcess(page, po.poId);
   await finishOcrAsOrdered(invoiceId, po);
-  await expect(page.getByRole('heading', { name: 'תוצאת ההצלבה' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'תוצאת ההתאמה' })).toBeVisible({ timeout: 60_000 });
   // The receiver sees no ₪ (owner decision): quantities only, no prices or totals.
   await expect(page.locator('main')).not.toContainText('₪');
   // "Invoice = order" says so — it is not "arrived".
@@ -367,7 +367,8 @@ test('no invoice, everything arrived: 3 taps + a 2-line blind spot check, record
   test.setTimeout(120_000);
   const po = await freshPo('all');
   const taps = tapper();
-  await page.goto('/dashboard/receiving');
+  // UNSLOP-08: what still has to be received is on "היום", the receiver's home.
+  await page.goto('/dashboard');
   await page.waitForLoadState('networkidle');
   const card = page.locator(`a[href="/dashboard/receiving/${po.poId}"]`);
   if (await card.count()) await taps.tap(card.first());
@@ -565,7 +566,7 @@ test('a count on a line that is only on the invoice survives a reload', async ({
     await sql.end();
   }
   await finishOcrAsOrdered(invoiceId, po);
-  await expect(page.getByRole('heading', { name: 'תוצאת ההצלבה' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'תוצאת ההתאמה' })).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('continue-adjust').tap();
   const line = page.getByTestId('count-line').filter({ hasText: extra!.name });
   // Billed but not ordered: nothing is assumed to have arrived.
@@ -721,7 +722,7 @@ test('the dock slip shows ₪ left of the digits in Hebrew (no LTR isolate, no m
   const po = await freshPo('money', { dockSlip: true });
   const invoiceId = await scanAndProcess(page, po.poId);
   await finishOcrAsOrdered(invoiceId, po, 'matched');
-  await expect(page.getByRole('heading', { name: 'תוצאת ההצלבה' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'תוצאת ההתאמה' })).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('continue-adjust').tap();
   await page.getByTestId('all-arrived').tap();
   await passSpotCheck(page, po);
@@ -822,11 +823,13 @@ test('sign-out with a queued invoice photo offline: a sheet names the count; "wa
     { userId, restaurantId },
   );
   await context.setOffline(true);
-  const form = page.locator('form[data-rm-logout]').first();
+  // DS3-02: sign-out lives in the phone's "עוד" drawer; open it first.
+  await page.getByTestId('bottom-bar').locator('button[aria-controls="dashboard-drawer"]').click();
+  const form = page.locator('#dashboard-drawer form[data-rm-logout]').first();
   await form.evaluate((f: HTMLFormElement) => f.requestSubmit());
   const sheet = page.getByTestId('logout-queue-sheet');
   await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText('1 צילומי חשבונית עוד לא נשלחו');
+  await expect(sheet).toContainText('צילום חשבונית אחד עוד לא נשלח');
   await page.getByTestId('logout-wait').tap();
   await expect(sheet).toBeHidden();
   await expect(page).toHaveURL(/\/dashboard\/receiving/);
@@ -889,7 +892,7 @@ test('a registration error says "not saved" with one-tap retry — never a silen
   fail = false;
   await page.getByTestId('register-retry').tap();
   await expect(page.getByTestId('register-failed')).toHaveCount(0);
-  await expect(page.getByTestId('processing-elapsed').or(page.getByRole('heading', { name: 'תוצאת ההצלבה' }))).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('processing-elapsed').or(page.getByRole('heading', { name: 'תוצאת ההתאמה' }))).toBeVisible({ timeout: 30_000 });
 });
 
 test('dead Wi-Fi (navigator.onLine stays true): exactly one "no connection" chip on the delivery', async ({ page }) => {
@@ -1003,12 +1006,12 @@ test('offline with a queued photo on a delivery: exactly one status chip, and "N
   );
 });
 
-test('CLS on the deliveries list and the Delivery Check stays ≤ 0.05 at 4× CPU', async ({ page }) => {
+test('CLS on "היום", "קבלות" and the Delivery Check stays ≤ 0.05 at 4× CPU', async ({ page }) => {
   test.setTimeout(120_000);
   const po = await freshPo('cls');
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  for (const path of ['/dashboard/receiving', `/dashboard/receiving/${po.poId}`]) {
+  for (const path of ['/dashboard', '/dashboard/receiving', `/dashboard/receiving/${po.poId}`]) {
     await page.addInitScript(() => {
       (window as unknown as { __cls: number }).__cls = 0;
       new PerformanceObserver((list) => {

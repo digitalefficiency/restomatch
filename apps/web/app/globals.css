@@ -772,49 +772,6 @@
 }
 
 @layer utilities {
-  /* SIGNATURE MOTIF — "money flow": a flowing primary→T3 gradient stream.
-     Used as a thin top-accent on cards / section headers. (RTL-friendly:
-     left-to-right reads as "flow into savings", neutral on both sides.)
-     Deprecated (DS2 §2.5, ratchet `flow_stream_accents`). DS3: its colours read
-     the roles, so it follows the clean finish (the T3 end is green, no brass). */
-  .flow-stream {
-    background-image: linear-gradient(
-      90deg,
-      rgb(var(--c-primary) / 0) 0%,
-      rgb(var(--c-primary)) 22%,
-      rgb(var(--c-gold-dot)) 50%,
-      rgb(var(--c-gold)) 82%,
-      rgb(var(--c-gold) / 0) 100%
-    );
-  }
-
-  /* Alias kept for any consumer that referenced the accent by intent. */
-  .flow-accent {
-    background-image: linear-gradient(90deg, rgb(var(--c-primary)) 0%, rgb(var(--c-gold-dot)) 50%, rgb(var(--c-gold)) 100%);
-  }
-
-  /* LEAK gradient — a downward danger stream for "money leaking / loss". */
-  .leak-gradient {
-    background-image: linear-gradient(
-      180deg,
-      rgb(var(--c-danger) / 0.85) 0%,
-      rgb(var(--c-danger) / 0.3) 60%,
-      rgb(var(--c-danger) / 0) 100%
-    );
-  }
-
-  /* Subtle radial glow helpers (decorative blobs inside cards). Deprecated (DS2 §2.5,
-     ratchet `glow_blobs`); DS3: colours read the roles. */
-  .glow-primary-blob {
-    background: radial-gradient(circle, rgb(var(--c-primary) / 0.08), transparent 70%);
-  }
-  .glow-gold-blob {
-    background: radial-gradient(circle, rgb(var(--c-gold) / 0.1), transparent 70%);
-  }
-  .glow-danger-blob {
-    background: radial-gradient(circle, rgb(var(--c-danger) / 0.08), transparent 70%);
-  }
-
   /* Frosted glass for sticky nav / headers. */
   .glass {
     background-color: rgb(var(--c-surface) / 0.82);
@@ -822,6 +779,10 @@
     -webkit-backdrop-filter: saturate(140%) blur(14px);
   }
 }
+
+/* UNSLOP-07 (item 17 of the report): the fading green line, the red line and the glows of the earlier
+   design are gone. `flow-stream`, `flow-accent`, `leak-gradient` and `glow-*-blob` draw nothing where a
+   file still names them; its owner removes the element. */
 
 /* ───────────── S6 landing (append-only) ───────────── */
 

@@ -273,9 +273,7 @@ function ReauthSheet({ identity }: { identity?: Identity }) {
       {open ? (
         <div className="space-y-4 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-muted ring-1 ring-line">
-              <LogIn className="h-5 w-5 rtl:-scale-x-100" aria-hidden="true" />
-            </span>
+            <LogIn className="mt-1 h-5 w-5 shrink-0 text-muted rtl:-scale-x-100" aria-hidden="true" />
             <div>
               <h2 id={titleId} className="text-lg font-bold text-ink">
                 {t('shell.session.title')}

@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { en as ordersEn } from '../lib/i18n/messages/orders/en';
 import { he as ordersHe } from '../lib/i18n/messages/orders/he';
+import { interpolate } from '../lib/i18n/translate';
 import { DEMO_RESTAURANT_NAME } from './env';
 import { collectPageErrors, e2eSql, loginViaMagicLink } from './helpers';
 
@@ -331,9 +332,9 @@ test.describe('phone 390 · manager · he', () => {
     await page.goto('/dashboard/orders/new');
     const offer = page.getByTestId('resume-offer');
     await expect(offer).toBeVisible({ timeout: 30_000 });
-    await expect(offer.getByRole('button', { name: m.draft.resume.replace('{count}', '1') })).toBeVisible();
+    await expect(offer.getByRole('button', { name: interpolate(m.draft.resume, { count: 1 }) })).toBeVisible();
     await expect(page.getByTestId('supplier-row').filter({ hasText: supplierA.name })).toContainText(
-      m.draft.hasDraft.replace('{count}', '2'),
+      interpolate(m.draft.hasDraft, { count: 2 }),
     );
     await page.getByTestId('supplier-row').filter({ hasText: supplierA.name }).tap();
     await expect(page.getByTestId('order-line')).toHaveCount(2);
@@ -767,7 +768,7 @@ test.describe('pilot · truthful send state · chef orders', () => {
     const header = page.getByTestId('order-header');
     await expect(header.getByTestId('order-status')).toHaveAttribute('data-status', 'recorded');
     await expect(header.getByTestId('order-status')).toHaveText(MSG.he.status.recorded);
-    await expect(header.getByTestId('placed-label')).toHaveText(MSG.he.detail.recordedAt);
+    await expect(page.getByTestId('placed-label')).toHaveText(MSG.he.detail.recordedAt); // UNSLOP-05: in the line of times
     await expect(header.getByTestId('send-status')).toHaveAttribute('data-state', 'none');
     await expect(header.getByTestId('send-status')).toHaveText(MSG.he.sendStatus.none);
     // The list says the same.
@@ -813,9 +814,8 @@ test.describe('pilot · truthful send state · chef orders', () => {
     // No reload: the ≤60 s poll (30 s) picks it up.
     await expect(note).toHaveAttribute('data-state', 'sent', { timeout: 60_000 });
     await expect(note).toContainText(MSG.he.sendStatus.sentEmail.split(' · ')[0]!);
-    await expect(page.getByTestId('placed-label')).toHaveText(
-      MSG.he.detail.sentVia.replace('{channel}', MSG.he.detail.channelNames.email),
-    );
+    // UNSLOP-05: one line of times under the title; the channel is in the note above.
+    await expect(page.getByTestId('placed-label')).toHaveText(MSG.he.detail.sentAt);
   });
 
   test('the chef creates and places a record-only order, and sees ₪ on it', async ({ browser }) => {

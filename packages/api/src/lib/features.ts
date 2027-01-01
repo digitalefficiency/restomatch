@@ -63,10 +63,14 @@ export const FEATURE_KEYS = [
   //   - a re-hold also hides the run's other open findings until the answer
   //     (by design — the answer re-matches).
   'orderQuestions',
+  // INV-05: a gap is decided on the invoice screen too, with the desk's own decision. DEFAULT ON —
+  // the switch: settings.features.decideOnInvoice = false (admin), or FEATURES_OFF=decideOnInvoice.
+  // Off, the gap card keeps its button to the desk. Screen only: the four procedures never read it.
+  'decideOnInvoice',
 ] as const;
 
 /** Keys that are ON unless a restaurant sets them false (or FEATURES_OFF kills them). */
-export const DEFAULT_ON_FEATURES: readonly FeatureKey[] = ['orderQuestions'];
+export const DEFAULT_ON_FEATURES: readonly FeatureKey[] = ['orderQuestions', 'decideOnInvoice'];
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 

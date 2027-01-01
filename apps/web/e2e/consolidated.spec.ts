@@ -57,7 +57,8 @@ for (const [lang, viewport] of [
     const id = await consolidatedInvoiceId('parsed');
     await page.goto(`/dashboard/invoices/${id}?lang=${lang}`);
 
-    const panel = page.getByTestId('consolidated-panel');
+    // Inside the page's own area: while a finished build streams the page in, the panel is in the document twice for a moment.
+    const panel = page.locator('#main-content').getByTestId('consolidated-panel');
     await expect(panel).toBeVisible();
     // T4: a proposal, not counted yet.
     await expect(panel).toContainText(lang === 'he' ? 'לעיון — טרם שויכה' : 'For review — not yet linked');
@@ -70,17 +71,23 @@ for (const [lang, viewport] of [
     if (viewport.width < 768) {
       const cards = page.getByTestId('xmatch-note-cards').locator('li');
       expect(await cards.count()).toBeGreaterThan(1);
+      // One gap among all the cards, beside the amount of its own note.
+      const gap = ':scope > div:nth-of-type(2) > span:nth-child(2)';
+      await expect(cards.locator(gap)).toHaveCount(1);
       const flagged = cards.filter({ hasText: '61036' });
-      await expect(flagged).toContainText('36');
+      await expect(flagged.locator(gap)).toContainText('36.00');
       await expect(flagged).toContainText(lang === 'he' ? 'חויב' : 'billed');
     } else {
       const notes = page.getByTestId('xmatch-notes');
       expect(await notes.locator('tbody tr').count()).toBeGreaterThan(1);
       await expect(notes).toContainText(lang === 'he' ? 'כלולה' : 'Included');
-      const flagged = notes.locator('tbody tr').filter({ has: page.locator('td.text-danger.font-mono') });
+      const flagged = notes.locator('tbody tr').filter({ hasText: '61036' });
       await expect(flagged).toHaveCount(1);
       await expect(flagged).toContainText('36');
       await expect(page.getByTestId('xmatch-note-finding')).toContainText(lang === 'he' ? 'חויב' : 'billed');
+      // One gap in the whole column, and it stands in the row of its note.
+      await expect(notes.locator('tbody tr > td:nth-child(5)').filter({ hasText: /\d/ })).toHaveCount(1);
+      await expect(flagged.locator('td:nth-child(5)')).toContainText('36.00');
       // Printed, the panel is a letter to the supplier: who, which invoice, the ask.
       // TODO(H-03): this becomes W2-10's claim letter once the claims page carries ריכוז findings.
       await page.emulateMedia({ media: 'print' });
@@ -106,7 +113,7 @@ test('a paid ריכוז shows the same cross-match for reference — calm, match
   const errors = collectPageErrors(page);
   await page.goto(`/dashboard/invoices/${await consolidatedInvoiceId('paid')}?lang=en`);
   const panel = page.getByTestId('consolidated-panel');
-  await expect(panel).toContainText('Cross-match for reference');
+  await expect(panel).toContainText('Match for reference');
   await expect(page.getByTestId('xmatch-matched')).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -36,6 +36,7 @@ export function OutboxStatusSheet({
   const sorted = [...items].sort((a, b) => a.createdAt - b.createdAt);
   return (
     <Sheet
+      id="pwa-outbox-sheet"
       open={open}
       onClose={onClose}
       title={t('pwa.outboxTitle')}

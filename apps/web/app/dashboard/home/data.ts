@@ -31,12 +31,6 @@ export const loadRecoveryClaims = cache(async () => {
   return (await caller()).recovery.list({ limit: ALL_CLAIMS });
 });
 
-export const loadPayRun = cache(async () => {
-  const c = await caller();
-  if (!(await c.payRun.enabled())) return null;
-  return c.payRun.month();
-});
-
 export const loadToday = cache(async () => (await caller()).receiving.todayExpectations({ includeLate: true }));
 
 export const loadOpenCount = cache(async () => {

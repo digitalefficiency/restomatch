@@ -15,7 +15,7 @@ import { PrintButton } from './print-button';
 import { LetterActions } from './letter-actions';
 import { DeferredProvider } from '../../recovery/deferred';
 import { canEditLetterhead, letterheadBlock } from './letterhead';
-import { addDays, buildLetters, daysLeft, lettersFromServer, sumAgora, type LetterLine, type SupplierLetter } from './letters';
+import { addDays, buildLetters, daysLeft, letterMonths, lettersFromServer, sumAgora, type LetterLine, type SupplierLetter } from './letters';
 import { lineMathText } from './why';
 import { letterLineText } from './letter-line';
 import { ALL_CLAIMS, ANSWER_DAYS, ANSWER_WARN_DAYS } from '../../recovery/logic';
@@ -54,8 +54,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
   const caller = await createServerCaller();
   const session = await auth();
   const [t, ta, tr, locale] = await Promise.all([getT(leaksNs), getT(approvalsNs), getT(recoveryNs), getLocale()]);
-  const [hero, rows, memberships, profile, flags, options, letterhead] = await Promise.all([
-    caller.owner.leakHero({ monthOffset }),
+  const [rows, memberships, profile, flags, options, letterhead] = await Promise.all([
     caller.owner.leakBreakdown({ monthOffset, limit: 200 }),
     caller.onboarding.myMemberships(),
     caller.settings.profile(),
@@ -81,8 +80,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
   const signer = session?.user?.name?.trim() || '';
   const nowIso = new Date().toISOString();
   const replyBy = formatDate(addDays(nowIso, ANSWER_DAYS), locale);
-  const month = formatDate(hero.monthStart, locale, { month: 'long', year: 'numeric' });
-  const today = formatDate(nowIso, locale, { dateStyle: 'long' });
+  const today = formatDate(nowIso, locale);
   const ils = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });
   const supplierIdByName = new Map(options.suppliers.map((s) => [s.name, s.id]));
 
@@ -117,6 +115,12 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
     (REASON_TYPES as readonly string[]).includes(type)
       ? t(`claims.reason.${type as (typeof REASON_TYPES)[number]}`)
       : discrepancyLabel(ta, type);
+
+  /** The subject (the page, the print and the e-mail): the months of the letter's own lines, never the screen's. */
+  const subjectOf = (l: SupplierLetter) => {
+    const months = letterMonths(l, locale);
+    return months ? t('claims.subject', { months }) : t('claims.subjectNoMonth');
+  };
 
   /** The plain text the user pastes into WhatsApp / email — exactly the letter's lines and total. */
   const textOf = (l: SupplierLetter) =>
@@ -226,9 +230,9 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
           </div>
           <p>{t('claims.date', { date: today })}</p>
         </div>
-        <h2 className="mt-4 text-base font-semibold text-ink print:text-black">{t('claims.subject', { month })}</h2>
+        <h2 className="mt-4 text-base font-semibold text-ink print:text-black" data-testid="letter-subject">{subjectOf(letter)}</h2>
         <p className="mt-2 text-sm text-muted print:text-black">
-          {t('claims.intro')} <bdi className="font-semibold text-ink print:text-black">{ils(letter.total)}</bdi>{' '}
+          {t('claims.intro')} <bdi className="font-semibold text-ink print:text-black">{ils(letter.total)}</bdi>
           {t('claims.introReplyBy', { date: replyBy })}
         </p>
 
@@ -270,7 +274,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
             supplierId={letter.supplierId}
             claimIds={letter.claimIds}
             whatsappText={textOf(letter)}
-            mailSubject={t('claims.subject', { month })}
+            mailSubject={subjectOf(letter)}
             labels={{
               print: t('claims.printOne'),
               whatsapp: t('claims.whatsapp'),
@@ -278,7 +282,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
               markSent: t('claims.markSent'),
               markSentAria: t('claims.markSentAria', { supplier: supplierOf(letter), count: formatNumber(letter.claimIds.length, locale) }),
               sentBadge: t('claims.sentBadge', {
-                date: formatDate(nowIso, locale, { day: '2-digit', month: '2-digit' }),
+                date: formatDate(nowIso, locale),
                 days: formatNumber(ANSWER_DAYS, locale),
               }),
               undoMoved: t('claims.undoMoved', { supplier: supplierOf(letter), amount: ils(letter.total) }),
@@ -313,7 +317,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
         <SectionHeader
           level={1}
           title={t('claims.title')}
-          subtitle={t('claims.subtitle', { month })}
+          subtitle={t('claims.subtitle', { date: today })}
           action={letters.length > 0 ? <PrintButton label={t('claims.print')} /> : undefined}
         />
         {letters.length > 0 ? (
@@ -385,8 +389,8 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
                         <span className="flex items-center gap-3">
                           <Badge tone={left < 0 ? 'danger' : left <= ANSWER_WARN_DAYS ? 'warning' : 'info'}>
                             {left < 0
-                              ? t('claims.sentLate', { date: formatDate(s.sentAt, locale, { day: '2-digit', month: '2-digit' }), days: formatNumber(-left, locale) })
-                              : t('claims.sentBadge', { date: formatDate(s.sentAt, locale, { day: '2-digit', month: '2-digit' }), days: formatNumber(left, locale) })}
+                              ? t('claims.sentLate', { date: formatDate(s.sentAt, locale), days: formatNumber(-left, locale) })
+                              : t('claims.sentBadge', { date: formatDate(s.sentAt, locale), days: formatNumber(left, locale) })}
                           </Badge>
                           <span className="font-semibold tabular-nums text-ink">{ils(s.outstandingAgorot / 100)}</span>
                           {left < 0 ? (

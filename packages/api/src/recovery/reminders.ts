@@ -14,7 +14,7 @@ import {
 import { isFeatureOn } from '../lib/featureGate';
 import { enqueueNotification } from '../notifications/outbox';
 import { MANAGER_ROLES, recipientsForRestaurant } from '../notifications/recipients';
-import { renderEmail, ilsSpan, type RenderedEmail } from '../notifications/templates';
+import { emailLink, renderEmail, ilsSpan, type RenderedEmail } from '../notifications/templates';
 import type { ReportLocale } from '../reports/money';
 import { chaseMoney, ddMM, validEmail, waPhoneE164 } from './chase';
 import { creditSuggestions } from './creditSuggest';
@@ -185,8 +185,8 @@ export function recoveryReminderEmail(args: {
           .map((s) => {
             const l = lineOf(s);
             const parts = l.text.split(ils(s.outstandingAgorot));
-            return `<li>${parts.map(esc).join(ilsSpan(ils(s.outstandingAgorot), 'ink'))}${
-              l.href ? ` · <a href="${esc(l.href)}">${esc(l.cta)}</a>` : ''
+            return `<li>${parts.map(esc).join(ilsSpan(ils(s.outstandingAgorot)))}${
+              l.href ? ` · ${emailLink(l.href, l.cta)}` : ''
             }</li>`;
           })
           .join('')}</ul>`,
@@ -201,7 +201,6 @@ export function recoveryReminderEmail(args: {
   const csHref = cs ? go(DESK_CREDIT_SUGGESTIONS_PATH) : null;
   const html = renderEmail({
     locale,
-    accent: '#b45309',
     preview: subject,
     heading: en ? 'Credit requests waiting for a reply' : 'בקשות זיכוי שממתינות לתשובה',
     bodyHtml: `<p style="margin:0 0 8px">${
@@ -209,7 +208,7 @@ export function recoveryReminderEmail(args: {
         ? `No credit invoice has arrived for more than ${OVERDUE_DAYS} days. A reminder draft is ready for each supplier — nothing is sent until you send it:`
         : `לא הגיעה חשבונית זיכוי כבר יותר מ-${OVERDUE_DAYS} ימים. לכל ספק מוכנה טיוטת תזכורת — שום דבר לא נשלח עד שתשלחו בעצמכם:`
     }</p>${sectionsHtml}${
-      csLine ? `<p style="margin:10px 0 0">${esc(csLine)}${csHref ? ` · <a href="${esc(csHref)}">${en ? 'Review' : 'לבדיקה'}</a>` : ''}</p>` : ''
+      csLine ? `<p style="margin:10px 0 0">${esc(csLine)}${csHref ? ` · ${emailLink(csHref, en ? 'Review' : 'לבדיקה')}` : ''}</p>` : ''
     }`,
     cta: trackerUrl ? { label: en ? 'Open credit requests' : 'פתיחת בקשות הזיכוי', url: trackerUrl } : undefined,
   });

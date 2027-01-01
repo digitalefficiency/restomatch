@@ -107,6 +107,7 @@ export function AppPwa() {
     <>
       <link rel="manifest" href="/pwa/manifest.webmanifest" />
       <Sheet
+        id="pwa-install-sheet"
         open={sheet === 'prompt'}
         onClose={() => setSheet(null)}
         title={t('pwa.install.title')}
@@ -138,6 +139,7 @@ export function AppPwa() {
         </Button>
       </Sheet>
       <Sheet
+        id="pwa-install-ios-sheet"
         open={sheet === 'ios'}
         onClose={() => setSheet(null)}
         title={t('pwa.install.iosTitle')}

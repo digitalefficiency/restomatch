@@ -6,7 +6,8 @@ export { goLink, mailtoLink, waDigits, waMeLink } from './links';
 export { briefOptionOn, type BriefOptionKey } from './options';
 export { isPerishableSkip, PERISHABLE_CUTOFF_HOUR } from './perishable';
 export { receiverMorningBrief, type ReceiverDelivery, type ReceiverMorningInput } from './receiverMorning';
-export { EVENING_ROLES, eveningBrief, type EveningInput, type EveningRole } from './evening';
+export { consolidatedReceivedBrief, type ConsolidatedReceivedInput } from './consolidatedReceived';
+export { EVENING_ROLES, eveningBrief, eveningIntake, type EveningInput, type EveningRole } from './evening';
 export { newOrderPath, orderReminderBrief, type OrderReminderInput } from './orderReminder';
 export {
   lateTruckManagerBrief,

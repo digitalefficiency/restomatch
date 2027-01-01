@@ -10,7 +10,7 @@ import { parseScaled } from './cost';
  *   quantity | כמות         (required) net quantity, e.g. 180 or 0.18
  *   unit | יחידה            (required) e.g. גרם, ק״ג, ml, יח׳
  *   waste_pct | פחת         optional, 0–95
- *   menu_price | מחיר       optional, ₪ incl. VAT (e.g. 68 or 68.50)
+ *   menu_price | מחיר       optional, ₪ incl. VAT (e.g. 68, 68.50, 1200 or "1,200" in quotation marks)
  *   yield_qty | תפוקה       optional, default 1
  *   yield_unit | יחידת תפוקה optional, default מנה
  *   sub_recipe | תת מתכון   optional, yes/כן/1 marks a sauce/dough
@@ -43,7 +43,7 @@ export interface CsvRecipe {
 export interface CsvError {
   row: number;
   code:
-    | 'missingColumn' | 'tooManyRows' | 'badQuantity' | 'badUnit' | 'badWaste' | 'badPrice' | 'badYield'
+    | 'missingColumn' | 'tooManyRows' | 'badQuantity' | 'badUnit' | 'badWaste' | 'badPrice' | 'commaInPrice' | 'badYield'
     | 'unknownIngredient' | 'empty' | 'tooLong' | 'tooManyLines' | 'subRecipeCycle' | 'subRecipeInUse';
   value?: string;
 }
@@ -106,6 +106,34 @@ const PRICE = /^(\d{1,7}|\d{1,3}(,\d{3}){1,2})(\.\d{1,2})?$/;
 const WASTE = /^\d{1,2}(\.\d{1,2})?%?$/;
 const YES = new Set(['yes', 'y', 'true', '1', 'כן', 'v', '✓']);
 
+/** The two halves of "1,200" when nothing quoted it: the part before the comma, and a group of three after it. */
+const PRICE_HEAD = /^₪?\s*\d{1,3}$/;
+const PRICE_GROUP = /^\d{3}(\.\d{1,2})?\s*₪?$/;
+/** Columns where a number of three digits is an ordinary value. */
+const COUNT_COLUMNS: ReadonlySet<keyof RawRow | null> = new Set(['quantity', 'yieldQty', 'unitsPer'] as const);
+
+/**
+ * A price written 1,200 with no quotation marks: its comma split the cell, so the price reads 1 and every
+ * cell after it sits one column too far. Returns the price without the comma ("1200"), or null.
+ *
+ * "1" then "200" is sure to be one price when the row has more cells than the header, when the 200 landed in
+ * a column that does not hold such a number (words, or the waste), or when the unit became a number. A row of
+ * the header's own length with the 200 in a yield or a quantity reads the same as a true row: it is left alone.
+ */
+function splitPrice(header: readonly (keyof RawRow | null)[], cells: readonly string[]): string | null {
+  const at = header.indexOf('price');
+  const head = (cells[at] ?? '').trim();
+  const group = (k: number) => (cells[k] ?? '').trim();
+  if (at < 0 || !PRICE_HEAD.test(head) || !PRICE_GROUP.test(group(at + 1))) return null;
+  const extra = cells.length - header.length;
+  const unitAt = header.indexOf('unit');
+  const unitIsNumber = unitAt > at && /^\d+(\.\d+)?$/.test((cells[unitAt] ?? '').trim());
+  if (extra <= 0 && COUNT_COLUMNS.has(header[at + 1] ?? null) && !unitIsNumber) return null;
+  // 1,200,000 is split twice.
+  const groups = extra >= 2 && /^\d{3}$/.test(group(at + 1)) && PRICE_GROUP.test(group(at + 2)) ? 2 : 1;
+  return [head, ...cells.slice(at + 1, at + 1 + groups)].join('').replace(/[₪\s]/g, '');
+}
+
 export function parseRecipeCsv(text: string): { recipes: CsvRecipe[]; errors: CsvError[]; fatal?: CsvError } {
   const rows = parseCsvRows(text);
   if (rows.length < 2) return { recipes: [], errors: [], fatal: { row: 1, code: 'empty' } };
@@ -130,6 +158,8 @@ export function parseRecipeCsv(text: string): { recipes: CsvRecipe[]; errors: Cs
       byName.set(name.toLowerCase(), r);
     }
     current = r;
+    const unsplit = splitPrice(header, cells);
+    if (unsplit) { errors.push({ row: rowNo, code: 'commaInPrice', value: unsplit }); return; }
     if (raw.nameEn) {
       if (raw.nameEn.length > CSV_LIMITS.nameEn) errors.push({ row: rowNo, code: 'tooLong', value: raw.nameEn.slice(0, 40) });
       else r.nameEn = raw.nameEn;

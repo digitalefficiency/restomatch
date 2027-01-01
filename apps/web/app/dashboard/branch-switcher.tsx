@@ -17,6 +17,7 @@ import { common } from '@/lib/i18n/messages/common';
 import { screenKeyForPath } from '@/lib/net/access';
 import { branchSafeTarget, type BranchTarget } from '@/lib/net/branchSafeTarget';
 import { saveSwitchNotice, takeSwitchNotice } from '@/lib/net/switchNotice';
+import { stopSnapshotRefresh } from '@/lib/pwa/fieldSnapshot';
 import { labelForRole } from '@/lib/roles';
 import { switchBranchAction } from './branch-actions';
 
@@ -188,6 +189,7 @@ export function BranchSwitcher({
       return;
     }
     setPendingId(id);
+    stopSnapshotRefresh(); // a page still on its way would bring the old branch back
     startTransition(async () => {
       const res = await switchBranchAction(id).catch(() => ({ ok: false as const }));
       if (res.ok) {

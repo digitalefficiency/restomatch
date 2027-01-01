@@ -347,8 +347,12 @@ describe('owner decisions in the public copy', () => {
   });
 
   it('states the 30-day Pro trial on the pricing page (REVIEW-REPORT §8 item 11)', () => {
-    expect(marketingHe.pricing.trialTerms).toContain('30 יום');
-    expect(marketingHe.pricing.trialTerms).toContain('מקצועי');
-    expect(marketingEn.pricing.trialTerms).toMatch(/30 days.*Pro/);
+    // UNSLOP-01 item 6: said in the lead and in the trial card's tagline, no third time.
+    for (const text of [marketingHe.pricing.lead, marketingHe.pricing.plans.trial.tagline]) {
+      expect(text).toContain('30 יום');
+      expect(text).toContain('מקצועי');
+    }
+    expect(marketingEn.pricing.lead).toMatch(/30 free days.*Pro/);
+    expect(marketingEn.pricing.plans.trial.tagline).toMatch(/30 days.*Pro/);
   });
 });

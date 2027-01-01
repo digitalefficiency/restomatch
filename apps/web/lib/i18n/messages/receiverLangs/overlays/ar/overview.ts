@@ -7,7 +7,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
   homeTitle: { receiver: 'شحنات اليوم' },
   homeSubtitle: { receiver: 'الشاحنة التالية في الأعلى، وبعدها كل الباقي.' },
   board: {
-    summary: 'اليوم: {total} شحنات · {received} استُلمت · {late} متأخرة',
+    summary: 'اليوم: {total, plural, one {شحنة واحدة} two {شحنتان} few {# شحنات} other {# شحنة}} · {received, plural, other {# استُلمت}} · {late} متأخرة',
     next: 'الشاحنة التالية',
     groups: {
       late: 'متأخرة',
@@ -27,7 +27,7 @@ export const overview: Shape<OverviewReceiverSlice> = {
       late: 'متأخرة',
       lateSince: 'كانت متوقعة {date}',
     },
-    items: '{count} أصناف',
+    items: '{count, plural, one {صنف واحد} two {صنفان} few {# أصناف} many {# صنفًا} other {# صنف}}',
     noDate: 'بدون تاريخ توصيل',
     closedAt: 'أُغلقت {time}',
     noPo: {
@@ -37,6 +37,12 @@ export const overview: Shape<OverviewReceiverSlice> = {
     empty: {
       title: 'لا توجد شحنات متوقعة اليوم',
       hint: 'عندما تُرسل طلبية إلى مورد مع تاريخ توصيل، ستظهر الشاحنة هنا.',
+    },
+    receipts: {
+      count: '{count, plural, one {استُلمت شحنة واحدة اليوم} two {استُلمت شحنتان اليوم} few {استُلمت # شحنات اليوم} other {استُلمت # شحنة اليوم}}',
+      empty: 'لم تُستلم أي شحنة اليوم بعد',
+      toDeliveries: 'إلى شحنات اليوم',
+      back: 'العودة إلى الاستلامات',
     },
     receipt: {
       title: 'استلام {supplier}',

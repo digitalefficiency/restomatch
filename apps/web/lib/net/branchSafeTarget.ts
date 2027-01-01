@@ -1,4 +1,5 @@
 import type { UserRole } from '@restomatch/db';
+import { deliveriesHref, RECEIVING_PATH } from '@/lib/nav/deliveries';
 import { allowedRolesForPath } from '@/lib/roles';
 
 /**
@@ -8,7 +9,7 @@ import { allowedRolesForPath } from '@/lib/roles';
  *   severity, type, status). Entity filters (`sup`, `cat`, `sel`, ids…) are
  *   per-tenant, so they are dropped.
  * - A detail route (`/orders/<poId>`) falls back to its parent list: the id
- *   belongs to the branch being left.
+ *   belongs to the branch being left. A receiver's deliveries list is their home.
  * - A route the target role can't open lands on that branch's home.
  *
  * Pure: unit tested, used by BranchSwitcher. Until the W1-03 nav registry
@@ -69,6 +70,6 @@ export function branchSafeTarget(pathname: string, search: string, targetRole: U
   const allowed = allowedRolesForPath(candidate);
   if (allowed && !allowed.includes(targetRole)) return { href: '/dashboard', reason: 'home', fromPath: path };
   // A detail id belongs to the branch being left: its query (filters on the id) goes too.
-  if (parent) return { href: parent, reason: 'parent', fromPath: path };
+  if (parent) return { href: parent === RECEIVING_PATH ? deliveriesHref(targetRole) : parent, reason: 'parent', fromPath: path };
   return { href: `${path}${keptQuery(search)}`, reason: 'kept', fromPath: path };
 }

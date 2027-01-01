@@ -77,7 +77,7 @@ export const exportsRouter = router({
         { header: 'סטטוס', value: (r) => r.status },
         { header: 'מצב', value: (r) => STATUS_HE[r.status] ?? r.status },
         { header: '₪ בבירור מול ספקים', value: (r) => gaps.get(r.id) ?? '0.00' },
-        { header: 'אמינות OCR', value: (r) => r.ocrConfidence },
+        { header: 'אמינות הקריאה', value: (r) => r.ocrConfidence },
       ]);
       return {
         filename: `restomatch-invoices-${input.from}-to-${input.to}.csv`,

@@ -64,9 +64,8 @@ export default async function AdminRestaurantDetail({ params }: PageProps) {
         {t('automation.open')}
       </Link>
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <section className="relative overflow-hidden rounded-xl border border-line bg-surface p-5 shadow-card">
-          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <section className="rounded-xl border border-line bg-surface p-5 shadow-card">
           <h2 className="mb-4 text-sm font-semibold text-subtle">
             {t('detail.subscription')}
           </h2>
@@ -75,7 +74,7 @@ export default async function AdminRestaurantDetail({ params }: PageProps) {
               <Row label={t('detail.plan')} value={t(`plans.${subscription.planKey}` as AdminKey)} />
               <Row label={t('detail.status')} value={t(`statuses.${subscription.status}` as AdminKey)} />
               {subscription.trialEndsAt ? (
-                <Row label={t('detail.trialEnds')} value={formatDate(subscription.trialEndsAt, locale, { dateStyle: 'full' })} />
+                <Row label={t('detail.trialEnds')} value={formatDate(subscription.trialEndsAt, locale)} />
               ) : null}
               <Row
                 label={t('detail.overrides')}

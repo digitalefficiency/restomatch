@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DESK_CREDIT_SUGGESTIONS_PATH, DESK_REMINDERS_PATH } from '@restomatch/api';
-import { goTarget, resolveGo, type GoDeps } from '../goResolver';
+import { goTarget, isAheadOfPress, resolveGo, type GoDeps } from '../goResolver';
 
 const MEMBER = '11111111-1111-4111-8111-111111111111';
 const ACTIVE = '22222222-2222-4222-8222-222222222222';
@@ -77,5 +77,23 @@ describe('/dashboard/go resolver (ia-nav-08/-09)', () => {
   it('a refused link to an unsafe `to` still points the forbidden page at a safe path', async () => {
     const res = await resolveGo({ r: STRANGER, to: 'https://evil.com', activeRestaurantId: ACTIVE }, deps([]));
     expect(new URL(res.location, 'https://app.test').searchParams.get('from')).toBe('/dashboard');
+  });
+});
+
+describe('a request sent ahead of a press (it must not change the branch)', () => {
+  const ahead = (h: Record<string, string>) => isAheadOfPress(new Headers(h));
+
+  it("Next's prefetch, a browser's prefetch or prerender, a preview", () => {
+    expect(ahead({ RSC: '1', 'Next-Router-Prefetch': '1' })).toBe(true);
+    expect(ahead({ 'Sec-Purpose': 'prefetch' })).toBe(true);
+    expect(ahead({ 'Sec-Purpose': 'prefetch;prerender' })).toBe(true);
+    expect(ahead({ Purpose: 'prefetch' })).toBe(true);
+    expect(ahead({ 'X-Purpose': 'preview' })).toBe(true);
+  });
+
+  it('a press: a page load, or a client navigation', () => {
+    expect(ahead({})).toBe(false);
+    expect(ahead({ 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-User': '?1' })).toBe(false);
+    expect(ahead({ RSC: '1' })).toBe(false);
   });
 });

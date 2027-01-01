@@ -11,7 +11,7 @@ export const receiving: Shape<typeof he> = {
     emptyDescription:
       'ሎሚ ክበጽሑ ዘለዎም ትእዛዛት ኣብዚ ይርኣዩ። ኣቕራቢ ምስ መጸ፡ ምቕባል ጀምሩ፡ ቁጠባ ንምሕላው ድማ ዝኾነ ፍልልይ መዝግቡ።',
     receiveFrom: 'ካብ {supplier} ተቐበሉ',
-    items: '{count} ኣቕሑት',
+    items: '{count, plural, other {# ኣቕሑት}}',
     noDeliveryDate: 'ዕለት ኣቕርቦት የለን',
     continueReceipt: 'ዝተኸፍተ ምቕባል ቀጽሉ',
     openReceipt: 'ሓድሽ ምቕባል ጀምሩ',
@@ -30,7 +30,7 @@ export const receiving: Shape<typeof he> = {
     supplier: {
       title: 'ኣየናይ ኣቕራቢ እዩ መጺኡ?',
       subtitle: 'ኣብ ማዕጾ ዘሎ ኣቕራቢ ምረጹ። ነቲ ዝሰማማዕ ትእዛዝ ነምጽኦ፡ ፋቱራ ድማ ምስኡ ነነጻጽሮ።',
-      items: '{count} ኣቕሑት',
+      items: '{count, plural, other {# ኣቕሑት}}',
       receiptStarted: 'ምቕባል ድሮ ጀሚሩ',
       expectedOnePo: '1 ትእዛዝ ይጽበ ኣሎ',
       expectedPos: '{count} ትእዛዛት ይጽበዩ ኣለዉ',
@@ -108,7 +108,7 @@ export const receiving: Shape<typeof he> = {
       quickConfirm: 'ኩሉ ጽቡቕ እዩ — ቀልጢፍኩም ኣረጋግጹ',
       continueAdjust: 'ናብ ብዝሒ ቀጽሉ',
       subtitleNoInvoice: 'ምስ ትእዛዝ ምቕባል — ፋቱራ ገና ኣይተነበበን። ብሓቂ ዝመጸ መዝግቡ።',
-      pendingBanner: '{count} መስመራት ብኣውቶማቲክ ኣይተሰማምዑን — ምስ ፋቱራ ፈትሽዎም። እዚ ፍልልይ ኣይኮነን፡ ምርመራ ጥራይ እዩ።',
+      pendingBanner: '{count, plural, other {# መስመራት ብኣውቶማቲክ ኣይተሰማምዑን — ምስ ፋቱራ ፈትሽዎም።}} እዚ ፍልልይ ኣይኮነን፡ ምርመራ ጥራይ እዩ።',
       mismatchBanner: 'ዋላ ሓደ መስመር ፋቱራ ምስ መስመራት እዚ ትእዛዝ ኣይተሰማምዐን። ፋቱራ ናይ ካልእ ኣቕራቢ እንተኾይኑ፡ ቅኑዕ ትእዛዝ ክፈቱ ወይ እንደገና ስእሊ ኣልዕሉ፤ ቅኑዕ ኣቕራቢ እንተኾይኑ ግን መስመራት ብኢድኩም ፈትሹ።',
       sectionBoth: 'ኣብ ትእዛዝን ፋቱራን · {count}',
       duplicateInvoice: 'ቁጽሪ ፋቱራ {number} ኣብዚ ኣቕራቢ ቀደም ኣሎ — ክድገም ዝኽእል ፋቱራ ስለ ዝኾነ ንምርመራ ተመልኪቱ ኣሎ። ከም ልሙድ ምቕባል ክትቕጽሉ ትኽእሉ።',

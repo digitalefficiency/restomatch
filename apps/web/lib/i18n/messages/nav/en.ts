@@ -23,7 +23,7 @@ export const en: Shape<typeof he> = {
     leaksBreakdown: 'Leak breakdown',
     leaksProof: 'Leak proof',
     leaksReport: 'Printable leak report',
-    claims: 'Credit claims',
+    claims: 'Credit requests',
     recovery: 'Credit tracker',
     suppliers: 'Suppliers',
     ledger: 'Supplier ledger',
@@ -138,7 +138,7 @@ export const en: Shape<typeof he> = {
   loading: 'Loading',
   /** W2-08: nav badges, the bell and the cross-branch 404. */
   badge: {
-    items: '{count} items',
+    items: '{count, plural, one {# item} other {# items}}',
     atRisk: '{amount} at risk',
     owed: '{amount} open credits',
     unchecked: '{amount} not checked yet',

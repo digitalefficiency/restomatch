@@ -10,7 +10,7 @@ export const he = {
   'preflight.reason.first_payment': 'תשלום ראשון לספק · ודאו פרטי בנק',
   'preflight.reason.bank_changed':
     'פרטי הבנק של {supplierName} השתנו ב-{changedOn} (חשבון ‎…{accountLast4}) · אמתו בטלפון מול הספק לפני תשלום',
-  'preflight.reason.unusual_amount': 'סכום חריג: פי {ratio} מהרגיל לספק (חציון {median})',
+  'preflight.reason.unusual_amount': 'סכום חריג: פי {ratio} מהרגיל לספק ({median})',
   'preflight.ack.possible_duplicate': 'בדקתי: ייתכן כפל עם {otherNumber}',
   'preflight.ack.unusual_amount': 'בדקתי: הסכום החריג נכון',
   'preflight.ack.first_payment': 'בדקתי: פרטי הבנק של ספק חדש',

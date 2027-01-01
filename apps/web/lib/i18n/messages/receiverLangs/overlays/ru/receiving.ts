@@ -11,7 +11,7 @@ export const receiving: Shape<typeof he> = {
     emptyDescription:
       'Здесь появляются заказы на сегодня. Когда приедет поставщик, начните приёмку и отметьте все расхождения, чтобы зафиксировать экономию.',
     receiveFrom: 'Приёмка от «{supplier}»',
-    items: 'Позиций: {count}',
+    items: '{count, plural, other {Позиций: #}}',
     noDeliveryDate: 'Дата поставки не указана',
     continueReceipt: 'Продолжить начатую приёмку',
     openReceipt: 'Начать новую приёмку',
@@ -30,7 +30,7 @@ export const receiving: Shape<typeof he> = {
     supplier: {
       title: 'Какой поставщик приехал?',
       subtitle: 'Выберите поставщика, который стоит у двери. Мы загрузим его заказ и сверим с ним накладную.',
-      items: 'Позиций: {count}',
+      items: '{count, plural, other {Позиций: #}}',
       receiptStarted: 'Приёмка уже начата',
       expectedOnePo: 'Ожидается 1 заказ',
       expectedPos: 'Ожидается заказов: {count}',
@@ -104,7 +104,7 @@ export const receiving: Shape<typeof he> = {
       ordered: 'Заказано',
       invoiced: 'В накладной',
       retake: 'Переснять накладную',
-      pendingBanner: 'Строк без автоматической сверки: {count} — проверьте их по накладной. Это не расхождение, просто проверка.',
+      pendingBanner: '{count, plural, other {Строк без автоматической сверки: #}} — проверьте по накладной. Это не расхождение, просто проверка.',
       sectionBoth: 'В заказе и в накладной · {count}',
       sectionInvoiceOnly: 'Только в накладной · {count}',
       sectionOrderOnly: 'Только в заказе · {count}',

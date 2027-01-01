@@ -24,6 +24,8 @@ export const components: Shape<typeof he> = {
       accounting_export: 'Экспорт в бухгалтерию',
       whatsapp_alerts: 'Уведомления в WhatsApp',
       integrations: 'Интеграции',
+      chain: 'Сеть филиалов',
+      other: 'Эта функция',
     },
     compactTitle: 'Перейдите на платный тариф, чтобы открыть: {feature}',
     compactBody: 'Эта функция доступна на платных тарифах.',

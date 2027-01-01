@@ -138,7 +138,7 @@ export const nav: Shape<typeof he> = {
   },
   loading: 'กำลังโหลด',
   badge: {
-    items: '{count} รายการ',
+    items: '{count, plural, other {# รายการ}}',
     atRisk: '{amount} มีความเสี่ยง',
     owed: '{amount} เครดิตที่ค้างอยู่',
     unchecked: '{amount} ยังไม่ได้ตรวจ',

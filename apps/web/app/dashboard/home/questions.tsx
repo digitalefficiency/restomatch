@@ -83,7 +83,7 @@ export async function HomeQuestions({
     <QuestionsLine
       count={count}
       locale={locale}
-      label={(n) => t('mapping.pendingQuestions', { count: n })}
+      label={(n) => (count === 1 ? t('mapping.pendingQuestion') : t('mapping.pendingQuestions', { count: n }))}
       cta={t('mapping.answerCta')}
       spacing={spacing}
     />

@@ -5,6 +5,7 @@
  * then plays the OCR worker: write the page's OCR header + a line, then call
  * settleDocumentPages exactly where the worker does. No network, no paid OCR.
  */
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,6 +59,7 @@ import { buildRules, resolveApprovalThresholds } from '../approvals/engine';
 import { runMatch } from '@restomatch/matching';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
 import { jpegBytes, pngBytes } from './documentTestKit';
+import { restaurantMonthKey } from './helpers/il-day';
 
 const TEST_DB_URL = testDbUrl();
 const ownerDb = createDb(TEST_DB_URL);
@@ -3076,8 +3078,10 @@ describe('round 15 · "checked together": real OCR summary codes, document date,
     await answer(p2, p2);
     // both undated, created now (in the current month): only the carrier is "undated"
     await ownerDb.update(invoices).set({ invoiceDate: null }).where(inArray(invoices.id, [p1, p2]));
-    const now = new Date();
-    const month = [`${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`, `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-28`] as const;
+    // The whole month, to its real last day, in the restaurant's zone: the export counts its days there.
+    const ym = restaurantMonthKey();
+    const lastDay = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0)).getUTCDate();
+    const month = [`${ym}-01`, `${ym}-${lastDay}`] as const;
     const before = await computeExportPreview(ownerDb, A.restaurantId, ...month);
     const ids = (r: string) => before.excluded.find((g) => g.reason === r)?.invoiceIds ?? [];
     expect(ids('undated')).toContain(p2);
@@ -3441,5 +3445,77 @@ describe('round 15 #5 · the FK-violation test reads a wrapped cause too', () =>
     expect(isForeignKeyViolation({ code: '23505' })).toBe(false);
     expect(isForeignKeyViolation({ cause: { code: '42P01' } })).toBe(false);
     expect(isForeignKeyViolation(null)).toBe(false);
+  });
+});
+
+describe('AU-02 · pages that both print the ח״פ and the number of a supplier nobody linked yet', () => {
+  const PRINTED = '514778125';
+  let acme: string;
+  beforeEach(async () => {
+    matchCalls = [];
+    ocrCalls = [];
+    // the sender is known, its supplier is not: every page is read with no supplier
+    await ownerDb.update(ingestSenders).set({ supplierId: null }).where(eq(ingestSenders.restaurantId, A.restaurantId));
+    acme = (await ownerDb.insert(suppliers).values({ restaurantId: A.restaurantId, name: 'ירקות השדה', businessId: PRINTED }).returning())[0]!.id;
+  });
+  const owner = () =>
+    appRouter.createCaller({ db: ownerDb, session: { userId: A.ownerUserId, restaurantId: A.restaurantId, role: 'owner' } } as AppContext);
+  const docOf = async (invoiceId: string) => (await ownerDb.select().from(ingestDocuments).where(eq(ingestDocuments.invoiceId, invoiceId)))[0]!;
+  const row = async (id: string) => (await ownerDb.select().from(invoices).where(eq(invoices.id, id)))[0]!;
+  const rawOf = async (id: string) => ((await row(id)).ocrPayload as { raw: Record<string, unknown> }).raw;
+  const link = (invoiceId: string, supplierId = acme) =>
+    owner().ingest.setInvoiceSupplier({ invoiceId, supplierId, expectedSupplierId: null, clientMutationId: randomUUID() });
+  const answer = async (page: string, payable: string) =>
+    owner().ingest.resolvePageFlag({ documentId: (await docOf(page)).id, action: 'checked_together', payableInvoiceId: payable, acceptShortTotal: true });
+  /** One e-mail, two pages, both read with no supplier; page 1 prints the document's total, page 2 its own subtotal, so settle asks. */
+  const twoPages = async (number: string, suggestedForP2 = acme) => {
+    const out = await send(ch.email, mail([1, 2].map((n) => ({ name: `${number}-${n}.jpg`, bytes: jpegBytes(`${number}-${n}`, 40_000) }))), at(0));
+    const [p1, p2] = (await docsOf((out as { messageId: string }).messageId)).map((d) => d.invoiceId!);
+    const head = (supplierId: string): OcrHead => ({
+      supplierName: 'ירקות השדה', businessId: PRINTED, invoiceNumber: number, status: 'parsed',
+      reviewReasons: ['supplier_suggested'], rawExtra: { supplierSuggestion: { supplierId, basis: 'business_id', printed: PRINTED } },
+    });
+    const product = { productId: A.productId };
+    await writeOcr(p1!, { ...head(acme), lines: [{ qty: '1', total: '400.00', desc: 'עגבניות שרי ארגז' }], totalExclVat: '1000.00', totalInclVat: '1170.00' });
+    await writeOcr(p2!, { ...head(suggestedForP2), lines: [{ qty: '1', total: '600.00', desc: 'מלפפונים ארגז' }], totalExclVat: '600.00' });
+    await ownerDb.update(invoiceLines).set(product).where(inArray(invoiceLines.invoiceId, [p1!, p2!]));
+    await settle(p1!);
+    await settle(p2!);
+    expect((await docOf(p2!)).error).toMatch(/^page_(merge_blocked|not_merged)$/);
+    return { p1: p1!, p2: p2! };
+  };
+
+  it('page 1 linked, page 2 has the same number there: it joins page 1; then it asks nothing and cannot be linked', async () => {
+    const { p1, p2 } = await twoPages('AU-2001');
+    // nobody linked the document yet: it waits, whichever page is picked
+    await expect(answer(p2, p1)).rejects.toMatchObject({ message: 'member_on_hold' });
+    expect(await link(p1)).toMatchObject({ linked: true });
+    expect(await link(p2)).toMatchObject({ linked: false, duplicateOf: { invoiceId: p1 } });
+    await answer(p2, p1);
+    expect((await rawOf(p2)).paidWith).toEqual({ invoiceId: p1 });
+    expect((await row(p1)).status).toBe('matched');
+
+    expect(await owner().ingest.supplierSuggestionOf({ invoiceId: p2 })).toBeNull();
+    const before = await row(p2);
+    await expect(link(p2)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(link(p2, A.supplierId)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await row(p2)).toEqual(before);
+  });
+
+  it('a page that suggests ANOTHER supplier stays a hold', async () => {
+    const { p1, p2 } = await twoPages('AU-2002', A.supplierId);
+    await link(p1);
+    await expect(answer(p2, p1)).rejects.toMatchObject({ message: 'member_on_hold' });
+  });
+
+  it.each(['supplier_suggested', 'supplier_unknown'])('the paying page with no supplier still waits (%s), also when the other page has one', async (reason) => {
+    const { p1, p2 } = await twoPages('AU-2003');
+    await ownerDb
+      .update(invoices)
+      .set({ ocrPayload: sql`jsonb_set(${invoices.ocrPayload}, '{raw,reviewReasons}', ${JSON.stringify([reason])}::jsonb)` })
+      .where(eq(invoices.id, p1));
+    expect(await link(p2)).toMatchObject({ linked: true });
+    await expect(answer(p2, p1)).rejects.toMatchObject({ message: 'member_on_hold' });
+    expect((await row(p1)).status).toBe('parsed');
   });
 });

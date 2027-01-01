@@ -28,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * W3-06b · the product page, split from About (mkt-20): what RestoMatch does,
  * in ₪ — the problem, the features, the calculator, trust. About keeps the
- * story, the values and the CTA. Same sections, unchanged in substance.
+ * story and the CTA. Same sections, unchanged in substance.
  */
 export default async function ProductPage() {
   const t = await getT(marketing);
@@ -36,8 +36,7 @@ export default async function ProductPage() {
   const proIls = PLAN_SEED.pro.priceAgorotMonthly / 100;
   return (
     <>
-      <div className="mx-auto max-w-3xl px-4 pt-16 text-center sm:px-6 sm:pt-20">
-        <div className="mx-auto mb-4 h-0.5 w-12 rounded-full flow-stream" aria-hidden="true" />
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6 sm:pb-12 sm:pt-20">
         <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">{t('product.title')}</h1>
         <p className="mt-4 text-lg leading-relaxed text-muted">{t('product.lead')}</p>
       </div>

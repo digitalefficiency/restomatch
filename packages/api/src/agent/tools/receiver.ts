@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 import type { AgentTool } from '../registry';
-import { count, name, qty } from '../render';
+import { counted, name, qty } from '../render';
 import { arr, obj, PO_INPUT, PO_INPUT_JSON, procedureTool } from './common';
 
 const RECEIPT_HE: Record<string, string> = {
@@ -43,8 +43,8 @@ export const todayDeliveries = procedureTool<{ includeLate?: boolean }>({
     const rows = arr(d);
     if (rows.length === 0) return ['אין משלוחים צפויים היום.'];
     return [
-      `${count(rows.length)} משלוחים צפויים`,
-      ...rows.slice(0, 4).map((r) => `${name(r.supplierName)} · ${count(r.lineCount)} שורות${r.receiptStatus ? ` · ${RECEIPT_HE[String(r.receiptStatus)] ?? name(r.receiptStatus)}` : ''}`),
+      counted(rows.length, 'משלוח צפוי אחד', 'משלוחים צפויים'),
+      ...rows.slice(0, 4).map((r) => `${name(r.supplierName)} · ${counted(r.lineCount, 'שורה אחת', 'שורות')}${r.receiptStatus ? ` · ${RECEIPT_HE[String(r.receiptStatus)] ?? name(r.receiptStatus)}` : ''}`),
     ];
   },
 });
@@ -73,7 +73,7 @@ export const deliveryDetail = procedureTool<{ poId: string }>({
     const o = obj(d);
     const lines = arr(o.lines);
     return [
-      `משלוח מ${name(o.supplierName)} · ${count(lines.length)} שורות`,
+      `משלוח מ${name(o.supplierName)} · ${counted(lines.length, 'שורה אחת', 'שורות')}`,
       ...lines.slice(0, 5).map((l) => `${name(l.rawDescription)}: ${qty(l.qtyOrdered)} ${name(l.unit, '')}`),
     ];
   },

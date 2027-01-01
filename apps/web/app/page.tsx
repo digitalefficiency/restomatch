@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Camera, Check, GitCompareArrows, Languages, PlayCircle, ShieldCheck } from 'lucide-react';
+import { Camera, Check, GitCompareArrows, PlayCircle, ShieldCheck } from 'lucide-react';
 import { PLAN_SEED } from '@restomatch/db';
 import { auth } from '@/auth';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -21,7 +21,7 @@ import { PromoVideoButton } from './(marketing)/_components/PromoVideoButton';
 import promoTranscript from './(marketing)/_components/promoTranscript.json';
 import { ReceiverMorph } from './(marketing)/_components/ReceiverMorph';
 import { primaryCtaHref } from './(marketing)/_components/cta';
-import { Eyebrow, FaqSection, Forward, faqItems } from './(marketing)/_components/detail-sections';
+import { FaqSection, Forward, faqItems } from './(marketing)/_components/detail-sections';
 import { OrdersStory } from './(marketing)/_components/OrdersStory';
 import { LandingCompare } from '@/lib/growth/LandingCompare';
 import { SITE_URL, metadataBase, socialFor } from './(marketing)/_components/seo';
@@ -40,7 +40,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const btnPrimary =
-  'inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-base font-semibold text-on-primary shadow-glow-primary transition-all hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:w-auto';
+  'inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-base font-semibold text-on-primary transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:w-auto';
 const btnSecondary =
   'inline-flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 px-6 py-3.5 text-base font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:w-auto';
 
@@ -93,16 +93,14 @@ export default async function Home() {
         purchasing: ils(EXAMPLE_PURCHASING_ILS),
         pct: `${formatNumber(SAMPLE_LEAK_PCT, locale, { maximumFractionDigits: 1 })}%`,
       }),
-      tone: 'text-danger',
     },
     {
       value: t('v2.proof.breakevenValue', {
         pct: `${formatNumber(breakevenPct, locale, { maximumFractionDigits: 2 })}%`,
       }),
       label: t('v2.proof.breakevenLabel', { purchasing: ils(EXAMPLE_PURCHASING_ILS), price: ils(proIls) }),
-      tone: 'text-gold',
     },
-    { value: t('v2.proof.checksValue'), label: t('v2.proof.checksLabel'), tone: 'text-primary' },
+    { value: t('v2.proof.checksValue'), label: t('v2.proof.checksLabel') },
   ];
 
   const jsonLd = [
@@ -190,26 +188,15 @@ export default async function Home() {
       />
 
       {/* ───────────── 1 · HERO ───────────── */}
-      <section className="relative overflow-hidden" aria-labelledby="hero-title">
-        <div
-          aria-hidden="true"
-          className="glow-primary-blob pointer-events-none absolute -top-40 start-1/2 h-96 w-[48rem] -translate-x-1/2 rounded-full blur-3xl rtl:translate-x-1/2"
-        />
-        <div aria-hidden="true" className="rm-grid pointer-events-none absolute inset-0" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pb-24 lg:pt-24">
+      <section aria-labelledby="hero-title">
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pb-24 lg:pt-24">
           <div className="text-center lg:text-start">
-            <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary ltr:uppercase ltr:tracking-[0.18em]">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-              {t('hero.eyebrow')}
-            </p>
             <h1
               id="hero-title"
-              className="text-balance text-[2.6rem] font-extrabold leading-[1.05] tracking-tight text-ink sm:text-6xl lg:text-[4.1rem] ltr:lg:text-[3.6rem]"
+              className="text-balance text-[2.6rem] font-extrabold leading-[1.05] tracking-tight text-ink sm:text-6xl lg:text-[3.9rem] ltr:lg:text-[3.4rem]"
             >
               {t('hero.titleA')}{' '}
-              <span className="block bg-gradient-to-l from-gold via-primary to-primary bg-clip-text pb-1 text-transparent ltr:bg-gradient-to-r">
-                {t('hero.titleB')}
-              </span>
+              <span className="block">{t('hero.titleB')}</span>
             </h1>
             <p className="mx-auto mt-6 max-w-lg text-lg leading-relaxed text-muted lg:mx-0">
               {t('hero.lead')}
@@ -219,7 +206,6 @@ export default async function Home() {
                   data-sticky-cta-anchor: once it scrolls away, the phone sticky CTA takes over. */}
               <Link href={ctaHref} className={btnPrimary} data-keep-clear data-sticky-cta-anchor>
                 {t('hero.ctaPrimary')}
-                <Forward />
               </Link>
               {promoSrc ? (
                 // The film is 16:9 only: below sm it would play ~360 px wide (the Sample tag
@@ -298,7 +284,6 @@ export default async function Home() {
       >
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
           <div className="mx-auto mb-14 max-w-2xl text-center">
-            <Eyebrow>{t('how.eyebrow')}</Eyebrow>
             <h2
               id="how-title"
               className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl"
@@ -307,26 +292,17 @@ export default async function Home() {
             </h2>
             <p className="mt-3 text-base text-muted">{t('how.lead')}</p>
           </div>
-          <div className="relative">
-            <span
-              aria-hidden="true"
-              className="rm-draw absolute inset-x-[16%] top-7 hidden h-px flow-stream md:block"
-            />
-            <ol className="relative grid grid-cols-1 gap-10 md:grid-cols-3 md:gap-6">
-              {steps.map(({ icon: Icon, title, body }, i) => (
-                <li key={title} className="rm-step relative text-center">
-                  <span className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/30 bg-bg text-primary shadow-glow-primary">
-                    <Icon className="h-6 w-6" aria-hidden="true" />
-                    <span className="absolute -end-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-bold tabular-nums text-on-primary">
-                      {i + 1}
-                    </span>
-                  </span>
-                  <h3 className="mt-5 text-lg font-bold text-ink">{title}</h3>
-                  <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted">{body}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
+          <ol className="grid grid-cols-1 gap-10 md:grid-cols-3 md:gap-6">
+            {steps.map(({ icon: Icon, title, body }, i) => (
+              <li key={title} className="rm-step text-center">
+                <Icon className="mx-auto h-7 w-7 text-primary" aria-hidden="true" />
+                <h3 className="mt-4 text-lg font-bold text-ink">
+                  <span className="tabular-nums">{i + 1}.</span> {title}
+                </h3>
+                <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted">{body}</p>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
@@ -336,17 +312,12 @@ export default async function Home() {
         className="rm-defer scroll-mt-24 mx-auto max-w-6xl px-4 py-20 sm:px-6"
         aria-labelledby="receiver-title"
       >
-        <div className="rm-reveal relative overflow-hidden rounded-3xl border border-primary/30 bg-surface shadow-glow-primary">
-          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
-          <div className="relative grid gap-10 p-6 sm:p-10 lg:grid-cols-2 lg:items-center">
+        <div className="rm-reveal overflow-hidden rounded-3xl border border-line bg-surface shadow-card">
+          <div className="grid gap-10 p-6 sm:p-10 lg:grid-cols-2 lg:items-center">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-bold text-on-primary">
-                <Languages className="h-3.5 w-3.5" aria-hidden="true" />
-                {t('v2.receiver.eyebrow')}
-              </span>
               <h2
                 id="receiver-title"
-                className="mt-4 text-balance text-2xl font-bold tracking-tight text-ink sm:text-3xl"
+                className="text-balance text-2xl font-bold tracking-tight text-ink sm:text-3xl"
               >
                 {t('v2.receiver.title')}
               </h2>
@@ -385,7 +356,6 @@ export default async function Home() {
       >
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
           <div className="mx-auto mb-10 max-w-2xl text-center">
-            <Eyebrow tone="gold">{t('v2.proof.eyebrow')}</Eyebrow>
             <h2
               id="proof-title"
               className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl"
@@ -399,14 +369,7 @@ export default async function Home() {
                 key={p.label}
                 className="rm-reveal rounded-2xl border border-line bg-surface p-6 text-center shadow-card"
               >
-                <p
-                  className={cn(
-                    'text-3xl font-extrabold tabular-nums tracking-tight sm:text-4xl',
-                    p.tone,
-                  )}
-                >
-                  {p.value}
-                </p>
+                <p className="text-3xl font-extrabold tabular-nums tracking-tight text-ink sm:text-4xl">{p.value}</p>
                 <p className="mx-auto mt-3 max-w-xs text-sm leading-relaxed text-muted">
                   {p.label}
                 </p>
@@ -435,7 +398,6 @@ export default async function Home() {
       >
         <div className="rm-reveal grid items-center gap-10 lg:grid-cols-[1fr_1.2fr]">
           <div>
-            <Eyebrow tone="gold">{t('pricing.eyebrow')}</Eyebrow>
             <h2
               id="pricing-title"
               className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl"
@@ -445,7 +407,6 @@ export default async function Home() {
             <p className="mt-4 text-base text-muted">{t('pricing.lead')}</p>
             <Link href="/pricing" className={cn(btnSecondary, 'mt-7')}>
               {t('pricing.cta')}
-              <Forward />
             </Link>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -454,9 +415,8 @@ export default async function Home() {
               <p className="mt-2 text-4xl font-extrabold text-ink">{t('pricing.trialPrice')}</p>
               <p className="mt-3 text-sm leading-relaxed text-muted">{t('pricing.trialBody')}</p>
             </div>
-            <div className="relative overflow-hidden rounded-2xl border border-gold/30 bg-surface p-6 shadow-glow-gold">
-              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
-              <p className="text-sm font-semibold text-gold">{t('pricing.fromLabel').trim()}</p>
+            <div className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+              <p className="text-sm font-semibold text-muted">{t('pricing.fromLabel').trim()}</p>
               <p className="mt-2 flex items-baseline gap-1.5">
                 <span className="text-4xl font-extrabold tabular-nums text-ink">
                   {ils(basicIls)}
@@ -475,16 +435,11 @@ export default async function Home() {
       {/* ───────────── 6 · FINAL CTA — lead form (lazy) ───────────── */}
       <section
         id="lead"
-        className="relative scroll-mt-24 overflow-hidden border-t border-line"
+        className="scroll-mt-24 border-t border-line"
         aria-labelledby="lead-title"
       >
-        <div
-          aria-hidden="true"
-          className="glow-primary-blob pointer-events-none absolute -bottom-40 start-1/2 h-96 w-[44rem] -translate-x-1/2 rounded-full blur-3xl rtl:translate-x-1/2"
-        />
-        <div className="relative mx-auto max-w-3xl px-4 py-20 sm:px-6">
+        <div className="mx-auto max-w-3xl px-4 py-20 sm:px-6">
           <div className="mx-auto mb-8 max-w-xl text-center">
-            <div className="mx-auto mb-4 h-0.5 w-10 rounded-full flow-stream" aria-hidden="true" />
             <h2
               id="lead-title"
               className="text-balance text-3xl font-bold tracking-tight text-ink sm:text-4xl"
@@ -494,7 +449,6 @@ export default async function Home() {
             <p className="mt-3 text-base text-muted">{t('cta.lead')}</p>
           </div>
           <div className="relative overflow-hidden rounded-3xl border border-line bg-surface p-6 shadow-card sm:p-8">
-            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
             <LazyLeadForm action={leadAction} />
           </div>
           <p className="mt-6 text-center text-sm text-muted">

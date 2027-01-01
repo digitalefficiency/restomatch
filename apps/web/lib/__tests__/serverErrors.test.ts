@@ -38,9 +38,10 @@ describe('localizeServerError', () => {
     };
     const en = localizeServerError(err, 'en');
     expect(en).toContain('1234');
-    expect(en).toContain('2026-10-12');
+    expect(en).toContain('12/10/2026');
     expect(en).not.toMatch(/[\u0590-\u05FF]/);
     expect(localizeServerError(err, 'he')).toContain('1234');
+    expect(localizeServerError(err, 'he')).toContain('(מתאריך 12.10.2026)');
   });
   it('falls back for empty errors', () => {
     expect(localizeServerError(null, 'en', 'Custom')).toBe('Custom');

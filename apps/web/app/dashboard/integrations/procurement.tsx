@@ -5,7 +5,8 @@ import { PlugZap } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Badge, Button, Card, Spinner } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDate, formatDateTime, formatNumber } from '@/lib/i18n/format';
+import { formatClock, formatDay } from '@/lib/components/money/format';
+import { formatNumber } from '@/lib/i18n/format';
 import { integrations as integrationsNs } from '@/lib/i18n/messages/integrations';
 import { formatIls } from '@/lib/money';
 
@@ -40,7 +41,7 @@ export function ProcurementProviders() {
                 </div>
                 {p.lastSyncAt ? (
                   <p className="text-xs text-subtle">
-                    {t('procurement.lastSync', { when: formatDateTime(p.lastSyncAt, locale) })}
+                    {t('procurement.lastSync', { when: `${formatDay(p.lastSyncAt, locale)} · ${formatClock(p.lastSyncAt, locale)}` })}
                   </p>
                 ) : null}
                 <Button
@@ -89,9 +90,7 @@ export function ProcurementProviders() {
                   </span>
                   <Badge tone="info">{t(`procurement.statuses.${o.status}`)}</Badge>
                   <span className="font-mono text-xs tabular-nums text-muted">
-                    {o.expectedDeliveryAt
-                      ? formatDate(o.expectedDeliveryAt, locale, { day: '2-digit', month: '2-digit' })
-                      : '—'}
+                    {o.expectedDeliveryAt ? formatDay(o.expectedDeliveryAt, locale) : '—'}
                   </span>
                   <span className="font-mono text-xs tabular-nums text-ink">
                     {o.totalEstimated != null ? formatIls(o.totalEstimated, { locale, maximumFractionDigits: 2 }) : '—'}

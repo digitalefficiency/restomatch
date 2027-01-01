@@ -1,8 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { Network, Store } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
-import { formatNumber } from '@/lib/i18n/format';
-import { getLocale, getT } from '@/lib/i18n/server';
+import { getT } from '@/lib/i18n/server';
 import { chain } from '@/lib/i18n/messages/chain';
 import { Badge, Card, EmptyState, EntitlementUpsell, LinkButton, SectionHeader } from '@/lib/components';
 import { SwitchBranchButton } from '../chain/switch-button';
@@ -15,7 +14,7 @@ export default async function BranchesPage({
 }: {
   searchParams: Promise<{ created?: string; suppliers?: string; products?: string }>;
 }) {
-  const [caller, t, locale, sp] = await Promise.all([createServerCaller(), getT(chain), getLocale(), searchParams]);
+  const [caller, t, sp] = await Promise.all([createServerCaller(), getT(chain), searchParams]);
 
   let data: Branches | null = null;
   try {
@@ -37,7 +36,7 @@ export default async function BranchesPage({
   // Only a branch from the caller's own (server-read) list — never a free-form id.
   const created = sp.created ? data.branches.find((b) => b.restaurantId === sp.created && !b.isActive) : undefined;
   const countParam = (v: string | undefined) => (v && /^\d{1,5}$/.test(v) ? Number(v) : 0);
-  const count = formatNumber(data.branches.length, locale);
+  const count = data.branches.length;
   const plan = t(`plans.${data.planKey}`);
 
   return (
@@ -58,7 +57,7 @@ export default async function BranchesPage({
       <p className="mb-4 text-sm text-muted" data-testid="branches-plan">
         {data.branchLimit === null
           ? t('branches.planLineUnlimited', { plan, count })
-          : t('branches.planLine', { plan, count, limit: formatNumber(data.branchLimit, locale) })}
+          : t('branches.planLine', { plan, count, limit: data.branchLimit })}
       </p>
 
       {created ? (
@@ -75,9 +74,7 @@ export default async function BranchesPage({
           {data.branches.map((b) => (
             <li key={b.restaurantId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-primary ring-1 ring-line">
-                  <Store className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <Store className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                 <RenameBranch restaurantId={b.restaurantId} name={b.name} />
                 {b.isActive ? <Badge tone="accent">{t('branches.list.active')}</Badge> : null}
               </div>

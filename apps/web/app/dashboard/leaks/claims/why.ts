@@ -3,7 +3,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { formatNumber } from '@/lib/i18n/format';
 import { leaks } from '@/lib/i18n/messages/leaks';
 import { formatIls } from '@/lib/money';
-import { lineMath, type LetterLine } from './letters';
+import { lineMath, unitsOver, type LetterLine } from './letters';
 
 /**
  * A claim line's ₪ basis in words — "חויב 10 × ₪149.00 · מחיר צפוי ₪139.00" —
@@ -24,9 +24,9 @@ export function lineMathText(
     case 'price':
       return t('claims.math.price', { qty: num(m.qty), charged: ils(m.charged), expected: ils(m.expected) });
     case 'qty':
-      return t('claims.math.qty', { billed: num(m.billed), received: num(m.received), price: ils(m.unitPrice) });
+      return t('claims.math.qty', { billed: num(m.billed), received: num(m.received), diff: num(unitsOver(m)), price: ils(m.unitPrice) });
     case 'qtyReceived':
-      return t('claims.math.qtyReceived', { ordered: num(m.ordered), received: num(m.received), price: ils(m.unitPrice) });
+      return t('claims.math.qtyReceived', { ordered: num(m.ordered), received: num(m.received), diff: num(unitsOver(m)), price: ils(m.unitPrice) });
     case 'vat':
       return t('claims.math.vat', { charged: ils(m.charged), expected: ils(m.expected) });
     case 'total':

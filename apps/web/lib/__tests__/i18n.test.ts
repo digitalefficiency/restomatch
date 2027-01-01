@@ -7,7 +7,7 @@ import {
   resolveLocale,
   withLocaleCookie,
 } from '../i18n/config';
-import { formatDate, formatNumber, formatRelative } from '../i18n/format';
+import { formatDate, formatDateTime, formatNumber, formatRelative } from '../i18n/format';
 import { ALL_NAMESPACES } from '../i18n/messages';
 import { createTranslator, defineMessages, interpolate, lookup, type MessageTree } from '../i18n/translate';
 import { formatIls } from '../money';
@@ -105,5 +105,13 @@ describe('locale-aware formatting', () => {
     expect(formatDate('2026-03-01T23:30:00Z', 'en', { day: '2-digit', month: '2-digit', year: 'numeric' })).toBe('02/03/2026');
     expect(formatNumber(1234.5, 'en')).toBe('1,234.5');
     expect(formatRelative(new Date('2026-01-01T00:00:00Z'), 'en', new Date('2026-01-04T00:00:00Z'))).toBe('3 days ago');
+  });
+
+  it('writes a day one way, and a day with a time one way (UNSLOP-09)', () => {
+    expect(formatDate('2026-12-02T08:05:00Z', 'he')).toBe('02.12.2026');
+    expect(formatDate('2026-12-02T08:05:00Z', 'en')).toBe('02/12/2026');
+    expect(formatDateTime('2026-12-02T08:05:00Z', 'he')).toBe('02.12.2026 · 10:05');
+    // Midnight in Israel is 00:00 of the new day, not 24:00 of the old one.
+    expect(formatDateTime('2026-12-01T22:00:00Z', 'he')).toBe('02.12.2026 · 00:00');
   });
 });

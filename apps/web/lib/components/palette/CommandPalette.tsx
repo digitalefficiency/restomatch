@@ -168,7 +168,7 @@ export function CommandPalette(props: CommandPaletteProps) {
   const enabled = search.run;
   const results = trpc.search.global.useQuery({ q: debounced }, { enabled, staleTime: 30_000 });
 
-  const actions = useMemo(() => defaultActions(c).filter((a) => canSee(a.href)), [c, canSee]);
+  const actions = useMemo(() => defaultActions(c, role).filter((a) => canSee(a.href)), [c, role, canSee]);
   // The money note speaks to viewers who can open a money action at all.
   const moneyNote = actions.some((a) => a.money);
 

@@ -7,7 +7,8 @@ import { approvalsRouter } from '../routers/approvals';
 import { inventoryRouter } from '../routers/inventory';
 import { invoicesRouter } from '../routers/invoices';
 import { ownerRouter } from '../routers/owner';
-import { payRunRouter } from '../routers/payRun';
+import { withJitOff } from '../payRun/jit';
+import { computePayRunPayable } from '../routers/payRun';
 import { receivingRouter } from '../routers/receiving';
 import { recoveryRouter } from '../routers/recovery';
 import { suppliersRouter } from '../routers/suppliers';
@@ -89,8 +90,15 @@ export async function collectTasks(ctx: MemberContext, opts: { now?: Date; only?
       // deadline; before that it lives in the bookkeeper's queue (and the month close).
       return role === 'owner' ? tasks.filter((t) => Number(t.detail?.daysLeft ?? 0) <= VAT_OWNER_WINDOW_DAYS) : tasks;
     },
-    payRun: async () => payRunTasks(await payRunRouter.createCaller(sub).month()),
-    deliveries: async () => deliveryTasks(await receivingRouter.createCaller(sub).todayExpectations({ includeLate: true }), now, today),
+    payRun: async () => payRunTasks(await withJitOff(ctx.db, (tx) => computePayRunPayable(tx, rid, role, undefined, now))),
+    deliveries: async () =>
+      deliveryTasks(
+        await receivingRouter.createCaller(sub).todayExpectations({ includeLate: true }),
+        now,
+        today,
+        // UNSLOP-08: a receiver's deliveries wait on "היום"; their receiving page lists only what was received.
+        role === 'receiver' ? '/dashboard' : undefined,
+      ),
     // PILOT (train B): an unread photo invoice needs a person to complete its lines (owner + manager).
     invoiceLines: async () => invoiceLineTasks(await invoicesRouter.createCaller(sub).needsLines(), today),
     count: async () => ((await on('inventoryCount')) ? countTasks(await inventoryRouter.createCaller(sub).current(), today) : []),

@@ -97,6 +97,7 @@ export default async function InboxPage({
               relatedInvoiceId: d.relatedInvoiceId ?? null,
               questionOpen: d.questionOpen ?? true,
               ocr: d.ocr ?? null,
+              supplierSuggestion: d.supplierSuggestion ?? null,
               docTypeSuggestion: d.docTypeSuggestion,
             })),
           }),

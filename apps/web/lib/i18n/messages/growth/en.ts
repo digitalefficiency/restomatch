@@ -3,7 +3,6 @@ import type { he } from './he';
 
 export const en: Shape<typeof he> = {
   pricing: {
-    eyebrow: 'Chains & annual billing',
     title: 'Priced per branch, and two months free when you pay yearly',
     lead: 'Monthly prices stay the same. A chain pays by its number of branches, and annual billing charges 10 months instead of 12.',
     cycleLabel: 'Billing cycle',
@@ -50,7 +49,6 @@ export const en: Shape<typeof he> = {
     },
   },
   compare: {
-    eyebrow: 'Already have an ordering system?',
     title: 'Your ordering system orders. RestoMatch checks.',
     lead: 'RestoMatch doesn’t replace your ordering or inventory system — it is the control layer that comes after it: what arrived, what was billed, and what to stop before you pay.',
     colStep: 'Step',

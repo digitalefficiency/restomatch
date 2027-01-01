@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Check, Minus, Scale, Sparkles } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
 import { PLAN_SEED_LIST } from '@restomatch/db';
 import { createServerCaller } from '@/lib/trpc/server';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -10,7 +10,7 @@ import { Money } from '@/lib/components/money/Money';
 import { ChainPricingSection } from '@/lib/growth/ChainPricingSection';
 import { alternatesFor, metadataBase, socialFor } from '../_components/seo';
 import { RoiCalculator } from '../_components/RoiCalculator';
-import { planCtaHref, planDisplayOrder } from './pricing.logic';
+import { planCtaHref, planDifferences, planDisplayOrder } from './pricing.logic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT(marketing);
@@ -56,7 +56,27 @@ export default async function PricingPage() {
       ? t('pricing.unlimited', { plural: many })
       : t('pricing.upTo', { n: formatNumber(value, locale), unit: value === 1 ? one : many });
 
+  const featureLabels = (features: readonly string[]) =>
+    features.filter((f) => FEATURE_KEYS.includes(f)).map((f) => t(`pricing.features.${f as FeatureKey}`));
+
   const renderCard = (plan: (typeof plans)[number], tid: (id: string) => string) => {
+    // The ladder has the full compare table under it, so its cards list only what differs.
+    // The phone has no table: its cards keep everything the plan includes.
+    const isPhone = tid('').startsWith('m-');
+    const diff = planDifferences(plan, plans);
+    const { invoicesPerMonth, restaurants, seatsPerRestaurant } = plan.limits;
+    const limits = [
+      limitLabel(invoicesPerMonth, t('pricing.invoiceOne'), t('pricing.invoiceMany')),
+      restaurants === 1
+        ? t('pricing.restaurantSingle')
+        : limitLabel(restaurants, t('pricing.restaurantMany'), t('pricing.restaurantMany')),
+      restaurants === 1
+        ? limitLabel(seatsPerRestaurant, t('pricing.userOne'), t('pricing.userMany'))
+        : limitLabel(seatsPerRestaurant, t('pricing.seatOne'), t('pricing.seatMany')),
+    ];
+    const included = isPhone
+      ? [t('pricing.core'), ...limits, ...featureLabels(plan.features)]
+      : [...limits, ...(diff.allOfPro ? [t('pricing.allOfPro')] : []), ...featureLabels(diff.features)];
     const key = (PLAN_KEYS.includes(plan.key) ? plan.key : 'basic') as PlanKey;
     const isHighlight = plan.key === highlightKey;
     const isFree = plan.priceAgorotMonthly === 0;
@@ -65,44 +85,33 @@ export default async function PricingPage() {
         key={plan.key}
         data-testid={tid(`plan-${plan.key}`)}
         className={
-          'relative flex flex-col rounded-3xl p-6 ' +
-          (isHighlight
-            ? 'border-2 border-primary/60 bg-surface shadow-glow-primary'
-            : 'border border-line bg-surface shadow-card')
+          // Subgrid: name, tagline, price, button and list share rows, so every button sits at one height.
+          'relative row-span-5 grid grid-rows-subgrid gap-y-0 rounded-3xl border bg-surface p-6 shadow-card lg:p-5 ' +
+          (isHighlight ? 'border-primary' : 'border-line')
         }
       >
         {isHighlight ? (
-          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px flow-stream" />
-        ) : null}
-        {isHighlight ? (
-          <span className="absolute -top-3 start-6 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-on-primary shadow-glow-primary">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="absolute -top-3 start-6 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-on-primary">
             {t('pricing.recommended')}
           </span>
         ) : null}
 
         <h2 className="text-lg font-bold text-ink">{t(`pricing.plans.${key}.name`)}</h2>
-        <p className="mt-1 min-h-[2.5rem] text-sm text-muted">{t(`pricing.plans.${key}.tagline`)}</p>
+        <p className="mt-1 text-sm text-muted">{t(`pricing.plans.${key}.tagline`)}</p>
 
-        <div className="mt-4 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5" data-testid={tid(`price-${plan.key}`)}>
+        <div className="mt-4 flex items-baseline gap-x-1 whitespace-nowrap" data-testid={tid(`price-${plan.key}`)}>
           {isFree ? (
             <span className="text-3xl font-extrabold tracking-tight text-ink">{t('pricing.free')}</span>
           ) : (
             <Money agorot={plan.priceAgorotMonthly} context="tile" locale={locale} className="text-3xl font-extrabold text-ink" />
           )}
-          {!isFree ? <span className="text-sm text-muted">{t('pricing.perMonth')}</span> : null}
+          {!isFree ? <span className="text-xs text-muted">{t('pricing.perMonth')}</span> : null}
           {!isFree ? (
-            <span className="text-sm font-semibold text-ink" data-testid="plus-vat">
+            <span className="text-xs font-semibold text-ink" data-testid="plus-vat">
               {t('pricing.plusVat')}
             </span>
           ) : null}
         </div>
-        {plan.key === 'trial' ? (
-          // Owner decision (REVIEW-REPORT §8 item 11): the trial is 30 days on Pro, said explicitly.
-          <p className="mt-2 text-sm font-medium text-ink" data-testid={tid('trial-terms')}>
-            {t('pricing.trialTerms')}
-          </p>
-        ) : null}
 
         <Link
           href={planCtaHref(plan.key)}
@@ -110,7 +119,7 @@ export default async function PricingPage() {
           className={
             'mt-5 inline-flex w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-bg ' +
             (isHighlight
-              ? 'bg-primary text-on-primary shadow-glow-primary hover:brightness-110 focus-visible:ring-primary'
+              ? 'bg-primary text-on-primary hover:brightness-110 focus-visible:ring-primary'
               : 'border border-line bg-surface-2 text-ink hover:border-primary/40 hover:text-primary focus-visible:ring-primary/60')
           }
         >
@@ -118,15 +127,7 @@ export default async function PricingPage() {
         </Link>
 
         <ul className="mt-6 space-y-3 border-t border-line pt-6 text-sm">
-          {[
-            t('pricing.core'),
-            limitLabel(plan.limits.invoicesPerMonth, t('pricing.invoiceOne'), t('pricing.invoiceMany')),
-            limitLabel(plan.limits.restaurants, t('pricing.restaurantOne'), t('pricing.restaurantMany')),
-            limitLabel(plan.limits.seatsPerRestaurant, t('pricing.seatOne'), t('pricing.seatMany')),
-            ...plan.features
-              .filter((f) => FEATURE_KEYS.includes(f))
-              .map((f) => t(`pricing.features.${f as FeatureKey}`)),
-          ].map((label) => (
+          {included.map((label) => (
             <li key={label} className="flex items-start gap-2 text-muted">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span>{label}</span>
@@ -140,10 +141,13 @@ export default async function PricingPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
       <div className="mx-auto mb-14 max-w-2xl text-center">
-        <p className="mb-3 text-xs font-semibold uppercase text-gold ltr:font-mono ltr:tracking-[0.2em] rtl:text-sm">{t('pricing.eyebrow')}</p>
         <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-5xl">{t('pricing.title')}</h1>
         <p className="mt-4 text-base text-muted">{t('pricing.lead')}</p>
       </div>
+
+      <p className="mb-8 hidden text-center text-base text-ink md:block" data-testid="all-plans">
+        {t('pricing.allPlans')}
+      </p>
 
       {/*
         Two lists, one visible at a time (display:none takes the other out of the
@@ -155,7 +159,7 @@ export default async function PricingPage() {
       <div className="grid grid-cols-1 gap-6 md:hidden" data-testid="pricing-phone-list">
         {phoneCards.map((plan) => renderCard(plan, (id) => `m-${id}`))}
       </div>
-      <div className="hidden gap-6 md:grid md:grid-cols-2 lg:grid-cols-4" data-testid="pricing-ladder">
+      <div className="hidden gap-6 md:grid md:grid-cols-2 lg:grid-cols-4 lg:gap-4" data-testid="pricing-ladder">
         {plans.map((plan) => renderCard(plan, (id) => id))}
       </div>
 
@@ -258,14 +262,9 @@ export default async function PricingPage() {
         </div>
       </section>
 
-      <div className="mx-auto mt-12 flex max-w-3xl items-start gap-4 rounded-2xl border border-gold/25 bg-gold/[0.06] p-6">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold/15 text-gold">
-          <Scale className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <div>
-          <h2 className="text-base font-bold text-ink">{t('pricing.anchorTitle')}</h2>
-          <p className="mt-1 text-sm leading-relaxed text-muted">{t('pricing.anchorBody')}</p>
-        </div>
+      <div className="mx-auto mt-12 max-w-3xl rounded-2xl border border-line bg-surface p-6">
+        <h2 className="text-base font-bold text-ink">{t('pricing.anchorTitle')}</h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted">{t('pricing.anchorBody')}</p>
       </div>
 
       <p className="mt-8 text-center text-sm text-muted">

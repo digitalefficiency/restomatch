@@ -43,6 +43,7 @@ import {
   type PriceListEntry,
 } from '../src/leakCheck/analyze';
 import { guessCsvDelimiter } from '../src/lib/csvDelimiter';
+import { findCutLines } from '../src/lib/cutLines';
 import { formatIlsAgorot, ilsToAgorot } from '../src/reports/money';
 
 // ── Costs (brief: Opus 5.5, effort low) ────────────────────────────────────────
@@ -193,18 +194,28 @@ export function parseContractCsv(text: string, fileLabel = 'contract.csv'): Cont
   const file = text.replace(/^\uFEFF/, '');
   const delimiter = guessCsvDelimiter(file, { skipBlankLines: true });
   // Cells by position, not `header: true`: from 5.6.1 on papaparse passes only the file's first line to
-  // transformHeader, and here that line can be a blank one above the headers.
-  const [head = [], ...lines] = Papa.parse<string[]>(file, { delimiter, skipEmptyLines: 'greedy' }).data;
-  const fields = head.map(normHeader);
+  // transformHeader, and here that line can be a blank one above the headers. Blank lines are dropped here and
+  // not by papaparse, so that an error names the line in the file.
+  const [head, ...rows] = Papa.parse<string[]>(file, { delimiter, skipEmptyLines: false })
+    .data.map((cells, i) => ({ cells, line: i + 1 }))
+    .filter(({ cells }) => cells.some((c) => c.trim() !== ''));
+  const fields = (head?.cells ?? []).map(normHeader);
   for (const need of [HEADERS.description, HEADERS.unit, HEADERS.price]) {
     if (!fields.includes(need)) throw new Error(`${fileLabel}: missing column "${need}"`);
   }
-  return lines.map((cells, i) => {
+  const cut = findCutLines(
+    { columns: fields, lines: rows.map((r) => r.cells), rowNumbers: rows.map((r) => r.line), delimiter },
+    HEADERS.price,
+  );
+  return rows.map(({ cells, line }, i) => {
+    if (cut[i]) {
+      throw new Error(`${fileLabel} row ${line}: "${cut[i]}" may be cut by an extra comma; write the price with two decimals and no comma, e.g. 3261.50`);
+    }
     const cell = (header: string) => cells[fields.indexOf(header)];
     const unitPrice = parseNumber(cell(HEADERS.price));
     const description = (cell(HEADERS.description) ?? '').trim();
     if (unitPrice === null || unitPrice <= 0 || !description) {
-      throw new Error(`${fileLabel} row ${i + 2}: needs a description and a positive contract price`);
+      throw new Error(`${fileLabel} row ${line}: needs a description and a positive contract price`);
     }
     return {
       sku: (cell(HEADERS.sku) ?? '').trim() || null,

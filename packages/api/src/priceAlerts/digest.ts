@@ -1,4 +1,5 @@
-import { status, surfaces, text as ink } from '@restomatch/ui-tokens';
+import { status } from '@restomatch/ui-tokens';
+import { EMAIL_COLORS as C, emailLink, renderEmail } from '../notifications/templates';
 import { mailMoney, toAgorot, type MailLocale } from './money';
 
 /**
@@ -125,13 +126,12 @@ const ltr = (s: string): string => `\u2066${s}\u2069`;
 const pct = (ratio: number): string => ltr(`+${Math.round(ratio * 100)}%`);
 const pctBp = (bp: number, sign = false): string => ltr(`${sign && bp > 0 ? '+' : ''}${Math.round(bp / 100)}%`);
 const weeks = (days: number): number => Math.max(1, Math.round(days / 7));
-/** "2026-11-30" → "30.11" (string slicing: never a UTC Date). */
-const dayMonth = (ymd: string): string => `${Number(ymd.slice(8, 10))}.${Number(ymd.slice(5, 7))}`;
+/** "2026-11-30" → "30.11.2026", in English "30/11/2026" (the string itself: never a UTC Date). */
+const day = (ymd: string, sep = '.'): string => ymd.slice(0, 10).split('-').reverse().join(sep);
 const unitPrice = (ils: number, l: MailLocale) => mailMoney(toAgorot(ils), l, 2);
 const perMonth = (agorot: number, l: MailLocale) => mailMoney(agorot, l, 0);
 
 interface Copy {
-  dir: 'rtl' | 'ltr';
   heading: string;
   creepHeading: string;
   products: (n: number) => string;
@@ -159,7 +159,6 @@ interface Copy {
 }
 
 const HE: Copy = {
-  dir: 'rtl',
   heading: 'מחירים שעלו',
   creepHeading: 'מחירים שעלו אצל הספקים',
   products: (n) => (n === 1 ? 'מוצר אחד' : `${n} מוצרים`),
@@ -175,7 +174,7 @@ const HE: Copy = {
   toQueue: 'לרשימת המחירים לטיפול',
   contractsHeading: 'חוזי מחירים שמסתיימים בשבועיים הקרובים',
   contractLine: (g) =>
-    `חוזה מחירים עם ${n(g.supplierName)} מסתיים ב-${dayMonth(g.validTo)} · ${g.productCount === 1 ? 'מוצר אחד' : `${g.productCount} מוצרים`}`,
+    `חוזה מחירים עם ${n(g.supplierName)} מסתיים ב-${day(g.validTo)} · ${g.productCount === 1 ? 'מוצר אחד' : `${g.productCount} מוצרים`}`,
   renew: 'לחידוש',
   dishHeading: 'מנות שעברו את יעד עלות המזון',
   dishLine: (d, loc) =>
@@ -184,7 +183,7 @@ const HE: Copy = {
   toRecipe: 'למתכון',
   listHeading: 'מחירון חדש',
   listLine: (s, loc) =>
-    `מחירון חדש מ${n(s.supplierName)} (${dayMonth(s.importedOn)}): ${s.risesCount === 1 ? 'מחיר אחד עלה' : `${s.risesCount} מחירים עלו`} · ` +
+    `מחירון חדש מ${n(s.supplierName)} (${day(s.importedOn)}): ${s.risesCount === 1 ? 'מחיר אחד עלה' : `${s.risesCount} מחירים עלו`} · ` +
     `ממוצע ${pctBp(s.avgRiseBp, true)} · הגבוהים: ` +
     s.top
       .map((t) => `${n(t.name)} ${pctBp(t.changeBp)} ${unitPrice(t.oldListPrice, loc)} → ${unitPrice(t.newListPrice, loc)}`)
@@ -200,7 +199,6 @@ const HE: Copy = {
 };
 
 const EN: Copy = {
-  dir: 'ltr',
   heading: 'Prices that went up',
   creepHeading: 'Supplier prices that went up',
   products: (n) => (n === 1 ? '1 product' : `${n} products`),
@@ -216,7 +214,7 @@ const EN: Copy = {
   toQueue: 'Open the price queue',
   contractsHeading: 'Contract prices ending in the next two weeks',
   contractLine: (g) =>
-    `Contract prices with ${n(g.supplierName)} end on ${dayMonth(g.validTo)} · ${g.productCount === 1 ? '1 product' : `${g.productCount} products`}`,
+    `Contract prices with ${n(g.supplierName)} end on ${day(g.validTo, '/')} · ${g.productCount === 1 ? '1 product' : `${g.productCount} products`}`,
   renew: 'Renew',
   dishHeading: 'Dishes over their food-cost target',
   dishLine: (d, loc) =>
@@ -225,7 +223,7 @@ const EN: Copy = {
   toRecipe: 'Open recipe',
   listHeading: 'New price list',
   listLine: (s, loc) =>
-    `New price list from ${n(s.supplierName)} (${dayMonth(s.importedOn)}): ${s.risesCount === 1 ? '1 price went up' : `${s.risesCount} prices went up`} · ` +
+    `New price list from ${n(s.supplierName)} (${day(s.importedOn, '/')}): ${s.risesCount === 1 ? '1 price went up' : `${s.risesCount} prices went up`} · ` +
     `average ${pctBp(s.avgRiseBp, true)} · largest: ` +
     s.top
       .map((t) => `${n(t.name)} ${pctBp(t.changeBp)} ${unitPrice(t.oldListPrice, loc)} → ${unitPrice(t.newListPrice, loc)}`)
@@ -247,19 +245,8 @@ const copyFor = (l: MailLocale): Copy => (l === 'en' ? EN : HE);
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/** Every pair below is a ui-tokens role pair (AA by construction; ui-tokens contrast tests). */
-const C = {
-  canvas: surfaces.canvas,
-  card: surfaces.surface,
-  line: surfaces.line,
-  ink: ink.ink,
-  muted: ink.muted,
-  link: status.primary.text,
-  t2Bg: status.danger.bgBold,
-  t2Fg: status.danger.onBold,
-  t2Rail: status.danger.text,
-  neutralBg: status.neutral.bgSubtle,
-};
+/** The T2 pill, a ui-tokens role pair (AA by construction; ui-tokens contrast tests). */
+const PILL = `background:${status.danger.bgBold};color:${status.danger.onBold}`;
 
 interface Block {
   heading: string;
@@ -268,45 +255,39 @@ interface Block {
   cta?: { href: string; label: string };
 }
 
+/** The blocks inside the shared brand frame (`renderEmail`): one row per item, a thin line between rows. */
 function renderHtml(locale: MailLocale, title: string, blocks: Block[], footer: string | null): string {
-  const c = copyFor(locale);
-  const side = c.dir === 'rtl' ? 'right' : 'left';
-  const a = (href: string, label: string) =>
-    `<a href="${esc(href)}" style="color:${C.link};font-weight:600">${esc(label)}</a>`;
   const body = blocks
-    .map((b) => {
+    .map((b, bi) => {
       const items = b.items
-        .map((it) => {
-          const t2 = it.tone === 't2';
+        .map((it, i) => {
           const badge =
-            t2 && it.badge
-              ? `<span style="display:inline-block;background:${C.t2Bg};color:${C.t2Fg};border-radius:6px;padding:1px 8px;font-size:12px;font-weight:700;margin-inline-end:6px">${esc(it.badge)}</span>`
+            it.tone === 't2' && it.badge
+              ? `<span style="display:inline-block;${PILL};border-radius:11px;padding:0 8px;font-size:12px;line-height:22px;font-weight:600;margin-inline-end:6px">${esc(it.badge)}</span>`
               : '';
           return (
-            `<li style="margin:0 0 10px;padding:8px 10px;border-${side}:3px solid ${t2 ? C.t2Rail : C.line};background:${t2 ? C.card : C.neutralBg};border-radius:6px">` +
-            `${badge}<span style="color:${C.ink}">${esc(it.text)}</span>` +
-            (it.link ? ` · ${a(it.link.href, it.link.label)}` : '') +
+            `<li style="margin:0;padding:10px 0${i > 0 ? `;border-top:1px solid ${C.line}` : ''}">` +
+            `${badge}${esc(it.text)}` +
+            (it.link ? ` · ${emailLink(it.link.href, it.link.label)}` : '') +
             (it.sub ? `<div style="color:${C.muted};font-size:13px;margin-top:4px">${esc(it.sub)}</div>` : '') +
             `</li>`
           );
         })
         .join('');
       return (
-        `<h2 style="font-size:16px;margin:20px 0 8px;color:${C.ink}">${esc(b.heading)}</h2>` +
+        `<h2 style="font-size:16px;font-weight:600;margin:${bi > 0 ? 24 : 8}px 0 0;color:${C.ink}">${esc(b.heading)}</h2>` +
         `<ul style="list-style:none;margin:0;padding:0">${items}</ul>` +
         (b.more ? `<p style="margin:0 0 8px;color:${C.muted}">${esc(b.more)}</p>` : '') +
-        (b.cta ? `<p style="margin:8px 0 0">${a(b.cta.href, b.cta.label)}</p>` : '')
+        (b.cta ? `<p style="margin:8px 0 0">${emailLink(b.cta.href, b.cta.label)}</p>` : '')
       );
     })
     .join('');
-  return (
-    `<!doctype html><html lang="${locale}" dir="${c.dir}"><body style="margin:0;font-family:Arial,sans-serif;background:${C.canvas};color:${C.ink};padding:24px">` +
-    `<div style="max-width:600px;margin:auto;background:${C.card};border:1px solid ${C.line};border-radius:12px;padding:24px;text-align:${side}">` +
-    `<h1 style="font-size:20px;margin:0 0 4px;color:${C.ink}">${esc(title)}</h1>` +
-    body +
-    (footer ? `<p style="margin:24px 0 0;color:${C.muted};font-size:12px">${esc(footer)}</p>` : '') +
-    `</div></body></html>`
-  );
+  return renderEmail({
+    locale,
+    preview: title,
+    heading: title,
+    bodyHtml: body + (footer ? `<p style="margin:20px 0 0;color:${C.muted};font-size:13px">${esc(footer)}</p>` : ''),
+  });
 }
 
 function renderText(title: string, blocks: Block[], footer: string | null): string {

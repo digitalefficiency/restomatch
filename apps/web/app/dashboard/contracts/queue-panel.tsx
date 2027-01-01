@@ -47,6 +47,8 @@ function useBasis() {
  * W2-12 "לטיפול": one ₪-ranked queue. The header ₪ is Σ of the BILLED
  * over-contract cards below it (the server's `totalOverAgorot`); price-alert
  * estimates rank in the same list but are never added to it.
+ * One screen holds several cards, so every card's button is outlined; the sum
+ * of a card is said in its math line and in its button, not in a corner too.
  */
 export function QueuePanel({ initial, canManage }: { initial: Queue; canManage: boolean }) {
   const t = useT(contractsNs);
@@ -170,7 +172,7 @@ function OverCard({ item, canManage }: { item: OverItem; canManage: boolean }) {
   const supplier = displayName(item.supplierName, item.supplierNameEn, locale).primary;
   const diff = Math.round((item.billedUnitPrice - item.contractUnitPrice) * 10_000) / 10_000;
   const unitText = (v: number) => formatIls(v, { locale, maximumFractionDigits: 4 });
-  const date = formatDate(item.invoiceDate, locale, { day: '2-digit', month: '2-digit' });
+  const date = formatDate(item.invoiceDate, locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const number = item.invoiceNumber ?? t('queue.over.noNumber');
   const qty = formatNumber(item.qty, locale, { maximumFractionDigits: 3 });
 
@@ -222,7 +224,7 @@ function OverCard({ item, canManage }: { item: OverItem; canManage: boolean }) {
 
   const waText = t('queue.over.waText', {
     number,
-    date,
+    date: formatDate(item.invoiceDate, locale),
     product,
     billed: unitText(item.billedUnitPrice),
     contract: unitText(item.contractUnitPrice),
@@ -230,47 +232,18 @@ function OverCard({ item, canManage }: { item: OverItem; canManage: boolean }) {
 
   return (
     <Card padding="md" className="border-warn/40" data-testid="over-card" data-over-agorot={item.overAgorot}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone="warning-solid">{t('queue.over.kicker')}</Badge>
-            <span className="text-muted">{supplier}</span>
-            <span aria-hidden="true" className="text-subtle">
-              ·
-            </span>
-            <Link href={`/dashboard/invoices/${item.invoiceId}`} className="text-primary underline-offset-2 hover:underline">
-              {t('queue.over.invoice', { number, date })}
-            </Link>
-            <span className="text-xs text-subtle">{item.invoicePaid ? t('queue.over.paid') : t('queue.over.unpaid')}</span>
-          </p>
-          <h3 className="mt-2 text-base font-semibold text-ink">{product}</h3>
-        </div>
-        <div className="text-end">
-          <p className="text-xs text-subtle">{t('queue.over.overTotal')}</p>
-          <Money agorot={item.overAgorot} context="line" state="atRisk" className="text-xl font-semibold" />
-        </div>
-      </div>
-
-      <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
-        <div>
-          <dt className="text-xs text-subtle">{t('queue.over.contractUnit')}</dt>
-          <dd className="text-right">
-            <Money value={item.contractUnitPrice} context="unit" />
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-subtle">{t('queue.over.billedUnit')}</dt>
-          <dd className="text-right font-semibold">
-            <Money value={item.billedUnitPrice} context="unit" />
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-subtle">{t('queue.over.qty')}</dt>
-          <dd className="text-right num">
-            {qty} {item.unit}
-          </dd>
-        </div>
-      </dl>
+      <p className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge tone="warning-solid">{t('queue.over.kicker')}</Badge>
+        <span className="text-muted">{supplier}</span>
+        <span aria-hidden="true" className="text-subtle">
+          ·
+        </span>
+        <Link href={`/dashboard/invoices/${item.invoiceId}`} className="text-primary underline-offset-2 hover:underline">
+          {t('queue.over.invoice', { number, date })}
+        </Link>
+        <span className="text-xs text-subtle">{item.invoicePaid ? t('queue.over.paid') : t('queue.over.unpaid')}</span>
+      </p>
+      <h3 className="mt-2 text-base font-semibold text-ink">{product}</h3>
 
       <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-sm" data-testid="over-math">
         <p className="sr-only">{t('queue.over.mathLabel')}</p>
@@ -297,7 +270,7 @@ function OverCard({ item, canManage }: { item: OverItem; canManage: boolean }) {
               href={waDraftLink(waText)}
               target="_blank"
               rel="noopener noreferrer"
-              variant="primary"
+              variant="secondary"
               icon={<MessageCircle className="h-4 w-4" aria-hidden="true" />}
               data-testid="over-primary"
             >
@@ -306,7 +279,7 @@ function OverCard({ item, canManage }: { item: OverItem; canManage: boolean }) {
             <span className="text-xs text-subtle">{t('queue.over.requestHint')}</span>
           </>
         ) : canManage ? (
-          <LinkButton href={approvalsDeepLink(item.invoiceId)} variant="primary" data-testid="over-primary">
+          <LinkButton href={approvalsDeepLink(item.invoiceId)} variant="secondary" data-testid="over-primary">
             {item.kind === 'claim' ? t('queue.over.claim') : t('queue.over.offset')}
             <span aria-hidden="true">·</span>
             <Money agorot={item.overAgorot} context="line" />
@@ -420,7 +393,7 @@ export function AlertCard({ item, canManage, dismissReasons }: { item: AlertItem
         {a.cheaperSupplierId && a.cheaperSupplierName && a.cheaperPrice != null ? (
           <LinkButton
             href={`/dashboard/orders/new?supplierId=${encodeURIComponent(a.cheaperSupplierId)}`}
-            variant={t2 ? 'primary' : 'secondary'}
+            variant="secondary"
             icon={<ShoppingCart className="h-4 w-4" aria-hidden="true" />}
           >
             {t('queue.alert.order', {

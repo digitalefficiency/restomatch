@@ -8,7 +8,8 @@ import { ItemName, useUnitLabel } from '@/app/showcase/receiver/_steps/english';
 import { Badge } from '@/lib/components';
 import { trpc } from '@/lib/trpc/client';
 import { formatIls } from '@/lib/money';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatClock, formatDay } from '@/lib/components/money/format';
+import { formatNumber } from '@/lib/i18n/format';
 import { useDir, useLocale, useT } from '@/lib/i18n/client';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { approvals } from '@/lib/i18n/messages/approvals';
@@ -109,7 +110,8 @@ export function DockSlip({
   // supplier received (api orders/supplierMessage poRefOf: first 8 hex, upper-case).
   const poRef = data.header.poRef ?? (data.header.poId ? data.header.poId.replace(/-/g, '').slice(0, 8).toUpperCase() : '—');
   const invoiceNo = data.invoice?.number ?? '—';
-  const at = formatDate(data.header.receivedAt ?? new Date(), locale, { dateStyle: 'short', timeStyle: 'short' });
+  const receivedAt = data.header.receivedAt ?? new Date();
+  const at = `${formatDay(receivedAt, locale)} · ${formatClock(receivedAt, locale)}`;
 
   function issueTexts(l: SlipLine): string[] {
     const out = l.issues.map((i) =>

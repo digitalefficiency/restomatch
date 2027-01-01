@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyLike } from '@/lib/components/desk/keys';
 import { IDLE, matchKeydown, matchKeyup, type ChordState } from '@/lib/hotkeys';
 
@@ -146,5 +146,5 @@ export function usePalette(opts: UsePaletteOptions) {
   }, []);
 
   const close = useCallback(() => setOpen(false), []);
-  return { open, setOpen, close, cheatOpen, setCheatOpen, hints };
+  return useMemo(() => ({ open, setOpen, close, cheatOpen, setCheatOpen, hints }), [open, close, cheatOpen, hints]);
 }

@@ -75,7 +75,13 @@ async function check(label, path, apply, expectInUrl) {
   let reloads = 0;
   for (let i = 0; i < ROUNDS; i++) {
     const value = PERIODS[i % PERIODS.length];
-    await apply(value, i);
+    try {
+      await apply(value, i);
+    } catch (e) {
+      // A control that is no longer on the page fails its own check; the checks after it still run.
+      console.log(`FAIL ${label}: ${String(e?.message ?? e).split('\n')[0]}`);
+      return false;
+    }
     const want = expectInUrl(value, i);
     let committed = false;
     for (let k = 0; k < 40 && !committed; k++) {
@@ -139,7 +145,6 @@ async function crossRoute(label, home, target) {
 const LOADING_BOUNDARIES = [
   '/dashboard/approvals',
   '/dashboard/exports',
-  '/dashboard/receiving',
   '/dashboard/settings',
   '/dashboard/suppliers',
 ];
@@ -157,26 +162,38 @@ async function firstSupplierPath() {
   return href ?? null;
 }
 
+/** The first day of the month `back` months ago, on the restaurant's calendar. */
+function monthStart(back) {
+  const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit' }).format(new Date());
+  return new Date(Date.UTC(Number(now.slice(0, 4)), Number(now.slice(5, 7)) - 1 - back, 1)).toISOString().slice(0, 10);
+}
+
 const toolbarSelect = (n) => (v) => page.locator('[role=toolbar] select').nth(n).selectOption(v);
+/**
+ * The list, a closed receipt, the list again. The way back is the one that hung (7 of 8 times); from one receipt to
+ * the next never did. Any order id will do: an unknown one still renders the page, and the URL is what is checked.
+ */
+const RECEIVING_STEPS = ['receipt=00000000-0000-4000-8000-000000000001', 'source=pwa'];
 const results = [];
 for (const lang of LANGS) {
   // ?lang= sets the locale cookie for the session; the checks then run in it.
   await page.goto(`${BASE}/dashboard?lang=${lang}`, { waitUntil: 'networkidle' });
   results.push(
-    await check(`[${lang}] overview period`, '/dashboard', toolbarSelect(0), (v) => `p=${v}`),
     await check(`[${lang}] chain period`, '/dashboard/chain', toolbarSelect(0), (v) => `p=${v}`),
     await check(`[${lang}] breakdown period`, '/dashboard/leaks/breakdown', toolbarSelect(0), (v) => `p=${v}`),
+    // An old ?m= link: the page answers with the period it means (app/dashboard/leaks/period-url.ts).
     await check(
       `[${lang}] breakdown month offset (router.replace)`,
       '/dashboard/leaks/breakdown',
       (_v, i) => page.evaluate((m) => window.next.router.replace(`/dashboard/leaks/breakdown?m=${m}`), -1 - (i % 3)),
-      (_v, i) => `m=${-1 - (i % 3)}`,
+      (_v, i) => (i % 3 === 0 ? 'p=last_month' : `p=custom&from=${monthStart(1 + (i % 3))}`),
     ),
-    // Explorer toolbar selects: period (0), compare (1), group-by (2).
+    // The explorer's group-by select ("דליפה לפי"). Last month: on the first day of a month nothing was checked yet,
+    // so this month has no list and no grouping.
     await check(
       `[${lang}] leaks explorer group-by`,
-      '/dashboard/leaks',
-      (_v, i) => toolbarSelect(2)(['category', 'product', 'type'][i % 3]),
+      '/dashboard/leaks?p=last_month',
+      (_v, i) => page.locator('[data-testid=view-group]').selectOption(['category', 'product', 'type'][i % 3]),
       (_v, i) => `g=${['category', 'product', 'type'][i % 3]}`,
     ),
     // Approvals severity filter (the view toolbar writes ?sev=).
@@ -195,6 +212,13 @@ for (const lang of LANGS) {
       (_v, i) =>
         page.evaluate((m) => window.next.router.push(`/dashboard/approvals/pay-run?m=${m}`), i % 2 === 0 ? -1 : 0),
       (_v, i) => `m=${i % 2 === 0 ? -1 : 0}`,
+    ),
+    // A closed receipt opens on the receiving page's own route (UNSLOP-08: this is what every row of "קבלות" does).
+    await check(
+      `[${lang}] a closed receipt and back to the list`,
+      '/dashboard/receiving',
+      (_v, i) => page.evaluate((q) => window.next.router.push(`/dashboard/receiving?${q}`), RECEIVING_STEPS[i % 2]),
+      (_v, i) => RECEIVING_STEPS[i % 2],
     ),
   );
   const supplier = await firstSupplierPath();

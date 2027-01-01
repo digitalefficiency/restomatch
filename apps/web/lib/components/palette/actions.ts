@@ -1,12 +1,15 @@
+import type { UserRole } from '@restomatch/db';
+import { deliveriesHref } from '@/lib/nav/deliveries';
 import type { PaletteAction } from './sections';
 import type { PaletteCopy } from './copy';
 
 /**
  * The palette's "פעולות". Every action is a link: money moves (`money: true`)
  * open their confirm screen and never act from the palette. The caller drops
- * the ones the role cannot open (`canSeeRoute(role, href)`).
+ * the ones the role cannot open (`canSeeRoute(role, href)`). `role` only decides
+ * where "receive a delivery" leads: a receiver's deliveries wait on their home.
  */
-export function defaultActions(c: PaletteCopy): PaletteAction[] {
+export function defaultActions(c: PaletteCopy, role?: UserRole): PaletteAction[] {
   return [
     {
       id: 'approvals',
@@ -38,7 +41,7 @@ export function defaultActions(c: PaletteCopy): PaletteAction[] {
     {
       id: 'receive',
       label: c.actions.receive,
-      href: '/dashboard/receiving',
+      href: deliveriesHref(role),
       keywords: ['משלוח', 'קבלה', 'receive'],
     },
     {

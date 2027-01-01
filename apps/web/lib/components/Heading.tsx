@@ -1,9 +1,10 @@
 import { cn } from './cn';
 
 const levelStyles: Record<1 | 2 | 3 | 4, string> = {
-  // One scale for every screen (DS3 type scale 28/24/16/14; weights stop at 600).
-  1: 'text-[28px] leading-9 font-semibold',
-  2: 'text-2xl font-semibold',
+  // One scale for every screen (DS3 SPEC §3; weights stop at 600). UNSLOP-07 (item 16 of the report):
+  // every page title is 24/32 and a section title 20/28, the same roles `PageHeader` and settings read.
+  1: 'text-title-lg',
+  2: 'text-title-md',
   3: 'text-base font-semibold',
   4: 'text-sm font-semibold',
 };

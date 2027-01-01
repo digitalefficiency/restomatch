@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { ArrowRight, CheckCircle2, FileSpreadsheet, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, FileSpreadsheet, TriangleAlert } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Badge,
@@ -72,8 +72,6 @@ async function readFile(file: File): Promise<FileInput> {
   }
   return { filename: file.name, base64: arrayBufferToBase64(await file.arrayBuffer()) };
 }
-
-const fwd = 'h-4 w-4 rtl:-scale-x-100';
 
 /**
  * Contract price-list import, modelled on the catalog import. W2-12: one
@@ -229,7 +227,7 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
       </ol>
 
       {step === 'SOURCE' && (
-        <Card elevated flow>
+        <Card elevated>
           <Field label={t('import.pickSupplier')} htmlFor="ci-supplier" className="mb-4">
             <Select id="ci-supplier" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
               <option value="">{t('import.pickSupplierOption')}</option>
@@ -279,16 +277,16 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
           )}
           <div className="mt-4 flex items-center gap-2">
             <Button variant="primary" disabled={!file || !supplierId} loading={importPreview.isPending} onClick={handlePreview}>
-              {t('import.analyze')} <ArrowRight className={fwd} aria-hidden="true" />
+              {t('import.analyze')}
             </Button>
           </div>
         </Card>
       )}
 
       {step === 'MAP' && preview && (
-        <Card elevated flow>
+        <Card elevated>
           <p className="mb-3 text-sm text-muted">
-            {t('import.rowsDetected', { count: formatNumber(preview.rowCount, locale) })}
+            {t('import.rowsDetected', { count: preview.rowCount })}
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {FIELDS.map((key) => (
@@ -368,7 +366,7 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
           {!mappingOk && <p className="mt-3 text-sm text-warn">{t('import.mapRequired')}</p>}
           <div className="mt-4 flex items-center gap-2">
             <Button variant="primary" disabled={!mappingOk || !datesOk} loading={importDiff.isPending} onClick={handleReview}>
-              {t('import.review')} <ArrowRight className={fwd} aria-hidden="true" />
+              {t('import.review')}
             </Button>
             <Button variant="ghost" onClick={() => setStep('SOURCE')}>
               {t('import.back')}
@@ -392,18 +390,18 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
       )}
 
       {step === 'DONE' && result && (
-        <Card elevated flow className="text-center">
+        <Card elevated className="text-center">
           <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden="true" />
           <p className="mt-3 text-base font-semibold text-ink" role="status">
             {t('import.doneTitle')}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2 text-sm">
-            <Badge tone="accent">{t('import.created', { count: formatNumber(result.created, locale) })}</Badge>
-            <Badge tone="info">{t('import.updated', { count: formatNumber(result.updated, locale) })}</Badge>
+            <Badge tone="accent">{t('import.created', { count: result.created })}</Badge>
+            <Badge tone="info">{t('import.updated', { count: result.updated })}</Badge>
             {result.excluded > 0 && <Badge tone="neutral">{t('import.excluded', { count: result.excluded })}</Badge>}
             {result.skipped.length > 0 && (
               <Badge tone="warning">
-                {t('import.skippedCount', { count: formatNumber(result.skipped.length, locale) })}
+                {t('import.skippedCount', { count: result.skipped.length })}
               </Badge>
             )}
           </div>
@@ -412,18 +410,24 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
               <p className="mb-2 text-xs font-semibold text-warn">{t('import.skippedTitle')}</p>
               <ul className="space-y-1 text-xs text-muted">
                 {result.skipped.slice(0, 20).map((s) => (
-                  <li key={`${s.row}-${s.reason}`}>
+                  <li key={`${s.row}-${s.reason}`} className="line-clamp-3 break-words">
                     {t('import.skippedItem', {
                       row: formatNumber(s.row, locale),
                       label: s.label,
                       reason: t(`import.reasons.${s.reason}`),
                     })}
+                    {s.inFile ? (
+                      <>
+                        {' '}
+                        · {t('import.inFile')} <bdi dir="ltr">{s.inFile}</bdi>
+                      </>
+                    ) : null}
                   </li>
                 ))}
               </ul>
               {result.skipped.length > 20 ? (
                 <p className="mt-2 text-xs text-subtle">
-                  {t('import.skippedMore', { count: formatNumber(result.skipped.length - 20, locale) })}
+                  {t('import.skippedMore', { count: result.skipped.length - 20 })}
                 </p>
               ) : null}
             </div>
@@ -482,7 +486,7 @@ function ReviewStep({
   }
 
   return (
-    <Card elevated flow>
+    <Card elevated>
       <h2 className="text-base font-semibold text-ink">{t('import.reviewTitle')}</h2>
       <p className="mt-1 text-sm text-muted">{t('import.reviewBody')}</p>
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('import.reviewCaption')}>
@@ -523,6 +527,12 @@ function ReviewStep({
                 <p className="truncate font-medium text-ink">{name}</p>
                 <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
                   <Badge tone={CHIP_TONE[r.chip]}>{t(`import.chips.${r.chip}`)}</Badge>
+                  {r.inFile ? (
+                    <span className="line-clamp-3 break-words">
+                      {t('import.line', { row: formatNumber(r.rowId, locale) })} · {t('import.inFile')}{' '}
+                      <bdi dir="ltr">{r.inFile}</bdi>
+                    </span>
+                  ) : null}
                   {r.reason ? <span>{t(`import.reasons.${r.reason}`)}</span> : null}
                   {r.deltaPct != null ? (
                     <span className="num">

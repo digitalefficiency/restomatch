@@ -143,7 +143,7 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
       {/* In-app navigation skips beforeunload: a product-link click with unsaved edits asks first. */}
       <ConfirmDialog
         open={leaveTo != null}
-        title={t('names.leaveTitle', { count: formatNumber(dirty, locale) })}
+        title={t('names.leaveTitle', { count: dirty })}
         body={t('names.leaveBody')}
         confirmLabel={t('names.leave')}
         cancelLabel={t('names.stay')}

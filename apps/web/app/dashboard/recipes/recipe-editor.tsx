@@ -108,7 +108,7 @@ export function RecipeEditor({ recipeId, startAsSub = false, readOnly = false }:
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const [loaded, setLoaded] = useState(!recipeId);
-  // "נסה בלי לשמור": a trial of the draft — the preview runs, nothing can be saved.
+  // "נסו בלי לשמור": a trial of the draft — the preview runs, nothing can be saved.
   const [trial, setTrial] = useState(false);
 
   const loadFrom = (d: Detail) => {
@@ -366,7 +366,7 @@ export function RecipeEditor({ recipeId, startAsSub = false, readOnly = false }:
       </fieldset>
 
       <aside className="space-y-4 lg:sticky lg:top-36 lg:self-start">
-        <Card flow className="space-y-3" data-testid="recipe-live">
+        <Card className="space-y-3" data-testid="recipe-live">
           <LiveSummary isSub={isSub} live={live} saved={r} pending={preview.pending} error={preview.error} />
           {readOnly ? (
             <p className="rounded-lg bg-surface-2 p-2 text-xs text-muted" data-testid="recipe-readonly">

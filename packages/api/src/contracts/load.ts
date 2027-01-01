@@ -7,16 +7,19 @@ import {
   lte,
   or,
   products,
+  restaurants,
   sql,
   supplierContractPrices,
   type Database,
 } from '@restomatch/db';
 import type { PoLineInput } from '@restomatch/matching';
-import { contractInForce, contractPriceInUnit, indexContracts, type ContractRow } from './core';
+import { featureEnabled } from '../lib/features';
+import { contractInForce, contractPriceInUnit, indexContracts, localDateKey, type ContractRow } from './core';
 
 /**
- * Contract rows covering `day` for one supplier and a set of products. Scoped by
- * restaurant_id explicitly (runs on the worker's service connection too).
+ * Contract rows covering `day` (with `until`: any day from `day` to it) for one
+ * supplier and a set of products. Scoped by restaurant_id explicitly (runs on
+ * the worker's service connection too).
  */
 export async function loadContractsInForce(
   db: Database,
@@ -24,6 +27,7 @@ export async function loadContractsInForce(
   supplierId: string,
   productIds: string[],
   day: string,
+  until: string = day,
 ): Promise<ContractRow[]> {
   if (productIds.length === 0) return [];
   return db
@@ -44,10 +48,22 @@ export async function loadContractsInForce(
         eq(supplierContractPrices.restaurantId, restaurantId),
         eq(supplierContractPrices.supplierId, supplierId),
         inArray(supplierContractPrices.productId, productIds),
-        lte(supplierContractPrices.validFrom, day),
+        lte(supplierContractPrices.validFrom, until),
         or(isNull(supplierContractPrices.validTo), gte(supplierContractPrices.validTo, day)),
       ),
     );
+}
+
+/**
+ * Rule 3: the contract is a CEILING. Its price on `day` when the order is above it
+ * or has none; null when the order's price stands, so a supplier billing the
+ * (lower) PO price never shows a false PRICE_LOWER.
+ */
+function ceilingOn(rows: ContractRow[], day: string, unit: string, ordered: number | null): number | null {
+  const contract = contractInForce(rows, day);
+  const price = contract && contractPriceInUnit(contract, unit);
+  if (price === null || !(price > 0)) return null; // a ≤ 0 contract is never a ceiling
+  return ordered !== null && ordered <= price ? null : price;
 }
 
 /**
@@ -70,15 +86,36 @@ export async function applyContractPrices(
   let applied = 0;
   const out = poLines.map((l) => {
     if (!l.productId) return l;
-    const contract = contractInForce(byKey.get(`${supplierId}:${l.productId}`) ?? [], day);
-    if (!contract) return l;
-    const price = contractPriceInUnit(contract, l.unit);
-    if (price === null || !(price > 0)) return l; // a ≤ 0 contract is never a ceiling
-    // Rule 3: the contract is a CEILING — a PO priced at or below it stands, so a
-    // supplier billing the (lower) PO price never shows a false PRICE_LOWER.
-    if (l.unitPriceExpected !== null && l.unitPriceExpected <= price) return l;
+    const price = ceilingOn(byKey.get(`${supplierId}:${l.productId}`) ?? [], day, l.unit, l.unitPriceExpected);
+    if (price === null) return l;
     applied += 1;
     return { ...l, unitPriceExpected: price };
   });
   return { poLines: out, applied };
+}
+
+/**
+ * Rule 3 for the delivery notes of a month invoice, where one date cannot stand for
+ * all: each line is held against the contract of the day it came. Returns the price
+ * of each line, its own where no contract is below it or the feature is off.
+ */
+export async function contractPricesByDelivery(
+  db: Database,
+  restaurantId: string,
+  supplierId: string,
+  lines: ReadonlyArray<{ productId: string | null; unit: string; price: number | null; receivedAt: Date }>,
+): Promise<Array<number | null>> {
+  const own = lines.map((l) => l.price);
+  const productIds = [...new Set(lines.flatMap((l) => l.productId ?? []))];
+  if (productIds.length === 0) return own;
+  const [restaurant] = await db
+    .select({ settings: restaurants.settings, timezone: restaurants.timezone })
+    .from(restaurants)
+    .where(eq(restaurants.id, restaurantId))
+    .limit(1);
+  if (!featureEnabled(restaurant?.settings, 'contracts')) return own;
+  const days = lines.map((l) => localDateKey(l.receivedAt, restaurant?.timezone ?? 'Asia/Jerusalem'));
+  const [first, last] = [days.reduce((a, b) => (b < a ? b : a)), days.reduce((a, b) => (b > a ? b : a))];
+  const byKey = indexContracts(await loadContractsInForce(db, restaurantId, supplierId, productIds, first, last));
+  return lines.map((l, i) => (l.productId ? ceilingOn(byKey.get(`${supplierId}:${l.productId}`) ?? [], days[i]!, l.unit, l.price) : null) ?? l.price);
 }

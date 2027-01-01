@@ -1,5 +1,6 @@
 import { Badge } from '@/lib/components';
-import { formatDate, formatNumber } from '@/lib/i18n/format';
+import { formatDay } from '@/lib/components/money/format';
+import { formatNumber } from '@/lib/i18n/format';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { settings as settingsMessages } from '@/lib/i18n/messages/settings';
 import type { MessageKey } from '@/lib/i18n/translate';
@@ -33,8 +34,8 @@ export async function PlanUsageSection({ data }: { data: PlanUsageInput & { impl
       >
         {days !== null ? (
           <p className="mt-2 text-xs text-muted" data-record="">
-            {t('plan.trialLeft', { days: formatNumber(days, locale) })}
-            {data.trialEndsAt ? ` · ${formatDate(data.trialEndsAt, locale)}` : ''}
+            {t('plan.trialLeft', { days })}
+            {data.trialEndsAt ? ` · ${formatDay(data.trialEndsAt, locale)}` : ''}
           </p>
         ) : null}
         {data.implicit ? <p className="mt-2 text-xs text-muted">{t('plan.implicit')}</p> : null}

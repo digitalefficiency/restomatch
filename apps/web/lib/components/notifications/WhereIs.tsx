@@ -26,8 +26,10 @@ export function recordOfPath(pathname: string): { kind: 'invoice' | 'po' | 'supp
 /**
  * In-shell 404 (W2-08 §5.6): if the record is in another branch the viewer is a
  * member of, say so and offer "פתחו שם" through the branch-aware
- * `/dashboard/go?r=&to=` link. Otherwise (foreign tenant, or no such id — the
- * server answers both the same) it renders nothing.
+ * `/dashboard/go?r=&to=` link: a plain one, because that address changes the
+ * session's branch, and Next would fetch it before anyone pressed. Otherwise
+ * (foreign tenant, or no such id — the server answers both the same) it renders
+ * nothing.
  */
 export function WhereIs() {
   const t = useT(nav);
@@ -45,7 +47,7 @@ export function WhereIs() {
       <p className="text-sm text-ink">
         {t('whereIs.belongs', { branch: '⁨' + q.data.name + '⁩' })}
       </p>
-      <LinkButton href={href} variant="primary" className="min-h-[44px]" data-testid="where-is-open">
+      <LinkButton hard href={href} variant="primary" className="min-h-[44px]" data-testid="where-is-open">
         {t('whereIs.open')}
       </LinkButton>
     </div>

@@ -64,7 +64,7 @@ async function login(browser: Browser, who: string, locale: 'he' | 'en', width: 
 const heroText = async (page: Page) =>
   (await page.locator('main section').first().innerText())
     .replace(/\s+/g, ' ')
-    .replace(/\d+ חשבוניות \([^)]*\) ממתינות לשיוך להזמנה[^.]*\./u, '');
+    .replace(/(?:\d+ חשבוניות|חשבונית אחת) \([^)]*\) ממתינ(?:ות|ה) לשיוך להזמנה[^.]*\./u, '');
 
 async function main() {
   await mkdir(SHOTS, { recursive: true });

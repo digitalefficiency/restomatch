@@ -1,26 +1,34 @@
 'use client';
 
 import { useState } from 'react';
+import type { inferRouterOutputs } from '@trpc/server';
+import type { AppRouter } from '@restomatch/api';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Copy } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Button, cn, useToast } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDate } from '@/lib/i18n/format';
+import { formatDateTime } from '@/lib/i18n/format';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import type { SendState } from './order-logic';
+
+export type SendStatusData = inferRouterOutputs<AppRouter>['orders']['sendStatus'];
 
 /** The PO page re-reads the send state this often until it is final (brief: ≤ 60 s). */
 export const SEND_STATUS_POLL_MS = 30_000;
 
 /**
- * orders.sendStatus, polled until final (queued → sent / failed / skipped). `guess`
- * is what the screen knows before the first read (the channel just picked).
+ * orders.sendStatus, polled until final (queued → sent / failed / skipped). `initial` is
+ * the server's own read, so a page opens with the true state instead of a guess.
  */
-export function useSendStatus(poId: string | null, { enabled = true }: { enabled?: boolean } = {}) {
+export function useSendStatus(
+  poId: string | null,
+  { enabled = true, initial }: { enabled?: boolean; initial?: SendStatusData } = {},
+) {
   return trpc.orders.sendStatus.useQuery(
     { poId: poId ?? '00000000-0000-0000-0000-000000000000' },
     {
       enabled: enabled && !!poId,
+      initialData: initial,
       refetchInterval: (q) => (q.state.data?.final ? false : SEND_STATUS_POLL_MS),
       refetchOnWindowFocus: true,
       retry: false,
@@ -34,9 +42,7 @@ export function useSendStatusText() {
   const locale = useLocale();
   return (state: SendState, channel: 'email' | 'whatsapp' | null, sentAt: string | null) => {
     if (state === 'sent') {
-      const time = sentAt
-        ? `${formatDate(sentAt, locale, { day: '2-digit', month: '2-digit' })} ${formatDate(sentAt, locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
-        : '';
+      const time = sentAt ? formatDateTime(sentAt, locale) : '';
       return t(channel === 'whatsapp' ? 'sendStatus.sentWhatsapp' : 'sendStatus.sentEmail', { time }).replace(/ · $/, '');
     }
     if (state === 'failed' || state === 'skipped') return t('sendStatus.failed');
@@ -94,7 +100,8 @@ export function SendStatusNote({
     }
   }
 
-  const line = text(state, channel, sentAt);
+  // The order page writes the time once, in its line of times.
+  const line = text(state, channel, variant === 'inline' ? null : sentAt);
   if (variant === 'hero') {
     return (
       <div data-testid="send-status" data-state={state} className={className}>

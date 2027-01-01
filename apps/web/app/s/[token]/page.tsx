@@ -96,7 +96,7 @@ export default async function SupplierPortalPage({ params }: { params: Promise<{
         <p>
           {t('portal.orderNumber', { number: v.poNumber })}
           {v.expectedDeliveryAt
-            ? ` · ${t('portal.delivery', { date: formatDate(v.expectedDeliveryAt, locale, { dateStyle: 'medium' }) })}`
+            ? ` · ${t('portal.delivery', { date: formatDate(v.expectedDeliveryAt, locale) })}`
             : null}
         </p>
         <p className="flex items-center gap-1.5 text-muted">

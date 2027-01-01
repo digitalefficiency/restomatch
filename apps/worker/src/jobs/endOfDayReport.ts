@@ -134,7 +134,7 @@ export function openCreditsFigure(ils: { excl: number; incl: number; vat: number
   const parts: string[] = [];
   if (ag(ils?.excl) > 0) parts.push(f(ag(ils?.excl)));
   if (ag(ils?.incl) > 0) parts.push(`${f(ag(ils?.incl))} כולל מע״מ (חשבוניות כפולות)`);
-  if (ag(ils?.vat) > 0) parts.push(`${f(ag(ils?.vat))} מע״מ (הפרשי מע״מ)`);
+  if (ag(ils?.vat) > 0) parts.push(`${f(ag(ils?.vat))} מע״מ (פערי מע״מ)`);
   return parts.length ? parts.join(' + ') : null;
 }
 

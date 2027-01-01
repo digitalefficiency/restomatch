@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   coverText,
   legacyTarget,
   deltaOf,
+  isOpenMonth,
   monthKey,
   monthOptions,
   monthsBetween,
@@ -14,6 +16,10 @@ import {
   statusOf,
   totalsOf,
 } from '../monthly/logic';
+import { createTranslator } from '@/lib/i18n/translate';
+import { overview } from '@/lib/i18n/messages/overview';
+import { formatIls } from '@/lib/money';
+import { sameDaysChange } from '../../home/same-days';
 
 // 25.10.2026 09:40 Israel (the lab clock).
 const NOW = new Date('2026-10-25T06:40:00Z');
@@ -159,5 +165,46 @@ describe('partner wording (GLOSSARY §1)', () => {
       typeof o === 'string' ? [o] : o && typeof o === 'object' ? Object.values(o).flatMap(values) : [];
     const banned = /דריש|תביע|מחלוק|חוב(?![א-ת])|באיחור|לגבות|לגבייה|ויתרנו/;
     expect(values(he).filter((v) => banned.test(v))).toEqual([]);
+  });
+});
+
+/**
+ * 1.1: the home said "up 743 ₪ vs the same days in December" and the report "down 582.29 ₪ vs December"
+ * about the same month. While a month is open both say the ONE sentence of the home.
+ */
+describe('an open month is compared with the same days, in the home’s own sentence', () => {
+  const t = createTranslator('he', overview);
+  const plain = (s: string) => s.replace(/[\u2066-\u2069\u200e\u200f]/g, '');
+  const figures = (over: object) => ({ leakIls: 0, invoiceCount: 0, matchedInvoiceCount: 0, pendingLinkCount: 0, awaitingQuestionCount: 0, awaitingCountCount: 0, spendIls: 0, invoicesWithLeak: 0, monthStart: '2026-12-31T22:00:00.000Z', ...over });
+  const jan1 = figures({ leakIls: 808, invoiceCount: 3, matchedInvoiceCount: 3, spendIls: 9000, invoicesWithLeak: 2 });
+  const dec1 = figures({ monthStart: '2026-11-30T22:00:00.000Z', leakIls: 65, invoiceCount: 2, matchedInvoiceCount: 2, spendIls: 700, invoicesWithLeak: 1 });
+  const say = (cur: object, prev: object | null) => {
+    const c = sameDaysChange(cur as never, prev as never, t, 'he');
+    return c && ('none' in c ? c.none : plain(`${c.word} ${c.text}`));
+  };
+  it('a rise against the same days; no percent on a thin base', () => {
+    expect(say(jan1, dec1)).toBe(`עלייה של ${plain(formatIls(743, { locale: 'he' }))} לעומת אותם ימים בדצמבר`);
+  });
+  it('no checked invoice in the same days: no figure to compare with', () => {
+    expect(say(jan1, { ...dec1, matchedInvoiceCount: 0, leakIls: 0 })).toBe('אין נתוני השוואה');
+    expect(say(jan1, null)).toBe('אין נתוני השוואה');
+  });
+  it('nothing checked this month yet: nothing is compared', () => {
+    expect(say(figures({}), dec1)).toBeNull();
+  });
+  it.each([
+    ['2026-12-31T22:30:00Z', '2027-01', true], // 1.1 in Israel
+    ['2026-12-31T21:30:00Z', '2026-12', true], // still 31.12
+    ['2027-01-05T10:00:00Z', '2026-12', false],
+    ['2027-01-28T10:00:00Z', '2027-01', true],
+  ])('%s: %s is open = %s', (at, month, open) => {
+    expect(isOpenMonth(month, new Date(at))).toBe(open);
+  });
+  it('the home and the report take the figure from the same loader and the sentence from the same function', () => {
+    const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+    for (const src of [read('../../home/finance.tsx'), read('../monthly/page.tsx')]) {
+      expect(src).toContain('loadHeroPair(THIS_MONTH');
+      expect(src).toContain('sameDaysChange(');
+    }
   });
 });

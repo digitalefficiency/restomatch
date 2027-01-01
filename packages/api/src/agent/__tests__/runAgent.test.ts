@@ -275,7 +275,7 @@ describe('grounding, ₪ and links (§5.5, §5.6)', () => {
       __setAgentClient(m.client);
       const r = await runAgent(appDb, fakeBinding(A, 'bookkeeper'), 'מה עם ריצת התשלומים?');
       expect(r.grounded).toBe(true);
-      expect(r.text).toContain('ממתינות לקישור להזמנה');
+      expect(r.text).toContain('אחת ממתינה לקישור להזמנה');
       expect(r.text).toContain('ניתן לשלם');
       const [res] = toolResults(m.bodies) as Array<{ data: { totals: Record<string, unknown> } }>;
       expect(res!.data.totals.linkCount).toBe(1);

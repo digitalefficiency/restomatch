@@ -123,9 +123,9 @@ describe('DS3 · SPEC §2 colours land on the DS2 roles', () => {
 });
 
 describe('DS3 · tiers keep their meaning (SPEC §2 rules)', () => {
-  const T3: MoneyState[] = ['caught', 'claimed', 'credited', 'returned'];
+  const T3: MoneyState[] = ['caught', 'credited', 'returned'];
 
-  it('T3 (good news) is green: caught, claimed, credited and returned all read the T3 family, never the brand', () => {
+  it('T3 (good news) is green: caught, credited and returned all read the T3 family, never the brand', () => {
     for (const s of T3) expect(moneyStates[s].tier, s).toBe('T3');
     for (const s of T3) expect(moneyStates[s].figure, s).toBe('gold');
     for (const s of T3) expect(status[moneyStates[s].figure as StatusFamily].text, s).toBe(status.gold.text);
@@ -133,6 +133,10 @@ describe('DS3 · tiers keep their meaning (SPEC §2 rules)', () => {
     const css = cssVariables();
     expect(css).toContain(`--c-gold-text: ${channels(status.gold.text)};`);
     expect(css).toContain(`--c-primary: ${channels(status.primary.text)};`);
+  });
+
+  it('money asked for and not back yet is ink, never green (UNSLOP-04, item 15)', () => {
+    expect(moneyStates.claimed).toEqual({ figure: 'ink', tier: 'T2' });
   });
 
   it('only T3 text reads the amount role; every T3 fill, tint, border, ring and gradient stays leaf', () => {

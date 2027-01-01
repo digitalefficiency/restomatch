@@ -1,318 +1,336 @@
-import { Droplets, FileWarning, Percent, Receipt } from 'lucide-react';
+import Link from 'next/link';
+import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import { vatBasisOf } from '@restomatch/api';
+import { LEAK_EXCLUDED_TYPES } from '@restomatch/charts';
 import { heroWithMoney } from '@/lib/heroMoney';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
-import { formatNumber, formatPercent } from '@/lib/i18n/format';
+import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { views as viewsNs } from '@/lib/i18n/messages/views';
 import { leaks as leaksNs } from '@/lib/i18n/messages/leaks';
 import { approvals as approvalsNs } from '@/lib/i18n/messages/approvals';
-import { SectionHeader, cn } from '@/lib/components';
+import { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
+import { overview as overviewNs } from '@/lib/i18n/messages/overview';
+import { cn } from '@/lib/components';
+import { DrillLink } from '@/lib/components/drill';
+import { StatusDot } from '@/lib/components/feedback';
+import { HeroFold, THIN_BASE_INVOICES, agorotOf, heroDelta, heroMonthKey, showsPct, tooEarlyForPct } from '@/lib/components/hero';
+import { HERO_LINK } from '@/lib/components/hero/classes';
 import {
   BreakdownChart,
   DeltaBadge,
-  compareSpanLabel,
-  isThinBase,
   TvMode,
-  ViewToolbar,
+  ViewBar,
+  ViewChartPicker,
+  ViewGroupPicker,
+  ViewNavProvider,
   hasFilters,
   rangeLabel,
+  serializeView,
   toViewInput,
-  type ChartRow,
   type ViewState,
 } from '@/lib/components/views';
 import { discrepancyLabel, displayName } from '../approvals/vocab';
+import { CalcRows, type CalcBasis } from '../home/calc-rows';
 import { LeakStateNote, leakStateOf } from './leak-state';
+import { leakRows } from './rows';
 import { noDataCtaFor } from './states';
-import { DrillLink } from '@/lib/components/drill';
-import { serializeView } from '@/lib/components/views';
+
+/** The VAT basis of every kind of gap, as the server measures them (the home's calculation says it the same way). */
+const BASIS_BY_TYPE: Record<string, CalcBasis> = Object.fromEntries(Object.keys(approvalsHe.types).map((type) => [type, vatBasisOf(type)]));
 
 /**
- * Leak explorer: the hero leak for any period, sliced by supplier / category /
- * product / discrepancy type, compared like-for-like by default, with chart
- * toggle, CSV export, saved views and TV mode. Finance roles only
+ * The leak screen's number and its list, for any period (UNSLOP-04, item 11): one row of controls, one
+ * card in the owner home's words (the leak, its share, the change, "איך הגענו לסכום?"), and the leak by
+ * supplier / category / product / kind of gap with each change in shekels. Finance roles only
  * (owner.leakGrouped is financeProcedure); the page that mounts it is finance-gated.
- * The T1 tile is whole shekels with the exact figure in its title; the rows
- * beside it are at 2 dp with a totals row, so what is added up on screen is
- * what the tile says.
+ * The number is whole shekels with the exact figure in its title; the rows under it are at 2 dp with a
+ * totals row, so what is added up on screen is what the number says.
  */
 export async function LeakExplorer({ view }: { view: ViewState }) {
   const caller = await createServerCaller();
-  const [t, tl, ta, locale] = await Promise.all([getT(viewsNs), getT(leaksNs), getT(approvalsNs), getLocale()]);
+  const [t, tl, ta, th, locale] = await Promise.all([getT(viewsNs), getT(leaksNs), getT(approvalsNs), getT(overviewNs), getLocale()]);
   const input = toViewInput(view);
   const [summary, grouped, options] = await Promise.all([
     caller.owner.leakSummary({ view: input, compare: view.compare }),
     caller.owner.leakGrouped({ view: input, groupBy: view.group, compare: view.compare }),
     caller.owner.viewOptions(),
   ]);
-  // W2-09c · what moved the leak (exec-desktop-19): only against the previous span; a failure hides the chips.
-  const drivers = view.compare === 'prev' ? await caller.owner.leakDrivers({ view: input }).catch(() => null) : null;
-  const breakdownHref = (extra?: Record<string, string>) => {
-    const q = serializeView(view);
-    for (const [k, v] of Object.entries(extra ?? {})) q.set(k, v);
-    const qs = q.toString();
-    return `/dashboard/leaks/breakdown${qs ? `?${qs}` : ''}`;
-  };
+  const breakdownQuery = serializeView(view).toString();
+  const breakdownHref = `/dashboard/leaks/breakdown${breakdownQuery ? `?${breakdownQuery}` : ''}`;
   // H-11: a stripped (no-₪) summary never reaches this finance view; if it did, render nothing.
   const cur = heroWithMoney(summary.current);
   if (!cur) return null;
   const prevMoney = summary.previous ? heroWithMoney(summary.previous) : null;
-  const prev = prevMoney && prevMoney.invoiceCount > 0 ? prevMoney : null;
-  // A comparison period with almost no data gets a calm ₪ difference, not a % alarm.
-  const thinBase = prev ? isThinBase(cur.spendIls, prev.spendIls) : false;
+  // As on the home: a period in which nothing was checked is no base, even when it has invoices.
+  const prev = prevMoney && prevMoney.matchedInvoiceCount > 0 ? prevMoney : null;
+  // Where the home says "מוקדם לאחוז" (or last month has almost no data): a calm ₪ difference, no %.
+  const thinBase = prev ? tooEarlyForPct(cur, prev) : false;
   const whole = (v: number) => formatIls(v, { locale });
   const exact = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });
   const state = leakStateOf(cur);
-  const nowIso = new Date().toISOString();
-  const vs = prev && view.compare !== 'off' ? t('delta.vsSpan', compareSpanLabel(cur, prev, locale, nowIso)) : undefined;
-  // undefined = not compared (nothing shown); null = compared, no base ("no comparison data").
-  const prevOf = <K extends 'leakIls' | 'spendIls' | 'invoicesWithLeak'>(k: K) =>
-    view.compare === 'off' ? undefined : prev ? prev[k] : null;
-
   const labelOf = (key: string, label: string | null, labelEn: string | null) => {
     if (!key) return t('explorer.other');
     if (view.group === 'type') return discrepancyLabel(ta, key);
     if (view.group === 'category') return label ?? key;
     return displayName(locale, label, labelEn) || t('explorer.other');
   };
-  const prevByKey = new Map((grouped.previous ?? []).map((r) => [r.key, r.leakIls]));
-  const rows: ChartRow[] = grouped.rows.map((r) => ({
-    key: r.key || '∅',
-    label: labelOf(r.key, r.label, r.labelEn),
-    value: r.leakIls,
-    count: r.count,
-    // An empty comparison period (no checked invoices) has no base: neutral "—", never a red ▲ +₪X.
-    previous: grouped.previous && prev ? (prevByKey.get(r.key) ?? 0) : null,
-  }));
-  // W2-09c: groups past the shown rows are one "אחר" row, so Σ rows = the groups' total.
-  if (grouped.otherIls > 0) {
-    rows.push({ key: '__other', label: t('explorer.other'), value: grouped.otherIls, count: grouped.otherCount, previous: null } as ChartRow);
-  }
+  // An empty comparison period (no checked invoices) has no base: "—", never a rise from ₪0.
+  const { rows, hasOther } = leakRows(grouped, prev !== null);
+  const chartRows = rows.map((r) => {
+    // The remainder of a long list: its own word (not "ללא שיוך"), and no count (the server counts its groups, not its gaps).
+    const rest = hasOther && r === rows[rows.length - 1];
+    return {
+      key: r.key || '∅',
+      label: rest ? t('explorer.rest') : labelOf(r.key, r.label, r.labelEn),
+      value: r.leakIls,
+      count: rest ? undefined : r.count,
+      previous: r.previousIls,
+    };
+  });
   const linesTotal =
     (grouped.rows.reduce((s, r) => s + Math.round(r.leakIls * 100), 0) + Math.round(grouped.otherIls * 100)) / 100;
   const groupName = t(`groups.${view.group}`);
   const range = rangeLabel(view.period, cur.monthStart, cur.monthEnd, locale);
   const leakLabel = view.period === 'this_month' ? t('kpis.leakMonth') : t('kpis.leak');
-  const top = rows
+  const top = chartRows
+    .filter((r) => r.value > 0)
     .slice(0, 3)
     .map((r) => `${r.label} ${exact(r.value)}`)
     .join(', ');
 
+  // Against what, in words: the same days of last month, a whole month by name, or the dates themselves.
+  const monthName = (iso: string, year = false) => formatDate(iso, locale, { month: 'long', ...(year ? { year: 'numeric' as const } : {}) });
+  const against = !prev
+    ? null
+    : view.period === 'this_month'
+      ? th('hero.delta.vsSameDays', { month: monthName(prev.monthStart, view.compare === 'yoy') })
+      : view.period === 'last_month'
+        ? t('delta.vsMonth', { month: monthName(prev.monthStart, view.compare === 'yoy') })
+        : t('delta.vsRange', { range: rangeLabel('custom', prev.monthStart, prev.monthEnd, locale) });
+  const delta = view.compare === 'off' ? null : heroDelta(cur, prev);
+  // What is read decides: a change shown as 0 ₪ is no rise.
+  const change = delta && Math.round(Math.abs(delta.amountIls)) === 0 ? { ...delta, direction: 'same' as const } : delta;
+  const changePct = change?.pct != null && !thinBase ? ` (${formatNumber(Math.abs(change.pct), locale, { style: 'percent', maximumFractionDigits: 0 })})` : '';
+  const pct = showsPct(cur) && cur.leakPct != null ? formatPercent(cur.leakPct, locale, 1) : null;
+  const filtered = hasFilters(view);
+  // The rows of the calculation come from the month's report: only for one whole, unfiltered month.
+  const calcMonth = !filtered && (view.period === 'this_month' || view.period === 'last_month') ? heroMonthKey(cur.monthStart, cur.monthEnd) : null;
+
   return (
     <section className="mb-12" aria-labelledby="leak-explorer">
-      {/* On a phone the T1 must sit in the first half of the screen: the section intro is desktop-only. */}
-      <div className="hidden sm:block">
-        <SectionHeader title={t('explorer.title')} subtitle={t('explorer.subtitle')} />
-      </div>
-      <ViewToolbar
-        page="leaks"
-        view={view}
-        period
-        compare
-        group
-        chart
-        density
-        tv
-        saved
-        filters={['supplier', 'category', 'type', 'severity', 'status']}
-        options={options}
-        exportData={{
-          columns: [
-            { key: 'item', label: groupName },
-            { key: 'leak', label: t('explorer.colLeak') },
-            { key: 'count', label: t('explorer.colCount') },
-            ...(grouped.previous ? [{ key: 'previous', label: t('explorer.colPrev') }] : []),
-          ],
-          rows: rows.map((r) => ({ item: r.label, leak: r.value, count: r.count, previous: r.previous })),
-        }}
-      />
+      <ViewNavProvider view={view}>
+        <ViewBar
+          page="leaks"
+          range={range}
+          filters={['supplier', 'category', 'type', 'severity', 'status']}
+          options={options}
+          exportData={{
+            columns: [
+              { key: 'item', label: groupName },
+              { key: 'leak', label: t('explorer.colLeak') },
+              { key: 'count', label: t('explorer.colCount') },
+              ...(grouped.previous ? [{ key: 'previous', label: t('explorer.colPrev') }] : []),
+            ],
+            rows: chartRows.map((r) => ({ item: r.label, leak: r.value, count: r.count ?? null, previous: r.previous })),
+          }}
+        />
 
-      <TvMode active={view.tv}>
-        <h2 id="leak-explorer" className="mb-3 text-sm font-semibold text-muted">
-          {range}
-          {hasFilters(view) ? <span className="ms-2 text-xs font-normal text-subtle">· {t('filteredNote')}</span> : null}
-        </h2>
+        <TvMode active={view.tv}>
+          <div
+            data-view-region
+            data-view-summary={t('explorer.summary', {
+              range,
+              leak: exact(cur.leakIls),
+              invoices: cur.matchedInvoiceCount,
+            })}
+            className="aria-busy:opacity-60 motion-safe:transition-opacity"
+          >
+            {state === 'noData' ? (
+              <>
+                <h2 id="leak-explorer" className="sr-only">{`${leakLabel}, ${range}`}</h2>
+                <LeakStateNote
+                  state="noData"
+                  labels={{ title: tl('states.noData'), hint: tl('states.noDataHint') }}
+                  cta={noDataCtaFor(((await auth())?.user as { role?: string } | undefined)?.role, tl('states.noDataCta'))}
+                />
+              </>
+            ) : (
+              <div className="rounded-card border border-line-rule bg-surface px-4 pt-4 shadow-e1 sm:px-6 sm:pt-5" data-testid="leak-card" data-state={state}>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                  {state === 'leak' ? <StatusDot tone="leak" /> : null}
+                  <h2 id="leak-explorer" className="text-body font-medium text-fg">
+                    {leakLabel}
+                  </h2>
+                  <span className="text-body-sm text-fg-tertiary">
+                    {view.period === 'this_month' ? th('hero.period', { month: monthName(cur.monthStart) }) : range}
+                    {filtered ? ` · ${t('filteredNote')}` : null}
+                  </span>
+                </div>
 
-        <div
-          data-view-region
-          data-view-summary={t('explorer.summary', {
-            range,
-            leak: exact(cur.leakIls),
-            invoices: formatNumber(cur.matchedInvoiceCount, locale),
-          })}
-          className="aria-busy:opacity-60 motion-safe:transition-opacity"
-        >
-          {state === 'noData' ? (
-            <LeakStateNote state="noData" labels={{ title: tl('states.noData'), hint: tl('states.noDataHint') }}
-              cta={noDataCtaFor(((await auth())?.user as { role?: string } | undefined)?.role, tl('states.noDataCta'))}
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {/* T1 — the leak: whole shekels, the exact figure in the title (and read out). */}
-              <Tile
-                label={leakLabel}
-                icon={<Droplets className="h-4 w-4" />}
-                hero={state === 'leak'}
-                testId="explorer-leak"
-                amount={cur.leakIls}
-                title={exact(cur.leakIls)}
-                value={
-                  state === 'clean' ? (
-                    tl('states.clean', { count: formatNumber(cur.matchedInvoiceCount, locale) })
-                  ) : (
-                    // The number is a door to the rows that sum to it (the drill contract).
-                    <DrillLink href={breakdownHref()} totalAgorot={Math.round(cur.leakIls * 100)} label={leakLabel} rows={cur.invoicesWithLeak}>
-                      {whole(cur.leakIls)}
-                    </DrillLink>
-                  )
-                }
-                calm={state === 'clean'}
-                hint={
-                  <>
-                    <DeltaBadge current={cur.leakIls} previous={prevOf('leakIls')} compare={view.compare} thinBase={thinBase} vs={vs} showAmount />
-                    {drivers && drivers.drivers.length > 0 ? (
-                      <ul className="mt-2 flex flex-wrap gap-2 [@media(pointer:fine)]:gap-1.5" aria-label={tl('hub.drivers.label')} data-testid="leak-drivers" data-record="">
-                        {drivers.drivers.map((d) => {
-                          const name = labelOf(d.key, d.label, d.labelEn);
-                          const sign = d.deltaAgorot > 0 ? '+' : '−';
-                          const amount = `${sign}${whole(Math.abs(d.deltaAgorot) / 100)}`;
-                          return (
-                            <li key={d.key || 'none'}>
-                              <DrillLink
-                                href={d.key ? breakdownHref({ sup: d.key }) : breakdownHref()}
-                                totalAgorot={d.currentAgorot}
-                                label={`${name} ${amount}`}
-                                className={cn(
-                                  'inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-semibold ring-1 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:px-2.5',
-                                  d.deltaAgorot > 0 ? 'bg-surface-2 text-ink ring-line' : 'bg-primary/10 text-primary ring-primary/30',
-                                )}
-                              >
-                                <bdi className="tabular-nums">{amount}</bdi> {name}
-                              </DrillLink>
-                            </li>
-                          );
-                        })}
-                        {drivers.otherAgorot !== 0 ? (
-                          // inline-flex drops whitespace-only text between children: the gap is the space (lab: '−74 ₪אחר').
-                          <li className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs text-muted ring-1 ring-line [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:px-2.5" data-testid="leak-drivers-other">
-                            <bdi className="tabular-nums">{`${drivers.otherAgorot > 0 ? '+' : '−'}${whole(Math.abs(drivers.otherAgorot) / 100)}`}</bdi>
-                            <span>{tl('hub.drivers.other')}</span>
-                          </li>
-                        ) : null}
-                      </ul>
+                {/* T1 — the leak: whole shekels, the exact figure in the title (and read out); a door to the rows that sum to it. */}
+                <p className="mt-1 text-metric-hero text-fg" title={exact(cur.leakIls)} data-testid="explorer-leak" data-amount={cur.leakIls}>
+                  <bdi>
+                    {state === 'clean' ? (
+                      whole(cur.leakIls)
+                    ) : (
+                      <DrillLink href={breakdownHref} totalAgorot={agorotOf(cur.leakIls)} label={leakLabel} rows={cur.invoicesWithLeak}>
+                        {whole(cur.leakIls)}
+                      </DrillLink>
+                    )}
+                  </bdi>
+                  <span className="sr-only"> ({exact(cur.leakIls)})</span>
+                </p>
+
+                {cur.spendIls > 0 ? (
+                  <p className="mt-1 text-body tabular-nums text-fg-secondary" data-testid="explorer-pct">
+                    {pct ? (
+                      <>
+                        <b className="font-semibold text-fg">{pct}</b> {th('hero.pctOfChecked')}
+                      </>
                     ) : null}
-                  </>
-                }
-              />
-              <Tile
-                label={t('kpis.pct')}
-                icon={<Percent className="h-4 w-4" />}
-                value={cur.leakPct != null ? formatPercent(cur.leakPct, locale, 1) : '—'}
-                hint={
-                  <DeltaBadge
-                    current={cur.leakPct ?? 0}
-                    previous={view.compare === 'off' ? undefined : prev ? (prev.leakPct ?? 0) : null}
-                    compare={view.compare}
-                    thinBase={thinBase}
-                    kind="ratio"
-                    bare
-                  />
-                }
-              />
-              <Tile
-                label={t('kpis.spend')}
-                icon={<Receipt className="h-4 w-4" />}
-                value={whole(cur.spendIls)}
-                title={exact(cur.spendIls)}
-                hint={<DeltaBadge current={cur.spendIls} previous={prevOf('spendIls')} compare={view.compare} thinBase={thinBase} neutral bare />}
-              />
-              <Tile
-                label={t('kpis.invoices')}
-                icon={<FileWarning className="h-4 w-4" />}
-                value={t('kpis.invoicesOf', {
-                  with: formatNumber(cur.invoicesWithLeak, locale),
-                  total: formatNumber(cur.matchedInvoiceCount, locale),
-                })}
-                hint={
-                  <DeltaBadge current={cur.invoicesWithLeak} previous={prevOf('invoicesWithLeak')} compare={view.compare} thinBase={thinBase} kind="count" bare />
-                }
-              />
-            </div>
-          )}
+                    {th(pct ? 'hero.pctBase' : 'hero.spendBase', { spend: whole(cur.spendIls) })}
+                  </p>
+                ) : null}
+                {!pct && cur.matchedInvoiceCount < THIN_BASE_INVOICES ? (
+                  <p className="mt-0.5 text-caption text-fg-tertiary">{th('hero.thinBase', { count: cur.matchedInvoiceCount })}</p>
+                ) : null}
 
-          {state === 'noData' ? null : (
-            <div className="mt-4 rounded-2xl border border-line bg-surface p-5 shadow-card">
-              <p className="mb-3 text-sm font-semibold text-subtle">{t('explorer.chartCaption', { group: groupName })}</p>
-              <BreakdownChart
-                rows={rows}
-                chart={view.chart}
-                density={view.density}
-                compare={view.compare}
-                thinBase={thinBase}
-                caption={t('explorer.chartCaption', { group: groupName })}
-                summary={t('explorer.chartSummary', { group: groupName, total: exact(linesTotal), top: top || '—' })}
-                keyHeader={groupName}
-                valueHeader={t('explorer.colLeak')}
-                countHeader={t('explorer.colCount')}
-                emptyText={t('explorer.empty')}
-                digits={2}
-                totalLabel={t('explorer.total')}
-              />
-              {linesTotal - cur.leakIls > 0.005 ? <p className="mt-3 text-xs text-subtle" data-testid="explorer-cap-note">{t('explorer.linesNote')}</p> : null}
-            </div>
-          )}
-        </div>
-      </TvMode>
+                {view.compare === 'off' ? null : change && against ? (
+                  <p
+                    className={cn(
+                      'mt-1.5 flex items-start gap-x-1.5 text-body-sm tabular-nums',
+                      change.direction === 'up' && !thinBase ? 'font-medium text-fg' : 'text-fg-secondary',
+                    )}
+                    data-testid="explorer-delta"
+                    data-direction={change.direction}
+                  >
+                    <ChangeIcon direction={change.direction} bad={change.direction === 'up' && !thinBase} />
+                    <span className="min-w-0">
+                      {change.direction === 'same'
+                        ? th('hero.delta.same')
+                        : `${th(change.direction === 'up' ? 'hero.delta.upBy' : 'hero.delta.downBy', { amount: whole(change.amountIls) })}${changePct}`}{' '}
+                      {against}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-caption text-fg-tertiary" data-testid="explorer-delta" data-direction="none">
+                    {th('hero.delta.none')}
+                  </p>
+                )}
+
+                <HeroFold
+                  className="mt-4"
+                  line={
+                    <span className="tabular-nums" data-testid="explorer-checked">
+                      {state === 'clean'
+                        ? th('hero.clean', { count: cur.matchedInvoiceCount })
+                        : th('hero.checkedLine', { total: cur.matchedInvoiceCount, withLeak: cur.invoicesWithLeak })}
+                    </span>
+                  }
+                  label={th('needs.why')}
+                  panelLabel={th('hero.calcAria')}
+                  testId="explorer-why"
+                  toggleTestId="explorer-why-toggle"
+                  regionClassName="-mx-4 sm:-mx-6"
+                  panelClassName="border-t border-line-rule bg-surface-sunken px-4 pb-4 pt-3.5 sm:px-6 sm:pb-5 sm:pt-4"
+                >
+                  {calcMonth && state === 'leak' ? (
+                    <CalcRows
+                      month={calcMonth}
+                      heroMonthStart={cur.monthStart}
+                      heroAgorot={agorotOf(cur.leakIls)}
+                      basisByType={BASIS_BY_TYPE}
+                      basisWords={{ excl: tl('claims.basis.excl'), incl: tl('claims.basis.incl'), vat: tl('claims.basis.vat'), mixed: tl('claims.mixedBasis') }}
+                      locale={locale}
+                    />
+                  ) : null}
+                  {prev && against && view.compare !== 'off' ? (
+                    <div className="mt-3 text-body-sm first:mt-0" data-testid="explorer-changes">
+                      <h3 className="font-medium text-fg-secondary">{t('explorer.changes', { against })}</h3>
+                      <dl className="mt-1 max-w-md">
+                        <ChangeRow label={t('kpis.pct')} value={pct ?? '—'}>
+                          <DeltaBadge current={cur.leakPct} previous={prev.leakPct} compare={view.compare} thinBase={thinBase} kind="ratio" bare />
+                        </ChangeRow>
+                        <ChangeRow label={t('kpis.spend')} value={whole(cur.spendIls)}>
+                          <DeltaBadge current={cur.spendIls || null} previous={prev.spendIls} compare={view.compare} thinBase={thinBase} neutral bare />
+                        </ChangeRow>
+                        <ChangeRow label={t('kpis.invoices')} value={formatNumber(cur.invoicesWithLeak, locale)}>
+                          <DeltaBadge current={cur.invoicesWithLeak} previous={prev.invoicesWithLeak} compare={view.compare} thinBase={thinBase} kind="count" bare />
+                        </ChangeRow>
+                      </dl>
+                    </div>
+                  ) : null}
+                  <div className="mt-3 text-body-sm text-fg-secondary first:mt-0">
+                    <p>{th('hero.calcCounted')}</p>
+                    <p className="mt-1">{th('hero.calcNotCounted')}</p>
+                    <ul className="list-disc ps-5 marker:text-fg-tertiary">
+                      {[...LEAK_EXCLUDED_TYPES.map((type) => discrepancyLabel(ta, type)), th('hero.calcNotDuplicate')].map((label) => (
+                        <li key={label}>{label}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <p className="mt-3">
+                    <Link href={breakdownHref} className={HERO_LINK}>
+                      {th('hero.calcLink')}
+                    </Link>
+                  </p>
+                </HeroFold>
+              </div>
+            )}
+
+            {state === 'noData' ? null : (
+              <div className="mt-4 rounded-card border border-line-rule bg-surface p-4 shadow-e1 sm:p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <ViewGroupPicker label={t('explorer.by')} />
+                  {/* On a phone the choice of chart is in "סינון". */}
+                  <div className="max-sm:hidden">
+                    <ViewChartPicker />
+                  </div>
+                </div>
+                <BreakdownChart
+                  rows={chartRows}
+                  chart={view.chart}
+                  density={view.density}
+                  compare={view.compare}
+                  thinBase={thinBase}
+                  caption={t('explorer.chartCaption', { group: groupName })}
+                  summary={t('explorer.chartSummary', { group: groupName, total: exact(linesTotal), top: top || '—' })}
+                  keyHeader={groupName}
+                  valueHeader={t('explorer.colLeak')}
+                  countHeader={t('explorer.colCount')}
+                  emptyText={t('explorer.empty')}
+                  digits={2}
+                  totalLabel={t('explorer.total')}
+                />
+                {linesTotal - cur.leakIls > 0.005 ? (
+                  <p className="mt-3 text-caption text-fg-tertiary" data-testid="explorer-cap-note">
+                    {t('explorer.linesNote')}
+                  </p>
+                ) : null}
+              </div>
+            )}
+          </div>
+        </TvMode>
+      </ViewNavProvider>
     </section>
   );
 }
 
-function Tile({
-  label,
-  value,
-  hint,
-  icon,
-  hero = false,
-  calm = false,
-  title,
-  amount,
-  testId,
-}: {
-  label: string;
-  value: React.ReactNode;
-  hint?: React.ReactNode;
-  icon?: React.ReactNode;
-  /** T1: the danger start rail (only when money leaked). */
-  hero?: boolean;
-  /** T3: the clean sentence, calm. */
-  calm?: boolean;
-  title?: string;
-  amount?: number;
-  testId?: string;
-}) {
+function ChangeIcon({ direction, bad }: { direction: 'up' | 'down' | 'same'; bad: boolean }) {
+  const Arrow = direction === 'up' ? TrendingUp : direction === 'down' ? TrendingDown : Minus;
+  return <Arrow className={cn('mt-0.5 h-4 w-4 shrink-0', bad && 'stroke-danger-dot')} aria-hidden="true" />;
+}
+
+/** One figure of the calculation and its change: what the other three cards used to say. */
+function ChangeRow({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
   return (
-    <div
-      className={cn(
-        'relative overflow-hidden rounded-xl border bg-surface p-4',
-        hero ? 'border-danger/35 ps-5' : calm ? 'border-primary/25 bg-primary/5' : 'border-line',
-      )}
-    >
-      {hero ? <div className="absolute inset-y-0 start-0 w-1.5 bg-danger" aria-hidden="true" /> : null}
-      <div className="flex items-center gap-2">
-        {icon ? <span className="text-muted">{icon}</span> : null}
-        <p className="text-sm font-semibold text-subtle">{label}</p>
-      </div>
-      <p
-        className={cn('mt-1.5 font-semibold tabular-nums text-ink', calm ? 'text-base' : hero ? 'text-[28px] font-semibold' : 'text-2xl')}
-        title={title}
-        data-testid={testId}
-        data-amount={amount}
-      >
-        <bdi>{value}</bdi>
-        {title ? <span className="sr-only"> ({title})</span> : null}
-      </p>
-      {hint ? <div className="mt-1 text-xs text-muted">{hint}</div> : null}
+    <div className="flex flex-wrap items-baseline gap-x-3 py-1">
+      <dt className="min-w-0 flex-1 text-fg">{label}</dt>
+      <dd className="num font-medium text-fg">{value}</dd>
+      <dd className="w-32 shrink-0">{children}</dd>
     </div>
   );
 }

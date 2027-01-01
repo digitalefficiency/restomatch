@@ -5,22 +5,20 @@ import { useRouter } from 'next/navigation';
 import { BellRing } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { EmptyState, Menu, Skeleton, friendlyError, useToast } from '@/lib/components';
-import { formatNumber } from '@/lib/i18n/format';
-import { useLocale, useT } from '@/lib/i18n/client';
+import { useT } from '@/lib/i18n/client';
 import { contracts as contractsNs } from '@/lib/i18n/messages/contracts';
 import { components } from '@/lib/i18n/messages/components';
 import { AlertCard } from './queue-panel';
 
 /**
  * Price-trend alerts ("מחירים שעלו"). W2-12: the same card as the queue — the
- * baseline via PriceMove, the contract and 90-day median, ≈₪/month, T2 only at
+ * baseline via PriceMove, the contract and the usual (90-day) price, ≈₪/month, T2 only at
  * ≥3 % and ≥₪50/month (otherwise neutral), the cheaper offer as an order
  * action, dismiss with a 10 s undo. "בדיקה עכשיו" lives in the overflow menu.
  */
 export function AlertsPanel({ canManage }: { canManage: boolean }) {
   const t = useT(contractsNs);
   const tc = useT(components);
-  const locale = useLocale();
   const toast = useToast();
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -33,7 +31,7 @@ export function AlertsPanel({ canManage }: { canManage: boolean }) {
   async function onRefresh() {
     try {
       const res = await refresh.mutateAsync();
-      toast.success(t('alerts.checked', { count: formatNumber(res.created, locale) }));
+      toast.success(t('alerts.checked', { count: res.created }));
       void utils.priceAlerts.list.invalidate();
       void utils.contracts.queue.invalidate();
       router.refresh();

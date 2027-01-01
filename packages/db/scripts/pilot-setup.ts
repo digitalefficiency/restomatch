@@ -96,6 +96,8 @@ export const PILOT_FEATURE_KEYS = [
   'orderQuestions',
   // G-09: multi-page documents — strict opt-in, only after its re-review is signed off.
   'multiPage',
+  // INV-05: decide a gap on the invoice screen — default ON (a pilot config may set it false).
+  'decideOnInvoice',
 ] as const;
 export type PilotFeatureKey = (typeof PILOT_FEATURE_KEYS)[number];
 

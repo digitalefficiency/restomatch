@@ -1,6 +1,5 @@
 'use client';
 
-import { Sparkles } from 'lucide-react';
 import { LeakHero } from '@/lib/components/hero';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
@@ -25,9 +24,9 @@ import {
 /**
  * W3-06 (design-system-23): the showcase owner home IS the product's owner
  * home — the real `LeakHero` (T1) and `NeedsYou` (T2) components with the
- * product's own labels, fed from the one static sample month, plus a neutral
- * T4 "still being checked" note and one calm T3 line that quotes only decided
- * money. Labelled "דוגמה". Static on purpose (W3-06 review M11): the mock
+ * product's own title, labels and two-column layout (`app/dashboard/home/finance.tsx`),
+ * fed from the one static sample month, plus one plain line that quotes only decided
+ * money. Labelled "דוגמה" under the title. Static on purpose (W3-06 review M11): the mock
  * pages behind the showcase don't reconcile to this month, so nothing here
  * links into them — no amount, part, row or CTA is a link.
  */
@@ -57,62 +56,62 @@ export function SampleOwnerHome() {
           key: n.key,
           type: 'claim_to_send' as const,
           tone: n.tone,
+          // As on the product's home: only pending, so the dot is grey.
+          dot: 'neutral' as const,
           label: t('dashboard.needs.credit.label'),
           agorot: n.amountIls * 100,
           decimals: 0 as const,
           countText: null,
-          sub: t('dashboard.needs.credit.sub', { count: num(n.count) }),
+          sub: t('dashboard.needs.credit.sub', { count: n.count }),
           verb: t('dashboard.needs.credit.verb'),
         },
   );
 
   return (
-    <div className="space-y-4" data-testid="sample-owner-home">
-      <p
-        className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold text-ink ring-1 ring-line"
-        data-testid="sample-badge"
-      >
-        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+    <div data-testid="sample-owner-home">
+      <h1 className="text-title-lg text-fg">{o(K.title)}</h1>
+      <p className="mt-1 text-body text-fg-secondary" data-testid="sample-badge">
         {t('dashboard.sample')}
       </p>
-      <LeakHero
-        state="leak"
-        eyebrow={t('dashboard.hero.eyebrow')}
-        label={t('dashboard.hero.label')}
-        amount={ils(SAMPLE_LEAK_ILS)}
-        pctLine={t('dashboard.hero.pct', {
-          pct: `${formatNumber(SAMPLE_LEAK_PCT, locale, { maximumFractionDigits: 1 })}%`,
-        })}
-        baseLine={t('dashboard.hero.base', { amount: ils(SAMPLE_PURCHASING_ILS) })}
-        splitLabel={o(K.split)}
-        parts={[
-          { label: o(K.unpaid), value: ils(SAMPLE_UNPAID_ILS), testId: 'sample-part-unpaid' },
-          { label: o(K.paid), value: ils(SAMPLE_PAID_ILS), testId: 'sample-part-paid' },
-        ]}
-        completeness={{
-          text: t('dashboard.hero.completeness', {
-            checked: num(SAMPLE_INVOICES_CHECKED),
-            withGap: num(SAMPLE_INVOICES_WITH_GAP),
-          }),
-        }}
-      />
-      {/* T4: still being checked — neutral, never a task. */}
-      <p className="text-sm text-muted" data-testid="sample-in-check">
-        {t('dashboard.hero.inCheck', { count: num(SAMPLE_INVOICES_IN_CHECK) })}
-      </p>
-      <NeedsYou
-        title={o(K.needsTitle)}
-        rows={rows}
-        zero={t('dashboard.needs.zero')}
-        moreLabel={(count) => o(K.needsMore, { count: num(count) })}
-      />
-      <p
-        className="flex min-h-12 items-center gap-2 rounded-2xl border border-gold/40 bg-surface px-4 text-sm font-semibold text-ink"
-        data-testid="sample-good-news"
-      >
-        <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-gold" />
-        {t('dashboard.goodNews', { amount: ils(SAMPLE_GOOD_NEWS_ILS) })}
-      </p>
+      <div className="mt-6 grid w-full gap-4 lg:grid-cols-12 lg:items-start lg:gap-6">
+        <LeakHero
+          state="leak"
+          eyebrow=""
+          className="lg:col-span-7"
+          label={t('dashboard.hero.label')}
+          amount={ils(SAMPLE_LEAK_ILS)}
+          pctLine={t('dashboard.hero.pct', {
+            pct: `${formatNumber(SAMPLE_LEAK_PCT, locale, { maximumFractionDigits: 1 })}%`,
+          })}
+          baseLine={t('dashboard.hero.base', { amount: ils(SAMPLE_PURCHASING_ILS) })}
+          splitLabel={o(K.split)}
+          parts={[
+            { label: o(K.unpaid), value: ils(SAMPLE_UNPAID_ILS), testId: 'sample-part-unpaid' },
+            { label: o(K.paid), value: ils(SAMPLE_PAID_ILS), testId: 'sample-part-paid' },
+          ]}
+          completeness={{
+            text: t('dashboard.hero.completeness', {
+              checked: SAMPLE_INVOICES_CHECKED,
+              withGap: SAMPLE_INVOICES_WITH_GAP,
+              inCheck: SAMPLE_INVOICES_IN_CHECK,
+            }),
+          }}
+        />
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          <NeedsYou
+            title={o(K.needsTitle)}
+            rows={rows}
+            zero={t('dashboard.needs.zero')}
+            moreLabel={(count) => o(K.needsMore, { count: num(count) })}
+          />
+          <p
+            className="rounded-card border border-line-rule bg-surface px-5 py-3.5 text-body text-fg shadow-e1"
+            data-testid="sample-good-news"
+          >
+            {t('dashboard.goodNews', { amount: ils(SAMPLE_GOOD_NEWS_ILS) })}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import type { UserRole } from '@restomatch/db';
+import { deliveriesHref, RECEIVING_PATH } from '@/lib/nav/deliveries';
 import { safeRelativePath } from '@/lib/safeRedirect';
 import { FORBIDDEN_PATH } from './access';
 
@@ -23,9 +25,17 @@ export function goTarget(raw: unknown): string {
   return path === '/dashboard' || path.startsWith('/dashboard/') ? safe : '/dashboard';
 }
 
+/**
+ * A message that says "to the deliveries" (the 06:00 delivery list, a late truck) links to the
+ * receiving page. A receiver's deliveries wait on their home, so that link opens there for them.
+ */
+function forRole(to: string, role: UserRole | null | undefined): string {
+  return to === RECEIVING_PATH ? deliveriesHref(role) : to;
+}
+
 export interface GoDeps {
-  /** Throws unless the signed-in user is a member of `restaurantId`. */
-  checkMembership(restaurantId: string): Promise<unknown>;
+  /** Throws unless the signed-in user is a member of `restaurantId`; says which role they have there. */
+  checkMembership(restaurantId: string): Promise<{ restaurantId: string; role?: UserRole }>;
   /** Make `restaurantId` the session's active branch. */
   switchTo(restaurantId: string): Promise<unknown>;
 }
@@ -40,19 +50,29 @@ export function refusedLocation(to: string): string {
 }
 
 export async function resolveGo(
-  input: { r: string | null; to: string | null; activeRestaurantId: string | null },
+  input: { r: string | null; to: string | null; activeRestaurantId: string | null; activeRole?: UserRole | null },
   deps: GoDeps,
 ): Promise<GoResult> {
   const to = goTarget(input.to);
   const r = input.r?.trim() ?? '';
-  if (!r) return { location: to, outcome: 'noBranch' };
+  if (!r) return { location: forRole(to, input.activeRole), outcome: 'noBranch' };
   if (!UUID.test(r)) return { location: refusedLocation(to), outcome: 'refused' };
-  if (r === input.activeRestaurantId) return { location: to, outcome: 'same' };
+  if (r === input.activeRestaurantId) return { location: forRole(to, input.activeRole), outcome: 'same' };
+  let role: UserRole | undefined;
   try {
-    await deps.checkMembership(r);
+    ({ role } = await deps.checkMembership(r));
   } catch {
     return { location: refusedLocation(to), outcome: 'refused' };
   }
   await deps.switchTo(r);
-  return { location: to, outcome: 'switched' };
+  return { location: forRole(to, role), outcome: 'switched' };
+}
+
+/**
+ * A request sent ahead of a press: Next's own prefetch, or a browser's or a mail scanner's
+ * ("Purpose" / "Sec-Purpose: prefetch", also for a page drawn ahead). It must not change the branch.
+ */
+export function isAheadOfPress(headers: { get(name: string): string | null }): boolean {
+  if (headers.get('next-router-prefetch') !== null) return true;
+  return ['sec-purpose', 'purpose', 'x-purpose', 'x-moz'].some((h) => /\b(prefetch|prerender|preview)\b/i.test(headers.get(h) ?? ''));
 }

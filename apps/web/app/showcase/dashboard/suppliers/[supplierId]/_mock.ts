@@ -615,7 +615,7 @@ function buildProfiles(): Record<string, SupplierProfile> {
         at: isoDaysAgo(0, 11, 25),
         type: 'price_alert',
         title: 'גולדסטאר עלה ב-6.7%',
-        detail: 'מ-4.5 ל-4.8 לבקבוק ב-INV-3344. בדוק מול הסכם.',
+        detail: 'מ-4.5 ל-4.8 לבקבוק ב-INV-3344. בדקו מול ההסכם.',
         amount: auditById('INV-3344').lines.find((l) => l.status === 'price_higher')!.variance,
       },
       {

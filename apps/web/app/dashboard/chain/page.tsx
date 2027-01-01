@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { TRPCError } from '@trpc/server';
-import { AlertTriangle, ClipboardCheck, Network, PartyPopper, Radar, Scale, ShieldCheck, Triangle, Undo2 } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, Network, Scale, ShieldCheck, Triangle, Undo2 } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
 import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
@@ -10,6 +10,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { chain } from '@/lib/i18n/messages/chain';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
+import { components } from '@/lib/i18n/messages/components';
 import type { MessageKey } from '@/lib/i18n/translate';
 import {
   Badge,
@@ -18,10 +19,12 @@ import {
   EntitlementUpsell,
   KpiCard,
   SectionHeader,
+  StatusDot,
   cn,
   displayName,
   entitlementCauseOf,
 } from '@/lib/components';
+import { formatDay } from '@/lib/components/money/format';
 import { ViewToolbar, parseView, rangeLabel } from '@/lib/components/views';
 import { SwitchBranchButton } from './switch-button';
 import { chainSparkline, wholeShekelRows } from './display';
@@ -31,6 +34,10 @@ type Overview = Awaited<ReturnType<Awaited<ReturnType<typeof createServerCaller>
 type Alerts = Awaited<ReturnType<Awaited<ReturnType<typeof createServerCaller>>['chain']['alerts']>>;
 /** Same floor as the router's ALERT_MIN_LEAK_ILS (copy only). */
 const ALERT_MIN_LEAK_ILS = 50;
+/** A link of its own in the header's line, with the phone's 44 px touch height. */
+const HEADER_LINK = 'inline-flex min-h-6 items-center font-semibold text-primary hover:text-ink [@media(pointer:coarse)]:min-h-11';
+/** The title of a card: when it needs a sign, the sign is the dot before it (SPEC §2). */
+const CARD_TITLE = 'flex items-center gap-2 text-xs font-semibold text-subtle ltr:uppercase ltr:tracking-wider';
 
 /** 'YYYY-MM' of an instant in Israel time (heatmap columns are local months). */
 function ymOf(value: string | Date): string {
@@ -69,10 +76,11 @@ export default async function ChainPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [caller, t, ta, locale, sp] = await Promise.all([
+  const [caller, t, ta, tc, locale, sp] = await Promise.all([
     createServerCaller(),
     getT(chain),
     getT(approvals),
+    getT(components),
     getLocale(),
     searchParams,
   ]);
@@ -126,7 +134,8 @@ export default async function ChainPage({
   const rowSpend = spendShown.rows;
   const ils = (v: number) => formatIls(v, { locale });
   const typeLabel = (v: string) => ta(`types.${v}.label` as MessageKey<typeof approvalsHe>);
-  const shortDay = (ymd: string) => formatDate(`${ymd}T12:00:00Z`, locale, { day: 'numeric', month: 'short' });
+  /** A calendar day the server already worked out in Israel time ('YYYY-MM-DD'), written in full: 30.12.2026. */
+  const day = (ymd: string) => formatDay(`${ymd}T12:00:00Z`, locale);
   const pct = (v: number | null) => (v === null ? t('dashboard.ranking.noSpend') : formatPercent(v, locale, 1));
   const { totals } = data;
   const worst = data.branches.find((b) => b.restaurantId === data.worstBranchId) ?? null;
@@ -156,15 +165,24 @@ export default async function ChainPage({
         level={1}
         title={t('dashboard.title')}
         subtitle={
-          <>
-            <span className="text-subtle">{t('dashboard.scopeNote', { count: formatNumber(data.branches.length, locale) })}</span>{' '}
-            <Link href="/dashboard/branches" className="font-semibold text-primary hover:text-ink" data-testid="chain-manage-branches">
-              {t('switcher.manageLink')}
-            </Link>{' '}
-            <Link href="/dashboard/chain/matrix" className="font-semibold text-primary hover:text-ink" data-testid="chain-open-matrix">
-              {t('matrix.open')}
-            </Link>
-          </>
+          <span className="flex flex-wrap items-center gap-x-2">
+            {/* On a phone the two links stand on a line of their own, so the first line ends without a "·". */}
+            <span className="inline-flex w-full items-center gap-2 sm:w-auto">
+              {t('dashboard.scopeNote', { count: data.branches.length })}
+              <span aria-hidden="true" className="hidden sm:inline">
+                ·
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <Link href="/dashboard/branches" className={HEADER_LINK} data-testid="chain-manage-branches">
+                {t('switcher.manageLink')}
+              </Link>
+              <span aria-hidden="true">·</span>
+              <Link href="/dashboard/chain/matrix" className={HEADER_LINK} data-testid="chain-open-matrix">
+                {t('matrix.open')}
+              </Link>
+            </span>
+          </span>
         }
       />
       <ViewToolbar
@@ -207,7 +225,7 @@ export default async function ChainPage({
         <KpiCard
           label={t('dashboard.kpis.leak')}
           value={<span data-testid="chain-leak">{ils(leakShown.total)}</span>}
-          tone={totals.leakIls > 0 ? 'danger' : 'accent'}
+          tone={totals.leakIls > 0 ? 'danger' : 'neutral'}
           emphasis={totals.leakIls > 0}
           icon={<AlertTriangle className="h-5 w-5" />}
           subtitle={t('dashboard.kpis.leakOf', { spend: ils(spendShown.total) })}
@@ -235,10 +253,9 @@ export default async function ChainPage({
             SHOW_CAUGHT_BEFORE_PAYMENT ? (
               <span data-testid="chain-caught">{ils(caughtShown.total)}</span>
             ) : (
-              <span className="font-mono tabular-nums" data-testid="chain-claimed">{ils(claimedShown.total)}</span>
+              <span data-testid="chain-claimed">{ils(claimedShown.total)}</span>
             )
           }
-          tone="gold"
           icon={<ShieldCheck className="h-5 w-5" />}
           subtitle={
             SHOW_CAUGHT_BEFORE_PAYMENT ? (
@@ -261,41 +278,27 @@ export default async function ChainPage({
       </div>
 
       {/* Worst branch callout. */}
-      <Card
-        elevated
-        padding="md"
-        className={cn(
-          'mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
-          worst ? 'border-danger/30 bg-danger/5' : 'border-primary/25 bg-primary/5',
-        )}
-      >
-        <div className="flex items-start gap-3" data-testid="chain-worst">
-          <span
-            className={cn(
-              'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1',
-              worst ? 'bg-danger/12 text-danger ring-danger/25' : 'bg-primary/12 text-primary ring-primary/25',
-            )}
-          >
-            {worst ? <AlertTriangle className="h-5 w-5" aria-hidden="true" /> : <PartyPopper className="h-5 w-5" aria-hidden="true" />}
-          </span>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-subtle">{t('dashboard.worst.title')}</p>
-            {worst ? (
-              <p className="mt-1 text-base text-ink">
-                <span className="font-semibold" {...originalProps(worst.name)}>{worst.name}</span>
-                <span className="text-muted">
-                  {' · '}
-                  {t('dashboard.worst.body', {
-                    leak: ils(worst.leakIls),
-                    pct: pct(worst.leakPct),
-                    open: formatNumber(worst.openDiscrepancies, locale),
-                  })}
-                </span>
-              </p>
-            ) : (
-              <p className="mt-1 text-base text-ink">{t('dashboard.worst.clean')}</p>
-            )}
-          </div>
+      <Card elevated padding="md" className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0" data-testid="chain-worst">
+          <p className={CARD_TITLE}>
+            {worst ? <StatusDot tone="leak" /> : null}
+            <span>{t('dashboard.worst.title')}</span>
+          </p>
+          {worst ? (
+            <p className="mt-1 text-base text-ink">
+              <span className="font-semibold" {...originalProps(worst.name)}>{worst.name}</span>
+              <span className="text-muted">
+                {' · '}
+                {t('dashboard.worst.body', {
+                  leak: ils(worst.leakIls),
+                  pct: pct(worst.leakPct),
+                  open: worst.openDiscrepancies,
+                })}
+              </span>
+            </p>
+          ) : (
+            <p className="mt-1 text-base text-ink">{t('dashboard.worst.clean')}</p>
+          )}
         </div>
         {worst && worst.restaurantId !== data.activeRestaurantId ? (
           <SwitchBranchButton restaurantId={worst.restaurantId} label={t('dashboard.worst.cta')} variant="danger" testId="chain-worst-switch" />
@@ -306,41 +309,39 @@ export default async function ChainPage({
       {alerts?.enabled ? (
         <Card elevated padding="md" className="mt-6" data-testid="chain-alerts">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-danger/12 text-danger ring-1 ring-danger/25">
-                <Radar className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wider text-subtle">{t('dashboard.alerts.title')}</p>
-                <p className="text-xs text-subtle" data-testid="chain-alerts-window">
-                  {alerts.from && alerts.to ? t('dashboard.alerts.window', { from: shortDay(alerts.from), to: shortDay(alerts.to) }) : null}
-                </p>
-                {alerts.focus ? (
-                  <div className="mt-1" data-testid="chain-alerts-focus">
-                    <p className="text-base text-ink">
-                      <span className="font-semibold" {...originalProps(alerts.focus.name)}>{alerts.focus.name}</span>
-                      <span className="text-muted">
-                        {' · '}
-                        {alerts.focus.leakPct === null
-                          ? t('dashboard.alerts.bodyNoSpend', { leak: ils(alerts.focus.leakIls) })
-                          : t('dashboard.alerts.body', { leak: ils(alerts.focus.leakIls), pct: pct(alerts.focus.leakPct) })}
-                      </span>
-                    </p>
-                    {alerts.focus.topDriver ? (
-                      <p className="mt-0.5 text-sm text-danger" data-testid="chain-alerts-driver">
-                        {t('dashboard.alerts.driver', {
-                          type: typeLabel(alerts.focus.topDriver.type),
-                          amount: ils(alerts.focus.topDriver.leakIls),
-                        })}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : (
-                  <p className="mt-1 text-base text-ink" data-testid="chain-alerts-calm">
-                    {t('dashboard.alerts.calm', { min: ils(ALERT_MIN_LEAK_ILS) })}
+            <div className="min-w-0">
+              <p className={CARD_TITLE}>
+                {alerts.focus ? <StatusDot tone="leak" /> : null}
+                <span>{t('dashboard.alerts.title')}</span>
+              </p>
+              <p className="mt-0.5 text-xs text-subtle" data-testid="chain-alerts-window">
+                {alerts.from && alerts.to ? t('dashboard.alerts.window', { from: day(alerts.from), to: day(alerts.to) }) : null}
+              </p>
+              {alerts.focus ? (
+                <div className="mt-1" data-testid="chain-alerts-focus">
+                  <p className="text-base text-ink">
+                    <span className="font-semibold" {...originalProps(alerts.focus.name)}>{alerts.focus.name}</span>
+                    <span className="text-muted">
+                      {' · '}
+                      {alerts.focus.leakPct === null
+                        ? t('dashboard.alerts.bodyNoSpend', { leak: ils(alerts.focus.leakIls) })
+                        : t('dashboard.alerts.body', { leak: ils(alerts.focus.leakIls), pct: pct(alerts.focus.leakPct) })}
+                    </span>
                   </p>
-                )}
-              </div>
+                  {alerts.focus.topDriver ? (
+                    <p className="mt-0.5 text-sm text-ink" data-testid="chain-alerts-driver">
+                      {t('dashboard.alerts.driver', {
+                        type: typeLabel(alerts.focus.topDriver.type),
+                        amount: ils(alerts.focus.topDriver.leakIls),
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-1 text-base text-ink" data-testid="chain-alerts-calm">
+                  {t('dashboard.alerts.calm', { min: ils(ALERT_MIN_LEAK_ILS) })}
+                </p>
+              )}
             </div>
             {alerts.focus && alerts.focus.restaurantId !== data.activeRestaurantId ? (
               <SwitchBranchButton restaurantId={alerts.focus.restaurantId} label={t('dashboard.alerts.cta')} variant="secondary" testId="chain-alerts-switch" />
@@ -351,10 +352,10 @@ export default async function ChainPage({
               <p className="mb-2 text-xs font-semibold text-subtle">{t('dashboard.alerts.byBranch')}</p>
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {alerts.branches.map((b) => (
-                  <li key={b.restaurantId} className="rounded-lg border border-line/60 bg-surface-2/40 px-3 py-2 text-sm" data-testid="chain-alerts-branch">
+                  <li key={b.restaurantId} className="min-w-0 rounded-lg border border-line/60 bg-surface-2/40 px-3 py-2 text-sm" data-testid="chain-alerts-branch">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="truncate font-semibold text-ink" {...originalProps(b.name)}>{b.name}</span>
-                      <span className={cn('shrink-0 font-mono tabular-nums', b.leakIls > 0 ? 'text-danger' : 'text-subtle')}>{ils(b.leakIls)}</span>
+                      <span className={cn('shrink-0 font-mono tabular-nums', b.leakIls > 0 ? 'text-ink' : 'text-subtle')}>{ils(b.leakIls)}</span>
                     </div>
                     <p className="mt-0.5 text-xs text-muted">
                       {b.topDriver
@@ -382,8 +383,8 @@ export default async function ChainPage({
               <tr className="border-b border-line text-xs uppercase tracking-wider text-subtle">
                 <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-start font-semibold">{t('dashboard.ranking.rank')}</th>
                 <th scope="col" className="px-3 py-3 sm:px-4 text-start font-semibold">{t('dashboard.ranking.branch')}</th>
-                <th scope="col" className="px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leak')}</th>
-                <th scope="col" className="px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leakPct')}</th>
+                <th scope="col" className="px-2 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leak')}</th>
+                <th scope="col" className="px-2 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leakPct')}</th>
                 <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.spend')}</th>
                 <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.open')}</th>
                 {compared ? <th scope="col" className="px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.trend')}</th> : null}
@@ -397,7 +398,14 @@ export default async function ChainPage({
                 return (
                   <tr key={b.restaurantId} className="border-b border-line/60 last:border-0 hover:bg-surface-2/50" data-testid="chain-branch-row">
                     <td className="hidden sm:table-cell px-3 py-3 sm:px-4 font-mono tabular-nums text-subtle">{formatNumber(b.rank, locale)}</td>
-                    <td className="px-3 py-3 sm:px-4">
+                    {/* Phone: a least width for the name (and tighter figures), so the dot adds no line. */}
+                    <td className="min-w-[7.5rem] px-3 py-3 sm:min-w-0 sm:px-4">
+                      {isWorst ? (
+                        <>
+                          <StatusDot tone="leak" className="me-2 align-middle" />
+                          <span className="sr-only">{t('dashboard.worst.title')}: </span>
+                        </>
+                      ) : null}
                       <span className="font-semibold text-ink" {...originalProps(b.name)}>{b.name}</span>
                       {isActive ? <Badge tone="accent" className="ms-2">{t('dashboard.ranking.active')}</Badge> : null}
                       {/* Phone: rank / spend / open / action columns are hidden; the action sits here. */}
@@ -407,10 +415,10 @@ export default async function ChainPage({
                         </div>
                       )}
                     </td>
-                    <td className={cn('px-3 py-3 sm:px-4 text-end font-mono tabular-nums', isWorst ? 'font-semibold text-danger' : 'text-ink')}>
+                    <td className={cn('px-2 py-3 sm:px-4 text-end font-mono tabular-nums text-ink', isWorst && 'font-semibold')}>
                       {ils(rowLeak[i]!)}
                     </td>
-                    <td className="px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{pct(b.leakPct)}</td>
+                    <td className="px-2 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{pct(b.leakPct)}</td>
                     <td className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{ils(rowSpend[i]!)}</td>
                     <td className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{formatNumber(b.openDiscrepancies, locale)}</td>
                     {compared ? (
@@ -427,9 +435,11 @@ export default async function ChainPage({
                               <span className="block text-xs text-subtle">{t('dashboard.ranking.thinBase')}</span>
                             </span>
                           ) : (
-                            <span className={cn('inline-flex items-center gap-1', b.leakDeltaIls > 0 ? 'text-danger' : 'text-primary')}>
+                            // As the shared change (SPEC, kit "שינוי"): a rise in ink with the mark in the leak colour, a fall in green.
+                            <span className={cn('inline-flex items-center gap-1', b.leakDeltaIls > 0 ? 'text-ink' : 'text-gold')}>
                               {/* G11: the ▲/▼ mark is drawn (no UI face has U+25B2/25BC), never mirrored. */}
-                              <Triangle className={cn('h-2 w-2 shrink-0 fill-current', b.leakDeltaIls < 0 && 'rotate-180')} strokeWidth={0} aria-hidden="true" />
+                              <Triangle className={cn('h-2 w-2 shrink-0', b.leakDeltaIls > 0 ? 'fill-danger-dot' : 'rotate-180 fill-current')} strokeWidth={0} aria-hidden="true" />
+                              <span className="sr-only">{tc(b.leakDeltaIls > 0 ? 'ds.delta.upBy' : 'ds.delta.downBy')} </span>
                               {ils(Math.abs(b.leakDeltaIls))}
                             </span>
                           )
@@ -544,20 +554,20 @@ export default async function ChainPage({
                       <div className="text-sm">
                         <p className="text-xs uppercase tracking-wider text-subtle">{t('dashboard.disparity.cheapest')}</p>
                         <p className="truncate text-ink" {...originalProps(d.cheapest.name)}>{d.cheapest.name}</p>
-                        <p className="font-mono text-xs tabular-nums text-primary">{per(d.cheapest.avgPrice)}</p>
+                        <p className="font-mono text-xs tabular-nums text-ink">{per(d.cheapest.avgPrice)}</p>
                       </div>
                       <div className="text-sm">
                         <p className="text-xs uppercase tracking-wider text-subtle">{t('dashboard.disparity.priciest')}</p>
                         <p className="truncate text-ink" {...originalProps(d.priciest.name)}>{d.priciest.name}</p>
-                        <p className="font-mono text-xs tabular-nums text-danger">{per(d.priciest.avgPrice)}</p>
+                        <p className="font-mono text-xs tabular-nums text-ink">{per(d.priciest.avgPrice)}</p>
                       </div>
                       <div className="text-sm md:text-end">
                         <p className="text-xs uppercase tracking-wider text-subtle">{t('dashboard.disparity.delta')}</p>
-                        <p className="font-mono font-semibold tabular-nums text-warn">+{formatPercent(d.deltaPct, locale, 1)}</p>
+                        <p className="font-mono font-semibold tabular-nums text-ink">+{formatPercent(d.deltaPct, locale, 1)}</p>
                       </div>
                       <div className="text-sm md:text-end">
                         <p className="text-xs uppercase tracking-wider text-subtle">{t('dashboard.disparity.impact')}</p>
-                        <p className="font-mono text-base font-semibold tabular-nums text-danger" data-testid="chain-disparity-impact">{ils(d.impactIls)}</p>
+                        <p className="font-mono text-base font-semibold tabular-nums text-ink" data-testid="chain-disparity-impact">{ils(d.impactIls)}</p>
                       </div>
                     </summary>
                     <div className="overflow-x-auto bg-surface-2/40 px-5 pb-4 pt-1">
@@ -579,7 +589,7 @@ export default async function ChainPage({
                               <tr key={l.invoiceLineId} className="border-t border-line/50">
                                 <td className="py-1.5 text-ink"><span {...originalProps(bn)}>{bn}</span></td>
                                 <td className="py-1.5 font-mono text-muted">{l.invoiceNumber}</td>
-                                <td className="py-1.5 text-muted">{formatDate(l.invoiceDate, locale, { dateStyle: 'medium' })}</td>
+                                <td className="py-1.5 tabular-nums text-muted">{formatDay(l.invoiceDate, locale)}</td>
                                 <td className="py-1.5 text-end font-mono tabular-nums text-muted">{formatNumber(l.qty, locale)}</td>
                                 <td className="py-1.5 text-end font-mono tabular-nums text-ink">{formatIls(l.unitPrice, { locale, maximumFractionDigits: 2 })}</td>
                               </tr>
@@ -648,7 +658,7 @@ export default async function ChainPage({
                           })}
                         </div>
                       </td>
-                      <td className="px-3 py-3 sm:px-4 text-end font-mono font-semibold tabular-nums text-danger">{ils(s.leakIls)}</td>
+                      <td className="px-3 py-3 sm:px-4 text-end font-mono font-semibold tabular-nums text-ink">{ils(s.leakIls)}</td>
                       <td className="px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{pct(s.leakPct)}</td>
                       <td className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{ils(s.spendIls)}</td>
                     </tr>

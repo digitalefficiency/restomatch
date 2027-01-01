@@ -126,6 +126,11 @@ function pluralOptions(body: string): Map<string, string> | null {
   return options.has('other') ? options : null;
 }
 
+/** The number behind a plural: a number, or one its caller already formatted for the screen ("1,234"). */
+function countOf(value: string | number | undefined): number {
+  return Number(typeof value === 'string' ? value.replace(/,/g, '') : value);
+}
+
 /** Resolve every `{name, plural, …}` whose count is in `vars`; anything else is left verbatim. */
 function resolvePlurals(template: string, vars: MessageVars, intlLocale: string): string {
   let out = '';
@@ -136,7 +141,7 @@ function resolvePlurals(template: string, vars: MessageVars, intlLocale: string)
     if (close < 0) break;
     const raw = template.slice(m.index, close + 1);
     const options = pluralOptions(template.slice(m.index + m[0].length, close));
-    const n = Number(vars[m[1]!]);
+    const n = countOf(vars[m[1]!]);
     let resolved = raw;
     if (options && Object.prototype.hasOwnProperty.call(vars, m[1]!) && Number.isFinite(n)) {
       const message =

@@ -149,23 +149,5 @@ export function deadlineTone(days: number): 'neutral' | 'warn' | 'danger' {
   return 'neutral';
 }
 
-/** `dd.MM.yyyy` in Hebrew, `dd/MM/yyyy` in English (Israel time), built from parts. */
-export function formatDay(value: Date | string | number, locale: Locale): string {
-  const parts = new Intl.DateTimeFormat(locale === 'he' ? 'he-IL' : 'en-GB', {
-    timeZone: 'Asia/Jerusalem',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).formatToParts(new Date(value));
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-  return [get('day'), get('month'), get('year')].join(locale === 'he' ? '.' : '/');
-}
-
-export function formatClock(value: Date | string | number, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale === 'he' ? 'he-IL' : 'en-GB', {
-    timeZone: 'Asia/Jerusalem',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(value));
-}
+/** The day and the time are written in one place, `lib/i18n/format.ts`. */
+export { formatClock, formatDay } from '@/lib/i18n/format';

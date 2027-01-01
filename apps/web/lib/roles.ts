@@ -10,13 +10,13 @@ import { generateRouteRoles } from './nav/registry';
 
 export const ALL_ROLES: UserRole[] = ['owner', 'manager', 'receiver', 'bookkeeper', 'chef'];
 
-/** Hebrew display labels for tenant roles. */
+/** Hebrew display labels for tenant roles: the area, not the person (glossary, concept `roles`). */
 export const ROLE_LABELS: Record<UserRole, string> = {
   owner: 'בעלים',
-  manager: 'מנהל/ת',
-  receiver: 'מקבל סחורה',
-  bookkeeper: 'חשב/ת',
-  chef: 'שף',
+  manager: 'ניהול',
+  receiver: 'קבלת סחורה',
+  bookkeeper: 'הנהלת חשבונות',
+  chef: 'מטבח',
 };
 
 /** English display labels for tenant roles. */

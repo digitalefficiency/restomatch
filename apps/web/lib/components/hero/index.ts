@@ -29,6 +29,7 @@ export {
   parseCubicBezier,
   showsPct,
   todayDayIndex,
+  tooEarlyForPct,
 } from './model';
 export type {
   CalcReport,

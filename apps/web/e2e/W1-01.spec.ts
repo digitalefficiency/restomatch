@@ -108,6 +108,7 @@ async function focusProbe(page: Page) {
       bg,
       visible: r.width * r.height === 0 ? 1 : hit / total,
       zeroSize: r.width * r.height === 0,
+      inShell: !el.closest('main'),
     };
   });
 }
@@ -127,7 +128,8 @@ test.describe('2 · focus indicator', () => {
         if (!f || f.zeroSize) continue;
         expect.soft(f.outlineStyle, `${path} ${f.tag}`).toBe('solid');
         expect.soft(f.outlineWidth, `${path} ${f.tag}`).toBe('2px');
-        expect.soft(f.outlineOffset, `${path} ${f.tag}`).toBe('2px');
+        // 2 px outside the control; inside it in the shell, whose menu and bars cut what is drawn past a row.
+        expect.soft(f.outlineOffset, `${path} ${f.tag}`).toMatch(f.inShell ? /^-?2px$/ : /^2px$/);
         expect.soft(f.outlineColor, `${path} ${f.tag}`).toBe(FOCUS_RGB);
         expect.soft(contrast(f.outlineColor, f.bg), `${path} ${f.tag} on ${f.bg}`).toBeGreaterThanOrEqual(3);
         checked += 1;
@@ -228,11 +230,14 @@ test.describe('lab page (platform admins)', () => {
         };
       }),
     );
+    const face = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--font-ui').split(',')[0]!.replace(/["']/g, '').trim(),
+    );
     for (const r of report) {
       expect(r.dir, r.text ?? '').toBeNull();
       expect(r.ok, `₪ left of the digits: ${r.text}`).toBe(true);
-      // The UI face draws every ₪ (DS2 β, D2: IBM Plex Sans Hebrew), never a mono face (N2, D3).
-      expect(r.font).toMatch(/^"?IBM Plex Sans Hebrew/);
+      // The UI face (the owner's choice, read from its token) draws every ₪, never a mono face (N2, D3).
+      expect(r.font.split(',')[0]!.replace(/["']/g, '').trim()).toBe(face);
       expect(r.font).not.toMatch(/Mono/);
       expect(r.numeric).toContain('tabular-nums');
     }

@@ -172,6 +172,45 @@ describe('ConsolidatedPanel · G-04 §9 review items', () => {
     expect(html).toContain('data-testid="xmatch-review-note_not_in_system"');
   });
 
+  /** Item 21: only what is wrong is marked, dates are whole, and the retired words are gone. */
+  const product = (key: string, status: ConsolidatedProposal['products'][number]['status'], deltaIls = 0) => ({
+    key, productId: key, name: key, nameEn: null, unit: null, qtyReceived: 4, qtyBilled: 4, poPrice: 8.5, billedPrice: 8.5, deltaIls, status,
+  });
+  const headers = (html: string) => {
+    const at = html.indexOf('data-testid="xmatch-products"');
+    return (html.slice(at, html.indexOf('</thead>', at)).match(/<th /g) ?? []).length;
+  };
+
+  it('products that match carry no badge and no empty column; a product with a gap keeps its own', () => {
+    const quiet = render(proposal({ products: [product('בגט', 'ok'), product('פיתות', 'ok')] as never }));
+    expect(quiet).not.toContain('תקין');
+    expect(headers(quiet)).toBe(6);
+    const gap = render(proposal({ products: [product('בגט', 'ok'), product('חלב', 'difference', 2)] as never }));
+    expect(gap).not.toContain('תקין');
+    expect(headers(gap)).toBe(7);
+    const rows = gap.slice(gap.indexOf('data-testid="xmatch-products"')).split('<tr').slice(2);
+    expect(rows[0]).not.toContain('פער');
+    expect(rows[1]).toContain('פער');
+  });
+
+  it('dates are whole: the period and every note, in both languages', () => {
+    const he = render(proposal({}));
+    expect(he).toContain('01.06.2026 – 30.06.2026');
+    expect(textOf(he, 'xmatch-notes')).toContain('10.06.2026');
+    expect(he).not.toMatch(/ביוני|ביונ׳/);
+    const en = render(proposal({}), 'en');
+    expect(en).toContain('01/06/2026 – 30/06/2026');
+    expect(textOf(en, 'xmatch-notes')).toContain('10/06/2026');
+  });
+
+  it('says "התאמה" and "פער", never the retired words', () => {
+    const all = JSON.stringify(consolidated.he);
+    expect(consolidated.he.title).toBe('התאמה מול תעודות משלוח');
+    expect(consolidated.he.finding.vat).toBe('פער במע״מ');
+    expect(all).not.toMatch(/הצלב|יוצלב|הפרש/);
+    expect(JSON.stringify(consolidated.en)).not.toMatch(/cross-?match/i);
+  });
+
   it('en: the pending card has its own copy (parity)', () => {
     const html = render(proposal({ status: 'pending', pendingNotes: [{ number: '7702', billedIls: 51 }] }), 'en');
     expect(textOf(html, 'xmatch-pending')).toContain('Waiting for a count to finish');
@@ -186,5 +225,124 @@ describe('ConsolidatedPanel · G-04 §9 review items', () => {
       'en',
     );
     expect(textOf(html, 'xmatch-review-note_billed_twice')).toContain('Possibly billed twice');
+  });
+});
+
+describe('ConsolidatedPanel · an invoice that lists notes and their sums (AU-09)', () => {
+  type Row = NonNullable<ConsolidatedProposal['noteSums']>[number];
+  const row = (number: string, state: Row['state'], billed: number | null, received: number | null, over: Partial<Row> = {}): Row => ({
+    number, state, day: '2026-06-10', billedAgorot: billed, receivedAgorot: received, gapAgorot: billed == null || received == null ? null : billed - received, otherInvoice: null, ...over,
+  });
+  const gap = (number: string, actual: number, expected: number) => ({
+    type: 'TOTAL_MISMATCH' as const, severity: 'block' as const, productId: null, deliveryNoteNumber: number, alreadyBilledOn: null, basis: 'excl' as const, productName: null, productNameEn: null,
+    unit: null, qty: null, expected, actual, deltaAmount: actual - expected, countsAsLeak: true, key: `NOTE_SUM|${number}`, noteSum: true as const,
+  });
+  const above = () =>
+    proposal({
+      status: 'differences',
+      deliveryNotes: [{ ...note('9001', 100), deltaIls: 20 }, note('9002', 60)],
+      noteSums: [row('9001', 'above', 12000, 10000), row('9002', 'fits', 6000, 6000)],
+      findings: [gap('9001', 120, 100)],
+      claim: { exclIls: 20, inclIls: 0 },
+      totals: { deliveryNotesIls: 160, invoiceSubtotalIls: 180, differenceIls: 20, leakIls: 20, invoiceTotalInclVat: 212.4 },
+    });
+  const clean = (v: string | null) => (v ?? '').replace(/\s+/g, ' ');
+
+  it('the letter holds the note billed above what came, and nothing else', () => {
+    const letter = clean(textOf(render(above()), 'xmatch-letter'));
+    expect(letter).toMatch(/ת\.מ\. 9001 · חויב (₪120\.00|120\.00 ₪) במקום (₪100\.00|100\.00 ₪) = (₪20\.00|20\.00 ₪)/);
+    expect(letter).not.toContain('9002');
+    expect(letter).toMatch(/נא לזכות (₪20\.00|20\.00 ₪) \+ מע״מ/);
+  });
+  it('the notes table: the sum billed beside the value, a word for each, no red, no products table', () => {
+    const html = render(above());
+    const table = clean(textOf(html, 'xmatch-notes'));
+    expect(table).toContain('חויב');
+    expect(table).toContain('120.00');
+    expect(table).toContain('חויב יותר');
+    // One word in the whole column: the note that fits has none.
+    expect(table).not.toContain('תואם');
+    expect(table.match(/חויב יותר/g)).toHaveLength(1);
+    expect(html).not.toContain('text-danger');
+    expect(html).not.toContain('data-testid="xmatch-products"');
+  });
+  it.each([
+    [20, 20, 0, 'לזיכוי, לפני מע״מ'],
+    [20, 0, 20, 'לזיכוי, כולל מע״מ'],
+    [20, 12, 8, 'לזיכוי'],
+    [0, 20, 0, 'לפני מע״מ'],
+    [20, 0, 0, null], // the credit notes already took it all: nothing is asked
+  ] as const)('the large number says what it is: leak %s, asked %s before VAT and %s with it', (leakIls, exclIls, inclIls, words) => {
+    const p = above();
+    const caption = textOf(render({ ...p, claim: { exclIls, inclIls }, totals: { ...p.totals, leakIls } }), 'xmatch-hero-caption');
+    expect(caption === null ? null : clean(caption)).toBe(words);
+  });
+  it.each([
+    [180, 160, /פער(₪20\.00|20\.00 ₪)$/],
+    [150, 160, /פערפחות (₪10\.00|10\.00 ₪)$/],
+  ])('the gap tile is an amount like its neighbours: %s against %s, no arrow, no minus, no words of a trend', (invoiceSubtotalIls, deliveryNotesIls, words) => {
+    const p = above();
+    const html = render({ ...p, totals: { ...p.totals, invoiceSubtotalIls, deliveryNotesIls, differenceIls: invoiceSubtotalIls - deliveryNotesIls } });
+    const tiles = html.slice(html.indexOf('data-testid="xmatch-totals"'), html.indexOf('</dl>'));
+    expect(tiles).not.toContain('<svg');
+    const said = clean(textOf(html, 'xmatch-totals')).replace(/[\u200e\u200f\u2066-\u2069]/g, '');
+    expect(said).toMatch(words);
+    expect(said).not.toMatch(/עלייה|ירידה|[-−]/);
+  });
+  it('every note fits: no state column at all', () => {
+    const html = render(
+      proposal({
+        status: 'matched',
+        deliveryNotes: [note('9001', 100), note('9002', 60)],
+        noteSums: [row('9001', 'fits', 10000, 10000), row('9002', 'fits', 6000, 6000)],
+      }),
+    );
+    expect(textOf(html, 'xmatch-notes')).not.toContain('בחשבונית');
+    expect(textOf(html, 'xmatch-notes')).toContain('9002');
+  });
+  it.each([
+    ['below', 9000, 10000, 'חויב פחות'],
+    ['no_price', 12000, null, 'אין מחיר בהזמנה'],
+    ['no_sum', null, 10000, 'אין סכום בחשבונית'],
+  ] as const)('%s: a word, no minus, no letter', (state, billed, received, words) => {
+    const html = render(
+      proposal({
+        status: 'differences',
+        deliveryNotes: [note('9001', (received ?? 5000) / 100)],
+        noteSums: [row('9001', state, billed, received)],
+        totals: { deliveryNotesIls: 100, invoiceSubtotalIls: 90, differenceIls: -10, leakIls: 0, invoiceTotalInclVat: 106.2 },
+      }),
+    );
+    expect(html).not.toContain('data-testid="xmatch-letter"');
+    expect(html).not.toContain('data-testid="xmatch-differences"');
+    expect(html).toContain('data-testid="xmatch-review-only"');
+    const table = clean(textOf(html, 'xmatch-notes'));
+    expect(table).toContain(words);
+    expect(table).not.toMatch(/[-−]\s?₪?\d/);
+    if (state === 'no_price') expect(table).not.toContain('50.00'); // part of the goods is no value
+  });
+  it.each([[0.03, '3%'], [0.05, '5%'], [0.025, '2.5%']])('within %s: a neutral word with the number, the gap in the table, no letter', (noteSumPercent, words) => {
+    const html = render(
+      proposal({
+        status: 'differences', noteSumPercent,
+        deliveryNotes: [{ ...note('9001', 100), deltaIls: 1 }],
+        noteSums: [row('9001', 'within', 10100, 10000)],
+        totals: { deliveryNotesIls: 100, invoiceSubtotalIls: 101, differenceIls: 1, leakIls: 0, invoiceTotalInclVat: 119.18 },
+      }),
+    );
+    expect(html).not.toContain('data-testid="xmatch-letter"');
+    const table = clean(textOf(html, 'xmatch-notes'));
+    expect(table).toContain(`עד ${words} יותר`);
+    expect(table).toMatch(/(₪1\.00|1\.00 ₪)/);
+  });
+  it('says under the totals when a price is the contract’s, and only then', () => {
+    expect(render(proposal({}))).not.toContain('data-testid="xmatch-by-contract"');
+    expect(clean(textOf(render(proposal({ byContract: true })), 'xmatch-by-contract'))).toBe('חלק מהמחירים הם לפי החוזה עם הספק.');
+  });
+  it('a note still being counted with no sum shows no amount', () => {
+    const html = render(proposal({ status: 'pending', noteSums: [row('9003', 'being_counted', null, null)], pendingNotes: [{ number: '9003', billedIls: null }] }));
+    const li = clean(textOf(html, 'xmatch-review-pending'));
+    expect(li).toContain('ת.מ. 9003');
+    expect(li).not.toContain('₪');
   });
 });

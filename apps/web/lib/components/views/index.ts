@@ -10,6 +10,8 @@ export { listSavedViews, saveView, deleteSavedView } from './savedViews';
 export type { SavedView } from './savedViews';
 export { ViewToolbar } from './ViewToolbar';
 export type { ViewToolbarProps, FilterName } from './ViewToolbar';
+export { ViewBar, ViewNavProvider, ViewGroupPicker, ViewChartPicker } from './ViewBar';
+export type { ViewBarProps } from './ViewBar';
 export { DeltaBadge } from './DeltaBadge';
 export { BreakdownChart } from './BreakdownChart';
 export type { ChartRow } from './BreakdownChart';

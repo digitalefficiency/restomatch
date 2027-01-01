@@ -121,7 +121,7 @@ describe('recordItems', () => {
     expect(all.find((i) => i.kind === 'invoice')?.label).toBe('n/a');
     expect(all.find((i) => i.kind === 'order')).toMatchObject({
       label: 'Order 77 · תנובה',
-      secondary: '25.10',
+      secondary: '25/10/2026',
     });
   });
 });
