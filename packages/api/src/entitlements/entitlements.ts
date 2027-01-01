@@ -10,18 +10,98 @@ import {
   type Database,
   type FeatureKey,
   type PlanLimits,
+  type UserRole,
 } from '@restomatch/db';
 
 export type UsageMetric = 'ocr_scans' | 'whatsapp_sends';
+
+/**
+ * Days after a trial ends in which new invoices are still read.
+ * RECOMMENDATION, waiting for the owner (docs/billing/PROVIDERS.md, 7.2). A failed
+ * charge gets the same days once the subscription records when it failed.
+ */
+export const GRACE_DAYS = 14;
+const DAY_MS = 86_400_000;
+
+/** May this account start NEW paid work (read a new invoice, send WhatsApp), and if not, why. */
+export interface NewWorkState {
+  open: boolean;
+  /** What happened to the subscription; null = nothing to tell. Can be set while still open. */
+  reason: 'trial_ended' | 'payment_failed' | 'canceled' | null;
+  /** When it happened. null = not on record, never a guess. */
+  since: Date | null;
+  /** While open: when new work stops. null = no known date. */
+  until: Date | null;
+}
+
+const NOTHING_TO_TELL: NewWorkState = { open: true, reason: null, since: null, until: null };
+
+/**
+ * The one rule for new paid work. It closes only on a date or a status that is on record:
+ * `past_due` carries no start (updated_at moves with every admin edit, audit rows are not
+ * written by every writer), so it stays open until a column says when the charge failed.
+ */
+export function newWorkOf(
+  sub: {
+    status: 'trialing' | 'active' | 'past_due' | 'canceled';
+    trialEndsAt: Date | null;
+    currentPeriodEnd: Date | null;
+  },
+  now: Date = new Date(),
+): NewWorkState {
+  switch (sub.status) {
+    case 'active':
+      return NOTHING_TO_TELL;
+    case 'trialing': {
+      if (!sub.trialEndsAt || sub.trialEndsAt > now) return NOTHING_TO_TELL;
+      const until = new Date(sub.trialEndsAt.getTime() + GRACE_DAYS * DAY_MS);
+      const open = now < until;
+      return { open, reason: 'trial_ended', since: sub.trialEndsAt, until: open ? until : null };
+    }
+    case 'past_due':
+      return { open: true, reason: 'payment_failed', since: null, until: null };
+    case 'canceled': {
+      const end = sub.currentPeriodEnd;
+      return end && end > now
+        ? { open: true, reason: 'canceled', since: null, until: end }
+        : { open: false, reason: 'canceled', since: end, until: null };
+    }
+  }
+}
+
+/** What one role may be told about it. `floor` = receiver and kitchen: no reason, no date, no debt. */
+export type NewWorkNotice =
+  | ({ audience: 'owner' } & NewWorkState)
+  | { audience: 'management' | 'floor'; open: false };
+
+/** null = nothing to tell this role. Trimmed on the server, so a reason never reaches another role. */
+export function newWorkNotice(state: NewWorkState, role: UserRole): NewWorkNotice | null {
+  if (role === 'owner') return state.reason ? { audience: 'owner', ...state } : null;
+  if (state.open) return null;
+  return { audience: role === 'receiver' || role === 'chef' ? 'floor' : 'management', open: false };
+}
 
 export interface Entitlements {
   billingAccountId: string | null;
   planKey: 'trial' | 'basic' | 'pro' | 'chain';
   status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
-  /** Whether the subscription currently grants access (trial not expired, not past_due/canceled). */
+  /**
+   * May NEW paid work start (= newWork.open). Never a reason to hide or refuse what the
+   * restaurant already has: for that, `features` alone decides.
+   */
   active: boolean;
+  newWork: NewWorkState;
   limits: PlanLimits;
+  /** What the plan includes, in every state: an ended plan keeps these and gains none. */
   features: FeatureKey[];
+}
+
+/** Features whose use IS new paid work: they also stop when new work stops. */
+const NEW_WORK_FEATURES: ReadonlySet<FeatureKey> = new Set(['whatsapp_alerts']);
+
+/** Is a plan feature open now? Reading and taking out never depend on the subscription's state. */
+export function featureOpen(ent: Pick<Entitlements, 'active' | 'features'>, feature: FeatureKey): boolean {
+  return ent.features.includes(feature) && (ent.active || !NEW_WORK_FEATURES.has(feature));
 }
 
 /** YYYY-MM bucket for usage counters. */
@@ -45,8 +125,8 @@ function mergeLimits(base: PlanLimits, override?: Partial<PlanLimits>): PlanLimi
  *
  * No billing account / no subscription ⇒ implicit TRIAL (Pro features, low
  * volume) so a restaurant is usable from the first login; admin assigns a paid
- * plan later. An expired trial or past_due/canceled subscription ⇒ inactive
- * (no features, zero quota) until resolved.
+ * plan later. The subscription's state decides only `active` (new paid work, see
+ * newWorkOf); the plan's limits and features are returned as they are.
  */
 export async function getEntitlements(
   db: Database,
@@ -66,6 +146,7 @@ export async function getEntitlements(
     .select({
       status: subscriptions.status,
       trialEndsAt: subscriptions.trialEndsAt,
+      currentPeriodEnd: subscriptions.currentPeriodEnd,
       overrides: subscriptions.overrides,
       planKey: plans.key,
       planLimits: plans.limits,
@@ -78,22 +159,15 @@ export async function getEntitlements(
 
   if (!sub) return implicitTrial(billingAccountId);
 
-  const limits = mergeLimits(sub.planLimits, sub.overrides?.limits);
-  const baseFeatures = sub.overrides?.features ?? sub.planFeatures;
-
-  const trialExpired =
-    sub.status === 'trialing' &&
-    sub.trialEndsAt !== null &&
-    sub.trialEndsAt.getTime() <= now.getTime();
-  const active = !trialExpired && (sub.status === 'active' || sub.status === 'trialing');
-
+  const newWork = newWorkOf(sub, now);
   return {
     billingAccountId,
     planKey: sub.planKey,
-    status: trialExpired ? 'past_due' : sub.status,
-    active,
-    limits,
-    features: active ? baseFeatures : [],
+    status: newWork.reason === 'trial_ended' ? 'past_due' : sub.status,
+    active: newWork.open,
+    newWork,
+    limits: mergeLimits(sub.planLimits, sub.overrides?.limits),
+    features: sub.overrides?.features ?? sub.planFeatures,
   };
 }
 
@@ -104,6 +178,7 @@ function implicitTrial(billingAccountId: string | null): Entitlements {
     planKey: 'trial',
     status: 'trialing',
     active: true,
+    newWork: NOTHING_TO_TELL,
     limits: seed.limits,
     features: seed.features,
   };
@@ -132,18 +207,14 @@ export async function getQuota(
 
   const used = await readUsage(db, ent.billingAccountId, metric, now);
 
-  // Inactive subscription (expired trial / past_due / canceled) ⇒ hard block.
-  if (!ent.active) {
-    return { metered: true, used, limit: 0, remaining: 0, withinLimit: false };
-  }
-
+  // New work stopped: the plan's number stays true, and nothing is left to use.
   const limit = metricLimit(ent, metric);
-  const withinLimit = limit === null ? true : used < limit;
+  const withinLimit = ent.active && (limit === null || used < limit);
   return {
     metered: true,
     used,
     limit,
-    remaining: limit === null ? null : Math.max(0, limit - used),
+    remaining: !ent.active ? 0 : limit === null ? null : Math.max(0, limit - used),
     withinLimit,
   };
 }
@@ -205,13 +276,14 @@ export async function meterOcrScan(
   const ent = await getEntitlements(db, restaurantId, now);
   if (!ent.billingAccountId) return { metered: false, used: 0, limit: null };
   if (!ent.active) {
-    throw new QuotaExceededError('המנוי אינו פעיל — נדרש חידוש', 'ocr_scans', 0);
+    // Any role may meet this text: no reason, no price, no debt. Limit 0 = subscription.inactive (errors.ts).
+    throw new QuotaExceededError('חשבוניות חדשות ממתינות, דברו עם הבעלים', 'ocr_scans', 0);
   }
   const limit = ent.limits.invoicesPerMonth;
   const used = await recordUsage(db, ent.billingAccountId, 'ocr_scans', now);
   if (limit !== null && used > limit) {
     throw new QuotaExceededError(
-      `חרגתם ממכסת הסריקות החודשית (${limit}). שדרגו את המנוי כדי להמשיך.`,
+      `הגעתם למכסת הסריקות החודשית (${limit}). שדרגו כדי להמשיך.`,
       'ocr_scans',
       limit,
     );

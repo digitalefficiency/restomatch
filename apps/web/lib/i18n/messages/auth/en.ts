@@ -241,7 +241,7 @@ export const en: Shape<typeof he> = {
     invalidTimezone: 'Invalid time zone',
     noChanges: 'Nothing to update',
     soleOwner: 'Transfer ownership of the restaurant to another user before deleting your account',
-    subscriptionInactive: 'The subscription is inactive — renewal required',
+    subscriptionInactive: 'New invoices wait, ask the owner',
     adminLastOwner: 'You can’t demote the last owner — promote another owner first.',
     adminNoSubscription: 'Assign the restaurant a plan first.',
     notFound: 'The requested item was not found.',

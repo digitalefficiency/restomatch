@@ -253,7 +253,7 @@ export const he = {
     invalidTimezone: 'אזור זמן לא תקין',
     noChanges: 'אין שינויים לעדכן',
     soleOwner: 'יש להעביר בעלות על המסעדה למשתמש אחר לפני מחיקת החשבון',
-    subscriptionInactive: 'המנוי אינו פעיל — נדרש חידוש',
+    subscriptionInactive: 'חשבוניות חדשות ממתינות, פנו לבעלים',
     adminLastOwner: 'אי-אפשר להוריד את הבעלים האחרון — קדמו קודם בעלים נוסף.',
     adminNoSubscription: 'שייכו קודם תוכנית למסעדה.',
     notFound: 'הפריט המבוקש לא נמצא.',

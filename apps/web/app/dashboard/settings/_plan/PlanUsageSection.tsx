@@ -1,4 +1,4 @@
-import { Badge } from '@/lib/components';
+import { Badge, NewWorkNotice } from '@/lib/components';
 import { formatDay } from '@/lib/components/money/format';
 import { formatNumber } from '@/lib/i18n/format';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -23,6 +23,7 @@ export async function PlanUsageSection({ data }: { data: PlanUsageInput & { impl
 
   return (
     <div className="rounded-xl border border-line bg-surface p-5 shadow-card" data-testid="plan-usage">
+      <NewWorkNotice notice={data.newWork} className="mb-4" />
       <PlanUsageFold
         about={t('plan.title')}
         summary={
