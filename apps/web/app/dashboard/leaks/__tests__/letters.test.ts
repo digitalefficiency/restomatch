@@ -510,7 +510,7 @@ describe('the subject names the months of the letter’s own lines', () => {
     const en = createTranslator('en', leaks);
     const plain = (s: string) => s.replace(/[\u2066-\u2069\u200e\u200f]/g, '');
     expect(plain(he('claims.subject', { months: 'אוקטובר 2026' }))).toBe('הנדון: בקשת זיכוי — פערים בחשבוניות אוקטובר 2026');
-    expect(he('claims.subjectNoMonth')).toBe('הנדון — בקשת זיכוי על פערים בחשבוניות');
+    expect(he('claims.subjectNoMonth')).toBe('הנדון: בקשת זיכוי על פערים בחשבוניות');
     expect(en('claims.subjectNoMonth')).toBe('Re: credit request for invoice discrepancies');
     expect(plain(he('claims.subtitle', { date: '01.01.2027' }))).toBe('מכתב לכל ספק · נכון ל-01.01.2027');
   });
