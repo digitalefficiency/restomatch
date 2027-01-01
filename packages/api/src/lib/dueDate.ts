@@ -23,6 +23,7 @@
  * G-17 reuses `parsePaymentTerms` / `dueDateFromTerms` for the PRINTED terms
  * string — don't fork a second parser.
  */
+import { dayFormat } from './time';
 
 /** The IANA zone every due-date day is computed in. */
 export const DUE_DATE_TZ = 'Asia/Jerusalem';
@@ -77,14 +78,7 @@ export function jerusalemDayKey(d: DateInput): string | null {
     return Number.isNaN(parsed.getTime()) ? null : jerusalemDayKey(parsed);
   }
   if (!(d instanceof Date) || Number.isNaN(d.getTime())) return null;
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: DUE_DATE_TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(d);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-  return `${get('year')}-${get('month')}-${get('day')}`;
+  return dayFormat(DUE_DATE_TZ).format(d);
 }
 
 function isValidYmd(y: number, m: number, d: number): boolean {

@@ -307,3 +307,16 @@ describe('hotfix: match-invoice never persists a second run when match.runForInv
     });
   });
 });
+
+describe("a supplier's credit note is never matched as a purchase", () => {
+  it('held for a person: the job leaves it, no run, no finding, still waiting', async () => {
+    await db
+      .update(invoices)
+      .set({ status: 'parsed', ocrPayload: { raw: { kind: 'credit_note', reviewReasons: ['doc_kind_credit_note'] } } as never })
+      .where(eq(invoices.id, invoiceId));
+    const skip = await runJob(plainJob());
+    expect(await observe(skip)).toEqual({ skip: 'awaiting_review', runIds: [], findings: [], notifications: 0, feedRows: 0 });
+    const [row] = await db.select({ status: invoices.status }).from(invoices).where(eq(invoices.id, invoiceId));
+    expect(row!.status).toBe('parsed');
+  });
+});

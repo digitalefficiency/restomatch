@@ -1,4 +1,6 @@
 import { eq, restaurants, sql, type Database } from '@restomatch/db';
+import { groupBy, idIn } from '../lib/batch';
+import { dayFormat } from '../lib/time';
 import { lineTotalAgorot } from '../orders/document/build';
 
 /**
@@ -35,6 +37,7 @@ export interface DeliveryNoteCoverage {
 }
 
 interface NoteRow {
+  supplier_id: string;
   gr_id: string;
   po_id: string | null;
   po_ref: string | null;
@@ -45,13 +48,13 @@ interface NoteRow {
   [k: string]: unknown;
 }
 
+/** A consolidated invoice of the supplier. */
 interface CandidateInvoice {
   id: string;
+  supplier_id: string;
   invoice_number: string | null;
   invoice_date: Date | string | null;
   status: string;
-  has_run: boolean;
-  kind: string | null;
   period_start: string | null;
   period_end: string | null;
   note_numbers: string[] | string | null;
@@ -66,11 +69,7 @@ const asArray = (v: string[] | string | null): string[] =>
 
 /** The calendar month of `at` in `tz`, widened by ± 3 days, as instants. */
 function monthWindow(at: Date, tz: string): [number, number] {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit' }).formatToParts(at).map((x) => [x.type, x.value]),
-  );
-  const y = Number(p.year);
-  const m = Number(p.month);
+  const [y, m] = dayFormat(tz).format(at).split('-').map(Number) as [number, number];
   return [Date.UTC(y, m - 1, 1) - 3 * DAY - 3 * 3600_000, Date.UTC(y, m, 1) + 3 * DAY];
 }
 
@@ -81,11 +80,22 @@ export async function deliveryNoteCoverage(
   from: Date,
   to: Date,
 ): Promise<DeliveryNoteCoverage[]> {
+  return (await deliveryNoteCoverages(db, restaurantId, [supplierId], from, to)).get(supplierId) ?? [];
+}
+
+/** `deliveryNoteCoverage` of many suppliers, as many queries as for one. A supplier with no note has no entry. */
+export async function deliveryNoteCoverages(
+  db: Database,
+  restaurantId: string,
+  supplierIds: readonly string[],
+  from: Date,
+  to: Date,
+): Promise<Map<string, DeliveryNoteCoverage[]>> {
   const [r] = await db.select({ tz: restaurants.timezone }).from(restaurants).where(eq(restaurants.id, restaurantId)).limit(1);
   const tz = r?.tz ?? 'Asia/Jerusalem';
 
   const notes = (await db.execute(sql`
-    SELECT gr.id AS gr_id, gr.po_id, COALESCE(po.source_ref, po.customer_ref) AS po_ref, gr.received_at,
+    SELECT po.supplier_id, gr.id AS gr_id, gr.po_id, COALESCE(po.source_ref, po.customer_ref) AS po_ref, gr.received_at,
            substring(gr.notes from 'ת\\.מ\\.\\s*([0-9A-Za-z-]+)') AS note_number,
            link.invoice_id AS mr_invoice_id, link.invoice_number AS mr_invoice_number
     FROM goods_receipts gr
@@ -98,18 +108,17 @@ export async function deliveryNoteCoverage(
       ORDER BY mr.run_at DESC LIMIT 1
     ) link ON true
     WHERE gr.restaurant_id = ${restaurantId}::uuid
-      AND po.supplier_id = ${supplierId}::uuid
+      AND ${idIn(sql`po.supplier_id`, supplierIds)}
       AND gr.status <> 'pending'
       AND gr.received_at >= ${from.toISOString()}::timestamptz AND gr.received_at < ${to.toISOString()}::timestamptz
     ORDER BY gr.received_at, gr.id
   `)) as unknown as NoteRow[];
-  if (notes.length === 0) return [];
+  if (notes.length === 0) return new Map();
 
-  const ids = notes.map((n) => n.gr_id);
   const lines = (await db.execute(sql`
     SELECT gl.gr_id, gl.qty_received::text AS qty, pl.unit_price_expected::text AS price
     FROM gr_lines gl JOIN po_lines pl ON pl.id = gl.po_line_id
-    WHERE gl.gr_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+    WHERE ${idIn(sql`gl.gr_id`, notes.map((n) => n.gr_id))}
   `)) as unknown as Array<{ gr_id: string; qty: string; price: string | null }>;
   const value = new Map<string, number>();
   for (const l of lines) {
@@ -120,20 +129,25 @@ export async function deliveryNoteCoverage(
   // Invoices that can hold notes without a match run: consolidated ones (any status),
   // dated up to a month after the window (a month-end invoice can come late).
   const candidates = (await db.execute(sql`
-    SELECT i.id, i.invoice_number, i.invoice_date, i.status::text AS status,
-           EXISTS (SELECT 1 FROM match_runs mr WHERE mr.invoice_id = i.id AND mr.restaurant_id = i.restaurant_id) AS has_run,
-           i.ocr_payload->'raw'->>'kind' AS kind,
+    SELECT i.id, i.supplier_id, i.invoice_number, i.invoice_date, i.status::text AS status,
            i.ocr_payload->'raw'->>'periodStart' AS period_start,
            i.ocr_payload->'raw'->>'periodEnd' AS period_end,
            ARRAY(SELECT jsonb_array_elements(i.ocr_payload->'raw'->'deliveryNotes')->>'number'
                  WHERE jsonb_typeof(i.ocr_payload->'raw'->'deliveryNotes') = 'array') AS note_numbers
     FROM invoices i
-    WHERE i.restaurant_id = ${restaurantId}::uuid AND i.supplier_id = ${supplierId}::uuid
+    WHERE i.restaurant_id = ${restaurantId}::uuid AND ${idIn(sql`i.supplier_id`, [...new Set(notes.map((n) => n.supplier_id))])}
+      AND i.ocr_payload->'raw'->>'kind' = 'consolidated'
       AND i.status <> 'ocr_pending'
       AND i.invoice_date >= ${new Date(from.getTime() - 35 * DAY).toISOString()}::timestamptz
       AND i.invoice_date < ${new Date(to.getTime() + 35 * DAY).toISOString()}::timestamptz
+    ORDER BY i.ctid
   `)) as unknown as CandidateInvoice[];
-  const consolidated = candidates.filter((c) => c.kind === 'consolidated');
+  const consolidatedOf = groupBy(candidates, (c) => c.supplier_id);
+  return new Map([...groupBy(notes, (n) => n.supplier_id)].map(([id, own]) => [id, coverageOf(own, value, consolidatedOf.get(id) ?? [], tz)]));
+}
+
+/** The rules above, for one supplier. `value`: agorot by receipt. */
+function coverageOf(notes: readonly NoteRow[], value: ReadonlyMap<string, number>, consolidated: readonly CandidateInvoice[], tz: string): DeliveryNoteCoverage[] {
   const byNumber = new Map<string, CandidateInvoice>();
   for (const c of consolidated) for (const n of asArray(c.note_numbers)) byNumber.set(n, c);
   const periodOf = (c: CandidateInvoice): [number, number] | null => {
@@ -143,9 +157,8 @@ export async function deliveryNoteCoverage(
     return c.invoice_date ? monthWindow(new Date(c.invoice_date), tz) : null;
   };
 
-  const isConsolidated = (c: CandidateInvoice) => c.kind === 'consolidated';
   const stateOf = (c: CandidateInvoice) => (SETTLED.has(c.status) ? ('covered' as const) : ('in_consolidated' as const));
-  const consolidatedById = new Set(candidates.filter(isConsolidated).map((c) => c.id));
+  const consolidatedById = new Set(consolidated.map((c) => c.id));
 
   return notes.map((n) => {
     const base = {
@@ -174,12 +187,12 @@ export async function deliveryNoteCoverage(
     // 3. Held by the period of a consolidated invoice that lists no notes.
     const at = new Date(n.received_at).getTime();
     const holder = consolidated.find((c) => {
-      if (isConsolidated(c) && asArray(c.note_numbers).length > 0) return false;
+      if (asArray(c.note_numbers).length > 0) return false;
       const p = periodOf(c);
       return p != null && at >= p[0] && at <= p[1];
     });
     if (holder) {
-      return { ...base, state: stateOf(holder), invoiceId: holder.id, invoiceNumber: holder.invoice_number, consolidated: isConsolidated(holder) };
+      return { ...base, state: stateOf(holder), invoiceId: holder.id, invoiceNumber: holder.invoice_number, consolidated: true };
     }
     return { ...base, state: 'not_invoiced' as const, invoiceId: null, invoiceNumber: null, consolidated: false };
   });
@@ -191,7 +204,7 @@ export async function consolidatedInvoiceIds(db: Database, restaurantId: string,
   const rows = (await db.execute(sql`
     SELECT id FROM invoices
     WHERE restaurant_id = ${restaurantId}::uuid AND ocr_payload->'raw'->>'kind' = 'consolidated'
-      AND id IN (${sql.join(invoiceIds.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND ${idIn(sql`id`, invoiceIds)}
   `)) as unknown as Array<{ id: string }>;
   return new Set(rows.map((r) => r.id));
 }

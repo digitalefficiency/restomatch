@@ -119,6 +119,26 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
         </p>
       </div>
 
+      {checklist.heldDocuments.creditNotes + checklist.heldDocuments.other > 0 ? (
+        <ul className="mt-4 divide-y divide-line-rule rounded-card border border-line-rule bg-surface px-4 text-body-sm text-fg-secondary" data-testid="close-held-documents">
+          {(
+            [
+              ['credits', checklist.heldDocuments.creditNotes, claims ? '/dashboard/recovery#credit-documents' : `/dashboard/invoices?month=${checklist.monthOffset}&view=awaiting`],
+              ['other', checklist.heldDocuments.other, `/dashboard/invoices?month=${checklist.monthOffset}&view=awaiting`],
+            ] as const
+          ).map(([key, count, href]) =>
+            count > 0 ? (
+              <li key={key} className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1">
+                <span>{t(`close.held.${key}`, { count })}</span>
+                <Link href={href} className="touch-target inline-flex items-center font-medium text-fg-link underline-offset-2 hover:underline">
+                  {t(`close.held.${key}Verb`)}
+                </Link>
+              </li>
+            ) : null,
+          )}
+        </ul>
+      ) : null}
+
       <CloseChecklist
         key={month}
         steps={views}

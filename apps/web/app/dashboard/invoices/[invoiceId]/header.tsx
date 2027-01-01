@@ -47,6 +47,7 @@ export function InvoiceHeader({
   state,
   worstSeverity,
   confirmedCopy = false,
+  creditNote = null,
   includedHref,
   facts,
   invoiceDate,
@@ -72,6 +73,8 @@ export function InvoiceHeader({
   worstSeverity: GapSeverity | null;
   /** A person ruled it a copy of another invoice (AU-10): said quietly. */
   confirmedCopy?: boolean;
+  /** A supplier's credit note: waiting for its recording, or recorded (a quiet word). */
+  creditNote?: 'waiting' | 'recorded' | null;
   /** A page included in another invoice: the address of the invoice that is paid. */
   includedHref: string | null;
   facts: HeaderFacts;
@@ -93,7 +96,7 @@ export function InvoiceHeader({
   const BackIcon = dir === 'rtl' ? ArrowRight : ArrowLeft;
   const step = (to: 'prev' | 'next') => onStep(to);
 
-  const drawn = state ? drawnState(state, worstSeverity, confirmedCopy) : null;
+  const drawn = state ? drawnState(state, worstSeverity, confirmedCopy, creditNote) : null;
   const look = drawn?.look ?? null;
   const word = drawn ? t(drawn.key) : null;
   const ofParts = templateParts(t('screen.header.place.of', { i: '{i}', n: '{n}' }));

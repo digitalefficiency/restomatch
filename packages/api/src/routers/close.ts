@@ -1,10 +1,12 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { and, eq, inArray, invoices, restaurants, sql, type Database } from '@restomatch/db';
+import { creditNoteDocumentSql, creditNoteWaitingSql, heldNonPurchaseSql } from '@restomatch/charts';
 import { invoiceStatesForMonth } from '../invoices/state';
 import { featureEnabled } from '../lib/features';
 import { zonedMidnight } from '../ledger/months';
 import { deliveryNoteCoverage, readConsolidatedRaw } from '../match/consolidated';
+import { consolidatedReads } from '../match/consolidatedReads';
 import { financeProcedure, router } from '../trpc';
 import { tabOfState } from './invoices';
 
@@ -47,6 +49,11 @@ export interface CloseChecklist {
   consolidated: CloseFigure & { firstInvoiceId: string | null };
   /** Delivery notes received in the month that no invoice covers (before VAT); null when the ledger flag is off. */
   deliveryNotes: CloseFigure | null;
+  /**
+   * Papers of the month that are not purchases, held for a person: in no figure above. Credit notes
+   * not recorded yet (the credits desk), and delivery notes, quotes and receipts (the register).
+   */
+  heldDocuments: { creditNotes: number; other: number };
 }
 
 async function settingsOf(db: Database, restaurantId: string) {
@@ -118,9 +125,18 @@ async function invoiceFigures(db: Database, restaurantId: string, monthOffset: n
         ).map((r) => r.id),
       )
     : new Set<string>();
+  // A held credit note, delivery note, quote or receipt is no purchase to check: counted apart.
+  const held = open.length
+    ? await db
+        .select({ id: invoices.id, credit: sql<boolean>`${creditNoteDocumentSql('invoices')}`, waiting: sql<boolean>`${creditNoteWaitingSql('invoices')}` })
+        .from(invoices)
+        .where(and(eq(invoices.restaurantId, restaurantId), inArray(invoices.id, open.map((s) => s.invoiceId)), heldNonPurchaseSql('invoices')))
+    : [];
+  const heldIds = new Set(held.map((h) => h.id));
   const included = new Set([...carrierOf].filter(([, to]) => liveCarriers.has(to)).map(([id]) => id));
-  const unchecked = states.filter((s) => tabOfState(s.state) === 'awaiting' && !consSet.has(s.invoiceId) && !included.has(s.invoiceId));
+  const unchecked = states.filter((s) => tabOfState(s.state) === 'awaiting' && !consSet.has(s.invoiceId) && !included.has(s.invoiceId) && !heldIds.has(s.invoiceId));
   return {
+    heldDocuments: { creditNotes: held.filter((h) => h.waiting).length, other: held.filter((h) => !h.credit).length },
     unchecked: {
       count: unchecked.length,
       amountIls: unchecked.reduce((t, s) => t + agorot(s.totalInclVat), 0) / 100,
@@ -146,12 +162,12 @@ async function uncoveredNotes(db: Database, restaurantId: string, start: Date, e
   `)) as unknown as Array<{ id: string }>;
   let count = 0;
   let agorot = 0;
-  for (const s of suppliers) {
-    for (const n of await deliveryNoteCoverage(db, restaurantId, s.id, start, end)) {
-      if (n.state !== 'not_invoiced') continue;
-      count += 1;
-      agorot += Math.round(n.receivedValueIls * 100);
-    }
+  const reads = consolidatedReads(db, restaurantId);
+  const notes = await Promise.all(suppliers.map((s) => deliveryNoteCoverage(db, restaurantId, s.id, start, end, reads)));
+  for (const n of notes.flat()) {
+    if (n.state !== 'not_invoiced') continue;
+    count += 1;
+    agorot += Math.round(n.receivedValueIls * 100);
   }
   return { count, amountIls: agorot / 100 };
 }

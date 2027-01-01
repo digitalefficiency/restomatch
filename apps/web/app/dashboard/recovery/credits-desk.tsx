@@ -58,6 +58,7 @@ export function CreditsDesk({
   claims: serverClaims,
   letters,
   suggestions,
+  documents,
   nowIso,
   period,
   sender,
@@ -69,6 +70,8 @@ export function CreditsDesk({
   claims: Claim[];
   letters: LetterView[];
   suggestions: Suggestion[];
+  /** The credit notes that arrived as documents, or nothing. */
+  documents: React.ReactNode;
   nowIso: string;
   period: Period;
   sender: { restaurant: string; signer: string };
@@ -311,7 +314,7 @@ export function CreditsDesk({
             data-count={queues.waiting.count}
           >
             {t('followUp.waiting', {
-              count: formatNumber(queues.waiting.count, locale),
+              count: queues.waiting.count,
               amount: api.ils(queues.waiting.agorot),
               days: formatNumber(ANSWER_DAYS, locale),
             })}
@@ -333,6 +336,8 @@ export function CreditsDesk({
           suppliers={overdueGroups.filter((g) => g.claims[0]?.supplierId).map((g) => ({ supplierId: g.claims[0]!.supplierId!, name: api.supplierOf(g.claims[0]!) }))}
         />
       ) : null}
+
+      {documents}
 
       {suggestions.length > 0 ? (
         <section id="credit-suggestions" aria-labelledby="credit-suggestions-title" className="mt-3 scroll-mt-24 rounded-card border border-line-rule bg-surface px-4 py-2">

@@ -385,6 +385,8 @@ export {
 } from '@restomatch/billing';
 export {
   MAX_CHAIN_BRANCHES,
+  myMembershipRows,
+  resolveMatrixScope,
   type ChainBranch,
   type ChainBranchesResult,
   type ChainOverviewResult,

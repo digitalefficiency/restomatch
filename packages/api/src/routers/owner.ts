@@ -32,11 +32,11 @@ import {
 } from '@restomatch/charts';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { discrepancyType, eq, restaurants, sql } from '@restomatch/db';
+import { discrepancyType, sql } from '@restomatch/db';
 import { invoiceEvidence, type LineEvidence } from '../leaks/evidence';
 import { buildLeakReportExport, type LeakReportExport } from '../leaks/reportExport';
 import { appError } from '../errors';
-import { featureEnabled } from '../lib/features';
+import { isFeatureOn } from '../lib/featureGate';
 import { moneyKeys, nullFields, seesNoMoney, type MoneyKeyOf, type WithNull } from '../lib/staffMoney';
 import { vatAtRisk, type VatAtRiskResult, type VatAtRiskRow } from '../vat/vatAtRisk';
 import {
@@ -158,12 +158,7 @@ export const ownerRouter = router({
         .default({}),
     )
     .query(async ({ ctx, input }): Promise<VatAtRiskView> => {
-      const [r] = await ctx.db
-        .select({ settings: restaurants.settings })
-        .from(restaurants)
-        .where(eq(restaurants.id, ctx.session.restaurantId))
-        .limit(1);
-      if (!featureEnabled(r?.settings, 'vatAtRisk')) {
+      if (!(await isFeatureOn(ctx.db, ctx.session.restaurantId, 'vatAtRisk'))) {
         throw appError('FORBIDDEN', 'FEATURE_DISABLED', 'הפיצ׳ר אינו פעיל עבור המסעדה');
       }
       const result = await vatAtRisk(ctx.db, ctx.session.restaurantId, input.period, { invoiceId: input.invoiceId });

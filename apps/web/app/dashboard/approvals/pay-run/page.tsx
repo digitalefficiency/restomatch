@@ -11,7 +11,7 @@ import { formatDate, formatNumber } from '@/lib/i18n/format';
 import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
 import { AREA_TIME_ZONE, roleWord } from '@/lib/invoices/words';
 import { displayName } from '../vocab';
-import { BranchStrip, readsBranches } from '../../chain/branch-strip';
+import { BranchStrip, BranchStripPlaceholder, readsBranches } from '../../chain/branch-strip';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
 import { localMonth } from './dates';
@@ -164,7 +164,7 @@ export default async function PayRunPage({
       {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). It streams
           in on its own (one pay-run read per branch), so it never holds up the page (review 4 of #384). */}
       {readsBranches(role) ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<BranchStripPlaceholder kind="payRun" />}>
           <BranchStrip
             kind="payRun"
             monthOffset={monthOffset}

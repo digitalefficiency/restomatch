@@ -23,7 +23,8 @@ import {
   type Database,
   type UserRole,
 } from '@restomatch/db';
-import { computeInvoicesLeak, notZeroShortTwin } from '@restomatch/charts';
+import { notZeroShortTwin } from '@restomatch/charts';
+import { invoicesLeakOf } from '../lib/invoicesLeak';
 import type { AwaitingRouting } from '../approvals/awaiting';
 import { openPageQuestionSql } from '../documents/questions';
 import type { VatBasis } from '../lib/claims';
@@ -747,7 +748,7 @@ export async function loadDecided(
   const rowInvoiceIds = [...new Set(rows.map((r) => r.invoiceId).filter((v): v is string => v != null))];
   const liveClaims = new Set<string>();
   if (rowInvoiceIds.length) {
-    for (const inv of (await computeInvoicesLeak(db, rid, rowInvoiceIds)).values()) {
+    for (const inv of (await invoicesLeakOf(db, rid, rowInvoiceIds)).values()) {
       for (const l of inv.lines) if (l.ledger?.liveClaim) liveClaims.add(l.discrepancyId);
     }
   }

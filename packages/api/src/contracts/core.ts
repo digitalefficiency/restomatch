@@ -1,5 +1,6 @@
 import type { Tolerances } from '@restomatch/types';
 import { unitConversionFactor } from '@restomatch/matching';
+import { dayFormat } from '../lib/time';
 
 /**
  * Supplier contract prices (wave-1 `contracts`) — pure rules, no DB.
@@ -38,13 +39,7 @@ export interface ContractRow {
 
 /** Restaurant-local calendar date (YYYY-MM-DD) of an instant. */
 export function localDateKey(instant: Date, tz: string): string {
-  // en-CA formats as YYYY-MM-DD.
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(instant);
+  return dayFormat(tz).format(instant);
 }
 
 /** The contract row in force on `day` (YYYY-MM-DD), or null. Rule 1 + 2. */

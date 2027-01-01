@@ -11,7 +11,7 @@ const lines = (n: number) => (n === 1 ? 'שורה אחת' : `${n} שורות`);
 
 /**
  * Hebrew copy. Glossary 7.11 (`docs/ux/terms/GLOSSARY.md` §1–§2): "בקשת זיכוי",
- * "בלי תשובה 7+ ימים"; never דרישה / תביעה / מחלוקת / חוב / דליפה; late DELIVERIES
+ * "מחכות 7+ ימים" (answered or not); never דרישה / תביעה / מחלוקת / חוב / דליפה; late DELIVERIES
  * keep "מאחר". The supplier draft asks, it does not demand.
  */
 export const he: BriefCopy = {
@@ -33,7 +33,7 @@ export const he: BriefCopy = {
     caughtSubject: (n) => `לסיום היום · ${n === 1 ? 'נמצא היום פער אחד' : `נמצאו היום ${n} פערים`}`,
     dueSoonHeld: (n) => `חשבוניות בהשהיה שמועד התשלום שלהן עד מחרתיים: ${n}`,
     openReceiptsToday: (n) => `קבלות סחורה פתוחות מהיום: ${n}`,
-    noReplyClaims: (n, ils) => `בקשות זיכוי בלי תשובה 7+ ימים: ${n} · ${ils}`,
+    noReplyClaims: (n, ils) => `בקשות זיכוי שמחכות 7+ ימים: ${n} · ${ils}`,
     intake: (n, h) => `מסמכים ממתינים לבדיקה: ${n} · הוותיק ${hours(h)}`,
     open: 'פתיחה',
   },
@@ -64,7 +64,7 @@ export const he: BriefCopy = {
       page_question: (n) => `עמוד שממתין לתשובה: ${n}`,
     },
     vat: (n, ils, d) => `מע״מ בסיכון: ${invoices(n)} · ${ils} · המועד הקרוב ${d}`,
-    claims: (n, ils) => `בקשות זיכוי בלי תשובה 7+ ימים: ${n} · ${ils}`,
+    claims: (n, ils) => `בקשות זיכוי שמחכות 7+ ימים: ${n} · ${ils}`,
     eveningTitle: 'ומה מחכה לכם מהיום',
     open: 'פתיחה',
   },

@@ -67,12 +67,12 @@ import {
   type UserRole,
 } from '@restomatch/db';
 import {
-  computeInvoicesLeak,
   notZeroShortTwin,
   type LeakBreakdownInvoice,
   type LeakBreakdownLine,
 } from '@restomatch/charts';
 import { claimableLines, type VatBasis } from '../lib/claims';
+import { invoicesLeakOf } from '../lib/invoicesLeak';
 import { discrepancyDecidableSql } from '../lifecycle/predicates';
 import { canDecideGap } from '../lib/roles';
 import { isClaimableRow } from '../routers/approvals';
@@ -156,7 +156,7 @@ async function invoicesLeak(
   restaurantId: string,
   ids: readonly string[],
 ): Promise<Map<string, LeakBreakdownInvoice>> {
-  return computeInvoicesLeak(db, restaurantId, ids);
+  return invoicesLeakOf(db, restaurantId, ids);
 }
 
 type Agorot = Record<VatBasis, number>;

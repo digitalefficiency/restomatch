@@ -1,3 +1,7 @@
+import { cache } from 'react';
+import { MAX_CHAIN_BRANCHES, myMembershipRows, resolveMatrixScope } from '@restomatch/api';
+import { auth } from '@/auth';
+import { db } from '@/lib/db';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
 import { formatNumber } from '@/lib/i18n/format';
@@ -17,8 +21,57 @@ import { SwitchBranchButton } from './switch-button';
  */
 type Kind = 'approvals' | 'payRun';
 
+const ROW = 'flex flex-wrap items-center justify-between gap-2 py-2';
+
 /** Who the chain's numbers are for (`chain.byBranch` refuses anyone else, and a refusal is logged as an error). */
 export const readsBranches = (role: string | null | undefined): boolean => role === 'owner' || role === 'bookkeeper';
+
+/** The branches the strip will list, by the chain's own rule; none when it will not show. */
+const stripBranches = cache(async () => {
+  const user = (await auth())?.user;
+  if (!user?.id || !readsBranches(user.role)) return [];
+  const rows = await myMembershipRows(db, user.id);
+  const { pool } = resolveMatrixScope(rows, user.restaurantId ?? null, { kind: 'all' });
+  return pool.length < 2 ? [] : pool.slice(0, MAX_CHAIN_BRANCHES).map((b) => ({ ...b, isActive: b.restaurantId === user.restaurantId }));
+});
+
+/**
+ * The strip's place while its figures are read: the strip's own card, title and rows, one per branch and
+ * hidden, so it is as tall as the strip and nothing below moves. Nothing where the strip shows nothing.
+ */
+export async function BranchStripPlaceholder({ kind }: { kind: Kind }) {
+  const branches = await stripBranches().catch(() => []);
+  if (branches.length === 0) return null;
+  const [t, locale] = await Promise.all([getT(chain), getLocale()]);
+  const sum = formatIls(10_000, { locale });
+  const figures =
+    kind === 'payRun' ? t('strip.payRun', { pay: sum, hold: sum }) : t('strip.approvals', { count: formatNumber(10, locale), amount: sum });
+  return (
+    <Card padding="sm" className="mb-4" aria-hidden="true" data-testid={`branch-strip-${kind}-placeholder`}>
+      <div className="invisible">
+        <p className="mb-2 text-xs font-semibold">{t('strip.title')}</p>
+        <ul className="divide-y divide-line">
+          {branches.map((b) => (
+            <li key={b.restaurantId} className={ROW}>
+              <span className="min-w-0 break-words font-semibold">
+                {b.name}
+                {b.isActive ? (
+                  <Badge tone="info" className="ms-2">
+                    {t('strip.active')}
+                  </Badge>
+                ) : null}
+              </span>
+              <span className="flex items-center gap-3">
+                <span className="font-mono text-sm tabular-nums">{figures}</span>
+                {!b.isActive ? <SwitchBranchButton restaurantId={b.restaurantId} variant="ghost" /> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
+  );
+}
 
 export async function BranchStrip({
   kind,
@@ -45,7 +98,7 @@ export async function BranchStrip({
         {data.rows.map((r) => (
           <li
             key={r.restaurantId}
-            className={cn('flex flex-wrap items-center justify-between gap-2 py-2', r.isActive && 'bg-info-subtle -mx-2 rounded-lg px-2')}
+            className={cn(ROW, r.isActive && 'bg-info-subtle -mx-2 rounded-lg px-2')}
             data-testid="branch-strip-row"
             data-branch={r.restaurantId}
           >

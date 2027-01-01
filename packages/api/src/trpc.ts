@@ -16,6 +16,7 @@ import type { AppContext, MemberSession } from './context';
 import { featureOpen, getEntitlements } from './entitlements';
 import { appError, publicErrorMessage, resolveAppError } from './errors';
 import { hasCap, type Cap } from './lib/capabilities';
+import { rememberReads } from './lib/perTx';
 
 /** The role tier a procedure was built on (G-07). Set by the tier exports below. */
 export const TIERS = [
@@ -135,7 +136,7 @@ class TxRollback extends Error {
 export type AfterCommitTask = (db: Database) => Promise<unknown>;
 export type AfterCommit = (task: AfterCommitTask) => void;
 
-const memberProcedureBase = authedProcedure.meta({ tier: 'member' }).use(async ({ ctx, next }) => {
+const memberProcedureBase = authedProcedure.meta({ tier: 'member' }).use(async ({ ctx, next, type }) => {
   if (!ctx.session.restaurantId || !ctx.session.role) {
     throw new TRPCError({
       code: 'FORBIDDEN',
@@ -165,6 +166,7 @@ const memberProcedureBase = authedProcedure.meta({ tier: 'member' }).use(async (
     });
   try {
     const committed = await inTenantTx(async (tx) => {
+      if (type === 'query') rememberReads(tx);
       const result = await runNext(tx);
       if (!result.ok) throw new TxRollback(result);
       return result;

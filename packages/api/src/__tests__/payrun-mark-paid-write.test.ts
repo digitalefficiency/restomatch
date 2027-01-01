@@ -513,3 +513,93 @@ describe('what came in with the intake and the supplier’s answers', () => {
     expect(await claims()).toEqual(before);
   });
 });
+
+describe('a document that is no purchase', () => {
+  const KINDS = ['credit_note', 'delivery_note', 'quote', 'receipt'] as const;
+  const SUM = 50_000;
+  /** As the read leaves it: held for a person, with its kind. */
+  async function paper(kind: string, n: string, status: 'parsed' | 'matched' | 'paid' = 'parsed') {
+    const id = await clean(n, '590.00');
+    await ownerDb.update(invoices).set({ status, totalExclVat: '500.00', vatAmount: '90.00', ocrPayload: { raw: { kind, reviewReasons: [`doc_kind_${kind}`] } } as never }).where(eq(invoices.id, id));
+    return id;
+  }
+  const notesOf = (id: string) => ownerDb.select().from(creditNotes).where(eq(creditNotes.idempotencyKey, id));
+  const paidTab = async () => (await as('owner').invoices.list({})).counts.paid;
+
+  /** Every door to "paid", and every place that would say so. */
+  async function neverPaid(id: string) {
+    const other = await clean(`beside-${randomUUID().slice(0, 6)}`);
+    const before = { status: (await ROW(id)).status, paid: await paidTab() };
+    expect(await listed(id)).toBeUndefined();
+    await expect(mark([id])).rejects.toMatchObject({ code: 'CONFLICT', cause: { appCode: 'payment.changed' } });
+    await expect(mark([other, id])).rejects.toMatchObject({ code: 'CONFLICT' });
+    const until = new Date().toISOString().slice(0, 10);
+    const preview = await as('owner').payRun.pastPreview({ until });
+    expect(JSON.stringify(preview)).toContain(other);
+    expect(JSON.stringify(preview)).not.toContain(id);
+    await expect(as('owner').payRun.markPast({ until, invoiceIds: [other, id], clientMutationId: key() })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await as('owner').invoices.detail({ invoiceId: id })).toMatchObject({ notPurchase: true, payment: null, paymentRecord: null });
+    expect((await ROW(id)).status).toBe(before.status);
+    expect((await ROW(other)).status).toBe('matched');
+    expect(await audits(id, 'invoice.marked_paid')).toHaveLength(0);
+    expect(await paidTab()).toBe(before.paid);
+  }
+
+  it.each(KINDS)('%s: not by the mark, not on the first day, in no count', async (kind) => {
+    await paidBefore();
+    await neverPaid(await paper(kind, `no-${kind}`));
+  });
+
+  it('a credit note that was recorded: the same, whatever its row says later', async () => {
+    await paidBefore();
+    const id = await paper('credit_note', 'rec');
+    await as('owner').recovery.recordCreditDocument({ invoiceId: id, claimIds: [], expectedExclVatAgorot: SUM });
+    await neverPaid(id);
+    await ownerDb.update(invoices).set({ status: 'matched' }).where(eq(invoices.id, id));
+    await neverPaid(id);
+  });
+
+  it('ruled a regular invoice: an invoice like any other, and once it is paid the credits desk takes none of its presses', async () => {
+    await paidBefore();
+    const id = await paper('credit_note', 'back');
+    await as('owner').recovery.creditDocumentIsInvoice({ invoiceId: id });
+    await ownerDb.update(invoices).set({ status: 'matched' }).where(eq(invoices.id, id));
+    await mark([id]);
+    await paidStays(id);
+  });
+
+  /** A paid row refuses every press of the credits desk: no credit, the payment as it was. */
+  async function paidStays(id: string) {
+    const before = await ROW(id);
+    expect(before.status).toBe('paid');
+    expect((await as('owner').recovery.creditDocuments()).map((d) => d.invoiceId)).not.toContain(id);
+    const refused = { code: 'CONFLICT', message: 'not_a_waiting_credit_note' };
+    await expect(as('owner').recovery.recordCreditDocument({ invoiceId: id, claimIds: [], expectedExclVatAgorot: SUM })).rejects.toMatchObject(refused);
+    await expect(as('owner').recovery.confirmCreditDocumentRecorded({ invoiceId: id })).rejects.toMatchObject(refused);
+    await expect(as('owner').recovery.creditDocumentIsInvoice({ invoiceId: id })).rejects.toMatchObject(refused);
+    expect(await notesOf(id)).toEqual([]);
+    expect(await ROW(id)).toEqual(before);
+  }
+
+  it('already paid and then seen to be a credit note, its credit typed on the desk: still refused', async () => {
+    const id = await paper('credit_note', 'late', 'paid');
+    const number = (await ROW(id)).invoiceNumber!;
+    await ownerDb.insert(creditNotes).values({ restaurantId: A.restaurantId, supplierId: A.supplierId, number, amountAgorot: SUM, issuedOn: '2026-12-01', source: 'manual' });
+    await paidStays(id);
+  });
+
+  it.each(['record', 'isInvoice'] as const)('paid and %s at the same moment: never both a credit and a payment', async (press) => {
+    await paidBefore();
+    for (let i = 0; i < 6; i++) {
+      const id = await paper('credit_note', `race-${press}-${i}`);
+      const desk =
+        press === 'record'
+          ? as('owner').recovery.recordCreditDocument({ invoiceId: id, claimIds: [], expectedExclVatAgorot: SUM })
+          : as('owner').recovery.creditDocumentIsInvoice({ invoiceId: id });
+      // Whoever is second reads again under the locks (or the database cancels one of the two).
+      await Promise.allSettled([mark([id]), desk]);
+      const row = await ROW(id);
+      expect({ paid: row.status === 'paid', credit: (await notesOf(id)).length > 0 }).not.toEqual({ paid: true, credit: true });
+    }
+  });
+});

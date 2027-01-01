@@ -35,7 +35,7 @@ export function PaymentBlock({
   detail: Pick<
     InvoiceDetail,
     'id' | 'invoiceNumber' | 'payment' | 'paymentRecord' | 'allocation' | 'reconciliation' | 'queueOpenCount' | 'consolidated' | 'totalExclVatAgorot' | 'vatAgorot' | 'totalInclVatAgorot'
-  > & { confirmedCopy?: boolean };
+  > & Partial<Pick<InvoiceDetail, 'confirmedCopy' | 'notPurchase' | 'creditNote'>>;
   payBy: HeaderFacts['payBy'];
   /** The allocation field is mounted in `field` (the feature `vatAtRisk`, a finance role): it says the number and its state. */
   fieldMounted: boolean;
@@ -71,7 +71,9 @@ export function PaymentBlock({
   }
 
   // AU-10: a copy is never paid: its page has nothing to say about a payment.
-  if (d.confirmedCopy) return null;
+  if (d.confirmedCopy || d.creditNote) return null;
+  // Nor is a delivery note, a quote or a receipt: only why it is held is said.
+  if (d.notPurchase) return <>{notes}</>;
 
   return (
     <section aria-labelledby="invoice-payment-title" data-testid="invoice-payment" className="space-y-2.5 rounded-card border border-line-rule bg-surface px-4 py-3.5">

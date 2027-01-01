@@ -91,7 +91,7 @@ export function registerColumns(ctx: RowContext): ColumnDef<RegisterRow>[] {
     // Agorot, and no text of its own: the shared export writes a word for a total that is not known.
     total: { kind: 'money', value: knownTotal },
     due: { value: (r) => dueOf(r, ctx)?.date ?? '' },
-    status: { value: (r) => t(drawnState(r.state, null, r.confirmedCopy).key) },
+    status: { value: (r) => t(drawnState(r.state, null, r.confirmedCopy, r.creditNote).key) },
     who: { hideable: false, value: (r) => whoText(r, ctx) },
     gap: {
       kind: 'money',

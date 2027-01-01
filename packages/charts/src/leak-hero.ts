@@ -3,7 +3,7 @@ import { DECISION_KEY_SQL, effectSql, type ClaimStatus, type Effect } from './de
 import { sql, type Database } from '@restomatch/db';
 import { scanAwaitingCountSql } from './awaiting-count';
 import { LEAK_FILTER, LIVE_DUPLICATE, lineFilter, originalChecked, viewInvoicesSql, type ViewSpec } from './leak-views';
-import { confirmedCopySql, includedInLiveCarrierSql } from './included';
+import { confirmedCopySql, heldNonPurchaseSql, includedInLiveCarrierSql, isPurchaseSql } from './included';
 export { includedInLiveCarrierSql } from './included';
 import { claimedAgorotOf, computeLeakPartition, invoiceAllocationSql } from './leak-ledger';
 
@@ -93,13 +93,15 @@ export function monthInvoicesCte(restaurantId: string, now: Date, offset: number
     ),
     inv AS (
       SELECT i.id, i.status, i.total_excl_vat, i.total_incl_vat,
-             -- AU-10: a confirmed copy waits for nothing, whatever its read still says.
-             ${scanAwaitingCountSql(restaurantId, sql`i`)} AND NOT ${confirmedCopySql('i')} AS counting,
+             -- AU-10: a confirmed copy waits for nothing, whatever its read still says; nor does a
+             -- document that is no purchase (a credit note): no order, count or product question is its.
+             ${scanAwaitingCountSql(restaurantId, sql`i`)} AND NOT ${confirmedCopySql('i')} AND ${isPurchaseSql('i')} AS counting,
              -- G-08: held for a "זה אותו מוצר?" question (no run yet) — in neither
              -- leak, spend nor "waiting to be linked to an order".
-             ${AWAITING_QUESTION_SQL} AND NOT ${confirmedCopySql('i')} AS question,
+             ${AWAITING_QUESTION_SQL} AND NOT ${confirmedCopySql('i')} AND ${isPurchaseSql('i')} AS question,
              ${confirmedCopySql('i')} AS copy,
-             (${includedInLiveCarrierSql('i')} OR ${confirmedCopySql('i')}) AS included
+             -- Left out of "waiting to be linked" here; pending_link itself stays true, or it would be spend.
+             (${includedInLiveCarrierSql('i')} OR ${confirmedCopySql('i')} OR ${heldNonPurchaseSql('i')}) AS included
       FROM invoices i, b
       WHERE i.restaurant_id = ${restaurantId}
         AND COALESCE(i.invoice_date, i.created_at) >= b.lo
@@ -341,7 +343,7 @@ export async function computeLeakBreakdown(
     WITH ${cte}
     SELECT
       per.id, per.status, per.total, LEAST(per.raw_leak, per.total) AS leak,
-      per.pending_link AND NOT per.awaiting_count AND NOT per.awaiting_question AND NOT ${includedInLiveCarrierSql('i')} AND NOT ${confirmedCopySql('i')} AS pending_link,
+      per.pending_link AND NOT per.awaiting_count AND NOT per.awaiting_question AND NOT ${includedInLiveCarrierSql('i')} AND NOT ${confirmedCopySql('i')} AND ${isPurchaseSql('i')} AS pending_link,
       i.invoice_number, COALESCE(i.invoice_date, i.created_at) AS invoice_date,
       s.name AS supplier_name, s.name_en AS supplier_name_en, i.supplier_id
     FROM per
@@ -349,7 +351,7 @@ export async function computeLeakBreakdown(
     LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${restaurantId}
     -- A scan waiting for its count (#94) is no leak and not "waiting to be linked".
     -- G-09 (round 12 #5): a page included in a live carrier is not "waiting to be linked".
-    WHERE per.raw_leak > 0 OR (per.pending_link AND NOT per.awaiting_count AND NOT per.awaiting_question AND NOT ${includedInLiveCarrierSql('i')} AND NOT ${confirmedCopySql('i')})
+    WHERE per.raw_leak > 0 OR (per.pending_link AND NOT per.awaiting_count AND NOT per.awaiting_question AND NOT ${includedInLiveCarrierSql('i')} AND NOT ${confirmedCopySql('i')} AND ${isPurchaseSql('i')})
     ORDER BY per.pending_link ASC, LEAST(per.raw_leak, per.total) DESC, invoice_date DESC
     LIMIT ${limit}
   `);

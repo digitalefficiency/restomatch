@@ -112,7 +112,7 @@ describe('A7 evening digest', () => {
       // Each VAT basis apart and named (AU-12), never added together.
       expect.stringMatching(/^• מחכים להחלטה שלכם: 4 פערים · .*1,241.* לפני מע״מ, ועוד .*118.* כולל מע״מ · הוותיק 3 ימים$/),
       '• קבלות סחורה פתוחות מהיום: 2',
-      expect.stringMatching(/^• בקשות זיכוי בלי תשובה 7\+ ימים: 1 · .*300.* לפני מע״מ$/),
+      expect.stringMatching(/^• בקשות זיכוי שמחכות 7\+ ימים: 1 · .*300.* לפני מע״מ$/),
       '• מסמכים ממתינים לבדיקה: 5 · הוותיק 6 שעות',
     ]);
     expect(m.text).toContain(goLink(BASE, RID, '/dashboard/approvals'));

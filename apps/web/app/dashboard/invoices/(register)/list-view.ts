@@ -17,7 +17,7 @@ export const PHONE_ROWS = 8;
 /** `?page=` of the row at this place of the list, counted from 0. */
 export const pageOf = (index: number): number => Math.floor(index / PAGE_SIZE) + 1;
 
-/** The month's rows in the viewer's order; an `included` page is counted at its carrier and has no row. */
+/** The month's rows in the viewer's order; an `included` page is counted at its carrier and has no row (`inView`). */
 export function monthRows(rows: readonly RegisterRow[], viewer: GapRole): RegisterRow[] {
   return orderRows(
     rows.filter((r) => inView(r, null)),
