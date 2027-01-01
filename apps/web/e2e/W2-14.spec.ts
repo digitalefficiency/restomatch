@@ -230,7 +230,7 @@ test('exports: the summary says what the file will contain; one primary, no gold
   await expect(summary.locator('[data-status="disputed"]')).toContainText(accountingHe.status.disputed);
   const types = page.getByRole('radiogroup', { name: accountingHe.type.label });
   for (const file of [accountingHe.csv, accountingHe.uniform]) {
-    await expect(types.getByText(file.title).first()).toBeVisible();
+    await types.getByText(file.title).first().click();
     await expect(types.getByText(file.body)).toBeVisible();
   }
   await expect(page.locator("button.bg-gold-bold")).toHaveCount(0);
