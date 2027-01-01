@@ -1352,7 +1352,8 @@ test('Back from a screen that read the server again brings the list with its sea
     page.evaluate(([name, path]) => (window as unknown as { next: { router: Record<string, (path?: string) => void> } }).next.router[name!]!(path), [act, to]);
   const read = page.waitForResponse((r) => invoice.test(r.url()) && r.request().headers().rsc != null);
   await router('refresh');
-  await (await read).finished();
+  // Read to its end, or three seconds: CI's browser never said that this answer had ended, while the page went on.
+  await Promise.race([(await read).finished(), page.waitForTimeout(3_000)]);
   await page.waitForTimeout(500);
 
   await onRead(page, slowly);
