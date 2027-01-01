@@ -1253,7 +1253,60 @@ export async function consolidatedProposal(
   db: Database,
   restaurantId: string,
   invoiceId: string,
+  /** AU-09: compare with exactly these notes (null when they are not all open to this invoice). Absent: as always. */
+  opts: { grIds?: readonly string[] } = {},
 ): Promise<ConsolidatedProposal | null> {
+  const ctx = await loadConsolidatedContext(db, restaurantId, invoiceId);
+  return ctx && proposalOf(ctx, opts.grIds);
+}
+
+/**
+ * AU-09: what one read of a consolidated invoice yields, before notes are chosen. `windows` are the
+ * periods it may bill with the notes each has; `build` is the proposal for notes of a window.
+ */
+export interface ConsolidatedContext {
+  invoiceId: string;
+  supplierId: string;
+  /** Its own list of notes (empty: it lists none), and the numbers its lines name. */
+  listedNumbers: string[];
+  namedNumbers: string[];
+  subtotalIls: number;
+  lines: InvoiceLineInput[];
+  lineNotes: ReadonlyMap<string, string>;
+  lineTexts: ReadonlyMap<string, string | null>;
+  /** No receipt at all · only receipts still being counted. */
+  missingNoteNumbers: ReadonlySet<string>;
+  pendingNoteNumbers: ReadonlySet<string>;
+  windows: Array<{ start: Date; end: Date; notes: DeliveryNoteData[] }>;
+  build: (period: { start: Date; end: Date }, notes: DeliveryNoteData[]) => ConsolidatedProposal;
+  /** Closed notes its lines name that are in no window: another month's, or billed on another invoice. */
+  outsideNotes: () => Promise<Map<string, 'otherMonth' | 'billedTwice'>>;
+}
+
+/** The proposal of the window that fits better; with `grIds`, of the first window that has them all. */
+export function proposalOf(ctx: ConsolidatedContext, grIds?: readonly string[]): ConsolidatedProposal | null {
+  if (grIds) {
+    const notes = notesOf(ctx, grIds);
+    return notes && ctx.build(notes.window, notes.notes);
+  }
+  return ctx.windows.map((w) => ctx.build(w, w.notes)).reduce<ConsolidatedProposal | null>((a, b) => (a ? betterFit(a, b) : b), null);
+}
+
+/** The notes with these ids in the first window that has them all; null when none does. */
+export function notesOf(ctx: ConsolidatedContext, grIds: readonly string[]) {
+  const ids = new Set(grIds);
+  for (const window of ctx.windows) {
+    const notes = window.notes.filter((n) => ids.has(n.grId));
+    if (notes.length === ids.size) return { window, notes };
+  }
+  return null;
+}
+
+export async function loadConsolidatedContext(
+  db: Database,
+  restaurantId: string,
+  invoiceId: string,
+): Promise<ConsolidatedContext | null> {
   const [inv] = await db
     .select({
       supplierId: invoices.supplierId,
@@ -1396,6 +1449,46 @@ export async function consolidatedProposal(
       productNames,
     });
 
+  const supplierId = inv.supplierId;
+  const contextOf = (windows: ConsolidatedContext['windows']): ConsolidatedContext => ({
+    invoiceId,
+    supplierId,
+    listedNumbers: raw.deliveryNoteNumbers,
+    namedNumbers: named,
+    subtotalIls: built.input.invoice.totalExclVat,
+    lines: built.input.invoiceLines,
+    lineNotes: invoiceLineNotes,
+    lineTexts: new Map(lineRows.map((l) => [l.id, l.d ?? l.dEn ?? null])),
+    missingNoteNumbers,
+    pendingNoteNumbers,
+    windows,
+    build,
+    outsideNotes: async () => {
+      const compared = new Set(windows.flatMap((w) => w.notes.map((n) => n.number)));
+      const closed = new Set(receipts.filter((r) => r.closed).map((r) => r.number));
+      const numbers = named.filter((n) => closed.has(n) && !compared.has(n));
+      const from = Math.min(...periods.map((p) => p.start.getTime()));
+      const to = Math.max(...periods.map((p) => p.end.getTime()));
+      const found = await loadDeliveryNotes(
+        db,
+        restaurantId,
+        supplierId,
+        { numbers, from: addCalendarDaysInTz(new Date(from), -NUMBER_MATCH_DAYS, tz), to: addCalendarDaysInTz(new Date(to), NUMBER_MATCH_DAYS, tz) },
+        { excludeCoveredExcept: invoiceId },
+      );
+      const out = new Map<string, 'otherMonth' | 'billedTwice'>();
+      for (const n of found) {
+        const elsewhere =
+          !!n.coveredByInvoiceId ||
+          others.some((o) => o.active && o.raw.deliveryNoteNumbers.includes(n.number!) && periodsNear(o.period, { start: n.receivedAt, end: n.receivedAt }));
+        const inPeriod = periods.some((p) => n.receivedAt >= p.start && n.receivedAt < p.end);
+        if (elsewhere) out.set(n.number!, 'billedTwice');
+        else if (!inPeriod) out.set(n.number!, 'otherMonth');
+      }
+      return out;
+    },
+  });
+
   if (raw.deliveryNoteNumbers.length > 0) {
     // The notes it lists, looked up around its period — for an early-month invoice
     // without a stated period, its own month and the one before, keeping the window
@@ -1443,13 +1536,13 @@ export async function consolidatedProposal(
         (n.number ? listedBy.get(n.number) : undefined) ??
         (n.coveredByInvoiceId ? { invoiceId: n.coveredByInvoiceId, invoiceNumber: numberOf.get(n.coveredByInvoiceId) ?? null } : null),
     }));
-    return build(period, notes);
+    return contextOf([{ ...period, notes }]);
   }
 
   // No list: the supplier's notes in its period that no other invoice covers (by a
   // match run, or by listing them) — for an early-month invoice without a stated
   // period, its own month and the one before, whichever fits better.
-  let best: ConsolidatedProposal | null = null;
+  const windows: ConsolidatedContext['windows'] = [];
   for (const period of candidatePeriods(at, raw, tz)) {
     // Notes another active ריכוז near this period lists are its, not this one's.
     const listedElsewhere = new Set(
@@ -1461,10 +1554,9 @@ export async function consolidatedProposal(
         onlyUncovered: true,
       })
     ).filter((n) => !n.number || !listedElsewhere.has(n.number));
-    const p = build(period, notes);
-    best = best ? betterFit(best, p) : p;
+    windows.push({ ...period, notes });
   }
-  return best;
+  return contextOf(windows);
 }
 
 export type DeliveryNoteCoverageState = 'covered' | 'in_consolidated' | 'not_invoiced';
