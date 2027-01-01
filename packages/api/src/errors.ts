@@ -75,6 +75,24 @@ export const APP_ERROR_CODES = [
   'payment.reasonRequired',
   'payment.ownerUndo',
   'payment.noRecord',
+  // A supplier's bank details (routers/supplierBank.ts): no usable key on the site, details that are not
+  // numbers of a possible length, and a change that was replaced by another one meanwhile.
+  'bank.keyMissing',
+  'bank.notValid',
+  'bank.changedAgain',
+  // The bank file (payRun/bank/transfers.ts): no institute code, a day out of range, invoices that changed
+  // or are already in a file (params: numbers), details of a supplier that cannot go in (params: supplier).
+  'bankFile.noCode',
+  'bankFile.badDate',
+  'bankFile.changed',
+  'bankFile.already',
+  'bankFile.unreadable',
+  'bankFile.doesNotFit',
+  'bankFile.setAside',
+  // A supplier's credit (recovery/creditUse.ts): nothing of it is left to come off; its document
+  // cannot be taken back because it was already used.
+  'credit.alreadyUsed',
+  'credit.inUse',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

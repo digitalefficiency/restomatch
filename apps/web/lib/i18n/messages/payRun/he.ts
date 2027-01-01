@@ -19,6 +19,7 @@ export const he = {
     /** The two forms stay within two words of each other: W2-16 counts this line whichever form shows. */
     credit: 'זיכויים לקזז',
     zeroCredit: 'אין זיכויים לקזז.',
+    creditGiven: 'חשבוניות זיכוי לקיזוז: {amount} כולל מע״מ',
   },
   /** After INV-00's "פער של ₪X לפני מע״מ" / "פערים של …" (`gapsOfText`) or "N פערים" (`countGapsText`). */
   sentence: {
@@ -129,9 +130,41 @@ export const he = {
     reference: 'אסמכתא (לא חובה)',
     /** Said only when one of them has an open credit request. */
     creditStays: 'בקשת הזיכוי נשארת פתוחה מול הספק.',
+    /** What comes off, per supplier: a press takes a row out, and it waits for the next payment. */
+    off: {
+      title: 'מה יורד מהתשלום',
+      supplier: '{count, plural, one {חשבונית אחת} other {# חשבוניות}}',
+      credit: 'חשבונית זיכוי {number}',
+      gap: 'פער בחשבונית {number}',
+      noNumber: 'בלי מספר',
+      notTold: 'הספק עוד לא קיבל על זה מכתב.',
+      waits: 'מחכה לתשלום הבא.',
+      rest: 'נשארו {amount} לתשלום הבא.',
+      staysAsked: 'נשאר בבקשת זיכוי לספק.',
+      restAsked: 'נשארו {amount} בבקשת זיכוי לספק.',
+      pay: 'לתשלום',
+      basis: 'כולל מע״מ',
+      nothing: 'אין מה להעביר, הזיכוי מכסה הכול.',
+      failed: 'לא ידוע מה יורד, אי אפשר לסמן.',
+      retry: 'נסו שוב',
+      left: 'לתשלום {amount} אחרי קיזוז',
+    },
+    /** After the marking: a text a person copies or opens. Nothing is sent by itself. */
+    note: {
+      title: 'הודעה לספק על התשלום',
+      open: 'הציגו הודעה',
+      copy: 'העתיקו',
+      copied: 'ההודעה הועתקה',
+      whatsapp: 'פתחו בוואטסאפ',
+      mail: 'פתחו במייל',
+      failed: 'ההודעה לא נטענה.',
+      close: 'סגירה',
+    },
     check: 'כדאי לבדוק לפני הסימון',
     checked: 'בדקנו, אפשר לסמן',
     blocked: 'אי אפשר לסמן חשבונית שהיא עותק.',
+    blockedBank: 'קודם מאשרים את פרטי הבנק בכרטיס הספק.',
+    payChanged: 'הסכום לתשלום של חשבונית {number} השתנה, בדקו שוב.',
     confirm: '{count, plural, one {סמנו כשולמה} other {סמנו כשולמו}}',
     cancel: 'ביטול',
     done: '{count, plural, one {חשבונית אחת סומנה כשולמה} other {# חשבוניות סומנו כשולמו}} · {amount} כולל מע״מ',
@@ -160,6 +193,9 @@ export const he = {
     unknownDay: 'שולמה, התאריך לא ידוע.',
     reference: 'אסמכתא',
     undo: 'בטלו את הסימון…',
+    paid: 'שולם {amount} כולל מע״מ',
+    off: 'ירדו מהתשלום',
+    waits: 'מחכה לחשבונית זיכוי',
   },
   /** The first day: old invoices that were paid before anything here recorded it. */
   past: {

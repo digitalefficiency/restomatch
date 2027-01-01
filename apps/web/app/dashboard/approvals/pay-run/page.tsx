@@ -1,9 +1,11 @@
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { ReceiptText } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { enabledFeatures } from '@/lib/ingest/features';
 import { getLocale, getT } from '@/lib/i18n/server';
+import { bankTransfers as bankTransfersNs } from '@/lib/i18n/messages/bankTransfers';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { EmptyState, SectionHeader } from '@/lib/components';
 import { viewDefaults } from '@/lib/components/views/defaults';
@@ -12,6 +14,8 @@ import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
 import { AREA_TIME_ZONE, roleWord } from '@/lib/invoices/words';
 import { displayName } from '../vocab';
 import { BranchStrip, BranchStripPlaceholder, readsBranches } from '../../chain/branch-strip';
+import { formatIls } from '@/lib/money';
+import { PaidNotes } from './comes-off';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
 import { localMonth } from './dates';
@@ -90,7 +94,7 @@ export default async function PayRunPage({
     );
   }
 
-  const [entries, session] = await Promise.all([readHoldings(caller, data.rows), auth()]);
+  const [entries, session, filesWaiting, tb] = await Promise.all([readHoldings(caller, data.rows), auth(), caller.bankTransfers.waiting(), getT(bankTransfersNs)]);
   // The session's role: the one the server answered `invoices.holding` (`mine`, `canAct`) and
   // `payRun.list` (`canAnswer`) with, so the page never disagrees with its own data. The page is a
   // finance page: only the owner, the manager and the bookkeeper reach it.
@@ -119,7 +123,11 @@ export default async function PayRunPage({
       credit: [model.credit.agorot, agorotOf(data.totals.creditIls)],
     });
   }
-  const releases = (await enabledFeatures(session?.user?.restaurantId)).includes('consolidatedMatch');
+  const features = await enabledFeatures(session?.user?.restaurantId);
+  const releases = features.includes('consolidatedMatch');
+  // The credits suppliers already gave, not used yet: including VAT, so beside the open gaps, never added to them.
+  const given = features.includes('recovery') ? await caller.recovery.credits().catch(() => null) : null;
+  const givenAgorot = given ? given.waiting.reduce((n, c) => n + c.leftAgorot, 0) : 0;
   const ctx: Ctx = { t, locale, now, timeZone: model.timeZone ?? AREA_TIME_ZONE, today: data.today, releases, mayRelease: releases && (role === 'owner' || role === 'manager') };
   const supplierOf = (r: { row: PayRunRow }) => displayName(locale, r.row.supplierName, r.row.supplierNameEn) || '—';
   const credit = creditLineAmount(model.credit, ctx);
@@ -211,10 +219,26 @@ export default async function PayRunPage({
           <>
             {t('desk.credit')}: <bdi className="num font-medium text-fg">{credit}</bdi>
           </>
-        ) : (
+        ) : givenAgorot === 0 ? (
           t('desk.zeroCredit')
-        )}
+        ) : null}
+        {givenAgorot > 0 ? (
+          <span data-testid="payrun-credit-given" className={credit ? 'block' : undefined}>
+            {t('desk.creditGiven', { amount: formatIls(givenAgorot / 100, { locale, maximumFractionDigits: 2 }) })}
+          </span>
+        ) : null}
       </p>
+
+      {/* AU-19: a file that went to the bank and was not marked. Only where the bank file is on. */}
+      {filesWaiting.files > 0 ? (
+        <p className="mb-2 flex flex-wrap items-center gap-x-2 text-sub text-fg" data-testid="payrun-files">
+          <StatusDot tone="warn" />
+          {tb('files.waiting', { count: filesWaiting.files })}
+          <Link href="/dashboard/approvals/pay-run/transfers" className="touch-target inline-flex min-h-6 items-center font-medium underline underline-offset-2">
+            {tb('files.open')}
+          </Link>
+        </p>
+      ) : null}
 
       {data.past ? (
         <PastPayments
@@ -222,6 +246,8 @@ export default async function PayRunPage({
           offer={data.past.offer && hasPast}
         />
       ) : null}
+
+      <PaidNotes />
 
       {data.rows.length === 0 ? (
         <EmptyState
@@ -267,6 +293,7 @@ export default async function PayRunPage({
                   count={data.totals.payableCount}
                   figuresOnly={figuresOnly}
                   marking={data.markPaidEnabled}
+                  inFile={{ ids: new Set(filesWaiting.invoiceIds), text: tb('files.inRow') }}
                   ctx={ctx}
                   supplierOf={supplierOf}
                 />

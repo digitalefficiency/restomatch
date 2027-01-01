@@ -16,6 +16,7 @@ export const nav: Shape<typeof he> = {
     approvals: 'الموافقات',
     approvalInvoice: 'قرار الفاتورة',
     payRunPast: 'فواتير قديمة مدفوعة',
+    payRunTransfers: 'قائمة التحويلات',
     payRun: 'دفعة المدفوعات',
     inbox: 'الفواتير الواردة',
     invoices: 'الفواتير',

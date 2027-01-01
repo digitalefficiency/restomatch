@@ -142,6 +142,31 @@ test('a credit already typed by hand is confirmed, and a second copy of the pape
   await shot(page, 'document-copy-390');
 });
 
+test('a credit typed with no number, and then its paper: the row asks first, and "another one" leads to the recording', async ({ page }) => {
+  const sql = e2eSql();
+  const [typed] = await sql`insert into credit_notes (restaurant_id, supplier_id, amount_agorot, issued_on, created_by)
+    select ${claim.restaurantId}, ${claim.supplierId}, ${claim.agorot}, current_date, id from users where email = 'owner@kfar-hazeitim.test' returning id`;
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/dashboard/recovery');
+    const row = page.locator(`[data-document="${documentId}"]`);
+    await expect(row).toContainText('אותו זיכוי שכבר נרשם?');
+    await expect(row.getByTestId('credit-document-approve')).toHaveCount(0);
+    for (const id of ['confirm', 'another']) expect((await row.getByTestId(`credit-document-${id}`).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await row.scrollIntoViewIfNeeded();
+    await shot(page, 'document-maybe-390');
+    await row.getByTestId('credit-document-another').click();
+    await row.getByTestId('credit-document-approve').click();
+    await expect(page.getByText('הזיכוי נרשם.')).toBeVisible();
+    await expect(row).toHaveCount(0);
+    expect(await state()).toMatchObject({ notes: 1, agorot: claim.agorot, claim: 'credited' });
+  } finally {
+    await sql`delete from credit_notes where id = ${typed!.id}`;
+    await sql.end();
+  }
+});
+
 for (const [where, viewport] of [
   ['1440', { width: 1440, height: 900 }],
   ['390', { width: 390, height: 844 }],

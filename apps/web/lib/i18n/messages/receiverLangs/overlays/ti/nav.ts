@@ -16,6 +16,7 @@ export const nav: Shape<typeof he> = {
     approvals: 'ምጽዳቕ',
     approvalInvoice: 'ውሳነ ፋክቱር',
     payRunPast: 'ዝተኸፈሉ ኣረጊት ፋክቱራት',
+    payRunTransfers: 'ዝርዝር ምትሕልላፍ',
     payRun: 'ዙርያ ክፍሊት',
     inbox: 'ዝኣተዉ ፋቱራታት',
     invoices: 'ፋቱራታት',

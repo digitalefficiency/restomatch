@@ -18,6 +18,7 @@ export const he = {
     approvals: 'אישורים',
     approvalInvoice: 'החלטה על חשבונית',
     payRunPast: 'חשבוניות ישנות ששולמו',
+    payRunTransfers: 'רשימה להעברה',
     payRun: 'ריצת תשלומים',
     inbox: 'חשבוניות נכנסות',
     invoices: 'חשבוניות',

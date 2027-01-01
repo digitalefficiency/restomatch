@@ -78,7 +78,7 @@ export function ClaimStatus({ c, api, nowIso }: { c: Claim; api: ClaimsApi; nowI
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {/* Its line already says "waits to be sent": the same words twice would only fill the row. */}
-      {cd && status === 'claimed' ? null : <StatusChip tone={TONE[status]} label={t(`status.${status}`)} />}
+      {cd && status === 'claimed' ? null : <StatusChip tone={TONE[status]} label={t(status !== 'recovered' || c.status !== status ? `status.${status}` : c.awaitingDocumentAgorot > 0 ? 'status.awaitingDocument' : c.cameOff ? 'status.cameOff' : 'status.recovered')} />}
       {cd ? (
         <span data-testid="countdown" data-tone={cd.tone} className={cn('text-caption', cd.tone === 'neutral' ? 'text-fg-tertiary' : 'font-medium text-warn')}>
           {text(cd)}

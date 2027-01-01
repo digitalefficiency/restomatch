@@ -38,6 +38,7 @@ describe('offline answers for the AU-06 intents', () => {
     expect(lines({ oldestUnansweredDays: null, oldestWaitingDays: 0 })).toBe(`X חייב ${amount} · הוחלט היום`);
     expect(lines({ oldestUnansweredDays: null }, en)).toContain('waiting 79 days to be sent');
     // Some sent, some not: the days without an answer are those of the sent ones.
+    expect(lines({ oldestUnansweredDays: null, supplierAnswered: true })).toBe(`X חייב ${amount} · הספק כבר ענה`);
     expect(lines({ oldestUnansweredDays: 3 })).toBe(`X חייב ${amount} · 3 ימים בלי תשובה`);
   });
 

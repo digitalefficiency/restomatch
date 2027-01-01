@@ -9,12 +9,12 @@
  *  • "paid" = `status = 'paid'`, its day `invoices.paid_at`, null when nobody knows it (such a
  *    supplier still counts as paid before, and the bank rule uses the 90-day window);
  *  • the candidates are the unpaid invoices past OCR (W2-03's INVOICE_CHECKED replaces this on merge);
- *  • bank changes come from a BankChangeSource. Until H-03's `supplier_bank_account_changes`
- *    and W2-11's form exist there are none, so `bank_changed` cannot fire yet. The rule itself is
- *    always on (AD12) and is tested pure.
+ *  • bank changes come from a BankChangeSource: `supplier_bank_accounts` (bank/changes.ts), for every
+ *    caller that names no other. The rule is always on (AD12).
  */
 import { sql, type Database } from '@restomatch/db';
 import { DUPLICATE_HOLDING, INVOICE_PAY_RUN_CANDIDATE, statusInSql } from '../lifecycle/predicates';
+import { accountChanges } from './bank/changes';
 import {
   parseAgorot,
   preflightFlags,
@@ -31,7 +31,7 @@ const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : (
 const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString());
 const str = (v: unknown): string | null => (v == null ? null : String(v));
 
-/** Where bank changes and owner confirmations come from (H-03 tables + the audit, later). */
+/** Where bank changes and owner confirmations come from. */
 export interface BankChangeSource {
   read(
     db: Database,
@@ -40,7 +40,7 @@ export interface BankChangeSource {
   ): Promise<{ changes: BankChange[]; confirmedChangeIds: Set<string> }>;
 }
 
-/** Until H-03 is deployed: no bank-account changes exist, and none is confirmed. */
+/** No changes at all (a test's own facts). */
 export const noBankChanges: BankChangeSource = {
   async read() {
     return { changes: [], confirmedChangeIds: new Set() };
@@ -118,7 +118,7 @@ export async function readPreflightFacts(
   }
 
   const supplierIds = [...new Set(candidates.map((c) => c.supplierId).filter((s): s is string => s != null))];
-  const bank = opts.bank ?? noBankChanges;
+  const bank = opts.bank ?? accountChanges;
   let changes: BankChange[] = [];
   let confirmedChangeIds = new Set<string>();
   if (supplierIds.length > 0 && bank !== noBankChanges) {

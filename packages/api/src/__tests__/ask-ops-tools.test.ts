@@ -141,6 +141,12 @@ describe('who_owes_me (recovery listClaims + overdueSql)', () => {
     expect(after).toMatchObject({ outstandingIls: 20, suppliers: [{ oldestWaitingDays: 20, oldestUnansweredDays: 3 }] });
   });
 
+  it('an answer that was recorded is never told as "no answer"', async () => {
+    await claim(A, { status: 'acknowledged', claimedAt: new Date('2026-10-05T09:00:00Z'), letterSentAt: new Date('2026-10-06T09:00:00Z'), acknowledgedAt: new Date('2026-10-08T09:00:00Z') });
+    const r = await runOpsTool('who_owes_me', {}, ctx(A));
+    expect(r.data).toMatchObject({ outstandingIls: 10, suppliers: [{ oldestUnansweredDays: null, supplierAnswered: true }] });
+  });
+
   it('recovery off → an honest "not available", never ₪0', async () => {
     await setFeatures(A, { aiAssistant: true });
     const r = await runOpsTool('who_owes_me', {}, ctx(A));

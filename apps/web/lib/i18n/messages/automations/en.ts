@@ -174,6 +174,11 @@ export const en: Shape<typeof he> = {
       what: 'Upload the file of an invoice that came without a goods receipt.',
       when: 'In the incoming invoices inbox',
     },
+    masavFile: {
+      name: 'Masav bank file',
+      what: 'One file of the transfers to suppliers, uploaded and signed on the bank site.',
+      when: 'When a transfer list is prepared',
+    },
     orderCapture: {
       name: 'Order capture from WhatsApp',
       what: 'An order sent on WhatsApp becomes a draft in the system.',

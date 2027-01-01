@@ -7,7 +7,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./bank": "./src/payRun/bank/details.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts/__tests__/tsconfig.json",
@@ -20,6 +21,7 @@
     "@restomatch/billing": "workspace:*",
     "@restomatch/catalog": "workspace:*",
     "@restomatch/charts": "workspace:*",
+    "@restomatch/crypto": "workspace:*",
     "@restomatch/db": "workspace:*",
     "@restomatch/matching": "workspace:*",
     "@restomatch/observability": "workspace:*",

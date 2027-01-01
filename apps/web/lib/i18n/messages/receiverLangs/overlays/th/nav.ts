@@ -16,6 +16,7 @@ export const nav: Shape<typeof he> = {
     approvals: 'อนุมัติ',
     approvalInvoice: 'ตัดสินใจใบแจ้งหนี้',
     payRunPast: 'ใบแจ้งหนี้เก่าที่ชำระแล้ว',
+    payRunTransfers: 'รายการโอนเงิน',
     payRun: 'รอบจ่ายเงิน',
     inbox: 'บิลขาเข้า',
     invoices: 'บิล',

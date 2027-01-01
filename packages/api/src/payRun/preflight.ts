@@ -10,9 +10,9 @@
  *    with |Δ| ≤ ₪1.00 or ≤ 0.5% of the larger total, and dated within ±3 Israel days.
  *  • confirmed_copy (hold): AU-10 ruled the row a cross-channel copy. Don't pay it.
  *  • first_payment (soft): this supplier was never paid. Check the bank details.
- *  • bank_changed (HARD): the bank details changed since the last payment (or
- *    within 90 days if no paid date is known), and the owner has not confirmed
- *    them. AD12: always on, whatever the option switch says.
+ *  • bank_changed (HARD): the bank details changed and the owner has not confirmed
+ *    them (a `standing` change; any other counts since the last payment, or within
+ *    90 days if no paid date is known). AD12: always on, whatever the option switch says.
  *  • unusual_amount (soft): more than 2× the median of the supplier's last 12
  *    checked invoices, given at least 3 of them.
  *
@@ -89,6 +89,8 @@ export interface BankChange {
   changedAt: string;
   /** Only the last 4 digits ever reach this layer (never the full number). */
   accountLast4: string | null;
+  /** Stops the payments until the owner confirms it, whatever its age and whatever was paid since. */
+  standing?: boolean;
 }
 
 export interface PreflightFacts {
@@ -97,7 +99,7 @@ export interface PreflightFacts {
   /** Every invoice of the candidates' suppliers, any month and status (the candidates included). */
   history: PreflightInvoice[];
   bankChanges: BankChange[];
-  /** Change ids the owner confirmed (`payrun.bank_change_confirmed` audit, or W2-11 verified_at). */
+  /** Change ids the owner confirmed (the account's `verified_at`). */
   confirmedChangeIds: ReadonlySet<string>;
   /** "Now", for the 90-day bank window when no paid date is known. */
   now: Date;
@@ -194,7 +196,7 @@ export function preflightFlags(facts: PreflightFacts): Map<string, PreflightFlag
           ? Math.max(...paidDates.map((d) => Date.parse(d)))
           : facts.now.getTime() - BANK_WINDOW_DAYS * 86_400_000;
       const open = (changesBySupplier.get(inv.supplierId) ?? [])
-        .filter((c) => Date.parse(c.changedAt) > since)
+        .filter((c) => c.standing || Date.parse(c.changedAt) > since)
         .sort((a, b) => Date.parse(b.changedAt) - Date.parse(a.changedAt));
       // Only the newest change can be confirmed (confirmBankChange refuses an older one), so it decides.
       const latest = open[0];

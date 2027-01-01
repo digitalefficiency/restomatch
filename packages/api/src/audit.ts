@@ -91,6 +91,9 @@ export type AuditAction =
   | 'discrepancy.decided'
   | 'discrepancy.reopened'
   | 'recovery.transitioned'
+  | 'recovery.credit_settled'
+  | 'recovery.credit_settle_undone'
+  | 'recovery.credit_document_undone'
   | 'recovery.credit_document_recorded' // a supplier's credit note, recorded by a person
   | 'recovery.credit_document_is_invoice' // a person ruled it a regular invoice
   // Receiving
@@ -156,7 +159,16 @@ export type AuditAction =
   // AU-18: the missing-documents list was sent to a person, had nothing in it, or a supplier's text was opened
   | 'missingDocs.sent'
   | 'missingDocs.clean'
-  | 'missingDocs.request_opened';
+  | 'missingDocs.request_opened'
+  // AU-19: a supplier's bank details (masked: bank, branch, last digits), the owner's word that a change was
+  // checked by phone, a bank file (after: a keyed fingerprint, count, total, invoices), the Masav codes
+  | 'supplier.bank_details_set'
+  | 'supplier.bank_change_confirmed'
+  | 'payrun.bank_file_built'
+  // A file that was not uploaded to the bank, and its undo (after: its reference).
+  | 'payrun.bank_file_set_aside'
+  | 'payrun.bank_file_set_aside_undone'
+  | 'settings.masav_codes_updated';
 
 export interface AuditEntry {
   /** Tenant the action belongs to. On a tenant connection this must equal the GUC. */

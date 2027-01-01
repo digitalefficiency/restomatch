@@ -667,6 +667,13 @@ export async function chooseSet(
  */
 export async function undoSetChoice(db: Database, actor: Actor, input: { invoiceId: string; choiceId: string }): Promise<{ undone: true }> {
   const { restaurantId } = actor;
+  // Lock order, everywhere: invoice rows in id order, recovery, supplier, receipt.
+  // Held to the end: an approval at the same moment waits, or is seen here.
+  const [inv] = await db
+    .select({ status: invoices.status })
+    .from(invoices)
+    .where(and(eq(invoices.id, input.invoiceId), eq(invoices.restaurantId, restaurantId)))
+    .for('share');
   await lockSupplier(db, restaurantId, input.invoiceId);
   const last = await consolidatedReads(db, restaurantId).lastCheck(input.invoiceId);
   if (last?.action === 'consolidated.set_undone' && (last.before as { choiceId?: string } | null)?.choiceId === input.choiceId) {
@@ -675,12 +682,6 @@ export async function undoSetChoice(db: Database, actor: Actor, input: { invoice
   if (last?.action !== 'consolidated.set_chosen' || (last.after as ChoiceRow).choiceId !== input.choiceId) {
     throw new TRPCError({ code: 'CONFLICT', message: 'nothing to undo' });
   }
-  // Held to the end: an approval at the same moment waits, or is seen here.
-  const [inv] = await db
-    .select({ status: invoices.status })
-    .from(invoices)
-    .where(and(eq(invoices.id, input.invoiceId), eq(invoices.restaurantId, restaurantId)))
-    .for('share');
   if (!inv || isSettled(inv.status)) throw new TRPCError({ code: 'CONFLICT', message: 'the invoice is already decided' });
   await recordAudit(db, {
     restaurantId,
