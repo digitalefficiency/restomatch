@@ -20,7 +20,7 @@ const DESK = { viewport: { width: 1440, height: 900 } };
 
 const TAG = 'e2e tables';
 const LONG_DISH = 'פילה סלמון בתנור עם תפוחי אדמה, לימון ושום קונפי';
-let ids = { restaurant: '', branch: '', billing: '', posImport: '', count: '', supplier: '', order: '', product: '' };
+let ids = { restaurant: '', branch: '', billing: '', posImport: '', count: '', supplier: '', priced: '', order: '', product: '' };
 
 interface Screen {
   name: string;
@@ -31,6 +31,15 @@ interface Screen {
   rows?: boolean;
 }
 
+/** A file is read and nothing is written: one plain row, one whose price is far from today's, one with no price. */
+async function readPriceList(page: Page) {
+  const quoted = (cell: string) => `"${cell.replaceAll('"', '""')}"`;
+  const lines = ['תיאור,מחיר', `${quoted(ids.priced)},99999.90`, `${quoted(LONG_DISH)},"1,234.89"`, 'שורה בלי מחיר,'];
+  await page.locator('input[type=file]').setInputFiles({ name: `${TAG}.csv`, mimeType: 'text/csv', buffer: Buffer.from(lines.join('\n'), 'utf8') });
+  await page.getByRole('button', { name: 'ניתוח הקובץ' }).click();
+  await expect(page.locator('#imp-check')).toBeVisible();
+}
+
 const SCREENS: Screen[] = [
   { name: 'suppliers', path: () => '/dashboard/suppliers', rows: true },
   { name: 'ledger', path: () => '/dashboard/suppliers/ledger', rows: true },
@@ -39,7 +48,9 @@ const SCREENS: Screen[] = [
   { name: 'supplier catalogue', path: () => `/dashboard/suppliers/${ids.supplier}?tab=catalog`, rows: true },
   { name: 'orders', path: () => '/dashboard/orders', rows: true },
   { name: 'order', path: () => `/dashboard/orders/${ids.order}` },
+  { name: 'leaks', path: () => '/dashboard/leaks?p=last_month' },
   { name: 'leak breakdown', path: () => '/dashboard/leaks/breakdown' },
+  { name: 'leak breakdown, last month', path: () => '/dashboard/leaks/breakdown?p=last_month' },
   { name: 'dish cost', path: () => '/dashboard/recipes', rows: true },
   { name: 'dish cost, price changes', path: () => '/dashboard/recipes', then: (p) => p.locator('#tab-changes').click() },
   { name: 'dish cost, sales', path: () => '/dashboard/recipes', then: (p) => p.locator('#tab-pos').click(), rows: true },
@@ -49,6 +60,7 @@ const SCREENS: Screen[] = [
   { name: 'products', path: () => '/dashboard/products' },
   { name: 'product', path: () => `/dashboard/products/${ids.product}` },
   { name: 'catalogue', path: () => '/dashboard/catalog', rows: true },
+  { name: 'price list, before it is imported', path: () => `/dashboard/catalog/import?supplierId=${ids.supplier}`, then: readPriceList, rows: true },
   { name: 'integrations', path: () => '/dashboard/integrations' },
 ];
 
@@ -109,6 +121,10 @@ test.beforeAll(async () => {
     });
     const one = async (rows: Promise<{ id: string }[]>) => (await rows)[0]!.id;
     ids.supplier = await one(sql`select supplier_id as id from purchase_orders where restaurant_id = ${r} group by supplier_id order by count(*) desc, supplier_id limit 1`);
+    const [priced] = await sql<{ name: string }[]>`
+      select supplier_name_raw as name from supplier_catalog_items
+      where restaurant_id = ${r} and supplier_id = ${ids.supplier} and list_price > 0 order by supplier_name_raw limit 1`;
+    ids.priced = priced!.name;
     ids.order = await one(
       sql`select po.id from purchase_orders po join match_runs m on m.po_id = po.id where po.restaurant_id = ${r} order by po.created_at desc, po.id limit 1`,
     );

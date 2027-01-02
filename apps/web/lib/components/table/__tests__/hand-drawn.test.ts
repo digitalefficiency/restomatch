@@ -16,7 +16,6 @@ const TABLES: Record<string, number> = {
   'approvals/pay-run/payable.tsx': 1,
   'approvals/who-decides-card.tsx': 1,
   'catalog/browser.tsx': 1,
-  'catalog/import/wizard.tsx': 1,
   'contracts/contracts-panel.tsx': 1,
   'contracts/import/wizard.tsx': 1,
   'contracts/over-contract.tsx': 1,

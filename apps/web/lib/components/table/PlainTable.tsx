@@ -38,6 +38,8 @@ export interface PlainTableProps<Row> {
   /** The first row: the whole. Its figures by column; a column that has none stays empty. */
   total?: { label: string; cells: Record<string, React.ReactNode>; testId?: string };
   selected?: (row: Row) => boolean;
+  /** The row asks for a look before going on: amber, in the table and on the card. One of its cells says why. */
+  flagged?: (row: Row) => boolean;
   /** What a phone's card of this row has beside, or instead of, what its columns say. */
   card?: (row: Row) => Partial<RowCardProps>;
   /** How many figures stand in a line of a card. */
@@ -88,6 +90,7 @@ export function PlainTable<Row>({
   instead,
   total,
   selected,
+  flagged,
   card,
   perLine,
   align = 'middle',
@@ -158,7 +161,7 @@ export function PlainTable<Row>({
         data-row-id={rowKey(r)}
         className={cn(
           'h-[var(--row-h,48px)]',
-          selected?.(r) ? 'bg-surface-selected' : cn('bg-surface', href?.(r) !== undefined && 'hover:bg-surface-sunken'),
+          selected?.(r) ? 'bg-surface-selected' : flagged?.(r) ? 'bg-warn-subtle' : cn('bg-surface', href?.(r) !== undefined && 'hover:bg-surface-sunken'),
         )}
       >
         {none(message)
@@ -228,7 +231,7 @@ export function PlainTable<Row>({
         align={align === 'top' ? 'top' : 'end'}
         lines={told ? figuresOf(value, words) : []}
         {...own}
-        className={cn(selected?.(r) && 'bg-surface-selected', own?.className)}
+        className={cn(selected?.(r) ? 'bg-surface-selected' : flagged?.(r) && 'bg-warn-subtle', own?.className)}
       >
         {told ? null : <div className="mt-3">{message}</div>}
         {told && tints.length > 0 ? (

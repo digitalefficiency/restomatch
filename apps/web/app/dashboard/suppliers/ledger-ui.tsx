@@ -41,7 +41,7 @@ export function LedgerStatusChip({ status, inGrid = false }: { status: Status; i
   const t = useT(suppliersNs);
   const locale = useLocale();
   // In the grid the tag stands in a column of amounts: it wraps there, an amount never does.
-  const wraps = inGrid ? 'whitespace-normal' : undefined;
+  const wraps = inGrid ? 'whitespace-normal rounded-card' : undefined;
   switch (status.kind) {
     case 'matched':
       return <span className={inGrid ? 'sr-only' : 'text-xs text-muted'}>{t('ledger.matched')}</span>;

@@ -143,6 +143,14 @@ describe('PlainTable', () => {
     expect(read(cardsOf(out)).slice(0, 5)).toEqual(['סה״כ', 'עלות', '99 ₪', 'מצב', 'הכול']);
   });
 
+  it('a row that asks for a look is amber in the table and on its card, and no other row is', () => {
+    const out = plain({ flagged: (d) => d.id === 'a' });
+    const amber = (s: string) => [...s.matchAll(/<(?:tr|li)[^>]*data-row-id="([^"]+)"[^>]*>/g)].filter((m) => m[0].includes('bg-warn-subtle')).map((m) => m[1]);
+    expect(amber(tableOf(out))).toEqual(['a']);
+    expect(amber(cardsOf(out))).toEqual(['a']);
+    expect(amber(plain())).toEqual([]);
+  });
+
   it('a row that could not be read shows why, and none of its cells is asked for', () => {
     const asked: string[] = [];
     const out = plain({

@@ -188,7 +188,7 @@ export function OrdersTable({
                 data-row-id={o.id}
               >
                 {!hideSupplier && (
-                  <td className="max-w-40 break-words px-[var(--cell-px)] py-3 first:ps-4 font-medium text-ink">
+                  <td className="min-w-28 px-[var(--cell-px)] py-3 first:ps-4 font-medium text-ink [overflow-wrap:anywhere]">
                     {/* The row's one link, stretched over the whole row. */}
                     <Link
                       href={`/dashboard/orders/${o.id}`}

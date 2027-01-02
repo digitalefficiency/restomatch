@@ -501,7 +501,7 @@ export function CatalogBrowser({
                 return (
                   <tr key={it.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/60">
                     {!locked && (
-                      <td className="max-w-40 break-words px-4 py-3 text-muted">
+                      <td className="min-w-24 px-4 py-3 text-muted [overflow-wrap:anywhere]">
                         {displayName(it.supplierName, it.supplierNameEn, locale).primary}
                       </td>
                     )}

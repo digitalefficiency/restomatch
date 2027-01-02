@@ -234,7 +234,7 @@ export function ProductEditor({
             <tbody>
               {detail.items.map((it) => (
                 <tr key={it.id} className="border-b border-line/60 last:border-0">
-                  <td className="px-4 py-3 text-ink">
+                  <td className="min-w-24 px-4 py-3 text-ink [overflow-wrap:anywhere]">
                     <Link
                       href={`/dashboard/suppliers/${it.supplierId}?tab=catalog`}
                       data-row-link=""
@@ -319,7 +319,7 @@ export function ProductEditor({
                       <td className="px-4 py-2.5 tabular-nums text-muted">
                         {formatDate(h.observedAt, locale, { day: '2-digit', month: '2-digit', year: 'numeric' })}
                       </td>
-                      <td className="px-4 py-2.5 text-ink">
+                      <td className="min-w-24 px-4 py-2.5 text-ink [overflow-wrap:anywhere]">
                         {s ? displayName(s.name, s.nameEn, locale).primary : t('history.unknownSupplier')}
                       </td>
                       <td className="px-4 py-2.5 text-right tabular-nums text-ink">{money(h.unitPrice)}</td>
