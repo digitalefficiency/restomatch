@@ -138,6 +138,11 @@ export function OrdersTable({
           : t('w2.answer.changes', { count: formatNumber(n, locale) });
     return open ? <StatusChip tone="warn" label={text} /> : text;
   };
+  /** On a card: words join the small line under the name, a tag (something changed) stands beside the sum. */
+  const answerOn = (line: 'small' | 'sum', o: OrderRow) => {
+    const said = answer(o);
+    return said && (typeof said === 'string') === (line === 'small') ? <span data-testid="order-answer">{said}</span> : null;
+  };
   const late = (o: OrderRow) =>
     o.late ? (
       <span data-testid="order-late">
@@ -264,7 +269,8 @@ export function OrdersTable({
             href={`/dashboard/orders/${o.id}`}
             openLabel={rowLabel(o)}
             end={<OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />}
-            // Which order this is, on one small line. What it costs and when it comes stand beside what can be done with it.
+            // Which order this is, on one small line. What it costs and when it comes stand beside what can be done with it:
+            // the action is always on the line of the sum, also when a tag goes to the next one.
             note={
               <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 tabular-nums">
                 {orderNo(o)}
@@ -276,15 +282,16 @@ export function OrdersTable({
                 )}
                 {author(o) ? <span>{author(o)}</span> : null}
                 <span>{o.lineCount === 1 ? t('list.linesOne') : t('list.linesCount', { count: formatNumber(o.lineCount, locale) })}</span>
+                {answerOn('small', o)}
               </span>
             }
           >
-            <div className="mt-1 flex items-end justify-between gap-3 text-muted">
+            <div className="mt-1 flex items-start justify-between gap-3 text-muted">
               <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
                 {showMoney ? <span className="font-medium text-ink">{total(o.totalEstimated)}</span> : null}
                 <span>{t('list.delivery', { date: date(o.expectedDeliveryAt) })}</span>
                 {late(o)}
-                {answer(o) ? <span data-testid="order-answer">{answer(o)}</span> : null}
+                {answerOn('sum', o)}
               </span>
               {reorderable(o) ? (
                 // 44 px to touch, one text line in the layout: the negative margin gives the rest back.
