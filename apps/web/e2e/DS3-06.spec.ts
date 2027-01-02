@@ -528,8 +528,9 @@ test('old one-page anchors land on their section', async ({ page }) => {
  */
 const RULES_BASELINE = {
   ...TYPE_BUDGET.detail,
-  // Measured 21.11.2026 (e2e seed, he, 1440): first 146, page 267, blocks 0. Only the first screen is over.
-  first: 146,
+  // Measured 02.01.2027 (e2e seed, he, 1440): first 143, page 261, blocks 0. Only the first screen is over.
+  // It was 146 (21.11.2026) and had grown to 153; UI-1 took the tag off every field at its default.
+  first: 143,
 };
 
 test('every section stays within the detail copy budget (the rules section within its baseline) and the fold contract', async ({

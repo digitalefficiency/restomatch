@@ -14,16 +14,15 @@ import { trpc } from '@/lib/trpc/client';
 import {
   Badge,
   Button,
+  LinkButton,
   Card,
   ConfirmDialog,
   EmptyState,
   ErrorNotice,
   Field,
   Input,
-  LinkButton,
   Select,
   Spinner,
-  cn,
   displayName,
   friendlyError,
   trpcErrorCode,
@@ -280,7 +279,7 @@ function SupplierRow({
               <span className="tabular-nums">{t('manager.businessId', { id: supplier.businessId })}</span>
             )}
             {supplier.contactEmail && (
-              <a href={`mailto:${supplier.contactEmail}`} dir="ltr" className={cn(CONTACT, '[overflow-wrap:anywhere] max-sm:order-1')}>
+              <a href={`mailto:${supplier.contactEmail}`} dir="ltr" className={`${CONTACT} [overflow-wrap:anywhere] max-sm:order-1`}>
                 {supplier.contactEmail}
               </a>
             )}

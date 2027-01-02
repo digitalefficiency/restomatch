@@ -263,13 +263,14 @@ test('1 · a finger on the outer edge of each decision is answered, and the undo
     await as(browser, role, viewport, async (page) => {
       const bar = await openBar(page, 'landing', role);
       const pay = bar.getByTestId('decide-reject');
-      await pay.tap({ position: { x: 3, y: 24 } });
+      // A point outside the window takes no press: it fails here at once.
+      await pay.tap({ position: { x: 3, y: 24 }, timeout: 10_000 });
       await expect(page.locator('[data-reason-chip]').first(), role).toBeVisible();
       await page.getByTestId('reasons-back').tap();
       const claim = bar.getByTestId('decide-approve');
       await expect(claim).toBeVisible();
       await page.waitForTimeout(400);
-      await claim.tap({ position: { x: (await box(claim)).width - 3, y: 24 } });
+      await claim.tap({ position: { x: (await box(claim)).width - 3, y: 24 }, timeout: 10_000 });
       const undo = page.getByTestId('approvals-undo-button');
       await expect(undo, role).toBeVisible();
       expect((await box(undo)).height).toBeGreaterThanOrEqual(44);
@@ -421,7 +422,9 @@ test('13 · settings: "התראות" is in the list, marked while it is open, an
     await as(browser, role, viewport, async (page) => {
       await page.goto('/dashboard/settings');
       const nav = page.getByRole('navigation', { name: sHe.frame.sectionsAria });
-      await nav.getByRole('link', { name: 'התראות', exact: true }).click();
+      const entry = nav.getByRole('link', { name: 'התראות', exact: true });
+      await expect(entry, `${role}: in the list`).toBeVisible();
+      await entry.click();
       await expect(page).toHaveURL(/\/dashboard\/settings\/notifications$/);
       await expect(nav.locator('[aria-current="page"]'), role).toHaveText('התראות');
       const search = nav.getByRole('searchbox');

@@ -29,7 +29,7 @@ const strip = (locale: Locale) =>
   render(h(MonthStrip, { months: MONTHS.map(([key, agorot]) => ({ key, leakIls: agorot / 100, current: key === '2026-12' })) }), locale);
 
 const monthsOf = (html: string) => [...html.matchAll(/data-month="([^"]+)"/g)].map((m) => m[1]);
-/** The class of the element that holds the months, with its direction. */
+/** The direction of the element that holds the months. */
 const axisOf = (html: string) => /<(?:ol|div)\b[^>]*\bdir="(ltr|rtl)"[^>]*>(?=<(?:li|button)\b[^>]*data-month)/.exec(html)?.[1] ?? null;
 const clean = (s: string) => s.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/&nbsp;|\u00a0/g, ' ').trim();
 

@@ -8,7 +8,6 @@ import { common } from '@/lib/i18n/messages/common';
 import { trpc } from '@/lib/trpc/client';
 import { isIosSafari } from '@/lib/pwa/install';
 import { currentSubscription, pushSupport, subscribeThisDevice, unsubscribeThisDevice, type PushEnv } from '@/lib/pwa/pushClient';
-import { SettingAnchor } from '../_components/ui';
 
 type Reason = 'noKey' | 'denied' | 'unsupported' | 'needsInstall' | 'failed';
 const CHANNELS = ['push', 'email', 'whatsapp'] as const;
@@ -90,7 +89,7 @@ export function NotificationsClient() {
   }
 
   return (
-    <SettingAnchor id="notifications-list" className="flex flex-col gap-4">
+    <>
       {!data.available ? (
         <p role="status" className="rounded-card border border-line bg-surface-2 p-4 text-body text-ink" data-testid="push-unavailable">
           {t('pwa.notify.unavailable')}
@@ -125,7 +124,8 @@ export function NotificationsClient() {
         <p className="mt-3 text-body-sm text-muted">{t('pwa.notify.quiet')}</p>
       </Card>
 
-      <Card elevated>
+      {/* Where the settings search lands: this card takes the focus and the tint, as a SettingAnchor does. */}
+      <Card elevated id="notifications-list" data-setting-row="notifications-list" tabIndex={-1} className="scroll-mt-24 transition-colors duration-medium focus:outline-none data-[hit=true]:bg-info-subtle">
         <h3 className="mb-3 text-heading-sm">{t('pwa.notify.eventsTitle')}</h3>
         <ul className="flex flex-col divide-y divide-line">
           {data.events.map((ev) => (
@@ -166,6 +166,6 @@ export function NotificationsClient() {
       >
         {t('pwa.notify.test')}
       </Button>
-    </SettingAnchor>
+    </>
   );
 }
