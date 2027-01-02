@@ -145,6 +145,12 @@ export const receivingDelivery: Shape<typeof he> = {
         docNone: 'لم يتم تصويره بعد',
         hint: 'يُرجى كتابة الفروق على إشعار التسليم أيضًا',
       },
+      notClosed: {
+        title: 'لا يوجد اتصال، ولم يُغلق استلام البضاعة بعد',
+        count: 'العدّ',
+        kept: '{items}، محفوظ في الهاتف',
+        next: 'عند عودة الاتصال، أغلقه من هذه الشاشة',
+      },
       done: {
         titleQueued: 'تم إغلاق الاستلام في الهاتف',
         sum: '{items}، {rest}',

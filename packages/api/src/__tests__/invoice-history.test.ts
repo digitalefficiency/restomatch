@@ -68,6 +68,8 @@ interface StoryOpts {
   gr?: { receivedAt: Date; receivedBy: string | null; status: 'pending' | 'partial' | 'completed' | 'rejected' };
   createdAt: Date;
   source: InvoiceSource;
+  /** The stored file of the invoice, when it has one. */
+  rawImageUrl?: string;
   createdBy: string | null;
   /** null = not matched yet. */
   runAt: Date | null;
@@ -118,6 +120,7 @@ async function addStory(T: Desk, n: string, o: StoryOpts): Promise<Story> {
       totalInclVat: '11700.00',
       status: 'matched',
       source: o.source,
+      rawImageUrl: o.rawImageUrl ?? null,
       createdBy: o.createdBy,
       createdAt: o.createdAt,
     })
@@ -431,6 +434,21 @@ describe('invoices.history · the story of one invoice, newest first', () => {
     const asManager = await historyOf(A, 'manager', hManual.invoiceId);
     expect(ofKind(asManager, 'invoice_read')[0]).toMatchObject({ by: 'bookkeeper', byYou: false });
     expect(ofKind(asManager, 'goods_received')[0]).toMatchObject({ by: 'manager', byYou: true });
+  });
+
+  it('a file a person uploaded is an upload, by the role that uploaded it, also when nothing could read it: never "typed by hand"', async () => {
+    // "העלו חשבונית" registers every file with the source 'manual' (ingest/loose.ts), read or not.
+    const uploaded = await addStory(A, 'uploaded', {
+      createdAt: day(-1, 8),
+      source: 'manual',
+      rawImageUrl: `https://files.test/scans/${A.restaurantId}/0.pdf`,
+      createdBy: A.users.bookkeeper,
+      runAt: null,
+    });
+    expect((await historyOf(A, 'owner', uploaded.invoiceId)).events).toEqual([
+      { kind: 'invoice_read', at: day(-1, 8), gapId: null, by: 'bookkeeper', byYou: false, source: 'upload' },
+    ]);
+    expect(ofKind(await historyOf(A, 'bookkeeper', uploaded.invoiceId), 'invoice_read')[0]).toMatchObject({ byYou: true, source: 'upload' });
   });
 
   it('invoice_read: a photo invoice is read by the system (never "you", whoever uploaded it), with its source', async () => {

@@ -161,6 +161,7 @@ export const en: Shape<typeof he> = {
       contracts: 'Contracts & prices',
       recipes: 'Dish cost',
       inventory: 'Inventory count',
+      close: 'Month close',
       exports: 'Accounting export',
       integrations: 'Integrations',
       team: 'Team',

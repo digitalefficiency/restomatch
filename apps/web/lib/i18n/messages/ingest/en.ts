@@ -22,7 +22,7 @@ export const en: Shape<typeof he> = {
     subtitle: 'Invoices your suppliers send by WhatsApp or e-mail land here and go to automatic reading.',
     filters: { all: 'All', needs_review: 'Needs review', errors: 'Errors' },
     emptyView: { needs_review: 'No documents need review', errors: 'No errors' },
-    emptyTitle: 'No invoices received yet',
+    emptyTitle: 'No invoices by WhatsApp or e-mail yet',
     emptyDescription: 'Set up an e-mail address or a WhatsApp number in "{settings}", and send a test invoice to it.',
     from: 'From {sender}',
     unknownSender: 'Unknown sender',

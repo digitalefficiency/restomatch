@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Check, ChevronDown, ChevronsUpDown, Network, Settings2, Store } from 'lucide-react';
 import type { UserRole } from '@restomatch/db';
 import { cn, Spinner, useToast } from '@/lib/components';
-import { useLocale, useT } from '@/lib/i18n/client';
+import { useAppLocale, useT } from '@/lib/i18n/client';
 import { originalProps } from '@/lib/i18n/original';
 import { chain } from '@/lib/i18n/messages/chain';
 import { nav } from '@/lib/i18n/messages/nav';
@@ -63,7 +63,7 @@ export function BranchSwitcher({
   const tn = useT(nav);
   const t = useT(chain);
   const tc = useT(common);
-  const locale = useLocale();
+  const locale = useAppLocale();
   const toast = useToast();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);

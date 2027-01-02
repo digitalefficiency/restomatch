@@ -30,7 +30,7 @@ export const he: BriefCopy = {
     awaiting: (n, ils, d) => dot(`מחכים להחלטה שלכם: ${gaps(n)}`, ils, `הוותיק ${since(d)}`),
     unrouted: (n, ils) => dot(`פערים שעוד אין להם אחראי: ${n}`, ils),
     pendingLink: (n) => `חשבוניות שממתינות לקישור להזמנה: ${n}`,
-    caughtToday: (n, ils, d) => `נמצאו ${when(d)}: ${gaps(n)} · ${ils}`,
+    caughtToday: (n, ils, d) => `${n === 1 ? 'נמצא' : 'נמצאו'} ${when(d)}: ${gaps(n)} · ${ils}`,
     awaitingSubject: (n, ils) => `לסיום היום · ${n === 1 ? 'פער אחד מחכה' : `${n} פערים מחכים`} להחלטה שלכם · ${ils}`,
     caughtSubject: (n, d) => `לסיום היום · ${n === 1 ? `נמצא ${when(d)} פער אחד` : `נמצאו ${when(d)} ${n} פערים`}`,
     dueSoonHeld: (n) => `חשבוניות בהשהיה שמועד התשלום שלהן עד מחרתיים: ${n}`,

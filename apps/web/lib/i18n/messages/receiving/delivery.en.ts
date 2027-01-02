@@ -143,6 +143,12 @@ export const en: Shape<typeof he> = {
         docNone: 'Not photographed yet',
         hint: 'Write the gap on the delivery note too',
       },
+      notClosed: {
+        title: 'No connection, the receipt is not closed yet',
+        count: 'Count',
+        kept: '{items}, saved on the phone',
+        next: 'When the connection returns, close it from this screen',
+      },
       done: {
         titleQueued: 'Receipt closed on this phone',
         sum: '{items}, {rest}',

@@ -1,5 +1,5 @@
 import type { UserRole } from '@restomatch/db';
-import type { Locale } from './i18n/config';
+import { isReceiverLocale, type AppLocale, type ReceiverLocale } from './i18n/config';
 import { generateRouteRoles } from './nav/registry';
 
 /**
@@ -28,11 +28,20 @@ export const ROLE_LABELS_EN: Record<UserRole, string> = {
   chef: 'Chef',
 };
 
-export function roleLabels(locale: Locale = 'he'): Record<UserRole, string> {
-  return locale === 'en' ? ROLE_LABELS_EN : ROLE_LABELS;
+/** The receiver's languages (machine translation, for review): the area, as in Hebrew. */
+export const ROLE_LABELS_RECEIVER: Record<ReceiverLocale, Record<UserRole, string>> = {
+  ar: { owner: 'المالك', manager: 'الإدارة', receiver: 'استلام البضاعة', bookkeeper: 'المحاسبة', chef: 'المطبخ' }, // review
+  ru: { owner: 'Владелец', manager: 'Управляющий', receiver: 'Приёмка товара', bookkeeper: 'Бухгалтерия', chef: 'Кухня' }, // review
+  th: { owner: 'เจ้าของ', manager: 'ผู้จัดการ', receiver: 'รับสินค้า', bookkeeper: 'ฝ่ายบัญชี', chef: 'ครัว' }, // review
+  ti: { owner: 'ወናኒ', manager: 'ምሕደራ', receiver: 'ምቕባል ኣቕሓ', bookkeeper: 'ሕሳብ', chef: 'ክሽነ' }, // review
+};
+
+/** Pass the locale the page is drawn in (`getAppLocale` / `useAppLocale`): the base locale of a receiver language is English. */
+export function roleLabels(locale: AppLocale = 'he'): Record<UserRole, string> {
+  return isReceiverLocale(locale) ? ROLE_LABELS_RECEIVER[locale] : locale === 'en' ? ROLE_LABELS_EN : ROLE_LABELS;
 }
 
-export function labelForRole(role: string, locale: Locale = 'he'): string {
+export function labelForRole(role: string, locale: AppLocale = 'he'): string {
   return roleLabels(locale)[role as UserRole] ?? role;
 }
 

@@ -160,6 +160,7 @@ export const he = {
       contracts: 'חוזים ומחירים',
       recipes: 'עלות מנה',
       inventory: 'ספירת מלאי',
+      close: 'סגירת חודש',
       exports: 'ייצוא להנהלת חשבונות',
       integrations: 'חיבורים',
       team: 'צוות',

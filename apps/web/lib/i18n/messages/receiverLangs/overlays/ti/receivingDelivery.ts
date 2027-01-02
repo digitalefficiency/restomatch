@@ -145,6 +145,12 @@ export const receivingDelivery: Shape<typeof he> = {
         docNone: 'ገና ኣይተሳእለን',
         hint: 'ነቲ ፍልልይ ኣብ ሰነድ ጽዕነት እውን ጽሓፉ',
       },
+      notClosed: {
+        title: 'ርክብ የለን፣ ምቕባል ኣቕሓ ገና ኣይተዓጽወን',
+        count: 'ቁጽሪ',
+        kept: '{items}፣ ኣብ ተሌፎን ተዓቂቡ',
+        next: 'ርክብ ምስ ተመልሰ፣ ካብዚ ስክሪን ዕጸውዎ',
+      },
       done: {
         titleQueued: 'ምቕባል ኣቕሓ ኣብ ተሌፎን ተዓጽዩ',
         sum: '{items}፣ {rest}',

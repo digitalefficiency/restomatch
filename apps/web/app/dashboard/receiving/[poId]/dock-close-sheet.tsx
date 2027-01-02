@@ -1,17 +1,32 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Camera, PenLine } from 'lucide-react';
+import { Camera, CloudOff, PenLine } from 'lucide-react';
 import { Button, Sheet } from '@/lib/components';
 import { useUnitLabel } from '@/app/showcase/receiver/_steps/english';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
+import type { Translator } from '@/lib/i18n/translate';
+import { receiving } from '@/lib/i18n/messages/receiving';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
 import type { DockGap } from './_dock';
 import { PHONE_CTA } from './_phone';
 
 /** How the document of this receipt stands: photographed (or kept on the phone until it can upload), or not. */
 export type DocState = 'none' | 'done' | 'queued';
+
+type TD = Translator<typeof receivingDelivery.he>;
+
+/** A dialog would open on its grabber: what it says (the gaps, the document, the answer) is what is read first. */
+function useReadFirst(open: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => ref.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+  return ref;
+}
 
 /**
  * "לפני הסגירה" (SPEC §10.3): shown only when there is something to check — a
@@ -42,13 +57,7 @@ export function DockCloseSheet({
   const td = useT(receivingDelivery);
   const locale = useLocale();
   const n = gaps.length;
-  // The dialog would open on its grabber: the check itself (the gaps, the document) is what is read first.
-  const bodyRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const id = requestAnimationFrame(() => bodyRef.current?.focus({ preventScroll: true }));
-    return () => cancelAnimationFrame(id);
-  }, [open]);
+  const bodyRef = useReadFirst(open);
   return (
     <Sheet
       open={open}
@@ -93,12 +102,7 @@ export function DockCloseSheet({
                 </dd>
               </div>
             ) : null}
-            <div className="flex items-center justify-between gap-3 px-4 py-3">
-              <dt className="text-body-sm font-semibold text-muted">{td('delivery.dock.check.doc')}</dt>
-              <dd className="text-body text-ink" data-testid="close-check-doc" data-doc={doc}>
-                {doc === 'done' ? td('delivery.dock.check.docDone') : doc === 'queued' ? td('delivery.dock.check.docQueued') : td('delivery.dock.check.docNone')}
-              </dd>
-            </div>
+            <DocRow doc={doc} td={td} />
           </dl>
           {n > 0 ? (
             <p className="flex items-start gap-2 text-body text-muted">
@@ -109,6 +113,76 @@ export function DockCloseSheet({
         </div>
       ) : null}
     </Sheet>
+  );
+}
+
+/**
+ * The answer to a close that had no connection to start with (SPEC §10.3): a receipt that never
+ * started cannot be closed on the phone, so nothing closed. It says so, what is kept, and what is left to do.
+ */
+export function DockNotClosedSheet({
+  open,
+  items,
+  doc,
+  onBack,
+  onList,
+}: {
+  open: boolean;
+  /** How many items were counted, all of them kept on this phone. */
+  items: number;
+  doc: DocState;
+  onBack: () => void;
+  onList: () => void;
+}) {
+  const t = useT(receiving);
+  const td = useT(receivingDelivery);
+  const locale = useLocale();
+  const bodyRef = useReadFirst(open);
+  return (
+    <Sheet
+      open={open}
+      onClose={onBack}
+      detent="auto"
+      title={td('delivery.dock.notClosed.title')}
+      primary={
+        <div className="flex flex-col gap-2">
+          <Button size="xl" onClick={onBack} className={PHONE_CTA} data-testid="not-closed-back">
+            {td('delivery.dock.actions.backToCount')}
+          </Button>
+          <Button size="xl" variant="secondary" onClick={onList} className={PHONE_CTA} data-testid="not-closed-list">
+            {t('po.backToList')}
+          </Button>
+        </div>
+      }
+    >
+      <div ref={bodyRef} tabIndex={-1} className="flex flex-col gap-4 pt-1 outline-none" data-testid="not-closed">
+        <dl className="divide-y divide-line rounded-card border border-line bg-surface">
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <dt className="text-body-sm font-semibold text-muted">{td('delivery.dock.notClosed.count')}</dt>
+            <dd className="text-body text-ink">
+              {td('delivery.dock.notClosed.kept', { items: td('delivery.dock.items', { count: items, n: formatNumber(items, locale) }) })}
+            </dd>
+          </div>
+          <DocRow doc={doc} td={td} />
+        </dl>
+        <p className="flex items-start gap-2 text-body text-ink">
+          <CloudOff className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+          {td('delivery.dock.notClosed.next')}
+        </p>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Whether the document was photographed, in both sheets of the close. */
+function DocRow({ doc, td }: { doc: DocState; td: TD }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-3">
+      <dt className="text-body-sm font-semibold text-muted">{td('delivery.dock.check.doc')}</dt>
+      <dd className="text-body text-ink" data-testid="close-check-doc" data-doc={doc}>
+        {doc === 'done' ? td('delivery.dock.check.docDone') : doc === 'queued' ? td('delivery.dock.check.docQueued') : td('delivery.dock.check.docNone')}
+      </dd>
+    </div>
   );
 }
 

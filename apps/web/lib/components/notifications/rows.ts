@@ -1,6 +1,6 @@
 import type { Locale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
-import type { Translator } from '@/lib/i18n/translate';
+import { joinParts, type Translator } from '@/lib/i18n/translate';
 import type { he as overviewHe } from '@/lib/i18n/messages/overview/he';
 import type { Task } from './model';
 
@@ -155,7 +155,10 @@ export function taskRow(task: Task, t: T, locale: Locale, sideMoney: (agorot: nu
   }
 }
 
-/** "אצלכם הכול מטופל · 4 ממתינים אצל הבעלים · ₪296" — the whole restaurant, when mine is empty. */
+/**
+ * "אצלכם הכול מטופל · 4 ממתינים אצל הבעלים · ₪296" — the whole restaurant, when mine is empty. The bell prints
+ * the line under my own open tasks too: there it says only who else is waited on.
+ */
 export function othersLine(tasks: readonly Task[], t: T, locale: Locale, money: (agorot: number) => string): string | null {
   const others = tasks.filter((x) => x.scope === 'others');
   if (others.length === 0) return null;
@@ -164,7 +167,6 @@ export function othersLine(tasks: readonly Task[], t: T, locale: Locale, money: 
   const roles = [...new Set(others.map((x) => x.withRole ?? 'owner'))];
   const who = roles.map((r) => t(`needs.who.${r}` as 'needs.who.owner')).join(', ');
   const hasMoney = others.some((x) => x.ilsAgorot !== null) && agorot > 0;
-  return hasMoney
-    ? t('needs.othersLine', { count: formatNumber(count, locale), who, amount: money(agorot) })
-    : t('needs.othersLineCount', { count: formatNumber(count, locale), who });
+  const mineOpen = others.length < tasks.length;
+  return joinParts([!mineOpen && t('needs.staffZero'), t('needs.others', { count: formatNumber(count, locale), who }), hasMoney && money(agorot)], locale);
 }

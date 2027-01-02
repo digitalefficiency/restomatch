@@ -95,7 +95,7 @@ export const he = {
     pendingPreview: 'החשבונית ממתינה לקישור להזמנה, ואז יתברר הסכום לבקשת זיכוי.',
     pendingFound: '{count, plural, one {פער אחד} two {שני פערים} other {# פערים}} בחשבונית מ-{supplier}, שממתינה לקישור להזמנה.',
     heading: 'דרושה החלטה על חשבונית',
-    found: 'נמצאו {count, plural, one {פער אחד} two {שני פערים} other {# פערים}} בחשבונית מ-{supplier}.',
+    found: '{count, plural, one {נמצא פער אחד} two {נמצאו שני פערים} other {נמצאו # פערים}} בחשבונית מ-{supplier}.',
     atRisk: 'סכום בפערים: {amount}',
     claimable: 'אפשר לבקש זיכוי: {amount}',
     choices: 'לכל פער שתי אפשרויות: {approve} או {reject}.',
