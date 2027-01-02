@@ -46,7 +46,7 @@ export function MobileMenu({
 
   const close = useCallback((returnFocus: boolean) => {
     setOpen(false);
-    if (returnFocus) requestAnimationFrame(() => triggerRef.current?.focus());
+    if (returnFocus) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   }, []);
 
   // A route change (link to another page) closes the sheet.

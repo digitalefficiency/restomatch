@@ -116,7 +116,10 @@ export function DocDialog({
     const asked = takeFocus?.() ?? null;
     // An element drawn again since it was asked for is no longer on the page: then the opener.
     if (asked && (!(asked instanceof Node) || asked.isConnected)) asked.focus({ preventScroll: true });
-    else returnTarget(opener.current, document)?.focus();
+    else {
+      const back = returnTarget(opener.current, document);
+      back?.focus({ preventScroll: back === opener.current }); // it stands where it stood when it was pressed
+    }
     onClose();
   }, [onClose, takeFocus]);
 

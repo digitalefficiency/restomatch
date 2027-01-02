@@ -140,7 +140,7 @@ describe('every window on the bottom edge of a phone rises and leaves the same w
     for (const d of dialogs.filter(docked)) {
       expect(d.code, d.file).toContain('useRise(');
       expect(d.tag, d.file).toMatch(/\{\.\.\.rise\.props\}/);
-      expect(d.code, d.file).toMatch(/\{rise\.keep\((?:rise\.)?\w+ \? \(/);
+      expect(d.code, d.file).toMatch(/\{rise\.keep\(\w+ \? \(/);
     }
   });
 

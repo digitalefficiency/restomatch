@@ -25,10 +25,9 @@ import {
  *
  * Where nothing moves (a desk, a device that asks for less motion, a browser that cannot) none of this does anything.
  */
-export function useRise(ref: RefObject<HTMLDialogElement | null>, wanted: boolean) {
+export function useRise(ref: RefObject<HTMLDialogElement | null>, open: boolean) {
   const gone = useContext(Leaving);
-  const open = wanted && !gone;
-  const { leaving, keep, done } = useKept(open);
+  const { leaving, keep, done } = useKept(open && !gone);
 
   useEffect(() => {
     const d = ref.current;
@@ -40,9 +39,11 @@ export function useRise(ref: RefObject<HTMLDialogElement | null>, wanted: boolea
         done();
         gone?.();
       });
-    // The window's own effect closes the dialog: before this one, or after it.
-    if (d.open) d.addEventListener('close', wait, { once: true });
-    else wait();
+    if (d.open) {
+      d.addEventListener('close', wait, { once: true });
+      // Every window closes its own dialog. One that `UntilGone` holds has been told nothing: for its screen it is not there.
+      if (gone) d.close();
+    } else wait();
     return () => {
       waiting = false;
       d.removeEventListener('close', wait);
@@ -53,8 +54,6 @@ export function useRise(ref: RefObject<HTMLDialogElement | null>, wanted: boolea
   const early = useRef(false);
 
   return {
-    /** What the window is to be: a window that `UntilGone` holds is told to close while its screen still says open. */
-    open,
     /** Around the content, which is given only while the window is open. */
     keep,
     props: {
@@ -85,7 +84,7 @@ export function useRise(ref: RefObject<HTMLDialogElement | null>, wanted: boolea
 
 const FIELD = 'input, select, textarea';
 
-/** Said to the window inside `UntilGone`: close, and say when you have left. */
+/** Said to the window inside `UntilGone`: leave, and say when you have. */
 const Leaving = createContext<(() => void) | null>(null);
 
 /** Around a window that its screen draws only while it is open: it is taken away when it has left, not before. */

@@ -558,13 +558,15 @@ Owner:      <agent>   Immutable touch: no | proposal → <file>
 #### C13 · Overlays: dialogs, sheets, peeks and menus
 - **Rule:**
   - Dialogs and sheets trap focus, return it to the trigger on close, close on Esc and lock background scroll.
-  - On mobile, use bottom sheets: at most 85vh, a drag handle, swipe-down plus a visible "סגור".
+  - "אחרי סגירת חלון, השורה שממנה באו עדיין מול העיניים": to the pixel, and by any way it is closed (button, Esc, the dimmed ground, the browser's back).
+  - On mobile, use bottom sheets: at most 85vh, a drag handle, swipe-down plus a visible "סגור". A sheet rises and leaves as `ds3/SPEC.md` §8 says, and no press is lost to that; no other window moves.
   - Menus are keyboard-navigable (`menuitem`, arrow keys, Esc).
   - Clickable cards never nest interactive elements.
   - A tooltip is never the only home of essential information on touch.
 - **Check:**
   - Code: focus handling in ConfirmDialog, the drawer and peek; no `<a>` wrapping a `<button>`.
   - Screenshot: open and close each overlay with the keyboard only.
+- **Kept by:** one rule for every window, "Windows" in `apps/web/app/globals.css`. `lib/components/overlay/__tests__/windows.test.ts` refuses a hold written by hand and a window the rule does not know; `e2e/UI-8.spec.ts` opens the windows, tries to move the page and looks for the line after closing.
 - **Severity:** S1 for focus loss or a focus trap. S2 otherwise.
 - **Exemplar:** Primer focus management; Linear Peek.
 

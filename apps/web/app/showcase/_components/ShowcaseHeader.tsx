@@ -70,7 +70,7 @@ export function ShowcaseHeader({
 
   const closeSheet = useCallback((returnFocus: boolean) => {
     setSheetOpen(false);
-    if (returnFocus) requestAnimationFrame(() => pickerRef.current?.focus());
+    if (returnFocus) requestAnimationFrame(() => pickerRef.current?.focus({ preventScroll: true }));
   }, []);
 
   useEffect(() => {

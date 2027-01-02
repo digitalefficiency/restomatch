@@ -60,8 +60,8 @@ export function Bell({ className, activity = false }: { className?: string; /** 
 
   const close = useCallback(() => {
     setOpen(false);
-    // Opening marked them seen; the trigger gets focus back (DoD-3).
-    requestAnimationFrame(() => trigger.current?.focus());
+    // Opening marked them seen; the trigger gets focus back (DoD-3). It stands in the sticky head: with a scroll the page went to its top.
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }, []);
 
   function toggle() {
