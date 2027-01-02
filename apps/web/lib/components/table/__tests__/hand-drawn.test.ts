@@ -19,7 +19,6 @@ const TABLES: Record<string, number> = {
   'contracts/contracts-panel.tsx': 1,
   'contracts/import/wizard.tsx': 1,
   'contracts/over-contract.tsx': 1,
-  'contracts/thresholds-panel.tsx': 1,
   'exports/first-rows.tsx': 1,
   'home/receipt-view.tsx': 1,
   'invoices/(register)/list-table.tsx': 1,
@@ -43,7 +42,6 @@ const TABLES: Record<string, number> = {
 
 /** Lists that stand in for a table on a phone, built by hand instead of from `RowCard`. */
 const PHONE_LISTS: Record<string, number> = {
-  'contracts/contracts-panel.tsx': 1,
   'exports/first-rows.tsx': 1,
   'invoices/[invoiceId]/consolidated-panel.tsx': 1,
   'recovery/credits-desk.tsx': 1,

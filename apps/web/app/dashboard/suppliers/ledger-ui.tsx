@@ -72,14 +72,14 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
       : m.invoices.regular.exclVatAgorot + m.invoices.consolidated.exclVatAgorot;
 
   const columns: PlainColumn<LedgerMonth>[] = [
-    { id: 'month', header: t('ledger.month'), identity: true, cell: (m) => <span className="font-semibold">{monthLabel(m.month)}</span> },
+    { id: 'month', header: t('ledger.month'), identity: true, cell: (m) => monthLabel(m.month) },
     { id: 'notes', header: t('ledger.notesValue'), kind: 'money', cell: (m) => ils(m.notes.agorot, locale) },
     { id: 'invoiced', header: t('ledger.invoicedExcl'), kind: 'money', cell: (m) => ils(invoiced(m), locale) },
     {
       id: 'leak',
       header: t('ledger.leak'),
       kind: 'money',
-      cell: (m) => <span className={(m.leakAgorot ?? 0) > 0 ? 'font-semibold text-ink' : 'text-subtle'}>{ils(m.leakAgorot, locale)}</span>,
+      cell: (m) => <span className={(m.leakAgorot ?? 0) > 0 ? 'font-medium text-ink' : 'text-subtle'}>{ils(m.leakAgorot, locale)}</span>,
     },
     { id: 'credits', header: t('ledger.creditsAsked'), kind: 'money', fold: true, cell: (m) => ils(m.creditsAskedAgorot, locale) },
     { id: 'paid', header: t('ledger.paid'), kind: 'money', cell: (m) => ils(m.paidAgorot, locale) },
@@ -202,7 +202,7 @@ function GridCell({ cell: c }: { cell: GridSupplier['cells'][number] }) {
     <span className={cn(small, 'space-y-0.5')}>
       <span className="block">{ils(c.invoicedExclVatAgorot, locale)}</span>
       {(c.leakAgorot ?? 0) > 0 && (
-        <span className="block font-semibold">
+        <span className="block font-medium">
           {t('ledger.leak')} {ils(c.leakAgorot, locale)}
         </span>
       )}

@@ -23,6 +23,7 @@ export const he = {
     clearFilters: 'ניקוי סינון',
     count: '{count, plural, one {פריט אחד} other {# פריטים}}',
     countMore: '{count}+ פריטים',
+    order: 'לפי א״ב',
     new: 'חדש',
     firstItem: 'מוסיפים את הפריט הראשון…',
     error: 'טעינת הקטלוג נכשלה.',

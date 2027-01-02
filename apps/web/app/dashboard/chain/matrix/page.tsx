@@ -229,7 +229,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
             id: 'branch',
             header: t('matrix.cols.branch'),
             identity: true,
-            cell: (b) => <span className="font-semibold" {...originalProps(b.name)}>{b.name}</span>,
+            cell: (b) => <span {...originalProps(b.name)}>{b.name}</span>,
           },
           ...newestFirst.map((m): PlainColumn<Branch> => ({
             id: m,
@@ -337,7 +337,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
                   <span className="flex shrink-0 items-center gap-3">
                     <span className="font-mono tabular-nums text-ink">{ils(inv.leakIls)}</span>
                     {peek.restaurantId === activeId ? (
-                      <Link scroll={false} href={`/dashboard/invoices/${inv.invoiceId}`} data-row-link="" className="font-semibold text-primary hover:text-ink" data-testid="matrix-peek-open">
+                      <Link scroll={false} href={`/dashboard/invoices/${inv.invoiceId}`} data-row-link="" className="font-medium text-primary hover:text-ink" data-testid="matrix-peek-open">
                         {t('matrix.peek.openInvoice')}
                       </Link>
                     ) : null}

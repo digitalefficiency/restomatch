@@ -51,7 +51,7 @@ export function BesideName({ name, seen, figure, children }: { name: string; see
         {name}
         {seen ? '' : ': '}
       </span>
-      <span className={cn('tabular-nums', figure && 'text-base font-semibold text-ink')}>{children}</span>
+      <span className={cn('tabular-nums', figure && 'text-base font-medium text-ink')}>{children}</span>
     </>
   );
 }
@@ -129,7 +129,7 @@ export function RowCard({
           {figures.map((f) => (
             <div key={f.id} data-fact={f.id} className={FIGURE[perLine]}>
               <dt className="text-xs text-muted">{f.name}</dt>
-              <dd className="mt-0.5 whitespace-nowrap text-base font-semibold tabular-nums text-ink">{f.value}</dd>
+              <dd className="mt-0.5 whitespace-nowrap text-base font-medium tabular-nums text-ink">{f.value}</dd>
             </div>
           ))}
         </dl>

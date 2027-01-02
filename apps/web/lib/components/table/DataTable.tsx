@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { ArrowDown, ArrowUp, ChevronsUpDown, Lock, MoreHorizontal } from 'lucide-react';
 import { useLocale } from '@/lib/i18n/client';
 import { formatDate } from '@/lib/i18n/format';
@@ -63,6 +64,8 @@ export interface DataTableProps<Row> {
   rowActions?: (row: Row) => RowAction[];
   rowTone?: (row: Row) => 'danger' | 'warn' | undefined;
   onOpen?: (row: Row) => void;
+  /** The page that `onOpen` goes to. With it the row's name is a real link in the table: it opens in a new tab, and a screen reader hears a link. */
+  href?: (row: Row) => string;
   peek?: { title: (row: Row) => React.ReactNode; render: (row: Row) => React.ReactNode; href?: (row: Row) => string };
   /** Toolbar content before the menus (view tabs, search, filters). */
   toolbar?: React.ReactNode;
@@ -107,7 +110,7 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outl
  *   above the cap; the bar shows count + Σ₪ (R-12). Actions get eligible rows only.
  * - J/K/↓/↑ (by `KeyboardEvent.code`), Space peek, X select, Enter open, Esc clear —
  *   only while focus is inside the table body.
- * - A press on a row opens its side panel; with no panel, the row's own page (`onOpen`).
+ * - A press on a row opens its side panel; with no panel, the row's own page (`onOpen`). With `href` the name is a link to it.
  * - Below 768 px the same columns render as a MobileCardList.
  * - Wider than its box (a tablet, English, large sums): the columns marked `fold` stand under the row's name, with
  *   their sort buttons in its header.
@@ -135,6 +138,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     rowActions,
     rowTone,
     onOpen,
+    href,
     peek,
     toolbar,
     exportMeta,
@@ -390,6 +394,16 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     );
   };
 
+  /** Wraps to 2 lines before it truncates; a compact row has room for one. */
+  const rowName = (content: React.ReactNode) => (
+    <span
+      className={cn('font-medium [overflow-wrap:anywhere]', !href && 'text-ink', density === 'compact' ? 'line-clamp-1' : 'line-clamp-2')}
+      title={typeof content === 'string' ? content : undefined}
+    >
+      {content}
+    </span>
+  );
+
   const bodyCell = (c: ColumnDef<Row>, row: Row, rail?: string) => {
     const num = c.kind === 'money' || c.kind === 'number';
     const custom = c.cell?.(row);
@@ -403,6 +417,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     }
     const content = custom === undefined ? String(c.value?.(row) ?? '') : custom;
     const reason = c.identity && selectable ? disabledReason(rules, row) : null;
+    const to = c.identity ? href?.(row) : undefined;
     const under = c.identity && fold !== 'open' ? folds.map((f) => ({ f, value: namedValue(f, row, locale) })).filter((x) => x.value !== null) : [];
     return (
       <td
@@ -424,13 +439,21 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
           <CellStateView state={content} onRetry={onRetry} />
         ) : c.identity ? (
           <div className={cn('flex flex-wrap items-center gap-x-2', under.length > 0 && (density === 'compact' ? 'py-1' : 'py-2'))}>
-            {/* Wraps to 2 lines before it truncates; a compact row has room for one. */}
-            <span
-              className={cn('font-medium text-ink [overflow-wrap:anywhere]', density === 'compact' ? 'line-clamp-1' : 'line-clamp-2')}
-              title={typeof content === 'string' ? content : undefined}
-            >
-              {content}
-            </span>
+            {to === undefined ? (
+              rowName(content)
+            ) : (
+              <Link
+                href={to}
+                data-row-link={under.length > 0 ? 'inline' : ''}
+                // The press of the row leaves links alone, so the link marks the row itself: the way back finds it marked.
+                onClick={(e) => {
+                  if (!(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) update({ sel: rowKey(row) });
+                }}
+                className={cn('min-w-0 rounded text-ink hover:text-primary', FOCUS)}
+              >
+                {rowName(content)}
+              </Link>
+            )}
             {reason ? (
               <span id={`${captionId}-why-${rowKey(row)}`} className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-danger">
                 <Lock aria-hidden className="h-3 w-3" />
@@ -641,7 +664,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         );
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `peek` content and the row helpers are derived from these
-    [pageRows, visible, density, selected, state.sel, batchMode, rules, rowActions, rowTone, columns, captionId, onRetry, activeIndex, hasPeek, opensOnPress],
+    [pageRows, visible, density, selected, state.sel, batchMode, rules, rowActions, rowTone, href, columns, captionId, onRetry, activeIndex, hasPeek, opensOnPress],
   );
 
   const openCard = onOpen ?? (peek ? (row: Row) => update({ sel: rowKey(row), peek: rowKey(row) }) : undefined);

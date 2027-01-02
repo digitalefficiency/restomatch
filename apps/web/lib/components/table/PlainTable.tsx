@@ -309,7 +309,7 @@ export function PlainTable<Row>({
         </table>
       </div>
       <CardList caption={caption} className="print:hidden">
-        {total ? <RowCard title={total.label} figures={figuresOf((c) => total.cells[c.id], facts)} perLine={perLine} className="bg-surface-2" /> : null}
+        {total ? <RowCard title={total.label} figures={figuresOf((c) => total.cells[c.id], facts)} perLine={perLine} className="bg-surface-2 [&_dd]:font-semibold" /> : null}
         {rows.map(cardOf)}
       </CardList>
     </>

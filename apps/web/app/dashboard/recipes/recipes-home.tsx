@@ -262,7 +262,7 @@ function DishesTab({
               mobileHeader: t('list.foodCost'),
               cell: (r) => <LightBadge light={r.light} bp={r.foodCostBp} />,
             },
-            { id: 'margin', header: t('list.margin'), kind: 'money', cell: (r) => <span className="font-semibold">{ils(r.grossMarginAgorot, locale)}</span> },
+            { id: 'margin', header: t('list.margin'), kind: 'money', cell: (r) => <span className="font-medium">{ils(r.grossMarginAgorot, locale)}</span> },
           ]}
           note={(r) =>
             r.category || !r.active || !r.complete ? (

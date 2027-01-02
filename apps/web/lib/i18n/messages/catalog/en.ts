@@ -22,6 +22,7 @@ export const en: Shape<typeof he> = {
     clearFilters: 'Clear filters',
     count: '{count, plural, one {1 item} other {# items}}',
     countMore: '{count}+ items',
+    order: 'in alphabetical order',
     new: 'New',
     firstItem: 'Adding the first item…',
     error: 'Couldn’t load the catalog.',

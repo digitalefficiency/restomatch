@@ -45,10 +45,10 @@ export function vendorColumns(t: T, locale: Locale): ColumnDef<VendorRow>[] {
       sortable: true,
       value: (r) => displayName(r.name, r.nameEn, locale).primary,
       cell: (r) => (
-        <span className="font-semibold text-ink">
+        <>
           {displayName(r.name, r.nameEn, locale).primary}
           {!r.active ? <span className="ms-2 text-xs font-normal text-muted">{t('table.inactive')}</span> : null}
-        </span>
+        </>
       ),
     },
     {

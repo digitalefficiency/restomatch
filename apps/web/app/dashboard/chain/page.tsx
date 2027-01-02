@@ -67,7 +67,7 @@ function heatClass(pct: number | null, leak: number): string {
   if (pct < 0.015) return 'bg-gold/20 text-gold';
   if (pct < 0.02) return 'bg-warn/30 text-ink ring-1 ring-inset ring-warn/60';
   if (pct < 0.03) return 'bg-danger/30 text-ink ring-1 ring-inset ring-danger/60';
-  return 'bg-danger/50 text-ink font-semibold ring-1 ring-inset ring-danger';
+  return 'bg-danger/50 text-ink font-medium ring-1 ring-inset ring-danger';
 }
 
 export default async function ChainPage({
@@ -163,7 +163,7 @@ export default async function ChainPage({
           <span className="sr-only">{t('dashboard.worst.title')}: </span>
         </>
       ) : null}
-      <span className="font-semibold" {...originalProps(b.name)}>{b.name}</span>
+      <span {...originalProps(b.name)}>{b.name}</span>
       {b.restaurantId === data.activeRestaurantId ? <Badge tone="accent" className="ms-2">{t('dashboard.ranking.active')}</Badge> : null}
     </>
   );
@@ -424,7 +424,7 @@ export default async function ChainPage({
               id: 'leak',
               header: t('dashboard.ranking.leak'),
               kind: 'money',
-              cell: (b) => <span className={cn(b.restaurantId === data.worstBranchId && 'font-semibold')}>{ils(b.leakShown)}</span>,
+              cell: (b) => <span className={cn(b.restaurantId === data.worstBranchId && 'font-medium')}>{ils(b.leakShown)}</span>,
             },
             { id: 'leakPct', header: t('dashboard.ranking.leakPct'), kind: 'number', cell: (b) => <span className="text-muted">{pct(b.leakPct)}</span> },
             { id: 'spend', header: t('dashboard.ranking.spend'), kind: 'money', cell: (b) => <span className="text-muted">{ils(b.spendShown)}</span> },
@@ -536,7 +536,7 @@ export default async function ChainPage({
                   <details key={d.key} className="group" data-testid="chain-disparity-row">
                     <summary className="grid cursor-pointer list-none grid-cols-1 gap-3 px-5 py-4 hover:bg-surface-2/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_auto_auto] md:items-center">
                       <div className="min-w-0">
-                        <p className="font-semibold text-ink">
+                        <p className="font-medium text-ink">
                           <span {...originalProps(prod.primary)}>{prod.primary}</span>
                           <Badge tone={d.method === 'sku' ? 'accent' : 'info'} className="ms-2 align-middle">
                             {t(`dashboard.disparity.method.${d.method}`)}
@@ -564,11 +564,11 @@ export default async function ChainPage({
                       </div>
                       <div className="text-sm md:text-end">
                         <p className="text-xs uppercase tracking-wider text-subtle">{t('dashboard.disparity.delta')}</p>
-                        <p className="font-mono font-semibold tabular-nums text-ink">+{formatPercent(d.deltaPct, locale, 1)}</p>
+                        <p className="font-mono font-medium tabular-nums text-ink">+{formatPercent(d.deltaPct, locale, 1)}</p>
                       </div>
                       <div className="text-sm md:text-end">
                         <p className="text-xs uppercase tracking-wider text-subtle">{t('dashboard.disparity.impact')}</p>
-                        <p className="font-mono text-base font-semibold tabular-nums text-ink" data-testid="chain-disparity-impact">{ils(d.impactIls)}</p>
+                        <p className="font-mono text-base font-medium tabular-nums text-ink" data-testid="chain-disparity-impact">{ils(d.impactIls)}</p>
                       </div>
                     </summary>
                     <div className="bg-surface-2/40 px-5 pb-4 pt-1">
@@ -645,7 +645,7 @@ export default async function ChainPage({
                   </span>
                 ),
               },
-              { id: 'leak', header: t('dashboard.suppliers.leak'), kind: 'money', cell: (s) => <span className="font-semibold">{ils(s.leakIls)}</span> },
+              { id: 'leak', header: t('dashboard.suppliers.leak'), kind: 'money', cell: (s) => <span className="font-medium">{ils(s.leakIls)}</span> },
               { id: 'leakPct', header: t('dashboard.suppliers.leakPct'), kind: 'number', cell: (s) => <span className="text-muted">{pct(s.leakPct)}</span> },
               { id: 'spend', header: t('dashboard.suppliers.spend'), kind: 'money', cell: (s) => <span className="text-muted">{ils(s.spendIls)}</span> },
             ]}

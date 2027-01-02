@@ -25,6 +25,7 @@ import {
   useSingleFlight,
 } from '@/lib/components';
 import { CardList, RowCard } from '@/lib/components/table/RowCard';
+import { NOT_ON_A_PHONE, ONLY_ON_A_PHONE, useFirstRows, type FirstRows } from '@/lib/components/table/first-rows';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { catalog as catalogNs } from '@/lib/i18n/messages/catalog';
@@ -186,6 +187,7 @@ export function CatalogBrowser({
 
   const items = q.data ?? [];
   const hasMore = items.length >= limit;
+  const first = useFirstRows(items.length);
   const busy = update.isPending || create.isPending || remove.isPending || toggle.isPending;
 
   function startEdit(it: CatalogItem) {
@@ -330,12 +332,15 @@ export function CatalogBrowser({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-subtle">
-        <span className="tabular-nums" aria-live="polite">
-          {q.isSuccess
-            ? hasMore
-              ? t('browser.countMore', { count: formatNumber(items.length, locale) })
-              : t('browser.count', { count: items.length })
-            : ''}
+        <span>
+          <span className="tabular-nums" aria-live="polite">
+            {q.isSuccess
+              ? hasMore
+                ? t('browser.countMore', { count: formatNumber(items.length, locale) })
+                : t('browser.count', { count: items.length })
+              : ''}
+          </span>
+          {q.isSuccess && items.length > 1 ? <span className={ONLY_ON_A_PHONE}>, {t('browser.order')}</span> : null}
         </span>
         {canEdit && !effectiveSupplierId && <span>{t('browser.pickSupplierToAdd')}</span>}
       </div>
@@ -386,6 +391,7 @@ export function CatalogBrowser({
         <>
         <MobileCards
           items={items}
+          first={first}
           locked={locked}
           canEdit={canEdit}
           busy={busy}
@@ -627,7 +633,14 @@ export function CatalogBrowser({
         </>
       )}
 
-      <LoadMore onClick={() => setLimit((l) => l + PAGE)} loading={q.isFetching} hasMore={hasMore && !q.isLoading} />
+      {/* On a phone: first the rest of what is here, then the next page. */}
+      <LoadMore onClick={first.showAll} hasMore={first.short} className={ONLY_ON_A_PHONE} />
+      <LoadMore
+        onClick={() => setLimit((l) => l + PAGE)}
+        loading={q.isFetching}
+        hasMore={hasMore && !q.isLoading}
+        className={first.short ? NOT_ON_A_PHONE : undefined}
+      />
     </div>
   );
 }
@@ -639,6 +652,7 @@ export function CatalogBrowser({
  */
 function MobileCards({
   items,
+  first,
   locked,
   canEdit,
   busy,
@@ -661,6 +675,7 @@ function MobileCards({
   money,
 }: {
   items: CatalogItem[];
+  first: FirstRows;
   locked: boolean;
   canEdit: boolean;
   busy: boolean;
@@ -738,7 +753,7 @@ function MobileCards({
           </div>
         </li>
       ) : null}
-      {items.map((it) => {
+      {items.map((it, i) => {
         if (editingId === it.id)
           return (
             <li key={it.id} className="rounded-card border border-line-rule bg-surface p-4 shadow-e1">
@@ -761,6 +776,7 @@ function MobileCards({
           <RowCard
             key={it.id}
             data-row-id={it.id}
+            {...first.row(i)}
             title={
               <span lang="he" className={dim}>
                 {oneName ? (it.canonicalName ?? it.supplierNameRaw) : it.supplierNameRaw}
@@ -770,7 +786,7 @@ function MobileCards({
             reach="name"
             end={
               <>
-                <span className={cn('text-base font-semibold tabular-nums text-ink', dim)}>{money(it.listPrice)}</span>
+                <span className={cn('text-base font-medium tabular-nums text-ink', dim)}>{money(it.listPrice)}</span>
                 {canEdit ? (
                   <div className="-my-2.5 -me-2.5">
                     <ItemMenu item={it} busy={busy} onEdit={() => onStartEdit(it)} onToggle={() => onToggle(it)} onDelete={() => onDelete(it)} />

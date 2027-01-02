@@ -186,7 +186,7 @@ export function TruckRow({ item, t, locale }: { item: BoardItem; t: T; locale: L
       )}
     >
       <span className="min-w-0">
-        <span className="block truncate text-base font-semibold text-ink">
+        <span className="block truncate text-base font-medium text-ink">
           <bdi>{supplierOf(item, locale)}</bdi>
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
@@ -204,7 +204,7 @@ export function TruckRow({ item, t, locale }: { item: BoardItem; t: T; locale: L
       </span>
       <span
         className={cn(
-          'inline-flex shrink-0 items-center gap-1 text-sm font-semibold',
+          'inline-flex shrink-0 items-center gap-1 text-sm font-medium',
           closed ? 'text-primary' : 'text-ink',
         )}
       >

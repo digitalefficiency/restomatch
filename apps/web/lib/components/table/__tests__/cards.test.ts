@@ -204,6 +204,19 @@ describe('the cards of a DataTable', () => {
     expect(out).toEqual(['תנובה', 'תעודות החודש', '3']);
   });
 
+  it('with an address the name is a link in the table; on a card it stays plain text inside the button', () => {
+    const out = (props: object) =>
+      html(h(DataTable, { id: 't', caption: 'x', rows: [row], columns: cols, rowKey: (x: R) => x.id, onOpen: () => undefined, ...props }));
+    const linked = out({ href: (r: R) => `/suppliers/${r.id}` });
+    const links = linked.match(/<a [^>]*>/g)!;
+    expect(links).toHaveLength(1);
+    expect(tableOf(linked)).toContain(links[0]);
+    expect(links[0]).toContain('href="/suppliers/1"');
+    expect(links[0]).toContain('data-row-link=""');
+    expect(openTag(cardsOf(linked))).toMatch(/^<button/);
+    expect(out({})).not.toContain('<a ');
+  });
+
   it('until the page is awake the rows stand in both forms, and a message once', () => {
     const first = (rows: R[], status: 'ready' | 'error' = 'ready') =>
       html(h(DataTable, { id: 't', caption: 'x', rows, columns: cols, rowKey: (x: R) => x.id, status }));

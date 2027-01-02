@@ -9,6 +9,8 @@ import { vendorColumns, type VendorRow } from './vendor-columns';
 
 export type { VendorRow } from './vendor-columns';
 
+const pageOf = (r: VendorRow) => `/dashboard/suppliers/${r.supplierId}`;
+
 export interface VendorTotals {
   monthSpendAgorot: number;
   leakAgorot: number;
@@ -43,7 +45,8 @@ export function VendorTable({ rows, totals }: { rows: VendorRow[]; totals: Vendo
         rowKey={(r) => r.supplierId}
         defaultSort={{ id: 'leak', desc: true }}
         totals={{ columnId: 'leak', count: rows.length, sumAgorot: totals.leakAgorot }}
-        onOpen={(r) => router.push(`/dashboard/suppliers/${r.supplierId}`)}
+        href={pageOf}
+        onOpen={(r) => router.push(pageOf(r))}
       />
     </div>
   );

@@ -17,6 +17,7 @@ import {
   friendlyError,
   useToast,
 } from '@/lib/components';
+import { PlainTable } from '@/lib/components/table/PlainTable';
 import { formatIls } from '@/lib/money';
 import { formatNumber, formatPercent } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -132,6 +133,25 @@ export function ThresholdsPanel({ suppliers, canManage }: { suppliers: SupplierO
     );
   }
   const { rules, categories } = data.data;
+  type Rule = (typeof rules)[number];
+  const supplierOf = (r: Rule) => (r.supplierId ? supplierLabel(r.supplierId, r.supplierName) : null);
+  const ruleButtons = (r: Rule) => (
+    <div className="flex items-center gap-1">
+      <Button size="md" variant="ghost" title={t('thresholds.edit')} aria-label={t('thresholds.edit')} onClick={() => edit(r)}>
+        <Pencil className="h-4 w-4" aria-hidden="true" />
+      </Button>
+      <Button
+        size="md"
+        variant="ghost"
+        title={t('thresholds.delete')}
+        aria-label={t('thresholds.delete')}
+        disabled={remove.isPending}
+        onClick={() => setConfirming(r.id)}
+      >
+        <Trash2 className="h-4 w-4" aria-hidden="true" />
+      </Button>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -159,73 +179,42 @@ export function ThresholdsPanel({ suppliers, canManage }: { suppliers: SupplierO
           description={t('thresholds.emptyBody')}
         />
       ) : (
-        <Card elevated padding="none" className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <caption className="sr-only">{t('thresholds.caption')}</caption>
-            <thead className="border-b border-line bg-surface-2 text-xs text-subtle">
-              <tr>
-                <th scope="col" className="p-3 text-start font-semibold">{t('thresholds.colScope')}</th>
-                <th scope="col" className="p-3 text-right font-semibold">{t('thresholds.colThreshold')}</th>
-                <th scope="col" className="p-3 text-right font-semibold">{t('thresholds.colWindow')}</th>
-                <th scope="col" className="p-3 text-start font-semibold">{t('thresholds.colEnabled')}</th>
-                {canManage ? (
-                  <th scope="col" className="p-3 text-start font-semibold">
-                    <span className="sr-only">{t('thresholds.colActions')}</span>
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rules.map((r) => {
-                const sup = r.supplierId ? supplierLabel(r.supplierId, r.supplierName) : null;
-                return (
-                  <tr key={r.id} className="border-t border-line transition-colors hover:bg-surface-2/60">
-                    <td className="p-3 text-ink">
-                      {!sup && !r.category ? (
-                        t('thresholds.scopeDefault')
-                      ) : (
-                        <div className="space-y-0.5">
-                          {sup ? <div {...originalProps(sup)}>{t('thresholds.scopeSupplier', { supplier: sup })}</div> : null}
-                          {r.category ? (
-                            <div className="text-muted">{t('thresholds.scopeCategory', { category: r.category })}</div>
-                          ) : null}
-                        </div>
-                      )}
-                    </td>
-                    <td className="num p-3 text-right text-ink">{formatPercent(r.thresholdPct, locale, 1)}</td>
-                    <td className="num p-3 text-right text-muted">
-                      {t('thresholds.days', { count: formatNumber(r.windowDays, locale) })}
-                    </td>
-                    <td className="p-3">
-                      <Badge tone={r.enabled ? 'accent' : 'neutral'}>
-                        {r.enabled ? t('thresholds.enabled') : t('thresholds.disabled')}
-                      </Badge>
-                    </td>
-                    {canManage ? (
-                      <td className="p-3">
-                        <div className="flex items-center gap-1">
-                          <Button size="md" variant="ghost" title={t('thresholds.edit')} aria-label={t('thresholds.edit')} onClick={() => edit(r)}>
-                            <Pencil className="h-4 w-4" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            size="md"
-                            variant="ghost"
-                            title={t('thresholds.delete')}
-                            aria-label={t('thresholds.delete')}
-                            disabled={remove.isPending}
-                            onClick={() => setConfirming(r.id)}
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </td>
-                    ) : null}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Card>
+        <PlainTable
+          testId="threshold-rules"
+          caption={t('thresholds.caption')}
+          rows={rules}
+          rowKey={(r) => r.id}
+          // A rule for one category of one supplier has both: the supplier is its name.
+          note={(r) => (supplierOf(r) && r.category ? t('thresholds.scopeCategory', { category: r.category }) : null)}
+          columns={[
+            {
+              id: 'scope',
+              header: t('thresholds.colScope'),
+              identity: true,
+              cell: (r) => {
+                const sup = supplierOf(r);
+                if (sup) return <span {...originalProps(sup)}>{t('thresholds.scopeSupplier', { supplier: sup })}</span>;
+                return r.category ? t('thresholds.scopeCategory', { category: r.category }) : t('thresholds.scopeDefault');
+              },
+            },
+            { id: 'threshold', header: t('thresholds.colThreshold'), kind: 'number', cell: (r) => formatPercent(r.thresholdPct, locale, 1) },
+            {
+              id: 'window',
+              header: t('thresholds.colWindow'),
+              kind: 'number',
+              cell: (r) => <span className="text-muted">{t('thresholds.days', { count: formatNumber(r.windowDays, locale) })}</span>,
+            },
+            {
+              id: 'enabled',
+              header: t('thresholds.colEnabled'),
+              kind: 'status',
+              mobile: 'primary',
+              cell: (r) => <Badge tone={r.enabled ? 'accent' : 'neutral'}>{r.enabled ? t('thresholds.enabled') : t('thresholds.disabled')}</Badge>,
+            },
+            ...(canManage ? [{ id: 'actions', header: t('thresholds.colActions'), quiet: true, cell: ruleButtons }] : []),
+          ]}
+          card={(r) => (canManage ? { actions: <div className="-mb-2.5 -me-2.5 flex justify-end">{ruleButtons(r)}</div> } : {})}
+        />
       )}
 
       {canManage ? (
