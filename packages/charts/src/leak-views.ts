@@ -1,6 +1,7 @@
 import { AWAITING_QUESTION_SQL } from './awaiting-question';
 import { sql, type Database } from '@restomatch/db';
 import { scanAwaitingCountSql } from './awaiting-count';
+import { CHECKED_SQL } from './checked';
 import { confirmedCopySql, heldNonPurchaseSql, includedInLiveCarrierSql, isPurchaseSql } from './included';
 import type { LeakHero } from './leak-hero';
 
@@ -293,7 +294,7 @@ export async function computeLeakSummary(
       (SELECT hi FROM b) AS hi,
       COALESCE(SUM(total_excl) FILTER (WHERE NOT pending_link AND NOT dup_copy), 0) AS spend,
       (SELECT COUNT(*) FROM inv) AS invoice_count,
-      COUNT(*) FILTER (WHERE matched) AS matched_count,
+      COUNT(*) FILTER (WHERE ${CHECKED_SQL}) AS matched_count,
       COALESCE(SUM(LEAST(raw_leak, total)), 0) AS leak,
       COALESCE(SUM(LEAST(raw_leak, total)) FILTER (WHERE status <> 'paid'), 0) AS caught,
       COALESCE(SUM(LEAST(raw_recovered, LEAST(raw_leak, total))), 0) AS recovered,
