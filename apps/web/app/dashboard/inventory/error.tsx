@@ -1,6 +1,5 @@
 'use client';
 
-import { CircleAlert } from 'lucide-react';
 import { Button, EmptyState } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
 import { inventory as inventoryNs } from '@/lib/i18n/messages/inventory';
@@ -11,10 +10,10 @@ export default function InventoryError({ reset }: { error: Error; reset: () => v
   return (
     <div role="status">
       <EmptyState
-        icon={<CircleAlert className="h-6 w-6" />}
+        kind="error"
         title={t('count.loadError')}
         action={
-          <Button variant="secondary" className="touch-target" onClick={reset}>
+          <Button variant="secondary" size="sm" className="touch-target" onClick={reset}>
             {t('count.retry')}
           </Button>
         }

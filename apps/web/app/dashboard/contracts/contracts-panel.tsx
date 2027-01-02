@@ -314,38 +314,36 @@ export function ContractsPanel({
           kind="error"
           title={friendlyError(list.error, tc)}
           action={
-            <Button variant="secondary" onClick={() => void list.refetch()}>
+            <Button variant="secondary" size="sm" onClick={() => void list.refetch()}>
               {t('queue.retry')}
             </Button>
           }
         />
       ) : rows.length === 0 ? (
-        canManage ? (
-          <EmptyState
-            kind="first-use"
-            icon={<FileSignature className="h-6 w-6" />}
-            title={t('list.emptyTitle')}
-            description={t('list.emptyBody')}
-            action={
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button variant={addVariant} onClick={() => setAdding(true)}>
+        <EmptyState
+          kind="first-use"
+          icon={<FileSignature />}
+          title={t('list.emptyTitle')}
+          description={t('list.emptyBody')}
+          action={
+            canManage ? (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>
                   {t('queue.addContract')}
                 </Button>
-                <LinkButton href={importHref} variant="secondary">
+                <LinkButton href={importHref} variant="secondary" size="sm">
                   {t('queue.importList')}
                 </LinkButton>
               </div>
-            }
-          />
-        ) : (
-          <EmptyState icon={<FileSignature className="h-6 w-6" />} title={t('list.emptyTitle')} description={t('list.emptyBody')} />
-        )
+            ) : null
+          }
+        />
       ) : shown.length === 0 ? (
         <EmptyState
           kind="no-results"
           title={t('list.noResults')}
           action={
-            <Button variant="secondary" onClick={() => setQuery('')}>
+            <Button variant="secondary" size="sm" onClick={() => setQuery('')}>
               {t('list.clearSearch')}
             </Button>
           }

@@ -17,11 +17,11 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  ErrorNotice,
   Field,
   Input,
+  LateError,
   Select,
-  Spinner,
+  Skeleton,
   displayName,
   friendlyError,
   trpcErrorCode,
@@ -112,13 +112,16 @@ export function SupplierManager({ canEdit = true }: { canEdit?: boolean } = {}) 
 
   if (list.isLoading) {
     return (
-      <div className="flex items-center gap-2 py-8 text-muted">
-        <Spinner className="h-4 w-4" /> {t('manager.loading')}
+      <div role="status" aria-label={t('manager.loading')} className="space-y-3">
+        <Skeleton delayed className="mb-5 h-9" />
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} delayed className="h-28 rounded-card" />
+        ))}
       </div>
     );
   }
-  if (list.isError) {
-    return <ErrorNotice message={t('manager.loadError')} />;
+  if (list.isLoadingError) {
+    return <LateError message={t('manager.loadError')} error={list.error} retry={list.refetch} />;
   }
 
   const activeCount = suppliers.filter((s) => s.active).length;
@@ -177,19 +180,28 @@ export function SupplierManager({ canEdit = true }: { canEdit?: boolean } = {}) 
 
       {suppliers.length === 0 && !creating ? (
         <EmptyState
-          icon={<Truck className="h-6 w-6" />}
+          kind="first-use"
+          icon={<Truck />}
           title={t('manager.emptyTitle')}
           description={t('manager.emptyBody')}
           action={
             canEdit ? (
-              <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+              <Button variant="secondary" size="sm" onClick={() => setCreating(true)}>
                 <Plus className="h-4 w-4" aria-hidden="true" /> {t('manager.add')}
               </Button>
-            ) : undefined
+            ) : null
           }
         />
       ) : visible.length === 0 && suppliers.length > 0 ? (
-        <p className="py-6 text-center text-sm text-subtle">{t('manager.noMatch')}</p>
+        <EmptyState
+          kind="no-results"
+          title={t('manager.noMatch')}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => setFilter('')}>
+              {tc('ds.emptyState.clearFilters')}
+            </Button>
+          }
+        />
       ) : (
         <ul className="space-y-3">
           {visible.map((s) => (

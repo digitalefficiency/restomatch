@@ -6,13 +6,17 @@ import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { AlertTriangle, ArrowDown, ArrowUp, FlaskConical, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
+import { useKeptAnswer } from '@/lib/trpc/keptAnswer';
 import {
   Badge,
   Button,
   Card,
   Field,
   Input,
+  LateError,
+  LatePart,
   Select,
+  Skeleton,
   Textarea,
   cn,
   displayName,
@@ -27,60 +31,24 @@ import { recipes as recipesNs } from '@/lib/i18n/messages/recipes';
 import { originalProps } from '@/lib/i18n/original';
 import {
   LIGHT_TONE,
-  agorotToInput,
   convertsTo,
   ils,
   pct,
   priceText,
-  trimDecimal,
   unitOptions,
 } from './recipe-ui';
 import { PriceAlertLine } from './price-alert';
 import { parseDecimalInput } from './decimal';
-import { buildPreviewInput, type LineProblem } from './workbench';
+import { buildPreviewInput, newDraft, savedDraft, type Line, type LineProblem } from './workbench';
 import { useRecipePreview } from './use-recipe-preview';
 
 type Detail = inferRouterOutputs<AppRouter>['recipes']['get'];
 type Preview = inferRouterOutputs<AppRouter>['recipes']['preview'];
 type LiveLine = Preview['lines'][number];
 
-interface Line {
-  key: string;
-  productId: string | null;
-  subRecipeId: string | null;
-  name: string;
-  nameEn: string | null;
-  sourceUnit: string | null;
-  unitPrice: string | null;
-  quantity: string;
-  unit: string;
-  wastePct: string;
-  unitsPerProductUnit: string;
-  costAgorot?: number;
-  status?: string;
-}
-
 const RECIPE_ERRORS = ['duplicateName', 'cycle', 'notSubRecipe', 'unitMismatch', 'inUse', 'notFound', 'productNotFound', 'subRecipeNotFound', 'tooLarge', 'importFailed'] as const;
 let seq = 0;
 const newKey = () => `l${++seq}`;
-
-function fromDetail(d: Detail): Line[] {
-  return d.items.map((it) => ({
-    key: it.id,
-    productId: it.productId,
-    subRecipeId: it.subRecipeId,
-    name: it.name,
-    nameEn: it.nameEn,
-    sourceUnit: it.sourceUnit,
-    unitPrice: it.unitPrice,
-    quantity: trimDecimal(it.quantity),
-    unit: it.unit,
-    wastePct: trimDecimal(it.wastePct),
-    unitsPerProductUnit: trimDecimal(it.unitsPerProductUnit),
-    costAgorot: it.costAgorot,
-    status: it.status,
-  }));
-}
 
 /** `readOnly` (owner decision I3, the bookkeeper): every input disabled, no save / trial / delete; the live numbers still show. */
 export function RecipeEditor({ recipeId, startAsSub = false, readOnly = false }: { recipeId?: string; startAsSub?: boolean; readOnly?: boolean }) {
@@ -96,33 +64,37 @@ export function RecipeEditor({ recipeId, startAsSub = false, readOnly = false }:
   const alertsQ = trpc.recipes.priceAlerts.useQuery(undefined, { enabled: !!recipeId, staleTime: 60_000 });
   const priceAlert = alertsQ.data?.enabled ? alertsQ.data.alerts.find((a) => a.recipeId === recipeId) : undefined;
 
-  const [name, setName] = useState('');
-  const [nameEn, setNameEn] = useState('');
-  const [category, setCategory] = useState('');
-  const [isSub, setIsSub] = useState(startAsSub);
-  const [yieldQty, setYieldQty] = useState(startAsSub ? '1' : '1');
-  const [yieldUnit, setYieldUnit] = useState(startAsSub ? 'ק״ג' : 'מנה');
-  const [menuPrice, setMenuPrice] = useState('');
-  const [includesVat, setIncludesVat] = useState(true);
-  const [active, setActive] = useState(true);
-  const [notes, setNotes] = useState('');
-  const [lines, setLines] = useState<Line[]>([]);
-  const [loaded, setLoaded] = useState(!recipeId);
+  // The saved dish comes with the page, so the form opens filled.
+  const waiting = useKeptAnswer(detail) && !!recipeId;
+  const [start] = useState(() => (detail.data ? savedDraft(detail.data) : newDraft(startAsSub)));
+  const [name, setName] = useState(start.name);
+  const [nameEn, setNameEn] = useState(start.nameEn);
+  const [category, setCategory] = useState(start.category);
+  const [isSub, setIsSub] = useState(start.isSub);
+  const [yieldQty, setYieldQty] = useState(start.yieldQty);
+  const [yieldUnit, setYieldUnit] = useState(start.yieldUnit);
+  const [menuPrice, setMenuPrice] = useState(start.menuPrice);
+  const [includesVat, setIncludesVat] = useState(start.includesVat);
+  const [active, setActive] = useState(start.active);
+  const [notes, setNotes] = useState(start.notes);
+  const [lines, setLines] = useState<Line[]>(start.lines);
+  const [loaded, setLoaded] = useState(!recipeId || !!detail.data);
   // "נסו בלי לשמור": a trial of the draft — the preview runs, nothing can be saved.
   const [trial, setTrial] = useState(false);
 
   const loadFrom = (d: Detail) => {
-    setName(d.recipe.name);
-    setNameEn(d.recipe.nameEn ?? '');
-    setCategory(d.recipe.category ?? '');
-    setIsSub(d.recipe.isSubRecipe);
-    setYieldQty(trimDecimal(d.recipe.yieldQty));
-    setYieldUnit(d.recipe.yieldUnit);
-    setMenuPrice(agorotToInput(d.recipe.menuPriceAgorot));
-    setIncludesVat(d.recipe.menuPriceIncludesVat);
-    setActive(d.recipe.active);
-    setNotes(d.notes ?? '');
-    setLines(fromDetail(d));
+    const saved = savedDraft(d);
+    setName(saved.name);
+    setNameEn(saved.nameEn);
+    setCategory(saved.category);
+    setIsSub(saved.isSub);
+    setYieldQty(saved.yieldQty);
+    setYieldUnit(saved.yieldUnit);
+    setMenuPrice(saved.menuPrice);
+    setIncludesVat(saved.includesVat);
+    setActive(saved.active);
+    setNotes(saved.notes);
+    setLines(saved.lines);
     setLoaded(true);
   };
   useEffect(() => {
@@ -214,10 +186,28 @@ export function RecipeEditor({ recipeId, startAsSub = false, readOnly = false }:
   const r = detail.data?.recipe;
   const availableSubs = (subs.data ?? []).filter((s) => s.id !== recipeId);
 
-  if (!loaded) return <p className="text-sm text-muted">…</p>;
+  if (!loaded) {
+    return (
+      <LatePart
+        wait={
+          <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
+            <div className="min-w-0 space-y-6">
+              <Skeleton delayed className="h-[38rem] rounded-card sm:h-80" />
+              <Skeleton delayed className="h-96 rounded-card" />
+            </div>
+            <Skeleton delayed className="h-80 rounded-card" />
+          </div>
+        }
+        error={detail.isError ? <LateError error={detail.error} retry={detail.refetch} /> : null}
+      >
+        {null}
+      </LatePart>
+    );
+  }
 
   return (
     <form
+      inert={waiting}
       className="grid gap-6 lg:grid-cols-[1fr_18rem]"
       onSubmit={(e) => {
         e.preventDefault();
@@ -450,7 +440,17 @@ function LiveSummary({ isSub, live, saved, pending, error }: { isSub: boolean; l
   const t = useT(recipesNs);
   const locale = useLocale();
   const v = current(live, saved);
-  if (!v) return <p className="text-sm text-subtle">{pending ? t('workbench.updating') : t('editor.preview')}</p>;
+  if (!v) {
+    if (!pending) return <p className="text-sm text-subtle">{t('editor.preview')}</p>;
+    return (
+      <div className="space-y-3" role="status" aria-label={t('workbench.updating')}>
+        <Skeleton delayed variant="metric" className="w-full" />
+        {(isSub ? [0] : [0, 1, 2, 3, 4]).map((i) => (
+          <Skeleton key={i} delayed variant="text" className="w-full" />
+        ))}
+      </div>
+    );
+  }
   const missing = v.lines.filter((l) => l.status !== 'ok').length;
   const gap = v.gapToTargetBp;
   const target = v.targetBp;
@@ -481,13 +481,10 @@ function LiveSummary({ isSub, live, saved, pending, error }: { isSub: boolean; l
         </>
       ) : null}
       {missing ? <p className="text-xs text-warn">{t('workbench.partial', { count: missing })}</p> : null}
-      {error ? (
-        <p className="text-xs text-muted" role="status">
-          {t('workbench.previewError')}
-        </p>
-      ) : pending ? (
-        <p className="text-xs text-subtle">{live ? t('workbench.stale') : t('workbench.updating')}</p>
-      ) : null}
+      {/* Always in its place, so the button under it stands still while the numbers are asked again. */}
+      <p className="min-h-4 text-xs text-subtle" role={error ? 'status' : undefined}>
+        {error ? t('workbench.previewError') : pending ? t(live ? 'workbench.stale' : 'workbench.updating') : null}
+      </p>
     </div>
   );
 }

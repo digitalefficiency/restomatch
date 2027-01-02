@@ -92,6 +92,7 @@ export function ErrorNotice({
   message,
   safe,
   action,
+  inline = false,
   className,
 }: {
   title?: React.ReactNode;
@@ -100,15 +101,18 @@ export function ErrorNotice({
   safe?: React.ReactNode;
   /** The one action, e.g. a small secondary "נסו שוב". */
   action?: React.ReactNode;
+  /** Inside a card: the same words, without a second frame around them. */
+  inline?: boolean;
   className?: string;
 }) {
   const t = useT(components);
+  const Frame = inline ? 'div' : Card;
   return (
-    <Card padding="md" role="alert" data-error-notice="" className={`flex flex-col items-start gap-1 ${className ?? ''}`}>
+    <Frame role="alert" data-error-notice="" className={`flex flex-col items-start gap-1 ${className ?? ''}`}>
       <p className="text-body-sm font-semibold text-fg">{title ?? t('errorNotice.title')}</p>
       {message ? <p className="text-body-sm text-fg-secondary">{message}</p> : null}
       {safe ? <p className="text-body-sm text-fg-secondary">{safe}</p> : null}
       {action ? <div className="mt-1.5">{action}</div> : null}
-    </Card>
+    </Frame>
   );
 }

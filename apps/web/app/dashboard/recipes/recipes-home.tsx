@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { AlertTriangle, ChefHat, Plus, Search, TrendingUp, Upload } from 'lucide-react';
+import { AlertTriangle, ChefHat, Plus, ReceiptText, Search, Upload } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Badge,
@@ -13,10 +13,12 @@ import {
   EmptyState,
   Field,
   Input,
+  LateError,
   LinkButton,
+  MetricTile,
   Select,
-  Spinner,
-  StatCard,
+  Skeleton,
+  StatusDot,
   Textarea,
   cn,
   displayName,
@@ -27,7 +29,9 @@ import { UnitText as UnitTextSafe } from '@/lib/components/UnitText';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDay } from '@/lib/components/money/format';
 import { formatNumber } from '@/lib/i18n/format';
+import { common } from '@/lib/i18n/messages/common';
 import { components } from '@/lib/i18n/messages/components';
+import { integrations } from '@/lib/i18n/messages/integrations';
 import { recipes as recipesNs } from '@/lib/i18n/messages/recipes';
 import { originalProps } from '@/lib/i18n/original';
 import { LIGHT_TONE, ils, ilsDelta, pct, priceText, type Light } from './recipe-ui';
@@ -51,8 +55,7 @@ export function RecipesHome({ initial, canSetTarget, readOnly = false }: { initi
 
   return (
     <div className="space-y-6">
-      <TargetBar targetBp={data.targetBp} canSetTarget={canSetTarget} />
-      <Summary data={data} />
+      <TargetBar data={data} canSetTarget={canSetTarget} />
       <div role="tablist" aria-label={t('title')} className="flex gap-1 overflow-x-auto border-b border-line text-sm">
         {tabs.map((k) => (
           <button
@@ -78,13 +81,15 @@ export function RecipesHome({ initial, canSetTarget, readOnly = false }: { initi
         {tab === 'changes' ? <ChangesTab /> : null}
         {tab === 'impact' ? <ImpactTab /> : null}
         {tab === 'import' && !readOnly ? <ImportTab onDone={() => setTab('dishes')} /> : null}
-        {tab === 'pos' && showPos ? <PosTab targetBp={data.targetBp} /> : null}
+        {tab === 'pos' && showPos ? <PosTab targetBp={data.targetBp} canImport={canSetTarget} readOnly={readOnly} /> : null}
       </div>
     </div>
   );
 }
 
-function TargetBar({ targetBp, canSetTarget }: { targetBp: number; canSetTarget: boolean }) {
+/** The wished food cost, and in the same row how many dishes wait because of it. */
+function TargetBar({ data, canSetTarget }: { data: ListOutput; canSetTarget: boolean }) {
+  const { targetBp } = data;
   const t = useT(recipesNs);
   const tc = useT(components);
   const locale = useLocale();
@@ -101,60 +106,79 @@ function TargetBar({ targetBp, canSetTarget }: { targetBp: number; canSetTarget:
     onError: (e) => toast.error(friendlyError(e, tc)),
   });
   return (
-    <Card padding="sm" className="flex flex-wrap items-center gap-3">
-      <span className="text-sm text-muted">{t('target.label')}</span>
-      {editing ? (
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const n = Number(value);
-            if (Number.isFinite(n)) save.mutate({ targetPct: n });
-          }}
-        >
-          <Input
-            aria-label={t('target.label')}
-            type="number"
-            min={5}
-            max={80}
-            step={0.5}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            className="w-24"
-          />
-          <span className="text-sm text-muted">%</span>
-          <Button size="sm" type="submit" loading={save.isPending}>
-            {t('target.save')}
+    <Card padding="sm" className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="flex min-w-0 flex-1 basis-72 flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="text-sm text-muted">{t('target.label')}</span>
+        {editing ? (
+          <form
+            // With a mouse the field is 10 px taller than the button it replaces: it takes them from the padding, and the row stays as it was.
+            className="flex items-center gap-2 [@media(pointer:fine)]:-my-[5px]"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = Number(value);
+              if (Number.isFinite(n)) save.mutate({ targetPct: n });
+            }}
+          >
+            <Input
+              autoFocus
+              aria-label={t('target.label')}
+              type="number"
+              min={5}
+              max={80}
+              step={0.5}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              className="w-24"
+            />
+            <span className="text-sm text-muted">%</span>
+            <Button size="sm" type="submit" variant="secondary" loading={save.isPending}>
+              {t('target.save')}
+            </Button>
+          </form>
+        ) : (
+          <span className="text-xl font-semibold tabular-nums text-ink">{pct(targetBp, locale)}</span>
+        )}
+        {canSetTarget && !editing ? (
+          // After saving, the keyboard is back on the button it came from.
+          <Button size="sm" variant="secondary" autoFocus={!save.isIdle} onClick={() => setEditing(true)}>
+            {t('target.edit')}
           </Button>
-        </form>
-      ) : (
-        <span className="text-xl font-semibold tabular-nums text-ink">{pct(targetBp, locale)}</span>
-      )}
-      {canSetTarget && !editing ? (
-        <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-          {t('target.edit')}
-        </Button>
-      ) : null}
-      <span className="text-xs text-subtle">{t('target.hint')}</span>
+        ) : null}
+        <span className="text-xs text-subtle">{t('target.hint')}</span>
+      </div>
+      <Summary data={data} />
     </Card>
   );
 }
 
 /**
- * IA-02 (W3-02): two tiles, not four. "מנות מעל הרצוי" always; "חסר מחיר" only
- * when > 0. The dish count and the unweighted menu average left the tile row
- * (the target is shown once, in the TargetBar above).
+ * IA-02 (W3-02): two counts, not four. "מנות מעל העלות הרצויה" always; "חסר מחיר" only
+ * when > 0. The dish count and the unweighted menu average are not shown
+ * (the target is shown once, in the TargetBar these two stand in).
  */
 function Summary({ data }: { data: ListOutput }) {
   const t = useT(recipesNs);
-  const locale = useLocale();
   const dishes = data.recipes.filter((r) => !r.isSubRecipe && r.active);
   const above = dishes.filter((r) => r.light === 'red' || r.light === 'amber').length;
   const incomplete = data.recipes.filter((r) => !r.complete).length;
   return (
-    <div className="grid grid-cols-2 gap-3 md:max-w-xl" data-testid="recipes-summary">
-      <StatCard label={t('summary.aboveTarget')} value={formatNumber(above, locale)} tone={above ? 'danger' : 'neutral'} />
-      {incomplete ? <StatCard label={t('summary.incomplete')} value={formatNumber(incomplete, locale)} tone="warn" /> : null}
+    <dl className="flex flex-wrap items-center gap-x-6 gap-y-1" data-testid="recipes-summary">
+      <Count label={t('summary.aboveTarget')} value={above} sign={above ? 'leak' : undefined} />
+      {incomplete ? <Count label={t('summary.incomplete')} value={incomplete} sign="warn" /> : null}
+    </dl>
+  );
+}
+
+/** One count in a row of text, in the size of the figure beside it. What waits for a person has the dot. */
+function Count({ label, value, sign }: { label: string; value: number; sign?: 'leak' | 'warn' }) {
+  const locale = useLocale();
+  return (
+    <div className="flex items-baseline gap-2">
+      <dt className="flex items-baseline gap-2 text-sm text-muted">
+        {sign ? <StatusDot tone={sign} className="self-center" /> : null}
+        {label}
+      </dt>
+      <dd className="num text-xl font-semibold text-ink">{formatNumber(value, locale)}</dd>
     </div>
   );
 }
@@ -214,6 +238,8 @@ function DishesTab({
 }) {
   const alertById = new Map((alerts?.alerts ?? []).map((a) => [a.recipeId, a] as const));
   const t = useT(recipesNs);
+  const tc = useT(components);
+  const tCommon = useT(common);
   const locale = useLocale();
   const [q, setQ] = useState('');
   const match = (r: ListOutput['recipes'][number]) =>
@@ -242,7 +268,30 @@ function DishesTab({
       </div>
 
       {dishes.length === 0 ? (
-        <EmptyState icon={<ChefHat className="h-6 w-6" />} title={t('list.empty')} />
+        q ? (
+          <EmptyState
+            kind="no-results"
+            title={tCommon('states.noResults')}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setQ('')}>
+                {tc('ds.emptyState.clearFilters')}
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            kind="first-use"
+            icon={<ChefHat />}
+            title={t('list.empty')}
+            action={
+              readOnly ? null : (
+                <LinkButton href="/dashboard/recipes/new" size="sm" variant="secondary">
+                  {t('list.newDish')}
+                </LinkButton>
+              )
+            }
+          />
+        )
       ) : (
         <Card padding="none" className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -334,10 +383,25 @@ function DishesTab({
 
 function ChangesTab() {
   const t = useT(recipesNs);
+  const tc = useT(components);
   const locale = useLocale();
   const q = trpc.recipes.changes.useQuery();
-  if (q.isLoading) return <Spinner />;
-  if (!q.data) return null;
+  if (!q.data && q.isError) return <LateError error={q.error} retry={q.refetch} />;
+  if (!q.data) {
+    return (
+      <div role="status" aria-label={tc('spinner.loading')} className="space-y-4">
+        <div>
+          <p className="text-base font-semibold text-ink">{t('changes.title')}</p>
+          <Skeleton delayed variant="text" className="my-0.5 w-64 max-w-full" />
+        </div>
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} delayed className="h-[4.875rem] w-full rounded-card" />
+          ))}
+        </div>
+      </div>
+    );
+  }
   const { rows, since } = q.data;
   return (
     <div className="space-y-4">
@@ -346,7 +410,7 @@ function ChangesTab() {
         <p className="text-sm text-muted">{t('changes.subtitle', { since: formatDay(since, locale) })}</p>
       </div>
       {rows.length === 0 ? (
-        <EmptyState icon={<TrendingUp className="h-6 w-6" />} title={t('changes.empty')} />
+        <EmptyState kind="inbox-zero" title={t('changes.empty')} />
       ) : (
         <ul className="space-y-3">
           {rows.map((r) => (
@@ -400,6 +464,7 @@ function ChangesTab() {
 
 function ImpactTab() {
   const t = useT(recipesNs);
+  const tc = useT(components);
   const locale = useLocale();
   const [search, setSearch] = useState('');
   const [productId, setProductId] = useState('');
@@ -438,12 +503,17 @@ function ImpactTab() {
           <Field label={t('impact.change')} htmlFor="impact-change">
             <Input id="impact-change" type="number" min={-90} max={500} step={0.5} value={change} onChange={(e) => setChange(e.target.value)} />
           </Field>
-          <Button type="submit" disabled={!productId}>
+          <Button type="submit" disabled={!productId} loading={impact.isFetching}>
             {t('impact.run')}
           </Button>
         </form>
       </Card>
-      {impact.isFetching ? <Spinner /> : null}
+      {run && !impact.data && impact.isError ? <LateError error={impact.error} retry={impact.refetch} /> : null}
+      {run && impact.isLoading ? (
+        <div role="status" aria-label={tc('spinner.loading')}>
+          <Skeleton delayed variant="card" />
+        </div>
+      ) : null}
       {run && impact.data ? (
         <Card padding="md">
           <p className="text-base font-semibold text-ink">
@@ -491,8 +561,11 @@ function ImpactTab() {
   );
 }
 
-function PosTab({ targetBp }: { targetBp: number }) {
+/** `canImport`: the roles that load the sales file (owner, manager). */
+function PosTab({ targetBp, canImport, readOnly }: { targetBp: number; canImport: boolean; readOnly: boolean }) {
   const t = useT(recipesNs);
+  const tc = useT(components);
+  const ti = useT(integrations);
   const locale = useLocale();
   const [month, setMonth] = useState<'current' | 'previous'>('current');
   const q = trpc.recipes.posVsTheory.useQuery({ month }, { placeholderData: (p) => p });
@@ -518,27 +591,60 @@ function PosTab({ targetBp }: { targetBp: number }) {
           ))}
         </div>
       </div>
-      {!d ? <Spinner /> : null}
+      {!d && q.isError ? <LateError error={q.error} retry={q.refetch} /> : null}
+      {!d && !q.isError ? (
+        <div role="status" aria-label={tc('spinner.loading')} className="space-y-4">
+          <Skeleton delayed variant="text" className="w-44" />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {(['pos.sales', 'pos.mixCost', 'pos.actual'] as const).map((k) => (
+              <MetricTile key={k} label={t(k)} loading />
+            ))}
+          </div>
+          <Skeleton delayed variant="table" />
+        </div>
+      ) : null}
       {d ? (
         <p className="text-xs text-subtle" dir="ltr">
           <bdi>{formatDay(d.from, locale)}</bdi> – <bdi>{formatDay(d.to, locale)}</bdi>
         </p>
       ) : null}
       {d && !d.available ? (
-        <EmptyState icon={<TrendingUp className="h-6 w-6" />} title={t('pos.emptyNoData')} />
+        <EmptyState
+          kind="first-use"
+          icon={<ReceiptText />}
+          title={t('pos.emptyNoData')}
+          action={
+            canImport ? (
+              <LinkButton href="/dashboard/integrations#pos" size="sm" variant="secondary">
+                {ti('pos.title')}
+              </LinkButton>
+            ) : null
+          }
+        />
       ) : null}
       {d && d.available && d.rows.length === 0 ? (
-        <EmptyState icon={<TrendingUp className="h-6 w-6" />} title={t('pos.emptyNoMatch')} />
+        <EmptyState
+          kind="first-use"
+          icon={<ChefHat />}
+          title={t('pos.emptyNoMatch')}
+          action={
+            readOnly ? null : (
+              <LinkButton href="/dashboard/recipes/new" size="sm" variant="secondary">
+                {t('list.newDish')}
+              </LinkButton>
+            )
+          }
+        />
       ) : null}
       {d && d.available && d.rows.length > 0 ? (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <StatCard label={t('pos.sales')} value={ils(d.totals.netSalesAgorot, locale, 0)} />
-            <StatCard label={t('pos.mixCost')} value={ils(d.totals.theoreticalCostAgorot, locale, 0)} />
-            <StatCard
+            <MetricTile label={t('pos.sales')} value={ils(d.totals.netSalesAgorot, locale, 0)} />
+            <MetricTile label={t('pos.mixCost')} value={ils(d.totals.theoreticalCostAgorot, locale, 0)} />
+            <MetricTile
               label={t('pos.actual')}
               value={pct(d.totals.foodCostBp, locale)}
-              tone={d.totals.foodCostBp == null ? 'neutral' : d.totals.foodCostBp <= targetBp ? 'primary' : 'warn'}
+              sign={d.totals.foodCostBp != null && d.totals.foodCostBp > targetBp ? 'warn' : undefined}
             />
           </div>
           <Card padding="none" className="overflow-x-auto">

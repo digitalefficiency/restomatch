@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { CheckCircle2, FileSignature, MessageCircle, ShoppingCart, TrendingUp, Upload } from 'lucide-react';
+import { FileSignature, MessageCircle, ShoppingCart, TrendingUp, Upload } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Badge,
@@ -74,7 +74,7 @@ function QueueBody({ initial, canManage }: { initial: Queue; canManage: boolean 
         title={t('queue.errorTitle')}
         description={friendlyError(q.error, tc)}
         action={
-          <Button variant="secondary" onClick={() => void q.refetch()}>
+          <Button variant="secondary" size="sm" onClick={() => void q.refetch()}>
             {t('queue.retry')}
           </Button>
         }
@@ -86,14 +86,14 @@ function QueueBody({ initial, canManage }: { initial: Queue; canManage: boolean 
     return (
       <EmptyState
         kind="first-use"
-        icon={<FileSignature className="h-6 w-6" aria-hidden="true" />}
+        icon={<FileSignature />}
         title={t('queue.noContractsTitle')}
         description={t('queue.noContractsBody')}
         action={
           canManage ? (
-            <div className="flex flex-wrap justify-center gap-2">
-              <LinkButton href="/dashboard/contracts?tab=contracts&add=1">{t('queue.addContract')}</LinkButton>
-              <LinkButton href="/dashboard/contracts/import" variant="secondary" icon={<Upload className="h-4 w-4" aria-hidden="true" />}>
+            <div className="flex flex-wrap gap-2">
+              <LinkButton href="/dashboard/contracts?tab=contracts&add=1" size="sm">{t('queue.addContract')}</LinkButton>
+              <LinkButton href="/dashboard/contracts/import" variant="secondary" size="sm" icon={<Upload className="h-4 w-4" aria-hidden="true" />}>
                 {t('queue.importList')}
               </LinkButton>
             </div>
@@ -109,15 +109,10 @@ function QueueBody({ initial, canManage }: { initial: Queue; canManage: boolean 
     <div className="space-y-4">
       <QueueHeader data={data} />
       {data.state === 'clean' ? (
-        <Card padding="md" className="border-success/30">
-          <p className="flex items-center gap-2 font-semibold text-success">
-            <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-            {t('queue.cleanTitle')}
-          </p>
-          <p className="mt-1 text-sm text-muted">{t('queue.cleanBody')}</p>
-        </Card>
+        <EmptyState kind="inbox-zero" title={t('queue.cleanTitle')} description={t('queue.cleanBody')} />
       ) : data.state === 'unchecked' ? (
-        <EmptyState kind="inbox-zero" title={t('queue.uncheckedTitle')} description={t('queue.uncheckedBody')} />
+        // Nothing was checked yet, so no tick: the contracts are there and wait for the first invoice.
+        <EmptyState kind="first-use" icon={<FileSignature />} title={t('queue.uncheckedTitle')} description={t('queue.uncheckedBody')} action={null} />
       ) : (
         <ul aria-label={t('queue.listLabel')} className="space-y-3">
           {data.items.map((item) =>

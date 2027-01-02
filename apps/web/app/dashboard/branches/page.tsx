@@ -27,7 +27,7 @@ export default async function BranchesPage({
     return (
       <div>
         <SectionHeader level={1} title={t('branches.title')} />
-        <EmptyState icon={<Store className="h-6 w-6" />} title={t('branches.ownerOnly')} />
+        <EmptyState kind="permission" title={t('branches.ownerOnly')} />
       </div>
     );
   }

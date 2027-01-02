@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Clock } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
-import { Badge, Spinner, cn, displayName } from '@/lib/components';
+import { Badge, LateError, Skeleton, cn, displayName } from '@/lib/components';
+import { components } from '@/lib/i18n/messages/components';
 import { StatusChip } from '@/lib/components/feedback/StatusChip';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber, formatRelative } from '@/lib/i18n/format';
@@ -28,6 +29,7 @@ export function SupplierBoard({
   onPick: (id: string) => void;
 }) {
   const t = useT(ordersNs);
+  const tc = useT(components);
   const locale = useLocale();
   const board = trpc.orders.supplierBoard.useQuery(undefined, { retry: false });
   // The countdown ticks once a minute; nothing else re-renders.
@@ -39,12 +41,18 @@ export function SupplierBoard({
 
   if (board.isLoading) {
     return (
-      <div className="flex items-center gap-2 py-4 text-muted">
-        <Spinner className="h-4 w-4" />
+      <div role="status" aria-label={tc('spinner.loading')}>
+        <Skeleton delayed variant="text" className="mb-1 h-4 w-24" />
+        <div className="overflow-hidden rounded-xl border border-line">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} delayed variant="row" className="min-h-[72px] last:border-b-0" />
+          ))}
+        </div>
       </div>
     );
   }
-  const rows = board.data?.rows ?? [];
+  if (!board.data) return <LateError inline error={board.error} retry={board.refetch} />;
+  const rows = board.data.rows;
   const today = rows.filter((r) => r.today);
   const rest = rows.filter((r) => !r.today);
 

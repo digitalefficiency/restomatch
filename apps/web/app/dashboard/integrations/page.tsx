@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
 import { auth } from '@/auth';
-import { createServerCaller } from '@/lib/trpc/server';
-import { SectionHeader } from '@/lib/components';
+import { createPageSeed } from '@/lib/trpc/pageSeed';
+import { SectionHeader, entitlementCauseOf } from '@/lib/components';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { integrations as integrationsNs } from '@/lib/i18n/messages/integrations';
 import { formatNumber } from '@/lib/i18n/format';
@@ -20,15 +20,18 @@ import { procurementTiles } from './_hub/hub';
  * source that refuses (role, flag) simply leaves its tile out.
  */
 /** A source the role or a flag refuses leaves its tile out; any other failure is real and surfaces. */
-function refusedOnly<T>(p: Promise<T>): Promise<T | null> {
+function refusedOnly<T>(p: Promise<T>, onRefused?: (err: TRPCError) => void): Promise<T | null> {
   return p.catch((err: unknown) => {
-    if (err instanceof TRPCError && (err.code === 'FORBIDDEN' || err.code === 'NOT_FOUND')) return null;
+    if (err instanceof TRPCError && (err.code === 'FORBIDDEN' || err.code === 'NOT_FOUND')) {
+      onRefused?.(err);
+      return null;
+    }
     throw err;
   });
 }
 
 export default async function IntegrationsPage() {
-  const caller = await createServerCaller();
+  const { caller, seed, Seeded } = await createPageSeed();
   const [status, memberships, session, t, locale] = await Promise.all([
     caller.integrations.status(),
     caller.onboarding.myMemberships(),
@@ -42,10 +45,12 @@ export default async function IntegrationsPage() {
   const ops = role === 'owner' || role === 'manager';
   const intakeRole = role === 'owner' || role === 'manager' || role === 'bookkeeper';
 
+  // The sections below show the same answers, so they open in their full size.
+  const plan: { refusal: ReturnType<typeof entitlementCauseOf> } = { refusal: null };
   const [accounting, posImports, providers, intake] = await Promise.all([
-    finance ? refusedOnly(caller.integrations.accountingConfig()) : null,
-    ops ? refusedOnly(caller.integrations.posImports()) : null,
-    ops ? refusedOnly(caller.integrations.procurementProviders()) : null,
+    finance ? refusedOnly(seed.integrations.accountingConfig(), (err) => (plan.refusal = entitlementCauseOf(err))) : null,
+    ops ? refusedOnly(seed.integrations.posImports()) : null,
+    ops ? refusedOnly(seed.integrations.procurementProviders()) : null,
     intakeRole ? refusedOnly(caller.ingest.overview()) : null,
   ]);
 
@@ -85,21 +90,23 @@ export default async function IntegrationsPage() {
     <div className="space-y-8">
       <SectionHeader level={1} title={t('title')} subtitle={t('subtitle')} />
       {tiles.length ? <HubStatusBoard tiles={tiles} /> : null}
-      {finance ? (
-        <div id="accounting" className="scroll-mt-20">
-          <AccountingMapping canEdit={finance} />
-        </div>
-      ) : null}
-      {ops ? (
-        <div id="pos" className="scroll-mt-20">
-          <PosImport />
-        </div>
-      ) : null}
-      {ops ? (
-        <div id="procurement" className="scroll-mt-20">
-          <ProcurementProviders />
-        </div>
-      ) : null}
+      <Seeded>
+        {finance ? (
+          <div id="accounting" className="scroll-mt-20">
+            <AccountingMapping canEdit={finance} refused={plan.refusal} />
+          </div>
+        ) : null}
+        {ops ? (
+          <div id="pos" className="scroll-mt-20">
+            <PosImport />
+          </div>
+        ) : null}
+        {ops ? (
+          <div id="procurement" className="scroll-mt-20">
+            <ProcurementProviders />
+          </div>
+        ) : null}
+      </Seeded>
     </div>
   );
 }

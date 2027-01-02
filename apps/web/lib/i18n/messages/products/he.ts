@@ -25,7 +25,7 @@ export const he = {
     unsaved: 'שינויים שלא נשמרו: {count}.',
     keyboardHint: 'Enter / ↓ לשורה הבאה · ↑ לקודמת · Ctrl+S לשמירה',
     empty: 'אין מוצרים להצגה.',
-    allDone: 'לכל המוצרים יש שם באנגלית. 🎉',
+    allDone: 'לכל המוצרים יש שם באנגלית.',
     loading: 'טוען מוצרים…',
     readOnly: 'צפייה בלבד',
     loadMore: 'טעינת עוד',

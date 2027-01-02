@@ -12,12 +12,12 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  ErrorNotice,
   Input,
+  LateError,
   LinkButton,
   LoadMore,
   Select,
-  Spinner,
+  Skeleton,
   cn,
   displayName,
   friendlyError,
@@ -346,14 +346,15 @@ export function CatalogBrowser({
       )}
 
       {q.isLoading ? (
-        <div className="flex items-center gap-2 py-8 text-muted">
-          <Spinner className="h-4 w-4" /> {t('browser.loading')}
+        <div role="status" aria-label={t('browser.loading')}>
+          <Skeleton delayed variant="table" rows={10} />
         </div>
       ) : q.isError ? (
-        <ErrorNotice message={t('browser.error')} />
+        <LateError message={t('browser.error')} error={q.error} retry={q.refetch} />
       ) : items.length === 0 && !creating ? (
         <EmptyState
-          icon={<Boxes className="h-6 w-6" />}
+          kind={filtered ? 'no-results' : 'first-use'}
+          icon={filtered ? undefined : <Boxes />}
           title={filtered ? t('browser.noResultsTitle') : t('browser.emptyTitle')}
           description={filtered ? undefined : t('browser.emptyBody')}
           action={
@@ -361,10 +362,12 @@ export function CatalogBrowser({
               canEdit ? (
                 <LinkButton
                   href={locked ? `/dashboard/catalog/import?supplierId=${encodeURIComponent(lockedSupplierId ?? '')}` : '/dashboard/catalog/import'}
+                  variant="secondary"
+                  size="sm"
                 >
                   {t('browser.firstImport')}
                 </LinkButton>
-              ) : undefined
+              ) : null
             ) : (
               <Button
                 variant="secondary"

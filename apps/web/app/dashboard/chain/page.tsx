@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { TRPCError } from '@trpc/server';
-import { AlertTriangle, ClipboardCheck, Network, Scale, ShieldCheck, Triangle, Undo2 } from 'lucide-react';
+import { Triangle } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
 import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
@@ -8,6 +8,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { originalProps } from '@/lib/i18n/original';
 import type { Locale } from '@/lib/i18n/config';
 import { chain } from '@/lib/i18n/messages/chain';
+import { views } from '@/lib/i18n/messages/views';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import { components } from '@/lib/i18n/messages/components';
@@ -15,17 +16,20 @@ import type { MessageKey } from '@/lib/i18n/translate';
 import {
   Badge,
   Card,
+  Delta,
   EmptyState,
   EntitlementUpsell,
-  KpiCard,
+  LinkButton,
+  MetricTile,
   SectionHeader,
+  Sparkline,
   StatusDot,
   cn,
   displayName,
   entitlementCauseOf,
 } from '@/lib/components';
 import { formatDay } from '@/lib/components/money/format';
-import { ViewToolbar, parseView, rangeLabel } from '@/lib/components/views';
+import { ViewToolbar, parseView, rangeLabel, serializeView } from '@/lib/components/views';
 import { SwitchBranchButton } from './switch-button';
 import { chainSparkline, wholeShekelRows } from './display';
 import { SHOW_CAUGHT_BEFORE_PAYMENT } from '@/lib/caughtGate';
@@ -76,11 +80,12 @@ export default async function ChainPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [caller, t, ta, tc, locale, sp] = await Promise.all([
+  const [caller, t, ta, tc, tv, locale, sp] = await Promise.all([
     createServerCaller(),
     getT(chain),
     getT(approvals),
     getT(components),
+    getT(views),
     getLocale(),
     searchParams,
   ]);
@@ -110,11 +115,7 @@ export default async function ChainPage({
         {blocked === 'entitlement' ? (
           <EntitlementUpsell feature="chain" title={t('dashboard.upsell')} />
         ) : (
-          <EmptyState
-            icon={<Network className="h-6 w-6" />}
-            title={t('dashboard.ownerOnly')}
-            description={t('dashboard.ownerOnlyBody')}
-          />
+          <EmptyState kind="permission" title={t('dashboard.ownerOnly')} description={t('dashboard.ownerOnlyBody')} />
         )}
         {blocked === 'entitlement' ? (
           <p className="mx-auto mt-3 max-w-md text-center text-sm text-muted">{t('dashboard.upsellBody')}</p>
@@ -222,23 +223,20 @@ export default async function ChainPage({
 
       {/* KPI row — the chain's ₪ story. */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="chain-kpis">
-        <KpiCard
+        <MetricTile
           label={t('dashboard.kpis.leak')}
           value={<span data-testid="chain-leak">{ils(leakShown.total)}</span>}
-          tone={totals.leakIls > 0 ? 'danger' : 'neutral'}
-          emphasis={totals.leakIls > 0}
-          icon={<AlertTriangle className="h-5 w-5" />}
-          subtitle={t('dashboard.kpis.leakOf', { spend: ils(spendShown.total) })}
-          delta={leakDeltaPct}
-          deltaTone="bad"
-          sparkline={chainSpark}
+          sign={totals.leakIls > 0 ? 'leak' : undefined}
+          leading={totals.leakIls > 0}
+          context={t('dashboard.kpis.leakOf', { spend: ils(spendShown.total) })}
+          delta={leakDeltaPct === undefined ? undefined : <Delta current={leakDeltaPct} previous={0} kind="pct" goodWhen="down" />}
+          sparkline={chainSpark && chainSpark.length > 1 ? <Sparkline data={chainSpark} tone="muted" className="h-7 w-24 shrink-0" /> : undefined}
         />
-        <KpiCard
+        <MetricTile
           label={t('dashboard.kpis.leakPct')}
           value={<span data-testid="chain-leak-pct">{totals.leakPct === null ? '—' : formatPercent(totals.leakPct, locale, 1)}</span>}
-          tone={totals.leakPct !== null && totals.leakPct >= 0.015 ? 'warning' : 'neutral'}
-          icon={<Network className="h-5 w-5" />}
-          subtitle={
+          sign={totals.leakPct !== null && totals.leakPct >= 0.015 ? 'warn' : undefined}
+          context={
             compared
               ? t('dashboard.kpis.vsPrev', {
                   value: totals.prevLeakPct === null ? '—' : formatPercent(totals.prevLeakPct, locale, 1),
@@ -247,7 +245,7 @@ export default async function ChainPage({
           }
         />
         {/* Owner G-14 Q2: no "caught before payment" until H-03 — the card shows "claimed" alone. */}
-        <KpiCard
+        <MetricTile
           label={t(SHOW_CAUGHT_BEFORE_PAYMENT ? 'dashboard.kpis.caught' : 'dashboard.kpis.claimed')}
           value={
             SHOW_CAUGHT_BEFORE_PAYMENT ? (
@@ -256,8 +254,7 @@ export default async function ChainPage({
               <span data-testid="chain-claimed">{ils(claimedShown.total)}</span>
             )
           }
-          icon={<ShieldCheck className="h-5 w-5" />}
-          subtitle={
+          context={
             SHOW_CAUGHT_BEFORE_PAYMENT ? (
               <>
                 {t('dashboard.kpis.caughtHint')}
@@ -268,12 +265,11 @@ export default async function ChainPage({
             ) : undefined
           }
         />
-        <KpiCard
+        <MetricTile
           label={t('dashboard.kpis.pending')}
           value={<span data-testid="chain-open">{formatNumber(totals.openDiscrepancies, locale)}</span>}
-          tone={totals.openDiscrepancies > 0 ? 'warning' : 'neutral'}
-          icon={<ClipboardCheck className="h-5 w-5" />}
-          subtitle={t('dashboard.kpis.pendingHint', { count: formatNumber(totals.pendingApprovals, locale) })}
+          sign={totals.openDiscrepancies > 0 ? 'warn' : undefined}
+          context={t('dashboard.kpis.pendingHint', { count: formatNumber(totals.pendingApprovals, locale) })}
         />
       </div>
 
@@ -371,7 +367,18 @@ export default async function ChainPage({
       ) : null}
 
       {noData ? (
-        <EmptyState className="mt-8" title={t('dashboard.empty.title')} />
+        <EmptyState
+          className="mt-8"
+          kind="no-results"
+          title={t('dashboard.empty.title')}
+          action={
+            view.period === 'this_month' ? (
+              <LinkButton href={`/dashboard/chain?${serializeView({ ...view, period: 'last_month' })}`} variant="secondary" size="sm">
+                {tv('periods.last_month')}
+              </LinkButton>
+            ) : null
+          }
+        />
       ) : null}
 
       {/* Ranking table. */}
@@ -523,7 +530,7 @@ export default async function ChainPage({
         <section className="mt-10" data-testid="chain-disparity">
           <SectionHeader title={t('dashboard.disparity.title')} subtitle={t('dashboard.disparity.subtitle')} />
           {data.priceDisparities.length === 0 ? (
-            <EmptyState icon={<Scale className="h-6 w-6" />} title={t('dashboard.disparity.empty')} />
+            <EmptyState kind="inbox-zero" title={t('dashboard.disparity.empty')} />
           ) : (
             <Card padding="none" className="divide-y divide-line/60">
               {data.priceDisparities.map((d) => {
@@ -611,7 +618,7 @@ export default async function ChainPage({
       <section className="mt-10">
         <SectionHeader title={t('dashboard.suppliers.title')} />
         {data.topSuppliers.length === 0 ? (
-          <EmptyState icon={<Undo2 className="h-6 w-6" />} title={t('dashboard.suppliers.empty')} />
+          <EmptyState kind="inbox-zero" title={t('dashboard.suppliers.empty')} />
         ) : (
           <Card padding="none" className="overflow-x-auto">
             <table className="w-full sm:min-w-[36rem] text-sm" data-testid="chain-suppliers">

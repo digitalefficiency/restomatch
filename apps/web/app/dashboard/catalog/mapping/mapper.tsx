@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { Boxes, Check, Plus, Search } from 'lucide-react';
+import { Check, Plus, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Badge,
@@ -11,6 +11,9 @@ import {
   Card,
   EmptyState,
   Input,
+  LateError,
+  LatePart,
+  Skeleton,
   Spinner,
   displayName,
   friendlyError,
@@ -113,12 +116,14 @@ export function SkuMapper({ initial, chef = false }: { initial: UnmappedSku[]; c
     <div className="space-y-3">
       {status}
       {q.isLoading ? (
-        <div className="flex items-center gap-2 py-8 text-muted">
-          <Spinner className="h-4 w-4" /> {t('mapping.loading')}
+        <div role="status" aria-label={t('mapping.loading')} className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} delayed className="h-40 rounded-card" />
+          ))}
         </div>
       ) : rows.length === 0 ? (
         <EmptyState
-          icon={<Boxes className="h-6 w-6" />}
+          kind="inbox-zero"
           title={t('mapping.emptyTitle')}
           description={chef ? t('mapping.chefEmptyBody') : t('mapping.emptyBody')}
         />
@@ -477,36 +482,48 @@ function MapRow({
             />
           </div>
 
-          <div className="mt-3 space-y-1.5" aria-live="polite">
-            {results.isFetching && (
-              <div className="flex items-center gap-2 py-2 text-sm text-muted">
-                <Spinner className="h-3.5 w-3.5" /> {t('mapping.searching')}
-              </div>
-            )}
-            {(results.data ?? []).map((p) => {
-              const name = displayName(p.canonicalName, p.nameEn, locale);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={confirm.isPending}
-                  onClick={() => link({ productId: p.id })}
-                  aria-label={t('mapping.linkTo', { name: name.primary })}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-start text-ink transition hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-50"
-                >
-                  <span className="min-w-0 truncate">
-                    {name.primary}
-                    {name.secondary ? (
-                      <span className="ms-2 text-xs text-subtle">{name.secondary}</span>
-                    ) : null}
-                  </span>
-                  <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                </button>
-              );
-            })}
-            {search.length >= 1 && !results.isFetching && (results.data?.length ?? 0) === 0 && (
-              <p className="py-1 text-sm text-subtle">{t('mapping.noMatches')}</p>
-            )}
+          <div className="mt-3" aria-live="polite">
+            <LatePart
+              label={t('mapping.searching')}
+              wait={
+                <div className="space-y-1.5">
+                  {[0, 1, 2].map((i) => (
+                    <Skeleton key={i} delayed className="h-[2.625rem] rounded-lg" />
+                  ))}
+                </div>
+              }
+              error={results.isLoadingError ? <LateError inline error={results.error} retry={results.refetch} /> : null}
+            >
+              {search.length < 1 ? (
+                <></>
+              ) : !results.data ? null : results.data.length === 0 ? (
+                <p className="py-1 text-sm text-subtle">{t('mapping.noMatches')}</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {results.data.map((p) => {
+                    const name = displayName(p.canonicalName, p.nameEn, locale);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={confirm.isPending}
+                        onClick={() => link({ productId: p.id })}
+                        aria-label={t('mapping.linkTo', { name: name.primary })}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-start text-ink transition hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-50"
+                      >
+                        <span className="min-w-0 truncate">
+                          {name.primary}
+                          {name.secondary ? (
+                            <span className="ms-2 text-xs text-subtle">{name.secondary}</span>
+                          ) : null}
+                        </span>
+                        <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </LatePart>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">

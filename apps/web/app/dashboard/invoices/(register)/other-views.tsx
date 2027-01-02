@@ -150,7 +150,7 @@ export function ExtraView({ view, lines, older, more, onView, onRetry }: ExtraVi
           <NotRead onRetry={onRetry} />
         ) : lines.rows.length === 0 ? (
           <div data-testid="register-lines-empty">
-            <EmptyState variant="inline" align="start" title={t('needsLines.empty')} description={t('needsLines.emptyBody')} />
+            <EmptyState kind="inbox-zero" quiet variant="inline" title={t('needsLines.empty')} description={t('needsLines.emptyBody')} />
           </div>
         ) : (
           <ul aria-label={t('needsLines.caption')} data-testid="register-lines" data-focus="inset" className="border-t border-line-rule">

@@ -31,7 +31,8 @@ export type MoneyDisplayContext = MoneyContext | 'display';
 const CONTEXT_CLASS: Record<MoneyDisplayContext, string> = {
   display: 'text-money-hero',
   hero: 'text-metric-hero',
-  tile: 'text-metric-lg',
+  // The card, heading or sentence it stands in gives the size and the weight (MetricTile).
+  tile: '',
   line: '',
   unit: '',
   inline: '',

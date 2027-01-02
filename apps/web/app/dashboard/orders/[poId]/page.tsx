@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { auth } from '@/auth';
-import { createServerCaller } from '@/lib/trpc/server';
+import { createPageSeed } from '@/lib/trpc/pageSeed';
 import { Breadcrumbs, SectionHeader, displayName, trpcErrorCode } from '@/lib/components';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { components } from '@/lib/i18n/messages/components';
@@ -14,7 +14,7 @@ import { OrderTimeline } from './order-timeline';
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ poId: string }> }) {
   const { poId } = await params;
-  const caller = await createServerCaller();
+  const { caller, seed, Seeded } = await createPageSeed();
   const [t, tc, locale] = await Promise.all([getT(ordersNs), getT(components), getLocale()]);
 
   let data: Awaited<ReturnType<typeof caller.orders.get>>;
@@ -28,6 +28,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
     throw err;
   }
   if (!data.po) notFound();
+  const left = data.po.status !== 'draft' && data.po.status !== 'cancelled';
 
   const [memberships, session, docSettings, send, supplierSide] = await Promise.all([
     caller.onboarding.myMemberships(),
@@ -36,6 +37,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
     data.po.sentAt ? caller.orders.sendStatus({ poId }) : undefined,
     // Wave-1 `supplierConfirm`: null when the flag is off (the procedure refuses) or on any error.
     caller.supplierConfirm.responses({ poId }).catch(() => null),
+    left ? Promise.allSettled([seed.orders.threeWay({ poId })]) : undefined,
   ]);
   const answer = supplierSide?.response ?? null;
   const active =
@@ -88,28 +90,31 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
         />
       ) : null}
       {missing ? <StockQuestionCard question={missing} /> : null}
-      <OrderDetail
-        data={data}
-        canEdit={canEdit}
-        pricedDocument={docSettings.enabled}
-        restaurantName={active?.restaurantName ?? ''}
-        initialSend={send}
-      />
-      {canEdit && docSettings.enabled && data.lines.length > 0 ? (
-        <div className="mt-6">
-          {/* Keyed on the order's content so an edited line re-fetches the preview. */}
-          <SupplierDocumentPreview
-            key={[
-              data.po.status,
-              ...data.lines.map((l) => `${l.id}:${l.qtyOrdered}:${l.unit}:${l.unitPriceExpected}:${l.rawDescription}`),
-            ].join('|')}
-            poId={data.po.id}
-            settings={canManage ? { showPrices: docSettings.showPrices } : null}
-          />
-        </div>
-      ) : null}
-      {/* W2-06 §5.5: ordered · received · billed · gap ₪, once the order left draft. */}
-      {data.po.status !== 'draft' && data.po.status !== 'cancelled' ? <ThreeWayCard poId={data.po.id} /> : null}
+      {/* Both the order and the card below it read the comparison. */}
+      <Seeded>
+        <OrderDetail
+          data={data}
+          canEdit={canEdit}
+          pricedDocument={docSettings.enabled}
+          restaurantName={active?.restaurantName ?? ''}
+          initialSend={send}
+        />
+        {canEdit && docSettings.enabled && data.lines.length > 0 ? (
+          <div className="mt-6">
+            {/* Keyed on the order's content so an edited line re-fetches the preview. */}
+            <SupplierDocumentPreview
+              key={[
+                data.po.status,
+                ...data.lines.map((l) => `${l.id}:${l.qtyOrdered}:${l.unit}:${l.unitPriceExpected}:${l.rawDescription}`),
+              ].join('|')}
+              poId={data.po.id}
+              settings={canManage ? { showPrices: docSettings.showPrices } : null}
+            />
+          </div>
+        ) : null}
+        {/* W2-06 §5.5: ordered · received · billed · gap ₪, once the order left draft. */}
+        {left ? <ThreeWayCard poId={data.po.id} /> : null}
+      </Seeded>
       {/* The link for the supplier: only while there is no answer. */}
       {supplierSide && !answer ? (
         <SupplierConfirmCard

@@ -1,5 +1,5 @@
 import { Truck } from 'lucide-react';
-import { createServerCaller } from '@/lib/trpc/server';
+import { createPageSeed } from '@/lib/trpc/pageSeed';
 import {
   EmptyState,
   EntitlementUpsell,
@@ -22,7 +22,7 @@ export default async function SuppliersPage({
 }: {
   searchParams: Promise<{ view?: string }>;
 }) {
-  const caller = await createServerCaller();
+  const { caller, seed, Seeded } = await createPageSeed();
   const t = await getT(suppliersNs);
   const { view } = await searchParams;
 
@@ -33,11 +33,8 @@ export default async function SuppliersPage({
     const scorecards = await caller.owner.suppliers({ limit: PAGE });
     scorecardsNode =
       scorecards.length === 0 ? (
-        <EmptyState
-          icon={<Truck className="h-6 w-6" />}
-          title={t('scores.emptyTitle')}
-          description={t('scores.emptyBody')}
-        />
+        // The report fills itself from the invoices that are checked: there is nothing to press.
+        <EmptyState kind="first-use" icon={<Truck />} title={t('scores.emptyTitle')} description={t('scores.emptyBody')} action={null} />
       ) : (
         <SuppliersList initial={scorecards} />
       );
@@ -48,7 +45,11 @@ export default async function SuppliersPage({
   }
 
   // W2-11 · the owner's vendor table — finance roles only (suppliers.table refuses the rest).
-  const table = await caller.suppliers.table({ includeInactive: true }).catch(() => null);
+  const [table] = await Promise.all([
+    caller.suppliers.table({ includeInactive: true }).catch(() => null),
+    // The list of the second tab: it is on the page from the start, also while hidden.
+    Promise.allSettled([seed.suppliers.list({ includeInactive: true })]),
+  ]);
   const role = ((await auth())?.user as { role?: string } | undefined)?.role;
   const defaultTab = table && role === 'owner' ? 'table' : 'manage';
   const initialTab =
@@ -61,7 +62,11 @@ export default async function SuppliersPage({
         initialTab={initialTab}
         defaultTab={defaultTab}
         table={table ? <VendorTable rows={table.rows} totals={table.totals} /> : undefined}
-        management={<SupplierManager canEdit={canEditSupplier(role)} />}
+        management={
+          <Seeded>
+            <SupplierManager canEdit={canEditSupplier(role)} />
+          </Seeded>
+        }
         scorecards={scorecardsNode}
       />
     </div>

@@ -17,6 +17,7 @@ export const en: Shape<typeof he> = {
     ocrReadNoSupplier: 'Read: {amount} · {lines, plural, one {# line} other {# lines}}',
     ocrFailed: 'Reading failed: {reason}',
     settingsLink: 'Intake addresses and approved senders',
+    emptyAction: 'Intake addresses',
     tabsLabel: 'Inbox filter',
     title: 'Incoming invoices',
     subtitle: 'Invoices your suppliers send by WhatsApp or e-mail land here and go to automatic reading.',

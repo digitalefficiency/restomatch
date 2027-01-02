@@ -13,8 +13,10 @@ import {
   Plus,
   Repeat,
   Search,
+  ShoppingCart,
   Trash2,
   TriangleAlert,
+  Truck,
   Upload,
   X,
 } from 'lucide-react';
@@ -27,6 +29,7 @@ import {
   EmptyState,
   Field,
   Input,
+  LateError,
   LinkButton,
   Select,
   Skeleton,
@@ -1028,15 +1031,20 @@ export function NewOrderWizard({
               <div className="flex items-center gap-2 py-4 text-muted">
                 <Spinner className="h-4 w-4" />
               </div>
-            ) : (suppliers.data ?? []).length === 0 ? (
+            ) : !suppliers.data ? (
+              <LateError inline error={suppliers.error} retry={suppliers.refetch} />
+            ) : suppliers.data.length === 0 ? (
               <EmptyState
+                kind="first-use"
+                variant="inline"
+                icon={<Truck />}
                 title={t('wizard.noSuppliers')}
                 action={
                   canEditSupplier(role) ? (
                     <LinkButton href="/dashboard/suppliers?view=manage" size="sm">
                       {t('wizard.addSupplier')}
                     </LinkButton>
-                  ) : undefined
+                  ) : null
                 }
               />
             ) : (
@@ -1202,7 +1210,14 @@ export function NewOrderWizard({
 
             <Card elevated>
               {lines.length === 0 ? (
-                <EmptyState title={t('wizard.emptyOrderTitle')} description={t('wizard.emptyOrderBody')} />
+                <EmptyState
+                  kind="first-use"
+                  variant="inline"
+                  icon={<ShoppingCart />}
+                  title={t('wizard.emptyOrderTitle')}
+                  description={t('wizard.emptyOrderBody')}
+                  action={null}
+                />
               ) : (
                 <ul className="space-y-3" data-testid="order-lines">
                   {lines.map((l) => {

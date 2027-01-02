@@ -7,11 +7,13 @@ const bar = 'rm-shimmer rounded-control bg-surface-2';
 /**
  * DS3 (SPEC §9 "loading that does not flicker"): the skeleton fades in only after the wait
  * `--dur-skeleton-wait` (DS3-00's wait: SPEC §9's one second),
- * so a fast answer never flashes one. Pure CSS (`@starting-style` + a delayed opacity
- * transition), so it stays server-safe in `loading.tsx`; a browser without `@starting-style`
- * shows it at once, as today, and reduced motion shows it at once too.
+ * so a fast answer never flashes one; its room is kept from the first moment. Pure CSS
+ * (`@starting-style` + a delayed opacity transition), so it stays server-safe in `loading.tsx`; a
+ * browser without `@starting-style` shows it at once. Under reduced motion it waits as well and then
+ * appears without a fade (`.motion-essential`, or the global rule would drop the wait).
  */
-const DELAYED = 'transition-opacity duration-short ease-enter [transition-delay:var(--dur-skeleton-wait,0ms)] [@starting-style]:opacity-0';
+const DELAYED =
+  'motion-essential transition-opacity duration-short ease-enter [transition-delay:var(--dur-skeleton-wait,0ms)] motion-reduce:duration-0 [@starting-style]:opacity-0';
 
 /**
  * Loading placeholder. `className` alone keeps the v1 behaviour (one box you
@@ -39,7 +41,7 @@ export function Skeleton({
     case 'text':
       return <div aria-hidden="true" className={cn(bar, 'h-4 w-3/4', className)} />;
     case 'metric':
-      return <div aria-hidden="true" className={cn(bar, 'h-10 w-32 max-w-full', className)} />;
+      return <div aria-hidden="true" className={cn(bar, 'h-8 w-32 max-w-full', className)} />;
     case 'hero':
       return (
         <div aria-hidden="true" className={cn('space-y-3 rounded-overlay border border-line bg-surface p-6', className)}>

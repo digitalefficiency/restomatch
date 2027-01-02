@@ -17,7 +17,6 @@ import {
   LinkButton,
   Money,
   Sheet,
-  Spinner,
   cn,
   friendlyError,
   useAnnounce,
@@ -32,6 +31,7 @@ import { UnitText } from '@/lib/components/UnitText';
 import { moneyText } from '@/lib/components/money/format';
 import { AREAS, classifyQty, dayText, qtyText, type Area, type LineEdit } from '../inventory-ui';
 import { guardFlags, guardMessageKey, type GuardFlag } from './guard';
+import Loading from './loading';
 import { nextUncounted } from './nav';
 import { backoffMs, interimQueue, migrateLegacyPending, type Attribution } from './_outbox';
 
@@ -90,20 +90,21 @@ export function CountScreen({ viewer, initial }: { viewer: CountViewer; initial?
   if (done) return <DoneSummary done={done} />;
   if (current.isLoading) {
     return (
-      <div className="flex justify-center py-16" role="status" aria-label={t('home.loading')}>
-        <Spinner />
+      <div role="status" aria-label={t('home.loading')}>
+        <Loading />
       </div>
     );
   }
-  if (current.isError) {
+  // Only when there is no count to show: a refresh that fails in the walk-in leaves the count where it is.
+  if (current.isLoadingError) {
     return (
       <div role="status">
         <EmptyState
-          icon={<CircleAlert className="h-6 w-6" />}
+          kind="error"
           title={t('count.loadError')}
           description={friendlyError(current.error, tc)}
           action={
-            <Button variant="secondary" onClick={() => void current.refetch()} className="touch-target">
+            <Button variant="secondary" size="sm" onClick={() => void current.refetch()} className="touch-target">
               {t('count.retry')}
             </Button>
           }
@@ -114,11 +115,12 @@ export function CountScreen({ viewer, initial }: { viewer: CountViewer; initial?
   if (!current.data) {
     return (
       <EmptyState
-        icon={<ClipboardList className="h-6 w-6" />}
+        kind="first-use"
+        icon={<ClipboardList />}
         title={t('title')}
         description={t('subtitle')}
         action={
-          <Button onClick={() => start.mutate()} loading={start.isPending} className="touch-target">
+          <Button size="sm" onClick={() => start.mutate()} loading={start.isPending} className="touch-target">
             {t('home.start')}
           </Button>
         }
@@ -537,7 +539,7 @@ function CountForm({ draft, viewer, onDone }: { draft: Draft; viewer: CountViewe
               {areaValue != null ? (
                 <>
                   {' · '}
-                  <Money agorot={areaValue} context="tile" />
+                  <Money agorot={areaValue} context="inline" />
                 </>
               ) : null}
             </h2>
@@ -693,7 +695,7 @@ function CountForm({ draft, viewer, onDone }: { draft: Draft; viewer: CountViewe
               <span className="font-semibold text-ink">{t('count.progress', { counted, lines: lines.length })}</span>
               {money && liveTotal != null ? (
                 <span className="text-muted">
-                  {t('count.liveValue')}: <Money agorot={liveTotal} context="tile" className="font-semibold text-ink" />
+                  {t('count.liveValue')}: <Money agorot={liveTotal} context="inline" className="font-semibold text-ink" />
                 </span>
               ) : null}
               <span className="text-muted" role="status" aria-live="polite">

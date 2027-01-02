@@ -1,12 +1,12 @@
 import { routeAccess } from '@/lib/roleLens';
 import { notFound } from 'next/navigation';
 import { auth } from '@/auth';
-import { createServerCaller } from '@/lib/trpc/server';
+import { createPageSeed } from '@/lib/trpc/pageSeed';
 import { SectionHeader } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
 import { recipes as recipesNs } from '@/lib/i18n/messages/recipes';
 import { RecipesHome } from './recipes-home';
-import { PeriodCard } from '../inventory/period-card';
+import { PeriodLine } from '../inventory/period-line';
 
 /**
  * Food cost per dish (wave 1, flag `recipes`). Owner / manager / chef (route
@@ -14,9 +14,11 @@ import { PeriodCard } from '../inventory/period-card';
  * feature is invisible, not "locked".
  */
 export default async function RecipesPage() {
-  const caller = await createServerCaller();
+  const { caller, seed, Seeded } = await createPageSeed();
   const { enabled } = await caller.recipes.enabled();
   if (!enabled) notFound();
+  // A tab and the warnings under the dishes hang on these two, so they come with the page.
+  const late = Promise.allSettled([seed.recipes.posVsTheory({ month: 'current' }), seed.recipes.priceAlerts()]);
   const [initial, memberships, session, t, inventoryFlag] = await Promise.all([
     caller.recipes.list(),
     caller.onboarding.myMemberships(),
@@ -30,16 +32,19 @@ export default async function RecipesPage() {
   // card for the chef gave her an error card at the top of "עלות מנה"; she sees
   // the dishes first instead, and no ₪ query leaves her browser.
   const showPeriod = inventoryFlag.enabled && canSetTarget;
+  await Promise.allSettled([late, showPeriod ? seed.inventory.period() : null]);
   return (
-    <div>
-      <SectionHeader level={1} title={t('title')} subtitle={t('subtitle')} />
-      {/* Actual food cost from inventory counts (flag `inventoryCount`, owner/manager): its own KPI, next to food cost per dish. */}
-      {showPeriod ? (
-        <div className="mb-6">
-          <PeriodCard compact />
-        </div>
-      ) : null}
-      <RecipesHome initial={initial} canSetTarget={canSetTarget} readOnly={!!active && routeAccess(active.role, '/dashboard/recipes') === 'read'} />
-    </div>
+    <Seeded>
+      <div>
+        <SectionHeader level={1} title={t('title')} subtitle={t('subtitle')} />
+        {/* Actual food cost from inventory counts (flag `inventoryCount`, owner/manager): one line above the dishes. */}
+        {showPeriod ? (
+          <div className="mb-3">
+            <PeriodLine />
+          </div>
+        ) : null}
+        <RecipesHome initial={initial} canSetTarget={canSetTarget} readOnly={!!active && routeAccess(active.role, '/dashboard/recipes') === 'read'} />
+      </div>
+    </Seeded>
   );
 }

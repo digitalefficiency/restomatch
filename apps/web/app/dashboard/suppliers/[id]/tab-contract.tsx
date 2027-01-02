@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { createServerCaller } from '@/lib/trpc/server';
+import { createPageSeed } from '@/lib/trpc/pageSeed';
 import { getWave1Access } from '../../contracts/access';
 import { ContractsPanel } from '../../contracts/contracts-panel';
 
@@ -12,13 +12,18 @@ import { ContractsPanel } from '../../contracts/contracts-panel';
 export async function SupplierContractTab({ supplierId }: { supplierId: string }) {
   const access = await getWave1Access();
   if (!access.contracts) notFound();
-  const caller = await createServerCaller();
-  const supplier = await caller.suppliers.get({ supplierId });
+  const { caller, seed, Seeded } = await createPageSeed();
+  const [supplier] = await Promise.all([
+    caller.suppliers.get({ supplierId }),
+    Promise.allSettled([seed.contracts.list({ supplierId })]),
+  ]);
   return (
-    <ContractsPanel
-      suppliers={[{ id: supplier.id, name: supplier.name, nameEn: supplier.nameEn }]}
-      canManage={access.canManage}
-      lockedSupplierId={supplierId}
-    />
+    <Seeded>
+      <ContractsPanel
+        suppliers={[{ id: supplier.id, name: supplier.name, nameEn: supplier.nameEn }]}
+        canManage={access.canManage}
+        lockedSupplierId={supplierId}
+      />
+    </Seeded>
   );
 }

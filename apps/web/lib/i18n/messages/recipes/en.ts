@@ -117,7 +117,7 @@ export const en: Shape<typeof he> = {
     driverProduct: '{name}: {before} → {now} per {unit}',
     driverSub: 'Sub-recipe {name}',
     driverPlain: '{name}',
-    empty: 'No dish changed cost this month. 🎉',
+    empty: 'No dish changed cost this month.',
     monthlyImpact: 'Margin impact per plate: {amount}',
   },
   impact: {

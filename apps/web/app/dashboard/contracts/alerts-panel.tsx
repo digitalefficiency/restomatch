@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BellRing } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { EmptyState, Menu, Skeleton, friendlyError, useToast } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
@@ -72,7 +71,7 @@ export function AlertsPanel({ canManage }: { canManage: boolean }) {
         </p>
       ) : rows.length === 0 ? (
         <EmptyState
-          icon={<BellRing className="h-6 w-6" />}
+          kind="inbox-zero"
           title={showDismissed ? t('alerts.emptyDismissed') : t('alerts.emptyTitle')}
           description={showDismissed ? undefined : t('alerts.emptyBody')}
         />

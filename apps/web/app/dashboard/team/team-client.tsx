@@ -321,7 +321,7 @@ export function TeamClient({
       <Card elevated padding="lg">
         <h3 className="mb-4 text-base font-semibold text-ink">{t('members.title')}</h3>
         {initial.members.length === 0 ? (
-          <EmptyState title={t('empty.title')} description={t('empty.description')} />
+          <EmptyState kind="first-use" variant="inline" icon={<UserPlus />} title={t('empty.title')} description={t('empty.description')} action={null} />
         ) : (
           <ul className="divide-y divide-line">
             {initial.members.map((m) => (

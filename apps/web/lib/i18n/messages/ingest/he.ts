@@ -18,6 +18,7 @@ export const he = {
     ocrReadNoSupplier: 'נקרא: {amount} · {lines, plural, one {שורה אחת} other {# שורות}}',
     ocrFailed: 'הקריאה נכשלה: {reason}',
     settingsLink: 'כתובות קליטה ושולחים מאושרים',
+    emptyAction: 'לכתובות הקליטה',
     tabsLabel: 'סינון התיבה',
     title: 'חשבוניות נכנסות',
     subtitle: 'חשבוניות שספקים שלחו בוואטסאפ או במייל נכנסות לכאן ונקראות אוטומטית.',

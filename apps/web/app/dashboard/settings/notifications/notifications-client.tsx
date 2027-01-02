@@ -1,15 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { BellRing, BellOff } from 'lucide-react';
-import { Button, Card, useToast } from '@/lib/components';
+import { Button, Card, LateError, LatePart, Skeleton, useToast } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
 import { common } from '@/lib/i18n/messages/common';
 import { trpc } from '@/lib/trpc/client';
 import { isIosSafari } from '@/lib/pwa/install';
-import { currentSubscription, pushSupport, subscribeThisDevice, unsubscribeThisDevice, type PushEnv } from '@/lib/pwa/pushClient';
+import { currentSubscription, pushSupport, subscribeThisDevice, unsubscribeThisDevice, type PushEnv, type PushSupport } from '@/lib/pwa/pushClient';
 
 type Reason = 'noKey' | 'denied' | 'unsupported' | 'needsInstall' | 'failed';
+const WHY_NOT: Record<PushSupport, Reason | null> = { supported: null, denied: 'denied', unsupported: 'unsupported', 'needs-install': 'needsInstall' };
+const never = () => () => {};
 const CHANNELS = ['push', 'email', 'whatsapp'] as const;
 const CHANNEL_LABEL = { push: 'pwa.notify.channelPush', email: 'pwa.notify.channelEmail', whatsapp: 'pwa.notify.channelWhatsapp' } as const;
 
@@ -28,7 +30,8 @@ function browserEnv(): PushEnv {
   };
 }
 
-export function NotificationsClient() {
+/** `children`: what the page shows under the notices. */
+export function NotificationsClient({ children }: { children?: ReactNode }) {
   const t = useT(common);
   const toast = useToast();
   const utils = trpc.useUtils();
@@ -38,22 +41,41 @@ export function NotificationsClient() {
   const setPref = trpc.push.setPref.useMutation({ onSuccess: () => utils.push.status.invalidate() });
   const test = trpc.push.test.useMutation();
   const [onDevice, setOnDevice] = useState<boolean | null>(null);
+  // Only the browser knows this, and it may add a line above all the rest: the cards wait for it.
+  const support = useSyncExternalStore(never, () => pushSupport(browserEnv()), () => null);
   const [reason, setReason] = useState<Reason | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const env = browserEnv();
-    const s = pushSupport(env);
-    if (s === 'denied') setReason('denied');
-    else if (s === 'unsupported') setReason('unsupported');
-    else if (s === 'needs-install') setReason('needsInstall');
-    void currentSubscription(env).then((sub) => setOnDevice(sub != null));
+    void currentSubscription(browserEnv()).then((sub) => setOnDevice(sub != null));
   }, []);
 
-  if (status.isLoading || !status.data) return null;
+  if (!status.data || !support) {
+    return (
+      <LatePart
+        wait={
+          <div className="flex flex-col gap-4">
+            <Skeleton delayed className="h-52 rounded-card" />
+            <Skeleton delayed className="h-[40rem] rounded-card" />
+            <Skeleton delayed className="h-11" />
+          </div>
+        }
+        error={
+          status.isError ? (
+            <div className="flex flex-col gap-4">
+              <LateError error={status.error} retry={status.refetch} />
+              {children}
+            </div>
+          ) : null
+        }
+      >
+        {null}
+      </LatePart>
+    );
+  }
   const data = status.data;
   const key = data.vapidPublicKey;
-  const shownReason: Reason | null = reason ?? (key ? null : 'noKey');
+  const shownReason: Reason | null = reason ?? WHY_NOT[support] ?? (key ? null : 'noKey');
 
   async function turnOn() {
     setBusy(true);
@@ -165,6 +187,7 @@ export function NotificationsClient() {
       >
         {t('pwa.notify.test')}
       </Button>
+      {children}
     </>
   );
 }

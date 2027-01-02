@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Search } from 'lucide-react';
-import { Button, Input, Sheet, Spinner } from '@/lib/components';
+import { Button, Input, LatePart, Sheet, Skeleton } from '@/lib/components';
 import { useUnitLabel } from '@/app/showcase/receiver/_steps/english';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { receiving } from '@/lib/i18n/messages/receiving';
@@ -214,9 +214,17 @@ export function WalkInItems({
 
         {photographed && list.data && !list.data.invoiceRead ? <p className="text-body-sm text-muted">{t('items.reading')}</p> : null}
         {online && list.isLoading ? (
-          <p className="flex justify-center py-6">
-            <Spinner />
-          </p>
+          <LatePart
+            wait={
+              <div className="border-t border-line">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <Skeleton key={i} delayed variant="row" className="min-h-14 px-1" />
+                ))}
+              </div>
+            }
+          >
+            {null}
+          </LatePart>
         ) : null}
         {group('invoice', t('items.invoice'))}
         {group('usual', t('items.usual'))}

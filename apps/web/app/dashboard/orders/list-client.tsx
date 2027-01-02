@@ -5,7 +5,7 @@ import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { ListFilter, Search, ShoppingCart } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
-import { Button, EmptyState, ErrorNotice, Input, LoadMore, Skeleton, cn } from '@/lib/components';
+import { Button, EmptyState, ErrorNotice, Input, LinkButton, LoadMore, Skeleton, cn } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { OrdersTable, type OrderStatus } from './orders-table';
@@ -192,11 +192,19 @@ export function OrdersList({
       ) : q.isError ? (
         <ErrorNotice message={t('list.error')} />
       ) : orders.length === 0 && all.length > 0 ? (
-        <EmptyState icon={<Search className="h-6 w-6" />} title={t('list.noSearchResults')} />
+        <EmptyState
+          kind="no-results"
+          title={t('list.noSearchResults')}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => setQuery('')}>
+              {t('list.clearFilter')}
+            </Button>
+          }
+        />
       ) : orders.length === 0 ? (
         filtersOn > 0 ? (
           <EmptyState
-            icon={<ListFilter className="h-6 w-6" />}
+            kind="no-results"
             title={t('list.emptyFiltered')}
             action={
               <Button variant="secondary" size="sm" onClick={() => show({ status: 'all', answer: 'all' })}>
@@ -205,9 +213,21 @@ export function OrdersList({
             }
           />
         ) : view !== 'all' ? (
-          <EmptyState icon={<ShoppingCart className="h-6 w-6" />} title={t(`list.emptyView.${view}`)} />
+          <EmptyState kind="inbox-zero" title={t(`list.emptyView.${view}`)} />
         ) : (
-          <EmptyState icon={<ShoppingCart className="h-6 w-6" />} title={t('list.emptyTitle')} description={t('list.emptyBody')} />
+          <EmptyState
+            kind="first-use"
+            icon={<ShoppingCart />}
+            title={t('list.emptyTitle')}
+            description={t('list.emptyBody')}
+            action={
+              canEdit ? (
+                <LinkButton href="/dashboard/orders/new" variant="secondary" size="sm">
+                  {t('newOrder')}
+                </LinkButton>
+              ) : null
+            }
+          />
         )
       ) : (
         <div className={cn('transition-opacity', q.isFetching && !q.isLoading && 'opacity-70')}>

@@ -153,10 +153,13 @@ export function ThresholdsPanel({ suppliers, canManage }: { suppliers: SupplierO
       ) : null}
 
       {rules.length === 0 ? (
+        // The form for a rule is the next card.
         <EmptyState
-          icon={<SlidersHorizontal className="h-6 w-6" />}
+          kind="first-use"
+          icon={<SlidersHorizontal />}
           title={t('thresholds.emptyTitle')}
           description={t('thresholds.emptyBody')}
+          action={null}
         />
       ) : (
         <Card elevated padding="none" className="overflow-x-auto">

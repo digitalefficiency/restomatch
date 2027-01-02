@@ -1,4 +1,4 @@
-import { formatDate } from '@/lib/i18n/format';
+import { formatDate, formatPercent } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 
 /** Storage areas in walk-through order (cold first, bar last). Mirrors the server's STORAGE_AREAS. */
@@ -8,6 +8,16 @@ export type Area = (typeof AREAS)[number];
 /** A local calendar date (YYYY-MM-DD) → "24.10.2026" / "24/10/2026". Noon UTC is that date in Israel. */
 export function dayText(ymd: string, locale: Locale): string {
   return formatDate(`${ymd}T12:00:00Z`, locale);
+}
+
+/** Basis points → "31.4%". */
+export function pct(bp: number | null | undefined, locale: Locale): string {
+  return bp == null ? '—' : formatPercent(bp / 10_000, locale, 1);
+}
+
+/** Over the wished food cost. Only a full, plausible count says so: a partial or implausible one never reads as over target. */
+export function overTarget(p: { actualBp: number | null; targetBp: number; coverageComplete: boolean; implausible: boolean }): boolean {
+  return p.actualBp != null && p.actualBp > p.targetBp && p.coverageComplete && !p.implausible;
 }
 
 /**

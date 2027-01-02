@@ -2,7 +2,7 @@
 
 import { MessageSquareText } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
-import { Spinner } from '@/lib/components';
+import { LatePart, Skeleton } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 
@@ -29,21 +29,21 @@ export function OrderDocumentPreview({ input, className }: { input: PreviewInput
         <MessageSquareText className="h-4 w-4 text-primary" aria-hidden="true" />
         {t('preview.title')}
       </h3>
-      {q.data ? (
-        <pre
-          lang="he"
-          dir="rtl"
-          className="whitespace-pre-wrap break-words rounded-xl border border-line bg-surface-2 p-3 font-sans text-sm leading-relaxed text-ink"
-        >
-          {q.data.body}
-        </pre>
-      ) : q.isError ? (
-        <p className="text-xs text-subtle">{t('preview.unavailable')}</p>
-      ) : (
-        <p className="flex items-center gap-2 text-xs text-subtle">
-          <Spinner className="h-3.5 w-3.5" /> {t('preview.loading')}
-        </p>
-      )}
+      <LatePart
+        label={t('preview.loading')}
+        wait={<Skeleton delayed className="h-44" />}
+        error={q.isLoadingError ? <p className="text-xs text-subtle">{t('preview.unavailable')}</p> : null}
+      >
+        {q.data ? (
+          <pre
+            lang="he"
+            dir="rtl"
+            className="whitespace-pre-wrap break-words rounded-xl border border-line bg-surface-2 p-3 font-sans text-sm leading-relaxed text-ink"
+          >
+            {q.data.body}
+          </pre>
+        ) : null}
+      </LatePart>
     </section>
   );
 }

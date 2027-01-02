@@ -1,4 +1,7 @@
+import type { inferRouterOutputs } from '@trpc/server';
+import type { AppRouter } from '@restomatch/api';
 import { parseDecimalInput } from './decimal';
+import { agorotToInput, trimDecimal } from './recipe-ui';
 
 /**
  * W3-02 · turn the editor's typed state into a `recipes.preview` input. Pure
@@ -55,6 +58,79 @@ export interface BuiltPreview {
 }
 
 const MAX_MENU_AGOROT = 10_000_000;
+
+type Detail = inferRouterOutputs<AppRouter>['recipes']['get'];
+
+/** An ingredient row of the editor: the draft, and what is known about its source. */
+export interface Line extends DraftLine {
+  name: string;
+  nameEn: string | null;
+  sourceUnit: string | null;
+  unitPrice: string | null;
+  costAgorot?: number;
+  status?: string;
+}
+
+/** Everything the editor types. */
+export interface EditorState extends DraftState {
+  nameEn: string;
+  category: string;
+  active: boolean;
+  notes: string;
+  lines: Line[];
+}
+
+/**
+ * The editor as it opens on a saved dish. The page builds its first `recipes.preview` from the same
+ * state (`buildPreviewInput`), so the live cost and the lines come with the page.
+ */
+export function savedDraft(d: Detail): EditorState {
+  return {
+    id: d.recipe.id,
+    name: d.recipe.name,
+    nameEn: d.recipe.nameEn ?? '',
+    category: d.recipe.category ?? '',
+    isSub: d.recipe.isSubRecipe,
+    yieldQty: trimDecimal(d.recipe.yieldQty),
+    yieldUnit: d.recipe.yieldUnit,
+    menuPrice: agorotToInput(d.recipe.menuPriceAgorot),
+    includesVat: d.recipe.menuPriceIncludesVat,
+    active: d.recipe.active,
+    notes: d.notes ?? '',
+    lines: d.items.map((it) => ({
+      key: it.id,
+      productId: it.productId,
+      subRecipeId: it.subRecipeId,
+      name: it.name,
+      nameEn: it.nameEn,
+      sourceUnit: it.sourceUnit,
+      unitPrice: it.unitPrice,
+      quantity: trimDecimal(it.quantity),
+      unit: it.unit,
+      wastePct: trimDecimal(it.wastePct),
+      unitsPerProductUnit: trimDecimal(it.unitsPerProductUnit),
+      costAgorot: it.costAgorot,
+      status: it.status,
+    })),
+  };
+}
+
+/** The editor as it opens on a new dish, or a new sub-recipe. */
+export function newDraft(isSub: boolean): EditorState {
+  return {
+    name: '',
+    nameEn: '',
+    category: '',
+    isSub,
+    yieldQty: '1',
+    yieldUnit: isSub ? 'ק״ג' : 'מנה',
+    menuPrice: '',
+    includesVat: true,
+    active: true,
+    notes: '',
+    lines: [],
+  };
+}
 
 export function buildPreviewInput(s: DraftState): BuiltPreview {
   const problems = new Map<string, LineProblem>();

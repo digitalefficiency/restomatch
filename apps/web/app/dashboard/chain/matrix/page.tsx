@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { TRPCError } from '@trpc/server';
-import { Network, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
 import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
@@ -8,7 +8,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { originalProps } from '@/lib/i18n/original';
 import type { Locale } from '@/lib/i18n/config';
 import { chain } from '@/lib/i18n/messages/chain';
-import { Badge, Card, EmptyState, EntitlementUpsell, SectionHeader, cn, entitlementCauseOf, type BadgeTone } from '@/lib/components';
+import { Badge, Card, EmptyState, EntitlementUpsell, LinkButton, SectionHeader, cn, entitlementCauseOf, type BadgeTone } from '@/lib/components';
 import { ViewToolbar, parseView, rangeLabel } from '@/lib/components/views';
 import { SwitchBranchButton } from '../switch-button';
 import { wholeShekelRows } from '../display';
@@ -88,16 +88,16 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
           <EntitlementUpsell feature="chain" title={t('dashboard.upsell')} />
         ) : blocked === 'notFound' ? (
           <EmptyState
-            icon={<Network className="h-6 w-6" />}
+            kind="no-results"
             title={t('errors.notFound')}
             action={
-              <Link href={hrefWith(sp, { b: null, peek: null })} className="font-semibold text-primary hover:text-ink">
+              <LinkButton href={hrefWith(sp, { b: null, peek: null })} variant="secondary" size="sm">
                 {t('matrix.scopeAll')}
-              </Link>
+              </LinkButton>
             }
           />
         ) : (
-          <EmptyState icon={<Network className="h-6 w-6" />} title={t('dashboard.ownerOnly')} description={t('dashboard.ownerOnlyBody')} />
+          <EmptyState kind="permission" title={t('dashboard.ownerOnly')} description={t('dashboard.ownerOnlyBody')} />
         )}
       </div>
     );
