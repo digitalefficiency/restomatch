@@ -11,6 +11,7 @@ import { loadLeakCardOnce, loadSupplierOverview, loadSupplierQueue } from './ove
 import { ServerMoney } from './server-money';
 import { rhythmParts } from './rhythm';
 import { fromFirstPurchase } from './spend';
+import { SpendBars } from './spend-bars';
 
 /**
  * W2-11 · "what do I do with this supplier now, in ₪". The leak ₪ itself lives
@@ -166,41 +167,3 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
 
 /** The period `suppliers.overview` reads (packages/api/src/ledger/overview.ts). */
 const SPEND_MONTHS = 6;
-
-/**
- * The checked spend as labelled bars, from the first month with purchases: each month with its ₪ (0 dp). The leak's
- * months (`leaks/month-strip.tsx`) are the model: time runs left to right in both languages, so the newest month stands
- * on the same side in both charts; grey bars on a baseline (green is for money that came back), and a month with no
- * purchases is the baseline alone. Few months keep the width of a bar instead of stretching.
- */
-export function SpendBars({ spend, locale, label }: { spend: { month: string; agorot: number }[]; locale: 'he' | 'en'; label?: string }) {
-  const max = Math.max(1, ...spend.map((s) => s.agorot));
-  const monthName = (m: string) => formatDate(`${m}-15T12:00:00Z`, locale, { month: 'short' });
-  return (
-    <figure aria-label={label} className="m-0">
-      <ol
-        dir="ltr"
-        data-testid="spend-bars"
-        className="grid items-end gap-2"
-        style={{ gridTemplateColumns: `repeat(${spend.length}, minmax(0, 1fr))`, maxWidth: `${spend.length * 8}rem` }}
-      >
-        {spend.map((s) => {
-          const amount = formatIls(s.agorot / 100, { locale });
-          return (
-            <li key={s.month} data-month={s.month} data-amount={s.agorot / 100} className="text-center text-caption">
-              {/* Read as the leak's months are: the month, its year, the sum. */}
-              <span className="sr-only">{`${monthName(s.month)} ${s.month.slice(0, 4)}: ${amount}`}</span>
-              <span aria-hidden="true" className="flex flex-col items-center gap-1">
-                <bdi className="num text-fg">{amount}</bdi>
-                <span className="flex w-full max-w-8 items-end border-b border-line-strong">
-                  <span className="block w-full rounded-t-xs bg-viz-prev" style={{ height: `${s.agorot > 0 ? Math.max(3, Math.round((s.agorot / max) * 64)) : 0}px` }} />
-                </span>
-                <span className="text-fg-tertiary">{monthName(s.month)}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </figure>
-  );
-}

@@ -317,7 +317,8 @@ test('thresholds: save writes what settings.update writes, audited; 10 s undo; h
     await page.goto(`${BASE}?s=rules`);
     const row = page.locator('#pricePercent');
     const effect = page.getByTestId('threshold-effect');
-    await expect(row.getByText(sHe.thresholds.default, { exact: true })).toBeVisible();
+    // UI-1 (adjustment 13, approved 02.01.2027): a field at its default says nothing; only a changed one has a tag.
+    await expect(row.getByText(sHe.thresholds.default, { exact: true })).toHaveCount(0);
     await expect(effect).toContainText(sHe.thresholds.effect.titleSaved);
     await expect(effect).toContainText(sHe.thresholds.effect.applies);
 

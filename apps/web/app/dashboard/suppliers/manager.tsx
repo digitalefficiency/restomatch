@@ -23,6 +23,7 @@ import {
   LinkButton,
   Select,
   Spinner,
+  cn,
   displayName,
   friendlyError,
   trpcErrorCode,
@@ -273,17 +274,18 @@ function SupplierRow({
             {!supplier.active && <Badge tone="neutral">{t('manager.inactive')}</Badge>}
             {supplier.sourcePlatform && <Badge tone="info">{supplier.sourcePlatform}</Badge>}
           </div>
+          {/* On a phone mail, WhatsApp and call, a finger high each, stand together after what is only read. */}
           <p className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-subtle">
             {supplier.businessId && (
               <span className="tabular-nums">{t('manager.businessId', { id: supplier.businessId })}</span>
             )}
             {supplier.contactEmail && (
-              <a href={`mailto:${supplier.contactEmail}`} dir="ltr" className={CONTACT}>
+              <a href={`mailto:${supplier.contactEmail}`} dir="ltr" className={cn(CONTACT, 'max-sm:order-1')}>
                 {supplier.contactEmail}
               </a>
             )}
             {supplier.contactWhatsapp && (
-              <span className="inline-flex items-center gap-2">
+              <span className="inline-flex items-center gap-2 max-sm:order-1">
                 <a
                   href={waLink(supplier.contactWhatsapp, '')}
                   target="_blank"
