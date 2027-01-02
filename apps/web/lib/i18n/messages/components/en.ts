@@ -4,7 +4,6 @@ import type { he } from './he';
 export const en: Shape<typeof he> = {
   spinner: { loading: 'Loading' },
   loadMore: { label: 'Load more' },
-  breadcrumbs: { label: 'Breadcrumb' },
   toast: {
     region: 'Notifications',
     dismiss: 'Dismiss notification',

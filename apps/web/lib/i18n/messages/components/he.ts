@@ -5,7 +5,6 @@
 export const he = {
   spinner: { loading: 'טוען' },
   loadMore: { label: 'טעינת עוד' },
-  breadcrumbs: { label: 'פירורי לחם' },
   toast: {
     region: 'הודעות',
     dismiss: 'סגירת הודעה',

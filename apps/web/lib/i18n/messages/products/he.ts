@@ -3,7 +3,6 @@
  * Owner: S5 operations UI — product detail / editor.
  */
 export const he = {
-  breadcrumb: 'קטלוג',
   title: 'מוצר',
   names: {
     title: 'שמות באנגלית',

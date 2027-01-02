@@ -67,6 +67,8 @@ async function go(page: Page, path: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
+const clean = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
+
 /* ───────────── tabs ───────────── */
 
 interface Row {
@@ -158,7 +160,10 @@ test.afterAll(async () => {
   }
 });
 
-/** The areas with tabs; each row is then read for the addresses of the others. */
+/**
+ * The areas with tabs; each row is then read for the addresses of the others. The monthly report still draws its own
+ * row (BY_HAND in lib/components/__tests__/one-tab-row.test.ts) and joins this list when that line goes.
+ */
 const areas = () => [
   '/dashboard/leaks',
   '/dashboard/suppliers?view=table',
@@ -168,7 +173,6 @@ const areas = () => [
   '/dashboard/inbox',
   '/dashboard/recipes',
   '/dashboard/settings',
-  '/dashboard/reports/monthly',
 ];
 
 for (const on of ['phone', 'tablet'] as const) {
@@ -177,7 +181,7 @@ for (const on of ['phone', 'tablet'] as const) {
     const page = await pageFor(browser, baseURL!, { on });
     const wrong: string[] = [];
     let seen = 0;
-    const check = async (where: string) => {
+    const check = async (where: string, pageWas = 0) => {
       const rows = await rowsOf(page);
       if (rows.length !== 1) wrong.push(`${where}: ${rows.length} rows of tabs`);
       for (const r of rows) {
@@ -185,7 +189,7 @@ for (const on of ['phone', 'tablet'] as const) {
         if (r.cut > 0) wrong.push(`${where}: ${r.cut} px of "${r.current}" are outside the row`);
         if (r.ink !== 'ink on ink') wrong.push(`${where}: "${r.current}" is ${r.ink}`);
         if (r.height !== 44) wrong.push(`${where}: "${r.current}" is ${r.height} px tall`);
-        if (r.pageY !== 0) wrong.push(`${where}: the page moved ${r.pageY} px`);
+        if (r.pageY !== pageWas) wrong.push(`${where}: the page moved ${r.pageY - pageWas} px`);
       }
     };
     for (const area of areas()) {
@@ -201,11 +205,20 @@ for (const on of ['phone', 'tablet'] as const) {
         }
         continue;
       }
-      // Tabs without an address: press each.
+      // Tabs without an address: as the screen opens, then press each. With room below the page: a panel shorter than
+      // the one before it ends the page sooner, and that is not the row's doing.
+      await check(area);
+      await page.evaluate(() => void (document.body.style.paddingBottom = '2000px'));
       const tabs = page.locator('#main-content [role="tablist"] [role="tab"], #main-content [data-view]');
       for (let i = 0; i < (await tabs.count()); i += 1) {
-        await tabs.nth(i).click();
-        await check(`${area} · ${(await tabs.nth(i).textContent())?.trim()}`);
+        const tab = tabs.nth(i);
+        const name = clean(await tab.textContent());
+        // Playwright brings the tab into the window by itself before it presses: that move is not the page's.
+        await tab.scrollIntoViewIfNeeded();
+        const pageWas = await page.evaluate(() => Math.round(window.scrollY));
+        await tab.click();
+        await expect.poll(async () => (await rowsOf(page)).map((r) => `${clean(r.current)} ${r.ink}`), { message: `${area} · ${name}` }).toEqual([`${name} ink on ink`]);
+        await check(`${area} · ${name}`, pageWas);
       }
     }
     expect(wrong).toEqual([]);
@@ -264,6 +277,8 @@ const TITLE_ELSEWHERE: Record<string, string> = {
 };
 /** Screens of one task, with a head of their own: the way out and the step, or the delivery as a card. */
 const ONE_TASK = new Set(['ordersNew', 'ordersCapture', 'receivingPo', 'inventoryCount', 'leaksReport', 'forbidden', 'share']);
+/** Opens on two documents by their ids; without them it says that there is no such page. */
+const NEEDS_MORE = new Set(['inboxCompare']);
 
 interface Head {
   title: string;
@@ -300,7 +315,7 @@ test('desk: the top bar holds the only trail, and every title stands in the same
     '/dashboard/orders/[poId]': id.order,
     '/dashboard/inventory/[countId]': id.count,
   };
-  const screens = REGISTRY.filter((d) => !d.gateOnly && !d.path.startsWith('/dashboard/lab') && !ONE_TASK.has(d.key))
+  const screens = REGISTRY.filter((d) => !d.gateOnly && !d.path.startsWith('/dashboard/lab') && !ONE_TASK.has(d.key) && !NEEDS_MORE.has(d.key))
     .filter((d) => (d.nav === 'item' ? isNavVisible(viewer, d) : canOpen('owner', d)))
     .filter((d) => !d.path.includes('[') || one[d.path])
     .map((d) => ({ key: d.key, path: d.path.replace(/\[[^\]]+\]/, one[d.path] ?? '') }));
@@ -368,6 +383,7 @@ test('phone: one link back, to the parent; its name alone for a role that may no
     ['/dashboard/suppliers/ledger', 'ספקים', '/dashboard/suppliers'],
     ['/dashboard/close/missing-docs?month=2026-10', 'סגירת חודש', '/dashboard/close?month=2026-10'],
     ['/dashboard/inbox?view=settings', 'חשבוניות נכנסות', '/dashboard/inbox'],
+    ['/dashboard/leaks/claims?m=-1', 'פירוק הדליפה', '/dashboard/leaks/breakdown?m=-1'],
   ] as const) {
     await go(page, path);
     await expect(up, path).toHaveCount(1);

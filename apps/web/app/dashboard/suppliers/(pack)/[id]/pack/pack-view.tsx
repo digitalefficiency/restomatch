@@ -10,6 +10,7 @@ import { cn } from '@/lib/components/cn';
 import { moneyText } from '@/lib/components/money/format';
 import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
+import { useTellTrail } from '@/lib/nav/trail';
 import { components } from '@/lib/i18n/messages/components';
 import { supplierPack } from '@/lib/i18n/messages/supplierPack';
 import { trpc } from '@/lib/trpc/client';
@@ -37,6 +38,7 @@ export function PackView({ pack }: { pack: Pack }) {
   const reply = trpc.supplierPack.replyDraft.useMutation();
 
   const supplier = displayName(pack.supplier.name, pack.supplier.nameEn, locale).primary;
+  useTellTrail({ name: supplier });
   const nameOf = (x: { name: string; nameEn: string | null }) => displayName(x.name, x.nameEn, locale).primary;
   const per = (unit: string | null) => (unit ? (locale === 'he' ? `ל${/^[\u0590-\u05ff]/.test(unit) ? '' : '-'}${unit}` : `per ${unitLabel(unit, locale)}`) : undefined);
   const change = (x: number | null) => (x === null ? t('unknown') : Math.abs(x) < 0.0005 ? t('same') : `${x > 0 ? '+' : '−'}${formatPercent(Math.abs(x), locale, 1)}`);

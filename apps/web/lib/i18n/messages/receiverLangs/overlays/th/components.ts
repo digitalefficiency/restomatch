@@ -5,7 +5,6 @@ import type { he } from '../../../components/he';
 export const components: Shape<typeof he> = {
   spinner: { loading: 'กำลังโหลด' },
   loadMore: { label: 'โหลดเพิ่ม' },
-  breadcrumbs: { label: 'เส้นทางหน้า' },
   toast: {
     region: 'การแจ้งเตือน',
     dismiss: 'ปิดการแจ้งเตือน',

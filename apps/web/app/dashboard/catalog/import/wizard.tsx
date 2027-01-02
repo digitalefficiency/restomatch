@@ -363,13 +363,7 @@ export function ImportWizard({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Breadcrumbs
-        label={tc('breadcrumbs.label')}
-        items={[
-          { label: t('import.breadcrumb'), href: '/dashboard/catalog' },
-          { label: t('import.title') },
-        ]}
-      />
+      <Breadcrumbs />
       <SectionHeader level={1} title={t('import.title')} subtitle={t('import.subtitle')} />
       <ol
         aria-label={t('import.stepsLabel')}

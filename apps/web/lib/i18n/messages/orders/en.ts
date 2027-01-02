@@ -125,7 +125,6 @@ export const en: Shape<typeof he> = {
     imported: 'Order imported.',
   },
   detail: {
-    breadcrumb: 'Orders',
     title: 'Order — {supplier}',
     refTitle: 'Order {ref}',
     refLabel: 'Order no.',

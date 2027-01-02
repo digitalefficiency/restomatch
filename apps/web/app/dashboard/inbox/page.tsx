@@ -1,11 +1,10 @@
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
 import { auth } from '@/auth';
-import { SectionHeader } from '@/lib/components';
+import { Breadcrumbs, SectionHeader } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { createServerCaller } from '@/lib/trpc/server';
-import Link from 'next/link';
 import { IntakeTop } from './handwork';
 import { InboxClient, type InboxMessage } from './inbox-client';
 import { IntakeSettings } from './intake-settings-client';
@@ -52,9 +51,7 @@ export default async function InboxPage({
     const kinds = (['whatsapp', 'email'] as const).filter((k) => overview.features[k]);
     return (
       <div>
-        <Link href="/dashboard/inbox" className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary">
-          {t('intakeSettings.back')}
-        </Link>
+        <Breadcrumbs view={t('intakeSettings.title')} />
         <SectionHeader level={1} title={t('intakeSettings.title')} subtitle={t('intakeSettings.subtitle')} />
         <IntakeSettings
           canManage={canList}

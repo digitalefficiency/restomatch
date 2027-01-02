@@ -25,7 +25,6 @@ import * as React from 'react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PageHeader } from '../components/PageHeader';
-import { Breadcrumbs } from '../components/Breadcrumbs';
 import { NavProvider } from '../nav/NavProvider';
 import {
   buildScreenOptions,
@@ -569,36 +568,6 @@ describe('PageHeader contract', () => {
     expect(html.match(/data-s=/g)).toHaveLength(1);
     expect(html).toContain('href="/dashboard/exports"');
     expect(html).toContain('aria-expanded="false"');
-  });
-});
-
-describe('Breadcrumbs: a crumb the role cannot open is plain text', () => {
-  const items = [{ label: 'ספקים', href: '/dashboard/suppliers' }, { label: 'כרטסת ספקים' }];
-  const render = (role: UserRole | null) =>
-    renderToStaticMarkup(
-      h(NavProvider, { value: role ? { ...viewer(role), branch: null } : null }, h(Breadcrumbs, { items, label: 'פירורי לחם' })),
-    );
-
-  it('links for the owner and the bookkeeper (decision 7.11), plain text for the receiver', () => {
-    expect(render('owner')).toContain('href="/dashboard/suppliers"');
-    expect(render('bookkeeper')).toContain('href="/dashboard/suppliers"');
-    expect(render('receiver')).not.toContain('href="/dashboard/suppliers"');
-    expect(render('receiver')).toContain('ספקים');
-  });
-
-  it('a crumb to a flagged-off page is plain text', () => {
-    const html = renderToStaticMarkup(
-      h(
-        NavProvider,
-        { value: { ...viewer('owner', { features: [] }), branch: null } },
-        h(Breadcrumbs, { items: [{ label: 'זיכויים', href: '/dashboard/recovery' }, { label: 'MF-1' }], label: 'x' }),
-      ),
-    );
-    expect(html).not.toContain('href="/dashboard/recovery"');
-  });
-
-  it('outside the dashboard (no viewer) links stay as given', () => {
-    expect(render(null)).toContain('href="/dashboard/suppliers"');
   });
 });
 

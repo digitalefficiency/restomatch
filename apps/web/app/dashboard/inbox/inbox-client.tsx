@@ -234,6 +234,7 @@ export function InboxClient(props: Props) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Tabs
           label={t('inbox.tabsLabel')}
+          className="basis-full sm:flex-1 sm:basis-auto"
           items={(['all', 'needs_review', 'errors'] as const).map((f) => ({
             href: f === 'all' ? '/dashboard/inbox' : `/dashboard/inbox?filter=${f}`,
             label: t(`inbox.filters.${f}`),

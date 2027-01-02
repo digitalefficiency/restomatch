@@ -126,7 +126,6 @@ export const he = {
     imported: 'ההזמנה יובאה.',
   },
   detail: {
-    breadcrumb: 'הזמנות',
     title: 'הזמנה — {supplier}',
     refTitle: 'הזמנה {ref}',
     refLabel: 'מס׳ הזמנה',

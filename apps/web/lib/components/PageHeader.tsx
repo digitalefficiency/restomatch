@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useT } from '@/lib/i18n/client';
 import { nav } from '@/lib/i18n/messages/nav';
 import { matchRoute, routeByKey } from '@/lib/nav/registry';
-import { crumbsFor } from '@/lib/nav/visibility';
+import { trailFor } from '@/lib/nav/trail';
 import { useNavViewer } from '@/lib/nav/NavProvider';
+import { UpLink } from './Breadcrumbs';
 import { cn } from './cn';
 
 export interface PageHeaderOverflowItem {
@@ -60,25 +61,12 @@ export function PageHeader({
   const def = route ? routeByKey(route) : matchRoute(pathname);
   const heading = title ?? (def ? t(`links.${def.key}`) : null);
 
-  // Up-link: the nearest ancestor crumb the viewer can open (path-aware for dynamic parents).
-  const crumbs = viewer && pathname ? crumbsFor(pathname, viewer) : [];
-  const up = crumbs.length > 1 ? crumbs[crumbs.length - 2] : undefined;
-
   const contextParts = [viewer?.branch ?? null, context ?? null].filter((x) => x !== null && x !== '');
 
   return (
     <div className={cn('mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4', className)}>
       <div className="min-w-0">
-        {up?.href ? (
-          <Link
-            href={up.href}
-            data-testid="page-up-link"
-            className={cn('mb-1 inline-flex min-h-11 items-center gap-1 rounded text-sm text-muted hover:text-ink lg:hidden')}
-          >
-            <ChevronRight className="h-4 w-4 ltr:rotate-180" aria-hidden="true" />
-            {t(`links.${up.key}`)}
-          </Link>
-        ) : null}
+        <UpLink step={viewer ? trailFor(pathname, viewer).at(-2) : undefined} />
         {titleAside ? (
           <div className="flex min-w-0 items-center gap-1.5">
             <h1 tabIndex={-1} className="min-w-0 text-title-lg text-fg focus:outline-none">

@@ -2,7 +2,6 @@
 export const he = {
   title: 'עלות מנה',
   subtitle: 'עלות כל מנה לפי המחירים ששילמתם בפועל.',
-  breadcrumb: 'עלות מנה',
   tabs: {
     dishes: 'מנות',
     changes: 'מה השתנה החודש',

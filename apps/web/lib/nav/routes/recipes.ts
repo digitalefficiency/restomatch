@@ -27,5 +27,5 @@ export const routes: RouteDef[] = [
     nav: 'linked',
     badge: null,
   },
-  { key: 'recipeDetail', path: '/dashboard/recipes/[recipeId]', group: 'kitchen', parent: 'recipes', nav: 'detail', badge: null },
+  { key: 'recipeDetail', path: '/dashboard/recipes/[recipeId]', group: 'kitchen', parent: 'recipes', named: true, nav: 'detail', badge: null },
 ];

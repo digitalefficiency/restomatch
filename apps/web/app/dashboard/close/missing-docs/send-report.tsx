@@ -26,7 +26,7 @@ export function SendReport({ month }: { month: string }) {
   });
   const done = send.isSuccess;
   return (
-    <div className="flex flex-wrap items-center gap-y-2 lg:ms-auto">
+    <div className="flex flex-wrap items-center gap-y-2 lg:-my-0.5 lg:ms-auto">
       <p role="status" className={cn('text-body-sm text-fg-secondary', said && !done && 'me-3')} data-testid="missing-docs-sent">
         {said}
       </p>

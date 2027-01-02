@@ -3,7 +3,6 @@ import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Breadcrumbs, SectionHeader, displayName, trpcErrorCode } from '@/lib/components';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { components } from '@/lib/i18n/messages/components';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { OrderDetail } from './detail-client';
 import { SupplierDocumentPreview } from '../supplier-document';
@@ -14,7 +13,7 @@ import { OrderTimeline } from './order-timeline';
 export default async function OrderDetailPage({ params }: { params: Promise<{ poId: string }> }) {
   const { poId } = await params;
   const caller = await createServerCaller();
-  const [t, tc, locale] = await Promise.all([getT(ordersNs), getT(components), getLocale()]);
+  const [t, locale] = await Promise.all([getT(ordersNs), getLocale()]);
 
   let data: Awaited<ReturnType<typeof caller.orders.get>>;
   try {
@@ -49,13 +48,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
 
   return (
     <div>
-      {/* From lg up the top bar carries the same path. The code is written once, in the header card. */}
-      <div className="lg:hidden">
-        <Breadcrumbs
-          label={tc('breadcrumbs.label')}
-          items={[{ label: t('detail.breadcrumb'), href: '/dashboard/orders' }, { label: t('detail.titleNoSupplier') }]}
-        />
-      </div>
+      {/* The code is written once, in the header card. */}
+      <Breadcrumbs />
       <SectionHeader
         level={1}
         title={title}

@@ -1,53 +1,47 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
-import { canFollowPath } from '@/lib/nav/visibility';
+import { useT } from '@/lib/i18n/client';
+import { nav } from '@/lib/i18n/messages/nav';
 import { useNavViewer } from '@/lib/nav/NavProvider';
+import { trailFor, useTellTrail, type TrailStep, type TrailWords } from '@/lib/nav/trail';
 
 /**
- * Detail-page breadcrumb trail. Pass the localized `label` for the nav
- * landmark. The chevron is drawn for LTR and mirrored under RTL so it always
- * points "deeper" in reading direction. Inside the dashboard a crumb whose
- * page the viewer can't open — role gate, or a feature flag that is off —
- * renders as plain text instead of a link that would bounce or 404 (e.g. the
- * ledger → ספקים crumb for a bookkeeper).
+ * Where the page stands, drawn by the page above its title. There is one trail: at a desk it is the top bar's
+ * (`TopCrumbs`), and this only hands it the page's own words; on a phone, where the top bar has no room for it, this
+ * is one link back to the parent. So the title starts at the same place as on a page with no parent.
  */
-export function Breadcrumbs({
-  items,
-  label,
-}: {
-  items: Array<{ label: React.ReactNode; href?: string }>;
-  label: string;
-}) {
+export function Breadcrumbs(words: TrailWords) {
+  useTellTrail(words);
   const viewer = useNavViewer();
-  const canOpen = (href: string) => !viewer || canFollowPath(viewer, href);
-  return (
-    <nav aria-label={label} className="mb-3 text-sm text-muted">
-      <ol className="flex min-w-0 flex-wrap items-center gap-1">
-        {items.map((it, i) => {
-          const last = i === items.length - 1;
-          return (
-            <li key={i} className="flex min-w-0 items-center gap-1">
-              {it.href && !last && canOpen(it.href) ? (
-                <Link
-                  href={it.href}
-                  className="touch-target inline-flex items-center rounded hover:text-ink"
-                >
-                  {it.label}
-                </Link>
-              ) : (
-                <span aria-current={last ? 'page' : undefined} className={last ? 'truncate font-medium text-ink' : 'truncate'}>
-                  {it.label}
-                </span>
-              )}
-              {!last ? (
-                <ChevronRight className="h-4 w-4 shrink-0 text-subtle rtl:-scale-x-100" aria-hidden="true" />
-              ) : null}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
+  const pathname = usePathname() ?? '';
+  return <UpLink step={viewer ? trailFor(pathname, viewer, words).at(-2) : undefined} />;
+}
+
+/**
+ * The link back. Its text starts where the title of other pages does (the 44 px target reaches into the margin above),
+ * and the element after it takes no margin of its own, also where it stands in a `space-y-*` list. A person who may
+ * not open the parent gets its name without a link.
+ */
+export function UpLink({ step }: { step: TrailStep | undefined }) {
+  const t = useT(nav) as unknown as (key: string) => string;
+  if (!step) return null;
+  const look = '-mt-3 mb-1 flex min-h-11 w-fit max-w-full items-center gap-1 text-sm text-muted print:hidden lg:hidden [&+*]:!mt-0';
+  const words = (
+    <span dir={step.name ? 'auto' : undefined} className="truncate">
+      {step.name ?? t(`links.${step.key}`)}
+    </span>
+  );
+  return step.href ? (
+    <Link href={step.href} data-testid="page-up-link" className={`${look} min-w-11 rounded hover:text-ink`}>
+      <ChevronRight className="h-4 w-4 shrink-0 ltr:rotate-180" aria-hidden="true" />
+      {words}
+    </Link>
+  ) : (
+    <p data-testid="page-up-link" className={look}>
+      {words}
+    </p>
   );
 }

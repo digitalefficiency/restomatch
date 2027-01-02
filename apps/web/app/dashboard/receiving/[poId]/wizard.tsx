@@ -25,6 +25,7 @@ import { walkIn as walkInNs } from '@/lib/i18n/messages/walkIn';
 import { deliveryNote } from '@/lib/i18n/messages/deliveryNote';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { RECEIVING_PATH } from '@/lib/nav/deliveries';
+import { useTellTrail } from '@/lib/nav/trail';
 import { requestReauth } from '@/lib/net/reauth';
 import { blobToBase64, ensureUploadable } from '@/lib/scanPrep';
 import { isSessionExpired } from '@/lib/pwa/authGate';
@@ -180,6 +181,8 @@ export function ReceivingWizard({
   const t = useT(receiving);
   const td = useT(receivingDelivery);
   const tIngest = useT(ingest);
+  // The top bar's way up leads there as well.
+  useTellTrail({ up: listHref });
   const tw = useT(walkInNs);
   const locale = useLocale();
   const appLocale = useAppLocale();

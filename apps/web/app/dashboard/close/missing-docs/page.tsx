@@ -4,9 +4,7 @@ import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { auth } from '@/auth';
 import { Breadcrumbs } from '@/lib/components';
 import { formatDate } from '@/lib/i18n/format';
-import { components } from '@/lib/i18n/messages/components';
 import { missingDocs } from '@/lib/i18n/messages/missingDocs';
-import { nav } from '@/lib/i18n/messages/nav';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { createServerCaller } from '@/lib/trpc/server';
 import { currentMonth, MAX_MONTHS_BACK, resolveMonth, shiftMonth } from '../steps';
@@ -21,13 +19,11 @@ const ROLES = new Set(['owner', 'manager', 'bookkeeper']);
 export default async function MissingDocsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const { month: rawMonth } = await searchParams;
   const caller = await createServerCaller();
-  const [session, memberships, locale, t, tn, tc] = await Promise.all([
+  const [session, memberships, locale, t] = await Promise.all([
     auth(),
     caller.onboarding.myMemberships(),
     getLocale(),
     getT(missingDocs),
-    getT(nav),
-    getT(components),
   ]);
   if (memberships.length === 0) redirect('/onboarding');
   const active = memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0]!;
@@ -50,18 +46,13 @@ export default async function MissingDocsPage({ searchParams }: { searchParams: 
 
   return (
     <div data-testid="missing-docs-page">
-      {/* At the desk the top bar already carries this trail. */}
-      <div className="lg:hidden">
-        <Breadcrumbs
-          label={tc('breadcrumbs.label')}
-          items={[{ label: tn('links.close'), href: `/dashboard/close?month=${month}` }, { label: t('title') }]}
-        />
-      </div>
+      <Breadcrumbs up={`/dashboard/close?month=${month}`} />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 tabIndex={-1} className="text-title-lg text-fg outline-none">
           {t('title')}
         </h1>
-        <nav aria-label={t('monthLabel')} className="flex items-center">
+        {/* Taller than the title, and still the row is only as tall as the title: it stands where every page's does. */}
+        <nav aria-label={t('monthLabel')} className="-my-1.5 flex items-center lg:-my-0.5">
           {hasPrev ? (
             <Link href={`${PATH}?month=${prev}`} aria-label={t('prevMonth')} className={arrow}>
               {/* RTL: "previous" points right. */}

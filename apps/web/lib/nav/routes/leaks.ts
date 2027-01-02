@@ -60,7 +60,7 @@ export const routes: RouteDef[] = [
     path: '/dashboard/leaks/claims',
     group: 'money',
     rank: 40,
-    parent: 'leaks',
+    parent: 'leaksBreakdown',
     nav: 'item',
     // 'דרישה' stays: people type the old word (orchestrator, 7.11 wording).
     aliases: ['זיכויים', 'בקשה', 'בקשות', 'דרישה', 'מכתב', 'claims', 'credits'],

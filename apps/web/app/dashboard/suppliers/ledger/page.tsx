@@ -4,7 +4,6 @@ import { TRPCError } from '@trpc/server';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Breadcrumbs, Card, EmptyState, SectionHeader } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
-import { components } from '@/lib/i18n/messages/components';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { LedgerGridTable } from '../ledger-ui';
 import { StatementClient } from './statement-client';
@@ -22,7 +21,7 @@ export default async function SupplierLedgerGridPage({
   searchParams: Promise<{ supplier?: string }>;
 }) {
   const caller = await createServerCaller();
-  const [t, tc, sp] = await Promise.all([getT(suppliersNs), getT(components), searchParams]);
+  const [t, sp] = await Promise.all([getT(suppliersNs), searchParams]);
   let data;
   try {
     data = await caller.suppliers.ledgerGrid({ months: 6 });
@@ -32,10 +31,7 @@ export default async function SupplierLedgerGridPage({
   }
   return (
     <div className="space-y-4">
-      <Breadcrumbs
-        label={tc('breadcrumbs.label')}
-        items={[{ label: t('detail.breadcrumb'), href: '/dashboard/suppliers' }, { label: t('ledger.gridTitle') }]}
-      />
+      <Breadcrumbs />
       <SectionHeader level={1} title={t('ledger.gridTitle')} subtitle={t('ledger.gridSubtitle')} />
       {data.suppliers.length === 0 ? (
         <Card elevated>
