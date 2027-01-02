@@ -63,8 +63,6 @@ const overflow = (page: Page) => page.evaluate(() => document.documentElement.sc
 /** As it is read: without the direction marks, which are not seen. */
 const plain = (s: string) => s.replace(/[\u2066-\u2069\u200e\u200f]/g, '').replace(/\u00a0/g, ' ').trim();
 
-test.describe.configure({ mode: 'serial' });
-
 type Row = { id: string };
 let claims: Row[] = [];
 let letters: string[] = [];
