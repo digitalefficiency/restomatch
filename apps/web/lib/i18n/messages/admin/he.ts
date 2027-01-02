@@ -189,7 +189,7 @@ export const he = {
       zeroTouch: 'בלי נגיעה',
       zeroTouchOf: '{part} מתוך {whole}',
       excluded: 'מחוץ למדידה: {count} (מרכזת / ממתינה לקישור / כפולה)',
-      arrival: 'הגעה → התאמה (שעות)',
+      arrival: 'הגעה ← התאמה (שעות)',
       arrivalP: 'חציון {p50} · 90% {p90}',
       exceptions: 'עם פער',
       decisionAge: 'גיל החלטה (שעות, חציון)',

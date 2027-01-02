@@ -25,6 +25,7 @@ import {
 } from '@/lib/components';
 import { UnitText as UnitTextSafe } from '@/lib/components/UnitText';
 import { useLocale, useT } from '@/lib/i18n/client';
+import { BeforeAfter } from '@/lib/components/BeforeAfter';
 import { formatDay } from '@/lib/components/money/format';
 import { formatNumber } from '@/lib/i18n/format';
 import { components } from '@/lib/i18n/messages/components';
@@ -190,19 +191,6 @@ function Name({ name, nameEn }: { name: string; nameEn: string | null }) {
   );
 }
 
-/**
- * "before → after" that reads correctly in RTL too: the pair is isolated LTR
- * (time flows left→right like the numbers) and each value is its own <bdi>, so
- * the RLM marks inside Hebrew ₪ strings cannot reorder the arrow or the sign.
- */
-function Arrow({ from, to }: { from: string; to: string }) {
-  return (
-    <bdi dir="ltr" className="tabular-nums">
-      <bdi>{from}</bdi> → <bdi>{to}</bdi>
-    </bdi>
-  );
-}
-
 function DishesTab({
   data,
   alerts,
@@ -365,7 +353,7 @@ function ChangesTab() {
                             {locale === 'en' && r.driver.nameEn ? r.driver.nameEn : r.driver.name}
                           </span>
                           {': '}
-                          <Arrow from={priceText(r.driver.priceBefore, locale)} to={priceText(r.driver.priceNow, locale)} />{' '}
+                          <BeforeAfter from={priceText(r.driver.priceBefore, locale)} to={priceText(r.driver.priceNow, locale)} />{' '}
                           (<UnitTextSafe unit={r.driver.unit} />)
                         </>
                       ) : (
@@ -384,7 +372,7 @@ function ChangesTab() {
                   <>
                     <div className="text-end text-sm">
                       <span className="block text-xs text-subtle">{t('changes.foodCost')}</span>
-                      <Arrow from={pct(r.beforeFoodCostBp, locale)} to={pct(r.afterFoodCostBp, locale)} />
+                      <BeforeAfter from={pct(r.beforeFoodCostBp, locale)} to={pct(r.afterFoodCostBp, locale)} />
                     </div>
                     <Badge tone={LIGHT_TONE[r.afterLight]}>{t(`list.light.${r.afterLight}`)}</Badge>
                   </>
@@ -471,9 +459,9 @@ function ImpactTab() {
                   </span>
                   <span className="text-sm text-muted">
                     {r.beforeFoodCostBp != null ? (
-                      <Arrow from={pct(r.beforeFoodCostBp, locale)} to={pct(r.afterFoodCostBp, locale)} />
+                      <BeforeAfter from={pct(r.beforeFoodCostBp, locale)} to={pct(r.afterFoodCostBp, locale)} />
                     ) : (
-                      <Arrow from={ils(r.beforeCostAgorot, locale)} to={ils(r.afterCostAgorot, locale)} />
+                      <BeforeAfter from={ils(r.beforeCostAgorot, locale)} to={ils(r.afterCostAgorot, locale)} />
                     )}
                     {r.marginDeltaAgorot != null ? (
                       <bdi dir="ltr" className="ms-3 font-semibold tabular-nums text-ink">

@@ -53,6 +53,13 @@ describe('the link inside the letter', () => {
       expect(lines.at(-2)).toBe(URL_);
     }
   });
+  it('the message is the request itself: it never says that something is attached', () => {
+    const he = view(URL_).message;
+    expect(he).not.toMatch(/מצור[פף]/);
+    expect(he.split('\n')[1]).toMatch(/^זו בקשת זיכוי מ/);
+    expect(view(URL_, 'en').message).not.toMatch(/attach/i);
+  });
+
   it('off: the message is the one that always went out, with no word about a link', () => {
     const on = view(URL_).message.split('\n');
     const off = view(null).message;

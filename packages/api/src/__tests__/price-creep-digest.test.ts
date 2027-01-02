@@ -134,6 +134,18 @@ describe('AU-13 digest builder (pure)', () => {
     expect(en.text).toMatchSnapshot('en');
   });
 
+  it('a new price list: the old price and then the new one, along the language', () => {
+    const top = [{ name: 'חלב', oldListPrice: 5, newListPrice: 5.6, changeBp: 1200 }];
+    const listDiffs = [{ importId: 'i1', supplierName: 'תנובה', importedOn: '2026-12-01', risesCount: 1, avgRiseBp: 1200, top }];
+    const he = buildOwnerDigest({ locale: 'he', creep: [], ...empty, listDiffs })!;
+    const en = buildOwnerDigest({ locale: 'en', creep: [], ...empty, listDiffs })!;
+    for (const s of [he.text, he.html]) {
+      expect(P(s)).toMatch(/חלב .*5\.00.* ← .*5\.60/);
+      expect(s).not.toContain('→');
+    }
+    expect(P(en.text)).toMatch(/חלב .*5\.00.* → .*5\.60/);
+  });
+
   it('the chef payload holds ONLY the dish section — no supplier price-creep line', () => {
     const chef = buildChefDigest({ locale: 'he', dishes: [dish], links: { recipe: (id) => `http://x/r/${id}` } })!;
     expect(P(chef.text)).toContain(`שניצל 31% (יעד 28%) · ${M(140, 'he', 2)} יותר למנה · חזה עוף +12% אצל טיב טעם`);

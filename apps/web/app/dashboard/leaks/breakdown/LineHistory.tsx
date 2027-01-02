@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { BeforeAfter } from '@/lib/components/BeforeAfter';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDateTime } from '@/lib/i18n/format';
 import { leaks } from '@/lib/i18n/messages/leaks';
@@ -53,9 +54,7 @@ export function LineHistory({ discrepancyId }: { discrepancyId: string }) {
                   ) : null}
                   <span>{t(`breakdown.history.verb.${verb}`)}</span>
                   {e.before && e.after ? (
-                    <span>
-                      {resolutionLabel(ta, e.before)} → {resolutionLabel(ta, e.after)}
-                    </span>
+                    <BeforeAfter from={resolutionLabel(ta, e.before)} to={resolutionLabel(ta, e.after)} />
                   ) : null}
                   <time dateTime={e.at} className="tabular-nums">
                     <bdi>
