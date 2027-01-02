@@ -67,10 +67,11 @@ export function ChromeMetrics() {
       if (!frame) frame = requestAnimationFrame(measure);
     }
 
-    // A scroll bar that comes or goes makes the page narrower or wider. Under a window nothing changes: the room is the same.
+    // A scroll bar that comes or goes makes the page narrower or wider. Under a window there is none, and the page is still
+    // that much narrower: `offsetWidth` says so, `clientWidth` does not. More than 1: one pixel may be the rounding of a zoomed browser.
     let gutter = '';
     const bar = new ResizeObserver(() => {
-      const now = window.innerWidth > root.clientWidth ? 'stable' : 'auto';
+      const now = window.innerWidth - root.offsetWidth > 1 ? 'stable' : 'auto';
       if (now !== gutter) root.style.setProperty('--rm-gutter', (gutter = now));
     });
     bar.observe(root);

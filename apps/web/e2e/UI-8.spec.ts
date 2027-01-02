@@ -33,6 +33,7 @@ const made: string[] = [];
 let invoiceId = '';
 const stored: string[] = [];
 /** At a desk the scroll bar takes room, as on a person's computer: the browser of the other specs hides it. */
+const HEARTBEAT = 'e2e-ui-8';
 let desk: Browser;
 const cookies = new Map<Role, Awaited<ReturnType<BrowserContext['cookies']>>>();
 
@@ -41,6 +42,10 @@ test.beforeAll(async ({ playwright, launchOptions }) => {
   const sql = e2eSql();
   try {
     await sql`delete from rate_limit_counters where key like 'login:%'`;
+    // A healthy worker, or its note stands above every page.
+    await sql`insert into worker_heartbeats (worker_id, host, pid, workers, started_at, beat_at)
+              values (${HEARTBEAT}, 'e2e', 1, 1, now(), now() + interval '1 day')
+              on conflict (worker_id) do update set beat_at = now() + interval '1 day'`;
     const [r] = await sql<{ id: string }[]>`select id from restaurants where name = ${DEMO_RESTAURANT_NAME} order by created_at limit 1`;
     restaurantId = r!.id;
     const [sup] = await sql<{ id: string }[]>`select id from suppliers where restaurant_id = ${restaurantId} and active order by name limit 1`;
@@ -72,6 +77,7 @@ test.afterAll(async () => {
   for (const f of stored) rmSync(f, { force: true });
   const sql = e2eSql();
   try {
+    await sql`delete from worker_heartbeats where worker_id = ${HEARTBEAT}`;
     if (invoiceId) await sql`delete from invoices where id = ${invoiceId}`;
     if (made.length === 0) return;
     await sql`delete from gr_lines where gr_id in (select id from goods_receipts where po_id in ${sql(made)})`;
@@ -144,9 +150,10 @@ async function press(page: Page, at: Locator | { x: number; y: number }, spot?: 
   else await page.mouse.click(p.x, p.y);
 }
 
-/** The window is there, and stands still. */
+/** The window is there with what it reads from the server, by which it may grow, and it stands still. */
 async function opened(page: Page) {
   await expect(windowOf(page)).toBeVisible();
+  await expect(windowOf(page).locator('[aria-busy="true"], .rm-shimmer').filter({ visible: true })).toHaveCount(0, { timeout: 20_000 });
   await page.waitForFunction(() => !document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running'));
 }
 const closed = (page: Page) => expect(page.locator(OPEN).filter({ visible: true })).toHaveCount(0);
@@ -286,7 +293,8 @@ const CASES: Case[] = [
   { name: 'closing a delivery', who: 'receiver', path: async () => `/dashboard/receiving/${await delivery(2)}`, before: async (page) => {
       for (const n of [1, 2]) await press(page, seen(page, `[data-testid=count-line]:nth-child(${n}) [data-testid=count-arrived]`));
       await expect(page.getByTestId('close-receipt')).toBeEnabled();
-    }, open: (page) => press(page, seen(page, '[data-testid=close-receipt]')), focus: '[data-testid=close-receipt]' },
+      await expect(page.getByTestId('delivery-note-edit')).toBeVisible(); // comes with the receipt that the first count makes
+    }, line: '[data-testid=count-line]:nth-child(2)', open: (page) => press(page, seen(page, '[data-testid=close-receipt]')), focus: '[data-testid=close-receipt]' },
   { name: 'leaving a count that only the phone has', who: 'receiver', path: () => `/dashboard/receiving/${poId}`, at: [390], before: async (page) => {
       await page.context().setOffline(true);
       await press(page, seen(page, '[data-testid=count-line]:nth-child(2) [data-testid=count-arrived]'));
@@ -364,7 +372,7 @@ for (const c of CASES) {
       const { ground, top, below } = await places(page);
       expect(top, 'the top of the window is on the screen').toBeGreaterThanOrEqual(0);
       expect(below, 'and so is its bottom').toBeLessThanOrEqual(0.5);
-      expect(await outOfReach(page), 'a list that scrolls and holds nothing the keys can stand on').toEqual([]);
+      await expect.poll(() => outOfReach(page), 'a list that scrolls and holds nothing the keys can stand on').toEqual([]);
       const head = (await windowOf(page).evaluate((w) => w.matches('.rm-sheet'))) ? await title(page) : null;
       const moved = await tryToMove(page); // a space closes the panel at the side: it is opened again below
       expect(moved).toEqual(nothing(moved));
@@ -415,6 +423,25 @@ test('1440: a page without a scroll bar does not move sideways under a window ei
   await page.context().close();
 });
 
+test('1440: a page that grows behind a window does not move sideways, and neither does the window', async ({ baseURL }) => {
+  const page = await as(desk, baseURL!, 'owner', 1440);
+  await page.goto(order());
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.addStyleTag({ content: '@media screen { main { padding-bottom: 1000px !important; } }' });
+  await place(page, 240);
+  await page.keyboard.press('Control+KeyK');
+  await opened(page);
+  const all = async () => ({ page: (await frame(page)).sides, window: (await windowOf(page).boundingBox())!.x });
+  const before = await all();
+  await page.addStyleTag({ content: '@media screen { main { padding-bottom: 1400px !important; } }' });
+  await page.waitForTimeout(200);
+  expect(await all()).toEqual(before);
+  await page.keyboard.press('Escape');
+  await closed(page);
+  expect((await frame(page)).sides, 'and free again').toBe(before.page);
+  await page.context().close();
+});
+
 test('1100: the menu that lies over the page holds it too', async ({ baseURL }) => {
   const page = await as(desk, baseURL!, 'owner', 1440, { viewport: { width: 1100, height: 800 } });
   await page.goto(order());
@@ -456,6 +483,32 @@ for (const width of [390, 1440] as Width[]) {
     await page.context().close();
   });
 }
+
+test('a list of text can be reached with the keys whenever it scrolls: after the handle made the window lower, and on a lower screen', async ({ baseURL }) => {
+  const page = await as(desk, baseURL!, 'owner', 1440);
+  await page.goto('/dashboard/approvals');
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await seen(page, '[data-testid=approvals-keys-open]').click();
+  await opened(page);
+  const list = () => windowOf(page).evaluate((w) => [...w.querySelectorAll('div')].some((e) => e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY === 'auto'));
+  const settle = () => page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
+  const handle = windowOf(page).getByRole('button', { name: 'שינוי גובה החלונית' });
+  await handle.click();
+  await settle();
+  expect(await list(), 'high: everything is in sight').toBe(false);
+  await expect(windowOf(page).getByRole('region'), 'and the list is no stop').toHaveCount(0);
+  await handle.click();
+  await settle();
+  expect(await list(), 'low again: it scrolls').toBe(true);
+  await expect.poll(() => outOfReach(page)).toEqual([]);
+  await handle.click();
+  await settle();
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await settle();
+  expect(await list(), 'high, on a lower screen: it scrolls').toBe(true);
+  await expect.poll(() => outOfReach(page)).toEqual([]);
+  await page.context().close();
+});
 
 test('a window over a window: the page stays until the last one is closed', async ({ browser, baseURL }) => {
   const page = await as(browser, baseURL!, 'owner', 390);

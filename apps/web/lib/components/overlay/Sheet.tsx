@@ -10,6 +10,9 @@ import { useRise } from './rise';
 /** `auto`: as tall as its content (up to the screen), for a sheet whose content has one size, like the number pad. */
 export type SheetDetent = 'half' | 'full' | 'auto';
 
+/** What the keys can stand on. */
+const STOPS = 'a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, summary, [tabindex="0"]';
+
 /**
  * Modal bottom sheet (lens-mobile-field §3.8). A native `<dialog>` opened with
  * showModal(): focus is trapped inside, Esc closes, focus returns to the
@@ -66,11 +69,15 @@ export function Sheet({
     } else if (!open && d.open) d.close();
   }, [open, initialDetent]);
 
-  // A list that scrolls and holds only text is a stop for the keyboard, or its end could be reached by a finger alone.
+  // A list that scrolls and holds only text is a stop for the keyboard, or its end could be reached by a finger alone. Looked
+  // at whenever its height or its text changes: the handle and a turned tablet make it lower.
   useEffect(() => {
     const el = list.current;
-    setStop(!!el && !el.querySelector('a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, summary, [tabindex="0"]') && el.scrollHeight > el.clientHeight);
-  }, [open, detent, children]);
+    if (!open || !el) return;
+    const size = new ResizeObserver(() => setStop(el.scrollHeight > el.clientHeight && !el.querySelector(STOPS)));
+    for (const e of [el, ...el.children]) size.observe(e);
+    return () => size.disconnect();
+  }, [open, children]);
 
   function onPointerDown(e: React.PointerEvent) {
     drag.current = { y: e.clientY, moved: false };
