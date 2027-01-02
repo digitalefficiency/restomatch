@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  activityEvents,
   applyAuditImmutableRls,
   applyAuthCredentialTables,
   applyCoreTenantRls,
@@ -16,13 +17,14 @@ import {
   recoveryClaims,
   recoveryEvents,
   restaurants,
+  sql,
   suppliers,
   testDbUrl,
   withRestaurant,
   type Database,
 } from '@restomatch/db';
 import { appRouter } from '../index';
-import { letterIsOut, loadClaimLetter, resolveClaimLink, submitClaimAnswer } from '../claimPortal/service';
+import { SUPPLIER_AGREED, letterIsOut, loadClaimLetter, resolveClaimLink, submitClaimAnswer } from '../claimPortal/service';
 import { CLAIM_LETTER_LINK_TTL_MS, CLAIM_LINK_TTL_MS, signClaimToken, verifyClaimToken } from '../claimPortal/token';
 import { openClaimLetters, sendLetter, unsendLetter } from '../recovery/letters';
 import { recordReminder, supplierReminderDraft } from '../recovery/reminders';
@@ -438,6 +440,124 @@ describe('"נבדוק יחד" reaches a person', () => {
   });
 });
 
+describe('"מאשרים" is seen in the bell, under "מה קרה"', () => {
+  const ROLES = ['owner', 'manager', 'bookkeeper'] as const;
+  type Row = { title: string; detail: string | null; metadata: Record<string, unknown>; actorId: string | null; entityType: string | null; entityId: string | null };
+  const written = async (t: Staffed) =>
+    (await db.select().from(activityEvents).where(eq(activityEvents.restaurantId, t.restaurantId))).filter((r) => r.metadata.kind === SUPPLIER_AGREED) as unknown as Row[];
+  const shown = async (t: Staffed, role: (typeof ROLES)[number] | 'receiver' | 'chef', limit = 50) =>
+    (await as(t, role).activity.feed({ limit })).filter((r) => r.metadata.kind === SUPPLIER_AGREED);
+  /** A letter that went out with one line for each sum. */
+  async function letterOf(t: Staffed, ...sums: string[]) {
+    const ids: string[] = [];
+    for (const s of sums) ids.push(await claimFor(t, t.supplierId, s));
+    const l = await open(t);
+    return { ids, token: l.handoff!.token!, sent: await press(t, l) };
+  }
+  const agree = (ids: string[]) => ids.map((claimId) => ({ claimId, answer: 'agree' as const }));
+
+  it('one row for an answer: who, how many lines, their sum on its VAT basis, and no ₪ in the words', async () => {
+    await db.update(suppliers).set({ name: 'קצביית הכרם', nameEn: 'HaKerem Butchery' }).where(eq(suppliers.id, A.supplierId));
+    const { ids, token, sent } = await letterOf(A, '17.00', '2.50');
+    expect(await written(A)).toEqual([]);
+    expect(await answer(token, agree(ids))).toMatchObject({ ok: true, acknowledged: 2 });
+    const rows = await written(A);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actorId: null, detail: null, entityType: 'claim_letter', entityId: sent.letterId });
+    expect(rows[0]!.metadata).toEqual({
+      v: 2,
+      kind: SUPPLIER_AGREED,
+      supplierId: A.supplierId,
+      supplierName: 'קצביית הכרם',
+      supplierNameEn: 'HaKerem Butchery',
+      letterId: sent.letterId,
+      count: 2,
+      amountAgorot: 1950,
+      basis: 'excl',
+    });
+    expect(rows[0]!.title).not.toMatch(/₪|ש["״]ח|\d/);
+  });
+
+  it('the roles that see the credits get it; a receiver, a chef and the other tenant never do, and their page of the feed stays full', async () => {
+    await db.delete(activityEvents).where(eq(activityEvents.restaurantId, A.restaurantId)); // the seed's own marker row
+    await db.insert(activityEvents).values(
+      [1, 2, 3].map((n) => ({ restaurantId: A.restaurantId, eventType: 'sync_completed' as const, title: `older ${n}`, createdAt: new Date(Date.now() - n * DAY) })),
+    );
+    const { ids, token } = await letterOf(A, '17.00');
+    await answer(token, agree(ids));
+    for (const role of ROLES) {
+      expect(await shown(A, role), role).toHaveLength(1);
+      expect(await shown(B, role), role).toEqual([]);
+    }
+    for (const role of ['receiver', 'chef'] as const) {
+      const page = await as(A, role).activity.feed({ limit: 2 });
+      expect(page.map((r) => r.title), role).toEqual(['older 1', 'older 2']);
+      expect(JSON.stringify(await as(A, role).activity.feed({ limit: 50 })), role).not.toContain(A.supplierId);
+    }
+  });
+
+  it('the same answer again, or twice at the same moment, writes no second row; the next answer to the letter is a row of its own', async () => {
+    const { ids, token } = await letterOf(A, '17.00', '2.00');
+    const both = await Promise.all([answer(token, agree([ids[0]!])), answer(token, agree([ids[0]!]))]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect(await answer(token, agree([ids[0]!]))).toEqual({ ok: false, error: 'ALREADY_ANSWERED' });
+    expect((await written(A)).map((r) => r.metadata.amountAgorot)).toEqual([1700]);
+    await answer(token, agree([ids[1]!]));
+    expect((await written(A)).map((r) => r.metadata.amountAgorot).sort()).toEqual([1700, 200]);
+  });
+
+  it('"נבדוק יחד" is the task and no row; of a mixed answer the row tells only what was agreed', async () => {
+    const first = await letterOf(A, '17.00');
+    await answer(first.token, [{ claimId: first.ids[0]!, answer: 'check' }]);
+    expect(await written(A)).toEqual([]);
+    const { ids, token } = await letterOf(A, '4.00', '5.00');
+    await answer(token, [
+      { claimId: ids[0]!, answer: 'agree', note: 'נשלח זיכוי של ₪4' },
+      { claimId: ids[1]!, answer: 'check', note: 'נבדוק את המחיר' },
+    ]);
+    const rows = await written(A);
+    expect(rows.map((r) => [r.metadata.count, r.metadata.amountAgorot])).toEqual([[1, 400]]);
+    expect(JSON.stringify(rows)).not.toMatch(/נשלח|נבדוק|₪/); // the supplier's own words stay on the desk
+  });
+
+  it('the sum is what the page asked for, less what was credited since; two VAT bases are never one sum', async () => {
+    const { ids, token } = await letterOf(A, '17.00');
+    await db.update(recoveryClaims).set({ amountAgorot: 9900, creditedAgorot: 500 }).where(eq(recoveryClaims.id, ids[0]!));
+    const v = await view(token);
+    await answer(token, agree(ids));
+    expect((await written(A))[0]!.metadata.amountAgorot).toBe(v.ok ? v.view.totalAgorot : null);
+    expect((await written(A))[0]!.metadata.amountAgorot).toBe(1200);
+
+    const two = [await claimFor(B), await claimFor(B, B.supplierId, '5.00')];
+    await db.update(discrepancies).set({ type: 'VAT_MISMATCH' }).where(eq(discrepancies.id, (await claimRow(two[1]!)).discrepancyId));
+    const l = await open(B);
+    await press(B, l);
+    await answer(l.handoff!.token!, agree(two));
+    const [row] = await written(B);
+    expect(row!.metadata).toMatchObject({ count: 2 });
+    expect(Object.keys(row!.metadata)).not.toContain('amountAgorot');
+    expect(Object.keys(row!.metadata)).not.toContain('basis');
+  });
+
+  it('a row that cannot be written never takes the answer with it', async () => {
+    const { ids, token, sent } = await letterOf(A, '17.00');
+    const r = await resolveClaimLink(db, token, new Date(), ENV);
+    if (!r.ok) throw new Error(r.error);
+    // The refusing trigger lives and dies inside the answer's own transaction.
+    const out = await withRestaurant(db, A.restaurantId, async (tx) => {
+      await tx.execute(sql`CREATE FUNCTION pg_temp.no_room() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no room'; END $$`);
+      await tx.execute(sql`CREATE TRIGGER zz_no_room BEFORE INSERT ON activity_events FOR EACH ROW EXECUTE FUNCTION pg_temp.no_room()`);
+      const said = await submitClaimAnswer(tx, r.link, { lines: agree(ids) });
+      await tx.execute(sql`DROP TRIGGER zz_no_room ON activity_events`);
+      return said;
+    });
+    expect(out).toEqual({ ok: true, acknowledged: 1, checking: 0 });
+    expect(await claimRow(ids[0]!)).toMatchObject({ status: 'acknowledged' });
+    expect(await letterRow(sent.letterId)).toMatchObject({ status: 'answered' });
+    expect(await written(A)).toEqual([]);
+  });
+});
+
 /* ── Warden pass: the same guarantees under the RLS app role, in races, and against ids a client makes up ── */
 
 describe('under the RLS app role (restomatch_app)', () => {
@@ -483,6 +603,18 @@ describe('under the RLS app role (restomatch_app)', () => {
     const r2 = await resolveClaimLink(db, again.handoff!.token!, new Date(), ENV);
     if (!r2.ok) throw new Error(r2.error);
     expect(await inApp(A, (tx) => submitClaimAnswer(tx, r2.link, { lines: [{ claimId: id, answer: 'check' }] }))).toMatchObject({ ok: true, checking: 1 });
+  });
+
+  it('the row of an agreed answer is written by the app role inside its tenant, and the other tenant reads none', async () => {
+    const id = await claimFor(A);
+    const l = await open(A);
+    await pressApp(A, l);
+    const r = await resolveClaimLink(db, l.handoff!.token!, new Date(), ENV);
+    if (!r.ok) throw new Error(r.error);
+    expect(await inApp(A, (tx) => submitClaimAnswer(tx, r.link, { lines: [{ claimId: id, answer: 'agree' }] }))).toMatchObject({ ok: true, acknowledged: 1 });
+    const kinds = async (t: Staffed) => (await callerOf(t).activity.feed({ limit: 50 })).filter((x) => x.metadata.kind === SUPPLIER_AGREED);
+    expect((await kinds(A)).map((x) => x.metadata.supplierId)).toEqual([A.supplierId]);
+    expect(await kinds(B)).toEqual([]);
   });
 
   it("a letter id taken by a row RLS hides is the usual refusal, with the same words as a changed letter; that row is untouched", async () => {

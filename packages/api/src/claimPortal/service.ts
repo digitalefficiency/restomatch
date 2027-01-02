@@ -1,4 +1,5 @@
 import { restaurants, sql, eq, recoveryEvents, type Database, type RecoveryStatus } from '@restomatch/db';
+import { logDomainEvent } from '../activity';
 import { vatBasisOf, type VatBasis } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
 import { printedNumberSql } from '../lib/printedNumber';
@@ -298,6 +299,9 @@ export type ClaimAnswerResult =
   | { ok: true; acknowledged: number; checking: number }
   | { ok: false; error: 'INVALID_LINES' | 'ALREADY_ANSWERED' | 'NOT_FOUND' };
 
+/** The bell's row of a supplier's "מאשרים" (`activity_events.metadata.kind`). Only the roles that see the credits get it: routers/activity.ts. */
+export const SUPPLIER_AGREED = 'claim.supplier_agreed';
+
 const TARGET: Record<ClaimAnswer, RecoveryStatus> = { agree: 'acknowledged', check: 'disputed' };
 const ANSWER_HE: Record<ClaimAnswer, string> = { agree: 'מאשרים', check: 'נבדוק יחד' };
 
@@ -354,7 +358,7 @@ export async function submitClaimAnswer(
   if (held.some((h) => h.status !== 'letter_sent')) return { ok: false, error: 'ALREADY_ANSWERED' };
   // Exactly the page's line set (same joins, credited filter, order and cap):
   // a line the supplier was never shown cannot be answered.
-  const shown = new Set((await shownRows(db, link, letter)).map((r) => String(r.id)));
+  const shown = new Map((await shownRows(db, link, letter)).map((r) => [String(r.id), r]));
   if (ids.some((id) => !shown.has(id))) return { ok: false, error: 'INVALID_LINES' };
 
   const creditNo = clean(input.creditNoteNumber, MAX_CREDIT_NOTE_NUMBER_CHARS);
@@ -401,7 +405,46 @@ export async function submitClaimAnswer(
           WHERE c.letter_id = claim_letters.id AND c.restaurant_id = ${link.restaurantId} AND c.status = 'letter_sent')
     `);
   }
+  await tellAgreed(db, link, input.lines.filter((l) => l.answer === 'agree').map((l) => shown.get(l.claimId)!));
   return { ok: true, acknowledged, checking };
+}
+
+/**
+ * "מאשרים" is seen where the day's events are (the bell, "מה קרה"): one row for an answer, in its own transaction.
+ * What the supplier asked to check together is a task already, in the same panel, so it is not in the row. The ₪
+ * are the page's own and stand only in `amountAgorot`, with their VAT basis; two bases are never one sum, and then
+ * the row gives the number of lines alone. A row that cannot be written never takes the answer with it.
+ */
+async function tellAgreed(db: Database, link: ClaimLink, agreed: (Row & { asked: number })[]): Promise<void> {
+  if (agreed.length === 0) return;
+  try {
+    await db.transaction(async (raw) => {
+      const sp = raw as unknown as Database;
+      const [supplier] = rowsOf(
+        await sp.execute(sql`SELECT name, name_en FROM suppliers WHERE id = ${link.supplierId} AND restaurant_id = ${link.restaurantId}`),
+      );
+      const [basis, second] = new Set(agreed.map((l) => vatBasisOf(String(l.discrepancy_type))));
+      await logDomainEvent(sp, {
+        restaurantId: link.restaurantId,
+        kind: SUPPLIER_AGREED,
+        title: SUPPLIER_AGREED,
+        entityType: link.letterId ? 'claim_letter' : 'supplier',
+        entityId: link.letterId ?? link.supplierId,
+        metadata: {
+          v: 2,
+          supplierId: link.supplierId,
+          supplierName: (supplier?.name as string | null) ?? null,
+          supplierNameEn: (supplier?.name_en as string | null) ?? null,
+          letterId: link.letterId,
+          count: agreed.length,
+          ...(second ? {} : { amountAgorot: agreed.reduce((s, l) => s + l.asked, 0), basis }),
+        },
+        throwOnError: true,
+      });
+    });
+  } catch (err) {
+    console.error('[claim portal] the answer is kept, its activity row is not', err);
+  }
 }
 
 /**

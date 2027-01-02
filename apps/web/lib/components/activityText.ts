@@ -29,6 +29,9 @@ const KNOWN_TYPES = [
 ] as const;
 type KnownType = (typeof KNOWN_TYPES)[number];
 
+/** The event's own name for a supplier's "מאשרים" on the letter's link page (packages/api claimPortal/service.ts). */
+export const SUPPLIER_AGREED = 'claim.supplier_agreed';
+
 export interface ActivityInput {
   eventType: string;
   title: string;
@@ -58,6 +61,12 @@ type ActivityMeta = {
   consolidated?: unknown;
   /** Decision rows (W2-04): {v:2, decision, amountAgorot, supplierName}. */
   amountAgorot?: unknown;
+  /** Domain events (`event_type = 'event'`): which one. */
+  kind?: unknown;
+  /** A supplier's answer: {v:2, kind, supplierId, count, amountAgorot?, basis?}; no sum when it is on two VAT bases. */
+  supplierId?: unknown;
+  count?: unknown;
+  basis?: unknown;
 };
 
 type T = ReturnType<typeof createTranslator<typeof components.he>>;
@@ -67,14 +76,24 @@ const metaOf = (item: ActivityInput): ActivityMeta =>
 
 export const isV2 = (item: ActivityInput): boolean => metaOf(item).v === 2;
 
+/** What a row tells: a domain event's own name, else the event type. */
+export function activityKind(item: ActivityInput): string {
+  const { kind } = metaOf(item);
+  return item.eventType === 'event' && typeof kind === 'string' ? kind : item.eventType;
+}
+
 /** The invoice a row is about, when it names one. */
 export function activityInvoiceId(item: ActivityInput): string | null {
   const id = metaOf(item).invoiceId;
   return typeof id === 'string' && id ? id : null;
 }
 
-/** Where a row links: the invoice it is about, or nowhere. */
+/** Where a row links: the letter a supplier answered, the invoice it is about, or nowhere. */
 export function activityHref(item: ActivityInput): string | null {
+  if (activityKind(item) === SUPPLIER_AGREED) {
+    const { supplierId } = metaOf(item);
+    return typeof supplierId === 'string' && supplierId ? `/dashboard/recovery?doc=${supplierId}` : null;
+  }
   const id = activityInvoiceId(item);
   return id ? `/dashboard/invoices/${id}` : null;
 }
@@ -88,7 +107,7 @@ export function localizeActivity(item: ActivityInput, locale: Locale): { title: 
   const v2 = isV2(item);
   if (locale === 'he' && !v2) return { title: item.title, detail: item.detail };
   const t = createTranslator(locale, components);
-  const fromMeta = fromMetadata(item.eventType, metaOf(item), locale, t);
+  const fromMeta = fromMetadata(activityKind(item), metaOf(item), locale, t);
   if (fromMeta) return fromMeta;
   return labelOnly(item, locale, t);
 }
@@ -108,6 +127,11 @@ function labelOnly(item: ActivityInput, locale: Locale, t: T): { title: string; 
   return { title: t(`activity.types.${type}`), detail: detail.filter(Boolean).join(' · ') || null };
 }
 
+/** The supplier a row names, in the reader's language. */
+export function activitySupplier(item: ActivityInput, locale: Locale): string | null {
+  return supplierOf(metaOf(item), locale);
+}
+
 function supplierOf(m: ActivityMeta, locale: Locale): string | null {
   if (locale !== 'he' && typeof m.supplierNameEn === 'string' && m.supplierNameEn) return m.supplierNameEn;
   return typeof m.supplierName === 'string' && m.supplierName ? m.supplierName : null;
@@ -120,12 +144,29 @@ const agorot = (v: unknown): number | null => {
 };
 const ils = (v: number | null, locale: Locale): string | null => (v == null ? null : formatIls(v, { locale }));
 
+/** The words of a sum for each VAT basis; a sum whose basis is not told is not shown. */
+const ON_BASIS = { excl: 'activity.exclVat', incl: 'activity.inclVat', vat: 'activity.vat' } as const;
+
+/** "מאשרים", in the word of the credits desk, with who, how many lines and their sum to the agora. */
+function supplierAgreed(m: ActivityMeta, locale: Locale, t: T): { title: string; detail: string | null } {
+  const count = num(m.count);
+  const sum = agorot(m.amountAgorot);
+  const basis = typeof m.basis === 'string' && Object.hasOwn(ON_BASIS, m.basis) ? ON_BASIS[m.basis as keyof typeof ON_BASIS] : null;
+  const parts = [
+    supplierOf(m, locale),
+    count ? t('activity.lines', { count }) : null,
+    sum && basis ? t(basis, { amount: formatIls(sum, { locale, maximumFractionDigits: 2 }) }) : null,
+  ];
+  return { title: t('activity.supplierAgreed'), detail: parts.filter(Boolean).join(' · ') || null };
+}
+
 function fromMetadata(
   eventType: string,
   m: ActivityMeta,
   locale: Locale,
   t: T,
 ): { title: string; detail: string | null } | null {
+  if (eventType === SUPPLIER_AGREED) return supplierAgreed(m, locale, t);
   if (typeof m.invoiceNumber !== 'string' || !m.invoiceNumber) return null;
   const number = m.invoiceNumber;
   const supplier = supplierOf(m, locale);

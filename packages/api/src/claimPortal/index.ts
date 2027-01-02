@@ -15,6 +15,7 @@ export {
   MAX_CREDIT_NOTE_NUMBER_CHARS,
   MAX_LETTER_LINES,
   MAX_NOTE_CHARS,
+  SUPPLIER_AGREED,
   claimLinkUrl,
   letterIsOut,
   loadClaimLetter,

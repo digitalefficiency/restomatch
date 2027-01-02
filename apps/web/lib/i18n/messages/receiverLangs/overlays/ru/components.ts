@@ -60,6 +60,10 @@ export const components: Shape<typeof he> = {
     invoiceReceivedNumbered: 'Получена накладная {number}',
     consolidatedReceivedNumbered: 'Получена сводная накладная {number}',
     inclVat: '{amount} с НДС',
+    exclVat: '{amount} без НДС', // review
+    vat: '{amount} НДС', // review
+    supplierAgreed: 'Ответ поставщика: согласны', // review
+    lines: '{count, plural, other {Строк: #}}', // review
     matchesOrder: 'совпадает с заказом и приёмкой товара',
     matchesReceipt: 'совпадает с полученным товаром', // review
     awaitingDeliveryNotes: 'ожидает сверки с документами поставок за эту неделю',

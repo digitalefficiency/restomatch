@@ -162,7 +162,7 @@ export function Bell({ className, activity = false }: { className?: string; /** 
             <h3 id="bell-activity-title" className="mb-2 text-sm font-bold text-ink">
               {t('bell.activity')}
             </h3>
-            <ActivityFeed items={feed.data} />
+            <ActivityFeed items={feed.data} onNavigate={onNavigate} />
           </section>
         ) : null}
       </div>

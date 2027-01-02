@@ -60,6 +60,10 @@ export const components: Shape<typeof he> = {
     invoiceReceivedNumbered: 'ได้รับบิล {number}',
     consolidatedReceivedNumbered: 'ได้รับบิลรวม {number}',
     inclVat: '{amount} รวม VAT',
+    exclVat: '{amount} ก่อน VAT', // review
+    vat: '{amount} VAT', // review
+    supplierAgreed: 'ผู้จำหน่ายตอบว่า: ตกลง', // review
+    lines: '{count, plural, other {# รายการ}}', // review
     matchesOrder: 'ตรงกับใบสั่งซื้อและการรับสินค้า',
     matchesReceipt: 'ตรงกับสินค้าที่ได้รับ', // review
     awaitingDeliveryNotes: 'รอเทียบกับใบส่งของสัปดาห์นี้',

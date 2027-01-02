@@ -60,6 +60,10 @@ export const components: Shape<typeof he> = {
     invoiceReceivedNumbered: 'تم استلام الفاتورة {number}',
     consolidatedReceivedNumbered: 'تم استلام الفاتورة المجمّعة {number}',
     inclVat: '{amount} شامل الضريبة',
+    exclVat: '{amount} قبل الضريبة', // review
+    vat: '{amount} ضريبة', // review
+    supplierAgreed: 'ردّ المورد: موافقون', // review
+    lines: '{count, plural, one {سطر واحد} two {سطران} few {# أسطر} many {# سطرًا} other {# سطر}}', // review
     matchesOrder: 'مطابقة للطلبية ولاستلام البضاعة',
     matchesReceipt: 'مطابقة للبضاعة المستلمة', // review
     awaitingDeliveryNotes: 'بانتظار المطابقة مع إشعارات التسليم لهذا الأسبوع',

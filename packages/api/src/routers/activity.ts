@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { activityEvents, and, desc, eq, inArray, lt, users, type UserRole } from '@restomatch/db';
+import { activityEvents, and, desc, eq, inArray, lt, sql, users, type UserRole } from '@restomatch/db';
+import { SUPPLIER_AGREED } from '../claimPortal/service';
 import { hasCap } from '../lib/capabilities';
 import { NO_MONEY_ROLES, hasShekel, stripShekelFigures } from '../lib/staffMoney';
 import { memberProcedure, router } from '../trpc';
@@ -21,6 +22,12 @@ export const MONEY_BEARING_EVENT_TYPES: ReadonlySet<string> = new Set([
   'discrepancy_approved',
   'discrepancy_rejected',
 ]);
+
+/**
+ * Events (`metadata.kind`) about the credits. Who does not see the credits does not get the row at all:
+ * left out by the query, so their page of the feed stays full, and never a redacted remainder.
+ */
+export const CREDIT_EVENT_KINDS: readonly string[] = [SUPPLIER_AGREED];
 
 /** Metadata keys that carry ₪ (potentialLossIls, leakIls, savingsIls, amountIls, …). */
 export const MONEY_METADATA_KEY = /(Ils|Agorot)$|amount|savings|total|price/i;
@@ -105,7 +112,7 @@ export const activityRouter = router({
    * it are returned — pass the createdAt of the last row of the previous page to
    * load the next page.
    *
-   * Receiver / chef get ₪-free rows (redactActivityForRole); same shape.
+   * Receiver / chef get ₪-free rows (redactActivityForRole); same shape, and no row about the credits.
    * Every row carries `actorId` + `actorName` (null for system events or a
    * deleted user) for the actor chip; names are visible to every role that
    * sees the row.
@@ -122,6 +129,7 @@ export const activityRouter = router({
     .query(async ({ ctx, input }) => {
       const limit = input?.limit ?? 20;
       const cursorDate = input?.cursor ? new Date(input.cursor) : null;
+      const seesCredits = hasCap(ctx.session.role, 'money.view');
       const rows = await ctx.db
         .select({
           id: activityEvents.id,
@@ -139,6 +147,9 @@ export const activityRouter = router({
           and(
             eq(activityEvents.restaurantId, ctx.session.restaurantId),
             cursorDate ? lt(activityEvents.createdAt, cursorDate) : undefined,
+            seesCredits
+              ? undefined
+              : sql`COALESCE(${activityEvents.metadata} ->> 'kind', '') NOT IN (${sql.join(CREDIT_EVENT_KINDS.map((k) => sql`${k}`), sql`, `)})`,
           ),
         )
         .orderBy(desc(activityEvents.createdAt))
@@ -159,7 +170,7 @@ export const activityRouter = router({
         ...row,
         actorName: row.actorId ? (nameById.get(row.actorId) ?? null) : null,
       }));
-      if (hasCap(ctx.session.role, 'money.view')) return withActor;
+      if (seesCredits) return withActor;
       return withActor.map((row) => redactActivityForRole(ctx.session.role, row));
     }),
 });

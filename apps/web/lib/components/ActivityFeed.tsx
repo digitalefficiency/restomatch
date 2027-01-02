@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { CheckCircle2, FileCheck2, RefreshCw, Sparkles, XCircle } from 'lucide-react';
+import { CheckCircle2, FileCheck2, MailCheck, RefreshCw, Sparkles, XCircle } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDateTime, formatRelative } from '@/lib/i18n/format';
 import { components } from '@/lib/i18n/messages/components';
 import { originalProps } from '@/lib/i18n/original';
-import { activityHref, activityInvoiceNumber, groupActivity, localizeActivity } from './activityText';
+import { SUPPLIER_AGREED, activityHref, activityInvoiceNumber, activityKind, activitySupplier, groupActivity, localizeActivity } from './activityText';
 import { cn } from './cn';
 
 export interface ActivityItem {
@@ -46,14 +46,19 @@ const META: Record<string, { icon: React.ReactNode; tone: string }> = {
     icon: <RefreshCw className="h-4 w-4" />,
     tone: 'text-primary bg-primary/12 ring-primary/25',
   },
+  [SUPPLIER_AGREED]: {
+    icon: <MailCheck className="h-4 w-4" />,
+    tone: 'text-info bg-info/12 ring-info/25',
+  },
 };
 
 /**
  * Recent-activity timeline (W2-13): one row per object (an invoice's "received" and
  * "matched" collapse into one), each linked to its invoice, with relative time and
  * an actor chip when supplied. Text comes from metadata via `localizeActivity`.
+ * A supplier's answer (UI-14) leads to that supplier's letter; its sum is read whole, with its VAT basis.
  */
-export function ActivityFeed({ items }: { items: ActivityItem[] }) {
+export function ActivityFeed({ items, onNavigate }: { items: ActivityItem[]; /** A row's link was pressed: what the feed stands in may close. */ onNavigate?: () => void }) {
   const locale = useLocale();
   const t = useT(components);
   const rows = groupActivity(items);
@@ -63,13 +68,15 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
   return (
     <ul className="space-y-3">
       {rows.map((e) => {
-        const m = META[e.eventType] ?? {
+        const answer = activityKind(e) === SUPPLIER_AGREED;
+        const m = META[activityKind(e)] ?? {
           icon: <FileCheck2 className="h-4 w-4" />,
           tone: 'text-muted bg-surface-2 ring-line',
         };
         const text = localizeActivity(e, locale);
         const href = activityHref(e);
         const number = activityInvoiceNumber(e);
+        const supplier = answer ? activitySupplier(e, locale) : null;
         const when = new Date(e.createdAt);
         return (
           <li key={e.id} className="flex items-start gap-3">
@@ -87,8 +94,9 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
                 {href ? (
                   <Link
                     href={href}
+                    onClick={onNavigate}
                     title={text.title}
-                    aria-label={number ? `${text.title} · ${t('feed.openInvoice', { number })}` : undefined}
+                    aria-label={number ? `${text.title} · ${t('feed.openInvoice', { number })}` : supplier ? `${text.title} · ${supplier}` : undefined}
                     className="truncate text-sm font-medium text-ink underline-offset-2 hover:underline focus-visible:underline"
                   >
                     {text.title}
@@ -108,7 +116,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
                 </time>
               </div>
               {text.detail || e.actorName ? (
-                <p className="truncate text-xs text-muted" title={text.detail ?? undefined}>
+                <p className={cn('text-xs text-muted', answer ? 'break-words' : 'truncate')} title={text.detail ?? undefined}>
                   {e.actorName ? (
                     <span className="me-1.5 inline-block rounded-md bg-surface-2 px-1.5 text-subtle">
                       {t('feed.byActor', { actor: e.actorName })}
