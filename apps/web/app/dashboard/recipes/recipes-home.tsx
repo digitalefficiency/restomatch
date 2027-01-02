@@ -14,6 +14,7 @@ import {
   Field,
   Input,
   LinkButton,
+  PanelTabs,
   Select,
   Spinner,
   StatCard,
@@ -53,26 +54,7 @@ export function RecipesHome({ initial, canSetTarget, readOnly = false }: { initi
     <div className="space-y-6">
       <TargetBar targetBp={data.targetBp} canSetTarget={canSetTarget} />
       <Summary data={data} />
-      <div role="tablist" aria-label={t('title')} className="flex gap-1 overflow-x-auto border-b border-line text-sm">
-        {tabs.map((k) => (
-          <button
-            key={k}
-            role="tab"
-            type="button"
-            id={`tab-${k}`}
-            aria-selected={tab === k}
-            aria-controls={`panel-${k}`}
-            onClick={() => setTab(k)}
-            className={cn(
-              // `shrink-0`: a touch screen's 44 px minimum (globals.css) replaces the width of the words as the least a tab may be.
-              '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
-              tab === k ? 'border-primary font-semibold text-primary' : 'border-transparent text-muted hover:text-ink',
-            )}
-          >
-            {t(`tabs.${k}`)}
-          </button>
-        ))}
-      </div>
+      <PanelTabs label={t('title')} tabs={tabs.map((k) => ({ key: k, label: t(`tabs.${k}`) }))} active={tab} onSelect={setTab} />
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'dishes' ? <DishesTab readOnly={readOnly} data={data} alerts={alertsQ.data?.enabled ? alertsQ.data : null} /> : null}
         {tab === 'changes' ? <ChangesTab /> : null}

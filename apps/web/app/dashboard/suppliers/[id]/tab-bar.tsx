@@ -1,9 +1,7 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { cn } from '@/lib/components';
+import { Tabs } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
 import { suppliers } from '@/lib/i18n/messages/suppliers';
 import { resolveSupplierTab, supplierTabs, type SupplierTab } from './tab-model';
@@ -23,32 +21,16 @@ export function SupplierTabBar({ supplierId, ledgerTab = false }: { supplierId: 
   // The print card (/suppliers/[id]/leak-card) belongs to the overview.
   const raw = usePathname().endsWith('/leak-card') ? 'leak' : params.get('tab');
   const active: SupplierTab = resolveSupplierTab(raw, { ledger: ledgerTab });
-  const activeRef = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [active]);
 
   return (
-    <nav aria-label={t('detail.tabsLabel')} className="overflow-x-auto border-b border-line">
-      <ul className="flex gap-1">
-        {TABS.map((key) => (
-          <li key={key}>
-            <Link
-              ref={active === key ? activeRef : undefined}
-              aria-current={active === key ? 'page' : undefined}
-              href={`/dashboard/suppliers/${supplierId}?tab=${key}`}
-              scroll={false}
-              className={cn(
-                'touch-target -mb-px inline-block whitespace-nowrap border-b-2 px-4 py-2 text-sm font-semibold transition-colors',
-                'focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--c-focus))]',
-                active === key ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-ink',
-              )}
-            >
-              {t(`detail.tabs.${key}`)}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <Tabs
+      label={t('detail.tabsLabel')}
+      scroll={false}
+      items={TABS.map((key) => ({
+        href: `/dashboard/suppliers/${supplierId}?tab=${key}`,
+        label: t(`detail.tabs.${key}`),
+        current: active === key,
+      }))}
+    />
   );
 }
