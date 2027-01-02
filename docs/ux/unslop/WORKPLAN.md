@@ -718,6 +718,10 @@ that was sometimes lost (#398).
 - **One unit test fails on the 2nd of every month**, on every branch and on `main`: `consolidated.attack.test.ts:190` (found by
   UNSLOP-06). Its own data gives note 9001 a later date than 9002 then; on the 1st the order is chance. #420 takes the repair,
   two dates in `beforeAll`. With the clock of node and Postgres on 2 January, every other unit test of the joined packages passes.
+  Run on the real 2 January on `main` (`08cc7569`): this file passes, and so do the type checks and all other unit tests (web
+  5,693, API 4,763, worker 481, database 200). When suites run side by side on one Postgres server, `ingest.attack.test.ts`
+  fails 30 times with "password authentication failed for user restomatch_app": another suite gives that role a new password
+  meanwhile. Alone it passes 38 of 38, and GitHub gives each job a server of its own.
 - After a tap in the menu, a page whose content comes more than three seconds after its frame keeps the focus on the page area:
   a screen reader does not hear the new title (`useRouteFocus.ts`, `W1-03.spec.ts:231`). The same on `main`.
 - From UNSLOP-09, on `main` too: a name in the other script directly before a date flips in English (`needsIsolation` in
