@@ -268,7 +268,7 @@ export function LedgerGridTable({ data }: { data: LedgerGridData }) {
         perLine={2}
         tight
         columns={[
-          { id: 'supplier', header: t('ledger.allSuppliers'), identity: true, width: 'min-w-[6rem]', cell: name },
+          { id: 'supplier', header: t('ledger.allSuppliers'), identity: true, cell: name },
           ...data.months.map((m): PlainColumn<GridSupplier> => ({
             id: m.key,
             header: monthLabel(m.key),

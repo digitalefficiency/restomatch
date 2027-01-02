@@ -359,9 +359,9 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         aria-sort={ariaSortOf(sort, c.id) ?? (isFolded && inName.some((f) => f.id === sort.id) ? ariaSortOf(sort, sort.id) : undefined)}
         data-col={c.id}
         className={cn(
-          'sticky top-0 z-20 whitespace-nowrap border-b border-line bg-surface px-[var(--cell-px,16px)] text-caption font-medium text-fg-tertiary',
+          'sticky top-0 z-20 border-b border-line bg-surface px-[var(--cell-px,16px)] text-caption font-medium text-fg-tertiary',
           num ? 'text-right' : 'text-start',
-          num && fold === 'tight' && 'whitespace-normal',
+          num && fold === 'tight' ? 'whitespace-normal' : 'whitespace-nowrap',
           c.identity && cn('z-30 start-0', selectable && 'start-10'),
           c.fold && fold === 'guess' && NARROW_HIDDEN,
           c.width,

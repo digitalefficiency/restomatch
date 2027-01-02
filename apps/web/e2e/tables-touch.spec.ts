@@ -14,6 +14,8 @@ import { e2eSql } from './helpers';
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const TABLET = { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true };
+/** The narrowest screen that still shows tables and not cards. */
+const SMALL_TABLET = { width: 768, height: 1024 };
 const DESK = { viewport: { width: 1440, height: 900 } };
 
 const TAG = 'e2e tables';
@@ -135,8 +137,8 @@ test.afterAll(async () => {
   }
 });
 
-/** Runs in the page: what is too wide, what is too small to press, and the rows as they are read. */
-function readScreen() {
+/** Runs in the page: what is too wide, and unless only that is asked, what is too small to press and the rows as they are read. */
+function readScreen(onlyWidths = false) {
   const main = document.querySelector('main') ?? document.body;
   const shown = (el: Element) => {
     const s = getComputedStyle(el);
@@ -152,6 +154,9 @@ function readScreen() {
     const name = table.dataset.testid ?? table.closest<HTMLElement>('[data-table]')?.dataset.table ?? table.caption?.textContent ?? 'a table';
     return table.offsetWidth > room ? [`${name}: ${table.offsetWidth} in ${room}`] : [];
   });
+  const doc = document.documentElement;
+  const sideways = doc.scrollWidth - doc.clientWidth;
+  if (onlyWidths) return { wide, sideways, small: [], empty: 0, rows: [] };
 
   const SEL =
     'a[href], button, summary, select, textarea, input:not([type=hidden]):not([type=file]), [role=button], [role=tab], [role=menuitem], [role=option], [role=switch], [role=radio], [role=checkbox]';
@@ -187,12 +192,11 @@ function readScreen() {
   });
   window.scrollTo({ top: 0, behavior: 'instant' });
 
-  const doc = document.documentElement;
   const end = Math.ceil(main.getBoundingClientRect().bottom + window.scrollY);
   return {
     wide,
+    sideways,
     small,
-    sideways: doc.scrollWidth - doc.clientWidth,
     empty: doc.scrollHeight - Math.max(window.innerHeight, end),
     rows: [...main.querySelectorAll<HTMLElement>('[data-row-id]')].filter(shown).map((el) => ({ id: el.dataset.rowId!, text: words(el) })),
   };
@@ -209,7 +213,7 @@ async function visit(page: Page, s: Screen) {
     await page.waitForLoadState('networkidle').catch(() => {});
   }
   await expect(page.locator('main h1').first()).toBeVisible();
-  return page.evaluate(readScreen);
+  return page.evaluate(readScreen, false);
 }
 
 async function open(browser: Browser, baseURL: string, device: typeof PHONE | typeof DESK): Promise<Page> {
@@ -235,6 +239,13 @@ for (const [device, size] of [
         wrong.push(...read.wide.map((x) => `${s.name} · wider than its box · ${x}`), ...read.small.map((x) => `${s.name} · small target · ${x}`));
         if (read.sideways > 0) wrong.push(`${s.name} · the page scrolls sideways by ${read.sideways} px`);
         if (read.empty > 1) wrong.push(`${s.name} · ${read.empty} px of nothing below the content`);
+        if (device === 'phone') return;
+        await page.setViewportSize(SMALL_TABLET);
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const small = await page.evaluate(readScreen, true);
+        wrong.push(...small.wide.map((x) => `${s.name} · wider than its box on a screen of ${SMALL_TABLET.width} · ${x}`));
+        if (small.sideways > 0) wrong.push(`${s.name} · a page of ${SMALL_TABLET.width} scrolls sideways by ${small.sideways} px`);
+        await page.setViewportSize(TABLET.viewport);
       });
     }
     expect(wrong).toEqual([]);

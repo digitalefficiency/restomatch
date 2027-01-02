@@ -173,7 +173,7 @@ export function OrdersTable({
               <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-right font-medium">{t('columns.lines')}</th>
               {showMoney ? <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-right font-medium">{t('columns.total')}</th> : null}
               {canReorder ? (
-                <th scope="col" className="w-14 px-2 py-3">
+                <th scope="col" className="w-14 px-2 py-3 max-lg:w-12 max-lg:px-0.5">
                   <span className="sr-only">{t('columns.actions')}</span>
                 </th>
               ) : null}
@@ -188,7 +188,7 @@ export function OrdersTable({
                 data-row-id={o.id}
               >
                 {!hideSupplier && (
-                  <td className="min-w-28 px-[var(--cell-px)] py-3 first:ps-4 font-medium text-ink [overflow-wrap:anywhere]">
+                  <td className="max-w-40 break-words px-[var(--cell-px)] py-3 first:ps-4 font-medium text-ink">
                     {/* The row's one link, stretched over the whole row. */}
                     <Link
                       href={`/dashboard/orders/${o.id}`}
@@ -231,7 +231,7 @@ export function OrdersTable({
                 <td className="px-[var(--cell-px)] py-3 first:ps-4 text-right tabular-nums text-muted">{formatNumber(o.lineCount, locale)}</td>
                 {showMoney ? <td className="px-[var(--cell-px)] py-3 first:ps-4 text-right tabular-nums text-ink">{total(o.totalEstimated)}</td> : null}
                 {canReorder ? (
-                  <td className="px-2 py-0 text-end">
+                  <td className="px-2 py-0 text-end max-lg:px-0.5">
                     {reorderable(o) ? (
                       <RowMenu
                         label={t('list.more', { supplier: supplier(o), ref: ltrIsolate(`#${poRefOf(o.id)}`) })}
