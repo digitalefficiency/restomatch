@@ -1,5 +1,5 @@
 import { Children, cloneElement, isValidElement, useId, type ReactElement } from 'react';
-import { OctagonAlert } from 'lucide-react';
+import { OctagonAlert, Search } from 'lucide-react';
 import { cnMerge as cn } from './cn';
 
 // No width here: fields are full-width unless `fullWidth={false}`, in which case
@@ -41,11 +41,29 @@ export function Select({
 }
 
 /**
- * Field v2 (a11y-11, auth-21): label above, then the hint, then the control,
- * then the error (which replaces nothing — both stay linked). The single child
- * control gets `id`, `aria-describedby` (hint + error) and `aria-invalid`
- * injected, so hints and errors are announced. `optional` marks the minority
- * of fields "(רשות)" — pass the localized text.
+ * A field in the row over a list (search, then filters, then export), which has one height: 36 px at a desk, and 44
+ * under a finger, where globals.css lifts every field and button. The row's buttons are `Button size="md"`, as high.
+ */
+export const rowControl = 'h-9 py-0 text-body-sm';
+
+/** The search of a list, first in its row. `className` is of the whole, for its width; everything else is the input's. */
+export function SearchField({ className, ...rest }: Omit<React.ComponentPropsWithRef<'input'>, 'type'>) {
+  return (
+    <div className={cn('relative', className)}>
+      <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-tertiary" aria-hidden="true" />
+      <Input type="search" enterKeyHint="search" autoComplete="off" {...rest} className={cn(rowControl, 'ps-9')} />
+    </div>
+  );
+}
+
+/**
+ * Field v2 (a11y-11, auth-21): the label, the control, and under it the hint
+ * and the error (which replaces nothing — both stay linked). Nothing stands
+ * between the label and the control, so the fields of a row are on one line
+ * whether or not one of them has a hint. The single child control gets `id`,
+ * `aria-describedby` (hint + error) and `aria-invalid` injected, so hints and
+ * errors are announced. `optional` marks the minority of fields "(רשות)" —
+ * pass the localized text.
  */
 export function Field({
   label,
@@ -91,12 +109,12 @@ export function Field({
         {label}
         {optional ? <span className="ms-1 font-normal text-fg-tertiary">{optional}</span> : null}
       </label>
+      {control}
       {hint ? (
-        <p id={hintId} className="-mt-0.5 mb-1.5 text-caption text-fg-secondary">
+        <p id={hintId} className="mt-1.5 text-caption text-fg-secondary">
           {hint}
         </p>
       ) : null}
-      {control}
       {error ? (
         <p id={errorId} className="mt-1.5 flex items-start gap-1.5 text-body-sm text-danger">
           <OctagonAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

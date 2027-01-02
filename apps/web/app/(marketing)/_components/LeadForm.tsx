@@ -352,7 +352,7 @@ function LeadFormInner({ cta, action }: { cta: string; action: LeadFormAction })
   );
 }
 
-/** Label → (hint) → control → error, the error tied to the control by id (`<id>-error`). */
+/** Label → control → (hint) → error, the error tied to the control by id (`<id>-error`). */
 function LeadField({
   id,
   label,
@@ -371,12 +371,12 @@ function LeadField({
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-muted">
         {label}
       </label>
+      {children}
       {hint ? (
-        <p id={`${id}-hint`} className="-mt-1 mb-1.5 text-xs text-muted">
+        <p id={`${id}-hint`} className="mt-1.5 text-xs text-muted">
           {hint}
         </p>
       ) : null}
-      {children}
       {error ? (
         <p id={`${id}-error`} className="mt-1.5 text-sm font-medium text-danger">
           {error}

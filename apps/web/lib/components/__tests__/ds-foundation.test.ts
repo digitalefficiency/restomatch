@@ -16,7 +16,7 @@ import { StatusChip, CountBadge } from '../feedback/StatusChip';
 import { creepStep } from '../data-viz/palette';
 import { Money } from '../money/Money';
 import { daysUntil, deadlineTone, exactText, formatDay, MONEY_DECIMALS, splitGlyph, stateClass } from '../money/format';
-import { formatDateField, monthGrid, normalizeDecimal, parseDateInput, parseMoneyInput, parseQuantityInput } from '../form/parse';
+import { addMonths, dateProblem, formatDateField, monthGrid, normalizeDecimal, parseDateInput, parseMoneyInput, parseQuantityInput } from '../form/parse';
 
 // Loosely typed createElement: two @types/react majors are hoisted in the workspace (STATE.md).
 const h = createElement as unknown as (type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]) => ReactElement;
@@ -135,8 +135,26 @@ describe('form parsers (MoneyInput / QuantityInput / DateField)', () => {
     expect(parseDateInput('25102026')).toBe('2026-10-25');
     expect(parseDateInput('31.02.2026')).toBeNull();
     expect(parseDateInput('10/25/2026')).toBeNull(); // US order is not accepted
-    expect(formatDateField('2026-10-01', 'he')).toBe('01.10.2026');
-    expect(formatDateField('2026-10-01', 'en')).toBe('01/10/2026');
+    expect(parseDateInput('2026-10-25')).toBe('2026-10-25'); // pasted from a file
+    // While it is typed, "1.12.20" is on its way to 1.12.2026: only a whole year counts.
+    expect(parseDateInput('1.12.20', { wholeYear: true })).toBeNull();
+    expect(parseDateInput('1.12.2026', { wholeYear: true })).toBe('2026-12-01');
+    // With dots in every language: 01/12/2026 reads as 12 January to whoever writes the month first.
+    expect(formatDateField('2026-12-01')).toBe('01.12.2026');
+  });
+  it('a month later keeps the day, and the last one where there is no such day', () => {
+    expect(addMonths('2026-12-31', 2)).toBe('2027-02-28');
+    expect(addMonths('2027-03-31', -1)).toBe('2027-02-28');
+    expect(addMonths('2027-01-15', -12)).toBe('2026-01-15');
+    expect(addMonths('2028-02-29', 12)).toBe('2029-02-28');
+  });
+  it('a date outside its range is not a wrong form: each says what it is', () => {
+    const range = { min: '2026-10-01', max: '2026-10-31' };
+    expect(dateProblem('', range)).toBeNull();
+    expect(dateProblem('15.10.2026', range)).toBeNull();
+    expect(dateProblem('30.9.2026', range)).toBe('early');
+    expect(dateProblem('1.11.2026', range)).toBe('late');
+    expect(dateProblem('31.02.2026', range)).toBe('format');
   });
   it('the calendar grid starts on Sunday (א׳)', () => {
     const grid = monthGrid(2026, 9); // October 2026: the 1st is a Thursday
@@ -161,8 +179,8 @@ describe('component contracts', () => {
     const html = render(h(Field, { label: 'שם', htmlFor: 'n', hint: 'רמז', error: 'שגיאה', children: h(Input, { id: 'n' }) }));
     expect(html).toContain('aria-describedby="n-hint n-error"');
     expect(html).toContain('aria-invalid="true"');
-    // hint sits between the label and the control
-    expect(html.indexOf('n-hint')).toBeLessThan(html.indexOf('<input'));
+    // Nothing stands between the label and the control: the hint and then the error are under it.
+    expect(html).toMatch(/<\/label><input[^>]*\/?><p id="n-hint"[^>]*>רמז<\/p><p id="n-error"/);
   });
 
   it('Field gives an id-less control an id the label points to, and leaves wrappers alone', () => {

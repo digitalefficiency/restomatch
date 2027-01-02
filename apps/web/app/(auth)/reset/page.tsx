@@ -28,7 +28,6 @@ export default async function ResetPage({ searchParams }: PageProps) {
 
   // ── Mode 2: a reset token is present → choose a new password ──
   if (token) {
-    const describedBy = ['password-hint', error ? 'reset-error' : ''].filter(Boolean).join(' ');
     return (
       <AuthShell>
         <h1 className="mb-2 text-2xl font-bold text-ink">{t('reset.chooseTitle')}</h1>
@@ -45,14 +44,8 @@ export default async function ResetPage({ searchParams }: PageProps) {
         ) : null}
         <form action={resetPasswordAction} className="space-y-4">
           <input type="hidden" name="token" value={token} />
-          <div>
-            <label htmlFor="password" className="mb-1 block text-sm font-medium text-muted">
-              {t('reset.newPassword')}
-            </label>
-            {/* auth-23: the rule is said BEFORE typing, between label and field. */}
-            <p id="password-hint" className="mb-1.5 text-sm text-muted">
-              {t('setPassword.hint', { min: MIN_PASSWORD_LENGTH })}
-            </p>
+          {/* auth-23: the rule is said before typing, not first as an error. */}
+          <Field label={t('reset.newPassword')} htmlFor="password" hint={t('setPassword.hint', { min: MIN_PASSWORD_LENGTH })}>
             <PasswordInput
               id="password"
               name="password"
@@ -62,10 +55,10 @@ export default async function ResetPage({ searchParams }: PageProps) {
               dir="ltr"
               showLabel={t('signin.showPassword')}
               hideLabel={t('signin.hidePassword')}
-              aria-describedby={describedBy}
+              aria-describedby={error ? 'reset-error' : undefined}
               aria-invalid={error === 'policy' || error === 'mismatch' || undefined}
             />
-          </div>
+          </Field>
           <Field label={t('reset.confirm')} htmlFor="confirm">
             <PasswordInput
               id="confirm"
