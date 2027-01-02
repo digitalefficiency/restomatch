@@ -70,6 +70,22 @@ export const he = {
     ocrFailed: 'לא הצלחנו לקרוא את החשבונית. הזינו ידנית או צלמו שוב.',
     ocrQuota: 'מכסת הסריקות החודשית נגמרה. הזינו את הנתונים ידנית.',
     ocrPending: 'החשבונית עדיין בקריאה. רעננו את העמוד בעוד דקה.',
+    /** UI-14: what a role that cannot correct reads in the editor's place. */
+    readOnly: {
+      unread: 'החשבונית לא נקראה.',
+      quota: 'החשבונית לא נקראה, מכסת הסריקות החודשית נגמרה.',
+      typed: 'השורות הוקלדו ידנית.',
+      waits: 'את הפרטים משלימים ניהול או בעלים, והיא כבר מחכה אצלם.',
+      completes: 'את הפרטים משלימים ניהול או בעלים.',
+      corrects: 'את הפרטים מתקנים ניהול או בעלים.',
+      duplicateOf: 'חשבונית כפולה אפשרית: מספר {number} כבר קיים אצל הספק.',
+      wrongNumber: 'מספר שגוי מתקנים ניהול או בעלים.',
+      excl: 'סכום לפני מע״מ',
+      vat: 'מע״מ',
+      incl: 'סכום כולל מע״מ',
+      notTyped: 'עוד לא הוקלד',
+      notRead: 'עוד לא נקרא',
+    },
     showHebrew: 'הציגו מקור בעברית',
   },
   status: {
@@ -211,6 +227,9 @@ export const he = {
     lowConfidence: 'זוהה בביטחון נמוך, בדקו מול המסמך',
     editMode: 'ערכו נתוני סריקה',
     exitEdit: 'סיימו עריכה',
+    /** UI-14: the same button for a role that reads the scan data and cannot change it. */
+    showData: 'הציגו נתוני סריקה',
+    hideData: 'הסתירו נתוני סריקה',
     rematched: 'הותאמה מחדש · פער {before} ← {after}',
     rematchFailed: 'השמירה הצליחה אבל ההתאמה מחדש נכשלה, נסו שוב',
     duplicate: 'ייתכן תשלום כפול: מספר {number} כבר קיים אצל הספק הזה.',

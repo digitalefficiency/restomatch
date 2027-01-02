@@ -71,7 +71,9 @@ export function Transfers({ data, ids, leaveOut, isOwner }: { data: TransfersDat
         <Link href={`/dashboard/suppliers/${r.supplierId}?tab=details#bank`} className="touch-target ms-2 inline-flex min-h-6 items-center font-medium text-fg underline underline-offset-2 print:hidden">
           {t('list.addDetails')}
         </Link>
-      ) : null}
+      ) : (
+        <span className="print:hidden"> · {t('list.ownerAdds')}</span>
+      )}
     </span>
   );
 

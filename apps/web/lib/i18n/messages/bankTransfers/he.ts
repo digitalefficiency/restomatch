@@ -63,6 +63,7 @@ export const he = {
     incl: 'כולל מע״מ',
     noDetails: 'אין פרטי בנק',
     addDetails: 'הוסיפו',
+    ownerAdds: 'הבעלים מוסיפים אותם',
     off: 'אחרי קיזוז של {amount}',
     inOtherFile: 'זיכוי כבר ירד בקובץ קודם',
     total: 'סה״כ, {count, plural, one {ספק אחד} other {# ספקים}}',
@@ -92,6 +93,9 @@ export const he = {
       detailsUnreadable: 'פרטי הבנק לא נקראים, הזינו אותם שוב',
       detailsDoNotFit: 'פרטי הבנק ארוכים מדי לקובץ',
     },
+    /** UI-14: for who cannot type bank details. */
+    unreadable: 'פרטי הבנק לא נקראים',
+    ownerUpdates: 'את פרטי הבנק מעדכנים הבעלים.',
     payOn: 'יום התשלום בבנק',
     build: 'הורידו קובץ לבנק',
     built: 'הקובץ ירד, העלו אותו לאתר הבנק',

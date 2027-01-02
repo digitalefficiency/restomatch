@@ -16,6 +16,7 @@ import { formatNumber } from '@/lib/i18n/format';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { localizeServerError } from '@/lib/serverErrors';
 import { HebrewToggle, ItemName, useUnitLabel } from '@/app/showcase/receiver/_steps/english';
+import { ReadOnlyDetails, ReadOnlyNotices, whoCompletes } from './correction-read';
 
 type Invoice = inferRouterOutputs<AppRouter>['receiving']['getInvoice'];
 type Line = Invoice['lines'][number];
@@ -42,12 +43,15 @@ export function InvoiceCorrection({
   invoice,
   canEdit,
   canRematch = canEdit,
+  waits = false,
   lineBadges,
 }: {
   invoice: Invoice;
   canEdit: boolean;
   /** `invoice.correct` (owner, manager, bookkeeper): a save re-matches automatically. */
   canRematch?: boolean;
+  /** On the list of invoices that wait for management or the owner (`invoices.needsLines`), which is what makes their task. */
+  waits?: boolean;
   /** Optional server-rendered per-line badges (e.g. wave-1 "over contract"), keyed by line id. */
   lineBadges?: Record<string, React.ReactNode>;
 }) {
@@ -76,6 +80,8 @@ export function InvoiceCorrection({
 
   // B8: hand-entered lines (an invoice the OCR could not read / held for review).
   const linesEditable = canEdit && !consolidated && invoice.linesEditable;
+  const who = canEdit ? null : whoCompletes(invoice, waits);
+  const missingLines = who?.place === 'lines' ? who : null;
   // A month invoice may list only its notes: no empty table, and nothing to add.
   const noTable = consolidated && invoice.lines.length === 0;
   /** poLineId: the order line this hand line bills ('' = a line that was not ordered). */
@@ -348,7 +354,9 @@ export function InvoiceCorrection({
         </p>
       )}
 
-      {invoice.duplicateOf ? (
+      {!canEdit ? <ReadOnlyNotices invoice={invoice} waits={waits} /> : null}
+
+      {canEdit && invoice.duplicateOf ? (
         <div
           role="status"
           data-testid="invoice-duplicate-notice"
@@ -358,7 +366,7 @@ export function InvoiceCorrection({
         </div>
       ) : null}
 
-      {invoice.ocrFailed || invoice.status === 'ocr_pending' ? (
+      {canEdit && (invoice.ocrFailed || invoice.status === 'ocr_pending') ? (
         <div
           role="status"
           data-testid={invoice.ocrFailed ? 'invoice-ocr-failed' : 'invoice-ocr-pending'}
@@ -440,30 +448,33 @@ export function InvoiceCorrection({
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label={t('correction.number')} htmlFor="inv-num">
-            <Input id="inv-num" value={num_} onChange={(e) => setNum(e.target.value)} disabled={!canEdit} maxLength={120} />
-          </Field>
-          <Field label={t('correction.date')} htmlFor="inv-date">
-            <DateField id="inv-date" value={date || null} onValueChange={(v) => setDate(v ?? '')} disabled={!canEdit} />
-          </Field>
-          <Field label={t('correction.exclVat')} htmlFor="inv-excl">
-            <MoneyInput id="inv-excl" value={excl} onValueChange={setExcl} disabled={!canEdit} />
-          </Field>
-          <Field label={t('correction.vat')} htmlFor="inv-vat">
-            <MoneyInput id="inv-vat" value={vat} onValueChange={setVat} disabled={!canEdit} />
-          </Field>
-          <Field label={t('correction.inclVat')} htmlFor="inv-incl">
-            <MoneyInput id="inv-incl" value={incl} onValueChange={setIncl} disabled={!canEdit} />
-          </Field>
-        </div>
-
-        {canEdit && (
-          <div className="mt-4">
-            <Button variant="secondary" size="sm" loading={updateHeader.isPending} onClick={saveHeader}>
-              {t('correction.saveDetails')}
-            </Button>
-          </div>
+        {canEdit ? (
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label={t('correction.number')} htmlFor="inv-num">
+                <Input id="inv-num" value={num_} onChange={(e) => setNum(e.target.value)} maxLength={120} />
+              </Field>
+              <Field label={t('correction.date')} htmlFor="inv-date">
+                <DateField id="inv-date" value={date || null} onValueChange={(v) => setDate(v ?? '')} />
+              </Field>
+              <Field label={t('correction.exclVat')} htmlFor="inv-excl">
+                <MoneyInput id="inv-excl" value={excl} onValueChange={setExcl} />
+              </Field>
+              <Field label={t('correction.vat')} htmlFor="inv-vat">
+                <MoneyInput id="inv-vat" value={vat} onValueChange={setVat} />
+              </Field>
+              <Field label={t('correction.inclVat')} htmlFor="inv-incl">
+                <MoneyInput id="inv-incl" value={incl} onValueChange={setIncl} />
+              </Field>
+            </div>
+            <div className="mt-4">
+              <Button variant="secondary" size="sm" loading={updateHeader.isPending} onClick={saveHeader}>
+                {t('correction.saveDetails')}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <ReadOnlyDetails invoice={invoice} waits={waits} />
         )}
       </Card>
 
@@ -606,6 +617,7 @@ export function InvoiceCorrection({
               <tr>
                 <td colSpan={canEdit ? 6 : 5} className="px-4 py-6 text-center text-subtle">
                   {linesEditable ? t('correction.noLinesAddBelow') : t('correction.noLines')}
+                  {missingLines ? <span data-testid="invoice-who-completes"> {t(`correction.readOnly.${missingLines.text}`)}</span> : null}
                 </td>
               </tr>
             )}

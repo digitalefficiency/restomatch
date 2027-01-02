@@ -167,8 +167,9 @@ export default async function InvoiceCockpitPage({
     fromLabel: t(`cockpit.from.${from}`),
     // Back to the list's own place: its view and its month, as the list's links carry them.
     fromHref: FROM_HREF[from] + (from === 'register' && listQuery ? `?${listQuery}` : ''),
-    editMode: t('cockpit.editMode'),
-    exitEdit: t('cockpit.exitEdit'),
+    // Who cannot correct opens the same data to read it (UI-14): the button promises no more than that.
+    editMode: t(canEdit ? 'cockpit.editMode' : 'cockpit.showData'),
+    exitEdit: t(canEdit ? 'cockpit.exitEdit' : 'cockpit.hideData'),
     duplicateTemplate: t('cockpit.duplicate', { number: '{number}' }),
     prev: t('cockpit.prev'),
     next: t('cockpit.next'),
@@ -331,6 +332,8 @@ export default async function InvoiceCockpitPage({
             invoice={copyQuestion ? { ...invoice, duplicateOf: null } : invoice}
             canEdit={canEdit}
             canRematch={canRematch}
+            // The very read that makes the task of management and of the owner: "already waits" is said only when it does.
+            waits={valueOf(needsRes)?.rows.some((r) => r.id === invoiceId) ?? false}
             lineBadges={mergeLineBadges(overContract, dockPrice)}
           />
         }

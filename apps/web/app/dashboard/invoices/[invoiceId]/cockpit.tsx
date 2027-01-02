@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileWarning, FileX, Pencil, X } from 'lucide-react';
+import { Eye, FileWarning, FileX, Pencil, X } from 'lucide-react';
 import type { Locale } from '@/lib/i18n/config';
 import { useDir, useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
@@ -513,7 +513,10 @@ export function Cockpit({
           timeZone={timeZone}
         />
       ) : null}
-      {canRematch ? (
+      {/* UI-14: nothing but the details to read, and nobody here to change them: they stand without a button that closes them. */}
+      {canRematch && startEditing && !canFixNumber && d.lines.length === 0 ? (
+        editor
+      ) : canRematch ? (
         <div className="space-y-3">
           <button
             type="button"
@@ -522,7 +525,7 @@ export function Cockpit({
             className={cn('inline-flex h-10 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body-sm font-semibold text-ink hover:bg-surface-2', FOCUS)}
             data-testid="cockpit-edit-toggle"
           >
-            {editing ? <X className="h-4 w-4" aria-hidden="true" /> : <Pencil className="h-4 w-4" aria-hidden="true" />}
+            {editing ? <X className="h-4 w-4" aria-hidden="true" /> : canFixNumber ? <Pencil className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
             {editing ? t.exitEdit : t.editMode}
           </button>
           {editing ? editor : null}

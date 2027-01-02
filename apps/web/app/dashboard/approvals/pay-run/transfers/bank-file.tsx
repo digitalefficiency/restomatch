@@ -92,10 +92,11 @@ export function BankFile({ data, leaveOut, reading, file, isOwner, nameOf }: { d
               <ul className="mt-1 space-y-1 text-row-sub text-fg-secondary">
                 {out.map((r) => (
                   <li key={r.supplierId} data-row="">
-                    <bdi className="font-medium text-fg">{nameOf(r)}</bdi> · {t(`file.reason.${r.notInFile!}`)}
+                    <bdi className="font-medium text-fg">{nameOf(r)}</bdi> · {t(!isOwner && r.notInFile === 'detailsUnreadable' ? 'file.unreadable' : `file.reason.${r.notInFile!}`)}
                   </li>
                 ))}
               </ul>
+              {isOwner ? null : <p className="mt-1 text-row-sub text-fg-secondary">{t('file.ownerUpdates')}</p>}
             </div>
           ) : null}
           {ready ? (
