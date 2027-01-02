@@ -259,29 +259,30 @@ for (const { who, gap } of FACES) {
           expect(at.name!.top, where).toBeGreaterThan(56); // under the head of the app
           expect(at.item!.bottom, `${where}: name and item above the bar`).toBeLessThanOrEqual(at.bar!.top);
           if (viewport !== PHONE) continue;
-          // The approved drawing: the name at 368, the quantities at 491, an owner's bar from 652.
+          // The approved drawing: the name at 368, the quantities at 491, an owner's bar from 652 (a manager's from 626).
           expect(at.name!.top, where).toBeLessThanOrEqual(376);
           expect(at.quantities!.bottom, `${where}: the quantities above the bar`).toBeLessThanOrEqual(at.bar!.top);
-          if (who !== 'manager') expect(at.bar!.top, `${where}: the bar`).toBeGreaterThanOrEqual(640);
+          expect(at.bar!.top, `${where}: the bar`).toBeGreaterThanOrEqual(who === 'manager' ? 615 : 640);
         }
       });
     }
   });
 }
 
-test('2 · after a decision the next gap is in sight above the bar, with the undo in it', async ({ browser }) => {
-  for (const viewport of [PHONE, SMALL]) {
+test('2 · after a decision the next gap stands above the bar with its quantities and its prices, also while the undo is in it', async ({ browser }) => {
+  for (const [who, viewport] of [['chain', PHONE], ['chain', SMALL], ['manager', PHONE], ['manager', SMALL]] as const) {
     await db(freshGaps);
-    await as(browser, 'chain', viewport, async (page) => {
+    await as(browser, who, viewport, async (page) => {
       await openDesk(page);
+      const first = await evidence(page).getAttribute('data-id');
       await approve(page).tap();
       await expect(bar(page).getByTestId('approvals-undo-button')).toBeVisible();
-      await expect(evidence(page)).toHaveAttribute('data-id', gaps.last!.id);
+      await expect(evidence(page)).not.toHaveAttribute('data-id', first!);
       await expect
         .poll(async () => {
           const at = await places(page);
-          return at.name!.top >= 56 && at.item!.bottom <= at.bar!.top;
-        }, { message: `${viewport.width}: name and item in sight` })
+          return at.name!.top >= 56 && at.table!.bottom <= at.bar!.top;
+        }, { message: `${who} ${viewport.width}: from the name to the last row of the table` })
         .toBe(true);
     });
   }

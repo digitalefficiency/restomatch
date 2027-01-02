@@ -18,6 +18,7 @@ export const CHIP = 'max-sm:[@media(max-height:700px)]:mb-2 max-sm:[@media(max-h
 export const HEAD_LINES = 'max-sm:[@media(max-height:700px)]:pb-1';
 /** The gap's name under its place and arrows. */
 export const NAME = 'max-sm:[@media(max-height:700px)]:mt-1';
-/** The bar: the pass-on button and the line of what comes next share a row, and give back what the item's line took. */
+/** The bar on any phone: the pass-on button and the line of what comes next share a row, and so give back what the item's
+ *  line took. */
 export const BAR_FOOT =
-  'max-sm:[@media(max-height:700px)]:[&>button]:w-auto max-sm:[@media(max-height:700px)]:[&>button]:flex-auto max-sm:[@media(max-height:700px)]:[&>button~p]:w-auto max-sm:[@media(max-height:700px)]:[&>button~p]:flex-auto';
+  'max-sm:[&>button]:w-auto max-sm:[&>button]:flex-auto max-sm:[&>button~p]:w-auto max-sm:[&>button~p]:flex-auto';

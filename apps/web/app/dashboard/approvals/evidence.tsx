@@ -158,7 +158,7 @@ export function EvidencePanel({
     </div>
   ) : null;
   const proof = g ? (
-    <div key="proof">
+    <div key="proof" data-desk-figures="">
       <Proof g={g} doc={doc} mode={mode} compact={compact} decided={decided != null} />
       {cur ? <ClaimNote g={cur} /> : null}
     </div>

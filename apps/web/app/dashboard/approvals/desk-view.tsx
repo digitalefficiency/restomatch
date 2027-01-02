@@ -45,14 +45,25 @@ function primaryOf(root: HTMLElement): HTMLElement | null {
 /** The undo message in the bar, with its space: it comes when the server has answered. */
 const UNDO_IN_BAR = 72;
 
-/** UI-13 · under 1024 px the bar is fixed over the page: with the undo message, would it stand on the gap's name or item? */
-function barOnName(root: HTMLElement): boolean {
-  const bar = root.querySelector('[data-pane="decision"]');
+/**
+ * What goes to the top of a narrow window to bring the gap into sight, or null when it is in sight. Its name always is.
+ * A gap just brought up (`whole`, UI-13) also shows its item and its figures (the three documents, or the calculation)
+ * above the bar, which under 1024 px is fixed over the page, as tall as it is with the undo message. The evidence goes
+ * up from its first line, or from the gap's name in a window too short for that.
+ */
+function outOfSight(root: HTMLElement, whole: boolean): Element | null {
+  const top = root.querySelector('[data-desk-evidence]');
+  if (!top) return null;
+  const box = (el: Element) => el.getBoundingClientRect();
   const name = root.querySelector('[data-desk-heading]');
-  if (!bar || !name || getComputedStyle(bar).position !== 'fixed') return false;
-  const item = name.nextElementSibling?.matches('p') ? name.nextElementSibling : name;
-  const coming = bar.querySelector('[data-testid="approvals-undo"]') ? 0 : UNDO_IN_BAR;
-  return item.getBoundingClientRect().bottom > bar.getBoundingClientRect().top - coming;
+  const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const passed = box(name ?? top).top < (name ? head - 1 : 0);
+  const bar = root.querySelector('[data-pane="decision"]');
+  if (!whole || !name || !bar || getComputedStyle(bar).position !== 'fixed') return passed ? top : null;
+  const end = box(root.querySelector('[data-desk-figures]')?.firstElementChild ?? name).bottom;
+  const free = box(bar).top - (bar.querySelector('[data-testid="approvals-undo"]') ? 0 : UNDO_IN_BAR);
+  if (!passed && end <= free) return null;
+  return end - box(top).top <= free - head ? top : name;
 }
 
 interface ResolveCtx {
@@ -162,14 +173,9 @@ export function DeskView({
       const narrow = !wide || mode === 'single';
       const moved = target != null && target !== document.activeElement;
       if (moved) target.focus({ preventScroll: narrow });
-      // UI-13: a gap brought up shows its name and its item, also when focus had nowhere to go (the next gap's button
-      // is the one just pressed), and above the bar as tall as it is with the undo message (a short phone).
+      // UI-13: also when focus had nowhere to go (the next gap's button is the one just pressed).
       const bringsGap = (focus.to === 'row' && !focus.onlyIfLost) || focus.to === 'primary';
-      if (target && narrow && (moved || bringsGap)) {
-        const top = root.querySelector('[data-desk-evidence]');
-        const hidden = top != null && (top.getBoundingClientRect().top < 0 || (bringsGap && barOnName(root)));
-        if (top instanceof HTMLElement && hidden) top.scrollIntoView({ block: 'start' });
-      }
+      if (target && narrow && (moved || bringsGap)) outOfSight(root, bringsGap)?.scrollIntoView({ block: 'start' });
     }
     consumeFocus();
   }, [focus, consumeFocus, wide, mode, currentId]);

@@ -716,6 +716,11 @@ and on a phone the desk shows one gap at a time. The desk's height follows the w
 the who-and-why line, the read-only sentence, the place counted over every group ("2 מתוך 4"), and the rules
 card as a sheet.
 
+Since `UI-13` (owner, 02.01.2027) a phone and a tablet show first what is decided: the gap's name and its item
+stand above the bar without a scroll, also at 360×640, and at 390×844 the three documents too. Under 1024 px the
+who line comes after the documents, a chain's branches are one folded line below the gap, and the bar begins with
+the gap and its item: "הפער 38.70 ₪ לפני מע״מ · עגבניות שרי". At a desk the order is as it was.
+
 ### 5.2 The queue
 
 **Head.** Line 1: "2 פערים אצלכם, ₪143.50 לפני מע״מ." / "פער אחד אצלכם, …" / "אין פער שמחכה לכם." / "אין פערים
@@ -735,6 +740,8 @@ line (the rule's phrase with a full stop), said once and never cut: it takes the
 (the owner's approval of 31.12.2026, proposal 21 of `docs/ux/unslop/AUDIT.he.md`). A rule with no phrase shows the
 gap's kind there, and a phrase that does not name the gap (a band of amounts, a pass-on) follows it; at the end the amount and under it the days it waits ("10 ימים",
 "מהיום"). A decided row, in calm grey: the amount and "נוסף לבקשת הזיכוי · בעלים" or "הפער: שולם כפי שחויב".
+A long item name takes a second line and is cut between words, never inside a number; the picked row shows it whole
+(`UI-13`).
 
 **Keys** (the queue holds the focus): ↑ ↓ or J K move; 1 "בקשת זיכוי"; 2 "שלמו כפי שחויב" (asks why); 3
 "העבירו לבעלים" (where `canEscalate` allows it, section 2.7); Z "ביטול"; Home, End, PageUp, PageDown. The legend
@@ -790,7 +797,7 @@ focus stays inside and returns to the link. Its numbers come from `settings.effe
 | State | What shows |
 | --- | --- |
 | Loading | DS3-04's skeleton. |
-| Nothing open for anyone, nothing decided today | "הכול מטופל" with a grey mark and "פערים חדשים יופיעו כאן". |
+| Nothing open for anyone, nothing decided today | "הכול מטופל" with a grey mark and "פערים חדשים יופיעו כאן". When credit requests wait to be sent, or another branch of this person's waits, the way there takes that sentence's place (`UI-13`). |
 | Nothing for the viewer, gaps open for others | Never "הכול מטופל": the head says "אין פער שמחכה לכם.", the own group says what will arrive, the others' rows show. |
 | Decided | The row drops to "הוחלט היום", for every role, with the result and the role; it can be picked and stepped through; it is still there after a reload; an undone decision leaves it. |
 | Held | Not this screen's word. That any open gap holds its invoice is said on the pay run. |

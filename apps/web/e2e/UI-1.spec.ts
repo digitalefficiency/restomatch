@@ -8,7 +8,8 @@ import { e2eSql } from './helpers';
  * sees them, so a later change cannot bring the old form back:
  *   1  · the decision bar of the approvals desk and of one invoice: every button stands inside the window, under the
  *        edges of what is decided; the two decisions are side by side; the bar is no taller than approved (owner 97,
- *        manager 149 on a phone and 103 on a tablet; they were 171 and 223, and a tablet cut 10 px off each side);
+ *        manager 149 on a phone and 103 on a tablet; they were 171 and 223, and a tablet cut 10 px off each side),
+ *        and 28 more since UI-13 for the line above the buttons that says on which item they act;
  *   8  · the home: every verb is one line, and the sums keep one column; the suppliers' cards: the buttons in one corner
  *        of every card, and mail, WhatsApp and call as tall as a finger;
  *   11 · a supplier's purchases by month run the way the leak's months do: the newest month on the same side;
@@ -216,10 +217,12 @@ async function insideTheColumn(page: Page, bar: Locator, where: string) {
   expect(await sideways(page), where).toBe(0);
 }
 
+/** UI-13: one line above the buttons, the item they act on (20 px, and 8 under it). */
+const ITEM_LINE = 28;
 /** At most, in px: the two decisions in one row, and a manager's pass-on beside them (a tablet) or under them (a phone). */
 const TALLEST: Record<Decider, Record<number, number>> = {
-  owner: { [PHONE.width]: 98, [TABLET.width]: 104 },
-  manager: { [PHONE.width]: 150, [TABLET.width]: 104 },
+  owner: { [PHONE.width]: 98 + ITEM_LINE, [TABLET.width]: 104 + ITEM_LINE },
+  manager: { [PHONE.width]: 150 + ITEM_LINE, [TABLET.width]: 104 + ITEM_LINE },
 };
 
 for (const role of ['owner', 'manager'] as const) {
