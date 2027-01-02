@@ -808,7 +808,8 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
           {copy.keysHint}
         </p>
       </div>
-      {form === 'both' ? <div className="md:hidden print:hidden">{cards}</div> : null}
+      {/* With no toolbar above them the cards already stand where they will once the page is awake. */}
+      {form === 'both' ? <div className={cn('md:hidden print:hidden', !toolbar && '!mt-0')}>{cards}</div> : null}
       {end}
     </div>
   );

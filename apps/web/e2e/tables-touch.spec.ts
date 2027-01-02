@@ -7,7 +7,7 @@ import { e2eSql } from './helpers';
  *  - on a phone and on a tablet no table is wider than the box it stands in, so nothing is cut beside the screen;
  *  - whatever is pressed with a finger has 44 by 44 px that are its own, and no other target lies over it;
  *  - the cards of a phone are the rows of the desk: the same ones, in the same order, with the same figures;
- *  - the page ends where its content ends.
+ *  - the page ends where its content ends, and a sheet of paper holds every row.
  *
  * The demo restaurant has no second branch, no dishes and no stock count, so they are added here and taken out after.
  */
@@ -252,6 +252,34 @@ for (const [device, size] of [
     await page.context().close();
   });
 }
+
+test('paper holds every row of a table that scrolls on the screen', async ({ browser, baseURL }) => {
+  const page = await open(browser, baseURL!, DESK);
+  await page.goto(`/dashboard/inventory/${ids.count}`);
+  const box = page.locator('[data-table-scroll]');
+  await expect(box).toBeVisible();
+  const outOfSight = () => box.evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(await outOfSight(), 'on the screen the table scrolls in its box').toBeGreaterThan(0);
+  await page.emulateMedia({ media: 'print' });
+  expect(await outOfSight(), 'rows that a sheet of paper leaves out').toBeLessThanOrEqual(1);
+  await page.context().close();
+
+  // From a phone too it is the table, and it stands before the browser counts the sheets.
+  const phone = await open(browser, baseURL!, PHONE);
+  await phone.goto(`/dashboard/inventory/${ids.count}`);
+  await expect(phone.locator('[data-table-scroll]')).toHaveCount(0);
+  const cards = await phone.locator('[data-mobile-cards] [data-row-id]').count();
+  expect(cards, 'the cards of a phone').toBeGreaterThan(0);
+  const after = (moment: 'beforeprint' | 'afterprint') =>
+    phone.evaluate((name) => {
+      window.dispatchEvent(new Event(name));
+      const count = (list: string) => document.querySelectorAll(`${list} [data-row-id]`).length;
+      return { inTheTable: count('[data-table-scroll]'), onCards: count('[data-mobile-cards]') };
+    }, moment);
+  expect(await after('beforeprint')).toEqual({ inTheTable: cards, onCards: 0 });
+  expect(await after('afterprint')).toEqual({ inTheTable: 0, onCards: cards });
+  await phone.context().close();
+});
 
 test('a phone has the rows of the desk: the same ones, in the same order, with every figure', async ({ browser, baseURL }) => {
   test.setTimeout(420_000);

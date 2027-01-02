@@ -1,21 +1,40 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+
+const PHONE = '(max-width: 767px)';
+let printing = false;
 
 /**
  * A table, or cards on a phone. The server does not know the screen's width, so until the page wakes up it is `both`: the
  * first HTML holds the two forms and CSS shows the right one. A phone never sees a cut table that then turns into cards.
+ * Paper gets the table from a phone too.
  */
 export function useTableForm(): 'both' | 'table' | 'cards' {
   return useSyncExternalStore(
-    (notify) => {
-      const phone = window.matchMedia('(max-width: 767px)');
-      phone.addEventListener('change', notify);
-      return () => phone.removeEventListener('change', notify);
-    },
-    () => (window.matchMedia('(max-width: 767px)').matches ? 'cards' : 'table'),
+    watchForm,
+    () => (!printing && window.matchMedia(PHONE).matches ? 'cards' : 'table'),
     () => 'both',
   );
+}
+
+function watchForm(changed: () => void) {
+  const phone = window.matchMedia(PHONE);
+  // Drawn at once: right after `beforeprint` the browser counts the sheets. Counted for cards, which are higher than
+  // rows, the last ones came out empty.
+  const print = (e: Event) => {
+    printing = e.type === 'beforeprint';
+    flushSync(changed);
+  };
+  phone.addEventListener('change', changed);
+  window.addEventListener('beforeprint', print);
+  window.addEventListener('afterprint', print);
+  return () => {
+    phone.removeEventListener('change', changed);
+    window.removeEventListener('beforeprint', print);
+    window.removeEventListener('afterprint', print);
+  };
 }
 
 const FOLDS = ['open', 'folded', 'tight'] as const;

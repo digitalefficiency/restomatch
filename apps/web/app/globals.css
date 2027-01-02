@@ -1121,10 +1121,10 @@ html[lang='ti'] .font-sans {
   }
 
   /* Coarse pointers: row links get the 44 px floor too (a11y-17), and a short name is no
-     narrower than that. Opt-in per row (`data-row-link`): nothing changes under a mouse.
+     narrower than that. Opt-in per row (`data-row-link`): nothing changes under a mouse, or on paper.
      `inline`: a link with more text under it. It is as tall to the finger, and the line keeps
      its height: the margin gives back what the padding takes (12 px: a line of 20). */
-  @media (pointer: coarse) {
+  @media screen and (pointer: coarse) {
     [data-row-link] {
       min-height: 44px;
       min-width: 44px;
