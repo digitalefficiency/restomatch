@@ -29,6 +29,7 @@ import { ViewToolbar, parseView, rangeLabel } from '@/lib/components/views';
 import { SwitchBranchButton } from './switch-button';
 import { chainSparkline, wholeShekelRows } from './display';
 import { SHOW_CAUGHT_BEFORE_PAYMENT } from '@/lib/caughtGate';
+import { PlainTable, type PlainColumn } from '@/lib/components/table/PlainTable';
 
 type Overview = Awaited<ReturnType<Awaited<ReturnType<typeof createServerCaller>>['chain']['overview']>>;
 type Alerts = Awaited<ReturnType<Awaited<ReturnType<typeof createServerCaller>>['chain']['alerts']>>;
@@ -56,8 +57,6 @@ function monthLabel(month: string, locale: Locale, style: 'long' | 'short' = 'lo
 }
 
 /** Heatmap colour by leak share of spend — calm green when clean, gold under target, orange → red over it. */
-/** Phone: only the last 3 heatmap months (the selected period's end) fit; older ones show from `sm`. */
-const HEAT_PHONE_MONTHS = 3;
 
 function heatClass(pct: number | null, leak: number): string {
   // Bands around the 1.5% pilot target. Over target (≥1.5%) gets a stronger tint +
@@ -68,7 +67,7 @@ function heatClass(pct: number | null, leak: number): string {
   if (pct < 0.015) return 'bg-gold/20 text-gold';
   if (pct < 0.02) return 'bg-warn/30 text-ink ring-1 ring-inset ring-warn/60';
   if (pct < 0.03) return 'bg-danger/30 text-ink ring-1 ring-inset ring-danger/60';
-  return 'bg-danger/50 text-ink font-semibold ring-1 ring-inset ring-danger';
+  return 'bg-danger/50 text-ink font-medium ring-1 ring-inset ring-danger';
 }
 
 export default async function ChainPage({
@@ -130,8 +129,6 @@ export default async function ChainPage({
   // Same rule for the caught / claimed split: Σ of each branch's own (dashboard) rounding.
   const caughtShown = wholeShekelRows(data.branches.map((b) => b.caughtBeforePaymentIls));
   const claimedShown = wholeShekelRows(data.branches.map((b) => b.claimedIls));
-  const rowLeak = leakShown.rows;
-  const rowSpend = spendShown.rows;
   const ils = (v: number) => formatIls(v, { locale });
   const typeLabel = (v: string) => ta(`types.${v}.label` as MessageKey<typeof approvalsHe>);
   /** A calendar day the server already worked out in Israel time ('YYYY-MM-DD'), written in full: 30.12.2026. */
@@ -157,7 +154,23 @@ export default async function ChainPage({
     const last = ymOf(new Date(new Date(data.periodEnd).getTime() - 1));
     for (const m of data.months) if (m >= first && m <= last) inPeriod.add(m);
   }
-  const phoneHidden = (i: number) => (i < data.months.length - HEAT_PHONE_MONTHS ? 'hidden sm:table-cell' : undefined);
+  const ranking = data.branches.map((b, i) => ({ ...b, leakShown: leakShown.rows[i]!, spendShown: spendShown.rows[i]! }));
+  const branchName = (b: Overview['branches'][number]) => (
+    <>
+      {b.restaurantId === data.worstBranchId ? (
+        <>
+          <StatusDot tone="leak" className="me-2 align-middle" />
+          <span className="sr-only">{t('dashboard.worst.title')}: </span>
+        </>
+      ) : null}
+      <span {...originalProps(b.name)}>{b.name}</span>
+      {b.restaurantId === data.activeRestaurantId ? <Badge tone="accent" className="ms-2">{t('dashboard.ranking.active')}</Badge> : null}
+    </>
+  );
+  const switchTo = (b: Overview['branches'][number]) =>
+    b.restaurantId === data.activeRestaurantId ? null : (
+      <SwitchBranchButton restaurantId={b.restaurantId} label={t('dashboard.ranking.switchTo')} variant="ghost" testId="chain-switch" />
+    );
 
   return (
     <div>
@@ -377,145 +390,133 @@ export default async function ChainPage({
       {/* Ranking table. */}
       <section className="mt-10">
         <SectionHeader title={t('dashboard.ranking.title')} />
-        <Card padding="none" className="overflow-x-auto">
-          <table className="w-full sm:min-w-[44rem] text-sm" data-testid="chain-ranking">
-            <thead>
-              <tr className="border-b border-line text-xs uppercase tracking-wider text-subtle">
-                <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-start font-semibold">{t('dashboard.ranking.rank')}</th>
-                <th scope="col" className="px-3 py-3 sm:px-4 text-start font-semibold">{t('dashboard.ranking.branch')}</th>
-                <th scope="col" className="px-2 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leak')}</th>
-                <th scope="col" className="px-2 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.leakPct')}</th>
-                <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.spend')}</th>
-                <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.open')}</th>
-                {compared ? <th scope="col" className="px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.ranking.trend')}</th> : null}
-                <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4"><span className="sr-only">{t('dashboard.ranking.action')}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.branches.map((b, i) => {
-                const isWorst = b.restaurantId === data.worstBranchId;
-                const isActive = b.restaurantId === data.activeRestaurantId;
-                return (
-                  <tr key={b.restaurantId} className="border-b border-line/60 last:border-0 hover:bg-surface-2/50" data-testid="chain-branch-row">
-                    <td className="hidden sm:table-cell px-3 py-3 sm:px-4 font-mono tabular-nums text-subtle">{formatNumber(b.rank, locale)}</td>
-                    {/* Phone: a least width for the name (and tighter figures), so the dot adds no line. */}
-                    <td className="min-w-[7.5rem] px-3 py-3 sm:min-w-0 sm:px-4">
-                      {isWorst ? (
-                        <>
-                          <StatusDot tone="leak" className="me-2 align-middle" />
-                          <span className="sr-only">{t('dashboard.worst.title')}: </span>
-                        </>
-                      ) : null}
-                      <span className="font-semibold text-ink" {...originalProps(b.name)}>{b.name}</span>
-                      {isActive ? <Badge tone="accent" className="ms-2">{t('dashboard.ranking.active')}</Badge> : null}
-                      {/* Phone: rank / spend / open / action columns are hidden; the action sits here. */}
-                      {isActive ? null : (
-                        <div className="mt-1.5 sm:hidden">
-                          <SwitchBranchButton restaurantId={b.restaurantId} label={t('dashboard.ranking.switchTo')} variant="ghost" testId="chain-switch" />
-                        </div>
-                      )}
-                    </td>
-                    <td className={cn('px-2 py-3 sm:px-4 text-end font-mono tabular-nums text-ink', isWorst && 'font-semibold')}>
-                      {ils(rowLeak[i]!)}
-                    </td>
-                    <td className="px-2 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{pct(b.leakPct)}</td>
-                    <td className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{ils(rowSpend[i]!)}</td>
-                    <td className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{formatNumber(b.openDiscrepancies, locale)}</td>
-                    {compared ? (
-                      <td className="px-3 py-3 sm:px-4 text-end font-mono text-xs tabular-nums" data-testid="chain-branch-delta">
-                        {b.leakDeltaIls === null ? (
-                          <span className="text-subtle">—</span>
-                        ) : b.leakDeltaIls === 0 ? (
-                          <span className="text-subtle">{t('dashboard.ranking.flat')}</span>
-                        ) : (
-                          b.thinBase ? (
-                            <span className="text-muted" data-delta="thin">
-                              {b.leakDeltaIls > 0 ? '+' : '−'}
-                              {ils(Math.abs(b.leakDeltaIls))}
-                              <span className="block text-xs text-subtle">{t('dashboard.ranking.thinBase')}</span>
-                            </span>
-                          ) : (
-                            // As the shared change (SPEC, kit "שינוי"): a rise in ink with the mark in the leak colour, a fall in green.
-                            <span className={cn('inline-flex items-center gap-1', b.leakDeltaIls > 0 ? 'text-ink' : 'text-gold')}>
-                              {/* G11: the ▲/▼ mark is drawn (no UI face has U+25B2/25BC), never mirrored. */}
-                              <Triangle className={cn('h-2 w-2 shrink-0', b.leakDeltaIls > 0 ? 'fill-danger-dot' : 'rotate-180 fill-current')} strokeWidth={0} aria-hidden="true" />
-                              <span className="sr-only">{tc(b.leakDeltaIls > 0 ? 'ds.delta.upBy' : 'ds.delta.downBy')} </span>
-                              {ils(Math.abs(b.leakDeltaIls))}
-                            </span>
-                          )
-                        )}
-                      </td>
-                    ) : null}
-                    <td className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end">
-                      {isActive ? null : (
-                        <SwitchBranchButton restaurantId={b.restaurantId} label={t('dashboard.ranking.switchTo')} variant="ghost" testId="chain-switch" />
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Card>
+        <PlainTable
+          testId="chain-ranking"
+          caption={t('dashboard.ranking.title')}
+          rows={ranking}
+          rowKey={(b) => b.restaurantId}
+          rowMarks={() => ({ 'data-testid': 'chain-branch-row' })}
+          nameIsHeader={false}
+          perLine={3}
+          tight
+          columns={[
+            {
+              id: 'rank',
+              header: t('dashboard.ranking.rank'),
+              kind: 'number',
+              mobile: 'hidden',
+              cell: (b) => <span className="text-subtle">{formatNumber(b.rank, locale)}</span>,
+            },
+            {
+              id: 'branch',
+              header: t('dashboard.ranking.branch'),
+              identity: true,
+              cell: branchName,
+              // On a card the place in the ranking stands before the name.
+              mobileCell: (b) => (
+                <>
+                  <span className="me-1 font-normal tabular-nums text-subtle">{formatNumber(b.rank, locale)}</span>{' '}
+                  {branchName(b)}
+                </>
+              ),
+            },
+            {
+              id: 'leak',
+              header: t('dashboard.ranking.leak'),
+              kind: 'money',
+              cell: (b) => <span className={cn(b.restaurantId === data.worstBranchId && 'font-medium')}>{ils(b.leakShown)}</span>,
+            },
+            { id: 'leakPct', header: t('dashboard.ranking.leakPct'), kind: 'number', cell: (b) => <span className="text-muted">{pct(b.leakPct)}</span> },
+            { id: 'spend', header: t('dashboard.ranking.spend'), kind: 'money', cell: (b) => <span className="text-muted">{ils(b.spendShown)}</span> },
+            {
+              id: 'open',
+              header: t('dashboard.ranking.open'),
+              kind: 'number',
+              cell: (b) => <span className="text-muted">{formatNumber(b.openDiscrepancies, locale)}</span>,
+            },
+            ...(compared
+              ? [
+                  {
+                    id: 'trend',
+                    header: t('dashboard.ranking.trend'),
+                    kind: 'number' as const,
+                    cell: (b: (typeof ranking)[number]) =>
+                      b.leakDeltaIls === null ? (
+                        <span className="text-xs text-subtle">—</span>
+                      ) : b.leakDeltaIls === 0 ? (
+                        <span className="text-xs text-subtle">{t('dashboard.ranking.flat')}</span>
+                      ) : b.thinBase ? (
+                        <span className="text-xs text-muted" data-delta="thin">
+                          {b.leakDeltaIls > 0 ? '+' : '−'}
+                          {ils(Math.abs(b.leakDeltaIls))}
+                          <span className="block text-xs text-subtle">{t('dashboard.ranking.thinBase')}</span>
+                        </span>
+                      ) : (
+                        // As the shared change (SPEC, kit "שינוי"): a rise in ink with the mark in the leak colour, a fall in green.
+                        <span className={cn('inline-flex items-center gap-1 text-xs', b.leakDeltaIls > 0 ? 'text-ink' : 'text-gold')}>
+                          {/* G11: the ▲/▼ mark is drawn (no UI face has U+25B2/25BC), never mirrored. */}
+                          <Triangle className={cn('h-2 w-2 shrink-0', b.leakDeltaIls > 0 ? 'fill-danger-dot' : 'rotate-180 fill-current')} strokeWidth={0} aria-hidden="true" />
+                          <span className="sr-only">{tc(b.leakDeltaIls > 0 ? 'ds.delta.upBy' : 'ds.delta.downBy')} </span>
+                          {ils(Math.abs(b.leakDeltaIls))}
+                        </span>
+                      ),
+                  },
+                ]
+              : []),
+            { id: 'action', header: t('dashboard.ranking.action'), quiet: true, width: 'whitespace-nowrap', cell: switchTo },
+          ]}
+          card={(b) => (b.restaurantId === data.activeRestaurantId ? {} : { actions: <div className="-mb-2 -ms-3 mt-1">{switchTo(b)}</div> })}
+        />
       </section>
 
       {/* Branch × month heatmap. */}
       <section className="mt-10">
         <SectionHeader title={t('dashboard.heatmap.title')} subtitle={t('dashboard.heatmap.subtitle')} />
-        <Card padding="md" className="overflow-x-auto">
-          <table className="w-full border-separate sm:min-w-[36rem] border-spacing-1 text-xs" data-testid="chain-heatmap">
-            <thead>
-              <tr>
-                <th scope="col" className="px-2 py-1 text-start font-semibold text-subtle">
-                  <span className="sr-only">{t('dashboard.ranking.branch')}</span>
-                </th>
-                {data.months.map((m, i) => (
-                  <th key={m} scope="col" className={cn('px-2 py-1 text-center font-mono font-semibold', inPeriod.has(m) ? 'text-primary' : 'text-subtle', phoneHidden(i))}>
-                    {monthLabel(m, locale, 'short')}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.heatmap.map((row) => {
-                const name = nameOf.get(row.restaurantId) ?? '';
-                return (
-                  <tr key={row.restaurantId}>
-                    <th scope="row" className="max-w-[7rem] truncate px-2 py-1 sm:max-w-[12rem] text-start text-sm font-semibold text-ink">
-                      <span {...originalProps(name)}>{name}</span>
-                    </th>
-                    {row.cells.map((c, i) => (
-                      <td
-                        key={c.month}
-                        title={t('dashboard.heatmap.cell', {
-                          branch: name,
-                          month: monthLabel(c.month, locale),
-                          leak: ils(c.leakIls),
-                          pct: pct(c.leakPct),
-                        })}
-                        className={cn(
-                          'rounded-lg px-2 py-2.5 text-center font-mono tabular-nums',
-                          heatClass(c.leakPct, c.leakIls),
-                          inPeriod.has(c.month) && 'ring-1 ring-primary/40',
-                          phoneHidden(i),
-                        )}
-                      >
-                        {c.spendIls === 0 && c.leakIls === 0 ? t('dashboard.heatmap.empty') : pct(c.leakPct)}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <div className="mt-3 flex items-center justify-end gap-2 text-[11px] text-subtle" aria-hidden="true">
-            <span>{t('dashboard.heatmap.legendLow')}</span>
-            {['bg-primary/20', 'bg-gold/20', 'bg-warn/30 ring-1 ring-inset ring-warn/60', 'bg-danger/30 ring-1 ring-inset ring-danger/60', 'bg-danger/50 ring-1 ring-inset ring-danger'].map((c) => (
-              <span key={c} className={cn('h-3 w-6 rounded', c)} />
-            ))}
-            <span>{t('dashboard.heatmap.legendHigh')}</span>
-          </div>
-        </Card>
+        <PlainTable
+          testId="chain-heatmap"
+          caption={t('dashboard.heatmap.title')}
+          rows={data.heatmap}
+          rowKey={(row) => row.restaurantId}
+          className="[--row-h:44px]"
+          columns={[
+            {
+              id: 'branch',
+              header: t('dashboard.ranking.branch'),
+              identity: true,
+              cell: (row) => <span {...originalProps(nameOf.get(row.restaurantId) ?? '')}>{nameOf.get(row.restaurantId) ?? ''}</span>,
+            },
+            ...data.months.map((m): PlainColumn<Overview['heatmap'][number]> => ({
+              id: m,
+              header: monthLabel(m, locale, 'short'),
+              tint: true,
+              width: 'w-[11%]',
+              chosen: inPeriod.has(m),
+              cell: (row) => {
+                const c = row.cells.find((x) => x.month === m);
+                return c ? (
+                  <span
+                    title={t('dashboard.heatmap.cell', {
+                      branch: nameOf.get(row.restaurantId) ?? '',
+                      month: monthLabel(c.month, locale),
+                      leak: ils(c.leakIls),
+                      pct: pct(c.leakPct),
+                    })}
+                    className={cn('block rounded-lg px-1 py-2 text-xs tabular-nums', heatClass(c.leakPct, c.leakIls), inPeriod.has(c.month) && 'ring-1 ring-primary/40')}
+                  >
+                    {c.spendIls === 0 && c.leakIls === 0 ? t('dashboard.heatmap.empty') : pct(c.leakPct)}
+                  </span>
+                ) : null;
+              },
+            })),
+          ]}
+        />
+        <div className="mt-3 flex items-center justify-end gap-2 text-[11px] text-subtle" aria-hidden="true">
+          <span>{t('dashboard.heatmap.legendLow')}</span>
+          {['bg-primary/20', 'bg-gold/20', 'bg-warn/30 ring-1 ring-inset ring-warn/60', 'bg-danger/30 ring-1 ring-inset ring-danger/60', 'bg-danger/50 ring-1 ring-inset ring-danger'].map((c) => (
+            <span key={c} className={cn('h-3 w-6 rounded', c)} />
+          ))}
+          <span>{t('dashboard.heatmap.legendHigh')}</span>
+        </div>
       </section>
 
       {/* Price disparity across branches (feature flag: priceDisparity). */}
@@ -535,7 +536,7 @@ export default async function ChainPage({
                   <details key={d.key} className="group" data-testid="chain-disparity-row">
                     <summary className="grid cursor-pointer list-none grid-cols-1 gap-3 px-5 py-4 hover:bg-surface-2/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_auto_auto] md:items-center">
                       <div className="min-w-0">
-                        <p className="font-semibold text-ink">
+                        <p className="font-medium text-ink">
                           <span {...originalProps(prod.primary)}>{prod.primary}</span>
                           <Badge tone={d.method === 'sku' ? 'accent' : 'info'} className="ms-2 align-middle">
                             {t(`dashboard.disparity.method.${d.method}`)}
@@ -563,40 +564,40 @@ export default async function ChainPage({
                       </div>
                       <div className="text-sm md:text-end">
                         <p className="text-xs uppercase tracking-wider text-subtle">{t('dashboard.disparity.delta')}</p>
-                        <p className="font-mono font-semibold tabular-nums text-ink">+{formatPercent(d.deltaPct, locale, 1)}</p>
+                        <p className="font-mono font-medium tabular-nums text-ink">+{formatPercent(d.deltaPct, locale, 1)}</p>
                       </div>
                       <div className="text-sm md:text-end">
                         <p className="text-xs uppercase tracking-wider text-subtle">{t('dashboard.disparity.impact')}</p>
-                        <p className="font-mono text-base font-semibold tabular-nums text-ink" data-testid="chain-disparity-impact">{ils(d.impactIls)}</p>
+                        <p className="font-mono text-base font-medium tabular-nums text-ink" data-testid="chain-disparity-impact">{ils(d.impactIls)}</p>
                       </div>
                     </summary>
-                    <div className="overflow-x-auto bg-surface-2/40 px-5 pb-4 pt-1">
+                    <div className="bg-surface-2/40 px-5 pb-4 pt-1">
                       <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle">{t('dashboard.disparity.drill')}</p>
-                      <table className="w-full min-w-[32rem] text-xs" data-testid="chain-disparity-lines">
-                        <thead>
-                          <tr className="text-subtle">
-                            <th scope="col" className="py-1 text-start font-semibold">{t('dashboard.disparity.drillBranch')}</th>
-                            <th scope="col" className="py-1 text-start font-semibold">{t('dashboard.disparity.drillInvoice')}</th>
-                            <th scope="col" className="py-1 text-start font-semibold">{t('dashboard.disparity.drillDate')}</th>
-                            <th scope="col" className="py-1 text-end font-semibold">{t('dashboard.disparity.drillQty')}</th>
-                            <th scope="col" className="py-1 text-end font-semibold">{t('dashboard.disparity.drillPrice')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {d.lines.map((l) => {
-                            const bn = nameOf.get(l.restaurantId) ?? '';
-                            return (
-                              <tr key={l.invoiceLineId} className="border-t border-line/50">
-                                <td className="py-1.5 text-ink"><span {...originalProps(bn)}>{bn}</span></td>
-                                <td className="py-1.5 font-mono text-muted">{l.invoiceNumber}</td>
-                                <td className="py-1.5 tabular-nums text-muted">{formatDay(l.invoiceDate, locale)}</td>
-                                <td className="py-1.5 text-end font-mono tabular-nums text-muted">{formatNumber(l.qty, locale)}</td>
-                                <td className="py-1.5 text-end font-mono tabular-nums text-ink">{formatIls(l.unitPrice, { locale, maximumFractionDigits: 2 })}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                      <PlainTable
+                        testId="chain-disparity-lines"
+                        caption={t('dashboard.disparity.drill')}
+                        rows={d.lines}
+                        rowKey={(l) => l.invoiceLineId}
+                        className="[--cell-px:12px] [--row-h:32px]"
+                        columns={[
+                          {
+                            id: 'branch',
+                            header: t('dashboard.disparity.drillBranch'),
+                            identity: true,
+                            cell: (l) => <span {...originalProps(nameOf.get(l.restaurantId) ?? '')}>{nameOf.get(l.restaurantId) ?? ''}</span>,
+                          },
+                          { id: 'invoice', header: t('dashboard.disparity.drillInvoice'), cell: (l) => <span className="tabular-nums text-muted">{l.invoiceNumber}</span> },
+                          { id: 'date', header: t('dashboard.disparity.drillDate'), cell: (l) => <span className="tabular-nums text-muted">{formatDay(l.invoiceDate, locale)}</span> },
+                          { id: 'qty', header: t('dashboard.disparity.drillQty'), kind: 'number', cell: (l) => <span className="text-muted">{formatNumber(l.qty, locale)}</span> },
+                          {
+                            id: 'price',
+                            header: t('dashboard.disparity.drillPrice'),
+                            kind: 'money',
+                            mobile: 'primary',
+                            cell: (l) => formatIls(l.unitPrice, { locale, maximumFractionDigits: 2 }),
+                          },
+                        ]}
+                      />
                     </div>
                   </details>
                 );
@@ -613,60 +614,46 @@ export default async function ChainPage({
         {data.topSuppliers.length === 0 ? (
           <EmptyState icon={<Undo2 className="h-6 w-6" />} title={t('dashboard.suppliers.empty')} />
         ) : (
-          <Card padding="none" className="overflow-x-auto">
-            <table className="w-full sm:min-w-[36rem] text-sm" data-testid="chain-suppliers">
-              <thead>
-                <tr className="border-b border-line text-xs uppercase tracking-wider text-subtle">
-                  <th scope="col" className="px-3 py-3 sm:px-4 text-start font-semibold">{t('dashboard.suppliers.supplier')}</th>
-                  <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-start font-semibold">{t('dashboard.suppliers.branches')}</th>
-                  <th scope="col" className="px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.suppliers.leak')}</th>
-                  <th scope="col" className="px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.suppliers.leakPct')}</th>
-                  <th scope="col" className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-semibold">{t('dashboard.suppliers.spend')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.topSuppliers.map((s) => {
+          <PlainTable
+            testId="chain-suppliers"
+            caption={t('dashboard.suppliers.title')}
+            rows={data.topSuppliers}
+            rowKey={(s) => s.key}
+            columns={[
+              {
+                id: 'supplier',
+                header: t('dashboard.suppliers.supplier'),
+                identity: true,
+                cell: (s) => {
                   const dn = displayName(s.name ?? '—', s.nameEn, locale);
-                  return (
-                    <tr key={s.key} className="border-b border-line/60 last:border-0">
-                      <td className="px-3 py-3 sm:px-4">
-                        <span className="block font-semibold text-ink" {...originalProps(dn.primary)}>{dn.primary}</span>
-                        {dn.secondary ? (
-                          <span className="block text-xs text-subtle" {...originalProps(dn.secondary)}>{dn.secondary}</span>
-                        ) : null}
-                        {/* Phone: the branches column is hidden; list them under the name. */}
-                        <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
-                          {s.branchIds.map((id) => {
-                            const n = nameOf.get(id) ?? '';
-                            return (
-                              <Badge key={id} tone="neutral">
-                                <span {...originalProps(n)}>{n}</span>
-                              </Badge>
-                            );
-                          })}
-                        </div>
-                      </td>
-                      <td className="hidden sm:table-cell px-3 py-3 sm:px-4">
-                        <div className="flex flex-wrap gap-1">
-                          {s.branchIds.map((id) => {
-                            const n = nameOf.get(id) ?? '';
-                            return (
-                              <Badge key={id} tone="neutral">
-                                <span {...originalProps(n)}>{n}</span>
-                              </Badge>
-                            );
-                          })}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 sm:px-4 text-end font-mono font-semibold tabular-nums text-ink">{ils(s.leakIls)}</td>
-                      <td className="px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{pct(s.leakPct)}</td>
-                      <td className="hidden sm:table-cell px-3 py-3 sm:px-4 text-end font-mono tabular-nums text-muted">{ils(s.spendIls)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </Card>
+                  return <span {...originalProps(dn.primary)}>{dn.primary}</span>;
+                },
+              },
+              {
+                id: 'branches',
+                header: t('dashboard.suppliers.branches'),
+                cell: (s) => (
+                  <span className="inline-flex flex-wrap gap-1 align-middle">
+                    {s.branchIds.map((id) => {
+                      const n = nameOf.get(id) ?? '';
+                      return (
+                        <Badge key={id} tone="neutral">
+                          <span {...originalProps(n)}>{n}</span>
+                        </Badge>
+                      );
+                    })}
+                  </span>
+                ),
+              },
+              { id: 'leak', header: t('dashboard.suppliers.leak'), kind: 'money', cell: (s) => <span className="font-medium">{ils(s.leakIls)}</span> },
+              { id: 'leakPct', header: t('dashboard.suppliers.leakPct'), kind: 'number', cell: (s) => <span className="text-muted">{pct(s.leakPct)}</span> },
+              { id: 'spend', header: t('dashboard.suppliers.spend'), kind: 'money', cell: (s) => <span className="text-muted">{ils(s.spendIls)}</span> },
+            ]}
+            note={(s) => {
+              const { secondary } = displayName(s.name ?? '—', s.nameEn, locale);
+              return secondary ? <span {...originalProps(secondary)}>{secondary}</span> : null;
+            }}
+          />
         )}
       </section>
     </div>

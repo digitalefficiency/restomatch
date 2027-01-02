@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Archive, Ban, CheckCheck, ChevronRight, ClipboardCheck, FilePen, PackageCheck, PackageMinus, Repeat, Send } from 'lucide-react';
 import { Badge, Card, StatusChip, cn, displayName } from '@/lib/components';
+import { CardList, RowCard } from '@/lib/components/table/RowCard';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
@@ -137,6 +138,11 @@ export function OrdersTable({
           : t('w2.answer.changes', { count: formatNumber(n, locale) });
     return open ? <StatusChip tone="warn" label={text} /> : text;
   };
+  /** On a card: words join the small line under the name, a tag (something changed) stands beside the sum. */
+  const answerOn = (line: 'small' | 'sum', o: OrderRow) => {
+    const said = answer(o);
+    return said && (typeof said === 'string') === (line === 'small') ? <span data-testid="order-answer">{said}</span> : null;
+  };
   const late = (o: OrderRow) =>
     o.late ? (
       <span data-testid="order-late">
@@ -145,6 +151,11 @@ export function OrdersTable({
     ) : null;
   const author = (o: OrderRow) => (o.status === 'draft' && o.createdByName ? t('w2.by', { name: o.createdByName }) : null);
   const supplier = (o: OrderRow) => displayName(o.supplierName, o.supplierNameEn, locale).primary;
+  const orderNo = (o: OrderRow) => (
+    <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
+      #{poRefOf(o.id)}
+    </bdi>
+  );
   const rowLabel = (o: OrderRow) =>
     t('list.rowLabel', {
       supplier: supplier(o),
@@ -158,20 +169,21 @@ export function OrdersTable({
   return (
     <>
       <Card elevated padding="none" className="hidden overflow-x-auto md:block">
-        <table className="w-full text-start text-sm">
+        {/* On a tablet the cells stand closer: nine columns in 718 px. */}
+        <table className="w-full text-start text-sm [--cell-px:12px] max-lg:[--cell-px:6px]">
           <thead>
             <tr className="border-b border-line text-xs text-subtle ltr:uppercase ltr:tracking-wide">
               {/* Wide enough for a two-word name on one line. */}
-              {!hideSupplier && <th scope="col" className="w-1/5 px-3 py-3 first:ps-4 text-start font-medium">{t('columns.supplier')}</th>}
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.ref')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.created')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.status')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('w2.answer.column')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.expectedDelivery')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-right font-medium">{t('columns.lines')}</th>
-              {showMoney ? <th scope="col" className="px-3 py-3 first:ps-4 text-right font-medium">{t('columns.total')}</th> : null}
+              {!hideSupplier && <th scope="col" className="w-1/5 px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.supplier')}</th>}
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.ref')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.created')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.status')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('w2.answer.column')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.expectedDelivery')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-right font-medium">{t('columns.lines')}</th>
+              {showMoney ? <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-right font-medium">{t('columns.total')}</th> : null}
               {canReorder ? (
-                <th scope="col" className="w-14 px-2 py-3">
+                <th scope="col" className="w-14 px-2 py-3 max-lg:w-12 max-lg:px-0.5">
                   <span className="sr-only">{t('columns.actions')}</span>
                 </th>
               ) : null}
@@ -183,9 +195,10 @@ export function OrdersTable({
                 key={o.id}
                 className="relative border-b border-line/60 last:border-0 focus-within:bg-surface-2/60 hover:bg-surface-2/60"
                 data-testid="order-row"
+                data-row-id={o.id}
               >
                 {!hideSupplier && (
-                  <td className="px-3 py-3 first:ps-4 font-medium text-ink">
+                  <td className="min-w-28 px-[var(--cell-px)] py-3 first:ps-4 font-medium text-ink [overflow-wrap:anywhere]">
                     {/* The row's one link, stretched over the whole row. */}
                     <Link
                       href={`/dashboard/orders/${o.id}`}
@@ -196,12 +209,8 @@ export function OrdersTable({
                     </Link>
                   </td>
                 )}
-                <td className="px-3 py-3 first:ps-4 text-muted">
-                  <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
-                    #{poRefOf(o.id)}
-                  </bdi>
-                </td>
-                <td className="px-3 py-3 first:ps-4 tabular-nums text-muted">
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 text-muted">{orderNo(o)}</td>
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 tabular-nums text-muted">
                   {hideSupplier ? (
                     <Link
                       href={`/dashboard/orders/${o.id}`}
@@ -214,21 +223,21 @@ export function OrdersTable({
                     date(o.createdAt)
                   )}
                 </td>
-                <td className="px-3 py-3 first:ps-4">
+                <td className="px-[var(--cell-px)] py-3 first:ps-4">
                   <OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />
                   {author(o) ? <span className="ms-2 text-xs text-muted">{author(o)}</span> : null}
                 </td>
-                <td className="px-3 py-3 first:ps-4 text-muted min-[1400px]:whitespace-nowrap" data-testid="order-answer">{answer(o) ?? '—'}</td>
-                <td className="px-3 py-3 first:ps-4 tabular-nums text-muted">
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 text-muted min-[1400px]:whitespace-nowrap" data-testid="order-answer">{answer(o) ?? '—'}</td>
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 tabular-nums text-muted">
                   <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
                     {date(o.expectedDeliveryAt)}
                     {late(o)}
                   </span>
                 </td>
-                <td className="px-3 py-3 first:ps-4 text-right tabular-nums text-muted">{formatNumber(o.lineCount, locale)}</td>
-                {showMoney ? <td className="px-3 py-3 first:ps-4 text-right tabular-nums text-ink">{total(o.totalEstimated)}</td> : null}
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 text-right tabular-nums text-muted">{formatNumber(o.lineCount, locale)}</td>
+                {showMoney ? <td className="px-[var(--cell-px)] py-3 first:ps-4 text-right tabular-nums text-ink">{total(o.totalEstimated)}</td> : null}
                 {canReorder ? (
-                  <td className="px-2 py-0 text-end">
+                  <td className="px-2 py-0 text-end max-lg:px-0.5">
                     {reorderable(o) ? (
                       <RowMenu
                         label={t('list.more', { supplier: supplier(o), ref: ltrIsolate(`#${poRefOf(o.id)}`) })}
@@ -250,37 +259,39 @@ export function OrdersTable({
         </table>
       </Card>
 
-      <ul className="space-y-2 md:hidden">
+      <CardList>
         {orders.map((o) => (
-          <li
+          <RowCard
             key={o.id}
             data-testid="order-card"
-            className="relative space-y-1 rounded-2xl border border-line bg-surface p-4 shadow-card focus-within:border-primary"
-          >
-            {/* The name stays whole; a long status goes to the next line when there is no room. */}
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <Link
-                href={`/dashboard/orders/${o.id}`}
-                aria-label={rowLabel(o)}
-                className="min-w-0 break-words font-semibold text-ink after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary"
-              >
-                {hideSupplier ? date(o.createdAt) : supplier(o)}
-              </Link>
-              <OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-              <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
-                #{poRefOf(o.id)}
-              </bdi>
-              <span className="tabular-nums">{t('list.delivery', { date: date(o.expectedDeliveryAt) })}</span>
-              {late(o)}
-              <span className="tabular-nums">{o.lineCount === 1 ? t('list.linesOne') : t('list.linesCount', { count: formatNumber(o.lineCount, locale) })}</span>
-            </div>
-            <div className="flex items-center justify-between gap-3 text-sm text-muted">
-              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                {showMoney ? <span className="tabular-nums font-medium text-ink">{total(o.totalEstimated)}</span> : null}
+            data-row-id={o.id}
+            title={hideSupplier ? date(o.createdAt) : supplier(o)}
+            href={`/dashboard/orders/${o.id}`}
+            openLabel={rowLabel(o)}
+            end={<OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />}
+            // Which order this is, on one small line. What it costs and when it comes stand beside what can be done with it:
+            // the action is always on the line of the sum, also when a tag goes to the next one.
+            note={
+              <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 tabular-nums">
+                {orderNo(o)}
+                {/* On the supplier's own list the day it was made is the name of the card. */}
+                {hideSupplier ? null : (
+                  <span>
+                    {t('columns.created')} {date(o.createdAt)}
+                  </span>
+                )}
                 {author(o) ? <span>{author(o)}</span> : null}
-                {answer(o) ? <span data-testid="order-answer">{answer(o)}</span> : null}
+                <span>{o.lineCount === 1 ? t('list.linesOne') : t('list.linesCount', { count: formatNumber(o.lineCount, locale) })}</span>
+                {answerOn('small', o)}
+              </span>
+            }
+          >
+            <div className="mt-1 flex items-start justify-between gap-3 text-muted">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                {showMoney ? <span className="font-medium text-ink">{total(o.totalEstimated)}</span> : null}
+                <span>{t('list.delivery', { date: date(o.expectedDeliveryAt) })}</span>
+                {late(o)}
+                {answerOn('sum', o)}
               </span>
               {reorderable(o) ? (
                 // 44 px to touch, one text line in the layout: the negative margin gives the rest back.
@@ -288,7 +299,7 @@ export function OrdersTable({
                   href={reorderHref(o)}
                   data-testid="card-reorder"
                   aria-label={t('list.reorderAria', { supplier: supplier(o) })}
-                  className="relative z-10 -my-3 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg font-semibold text-primary underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="-my-3 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg font-medium text-primary underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Repeat className="h-4 w-4" aria-hidden="true" /> {t('list.reorder')}
                 </Link>
@@ -296,9 +307,9 @@ export function OrdersTable({
                 <ChevronRight className="h-4 w-4 shrink-0 text-subtle rtl:-scale-x-100" aria-hidden="true" />
               )}
             </div>
-          </li>
+          </RowCard>
         ))}
-      </ul>
+      </CardList>
     </>
   );
 }

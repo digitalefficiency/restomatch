@@ -994,7 +994,8 @@ describe("DS3-07's requests: digits that line up or change in place are tabular 
     expect(table).toMatch(/bg-surface px-\[var\(--cell-px,16px\)\] tabular-nums',\s*c\.identity/);
     expect(read('table/BatchBar.tsx')).toContain('<span data-batch-count className="tabular-nums">');
     expect(read('views/DeltaBadge.tsx')).toContain('<span className="tabular-nums">{text}</span>');
-    expect(read('table/MobileCardList.tsx')).toContain('text-sm tabular-nums text-muted');
+    expect(read('table/RowCard.tsx')).toMatch(/<dl className="[^"]*tabular-nums/);
+    expect(read('table/RowCard.tsx')).toMatch(/<dd className="[^"]*whitespace-nowrap[^"]*tabular-nums/);
     expect(read('KpiCard.tsx')).toContain('<p className="text-xs tabular-nums text-muted">{subtitle}</p>');
     expect(read('StatCard.tsx')).toContain('<p className="mt-1 text-xs tabular-nums text-muted">{hint}</p>');
     expect(read('notifications/Bell.tsx').match(/tabular-nums text-(muted|primary)/g)).toHaveLength(2);

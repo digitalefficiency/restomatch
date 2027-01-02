@@ -8,11 +8,12 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { originalProps } from '@/lib/i18n/original';
 import type { Locale } from '@/lib/i18n/config';
 import { chain } from '@/lib/i18n/messages/chain';
-import { Badge, Card, EmptyState, EntitlementUpsell, SectionHeader, cn, entitlementCauseOf, type BadgeTone } from '@/lib/components';
+import { Badge, EmptyState, EntitlementUpsell, SectionHeader, cn, entitlementCauseOf, type BadgeTone } from '@/lib/components';
 import { ViewToolbar, parseView, rangeLabel } from '@/lib/components/views';
 import { SwitchBranchButton } from '../switch-button';
 import { wholeShekelRows } from '../display';
 import { DrillLink } from '@/lib/components/drill';
+import { PlainTable, type PlainColumn } from '@/lib/components/table/PlainTable';
 
 /**
  * W3-01 · "כל הסניפים": the roll-up matrix. One row per branch in the URL
@@ -25,6 +26,8 @@ import { DrillLink } from '@/lib/components/drill';
 type Caller = Awaited<ReturnType<typeof createServerCaller>>;
 type Matrix = Awaited<ReturnType<Caller['chain']['matrix']>>;
 type Peek = Awaited<ReturnType<Caller['chain']['branchPeek']>>;
+type Branch = Matrix['branches'][number];
+type LoadedBranch = Extract<Branch, { status: 'ok' }>;
 type SP = Record<string, string | string[] | undefined>;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -61,6 +64,13 @@ const STATE_TONE: Record<'no_data' | 'pending' | 'clean' | 'leak', BadgeTone> = 
   clean: 'accent', // T3 calm
   leak: 'warning',
 };
+
+/** A figure that opens the panel: at the physical right of its column, and 44 px by 44 px under a finger. */
+const FIGURE_LINK =
+  'inline-flex items-center hover:text-primary ltr:justify-end [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
+
+/** A cell of a branch that was loaded; one that was not shows its message in the place of every cell. */
+const loaded = (cell: (b: LoadedBranch) => React.ReactNode) => (b: Branch) => (b.status === 'ok' ? cell(b) : null);
 
 export default async function ChainMatrixPage({ searchParams }: { searchParams: Promise<SP> }) {
   const [caller, t, locale, sp] = await Promise.all([createServerCaller(), getT(chain), getLocale(), searchParams]);
@@ -121,7 +131,16 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
   const periodLabel = data.periodStart && data.periodEnd ? rangeLabel(view.period, data.periodStart, data.periodEnd, locale) : '';
   const peekHref = (id: string) => hrefWith(sp, { peek: id });
   const money = (v: number | null) => (v === null ? <span className="text-subtle">{t('matrix.recoveryOff')}</span> : ils(v));
-  const cellCls = 'px-3 py-2 text-end font-mono tabular-nums';
+  const monthOf = (b: LoadedBranch, m: string) => b.trend.find((p) => p.month === m);
+  const monthPct = (b: LoadedBranch, m: string) => {
+    const share = monthOf(b, m)?.leakPct ?? null;
+    return share === null ? '—' : formatPercent(share, locale, 1);
+  };
+  const monthTint = (b: LoadedBranch, m: string) => heatClass(monthOf(b, m)?.leakPct ?? null, monthOf(b, m)?.leakIls ?? 0);
+  const monthTitle = (b: LoadedBranch, m: string) => {
+    const c = monthOf(b, m);
+    return c ? `${monthLabel(m, locale)} · ${ils(c.leakIls)}` : monthLabel(m, locale);
+  };
 
   return (
     <div className={cn(peek && 'lg:pe-[540px]')}>
@@ -151,6 +170,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
             key={c.key}
             href={c.href}
             aria-current={c.on ? 'true' : undefined}
+            data-row-link=""
             className={cn(
               'rounded-full px-3 py-1 text-sm ring-1',
               c.on ? 'bg-info/12 text-ink ring-info/40 font-semibold' : 'bg-surface text-muted ring-line hover:text-ink',
@@ -171,123 +191,120 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
         </p>
       ) : null}
 
-      <Card padding="none" className="overflow-x-auto">
-        <table className="w-full min-w-[880px] border-collapse text-sm" data-testid="matrix-table">
-          <thead className="sticky top-0 z-10 bg-surface">
-            <tr className="border-b border-line text-xs text-subtle">
-              <th scope="col" className="px-3 py-2 text-start font-semibold">{t('matrix.cols.branch')}</th>
-              {newestFirst.map((m) => (
-                <th key={m} scope="col" className="px-1 py-2 text-center font-semibold">{monthLabel(m, locale)}</th>
-              ))}
-              <th scope="col" className="px-3 py-2 text-start font-semibold">{t('matrix.cols.state')}</th>
-              <th scope="col" className="px-3 py-2 text-end font-semibold">{t('matrix.cols.leak')}</th>
-              <th scope="col" className="px-3 py-2 text-end font-semibold">{t('matrix.cols.leakPct')}</th>
-              {compared ? <th scope="col" className="px-3 py-2 text-end font-semibold">{t('matrix.cols.delta')}</th> : null}
-              <th scope="col" className="px-3 py-2 text-end font-semibold">{t('matrix.cols.awaiting')}</th>
-              <th scope="col" className="px-3 py-2 text-end font-semibold">{t('matrix.cols.openCredit')}</th>
-              <th scope="col" className="px-3 py-2 text-end font-semibold">{t('matrix.cols.recovered')}</th>
-              <th scope="col" className="px-3 py-2 text-end font-semibold">{t('matrix.cols.completeness')}</th>
-            </tr>
-            {/* Pinned total row = the chain KPIs. */}
-            <tr className="border-b-2 border-line bg-surface-2 font-semibold text-ink" data-testid="matrix-total">
-              <th scope="row" className="px-3 py-2 text-start">{t('matrix.total')}</th>
-              {newestFirst.map((m) => (
-                <td key={m} />
-              ))}
-              <td />
-              <td className={cellCls} data-testid="matrix-total-leak">{ils(leakShown.total)}</td>
-              <td className={cellCls}>{pct(totals.leakPct)}</td>
-              {compared ? <td className={cellCls}>{totals.prevLeakIls === null ? '—' : ils(totals.leakIls - totals.prevLeakIls)}</td> : null}
-              <td className={cellCls} data-testid="matrix-total-awaiting">{ils(totals.awaitingIls)}</td>
-              <td className={cellCls}>{money(totals.openCreditIls)}</td>
-              <td className={cellCls}>{money(totals.recoveredIls)}</td>
-              <td className={cellCls}>{pct(totals.completeness)}</td>
-            </tr>
-          </thead>
-          <tbody>
-            {data.branches.map((b) =>
-              b.status === 'error' ? (
-                <tr key={b.restaurantId} className="border-b border-line" data-testid="matrix-row-error">
-                  <th scope="row" className="px-3 py-2 text-start font-semibold text-ink" {...originalProps(b.name)}>
-                    {b.name}
-                  </th>
-                  <td colSpan={newestFirst.length + (compared ? 8 : 7)} className="px-3 py-2">
-                    <span role="status" className="block rounded-lg bg-warn/12 px-3 py-2 text-ink ring-1 ring-warn/25">
-                      {t('matrix.branchError', { name: b.name })}
-                    </span>
-                  </td>
-                </tr>
-              ) : (
-                <tr
-                  key={b.restaurantId}
-                  className={cn('border-b border-line', peek?.restaurantId === b.restaurantId && 'bg-info/12')}
-                  data-testid="matrix-row"
-                  data-branch={b.restaurantId}
+      <PlainTable
+        testId="matrix-table"
+        caption={t('matrix.title')}
+        rows={data.branches}
+        rowKey={(b) => b.restaurantId}
+        rowMarks={(b) => ({ 'data-testid': b.status === 'error' ? 'matrix-row-error' : 'matrix-row', 'data-branch': b.restaurantId })}
+        href={(b) => (b.status === 'error' ? undefined : peekHref(b.restaurantId))}
+        scroll={false}
+        selected={(b) => peek?.restaurantId === b.restaurantId}
+        perLine={3}
+        tight
+        className="[--cell-px:12px]"
+        instead={(b) =>
+          b.status === 'error' ? (
+            <span role="status" className="block rounded-lg bg-warn/12 px-3 py-2 ring-1 ring-warn/25">
+              {t('matrix.branchError', { name: b.name })}
+            </span>
+          ) : null
+        }
+        // Pinned total row = the chain KPIs.
+        total={{
+          label: t('matrix.total'),
+          testId: 'matrix-total',
+          cells: {
+            leak: ils(leakShown.total),
+            leakPct: pct(totals.leakPct),
+            delta: totals.prevLeakIls === null ? '—' : ils(totals.leakIls - totals.prevLeakIls),
+            awaiting: ils(totals.awaitingIls),
+            openCredit: money(totals.openCreditIls),
+            recovered: money(totals.recoveredIls),
+            completeness: pct(totals.completeness),
+          },
+        }}
+        columns={[
+          {
+            id: 'branch',
+            header: t('matrix.cols.branch'),
+            identity: true,
+            cell: (b) => <span {...originalProps(b.name)}>{b.name}</span>,
+          },
+          ...newestFirst.map((m): PlainColumn<Branch> => ({
+            id: m,
+            header: monthLabel(m, locale),
+            tint: true,
+            cell: loaded((b) => (
+              <Link
+                href={peekHref(b.restaurantId)}
+                scroll={false}
+                title={monthTitle(b, m)}
+                data-row-link=""
+                className={cn('flex items-center justify-center rounded px-1 py-1 text-xs tabular-nums', monthTint(b, m))}
+              >
+                {monthPct(b, m)}
+              </Link>
+            )),
+            mobileCell: loaded((b) => <span className={cn('block rounded px-1 py-1.5 tabular-nums', monthTint(b, m))}>{monthPct(b, m)}</span>),
+          })),
+          {
+            id: 'state',
+            header: t('matrix.cols.state'),
+            kind: 'status',
+            mobile: 'primary',
+            fold: true,
+            cell: loaded((b) => <Badge tone={STATE_TONE[b.state]} className="whitespace-nowrap">{t(`matrix.state.${b.state}`)}</Badge>),
+          },
+          {
+            id: 'leak',
+            header: t('matrix.cols.leak'),
+            kind: 'money',
+            cell: loaded((b) => {
+              const v = leakRow.get(b.restaurantId);
+              // A missing row is "—", never a ₪0 door (G-16).
+              if (v === undefined) return <span className="text-subtle" data-testid="matrix-leak">—</span>;
+              return (
+                <DrillLink
+                  href={peekHref(b.restaurantId)}
+                  totalAgorot={Math.round(v * 100)}
+                  label={`${t('matrix.cols.leak')} · ${b.name}`}
+                  context="hero"
+                  className={FIGURE_LINK}
                 >
-                  <th scope="row" className="max-w-[16rem] whitespace-normal break-words px-3 py-2 text-start font-semibold text-ink">
-                    <Link scroll={false} href={peekHref(b.restaurantId)} className="hover:text-primary" {...originalProps(b.name)}>
-                      {b.name}
-                    </Link>
-                  </th>
-                  {newestFirst.map((m) => {
-                    const c = b.trend.find((p) => p.month === m);
-                    return (
-                      <td key={m} className="px-0.5 py-1">
-                        <Link scroll={false}
-                          href={peekHref(b.restaurantId)}
-                          title={c ? `${monthLabel(m, locale)} · ${ils(c.leakIls)}` : monthLabel(m, locale)}
-                          className={cn('block rounded px-1 py-1 text-center text-xs tabular-nums', heatClass(c?.leakPct ?? null, c?.leakIls ?? 0))}
-                        >
-                          {c && c.leakPct !== null ? formatPercent(c.leakPct, locale, 1) : '—'}
-                        </Link>
-                      </td>
-                    );
-                  })}
-                  <td className="px-3 py-2">
-                    <Badge tone={STATE_TONE[b.state]}>{t(`matrix.state.${b.state}`)}</Badge>
-                  </td>
-                  <td className={cellCls}>
-                    {(() => {
-                      const v = leakRow.get(b.restaurantId);
-                      // A missing row is "—", never a ₪0 door (G-16).
-                      if (v === undefined) return <span className="text-subtle" data-testid="matrix-leak">—</span>;
-                      return (
-                        <DrillLink
-                          href={peekHref(b.restaurantId)}
-                          totalAgorot={Math.round(v * 100)}
-                          label={`${t('matrix.cols.leak')} · ${b.name}`}
-                          context="hero"
-                          className="hover:text-primary"
-                        >
-                          <span data-testid="matrix-leak">{ils(v)}</span>
-                        </DrillLink>
-                      );
-                    })()}
-                  </td>
-                  <td className={cellCls}>{pct(b.leakPct)}</td>
-                  {compared ? (
-                    <td className={cellCls}>{b.leakDeltaIls === null ? '—' : ils(b.leakDeltaIls)}</td>
-                  ) : null}
-                  <td className={cellCls}>
-                    <DrillLink
-                      href={peekHref(b.restaurantId)}
-                      totalAgorot={Math.round(b.awaitingIls * 100)}
-                      label={`${t('matrix.cols.awaiting')} · ${b.name}`}
-                      context="line"
-                      className="hover:text-primary"
-                    >
-                      {ils(b.awaitingIls)}
-                    </DrillLink>
-                  </td>
-                  <td className={cellCls}>{money(b.openCreditIls)}</td>
-                  <td className={cellCls}>{money(b.recoveredIls)}</td>
-                  <td className={cellCls}>{pct(b.completeness)}</td>
-                </tr>
-              ),
-            )}
-          </tbody>
-        </table>
-      </Card>
+                  <span data-testid="matrix-leak">{ils(v)}</span>
+                </DrillLink>
+              );
+            }),
+            // The card opens the same panel, so its figures are not doors of their own.
+            mobileCell: loaded((b) => (leakRow.has(b.restaurantId) ? ils(leakRow.get(b.restaurantId)!) : '—')),
+          },
+          { id: 'leakPct', header: t('matrix.cols.leakPct'), kind: 'number', cell: loaded((b) => pct(b.leakPct)) },
+          ...(compared
+            ? [{ id: 'delta', header: t('matrix.cols.delta'), kind: 'money' as const, fold: true, cell: loaded((b) => (b.leakDeltaIls === null ? '—' : ils(b.leakDeltaIls))) }]
+            : []),
+          {
+            id: 'awaiting',
+            header: t('matrix.cols.awaiting'),
+            kind: 'money',
+            cell: loaded((b) => (
+              <DrillLink
+                href={peekHref(b.restaurantId)}
+                totalAgorot={Math.round(b.awaitingIls * 100)}
+                label={`${t('matrix.cols.awaiting')} · ${b.name}`}
+                context="line"
+                className={FIGURE_LINK}
+              >
+                {ils(b.awaitingIls)}
+              </DrillLink>
+            )),
+            mobileCell: loaded((b) => ils(b.awaitingIls)),
+          },
+          { id: 'openCredit', header: t('matrix.cols.openCredit'), kind: 'money', cell: loaded((b) => money(b.openCreditIls)) },
+          { id: 'recovered', header: t('matrix.cols.recovered'), kind: 'money', fold: true, cell: loaded((b) => money(b.recoveredIls)) },
+          { id: 'completeness', header: t('matrix.cols.completeness'), kind: 'number', fold: true, cell: loaded((b) => pct(b.completeness)) },
+        ]}
+      />
 
       {peek ? (
         <aside
@@ -299,7 +316,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
             <h2 className="text-base font-semibold text-ink" {...originalProps(peek.name)}>
               {t('matrix.peek.title', { name: peek.name })}
             </h2>
-            <Link scroll={false} href={hrefWith(sp, { peek: null })} aria-label={t('matrix.peek.close')} className="rounded p-1 text-muted hover:text-ink">
+            <Link scroll={false} href={hrefWith(sp, { peek: null })} aria-label={t('matrix.peek.close')} data-row-link="" className="justify-center rounded p-1 text-muted hover:text-ink">
               <X className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
@@ -320,7 +337,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
                   <span className="flex shrink-0 items-center gap-3">
                     <span className="font-mono tabular-nums text-ink">{ils(inv.leakIls)}</span>
                     {peek.restaurantId === activeId ? (
-                      <Link scroll={false} href={`/dashboard/invoices/${inv.invoiceId}`} className="font-semibold text-primary hover:text-ink" data-testid="matrix-peek-open">
+                      <Link scroll={false} href={`/dashboard/invoices/${inv.invoiceId}`} data-row-link="" className="font-medium text-primary hover:text-ink" data-testid="matrix-peek-open">
                         {t('matrix.peek.openInvoice')}
                       </Link>
                     ) : null}

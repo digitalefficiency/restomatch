@@ -1120,14 +1120,42 @@ html[lang='ti'] .font-sans {
     );
   }
 
-  /* Coarse pointers: row links get the 44 px floor too (a11y-17). Opt-in per row
-     (`data-row-link`), so existing table/list layouts don't change; areas adopt it from wave 2. */
-  @media (pointer: coarse) {
+  /* Coarse pointers: row links get the 44 px floor too (a11y-17), and a short name is no
+     narrower than that. Opt-in per row (`data-row-link`): nothing changes under a mouse, or on paper.
+     `inline`: a link with more text under it. It is as tall to the finger, and the line keeps
+     its height: the margin gives back what the padding takes (12 px: a line of 20). */
+  @media screen and (pointer: coarse) {
     [data-row-link] {
       min-height: 44px;
+      min-width: 44px;
       display: inline-flex;
       align-items: center;
     }
+    [data-row-link='inline'] {
+      position: relative;
+      min-height: 0;
+      padding-block: 12px;
+      padding-block: calc((44px - 1lh) / 2);
+      margin-block: -12px;
+      margin-block: calc((1lh - 44px) / 2);
+    }
+    /* `first-line`: the same at the top of a cell, where the next thing above is a header that stays in sight and lies over
+       the rows. 4 px above the line are the cell's own; the rest is taken below, where only text stands. */
+    [data-row-link='first-line'] {
+      position: relative;
+      min-height: 0;
+      padding-block: 4px 20px;
+      padding-block: 4px calc(40px - 1lh);
+      margin-block: -4px -20px;
+      margin-block: -4px calc(1lh - 40px);
+    }
+  }
+
+  /* A row's card on a phone (table/RowCard) is a link as large as the card. Whatever else can
+     be pressed in the card lies above that link. No weight of its own: any class still wins. */
+  :where([data-row-card] :is(a, button, summary, input, select, textarea, label):not([data-card-open])) {
+    position: relative;
+    z-index: 1;
   }
 }
 

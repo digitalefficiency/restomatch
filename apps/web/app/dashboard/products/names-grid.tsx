@@ -23,6 +23,7 @@ import {
   useSingleFlight,
   useToast,
 } from '@/lib/components';
+import { NOT_ON_A_PHONE, ONLY_ON_A_PHONE, useFirstRows } from '@/lib/components/table/first-rows';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { components } from '@/lib/i18n/messages/components';
@@ -73,6 +74,7 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
   const missing = trpc.products.list.useQuery({ limit: 1, missingOnly: true }, { staleTime: 0 });
 
   const rows = q.data?.rows ?? [];
+  const first = useFirstRows(rows.length);
   const batch = useMemo(() => pendingNames(edits), [edits]);
   const dirty = batch.length;
 
@@ -130,6 +132,8 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
   const focusRow = (i: number) => {
     const el = inputs.current[i];
     if (el) {
+      // On a phone the next row may still wait under "load more".
+      if (el.offsetParent === null) first.showAll();
       el.focus();
       el.select();
     }
@@ -207,6 +211,12 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
 
       {!canEdit ? <p className="text-xs text-subtle">{t('names.readOnly')}</p> : null}
 
+      {rows.length > 0 ? (
+        <p className={cn('text-xs tabular-nums text-subtle', ONLY_ON_A_PHONE)} aria-live="polite">
+          {t('names.listed', { count: q.data?.total ?? rows.length })}
+        </p>
+      ) : null}
+
       {q.isLoading ? (
         <div className="flex items-center gap-2 py-8 text-muted">
           <Spinner className="h-4 w-4" /> {t('names.loading')}
@@ -227,10 +237,12 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
               const changed = !!edit && value.trim() !== (edit.original ?? '').trim();
               const supplier = r.supplierName ? displayName(r.supplierName, r.supplierNameEn, locale).primary : '—';
               const inputId = `name-en-${r.id}`;
+              const row = first.row(i, r.id in edits);
               return (
                 <li
                   key={r.id}
-                  className="grid grid-cols-1 gap-2 px-4 py-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1fr)] md:items-center md:gap-3"
+                  {...row}
+                  className={cn('grid grid-cols-1 gap-2 px-4 py-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1fr)] md:items-center md:gap-3', row.className)}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     {/* The Hebrew name IS the product link (keyboard-reachable, catalog-41); it also labels the input. */}
@@ -243,10 +255,11 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
                           setLeaveTo(`/dashboard/products/${r.id}`);
                         }
                       }}
-                      className="inline-flex min-h-[44px] min-w-0 items-center rounded font-medium text-ink hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 md:min-h-0"
+                      data-row-link=""
+                      className="inline-flex min-w-[44px] items-center rounded font-medium text-ink hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                       lang="he"
                     >
-                      <span className="truncate">{r.canonicalName}</span>
+                      <span className="min-w-0 break-words">{r.canonicalName}</span>
                     </Link>
                   </div>
                   <Input
@@ -299,11 +312,14 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
         </Card>
       )}
 
+      {/* On a phone: first the rest of what is here, then the next page. */}
+      <LoadMore onClick={first.showAll} hasMore={first.short} label={t('names.loadMore')} className={ONLY_ON_A_PHONE} />
       <LoadMore
         onClick={() => setLimit((l) => l + PAGE)}
         loading={q.isFetching}
         hasMore={rows.length < (q.data?.total ?? 0) && !q.isLoading}
         label={t('names.loadMore')}
+        className={first.short ? NOT_ON_A_PHONE : undefined}
       />
 
       {canEdit ? (

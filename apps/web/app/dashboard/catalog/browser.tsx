@@ -24,12 +24,14 @@ import {
   useToast,
   useSingleFlight,
 } from '@/lib/components';
+import { CardList, RowCard } from '@/lib/components/table/RowCard';
+import { NOT_ON_A_PHONE, ONLY_ON_A_PHONE, useFirstRows, type FirstRows } from '@/lib/components/table/first-rows';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { catalog as catalogNs } from '@/lib/i18n/messages/catalog';
 import { components } from '@/lib/i18n/messages/components';
 import { formatIls } from '@/lib/money';
-import { ItemName } from './item-name';
+import { ItemName, ItemProduct, hasOneName } from './item-name';
 import { formatPriceInput, parsePriceInput } from './money-logic';
 import { RowMenu, type RowMenuItem } from './row-menu';
 
@@ -185,6 +187,7 @@ export function CatalogBrowser({
 
   const items = q.data ?? [];
   const hasMore = items.length >= limit;
+  const first = useFirstRows(items.length);
   const busy = update.isPending || create.isPending || remove.isPending || toggle.isPending;
 
   function startEdit(it: CatalogItem) {
@@ -329,12 +332,15 @@ export function CatalogBrowser({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-subtle">
-        <span className="tabular-nums" aria-live="polite">
-          {q.isSuccess
-            ? hasMore
-              ? t('browser.countMore', { count: formatNumber(items.length, locale) })
-              : t('browser.count', { count: items.length })
-            : ''}
+        <span>
+          <span className="tabular-nums" aria-live="polite">
+            {q.isSuccess
+              ? hasMore
+                ? t('browser.countMore', { count: formatNumber(items.length, locale) })
+                : t('browser.count', { count: items.length })
+              : ''}
+          </span>
+          {q.isSuccess && items.length > 1 ? <span className={ONLY_ON_A_PHONE}>, {t('browser.order')}</span> : null}
         </span>
         {canEdit && !effectiveSupplierId && <span>{t('browser.pickSupplierToAdd')}</span>}
       </div>
@@ -385,6 +391,7 @@ export function CatalogBrowser({
         <>
         <MobileCards
           items={items}
+          first={first}
           locked={locked}
           canEdit={canEdit}
           busy={busy}
@@ -498,13 +505,13 @@ export function CatalogBrowser({
                 const editing = editingId === it.id;
                 const cancelEdit = () => setEditingId(null);
                 return (
-                  <tr key={it.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/60">
+                  <tr key={it.id} data-row-id={it.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/60">
                     {!locked && (
-                      <td className="px-4 py-3 text-muted">
+                      <td className="min-w-24 px-4 py-3 text-muted [overflow-wrap:anywhere]">
                         {displayName(it.supplierName, it.supplierNameEn, locale).primary}
                       </td>
                     )}
-                    <td className="px-4 py-3">
+                    <td className="min-w-32 px-4 py-3">
                       {editing ? (
                         <>
                           <Input
@@ -626,7 +633,14 @@ export function CatalogBrowser({
         </>
       )}
 
-      <LoadMore onClick={() => setLimit((l) => l + PAGE)} loading={q.isFetching} hasMore={hasMore && !q.isLoading} />
+      {/* On a phone: first the rest of what is here, then the next page. */}
+      <LoadMore onClick={first.showAll} hasMore={first.short} className={ONLY_ON_A_PHONE} />
+      <LoadMore
+        onClick={() => setLimit((l) => l + PAGE)}
+        loading={q.isFetching}
+        hasMore={hasMore && !q.isLoading}
+        className={first.short ? NOT_ON_A_PHONE : undefined}
+      />
     </div>
   );
 }
@@ -638,6 +652,7 @@ export function CatalogBrowser({
  */
 function MobileCards({
   items,
+  first,
   locked,
   canEdit,
   busy,
@@ -660,6 +675,7 @@ function MobileCards({
   money,
 }: {
   items: CatalogItem[];
+  first: FirstRows;
   locked: boolean;
   canEdit: boolean;
   busy: boolean;
@@ -723,9 +739,9 @@ function MobileCards({
   );
 
   return (
-    <ul className="space-y-2 md:hidden">
+    <CardList>
       {creating ? (
-        <li className="rounded-2xl border border-primary/40 bg-surface p-4">
+        <li className="rounded-card border border-primary/40 bg-surface p-4">
           {fields(newDraft, setNewDraft, 'new')}
           <div className="mt-3 flex gap-2">
             <Button size="sm" variant="primary" loading={savingNew} onClick={onSubmitCreate}>
@@ -737,59 +753,82 @@ function MobileCards({
           </div>
         </li>
       ) : null}
-      {items.map((it) => {
-        const editing = editingId === it.id;
+      {items.map((it, i) => {
+        if (editingId === it.id)
+          return (
+            <li key={it.id} className="rounded-card border border-line-rule bg-surface p-4 shadow-e1">
+              {fields(draft, setDraft, it.id)}
+              <div className="mt-3 flex gap-2">
+                <Button size="sm" variant="primary" loading={savingEdit} onClick={() => onSaveEdit(it)}>
+                  {t('item.save')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={onCancelEdit}>
+                  {t('item.cancel')}
+                </Button>
+              </div>
+            </li>
+          );
         // The card's own content only: the "⋯" and its list stay at full strength.
-        const dim = !it.active && 'opacity-70';
+        const dim = cn(!it.active && 'opacity-70');
+        const inactive = canEdit && !it.active;
+        const oneName = hasOneName(it);
         return (
-          <li key={it.id} className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-            {editing ? (
+          <RowCard
+            key={it.id}
+            data-row-id={it.id}
+            {...first.row(i)}
+            title={
+              <span lang="he" className={dim}>
+                {oneName ? (it.canonicalName ?? it.supplierNameRaw) : it.supplierNameRaw}
+              </span>
+            }
+            href={oneName ? `/dashboard/products/${it.productId}` : undefined}
+            reach="name"
+            end={
               <>
-                {fields(draft, setDraft, it.id)}
-                <div className="mt-3 flex gap-2">
-                  <Button size="sm" variant="primary" loading={savingEdit} onClick={() => onSaveEdit(it)}>
-                    {t('item.save')}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={onCancelEdit}>
-                    {t('item.cancel')}
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="flex items-start gap-3">
-                  <div className={cn('min-w-0 flex-1 font-semibold', dim)}>
-                    <ItemName item={it} touch />
-                    {!locked ? (
-                      <p className="text-xs font-normal text-muted">{displayName(it.supplierName, it.supplierNameEn, locale).primary}</p>
-                    ) : null}
+                <span className={cn('text-base font-medium tabular-nums text-ink', dim)}>{money(it.listPrice)}</span>
+                {canEdit ? (
+                  <div className="-my-2.5 -me-2.5">
+                    <ItemMenu item={it} busy={busy} onEdit={() => onStartEdit(it)} onToggle={() => onToggle(it)} onDelete={() => onDelete(it)} />
                   </div>
-                  <p className={cn('shrink-0 text-base font-semibold tabular-nums text-ink', dim)}>{money(it.listPrice)}</p>
-                  {canEdit ? (
-                    <div className="-me-2.5 -mt-2.5 shrink-0">
-                      <ItemMenu item={it} busy={busy} onEdit={() => onStartEdit(it)} onToggle={() => onToggle(it)} onDelete={() => onDelete(it)} />
-                    </div>
-                  ) : null}
-                </div>
-                {canEdit && !it.active ? <Badge tone="neutral" className="mt-2">{t('item.inactive')}</Badge> : null}
-                <dl className={cn('mt-2 grid grid-cols-2 items-center gap-x-3 gap-y-1 text-xs', dim)}>
-                  <dt className="text-subtle">{t('columns.nameEn')}</dt>
-                  <dd className="flex justify-end">
-                    <EnglishNameCell productId={it.productId} value={it.productNameEn} canEdit={canEdit} onSaved={onRefresh} />
-                  </dd>
-                  <dt className="text-subtle">{t('card.sku')}</dt>
-                  <dd className="text-end font-mono text-muted">{it.supplierSku ?? '—'}</dd>
-                  <dt className="text-subtle">{t('card.unit')}</dt>
-                  <dd className="text-end text-muted">
-                    <UnitText unit={it.unit} />
-                  </dd>
-                </dl>
+                ) : null}
               </>
-            )}
-          </li>
+            }
+            note={
+              oneName && locked && !inactive ? undefined : (
+                <>
+                  {oneName ? null : (
+                    // A long name ends before the "⋯", so the two never share a touch.
+                    <div className={cn('w-full', canEdit && 'pe-9', dim)}>
+                      <ItemProduct item={it} />
+                    </div>
+                  )}
+                  {locked ? null : <p className={dim}>{displayName(it.supplierName, it.supplierNameEn, locale).primary}</p>}
+                  {inactive ? <Badge tone="neutral">{t('item.inactive')}</Badge> : null}
+                </>
+              )
+            }
+            lines={[
+              {
+                id: 'nameEn',
+                name: t('columns.nameEn'),
+                value: <EnglishNameCell productId={it.productId} value={it.productNameEn} canEdit={canEdit} onSaved={onRefresh} />,
+              },
+              { id: 'sku', name: t('card.sku'), value: <span className={dim}>{it.supplierSku ?? '—'}</span> },
+              {
+                id: 'unit',
+                name: t('card.unit'),
+                value: (
+                  <span className={dim}>
+                    <UnitText unit={it.unit} />
+                  </span>
+                ),
+              },
+            ]}
+          />
         );
       })}
-    </ul>
+    </CardList>
   );
 }
 

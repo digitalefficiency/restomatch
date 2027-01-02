@@ -13,6 +13,7 @@ export const he = {
     searchPlaceholder: 'שם בעברית או באנגלית…',
     missingOnly: 'רק מוצרים בלי שם באנגלית',
     progress: '{done} מתוך {total} מוצרים עם שם באנגלית',
+    listed: '{count, plural, one {מוצר אחד} other {# מוצרים}}, לפי א״ב',
     hebrew: 'שם בעברית',
     english: 'שם באנגלית',
     supplier: 'ספק',

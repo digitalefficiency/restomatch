@@ -12,6 +12,7 @@ export const en: Shape<typeof he> = {
     searchPlaceholder: 'Hebrew or English name…',
     missingOnly: 'Only products without an English name',
     progress: '{done} of {total} products have an English name',
+    listed: '{count, plural, one {1 product} other {# products}}, in alphabetical order',
     hebrew: 'Hebrew name',
     english: 'English name',
     supplier: 'Supplier',

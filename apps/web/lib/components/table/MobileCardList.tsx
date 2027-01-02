@@ -1,21 +1,25 @@
 'use client';
 
 import { useLocale } from '@/lib/i18n/client';
-import { formatIls } from '@/lib/money';
 import { cn } from '../cn';
 import { Skeleton } from '../Skeleton';
-import { CellStateView, isCellState } from './cells';
+import { namedValue } from './cells';
 import { deskCopy } from './copy';
 import type { RowAction } from './DataTable';
+import { BesideName, RowCard } from './RowCard';
 import type { ColumnDef } from './types';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info';
 
+/** A phone has no menu of columns, so its card keeps every one, except those that are off until somebody asks for them. */
+export function cardColumns<Row>(columns: readonly ColumnDef<Row>[], asked: readonly string[] = []): ColumnDef<Row>[] {
+  return columns.filter((c) => c.identity || !c.defaultHidden || asked.includes(c.id));
+}
+
 /**
- * A DataTable's phone form (below 768 px), from the same column defs:
- * line 1 is the identity and the first ₪ column (₪ at the line end, full
- * `formatIls` with the glyph since there is no header to carry it), line 2 the
- * remaining visible columns, then one action. No horizontal scroll at 390.
+ * A DataTable's phone form (below 768 px), from the same column defs: a `RowCard` for each row. The name opens the row;
+ * beside it stands the `primary` value (₪ with its glyph, since there is no header to carry it); the other values follow
+ * with their names, and then the row's actions. No horizontal scroll at 390.
  */
 export function MobileCardList<Row>({
   rows,
@@ -45,14 +49,16 @@ export function MobileCardList<Row>({
   const locale = useLocale();
   const copy = deskCopy(locale);
   const identity = columns.find((c) => c.identity) ?? columns[0];
-  const money = columns.find((c) => c.kind === 'money' && c.mobile !== 'hidden');
-  const rest = columns.filter((c) => c !== identity && c !== money && c.mobile !== 'hidden');
+  const facts = columns.filter((c) => c !== identity && c.mobile !== 'hidden');
+  const first = facts.find((c) => c.mobile === 'primary') ?? facts.find((c) => c.kind === 'money' && c.mobile === undefined);
+  const rest = facts.filter((c) => c !== first);
+  const isNumber = (c: ColumnDef<Row>) => c.kind === 'money' || c.kind === 'number';
 
   if (status === 'loading')
     return (
       <ul aria-hidden className="space-y-2">
         {Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="rounded-xl border border-line bg-surface p-4">
+          <li key={i} className="rounded-card border border-line-rule bg-surface p-4 shadow-e1">
             <Skeleton className="h-4 w-2/3 rounded" />
             <Skeleton className="mt-2 h-3 w-1/2 rounded" />
           </li>
@@ -61,7 +67,7 @@ export function MobileCardList<Row>({
     );
   if (status === 'error')
     return (
-      <div className="rounded-xl border border-line bg-surface p-6 text-center">
+      <div className="rounded-card border border-line-rule bg-surface p-6 text-center">
         <p role="alert" className="font-semibold text-ink">
           {copy.loadError}
         </p>
@@ -74,7 +80,7 @@ export function MobileCardList<Row>({
     );
   if (rows.length === 0)
     return (
-      <div className="rounded-xl border border-dashed border-line bg-surface p-6 text-center">
+      <div className="rounded-card border border-dashed border-line bg-surface p-6 text-center">
         <p className="font-semibold text-ink">{filtered ? copy.noResults : copy.empty}</p>
         <div className="mt-3">
           {filtered && onClearFilters ? (
@@ -88,57 +94,55 @@ export function MobileCardList<Row>({
       </div>
     );
 
-  const text = (c: ColumnDef<Row>, row: Row): React.ReactNode => {
-    const custom = c.cell?.(row);
-    if (custom !== undefined) return isCellState(custom) ? <CellStateView state={custom} /> : custom;
-    const v = c.value?.(row);
-    if (v == null || v === '') return <CellStateView state="na" />;
-    if (c.kind === 'money' && typeof v === 'number')
-      return <bdi>{formatIls(v / 100, { maximumFractionDigits: c.decimals ?? 2, locale })}</bdi>;
-    return String(v);
-  };
+  const named = (wanted: ColumnDef<Row>[], row: Row) =>
+    wanted.flatMap((c) => {
+      const value = namedValue(c, row, locale);
+      return value === null ? [] : [{ id: c.id, name: c.mobileHeader ?? c.header, value }];
+    });
+
+  /** The only action of a row is quiet, as at a desk, and stands in the card's last line. Two or more are buttons of their own. */
+  const act = (a: RowAction, only: boolean) => (
+    <button
+      key={a.id}
+      type="button"
+      onClick={a.onRun}
+      className={cn(
+        only ? 'h-11 rounded-lg px-2.5 font-medium' : 'h-12 min-w-[calc(50%-0.25rem)] flex-1 rounded-lg border px-3 text-base font-medium',
+        FOCUS,
+        a.tone === 'danger' ? 'text-danger' : 'text-primary',
+        !only && (a.tone === 'danger' ? 'border-danger/40' : 'border-primary/40'),
+      )}
+    >
+      {a.label}
+    </button>
+  );
 
   return (
     <ul aria-label={caption} className="space-y-2" data-mobile-cards="">
       {rows.map((row) => {
-        const action = rowActions?.(row)[0];
+        const actions = rowActions?.(row) ?? [];
+        const beside = first ? namedValue(first, row, locale) : null;
         return (
-          <li key={rowKey(row)} data-row-id={rowKey(row)} className="rounded-xl border border-line bg-surface p-4">
-            <div className="flex items-start gap-3">
-              <button
-                type="button"
-                onClick={() => onOpen?.(row)}
-                className={cn('min-w-0 flex-1 text-start text-base font-semibold text-ink', FOCUS)}
-              >
-                <span className="line-clamp-2 break-words">{identity ? text(identity, row) : rowKey(row)}</span>
-              </button>
-              {money ? <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{text(money, row)}</span> : null}
-            </div>
-            {rest.length > 0 ? (
-              <p className="mt-1 flex flex-wrap gap-x-2 text-sm tabular-nums text-muted">
-                {rest.map((c, i) => (
-                  <span key={c.id}>
-                    {i > 0 ? <span aria-hidden>· </span> : null}
-                    <span className="sr-only">{c.header}: </span>
-                    {text(c, row)}
-                  </span>
-                ))}
-              </p>
-            ) : null}
-            {action ? (
-              <button
-                type="button"
-                onClick={action.onRun}
-                className={cn(
-                  'mt-3 h-12 w-full rounded-lg border text-base font-semibold',
-                  FOCUS,
-                  action.tone === 'danger' ? 'border-danger/40 text-danger' : 'border-primary/40 text-primary',
-                )}
-              >
-                {action.label}
-              </button>
-            ) : null}
-          </li>
+          <RowCard
+            key={rowKey(row)}
+            data-row-id={rowKey(row)}
+            title={(identity && namedValue(identity, row, locale)) ?? rowKey(row)}
+            onOpen={onOpen ? () => onOpen(row) : undefined}
+            end={
+              first && beside !== null ? (
+                <BesideName name={first.mobileHeader ?? first.header} seen={first.mobileHeader !== undefined} figure={isNumber(first)}>
+                  {beside}
+                </BesideName>
+              ) : null
+            }
+            figures={named(rest.filter(isNumber), row)}
+            lines={named(
+              rest.filter((c) => !isNumber(c)),
+              row,
+            )}
+            lineEnd={actions.length === 1 ? act(actions[0]!, true) : undefined}
+            actions={actions.length > 1 ? <div className="relative mt-3 flex flex-wrap gap-2">{actions.map((a) => act(a, false))}</div> : undefined}
+          />
         );
       })}
     </ul>

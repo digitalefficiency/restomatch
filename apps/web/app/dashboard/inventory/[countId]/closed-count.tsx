@@ -69,9 +69,8 @@ export function ClosedCount({ count }: { count: Count }) {
             {l.storageArea === 'bar' ? <span className="block text-sm text-muted">{t('detail.barNote')}</span> : null}
           </span>
         ),
-        mobile: 'primary',
       },
-      { id: 'area', header: t('detail.colArea'), value: (l) => AREAS.indexOf(l.storageArea), cell: (l) => areaName(l.storageArea), mobile: 'secondary' },
+      { id: 'area', header: t('detail.colArea'), value: (l) => AREAS.indexOf(l.storageArea), cell: (l) => areaName(l.storageArea), fold: true },
       {
         id: 'qty',
         header: t('detail.colQty'),
@@ -89,13 +88,22 @@ export function ClosedCount({ count }: { count: Count }) {
     ];
     if (money) {
       cols.push(
-        { id: 'unitCost', header: t('detail.unitCost'), kind: 'money', decimals: 2, value: (l) => (l.unitCost == null ? null : Math.round(Number(l.unitCost) * 100)) },
+        {
+          id: 'unitCost',
+          header: t('detail.unitCost'),
+          kind: 'money',
+          decimals: 2,
+          value: (l) => (l.unitCost == null ? null : Math.round(Number(l.unitCost) * 100)),
+          mobile: 'secondary',
+          fold: true,
+        },
         {
           id: 'value',
           header: t('detail.lineValue'),
           kind: 'money',
           decimals: 2,
           value: (l) => l.valueAgorot ?? null,
+          mobile: 'secondary',
           // A line nobody counted has no value: a dash, like its change. `Money` reads a missing sum as a failed load.
           cell: (l) =>
             l.qty == null ? (

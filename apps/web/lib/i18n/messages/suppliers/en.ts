@@ -266,7 +266,6 @@ export const en: Shape<typeof he> = {
     phoneMonthSpend: 'Bought this month',
     phoneLeak: '90-day leak',
     phoneOpen: 'Open to request',
-    phoneFacts: 'Details',
     leak: 'Leak (90 days)',
     open: 'Open for a request',
     nextDelivery: 'Next delivery',

@@ -3,7 +3,7 @@ import '../../../../lib/components/__tests__/reactGlobal';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { MobileCardList } from '@/lib/components/table/MobileCardList';
+import { MobileCardList, cardColumns } from '@/lib/components/table/MobileCardList';
 import { sortRows } from '@/lib/components/table/sort';
 import { I18nProvider } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/config';
@@ -26,8 +26,8 @@ const row = (over: Partial<VendorRow> = {}): VendorRow => ({
   paymentTerms: 'שוטף + 45',
   ...over,
 });
-const columns = (locale: Locale, phone = true) => vendorColumns(createTranslator(locale, suppliers), locale, phone);
-/** The card as the shared table draws it: the columns that a shared link hides are gone, identity stays. */
+const columns = (locale: Locale) => vendorColumns(createTranslator(locale, suppliers), locale);
+/** The card as the shared table draws it; `only`: the columns that a shared link names. */
 const card = (rows: VendorRow[], locale: Locale = 'he', only?: string[]) =>
   renderToStaticMarkup(
     h(
@@ -35,7 +35,7 @@ const card = (rows: VendorRow[], locale: Locale = 'he', only?: string[]) =>
       { locale },
       h(MobileCardList, {
         rows,
-        columns: columns(locale).filter((c) => !only || c.identity || only.includes(c.id)),
+        columns: cardColumns(columns(locale), only),
         rowKey: (r: VendorRow) => r.supplierId,
         status: 'ready',
         caption: 'x',
@@ -56,7 +56,6 @@ describe('the supplier list on a phone', () => {
   it('writes the five facts with the names of the report, in its order', () => {
     expect(read(card([row()]))).toEqual([
       'קצביית הכרם',
-      'פרטים:',
       'רכש החודש', '14,659 ₪',
       'דליפה ב-90 יום', '857 ₪',
       'פתוח לבקשה', '231 ₪',
@@ -67,13 +66,13 @@ describe('the supplier list on a phone', () => {
 
   it('writes them in English too', () => {
     const text = read(card([row({ nextDeliveryTime: '06:00' })], 'en'));
-    expect(text.slice(0, 2)).toEqual(['HaKerem Butchery', 'Details:']);
-    expect(text.filter((s) => !/\d/.test(s))).toEqual(['HaKerem Butchery', 'Details:', 'Bought this month', 'Open to request', 'Next delivery:', 'Payment terms:']);
+    expect(text[0]).toBe('HaKerem Butchery');
+    expect(text.filter((s) => !/\d/.test(s))).toEqual(['HaKerem Butchery', 'Bought this month', 'Open to request', 'Next delivery:', 'Payment terms:']);
     expect(text).toContain('Thu 31/12/2026 · 06:00');
   });
 
   it('a supplier with nothing yet has names and values, not gaps', () => {
-    expect(read(card([row({ monthSpendAgorot: 0, leakAgorot: 0, openAgorot: 0, nextDeliveryAt: null, paymentTerms: null })])).slice(2)).toEqual([
+    expect(read(card([row({ monthSpendAgorot: 0, leakAgorot: 0, openAgorot: 0, nextDeliveryAt: null, paymentTerms: null })])).slice(1)).toEqual([
       'רכש החודש', '0 ₪',
       'דליפה ב-90 יום', '0 ₪',
       'פתוח לבקשה', '0 ₪',
@@ -82,19 +81,19 @@ describe('the supplier list on a phone', () => {
     ]);
   });
 
-  it('a cell stands inside a paragraph, so it holds no list or block element', () => {
-    const paragraph = card([row()]).match(/<p\b[^>]*>(.*?)<\/p>/s)![1]!;
-    expect(paragraph).toContain('vendor-facts');
-    expect(paragraph).not.toMatch(/<(dl|dt|dd|div|ul|p)\b/);
+  it('each value is tied to its name for a screen reader too', () => {
+    const html = card([row()]);
+    expect(html.match(/<dt\b/g)).toHaveLength(5);
+    expect(html.match(/<dd\b/g)).toHaveLength(5);
   });
 
   it('a shared link that names columns leaves the facts on the card', () => {
-    expect(read(card([row()], 'he', ['leak'])).length).toBe(12);
+    expect(read(card([row()], 'he', ['leak']))).toEqual(read(card([row()])));
   });
 
   it('the list still sorts by its columns, and the desk keeps the six columns it had', () => {
     const rows = [row({ supplierId: 'a', leakAgorot: 100 }), row({ supplierId: 'b', leakAgorot: 900 })];
     expect(sortRows(rows, columns('he'), { id: 'leak', desc: true }, 'he').map((r) => r.supplierId)).toEqual(['b', 'a']);
-    expect(columns('he', false).map((c) => c.id)).toEqual(['name', 'monthSpend', 'leak', 'open', 'nextDelivery', 'terms']);
+    expect(columns('he').map((c) => c.id)).toEqual(['name', 'monthSpend', 'leak', 'open', 'nextDelivery', 'terms']);
   });
 });

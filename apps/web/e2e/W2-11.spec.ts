@@ -111,6 +111,36 @@ test.describe('owner', () => {
         await expect(row).toHaveAttribute('data-active', 'true');
         expect(errors).toEqual([]);
       });
+
+      test('the name is a link: it opens the supplier once, and a new tab leaves the list as it is', async ({ page, context }) => {
+        const errors = collectPageErrors(page);
+        await page.goto('/dashboard/suppliers');
+        await page.waitForLoadState('networkidle').catch(() => {});
+        const row = page.getByTestId('vendor-table').locator('tr[data-row-id]').nth(2);
+        const id = (await row.getAttribute('data-row-id'))!;
+        const opened = new RegExp(`/dashboard/suppliers/${id}(\\?|$)`);
+        const name = row.getByRole('link');
+        await expect(name).toHaveAttribute('href', `/dashboard/suppliers/${id}`);
+
+        const [tab] = await Promise.all([context.waitForEvent('page'), name.click({ modifiers: ['ControlOrMeta'] })]);
+        await expect(tab).toHaveURL(opened);
+        await tab.close();
+        await expect(page).toHaveURL(/\/dashboard\/suppliers$/);
+        await expect(row).not.toHaveAttribute('data-active', 'true');
+
+        // By mouse or finger, and with the keyboard: one step in the history, so one Back returns.
+        const step = () => page.evaluate(() => (window as unknown as { navigation: { currentEntry: { index: number } } }).navigation.currentEntry.index);
+        for (const press of [() => (on.touch ? name.tap() : name.click()), () => name.press('Enter')]) {
+          const before = await step();
+          await press();
+          await expect(page).toHaveURL(opened);
+          await expect(page.getByTestId('supplier-overview')).toBeVisible();
+          expect(await step()).toBe(before + 1);
+          await page.goBack();
+          await expect(row).toHaveAttribute('data-active', 'true');
+        }
+        expect(errors).toEqual([]);
+      });
     });
   }
 });

@@ -2,13 +2,14 @@
 
 import { useRouter } from 'next/navigation';
 import { DataTable } from '@/lib/components/table';
-import { useMediaQuery } from '@/lib/components/desk/useMediaQuery';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { formatIls } from '@/lib/money';
 import { vendorColumns, type VendorRow } from './vendor-columns';
 
 export type { VendorRow } from './vendor-columns';
+
+const pageOf = (r: VendorRow) => `/dashboard/suppliers/${r.supplierId}`;
 
 export interface VendorTotals {
   monthSpendAgorot: number;
@@ -26,8 +27,6 @@ export function VendorTable({ rows, totals }: { rows: VendorRow[]; totals: Vendo
   const t = useT(suppliersNs);
   const locale = useLocale();
   const router = useRouter();
-  // The width at which the shared table turns into cards.
-  const phone = useMediaQuery('(max-width: 767px)');
 
   return (
     <div className="space-y-3" data-testid="vendor-table">
@@ -42,11 +41,12 @@ export function VendorTable({ rows, totals }: { rows: VendorRow[]; totals: Vendo
         id="suppliers-table"
         caption={t('table.caption')}
         rows={rows}
-        columns={vendorColumns(t, locale, phone)}
+        columns={vendorColumns(t, locale)}
         rowKey={(r) => r.supplierId}
         defaultSort={{ id: 'leak', desc: true }}
         totals={{ columnId: 'leak', count: rows.length, sumAgorot: totals.leakAgorot }}
-        onOpen={(r) => router.push(`/dashboard/suppliers/${r.supplierId}`)}
+        href={pageOf}
+        onOpen={(r) => router.push(pageOf(r))}
       />
     </div>
   );

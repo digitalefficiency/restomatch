@@ -25,7 +25,10 @@ export function LineHistory({ discrepancyId }: { discrepancyId: string }) {
 
   return (
     <details className="mt-1 text-xs" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} data-testid="line-history">
-      <summary className="inline-flex min-h-6 cursor-pointer items-center font-medium text-primary">{t('breakdown.history.toggle')}</summary>
+      {/* Under a finger it is 44 px high; the margin gives back what that adds, so the line keeps its height. */}
+      <summary className="inline-flex min-h-6 cursor-pointer items-center font-medium text-primary [@media(pointer:coarse)]:relative [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:min-h-11">
+        {t('breakdown.history.toggle')}
+      </summary>
       <div className="mt-1 ps-3" aria-live="polite">
         {!open ? null : q.isLoading ? (
           <p className="text-muted">{t('breakdown.history.loading')}</p>

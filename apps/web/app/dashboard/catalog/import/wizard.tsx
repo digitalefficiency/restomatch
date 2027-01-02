@@ -31,6 +31,7 @@ import {
   useToast,
   useSingleFlight,
 } from '@/lib/components';
+import { PlainTable } from '@/lib/components/table/PlainTable';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber, formatPercent } from '@/lib/i18n/format';
 import { catalog as catalogNs } from '@/lib/i18n/messages/catalog';
@@ -718,6 +719,20 @@ function PriceCheck({
 }) {
   const t = useT(catalogNs);
   if (!check) return null;
+  const imported = (r: Check['rows'][number]) =>
+    r.price == null ? (
+      <span className="font-normal text-subtle">
+        {t(r.keepsPrice ? 'import.check.keptPrice' : 'import.check.noPrice')}
+      </span>
+    ) : (
+      money(r.price)
+    );
+  const basis = ({ basis: b }: Check['rows'][number]) => {
+    if (!b) return undefined;
+    return b.change === 'changed'
+      ? t('import.check.basisChanged', { from: basisLabel(b.from), to: basisLabel(b.to) })
+      : t('import.check.basisKept', { unit: basisLabel(b.from) });
+  };
   return (
     <section aria-labelledby="imp-check" className="mt-5" aria-busy={busy || undefined}>
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -741,78 +756,61 @@ function PriceCheck({
           {t('import.check.basisSummary', { count: check.basisChangedCount })}
         </p>
       )}
-      <div className="overflow-x-auto rounded-xl border border-line">
-        <table className="w-full text-start text-sm">
-          <thead>
-            <tr className="border-b border-line text-xs text-subtle">
-              <th scope="col" className="px-3 py-2 text-start font-medium">
-                {t('import.check.name')}
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                {t('import.check.inFile')}
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                {t('import.check.imported')}
-              </th>
-              <th scope="col" className="hidden px-3 py-2 text-right font-medium sm:table-cell">
-                {t('import.check.current')}
-              </th>
-              <th scope="col" className="px-3 py-2 text-start font-medium">
-                {t('import.check.note')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {check.rows.map((r) => (
-              <tr
-                key={r.rowNumber}
-                className={cn('border-b border-line/60 last:border-0', r.flag && 'bg-warn/5')}
-              >
-                <td
-                  className="max-w-[12rem] truncate px-3 py-1.5 text-ink"
-                  title={r.supplierNameRaw}
-                >
-                  {r.supplierNameRaw}
-                </td>
-                <td className="whitespace-nowrap px-3 py-1.5 text-right text-subtle">
-                  <bdi dir="ltr">{r.rawPrice ?? '—'}</bdi>
-                </td>
-                <td
-                  className="whitespace-nowrap px-3 py-1.5 text-right font-semibold tabular-nums text-ink"
-                  data-testid="imported-price"
-                >
-                  {r.price == null ? (
-                    <span className="font-normal text-subtle">
-                      {t(r.keepsPrice ? 'import.check.keptPrice' : 'import.check.noPrice')}
-                    </span>
-                  ) : (
-                    money(r.price)
-                  )}
+      <div data-density="compact">
+        <PlainTable
+          caption={t('import.check.title')}
+          rows={check.rows}
+          rowKey={(r) => String(r.rowNumber)}
+          flagged={(r) => r.flag != null}
+          columns={[
+            {
+              id: 'name',
+              header: t('import.check.name'),
+              identity: true,
+              cell: (r) => r.supplierNameRaw,
+            },
+            {
+              id: 'inFile',
+              header: t('import.check.inFile'),
+              kind: 'number',
+              cell: (r) => <bdi dir="ltr" className="text-subtle">{r.rawPrice ?? '—'}</bdi>,
+              mobileCell: (r) => (r.rawPrice ? <bdi dir="ltr">{r.rawPrice}</bdi> : null),
+            },
+            {
+              id: 'imported',
+              header: t('import.check.imported'),
+              kind: 'money',
+              mobile: 'primary',
+              cell: (r) => (
+                <span className="font-medium" data-testid="imported-price">
+                  {imported(r)}
                   {r.basis ? (
                     <span className="block text-xs font-normal text-subtle" data-testid="unit-basis">
-                      {r.basis.change === 'changed'
-                        ? t('import.check.basisChanged', {
-                            from: basisLabel(r.basis.from),
-                            to: basisLabel(r.basis.to),
-                          })
-                        : t('import.check.basisKept', { unit: basisLabel(r.basis.from) })}
+                      {basis(r)}
                     </span>
                   ) : null}
-                </td>
-                <td className="hidden whitespace-nowrap px-3 py-1.5 text-right tabular-nums text-muted sm:table-cell">
-                  {money(r.currentPrice)}
-                </td>
-                <td className="px-3 py-1.5 text-xs">
-                  {r.flag ? (
-                    <span className="font-semibold text-ink">
-                      {t(`import.check.flags.${r.flag}`)}
-                    </span>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </span>
+              ),
+              mobileCell: imported,
+            },
+            {
+              id: 'current',
+              header: t('import.check.current'),
+              kind: 'money',
+              cell: (r) => <span className="text-muted">{money(r.currentPrice)}</span>,
+              mobileCell: (r) => (r.currentPrice == null ? null : money(r.currentPrice)),
+            },
+            {
+              id: 'note',
+              header: t('import.check.note'),
+              cell: (r) =>
+                r.flag ? (
+                  <span className="font-medium md:text-xs">{t(`import.check.flags.${r.flag}`)}</span>
+                ) : null,
+            },
+          ]}
+          card={(r) => ({ note: basis(r) })}
+        />
       </div>
       {check.committable > check.rows.length ? (
         <p className="mt-1 text-xs text-subtle">{t('import.check.sampleNote')}</p>

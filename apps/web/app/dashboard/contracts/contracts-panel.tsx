@@ -24,6 +24,7 @@ import {
   useToast,
   type BadgeTone,
 } from '@/lib/components';
+import { BesideName, CardList, RowCard } from '@/lib/components/table/RowCard';
 import { UnitText } from '@/lib/components/UnitText';
 import { formatDate } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -253,6 +254,61 @@ export function ContractsPanel({
     );
   }
 
+  /** The row on a phone: everything the table says about it, and its two buttons. */
+  function phoneCard(r: Row) {
+    const product = displayName(r.productName, r.productNameEn, locale);
+    const title = <span {...originalProps(product.primary)}>{product.primary}</span>;
+    if (editing === r.id)
+      return (
+        <RowCard key={r.id} data-row-id={r.id} title={title}>
+          <div className="mt-3">{editFields(r)}</div>
+        </RowCard>
+      );
+    return (
+      <RowCard
+        key={r.id}
+        data-row-id={r.id}
+        title={title}
+        end={
+          <BesideName name={t('list.colPrice')} figure>
+            <Money value={Number(r.contractPrice)} context="unit" />{' '}
+            <span className="text-xs font-normal text-muted">
+              <UnitText unit={r.unit ?? r.productUnit} empty="" />
+            </span>
+          </BesideName>
+        }
+        note={
+          product.secondary || r.note ? (
+            <>
+              {product.secondary ? (
+                <span className="basis-full" lang="he">
+                  {product.secondary}
+                </span>
+              ) : null}
+              {r.note ? (
+                <span className="basis-full" {...originalProps(r.note)}>
+                  {r.note}
+                </span>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      >
+        {/* The buttons stand beside two lines of text, so their 44 px take no room of their own. */}
+        <div className="mt-2.5 flex items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <span className="sr-only">{t('list.colValid')}: </span>
+            {validity(r)}
+            <p>
+              <span className="text-muted">{t('list.colSource')}:</span> {t(r.source === 'import' ? 'list.source.import' : 'list.source.manual')}
+            </p>
+          </div>
+          {canManage ? <div className="-me-2.5 shrink-0">{rowButtons(r)}</div> : null}
+        </div>
+      </RowCard>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -396,7 +452,7 @@ export function ContractsPanel({
                           );
                         }
                         return (
-                          <tr key={r.id} className="border-t border-line align-top">
+                          <tr key={r.id} data-row-id={r.id} className="border-t border-line align-top">
                             <td className="p-3">
                               <div className="font-medium text-ink" {...originalProps(product.primary)}>
                                 {product.primary}
@@ -412,7 +468,7 @@ export function ContractsPanel({
                                 </div>
                               ) : null}
                             </td>
-                            <td className="p-3 text-right font-semibold text-ink">
+                            <td className="p-3 text-right font-medium text-ink">
                               <Money value={Number(r.contractPrice)} context="unit" />
                             </td>
                             <td className="p-3 text-muted">
@@ -432,41 +488,7 @@ export function ContractsPanel({
                   </table>
                 </Card>
                 {/* Phone: cards, ₪ and actions on screen at 390. */}
-                <ul className="space-y-2 md:hidden">
-                  {g.rows.map((r) => {
-                    const product = displayName(r.productName, r.productNameEn, locale);
-                    return (
-                      <li key={r.id}>
-                        <Card padding="sm">
-                          {editing === r.id ? (
-                            <>
-                              <p className="mb-2 font-medium text-ink">{product.primary}</p>
-                              {editFields(r)}
-                            </>
-                          ) : (
-                            <>
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="min-w-0 font-medium text-ink" {...originalProps(product.primary)}>
-                                  {product.primary}
-                                </p>
-                                <p className="shrink-0 text-right font-semibold">
-                                  <Money value={Number(r.contractPrice)} context="unit" />{' '}
-                                  <span className="text-xs font-normal text-muted">
-                                    <UnitText unit={r.unit ?? r.productUnit} empty="" />
-                                  </span>
-                                </p>
-                              </div>
-                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                                {validity(r)}
-                                {rowButtons(r)}
-                              </div>
-                            </>
-                          )}
-                        </Card>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <CardList>{g.rows.map(phoneCard)}</CardList>
               </section>
             );
           })}
