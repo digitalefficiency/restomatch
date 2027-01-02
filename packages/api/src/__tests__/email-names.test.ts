@@ -48,6 +48,24 @@ function mails(locale: 'he' | 'en', supplierName: string): Array<[string, Mail]>
   return out.filter((m): m is [string, Mail] => m[1] !== null);
 }
 
+const BLOCKS = new Set(['li', 'p', 'h1', 'td', 'tr', 'div', 'a']);
+
+/** What a reader of the mail sees, a line for each block. Markup has no direction of its own; <bdi> is the isolate of HTML. */
+function shownLines(html: string): string[] {
+  const [before = '', ...rest] = html.split('<');
+  let shown = before;
+  let inStyle = false;
+  for (const piece of rest) {
+    const end = piece.indexOf('>');
+    const tag = /^\/?[a-z0-9]*/i.exec(piece)![0].toLowerCase();
+    if (tag === 'style' || tag === '/style') inStyle = tag === 'style';
+    if (inStyle) continue;
+    shown += tag === 'bdi' ? FSI : tag === '/bdi' ? PDI : BLOCKS.has(tag) ? '\n' : '';
+    shown += piece.slice(end + 1);
+  }
+  return shown.split('\n');
+}
+
 describe('a name in the other direction does not take the number after it', () => {
   it.each([
     ['he', 'Coca-Cola'],
@@ -57,9 +75,7 @@ describe('a name in the other direction does not take the number after it', () =
     expect(list).toHaveLength(14);
     const pulled = new RegExp(`${name}[^\\p{L}\\p{N}\\u200E\\u200F\\u2066-\\u2069]*\\p{Nd}`, 'u');
     for (const [which, m] of list) {
-      // Markup has no direction of its own; <bdi> is the isolate of HTML.
-      const shown = m.html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<bdi>/g, FSI).replace(/<\/bdi>/g, PDI).replace(/<(li|p|h1|td|tr|div|a)\b[^>]*>/g, '\n').replace(/<[^>]+>/g, '');
-      for (const text of [m.subject, ...m.text.split('\n'), ...shown.split('\n')]) {
+      for (const text of [m.subject, ...m.text.split('\n'), ...shownLines(m.html)]) {
         // What stands in an isolate is one neutral character for the text around it.
         expect(text.replace(new RegExp(`${FSI}[^${PDI}]*${PDI}`, 'g'), ' '), which).not.toMatch(pulled);
       }
