@@ -2,13 +2,17 @@
 import '../../__tests__/reactGlobal';
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/lib/i18n/client';
 import { namedValue } from '../cells';
+import { deskCopy } from '../copy';
+import { DataTable } from '../DataTable';
 import { MobileCardList, cardColumns } from '../MobileCardList';
 import { PlainTable, type PlainColumn, type PlainTableProps } from '../PlainTable';
 import { RowCard, type RowCardProps } from '../RowCard';
 import type { ColumnDef } from '../types';
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 
 const h = createElement as unknown as (type: unknown, props?: unknown, ...children: unknown[]) => ReactElement;
 const html = (el: ReactElement) => renderToStaticMarkup(h(I18nProvider, { locale: 'he' }, el));
@@ -198,5 +202,16 @@ describe('the cards of a DataTable', () => {
   it('a value beside the name shows a name when the column gives it one', () => {
     const out = list([cols[0]!, { ...cols[2]!, mobile: 'primary', mobileHeader: 'תעודות החודש' }]);
     expect(out).toEqual(['תנובה', 'תעודות החודש', '3']);
+  });
+
+  it('until the page is awake the rows stand in both forms, and a message once', () => {
+    const first = (rows: R[], status: 'ready' | 'error' = 'ready') =>
+      html(h(DataTable, { id: 't', caption: 'x', rows, columns: cols, rowKey: (x: R) => x.id, status }));
+    const times = (out: string, words: string) => read(out).filter((x) => x === words).length;
+    const copy = deskCopy('he');
+    expect(first([row])).toContain('data-mobile-cards=""');
+    expect(times(first([row]), 'תנובה')).toBe(2);
+    expect(times(first([]), copy.empty)).toBe(1);
+    expect(times(first([], 'error'), copy.loadError)).toBe(1);
   });
 });

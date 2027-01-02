@@ -80,6 +80,8 @@ const COARSE = '[@media(pointer:coarse)]:h-[var(--row-touch,56px)]';
 // Until the table is measured (the first HTML), the width of the screen says where the folded columns stand.
 const NARROW_HIDDEN = 'max-[1099px]:hidden';
 const WIDE_HIDDEN = 'min-[1100px]:hidden';
+// A message in the place of the rows; on a phone as high as the one that stands in the place of the cards.
+const MESSAGE_CELL = 'px-4 py-10 text-center max-md:p-6';
 // Cell padding comes from the density token (--cell-px, set by data-density on the table): no local values.
 const SELECT_W = 'w-10 min-w-10';
 // Row rail on the inline-start edge: 3 px tone for T2 queue rows, 2 px for the active/selected row.
@@ -674,6 +676,10 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
       </div>
     );
 
+  const message = status === 'error' || (status === 'ready' && pageRows.length === 0);
+  /** Until the page is awake the rows stand in both forms. A message stands once: in the table's box, with no header above it on a phone. */
+  const twice = form === 'both' && !message;
+
   let bodyRows: React.ReactNode;
   if (status === 'loading') {
     bodyRows = Array.from({ length: 8 }, (_, i) => (
@@ -688,7 +694,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   } else if (status === 'error') {
     bodyRows = (
       <tr>
-        <td colSpan={colCount} className="px-4 py-10 text-center">
+        <td colSpan={colCount} className={MESSAGE_CELL}>
           <p className="font-semibold text-ink" role="alert">
             {copy.loadError}
           </p>
@@ -703,7 +709,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   } else if (pageRows.length === 0) {
     bodyRows = (
       <tr>
-        <td colSpan={colCount} className="px-4 py-10 text-center">
+        <td colSpan={colCount} className={MESSAGE_CELL}>
           <p className="font-semibold text-ink">{filtered ? copy.noResults : copy.empty}</p>
           <div className="mt-3">
             {filtered && onClearFilters ? (
@@ -734,7 +740,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         // Paper does not scroll: there the box is as high as its rows, and every row is printed.
         className={cn(
           'relative max-h-[min(72dvh,900px)] overflow-auto rounded-card border border-line-rule bg-surface print:max-h-none print:overflow-visible',
-          form === 'both' && 'hidden md:block print:block',
+          twice && 'hidden md:block print:block',
         )}
         data-table-scroll=""
       >
@@ -746,7 +752,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
           <caption id={captionId} className="sr-only">
             {caption}
           </caption>
-          <thead>
+          <thead className={message ? 'max-md:hidden print:table-header-group' : undefined}>
             <tr className={cn(ROW_H[density], COARSE)}>
               {selectable ? (
                 <th scope="col" className={cn('sticky start-0 top-0 z-30 border-b border-line bg-surface px-0 text-center', SELECT_W)}>
@@ -817,7 +823,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         </p>
       </div>
       {/* With no toolbar above them the cards already stand where they will once the page is awake. */}
-      {form === 'both' ? <div className={cn('md:hidden print:hidden', !toolbar && '!mt-0')}>{cards}</div> : null}
+      {twice ? <div className={cn('md:hidden print:hidden', !toolbar && '!mt-0')}>{cards}</div> : null}
       {end}
     </div>
   );
