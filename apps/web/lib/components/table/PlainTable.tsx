@@ -95,8 +95,10 @@ export function PlainTable<Row>({
   const folds = columns.filter((c) => c.fold);
   const Name = nameIsHeader ? 'th' : 'td';
   const pad = align === 'top' ? 'py-2.5 align-top' : 'py-1.5 align-middle';
+  /** A field of colour fills its cell; the last one leaves the same room as any cell before the frame. */
+  const field = (c: PlainColumn<Row>) => cn('px-0.5 text-center', c === columns.at(-1) && 'pe-[var(--cell-px,16px)]');
   const place = (c: PlainColumn<Row>) =>
-    cn(c.tint ? 'px-0.5 py-1 text-center' : cn(CELL, pad, isNumber(c) && cn(NUM_ALIGN, 'whitespace-nowrap')), c.width, c.fold && WIDE_ONLY);
+    cn(c.tint ? cn(field(c), 'py-1') : cn(CELL, pad, isNumber(c) && cn(NUM_ALIGN, 'whitespace-nowrap')), c.width, c.fold && WIDE_ONLY);
 
   /** The columns that have no room, under the name. A state is known by its look: only a screen reader hears its name. */
   const folded = (value: (c: PlainColumn<Row>) => React.ReactNode) => {
@@ -260,8 +262,9 @@ export function PlainTable<Row>({
                   data-col={c.id}
                   className={cn(
                     'border-b border-line text-caption font-medium text-fg-tertiary',
-                    c.tint ? 'px-0.5 text-center' : cn(CELL, isNumber(c) ? 'text-right' : 'text-start'),
-                    c === name && 'sticky start-0 z-20 bg-inherit',
+                    c.tint ? field(c) : cn(CELL, isNumber(c) ? 'text-right' : 'text-start'),
+                    // Not above the names below it: the 44 px of the first one reach into this line.
+                    c === name && 'sticky start-0 z-10 bg-inherit',
                     c.width,
                     c.fold && WIDE_ONLY,
                   )}

@@ -254,7 +254,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
             kind: 'status',
             mobile: 'primary',
             fold: true,
-            cell: loaded((b) => <Badge tone={STATE_TONE[b.state]}>{t(`matrix.state.${b.state}`)}</Badge>),
+            cell: loaded((b) => <Badge tone={STATE_TONE[b.state]} className="whitespace-nowrap">{t(`matrix.state.${b.state}`)}</Badge>),
           },
           {
             id: 'leak',

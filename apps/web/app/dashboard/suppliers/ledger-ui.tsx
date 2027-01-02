@@ -106,6 +106,7 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
       rowKey={(m) => m.month}
       columns={columns}
       tight
+      className="[--cell-px:12px]"
       note={(m) => `${t('ledger.notes')}: ${m.notes.count} · ${t('ledger.regular')}: ${m.invoices.regular.count} · ${t('ledger.consolidated')}: ${m.invoices.consolidated.count}`}
       under={(m) => (open === m.month && data.detail[m.month] ? <MonthDetails month={m} detail={data.detail[m.month]!} /> : null)}
       card={(m) => (m.status.kind === 'empty' ? {} : { onOpen: () => toggle(m.month), expanded: open === m.month, openLabel: toggleLabel(m.month) })}
@@ -119,6 +120,10 @@ function MonthDetails({ month: m, detail: d }: { month: LedgerMonth; detail: Non
   const locale = useLocale();
   const day = (iso: string) => formatDate(iso, locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const link = 'text-primary underline underline-offset-2';
+  // On a phone the amount ends the first line and the rest of the entry stands under it. On a tablet an entry has one
+  // line, so the lines stand 44 px apart: no link lies on the next one.
+  const list = 'space-y-1 max-md:space-y-2.5 md:[@media(pointer:coarse)]:space-y-6';
+  const second = 'text-xs max-md:order-last max-md:basis-full';
   return (
     <div className="rounded-lg bg-surface-2 p-3">
       <div className="grid gap-4 md:grid-cols-2">
@@ -127,15 +132,15 @@ function MonthDetails({ month: m, detail: d }: { month: LedgerMonth; detail: Non
           {d.notes.length === 0 ? (
             <p className="text-xs text-subtle">{t('ledger.noActivity')}</p>
           ) : (
-            <ul className="space-y-1">
+            <ul className={list}>
               {d.notes.map((n) => (
                 <li key={n.grId} className="flex flex-wrap items-baseline justify-between gap-x-2">
                   <span className="text-ink">{t('ledger.noteRow', { date: day(n.receivedAt) })}</span>
-                  <span className="text-xs">
+                  <span className={second}>
                     {n.state === 'not_invoiced' || !n.invoiceId ? (
                       <span className="text-muted">{t('ledger.notBilled')}</span>
                     ) : (
-                      <Link href={`/dashboard/invoices/${n.invoiceId}`} data-row-link="" className={link}>
+                      <Link href={`/dashboard/invoices/${n.invoiceId}`} data-row-link="inline" className={link}>
                         {n.state === 'in_consolidated'
                           ? t('ledger.proposed', { number: n.invoiceNumber ?? '—' })
                           : n.invoiceNumber
@@ -155,13 +160,13 @@ function MonthDetails({ month: m, detail: d }: { month: LedgerMonth; detail: Non
           {d.invoices.length === 0 ? (
             <p className="text-xs text-subtle">{t('ledger.noActivity')}</p>
           ) : (
-            <ul className="space-y-1">
+            <ul className={list}>
               {d.invoices.map((i) => (
                 <li key={i.invoiceId} className="flex flex-wrap items-baseline justify-between gap-x-2">
-                  <Link href={`/dashboard/invoices/${i.invoiceId}`} data-row-link="" className={link}>
+                  <Link href={`/dashboard/invoices/${i.invoiceId}`} data-row-link="inline" className={link}>
                     {t('ledger.invoiceRow', { number: i.invoiceNumber ?? '—' })}
                   </Link>
-                  <span className="text-xs text-muted">
+                  <span className={cn(second, 'text-muted')}>
                     {i.consolidated ? `${t('ledger.consolidatedTag')} · ` : ''}
                     {t('ledger.notesCovered', { count: i.deliveryNotes })}
                     {i.invoiceDate ? ` · ${day(i.invoiceDate)}` : ''}
@@ -189,9 +194,10 @@ type GridSupplier = LedgerGridData['suppliers'][number];
 function GridCell({ cell: c }: { cell: GridSupplier['cells'][number] }) {
   const t = useT(suppliersNs);
   const locale = useLocale();
-  if (c.status.kind === 'empty') return <span className="text-xs font-normal text-subtle">—</span>;
+  const small = 'block text-xs font-normal max-md:text-sm';
+  if (c.status.kind === 'empty') return <span className={cn(small, 'text-subtle')}>—</span>;
   return (
-    <span className="block space-y-0.5 text-xs font-normal max-md:text-sm">
+    <span className={cn(small, 'space-y-0.5')}>
       <span className="block">{ils(c.invoicedExclVatAgorot, locale)}</span>
       {(c.leakAgorot ?? 0) > 0 && (
         <span className="block font-semibold">
