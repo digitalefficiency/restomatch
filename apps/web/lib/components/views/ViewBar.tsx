@@ -6,10 +6,12 @@ import { useT } from '@/lib/i18n/client';
 import { views } from '@/lib/i18n/messages/views';
 import { cn, cnMerge } from '../cn';
 import { useMediaQuery } from '../desk/useMediaQuery';
+import { DateField } from '../form/DateField';
+import { rowControl } from '../Input';
 import { downloadCsv } from './csv';
 import { CHARTS, DEFAULT_VIEW, GROUPS, PERIODS, hasFilters, resetView, COMPARES, type ViewState } from './state';
 import { useViewNav, type ViewNav } from './useViewNav';
-import { SavedViewsPanel, Segmented, ViewFilterList, ViewSheet, chip, selectCls, type FilterName, type ViewToolbarProps } from './ViewToolbar';
+import { SavedViewsPanel, Segmented, ViewFilterList, ViewSheet, chip, rowButton, selectCls, type FilterName, type ViewToolbarProps } from './ViewToolbar';
 
 const ViewNavContext = createContext<ViewNav | null>(null);
 // Two @types/react copies in the workspace make a raw Context.Provider fail the JSX element check (STATE.md).
@@ -25,8 +27,6 @@ function useNav(): ViewNav {
   if (!nav) throw new Error('ViewNavProvider is missing');
   return nav;
 }
-
-const barButton = cnMerge(chip, 'min-h-9 text-body-sm');
 
 export interface ViewBarProps {
   /** Saved-views + CSV namespace. */
@@ -222,10 +222,10 @@ function PeriodPanel({ id, close }: { id: string; close: () => void }) {
             ['to', to, setTo],
           ] as const
         ).map(([key, value, onValue]) => (
-          <label key={key} className="flex items-center justify-between gap-2 text-body-sm text-fg" htmlFor={`${id}-${key}`}>
-            {t(`toolbar.${key}`)}
-            <input id={`${id}-${key}`} type="date" required value={value} onChange={(e) => onValue(e.target.value)} className={cnMerge(selectCls, 'pe-3')} />
-          </label>
+          <div key={key} className="flex items-baseline justify-between gap-2 text-body-sm text-fg">
+            <label htmlFor={`${id}-${key}`}>{t(`toolbar.${key}`)}</label>
+            <DateField id={`${id}-${key}`} required value={value} onValueChange={(d) => onValue(d ?? '')} className="w-40" inputClassName={rowControl} />
+          </div>
         ))}
         <button type="submit" className={chip}>
           {t('toolbar.apply')}
@@ -307,7 +307,7 @@ function BarPopover({
         aria-label={label ? undefined : name}
         title={label ? undefined : name}
         onClick={() => setOpen(!open)}
-        className={cnMerge(barButton, 'max-w-full', !label && 'px-2.5')}
+        className={cnMerge(rowButton, 'max-w-full', !label && 'px-2.5')}
       >
         {icon}
         {label ? <span className="min-w-0 truncate">{label}</span> : null}

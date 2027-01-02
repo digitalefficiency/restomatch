@@ -11,6 +11,8 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  DateField,
+  checkDateField,
   DeadlineChip,
   EmptyState,
   Field,
@@ -110,12 +112,13 @@ export function ContractsPanel({
     });
   }
 
-  async function saveEdit(r: Row) {
+  async function saveEdit(r: Row, endDate: string) {
     setRowError(null);
     const value = parseContractPrice(draft.price);
     if (value === null) return setRowError(t('form.errors.price'));
     if (!draft.validFrom) return setRowError(t('form.errors.required'));
-    if (draft.validTo && draft.validTo < draft.validFrom) return setRowError(t('form.errors.range'));
+    // An end date that is no date, or is before the start, says so under itself: never saved as "no end date".
+    if (!checkDateField(endDate)) return;
     try {
       await update.mutateAsync({
         id: r.id,
@@ -177,12 +180,14 @@ export function ContractsPanel({
     );
   }
 
-  function editFields(r: Row) {
+  /** The table and the phone's cards both hold the row: each has its own fields, and every label its own field. */
+  function editFields(r: Row, at: 'table' | 'card') {
+    const id = (field: string) => `edit-${field}-${at}-${r.id}`;
     return (
       <div className="grid gap-2 sm:grid-cols-2">
-        <Field label={t('form.price')} htmlFor={`edit-price-${r.id}`}>
+        <Field label={t('form.price')} htmlFor={id('price')}>
           <Input
-            id={`edit-price-${r.id}`}
+            id={id('price')}
             type="text"
             inputMode="decimal"
             autoComplete="off"
@@ -191,32 +196,37 @@ export function ContractsPanel({
             onChange={(e) => setDraft({ ...draft, price: e.target.value })}
           />
         </Field>
-        <Field label={t('form.unit')} htmlFor={`edit-unit-${r.id}`}>
+        <Field label={t('form.unit')} htmlFor={id('unit')}>
           <Input
-            id={`edit-unit-${r.id}`}
+            id={id('unit')}
             value={draft.unit}
             maxLength={32}
             placeholder={r.productUnit ?? ''}
             onChange={(e) => setDraft({ ...draft, unit: e.target.value })}
           />
         </Field>
-        <Field label={t('form.validFrom')} htmlFor={`edit-from-${r.id}`}>
-          <Input id={`edit-from-${r.id}`} type="date" value={draft.validFrom} onChange={(e) => setDraft({ ...draft, validFrom: e.target.value })} />
-        </Field>
-        <Field label={t('form.validTo')} htmlFor={`edit-to-${r.id}`}>
-          <Input
-            id={`edit-to-${r.id}`}
-            type="date"
-            value={draft.validTo}
-            min={draft.validFrom}
-            onChange={(e) => setDraft({ ...draft, validTo: e.target.value })}
+        <Field label={t('form.validFrom')} htmlFor={id('from')}>
+          <DateField
+            id={id('from')}
+            required
+            value={draft.validFrom}
+            onValueChange={(d) => setDraft((was) => ({ ...was, validFrom: d ?? '' }))}
           />
         </Field>
-        <Field label={t('form.note')} htmlFor={`edit-note-${r.id}`} className="sm:col-span-2">
-          <Input id={`edit-note-${r.id}`} value={draft.note} maxLength={500} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
+        <Field label={t('form.validTo')} htmlFor={id('to')}>
+          <DateField
+            id={id('to')}
+            value={draft.validTo}
+            min={draft.validFrom}
+            softRange
+            onValueChange={(d) => setDraft((was) => ({ ...was, validTo: d ?? '' }))}
+          />
+        </Field>
+        <Field label={t('form.note')} htmlFor={id('note')} className="sm:col-span-2">
+          <Input id={id('note')} value={draft.note} maxLength={500} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
         </Field>
         <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-          <Button size="md" variant="primary" loading={update.isPending} onClick={() => saveEdit(r)}>
+          <Button size="md" variant="primary" loading={update.isPending} onClick={() => saveEdit(r, id('to'))}>
             {t('list.save')}
           </Button>
           <Button size="md" variant="ghost" onClick={() => setEditing(null)}>
@@ -390,7 +400,7 @@ export function ContractsPanel({
                             <tr key={r.id} className="border-t border-line">
                               <td colSpan={canManage ? 6 : 5} className="p-3">
                                 <p className="mb-2 font-medium text-ink">{product.primary}</p>
-                                {editFields(r)}
+                                {editFields(r, 'table')}
                               </td>
                             </tr>
                           );
@@ -441,7 +451,7 @@ export function ContractsPanel({
                           {editing === r.id ? (
                             <>
                               <p className="mb-2 font-medium text-ink">{product.primary}</p>
-                              {editFields(r)}
+                              {editFields(r, 'card')}
                             </>
                           ) : (
                             <>

@@ -28,6 +28,7 @@ export { NewWorkNotice } from './NewWorkNotice';
 export { newWorkStopped } from './newWork';
 export type { NewWorkInput } from './newWork';
 export { LoadMore } from './LoadMore';
+export { SearchField, rowControl } from './Input';
 export { ToastProvider, useToast, useAnnounce } from './Toast';
 export type { ToastApi, ToastKind, ToastOptions, ToastAction } from './Toast';
 export { Breadcrumbs } from './Breadcrumbs';

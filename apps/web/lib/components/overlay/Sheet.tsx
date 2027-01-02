@@ -84,9 +84,14 @@ export function Sheet({
       aria-labelledby={open ? titleId : undefined}
       aria-describedby={open && description ? descId : undefined}
       aria-modal="true"
-      onClose={onClose}
+      // React hands both events on to the parents, where a sheet may stand that opened this one: that one stays.
+      onClose={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }}
       onClick={(e) => e.target === ref.current && onClose()}

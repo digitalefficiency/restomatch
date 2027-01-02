@@ -173,7 +173,7 @@ function SuggestionCard({ item, today, canAccept, canDismiss }: { item: Item; to
               <Input id="sg-price" type="text" inputMode="decimal" autoComplete="off" className="text-right" value={price} onChange={(e) => setPrice(e.target.value)} aria-invalid={typed === null || undefined} />
             </Field>
             <Field label={t('form.validFrom')} htmlFor="sg-from">
-              <DateField id="sg-from" value={from} min={today} onValueChange={setFrom} />
+              <DateField id="sg-from" required value={from} min={today} onValueChange={setFrom} />
             </Field>
             <p>{t('queue.suggest.effect')}</p>
           </div>

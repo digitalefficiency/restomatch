@@ -5,7 +5,7 @@ import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { ListFilter, Search, ShoppingCart } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
-import { Button, EmptyState, ErrorNotice, Input, LoadMore, Skeleton, cn } from '@/lib/components';
+import { Button, EmptyState, ErrorNotice, LoadMore, SearchField, Skeleton, cn } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { OrdersTable, type OrderStatus } from './orders-table';
@@ -134,29 +134,23 @@ export function OrdersList({
           onChange={(id) => show({ view: id as OrderView | 'all', status: 'all' })}
         />
         <div className="flex items-center gap-2 xl:shrink-0 xl:pb-2">
-          <div className="relative min-w-0 flex-1 md:max-w-md xl:w-64 xl:flex-none">
-            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden="true" />
-            <Input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('list.searchPlaceholder')}
-              aria-label={t('list.searchLabel')}
-              aria-describedby="orders-search-scope"
-              className="min-h-10 ps-9 text-sm [@media(pointer:coarse)]:min-h-11"
-              data-testid="orders-search"
-              enterKeyHint="search"
-              autoComplete="off"
-            />
-            <p id="orders-search-scope" className="sr-only">
-              {t('list.searchScope')}
-            </p>
-          </div>
+          <SearchField
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('list.searchPlaceholder')}
+            aria-label={t('list.searchLabel')}
+            aria-describedby="orders-search-scope"
+            className="min-w-0 flex-1 md:max-w-md xl:w-64 xl:flex-none"
+            data-testid="orders-search"
+          />
+          <p id="orders-search-scope" className="sr-only">
+            {t('list.searchScope')}
+          </p>
           <div data-testid="orders-filter">
             <ToolbarPopover
               label={filtersOn > 0 ? t('list.filterOn', { count: formatNumber(filtersOn, locale) }) : t('list.filter')}
               icon={<ListFilter className="h-4 w-4" aria-hidden="true" />}
-              className="[&>button]:h-10 [&>button]:whitespace-nowrap [&>button]:px-3 [@media(pointer:coarse)]:[&>button]:h-11"
+              className="[&>button]:h-9 [&>button]:whitespace-nowrap [&>button]:px-3 [@media(pointer:coarse)]:[&>button]:h-11"
             >
               {() => (
                 <div className="w-72 max-w-[calc(100vw-3rem)] space-y-3 p-1">
