@@ -1,6 +1,6 @@
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { visualRtl } from './bidi';
+import { isBidiMark, isolated, layText, visualRtl } from './bidi';
 import { priceFootnote } from './text';
 import { ilsFromAgorot, qtyText } from './format';
 import { HEEBO_500_BASE64, HEEBO_800_BASE64 } from './heebo-font';
@@ -20,18 +20,16 @@ interface Fonts {
 
 /** Characters Heebo can't draw become "?" (never a crash, never a tofu box). */
 function drawable(text: string, fonts: Fonts): string {
-  return Array.from(text.replace(/[‎‏؜\t\r\n]/g, ' '))
-    .map((ch) => (ch === ' ' || fonts.has.has(ch.codePointAt(0)!) ? ch : '?'))
+  return Array.from(text.replace(/[\t\r\n]/g, ' '))
+    .map((ch) => (ch === ' ' || isBidiMark(ch) || fonts.has.has(ch.codePointAt(0)!) ? ch : '?'))
     .join('');
 }
 
-/** Shorten (logical order) until the drawn width fits, with an ellipsis. */
-function fit(text: string, font: PDFFont, size: number, maxWidth: number): string {
-  if (font.widthOfTextAtSize(visualRtl(text), size) <= maxWidth) return text;
-  const chars = Array.from(text);
-  while (chars.length > 1 && font.widthOfTextAtSize(visualRtl(chars.join('') + '…'), size) > maxWidth) chars.pop();
-  return chars.join('') + '…';
-}
+/** The lines a text takes in a column. Nothing is cut: the supplier works from this page. */
+const lay = (text: string, font: PDFFont, size: number, max: number) =>
+  layText(text, size, max, (line, at) => font.widthOfTextAtSize(visualRtl(line), at));
+/** From one line of a cell to the next. */
+const LEADING = 13;
 
 const HEBREW = /[\u0590-\u05FF\uFB1D-\uFB4F]/;
 
@@ -73,8 +71,8 @@ function columns(showPrices: boolean, width: number) {
   const right = A4[0] - MARGIN;
   const cols = showPrices
     ? [
-        { key: 'description', w: width * 0.36 },
-        { key: 'sku', w: width * 0.14 },
+        { key: 'description', w: width * 0.33 },
+        { key: 'sku', w: width * 0.17 },
         { key: 'qty', w: width * 0.09 },
         { key: 'unit', w: width * 0.09 },
         { key: 'price', w: width * 0.16 },
@@ -123,17 +121,27 @@ export async function renderOrderPdf(doc: OrderDocument): Promise<Uint8Array> {
   let page = pdf.addPage(A4);
   let y = A4[1] - MARGIN;
 
-  const header = () => {
-    drawRtl(page, t(`הזמנה לספק ${doc.supplierName}`), right, y - 18, bold, 18);
-    y -= 40;
-    const meta = [
-      `מאת: ${doc.restaurantName}`,
-      `מס׳ הזמנה: ${doc.orderRef}   ·   תאריך: ${doc.orderDate}${doc.deliveryDate ? `   ·   אספקה מבוקשת: ${doc.deliveryDate}` : ''}`,
-    ];
-    for (const m of meta) {
-      drawRtl(page, t(m), right, y, regular, 10, MUTED);
-      y -= 15;
+  /** A text across the page, whole, going on to a new page when this one is full. */
+  const say = (text: string, font: PDFFont, size: number, step: number, color = INK) => {
+    const laid = lay(t(text), font, size, width);
+    for (const line of laid.lines) {
+      if (y < MARGIN) {
+        page = pdf.addPage(A4);
+        y = A4[1] - MARGIN - size;
+      }
+      drawRtl(page, line, right, y, font, laid.size, color);
+      y -= step;
     }
+  };
+
+  const header = () => {
+    y -= 18;
+    say(`הזמנה לספק ${isolated(doc.supplierName)}`, bold, 18, 22);
+    say(`מאת: ${isolated(doc.restaurantName)}`, regular, 10, 15, MUTED);
+    say(
+      `מס׳ הזמנה: ${doc.orderRef}   ·   תאריך: ${doc.orderDate}${doc.deliveryDate ? `   ·   אספקה מבוקשת: ${doc.deliveryDate}` : ''}`,
+      regular, 10, 15, MUTED,
+    );
     y -= 8;
     for (const c of cols) drawRtl(page, t(HEADERS[c.key]!), c.right, y, bold, 9.5, MUTED);
     y -= 6;
@@ -143,52 +151,38 @@ export async function renderOrderPdf(doc: OrderDocument): Promise<Uint8Array> {
   header();
 
   for (const l of doc.lines) {
-    if (y < MARGIN + 90) {
-      page = pdf.addPage(A4);
-      y = A4[1] - MARGIN;
-      header();
-    }
     const cell: Record<string, string> = {
-      description: l.description,
-      sku: l.sku ?? '—',
+      description: isolated(l.description),
+      sku: isolated(l.sku ?? '—'),
       qty: qtyText(l.qty),
       unit: l.unit,
       price: l.unitPriceAgorot !== null ? `${ilsFromAgorot(l.unitPriceAgorot)}${l.contractPrice ? ' · חוזה' : ''}` : '—',
       total: l.lineTotalAgorot !== null ? ilsFromAgorot(l.lineTotalAgorot) : '—',
     };
-    for (const c of cols) {
+    const cells = cols.map((c) => {
       const font = c.key === 'total' ? bold : regular;
-      drawRtl(page, fit(t(cell[c.key]!), font, 10, c.w), c.right, y, font, 10);
+      return { ...lay(t(cell[c.key]!), font, 10, c.w), right: c.right, font };
+    });
+    const more = LEADING * (Math.max(...cells.map((c) => c.lines.length)) - 1);
+    if (y - more < MARGIN + 90) {
+      page = pdf.addPage(A4);
+      y = A4[1] - MARGIN;
+      header();
     }
-    y -= 8;
+    for (const c of cells) c.lines.forEach((line, i) => drawRtl(page, line, c.right, y - LEADING * i, c.font, c.size));
+    y -= more + 8;
     page.drawLine({ start: { x: MARGIN, y }, end: { x: right, y }, thickness: 0.3, color: LINE });
     y -= 13;
   }
 
   y -= 6;
   if (doc.showPrices) {
-    drawRtl(page, t(`סה״כ הזמנה (לפני מע״מ): ${ilsFromAgorot(doc.totalAgorot)}`), right, y, bold, 13);
-    y -= 18;
-    if (doc.hasUnpricedLines) {
-      drawRtl(page, t('שורות ללא מחיר אינן כלולות בסה״כ.'), right, y, regular, 9, MUTED);
-      y -= 14;
-    }
-    for (const note of priceFootnote(doc)) {
-      drawRtl(page, t(note), right, y, regular, 9, MUTED);
-      y -= 16;
-    }
+    say(`סה״כ הזמנה (לפני מע״מ): ${ilsFromAgorot(doc.totalAgorot)}`, bold, 13, 18);
+    if (doc.hasUnpricedLines) say('שורות ללא מחיר אינן כלולות בסה״כ.', regular, 9, 14, MUTED);
+    for (const note of priceFootnote(doc)) say(note, regular, 9, 16, MUTED);
   }
-  if (doc.notes) {
-    drawRtl(page, fit(t(`הערות: ${doc.notes}`), regular, 10, width), right, y, regular, 10);
-    y -= 16;
-  }
-  for (const extra of doc.extraLines) {
-    if (y < MARGIN + 20) {
-      page = pdf.addPage(A4);
-      y = A4[1] - MARGIN;
-    }
-    drawRtl(page, fit(t(extra), regular, 10, width), right, y, regular, 10);
-    y -= 15;
-  }
+  if (doc.notes) for (const line of `הערות: ${doc.notes}`.split(/\s*\n\s*/)) say(line, regular, 10, 16);
+  // A link is read from the left, whatever stands around it.
+  for (const extra of doc.extraLines) say(extra.replace(/https?:\/\/\S+/g, isolated), regular, 10, 15);
   return pdf.save({ useObjectStreams: true });
 }

@@ -1,9 +1,10 @@
+import { isolated } from '../orders/document/bidi';
 import type { SupplierPack } from './load';
 import { dayText, perUnit, priceText, sumText } from './text';
 
 /**
  * AU-22 · the copy that may leave the restaurant, as plain blocks: the sections the owner
- * chose, in Hebrew (it goes to an Israeli supplier). The PDF draws exactly these strings.
+ * chose, in Hebrew (it goes to an Israeli supplier). The PDF draws exactly these strings; a name keeps its own direction (`isolated`).
  */
 export const PACK_SECTIONS = ['purchases', 'prices', 'risen', 'agreed', 'record', 'deliveries'] as const;
 export type PackSection = (typeof PACK_SECTIONS)[number];
@@ -47,7 +48,7 @@ const SECTION: Record<PackSection, (p: SupplierPack) => PackBlock[]> = {
           kind: 'table',
           widths: [0.4, 0.2, 0.22, 0.18],
           head: ['מוצר', 'בתחילת התקופה', 'בסוף התקופה', 'שינוי'],
-          rows: p.prices.map((i) => [i.name, i.first === null ? '—' : priceText(i.first), unitPrice(i.last, i.unit), changeText(i.change)]),
+          rows: p.prices.map((i) => [isolated(i.name), i.first === null ? '—' : priceText(i.first), unitPrice(i.last, i.unit), changeText(i.change)]),
         },
     { kind: 'line', text: `המחירים ${BASIS}.` },
   ],
@@ -60,7 +61,7 @@ const SECTION: Record<PackSection, (p: SupplierPack) => PackBlock[]> = {
             kind: 'table' as const,
             widths: [0.34, 0.15, 0.2, 0.13, 0.18],
             head: ['מוצר', 'לפני', 'עכשיו', 'שינוי', 'הערכה לחודש'],
-            rows: p.risen.items.map((i) => [i.name, priceText(i.from), unitPrice(i.to, i.unit), changeText(i.change), i.monthlyAgorot === null ? UNKNOWN : sumText(i.monthlyAgorot)]),
+            rows: p.risen.items.map((i) => [isolated(i.name), priceText(i.from), unitPrice(i.to, i.unit), changeText(i.change), i.monthlyAgorot === null ? UNKNOWN : sumText(i.monthlyAgorot)]),
           },
           { kind: 'fact' as const, label: `סך הכול בחודש (הערכה), ${BASIS}`, value: p.risen.totalAgorot === null ? UNKNOWN : sumText(p.risen.totalAgorot) },
           { kind: 'line' as const, text: 'ההערכה אינה חלק מהפערים שבחשבוניות.' },
@@ -76,7 +77,7 @@ const SECTION: Record<PackSection, (p: SupplierPack) => PackBlock[]> = {
             widths: [0.32, 0.2, 0.16, 0.14, 0.18],
             head: ['מוצר', 'המחיר שסוכם', 'חויב לאחרונה', 'מעל הסיכום', `פער, ${BASIS}`],
             rows: p.agreed.items.map((i) => [
-              i.endsOn ? `${i.name} (עד ${dayText(i.endsOn)})` : i.name,
+              i.endsOn ? `${isolated(i.name)} (עד ${dayText(i.endsOn)})` : isolated(i.name),
               unitPrice(i.agreed, i.unit),
               i.lastPaid === null ? '—' : priceText(i.lastPaid),
               i.lines === 0 ? '—' : linesText(i.lines),
@@ -109,9 +110,9 @@ const SECTION: Record<PackSection, (p: SupplierPack) => PackBlock[]> = {
 export function packDocument(pack: SupplierPack, sections: readonly PackSection[] = SHARED_BY_DEFAULT): PackDocument {
   const chosen = PACK_SECTIONS.filter((s) => sections.includes(s) && !(s === 'agreed' && pack.agreed === null));
   return {
-    title: `סיכום לפגישה: ${pack.supplier.name}`,
-    meta: [pack.restaurant, `${dayText(pack.from)}–${dayText(pack.to)} · הוכן ב-${dayText(pack.preparedOn)}`],
-    footer: `הוכן על ידי RestoMatch עבור ${pack.restaurant}`,
+    title: `סיכום לפגישה: ${isolated(pack.supplier.name)}`,
+    meta: [isolated(pack.restaurant), `${dayText(pack.from)}–${dayText(pack.to)} · הוכן ב-${dayText(pack.preparedOn)}`],
+    footer: `הוכן על ידי RestoMatch עבור ${isolated(pack.restaurant)}`,
     blocks: chosen.flatMap((s) => SECTION[s](pack)),
   };
 }

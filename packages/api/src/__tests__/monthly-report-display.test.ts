@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DISPLAY_TTF_BASE64 } from '../reports/fonts/reportDisplayFont';
 import { reportCopy, type MonthlyReportData } from '../reports/monthly';
 import { assertNoShekel, displayCovers, renderMonthlyReportPdf } from '../reports/pdf';
+import { pdfLeftEdge, pdfPages } from './helpers/pdf-text';
 
 /**
  * W3-08a2 · owner decision D11: Frank Ruhl Libre on the PDF cover (header band)
@@ -64,6 +65,44 @@ describe('D11 display face (Frank Ruhl Libre subset)', () => {
       const doc = await PDFDocument.load(bytes);
       expect(doc.getPageCount()).toBe(1);
     }
+  });
+});
+
+describe('what the PDF says', () => {
+  const draw = async (d: MonthlyReportData, locale: 'he' | 'en' = 'he') => {
+    const bytes = await renderMonthlyReportPdf(d, { locale });
+    expect(await pdfLeftEdge(bytes)).toBeGreaterThanOrEqual(48);
+    return (await pdfPages(bytes)).join('\n');
+  };
+  const back = (s: string) => Array.from(s).reverse().join('');
+
+  it('nothing the e-mail leaves out: no "caught before payment" before there is a payment record, no "last month", no tagline', async () => {
+    const he = await draw(data('כפר הזיתים'));
+    expect(he).toContain(back('חזר בפועל'));
+    expect(he).not.toContain(back('נתפס'));
+    expect(he).not.toContain(back('בחודש שעבר')); // the report of any month can be downloaded
+    expect(he).not.toContain(back('מוקד הבקרה'));
+    const en = await draw(data('Kfar HaZeitim'), 'en');
+    expect(en).toContain('Actually returned');
+    expect(en).not.toMatch(/Caught|last month|Command center/);
+  });
+
+  it('₪ left of the digits, the day it was made as dd.MM.yyyy', async () => {
+    const he = await draw(data('כפר הזיתים'));
+    expect(he).toMatch(/₪\s760/);
+    expect(he).not.toMatch(/\d[ \u00a0]₪/);
+    expect(he).toContain('01.11.2026');
+  });
+
+  it('a supplier is named whole, in its own direction, clear of its sum', async () => {
+    const long = 'קצביית הכרם ובניו (1998) בע״מ, סניף חולון והמרכז, מחלקת בשר טרי, עופות, דגים ומוצרים קפואים למוסדות';
+    const d = { ...data('כפר הזיתים'), topSuppliers: [{ name: 'Strauss', nameEn: null, leakAgorot: 100, leakPct: 0.01 }, { name: long, nameEn: null, leakAgorot: 100, leakPct: 0.01 }] } as unknown as MonthlyReportData;
+    const he = await draw(d);
+    expect(he).toContain('Strauss .1');
+    const lines = he.split('\n').filter((l) => l.includes(back('הכרם')) || l.includes(back('למוסדות')));
+    expect(lines).toHaveLength(2);
+    // The same order inside an English line, where a number would otherwise split a Hebrew name.
+    for (const text of [he, await draw(d, 'en')]) expect(text).toContain(`${back('בע״מ,')} (1998) ${back('קצביית הכרם ובניו')}`);
   });
 });
 

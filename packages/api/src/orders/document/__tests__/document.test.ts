@@ -14,7 +14,9 @@ import {
   visualRtl,
   type BuildOrderDocumentInput,
 } from '..';
+import { isolated, visualLine } from '../bidi';
 import { drawChunks } from '../pdf';
+import { pdfLeftEdge, pdfPages } from '../../../__tests__/helpers/pdf-text';
 
 const base: BuildOrderDocumentInput = {
   restaurantName: 'מסעדת הדגמה',
@@ -154,9 +156,20 @@ describe('"agreed" only for contract prices', () => {
 describe('PDF', () => {
   it('visualRtl keeps numbers/Latin runs and reverses Hebrew runs', () => {
     expect(visualRtl('שלום')).toBe('םולש');
-    expect(visualRtl('סה״כ: 30.93 ₪')).toBe('30.93 ₪ :כ״הס');
+    expect(visualRtl('סה״כ: 30.93 ₪')).toBe('₪ 30.93 :כ״הס');
+    expect(visualRtl('30.93 ₪')).toBe('₪ 30.93'); // with no Hebrew letter beside it too
     expect(visualRtl('מק״ט TOM-01')).toBe('TOM-01 ט״קמ');
     expect(visualRtl('(דלת)')).toBe('(תלד)');
+  });
+
+  it('a name with quotes, brackets and numbers reads in its order', () => {
+    expect(visualRtl('קמח "00" (25 ק״ג)')).toBe('(ג״ק 25) "00" חמק');
+    expect(visualRtl('גבינה צפתית 5%')).toBe('5% תיתפצ הניבג');
+    expect(visualRtl('קולה Coca-Cola (Zero) 330 מ״ל')).toBe('ל״מ Coca-Cola (Zero) 330 הלוק');
+    expect(visualRtl('קולה (Zero) 330 מ״ל')).toBe('ל״מ 330 (Zero) הלוק');
+    expect(visualRtl(`מאת: ${isolated('Coca-Cola Ltd. (Israel)')}`)).toBe('Coca-Cola Ltd. (Israel) :תאמ');
+    expect(visualRtl(isolated('Coca-Cola Ltd.'))).toBe('Coca-Cola Ltd.');
+    expect(visualLine(`1. ${isolated('קצביית הכרם (1998) בע״מ')} · 2.1%`, 'ltr')).toBe('1. מ״עב (1998) םרכה תייבצק · 2.1%');
   });
 
   it('drawChunks isolates each Hebrew glyph so the layout engine cannot re-reverse it', () => {
@@ -169,6 +182,36 @@ describe('PDF', () => {
       expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe('%PDF-');
       expect(bytes.length).toBeGreaterThan(5_000);
     }
+  });
+
+  // The supplier works from this page: what does not fit in one line goes on in the next, and no number is cut.
+  const draw = async (o: Partial<BuildOrderDocumentInput>) => {
+    const bytes = await renderOrderPdf(buildOrderDocument({ ...base, ...o }));
+    expect(await pdfLeftEdge(bytes)).toBeGreaterThanOrEqual(40);
+    return (await pdfPages(bytes)).join('\n');
+  };
+  const whole = (text: string, words: string) => {
+    for (const w of words.split(/\s+/)) expect(text, w).toContain(visualRtl(w));
+    expect(text).not.toContain('…');
+  };
+
+  it('a long note, a long name and a long company name are whole', async () => {
+    const notes = 'נא להגיע עד 10:00 בבוקר דרך הכניסה האחורית, לצלצל לטלפון 050-1234567 לפני ההגעה, ולהביא תעודת משלוח מקורית.\nתודה על השירות';
+    const rawDescription = 'חזה עוף טרי ללא עור, ללא עצם, ארוז בוואקום במשקל משתנה';
+    const supplierName = 'שטראוס גרופ בע״מ, מחלקת מוצרי חלב ומעדנים, מרכז ההפצה הארצי ראשון לציון';
+    for (const showPrices of [true, false]) whole(await draw({ showPrices, notes, supplierName, lines: [{ ...base.lines[0]!, rawDescription }] }), `${notes} ${rawDescription} ${supplierName}`);
+  });
+
+  it('₪ stands left of its digits; a barcode, a big quantity and a big sum are whole', async () => {
+    const text = await draw({ lines: [{ ...base.lines[0]!, supplierSku: '7290000123456', qtyOrdered: '12345.675', unitPriceExpected: '1234.5600', contractPrice: true }] });
+    for (const n of ['7290000123456', '12345.675', '₪ 1,234.56', '₪ 15,241,476.53']) expect(text).toContain(n);
+    expect(text).not.toMatch(/\d ₪|…/);
+  });
+
+  it('the confirmation link is whole, on one line', async () => {
+    const url = `https://app.example.test/s/o/${'aB3-_x'.repeat(14)}-`;
+    const text = await draw({ extraLines: [`לאישור ההזמנה, סימון חוסרים או הצעת מחיר: ${url}`] });
+    expect(text.split('\n')).toContain(url);
   });
 
   it('long orders paginate', async () => {

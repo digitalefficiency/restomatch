@@ -1,5 +1,16 @@
 import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 
+/** Where the leftmost text of a PDF made by pdf-lib starts, in points: below 0 it runs off the paper. */
+export async function pdfLeftEdge(bytes: Uint8Array): Promise<number> {
+  const pdf = await PDFDocument.load(bytes);
+  const xs = pdf.getPages().flatMap((page) => {
+    const contents = page.node.Contents();
+    const streams = contents instanceof PDFArray ? contents.asArray().map((r) => pdf.context.lookup(r)) : [contents];
+    return streams.flatMap((s) => [...Buffer.from(decodePDFRawStream(s as PDFRawStream).decode()).toString('latin1').matchAll(/(-?[\d.]+) -?[\d.]+ Tm/g)].map((m) => Number(m[1])));
+  });
+  return Math.min(...xs);
+}
+
 /** The text a PDF made by pdf-lib shows, page by page, as it is drawn (Hebrew in visual order), from its own glyph maps. */
 export async function pdfPages(bytes: Uint8Array): Promise<string[]> {
   const pdf = await PDFDocument.load(bytes);

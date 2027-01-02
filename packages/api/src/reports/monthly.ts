@@ -10,7 +10,7 @@ import { formatIlsAgorot, formatPct, ilsToAgorot, type ReportLocale } from './mo
  * Owner G-14 Q2 (21.11): the monthly report shows no "נתפס לפני תשלום" until H-03 (the real
  * paid_at) is deployed — today's figure is the old "not marked paid yet" rule.
  */
-const SHOW_CAUGHT = false;
+export const SHOW_CAUGHT = false;
 
 /**
  * The monthly "one number" report: last month's leak in ₪ and % of spend,
@@ -363,7 +363,6 @@ const COPY = {
     nextActions: 'הצעדים הבאים',
     noLeak: 'לא נמצאה דליפה החודש',
     cta: 'פתיחת הדוח המלא',
-    footer: 'RestoMatch · מוקד הבקרה של הכסף',
     action: {
       chaseOverdue: (p: Params, f: Fmt) => `לתזכר ${p.count === 1 ? 'בקשת זיכוי אחת' : `${p.count} בקשות זיכוי`} באיחור (${f.ils(p.agorot ?? 0)})`,
       decideOpen: (p: Params, f: Fmt) => `להחליט על ${p.count === 1 ? 'פער פתוח אחד' : `${p.count} פערים פתוחים`} (${f.ils(p.agorot ?? 0)})`,
@@ -391,7 +390,6 @@ const COPY = {
     nextActions: 'Next actions',
     noLeak: 'No leak found this month',
     cta: 'Open the full report',
-    footer: 'RestoMatch · Command center for your money',
     action: {
       chaseOverdue: (p: Params, f: Fmt) => `Chase ${p.count === 1 ? '1 overdue credit request' : `${p.count} overdue credit requests`} (${f.ils(p.agorot ?? 0)})`,
       decideOpen: (p: Params, f: Fmt) => `Decide on ${p.count === 1 ? '1 open discrepancy' : `${p.count} open discrepancies`} (${f.ils(p.agorot ?? 0)})`,
