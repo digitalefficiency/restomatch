@@ -222,7 +222,12 @@ function readScreen(onlyWidths = false) {
 }
 
 /** Every number of a row, as written: 14,659 · 0.5% · 28.12.2026 · −3. */
-const figures = (text: string) => text.match(/\d[\d,.]*%?/g)?.map((n) => n.replace(/[.,]$/, '')) ?? [];
+/** An order of one line says so in words on its card ("שורה אחת"); the desk's column has the figure. */
+const figures = (text: string) =>
+  text
+    .replaceAll('שורה אחת', '1 שורות')
+    .match(/\d[\d,.]*%?/g)
+    ?.map((n) => n.replace(/[.,]$/, '')) ?? [];
 
 async function visit(page: Page, s: Screen) {
   await page.goto(s.path());
