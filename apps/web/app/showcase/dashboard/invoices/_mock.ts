@@ -334,7 +334,7 @@ function authored(): RecordInput[] {
         actor: 'מערכת',
         role: 'system',
         action: 'חשבונית כפולה זוהתה',
-        detail: `INV-4882 כבר קיימת מ-${demoDate(inv4882FirstSeen())}`,
+        detail: `INV-4882 כבר קיימת מ-${demoDate(inv4882FirstSeen(), 'he')}`,
       },
       {
         at: isoAt(9, 35),

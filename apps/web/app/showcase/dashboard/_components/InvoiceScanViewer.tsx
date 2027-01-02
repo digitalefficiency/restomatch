@@ -119,7 +119,7 @@ export function InvoiceScanViewer({ data, onClose }: Props) {
   const vat = subtotal * SHOWCASE_VAT_RATE;
   const total = subtotal + vat;
 
-  const dateText = demoDate(data.invoiceDate);
+  const dateText = demoDate(data.invoiceDate, locale);
 
   return (
     <div

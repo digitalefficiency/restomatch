@@ -261,7 +261,7 @@ export function InvoicePoCompareViewer({ data, lines, invoiceScan, onClose }: Pr
                   label={t('compare.poLabel')}
                   sub={t('compare.poSub', {
                     number: data.poNumber,
-                    date: demoDate(data.poIssuedAt),
+                    date: demoDate(data.poIssuedAt, locale),
                   })}
                 />
                 <PoPaper data={data} lines={lines} focusKey={focusKey} locale={locale} />
@@ -274,7 +274,7 @@ export function InvoicePoCompareViewer({ data, lines, invoiceScan, onClose }: Pr
                   label={t('compare.invoiceLabel')}
                   sub={t('compare.invoiceSub', {
                     number: data.invoiceNumber,
-                    date: demoDate(data.invoiceDate),
+                    date: demoDate(data.invoiceDate, locale),
                   })}
                 />
                 <div
@@ -353,11 +353,11 @@ function PoPaper({
             </div>
             <div className="flex items-baseline gap-2 justify-end">
               <span className="text-fg-secondary">{t('compare.po.sent')}</span>
-              <span className="tabular-nums">{demoDate(data.poIssuedAt)}</span>
+              <span className="tabular-nums">{demoDate(data.poIssuedAt, locale)}</span>
             </div>
             <div className="flex items-baseline gap-2 justify-end">
               <span className="text-fg-secondary">{t('compare.po.expected')}</span>
-              <span className="tabular-nums font-medium">{demoDate(data.poExpectedAt)}</span>
+              <span className="tabular-nums font-medium">{demoDate(data.poExpectedAt, locale)}</span>
             </div>
           </div>
         </div>

@@ -89,7 +89,7 @@ export default function SupplierDetailPage({ params }: PageProps) {
           {' · '}
           {t('supplier.companyNo', { id: metadata.businessId })}
           {' · '}
-          {t('supplier.activeSince', { date: metadata.activeSince.split('-').reverse().join('.') })}
+          {t('supplier.activeSince', { date: metadata.activeSince.split('-').reverse().join(locale === 'he' ? '.' : '/') })}
         </p>
 
         <div
@@ -369,7 +369,7 @@ function InvoiceListRow({
           <InvoiceStatus status={invoice.status} />
         </span>
         <span className="mt-0.5 block text-body-sm text-fg-secondary">
-          <span className="num whitespace-nowrap">{demoDateTime(invoice.scannedAt)}</span>
+          <span className="num whitespace-nowrap">{demoDateTime(invoice.scannedAt, locale)}</span>
           {invoice.discrepanciesCount > 0 ? (
             <>
               {' · '}

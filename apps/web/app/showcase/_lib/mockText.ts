@@ -160,25 +160,7 @@ const EN: Record<string, string> = {
   'מחלוקת על חוסר במשלוח': 'Dispute over a short delivery',
   'חסרו 4 בקבוקי וודקה — ממתינים לתגובת הספק':
     '4 bottles of vodka missing — waiting on the supplier',
-
-  // ── Approval rules ───────────────────────────────────────────────────────
-  'חשבונית כפולה': 'Duplicate invoice',
-  'אותו מספר חשבונית קיים כבר במערכת לאותו ספק':
-    'The same invoice number is already on file for this supplier',
-  'חשבונית > ₪5,000 ללא PO': 'Invoice over ₪5,000 with no PO',
-  'חשבונית גדולה שלא נמצאה הזמנת רכש תואמת': 'A large invoice with no matching purchase order',
-  'הסכמת ספק שזה משלוח חירום, אישור ידני': 'Supplier confirmed an emergency delivery; approved manually',
-  'פריט שלא הוזמן (> ₪100)': 'Unordered item (over ₪100)',
-  'שורה בחשבונית שאין לה שורת הזמנה תואמת, מעל ערך ₪100':
-    'An invoice line with no matching PO line, worth more than ₪100',
-  'מבצע לקראת חג': 'Holiday promotion',
-  'פער מחיר > 10%': 'Price variance over 10%',
-  'המחיר שחויב חרג מסף החסימה המוגדר': 'The billed price exceeded the configured blocking threshold',
   'ביקשנו הבהרה מאבי הירקן': 'We asked Avi the greengrocer for clarification',
-  'פער מחיר 2-10%': 'Price variance 2–10%',
-  'פער בינוני — דרושה סקירה של מנהל משמרת': 'Moderate variance — needs a shift manager review',
-  'פערים < 2%': 'Variances under 2%',
-  'תנודה זניחה — אישור אוטומטי, רישום בלבד': 'Negligible movement — auto-approved, logged only',
 };
 
 /** Mock string in the viewer's language (English twin when locale is `en`). */
@@ -194,8 +176,7 @@ export function mockText(value: string | undefined, locale: Locale): string | un
 
 /** Mock strings built from live mock values (a date, a count, a %). */
 const PATTERNS: [RegExp, string][] = [
-  [/^INV-(\d+) כבר קיימת מ-([\d.]+)$/, 'INV-$1 already on file since $2'],
-  [/^INV-(\d+) \u200e\(קצביית הכרם\) זוהה כקיים מ-([\d/]+)$/, 'INV-$1 (HaKerem Butchery) already on file since $2'],
+  [/^INV-(\d+) כבר קיימת מ-(\d+)\.(\d+)\.(\d+)$/, 'INV-$1 already on file since $2/$3/$4'],
 ];
 
 /** Exposed for the parity check script / tests. */

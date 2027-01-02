@@ -5,6 +5,8 @@ import { he } from '../lib/i18n/messages/showcase/he';
 import { en } from '../lib/i18n/messages/showcase/en';
 import { he as oHe } from '../lib/i18n/messages/overview/he';
 import { en as oEn } from '../lib/i18n/messages/overview/en';
+import { he as aHe } from '../lib/i18n/messages/approvals/he';
+import { en as aEn } from '../lib/i18n/messages/approvals/en';
 
 /**
  * UNSLOP-02 · the demo looks like the product.
@@ -12,6 +14,8 @@ import { en as oEn } from '../lib/i18n/messages/overview/en';
  *   - the opening page: four screens by their menu names, no numbering, no tags;
  *   - "deliveries" is out of the menu and its address opens the demo's opening page;
  *   - the home is the product's home (title, sample line, two cards, the counts line);
+ *   - the approvals page is the product's card "who decides what", and one list of decisions by role;
+ *   - dates as the product writes them: dots in Hebrew, slashes in English;
  *   - plain words, in Hebrew and in English;
  *   - one filled button per screen, no sideways scroll, no serious axe finding, at 390 and 1440.
  */
@@ -23,12 +27,14 @@ const AXE_SOURCE = readFileSync(
 type Locale = 'he' | 'en';
 const M = { he, en } as const;
 const O = { he: oHe, en: oEn } as const;
+const A = { he: aHe, en: aEn } as const;
 const SCREENS = [
   '/showcase',
   '/showcase/dashboard',
   '/showcase/dashboard/invoices',
   '/showcase/dashboard/suppliers/sup-avi',
   '/showcase/receiver',
+  '/showcase/approvals',
 ];
 
 async function open(page: Page, path: string, locale: Locale = 'he') {
@@ -155,6 +161,66 @@ for (const locale of ['he', 'en'] as const) {
       await expect(detail).toContainText(
         locale === 'he' ? 'קריאת החשבונית, 94% ביטחון' : 'Invoice reading, 94% confidence',
       );
+    });
+
+    test('the approvals page: the product\'s rows, what blocks payment, and decisions by role', async ({
+      page,
+    }) => {
+      const a = A[locale].whoDecides;
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await open(page, '/showcase/approvals', locale);
+      const main = page.locator('main');
+      await expect(main.locator('h1')).toHaveText(a.title);
+      await expect(main).toContainText(a.lede);
+
+      const rows = page.getByTestId('demo-who-decides').locator('tbody tr');
+      expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-rule-id')))).toEqual([
+        'duplicate-invoice',
+        'large-invoice-without-po',
+        'no-order-small',
+        'consolidated',
+        'unordered-item-significant',
+        'severity-block',
+        'cumulative-large',
+        'cumulative-medium',
+        'minor-info',
+        'fallback',
+      ]);
+      await expect(rows.nth(0)).toContainText(a.rows.duplicate);
+      await expect(rows.nth(3)).toContainText(a.rows.consolidated);
+      await expect(rows.nth(1)).toContainText('5,000');
+      await expect(page.getByTestId('demo-blocks-list').locator('li')).toHaveCount(5);
+
+      const log = page.getByTestId('demo-decisions');
+      await expect(log.getByTestId('demo-decision')).toHaveCount(8);
+      await expect(log).toContainText(
+        locale === 'he' ? 'נוסף לבקשת הזיכוי' : 'Added to credit request',
+      );
+      const date = locale === 'he' ? /^\d{2}\.\d{2}\.\d{4} · \d{2}:\d{2}$/ : /^\d{2}\/\d{2}\/\d{4} · \d{2}:\d{2}$/;
+      for (const cell of await log.locator('tbody tr td:first-child').allInnerTexts())
+        expect(cell.trim()).toMatch(date);
+
+      // No person's name, and none of the old page's words, numbering or accordions.
+      await expect(main).not.toContainText(
+        /נועה|שיינוס|Noa|Shinus|מנהל משמרת|shift manager|PO\b|WhatsApp alert|התראת|אושר|נדחה|0[1-6]$/,
+      );
+      await expect(main.locator('[aria-expanded]')).toHaveCount(0);
+
+      // On a phone the cards are one under the other, and every decision is there.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(log.getByTestId('demo-decision-phone').filter({ visible: true })).toHaveCount(8);
+      const [table, blocks] = [
+        await page.getByTestId('demo-who-decides').boundingBox(),
+        await page.getByTestId('demo-blocks-list').boundingBox(),
+      ];
+      expect(blocks!.y).toBeGreaterThan(table!.y + table!.height);
+    });
+
+    test('the supplier page writes its dates as the product does', async ({ page }) => {
+      await open(page, '/showcase/dashboard/suppliers/sup-avi', locale);
+      const main = page.locator('main');
+      await expect(main).toContainText(locale === 'he' ? /\d{2}\.\d{2}\.\d{4} · / : /\d{2}\/\d{2}\/\d{4} · /);
+      if (locale === 'en') await expect(main).not.toContainText(/\d{2}\.\d{4}/);
     });
 
     for (const width of [390, 1440]) {
