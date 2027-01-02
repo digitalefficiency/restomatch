@@ -6,7 +6,7 @@ builds what, in which files, and what to watch. `packages.json` is the same part
 
 ## Where it stands
 
-**2 January 2027, 15:10 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
+**2 January 2027, 15:45 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
 since today the joined request #435 and #433, #436, #440, #441, #412, #442, #443. Compared line by line, on `d0c8d387`, with
 what the owner approved: of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package
 changed each of them on purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The
@@ -22,8 +22,11 @@ What is left, in this order:
    `a11y.spec.ts:303`, which fails by chance on `main` too, 5 of 12 runs there and 6 of 12 here, because it measures the menu's
    badges while they fade in). The commit after it changes the opening words of one sentence, in both languages. It joins #415
    and the five design branches without a conflict. On the new `main` (`b0950b4d`) it installs, passes the type check, builds
-   and passes its browser tests (`UNSLOP-02` 17, `W1-12` 20, `smoke` 73). Pictures: `img/01-demo-approvals-{1440,390}-he.jpg`. Left: GitHub's
-   browser job, compared by name, and then the merge.
+   and passes its browser tests (`UNSLOP-02` 17, `W1-12` 20, `smoke` 73). Pictures: `img/01-demo-approvals-{1440,390}-he.jpg`.
+   GitHub's browser job ended on 2 January, 15:37 UTC (job 165057541944, compared by name): 1,224 passed and 1 failed,
+   `DS3-06.spec.ts:534`, which fails on `main` too. Three passed on the second try: `DS3-04.spec.ts:813`, `DS3-04.spec.ts:874` and
+   `W1-03.spec.ts:131`, all on dashboard screens that #444 does not change. Every other check is green. **Left: the merge**, which the
+   coordinating session arranges, and after it the private page of before and after.
 2. **Two small repairs: built and checked, in `page/small-repairs.patch`. They wait for #447 and #450.** The owner approved them on
    2 January, 14:37 UTC, in the chat of the coordinating session, with their exact words (read there, in the transcript):
    - the table "לפי סוג פער" of the monthly report fits a phone whole from 320 px up, in both languages
