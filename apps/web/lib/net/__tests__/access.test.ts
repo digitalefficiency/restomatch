@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_ROLES, allowedRolesForPath } from '@/lib/roles';
+import { common } from '@/lib/i18n/messages/common';
+import { nav } from '@/lib/i18n/messages/nav';
+import { createTranslator } from '@/lib/i18n/translate';
+import { ALL_ROLES, ROUTE_ROLES, allowedRolesForPath } from '@/lib/roles';
 import { FORBIDDEN_PATH, forbiddenFrom, forbiddenRewrite, screenKeyForPath } from '../access';
 import { FORBIDDEN_PAIRS } from './forbiddenPairs';
 
@@ -60,5 +63,18 @@ describe('screenKeyForPath', () => {
     expect(screenKeyForPath('/dashboard/products/123')).toBe('catalog');
     expect(screenKeyForPath('/dashboard/suppliers/ledger')).toBe('ledger');
     expect(screenKeyForPath('/dashboard/nope')).toBe('home');
+  });
+
+  it('every screen that is closed to someone is named, never "home"', () => {
+    const closed = Object.entries(ROUTE_ROLES).filter(([, roles]) => ALL_ROLES.some((r) => !roles.includes(r)));
+    expect(closed.length).toBeGreaterThan(15);
+    expect(closed.map(([path]) => path).filter((path) => screenKeyForPath(path) === 'home')).toEqual([]);
+  });
+
+  it('the month close is called what the menu calls it, in every language', () => {
+    for (const locale of ['he', 'en', 'ar', 'ru', 'th', 'ti'] as const) {
+      const screen = createTranslator(locale, common)(`shell.screens.${screenKeyForPath('/dashboard/close/missing-docs')}`);
+      expect(screen, locale).toBe(createTranslator(locale, nav)('links.close'));
+    }
   });
 });

@@ -67,8 +67,11 @@ import {
 
 type InvoiceRow = typeof invoices.$inferSelect;
 
-/** Where an invoice came in from (`invoices.source`): photo, e-mail, platform, manual, WhatsApp. */
-export type InvoiceSource = InvoiceRow['source'];
+/**
+ * Where an invoice came in from (`invoices.source`): photo, e-mail, platform, manual, WhatsApp. `upload` is a
+ * 'manual' invoice with a file: a person uploaded it (`ingest/loose.ts`), nobody typed it.
+ */
+export type InvoiceSource = InvoiceRow['source'] | 'upload';
 
 /**
  * Who did an act, as a role, never a person: the role the doer holds in this restaurant
@@ -303,7 +306,14 @@ export async function loadInvoiceHistory(
   const rid = session.restaurantId;
   const me = session.userId;
   const [inv] = await db
-    .select({ id: invoices.id, source: invoices.source, createdAt: invoices.createdAt, createdBy: invoices.createdBy, totalInclVat: invoices.totalInclVat })
+    .select({
+      id: invoices.id,
+      source: invoices.source,
+      hasFile: sql<boolean>`(${invoices.rawImageUrl} is not null or ${invoices.rawPdfUrl} is not null)`,
+      createdAt: invoices.createdAt,
+      createdBy: invoices.createdBy,
+      totalInclVat: invoices.totalInclVat,
+    })
     .from(invoices)
     .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, rid)))
     .limit(1);
@@ -419,7 +429,7 @@ export async function loadInvoiceHistory(
       );
     }
   }
-  // A typed invoice was entered by a person; every other source was read by the product.
+  // A typed or an uploaded invoice was entered by a person; every other source was read by the product.
   push(
     {
       kind: 'invoice_read',
@@ -427,7 +437,7 @@ export async function loadInvoiceHistory(
       gapId: null,
       by: inv.source === 'manual' ? memberRole(inv.createdBy) : 'system',
       byYou: inv.source === 'manual' && inv.createdBy === me,
-      source: inv.source,
+      source: inv.source === 'manual' && inv.hasFile ? 'upload' : inv.source,
     },
     inv.createdAt,
   );
