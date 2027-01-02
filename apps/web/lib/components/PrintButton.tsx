@@ -16,13 +16,14 @@ export interface PrintEnv {
  * Print the page, or with `scope` only the element(s) marked
  * `data-print-root={scope}`. Sets `html[data-printing]` (+ `data-print-scope`)
  * and `data-print-active` on the matching roots; the one `@media print` block
- * in globals.css does the rest (A4, white sheet, everything else hidden).
+ * in globals.css does the rest (A4, white sheet, everything else gone).
+ * A scope that nothing on the page carries prints the page, never an empty sheet.
  * Everything is cleared on `afterprint`. Returns the cleanup (for tests).
  */
 export function startPrint(env: PrintEnv, scope?: string): () => void {
   const roots = scope ? Array.from(env.querySelectorAll(`[data-print-root="${cssEscape(scope)}"]`)) : [];
   env.root.dataset.printing = '';
-  if (scope) env.root.dataset.printScope = scope;
+  if (scope && roots.length > 0) env.root.dataset.printScope = scope;
   for (const el of roots) el.setAttribute('data-print-active', '');
   const clear = () => {
     delete env.root.dataset.printing;
@@ -42,9 +43,10 @@ function cssEscape(s: string): string {
 
 /**
  * The one shared print button (replaces the claims and proof copies).
- * `primary` for the page's main action; hidden in the printout itself.
+ * `primary` for the page's main action, `quiet` in a row of quiet document
+ * actions; hidden in the printout itself.
  */
-export function PrintButton({ label, primary = false, scope }: { label: string; primary?: boolean; scope?: string }) {
+export function PrintButton({ label, primary = false, quiet = false, scope }: { label: string; primary?: boolean; quiet?: boolean; scope?: string }) {
   const print = () =>
     void startPrint(
       {
@@ -57,7 +59,7 @@ export function PrintButton({ label, primary = false, scope }: { label: string; 
       scope,
     );
   return (
-    <Button variant={primary ? 'primary' : 'secondary'} size="sm" onClick={print} className="print:hidden" data-print-button="">
+    <Button variant={primary ? 'primary' : quiet ? 'ghost' : 'secondary'} size="sm" onClick={print} className="print:hidden" data-print-button="">
       <Printer className="h-4 w-4" aria-hidden="true" />
       {label}
     </Button>

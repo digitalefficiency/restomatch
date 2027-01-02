@@ -136,9 +136,8 @@ test.describe('W2-15 · drafts kit, print rule, font-mono ₪', () => {
     await expect(html).toHaveAttribute('data-print-scope', 'lab-sheet');
 
     await page.emulateMedia({ media: 'print' });
-    const vis = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).visibility);
-    expect(await vis('[data-print-root="lab-sheet"] h2')).toBe('visible');
-    expect(await vis('#lab-note')).toBe('hidden');
+    await expect(page.locator('[data-print-root="lab-sheet"] h2')).toBeVisible();
+    await expect(page.locator('#lab-note')).toBeHidden();
     expect(await page.locator('[data-print-button]').evaluate((el) => getComputedStyle(el).display)).toBe('none');
 
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));

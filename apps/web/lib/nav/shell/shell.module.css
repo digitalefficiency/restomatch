@@ -73,6 +73,18 @@
   }
 }
 
+/* Paper holds the page and not the app around it. It is narrower than a desk, so the phone's frame was printed,
+   and its bar lay over the last lines of every page (the bar itself: PhoneNav). */
+@media print {
+  .app .side,
+  .topbar {
+    display: none;
+  }
+  .app .col {
+    padding-inline-start: 0;
+  }
+}
+
 /* ── the aside ──────────────────────────────────────────────────────────────────────────────── */
 .side {
   display: none;

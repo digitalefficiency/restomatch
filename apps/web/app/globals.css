@@ -1043,27 +1043,12 @@ html[lang='ti'] .font-sans {
   }
 }
 
-/* A scoped print (PrintButton `scope`): only the matching data-print-root prints. */
-@media print {
-  html[data-print-scope] body * {
-    visibility: hidden;
-  }
-  html[data-print-scope="xmatch"] [data-print-root="xmatch"],
-  html[data-print-scope="xmatch"] [data-print-root="xmatch"] * {
-    visibility: visible;
-  }
-  html[data-print-scope="xmatch"] [data-print-root="xmatch"] {
-    position: absolute;
-    inset-inline: 0;
-    top: 0;
-  }
-}
-
 /* The one print rule (W2-15). lib/components/PrintButton sets html[data-printing]
    (+ data-print-scope) and marks the matching [data-print-root=<scope>] with
    data-print-active, then clears all of it on afterprint. A4, a white sheet,
-   tokens only. The xmatch block above stays as an alias until W2-02, W2-09 and
-   W2-10 move to the shared PrintButton; it goes in W2-15's final PR. */
+   tokens only. Of a scoped print only the marked sheet is on the paper: what
+   stands beside it is gone and not merely hidden (hidden, it kept its height and
+   came out as blank pages), and what holds it draws no box of its own. */
 @media print {
   @page {
     size: A4;
@@ -1074,17 +1059,14 @@ html[lang='ti'] .font-sans {
     background: rgb(var(--c-surface)) !important;
     background-image: none !important;
   }
-  html[data-printing][data-print-scope] body * {
-    visibility: hidden;
+  html[data-printing][data-print-scope] body :not([data-print-active], [data-print-active] *, :has([data-print-active])) {
+    display: none !important;
   }
-  html[data-printing][data-print-scope] [data-print-active],
-  html[data-printing][data-print-scope] [data-print-active] * {
-    visibility: visible;
+  html[data-printing][data-print-scope] body :has([data-print-active]) {
+    display: contents !important;
   }
   html[data-printing][data-print-scope] [data-print-active] {
-    position: absolute;
-    inset-inline: 0;
-    top: 0;
+    position: static;
     margin: 0;
     max-width: none;
     color: rgb(var(--c-ink));

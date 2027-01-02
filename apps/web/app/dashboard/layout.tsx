@@ -253,11 +253,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
                 <main
                   id="main-content"
                   tabIndex={-1}
-                  className="pb-[calc(var(--rm-bottomnav-h)+var(--consent-h,0px)+1.5rem)] focus:outline-none lg:pb-[calc(var(--consent-h,0px)+2rem)]"
+                  className="pb-[calc(var(--rm-bottomnav-h)+var(--consent-h,0px)+1.5rem)] focus:outline-none lg:pb-[calc(var(--consent-h,0px)+2rem)] print:pb-0"
                 >
                   {/* rm-text-zoom: large text enlarges the content beside the menu (DS3-00, data-text on #rm-app);
                       not <main> or the column, whose padding-start holds the fixed menu, and not the top bar. */}
-                  <div className="rm-text-zoom mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+                  <div className="rm-text-zoom mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 print:pb-0">
                     {/* Awaited here, not left for React to wait on inside this <div>: an answer that came at the
                         wrong instant made React throw the server's page away ("Hydration failed") and draw it again. */}
                     {await WorkerStatusBanner({ status: workerStatus })}

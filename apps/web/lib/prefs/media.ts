@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { NARROW_QUERY, PHONE_QUERY } from './schema';
 
 const hasMatchMedia = () =>
@@ -10,6 +10,10 @@ const hasMatchMedia = () =>
  * A media query as React state. `serverValue` is the snapshot for the server
  * and for hydration (so both render the same HTML); after hydration the live
  * value takes over. The queries themselves live in ./schema (server-safe).
+ *
+ * While the page prints the answer stays what it was on screen: the paper is
+ * narrower than a desk, and a page that is built again in the middle of a print
+ * loses the sheet that was to print, and anything half typed.
  */
 export function useMediaMatch(query: string, serverValue = false): boolean {
   const subscribe = useCallback(
@@ -21,10 +25,11 @@ export function useMediaMatch(query: string, serverValue = false): boolean {
     },
     [query],
   );
-  const snapshot = useCallback(
-    () => (hasMatchMedia() ? window.matchMedia(query).matches : serverValue),
-    [query, serverValue],
-  );
+  const onScreen = useRef(serverValue);
+  const snapshot = useCallback(() => {
+    if (hasMatchMedia() && !window.matchMedia('print').matches) onScreen.current = window.matchMedia(query).matches;
+    return onScreen.current;
+  }, [query]);
   return useSyncExternalStore(subscribe, snapshot, () => serverValue);
 }
 

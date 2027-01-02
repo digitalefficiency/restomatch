@@ -4,9 +4,8 @@ import { formatIls } from '@/lib/money';
 import { formatDate } from '@/lib/i18n/format';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { recovery as recoveryNs } from '@/lib/i18n/messages/recovery';
-import { Card, SectionHeader } from '@/lib/components';
+import { Card, PrintButton, SectionHeader } from '@/lib/components';
 import { displayName } from '../../../approvals/vocab';
-import { PrintButton } from '../../../leaks/claims/print-button';
 import { ALL_CLAIMS } from '../../logic';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

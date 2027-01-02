@@ -21,8 +21,6 @@ import { SupplierReminder } from './reminder-drafts';
 import { CREDITABLE, type Claim, type ClaimsApi, type Suggestion } from './use-claims';
 
 const SCOPE = 'credit-letter';
-/** On paper the letter is the page: whatever holds it on screen lets go of its edges. */
-const PAPER = `@media print { html[data-print-scope="${SCOPE}"] :is([data-letter-holder], [data-peek], [data-peek] > div) { position: static; max-height: none; max-width: none; overflow: visible; } }`;
 
 export interface PanelProps {
   supplierId: string;
@@ -60,7 +58,6 @@ export function SupplierPanel(props: PanelProps) {
   if (!wide) {
     return (
       <Peek open title={title} onClose={props.onClose}>
-        <style>{PAPER}</style>
         <div data-testid="supplier-panel" className="-mx-4 -my-4">
           {/* Over the list the notices above it are covered, so they stand here too. */}
           <LetterNotices className="px-4 pt-4" />
@@ -73,10 +70,8 @@ export function SupplierPanel(props: PanelProps) {
     <aside
       aria-label={t('desk.panel', { supplier: props.name })}
       data-testid="supplier-panel"
-      data-letter-holder=""
       className="[--panel-head:2.75rem] sticky top-[calc(var(--rm-header-h,0px)+0.75rem)] flex max-h-[calc(100dvh-var(--rm-header-h,0px)-1.5rem)] flex-col overflow-y-auto rounded-card border border-line-rule bg-surface shadow-e1 print:border-0 print:shadow-none"
     >
-      <style>{PAPER}</style>
       <header className="sticky top-0 z-10 flex min-h-11 items-center gap-2 border-b border-line-rule bg-surface ps-6 pe-2 print:hidden">
         <h2 className="min-w-0 flex-1 text-row-title text-fg">{title}</h2>
         <IconButton size="sm" label={t('desk.close')} icon={<X className="h-4 w-4" aria-hidden="true" />} onClick={props.onClose} />

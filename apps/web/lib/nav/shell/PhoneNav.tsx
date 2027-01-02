@@ -83,7 +83,7 @@ export function BottomBar({ viewer }: { viewer: NavViewer }) {
       hidden={hidden}
       data-testid="bottom-bar"
       // Lifted above the cookie banner while it is shown (ConsentClearance).
-      className="fixed inset-x-0 bottom-[var(--consent-h,0px)] z-bottom-bar border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-[var(--consent-h,0px)] z-bottom-bar border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
     >
       <ul className="mx-auto flex h-16 max-w-lg items-stretch">
         {items.map(({ def, label }) => {
