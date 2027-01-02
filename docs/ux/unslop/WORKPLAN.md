@@ -6,7 +6,7 @@ builds what, in which files, and what to watch. `packages.json` is the same part
 
 ## Where it stands
 
-**2 January 2027, 12:15 UTC. `main` is `d0c8d387`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
+**2 January 2027, 12:45 UTC. `main` is `d0c8d387`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
 since today the joined request #435 and #433, #436, #440, #441, #412, #442. Compared line by line with what the owner approved:
 of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package changed each of them on
 purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The live site follows when
@@ -14,9 +14,14 @@ the owner uploads. New work starts from `main`.
 
 What is left, in this order:
 
-1. **The demo's approvals page (the rest of item 1): being built** by `UNSLOP-02` on `claude/unslop-02-demo`, from `d0c8d387`,
-   in a small draft pull request of its own. It shows the product's rows of today (`approvals/who-decides.ts`), not those of the
-   picture in the report: since 1 January an invoice without an order is two rows, and a consolidated invoice has its own.
+1. **The demo's approvals page (the rest of item 1): built, in #444** (draft, `641e5aca`, from `d0c8d387`). It shows the product's
+   rows of today (`approvals/who-decides.ts`), not those of the picture in the report: since 1 January an invoice without an order
+   is two rows, and a consolidated invoice has its own. All eight decisions are kept, by role. Checked on a finished build of
+   `814df978`: 1440, 1024, 768, 390 and 320 px in both languages, the dates on every demo page, the type check, the whole web unit
+   suite (5,832 passed, 1 skipped) and the nine browser test files that open the demo (248 passed; the one failure is
+   `a11y.spec.ts:303`, known). The commit after it changes the opening words of one sentence, in both languages. It joins #443,
+   #415 and the five design branches without a conflict. Pictures: `img/01-demo-approvals-{1440,390}-he.jpg`. Left: GitHub's
+   browser job, compared by name, and then the merge.
 2. **The four product pictures (item 5) and the videos (item 2): after the five design branches** `claude/ui-1-small-repairs`,
    `claude/ui-2-dates-fields`, `claude/ui-3-tables-touch`, `claude/ui-4-tabs-page-head` and `claude/ui-5-loading-dishes-empty`.
    They change the decision bar, the tabs, the page heads and the number cards, so a picture taken before them would be old at

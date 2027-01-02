@@ -16,8 +16,9 @@ BRANCH = {'01': 'claude/unslop-01-site', '02': 'claude/unslop-02-demo', '03': 'c
           '10': 'claude/unslop-10-legal'}
 
 def sheet(path):
-    """`04/leaks-1440-he.jpg` is that file in the folder UNSLOP-04 on the branch of package 04."""
+    """`04/leaks-1440-he.jpg` is that file in the folder UNSLOP-04 on the branch of package 04; `img/…` is a sheet kept here."""
     no, name = path.split('/', 1)
+    if no == 'img': return Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', path)).convert('RGB')
     where = f'origin/{BRANCH[no]}:apps/web/e2e/__screenshots__/UNSLOP-{no}/{name}'
     return Image.open(io.BytesIO(subprocess.run(['git', 'show', where], check=True, capture_output=True).stdout)).convert('RGB')
 
@@ -55,6 +56,7 @@ for page in ('home', 'product', 'pricing', 'about'):
 for key, f, y in (('index', '01-index', 1541), ('home', '02-home', 1543), ('invoices', '03-invoices', 1541)):
     add('demo-' + key, f'02/{f}.jpg', 'd', D2, (17, y))
     add('demo-' + key, f'02/{f}.jpg', 'p', P2, (17, y))
+for w, kind in ((1440, 'd'), (390, 'p')): add('demo-approvals', f'img/01-demo-approvals-{w}-he.jpg', kind)   # a page of rules: in full size
 add('auto', '03/automations-owner-he-390-before-after.png', 'p')
 for key, d, p in (('leak', '04/leaks-1440-he.jpg', None), ('monthly', '04/monthly-1440-he.jpg', None), ('proof', '04/proof-1440-he.jpg', None),
                   ('orders', '05/list-1440-he.png', '05/list-390-he.png'), ('order', '05/order-changed-1440-he.png', '05/order-changed-390-he.png'),

@@ -3,7 +3,7 @@
 Usage, from the repository root:  python3 docs/ux/unslop/page/build.py <folder>
 The result is <folder>/index.html with img/ and fonts/ beside it.
 """
-import datetime, html, json, os, shutil, sys, zoneinfo
+import datetime, html, json, os, re, shutil, sys, zoneinfo
 OUT, HERE = sys.argv[1], os.path.dirname(os.path.abspath(__file__))
 Z = json.load(open(os.path.join(OUT, 'shots.json')))
 GH = 'https://github.com/digitalefficiency/restomatch'
@@ -12,7 +12,7 @@ q = lambda t: html.escape(t, quote=True)
 NOW = datetime.datetime.now(zoneinfo.ZoneInfo('Asia/Jerusalem')).strftime('%d.%m.%Y, %H:%M')
 
 # number: (short name, section that shows it or None, state in words)
-ITEMS = {1: ('הדמו ייראה כמו המוצר', 'demo', 'עמוד האישורים נבנה עכשיו'), 2: ('המסך הראשון של דף הבית, בלי קישוטים', 'site', ''),
+ITEMS = {1: ('הדמו ייראה כמו המוצר', 'demo', 'עמוד האישורים מחכה למיזוג'), 2: ('המסך הראשון של דף הבית, בלי קישוטים', 'site', ''),
  3: ('כותרות פשוטות במקום תוויות וסיסמאות', 'site', ''), 4: ('שם אחד לכל כפתור', 'site', ''),
  5: ('צילומים של המוצר במקום ציורים', 'site', 'חסרים צילומים וסרטונים'), 6: ('עמוד המחירים בלי חזרות', 'site', ''),
  7: ('מילים רגילות במקום מילים טכניות', 'site', ''), 8: ('בלי חלון עוגיות', 'cookies', ''),
@@ -98,7 +98,12 @@ PARTS = [
  dict(id='demo', nav='הדמו', t='הדמו', n='סעיף 1', pr=409, dir='claude/unslop-02-demo', no='02', s=[
   ('demo-home', 'מסך הבית של הדמו', 'dp', ['אותו מסך בית כמו במוצר, עם אותן מילים.', 'מפת החום והעדכונים בזמן אמת ירדו.', 'מספרים שלא התאימו בין מסכי הדמו תוקנו.']),
   ('demo-index', 'עמוד הפתיחה', 'dp', ['ארבעה מסכים, בשמות שלהם במוצר. "מעקב אספקות" ירד עד שיהיה מסך כזה.', 'בלי מספור ובלי תוויות מעל הכותרות.']),
-  ('demo-invoices', 'חשבוניות', 'dp', ['רשימה אחת במקום כרטיסים, וסכומים בצבע הטקסט.', 'עמוד האישורים של הדמו נבנה עכשיו, ויגיע בבקשת מיזוג נפרדת.'])]),
+  ('demo-invoices', 'חשבוניות', 'dp', ['רשימה אחת במקום כרטיסים, וסכומים בצבע הטקסט.']),
+  ('demo-approvals', 'אישורים', 'dp', ['"מי מחליט על מה" במקום "מטריצת אישורים": הכללים של המוצר, במילים של המוצר, ולידם "מה חוסם תשלום".',
+    'בלי מספור, פסים צבעוניים ומקרא צבעים. העמודה "החודש" ירדה, כי אין כמותה במוצר.',
+    'כל ההחלטות נשארו, ברשימה אחת: "החלטות אחרונות".',
+    'חשבונית בלי הזמנה כתובה בשתי שורות, ולא באחת כמו בתמונה שאישרתם, כי כך המוצר עובד מאז 01.01: מ-5,000 ₪ כולל מע״מ רק הבעלים מחליטים.',
+    'העמוד הזה עוד לא מוזג. הוא בבקשה #444.'])]),
  dict(id='site', nav='האתר', t='האתר', n='סעיפים 2 עד 7', pr=407, dir='claude/unslop-01-site', no='01', s=[
   ('site-home', 'דף הבית', 'dp', ['בלי רשת, הילה ותגית, והכותרת כולה בצבע אחד.', 'כפתור מלא אחד על המסך, ושם אחד לכל כפתור בכל העמודים.',
     'לכל חלק כותרת אחת שאומרת במה מדובר: "איך זה עובד" במקום "שלושה צעדים. אפס הקלדות."',
@@ -135,13 +140,17 @@ def seg(name, opts, on, label):
 
 WHICH = seg('side', [('b', 'לפני'), ('a', 'אחרי')], 'a', 'איזו גרסה לראות')
 
+def asks(text):
+    """A pull request named in a line ("#444") opens on GitHub."""
+    return re.sub(r'#(\d{3})\b', rf'<a href="{GH}/pull/\1">#\1</a>', e(text))
+
 def figure(key, title, devs, lines):
     global eager
     body = ''.join(shot(key, title, d, s) for d in devs for s in 'ba')
     eager = False
     return (f'<figure data-has="{devs}" data-dev="{devs[0]}" data-side="a"><div class="head"><h3>{e(title)}</h3>{WHICH}'
             + (seg('dev', [('d', 'מחשב'), ('p', 'טלפון')], 'd', 'איזה מסך לראות') if devs == 'dp' else '')
-            + f'</div><div class="stage">{body}</div><figcaption><ul>' + ''.join(f'<li>{e(x)}</li>' for x in lines) + '</ul></figcaption></figure>')
+            + f'</div><div class="stage">{body}</div><figcaption><ul>' + ''.join(f'<li>{asks(x)}</li>' for x in lines) + '</ul></figcaption></figure>')
 
 MERGE = (415,)   # waits for counsel; everything else is in main since 1.1.2027, through #422
 
