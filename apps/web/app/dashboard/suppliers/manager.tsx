@@ -20,8 +20,8 @@ import {
   ErrorNotice,
   Field,
   Input,
-  SearchField,
   Select,
+  SearchField,
   Spinner,
   displayName,
   friendlyError,
@@ -133,7 +133,7 @@ export function SupplierManager({ canEdit = true }: { canEdit?: boolean } = {}) 
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('manager.filterPlaceholder')}
             aria-label={t('manager.filterLabel')}
-            className="w-full sm:w-64"
+            className="w-full sm:w-80"
           />
         ) : null}
         <p className="me-auto text-sm tabular-nums text-muted">
