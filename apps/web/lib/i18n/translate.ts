@@ -215,6 +215,14 @@ export function isolate(value: string, rtl: boolean, after = ''): string {
   return needsIsolation(value, rtl) || pullsNumber(value, rtl, after) ? FSI + value + PDI : value;
 }
 
+/** Parts on one line ("חשבונית SH-24088 · 12.10.2026"): the same rule, for a line that code joins without a template. */
+export function joinParts(parts: ReadonlyArray<string | null | undefined | false>, locale: AppLocale, separator = ' · '): string {
+  const rtl = isRtlLocale(locale);
+  return parts
+    .filter((p): p is string => !!p)
+    .reduceRight((after, p) => (after ? isolate(p, rtl, separator + after) + separator + after : isolate(p, rtl)), '');
+}
+
 /** Remove FSI/LRI/RLI/PDI marks: for tests and plain-text exports that must not carry them. */
 export function stripIsolates(s: string): string {
   return s.replace(/[\u2066-\u2069]/g, '');

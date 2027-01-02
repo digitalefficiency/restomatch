@@ -4,6 +4,7 @@ import {
   defineMessages,
   FSI,
   interpolate,
+  joinParts,
   needsIsolation,
   PDI,
   stripIsolates,
@@ -56,6 +57,16 @@ describe('interpolate: direction-aware bidi isolation (copy-rtl-13)', () => {
     expect(he('{a} · {b} · {n}', { a: 'Acme', b: 'Coca-Cola', n: 3 })).toBe(`${iso('Acme')} · ${iso('Coca-Cola')} · 3`);
     expect(interpolate('{s} (2 lines)', { s: 'ירקות השרון' }, 'en-GB')).toBe(`${iso('ירקות השרון')} (2 lines)`);
     expect(he('{s} · {n}', { s: '{s}', n: 3 })).toBe('{s} · 3'); // a slot that is filled later
+  });
+
+  it('a line that code joins follows the same rule', () => {
+    expect(joinParts(['חשבונית SH-24088', '12.10.2026'], 'he')).toBe(`${iso('חשבונית SH-24088')} · 12.10.2026`);
+    expect(joinParts(['Coca-Cola', null, '3 פערים'], 'he')).toBe(`${iso('Coca-Cola')} · 3 פערים`);
+    expect(joinParts(['חשבונית 4471', '12.10.2026'], 'he')).toBe('חשבונית 4471 · 12.10.2026');
+    expect(joinParts(['Coca-Cola', 'כל השורות נבדקו'], 'he')).toBe('Coca-Cola · כל השורות נבדקו');
+    expect(joinParts(['Invoice SH-24088', '12/10/2026'], 'en')).toBe('Invoice SH-24088 · 12/10/2026');
+    expect(joinParts(['ירקות השרון', '4471'], 'en', ', ')).toBe(`${iso('ירקות השרון')}, 4471`);
+    expect(joinParts([null, '', false], 'he')).toBe('');
   });
 
   it('pure numerals and same-script values pass through byte-identical', () => {

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button, ConfirmDialog, useToast } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { ingest } from '@/lib/i18n/messages/ingest';
+import { joinParts } from '@/lib/i18n/translate';
 import { formatIls } from '@/lib/money';
 import { trpc } from '@/lib/trpc/client';
 import { refusalOf } from '../refusals';
@@ -106,7 +107,7 @@ export function PageAnswers(props: {
     a === 'delete_duplicate' || a === 'checked_together' || (a === 'separate' && (props.flag === 'page_duplicate' || PAGE_ONE.includes(props.flag)));
   const together = confirm === 'checked_together';
   const describe = (o: { supplier: string | null; number: string | null; total: number | null }) =>
-    [o.supplier, o.number, o.total !== null ? ils(o.total) : null].filter(Boolean).join(' · ') || '—';
+    joinParts([o.supplier, o.number, o.total !== null ? ils(o.total) : null], locale) || '—';
   const pickedOption = options.find((o) => o.id === payable) ?? null;
   const smallerPick = Boolean(
     pickedOption && totalCarrier && pickedOption.id !== totalCarrier.id && (pickedOption.total ?? 0) < (totalCarrier.total ?? 0),

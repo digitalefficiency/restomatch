@@ -9,6 +9,7 @@
  * of a `msg/` namespace: `msg/index.ts` is W3-08's in wave 3.
  */
 import type { claimPortal } from '@restomatch/api';
+import { interpolate } from '@/lib/i18n/translate';
 
 type ClaimLineReason = claimPortal.ClaimLineReason;
 
@@ -166,7 +167,7 @@ export function claimCopy(locale: string) {
   return CLAIM_PORTAL_COPY[locale === 'en' ? 'en' : 'he'];
 }
 
-/** `{name}` interpolation; values are plain text (React escapes them). */
+/** `{name}` interpolation, with the app's rule for a value in the other direction; values are plain text (React escapes them). */
 export function fill(template: string, vars: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return interpolate(template, vars, /\p{Script=Hebrew}/u.test(template) ? 'he-IL' : 'en-GB');
 }

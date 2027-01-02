@@ -8,6 +8,7 @@ import { canSeeRoute } from '@/lib/roles';
 import { formatIls } from '@/lib/money';
 import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
 import { getLocale, getT } from '@/lib/i18n/server';
+import { joinParts } from '@/lib/i18n/translate';
 import { leakProof as leakProofNs } from '@/lib/i18n/messages/leakProof';
 import { approvals as approvalsNs } from '@/lib/i18n/messages/approvals';
 import { Card, SectionHeader } from '@/lib/components';
@@ -163,8 +164,7 @@ export default async function LeakProofPage({
                           {displayName(locale, c.supplierName, c.supplierNameEn) || '—'}
                         </p>
                         <Link href={c.href} className="text-xs text-muted hover:text-primary hover:underline">
-                          {t('invoice', { number: c.invoiceNumber ?? t('noNumber') })}
-                          {c.invoiceDate ? ` · ${formatDate(c.invoiceDate, locale)}` : ''}
+                          {joinParts([t('invoice', { number: c.invoiceNumber ?? t('noNumber') }), c.invoiceDate ? formatDate(c.invoiceDate, locale) : null], locale)}
                         </Link>
                       </div>
                     </div>
