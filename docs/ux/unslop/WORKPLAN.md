@@ -35,15 +35,16 @@ What is left, in this order:
    - "מה מחכה לך היום" is "מה מחכה לכם היום", and "מחכה לך" is "מחכה לכם": five texts, on the home, in the bell and in the search.
      The demo's home takes its words from the product. English does not change.
 
-   Checked on `main` + #447 (`55626fbd`) + #450 (`528ef983`): type check, lint, the web unit suite (5,860 passed, 1 skipped) and 21
-   browser test files on a finished build (249 passed; the two that need a development server, `W1-05.spec.ts:374` and
-   `DS3-08.spec.ts:167`, pass on one). Trial merges with every open design branch, #444 and #415: no conflict. **When #447 and #450
+   Checked on `main` + #447 (`55626fbd`) + #450 (`528ef983`): type check, lint, the web unit suite (5,860 passed, 1 skipped) and 32
+   browser test files on a finished build (486 passed; the three that need a development server, `W1-05.spec.ts:374`,
+   `DS3-08.spec.ts:167` and `W1-04.spec.ts:448`, pass on one). Trial merges with every open design branch, #444 and #415: no conflict. **When #447 and #450
    are in `main`:** a new branch from `main`, `git am docs/ux/unslop/page/small-repairs.patch`, the tests again, one draft request (its
    text is ready in `page/small-repairs-request.md`; write the new results into it), and one line to the coordinating session when it
    is green. The request says that `reports/monthly/page.tsx` is reserved for package 6, which opens only after it. **The new branch
    is allowed:** this session may push only to `claude/unslop-audit`, and on 2 January, 15:43 UTC, the owner said yes here to one
-   new branch and one request with these two repairs, and nothing else. Its name: `claude/unslop-11-small-repairs`. **Not in it:** the table of the suppliers on the same page. Without its least width it fits at 390 px
-   in Hebrew and is 25 px too wide in English, and at 320 px it is 69 and 95 px too wide, so it needs another form (package 6).
+   new branch and one request with these two repairs, and nothing else. Its name: `claude/unslop-11-small-repairs`. **Not in it:**
+   the table of the suppliers on the same page. Without its least width it fits at 390 px in Hebrew and is 25 px too wide in English,
+   and at 320 px it is 69 and 95 px too wide, so it needs another form (package 6).
 3. **The four product pictures (item 5), a still picture on the home page, and the videos (item 2): after the five design
    branches** `claude/ui-1-small-repairs`, `claude/ui-2-dates-fields`, `claude/ui-3-tables-touch`, `claude/ui-4-tabs-page-head`
    and `claude/ui-5-loading-dishes-empty`, **and after packages 12, 13 and 6 of the same round.** They change the decision bar, the
