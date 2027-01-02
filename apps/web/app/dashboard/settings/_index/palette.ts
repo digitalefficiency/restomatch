@@ -8,7 +8,7 @@ import { useNavViewer } from '@/lib/nav/NavProvider';
 import { useIsCoarse, useIsNarrow, useIsPhone, usePrefs } from '@/lib/prefs';
 import { useShellRail } from '../_components/useShellRail';
 import { useShellRefresh } from '../_components/useShellRefresh';
-import { sectionById, sectionsFor, settingHref, settingsFor, type DeviceFacts, type SettingEntry } from './sections';
+import { isOwnSection, sectionById, sectionsFor, settingHref, settingsFor, type DeviceFacts } from './sections';
 
 /**
  * The settings for the command palette (DS3-02 owns the palette; DS3-06
@@ -41,11 +41,10 @@ export function settingsPaletteEntries(
   role: UserRole | null,
   device: DeviceFacts = {},
 ): SettingPaletteEntry[] {
-  // A section that is one page of its own ("התראות", "אוטומציות") is one entry: its search words find the section.
-  const own = (e: SettingEntry) => e.titleKey === sectionById(e.section).titleKey;
   const found = settingsFor(role, device);
   const sections = sectionsFor(role).map((s) => {
-    const e = found.find((x) => x.section === s.id && own(x));
+    // A section that is one page of its own is one entry: its search words find the section.
+    const e = found.find((x) => x.section === s.id && isOwnSection(x));
     return {
       key: `settings.${s.id}`,
       href: s.href,
@@ -55,7 +54,7 @@ export function settingsPaletteEntries(
     };
   });
   const rows = found
-    .filter((e) => !own(e))
+    .filter((e) => !isOwnSection(e))
     .map((e) => {
       const sec = sectionById(e.section);
       return {

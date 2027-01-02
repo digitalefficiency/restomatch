@@ -10,6 +10,8 @@ import {
   SECTIONS,
   SETTINGS,
   activeSection,
+  isOwnSection,
+  sectionById,
   sectionFromParam,
   sectionsFor,
   settingHref,
@@ -181,6 +183,17 @@ describe('the palette export (DS3-02)', () => {
       const e = settingsFor(role).find((x) => x.section === 'notifications')!;
       expect(e, role).toBeDefined();
       expect(settingHref(e)).toBe('/dashboard/settings/notifications#notifications-list');
+    }
+  });
+
+  // The search said "התראות התראות": the name of the section, beside the result that is the section.
+  it('a result never says the same name twice: its section stands beside it only where it is another name', () => {
+    expect(SETTINGS.filter(isOwnSection).map((e) => e.section)).toEqual(['notifications', 'automations']);
+    for (const locale of ['he', 'en'] as const) {
+      const say = createTranslator(locale, settings) as unknown as (k: string) => string;
+      for (const e of SETTINGS.filter((x) => !isOwnSection(x))) {
+        expect(say(e.titleKey), `${locale} ${e.id}`).not.toBe(say(sectionById(e.section).titleKey));
+      }
     }
   });
 

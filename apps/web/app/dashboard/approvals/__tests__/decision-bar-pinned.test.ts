@@ -44,7 +44,7 @@ function at(classes: string, width: number): string[] {
 }
 const classOf = (html: string, testId: string) => {
   const tag = new RegExp(`<[^>]*data-testid="${testId}"[^>]*>`).exec(html)?.[0] ?? '';
-  return (/class="([^"]*)"/.exec(tag)?.[1] ?? '').replace(/&amp;/g, '&').replace(/&#x27;/g, "'");
+  return (/class="([^"]*)"/.exec(tag)?.[1] ?? '').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
 };
 
 const GAP = {

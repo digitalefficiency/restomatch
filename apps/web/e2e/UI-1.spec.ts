@@ -427,9 +427,13 @@ test('13 · settings: "התראות" is in the list, marked while it is open, an
       await entry.click();
       await expect(page).toHaveURL(/\/dashboard\/settings\/notifications$/);
       await expect(nav.locator('[aria-current="page"]'), role).toHaveText('התראות');
-      const search = nav.getByRole('searchbox');
+      const search = page.getByRole('searchbox', { name: sHe.frame.searchAria });
+      const results = page.getByRole('region', { name: sHe.frame.resultsAria });
+      // A result has its section beside it; the one that is its section says the name once.
+      await search.fill(sHe.display.textTitle);
+      await expect(results.getByRole('link', { name: `${sHe.display.textTitle} ${sHe.areas.display.title}`, exact: true }), role).toBeVisible();
       await search.fill('וואטסאפ');
-      const found = nav.getByRole('region', { name: sHe.frame.resultsAria }).getByRole('link', { name: /התראות/ });
+      const found = results.getByRole('link', { name: 'התראות', exact: true });
       await expect(found, role).toHaveAttribute('href', '/dashboard/settings/notifications#notifications-list');
       await found.click();
       await expect(page.locator('[data-setting-row="notifications-list"]')).toBeFocused();

@@ -20,7 +20,8 @@ import { SpendBars } from './spend-bars';
  * 5 invoices. The WHY (the leak card) renders below it, on demand.
  *
  * A card's name is plain text; the solid red pill appears only as "חוסם תשלום",
- * as on the home screen (UNSLOP-06, item 14).
+ * as on the home screen (UNSLOP-06, item 14). Weight 600 is for the titles and
+ * a card's sum; its name is at 500, as a task's is there (DS3 SPEC §3).
  */
 export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId: string; leakCard: boolean }) {
   const [overview, queue, card, t, locale] = await Promise.all([
@@ -65,7 +66,7 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
             {cards.map((c) => (
               <li key={c.key}>
                 <Card padding="md" className="flex h-full flex-col gap-2" data-testid={`act-now-${c.key}`}>
-                  <h3 className="text-sm font-semibold text-muted">{about[c.key].label}</h3>
+                  <h3 className="text-sm font-medium text-muted">{about[c.key].label}</h3>
                   {c.agorot === null ? (
                     <p className="text-sm text-muted">{t('overview.unavailable')}</p>
                   ) : c.agorot === undefined ? null : (
@@ -118,7 +119,7 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
         ) : (
           <p className="text-sm text-muted">
             {t('overview.rhythmNone')}{' '}
-            <Link className="font-semibold text-primary underline-offset-2 hover:underline" href={`/dashboard/suppliers/${supplierId}?tab=details#days-and-times`}>
+            <Link className="font-medium text-primary underline-offset-2 hover:underline" href={`/dashboard/suppliers/${supplierId}?tab=details#days-and-times`}>
               {t('overview.rhythmSet')}
             </Link>
           </p>

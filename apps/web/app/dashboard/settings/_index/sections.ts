@@ -392,6 +392,11 @@ export function settingsFor(
   return SETTINGS.filter((e) => visible.has(e.section) && !isAbsent(e, device));
 }
 
+/** A setting that is its section: the section is one page of its own ("התראות", "אוטומציות"), and its name is said once. */
+export function isOwnSection(e: SettingEntry): boolean {
+  return e.titleKey === sectionById(e.section).titleKey;
+}
+
 /** Where a setting lives: its section route plus its row anchor. */
 export function settingHref(e: SettingEntry): string {
   return `${sectionById(e.section).href}#${e.anchor ?? e.id}`;

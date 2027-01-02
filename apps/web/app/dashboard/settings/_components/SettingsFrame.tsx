@@ -20,6 +20,7 @@ import { settings } from '@/lib/i18n/messages/settings';
 import { useIsCoarse, useIsNarrow, useIsPhone } from '@/lib/prefs';
 import {
   activeSection,
+  isOwnSection,
   sectionById,
   sectionsFor,
   settingHref,
@@ -258,9 +259,11 @@ export function SettingsFrame({
                         className="flex min-h-11 items-center gap-2 rounded-control px-2.5 text-body-sm font-medium text-muted transition-colors duration-micro hover:bg-surface-2 hover:text-ink lg:min-h-8"
                       >
                         <span className="min-w-0 flex-1 truncate">{tt(e.titleKey)}</span>
-                        <span className="shrink-0 text-caption font-normal text-subtle">
-                          {tt(sectionById(e.section).titleKey)}
-                        </span>
+                        {isOwnSection(e) ? null : (
+                          <span className="shrink-0 text-caption font-normal text-subtle">
+                            {tt(sectionById(e.section).titleKey)}
+                          </span>
+                        )}
                       </Link>
                     </li>
                   ))}

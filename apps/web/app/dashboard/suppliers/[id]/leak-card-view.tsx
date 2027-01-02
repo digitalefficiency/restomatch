@@ -183,7 +183,7 @@ export function LeakCardBody({
                       {l.invoiceDate ? <> · <span className="tabular-nums">{day(l.invoiceDate.slice(0, 10))}</span></> : null}
                     </p>
                   </div>
-                  <span className="rm-print-accent shrink-0 font-semibold tabular-nums text-ink">{ils(l.amountAgorot, locale)}</span>
+                  <span className="rm-print-accent shrink-0 font-medium tabular-nums text-ink print:font-semibold">{ils(l.amountAgorot, locale)}</span>
                 </li>
               );
             })}
