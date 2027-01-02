@@ -1,9 +1,11 @@
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { ReceiptText } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { enabledFeatures } from '@/lib/ingest/features';
 import { getLocale, getT } from '@/lib/i18n/server';
+import { bankTransfers as bankTransfersNs } from '@/lib/i18n/messages/bankTransfers';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { EmptyState, SectionHeader } from '@/lib/components';
 import { viewDefaults } from '@/lib/components/views/defaults';
@@ -12,6 +14,8 @@ import type { GapRole, InvoiceHoldingEntry } from '@/lib/invoices/types';
 import { AREA_TIME_ZONE, roleWord } from '@/lib/invoices/words';
 import { displayName } from '../vocab';
 import { BranchStrip, BranchStripPlaceholder, readsBranches } from '../../chain/branch-strip';
+import { formatIls } from '@/lib/money';
+import { PaidNotes } from './comes-off';
 import { PayRunExport } from './export-button';
 import { PayRunSelection } from './selection';
 import { localMonth } from './dates';
@@ -21,6 +25,8 @@ import { creditLineAmount, csvColumns, groupFileTitle, heldCsvRow, payableCsvRow
 import { PayRunTiles } from './tiles';
 import { HeldGroups } from './held';
 import { PayableTable } from './payable';
+import { PastPayments } from './past-offer';
+import { StatusDot } from '@/lib/components/feedback';
 
 /**
  * `invoices.holding` answers at most this many ids a call (INV-00's `HOLDING_MAX_IDS`, which the
@@ -31,6 +37,9 @@ const HOLDING_MAX_IDS = 200;
 const HOLDING_CONCURRENCY = 2;
 
 type Caller = Awaited<ReturnType<typeof createServerCaller>>;
+
+/** The Israeli day of an instant, 'YYYY-MM-DD'. */
+const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: AREA_TIME_ZONE }).format(new Date(iso));
 
 /**
  * Who holds every listed invoice, from `invoices.holding` (INV-00), asked in calls of at most 200
@@ -56,8 +65,9 @@ async function readHoldings(caller: Caller, rows: readonly PayRunRow[]): Promise
  * INV-03 · the pay run: why each invoice is held, and what can be paid. Held invoices are grouped
  * by who holds them (the viewer's own decisions first), each group with its sum, adding up to
  * "בהשהיה"; one sentence sets the gaps against what they hold; one "להחלטה" per group; then what
- * can be paid, in one table by due date. Nothing here records a payment ("סמנו כשולם" stays
- * behind the server flag PAY_RUN_MARK_PAID and is never the filled button). `?m=0|-1` keeps
+ * can be paid, in one table by due date, where chosen invoices are marked as paid (never the filled
+ * button; the server switch PAY_RUN_MARK_PAID turns it off). The owner reads first which of them wait
+ * for the owner alone, and, until used or dismissed, a quiet offer to mark the old ones together. `?m=0|-1` keeps
  * the "by invoice month" filter. No route-level loading file (it stalled this filter's soft navigation).
  */
 export default async function PayRunPage({
@@ -84,7 +94,7 @@ export default async function PayRunPage({
     );
   }
 
-  const [entries, session] = await Promise.all([readHoldings(caller, data.rows), auth()]);
+  const [entries, session, filesWaiting, tb] = await Promise.all([readHoldings(caller, data.rows), auth(), caller.bankTransfers.waiting(), getT(bankTransfersNs)]);
   // The session's role: the one the server answered `invoices.holding` (`mine`, `canAct`) and
   // `payRun.list` (`canAnswer`) with, so the page never disagrees with its own data. The page is a
   // finance page: only the owner, the manager and the bookkeeper reach it.
@@ -113,7 +123,11 @@ export default async function PayRunPage({
       credit: [model.credit.agorot, agorotOf(data.totals.creditIls)],
     });
   }
-  const releases = (await enabledFeatures(session?.user?.restaurantId)).includes('consolidatedMatch');
+  const features = await enabledFeatures(session?.user?.restaurantId);
+  const releases = features.includes('consolidatedMatch');
+  // The credits suppliers already gave, not used yet: including VAT, so beside the open gaps, never added to them.
+  const given = features.includes('recovery') ? await caller.recovery.credits().catch(() => null) : null;
+  const givenAgorot = given ? given.waiting.reduce((n, c) => n + c.leftAgorot, 0) : 0;
   const ctx: Ctx = { t, locale, now, timeZone: model.timeZone ?? AREA_TIME_ZONE, today: data.today, releases, mayRelease: releases && (role === 'owner' || role === 'manager') };
   const supplierOf = (r: { row: PayRunRow }) => displayName(locale, r.row.supplierName, r.row.supplierNameEn) || '—';
   const credit = creditLineAmount(model.credit, ctx);
@@ -128,6 +142,10 @@ export default async function PayRunPage({
   const csvPayable = model.payable.map((p) => payableCsvRow(p, payableName, supplierOf(p), ctx));
   const csvByInvoice = new Map(model.payable.map((p, i) => [p.row.invoiceId, csvPayable[i]!]));
   const csvFile = t('csv.file', { month: data.monthStart ? localMonth(data.monthStart) : data.today }, { raw: ['month'] });
+
+  // The owner's own rows, and whether an older month still has something to mark.
+  const onlyYou = data.markPaidEnabled ? model.payable.filter((p) => p.row.ownerOnly && p.row.canMark).length : 0;
+  const hasPast = model.payable.some((p) => dayOf(p.row.invoiceDate) < `${data.today.slice(0, 7)}-01`);
 
   const filterHref = (m: 0 | -1 | undefined) => `/dashboard/approvals/pay-run${m === undefined ? '' : `?m=${m}`}`;
   const month = data.monthStart ? formatDate(data.monthStart, locale, { month: 'long', year: 'numeric' }) : '';
@@ -201,10 +219,35 @@ export default async function PayRunPage({
           <>
             {t('desk.credit')}: <bdi className="num font-medium text-fg">{credit}</bdi>
           </>
-        ) : (
+        ) : givenAgorot === 0 ? (
           t('desk.zeroCredit')
-        )}
+        ) : null}
+        {givenAgorot > 0 ? (
+          <span data-testid="payrun-credit-given" className={credit ? 'block' : undefined}>
+            {t('desk.creditGiven', { amount: formatIls(givenAgorot / 100, { locale, maximumFractionDigits: 2 }) })}
+          </span>
+        ) : null}
       </p>
+
+      {/* AU-19: a file that went to the bank and was not marked. Only where the bank file is on. */}
+      {filesWaiting.files > 0 ? (
+        <p className="mb-2 flex flex-wrap items-center gap-x-2 text-sub text-fg" data-testid="payrun-files">
+          <StatusDot tone="warn" />
+          {tb('files.waiting', { count: filesWaiting.files })}
+          <Link href="/dashboard/approvals/pay-run/transfers" className="touch-target inline-flex min-h-6 items-center font-medium underline underline-offset-2">
+            {tb('files.open')}
+          </Link>
+        </p>
+      ) : null}
+
+      {data.past ? (
+        <PastPayments
+          standing={data.past.standing ? { markId: data.past.standing.markId, count: data.past.standing.count, on: formatDate(data.past.standing.at, locale) } : null}
+          offer={data.past.offer && hasPast}
+        />
+      ) : null}
+
+      <PaidNotes />
 
       {data.rows.length === 0 ? (
         <EmptyState
@@ -223,16 +266,24 @@ export default async function PayRunPage({
                 </h2>
                 <span className="num text-body-sm text-fg-tertiary">{formatNumber(data.totals.payableCount, locale)}</span>
               </div>
+              {onlyYou > 0 ? (
+                <p className="mb-2 flex items-center gap-1.5 text-sub text-fg" data-testid="payrun-only-you">
+                  <StatusDot tone="warn" />
+                  {t('mark.onlyYouCount', { count: onlyYou })}
+                </p>
+              ) : null}
               <PayRunSelection
                 rows={model.payable.map((p) => ({
                   invoiceId: p.row.invoiceId,
                   invoiceNumber: p.row.invoiceNumber,
                   invoiceStatus: p.row.invoiceStatus,
                   agorot: p.agorot,
+                  creditOpen: p.row.creditIls > 0,
+                  canMark: p.row.canMark,
+                  noAmount: p.row.noAmount,
                   csv: csvByInvoice.get(p.row.invoiceId)!,
                 }))}
                 markPaidEnabled={data.markPaidEnabled}
-                today={data.today}
                 csvColumns={columns}
                 csvFile={csvFile}
               >
@@ -241,6 +292,8 @@ export default async function PayRunPage({
                   totalAgorot={model.payableAgorot}
                   count={data.totals.payableCount}
                   figuresOnly={figuresOnly}
+                  marking={data.markPaidEnabled}
+                  inFile={{ ids: new Set(filesWaiting.invoiceIds), text: tb('files.inRow') }}
                   ctx={ctx}
                   supplierOf={supplierOf}
                 />

@@ -125,9 +125,14 @@ function heroData(h: LeakHero) {
     recoveredIls: r2(h.recoveredIls),
     invoiceCount: h.invoiceCount,
     invoicesWithLeak: h.invoicesWithLeak,
-    pendingLinkCount: h.pendingLinkCount,
-    // G-08: held for a "זה אותו מוצר?" question — in neither leak nor spend.
-    awaitingQuestionCount: h.awaitingQuestionCount,
+    // Of a closed month the counts of what waits are the closing's: linked or answered since, they are not true.
+    ...(h.closedAt
+      ? { closedAt: h.closedAt }
+      : {
+          pendingLinkCount: h.pendingLinkCount,
+          // G-08: held for a "זה אותו מוצר?" question — in neither leak nor spend.
+          awaitingQuestionCount: h.awaitingQuestionCount,
+        }),
   };
 }
 

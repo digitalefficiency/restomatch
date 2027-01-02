@@ -43,6 +43,7 @@ import { noDataCtaFor } from '../leaks/states';
 import type { Caller } from './caller';
 import { CalcRows, type CalcBasis } from './calc-rows';
 import { loadHeroPair, loadRecoveryFlags, loadTrend } from './data';
+import { LastMonthLine } from './last-month';
 import { needRowsOf, type BasisWords } from './need-rows';
 import { NeedsYou } from './needs-you';
 import { THIS_MONTH, sameDaysChange } from './same-days';
@@ -342,6 +343,7 @@ async function Hero(ctx: Ctx) {
       parts={parts}
       completeness={leaked ? { text: t('hero.checkedLine', { total: current.matchedInvoiceCount, withLeak: current.invoicesWithLeak }) } : null}
       cleanSentence={t('hero.clean', { count: current.matchedInvoiceCount })}
+      lastMonth={told ? undefined : <LastMonthLine current={current} role={role} t={t} locale={locale} className="mb-4 mt-1 text-body" />}
       // Nothing counted yet: everything that waits. A clean month has no calculation to open, so the invoices
       // that wait for their order are named under "אין דליפה": the count there leaves them out.
       pending={state === 'pendingOnly' && notes.length > 0 ? notes : state === 'clean' ? waitsForOrder : undefined}

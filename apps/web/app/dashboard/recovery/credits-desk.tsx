@@ -242,7 +242,7 @@ export function CreditsDesk({
       </Button>
     ) : null;
   const supplierFoot = (g: Group) =>
-    g.supplierId && g.claims.some((c) => c.outstandingAgorot > 0) ? (
+    g.supplierId && g.claims.some((c) => c.outstandingAgorot > 0 || c.awaitingDocumentAgorot > 0) ? (
       <Button size="sm" variant="ghost" onClick={() => openCredit(g.supplierId!)}>
         {t('actions.credit')}
       </Button>

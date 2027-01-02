@@ -13,10 +13,15 @@ import {
   parseTab,
   previousMonth,
   reportHref,
+  sentLine,
   statusOf,
   totalsOf,
 } from '../monthly/logic';
 import { createTranslator } from '@/lib/i18n/translate';
+import { LEAK_CLOSE_DAY } from '@restomatch/charts';
+import { he as automationsHe } from '@/lib/i18n/messages/automations/he';
+import { he as recoveryHe } from '@/lib/i18n/messages/recovery/he';
+import { he as reportsHe } from '@/lib/i18n/messages/reports/he';
 import { overview } from '@/lib/i18n/messages/overview';
 import { formatIls } from '@/lib/money';
 import { sameDaysChange } from '../../home/same-days';
@@ -67,9 +72,18 @@ describe('months (Israel time)', () => {
 });
 
 describe('status pill', () => {
-  it('a live month is open as of now; a snapshot is closed on its date', () => {
-    expect(statusOf({ frozen: false, generatedAt: '2026-10-01T05:00:00Z' }, NOW)).toEqual({ state: 'open', asOf: NOW.toISOString() });
-    expect(statusOf({ frozen: true, generatedAt: '2026-10-01T04:45:00Z' }, NOW)).toEqual({ state: 'closed', closedOn: '2026-10-01T04:45:00Z' });
+  it('closed on its date, open until its closing day; the other two carry no date', () => {
+    expect(statusOf({ state: 'closed', closedAt: '2026-10-05T01:15:00Z' })).toEqual({ state: 'closed', date: '2026-10-05T01:15:00Z' });
+    expect(statusOf({ state: 'open', closesOn: '2026-11-05' })).toEqual({ state: 'open', date: '2026-11-05T12:00:00Z' });
+    expect(statusOf({ state: 'due', closesOn: '2026-10-05' })).toEqual({ state: 'due', date: null });
+    expect(statusOf({ state: 'updating', closesOn: '2026-10-05' })).toEqual({ state: 'updating', date: null });
+  });
+  it('the e-mail line: sent, prepared, will go out; nothing for a day that passed with no e-mail', () => {
+    const at = { generatedAt: '2026-10-05T04:45:00Z', sentAt: '2026-10-05T04:46:00Z' };
+    expect(sentLine(at, '2026-10-05', NOW)).toEqual({ key: 'sent.sentOn', date: at.sentAt });
+    expect(sentLine({ ...at, sentAt: null }, '2026-10-05', NOW)).toEqual({ key: 'sent.preparedOn', date: at.generatedAt });
+    expect(sentLine(null, '2027-01-05', NOW)?.key).toBe('sent.sendOn');
+    expect(sentLine(null, '2026-01-05', NOW)).toBeNull();
   });
 });
 
@@ -126,10 +140,15 @@ describe('next steps', () => {
 
 describe('delta', () => {
   it('is colour-only-when-bad', () => {
-    expect(deltaOf(76000, 74600)).toEqual({ agorot: 1400, direction: 'up', bad: true });
-    expect(deltaOf(74600, 76000)).toEqual({ agorot: -1400, direction: 'down', bad: false });
-    expect(deltaOf(100, 100)).toEqual({ agorot: 0, direction: 'same', bad: false });
+    const prev = (leakIls: number | null, matchedInvoiceCount = 1) => ({ leakIls, matchedInvoiceCount });
+    expect(deltaOf(76000, prev(746))).toEqual({ agorot: 1400, direction: 'up', bad: true });
+    expect(deltaOf(74600, prev(760))).toEqual({ agorot: -1400, direction: 'down', bad: false });
+    expect(deltaOf(100, prev(1))).toEqual({ agorot: 0, direction: 'same', bad: false });
     expect(deltaOf(100, null)).toBeNull();
+    expect(deltaOf(100, prev(null))).toBeNull();
+    // A month without a checked invoice is not a figure to compare with (home/same-days.ts): a first report shows no rise.
+    expect(deltaOf(106240, prev(0, 0))).toBeNull();
+    expect(deltaOf(106240, prev(0, 1))).toEqual({ agorot: 106240, direction: 'up', bad: true });
   });
 });
 
@@ -209,6 +228,14 @@ describe('an open month is compared with the same days, in the home’s own sent
     for (const src of [read('../../home/finance.tsx'), read('../monthly/page.tsx')]) {
       expect(src).toContain('loadHeroPair(THIS_MONTH');
       expect(src).toContain('sameDaysChange(');
+    }
+  });
+});
+
+describe('the words name the closing day', () => {
+  it('the report, the e-mail settings and the automations list all say LEAK_CLOSE_DAY', () => {
+    for (const text of [reportsHe.sent.note, recoveryHe.report.subtitle, automationsHe.items.monthlyReport.when]) {
+      expect(text).toMatch(new RegExp(`ב[־-]${LEAK_CLOSE_DAY} `));
     }
   });
 });

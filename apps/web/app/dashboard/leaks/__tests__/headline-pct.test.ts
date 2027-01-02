@@ -3,7 +3,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { overview } from '@/lib/i18n/messages/overview';
 import { reports } from '@/lib/i18n/messages/reports';
 import { headlinePct } from '../headline-pct';
-import { openHintKey, pctState } from '../../reports/monthly/logic';
+import { pctState, statusOf } from '../../reports/monthly/logic';
 
 const th = createTranslator('he', overview);
 const hero = (over: object) => ({ leakIls: 87, spendIls: 3100, leakPct: 0.028, invoiceCount: 2, matchedInvoiceCount: 2, pendingLinkCount: 0, ...over });
@@ -31,9 +31,8 @@ describe('the monthly report', () => {
     expect(pctState({ spendAgorot: 310000, leakPct: 0.028 })).toBe('pct');
   });
   it('a month that has ended and is not closed yet is not "still open"', () => {
-    const now = new Date('2027-01-01T08:00:00Z');
-    expect(openHintKey('2027-01', now)).toBe('status.openHint');
-    expect(openHintKey('2026-12', now)).toBe('status.endedHint');
-    expect(reports.he.status.endedHint).toBe('הדוח עוד לא נסגר, והמספרים יכולים לזוז.');
+    expect(statusOf({ state: 'due', closesOn: '2027-01-10' }).state).toBe('due');
+    expect(reports.he.status.due).not.toContain('פתוח');
+    expect(reports.he.status.dueHint).toBe('המספרים יכולים לזוז עד הסגירה בלילה.');
   });
 });

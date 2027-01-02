@@ -5,6 +5,7 @@ import { isolated, layText, visualLine } from '../orders/document/bidi';
 import { DISPLAY_TTF_BASE64 } from './fonts/reportDisplayFont';
 import { BOLD_TTF_BASE64, REGULAR_TTF_BASE64 } from './fonts/reportFont';
 import {
+  closedLines,
   issueLabel,
   monthLabel,
   nextActionText,
@@ -172,9 +173,14 @@ export async function renderMonthlyReportPdf(
   draw(ctx, f.ils(data.leakAgorot), { size: 38, bold: true, color: C.ink });
   const share = showsReportPct(data);
   if (share) draw(ctx, `${f.pct(data.leakPct)} ${c.ofSpend}`, { size: 16, bold: true, color: C.ink, at: 'end' });
+  const closed = closedLines(data, locale);
+  closed.forEach((line, i) => {
+    ctx.y -= i === 0 ? 20 : 15;
+    draw(ctx, line, { size: 10, color: C.muted });
+  });
 
   // Money flow.
-  ctx.y -= 44;
+  ctx.y -= closed.length > 0 ? 30 : 44;
   const flow: Array<[string, number, ReturnType<typeof rgb>]> = [
     [c.spend, data.spendAgorot, C.ink],
     ...(SHOW_CAUGHT ? ([[c.caught, data.caughtAgorot, C.ink]] as Array<[string, number, ReturnType<typeof rgb>]>) : []),

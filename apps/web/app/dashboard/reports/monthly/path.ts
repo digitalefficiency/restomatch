@@ -9,7 +9,8 @@ interface Ledger {
   heroAgorot: number;
 }
 
-export type PathKey = 'undecided' | 'decided' | 'sent' | 'returned' | 'waived' | 'other';
+const PATH_KEYS = ['undecided', 'decided', 'sent', 'returned', 'waived', 'other'] as const;
+export type PathKey = (typeof PATH_KEYS)[number];
 export interface PathPart {
   key: PathKey;
   agorot: number;
@@ -35,4 +36,21 @@ export function pathParts(path: Ledger, opts: { tracked: boolean }): PathPart[] 
   const other = path.heroAgorot - parts.reduce((sum, p) => sum + p.agorot, 0);
   if (other !== 0) parts.push({ key: 'other', agorot: other, href: null });
   return parts;
+}
+
+export interface ClosedPathPart extends PathPart {
+  /** What stands in this part today, when it is not what stood at the closing; else null. */
+  todayAgorot: number | null;
+}
+
+/** A closed month: the parts at the closing (they add up to the number), each with today's amount when it moved. */
+export function closedPathParts(closing: Ledger, today: Ledger, opts: { tracked: boolean }): ClosedPathPart[] {
+  const at = new Map(pathParts(closing, opts).map((p) => [p.key, p]));
+  const now = new Map(pathParts(today, opts).map((p) => [p.key, p]));
+  return PATH_KEYS.flatMap((key) => {
+    const part = at.get(key) ?? (now.has(key) ? { ...now.get(key)!, agorot: 0 } : null);
+    if (!part) return [];
+    const todayAgorot = now.get(key)?.agorot ?? 0;
+    return [{ ...part, todayAgorot: todayAgorot === part.agorot ? null : todayAgorot }];
+  });
 }

@@ -62,3 +62,23 @@ export const loadHeroPair = cache(async (viewInputJson: string, compare: 'prev' 
   ]);
   return { current, previous: aligned.previous };
 });
+
+/**
+ * Last month's own leak, and whether it can still change: for the line that stands under the hero's "—" (LastMonthLine),
+ * read only then. `month` is that month ('YYYY-MM').
+ */
+export const loadLastMonth = cache(async (month: string) => {
+  const c = await caller();
+  const [summary, close] = await Promise.all([
+    c.owner.leakSummary({ view: { period: 'last_month' }, compare: 'off' }),
+    c.close
+      .checklist({ month })
+      .then((r) => r.gapsClose)
+      .catch((error: unknown) => {
+        // The sum stands without it; only "can still change until…" is left out.
+        console.warn('[home] closing of last month', error);
+        return null;
+      }),
+  ]);
+  return { hero: summary.current, close };
+});

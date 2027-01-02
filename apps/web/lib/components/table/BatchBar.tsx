@@ -26,6 +26,7 @@ export interface BatchBarAction {
 export function BatchBar({
   count,
   sum,
+  detail,
   notes = [],
   actions,
   onClear,
@@ -34,6 +35,8 @@ export function BatchBar({
   count: number;
   /** From `sumDisplay`: the known Σ (+ how many are unknown), or the pending state. */
   sum?: { kind: 'pending' } | { kind: 'sum'; sumAgorot: number; unknownCount: number };
+  /** One quiet line beside the sum (what is left to pay). */
+  detail?: string;
   /** Short status lines under the count (held-back rows, failures). */
   notes?: string[];
   actions: BatchBarAction[];
@@ -80,6 +83,11 @@ export function BatchBar({
               )}
             </span>
           </>
+        ) : null}
+        {detail ? (
+          <span data-batch-detail="" className="font-normal text-muted">
+            {` · ${detail}`}
+          </span>
         ) : null}
       </p>
       {notes.map((n) => (

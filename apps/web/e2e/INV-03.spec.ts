@@ -354,9 +354,9 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   // An included invoice prints no ₪ (its ₪ is its carrier's); a held row's basis is there for a screen reader at a desk.
   expect(await page.locator(`[data-testid="payrun-included"][data-invoice="${ids.inc}"]`).innerText()).not.toContain('₪');
   expect(await page.locator('[data-testid="payrun-group"] [data-testid="payrun-invoice"]').first().textContent()).toContain('כולל מע״מ');
-  // Nothing records a payment, so nothing says an invoice was paid (the flag is off); "שולם כפי שחויב" and
-  // "שמשולמת" are a gap's decision and an included invoice's carrier.
-  expect(await page.locator('main').innerText()).not.toMatch(/שולמה|שולמו|כשולם/);
+  // Every row here is unpaid, so none says it was paid ("שולם כפי שחויב" and "שמשולמת" are a gap's decision
+  // and an included invoice's carrier). Outside the rows, only the owner's offer for old invoices names it.
+  for (const text of await page.locator('[data-testid="payrun-invoice"], [data-testid="payrun-included"]').allInnerTexts()) expect(text).not.toMatch(/שולמה|שולמו|כשולם/);
 
   // Decision 6 in words: while a decision group holds an invoice, the sentence sums it ("… מחזיקים חשבוניות
   // של ₪Y …"), never "none" ("אין פער שמחזיק חשבונית." contains "מחזיק" too) and, as no holding read fails
@@ -378,14 +378,13 @@ test('owner at 1440: groups by who holds, own first, one filled "להחלטה", 
   const carNote = plain(await page.locator(`[data-testid="payrun-payable-table"] tbody [data-invoice="${ids.car}"]`).innerText());
   expect(carNote).toMatch(/50\.00.*בבקשת זיכוי, לפני מע״מ/);
 
-  // No control records a payment (PAY_RUN_MARK_PAID is off): with a payable invoice selected (the bar
-  // renders nothing before), the batch bar offers no paying action and nothing filled.
+  // Marking as paid is in the batch bar alone, once something is selected, and is never filled.
+  await expect(page.getByRole('button', { name: /סמנו כשולמ/ })).toHaveCount(0);
   const pick = page.locator('[data-testid="payrun-payable-table"] [data-testid="payrun-select"]').first();
   await pick.check();
   const bar = page.locator('[data-batchbar]');
   await expect(bar).toBeVisible();
-  await expect(bar.getByRole('button', { name: /סמנו כשולם/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /סמנו כשולם/ })).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: 'סמנו כשולמו…' })).toBeVisible();
   await expect(bar.locator('button.bg-primary')).toHaveCount(0);
   await pick.uncheck();
   await expect(bar).toHaveCount(0);

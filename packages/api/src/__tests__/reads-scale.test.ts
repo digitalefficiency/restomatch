@@ -8,6 +8,7 @@ import {
 } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext } from '../context';
+import { hasColumn } from '../lifecycle/capabilities';
 import { releaseStandings } from '../match/consolidatedRelease';
 import { resetDb } from './fixtures';
 
@@ -155,6 +156,8 @@ describe('the number of queries does not grow with the restaurant', () => {
   };
 
   it('three suppliers and nine: the same', async () => {
+    // Asked once per process, then remembered (payRun.list: may invoices be marked as paid here?).
+    await hasColumn(db, 'invoices', 'paid_at');
     const few = await count();
     for (let i = 0; i < 6; i++) released.push(...(await grow()).released);
     expect(await count()).toEqual(few);

@@ -617,10 +617,10 @@ describe('payRun.list (W2-03)', () => {
     }
   });
 
-  it('unmarkPaid requires a reason (owner I7) — BAD_REQUEST without one, before any lookup', async () => {
+  it('unmarkPaid: an invoice that is not paid is a CONFLICT, and a blank reason is no reason', async () => {
     const items = [{ invoiceId: A.invoiceId, expectedStatus: 'paid' as const }];
-    await expect(asA().payRun.unmarkPaid({ items, clientMutationId: 'cmid-noreason-1' } as never)).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
+    await expect(asA().payRun.unmarkPaid({ items, clientMutationId: 'cmid-noreason-1' })).rejects.toMatchObject({
+      code: 'CONFLICT',
     });
     await expect(asA().payRun.unmarkPaid({ items, reason: '  ', clientMutationId: 'cmid-noreason-2' })).rejects.toMatchObject({
       code: 'BAD_REQUEST',
@@ -629,7 +629,7 @@ describe('payRun.list (W2-03)', () => {
 
   it('PAY_RUN_MARK_PAID off ⇒ NOT_IMPLEMENTED on an own invoice, nothing written', async () => {
     const prev = process.env.PAY_RUN_MARK_PAID;
-    delete process.env.PAY_RUN_MARK_PAID;
+    process.env.PAY_RUN_MARK_PAID = '0';
     try {
       const items = [{ invoiceId: A.invoiceId, expectedStatus: 'matched' as const }];
       await expect(
@@ -640,7 +640,8 @@ describe('payRun.list (W2-03)', () => {
       });
       expect((await asA().payRun.list({ now: NOW })).markPaidEnabled).toBe(false);
     } finally {
-      if (prev !== undefined) process.env.PAY_RUN_MARK_PAID = prev;
+      if (prev === undefined) delete process.env.PAY_RUN_MARK_PAID;
+      else process.env.PAY_RUN_MARK_PAID = prev;
     }
     const [a] = await ownerDb.select({ status: invoices.status }).from(invoices).where(eq(invoices.id, A.invoiceId));
     expect(a!.status).toBe('matched');
@@ -685,24 +686,34 @@ describe('payRun.preflight / payRun.remittanceText / markPaid guard (AU-14)', ()
     }
   });
 
-  it('markPaid (flag on): an unacknowledged soft flag → PRECONDITION_FAILED before any write; acknowledged → reaches the write (NOT_IMPLEMENTED until H-03)', async () => {
+  it('markPaid (flag on): an unacknowledged soft flag → PRECONDITION_FAILED before any write; acknowledged → the owner rule', async () => {
     const prev = process.env.PAY_RUN_MARK_PAID;
     process.env.PAY_RUN_MARK_PAID = '1';
     const items = [{ invoiceId: A.invoiceId, expectedStatus: 'matched' as const }];
+    // Its gap is decided: payable (an open one would hold it before anything here is asked).
+    await ownerDb.update(discrepancies).set({ resolutionStatus: 'accepted' }).where(eq(discrepancies.id, A.discrepancyId));
     try {
       // A's supplier was never paid → `first_payment` (soft).
       await expect(
         asA('bookkeeper').payRun.markPaid({ items, paidOn: '2026-10-25', method: 'bank_transfer', clientMutationId: 'cmid-au14-0001' }),
       ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED', message: 'preflight_unacknowledged' });
-      await expect(
-        asA('bookkeeper').payRun.markPaid({
+      // G-15b (orchestrator 28.11, owner sign-off): A's supplier was never paid ⇒ owner-only.
+      // The bookkeeper, acknowledged, is FORBIDDEN by the owner rule — code only, nothing written.
+      const auditsBefore = await ownerDb.execute(sql`SELECT count(*)::int AS n FROM audit_log WHERE restaurant_id = ${A.restaurantId}`);
+      const invBefore = await ownerDb.select().from(invoices).where(eq(invoices.id, A.invoiceId));
+      const refused = await asA('bookkeeper')
+        .payRun.markPaid({
           items,
           paidOn: '2026-10-25',
           method: 'bank_transfer',
           acknowledgedFlags: [{ invoiceId: A.invoiceId, kinds: ['first_payment'] }],
-          clientMutationId: 'cmid-au14-0002',
-        }),
-      ).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+          clientMutationId: 'cmid-au14-0004',
+        })
+        .catch((e: unknown) => e);
+      expect(refused).toMatchObject({ code: 'FORBIDDEN', cause: { appCode: 'payment.ownerApprovalRequired' } });
+      expect((refused as { cause: { appParams?: unknown } }).cause.appParams).toBeUndefined();
+      expect(await ownerDb.execute(sql`SELECT count(*)::int AS n FROM audit_log WHERE restaurant_id = ${A.restaurantId}`)).toEqual(auditsBefore);
+      expect(await ownerDb.select().from(invoices).where(eq(invoices.id, A.invoiceId))).toEqual(invBefore);
       // A foreign id is still NOT_FOUND first (W2-03's ownership check runs before the guard).
       await expect(
         asA().payRun.markPaid({
@@ -714,6 +725,7 @@ describe('payRun.preflight / payRun.remittanceText / markPaid guard (AU-14)', ()
         }),
       ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     } finally {
+      await ownerDb.update(discrepancies).set({ resolutionStatus: 'open' }).where(eq(discrepancies.id, A.discrepancyId));
       if (prev === undefined) delete process.env.PAY_RUN_MARK_PAID;
       else process.env.PAY_RUN_MARK_PAID = prev;
     }

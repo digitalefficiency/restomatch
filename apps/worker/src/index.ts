@@ -24,6 +24,7 @@ import { startMissingDocsWorker } from './jobs/missingDocs';
 import { startMonthlyReportWorker } from './jobs/monthlyReport';
 import { startRecoveryRemindersWorker } from './jobs/recoveryReminders';
 import { startHealthDigestWorker } from './jobs/healthDigest';
+import { startLeakMonthCloseWorker } from './jobs/leakMonthClose';
 import { startMatchInvoiceWorker } from './jobs/matchInvoice';
 import { startOcrInvoiceWorker } from './jobs/ocrInvoice';
 import { startOcrSweepWorker } from './jobs/ocrSweep';
@@ -74,6 +75,7 @@ const workers = [
   startRetentionWorker(),
   startRecoveryRemindersWorker(),
   startMonthlyReportWorker(),
+  startLeakMonthCloseWorker(),
   startMissingDocsWorker(),
   startHealthDigestWorker(),
   startOcrSweepWorker(),

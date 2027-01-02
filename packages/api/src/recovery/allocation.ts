@@ -26,7 +26,7 @@ export async function proposeCreditAllocation(
   const rows = await listClaims(db, restaurantId, { supplierId: input.supplierId, limit: null });
   const candidates = rows
     .filter((c) => c.supplierId === input.supplierId)
-    .filter((c) => (CREDITABLE as readonly string[]).includes(c.status) && c.outstandingAgorot > 0)
+    .filter((c) => ((CREDITABLE as readonly string[]).includes(c.status) && c.outstandingAgorot > 0) || c.awaitingDocumentAgorot > 0)
     // The note's amount is before VAT (converted with #197's rule). Only claims measured before
     // VAT are proposed: a DUPLICATE_INVOICE claim (incl. VAT) or a VAT_MISMATCH claim (a VAT
     // amount) is never netted against it, the same rule as AU-03's credit suggestions.
@@ -37,8 +37,9 @@ export async function proposeCreditAllocation(
     candidates.map((c) => ({
       id: c.id,
       invoiceId: c.invoiceId,
-      amountAgorot: c.amountAgorot,
-      creditedAgorot: c.creditedAgorot,
+      // A gap that already came off a payment only waits for this document (recovery/creditUse.ts).
+      amountAgorot: c.status === 'recovered' ? c.awaitingDocumentAgorot : c.amountAgorot + c.awaitingDocumentAgorot,
+      creditedAgorot: c.status === 'recovered' ? 0 : c.creditedAgorot,
       claimedAt: c.claimedAt,
     })),
   );

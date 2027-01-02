@@ -15,12 +15,15 @@ export function LeakStateNote({
   labels,
   cta,
   className,
+  children,
 }: {
   state: Exclude<LeakState, 'leak'>;
   labels: { title: string; hint: string };
   /** The one CTA of the noData state (noDataCtaFor: role-aware, never a flag-gated page); none = the hint alone. */
   cta?: { label: string; href: string };
   className?: string;
+  /** noData: what stands under the button (LastMonthLine). */
+  children?: React.ReactNode;
 }) {
   if (state === 'noData') {
     return (
@@ -41,6 +44,7 @@ export function LeakStateNote({
             {cta.label}
           </Link>
         ) : null}
+        {children}
       </div>
     );
   }

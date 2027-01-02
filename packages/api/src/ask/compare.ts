@@ -9,7 +9,7 @@
  * spans (charts' own 'prev' shift cuts 30.10 at 1–29.09). Swap to
  * `computeLeakComparison` / `resolveWindow` when W2-09 lands.
  */
-import { computeLeakGrouped, computeLeakSummary } from '@restomatch/charts';
+import { computeLeakGrouped, readLeakSummary } from '@restomatch/charts';
 import type { Database } from '@restomatch/db';
 import {
   alignedWindows,
@@ -45,8 +45,8 @@ export async function leakComparison(
   const w = alignedWindows(now, tz, monthOffset);
   const spec = (p: Period) => ({ period: 'custom' as const, from: p.from, to: p.through, now });
   const [curH, prevH, curSup, prevSup, curType, prevType] = await Promise.all([
-    computeLeakSummary(db, restaurantId, spec(w.cur)),
-    computeLeakSummary(db, restaurantId, spec(w.prev)),
+    readLeakSummary(db, restaurantId, spec(w.cur)),
+    readLeakSummary(db, restaurantId, spec(w.prev)),
     computeLeakGrouped(db, restaurantId, spec(w.cur), 'supplier', 'off', 200),
     computeLeakGrouped(db, restaurantId, spec(w.prev), 'supplier', 'off', 200),
     computeLeakGrouped(db, restaurantId, spec(w.cur), 'type', 'off', 200),

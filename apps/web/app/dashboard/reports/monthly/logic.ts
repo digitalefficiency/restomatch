@@ -5,6 +5,7 @@
  * it links, and that the rows add up to the number.
  */
 
+import type { LeakMonthClose } from '@restomatch/charts';
 import { THIN_BASE_INVOICES } from '@/lib/components/hero/model';
 import { opensOnLastMonth } from '../../opening-month';
 
@@ -91,19 +92,31 @@ export function reportHref(tab: ReportTab, month: string): string {
 
 /* ─────────────────────────── status pill ─────────────────────────── */
 
-export type ReportStatus =
-  /** A live month: the numbers can still move. "פתוח · נכון ל-{date}". */
-  | { state: 'open'; asOf: string }
-  /** A frozen snapshot: what the owner received. "סגור · {date} · לא ישתנה". */
-  | { state: 'closed'; closedOn: string };
-
-export function statusOf(input: { frozen: boolean; generatedAt: string }, now: Date = new Date()): ReportStatus {
-  return input.frozen ? { state: 'closed', closedOn: input.generatedAt } : { state: 'open', asOf: now.toISOString() };
+/**
+ * closed = the gaps of the month are closed, on that day · open = they close on that day ·
+ * due = the day has come, the night run has not closed them yet · updating = the month ended before
+ * the restaurant worked here, so it never closes. `date` is null when the words carry none.
+ */
+export interface ReportStatus {
+  state: LeakMonthClose['state'];
+  date: string | null;
 }
 
-/** The words beside a report that is not closed: the present month is still open; a month that has ended only waits to be closed. */
-export function openHintKey(month: string, now: Date = new Date()): 'status.openHint' | 'status.endedHint' {
-  return isOpenMonth(month, now) ? 'status.openHint' : 'status.endedHint';
+/** The one status of a month's gaps, for this report and for the month-close page (words: `reports.status.<state>`). */
+export function statusOf(close: Pick<LeakMonthClose, 'state'> & { closedAt?: string; closesOn?: string }): ReportStatus {
+  if (close.state === 'closed') return { state: 'closed', date: close.closedAt! };
+  return { state: close.state, date: close.state === 'open' ? `${close.closesOn}T12:00:00Z` : null };
+}
+
+/** The e-mail's date line: when it left, when it was prepared, or when it will go out; null = nothing true to say. */
+export function sentLine(
+  sent: { generatedAt: string; sentAt: string | null } | null,
+  sendOn: string,
+  now: Date = new Date(),
+): { key: 'sent.sentOn' | 'sent.preparedOn' | 'sent.sendOn'; date: string } | null {
+  if (sent) return sent.sentAt ? { key: 'sent.sentOn', date: sent.sentAt } : { key: 'sent.preparedOn', date: sent.generatedAt };
+  const at = `${sendOn}T09:00:00Z`;
+  return Date.parse(at) >= now.getTime() - 86_400_000 ? { key: 'sent.sendOn', date: at } : null;
 }
 
 /**
@@ -212,10 +225,13 @@ export interface Delta {
   bad: boolean;
 }
 
-/** A whole month's leak vs the whole month before (both in integer agorot); an open month uses home/same-days. */
-export function deltaOf(currentAgorot: number, previousAgorot: number | null): Delta | null {
-  if (previousAgorot == null) return null;
-  const d = Math.round(currentAgorot) - Math.round(previousAgorot);
+/**
+ * A whole month's leak (integer agorot) vs the whole month before; an open month uses home/same-days.
+ * The same rule as there: a month without a checked invoice is not a figure to compare with.
+ */
+export function deltaOf(currentAgorot: number, previous: { leakIls: number | null; matchedInvoiceCount: number } | null): Delta | null {
+  if (!previous || previous.leakIls === null || previous.matchedInvoiceCount <= 0) return null;
+  const d = Math.round(currentAgorot) - toAgorot(previous.leakIls);
   return { agorot: d, direction: d > 0 ? 'up' : d < 0 ? 'down' : 'same', bad: d > 0 };
 }
 

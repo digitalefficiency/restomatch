@@ -52,8 +52,11 @@ const BIDI = /[‎‏‪-‮⁦-⁩]/g;
 type Locale = 'he' | 'en';
 type HeroState = 'leak' | 'clean' | 'pendingOnly' | 'noData';
 
-/** v4 H11: numbers in the first fold per zone, by hero state (data-independent ceilings). */
-const HERO_CEILING: Record<HeroState, number> = { leak: 9, clean: 8, pendingOnly: 7, noData: 1 };
+/**
+ * v4 H11: numbers in the first fold per zone, by hero state (data-independent ceilings). Under "—" two are of the line
+ * about last month (UI-9): its sum, and the day until which it can change.
+ */
+const HERO_CEILING: Record<HeroState, number> = { leak: 9, clean: 8, pendingOnly: 9, noData: 3 };
 
 interface HeroFigures {
   monthStart: string;

@@ -76,7 +76,7 @@ export const en: Shape<typeof he> = {
     killed: 'Off for everyone (FEATURES_OFF)',
     allNote: 'This tenant has all (the demo tenant): every feature is on except ones turned off explicitly.',
     pilotDefaults: 'Pilot defaults',
-    pilotHint: 'Ticks the 10 pilot features. Nothing is saved until you confirm.',
+    pilotHint: 'Ticks the pilot features. Nothing is saved until you confirm.',
     save: 'Save features',
     saving: 'Saving…',
     saved: 'Saved ✓',

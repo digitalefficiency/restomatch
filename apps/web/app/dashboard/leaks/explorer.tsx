@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { vatBasisOf } from '@restomatch/api';
+import type { UserRole } from '@restomatch/db';
 import { heroWithMoney } from '@/lib/heroMoney';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
@@ -31,8 +32,10 @@ import {
 } from '@/lib/components/views';
 import { discrepancyLabel, displayName } from '../approvals/vocab';
 import { CalcRows, type CalcBasis } from '../home/calc-rows';
+import { LastMonthLine } from '../home/last-month';
 import { LeakBand } from './band';
 import { behindRows, lineAgorot } from './behind';
+import { ClosedMonthNote } from './closed-note';
 import { HubHead } from './hub-head';
 import { LeakStateNote, leakStateOf } from './leak-state';
 import { MonthStrip } from './month-strip';
@@ -189,6 +192,8 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
           })
           .catch(() => null);
   const months = trend ? stripMonths(trend.points, ask.last, { startIso: cur.monthStart, endIso: cur.monthEnd }) : [];
+  // Only the note of an empty period asks who reads it.
+  const role = state === 'noData' ? ((await auth())?.user as { role?: UserRole } | undefined)?.role : undefined;
 
   return (
     <section className="mb-8" aria-labelledby="leak-explorer">
@@ -233,8 +238,12 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                 <LeakStateNote
                   state="noData"
                   labels={{ title: tl('states.noData'), hint: tl('states.noDataHint') }}
-                  cta={noDataCtaFor(((await auth())?.user as { role?: string } | undefined)?.role, tl('states.noDataCta'))}
-                />
+                  cta={noDataCtaFor(role, tl('states.noDataCta'))}
+                >
+                  {role && view.period === 'this_month' && !filtered ? (
+                    <LastMonthLine current={cur} role={role} t={th} locale={locale} className="mt-4 text-body-sm" />
+                  ) : null}
+                </LeakStateNote>
               </>
             ) : (
               <div className="rounded-card border border-line-rule bg-surface shadow-e1" data-testid="leak-card" data-state={state}>
@@ -281,6 +290,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                           })}
                         </p>
                       ) : null}
+                      <ClosedMonthNote hero={cur} />
                     </>
                   }
                   facts={

@@ -19,6 +19,7 @@ import { PrintButton } from './print-button';
 import { WhyLine, whySegments } from '@/lib/components/flags';
 import { legacyPeriodRedirect } from '../period-url';
 import { leakWhyLabels } from '../why-labels';
+import { ClosedMonthNote } from '../closed-note';
 import { HubTabs } from '../hub-tabs';
 import { approvedNotClaimed, sumAgora } from '../claims/letters';
 import { ALL_CLAIMS } from '../../recovery/logic';
@@ -63,11 +64,13 @@ export default async function LeakProofPage({
   const proof = buildProof(hero, breakdown);
   // On screen, the catches + "and N more" add up to the number, to the agora.
   const topIls = sumAgora(proof.top.map((c) => c.leakIls));
-  const restIls = Math.round((hero.leakIls - topIls) * 100) / 100;
+  // The rows of a closed month are as of today: they do not add up to its number, and the sheet says so.
+  const restIls = hero.closedAt ? 0 : Math.round((hero.leakIls - topIls) * 100) / 100;
   const restCount = Math.max(0, hero.invoicesWithLeak - proof.top.length);
   // "טופל" lines are in "approved to claim" but no letter claims them: name them.
   const tracked = flags.recovery ? await caller.recovery.list({ limit: ALL_CLAIMS }).catch(() => null) : null;
-  const resolved = (tracked ? approvedNotClaimed(breakdown, tracked) : []).map(({ invoice, line }) => ({
+  // Of a closed month the tile is as of the closing and these lines as of today: not one sentence.
+  const resolved = (tracked && !hero.closedAt ? approvedNotClaimed(breakdown, tracked) : []).map(({ invoice, line }) => ({
     amount: Math.abs(line.deltaAmount),
     type: line.type,
     supplier: displayName(locale, invoice.supplierName, invoice.supplierNameEn),
@@ -102,6 +105,7 @@ export default async function LeakProofPage({
         <p className="mt-1 text-4xl font-semibold tabular-nums text-ink" data-testid="proof-leak">
           {exact(hero.leakIls)}
         </p>
+        <ClosedMonthNote hero={hero} />
         <p className="mt-2 text-sm text-ink">
           {t('number', {
             amount: exact(hero.leakIls),
@@ -120,26 +124,29 @@ export default async function LeakProofPage({
         </div>
       </Card>
 
-      {/* T4 — pending invoices: neutral, never an alarm. */}
-      <Card padding="lg" className="bg-surface-2" data-testid="proof-pending">
-        <h2 className="text-sm font-semibold text-ink">{t('pendingTitle')}</h2>
-        <p className="mt-1 text-sm text-muted">
-          {hero.pendingLinkCount > 0
-            ? t('pending', { count: hero.pendingLinkCount, amount: exact(hero.pendingLinkIls) })
-            : t('pendingNone')}
-        </p>
-        {/* G-08: held for a "זה אותו מוצר?" question — in neither leak nor spend. */}
-        {(hero.awaitingQuestionCount ?? 0) > 0 ? (
-          <p className="mt-1 text-sm text-muted" data-testid="proof-awaiting-question">
-            {t('awaitingQuestion', { count: hero.awaitingQuestionCount ?? 0, amount: exact(hero.awaitingQuestionIls ?? 0) })}{' '}
-            {canAnswer ? (
-              <Link href="/dashboard/catalog/mapping" className="font-medium text-primary underline-offset-2 hover:underline">
-                {t('awaitingQuestionCta')}
-              </Link>
-            ) : null}
+      {/* T4 — pending invoices: neutral, never an alarm. Of a closed month these counts are the closing's:
+          linked or answered since, it is a correction. */}
+      {hero.closedAt ? null : (
+        <Card padding="lg" className="bg-surface-2" data-testid="proof-pending">
+          <h2 className="text-sm font-semibold text-ink">{t('pendingTitle')}</h2>
+          <p className="mt-1 text-sm text-muted">
+            {hero.pendingLinkCount > 0
+              ? t('pending', { count: hero.pendingLinkCount, amount: exact(hero.pendingLinkIls) })
+              : t('pendingNone')}
           </p>
-        ) : null}
-      </Card>
+          {/* G-08: held for a "זה אותו מוצר?" question — in neither leak nor spend. */}
+          {(hero.awaitingQuestionCount ?? 0) > 0 ? (
+            <p className="mt-1 text-sm text-muted" data-testid="proof-awaiting-question">
+              {t('awaitingQuestion', { count: hero.awaitingQuestionCount ?? 0, amount: exact(hero.awaitingQuestionIls ?? 0) })}{' '}
+              {canAnswer ? (
+                <Link href="/dashboard/catalog/mapping" className="font-medium text-primary underline-offset-2 hover:underline">
+                  {t('awaitingQuestionCta')}
+                </Link>
+              ) : null}
+            </p>
+          ) : null}
+        </Card>
+      )}
 
       {/* The biggest catches, each finding linked to its invoice line (or the invoice). */}
       <section data-testid="proof-top">
@@ -224,7 +231,7 @@ export default async function LeakProofPage({
             ) : null}
           </ol>
         )}
-        {proof.top.length > 0 ? (
+        {proof.top.length > 0 && !hero.closedAt ? (
           <p className="mt-2 text-sm font-semibold text-ink" data-testid="proof-sum" data-amount={sumAgora([topIls, Math.max(0, restIls)])}>
             {t('topSum', { count: hero.invoicesWithLeak, amount: exact(sumAgora([topIls, Math.max(0, restIls)])) })}
           </p>

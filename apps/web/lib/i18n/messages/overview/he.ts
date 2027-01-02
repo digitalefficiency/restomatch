@@ -77,6 +77,13 @@ export const he = {
       hint: 'הדליפה תחושב אחרי שחשבונית תותאם להזמנה ולקבלת הסחורה.',
       cta: 'צלמו חשבונית',
     },
+    /** Under "—" in the first days of a month: last month's own leak (`clean` carries hero.clean) and its report. */
+    lastMonth: {
+      leak: 'ב{month}: {amount} לפני מע״מ.',
+      clean: 'ב{month}: {clean}.',
+      canChange: 'עוד יכול להשתנות עד ה־{day} בחודש.',
+      report: 'לדוח {month}',
+    },
     /** The change against the same days last month, in words; the % (unsigned) follows in parentheses. */
     delta: {
       downBy: 'ירידה של {amount}',

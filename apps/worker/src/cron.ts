@@ -15,7 +15,7 @@
  *                          (wave-1 `priceAlerts`; no-op for tenants with the flag off)
  *   • recovery-reminders — every day at 08:30 IL: chase overdue credit
  *                          requests (flag `recovery`, wave 1)
- *   • monthly-report     — 1st of the month at 07:45 IL: last month's
+ *   • monthly-report     — 10th of the month at 07:45 IL, after the closing: last month's
  *                          "one number" report (flag `monthlyReport`, wave 1)
  *   • missing-docs       — 8th of the month at 08:00 IL: what is missing for
  *                          last month (option `missingDocsReport`, AU-18)
@@ -23,6 +23,8 @@
  *                          `weeklyDigest`, AU-12)
  *   • allocation-deadline — every day at 08:15 IL: invoices whose allocation
  *                          number is due (option `allocationCountdown`, AU-12)
+ *   • leak-month-close   — every day at 04:15 IL: closes a month's leak on the 10th of
+ *                          the next one, then records what changed since
  *   • ocr-sweep          — every 5 minutes: re-enqueue invoices stuck in
  *                          ocr_pending (once each)
  */
@@ -31,6 +33,7 @@ import type { AllocationDeadlineJob } from './jobs/allocationDeadline';
 import type { BaselinesJob } from './jobs/baselines';
 import type { DailyExpectationsJob } from './jobs/dailyExpectations';
 import type { EndOfDayReportJob } from './jobs/endOfDayReport';
+import type { LeakMonthCloseJob } from './jobs/leakMonthClose';
 import type { MonthlyReportJob } from './jobs/monthlyReport';
 import type { RecoveryRemindersJob } from './jobs/recoveryReminders';
 import type { MissingDocsJob } from './jobs/missingDocs';
@@ -56,6 +59,7 @@ const monthlyReportQueue = makeQueue<MonthlyReportJob>('monthly-report');
 const missingDocsQueue = makeQueue<MissingDocsJob>('missing-docs');
 const weeklyDigestQueue = makeQueue<WeeklyDigestJob>('weekly-digest');
 const allocationDeadlineQueue = makeQueue<AllocationDeadlineJob>('allocation-deadline');
+const leakMonthCloseQueue = makeQueue<LeakMonthCloseJob>('leak-month-close');
 const healthDigestQueue = makeQueue<HealthDigestJob>('health-digest');
 const ocrSweepQueue = makeQueue<OcrSweepJob>('ocr-sweep');
 
@@ -122,10 +126,11 @@ export async function registerCronSchedules(): Promise<void> {
     { name: 'recovery-reminders', data: {} },
   );
 
-  // Monthly report — 1st of the month 07:45 IL: last month's one-number report
+  // Monthly report — 10th of the month 07:45 IL, after the month closed at 04:15. The id stays: the
+  // live SERVERLESS_CRON_SKIP names it, and a new id would start sending.
   await monthlyReportQueue.upsertJobScheduler(
     'monthly-report-1st-0745',
-    { pattern: '45 7 1 * *', tz: TZ },
+    { pattern: '45 7 10 * *', tz: TZ },
     { name: 'monthly-report', data: {} },
   );
 
@@ -134,6 +139,13 @@ export async function registerCronSchedules(): Promise<void> {
     'missing-docs-8th-0800',
     { pattern: '0 8 8 * *', tz: TZ },
     { name: 'missing-docs', data: {} },
+  );
+
+  // Month closing — every day 04:15 IL (see jobs/leakMonthClose.ts; a day with nothing to do writes nothing)
+  await leakMonthCloseQueue.upsertJobScheduler(
+    'leak-month-close-0415',
+    { pattern: '15 4 * * *', tz: TZ },
+    { name: 'leak-month-close', data: {} },
   );
 
   // Wave 1 monitoring: daily ops digest (queue depths, failed jobs, stale OCR,
@@ -178,7 +190,7 @@ export async function registerCronSchedules(): Promise<void> {
   console.log(
     '[cron] registered: daily-expectations(06:00), baselines(02:00), outbox-dispatch(60s), ' +
       'order-reminders(09:00), supplier-delays(10:00), end-of-day-report(19:00), price-alerts(07:00), ' +
-      'recovery-reminders(08:30), monthly-report(1st 07:45), missing-docs(8th 08:00), health-digest(06:45), ocr-sweep(5m), ' +
+      'recovery-reminders(08:30), monthly-report(10th 07:45), missing-docs(8th 08:00), leak-month-close(04:15), health-digest(06:45), ocr-sweep(5m), ' +
       'weekly-digest(Sun 08:00), allocation-deadline(08:15)' +
       (RETENTION_CRON_ENABLED ? ', retention(03:30)' : ''),
   );
@@ -200,4 +212,5 @@ export async function unregisterCronSchedules(): Promise<void> {
   await missingDocsQueue.removeJobScheduler('missing-docs-8th-0800');
   await weeklyDigestQueue.removeJobScheduler('weekly-digest-sun-0800');
   await allocationDeadlineQueue.removeJobScheduler('allocation-deadline-0815');
+  await leakMonthCloseQueue.removeJobScheduler('leak-month-close-0415');
 }

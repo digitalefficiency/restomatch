@@ -268,6 +268,61 @@ describe('two people at once', () => {
   });
 });
 
+describe('one lock order: invoice rows, recovery, supplier', () => {
+  const supplierKey = () => sql`SELECT pg_advisory_xact_lock(hashtextextended(${`au09:${A.restaurantId}:${A.supplierId}`}, 0))`;
+  const wait = () => new Promise((r) => setTimeout(r, 400));
+  const deadlocks = (all: Array<PromiseSettledResult<unknown>>) => all.filter((r) => r.status === 'rejected' && /deadlock/.test(String(r.reason)));
+
+  it('a marking and a release of the same invoice at the same moment both finish', async () => {
+    await note(10);
+    const id = await invoice(10);
+    const first = await release(id);
+    const { seen } = await view(id);
+    const [inv] = await ownerDb.select().from(invoices).where(eq(invoices.id, id));
+    let both: Array<Promise<unknown>> = [];
+    await ownerDb.transaction(async (raw) => {
+      const tx = raw as unknown as Database;
+      await tx.execute(supplierKey()); // the release stops here, with its earlier locks in hand
+      both = [release(id, 'manager', { seen })]; // asked again: the one that stands
+      await wait();
+      both.push(
+        as('owner').payRun.markPaid({
+          items: [{ invoiceId: id, expectedStatus: inv!.status }], paidOn: '2026-12-28', method: 'check', clientMutationId: `press-${randomUUID()}`,
+          acknowledgedFlags: [{ invoiceId: id, kinds: ['first_payment', 'possible_duplicate', 'unusual_amount'] }],
+        }),
+      );
+      both.forEach((x) => x.catch(() => undefined));
+      await wait();
+    });
+    const done = await Promise.allSettled(both);
+    expect(done.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect((done[0] as PromiseFulfilledResult<unknown>).value).toEqual({ releaseId: first.releaseId, recorded: false });
+    expect((await ownerDb.select().from(invoices).where(eq(invoices.id, id)))[0]!.status).toBe('paid');
+  });
+
+  it('a release and the undo of a chosen set on the same invoice do not wait for each other', async () => {
+    await note(10);
+    const id = await invoice(10);
+    const me = as('owner').consolidated;
+    const shown = (await me.proposeSet({ invoiceId: id }))!.shown;
+    const choice = await me.chooseSet({ invoiceId: id, grIds: shown.grIds, seen: shown.seen, clientMutationId: randomUUID() });
+    const { seen } = await view(id);
+    let both: Array<Promise<unknown>> = [];
+    await ownerDb.transaction(async (raw) => {
+      const tx = raw as unknown as Database;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'recovery:' + A.restaurantId}))`);
+      both = [release(id, 'manager', { seen })]; // holds the row, waits for recovery
+      await wait();
+      both.push(me.undoSet({ invoiceId: id, choiceId: choice.choiceId }));
+      both.forEach((x) => x.catch(() => undefined));
+      await wait();
+    });
+    const done = await Promise.allSettled(both);
+    expect(deadlocks(done)).toEqual([]);
+    expect(done.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+  });
+});
+
 describe('every other hold still holds', () => {
   const refused: Array<[string, Parameters<typeof invoice>[1]]> = [
     ['a duplicate copy', { raw: { duplicateOf: { invoiceId: randomUUID() } } }],

@@ -15,6 +15,8 @@ export const nav: Shape<typeof he> = {
     labKit: 'Лаборатория компонентов',
     approvals: 'Согласования',
     approvalInvoice: 'Решение по счёту',
+    payRunPast: 'Старые оплаченные счета',
+    payRunTransfers: 'Список переводов',
     payRun: 'Платёжный прогон',
     inbox: 'Входящие счета',
     invoices: 'Счета',

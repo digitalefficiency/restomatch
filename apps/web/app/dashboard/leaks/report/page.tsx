@@ -154,7 +154,8 @@ export default async function LeakReportPage({
   const checkedCount = Math.max(0, hero.invoiceCount - hero.pendingLinkCount - hero.awaitingCountCount - hero.awaitingQuestionCount);
   // "טופל" lines count as approved-to-claim but no letter claims them: say so, in ₪.
   const note = resolvedNoteState({ ok: true as const, value: lines }, tracked, approvedNotClaimed);
-  const resolved = (note.kind === 'items' ? note.items : []).map(({ invoice, line }) => ({
+  // Of a closed month the tiles are as of the closing and these lines as of today: not one sentence.
+  const resolved = (note.kind === 'items' && !hero.closedAt ? note.items : []).map(({ invoice, line }) => ({
     amount: Math.abs(line.deltaAmount),
     type: line.type,
     supplier: displayName(locale, invoice.supplierName, invoice.supplierNameEn),
@@ -237,7 +238,11 @@ export default async function LeakReportPage({
             </p>
           </div>
           <p className="text-xs text-subtle" data-testid="report-freshness">
-            {openMonth ? t('report.openMonth', { date: formatDateTime(nowIso, locale) }) : t('report.closedMonth')}
+            {openMonth
+              ? t('report.openMonth', { date: formatDateTime(nowIso, locale) })
+              : hero.closedAt
+                ? t('closedMonth.report', { date: formatDate(hero.closedAt, locale) })
+                : t('report.closedMonth')}
           </p>
         </header>
 
@@ -289,12 +294,13 @@ export default async function LeakReportPage({
               </div>
             ) : null}
           </div>
-          {hero.pendingLinkCount > 0 ? (
-            <p className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
+          {/* Of a closed month these counts are the closing's: linked or answered since, it is a correction. */}
+          {!hero.closedAt && hero.pendingLinkCount > 0 ? (
+            <p data-testid="report-pending-link" className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
               {t('report.pending', { count: num(hero.pendingLinkCount), amount: ils(hero.pendingLinkIls) })}
             </p>
           ) : null}
-          {hero.awaitingQuestionCount > 0 ? (
+          {!hero.closedAt && hero.awaitingQuestionCount > 0 ? (
             <p data-testid="report-awaiting-question" className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
               {t('report.awaitingQuestion', { count: num(hero.awaitingQuestionCount), amount: ils(hero.awaitingQuestionIls) })}{' '}
               <Link href="/dashboard/catalog/mapping" className="font-semibold text-primary underline-offset-2 hover:underline">

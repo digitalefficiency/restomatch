@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { E2E_AUTH_ENC_KEY, E2E_DATABASE_URL, MAGIC_LINK_FILE, PORT } from './e2e/env';
+import { E2E_AUTH_ENC_KEY, E2E_BANK_ENC_KEY, E2E_DATABASE_URL, MAGIC_LINK_FILE, PORT } from './e2e/env';
 
 /**
  * Browser suite (apps/web/e2e). Runs against `next dev` on its OWN database
@@ -75,6 +75,9 @@ export default defineConfig({
       DATABASE_URL_APP: process.env.E2E_APP_URL,
       AUTH_SECRET: 'e2e-only-secret-32-characters-long!!',
       AUTH_ENC_KEY: E2E_AUTH_ENC_KEY,
+      BANK_ENC_KEY: E2E_BANK_ENC_KEY,
+      // The bank file before its layout is confirmed; the restaurant's option still decides.
+      MASAV_LAYOUT_PREVIEW: '1',
       AUTH_URL: `http://localhost:${PORT}`,
       APP_URL: `http://localhost:${PORT}`,
       MAGIC_LINK_FILE,
