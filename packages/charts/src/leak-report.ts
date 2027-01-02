@@ -9,8 +9,8 @@ import { LEAK_FILTER, LIVE_DUPLICATE, originalChecked } from './leak-views';
  * discrepancy type and by supplier), which prices crept up, and what happened
  * to it (caught before payment, still open, claimed back, waived).
  *
- * Same rules as the hero (see leak-hero.ts): warn/block only, no PRICE_LOWER,
- * no UNORDERED_ARRIVAL, per-invoice cap at the invoice total, month = the
+ * Same rules as the hero (see leak-hero.ts): warn/block only, no
+ * LEAK_EXCLUDED_TYPES, per-invoice cap at the invoice total, month = the
  * restaurant's local calendar month by invoice date, spend = checked invoices.
  * The per-supplier rows are capped exactly like the hero, so they sum to it.
  * The per-status rows (open / claimed / waived, ₪ and line counts) are the G-14 leak ledger's

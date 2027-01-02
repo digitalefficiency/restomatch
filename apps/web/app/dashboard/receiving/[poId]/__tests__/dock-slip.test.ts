@@ -7,7 +7,7 @@ import { receiving as ru } from '@/lib/i18n/messages/receiverLangs/overlays/ru/r
 import { receiving as th } from '@/lib/i18n/messages/receiverLangs/overlays/th/receiving';
 import { receiving as ar } from '@/lib/i18n/messages/receiverLangs/overlays/ar/receiving';
 import { receiving as ti } from '@/lib/i18n/messages/receiverLangs/overlays/ti/receiving';
-import { buildSlipLines, issueMessageKey, lineIssues, needsSlip, slipBullet, slipNote, sumIls, type EngineSlipLine } from '../_dockSlip';
+import { asksForStock, buildSlipLines, issueMessageKey, lineIssues, needsSlip, slipBullet, slipNote, sumIls, type EngineSlipLine } from '../_dockSlip';
 
 const line = (o: Partial<ReconciliationLine>): ReconciliationLine => ({
   invoiceLineIndex: 0,
@@ -152,6 +152,24 @@ describe('dock slip — shared text', () => {
   });
   it('no engine ₪ → no amount', () => {
     expect(slipBullet('מלפפון', ['חסר 1'], null)).toBe('• מלפפון: חסר 1');
+  });
+});
+
+describe('dock slip — asks whether the supplier is out of what did not come (owner, 02.01.2027)', () => {
+  const tolerance = { qtyPercent: 0.03, qtyAbsolute: 1 };
+  const asks = (l: Partial<ReconciliationLine>, m: Partial<LineMark>) => asksForStock(buildSlipLines([line(l)], { [lineKey(line(l))]: mark(m) }, [], tolerance), tolerance);
+  it('billed for what came, or not billed yet', () => {
+    expect(asks({ invoiceQty: 13 }, { qtyReceived: 13 })).toBe(true);
+    expect(asks({ invoiceQty: null, invoiceLineIndex: null }, { qtyReceived: 0, rejectReason: 'missing' })).toBe(true);
+    expect(asks({ invoiceQty: 14 }, { qtyReceived: 12 })).toBe(true); // one of three was billed: two are only missing
+  });
+  it('not when all of it was billed: that is a credit request', () => {
+    expect(asks({ invoiceQty: 15 }, { qtyReceived: 13 })).toBe(false);
+  });
+  it('not for a few grams, a line nobody counted, or goods sent back', () => {
+    expect(asks({ invoiceQty: 14.86 }, { qtyReceived: 14.86 })).toBe(false);
+    expect(asks({ invoiceQty: 13 }, { qtyReceived: 13, touched: false })).toBe(false);
+    expect(asks({}, { qtyRejected: 2, condition: 'rejected' })).toBe(false);
   });
 });
 

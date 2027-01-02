@@ -340,7 +340,7 @@ describe('#216 round 7', () => {
     await db.insert(invoiceLines).values({ invoiceId: inv!.id, productId, rawDescription: 'שמן זית 1 ליטר', qtyBilled: '10', unit: 'ליטר', unitPriceBilled: '125', lineTotal: '1250.00' });
     return inv!.id;
   }
-  /** A run from before the count (no receipt): the whole invoice "missing", with a claim on it. */
+  /** A run from before the count (no receipt): the whole invoice billed and not received, with a claim on it. */
   async function priorRunWithClaim(inv: string, claim: { letterSent: boolean }) {
     const [gr] = await db.select({ poId: goodsReceipts.poId }).from(goodsReceipts).where(eq(goodsReceipts.id, grId));
     const [run] = await db
@@ -349,7 +349,7 @@ describe('#216 round 7', () => {
       .returning();
     const [d] = await db
       .insert(discrepancies)
-      .values({ matchRunId: run!.id, restaurantId, type: 'QTY_SHORT', severity: 'block', deltaAmount: '1250.00', resolutionStatus: 'accepted' } as never)
+      .values({ matchRunId: run!.id, restaurantId, type: 'QTY_OVER', severity: 'block', deltaAmount: '1250.00', resolutionStatus: 'accepted' } as never)
       .returning();
     const [c] = await db
       .insert(recoveryClaims)

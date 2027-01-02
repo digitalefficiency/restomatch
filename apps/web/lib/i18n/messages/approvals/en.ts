@@ -319,6 +319,7 @@ export const en: Shape<typeof he> = {
     qty: 'Billed for a shortfall',
     vat: 'VAT gap',
     missing: 'Value of the line not billed',
+    unbilled: 'Value of the goods not billed',
     unordered: 'Billed for an item not ordered',
     duplicate: 'At risk',
     other: 'Gap',
@@ -418,7 +419,7 @@ export const en: Shape<typeof he> = {
     },
     QTY_SHORT: {
       label: 'Short delivery',
-      explain: 'Fewer units arrived than were ordered.',
+      explain: 'Fewer units arrived than were ordered. Not counted in the leak.',
     },
     QTY_OVER: {
       label: 'Billed for more than received',
@@ -515,6 +516,7 @@ export const en: Shape<typeof he> = {
     infoTitle: 'What counts as information',
     info: {
       qty: 'A small quantity deviation',
+      unbilled: 'Goods that did not arrive and were not billed',
     },
     noteOwner: 'A gap sent {manager} or {bookkeeper} can also be decided by {owner}.',
     noteSettings: 'The amounts and percentages are set by {owner} in the settings.',

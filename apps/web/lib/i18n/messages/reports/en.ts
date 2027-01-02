@@ -55,7 +55,7 @@ export const en: Shape<typeof he> = {
     undecidedHint: 'Gaps still waiting for your decision',
     nextTitle: 'Next steps',
     rulesTitle: 'What counts and what does not',
-    rules: 'Gaps at warning or blocking level count. Not counted: small gaps within tolerance, "price lower than expected" (the supplier charged less) and invoices not yet linked to an order. On each invoice the gap is capped at the invoice total.',
+    rules: 'Gaps at warning or blocking level count. Not counted: small gaps within tolerance, "price lower than expected", goods that were not billed and invoices not yet linked to an order. On each invoice the gap is capped at the invoice total.',
     explainLink: 'Every line in the number, invoice by invoice',
   },
   next: {

@@ -174,6 +174,7 @@ export const en: Shape<typeof he> = {
     atStake: 'At stake',
     quantitiesOnly: 'Quantities only',
     total: 'Total of gaps',
+    askStock: 'Are you out of stock, and when can we get what is missing?',
     computing: 'Calculating the amounts…',
     afterClose: 'The amount is set once the goods receipt is closed.',
     slow: 'Taking longer — the amount will follow',

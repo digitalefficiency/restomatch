@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /**
  * cron.ts is on the immutability list: this pins its full schedule so any
  * change (wave-1 S12 added recovery-reminders + monthly-report; #49 health-digest +
- * ocr-sweep) is deliberate.
+ * ocr-sweep; 01.2027 missing-docs, weekly-digest and allocation-deadline) is deliberate.
  * Queues are faked — no Redis needed.
  */
 const calls: Array<{ queue: string; id: string; repeat: unknown; name: string }> = [];
@@ -41,8 +41,11 @@ describe('cron schedules', () => {
       { queue: 'price-alerts', id: 'price-alerts-07', repeat: { pattern: '0 7 * * *', tz: TZ } },
       { queue: 'recovery-reminders', id: 'recovery-reminders-0830', repeat: { pattern: '30 8 * * *', tz: TZ } },
       { queue: 'monthly-report', id: 'monthly-report-1st-0745', repeat: { pattern: '45 7 1 * *', tz: TZ } },
+      { queue: 'missing-docs', id: 'missing-docs-8th-0800', repeat: { pattern: '0 8 8 * *', tz: TZ } },
       { queue: 'health-digest', id: 'health-digest-0645', repeat: { pattern: '45 6 * * *', tz: TZ } },
       { queue: 'ocr-sweep', id: 'ocr-sweep-5m', repeat: { every: 5 * 60_000 } },
+      { queue: 'weekly-digest', id: 'weekly-digest-sun-0800', repeat: { pattern: '0 8 * * 0', tz: TZ } },
+      { queue: 'allocation-deadline', id: 'allocation-deadline-0815', repeat: { pattern: '15 8 * * *', tz: TZ } },
     ]);
     // The job name each scheduler enqueues equals its queue name (what the worker listens on).
     for (const c of calls) expect(c.name).toBe(c.queue);
@@ -58,6 +61,9 @@ describe('cron schedules', () => {
         'monthly-report-1st-0745',
         'health-digest-0645',
         'ocr-sweep-5m',
+        'missing-docs-8th-0800',
+        'weekly-digest-sun-0800',
+        'allocation-deadline-0815',
       ]),
     );
   });

@@ -14,17 +14,13 @@ import {
   and,
   auditLog,
   desc,
-  discrepancies,
   eq,
   goodsReceipts,
-  grLines,
   gte,
   inArray,
-  invoiceLines,
   isNotNull,
   isNull,
   lt,
-  matchRuns,
   ne,
   notificationsOutbox,
   or,
@@ -37,7 +33,7 @@ import {
   type Database,
 } from '@restomatch/db';
 import { buildOrderGuide, lastOrderSentHere } from './guide';
-import { planBackorder, type BackorderLineInput, type BackorderPlan } from './backorder';
+import { planBackorder, type BackorderPlan } from './backorder';
 import { qtyToleranceOf } from '../receiving/asOrdered';
 import {
   AUTOPILOT_REF_LIKES,
@@ -50,6 +46,7 @@ import {
   type PreparedSkip,
 } from './prepared';
 import { needsSendRescue, RESCUE_LOOKBACK_MS } from './sendRescue';
+import { deliveredLines } from './shortLines';
 import { estimateTotal } from './totals';
 import { ordersAutopilotHe } from './messages/he';
 import { ordersAutopilotEn } from './messages/en';
@@ -434,107 +431,11 @@ export async function prepareBackorderDraft(
     .limit(1);
   if (!po) return { status: 'skipped', reason: 'no_po' };
 
-  const ordered = await db
-    .select({
-      id: poLines.id,
-      productId: poLines.productId,
-      rawDescription: poLines.rawDescription,
-      unit: poLines.unit,
-      qtyOrdered: poLines.qtyOrdered,
-      unitPriceExpected: poLines.unitPriceExpected,
-    })
-    .from(poLines)
-    .where(eq(poLines.poId, po.id));
-  if (ordered.length === 0) return { status: 'skipped', reason: 'nothing_to_reorder' };
-
-  const received = await db
-    .select({ poLineId: grLines.poLineId, qty: sql<string>`sum(${grLines.qtyReceived})` })
-    .from(grLines)
-    .where(and(eq(grLines.grId, gr.id), isNotNull(grLines.poLineId)))
-    .groupBy(grLines.poLineId);
-  const receivedBy = new Map(received.map((r) => [r.poLineId!, Number(r.qty)]));
-
-  // Billed-not-received (engine.ts, read-only): a QTY_OVER on this order line
-  // stores the billed quantity in `actual_value`, ALREADY CONVERTED to the order's
-  // unit. Every status but 'rejected' counts (an escalated/resolved one is a
-  // credit request in progress). Per invoice the newest run's value wins (a
-  // re-match is not a second bill); across invoices the bills ADD UP.
-  const over = await db
-    .select({ poLineId: discrepancies.poLineId, invoiceId: matchRuns.invoiceId, actual: discrepancies.actualValue })
-    .from(discrepancies)
-    .innerJoin(matchRuns, and(eq(matchRuns.id, discrepancies.matchRunId), eq(matchRuns.restaurantId, args.restaurantId)))
-    .where(
-      and(
-        eq(discrepancies.restaurantId, args.restaurantId),
-        eq(discrepancies.type, 'QTY_OVER'),
-        ne(discrepancies.resolutionStatus, 'rejected'),
-        inArray(
-          discrepancies.poLineId,
-          ordered.map((l) => l.id),
-        ),
-      ),
-    );
-  const overByLineInvoice = new Map<string, number>(); // `${poLineId}|${invoiceId}` → billed
-  for (const o of over) {
-    if (!o.poLineId || o.actual == null) continue;
-    const k = `${o.poLineId}|${o.invoiceId ?? ''}`;
-    overByLineInvoice.set(k, Math.max(overByLineInvoice.get(k) ?? 0, Number(o.actual)));
-  }
-  const billedBy = new Map<string, number>();
-  for (const [k, v] of overByLineInvoice) {
-    const line = k.split('|')[0]!;
-    billedBy.set(line, (billedBy.get(line) ?? 0) + v);
-  }
-
-  // Invoices already matched against this receipt: what each billed per product,
-  // in case a stale run lacks the QTY_OVER. Only lines in the ORDER's unit are
-  // summed; a line in another unit (case vs unit, g vs kg) cannot be compared
-  // here, so the order line is treated as billed in full — never re-ordered.
-  const runs = await db
-    .select({ invoiceId: matchRuns.invoiceId })
-    .from(matchRuns)
-    .where(and(eq(matchRuns.restaurantId, args.restaurantId), eq(matchRuns.grId, gr.id)));
-  const invoiceIds = [...new Set(runs.map((r) => r.invoiceId).filter((x): x is string => !!x))];
-  const billedByProductUnit = new Map<string, number>(); // `${productId}|${unit}` → Σ over invoices
-  const productsWithOtherUnit = new Set<string>(); // `${productId}|${orderUnit}` billed in a different unit
-  if (invoiceIds.length > 0) {
-    const lines = await db
-      .select({ productId: invoiceLines.productId, unit: invoiceLines.unit, qty: invoiceLines.qtyBilled })
-      .from(invoiceLines)
-      .where(and(inArray(invoiceLines.invoiceId, invoiceIds), isNotNull(invoiceLines.productId)));
-    for (const r of lines) {
-      const k = `${r.productId}|${r.unit}`;
-      billedByProductUnit.set(k, (billedByProductUnit.get(k) ?? 0) + Number(r.qty));
-    }
-    for (const l of ordered) {
-      if (!l.productId) continue;
-      if (lines.some((r) => r.productId === l.productId && r.unit !== l.unit)) productsWithOtherUnit.add(`${l.productId}|${l.unit}`);
-    }
-  }
-  const matched = invoiceIds.length > 0;
-
-  const input: BackorderLineInput[] = ordered.map((l) => {
-    const rec = receivedBy.get(l.id) ?? 0;
-    const qtyOrdered = Number(l.qtyOrdered);
-    const key = l.productId ? `${l.productId}|${l.unit}` : null;
-    const otherUnit = key ? productsWithOtherUnit.has(key) : false;
-    const fromInvoice = key ? (billedByProductUnit.get(key) ?? 0) : 0;
-    const billed = otherUnit ? qtyOrdered : Math.max(billedBy.get(l.id) ?? 0, fromInvoice);
-    return {
-      poLineId: l.id,
-      productId: l.productId,
-      description: l.rawDescription ?? '',
-      unit: l.unit,
-      qtyOrdered,
-      qtyReceived: rec,
-      // null = no invoice yet; a matched receipt without a billed line billed nothing for it.
-      qtyBilled: matched || billedBy.has(l.id) ? billed : null,
-    };
-  });
-  const plan = planBackorder(input, qtyToleranceOf(settings));
+  const lines = await deliveredLines(db, { restaurantId: args.restaurantId, poId: po.id, goodsReceiptId: gr.id });
+  const plan = planBackorder(lines, qtyToleranceOf(settings));
   if (plan.lines.length === 0) return { status: 'skipped', reason: 'nothing_to_reorder' };
 
-  const priceOf = new Map(ordered.map((l) => [l.id, l.unitPriceExpected]));
+  const priceOf = new Map(lines.map((l) => [l.poLineId, l.unitPriceExpected]));
   const noteLines = [
     po.supplierRef ? ordersAutopilotHe.backorderNotes(po.supplierRef) : ordersAutopilotHe.backorderNotesOurs(poRefOf(po.id)),
     ...plan.notes.map((n) =>

@@ -184,7 +184,7 @@ describe('computeOwnerKpis', () => {
     const s5 = await invoiceRun(restaurantId);
     const [rej] = await d(s5, { resolutionStatus: 'rejected', deltaAmount: '6', ...person });
     await claim(rej!.id, { status: 'acknowledged', amountAgorot: 600 });
-    await d(s5, { type: 'QTY_SHORT', resolutionStatus: 'accepted', deltaAmount: '3', ...person });
+    await d(s5, { type: 'QTY_OVER', resolutionStatus: 'accepted', deltaAmount: '3', ...person });
     // S6: a ₪10 claim written off with ₪4 credited → ₪4 (the rest is waived).
     const [wo] = await d(await invoiceRun(restaurantId), { resolutionStatus: 'accepted', deltaAmount: '10', ...person });
     await claim(wo!.id, { status: 'written_off', amountAgorot: 1000, creditedAgorot: 400 });

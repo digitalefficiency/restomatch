@@ -1,9 +1,8 @@
 /**
  * missing-docs — what is missing for last month, on the 8th at 08:00 IL (AU-18, A23).
  *
- * Nothing enqueues this queue until cron.ts gets its slot (a human change), and the option
- * `missingDocsReport` is off without a switch until then. The button "שלחו לי את הדוח" on the page
- * works before that. Both use one key per person per month (`missingDocsEvent`).
+ * The option `missingDocsReport` is off by default. The button "שלחו לי את הדוח" on the page works
+ * either way. Both use one key per person per month (`missingDocsEvent`).
  *
  * To the restaurant's bookkeepers, or to its owner when no bookkeeper can be reached. Never to a
  * supplier. It reads; the only rows it writes are the message and, for a month with nothing
