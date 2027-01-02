@@ -107,7 +107,7 @@ export interface LeakHeroProps {
   pace?: React.ReactNode;
   /** Accessible name of the split's legend group ("הדליפה מתחלקת לשניים"). */
   splitAria?: string;
-  /** Lines shown in place under "—" while only invoices that wait are known (pendingOnly; HeroNote rows). */
+  /** What waits, in place (HeroNote rows): under "—" while nothing was checked, and in a clean month, which has no calculation. */
   pending?: React.ReactNode;
   /** Play the entry motion once (owner home, leak state with `amountIls`): `data-entry` + one hero-scoped <style>. */
   entry?: boolean;
@@ -295,7 +295,7 @@ export function LeakHero(p: LeakHeroProps) {
 
 /**
  * A T4 line (SPEC §2: grey with a clock, never a warning colour): what waits and why it is not in
- * the figure yet. For the pendingOnly state (`pending`) and inside the calculation panel.
+ * the figure yet. For the states with no calculation (`pending`) and inside the calculation panel.
  */
 export function HeroNote({ children, testId }: { children: React.ReactNode; testId?: string }) {
   return (

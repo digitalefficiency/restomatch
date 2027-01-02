@@ -388,6 +388,17 @@ describe('owner home, the other states of the card', () => {
     expect(hero).toMatch(/data-direction="down"/);
   });
 
+  it('clean, and some invoices still wait for their order: the same card says so in one grey line', async () => {
+    const clean = { ...lab.current, leakIls: 0, invoicesWithLeak: 0, caughtBeforePaymentIls: 0, leakPct: 0, matchedInvoiceCount: 1 };
+    lab.hero = { current: { ...clean, pendingLinkCount: 3, pendingLinkIls: 1770, awaitingCountCount: 1, awaitingCountIls: 500 }, previous: null };
+    const waits = blockOf(await home('owner'), 'leak-hero');
+    expect(textOf(blockOf(waits, 'leak-hero-clean'))).toBe('אין דליפה · חשבונית אחת נבדקה');
+    expect(textOf(blockOf(waits, 'leak-hero-pending'))).toMatch(/^3 חשבוניות ממתינות לשיוך להזמנה: .*1,770.* כולל מע״מ$/);
+
+    lab.hero = { current: { ...clean, pendingLinkCount: 0, pendingLinkIls: 0 }, previous: null };
+    expect(blockOf(await home('owner'), 'leak-hero')).not.toContain('data-testid="leak-hero-pending"');
+  });
+
   it('nothing marked paid (every real restaurant today): one honest line, no bar, no sum markers', async () => {
     lab.hero = { current: { ...lab.current, caughtBeforePaymentIls: lab.current.leakIls }, previous: lab.previous };
     const hero = blockOf(await home('owner'), 'leak-hero');
