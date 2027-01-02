@@ -207,6 +207,38 @@ describe('computeLeakHero', () => {
     expect(hero.pendingLinkIls).toBe(5900);
   });
 
+  it('an invoice that waits for its order is not a checked one: the home and the leak page count the same', async () => {
+    const { restaurantId, invoice } = await setup();
+    const waits: D = { type: 'UNORDERED_ARRIVAL', severity: 'block', delta: '590' };
+    const both = async () => {
+      const hero = await computeLeakHero(db, restaurantId, { now: NOW });
+      const page = await computeLeakSummary(db, restaurantId, { period: 'this_month', now: NOW });
+      for (const h of [hero, page]) expect(h.invoicesWithLeak).toBeLessThanOrEqual(h.matchedInvoiceCount);
+      return [hero, page].map((h) => [h.invoiceCount, h.matchedInvoiceCount, h.pendingLinkCount, h.invoicesWithLeak]);
+    };
+
+    // Three invoices, no order for any: the run compared nothing.
+    for (let i = 0; i < 3; i += 1) await invoice({ date: THIS_MONTH, exclVat: '500', inclVat: '590', d: [waits] });
+    expect(await both()).toEqual([[3, 0, 3, 0], [3, 0, 3, 0]]);
+
+    // One more, compared with its order and clean: one is checked, three still wait.
+    await invoice({ date: THIS_MONTH, exclVat: '1000', inclVat: '1180' });
+    expect(await both()).toEqual([[4, 1, 3, 0], [4, 1, 3, 0]]);
+
+    // Waits for its order too, but its VAT is wrong: a gap was found on it, so it was checked.
+    await invoice({
+      date: THIS_MONTH,
+      exclVat: '200',
+      inclVat: '240',
+      d: [{ ...waits, delta: '240' }, { type: 'VAT_MISMATCH', severity: 'warn', delta: '4', invoiceLevel: true }],
+    });
+    expect(await both()).toEqual([[5, 2, 4, 1], [5, 2, 4, 1]]);
+
+    // Somebody confirmed that the goods were ordered: the question is closed, and nothing waits.
+    await invoice({ date: THIS_MONTH, exclVat: '300', inclVat: '354', d: [{ ...waits, delta: '354', status: 'resolved' }] });
+    expect(await both()).toEqual([[6, 3, 4, 1], [6, 3, 4, 1]]);
+  });
+
   it('an unmatched invoice (e.g. parsed consolidated) is pending and kept out of the spend', async () => {
     const { restaurantId, invoice } = await setup();
     await invoice({
