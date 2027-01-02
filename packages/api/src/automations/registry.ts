@@ -36,9 +36,8 @@ export const AUTOMATION_OPTION_KEYS = [
   'preparedOrderDraft',
   'backorderDraft',
   'sendRescue',
-  // AU-12: the day-old reminder and the bookkeeper's week ON (owner approval 01.01.2027). The
-  // allocation countdown OFF, and with no row below until its 08:15 slot exists in cron.ts: a
-  // switch for a message that cannot be sent yet would mislead.
+  // AU-12: the day-old reminder and the bookkeeper's week ON (owner approval 01.01.2027).
+  // The allocation countdown (08:15) OFF: a new message, the owner turns it on.
   'slaNudge',
   'weeklyDigest',
   'allocationCountdown',
@@ -48,8 +47,7 @@ export const AUTOMATION_OPTION_KEYS = [
   'senderProposals',
   'crossChannelHold',
   'looseUpload',
-  // AU-18: the missing-documents list on the 8th. OFF, and with no row below until its slot exists
-  // in cron.ts: a switch for a message that cannot be sent yet would mislead.
+  // AU-18: the missing-documents list on the 8th. OFF: a new message, the owner turns it on.
   'missingDocsReport',
 ] as const;
 export type AutomationOptionKey = (typeof AUTOMATION_OPTION_KEYS)[number];
@@ -66,12 +64,14 @@ export type AutomationControl =
 export type AutomationSlot =
   | '06:00'
   | '07:00'
+  | '08:15'
   | '08:30'
   | '09:00'
   | '10:00'
   | '19:00'
-  | 'Sun 19:00'
+  | 'Sun 08:00'
   | '1st 07:45'
+  | '8th 08:00'
   | 'event'
   | 'view';
 
@@ -334,12 +334,32 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
   {
     id: 'A17w',
     key: 'weeklyDigest',
-    // Sunday 19:00 in place of the evening message until cron.ts gets its Sunday 08:00 slot.
     control: { kind: 'option', option: 'weeklyDigest', default: WEEKLY_DIGEST_DEFAULT },
-    slot: 'Sun 19:00',
+    slot: 'Sun 08:00',
     audience: ['bookkeeper'],
     carriesIls: true,
     outboxMatch: { kind: 'prefix', prefix: 'au:A17w:' },
+  },
+  // AU-12 (catalogue A13): the owner gets it in a restaurant with no bookkeeper.
+  {
+    id: 'A13',
+    key: 'allocationCountdown',
+    control: { kind: 'option', option: 'allocationCountdown', default: false },
+    slot: '08:15',
+    audience: ['bookkeeper', 'owner'],
+    carriesIls: true,
+    outboxMatch: { kind: 'prefix', prefix: 'au:A13:' },
+    requires: 'vatAtRisk',
+  },
+  // AU-18 (catalogue A23): what is missing for last month. The owner gets it when no bookkeeper can be reached.
+  {
+    id: 'A23',
+    key: 'missingDocsReport',
+    control: { kind: 'option', option: 'missingDocsReport', default: false },
+    slot: '8th 08:00',
+    audience: ['bookkeeper', 'owner'],
+    carriesIls: true,
+    outboxMatch: { kind: 'prefix', prefix: 'au:A23:' },
   },
   {
     id: 'A20',

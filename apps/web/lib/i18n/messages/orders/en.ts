@@ -381,5 +381,12 @@ export const en: Shape<typeof he> = {
       none: 'No receipt or invoice for this order yet.',
       why: 'Each row shows what you ordered, what arrived and what was billed. A gap is the shekel difference found when matching the invoice.',
     },
+    stock: {
+      title: '{count, plural, one {1 item is missing from the delivery} other {# items are missing from the delivery}}',
+      line: '{item}: {received} of {ordered} {unit}',
+      ask: 'Ask the supplier',
+      sheet: 'Question to {supplier}',
+      asked: 'Asked on {date}',
+    },
   },
 };

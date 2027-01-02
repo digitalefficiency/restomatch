@@ -6,6 +6,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { OrderDetail } from './detail-client';
 import { SupplierDocumentPreview } from '../supplier-document';
+import { StockQuestionCard } from './stock-question-card';
 import { SupplierAnswer, SupplierConfirmCard } from './supplier-confirm-card';
 import { ThreeWayCard } from './three-way-card';
 import { OrderTimeline } from './order-timeline';
@@ -41,6 +42,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
   // Owner decision 31.10 (pilot): the chef creates, edits, sends and cancels orders.
   const canManage = active?.role === 'owner' || active?.role === 'manager';
   const canEdit = canManage || active?.role === 'chef';
+  // A delivery that came short, or the draft that completes it: what is missing, ready to ask the supplier about.
+  const missing =
+    canEdit && (data.receiptStatus === 'partial' || data.po.status === 'draft') ? await caller.orders.stockQuestion({ poId }).catch(() => null) : null;
   const supplier = data.supplierName
     ? displayName(data.supplierName, data.supplierNameEn, locale).primary
     : null;
@@ -77,6 +81,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
           handled={data.changesHandled}
         />
       ) : null}
+      {missing ? <StockQuestionCard question={missing} /> : null}
       <OrderDetail
         data={data}
         canEdit={canEdit}

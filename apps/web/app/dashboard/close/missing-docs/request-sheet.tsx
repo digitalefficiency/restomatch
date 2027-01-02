@@ -9,19 +9,26 @@ import { missingDocs } from '@/lib/i18n/messages/missingDocs';
 
 /**
  * The text for one supplier: copy it, or open it in one's own WhatsApp or mail. The server sends
- * nothing. Opening it is recorded, so the click that opens the sheet asks for the text, once.
+ * nothing. The missing documents record that it was opened, so the click that opens the sheet asks for the
+ * text, once; an order's question is at hand, and is recorded when the text leaves the sheet (`onTaken`).
  */
 export function RequestSheet({
   name,
+  title,
   draft: d,
-  failed,
+  failed = false,
   onRetry,
+  onTaken,
   onClose,
 }: {
   name: string;
+  /** Instead of "a request to the supplier". */
+  title?: string;
   draft: { text: string; waHref: string | null; mailtoHref: string | null } | undefined;
-  failed: boolean;
-  onRetry: () => void;
+  failed?: boolean;
+  onRetry?: () => void;
+  /** The text was copied, or opened in WhatsApp or mail. */
+  onTaken?: () => void;
   onClose: () => void;
 }) {
   const t = useT(missingDocs);
@@ -31,13 +38,14 @@ export function RequestSheet({
     try {
       await navigator.clipboard.writeText(text);
       setSaid(t('request.copied'));
+      onTaken?.();
     } catch {
       setSaid(t('request.copyFailed'));
     }
   }
 
   return (
-    <Sheet open onClose={onClose} title={t('request.title', { supplier: name })} description={t('request.hint')} detent="auto">
+    <Sheet open onClose={onClose} title={title ?? t('request.title', { supplier: name })} description={t('request.hint')} detent="auto">
       <div className="max-w-3xl" data-testid="missing-docs-request">
         {failed ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-body-sm text-fg">
@@ -57,7 +65,7 @@ export function RequestSheet({
               rows={Math.min(14, d.text.split('\n').length + 1)}
               value={d.text}
               aria-label={t('request.text')}
-              className="w-full resize-y rounded-control border border-line-strong bg-surface p-3 text-body-sm text-fg"
+              className="max-h-[50vh] w-full resize-y rounded-control border border-line-strong bg-surface p-3 text-body-sm text-fg [field-sizing:content]"
               data-testid="missing-docs-request-text"
             />
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -65,12 +73,12 @@ export function RequestSheet({
                 {t('request.copy')}
               </Button>
               {d.waHref ? (
-                <LinkButton variant="secondary" href={d.waHref} target="_blank" rel="noopener noreferrer" icon={<MessageCircle className="h-4 w-4" aria-hidden="true" />}>
+                <LinkButton variant="secondary" href={d.waHref} target="_blank" rel="noopener noreferrer" onClick={onTaken} icon={<MessageCircle className="h-4 w-4" aria-hidden="true" />}>
                   {t('request.whatsapp')}
                 </LinkButton>
               ) : null}
               {d.mailtoHref ? (
-                <LinkButton variant="secondary" href={d.mailtoHref} icon={<Mail className="h-4 w-4" aria-hidden="true" />}>
+                <LinkButton variant="secondary" href={d.mailtoHref} onClick={onTaken} icon={<Mail className="h-4 w-4" aria-hidden="true" />}>
                   {t('request.mail')}
                 </LinkButton>
               ) : null}

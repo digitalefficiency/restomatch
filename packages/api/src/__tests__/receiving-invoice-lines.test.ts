@@ -1325,7 +1325,7 @@ describe('#216 round 8', () => {
       .insert(matchRuns)
       .values({ restaurantId: A.restaurantId, poId: A.poId, grId: null, invoiceId: failedId, overallStatus: 'blocked', totalDiscrepancyAmount: '2250.00' })
       .returning();
-    for (const [type, delta] of [['QTY_SHORT', '1250.00'], ['PRICE_HIGHER', '1000.00']] as const) {
+    for (const [type, delta] of [['QTY_OVER', '1250.00'], ['PRICE_HIGHER', '1000.00']] as const) {
       await db.insert(discrepancies).values({ matchRunId: run!.id, restaurantId: A.restaurantId, type, severity: 'block', deltaAmount: delta, resolutionStatus: 'accepted' } as never);
     }
     expect(await heldForCountTotals(db, A.restaurantId)).toEqual({ count: 2, agorot: 147_500 });

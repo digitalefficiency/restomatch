@@ -41,6 +41,7 @@ export const STAFF_METADATA_KEYS: ReadonlySet<string> = new Set([
   'discrepancyCount',
   'leakCount',
   'reviewCount',
+  'shortCount',
   'pendingLink',
   'poMatched',
   'status',

@@ -60,6 +60,7 @@ export const components: Shape<typeof he> = {
     consolidatedReceivedNumbered: 'ሓባራዊ ፋቱራ {number} በጺሑ',
     inclVat: '{amount} ምስ ቫት',
     matchesOrder: 'ምስ ትእዛዝን ምቕባል ኣቕሓን ይሰማማዕ',
+    matchesReceipt: 'ምስ ዝተቐበልናዮ ኣቕሓ ይሰማማዕ', // review
     awaitingDeliveryNotes: 'ምስ ናይዚ ሰሙን ወረቐት ኣቕርቦት ክነጻጸር ይጽበ ኣሎ',
     invoiceMatchedNumbered: 'ፋቱራ {number} ተሰማሚዑ',
     discrepancyOne: '1 ፍልልይ',

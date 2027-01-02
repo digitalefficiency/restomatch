@@ -36,6 +36,6 @@ export const en: Shape<typeof he> = {
   restLink: 'Full breakdown',
   topSum: '{count, plural, one {Total of # invoice} other {Total of # invoices}}: {amount}',
   rulesTitle: 'What counts and what does not',
-  rules: 'Warn- and block-level gaps count. Not counted: gaps inside the tolerance bands, "Price below expected" (the supplier charged less), "Ordered line not billed" (nothing was paid for it) and "Waiting for a PO link". "Item not on the order" does count. Invoices not yet linked to an order are left out of the checked spend. On each invoice the leak is capped at the invoice total.',
+  rules: 'Warn- and block-level gaps count. Not counted: gaps inside the tolerance bands, "Price below expected" (the supplier charged less), goods that were not billed (nothing was paid for them) and "Waiting for a PO link". "Item not on the order" does count. Invoices not yet linked to an order are left out of the checked spend. On each invoice the leak is capped at the invoice total.',
   footer: 'Every amount here is the same as on the home screen, to the agora.',
 };

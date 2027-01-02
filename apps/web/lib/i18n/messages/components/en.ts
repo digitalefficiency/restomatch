@@ -59,6 +59,7 @@ export const en: Shape<typeof he> = {
     consolidatedReceivedNumbered: 'Consolidated invoice {number} received',
     inclVat: '{amount} incl. VAT',
     matchesOrder: 'matches the order and the goods receipt',
+    matchesReceipt: 'matches the goods received',
     awaitingDeliveryNotes: "waiting to be matched against this week's delivery notes",
     invoiceMatchedNumbered: 'Invoice {number} matched',
     discrepancyOne: '1 discrepancy',

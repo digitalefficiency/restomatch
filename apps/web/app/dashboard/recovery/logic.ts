@@ -231,7 +231,7 @@ export function countdownOf(
  * letter (or the claim). Membership is per claim — never by a supplier's
  * latest letter (a fresh letter must not hide older waiting claims).
  */
-export const NEVER_CLAIMABLE_TYPES_WEB = ['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE'] as const;
+export const NEVER_CLAIMABLE_TYPES_WEB = ['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE', 'QTY_SHORT'] as const;
 export interface ChaseClaimWeb {
   status: string;
   outstandingAgorot: number;

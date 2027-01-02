@@ -109,6 +109,7 @@ export function WhoDecidesBody({ data }: { data: WhoDecidesData }) {
         <ul className="list-disc space-y-0.5 ps-5 text-fg-secondary">
           <li>{t('types.PRICE_LOWER.label')}</li>
           <li>{t('whoDecides.info.qty')}</li>
+          <li>{t('whoDecides.info.unbilled')}</li>
         </ul>
       </section>
       <p className="text-fg-secondary">

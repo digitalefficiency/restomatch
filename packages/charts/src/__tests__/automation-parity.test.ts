@@ -9,8 +9,8 @@ import { computeLeakHero } from '../leak-hero';
 /**
  * AC 5 (money truth): the funnel's "found" IS the hero's leak, to the agora, on
  * the canary scenarios and on a seeded month. One leak definition: AU-07 never
- * re-derives or subtracts anything; MISSING_ON_INVOICE leaves the leak only
- * through LEAK_FILTER itself (#211 LEAK_EXCLUDED_TYPES), so it adds ₪0 to both sides.
+ * re-derives or subtracts anything; MISSING_ON_INVOICE and QTY_SHORT leave the leak only
+ * through LEAK_FILTER itself (LEAK_EXCLUDED_TYPES), so they add ₪0 to both sides.
  */
 
 const db = createDb(testDbUrl());
@@ -68,7 +68,7 @@ async function sides(rid: string) {
 }
 
 describe('AU-07 parity: Σ found = owner.leakHero, exactly, in agorot', () => {
-  it('canary headline (₪32.00) + a 4-decimal unit-price scenario through the real engine', async () => {
+  it('canary headline (₪32.00, ₪16.00 of it never billed) + a 4-decimal unit-price scenario through the real engine', async () => {
     const po = poLine({ id: 'po-canary', qtyOrdered: 10, unitPriceExpected: 8.0 });
     const headline = runMatch(
       input({
@@ -95,16 +95,16 @@ describe('AU-07 parity: Σ found = owner.leakHero, exactly, in agorot', () => {
     await s.invoice('2026-10-20T08:00:00Z', '21.06', engineFindings(rounding));
 
     const { heroAgorot, weeklyFound, windowFound } = await sides(s.rid);
-    expect(heroAgorot).toBeGreaterThanOrEqual(3200);
+    expect(heroAgorot).toBe(1600 + 563); // what did not come and was not billed is no leak (owner 02.01.2027)
     expect(weeklyFound).toBe(heroAgorot);
     expect(windowFound).toBe(heroAgorot);
   });
 
-  it('a seeded month: caps, info/PRICE_LOWER/UNORDERED out, a rejected duplicate out; MISSING_ON_INVOICE adds ₪0 to both', async () => {
+  it('a seeded month: caps, info/PRICE_LOWER/UNORDERED out, a rejected duplicate out; goods nobody billed add ₪0 to both', async () => {
     const s = await seed();
     await s.invoice('2026-10-05T08:00:00Z', '100.00', [
       { type: 'PRICE_HIGHER', severity: 'block', delta: '80.00' },
-      { type: 'QTY_SHORT', severity: 'warn', delta: '45.55' }, // capped at 100.00
+      { type: 'QTY_OVER', severity: 'warn', delta: '45.55' }, // capped at 100.00
     ]);
     await s.invoice('2026-10-13T08:00:00Z', '500.00', [
       { type: 'PRICE_LOWER', severity: 'warn', delta: '12.00' },
@@ -117,16 +117,19 @@ describe('AU-07 parity: Σ found = owner.leakHero, exactly, in agorot', () => {
     expect(before.weeklyFound).toBe(before.heroAgorot);
     expect(before.heroAgorot).toBe(10037);
 
-    await s.invoice('2026-10-27T08:00:00Z', '400.00', [{ type: 'MISSING_ON_INVOICE', severity: 'warn', delta: '25.10' }]);
+    await s.invoice('2026-10-27T08:00:00Z', '400.00', [
+      { type: 'MISSING_ON_INVOICE', severity: 'warn', delta: '25.10' },
+      { type: 'QTY_SHORT', severity: 'warn', delta: '31.20' },
+    ]);
     const after = await sides(s.rid);
     expect(after.weeklyFound).toBe(after.heroAgorot);
     expect(after.windowFound).toBe(after.heroAgorot);
-    // One definition (#211, LEAK_EXCLUDED_TYPES): MISSING_ON_INVOICE adds ₪0 to both sides.
+    // One definition (LEAK_EXCLUDED_TYPES): MISSING_ON_INVOICE and QTY_SHORT add ₪0 to both sides.
     expect(after.weeklyFound - before.weeklyFound).toBe(0);
     expect(after.heroAgorot - before.heroAgorot).toBe(0);
   });
 
-  it('claimed = Σ recovery_claims.amount_agorot; the claimable share never includes PRICE_LOWER, UNORDERED_ARRIVAL or MISSING_ON_INVOICE', async () => {
+  it('claimed = Σ recovery_claims.amount_agorot; the claimable share never includes PRICE_LOWER, UNORDERED_ARRIVAL, MISSING_ON_INVOICE or QTY_SHORT', async () => {
     const s = await seed();
     const accepted = new Date('2026-10-14T09:00:00Z');
     const { invoiceId, ids } = await s.invoice('2026-10-12T08:00:00Z', '1000.00', [
@@ -134,6 +137,7 @@ describe('AU-07 parity: Σ found = owner.leakHero, exactly, in agorot', () => {
       { type: 'PRICE_LOWER', severity: 'warn', delta: '22.22', status: 'accepted' },
       { type: 'UNORDERED_ARRIVAL', severity: 'warn', delta: '33.33', status: 'accepted' },
       { type: 'MISSING_ON_INVOICE', severity: 'warn', delta: '44.44', status: 'accepted' },
+      { type: 'QTY_SHORT', severity: 'warn', delta: '55.55', status: 'accepted' },
     ]);
     await db.execute(sql`UPDATE discrepancies SET resolved_at = ${accepted.toISOString()}::timestamptz WHERE restaurant_id = ${s.rid}`);
     await db.insert(recoveryClaims).values([

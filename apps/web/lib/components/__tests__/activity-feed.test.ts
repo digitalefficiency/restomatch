@@ -198,6 +198,16 @@ describe('activity feed v2 (W2-13)', () => {
     }
   });
 
+  it('says "matches the goods received" when part of the order neither came nor was billed, never "matches the order"', () => {
+    const calm = { ...v2.metadata, leakCount: 0, leakAgorot: 0 };
+    const detail = (metadata: object, locale: 'he' | 'en') => localizeActivity({ ...v2, metadata }, locale).detail;
+    expect(detail({ ...calm, shortCount: 1 }, 'he')).toContain('תואמת לסחורה שהתקבלה');
+    expect(detail({ ...calm, shortCount: 1 }, 'en')).toBe('HaKerem Butchery · matches the goods received');
+    // A real gap beside it is the story; a row without the count reads as before.
+    expect(detail({ ...v2.metadata, shortCount: 1 }, 'he')).not.toContain('תואמת');
+    expect(detail(calm, 'he')).toContain('תואמת להזמנה ולקבלת הסחורה');
+  });
+
   it('never parses stored Hebrew: a legacy row in English shows the label plus the supplier', () => {
     const legacy = { eventType: 'invoice_matched', title: 'חשבונית 5 הותאמה', detail: 'תנובה · 3 חריגות · הפסד פוטנציאלי ₪99', metadata: { supplierName: 'תנובה' } };
     expect(localizeActivity(legacy, 'en')).toEqual({ title: 'Invoice matched', detail: 'תנובה' });

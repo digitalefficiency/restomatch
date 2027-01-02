@@ -657,9 +657,10 @@ describe('approval e-mail names the decisions', () => {
 });
 
 describe('claimability (verbs keyed by type AND claimability)', () => {
-  it('myQueue flags each row: warn/block with ₪ is claimable; info, PRICE_LOWER and ₪0 are checks', async () => {
+  it('myQueue flags each row: warn/block with ₪ is claimable; info, PRICE_LOWER, goods nobody billed and ₪0 are checks', async () => {
     const s = await seed();
-    const info = await insertD(s, { type: 'QTY_SHORT', severity: 'info', deltaAmount: '4.50' });
+    const info = await insertD(s, { type: 'QTY_OVER', severity: 'info', deltaAmount: '4.50' });
+    const short = await insertD(s, { type: 'QTY_SHORT', severity: 'warn', deltaAmount: '16.00' });
     const lower = await insertD(s, { type: 'PRICE_LOWER', severity: 'warn', deltaAmount: '-3.00' });
     const zero = await insertD(s, { type: 'UNIT_MISMATCH', severity: 'warn', deltaAmount: '0' });
     const q = await ownerOf(s).approvals.myQueue({ limit: 100 });
@@ -667,6 +668,7 @@ describe('claimability (verbs keyed by type AND claimability)', () => {
     expect(flag(s.discrepancyOwnerId)).toBe(true);
     expect(flag(s.discrepancyManagerId)).toBe(true);
     expect(flag(info.id)).toBe(false);
+    expect(flag(short.id)).toBe(false);
     expect(flag(lower.id)).toBe(false);
     expect(flag(zero.id)).toBe(false);
   });
@@ -703,7 +705,7 @@ describe('claimability (verbs keyed by type AND claimability)', () => {
       .returning();
     // Cap ₪100. The engine accepted ₪90 within tolerance (rule, no person) — waived, never claimed.
     await insertD(s, { matchRunId: mr!.id, type: 'PRICE_HIGHER', deltaAmount: '90.00', resolutionStatus: 'accepted', ruleId: 'minor-info' });
-    const open = await insertD(s, { matchRunId: mr!.id, type: 'QTY_SHORT', deltaAmount: '50.00', requiresRole: 'owner' });
+    const open = await insertD(s, { matchRunId: mr!.id, type: 'QTY_OVER', deltaAmount: '50.00', requiresRole: 'owner' });
     const q = await ownerOf(s).approvals.myQueue({ limit: 100 });
     const row = q.find((r) => r.id === open.id)!;
     expect(row.claimable).toBe(true);
@@ -725,7 +727,7 @@ describe('claimability (verbs keyed by type AND claimability)', () => {
       .values({ restaurantId: s.restaurantId, invoiceId: i!.id, overallStatus: 'major', totalDiscrepancyAmount: '0' })
       .returning();
     // Cap ₪8: a person waived ₪4 (rejected), ₪5 is still open → ₪4 left to decide.
-    await insertD(s, { matchRunId: mr!.id, type: 'QTY_SHORT', deltaAmount: '4.00', resolutionStatus: 'rejected', resolvedAt: new Date() });
+    await insertD(s, { matchRunId: mr!.id, type: 'QTY_OVER', deltaAmount: '4.00', resolutionStatus: 'rejected', resolvedAt: new Date() });
     const open = await insertD(s, { matchRunId: mr!.id, type: 'PRICE_HIGHER', deltaAmount: '5.00', requiresRole: 'owner' });
     const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit' }).format(new Date());
     const report = await computeLeakReport(db, s.restaurantId, month);
@@ -788,7 +790,7 @@ describe('G-14 Q3 round 3: one allocator — live claims first, on every screen'
   it('F1: approve ₪9, approve ₪10 (claim ₪3), reopen the ₪9 → ₪9 to decide on every screen, ₪3 claimed', async () => {
     const s = await seed();
     const { invoiceId, matchRunId } = await run(s, '12.00');
-    const c = await insertD(s, { matchRunId, type: 'QTY_SHORT', deltaAmount: '9.00' });
+    const c = await insertD(s, { matchRunId, type: 'QTY_OVER', deltaAmount: '9.00' });
     const a = await insertD(s, { matchRunId, type: 'PRICE_HIGHER', deltaAmount: '10.00' });
     await insertD(s, { matchRunId, type: 'PRICE_HIGHER', deltaAmount: '5.00' });
     await managerOf(s).approvals.approve({ discrepancyId: c.id });
@@ -868,7 +870,7 @@ describe('G-14 Q3 round 3: one allocator — live claims first, on every screen'
     const s = await seed();
     const { invoiceId, matchRunId } = await run(s, '20.00');
     const a = await insertD(s, { matchRunId, deltaAmount: '8.00' });
-    const b = await insertD(s, { matchRunId, type: 'QTY_SHORT', deltaAmount: '8.00' });
+    const b = await insertD(s, { matchRunId, type: 'QTY_OVER', deltaAmount: '8.00' });
     await managerOf(s).approvals.approve({ discrepancyId: a.id });
     await managerOf(s).approvals.approve({ discrepancyId: b.id });
     // The invoice total is corrected down to ₪10 after both ₪8 claims were made.
@@ -901,7 +903,7 @@ describe('G-14 Q3 round 3: one allocator — live claims first, on every screen'
     await db.update(invoices).set({ supplierId: sup!.id }).where(eq(invoices.id, invoiceId));
     const at = (k: number) => new Date(Date.UTC(2026, 9, 1, 8, 0, k));
     const a = await insertD(s, { matchRunId, createdAt: at(1), deltaAmount: '8.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId });
-    const b = await insertD(s, { matchRunId, createdAt: at(2), type: 'QTY_SHORT', deltaAmount: '8.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId });
+    const b = await insertD(s, { matchRunId, createdAt: at(2), type: 'QTY_OVER', deltaAmount: '8.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId });
     const [ca] = await db.insert(recoveryClaims).values({ restaurantId: s.restaurantId, discrepancyId: a.id, supplierId: sup!.id, invoiceId, amountAgorot: 800 }).returning();
     const [cb] = await db.insert(recoveryClaims).values({ restaurantId: s.restaurantId, discrepancyId: b.id, supplierId: sup!.id, invoiceId, amountAgorot: 800 }).returning();
     // The total is corrected to ₪8: A holds the cap (first), B is left at ₪0.
@@ -971,7 +973,7 @@ describe('G-14 Q3 round 3: one allocator — live claims first, on every screen'
     const two = async (total: string) => {
       const { invoiceId, matchRunId } = await run(s, total);
       const a = await insertD(s, { matchRunId, createdAt: at(1), deltaAmount: '8.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId });
-      const b = await insertD(s, { matchRunId, createdAt: at(2), type: 'QTY_SHORT', deltaAmount: '8.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId });
+      const b = await insertD(s, { matchRunId, createdAt: at(2), type: 'QTY_OVER', deltaAmount: '8.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId });
       return { invoiceId, a, b };
     };
     const claimOn = (discrepancyId: string, invoiceId: string, v: Partial<typeof recoveryClaims.$inferInsert>) =>
@@ -1065,7 +1067,7 @@ describe('G-14 Q3 round 3: one allocator — live claims first, on every screen'
     // microseconds — rows inserted in the same millisecond would tie in the mirror (a persisted line never
     // goes through it; a proposal's lines always have distinct createdAt).
     const at = (k: number) => new Date(Date.UTC(2026, 9, 1, 8, 0, k));
-    await insertD(s, { matchRunId, createdAt: at(1), type: 'QTY_SHORT', deltaAmount: '4.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId });
+    await insertD(s, { matchRunId, createdAt: at(1), type: 'UNORDERED_ITEM', deltaAmount: '4.00', resolutionStatus: 'accepted', resolvedAt: new Date(), resolvedBy: s.managerId });
     await insertD(s, { matchRunId, createdAt: at(2), deltaAmount: '3.00', resolutionStatus: 'accepted', ruleId: 'minor-info' });
     await insertD(s, { matchRunId, createdAt: at(3), deltaAmount: '5.00', resolutionStatus: 'rejected', resolvedAt: new Date(), resolvedBy: s.managerId });
     await insertD(s, { matchRunId, createdAt: at(4), deltaAmount: '6.00' });

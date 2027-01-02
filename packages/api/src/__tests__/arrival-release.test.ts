@@ -230,7 +230,8 @@ describe('a release covers the arrival and nothing else', () => {
     const linked = await me.match.runForInvoice({ invoiceId: R.invoiceId });
     const gaps = await db.select().from(discrepancies).where(eq(discrepancies.matchRunId, linked.matchRunId!));
     expect(linked.poMatched).toBe(true);
-    expect(gaps.length).toBeGreaterThan(0);
-    expect(gaps.every((g) => g.type !== 'UNORDERED_ARRIVAL' && g.resolutionStatus === 'open')).toBe(true);
+    // Each waits for its own decision. Only the units that did not come, billed as QTY_OVER, are the system's: a ₪0 twin.
+    expect(gaps.every((g) => g.type !== 'UNORDERED_ARRIVAL' && g.resolutionStatus === (g.type === 'QTY_SHORT' ? 'accepted' : 'open'))).toBe(true);
+    expect(gaps.filter((g) => g.resolutionStatus === 'open').length).toBeGreaterThan(0);
   });
 });

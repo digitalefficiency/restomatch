@@ -2,8 +2,7 @@
  * allocation-deadline — VAT invoices with no allocation number whose date is close, 08:15 IL
  * (AU-12 sends what AU-08's `allocationDeadlineItems` lists; A13).
  *
- * Nothing enqueues this queue until cron.ts gets its slot (a human change), and the option
- * `allocationCountdown` is off by default. One message per person per day, with the invoices that
+ * The option `allocationCountdown` is off by default. One message per person per day, with the invoices that
  * reached a new step of the countdown; an invoice is listed once per step to each person.
  */
 import {
