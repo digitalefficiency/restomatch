@@ -130,7 +130,7 @@ export type DecisionAction =
  * titles and the approval e-mail (packages/api DECISION_COPY — a unit test
  * locks them equal).
  *  • UNORDERED_ARRIVAL: "שייכו להזמנה" / "שלמו כפי שחויב" (released without an order, owner 01.01.2027);
- *  • PRICE_LOWER, MISSING_ON_INVOICE: only "סמן כנבדק" — no money to claim;
+ *  • PRICE_LOWER, MISSING_ON_INVOICE (and QTY_SHORT, by `claimable`): only "סמן כנבדק" — no money to claim;
  *  • DUPLICATE_INVOICE: "אל תשלם את העותק" / "שלם · זו לא כפולה";
  *  • everything else: "בקשת זיכוי · ₪X" / "שלמו כפי שחויב".
  */
@@ -198,7 +198,9 @@ export function waiveReasons(type: string): WaiveReason[] {
 export function amountLabelKey(type: string): MessageKey<Tree> {
   if (type === 'PRICE_HIGHER' || type === 'PRICE_LOWER' || type === 'TOTAL_MISMATCH') return 'amountLabel.price';
   if (type === 'VAT_MISMATCH') return 'amountLabel.vat';
-  if (type === 'QTY_SHORT' || type === 'QTY_OVER') return 'amountLabel.qty';
+  if (type === 'QTY_OVER') return 'amountLabel.qty';
+  // Did not come and was not billed (owner 02.01.2027): nothing was charged for it.
+  if (type === 'QTY_SHORT') return 'amountLabel.unbilled';
   // Ordered but never billed: nothing was charged — it is the value of the missing line.
   if (type === 'MISSING_ON_INVOICE') return 'amountLabel.missing';
   // Billed for a line nobody ordered.

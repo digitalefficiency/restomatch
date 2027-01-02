@@ -45,8 +45,8 @@ const get = (months: 3 | 6 | 12 = 6) => caller().supplierPack.get({ supplierId: 
 async function halfYear() {
   const first = await invoice(on(6, 3), 30);
   await invoice(on(5, 3), 30);
-  const third = await invoice(on(3, 3), 36, { gaps: [{ type: 'PRICE_HIGHER', delta: 60 }, { type: 'MISSING_ON_INVOICE', delta: 55 }] });
-  const fourth = await invoice(on(2, 3), 36, { gaps: [{ type: 'QTY_SHORT', delta: 36 }] });
+  const third = await invoice(on(3, 3), 36, { gaps: [{ type: 'PRICE_HIGHER', delta: 60 }, { type: 'MISSING_ON_INVOICE', delta: 55 }, { type: 'QTY_SHORT', delta: 21 }] });
+  const fourth = await invoice(on(2, 3), 36, { gaps: [{ type: 'QTY_OVER', delta: 36 }] });
   const last = await invoice(on(1, 20), 36, { gaps: [{ type: 'PRICE_HIGHER', delta: 12.5 }] });
   return { first, third, fourth, last };
 }
@@ -89,7 +89,7 @@ describe('supplierPack.get', () => {
       expect(p.record.byType.reduce((s, t) => s + t.agorot, 0)).toBe(p.record.leakAgorot);
     }
     const p = await get();
-    expect(p.record.leakAgorot).toBe(10_850); // 60 + 36 + 12.5; the line that was never billed is not in it
+    expect(p.record.leakAgorot).toBe(10_850); // 60 + 36 + 12.5; what was never billed (a whole line, or the part that did not come) is not in it
     const sum = p.record.leakAgorot! + p.risen.totalAgorot!;
     expect(JSON.stringify(p)).not.toContain(`:${sum}`);
   });

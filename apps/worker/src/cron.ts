@@ -17,15 +17,23 @@
  *                          requests (flag `recovery`, wave 1)
  *   • monthly-report     — 1st of the month at 07:45 IL: last month's
  *                          "one number" report (flag `monthlyReport`, wave 1)
+ *   • missing-docs       — 8th of the month at 08:00 IL: what is missing for
+ *                          last month (option `missingDocsReport`, AU-18)
+ *   • weekly-digest      — Sunday at 08:00 IL: the bookkeeper's week (option
+ *                          `weeklyDigest`, AU-12)
+ *   • allocation-deadline — every day at 08:15 IL: invoices whose allocation
+ *                          number is due (option `allocationCountdown`, AU-12)
  *   • ocr-sweep          — every 5 minutes: re-enqueue invoices stuck in
  *                          ocr_pending (once each)
  */
 import { makeQueue } from './queue';
+import type { AllocationDeadlineJob } from './jobs/allocationDeadline';
 import type { BaselinesJob } from './jobs/baselines';
 import type { DailyExpectationsJob } from './jobs/dailyExpectations';
 import type { EndOfDayReportJob } from './jobs/endOfDayReport';
 import type { MonthlyReportJob } from './jobs/monthlyReport';
 import type { RecoveryRemindersJob } from './jobs/recoveryReminders';
+import type { MissingDocsJob } from './jobs/missingDocs';
 import type { HealthDigestJob } from './jobs/healthDigest';
 import type { OcrSweepJob } from './jobs/ocrSweep';
 import type { OrderRemindersJob } from './jobs/orderReminders';
@@ -33,6 +41,7 @@ import type { OutboxDispatchJob } from './jobs/outboxDispatch';
 import type { PriceAlertsJob } from './jobs/priceAlerts';
 import type { RetentionJob } from './jobs/retention';
 import type { SupplierDelaysJob } from './jobs/supplierDelays';
+import type { WeeklyDigestJob } from './jobs/weeklyDigest';
 
 const dailyExpectationsQueue = makeQueue<DailyExpectationsJob>('daily-expectations');
 const baselinesQueue = makeQueue<BaselinesJob>('baselines');
@@ -44,6 +53,9 @@ const retentionQueue = makeQueue<RetentionJob>('retention');
 const priceAlertsQueue = makeQueue<PriceAlertsJob>('price-alerts');
 const recoveryRemindersQueue = makeQueue<RecoveryRemindersJob>('recovery-reminders');
 const monthlyReportQueue = makeQueue<MonthlyReportJob>('monthly-report');
+const missingDocsQueue = makeQueue<MissingDocsJob>('missing-docs');
+const weeklyDigestQueue = makeQueue<WeeklyDigestJob>('weekly-digest');
+const allocationDeadlineQueue = makeQueue<AllocationDeadlineJob>('allocation-deadline');
 const healthDigestQueue = makeQueue<HealthDigestJob>('health-digest');
 const ocrSweepQueue = makeQueue<OcrSweepJob>('ocr-sweep');
 
@@ -117,6 +129,13 @@ export async function registerCronSchedules(): Promise<void> {
     { name: 'monthly-report', data: {} },
   );
 
+  // What is missing for last month — 8th of the month at 08:00 IL (AU-18)
+  await missingDocsQueue.upsertJobScheduler(
+    'missing-docs-8th-0800',
+    { pattern: '0 8 8 * *', tz: TZ },
+    { name: 'missing-docs', data: {} },
+  );
+
   // Wave 1 monitoring: daily ops digest (queue depths, failed jobs, stale OCR,
   // outbox failures) → outbox email. Additive; no other schedule changed.
   await healthDigestQueue.upsertJobScheduler(
@@ -132,6 +151,20 @@ export async function registerCronSchedules(): Promise<void> {
     { name: 'ocr-sweep', data: {} },
   );
 
+  // The bookkeeper's week — Sunday 08:00 IL (AU-12). The 19:00 run then sends the normal evening message.
+  await weeklyDigestQueue.upsertJobScheduler(
+    'weekly-digest-sun-0800',
+    { pattern: '0 8 * * 0', tz: TZ },
+    { name: 'weekly-digest', data: {} },
+  );
+
+  // Allocation-number countdown — every day 08:15 IL (AU-12, A13). Off per restaurant by default.
+  await allocationDeadlineQueue.upsertJobScheduler(
+    'allocation-deadline-0815',
+    { pattern: '15 8 * * *', tz: TZ },
+    { name: 'allocation-deadline', data: {} },
+  );
+
   // Retention purge — every day 03:30 IL. Opt-in via RETENTION_CRON_ENABLED; even
   // when scheduled it dry-runs unless RETENTION_PURGE_ENABLED=1 (see retention.ts).
   if (RETENTION_CRON_ENABLED) {
@@ -145,7 +178,8 @@ export async function registerCronSchedules(): Promise<void> {
   console.log(
     '[cron] registered: daily-expectations(06:00), baselines(02:00), outbox-dispatch(60s), ' +
       'order-reminders(09:00), supplier-delays(10:00), end-of-day-report(19:00), price-alerts(07:00), ' +
-      'recovery-reminders(08:30), monthly-report(1st 07:45), health-digest(06:45), ocr-sweep(5m)' +
+      'recovery-reminders(08:30), monthly-report(1st 07:45), missing-docs(8th 08:00), health-digest(06:45), ocr-sweep(5m), ' +
+      'weekly-digest(Sun 08:00), allocation-deadline(08:15)' +
       (RETENTION_CRON_ENABLED ? ', retention(03:30)' : ''),
   );
 }
@@ -163,4 +197,7 @@ export async function unregisterCronSchedules(): Promise<void> {
   await priceAlertsQueue.removeJobScheduler('price-alerts-07');
   await recoveryRemindersQueue.removeJobScheduler('recovery-reminders-0830');
   await monthlyReportQueue.removeJobScheduler('monthly-report-1st-0745');
+  await missingDocsQueue.removeJobScheduler('missing-docs-8th-0800');
+  await weeklyDigestQueue.removeJobScheduler('weekly-digest-sun-0800');
+  await allocationDeadlineQueue.removeJobScheduler('allocation-deadline-0815');
 }

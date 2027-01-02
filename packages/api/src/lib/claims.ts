@@ -39,9 +39,11 @@ const SEVERITIES = new Set<string>(CLAIM_SEVERITIES);
  * Discrepancy types that are NEVER asked back from a supplier — the ONE list used by
  * approvals (isClaimableRow), these claim lines (letters, pay run), and the ₪-back
  * tracker's sync. Owner decision 31.10: MISSING_ON_INVOICE is not claimable ("לא") —
- * an ordered line that was never billed has nothing to credit.
+ * an ordered line that was never billed has nothing to credit. Owner decision 02.01.2027: the
+ * same for QTY_SHORT, units that did not come and were not billed; the supplier is asked about
+ * their stock instead (orders/stockQuestion.ts).
  */
-export const NEVER_CLAIMABLE_TYPES = ['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE'] as const;
+export const NEVER_CLAIMABLE_TYPES = ['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE', 'QTY_SHORT'] as const;
 const NEVER_CLAIMABLE = new Set<string>(NEVER_CLAIMABLE_TYPES);
 export function isNeverClaimable(type: string): boolean {
   return NEVER_CLAIMABLE.has(type);

@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { vatBasisOf } from '@restomatch/api';
-import { LEAK_EXCLUDED_TYPES } from '@restomatch/charts';
 import { heroWithMoney } from '@/lib/heroMoney';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
@@ -37,6 +36,7 @@ import { behindRows, lineAgorot } from './behind';
 import { HubHead } from './hub-head';
 import { LeakStateNote, leakStateOf } from './leak-state';
 import { MonthStrip } from './month-strip';
+import { notCounted } from './not-counted';
 import { stripMonths, stripRange } from './months';
 import { leakRows } from './rows';
 import { noDataCtaFor } from './states';
@@ -357,7 +357,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                     <p>{th('hero.calcCounted')}</p>
                     <p className="mt-1">{th('hero.calcNotCounted')}</p>
                     <ul className="list-disc ps-5 marker:text-fg-tertiary">
-                      {[...LEAK_EXCLUDED_TYPES.map((type) => discrepancyLabel(ta, type)), th('hero.calcNotDuplicate')].map((label) => (
+                      {notCounted(ta, th).map((label) => (
                         <li key={label}>{label}</li>
                       ))}
                     </ul>
