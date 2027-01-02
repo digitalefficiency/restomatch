@@ -204,6 +204,15 @@ export async function removeItem(store: OutboxStore, key: string, by: { userId: 
   return true;
 }
 
+/**
+ * Take out items that no longer wait: their screen has the server's ack, or the receipt closed.
+ * Said once, as bookkeeping: whoever counts what waits counts again, and no drain starts for it.
+ */
+export async function removeSettled(store: OutboxStore, keys: string[]): Promise<void> {
+  for (const key of keys) await store.remove(key);
+  if (keys.length) announce('drain');
+}
+
 /** The user was shown these stuck items: start their 14-day clock (once). */
 export async function markWarned(store: OutboxStore, keys: string[], now = Date.now()): Promise<void> {
   for (const key of keys) {
@@ -465,6 +474,19 @@ export function countOutbox(items: OutboxItem[], scope: OutboxScope): OutboxCoun
     if (i.status === 'parked') c.parked += 1;
   }
   return c;
+}
+
+/** With a connection a count is on its way for under a second: only what waits longer than this is said. */
+export const WAITING_SAID_AFTER_MS = 2_000;
+
+/**
+ * In how long "N ממתינים" is due for these items: now without a connection, otherwise once the oldest of them
+ * has waited. Null when nothing waits.
+ */
+export function waitingSaidIn(items: ReadonlyArray<Pick<OutboxItem, 'createdAt'>>, online: boolean, now = Date.now()): number | null {
+  if (items.length === 0) return null;
+  if (!online) return 0;
+  return Math.max(0, Math.min(...items.map((i) => i.createdAt)) + WAITING_SAID_AFTER_MS - now);
 }
 
 /* ── adapters ──────────────────────────────────────────────────────────── */

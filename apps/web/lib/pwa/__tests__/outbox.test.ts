@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BACKOFF_MAX_MS,
   OutboxHeldError,
+  WAITING_SAID_AFTER_MS,
   WARNED_RETENTION_MS,
   backoffMs,
   countOutbox,
@@ -15,6 +16,7 @@ import {
   resetOutboxKinds,
   retryItem,
   sweepExpired,
+  waitingSaidIn,
   type GroupLock,
 } from '../outbox';
 import {
@@ -368,6 +370,68 @@ describe("grLine kind: W1-06's localStorage rows migrate with zero loss", () => 
     storage.save([]); // receipt closed
     await vi.waitFor(async () => expect(await store.list()).toEqual([]));
     expect(ls.has('rm-rcv-lines:u-1:po-1')).toBe(false);
+  });
+
+  it('a row that left the phone is announced, so what the chip counts is what still waits', async () => {
+    installWindow();
+    const store = memoryOutboxStore();
+    // The chip (ReceiverPwa) counts the waiting rows again on every announcement, and only then.
+    let chip = 0;
+    let counting: Promise<void> = Promise.resolve();
+    const sources: Array<string | undefined> = [];
+    (window as unknown as { dispatchEvent: (e: Event) => boolean }).dispatchEvent = (e) => {
+      sources.push((e as CustomEvent<{ source?: string }>).detail?.source);
+      counting = counting.then(async () => {
+        chip = countOutbox(await store.list(), A).waiting;
+      });
+      return true;
+    };
+    const settled = async () => {
+      await new Promise((r) => setTimeout(r, 0));
+      await counting;
+    };
+    const storage = fieldLineStorage('rm-rcv-lines:u-1:po-1', A, store);
+    storage.save([line('l1', 3), line('l2', 1), line('l3', 7)]);
+    await vi.waitFor(async () => expect(await store.list()).toHaveLength(3));
+    await settled();
+    expect(chip).toBe(3);
+
+    storage.save([line('l2', 1), line('l3', 7)]); // the server has l1
+    await vi.waitFor(async () => expect(await store.list()).toHaveLength(2));
+    await settled();
+    expect(chip).toBe(2);
+
+    sources.length = 0;
+    storage.save([]); // the receipt closed
+    await vi.waitFor(async () => expect(await store.list()).toEqual([]));
+    await settled();
+    expect(chip).toBe(0);
+    // Once for all of them, and never as new work: nothing is left for the drainer to send.
+    expect(sources).toEqual(['drain']);
+
+    storage.save([]); // nothing to take out, nothing to say
+    await settled();
+    expect(sources).toHaveLength(1);
+  });
+});
+
+describe('when "N waiting" is said', () => {
+  const at = (createdAt: number) => ({ createdAt });
+
+  it('nothing waits: nothing to say, on or off the line', () => {
+    expect(waitingSaidIn([], true, 10_000)).toBeNull();
+    expect(waitingSaidIn([], false, 10_000)).toBeNull();
+  });
+
+  it('without a connection it is said at once', () => {
+    expect(waitingSaidIn([at(10_000)], false, 10_000)).toBe(0);
+  });
+
+  it('with a connection only what stays is said: the oldest item has to wait first', () => {
+    expect(waitingSaidIn([at(10_000)], true, 10_000)).toBe(WAITING_SAID_AFTER_MS);
+    expect(waitingSaidIn([at(10_000), at(9_000)], true, 10_000)).toBe(WAITING_SAID_AFTER_MS - 1_000);
+    expect(waitingSaidIn([at(10_000 - WAITING_SAID_AFTER_MS), at(10_000)], true, 10_000)).toBe(0);
+    expect(waitingSaidIn([at(0)], true, 10_000)).toBe(0);
   });
 });
 

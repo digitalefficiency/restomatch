@@ -14,7 +14,7 @@ import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
 import { ensurePhotosMigrated } from './fieldOutbox';
 import { SNAPSHOT_OWNER_ATTR, keptDay, markSnapshot, refreshFieldSnapshot, snapshotDue, snapshotOwnerKey } from './fieldSnapshot';
 import { QUEUE_EVENT, idbAvailable, queueDbExists } from './offlineQueue';
-import { OUTBOX_EVENT, countOutbox, idbOutboxStore, type DrainResult, type OutboxItem } from './outbox';
+import { OUTBOX_EVENT, countOutbox, idbOutboxStore, waitingSaidIn, type DrainResult, type OutboxItem } from './outbox';
 import { OutboxStatusSheet } from './OutboxStatusSheet';
 import { DRAINED_EVENT, drainNow } from './useOutboxDrainer';
 import { useReauthResumed } from './useReauthResumed';
@@ -89,6 +89,7 @@ export function ReceiverPwa({
   const [queued, setQueued] = useState(0);
   const [photosOnly, setPhotosOnly] = useState(true);
   const [items, setItems] = useState<OutboxItem[]>([]);
+  const [waitingSaid, setWaitingSaid] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [others, setOthers] = useState(0);
   const [syncingShown, setSyncingShown] = useState(false);
@@ -201,6 +202,15 @@ export function ReceiverPwa({
     return () => clearTimeout(id);
   }, [attributed]);
 
+  // Counting with a connection, each line is saved within a second: the chip speaks of what stays, not of every tick.
+  useEffect(() => {
+    const wait = waitingSaidIn(items, online);
+    setWaitingSaid(wait === 0);
+    if (!wait) return;
+    const id = setTimeout(() => setWaitingSaid(true), wait);
+    return () => clearTimeout(id);
+  }, [items, online]);
+
   const names = [...new Set(attributed.map((a) => a.capturedByName ?? tr('pwa.someoneElse')))].join(', ');
 
   // This chip (offline + queued-photo count) is the one offline indicator on
@@ -256,7 +266,7 @@ export function ReceiverPwa({
             icon: <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />,
             text: tr('pwa.signInToUpload'),
           }
-      : queued > 0
+      : queued > 0 && waitingSaid
         ? {
             testId: 'pwa-sync-banner',
             icon: <UploadCloud className="h-4 w-4 shrink-0" aria-hidden="true" />,
@@ -272,10 +282,6 @@ export function ReceiverPwa({
                   : tr('pwa.capturedByMany', { count: formatNumber(attributed.length, locale), names }),
             }
           : null;
-  // On the receiver's two lists a chip with nothing to tap is a status pill (DS3 SPEC: 22 px, 12 px text):
-  // it fits in the strip between the bar and the page title, so without a connection the title stays readable.
-  const pill = chip !== null && listedAt !== undefined && queued === 0;
-
   return (
     <>
       <link rel="manifest" href="/pwa/manifest.webmanifest" />
@@ -285,51 +291,55 @@ export function ReceiverPwa({
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <style>{INSTALLED_CSS}</style>
 
-      {/* Fixed, out of the flow: appearing or leaving never moves the page (CLS ≤ 0.05).
+      {/* Fixed, out of the flow: appearing or leaving never moves the page (CLS ≤ 0.05). A status pill (DS3 SPEC:
+          22 px, 12 px text), so it fits in the strip between the bar and what the page opens with: the title of a
+          list stays readable, and the way back from a delivery stays readable and takes its taps.
           It also says whom this page was drawn for: only that owner's copy is ever kept (fieldSnapshot). */}
       <div
         {...{ [SNAPSHOT_OWNER_ATTR]: snapshotOwnerKey({ userId, restaurantId, role }) }}
-        className="pointer-events-none fixed inset-x-0 z-40 flex flex-col items-center gap-2 px-4"
-        style={{ top: `calc(var(--rm-header-h, 4.25rem) + ${pill ? '0.125rem' : '0.5rem'})` }}
+        className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center gap-2 px-4"
+        // The bar is not enlarged with the content (large text), so its height is divided back.
+        style={{ top: 'calc((var(--rm-header-h, 4.25rem) + 0.125rem) / var(--text-zoom, 1))' }}
       >
         <div role="status" aria-live="polite" className="contents">
           {chip ? (
             <p
               data-testid={chip.testId}
-              className={`pointer-events-auto inline-flex max-w-full items-center rounded-full border border-line bg-surface font-medium text-ink shadow-card ${
-                pill ? 'gap-1.5 px-3 py-0.5 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5' : 'gap-2 px-4 py-2 text-sm'
-              }`}
+              className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-full border border-line bg-surface px-3 py-0.5 text-xs font-medium text-ink shadow-card"
             >
-              {chip.icon}
-              {/* One sentence: on a narrow phone it wraps between its facts, not into columns. */}
-              <span className="min-w-0">
-                {chip.text}
-                {fromDay ? (
-                  <>
-                    {' · '}
-                    <span data-testid="pwa-kept-day" className="inline-block tabular-nums">
-                      {fromDay}
-                    </span>
-                  </>
-                ) : null}
-                {!online && queued > 0 ? (
-                  <>
-                    {' · '}
-                    <span data-testid="pwa-queue-count" className="inline-block text-muted">
-                      {queuedText}
-                    </span>
-                  </>
-                ) : null}
+              {/* One sentence: on a narrow phone it wraps between its facts, and what waits goes down together with its "details". */}
+              <span className="flex min-w-0 items-center gap-1.5 [&>svg]:h-3.5 [&>svg]:w-3.5">
+                {chip.icon}
+                <span className="min-w-0">
+                  {chip.text}
+                  {fromDay ? (
+                    <>
+                      {' · '}
+                      <span data-testid="pwa-kept-day" className="inline-block tabular-nums">
+                        {fromDay}
+                      </span>
+                    </>
+                  ) : null}
+                  {!online && queued > 0 ? ' ·' : null}
+                </span>
               </span>
               {queued > 0 ? (
-                <button
-                  type="button"
-                  data-testid="pwa-outbox-open"
-                  onClick={() => setStatusOpen(true)}
-                  className="-my-2 -me-3 inline-flex min-h-12 shrink-0 items-center rounded-full px-3 font-semibold text-primary underline underline-offset-4"
-                >
-                  {tr('pwa.details')}
-                </button>
+                <span className="flex grow items-center">
+                  {!online ? (
+                    <span data-testid="pwa-queue-count" className="text-muted">
+                      {queuedText}
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    data-testid="pwa-outbox-open"
+                    onClick={() => setStatusOpen(true)}
+                    // A thumb's 48 px around a 12 px word, at the far end: over empty space, not over the page's first line.
+                    className="-my-4 -me-3 ms-auto inline-flex min-h-12 shrink-0 items-center rounded-full px-3 font-semibold text-primary underline underline-offset-4"
+                  >
+                    {tr('pwa.details')}
+                  </button>
+                </span>
               ) : null}
             </p>
           ) : null}
