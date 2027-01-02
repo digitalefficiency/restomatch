@@ -149,6 +149,14 @@ export function sumIls(values: number[]): number {
   return values.reduce((acc, v) => acc + Math.round(v * 100), 0) / 100;
 }
 
+/**
+ * Goods that did not come, and that no invoice billed: nothing to credit, so the slip asks the supplier whether they are
+ * out of them (owner, 02.01.2027). One rule with the order page's question (`orders/stockQuestion.ts`).
+ */
+export function asksForStock(slipLines: SlipLine[], tolerance?: QtyTolerance): boolean {
+  return slipLines.some((l) => l.issues.includes('short') && l.received !== null && cameLess(l.ordered, Math.max(l.received, l.invoiced ?? 0), tolerance));
+}
+
 /** Does this receipt need a slip at all? */
 export function needsSlip(slipLines: SlipLine[], duplicateNumber: string | null): boolean {
   return Boolean(duplicateNumber) || slipLines.length > 0;

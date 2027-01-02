@@ -135,6 +135,7 @@ export const he = {
     pendingLink: 'ממתינה לשיוך להזמנה',
     noPo: 'ללא הזמנה מקושרת',
     matches: 'תואמת להזמנה ולקבלת הסחורה',
+    matchesReceipt: 'תואמת לסחורה שהתקבלה',
     alert: '{gaps}, סה״כ {amount} בפערים',
     alertReview: 'לבדיקה',
   },

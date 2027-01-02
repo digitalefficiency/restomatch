@@ -119,6 +119,7 @@ export const en = {
     pendingLink: 'waiting to be linked to an order',
     noPo: 'no order linked',
     matches: 'matches the order and the goods receipt',
+    matchesReceipt: 'matches the goods received',
     alert: '{gaps}, {amount} in discrepancies in total',
     alertReview: 'to review',
   },

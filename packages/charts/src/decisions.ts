@@ -71,14 +71,15 @@ export const DECISION_TO_STATUS: Readonly<Record<Decision, { status: ResolutionS
 
 /**
  * Never leak, whatever is decided: an under-charge, a delivery waiting for its PO link,
- * and an ordered line the invoice never billed (owner 31.10: MISSING_ON_INVOICE is out
- * of the leak and never claimed — train-B #211 adds it to LEAK_FILTER). The same set as
- * #211's LEAK_EXCLUDED_TYPES; slice b points both at one list.
+ * an ordered line the invoice never billed (owner 31.10: MISSING_ON_INVOICE is out of the
+ * leak and never claimed), and units that did not come and were not billed (owner 02.01.2027:
+ * QTY_SHORT). The same set as LEAK_EXCLUDED_TYPES; slice b points both at one list.
  */
 export const NEVER_LEAK_TYPES: ReadonlySet<DiscrepancyType> = new Set<DiscrepancyType>([
   'PRICE_LOWER',
   'UNORDERED_ARRIVAL',
   'MISSING_ON_INVOICE',
+  'QTY_SHORT',
 ]);
 
 export interface DecisionRule {

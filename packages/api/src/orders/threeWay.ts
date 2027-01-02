@@ -10,7 +10,8 @@ import { countedLineSql } from '../match/receiptTruth';
  * - billed   = the invoice line a discrepancy pairs with this PO line, else the
  *              invoice line of the same product+unit, in the invoices the match
  *              runs tie to this PO (latest run per invoice);
- * - gap ₪    = Σ |deltaAmount| of that line's discrepancies in those runs.
+ * - gap ₪    = Σ |deltaAmount| of that line's discrepancies in those runs; goods nobody billed carry
+ *              none, since nothing was paid for them (owner, 31.10 and 02.01.2027).
  * Unknown stays null (never ₪0), and so does a line nobody counted: 0 says it did not come.
  */
 export interface ThreeWayLine {
@@ -24,6 +25,9 @@ export interface ThreeWayLine {
   unitPriceBilled: number | null;
   gapIls: number | null;
 }
+
+/** What was ordered and not billed: a line missing from the invoice, units that did not come. */
+const NEVER_BILLED: ReadonlySet<string> = new Set(['MISSING_ON_INVOICE', 'QTY_SHORT']);
 
 export async function buildThreeWay(
   db: Database,
@@ -69,6 +73,7 @@ export async function buildThreeWay(
   const discs = runIds.length
     ? await db
         .select({
+          type: discrepancies.type,
           poLineId: discrepancies.poLineId,
           invoiceLineId: discrepancies.invoiceLineId,
           delta: discrepancies.deltaAmount,
@@ -89,7 +94,7 @@ export async function buildThreeWay(
     }
     if (inv) used.add(inv.id);
     const gap = invoiceIds.length
-      ? Math.round(mine.reduce((s, d) => s + Math.abs(Number(d.delta ?? 0)) * 100, 0)) / 100
+      ? Math.round(mine.filter((d) => !NEVER_BILLED.has(d.type)).reduce((s, d) => s + Math.abs(Number(d.delta ?? 0)) * 100, 0)) / 100
       : null;
     if (gap !== null && gapTotal !== null) gapTotal = Math.round((gapTotal + gap) * 100) / 100;
     return {

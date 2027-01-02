@@ -201,6 +201,7 @@ export const receiving: Shape<typeof he> = {
     atStake: 'ኣብ ክትዕ ዘሎ መጠን', // review
     quantitiesOnly: 'ብዝሒ ጥራይ',
     total: 'ጠቕላላ ንምምላስ (credit note)', // review: "credit note" wording
+    askStock: 'ኣብ መኽዘንኩም ሕጽረት ኣሎ ዶ፣ ነቲ ዝጎደለኸ መዓስ ክንቅበሎ ንኽእል?', // review
     computing: 'ናይ ምንጽጻር ሲስተም ገንዘብ ይሕሰብ ኣሎ…',
     afterClose: 'መጠን ₪ ምቕባል ምስ ተዓጽወ ይውሰን — ናይ ምንጽጻር ሲስተም ምስ ብሓቂ ዝተቘጽረ የነጻጽሮ።', // review
     slow: 'ሕሳብ ካብ ልሙድ ንላዕሊ ግዜ ይወስድ ኣሎ። ብዝሒ ኣብዚ ኣሎ፤ ₪ ደሓር ክመጽእ እዩ።', // review

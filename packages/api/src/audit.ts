@@ -115,6 +115,7 @@ export type AuditAction =
   | 'order.amended'
   | 'order.supplier_changes_handled'
   | 'order.supplier_changes_reopened'
+  | 'order.stock_asked' // the question about what did not come, taken out to the person's own WhatsApp, mail or clipboard
   // Order autopilot (W3-09 / AU-11, orchestrator 14.11)
   | 'order.prepared_draft_created'
   | 'order.prepared_draft_opened'

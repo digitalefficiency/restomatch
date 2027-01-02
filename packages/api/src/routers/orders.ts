@@ -38,6 +38,7 @@ import { dismissAutopilotDraft, listAutopilotDrafts } from '../orders/autopilot'
 import { withIdempotency } from '../lib/idempotency';
 import { ORDER_VIEWS, orderViewConditions } from '../orders/views';
 import { changesHandledSql, readChangesHandled, setChangesHandled } from '../orders/changesHandled';
+import { markStockAsked, stockQuestion } from '../orders/stockQuestion';
 import { buildThreeWay } from '../orders/threeWay';
 import { assertNoReceipt, lockPo, markSentManually as markPoSentManually, supplierAddress } from '../orders/manualSend';
 import { assertPoOwned, assertSupplierOwned } from '../tenant';
@@ -717,6 +718,20 @@ export const ordersRouter = router({
       await assertPoOwned(ctx.db, input.poId, restaurantId);
       return setChangesHandled(ctx.db, { restaurantId, userId: ctx.session.userId, ...input });
     }),
+
+  /** What did not come, and the text that asks the supplier whether they are out of it. Null: nothing to ask. */
+  stockQuestion: orderWriteProcedure.input(z.object({ poId: z.string().uuid() }).strict()).query(async ({ ctx, input }) => {
+    const restaurantId = ctx.session.restaurantId;
+    await assertPoOwned(ctx.db, input.poId, restaurantId);
+    return stockQuestion(ctx.db, { restaurantId, poId: input.poId });
+  }),
+
+  /** The question was copied or opened in the person's own WhatsApp or mail. Nothing is sent from here. */
+  markStockAsked: orderWriteProcedure.input(z.object({ poId: z.string().uuid() }).strict()).mutation(async ({ ctx, input }) => {
+    const restaurantId = ctx.session.restaurantId;
+    await assertPoOwned(ctx.db, input.poId, restaurantId);
+    return markStockAsked(ctx.db, { restaurantId, userId: ctx.session.userId, poId: input.poId });
+  }),
 
   createDraft: chefProcedure
     .input(

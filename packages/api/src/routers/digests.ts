@@ -11,7 +11,6 @@ import {
   waitingSections,
   weeklyData,
   weeklyDigest,
-  weeklyEvening,
   weekStartOf,
   type BriefMessage,
 } from '../briefs';
@@ -69,19 +68,18 @@ export const digestsRouter = router({
       const day = { start, end: startOfDayInTz(new Date(today.getTime() + 36 * 3_600_000), TZ) };
       const ctxOf = { restaurantId: rid, baseUrl: appBaseUrl(), locale: input.locale };
 
-      const eveningOn = automationOption(settings, 'eveningDigest');
-      const facts = eveningOn ? await eveningFacts(ctx.db, { session: ctx.session, settings, now, day }) : null;
-      const sections = automationOption(settings, 'slaNudge')
-        ? waitingSections(ctxOf, role, dueWaiting(await waitingGaps(ctx.db, rid, now)))
-        : [];
-      const evening = { ...(facts ? eveningInputFor(facts, role) : { role }), ...ctxOf, ilDate, days, sections };
-
       let message: BriefMessage | null;
       if (input.kind === 'evening') {
-        message = eveningBrief(evening);
+        const eveningOn = automationOption(settings, 'eveningDigest');
+        const facts = eveningOn ? await eveningFacts(ctx.db, { session: ctx.session, settings, now, day }) : null;
+        const sections = automationOption(settings, 'slaNudge')
+          ? waitingSections(ctxOf, role, dueWaiting(await waitingGaps(ctx.db, rid, now)))
+          : [];
+        message = eveningBrief({ ...(facts ? eveningInputFor(facts, role) : { role }), ...ctxOf, ilDate, days, sections });
       } else {
+        // The Sunday 08:00 message: the week alone. The evening keeps its own message.
         const data = await weeklyData(ctx.db, { session: ctx.session, settings, now, weekStart: weekStartOf(ilDate) });
-        message = weeklyDigest(data, { ...ctxOf, evening: weeklyEvening(evening) });
+        message = weeklyDigest(data, ctxOf);
       }
       return {
         kind: input.kind,

@@ -21,7 +21,7 @@ import { e2eSql } from './helpers';
 const TZ = 'Asia/Jerusalem';
 
 export interface SeedMonthFacts {
-  /** Leak findings (warn/block, not PRICE_LOWER / UNORDERED_ARRIVAL, ≠ ₪0) on the demo tenant. */
+  /** Leak findings (warn/block, not an under-charge, a missing PO link or goods never billed, ≠ ₪0) on the demo tenant. */
   leakFindings: number;
   /** Invoices carrying at least one of those findings. */
   leakInvoices: number;
@@ -80,7 +80,7 @@ export async function seedMonthFacts(offset: 0 | -1, now = new Date()): Promise<
       leak as (
         select * from d
         where severity in ('warn', 'block')
-          and type not in ('PRICE_LOWER', 'UNORDERED_ARRIVAL')
+          and type not in ('PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE', 'QTY_SHORT')
           and not (type = 'DUPLICATE_INVOICE' and resolution_status = 'rejected')
           and abs(coalesce(delta_amount, 0)) > 0
       )

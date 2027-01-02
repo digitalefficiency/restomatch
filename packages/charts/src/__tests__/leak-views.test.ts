@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createDb,
+  creditNotes,
   discrepancies,
   invoiceLines,
   invoices,
@@ -16,6 +17,7 @@ import { computeLeakGrouped, computeLeakSummary, computeLeakTrend } from '../lea
 const db = createDb(testDbUrl());
 
 async function resetDb() {
+  await db.delete(creditNotes);
   await db.delete(discrepancies);
   await db.delete(matchRuns);
   await db.delete(invoiceLines);
@@ -122,7 +124,7 @@ async function demo() {
     date: SEP,
     excl: '800',
     incl: '944',
-    d: [{ type: 'QTY_SHORT', severity: 'warn', delta: '30', product: 'veg' }],
+    d: [{ type: 'QTY_OVER', severity: 'warn', delta: '30', product: 'veg' }],
   });
   await t.invoice({
     supplier: 'butcher',
@@ -142,6 +144,71 @@ describe('computeLeakSummary', () => {
     expect(view).toEqual(hero);
     expect(view.leakIls).toBe(70);
     expect(view.spendIls).toBe(1500);
+  });
+
+  it('a copy a person confirmed (AU-10) and a page paid with another invoice wait for nothing, as in the hero', async () => {
+    const t = await demo();
+    const carrier = await t.invoice({ supplier: 'butcher', date: OCT, excl: '300', incl: '354' });
+    const paper = (raw: Record<string, unknown>, incl: string) =>
+      db.insert(invoices).values({
+        restaurantId: t.restaurantId,
+        supplierId: t.butcherId,
+        invoiceDate: OCT,
+        totalExclVat: incl,
+        totalInclVat: incl,
+        status: 'parsed',
+        source: 'photo',
+        ocrPayload: { raw } as never,
+      });
+    await paper({ duplicateOf: { invoiceId: carrier, basis: 'cross_channel' } }, '354');
+    await paper({ paidWith: { invoiceId: carrier } }, '118');
+    await paper({}, '590'); // the only one that waits to be linked
+
+    const hero = await computeLeakHero(db, t.restaurantId, { now: NOW });
+    const view = await computeLeakSummary(db, t.restaurantId, { period: 'this_month', now: NOW });
+    expect(view).toEqual(hero);
+    expect([view.pendingLinkCount, view.pendingLinkIls]).toEqual([1, 590]);
+  });
+
+  it("a supplier's credit note, waiting or recorded, and a delivery note wait for nothing, as in the hero", async () => {
+    const t = await demo();
+    const paper = async (kind: string | null, incl: string, unlinked = false) => {
+      const [row] = await db
+        .insert(invoices)
+        .values({
+          restaurantId: t.restaurantId,
+          supplierId: t.butcherId,
+          invoiceDate: OCT,
+          totalExclVat: incl,
+          totalInclVat: incl,
+          status: 'parsed',
+          source: 'photo',
+          ocrPayload: { raw: { ...(kind ? { kind } : {}), reviewReasons: unlinked ? ['unlinked'] : [] } } as never,
+        })
+        .returning({ id: invoices.id });
+      // A line that is no known product yet: the "same product?" question of an invoice.
+      if (unlinked) await db.insert(invoiceLines).values({ invoiceId: row!.id, rawDescription: 'unknown item', qtyBilled: '1', unit: 'kg', unitPriceBilled: incl, lineTotal: incl });
+      return row!.id;
+    };
+    await paper('credit_note', '354', true);
+    await paper('delivery_note', '118');
+    const recorded = await paper('credit_note', '236');
+    await db.insert(creditNotes).values({
+      restaurantId: t.restaurantId,
+      supplierId: t.butcherId,
+      amountAgorot: 20000,
+      issuedOn: '2026-10-05',
+      source: 'manual',
+      idempotencyKey: recorded,
+    });
+    await paper(null, '590'); // an invoice that waits to be linked
+    await paper(null, '472', true); // an invoice that waits for a product answer
+
+    const hero = await computeLeakHero(db, t.restaurantId, { now: NOW });
+    const view = await computeLeakSummary(db, t.restaurantId, { period: 'this_month', now: NOW });
+    expect(view).toEqual(hero);
+    expect([view.pendingLinkCount, view.pendingLinkIls]).toEqual([1, 590]);
+    expect([view.awaitingQuestionCount, view.awaitingQuestionIls]).toEqual([1, 472]);
   });
 
   it('last_month equals the hero for monthOffset -1; custom range equals the same month', async () => {
@@ -194,7 +261,7 @@ describe('computeLeakSummary', () => {
       date: new Date('2026-09-25T08:00:00Z'),
       excl: '100',
       incl: '118',
-      d: [{ type: 'QTY_SHORT', severity: 'warn', delta: '12', product: 'veg' }],
+      d: [{ type: 'QTY_OVER', severity: 'warn', delta: '12', product: 'veg' }],
     });
     const prev = await computeLeakSummary(db, t.restaurantId, { period: 'this_month', now: NOW }, 'prev');
     expect(prev.leakIls).toBe(30); // Sep 10 only
@@ -284,7 +351,7 @@ describe('computeLeakGrouped', () => {
   it('compare period groups use the shifted range', async () => {
     const t = await demo();
     const prev = await computeLeakGrouped(db, t.restaurantId, { period: 'this_month', now: NOW }, 'type', 'prev');
-    expect(prev.map((r) => [r.key, r.leakIls])).toEqual([['QTY_SHORT', 30]]);
+    expect(prev.map((r) => [r.key, r.leakIls])).toEqual([['QTY_OVER', 30]]);
   });
 });
 

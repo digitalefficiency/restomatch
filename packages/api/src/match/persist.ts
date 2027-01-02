@@ -292,18 +292,20 @@ export async function loadPriorDecisions(
  * The feed's story for a match, on the SAME rule as the dashboard hero
  * (packages/charts LEAK_FILTER + per-invoice cap): leak = Σ|delta| of warn/block
  * findings of a leak type (charts LEAK_EXCLUDED_TYPES: not an under-charge, not
- * UNORDERED_ARRIVAL — no PO yet, "pending", calm — not MISSING_ON_INVOICE) and not
- * a duplicate a person rejected; capped at the
+ * UNORDERED_ARRIVAL — no PO yet, "pending", calm — not goods nobody billed:
+ * MISSING_ON_INVOICE, QTY_SHORT) and not a duplicate a person rejected; capped at the
  * invoice total. So a no-PO invoice reads "ממתינה לשיוך להזמנה", not "הפסד
  * פוטנציאלי ₪1,273" while the hero calls it pending; a clean match reads "תואמת
- * להזמנה ולקבלה", never "0 חריגות · ₪0". Shared by persistMatchRun and the seed.
+ * להזמנה ולקבלה", never "0 חריגות · ₪0"; and when part of the order did not come and
+ * was not billed it reads "תואמת לסחורה שהתקבלה", never the order. Shared by
+ * persistMatchRun and the seed.
  */
 export function matchActivitySummary(
   findings: { type: string; severity: string; deltaAmount: number; resolutionStatus: string }[],
   invoiceTotalInclVat: number,
   /** Was the invoice checked against a PO? (persist: input.poLines.length > 0). */
   opts: { poMatched?: boolean } = {},
-): { detail: string; leakCount: number; leakIls: number; pendingLink: boolean; poMatched: boolean; reviewCount: number } {
+): { detail: string; leakCount: number; leakIls: number; pendingLink: boolean; poMatched: boolean; reviewCount: number; shortCount: number } {
   const pendingLink = findings.some(
     (f) => f.type === 'UNORDERED_ARRIVAL' && (f.resolutionStatus === 'open' || f.resolutionStatus === 'escalated'),
   );
@@ -326,6 +328,10 @@ export function matchActivitySummary(
       f.type !== 'UNORDERED_ARRIVAL' &&
       !leaking.includes(f),
   ).length;
+  // Goods that neither came nor were billed: no leak and nobody's decision, but not "as ordered" either.
+  const shortCount = findings.filter(
+    (f) => f.type === 'QTY_SHORT' && (f.severity === 'warn' || f.severity === 'block') && Math.abs(f.deltaAmount) > 0,
+  ).length;
   // Worded from the actual findings: the PO state first, then the loss, then
   // anything left to check — "matches" only when there was a PO and nothing is open.
   const parts: string[] = [];
@@ -336,15 +342,15 @@ export function matchActivitySummary(
   } else if (reviewCount > 0) {
     parts.push(say(MS.toReview, { count: reviewCount }));
   } else if (poMatched) {
-    parts.push(MS.matches);
+    parts.push(shortCount > 0 ? MS.matchesReceipt : MS.matches);
   }
-  return { detail: parts.join(' · '), leakCount: leaking.length, leakIls, pendingLink, poMatched, reviewCount };
+  return { detail: parts.join(' · '), leakCount: leaking.length, leakIls, pendingLink, poMatched, reviewCount, shortCount };
 }
 
 /**
  * The decision alert (push / WhatsApp / the approval email): the hero's leak rule
- * (matchActivitySummary), never the engine total — a MISSING_ON_INVOICE or an info
- * line is never ₪ at risk. A review-only match names no ₪.
+ * (matchActivitySummary), never the engine total — goods nobody billed or an info
+ * line are never ₪ at risk. A review-only match names no ₪.
  */
 export function matchAlert(s: { leakCount: number; leakIls: number; reviewCount: number; pendingLink: boolean }): {
   summary: string;
@@ -569,6 +575,7 @@ export async function persistMatchRun(
       pendingLink: feed.pendingLink,
       poMatched: feed.poMatched,
       reviewCount: feed.reviewCount,
+      shortCount: feed.shortCount,
       // What a duplicate matched, so a re-match can tell "same duplicate" (keep the decision) from a new one.
       ...(result.discrepancies.some((d) => d.type === 'DUPLICATE_INVOICE') ? { duplicateKey: duplicateKeyOf(input) } : {}),
       status: result.status,

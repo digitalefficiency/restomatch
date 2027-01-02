@@ -117,6 +117,7 @@ What a default run does:
   - A paid invoice keeps its claims, and "נתפס" is measured at decision time.
   - שוטף+N = end of month + N, with a warning at the Payment-Delays law limit.
   - Undecided gaps are never sent to suppliers (decision 18).
+  - Goods that did not come **and were not billed** (QTY_SHORT): no credit request and not in the leak; the supplier is asked whether they are out of them (owner, 02.01.2027). Goods that were billed and did not come (QTY_OVER) stay a gap and a credit request.
   - One channel per state (19): an offset before payment, a credit claim after it, never both.
 - **Product:** a 30-day Pro trial. The old mobile app is FROZEN.
 - **Alerts:** none 23:00–06:00 or on Shabbat, at most 6 per person per day. An overdue-claim reminder is a draft that sends only on a click.

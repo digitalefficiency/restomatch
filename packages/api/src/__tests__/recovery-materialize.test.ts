@@ -129,8 +129,8 @@ describe('materializeClaims (claims at decision)', () => {
     expect(c).toMatchObject({ status: 'claimed', amountAgorot: 10000 });
   });
 
-  it('never claims a MISSING_ON_INVOICE (owner decision 31.10), nor PRICE_LOWER / UNORDERED_ARRIVAL', async () => {
-    expect([...NEVER_CLAIMABLE_TYPES].sort()).toEqual(['MISSING_ON_INVOICE', 'PRICE_LOWER', 'UNORDERED_ARRIVAL']);
+  it('never claims goods nobody billed (owner decisions 31.10 and 02.01.2027), nor PRICE_LOWER / UNORDERED_ARRIVAL', async () => {
+    expect([...NEVER_CLAIMABLE_TYPES].sort()).toEqual(['MISSING_ON_INVOICE', 'PRICE_LOWER', 'QTY_SHORT', 'UNORDERED_ARRIVAL']);
     for (const type of NEVER_CLAIMABLE_TYPES) {
       await db.update(discrepancies).set({ type }).where(eq(discrepancies.id, T.discrepancyId));
       expect(await decide('accepted', new Date())).toBe(0);

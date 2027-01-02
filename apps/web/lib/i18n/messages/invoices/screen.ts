@@ -77,6 +77,7 @@ export const screenHe = {
     },
     checked: '{count, plural, one {החשבונית נבדקה מול ההזמנה והקבלה, נמצא פער אחד} other {החשבונית נבדקה מול ההזמנה והקבלה, נמצאו {count} פערים}}',
     checkedNone: 'החשבונית נבדקה מול ההזמנה והקבלה, ולא נמצא פער',
+    checkedShort: 'החשבונית נבדקה מול ההזמנה והקבלה: חלק מהסחורה לא הגיע ולא חויב',
     /** Goods that came without an order: what was counted is all there is to check against. */
     checkedCount: '{count, plural, one {החשבונית נבדקה מול הספירה, נמצא פער אחד} other {החשבונית נבדקה מול הספירה, נמצאו {count} פערים}}',
     checkedCountNone: 'החשבונית נבדקה מול הספירה, ולא נמצא פער',
@@ -249,6 +250,7 @@ export const screenEn: Shape<typeof screenHe> = {
     },
     checked: '{count, plural, one {Checked against the order and the receipt: one gap found} other {Checked against the order and the receipt: {count} gaps found}}',
     checkedNone: 'Checked against the order and the receipt: no gap found',
+    checkedShort: 'Checked against the order and the receipt: some goods did not arrive and were not billed',
     checkedCount: '{count, plural, one {Checked against the count: one gap found} other {Checked against the count: {count} gaps found}}',
     checkedCountNone: 'Checked against the count: no gap found',
     routed: 'The gap went {role}',
