@@ -40,7 +40,7 @@ export async function WorkerStatusBanner({ status: pending }: { status: Promise<
     <p
       role="status"
       title={minutes !== null ? t('worker.lastBeat', { minutes }) : undefined}
-      className="mb-4 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted"
+      className="mb-4 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted print:hidden"
     >
       <Clock className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
       <span className="min-w-0 sm:truncate">
