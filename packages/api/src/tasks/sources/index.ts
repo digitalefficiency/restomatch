@@ -1,5 +1,6 @@
 import type { UserRole } from '@restomatch/db';
 import { daysBetween, israelDay, toAgorot } from '../rank';
+import type { RoutingSummary } from '../../invoices/holding';
 import type { SupplierChecks } from '../../recovery/answers';
 import type { Task } from '../types';
 import { claimFollowUps, deliverySummary, todayCutoffs, type ClaimLike, type ExpectationLike, type SupplierWithSchedule } from './rules';
@@ -23,7 +24,7 @@ export interface QueueSummaryLike {
   toReview: { count: number };
   others: { count: number; amountIls: number; byRole: { role: string; count: number; amountIls: number }[] };
   /** The open gaps by whose they are, as the approvals screen groups them; `actCount`: those this person may decide. */
-  byRouting?: ReadonlyArray<{ role: string; mine: boolean; actCount: number }>;
+  byRouting?: ReadonlyArray<Pick<RoutingSummary, 'role' | 'mine' | 'actCount'>>;
 }
 
 /** The decision row's `detail` keys that say whose its gaps are: with the viewer, or with a role by its name. */
@@ -37,7 +38,7 @@ export const WHOSE_KEYS = { mine: 'whoseMine', owner: 'whoseOwner', manager: 'wh
 function whoseOf(s: QueueSummaryLike): Record<string, number> {
   const groups = (s.byRouting ?? []).filter((g) => g.actCount > 0);
   if (groups.reduce((n, g) => n + g.actCount, 0) !== s.count) return {};
-  return Object.fromEntries(groups.map((g) => [WHOSE_KEYS[g.mine ? 'mine' : (g.role as keyof typeof WHOSE_KEYS)], g.actCount]));
+  return Object.fromEntries(groups.map((g) => [WHOSE_KEYS[g.mine ? 'mine' : g.role], g.actCount]));
 }
 
 /**
