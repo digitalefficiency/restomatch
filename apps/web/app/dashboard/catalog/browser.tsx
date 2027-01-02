@@ -755,6 +755,7 @@ function MobileCards({
           );
         // The card's own content only: the "⋯" and its list stay at full strength.
         const dim = cn(!it.active && 'opacity-70');
+        const inactive = canEdit && !it.active;
         const oneName = hasOneName(it);
         return (
           <RowCard
@@ -778,7 +779,7 @@ function MobileCards({
               </>
             }
             note={
-              oneName && locked ? undefined : (
+              oneName && locked && !inactive ? undefined : (
                 <>
                   {oneName ? null : (
                     // A long name ends before the "⋯", so the two never share a touch.
@@ -787,6 +788,7 @@ function MobileCards({
                     </div>
                   )}
                   {locked ? null : <p className={dim}>{displayName(it.supplierName, it.supplierNameEn, locale).primary}</p>}
+                  {inactive ? <Badge tone="neutral">{t('item.inactive')}</Badge> : null}
                 </>
               )
             }
@@ -807,9 +809,7 @@ function MobileCards({
                 ),
               },
             ]}
-          >
-            {canEdit && !it.active ? <Badge tone="neutral" className="mt-2">{t('item.inactive')}</Badge> : null}
-          </RowCard>
+          />
         );
       })}
     </CardList>

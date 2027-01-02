@@ -32,9 +32,9 @@ const nextDelivery = (r: VendorRow, t: T, locale: Locale) =>
   r.nextDeliveryAt ? deliveryLabel({ at: r.nextDeliveryAt, time: r.nextDeliveryTime ?? null }, locale) : t('table.none');
 
 /**
- * The supplier list's columns. On a phone every value stands beside its name (UNSLOP-06, item 14): the three amounts side
- * by side with the short names of the leak card, and a line each for the delivery and the terms. On a tablet those two
- * stand under the supplier's name, and the amounts keep their columns.
+ * The supplier list's columns. On a phone every value has its name (UNSLOP-06, item 14): the three amounts stand side by
+ * side under short names, the delivery and the terms have a line each. On a tablet those two stand under the supplier's
+ * name, and the amounts keep their columns.
  */
 export function vendorColumns(t: T, locale: Locale): ColumnDef<VendorRow>[] {
   return [
