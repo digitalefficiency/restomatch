@@ -22,6 +22,8 @@ import { approvals } from '@/lib/i18n/messages/approvals';
 import type { MessageKey } from '@/lib/i18n/translate';
 import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import { cn, cnMerge } from '../cn';
+import { DateField } from '../form/DateField';
+import { Select, rowControl } from '../Input';
 import { downloadCsv, type CsvColumn, type CsvRow } from './csv';
 import { deleteSavedView, listSavedViews, saveView, type SavedView } from './savedViews';
 import {
@@ -64,20 +66,24 @@ export interface ViewToolbarProps {
   options?: { suppliers: { id: string; name: string; nameEn: string | null }[]; categories: string[] };
   /** The current view's rows for CSV export (omit to hide the button). */
   exportData?: { columns: CsvColumn[]; rows: CsvRow[] };
+  /** The approvals desk only, whose row is decided apart: it stands in a frame, with the small buttons. */
+  framed?: boolean;
 }
 
 // The toolbar's buttons are SPEC §5's small secondary button (32 px, 13 px text, white on the line-strong edge, --sunken
 // on hover); its filters are the kit's filter chip (a pill). Variants are merged (cnMerge), so a later class wins.
 export const chip =
   'inline-flex min-h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-sub font-medium text-fg transition-colors duration-micro ease-standard hover:bg-surface-sunken [@media(pointer:coarse)]:min-h-11';
+/** A button of the row over a page's figures, as high as the fields beside it (`rowControl`). */
+export const rowButton = cnMerge(chip, 'min-h-9 text-body-sm');
 export const selectCls =
   'rounded-xl border border-line-strong bg-surface py-1.5 pe-8 ps-3 text-sm text-ink';
 const popover =
   'absolute top-full z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-card bg-surface p-3 shadow-e2 ring-1 ring-line-rule start-0';
 
 /**
- * The reusable dashboard view bar: period, compare, filters,
- * density, CSV export and saved views. Every change navigates
+ * The reusable dashboard view bar, in the order of every row over a list: what the page shows (period, compare,
+ * filters), then the export and the saved views. One height, no frame. Every change navigates
  * (router.replace) to the serialized URL, so the server re-renders the view and
  * the link is shareable. Each page opts into the controls it supports.
  */
@@ -99,6 +105,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
   }, [view.from, view.to, view.period]);
 
   const enabled = props.filters ?? [];
+  const button = props.framed ? chip : rowButton;
 
   function onPeriod(value: string) {
     if (value === 'custom') {
@@ -127,8 +134,9 @@ export function ViewToolbar(props: ViewToolbarProps) {
         <label className="inline-flex items-center gap-1.5">
           <CalendarRange className="h-4 w-4 text-subtle" aria-hidden="true" />
           <span className="sr-only">{t('toolbar.period')}</span>
-          <select
-            className={selectCls}
+          <Select
+            fullWidth={false}
+            className={rowControl}
             value={customOpen ? 'custom' : view.period}
             onChange={(e) => onPeriod(e.target.value)}
           >
@@ -137,7 +145,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
                 {t(`periods.${p}`)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       ) : null}
 
@@ -146,12 +154,12 @@ export function ViewToolbar(props: ViewToolbarProps) {
           <label className="sr-only" htmlFor={`${id}${sfx}-from`}>
             {t('toolbar.from')}
           </label>
-          <input
+          <DateField
             id={`${id}${sfx}-from`}
-            type="date"
             value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            className={cn(selectCls, 'pe-3')}
+            onValueChange={(d) => setFrom(d ?? '')}
+            className="w-36"
+            inputClassName={rowControl}
             required
           />
           <span className="text-subtle" aria-hidden="true">
@@ -160,15 +168,15 @@ export function ViewToolbar(props: ViewToolbarProps) {
           <label className="sr-only" htmlFor={`${id}${sfx}-to`}>
             {t('toolbar.to')}
           </label>
-          <input
+          <DateField
             id={`${id}${sfx}-to`}
-            type="date"
             value={to}
-            onChange={(e) => setTo(e.target.value)}
-            className={cn(selectCls, 'pe-3')}
+            onValueChange={(d) => setTo(d ?? '')}
+            className="w-36"
+            inputClassName={rowControl}
             required
           />
-          <button type="submit" className={chip}>
+          <button type="submit" className={button}>
             {t('toolbar.apply')}
           </button>
         </form>
@@ -178,8 +186,9 @@ export function ViewToolbar(props: ViewToolbarProps) {
         <label className="inline-flex items-center gap-1.5">
           <GitCompareArrows className="h-4 w-4 text-subtle" aria-hidden="true" />
           <span className="sr-only">{t('toolbar.compare')}</span>
-          <select
-            className={selectCls}
+          <Select
+            fullWidth={false}
+            className={rowControl}
             value={view.compare}
             onChange={(e) => set({ compare: e.target.value as ViewState['compare'] })}
           >
@@ -188,15 +197,15 @@ export function ViewToolbar(props: ViewToolbarProps) {
                 {t(`compares.${c}`)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       ) : null}
 
-      <ViewFilterList view={view} setFilter={setFilter} enabled={enabled} options={props.options} severities={props.severities} />
+      <ViewFilterList view={view} setFilter={setFilter} enabled={enabled} options={props.options} severities={props.severities} button={button} />
       {hasFilters(view) ? (
         <button
           type="button"
-          className={cnMerge(chip, 'border-transparent bg-transparent')}
+          className={cnMerge(button, 'border-transparent bg-transparent')}
           onClick={() => go({ ...view, filters: DEFAULT_VIEW.filters })}
         >
           <Filter className="h-4 w-4" aria-hidden="true" />
@@ -220,7 +229,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
         {props.exportData ? (
           <button
             type="button"
-            className={chip}
+            className={button}
             onClick={() =>
               downloadCsv(
                 `restomatch-${page}-${new Date().toISOString().slice(0, 10)}`,
@@ -235,7 +244,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
         ) : null}
         {props.saved ? (
           <details className="group relative">
-            <summary className={cnMerge(chip, 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}>
+            <summary className={cnMerge(button, 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}>
               <Bookmark className="h-4 w-4" aria-hidden="true" />
               {t('toolbar.saved')}
               <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -247,7 +256,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
         ) : null}
         <button
           type="button"
-          className={cnMerge(chip, 'border-transparent bg-transparent px-2')}
+          className={cnMerge(button, 'border-transparent bg-transparent', props.framed ? 'px-2' : 'px-2.5')}
           onClick={() => go(resetView(view))}
           aria-label={t('toolbar.reset')}
           title={t('toolbar.reset')}
@@ -287,7 +296,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
       <div
         role="toolbar"
         aria-label={t('toolbar.label')}
-        className="hidden flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/70 p-2.5 lg:flex"
+        className={cn('hidden flex-wrap items-center gap-2 lg:flex', props.framed && 'rounded-2xl border border-line bg-surface/70 p-2.5')}
       >
         {controls('')}
       </div>
@@ -312,6 +321,7 @@ export function ViewFilterList({
   options,
   severities,
   inline = false,
+  button = chip,
 }: {
   view: ViewState;
   setFilter: <K extends keyof ViewFilters>(key: K, values: ViewFilters[K]) => void;
@@ -319,6 +329,8 @@ export function ViewFilterList({
   options?: ViewToolbarProps['options'];
   severities?: readonly string[];
   inline?: boolean;
+  /** The buttons of the row the filters stand in. */
+  button?: string;
 }) {
   const t = useT(views);
   const ta = useT(approvals);
@@ -337,6 +349,7 @@ export function ViewFilterList({
           record
           allLabel={t('toolbar.all')}
           inline={inline}
+          button={button}
           countLabel={(n) => t('toolbar.selected', { count: n })}
         />
       ) : null}
@@ -349,6 +362,7 @@ export function ViewFilterList({
           record
           allLabel={t('toolbar.all')}
           inline={inline}
+          button={button}
           countLabel={(n) => t('toolbar.selected', { count: n })}
         />
       ) : null}
@@ -360,6 +374,7 @@ export function ViewFilterList({
           onChange={(v) => setFilter('types', v as ViewFilters['types'])}
           allLabel={t('toolbar.all')}
           inline={inline}
+          button={button}
           countLabel={(n) => t('toolbar.selected', { count: n })}
         />
       ) : null}
@@ -371,6 +386,7 @@ export function ViewFilterList({
           onChange={(v) => setFilter('severities', v as ViewFilters['severities'])}
           allLabel={t('toolbar.all')}
           inline={inline}
+          button={button}
           countLabel={(n) => t('toolbar.selected', { count: n })}
         />
       ) : null}
@@ -382,6 +398,7 @@ export function ViewFilterList({
           onChange={(v) => setFilter('statuses', v as ViewFilters['statuses'])}
           allLabel={t('toolbar.all')}
           inline={inline}
+          button={button}
           countLabel={(n) => t('toolbar.selected', { count: n })}
         />
       ) : null}
@@ -522,6 +539,7 @@ function MultiFilter({
   onChange,
   record = false,
   inline = false,
+  button,
   allLabel,
   countLabel,
 }: {
@@ -533,6 +551,7 @@ function MultiFilter({
   record?: boolean;
   /** The choices open in the flow, under the control (inside a panel or a sheet). */
   inline?: boolean;
+  button: string;
   allLabel: string;
   countLabel: (n: number) => string;
 }) {
@@ -558,7 +577,7 @@ function MultiFilter({
     >
       <summary
         className={cnMerge(
-          chip,
+          button,
           'cursor-pointer list-none rounded-pill [&::-webkit-details-marker]:hidden',
           // as the kit's FilterChip: an applied filter reads in medium weight, never in the action colour
           active ? 'font-medium' : 'font-normal',

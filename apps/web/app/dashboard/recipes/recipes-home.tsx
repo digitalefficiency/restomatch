@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { AlertTriangle, ChefHat, Plus, Search, TrendingUp, Upload } from 'lucide-react';
+import { AlertTriangle, ChefHat, Plus, TrendingUp, Upload } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Badge,
@@ -14,6 +14,7 @@ import {
   Field,
   Input,
   LinkButton,
+  SearchField,
   Select,
   Spinner,
   StatCard,
@@ -223,17 +224,20 @@ function DishesTab({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[12rem] flex-1">
-          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden="true" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('list.search')} aria-label={t('list.search')} className="ps-9" />
-        </div>
+        <SearchField
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t('list.search')}
+          aria-label={t('list.search')}
+          className="min-w-[12rem] flex-1"
+        />
         {readOnly ? null : (
           <>
-        <LinkButton href="/dashboard/recipes/new" size="sm" className="touch-target">
+        <LinkButton href="/dashboard/recipes/new" className="touch-target">
           <Plus className="h-4 w-4" aria-hidden="true" />
           {t('list.newDish')}
         </LinkButton>
-        <LinkButton href="/dashboard/recipes/new?sub=1" size="sm" variant="secondary" className="touch-target">
+        <LinkButton href="/dashboard/recipes/new?sub=1" variant="secondary" className="touch-target">
           <Plus className="h-4 w-4" aria-hidden="true" />
           {t('list.newSub')}
         </LinkButton>

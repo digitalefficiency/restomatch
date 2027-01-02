@@ -24,6 +24,7 @@ import {
   Badge,
   Button,
   Card,
+  DateField,
   EmptyState,
   Field,
   Input,
@@ -1825,16 +1826,16 @@ function DeliveryChips({
       <details className="mt-2">
         <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm text-primary">{t('wizard.otherDate')}</summary>
         <Field label={t('wizard.deliveryDate')} htmlFor="ord-delivery-date" className="mt-2">
-          <Input
+          <DateField
             id="ord-delivery-date"
-            type="date"
             data-testid="order-delivery-date"
             value={value}
             min={d.today}
             required
             disabled={disabled}
-            onChange={(e) => onChange(e.target.value)}
-            className="min-h-12 text-base"
+            // An order always has a delivery day: a text that is no date leaves the one that is chosen.
+            onValueChange={(day) => day && onChange(day)}
+            inputClassName="min-h-12 text-base"
           />
         </Field>
       </details>

@@ -8,7 +8,7 @@ export { Badge } from './Badge';
 export type { BadgeTone } from './Badge';
 export { KpiCard } from './KpiCard';
 export type { KpiTone } from './KpiCard';
-export { Input, Textarea, Field, Select } from './Input';
+export { Input, Textarea, Field, SearchField, Select, rowControl } from './Input';
 export { Spinner } from './Spinner';
 export { EmptyState } from './EmptyState';
 export type { EmptyStateKind, EmptyStateProps } from './EmptyState';

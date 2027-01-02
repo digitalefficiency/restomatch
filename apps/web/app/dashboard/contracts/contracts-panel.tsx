@@ -11,6 +11,7 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  DateField,
   DeadlineChip,
   EmptyState,
   Field,
@@ -201,15 +202,20 @@ export function ContractsPanel({
           />
         </Field>
         <Field label={t('form.validFrom')} htmlFor={`edit-from-${r.id}`}>
-          <Input id={`edit-from-${r.id}`} type="date" value={draft.validFrom} onChange={(e) => setDraft({ ...draft, validFrom: e.target.value })} />
+          <DateField
+            id={`edit-from-${r.id}`}
+            required
+            value={draft.validFrom}
+            onValueChange={(d) => setDraft((was) => ({ ...was, validFrom: d ?? '' }))}
+          />
         </Field>
         <Field label={t('form.validTo')} htmlFor={`edit-to-${r.id}`}>
-          <Input
+          <DateField
             id={`edit-to-${r.id}`}
-            type="date"
             value={draft.validTo}
             min={draft.validFrom}
-            onChange={(e) => setDraft({ ...draft, validTo: e.target.value })}
+            softRange
+            onValueChange={(d) => setDraft((was) => ({ ...was, validTo: d ?? '' }))}
           />
         </Field>
         <Field label={t('form.note')} htmlFor={`edit-note-${r.id}`} className="sm:col-span-2">

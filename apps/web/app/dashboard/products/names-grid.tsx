@@ -7,7 +7,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Button,
@@ -16,6 +15,7 @@ import {
   EmptyState,
   Input,
   LoadMore,
+  SearchField,
   Spinner,
   cn,
   displayName,
@@ -154,23 +154,18 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
         }}
         onClose={() => setLeaveTo(null)}
       />
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="relative min-w-[14rem] flex-1">
-          <label htmlFor="names-search" className="mb-1.5 block text-sm font-medium text-muted">
-            {t('names.search')}
-          </label>
-          <Search className="pointer-events-none absolute bottom-3 start-3 h-4 w-4 text-subtle" aria-hidden="true" />
-          <Input
-            id="names-search"
-            type="search"
-            value={rawSearch}
-            onChange={(e) => setRawSearch(e.target.value)}
-            placeholder={t('names.searchPlaceholder')}
-            className="ps-9"
-            autoComplete="off"
-          />
-        </div>
-        <label className="flex items-center gap-1.5 pb-2.5 text-sm text-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <label htmlFor="names-search" className="sr-only">
+          {t('names.search')}
+        </label>
+        <SearchField
+          id="names-search"
+          value={rawSearch}
+          onChange={(e) => setRawSearch(e.target.value)}
+          placeholder={t('names.searchPlaceholder')}
+          className="min-w-[14rem] flex-1"
+        />
+        <label className="flex items-center gap-1.5 text-sm text-muted">
           <input
             type="checkbox"
             checked={missingOnly}

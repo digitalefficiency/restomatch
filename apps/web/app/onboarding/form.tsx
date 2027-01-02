@@ -97,13 +97,13 @@ export function OnboardingForm({ next, initialName }: { next: string; initialNam
       className="space-y-4"
     >
       <div>
-        <label htmlFor="yourName" className="mb-1 block text-sm font-medium text-muted">
+        <label htmlFor="yourName" className="mb-1.5 block text-sm font-medium text-muted">
           {t('yourName')} <span className="text-muted">{t('required')}</span>
         </label>
-        <p id="yourName-hint" className="mb-1.5 text-sm text-muted">
+        <Input {...fieldProps('yourName', 'yourName-hint')} autoComplete="name" maxLength={80} placeholder={t('yourNamePlaceholder')} />
+        <p id="yourName-hint" className="mt-1.5 text-sm text-muted">
           {t('yourNameHint')}
         </p>
-        <Input {...fieldProps('yourName', 'yourName-hint')} autoComplete="name" maxLength={80} placeholder={t('yourNamePlaceholder')} />
         {errorLine('yourName')}
       </div>
 
@@ -116,12 +116,9 @@ export function OnboardingForm({ next, initialName }: { next: string; initialNam
       </div>
 
       <div>
-        <label htmlFor="businessId" className="mb-1 block text-sm font-medium text-muted">
+        <label htmlFor="businessId" className="mb-1.5 block text-sm font-medium text-muted">
           {t('businessId')} <span className="text-muted">{t('optional')}</span>
         </label>
-        <p id="businessId-hint" className="mb-1.5 text-sm text-muted">
-          {t('businessIdHint')}
-        </p>
         <Input
           {...fieldProps('businessId', 'businessId-hint')}
           inputMode="numeric"
@@ -130,6 +127,9 @@ export function OnboardingForm({ next, initialName }: { next: string; initialNam
           placeholder="512345678"
           className="min-h-11 text-base rtl:text-right"
         />
+        <p id="businessId-hint" className="mt-1.5 text-sm text-muted">
+          {t('businessIdHint')}
+        </p>
         {errorLine('businessId')}
       </div>
 

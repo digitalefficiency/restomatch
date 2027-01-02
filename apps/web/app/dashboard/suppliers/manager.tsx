@@ -9,7 +9,7 @@ import { flushSync } from 'react-dom';
 import { WithOriginal } from '@/lib/i18n/original';
 import Link from 'next/link';
 import type { DeliverySchedule } from '@restomatch/db';
-import { Pencil, Plus, Power, Search, Truck } from 'lucide-react';
+import { Pencil, Plus, Power, Truck } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Badge,
@@ -20,6 +20,7 @@ import {
   ErrorNotice,
   Field,
   Input,
+  SearchField,
   Select,
   Spinner,
   displayName,
@@ -133,23 +134,16 @@ export function SupplierManager({ canEdit = true }: { canEdit?: boolean } = {}) 
         </p>
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
           {suppliers.length > 5 ? (
-            <div className="relative w-full sm:w-64">
-              <Search
-                className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder={t('manager.filterPlaceholder')}
-                aria-label={t('manager.filterLabel')}
-                className="ps-9 text-sm"
-              />
-            </div>
+            <SearchField
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={t('manager.filterPlaceholder')}
+              aria-label={t('manager.filterLabel')}
+              className="w-full sm:w-64"
+            />
           ) : null}
           {canEdit && !creating && (
-            <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+            <Button variant="primary" onClick={() => setCreating(true)}>
               <Plus className="h-4 w-4" aria-hidden="true" /> {t('manager.add')}
             </Button>
           )}

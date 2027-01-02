@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  DateField,
   Field,
   Input,
   Money,
@@ -245,10 +246,10 @@ export function ContractForm({
             />
           </Field>
           <Field label={t('form.validFrom')} htmlFor="cf-from">
-            <Input id="cf-from" type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
+            <DateField id="cf-from" required value={validFrom} onValueChange={(d) => setValidFrom(d ?? '')} />
           </Field>
           <Field label={t('form.validTo')} htmlFor="cf-to" hint={t('form.validToHint')}>
-            <Input id="cf-to" type="date" value={validTo} min={validFrom} onChange={(e) => setValidTo(e.target.value)} />
+            <DateField id="cf-to" value={validTo} min={validFrom} softRange onValueChange={(d) => setValidTo(d ?? '')} />
           </Field>
           <Field label={t('form.note')} htmlFor="cf-note" className="sm:col-span-2">
             <Input id="cf-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
