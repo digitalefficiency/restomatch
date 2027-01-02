@@ -142,9 +142,12 @@ const textList = (vals: string[]) => sql.join(vals.map((v) => sql`${v}`), sql`, 
  *  • UNORDERED_ARRIVAL  waiting for a PO link (pending, calm);
  *  • MISSING_ON_INVOICE an ordered line the invoice never billed — owner-approved
  *    31.10 ("להוציא את 'חסר בחשבונית' ממספר הדליפה" → "כן"): a review item with no
- *    ₪ in the leak.
+ *    ₪ in the leak;
+ *  • QTY_SHORT          goods that did not come and were not billed — owner, 02.01.2027: no
+ *    credit request, the supplier is asked whether they are out of them (the api's
+ *    orders/stockQuestion.ts). Goods that were billed and did not come are QTY_OVER: leak.
  */
-export const LEAK_EXCLUDED_TYPES = ['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE'] as const;
+export const LEAK_EXCLUDED_TYPES = ['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE', 'QTY_SHORT'] as const;
 const LEAK_EXCLUDED = new Set<string>(LEAK_EXCLUDED_TYPES);
 /** Whether a discrepancy type can count as leak at all (severity / duplicate rules aside). */
 export function isLeakType(type: string): boolean {
@@ -154,7 +157,7 @@ export function isLeakType(type: string): boolean {
 /**
  * Does a discrepancy line (alias `d`) count toward the leak? warn/block only;
  * never a LEAK_EXCLUDED_TYPES type (an under-charge, waiting for a PO link, or
- * an ordered line never billed); and never a DUPLICATE_INVOICE a bookkeeper rejected — "not a
+ * goods never billed); and never a DUPLICATE_INVOICE a bookkeeper rejected — "not a
  * duplicate" means no money was at risk. (Other rejected findings stay in: the
  * money did leak, the team chose not to claim it — the report's "waived".)
  * The single definition for the hero, views, report and chain.

@@ -267,7 +267,7 @@ describe('owner home, a leak month (the lab, 21.11)', () => {
     expect(hero).not.toContain('data-money-row-of="hero-calc"');
     expect(textOf(blockOf(hero, 'hero-calc-rule'))).toContain('נספרים פערים ברמת אזהרה וחסימה, עד סכום כל חשבונית.');
     const excluded = [...blockOf(hero, 'hero-calc-excluded').matchAll(/<li>([^<]*)<\/li>/g)].map((m) => textOf(m[1]!));
-    expect(excluded).toEqual(['מחיר נמוך מהמצופה', 'ממתינה לשיוך להזמנה', 'שורת הזמנה לא חויבה', 'חשבונית שסומנה "לא כפולה"']);
+    expect(excluded).toEqual(['מחיר נמוך מהמצופה', 'ממתינה לשיוך להזמנה', 'סחורה שלא חויבה', 'חשבונית שסומנה "לא כפולה"']);
     expect(textOf(blockOf(hero, 'hero-pending-link'))).toMatch(/^2 חשבוניות ממתינות לשיוך להזמנה: .*3,910.* כולל מע״מ$/);
     expect(tagOf(hero, 'hero-proof')).toMatch(/href="\/dashboard\/leaks\/proof"/);
     expect(textOf(blockOf(hero, 'hero-proof'))).toBe('לפירוט המלא לפי חשבונית');

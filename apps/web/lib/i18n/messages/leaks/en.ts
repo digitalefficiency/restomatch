@@ -29,7 +29,7 @@ export const en: Shape<typeof he> = {
     noDataHint: 'The leak is calculated once an invoice is matched to its order and goods receipt.',
     noDataCta: 'Snap an invoice',
     clean: 'No leak · {count, plural, one {# invoice} other {# invoices}} checked ✓',
-    cleanHint: 'Every checked invoice matches its order and what arrived.',
+    cleanHint: 'No checked invoice bills beyond its order and what arrived.',
     unavailable: 'Not available · try again',
   },
   detective: {
@@ -266,7 +266,7 @@ export const en: Shape<typeof he> = {
     empty: 'No leak this month · {count, plural, one {# invoice} other {# invoices}} checked ✓',
     capNote: 'The line amounts are {amount} above the headline: each invoice’s leak is capped at the invoice total.',
     method:
-      'Method: warn or block gaps against orders and delivery notes, capped at each invoice’s total. Excludes "Price below expected" and "Waiting for a PO link". Spend counts checked invoices only.',
+      'Method: warn or block gaps against orders and delivery notes, capped at each invoice’s total. Excludes "Price below expected", "Waiting for a PO link" and goods that were not billed. Spend counts checked invoices only.',
   },
   why: {
     price: 'on the invoice {actual} × {qty} {unit}',

@@ -37,11 +37,11 @@ const SEVERITIES: Severity[] = ['info', 'warn', 'block'];
 /**
  * The routing-time clauses of LEAK_FILTER (packages/charts/src/leak-views.ts),
  * restated independently, as of train-B #211: severity IN ('warn','block') AND
- * type NOT IN ('PRICE_LOWER','UNORDERED_ARRIVAL','MISSING_ON_INVOICE'). The third clause (a REJECTED duplicate)
+ * type NOT IN ('PRICE_LOWER','UNORDERED_ARRIVAL','MISSING_ON_INVOICE','QTY_SHORT'). The third clause (a REJECTED duplicate)
  * needs a decision, which a freshly routed row never has.
  */
 function leakFilterAtRouting(type: DiscrepancyType, severity: Severity): boolean {
-  return ['warn', 'block'].includes(severity) && !['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE'].includes(type);
+  return ['warn', 'block'].includes(severity) && !['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE', 'QTY_SHORT'].includes(type);
 }
 
 // A run big enough that every cumulative rule would fire (₪950 on ₪1,000).
@@ -128,7 +128,13 @@ describe('non-leak rows are acknowledged with no ₪, before the cumulative rule
   });
 
   it('leak rows still reach the cumulative rules', () => {
-    expect(evaluateApproval(ctx('QTY_SHORT', 'warn')).ruleId).toBe('cumulative-large');
+    expect(evaluateApproval(ctx('QTY_OVER', 'warn')).ruleId).toBe('cumulative-large');
+  });
+
+  it('goods that neither came nor were billed ask nobody for a decision (owner 02.01.2027)', () => {
+    expect(countsAsLeak({ type: 'QTY_SHORT', severity: 'warn' })).toBe(false);
+    expect(routesToAcknowledge({ type: 'QTY_SHORT', severity: 'warn' })).toBe(true);
+    expect(evaluateApproval(ctx('QTY_SHORT', 'warn'))).toMatchObject({ ruleId: 'non-leak-acknowledge', action: 'auto_approve', requiredRole: null });
   });
 
   it('holds with per-restaurant thresholds too', () => {

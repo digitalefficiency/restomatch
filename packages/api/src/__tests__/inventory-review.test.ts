@@ -88,19 +88,19 @@ afterAll(async () => {
 });
 
 describe('credits received: goods-line overcharges only', () => {
-  it('PRICE_HIGHER / QTY_OVER / UNORDERED_ITEM / QTY_SHORT count; VAT_MISMATCH, PRICE_LOWER, MISSING_ON_INVOICE and a zero Δ do not', async () => {
+  it('PRICE_HIGHER / QTY_OVER / UNORDERED_ITEM count; VAT_MISMATCH, PRICE_LOWER, goods nobody billed and a zero Δ do not', async () => {
     const id = await invoice('C-1', 5, '5000.00');
     const l = await line(id, beef, '5000.00');
     await claim(id, 'PRICE_HIGHER', '100.00', 'resolved', l);
     await claim(id, 'QTY_OVER', '-50.00', 'resolved', l);
     await claim(id, 'UNORDERED_ITEM', '20.00', 'resolved', l);
-    await claim(id, 'QTY_SHORT', '10.00', 'resolved', l);
-    await claim(id, 'QTY_SHORT', '0.00', 'resolved', l);
+    await claim(id, 'QTY_OVER', '0.00', 'resolved', l);
     await claim(id, 'VAT_MISMATCH', '12.66', 'resolved', null);
     await claim(id, 'PRICE_LOWER', '30.00', 'resolved', l);
     await claim(id, 'MISSING_ON_INVOICE', '40.00', 'resolved', null);
+    await claim(id, 'QTY_SHORT', '10.00', 'resolved', l);
     const p = await purchasesInPeriod(db, T.restaurantId, TZ, ymdAgo(10), ymdAgo(0));
-    expect(p.creditsAgorot).toBe(18_000); // 100 + 50 + 20 + 10
+    expect(p.creditsAgorot).toBe(17_000); // 100 + 50 + 20
   });
 
   it('a credit counts in the period it was RECEIVED (resolved_at), not by the invoice date', async () => {

@@ -124,10 +124,9 @@ export const WAIVE_REASON_CODES = [
 export const DECIDED_CONFLICT_PREFIX = 'approvals.decided:';
 
 /**
- * Is there ₪ to claim on this open row? The charts LEAK_FILTER (warn/block, not
- * PRICE_LOWER / UNORDERED_ARRIVAL) plus a non-zero ₪, minus MISSING_ON_INVOICE:
- * a line that was ordered but never billed has nothing to ask back. A row that
- * fails it is a check ("סמנו כנבדק"), never "דרוש ₪X" — the UI keys its verbs on
+ * Is there ₪ to claim on this open row? The charts LEAK_FILTER (warn/block, not a
+ * LEAK_EXCLUDED_TYPES type) plus a non-zero ₪: goods that were ordered but never
+ * billed have nothing to ask back. A row that fails it is a check ("סמנו כנבדק"), never "דרוש ₪X" — the UI keys its verbs on
  * this, and queueSummary splits "להחלטה (₪)" from "לבדיקה (ללא ₪)".
  */
 export function isClaimableRow(r: { type: string; severity: string; deltaAmount: string | null }): boolean {

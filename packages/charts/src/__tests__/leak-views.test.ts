@@ -122,7 +122,7 @@ async function demo() {
     date: SEP,
     excl: '800',
     incl: '944',
-    d: [{ type: 'QTY_SHORT', severity: 'warn', delta: '30', product: 'veg' }],
+    d: [{ type: 'QTY_OVER', severity: 'warn', delta: '30', product: 'veg' }],
   });
   await t.invoice({
     supplier: 'butcher',
@@ -194,7 +194,7 @@ describe('computeLeakSummary', () => {
       date: new Date('2026-09-25T08:00:00Z'),
       excl: '100',
       incl: '118',
-      d: [{ type: 'QTY_SHORT', severity: 'warn', delta: '12', product: 'veg' }],
+      d: [{ type: 'QTY_OVER', severity: 'warn', delta: '12', product: 'veg' }],
     });
     const prev = await computeLeakSummary(db, t.restaurantId, { period: 'this_month', now: NOW }, 'prev');
     expect(prev.leakIls).toBe(30); // Sep 10 only
@@ -284,7 +284,7 @@ describe('computeLeakGrouped', () => {
   it('compare period groups use the shifted range', async () => {
     const t = await demo();
     const prev = await computeLeakGrouped(db, t.restaurantId, { period: 'this_month', now: NOW }, 'type', 'prev');
-    expect(prev.map((r) => [r.key, r.leakIls])).toEqual([['QTY_SHORT', 30]]);
+    expect(prev.map((r) => [r.key, r.leakIls])).toEqual([['QTY_OVER', 30]]);
   });
 });
 

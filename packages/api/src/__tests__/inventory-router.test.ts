@@ -71,7 +71,7 @@ async function invoice(
     if (opts.dup) await db.insert(discrepancies).values({ restaurantId: t.restaurantId, matchRunId: mr!.id, type: 'DUPLICATE_INVOICE', severity: 'block', deltaAmount: totalExcl });
     // 'resolved' = the credit was RECEIVED; 'accepted' = agreed, still to receive.
     if (opts.credit) await db.insert(discrepancies).values({ restaurantId: t.restaurantId, matchRunId: mr!.id, type: 'PRICE_HIGHER', severity: 'warn', deltaAmount: opts.credit, resolutionStatus: 'resolved' });
-    if (opts.creditToReceive) await db.insert(discrepancies).values({ restaurantId: t.restaurantId, matchRunId: mr!.id, type: 'QTY_SHORT', severity: 'warn', deltaAmount: opts.creditToReceive, resolutionStatus: 'accepted' });
+    if (opts.creditToReceive) await db.insert(discrepancies).values({ restaurantId: t.restaurantId, matchRunId: mr!.id, type: 'QTY_OVER', severity: 'warn', deltaAmount: opts.creditToReceive, resolutionStatus: 'accepted' });
   }
   return inv!.id;
 }

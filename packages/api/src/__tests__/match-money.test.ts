@@ -536,6 +536,7 @@ describe('the feed tells the hero’s story (matchActivitySummary)', () => {
       pendingLink: false,
       poMatched: true,
       reviewCount: 0,
+      shortCount: 0,
     });
     // Inside-tolerance info + an AUTO-ACCEPTED under-charge: nothing leaked, nothing open.
     expect(matchActivitySummary([f('QTY_SHORT', 'info', 4), f('PRICE_LOWER', 'warn', 12, 'accepted')], 117, { poMatched: true }).detail).toBe(
@@ -557,9 +558,17 @@ describe('the feed tells the hero’s story (matchActivitySummary)', () => {
     expect(s.reviewCount).toBe(1);
   });
 
+  it('goods that neither came nor were billed: no ₪ and nothing to review, and never "matches the order" (owner 02.01.2027)', () => {
+    const s = matchActivitySummary([f('QTY_SHORT', 'warn', 16, 'accepted')], 75.52, { poMatched: true });
+    expect(s).toMatchObject({ detail: 'תואמת לסחורה שהתקבלה', leakCount: 0, leakIls: 0, reviewCount: 0, shortCount: 1 });
+    // Beside a real gap, only the real one is told. A delivery billed in full (the ₪0 twin) is not this.
+    expect(matchActivitySummary([f('QTY_SHORT', 'warn', 16, 'accepted'), f('PRICE_HIGHER', 'warn', 16)], 1000, { poMatched: true }).detail).toBe(`פער אחד · ${ILS(1600)} בפערים`);
+    expect(matchActivitySummary([f('QTY_SHORT', 'warn', 0, 'accepted')], 1000, { poMatched: true }).shortCount).toBe(0);
+  });
+
   it('no PO yet → pending, calm — not "הפסד פוטנציאלי ₪1,273"', () => {
     const s = matchActivitySummary([f('UNORDERED_ARRIVAL', 'warn', 1273)], 1273, { poMatched: false });
-    expect(s).toEqual({ detail: 'ממתינה לשיוך להזמנה', leakCount: 0, leakIls: 0, pendingLink: true, poMatched: false, reviewCount: 0 });
+    expect(s).toEqual({ detail: 'ממתינה לשיוך להזמנה', leakCount: 0, leakIls: 0, pendingLink: true, poMatched: false, reviewCount: 0, shortCount: 0 });
     // …but a no-PO invoice whose duplicate / VAT / total finding counts as leak says so.
     expect(matchActivitySummary([f('UNORDERED_ARRIVAL', 'block', 1273), f('VAT_MISMATCH', 'warn', 12.6)], 1273, { poMatched: false }).detail).toBe(
       `ממתינה לשיוך להזמנה · פער אחד · ${ILS(1300)} בפערים`,

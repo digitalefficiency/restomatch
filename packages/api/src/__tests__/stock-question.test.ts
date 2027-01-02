@@ -4,14 +4,17 @@ import {
   and,
   auditLog,
   createDb,
+  discrepancies,
   eq,
   grLines,
   invoiceLines,
   invoices,
+  matchRuns,
   notificationsOutbox,
   poLines,
   products,
   purchaseOrders,
+  recoveryClaims,
   restaurants,
   suppliers,
   testDbUrl,
@@ -38,7 +41,7 @@ const callerFor = (t: Tenant, role: Session['role'] = 'manager') =>
 
 const today = () => localDateKeyInTz(new Date(), 'Asia/Jerusalem').split('-').reverse().join('.');
 
-type Line = { name: string; productId?: string; ordered: number; /** null: nobody counted it. */ came: number | null; unit?: string };
+type Line = { name: string; productId?: string; ordered: number; /** null: nobody counted it. */ came: number | null; unit?: string; /** The order's price, ₪10 unless said. */ price?: number };
 
 /** An order sent from here, and its delivery counted and closed. */
 async function deliver(t: Tenant, lines: Line[]) {
@@ -52,7 +55,7 @@ async function deliver(t: Tenant, lines: Line[]) {
   for (const l of lines) {
     const [row] = await db
       .insert(poLines)
-      .values({ poId, productId: l.productId ?? null, rawDescription: l.name, qtyOrdered: String(l.ordered), unit: l.unit ?? 'ק״ג', unitPriceExpected: '10' })
+      .values({ poId, productId: l.productId ?? null, rawDescription: l.name, qtyOrdered: String(l.ordered), unit: l.unit ?? 'ק״ג', unitPriceExpected: String(l.price ?? 10) })
       .returning({ id: poLines.id });
     poLineIds.push(row!.id);
   }
@@ -89,6 +92,7 @@ async function bill(t: Tenant, grId: string, lines: Array<{ name: string; produc
     lines.map((l) => ({ invoiceId: inv!.id, productId: l.productId, rawDescription: l.name, qtyBilled: String(l.qty), unit: l.unit ?? 'ק״ג', unitPriceBilled: '10', lineTotal: String(l.qty * 10) })),
   );
   await callerFor(t, 'owner').match.runForInvoice({ invoiceId: inv!.id });
+  return inv!.id;
 }
 
 const ask = (poId: string, t = A) => callerFor(t).orders.stockQuestion({ poId });
@@ -222,6 +226,90 @@ describe('orders.stockQuestion: what did not come', () => {
     expect(await at(15)).toBeNull();
     await callerFor(A, 'receiver').receiving.startReceipt({ poId: d.poId, reopen: true });
     expect(await ask(d.poId)).toBeNull();
+  });
+});
+
+describe('what did not come and was not billed is no leak, no credit request, and holds no payment', () => {
+  const owner = () => callerFor(A, 'owner');
+  const gaps = (invoiceId: string) =>
+    db
+      .select({ id: discrepancies.id, type: discrepancies.type, severity: discrepancies.severity, delta: discrepancies.deltaAmount, status: discrepancies.resolutionStatus, role: discrepancies.requiresRole })
+      .from(discrepancies)
+      .innerJoin(matchRuns, eq(matchRuns.id, discrepancies.matchRunId))
+      .where(eq(matchRuns.invoiceId, invoiceId));
+  const leak = async () => (await owner().owner.leakHero()).leakIls!;
+  const waiting = async (invoiceId: string) => (await owner().approvals.myQueue({ limit: 100, scope: 'all', invoiceIds: [invoiceId] })).map((d) => d.type);
+  const claimed = async (invoiceId: string) =>
+    (await db.select({ agorot: recoveryClaims.amountAgorot }).from(recoveryClaims).where(eq(recoveryClaims.invoiceId, invoiceId))).map((c) => c.agorot);
+  const paying = async (invoiceId: string) => {
+    const row = (await owner().payRun.list()).rows.find((r) => r.invoiceId === invoiceId)!;
+    return { holds: row.holds.map((h) => h.kind), disputed: row.pendingIls, credit: row.creditIls };
+  };
+  /** What the invoice's own story says of the check: the gaps found, and whether part of the goods did not come. */
+  const story = async (invoiceId: string) =>
+    (await owner().invoices.history({ invoiceId })).events.flatMap((e) => (e.kind === 'checked' ? [[e.gapsFound, e.cameShort ?? false]] : []));
+  let before: number;
+  beforeEach(async () => {
+    await db.update(restaurants).set({ settings: { features: { payRun: true, recovery: true } } as never }).where(eq(restaurants.id, A.restaurantId));
+    before = await leak(); // the fixture's own invoice
+  });
+  const onions = (over: Partial<Line> = {}): Line[] => [{ name: 'בצל', productId: onion, ordered: 10, came: 8, ...over }];
+
+  it('ordered 10, came 8, billed 8: nobody has to decide, and the question is ready', async () => {
+    const d = await deliver(A, onions());
+    const invoiceId = await bill(A, d.grId, [{ name: 'בצל', productId: onion, qty: 8 }]);
+    expect(await gaps(invoiceId)).toMatchObject([{ type: 'QTY_SHORT', severity: 'warn', delta: '20.00', status: 'accepted', role: null }]);
+    expect(await leak()).toBe(before);
+    expect(await waiting(invoiceId)).toEqual([]);
+    expect(await paying(invoiceId)).toEqual({ holds: [], disputed: 0, credit: 0 });
+    expect(await claimed(invoiceId)).toEqual([]);
+    expect(await story(invoiceId)).toEqual([[0, true]]);
+    expect(await owner().orders.threeWay({ poId: d.poId })).toMatchObject({ gapTotalIls: 0, lines: [{ ordered: 10, received: 8, billed: 8, gapIls: 0 }] });
+    expect(shape(await ask(d.poId))).toEqual([['בצל', 10, 8]]);
+  });
+
+  it('billed for all 10: a gap of ₪20 that waits, and a credit request once it is approved', async () => {
+    const d = await deliver(A, onions());
+    const invoiceId = await bill(A, d.grId, [{ name: 'בצל', productId: onion, qty: 10 }]);
+    expect(await leak()).toBe(before + 20);
+    expect(await waiting(invoiceId)).toEqual(['QTY_OVER']);
+    expect(await story(invoiceId)).toEqual([[1, false]]);
+    expect(await paying(invoiceId)).toEqual({ holds: ['decision'], disputed: 20, credit: 0 });
+    const [gap] = (await gaps(invoiceId)).filter((g) => g.type === 'QTY_OVER');
+    await owner().approvals.approve({ discrepancyId: gap!.id });
+    expect(await claimed(invoiceId)).toEqual([2000]);
+    expect(await ask(d.poId)).toBeNull();
+  });
+
+  it('came 8 of 10 and billed at ₪10 in place of ₪8: the price is the leak, not the goods', async () => {
+    const d = await deliver(A, onions({ price: 8 }));
+    const invoiceId = await bill(A, d.grId, [{ name: 'בצל', productId: onion, qty: 8 }]);
+    expect((await gaps(invoiceId)).map((g) => `${g.type} ${g.delta}`).sort()).toEqual(['PRICE_HIGHER 16.00', 'QTY_SHORT 16.00']);
+    expect(await leak()).toBe(before + 16);
+    expect(await waiting(invoiceId)).toEqual(['PRICE_HIGHER']);
+    expect(await story(invoiceId)).toEqual([[1, true]]);
+    expect(await paying(invoiceId)).toMatchObject({ holds: ['decision'], disputed: 16 });
+    const [price] = (await gaps(invoiceId)).filter((g) => g.type === 'PRICE_HIGHER');
+    await owner().approvals.approve({ discrepancyId: price!.id });
+    expect(await claimed(invoiceId)).toEqual([1600]);
+    expect(shape(await ask(d.poId))).toEqual([['בצל', 10, 8]]);
+  });
+
+  it('a gap that was open before this rule is in no sum, and is closed by the next check or by a person', async () => {
+    const d = await deliver(A, onions());
+    const invoiceId = await bill(A, d.grId, [{ name: 'בצל', productId: onion, qty: 8 }]);
+    const reopen = async () => {
+      const [g] = await gaps(invoiceId);
+      await db.update(discrepancies).set({ resolutionStatus: 'open', requiresRole: 'manager', ruleId: 'cumulative-medium', resolvedAt: null, resolvedBy: null }).where(eq(discrepancies.id, g!.id));
+      return g!.id;
+    };
+    const id = await reopen();
+    expect([await leak(), await waiting(invoiceId), (await paying(invoiceId)).disputed]).toEqual([before, ['QTY_SHORT'], 0]);
+    await callerFor(A).approvals.approve({ discrepancyId: id });
+    expect([await claimed(invoiceId), await waiting(invoiceId)]).toEqual([[], []]);
+    await reopen();
+    await owner().match.runForInvoice({ invoiceId });
+    expect(await gaps(invoiceId)).toMatchObject([{ type: 'QTY_SHORT', status: 'accepted', role: null }]);
   });
 });
 

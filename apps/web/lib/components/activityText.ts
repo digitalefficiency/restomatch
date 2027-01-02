@@ -51,6 +51,8 @@ type ActivityMeta = {
   pendingLink?: unknown;
   poMatched?: unknown;
   reviewCount?: unknown;
+  /** Gaps of goods that neither came nor were billed (QTY_SHORT): nothing to decide, and not "as ordered". */
+  shortCount?: unknown;
   totalInclVatIls?: unknown;
   totalInclVatAgorot?: unknown;
   consolidated?: unknown;
@@ -155,7 +157,7 @@ function fromMetadata(
       } else if (review > 0) {
         parts.push(t('feed.toReview', { count: review }));
       } else if (m.poMatched) {
-        parts.push(t('activity.matchesOrder'));
+        parts.push((num(m.shortCount) ?? 0) > 0 ? t('activity.matchesReceipt') : t('activity.matchesOrder'));
       }
       return { title, detail: parts.filter(Boolean).join(' · ') || null };
     }

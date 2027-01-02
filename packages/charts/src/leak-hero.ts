@@ -16,7 +16,8 @@ import { claimedAgorotOf, computeLeakPartition, invoiceAllocationSql } from './l
  *    invoice date (falls back to created_at) — the same basis as the spend.
  *  • Leak = Σ|delta| of warn/block discrepancies on the invoice's match run.
  *    Excluded: `info` (inside tolerance bands), PRICE_LOWER (the supplier
- *    under-charged — that's not a leak) and UNORDERED_ARRIVAL (no PO found:
+ *    under-charged — that's not a leak), goods that were never billed
+ *    (MISSING_ON_INVOICE, QTY_SHORT) and UNORDERED_ARRIVAL (no PO found:
  *    typically a consolidated חשבונית ריכוז or a late/early invoice — shown
  *    calmly as "waiting for a PO link", never as a false alarm), and a
  *    DUPLICATE_INVOICE the bookkeeper rejected as "not a duplicate".
@@ -214,7 +215,7 @@ export interface LeakBreakdownLine {
   deltaAmount: number;
   expected: number | null;
   actual: number | null;
-  /** Counts toward the hero leak (false for info / PRICE_LOWER / UNORDERED_ARRIVAL / a rejected duplicate). */
+  /** Counts toward the hero leak (false for info / a LEAK_EXCLUDED_TYPES type / a rejected duplicate). */
   countsAsLeak: boolean;
   /**
    * G-14 / owner M7 (7.11): the engine auto-approved it within tolerance (the system decision

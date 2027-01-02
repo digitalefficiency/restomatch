@@ -106,8 +106,8 @@ export function isFoodCost(category: string | null, storageArea: string): boolea
   return isFood(category) && !BEVERAGE_RE.test(category ?? '') && storageArea !== 'bar';
 }
 
-/** Goods-line overcharges: the findings a supplier credits. Never VAT, price-lower or missing-on-invoice. */
-export const CREDIT_TYPES = ['PRICE_HIGHER', 'QTY_OVER', 'UNORDERED_ITEM', 'QTY_SHORT'] as const;
+/** Goods-line overcharges: the findings a supplier credits. Never VAT, price-lower, or goods that were not billed. */
+export const CREDIT_TYPES = ['PRICE_HIGHER', 'QTY_OVER', 'UNORDERED_ITEM'] as const;
 
 /** A count's FOOD value and coverage (bar / beverage / non-food lines left out), from its lines. */
 export function foodValueOf(lines: Array<{ category: string | null; storageArea: string; qty: string | null; valueAgorot: number | string | null }>) {

@@ -673,7 +673,7 @@ export function historyItems(events: readonly HistoryEvent[], locale: Locale, ti
               : t('screen.history.checkedCountNone')
             : e.gapsFound > 0
               ? t('screen.history.checked', { count: e.gapsFound })
-              : t('screen.history.checkedNone'),
+              : t(e.cameShort ? 'screen.history.checkedShort' : 'screen.history.checkedNone'),
         };
       case 'routed':
         return {
