@@ -53,6 +53,8 @@ export function Sheet({
   const descId = `${id ?? own}-text`;
   const [detent, setDetent] = useState<SheetDetent>(initialDetent);
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [stop, setStop] = useState(false);
   const rise = useRise(ref, open);
 
   useEffect(() => {
@@ -63,6 +65,12 @@ export function Sheet({
       d.showModal();
     } else if (!open && d.open) d.close();
   }, [open, initialDetent]);
+
+  // A list that scrolls and holds only text is a stop for the keyboard, or its end could be reached by a finger alone.
+  useEffect(() => {
+    const el = list.current;
+    setStop(!!el && !el.querySelector('a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, summary, [tabindex="0"]') && el.scrollHeight > el.clientHeight);
+  }, [open, detent, children]);
 
   function onPointerDown(e: React.PointerEvent) {
     drag.current = { y: e.clientY, moved: false };
@@ -143,7 +151,13 @@ export function Sheet({
             </button>
           </div>
           {/* `relative`: what stands in the list for a screen reader only stays in it, or the sheet had room to scroll its own head away. */}
-          <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
+          <div
+            ref={list}
+            className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
+            {...(stop ? { tabIndex: 0, role: 'region', 'aria-labelledby': titleId, 'data-focus': 'inset' } : {})}
+          >
+            {children}
+          </div>
           {primary ? (
             <div className="shrink-0 border-t border-line bg-surface px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
               {primary}

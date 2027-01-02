@@ -227,6 +227,15 @@ const title = async (page: Page) => {
 };
 const nothing = (moved: Record<string, number>) => Object.fromEntries(Object.keys(moved).map((k) => [k, 0]));
 
+/** The lists of the window that a finger can move and the keys cannot. */
+const outOfReach = (page: Page) =>
+  windowOf(page).evaluate((w) => {
+    const stop = 'a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, summary, [tabindex="0"]';
+    return [w, ...w.querySelectorAll('*')]
+      .filter((e) => e.scrollHeight > e.clientHeight && /auto|scroll/.test(getComputedStyle(e).overflowY) && !e.matches(stop) && !e.querySelector(stop))
+      .map((e) => `${e.tagName} ${e.getAttribute('class')}`);
+  });
+
 /** The edges of the page, its head and the bar at the bottom of the phone. */
 const frame = (page: Page) =>
   page.evaluate(() => {
@@ -355,6 +364,7 @@ for (const c of CASES) {
       const { ground, top, below } = await places(page);
       expect(top, 'the top of the window is on the screen').toBeGreaterThanOrEqual(0);
       expect(below, 'and so is its bottom').toBeLessThanOrEqual(0.5);
+      expect(await outOfReach(page), 'a list that scrolls and holds nothing the keys can stand on').toEqual([]);
       const head = (await windowOf(page).evaluate((w) => w.matches('.rm-sheet'))) ? await title(page) : null;
       const moved = await tryToMove(page); // a space closes the panel at the side: it is opened again below
       expect(moved).toEqual(nothing(moved));
