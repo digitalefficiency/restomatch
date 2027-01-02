@@ -1,62 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import {
   holdReasonsOf,
-  markPaidEnabled,
-  markPaidRefusal,
   sortByDue,
   termsCheckStub,
   type HoldInputs,
   type PayRunRow,
 } from '../routers/payRun';
+import { markPaidAllowed, markPaidRefusal } from '../payRun/markPaid';
 
-/**
- * W2-03 pure guards. The DB half (NOT_FOUND across tenants, FORBIDDEN for receiver/chef,
- * NOT_IMPLEMENTED with the flag off) lives in payrun.attack.test.ts. The write half
- * (paid_at set; claims, ledger credits and letters unchanged; unmark restores; replay
- * of clientMutationId; one audit row) lands with H-03 + G-05 at the γ rebase.
- */
+/** W2-03 pure guards. The writes are in payrun-mark-paid-write.test.ts, the attacks in payrun.attack.test.ts. */
 
-describe('PAY_RUN_MARK_PAID (server flag, default OFF)', () => {
+describe('PAY_RUN_MARK_PAID (on unless it is switched off)', () => {
   it.each([
-    [{}, false],
-    [{ PAY_RUN_MARK_PAID: '' }, false],
+    [{}, true],
+    [{ PAY_RUN_MARK_PAID: '' }, true],
+    [{ PAY_RUN_MARK_PAID: '1' }, true],
     [{ PAY_RUN_MARK_PAID: '0' }, false],
     [{ PAY_RUN_MARK_PAID: 'false' }, false],
-    [{ PAY_RUN_MARK_PAID: '1' }, true],
-    [{ PAY_RUN_MARK_PAID: 'true' }, true],
-    [{ PAY_RUN_MARK_PAID: ' ON ' }, true],
+    [{ PAY_RUN_MARK_PAID: ' OFF ' }, false],
   ])('%j → %s', (env, on) => {
-    expect(markPaidEnabled(env)).toBe(on);
+    expect(markPaidAllowed(env)).toBe(on);
   });
 });
 
 describe('markPaidRefusal', () => {
-  it('a stale expectedStatus is a CONFLICT naming the current status', () => {
-    expect(
-      markPaidRefusal({ expectedStatus: 'matched' }, { status: 'approved', cappedLeakIls: 0 }),
-    ).toEqual({
-      code: 'CONFLICT',
-      status: 'approved',
-    });
+  const now = { status: 'matched', listed: true, holds: [], noAmount: false, totalAgorot: 11700 };
+  const seen = { expectedStatus: 'matched', expectedTotalAgorot: 11700 };
+  it('a screen that is behind is a CONFLICT: another status, already paid, or another total', () => {
+    const changed = { code: 'CONFLICT', appCode: 'payment.changed' };
+    expect(markPaidRefusal(seen, { ...now, status: 'approved' })).toEqual(changed);
+    expect(markPaidRefusal({ expectedStatus: 'paid' }, { ...now, status: 'paid', listed: false })).toEqual(changed);
+    expect(markPaidRefusal(seen, { ...now, totalAgorot: 11701 })).toEqual(changed);
   });
-  it('an already-paid invoice is a CONFLICT (a double mark never writes twice)', () => {
-    expect(
-      markPaidRefusal({ expectedStatus: 'paid' }, { status: 'paid', cappedLeakIls: 0 }),
-    ).toMatchObject({ code: 'CONFLICT' });
+  it('any hold refuses, whatever its kind', () => {
+    for (const hold of [{ kind: 'pending_link' }, { kind: 'missing_allocation', vatIls: 1 }, { kind: 'duplicate', ils: 1 }] as const)
+      expect(markPaidRefusal(seen, { ...now, holds: [hold] })).toEqual({ code: 'PRECONDITION_FAILED', appCode: 'payment.held' });
   });
-  it('until G-14: a capped leak > 0 is PRECONDITION_FAILED {open_leak, ils}', () => {
-    expect(
-      markPaidRefusal({ expectedStatus: 'matched' }, { status: 'matched', cappedLeakIls: 100 }),
-    ).toEqual({
-      code: 'PRECONDITION_FAILED',
-      reason: 'open_leak',
-      ils: 100,
-    });
+  it('no amount, no mark', () => {
+    expect(markPaidRefusal({ expectedStatus: 'matched' }, { ...now, noAmount: true })).toEqual({ code: 'PRECONDITION_FAILED', appCode: 'payment.noAmount' });
   });
-  it('a clean, current invoice may be marked paid', () => {
-    expect(
-      markPaidRefusal({ expectedStatus: 'matched' }, { status: 'matched', cappedLeakIls: 0 }),
-    ).toBeNull();
+  it('what the pay run shows as payable may be marked', () => {
+    expect(markPaidRefusal(seen, now)).toBeNull();
   });
 });
 

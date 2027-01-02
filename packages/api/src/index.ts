@@ -49,6 +49,8 @@ import { digestsRouter } from './routers/digests';
 import { suggestionsRouter } from './routers/suggestions';
 import { supplierPackRouter } from './routers/supplierPack';
 import { missingDocsRouter } from './routers/missingDocs';
+import { supplierBankRouter } from './routers/supplierBank';
+import { bankTransfersRouter } from './routers/bankTransfers';
 
 export const appRouter = router({
   owner: ownerRouter,
@@ -100,6 +102,8 @@ export const appRouter = router({
   missingDocs: missingDocsRouter,
   walkIn: walkInRouter,
   deliveryNote: deliveryNoteRouter,
+  supplierBank: supplierBankRouter,
+  bankTransfers: bankTransfersRouter,
 });
 
 export type AppRouter = typeof appRouter;

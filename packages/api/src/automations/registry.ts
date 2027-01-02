@@ -12,6 +12,7 @@
  * bundle `messages/automations`, keyed by `key`.
  */
 import type { UserRole } from '@restomatch/db';
+import { MASAV_LAYOUT_CONFIRMED } from '../payRun/bank/masav';
 import { FEATURE_KEYS, OWNER_TOGGLEABLE, featureEnabled, type FeatureKey, type OwnerToggleableKey } from '../lib/features';
 
 /** Option keys (not flag keys): stored in `restaurants.settings.automations`. */
@@ -49,6 +50,9 @@ export const AUTOMATION_OPTION_KEYS = [
   'looseUpload',
   // AU-18: the missing-documents list on the 8th. OFF: a new message, the owner turns it on.
   'missingDocsReport',
+  // AU-19: the bank file. OFF; its row below appears with MASAV_LAYOUT_CONFIRMED, since until a person
+  // confirms the layout with a bank no restaurant may be offered it.
+  'masavFile',
 ] as const;
 export type AutomationOptionKey = (typeof AUTOMATION_OPTION_KEYS)[number];
 
@@ -103,6 +107,17 @@ export interface AutomationDef {
   /** Inactive (whatever its switch says) until this flag is on — e.g. WhatsApp ingest. */
   requires?: FeatureKey;
 }
+
+/** AU-19: shown once the layout of the file is confirmed (payRun/bank/masav.ts). */
+export const MASAV_ROW: AutomationDef = {
+  id: 'A24',
+  key: 'masavFile',
+  control: { kind: 'option', option: 'masavFile', default: false },
+  slot: 'view',
+  audience: ['owner', 'manager', 'bookkeeper'],
+  carriesIls: true,
+  outboxMatch: { kind: 'none' },
+};
 
 export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
   {
@@ -399,6 +414,7 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
     carriesIls: false,
     outboxMatch: { kind: 'none' },
   },
+  ...(MASAV_LAYOUT_CONFIRMED ? [MASAV_ROW] : []),
 ];
 
 export function isAutomationOptionKey(key: string): key is AutomationOptionKey {

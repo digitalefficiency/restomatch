@@ -62,6 +62,9 @@ export function row(p: Partial<PayRunRow> & { number: string; total: number; due
     termsCheck: { verdict: 'unknown', agreedDue: null, printedDue: null, printedSource: null },
     holds,
     selectable: holds.length === 0,
+    ownerOnly: false,
+    noAmount: false,
+    canMark: holds.length === 0,
     ...rest,
   } as PayRunRow;
 }

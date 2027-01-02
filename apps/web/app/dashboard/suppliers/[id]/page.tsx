@@ -1,4 +1,5 @@
 import { createServerCaller } from '@/lib/trpc/server';
+import { SupplierBank } from './bank';
 import { SupplierDetailsTab } from './tab-details';
 import { SupplierCatalogTab } from './tab-catalog';
 import { SupplierScheduleTab } from './tab-schedule';
@@ -35,7 +36,9 @@ export default async function SupplierDetailPage({
   const initial = await caller.suppliers.get({ supplierId: id });
   const tab = resolveSupplierTab(rawTab, { ledger: initial.ledgerEnabled });
   // Writes are managerProcedure: any other role reads the values, no edit form (IA warden #274).
-  const canEdit = canEditSupplier(((await auth())?.user as { role?: string } | undefined)?.role);
+  const role = ((await auth())?.user as { role?: string } | undefined)?.role;
+  const canEdit = canEditSupplier(role);
+  const seesBank = role === 'owner' || role === 'manager' || role === 'bookkeeper';
 
   switch (tab) {
     case 'overview':
@@ -68,14 +71,22 @@ export default async function SupplierDetailPage({
     case 'ledger':
       return <SupplierLedgerTab supplierId={id} />;
     case 'details':
-    default:
+    default: {
+      // AU-19: the bank details, for the three roles that see money; the other two get nothing.
+      const bank = seesBank ? await caller.supplierBank.get({ supplierId: id }) : null;
+      const bankSection = bank ? <SupplierBank supplierId={id} initial={bank} /> : null;
+      // Payments that are stopped are said first, above the details form.
+      const waits = bank?.enabled === true && bank.account?.waits === true;
       return (
         <div className="space-y-8">
+          {waits ? bankSection : null}
           <SupplierDetailsTab supplierId={id} initial={initial} canEdit={canEdit} />
+          {waits ? null : bankSection}
           <section id="days-and-times" className="scroll-mt-24">
             <SupplierScheduleTab supplierId={id} initial={initial} canEdit={canEdit} />
           </section>
         </div>
       );
+    }
   }
 }

@@ -8,7 +8,7 @@
  *
  *  • preflight       finance (owner / manager / bookkeeper): read-only. Flags per invoice + counts.
  *  • remittanceText  finance: a he/en text draft + wa.me / mailto links. Nothing is sent.
- *  • confirmBankChange (owner only): lands with H-03's `supplier_bank_account_changes`.
+ *  • Confirming a change of bank details (owner only) is `supplierBank.confirmChange`.
  *
  * Every procedure is restaurant-scoped. A foreign supplier or invoice id → NOT_FOUND.
  */
@@ -22,7 +22,8 @@ import { localDateKeyInTz } from '../lib/time';
 import { financeProcedure } from '../trpc';
 import { PREFLIGHT_KINDS, checkPreflightClear, parseAgorot, type AcknowledgedFlags, type PreflightKind } from './preflight';
 import { runPreflight, type BankChangeSource } from './preflightData';
-import { claimShortNo, remittanceText, renderReason, shareLinks, type RemittanceOffset } from './remittanceText';
+import { claimShortNo, remittanceText, renderReason, shareLinks, type RemittanceCredit, type RemittanceOffset } from './remittanceText';
+import type { CopyKey } from './copy/he';
 
 type Row = Record<string, unknown>;
 const rowsOf = (res: unknown): Row[] => (Array.isArray(res) ? (res as Row[]) : ((res as { rows?: Row[] }).rows ?? []));
@@ -193,8 +194,8 @@ export function makePreflightProcedures(opts: { bank?: BankChangeSource; now?: (
         if (selected.length !== new Set(input.invoiceIds).size) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'invoice not found' });
         }
-        // G-03 `payment_deductions` feed the offsets once deployed; none until then.
-        const offsets: RemittanceOffset[] = [];
+        // What really came off these payments, each named once.
+        const { offsets, credits, documentWanted } = await cameOffText(ctx.db, rid, input.invoiceIds);
         const draft = remittanceText({
           supplierName: String(sup.name),
           restaurantName: name,
@@ -205,6 +206,8 @@ export function makePreflightProcedures(opts: { bank?: BankChangeSource; now?: (
             totalAgorot: parseAgorot(r.total_incl_vat),
           })),
           offsets,
+          credits,
+          documentWanted,
           inReview: rows
             .filter((r) => r.selected !== true && r.undecided === true)
             .map((r) => ({
@@ -228,5 +231,46 @@ export function makePreflightProcedures(opts: { bank?: BankChangeSource; now?: (
       }),
   };
 }
+
+/** The ledger's rows of these invoices, as the payment note names them. */
+async function cameOffText(db: Database, rid: string, invoiceIds: readonly string[]): Promise<{ offsets: RemittanceOffset[]; credits: RemittanceCredit[]; documentWanted: boolean }> {
+  const rows = rowsOf(
+    await db.execute(sql`
+      SELECT pd.claim_id, pd.credit_note_id, pd.amount_agorot, cn.number, c.seq_no, d.type
+      FROM payment_deductions pd
+      JOIN invoices i ON i.id = pd.invoice_id AND i.restaurant_id = pd.restaurant_id AND i.status = 'paid'
+      LEFT JOIN credit_notes cn ON cn.id = pd.credit_note_id AND cn.restaurant_id = pd.restaurant_id
+      LEFT JOIN recovery_claims c ON c.id = pd.claim_id AND c.restaurant_id = pd.restaurant_id
+      LEFT JOIN discrepancies d ON d.id = c.discrepancy_id AND d.restaurant_id = pd.restaurant_id
+      WHERE pd.restaurant_id = ${rid} AND pd.invoice_id IN (${sql.join(invoiceIds.map((id) => sql`${id}::uuid`), sql`, `)})
+      ORDER BY pd.created_at, pd.id`),
+  );
+  const offsets = new Map<string, RemittanceOffset>();
+  const credits: RemittanceCredit[] = [];
+  for (const r of rows) {
+    const amountAgorot = Number(r.amount_agorot);
+    if (r.claim_id == null) {
+      credits.push({ creditNoteId: String(r.credit_note_id), number: (r.number as string | null) || null, amountAgorot });
+      continue;
+    }
+    const claimId = String(r.claim_id);
+    // A document for part of the gap split its row: still one request, with its whole amount.
+    offsets.set(claimId, {
+      claimId,
+      claimNo: r.seq_no == null ? claimShortNo(claimId) : String(r.seq_no),
+      amountAgorot: amountAgorot + (offsets.get(claimId)?.amountAgorot ?? 0),
+      reason: '',
+      reasonKey: REASON_KEY[String(r.type)] ?? 'remit.reason.other',
+    });
+  }
+  return { offsets: [...offsets.values()], credits, documentWanted: rows.some((r) => r.claim_id != null && r.credit_note_id == null) };
+}
+
+const REASON_KEY: Record<string, CopyKey> = {
+  PRICE_HIGHER: 'remit.reason.price',
+  QTY_SHORT: 'remit.reason.quantity',
+  QTY_OVER: 'remit.reason.quantity',
+  VAT_MISMATCH: 'remit.reason.vat',
+};
 
 export { claimShortNo };

@@ -111,6 +111,27 @@ describe('historyItems: a role beside every act, never a name', () => {
     expect(items[0]!.at).toBe('06.12.2026 · 10:30');
   });
 
+  it('a payment: the day when it is known, the old invoices together, and the mark taken back with its reason', () => {
+    const base = { at: new Date('2026-10-25T10:00:00Z'), gapId: null, by: 'bookkeeper', byYou: false } as const;
+    const items = historyItems(
+      [
+        { ...base, kind: 'unmarked_paid', reasonText: 'חשבונית אחרת' },
+        { ...base, kind: 'unmarked_paid', reasonText: null },
+        { ...base, kind: 'marked_paid', paidOn: '2026-10-24', past: false },
+        { ...base, kind: 'marked_paid', paidOn: null, past: true },
+      ],
+      'he',
+      'Asia/Jerusalem',
+    );
+    expect(items.map((i) => [i.text.replace(/[\u200e\u200f\u2066-\u2069]/g, ''), i.why])).toEqual([
+      ['הסימון כשולמה בוטל', 'חשבונית אחרת'],
+      ['הסימון כשולמה בוטל', null],
+      ['החשבונית סומנה כשולמה, יום התשלום 24.10.2026', null],
+      ['החשבונית סומנה כשולמה עם החשבוניות הישנות', null],
+    ]);
+    expect(items[0]!.by).toBe('הנהלת חשבונות');
+  });
+
   it('a check that found nothing, and an undo', () => {
     const more = historyItems(
       [

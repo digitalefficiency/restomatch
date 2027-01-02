@@ -38,4 +38,23 @@ export const routes: RouteDef[] = [
     bar: { bookkeeper: { slot: 3, label: 'payments' } },
     aliases: ['תשלומים', 'ריצה', 'pay run', 'payments'],
   },
+  {
+    // The first day: the owner marks old invoices as paid together (offered in the pay run only).
+    key: 'payRunPast',
+    path: '/dashboard/approvals/pay-run/past',
+    group: 'money',
+    parent: 'payRun',
+    roles: ['owner'],
+    features: ['payRun'],
+    nav: 'detail',
+  },
+  {
+    // AU-19: what to transfer to each supplier, for the invoices chosen in the pay run (roles from the parent).
+    key: 'payRunTransfers',
+    path: '/dashboard/approvals/pay-run/transfers',
+    group: 'money',
+    parent: 'payRun',
+    features: ['payRun'],
+    nav: 'detail',
+  },
 ];

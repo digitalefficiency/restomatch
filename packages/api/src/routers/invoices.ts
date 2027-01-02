@@ -83,6 +83,7 @@ import {
   type PayBy,
   type Payment,
 } from '../invoices/payment';
+import { paymentRecordOf, type PaymentRecord } from '../payRun/markPaid';
 import { loadInvoiceHistory, type InvoiceHistory } from '../invoices/history';
 
 /**
@@ -760,6 +761,11 @@ export const invoicesRouter = router({
     const risk = state?.state === 'paid' || state?.state === 'included' || (facts && paidWithOf(facts) !== null) ? undefined : payRunRisk;
     const missingVatAgorot = risk?.vatAgorot ?? null;
     const types = new Set(findings.map((f) => f.type));
+    const payment: Payment | null =
+      state && !state.notPurchase && facts && facts.openPage != null
+        ? paymentOf(state, { ...facts, openPage: facts.openPage }, ctx.session.role, payRunRisk ? payRunRisk.vatAgorot / 100 : null)
+        : null;
+    const paymentStatus = payment?.status;
     return {
       id: inv.id,
       invoiceNumber: inv.invoiceNumber,
@@ -845,9 +851,11 @@ export const invoicesRouter = router({
       // The same definition as `holding.openCount` (the desk's rows on every run of the invoice).
       queueOpenCount: (money ? (holding?.openCount ?? 0) : null) as number | null,
       /** Held, payable, paid or being read, in the pay run's terms, with the reasons. Null for what is no purchase. */
-      payment: (state && !state.notPurchase && facts && facts.openPage != null
-        ? paymentOf(state, { ...facts, openPage: facts.openPage }, ctx.session.role, payRunRisk ? payRunRisk.vatAgorot / 100 : null)
-        : null) as Payment | null,
+      payment,
+      /** The payment itself: when, how and the reference of a paid one; what this viewer may mark on a payable one. */
+      paymentRecord: (paymentStatus
+        ? await paymentRecordOf({ db: ctx.db, restaurantId: rid, role: ctx.session.role }, inv.id, paymentStatus)
+        : null) as PaymentRecord | null,
       /** The allocation number: required, the number, valid, missing (the pay run's rule), the VAT at risk. */
       allocation: (facts
         ? allocationOf(facts, allocationRequiredFor(inv.invoiceDate, inv.totalExclVat), missingVatAgorot, risk?.requestedAt ?? null)

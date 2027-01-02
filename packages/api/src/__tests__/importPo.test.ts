@@ -1,6 +1,6 @@
 import { testDbUrl } from '@restomatch/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { and, createDb, eq, goodsReceipts, poLines, productAliases, purchaseOrders } from '@restomatch/db';
+import { and, auditLog, createDb, eq, goodsReceipts, poLines, productAliases, purchaseOrders, suppliers } from '@restomatch/db';
 import type { NormalizedPurchaseOrder } from '@restomatch/types';
 import { importPurchaseOrder } from '../orders/importPo';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
@@ -74,6 +74,44 @@ describe('importPurchaseOrder', () => {
     expect(lines.map((l) => l.supplierSku).sort()).toEqual(['100026', '300099']);
     // Hebrew units preserved verbatim.
     expect(lines.find((l) => l.supplierSku === '300099')?.unit).toBe('יח׳');
+  });
+
+  it("a VAT backfill on an existing supplier (NULL → the PO's rate) writes supplier.vat_rate_changed with before/after (#380)", async () => {
+    await db.update(suppliers).set({ vatRate: null }).where(eq(suppliers.id, t.supplierId));
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized({ metadata: { vatRate: 0, totalInclVat: 1038 } }), createdBy: t.ownerUserId });
+    const [sup] = await db.select({ vatRate: suppliers.vatRate }).from(suppliers).where(eq(suppliers.id, t.supplierId));
+    expect(sup?.vatRate).toBe('0.0000');
+    const rows = await db.select().from(auditLog).where(and(eq(auditLog.action, 'supplier.vat_rate_changed'), eq(auditLog.entityId, t.supplierId)));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ userId: t.ownerUserId, entityType: 'supplier', before: { vatRate: null }, after: { vatRate: '0.0000' } });
+    // A re-import finds the rate already set: no second row.
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized({ metadata: { vatRate: 0, totalInclVat: 1038 } }), createdBy: t.ownerUserId });
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'supplier.vat_rate_changed'))).toHaveLength(1);
+  });
+
+  it('a re-import that changes the PO\'s VAT rate writes purchase_order.vat_rate_changed; an unchanged re-import writes none (#380)', async () => {
+    const first = await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized(), createdBy: t.ownerUserId });
+    const poRows = () => db.select().from(auditLog).where(eq(auditLog.action, 'purchase_order.vat_rate_changed'));
+    // Same order, same 18%: no row.
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized(), createdBy: t.ownerUserId });
+    expect(await poRows()).toHaveLength(0);
+    // Same order number re-imported at 0%: one row, before 18% → after 0, by the importer.
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized({ metadata: { vatRate: 0, totalInclVat: 1038 } }), createdBy: t.ownerUserId });
+    const [po] = await db.select({ vatRate: purchaseOrders.vatRate }).from(purchaseOrders).where(eq(purchaseOrders.id, first.poId));
+    expect(Number(po?.vatRate)).toBe(0);
+    const rows = await poRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ userId: t.ownerUserId, entityType: 'purchase_order', entityId: first.poId });
+    expect(rows[0]).toMatchObject({ before: { vatRate: '0.1800' }, after: { vatRate: '0.0000' } });
+    // Back to 18%, then 0.18004 (stored as 0.1800 again): only the real change is logged.
+    await importPurchaseOrder(db, { restaurantId: t.restaurantId, normalized: makeNormalized(), createdBy: t.ownerUserId });
+    expect(await poRows()).toHaveLength(2);
+    await importPurchaseOrder(db, {
+      restaurantId: t.restaurantId,
+      normalized: makeNormalized({ metadata: { vatRate: 0.18004, totalInclVat: Math.round(1038 * 1.18004 * 100) / 100 } }),
+      createdBy: t.ownerUserId,
+    });
+    expect(await poRows()).toHaveLength(2);
   });
 
   it('is idempotent: re-importing the same order updates in place, never duplicates', async () => {

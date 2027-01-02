@@ -365,6 +365,9 @@ importers:
       '@restomatch/charts':
         specifier: workspace:*
         version: link:../charts
+      '@restomatch/crypto':
+        specifier: workspace:*
+        version: link:../crypto
       '@restomatch/db':
         specifier: workspace:*
         version: link:../db

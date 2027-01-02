@@ -223,11 +223,11 @@ interface Actor {
   role: UserRole;
 }
 
-/** The locks of both presses, in the order every decision takes them (approvals `inTx`): recovery, then the supplier. */
+/** The locks of both presses. Lock order, everywhere: invoice rows in id order, recovery, supplier, receipt. */
 async function lock(db: Database, restaurantId: string, invoiceId: string) {
+  await db.execute(sql`SELECT 1 FROM invoices WHERE id = ${invoiceId} AND restaurant_id = ${restaurantId} FOR NO KEY UPDATE`);
   await db.execute(sql`select pg_advisory_xact_lock(hashtext(${'recovery:' + restaurantId}))`);
   await lockSupplier(db, restaurantId, invoiceId);
-  await db.execute(sql`SELECT 1 FROM invoices WHERE id = ${invoiceId} AND restaurant_id = ${restaurantId} FOR NO KEY UPDATE`);
 }
 
 /**

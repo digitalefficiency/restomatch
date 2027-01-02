@@ -14,6 +14,8 @@ import { parseNumberInput } from '@restomatch/types';
 import { stampFor } from '../recovery/lifecycle';
 import { columnType } from './capabilities';
 import { defineMachine, transitionRefused, type MoveContext } from './kernel';
+import { paymentMarks } from './paymentMarks';
+import { startOfLocalDateInTz } from '../lib/time';
 
 export type InvoiceStatus = (typeof invoiceStatus.enumValues)[number];
 export type ResolutionStatus = (typeof resolutionStatus.enumValues)[number];
@@ -53,6 +55,9 @@ async function paymentColumns(tx: Database): Promise<Set<(typeof PAYMENT_COLUMNS
   return present;
 }
 
+/** An invoice leaves these for `paid`, and an undo puts back exactly the one it left. */
+const PAYABLE_FROM = ['parsed', 'matched', 'disputed', 'approved'] as const satisfies readonly InvoiceStatus[];
+
 const badPayment = (message: string) => new TRPCError({ code: 'BAD_REQUEST', message: `invoice payment: ${message}` });
 
 /** Integer agorot → the NUMERIC(12,2) shekel string ("1234.50"). */
@@ -69,10 +74,18 @@ const shekelString = (agorot: number) => `${Math.trunc(agorot / 100)}.${String(a
  * returned for the audit row. An invalid amount or method is BAD_REQUEST; an
  * invoice with no total and no payload amount is refused with
  * `invoice_paid_amount_unknown` (never a guessed 0). Either rolls the move back.
+ *
+ * The day is `payload.paidOn` (an Israeli day, stored as its 00:00), else the event time.
+ * `paidOn: null` says the day is not known (old invoices marked on the first day): then no
+ * payment fact is written at all, and no figure that needs a payment day reads the row.
  */
 async function writePayment(tx: Database, c: MoveContext<string, string>): Promise<Record<string, unknown>> {
   const cols = await paymentColumns(tx);
   if (!cols.has('paid_at')) return {};
+  const paidOn = c.payload.paidOn;
+  if (paidOn === null) return {};
+  if (paidOn !== undefined && !(typeof paidOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(paidOn))) throw badPayment('paidOn must be YYYY-MM-DD');
+  const paidAt = typeof paidOn === 'string' ? startOfLocalDateInTz(paidOn, 'Asia/Jerusalem') : c.at;
   const raw = c.payload.paidAmount;
   let amountSql = sql`total_incl_vat`;
   let source: 'payload' | 'invoice_total' = 'invoice_total';
@@ -102,7 +115,7 @@ async function writePayment(tx: Database, c: MoveContext<string, string>): Promi
   const ref = c.payload.paymentRef;
   if (ref != null && typeof ref !== 'string') throw badPayment('paymentRef must be text');
 
-  const sets = [sql`paid_at = ${c.at.toISOString()}::timestamptz`];
+  const sets = [sql`paid_at = ${paidAt.toISOString()}::timestamptz`];
   if (cols.has('paid_amount')) sets.push(sql`paid_amount = ${amountSql}`);
   if (cols.has('payment_method')) sets.push(sql`payment_method = ${method == null ? null : String(method)}`);
   if (cols.has('payment_ref')) sets.push(sql`payment_ref = ${ref ?? null}`);
@@ -156,8 +169,7 @@ export async function invoiceHasNoDecisionOrClaim(tx: Database, c: { id: string;
  * `external_sync` touch ONLY the invoice row — never claims, discrepancies or
  * letters; a paid invoice keeps its claims. The kernel stamps the event time,
  * so "נתפס" can be measured at decision time against payment time (G-14).
- * Until H-03 is deployed `mark_paid` is defined but adopters must not enable it
- * (W2-03 rule). `invoices.paid_at` is written once H-03's column exists.
+ * `invoices.paid_at` is written once H-03's column exists.
  */
 export const invoiceMachine = defineMachine({
   name: 'invoice',
@@ -194,7 +206,8 @@ export const invoiceMachine = defineMachine({
       domainEvent: 'invoice.approved_for_payment',
     },
     mark_paid: {
-      from: ['approved'],
+      // Which invoice may be paid is the pay run's rule (no hold), never this edge's.
+      from: PAYABLE_FROM,
       to: 'paid',
       kind: 'forward',
       undoable: true,
@@ -203,10 +216,16 @@ export const invoiceMachine = defineMachine({
     },
     unmark: {
       from: ['paid'],
-      to: 'approved',
+      // Back to exactly the status the mark left; the caller names it and the record proves it.
+      to: PAYABLE_FROM,
       kind: 'reopen',
       audit: 'invoice.unmarked_paid',
       domainEvent: 'invoice.unmarked_paid',
+      precondition: async (tx, c) => {
+        const mark = (await paymentMarks(tx, c.restaurantId, [c.id])).get(c.id);
+        if (!mark) return 'payment_not_recorded';
+        return mark.from === c.to ? null : 'not_the_status_before_payment';
+      },
     },
     rematch_lock: {
       // Record-only: a re-match hit a payment decision and left the status alone.
