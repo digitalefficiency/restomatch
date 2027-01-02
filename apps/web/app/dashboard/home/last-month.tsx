@@ -14,6 +14,13 @@ import { previousMonth } from '../reports/monthly/logic';
 import { rich } from '../reports/monthly/rich';
 import { loadLastMonth, loadRecoveryFlags } from './data';
 
+/**
+ * Without the report the sum is the link. A finger gets 44 px around it, so that the sentence keeps its lines; the
+ * underline is the figure's own, because the one of a link does not reach into Money's box.
+ */
+const SUM_LINK = 'relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3.5 [@media(pointer:coarse)]:before:content-[""]';
+const SUM_UNDERLINE = 'underline decoration-1 underline-offset-2';
+
 const failed = (error: unknown) => {
   console.warn('[home] last month line', error);
   return null;
@@ -54,8 +61,16 @@ export async function LastMonthLine({
 
   const name = formatDate(last.monthStart, locale, { month: 'long' });
   const report = flags?.monthlyReport && canSeeRoute(role, '/dashboard/reports') ? `/dashboard/reports/monthly?month=${month}` : null;
-  // Under half a shekel the whole number would be "0 ₪".
-  const sum = <Money value={last.leakIls} context="inline" decimals={last.leakIls < 0.5 ? 2 : undefined} locale={locale} />;
+  const sum = (
+    <Money
+      value={last.leakIls}
+      context="inline"
+      // Under half a shekel the whole number would be "0 ₪".
+      decimals={last.leakIls < 0.5 ? 2 : undefined}
+      locale={locale}
+      className={report ? undefined : SUM_UNDERLINE}
+    />
+  );
 
   return (
     <div className={cn('print:hidden', className)} data-testid="last-month">
@@ -68,7 +83,7 @@ export async function LastMonthLine({
                   {report ? (
                     sum
                   ) : (
-                    <Link href="/dashboard/leaks?p=last_month" className="touch-target inline-flex items-center underline decoration-1 underline-offset-2">
+                    <Link href="/dashboard/leaks?p=last_month" className={SUM_LINK}>
                       {sum}
                     </Link>
                   )}
@@ -78,7 +93,11 @@ export async function LastMonthLine({
         {read.close?.state === 'open' ? ` ${t('hero.lastMonth.canChange', { day: Number(read.close.closesOn.slice(-2)) })}` : null}
       </p>
       {report ? (
-        <Link href={report} className={cn('touch-target', HERO_LINK)} data-testid="last-month-report">
+        <Link
+          href={report}
+          className={cn(HERO_LINK, 'touch-target mt-1 [@media(pointer:coarse)]:mt-0 [@media(pointer:coarse)]:min-h-11')}
+          data-testid="last-month-report"
+        >
           {t('hero.lastMonth.report', { month: name })}
         </Link>
       ) : null}

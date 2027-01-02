@@ -188,6 +188,15 @@ async function untilWhen(report: Page, locale: Lang): Promise<string> {
   return locale === 'he' ? ` עוד יכול להשתנות עד ה־${day} בחודש.` : ` It can still change until the ${day}th.`;
 }
 const reportPath = () => `/dashboard/reports/monthly?month=${filled}`;
+/** A finger lands on it anywhere in 44 × 44 around its middle, also where the text itself is smaller. */
+async function pressable(link: Locator): Promise<boolean> {
+  await link.scrollIntoViewIfNeeded();
+  return link.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+    return [[x, y - 21], [x, y + 21], [x - 21, y], [x + 21, y]].every(([a, b]) => el.contains(document.elementFromPoint(a!, b!)));
+  });
+}
 const line = (page: Page) => page.locator('#main-content').getByTestId('last-month');
 const reportAgorot = async (page: Page) => Number(await page.getByTestId('report-number').getAttribute('data-agorot'));
 
@@ -227,7 +236,7 @@ for (const locale of LOCALES) {
         // The link opens that month's report, and the report shows this sum.
         const link = line(page).getByRole('link', { name: locale === 'he' ? `לדוח ${monthName(locale)}` : `${monthName(locale)} report`, exact: true });
         await expect(link).toHaveAttribute('href', reportPath());
-        if (width === 390) expect((await link.boundingBox())!.height, 'a finger can press it').toBeGreaterThanOrEqual(44);
+        if (width === 390) expect(await pressable(link), 'a finger can press it').toBe(true);
         await link.click();
         await expect(page).toHaveURL(new RegExp(`/dashboard/reports/monthly\\?month=${filled}$`));
         expect(await reportAgorot(page)).toBe(GAPS_AGOROT);
@@ -240,7 +249,9 @@ for (const locale of LOCALES) {
         const note = page.getByTestId('leak-state');
         await expect(note).toHaveAttribute('data-state', 'noData');
         expect(await read(note.getByTestId('last-month'))).toBe(said);
-        await expect(note.getByTestId('last-month').getByRole('link')).toHaveAttribute('href', reportPath());
+        const there = note.getByTestId('last-month').getByRole('link');
+        await expect(there).toHaveAttribute('href', reportPath());
+        if (width === 390) expect(await pressable(there), 'a finger can press it here too').toBe(true);
         await expect(note.getByTestId('leak-state-cta')).toBeVisible();
         // A filter or another period asks another question.
         for (const query of ['?type=PRICE_HIGHER', '?p=ytd']) {
@@ -333,10 +344,15 @@ test('without the monthly report the sum itself leads to last month on the leak 
   await features(false);
   const { context, page } = await signedIn(browser, baseURL!, 'owner', 'he', 390);
   try {
-    await page.goto('/dashboard');
-    await expect(line(page).getByRole('link')).toHaveCount(1);
     const sum = line(page).getByTestId('last-month-sum').getByRole('link');
-    expect((await sum.boundingBox())!.height, 'a finger can press it').toBeGreaterThanOrEqual(44);
+    for (const path of ['/dashboard/leaks', '/dashboard']) {
+      await page.goto(path);
+      await expect(line(page).getByRole('link')).toHaveCount(1);
+      await expect(sum.locator('[data-money-figure]'), 'it looks like a link').toHaveCSS('text-decoration-line', 'underline');
+      expect(await pressable(sum), `a finger can press it on ${path}`).toBe(true);
+      const rows = await line(page).getByTestId('last-month-words').evaluate((el) => el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight));
+      expect(Math.abs(rows - Math.round(rows)), 'the sentence keeps its lines').toBeLessThan(0.05);
+    }
     await sum.click();
     await expect(page).toHaveURL(/\/dashboard\/leaks\?p=last_month$/);
     await expect(page.getByTestId('explorer-leak')).toHaveAttribute('data-amount', String(GAPS_AGOROT / 100));
