@@ -773,7 +773,7 @@ function PriceCheck({
               id: 'inFile',
               header: t('import.check.inFile'),
               kind: 'number',
-              cell: (r) => <bdi dir="ltr">{r.rawPrice ?? '—'}</bdi>,
+              cell: (r) => <bdi dir="ltr" className="text-subtle">{r.rawPrice ?? '—'}</bdi>,
               mobileCell: (r) => (r.rawPrice ? <bdi dir="ltr">{r.rawPrice}</bdi> : null),
             },
             {
@@ -797,7 +797,7 @@ function PriceCheck({
               id: 'current',
               header: t('import.check.current'),
               kind: 'money',
-              cell: (r) => money(r.currentPrice),
+              cell: (r) => <span className="text-muted">{money(r.currentPrice)}</span>,
               mobileCell: (r) => (r.currentPrice == null ? null : money(r.currentPrice)),
             },
             {
