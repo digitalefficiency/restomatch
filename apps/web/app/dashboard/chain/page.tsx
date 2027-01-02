@@ -26,10 +26,10 @@ import {
 } from '@/lib/components';
 import { formatDay } from '@/lib/components/money/format';
 import { ViewToolbar, parseView, rangeLabel } from '@/lib/components/views';
-import { PlainTable, type PlainColumn } from '@/lib/components/table/PlainTable';
 import { SwitchBranchButton } from './switch-button';
 import { chainSparkline, wholeShekelRows } from './display';
 import { SHOW_CAUGHT_BEFORE_PAYMENT } from '@/lib/caughtGate';
+import { PlainTable, type PlainColumn } from '@/lib/components/table/PlainTable';
 
 type Overview = Awaited<ReturnType<Awaited<ReturnType<typeof createServerCaller>>['chain']['overview']>>;
 type Alerts = Awaited<ReturnType<Awaited<ReturnType<typeof createServerCaller>>['chain']['alerts']>>;

@@ -23,10 +23,10 @@ import {
   friendlyError,
   useToast,
 } from '@/lib/components';
-import { PlainTable } from '@/lib/components/table/PlainTable';
 import { UnitText as UnitTextSafe } from '@/lib/components/UnitText';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDay } from '@/lib/components/money/format';
+import { PlainTable } from '@/lib/components/table/PlainTable';
 import { formatNumber } from '@/lib/i18n/format';
 import { components } from '@/lib/i18n/messages/components';
 import { recipes as recipesNs } from '@/lib/i18n/messages/recipes';

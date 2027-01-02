@@ -10,10 +10,10 @@ import type { Locale } from '@/lib/i18n/config';
 import { chain } from '@/lib/i18n/messages/chain';
 import { Badge, EmptyState, EntitlementUpsell, SectionHeader, cn, entitlementCauseOf, type BadgeTone } from '@/lib/components';
 import { ViewToolbar, parseView, rangeLabel } from '@/lib/components/views';
-import { PlainTable, type PlainColumn } from '@/lib/components/table/PlainTable';
 import { SwitchBranchButton } from '../switch-button';
 import { wholeShekelRows } from '../display';
 import { DrillLink } from '@/lib/components/drill';
+import { PlainTable, type PlainColumn } from '@/lib/components/table/PlainTable';
 
 /**
  * W3-01 · "כל הסניפים": the roll-up matrix. One row per branch in the URL
@@ -150,7 +150,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
         subtitle={
           <>
             {t('matrix.subtitle')}{' '}
-            <Link href="/dashboard/chain" data-row-link="" className="font-semibold text-primary hover:text-ink" data-testid="matrix-back">
+            <Link href="/dashboard/chain" className="font-semibold text-primary hover:text-ink" data-testid="matrix-back">
               {t('matrix.back')}
             </Link>
           </>
