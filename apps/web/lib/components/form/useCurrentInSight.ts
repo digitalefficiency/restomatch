@@ -22,7 +22,9 @@ function show(tab: HTMLElement, row: HTMLElement): void {
   const t = tab.getBoundingClientRect();
   const r = row.getBoundingClientRect();
   const peek = Math.max(0, Math.min(PEEK, (r.width - t.width) / 2));
-  row.scrollLeft += Math.min(0, t.left - r.left - peek) || Math.max(0, t.right - r.right + peek);
+  const to = row.scrollLeft + (Math.min(0, t.left - r.left - peek) || Math.max(0, t.right - r.right + peek));
+  // Chromium would take a Hebrew row of an uneven width 1 px past its start.
+  row.scrollLeft = getComputedStyle(row).direction === 'rtl' ? Math.min(0, to) : to;
 }
 
 function isCut(tab: HTMLElement, row: HTMLElement): boolean {

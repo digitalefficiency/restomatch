@@ -108,7 +108,8 @@ const rowsOf = (page: Page): Promise<Row[]> =>
       const right = Math.min(document.documentElement.clientWidth, r.right);
       out.push({
         current: (cur.textContent ?? '').trim(),
-        cut: Math.max(0, Math.round(left - c.left)) + Math.max(0, Math.round(c.right - right)),
+        // Whole pixels: Chromium keeps the last part of one out of reach in a Hebrew row of an uneven width.
+        cut: Math.max(0, Math.floor(left - c.left)) + Math.max(0, Math.floor(c.right - right)),
         scrolls: row.scrollWidth - row.clientWidth,
         at: Math.round(Math.abs(row.scrollLeft)),
         ink: `${style.color === ink ? 'ink' : style.color} on ${style.borderBottomColor === ink ? 'ink' : style.borderBottomColor}`,
