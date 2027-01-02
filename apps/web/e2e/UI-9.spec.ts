@@ -260,6 +260,7 @@ for (const locale of LOCALES) {
           await expect(line(page), query).toHaveCount(0);
         }
         await page.goto('/dashboard/leaks?p=last_month');
+        await expect(page.getByTestId('explorer-leak')).toBeVisible();
         await expect(page.getByTestId('explorer-leak')).toHaveAttribute('data-amount', String(GAPS_AGOROT / 100));
         await expect(line(page)).toHaveCount(0);
         expect(errors).toEqual([]);
@@ -281,11 +282,16 @@ test('owner: invoices that came in and still wait leave the dash and the line', 
     const card = page.getByTestId('leak-hero');
     await expect(card).toHaveAttribute('data-state', 'pendingOnly');
     await expect(card.getByTestId('last-month-sum')).toHaveAttribute('data-money-agorot', String(GAPS_AGOROT));
-    const [dash, said, waits] = await Promise.all(
-      ['leak-hero-amount', 'last-month', 'leak-hero-pending'].map(async (id) => (await card.getByTestId(id).boundingBox())!),
+    // A streamed card has its attributes before it is on the page, and its places only then.
+    await expect(card.getByTestId('leak-hero-pending')).toBeVisible();
+    const [dash, said, waits] = await card.evaluate((el) =>
+      ['leak-hero-amount', 'last-month', 'leak-hero-pending'].map((id) => {
+        const { top, bottom } = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+        return { top, bottom };
+      }),
     );
-    expect(said!.y, 'right under the dash').toBeGreaterThanOrEqual(dash!.y + dash!.height);
-    expect(waits!.y, 'above what still waits').toBeGreaterThanOrEqual(said!.y + said!.height);
+    expect(said!.top, 'right under the dash').toBeGreaterThanOrEqual(dash!.bottom);
+    expect(waits!.top, 'above what still waits').toBeGreaterThanOrEqual(said!.bottom);
   } finally {
     await context.close();
     await withSql((sql) => sql`delete from invoices where restaurant_id = ${ids.gaps} and invoice_number = 'UI9-WAITS'`);
