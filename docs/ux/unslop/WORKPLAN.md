@@ -6,7 +6,7 @@ builds what, in which files, and what to watch. `packages.json` is the same part
 
 ## Where it stands
 
-**2 January 2027, 14:35 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
+**2 January 2027, 15:10 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
 since today the joined request #435 and #433, #436, #440, #441, #412, #442, #443. Compared line by line, on `d0c8d387`, with
 what the owner approved: of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package
 changed each of them on purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The
@@ -24,7 +24,22 @@ What is left, in this order:
    and the five design branches without a conflict. On the new `main` (`b0950b4d`) it installs, passes the type check, builds
    and passes its browser tests (`UNSLOP-02` 17, `W1-12` 20, `smoke` 73). Pictures: `img/01-demo-approvals-{1440,390}-he.jpg`. Left: GitHub's
    browser job, compared by name, and then the merge.
-2. **The four product pictures (item 5), a still picture on the home page, and the videos (item 2): after the five design
+2. **Two small repairs: built and checked, in `page/small-repairs.patch`. They wait for #447 and #450.** The owner approved them on
+   2 January, 14:37 UTC, in the chat of the coordinating session, with their exact words (read there, in the transcript):
+   - the table "לפי סוג פער" of the monthly report fits a phone whole from 320 px up, in both languages
+     (`img/06-month-table-phone.jpg`). One class goes, and a browser test in `W3-08.spec.ts` measures it. On a build without the
+     repair that test fails: all five sums are outside. On paper and on a wide screen every cell stays where it was;
+   - "מה מחכה לך היום" is "מה מחכה לכם היום", and "מחכה לך" is "מחכה לכם": five texts, on the home, in the bell and in the search.
+     The demo's home takes its words from the product. English does not change.
+
+   Checked on `main` + #447 (`55626fbd`) + #450 (`528ef983`): type check, lint, the web unit suite (5,860 passed, 1 skipped) and 21
+   browser test files on a finished build (249 passed; the two that need a development server, `W1-05.spec.ts:374` and
+   `DS3-08.spec.ts:167`, pass on one). Trial merges with every open design branch, #444 and #415: no conflict. **When #447 and #450
+   are in `main`:** a new branch from `main`, `git am docs/ux/unslop/page/small-repairs.patch`, the tests again, one draft request, and
+   one line to the coordinating session when it is green. The request says that `reports/monthly/page.tsx` is reserved for package
+   6, which opens only after it. **Not in it:** the table of the suppliers on the same page. Without its least width it fits at 390 px
+   in Hebrew and is 25 px too wide in English, and at 320 px it is 69 and 95 px too wide, so it needs another form (package 6).
+3. **The four product pictures (item 5), a still picture on the home page, and the videos (item 2): after the five design
    branches** `claude/ui-1-small-repairs`, `claude/ui-2-dates-fields`, `claude/ui-3-tables-touch`, `claude/ui-4-tabs-page-head`
    and `claude/ui-5-loading-dishes-empty`, **and after packages 12, 13 and 6 of the same round.** They change the decision bar, the
    tabs, the page heads and the number cards (1 to 5), the steps around the counting screen (12), the approvals desk and the queue
@@ -49,14 +64,14 @@ What is left, in this order:
      `HeroMatch`, so the still picture needs a branch of its own), `apps/web/app/page.tsx` (two preloads, the button, the film),
      `(marketing)/_components/{HeroVideo,PromoVideoButton}.tsx`; the tests `w3-06-promo-film.test.ts`, `w3-06b-hero.test.ts`,
      `lib/__tests__/heroMedia.test.ts`, and in the browser `W3-06b.spec.ts` and `demo-path.spec.ts`.
-3. **A reading round over the newest texts**, after the same five: the money screens, the letters, the month close and the
+4. **A reading round over the newest texts**, after the same five: the money screens, the letters, the month close and the
    exports of #435, and the sentences of #442 about goods that did not come. Proposals only, and the owner sees them first.
-4. **`UNSLOP-10` (#415): after counsel's answer.** Then merge `main` into it and apply `with-invoices-cookies.patch`. Tried on
+5. **`UNSLOP-10` (#415): after counsel's answer.** Then merge `main` into it and apply `with-invoices-cookies.patch`. Tried on
    `d0c8d387`: no conflict, the patch applies, and the new case in `consent-clearance.spec.ts` gets the switch of #415 from
    the file's `beforeEach`.
-5. **The price list and five sentences on the public site:** the session that coordinates all batches has asked the owner.
+6. **The price list and five sentences on the public site:** the session that coordinates all batches has asked the owner.
    Nobody changes those lines before the answer.
-6. **The list "Found on the way"**, each line only with a yes of its own.
+7. **The list "Found on the way"**, each line only with a yes of its own.
 
 **Taps that are not caught: repaired in `main` since 2 January, 12:53 UTC** (#443, together with Next 15.5.31). The owner approved
 it in the chat of the coordinating session. Counted here again on two finished builds, the supplier's page, the settings and the
@@ -637,23 +652,10 @@ that said something untrue (#422), the monthly report that compared one day with
 that was sometimes lost (#398). Since 2 January also these five, each looked at on a finished build of `d0c8d387`: the text of
 the cookie row under the side menu, the five tabs of "עלות מנה" that were printed over each other on a phone, the settings menu that
 marked "תצוגה" on the page "התראות", the filled green button on every invoice of `leaks/breakdown`, and "מוקד הבקרה של הכסף" at the
-foot of the monthly PDF. The taps that are not caught: see "Where it stands".
+foot of the monthly PDF. The taps that are not caught: see "Where it stands". Also gone: the label "⟳ 1 ממתין" that stayed on
+the counting screen although everything was saved. #450 repairs it. Looked at on the sample month with that repair: with a connection
+the label does not appear at all, without one it says "2 ממתינים", and when the connection returns it goes away at once.
 
-- **The next two wait for the owner's answer** (asked here on 2 January, 14:24 UTC, together with the two titles in the plural). The
-  coordinating session checked both causes in the code. After a yes they are one small request from `main`, with a test each: the
-  label is gone within a second after the last row is saved, and still stands while a row really waits. The request says that
-  `reports/monthly/page.tsx` is reserved for package 6, which opens only after it.
-- **On the counting screen the label "⟳ 1 ממתין" stays although everything is saved** (found on 2 January, on `main` since
-  November). One counted line is saved on the server after 0.3 seconds. Right then the label appears, and more than a minute
-  later it is still there, until the person leaves the screen. Nothing waits: the queue on the phone is empty. It floats over the
-  list and covers the name of an item, and its sheet says "ממתין לחיבור" on a connected phone. The cause: `mirrorRows`
-  (`apps/web/lib/pwa/fieldOutbox.ts`) removes the sent row with `store.remove` and does not announce it, so the label keeps the
-  number of the moment before. Announcing by hand in the browser makes it go away at once. One line and a test repair it.
-- **The monthly report on a phone cuts off the amounts** (found on 2 January). In "לפי ספק וסוג" the two tables have a least width
-  of 520 and 420 px, and a phone gives them 356. In the table of the kinds of gap the column "סכום" is outside, and in the table of
-  the suppliers so are the last three. Without the 420 the first one fits whole from 320 px up, in both languages
-  (`reports/monthly/page.tsx`, `min-w-[420px]`). The table of the suppliers fits at 390 px in Hebrew and is 25 px too wide in
-  English. None of the five design branches changes this page so far.
 - In English the gap's card on the invoice page names the item in Hebrew (`gap-card.tsx:81`), and so do the other lines of "The
   invoice line" on the approvals desk. The catalogue has the English names, and the list of the desk shows them. `invoices.detail`
   (`packages/api/src/routers/invoices.ts:809`) sends one name only.

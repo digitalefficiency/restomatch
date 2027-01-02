@@ -1,0 +1,236 @@
+From fb2e85574c435af728ce573104b874737d3621aa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 14:51:41 +0000
+Subject: [PATCH 1/2] fix(reports): on a phone the gaps by type stand whole,
+ the amounts with them
+
+The table asked for at least 420 px. A phone of 390 px has 356 for it, so the
+column of the sums stood outside the box, the total with it. Three short columns
+need no minimum: they fit from 320 px up, in Hebrew and in English. On paper and
+on a wide screen nothing changes, because the table takes the whole width there.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01T7Gh3B1P1pcez94Hke64Gc
+---
+ .../app/dashboard/reports/monthly/page.tsx    |  3 ++-
+ apps/web/e2e/W3-08.spec.ts                    | 22 +++++++++++++++++++
+ 2 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/apps/web/app/dashboard/reports/monthly/page.tsx b/apps/web/app/dashboard/reports/monthly/page.tsx
+index ac782ed1c..239783446 100644
+--- a/apps/web/app/dashboard/reports/monthly/page.tsx
++++ b/apps/web/app/dashboard/reports/monthly/page.tsx
+@@ -557,7 +557,8 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
+               </Link>
+             </div>
+             <div className="overflow-x-auto rounded-card border border-line bg-surface" tabIndex={0} role="region" aria-labelledby="report-by-type">
+-              <table className="w-full min-w-[420px] text-sm">
++              {/* No minimum width: three short columns fit a phone from 320 px, and a wider table puts the amounts out of sight. */}
++              <table className="w-full text-sm">
+                 <thead className="border-b border-line text-xs text-subtle">
+                   <tr>
+                     <th scope="col" className={cn(th, 'ps-4 text-start')}>
+diff --git a/apps/web/e2e/W3-08.spec.ts b/apps/web/e2e/W3-08.spec.ts
+index 5377f92d9..6130bf370 100644
+--- a/apps/web/e2e/W3-08.spec.ts
++++ b/apps/web/e2e/W3-08.spec.ts
+@@ -1,6 +1,7 @@
+ import { expect, test } from '@playwright/test';
+ import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
+ import { collectPageErrors, e2eSql } from './helpers';
++import { seededLeakMonth, seededMonthKey } from './seededMonth';
+ import { he } from '../lib/i18n/messages/reports/he';
+ 
+ /**
+@@ -76,6 +77,27 @@ test('three tabs, the number once, the month kept', async ({ page }) => {
+   expect(errors.filter((e) => !SANDBOX_BLOCK.test(e))).toEqual([]);
+ });
+ 
++test('on a phone the gaps by type stand whole, the amounts with them, in both languages', async ({ page }) => {
++  const url = test.info().project.use.baseURL ?? 'http://localhost:3100';
++  const month = seededMonthKey(await seededLeakMonth(page.request));
++  const byType = page.locator('section[aria-labelledby="report-by-type"]').locator('[role="region"]');
++  for (const locale of ['he', 'en']) {
++    await page.context().addCookies([{ name: 'rm_locale', value: locale, url }]);
++    for (const width of [320, 360, 390]) {
++      await page.setViewportSize({ width, height: 800 });
++      await page.goto(`/dashboard/reports/monthly?tab=by&month=${month}`);
++      await expect(page.locator('html')).toHaveAttribute('lang', locale);
++      await expect(byType.getByTestId('report-type-total').locator('bdi')).toBeVisible();
++      const table = await byType.evaluate((el) => {
++        const box = el.getBoundingClientRect();
++        const sums = [...el.querySelectorAll('[data-money-figure]')].map((sum) => sum.getBoundingClientRect());
++        return { sideways: el.scrollWidth - el.clientWidth, cut: sums.filter((at) => at.left < box.left || at.right > box.right).length };
++      });
++      expect(table, `${locale} at ${width}`).toEqual({ sideways: 0, cut: 0 });
++    }
++  }
++});
++
+ test('the old digest page answers 308 to the sent tab', async ({ page }) => {
+   const res = await page.request.get('/dashboard/reports/digest?month=2026-10', { maxRedirects: 0 });
+   expect(res.status()).toBe(308);
+-- 
+2.43.0
+
+
+From bae6ef6ba257196eec29a35407b3d0f5ecbd923a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 14:51:41 +0000
+Subject: [PATCH 2/2] =?UTF-8?q?fix(texts):=20the=20list=20of=20what=20wait?=
+ =?UTF-8?q?s=20is=20called=20"=D7=9E=D7=97=D7=9B=D7=94=20=D7=9C=D7=9B?=
+ =?UTF-8?q?=D7=9D",=20in=20every=20place?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The title of the owner's home and the name of the list spoke to one person. Now
+they speak to the team, like the rest of the product: on the home, in the bell
+and in the search. The demo's home takes its words from the product. English
+does not change.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01T7Gh3B1P1pcez94Hke64Gc
+---
+ .../home/__tests__/needs-card.server.test.ts         |  6 +++---
+ apps/web/lib/components/palette/copy.ts              |  2 +-
+ apps/web/lib/i18n/messages/nav/he.ts                 |  4 ++--
+ apps/web/lib/i18n/messages/overview/he.ts            |  4 ++--
+ .../recovery/__tests__/one-of-a-thing.test.ts        | 12 +++++++++---
+ docs/ux/ds3/CHANGES.md                               |  6 ++++++
+ 6 files changed, 23 insertions(+), 11 deletions(-)
+
+diff --git a/apps/web/app/dashboard/home/__tests__/needs-card.server.test.ts b/apps/web/app/dashboard/home/__tests__/needs-card.server.test.ts
+index fadf991b8..cf0298c0f 100644
+--- a/apps/web/app/dashboard/home/__tests__/needs-card.server.test.ts
++++ b/apps/web/app/dashboard/home/__tests__/needs-card.server.test.ts
+@@ -1,4 +1,4 @@
+-// DS3-03 · the "מחכה לך" card (SPEC §10.1; v2 B4–B6, v4 H4–H6, H10) as the server renders it.
++// DS3-03 · the "מחכה לכם" card (SPEC §10.1; v2 B4–B6, v4 H4–H6, H10) as the server renders it.
+ import '../../../../lib/components/__tests__/reactGlobal';
+ import { createElement, type ReactElement } from 'react';
+ import { renderToStaticMarkup } from 'react-dom/server';
+@@ -11,7 +11,7 @@ const h = createElement as unknown as (type: unknown, props?: Record<string, unk
+ const t = createTranslator('he', overview);
+ type Props = Parameters<typeof NeedsYou>[0];
+ const html = (p: Partial<Props> & { rows: NeedRow[] }) =>
+-  renderToStaticMarkup(h(NeedsYou, { title: 'מחכה לך', zero: t('needs.zero'), moreLabel: (count: number) => t('needs.moreTasks', { count }), ...p }));
++  renderToStaticMarkup(h(NeedsYou, { title: t('needs.title'), zero: t('needs.zero'), moreLabel: (count: number) => t('needs.moreTasks', { count }), ...p }));
+ 
+ const row = (key: string, over: Partial<NeedRow> = {}): NeedRow => ({
+   key,
+@@ -121,7 +121,7 @@ describe('one filled verb, and it follows focus (D7, v4 H6)', () => {
+ describe('the title row, inbox zero', () => {
+   it('the basis chip beside the title only when the caller gives one: the shared neutral StatusChip, no marker', () => {
+     expect(html({ rows: [decide], basisChip: 'לפני מע״מ' })).toMatch(
+-      /<h2 id="needs-you-title"[^>]*>מחכה לך<\/h2><span data-testid="needs-you-basis"[^>]*><span data-tone="neutral" data-pill="neutral"[^>]*><span class="min-w-0">לפני מע״מ<\/span><\/span><\/span>/,
++      /<h2 id="needs-you-title"[^>]*>מחכה לכם<\/h2><span data-testid="needs-you-basis"[^>]*><span data-tone="neutral" data-pill="neutral"[^>]*><span class="min-w-0">לפני מע״מ<\/span><\/span><\/span>/,
+     );
+     expect(html({ rows: [decide], basisChip: 'לפני מע״מ' })).not.toContain('lucide-clock');
+     expect(html({ rows: [decide] })).not.toContain('needs-you-basis');
+diff --git a/apps/web/lib/components/palette/copy.ts b/apps/web/lib/components/palette/copy.ts
+index a6fa4e944..4dc944eda 100644
+--- a/apps/web/lib/components/palette/copy.ts
++++ b/apps/web/lib/components/palette/copy.ts
+@@ -15,7 +15,7 @@ export const paletteCopy = {
+     placeholder: 'לאן? חיפוש מסך, ספק, חשבונית, הזמנה…',
+     placeholderScreens: 'לאן? חיפוש מסך…',
+     sections: {
+-      waiting: 'מחכה לך',
++      waiting: 'מחכה לכם',
+       recents: 'אחרונים',
+       screens: 'מעבר אל',
+       records: 'רשומות',
+diff --git a/apps/web/lib/i18n/messages/nav/he.ts b/apps/web/lib/i18n/messages/nav/he.ts
+index 1b937174a..fbbf4594d 100644
+--- a/apps/web/lib/i18n/messages/nav/he.ts
++++ b/apps/web/lib/i18n/messages/nav/he.ts
+@@ -156,9 +156,9 @@ export const he = {
+   },
+   bell: {
+     activity: 'מה קרה',
+-    label: 'מחכה לך',
++    label: 'מחכה לכם',
+     unseen: 'חדשים: {count}',
+-    title: 'מחכה לך',
++    title: 'מחכה לכם',
+     empty: 'אצלכם הכול מטופל ✓',
+     close: 'סגירה',
+     all: 'לדף הבית',
+diff --git a/apps/web/lib/i18n/messages/overview/he.ts b/apps/web/lib/i18n/messages/overview/he.ts
+index d7b394f0d..8ce6bc4ba 100644
+--- a/apps/web/lib/i18n/messages/overview/he.ts
++++ b/apps/web/lib/i18n/messages/overview/he.ts
+@@ -10,7 +10,7 @@ export const he = {
+   loading: 'טוען',
+   /** The h1 of each role's home: the role's job, not the owner's control room. */
+   homeTitle: {
+-    owner: 'מה מחכה לך היום',
++    owner: 'מה מחכה לכם היום',
+     manager: 'המשמרת היום',
+     bookkeeper: 'הנהלת חשבונות',
+     chef: 'המטבח היום',
+@@ -116,7 +116,7 @@ export const he = {
+     trendShow: 'הצג מגמה',
+   },
+   needs: {
+-    title: 'מחכה לך',
++    title: 'מחכה לכם',
+     // No ✓ in the words: the card draws the round green tick beside them (T3).
+     zero: 'הכול מטופל',
+     zeroCaught: 'הכול מטופל · אין החלטות פתוחות',
+diff --git a/apps/web/lib/i18n/messages/recovery/__tests__/one-of-a-thing.test.ts b/apps/web/lib/i18n/messages/recovery/__tests__/one-of-a-thing.test.ts
+index fcf62f13a..09f3ba143 100644
+--- a/apps/web/lib/i18n/messages/recovery/__tests__/one-of-a-thing.test.ts
++++ b/apps/web/lib/i18n/messages/recovery/__tests__/one-of-a-thing.test.ts
+@@ -1,5 +1,6 @@
+ import { describe, expect, it } from 'vitest';
+ import { recovery } from '..';
++import { paletteCopy } from '../../../../components/palette/copy';
+ import { createTranslator, type MessageTree } from '../../../translate';
+ import { accounting } from '../../accounting';
+ import { admin } from '../../admin';
+@@ -18,6 +19,7 @@ import { leaks } from '../../leaks';
+ import { nav } from '../../nav';
+ import { onboarding } from '../../onboarding';
+ import { orders } from '../../orders';
++import { overview } from '../../overview';
+ import { receiving } from '../../receiving';
+ import { scans } from '../../scans';
+ import { vat } from '../../vat';
+@@ -180,8 +182,12 @@ describe('the words of the package’s screens', () => {
+   });
+ 
+   it.each(MINE)('$name: the text speaks to a team', (ns) => {
+-    // "מחכה לך" keeps the title of the owner's home until the owner answers (WORKPLAN, "What stays").
+-    const TITLES = ['nav:bell.label', 'nav:bell.title'];
+-    expect(hits(ns, /(^|[^א-ת])(?:שלך|לך|אליך|אצלך|עליך|ביקשת|בחרת|שילמת|תקבל|אישרת|מחובר\/ת)(?![א-ת])/, TITLES)).toEqual([]);
++    expect(hits(ns, /(^|[^א-ת])(?:שלך|לך|אליך|אצלך|עליך|ביקשת|בחרת|שילמת|תקבל|אישרת|מחובר\/ת)(?![א-ת])/)).toEqual([]);
++  });
++
++  it('the list of what waits has one name: on the home, in the bell and in the search', () => {
++    const home = createTranslator('he', overview);
++    expect(home('homeTitle.owner')).toBe('מה מחכה לכם היום');
++    expect([home('needs.title'), he.nav('bell.title'), he.nav('bell.label'), paletteCopy.he.sections.waiting]).toEqual(Array(4).fill('מחכה לכם'));
+   });
+ });
+diff --git a/docs/ux/ds3/CHANGES.md b/docs/ux/ds3/CHANGES.md
+index da5237395..a28702cf0 100644
+--- a/docs/ux/ds3/CHANGES.md
++++ b/docs/ux/ds3/CHANGES.md
+@@ -3,6 +3,12 @@
+ Newest first. When an entry names your package, refresh your copy of the handoff (`README.md`, "Where this
+ folder lives") and read the sections it points to. Your contract is still your section of `WORKPLAN.md`.
+ 
++## 02.01.2027 · the list of what waits is called "מחכה לכם"
++
++The owner's decision: the title of the owner's home is "מה מחכה לכם היום", and the list has one name, "מחכה לכם", on the home
++card, in the bell and in the search. Where `SPEC.md`, `WORKPLAN.md` and the mock-ups say "מחכה לך", read the new name.
++English does not change.
++
+ ## 21.11.2026 · fifth correction
+ 
+ **Personal preferences: the names in the work plan stand.** `DS3-00`, `DS3-01`, `DS3-02`, `DS3-04`,
+-- 
+2.43.0
+
