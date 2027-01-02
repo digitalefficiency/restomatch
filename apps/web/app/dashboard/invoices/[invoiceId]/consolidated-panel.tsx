@@ -2,7 +2,7 @@ import { CheckCircle2, ClipboardList, Clock, Truck } from 'lucide-react';
 import type { ConsolidatedProposal } from '@restomatch/api';
 import { Badge, type BadgeTone } from '@/lib/components/Badge';
 import { Card } from '@/lib/components/Card';
-import { SectionHeader } from '@/lib/components';
+import { PrintButton, SectionHeader } from '@/lib/components';
 import { displayName } from '@/lib/components/displayName';
 import { UnitText } from '@/lib/components/UnitText';
 import { formatNumber, formatPercent } from '@/lib/i18n/format';
@@ -11,7 +11,6 @@ import type { Translator } from '@/lib/i18n/translate';
 import type { he as consolidatedHe } from '@/lib/i18n/messages/consolidated/he';
 import { formatIls } from '@/lib/money';
 import { translateUnit } from '@restomatch/translate/units';
-import { PrintButton } from '../../leaks/claims/print-button';
 import { formatDay } from '@/lib/components/money/format';
 import { CellStateView } from '@/lib/components/table';
 

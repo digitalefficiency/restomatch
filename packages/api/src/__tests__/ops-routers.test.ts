@@ -200,7 +200,8 @@ describe('orders: totals follow line edits; cancel guard', () => {
     expect(preview.body).toContain('Owner A');
     expect(preview.body).toContain('owner-A@attack.test');
     expect(preview.body).toMatch(/אספקה מבוקשת: .*2099/);
-    expect(preview.body).toContain('• עגבניה A — 15 ק״ג'); // product name, not "פריט"; not "15.000"
+    // The product's name, not "פריט"; 15, not "15.000"; a name that ends in Latin letters leaves the number beside its unit.
+    expect(preview.body).toContain('• \u2068עגבניה A\u2069 — 15 ק״ג');
     expect(preview.body).toContain('• בצל — 2.5 ק״ג');
     expect(preview.body).not.toMatch(/\d\.\d*0 /);
 
@@ -217,7 +218,7 @@ describe('orders: totals follow line edits; cancel guard', () => {
       expectedDeliveryDate: '2099-03-02',
       lines: [{ productId: A.productId, qty: 15, unit: 'ק״ג' }],
     });
-    expect(unsaved.body).toContain('• עגבניה A — 15 ק״ג');
+    expect(unsaved.body).toContain('• \u2068עגבניה A\u2069 — 15 ק״ג');
     expect(unsaved.body).not.toContain('מס׳ הזמנה');
   });
 

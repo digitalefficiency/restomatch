@@ -570,7 +570,8 @@ test.describe('3 · the 10 s line and the 12 s cap', () => {
         return left <= 7_500 && transform === `scaleX(${Math.ceil(left / 1000) / 10})`;
       })
       .toBe(true);
-    expect(await line.evaluate((el) => el.getAnimations().length)).toBe(0);
+    // globals.css gives every change a transition of 0.01 ms here: it is gone a frame later. An animation of 10 s is not.
+    await expect.poll(() => line.evaluate((el) => el.getAnimations().length)).toBe(0);
     const button = page.getByTestId('approvals-undo-button');
     for (let i = 0; i < 8 && !(await button.evaluate((el) => el === document.activeElement)); i += 1) {
       await page.keyboard.press('Tab');

@@ -271,6 +271,8 @@ export function supplierDelayEmail(args: {
   chase?: { whatsapp: string | null; mailto: string | null };
   /** AU-04 A6 (receiver, day 1): the "manager is on it" wording, no supplier link. */
   forReceiver?: boolean;
+  /** Our message with the order never left, so the supplier may not know of it (manager only, without `chase`). */
+  neverLeft?: boolean;
   locale?: EmailLocale;
 }): RenderedEmail {
   const l = loc(args.locale);
@@ -300,7 +302,7 @@ export function supplierDelayEmail(args: {
     bodyHtml: `
       ${P}<strong>${htm(l, c.callout, vars)}</strong><br>
          ${htm(l, c.expected, vars, ['date'])}</p>
-      <p style="margin:0">${htm(l, args.forReceiver ? c.receiverBody : c.body, vars)}</p>${chaseHtml}`,
+      <p style="margin:0">${htm(l, args.forReceiver ? c.receiverBody : args.neverLeft ? c.neverLeftBody : c.body, vars)}</p>${chaseHtml}`,
     cta: args.poUrl ? { label: c.cta, url: args.poUrl } : undefined,
   });
   const text = lines(
@@ -308,6 +310,7 @@ export function supplierDelayEmail(args: {
     '',
     txt(l, c.text, vars),
     args.forReceiver && txt(l, c.receiverBody),
+    args.neverLeft && txt(l, c.neverLeftBody),
     chaseText && `\n${chaseText}`,
     args.poUrl && `\n${c.cta}: ${args.poUrl}`,
   );

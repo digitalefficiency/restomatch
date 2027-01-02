@@ -3,6 +3,7 @@ import { briefHtml } from '../briefs/render';
 import type { BriefLocale } from '../briefs/types';
 import type { AgorotByBasis } from '../invoices/holding';
 import type { VatBasis } from '../lib/claims';
+import { bidiName } from '../notifications/copy';
 import { formatIlsAgorot } from '../reports/money';
 import { monthText, type MissingDocsReport, type MissingDocsSupplier } from './report';
 
@@ -64,7 +65,7 @@ export function missingDocsEmail(
   if (credits?.count) totals.push([w.credits(credits.count), ...byBasis(credits.owed)].join(' · '));
 
   const supplierLine = (s: MissingDocsSupplier) => {
-    const name = (opts.locale === 'en' ? s.nameEn : null) ?? s.name ?? w.unknown;
+    const name = bidiName((opts.locale === 'en' ? s.nameEn : null) ?? s.name ?? w.unknown, opts.locale);
     const what = [
       ...(s.notesWithoutInvoice.length ? [w.notes(s.notesWithoutInvoice.length)] : []),
       ...(s.invoicesWithoutNote.length ? [w.invoices(s.invoicesWithoutNote.length)] : []),

@@ -21,9 +21,10 @@ import { tabOfState } from './invoices';
  *
  * Invoice steps read the W2-02 register's own partition (G-05 canonical state →
  * `tabOfState`): "unchecked" = the register's `awaiting` tab (in OCR, or no match
- * run yet) WITHOUT consolidated invoices, which are step 4 (T4 pending, never a
- * T2 alarm, and never the same ₪ twice). The register's awaiting tab therefore
- * shows step 1 + step 4's awaiting rows (asserted in close.test).
+ * run yet) and the invoices waiting for their delivery's count, WITHOUT consolidated
+ * invoices, which are step 4 (T4 pending, never a T2 alarm, and never the same ₪
+ * twice). The list at the step's link therefore shows step 1 + step 4's waiting
+ * rows (asserted in close.test).
  *
  * Every query is scoped by `restaurant_id` (DoD-8; COVERAGE `close.checklist`).
  */
@@ -44,7 +45,7 @@ export interface CloseChecklist {
   timezone: string;
   /** The register's `?month=` for this month (0 = current, -1 = previous, …). */
   monthOffset: number;
-  /** The register's `awaiting` tab for the month minus consolidated invoices (step 4). Incl. VAT. */
+  /** The month's invoices no check ran on yet, minus consolidated invoices (step 4). Incl. VAT. */
   unchecked: CloseFigure;
   /** Consolidated invoices (חשבוניות ריכוז) of the month not yet settled. Incl. VAT. Always T4. */
   consolidated: CloseFigure & { firstInvoiceId: string | null };
@@ -135,7 +136,9 @@ async function invoiceFigures(db: Database, restaurantId: string, monthOffset: n
     : [];
   const heldIds = new Set(held.map((h) => h.id));
   const included = new Set([...carrierOf].filter(([, to]) => liveCarriers.has(to)).map(([id]) => id));
-  const unchecked = states.filter((s) => tabOfState(s.state) === 'awaiting' && !consSet.has(s.invoiceId) && !included.has(s.invoiceId) && !heldIds.has(s.invoiceId));
+  // One waiting for its delivery's count is on the register's "held" tab, and no less unchecked.
+  const waits = (s: (typeof states)[number]) => tabOfState(s.state) === 'awaiting' || s.state === 'awaiting_count';
+  const unchecked = states.filter((s) => waits(s) && !consSet.has(s.invoiceId) && !included.has(s.invoiceId) && !heldIds.has(s.invoiceId));
   return {
     heldDocuments: { creditNotes: held.filter((h) => h.waiting).length, other: held.filter((h) => !h.credit && !h.done).length },
     unchecked: {

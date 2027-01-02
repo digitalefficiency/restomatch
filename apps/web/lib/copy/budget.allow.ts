@@ -321,7 +321,7 @@ export const COPY_ALLOW: AllowList = {
   'contracts:queue.basis': { words: 11, reason: 'baseline', owner: 'W2-12' },
   'contracts:queue.noContractsBody': { words: 15, reason: 'baseline', owner: 'W2-12' },
   'contracts:queue.over.requestHint': { words: 14, reason: 'baseline', owner: 'W2-12' },
-  'contracts:queue.over.waText': { words: 18, reason: 'baseline', owner: 'W2-12' },
+  'contracts:queue.over.waText': { words: 12, reason: 'baseline', owner: 'W2-12' },
   'contracts:queue.truncated': { words: 9, reason: 'baseline', owner: 'W2-12' },
   'contracts:queue.uncheckedBody': { words: 13, reason: 'baseline', owner: 'W2-12' },
   'contracts:subtitle': { words: 14, reason: 'baseline', owner: 'W2-12' },

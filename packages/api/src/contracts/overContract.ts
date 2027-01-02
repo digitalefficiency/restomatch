@@ -17,6 +17,7 @@ import {
 } from '@restomatch/db';
 import { resolveTolerances } from '@restomatch/matching';
 import { contractInForce, contractPriceInUnit, indexContracts, isOverContract, localDateKey } from './core';
+import { lockedPriceSql } from './load';
 
 const DEFAULT_TZ = 'Asia/Jerusalem';
 /** Invoice lines scanned per call (newest first); beyond it the caller is told. */
@@ -27,6 +28,8 @@ export interface OverContractLine {
   invoiceId: string;
   invoiceNumber: string | null;
   invoiceDate: Date;
+  /** The day printed on the invoice. Null: none was read, and `invoiceDate` is the day it reached us. */
+  printedDate: Date | null;
   supplierId: string;
   supplierName: string;
   supplierNameEn: string | null;
@@ -38,6 +41,8 @@ export interface OverContractLine {
   billedUnitPrice: number;
   contractUnitPrice: number;
   contractId: string;
+  /** The restaurant locked this price by itself: the supplier never agreed to it. */
+  locked: boolean;
   /** (billed − contract) × qty, integer agorot (always > 0). */
   overAgorot: number;
 }
@@ -125,6 +130,7 @@ export async function findOverContractLines(
       contractPrice: supplierContractPrices.contractPrice,
       validFrom: supplierContractPrices.validFrom,
       validTo: supplierContractPrices.validTo,
+      locked: lockedPriceSql,
     })
     .from(supplierContractPrices)
     .innerJoin(products, eq(products.id, supplierContractPrices.productId))
@@ -156,6 +162,7 @@ export async function findOverContractLines(
       invoiceId: l.invoiceId,
       invoiceNumber: l.invoiceNumber,
       invoiceDate: date,
+      printedDate: l.invoiceDate,
       supplierId: l.supplierId!,
       supplierName: l.supplierName,
       supplierNameEn: l.supplierNameEn,
@@ -167,6 +174,7 @@ export async function findOverContractLines(
       billedUnitPrice: billed,
       contractUnitPrice: contractPrice,
       contractId: contract.id,
+      locked: contract.locked,
       overAgorot: Math.max(overAgorot, 0),
     });
     if (filter.limit && out.length >= filter.limit) break;

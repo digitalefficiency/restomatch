@@ -19,7 +19,9 @@ import {
   lateTruckManagerBrief,
   lateTruckReceiverBrief,
   localDaysBetween,
+  orderNeverLeftSql,
   startOfDayInTz,
+  supplierOrderRefSql,
 } from '@restomatch/api';
 import {
   and,
@@ -89,8 +91,8 @@ export async function processSupplierDelays(job: WorkerJob<SupplierDelaysJob>) {
         supplierName: suppliers.name,
         contactWhatsapp: suppliers.contactWhatsapp,
         contactEmail: suppliers.contactEmail,
-        customerRef: purchaseOrders.customerRef,
-        sourceRef: purchaseOrders.sourceRef,
+        poRef: supplierOrderRefSql(),
+        neverLeft: orderNeverLeftSql(),
         expectedAt: purchaseOrders.expectedDeliveryAt,
       })
       .from(purchaseOrders)
@@ -145,8 +147,8 @@ export async function processSupplierDelays(job: WorkerJob<SupplierDelaysJob>) {
         restaurantId: restaurant.id,
         baseUrl: appBaseUrl(),
         poId: r.poId,
-        // The order number the supplier knows; a short id when it has none.
-        poRef: r.customerRef?.trim() || r.sourceRef?.trim() || r.poId.slice(0, 8),
+        poRef: r.poRef,
+        neverLeft: r.neverLeft,
         supplierName: r.supplierName,
         restaurantName: restaurant.name,
         expectedAt: r.expectedAt!,
@@ -173,6 +175,7 @@ export async function processSupplierDelays(job: WorkerJob<SupplierDelaysJob>) {
 
       // Owner + manager: the late PO and a pre-addressed question to the supplier
       // (a wa.me / mailto draft: nothing is ever sent to the supplier by the server).
+      // Our message with the order never left: the mail says so, and asks the supplier nothing.
       // NOT perishable: CHASE_DAYS steps are one-off, so a step on Shabbat (or over the
       // daily cap) is delayed to the next send window, never dropped.
       const managers = await sendBrief(db, {
@@ -189,8 +192,9 @@ export async function processSupplierDelays(job: WorkerJob<SupplierDelaysJob>) {
 
       // Day 1 only: the receivers hear the truck is late (no ₪, no supplier link). A NEW
       // send → its own switch, receiverLateNotice (A6b, default OFF). Perishable:
-      // "the truck is late today" is useless tomorrow.
-      if (r.daysLate === 1 && briefOptionOn(restaurant.settings, 'receiverLateNotice')) {
+      // "the truck is late today" is useless tomorrow. Nobody sends a truck for an order
+      // that never left, so there is none to be late.
+      if (r.daysLate === 1 && !r.neverLeft && briefOptionOn(restaurant.settings, 'receiverLateNotice')) {
         const receivers = await sendBrief(db, {
           restaurantId: restaurant.id,
           now,

@@ -1,3 +1,4 @@
+import { bidiName } from '../notifications/copy';
 import type { AllocationDeadlineItem } from '../vat/allocationCase';
 import { briefCopy } from './copy';
 import { goLink } from './links';
@@ -16,7 +17,7 @@ export function allocationBrief(input: BriefContext & { ilDate: string; items: r
   const c = briefCopy(locale).allocation;
   const lines = input.items.map((i) => ({
     text: c.item(
-      i.supplierName,
+      i.supplierName && bidiName(i.supplierName, locale),
       i.invoiceNumber,
       i.vatAtRisk == null ? null : basisIls({ ...NO_AGOROT, vat: Math.round(i.vatAtRisk * 100) }, locale, { exact: true }),
       dayText(i.deductionDeadline),

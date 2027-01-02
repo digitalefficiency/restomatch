@@ -32,8 +32,6 @@ export function LetterDocument({
 }) {
   const t = useT(leaks);
   const { sender } = letter;
-  const root = `[data-print-root="${scope}"]`;
-  const on = `html[data-print-scope="${scope}"]`;
   return (
     <article
       data-testid="supplier-letter"
@@ -41,11 +39,11 @@ export function LetterDocument({
       aria-labelledby={`${scope}-to`}
       className={cn(
         'flex flex-col rounded-card border border-line-rule bg-surface shadow-e1',
-        'break-inside-avoid print:break-after-page print:border-0 print:bg-white print:text-black print:shadow-none',
+        // On paper every letter has its own page: one after another letter starts a new one, and a long one runs on.
+        'print:[article~&]:break-before-page print:border-0 print:bg-white print:text-black print:shadow-none',
         className,
       )}
     >
-      <style>{`@media print { ${on} ${root}, ${on} ${root} * { visibility: visible; } ${on} ${root} { position: absolute; inset-inline: 0; top: 0; } }`}</style>
       {actionsInView ? <div className="sticky top-[var(--panel-head,0px)] z-10 border-b border-line-rule bg-surface px-6 py-2 print:hidden">{actions}</div> : null}
       <div className="px-6 pb-6 pt-5 print:p-0">
         <div className="flex justify-between gap-4 text-sub text-fg-secondary print:text-black">
@@ -104,11 +102,11 @@ export function LetterDocument({
         {letter.sections.map((s) => {
           const title = s.kind === 'beforePayment' ? t('claims.sectionBeforePayment') : t('claims.sectionForCredit');
           return (
-            <section key={s.kind} className="mt-5" aria-label={title}>
+            <section key={s.kind} className="mt-5 print:!break-inside-auto" aria-label={title}>
               <h3 className="mb-2 text-body-sm font-semibold text-fg print:text-black">{title}</h3>
               <ul className="divide-y divide-line-rule border-y border-line-rule">
                 {s.lines.map((l) => (
-                  <li key={l.key} className="flex items-start justify-between gap-4 py-2.5 text-body-sm" data-testid="letter-line">
+                  <li key={l.key} className="flex break-inside-avoid items-start justify-between gap-4 py-2.5 text-body-sm" data-testid="letter-line">
                     <div className="min-w-0">
                       <p className="text-fg print:text-black">
                         <bdi dir="ltr" className="whitespace-nowrap text-sub text-fg-secondary print:text-black">
@@ -141,14 +139,15 @@ export function LetterDocument({
           );
         })}
 
-        <p className="mt-4 flex items-baseline justify-between gap-3 border-t border-line-strong pt-3 print:border-black">
+        {/* On paper the sum, the closing words and the signature stand on one page. */}
+        <p className="mt-4 flex items-baseline justify-between gap-3 border-t border-line-strong pt-3 print:break-after-avoid print:border-black">
           <span className="text-body-sm font-semibold text-fg print:text-black">{t('claims.total')}</span>
           <span className="text-title-md tabular-nums text-fg print:text-black" data-testid="letter-total" data-amount={letter.total}>
             {letter.totalText}
           </span>
         </p>
-        {letter.mixedBasis ? <p className="mt-2 text-caption text-fg-tertiary print:text-black">{t('claims.mixedBasis')}</p> : null}
-        <p className="mt-4 text-body-sm text-fg-secondary print:text-black">{t('claims.closing', { date: letter.replyBy })}</p>
+        {letter.mixedBasis ? <p className="mt-2 text-caption text-fg-tertiary print:break-after-avoid print:text-black">{t('claims.mixedBasis')}</p> : null}
+        <p className="mt-4 text-body-sm text-fg-secondary print:break-after-avoid print:text-black">{t('claims.closing', { date: letter.replyBy })}</p>
         <p className="mt-4 text-body-sm text-fg-secondary print:text-black" data-testid="letter-signature">
           {t('claims.signature')}
           <br />

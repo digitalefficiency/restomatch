@@ -115,7 +115,7 @@ function normalise(input: RemittanceInput) {
 }
 
 function render(locale: ReportLocale, input: RemittanceInput, n: ReturnType<typeof normalise>): string {
-  const num = (x: string | null) => x ?? t(locale, 'remit.noNumber');
+  const num = (x: string | null) => x ?? t(locale, 'remit.unreadNumber');
   const lines: string[] = [t(locale, 'remit.greeting', { supplierName: input.supplierName }), ''];
   lines.push(t(locale, 'remit.paidIntro', { paidOn: shortDate(input.paidOn, locale, true) }));
   for (const p of input.paid) {

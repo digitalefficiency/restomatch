@@ -117,6 +117,8 @@ test('manager and bookkeeper see only their own; asking for another role shows t
   await expect(page.getByRole('heading', { level: 2, name: he.preview.title })).toBeVisible();
   await expect(page.getByRole('navigation', { name: he.preview.which })).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText('עברו יומיים');
+  // Leave the page first: its own late requests set a new sign-in token between our two calls, and the sign-in is refused.
+  await page.goto('about:blank');
   await context.clearCookies();
   await signIn(context, page, 'bookkeeper');
   await page.goto(PATH);

@@ -374,7 +374,7 @@ describe('owner home, the other states of the card', () => {
     expect(tagOf(hero, 'leak-hero')).toMatch(/data-state="noData"/);
     expect(hero).toContain('עוד לא נבדקו חשבוניות בנובמבר');
     expect(hero).not.toContain('data-testid="leak-hero-period"');
-    expect(tagOf(hero, 'hero-nodata-cta')).toMatch(/href="\/dashboard\/receiving"/);
+    expect(tagOf(hero, 'hero-nodata-cta')).toMatch(/href="\/dashboard\/inbox"/);
   });
 
   it('clean: ₪0 muted, the green tick line, no split, no calculation, no foot line', async () => {

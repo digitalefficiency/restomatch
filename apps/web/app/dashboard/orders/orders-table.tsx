@@ -8,7 +8,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { formatIls } from '@/lib/money';
-import { deliveryStatusOf, ltrIsolate, poRefOf, sendStateOfRow, type DisplayOrderStatus, type ReceiptStatus, type SendState } from './order-logic';
+import { awaitsAnswer, deliveryStatusOf, ltrIsolate, poRefOf, sendStateOfRow, type DisplayOrderStatus, type ReceiptStatus, type SendState } from './order-logic';
 import { RowMenu } from './row-menu';
 
 export type OrderStatus = 'draft' | 'sent' | 'confirmed' | 'partial' | 'closed' | 'cancelled';
@@ -125,7 +125,7 @@ export function OrdersTable({
   const answer = (o: OrderRow): React.ReactNode => {
     if (o.status !== 'sent' && o.status !== 'confirmed') return null;
     if (o.supplierAnswer === 'confirmed') return t('w2.answer.confirmed');
-    if (o.supplierAnswer !== 'changes') return t('w2.answer.pending');
+    if (o.supplierAnswer !== 'changes') return awaitsAnswer(o) ? t('w2.answer.pending') : null;
     const open = o.receiptStatus !== 'completed' && o.receiptStatus !== 'partial';
     if (open && o.supplierChangesHandled) return t('w2.answer.handled');
     const n = o.supplierAnswerChanges ?? 0;

@@ -192,8 +192,8 @@ export const receiving: Shape<typeof he> = {
     issue: {
       short: 'نقص: المطلوب {ordered}، المستلَم {received}',
       rejected: 'مرفوض / تالف: {rejected}',
-      overPrice: 'السعر: في الطلبية {po}، في الفاتورة {invoice}',
-      overPriceNoAmount: 'سعر الفاتورة أعلى من الطلبية', // review
+      overPrice: 'السعر: المسجّل لدينا {po}، في الفاتورة {invoice}', // review
+      overPriceNoAmount: 'سعر الفاتورة أعلى من السعر المسجّل لدينا', // review
       unordered: 'غير مطلوب — فُوتر {invoiced}',
       billedNotReceived: 'فُوتر {invoiced}، المستلَم {received}',
     },

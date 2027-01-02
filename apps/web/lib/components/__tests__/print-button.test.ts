@@ -51,7 +51,14 @@ describe('PrintButton (W2-15 one print rule)', () => {
     expect(f.dataset).toEqual({});
   });
 
-  it('globals.css has the generic [data-printing] rule (A4, tokens only) and keeps the xmatch alias', () => {
+  it('a scope that nothing on the page carries prints the page, never an empty sheet', () => {
+    const f = fakeEnv(0);
+    startPrint(f.env, 'no-such-sheet');
+    expect(f.dataset).toEqual({ printing: '' });
+    expect(f.env.print).toHaveBeenCalledTimes(1);
+  });
+
+  it('globals.css has the one [data-printing] rule (A4, tokens only): what stands beside the sheet is gone, not hidden', () => {
     const css = readFileSync(fileURLToPath(new URL('../../../app/globals.css', import.meta.url)), 'utf8');
     const start = css.indexOf('/* The one print rule (W2-15)');
     expect(start).toBeGreaterThan(0);
@@ -59,7 +66,10 @@ describe('PrintButton (W2-15 one print rule)', () => {
     expect(block).toContain('size: A4');
     expect(block).toContain('html[data-printing][data-print-scope] [data-print-active]');
     expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(css).toContain('html[data-print-scope="xmatch"] [data-print-root="xmatch"]');
+    // Hidden, it keeps its height: the sheet was followed by as many blank pages as the screen is long.
+    expect(block).not.toContain('visibility');
+    // And no scope has a rule of its own: a sheet whose scope had none came out blank.
+    expect(css).not.toMatch(/data-print-(scope|root)="/);
   });
 
   it('font-mono reads the UI face (DS2 β, D3: no mono face, Plex has the ₪ glyph)', async () => {

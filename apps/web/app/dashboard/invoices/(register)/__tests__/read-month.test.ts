@@ -92,6 +92,15 @@ describe('which month is read', () => {
     expect(got.list?.rows).toBe(december.rows);
   });
 
+  it('the present one when the previous one is empty too: a restaurant that has just started', async () => {
+    const empty = month(0, { earlier: { monthOffset: -3, count: 2 } });
+    const got = await read({ now: EARLY_JANUARY, months: { 0: empty } });
+    expect(got.asked).toEqual([0, -1]);
+    expect(got).toMatchObject({ monthOffset: 0, monthLabel: 'ינואר 2027', fellBack: false });
+    // It keeps its own answer: where the gaps of an earlier month are.
+    expect(got.list?.earlier).toEqual({ monthOffset: -3, count: 2 });
+  });
+
   it('the previous one has its own answer: what the empty month said of earlier ones does not go along', async () => {
     const empty = month(0, { earlier: { monthOffset: -1, count: 5 } });
     expect((await read({ now: EARLY_JANUARY, months: { 0: empty, [-1]: month(5) } })).list?.earlier).toBeNull();

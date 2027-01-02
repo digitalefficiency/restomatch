@@ -111,6 +111,17 @@ test.describe('W1-02 DataTable', () => {
     expect(Math.abs(headTop - boxTop)).toBeLessThanOrEqual(2);
   });
 
+  test('a long table ends the page: no empty stretch below it', async ({ page }) => {
+    await open(page, 'he');
+    const rows = await page.locator('[data-table-scroll]').evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(rows).toBeGreaterThan(500); // the table scrolls inside its box
+    const empty = await page.evaluate(() => {
+      const end = document.querySelector('main')!.getBoundingClientRect().bottom + window.scrollY;
+      return document.documentElement.scrollHeight - Math.max(window.innerHeight, Math.ceil(end));
+    });
+    expect(empty).toBeLessThanOrEqual(1);
+  });
+
   for (const locale of ['he', 'en'] as const) {
     test(`NumCell is physically right-aligned and the totals row is the server sum (${locale})`, async ({ page }) => {
       await open(page, locale);

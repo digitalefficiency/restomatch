@@ -474,7 +474,7 @@ describe('matching, field routes, active item, crumbs, titles', () => {
   });
 
   it('a detail page lights its nav parent', () => {
-    expect(activeNavKey('/dashboard/invoices/abc')).toBe('inbox');
+    expect(activeNavKey('/dashboard/invoices/abc')).toBe('invoices');
     expect(activeNavKey('/dashboard/products/abc')).toBe('catalog');
     expect(activeNavKey('/dashboard/suppliers/abc/leak-card')).toBe('suppliers');
     expect(activeNavKey('/dashboard/leaks/breakdown')).toBe('leaks');
@@ -487,10 +487,11 @@ describe('matching, field routes, active item, crumbs, titles', () => {
       { key: 'supplierDetail', href: '/dashboard/suppliers/abc' },
       { key: 'supplierLeakCard' },
     ]);
-    // The bookkeeper may open an invoice and its inbox parent.
-    expect(crumbsFor('/dashboard/invoices/abc', viewer('bookkeeper'))[0]).toEqual({ key: 'inbox', href: '/dashboard/inbox' });
+    // An invoice belongs to the register, whoever opens it and with every flag off.
+    expect(crumbsFor('/dashboard/invoices/abc', viewer('bookkeeper'))[0]).toEqual({ key: 'invoices', href: '/dashboard/invoices' });
+    expect(crumbsFor('/dashboard/invoices/abc', viewer('owner', { features: [] }))[0]).toEqual({ key: 'invoices', href: '/dashboard/invoices' });
     // AU-10: the inbox opens with the ingest flags off too (an invoice is uploaded there), so it is still a link.
-    expect(crumbsFor('/dashboard/invoices/abc', viewer('owner', { features: [] }))[0]).toEqual({ key: 'inbox', href: '/dashboard/inbox' });
+    expect(canFollowPath(viewer('owner', { features: [] }), '/dashboard/inbox')).toBe(true);
     // Flag-aware: a page whose flag is off 404s, so nothing links to it.
     expect(canFollowPath(viewer('owner', { features: [] }), '/dashboard/recovery')).toBe(false);
     expect(canFollowPath(viewer('owner', { features: ['recovery'] }), '/dashboard/recovery')).toBe(true);

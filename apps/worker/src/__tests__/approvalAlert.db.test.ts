@@ -29,6 +29,12 @@ import { startOfIlDay } from '../lib/notifyHelpers';
  */
 const db = createDb(testDbUrl());
 let n = 0;
+/**
+ * 19:00 on a Wednesday in Israel, and the same noon the gaps are found. A fixed day: the message of a real
+ * Friday waits for Saturday's, and Saturday's covers two days (`eveningDays`).
+ */
+const EVENING = new Date('2026-11-11T17:00:00Z');
+const NOON = new Date('2026-11-11T10:00:00Z');
 
 async function tenant(tag: string) {
   const [r] = await db.insert(restaurants).values({ name: `alert-${tag}`, settings: { features: { all: true } } as never }).returning();
@@ -71,6 +77,7 @@ async function invoiceWith(
       deltaAmount: g.delta,
       requiresRole: 'manager',
       resolutionStatus: g.status ?? 'open',
+      createdAt: NOON,
     });
   }
   return inv!.id;
@@ -179,13 +186,11 @@ describe('R4-1: nothing open on the invoice → no alert at all', () => {
 });
 
 describe('end-of-day digest (Train C B2)', () => {
-  // The 19:00 run of TODAY (Israel), whatever the wall clock: rows inserted now are "caught
-  // today" even when the suite runs in the 00:00–06:00 catch-up window (which reports yesterday).
   const eod = (restaurantId: string) =>
     processEndOfDayReport({
       id: `eod-${restaurantId}`,
       name: 'end-of-day-report',
-      data: { restaurantId, forDate: new Date(startOfIlDay(new Date()).getTime() + 19 * 3600_000).toISOString() },
+      data: { restaurantId, forDate: EVENING.toISOString() },
       attemptsMade: 0,
       opts: { attempts: 1 },
     });
@@ -245,12 +250,11 @@ describe('end-of-day digest (Train C B2)', () => {
 });
 
 describe('R6 (M-2): the 19:00 digest never prints ₪0 and its count matches its ₪', () => {
-  // Today's 19:00 run in Israel, whatever the wall clock (see the B2 helper above).
   const eod = (restaurantId: string) =>
     processEndOfDayReport({
       id: `eod-r6-${restaurantId}`,
       name: 'end-of-day-report',
-      data: { restaurantId, forDate: new Date(startOfIlDay(new Date()).getTime() + 19 * 3600_000).toISOString() },
+      data: { restaurantId, forDate: EVENING.toISOString() },
       attemptsMade: 0,
       opts: { attempts: 1 },
     });
@@ -265,7 +269,7 @@ describe('R6 (M-2): the 19:00 digest never prints ₪0 and its count matches its
     const [mr] = await db.select({ id: matchRuns.id }).from(matchRuns).where(eq(matchRuns.invoiceId, invoiceId));
     await db
       .update(discrepancies)
-      .set({ createdAt: new Date(startOfIlDay(new Date()).getTime() - 3600_000) })
+      .set({ createdAt: new Date(startOfIlDay(EVENING).getTime() - 3600_000) })
       .where(eq(discrepancies.matchRunId, mr!.id));
   };
   const f0 = (agorot: number) => formatIlsAgorot(agorot, { maximumFractionDigits: 0 });

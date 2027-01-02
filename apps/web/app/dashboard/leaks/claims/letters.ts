@@ -19,6 +19,9 @@ import { createTranslator } from '@/lib/i18n/translate';
  * No new money math: every amount is a breakdown or tracker amount as is.
  */
 
+/** The server's word for it (recovery/priceBasis.ts): a price the supplier saw in the order, an agreed one, their usual one, or the one in our books. */
+export type LetterPriceBasis = 'order' | 'agreed' | 'usual' | 'ours';
+
 /** The fields of a tracker claim the letters use (recovery.list rows). */
 export interface TrackedClaim {
   id: string;
@@ -61,8 +64,11 @@ export interface LetterLine {
   deltaAmount: number | null;
   /** The ₪-back claim this line is (status `claimed`) — "mark as sent" moves it. */
   claimId: string | null;
-  /** The order the invoice matched (buyer / source ref) — the letter line names it (W2-10, copy-rtl-14). */
+  /** What the billed price was compared with; absent = not known, so the line says only "expected". */
+  priceBasis?: LetterPriceBasis | null;
+  /** The order's number as the supplier knows it, and its day: the letter line names them (W2-10, copy-rtl-14). */
   poRef?: string | null;
+  orderDate?: string | null;
 }
 
 export interface LetterHandoffView {
@@ -414,7 +420,9 @@ export interface ServerLetterLine {
   expected: number | null;
   actual: number | null;
   deltaAmount: number | null;
-  poRef?: string | null;
+  priceBasis: LetterPriceBasis | null;
+  poRef: string | null;
+  orderDate: string | null;
 }
 export interface ServerLetter {
   supplierId: string | null;
@@ -443,7 +451,9 @@ const fromServerLine = (l: ServerLetterLine): LetterLine => ({
   actual: l.actual,
   deltaAmount: l.deltaAmount,
   claimId: l.claimId,
-  poRef: l.poRef ?? null,
+  priceBasis: l.priceBasis,
+  poRef: l.poRef,
+  orderDate: l.orderDate,
 });
 
 /**

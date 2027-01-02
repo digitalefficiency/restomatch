@@ -67,6 +67,8 @@ export const en: Shape<typeof he> = {
     sendClaimsCta: 'Send the letter',
     linkPending: '{count, plural, one {# invoice is} other {# invoices are}} waiting to be linked to an order',
     linkPendingCta: 'Link them',
+    finishCounts: '{count, plural, one {# invoice is} other {# invoices are}} waiting for the delivery count',
+    finishCountsCta: 'To the invoices',
     answerQuestions: '{count, plural, one {# invoice is} other {# invoices are}} waiting for an answer: "Is this the same product?"',
     answerQuestionsCta: 'Answer',
     talkToSupplier: 'At {supplier} the gaps are {pct} of spend',

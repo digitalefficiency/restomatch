@@ -61,6 +61,7 @@ import {
 } from '../orders/document';
 import { addCalendarDaysInTz, localDateKeyInTz, startOfDayInTz, startOfLocalDateInTz } from '../lib/time';
 import { poRefOf, renderSupplierMessage } from '../orders/supplierMessage';
+import { supplierOrderRefSql } from '../orders/supplierRef';
 import { queueRematchOnPoSent } from '../match/rematchOnPoSent';
 import { receiptCountsSql } from '../receiving/walkInRules';
 import type { AfterCommit } from '../trpc';
@@ -342,10 +343,14 @@ async function placeOrderImpl(
   const restaurantId = ctx.session.restaurantId;
   await assertPoOwned(ctx.db, input.poId, restaurantId);
 
+  // W2-06 §5.9: lock the PO (receiving.startReceipt and cancelOrder take the same
+  // lock). The status is the one under the lock: a cancel that came first stays a
+  // cancel, and nothing goes out. Then refuse once a goods receipt exists — the
+  // goods are already here.
+  const locked = await lockPo(ctx.db, restaurantId, input.poId);
   const [po] = await ctx.db
     .select({
       id: purchaseOrders.id,
-      status: purchaseOrders.status,
       supplierId: purchaseOrders.supplierId,
       expectedDeliveryAt: purchaseOrders.expectedDeliveryAt,
       createdBy: purchaseOrders.createdBy,
@@ -353,13 +358,10 @@ async function placeOrderImpl(
     .from(purchaseOrders)
     .where(eq(purchaseOrders.id, input.poId))
     .limit(1);
-  if (!po) throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
-  if (po.status !== 'draft') {
+  if (!locked || !po) throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
+  if (locked.status !== 'draft') {
     throw new TRPCError({ code: 'CONFLICT', message: 'רק טיוטה ניתנת לשליחה' });
   }
-  // W2-06 §5.9: lock the PO (receiving.startReceipt takes the same lock) and
-  // refuse once a goods receipt exists — the goods are already here.
-  await lockPo(ctx.db, restaurantId, input.poId);
   await assertNoReceipt(ctx.db, restaurantId, input.poId);
 
   const [supplier] = await ctx.db
@@ -1015,6 +1017,11 @@ export const ordersRouter = router({
       });
     }),
 
+  /**
+   * Cancel an order. Its message goes with it: whatever still waits in the outbox is withdrawn, or the
+   * supplier would be sent an order that no longer exists. `messageWithdrawn`: no try to send it was
+   * made, so there is nothing to tell them. `supplierRef`: the number they know the order by.
+   */
   cancelOrder: chefProcedure
     .input(z.object({ poId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
@@ -1044,7 +1051,16 @@ export const ordersRouter = router({
       if (cancelled.length === 0) {
         throw new TRPCError({ code: 'CONFLICT', message: 'לא ניתן לבטל הזמנה שנסגרה, בוטלה או שכבר התחילה קבלה עליה' });
       }
-      return { ok: true };
+      // A message in the sender's hands this second may still arrive; marked here, it is not tried again.
+      const withdrawn = (await ctx.db.execute(sql`
+        WITH waiting AS (
+          SELECT id, (status = 'queued' AND attempt_count = 0) AS untried FROM notifications_outbox
+          WHERE restaurant_id = ${restaurantId} AND dedupe_key = ${orderMessageKey(input.poId)} AND status IN ('queued', 'sending')
+          FOR UPDATE)
+        UPDATE notifications_outbox o SET status = 'cancelled' FROM waiting WHERE o.id = waiting.id
+        RETURNING waiting.untried`)) as unknown as Array<{ untried: boolean }>;
+      const [order] = await ctx.db.select({ supplierRef: supplierOrderRefSql() }).from(purchaseOrders).where(eq(purchaseOrders.id, input.poId));
+      return { ok: true, messageWithdrawn: withdrawn.some((m) => m.untried), supplierRef: order?.supplierRef ?? null };
     }),
 
   /**
@@ -1567,7 +1583,7 @@ export const ordersRouter = router({
       }
       await assertNoReceipt(ctx.db, restaurantId, input.poId);
       const [po] = await ctx.db
-        .select({ supplierId: purchaseOrders.supplierId })
+        .select({ supplierId: purchaseOrders.supplierId, ref: supplierOrderRefSql() })
         .from(purchaseOrders)
         .where(eq(purchaseOrders.id, input.poId))
         .limit(1);
@@ -1612,7 +1628,7 @@ export const ordersRouter = router({
         const qty = Math.round(Math.abs(c.qtyDelta) * 1000) / 1000;
         return `${c.qtyDelta > 0 ? '+' : '−'}${qty} ${c.unit} ${name}`.trim();
       });
-      const text = `תיקון להזמנה #${poRefOf(input.poId)}: ${parts.join(', ')}`;
+      const text = `תיקון להזמנה${po!.ref ? ` #${po!.ref}` : ''}: ${parts.join(', ')}`;
       return { poId: input.poId, text, cutoffAt: derived?.nextOrderCutoffAt.toISOString() ?? null };
     }),
 

@@ -39,7 +39,7 @@ const pricedOf = (claims: readonly AwaitingClaim[]) => new Set(claims.filter((c)
 
 /**
  * `session` = a finance member the pay run is read as (its rows are the same for all three
- * roles). `day` = the Israel day the message is about.
+ * roles). `day` = the Israel days the message is about (`eveningDays`).
  */
 export async function eveningFacts(
   db: Database,

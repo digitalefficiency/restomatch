@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   briefPayload,
   eveningBrief,
+  eveningDays,
   findingIdentity,
   goLink,
   identitySetHash,
@@ -95,6 +96,31 @@ describe('A4 receiver morning brief', () => {
   });
 });
 
+describe('the days an evening message is about', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('Friday has none of its own (Shabbat holds it until Saturday 19:00); Saturday tells both; any other day itself', () => {
+    const week = ['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15'];
+    expect(week.map(eveningDays)).toEqual([1, 1, 1, 1, 1, 0, 2, 1]);
+  });
+
+  it('a week when the clock changes, and the last day of a year', () => {
+    expect(['2026-03-27', '2026-03-28', '2026-03-29'].map(eveningDays)).toEqual([0, 2, 1]); // summer time from Friday 27.03
+    expect(['2026-10-23', '2026-10-24', '2026-10-25'].map(eveningDays)).toEqual([0, 2, 1]); // winter time from Sunday 25.10
+    expect(['2026-12-31', '2027-01-01', '2027-01-02'].map(eveningDays)).toEqual([1, 0, 2]);
+  });
+
+  it('follows the window the site is set to', () => {
+    vi.stubEnv('NOTIFY_SHABBAT_WINDOW', 'FRI20:00-SAT21:00');
+    // Friday's leaves at 19:00 as usual, and Saturday's waits for 21:00: two evenings, two messages.
+    expect(['2026-11-13', '2026-11-14', '2026-11-15'].map(eveningDays)).toEqual([1, 1, 1]);
+    vi.stubEnv('NOTIFY_SHABBAT_WINDOW', 'FRI15:00-SAT21:00');
+    expect(['2026-11-13', '2026-11-14', '2026-11-15'].map(eveningDays)).toEqual([0, 2, 1]);
+  });
+});
+
 describe('A7 evening digest', () => {
   const full = {
     ...ctx,
@@ -140,6 +166,34 @@ describe('A7 evening digest', () => {
   it('the bookkeeper gets no intake line', () => {
     const m = eveningBrief({ ...full, role: 'bookkeeper' })!;
     expect(m.text).not.toContain('מסמכים ממתינים');
+  });
+
+  it('a Saturday night tells Friday too, and says so', () => {
+    const found = { ...ctx, ilDate: '2026-10-31', caughtToday: { count: 2, agorot: 2500, basis: 'excl' as const } };
+    const withReceipt = { ...found, openReceiptsToday: { count: 1 } };
+    const he = eveningBrief({ ...found, days: 2, role: 'owner' })!;
+    expect(he.subject).toBe('לסיום היום · נמצאו ביומיים האחרונים 2 פערים');
+    expect(he.text).toMatch(/• נמצאו ביומיים האחרונים: 2 פערים · .*25/);
+    // Nothing waits for them, so the message does not say that something does.
+    expect(he.text.split('\n')[0]).toBe('לסיום היום');
+    expect(he.html).not.toContain('מה מחכה לכם');
+    expect(eveningBrief({ ...full, role: 'owner' })!.text.split('\n')[0]).toBe('מה מחכה לכם לפני מחר');
+    const receipt = eveningBrief({ ...withReceipt, days: 2, role: 'owner' })!.text;
+    expect(receipt).toContain('• קבלות סחורה פתוחות מהיומיים האחרונים: 1');
+    expect(he.text + receipt).not.toMatch(/היום:|מהיום/);
+    const en = eveningBrief({ ...withReceipt, days: 2, role: 'owner', locale: 'en' })!;
+    expect(en.text).toContain('Found in the last 2 days: 2 gaps');
+    expect(en.text).toContain('Goods receipts still open from the last 2 days: 1');
+    // One day, or no number of days: the words stay as they were.
+    for (const days of [1, undefined]) {
+      expect(eveningBrief({ ...found, days, role: 'owner' })!.subject).toBe('לסיום היום · נמצאו היום 2 פערים');
+      expect(eveningBrief({ ...withReceipt, days, role: 'owner' })!.text).toContain('• קבלות סחורה פתוחות מהיום: 1');
+    }
+  });
+
+  it('two days old is said in one way', () => {
+    const m = eveningBrief({ ...ctx, role: 'manager', ilDate: '2026-10-25', awaiting: { count: 1, priced: 1, agorot: { excl: 5000, incl: 0, vat: 0 }, oldestDays: 2 } })!;
+    expect(m.text).toContain('הוותיק יומיים');
   });
 
   it('chef and receiver → null; quiet day → null', () => {
@@ -202,6 +256,22 @@ describe('A6 late truck', () => {
     expect(m.html).toContain('[מייל]');
     expect(m.dedupeSuffix).toBe('po-1:d1');
     expect(decodeURIComponent(m.whatsappLink!)).not.toMatch(BANNED_HE);
+  });
+
+  it('a supplier that was never given an order number is asked by the day alone', () => {
+    const m = lateTruckManagerBrief({ ...base, poRef: null });
+    const q = 'שלום תנובה, ההזמנה שתוכננה ל-24.10 עדיין לא הגיעה. מתי צפוי המשלוח? תודה, ציקטי';
+    expect(m.whatsappLink).toBe(`https://wa.me/972521234567?text=${encodeURIComponent(q)}`);
+    expect(m.mailtoLink).toContain(encodeURIComponent('ההזמנה שתוכננה ל-24.10: מתי צפוי המשלוח?'));
+  });
+
+  it('an order with a day and no hour (stored at 00:00 in Israel) names the day alone', () => {
+    const timed = lateTruckManagerBrief(base);
+    expect(timed.text).toMatch(/24\/10 \d\d:\d\d/);
+    const day = lateTruckManagerBrief({ ...base, expectedAt: at('2026-10-23T21:00:00Z') });
+    expect(day.text).toContain('24/10');
+    expect(day.text).not.toContain('00:00');
+    expect(day.html).not.toContain('00:00');
   });
 
   it('missing / unreadable contact → the hint, no link', () => {

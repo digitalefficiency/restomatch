@@ -3,7 +3,7 @@
 import { useId, useState, type MouseEvent } from 'react';
 import { Check, Mail, MessageCircle } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
-import { Button, Field, Input, LinkButton, StatusChip } from '@/lib/components';
+import { Button, Field, Input, LinkButton, PrintButton, StatusChip } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { leaks } from '@/lib/i18n/messages/leaks';
@@ -13,7 +13,6 @@ import { typedPhone, whatsappHref } from '../../recovery/handoff';
 import { useSharedLetterSend } from '../../recovery/letter-send';
 import { ANSWER_DAYS } from '../../recovery/logic';
 import type { LetterView } from './letter-view';
-import { PrintButton } from './print-button';
 
 /**
  * One letter's actions. The press on WhatsApp or mail opens the supplier's own chat or address on the

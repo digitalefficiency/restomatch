@@ -12,6 +12,7 @@ export const orderPriceKey = (productId: string, unit: string) => `${productId}|
  * (product, unit) of one supplier, converted to that unit. Lines without a
  * contract, with an unconvertible unit or with a ≤ 0 contract are absent.
  * Read-only; callers gate on the `contracts` flag.
+ * `agreedOnly`: what may be called agreed to the supplier, so a price the restaurant locked by itself is out.
  */
 export async function contractPricesForOrder(
   db: Database,
@@ -19,6 +20,7 @@ export async function contractPricesForOrder(
   supplierId: string,
   items: ReadonlyArray<{ productId: string; unit: string }>,
   at: Date = new Date(),
+  opts: { agreedOnly?: boolean } = {},
 ): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   const productIds = [...new Set(items.map((i) => i.productId))];
@@ -34,7 +36,7 @@ export async function contractPricesForOrder(
   const byKey = indexContracts(rows);
   for (const it of items) {
     const contract = contractInForce(byKey.get(`${supplierId}:${it.productId}`) ?? [], day);
-    if (!contract) continue;
+    if (!contract || (opts.agreedOnly && contract.locked)) continue;
     const price = contractPriceInUnit(contract, it.unit);
     if (price !== null && price > 0) out.set(orderPriceKey(it.productId, it.unit), price);
   }

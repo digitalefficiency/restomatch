@@ -14,6 +14,7 @@ import {
 import { chefProcedure, financeProcedure, managerProcedure, memberProcedure, router } from '../trpc';
 import { assertSupplierOwned } from '../tenant';
 import { assertFeatureOn, isFeatureOn } from '../lib/featureGate';
+import { LOCKED_PRICE_NOTE } from '../contracts/core';
 import { contractPricesForOrder, orderPriceKey } from '../contracts/orderPrices';
 import { featureEnabled } from '../lib/features';
 import { CatalogFileError, parseCatalogFile, type ParsedTable } from '../catalog/parse';
@@ -100,7 +101,7 @@ async function assertProductOwned(db: Parameters<typeof assertSupplierOwned>[0],
 
 async function assertContractOwned(db: Parameters<typeof assertSupplierOwned>[0], id: string, restaurantId: string) {
   const [row] = await db
-    .select({ id: supplierContractPrices.id, validFrom: supplierContractPrices.validFrom, validTo: supplierContractPrices.validTo })
+    .select({ id: supplierContractPrices.id, contractPrice: supplierContractPrices.contractPrice, validFrom: supplierContractPrices.validFrom, validTo: supplierContractPrices.validTo })
     .from(supplierContractPrices)
     .where(and(eq(supplierContractPrices.id, id), eq(supplierContractPrices.restaurantId, restaurantId)))
     .limit(1);
@@ -272,13 +273,16 @@ export const contractsRouter = router({
       if (validTo && validTo < validFrom) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'CONTRACT_RANGE: תאריך הסיום לפני תאריך ההתחלה' });
       }
+      // The edit form sends the note back as it was. A new price typed over a locked one is a price this
+      // person set, so the lock's note goes with the old price.
+      const unlocks = input.note === LOCKED_PRICE_NOTE && input.contractPrice !== undefined && input.contractPrice.toFixed(4) !== existing.contractPrice;
       try {
         await ctx.db
           .update(supplierContractPrices)
           .set({
             ...(input.contractPrice !== undefined ? { contractPrice: input.contractPrice.toFixed(4) } : {}),
             ...(input.unit !== undefined ? { unit: input.unit || null } : {}),
-            ...(input.note !== undefined ? { note: input.note || null } : {}),
+            ...(input.note !== undefined ? { note: unlocks ? null : input.note || null } : {}),
             validFrom,
             validTo,
           })

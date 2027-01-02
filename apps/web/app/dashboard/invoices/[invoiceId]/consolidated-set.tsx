@@ -5,7 +5,7 @@ import { formatDay } from '@/lib/components/money/format';
 import type { Locale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
 import type { he as consolidatedHe } from '@/lib/i18n/messages/consolidated/he';
-import type { Translator } from '@/lib/i18n/translate';
+import { joinParts, type Translator } from '@/lib/i18n/translate';
 import { roleWord } from '@/lib/invoices/words';
 import { formatIls } from '@/lib/money';
 import { translateUnit } from '@restomatch/translate/units';
@@ -116,7 +116,7 @@ function Options({ data, t, locale, canMark }: { data: ConsolidatedSetProposal; 
     <>
       {shared.length > 0 ? (
         <p className="mt-2 break-words text-sm text-ink" data-testid="set-common">
-          <bdi>{t('set.common', { notes: shared.map((n) => (n.number ? t('finding.note', { number: n.number }) : formatDay(n.receivedAt, locale))).join(', ') })}</bdi>
+          <bdi>{t('set.common', { notes: joinParts(shared.map((n) => (n.number ? t('finding.note', { number: n.number }) : formatDay(n.receivedAt, locale))), locale, ', ') })}</bdi>
         </p>
       ) : null}
       <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="set-options">
@@ -132,7 +132,7 @@ function Options({ data, t, locale, canMark }: { data: ConsolidatedSetProposal; 
                 <ul className="mt-2 space-y-1 text-sm text-ink">
                   {own.map((n) => (
                     <li key={n.grId} className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <bdi>{[n.number ? t('finding.note', { number: n.number }) : null, formatDay(n.receivedAt, locale)].filter(Boolean).join(' · ')}</bdi>
+                      <bdi>{joinParts([n.number ? t('finding.note', { number: n.number }) : null, formatDay(n.receivedAt, locale)], locale)}</bdi>
                       <Money agorot={n.valueAgorot} locale={locale} />
                     </li>
                   ))}

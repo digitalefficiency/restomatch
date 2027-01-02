@@ -13,7 +13,10 @@ import {
 } from '@restomatch/db';
 import type { PoLineInput } from '@restomatch/matching';
 import { featureEnabled } from '../lib/features';
-import { contractInForce, contractPriceInUnit, indexContracts, localDateKey, type ContractRow } from './core';
+import { contractInForce, contractPriceInUnit, indexContracts, LOCKED_PRICE_NOTE, localDateKey, type ContractRow } from './core';
+
+/** Is this row a price the restaurant locked by itself (never agreed with the supplier)? An imported list replaces the lock. */
+export const lockedPriceSql = sql<boolean>`coalesce(${supplierContractPrices.source} = 'manual' and ${supplierContractPrices.note} = ${LOCKED_PRICE_NOTE}, false)`;
 
 /**
  * Contract rows covering `day` (with `until`: any day from `day` to it) for one
@@ -39,6 +42,7 @@ export async function loadContractsInForce(
       contractPrice: supplierContractPrices.contractPrice,
       validFrom: supplierContractPrices.validFrom,
       validTo: supplierContractPrices.validTo,
+      locked: lockedPriceSql,
     })
     .from(supplierContractPrices)
     .innerJoin(products, eq(products.id, supplierContractPrices.productId))

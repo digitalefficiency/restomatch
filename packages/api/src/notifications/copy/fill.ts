@@ -25,6 +25,22 @@ export function needsIsolation(value: string, rtl: boolean): boolean {
   return !EDGE_LETTERS.test(value);
 }
 
+/** Does a number come next, with no letter and no direction mark before it? It would join the value's run (UAX #9 W7, N1). */
+const NUMBER_NEXT = /^[^\p{L}\p{N}\u200E\u200F\u061C\u2066-\u2069]*\p{Nd}/u;
+/** An isolate is one neutral character for the text around it. */
+const ISOLATED = /\u2068[^\u2069]*\u2069/g;
+
+/** Same as the web runtime's: "Coca-Cola · 3 בקשות" showed the 3 on the other side of the name. */
+export function pullsNumber(value: string, rtl: boolean, after: string): boolean {
+  return !value.includes(FSI) && !/^\{\w+\}$/.test(value) && (rtl ? LTR_LETTER : RTL_LETTER).test(value) && NUMBER_NEXT.test(after.replace(ISOLATED, ' '));
+}
+
+/** A name for a line put together by hand ("{name} · 3 בקשות"). `after` is what follows the name there; left out, a number may. */
+export function bidiName(name: string, locale: 'he' | 'en', after = '0'): string {
+  const rtl = locale === 'he';
+  return needsIsolation(name, rtl) || pullsNumber(name, rtl, after) ? FSI + name + PDI : name;
+}
+
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -97,20 +113,29 @@ export function fill(template: string, vars: CopyVars, opts: FillOptions): strin
   const intlLocale = opts.locale === 'he' ? 'he-IL' : 'en-GB';
   const rtl = opts.locale === 'he';
   const withPlurals = template.includes('plural') ? resolvePlurals(template, vars, intlLocale) : template;
-  const parts = withPlurals.split(/(\{\w+\})/g);
-  return parts
-    .map((part) => {
-      const m = /^\{(\w+)\}$/.exec(part);
-      if (!m || !Object.prototype.hasOwnProperty.call(vars, m[1]!)) return opts.html ? escapeHtml(part) : part;
-      const name = m[1]!;
+  // From the last one back: whether a value needs an isolate depends on the text that comes after it.
+  let after = '';
+  return withPlurals
+    .split(/(\{\w+\})/)
+    .reduceRight<string[]>((out, part) => {
+      const name = /^\{(\w+)\}$/.exec(part)?.[1];
+      if (!name || !Object.prototype.hasOwnProperty.call(vars, name)) {
+        after = part + after;
+        return [opts.html ? escapeHtml(part) : part, ...out];
+      }
       const value = String(vars[name]);
-      if (opts.html && opts.trustedHtml?.includes(name)) return value;
-      const isolated = !opts.raw?.includes(name) && needsIsolation(value, rtl);
-      if (!opts.html) return isolated ? FSI + value + PDI : value;
-      let out = escapeHtml(value);
-      if (isolated) out = `<bdi>${out}</bdi>`;
-      if (opts.strong?.includes(name)) out = `<strong>${out}</strong>`;
-      return out;
-    })
+      if (opts.html && opts.trustedHtml?.includes(name)) {
+        after = FSI + PDI + after; // markup: its sums are in <bdi>
+        return [value, ...out];
+      }
+      const isolated = !opts.raw?.includes(name) && (needsIsolation(value, rtl) || pullsNumber(value, rtl, after));
+      const text = isolated ? FSI + value + PDI : value;
+      after = text + after;
+      if (!opts.html) return [text, ...out];
+      let html = escapeHtml(value);
+      if (isolated) html = `<bdi>${html}</bdi>`;
+      if (opts.strong?.includes(name)) html = `<strong>${html}</strong>`;
+      return [html, ...out];
+    }, [])
     .join('');
 }

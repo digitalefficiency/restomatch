@@ -128,7 +128,7 @@ export function allocationRequestText(args: {
   const one = args.invoices.length === 1;
   const lines = args.invoices.map(
     (i) =>
-      `• חשבונית ${i.invoiceNumber ? `מס׳ ${i.invoiceNumber}` : 'ללא מספר'} מיום ${heDay(i.invoiceDate)} — ${ils(i.totalExclVat)} לפני מע״מ`,
+      `• חשבונית ${i.invoiceNumber ? `מס׳ ${i.invoiceNumber} ` : ''}מיום ${heDay(i.invoiceDate)} — ${ils(i.totalExclVat)} לפני מע״מ`,
   );
   const earliest = args.invoices.map((i) => i.deductionDeadline).sort()[0];
   const ask = `נשמח ${one ? 'לחשבונית מתוקנת' : 'לחשבוניות מתוקנות'} עם מספר הקצאה${earliest ? `, אם אפשר לפני ${heDay(earliest)}` : ''}.`;

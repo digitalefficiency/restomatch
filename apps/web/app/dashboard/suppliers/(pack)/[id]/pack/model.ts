@@ -1,5 +1,6 @@
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
+import { amountBasisOf } from '@/app/dashboard/approvals/desk-facts';
 
 export type Pack = inferRouterOutputs<AppRouter>['supplierPack']['get'];
 export const MONTHS = [3, 6, 12] as const;
@@ -17,5 +18,7 @@ export const pdfHref = (supplierId: string, months: Months, sections: ReadonlySe
   `/dashboard/suppliers/${supplierId}/pack/pdf?m=${months}&s=${SECTIONS.filter((s) => sections.has(s)).join(',')}`;
 /** 'YYYY-MM-DD' → 'dd.MM.yyyy' */
 export const dayText = (day: string): string => day.split('-').reverse().join('.');
+/** Is every gap in the sum measured before VAT? A whole copy holds its VAT, and a gap in the VAT is VAT. */
+export const beforeVatOnly = (byType: Pack['record']['byType']): boolean => byType.every((g) => amountBasisOf(g.type) === 'excl');
 /** The link of the draft with the text as the owner left it. */
 export const withText = (href: string, text: string): string => href.replace(/([?&](?:text|body)=)[^&]*$/, (_, head: string) => head + encodeURIComponent(text));

@@ -4,6 +4,7 @@ import { auth } from '@/auth';
 import { Badge, SectionHeader } from '@/lib/components';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { ingest } from '@/lib/i18n/messages/ingest';
+import { joinParts } from '@/lib/i18n/translate';
 import { formatIls } from '@/lib/money';
 import { resolveScan } from '@/lib/supabase/server';
 import { createServerCaller } from '@/lib/trpc/server';
@@ -99,7 +100,7 @@ export default async function PageQuestionPage({ searchParams }: { searchParams:
                 <Badge tone="danger-solid">{t('inbox.compareDuplicateOf', { number: p.duplicateOfNumber })}</Badge>
               ) : null}
               <p className="text-sm text-muted">
-                {[p.supplier, p.number].filter(Boolean).join(' · ') || '—'}
+                {joinParts([p.supplier, p.number], locale) || '—'}
                 {p.total !== null ? (
                   <>
                     {' · '}

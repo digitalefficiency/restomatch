@@ -64,6 +64,8 @@ export const he = {
     noContact: 'אין פרטי קשר לספק · הוסיפו בכרטיס הספק',
     /** AU-04 A6: the receiver's day-1 notice (no supplier link: the manager follows up). */
     receiverBody: 'ההנהלה מטפלת מול הספק.',
+    /** The order's own message failed: the supplier may never have heard of it. */
+    neverLeftBody: 'ההודעה עם ההזמנה לא יצאה מהמערכת לספק. אם היא לא נשלחה אליו בדרך אחרת, הוא לא יודע עליה.',
   },
   orderNotPlaced: {
     subject: 'לא בוצעה הזמנה מ-{supplier}',

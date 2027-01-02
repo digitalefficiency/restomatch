@@ -40,20 +40,20 @@ export function zeroNoteOf(
 }
 
 /**
- * Where the "no checked invoice yet" CTA leads: receiving — where invoices are
- * snapped, the same start the home gives this state, and a route with no feature
- * flag, so it exists for a fresh tenant (the pilot starts empty, ingest flags off).
+ * Where the "no checked invoice yet" CTA leads, on the home and on the leak pages: the inbox, where
+ * an invoice is uploaded with no order and no delivery (AU-10) and with every flag off. Receiving has
+ * nothing to press until a delivery is expected, and a fresh tenant has none.
  */
-export const NO_DATA_CTA_HREF = '/dashboard/receiving';
+export const NO_DATA_CTA_HREF = '/dashboard/inbox';
 
 /**
- * The noData CTA for this role, or undefined (the hint alone, as on the home) when
- * the link would not lead anywhere for them — checked with every flag OFF, so a
- * flag-gated page (the inbox) can never be the target.
+ * The noData CTA for this role, or undefined (the hint alone) when the link would not
+ * lead anywhere for them — checked with every flag OFF, so a flag-gated page can never
+ * be the target.
  */
 export function noDataCtaFor(role: string | null | undefined, label: string): { label: string; href: string } | undefined {
   if (!role) return undefined;
-  // An action CTA needs `edit` (IA-03): the bookkeeper reads receiving (I3) but records no delivery.
+  // An action CTA needs `edit` (IA-03).
   return canFollowPath({ role: role as UserRole, features: [] }, NO_DATA_CTA_HREF) && routeAccess(role as UserRole, NO_DATA_CTA_HREF) === 'edit'
     ? { label, href: NO_DATA_CTA_HREF }
     : undefined;

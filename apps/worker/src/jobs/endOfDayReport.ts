@@ -5,7 +5,8 @@
  * notify(): verified addresses, quiet hours, Shabbat, at most 6 a day. Two sections ride it:
  * the gaps nobody decided for 24 hours, to whoever holds them, and the owner's notice of what
  * waits 48 hours and with whom (`briefs/waiting.ts`; each gap once per level). On a Sunday the
- * bookkeeper's message is the week's summary, until cron.ts has its Sunday 08:00 slot.
+ * bookkeeper's message is the week's summary, until cron.ts has its Sunday 08:00 slot. Friday's
+ * evening is told with Saturday's (`eveningDays`): Shabbat holds both until the same minute.
  *
  * It reads gaps and never changes one. The one thing it records is that a reminder was sent, in
  * the same transaction as the message that carries it. Delivery happens through outbox-dispatch.
@@ -15,6 +16,7 @@ import {
   briefPayload,
   dueWaiting,
   eveningBrief,
+  eveningDays,
   eveningFacts,
   eveningInputFor,
   EVENING_ROLES,
@@ -132,6 +134,9 @@ interface Report {
   start: Date;
   end: Date;
   dayKey: string;
+  /** How many days it tells (`eveningDays`), and where the first of them begins. */
+  days: number;
+  since: Date;
 }
 
 /** One restaurant's evening: every message and every reminder record, or none of them. */
@@ -160,7 +165,7 @@ async function reportRestaurant(db: Database, restaurant: Restaurant, day: Repor
   const session = { userId: reader.userId, restaurantId: rid, role: reader.role };
 
   const facts = on.evening
-    ? await eveningFacts(db, { session, settings: restaurant.settings, now: day.now, day: { start: day.start, end: day.end } })
+    ? await eveningFacts(db, { session, settings: restaurant.settings, now: day.now, day: { start: day.since, end: day.end } })
     : null;
   const due = dueWaiting(on.reminders ? await waitingGaps(db, rid, day.now) : []);
   let week: WeeklyData | null = null;
@@ -173,7 +178,7 @@ async function reportRestaurant(db: Database, restaurant: Restaurant, day: Repor
       const role = person.role as EveningRole;
       const ctx = { restaurantId: rid, baseUrl: appBaseUrl(), locale: person.locale };
       const sections = waitingSections(ctx, role, due);
-      const evening = { ...(facts ? eveningInputFor(facts, role) : { role }), ...ctx, ilDate: day.dayKey, sections };
+      const evening = { ...(facts ? eveningInputFor(facts, role) : { role }), ...ctx, ilDate: day.dayKey, days: day.days, sections };
 
       let message: BriefMessage | null = null;
       let event = eveningEvent(day.dayKey);
@@ -229,6 +234,13 @@ export async function processEndOfDayReport(job: WorkerJob<EndOfDayReportJob>) {
 
   const now = job.data.forDate ? new Date(job.data.forDate) : new Date();
   const { startOfDay: start, endOfDay: end, dayKey } = eodReportDay(now);
+  const days = eveningDays(dayKey);
+  if (days === 0) {
+    console.log(`[end-of-day-report] date=${dayKey} held by Shabbat: the next evening tells it`);
+    return { date: dayKey, sent: 0, skipped: 0 };
+  }
+  let since = start;
+  for (let i = 1; i < days; i += 1) since = startOfIlDay(new Date(since.getTime() - 1));
 
   const restaurantRows = job.data.restaurantId
     ? await db.select().from(restaurants).where(eq(restaurants.id, job.data.restaurantId))
@@ -240,7 +252,7 @@ export async function processEndOfDayReport(job: WorkerJob<EndOfDayReportJob>) {
   const failed: unknown[] = [];
   for (const restaurant of restaurantRows) {
     try {
-      const r = await reportRestaurant(db, restaurant, { now, start, end, dayKey });
+      const r = await reportRestaurant(db, restaurant, { now, start, end, dayKey, days, since });
       sent += r.sent;
       told += r.told;
       if (r.sent === 0) skipped += 1;

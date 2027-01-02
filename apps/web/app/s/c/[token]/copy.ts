@@ -9,6 +9,7 @@
  * of a `msg/` namespace: `msg/index.ts` is W3-08's in wave 3.
  */
 import type { claimPortal } from '@restomatch/api';
+import { interpolate } from '@/lib/i18n/translate';
 
 type ClaimLineReason = claimPortal.ClaimLineReason;
 
@@ -22,6 +23,8 @@ type Dict = {
   expires: string;
   invoice: string;
   invoiceNoDate: string;
+  invoiceNoNumber: string;
+  invoiceUnknown: string;
   total: string;
   reasons: Record<ClaimLineReason, string>;
   agree: string;
@@ -61,10 +64,17 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     expires: 'הקישור פעיל עד {date}',
     invoice: 'חשבונית {number} · {date}',
     invoiceNoDate: 'חשבונית {number}',
+    invoiceNoNumber: 'חשבונית מ־{date} (המספר לא נקלט אצלנו)',
+    invoiceUnknown: 'חשבונית שמספרה לא נקלט אצלנו',
     total: 'סך הכול',
     reasons: {
-      price: 'המחיר בחשבונית גבוה מהמחיר שסוכם',
-      quantity: 'הכמות בחשבונית שונה ממה שהתקבל לפי תעודת המשלוח',
+      price: 'המחיר בחשבונית גבוה מהמחיר שרשום אצלנו',
+      orderPrice: 'המחיר בחשבונית גבוה מהמחיר שבהזמנה',
+      agreedPrice: 'המחיר בחשבונית גבוה מהמחיר שסוכם',
+      usualPrice: 'המחיר בחשבונית גבוה מהמחיר הרגיל',
+      quantity: 'הכמות בחשבונית גדולה ממה שהתקבל אצלנו',
+      overOrder: 'התקבלה כמות גדולה מזו שהוזמנה',
+      underOrder: 'סופקה כמות קטנה מזו שהוזמנה',
       missing: 'פער מול תעודת המשלוח',
       unit: 'יחידת המידה בחשבונית שונה מזו שבהזמנה',
       duplicate: 'נראה שהחשבונית הזו הגיעה אלינו פעמיים',
@@ -108,10 +118,17 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     expires: 'This link is active until {date}',
     invoice: 'Invoice {number} · {date}',
     invoiceNoDate: 'Invoice {number}',
+    invoiceNoNumber: 'Invoice of {date} (we did not capture its number)',
+    invoiceUnknown: 'Invoice whose number we did not capture',
     total: 'Total',
     reasons: {
-      price: 'The invoice price is higher than the agreed price',
-      quantity: 'The invoiced quantity differs from what the delivery note shows',
+      price: 'The invoice price is higher than the price in our records',
+      orderPrice: 'The invoice price is higher than the price on the order',
+      agreedPrice: 'The invoice price is higher than the agreed price',
+      usualPrice: 'The invoice price is higher than the usual price',
+      quantity: 'The invoiced quantity is larger than what arrived here',
+      overOrder: 'More arrived than was ordered',
+      underOrder: 'Less was supplied than was ordered',
       missing: 'A gap against the delivery note',
       unit: 'The invoice unit differs from the order',
       duplicate: 'This invoice seems to have reached us twice',
@@ -150,7 +167,7 @@ export function claimCopy(locale: string) {
   return CLAIM_PORTAL_COPY[locale === 'en' ? 'en' : 'he'];
 }
 
-/** `{name}` interpolation; values are plain text (React escapes them). */
+/** `{name}` interpolation, with the app's rule for a value in the other direction; values are plain text (React escapes them). */
 export function fill(template: string, vars: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return interpolate(template, vars, /\p{Script=Hebrew}/u.test(template) ? 'he-IL' : 'en-GB');
 }

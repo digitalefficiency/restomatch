@@ -103,6 +103,10 @@ describe('next steps', () => {
     const [q] = nextSteps([{ code: 'answerQuestions', params: { count: 3 } }], ctx);
     expect(q).toMatchObject({ code: 'answerQuestions', tier: 'T2', agorot: null, count: 3, href: '/dashboard/catalog/mapping' });
   });
+  it('invoices waiting for a count open on the month’s waiting invoices', () => {
+    const [c] = nextSteps([{ code: 'finishCounts', params: { count: 2 } }], ctx);
+    expect(c).toMatchObject({ code: 'finishCounts', tier: 'T2', agorot: null, count: 2, href: '/dashboard/invoices?month=-1&view=awaiting' });
+  });
   it('links the supplier step to that supplier when the breakdown names it', () => {
     const [a] = nextSteps([{ code: 'talkToSupplier', params: { supplier: 'תנובה', supplierEn: 'Tnuva', pct: 0.021 } }], ctx);
     expect(a).toMatchObject({ tier: 'T2', href: '/dashboard/suppliers/s-1', supplier: { he: 'תנובה', en: 'Tnuva' }, pct: 0.021 });

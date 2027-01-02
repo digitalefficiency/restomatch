@@ -39,6 +39,7 @@ import { matchByAlias } from '@restomatch/catalog';
 import { enqueueMatchInvoice, enqueueOcrInvoice, isQueueUnavailableError } from '@restomatch/queue';
 import type { InvoiceOcrResult } from '@restomatch/types';
 import { assertGrOwned, assertSupplierOwned } from '../tenant';
+import { cameShort, qtyToleranceOf } from '../receiving/asOrdered';
 import { fillEnglishNames } from '../receiving/english';
 import { lineOrder } from '../receiving/lineOrder';
 import { linkInvoiceToReceipt, linkedInvoiceId } from '../receiving/invoiceLink';
@@ -65,6 +66,7 @@ import { matchRouter } from './match';
 import { invoiceHasClaimHistory, lockRecovery, releaseClaimsForRematch } from '../recovery/service';
 import { firstVatRate, readChargeLineIds } from '../match/buildMatchInput';
 import { lineTotalAgorot } from '../orders/document/build';
+import { supplierOrderRefSql } from '../orders/supplierRef';
 import { agorotToPlain, numericToAgorot } from '../integrations/accounting/common';
 import { endOfDayInTz, startOfDayInTz } from '../lib/time';
 import { claimableLines } from '../lib/claims';
@@ -337,9 +339,10 @@ export const receivingRouter = router({
           ...nullFields(po, ['totalEstimated']),
           lines: lines.map((l) => nullFields(l, ['unitPriceExpected'])),
           features: { dockSlip: featureEnabled(rest?.settings, 'dockSlip') },
+          tolerance: qtyToleranceOf(rest?.settings),
         };
       }
-      return { ...po, lines, features: { dockSlip: featureEnabled(rest?.settings, 'dockSlip') } };
+      return { ...po, lines, features: { dockSlip: featureEnabled(rest?.settings, 'dockSlip') }, tolerance: qtyToleranceOf(rest?.settings) };
     }),
 
   /**
@@ -465,7 +468,7 @@ export const receivingRouter = router({
           receivedAt: goodsReceipts.receivedAt,
           receivedBy: goodsReceipts.receivedBy,
           poId: purchaseOrders.id,
-          poRef: sql<string | null>`CASE WHEN ${purchaseOrders.kind} <> 'walk_in' THEN ${purchaseOrders.sourceRef} END`,
+          poRef: supplierOrderRefSql(),
           supplierName: suppliers.name,
           supplierNameEn: suppliers.nameEn,
           supplierWhatsapp: suppliers.contactWhatsapp,
@@ -1463,7 +1466,8 @@ export const receivingRouter = router({
 
   /**
    * Close the goods receipt — one transaction under lockReceipt. Status =
-   * 'completed' if every line met or exceeded its ordered qty; 'partial'
+   * 'completed' if every line met or exceeded its ordered qty, or came inside
+   * the restaurant's quantity tolerance (receiving/asOrdered); 'partial'
    * otherwise. W2-05: a receipt with "לא נספר" lines is refused with
    * PRECONDITION_FAILED {uncounted_lines: n}, unless `closeAs: 'partial'`,
    * which closes it partial and records those line ids. `clientMutationId`
@@ -2131,8 +2135,15 @@ async function submitReceiptOnce(
     .from(grLines)
     .leftJoin(poLines, eq(poLines.id, grLines.poLineId))
     .where(eq(grLines.grId, input.grId));
+  const [restaurant] = await db
+    .select({ settings: restaurants.settings })
+    .from(restaurants)
+    .where(eq(restaurants.id, session.restaurantId))
+    .limit(1);
+  const tolerance = qtyToleranceOf(restaurant?.settings);
   // A legacy close keeps its W1 status rule; the strict one never calls a receipt with "לא נספר" lines complete.
-  const allComplete = (!opts.strict || uncounted.length === 0) && rows.every((r) => r.qtyOrdered === null || Number(r.qtyReceived) >= Number(r.qtyOrdered));
+  const allComplete =
+    (!opts.strict || uncounted.length === 0) && rows.every((r) => r.qtyOrdered === null || !cameShort(Number(r.qtyOrdered), Number(r.qtyReceived), tolerance));
   const newStatus: 'completed' | 'partial' = allComplete ? 'completed' : 'partial';
 
   const [receipt] = await db

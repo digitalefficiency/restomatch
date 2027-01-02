@@ -18,17 +18,19 @@ export const EVENING_ROLES: readonly EveningRole[] = ['owner', 'manager', 'bookk
 export interface EveningInput extends BriefContext {
   role: EveningRole | (string & {});
   ilDate: string;
+  /** How many days the found gaps and the open receipts are of (`eveningDays`); 1 when left out. */
+  days?: number;
   /** G-12 `awaitingDecision`, the rows this person decides; `priced` = those the ₪ is made of. */
   awaiting?: { count: number; priced: number; agorot: BasisAgorot; oldestDays: number } | null;
   /** Gaps with no routed role (in nobody's own list); owner and manager. */
   unrouted?: { count: number; priced: number; agorot: BasisAgorot } | null;
   /** Invoices whose gaps wait for an order link: no ₪ yet; owner and manager. */
   pendingLink?: { count: number } | null;
-  /** Found today (`endOfDayFigures`); owner and manager. */
+  /** Found in the message's days (`endOfDayFigures`); owner and manager. */
   caughtToday?: { count: number; agorot: number; basis: OneBasis } | null;
   /** `payRun.list`: held invoices that fall due within 2 days, or already did. */
   dueSoonHeld?: { count: number } | null;
-  /** `goods_receipts.status = 'pending'` created today. No ₪. */
+  /** `goods_receipts.status = 'pending'` created in the message's days. No ₪. */
   openReceiptsToday?: { count: number } | null;
   /** AU-03 `findOverdue`: credit requests waiting 7+ days, answered or not. Count + ₪ only, no supplier list. */
   noReplyClaims?: { count: number; agorot: number; basis: OneBasis } | null;
@@ -51,6 +53,7 @@ export function eveningIntake(a: IntakeAttention, now: Date): NonNullable<Evenin
 export function eveningLines(input: EveningInput): { lines: BriefHtmlLine[]; waiting: number; news: boolean } {
   const locale = input.locale ?? 'he';
   const c = briefCopy(locale).evening;
+  const days = input.days ?? 1;
   const lines: BriefHtmlLine[] = [];
   let news = false;
   const add = (text: string, to: string, isNews = true) => {
@@ -69,16 +72,16 @@ export function eveningLines(input: EveningInput): { lines: BriefHtmlLine[]; wai
   if (input.pendingLink && input.pendingLink.count > 0) add(c.pendingLink(input.pendingLink.count), '/dashboard/approvals', false);
   if (input.dueSoonHeld && input.dueSoonHeld.count > 0) add(c.dueSoonHeld(input.dueSoonHeld.count), '/dashboard/invoices');
   if (input.openReceiptsToday && input.openReceiptsToday.count > 0) {
-    add(c.openReceiptsToday(input.openReceiptsToday.count), '/dashboard/receiving');
+    add(c.openReceiptsToday(input.openReceiptsToday.count, days), '/dashboard/receiving');
   }
   const o = input.noReplyClaims;
   if (o && o.count > 0) add(c.noReplyClaims(o.count, oneBasisIls(o.agorot, o.basis, locale)), '/dashboard/recovery');
   const i = input.intake;
   if (i && i.count > 0 && input.role !== 'bookkeeper') add(c.intake(i.count, i.oldestHours), '/dashboard/inbox');
   const waiting = lines.length;
-  // Found today is news, not something that waits: last, and never in the subject's count.
+  // What was found is news, not something that waits: last, and never in the subject's count.
   const t = input.caughtToday;
-  if (t && t.count > 0 && t.agorot > 0) add(c.caughtToday(t.count, oneBasisIls(t.agorot, t.basis, locale)), '/dashboard/approvals');
+  if (t && t.count > 0 && t.agorot > 0) add(c.caughtToday(t.count, oneBasisIls(t.agorot, t.basis, locale), days), '/dashboard/approvals');
   return { lines, waiting, news };
 }
 
@@ -93,8 +96,9 @@ export function eveningBrief(input: EveningInput): BriefMessage | null {
   const count = waiting + sections.length;
   const a = input.awaiting;
   const ils = a && a.count > 0 ? gapsIls(a.count, a.priced, a.agorot, locale) : null;
-  const subject = a && ils ? c.awaitingSubject(a.count, ils) : count > 0 ? c.subject(count) : c.caughtSubject(input.caughtToday!.count);
-  const text = briefText(c.heading, lines, sections);
-  const html = briefHtml({ locale, preview: lines[0]?.text ?? sections[0]!.title, heading: c.heading, lines, sections });
+  const subject = a && ils ? c.awaitingSubject(a.count, ils) : count > 0 ? c.subject(count) : c.caughtSubject(input.caughtToday!.count, input.days ?? 1);
+  const heading = count > 0 ? c.heading : c.newsHeading;
+  const text = briefText(heading, lines, sections);
+  const html = briefHtml({ locale, preview: lines[0]?.text ?? sections[0]!.title, heading, lines, sections });
   return { subject, text, html, deepLink, dedupeSuffix: input.ilDate, automationId: 'A7' };
 }

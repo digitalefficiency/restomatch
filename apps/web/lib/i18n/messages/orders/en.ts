@@ -170,6 +170,7 @@ export const en: Shape<typeof he> = {
     cancel: 'Cancel order',
     confirmCancel: 'Cancel this order? This can’t be undone.',
     cancelled: 'Order cancelled.',
+    cancelledUnsent: 'Order cancelled before it was sent to the supplier.',
     placed: 'Order sent.',
     placedNoChannel: 'Order recorded.',
     lineUpdated: 'Line updated.',

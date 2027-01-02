@@ -16,6 +16,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { eq, restaurants, sql, type Database } from '@restomatch/db';
 import { featureEnabled } from '../lib/features';
+import { printedNumberSql } from '../lib/printedNumber';
 import { DISCREPANCY_DECIDABLE, INVOICE_PAY_RUN_CANDIDATE, statusInSql } from '../lifecycle/predicates';
 import { localDateKeyInTz } from '../lib/time';
 import { financeProcedure } from '../trpc';
@@ -174,7 +175,7 @@ export function makePreflightProcedures(opts: { bank?: BankChangeSource; now?: (
         // The paid invoices, plus this supplier's other unpaid invoices held on an UNDECIDED
         // (open / escalated) finding. Those are named "in review" only, with no ₪ and no reason.
         const invRes = await ctx.db.execute(sql`
-          SELECT i.id, i.invoice_number, i.total_incl_vat, (i.id IN (${ids})) AS selected,
+          SELECT i.id, ${printedNumberSql('i')} AS invoice_number, i.total_incl_vat, (i.id IN (${ids})) AS selected,
                  EXISTS (
                    SELECT 1 FROM match_runs mr
                    JOIN discrepancies d ON d.match_run_id = mr.id AND d.restaurant_id = ${rid}

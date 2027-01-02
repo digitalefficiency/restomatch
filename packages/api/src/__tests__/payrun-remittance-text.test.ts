@@ -75,6 +75,12 @@ describe('remittanceText', () => {
     expect(r.netAgorot).toBe(846_320);
     expect(r.he).not.toMatch(/MF-24950 בבדיקה/);
   });
+  it('a number we did not read is said as such, never as "no number"', () => {
+    const r = remittanceText({ ...base, paid: [{ ...base.paid[0]!, invoiceNumber: null }], inReview: [{ invoiceId: 'i9', invoiceNumber: null }] });
+    expect(r.he).toContain('• חשבונית (המספר לא נקלט אצלנו) · ');
+    expect(r.he).toContain('חשבונית (המספר לא נקלט אצלנו) בבדיקה · נעדכן');
+    expect(r.en).toContain('• Invoice (we did not capture its number) · ');
+  });
   it('partner wording: בקשת זיכוי, never דרישה / תביעה / מחלוקת / חוב / באיחור', () => {
     const r = remittanceText(base);
     expect(r.he).toContain('בקשת זיכוי');

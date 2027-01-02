@@ -22,18 +22,21 @@ export interface BriefCopy {
   evening: {
     subject: (lines: number) => string;
     heading: string;
+    /** The heading when nothing waits for this person, and the message only tells what was found. */
+    newsHeading: string;
     /** `ils` null = no ₪ to name (review-only rows): the amount is left out, never "₪0". */
     awaiting: (count: number, ils: string | null, oldestDays: number) => string;
     /** Gaps with no routed role: nobody's own list shows them. */
     unrouted: (count: number, ils: string | null) => string;
     pendingLink: (count: number) => string;
-    caughtToday: (count: number, ils: string) => string;
+    /** `days` = how many days the message covers (`eveningDays`): 2 on a Saturday night. */
+    caughtToday: (count: number, ils: string, days: number) => string;
     /** The subject when gaps with ₪ wait for this person: the ₪ is read without opening the message. */
     awaitingSubject: (count: number, ils: string) => string;
-    /** The subject when the only news is what was found today (nothing waits). */
-    caughtSubject: (count: number) => string;
+    /** The subject when the only news is what was found (nothing waits). */
+    caughtSubject: (count: number, days: number) => string;
     dueSoonHeld: (count: number) => string;
-    openReceiptsToday: (count: number) => string;
+    openReceiptsToday: (count: number, days: number) => string;
     noReplyClaims: (count: number, ils: string) => string;
     intake: (count: number, oldestHours: number) => string;
     open: string;
@@ -71,9 +74,9 @@ export interface BriefCopy {
     open: string;
   };
   lateTruck: {
-    /** The supplier draft (dd.MM). Partner wording: a question, never a demand. Hebrew always. */
-    supplierText: (supplier: string, poRef: string, plannedDate: string, restaurant: string) => string;
-    supplierSubject: (poRef: string) => string;
+    /** The supplier draft (dd.MM). Partner wording: a question, never a demand. Hebrew always. No `poRef`: the supplier was never given one. */
+    supplierText: (supplier: string, poRef: string | null, plannedDate: string, restaurant: string) => string;
+    supplierSubject: (poRef: string | null, plannedDate: string) => string;
   };
   matchAlert: {
     subject: (count: number, supplier: string) => string;

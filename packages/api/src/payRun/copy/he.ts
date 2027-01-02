@@ -28,6 +28,7 @@ export const he = {
   'remit.net': 'סה״כ הועבר: {amount}',
   'remit.thanks': 'תודה,',
   'remit.noNumber': 'ללא מספר',
+  'remit.unreadNumber': '(המספר לא נקלט אצלנו)',
 } as const;
 
 export type CopyKey = keyof typeof he;

@@ -28,7 +28,7 @@ import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { contracts as contractsNs } from '@/lib/i18n/messages/contracts';
 import { components } from '@/lib/i18n/messages/components';
-import { approvalsDeepLink, waDraftLink } from './logic';
+import { approvalsDeepLink, draftInvoiceKey, waDraftLink } from './logic';
 import { SuggestionList, type Suggestions } from './suggestion-card';
 
 type Queue = inferRouterOutputs<AppRouter>['contracts']['queue'];
@@ -234,10 +234,14 @@ function OverCard({ item, canManage }: { item: OverItem; canManage: boolean }) {
   ];
 
   const waText = t('queue.over.waText', {
-    number,
-    date: formatDate(item.invoiceDate, locale),
+    invoice: t(`queue.over.${draftInvoiceKey(item.invoiceNumber, item.printedDate)}`, {
+      number: item.invoiceNumber ?? '',
+      date: item.printedDate ? formatDate(item.printedDate, locale) : '',
+    }),
     product,
     billed: unitText(item.billedUnitPrice),
+    // A price locked here was never agreed with the supplier, so the draft does not say it was.
+    basis: t(item.locked ? 'queue.over.waOurs' : 'queue.over.waContract'),
     contract: unitText(item.contractUnitPrice),
   });
 

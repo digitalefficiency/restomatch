@@ -1,3 +1,4 @@
+import { bidiName } from '../../notifications/copy/fill';
 import { ilsFromAgorot, qtyText } from './format';
 import type { OrderDocument } from './types';
 
@@ -16,7 +17,7 @@ export function renderOrderEmailText(doc: OrderDocument): string {
   ].filter(Boolean);
   const items = doc.lines.map((l) => {
     const sku = l.sku ? `מק״ט ${l.sku} · ` : '';
-    const base = `• ${sku}${l.description} — ${qtyText(l.qty)} ${l.unit}`;
+    const base = `• ${sku}${bidiName(l.description, 'he')} — ${qtyText(l.qty)} ${l.unit}`;
     if (!doc.showPrices) return base;
     if (l.unitPriceAgorot === null || l.lineTotalAgorot === null) return `${base} (ללא מחיר)`;
     const basis = l.contractPrice ? ' (מחיר חוזה)' : '';
@@ -56,7 +57,7 @@ export function renderOrderWhatsappText(doc: OrderDocument): string {
   const head = [`*הזמנה ${doc.orderRef}* — ${doc.restaurantName}`, doc.deliveryDate ? `אספקה: ${doc.deliveryDate}` : ''].filter(Boolean);
   const items = doc.lines.map((l) => {
     const sku = l.sku ? `[${l.sku}] ` : '';
-    const base = `${sku}${l.description} ${qtyText(l.qty)} ${l.unit}`;
+    const base = `${sku}${bidiName(l.description, 'he')} ${qtyText(l.qty)} ${l.unit}`;
     if (!doc.showPrices || l.unitPriceAgorot === null || l.lineTotalAgorot === null) return base;
     return `${base} × ${ilsFromAgorot(l.unitPriceAgorot)}${l.contractPrice ? ' (חוזה)' : ''} = ${ilsFromAgorot(l.lineTotalAgorot)}`;
   });

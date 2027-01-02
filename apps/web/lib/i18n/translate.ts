@@ -164,12 +164,14 @@ function resolvePlurals(template: string, vars: MessageVars, intlLocale: string)
  *
  * Direction-aware default: a value is isolated only when it can actually
  * reorder, i.e. it holds a letter of the OTHER direction (Latin in he/ar,
- * Hebrew/Arabic in en/ru/th/ti) AND starts or ends with something that is not
- * a letter (a trailing period, a leading quote, a number at the edge). Inner
- * neutrals between letters of one run (an e-mail address, "Coca Cola") take
- * that run's direction and cannot reorder. Pure numerals, formatted ₪/%
- * strings, same-script text, single words and literal {slot} values pass
- * through untouched, so existing strings and their e2e pins stay byte-identical.
+ * Hebrew/Arabic in en/ru/th/ti) AND either starts or ends with something that
+ * is not a letter (a trailing period, a leading quote, a number at the edge),
+ * or is followed by a number: "{supplier} · 3 בקשות" with "Coca-Cola" took the 3
+ * into the name's run and showed "3 · Coca-Cola בקשות". Inner neutrals between
+ * letters of one run (an e-mail address, "Coca Cola") take that run's direction
+ * and cannot reorder. Pure numerals, formatted ₪/% strings, same-script text and
+ * literal {slot} values pass through untouched, so existing strings and their
+ * e2e pins stay byte-identical.
  */
 export const FSI = '\u2068';
 export const PDI = '\u2069';
@@ -198,9 +200,27 @@ export function needsIsolation(value: string, rtl: boolean): boolean {
   return !EDGE_LETTERS.test(value);
 }
 
-/** Wrap in FSI…PDI when needed (see `needsIsolation`). */
-export function isolate(value: string, rtl: boolean): string {
-  return needsIsolation(value, rtl) ? FSI + value + PDI : value;
+/** Does a number come next, with no letter and no direction mark before it? It would join the value's run (UAX #9 W7, N1). */
+const NUMBER_NEXT = /^[^\p{L}\p{N}\u200E\u200F\u061C\u2066-\u2069]*\p{Nd}/u;
+/** An isolate is one neutral character for the text around it. */
+const ISOLATED = /\u2068[^\u2069]*\u2069/g;
+
+/** Would `value` pull the number that comes after it to its other side? */
+export function pullsNumber(value: string, rtl: boolean, after: string): boolean {
+  return !value.includes(FSI) && !/^\{\w+\}$/.test(value) && (rtl ? LTR_LETTER : RTL_LETTER).test(value) && NUMBER_NEXT.test(after.replace(ISOLATED, ' '));
+}
+
+/** Wrap in FSI…PDI when needed (see `needsIsolation` and `pullsNumber`); `after` is the text that follows the value. */
+export function isolate(value: string, rtl: boolean, after = ''): string {
+  return needsIsolation(value, rtl) || pullsNumber(value, rtl, after) ? FSI + value + PDI : value;
+}
+
+/** Parts on one line ("חשבונית SH-24088 · 12.10.2026"): the same rule, for a line that code joins without a template. */
+export function joinParts(parts: ReadonlyArray<string | null | undefined | false>, locale: AppLocale, separator = ' · '): string {
+  const rtl = isRtlLocale(locale);
+  return parts
+    .filter((p): p is string => !!p)
+    .reduceRight((after, p) => (after ? isolate(p, rtl, separator + after) + separator + after : isolate(p, rtl)), '');
 }
 
 /** Remove FSI/LRI/RLI/PDI marks: for tests and plain-text exports that must not carry them. */
@@ -218,11 +238,13 @@ export function interpolate(
   const withPlurals = template.includes('plural') ? resolvePlurals(template, vars, intlLocale) : template;
   const rtl = isRtlLocale(intlLocale);
   const raw = opts?.raw;
-  return withPlurals.replace(/\{(\w+)\}/g, (match, name: string) => {
-    if (!Object.prototype.hasOwnProperty.call(vars, name)) return match;
+  // From the last one back: whether a value needs an isolate depends on what comes after it.
+  return withPlurals.split(/(\{\w+\})/).reduceRight((after, part) => {
+    const name = /^\{(\w+)\}$/.exec(part)?.[1];
+    if (!name || !Object.prototype.hasOwnProperty.call(vars, name)) return part + after;
     const value = String(vars[name]);
-    return raw?.includes(name) ? value : isolate(value, rtl);
-  });
+    return (raw?.includes(name) ? value : isolate(value, rtl, after)) + after;
+  }, '');
 }
 
 export function createTranslator<T extends MessageTree>(locale: AppLocale, ns: Namespace<T>): Translator<T> {

@@ -1,6 +1,7 @@
 import { owedAgorot } from '../recovery/owed';
 import { LEAK_EXCLUDED_TYPES, computeLeakReport } from '@restomatch/charts';
 import { and, eq, isNull, monthlyReports, restaurants, sql, type Database } from '@restomatch/db';
+import { bidiName } from '../notifications/copy';
 import { EMAIL_COLORS as C, renderEmail, ilsSpan, type RenderedEmail } from '../notifications/templates';
 import { isFeatureOn } from '../lib/featureGate';
 import { computeRecoverySummary, returnedInMonth, syncClaims } from '../recovery/service';
@@ -10,7 +11,7 @@ import { formatIlsAgorot, formatPct, ilsToAgorot, type ReportLocale } from './mo
  * Owner G-14 Q2 (21.11): the monthly report shows no "נתפס לפני תשלום" until H-03 (the real
  * paid_at) is deployed — today's figure is the old "not marked paid yet" rule.
  */
-const SHOW_CAUGHT = false;
+export const SHOW_CAUGHT = false;
 
 /**
  * The monthly "one number" report: last month's leak in ₪ and % of spend,
@@ -40,6 +41,7 @@ export type NextActionCode =
   | 'decideOpen'
   | 'sendClaims'
   | 'linkPending'
+  | 'finishCounts'
   | 'answerQuestions'
   | 'talkToSupplier'
   | 'allClear';
@@ -211,6 +213,10 @@ export async function computeMonthlyReport(
   if (report.hero.pendingLinkCount > 0) {
     nextActions.push({ code: 'linkPending', params: { count: report.hero.pendingLinkCount } });
   }
+  // Waiting for its delivery's count: in neither leak nor spend, and not "nothing open".
+  if (report.hero.awaitingCountCount > 0) {
+    nextActions.push({ code: 'finishCounts', params: { count: report.hero.awaitingCountCount } });
+  }
   // G-08: held invoices are in neither leak nor spend — say how many wait for an answer.
   if (report.hero.awaitingQuestionCount > 0) {
     nextActions.push({ code: 'answerQuestions', params: { count: report.hero.awaitingQuestionCount } });
@@ -358,12 +364,12 @@ const COPY = {
     nextActions: 'הצעדים הבאים',
     noLeak: 'לא נמצאה דליפה החודש',
     cta: 'פתיחת הדוח המלא',
-    footer: 'RestoMatch · מוקד הבקרה של הכסף',
     action: {
       chaseOverdue: (p: Params, f: Fmt) => `לתזכר ${p.count === 1 ? 'בקשת זיכוי אחת' : `${p.count} בקשות זיכוי`} באיחור (${f.ils(p.agorot ?? 0)})`,
       decideOpen: (p: Params, f: Fmt) => `להחליט על ${p.count === 1 ? 'פער פתוח אחד' : `${p.count} פערים פתוחים`} (${f.ils(p.agorot ?? 0)})`,
       sendClaims: (p: Params, f: Fmt) => `לשלוח ${p.count === 1 ? 'בקשת זיכוי על פער אחד' : `בקשות זיכוי על ${p.count} פערים`} (${f.ils(p.agorot ?? 0)})`,
       linkPending: (p: Params) => `לשייך ${p.count === 1 ? 'חשבונית ממתינה אחת' : `${p.count} חשבוניות ממתינות`} להזמנה`,
+      finishCounts: (p: Params) => `לסיים ספירת סחורה ${p.count === 1 ? 'לחשבונית אחת שמחכה' : `ל־${p.count} חשבוניות שמחכות`}`,
       answerQuestions: (p: Params) => `לענות על "זה אותו מוצר?" — ${p.count === 1 ? 'חשבונית אחת מחכה' : `${p.count} חשבוניות מחכות`} לשאלה`,
       talkToSupplier: (p: Params, f: Fmt, share = true) => `לשוחח עם ${p.supplier}${share ? ` — דליפה של ${f.pct(Number(p.pct))} מהרכש` : ''}`,
       allClear: () => 'אין משימות פתוחות — כל הכבוד',
@@ -385,12 +391,12 @@ const COPY = {
     nextActions: 'Next actions',
     noLeak: 'No leak found this month',
     cta: 'Open the full report',
-    footer: 'RestoMatch · Command center for your money',
     action: {
       chaseOverdue: (p: Params, f: Fmt) => `Chase ${p.count === 1 ? '1 overdue credit request' : `${p.count} overdue credit requests`} (${f.ils(p.agorot ?? 0)})`,
       decideOpen: (p: Params, f: Fmt) => `Decide on ${p.count === 1 ? '1 open discrepancy' : `${p.count} open discrepancies`} (${f.ils(p.agorot ?? 0)})`,
       sendClaims: (p: Params, f: Fmt) => `Send ${p.count === 1 ? 'a credit request for 1 discrepancy' : `credit requests for ${p.count} discrepancies`} (${f.ils(p.agorot ?? 0)})`,
       linkPending: (p: Params) => `Link ${p.count === 1 ? '1 pending invoice to its order' : `${p.count} pending invoices to their orders`}`,
+      finishCounts: (p: Params) => `Finish the delivery count for ${p.count === 1 ? '1 waiting invoice' : `${p.count} waiting invoices`}`,
       answerQuestions: (p: Params) => `Answer "Is this the same product?" — ${p.count === 1 ? '1 invoice is' : `${p.count} invoices are`} waiting for a question`,
       talkToSupplier: (p: Params, f: Fmt, share = true) => `Talk to ${p.supplierEn}${share ? ` — ${f.pct(Number(p.pct))} of spend leaked` : ''}`,
       allClear: () => 'Nothing open — well done',
@@ -431,8 +437,13 @@ export function supplierLabel(s: MonthlyReportSupplier, locale: ReportLocale): s
 /** `share: false` leaves the percent out (see showsReportPct). */
 export function nextActionText(a: NextAction, locale: ReportLocale, share = true): string {
   const fn = COPY[locale].action[a.code] as (p: Params, f: Fmt, share?: boolean) => string;
-  return fn(a.params, reportFormatter(locale), share);
+  // The only words among an action's numbers are a supplier's name.
+  const params = Object.fromEntries(Object.entries(a.params).map(([k, v]) => [k, typeof v === 'string' ? bidiName(v, locale) : v]));
+  return fn(params, reportFormatter(locale), share);
 }
+
+/** The supplier's name in a line where its sum and share follow it. */
+const supplierInLine = (s: MonthlyReportSupplier, locale: ReportLocale) => bidiName(supplierLabel(s, locale), locale);
 
 /** Fewer checked invoices than this, and a percent says nothing (the web's `THIN_BASE_INVOICES`; a test holds them equal). */
 export const REPORT_PCT_MIN_INVOICES = 5;
@@ -484,7 +495,7 @@ export function monthlyReportEmail(
       ${data.recoveryTracked === false ? '' : row(c.outstanding, ilsSpan(f.ils(data.outstandingAgorot)))}
     </table>
     ${h2(c.topSuppliers)}
-    ${list(data.topSuppliers.map((s) => `<strong>${esc(supplierLabel(s, locale))}</strong> — ${ilsSpan(f.ils(s.leakAgorot))}${share ? ` (${esc(f.pct(s.leakPct))})` : ''}`))}
+    ${list(data.topSuppliers.map((s) => `<strong>${esc(supplierInLine(s, locale))}</strong> — ${ilsSpan(f.ils(s.leakAgorot))}${share ? ` (${esc(f.pct(s.leakPct))})` : ''}`))}
     ${h2(c.topIssues)}
     ${list(data.topIssues.map((i) => `${esc(issueLabel(i.type, locale))} — ${ilsSpan(f.ils(i.amountAgorot))} · ${i.count}`))}
     ${h2(c.nextActions)}
@@ -510,7 +521,7 @@ export function monthlyReportEmail(
       : [`${c.returned}: ${f.ils(data.returnedAgorot)}`, `${c.outstanding}: ${f.ils(data.outstandingAgorot)}`]),
     '',
     `${c.topSuppliers}:`,
-    ...data.topSuppliers.map((s, i) => `${i + 1}. ${supplierLabel(s, locale)} — ${f.ils(s.leakAgorot)}${share ? ` (${f.pct(s.leakPct)})` : ''}`),
+    ...data.topSuppliers.map((s, i) => `${i + 1}. ${supplierInLine(s, locale)} — ${f.ils(s.leakAgorot)}${share ? ` (${f.pct(s.leakPct)})` : ''}`),
     '',
     `${c.topIssues}:`,
     ...data.topIssues.map((x, i) => `${i + 1}. ${issueLabel(x.type, locale)} — ${f.ils(x.amountAgorot)}`),
@@ -541,7 +552,7 @@ export function monthlyReportWhatsApp(
       (data.recoveryTracked === false ? '' : ` · ${c.returned}: ${f.ils(data.returnedAgorot)}`),
   ];
   const top = data.topSuppliers[0];
-  if (top) lines.push(`${c.topSupplier}: ${supplierLabel(top, locale)} (${f.ils(top.leakAgorot)})`);
+  if (top) lines.push(`${c.topSupplier}: ${supplierInLine(top, locale)} (${f.ils(top.leakAgorot)})`);
   const first = data.nextActions[0];
   if (first) lines.push(`➜ ${nextActionText(first, locale, share)}`);
   // Truncate the body, never the link (it goes last and must survive).

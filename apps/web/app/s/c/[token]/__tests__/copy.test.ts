@@ -66,4 +66,12 @@ describe('claim portal copy (H-06ʰ)', () => {
   it('fill() substitutes known keys and leaves unknown ones visible', () => {
     expect(fill('{a} · {b}', { a: 'x' })).toBe('x · {b}');
   });
+
+  it('a number or a name in the other direction does not change the order of the line', () => {
+    const { he, en } = CLAIM_PORTAL_COPY;
+    expect(fill(he.invoice, { number: 'INV-2026/4471', date: '12.12.2026' })).toBe('חשבונית \u2068INV-2026/4471\u2069 · 12.12.2026');
+    expect(fill(he.title, { restaurant: 'Nono Ltd.' })).toBe('בקשת זיכוי מ\u2068Nono Ltd.\u2069');
+    expect(fill(en.invoice, { number: 'INV-2026/4471', date: '12/12/2026' })).not.toContain('\u2068');
+    expect(fill(he.invoice, { number: '4471', date: '12.12.2026' })).toBe('חשבונית 4471 · 12.12.2026');
+  });
 });

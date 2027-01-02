@@ -1,10 +1,13 @@
 import { and, eq, invoices, priceAlertThresholds, products, restaurants, sql, supplierContractPrices, suppliers, type Database } from '@restomatch/db';
 import { computeLeakGrouped, computeLeakTrend, computeSupplierDeliveries, computeSupplierPrices, type ViewSpec } from '@restomatch/charts';
 import { contractInForce, contractPriceInUnit, localDateKey } from '../contracts/core';
+import { lockedPriceSql } from '../contracts/load';
 import { findOverContractLines, type OverContractLine } from '../contracts/overContract';
 import { isNeverClaimable } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
+import { countedLineSql } from '../match/receiptTruth';
 import type { ThresholdRule } from '../priceAlerts/detect';
+import { qtyToleranceOf } from '../receiving/asOrdered';
 import { calendarDaysBetween } from '../recovery/overdue';
 import { listClaims } from '../recovery/service';
 import { addDays, ENDS_SOON_DAYS, knownTotal, median, monthsOf, packPeriod, priceItems, riseItems, type PackMonths, type PackPrice, type PackRise } from './facts';
@@ -87,14 +90,17 @@ export async function loadRises(db: Database, restaurantId: string, supplierId: 
   return { points, risen: riseItems(points, { supplierId, rules, from: c.from, to: c.to, tz: c.tz }) };
 }
 
-/** The supplier's contract prices, each with a unit; `productId` narrows to one product. */
+/**
+ * The prices agreed with the supplier, each with a unit; `productId` narrows to one product. The page's
+ * PDF and the reply to a price rise are read by the supplier, so a price the restaurant locked by itself is out.
+ */
 export async function loadContracts(db: Database, restaurantId: string, supplierId: string, productId?: string) {
   const c = supplierContractPrices;
   const rows = await db
     .select({ id: c.id, supplierId: c.supplierId, productId: c.productId, unit: c.unit, defaultUnit: products.defaultUnit, contractPrice: c.contractPrice, validFrom: c.validFrom, validTo: c.validTo, name: products.canonicalName, nameEn: products.nameEn })
     .from(c)
     .innerJoin(products, eq(products.id, c.productId))
-    .where(and(eq(c.restaurantId, restaurantId), eq(c.supplierId, supplierId), productId ? eq(c.productId, productId) : undefined));
+    .where(and(eq(c.restaurantId, restaurantId), eq(c.supplierId, supplierId), sql`not ${lockedPriceSql}`, productId ? eq(c.productId, productId) : undefined));
   return rows.map((r) => ({ ...r, unit: r.unit ?? r.defaultUnit }));
 }
 
@@ -120,7 +126,7 @@ async function loadAgreed(db: Database, restaurantId: string, supplierId: string
   const contracts = await loadContracts(db, restaurantId, supplierId);
   const over: OverContractLine[] = [];
   for (let i = 0; i < invoiceIds.length && contracts.length > 0; i += INVOICES_PER_READ) {
-    over.push(...(await findOverContractLines(db, restaurantId, { invoiceIds: invoiceIds.slice(i, i + INVOICES_PER_READ) })));
+    over.push(...(await findOverContractLines(db, restaurantId, { invoiceIds: invoiceIds.slice(i, i + INVOICES_PER_READ) })).filter((l) => !l.locked));
   }
   const items = new Map<string, PackAgreed>();
   for (const productId of new Set(contracts.map((r) => r.productId))) {
@@ -177,7 +183,7 @@ export async function loadSupplierPack(db: Database, restaurantId: string, input
     loadRises(db, restaurantId, supplierId, c),
     computeLeakTrend(db, restaurantId, { period: 'custom', from: c.from, to: c.to, filters: { supplierIds: [supplierId] }, now }),
     loadRecord(db, restaurantId, supplierId, c, now),
-    computeSupplierDeliveries(db, restaurantId, { supplierId, from: c.from, to: c.to }),
+    computeSupplierDeliveries(db, restaurantId, { supplierId, from: c.from, to: c.to }, countedLineSql('gl'), qtyToleranceOf(c.settings).qtyPercent),
   ]);
   const all = priceItems(points, Infinity);
   const agreed = await loadAgreed(db, restaurantId, supplierId, billed.map((b) => b.id), new Map(all.map((p) => [p.productId, p.last])), c);

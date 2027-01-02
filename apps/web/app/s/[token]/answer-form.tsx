@@ -299,9 +299,10 @@ export function SupplierAnswerForm({
                   </button>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor={qtyId} className="block text-sm font-medium text-ink">
+                {/* Label, field and error share their rows, so a label of two lines does not push its field down. */}
+                <div className="mt-3 grid grid-cols-2 gap-x-3">
+                  <div className="row-span-3 grid grid-rows-subgrid">
+                    <label htmlFor={qtyId} className="block self-end text-sm font-medium text-ink">
                       {t('portal.available')}
                     </label>
                     <input
@@ -321,8 +322,8 @@ export function SupplierAnswerForm({
                       </span>
                     ) : null}
                   </div>
-                  <div>
-                    <label htmlFor={priceId} className="block text-sm font-medium text-ink">
+                  <div className="row-span-3 grid grid-rows-subgrid">
+                    <label htmlFor={priceId} className="block self-end text-sm font-medium text-ink">
                       {t('portal.yourPrice')}{' '}
                       <span className="font-normal text-muted">
                         ({t('portal.perUnit')} <UnitText unit={l.unit} /> · {t('portal.beforeVat')})

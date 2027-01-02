@@ -10,6 +10,8 @@ import { DECISION_COPY } from '../notifications/templates';
 import { resetDb } from './fixtures';
 import { addGap, addInvoice, callerAs, payloadOf, seedDesk, type Desk } from './approvals-desk.fixtures';
 import { AMOUNT_CHANGED_PREFIX } from '../routers/approvals';
+import { recoveryExportRows } from '../recovery/export';
+import { syncClaims } from '../recovery/service';
 
 const db = createDb(testDbUrl());
 let T: Desk;
@@ -118,6 +120,41 @@ describe('claim at decision', () => {
     const again = await db.select().from(recoveryClaims).where(eq(recoveryClaims.discrepancyId, T.discrepancyId));
     expect(again).toHaveLength(1);
     expect(again[0]!).toMatchObject({ id: off!.id, status: 'claimed' });
+  });
+
+  it('a press taken back was never a request: no list, sum or file of the credits holds it, and its row stays', async () => {
+    const owner = callerAs(db, T, 'owner');
+    const manager = callerAs(db, T, 'manager');
+    const before = (await owner.recovery.summary()).summary;
+    await manager.approvals.approve({ discrepancyId: T.discrepancyId });
+    expect((await owner.recovery.summary()).summary).toMatchObject({ claimCount: 1, claimedAgorot: 10_000, outstandingAgorot: 10_000 });
+
+    await manager.approvals.reopen({ discrepancyId: T.discrepancyId });
+    // Nothing asked, nothing closed "without a credit", and the share of what came back is as it was.
+    expect((await owner.recovery.summary()).summary).toEqual(before);
+    expect(await owner.recovery.list()).toEqual([]);
+    expect(await owner.recovery.list({ status: 'written_off' })).toEqual([]);
+    expect(await recoveryExportRows(db, T.restaurantId)).toEqual({ claimRows: [], historyRows: [], count: 0 });
+    expect((await counts()).claims).toBe(1);
+
+    await manager.approvals.approve({ discrepancyId: T.discrepancyId });
+    expect(await owner.recovery.list()).toMatchObject([{ discrepancyId: T.discrepancyId, status: 'claimed', amountAgorot: 10_000 }]);
+  });
+
+  it('a request a person closed, and one that had gone to the supplier, stay listed as closed', async () => {
+    const owner = callerAs(db, T, 'owner');
+    const { matchRunId } = await addInvoice(db, T, 'sent');
+    const sent = await addGap(db, T, matchRunId, { deltaAmount: '30.00' });
+    for (const discrepancyId of [T.discrepancyId, sent]) await owner.approvals.approve({ discrepancyId });
+    const claimOf = async (id: string) => (await owner.recovery.list()).find((c) => c.discrepancyId === id)!;
+    await owner.recovery.transition({ claimIds: [(await claimOf(T.discrepancyId)).id], to: 'written_off', note: 'הוחלט לא לבקש' });
+    await owner.recovery.transition({ claimIds: [(await claimOf(sent)).id], to: 'letter_sent' });
+    await db.update(discrepancies).set({ resolutionStatus: 'rejected' }).where(eq(discrepancies.id, sent));
+    await syncClaims(db, T.restaurantId);
+
+    expect((await claimOf(T.discrepancyId)).status).toBe('written_off');
+    expect((await claimOf(sent)).status).toBe('written_off');
+    expect((await owner.recovery.summary()).summary).toMatchObject({ claimCount: 2, writtenOffAgorot: 13_000, outstandingAgorot: 0 });
   });
 
   it('match.runForInvoice after an approve: the claim is rebound to the ORIGINAL decider, 0 claims lost (W2-04 rebind)', async () => {

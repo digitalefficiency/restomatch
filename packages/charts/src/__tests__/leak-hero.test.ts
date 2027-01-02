@@ -334,6 +334,20 @@ describe('duplicate invoices (a held, re-photographed copy)', () => {
     expect(report.bySupplier.reduce((a, x) => a + x.spendIls, 0)).toBe(100);
   });
 
+  it('a copy of an invoice that has no order is a copy, not one more waiting for an order', async () => {
+    const t = await setup();
+    const noOrder: D = { type: 'UNORDERED_ARRIVAL', severity: 'block', delta: '118' };
+    const original = await t.invoice({ date: THIS_MONTH, exclVat: '100', inclVat: '118', d: [noOrder] });
+    const copy = (status: D['status']) =>
+      t.invoice({ date: THIS_MONTH, exclVat: '100', inclVat: '118', number: null, duplicateOf: original, d: [noOrder, { type: 'DUPLICATE_INVOICE', severity: 'block', delta: '118', status }] });
+    await copy('open');
+    // Its whole sum is in the leak; the line "waiting to be linked … not included" counts the original alone.
+    expect(await computeLeakHero(db, t.restaurantId, { now: NOW })).toMatchObject({ leakIls: 118, invoiceCount: 2, pendingLinkCount: 1, pendingLinkIls: 118 });
+    // One that a person ruled is no copy waits for its own order.
+    await copy('rejected');
+    expect(await computeLeakHero(db, t.restaurantId, { now: NOW })).toMatchObject({ leakIls: 118, invoiceCount: 3, pendingLinkCount: 2, pendingLinkIls: 236 });
+  });
+
   it('original pending a PO link (open UNORDERED_ARRIVAL) → the copy stays in spend', async () => {
     const t = await setup();
     const original = await t.invoice({

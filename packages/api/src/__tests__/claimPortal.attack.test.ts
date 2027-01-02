@@ -151,6 +151,17 @@ describe('claim portal: the view is this letter only, supplier-safe', () => {
     expect(json).not.toContain(B.restaurantId);
   });
 
+  it('a price nobody agreed on is told as the usual price', async () => {
+    const id = await claim(A);
+    await db
+      .update(discrepancies)
+      .set({ toleranceUsed: 'actual exceeds historical p90' })
+      .where(eq(discrepancies.id, (await statusOf(id)).discrepancyId));
+    const link = await resolved(linkFor(A));
+    const view = await withRestaurant(db, A.restaurantId, (tx) => loadClaimLetter(tx, link));
+    expect(view!.lines[0]!.reason).toBe('usualPrice');
+  });
+
   it('a link that pairs tenant A with tenant B’s supplier shows nothing', async () => {
     await claim(A);
     await claim(B);

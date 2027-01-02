@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { createTranslator } from '@/lib/i18n/translate';
+import { contracts as contractsNs } from '@/lib/i18n/messages/contracts';
 import {
   contractFileErrorKey,
   contractStatus,
   contractWriteErrorKey,
   approvalsDeepLink,
   daysUntil,
+  draftInvoiceKey,
   matchesSearch,
   parseContractPrice,
   parsePrice,
@@ -42,6 +45,17 @@ describe('contracts screen logic', () => {
     expect(approvalsDeepLink('abc-1')).toBe('/dashboard/approvals?invoice=abc-1');
     expect(waDraftLink('שלום ₪10', '050-1234567')).toBe(`https://wa.me/972501234567?text=${encodeURIComponent('שלום ₪10')}`);
     expect(waDraftLink('x', null)).toBe('https://wa.me/?text=x');
+  });
+
+  it('the draft to a supplier names the invoice only by what is printed on it', () => {
+    const t = createTranslator('he', contractsNs);
+    const day = new Date('2026-12-20T10:00:00Z');
+    const named = (number: string | null, printed: Date | null) =>
+      t(`queue.over.${draftInvoiceKey(number, printed)}`, { number: number ?? '', date: printed ? '20.12.2026' : '' }).replace(/[\u2066-\u2069]/g, '');
+    expect(named('77', day)).toBe('בחשבונית 77 מתאריך 20.12.2026');
+    expect(named('77', null)).toBe('בחשבונית 77');
+    expect(named(null, day)).toBe('בחשבונית מתאריך 20.12.2026');
+    expect(named(null, null)).toBe('בחשבונית שלכם');
   });
 
   it('parseContractPrice: the shared parser at 4 dp (per-gram prices keep their precision)', () => {

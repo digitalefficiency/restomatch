@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * AU-01 · the pilot flag set lives in two places (the admin "pilot" button and
- * the pilot-setup script). They must never drift. AD1: `priceAlerts` joins
- * both only on the orchestrator's go (held for the ציקטי go-live, 7.11), and
- * `vatAtRisk` only after #219 is on main plus the receiver-null test.
+ * the pilot-setup script). They must never drift. AD1 (the owner's decision): price
+ * alerts, VAT at risk, the pay run and consolidated invoices are in both. Each waited for
+ * its own package (#219, W2-03, G-04), and a receiver gets no ₪ of any (automations.test.ts).
  */
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
@@ -25,12 +25,7 @@ describe('pilot defaults parity', () => {
     expect(panel).toEqual(script);
   });
 
-  it('vatAtRisk stays out until #219 is on main and a receiver gets null ₪ (AD1)', () => {
-    expect(panel).not.toContain('vatAtRisk');
-  });
-
-  it('payRun / consolidatedMatch stay out until W2-03 / G-04 merge', () => {
-    expect(panel).not.toContain('payRun');
-    expect(panel).not.toContain('consolidatedMatch');
+  it('a first restaurant starts with the four AD1 added', () => {
+    expect(panel).toEqual(expect.arrayContaining(['priceAlerts', 'vatAtRisk', 'payRun', 'consolidatedMatch']));
   });
 });

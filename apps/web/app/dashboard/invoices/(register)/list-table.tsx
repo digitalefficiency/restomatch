@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { Button } from '@/lib/components/Button';
+import { Button, LinkButton } from '@/lib/components/Button';
 import { cnMerge as cn } from '@/lib/components/cn';
 import { Money } from '@/lib/components/money/Money';
 import { deskCopy, type Density } from '@/lib/components/table';
@@ -43,6 +43,8 @@ export interface ListTableProps {
   busy: boolean;
   /** Why there may be no rows: a filter, a view with none, or (null) a month with none. */
   empty: 'filter' | 'view' | null;
+  /** Where an invoice comes in, offered while the present month has none. */
+  firstInvoice?: { label: string; href: string };
   onClearFilter: () => void;
   onWholeMonth: () => void;
   onRowClick: (row: RegisterRow, e: React.MouseEvent<HTMLElement>) => void;
@@ -378,7 +380,7 @@ function Foot({ totals, columns, locale, open, dense, figuresOnly }: FootProps) 
 }
 
 /** No rows: why, and the way back. */
-function Empty({ empty, ctx, onClearFilter, onWholeMonth }: Pick<ListTableProps, 'empty' | 'ctx' | 'onClearFilter' | 'onWholeMonth'>) {
+function Empty({ empty, firstInvoice, ctx, onClearFilter, onWholeMonth }: Pick<ListTableProps, 'empty' | 'firstInvoice' | 'ctx' | 'onClearFilter' | 'onWholeMonth'>) {
   const t = createTranslator(ctx.locale, invoices);
   return (
     <div className="mt-3 flex flex-col items-start gap-3 border-t border-line-rule py-6">
@@ -391,6 +393,10 @@ function Empty({ empty, ctx, onClearFilter, onWholeMonth }: Pick<ListTableProps,
         <Button variant="secondary" size="sm" className="max-lg:min-h-11" data-fk="whole-month" onClick={onWholeMonth}>
           {t('list.actions.wholeMonth')}
         </Button>
+      ) : firstInvoice ? (
+        <LinkButton variant="secondary" size="sm" className="max-lg:min-h-11" href={firstInvoice.href}>
+          {firstInvoice.label}
+        </LinkButton>
       ) : null}
     </div>
   );

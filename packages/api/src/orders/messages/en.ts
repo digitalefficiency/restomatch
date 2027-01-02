@@ -20,6 +20,7 @@ export const ordersAutopilotEn = {
     `${missing === 1 ? '1 item was' : `${missing} items were`} missing from ${supplier} · a follow-up draft is ready`,
   backorderCta: 'Open',
   backorderNotes: (poRef: string) => `Follow-up to order #${poRef}`,
+  backorderNotesOurs: (poRef: string) => `Follow-up to a short delivery of order #${poRef}`,
   backorderBilledInFull: (product: string) =>
     `${product}: not added · the invoice already bills the missing quantity (credit request)`,
   backorderBilledInPart: (product: string) =>

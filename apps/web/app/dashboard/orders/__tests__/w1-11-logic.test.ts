@@ -84,6 +84,14 @@ describe('cancelNoticeText', () => {
     expect(body).toContain('אספקה ג׳ 27.10');
     expect(body).toContain('כפר הזיתים');
   });
+
+  it('a supplier that was never given a number is told by the day', () => {
+    const notice = (deliveryLabel: string | null) => cancelNoticeText({ supplierName: 'ירקות השרון', poRef: null, deliveryLabel, restaurantName: 'כפר הזיתים' });
+    expect(notice('ג׳ 27.10').subject).toBe('ביטול הזמנה · אספקה ג׳ 27.10');
+    expect(notice('ג׳ 27.10').body).toContain('נא לבטל את ההזמנה (אספקה ג׳ 27.10).');
+    expect(notice(null).subject).toBe('ביטול הזמנה');
+    expect(notice(null).body).toContain('נא לבטל את ההזמנה.');
+  });
 });
 
 describe('reorderLines', () => {
@@ -324,6 +332,17 @@ describe('pilot: a placed order never reads "sent" on faith', () => {
     expect(sendStateOfRow({ status: 'sent', sentAt: null, sentChannel: null })).toBeNull();
     expect(sendStateOfRow({ status: 'sent', sentAt: '2026-11-08T07:00:00Z', sentChannel: 'email' })).toBeNull();
     expect(sendStateOfRow({ status: 'sent', sentAt: '2026-11-08T07:00:00Z' })).toBeNull();
+  });
+  it('the supplier’s answer is awaited only for an order that left and did not arrive', async () => {
+    const { awaitsAnswer } = await import('../order-logic');
+    const order = { status: 'sent', sentAt: '2026-11-08T07:00:00Z', sentChannel: 'whatsapp' } as const;
+    expect(awaitsAnswer(order)).toBe(true);
+    expect(awaitsAnswer({ ...order, sentChannel: null })).toBe(false); // only recorded here
+    expect(awaitsAnswer({ ...order, sendState: 'failed' })).toBe(false);
+    expect(awaitsAnswer({ ...order, receiptStatus: 'completed' })).toBe(false);
+    expect(awaitsAnswer({ ...order, receiptStatus: 'partial' })).toBe(false);
+    expect(awaitsAnswer({ ...order, status: 'confirmed' })).toBe(false);
+    expect(awaitsAnswer({ ...order, status: 'draft' })).toBe(false);
   });
 
   it('the "ללא שליחה" choice says why, in both locales; no "סימון כנשלחה" left', () => {

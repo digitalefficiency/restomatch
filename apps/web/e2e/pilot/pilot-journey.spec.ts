@@ -31,6 +31,7 @@ import {
   main,
   mainText,
   newContext,
+  shekels,
   shot,
   signIn,
   watchErrors,
@@ -197,14 +198,14 @@ test.afterAll(async () => {
   await phone?.close();
 });
 
-test('1 · owner signs in with a password → empty states, ₪0, no target', async ({}, info) => {
+test('1 · owner signs in with a password → empty states, no made-up ₪, no target', async ({}, info) => {
   const page = await as('owner');
   await expect(page).toHaveURL(/\/dashboard/);
   const text = await visit(page, 'owner', '/dashboard');
   if (LAB) {
     // A brand-new tenant (Stage C re-runs on a used one, so the empty state is lab-only).
-    expect(text).toMatch(/0\s?₪|₪\s?0/);
-    expect(text, 'empty home invites the first invoice').toContain('עוד לא נבדקו חשבוניות');
+    expect(text, 'empty home says so in words').toContain('עוד לא נבדקו חשבוניות');
+    expect(shekels(text), 'no ₪ amount before the first checked invoice').toEqual([]);
   }
   await expectNoTarget(page, 'owner home');
   await expectMoneyRightAligned(page, 'owner home');
@@ -217,13 +218,15 @@ test('1 · owner signs in with a password → empty states, ₪0, no target', as
 test('2 · owner adds two suppliers (one should be VAT 0%)', async ({}, info) => {
   const page = await as('owner');
   await visit(page, 'owner', '/dashboard/suppliers');
-  for (const [name, biz] of [
-    [SUPPLIER_PRODUCE, '514000012'],
-    [SUPPLIER_DAIRY, '514000020'],
+  await main(page).getByRole('tab', { name: 'ניהול ספקים' }).click();
+  for (const [name, biz, vat] of [
+    [SUPPLIER_PRODUCE, '514000017', '0'],
+    [SUPPLIER_DAIRY, '514000025', '0.18'],
   ] as const) {
     await main(page).getByRole('button', { name: 'ספק חדש' }).first().click();
     await page.locator('#sup-name').fill(name);
     await page.locator('#sup-biz').fill(biz);
+    await page.locator('#sup-vat').selectOption(vat);
     // Delivers every day, so today's order has a delivery day.
     for (const d of ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']) await page.locator(`#sup-day-${d}`).check();
     await main(page).getByRole('button', { name: 'שמירה' }).click();
@@ -234,12 +237,6 @@ test('2 · owner adds two suppliers (one should be VAT 0%)', async ({}, info) =>
   expect(text).toContain(SUPPLIER_DAIRY);
   await expectNoTarget(page, 'suppliers');
   await shot(page, info, '2-suppliers');
-  // Produce suppliers are VAT-exempt. The supplier form has no VAT field on main + #167, and the
-  // suppliers API takes no vatRate: only pilot-setup (config "vatRate": 0) sets it. Recorded, not faked.
-  info.annotations.push({
-    type: 'gap',
-    description: 'No UI to set a supplier VAT rate (0% produce). Set via pilot-setup config only.',
-  });
   expectCleanConsole('owner', 'suppliers');
 });
 
@@ -270,6 +267,8 @@ async function placeRecordOnlyOrder(page: Page, date: string, role: Role = 'owne
   await main(page).getByRole('button', { name: SUPPLIER_PRODUCE }).click();
   await main(page).getByRole('button', { name: /^עגבניה שרי/ }).click();
   await main(page).getByRole('button', { name: /^שמן זית 18 ליטר/ }).click();
+  // No quantity is guessed for a product without a history: each line asks for one.
+  for (const name of ['עגבניה שרי', 'שמן זית 18 ליטר']) await main(page).getByLabel(`כמות · ${name}`, { exact: true }).fill('1');
   await main(page).getByText('תאריך אחר', { exact: true }).click();
   await page.locator('#ord-delivery-date').fill(date);
   await main(page).getByRole('button', { name: 'המשך לסקירה' }).click();
@@ -522,6 +521,8 @@ test('11 · an OCR-failed invoice gets manual lines (runs before 8–9: it makes
     await expect(row.getByLabel('תיאור', { exact: true })).toHaveValue('', { timeout: 30_000 }); // cleared on success
   }
   await page.reload();
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await expect(main(page)).toContainText('שמן זית 18 ליטר');
   const text = await mainText(page);
   expect(text).toMatch(/1,300\.00\s?₪/);
   expect(text).toMatch(/16\.00\s?₪/);
@@ -548,14 +549,22 @@ test('8 · manager approves one finding, rejects one with a note, undoes within 
   await expect(others, 'blocking / large findings are routed to the owner').toContainText('אצל הבעלים');
   await expect(others, 'the unordered onions wait for the owner').toContainText('בצל יבש');
   await expect(others, 'the unordered onions (16.00 ₪) wait for the owner').toContainText(/16\.00[\s\u200e\u200f]*₪/);
-  const cards = page.getByTestId('approval-card');
+  // The desk: a list of gaps, and one decision bar for the gap chosen in it. A decided row stays, no
+  // longer open, for as long as its undo.
+  const cards = page.locator('[data-testid="approval-row"][data-state="open"]');
   const gap = cards.filter({ hasText: SUPPLIER_PRODUCE }).filter({ hasText: MANAGER_GAP });
+  const bar = page.getByTestId('decision-bar');
+  const choose = async () => {
+    await gap.getByTestId('card-evidence').click();
+    await expect(page.getByTestId('approval-evidence')).toContainText('שמן זית 18 ליטר');
+  };
   await expect(gap, 'the ₪50 / 4% oil gap is in the manager’s queue').toHaveCount(1);
   await expectMoneyRightAligned(page, 'approvals');
   const before = await cards.count();
 
   // Reject it ("pay as billed") with a written note — and undo inside the 10 s window.
-  await gap.getByTestId('decide-reject').click();
+  await choose();
+  await bar.getByTestId('decide-reject').click();
   const reasons = page.getByTestId('waive-reasons');
   await reasons.getByRole('button', { name: 'אחר' }).click();
   await reasons.locator('textarea').fill('בדיקת פיילוט — הספק אישר בטלפון');
@@ -568,7 +577,8 @@ test('8 · manager approves one finding, rejects one with a note, undoes within 
 
   // Approve it (→ a claim), and let the 10 s undo window lapse so it sticks.
   const amount = (await gap.getByTestId('card-amount').innerText()).replace(/[‎‏]/g, '').trim();
-  await gap.getByTestId('decide-approve').click();
+  await choose();
+  await bar.getByTestId('decide-approve').click();
   await expect(page.getByTestId('approvals-undo')).toBeVisible();
   remember({ claimed: { amount, what: 'שמן זית 18 ליטר' } });
   await expect(page.getByTestId('approvals-undo')).toBeHidden({ timeout: 20_000 });
@@ -608,7 +618,7 @@ test('12 · isolation: one branch, no demo names, a demo PO id is not found', as
   const page = await as('owner');
   const branches = await visit(page, 'owner', '/dashboard/branches');
   expect(branches).toContain(QA_TENANT_NAME);
-  expect(branches).toContain('1 מתוך 1 סניפים');
+  expect(branches).toContain('1 מתוך סניף אחד');
   await expectSingleBranch(page, 'owner');
   // Terminology on the screens that carry it.
   expect(await visit(page, 'owner', '/dashboard/approvals')).toContain(TERMINOLOGY.discrepancy);

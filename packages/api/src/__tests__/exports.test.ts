@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toCsv } from '../exports/csv';
+import { csvCell, toCsv } from '../exports/csv';
 import { toUniform1000Lines, type Uniform1000Invoice } from '../exports/uniform-1000';
 
 describe('toCsv', () => {
@@ -32,6 +32,20 @@ describe('toCsv', () => {
       ],
     );
     expect(csv).toBe('A,B\n,');
+  });
+
+  it('a text that a spreadsheet would run as a formula gets a leading apostrophe; a number stays a number', () => {
+    const csv = toCsv(
+      [{ name: '=HYPERLINK("http://evil","x")', number: '+972-50|A', sum: '-120.50', qty: -3 }],
+      [
+        { header: 'ספק', value: (r) => r.name },
+        { header: 'מס׳ חשבונית', value: (r) => r.number },
+        { header: 'סכום', value: (r) => r.sum },
+        { header: 'כמות', value: (r) => r.qty },
+      ],
+    );
+    expect(csv.split('\n')[1]).toBe(`"'=HYPERLINK(""http://evil"",""x"")",'+972-50|A,-120.50,-3`);
+    expect(['@SUM(1)', '-1+1', '+5', '-0.05', 'חלב 3%', ''].map(csvCell)).toEqual(["'@SUM(1)", "'-1+1", '+5', '-0.05', 'חלב 3%', '']);
   });
 
   it('handles dates by ISO formatting', () => {

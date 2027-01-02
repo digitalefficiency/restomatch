@@ -110,7 +110,7 @@ export function LanguagePicker({
           }
         }}
         data-testid="language-picker"
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-60"
+        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-xs [@media(pointer:coarse)]:min-h-11 font-semibold text-ink hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-60"
       >
         <Languages className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
         {/* Visible text first in the accessible name (WCAG 2.5.3). */}

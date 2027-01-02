@@ -162,3 +162,30 @@ test('Lab I: a Latin supplier stays contiguous with its period in a Hebrew sente
   expect(order.cLeft).toBeLessThan(order.dRight);
   expect(Math.abs(order.dotLeft - order.dRight)).toBeLessThan(2);
 });
+
+test('a count after a name in the other direction stays on its own side (bbox order)', async ({ page }) => {
+  for (const [dir, locale, name, sentence] of [
+    ['rtl', 'he-IL', 'Coca-Cola', '{s} · {count, plural, one {בקשה אחת} other {# בקשות}}'],
+    ['ltr', 'en-GB', 'ירקות השרון', '{s} · {count, plural, one {# claim} other {# claims}}'],
+  ] as const) {
+    await page.setContent(`<!doctype html><html dir="${dir}"><body style="font-size:20px"><p id="s"></p></body></html>`);
+    const at = await page.evaluate(
+      ({ text, name }) => {
+        const el = document.getElementById('s')!;
+        el.textContent = text;
+        const node = el.firstChild as Text;
+        const left = (i: number, length: number) => {
+          const r = document.createRange();
+          r.setStart(node, i);
+          r.setEnd(node, i + length);
+          return r.getBoundingClientRect().left;
+        };
+        return { name: left(text.indexOf(name), name.length), count: left(text.indexOf('3'), 1), word: left(text.length - 3, 3) };
+      },
+      { text: interpolate(sentence, { s: name, count: 3 }, locale), name },
+    );
+    // Name, count, word: in the reading order of the sentence.
+    const order = Object.entries(at).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+    expect(dir === 'rtl' ? order.reverse() : order, dir).toEqual(['name', 'count', 'word']);
+  }
+});

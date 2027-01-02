@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { auditLog, createDb, eq, and, goodsReceipts, grLines, matchRuns, poLines, purchaseOrders, sql, testDbUrl } from '@restomatch/db';
+import { auditLog, createDb, eq, and, goodsReceipts, grLines, matchRuns, notificationsOutbox, poLines, purchaseOrders, restaurants, sql, testDbUrl } from '@restomatch/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { appRouter } from '../index';
 import { LEGACY_LENIENT_CLOSE } from '../routers/receiving';
@@ -87,6 +87,43 @@ describe('submitReceipt: "לא נספר" is a server state', () => {
     const notes = await db.select({ n: grLines.conditionNotes }).from(grLines).where(eq(grLines.grId, r.grId));
     expect(notes.filter((x) => x.n?.includes('count:bulk_as_ordered'))).toHaveLength(2);
     expect(notes.some((x) => x.n?.includes('per_line'))).toBe(false);
+  });
+});
+
+describe('a weighed delivery that is a few grams short came as ordered', () => {
+  const drafts = (grId: string) => db.select().from(purchaseOrders).where(eq(purchaseOrders.sourceRef, `au:A16b:${grId}`));
+  const close = async (counts: number[]) => {
+    const r = await receiptWith(counts.length);
+    for (const [i, id] of r.lineIds.entries()) await caller().receiving.markGrLine({ grLineId: id, qtyReceived: counts[i]!, qtyRejected: 0, ...(counts[i] === 0 ? { outcome: 'missing' as const } : {}) });
+    const { status } = await caller().receiving.submitReceipt({ grId: r.grId, clientMutationId: randomUUID() });
+    return { ...r, status };
+  };
+
+  it('4 kg ordered, 3.94 weighed → completed: no completion draft and no message about a missing item', async () => {
+    const r = await close([3.94]);
+    expect(r.status).toBe('completed');
+    expect(await drafts(r.grId)).toEqual([]);
+    expect((await db.select().from(notificationsOutbox)).filter((m) => m.body.includes('השלמה'))).toEqual([]);
+  });
+
+  it('one line a few grams short and one that did not come → partial, and the draft holds only what did not come', async () => {
+    const r = await close([3.94, 0]);
+    expect(r.status).toBe('partial');
+    const [draft] = await drafts(r.grId);
+    const lines = await db.select().from(poLines).where(eq(poLines.poId, draft!.id));
+    expect(lines.map((l) => Number(l.qtyOrdered))).toEqual([4]);
+  });
+
+  it("outside the tolerance, or inside the default but outside the restaurant's own → partial, and the dock gets the same tolerance", async () => {
+    expect((await close([3.8])).status).toBe('partial');
+    await db.update(restaurants).set({ settings: { tolerances: { qtyPercent: 0.01 } } as never }).where(eq(restaurants.id, t.restaurantId));
+    const r = await close([3.94]);
+    expect(r.status).toBe('partial');
+    const [gr] = await db.select({ poId: goodsReceipts.poId }).from(goodsReceipts).where(eq(goodsReceipts.id, r.grId));
+    for (const role of ['owner', 'receiver'] as const) {
+      const as = appRouter.createCaller({ db, session: { userId: t.ownerUserId, restaurantId: t.restaurantId, role } });
+      expect((await as.receiving.getPo({ poId: gr!.poId! })).tolerance).toEqual({ qtyPercent: 0.01, qtyAbsolute: 1 });
+    }
   });
 });
 

@@ -61,17 +61,16 @@ test('explorer: bars total = Σ bars; the T1 figure carries the exact leak, the 
   await expect(page.getByTestId('explorer-delta')).toContainText(/לעומת (אותם ימים ב)?[א-ת]+/);
 });
 
-test('no data yet: the CTA starts where the home does (receiving), never the flag-gated inbox', async ({ page }) => {
+test('no data yet: the CTA leads where the home’s does, to the inbox, where an invoice is uploaded', async ({ page }) => {
   // Two years back has no checked invoice — the state a fresh pilot restaurant opens on day one.
   for (const url of ['/dashboard/leaks/breakdown?m=-24', '/dashboard/leaks?p=custom&from=2020-01-01&to=2020-01-31']) {
     await page.goto(url);
     await expect(page.getByTestId('leak-state'), url).toHaveAttribute('data-state', 'noData');
-    await expect(page.getByTestId('leak-state-cta'), url).toHaveAttribute('href', '/dashboard/receiving');
-    await expect(page.locator('main a[href="/dashboard/inbox"]'), url).toHaveCount(0);
+    await expect(page.getByTestId('leak-state-cta'), url).toHaveAttribute('href', '/dashboard/inbox');
   }
   // The target exists for every tenant (no feature flag): it opens, no 404.
   await page.getByTestId('leak-state-cta').click();
-  await page.waitForURL(/\/dashboard\/receiving/);
+  await page.waitForURL(/\/dashboard\/inbox/);
   await expect(page.getByText('404', { exact: true })).toHaveCount(0);
 });
 
@@ -284,6 +283,8 @@ test('report: like-for-like compare, the money partition adds up', async ({ page
     await expect(page.getByTestId('report-freshness')).not.toContainText(/פתוח/);
     await expect(page.getByTestId('report-compare')).toContainText(/ מול /);
   }
+  // Two changes stand there, of the leak and of the spend: the second one names itself.
+  await expect(page.getByTestId('report-compare-spend')).toContainText(/^רכש שנבדק:/);
   await expect(page.getByTestId('report-subtitle')).toContainText(DEMO_RESTAURANT_NAME);
   const parts = await amounts(page, 'report-part');
   const found = Number(await page.getByTestId('report-found').getAttribute('data-amount'));

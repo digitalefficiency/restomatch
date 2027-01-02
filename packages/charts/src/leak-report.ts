@@ -184,7 +184,8 @@ export async function computeLeakReportWithPartition(
       FROM per
       LEFT JOIN suppliers s ON s.id = per.supplier_id AND s.restaurant_id = ${restaurantId}
       GROUP BY per.supplier_id, s.name, s.name_en
-      HAVING COUNT(*) FILTER (WHERE per.matched AND NOT per.no_po) > 0
+      -- A gap on an invoice that still waits for its order (a copy of it) is in the number, so its supplier is here.
+      HAVING COUNT(*) FILTER (WHERE per.matched AND NOT per.no_po) > 0 OR SUM(LEAST(per.raw_leak, per.total)) > 0
       ORDER BY COALESCE(SUM(LEAST(per.raw_leak, per.total)), 0) DESC, s.name
     `),
   ]);

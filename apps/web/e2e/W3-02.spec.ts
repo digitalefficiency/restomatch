@@ -37,6 +37,8 @@ test('chef: "עלות מנה" shows dishes, never the period error card or a ₪
   await page.goto('/dashboard/recipes');
   await expect(page.locator('main h1')).toHaveText('עלות מנה');
   await expect(page.getByTestId('recipes-summary')).toBeVisible();
+  // On a touch screen too a tab is as wide as its words: the row scrolls, the tabs do not lie on each other.
+  expect(await page.getByRole('tab').evaluateAll((tabs) => tabs.filter((tab) => tab.scrollWidth > tab.clientWidth).map((tab) => tab.textContent))).toEqual([]);
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('food-cost-period')).toHaveCount(0);
   await expect(page.locator('main [role=alert]')).toHaveCount(0);

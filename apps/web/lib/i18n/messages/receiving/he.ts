@@ -167,8 +167,8 @@ export const he = {
     issue: {
       short: 'חסר: הוזמן {ordered}, התקבל {received}',
       rejected: 'נפסל / פגום: {rejected}',
-      overPrice: 'מחיר: בהזמנה {po}, בחשבונית {invoice}',
-      overPriceNoAmount: 'המחיר בחשבונית גבוה מההזמנה',
+      overPrice: 'מחיר: רשום אצלנו {po}, בחשבונית {invoice}',
+      overPriceNoAmount: 'המחיר בחשבונית גבוה מהמחיר שרשום אצלנו',
       unordered: 'לא הוזמן — חויב {invoiced}',
       billedNotReceived: 'חויב {invoiced}, התקבל {received}',
     },

@@ -240,11 +240,6 @@ describe('contract prices ("agreed") on the supplier document', () => {
 });
 
 describe('contract prices — integration wiring (S11 contractPricesForOrder)', () => {
-  it('the API registers contractPricesForOrder as the document resolver', async () => {
-    const { contractPricesForOrder } = await import('../contracts/orderPrices');
-    expect(wiredContractPrices).toBe(contractPricesForOrder);
-  });
-
   it('documentPreview and placeOrder call a real contract price "agreed" (flag contracts on)', async () => {
     await setFeatures({ orderPricesOut: true, contracts: true });
     const { poId } = await draft();

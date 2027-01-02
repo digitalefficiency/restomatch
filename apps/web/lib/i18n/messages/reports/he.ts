@@ -72,6 +72,8 @@ export const he = {
     sendClaimsCta: 'שליחת המכתב',
     linkPending: '{count, plural, one {חשבונית אחת ממתינה} other {# חשבוניות ממתינות}} לשיוך להזמנה',
     linkPendingCta: 'לשיוך',
+    finishCounts: '{count, plural, one {חשבונית אחת מחכה} other {# חשבוניות מחכות}} לספירת הסחורה',
+    finishCountsCta: 'לחשבוניות',
     answerQuestions: '{count, plural, one {חשבונית אחת מחכה} other {# חשבוניות מחכות}} לתשובה: "זה אותו מוצר?"',
     answerQuestionsCta: 'לענות',
     talkToSupplier: 'אצל {supplier} הפערים הם {pct} מהרכש',

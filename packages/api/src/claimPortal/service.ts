@@ -1,7 +1,9 @@
 import { restaurants, sql, eq, recoveryEvents, type Database, type RecoveryStatus } from '@restomatch/db';
 import { vatBasisOf, type VatBasis } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
+import { printedNumberSql } from '../lib/printedNumber';
 import { canTransition, stampFor } from '../recovery/lifecycle';
+import { priceBasesOf, type LetterPriceBasis } from '../recovery/priceBasis';
 import { signClaimToken, verifyClaimToken, type ClaimLinkClaims } from './token';
 
 /**
@@ -62,12 +64,23 @@ export async function resolveClaimLink(
 }
 
 /** The reason a line is in the letter, in partner wording (GLOSSARY §1a/§2). Never a type code. */
-export type ClaimLineReason = 'price' | 'quantity' | 'missing' | 'unit' | 'duplicate' | 'vat' | 'total' | 'other';
+export type ClaimLineReason =
+  | 'price'
+  | 'orderPrice'
+  | 'agreedPrice'
+  | 'usualPrice'
+  | 'quantity'
+  | 'overOrder'
+  | 'underOrder'
+  | 'missing'
+  | 'unit'
+  | 'duplicate'
+  | 'vat'
+  | 'total'
+  | 'other';
 
 const REASON_BY_TYPE: Record<string, ClaimLineReason> = {
-  PRICE_HIGHER: 'price',
-  QTY_SHORT: 'quantity',
-  QTY_OVER: 'quantity',
+  QTY_SHORT: 'underOrder',
   MISSING_ON_INVOICE: 'missing',
   UNORDERED_ITEM: 'other',
   UNORDERED_ARRIVAL: 'other',
@@ -77,8 +90,19 @@ const REASON_BY_TYPE: Record<string, ClaimLineReason> = {
   TOTAL_MISMATCH: 'total',
 };
 
+/** The letter's own word for what the price was compared with; `price` is the one in the restaurant's books. */
+const PRICE_REASON: Record<LetterPriceBasis, ClaimLineReason> = { order: 'orderPrice', agreed: 'agreedPrice', usual: 'usualPrice', ours: 'price' };
+
+/** A QTY_OVER blocks when more was billed than came; otherwise more came than was ordered, and the bill is for what came. */
+function reasonOf(type: string, severity: string, basis: LetterPriceBasis | null): ClaimLineReason {
+  if (type === 'PRICE_HIGHER') return PRICE_REASON[basis ?? 'ours'];
+  if (type === 'QTY_OVER') return severity === 'block' ? 'quantity' : 'overOrder';
+  return REASON_BY_TYPE[type] ?? 'other';
+}
+
 export interface ClaimLetterLine {
   claimId: string;
+  /** As printed on the paper, also while another invoice holds that number. Null: none is known. */
   invoiceNumber: string | null;
   /** Invoice date, `YYYY-MM-DD` (the restaurant's calendar date). */
   invoiceDate: string | null;
@@ -113,8 +137,8 @@ function scopeSql(link: ClaimLink) {
 }
 
 interface LetterRow {
-  /** What the letter asked on each claim, and what was already credited then. */
-  lines: Map<string, { amountAgorot: number; creditedAgorot: number }>;
+  /** What the letter asked on each claim, what was already credited then, and how it named the price. */
+  lines: Map<string, { amountAgorot: number; creditedAgorot: number; priceBasis: LetterPriceBasis | null }>;
 }
 
 /** The c2 link's letter when it is out (recorded as sent, not taken back), else null. */
@@ -131,8 +155,12 @@ async function loadLetterRow(db: Database, link: ClaimLink, opts: { lock?: boole
     `),
   );
   if (!row) return null;
-  const lines = (Array.isArray(row.lines) ? row.lines : []) as { claimId: string; amountAgorot: number; creditedAgorot: number }[];
-  return { lines: new Map(lines.map((l) => [l.claimId, { amountAgorot: Number(l.amountAgorot), creditedAgorot: Number(l.creditedAgorot) }])) };
+  const lines = (Array.isArray(row.lines) ? row.lines : []) as { claimId: string; amountAgorot: number; creditedAgorot: number; priceBasis?: LetterPriceBasis | null }[];
+  return {
+    lines: new Map(
+      lines.map((l) => [l.claimId, { amountAgorot: Number(l.amountAgorot), creditedAgorot: Number(l.creditedAgorot), priceBasis: l.priceBasis ?? null }]),
+    ),
+  };
 }
 
 /** Is the letter of this link out? A c1 link names no letter: always true. Run inside the link's tenant. */
@@ -148,8 +176,8 @@ async function shownRows(db: Database, link: ClaimLink, letter: LetterRow | null
   const rows = rowsOf(
     await db.execute(sql`
       SELECT c.id, c.amount_agorot, c.credited_agorot, c.letter_sent_at,
-             d.type AS discrepancy_type,
-             i.invoice_number, to_char(i.invoice_date AT TIME ZONE tz.tz, 'YYYY-MM-DD') AS invoice_date,
+             d.id AS discrepancy_id, d.type AS discrepancy_type, d.severity,
+             ${printedNumberSql('i')} AS invoice_number, to_char(i.invoice_date AT TIME ZONE tz.tz, 'YYYY-MM-DD') AS invoice_date,
              COALESCE(p.canonical_name, il.raw_description) AS item,
              COALESCE(p.name_en, il.raw_description_en) AS item_en
       ${linesSql(link)}
@@ -207,8 +235,12 @@ export async function loadClaimLetter(db: Database, link: ClaimLink): Promise<Cl
   if (!head) return null;
   const letter = link.letterId ? await loadLetterRow(db, link) : null;
   if (link.letterId && !letter) return null;
+  const rows = await shownRows(db, link, letter);
+  // The page says what the letter said; a link that names no letter asks the same rule the letter asks.
+  const asked = rows.filter((r) => r.discrepancy_type === 'PRICE_HIGHER' && !letter?.lines.get(String(r.id))?.priceBasis);
+  const bases = await priceBasesOf(db, link.restaurantId, asked.map((r) => String(r.discrepancy_id)));
   let sentAt: Date | null = null;
-  const lines: ClaimLetterLine[] = (await shownRows(db, link, letter)).map((r) => {
+  const lines: ClaimLetterLine[] = rows.map((r) => {
       const sent = r.letter_sent_at ? new Date(r.letter_sent_at as string) : null;
       if (sent && (!sentAt || sent < sentAt)) sentAt = sent;
       return {
@@ -217,7 +249,7 @@ export async function loadClaimLetter(db: Database, link: ClaimLink): Promise<Cl
         invoiceDate: (r.invoice_date as string | null) ?? null,
         item: (r.item as string | null) ?? null,
         itemEn: (r.item_en as string | null) ?? null,
-        reason: REASON_BY_TYPE[String(r.discrepancy_type)] ?? 'other',
+        reason: reasonOf(String(r.discrepancy_type), String(r.severity), letter?.lines.get(String(r.id))?.priceBasis ?? bases.get(String(r.discrepancy_id)) ?? null),
         amountAgorot: r.asked,
         basis: vatBasisOf(String(r.discrepancy_type)),
       };

@@ -1,6 +1,7 @@
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { visualOrder } from './bidi';
+import { EMAIL_COLORS } from '../notifications/templates';
+import { isolated, layText, visualLine } from '../orders/document/bidi';
 import { DISPLAY_TTF_BASE64 } from './fonts/reportDisplayFont';
 import { BOLD_TTF_BASE64, REGULAR_TTF_BASE64 } from './fonts/reportFont';
 import {
@@ -9,6 +10,7 @@ import {
   nextActionText,
   reportCopy,
   reportFormatter,
+  SHOW_CAUGHT,
   showsReportPct,
   supplierLabel,
   type MonthlyReportData,
@@ -17,13 +19,13 @@ import type { ReportLocale } from './money';
 import { localDateKeyInTz } from '../lib/time';
 
 /**
- * The footer's generation date, as the restaurant's (Israeli) calendar day.
+ * The footer's generation date, as the restaurant's (Israeli) calendar day, dd.MM.yyyy.
  * Not `toISOString().slice(0, 10)`: that is the UTC day, so a report downloaded
  * 00:00–02:00 (03:00 in summer) was stamped YESTERDAY — on the 1st, a December
  * report dated 30 November.
  */
 export function reportFooterDate(generatedAt: string, tz = 'Asia/Jerusalem'): string {
-  return localDateKeyInTz(new Date(generatedAt), tz);
+  return localDateKeyInTz(new Date(generatedAt), tz).split('-').reverse().join('.');
 }
 
 /**
@@ -37,16 +39,18 @@ export function reportFooterDate(generatedAt: string, tz = 'Asia/Jerusalem'): st
  *  • ~0.7 MB installed; the font is a 55 KB Hebrew+Latin subset embedded as
  *    base64 and subset again per document, so a report is ~30 KB.
  * Trade-off: no layout engine or bidi — the page is a fixed A4 layout drawn
- * with coordinates, and Hebrew is reordered by ./bidi.ts.
+ * with coordinates, and Hebrew is reordered by ./bidi.ts (through `visualLine`).
  */
 
 const A4: [number, number] = [595.28, 841.89];
 const M = 48; // page margin
+const hex = (h: string) => rgb(...([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number]));
 const C = {
   ink: rgb(0.06, 0.09, 0.16),
   muted: rgb(0.39, 0.45, 0.55),
   line: rgb(0.89, 0.91, 0.94),
-  gold: rgb(0.71, 0.33, 0.04),
+  /** Green says one thing, as in the e-mails: this money came back. */
+  returned: hex(EMAIL_COLORS.returned),
   band: rgb(0.04, 0.05, 0.08),
   white: rgb(1, 1, 1),
 };
@@ -64,13 +68,16 @@ interface Ctx {
 /**
  * fontkit (inside pdf-lib) runs its own script detection: a string whose first
  * letter is Hebrew is laid out RTL and reversed WHOLESALE — digits included.
- * So the visual-order line from ./bidi.ts is drawn as runs: pure-Hebrew runs
+ * So the visual-order line (`visualLine`) is drawn as runs: pure-Hebrew runs
  * are handed over reversed (fontkit flips them back), everything else as is.
  */
 export function pdfRuns(visual: string): string[] {
   const runs = visual.match(/[\u0590-\u05FF]+|[^\u0590-\u05FF]+/g) ?? [];
   return runs.map((r) => (/[\u0590-\u05FF]/.test(r) ? [...r].reverse().join('') : r));
 }
+
+const runsOf = (ctx: Ctx, text: string) => pdfRuns(visualLine(text, ctx.rtl ? 'rtl' : 'ltr'));
+const widthOf = (ctx: Ctx, text: string, font: PDFFont, size: number) => runsOf(ctx, text).reduce((w, r) => w + font.widthOfTextAtSize(r, size), 0);
 
 /** Draw `text` aligned to the reading start (right in Hebrew) or end of the content box. */
 function draw(
@@ -93,7 +100,7 @@ function draw(
   const display = opts.display && displayCovers(ctx.display, text);
   const font = display ? ctx.display : opts.bold || opts.display ? ctx.bold : ctx.regular;
   const size = opts.size ?? 11;
-  const runs = pdfRuns(visualOrder(text, ctx.rtl ? 'rtl' : 'ltr'));
+  const runs = runsOf(ctx, text);
   const widths = runs.map((r) => font.widthOfTextAtSize(r, size));
   const width = widths.reduce((a, b) => a + b, 0);
   const atStart = (opts.at ?? 'start') === 'start';
@@ -165,19 +172,17 @@ export async function renderMonthlyReportPdf(
   draw(ctx, f.ils(data.leakAgorot), { size: 38, bold: true, color: C.ink });
   const share = showsReportPct(data);
   if (share) draw(ctx, `${f.pct(data.leakPct)} ${c.ofSpend}`, { size: 16, bold: true, color: C.ink, at: 'end' });
-  ctx.y -= 20;
-  draw(ctx, c.oneNumber(f.ils(data.leakAgorot), share ? f.pct(data.leakPct) : null), { size: 10, color: C.muted });
 
   // Money flow.
-  ctx.y -= 30;
+  ctx.y -= 44;
   const flow: Array<[string, number, ReturnType<typeof rgb>]> = [
     [c.spend, data.spendAgorot, C.ink],
-    [c.caught, data.caughtAgorot, C.gold],
+    ...(SHOW_CAUGHT ? ([[c.caught, data.caughtAgorot, C.ink]] as Array<[string, number, ReturnType<typeof rgb>]>) : []),
     [c.claimed, data.claimedAgorot, C.ink],
     ...(data.recoveryTracked === false
       ? []
       : ([
-          [c.returned, data.returnedAgorot, C.gold],
+          [c.returned, data.returnedAgorot, data.returnedAgorot > 0 ? C.returned : C.ink],
           [c.outstanding, data.outstandingAgorot, C.ink],
         ] as Array<[string, number, ReturnType<typeof rgb>]>)),
   ];
@@ -198,15 +203,21 @@ export async function renderMonthlyReportPdf(
       return;
     }
     rows.forEach(([label, value], i) => {
-      draw(ctx, `${i + 1}. ${label}`, { size: 11 });
       if (value) draw(ctx, value, { size: 11, bold: true, at: 'end' });
+      // A long name goes on in the next line instead of running into its sum.
+      const room = A4[0] - 2 * M - (value ? widthOf(ctx, value, bold, 11) + 16 : 0);
+      const laid = layText(`${i + 1}. ${label}`, 11, room, (line, size) => widthOf(ctx, line, regular, size));
+      laid.lines.forEach((line, n) => {
+        if (n > 0) ctx.y -= 15;
+        draw(ctx, line, { size: laid.size });
+      });
       ctx.y -= 19;
     });
   };
 
   section(
     c.topSuppliers,
-    data.topSuppliers.map((s) => [supplierLabel(s, locale), `${f.ils(s.leakAgorot)}${share ? ` · ${f.pct(s.leakPct)}` : ''}`]),
+    data.topSuppliers.map((s) => [isolated(supplierLabel(s, locale)), `${f.ils(s.leakAgorot)}${share ? ` · ${f.pct(s.leakPct)}` : ''}`]),
     c.noLeak,
   );
   section(
@@ -216,14 +227,18 @@ export async function renderMonthlyReportPdf(
   );
   section(
     c.nextActions,
-    data.nextActions.map((a) => [nextActionText(a, locale, share), '']),
+    data.nextActions.map((a) => {
+      // The only words among an action's numbers are a supplier's name.
+      const params = Object.fromEntries(Object.entries(a.params).map(([k, v]) => [k, typeof v === 'string' ? isolated(v) : v]));
+      return [nextActionText({ ...a, params }, locale, share), ''];
+    }),
     c.noLeak,
   );
 
   // Footer.
   rule(ctx, M + 18);
   ctx.y = M;
-  draw(ctx, c.footer, { size: 9, color: C.muted });
+  draw(ctx, 'RestoMatch', { size: 9, color: C.muted });
   draw(ctx, reportFooterDate(data.generatedAt), { size: 9, color: C.muted, at: 'end' });
 
   return doc.save({ useObjectStreams: true });

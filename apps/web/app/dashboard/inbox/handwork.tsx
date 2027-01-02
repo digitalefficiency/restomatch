@@ -120,7 +120,7 @@ export function IntakeTop({
                   <Icon kind={g.kind} />
                   <div className="min-w-0">
                     <p className="font-semibold text-ink">
-                      {nameOf(g) ? <span {...originalProps(nameOf(g)!)}>{nameOf(g)}</span> : sender(g)}
+                      {nameOf(g) ? <bdi {...originalProps(nameOf(g)!)}>{nameOf(g)}</bdi> : sender(g)}
                       {' · '}
                       {t('hand.waiting', { count: count(g.waiting) })}
                     </p>

@@ -76,7 +76,7 @@ export interface LeakHeroOptions {
  * Shared CTEs: month bounds in the restaurant tz + the month's invoices.
  * Defines `r` (tz), `b` (lo, hi), `inv` and `per` — one row per invoice of the
  * month with: id, status, total (incl. VAT), total_excl, matched, raw_leak,
- * raw_recovered, pending_link, awaiting_count, awaiting_question (G-08), dup_copy. The hero leak of an
+ * raw_recovered, pending_link, awaiting_count, awaiting_question (G-08), live_copy, dup_copy. The hero leak of an
  * invoice is `LEAST(raw_leak, total)`. Use as `WITH ${monthInvoicesCte(…)} …`.
  * Exported (W2-09a) for G-05/G-12/W2-03; the ₪ definition is unchanged.
  */
@@ -130,6 +130,9 @@ export function monthInvoicesCte(restaurantId: string, now: Date, offset: number
         -- the "waiting to be linked" line and list leave it out.
         (NOT bool_or(mr.id IS NOT NULL)) AND inv.counting AS awaiting_count,
         (NOT bool_or(mr.id IS NOT NULL)) AND inv.question AS awaiting_question,
+        -- A copy of an invoice that has no order has none either, but it does not wait for one: its
+        -- whole sum is in the leak already.
+        COALESCE(bool_or(${LIVE_DUPLICATE}), false) AS live_copy,
         COALESCE(bool_or(${LIVE_DUPLICATE}), false) AND ${originalChecked(restaurantId, sql`inv.id`)} OR bool_or(inv.copy) AS dup_copy,
         -- round 21 (II): an aggregate, never a GROUP BY key (inv.id already determines it) — as a
         -- key it doubled the group estimate and priced the hero past the JIT optimize threshold
@@ -167,8 +170,8 @@ export async function computeLeakHero(
       COALESCE(SUM(LEAST(raw_leak, total)) FILTER (WHERE status <> 'paid'), 0) AS caught,
       COALESCE(SUM(LEAST(raw_recovered, LEAST(raw_leak, total))), 0) AS recovered,
       COUNT(*) FILTER (WHERE raw_leak > 0) AS with_leak,
-      COUNT(*) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question AND NOT included) AS pending_count,
-      COALESCE(SUM(total) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question AND NOT included), 0) AS pending_amount,
+      COUNT(*) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question AND NOT included AND NOT live_copy) AS pending_count,
+      COALESCE(SUM(total) FILTER (WHERE pending_link AND NOT awaiting_count AND NOT awaiting_question AND NOT included AND NOT live_copy), 0) AS pending_amount,
       COUNT(*) FILTER (WHERE awaiting_count) AS awaiting_count,
       COALESCE(SUM(total) FILTER (WHERE awaiting_count), 0) AS awaiting_amount,
       COUNT(*) FILTER (WHERE awaiting_question AND NOT awaiting_count) AS question_count,

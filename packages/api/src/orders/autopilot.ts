@@ -38,6 +38,7 @@ import {
 } from '@restomatch/db';
 import { buildOrderGuide, lastOrderSentHere } from './guide';
 import { planBackorder, type BackorderLineInput, type BackorderPlan } from './backorder';
+import { qtyToleranceOf } from '../receiving/asOrdered';
 import {
   AUTOPILOT_REF_LIKES,
   PREPARED_NOTE,
@@ -57,6 +58,7 @@ import { staffAlertWindow } from '../notifications/sendWindow';
 import { isPerishableSkip } from '../briefs/perishable';
 import { SKIPPED_NO_PROVIDER } from '../notifications/delivery';
 import { poRefOf } from './supplierMessage';
+import { supplierOrderRefSql } from './supplierRef';
 import { automationOption } from '../automations/options';
 import { notWalkInSql } from '../receiving/walkInRules';
 import type { AuditAction } from '../audit';
@@ -404,7 +406,8 @@ export async function prepareBackorderDraft(
   db: Database,
   args: { restaurantId: string; goodsReceiptId: string; now: Date; expectedDeliveryAt?: Date | null },
 ): Promise<BackorderResult> {
-  if (!autopilotOption(await restaurantSettings(db, args.restaurantId), 'backorderDraft')) {
+  const settings = await restaurantSettings(db, args.restaurantId);
+  if (!autopilotOption(settings, 'backorderDraft')) {
     return { status: 'skipped', reason: 'option_off' };
   }
   const [gr] = await db
@@ -425,7 +428,7 @@ export async function prepareBackorderDraft(
   }
 
   const [po] = await db
-    .select({ id: purchaseOrders.id, supplierId: purchaseOrders.supplierId, sourceRef: purchaseOrders.sourceRef })
+    .select({ id: purchaseOrders.id, supplierId: purchaseOrders.supplierId, sourceRef: purchaseOrders.sourceRef, supplierRef: supplierOrderRefSql() })
     .from(purchaseOrders)
     .where(and(eq(purchaseOrders.id, gr.poId), eq(purchaseOrders.restaurantId, args.restaurantId)))
     .limit(1);
@@ -528,13 +531,12 @@ export async function prepareBackorderDraft(
       qtyBilled: matched || billedBy.has(l.id) ? billed : null,
     };
   });
-  const plan = planBackorder(input);
+  const plan = planBackorder(input, qtyToleranceOf(settings));
   if (plan.lines.length === 0) return { status: 'skipped', reason: 'nothing_to_reorder' };
 
   const priceOf = new Map(ordered.map((l) => [l.id, l.unitPriceExpected]));
-  const poRef = poRefOf(po.id);
   const noteLines = [
-    ordersAutopilotHe.backorderNotes(poRef),
+    po.supplierRef ? ordersAutopilotHe.backorderNotes(po.supplierRef) : ordersAutopilotHe.backorderNotesOurs(poRefOf(po.id)),
     ...plan.notes.map((n) =>
       n.kind === 'billed_in_full' ? ordersAutopilotHe.backorderBilledInFull(n.description) : ordersAutopilotHe.backorderBilledInPart(n.description),
     ),

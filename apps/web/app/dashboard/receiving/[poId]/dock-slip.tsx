@@ -5,6 +5,7 @@ import { Check, Copy, FileWarning, Loader2, MessageCircle, RefreshCw } from 'luc
 import type { ReconciliationLine } from '@/app/showcase/receiver/_mock';
 import type { LineMark } from '@/app/showcase/receiver/_state';
 import { ItemName, useUnitLabel } from '@/app/showcase/receiver/_steps/english';
+import type { QtyTolerance } from '@/app/showcase/receiver/_steps/qtyEntry';
 import { Badge } from '@/lib/components';
 import { trpc } from '@/lib/trpc/client';
 import { formatIls } from '@/lib/money';
@@ -33,6 +34,7 @@ export function DockSlip({
   marks,
   duplicateNumber,
   fallbackSupplierName,
+  tolerance,
   showMoney = true,
 }: {
   grId: string;
@@ -41,6 +43,8 @@ export function DockSlip({
   marks: Record<string, LineMark>;
   duplicateNumber: string | null;
   fallbackSupplierName: string;
+  /** The restaurant's quantity tolerance: inside it, a line came as ordered. */
+  tolerance?: QtyTolerance;
   /** Off for the receiver and the chef (owner decision): the slip carries quantities only — no ₪, not in its text either. */
   showMoney?: boolean;
 }) {
@@ -86,8 +90,8 @@ export function DockSlip({
   }
 
   const slipLines = useMemo(
-    () => buildSlipLines(lines, marks, data?.engine.lines ?? []),
-    [lines, marks, data?.engine.lines],
+    () => buildSlipLines(lines, marks, data?.engine.lines ?? [], tolerance),
+    [lines, marks, data?.engine.lines, tolerance],
   );
   const total = data && showMoney ? sumIls(slipLines.map((l) => l.amountIls ?? 0)) : 0;
   const dup = duplicateNumber ?? data?.invoice?.duplicateOfNumber ?? null;
@@ -106,10 +110,13 @@ export function DockSlip({
   const supplier =
     (locale === 'en' && data.header.supplierNameEn ? data.header.supplierNameEn : data.header.supplierName) ??
     fallbackSupplierName;
-  // One reference everywhere (orders-12): the one printed on the order the
-  // supplier received (api orders/supplierMessage poRefOf: first 8 hex, upper-case).
-  const poRef = data.header.poRef ?? (data.header.poId ? data.header.poId.replace(/-/g, '').slice(0, 8).toUpperCase() : '—');
-  const invoiceNo = data.invoice?.number ?? '—';
+  // The slip goes to the supplier: the order's number only when they were given one.
+  const poRef = data.header.poRef;
+  const invoiceNo = data.invoice?.number ?? null;
+  const numbers = [
+    poRef ? `${t('dockSlip.po')}: ${poRef}` : null,
+    invoiceNo ? `${t('dockSlip.invoice')}: ${invoiceNo}` : null,
+  ].filter(Boolean);
   const receivedAt = data.header.receivedAt ?? new Date();
   const at = `${formatDay(receivedAt, locale)} · ${formatClock(receivedAt, locale)}`;
 
@@ -130,7 +137,7 @@ export function DockSlip({
 
   const text = [
     `${t('dockSlip.title')} — ${supplier}`,
-    `${t('dockSlip.po')}: ${poRef} · ${t('dockSlip.invoice')}: ${invoiceNo}`,
+    ...(numbers.length ? [numbers.join(' · ')] : []),
     `${t('dockSlip.at')}: ${at}${data.header.receiverName ? ` · ${t('dockSlip.receiver')}: ${data.header.receiverName}` : ''}`,
     ...(dup ? [t('dockSlip.duplicate', { number: dup })] : []),
     '',
@@ -180,10 +187,14 @@ export function DockSlip({
       <dl className="mb-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-xl bg-surface-2 p-3 text-sm">
         <dt className="text-muted">{t('dockSlip.supplier')}</dt>
         <dd className="font-medium text-ink" data-testid="dock-slip-supplier">{supplier}</dd>
-        <dt className="text-muted">{t('dockSlip.po')}</dt>
-        <dd className="font-mono text-ink"><bdi dir="ltr">{poRef}</bdi></dd>
+        {poRef ? (
+          <>
+            <dt className="text-muted">{t('dockSlip.po')}</dt>
+            <dd className="font-mono text-ink"><bdi dir="ltr">{poRef}</bdi></dd>
+          </>
+        ) : null}
         <dt className="text-muted">{t('dockSlip.invoice')}</dt>
-        <dd className="font-mono text-ink"><bdi dir="ltr">{invoiceNo}</bdi></dd>
+        <dd className="font-mono text-ink"><bdi dir="ltr">{invoiceNo ?? '—'}</bdi></dd>
         <dt className="text-muted">{t('dockSlip.at')}</dt>
         <dd className="text-ink"><bdi dir="ltr">{at}</bdi></dd>
         {data.header.receiverName ? (

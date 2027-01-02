@@ -192,8 +192,8 @@ export const receiving: Shape<typeof he> = {
     issue: {
       short: 'ขาด: สั่ง {ordered} ได้รับ {received}',
       rejected: 'ปฏิเสธ / เสียหาย: {rejected}',
-      overPrice: 'ราคา: ในใบสั่งซื้อ {po} ในบิล {invoice}',
-      overPriceNoAmount: 'ราคาในบิลสูงกว่าในใบสั่งซื้อ', // review
+      overPrice: 'ราคา: ที่เราบันทึกไว้ {po} ในบิล {invoice}', // review
+      overPriceNoAmount: 'ราคาในบิลสูงกว่าราคาที่เราบันทึกไว้', // review
       unordered: 'ไม่ได้สั่ง — เรียกเก็บ {invoiced}',
       billedNotReceived: 'เรียกเก็บ {invoiced} ได้รับ {received}',
     },

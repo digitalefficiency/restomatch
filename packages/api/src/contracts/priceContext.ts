@@ -10,7 +10,7 @@ import {
   supplierContractPrices,
   type Database,
 } from '@restomatch/db';
-import { contractInForce, localDateKey } from './core';
+import { contractInForce, localDateKey, LOCKED_PRICE_NOTE } from './core';
 import { IMPACT_WINDOW_DAYS, medianPrice } from '../priceAlerts/impact';
 
 /**
@@ -185,7 +185,7 @@ export async function lockCurrentPrices(
         validFrom: today,
         validTo: null,
         source: 'manual',
-        note: 'נעילת מחיר נוכחי',
+        note: LOCKED_PRICE_NOTE,
         createdBy: args.userId,
       })
       .onConflictDoNothing({

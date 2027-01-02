@@ -45,7 +45,7 @@ export const en: typeof he = {
   },
   same: 'No change',
   risen: { none: 'No rise that lasted', reply: 'Draft a reply' },
-  agreed: { none: 'No contract prices yet', add: 'Add contract price', ends: 'Ends on {date}', kept: 'As agreed' },
+  agreed: { none: 'No agreed prices yet', add: 'Add contract price', ends: 'Ends on {date}', kept: 'As agreed' },
   record: {
     gaps: 'Gaps in invoices',
     none: 'None',

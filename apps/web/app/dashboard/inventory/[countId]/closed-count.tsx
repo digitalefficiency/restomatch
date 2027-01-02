@@ -96,7 +96,15 @@ export function ClosedCount({ count }: { count: Count }) {
           kind: 'money',
           decimals: 2,
           value: (l) => l.valueAgorot ?? null,
-          cell: (l) => (l.qty != null && l.valueAgorot == null ? <Badge tone="neutral">{t('count.noPrice')}</Badge> : <Money agorot={l.valueAgorot ?? null} />),
+          // A line nobody counted has no value: a dash, like its change. `Money` reads a missing sum as a failed load.
+          cell: (l) =>
+            l.qty == null ? (
+              <span className="text-muted">—</span>
+            ) : l.valueAgorot == null ? (
+              <Badge tone="neutral">{t('count.noPrice')}</Badge>
+            ) : (
+              <Money agorot={l.valueAgorot} />
+            ),
         },
       );
     }

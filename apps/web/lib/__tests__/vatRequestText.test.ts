@@ -14,7 +14,7 @@ describe('supplierRequestText (Hebrew, copy-only)', () => {
     expect(text).toContain('שלום דגי הים התיכון,');
     expect(text).toContain('חשבונית מס׳ 4521 מיום 12.10.2026');
     expect(text).toContain('6,240.5');
-    expect(text).toContain('חשבונית ללא מספר מיום 03.09.2026');
+    expect(text).toContain('• חשבונית מיום 03.09.2026');
     expect(text).toContain('חשבוניות מתוקנות');
     expect(text.trimEnd().endsWith('כפר הזיתים')).toBe(true);
   });

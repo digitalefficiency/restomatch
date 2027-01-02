@@ -1,6 +1,5 @@
 import type { BriefCopy } from './types';
 
-const days = (n: number) => (n === 0 ? 'מהיום' : n === 1 ? 'יום אחד' : `${n} ימים`);
 const hours = (n: number) => (n === 1 ? 'שעה אחת' : `${n} שעות`);
 const gaps = (n: number) => (n === 1 ? 'פער אחד' : `${n} פערים`);
 const invoices = (n: number) => (n === 1 ? 'חשבונית אחת' : `${n} חשבוניות`);
@@ -8,6 +7,8 @@ const since = (n: number) => (n === 0 ? 'מהיום' : n === 1 ? 'יום אחד'
 /** Joins the parts that exist: an unknown part is left out, never shown as 0 or as a dash. */
 const dot = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(' · ');
 const lines = (n: number) => (n === 1 ? 'שורה אחת' : `${n} שורות`);
+/** When the message's gaps were found: today, or since the last evening that was not held by Shabbat. */
+const when = (d: number) => (d <= 1 ? 'היום' : d === 2 ? 'ביומיים האחרונים' : `ב־${d} הימים האחרונים`);
 
 /**
  * Hebrew copy. Glossary 7.11 (`docs/ux/terms/GLOSSARY.md` §1–§2): "בקשת זיכוי",
@@ -25,14 +26,15 @@ export const he: BriefCopy = {
   evening: {
     subject: (n) => (n === 1 ? 'לסיום היום · דבר אחד מחכה לכם' : `לסיום היום · ${n} דברים מחכים לכם`),
     heading: 'מה מחכה לכם לפני מחר',
-    awaiting: (n, ils, d) => dot(`מחכים להחלטה שלכם: ${gaps(n)}`, ils, `הוותיק ${days(d)}`),
+    newsHeading: 'לסיום היום',
+    awaiting: (n, ils, d) => dot(`מחכים להחלטה שלכם: ${gaps(n)}`, ils, `הוותיק ${since(d)}`),
     unrouted: (n, ils) => dot(`פערים שעוד אין להם אחראי: ${n}`, ils),
     pendingLink: (n) => `חשבוניות שממתינות לקישור להזמנה: ${n}`,
-    caughtToday: (n, ils) => `נמצאו היום: ${gaps(n)} · ${ils}`,
+    caughtToday: (n, ils, d) => `נמצאו ${when(d)}: ${gaps(n)} · ${ils}`,
     awaitingSubject: (n, ils) => `לסיום היום · ${n === 1 ? 'פער אחד מחכה' : `${n} פערים מחכים`} להחלטה שלכם · ${ils}`,
-    caughtSubject: (n) => `לסיום היום · ${n === 1 ? 'נמצא היום פער אחד' : `נמצאו היום ${n} פערים`}`,
+    caughtSubject: (n, d) => `לסיום היום · ${n === 1 ? `נמצא ${when(d)} פער אחד` : `נמצאו ${when(d)} ${n} פערים`}`,
     dueSoonHeld: (n) => `חשבוניות בהשהיה שמועד התשלום שלהן עד מחרתיים: ${n}`,
-    openReceiptsToday: (n) => `קבלות סחורה פתוחות מהיום: ${n}`,
+    openReceiptsToday: (n, d) => `קבלות סחורה פתוחות ${d <= 1 ? 'מהיום' : d === 2 ? 'מהיומיים האחרונים' : `מ־${d} הימים האחרונים`}: ${n}`,
     noReplyClaims: (n, ils) => `בקשות זיכוי שמחכות 7+ ימים: ${n} · ${ils}`,
     intake: (n, h) => `מסמכים ממתינים לבדיקה: ${n} · הוותיק ${hours(h)}`,
     open: 'פתיחה',
@@ -77,8 +79,8 @@ export const he: BriefCopy = {
   },
   lateTruck: {
     supplierText: (s, ref, d, r) =>
-      `שלום ${s}, ההזמנה ${ref} שתוכננה ל-${d} עדיין לא הגיעה. מתי צפוי המשלוח? תודה, ${r}`,
-    supplierSubject: (ref) => `ההזמנה ${ref}: מתי צפוי המשלוח?`,
+      `שלום ${s}, ההזמנה ${ref ? `${ref} ` : ''}שתוכננה ל-${d} עדיין לא הגיעה. מתי צפוי המשלוח? תודה, ${r}`,
+    supplierSubject: (ref, d) => `ההזמנה ${ref ?? `שתוכננה ל-${d}`}: מתי צפוי המשלוח?`,
   },
   matchAlert: {
     subject: (n, s) => (n === 1 ? `פער חדש בחשבונית של ${s}` : `${n} פערים חדשים בחשבונית של ${s}`),

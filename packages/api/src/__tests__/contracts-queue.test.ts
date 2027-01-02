@@ -206,6 +206,16 @@ describe('contracts.queue (W2-12)', () => {
     expect(q.totalOverAgorot).toBe(5_250);
   });
 
+  it('an invoice whose date nobody could read has no printed day, so no text to the supplier may give it one', async () => {
+    await contract(A, salmonId, '89.0000');
+    const card = async () => (await caller(A).contracts.queue()).items.find((i) => i.kind !== 'alert' && i.invoiceLineId === salmonLineId);
+    const printed = daysAgo(3);
+    await db.update(invoices).set({ invoiceDate: printed }).where(eq(invoices.id, salmonInvoiceId));
+    expect(await card()).toMatchObject({ printedDate: printed, invoiceDate: printed });
+    await db.update(invoices).set({ invoiceDate: null }).where(eq(invoices.id, salmonInvoiceId));
+    expect(await card()).toMatchObject({ printedDate: null, invoiceDate: expect.any(Date) });
+  });
+
   it("no contracts → state 'no_contracts' (unknown, not clean, no ₪0 claim of cleanliness)", async () => {
     const q = await caller(A).contracts.queue();
     expect(q).toMatchObject({ state: 'no_contracts', totalOverAgorot: 0, lineCount: 0, items: [] });

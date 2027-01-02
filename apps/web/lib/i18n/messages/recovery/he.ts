@@ -240,8 +240,11 @@ export const he = {
     /** The line's numbers do not give the sum (a capped request, a rounded price): the sum stands on its own. */
     lineNoSum: '{body}{ref}',
     ref: ' (הזמנה {po}, {date})',
+    refNumber: ' (הזמנה {po})',
     priceOrder: 'בחשבונית {qty} × {charged} · בהזמנה {expected}',
-    priceUsual: 'בחשבונית {qty} × {charged} · המחיר הרגיל {expected} (חציון 90 יום)',
+    priceAgreed: 'בחשבונית {qty} × {charged} · המחיר שסוכם {expected}',
+    priceUsual: 'בחשבונית {qty} × {charged} · המחיר הרגיל ב־90 הימים האחרונים {expected}',
+    priceOurs: 'בחשבונית {qty} × {charged} · המחיר שרשום אצלנו {expected}',
     qty: 'בחשבונית {billed} · התקבלו {received} · {diff} × {price}',
     qtyReceived: 'בהזמנה {ordered} · התקבלו {received} · {diff} × {price}',
     vat: 'מע״מ בחשבונית {charged} · מע״מ מחושב {expected}',

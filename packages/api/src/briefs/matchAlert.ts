@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { bidiName } from '../notifications/copy';
 import { briefCopy } from './copy';
 import { goLink } from './links';
 import { briefIls } from './money';
@@ -59,9 +60,10 @@ export function matchAlertBrief(input: MatchAlertInput): BriefMessage | null {
   const c = briefCopy(locale).matchAlert;
   const n = input.newKeys.length;
   const deepLink = goLink(input.baseUrl, input.restaurantId, `/dashboard/invoices/${encodeURIComponent(input.invoiceId)}`);
-  const line = c.line(n, input.invoiceRef, input.supplierName);
+  const supplier = bidiName(input.supplierName, locale, '.');
+  const line = c.line(n, input.invoiceRef, supplier);
   const ilsLine = input.leakAgorot != null && input.leakAgorot > 0 ? c.ils(briefIls(input.leakAgorot, locale, { agorot: true })) : null;
-  const subject = c.subject(n, input.supplierName);
+  const subject = c.subject(n, supplier);
   const text = `${line}${ilsLine ? `\n${ilsLine}` : ''}\n\n${c.cta}: ${deepLink}`;
   const html = briefHtml({
     locale,

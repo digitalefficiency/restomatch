@@ -54,8 +54,8 @@ export function isAutopilotSourceRef(ref: string | null | undefined): boolean {
 /**
  * The note the SUPPLIER may read. An autopilot draft's note is internal ("check the supplier did
  * not bill…"), and nothing in the app edits an order's note after it is created, so every word of
- * it is the system's: a backorder gives only its first line ("השלמה להזמנה #…"), a prepared draft
- * nothing. An order read out of a message keeps that whole message as its note, and the lines of the
+ * it is the system's: a backorder gives only its first line ("השלמה להזמנה #…", when the first order
+ * has a number the supplier knows), a prepared draft nothing. An order read out of a message keeps that whole message as its note, and the lines of the
  * order already say it: nothing prints. Any other order's note was typed by a person and prints as it is.
  */
 export function supplierNoteOf(po: { sourceRef: string | null; notes: string | null }): string | null {

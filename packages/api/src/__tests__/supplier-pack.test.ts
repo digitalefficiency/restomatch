@@ -7,8 +7,9 @@ import { packDocument, PACK_SECTIONS } from '../supplierPack/document';
 import type { SupplierPack } from '../supplierPack/load';
 import { renderPackPdf } from '../supplierPack/pdf';
 import { priceReply } from '../supplierPack/reply';
+import { visualRtl } from '../orders/document/bidi';
 import { visualOrder } from '../reports/bidi';
-import { pdfPages } from './helpers/pdf-text';
+import { pdfLeftEdge, pdfPages } from './helpers/pdf-text';
 
 /** AU-22 · the pure half: the period, the facts, the shared copy and the reply. */
 const point = (productId: string, day: string, price: number, qty: number | null = 10): SupplierPricePoint => ({ productId, name: productId, nameEn: null, category: null, unit: 'ק״ג', day, at: new Date(`${day}T09:00:00Z`), price, qty });
@@ -119,6 +120,16 @@ describe('the shared copy', () => {
     expect(text).toContain('₪ 31.90');
     expect(text).not.toMatch(/\d ₪/);
     expect(text).not.toContain('?');
+  });
+  it('a long name is whole in the PDF, with the last day of its agreed price', async () => {
+    const name = 'חזה עוף טרי ללא עור, ללא עצם, ארוז בוואקום במשקל משתנה';
+    const supplier = 'שטראוס גרופ בע״מ, מחלקת מוצרי חלב ומעדנים, מרכז ההפצה הארצי';
+    const agreed = { items: [{ productId: 'a', name, nameEn: null, unit: 'ק״ג', agreed: 31.9, lastPaid: 36, lines: 2, overAgorot: 8200, endsOn: '2027-01-31' }], lines: 2, overAgorot: 8200 };
+    const bytes = await renderPackPdf(packDocument(pack({ supplier: { ...pack().supplier, name: supplier }, agreed, prices: [{ ...priceItems(chicken)[0]!, name }] }), PACK_SECTIONS));
+    const text = (await pdfPages(bytes)).join('\n');
+    for (const w of `${name} (עד 31.01.2027) ${supplier}`.split(' ')) expect(text, w).toContain(visualRtl(w));
+    expect(text).not.toContain('…');
+    expect(await pdfLeftEdge(bytes)).toBeGreaterThanOrEqual(44);
   });
 });
 

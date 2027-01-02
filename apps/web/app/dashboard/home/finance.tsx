@@ -40,6 +40,7 @@ import { HERO_LINK } from '@/lib/components/hero/classes';
 import type { ViewState } from '@/lib/components/views';
 import { othersLine } from '@/lib/components/notifications/rows';
 import { discrepancyLabel } from '../approvals/vocab';
+import { noDataCtaFor } from '../leaks/states';
 import type { Caller } from './caller';
 import { CalcRows, type CalcBasis } from './calc-rows';
 import { loadHeroPair, loadRecoveryFlags, loadTrend } from './data';
@@ -308,6 +309,7 @@ async function Hero(ctx: Ctx) {
       }
     : null;
 
+  const start = noDataCtaFor(role, t('hero.noData.cta'));
   const moreItems = [
     ...(flags.monthlyReport && canSeeRoute(role, '/dashboard/reports') ? [{ label: tr('report.preview'), href: '/dashboard/reports/monthly', testId: 'hero-report-preview' }] : []),
   ];
@@ -346,7 +348,7 @@ async function Hero(ctx: Ctx) {
       noData={{
         title: t('hero.noData.title', { month: monthOf(current.monthStart) }),
         hint: t('hero.noData.hint'),
-        cta: canSeeRoute(role, '/dashboard/receiving') ? { label: t('hero.noData.cta'), href: '/dashboard/receiving', testId: 'hero-nodata-cta' } : null,
+        cta: start ? { ...start, testId: 'hero-nodata-cta' } : null,
       }}
       why={why}
       more={moreItems.length ? { label: t('hero.more'), items: moreItems } : null}

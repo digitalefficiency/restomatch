@@ -2,8 +2,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { TRPCError } from '@trpc/server';
-// The engine's own quantity tolerance — the UI reads it, never redefines it (AGENTS.md).
-import { DEFAULT_TOLERANCES } from '@restomatch/matching';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { getAppLocale, getLocale, getT } from '@/lib/i18n/server';
@@ -169,7 +167,8 @@ export default async function ReceivingPoPage({
         // With no order the count is always first and blind: the invoice never stands beside it.
         countFirst={countFirst || po.walkIn}
         listHref={deliveriesHref(role)}
-        tolerance={{ qtyPercent: DEFAULT_TOLERANCES.qtyPercent, qtyAbsolute: DEFAULT_TOLERANCES.qtyAbsolute }}
+        // The restaurant's own, as the engine and the close read it: the UI never redefines it (AGENTS.md).
+        tolerance={po.tolerance}
       />
     </div>
   );

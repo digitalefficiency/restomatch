@@ -139,7 +139,7 @@ export function OrderDetail({
     then();
   };
   const cancel = trpc.orders.cancelOrder.useMutation({
-    onSuccess: asked(() => done(t('detail.cancelled'))),
+    onSuccess: (r) => asked(() => done(t(r.messageWithdrawn ? 'detail.cancelledUnsent' : 'detail.cancelled')))(),
     onError: (e) => asked(() => onErr(e))(),
   });
 
@@ -152,7 +152,6 @@ export function OrderDetail({
       : null;
   const deliveryLabel = po.expectedDeliveryAt ? dayAndDate(po.expectedDeliveryAt, 'he') : null;
   function confirmCancel() {
-    const notice = cancelNoticeText({ supplierName, poRef: ref, deliveryLabel, restaurantName });
     const wantsNotice = notify && !!po.sentAt && notifyVia !== null;
     // Opened inside the tap (popup blockers), pointed at WhatsApp once the cancel lands.
     const win = wantsNotice && notifyVia === 'whatsapp' ? window.open('about:blank', '_blank') : null;
@@ -161,8 +160,10 @@ export function OrderDetail({
     cancel.mutate(
       { poId: po.id },
       {
-        onSuccess: () => {
-          if (!wantsNotice) return;
+        onSuccess: (r) => {
+          // The order never left: the supplier has nothing to hear about.
+          if (!wantsNotice || r.messageWithdrawn) return win?.close();
+          const notice = cancelNoticeText({ supplierName, poRef: r.supplierRef, deliveryLabel, restaurantName });
           if (notifyVia === 'whatsapp') {
             const url = waLink(supplier?.contactWhatsapp, notice.body);
             if (win) win.location.href = url;
@@ -247,7 +248,8 @@ export function OrderDetail({
           tone: 'danger' as const,
           icon: <Ban className="h-4 w-4" aria-hidden="true" />,
           onSelect: () => {
-            setNotify(true);
+            // A message that never left gives the supplier nothing to cancel; one sent by hand can still be ticked.
+            setNotify(sendState !== 'failed' && sendState !== 'skipped');
             setAsking({ kind: 'cancel' });
           },
         },

@@ -248,7 +248,7 @@ test('390 px: quantities on the review; the engine ₪ only after the receipt is
   await expect(review.getByTestId('dock-slip-amount')).toHaveCount(0);
   await expect(review.getByTestId('dock-slip-total')).toHaveCount(0);
   // The over-price line names no price yet: no ₪ anywhere before the engine.
-  await expect(review.getByText('המחיר בחשבונית גבוה מההזמנה')).toBeVisible();
+  await expect(review.getByText('המחיר בחשבונית גבוה מהמחיר שרשום אצלנו')).toBeVisible();
   expect(await review.innerText()).not.toContain('₪');
   const reviewText = (await review.getByTestId('dock-slip-copy').getAttribute('data-slip-text'))!;
   expect(reviewText).toContain('תעודת פערים'); // owner terminology: פער

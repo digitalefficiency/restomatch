@@ -6,6 +6,7 @@ const gaps = (n: number) => (n === 1 ? '1 gap' : `${n} gaps`);
 const invoices = (n: number) => (n === 1 ? '1 invoice' : `${n} invoices`);
 const dot = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(' · ');
 const lines = (n: number) => (n === 1 ? '1 line' : `${n} lines`);
+const when = (d: number) => (d <= 1 ? 'today' : `in the last ${d} days`);
 
 /** English copy (glossary 7.11: "credit request", "waiting 7+ days"). */
 export const en: BriefCopy = {
@@ -19,14 +20,15 @@ export const en: BriefCopy = {
   evening: {
     subject: (n) => (n === 1 ? 'End of day · 1 thing is waiting for you' : `End of day · ${n} things are waiting for you`),
     heading: 'Waiting for you before tomorrow',
+    newsHeading: 'End of day',
     awaiting: (n, ils, d) => dot(`Waiting for your decision: ${gaps(n)}`, ils, `oldest ${days(d)}`),
     unrouted: (n, ils) => dot(`Gaps with nobody in charge yet: ${n}`, ils),
     pendingLink: (n) => `Invoices waiting for an order link: ${n}`,
-    caughtToday: (n, ils) => `Found today: ${gaps(n)} · ${ils}`,
+    caughtToday: (n, ils, d) => `Found ${when(d)}: ${gaps(n)} · ${ils}`,
     awaitingSubject: (n, ils) => `End of day · ${gaps(n)} waiting for your decision · ${ils}`,
-    caughtSubject: (n) => `End of day · ${gaps(n)} found today`,
+    caughtSubject: (n, d) => `End of day · ${gaps(n)} found ${when(d)}`,
     dueSoonHeld: (n) => `Invoices on hold with a due date in the next 2 days or passed: ${n}`,
-    openReceiptsToday: (n) => `Goods receipts still open from today: ${n}`,
+    openReceiptsToday: (n, d) => `Goods receipts still open from ${d <= 1 ? 'today' : `the last ${d} days`}: ${n}`,
     noReplyClaims: (n, ils) => `Credit requests waiting 7+ days: ${n} · ${ils}`,
     intake: (n, h) => `Documents waiting for review: ${n} · oldest ${hours(h)}`,
     open: 'Open',
@@ -71,8 +73,8 @@ export const en: BriefCopy = {
   },
   lateTruck: {
     supplierText: (s, ref, d, r) =>
-      `שלום ${s}, ההזמנה ${ref} שתוכננה ל-${d} עדיין לא הגיעה. מתי צפוי המשלוח? תודה, ${r}`,
-    supplierSubject: (ref) => `ההזמנה ${ref}: מתי צפוי המשלוח?`,
+      `שלום ${s}, ההזמנה ${ref ? `${ref} ` : ''}שתוכננה ל-${d} עדיין לא הגיעה. מתי צפוי המשלוח? תודה, ${r}`,
+    supplierSubject: (ref, d) => `ההזמנה ${ref ?? `שתוכננה ל-${d}`}: מתי צפוי המשלוח?`,
   },
   matchAlert: {
     subject: (n, s) => (n === 1 ? `A new gap on an invoice from ${s}` : `${n} new gaps on an invoice from ${s}`),

@@ -3,6 +3,7 @@ import { groupBy, idIn } from '../lib/batch';
 import { dayFormat } from '../lib/time';
 import { deliveryNoteNumberSql, normalizeDeliveryNoteNumber } from '../match/receiptTruth';
 import { lineTotalAgorot } from '../orders/document/build';
+import { supplierOrderRefSql } from '../orders/supplierRef';
 import { receiptCountsSql } from '../receiving/walkInRules';
 
 /**
@@ -97,7 +98,7 @@ export async function deliveryNoteCoverages(
   const tz = r?.tz ?? 'Asia/Jerusalem';
 
   const notes = (await db.execute(sql`
-    SELECT po.supplier_id, gr.id AS gr_id, gr.po_id, COALESCE(CASE WHEN po.kind <> 'walk_in' THEN po.source_ref END, po.customer_ref) AS po_ref, gr.received_at,
+    SELECT po.supplier_id, gr.id AS gr_id, gr.po_id, ${supplierOrderRefSql(sql`po`)} AS po_ref, gr.received_at,
            ${deliveryNoteNumberSql(sql`gr.notes`)} AS note_number,
            link.invoice_id AS mr_invoice_id, link.invoice_number AS mr_invoice_number
     FROM goods_receipts gr

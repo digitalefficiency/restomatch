@@ -8,6 +8,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { originalProps } from '@/lib/i18n/original';
 import { vat } from '@/lib/i18n/messages/vat';
+import { joinParts } from '@/lib/i18n/translate';
 import { formatIls } from '@/lib/money';
 import { trpc } from '@/lib/trpc/client';
 import { supplierRequestText } from '@/lib/vat/requestText';
@@ -151,9 +152,7 @@ export function VatAtRiskCard({
                 <span {...originalProps(name)}>{name}</span>
                 <span className="text-muted">
                   {' · '}
-                  {r.invoiceNumber ? t('card.invoiceNo', { number: r.invoiceNumber }) : t('card.noInvoiceNo')}
-                  {' · '}
-                  {formatDate(r.invoiceDate, locale)}
+                  {joinParts([r.invoiceNumber ? t('card.invoiceNo', { number: r.invoiceNumber }) : t('card.noInvoiceNo'), formatDate(r.invoiceDate, locale)], locale)}
                 </span>
               </Link>
               <span className="text-xs text-muted">{r.allocationNumber ? t('card.badNumber') : t('card.noNumber')}</span>

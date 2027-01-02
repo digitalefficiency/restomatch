@@ -293,7 +293,7 @@ export function TokensShowcase({ density }: { density: (typeof DENSITIES)[number
             <DeadlineChip due="2026-10-31" today={LAB_TODAY} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <MetricTile label={lab('leak')} value={<Money value={759.54} context="tile" />} state="leak" context="אוקטובר · עד 25.10" />
+            <MetricTile label={lab('leak')} value={<Money value={759.54} context="tile" />} state="leak" context="עד 25.10" />
             <MetricTile label={lab('caught')} value={<Money value={296} context="tile" />} state="caught" delta={<Delta current={296} previous={180} goodWhen="up" />} />
             <MetricTile label={lab('claimed')} value={<Money value={1759} context="tile" />} state="claimed" href="/dashboard/recovery" linkLabel={lab('view')} />
             <MetricTile label={lab('pending')} loading />

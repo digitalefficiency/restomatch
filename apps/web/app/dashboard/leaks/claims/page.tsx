@@ -8,7 +8,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { leaks as leaksNs } from '@/lib/i18n/messages/leaks';
 import { recovery as recoveryNs } from '@/lib/i18n/messages/recovery';
 import { activeMembershipOf } from '@/lib/activeRestaurant';
-import { EmptyState, LinkButton, StatusChip } from '@/lib/components';
+import { EmptyState, LinkButton, PrintButton, StatusChip } from '@/lib/components';
 import { displayName } from '../../approvals/vocab';
 import { DeferredProvider } from '../../recovery/deferred';
 import { takeBackable } from '../../recovery/handoff';
@@ -18,7 +18,6 @@ import { LetterList } from './letter-list';
 import { letterView } from './letter-view';
 import { canEditLetterhead, canEditSupplier, letterheadBlock } from './letterhead';
 import { buildLetters, daysLeft, lettersFromServer, sumAgora } from './letters';
-import { PrintButton } from './print-button';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

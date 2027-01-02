@@ -32,10 +32,11 @@ export const ORDER_DOCUMENT_EXTENSIONS: OrderDocumentExtension[] = [supplierConf
 
 /**
  * Integration wiring (S5 × S11): the document calls a price "agreed" only when
- * it is the contract price in force on the order date. S11's
- * `contractPricesForOrder` (keys `${productId}|${unit}`) is the resolver. Set at
+ * it is the contract price in force on the order date, and not one the restaurant
+ * locked by itself. S11's `contractPricesForOrder` (keys `${productId}|${unit}`) is the resolver. Set at
  * module init here — this barrel is imported by routers/orders.ts, so it runs
  * whenever `@restomatch/api` is loaded (web route handler and worker alike).
  * The loader still gates on flag `contracts`.
  */
-orderDocumentContractPrices.resolve = contractPricesForOrder;
+orderDocumentContractPrices.resolve = (db, restaurantId, supplierId, items, at) =>
+  contractPricesForOrder(db, restaurantId, supplierId, items, at, { agreedOnly: true });

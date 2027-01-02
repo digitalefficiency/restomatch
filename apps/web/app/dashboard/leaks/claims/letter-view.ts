@@ -27,6 +27,13 @@ const REASON_TYPES = [
   'TOTAL_MISMATCH',
 ] as const;
 
+const PRICE_REASON = {
+  order: 'claims.reason.PRICE_HIGHER',
+  agreed: 'claims.reason.PRICE_AGREED',
+  usual: 'claims.reason.PRICE_USUAL',
+  ours: 'claims.reason.PRICE_OURS',
+} as const;
+
 export interface LetterLineView {
   key: string;
   invoiceNumber: string;
@@ -89,17 +96,23 @@ export function letterView(
   const supplier = displayName(locale, letter.supplierName, letter.supplierNameEn) || '—';
   const itemOf = (l: LetterLine) =>
     displayName(locale, l.productName, l.productNameEn) || displayName(locale, l.lineDescription, l.lineDescriptionEn) || '—';
-  const reasonOf = (type: string) =>
-    (REASON_TYPES as readonly string[]).includes(type)
-      ? t(`claims.reason.${type as (typeof REASON_TYPES)[number]}`)
-      : discrepancyLabel(ta, type);
+  const reasonOf = ({ type, severity, priceBasis }: LetterLine) => {
+    if (type === 'PRICE_HIGHER') return t(PRICE_REASON[priceBasis ?? 'ours']);
+    // Billed for what came, and more came than was ordered: the invoice itself is right about the quantity.
+    if (type === 'QTY_OVER' && (severity === 'warn' || severity === 'info')) return t('claims.reason.QTY_OVER_ORDER');
+    return (REASON_TYPES as readonly string[]).includes(type) ? t(`claims.reason.${type as (typeof REASON_TYPES)[number]}`) : discrepancyLabel(ta, type);
+  };
+  const dayOf = (l: LetterLine) => (l.invoiceDate ? formatDate(l.invoiceDate, locale) : null);
+  /** The message prints no date of its own, so an invoice with no number is named there by its day. */
+  const namedInMessage = (l: LetterLine) =>
+    l.invoiceNumber ?? (dayOf(l) ? t('claims.invoiceByDate', { date: dayOf(l)! }) : t('claims.noInvoiceNumber'));
   const all = [...letter.beforePayment, ...letter.forCredit];
   const lineOf = (l: LetterLine): LetterLineView => ({
     key: l.key,
-    invoiceNumber: l.invoiceNumber ?? '—',
-    invoiceDate: l.invoiceDate ? formatDate(l.invoiceDate, locale) : null,
+    invoiceNumber: l.invoiceNumber ?? t('claims.noInvoiceNumber'),
+    invoiceDate: dayOf(l),
     item: itemOf(l),
-    reason: reasonOf(l.type),
+    reason: reasonOf(l),
     // W2-10: the supplier's words (the invoice is the subject, the order named); the leak card keeps lineMathText.
     math: letterLineText(l, locale) ?? lineMathText(l, locale),
     amount: l.amount,
@@ -143,7 +156,7 @@ export function letterView(
       t('claims.text.greeting', { supplier }),
       t('claims.text.intro', { restaurant, amount: totalText, count: formatNumber(all.length, locale) }),
       ...all.map((x) =>
-        t('claims.text.line', { invoice: x.invoiceNumber ?? '—', item: itemOf(x), reason: reasonOf(x.type), amount: ils(x.amount) }),
+        t('claims.text.line', { invoice: namedInMessage(x), item: itemOf(x), reason: reasonOf(x), amount: ils(x.amount) }),
       ),
       t('claims.text.total', { amount: totalText }),
       t('claims.text.replyBy', { date: replyBy }),

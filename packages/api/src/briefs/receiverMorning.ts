@@ -1,3 +1,4 @@
+import { bidiName } from '../notifications/copy';
 import { briefCopy } from './copy';
 import { ilTimeLabel } from './dates';
 import { goLink } from './links';
@@ -30,7 +31,7 @@ export function receiverMorningBrief(input: ReceiverMorningInput): BriefMessage 
   const c = briefCopy(locale).receiverMorning;
   const hasTime = input.hasTime ?? ((d) => d.expectedAt != null);
   const items = input.deliveries.map((d) =>
-    c.delivery(d.supplierName, hasTime(d) && d.expectedAt ? ilTimeLabel(d.expectedAt) : null, d.lineCount),
+    c.delivery(bidiName(d.supplierName, locale), hasTime(d) && d.expectedAt ? ilTimeLabel(d.expectedAt) : null, d.lineCount),
   );
   const deepLink = goLink(input.baseUrl, input.restaurantId, '/dashboard/receiving');
   const subject = c.subject(items.length);

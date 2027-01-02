@@ -241,14 +241,15 @@ describe('no screen and no letter names an order nobody recorded', () => {
     expect(events.some((e) => e.kind === 'order_sent')).toBe(false);
     expect(JSON.stringify([rows, detail, events])).not.toContain('walk_in:');
 
-    // A gap of the count is asked for in a letter; a gap of the price is not, until the letter can name its source.
+    // Both gaps are asked for, and the letter calls the price what it is: our own record, no order's price.
     await db.insert(recoveryClaims).values(
       [price, qty].map((g) => ({ restaurantId: rid, discrepancyId: g.id, supplierId: S, invoiceId: inv, amountAgorot: 1000, status: 'claimed' as const })),
     );
     const letters = await owner.recovery.letters({});
-    const claims = letters.flatMap((l) => l.claimIds);
-    const [asked] = await db.select({ id: recoveryClaims.id }).from(recoveryClaims).where(eq(recoveryClaims.discrepancyId, qty.id));
-    expect(claims).toEqual([asked!.id]);
+    const asked = await db.select({ id: recoveryClaims.id }).from(recoveryClaims).where(eq(recoveryClaims.restaurantId, rid));
+    expect(letters.flatMap((l) => l.claimIds).sort()).toEqual(asked.map((c) => c.id).sort());
+    expect(JSON.stringify(letters)).toContain('"priceBasis":"ours"');
+    expect(JSON.stringify(letters)).not.toContain('walk_in:');
   });
 });
 

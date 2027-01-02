@@ -15,8 +15,10 @@ import type { BriefContext, BriefMessage } from './types';
  */
 export interface LateTruckInput extends BriefContext {
   poId: string;
-  /** The order number the supplier knows (customer_ref / source_ref), or a short id. */
-  poRef: string;
+  /** The number the supplier knows the order by (`supplierOrderRefSql`); null: they were never given one. */
+  poRef: string | null;
+  /** Our message with the order failed for good (`orderNeverLeftSql`): the supplier may not know of it, so there is nothing to ask them. */
+  neverLeft?: boolean;
   supplierName: string;
   restaurantName: string;
   expectedAt: Date;
@@ -34,14 +36,15 @@ export function lateTruckSupplierText(input: Pick<LateTruckInput, 'supplierName'
 }
 
 export interface LateTruckManagerMessage extends BriefMessage {
-  /** The pre-addressed drafts; `null` when that contact is missing or unreadable. */
+  /** The pre-addressed drafts; `null` when that contact is missing or unreadable, or the order never left. */
   whatsappLink: string | null;
   mailtoLink: string | null;
 }
 
-/** "02/11 08:00" (dd/MM HH:mm, Israel time): never readable as an amount. */
+/** "02/11 08:00" (dd/MM HH:mm, Israel time): never readable as an amount. An order with a day and no hour is stored at 00:00: the day alone. */
 function plannedLabel(at: Date): string {
-  return `${ilDayMonthSlash(at)} ${ilTimeLabel(at)}`;
+  const time = ilTimeLabel(at);
+  return time === '00:00' ? ilDayMonthSlash(at) : `${ilDayMonthSlash(at)} ${time}`;
 }
 
 /**
@@ -51,16 +54,17 @@ function plannedLabel(at: Date): string {
 export function lateTruckManagerBrief(input: LateTruckInput): LateTruckManagerMessage {
   const locale = input.locale ?? 'he';
   const supplierText = lateTruckSupplierText(input);
-  const wa = waMeLink(input.contactWhatsapp, supplierText);
-  const mail = mailtoLink(input.contactEmail, briefCopy('he').lateTruck.supplierSubject(input.poRef), supplierText);
-  const deepLink = goLink(input.baseUrl, input.restaurantId, `/dashboard/receiving/${encodeURIComponent(input.poId)}`);
+  const wa = input.neverLeft ? null : waMeLink(input.contactWhatsapp, supplierText);
+  const mail = input.neverLeft ? null : mailtoLink(input.contactEmail, briefCopy('he').lateTruck.supplierSubject(input.poRef, ilDayMonthDot(input.expectedAt)), supplierText);
+  // An order that never left is opened where its text can be copied and sent.
+  const deepLink = goLink(input.baseUrl, input.restaurantId, `/dashboard/${input.neverLeft ? 'orders' : 'receiving'}/${encodeURIComponent(input.poId)}`);
   const m = supplierDelayEmail({
     supplierName: input.supplierName,
     expectedAtLabel: plannedLabel(input.expectedAt),
     daysLate: input.daysLate,
     lineCount: input.lineCount,
     poUrl: deepLink,
-    chase: { whatsapp: wa, mailto: mail },
+    ...(input.neverLeft ? { neverLeft: true } : { chase: { whatsapp: wa, mailto: mail } }),
     locale,
   });
   return {

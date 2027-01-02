@@ -486,7 +486,7 @@ describe('approvals.myQueue priority order (approvals-14)', () => {
     const [sup] = await db.insert(suppliers).values({ restaurantId: s.restaurantId, name: 'שטיינברג' }).returning();
     const [po] = await db
       .insert(purchaseOrders)
-      .values({ restaurantId: s.restaurantId, supplierId: sup!.id, status: 'sent', sourceRef: 'PO-7781', sentAt: new Date('2026-10-14T08:00:00Z') })
+      .values({ restaurantId: s.restaurantId, supplierId: sup!.id, status: 'sent', sourcePlatform: 'zestt', sourceRef: 'PO-7781', sentAt: new Date('2026-10-14T08:00:00Z') })
       .returning();
     const [pl] = await db
       .insert(poLines)
