@@ -2,7 +2,7 @@
 
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { Card, Money } from '@/lib/components';
+import { Money } from '@/lib/components';
 import { QuotaReason } from '@/lib/components/QuotaReason';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate } from '@/lib/i18n/format';

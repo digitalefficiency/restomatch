@@ -1,5 +1,5 @@
 import '@/lib/components/__tests__/reactGlobal';
-import { createElement, type ComponentProps } from 'react';
+import { createElement, type ComponentProps, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/lib/i18n/client';
@@ -20,6 +20,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined
 const { InvoiceCorrection } = await import('../correction-client');
 
 type Props = ComponentProps<typeof InvoiceCorrection>;
+const Provider = I18nProvider as ComponentType<{ locale: 'he' | 'en' }>;
 const LINE = {
   id: 'l1', rawDescription: 'עגבניות', rawDescriptionEn: null, productNameEn: null, qtyBilled: '3', unit: 'ק״ג',
   unitPriceBilled: '10', lineTotal: '30', supplierSku: null, charge: null, priceRead: true,
@@ -39,7 +40,7 @@ const plain = (html: string) =>
 const draw = (invoice: object, { role = 'bookkeeper', waits = false, locale = 'he' as 'he' | 'en' } = {}) => {
   const canEdit = role !== 'bookkeeper';
   const props = { invoice, canEdit, canRematch: true, waits } as unknown as Props;
-  const html = renderToStaticMarkup(createElement(I18nProvider, { locale, children: createElement(InvoiceCorrection, props) }));
+  const html = renderToStaticMarkup(createElement(Provider, { locale }, createElement(InvoiceCorrection, props)));
   return { html, words: plain(html) };
 };
 const times = (text: string, part: string) => text.split(part).length - 1;

@@ -1,5 +1,5 @@
 import './reactGlobal';
-import { createElement } from 'react';
+import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { claimPortal } from '@restomatch/api';
@@ -34,6 +34,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   } as Record<string, unknown>,
 });
 /** The words alone: no direction marks, one kind of space. */
+const Provider = I18nProvider as ComponentType<{ locale: 'he' | 'en' }>;
 const plain = (s: string | null) => stripIsolates(s ?? '').replace(/[\u200e\u200f]/g, '').replace(/\u00a0/g, ' ');
 const said = (locale: 'he' | 'en', over: Record<string, unknown> = {}) => {
   const out = localizeActivity(row(over), locale);
@@ -75,7 +76,7 @@ describe("a supplier's answer in the bell", () => {
 
   it('is drawn as a link whose name says who answered, without the machine title', () => {
     const html = (locale: 'he' | 'en') =>
-      renderToStaticMarkup(createElement(I18nProvider, { locale, children: createElement(ActivityFeed, { items: [row()] }) }));
+      renderToStaticMarkup(createElement(Provider, { locale }, createElement(ActivityFeed, { items: [row()] })));
     const he = html('he');
     expect(he).toContain(`href="/dashboard/recovery?doc=${SUPPLIER}"`);
     expect(stripIsolates(he)).toContain('aria-label="הספק ענה: מאשרים · קצביית הכרם"');

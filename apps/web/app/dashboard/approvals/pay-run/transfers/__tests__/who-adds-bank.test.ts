@@ -1,5 +1,5 @@
 import '@/lib/components/__tests__/reactGlobal';
-import { createElement, type ComponentProps } from 'react';
+import { createElement, type ComponentProps, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/lib/i18n/client';
@@ -29,6 +29,7 @@ vi.mock('@/lib/components', async (original) => ({
 const { Transfers } = await import('../transfers');
 
 type Props = ComponentProps<typeof Transfers>;
+const Provider = I18nProvider as ComponentType<{ locale: 'he' | 'en' }>;
 const row = (supplierId: string, supplierName: string, bank: object | null, notInFile: string | null) => ({
   supplierId, supplierName, supplierNameEn: null, bank, notInFile, payAgorot: 123_456_789, deductions: [], creditInOtherFile: false,
   invoices: [{ invoiceId: `i-${supplierId}`, number: 'HK-1', payAgorot: 123_456_789 }],
@@ -41,7 +42,7 @@ const DATA = {
 };
 const plain = (html: string) => html.replace(/<[^>]*>/g, '|').replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
 const draw = (isOwner: boolean, locale: 'he' | 'en' = 'he', data: object = DATA) =>
-  renderToStaticMarkup(createElement(I18nProvider, { locale, children: createElement(Transfers, { data, ids: ['x'], leaveOut: [], isOwner } as unknown as Props) }));
+  renderToStaticMarkup(createElement(Provider, { locale }, createElement(Transfers, { data, ids: ['x'], leaveOut: [], isOwner } as unknown as Props)));
 /** What the printed page keeps of one supplier's "no details". */
 const details = (html: string) => [...html.matchAll(/<span[^>]*data-testid="transfer-no-details"[^>]*>(.*?)<\/(?:td|span><\/li|span><div)/g)].map((m) => m[1]!);
 const printed = (html: string) => plain(html.replace(/<(span|a)[^>]*print:hidden[^>]*>.*?<\/\1>/g, '')).replace(/\|/g, '').trim();
