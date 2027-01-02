@@ -34,6 +34,7 @@ async function reset() {
   try {
     await sql.begin(async (tx) => {
       await tx`delete from recovery_events where created_at >= ${startedAt}`;
+      await tx`delete from activity_events where metadata ->> 'kind' = 'claim.supplier_agreed' and created_at >= ${startedAt}`;
       await tx`update recovery_claims c set status = o.status, letter_sent_at = o.letter_sent_at, acknowledged_at = o.acknowledged_at,
           credited_agorot = o.credited_agorot, credit_note_id = o.credit_note_id, credited_at = o.credited_at, recovered_at = o.recovered_at,
           closed_at = o.closed_at, letter_id = o.letter_id, last_reminder_at = o.last_reminder_at

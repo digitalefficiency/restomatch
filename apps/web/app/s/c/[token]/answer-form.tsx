@@ -130,7 +130,11 @@ export function ClaimAnswerForm({
                     </span>
                     <span className="mt-0.5 block text-sm text-muted">{l.invoice}</span>
                     <span className="mt-1 block text-sm text-ink">{l.reason}</span>
-                    {l.math ? <span className="mt-0.5 block text-sm tabular-nums text-muted">{l.math}</span> : null}
+                    {l.math ? (
+                      <span className="mt-0.5 block text-sm tabular-nums text-muted" data-testid="claim-line-math">
+                        {l.math}
+                      </span>
+                    ) : null}
                   </legend>
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {(['agree', 'check'] as const).map((opt) => (

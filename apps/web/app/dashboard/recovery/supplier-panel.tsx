@@ -155,6 +155,9 @@ function Body({ supplierId, name, claims, letter, api, nowIso, sender, promptLet
           </Button>
         </div>
       ) : null}
+
+      {/* Nothing waits for this supplier any more: the bell still leads to what was answered. */}
+      {sent.length === 0 && !letter ? <Answers supplierId={supplierId} past className="px-6 py-5 print:hidden" /> : null}
     </>
   );
 }
@@ -212,13 +215,14 @@ function Waiting({
   );
 }
 
-/** What the supplier wrote on the letter's link page. */
-function Answers({ supplierId }: { supplierId: string }) {
+/** What the supplier wrote on the letter's link page. `past`: no answer is waited for, so only an answer that came is said. */
+function Answers({ supplierId, past = false, className }: { supplierId: string; past?: boolean; className?: string }) {
   const t = useT(recovery);
   const locale = useLocale();
   const q = trpc.recovery.supplierAnswers.useQuery({ supplierId }, { staleTime: 60_000 });
+  if (past && (q.isPending || q.data?.length === 0)) return null;
   return (
-    <section aria-labelledby="supplier-answer-title" data-testid="supplier-answer">
+    <section aria-labelledby="supplier-answer-title" data-testid="supplier-answer" className={className}>
       <h3 id="supplier-answer-title" className="text-sub font-medium text-fg-secondary">
         {t('desk.answerTitle')}
       </h3>
