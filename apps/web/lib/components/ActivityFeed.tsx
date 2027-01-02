@@ -79,7 +79,7 @@ export function ActivityFeed({ items, onNavigate }: { items: ActivityItem[]; /**
         const supplier = answer ? activitySupplier(e, locale) : null;
         const when = new Date(e.createdAt);
         return (
-          <li key={e.id} className="flex items-start gap-3">
+          <li key={e.id} className="relative flex items-start gap-3">
             <span
               aria-hidden="true"
               className={cn(
@@ -97,7 +97,12 @@ export function ActivityFeed({ items, onNavigate }: { items: ActivityItem[]; /**
                     onClick={onNavigate}
                     title={text.title}
                     aria-label={number ? `${text.title} · ${t('feed.openInvoice', { number })}` : supplier ? `${text.title} · ${supplier}` : undefined}
-                    className="truncate text-sm font-medium text-ink underline-offset-2 hover:underline focus-visible:underline"
+                    // Under a finger the whole row is the target. An answer is never cut, whatever the size of the text.
+                    className={cn(
+                      'text-sm font-medium text-ink underline-offset-2 hover:underline focus-visible:underline',
+                      "[@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:-inset-y-1.5 [@media(pointer:coarse)]:after:content-['']",
+                      answer ? 'min-w-0 break-words' : 'truncate',
+                    )}
                   >
                     {text.title}
                   </Link>

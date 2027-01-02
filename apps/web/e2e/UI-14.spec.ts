@@ -278,7 +278,13 @@ test('the message and the supplier\'s page say how each sum was reached; "מאש
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(pick!.name as string);
     expect(await expectShekelLeftOfDigits(desk.page)).toEqual([]);
-    await row.getByRole('link').click();
+    if (device === PHONE) {
+      // Large text does not cut the answer, and under a finger the whole row is the target, not its title alone.
+      await desk.page.addStyleTag({ content: 'html{font-size:160%}' });
+      expect(await row.getByRole('link').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      const box = (await row.boundingBox())!;
+      await row.click({ position: { x: box.width / 2, y: box.height - 3 } });
+    } else await row.getByRole('link').click();
     // It leads to that supplier, with the answer, and the bell is out of the way.
     await desk.page.waitForURL((u) => u.searchParams.get('doc') === supplierId);
     await expect(desk.page.getByTestId('bell-activity')).toBeHidden();

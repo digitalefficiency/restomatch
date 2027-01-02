@@ -357,7 +357,7 @@ export async function sendLetter(db: Database, restaurantId: string, input: Send
   );
   const snapshot = {
     supplierName: letter.supplierName,
-    // `facts`: what the letter prints of the calculation, for the page the supplier opens. A letter that went out before 02.01.2027 has none.
+    // `facts`: what the letter prints of the calculation, for the page the supplier opens. A letter that went out before it was kept has none.
     lines: [...letter.beforePayment, ...letter.forCredit].map((l) => ({ ...l, creditedAgorot: creditedOf.get(l.claimId) ?? 0, facts: letterFacts(l) })),
     beforePaymentAgorot: letter.beforePaymentAgorot,
     forCreditAgorot: letter.forCreditAgorot,
