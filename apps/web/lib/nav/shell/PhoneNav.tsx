@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Ellipsis, LogOut, Search, ShieldCheck, X } from 'lucide-react';
 import { cn } from '@/lib/components/cn';
 import { useNavBadges } from '@/lib/components/notifications';
+import { useRise } from '@/lib/components/overlay/rise';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { nav } from '@/lib/i18n/messages/nav';
 import type { NavViewer } from '../types';
@@ -185,6 +186,7 @@ export function MoreSheet({
   const groups = moreGroups(viewer);
   const titleId = 'dashboard-drawer-title';
   const fieldRole = FIELD_ROLES.has(viewer.role);
+  const rise = useRise(ref, moreOpen);
 
   useEffect(() => {
     const d = ref.current;
@@ -248,6 +250,7 @@ export function MoreSheet({
       ref={ref}
       id="dashboard-drawer"
       aria-labelledby={titleId}
+      {...rise.props}
       onKeyDown={onKeyDown}
       onCancel={(e) => {
         // An inner control that handled Esc itself (the language menu) keeps the sheet open.
@@ -260,9 +263,9 @@ export function MoreSheet({
       onClick={(e) => {
         if (e.target === ref.current) closeMore();
       }}
-      className="fixed inset-x-0 bottom-0 top-auto m-0 mt-auto max-h-[85vh] w-full max-w-none flex-col rounded-t-overlay border-t border-line bg-surface p-0 pb-[env(safe-area-inset-bottom)] text-ink shadow-e3 backdrop:bg-ink/40 open:flex lg:hidden"
+      className="rm-rise fixed inset-x-0 bottom-0 top-auto m-0 mt-auto max-h-[85vh] w-full max-w-none flex-col rounded-t-overlay border-t border-line bg-surface p-0 pb-[env(safe-area-inset-bottom)] text-ink shadow-e3 backdrop:bg-ink/40 open:flex lg:hidden"
     >
-      {moreOpen ? (
+      {rise.keep(moreOpen ? (
         <>
           <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 rounded-pill bg-line-strong" />
           <div className="flex items-center justify-between gap-3 px-4 py-2">
@@ -279,7 +282,7 @@ export function MoreSheet({
               <X aria-hidden="true" width={20} height={20} strokeWidth={1.75} />
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
             <button
               type="button"
               onClick={() => {
@@ -385,7 +388,7 @@ export function MoreSheet({
             </div>
           </div>
         </>
-      ) : null}
+      ) : null)}
     </dialog>
   );
 }

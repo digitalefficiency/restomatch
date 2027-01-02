@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { UnitText } from '@/lib/components/UnitText';
+import { useRise } from '@/lib/components/overlay/rise';
 import {
   Badge,
   Button,
@@ -1684,6 +1685,7 @@ function SupplierSheet({
 } & React.ComponentProps<typeof SupplierRows>) {
   const t = useT(ordersNs);
   const ref = useRef<HTMLDialogElement>(null);
+  const rise = useRise(ref, open);
   useEffect(() => {
     const d = ref.current;
     if (!d || typeof d.showModal !== 'function') return;
@@ -1694,11 +1696,12 @@ function SupplierSheet({
     <dialog
       ref={ref}
       aria-labelledby="supplier-sheet-title"
+      {...rise.props}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-0 mt-auto max-h-[85vh] w-full max-w-none rounded-t-2xl border border-line bg-surface p-0 text-ink shadow-card backdrop:bg-black/50 sm:!m-auto sm:w-[min(92vw,28rem)] sm:rounded-2xl"
+      className="rm-rise rm-rise-sm m-0 mt-auto max-h-[85vh] w-full max-w-none rounded-t-2xl border border-line bg-surface p-0 text-ink shadow-card backdrop:bg-black/50 sm:!m-auto sm:w-[min(92vw,28rem)] sm:rounded-2xl"
     >
-      {open ? (
+      {rise.keep(open ? (
         <div className="space-y-3 p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 id="supplier-sheet-title" className="text-base font-semibold text-ink">
@@ -1713,11 +1716,11 @@ function SupplierSheet({
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
-          <div className="max-h-[65vh] overflow-y-auto">
+          <div className="max-h-[65vh] overflow-y-auto overscroll-contain">
             <SupplierRows {...rows} />
           </div>
         </div>
-      ) : null}
+      ) : null)}
     </dialog>
   );
 }

@@ -176,7 +176,7 @@ export function LinkQueue({ initial }: { initial: Queue }) {
         </ul>
 
         <div
-          className={`${sheetOpen ? 'fixed inset-x-0 bottom-0 z-40 max-h-[80vh] overflow-y-auto rounded-t-2xl shadow-lg' : 'hidden'} md:static md:block md:max-h-none md:rounded-none md:shadow-none`}
+          className={`${sheetOpen ? 'fixed inset-x-0 bottom-0 z-40 max-h-[80vh] overflow-y-auto rounded-t-2xl shadow-lg max-md:overscroll-contain' : 'hidden'} md:static md:block md:max-h-none md:rounded-none md:shadow-none`}
         >
           {focused ? (
             <Detail

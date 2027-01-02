@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Button } from '@/lib/components';
+import { Button, UntilGone } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { trpc } from '@/lib/trpc/client';
@@ -36,9 +36,11 @@ export function AskStock({
           {t('w2.stock.asked', { date: dateTimeDot(askedAt, locale) })}
         </p>
       ) : null}
-      {open ? (
-        <RequestSheet name={supplier} title={t('w2.stock.sheet', { supplier })} draft={draft} onTaken={() => mark.mutate({ poId })} onClose={() => setOpen(false)} />
-      ) : null}
+      <UntilGone>
+        {open ? (
+          <RequestSheet name={supplier} title={t('w2.stock.sheet', { supplier })} draft={draft} onTaken={() => mark.mutate({ poId })} onClose={() => setOpen(false)} />
+        ) : null}
+      </UntilGone>
     </div>
   );
 }

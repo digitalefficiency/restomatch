@@ -108,10 +108,8 @@ export function InvoicePoCompareViewer({ data, lines, invoiceScan, onClose }: Pr
     { dependencies: [data.invoiceNumber] },
   );
 
-  // Body scroll lock + ESC + zoom shortcuts
+  // ESC + zoom shortcuts
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
       if (e.key === '+' || e.key === '=') setZoom((z) => Math.min(1.4, z + 0.1));
@@ -119,7 +117,6 @@ export function InvoicePoCompareViewer({ data, lines, invoiceScan, onClose }: Pr
     };
     document.addEventListener('keydown', handler);
     return () => {
-      document.body.style.overflow = prev;
       document.removeEventListener('keydown', handler);
     };
   }, [onClose]);
@@ -133,6 +130,7 @@ export function InvoicePoCompareViewer({ data, lines, invoiceScan, onClose }: Pr
   return (
     <div
       ref={overlayRef}
+      data-window=""
       onClick={(e) => {
         e.stopPropagation();
         onClose();
@@ -170,13 +168,13 @@ export function InvoicePoCompareViewer({ data, lines, invoiceScan, onClose }: Pr
         {/* Body: 2 papers + diff panel */}
         <div className="flex-1 min-h-0 flex">
           {/* Diff panel */}
-          <aside className="hidden w-80 shrink-0 flex-col overflow-y-auto border-e border-line-rule bg-surface xl:flex">
+          <aside className="hidden w-80 shrink-0 flex-col overflow-y-auto overscroll-contain border-e border-line-rule bg-surface xl:flex">
             <div className="border-b border-line-rule px-5 py-4">
               <h3 className="text-title-sm text-fg">{t('compare.analysis')}</h3>
               <p className="mt-0.5 text-body-sm text-fg-secondary">{t('compare.analysisHint')}</p>
             </div>
 
-            <div className="flex-1 divide-y divide-line-rule overflow-y-auto">
+            <div className="flex-1 divide-y divide-line-rule overflow-y-auto overscroll-contain">
               {lines.map((line, i) => {
                 const key = lineKey(line, i);
                 const isFocus = focusKey === key;
@@ -249,7 +247,7 @@ export function InvoicePoCompareViewer({ data, lines, invoiceScan, onClose }: Pr
           </aside>
 
           {/* Papers canvas */}
-          <div className="flex-1 overflow-auto bg-bg p-4 sm:p-8">
+          <div className="flex-1 overflow-auto overscroll-contain bg-bg p-4 sm:p-8">
             {/* CSS `zoom` (not transform) so the scroll area follows the size. */}
             <div
               className="mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8"

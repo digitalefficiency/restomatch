@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { Badge, FilterChip, Money } from '@/lib/components';
+import { Badge, FilterChip, Money, UntilGone } from '@/lib/components';
 import type { RowAction } from '@/lib/components/table/DataTable';
 import { DataTable } from '@/lib/components/table';
 import type { ColumnDef } from '@/lib/components/table/types';
@@ -186,14 +186,16 @@ export function ClosedCount({ count }: { count: Count }) {
           ? { rowActions: (l: Line): RowAction[] => [{ id: 'amend', label: t('detail.amend'), onRun: () => setAmending(l) }] }
           : {})}
       />
-      {amending ? (
-        <AmendSheet
-          countId={count.id}
-          line={{ productId: amending.productId, unit: amending.unit, qty: amending.qty, unitCost: amending.unitCost ?? null, valueAgorot: amending.valueAgorot ?? null }}
-          money={money}
-          onClose={() => setAmending(null)}
-        />
-      ) : null}
+      <UntilGone>
+        {amending ? (
+          <AmendSheet
+            countId={count.id}
+            line={{ productId: amending.productId, unit: amending.unit, qty: amending.qty, unitCost: amending.unitCost ?? null, valueAgorot: amending.valueAgorot ?? null }}
+            money={money}
+            onClose={() => setAmending(null)}
+          />
+        ) : null}
+      </UntilGone>
     </div>
   );
 }

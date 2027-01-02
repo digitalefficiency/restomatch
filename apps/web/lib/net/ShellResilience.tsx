@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getSession, signIn } from 'next-auth/react';
 import { LogIn, WifiOff } from 'lucide-react';
 import { Button, cn, Field, Input } from '@/lib/components';
+import { useRise } from '@/lib/components/overlay/rise';
 import { useT } from '@/lib/i18n/client';
 import { common } from '@/lib/i18n/messages/common';
 import { useOfflineChipClaimed } from './offlineChipOwner';
@@ -97,6 +98,7 @@ function ReauthSheet({ identity }: { identity?: Identity }) {
   const t = useT(common);
   const open = useReauthOpen();
   const ref = useRef<HTMLDialogElement>(null);
+  const rise = useRise(ref, open);
   // Fixed ids, like #reauth-email: one sheet per page. useId() here came out
   // different on the server and the client on a route's first render in dev
   // (the sheet renders after the page's {children}), which logged a hydration
@@ -265,12 +267,13 @@ function ReauthSheet({ identity }: { identity?: Identity }) {
       aria-labelledby={titleId}
       aria-describedby={bodyId}
       data-testid="reauth-sheet"
+      {...rise.props}
       // Esc / backdrop close the sheet; the parked calls wait for the next sign-in.
       onClose={() => open && dismissReauth()}
       onClick={(e) => e.target === ref.current && ref.current?.close()}
-      className="mb-0 mt-auto w-full max-w-none rounded-t-2xl border border-line bg-surface p-0 text-ink shadow-card backdrop:bg-black/50 sm:!m-auto sm:w-[min(92vw,28rem)] sm:rounded-2xl"
+      className="rm-rise rm-rise-sm mb-0 mt-auto w-full max-w-none rounded-t-2xl border border-line bg-surface p-0 text-ink shadow-card backdrop:bg-black/50 sm:!m-auto sm:w-[min(92vw,28rem)] sm:rounded-2xl"
     >
-      {open ? (
+      {rise.keep(open ? (
         <div className="space-y-4 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           <div className="flex items-start gap-3">
             <LogIn className="mt-1 h-5 w-5 shrink-0 text-muted rtl:-scale-x-100" aria-hidden="true" />
@@ -370,7 +373,7 @@ function ReauthSheet({ identity }: { identity?: Identity }) {
             </form>
           )}
         </div>
-      ) : null}
+      ) : null)}
     </dialog>
   );
 }

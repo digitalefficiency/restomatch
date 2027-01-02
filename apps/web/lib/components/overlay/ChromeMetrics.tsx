@@ -20,6 +20,9 @@ export function isTopChrome(style: { position: string; top: string }, rectTop: n
  * Hidden chrome (e.g. the bottom nav from lg) counts as 0. The action bars own
  * `--rm-actionbar-h` and the consent banner `--consent-h`. Mounted once, in
  * the root layout; measurement is batched per frame.
+ *
+ * And whether the page has a scroll bar that takes room (`--rm-gutter`). While a window is open the page has none
+ * (globals.css, "Windows"), and its room stays free only where there was one.
  */
 export function ChromeMetrics() {
   useEffect(() => {
@@ -64,6 +67,14 @@ export function ChromeMetrics() {
       if (!frame) frame = requestAnimationFrame(measure);
     }
 
+    // A scroll bar that comes or goes makes the page narrower or wider. Under a window nothing changes: the room is the same.
+    let gutter = '';
+    const bar = new ResizeObserver(() => {
+      const now = window.innerWidth > root.clientWidth ? 'stable' : 'auto';
+      if (now !== gutter) root.style.setProperty('--rm-gutter', (gutter = now));
+    });
+    bar.observe(root);
+
     const mutations = new MutationObserver(schedule);
     mutations.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('resize', schedule);
@@ -72,9 +83,11 @@ export function ChromeMetrics() {
       cancelAnimationFrame(frame);
       mutations.disconnect();
       resize.disconnect();
+      bar.disconnect();
       window.removeEventListener('resize', schedule);
       root.style.removeProperty('--rm-header-h');
       root.style.removeProperty('--rm-bottomnav-h');
+      root.style.removeProperty('--rm-gutter');
     };
   }, []);
   return null;

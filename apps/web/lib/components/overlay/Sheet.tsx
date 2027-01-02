@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { useT } from '@/lib/i18n/client';
 import { components } from '@/lib/i18n/messages/components';
 import { cnMerge as cn } from '../cn';
+import { useRise } from './rise';
 
 /** `auto`: as tall as its content (up to the screen), for a sheet whose content has one size, like the number pad. */
 export type SheetDetent = 'half' | 'full' | 'auto';
@@ -16,6 +17,7 @@ export type SheetDetent = 'half' | 'full' | 'auto';
  * to toggle, drag down to shrink or close, drag up to expand). The primary
  * action is pinned at the bottom (56 px). Replaces `window.confirm` and inline
  * expansions on phones; on wide screens it is a centred, bottom-anchored panel.
+ * On a phone it rises from below and leaves faster (`useRise`).
  */
 export function Sheet({
   id,
@@ -51,15 +53,16 @@ export function Sheet({
   const descId = `${id ?? own}-text`;
   const [detent, setDetent] = useState<SheetDetent>(initialDetent);
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
+  const rise = useRise(ref, open);
 
   useEffect(() => {
     const d = ref.current;
     if (!d || typeof d.showModal !== 'function') return;
-    if (open && !d.open) {
+    if (rise.open && !d.open) {
       setDetent(initialDetent);
       d.showModal();
-    } else if (!open && d.open) d.close();
-  }, [open, initialDetent]);
+    } else if (!rise.open && d.open) d.close();
+  }, [rise.open, initialDetent]);
 
   function onPointerDown(e: React.PointerEvent) {
     drag.current = { y: e.clientY, moved: false };
@@ -81,9 +84,10 @@ export function Sheet({
       ref={ref}
       // Named only while it is open, as its heading is. On a closed sheet the browser's `useId()` was not the server's now
       // and then (see useFold in hero/HeroFold.tsx); React keeps the server's, which names nothing once the sheet opens.
-      aria-labelledby={open ? titleId : undefined}
-      aria-describedby={open && description ? descId : undefined}
+      aria-labelledby={rise.open ? titleId : undefined}
+      aria-describedby={rise.open && description ? descId : undefined}
       aria-modal="true"
+      {...rise.props}
       // React hands both events on to the parents, where a sheet may stand that opened this one: that one stays.
       onClose={(e) => {
         e.stopPropagation();
@@ -97,13 +101,13 @@ export function Sheet({
       onClick={(e) => e.target === ref.current && onClose()}
       data-detent={detent}
       className={cn(
-        'rm-sheet fixed inset-x-0 bottom-0 top-auto z-sheet m-0 mx-auto w-full max-w-xl flex-col rounded-t-overlay bg-surface p-0 text-ink shadow-e3 open:flex',
+        'rm-sheet rm-rise fixed inset-x-0 bottom-0 top-auto z-sheet m-0 mx-auto w-full max-w-xl flex-col rounded-t-overlay bg-surface p-0 text-ink shadow-e3 open:flex',
         'transition-[height] duration-long ease-standard',
         detent === 'full' ? 'h-[92dvh]' : detent === 'half' ? 'h-[50dvh]' : 'max-h-[calc(100dvh-0.75rem)]',
         className,
       )}
     >
-      {open ? (
+      {rise.keep(rise.open ? (
         <>
           <div className="relative flex shrink-0 items-start gap-2 px-4 pb-2 pt-1">
             <button
@@ -138,14 +142,14 @@ export function Sheet({
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
           {primary ? (
             <div className="shrink-0 border-t border-line bg-surface px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
               {primary}
             </div>
           ) : null}
         </>
-      ) : null}
+      ) : null)}
     </dialog>
   );
 }

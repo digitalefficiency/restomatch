@@ -56,15 +56,6 @@ export function InvoiceDetail({ record, onClose }: Props) {
     { dependencies: [record.id] },
   );
 
-  // Body scroll lock while detail is open
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
-
   // ESC to close
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -78,12 +69,12 @@ export function InvoiceDetail({ record, onClose }: Props) {
   const matchedLines = record.lines.filter((l) => l.status === 'matched');
 
   return (
-    <div ref={overlayRef} onClick={onClose} className="fixed inset-0 z-50 flex items-stretch bg-black/55">
+    <div ref={overlayRef} data-window="" onClick={onClose} className="fixed inset-0 z-50 flex items-stretch bg-black/55">
       <div
         ref={sheetRef}
         onClick={(e) => e.stopPropagation()}
         data-testid="demo-invoice-detail"
-        className="ml-auto h-full w-full max-w-3xl overflow-y-auto border-l border-line-rule bg-bg shadow-card"
+        className="ml-auto h-full w-full max-w-3xl overflow-y-auto overscroll-contain border-l border-line-rule bg-bg shadow-card"
       >
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line-rule bg-surface px-4 py-4 sm:px-6">
           <div className="min-w-0">

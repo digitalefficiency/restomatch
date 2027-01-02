@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
 import type { MissingDocsReport } from '@restomatch/api';
-import { Button, Money, cn } from '@/lib/components';
+import { Button, Money, UntilGone, cn } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { missingDocs } from '@/lib/i18n/messages/missingDocs';
@@ -177,16 +177,18 @@ export function MissingDocsTable({ report, opensNotes }: { report: Report; opens
           );
         })}
       </ul>
-      {asking ? (
-        <RequestSheet
-          key={asking.id}
-          name={asking.name}
-          draft={draft.data}
-          failed={draft.isError}
-          onRetry={() => ask(asking.id, asking.name)}
-          onClose={() => setAsking(null)}
-        />
-      ) : null}
+      <UntilGone>
+        {asking ? (
+          <RequestSheet
+            key={asking.id}
+            name={asking.name}
+            draft={draft.data}
+            failed={draft.isError}
+            onRetry={() => ask(asking.id, asking.name)}
+            onClose={() => setAsking(null)}
+          />
+        ) : null}
+      </UntilGone>
     </div>
   );
 }

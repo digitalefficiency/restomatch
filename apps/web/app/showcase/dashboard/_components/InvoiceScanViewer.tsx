@@ -92,15 +92,6 @@ export function InvoiceScanViewer({ data, onClose }: Props) {
     if (window.innerWidth < 768) setZoom(Math.max(0.4, (window.innerWidth - 48) / 760));
   }, []);
 
-  // Body scroll lock
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
-
   // ESC to close
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -124,6 +115,7 @@ export function InvoiceScanViewer({ data, onClose }: Props) {
   return (
     <div
       ref={overlayRef}
+      data-window=""
       onClick={(e) => {
         e.stopPropagation();
         onClose();
@@ -162,7 +154,7 @@ export function InvoiceScanViewer({ data, onClose }: Props) {
               /scans/[id] URL is tenant-private, so the public demo can't
               iframe it.) The paper is a Hebrew Israeli supplier document in
               every locale: that's what the receiver actually photographs. */}
-          <div className="flex-1 relative overflow-auto bg-bg">
+          <div className="flex-1 relative overflow-auto overscroll-contain bg-bg">
             <p className="px-4 pt-3 text-body-sm text-fg-secondary">{t('scan.original')}</p>
             <div className="w-max mx-auto px-4 pb-8 pt-4">
               {/* CSS `zoom` (not transform) so the scroll area follows the size. */}
@@ -173,7 +165,7 @@ export function InvoiceScanViewer({ data, onClose }: Props) {
           </div>
 
           {/* Extraction sidebar */}
-          <aside className="hidden w-80 shrink-0 overflow-y-auto border-s border-line-rule bg-surface lg:block">
+          <aside className="hidden w-80 shrink-0 overflow-y-auto overscroll-contain border-s border-line-rule bg-surface lg:block">
             <div className="border-b border-line-rule px-5 py-4">
               <h3 className="text-title-sm text-fg">{t('scan.extracted')}</h3>
               <p className="mt-0.5 text-body-sm text-fg-secondary">{t('scan.extractedBody')}</p>

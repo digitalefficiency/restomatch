@@ -1194,9 +1194,83 @@ html[lang='ti'] .font-sans {
   zoom: var(--text-zoom, 1);
 }
 
-/* Bottom sheet detents (lib/components/overlay/Sheet). */
-dialog.rm-sheet {
+/* ───────────── Windows (docs/ux/RUBRIC.md C13; lib/components/overlay/__tests__/windows.test.ts) ───────────── */
+
+/* While a window is open the page behind it stays where it is: for a finger, for a wheel and for the keys, over the dimmed
+   ground too. One rule for the windows there are and for the next ones: a dialog opened with showModal(), a box that says
+   aria-modal="true", the menu while it lies over the page (1024–1279 px), and a window without a role ([data-window]).
+   The room of the scroll bar stays free, or the page would move sideways at a desk; a page without a scroll bar says so
+   (--rm-gutter, ChromeMetrics). The pull that reloads a page on a phone is off: it would take along what was typed in the
+   window. On the screen only: with a window open every page is still printed. */
+@media screen {
+  html:has(dialog:modal, [aria-modal='true']:not(dialog), [data-overlay='open'], [data-window]) {
+    overflow: hidden;
+    overscroll-behavior-y: none;
+    scrollbar-gutter: var(--rm-gutter, stable);
+  }
+}
+/* The end of a window's own list is the end, also in a browser that would go on with the page. */
+dialog,
+[aria-modal='true'],
+[data-window] {
+  overscroll-behavior: contain;
+}
+
+/* A window on the bottom edge of a phone rises from below and leaves faster (docs/ux/ds3/SPEC.md §8). What stands in it stays
+   until it is gone, and a press finds it in its place at once: useRise (lib/components/overlay/rise.tsx). From 1024 px up
+   nothing moves, and for who asked the device for less motion nothing does anywhere. */
+@media screen and (max-width: 1023.98px) and (prefers-reduced-motion: no-preference) {
+  dialog.rm-rise[open] {
+    transition:
+      transform var(--dur-medium) var(--ease-enter),
+      height var(--dur-long) var(--ease-standard);
+  }
+  dialog.rm-rise[open]::backdrop {
+    transition: opacity var(--dur-medium) var(--ease-enter);
+  }
+  @starting-style {
+    dialog.rm-rise[open] {
+      transform: translateY(100%);
+    }
+    dialog.rm-rise[open]::backdrop {
+      opacity: 0;
+    }
+  }
+  /* A closed window stays above the page until it is below the edge. A browser without `overlay` cannot keep it there: in
+     that one it is gone at once, as it always was. */
+  @supports (overlay: auto) {
+    dialog.rm-rise:not([open]) {
+      transform: translateY(100%);
+      pointer-events: none;
+      transition:
+        transform var(--dur-short) var(--ease-exit),
+        display var(--dur-short) allow-discrete,
+        overlay var(--dur-short) allow-discrete;
+    }
+    dialog.rm-rise:not([open])::backdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        opacity var(--dur-short) var(--ease-exit),
+        display var(--dur-short) allow-discrete,
+        overlay var(--dur-short) allow-discrete;
+    }
+  }
+}
+/* These stand on the bottom edge under 640 px only, and in the middle of the screen above it: there nothing moves. */
+@media (min-width: 640px) {
+  dialog.rm-rise.rm-rise-sm:is([open], :not([open])),
+  dialog.rm-rise.rm-rise-sm:is([open], :not([open]))::backdrop {
+    transition: none;
+  }
+}
+
+/* Bottom sheet detents (lib/components/overlay/Sheet). A sheet as tall as its content ends under the top of the screen, and
+   scrolls in itself (max-h-[…], which has to win over this). */
+:where(dialog.rm-sheet) {
   max-height: none;
+}
+dialog.rm-sheet {
   max-width: none;
 }
 dialog.rm-sheet::backdrop {

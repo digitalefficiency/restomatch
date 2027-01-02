@@ -7,6 +7,7 @@ import { components } from '@/lib/i18n/messages/components';
 import { cnMerge as cn } from '../cn';
 import { useMediaQuery } from '../desk/useMediaQuery';
 import { fieldBase } from '../Input';
+import { UntilGone } from '../overlay/rise';
 import { Sheet } from '../overlay/Sheet';
 import { addDays, addMonths, dateProblem, formatDateField, monthGrid, parseDateInput } from './parse';
 
@@ -250,11 +251,14 @@ export function DateField({
           {said}
         </p>
       ) : null}
-      {open && phone ? (
-        <Sheet open onClose={() => close(true)} title={open} detent="auto">
-          <div className="-mx-3 pb-[env(safe-area-inset-bottom)]">{calendar}</div>
-        </Sheet>
-      ) : open ? (
+      <UntilGone>
+        {open && phone ? (
+          <Sheet open onClose={() => close(true)} title={open} detent="auto">
+            <div className="-mx-3 pb-[env(safe-area-inset-bottom)]">{calendar}</div>
+          </Sheet>
+        ) : null}
+      </UntilGone>
+      {open && !phone ? (
         <Beside field={box} label={open}>
           {calendar}
         </Beside>

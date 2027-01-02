@@ -104,25 +104,21 @@ export function DocDialog({
     if (open && !d.open) {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       d.showModal();
-      document.documentElement.style.overflow = 'hidden';
       closeRef.current?.focus();
     } else if (!open && d.open) {
       d.close();
     }
   }, [open]);
 
-  // However it closes (the button, Escape, a decision of INV-05): the page scrolls again and the focus
-  // goes back to the control that opened it, or to the opener that is still on the screen.
+  // However it closes (the button, Escape, a decision of INV-05): the focus goes back to the control that opened it, or to
+  // the opener that is still on the screen.
   const onClosed = useCallback(() => {
-    document.documentElement.style.overflow = '';
     const asked = takeFocus?.() ?? null;
     // An element drawn again since it was asked for is no longer on the page: then the opener.
     if (asked && (!(asked instanceof Node) || asked.isConnected)) asked.focus({ preventScroll: true });
     else returnTarget(opener.current, document)?.focus();
     onClose();
   }, [onClose, takeFocus]);
-
-  useEffect(() => () => void (document.documentElement.style.overflow = ''), []);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
     if (e.key === 'Tab') {

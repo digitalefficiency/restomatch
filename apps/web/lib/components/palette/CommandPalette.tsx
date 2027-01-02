@@ -326,7 +326,7 @@ export function CommandPalette(props: CommandPaletteProps) {
               className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-body text-ink placeholder:text-subtle"
             />
           </label>
-          <div className="max-h-[60vh] min-h-0 overflow-auto">
+          <div className="max-h-[60vh] min-h-0 overflow-auto overscroll-contain">
             <div
               id={listId}
               role="listbox"

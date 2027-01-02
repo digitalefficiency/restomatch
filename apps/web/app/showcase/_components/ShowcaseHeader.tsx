@@ -96,11 +96,8 @@ export function ShowcaseHeader({
         }
       }
     };
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prev;
       document.removeEventListener('keydown', onKey);
     };
   }, [sheetOpen, closeSheet]);

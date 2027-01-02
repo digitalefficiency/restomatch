@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Download } from 'lucide-react';
 import { unitLabel } from '@restomatch/translate/units';
-import { Button, displayName, friendlyError, LinkButton, Money, PriceMove, SegmentedControl, Sparkline, useToast } from '@/lib/components';
+import { Button, displayName, friendlyError, LinkButton, Money, PriceMove, SegmentedControl, Sparkline, UntilGone, useToast } from '@/lib/components';
 import { cn } from '@/lib/components/cn';
 import { moneyText } from '@/lib/components/money/format';
 import { formatDate, formatNumber, formatPercent } from '@/lib/i18n/format';
@@ -263,7 +263,7 @@ export function PackView({ pack }: { pack: Pack }) {
         </div>
       </div>
 
-      {draft ? <ReplySheet draft={draft} onClose={() => setDraft(null)} /> : null}
+      <UntilGone>{draft ? <ReplySheet draft={draft} onClose={() => setDraft(null)} /> : null}</UntilGone>
     </div>
   );
 }

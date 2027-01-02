@@ -81,12 +81,9 @@ export function MobileMenu({
       }
     };
     const onHash = () => close(false);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', onKey);
     window.addEventListener('hashchange', onHash);
     return () => {
-      document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('hashchange', onHash);
     };
@@ -139,7 +136,7 @@ export function MobileMenu({
                     <X className="h-5 w-5" aria-hidden="true" />
                   </button>
                 </div>
-                <nav aria-label={labels.nav} className="flex-1 overflow-y-auto p-2">
+                <nav aria-label={labels.nav} className="flex-1 overflow-y-auto overscroll-contain p-2">
                   <ul className="flex flex-col gap-0.5">
                     {[...items, login].map((n) => (
                       <li key={n.href}>

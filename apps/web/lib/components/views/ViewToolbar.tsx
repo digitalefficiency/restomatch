@@ -24,6 +24,7 @@ import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import { cn, cnMerge } from '../cn';
 import { DateField } from '../form/DateField';
 import { Select, rowControl } from '../Input';
+import { useRise } from '../overlay/rise';
 import { downloadCsv, type CsvColumn, type CsvRow } from './csv';
 import { deleteSavedView, listSavedViews, saveView, type SavedView } from './savedViews';
 import {
@@ -488,6 +489,7 @@ export function ViewSheet({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const rise = useRise(ref, open);
   useEffect(() => {
     const d = ref.current;
     if (!d || typeof d.showModal !== 'function') return;
@@ -510,11 +512,12 @@ export function ViewSheet({
     <dialog
       ref={ref}
       aria-label={title}
+      {...rise.props}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[85vh] w-full max-w-none overflow-y-auto rounded-t-overlay bg-surface p-0 text-ink shadow-e3 backdrop:bg-black/40 lg:hidden"
+      className="rm-rise fixed inset-x-0 bottom-0 top-auto m-0 max-h-[85vh] w-full max-w-none overflow-y-auto rounded-t-overlay bg-surface p-0 text-ink shadow-e3 backdrop:bg-black/40 lg:hidden"
     >
-      {open ? (
+      {rise.keep(open ? (
         <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line-strong" aria-hidden="true" />
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -530,7 +533,7 @@ export function ViewSheet({
           </div>
           {children}
         </div>
-      ) : null}
+      ) : null)}
     </dialog>
   );
 }

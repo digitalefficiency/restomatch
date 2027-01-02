@@ -329,19 +329,15 @@ export function SummarySheet({ summary, onClose }: { summary: SummaryProps | nul
     handle.setAttribute('tabindex', '-1');
     handle.setAttribute('aria-hidden', 'true');
   }, [id]);
-  // A finger on the sheet would scroll the list behind it, and the tapped row out of sight.
+  // As it closes, the browser takes the list back to where it was before the tap (`sheet-step.ts`). At once: `html` scrolls
+  // smoothly (globals.css), and the rows would still be on the move under the next tap. Until then the list stands still
+  // behind the sheet, as behind every window (globals.css, "Windows"); that rule ends with the sheet, and this has to outlast it.
   const isOpen = id != null;
   useEffect(() => {
     if (!isOpen) return;
     const page = document.documentElement.style;
-    page.overflow = 'hidden';
-    page.scrollbarGutter = 'stable'; // a narrow window at a desk keeps its width without its scroll bar
-    // As it closes, the browser takes the list back to where it was before the tap (`sheet-step.ts`). At once: `html` scrolls
-    // smoothly (globals.css), and the rows would still be on the move under the next tap.
     page.scrollBehavior = 'auto';
     return () => {
-      page.overflow = '';
-      page.scrollbarGutter = '';
       requestAnimationFrame(() => {
         page.scrollBehavior = '';
       });
