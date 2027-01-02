@@ -359,10 +359,9 @@ test('resume on ANOTHER phone: the same receipt lands on review — no re-shoot,
   });
   await page.goto(`/dashboard/receiving/${po.poId}`);
   await page.waitForLoadState('networkidle');
+  // UI-12: a clear photo goes on to the reading by itself.
   await page.getByTestId('scan-input').setInputFiles({ name: 'invoice.png', mimeType: 'image/png', buffer: TINY_PNG });
-  await expect(page.getByTestId('scan-process')).toBeEnabled({ timeout: 60_000 });
-  await page.getByTestId('scan-process').tap();
-  await expect.poll(() => invoiceId, { timeout: 30_000 }).not.toBe('');
+  await expect.poll(() => invoiceId, { timeout: 60_000 }).not.toBe('');
   // The test is the OCR worker: the invoice is read.
   const sql = e2eSql();
   try {

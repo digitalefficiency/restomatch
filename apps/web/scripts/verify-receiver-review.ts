@@ -78,8 +78,7 @@ async function main() {
     await link.first().waitFor({ timeout: 60_000 });
     const hrefs = await link.evaluateAll((as) => as.map((a) => a.getAttribute('href')));
     await page.goto(`${BASE}${hrefs[i % hrefs.length]}`);
-    await page.locator('input[type="file"]').setInputFiles(IMAGE);
-    await page.getByRole('button', { name: label(locale, 'steps.scan.process') }).click();
+    await page.locator('input[type="file"]').setInputFiles(IMAGE); // a clear photo goes on to the reading by itself
     await page.getByTestId('continue-adjust').waitFor({ timeout: 90_000 });
     await page.waitForTimeout(500);
 

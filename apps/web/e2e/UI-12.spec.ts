@@ -594,9 +594,10 @@ test.describe('the number pad', () => {
     const list = await width(page.getByTestId('delivery-check'));
     const sheet = await width(page.locator('dialog[open]'));
     expect(sheet, `the window is ${sheet} px, the list ${list} px`).toBeLessThanOrEqual(list);
-    // And it stands under the list, not at an edge.
-    const [a, b] = [await page.getByTestId('delivery-check').boundingBox(), await page.locator('dialog[open]').boundingBox()];
-    expect(Math.abs(a!.x + a!.width / 2 - (b!.x + b!.width / 2))).toBeLessThanOrEqual(8);
+    // From 1 to 3 a thumb goes across the list, not across the tablet.
+    const key = async (k: string) => (await pad.locator(`[data-key="${k}"]`).boundingBox())!;
+    const [one, three] = [await key('1'), await key('3')];
+    expect(Math.abs(one.x - three.x)).toBeLessThan(list * 0.75);
   });
 });
 

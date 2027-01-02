@@ -110,7 +110,13 @@ async function setDockSlip(restaurantId: string, on: boolean) {
 
 async function scanAndProcess(page: Page, poId: string): Promise<string> {
   let invoiceId = '';
+  // A clear photo goes on by itself (UI-12): the registration waits here until the step was looked at.
+  let seen = () => {};
+  const looked = new Promise<void>((r) => {
+    seen = r;
+  });
   await page.route('**/api/trpc/receiving.registerInvoice**', async (route: Route) => {
+    await looked;
     const res = await route.fetch();
     const body = (await res.json()) as Array<{ result?: { data?: { json?: Record<string, unknown> } } }>;
     const json = body[0]?.result?.data?.json;
@@ -129,7 +135,7 @@ async function scanAndProcess(page: Page, poId: string): Promise<string> {
   // Uploaded — and no internal scan id on screen (RCV-30).
   await expect(page.getByTestId('scan-status')).toHaveText('החשבונית הועלתה', { timeout: 60_000 });
   await expect(page.getByTestId('scan-status')).not.toContainText('scan-');
-  await page.getByRole('button', { name: /^קראו את החשבונית/ }).click();
+  seen();
   await expect.poll(() => invoiceId, { timeout: 30_000 }).not.toBe('');
   return invoiceId;
 }
@@ -280,7 +286,9 @@ test('390 px: quantities on the review; the engine ₪ only after the receipt is
     await sql2.end();
   }
   const expectedTotal = Math.round((priceDelta + b!.price) * 100) / 100;
-  await expect(slip.getByTestId('dock-slip-amount')).toHaveCount(2, { timeout: 30_000 });
+  // UI-12: the slip leads the closing screen, and what only the engine found joins it below the summary.
+  await expect(page.getByTestId('dock-slip-amount')).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.getByTestId('dock-slip-more').getByTestId('dock-slip-line')).toHaveCount(1);
   await expect(slip.getByTestId('dock-slip-computing')).toHaveCount(0);
   const totalText = (await slip.getByTestId('dock-slip-total').innerText()).replace(/[^\d.]/g, '');
   expect(Number(totalText)).toBe(expectedTotal);

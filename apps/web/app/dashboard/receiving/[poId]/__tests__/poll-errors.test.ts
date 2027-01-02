@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { receivingErrorText } from '../_errors';
-import { DEFAULT_POLL_MS, pollDelay, pollInvoiceUntilRead } from '../_poll';
+import { DEFAULT_POLL_MS, pollDelay, pollInvoiceUntilRead, pressOnce } from '../_poll';
 
 function fakeClock() {
   let t = 0;
@@ -86,6 +86,32 @@ describe('pollInvoiceUntilRead (EN-4)', () => {
 
   it('backs off 1 s → 2 s → 4 s', () => {
     expect([pollDelay(0), pollDelay(15_000), pollDelay(70_000)]).toEqual([1000, 2000, 4000]);
+  });
+});
+
+describe('pressOnce: the way to the count is there from the first second (UI-12)', () => {
+  it('a press ends the wait, also one that came before anybody listened', async () => {
+    const go = pressOnce();
+    const waited = go.start();
+    go.press();
+    go.press(); // a double tap
+    await expect(Promise.race([waited.then(() => 'pressed'), new Promise((r) => setTimeout(r, 50, 'still waiting'))])).resolves.toBe('pressed');
+  });
+
+  it('a press before the wait, or of an earlier one, does not end this one', async () => {
+    const go = pressOnce();
+    go.press();
+    const first = go.start();
+    go.press();
+    await first;
+    const second = go.start();
+    await expect(Promise.race([second.then(() => 'pressed'), new Promise((r) => setTimeout(r, 20, 'still waiting'))])).resolves.toBe('still waiting');
+  });
+
+  it('whoever does not press gets the invoice by itself', async () => {
+    const waited = pressOnce().start().then(() => 'pressed' as const);
+    const read = pollInvoiceUntilRead({ fetch: async () => ({ status: 'parsed' }), ...fakeClock() }).then((r) => r.outcome);
+    await expect(Promise.race([waited, read])).resolves.toBe('ready');
   });
 });
 

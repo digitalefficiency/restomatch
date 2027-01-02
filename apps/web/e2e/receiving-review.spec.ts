@@ -129,10 +129,16 @@ async function finishOcr(
   }
 }
 
-/** Upload a scan, report OCR as queued, tap Process. Resolves with the invoice id. */
+/** Take the photo, report OCR as queued: a clear one goes on to the reading by itself. Resolves with the invoice id. */
 async function scanAndProcess(page: Page, poId: string): Promise<string> {
   let invoiceId = '';
+  // A clear photo goes on by itself (UI-12): the registration waits here until the step was looked at.
+  let seen = () => {};
+  const looked = new Promise<void>((r) => {
+    seen = r;
+  });
   await page.route('**/api/trpc/receiving.registerInvoice**', async (route: Route) => {
+    await looked;
     const res = await route.fetch();
     const body = (await res.json()) as Array<{ result?: { data?: { json?: Record<string, unknown> } } }>;
     const json = body[0]?.result?.data?.json;
@@ -151,7 +157,7 @@ async function scanAndProcess(page: Page, poId: string): Promise<string> {
   // Uploaded — and no internal scan id on screen (RCV-30).
   await expect(page.getByTestId('scan-status')).toHaveText('החשבונית הועלתה', { timeout: 60_000 });
   await expect(page.getByTestId('scan-status')).not.toContainText('scan-');
-  await page.getByRole('button', { name: /^קראו את החשבונית/ }).click();
+  seen();
   await expect.poll(() => invoiceId, { timeout: 30_000 }).not.toBe('');
   return invoiceId;
 }
@@ -253,7 +259,7 @@ test('late OCR: the result lands after the order-only fallback and keeps what wa
   const invoiceId = await scanAndProcess(page, po.poId);
   const [a, b, c] = po.lines;
 
-  // No OCR yet: "still reading" after 10 s → continue with the order (the same
+  // No OCR yet: on to the count with the order, offered from the first second (the same
   // branch as the 120 s timeout: the order-only Delivery Check + background re-poll).
   await page.getByTestId('skip-ocr-wait').click({ timeout: 60_000 });
   await expect(page.getByTestId('delivery-check')).toBeVisible();

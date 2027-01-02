@@ -230,7 +230,7 @@ async function expectPrimaryInThumbZone(page: Page, testId: string) {
   expect(box.y + box.height, `${testId} on screen`).toBeLessThanOrEqual(vh);
 }
 
-/** Register the upload, report OCR queued (the test is the worker), tap "read the invoice". */
+/** Take the photo and report OCR queued (the test is the worker): a clear one goes on to the reading by itself (UI-12). */
 async function scanAndProcess(page: Page, poId: string): Promise<string> {
   let invoiceId = '';
   await page.route('**/api/trpc/receiving.registerInvoice**', async (route: Route) => {
@@ -245,9 +245,7 @@ async function scanAndProcess(page: Page, poId: string): Promise<string> {
   });
   await openPo(page, poId);
   await page.getByTestId('scan-input').setInputFiles({ name: 'invoice.png', mimeType: 'image/png', buffer: TINY_PNG });
-  await expect(page.getByTestId('scan-process')).toBeEnabled({ timeout: 60_000 });
-  await page.getByTestId('scan-process').tap();
-  await expect.poll(() => invoiceId, { timeout: 30_000 }).not.toBe('');
+  await expect.poll(() => invoiceId, { timeout: 60_000 }).not.toBe('');
   return invoiceId;
 }
 
@@ -884,9 +882,7 @@ test('a registration error says "not saved" with one-tap retry — never a silen
   );
   await openPo(page, po.poId);
   await page.getByTestId('scan-input').setInputFiles({ name: 'invoice.png', mimeType: 'image/png', buffer: TINY_PNG });
-  await expect(page.getByTestId('scan-process')).toBeEnabled({ timeout: 60_000 });
-  await page.getByTestId('scan-process').tap();
-  await expect(page.getByTestId('register-failed')).toContainText('החשבונית לא נשמרה — צלמו שוב');
+  await expect(page.getByTestId('register-failed')).toContainText('החשבונית לא נשמרה — צלמו שוב', { timeout: 60_000 });
   // Not quietly dropped into a count with no invoice.
   await expect(page.getByTestId('delivery-check')).toHaveCount(0);
   fail = false;

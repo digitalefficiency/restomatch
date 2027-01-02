@@ -142,8 +142,7 @@ export function DockDone({
         {/* A close found waiting on this phone at reopen: what it carries is not on screen, so no claim. */}
         {result ? (
           <Row term={td('delivery.dock.done.doc')} testId="confirmed-doc" left={retakeAsked}>
-            {/* With a photo the row keeps the height of a link, so that one that goes moves nothing. */}
-            <span className={`flex flex-wrap items-center justify-between gap-2 ${doc === 'none' ? '' : 'min-h-11'}`}>
+            <span className="flex flex-wrap items-center justify-between gap-2">
               <span>
                 {docText}
                 {invoiceNumber ? (
@@ -154,10 +153,11 @@ export function DockDone({
                 ) : null}
               </span>
               {onRetake ? (
+                // 44 px under a finger in the height of its line: when the link goes, nothing moves.
                 <button
                   type="button"
                   onClick={onRetake}
-                  className="inline-flex min-h-11 shrink-0 items-center font-semibold text-primary underline underline-offset-4"
+                  className="-my-3 inline-flex min-h-11 shrink-0 items-center font-semibold text-primary underline underline-offset-4"
                   data-testid="confirmed-retake"
                 >
                   {t('steps.scan.retake')}

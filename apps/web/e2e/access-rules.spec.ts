@@ -233,10 +233,9 @@ test('receiving on a phone: the receiver reads that new invoices wait, and keeps
     }
     await route.fulfill({ response: res, json: body });
   });
+  // UI-12: a clear photo goes on to the reading by itself.
   await page.getByTestId('scan-input').setInputFiles({ name: 'invoice.png', mimeType: 'image/png', buffer: TINY_PNG });
-  await expect(page.getByTestId('scan-status')).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('button', { name: /^קראו את החשבונית/ }).click();
-  await expect.poll(() => invoiceId, { timeout: 30_000 }).not.toBe('');
+  await expect.poll(() => invoiceId, { timeout: 60_000 }).not.toBe('');
   made.invoices.push(invoiceId);
   await withSql(
     (sql) => sql`update invoices set status = 'parsed', ocr_confidence = 0,

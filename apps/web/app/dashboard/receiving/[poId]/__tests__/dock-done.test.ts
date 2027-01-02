@@ -71,7 +71,7 @@ describe('DockDone — the end screen', () => {
     expect(docRow(done({ doc: 'done', countFirst: true, closeQueued: true }))).toContain('צולם, ייקרא כשהחיבור יחזור');
     // What became of the reading, once it is known.
     expect(docRow(done({ doc: 'done', countFirst: true, paper: 'read' }))).not.toContain('ברקע');
-    expect(docRow(done({ doc: 'done', countFirst: true, paper: 'unread' }))).toContain('צולם, הקריאה לא הצליחה');
+    expect(docRow(done({ doc: 'done', countFirst: true, paper: 'unread' }))).toContain('צולם, לא נקרא');
   });
 });
 

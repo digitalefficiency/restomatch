@@ -428,8 +428,7 @@ test.describe('flag on — the count comes first', () => {
       if (r.url().includes('receiving.getInvoice')) reads.push(r.url());
     });
     await page.getByTestId('scan-input').setInputFiles({ name: 'invoice.png', mimeType: 'image/png', buffer: TINY_PNG });
-    await expect(page.getByTestId('scan-process')).toBeEnabled({ timeout: 60_000 });
-    await page.getByTestId('scan-process').tap();
+    // UI-12: a clear photo closes by itself, with no press in between.
     const done = page.getByTestId('receipt-confirmed');
     await expect(done).toBeVisible({ timeout: 60_000 });
     // Photographed after the count: read in the background, after the close ("לא צולם" would fail this).

@@ -22,7 +22,7 @@ import {
   withScanGrId,
 } from '@restomatch/api';
 import { decideLink, matchProductTopN, MockEmbeddingProvider, type EmbeddingProvider } from '@restomatch/catalog'; // G-08 link
-import { and, eq, findDemoTenants, invoiceLines, invoices, ne, restaurants, sql, suppliers, type Database } from '@restomatch/db';
+import { and, auditLog, eq, findDemoTenants, invoiceLines, invoices, ne, restaurants, sql, suppliers, type Database } from '@restomatch/db';
 import {
   ClaudeVision,
   isOcrExtractionError,
@@ -372,10 +372,8 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
   }
 
   // UI-12: a receipt's photo was taken again before this job ran, or between its two attempts. The new photo
-  // has a job of its own; this one ends here: no second paid read, no failure, no notice. Only a receipt's job
-  // is compared, where payload and row carry the same address (registerInvoice, ocrSweep): a multi-page
-  // document has a signed address in the payload and a storage path on the row.
-  if (job.data.grId && scanObjectOf(job.data.imageUrl) !== scanObjectOf(invoice.rawImageUrl)) {
+  // has a job of its own; this one ends here: no second paid read, no failure, no notice.
+  if (await photoWasReplaced(db, job.data, invoice.rawImageUrl)) {
     outcome = 'skipped=photo_replaced';
     logLine();
     return { invoiceId: job.data.invoiceId, skipped: 'photo_replaced' as const };
@@ -999,6 +997,30 @@ function isInvoiceNumberTaken(err: unknown): boolean {
 /** The stored scan an address points at: re-signing changes only the query string. */
 function scanObjectOf(url: string | null | undefined): string | null {
   return url?.split('?')[0] || null;
+}
+
+/**
+ * This job's photo is the one a retake took off the invoice (registerInvoice audits it with the old photo in
+ * `before`). An address that merely differs says nothing: the payload is not a trust boundary, the row's photo
+ * is read whatever it says, and a multi-page document has a signed address here and a storage path on the row.
+ */
+async function photoWasReplaced(db: Database, job: OcrInvoiceJob, rowImage: string | null): Promise<boolean> {
+  const image = scanObjectOf(job.imageUrl);
+  if (!job.grId || !image || image === scanObjectOf(rowImage)) return false;
+  const [retaken] = await db
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.restaurantId, job.restaurantId),
+        eq(auditLog.entityType, 'invoice'),
+        eq(auditLog.entityId, job.invoiceId),
+        eq(auditLog.action, 'receiving.invoice_retaken'),
+        sql`${auditLog.before} ->> 'rawImageUrl' = ${image}`,
+      ),
+    )
+    .limit(1);
+  return Boolean(retaken);
 }
 
 /** "The row still has this photo"; nothing when the caller does not say which one it read. */

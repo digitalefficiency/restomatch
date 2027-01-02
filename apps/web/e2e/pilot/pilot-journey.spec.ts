@@ -391,6 +391,10 @@ test('5b · receiver uploads a 6 MB phone photo of the invoice', async ({}, info
   const photo = await sixMegabyteJpeg(page);
   expect(photo.length, 'test photo is phone-sized (> 5.5 MB)').toBeGreaterThan(5.5e6);
 
+  // The invoice this photo became: step 11 enters its lines by hand. A clear photo goes on by itself (UI-12).
+  const registered = page
+    .waitForResponse((r) => r.url().includes('/api/trpc/receiving.registerInvoice'), { timeout: 120_000 })
+    .catch(() => null);
   // Pick the photo; a pick during hydration is lost, so re-pick until the upload request goes out.
   let upload: import('@playwright/test').Response | undefined;
   await expect(async () => {
@@ -415,11 +419,8 @@ test('5b · receiver uploads a 6 MB phone photo of the invoice', async ({}, info
     for (let i = list.length - 1; i >= 0; i--) if (/status of 500/.test(list[i]!)) list.splice(i, 1);
   } else {
     expect(upload!.ok(), `scans.upload ${upload!.status()}`).toBe(true);
-    // The invoice this photo became: step 11 enters its lines by hand.
-    const registered = page.waitForResponse((r) => r.url().includes('/api/trpc/receiving.registerInvoice'), { timeout: 60_000 });
     await expect(main(page)).not.toContainText(/Upload failed|העלאת הסריקה נכשלה/);
-    await page.getByTestId('scan-process').click();
-    const reg = (await (await registered).json().catch(() => null)) as Array<{ result?: { data?: { json?: { invoiceId?: string } } } }> | null;
+    const reg = (await (await registered)?.json().catch(() => null)) as Array<{ result?: { data?: { json?: { invoiceId?: string } } } }> | null;
     const invoiceId = reg?.[0]?.result?.data?.json?.invoiceId;
     expect(invoiceId, 'registerInvoice returned the invoice id').toBeTruthy();
     remember({ invoiceId });

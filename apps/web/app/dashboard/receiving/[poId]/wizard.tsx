@@ -793,13 +793,12 @@ export function ReceivingWizard({
     return earlier !== null && earlier !== scan ? { replacePhoto: true } : {};
   }
 
-  // "צילום המסמך וסגירה": the photo is in (or kept on the phone) → close. What did not close is said on the count.
+  // "צילום המסמך וסגירה": the photo is in (or kept on the phone) → close. Closed, the closing screen stands;
+  // what did not close is said on the count.
   useEffect(() => {
     if (closeAfterPhoto !== 'now') return;
     setCloseAfterPhoto('no');
-    void submit().then((closed) => {
-      if (!closed) setStep((s) => (s === 'SCAN_INVOICE' ? 'ADJUST_QUANTITIES' : s));
-    });
+    void submit().then(() => setStep((s) => (s === 'SCAN_INVOICE' ? 'ADJUST_QUANTITIES' : s)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeAfterPhoto]);
 
@@ -1279,23 +1278,23 @@ export function ReceivingWizard({
   }
 
   /** Close the receipt: every line is already saved (or flushed now); then submitReceipt re-matches. */
-  async function submit(started: string | null = null): Promise<boolean> {
+  async function submit(started: string | null = null) {
     // Count first: the receipt starts on the first action; a close before it exists starts it now.
     if (countFirst && !started && (!grIdRef.current || Object.keys(grLineIdByKeyRef.current).length === 0) && !readOnly && result) {
       setClosing(true);
       const id = await startCountReceipt();
       setClosing(false);
-      if (id) return submit(id);
+      if (id) await submit(id);
       // Nothing closed. Without a connection a sheet says so and what is kept; anything else the line by the button said.
-      setNotClosed(noSignalRef.current);
-      return false;
+      else setNotClosed(noSignalRef.current);
+      return;
     }
     const grId = started ?? grIdRef.current;
-    if (readOnly || !grId || !result) return false;
+    if (readOnly || !grId || !result) return;
     // This open/close cycle's version as of now (a receipt started a moment ago is not in state yet).
     const version = stampRef.current?.grId === grId ? stampRef.current.version : receiptVersion;
     // Double-tap on "close receipt" must not submit twice.
-    if (submittingRef.current) return false;
+    if (submittingRef.current) return;
     submittingRef.current = true;
     setClosing(true);
     setFooterError(null);
@@ -1311,13 +1310,12 @@ export function ReceivingWizard({
           // No signal (W2-05): the close waits in the field outbox behind this receipt's counts and
           // goes by itself — the same close key, so it is ONE close however often it is retried.
           await queueClose(grId, version);
-          return true;
         } else setFooterError(td('delivery.count.offline'));
-        return false;
+        return;
       }
       if (flushed.failed.length > 0) {
         setFooterError(td('delivery.count.saveFailed', { count: formatNumber(flushed.failed.length, locale) }));
-        return false;
+        return;
       }
       pollTokenRef.current += 1; // stop background OCR polling
       // Beside the close, so that the closing screen opens with its button for the next delivery in place.
@@ -1340,7 +1338,6 @@ export function ReceivingWizard({
       outbox.clear();
       writeLocalMarks(localMarksKey, null);
       await utils.receiving.todayExpectations.invalidate();
-      return true;
     } catch (err) {
       if (isSessionExpired(err)) {
         requestReauth();
@@ -1355,7 +1352,6 @@ export function ReceivingWizard({
               : errorText(err, t, locale),
         );
       }
-      return false;
     } finally {
       submittingRef.current = false;
       setClosing(false);

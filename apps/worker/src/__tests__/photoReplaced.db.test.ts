@@ -258,10 +258,14 @@ describe('every other job reads as before', () => {
     expect((await outbox()).length).toBeGreaterThan(0);
   });
 
-  it('a job without a receipt is not compared: a page of a longer document has another address in its job than on its row', async () => {
+  it.each([
+    ['without a receipt (a page of a longer document has another address in its job than on its row)', false],
+    ['of a receipt, with no retake on record', true],
+  ])('an address that merely differs stops nothing, the row says which photo is read: a job %s', async (_which, ofReceipt) => {
     const id = await closedWithFirst();
-    await qsql`UPDATE job_queue SET payload = (payload - 'grId') || ${qsql.json({ imageUrl: 'https://scans.test/elsewhere.jpg' })}
+    await qsql`UPDATE job_queue SET payload = payload || ${qsql.json({ imageUrl: 'https://scans.test/elsewhere.jpg' })}
                 WHERE queue = 'ocr-invoice' AND restaurant_id = ${rid}`;
+    if (!ofReceipt) await qsql`UPDATE job_queue SET payload = payload - 'grId' WHERE queue = 'ocr-invoice' AND restaurant_id = ${rid}`;
     h.script = [extraction('FIRST')];
     await runNext();
     expect(h.read).toEqual([readOf('first')]);

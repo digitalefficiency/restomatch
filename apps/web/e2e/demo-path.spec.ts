@@ -351,15 +351,17 @@ async function invoicePhoto(browser: Browser): Promise<Buffer> {
   return buf;
 }
 
-/** Pick the photo; the scan step's input is server-rendered, so re-pick once if it raced hydration. */
-async function uploadInvoice(page: Page, photo: Buffer, processLabel: string) {
+/**
+ * Pick the photo; the scan step's input is server-rendered, so it is picked again if it raced hydration.
+ * A clear photo goes on to the reading by itself (UI-12): nothing is pressed after it.
+ */
+async function uploadInvoice(page: Page, photo: Buffer) {
   await page.waitForLoadState('networkidle').catch(() => {});
-  const process = page.getByRole('button', { name: processLabel });
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  await expect(async () => {
+    const sent = page.waitForRequest((r) => r.url().includes('/api/trpc/scans.upload'), { timeout: 8_000 });
     await page.locator('input[type="file"]').setInputFiles({ name: 'invoice.jpg', mimeType: 'image/jpeg', buffer: photo });
-    if (await process.isVisible({ timeout: 5_000 }).catch(() => false)) return;
-  }
-  await expect(process, 'the picked photo never reached "Process invoice"').toBeVisible();
+    await sent;
+  }, 'the picked photo was never uploaded').toPass({ timeout: 45_000 });
 }
 
 /* ═══════════════════════════════ A. landing ═══════════════════════════════ */
@@ -655,8 +657,7 @@ test('C · receiver: HaSharon Produce → photo → OCR → review → Delivery 
     await goto(page, `${STUB}/dashboard/receiving/${clone}`);
     await expect(page.getByRole('heading', { name: r.steps.scan.title })).toBeVisible();
     await checkScreen(page, errors, L, 'C3-scan');
-    await uploadInvoice(page, await invoicePhoto(browser), r.steps.scan.process);
-    await page.getByRole('button', { name: r.steps.scan.process }).click();
+    await uploadInvoice(page, await invoicePhoto(browser));
     await expect(page.getByRole('heading', { name: r.steps.recon.title })).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('[data-testid^="ocr-notice"]'), 'OCR fell back to the order (stub/worker not running?)').toHaveCount(0);
     // Next's route announcer is an always-present, empty role=alert — only a worded alert is an error.
@@ -841,9 +842,8 @@ test('C · receiver OCR race: N uploads all reach "Check result"', async ({ page
   for (let i = 1; i <= rounds; i += 1) {
     const { clone } = await hasharonOrders(`${info.project.name}#race${i}`);
     await goto(page, `${STUB}/dashboard/receiving/${clone}`);
-    await uploadInvoice(page, photo, r.steps.scan.process);
     const t0 = Date.now();
-    await page.getByRole('button', { name: r.steps.scan.process }).click();
+    await uploadInvoice(page, photo);
     const review = page.getByRole('heading', { name: r.steps.recon.title });
     const notice = page.locator('[data-testid^="ocr-notice"]');
     await expect(review.or(notice).first()).toBeVisible({ timeout: 75_000 });
