@@ -13,7 +13,7 @@ export default function InventoryError({ reset }: { error: Error; reset: () => v
         kind="error"
         title={t('count.loadError')}
         action={
-          <Button variant="secondary" className="touch-target" onClick={reset}>
+          <Button variant="secondary" size="sm" className="touch-target" onClick={reset}>
             {t('count.retry')}
           </Button>
         }

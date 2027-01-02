@@ -74,7 +74,7 @@ function QueueBody({ initial, canManage }: { initial: Queue; canManage: boolean 
         title={t('queue.errorTitle')}
         description={friendlyError(q.error, tc)}
         action={
-          <Button variant="secondary" onClick={() => void q.refetch()}>
+          <Button variant="secondary" size="sm" onClick={() => void q.refetch()}>
             {t('queue.retry')}
           </Button>
         }
@@ -92,8 +92,8 @@ function QueueBody({ initial, canManage }: { initial: Queue; canManage: boolean 
         action={
           canManage ? (
             <div className="flex flex-wrap gap-2">
-              <LinkButton href="/dashboard/contracts?tab=contracts&add=1">{t('queue.addContract')}</LinkButton>
-              <LinkButton href="/dashboard/contracts/import" variant="secondary" icon={<Upload className="h-4 w-4" aria-hidden="true" />}>
+              <LinkButton href="/dashboard/contracts?tab=contracts&add=1" size="sm">{t('queue.addContract')}</LinkButton>
+              <LinkButton href="/dashboard/contracts/import" variant="secondary" size="sm" icon={<Upload className="h-4 w-4" aria-hidden="true" />}>
                 {t('queue.importList')}
               </LinkButton>
             </div>

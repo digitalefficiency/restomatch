@@ -314,7 +314,7 @@ export function ContractsPanel({
           kind="error"
           title={friendlyError(list.error, tc)}
           action={
-            <Button variant="secondary" onClick={() => void list.refetch()}>
+            <Button variant="secondary" size="sm" onClick={() => void list.refetch()}>
               {t('queue.retry')}
             </Button>
           }
@@ -328,10 +328,10 @@ export function ContractsPanel({
           action={
             canManage ? (
               <div className="flex flex-wrap gap-2">
-                <Button variant={addVariant} onClick={() => setAdding(true)}>
+                <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>
                   {t('queue.addContract')}
                 </Button>
-                <LinkButton href={importHref} variant="secondary">
+                <LinkButton href={importHref} variant="secondary" size="sm">
                   {t('queue.importList')}
                 </LinkButton>
               </div>
@@ -343,7 +343,7 @@ export function ContractsPanel({
           kind="no-results"
           title={t('list.noResults')}
           action={
-            <Button variant="secondary" onClick={() => setQuery('')}>
+            <Button variant="secondary" size="sm" onClick={() => setQuery('')}>
               {t('list.clearSearch')}
             </Button>
           }

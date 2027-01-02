@@ -104,7 +104,7 @@ export function CountScreen({ viewer, initial }: { viewer: CountViewer; initial?
           title={t('count.loadError')}
           description={friendlyError(current.error, tc)}
           action={
-            <Button variant="secondary" onClick={() => void current.refetch()} className="touch-target">
+            <Button variant="secondary" size="sm" onClick={() => void current.refetch()} className="touch-target">
               {t('count.retry')}
             </Button>
           }
@@ -120,7 +120,7 @@ export function CountScreen({ viewer, initial }: { viewer: CountViewer; initial?
         title={t('title')}
         description={t('subtitle')}
         action={
-          <Button onClick={() => start.mutate()} loading={start.isPending} className="touch-target">
+          <Button size="sm" onClick={() => start.mutate()} loading={start.isPending} className="touch-target">
             {t('home.start')}
           </Button>
         }

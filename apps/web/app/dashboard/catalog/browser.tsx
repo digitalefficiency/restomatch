@@ -362,6 +362,8 @@ export function CatalogBrowser({
               canEdit ? (
                 <LinkButton
                   href={locked ? `/dashboard/catalog/import?supplierId=${encodeURIComponent(lockedSupplierId ?? '')}` : '/dashboard/catalog/import'}
+                  variant="secondary"
+                  size="sm"
                 >
                   {t('browser.firstImport')}
                 </LinkButton>

@@ -17,11 +17,44 @@ const WAITING: Record<string, number> = { 'approvals/pay-run/page.tsx': 2 };
 /** In the middle by design: the evidence panel of the approvals desk (the reference's `.ev-empty`). */
 const CENTRED = ['approvals/empty.tsx'];
 
+/** Here the empty state holds the only filled button of the screen. Everywhere else the head of the page has one. */
+const ONLY_FILLED = ['contracts/queue-panel.tsx', 'inventory/count/count-screen.tsx', 'lab/tokens/showcase.tsx', 'orders/new/wizard.tsx'];
+
+/** Still a bigger action: a file of requests that wait for an approval. */
+const BIGGER = ['recovery/page.tsx'];
+
+interface Action {
+  size: string | null;
+  variant: string | null;
+}
+
 interface Call {
   file: string;
   line: number;
   kind: string | null;
   align: string | null;
+  actions: Action[];
+}
+
+type Tag = ts.JsxSelfClosingElement | ts.JsxOpeningElement;
+const isTag = (node: ts.Node): node is Tag => ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node);
+const attribute = (tag: Tag, name: string) =>
+  tag.attributes.properties.find((p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && p.name.getText() === name);
+/** What is written behind the `=`, with its quotes or braces; `true` for a bare name, `null` when it is not given. */
+const given = (tag: Tag, name: string) => {
+  const found = attribute(tag, name);
+  return found ? (found.initializer?.getText() ?? 'true') : null;
+};
+
+function actionsIn(tag: Tag): Action[] {
+  const found: Action[] = [];
+  const visit = (node: ts.Node) => {
+    if (isTag(node) && /^(Link)?Button$/.test(node.tagName.getText())) found.push({ size: given(node, 'size'), variant: given(node, 'variant') });
+    ts.forEachChild(node, visit);
+  };
+  const action = attribute(tag, 'action');
+  if (action) visit(action);
+  return found;
 }
 
 function callsIn(path: string): Call[] {
@@ -30,16 +63,13 @@ function callsIn(path: string): Call[] {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const calls: Call[] = [];
   const visit = (node: ts.Node) => {
-    if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(source) === 'EmptyState') {
-      const given = (name: string) => {
-        const found = node.attributes.properties.find((p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && p.name.getText(source) === name);
-        return found ? (found.initializer?.getText(source) ?? 'true') : null;
-      };
+    if (isTag(node) && node.tagName.getText() === 'EmptyState') {
       calls.push({
         file: relative(DASHBOARD, path).split(sep).join('/'),
         line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
-        kind: given('kind'),
-        align: given('align'),
+        kind: given(node, 'kind'),
+        align: given(node, 'align'),
+        actions: actionsIn(node),
       });
     }
     ts.forEachChild(node, visit);
@@ -67,5 +97,14 @@ describe('the empty state has one form on every screen', () => {
   it('none goes back to the middle', () => {
     const centred = calls.filter((c) => c.align?.includes('center') && !CENTRED.includes(c.file));
     expect(centred.map((c) => `${c.file}:${c.line}`)).toEqual([]);
+  });
+
+  it('its action is small, and filled only where the screen has no other filled button', () => {
+    expect(calls.flatMap((c) => c.actions).length).toBeGreaterThan(20);
+    const big = calls.filter((c) => c.actions.some((a) => a.size !== '"sm"') && !BIGGER.includes(c.file));
+    expect(big.map((c) => `${c.file}:${c.line}`)).toEqual([]);
+    const quiet = ['"secondary"', '"danger"'];
+    const filled = calls.filter((c) => c.actions.some((a) => !quiet.includes(a.variant ?? '')) && !ONLY_FILLED.includes(c.file));
+    expect(filled.map((c) => `${c.file}:${c.line}`)).toEqual([]);
   });
 });

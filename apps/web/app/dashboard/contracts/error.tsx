@@ -13,7 +13,7 @@ export default function ContractsError({ reset }: { error: Error & { digest?: st
       kind="error"
       title={t('queue.errorTitle')}
       action={
-        <Button variant="secondary" onClick={() => reset()}>
+        <Button variant="secondary" size="sm" onClick={() => reset()}>
           {t('queue.retry')}
         </Button>
       }
