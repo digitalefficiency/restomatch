@@ -206,7 +206,7 @@ export function BarItemLine({ g }: { g: QueueItem }) {
           t('desk.about.noAmount')
         )}
         {' ·'}
-      </span>
+      </span>{' '}
       <CutName name={name} lines={1} className="min-w-0 flex-1 basis-24 font-medium text-fg" />
     </p>
   );
