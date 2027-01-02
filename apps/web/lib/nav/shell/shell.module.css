@@ -1055,6 +1055,17 @@ button.headBtn:hover {
     padding-inline: 32px 20px;
   }
 }
+/* A page about one supplier, product or dish says its name as it opens: until then the general word is not drawn, so
+   one word is not swapped for another. A page that never says one (an address that leads nowhere) shows it after this.
+   Nothing moves here, so reduced motion keeps the wait (`motion-essential`). */
+.crumbLate {
+  animation: crumb-late 1s step-end;
+}
+@keyframes crumb-late {
+  from {
+    opacity: 0;
+  }
+}
 .crumbSep {
   flex: none;
   width: 12px;

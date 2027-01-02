@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
 import { createServerCaller } from '@/lib/trpc/server';
-import { Card, LinkButton, Money, SectionHeader } from '@/lib/components';
+import { Breadcrumbs, Card, Money, SectionHeader } from '@/lib/components';
 import { moneyText } from '@/lib/components/money/format';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { inventory as inventoryNs } from '@/lib/i18n/messages/inventory';
@@ -29,9 +29,7 @@ export default async function InventoryCountDetailPage({ params }: { params: Pro
   const [t, locale] = await Promise.all([getT(inventoryNs), getLocale()]);
   return (
     <div>
-      <LinkButton href="/dashboard/inventory" variant="ghost" size="sm" className="touch-target -ms-2 mb-2">
-        {t('count.back')}
-      </LinkButton>
+      <Breadcrumbs />
       <SectionHeader
         level={1}
         title={t('detail.title', { date: dayText(count.countDate, locale) })}

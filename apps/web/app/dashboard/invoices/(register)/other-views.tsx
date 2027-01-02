@@ -126,7 +126,7 @@ export function ExtraView({ view, lines, older, more, onView, onRetry }: ExtraVi
   return (
     <>
       {/* As high as the month's own head, so the title stays where it was. */}
-      <div className="flex min-h-9 flex-wrap items-center gap-x-2 max-lg:min-h-11">
+      <div className="-mt-1.5 flex min-h-11 flex-wrap items-center gap-x-2 lg:-mt-0.5 lg:min-h-9">
         <h1 tabIndex={-1} className="text-title-lg text-fg focus:outline-none">
           {t('register.title')}
         </h1>

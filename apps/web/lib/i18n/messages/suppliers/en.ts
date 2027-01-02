@@ -99,7 +99,6 @@ export const en: Shape<typeof he> = {
     sat: 'Saturday',
   },
   detail: {
-    breadcrumb: 'Suppliers',
     inactive: 'Inactive',
     leakLabel: 'Prices that rose · 30 days',
     vat: 'VAT {rate}',

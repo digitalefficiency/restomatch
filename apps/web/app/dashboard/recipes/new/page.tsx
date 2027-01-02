@@ -4,7 +4,6 @@ import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Breadcrumbs, SectionHeader } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
-import { components } from '@/lib/i18n/messages/components';
 import { recipes as recipesNs } from '@/lib/i18n/messages/recipes';
 import { RecipeEditor } from '../recipe-editor';
 
@@ -15,12 +14,12 @@ export default async function NewRecipePage({ searchParams }: { searchParams: Pr
   // Owner decision I3 via the IA lens: a read-only role (the bookkeeper) reads recipes but never creates one.
   const role = (await auth())?.user?.role;
   if (role && routeAccess(role, '/dashboard/recipes/new') !== 'edit') redirect('/dashboard/recipes');
-  const [{ sub }, t, tc] = await Promise.all([searchParams, getT(recipesNs), getT(components)]);
+  const [{ sub }, t] = await Promise.all([searchParams, getT(recipesNs)]);
   const isSub = sub === '1';
   const title = isSub ? t('editor.titleNewSub') : t('editor.titleNew');
   return (
     <div>
-      <Breadcrumbs label={tc('breadcrumbs.label')} items={[{ label: t('breadcrumb'), href: '/dashboard/recipes' }, { label: title }]} />
+      <Breadcrumbs />
       <SectionHeader level={1} title={title} />
       <RecipeEditor startAsSub={isSub} />
     </div>

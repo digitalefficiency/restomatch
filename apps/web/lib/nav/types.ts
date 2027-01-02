@@ -54,6 +54,8 @@ export interface RouteDef {
   rank?: number;
   /** Up-link / breadcrumb parent (a registry key). */
   parent?: string;
+  /** The page is about one of many that has a name (a supplier, a product, a dish) and says it in the trail (`Breadcrumbs name`). */
+  named?: true;
   /**
    * Explicit role gate. Emitted into `ROUTE_ROLES`; routes without one inherit
    * the longest-prefix gate (e.g. `/leaks/breakdown` inherits `/leaks`).

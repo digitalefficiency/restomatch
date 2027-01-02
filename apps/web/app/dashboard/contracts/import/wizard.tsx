@@ -207,10 +207,7 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Breadcrumbs
-        label={tc('breadcrumbs.label')}
-        items={[{ label: t('breadcrumb'), href: '/dashboard/contracts' }, { label: t('import.title') }]}
-      />
+      <Breadcrumbs />
       <SectionHeader level={1} title={t('import.title')} subtitle={t('import.subtitle')} />
       <ol aria-label={t('import.stepsLabel')} className="mb-4 flex flex-wrap items-center gap-2 text-xs">
         {ORDER.map((s, i) => (
