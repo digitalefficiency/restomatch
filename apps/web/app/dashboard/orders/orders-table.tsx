@@ -264,28 +264,26 @@ export function OrdersTable({
             href={`/dashboard/orders/${o.id}`}
             openLabel={rowLabel(o)}
             end={<OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />}
+            // Which order this is, on one small line. What it costs and when it comes stand beside what can be done with it.
             note={
-              hideSupplier ? undefined : (
-                <>
-                  {orderNo(o)}
-                  <span className="tabular-nums">
+              <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 tabular-nums">
+                {orderNo(o)}
+                {/* On the supplier's own list the day it was made is the name of the card. */}
+                {hideSupplier ? null : (
+                  <span>
                     {t('columns.created')} {date(o.createdAt)}
                   </span>
-                </>
-              )
+                )}
+                {author(o) ? <span>{author(o)}</span> : null}
+                <span>{o.lineCount === 1 ? t('list.linesOne') : t('list.linesCount', { count: formatNumber(o.lineCount, locale) })}</span>
+              </span>
             }
           >
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
-              {/* On the supplier's own list the day it was made is the name of the card. */}
-              {hideSupplier ? orderNo(o) : null}
-              <span className="tabular-nums">{t('list.delivery', { date: date(o.expectedDeliveryAt) })}</span>
-              {late(o)}
-              <span className="tabular-nums">{o.lineCount === 1 ? t('list.linesOne') : t('list.linesCount', { count: formatNumber(o.lineCount, locale) })}</span>
-            </div>
-            <div className="mt-1 flex items-center justify-between gap-3 text-muted">
-              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                {showMoney ? <span className="tabular-nums font-medium text-ink">{total(o.totalEstimated)}</span> : null}
-                {author(o) ? <span>{author(o)}</span> : null}
+            <div className="mt-1 flex items-end justify-between gap-3 text-muted">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                {showMoney ? <span className="font-medium text-ink">{total(o.totalEstimated)}</span> : null}
+                <span>{t('list.delivery', { date: date(o.expectedDeliveryAt) })}</span>
+                {late(o)}
                 {answer(o) ? <span data-testid="order-answer">{answer(o)}</span> : null}
               </span>
               {reorderable(o) ? (
