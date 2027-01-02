@@ -39,7 +39,7 @@ export function PeriodLine() {
           {t('period.title')}
         </h2>
         <div className="order-last flex min-w-0 basis-full flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm text-muted md:order-none md:flex-1 md:basis-0">
-          {q.isError ? (
+          {q.isLoadingError ? (
             <p role="status">{friendlyError(q.error, tc)}</p>
           ) : !p ? (
             <Skeleton delayed className="h-[3.1875rem] w-full md:h-5 md:w-96" />
@@ -82,7 +82,7 @@ export function PeriodLine() {
           )}
         </div>
       </div>
-      {q.isError ? (
+      {q.isLoadingError ? (
         <Button size="sm" variant="secondary" className="touch-target shrink-0" onClick={() => void q.refetch()}>
           {t('count.retry')}
         </Button>

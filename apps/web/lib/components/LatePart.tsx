@@ -25,7 +25,8 @@ import { friendlyError } from './errors';
  *   in the shape of the content.
  * - When something else is asked for (another range, another month), the last content keeps its
  *   room, unseen and unread, under `wait`: never the old sums under the new dates.
- * - `error` (what happened and one way to ask again) stands in that same room.
+ * - `error` (what happened and one way to ask again) stands in that same room, and only where there
+ *   is nothing to show: content that is here stays when a later refresh fails.
  */
 export function LatePart({
   children,
@@ -45,7 +46,8 @@ export function LatePart({
   const last = useRef<ReactNode>(null);
   if (children) last.current = children;
   const waiting = !children && !error;
-  const covered = !!error || (waiting && !!last.current);
+  const failed = !children && !!error;
+  const covered = failed || (waiting && !!last.current);
   const status = { role: 'status', 'aria-label': label ?? t('spinner.loading') };
   return (
     <div className={cn('relative grid grid-cols-1', className)} aria-busy={waiting || undefined}>
@@ -61,7 +63,7 @@ export function LatePart({
           {wait}
         </div>
       ) : null}
-      {error ? <div className="col-start-1 row-start-1 grid min-w-0">{error}</div> : null}
+      {failed ? <div className="col-start-1 row-start-1 grid min-w-0">{error}</div> : null}
     </div>
   );
 }

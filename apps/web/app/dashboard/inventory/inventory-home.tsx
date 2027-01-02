@@ -66,7 +66,7 @@ export function InventoryHome({ role }: { role: InventoryRole }) {
           </div>
           {current.isLoading ? (
             <Skeleton delayed className="h-9 w-28" />
-          ) : current.isError ? (
+          ) : current.isLoadingError ? (
             <Button variant="secondary" className="touch-target" onClick={() => void current.refetch()}>
               {t('count.retry')}
             </Button>

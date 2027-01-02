@@ -39,4 +39,11 @@ describe('LatePart', () => {
     expect(html).toContain('ניסיון נוסף');
     expect(html).not.toContain('aria-busy');
   });
+
+  it('what is here stays when only a later refresh failed', () => {
+    const html = part({ error: h(LateError, { error: new Error('x'), retry: () => undefined }) }, h('p', null, '53 חשבוניות'));
+    expect(html).toContain('53 חשבוניות');
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain('invisible');
+  });
 });

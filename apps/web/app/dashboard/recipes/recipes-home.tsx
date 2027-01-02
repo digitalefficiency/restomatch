@@ -131,7 +131,7 @@ function TargetBar({ data, canSetTarget }: { data: ListOutput; canSetTarget: boo
               className="w-24"
             />
             <span className="text-sm text-muted">%</span>
-            <Button size="sm" type="submit" loading={save.isPending}>
+            <Button size="sm" type="submit" variant="secondary" loading={save.isPending}>
               {t('target.save')}
             </Button>
           </form>
@@ -139,7 +139,8 @@ function TargetBar({ data, canSetTarget }: { data: ListOutput; canSetTarget: boo
           <span className="text-xl font-semibold tabular-nums text-ink">{pct(targetBp, locale)}</span>
         )}
         {canSetTarget && !editing ? (
-          <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+          // After saving, the keyboard is back on the button it came from.
+          <Button size="sm" variant="secondary" autoFocus={!save.isIdle} onClick={() => setEditing(true)}>
             {t('target.edit')}
           </Button>
         ) : null}

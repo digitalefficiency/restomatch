@@ -95,7 +95,8 @@ export function CountScreen({ viewer, initial }: { viewer: CountViewer; initial?
       </div>
     );
   }
-  if (current.isError) {
+  // Only when there is no count to show: a refresh that fails in the walk-in leaves the count where it is.
+  if (current.isLoadingError) {
     return (
       <div role="status">
         <EmptyState
