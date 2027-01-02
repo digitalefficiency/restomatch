@@ -6,7 +6,7 @@ builds what, in which files, and what to watch. `packages.json` is the same part
 
 ## Where it stands
 
-**2 January 2027, 13:15 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
+**2 January 2027, 14:00 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
 since today the joined request #435 and #433, #436, #440, #441, #412, #442, #443. Compared line by line, on `d0c8d387`, with
 what the owner approved: of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package
 changed each of them on purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The
@@ -24,10 +24,21 @@ What is left, in this order:
    and the five design branches without a conflict. On the new `main` (`b0950b4d`) it installs, passes the type check, builds
    and passes its browser tests (`UNSLOP-02` 17, `W1-12` 20, `smoke` 73). Pictures: `img/01-demo-approvals-{1440,390}-he.jpg`. Left: GitHub's
    browser job, compared by name, and then the merge.
-2. **The four product pictures (item 5) and the videos (item 2): after the five design branches** `claude/ui-1-small-repairs`,
-   `claude/ui-2-dates-fields`, `claude/ui-3-tables-touch`, `claude/ui-4-tabs-page-head` and `claude/ui-5-loading-dishes-empty`.
-   They change the decision bar, the tabs, the page heads and the number cards, so a picture taken before them would be old at
-   once. Each video needs the owner's approval.
+2. **The four product pictures (item 5), a still picture on the home page, and the videos (item 2): after the five design
+   branches** `claude/ui-1-small-repairs`, `claude/ui-2-dates-fields`, `claude/ui-3-tables-touch`, `claude/ui-4-tabs-page-head`
+   and `claude/ui-5-loading-dishes-empty`. They change the decision bar, the tabs, the page heads and the number cards, so a
+   picture taken before them would be old at once. Each video needs the owner's approval, and so does every changed text.
+   - **The still picture is new.** On 2 January, 13:40 UTC, the owner approved it in the chat of the coordinating session: the
+     home page shows a still picture of a real screen instead of the film, until there is a new film.
+   - **The 60-second film behind "צפו ב-60 שניות" goes too.** Looked at frame by frame on 2 January, in both languages: sums in
+     red, gold and orange, digits that spin up to the number and count once more near the end, a red line on the edge of cards,
+     and the screens of November, with a menu on top. Its ₪ stands on the left, as it should; in the two Hebrew loops it is on the
+     right inside the screen. The share, 1.5%, is in the film as it is in the site's own sample month.
+   - **Where:** `apps/web/lib/heroMedia.ts` (every file is pinned by its SHA-256 in `APPROVED_MEDIA_FILES`; `promoVideo: null`
+     already hides the button and shows the link to the demo on every width; `available: false` shows the moving drawing
+     `HeroMatch`, so the still picture needs a branch of its own), `apps/web/app/page.tsx` (two preloads, the button, the film),
+     `(marketing)/_components/{HeroVideo,PromoVideoButton}.tsx`; the tests `w3-06-promo-film.test.ts`, `w3-06b-hero.test.ts`,
+     `lib/__tests__/heroMedia.test.ts`, and in the browser `W3-06b.spec.ts` and `demo-path.spec.ts`.
 3. **A reading round over the newest texts**, after the same five: the money screens, the letters, the month close and the
    exports of #435, and the sentences of #442 about goods that did not come. Proposals only, and the owner sees them first.
 4. **`UNSLOP-10` (#415): after counsel's answer.** Then merge `main` into it and apply `with-invoices-cookies.patch`. Tried on
