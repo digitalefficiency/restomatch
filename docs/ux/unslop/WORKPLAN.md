@@ -6,7 +6,7 @@ builds what, in which files, and what to watch. `packages.json` is the same part
 
 ## Where it stands
 
-**2 January 2027, 14:00 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
+**2 January 2027, 14:40 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
 since today the joined request #435 and #433, #436, #440, #441, #412, #442, #443. Compared line by line, on `d0c8d387`, with
 what the owner approved: of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package
 changed each of them on purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The
@@ -34,6 +34,11 @@ What is left, in this order:
      red, gold and orange, digits that spin up to the number and count once more near the end, a red line on the edge of cards,
      and the screens of November, with a menu on top. Its ₪ stands on the left, as it should; in the two Hebrew loops it is on the
      right inside the screen. The share, 1.5%, is in the film as it is in the site's own sample month.
+   - **Rehearsed on 2 January**, on a build of `b0950b4d` with #444 and on a local database that holds the site's sample month as
+     a real month in the product: 150,000 purchases, 2,250 leak, 35 invoices checked, 13 with a gap. The pictures fit their places
+     in both languages: `img/05-home-still-he.jpg`, `img/05-features-pictures-he.jpg` (changed in the browser only). The tools, the
+     steps and the table "which picture where" are in `page/sample/README.md`. The real pictures are taken again after the five
+     branches, and the owner sees them before they go in.
    - **Where:** `apps/web/lib/heroMedia.ts` (every file is pinned by its SHA-256 in `APPROVED_MEDIA_FILES`; `promoVideo: null`
      already hides the button and shows the link to the demo on every width; `available: false` shows the moving drawing
      `HeroMatch`, so the still picture needs a branch of its own), `apps/web/app/page.tsx` (two preloads, the button, the film),
@@ -629,6 +634,22 @@ the cookie row under the side menu, the five tabs of "עלות מנה" that were
 marked "תצוגה" on the page "התראות", the filled green button on every invoice of `leaks/breakdown`, and "מוקד הבקרה של הכסף" at the
 foot of the monthly PDF. The taps that are not caught: see "Where it stands".
 
+- **On the counting screen the label "⟳ 1 ממתין" stays although everything is saved** (found on 2 January, on `main` since
+  November). One counted line is saved on the server after 0.3 seconds. Right then the label appears, and more than a minute
+  later it is still there, until the person leaves the screen. Nothing waits: the queue on the phone is empty. It floats over the
+  list and covers the name of an item, and its sheet says "ממתין לחיבור" on a connected phone. The cause: `mirrorRows`
+  (`apps/web/lib/pwa/fieldOutbox.ts`) removes the sent row with `store.remove` and does not announce it, so the label keeps the
+  number of the moment before. Announcing by hand in the browser makes it go away at once. One line and a test repair it.
+- **The monthly report on a phone cuts off the amounts** (found on 2 January). In "לפי ספק וסוג" the two tables have a least width
+  of 520 and 420 px, and a phone gives them 356. In the table of the kinds of gap the column "סכום" is outside, and in the table of
+  the suppliers so are the last three. Without the 420 the first one fits whole from 320 px up, in both languages
+  (`reports/monthly/page.tsx`, `min-w-[420px]`). The table of the suppliers fits at 390 px in Hebrew and is 25 px too wide in
+  English. None of the five design branches changes this page so far.
+- In English the gap's card on the invoice page names the item in Hebrew (`gap-card.tsx:81`), and so do the other lines of "The
+  invoice line" on the approvals desk. The catalogue has the English names, and the list of the desk shows them. `invoices.detail`
+  (`packages/api/src/routers/invoices.ts:809`) sends one name only.
+- On a phone the line that says with whom a gap is ("אצלכם יומיים, כי…") leaves its icon alone on a row above it (approvals desk).
+- English counts without a plural: "Ordered 9 bunch", "20 unit" (the counting screen).
 - The demo's invoice windows (detail, comparison, scan) are not announced as dialogs, do not hold the keyboard focus,
   and one Esc closes two of them (#409).
 - `MetricTile` aligns its figure to the right in English too. #409 corrects it inside the demo only.
