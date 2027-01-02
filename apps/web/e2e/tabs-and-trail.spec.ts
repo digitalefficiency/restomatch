@@ -261,17 +261,20 @@ for (const locale of ['he', 'en'] as const) {
 
     // A press on a tab that is cut in half opens it: the row waits for the click.
     const press = await scroller.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const t = el.querySelectorAll('a')[3]!.getBoundingClientRect();
+      el.scrollLeft = 0;
       const rtl = getComputedStyle(el).direction === 'rtl';
-      el.scrollLeft += t.left + t.width / 2 - (rtl ? r.left : r.right);
-      return { x: rtl ? r.left + t.width / 4 : r.right - t.width / 4, y: t.top + t.height / 2, at: el.scrollLeft };
+      const edge = el.getBoundingClientRect()[rtl ? 'left' : 'right'];
+      const middles = [...el.querySelectorAll('a')].map((a) => a.getBoundingClientRect()).map((t) => ({ x: t.left + t.width / 2, y: t.top + t.height / 2, w: t.width }));
+      const nth = middles.findIndex((t) => (rtl ? t.x < edge : t.x > edge));
+      const t = middles[nth]!;
+      el.scrollLeft += t.x - edge;
+      return { nth, x: edge + (rtl ? t.w : -t.w) / 4, y: t.y, at: el.scrollLeft };
     });
     await page.mouse.move(press.x, press.y);
     await page.mouse.down();
     expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(press.at);
     await page.mouse.up();
-    await expect(links.nth(3)).toHaveAttribute('aria-current', 'page');
+    await expect(links.nth(press.nth)).toHaveAttribute('aria-current', 'page');
     await expect.poll(async () => (await rowsOf(page))[0]).toMatchObject({ cut: 0, pageY: 0 });
 
     // Another section, opened from the row itself: it is whole again and the page did not move.
