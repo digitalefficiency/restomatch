@@ -294,12 +294,13 @@ export default async function LeakReportPage({
               </div>
             ) : null}
           </div>
-          {hero.pendingLinkCount > 0 ? (
-            <p className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
+          {/* Of a closed month these counts are the closing's: linked or answered since, it is a correction. */}
+          {!hero.closedAt && hero.pendingLinkCount > 0 ? (
+            <p data-testid="report-pending-link" className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
               {t('report.pending', { count: num(hero.pendingLinkCount), amount: ils(hero.pendingLinkIls) })}
             </p>
           ) : null}
-          {hero.awaitingQuestionCount > 0 ? (
+          {!hero.closedAt && hero.awaitingQuestionCount > 0 ? (
             <p data-testid="report-awaiting-question" className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">
               {t('report.awaitingQuestion', { count: num(hero.awaitingQuestionCount), amount: ils(hero.awaitingQuestionIls) })}{' '}
               <Link href="/dashboard/catalog/mapping" className="font-semibold text-primary underline-offset-2 hover:underline">

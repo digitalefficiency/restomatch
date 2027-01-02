@@ -51,7 +51,11 @@ beforeAll(async () => {
     timezone: 'Asia/Jerusalem',
     report: {
       ...report,
-      hero: { ...report.hero, leakIls: LEAK / 100, spendIls: SPEND / 100, leakPct: SHARE, invoiceCount: 9, matchedInvoiceCount: 8, invoicesWithLeak: 3 },
+      hero: {
+        ...report.hero, leakIls: LEAK / 100, spendIls: SPEND / 100, leakPct: SHARE, invoiceCount: 9, matchedInvoiceCount: 8, invoicesWithLeak: 3,
+        // What waited at the closing; today nothing does.
+        pendingLinkCount: 1, awaitingCountCount: 2, awaitingQuestionCount: 3,
+      },
       byType: [{ type: 'PRICE_HIGHER', count: 3, amountIls: LEAK / 100 }] as never,
       bySupplier: [
         { supplierId: A.supplierId, supplierName: A.supplierName, supplierNameEn: null, invoiceCount: 8, spendIls: SPEND / 100, leakIls: LEAK / 100, leakPct: SHARE },
@@ -95,6 +99,9 @@ describe('one number on every surface', () => {
       const out = await runTool(tool, { month: MONTH }, ctx);
       expect(JSON.stringify(out.data)).toContain('777.77');
       expect(JSON.stringify(out.data)).toContain('11111');
+      // What waited at the closing is not what waits today, so it is not said; the day of the closing is.
+      expect(JSON.stringify(out.data)).toContain(CLOSED_AT);
+      expect(JSON.stringify(out.data)).not.toMatch(/pendingLinkCount|awaitingQuestionCount/);
     }
     // The first day of the month after: "this month" is over, the month before is the whole closed one.
     const before = await leakComparison(db, A.restaurantId, NOW, 'he', -1);
@@ -136,6 +143,12 @@ describe('one number on every surface', () => {
     expect(p.sent).toMatchObject({ leakAgorot: 424200 });
     expect(p.email.text).toContain('4,242');
     expect(p.email.text).not.toContain('תיקונים');
+  });
+
+  it('what to do next is what waits today, not what waited at the closing', async () => {
+    const { nextActions } = await computeMonthlyReport(db, A.restaurantId, MONTH);
+    const waits = nextActions.filter((a) => ['linkPending', 'finishCounts', 'answerQuestions'].includes(a.code));
+    expect(waits).toEqual([]);
   });
 
   it('the month-close page says the same as the report', async () => {

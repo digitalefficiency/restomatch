@@ -124,26 +124,29 @@ export default async function LeakProofPage({
         </div>
       </Card>
 
-      {/* T4 — pending invoices: neutral, never an alarm. */}
-      <Card padding="lg" className="bg-surface-2" data-testid="proof-pending">
-        <h2 className="text-sm font-semibold text-ink">{t('pendingTitle')}</h2>
-        <p className="mt-1 text-sm text-muted">
-          {hero.pendingLinkCount > 0
-            ? t('pending', { count: hero.pendingLinkCount, amount: exact(hero.pendingLinkIls) })
-            : t('pendingNone')}
-        </p>
-        {/* G-08: held for a "זה אותו מוצר?" question — in neither leak nor spend. */}
-        {(hero.awaitingQuestionCount ?? 0) > 0 ? (
-          <p className="mt-1 text-sm text-muted" data-testid="proof-awaiting-question">
-            {t('awaitingQuestion', { count: hero.awaitingQuestionCount ?? 0, amount: exact(hero.awaitingQuestionIls ?? 0) })}{' '}
-            {canAnswer ? (
-              <Link href="/dashboard/catalog/mapping" className="font-medium text-primary underline-offset-2 hover:underline">
-                {t('awaitingQuestionCta')}
-              </Link>
-            ) : null}
+      {/* T4 — pending invoices: neutral, never an alarm. Of a closed month these counts are the closing's:
+          linked or answered since, it is a correction. */}
+      {hero.closedAt ? null : (
+        <Card padding="lg" className="bg-surface-2" data-testid="proof-pending">
+          <h2 className="text-sm font-semibold text-ink">{t('pendingTitle')}</h2>
+          <p className="mt-1 text-sm text-muted">
+            {hero.pendingLinkCount > 0
+              ? t('pending', { count: hero.pendingLinkCount, amount: exact(hero.pendingLinkIls) })
+              : t('pendingNone')}
           </p>
-        ) : null}
-      </Card>
+          {/* G-08: held for a "זה אותו מוצר?" question — in neither leak nor spend. */}
+          {(hero.awaitingQuestionCount ?? 0) > 0 ? (
+            <p className="mt-1 text-sm text-muted" data-testid="proof-awaiting-question">
+              {t('awaitingQuestion', { count: hero.awaitingQuestionCount ?? 0, amount: exact(hero.awaitingQuestionIls ?? 0) })}{' '}
+              {canAnswer ? (
+                <Link href="/dashboard/catalog/mapping" className="font-medium text-primary underline-offset-2 hover:underline">
+                  {t('awaitingQuestionCta')}
+                </Link>
+              ) : null}
+            </p>
+          ) : null}
+        </Card>
+      )}
 
       {/* The biggest catches, each finding linked to its invoice line (or the invoice). */}
       <section data-testid="proof-top">

@@ -17,7 +17,9 @@ const monthOf = (back: number) => {
   return new Date(Date.UTC(y, m - 1 - back, 1)).toISOString().slice(0, 7);
 };
 const CLOSED = monthOf(2);
+const LAST = monthOf(1);
 const OPEN = monthOf(0);
+const WAITED = 'E2E-WAITED';
 const day = (iso: string) => iso.split('-').reverse().join('.');
 
 const wipe = async () => {
@@ -25,30 +27,40 @@ const wipe = async () => {
   try {
     await sql`delete from leak_month_corrections where restaurant_id = (select id from restaurants where name = ${DEMO_RESTAURANT_NAME})`;
     await sql`delete from leak_month_snapshots where restaurant_id = (select id from restaurants where name = ${DEMO_RESTAURANT_NAME})`;
+    await sql`delete from invoices where invoice_number = ${WAITED}`;
   } finally {
     await sql.end();
   }
 };
+
+/** The job itself, as if it ran at `at`. */
+const closeMonths = (restaurantId: string, at: string) =>
+  execFileSync(
+    'pnpm',
+    ['--filter', '@restomatch/worker', 'exec', 'tsx', '-e',
+      `import { createDb } from '@restomatch/db';
+       import { closeRestaurantMonths } from './src/jobs/leakMonthClose';
+       closeRestaurantMonths(createDb(process.env.E2E_DATABASE_URL), '${restaurantId}', new Date('${at}')).then(
+         (res) => process.exit(res.failed.length ? 1 : 0), (e) => { console.error(e); process.exit(1); });`],
+    { env: { ...process.env, E2E_DATABASE_URL, DATABASE_URL: E2E_DATABASE_URL }, stdio: 'pipe' },
+  );
 
 test.beforeAll(async () => {
   await wipe();
   const sql = e2eSql();
   try {
     const [r] = await sql`select id from restaurants where name = ${DEMO_RESTAURANT_NAME}`;
+    // One more invoice waits for its order when the last month closes, and is gone afterwards.
+    await sql`insert into invoices (restaurant_id, supplier_id, invoice_number, invoice_date, source, status, total_excl_vat, vat_amount, total_incl_vat, created_at)
+      select ${r!.id}, s.id, ${WAITED}, ${`${LAST}-12T09:00:00Z`}::timestamptz, 'manual', 'parsed', 100, 18, 118, ${`${LAST}-12T09:00:00Z`}::timestamptz
+      from suppliers s where s.restaurant_id = ${r!.id} limit 1`;
     await sql`update restaurants set settings = jsonb_set(
       case jsonb_typeof(settings) when 'object' then settings when 'string' then (settings #>> '{}')::jsonb else '{}'::jsonb end,
       '{features,monthlyReport}', 'true'::jsonb, true) where id = ${r!.id}`;
-    // 12:00 UTC on the closing day of that month: nothing later is closed.
-    const at = `${monthOf(1)}-10T12:00:00Z`;
-    execFileSync(
-      'pnpm',
-      ['--filter', '@restomatch/worker', 'exec', 'tsx', '-e',
-        `import { createDb } from '@restomatch/db';
-         import { closeRestaurantMonths } from './src/jobs/leakMonthClose';
-         closeRestaurantMonths(createDb(process.env.E2E_DATABASE_URL), '${r!.id}', new Date('${at}')).then(
-           (res) => process.exit(res.failed.length ? 1 : 0), (e) => { console.error(e); process.exit(1); });`],
-      { env: { ...process.env, E2E_DATABASE_URL, DATABASE_URL: E2E_DATABASE_URL }, stdio: 'pipe' },
-    );
+    // 12:00 UTC on each month's own closing day: nothing later is closed.
+    closeMonths(r!.id, `${LAST}-10T12:00:00Z`);
+    closeMonths(r!.id, `${OPEN}-10T12:00:00Z`);
+    await sql`delete from invoices where invoice_number = ${WAITED}`;
     await sql`
       insert into leak_month_corrections (restaurant_id, snapshot_id, delta_agorot, reason, entity_type, entity_id, created_at)
       select s.restaurant_id, s.id, 2800, 'late_invoice', 'invoice', (jsonb_object_keys(s.payload->'invoices'))::uuid, now()
@@ -70,7 +82,7 @@ test.beforeEach(async ({ page }) => {
 test('a closed month: the number, its day, and what changed since beside it', async ({ page }) => {
   const errors = collectPageErrors(page);
   await page.goto(`/dashboard/reports/monthly?month=${CLOSED}`);
-  const words = he.status.closed.replace('{date}', day(`${monthOf(1)}-10`));
+  const words = he.status.closed.replace('{date}', day(`${LAST}-10`));
   await expect(page.getByTestId('report-status')).toContainText(words);
   const number = Number(await page.getByTestId('report-number').getAttribute('data-agorot'));
   const sql = e2eSql();
@@ -89,6 +101,20 @@ test('a closed month: the number, its day, and what changed since beside it', as
   await page.goto(`/dashboard/close?month=${CLOSED}`);
   await expect(page.getByTestId('close-gaps-status')).toHaveText(words);
   expect(errors).toEqual([]);
+});
+
+test('a closed month does not say that invoices wait: its counts are the closing’s', async ({ page }) => {
+  const sql = e2eSql();
+  const [snap] = await sql`select (s.payload #>> '{report,hero,pendingLinkCount}')::int as waited from leak_month_snapshots s
+    join restaurants r on r.id = s.restaurant_id where r.name = ${DEMO_RESTAURANT_NAME} and s.month = ${`${LAST}-01`}::date`.finally(() => sql.end());
+  expect(snap!.waited).toBeGreaterThan(0);
+
+  await page.goto('/dashboard/leaks/report?p=last_month');
+  await expect(page.getByTestId('report-freshness')).toContainText(day(`${OPEN}-10`));
+  await expect(page.getByTestId('report-pending-link')).toHaveCount(0);
+  await page.goto('/dashboard/leaks/proof?p=last_month');
+  await expect(page.getByTestId('closed-month-note')).toBeVisible();
+  await expect(page.getByTestId('proof-pending')).toHaveCount(0);
 });
 
 test('an open month says when it closes, the same on both pages', async ({ page }) => {

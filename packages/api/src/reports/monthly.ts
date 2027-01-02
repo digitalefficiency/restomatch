@@ -195,8 +195,8 @@ export async function computeMonthlyReport(
     nextActions.push({ code: 'linkPending', params: { count: today.hero.pendingLinkCount } });
   }
   // Waiting for its delivery's count: in neither leak nor spend, and not "nothing open".
-  if (report.hero.awaitingCountCount > 0) {
-    nextActions.push({ code: 'finishCounts', params: { count: report.hero.awaitingCountCount } });
+  if (today.hero.awaitingCountCount > 0) {
+    nextActions.push({ code: 'finishCounts', params: { count: today.hero.awaitingCountCount } });
   }
   // G-08: held invoices are in neither leak nor spend — say how many wait for an answer.
   if (today.hero.awaitingQuestionCount > 0) {
