@@ -11,8 +11,16 @@ import { describe, expect, it } from 'vitest';
  */
 const DASHBOARD = fileURLToPath(new URL('..', import.meta.url));
 
-/** Still in the old form: a file of requests that wait for an approval. A number here only goes down. */
-const WAITING: Record<string, number> = { 'approvals/pay-run/page.tsx': 2 };
+/**
+ * Still in the old form: the screens of the payments request (#447), which waits for an approval. The last three come
+ * with it and are named here, so that it does not matter which of the two is merged first. A number here only goes down.
+ */
+const WAITING: Record<string, number> = {
+  'approvals/pay-run/page.tsx': 2,
+  'approvals/pay-run/past/past-invoices.tsx': 1,
+  'approvals/pay-run/transfers/page.tsx': 1,
+  'approvals/pay-run/transfers/transfers.tsx': 1,
+};
 
 /** In the middle by design: the evidence panel of the approvals desk (the reference's `.ev-empty`). */
 const CENTRED = ['approvals/empty.tsx'];

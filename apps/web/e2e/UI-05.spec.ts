@@ -220,10 +220,10 @@ test('dish cost: the dishes begin in the upper two thirds of the window', async 
   await page.context().close();
 });
 
-test('the files for the bookkeeper: another range leaves the download button where it is, also when its answer fails', async ({ browser, baseURL }) => {
-  const moved: string[] = [];
-  const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
-  for (const width of [1440, 390] as const) {
+for (const width of [1440, 390] as const) {
+  test(`the files for the bookkeeper: another range leaves the download button where it is, also when its answer fails (${width})`, async ({ browser, baseURL }) => {
+    const moved: string[] = [];
+    const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
     for (const fails of [false, true]) {
       const page = await screen(browser, baseURL!, width);
       const movement = await watchMovement(page);
@@ -244,12 +244,12 @@ test('the files for the bookkeeper: another range leaves the download button whe
       const waiting = await movement.soFar();
       const after = await movement.found();
       await expect(fails ? summary.getByRole('alert') : summary.locator('dl')).toBeVisible();
-      moved.push(...(fails ? after : waiting).map((m) => `${width}, ${fails ? 'failed' : 'waiting'}: ${m}`));
+      moved.push(...(fails ? after : waiting).map((m) => `${fails ? 'failed' : 'waiting'}: ${m}`));
       await page.context().close();
     }
-  }
-  expect(moved).toEqual([]);
-});
+    expect(moved).toEqual([]);
+  });
+}
 
 test('a new order: suppliers that could not be read are not "no suppliers"', async ({ browser, baseURL }) => {
   const page = await screen(browser, baseURL!, 390);

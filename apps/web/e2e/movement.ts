@@ -35,9 +35,10 @@ function sampler() {
   };
   let hadFonts = false;
   const look = () => {
-    // Until its font is there a word is a few pixels narrower, and what stands beside it follows. That is no answer arriving.
+    // Until its font is there a word is a few pixels narrower or wider: what stands beside it follows, and a sentence may
+    // need one line more. That is no answer arriving, and no held answer comes before the font (see `hold`).
     const fonts = document.fonts.status === 'loaded';
-    const aligned = fonts && hadFonts;
+    const settled = fonts && hadFonts;
     hadFonts = fonts;
     const main = document.querySelector('main');
     if (main) {
@@ -51,9 +52,9 @@ function sampler() {
         const now = { top: box.top + window.scrollY, left: box.left + window.scrollX };
         const was = stood.get(el);
         stood.set(el, now);
-        if (!was) continue;
+        if (!was || !settled) continue;
         const by = Math.round(now.top - was.top);
-        const aside = aligned ? Math.round(now.left - was.left) : 0;
+        const aside = Math.round(now.left - was.left);
         // A pressed button is two pixels wider than before: its words are a little bolder.
         if (Math.abs(by) < 2 && Math.abs(aside) < 4) continue;
         const key = `${by} ${aside}`;
@@ -105,7 +106,10 @@ export async function watchMovement(page: Page): Promise<Movement> {
   page.on('requestfinished', (r) => done(r.url()));
   page.on('requestfailed', (r) => done(r.url()));
   await page.route('**/api/trpc/**', async (route) => {
-    if (wait) await new Promise((go) => setTimeout(go, wait));
+    if (wait) {
+      await new Promise((go) => setTimeout(go, wait));
+      await page.evaluate(() => document.fonts.ready.then(() => null)).catch(() => {});
+    }
     await (fails ? refuse(route) : route.continue()).catch(() => {});
   });
   await page.addInitScript(sampler);
