@@ -475,8 +475,9 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         };
       })}
     />
-  ) : (
-    <div className="flex min-h-10 flex-wrap items-end gap-2">
+  ) : mobile && !toolbar ? null : (
+    // A phone has none of the buttons: with no toolbar of the page's own there is no row, and no gap above the cards.
+    <div className={cn('flex min-h-10 flex-wrap items-end gap-2', form === 'both' && !toolbar && 'max-md:hidden')}>
       <div className="min-w-0 flex-1">{toolbar}</div>
       {!mobile ? (
         <div className={cn('flex items-center gap-2 pb-1', form === 'both' && 'max-md:hidden')}>
@@ -722,8 +723,9 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         // Rows and cells sit in a scroll container: the global focus outline is drawn inside them (DS3-00 hook).
         data-focus="inset"
         // `relative`: the screen-reader texts inside are absolute. Unframed, they held the page open far below a long table.
+        // Paper does not scroll: there the box is as high as its rows, and every row is printed.
         className={cn(
-          'relative max-h-[min(72dvh,900px)] overflow-auto rounded-card border border-line-rule bg-surface',
+          'relative max-h-[min(72dvh,900px)] overflow-auto rounded-card border border-line-rule bg-surface print:max-h-none print:overflow-visible',
           form === 'both' && 'hidden md:block print:block',
         )}
         data-table-scroll=""

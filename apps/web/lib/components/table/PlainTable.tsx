@@ -60,7 +60,8 @@ export interface PlainTableProps<Row> {
  */
 const WIDE_ONLY = 'hidden [@container(min-width:66em)]:table-cell';
 const NARROW_ONLY = '[@container(min-width:66em)]:hidden';
-const TIGHT = '[@container(max-width:65.99em)]:[--cell-px:8px] [@container(max-width:65.99em)]:[--edge-px:12px]';
+/** A sheet of paper is narrower than any screen that shows a table. */
+const TIGHT = '[@container(max-width:65.99em)]:[--cell-px:8px] [@container(max-width:65.99em)]:[--edge-px:12px] print:![--cell-px:6px]';
 const CELL = 'px-[var(--cell-px,16px)]';
 /** The first and the last cell keep their distance from the frame, also where the others stand closer. */
 const EDGE_START = 'ps-[var(--edge-px,var(--cell-px,16px))]';
@@ -253,7 +254,7 @@ export function PlainTable<Row>({
         // The rows stand in a box that can scroll: the focus outline is drawn inside it (DS3-00).
         data-focus="inset"
         className={cn(
-          'relative hidden overflow-x-auto rounded-card border border-line-rule bg-surface text-sm text-ink shadow-e1 [container-type:inline-size] md:block print:block',
+          'relative hidden overflow-x-auto rounded-card border border-line-rule bg-surface text-sm text-ink shadow-e1 [container-type:inline-size] md:block print:block print:overflow-visible',
           className,
         )}
       >
