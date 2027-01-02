@@ -121,10 +121,11 @@ function MonthDetails({ month: m, detail: d }: { month: LedgerMonth; detail: Non
   const locale = useLocale();
   const day = (iso: string) => formatDate(iso, locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const link = 'text-primary underline underline-offset-2';
-  // On a phone the amount ends the first line and the rest of the entry stands under it. On a tablet an entry has one
-  // line, so the lines stand 44 px apart: no link lies on the next one.
-  const list = 'space-y-1 max-md:space-y-2.5 md:[@media(pointer:coarse)]:space-y-6';
-  const second = 'text-xs max-md:order-last max-md:basis-full';
+  // In a phone's card the amount ends the first line and the rest of the entry stands under it. On a tablet an entry has
+  // one line, so the lines stand 44 px apart: no link lies on the next one. (Not `max-md`: a sheet of paper is as narrow
+  // as a phone, and it has the table.)
+  const list = 'space-y-1 [[data-row-card]_&]:space-y-2.5 md:[@media(pointer:coarse)]:space-y-6';
+  const second = 'text-xs [[data-row-card]_&]:order-last [[data-row-card]_&]:basis-full';
   return (
     <div className="rounded-lg bg-surface-2 p-3">
       <div className="grid gap-4 md:grid-cols-2">
@@ -195,7 +196,7 @@ type GridSupplier = LedgerGridData['suppliers'][number];
 function GridCell({ cell: c }: { cell: GridSupplier['cells'][number] }) {
   const t = useT(suppliersNs);
   const locale = useLocale();
-  const small = 'block text-xs font-normal max-md:text-sm';
+  const small = 'block text-xs font-normal [[data-row-card]_&]:text-sm';
   if (c.status.kind === 'empty') return <span className={cn(small, 'text-subtle')}>—</span>;
   return (
     <span className={cn(small, 'space-y-0.5')}>

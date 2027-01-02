@@ -105,9 +105,9 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outl
  *   above the cap; the bar shows count + Σ₪ (R-12). Actions get eligible rows only.
  * - J/K/↓/↑ (by `KeyboardEvent.code`), Space peek, X select, Enter open, Esc clear —
  *   only while focus is inside the table body.
+ * - Below 768 px the same columns render as a MobileCardList.
  * - Wider than its box (a tablet, English, large sums): the columns marked `fold` stand under the row's name, with
  *   their sort buttons in its header.
- * - Below 768 px the same columns render as a MobileCardList.
  */
 export function DataTable<Row>(props: DataTableProps<Row>) {
   const {
@@ -161,7 +161,8 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   const density = state.density ?? baseDensity;
   const visibleIds = state.cols ?? columns.filter((c) => !c.defaultHidden).map((c) => c.id);
   const visibleKey = visibleIds.join(',');
-  const visible = useMemo(
+  /** The columns that are switched on, folded or not: what an export holds. */
+  const chosen = useMemo(
     () => columns.filter((c) => c.identity || visibleKey.split(',').includes(c.id)),
     [columns, visibleKey],
   );
@@ -178,11 +179,14 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   const activeIndex = state.sel ? pageRows.findIndex((r) => rowKey(r) === state.sel) : -1;
   const peekRow = peek && state.peek ? rows.find((r) => rowKey(r) === state.peek) : undefined;
 
-  const folds = useMemo(() => visible.filter((c) => c.fold && !c.identity), [visible]);
+  const folds = useMemo(() => chosen.filter((c) => c.fold && !c.identity), [chosen]);
   const fold = useFold(scroller, !mobile && folds.length > 0, `${visibleKey}|${density}|${locale}`, pageRows);
   const isFolded = fold === 'folded' || fold === 'tight';
-  /** The columns that have a place of their own. */
-  const placed = useMemo(() => (isFolded ? visible.filter((c) => !folds.includes(c)) : visible), [isFolded, visible, folds]);
+  /** The columns that have a place of their own. A new list at every step of the folding: that is what draws the rows again. */
+  const visible = useMemo(
+    () => (fold === 'folded' || fold === 'tight' ? chosen.filter((c) => !folds.includes(c)) : [...chosen]),
+    [fold, chosen, folds],
+  );
 
   useScrollMemory(scroller, id, status === 'ready' && !mobile);
 
@@ -261,7 +265,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   };
 
   const exportCsv = () => {
-    const cols = visible;
+    const cols = chosen;
     const t = totals
       ? { label: copy.totals(totals.count), columnId: totals.columnId, sumAgorot: totals.sumAgorot }
       : undefined;
@@ -443,7 +447,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     );
   };
 
-  const colCount = placed.length + (selectable ? 1 : 0) + (rowActions ? 1 : 0);
+  const colCount = visible.length + (selectable ? 1 : 0) + (rowActions ? 1 : 0);
 
   const toolbarRow = batchMode ? (
     <BatchBar
@@ -578,7 +582,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
                 </label>
               </td>
             ) : null}
-            {placed.map((c, ci) => bodyCell(c, row, !selectable && ci === 0 ? rail : undefined))}
+            {visible.map((c, ci) => bodyCell(c, row, !selectable && ci === 0 ? rail : undefined))}
             {rowActions ? (
               <td className="sticky end-0 z-10 w-px whitespace-nowrap bg-inherit px-2">
                 <div className={cn('flex items-center justify-end gap-1', 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100', active && 'opacity-100')}>
@@ -626,7 +630,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         );
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `peek` content and the row helpers are derived from these
-    [pageRows, placed, folds, fold, density, selected, state.sel, batchMode, rules, rowActions, rowTone, columns, captionId, onRetry, activeIndex, hasPeek],
+    [pageRows, visible, density, selected, state.sel, batchMode, rules, rowActions, rowTone, columns, captionId, onRetry, activeIndex, hasPeek],
   );
 
   const openCard = onOpen ?? (peek ? (row: Row) => update({ sel: rowKey(row), peek: rowKey(row) }) : undefined);
@@ -708,7 +712,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     bodyRows = dataRows;
   }
 
-  const totalsCol = totals ? placed.find((c) => c.id === totals.columnId) : undefined;
+  const totalsCol = totals ? visible.find((c) => c.id === totals.columnId) : undefined;
 
   return (
     <div className={cn('space-y-3', className)} data-table={id}>
@@ -760,7 +764,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
                   </label>
                 </th>
               ) : null}
-              {placed.map(headerCell)}
+              {visible.map(headerCell)}
               {rowActions ? (
                 <th scope="col" className="sticky end-0 top-0 z-30 border-b border-line bg-surface px-2">
                   <span className="sr-only">{copy.actions}</span>
@@ -775,7 +779,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
             <tfoot>
               <tr className={cn(ROW_H[density], COARSE, 'font-semibold text-ink')} data-totals="">
                 {selectable ? <td className={cn('sticky bottom-0 start-0 z-30 border-t-4 border-double border-fg bg-surface', SELECT_W)} /> : null}
-                {placed.map((c, i) =>
+                {visible.map((c, i) =>
                   c.id === totals.columnId ? (
                     <td key={c.id} data-totals-cell="" className={cn(NUM_ALIGN, 'sticky bottom-0 z-20 whitespace-nowrap border-t-4 border-double border-fg bg-surface px-[var(--cell-px,16px)]')}>
                       <NumValue value={totals.sumAgorot} kind="money" decimals={c.decimals} />
