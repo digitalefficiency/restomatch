@@ -23,7 +23,7 @@ function ProductLink({ item, look, inline = false }: { item: Item; look: string;
     <Link
       href={`/dashboard/products/${item.productId}`}
       data-row-link={inline ? 'inline' : ''}
-      className={cn('break-words rounded text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60', look)}
+      className={cn('rounded text-primary [overflow-wrap:anywhere] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60', look)}
       lang="he"
     >
       {nameOf(item)}
@@ -55,10 +55,10 @@ export function ItemName({ item }: { item: Item }) {
   if (hasOneName(item)) return <ProductLink item={item} look="hover:underline" />;
   return (
     <>
-      <span className="break-words text-ink" lang="he">
+      <span className="text-ink [overflow-wrap:anywhere]" lang="he">
         {item.supplierNameRaw}
       </span>
-      <span className="block break-words text-xs font-normal text-muted">
+      <span className="block text-xs font-normal text-muted [overflow-wrap:anywhere]">
         <ItemProduct item={item} />
       </span>
     </>

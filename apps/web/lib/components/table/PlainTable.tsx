@@ -58,8 +58,11 @@ export interface PlainTableProps<Row> {
  */
 const WIDE_ONLY = 'hidden [@container(min-width:66em)]:table-cell';
 const NARROW_ONLY = '[@container(min-width:66em)]:hidden';
-const TIGHT = '[@container(max-width:65.99em)]:[--cell-px:10px]';
+const TIGHT = '[@container(max-width:65.99em)]:[--cell-px:8px] [@container(max-width:65.99em)]:[--edge-px:12px]';
 const CELL = 'px-[var(--cell-px,16px)]';
+/** The first and the last cell keep their distance from the frame, also where the others stand closer. */
+const EDGE_START = 'ps-[var(--edge-px,var(--cell-px,16px))]';
+const EDGE_END = 'pe-[var(--edge-px,var(--cell-px,16px))]';
 
 const isNumber = (c: { kind?: string }) => c.kind === 'money' || c.kind === 'number';
 const none = (v: React.ReactNode) => v == null || v === false || v === '' || v === 'na';
@@ -95,10 +98,11 @@ export function PlainTable<Row>({
   const folds = columns.filter((c) => c.fold);
   const Name = nameIsHeader ? 'th' : 'td';
   const pad = align === 'top' ? 'py-2.5 align-top' : 'py-1.5 align-middle';
-  /** A field of colour fills its cell; the last one leaves the same room as any cell before the frame. */
-  const field = (c: PlainColumn<Row>) => cn('px-0.5 text-center', c === columns.at(-1) && 'pe-[var(--cell-px,16px)]');
+  const last = columns.filter((c) => !c.fold).at(-1);
+  /** The room beside what stands in the column. A field of colour (`tint`) fills its cell. */
+  const sides = (c: PlainColumn<Row>) => cn(c.tint ? 'px-0.5 text-center' : CELL, c === columns[0] && EDGE_START, c === last && EDGE_END);
   const place = (c: PlainColumn<Row>) =>
-    cn(c.tint ? cn(field(c), 'py-1') : cn(CELL, pad, isNumber(c) && cn(NUM_ALIGN, 'whitespace-nowrap')), c.width, c.fold && WIDE_ONLY);
+    cn(sides(c), c.tint ? 'py-1' : cn(pad, isNumber(c) && cn(NUM_ALIGN, 'whitespace-nowrap')), c.width, c.fold && WIDE_ONLY);
 
   /** The columns that have no room, under the name. A state is known by its look: only a screen reader hears its name. */
   const folded = (value: (c: PlainColumn<Row>) => React.ReactNode) => {
@@ -123,14 +127,14 @@ export function PlainTable<Row>({
       <Name
         key={name.id}
         scope={nameIsHeader ? 'row' : undefined}
-        className={cn(CELL, pad, edge, 'sticky start-0 z-10 min-w-[9rem] bg-inherit text-start font-medium text-ink', name.width)}
+        className={cn(sides(name), pad, edge, 'sticky start-0 z-10 min-w-[8rem] bg-inherit text-start font-medium text-ink [overflow-wrap:anywhere]', name.width)}
       >
         {to !== undefined ? (
-          <Link href={to} scroll={scroll} data-row-link={none(small) && facts === null ? '' : 'inline'} className={cn('break-words hover:text-primary', align === 'top' && 'items-start')}>
+          <Link href={to} scroll={scroll} data-row-link={none(small) && facts === null ? '' : 'inline'} className={cn('hover:text-primary', align === 'top' && 'items-start')}>
             {view(name.cell(row))}
           </Link>
         ) : (
-          <span className="break-words">{view(name.cell(row))}</span>
+          view(name.cell(row))
         )}
         {none(small) ? null : <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-normal text-muted">{small}</div>}
         {facts}
@@ -166,14 +170,14 @@ export function PlainTable<Row>({
             )
           : [
               nameCell(r, edge),
-              <td key="instead" colSpan={columns.length - 1} className={cn(CELL, pad, edge)}>
+              <td key="instead" colSpan={columns.length - 1} className={cn(CELL, EDGE_END, pad, edge)}>
                 {message}
               </td>,
             ]}
       </tr>,
       none(more) ? null : (
         <tr key={`${rowKey(r)}-under`}>
-          <td colSpan={columns.length} className={cn(CELL, 'pb-3', line)}>
+          <td colSpan={columns.length} className={cn(EDGE_START, EDGE_END, 'pb-3', line)}>
             {/* It takes the width of the table and never sets it. */}
             <div className="[contain:inline-size]">{more}</div>
           </td>
@@ -262,7 +266,8 @@ export function PlainTable<Row>({
                   data-col={c.id}
                   className={cn(
                     'border-b border-line text-caption font-medium text-fg-tertiary',
-                    c.tint ? field(c) : cn(CELL, isNumber(c) ? 'text-right' : 'text-start'),
+                    sides(c),
+                    c.tint ? '' : isNumber(c) ? 'text-right' : 'text-start',
                     // Not above the names below it: the 44 px of the first one reach into this line.
                     c === name && 'sticky start-0 z-10 bg-inherit',
                     c.width,
@@ -277,7 +282,7 @@ export function PlainTable<Row>({
               <tr className="h-[var(--row-h,48px)] bg-surface-2 font-semibold text-ink" data-testid={total.testId}>
                 {columns.map((c) =>
                   c === name ? (
-                    <th key={c.id} scope="row" className={cn(CELL, 'sticky start-0 z-10 border-b border-line bg-inherit py-1.5 text-start')}>
+                    <th key={c.id} scope="row" className={cn(sides(c), 'sticky start-0 z-10 border-b border-line bg-inherit py-1.5 text-start')}>
                       {total.label}
                       {folded((c) => total.cells[c.id])}
                     </th>

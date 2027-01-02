@@ -28,28 +28,38 @@ export type Fold = 'guess' | (typeof FOLDS)[number];
 /**
  * Is the table wider than its box? Measured, and not read from the width of the screen, so the answer also holds in
  * English, in every density, for long sums and when columns were switched off. `layout` changes when the columns
- * themselves do: then everything is measured from the start. Other rows can only fold the table, never open it again, so
- * it does not change its form back and forth between filters.
+ * themselves do: then everything is measured from the start, and again once the page's own font has replaced the one it
+ * first stood in. Other rows can only fold the table, never open it again, so it does not change its form back and forth
+ * between filters.
  */
 export function useFold(box: RefObject<HTMLElement | null>, foldable: boolean, layout: string, rows: unknown): Fold {
   const [fold, setFold] = useState<Fold>(foldable ? 'guess' : 'open');
   /** The width that each form asked for when it did not fit. */
   const need = useRef<Partial<Record<Fold, number>>>({});
+  const [fonts, setFonts] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!foldable || !document.fonts) return;
+    const arrived = () => setFonts((n) => n + 1);
+    document.fonts.addEventListener('loadingdone', arrived);
+    return () => document.fonts.removeEventListener('loadingdone', arrived);
+  }, [foldable]);
 
   // Both effects run before anything is painted: the first lays every column out, the second looks whether they fit.
   useLayoutEffect(() => {
     need.current = {};
     setFold('open');
-  }, [foldable, layout]);
+  }, [foldable, layout, fonts]);
 
   useLayoutEffect(() => {
     const el = box.current;
     if (!foldable || fold === 'guess' || !el) return;
+    const table = el.querySelector('table');
     const look = () => {
       const now = FOLDS.indexOf(fold);
       const wider = FOLDS.slice(0, now).find((f) => el.clientWidth >= (need.current[f] ?? 0));
       if (wider) return setFold(wider);
-      const width = el.querySelector('table')?.offsetWidth ?? 0;
+      const width = table?.offsetWidth ?? 0;
       const next = FOLDS[now + 1];
       if (width <= el.clientWidth || !next) return;
       need.current[fold] = width;
@@ -58,8 +68,9 @@ export function useFold(box: RefObject<HTMLElement | null>, foldable: boolean, l
     look();
     const watch = new ResizeObserver(look);
     watch.observe(el);
+    if (table) watch.observe(table);
     return () => watch.disconnect();
-  }, [box, foldable, fold, layout, rows]);
+  }, [box, foldable, fold, layout, fonts, rows]);
 
   return fold;
 }

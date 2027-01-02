@@ -781,7 +781,7 @@ function MobileCards({
               oneName && locked ? undefined : (
                 <>
                   {oneName ? null : (
-                    <div className={cn('w-full break-words', dim)}>
+                    <div className={cn('w-full', dim)}>
                       <ItemProduct item={it} />
                     </div>
                   )}

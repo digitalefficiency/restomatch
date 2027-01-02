@@ -96,7 +96,7 @@ export function RowCard({
   className,
   ...rest
 }: RowCardProps) {
-  const name = <span className="min-w-0 break-words">{title}</span>;
+  const name = <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>;
   const nameClass = 'min-w-0 flex-[1_1_9rem] text-start text-base font-semibold text-ink';
   // 44 px to press in the room of one line of text: the margin gives the rest back. `after` carries it over the whole card.
   const press = cn(nameClass, '-my-2.5 flex min-h-11 items-center py-2.5', reach === 'card' && 'after:absolute after:inset-0');
@@ -122,7 +122,7 @@ export function RowCard({
           </div>
         ) : null}
       </div>
-      {note != null ? <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">{note}</div> : null}
+      {note != null ? <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted [overflow-wrap:anywhere]">{note}</div> : null}
       {figures.length > 0 ? (
         <dl className={cn('mt-3 flex flex-wrap gap-x-3 gap-y-2', align === 'top' ? 'items-start' : 'items-end')}>
           {figures.map((f) => (
@@ -135,7 +135,7 @@ export function RowCard({
       ) : null}
       {lines.length > 0 ? (
         // 10 px: here the 44 px of the name end, so nothing in the first line lies on them.
-        <dl className="mt-2.5 space-y-1 tabular-nums">
+        <dl className="mt-2.5 space-y-1 tabular-nums [overflow-wrap:anywhere]">
           {lines.map((f) => (
             <div key={f.id} data-fact={f.id}>
               <dt className="inline text-muted">{f.name}:</dt> <dd className="inline text-ink">{f.value}</dd>

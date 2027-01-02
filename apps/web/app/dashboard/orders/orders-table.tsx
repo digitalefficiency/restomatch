@@ -159,18 +159,19 @@ export function OrdersTable({
   return (
     <>
       <Card elevated padding="none" className="hidden overflow-x-auto md:block">
-        <table className="w-full text-start text-sm">
+        {/* On a tablet the cells stand closer: nine columns in 718 px. */}
+        <table className="w-full text-start text-sm [--cell-px:12px] max-lg:[--cell-px:8px]">
           <thead>
             <tr className="border-b border-line text-xs text-subtle ltr:uppercase ltr:tracking-wide">
               {/* Wide enough for a two-word name on one line. */}
-              {!hideSupplier && <th scope="col" className="w-1/5 px-3 py-3 first:ps-4 text-start font-medium">{t('columns.supplier')}</th>}
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.ref')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.created')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.status')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('w2.answer.column')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-start font-medium">{t('columns.expectedDelivery')}</th>
-              <th scope="col" className="px-3 py-3 first:ps-4 text-right font-medium">{t('columns.lines')}</th>
-              {showMoney ? <th scope="col" className="px-3 py-3 first:ps-4 text-right font-medium">{t('columns.total')}</th> : null}
+              {!hideSupplier && <th scope="col" className="w-1/5 px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.supplier')}</th>}
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.ref')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.created')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.status')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('w2.answer.column')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-start font-medium">{t('columns.expectedDelivery')}</th>
+              <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-right font-medium">{t('columns.lines')}</th>
+              {showMoney ? <th scope="col" className="px-[var(--cell-px)] py-3 first:ps-4 text-right font-medium">{t('columns.total')}</th> : null}
               {canReorder ? (
                 <th scope="col" className="w-14 px-2 py-3">
                   <span className="sr-only">{t('columns.actions')}</span>
@@ -187,7 +188,7 @@ export function OrdersTable({
                 data-row-id={o.id}
               >
                 {!hideSupplier && (
-                  <td className="px-3 py-3 first:ps-4 font-medium text-ink">
+                  <td className="min-w-28 px-[var(--cell-px)] py-3 first:ps-4 font-medium text-ink [overflow-wrap:anywhere]">
                     {/* The row's one link, stretched over the whole row. */}
                     <Link
                       href={`/dashboard/orders/${o.id}`}
@@ -198,12 +199,12 @@ export function OrdersTable({
                     </Link>
                   </td>
                 )}
-                <td className="px-3 py-3 first:ps-4 text-muted">
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 text-muted">
                   <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
                     #{poRefOf(o.id)}
                   </bdi>
                 </td>
-                <td className="px-3 py-3 first:ps-4 tabular-nums text-muted">
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 tabular-nums text-muted">
                   {hideSupplier ? (
                     <Link
                       href={`/dashboard/orders/${o.id}`}
@@ -216,19 +217,19 @@ export function OrdersTable({
                     date(o.createdAt)
                   )}
                 </td>
-                <td className="px-3 py-3 first:ps-4">
+                <td className="px-[var(--cell-px)] py-3 first:ps-4">
                   <OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />
                   {author(o) ? <span className="ms-2 text-xs text-muted">{author(o)}</span> : null}
                 </td>
-                <td className="px-3 py-3 first:ps-4 text-muted min-[1400px]:whitespace-nowrap" data-testid="order-answer">{answer(o) ?? '—'}</td>
-                <td className="px-3 py-3 first:ps-4 tabular-nums text-muted">
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 text-muted min-[1400px]:whitespace-nowrap" data-testid="order-answer">{answer(o) ?? '—'}</td>
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 tabular-nums text-muted">
                   <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
                     {date(o.expectedDeliveryAt)}
                     {late(o)}
                   </span>
                 </td>
-                <td className="px-3 py-3 first:ps-4 text-right tabular-nums text-muted">{formatNumber(o.lineCount, locale)}</td>
-                {showMoney ? <td className="px-3 py-3 first:ps-4 text-right tabular-nums text-ink">{total(o.totalEstimated)}</td> : null}
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 text-right tabular-nums text-muted">{formatNumber(o.lineCount, locale)}</td>
+                {showMoney ? <td className="px-[var(--cell-px)] py-3 first:ps-4 text-right tabular-nums text-ink">{total(o.totalEstimated)}</td> : null}
                 {canReorder ? (
                   <td className="px-2 py-0 text-end">
                     {reorderable(o) ? (

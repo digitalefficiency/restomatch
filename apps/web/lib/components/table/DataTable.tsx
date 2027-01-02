@@ -415,7 +415,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
           <div className={cn('flex flex-wrap items-center gap-x-2', under.length > 0 && (density === 'compact' ? 'py-1' : 'py-2'))}>
             {/* Wraps to 2 lines before it truncates; a compact row has room for one. */}
             <span
-              className={cn('break-words font-medium text-ink', density === 'compact' ? 'line-clamp-1' : 'line-clamp-2')}
+              className={cn('font-medium text-ink [overflow-wrap:anywhere]', density === 'compact' ? 'line-clamp-1' : 'line-clamp-2')}
               title={typeof content === 'string' ? content : undefined}
             >
               {content}
