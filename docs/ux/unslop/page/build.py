@@ -192,7 +192,7 @@ page = f'''<!DOCTYPE html>
 <p class="note">כל הסעיפים נבנו. מסעיפים 1 ו-5 נשאר חלק להמשך, והוא כתוב לידם.</p>
 <ol>{''.join(row(n) for n in sorted(ITEMS))}</ol></section>
 <section id="found" aria-labelledby="found-t"><div class="title"><h2 id="found-t">נמצא בדרך</h2></div>
-<p class="note">הדברים האלה לא היו בדוח, ולכן לא נבנו. אפשר לאשר כל אחד מהם בנפרד. שבעה שהיו כאן כבר תוקנו ומוזגו. את התיקון להקשות שלא נתפסות אישרתם ב-02.01, והוא ב<a href="{GH}/pull/443">בקשה #443</a>.</p>
+<p class="note">הדברים האלה לא היו בדוח, ולכן לא נבנו. אפשר לאשר כל אחד מהם בנפרד. שמונה שהיו כאן כבר תוקנו ומוזגו. האחרון הוא ההקשות שלא נתפסות, <a href="{GH}/pull/443">בבקשה #443</a>.</p>
 <ul class="found">{''.join(f'<li><b>{e(a)}</b>{e(b)}</li>' for a, b in FOUND)}</ul></section>
 </main>
 <dialog id="big" aria-labelledby="bigt"><div class="bar"><h2 id="bigt"></h2>{WHICH}<button type="button" id="close">סגירה</button></div><div class="pan" tabindex="0"><img id="bigi" alt=""></div></dialog>

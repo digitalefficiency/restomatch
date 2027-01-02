@@ -6,11 +6,11 @@ builds what, in which files, and what to watch. `packages.json` is the same part
 
 ## Where it stands
 
-**2 January 2027, 12:45 UTC. `main` is `d0c8d387`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
-since today the joined request #435 and #433, #436, #440, #441, #412, #442. Compared line by line with what the owner approved:
-of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package changed each of them on
-purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The live site follows when
-the owner uploads. New work starts from `main`.
+**2 January 2027, 13:15 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
+since today the joined request #435 and #433, #436, #440, #441, #412, #442, #443. Compared line by line, on `d0c8d387`, with
+what the owner approved: of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package
+changed each of them on purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The
+live site follows when the owner uploads. New work starts from `main`.
 
 What is left, in this order:
 
@@ -20,8 +20,9 @@ What is left, in this order:
    `814df978`: 1440, 1024, 768, 390 and 320 px in both languages, the dates on every demo page, the type check, the whole web unit
    suite (5,832 passed, 1 skipped) and the nine browser test files that open the demo (248 passed, one failed:
    `a11y.spec.ts:303`, which fails by chance on `main` too, 5 of 12 runs there and 6 of 12 here, because it measures the menu's
-   badges while they fade in). The commit after it changes the opening words of one sentence, in both languages. It joins #443,
-   #415 and the five design branches without a conflict. Pictures: `img/01-demo-approvals-{1440,390}-he.jpg`. Left: GitHub's
+   badges while they fade in). The commit after it changes the opening words of one sentence, in both languages. It joins #415
+   and the five design branches without a conflict. On the new `main` (`b0950b4d`) it installs, passes the type check, builds
+   and passes its browser tests (`UNSLOP-02` 17, `W1-12` 20, `smoke` 73). Pictures: `img/01-demo-approvals-{1440,390}-he.jpg`. Left: GitHub's
    browser job, compared by name, and then the merge.
 2. **The four product pictures (item 5) and the videos (item 2): after the five design branches** `claude/ui-1-small-repairs`,
    `claude/ui-2-dates-fields`, `claude/ui-3-tables-touch`, `claude/ui-4-tabs-page-head` and `claude/ui-5-loading-dishes-empty`.
@@ -36,9 +37,10 @@ What is left, in this order:
    Nobody changes those lines before the answer.
 6. **The list "Found on the way"**, each line only with a yes of its own.
 
-**Taps that are not caught** are no longer a matter of this batch. The owner approved the repair on 2 January in the chat of the
-coordinating session, and it is in #443 together with Next 15.5.31. `lost-taps.patch` stays here as a record; nobody builds
-it a second time.
+**Taps that are not caught: repaired in `main` since 2 January, 12:53 UTC** (#443, together with Next 15.5.31). The owner approved
+it in the chat of the coordinating session. Counted here again on two finished builds, the supplier's page, the settings and the
+credits: 9 of 120 taps lost without the repair, 0 of 120 with it. `lost-taps.patch` stays as a record; nobody builds it a second
+time.
 
 **The browser job of `08cc7569`** (job 164553419652, compared by name): 1,100 passed and 3 failed. The old `main` had 627 and 61.
 None of the three comes from this batch:
@@ -702,7 +704,7 @@ foot of the monthly PDF. The taps that are not caught: see "Where it stands".
   settings) lost none of 68 this time, on either build. The patch installs with a frozen lockfile, the guard test passes and
   so does the build.
 
-  The owner said yes on 2 January, and the repair is in #443, renamed for Next 15.5.31. An update of Next inside 15.5 stops at `pnpm install` until the patch is renamed; 16.3.0 or
+  The owner said yes on 2 January, and the repair is in `main` (#443), renamed for Next 15.5.31. An update of Next inside 15.5 stops at `pnpm install` until the patch is renamed; 16.3.0 or
   newer no longer needs it.
 - A receiver who works on a computer reads "קבלת סחורה" in the side menu, the browser tab and the breadcrumb, and "קבלות"
   as the title of that page. On the phone the bar and the title agree. The name in the menu would have to follow the role.
