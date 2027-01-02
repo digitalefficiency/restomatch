@@ -146,6 +146,8 @@ test.describe('login', () => {
     await expect(page.locator('form:has(#password) button[type="submit"]')).toHaveCount(1);
     await page.locator('input[name="password"]').fill('wrong-3');
     await page.locator('input[name="password"]').press('Enter');
+    // The address says CredentialsSignin since the first attempt: the field emptied again is the ANSWER to this one.
+    await expect(page.locator('input[name="password"]')).toHaveValue('');
     await expect(page).toHaveURL(/error=CredentialsSignin/);
     await expect(page).not.toHaveURL(/check-email/);
     // "שכחתם?" sits on the password label row at 14 px; the eye toggle is 44 px.
@@ -159,6 +161,31 @@ test.describe('login', () => {
     await expect(page.locator('input[name="password"]')).toHaveAttribute('type', 'text');
     await expect(eye.or(page.getByRole('button', { name: 'הסתרת הסיסמה' }))).toHaveAttribute('aria-pressed', 'true');
   });
+
+  for (const script of [true, false]) {
+    test.describe(script ? 'with the page script' : 'before the page script has loaded', () => {
+      test.use({ javaScriptEnabled: script });
+
+      test('after two wrong passwords, Enter with the right one signs in', async ({ page }) => {
+        // Five wrong ones in a row lock the account: count from none, not from the test above.
+        await ensurePasswordUser({ email, password: PASSWORD });
+        await setLocale(page, 'he');
+        await page.goto('/login');
+        const password = page.locator('input[name="password"]');
+        for (const wrong of ['wrong-1', 'wrong-2']) {
+          await page.locator('input[name="email"]').fill(email);
+          await password.fill(wrong);
+          await password.press('Enter');
+          await expect(password).toHaveValue('');
+        }
+        // The e-mail link is offered ABOVE the form now: first in page order, and still not what Enter presses.
+        await expect(page.getByTestId('magic-fallback')).toBeVisible();
+        await password.fill(PASSWORD);
+        await password.press('Enter');
+        await expect(page).toHaveURL(/\/dashboard/);
+      });
+    });
+  }
 
   test('the email-link button uses the same field → check-email names the masked address with a 30 s resend', async ({ page }) => {
     await setLocale(page, 'he');

@@ -15,6 +15,7 @@ import { RememberMe } from '../(auth)/_components/RememberMe';
 import { requestLoginCode } from './_lib/sendLoginCode';
 import { PasskeyButton } from '../(auth)/_components/PasskeyButton';
 import { passkeysEnabled } from '../(auth)/_lib/passkeys';
+import { EnterSubmit } from '../(auth)/_components/EnterSubmit';
 import { OutsideSubmitButton } from '../(auth)/_components/OutsideSubmitButton';
 import { SubmitButton } from '../(auth)/_components/SubmitButton';
 import { PwaSessionGuard } from '@/lib/pwa/PwaSessionGuard';
@@ -226,6 +227,8 @@ export default async function LoginPage({ searchParams }: PageProps) {
         <Notice tone="error" id="login-error">
           <p>{t('login.errors.credentials')}</p>
           <p className="mt-1 text-ink">{t('signin.lockoutHint')}</p>
+          {/* The link button stands before the form, so Enter would press it: this one is first, and tries the password. */}
+          <EnterSubmit form="login-form" />
           <OutsideSubmitButton
             form="login-form"
             variant="secondary"
@@ -240,8 +243,9 @@ export default async function LoginPage({ searchParams }: PageProps) {
       ) : null}
 
       {/* ONE form, ONE email field (auth-05). The password submit is the form's
-          ONLY in-tree submit, so Enter always tries the password; the email-link
-          buttons sit outside and join the same form through form="login-form". */}
+          ONLY in-tree submit; the email-link buttons sit outside and join the same
+          form through form="login-form". Enter always tries the password: the two
+          buttons below come after it, and the one above has EnterSubmit before it. */}
       <form id="login-form" action={passwordAction} className="space-y-4">
         <Field
           label={t('login.email')}
