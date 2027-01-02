@@ -61,7 +61,7 @@ const supplierToAsk = () =>
       group by 1 order by 2 desc, 1 limit 1`,
   );
 
-test("a supplier's sheet of credit requests: every request is on the paper", async ({ page }) => {
+test("a supplier's sheet of credit requests: every request is on the paper, and on a phone the sums are in sight", async ({ page }) => {
   const { id } = await supplierToAsk();
   await page.goto(`/dashboard/recovery/sheet/${id}`);
   const rows = page.getByTestId('supplier-sheet').locator('tbody tr');
@@ -76,7 +76,8 @@ test("a supplier's sheet of credit requests: every request is on the paper", asy
   await page.emulateMedia({ media: null });
   const sheet = await pages(page);
   expect(sheet.every((words) => words > 0), `words on each page: ${sheet.join(', ')}`).toBe(true);
-});
+
+  await page.setViewportSize({ width: 360, height: 740 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   const sum = (await page.getByTestId('sheet-open').boundingBox())!;
   expect(sum.x).toBeGreaterThanOrEqual(0);

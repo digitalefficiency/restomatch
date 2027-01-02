@@ -150,3 +150,26 @@ test('Delivery Check: the sticky primary CTA stays clickable with the banner vis
   // Field route (W1-03 focus mode): no bottom bar competes with the CTA.
   await expect(page.getByTestId('bottom-bar')).toBeHidden();
 });
+
+test.describe('at a desk', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
+  test('the strip starts where the page starts: the side menu never lies over its words', async ({ page }) => {
+    await page.goto('/dashboard');
+    const words = page.locator(BANNER).locator('p');
+    await expect(words).toBeVisible();
+    // The open menu, and from 1,279 px down its rail.
+    for (const width of [1440, 1100]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(
+          async () => {
+            const [text, menu] = [(await words.boundingBox())!, (await page.getByTestId('sidebar').boundingBox())!];
+            return Math.round(text.x + text.width) <= Math.round(menu.x);
+          },
+          { message: `the sentence ends before the menu at ${width}` },
+        )
+        .toBe(true);
+    }
+  });
+});

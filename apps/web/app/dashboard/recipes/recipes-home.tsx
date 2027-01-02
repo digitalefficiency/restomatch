@@ -64,7 +64,8 @@ export function RecipesHome({ initial, canSetTarget, readOnly = false }: { initi
             aria-controls={`panel-${k}`}
             onClick={() => setTab(k)}
             className={cn(
-              '-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
+              // `shrink-0`: a touch screen's 44 px minimum (globals.css) replaces the width of the words as the least a tab may be.
+              '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
               tab === k ? 'border-primary font-semibold text-primary' : 'border-transparent text-muted hover:text-ink',
             )}
           >
