@@ -165,6 +165,8 @@ export const receivingDelivery: Shape<typeof he> = {
         docDone: 'ถ่ายรูปแล้ว',
         docReading: 'ถ่ายรูปแล้ว กำลังอ่านอยู่เบื้องหลัง',
         docLater: 'ถ่ายรูปแล้ว จะอ่านเมื่อเชื่อมต่อได้อีกครั้ง',
+        docUnread: 'ถ่ายรูปแล้ว อ่านไม่สำเร็จ', // review
+        retakeRefused: 'ใช้รูปเดิมต่อ เพราะกำลังดำเนินการอยู่', // review
         sending: 'การส่ง',
         sendingAuto: 'อัตโนมัติ เมื่อเชื่อมต่อได้อีกครั้ง',
         saving: 'การบันทึก',

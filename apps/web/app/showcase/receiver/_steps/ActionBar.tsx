@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * Field-mode sticky action bar (DoD-7, mobile-field §3.5): solid surface, a top
@@ -9,13 +9,14 @@ import { useEffect, useRef, useState } from 'react';
  * `--rm-field-bar-bottom` — the dashboard sets it above its mobile bottom nav,
  * the showcase leaves it at 0. A spacer of the bar's own height keeps the last
  * line of content above it, and the bar publishes `--rm-actionbar-h` for
- * scroll-padding and toasts.
+ * scroll-padding and toasts. Measured before the first paint: what stands on the bar
+ * (the send button of the slip for the driver) is in its place from the first frame.
  */
 export function ActionBar({ children, testId }: { children: React.ReactNode; testId?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [h, setH] = useState(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const root = document.documentElement;

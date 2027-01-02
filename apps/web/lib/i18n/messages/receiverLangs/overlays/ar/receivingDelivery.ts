@@ -165,6 +165,8 @@ export const receivingDelivery: Shape<typeof he> = {
         docDone: 'تم تصويره',
         docReading: 'تم تصويره، وتجري قراءته في الخلفية',
         docLater: 'تم تصويره، وستتم قراءته عند عودة الاتصال',
+        docUnread: 'تم تصويره، ولم تنجح قراءته', // review
+        retakeRefused: 'تبقى الصورة السابقة، فهي قيد المعالجة', // review
         sending: 'الإرسال',
         sendingAuto: 'تلقائيًا، عند عودة الاتصال',
         saving: 'الحفظ',

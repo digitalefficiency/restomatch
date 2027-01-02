@@ -69,5 +69,48 @@ describe('DockDone — the end screen', () => {
     expect(docRow(done({ doc: 'done', countFirst: true }))).toContain('צולם, נקרא ברקע');
     expect(docRow(done({ doc: 'queued' }))).toContain('צולם, ייקרא כשהחיבור יחזור');
     expect(docRow(done({ doc: 'done', countFirst: true, closeQueued: true }))).toContain('צולם, ייקרא כשהחיבור יחזור');
+    // What became of the reading, once it is known.
+    expect(docRow(done({ doc: 'done', countFirst: true, paper: 'read' }))).not.toContain('ברקע');
+    expect(docRow(done({ doc: 'done', countFirst: true, paper: 'unread' }))).toContain('צולם, הקריאה לא הצליחה');
+  });
+});
+
+/** Improvement 1 of "עוד שיפורים למסכים": the driver is still at the door, so the slip for the driver comes first. */
+describe('DockDone — the order of the closing screen', () => {
+  const slip = (summary: React.ReactNode) =>
+    createElement(React.Fragment, null, createElement('p', { 'data-testid': 'the-slip' }, summary ? 'leads' : 'follows'), summary);
+  /** The order of these parts in the page, which is also the order of reading and of the Tab key. */
+  const order = (html: string) =>
+    ['<h1', 'data-testid="the-slip"', 'data-testid="confirmed-doc"', 'data-testid="confirmed-next"']
+      .map((part) => [part, html.indexOf(part)] as const)
+      .filter(([, at]) => at >= 0)
+      .sort((a, b) => a[1] - b[1])
+      .map(([part]) => part.replace(/^.*?"|"$/g, ''));
+  const nextButton = (html: string) => html.slice(html.lastIndexOf('<button', html.indexOf('data-testid="confirmed-next"')), html.indexOf('data-testid="confirmed-next"'));
+  const filled = (html: string) => nextButton(html).includes('bg-primary-bold');
+
+  it('something is missing: the heading, the slip, the summary; and the next delivery is not the filled button', () => {
+    const html = done({ slip, slipNeeded: true });
+    expect(order(html)).toEqual(['<h1', 'the-slip', 'confirmed-doc', 'confirmed-next']);
+    expect(html).toContain('leads');
+    expect(filled(html)).toBe(false);
+  });
+
+  it('the count left nothing open: the summary first, the next delivery stays the filled button', () => {
+    const html = done({ slip, slipNeeded: false });
+    expect(order(html)).toEqual(['<h1', 'confirmed-doc', 'the-slip', 'confirmed-next']);
+    expect(html).toContain('follows');
+    expect(filled(html)).toBe(true);
+  });
+
+  it('no slip here (its flag is off, or goods without an order): as it was', () => {
+    for (const html of [done({}), done({ slipNeeded: true })]) {
+      expect(order(html)).toEqual(['<h1', 'confirmed-doc', 'confirmed-next']);
+      expect(filled(html)).toBe(true);
+    }
+  });
+
+  it('closed on the phone with no signal: the same order', () => {
+    expect(order(done({ slip, slipNeeded: true, closeQueued: true }))).toEqual(['<h1', 'the-slip', 'confirmed-doc', 'confirmed-next']);
   });
 });

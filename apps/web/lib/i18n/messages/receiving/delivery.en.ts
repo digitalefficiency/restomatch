@@ -163,6 +163,8 @@ export const en: Shape<typeof he> = {
         docDone: 'Photographed',
         docReading: 'Photographed, being read',
         docLater: 'Photographed, read when the connection returns',
+        docUnread: 'Photographed, could not be read',
+        retakeRefused: 'The earlier photo stays, it is already being handled',
         sending: 'Sending',
         sendingAuto: 'Automatic, when the connection returns',
         saving: 'Saving',

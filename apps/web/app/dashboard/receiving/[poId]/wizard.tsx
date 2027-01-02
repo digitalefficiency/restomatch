@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import dynamic from 'next/dynamic';
 import { Check, FileScan, FileWarning, Info, Loader2, RefreshCw, Scale } from 'lucide-react';
 
 import type { LineSaveUi } from '@/app/showcase/receiver/_steps/AdjustQuantities';
@@ -63,10 +62,9 @@ import { DockNotClosedSheet, type DocState } from './dock-close-sheet';
 import { DeliveryNoteField } from './delivery-note-field';
 import { DockCount } from './dock-count';
 import { DockDone } from './dock-done';
+// Part of the page, not fetched when it is needed: with no signal at the door it could not be.
+import { DockSlip, type SlipFacts } from './dock-slip';
 import { WalkInItems } from './walk-in-items';
-
-// The slip is only needed once there is something to dispute: keep it out of the first load.
-const DockSlip = dynamic(() => import('./dock-slip').then((m) => m.DockSlip), { ssr: false });
 
 /** How long to keep checking in the background after the receiver moved on. */
 const BACKGROUND_POLL_MS = 10 * 60_000;
@@ -74,6 +72,8 @@ const BACKGROUND_POLL_MS = 10 * 60_000;
 export const STILL_READING_AFTER_MS = 10_000;
 /** The number of a delivery note reaches the receipt a moment after the paper is read. */
 const NOTE_SETTLES_MS = 1_500;
+/** How long a receipt that is closed by now waits for the name of the next delivery. */
+const NEXT_WAIT_MS = 400;
 
 
 /** What the screen asks of a photographed paper before anything of it may be shown. */
@@ -137,6 +137,8 @@ export function ReceivingWizard({
   tolerance,
   showMoney = false,
   receiverName = null,
+  slipFacts = null,
+  receivedByMe = false,
   countFirst = false,
   listHref = RECEIVING_PATH,
   noteAccess = 'none',
@@ -160,6 +162,10 @@ export function ReceivingWizard({
   showMoney?: boolean;
   /** Who is receiving (the signed-in person) — shown on the confirmation. */
   receiverName?: string | null;
+  /** What the slip for the driver says besides the count, read with the page: it must be there with no signal. */
+  slipFacts?: Pick<SlipFacts, 'poRef' | 'supplierWhatsapp'> | null;
+  /** The receipt the page found was received by the signed-in person. */
+  receivedByMe?: boolean;
   /**
    * Flag `dockCountFirst` (DS3-05, an open owner decision, off by default): the
    * count comes first — a fresh order opens on it, the quantity sheet opens
@@ -223,8 +229,12 @@ export function ReceivingWizard({
   const [ocrNotice, setOcrNotice] = useState<OcrNotice>(null);
   /** The scanned number is already on another invoice of this supplier. */
   const [duplicateNumber, setDuplicateNumber] = useState<string | null>(null);
-  /** Flag dockSlip: off → no slip anywhere. */
-  const dockSlipOn = po.features?.dockSlip === true;
+  /** Flag dockSlip: off → no slip anywhere. (The server has the last word: it may have been turned off since.) */
+  const [slipOff, setSlipOff] = useState(false);
+  const dockSlipOn = po.features?.dockSlip === true && !slipOff;
+  /** When the receipt was started, and whether by the signed-in person: both are on the slip. */
+  const [receivedAt, setReceivedAt] = useState<string | null>(existingReceipt?.receivedAt ?? null);
+  const [mine, setMine] = useState(receivedByMe);
   const [showSlip, setShowSlip] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [resumed, setResumed] = useState(false);
@@ -258,6 +268,7 @@ export function ReceivingWizard({
   const [grLineIdByKey, setGrLineIdByKeyState] = useState<Record<string, string>>({});
   const grLineIdByKeyRef = useRef(grLineIdByKey);
   const [confirmedAt, setConfirmedAt] = useState<string | null>(null);
+  const onSlipOff = useCallback(() => setSlipOff(true), []);
   const [poLines, setPoLines] = useState<PoLineRow[]>(po.lines);
   // Receiver languages (S14): Hebrew → ar/ru/th/ti names for this PO/invoice.
   const localNamesRef = useRef<LocalNames>(localNames ?? {});
@@ -347,6 +358,24 @@ export function ReceivingWizard({
   const slipNeeded = useMemo(
     () => dockSlipOn && !!result && needsSlip(buildSlipLines(result.lines, marks, [], tolerance), duplicateNumber),
     [dockSlipOn, result, marks, duplicateNumber, tolerance],
+  );
+  const invoiceNumber = result && !result.invoiceMeta.noInvoice ? result.invoiceMeta.invoiceNumber || null : null;
+  /** The slip's facts as this phone knows them; what the server says of them wins when it answers. */
+  const slipStart = receivedAt ?? confirmedAt;
+  const slipKnown = useMemo<SlipFacts | null>(
+    () =>
+      slipFacts && slipStart
+        ? {
+            supplierName: po.supplierName,
+            supplierNameEn: po.supplierNameEn ?? null,
+            supplierWhatsapp: slipFacts.supplierWhatsapp,
+            poRef: slipFacts.poRef,
+            receivedAt: slipStart,
+            receiverName: mine ? receiverName : null,
+            invoiceNumber,
+          }
+        : null,
+    [slipFacts, slipStart, po.supplierName, po.supplierNameEn, mine, receiverName, invoiceNumber],
   );
   const dockPriceLineExtra = useDockPriceLineExtra(showMoney && dockPriceContext && step === 'RECONCILIATION_REVIEW', invoiceId);
 
@@ -453,6 +482,7 @@ export function ReceivingWizard({
     if (known) return known;
     const r = await utils.client.receiving.startReceipt.mutate({ poId: po.id });
     setGrId(r.receiptId);
+    if (!r.alreadyExisted) setMine(true);
     return r.receiptId;
   }
 
@@ -849,13 +879,18 @@ export function ReceivingWizard({
    */
   async function loadReceipt(activeGrId: string) {
     const input = { grId: activeGrId };
-    try {
-      return await utils.receiving.getReceipt.fetch(input, { networkMode: 'always', gcTime: Infinity });
-    } catch (err) {
-      const cached = utils.receiving.getReceipt.getData(input);
-      if (cached && isTransientFailure(err)) return cached;
-      throw err;
-    }
+    const load = async () => {
+      try {
+        return await utils.receiving.getReceipt.fetch(input, { networkMode: 'always', gcTime: Infinity });
+      } catch (err) {
+        const cached = utils.receiving.getReceipt.getData(input);
+        if (cached && isTransientFailure(err)) return cached;
+        throw err;
+      }
+    };
+    const receipt = await load();
+    if (receipt.receivedAt) setReceivedAt(new Date(receipt.receivedAt).toISOString());
+    return receipt;
   }
 
   /**
@@ -1183,6 +1218,8 @@ export function ReceivingWizard({
         return;
       }
       pollTokenRef.current += 1; // stop background OCR polling
+      // Beside the close, so that the closing screen opens with its button for the next delivery in place.
+      const nextFound = findNextDelivery();
       await utils.client.receiving.submitReceipt.mutate({
         grId,
         // The count is in: the server re-matches this invoice against it. No
@@ -1192,6 +1229,7 @@ export function ReceivingWizard({
         // double tap replays the same close — one close, one re-match.
         clientMutationId: closeKeyFor(grId, version),
       });
+      await Promise.race([nextFound, new Promise((r) => setTimeout(r, NEXT_WAIT_MS))]);
       setConfirmedAt(new Date().toISOString());
       setStep('CONFIRMED');
       writeDraft(draftKey, null);
@@ -1200,7 +1238,6 @@ export function ReceivingWizard({
       outbox.clear();
       writeLocalMarks(localMarksKey, null);
       await utils.receiving.todayExpectations.invalidate();
-      void findNextDelivery();
     } catch (err) {
       if (isSessionExpired(err)) {
         requestReauth();
@@ -1224,12 +1261,15 @@ export function ReceivingWizard({
   /** "Next delivery: Galilee Dairies · 15:00 →" on the confirmation (RCV-30). */
   async function findNextDelivery() {
     try {
-      const today = await utils.receiving.todayExpectations.fetch();
+      const today = await utils.receiving.todayExpectations.fetch(undefined, { staleTime: 0 });
       const open = today
         .filter((e) => e.poId !== po.id && !isClosed(e.receiptStatus ?? undefined))
         .sort((a, b) => a.expectedAt.localeCompare(b.expectedAt));
       const n = open[0];
-      if (!n) return;
+      if (!n) {
+        setNext(null);
+        return;
+      }
       const name = locale === 'en' && n.supplierNameEn ? n.supplierNameEn : n.supplierName;
       setNext({
         poId: n.poId,
@@ -1316,6 +1356,8 @@ export function ReceivingWizard({
                 fallbackSupplierName={supplierLabel}
                 tolerance={tolerance}
                 showMoney={showMoney}
+                facts={slipKnown}
+                onOff={onSlipOff}
               />
             </div>
           ) : null}
@@ -1413,6 +1455,8 @@ export function ReceivingWizard({
                   fallbackSupplierName={supplierLabel}
                   tolerance={tolerance}
                   showMoney={showMoney}
+                  facts={slipKnown}
+                  onOff={onSlipOff}
                 />
               ) : (
                 <button
@@ -1507,7 +1551,7 @@ export function ReceivingWizard({
           // The invoice page and the scan are full of ₪: no link for the receiver / chef (owner decision).
           capturedImage={showMoney ? image : null}
           invoiceHref={showMoney && invoiceId ? `/dashboard/invoices/${invoiceId}` : null}
-          invoiceNumber={result && !result.invoiceMeta.noInvoice ? result.invoiceMeta.invoiceNumber || null : null}
+          invoiceNumber={invoiceNumber}
           amount={showMoney && exceptions > 0 && !dockSlipOn && !po.walkIn ? td('delivery.confirmed.amountPending') : null}
           receivedBy={receiverName}
           bulkCount={Object.values(marks).filter((m) => m.touched && m.method === 'bulk_as_ordered').length}
@@ -1522,22 +1566,32 @@ export function ReceivingWizard({
           onReset={() => router.push(next ? `/dashboard/receiving/${next.poId}` : listHref)}
           listLabel={next ? t('steps.confirmed.backToInbox') : undefined}
           onList={next ? () => router.push(listHref) : undefined}
-        >
-          {/* After the close the engine may add findings the count didn't show (VAT,
-              total, duplicate): the slip decides itself whether there is anything to say. */}
-          {result && dockSlipOn && grId && !closeQueued ? (
-            <DockSlip
-              grId={grId}
-              invoiceId={invoiceId}
-              lines={result.lines}
-              marks={marks}
-              duplicateNumber={duplicateNumber}
-              fallbackSupplierName={supplierLabel}
-              tolerance={tolerance}
-              showMoney={showMoney}
-            />
-          ) : null}
-        </DockDone>
+          slipNeeded={slipNeeded}
+          // Also on a clean count: after the close the engine may add findings the count didn't show (VAT,
+          // total, duplicate), and the slip decides itself whether there is anything to say.
+          slip={
+            result && dockSlipOn && grId
+              ? (summary) => (
+                  <DockSlip
+                    grId={grId}
+                    invoiceId={invoiceId}
+                    lines={result.lines}
+                    marks={marks}
+                    duplicateNumber={duplicateNumber}
+                    fallbackSupplierName={supplierLabel}
+                    tolerance={tolerance}
+                    showMoney={showMoney}
+                    facts={slipKnown}
+                    close={closeQueued ? 'queued' : 'sent'}
+                    photoWaits={docState === 'queued'}
+                    onOff={onSlipOff}
+                  >
+                    {summary}
+                  </DockSlip>
+                )
+              : undefined
+          }
+        />
       ) : null}
 
       <DockNotClosedSheet

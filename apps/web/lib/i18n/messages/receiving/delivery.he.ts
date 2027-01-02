@@ -170,6 +170,8 @@ export const he = {
         docDone: 'צולם',
         docReading: 'צולם, נקרא ברקע',
         docLater: 'צולם, ייקרא כשהחיבור יחזור',
+        docUnread: 'צולם, הקריאה לא הצליחה',
+        retakeRefused: 'הצילום הקודם נשאר, הוא כבר בטיפול',
         sending: 'שליחה',
         sendingAuto: 'אוטומטית, כשהחיבור יחזור',
         saving: 'שמירה',

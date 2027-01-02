@@ -165,6 +165,8 @@ export const receivingDelivery: Shape<typeof he> = {
         docDone: 'ተሳኢሉ',
         docReading: 'ተሳኢሉ፣ ባዕሉ ይንበብ ኣሎ',
         docLater: 'ተሳኢሉ፣ ርክብ ምስ ተመልሰ ይንበብ',
+        docUnread: 'ተሳኢሉ፣ ምንባቡ ኣይተዓወተን', // review
+        retakeRefused: 'እቲ ቀዳማይ ስእሊ ይጸንሕ፣ ድሮ ኣብ ስራሕ ኣሎ', // review
         sending: 'ምልኣኽ',
         sendingAuto: 'ብኣውቶማቲክ፣ ርክብ ምስ ተመልሰ',
         saving: 'ምዕቃብ',

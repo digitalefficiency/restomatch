@@ -182,7 +182,7 @@ export const receiving: Shape<typeof he> = {
   // review: whole block — machine-drafted Tigrinya, needs a native speaker pass.
   dockSlip: {
     title: 'ሰነድ ፍልልያት ምቕባል', // review
-    subtitle: 'ቅድሚ ዘዋሪ ምኻዱ ኣርእዩዎ — እንታይ ጎዲሉ፣ እንታይ ተነጺጉ፣ እንታይ ብዝያዳ ኣብ ፋቱራ ኣትዩ።', // review
+    subtitle: 'ቅድሚ ዘዋሪ ምኻዱ ኣርእዩዎ', // review
     open: 'ሰነድ ፍልልያት', // review
     supplier: 'ኣቕራቢ',
     po: 'ትእዛዝ',
@@ -214,5 +214,7 @@ export const receiving: Shape<typeof he> = {
     whatsapp: 'ናብ ኣቕራቢ ብWhatsApp ስደዱ',
     share: 'ብWhatsApp ኣካፍሉ',
     noSend: 'ብኣውቶማቲክ ዝስደድ የለን — እቲ ሊንክ WhatsApp ኹም ምስቲ ጽሑፍ ይኸፍቶ።', // review
+    more: 'ናብ ሰነድ ተወሲኹ', // review
+    withMore: 'ምስቲ ኣብ ታሕቲ ዝተወሰኸ', // review
   },
 };

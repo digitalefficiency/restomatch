@@ -187,6 +187,8 @@ export const en: Shape<typeof he> = {
     whatsapp: 'Send to supplier on WhatsApp',
     share: 'Share on WhatsApp',
     noSend: 'Nothing reaches the supplier until you press send.',
+    more: 'Added to the slip',
+    withMore: 'Includes what was added below',
   },
   english: {
     showHebrew: 'Show Hebrew original',

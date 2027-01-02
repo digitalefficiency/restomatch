@@ -181,7 +181,7 @@ export const receiving: Shape<typeof he> = {
   // dockSlip (#83): dock dispute slip. ₪ amounts are inserted by the app; keep {placeholders}.
   dockSlip: {
     title: 'Акт расхождений при приёмке',
-    subtitle: 'Покажите водителю до отъезда — чего не хватает, что забраковано и что выставлено сверх.',
+    subtitle: 'Покажите водителю до отъезда',
     open: 'Акт расхождений',
     supplier: 'Поставщик',
     po: 'Заказ',
@@ -213,5 +213,7 @@ export const receiving: Shape<typeof he> = {
     whatsapp: 'Отправить поставщику в WhatsApp',
     share: 'Поделиться в WhatsApp',
     noSend: 'Ничего не отправляется автоматически — ссылка открывает ваш WhatsApp с этим текстом.',
+    more: 'Добавлено в акт', // review
+    withMore: 'Включая добавленное ниже', // review
   },
 };

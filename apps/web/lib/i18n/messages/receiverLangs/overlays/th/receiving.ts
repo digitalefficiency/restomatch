@@ -181,7 +181,7 @@ export const receiving: Shape<typeof he> = {
   // dockSlip (#83): dock dispute slip. ₪ amounts are inserted by the app; keep {placeholders}.
   dockSlip: {
     title: 'ใบแจ้งของไม่ตรงตอนรับสินค้า', // review: native term for a delivery dispute slip
-    subtitle: 'ให้คนขับดูก่อนออกไป — อะไรขาด อะไรถูกปฏิเสธ และอะไรถูกเรียกเก็บเกิน',
+    subtitle: 'ให้คนขับดูก่อนออกไป',
     open: 'ใบแจ้งของไม่ตรง',
     supplier: 'ผู้ขาย',
     po: 'ใบสั่งซื้อ',
@@ -213,5 +213,7 @@ export const receiving: Shape<typeof he> = {
     whatsapp: 'ส่งให้ผู้ขายทาง WhatsApp',
     share: 'แชร์ทาง WhatsApp',
     noSend: 'ไม่มีการส่งอะไรอัตโนมัติ — ลิงก์จะเปิด WhatsApp ของคุณพร้อมข้อความนี้',
+    more: 'เพิ่มในใบแจ้งแล้ว', // review
+    withMore: 'รวมรายการที่เพิ่มด้านล่าง', // review
   },
 };

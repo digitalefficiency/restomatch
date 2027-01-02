@@ -165,6 +165,8 @@ export const receivingDelivery: Shape<typeof he> = {
         docDone: 'Сфотографирован',
         docReading: 'Сфотографирован, читается в фоне',
         docLater: 'Сфотографирован, будет прочитан, когда связь вернётся',
+        docUnread: 'Сфотографирован, прочитать не удалось', // review
+        retakeRefused: 'Остаётся прежнее фото: оно уже в работе', // review
         sending: 'Отправка',
         sendingAuto: 'Автоматически, когда связь вернётся',
         saving: 'Сохранение',

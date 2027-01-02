@@ -2,7 +2,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { TRPCError } from '@trpc/server';
+import { dockSlipFacts } from '@restomatch/api';
+import { withRestaurant } from '@restomatch/db';
 import { auth } from '@/auth';
+import { db } from '@/lib/db';
 import { createServerCaller } from '@/lib/trpc/server';
 import { getAppLocale, getLocale, getT } from '@/lib/i18n/server';
 import { isReceiverLocale } from '@/lib/i18n/config';
@@ -63,6 +66,12 @@ export default async function ReceivingPoPage({
     .priceContext({})
     .then((r) => r.enabled)
     .catch(() => false);
+  // What the slip for the driver says besides the count, for a back door with no signal. A miss costs
+  // only that: online the slip asks for itself.
+  const slipFacts =
+    restaurantId && userId
+      ? withRestaurant(db, restaurantId, (tx) => dockSlipFacts(tx, { restaurantId, userId }, poId)).catch(() => null)
+      : Promise.resolve(null);
   // An existing receipt: resume the count, or show it read-only once closed.
   // Never probe getReceipt for a receipt that may not exist: every procedure error
   // is reported (console.error in dev, replayed into the browser), so a fresh PO
@@ -90,7 +99,7 @@ export default async function ReceivingPoPage({
     if (err instanceof TRPCError && (err.code === 'NOT_FOUND' || err.code === 'BAD_REQUEST')) notFound();
     throw err;
   }
-  const [localNames, dockPriceContext, existing] = await Promise.all([receiverNames, priceContext, receipt]);
+  const [localNames, dockPriceContext, existing, facts] = await Promise.all([receiverNames, priceContext, receipt, slipFacts]);
   const existingReceipt: ReceiptForClient | null = existing
     ? {
         id: existing.id,
@@ -119,6 +128,8 @@ export default async function ReceivingPoPage({
   // Normalize numerics / dates for the client boundary. The receiver / chef
   // get no money in the page payload at all — no PO prices, no order total
   // (owner decision; the server-side block of the procedures is H-11).
+  // Goods that came without an order: nothing to compare with at the door, so no slip for the driver.
+  const dockSlip = po.features.dockSlip && !po.walkIn;
   const poForClient = {
     id: po.id,
     supplierId: po.supplierId,
@@ -127,8 +138,7 @@ export default async function ReceivingPoPage({
     expectedAt: po.expectedAt ? new Date(po.expectedAt).toISOString() : null,
     status: po.status,
     totalEstimated: showMoney && po.totalEstimated != null ? Number(po.totalEstimated) : null,
-    // Goods that came without an order: nothing to compare with at the door, so no slip for the driver.
-    features: { dockSlip: po.features.dockSlip && !po.walkIn },
+    features: { dockSlip },
     walkIn: po.walkIn,
     lines: localizePoLines(po.lines.map((l) => ({
       id: l.id,
@@ -164,6 +174,8 @@ export default async function ReceivingPoPage({
         existingReceipt={existingReceipt}
         showMoney={showMoney}
         receiverName={receiverName}
+        slipFacts={dockSlip && facts ? { poRef: facts.poRef, supplierWhatsapp: facts.supplierWhatsapp } : null}
+        receivedByMe={facts?.receivedByMe ?? false}
         noteAccess={role === 'owner' || role === 'manager' ? 'always' : role === 'receiver' ? 'open' : 'none'}
         // With no order the count is always first and blind: the invoice never stands beside it.
         countFirst={countFirst || po.walkIn}

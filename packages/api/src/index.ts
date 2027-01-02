@@ -215,6 +215,7 @@ export {
   withScanGrId,
 } from './receiving/matchTriggers';
 export { numberOnReceipt, settleDeliveryNotePaper, type MissingNotes } from './receiving/deliveryNote';
+export { dockSlipFacts, type DockSlipFacts } from './receiving/dockSlipFacts';
 export { notWalkInSql } from './receiving/walkInRules';
 export { walkInPriceSources, type WalkInPriceSource } from './receiving/walkInPrices';
 export type { WalkInItem, WalkInLine, WalkInReview, WalkInState, WalkInSupplier } from './receiving/walkIn';

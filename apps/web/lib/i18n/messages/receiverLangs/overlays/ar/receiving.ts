@@ -181,7 +181,7 @@ export const receiving: Shape<typeof he> = {
   // dockSlip (#83): dock dispute slip. ₪ amounts are inserted by the app; keep {placeholders}.
   dockSlip: {
     title: 'مذكرة فروقات الاستلام', // review: native term for a delivery dispute slip
-    subtitle: 'اعرضها على السائق قبل أن يغادر — ما الناقص، وما المرفوض، وما فُوتر بزيادة.',
+    subtitle: 'اعرضها على السائق قبل أن يغادر',
     open: 'مذكرة الفروقات',
     supplier: 'المورد',
     po: 'الطلبية',
@@ -213,5 +213,7 @@ export const receiving: Shape<typeof he> = {
     whatsapp: 'إرسال إلى المورد عبر واتساب',
     share: 'مشاركة عبر واتساب',
     noSend: 'لا يُرسَل أي شيء تلقائيًا — الرابط يفتح واتساب الخاص بك ومعه النص.',
+    more: 'أُضيفت إلى المذكرة', // review
+    withMore: 'يشمل ما أُضيف في الأسفل', // review
   },
 };

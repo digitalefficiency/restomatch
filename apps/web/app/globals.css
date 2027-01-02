@@ -1197,7 +1197,6 @@ html[lang='ti'] .font-sans {
 /* Bottom sheet detents (lib/components/overlay/Sheet). */
 dialog.rm-sheet {
   max-height: none;
-  max-width: none;
 }
 dialog.rm-sheet::backdrop {
   background: var(--scrim);
