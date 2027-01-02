@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
 import { useT } from '@/lib/i18n/client';
 import { nav } from '@/lib/i18n/messages/nav';
+import { navShell } from '@/lib/i18n/messages/nav/shell';
 import { useNavViewer } from '@/lib/nav/NavProvider';
 import { trailFor, useTellTrail, type TrailStep, type TrailWords } from '@/lib/nav/trail';
 
@@ -27,20 +28,24 @@ export function Breadcrumbs(words: TrailWords) {
  */
 export function UpLink({ step }: { step: TrailStep | undefined }) {
   const t = useT(nav) as unknown as (key: string) => string;
+  const ts = useT(navShell);
   if (!step) return null;
-  const look = '-mt-3 mb-1 flex min-h-11 w-fit max-w-full items-center gap-1 text-sm text-muted print:hidden lg:hidden [&+*]:!mt-0';
+  const place = '-mt-3 mb-1 w-fit max-w-full text-sm text-muted print:hidden lg:hidden [&+*]:!mt-0';
+  const line = 'flex min-h-11 items-center gap-1';
   const words = (
     <span dir={step.name ? 'auto' : undefined} className="truncate">
       {step.name ?? t(`links.${step.key}`)}
     </span>
   );
   return step.href ? (
-    <Link href={step.href} data-testid="page-up-link" className={`${look} min-w-11 rounded hover:text-ink`}>
-      <ChevronRight className="h-4 w-4 shrink-0 ltr:rotate-180" aria-hidden="true" />
-      {words}
-    </Link>
+    <nav aria-label={ts('crumbs')} className={place}>
+      <Link href={step.href} data-testid="page-up-link" className={`${line} min-w-11 rounded hover:text-ink`}>
+        <ChevronRight className="h-4 w-4 shrink-0 ltr:rotate-180" aria-hidden="true" />
+        {words}
+      </Link>
+    </nav>
   ) : (
-    <p data-testid="page-up-link" className={look}>
+    <p data-testid="page-up-link" className={`${place} ${line}`}>
       {words}
     </p>
   );

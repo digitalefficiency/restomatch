@@ -86,7 +86,7 @@ describe('Breadcrumbs: one link back, to the parent', () => {
   it('is a link for a person who may open the parent, and its name alone for one who may not', () => {
     for (const role of ['owner', 'bookkeeper'] as const) {
       const html = draw('/dashboard/suppliers/ledger', viewer(role));
-      expect(html, role).toMatch(/^<a [^>]*href="\/dashboard\/suppliers"/);
+      expect(html, role).toMatch(/^<nav aria-label="מיקום"[^>]*><a [^>]*href="\/dashboard\/suppliers"/);
       expect(html, role).toContain('ספקים');
     }
     for (const [role, path, name] of [
@@ -110,7 +110,7 @@ describe('Breadcrumbs: one link back, to the parent', () => {
   it('draws nothing where there is no parent, and nothing at a desk or on paper', () => {
     expect(draw('/dashboard/orders', viewer('owner'))).toBe('');
     expect(draw('/dashboard/orders/abc', null)).toBe('');
-    expect(draw('/dashboard/orders/abc', viewer('owner'))).toMatch(/^<a [^>]*class="[^"]*print:hidden[^"]*lg:hidden/);
+    expect(draw('/dashboard/orders/abc', viewer('owner'))).toMatch(/^<nav [^>]*class="[^"]*print:hidden[^"]*lg:hidden/);
   });
 
   it('shows the parent only, never the page’s own name a second time', () => {

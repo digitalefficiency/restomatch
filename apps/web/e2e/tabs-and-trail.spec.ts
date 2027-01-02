@@ -390,7 +390,7 @@ test('phone: one link back, to the parent; its name alone for a role that may no
     await expect(up, path).toHaveText(name);
     await expect(up, path).toHaveAttribute('href', href);
     const h = await headOf(page);
-    expect(h.above, path).toEqual([`a ${name}`]);
+    expect(h.above, path).toEqual([`nav ${name}`, `a ${name}`]);
     expect((await up.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   await page.context().close();
