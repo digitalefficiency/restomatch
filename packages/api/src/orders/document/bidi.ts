@@ -60,13 +60,22 @@ export function visualLine(text: string, dir: Dir): string {
 /** A line of a Hebrew document. */
 export const visualRtl = (text: string): string => visualLine(text, 'rtl');
 
+/** The words of a text. ₪ is never parted from its digits. */
+function wordsOf(text: string): string[] {
+  const words: string[] = [];
+  for (const part of text.split(' ')) {
+    if (part.startsWith('₪') && words.length > 0) words[words.length - 1] += ` ${part}`;
+    else if (part) words.push(part);
+  }
+  return words;
+}
+
 /** Lines that fit, in reading order. Nothing is left out: a word longer than a line goes on in the next one. */
 function wrap(text: string, fits: (line: string) => boolean): string[] {
   if (fits(text)) return [text];
   const lines: string[] = [];
   let line = '';
-  // ₪ is never parted from its digits.
-  for (const word of text.split(/ +(?!₪)/)) {
+  for (const word of wordsOf(text)) {
     if (line && fits(`${line} ${word}`)) {
       line = `${line} ${word}`;
       continue;
@@ -85,7 +94,7 @@ function wrap(text: string, fits: (line: string) => boolean): string[] {
   let open = false;
   return lines.map((l) => {
     // A separator says nothing at the edge of a line; a name that goes on keeps its direction.
-    const s = (open ? FSI : '') + l.replace(/^· +| +·$/g, '');
+    const s = (open ? FSI : '') + l.replace(/^· | ·$/g, '');
     open = s.lastIndexOf(FSI) > s.lastIndexOf(PDI);
     return open ? s + PDI : s;
   });
@@ -96,7 +105,7 @@ function wrap(text: string, fits: (line: string) => boolean): string[] {
  * smaller (to 70%), because one broken in two, or cut, reads as another number.
  */
 export function layText(text: string, size: number, max: number, widthAt: (line: string, size: number) => number): { lines: string[]; size: number } {
-  const widest = Math.max(...text.split(/ +(?!₪)/).map((word) => widthAt(word, size)));
+  const widest = Math.max(0, ...wordsOf(text).map((word) => widthAt(word, size)));
   const at = widest > max ? Math.max((size * max) / widest, size * 0.7) : size;
   return { lines: wrap(text, (line) => widthAt(line, at) <= max), size: at };
 }
