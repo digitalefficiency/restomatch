@@ -11,9 +11,22 @@ merged at 12:36 UTC together with the invoice area. Compared line by line: of th
 read differently in `main`, and #422 or the invoice area changed each of them on purpose. The live site follows when the
 owner uploads. New work starts from `main`.
 
+**The browser job of that `main`** (job 164553419652, compared by name on 2 January): 1,100 passed and 3 failed. The old
+`main` had 627 and 61. None of the three comes from this batch:
+
+- `DS3-06.spec.ts:534` (the first screen of the settings "rules" has 156 words, the limit is 149) and `W1-01.spec.ts:358`
+  (the picture of the internal lab page has another height) were on the old `main`'s list too;
+- `DS3-04.spec.ts:514`, the test that was `:508` before: the browser did not register the hover over the message, in both
+  attempts. On a finished build of the same commit it passes 8 of 8.
+
+Three more passed on the second try: `W1-01.spec.ts:277` (the server refused the connection), `W3-01.spec.ts:100` (the page
+took more than 60 seconds) and `W1-05.spec.ts:432` (a contrast measured once on the receipt; 12 of 12 on the finished build).
+The job of #422 itself ended red because its machine was lost in the middle: until then 709 passed and one known test failed.
+
 What is left, in this order:
 
 1. **Taps that are not caught** (last part of this file): `lost-taps.patch` applies on `main` and waits for the owner's yes.
+   Counted again on `08cc7569` on 2 January: the fault is there, and the patch takes it away.
    If the library update #432 (Next 15.5.31) comes first, the patch fits that version too: give the file the new name and
    change its entry in `package.json`.
 2. **The demo's approvals page, the four product pictures and the videos: after #435.** That request changes the approvals
@@ -662,6 +675,20 @@ that was sometimes lost (#398).
   `452b742b`, installed and built as it would be delivered: no tap lost of 80 on the supplier and recovery pages, the
   settings test 24 of 24, and `check-soft-nav.mjs` passes all its 24 steps for the first time (21 before). The
   worker's installation works with the one line in its `Dockerfile` and stops without it.
+
+  Counted again on 2 January on `08cc7569`, the `main` that holds all packages and the invoice area. Two finished builds at
+  the same time, one as it is and one with the patch:
+
+  | | as it is | with the patch |
+  | --- | --- | --- |
+  | "מעקב זיכויים" (`/dashboard/recovery`) | 21 of 40 lost, in 15 of them the second tap too | 0 of 40 |
+  | the same with 100 ms and with 300 ms to the server | 9 of 24, 11 of 24 | 0 of 24, 0 of 24 |
+  | the page of a supplier | 11 of 40 | 0 of 40 |
+  | "ניקוי הסינון", approvals opened on one invoice | 6 of 16 | 0 of 16 |
+
+  The other pages with such links (invoices, receipts, the monthly report, contracts, the inbox, the leak breakdown, the
+  settings) lost none of 68 this time, on either build. The patch installs with a frozen lockfile, the guard test passes and
+  so does the build.
 
   It needs a yes of the owner. An update of Next inside 15.5 stops at `pnpm install` until the patch is renamed; 16.3.0 or
   newer no longer needs it.
