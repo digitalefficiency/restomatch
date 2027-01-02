@@ -57,7 +57,7 @@ function sampler() {
         if (was.top < group.top) Object.assign(group, { top: was.top, first: name(el) });
         groups.set(key, group);
       }
-      for (const { top: _top, ...jump } of groups.values()) watch.jumps.push(jump);
+      for (const { by, aside, count, first } of groups.values()) watch.jumps.push({ by, aside, count, first });
     }
     requestAnimationFrame(look);
   };

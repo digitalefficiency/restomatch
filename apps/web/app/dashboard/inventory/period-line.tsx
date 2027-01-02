@@ -26,16 +26,22 @@ export function PeriodLine() {
   const range = p?.available ? t('period.range', { from: dayText(p.opening.countDate, locale), to: dayText(p.closing.countDate, locale) }) : null;
 
   return (
-    <Card padding="sm" className="flex items-center gap-3" data-testid="food-cost-period" aria-busy={q.isLoading || undefined}>
-      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm text-muted">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <Calculator className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-          {t('period.title')}
-        </h2>
+    <Card
+      padding="sm"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 md:flex-nowrap"
+      data-testid="food-cost-period"
+      aria-busy={q.isLoading || undefined}
+    >
+      <h2 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold text-ink md:flex-none">
+        <Calculator className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+        {t('period.title')}
+      </h2>
+      {/* On a phone under the title, in the full width; the link stays beside the title. */}
+      <div className="order-last flex min-w-0 basis-full flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm text-muted md:order-none md:flex-1 md:basis-0">
         {q.isError ? (
           <p role="status">{friendlyError(q.error, tc)}</p>
         ) : !p ? (
-          <Skeleton className="h-10 w-full md:h-5 md:w-96" />
+          <Skeleton delayed className="h-12 w-full md:h-7 md:w-96" />
         ) : !p.available ? (
           <p>{t(p.reason === 'needOpening' ? 'period.needOpening' : 'period.noCounts')}</p>
         ) : p.implausible ? (

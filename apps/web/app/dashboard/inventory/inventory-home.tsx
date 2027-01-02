@@ -1,12 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import type { inferRouterOutputs } from '@trpc/server';
-import type { AppRouter } from '@restomatch/api';
 import { ClipboardList } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { trpc } from '@/lib/trpc/client';
-import { Badge, Button, Card, LinkButton, Money, Spinner, friendlyError, useToast } from '@/lib/components';
+import { Badge, Button, Card, LatePart, LinkButton, Money, Skeleton, friendlyError, useToast } from '@/lib/components';
 import { moneyText } from '@/lib/components/money/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { components } from '@/lib/i18n/messages/components';
@@ -15,25 +13,15 @@ import { dayText } from './inventory-ui';
 import { PeriodCard } from './period-card';
 import { ControlRoomCard } from './control-room';
 
-type Outputs = inferRouterOutputs<AppRouter>['inventory'];
 export type InventoryRole = 'owner' | 'manager' | 'chef' | 'bookkeeper';
 
 /**
  * Start / continue a count, the period's food cost, and past counts. Per role:
  * owner/manager — everything, plus "count ready to close" when the chef handed
  * one off; chef — counts, the food cost as a % only, no ₪; bookkeeper — read
- * only (no open count, no start). `current` and `history` arrive from the server
- * as initial data: no spinner-then-fetch on first paint.
+ * only (no open count, no start). The first answers come with the page.
  */
-export function InventoryHome({
-  role,
-  initialCurrent,
-  initialHistory,
-}: {
-  role: InventoryRole;
-  initialCurrent?: Outputs['current'];
-  initialHistory?: Outputs['history'];
-}) {
+export function InventoryHome({ role }: { role: InventoryRole }) {
   const t = useT(inventoryNs);
   const tc = useT(components);
   const locale = useLocale();
@@ -43,11 +31,8 @@ export function InventoryHome({
   const reader = role === 'bookkeeper';
   const money = role !== 'chef';
   const closer = role === 'owner' || role === 'manager';
-  const current = trpc.inventory.current.useQuery(undefined, {
-    enabled: !reader,
-    ...(initialCurrent !== undefined ? { initialData: initialCurrent } : {}),
-  });
-  const history = trpc.inventory.history.useQuery(undefined, initialHistory !== undefined ? { initialData: initialHistory } : {});
+  const current = trpc.inventory.current.useQuery(undefined, { enabled: !reader });
+  const history = trpc.inventory.history.useQuery();
   const start = trpc.inventory.start.useMutation({
     // The count screen reads this same `inventory.current` entry: load the new draft first, then navigate.
     onSuccess: async () => {
@@ -80,7 +65,7 @@ export function InventoryHome({
             </div>
           </div>
           {current.isLoading ? (
-            <Spinner />
+            <Skeleton delayed className="h-9 w-28" />
           ) : current.isError ? (
             <Button variant="secondary" className="touch-target" onClick={() => void current.refetch()}>
               {t('count.retry')}
@@ -105,49 +90,60 @@ export function InventoryHome({
         <h2 id="history-title" className="mb-3 text-sm font-semibold text-muted">
           {t('home.historyTitle')}
         </h2>
-        {history.isLoading ? (
-          <Spinner />
-        ) : history.isError ? (
-          <div className="text-sm text-muted" role="status">
-            {friendlyError(history.error, tc)}{' '}
-            <Button size="sm" variant="secondary" className="touch-target" onClick={() => void history.refetch()}>
-              {t('count.retry')}
-            </Button>
-          </div>
-        ) : (history.data ?? []).length === 0 ? (
-          <p className="text-sm text-muted">{t('home.historyEmpty')}</p>
-        ) : (
-          <ul className="space-y-2" data-testid="count-history">
-            {history.data!.map((h) => (
-              <li key={h.id}>
-                <Link
-                  href={`/dashboard/inventory/${h.id}`}
-                  className="touch-target flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-4 py-3 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-                >
-                  <span className="min-w-0">
-                    <span className="block font-medium text-ink">{dayText(h.countDate, locale)}</span>
-                    <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
-                      {t('home.items', { counted: h.counted })}
-                      {money && h.unpriced > 0 ? <Badge tone="neutral">{t('home.unpriced', { count: h.unpriced })}</Badge> : null}
+        <LatePart
+          wait={
+            <div className="space-y-2">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} delayed className={money ? 'h-[5.375rem]' : 'h-[4.5rem]'} />
+              ))}
+            </div>
+          }
+          error={
+            history.isError ? (
+              <div className="text-sm text-muted" role="status">
+                {friendlyError(history.error, tc)}{' '}
+                <Button size="sm" variant="secondary" className="touch-target" onClick={() => void history.refetch()}>
+                  {t('count.retry')}
+                </Button>
+              </div>
+            ) : null
+          }
+        >
+          {!history.data ? null : history.data.length === 0 ? (
+            <p className="text-sm text-muted">{t('home.historyEmpty')}</p>
+          ) : (
+            <ul className="space-y-2" data-testid="count-history">
+              {history.data.map((h) => (
+                <li key={h.id}>
+                  <Link
+                    href={`/dashboard/inventory/${h.id}`}
+                    className="touch-target flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-4 py-3 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-medium text-ink">{dayText(h.countDate, locale)}</span>
+                      <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                        {t('home.items', { counted: h.counted })}
+                        {money && h.unpriced > 0 ? <Badge tone="neutral">{t('home.unpriced', { count: h.unpriced })}</Badge> : null}
+                      </span>
                     </span>
-                  </span>
-                  {/* The food value once and exact, and under it what the bar adds (item 22 of the report). */}
-                  {money && h.foodValueAgorot != null ? (
-                    <span className="text-end" data-testid="history-value">
-                      <span className="block text-sm text-muted">{t('home.foodValue')}</span>
-                      <Money agorot={h.foodValueAgorot} context="line" className="font-semibold text-ink" />
-                      {h.totalValueAgorot != null ? (
-                        <span className="block text-sm text-muted" data-testid="history-stock-line">
-                          {t('home.stockLine', { total: ils2(h.totalValueAgorot) })}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+                    {/* The food value once and exact, and under it what the bar adds (item 22 of the report). */}
+                    {money && h.foodValueAgorot != null ? (
+                      <span className="text-end" data-testid="history-value">
+                        <span className="block text-sm text-muted">{t('home.foodValue')}</span>
+                        <Money agorot={h.foodValueAgorot} context="line" className="font-semibold text-ink" />
+                        {h.totalValueAgorot != null ? (
+                          <span className="block text-sm text-muted" data-testid="history-stock-line">
+                            {t('home.stockLine', { total: ils2(h.totalValueAgorot) })}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </LatePart>
       </section>
     </div>
   );

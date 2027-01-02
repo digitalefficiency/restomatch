@@ -17,7 +17,6 @@ import {
   LinkButton,
   Money,
   Sheet,
-  Spinner,
   cn,
   friendlyError,
   useAnnounce,
@@ -32,6 +31,7 @@ import { UnitText } from '@/lib/components/UnitText';
 import { moneyText } from '@/lib/components/money/format';
 import { AREAS, classifyQty, dayText, qtyText, type Area, type LineEdit } from '../inventory-ui';
 import { guardFlags, guardMessageKey, type GuardFlag } from './guard';
+import Loading from './loading';
 import { nextUncounted } from './nav';
 import { backoffMs, interimQueue, migrateLegacyPending, type Attribution } from './_outbox';
 
@@ -90,8 +90,8 @@ export function CountScreen({ viewer, initial }: { viewer: CountViewer; initial?
   if (done) return <DoneSummary done={done} />;
   if (current.isLoading) {
     return (
-      <div className="flex justify-center py-16" role="status" aria-label={t('home.loading')}>
-        <Spinner />
+      <div role="status" aria-label={t('home.loading')}>
+        <Loading />
       </div>
     );
   }

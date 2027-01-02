@@ -1,6 +1,6 @@
 import { Boxes, Upload } from 'lucide-react';
 import { auth } from '@/auth';
-import { createServerCaller } from '@/lib/trpc/server';
+import { createPageSeed } from '@/lib/trpc/pageSeed';
 import { EmptyState, LinkButton } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
@@ -16,13 +16,15 @@ import { ImportHistory } from '../../catalog/import-history';
  * overview while something waits for a decision.
  */
 export async function SupplierCatalogTab({ supplierId }: { supplierId: string }) {
-  const caller = await createServerCaller();
+  const { caller, seed, Seeded } = await createPageSeed();
   const [suppliers, initial, memberships, session, t] = await Promise.all([
     caller.suppliers.list({}),
     caller.catalog.items({ supplierId, limit: 50 }),
     caller.onboarding.myMemberships(),
     auth(),
     getT(suppliersNs),
+    // The list under the prices, as `ImportHistory` asks for it.
+    Promise.allSettled([seed.catalog.imports({ supplierId, limit: 10 })]),
   ]);
   const active =
     memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0];
@@ -46,7 +48,9 @@ export async function SupplierCatalogTab({ supplierId }: { supplierId: string })
           ) : null
         }
       />
-      <ImportHistory supplierId={supplierId} />
+      <Seeded>
+        <ImportHistory supplierId={supplierId} />
+      </Seeded>
       </div>
     );
   }
@@ -59,7 +63,9 @@ export async function SupplierCatalogTab({ supplierId }: { supplierId: string })
         </LinkButton>
       </div>
       <CatalogBrowser suppliers={suppliers} initial={initial} lockedSupplierId={supplierId} canEdit={canEdit} />
-      <ImportHistory supplierId={supplierId} />
+      <Seeded>
+        <ImportHistory supplierId={supplierId} />
+      </Seeded>
     </div>
   );
 }

@@ -21,9 +21,12 @@ import {
   Card,
   Field,
   Input,
+  LateError,
+  LatePart,
   LinkButton,
   SectionHeader,
   Select,
+  Skeleton,
   Spinner,
   cn,
   displayName,
@@ -970,25 +973,32 @@ function ReviewStep({
           {t('import.review.remaining', { count: items.length })}
         </span>
       </p>
-      {loading && items.length === 0 ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-muted">
-          <Spinner className="h-4 w-4" />
-        </div>
-      ) : (
-        <ul className="mt-3 space-y-3">
-          {items.map((it, i) => (
-            <li key={it.itemId}>
-              <ReviewRow
-                item={it}
-                onResolved={(label) => {
-                  focusAt.current = { index: i, itemId: it.itemId };
-                  onResolved(label);
-                }}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+      <LatePart
+        className="mt-3"
+        wait={
+          <div className="space-y-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} delayed className="h-32" />
+            ))}
+          </div>
+        }
+      >
+        {loading && items.length === 0 ? null : (
+          <ul className="space-y-3">
+            {items.map((it, i) => (
+              <li key={it.itemId}>
+                <ReviewRow
+                  item={it}
+                  onResolved={(label) => {
+                    focusAt.current = { index: i, itemId: it.itemId };
+                    onResolved(label);
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </LatePart>
       <div className="mt-4">
         <Button
           id="rv-finish"
@@ -1113,27 +1123,42 @@ function ReviewRow({
             aria-label={t('import.review.searchLabel')}
             autoFocus
           />
-          <div className="mt-2 space-y-1.5" aria-live="polite">
-            {results.isFetching && <Spinner className="h-3.5 w-3.5" />}
-            {(results.data ?? []).map((p) => {
-              const name = displayName(p.canonicalName, p.nameEn, locale);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={update.isPending}
-                  onClick={() => void link({ productId: p.id }, name.primary)}
-                  aria-label={t('import.review.linkTo', { name: name.primary })}
-                  className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 text-start text-ink hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-50"
-                >
-                  <span className="min-w-0 truncate">{name.primary}</span>
-                  <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                </button>
-              );
-            })}
-            {q.length >= 1 && !results.isFetching && (results.data?.length ?? 0) === 0 && (
-              <p className="text-sm text-subtle">{t('import.review.noMatches')}</p>
-            )}
+          <div className="mt-2" aria-live="polite">
+            <LatePart
+              wait={
+                <div className="space-y-1.5">
+                  {[0, 1, 2].map((i) => (
+                    <Skeleton key={i} delayed className="h-11 rounded-lg" />
+                  ))}
+                </div>
+              }
+              error={results.isError ? <LateError error={results.error} retry={results.refetch} /> : null}
+            >
+              {q.length < 1 ? (
+                <></>
+              ) : !results.data ? null : results.data.length === 0 ? (
+                <p className="text-sm text-subtle">{t('import.review.noMatches')}</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {results.data.map((p) => {
+                    const name = displayName(p.canonicalName, p.nameEn, locale);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={update.isPending}
+                        onClick={() => void link({ productId: p.id }, name.primary)}
+                        aria-label={t('import.review.linkTo', { name: name.primary })}
+                        className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 text-start text-ink hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-50"
+                      >
+                        <span className="min-w-0 truncate">{name.primary}</span>
+                        <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </LatePart>
           </div>
         </div>
       )}

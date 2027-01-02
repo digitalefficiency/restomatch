@@ -15,9 +15,10 @@ import {
   ConfirmDialog,
   EmptyState,
   Input,
+  LateError,
   LinkButton,
   LoadMore,
-  Spinner,
+  Skeleton,
   cn,
   displayName,
   friendlyError,
@@ -209,9 +210,11 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
       {!canEdit ? <p className="text-xs text-subtle">{t('names.readOnly')}</p> : null}
 
       {q.isLoading ? (
-        <div className="flex items-center gap-2 py-8 text-muted">
-          <Spinner className="h-4 w-4" /> {t('names.loading')}
+        <div role="status" aria-label={t('names.loading')}>
+          <Skeleton delayed variant="table" rows={10} />
         </div>
+      ) : !q.data ? (
+        <LateError error={q.error} retry={q.refetch} />
       ) : rows.length === 0 ? (
         missingOnly && !search ? (
           <EmptyState kind="inbox-zero" title={t('names.allDone')} />

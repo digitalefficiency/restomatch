@@ -15,6 +15,7 @@ export type { LeakCell } from './LeakHeatmap';
 export { ActivityFeed } from './ActivityFeed';
 export type { ActivityItem } from './ActivityFeed';
 export { Sparkline } from './Sparkline';
+export { LateError, LatePart } from './LatePart';
 export { Skeleton } from './Skeleton';
 export type { SkeletonVariant } from './Skeleton';
 export { EntitlementUpsell, ErrorNotice } from './EntitlementUpsell';

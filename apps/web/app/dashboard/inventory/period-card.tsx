@@ -1,9 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import type { inferRouterOutputs } from '@trpc/server';
+import type { AppRouter } from '@restomatch/api';
 import { Calculator } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
-import { Badge, Button, Card, Input, LinkButton, Money, Spinner, friendlyError, useToast } from '@/lib/components';
+import { Badge, Button, Card, Input, LatePart, LinkButton, Money, Skeleton, friendlyError, useToast } from '@/lib/components';
 import { moneyText } from '@/lib/components/money/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDay } from '@/lib/i18n/format';
@@ -16,6 +18,18 @@ import { dayText, overTarget, pct } from './inventory-ui';
 /** Agorot → ₪ text for a sentence (the frozen formatIls via moneyText). */
 function ils(agorot: number | null | undefined, locale: Locale, digits = 2): string {
   return agorot == null ? '—' : moneyText(agorot / 100, digits === 0 ? 'tile' : 'line', locale);
+}
+
+type Period = inferRouterOutputs<AppRouter>['inventory']['period'];
+
+function PeriodTitle() {
+  const t = useT(inventoryNs);
+  return (
+    <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+      <Calculator className="h-4 w-4 text-muted" aria-hidden="true" />
+      {t('period.title')}
+    </h2>
+  );
 }
 
 /**
@@ -47,35 +61,43 @@ function PercentCard() {
   const p = q.data;
   return (
     <Card padding="md" data-testid="food-cost-percent">
-      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-        <Calculator className="h-4 w-4 text-muted" aria-hidden="true" />
-        {t('period.title')}
-      </h2>
-      {q.isLoading ? (
-        <Spinner />
-      ) : q.isError ? (
-        <p className="mt-1 text-sm text-muted" role="status">
-          {friendlyError(q.error, tc)}
-        </p>
-      ) : !p ? null : p.available ? (
-        <>
-          <p className="text-sm text-muted">{t('period.range', { from: dayText(p.openingDate, locale), to: dayText(p.closingDate, locale) })}</p>
-          {p.implausible ? (
-            <p className="mt-2 text-sm text-muted">
-              <span className="font-semibold text-ink">{t('period.implausibleTitle')}</span> {t('period.implausibleBody')}
+      <PeriodTitle />
+      <LatePart
+        wait={
+          <>
+            <Skeleton delayed variant="text" className="my-0.5 w-56 max-w-full" />
+            <Skeleton delayed variant="metric" className="mb-1 mt-3 w-28" />
+            <Skeleton delayed variant="text" className="my-0.5 w-72 max-w-full" />
+          </>
+        }
+        error={
+          q.isError ? (
+            <p className="mt-1 text-sm text-muted" role="status">
+              {friendlyError(q.error, tc)}
             </p>
-          ) : (
-            <p className="mt-2 text-[28px] font-semibold tabular-nums text-ink" data-testid="food-cost-actual">
-              {pct(p.actualBp, locale)}
+          ) : null
+        }
+      >
+        {!p ? null : p.available ? (
+          <>
+            <p className="text-sm text-muted">{t('period.range', { from: dayText(p.openingDate, locale), to: dayText(p.closingDate, locale) })}</p>
+            {p.implausible ? (
+              <p className="mt-2 text-sm text-muted">
+                <span className="font-semibold text-ink">{t('period.implausibleTitle')}</span> {t('period.implausibleBody')}
+              </p>
+            ) : (
+              <p className="mt-2 text-[28px] font-semibold tabular-nums text-ink" data-testid="food-cost-actual">
+                {pct(p.actualBp, locale)}
+              </p>
+            )}
+            <p className="text-sm text-muted">
+              {t('period.percentOnly')} {t('period.target', { target: pct(p.targetBp, locale) })}
             </p>
-          )}
-          <p className="text-sm text-muted">
-            {t('period.percentOnly')} {t('period.target', { target: pct(p.targetBp, locale) })}
-          </p>
-        </>
-      ) : (
-        <p className="mt-1 text-sm text-muted">{p.reason === 'needOpening' ? t('period.needOpening') : t('period.noCounts')}</p>
-      )}
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-muted">{p.reason === 'needOpening' ? t('period.needOpening') : t('period.noCounts')}</p>
+        )}
+      </LatePart>
     </Card>
   );
 }
@@ -83,10 +105,45 @@ function PercentCard() {
 function MoneyPeriodCard({ canEditSales }: { canEditSales: boolean }) {
   const t = useT(inventoryNs);
   const tc = useT(components);
+  const q = trpc.inventory.period.useQuery(undefined, { staleTime: 30_000 });
+  return (
+    <LatePart
+      wait={
+        <Card padding="md" data-testid="food-cost-period">
+          <PeriodTitle />
+          <Skeleton delayed variant="text" className="h-3 w-80 max-w-full" />
+          <Skeleton delayed variant="metric" className="mb-1 mt-4" />
+          <Skeleton delayed variant="text" className="mt-2 w-full" />
+          <Skeleton delayed variant="text" className="mt-2 w-2/3" />
+          <Skeleton delayed variant="text" className="mt-9 w-64 max-w-full" />
+          <Skeleton delayed variant="text" className="mt-9 w-72 max-w-full" />
+        </Card>
+      }
+      error={
+        q.isError ? (
+          <Card padding="md" data-testid="food-cost-period">
+            <PeriodTitle />
+            <p className="mt-1 text-sm text-muted" role="status">
+              {friendlyError(q.error, tc)}
+            </p>
+            <Button size="sm" variant="secondary" className="touch-target mt-2" onClick={() => void q.refetch()}>
+              {t('count.retry')}
+            </Button>
+          </Card>
+        ) : null
+      }
+    >
+      {q.data ? <MoneyPeriod p={q.data} canEditSales={canEditSales} /> : null}
+    </LatePart>
+  );
+}
+
+function MoneyPeriod({ p, canEditSales }: { p: Period; canEditSales: boolean }) {
+  const t = useT(inventoryNs);
+  const tc = useT(components);
   const locale = useLocale();
   const toast = useToast();
   const utils = trpc.useUtils();
-  const q = trpc.inventory.period.useQuery(undefined, { staleTime: 30_000 });
   const [sales, setSales] = useState('');
   const [editingSales, setEditingSales] = useState(false);
   const [salesError, setSalesError] = useState<string | null>(null);
@@ -97,32 +154,6 @@ function MoneyPeriodCard({ canEditSales }: { canEditSales: boolean }) {
     },
     onError: (e) => toast.error(friendlyError(e, tc)),
   });
-
-  if (q.isLoading) {
-    return (
-      <Card padding="md" className="flex items-center justify-center" data-testid="food-cost-period">
-        <Spinner />
-      </Card>
-    );
-  }
-  if (q.isError) {
-    return (
-      <Card padding="md" data-testid="food-cost-period">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <Calculator className="h-4 w-4 text-muted" aria-hidden="true" />
-          {t('period.title')}
-        </h2>
-        <p className="mt-1 text-sm text-muted" role="status">
-          {friendlyError(q.error, tc)}
-        </p>
-        <Button size="sm" variant="secondary" className="touch-target mt-2" onClick={() => void q.refetch()}>
-          {t('count.retry')}
-        </Button>
-      </Card>
-    );
-  }
-  const p = q.data;
-  if (!p) return null;
 
   const closingId = 'closing' in p && p.closing ? p.closing.id : null;
   const saveSales = (e: React.FormEvent) => {
@@ -174,10 +205,7 @@ function MoneyPeriodCard({ canEditSales }: { canEditSales: boolean }) {
   if (!p.available) {
     return (
       <Card padding="md" data-testid="food-cost-period">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <Calculator className="h-4 w-4 text-muted" aria-hidden="true" />
-          {t('period.title')}
-        </h2>
+        <PeriodTitle />
         <p className="mt-1 text-sm text-muted">{p.reason === 'needOpening' ? t('period.needOpening') : t('period.noCounts')}</p>
         {'purchaseFoodCost' in p && p.purchaseFoodCost ? (
           <div className="mt-3 border-t border-line pt-3" data-testid="purchase-food-cost">
@@ -204,10 +232,7 @@ function MoneyPeriodCard({ canEditSales }: { canEditSales: boolean }) {
 
   return (
     <Card padding="md" data-testid="food-cost-period">
-      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-        <Calculator className="h-4 w-4 text-muted" aria-hidden="true" />
-        {t('period.title')}
-      </h2>
+      <PeriodTitle />
       <p className="text-xs text-muted">
         {t('period.range', { from: dayText(p.opening.countDate, locale), to: dayText(p.closing.countDate, locale) })} · {t('period.separateNote')}
       </p>

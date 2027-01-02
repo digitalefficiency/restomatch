@@ -5,7 +5,7 @@ import { ReceiptText, Upload } from 'lucide-react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { trpc } from '@/lib/trpc/client';
-import { Badge, Button, Card, cn, friendlyError, useSingleFlight, useToast } from '@/lib/components';
+import { Badge, Button, Card, LateError, LatePart, Skeleton, cn, friendlyError, useSingleFlight, useToast } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDay } from '@/lib/components/money/format';
 import { formatNumber } from '@/lib/i18n/format';
@@ -172,30 +172,35 @@ export function PosImport() {
       </Card>
 
       <h3 className="mb-2 mt-5 text-sm font-semibold text-ink">{t('pos.history')}</h3>
-      {(imports.data ?? []).length === 0 ? (
-        <p className="text-sm text-subtle">{t('pos.none')}</p>
-      ) : (
-        <ul className="divide-y divide-line/60 rounded-xl border border-line text-sm">
-          {imports.data!.map((imp) => (
-            <li
-              key={imp.id}
-              className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5', imp.liveRows === 0 && 'opacity-60')}
-            >
-              <span className="min-w-0 basis-full truncate text-ink sm:basis-auto sm:flex-1" dir="auto" title={imp.filename}>
-                {imp.filename}
-              </span>
-              {imp.liveRows === 0 ? <Badge tone="neutral">{t('pos.replacedBadge')}</Badge> : null}
-              <span className="font-mono text-xs tabular-nums text-muted">
-                {day(imp.periodFrom)} – {day(imp.periodTo)}
-              </span>
-              <span className="font-mono text-xs tabular-nums text-muted">{formatNumber(imp.rowCount, locale)}</span>
-              <span className="font-mono text-xs tabular-nums text-ink">
-                {formatIls(Number(imp.totalNet), { locale, maximumFractionDigits: 2 })}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <LatePart
+        wait={<Skeleton delayed className="h-11" />}
+        error={imports.isError ? <LateError error={imports.error} retry={imports.refetch} /> : null}
+      >
+        {!imports.data ? null : imports.data.length === 0 ? (
+          <p className="text-sm text-subtle">{t('pos.none')}</p>
+        ) : (
+          <ul className="divide-y divide-line/60 rounded-xl border border-line text-sm">
+            {imports.data.map((imp) => (
+              <li
+                key={imp.id}
+                className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5', imp.liveRows === 0 && 'opacity-60')}
+              >
+                <span className="min-w-0 basis-full truncate text-ink sm:basis-auto sm:flex-1" dir="auto" title={imp.filename}>
+                  {imp.filename}
+                </span>
+                {imp.liveRows === 0 ? <Badge tone="neutral">{t('pos.replacedBadge')}</Badge> : null}
+                <span className="font-mono text-xs tabular-nums text-muted">
+                  {day(imp.periodFrom)} – {day(imp.periodTo)}
+                </span>
+                <span className="font-mono text-xs tabular-nums text-muted">{formatNumber(imp.rowCount, locale)}</span>
+                <span className="font-mono text-xs tabular-nums text-ink">
+                  {formatIls(Number(imp.totalNet), { locale, maximumFractionDigits: 2 })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </LatePart>
     </section>
   );
 }

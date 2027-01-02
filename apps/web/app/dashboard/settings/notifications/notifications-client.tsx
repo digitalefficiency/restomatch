@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { BellRing, BellOff } from 'lucide-react';
-import { Button, Card, useToast } from '@/lib/components';
+import { Button, Card, LateError, LatePart, Skeleton, useToast } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
 import { common } from '@/lib/i18n/messages/common';
 import { trpc } from '@/lib/trpc/client';
@@ -50,7 +50,22 @@ export function NotificationsClient() {
     void currentSubscription(env).then((sub) => setOnDevice(sub != null));
   }, []);
 
-  if (status.isLoading || !status.data) return null;
+  if (!status.data) {
+    return (
+      <LatePart
+        wait={
+          <div className="flex flex-col gap-4">
+            <Skeleton delayed className="h-52 rounded-card" />
+            <Skeleton delayed className="h-[40rem] rounded-card" />
+            <Skeleton delayed className="h-11" />
+          </div>
+        }
+        error={status.isError ? <LateError error={status.error} retry={status.refetch} /> : null}
+      >
+        {null}
+      </LatePart>
+    );
+  }
   const data = status.data;
   const key = data.vapidPublicKey;
   const shownReason: Reason | null = reason ?? (key ? null : 'noKey');

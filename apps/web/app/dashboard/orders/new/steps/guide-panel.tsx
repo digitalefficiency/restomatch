@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { History, Minus, Plus } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { UnitText } from '@/lib/components/UnitText';
-import { Button, Card, Spinner, cn, displayName } from '@/lib/components';
+import { Button, Card, Skeleton, cn, displayName } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
@@ -58,10 +58,17 @@ export function GuidePanel<L extends GuideLine>({
 
   if (guide.isLoading) {
     return (
-      <Card elevated>
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <Spinner className="h-4 w-4" /> {t('wizard.searching')}
-        </p>
+      <Card elevated role="status" aria-label={t('wizard.searching')}>
+        <div className="mb-2 flex min-h-12 items-center justify-between gap-2">
+          <Skeleton delayed variant="text" className="h-5 w-32" />
+          <Skeleton delayed className="h-12 w-40 rounded-control" />
+        </div>
+        <Skeleton delayed variant="text" className="mb-1 h-4 w-20" />
+        <div className="rounded-xl border border-line">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} delayed variant="row" className="min-h-16 px-3 last:border-b-0" />
+          ))}
+        </div>
       </Card>
     );
   }

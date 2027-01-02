@@ -7,7 +7,7 @@ import type { AppRouter } from '@restomatch/api';
 
 type SupplierWithFlags = inferRouterOutputs<AppRouter>['suppliers']['get'];
 import { trpc } from '@/lib/trpc/client';
-import { ErrorNotice, Spinner, friendlyError, trpcErrorCode, useToast } from '@/lib/components';
+import { Card, LateError, Skeleton, friendlyError, trpcErrorCode, useToast } from '@/lib/components';
 import { useT } from '@/lib/i18n/client';
 import { components } from '@/lib/i18n/messages/components';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
@@ -52,14 +52,14 @@ export function SupplierDetailsTab({
 
   if (supplier.isLoading) {
     return (
-      <div className="flex items-center gap-2 py-8 text-muted">
-        <Spinner className="h-4 w-4" /> {t('detail.loading')}
-      </div>
+      <Card role="status" aria-label={t('detail.loading')}>
+        <Skeleton delayed variant="form" rows={6} />
+      </Card>
     );
   }
 
   const s = supplier.data;
-  if (!s) return <ErrorNotice message={supplier.error ? friendlyError(supplier.error, tc) : undefined} />;
+  if (!s) return <LateError error={supplier.error} retry={supplier.refetch} />;
   if (!canEdit) return <SupplierDetailsReadOnly s={s} />;
 
   return (

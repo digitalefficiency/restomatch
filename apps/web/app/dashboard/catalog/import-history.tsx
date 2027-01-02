@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { History, Undo2 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
-import { Badge, Button, Card, Spinner, friendlyError, useToast, type BadgeTone } from '@/lib/components';
+import { Badge, Button, Card, LateError, LatePart, Skeleton, friendlyError, useToast, type BadgeTone } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { catalog as catalogNs } from '@/lib/i18n/messages/catalog';
@@ -69,66 +69,67 @@ export function ImportHistory({ supplierId }: { supplierId: string }) {
       <h2 id="import-history-title" className="mb-3 flex items-center gap-2 text-base font-semibold text-ink">
         <History className="h-4 w-4 text-subtle" aria-hidden="true" /> {t('history.title')}
       </h2>
-      {q.isLoading ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-muted">
-          <Spinner className="h-4 w-4" />
-        </div>
-      ) : (q.data ?? []).length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line px-4 py-4 text-sm text-subtle">{t('history.empty')}</p>
-      ) : (
-        <Card elevated padding="none">
-          <ul className="divide-y divide-line/60">
-            {(q.data ?? []).map((imp) => {
-              const status = imp.status as Status;
-              return (
-                <li key={imp.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
-                  <span className="min-w-0 flex-1 truncate font-medium text-ink" dir="auto" title={imp.filename}>
-                    {imp.filename}
-                  </span>
-                  <span className="tabular-nums text-xs text-subtle">{when(imp.createdAt)}</span>
-                  <Badge tone={TONE[status] ?? 'neutral'}>{t(`history.statuses.${status}`)}</Badge>
-                  <span className="text-xs tabular-nums text-muted">
-                    {t('history.rows')}: {n(imp.rowCount)} · {t('history.created')}: {n(imp.createdItems)} ·{' '}
-                    {t('history.updated')}: {n(imp.updatedItems)}
-                  </span>
-                  {imp.unlinkedItems > 0 ? (
-                    <Link
-                      href={`/dashboard/catalog/import?supplierId=${encodeURIComponent(supplierId)}&review=${encodeURIComponent(imp.id)}`}
-                      className="inline-flex min-h-6 items-center rounded text-xs font-semibold text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [@media(pointer:coarse)]:min-h-[44px]"
-                    >
-                      {t('history.review', { count: imp.unlinkedItems })}
-                    </Link>
-                  ) : null}
-                  {imp.reverted ? (
-                    <Badge tone="neutral">{t('history.reverted')}</Badge>
-                  ) : imp.revertable ? (
-                    confirming === imp.id ? (
-                      <span className="inline-flex items-center gap-2 text-xs">
-                        <span className="text-ink">{t('history.revertConfirm')}</span>
-                        <Button size="sm" variant="secondary" disabled={revert.isPending} onClick={() => revert.mutate({ importId: imp.id })}>
-                          {t('history.revertYes')}
+      <LatePart
+        wait={<Skeleton delayed className="h-[3.375rem]" />}
+        error={q.isError ? <LateError error={q.error} retry={q.refetch} /> : null}
+      >
+        {!q.data ? null : q.data.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-line px-4 py-4 text-sm text-subtle">{t('history.empty')}</p>
+        ) : (
+          <Card elevated padding="none">
+            <ul className="divide-y divide-line/60">
+              {q.data.map((imp) => {
+                const status = imp.status as Status;
+                return (
+                  <li key={imp.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
+                    <span className="min-w-0 flex-1 truncate font-medium text-ink" dir="auto" title={imp.filename}>
+                      {imp.filename}
+                    </span>
+                    <span className="tabular-nums text-xs text-subtle">{when(imp.createdAt)}</span>
+                    <Badge tone={TONE[status] ?? 'neutral'}>{t(`history.statuses.${status}`)}</Badge>
+                    <span className="text-xs tabular-nums text-muted">
+                      {t('history.rows')}: {n(imp.rowCount)} · {t('history.created')}: {n(imp.createdItems)} ·{' '}
+                      {t('history.updated')}: {n(imp.updatedItems)}
+                    </span>
+                    {imp.unlinkedItems > 0 ? (
+                      <Link
+                        href={`/dashboard/catalog/import?supplierId=${encodeURIComponent(supplierId)}&review=${encodeURIComponent(imp.id)}`}
+                        className="inline-flex min-h-6 items-center rounded text-xs font-semibold text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [@media(pointer:coarse)]:min-h-[44px]"
+                      >
+                        {t('history.review', { count: imp.unlinkedItems })}
+                      </Link>
+                    ) : null}
+                    {imp.reverted ? (
+                      <Badge tone="neutral">{t('history.reverted')}</Badge>
+                    ) : imp.revertable ? (
+                      confirming === imp.id ? (
+                        <span className="inline-flex items-center gap-2 text-xs">
+                          <span className="text-ink">{t('history.revertConfirm')}</span>
+                          <Button size="sm" variant="secondary" disabled={revert.isPending} onClick={() => revert.mutate({ importId: imp.id })}>
+                            {t('history.revertYes')}
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
+                            {t('history.revertNo')}
+                          </Button>
+                        </span>
+                      ) : (
+                        <Button size="sm" variant="ghost" onClick={() => setConfirming(imp.id)}>
+                          <Undo2 className="h-4 w-4" aria-hidden="true" /> {t('history.revert')}
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
-                          {t('history.revertNo')}
-                        </Button>
-                      </span>
-                    ) : (
-                      <Button size="sm" variant="ghost" onClick={() => setConfirming(imp.id)}>
-                        <Undo2 className="h-4 w-4" aria-hidden="true" /> {t('history.revert')}
-                      </Button>
-                    )
-                  ) : null}
-                  {status === 'failed' && imp.error ? (
-                    <p className="w-full truncate text-xs text-danger" title={imp.error}>
-                      {t('history.failedHint', { error: imp.error.replace(/^CATALOG_[A-Z_]+:\s*/, '') })}
-                    </p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      )}
+                      )
+                    ) : null}
+                    {status === 'failed' && imp.error ? (
+                      <p className="w-full truncate text-xs text-danger" title={imp.error}>
+                        {t('history.failedHint', { error: imp.error.replace(/^CATALOG_[A-Z_]+:\s*/, '') })}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        )}
+      </LatePart>
     </section>
   );
 }

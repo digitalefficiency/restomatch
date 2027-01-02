@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Camera, Check, ChevronLeft, PackagePlus, Plus, Search, Truck } from 'lucide-react';
-import { Button, Input, LinkButton, Sheet, Spinner, cn } from '@/lib/components';
+import { Button, Input, LatePart, LinkButton, Sheet, Skeleton, cn } from '@/lib/components';
 import { formatDay } from '@/lib/components/money/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
@@ -196,9 +196,17 @@ export function WalkInDoor({ primary, canAddSupplier }: { primary: boolean; canA
               </label>
 
               {online && list.isLoading ? (
-                <p className="flex justify-center py-6">
-                  <Spinner />
-                </p>
+                <LatePart
+                  wait={
+                    <div className="border-t border-line">
+                      {[0, 1, 2, 3, 4].map((i) => (
+                        <Skeleton key={i} delayed variant="row" className="min-h-14 px-1" />
+                      ))}
+                    </div>
+                  }
+                >
+                  {null}
+                </LatePart>
               ) : null}
               {list.error && online ? (
                 <p role="alert" className="text-body text-ink">

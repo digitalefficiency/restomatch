@@ -16,8 +16,9 @@ import {
   EmptyState,
   Field,
   Input,
+  LateError,
   Select,
-  Spinner,
+  Skeleton,
   friendlyError,
   useToast,
 } from '@/lib/components';
@@ -108,13 +109,13 @@ export function SupplierScheduleTab({
 
   if (supplier.isLoading) {
     return (
-      <div className="flex items-center gap-2 py-8 text-muted">
-        <Spinner className="h-4 w-4" /> {t('schedule.loading')}
-      </div>
+      <Card role="status" aria-label={t('schedule.loading')}>
+        <Skeleton delayed variant="form" rows={3} />
+      </Card>
     );
   }
   const s = supplier.data;
-  if (!s) return null;
+  if (!s) return <LateError error={supplier.error} retry={supplier.refetch} />;
   if (!canEdit) return <SupplierScheduleReadOnly s={s} />;
 
   // Hydrate the editable rows from the saved schedule once.

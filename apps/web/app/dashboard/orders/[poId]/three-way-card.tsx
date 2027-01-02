@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { trpc } from '@/lib/trpc/client';
-import { Card, Skeleton } from '@/lib/components';
+import { Card, LateError, LatePart, Skeleton } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
@@ -18,9 +18,14 @@ export function ThreeWayCard({ poId }: { poId: string }) {
   const locale = useLocale();
   const [why, setWhy] = useState(false);
   const q = trpc.orders.threeWay.useQuery({ poId }, { retry: false });
-  if (q.isLoading) return <Skeleton className="mt-6 h-40" />;
-  if (q.isError || !q.data) return null;
   const d = q.data;
+  if (!d) {
+    return (
+      <LatePart className="mt-6" wait={<Skeleton delayed className="h-40 rounded-card" />} error={q.isError ? <LateError error={q.error} retry={q.refetch} /> : null}>
+        {null}
+      </LatePart>
+    );
+  }
   if (!d.hasReceipt && !d.hasInvoice) {
     return (
       <Card className="mt-6" data-testid="three-way">

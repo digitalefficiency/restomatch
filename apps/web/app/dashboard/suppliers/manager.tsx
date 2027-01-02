@@ -17,11 +17,11 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  ErrorNotice,
   Field,
   Input,
+  LateError,
   Select,
-  Spinner,
+  Skeleton,
   displayName,
   friendlyError,
   trpcErrorCode,
@@ -112,13 +112,16 @@ export function SupplierManager({ canEdit = true }: { canEdit?: boolean } = {}) 
 
   if (list.isLoading) {
     return (
-      <div className="flex items-center gap-2 py-8 text-muted">
-        <Spinner className="h-4 w-4" /> {t('manager.loading')}
+      <div role="status" aria-label={t('manager.loading')} className="space-y-3">
+        <Skeleton delayed className="mb-5 h-9" />
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} delayed className="h-28 rounded-card" />
+        ))}
       </div>
     );
   }
   if (list.isError) {
-    return <ErrorNotice message={t('manager.loadError')} />;
+    return <LateError message={t('manager.loadError')} error={list.error} retry={list.refetch} />;
   }
 
   const activeCount = suppliers.filter((s) => s.active).length;

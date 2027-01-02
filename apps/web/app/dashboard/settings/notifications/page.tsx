@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Mail } from 'lucide-react';
 import { Card, LinkButton, SectionHeader } from '@/lib/components';
+import { createPageSeed } from '@/lib/trpc/pageSeed';
 import { getT } from '@/lib/i18n/server';
 import { common } from '@/lib/i18n/messages/common';
 import { automations } from '@/lib/i18n/messages/automations';
@@ -22,11 +23,14 @@ export async function generateMetadata(): Promise<Metadata> {
  * get the evening message also get a link to how it will look.
  */
 export default async function NotificationsPage() {
-  const [t, ta, viewer] = await Promise.all([getT(common), getT(automations), settingsViewer()]);
+  const [t, ta, viewer, { seed, Seeded }] = await Promise.all([getT(common), getT(automations), settingsViewer(), createPageSeed()]);
+  await Promise.allSettled([seed.push.status()]);
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <SectionHeader title={t('pwa.notify.title')} subtitle={t('pwa.notify.subtitle')} />
-      <NotificationsClient />
+      <Seeded>
+        <NotificationsClient />
+      </Seeded>
       {viewer.seesRestaurant ? (
         <Card elevated>
           <h3 className="mb-1 text-heading-sm">{ta('preview.linkTitle')}</h3>

@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { BookOpen } from 'lucide-react';
 import { TRPCError } from '@trpc/server';
 import { createServerCaller } from '@/lib/trpc/server';
-import { Breadcrumbs, Card, EmptyState, SectionHeader } from '@/lib/components';
+import { Breadcrumbs, EmptyState, SectionHeader } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
 import { components } from '@/lib/i18n/messages/components';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';

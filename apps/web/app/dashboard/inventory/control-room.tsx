@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import type { inferRouterOutputs } from '@trpc/server';
+import type { AppRouter } from '@restomatch/api';
 import { Gauge } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
-import { Card, Money, Spinner, cn, friendlyError } from '@/lib/components';
+import { Button, Card, LatePart, Money, Skeleton, cn, friendlyError } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { components } from '@/lib/i18n/messages/components';
 import { inventory as inventoryNs } from '@/lib/i18n/messages/inventory';
@@ -23,27 +25,53 @@ import { drillHref, sparkGeometry } from './control-room-ui';
 export function ControlRoomCard() {
   const t = useT(inventoryNs);
   const tc = useT(components);
-  const locale = useLocale();
   const q = trpc.inventory.controlRoom.useQuery(undefined, { staleTime: 60_000 });
+  return (
+    <LatePart
+      wait={
+        <Card padding="md" className="space-y-5" data-testid="control-room">
+          <ControlRoomTitle />
+          <Skeleton delayed className="h-[5.25rem] max-w-md" />
+          <Skeleton delayed className="h-64" />
+          <Skeleton delayed className="h-40" />
+        </Card>
+      }
+      error={
+        q.isError ? (
+          <Card padding="md" data-testid="control-room">
+            <h2 className="text-base font-semibold text-ink">{t('controlRoom.title')}</h2>
+            <p className="mt-1 text-sm text-muted" role="status">
+              {friendlyError(q.error, tc)}
+            </p>
+            <Button size="sm" variant="secondary" className="touch-target mt-2" onClick={() => void q.refetch()}>
+              {t('count.retry')}
+            </Button>
+          </Card>
+        ) : null
+      }
+    >
+      {q.data ? <ControlRoom data={q.data} /> : null}
+    </LatePart>
+  );
+}
 
-  if (q.isLoading) {
-    return (
-      <Card padding="md" className="flex items-center justify-center" data-testid="control-room">
-        <Spinner />
-      </Card>
-    );
-  }
-  if (q.isError || !q.data) {
-    return (
-      <Card padding="md" data-testid="control-room">
+function ControlRoomTitle() {
+  const t = useT(inventoryNs);
+  return (
+    <div className="flex items-start gap-3">
+      <Gauge className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+      <div className="min-w-0">
         <h2 className="text-base font-semibold text-ink">{t('controlRoom.title')}</h2>
-        <p className="mt-1 text-sm text-muted" role="status">
-          {friendlyError(q.error, tc)}
-        </p>
-      </Card>
-    );
-  }
-  const { series, equation, targetBp, trustworthy } = q.data;
+        <p className="text-sm text-muted">{t('controlRoom.subtitle')}</p>
+      </div>
+    </div>
+  );
+}
+
+function ControlRoom({ data }: { data: inferRouterOutputs<AppRouter>['inventory']['controlRoom'] }) {
+  const t = useT(inventoryNs);
+  const locale = useLocale();
+  const { series, equation, targetBp, trustworthy } = data;
   const geo = sparkGeometry(series.points, targetBp, series.minBp, series.maxBp);
   const known = series.points.filter((p) => p.bp != null);
   const trendLabel = t('controlRoom.trendLabel', {
@@ -54,13 +82,7 @@ export function ControlRoomCard() {
 
   return (
     <Card padding="md" className="space-y-5" data-testid="control-room">
-      <div className="flex items-start gap-3">
-        <Gauge className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-ink">{t('controlRoom.title')}</h2>
-          <p className="text-sm text-muted">{t('controlRoom.subtitle')}</p>
-        </div>
-      </div>
+      <ControlRoomTitle />
 
       {/* The trend */}
       <section aria-labelledby="cr-trend" className="space-y-2">
@@ -148,10 +170,10 @@ export function ControlRoomCard() {
       {equation ? (
         <section aria-labelledby="cr-eq" className="space-y-2">
           <h3 id="cr-eq" className="text-sm font-medium text-muted">
-            {q.data.period
+            {data.period
               ? t('controlRoom.period', {
-                  from: dayText(q.data.period.from, locale),
-                  to: dayText(q.data.period.to, locale),
+                  from: dayText(data.period.from, locale),
+                  to: dayText(data.period.to, locale),
                 })
               : null}
           </h3>
@@ -241,13 +263,13 @@ export function ControlRoomCard() {
       ) : null}
 
       {/* Category split: the rows add up to the usage above (one row reconciles what lines can't itemise). */}
-      {equation && q.data.categories.length > 0 ? (
+      {equation && data.categories.length > 0 ? (
         <section aria-labelledby="cr-cat" className="space-y-2">
           <h3 id="cr-cat" className="text-sm font-medium text-muted">
             {t('controlRoom.categories')}
           </h3>
           <ul className="space-y-2" data-testid="control-room-categories">
-            {q.data.categories.map((row) => (
+            {data.categories.map((row) => (
               <li key={String(row.category)} className="space-y-1 text-sm">
                 <div className="flex items-center justify-between gap-3">
                   <span className="min-w-0 truncate text-ink">
@@ -283,20 +305,20 @@ export function ControlRoomCard() {
             <h3 id="cr-unx" className="text-sm font-medium text-muted">
               {t('controlRoom.unexplained')}
             </h3>
-            {q.data.hasTheory ? (
+            {data.hasTheory ? (
               <p className="text-xs text-subtle">{t('controlRoom.unexplainedHint')}</p>
             ) : null}
           </div>
-          {!q.data.hasTheory ? (
+          {!data.hasTheory ? (
             <p className="text-sm text-subtle">{t('controlRoom.unexplainedNoTheory')}</p>
-          ) : q.data.unexplained.length === 0 ? (
+          ) : data.unexplained.length === 0 ? (
             <p className="text-sm text-subtle">{t('controlRoom.unexplainedNone')}</p>
           ) : (
             <ol
               className="divide-y divide-line rounded-xl border border-line"
               data-testid="control-room-unexplained"
             >
-              {q.data.unexplained.map((row) => (
+              {data.unexplained.map((row) => (
                 <li
                   key={row.productId}
                   className="flex items-center justify-between gap-3 px-3 py-2 text-sm"

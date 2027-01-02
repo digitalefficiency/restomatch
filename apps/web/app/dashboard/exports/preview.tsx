@@ -1,12 +1,17 @@
 'use client';
 
+import type { inferRouterOutputs } from '@trpc/server';
 import Link from 'next/link';
+import type { AppRouter } from '@restomatch/api';
+import { LatePart, Skeleton } from '@/lib/components';
 import { Money } from '@/lib/components/money';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { accounting } from '@/lib/i18n/messages/accounting';
 import { trpc } from '@/lib/trpc/client';
 import { fixHref } from './fix-href';
+
+type Preview = inferRouterOutputs<AppRouter>['exports']['preview'];
 
 /**
  * W3-05b · the rest of the pre-download preview, under W2-14's summary (which
@@ -17,12 +22,20 @@ import { fixHref } from './fix-href';
  * so W2-16's per-screen copy budget counts only the fixed copy (3 words).
  */
 export function ExportPreview({ from, to }: { from: string; to: string }) {
+  const q = trpc.exports.preview.useQuery({ from, to }, { staleTime: 30_000, retry: false });
+  return (
+    // A failed preview says nothing of its own (the summary above it does); its room stays.
+    <LatePart wait={<Skeleton delayed variant="text" className="my-2 w-full" />} error={q.isError ? <></> : null}>
+      {q.data ? <Preview p={q.data} /> : null}
+    </LatePart>
+  );
+}
+
+function Preview({ p }: { p: Preview }) {
   const t = useT(accounting);
   const locale = useLocale();
-  const q = trpc.exports.preview.useQuery({ from, to }, { staleTime: 30_000, retry: false });
-  if (q.isError || !q.data || (q.data.invoiceCount === 0 && q.data.excluded.length === 0 && q.data.recordedCredits === 0)) return null;
-  const p = q.data;
   const n = (v: number) => formatNumber(v, locale);
+  if (p.invoiceCount === 0 && p.excluded.length === 0 && p.recordedCredits === 0) return null;
 
   return (
     <section aria-label={t('preview.label')} data-testid="export-preview" className="text-body-sm text-fg">
