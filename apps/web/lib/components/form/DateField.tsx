@@ -189,7 +189,7 @@ export function DateField({
           value={text}
           aria-invalid={ariaInvalid || !!(said && problem) || undefined}
           aria-describedby={[describedBy, said && !ariaInvalid ? errorId : null].filter(Boolean).join(' ') || undefined}
-          className={cn(fieldBase, 'num w-full min-w-0 pr-9 rtl:pl-9 rtl:pr-3 rtl:text-right', inputClassName)}
+          className={cn(fieldBase, 'num w-full min-w-0 pr-8 rtl:pl-8 rtl:pr-3 rtl:text-right', inputClassName)}
           onChange={(e) => {
             setText(e.target.value);
             // A whole date counts at once. A half-typed one does not empty the field: that is decided when it is left.
@@ -238,9 +238,9 @@ export function DateField({
           aria-controls={open ? calendarId : undefined}
           onClick={(e) => (open ? close(true) : show(e.currentTarget))}
           data-focus="inset"
-          className="absolute inset-y-0 end-0 inline-flex w-9 items-center justify-center rounded-control text-fg-secondary transition-colors duration-micro hover:text-fg disabled:cursor-not-allowed disabled:text-subtle"
+          className="absolute inset-y-0 end-0 inline-flex w-9 items-center justify-end rounded-control pe-2.5 text-fg-secondary transition-colors duration-micro hover:text-fg disabled:cursor-not-allowed disabled:text-subtle"
         >
-          <CalendarDays className="h-4 w-4 [@media(pointer:coarse)]:h-5 [@media(pointer:coarse)]:w-5" aria-hidden="true" />
+          <CalendarDays className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
       {name ? <input type="hidden" name={name} value={iso ?? ''} /> : null}
