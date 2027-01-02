@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { outsideTolerance, type QtyTolerance } from '@/app/showcase/receiver/_steps/qtyEntry';
 import { formatClock, formatDay } from '@/lib/components/money/format';
 import { formatNumber } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
@@ -20,6 +21,7 @@ export function ReceiptView({
   poId,
   canReopen,
   supplierName,
+  tolerance,
   t,
   locale,
 }: {
@@ -28,6 +30,8 @@ export function ReceiptView({
   /** May this viewer receive goods (owner / manager / receiver)? */
   canReopen: boolean;
   supplierName: string;
+  /** The restaurant's quantity tolerance: a line inside it came as ordered. */
+  tolerance?: QtyTolerance;
   t: Translator<typeof overviewHe>;
   locale: Locale;
 }) {
@@ -70,7 +74,9 @@ export function ReceiptView({
           <tbody>
             {receipt.lines.map((l) => {
               const name = (locale === 'en' ? l.productNameEn : null) ?? l.productName ?? '—';
-              const short = l.orderedQty != null && Number(l.qtyReceived) < Number(l.orderedQty);
+              const received = Number(l.qtyReceived);
+              const ordered = l.orderedQty == null ? null : Number(l.orderedQty);
+              const short = ordered !== null && received < ordered && (!tolerance || outsideTolerance(ordered, received, tolerance) !== null);
               return (
                 <tr key={l.grLineId} className="border-b border-line/60">
                   <td className="py-2 text-ink">

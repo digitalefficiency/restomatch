@@ -10,6 +10,7 @@
  */
 import type { ReconciliationLine } from '@/app/showcase/receiver/_mock';
 import { lineKey, type LineMark } from '@/app/showcase/receiver/_state';
+import { outsideTolerance, type QtyTolerance } from '@/app/showcase/receiver/_steps/qtyEntry';
 
 export type SlipIssue = 'short' | 'rejected' | 'overPrice' | 'unordered' | 'billedNotReceived';
 
@@ -54,18 +55,23 @@ function countedMark(mark: LineMark | undefined): LineMark | null {
   return mark?.touched ? mark : null;
 }
 
+/** Did less come than `of`, beyond the restaurant's tolerance? Goods that are weighed never come to the gram. */
+function cameLess(of: number | null, received: number, tolerance: QtyTolerance | undefined): boolean {
+  return of !== null && received + EPS < of && (!tolerance || outsideTolerance(of, received, tolerance) !== null);
+}
+
 /**
  * What the receiver's count says is wrong with one reconciliation line. A
  * line nobody counted contributes NO quantity finding: the invoice never
  * stands in for the count (a short delivery billed in full would pass at ₪0).
  */
-export function lineIssues(line: ReconciliationLine, mark: LineMark | undefined): SlipIssue[] {
+export function lineIssues(line: ReconciliationLine, mark: LineMark | undefined, tolerance?: QtyTolerance): SlipIssue[] {
   const out: SlipIssue[] = [];
   const counted = countedMark(mark);
   if (line.poLineId === null && line.invoiceLineIndex !== null) out.push('unordered');
   if (counted) {
     const received = counted.qtyReceived;
-    if (line.poQty !== null && received + EPS < line.poQty) out.push('short');
+    if (cameLess(line.poQty, received, tolerance)) out.push('short');
     // "חסר" is a short delivery, never a rejection: the slip must not tell the
     // supplier that goods which never arrived were "rejected / damaged".
     const missing = counted.rejectReason === 'missing';
@@ -74,7 +80,7 @@ export function lineIssues(line: ReconciliationLine, mark: LineMark | undefined)
   if (line.poUnitPrice !== null && line.invoiceUnitPrice !== null && line.invoiceUnitPrice > line.poUnitPrice + EPS) {
     out.push('overPrice');
   }
-  if (counted && line.invoiceQty !== null && line.invoiceQty > counted.qtyReceived + EPS) out.push('billedNotReceived');
+  if (counted && cameLess(line.invoiceQty, counted.qtyReceived, tolerance)) out.push('billedNotReceived');
   return out;
 }
 
@@ -83,6 +89,7 @@ export function buildSlipLines(
   lines: ReconciliationLine[],
   marks: Record<string, LineMark>,
   engine: EngineSlipLine[],
+  tolerance?: QtyTolerance,
 ): SlipLine[] {
   const remaining = [...engine];
   const take = (pred: (e: EngineSlipLine) => boolean): EngineSlipLine[] => {
@@ -94,7 +101,7 @@ export function buildSlipLines(
   const out: SlipLine[] = [];
   for (const line of lines) {
     const mark = marks[lineKey(line)];
-    const issues = lineIssues(line, mark);
+    const issues = lineIssues(line, mark, tolerance);
     const name = norm(line.productName);
     const mine = line.poLineId
       ? take((e) => e.poLineId === line.poLineId)

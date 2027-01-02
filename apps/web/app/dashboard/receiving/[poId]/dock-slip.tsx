@@ -5,6 +5,7 @@ import { Check, Copy, FileWarning, Loader2, MessageCircle, RefreshCw } from 'luc
 import type { ReconciliationLine } from '@/app/showcase/receiver/_mock';
 import type { LineMark } from '@/app/showcase/receiver/_state';
 import { ItemName, useUnitLabel } from '@/app/showcase/receiver/_steps/english';
+import type { QtyTolerance } from '@/app/showcase/receiver/_steps/qtyEntry';
 import { Badge } from '@/lib/components';
 import { trpc } from '@/lib/trpc/client';
 import { formatIls } from '@/lib/money';
@@ -33,6 +34,7 @@ export function DockSlip({
   marks,
   duplicateNumber,
   fallbackSupplierName,
+  tolerance,
   showMoney = true,
 }: {
   grId: string;
@@ -41,6 +43,8 @@ export function DockSlip({
   marks: Record<string, LineMark>;
   duplicateNumber: string | null;
   fallbackSupplierName: string;
+  /** The restaurant's quantity tolerance: inside it, a line came as ordered. */
+  tolerance?: QtyTolerance;
   /** Off for the receiver and the chef (owner decision): the slip carries quantities only — no ₪, not in its text either. */
   showMoney?: boolean;
 }) {
@@ -86,8 +90,8 @@ export function DockSlip({
   }
 
   const slipLines = useMemo(
-    () => buildSlipLines(lines, marks, data?.engine.lines ?? []),
-    [lines, marks, data?.engine.lines],
+    () => buildSlipLines(lines, marks, data?.engine.lines ?? [], tolerance),
+    [lines, marks, data?.engine.lines, tolerance],
   );
   const total = data && showMoney ? sumIls(slipLines.map((l) => l.amountIls ?? 0)) : 0;
   const dup = duplicateNumber ?? data?.invoice?.duplicateOfNumber ?? null;

@@ -76,6 +76,20 @@ describe('dock slip — issues from what the receiver recorded', () => {
     const l = line({ poQty: 10, invoiceQty: 10 });
     expect(lineIssues(l, mark({ qtyReceived: 8 }))).toEqual(['short', 'billedNotReceived']);
   });
+  it("goods that are weighed: a few grams are no gap, one missing unit of ten is, by the engine's own rule", () => {
+    const tolerance = { qtyPercent: 0.03, qtyAbsolute: 1 };
+    const l = line({ poQty: 10, invoiceQty: 10 });
+    const said = (qtyReceived: number, tol?: typeof tolerance) => lineIssues(l, mark({ qtyReceived }), tol);
+    expect(said(9.86, tolerance)).toEqual([]);
+    expect(needsSlip(buildSlipLines([l], { [lineKey(l)]: mark({ qtyReceived: 9.86 }) }, [], tolerance), null)).toBe(false);
+    expect(said(9.5, tolerance)).toEqual(['short', 'billedNotReceived']);
+    expect(said(9, tolerance)).toEqual(['short', 'billedNotReceived']);
+    expect(said(0, tolerance)).toEqual(['short', 'billedNotReceived']);
+    // Billed for what came: short of the order only.
+    expect(lineIssues(line({ poQty: 10, invoiceQty: 8 }), mark({ qtyReceived: 8 }), tolerance)).toEqual(['short']);
+    // A caller that has no tolerance at hand still says everything.
+    expect(said(9.86)).toEqual(['short', 'billedNotReceived']);
+  });
   it('a line nobody counted takes NOTHING from the invoice: no short, no billed-not-received, no received qty', () => {
     // Billed 10 of an order of 15: before, the invoice stood in for the count.
     const billedShort = line({ poQty: 15, invoiceQty: 10 });

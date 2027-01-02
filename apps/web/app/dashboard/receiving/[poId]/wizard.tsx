@@ -315,8 +315,8 @@ export function ReceivingWizard({
 
   // Is there anything to dispute? (short / rejected / over-priced / unordered / duplicate)
   const slipNeeded = useMemo(
-    () => dockSlipOn && !!result && needsSlip(buildSlipLines(result.lines, marks, []), duplicateNumber),
-    [dockSlipOn, result, marks, duplicateNumber],
+    () => dockSlipOn && !!result && needsSlip(buildSlipLines(result.lines, marks, [], tolerance), duplicateNumber),
+    [dockSlipOn, result, marks, duplicateNumber, tolerance],
   );
   const dockPriceLineExtra = useDockPriceLineExtra(showMoney && dockPriceContext && step === 'RECONCILIATION_REVIEW', invoiceId);
 
@@ -1129,7 +1129,7 @@ export function ReceivingWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closedAtOpen]);
 
-  const exceptions = result ? result.lines.filter((l) => lineIssues(l, marks[lineKey(l)]).length > 0).length : 0;
+  const exceptions = result ? result.lines.filter((l) => lineIssues(l, marks[lineKey(l)], tolerance).length > 0).length : 0;
   // Registered for reading, or kept on the phone until it can upload (S13), or not photographed.
   const docState: DocState = invoiceId ? 'done' : image?.invoiceId?.startsWith('queued-') ? 'queued' : 'none';
 
@@ -1184,6 +1184,7 @@ export function ReceivingWizard({
                 marks={closedView.initialMarks}
                 duplicateNumber={null}
                 fallbackSupplierName={supplierLabel}
+                tolerance={tolerance}
                 showMoney={showMoney}
               />
             </div>
@@ -1279,6 +1280,7 @@ export function ReceivingWizard({
                   marks={marks}
                   duplicateNumber={duplicateNumber}
                   fallbackSupplierName={supplierLabel}
+                  tolerance={tolerance}
                   showMoney={showMoney}
                 />
               ) : (
@@ -1374,6 +1376,7 @@ export function ReceivingWizard({
               marks={marks}
               duplicateNumber={duplicateNumber}
               fallbackSupplierName={supplierLabel}
+              tolerance={tolerance}
               showMoney={showMoney}
             />
           ) : null}

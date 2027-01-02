@@ -63,9 +63,10 @@ export async function computeSupplierPrices(db: Database, restaurantId: string, 
 
 /**
  * Ordered lines that were counted at the dock, and how many of them came in full: received
- * less sent back, at least what was ordered. There is one receipt per order. A line nobody
- * counted is unknown and stays out; an order opened at the dock is its own delivery, so it
- * says nothing about the supplier.
+ * less sent back, is what was ordered, or under it by no more than `qtyPercent`, the
+ * restaurant's own tolerance (as the engine says it: 9.86 kg of 10 is the order). There is one
+ * receipt per order. A line nobody counted is unknown and stays out; an order opened at the
+ * dock is its own delivery, so it says nothing about the supplier.
  *
  * `counted` is the caller's rule for a counted line, on the alias `gl`: the API passes the
  * one the match uses, `countedLineSql('gl')`. Goods that never came are 0 received with the
@@ -76,6 +77,7 @@ export async function computeSupplierDeliveries(
   restaurantId: string,
   p: SupplierPeriod,
   counted: ReturnType<typeof sql>,
+  qtyPercent: number,
 ): Promise<{ lines: number; full: number }> {
   const res = await db.execute(sql`
     WITH ${tzCte(restaurantId)},
@@ -91,7 +93,7 @@ export async function computeSupplierDeliveries(
         AND ${counted}
       GROUP BY pl.id
     )
-    SELECT COUNT(*) AS lines, COUNT(*) FILTER (WHERE kept >= ordered) AS complete FROM l
+    SELECT COUNT(*) AS lines, COUNT(*) FILTER (WHERE ordered - kept <= ordered * ${qtyPercent}::numeric) AS complete FROM l
   `);
   const r = rowsOf(res)[0] ?? {};
   return { lines: Number(r.lines ?? 0), full: Number(r.complete ?? 0) };

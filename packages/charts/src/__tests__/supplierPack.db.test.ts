@@ -56,11 +56,18 @@ describe('computeSupplierPrices', () => {
 describe('computeSupplierDeliveries', () => {
   it('a line that came short or was sent back in part is not full', async () => {
     await delivery(A, '2026-03-01T08:00:00Z', [{ ordered: 10, received: 10 }, { ordered: 10, received: 6 }, { ordered: 5, received: 5, rejected: 1 }, { ordered: 4, received: 6 }]);
-    expect(await computeSupplierDeliveries(db, A.rid, { supplierId: A.sid, ...H1 }, counted)).toEqual({ lines: 4, full: 2 });
+    expect(await computeSupplierDeliveries(db, A.rid, { supplierId: A.sid, ...H1 }, counted, 0.03)).toEqual({ lines: 4, full: 2 });
+  });
+  it("goods that are weighed: a few grams under the order is the order, up to the restaurant's own percentage", async () => {
+    await delivery(A, '2026-03-01T08:00:00Z', [{ ordered: 10, received: 9.86 }, { ordered: 10, received: 9.7 }, { ordered: 10, received: 9.6 }, { ordered: 10, received: 9 }, { ordered: 2, received: 1 }]);
+    const at = (qtyPercent: number) => computeSupplierDeliveries(db, A.rid, { supplierId: A.sid, ...H1 }, counted, qtyPercent);
+    expect(await at(0.03)).toEqual({ lines: 5, full: 2 });
+    expect(await at(0.05)).toEqual({ lines: 5, full: 3 });
+    expect(await at(0)).toEqual({ lines: 5, full: 0 });
   });
   it('a line nobody counted is unknown; a line marked missing did not come', async () => {
     await delivery(A, '2026-03-01T08:00:00Z', [{ ordered: 10, received: 0 }, { ordered: 10, received: 0, missing: true }]);
-    expect(await computeSupplierDeliveries(db, A.rid, { supplierId: A.sid, ...H1 }, counted)).toEqual({ lines: 1, full: 0 });
+    expect(await computeSupplierDeliveries(db, A.rid, { supplierId: A.sid, ...H1 }, counted, 0.03)).toEqual({ lines: 1, full: 0 });
   });
   it('an open count, a delivery without an order, another period and another restaurant stay out', async () => {
     const B = await tenant('B');
@@ -69,6 +76,6 @@ describe('computeSupplierDeliveries', () => {
     await delivery(A, '2026-03-01T08:00:00Z', full, { kind: 'walk_in' });
     await delivery(A, '2026-07-01T08:00:00Z', full);
     await delivery(B, '2026-03-01T08:00:00Z', full);
-    expect(await computeSupplierDeliveries(db, A.rid, { supplierId: A.sid, ...H1 }, counted)).toEqual({ lines: 0, full: 0 });
+    expect(await computeSupplierDeliveries(db, A.rid, { supplierId: A.sid, ...H1 }, counted, 0.03)).toEqual({ lines: 0, full: 0 });
   });
 });

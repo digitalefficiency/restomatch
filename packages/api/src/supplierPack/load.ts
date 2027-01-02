@@ -7,6 +7,7 @@ import { isNeverClaimable } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
 import { countedLineSql } from '../match/receiptTruth';
 import type { ThresholdRule } from '../priceAlerts/detect';
+import { qtyToleranceOf } from '../receiving/asOrdered';
 import { calendarDaysBetween } from '../recovery/overdue';
 import { listClaims } from '../recovery/service';
 import { addDays, ENDS_SOON_DAYS, knownTotal, median, monthsOf, packPeriod, priceItems, riseItems, type PackMonths, type PackPrice, type PackRise } from './facts';
@@ -182,7 +183,7 @@ export async function loadSupplierPack(db: Database, restaurantId: string, input
     loadRises(db, restaurantId, supplierId, c),
     computeLeakTrend(db, restaurantId, { period: 'custom', from: c.from, to: c.to, filters: { supplierIds: [supplierId] }, now }),
     loadRecord(db, restaurantId, supplierId, c, now),
-    computeSupplierDeliveries(db, restaurantId, { supplierId, from: c.from, to: c.to }, countedLineSql('gl')),
+    computeSupplierDeliveries(db, restaurantId, { supplierId, from: c.from, to: c.to }, countedLineSql('gl'), qtyToleranceOf(c.settings).qtyPercent),
   ]);
   const all = priceItems(points, Infinity);
   const agreed = await loadAgreed(db, restaurantId, supplierId, billed.map((b) => b.id), new Map(all.map((p) => [p.productId, p.last])), c);

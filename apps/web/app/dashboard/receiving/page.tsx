@@ -100,6 +100,7 @@ export default async function ReceivingPage({
             poId={receiptPo}
             canReopen={canReopen}
             supplierName={supplierName}
+            tolerance={po?.tolerance}
             t={receiver ? receiptWords(to) : to}
             locale={locale}
           />

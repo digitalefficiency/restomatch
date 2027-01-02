@@ -128,7 +128,7 @@ describe('supplierPack.get', () => {
       .innerJoin(poLines, eq(poLines.id, grLines.poLineId))
       .where(eq(grLines.grId, receiptId));
     const lineOf = (qty: number) => lines.find((l) => Number(l.ordered) === qty)!.id;
-    await caller().receiving.markGrLine({ grLineId: lineOf(10), qtyReceived: 10 });
+    await caller().receiving.markGrLine({ grLineId: lineOf(10), qtyReceived: 9.86 }); // weighed: inside the tolerance
     await caller().receiving.markGrLine({ grLineId: lineOf(4), qtyReceived: 0, outcome: 'missing' });
     // The third line is left alone: nobody knows whether it came.
     await caller().receiving.submitReceipt({ grId: receiptId, closeAs: 'partial', clientMutationId: randomUUID() });
