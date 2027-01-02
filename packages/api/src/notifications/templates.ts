@@ -28,6 +28,7 @@
 
 import { status, surfaces, text as ink } from '@restomatch/ui-tokens';
 import { EMAIL_COPY, escapeHtml, fill, type CopyVars, type EmailCopy } from './copy';
+import type { NamedGap } from '../approvals/gapNames';
 
 /** Email language. Hebrew (RTL) is the default; English renders LTR. */
 export type EmailLocale = 'he' | 'en';
@@ -380,9 +381,14 @@ export const DECISION_COPY = {
   en: EMAIL_COPY.en.decision,
 } as const satisfies Record<EmailLocale, Record<string, string>>;
 
+/** How many gaps the approval mail names; the rest it counts. */
+const NAMED_GAPS = 3;
+
 export function approvalNeededEmail(args: {
   supplierName: string;
   discrepancyCount: number;
+  /** The gaps the reader may see, by name, in the order of their queue (`openGapsByName`): the first ones are named. */
+  gaps?: ReadonlyArray<Pick<NamedGap, 'type' | 'item' | 'itemEn'>>;
   /** Formatted ₪ by the hero's leak rule; null for a review-only match (no ₪ named). */
   atRiskIls: string | null;
   /** Formatted ₪ the owner can request back (W2-04: Σ claimableLines). Replaces the at-risk line. */
@@ -409,14 +415,30 @@ export function approvalNeededEmail(args: {
   const subject = txt(l, amount ? c.subject : pending ? c.pendingSubject : c.reviewSubject, vars);
   const found = amount ? c.found : pending ? c.pendingFound : c.reviewFound;
   const amountLine = amount ? (args.claimableIls ? c.claimable : c.atRisk) : null;
+  // Which item and why, in the queue's words (UI-14). An invoice that only waits for its order: `found` says so already.
+  const gaps = pending && args.gaps?.length === 1 && args.gaps[0]!.type === 'UNORDERED_ARRIVAL' ? [] : (args.gaps ?? []);
+  const named = gaps.slice(0, NAMED_GAPS).map((g): { line: string; vars: CopyVars } => {
+    const item = (l === 'en' && g.itemEn) || g.item;
+    return item ? { line: c.gap, vars: { item, kind: c.kinds[g.type] } } : { line: c.kinds[g.type], vars: {} };
+  });
+  const left = named.length ? args.discrepancyCount - named.length : 0;
+  const more = left > 0 && txt(l, c.more, { count: left });
+  const row = (body: string) => `<li style="margin:0;padding:8px 0;border-top:1px solid ${COLORS.line}">${body}</li>`;
+  const list = named.length
+    ? `<ul style="list-style:none;margin:0 0 10px;padding:0;border-bottom:1px solid ${COLORS.line}">${named
+        .map((g) => row(htm(l, g.line, g.vars, ['item'])))
+        .join('')}${more ? row(escapeHtml(more)) : ''}</ul>`
+    : '';
   const html = renderEmail({
     locale: l,
-    preview: txt(l, amount ? c.preview : pending ? c.pendingPreview : c.reviewPreview, vars),
+    // In the inbox, under a subject that counts the gaps: what can be claimed in all, then the gaps themselves.
+    preview: named.length
+      ? [amountLine && txt(l, amountLine, vars), ...named.map((g) => txt(l, g.line, g.vars)), more].filter(Boolean).join(' · ')
+      : txt(l, amount ? c.preview : pending ? c.pendingPreview : c.reviewPreview, vars),
     heading: c.heading,
     bodyHtml: `
-      ${P}${htm(l, found, vars, ['supplier'])}${
-        amountLine ? `<br>\n         ${htm(l, amountLine, { amount: ilsSpan(amount!) }, [], ['amount'])}` : ''
-      }</p>
+      ${P}${htm(l, found, vars, ['supplier'])}</p>${list}
+      ${amountLine ? `${P}${htm(l, amountLine, { amount: ilsSpan(amount!) }, [], ['amount'])}</p>` : ''}
       <p style="margin:0">${htm(l, c.choices, vars, ['approve', 'reject'])}</p>`,
     cta: args.invoiceUrl
       ? { label: c.ctaInvoice, url: args.invoiceUrl }
@@ -429,6 +451,8 @@ export function approvalNeededEmail(args: {
     subject,
     '',
     txt(l, found, vars),
+    ...named.map((g) => `• ${txt(l, g.line, g.vars)}`),
+    more,
     amountLine && txt(l, amountLine, vars),
     txt(l, c.choices, vars),
     link && `\n${args.invoiceUrl ? c.ctaInvoice : c.cta}: ${link}`,

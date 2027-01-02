@@ -176,6 +176,23 @@ export interface AwaitingClaim {
   basis: VatBasis;
 }
 
+/**
+ * The rows that wait, as SQL (open or escalated, without the ₪0 twin, under the filters): one condition for these
+ * figures and for the same gaps by name (`openGapsByName`). Read over discrepancies ⋈ match_runs ⟕ invoices.
+ */
+export function openGapsWhere(rid: string, f?: AwaitingFilters) {
+  return and(
+    eq(discrepancies.restaurantId, rid),
+    // Still waiting for a decision (open / escalated): the G-05 lifecycle predicate.
+    discrepancyDecidableSql(discrepancies.resolutionStatus),
+    notZeroShortTwin(),
+    f?.types?.length ? inArray(discrepancies.type, [...f.types]) : undefined,
+    f?.severities?.length ? inArray(discrepancies.severity, [...f.severities]) : undefined,
+    f?.supplierIds?.length ? inArray(invoices.supplierId, [...f.supplierIds]) : undefined,
+    f?.invoiceIds?.length ? inArray(matchRuns.invoiceId, [...f.invoiceIds]) : undefined,
+  );
+}
+
 export async function awaitingDecision(
   db: Database,
   ctx: AwaitingContext,
@@ -216,18 +233,7 @@ export async function awaitingDecisionDetail(
       and(eq(matchRuns.id, discrepancies.matchRunId), eq(matchRuns.restaurantId, rid)),
     )
     .leftJoin(invoices, and(eq(invoices.id, matchRuns.invoiceId), eq(invoices.restaurantId, rid)))
-    .where(
-      and(
-        eq(discrepancies.restaurantId, rid),
-        // Still waiting for a decision (open / escalated): the G-05 lifecycle predicate.
-        discrepancyDecidableSql(discrepancies.resolutionStatus),
-        notZeroShortTwin(),
-        f?.types?.length ? inArray(discrepancies.type, [...f.types]) : undefined,
-        f?.severities?.length ? inArray(discrepancies.severity, [...f.severities]) : undefined,
-        f?.supplierIds?.length ? inArray(invoices.supplierId, [...f.supplierIds]) : undefined,
-        f?.invoiceIds?.length ? inArray(matchRuns.invoiceId, [...f.invoiceIds]) : undefined,
-      ),
-    );
+    .where(openGapsWhere(rid, f));
 
   const rows =
     opts.scope === 'mine'

@@ -119,6 +119,84 @@ describe('email templates', () => {
     }
   });
 
+  describe('approvalNeededEmail says which item and why (UI-14)', () => {
+    const steak = { type: 'PRICE_HIGHER', item: 'אנטריקוט', itemEn: 'Entrecote' } as const;
+    const chicken = { type: 'QTY_OVER', item: 'חזה עוף', itemEn: null } as const;
+    const total = { type: 'TOTAL_MISMATCH', item: null, itemEn: null } as const;
+    const unit = { type: 'UNIT_MISMATCH', item: 'שמן זית', itemEn: 'Olive oil' } as const;
+    const arrival = { type: 'UNORDERED_ARRIVAL', item: null, itemEn: null } as const;
+    const plain = (s: string) => s.replace(/[\u2066-\u2069\u200e\u200f]/g, '');
+    const mail = (gaps: Parameters<typeof approvalNeededEmail>[0]['gaps'], over: Partial<Parameters<typeof approvalNeededEmail>[0]> = {}) =>
+      approvalNeededEmail({ supplierName: 'קצביית הכרם', discrepancyCount: gaps!.length, atRiskIls: null, claimableIls: '131.32 ₪', invoiceUrl: 'https://app/x', gaps, ...over });
+    /** What a reader sees of the HTML: its blocks as lines, without the hidden preview and the frame. */
+    const seen = (html: string) =>
+      plain(html.slice(html.indexOf('</h1>')))
+        .replace(/<\/(p|li|td|a)>/g, '\n')
+        .replace(/<[^>]+>/g, '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+    const preview = (html: string) => plain(/opacity:0">([^<]*)</.exec(html)![1]!);
+
+    it('one gap: its item and its reason, between the count and the sum', () => {
+      const m = mail([steak]);
+      expect(plain(m.text).split('\n').slice(1, 5)).toEqual([
+        'נמצא פער אחד בחשבונית מ-קצביית הכרם.',
+        '• אנטריקוט: מחיר גבוה מהמצופה',
+        'אפשר לבקש זיכוי: 131.32 ₪',
+        'לכל פער שתי אפשרויות: בקשת זיכוי או שלמו כפי שחויב.',
+      ]);
+      expect(seen(m.html).slice(0, 3)).toEqual(['נמצא פער אחד בחשבונית מ-קצביית הכרם.', 'אנטריקוט: מחיר גבוה מהמצופה', 'אפשר לבקש זיכוי: 131.32 ₪']);
+      expect(m.html + m.text).not.toContain('ועוד');
+    });
+
+    it('more: the first three in the order they were given, and how many are left', () => {
+      const m = mail([total, steak, chicken, unit, steak]);
+      const rows = plain(m.text).split('\n').slice(2, 6);
+      expect(rows).toEqual(['• סה״כ לא תואם לשורות', '• אנטריקוט: מחיר גבוה מהמצופה', '• חזה עוף: חיוב על יותר ממה שהתקבל', 'ועוד שני פערים.']);
+      expect(seen(m.html).slice(1, 5)).toEqual(rows.map((r) => r.replace('• ', '')));
+      expect(m.html + m.text).not.toContain('שמן זית');
+      expect(plain(mail([steak, steak, steak, steak]).text)).toContain('ועוד פער אחד.');
+      expect(plain(mail([steak, steak, steak, steak, steak, steak, steak]).text)).toContain('ועוד 4 פערים.');
+      expect(mail([steak, steak, steak]).text).not.toContain('ועוד');
+    });
+
+    it('the subject stays as short as it was; the line under it in the inbox names the sum and the first item', () => {
+      const m = mail([steak, chicken, total, unit]);
+      const before = approvalNeededEmail({ supplierName: 'קצביית הכרם', discrepancyCount: 4, atRiskIls: null, claimableIls: '131.32 ₪' });
+      expect(m.subject).toBe(before.subject);
+      expect(preview(m.html)).toBe('אפשר לבקש זיכוי: 131.32 ₪ · אנטריקוט: מחיר גבוה מהמצופה · חזה עוף: חיוב על יותר ממה שהתקבל · סה״כ לא תואם לשורות · ועוד פער אחד.');
+    });
+
+    it('nothing to claim: the items are named and no sum is', () => {
+      const m = mail([chicken], { claimableIls: null });
+      expect(plain(m.text)).toContain('פער אחד לבדיקה בחשבונית מ-קצביית הכרם.\n• חזה עוף: חיוב על יותר ממה שהתקבל\nלכל פער');
+      expect(m.subject + m.html + m.text).not.toContain('₪');
+    });
+
+    it('an invoice that waits for its order and nothing else: that is said once', () => {
+      const wait = { claimableIls: null, pendingLink: true };
+      const alone = mail([arrival], wait);
+      expect(alone.html + alone.text).not.toContain('ממתינה לשיוך להזמנה');
+      expect(alone.text).toBe(approvalNeededEmail({ supplierName: 'קצביית הכרם', discrepancyCount: 1, atRiskIls: null, pendingLink: true, invoiceUrl: 'https://app/x' }).text);
+      // With another gap beside it every gap has its row, so the rows are as many as the sentence says.
+      expect(plain(mail([arrival, steak], wait).text)).toContain('• ממתינה לשיוך להזמנה\n• אנטריקוט: מחיר גבוה מהמצופה\n');
+    });
+
+    it('in English: the English name where there is one, and the English words', () => {
+      const m = mail([steak, chicken, total, unit, unit], { locale: 'en', supplierName: 'HaKerem Butchery', claimableIls: '₪131.32' });
+      expect(plain(m.text).split('\n').slice(2, 6)).toEqual(['• Entrecote: Price above expected', '• חזה עוף: Billed for more than received', '• Total does not match lines', 'And 2 more discrepancies.']);
+      expect(plain(mail([steak, steak, steak, steak], { locale: 'en' }).text)).toContain('And 1 more discrepancy.');
+    });
+
+    it("an item's name is text: escaped in the HTML, and a Latin one keeps its place in the row", () => {
+      const m = mail([{ type: 'PRICE_HIGHER', item: 'Coca-Cola 1.5L <b>x</b>', itemEn: null }]);
+      expect(m.html).not.toContain('<b>x</b>');
+      expect(m.html).toContain('<bdi>Coca-Cola 1.5L &lt;b&gt;x&lt;/b&gt;</bdi>');
+      expect(m.text).toContain('\u2068Coca-Cola 1.5L <b>x</b>\u2069: מחיר גבוה מהמצופה');
+    });
+  });
+
   it('weeklyLeakReportEmail shows saved and leaked figures', () => {
     const { html } = weeklyLeakReportEmail({
       weekLabel: '13–19 ביוני',

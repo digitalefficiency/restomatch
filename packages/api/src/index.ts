@@ -492,6 +492,7 @@ export * from './orders/autopilot';
 export { orderNeverLeftSql, supplierOrderRefSql } from './orders/supplierRef';
 export * from './notifications/sendWindow';
 export { awaitingDecision, awaitingDecisionDetail, type AwaitingDecision } from './approvals/awaiting';
+export { openGapsByName, type NamedGap } from './approvals/gapNames';
 export { notify, notifyDedupeKey, notifyEffect, resolveAudience, type Address, type Audience } from './notifications/notify';
 export { KIND_ROLES as WHERE_IS_KIND_ROLES, WHERE_IS_KINDS, type WhereIsKind } from './tasks/whereIs';
 export { rebindDecidedClaims } from './approvals/rebind'; // W2-04 (orchestrator-approved line)

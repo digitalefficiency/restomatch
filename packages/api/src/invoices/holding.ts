@@ -457,8 +457,8 @@ export async function loadOpenGaps(
 }
 
 /** Pure: blocking first, then the longest wait (earliest start), then the oldest row, then the id. */
-function byUrgency(since: (g: OpenGap) => Date) {
-  return (a: OpenGap, b: OpenGap) =>
+export function byUrgency<G extends Pick<OpenGap, 'id' | 'severity' | 'createdAt'>>(since: (g: G) => Date) {
+  return (a: G, b: G) =>
     sevRank(a.severity) - sevRank(b.severity) ||
     since(a).getTime() - since(b).getTime() ||
     a.createdAt.getTime() - b.createdAt.getTime() ||

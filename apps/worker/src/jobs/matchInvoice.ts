@@ -32,6 +32,7 @@ import {
   briefOptionOn,
   matchAlertBrief,
   newFindingKeys,
+  openGapsByName,
 } from '@restomatch/api';
 import { and, desc, discrepancies, eq, invoices, matchRuns, restaurants, sql, suppliers, type Database, type UserRole } from '@restomatch/db';
 import { enqueueMatchInvoice } from '@restomatch/queue';
@@ -722,27 +723,34 @@ export async function processMatchInvoice(job: WorkerJob<MatchInvoiceJob>): Prom
         .innerJoin(suppliers, eq(suppliers.id, invoices.supplierId))
         .where(eq(invoices.id, invoiceId))
         .limit(1);
-      const rendered = approvalNeededEmail({
-        supplierName: sup?.name ?? 'ספק',
-        // The queue's count (open decidable rows, no ₪0 twin); ₪ only when there is ₪ to claim.
-        discrepancyCount: alert.count,
-        atRiskIls: null,
-        claimableIls: alert.figure,
-        pendingLink: alert.pendingLink,
-        invoiceUrl: link,
-        approvalsUrl: link,
-      });
-      for (const r of recipients) {
-        await email.send(db, {
-          restaurantId,
-          channel: 'email',
-          target: r.email,
-          subject: rendered.subject,
-          body: rendered.text,
-          html: rendered.html,
-          relatedEntityType: 'match_run',
-          relatedEntityId: persisted.matchRunId,
+      // Which item and why (UI-14): each role reads only the gaps it may see, in the order of its own queue.
+      for (const role of new Set(recipients.map((r) => r.role))) {
+        const gaps = await openGapsByName(db, { session: { restaurantId, role } }, invoiceId);
+        if (gaps.length === 0) continue;
+        const rendered = approvalNeededEmail({
+          supplierName: sup?.name ?? 'ספק',
+          // The queue's count (open decidable rows, no ₪0 twin); ₪ only when there is ₪ to claim.
+          discrepancyCount: gaps.length,
+          gaps,
+          atRiskIls: null,
+          claimableIls: alert.figure,
+          pendingLink: alert.pendingLink,
+          invoiceUrl: link,
+          approvalsUrl: link,
         });
+        for (const r of recipients) {
+          if (r.role !== role) continue;
+          await email.send(db, {
+            restaurantId,
+            channel: 'email',
+            target: r.email,
+            subject: rendered.subject,
+            body: rendered.text,
+            html: rendered.html,
+            relatedEntityType: 'match_run',
+            relatedEntityId: persisted.matchRunId,
+          });
+        }
       }
     }
   }
