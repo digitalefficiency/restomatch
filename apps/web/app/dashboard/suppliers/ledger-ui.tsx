@@ -107,7 +107,8 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
       columns={columns}
       tight
       className="[--cell-px:12px]"
-      note={(m) => `${t('ledger.notes')}: ${m.notes.count} · ${t('ledger.regular')}: ${m.invoices.regular.count} · ${t('ledger.consolidated')}: ${m.invoices.consolidated.count}`}
+      // A no-break space keeps each count on the line of its word.
+      note={(m) => `${t('ledger.notes')}:\u00a0${m.notes.count} · ${t('ledger.regular')}:\u00a0${m.invoices.regular.count} · ${t('ledger.consolidated')}:\u00a0${m.invoices.consolidated.count}`}
       under={(m) => (open === m.month && data.detail[m.month] ? <MonthDetails month={m} detail={data.detail[m.month]!} /> : null)}
       card={(m) => (m.status.kind === 'empty' ? {} : { onOpen: () => toggle(m.month), expanded: open === m.month, openLabel: toggleLabel(m.month) })}
     />

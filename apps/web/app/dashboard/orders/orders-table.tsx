@@ -160,7 +160,7 @@ export function OrdersTable({
     <>
       <Card elevated padding="none" className="hidden overflow-x-auto md:block">
         {/* On a tablet the cells stand closer: nine columns in 718 px. */}
-        <table className="w-full text-start text-sm [--cell-px:12px] max-lg:[--cell-px:8px]">
+        <table className="w-full text-start text-sm [--cell-px:12px] max-lg:[--cell-px:6px]">
           <thead>
             <tr className="border-b border-line text-xs text-subtle ltr:uppercase ltr:tracking-wide">
               {/* Wide enough for a two-word name on one line. */}

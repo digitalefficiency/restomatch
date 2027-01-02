@@ -10,6 +10,8 @@ export interface PlainColumn<Row> extends Pick<ColumnDef<Row>, 'id' | 'header' |
   cell: (row: Row) => React.ReactNode | CellState;
   /** The cell is a field of colour (a heat map), not a figure: centred, and it fills the cell. */
   tint?: boolean;
+  /** The column is what the page is set to (a month of the chosen period): its header says so. */
+  chosen?: boolean;
   /** A column of buttons: only a screen reader hears its header. */
   quiet?: boolean;
 }
@@ -231,10 +233,10 @@ export function PlainTable<Row>({
         {told && tints.length > 0 ? (
           // The fields of a row stay side by side, and under those of the card above: still a map.
           <dl className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(2.75rem,1fr))] gap-1 text-center text-xs">
-            {figuresOf(value, tints).map((f) => (
-              <div key={f.id} data-fact={f.id} className="min-w-0">
-                <dt className="mb-0.5 truncate text-muted">{f.name}</dt>
-                <dd>{f.value}</dd>
+            {tints.map((c) => (
+              <div key={c.id} data-fact={c.id} className="min-w-0">
+                <dt className={cn('mb-0.5 truncate', c.chosen ? 'text-primary' : 'text-muted')}>{c.mobileHeader ?? c.header}</dt>
+                <dd>{view(value(c))}</dd>
               </div>
             ))}
           </dl>
@@ -265,7 +267,8 @@ export function PlainTable<Row>({
                   scope="col"
                   data-col={c.id}
                   className={cn(
-                    'border-b border-line text-caption font-medium text-fg-tertiary',
+                    'border-b border-line text-caption font-medium',
+                    c.chosen ? 'text-primary' : 'text-fg-tertiary',
                     sides(c),
                     c.tint ? '' : isNumber(c) ? 'text-right' : 'text-start',
                     // Not above the names below it: the 44 px of the first one reach into this line.

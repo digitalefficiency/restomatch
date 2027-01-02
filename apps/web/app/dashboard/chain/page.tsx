@@ -489,6 +489,7 @@ export default async function ChainPage({
               id: m,
               header: monthLabel(m, locale, 'short'),
               tint: true,
+              chosen: inPeriod.has(m),
               cell: (row) => {
                 const c = row.cells.find((x) => x.month === m);
                 return c ? (
