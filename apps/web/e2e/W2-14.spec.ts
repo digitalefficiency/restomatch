@@ -103,7 +103,7 @@ async function seriousAxe(page: Page): Promise<string[]> {
   }, WCAG_AA);
 }
 
-test('settings: one h1, the approval rules in force with ₪ and a default/custom chip', async ({ page }) => {
+test('settings: one h1, the approval rules in force with ₪, and a chip only on a changed rule', async ({ page }) => {
   const errors = collectPageErrors(page);
   await prepare(page, 'he', 1440);
   // DS3-06: settings opens on "תצוגה"; the rules are their own section (?s=rules), the
@@ -116,7 +116,8 @@ test('settings: one h1, the approval rules in force with ₪ and a default/custo
   const noPo = rules.locator('[data-setting-row="approvals"]');
   await expect(noPo).toContainText('חשבונית בלי הזמנה');
   await expect(noPo).toContainText('₪');
-  await expect(noPo.getByText(/ברירת מחדל|הותאם/)).toBeVisible();
+  // UI-1 (owner, 02.01.2027): a rule at its default has no chip.
+  await expect(rules.getByText('ברירת מחדל', { exact: true })).toHaveCount(0);
   expect(await shekelIsLeftOfField(noPo)).toBe(true);
   await expect(rules.locator('[data-setting-row="rule-unordered"]')).toContainText('₪');
   // No number inputs for the ₪ rules: text fields with steppers.
@@ -131,6 +132,7 @@ test('settings: one h1, the approval rules in force with ₪ and a default/custo
   await pricePct.press('Enter');
   const dirtyBar = page.getByTestId('settings-dirty-bar');
   await expect(dirtyBar).toContainText('יש שינויים שלא נשמרו');
+  await expect(page.locator('#pricePercent').getByText('לא נשמר', { exact: true })).toBeVisible();
   await pricePct.fill('170');
   await pricePct.press('Enter');
   await expect(pricePct).toHaveValue('100');

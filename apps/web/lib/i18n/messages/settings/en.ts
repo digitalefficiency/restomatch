@@ -137,6 +137,7 @@ export const en: Shape<typeof he> = {
   },
   areas: {
     display: { title: 'Display', subtitle: 'Changes here apply at once and stay in this browser, no Save button' },
+    notifications: { title: 'Notifications' },
     account: { title: 'Account', subtitle: 'Your sign-in details, on every device you sign in on' },
     security: { title: 'Security', subtitle: 'An extra layer of protection when signing in' },
     privacy: { title: 'Privacy and data', subtitle: 'Your personal data, not the restaurant’s' },
@@ -255,6 +256,7 @@ export const en: Shape<typeof he> = {
       text: 'letters font large',
       rail: 'collapse expand menu',
       keys: 'keyboard keys shortcuts',
+      notifications: 'messages phone e-mail email WhatsApp push',
       language: 'language hebrew english',
       password: 'sign in',
       devices: 'sign out devices',

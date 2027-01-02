@@ -304,7 +304,7 @@ test.describe('phone 390', () => {
     expect(new URL(page.url()).pathname).toBe('/dashboard/approvals');
   });
 
-  test('the [invoiceId] landing: one gap, the stacked pair in the bottom third', async ({ page }) => {
+  test('the [invoiceId] landing: one gap, the pair side by side in the bottom third', async ({ page }) => {
     await setLocale(page, 'he');
     await page.goto(`/dashboard/approvals/${fx.inv.a}`);
     // Single mode (DS3-04): one gap's evidence.
@@ -312,8 +312,14 @@ test.describe('phone 390', () => {
     const pair = page.getByTestId('decide-pair');
     const ap = await pair.getByTestId('decide-approve').boundingBox();
     const rj = await pair.getByTestId('decide-reject').boundingBox();
-    expect(ap!.height).toBeGreaterThanOrEqual(48);
-    expect(Math.abs(ap!.width - rj!.width)).toBeLessThan(2);
+    for (const b of [ap!, rj!]) {
+      expect(b.height).toBeGreaterThanOrEqual(48);
+      expect(b.x).toBeGreaterThanOrEqual(15.5);
+      expect(b.x + b.width).toBeLessThanOrEqual(PHONE.width - 15.5);
+    }
+    // UI-1 (approved 02.01.2027): one row, the claim first. They were stacked, both as wide as the window.
+    expect(Math.abs(ap!.y - rj!.y)).toBeLessThanOrEqual(1);
+    expect(ap!.x).toBeGreaterThanOrEqual(rj!.x + rj!.width);
     expect(ap!.y).toBeGreaterThan((PHONE.height * 2) / 3 - ap!.height);
     await pair.getByTestId('decide-approve').click();
     await expect.poll(async () => (await statuses(fx.a)).filter((s) => s === 'accepted').length).toBe(1);

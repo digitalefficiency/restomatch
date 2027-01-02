@@ -8,7 +8,7 @@ import { useNavViewer } from '@/lib/nav/NavProvider';
 import { useIsCoarse, useIsNarrow, useIsPhone, usePrefs } from '@/lib/prefs';
 import { useShellRail } from '../_components/useShellRail';
 import { useShellRefresh } from '../_components/useShellRefresh';
-import { SECTIONS, sectionById, settingHref, settingsFor, type DeviceFacts } from './sections';
+import { isOwnSection, sectionById, sectionsFor, settingHref, settingsFor, type DeviceFacts } from './sections';
 
 /**
  * The settings for the command palette (DS3-02 owns the palette; DS3-06
@@ -41,25 +41,30 @@ export function settingsPaletteEntries(
   role: UserRole | null,
   device: DeviceFacts = {},
 ): SettingPaletteEntry[] {
-  const sections = SECTIONS.filter((s) => (role ? s.roles.includes(role) : s.group === 'me')).map(
-    (s) => ({
+  const found = settingsFor(role, device);
+  const sections = sectionsFor(role).map((s) => {
+    // A section that is one page of its own is one entry: its search words find the section.
+    const e = found.find((x) => x.section === s.id && isOwnSection(x));
+    return {
       key: `settings.${s.id}`,
       href: s.href,
       label: t(s.titleKey),
-      aliases: [t('title')],
+      aliases: [t('title'), ...(e?.keywordsKey ? words(t(e.keywordsKey)) : [])],
       section: t('title'),
-    }),
-  );
-  const rows = settingsFor(role, device).map((e) => {
-    const sec = sectionById(e.section);
-    return {
-      key: `settings.${e.section}.${e.id}`,
-      href: settingHref(e),
-      label: t(e.titleKey),
-      aliases: [t(sec.titleKey), t('title'), ...(e.keywordsKey ? words(t(e.keywordsKey)) : [])],
-      section: t(sec.titleKey),
     };
   });
+  const rows = found
+    .filter((e) => !isOwnSection(e))
+    .map((e) => {
+      const sec = sectionById(e.section);
+      return {
+        key: `settings.${e.section}.${e.id}`,
+        href: settingHref(e),
+        label: t(e.titleKey),
+        aliases: [t(sec.titleKey), t('title'), ...(e.keywordsKey ? words(t(e.keywordsKey)) : [])],
+        section: t(sec.titleKey),
+      };
+    });
   return [...sections, ...rows];
 }
 

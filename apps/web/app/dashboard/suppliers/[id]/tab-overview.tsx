@@ -11,6 +11,7 @@ import { loadLeakCardOnce, loadSupplierOverview, loadSupplierQueue } from './ove
 import { ServerMoney } from './server-money';
 import { rhythmParts } from './rhythm';
 import { fromFirstPurchase } from './spend';
+import { SpendBars } from './spend-bars';
 
 /**
  * W2-11 · "what do I do with this supplier now, in ₪". The leak ₪ itself lives
@@ -19,7 +20,8 @@ import { fromFirstPurchase } from './spend';
  * 5 invoices. The WHY (the leak card) renders below it, on demand.
  *
  * A card's name is plain text; the solid red pill appears only as "חוסם תשלום",
- * as on the home screen (UNSLOP-06, item 14).
+ * as on the home screen (UNSLOP-06, item 14). Weight 600 is for the titles and
+ * a card's sum; its name is at 500, as a task's is there (DS3 SPEC §3).
  */
 export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId: string; leakCard: boolean }) {
   const [overview, queue, card, t, locale] = await Promise.all([
@@ -64,7 +66,7 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
             {cards.map((c) => (
               <li key={c.key}>
                 <Card padding="md" className="flex h-full flex-col gap-2" data-testid={`act-now-${c.key}`}>
-                  <h3 className="text-sm font-semibold text-muted">{about[c.key].label}</h3>
+                  <h3 className="text-sm font-medium text-muted">{about[c.key].label}</h3>
                   {c.agorot === null ? (
                     <p className="text-sm text-muted">{t('overview.unavailable')}</p>
                   ) : c.agorot === undefined ? null : (
@@ -117,14 +119,14 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
         ) : (
           <p className="text-sm text-muted">
             {t('overview.rhythmNone')}{' '}
-            <Link className="font-semibold text-primary underline-offset-2 hover:underline" href={`/dashboard/suppliers/${supplierId}?tab=details#days-and-times`}>
+            <Link className="font-medium text-primary underline-offset-2 hover:underline" href={`/dashboard/suppliers/${supplierId}?tab=details#days-and-times`}>
               {t('overview.rhythmSet')}
             </Link>
           </p>
         )}
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card padding="md" className="space-y-2">
           <h2 className="text-sm font-semibold text-muted">{t('overview.spendTitle', { count: spend.length || SPEND_MONTHS })}</h2>
           {!overview ? (
@@ -166,27 +168,3 @@ export async function SupplierOverviewTab({ supplierId, leakCard }: { supplierId
 
 /** The period `suppliers.overview` reads (packages/api/src/ledger/overview.ts). */
 const SPEND_MONTHS = 6;
-
-/**
- * The checked spend as labelled bars, from the first month with purchases: each month
- * with its ₪ (0 dp), oldest first in reading order. A real axis, not a bare line (lab
- * finding). Few months keep the width of a bar instead of stretching.
- */
-function SpendBars({ spend, locale, label }: { spend: { month: string; agorot: number }[]; locale: 'he' | 'en'; label?: string }) {
-  const max = Math.max(1, ...spend.map((s) => s.agorot));
-  const monthName = (m: string) =>
-    new Intl.DateTimeFormat(locale === 'he' ? 'he-IL' : 'en-GB', { month: 'short', timeZone: 'UTC' }).format(new Date(`${m}-01T00:00:00Z`));
-  return (
-    <figure aria-label={label} className="m-0">
-      <ol className="flex items-end gap-2" data-testid="spend-bars">
-        {spend.map((s) => (
-          <li key={s.month} data-month={s.month} className="flex min-w-0 max-w-32 flex-1 flex-col items-center gap-1">
-            <span className="text-[11px] text-ink tabular-nums">{formatIls(s.agorot / 100, { locale })}</span>
-            <span aria-hidden="true" className="block w-full rounded-t bg-primary/60" style={{ height: `${Math.max(2, Math.round((s.agorot / max) * 64))}px` }} />
-            <span className="text-[11px] text-muted">{monthName(s.month)}</span>
-          </li>
-        ))}
-      </ol>
-    </figure>
-  );
-}

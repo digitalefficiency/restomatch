@@ -15,6 +15,7 @@ export type SettingsScope = 'device' | 'user' | 'restaurant';
 
 export type SectionId =
   | 'display'
+  | 'notifications'
   | 'account'
   | 'security'
   | 'privacy'
@@ -32,7 +33,7 @@ export interface SettingsSection {
   group: SettingsGroup;
   scope: SettingsScope;
   href: string;
-  /** Message keys (settings namespace). The automations page keeps its own header copy (automations namespace). */
+  /** Message keys (settings namespace). A page of its own (automations, notifications) keeps its own header copy. */
   titleKey: string;
   subtitleKey?: string;
   roles: readonly UserRole[];
@@ -48,6 +49,14 @@ export const SECTIONS: readonly SettingsSection[] = [
     href: SETTINGS_BASE,
     titleKey: 'areas.display.title',
     subtitleKey: 'areas.display.subtitle',
+    roles: ALL_ROLES,
+  },
+  {
+    id: 'notifications',
+    group: 'me',
+    scope: 'user',
+    href: `${SETTINGS_BASE}/notifications`,
+    titleKey: 'areas.notifications.title',
     roles: ALL_ROLES,
   },
   {
@@ -167,6 +176,13 @@ export const SETTINGS: readonly SettingEntry[] = [
     titleKey: 'display.keysTitle',
     keywordsKey: 'index.keywords.keys',
     absentOn: 'phone',
+  },
+  {
+    id: 'notifications',
+    section: 'notifications',
+    titleKey: 'areas.notifications.title',
+    keywordsKey: 'index.keywords.notifications',
+    anchor: 'notifications-list',
   },
   {
     id: 'language',
@@ -329,7 +345,10 @@ export function sectionById(id: SectionId): SettingsSection {
   return SECTIONS.find((s) => s.id === id)!;
 }
 
-/** Sections opened through `?s=` on /dashboard/settings (automations keeps its own route). */
+/** Sections that are a page of their own; the pages under them belong to them too. */
+const PAGE_SECTIONS: readonly SectionId[] = ['notifications', 'automations'];
+
+/** Sections opened through `?s=` on /dashboard/settings. */
 const PARAM_SECTIONS: readonly SectionId[] = [
   'account',
   'security',
@@ -348,8 +367,8 @@ export function sectionFromParam(raw: string | string[] | undefined | null): Sec
 /** The open section for a pathname and its `?s=` value; null on a settings page with no row of its own. */
 export function activeSection(pathname: string | null, s: string | null): SectionId | null {
   const p = (pathname ?? '').replace(/\/+$/, '');
-  if (p === `${SETTINGS_BASE}/automations` || p.startsWith(`${SETTINGS_BASE}/automations/`))
-    return 'automations';
+  const own = PAGE_SECTIONS.find((id) => p === sectionById(id).href || p.startsWith(`${sectionById(id).href}/`));
+  if (own) return own;
   if (p.startsWith(`${SETTINGS_BASE}/`)) return null;
   return sectionFromParam(s);
 }
@@ -371,6 +390,11 @@ export function settingsFor(
 ): SettingEntry[] {
   const visible = new Set(sectionsFor(role).map((s) => s.id));
   return SETTINGS.filter((e) => visible.has(e.section) && !isAbsent(e, device));
+}
+
+/** A setting that is its section: the section is one page of its own ("התראות", "אוטומציות"), and its name is said once. */
+export function isOwnSection(e: SettingEntry): boolean {
+  return e.titleKey === sectionById(e.section).titleKey;
 }
 
 /** Where a setting lives: its section route plus its row anchor. */

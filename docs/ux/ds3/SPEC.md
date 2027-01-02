@@ -268,8 +268,9 @@ change to the spec.
   המסעדה".
 - **Display (personal, acts at once, no save button):** density "רגיל / צפוף"; text size; the side menu; the
   switch "קיצורים בתו אחד". On a phone the settings that do nothing there are not shown.
-- **Restaurant settings (save model):** each field shows whether it is at its default ("ברירת מחדל",
-  "הותאם", "לא נשמר") and offers "חזרה לברירת המחדל"; a bar "יש שינויים שלא נשמרו · בטלו · שמרו"; after
+- **Restaurant settings (save model):** a changed field shows "הותאם", or "לא נשמר" until it is saved, and
+  offers "חזרה לברירת המחדל"; a field at its default shows no tag (owner, 02.01.2027: the page's "ברירת
+  מחדל" on every field is gone); a bar "יש שינויים שלא נשמרו · בטלו · שמרו"; after
   saving "נשמר לכל המסעדה, ונרשם בהיסטוריה · ביטול" for ten seconds; a history with who changed what and when
   ("dd.MM.yyyy · HH:mm") and "החזירו ערכים קודמים", which restores as an unsaved change.
 - **Before saving a threshold** the screen says what the change would do, in conditional words, computed by

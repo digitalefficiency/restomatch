@@ -12,7 +12,8 @@ export interface WhyLineSegment {
  *
  * Groups are joined with " · ". Every number, ₪ amount and token sits in a
  * plain `<bdi>` (no `dir`), tabular, in the body face — so a he-IL ₪ keeps its
- * glyph on the correct side and never drags a neighbour across (DoD-4).
+ * glyph on the correct side and never drags a neighbour across (DoD-4). They
+ * stand out by their ink, at the weight of figures in rows (DS3 SPEC §3).
  * `clamp` keeps it to one line in compact density; it is never dropped.
  */
 export function WhyLine({
@@ -39,7 +40,7 @@ export function WhyLine({
           {gi > 0 ? <span className="sr-only">, </span> : null}
           {g.map((s, si) =>
             s.num ? (
-              <bdi key={si} className="whitespace-nowrap font-semibold tabular-nums text-ink">
+              <bdi key={si} className="whitespace-nowrap font-medium tabular-nums text-ink print:font-semibold">
                 {s.text}
               </bdi>
             ) : (

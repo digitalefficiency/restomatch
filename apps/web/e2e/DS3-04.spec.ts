@@ -810,7 +810,9 @@ function bottomNavTop(page: Page): Promise<number> {
 
 test.describe('8 · narrow 390×844', () => {
   test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
-  test('one gap at a time: no rows, 44 px prev/next, 52 px decisions, the bar on the bottom nav, the toast in the bar', async ({ page }) => {
+  // UI-1 (adjustment 1, approved 02.01.2027): the two decisions stand side by side at 48 px, as in the invoice screen's
+  // dock, in a bar of 97 px. They stood one under the other, 52 px high and as wide as the window, in a bar of 171.
+  test('one gap at a time: no rows, 44 px prev/next, the two decisions side by side, the bar on the bottom nav, the toast in the bar', async ({ page }) => {
     await open(page, `/dashboard/approvals?invoice=${fx.inv.A}`);
     await expect(page.getByTestId('approval-row').first()).toBeHidden();
     await expect(page.locator('[data-testid="card-select"]:visible')).toHaveCount(0);
@@ -827,13 +829,17 @@ test.describe('8 · narrow 390×844', () => {
     await expect(ev(page)).toHaveAttribute('data-id', fx.gap.A2);
     await expect(position).toHaveText(/^2 מתוך 2/);
     const buttons = page.locator('button[data-testid^="decide-"]:visible, a[data-testid^="decide-"]:visible');
-    expect(await buttons.count()).toBeGreaterThanOrEqual(2);
-    for (const b of await buttons.all()) {
-      const bb = await box(b);
-      expect(bb.height).toBeGreaterThanOrEqual(52);
-      expect(bb.width).toBeGreaterThanOrEqual(0.8 * PHONE.width);
+    expect(await buttons.count()).toBe(2);
+    const [claim, pay] = [await box(buttons.nth(0)), await box(buttons.nth(1))];
+    for (const bb of [claim, pay]) {
+      expect(bb.height).toBeGreaterThanOrEqual(48);
+      expect(bb.width).toBeGreaterThanOrEqual(0.35 * PHONE.width);
+      expect(bb.x).toBeGreaterThanOrEqual(16);
+      expect(bb.x + bb.width).toBeLessThanOrEqual(PHONE.width - 16);
     }
+    expect(Math.abs(claim.y - pay.y)).toBeLessThanOrEqual(1);
     const bar = page.getByTestId('decision-bar');
+    expect((await box(bar)).height).toBeLessThanOrEqual(98);
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect
       .poll(async () => {
@@ -906,10 +912,10 @@ test.describe('9 · density', () => {
 
   test.describe('390', () => {
     test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
-    test('compact never shrinks the phone: bar buttons ≥ 52, chips and "חזרה" ≥ 44', async ({ page }) => {
+    test('compact never shrinks the phone: bar buttons ≥ 48, chips and "חזרה" ≥ 44', async ({ page }) => {
       await open(page, `/dashboard/approvals?invoice=${fx.inv.A}&d=compact`);
       for (const id of ['decide-approve', 'decide-reject']) {
-        expect((await box(page.getByTestId(id))).height).toBeGreaterThanOrEqual(52);
+        expect((await box(page.getByTestId(id))).height).toBeGreaterThanOrEqual(48);
       }
       await page.getByTestId('decide-reject').click();
       const chips = page.locator('[data-reason-chip]');
