@@ -40,15 +40,17 @@ function useMonthLabel() {
 export function LedgerStatusChip({ status, inGrid = false }: { status: Status; inGrid?: boolean }) {
   const t = useT(suppliersNs);
   const locale = useLocale();
+  // In the grid the tag stands in a column of amounts: it wraps there, an amount never does.
+  const wraps = inGrid ? 'whitespace-normal' : undefined;
   switch (status.kind) {
     case 'matched':
       return <span className={inGrid ? 'sr-only' : 'text-xs text-muted'}>{t('ledger.matched')}</span>;
     case 'open':
-      return <Badge tone="neutral">{t('ledger.open', { count: status.uninvoicedNotes })}</Badge>;
+      return <Badge tone="neutral" className={wraps}>{t('ledger.open', { count: status.uninvoicedNotes })}</Badge>;
     case 'pending':
-      return <Badge tone="neutral">{t('ledger.pending', { count: status.inConsolidated })}</Badge>;
+      return <Badge tone="neutral" className={wraps}>{t('ledger.pending', { count: status.inConsolidated })}</Badge>;
     case 'diff':
-      return <Badge tone="danger">{t('ledger.diff', { amount: status.diffAgorot === null ? '' : ils(Math.abs(status.diffAgorot), locale) })}</Badge>;
+      return <Badge tone="danger" className={wraps}>{t('ledger.diff', { amount: status.diffAgorot === null ? '' : ils(Math.abs(status.diffAgorot), locale) })}</Badge>;
     default:
       return <span className="text-xs text-subtle">{t('ledger.empty')}</span>;
   }
@@ -79,10 +81,10 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
       kind: 'money',
       cell: (m) => <span className={(m.leakAgorot ?? 0) > 0 ? 'font-semibold text-ink' : 'text-subtle'}>{ils(m.leakAgorot, locale)}</span>,
     },
-    { id: 'credits', header: t('ledger.creditsAsked'), kind: 'money', cell: (m) => ils(m.creditsAskedAgorot, locale) },
+    { id: 'credits', header: t('ledger.creditsAsked'), kind: 'money', fold: true, cell: (m) => ils(m.creditsAskedAgorot, locale) },
     { id: 'paid', header: t('ledger.paid'), kind: 'money', cell: (m) => ils(m.paidAgorot, locale) },
     { id: 'open', header: t('ledger.openBalance'), kind: 'money', cell: (m) => ils(m.openBalanceAgorot, locale) },
-    { id: 'status', header: t('ledger.status'), mobile: 'primary', fold: true, cell: (m) => <LedgerStatusChip status={m.status} /> },
+    { id: 'status', header: t('ledger.status'), kind: 'status', mobile: 'primary', fold: true, cell: (m) => <LedgerStatusChip status={m.status} /> },
     {
       id: 'details',
       header: t('ledger.details'),
@@ -103,6 +105,7 @@ export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
       rows={data.months}
       rowKey={(m) => m.month}
       columns={columns}
+      tight
       note={(m) => `${t('ledger.notes')}: ${m.notes.count} · ${t('ledger.regular')}: ${m.invoices.regular.count} · ${t('ledger.consolidated')}: ${m.invoices.consolidated.count}`}
       under={(m) => (open === m.month && data.detail[m.month] ? <MonthDetails month={m} detail={data.detail[m.month]!} /> : null)}
       card={(m) => (m.status.kind === 'empty' ? {} : { onOpen: () => toggle(m.month), expanded: open === m.month, openLabel: toggleLabel(m.month) })}
@@ -257,8 +260,7 @@ export function LedgerGridTable({ data }: { data: LedgerGridData }) {
         href={(s) => `/dashboard/suppliers/${s.supplierId}?tab=ledger`}
         align="top"
         perLine={2}
-        // Six months of full amounts stand side by side on a tablet with the cells of a compact table.
-        className="[--cell-px:10px]"
+        tight
         columns={[
           { id: 'supplier', header: t('ledger.allSuppliers'), identity: true, width: 'min-w-[6rem]', cell: name },
           ...data.months.map((m): PlainColumn<GridSupplier> => ({

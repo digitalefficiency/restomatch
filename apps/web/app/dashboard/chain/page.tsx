@@ -398,6 +398,7 @@ export default async function ChainPage({
           rowMarks={() => ({ 'data-testid': 'chain-branch-row' })}
           nameIsHeader={false}
           perLine={3}
+          tight
           columns={[
             {
               id: 'rank',
@@ -462,9 +463,9 @@ export default async function ChainPage({
                   },
                 ]
               : []),
-            { id: 'action', header: t('dashboard.ranking.action'), quiet: true, cell: switchTo },
+            { id: 'action', header: t('dashboard.ranking.action'), quiet: true, width: 'whitespace-nowrap', cell: switchTo },
           ]}
-          card={(b) => (b.restaurantId === data.activeRestaurantId ? {} : { actions: <div className="mt-2">{switchTo(b)}</div> })}
+          card={(b) => (b.restaurantId === data.activeRestaurantId ? {} : { actions: <div className="-mb-2 -ms-3 mt-1">{switchTo(b)}</div> })}
         />
       </section>
 

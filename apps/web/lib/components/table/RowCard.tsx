@@ -32,6 +32,8 @@ export interface RowCardProps extends Omit<React.ComponentPropsWithoutRef<'li'>,
   figures?: readonly CardFact[];
   /** How many of them stand in a line on a phone. A longer one takes the room it needs and never lies on its neighbour. */
   perLine?: 2 | 3;
+  /** `top` when one figure has more lines than its neighbour. Otherwise they stand on one line, also under a name of two. */
+  align?: 'end' | 'top';
   /** Words and dates: "name: value", a line each. */
   lines?: readonly CardFact[];
   /** What else can be done with the row. Each has its own 44 px and lies above the card's link. */
@@ -87,6 +89,7 @@ export function RowCard({
   note,
   figures = [],
   perLine = figures.length === 2 || figures.length === 4 ? 2 : 3,
+  align = 'end',
   lines = [],
   actions,
   children,
@@ -121,7 +124,7 @@ export function RowCard({
       </div>
       {note != null ? <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">{note}</div> : null}
       {figures.length > 0 ? (
-        <dl className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-2">
+        <dl className={cn('mt-3 flex flex-wrap gap-x-3 gap-y-2', align === 'top' ? 'items-start' : 'items-end')}>
           {figures.map((f) => (
             <div key={f.id} data-fact={f.id} className={FIGURE[perLine]}>
               <dt className="text-xs text-muted">{f.name}</dt>
@@ -131,7 +134,8 @@ export function RowCard({
         </dl>
       ) : null}
       {lines.length > 0 ? (
-        <dl className="mt-2 space-y-1 tabular-nums">
+        // 10 px: here the 44 px of the name end, so nothing in the first line lies on them.
+        <dl className="mt-2.5 space-y-1 tabular-nums">
           {lines.map((f) => (
             <div key={f.id} data-fact={f.id}>
               <dt className="inline text-muted">{f.name}:</dt> <dd className="inline text-ink">{f.value}</dd>

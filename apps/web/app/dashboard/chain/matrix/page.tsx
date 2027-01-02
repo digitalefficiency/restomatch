@@ -65,6 +65,10 @@ const STATE_TONE: Record<'no_data' | 'pending' | 'clean' | 'leak', BadgeTone> = 
   leak: 'warning',
 };
 
+/** A figure that opens the panel: at the physical right of its column, and 44 px by 44 px under a finger. */
+const FIGURE_LINK =
+  'inline-flex items-center hover:text-primary ltr:justify-end [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
+
 /** A cell of a branch that was loaded; one that was not shows its message in the place of every cell. */
 const loaded = (cell: (b: LoadedBranch) => React.ReactNode) => (b: Branch) => (b.status === 'ok' ? cell(b) : null);
 
@@ -197,6 +201,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
         scroll={false}
         selected={(b) => peek?.restaurantId === b.restaurantId}
         perLine={3}
+        tight
         className="[--cell-px:12px]"
         instead={(b) =>
           b.status === 'error' ? (
@@ -236,7 +241,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
                 scroll={false}
                 title={monthTitle(b, m)}
                 data-row-link=""
-                className={cn('block justify-center rounded px-1 py-1 text-xs tabular-nums', monthTint(b, m))}
+                className={cn('flex items-center justify-center rounded px-1 py-1 text-xs tabular-nums', monthTint(b, m))}
               >
                 {monthPct(b, m)}
               </Link>
@@ -265,7 +270,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
                   totalAgorot={Math.round(v * 100)}
                   label={`${t('matrix.cols.leak')} · ${b.name}`}
                   context="hero"
-                  className="hover:text-primary"
+                  className={FIGURE_LINK}
                 >
                   <span data-testid="matrix-leak">{ils(v)}</span>
                 </DrillLink>
@@ -288,7 +293,7 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
                 totalAgorot={Math.round(b.awaitingIls * 100)}
                 label={`${t('matrix.cols.awaiting')} · ${b.name}`}
                 context="line"
-                className="hover:text-primary"
+                className={FIGURE_LINK}
               >
                 {ils(b.awaitingIls)}
               </DrillLink>

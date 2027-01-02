@@ -42,6 +42,8 @@ export interface PlainTableProps<Row> {
   perLine?: 2 | 3;
   /** `top` when the cells of one row differ in height. */
   align?: 'middle' | 'top';
+  /** Many columns: the cells stand closer while the box is narrow. */
+  tight?: boolean;
   /** The name of a row is the header of that row (default); `false` leaves it a plain cell. */
   nameIsHeader?: boolean;
   testId?: string;
@@ -56,6 +58,7 @@ export interface PlainTableProps<Row> {
  */
 const WIDE_ONLY = 'hidden [@container(min-width:66em)]:table-cell';
 const NARROW_ONLY = '[@container(min-width:66em)]:hidden';
+const TIGHT = '[@container(max-width:65.99em)]:[--cell-px:10px]';
 const CELL = 'px-[var(--cell-px,16px)]';
 
 const isNumber = (c: { kind?: string }) => c.kind === 'money' || c.kind === 'number';
@@ -82,6 +85,7 @@ export function PlainTable<Row>({
   card,
   perLine,
   align = 'middle',
+  tight = false,
   nameIsHeader = true,
   testId,
   rowMarks,
@@ -112,6 +116,7 @@ export function PlainTable<Row>({
   const nameCell = (row: Row, edge: string) => {
     const to = href?.(row);
     const small = note?.(row);
+    const facts = none(instead?.(row)) ? folded((c) => (c.mobileCell ?? c.cell)(row)) : null;
     return (
       <Name
         key={name.id}
@@ -119,14 +124,14 @@ export function PlainTable<Row>({
         className={cn(CELL, pad, edge, 'sticky start-0 z-10 min-w-[9rem] bg-inherit text-start font-medium text-ink', name.width)}
       >
         {to !== undefined ? (
-          <Link href={to} scroll={scroll} data-row-link="" className="break-words hover:text-primary">
+          <Link href={to} scroll={scroll} data-row-link={none(small) && facts === null ? '' : 'inline'} className={cn('break-words hover:text-primary', align === 'top' && 'items-start')}>
             {view(name.cell(row))}
           </Link>
         ) : (
           <span className="break-words">{view(name.cell(row))}</span>
         )}
         {none(small) ? null : <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-normal text-muted">{small}</div>}
-        {none(instead?.(row)) ? folded((c) => (c.mobileCell ?? c.cell)(row)) : null}
+        {facts}
       </Name>
     );
   };
@@ -167,7 +172,8 @@ export function PlainTable<Row>({
       none(more) ? null : (
         <tr key={`${rowKey(r)}-under`}>
           <td colSpan={columns.length} className={cn(CELL, 'pb-3', line)}>
-            {more}
+            {/* It takes the width of the table and never sets it. */}
+            <div className="[contain:inline-size]">{more}</div>
           </td>
         </tr>
       ),
@@ -189,10 +195,10 @@ export function PlainTable<Row>({
     const value = (c: PlainColumn<Row>) => (c.mobileCell ?? c.cell)(r);
     const more = under?.(r);
     const message = instead?.(r);
-    const small = note?.(r);
-    const beside = first ? value(first) : null;
-    const own = card?.(r);
     const told = none(message);
+    const small = note?.(r);
+    const beside = first && told ? value(first) : null;
+    const own = card?.(r);
     return (
       <RowCard
         key={rowKey(r)}
@@ -201,7 +207,7 @@ export function PlainTable<Row>({
         href={href?.(r)}
         scroll={scroll}
         end={
-          first && told && !none(beside) ? (
+          first && !none(beside) ? (
             <BesideName name={first.mobileHeader ?? first.header} seen={first.mobileHeader !== undefined} figure={isNumber(first)}>
               {view(beside)}
             </BesideName>
@@ -210,6 +216,7 @@ export function PlainTable<Row>({
         note={none(small) ? undefined : small}
         figures={told ? figuresOf(value, numbers) : []}
         perLine={perLine}
+        align={align === 'top' ? 'top' : 'end'}
         lines={told ? figuresOf(value, words) : []}
         {...own}
         className={cn(selected?.(r) && 'bg-surface-selected', own?.className)}
@@ -242,7 +249,7 @@ export function PlainTable<Row>({
           className,
         )}
       >
-        <table className="w-full border-separate border-spacing-0" data-testid={testId}>
+        <table className={cn('w-full border-separate border-spacing-0', tight && TIGHT)} data-testid={testId}>
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr className="h-[var(--row-h,48px)] bg-surface">
