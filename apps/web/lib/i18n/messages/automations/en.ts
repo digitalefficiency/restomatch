@@ -80,7 +80,7 @@ export const en: Shape<typeof he> = {
     monthlyReport: {
       name: 'Monthly report',
       what: 'Last month in summary: what was found, sent and returned.',
-      when: 'On the 1st of each month at 07:45',
+      when: 'On the 10th of each month at 07:45',
     },
     vatAtRisk: {
       name: 'VAT at risk',
@@ -184,6 +184,11 @@ export const en: Shape<typeof he> = {
       name: 'Upload without a delivery',
       what: 'Upload the file of an invoice that came without a goods receipt.',
       when: 'In the incoming invoices inbox',
+    },
+    masavFile: {
+      name: 'Masav bank file',
+      what: 'One file of the transfers to suppliers, uploaded and signed on the bank site.',
+      when: 'When a transfer list is prepared',
     },
     orderCapture: {
       name: 'Order capture from WhatsApp',

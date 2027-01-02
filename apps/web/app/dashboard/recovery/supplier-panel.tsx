@@ -83,7 +83,7 @@ export function SupplierPanel(props: PanelProps) {
 
 function Body({ supplierId, name, claims, letter, api, nowIso, sender, promptLetterhead, credit, onCredit, onSaved, onMarked }: PanelProps) {
   const t = useT(recovery);
-  const owed = claims.filter((c) => CREDITABLE.includes(c.status) && c.outstandingAgorot > 0);
+  const owed = claims.filter((c) => (CREDITABLE.includes(c.status) && c.outstandingAgorot > 0) || c.awaitingDocumentAgorot > 0);
   const sent = claims.filter((c) => c.letterSentAt && ['letter_sent', 'acknowledged', 'disputed'].includes(c.status));
   const record = trpc.recovery.recordCreditNote.useMutation({
     onSuccess: (res) => {

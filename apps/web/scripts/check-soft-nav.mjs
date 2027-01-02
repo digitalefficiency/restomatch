@@ -169,6 +169,12 @@ function monthStart(back) {
 }
 
 const toolbarSelect = (n) => (v) => page.locator('[role=toolbar] select').nth(n).selectOption(v);
+/** The leak screens' bar (ViewBar): its period button opens a list, in the order of PERIODS in lib/components/views/state.ts. */
+const BAR_PERIODS = ['this_month', 'last_month', 'quarter', 'ytd', 'last_12m'];
+const barPeriod = async (v) => {
+  await page.getByTestId('view-period').click();
+  await page.locator('[data-testid=view-period] + [role=group] li button').nth(BAR_PERIODS.indexOf(v)).click();
+};
 /**
  * The list, a closed receipt, the list again. The way back is the one that hung (7 of 8 times); from one receipt to
  * the next never did. Any order id will do: an unknown one still renders the page, and the URL is what is checked.
@@ -180,7 +186,7 @@ for (const lang of LANGS) {
   await page.goto(`${BASE}/dashboard?lang=${lang}`, { waitUntil: 'networkidle' });
   results.push(
     await check(`[${lang}] chain period`, '/dashboard/chain', toolbarSelect(0), (v) => `p=${v}`),
-    await check(`[${lang}] breakdown period`, '/dashboard/leaks/breakdown', toolbarSelect(0), (v) => `p=${v}`),
+    await check(`[${lang}] breakdown period`, '/dashboard/leaks/breakdown', barPeriod, (v) => `p=${v}`),
     // An old ?m= link: the page answers with the period it means (app/dashboard/leaks/period-url.ts).
     await check(
       `[${lang}] breakdown month offset (router.replace)`,

@@ -500,7 +500,7 @@ describe('monthly report', () => {
     expect(d.data.topSuppliers).toEqual(r.topSuppliers);
     expect(d.to).toEqual(['owner-R@attack.test']);
     expect(d.fullReport).toBe(false); // independent of the monthlyReport flag
-    expect(d.sendOn).toMatch(/^\d{4}-\d{2}-01$/);
+    expect(d.sendOn).toMatch(/^\d{4}-\d{2}-10$/);
     expect(d.subject.length).toBeGreaterThan(0);
     expect(await db.select().from(notificationsOutbox).where(eq(notificationsOutbox.restaurantId, T.restaurantId))).toHaveLength(0);
     await expect(caller('receiver').monthlyReport.digest()).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -589,16 +589,21 @@ describe('refuter regressions', () => {
     }
   });
 
-  it('preview and PDF show the frozen snapshot once the month was generated', async () => {
+  it('the stored report is what the e-mail said, and never the number of the month', async () => {
     const month = restaurantMonthKey();
-    const frozen = await ensureMonthlyReport(db, T.restaurantId, month);
+    const stored = await ensureMonthlyReport(db, T.restaurantId, month);
     await db
       .update(monthlyReports)
-      .set({ snapshot: { ...frozen.data, leakAgorot: 4242 } as never })
-      .where(eq(monthlyReports.id, frozen.id));
+      .set({ snapshot: { ...stored.data, leakAgorot: 4242 } as never })
+      .where(eq(monthlyReports.id, stored.id));
+    const live = await computeMonthlyReport(db, T.restaurantId, month);
     const p = await caller().monthlyReport.preview({ month, locale: 'he' });
-    expect(p.frozen).toBe(true);
-    expect(p.data.leakAgorot).toBe(4242);
+    expect(p.close.state).toBe('open');
+    expect(p.data.leakAgorot).toBe(live.leakAgorot);
+    expect(p.data.leakAgorot).not.toBe(4242);
+    expect(p.sent).toMatchObject({ leakAgorot: 4242, sentAt: null });
+    expect(p.email.text).toContain('42');
+    expect(p.whatsapp).toContain('42');
   });
 
   it('WhatsApp truncation keeps the report link', async () => {

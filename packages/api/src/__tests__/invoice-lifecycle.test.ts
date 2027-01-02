@@ -118,14 +118,14 @@ describe('invoice machine', () => {
     const [claim] = await ownerDb.select().from(recoveryClaims).where(eq(recoveryClaims.restaurantId, A.restaurantId));
     expect(claim).toMatchObject({ status: 'claimed', amountAgorot: 10_000 });
 
-    await move('unmark', { expectedFrom: 'paid' });
+    await move('unmark', { expectedFrom: 'paid', to: 'approved' });
     expect(await moneyInputsHash()).toBe(before);
   });
 
   it('unmark returns a paid invoice to approved', async () => {
     await move('approve_for_payment', { expectedFrom: 'matched' });
     await move('mark_paid', { expectedFrom: 'approved' });
-    const r = await move('unmark', { expectedFrom: 'paid' });
+    const r = await move('unmark', { expectedFrom: 'paid', to: 'approved' });
     expect(r).toMatchObject({ from: 'paid', to: 'approved' });
     expect(await invoiceStatus()).toBe('approved');
     expect((await invoiceAudits()).map((a) => a.action)).toEqual([
@@ -223,7 +223,7 @@ describe('invoice machine', () => {
     const at = new Date('2026-10-30T09:15:00Z');
     await move('mark_paid', { expectedFrom: 'approved', at });
     expect(new Date(await paidAt() as Date).toISOString()).toBe(at.toISOString());
-    await move('unmark', { expectedFrom: 'paid' });
+    await move('unmark', { expectedFrom: 'paid', to: 'approved' });
     expect(await paidAt()).toBeNull();
   });
 
@@ -301,7 +301,7 @@ describe('invoice machine', () => {
     it('unmark clears all four payment facts together', async () => {
       await move('approve_for_payment', { expectedFrom: 'matched' });
       await move('mark_paid', { expectedFrom: 'approved', payload: { paidAmount: '100', paymentMethod: 'check', paymentRef: '#55' } });
-      await move('unmark', { expectedFrom: 'paid' });
+      await move('unmark', { expectedFrom: 'paid', to: 'approved' });
       expect(await invoiceStatus()).toBe('approved');
       expect(await pay()).toEqual({ paid_at: null, paid_amount: null, payment_method: null, payment_ref: null });
     });

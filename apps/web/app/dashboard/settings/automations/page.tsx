@@ -9,6 +9,7 @@ import { SectionHead, SettingAnchor } from '../_components/ui';
 import { labelForRole } from '@/lib/roles';
 import { createServerCaller } from '@/lib/trpc/server';
 import { AutomationsList } from './automations-list';
+import { MasavCodesForm } from './masav-codes';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT(ns);
@@ -51,13 +52,19 @@ export default async function AutomationsPage() {
     );
   }
 
-  const { rows, canEdit } = await caller.automations.list();
+  const [{ rows, canEdit }, masav] = await Promise.all([caller.automations.list(), caller.bankTransfers.codes()]);
   return (
     <div>
       <SectionHead title={t('page.title')} subtitle={t('page.subtitle')} scope="restaurant" scopeLabel={ts('scope.restaurant')} />
       <SettingAnchor id="automations-list">
         <AutomationsList rows={rows} canEdit={canEdit} />
       </SettingAnchor>
+      {/* AU-19: the codes of the bank file, next to its switch and only while it is on. */}
+      {masav ? (
+        <SettingAnchor id="masav-codes">
+          <MasavCodesForm initial={masav.codes} canEdit={masav.canEdit} />
+        </SettingAnchor>
+      ) : null}
     </div>
   );
 }

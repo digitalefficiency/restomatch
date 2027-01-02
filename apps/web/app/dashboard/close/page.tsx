@@ -6,9 +6,11 @@ import { createServerCaller } from '@/lib/trpc/server';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { accounting } from '@/lib/i18n/messages/accounting';
+import { reports as reportsNs } from '@/lib/i18n/messages/reports';
 import { missingDocs } from '@/lib/i18n/messages/missingDocs';
 import { basisCaption } from '../recovery/basis';
 import { followUps, stageTotals } from '../recovery/logic';
+import { statusOf } from '../reports/monthly/logic';
 import { loadDecide, loadRecoveryClaims, loadVatAtRisk } from '../home/data';
 import { VatAtRiskCard } from '../vat-at-risk';
 import { CloseChecklist, type StepView } from './checklist';
@@ -36,12 +38,13 @@ async function settle<T>(p: Promise<T>): Promise<T | null> {
 export default async function ClosePage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const { month: rawMonth } = await searchParams;
   const caller = await createServerCaller();
-  const [session, memberships, locale, t, td] = await Promise.all([
+  const [session, memberships, locale, t, td, tr] = await Promise.all([
     auth(),
     caller.onboarding.myMemberships(),
     getLocale(),
     getT(accounting),
     getT(missingDocs),
+    getT(reportsNs),
   ]);
   if (memberships.length === 0) redirect('/onboarding');
   const active = memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0]!;
@@ -67,6 +70,7 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
     vat: vat && vat.totalVatAtRisk !== null ? { count: vat.count, amountIls: vat.totalVatAtRisk } : null,
   });
   const { done, total, open } = progress(steps);
+  const gaps = statusOf(checklist.gapsClose);
 
   const [y, m] = month.split('-').map(Number) as [number, number];
   const monthName = formatDate(new Date(Date.UTC(y, m - 1, 15)), locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -116,6 +120,10 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
         </nav>
         <p className="text-body-sm tabular-nums text-fg-secondary lg:ms-auto" data-testid="close-progress">
           {open === 0 ? t('close.allDone') : t('close.progress', { done: n(done), total: n(total) })}
+        </p>
+        {/* The month report's own status line: the gaps close by themselves, whatever the steps say. */}
+        <p className="w-full text-body-sm text-fg-secondary" data-testid="close-gaps-status" data-state={gaps.state}>
+          {tr(`status.${gaps.state}`, { date: gaps.date ? formatDate(gaps.date, locale) : '' })}
         </p>
       </div>
 

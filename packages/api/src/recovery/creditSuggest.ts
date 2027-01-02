@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { sql, type Database } from '@restomatch/db';
 import { NEVER_CLAIMABLE_TYPES, vatBasisOf } from '../lib/claims';
+import { awaitingDocument, type AwaitingDocument } from './creditUse';
 import { suggestAllocation, type SuggestBasis } from './suggest';
 import { creditLineSuggestions, recordCreditNote, type CreditLineSuggestion } from './service';
 
@@ -121,9 +122,14 @@ const rowsOf = (res: unknown) =>
   (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as Array<Record<string, unknown>>;
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString());
 
-/** The supplier's open requests measured before VAT, oldest first. */
-export async function openClaimsFor(db: Database, restaurantId: string, supplierIds: string[]): Promise<OpenClaimForCredit[]> {
+/**
+ * The supplier's open requests, oldest first. For a credit DOCUMENT (`documents`) also the gaps that
+ * already came off a payment: all they miss is this paper. A credit line on an invoice never closes
+ * those: its invoice's total is lower by it already.
+ */
+export async function openClaimsFor(db: Database, restaurantId: string, supplierIds: string[], opts: { documents?: boolean } = {}): Promise<OpenClaimForCredit[]> {
   if (supplierIds.length === 0) return [];
+  const awaiting = opts.documents ? await awaitingDocument(db, restaurantId, { supplierIds }) : new Map<string, AwaitingDocument>();
   const res = await db.execute(sql`
     SELECT c.id, c.supplier_id, c.status, c.amount_agorot, c.credited_agorot, c.claimed_at,
            c.invoice_id, i.invoice_number, d.type AS discrepancy_type
@@ -132,24 +138,28 @@ export async function openClaimsFor(db: Database, restaurantId: string, supplier
     LEFT JOIN invoices i ON i.id = c.invoice_id AND i.restaurant_id = ${restaurantId}
     WHERE c.restaurant_id = ${restaurantId}
       AND c.supplier_id IN (${sql.join(supplierIds.map((s) => sql`${s}`), sql`, `)})
-      AND c.status IN (${sql.join(PROPOSABLE.map((s) => sql`${s}`), sql`, `)})
-      AND c.amount_agorot > c.credited_agorot
+      AND ((c.status IN (${sql.join(PROPOSABLE.map((s) => sql`${s}`), sql`, `)}) AND c.amount_agorot > c.credited_agorot)
+        ${awaiting.size ? sql`OR c.id IN (${sql.join([...awaiting.keys()].map((id) => sql`${id}::uuid`), sql`, `)})` : sql``})
       AND d.type NOT IN (${sql.join(NEVER_CLAIMABLE_TYPES.map((t) => sql`${t}`), sql`, `)})
     ORDER BY c.claimed_at ASC, c.id
   `);
   return rowsOf(res)
     .filter((r) => vatBasisOf(String(r.discrepancy_type)) === 'excl')
-    .map((r) => ({
-    id: String(r.id),
-    supplierId: String(r.supplier_id),
-    status: String(r.status),
-    amountAgorot: Number(r.amount_agorot),
-    creditedAgorot: Number(r.credited_agorot),
-    claimedAt: iso(r.claimed_at),
-    invoiceId: (r.invoice_id as string | null) ?? null,
-    invoiceNumber: (r.invoice_number as string | null) ?? null,
-    discrepancyType: String(r.discrepancy_type),
-  }));
+    .map((r) => {
+      const waits = awaiting.get(String(r.id))?.claimAgorot ?? 0;
+      const closed = r.status === 'recovered';
+      return {
+        id: String(r.id),
+        supplierId: String(r.supplier_id),
+        status: String(r.status),
+        amountAgorot: closed ? waits : Number(r.amount_agorot) + waits,
+        creditedAgorot: closed ? 0 : Number(r.credited_agorot),
+        claimedAt: iso(r.claimed_at),
+        invoiceId: (r.invoice_id as string | null) ?? null,
+        invoiceNumber: (r.invoice_number as string | null) ?? null,
+        discrepancyType: String(r.discrepancy_type),
+      };
+    });
 }
 
 /** Read only: the T2 credit suggestions of a restaurant. Writes nothing. */

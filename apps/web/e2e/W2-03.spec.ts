@@ -7,7 +7,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
  * holds them and the payable ones are one table by due date: docs/ux/inv SPEC §6). Seeded demo
  * tenant ("כפר הזיתים", all flags on). The seed is relative to its run date, so this spec asserts
  * structure and relationships (due order, Σ selected = BatchBar, held-row copy, roles, axe),
- * not lab-day ₪ values. Mark-paid stays behind PAY_RUN_MARK_PAID (off) — asserted absent.
+ * not lab-day ₪ values. Marking as paid itself is payment-mark.spec.ts.
  */
 
 type Role = 'owner' | 'manager' | 'bookkeeper' | 'chef' | 'receiver';
@@ -96,8 +96,8 @@ test('desktop he (bookkeeper): payable invoices ordered by due date, held rows e
   // The credit is a sentence, never a ₪0 tile; tiles use MetricTile (no font-mono money).
   await expect(page.getByTestId('payrun-credit')).toBeVisible();
   expect(await page.locator('[data-testid="payrun-kpis"] .font-mono').count()).toBe(0);
-  // Mark-paid stays behind the server flag (off).
-  await expect(page.getByRole('button', { name: 'סמנו כשולם…' })).toHaveCount(0);
+  // Marking as paid is offered only once something is selected.
+  await expect(page.getByRole('button', { name: /סמנו כשולמ/ })).toHaveCount(0);
   expect(await axeSerious(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.context().close();
@@ -117,8 +117,8 @@ test('select payable rows → BatchBar Σ equals the selected rows, Esc clears',
   const bar = page.locator('[data-batchbar]');
   await expect(bar).toBeVisible();
   expect(agorotOf(await bar.innerText())).toBe(expected);
-  // With rows selected (the only time the bar renders): no paying action, nothing filled (INV-03).
-  await expect(bar.getByRole('button', { name: /סמנו כשולם/ })).toHaveCount(0);
+  // With rows selected (the only time the bar renders): marking as paid is offered, and nothing is filled.
+  await expect(bar.getByRole('button', { name: 'סמנו כשולמו…' })).toBeVisible();
   await expect(bar.locator('button.bg-primary')).toHaveCount(0);
   // Esc from inside the bar (focus its last control) clears the selection.
   await bar.getByRole('button').last().focus();

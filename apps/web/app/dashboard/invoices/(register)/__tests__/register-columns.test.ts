@@ -183,7 +183,7 @@ describe('what the invoice screen still imports from here (seam S5)', () => {
     ['claim_open', 'gold', 'subtle'],
     ['clean', 'success', 'subtle'],
     ['approved', 'success', 'subtle'],
-    ['paid', 'success', 'subtle'],
+    ['paid', 'neutral', 'subtle'],
   ] as const)('%s keeps the tone that screen draws today: %s, %s', (state, tone, emphasis) => {
     expect(STATE_TONE[state]).toEqual({ tone, emphasis });
   });

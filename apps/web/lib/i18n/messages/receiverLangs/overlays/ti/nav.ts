@@ -15,6 +15,8 @@ export const nav: Shape<typeof he> = {
     labKit: 'መርመሪ ክፋላት',
     approvals: 'ምጽዳቕ',
     approvalInvoice: 'ውሳነ ፋክቱር',
+    payRunPast: 'ዝተኸፈሉ ኣረጊት ፋክቱራት',
+    payRunTransfers: 'ዝርዝር ምትሕልላፍ',
     payRun: 'ዙርያ ክፍሊት',
     inbox: 'ዝኣተዉ ፋቱራታት',
     invoices: 'ፋቱራታት',

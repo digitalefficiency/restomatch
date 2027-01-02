@@ -305,6 +305,16 @@ export function noteText(p: Pick<PayableRow, 'row' | 'decision'>, c: Ctx): strin
   return d ? `${what} · ${decidedWhenText(d, c.now, c.locale, c.timeZone)}` : what;
 }
 
+/**
+ * What "סימון כשולם" says of a payable row before anyone presses it: no amount to record; the owner's
+ * alone (never the threshold or the reason); null for a row the viewer may simply mark.
+ */
+export function markText(row: Pick<PayRunRow, 'noAmount' | 'ownerOnly' | 'canMark'>, c: Pick<Ctx, 't'>): string | null {
+  if (row.noAmount) return c.t('mark.noAmount');
+  if (!row.ownerOnly) return null;
+  return row.canMark ? c.t('mark.onlyYou') : c.t('mark.ownerOnly');
+}
+
 /** The credit line's amount: "₪120.00 לפני מע״מ · ₪17.00 מע״מ"; with no proven basis, "₪137.00 · בסיסי מע״מ שונים". */
 export function creditLineAmount(credit: CreditByBasis, c: Pick<Ctx, 't' | 'locale'>): string | null {
   if (credit.agorot <= 0) return null;

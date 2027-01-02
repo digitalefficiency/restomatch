@@ -33,6 +33,7 @@ import { discrepancyLabel, displayName } from '../approvals/vocab';
 import { CalcRows, type CalcBasis } from '../home/calc-rows';
 import { LeakBand } from './band';
 import { behindRows, lineAgorot } from './behind';
+import { ClosedMonthNote } from './closed-note';
 import { HubHead } from './hub-head';
 import { LeakStateNote, leakStateOf } from './leak-state';
 import { MonthStrip } from './month-strip';
@@ -281,6 +282,7 @@ export async function LeakExplorer({ view, tabs }: { view: ViewState; tabs?: Rea
                           })}
                         </p>
                       ) : null}
+                      <ClosedMonthNote hero={cur} />
                     </>
                   }
                   facts={

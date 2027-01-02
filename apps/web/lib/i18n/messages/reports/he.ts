@@ -14,6 +14,9 @@ export const he = {
   /** "מה קרה לכסף": the parts of the month's leak, in order. */
   path: {
     asOf: 'נכון ל־{date}',
+    atClosing: 'נכון ליום הסגירה',
+    today: 'היום {amount}',
+    todayHint: 'הסכומים של היום כוללים את התיקונים.',
     undecided: 'לא הוחלט',
     decided: 'הוחלט לבקש',
     sent: 'נשלח',
@@ -28,13 +31,31 @@ export const he = {
     by: 'לפי ספק וסוג',
     sent: 'כך זה נשלח',
   },
+  /** The gaps of the month, never its purchases or the books. Also the month-close page's line. */
   status: {
-    open: 'פתוח · נכון ל־{date}',
-    closed: 'סגור · {date} · לא ישתנה',
-    openHint: 'החודש עוד פתוח: המספרים יכולים לזוז עד שהדוח ייסגר ב־1 לחודש.',
-    /** A month that has ended and whose report is not closed yet. */
-    endedHint: 'הדוח עוד לא נסגר, והמספרים יכולים לזוז.',
-    closedHint: 'זה הדוח כפי שנסגר ונשלח. המספר הזה לא ישתנה.',
+    open: 'פתוח · פערי החודש ייסגרו ב־{date}',
+    closed: 'פערי החודש סגורים · {date}',
+    due: 'פערי החודש מחכים לסגירה',
+    updating: 'פערי החודש ממשיכים להתעדכן',
+    openHint: 'המספרים יכולים לזוז עד הסגירה.',
+    closedHint: 'המספר לא ישתנה. שינויים נרשמים לידו כתיקונים.',
+    dueHint: 'המספרים יכולים לזוז עד הסגירה בלילה.',
+    updatingHint: 'החודש הסתיים לפני שהתחלתם לעבוד כאן, ולכן לא נסגר.',
+  },
+  /** What changed in a closed month since its closing. */
+  corrections: {
+    title: 'תיקונים מאז הסגירה',
+    hint: 'המספר שנסגר לא משתנה',
+    none: 'לא היו תיקונים.',
+    total: 'סך התיקונים',
+    rest: 'עוד {count, plural, one {תיקון אחד} other {# תיקונים}}',
+    noNumber: 'בלי מספר',
+    late_invoice: 'החשבונית הגיעה אחרי הסגירה',
+    decision_changed: 'ההחלטה על הפער השתנתה',
+    rechecked: 'החשבונית נבדקה שוב',
+    date_moved: 'תאריך החשבונית שונה לחודש אחר',
+    date_moved_in: 'תאריך החשבונית שונה לחודש הזה',
+    deleted: 'החשבונית נמחקה',
   },
   delta: {
     up: 'עלייה של {amount} לעומת {month}',
@@ -96,7 +117,7 @@ export const he = {
     none: 'אין פערים בחודש הזה.',
     toBreakdown: 'לפירוט החשבוניות',
     capNote: 'סכומי השורות גבוהים ב־{amount} מהדליפה: בכל חשבונית הפער מוגבל לסכום החשבונית.',
-    restatedNote: 'הפירוט מחושב היום. החודש נסגר על {amount}, ומאז השתנו נתונים ב־{gap}. המספר בדוח לא משתנה.',
+    atClosing: 'הפירוט כפי שהיה בסגירה, {date}.',
   },
   sent: {
     emailTitle: 'המייל',
@@ -104,6 +125,8 @@ export const he = {
     to: 'אל',
     sendOn: 'יישלח ב־{date}',
     sentOn: 'נשלח ב־{date}',
+    preparedOn: 'הוכן לשליחה ב־{date}',
+    differs: 'המייל מציג את המספר שהיה ביום השליחה.',
     noRecipient: 'אין בעלים עם כתובת מייל',
     emailFrame: 'תצוגת המייל',
     whatsappTitle: 'וואטסאפ',
@@ -113,6 +136,6 @@ export const he = {
     downloadEn: 'הורדת PDF באנגלית',
     copyMe: 'שלחו לי עותק',
     soon: 'בקרוב',
-    note: 'שום דבר לא נשלח מהעמוד הזה. הדוח יוצא אוטומטית ב־1 לחודש ב־07:45 לבעלים ולניהול.',
+    note: 'שום דבר לא נשלח מהעמוד הזה. הדוח יוצא אוטומטית ב־10 לחודש ב־07:45 לבעלים ולניהול.',
   },
 };

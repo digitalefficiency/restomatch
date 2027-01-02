@@ -278,6 +278,7 @@ export async function whoOwesMe(ctx: OpsContext): Promise<OpsToolResult> {
     oldestDay: string;
     /** The oldest day a SENT request waits since; null = nothing was sent to this supplier yet. */
     oldestSentDay: string | null;
+    answered: boolean;
     overdue: boolean;
   };
   const bySupplier = new Map<string, Acc>();
@@ -299,6 +300,7 @@ export async function whoOwesMe(ctx: OpsContext): Promise<OpsToolResult> {
         oldestDay: waitingSince,
         oldestSentDay: null,
         overdue: false,
+        answered: false,
       } satisfies Acc);
     e.claimCount += 1;
     e.outstandingAgorot += c.outstandingAgorot;
@@ -307,7 +309,9 @@ export async function whoOwesMe(ctx: OpsContext): Promise<OpsToolResult> {
       e.overdue = true;
     }
     if (waitingSince < e.oldestDay) e.oldestDay = waitingSince;
-    if (c.status !== 'claimed' && (e.oldestSentDay == null || waitingSince < e.oldestSentDay)) e.oldestSentDay = waitingSince;
+    // An answer that was recorded is an answer, also while its credit note is still on the way.
+    if (c.status !== 'claimed' && c.status !== 'letter_sent') e.answered = true;
+    if (c.status === 'letter_sent' && (e.oldestSentDay == null || waitingSince < e.oldestSentDay)) e.oldestSentDay = waitingSince;
     if (waitingSince < oldest) oldest = waitingSince;
     bySupplier.set(key, e);
   }
@@ -335,6 +339,7 @@ export async function whoOwesMe(ctx: OpsContext): Promise<OpsToolResult> {
         overdueIls: agorotToIls(e.overdueAgorot),
         oldestWaitingDays: dayDiff(e.oldestDay, today),
         oldestUnansweredDays: e.oldestSentDay == null ? null : dayDiff(e.oldestSentDay, today),
+        supplierAnswered: e.answered,
         overdue: e.overdue,
       })),
     },
@@ -435,7 +440,7 @@ export const OPS_TOOL_DEFINITIONS = [
   {
     name: 'who_owes_me',
     description:
-      'Which suppliers still owe credits on open credit requests (בקשות זיכוי): per supplier the outstanding ₪, the overdue ₪ (no answer for more than 7 days), oldestUnansweredDays = days a SENT request has no answer; null means nothing was sent yet, so say the request waits to be sent (oldestWaitingDays), never that the supplier did not answer; top 5 and totals. If available=false, the recovery tracker is off.',
+      'Which suppliers still owe credits on open credit requests (בקשות זיכוי): per supplier the outstanding ₪, the overdue ₪ (no answer for more than 7 days), oldestUnansweredDays = days a SENT request has no answer; supplierAnswered = the supplier did answer, so with null days say that it answered; null without an answer means nothing was sent yet, so say the request waits to be sent (oldestWaitingDays), never that the supplier did not answer; top 5 and totals. If available=false, the recovery tracker is off.',
     input_schema: EMPTY,
     strict: true,
   },

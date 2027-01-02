@@ -81,7 +81,7 @@ async function setup() {
         totalInclVat: opts.inclVat,
         status: opts.status ?? 'matched',
         source: 'manual',
-        ...(opts.paidAt ? { updatedAt: opts.paidAt } : {}),
+        ...(opts.paidAt ? { paidAt: opts.paidAt, paidAmount: opts.inclVat } : {}),
       })
       .returning();
     const [mr] = await db
@@ -365,7 +365,7 @@ describe('leak ledger · the money-state partition [G-14]', () => {
 });
 
 describe('caught before payment = detection or decision precedes paid_at [G-14]', () => {
-  it('measures by time, not by today’s status (interim paid_at = updated_at of a paid invoice)', async () => {
+  it('measures by time, not by today’s status', async () => {
     const { rid, invoice } = await setup();
     const paidAt = new Date('2026-10-12T08:00:00Z');
     await invoice({
@@ -385,12 +385,18 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
     expect(by.PRICE_HIGHER).toMatchObject({ invoicePaid: true, paidAt: paidAt.toISOString(), caughtBeforePayment: true });
     expect(by.UNORDERED_ITEM).toMatchObject({ invoicePaid: true, caughtBeforePayment: false, moneyState: 'undecided' });
     expect(by.QTY_OVER).toMatchObject({ invoicePaid: false, paidAt: null, caughtBeforePayment: true });
-    expect(by.PRICE_HIGHER!.paidSource).toBe('interim');
+    expect(by.PRICE_HIGHER!.paidSource).toBe('paid_at');
     expect(by.QTY_OVER!.paidSource).toBeNull();
     const p = await computeLeakPartition(db, rid, SPEC);
     expect(p.caughtBeforePaymentAgorot).toBe(4000);
-    // The ₪10 resting on the interim updated_at pay day is reported as an estimate.
-    expect(p.caughtOnInterimPaidAgorot).toBe(1000);
+  });
+
+  it('paid on a day nobody knows: paid, with no day, and `updated_at` is never taken for one', async () => {
+    const { rid, invoice } = await setup();
+    await invoice({ inclVat: '1000.00', status: 'paid', d: [{ type: 'PRICE_HIGHER', delta: '10.00', createdAt: new Date('2026-10-11T08:00:00Z') }] });
+    const [row] = await computeLeakLedger(db, rid, SPEC);
+    expect(row).toMatchObject({ invoicePaid: true, paidAt: null, paidSource: 'unknown_day', caughtBeforePayment: false });
+    expect((await computeLeakPartition(db, rid, SPEC)).caughtBeforePaymentAgorot).toBe(0);
   });
 
   it('caughtBefore compares Israel calendar days: same day as the payment = not caught', () => {
@@ -407,7 +413,7 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
 
   it('PAID_SOURCE: the payment ledger wins once it has allocations (covering payment day); else paid_at', async () => {
     const { rid, invoice } = await setup();
-    // Status paid with a late updated_at — the ledger must override it.
+    // Paid on a later day by the invoice — the ledger must override it.
     const a = await invoice({
       inclVat: '100.00',
       status: 'paid',

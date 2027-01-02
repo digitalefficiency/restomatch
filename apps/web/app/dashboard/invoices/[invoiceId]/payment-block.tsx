@@ -8,13 +8,15 @@ import { useT } from '@/lib/i18n/client';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { basisText } from '@/lib/invoices/words';
+import { PaymentMark } from './payment-mark';
 import { paymentWords, type HeaderFacts } from './screen-model';
 
 /**
  * INV-01 · the payment block, "התשלום" (SPEC §4.6), from `invoices.detail.payment`, `.allocation` and
  * `.payBy` (INV-00, the pay run's own terms): held or payable with the reason, the due date, before VAT,
  * VAT and including VAT, the check of the lines with no percentage, the allocation line, today's
- * held-reasons and VAT notes (their test ids kept) and, last, the one named wrapper that holds the
+ * held-reasons and VAT notes (their test ids kept), marking this invoice as paid or when it was
+ * (`payment-mark.tsx`) and, last, the one named wrapper that holds the
  * allocation field's single mount (`allocation-field.tsx`, pull request 341; this package adds none).
  *
  * Drawn wherever today's notes were drawn: in the reading correction too, and for an invoice with no
@@ -32,7 +34,7 @@ export function PaymentBlock({
 }: {
   detail: Pick<
     InvoiceDetail,
-    'payment' | 'allocation' | 'reconciliation' | 'queueOpenCount' | 'consolidated' | 'totalExclVatAgorot' | 'vatAgorot' | 'totalInclVatAgorot'
+    'id' | 'invoiceNumber' | 'payment' | 'paymentRecord' | 'allocation' | 'reconciliation' | 'queueOpenCount' | 'consolidated' | 'totalExclVatAgorot' | 'vatAgorot' | 'totalInclVatAgorot'
   > & Partial<Pick<InvoiceDetail, 'confirmedCopy' | 'notPurchase' | 'creditNote'>>;
   payBy: HeaderFacts['payBy'];
   /** The allocation field is mounted in `field` (the feature `vatAtRisk`, a finance role): it says the number and its state. */
@@ -91,6 +93,7 @@ export function PaymentBlock({
           )
         ) : null}
       </div>
+      {d.paymentRecord && showMoney ? <PaymentMark detail={d} /> : null}
       {words.line ? (
         <p data-testid="invoice-payment-line" className="text-sub text-muted">
           {words.line}
