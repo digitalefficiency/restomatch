@@ -209,6 +209,7 @@ const BASE_COVERAGE: Record<string, 'attack' | 'isolation' | string> = {
   'walkIn.undo': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND; receiver FORBIDDEN",
   // The delivery note's number.
   'deliveryNote.set': "attack — delivery-note.test.ts: B's receiptId → NOT_FOUND, its receipt is unchanged; chef and bookkeeper FORBIDDEN",
+  'deliveryNote.ofPaper': "attack — delivery-note.test.ts: B's invoiceId → NOT_FOUND; chef and bookkeeper FORBIDDEN",
   'deliveryNote.isInvoice': "attack — delivery-note.test.ts: B's invoiceId → NOT_FOUND, its document is unchanged; receiver FORBIDDEN",
   'consolidated.missingNotes': "attack — delivery-note.test.ts: B's invoiceId → NOT_FOUND; A never lists B's receipts; receiver FORBIDDEN",
   'consolidated.linkNote': "attack — delivery-note.test.ts: B's receiptId → CONFLICT and B's invoiceId → NOT_FOUND, its receipt is unchanged; receiver FORBIDDEN",

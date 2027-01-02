@@ -75,6 +75,15 @@ export const STILL_READING_AFTER_MS = 10_000;
 const NOTE_SETTLES_MS = 1_500;
 
 
+/** What the screen asks of a photographed paper before anything of it may be shown. */
+interface PaperRead {
+  id: string;
+  status: string;
+  ocrFailed?: boolean;
+  ocrFailureReason?: string | null;
+  deliveryNote: { number: string | null } | null;
+}
+
 interface PoForClient {
   id: string;
   supplierId: string;
@@ -718,17 +727,21 @@ export function ReceivingWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offlineQueue, po.id, image]);
 
+  /** A blind count asks only whether its paper is a delivery note: never what an invoice says. */
+  const readPaper = (id: string): Promise<PaperRead> =>
+    countFirst ? utils.deliveryNote.ofPaper.fetch({ invoiceId: id }, { staleTime: 0 }) : utils.receiving.getInvoice.fetch({ invoiceId: id });
+
   /**
    * The paper is a delivery note: one short sentence and on to the count, nothing of it is compared. It is
    * not this receipt's invoice, so the invoice can still be photographed. A number that is not there yet
    * may be a moment behind the read: asked once more before a person is asked to write it.
    */
-  async function asDeliveryNote(invoice: InvoiceSnapshot | null | undefined, token = pollTokenRef.current): Promise<boolean> {
+  async function asDeliveryNote(invoice: PaperRead | null | undefined, token = pollTokenRef.current): Promise<boolean> {
     if (!invoice?.deliveryNote || invoice.ocrFailed) return false;
     let number = invoice.deliveryNote.number;
     if (!number) {
       await new Promise((r) => setTimeout(r, NOTE_SETTLES_MS));
-      number = (await utils.receiving.getInvoice.fetch({ invoiceId: invoice.id }).catch(() => null))?.deliveryNote?.number ?? null;
+      number = (await readPaper(invoice.id).catch(() => null))?.deliveryNote?.number ?? null;
     }
     if (pollTokenRef.current !== token) return true;
     setNoteNumber((was) => number ?? was);
@@ -758,7 +771,7 @@ export function ReceivingWizard({
   /** Keep checking after the receiver moved on; flag the result when it lands. */
   async function watchInBackground(id: string, token: number) {
     const { outcome, invoice } = await pollInvoiceUntilRead({
-      fetch: () => utils.receiving.getInvoice.fetch({ invoiceId: id }),
+      fetch: () => readPaper(id),
       maxMs: BACKGROUND_POLL_MS,
       isCancelled: () => pollTokenRef.current !== token,
       sleep: (ms) => new Promise((r) => setTimeout(r, Math.max(ms, 5_000))),

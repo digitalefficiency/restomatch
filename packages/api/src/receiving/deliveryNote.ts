@@ -64,6 +64,29 @@ export function deliveryNoteOf(inv: { status: string; ocrPayload: unknown }): { 
   return { number: typeof number === 'string' ? number : null };
 }
 
+export interface NoteOfPaper {
+  id: string;
+  status: 'ocr_pending' | 'read';
+  ocrFailed: boolean;
+  deliveryNote: { number: string | null } | null;
+}
+
+/** What a blind count may know of its photographed paper: whether it was read, and the number when it is a note. */
+export async function noteOfPaper(db: Database, restaurantId: string, invoiceId: string): Promise<NoteOfPaper> {
+  const [inv] = await db
+    .select({ id: invoices.id, status: invoices.status, ocrPayload: invoices.ocrPayload })
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId)))
+    .limit(1);
+  if (!inv) throw new TRPCError({ code: 'NOT_FOUND', message: 'Invoice not found' });
+  return {
+    id: inv.id,
+    status: inv.status === 'ocr_pending' ? 'ocr_pending' : 'read',
+    ocrFailed: objectOf(objectOf(inv.ocrPayload).raw).ocrFailed === true,
+    deliveryNote: deliveryNoteOf(inv),
+  };
+}
+
 async function lockedReceipt(tx: Database, restaurantId: string, receiptId: string) {
   await lockReceipt(tx, receiptId);
   const [r] = await tx

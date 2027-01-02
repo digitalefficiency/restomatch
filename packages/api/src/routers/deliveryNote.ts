@@ -1,10 +1,18 @@
 import { z } from 'zod';
 import { matchLinkedInvoice } from '../ingest/invoiceSupplier';
-import { deliveryNoteIsInvoice, typeDeliveryNote } from '../receiving/deliveryNote';
+import { deliveryNoteIsInvoice, noteOfPaper, typeDeliveryNote } from '../receiving/deliveryNote';
 import { can, receiverProcedure, router } from '../trpc';
 
 /** The delivery note's number on a receipt, and the paper it came on (receiving/deliveryNote.ts). No ₪. */
 export const deliveryNoteRouter = router({
+  /**
+   * Is the paper photographed on the receipt a delivery note? That and its number only: the receiver counts
+   * blind, so nothing the paper says of goods, quantities or sums is in the answer.
+   */
+  ofPaper: receiverProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .query(({ ctx, input }) => noteOfPaper(ctx.db, ctx.session.restaurantId, input.invoiceId)),
+
   /** Typed by a person; an empty number takes it off. */
   set: receiverProcedure
     .input(z.object({ receiptId: z.string().uuid(), number: z.string().max(64).nullable() }))

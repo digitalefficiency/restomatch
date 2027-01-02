@@ -207,6 +207,7 @@ describe('the one writer', () => {
     const note = await photographed(r, { t: B });
     await expect(as().deliveryNote.set({ receiptId: r, number: '1' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(as().deliveryNote.isInvoice({ invoiceId: note })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(as('receiver').deliveryNote.ofPaper({ invoiceId: note })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(as().consolidated.missingNotes({ invoiceId: theirs })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect((await as().consolidated.missingNotes({ invoiceId: own }))!.receipts.map((x) => x.receiptId)).toEqual([mine]);
     const link = { number: '61036', clientMutationId: randomUUID() };
@@ -226,6 +227,20 @@ describe('the one writer', () => {
 });
 
 describe('the paper photographed on the receipt', () => {
+  it('a blind count learns only that it is a note, and its number', async () => {
+    const r = await delivery(5, 10, { status: 'pending' });
+    const note = await photographed(r);
+    const regular = await photographed(r, { kind: 'invoice', number: '5512', reasons: [] });
+    const ask = (invoiceId: string) => as('receiver').deliveryNote.ofPaper({ invoiceId });
+    expect(await ask(note)).toEqual({ id: note, status: 'read', ocrFailed: false, deliveryNote: { number: null } });
+    await settle(note, '61036');
+    expect((await ask(note)).deliveryNote).toEqual({ number: '61036' });
+    expect(await ask(regular)).toEqual({ id: regular, status: 'read', ocrFailed: false, deliveryNote: null });
+    await db.update(invoices).set({ status: 'ocr_pending' }).where(eq(invoices.id, regular));
+    expect((await ask(regular)).status).toBe('ocr_pending');
+    for (const role of ['chef', 'bookkeeper'] as const) await expect(as(role).deliveryNote.ofPaper({ invoiceId: note })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
   it('gives its number, and then waits for nobody', async () => {
     const r = await delivery(5);
     const id = await photographed(r, { number: '61036' });
