@@ -39,7 +39,7 @@ export interface Figure {
 export interface CloseSources {
   /** `close.checklist`: the register month (`?month=`) the invoice steps link to. */
   monthOffset: number;
-  /** `close.checklist`: the register's awaiting tab for the month. */
+  /** `close.checklist`: the month's invoices no check ran on yet. */
   unchecked: Figure;
   consolidated: Figure & { firstInvoiceId: string | null };
   deliveryNotes: Figure | null;
@@ -67,8 +67,8 @@ export interface Step {
 export const LEDGER_HREF = '/dashboard/suppliers/ledger';
 
 /**
- * Where each number lives. Step 1 opens the W2-02 register's awaiting tab for the same
- * month, so the step's count is exactly what the link shows. VAT at risk has no screen
+ * Where each number lives. Step 1 opens the register's waiting invoices for the same month,
+ * so the step's count is what the link shows (step 4's are listed there too). VAT at risk has no screen
  * of its own (the home card is gone, W2-08): no button.
  */
 export function hrefOf(key: StepKey, s: Pick<CloseSources, 'consolidated' | 'monthOffset'>): string | null {

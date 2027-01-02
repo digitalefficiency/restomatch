@@ -72,7 +72,7 @@ describe('the next steps, for one and for several', () => {
   const say = (locale: 'he' | 'en', count: number) => {
     const a = reportCopy(locale).action;
     const p = { count, agorot: 8000 };
-    return [a.chaseOverdue(p, f), a.decideOpen(p, f), a.sendClaims(p, f), a.linkPending(p), a.answerQuestions(p)];
+    return [a.chaseOverdue(p, f), a.decideOpen(p, f), a.sendClaims(p, f), a.linkPending(p), a.finishCounts(p), a.answerQuestions(p)];
   };
   it('one of a thing', () => {
     expect(say('he', 1)).toEqual([
@@ -80,6 +80,7 @@ describe('the next steps, for one and for several', () => {
       'להחליט על פער פתוח אחד (80 ₪)',
       'לשלוח בקשת זיכוי על פער אחד (80 ₪)',
       'לשייך חשבונית ממתינה אחת להזמנה',
+      'לסיים ספירת סחורה לחשבונית אחת שמחכה',
       'לענות על "זה אותו מוצר?" — חשבונית אחת מחכה לשאלה',
     ]);
     expect(say('en', 1)).toEqual([
@@ -87,6 +88,7 @@ describe('the next steps, for one and for several', () => {
       'Decide on 1 open discrepancy (80 ₪)',
       'Send a credit request for 1 discrepancy (80 ₪)',
       'Link 1 pending invoice to its order',
+      'Finish the delivery count for 1 waiting invoice',
       'Answer "Is this the same product?" — 1 invoice is waiting for a question',
     ]);
   });
@@ -96,6 +98,7 @@ describe('the next steps, for one and for several', () => {
       'להחליט על 4 פערים פתוחים (80 ₪)',
       'לשלוח בקשות זיכוי על 4 פערים (80 ₪)',
       'לשייך 4 חשבוניות ממתינות להזמנה',
+      'לסיים ספירת סחורה ל־4 חשבוניות שמחכות',
       'לענות על "זה אותו מוצר?" — 4 חשבוניות מחכות לשאלה',
     ]);
     expect(say('en', 4)[2]).toBe('Send credit requests for 4 discrepancies (80 ₪)');

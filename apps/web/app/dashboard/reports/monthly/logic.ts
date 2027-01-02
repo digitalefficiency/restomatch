@@ -123,6 +123,7 @@ export type NextCode =
   | 'decideOpen'
   | 'sendClaims'
   | 'linkPending'
+  | 'finishCounts'
   | 'answerQuestions'
   | 'talkToSupplier'
   | 'allClear';
@@ -172,6 +173,9 @@ export function nextSteps(
         break;
       case 'linkPending':
         out.push({ code: 'linkPending', tier: 'T2', agorot: null, count, href: breakdown });
+        break;
+      case 'finishCounts':
+        out.push({ code: 'finishCounts', tier: 'T2', agorot: null, count, href: `/dashboard/invoices?month=${offset}&view=awaiting` });
         break;
       case 'answerQuestions':
         // G-08: invoices held on "is this the same product?" — answered on the mapping screen.

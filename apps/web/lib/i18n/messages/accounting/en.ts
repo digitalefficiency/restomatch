@@ -88,7 +88,7 @@ export const en: Shape<typeof he> = {
       otherVerb: 'Check the documents',
     },
     steps: {
-      unchecked: { title: 'Invoices not checked yet', body: 'This month’s invoices still being read or waiting to be linked to an order', verb: 'Check invoices' },
+      unchecked: { title: 'Invoices not checked yet', body: 'This month’s invoices still being read, or waiting for a count or an order', verb: 'Check invoices' },
       gaps: { title: 'Discrepancies awaiting a decision', body: 'The same figure as “Awaiting your decision” on the home page.', verb: 'Decide discrepancies' },
       claims: { title: 'Credit requests not sent', body: 'Credits you decided to request that have not been sent to the supplier.', verb: 'Send requests' },
       consolidated: { title: 'Consolidated invoices waiting', body: 'Consolidated invoices waiting for their delivery notes, which is normal', verb: 'Open the consolidated invoice' },

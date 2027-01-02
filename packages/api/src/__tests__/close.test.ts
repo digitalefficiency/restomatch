@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, eq, goodsReceipts, grLines, invoices, matchRuns, poLines, purchaseOrders, restaurants, testDbUrl } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
+import { computeMonthlyReport } from '../reports/monthly';
 import { monthWindow } from '../routers/close';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
 
@@ -103,6 +104,29 @@ describe('close.checklist (DB)', () => {
     // One home per number: the same figure as the register's awaiting tab at the step's link.
     const reg = await callerFor(A, 'bookkeeper').invoices.list({ monthOffset: r.monthOffset });
     expect(reg.counts.awaiting).toBe(r.unchecked.count);
+  });
+
+  it('an invoice waiting for its delivery’s count is not checked yet: the step counts it, as the list at its link does', async () => {
+    const counted = await invoice(A, { day: '2026-09-10', incl: '585.00', status: 'parsed' });
+    await invoice(A, { day: '2026-09-11', incl: '40.00', status: 'parsed' });
+    // A count is open on the delivery, and the read holds the invoice for it (ocrInvoice).
+    await db.update(goodsReceipts).set({ status: 'pending' }).where(eq(goodsReceipts.id, A.grId));
+    await db.update(invoices).set({ ocrPayload: { raw: { heldForReceipts: [A.grId] } } as never }).where(eq(invoices.id, counted));
+
+    const r = await callerFor(A, 'bookkeeper').close.checklist({ month: MONTH });
+    const reg = await callerFor(A, 'bookkeeper').invoices.list({ monthOffset: r.monthOffset });
+    expect(reg.rows.find((x) => x.id === counted)!.state).toBe('awaiting_count');
+    expect(r.unchecked).toEqual({ count: 2, amountIls: 625 });
+    // `?view=awaiting` opens the place "waiting", whose invoices these are.
+    expect(reg.places.find((p) => p.id === 'wait')).toMatchObject({ count: 2, totalInclVatAgorot: 62_500 });
+    // And the month's report asks for it: never "nothing open" while an invoice waits for a count.
+    const nextActions = async () => (await computeMonthlyReport(db, A.restaurantId, MONTH)).nextActions;
+    expect(await nextActions()).toEqual([
+      { code: 'linkPending', params: { count: 1 } },
+      { code: 'finishCounts', params: { count: 1 } },
+    ]);
+
+    await db.update(goodsReceipts).set({ status: 'completed' }).where(eq(goodsReceipts.id, A.grId));
   });
 
   it('pending consolidated invoices are their own T4 step, never also counted as unchecked (T2); settled ones drop out', async () => {
