@@ -62,7 +62,8 @@ describe('ICU-lite plurals in translate.ts', () => {
     for (const ns of ALL_NAMESPACES) {
       for (const tree of [ns.he, ns.en as MessageTree]) {
         for (const [, text] of leaves(tree)) {
-          const vars = Object.fromEntries([...text.matchAll(/\{(\w+)\}/g)].map((m, i) => [m[1]!, i % 2 ? 7 : 'X']));
+          // A value in the sentence's own direction: a Latin one before a number gets an isolate (interpolate-bidi.test.ts).
+          const vars = Object.fromEntries([...text.matchAll(/\{(\w+)\}/g)].map((m, i) => [m[1]!, i % 2 ? 7 : 'א']));
           expect(interpolate(text, vars)).toBe(legacyInterpolate(text, vars));
           expect(interpolate(text)).toBe(text);
           checked += 1;
