@@ -568,6 +568,9 @@ export async function listClaims(
     LEFT JOIN credit_notes cn ON cn.id = c.credit_note_id AND cn.restaurant_id = ${restaurantId}
     LEFT JOIN claim_letters cl ON cl.id = c.letter_id AND cl.restaurant_id = ${restaurantId}
     WHERE c.restaurant_id = ${restaurantId}
+      -- A decision taken back before anything was sent: the system closed the claim, nobody asked for
+      -- the money. It is no closed request (the row and its events stay; approving again re-opens it).
+      AND NOT (c.status = 'written_off' AND ${claimReleasableSql(restaurantId)})
       ${opts.status ? sql`AND c.status = ${opts.status}` : sql``}
       ${opts.supplierId ? sql`AND c.supplier_id = ${opts.supplierId}` : sql``}
     ORDER BY
