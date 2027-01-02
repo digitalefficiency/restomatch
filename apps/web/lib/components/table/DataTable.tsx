@@ -102,6 +102,7 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outl
  *   above the cap; the bar shows count + Σ₪ (R-12). Actions get eligible rows only.
  * - J/K/↓/↑ (by `KeyboardEvent.code`), Space peek, X select, Enter open, Esc clear —
  *   only while focus is inside the table body.
+ * - A press on a row opens its side panel; with no panel, the row's own page (`onOpen`).
  * - Below 768 px the same columns render as a MobileCardList.
  */
 export function DataTable<Row>(props: DataTableProps<Row>) {
@@ -144,6 +145,10 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   const [failedCount, setFailedCount] = useState(0);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
+  // A row that has a page of its own and no side panel opens on a press, as it does on Enter.
+  const opensOnPress = !!onOpen && !peek;
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
 
   const sort = state.sort && columns.some((c) => c.id === state.sort!.id && c.sortable !== false) ? state.sort : defaultSort;
   // DS3-06's display preference (lib/prefs; WORKPLAN "Personal preferences: one contract"): with no
@@ -509,9 +514,12 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
             onClick={(e) => {
               if ((e.target as HTMLElement).closest('button,a,input,label')) return;
               update({ sel: rid, ...(peek ? { peek: rid } : {}) });
+              // Marking text in a row ends in a click too; that is not a press on the row.
+              if (opensOnPress && !window.getSelection()?.toString()) onOpenRef.current?.(row);
             }}
             className={cn(
               'group relative bg-surface text-sm [&>td]:py-0 [&>td]:border-b [&>td]:border-line-rule [&:last-child>td]:border-b-0',
+              opensOnPress && 'cursor-pointer',
               ROW_H[density],
               COARSE,
               FOCUS,
@@ -581,7 +589,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         );
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `peek` content and the row helpers are derived from these
-    [pageRows, visible, density, selected, state.sel, batchMode, rules, rowActions, rowTone, columns, captionId, onRetry, activeIndex, hasPeek],
+    [pageRows, visible, density, selected, state.sel, batchMode, rules, rowActions, rowTone, columns, captionId, onRetry, activeIndex, hasPeek, opensOnPress],
   );
 
   if (mobile) {

@@ -61,6 +61,7 @@ export const he = {
     consolidatedReceivedNumbered: 'חשבונית מרכזת {number} התקבלה',
     inclVat: '{amount} כולל מע״מ',
     matchesOrder: 'תואמת להזמנה ולקבלת הסחורה',
+    matchesReceipt: 'תואמת לסחורה שהתקבלה',
     awaitingDeliveryNotes: 'ממתינה להתאמה מול תעודות המשלוח של השבוע',
     invoiceMatchedNumbered: 'חשבונית {number} הותאמה',
     discrepancyOne: 'פער אחד',

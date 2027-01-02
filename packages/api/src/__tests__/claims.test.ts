@@ -48,7 +48,7 @@ function referenceLetterLines(inv: LeakBreakdownInvoice): Array<{ id: string; am
   return out;
 }
 
-const TYPES = ['PRICE_HIGHER', 'QTY_SHORT', 'QTY_OVER', 'DUPLICATE_INVOICE', 'VAT_MISMATCH', 'PRICE_LOWER', 'TOTAL_MISMATCH'];
+const TYPES = ['PRICE_HIGHER', 'UNORDERED_ITEM', 'QTY_OVER', 'DUPLICATE_INVOICE', 'VAT_MISMATCH', 'PRICE_LOWER', 'TOTAL_MISMATCH'];
 const STATUSES = ['open', 'escalated', 'accepted', 'rejected', 'resolved'];
 
 function line(over: Partial<LeakBreakdownLine> & { discrepancyId: string }): LeakBreakdownLine {
@@ -347,8 +347,8 @@ describe('payRunStatusOf', () => {
 });
 
 describe('owner decisions 31.10 — the claim rules', () => {
-  it('ONE never-claimable set: PRICE_LOWER, UNORDERED_ARRIVAL and MISSING_ON_INVOICE ("לא")', () => {
-    expect([...NEVER_CLAIMABLE_TYPES].sort()).toEqual(['MISSING_ON_INVOICE', 'PRICE_LOWER', 'UNORDERED_ARRIVAL']);
+  it('ONE never-claimable set: PRICE_LOWER, UNORDERED_ARRIVAL, MISSING_ON_INVOICE ("לא") and, since 02.01.2027, QTY_SHORT ("לא זיכוי")', () => {
+    expect([...NEVER_CLAIMABLE_TYPES].sort()).toEqual(['MISSING_ON_INVOICE', 'PRICE_LOWER', 'QTY_SHORT', 'UNORDERED_ARRIVAL']);
     for (const t of NEVER_CLAIMABLE_TYPES) {
       expect(isNeverClaimable(t)).toBe(true);
       // approvals uses the same set: never "דרוש ₪X" for these.
@@ -357,11 +357,12 @@ describe('owner decisions 31.10 — the claim rules', () => {
     expect(isClaimableRow({ type: 'PRICE_HIGHER', severity: 'warn', deltaAmount: '30.00' })).toBe(true);
   });
 
-  it('a MISSING_ON_INVOICE line is never a claim line, even if it counts and is accepted', () => {
+  it('a MISSING_ON_INVOICE or a QTY_SHORT line is never a claim line, even if it counts and is accepted', () => {
     const inv = invoice({
       leakIls: 200,
       lines: [
         line({ discrepancyId: 'm', type: 'MISSING_ON_INVOICE', resolutionStatus: 'accepted', deltaAmount: 64, countsAsLeak: true }),
+        line({ discrepancyId: 's', type: 'QTY_SHORT', resolutionStatus: 'accepted', deltaAmount: 16, countsAsLeak: true }),
         line({ discrepancyId: 'p', type: 'PRICE_HIGHER', resolutionStatus: 'accepted', deltaAmount: 30 }),
       ],
     });

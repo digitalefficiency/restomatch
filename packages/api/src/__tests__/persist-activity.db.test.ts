@@ -76,6 +76,7 @@ describe('the v2 leak figures are the feed leak rule (matchActivitySummary), not
       leakIls: summary.leakIls,
       leakAgorot: Math.round(summary.leakIls * 100),
       reviewCount: summary.reviewCount,
+      shortCount: summary.shortCount,
       pendingLink: summary.pendingLink,
     });
   });

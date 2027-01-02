@@ -38,7 +38,7 @@ import {
  *
  * A claim is materialised from every discrepancy the team accepted to claim
  * back (resolution accepted/resolved) that counts as leak under the hero's
- * rules (warn/block, not PRICE_LOWER / UNORDERED_ARRIVAL). Its amount is
+ * rules (warn/block, not a NEVER_CLAIMABLE_TYPES type). Its amount is
  * |delta| parsed from NUMERIC at the boundary (`round(abs(x)*100)::bigint`),
  * capped per invoice at the invoice total like the hero and the claim letter,
  * so "claimed ₪" here never exceeds what the hero calls claimed.
@@ -60,7 +60,7 @@ const NEVER_CLAIMABLE_SQL = sql.join(
 );
 /**
  * Still an accepted leak line — the "no longer accepted" write-off / re-open rule.
- * Unchanged by the owner's 31.10 decision, so a never-claimable claim is never
+ * Unchanged by the owner's decisions of 31.10 and 02.01.2027, so a never-claimable claim is never
  * swept by it (that one has its own, narrower rule: NEVER_CLAIMABLE_WRITE_OFF).
  */
 const ACCEPTED_FILTER = sql`d.severity IN ('warn','block')
@@ -347,7 +347,7 @@ async function syncClaimsLocked(
       RETURNING c.id, c.amount_agorot, gone.from_status
     `),
   );
-  // Owner 31.10: a never-claimable type (MISSING_ON_INVOICE…) is closed ONLY while nothing
+  // Owner 31.10: a never-claimable type (MISSING_ON_INVOICE, QTY_SHORT…) is closed ONLY while nothing
   // happened to its claim yet — still 'claimed', no letter, no money, and no person ever
   // moved it (a person's re-open included). Any later state is the owner's to decide.
   const neverClaimable = rowsOf(

@@ -2,21 +2,24 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, FileWarning, Loader2, MessageCircle, RefreshCw } from 'lucide-react';
+import { unitLabelFor } from '@restomatch/translate/units';
 import type { ReconciliationLine } from '@/app/showcase/receiver/_mock';
 import type { LineMark } from '@/app/showcase/receiver/_state';
-import { ItemName, useUnitLabel } from '@/app/showcase/receiver/_steps/english';
+import { ItemName } from '@/app/showcase/receiver/_steps/english';
 import type { QtyTolerance } from '@/app/showcase/receiver/_steps/qtyEntry';
 import { Badge } from '@/lib/components';
 import { trpc } from '@/lib/trpc/client';
 import { formatIls } from '@/lib/money';
 import { formatClock, formatDay } from '@/lib/components/money/format';
+import { useAppLocale, useDir, useT } from '@/lib/i18n/client';
+import type { AppLocale } from '@/lib/i18n/config';
 import { formatNumber } from '@/lib/i18n/format';
-import { useDir, useLocale, useT } from '@/lib/i18n/client';
+import { createTranslator } from '@/lib/i18n/translate';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { waLink } from '@/lib/messageTemplates';
 import { discrepancyLabel } from '../../approvals/vocab';
-import { buildSlipLines, issueMessageKey, needsSlip, slipBullet, slipNote, sumIls, type SlipLine } from './_dockSlip';
+import { asksForStock, buildSlipLines, issueMessageKey, needsSlip, slipBullet, slipNote, sumIls, type SlipLine } from './_dockSlip';
 
 /** Stop polling for the engine after this long; the slip still shows quantities. */
 const ENGINE_WAIT_MS = 120_000;
@@ -25,7 +28,8 @@ const ENGINE_WAIT_MS = 120_000;
  * Dock dispute slip ("תעודת פערים", flag `dockSlip`): the verdict at the dock,
  * while the driver is still there. Quantities from the receiver's count; ₪ only
  * from the matching engine (same allocation as the claims letters). Copy text or
- * open WhatsApp with it pre-filled — nothing is sent by us.
+ * open WhatsApp with it pre-filled — nothing is sent by us. The text is in Hebrew on
+ * every screen language, like the order and every letter: the supplier reads it.
  */
 export function DockSlip({
   grId,
@@ -49,10 +53,8 @@ export function DockSlip({
   showMoney?: boolean;
 }) {
   const t = useT(receiving);
-  const ta = useT(approvals);
-  const locale = useLocale();
+  const appLocale = useAppLocale();
   const dir = useDir();
-  const unit = useUnitLabel();
   const startedAt = useRef(Date.now());
   const [copied, setCopied] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
@@ -103,48 +105,55 @@ export function DockSlip({
   const engineReady = showMoney && data.engine.ready;
   const amountOf = (l: SlipLine) => (showMoney ? l.amountIls : null);
 
-  const money = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });
-  const qty = (v: number | null, u: string | null) =>
-    v === null ? '—' : `${formatNumber(v, locale, { maximumFractionDigits: 3 })}${u ? ` ${unit(u)}` : ''}`;
-  const name = (l: SlipLine) => (locale === 'en' && l.nameEn ? l.nameEn : l.name);
-  const supplier =
-    (locale === 'en' && data.header.supplierNameEn ? data.header.supplierNameEn : data.header.supplierName) ??
-    fallbackSupplierName;
+  const { header } = data;
   // The slip goes to the supplier: the order's number only when they were given one.
-  const poRef = data.header.poRef;
+  const poRef = header.poRef;
   const invoiceNo = data.invoice?.number ?? null;
-  const numbers = [
-    poRef ? `${t('dockSlip.po')}: ${poRef}` : null,
-    invoiceNo ? `${t('dockSlip.invoice')}: ${invoiceNo}` : null,
-  ].filter(Boolean);
-  const receivedAt = data.header.receivedAt ?? new Date();
-  const at = `${formatDay(receivedAt, locale)} · ${formatClock(receivedAt, locale)}`;
+  const receivedAt = header.receivedAt ?? new Date();
+  const askStock = asksForStock(slipLines, tolerance);
 
-  function issueTexts(l: SlipLine): string[] {
-    const out = l.issues.map((i) =>
-      t(`dockSlip.issue.${issueMessageKey(i, engineReady)}`, {
-        ordered: qty(l.ordered, l.unit),
-        received: qty(l.received, l.unit),
-        rejected: qty(l.rejected, l.unit),
-        invoiced: qty(l.invoiced, l.unit),
-        po: l.poPrice === null ? '—' : money(l.poPrice),
-        invoice: l.invoicePrice === null ? '—' : money(l.invoicePrice),
-      }),
-    );
-    if (out.length === 0) out.push(...l.engineTypes.map((type) => discrepancyLabel(ta, type)));
-    return out;
+  /** The slip's words in one language: the reader's on the screen, Hebrew in the message. */
+  function wordsIn(lang: AppLocale) {
+    const tr = createTranslator(lang, receiving);
+    const ta = createTranslator(lang, approvals);
+    const { locale } = tr;
+    const money = (v: number) => formatIls(v, { locale, maximumFractionDigits: 2 });
+    const qty = (v: number | null, u: string | null) =>
+      v === null ? '—' : `${formatNumber(v, locale, { maximumFractionDigits: 3 })}${u ? ` ${unitLabelFor(u, lang)}` : ''}`;
+    return {
+      tr,
+      money,
+      name: (l: SlipLine) => (locale === 'en' && l.nameEn ? l.nameEn : l.name),
+      supplier: (locale === 'en' && header.supplierNameEn ? header.supplierNameEn : header.supplierName) ?? fallbackSupplierName,
+      at: `${formatDay(receivedAt, locale)} · ${formatClock(receivedAt, locale)}`,
+      issues: (l: SlipLine): string[] => {
+        const out = l.issues.map((i) =>
+          tr(`dockSlip.issue.${issueMessageKey(i, engineReady)}`, {
+            ordered: qty(l.ordered, l.unit),
+            received: qty(l.received, l.unit),
+            rejected: qty(l.rejected, l.unit),
+            invoiced: qty(l.invoiced, l.unit),
+            po: l.poPrice === null ? '—' : money(l.poPrice),
+            invoice: l.invoicePrice === null ? '—' : money(l.invoicePrice),
+          }),
+        );
+        return out.length > 0 ? out : l.engineTypes.map((type) => discrepancyLabel(ta, type));
+      },
+    };
   }
+  const { money, supplier, at, issues: issueTexts } = wordsIn(appLocale);
 
+  const he = wordsIn('he');
+  const numbers = [poRef ? `${he.tr('dockSlip.po')}: ${poRef}` : null, invoiceNo ? `${he.tr('dockSlip.invoice')}: ${invoiceNo}` : null].filter(Boolean);
   const text = [
-    `${t('dockSlip.title')} — ${supplier}`,
+    `${he.tr('dockSlip.title')} — ${he.supplier}`,
     ...(numbers.length ? [numbers.join(' · ')] : []),
-    `${t('dockSlip.at')}: ${at}${data.header.receiverName ? ` · ${t('dockSlip.receiver')}: ${data.header.receiverName}` : ''}`,
-    ...(dup ? [t('dockSlip.duplicate', { number: dup })] : []),
+    `${he.tr('dockSlip.at')}: ${he.at}${header.receiverName ? ` · ${he.tr('dockSlip.receiver')}: ${header.receiverName}` : ''}`,
+    ...(dup ? [he.tr('dockSlip.duplicate', { number: dup })] : []),
     '',
-    ...slipLines.map(
-      (l) => slipBullet(name(l), issueTexts(l), amountOf(l) !== null ? money(amountOf(l)!) : null),
-    ),
-    ...(total > 0 ? ['', `${t('dockSlip.total')}: ${money(total)}`] : []),
+    ...slipLines.map((l) => slipBullet(he.name(l), he.issues(l), amountOf(l) !== null ? he.money(amountOf(l)!) : null)),
+    ...(total > 0 ? ['', `${he.tr('dockSlip.total')}: ${he.money(total)}`] : []),
+    ...(askStock ? ['', he.tr('dockSlip.askStock')] : []),
   ].join('\n');
 
   async function copy() {
@@ -156,7 +165,7 @@ export function DockSlip({
       /* clipboard blocked — the WhatsApp link still carries the text */
     }
   }
-  const phone = data.header.supplierWhatsapp;
+  const phone = header.supplierWhatsapp;
   const wa = phone ? waLink(phone, text) : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
   return (
@@ -197,10 +206,10 @@ export function DockSlip({
         <dd className="font-mono text-ink"><bdi dir="ltr">{invoiceNo ?? '—'}</bdi></dd>
         <dt className="text-muted">{t('dockSlip.at')}</dt>
         <dd className="text-ink"><bdi dir="ltr">{at}</bdi></dd>
-        {data.header.receiverName ? (
+        {header.receiverName ? (
           <>
             <dt className="text-muted">{t('dockSlip.receiver')}</dt>
-            <dd className="text-ink">{data.header.receiverName}</dd>
+            <dd className="text-ink">{header.receiverName}</dd>
           </>
         ) : null}
       </dl>
@@ -273,6 +282,12 @@ export function DockSlip({
           <span>{t('dockSlip.total')}</span>
           <bdi className="tabular-nums" data-testid="dock-slip-total-line">{money(total)}</bdi>
         </div>
+      ) : null}
+
+      {askStock ? (
+        <p className="mt-3 border-t border-line pt-3 text-base text-ink" data-testid="dock-slip-ask">
+          {t('dockSlip.askStock')}
+        </p>
       ) : null}
 
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">

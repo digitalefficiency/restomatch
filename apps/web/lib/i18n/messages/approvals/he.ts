@@ -326,6 +326,7 @@ export const he = {
     qty: 'חויב על חוסר',
     vat: 'פער במע״מ',
     missing: 'שווי השורה שלא חויבה',
+    unbilled: 'שווי הסחורה שלא חויבה',
     unordered: 'חויב על פריט שלא הוזמן',
     duplicate: 'סכום בסיכון',
     other: 'פער',
@@ -426,7 +427,7 @@ export const he = {
     },
     QTY_SHORT: {
       label: 'חסר בכמות שהתקבלה',
-      explain: 'התקבלו פחות יחידות ממה שהוזמן.',
+      explain: 'התקבלו פחות יחידות ממה שהוזמן. לא נספר בדליפה.',
     },
     QTY_OVER: {
       label: 'חיוב על יותר ממה שהתקבל',
@@ -529,6 +530,7 @@ export const he = {
     infoTitle: 'מה נחשב מידע',
     info: {
       qty: 'סטייה קטנה בכמות',
+      unbilled: 'סחורה שלא הגיעה ולא חויבה',
     },
     noteOwner: '{owner} יכולים להחליט גם על פער שהגיע {manager} או {bookkeeper}.',
     noteSettings: 'את הסכומים והאחוזים משנים {owner} במסך ההגדרות.',

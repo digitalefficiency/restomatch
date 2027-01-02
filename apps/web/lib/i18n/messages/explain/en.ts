@@ -9,7 +9,7 @@ export const en: Shape<typeof he> = {
   },
   threeWayMatch: 'Every invoice is checked against the order and the goods receipt. Without an order there is nothing to check it against.',
   leakRule:
-    'Counts warning- and blocker-level discrepancies, capped at each invoice total. Not counted: "Price below expected", "Waiting for a PO link" and "Ordered line not billed".',
+    'Counts warning- and blocker-level discrepancies, capped at each invoice total. Not counted: "Price below expected", "Waiting for a PO link" and goods that were not billed.',
   pendingLink: 'Usually a consolidated invoice waiting to be linked. Until then its amount stays out of the checked spend.',
   creepHow:
     "Flagged when the latest price is in the supplier's top 10% and at least 5% above the usual price. Excess = (price − usual price) × quantity over 30 days.",

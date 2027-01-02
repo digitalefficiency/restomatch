@@ -95,7 +95,8 @@ interface HistoryEventBase {
  *  - `goods_received` · the goods were received (`counted`: and counted)
  *  - `invoice_read` · the invoice came in and was read (`source`: photo, e-mail, …)
  *  - `checked` · it was checked against the order and the receipt (a match run); `gapsFound`
- *    counts the gaps that reached a person (not the ₪0 twin, not what the system closed itself)
+ *    counts the gaps that reached a person (not the ₪0 twin, not what the system closed itself);
+ *    `cameShort`: part of the order neither came nor was billed, so "no gap" would not be the whole story
  *  - `routed` · a gap reached a role (`role`, whose it first was, and the rule's `reason`): the
  *    routed role, or the owner when nobody holds it and nobody of that role ever acted on the gap
  *  - `passed_on` · a gap was passed on to the owner
@@ -110,7 +111,7 @@ export type HistoryEvent =
   | (HistoryEventBase & { kind: 'order_sent' })
   | (HistoryEventBase & { kind: 'goods_received'; counted: boolean })
   | (HistoryEventBase & { kind: 'invoice_read'; source: InvoiceSource })
-  | (HistoryEventBase & { kind: 'checked'; gapsFound: number; /** Goods that came without an order: checked against the count alone. */ noOrder?: boolean })
+  | (HistoryEventBase & { kind: 'checked'; gapsFound: number; /** Goods that came without an order: checked against the count alone. */ noOrder?: boolean; cameShort?: true })
   | (HistoryEventBase & { kind: 'routed'; role: GapRole; reason: GapReason })
   | (HistoryEventBase & { kind: 'passed_on'; passedOn: PassedOn })
   | (HistoryEventBase & { kind: 'decided'; decision: DecisionRecord })
@@ -329,7 +330,7 @@ export async function loadInvoiceHistory(
     .where(and(eq(matchRuns.invoiceId, inv.id), eq(matchRuns.restaurantId, rid)))
     .orderBy(asc(matchRuns.runAt), asc(matchRuns.id));
 
-  const gaps = runs.length
+  const found = runs.length
     ? (
         await db
           .select({
@@ -353,8 +354,9 @@ export async function loadInvoiceHistory(
           .orderBy(asc(discrepancies.createdAt), asc(discrepancies.id))
       )
         .map((g) => ({ ...g, type: String(g.type), severity: String(g.severity), status: String(g.status) }))
-        .filter(reachedAPerson)
     : [];
+  const gaps = found.filter(reachedAPerson);
+  const shortRuns = new Set(found.filter((g) => g.type === 'QTY_SHORT' && g.severity !== 'info' && !isZeroTwin(g.type, g.deltaAmount)).map((g) => g.matchRunId));
 
   const audits = gaps.length
     ? await db
@@ -430,8 +432,9 @@ export async function loadInvoiceHistory(
     inv.createdAt,
   );
   for (const r of runs) {
+    const gapsFound = gaps.filter((g) => g.matchRunId === r.id).length;
     push(
-      { kind: 'checked', at: r.runAt, gapId: null, by: 'system', byYou: false, gapsFound: gaps.filter((g) => g.matchRunId === r.id).length, ...(r.poKind === 'walk_in' ? { noOrder: true } : {}) },
+      { kind: 'checked', at: r.runAt, gapId: null, by: 'system', byYou: false, gapsFound, ...(r.poKind === 'walk_in' ? { noOrder: true } : {}), ...(shortRuns.has(r.id) ? { cameShort: true as const } : {}) },
       r.runAt,
     );
   }

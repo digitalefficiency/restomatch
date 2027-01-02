@@ -154,7 +154,7 @@ describe('computeLeakHero', () => {
     expect(hero.monthStart).toBe('2026-09-30T21:00:00.000Z');
   });
 
-  it('counts warn/block leak, excludes info + PRICE_LOWER, computes % of spend', async () => {
+  it('counts warn/block leak, excludes info, PRICE_LOWER and goods nobody billed, computes % of spend', async () => {
     const { restaurantId, invoice } = await setup();
     await invoice({
       date: THIS_MONTH,
@@ -162,8 +162,9 @@ describe('computeLeakHero', () => {
       inclVat: '1180',
       d: [
         { type: 'PRICE_HIGHER', severity: 'block', delta: '30.50' },
-        { type: 'QTY_SHORT', severity: 'warn', delta: '19.50' },
-        { type: 'QTY_SHORT', severity: 'info', delta: '4.00' }, // inside tolerance band
+        { type: 'QTY_OVER', severity: 'warn', delta: '19.50' },
+        { type: 'QTY_OVER', severity: 'info', delta: '4.00' }, // inside tolerance band
+        { type: 'QTY_SHORT', severity: 'warn', delta: '26.00' }, // did not come and was not billed (owner 02.01.2027)
         { type: 'PRICE_LOWER', severity: 'info', delta: '12.00' }, // supplier undercharged
       ],
     });
@@ -271,7 +272,7 @@ describe('computeLeakHero', () => {
       ],
     });
     const b = await setup();
-    const foreign = await b.invoice({ date: THIS_MONTH, exclVat: '50', inclVat: '59', d: [{ type: 'QTY_SHORT', severity: 'warn', delta: '9' }] });
+    const foreign = await b.invoice({ date: THIS_MONTH, exclVat: '50', inclVat: '59', d: [{ type: 'QTY_OVER', severity: 'warn', delta: '9' }] });
     const got = await computeInvoicesLeak(db, a.restaurantId, [capped, foreign, capped]);
     expect([...got.keys()]).toEqual([capped]);
     expect(got.get(capped)!.leakIls).toBe(118);
@@ -342,7 +343,9 @@ describe('duplicate invoices (a held, re-photographed copy)', () => {
       t.invoice({ date: THIS_MONTH, exclVat: '100', inclVat: '118', number: null, duplicateOf: original, d: [noOrder, { type: 'DUPLICATE_INVOICE', severity: 'block', delta: '118', status }] });
     await copy('open');
     // Its whole sum is in the leak; the line "waiting to be linked … not included" counts the original alone.
-    expect(await computeLeakHero(db, t.restaurantId, { now: NOW })).toMatchObject({ leakIls: 118, invoiceCount: 2, pendingLinkCount: 1, pendingLinkIls: 118 });
+    const hero = await computeLeakHero(db, t.restaurantId, { now: NOW });
+    expect(hero).toMatchObject({ leakIls: 118, invoiceCount: 2, pendingLinkCount: 1, pendingLinkIls: 118 });
+    expect(await computeLeakSummary(db, t.restaurantId, { period: 'this_month', now: NOW })).toEqual(hero);
     // One that a person ruled is no copy waits for its own order.
     await copy('rejected');
     expect(await computeLeakHero(db, t.restaurantId, { now: NOW })).toMatchObject({ leakIls: 118, invoiceCount: 3, pendingLinkCount: 2, pendingLinkIls: 236 });
@@ -426,7 +429,7 @@ describe('duplicate invoices (a held, re-photographed copy)', () => {
       inclVat: '1180',
       d: [
         { type: 'PRICE_HIGHER', severity: 'block', delta: '30', status: 'rejected' },
-        { type: 'QTY_SHORT', severity: 'warn', delta: '20', status: 'rejected' },
+        { type: 'QTY_OVER', severity: 'warn', delta: '20', status: 'rejected' },
         { type: 'VAT_MISMATCH', severity: 'warn', delta: '10', status: 'rejected' },
       ],
     });
@@ -511,7 +514,7 @@ describe('leak proof sheet basis (flag leakProof: hero + breakdown only)', () =>
         { type: 'DUPLICATE_INVOICE', severity: 'block', delta: '0.01', invoiceLevel: true },
       ],
     });
-    await invoice({ date: THIS_MONTH, exclVat: '100', inclVat: '118', d: [{ type: 'QTY_SHORT', severity: 'block', delta: '-7.65' }] });
+    await invoice({ date: THIS_MONTH, exclVat: '100', inclVat: '118', d: [{ type: 'TOTAL_MISMATCH', severity: 'block', delta: '-7.65', invoiceLevel: true }] });
     await invoice({ date: THIS_MONTH, exclVat: '50', inclVat: '59' }); // matched, clean
     await invoice({ date: THIS_MONTH, exclVat: '900', inclVat: '1062', matched: false }); // pending, unmatched
     // Pending-link (no PO) AND a ₪1.00 VAT finding: pending invoices still count toward the leak.
@@ -553,12 +556,14 @@ describe('every surface sums to the hero (mutation guards: trend, chain supplier
       inclVat: '590',
       d: [
         { type: 'PRICE_HIGHER', severity: 'block', delta: '30' },
-        { type: 'QTY_SHORT', severity: 'warn', delta: '20', status: 'rejected' }, // waived: still leak
+        { type: 'QTY_OVER', severity: 'warn', delta: '20', status: 'rejected' }, // waived: still leak
         { type: 'PRICE_LOWER', severity: 'warn', delta: '7' }, // under-charge: not leak
         { type: 'QTY_OVER', severity: 'info', delta: '3' }, // inside tolerance: not leak
         // Owner 31.10: "להוציא את 'חסר בחשבונית' ממספר הדליפה" — an ordered line never billed
         // is a review item, never ₪ in the leak (hero, explorer, supplier card, chain, report).
         { type: 'MISSING_ON_INVOICE', severity: 'block', delta: '64' },
+        // Owner 02.01.2027: units that did not come and were not billed. No credit, a question to the supplier.
+        { type: 'QTY_SHORT', severity: 'warn', delta: '41' },
       ],
     });
     await t.invoice({ date: THIS_MONTH, exclVat: '300', inclVat: '354', matched: false }); // pending: neither
@@ -613,13 +618,14 @@ describe('every surface sums to the hero (mutation guards: trend, chain supplier
     expect(snap.suppliers.reduce((a, x) => a + x.leakIls, 0)).toBe(LEAK);
   });
 
-  it('explorer + supplier card: Σ grouped-by-supplier and by-type leak = the hero; MISSING_ON_INVOICE has no ₪ row', async () => {
+  it('explorer + supplier card: Σ grouped-by-supplier and by-type leak = the hero; goods nobody billed have no ₪ row', async () => {
     const { restaurantId } = await mixedMonth();
     const spec = { period: 'this_month' as const, now: NOW };
     const bySupplier = await computeLeakGrouped(db, restaurantId, spec, 'supplier');
     expect(bySupplier.reduce((a, x) => a + x.leakIls, 0)).toBe(LEAK);
     const byType = await computeLeakGrouped(db, restaurantId, spec, 'type');
     expect(byType.map((r) => r.key)).not.toContain('MISSING_ON_INVOICE');
+    expect(byType.map((r) => r.key)).not.toContain('QTY_SHORT');
     expect((await computeLeakSummary(db, restaurantId, spec)).leakIls).toBe(LEAK);
   });
 
@@ -712,7 +718,8 @@ describe('every surface sums to the hero (mutation guards: trend, chain supplier
         'PRICE_HIGHER:open:true',
         'PRICE_LOWER:open:false',
         'QTY_OVER:open:false',
-        'QTY_SHORT:rejected:true',
+        'QTY_OVER:rejected:true',
+        'QTY_SHORT:open:false',
         'UNORDERED_ARRIVAL:open:false',
         'MISSING_ON_INVOICE:open:false',
       ].sort(),

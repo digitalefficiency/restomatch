@@ -106,6 +106,7 @@ export const he = {
     calcTotal: 'סך הכול, לפני עיגול לשקל',
     calcCounted: 'נספרים פערים ברמת אזהרה וחסימה, עד סכום כל חשבונית.',
     calcNotCounted: 'לא נספרים:',
+    calcNotBilled: 'סחורה שלא חויבה',
     calcNotDuplicate: 'חשבונית שסומנה "לא כפולה"',
     calcLink: 'לפירוט המלא לפי חשבונית',
     calcChanged: 'הסכום התעדכן מאז שהדף נטען',
