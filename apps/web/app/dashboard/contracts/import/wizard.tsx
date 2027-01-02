@@ -11,6 +11,7 @@ import {
   Button,
   Card,
   DateField,
+  checkDateField,
   Field,
   LinkButton,
   Money,
@@ -151,6 +152,8 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
 
   async function handleReview() {
     if (!file || !supplierId || !mappingOk || !datesOk) return;
+    // An end date that is no date says so under itself: never taken as "no end date".
+    if (!checkDateField('ci-to')) return;
     try {
       const res = await importDiff.mutateAsync({
         supplierId,

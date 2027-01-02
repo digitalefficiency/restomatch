@@ -8,6 +8,7 @@ import {
   Card,
   ConfirmDialog,
   DateField,
+  checkDateField,
   Field,
   Input,
   Money,
@@ -78,7 +79,8 @@ export function ContractForm({
     const value = parseContractPrice(price);
     if (!supplierId || !productId || !validFrom) return setError(t('form.errors.required'));
     if (value === null) return setError(t('form.errors.price'));
-    if (validTo && validTo < validFrom) return setError(t('form.errors.range'));
+    // An end date that is no date, or is before the start, says so under itself: never saved as "no end date".
+    if (!checkDateField('cf-to')) return;
     try {
       await create.mutateAsync({
         supplierId,

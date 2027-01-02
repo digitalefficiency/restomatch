@@ -183,9 +183,9 @@ export function ExportsForm({ initial, initialKind }: { initial: { from: string;
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-wrap gap-3">
             {(['from', 'to'] as const).map((k) => (
-              <div key={k} className="min-w-0">
+              <div key={k} className="flex-1">
                 <label htmlFor={`export-${k}`} className="mb-1 block text-caption text-fg-secondary">
                   {t(k)}
                 </label>

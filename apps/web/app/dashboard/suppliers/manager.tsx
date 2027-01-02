@@ -126,28 +126,26 @@ export function SupplierManager({ canEdit = true }: { canEdit?: boolean } = {}) 
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm tabular-nums text-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {suppliers.length > 5 ? (
+          <SearchField
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder={t('manager.filterPlaceholder')}
+            aria-label={t('manager.filterLabel')}
+            className="w-full sm:w-64"
+          />
+        ) : null}
+        <p className="me-auto text-sm tabular-nums text-muted">
           {activeCount === suppliers.length
             ? t('manager.count', { count: suppliers.length })
             : t('manager.countActive', { active: activeCount, count: suppliers.length })}
         </p>
-        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-          {suppliers.length > 5 ? (
-            <SearchField
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder={t('manager.filterPlaceholder')}
-              aria-label={t('manager.filterLabel')}
-              className="w-full sm:w-64"
-            />
-          ) : null}
-          {canEdit && !creating && (
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> {t('manager.add')}
-            </Button>
-          )}
-        </div>
+        {canEdit && !creating && (
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> {t('manager.add')}
+          </Button>
+        )}
       </div>
 
       {creating && (

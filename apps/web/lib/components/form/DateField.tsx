@@ -26,7 +26,7 @@ const TOUCH = '(pointer: coarse)';
  * A date is typed (25.10.2026, 25/10/26, 25102026) or picked from a calendar that begins on Sunday. Under a finger a
  * tap anywhere on the field opens the calendar, and on a phone it is a sheet. The value is ISO 'yyyy-mm-dd' or null;
  * with `name`, a hidden input posts it. `required`, `min`, `max` and a text that is no date stop a form as they do
- * with the browser's own field.
+ * with the browser's own field; a form that checks itself asks `checkDateField`. It is never narrower than one date.
  */
 export function DateField({
   value,
@@ -40,6 +40,8 @@ export function DateField({
   inputClassName,
   onBlur,
   onClick,
+  onFocus,
+  onInvalid,
   onKeyDown,
   'aria-describedby': describedBy,
   'aria-invalid': ariaInvalid,
@@ -110,7 +112,7 @@ export function DateField({
     const next = problem && !softRange ? null : parseDateInput(text);
     hold(next);
     if (next) setText(formatDateField(next));
-    setRefused(problem);
+    afterPress(() => setRefused(problem));
   }
   function show(from: HTMLElement) {
     if (rest.disabled || rest.readOnly) return;
@@ -165,7 +167,7 @@ export function DateField({
   return (
     <div
       ref={root}
-      className={cn('w-full', className)}
+      className={cn('w-full min-w-[8.55rem]', className)}
       onKeyDown={(e) => {
         // Only the calendar closes: not the menu, the sheet or the window its field stands in.
         if (!open || e.key !== 'Escape') return;
@@ -187,7 +189,7 @@ export function DateField({
           value={text}
           aria-invalid={ariaInvalid || !!(said && problem) || undefined}
           aria-describedby={[describedBy, said && !ariaInvalid ? errorId : null].filter(Boolean).join(' ') || undefined}
-          className={cn(fieldBase, 'num w-full min-w-0 pr-11 rtl:pl-11 rtl:pr-3 rtl:text-right', inputClassName)}
+          className={cn(fieldBase, 'num w-full min-w-0 pr-9 rtl:pl-9 rtl:pr-3 rtl:text-right', inputClassName)}
           onChange={(e) => {
             setText(e.target.value);
             // A whole date counts at once. A half-typed one does not empty the field: that is decided when it is left.
@@ -200,6 +202,19 @@ export function DateField({
           onBlur={(e) => {
             settle();
             onBlur?.(e);
+          }}
+          onFocus={(e) => {
+            // What is typed takes the place of the date that stands there, as in the browser's own field.
+            if (!touch) e.currentTarget.select();
+            onFocus?.(e);
+          }}
+          onInvalid={(e) => {
+            onInvalid?.(e);
+            if (!stop) return;
+            // Its words stand under the field, not once more in a bubble of the browser. Of several the first takes the focus.
+            e.preventDefault();
+            setRefused(problem);
+            if ((e.currentTarget.form?.querySelector('input:invalid') ?? e.currentTarget) === e.currentTarget) e.currentTarget.focus();
           }}
           onClick={(e) => {
             onClick?.(e);
@@ -223,7 +238,7 @@ export function DateField({
           aria-controls={open ? calendarId : undefined}
           onClick={(e) => (open ? close(true) : show(e.currentTarget))}
           data-focus="inset"
-          className="absolute inset-y-0 end-0 inline-flex w-11 items-center justify-center rounded-control text-fg-secondary transition-colors duration-micro hover:text-fg disabled:cursor-not-allowed disabled:text-subtle"
+          className="absolute inset-y-0 end-0 inline-flex w-9 items-center justify-center rounded-control text-fg-secondary transition-colors duration-micro hover:text-fg disabled:cursor-not-allowed disabled:text-subtle"
         >
           <CalendarDays className="h-4 w-4 [@media(pointer:coarse)]:h-5 [@media(pointer:coarse)]:w-5" aria-hidden="true" />
         </button>
@@ -246,6 +261,19 @@ export function DateField({
       ) : null}
     </div>
   );
+}
+
+/** Now, or once the press that is going on has ended: a line that comes or goes under a pointer makes it miss its button. */
+function afterPress(run: () => void) {
+  if (!document.querySelector(':active')) return run();
+  const press = new AbortController();
+  for (const end of ['pointerup', 'pointercancel'])
+    window.addEventListener(end, () => (press.abort(), setTimeout(run)), { capture: true, signal: press.signal });
+}
+
+/** For a form that checks itself: may what stands in the date field `id` be sent? If not, the field takes the focus and says why. */
+export function checkDateField(id: string): boolean {
+  return (document.getElementById(id) as HTMLInputElement).checkValidity();
 }
 
 /** The words of the field's label, with a space where the label only leaves one between its parts. */

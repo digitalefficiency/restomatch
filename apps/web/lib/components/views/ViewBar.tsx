@@ -222,7 +222,7 @@ function PeriodPanel({ id, close }: { id: string; close: () => void }) {
             ['to', to, setTo],
           ] as const
         ).map(([key, value, onValue]) => (
-          <div key={key} className="flex items-center justify-between gap-2 text-body-sm text-fg">
+          <div key={key} className="flex items-baseline justify-between gap-2 text-body-sm text-fg">
             <label htmlFor={`${id}-${key}`}>{t(`toolbar.${key}`)}</label>
             <DateField id={`${id}-${key}`} required value={value} onValueChange={(d) => onValue(d ?? '')} className="w-40" inputClassName={rowControl} />
           </div>

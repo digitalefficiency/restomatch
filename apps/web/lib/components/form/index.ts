@@ -1,6 +1,6 @@
 export { MoneyInput } from './MoneyInput';
 export { QuantityInput } from './QuantityInput';
-export { DateField } from './DateField';
+export { DateField, checkDateField } from './DateField';
 export { SegmentedControl } from './SegmentedControl';
 export type { SegmentOption } from './SegmentedControl';
 export { Tabs } from './Tabs';

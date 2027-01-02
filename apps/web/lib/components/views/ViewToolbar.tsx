@@ -76,6 +76,9 @@ export const chip =
   'inline-flex min-h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-sub font-medium text-fg transition-colors duration-micro ease-standard hover:bg-surface-sunken [@media(pointer:coarse)]:min-h-11';
 /** A button of the row over a page's figures, as high as the fields beside it (`rowControl`). */
 export const rowButton = cnMerge(chip, 'min-h-9 text-body-sm');
+/** The dates of the row: as wide as one date, and in a phone's sheet as the sheet. What is wrong with one is a line under both. */
+const rowDate = 'max-lg:flex-1 lg:w-36 lg:[&>p]:w-max';
+const rowDates = 'inline-flex flex-wrap items-start gap-1.5 lg:[&>div:has(>p)~div>p]:hidden';
 export const selectCls =
   'rounded-xl border border-line-strong bg-surface py-1.5 pe-8 ps-3 text-sm text-ink';
 const popover =
@@ -150,7 +153,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
       ) : null}
 
       {props.period && customOpen ? (
-        <form onSubmit={applyCustom} className="inline-flex flex-wrap items-center gap-1.5">
+        <form onSubmit={applyCustom} className={rowDates}>
           <label className="sr-only" htmlFor={`${id}${sfx}-from`}>
             {t('toolbar.from')}
           </label>
@@ -158,11 +161,11 @@ export function ViewToolbar(props: ViewToolbarProps) {
             id={`${id}${sfx}-from`}
             value={from}
             onValueChange={(d) => setFrom(d ?? '')}
-            className="w-36"
+            className={rowDate}
             inputClassName={rowControl}
             required
           />
-          <span className="text-subtle" aria-hidden="true">
+          <span className="leading-9 text-subtle [@media(pointer:coarse)]:leading-[2.75rem]" aria-hidden="true">
             –
           </span>
           <label className="sr-only" htmlFor={`${id}${sfx}-to`}>
@@ -172,7 +175,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
             id={`${id}${sfx}-to`}
             value={to}
             onValueChange={(d) => setTo(d ?? '')}
-            className="w-36"
+            className={rowDate}
             inputClassName={rowControl}
             required
           />
@@ -296,7 +299,7 @@ export function ViewToolbar(props: ViewToolbarProps) {
       <div
         role="toolbar"
         aria-label={t('toolbar.label')}
-        className={cn('hidden flex-wrap items-center gap-2 lg:flex', props.framed && 'rounded-2xl border border-line bg-surface/70 p-2.5')}
+        className={cn('hidden flex-wrap gap-2 lg:flex', props.framed ? 'items-center rounded-2xl border border-line bg-surface/70 p-2.5' : 'items-start')}
       >
         {controls('')}
       </div>
