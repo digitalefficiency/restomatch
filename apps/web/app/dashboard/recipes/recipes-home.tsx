@@ -111,7 +111,8 @@ function TargetBar({ data, canSetTarget }: { data: ListOutput; canSetTarget: boo
         <span className="text-sm text-muted">{t('target.label')}</span>
         {editing ? (
           <form
-            className="flex items-center gap-2"
+            // With a mouse the field is 10 px taller than the button it replaces: it takes them from the padding, and the row stays as it was.
+            className="flex items-center gap-2 [@media(pointer:fine)]:-my-[5px]"
             onSubmit={(e) => {
               e.preventDefault();
               const n = Number(value);
@@ -119,6 +120,7 @@ function TargetBar({ data, canSetTarget }: { data: ListOutput; canSetTarget: boo
             }}
           >
             <Input
+              autoFocus
               aria-label={t('target.label')}
               type="number"
               min={5}
@@ -171,8 +173,8 @@ function Count({ label, value, sign }: { label: string; value: number; sign?: 'l
   const locale = useLocale();
   return (
     <div className="flex items-baseline gap-2">
-      <dt className="flex items-center gap-2 text-sm text-muted">
-        {sign ? <StatusDot tone={sign} /> : null}
+      <dt className="flex items-baseline gap-2 text-sm text-muted">
+        {sign ? <StatusDot tone={sign} className="self-center" /> : null}
         {label}
       </dt>
       <dd className="num text-xl font-semibold text-ink">{formatNumber(value, locale)}</dd>
