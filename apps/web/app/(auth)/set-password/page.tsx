@@ -71,13 +71,7 @@ export default async function SetPasswordPage({ searchParams }: PageProps) {
             />
           </Field>
         ) : null}
-        <div>
-          <label htmlFor="password" className="mb-1 block text-sm font-medium text-muted">
-            {t('setPassword.newPassword')}
-          </label>
-          <p id="password-hint" className="mb-1.5 text-sm text-muted">
-            {t('setPassword.hint', { min: MIN_PASSWORD_LENGTH })}
-          </p>
+        <Field label={t('setPassword.newPassword')} htmlFor="password" hint={t('setPassword.hint', { min: MIN_PASSWORD_LENGTH })}>
           <PasswordInput
             id="password"
             name="password"
@@ -85,11 +79,11 @@ export default async function SetPasswordPage({ searchParams }: PageProps) {
             minLength={MIN_PASSWORD_LENGTH}
             autoComplete="new-password"
             dir="ltr"
-            aria-describedby={error ? 'password-hint password-error' : 'password-hint'}
+            aria-describedby={error ? 'password-error' : undefined}
             aria-invalid={error === 'policy' || error === 'mismatch' || undefined}
             {...eye}
           />
-        </div>
+        </Field>
         <Field label={t('setPassword.confirm')} htmlFor="confirm">
           <PasswordInput id="confirm" name="confirm" required dir="ltr" autoComplete="new-password" {...eye} />
         </Field>

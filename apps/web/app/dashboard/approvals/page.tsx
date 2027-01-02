@@ -137,6 +137,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         <FiltersDisclosure active={activeFilters}>
           <ViewToolbar
             page="approvals"
+            framed
             view={view}
             density
             saved

@@ -123,19 +123,37 @@ export function formatQuantityField(value: number, maxDecimals = 3): string {
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: maxDecimals }).format(value);
 }
 
-/** ISO 'yyyy-mm-dd' from typed "25.10.2026", "25/10/26", "25-10-2026" or "25102026"; null if not a real date. */
-export function parseDateInput(raw: string): string | null {
-  const s = raw.replace(/[\s‎‏]/g, '');
+/**
+ * ISO 'yyyy-mm-dd' from typed "25.10.2026", "25/10/26", "25-10-2026", "25102026" or a pasted
+ * "2026-10-25"; null if not a real date. `wholeYear` refuses a year of two digits: while a person
+ * types, "1.12.20" is the beginning of "1.12.2026".
+ */
+export function parseDateInput(raw: string, { wholeYear = false }: { wholeYear?: boolean } = {}): string | null {
+  const s = raw.replace(/[\s\u200e\u200f]/g, '');
   let d: number, m: number, y: number;
   const sep = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/.exec(s);
   const packed = /^(\d{2})(\d{2})(\d{4})$/.exec(s);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (sep) [d, m, y] = [Number(sep[1]), Number(sep[2]), Number(sep[3])];
   else if (packed) [d, m, y] = [Number(packed[1]), Number(packed[2]), Number(packed[3])];
+  else if (iso) [d, m, y] = [Number(iso[3]), Number(iso[2]), Number(iso[1])];
   else return null;
+  if (wholeYear && sep && sep[3]!.length === 2) return null;
   if (y < 100) y += 2000;
   const date = new Date(Date.UTC(y, m - 1, d));
   if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
   return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+type DateRange = { min?: string; max?: string };
+
+/** What is wrong with the text of a DateField: it is no date, or it is before the first or after the last possible one. */
+export function dateProblem(text: string, range: DateRange = {}): 'format' | 'early' | 'late' | null {
+  if (text.trim() === '') return null;
+  const iso = parseDateInput(text);
+  if (!iso) return 'format';
+  if (range.min && iso < range.min) return 'early';
+  return range.max && iso > range.max ? 'late' : null;
 }
 
 /**
@@ -143,17 +161,15 @@ export function parseDateInput(raw: string): string | null {
  * whether to flag it. Anything that is not a whole, real, in-range date
  * posts nothing ("") — never a stale or half-typed value.
  */
-export function dateFieldValue(text: string, range: { min?: string; max?: string } = {}): { iso: string | null; invalid: boolean } {
-  if (text.trim() === '') return { iso: null, invalid: false };
-  const iso = parseDateInput(text);
-  if (!iso || (range.min && iso < range.min) || (range.max && iso > range.max)) return { iso: null, invalid: true };
-  return { iso, invalid: false };
+export function dateFieldValue(text: string, range: DateRange = {}): { iso: string | null; invalid: boolean } {
+  const invalid = dateProblem(text, range) !== null;
+  return { iso: invalid ? null : parseDateInput(text), invalid };
 }
 
-/** ISO → "25.10.2026" (Hebrew) or "25/10/2026" (English), independent of the browser locale. */
-export function formatDateField(iso: string, locale: 'he' | 'en'): string {
+/** ISO → "25.10.2026", in every language and every browser: between dots a date is never read month first. */
+export function formatDateField(iso: string): string {
   const [y, m, d] = iso.split('-');
-  return [d, m, y].join(locale === 'he' ? '.' : '/');
+  return [d, m, y].join('.');
 }
 
 /** The 6×7 Sunday-first grid of ISO days for the month containing `iso` (UTC, no TZ drift). */
@@ -172,4 +188,12 @@ export function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+/** The same day `months` later or earlier; a month that has no such day gives its last one (31.01 → 28.02). */
+export function addMonths(iso: string, months: number): string {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+  const last = new Date(Date.UTC(y, m + months, 0)); // day 0 of the month after
+  last.setUTCDate(Math.min(d, last.getUTCDate()));
+  return last.toISOString().slice(0, 10);
 }

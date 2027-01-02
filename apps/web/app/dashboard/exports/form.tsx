@@ -6,8 +6,8 @@ import { FileDown } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Button,
+  DateField,
   EntitlementUpsell,
-  Input,
   cn,
   entitlementCauseOf,
   friendlyError,
@@ -155,7 +155,6 @@ export function ExportsForm({ initial, initialKind }: { initial: { from: string;
           title={t('range')}
           aside={
             invalid ? null : (
-              // The browser's own date field may show the month first: the range in words is always day first.
               <p className="text-body-sm tabular-nums text-fg" data-testid="export-range">
                 {month ? (
                   <span data-testid="export-month">
@@ -184,22 +183,22 @@ export function ExportsForm({ initial, initialKind }: { initial: { from: string;
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-wrap gap-3">
             {(['from', 'to'] as const).map((k) => (
-              <div key={k} className="min-w-0">
+              <div key={k} className="flex-1">
                 <label htmlFor={`export-${k}`} className="mb-1 block text-caption text-fg-secondary">
                   {t(k)}
                 </label>
-                <Input
+                <DateField
                   id={`export-${k}`}
-                  type="date"
+                  required
                   value={k === 'from' ? from : to}
                   max={k === 'from' ? to || undefined : undefined}
                   min={k === 'to' ? from || undefined : undefined}
-                  onChange={(e) => pickRange(k === 'from' ? { from: e.target.value, to } : { from, to: e.target.value })}
+                  softRange
+                  onValueChange={(d) => pickRange(k === 'from' ? { from: d ?? '', to } : { from, to: d ?? '' })}
                   aria-invalid={!!invalid || undefined}
                   aria-describedby={invalid ? 'export-range-error' : undefined}
-                  className="tabular-nums"
                 />
               </div>
             ))}

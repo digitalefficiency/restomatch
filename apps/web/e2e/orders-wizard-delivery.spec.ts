@@ -77,7 +77,8 @@ for (const vp of VIEWPORTS) {
         // The day is settled while building (W1-11: before the server draft exists).
         const date = page.getByTestId('order-delivery-date');
         const expected = expectedDefaultDate();
-        await expect(date).toHaveValue(expected);
+        // Read day first in both languages (UI-2); the order is saved with the same day, below.
+        await expect(date).toHaveValue(expected.split('-').reverse().join('.'));
         await expect(page.getByText(m.wizard.noSchedule)).toBeVisible();
         await page.getByRole('button', { name: m.wizard.toReview }).click();
 

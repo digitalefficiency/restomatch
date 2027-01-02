@@ -10,8 +10,9 @@ import {
   Breadcrumbs,
   Button,
   Card,
+  DateField,
+  checkDateField,
   Field,
-  Input,
   LinkButton,
   Money,
   SectionHeader,
@@ -151,6 +152,8 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
 
   async function handleReview() {
     if (!file || !supplierId || !mappingOk || !datesOk) return;
+    // An end date that is no date says so under itself: never taken as "no end date".
+    if (!checkDateField('ci-to')) return;
     try {
       const res = await importDiff.mutateAsync({
         supplierId,
@@ -311,16 +314,10 @@ export function ContractImportWizard({ initialSupplierId }: { initialSupplierId:
           <h2 className="mb-2 mt-5 text-sm font-semibold text-ink">{t('import.defaultsTitle')}</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={t('import.defaultValidFrom')} htmlFor="ci-from">
-              <Input id="ci-from" type="date" value={defaultFrom} onChange={(e) => setDefaultFrom(e.target.value)} />
+              <DateField id="ci-from" required value={defaultFrom} onValueChange={(d) => setDefaultFrom(d ?? '')} />
             </Field>
             <Field label={t('import.defaultValidTo')} htmlFor="ci-to">
-              <Input
-                id="ci-to"
-                type="date"
-                value={defaultTo}
-                min={defaultFrom}
-                onChange={(e) => setDefaultTo(e.target.value)}
-              />
+              <DateField id="ci-to" value={defaultTo} min={defaultFrom} softRange onValueChange={(d) => setDefaultTo(d ?? '')} />
             </Field>
           </div>
 

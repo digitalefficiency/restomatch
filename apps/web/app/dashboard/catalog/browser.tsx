@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { UnitText } from '@/lib/components/UnitText';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { Boxes, Check, Languages, Pencil, Plus, Power, Search, Trash2, X } from 'lucide-react';
+import { Boxes, Check, Languages, Pencil, Plus, Power, Trash2, X } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Badge,
@@ -16,11 +16,13 @@ import {
   Input,
   LinkButton,
   LoadMore,
+  SearchField,
   Select,
   Spinner,
   cn,
   displayName,
   friendlyError,
+  rowControl,
   useToast,
   useSingleFlight,
 } from '@/lib/components';
@@ -261,10 +263,20 @@ export function CatalogBrowser({
         }}
         onClose={() => setPendingDelete(null)}
       />
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <label className="sr-only" htmlFor="cat-search">
+          {t('browser.search')}
+        </label>
+        <SearchField
+          id="cat-search"
+          value={rawSearch}
+          onChange={(e) => setRawSearch(e.target.value)}
+          placeholder={t('browser.searchPlaceholder')}
+          className="min-w-[14rem] flex-1"
+        />
         {!locked && (
-          <div className="w-full sm:w-auto sm:min-w-[12rem]">
-            <label className="mb-1.5 block text-sm font-medium text-muted" htmlFor="cat-supplier">
+          <>
+            <label className="sr-only" htmlFor="cat-supplier">
               {t('browser.supplier')}
             </label>
             <Select
@@ -275,6 +287,8 @@ export function CatalogBrowser({
                 setLimit(PAGE);
                 setCreating(false);
               }}
+              fullWidth={false}
+              className={`${rowControl} w-full sm:w-auto sm:min-w-[12rem]`}
             >
               <option value="">{t('browser.allSuppliers')}</option>
               {suppliers.map((s) => (
@@ -283,24 +297,9 @@ export function CatalogBrowser({
                 </option>
               ))}
             </Select>
-          </div>
+          </>
         )}
-        <div className="relative min-w-[14rem] flex-1">
-          <label className="mb-1.5 block text-sm font-medium text-muted" htmlFor="cat-search">
-            {t('browser.search')}
-          </label>
-          <Search className="pointer-events-none absolute bottom-3 start-3 h-4 w-4 text-subtle" aria-hidden="true" />
-          <Input
-            id="cat-search"
-            type="search"
-            value={rawSearch}
-            onChange={(e) => setRawSearch(e.target.value)}
-            placeholder={t('browser.searchPlaceholder')}
-            className="ps-9"
-            autoComplete="off"
-          />
-        </div>
-        <label className="flex items-center gap-1.5 pb-2.5 text-sm text-muted">
+        <label className="flex items-center gap-1.5 text-sm text-muted">
           <input
             type="checkbox"
             checked={showInactive}
@@ -315,8 +314,6 @@ export function CatalogBrowser({
         {canEdit && effectiveSupplierId && (
           <Button
             variant="secondary"
-            size="sm"
-            className="mb-1"
             onClick={() => {
               setCreating((c) => !c);
               setNewDraft(EMPTY_DRAFT);
