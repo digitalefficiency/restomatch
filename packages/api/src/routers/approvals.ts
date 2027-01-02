@@ -27,7 +27,8 @@ import {
   users,
   type UserRole,
 } from '@restomatch/db';
-import { computeInvoicesLeak, notZeroShortTwin } from '@restomatch/charts';
+import { notZeroShortTwin } from '@restomatch/charts';
+import { invoicesLeakOf } from '../lib/invoicesLeak';
 import { authedProcedure, financeProcedure, memberProcedure, router } from '../trpc';
 import { parseSupplierChecks, supplierChecksSql } from '../recovery/answers';
 import { appError } from '../errors';
@@ -1318,7 +1319,7 @@ async function claimsByRow(
   // G-14 Q3: the invoices' leaks from the charts batch (the same lines, cap, pending-link
   // rule and `tolerated` flag as the tile, the letters and the pay run) — so a tolerance row
   // the engine auto-approved (owner M7: waived) never takes cap from the open rows.
-  const byInvoice = await computeInvoicesLeak(db, restaurantId, invoiceIds);
+  const byInvoice = await invoicesLeakOf(db, restaurantId, invoiceIds);
   const wanted = new Set(rows.map((r) => r.id));
   for (const inv of byInvoice.values()) {
     for (const l of inv.lines) if (l.ledger?.liveClaim && wanted.has(l.discrepancyId)) claimed.add(l.discrepancyId);

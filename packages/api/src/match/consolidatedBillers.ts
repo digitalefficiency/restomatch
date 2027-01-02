@@ -1,16 +1,11 @@
-import { and, auditLog, desc, eq, inArray, invoiceLines, invoices, isNull, matchRuns, ne, or, sql, type Database } from '@restomatch/db';
 import { addCalendarDaysInTz } from '../lib/time';
 import { scanOwnerReceipt } from '../receiving/matchTriggers';
 import { normalizeInvoiceNumber, readChargeLineIds } from './buildMatchInput';
 import {
-  INVOICE_PAYLOAD,
   NUMBER_MATCH_DAYS,
   ROUNDING_AGOROT,
-  billingCalendar,
-  datedAround,
   isVoid,
   listedNumbersIn,
-  loadDeliveryNotes,
   periodsNear,
   readConsolidatedRaw,
   type ConsolidatedContext,
@@ -18,6 +13,8 @@ import {
   type OtherInvoice,
 } from './consolidated';
 import { noteValueAgorot } from './consolidatedPropose';
+import { datedAround, type ConsolidatedReads } from './consolidatedReads';
+import { lower } from './matchReads';
 import { deliveryNoteNumbersIn } from './receiptTruth';
 
 /**
@@ -35,72 +32,26 @@ export interface OtherBills {
 }
 
 /** The checks that stand: invoice id → the notes it was checked against. */
-export async function standingChecks(db: Database, restaurantId: string, invoiceIds: readonly string[]): Promise<Map<string, string[]>> {
-  if (invoiceIds.length === 0) return new Map();
-  const rows = await db
-    .selectDistinctOn([auditLog.entityId], { invoiceId: auditLog.entityId, action: auditLog.action, after: auditLog.after })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.restaurantId, restaurantId),
-        eq(auditLog.entityType, 'invoice'),
-        inArray(auditLog.entityId, [...invoiceIds]),
-        inArray(auditLog.action, ['consolidated.set_chosen', 'consolidated.set_undone']),
-      ),
-    )
-    .orderBy(auditLog.entityId, desc(auditLog.at), desc(auditLog.id));
-  return new Map(rows.filter((r) => r.action === 'consolidated.set_chosen').map((r) => [r.invoiceId!, (r.after as { grIds: string[] }).grIds]));
+export async function standingChecks(reads: ConsolidatedReads, invoiceIds: readonly string[]): Promise<Map<string, string[]>> {
+  const last = await Promise.all(invoiceIds.map((id) => reads.lastCheck(id)));
+  return new Map(last.flatMap((r) => (r?.action === 'consolidated.set_chosen' ? [[r.invoiceId!, (r.after as { grIds: string[] }).grIds] as const] : [])));
 }
 
-const COLUMNS = {
-  id: invoices.id,
-  number: invoices.invoiceNumber,
-  source: invoices.source,
-  invoiceDate: invoices.invoiceDate,
-  createdAt: invoices.createdAt,
-  subtotal: invoices.totalExclVat,
-  payload: INVOICE_PAYLOAD,
-};
-/** A line that may name a note: what `deliveryNoteNumbersIn` reads starts with one of these. */
-const NAMES_A_NOTE = `ת\\s*[.״"׳'']|תע[׳''.]|תעוד|משלוח|dn|d\\.\\s*n|delivery`;
-
-export async function loadOtherBills(
-  db: Database,
-  restaurantId: string,
-  ctx: ConsolidatedContext,
-  checks: ReadonlyMap<string, readonly string[]>,
-): Promise<OtherBills> {
+export async function loadOtherBills(reads: ConsolidatedReads, ctx: ConsolidatedContext, checks: ReadonlyMap<string, readonly string[]>): Promise<OtherBills> {
   const notes = [...new Map(ctx.windows.flatMap((w) => w.notes).map((n) => [n.grId, n])).values()];
-  const grIds = notes.map((n) => n.grId);
   const poIds = [...new Set(notes.flatMap((n) => (n.poId ? [n.poId] : [])))];
 
-  const runs =
-    notes.length === 0
-      ? []
-      : await db
-          .selectDistinct({ invoiceId: matchRuns.invoiceId, grId: matchRuns.grId, poId: matchRuns.poId })
-          .from(matchRuns)
-          .where(
-            and(
-              eq(matchRuns.restaurantId, restaurantId),
-              ne(matchRuns.invoiceId, ctx.invoiceId),
-              // A run on the order with no receipt was made before the goods came: these are its goods.
-              or(inArray(matchRuns.grId, grIds), ...(poIds.length > 0 ? [and(isNull(matchRuns.grId), inArray(matchRuns.poId, poIds))] : [])),
-            ),
-          );
+  // A run on the order with no receipt was made before the goods came: these are its goods.
+  const runs = notes.length === 0 ? [] : (await reads.runsOn({ grIds: notes.map((n) => n.grId), poIds })).filter((r) => r.invoiceId != null && r.invoiceId !== lower(ctx.invoiceId));
   const runIds = [...new Set(runs.map((r) => r.invoiceId!))];
-  const rows = await db
-    .select(COLUMNS)
-    .from(invoices)
-    .where(and(eq(invoices.restaurantId, restaurantId), or(and(eq(invoices.supplierId, ctx.supplierId), or(eq(invoices.id, ctx.invoiceId), datedAround(ctx.windows))), ...(runIds.length > 0 ? [inArray(invoices.id, runIds)] : []))))
-    .orderBy(invoices.createdAt, invoices.id);
+  const rows = await reads.invoicesAround({ invoiceId: ctx.invoiceId, supplierId: ctx.supplierId, around: datedAround(ctx.windows), ids: runIds });
 
   // The pages of one document (`raw.paidWith`: the page it is paid with) are not another invoice.
   const documentOf = (r: (typeof rows)[number]) => {
     const w = (r.payload?.raw.paidWith as { invoiceId?: unknown } | null | undefined)?.invoiceId;
     return typeof w === 'string' ? w : r.id;
   };
-  const calendar = billingCalendar(ctx.timeZone);
+  const calendar = reads.calendar(ctx.timeZone);
   const mine = rows.find((r) => r.id === ctx.invoiceId);
   const others = rows
     .filter((r) => r.id !== ctx.invoiceId && !isVoid(r.payload?.raw ?? {}) && !(mine && documentOf(r) === documentOf(mine)))
@@ -113,22 +64,8 @@ export async function loadOtherBills(
   // Its lines: those that may name a note, and every line of an invoice with a run on one.
   const all = ctx.windows.map((w) => [w.start, w.end]).flat().map((d) => d.getTime());
   const around = { start: addCalendarDaysInTz(new Date(Math.min(...all)), -NUMBER_MATCH_DAYS, ctx.timeZone), end: addCalendarDaysInTz(new Date(Math.max(...all)), NUMBER_MATCH_DAYS, ctx.timeZone) };
-  const near = others.filter((o) => periodsNear(o.period, around)).map((o) => o.id);
-  const lines =
-    near.length + runIds.length === 0
-      ? []
-      : await db
-          .select({ id: invoiceLines.id, invoiceId: invoiceLines.invoiceId, d: invoiceLines.rawDescription, dEn: invoiceLines.rawDescriptionEn, productId: invoiceLines.productId })
-          .from(invoiceLines)
-          // The ids are this restaurant's own invoices, read above.
-          .where(
-            or(
-              ...(near.length > 0 ? [and(inArray(invoiceLines.invoiceId, near), sql`(${invoiceLines.rawDescription} ~* ${NAMES_A_NOTE} OR ${invoiceLines.rawDescriptionEn} ~* ${NAMES_A_NOTE})`)] : []),
-              ...(others.some((o) => runIds.includes(o.id)) ? [inArray(invoiceLines.invoiceId, others.filter((o) => runIds.includes(o.id)).map((o) => o.id))] : []),
-            ),
-          );
-  const linesOf = new Map<string, typeof lines>();
-  for (const l of lines) linesOf.set(l.invoiceId, [...(linesOf.get(l.invoiceId) ?? []), l]);
+  const asked = others.flatMap((o) => (runIds.includes(o.id) ? [{ invoiceId: o.id, all: true }] : periodsNear(o.period, around) ? [{ invoiceId: o.id, all: false }] : []));
+  const linesOf = new Map(await Promise.all(asked.map(async (k) => [k.invoiceId, await reads.linesNamingNotes(k)] as const)));
 
   const byNote = new Map<string, OtherInvoice>();
   const month = mine && calendar.monthOf(mine.invoiceDate ?? mine.createdAt, readConsolidatedRaw(mine.payload));
@@ -159,7 +96,7 @@ export async function loadOtherBills(
   }
 
   const number = normalizeInvoiceNumber(mine?.number);
-  return { byNote, sameMonth: await unknownOf(db, restaurantId, ctx, ofMonth), sameNumber: (number && others.find((o) => normalizeInvoiceNumber(o.number) === number)?.ref) || null };
+  return { byNote, sameMonth: await unknownOf(reads, ctx, ofMonth), sameNumber: (number && others.find((o) => normalizeInvoiceNumber(o.number) === number)?.ref) || null };
 }
 
 interface MonthInvoice {
@@ -173,12 +110,13 @@ interface MonthInvoice {
 const numbersIn = ([a, b]: readonly [number, number]) => (b - a > 200 ? [] : Array.from({ length: b - a + 1 }, (_, i) => String(a + i)));
 
 /** Of these month invoices, those whose notes are not known: what they name, list or were checked against does not come to their sum. */
-async function unknownOf(db: Database, restaurantId: string, ctx: ConsolidatedContext, ofMonth: readonly MonthInvoice[]): Promise<OtherInvoice[]> {
+async function unknownOf(reads: ConsolidatedReads, ctx: ConsolidatedContext, ofMonth: readonly MonthInvoice[]): Promise<OtherInvoice[]> {
   const grIds = ofMonth.flatMap((o) => o.checked);
   const numbers = [...new Set(ofMonth.flatMap((o) => o.numbers))];
   if (grIds.length + numbers.length === 0) return ofMonth.map((o) => o.ref);
   const slack = NUMBER_MATCH_DAYS * 86_400_000;
-  const notes = await loadDeliveryNotes(db, restaurantId, ctx.supplierId, {
+  const notes = await reads.deliveryNotes({
+    supplierId: ctx.supplierId,
     numbers,
     grIds,
     from: new Date(Math.min(...ofMonth.map((o) => o.period.start.getTime())) - slack),

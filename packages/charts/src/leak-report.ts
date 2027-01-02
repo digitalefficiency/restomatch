@@ -1,6 +1,6 @@
 import { sql, type Database } from '@restomatch/db';
 import { computeLeakHero, type LeakHero } from './leak-hero';
-import { CLAIM_STATES, claimedAgorotOf, computeLeakLedger, heroLeakByInvoice, partitionOf } from './leak-ledger';
+import { CLAIM_STATES, claimedAgorotOf, computeLeakLedger, heroLeakByInvoice, partitionOf, type LeakPartition } from './leak-ledger';
 import { LEAK_FILTER, LIVE_DUPLICATE, originalChecked } from './leak-views';
 
 /**
@@ -102,6 +102,16 @@ export async function computeLeakReport(
   month: string,
   options: { priceCreepLimit?: number } = {},
 ): Promise<LeakReport> {
+  return (await computeLeakReportWithPartition(db, restaurantId, month, options)).report;
+}
+
+/** The report, with the money-state partition of the same month that it is built on. */
+export async function computeLeakReportWithPartition(
+  db: Database,
+  restaurantId: string,
+  month: string,
+  options: { priceCreepLimit?: number } = {},
+): Promise<{ report: LeakReport; partition: LeakPartition }> {
   const { year, month: mm } = parseReportMonth(month);
   // Mid-month noon UTC is inside the same local month in every real timezone,
   // so the hero's tz-aware month bounds resolve to exactly this month.
@@ -244,7 +254,7 @@ export async function computeLeakReport(
   }));
   const typeSum = byType.reduce((acc, t) => acc + Math.round(t.amountIls * 100), 0) / 100;
 
-  return {
+  const report: LeakReport = {
     month,
     hero,
     byType,
@@ -263,4 +273,5 @@ export async function computeLeakReport(
     capAdjustmentIls: Math.max(0, Math.round((typeSum - hero.leakIls) * 100) / 100),
     ledgerDriftAgorot: partition.driftAgorot,
   };
+  return { report, partition };
 }

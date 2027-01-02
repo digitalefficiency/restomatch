@@ -3,8 +3,10 @@ import { eq, inArray, restaurants, sql, suppliers, type Database } from '@restom
 import type { AgorotByBasis } from '../invoices/holding';
 import { isNeverClaimable, vatBasisOf, type VatBasis } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
+import { dayFormat } from '../lib/time';
 import { discrepancyDecidableSql, INVOICE_PAST_INTAKE, statusInSql } from '../lifecycle/predicates';
 import { deliveryNoteCoverage, readConsolidatedRaw } from '../match/consolidated';
+import { consolidatedReads, type ConsolidatedReads } from '../match/consolidatedReads';
 import { closedReceiptSql } from '../match/receiptTruth';
 import { mailtoLink, waMeLink } from '../briefs/links';
 import { calendarDaysBetween, chaseClockFrom } from '../recovery/overdue';
@@ -106,9 +108,7 @@ export interface MissingDocsReport {
 const noAgorot = (): AgorotByBasis => ({ excl: 0, incl: 0, vat: 0 });
 const sum = <T>(rows: readonly T[], of: (row: T) => number) => rows.reduce((t, r) => t + of(r), 0);
 
-function dayIn(at: Date | string, tz: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
-}
+const dayIn = (at: Date | string, tz: string): string => dayFormat(tz).format(new Date(at));
 
 /** The calendar month before `now` on the wall clock of `tz`, 'YYYY-MM'. */
 export function previousMonth(now: Date, tz: string): string {
@@ -212,22 +212,32 @@ async function notesWithoutInvoice(db: Database, rid: string, start: Date, end: 
       AND gr.received_at < ${end.toISOString()}::timestamptz
       AND po.supplier_id IS NOT NULL
   `)) as unknown as Array<{ id: string }>;
-  const out: Array<OfSupplier<MissingNote>> = [];
-  for (const { id } of ids) {
-    for (const n of await deliveryNoteCoverage(db, rid, id, start, end)) {
-      if (n.state !== 'not_invoiced') continue;
-      out.push({
-        supplierId: id,
-        grId: n.grId,
-        poId: n.poId,
-        number: n.number,
-        poRef: n.poRef,
-        day: dayIn(n.receivedAt, tz),
-        valueExclAgorot: ilsToAgorot(n.receivedValueIls),
-      });
-    }
-  }
-  return out.sort((a, b) => a.day.localeCompare(b.day) || a.grId.localeCompare(b.grId));
+  const reads = consolidatedReads(db, rid);
+  const rows = await Promise.all(ids.map(({ id }) => notesWithoutInvoiceOf(db, rid, id, start, end, tz, reads)));
+  return rows.flat().sort(byDayThenReceipt);
+}
+const byDayThenReceipt = (a: MissingNote, b: MissingNote) => a.day.localeCompare(b.day) || a.grId.localeCompare(b.grId);
+
+async function notesWithoutInvoiceOf(
+  db: Database,
+  rid: string,
+  supplierId: string,
+  start: Date,
+  end: Date,
+  tz: string,
+  reads?: ConsolidatedReads,
+): Promise<Array<OfSupplier<MissingNote>>> {
+  return (await deliveryNoteCoverage(db, rid, supplierId, start, end, reads))
+    .filter((n) => n.state === 'not_invoiced')
+    .map((n) => ({
+      supplierId,
+      grId: n.grId,
+      poId: n.poId,
+      number: n.number,
+      poRef: n.poRef,
+      day: dayIn(n.receivedAt, tz),
+      valueExclAgorot: ilsToAgorot(n.receivedValueIls),
+    }));
 }
 
 /**
@@ -291,8 +301,8 @@ async function invoicesWithoutNote(db: Database, rid: string, start: Date, end: 
 }
 
 /** `vatAtRisk()` for the month's days: the one rule for which invoice needs a number. */
-async function missingAllocation(db: Database, rid: string, start: Date, end: Date, tz: string, now: Date): Promise<Array<OfSupplier<MissingAllocation>>> {
-  const res = await vatAtRisk(db, rid, 'all', { now, from: dayIn(start, tz), to: dayIn(new Date(end.getTime() - 1), tz) });
+async function missingAllocation(db: Database, rid: string, start: Date, end: Date, tz: string, now: Date, supplierId?: string): Promise<Array<OfSupplier<MissingAllocation>>> {
+  const res = await vatAtRisk(db, rid, 'all', { now, supplierId, from: dayIn(start, tz), to: dayIn(new Date(end.getTime() - 1), tz) });
   return res.rows
     .map((v) => ({
       supplierId: v.supplierId,
@@ -352,16 +362,18 @@ export async function missingDocsSupplierDraft(
   now: Date = new Date(),
 ): Promise<MissingDocsDraft | null> {
   const [s] = await db
-    .select({ name: suppliers.name, email: suppliers.contactEmail, whatsapp: suppliers.contactWhatsapp, restaurant: restaurants.name })
+    .select({ id: suppliers.id, name: suppliers.name, email: suppliers.contactEmail, whatsapp: suppliers.contactWhatsapp, restaurant: restaurants.name, tz: restaurants.timezone, settings: restaurants.settings })
     .from(suppliers)
     .innerJoin(restaurants, eq(restaurants.id, suppliers.restaurantId))
     .where(sql`${eq(suppliers.id, supplierId)} AND ${eq(suppliers.restaurantId, restaurantId)}`)
     .limit(1);
   if (!s) return null;
-  const row = (await missingDocsReport(db, restaurantId, month, now)).suppliers.find((x) => x.supplierId === supplierId);
-  const notes = row?.notesWithoutInvoice ?? [];
+  // The report's own rows, read for this supplier alone.
+  const tz = s.tz ?? DEFAULT_TZ;
+  const { start, end } = monthWindow(month, tz);
+  const notes = featureEnabled(s.settings, 'supplierLedger') ? (await notesWithoutInvoiceOf(db, restaurantId, s.id, start, end, tz)).sort(byDayThenReceipt) : [];
   // A corrected invoice helps only while its VAT can still be deducted.
-  const numbers = (row?.missingAllocation ?? []).filter((a) => a.daysLeft >= 0);
+  const numbers = featureEnabled(s.settings, 'vatAtRisk') ? (await missingAllocation(db, restaurantId, start, end, tz, now, s.id)).filter((a) => a.daysLeft >= 0) : [];
   if (notes.length + numbers.length === 0) return { supplierId, text: '', waHref: null, mailtoHref: null };
 
   const parts: string[] = [`שלום ${s.name},`, '', `אנחנו סוגרים את חודש ${monthText(month)} ונשמח לעזרתכם.`];

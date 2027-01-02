@@ -1,8 +1,9 @@
 import { confirmedCopySql, computeLeakBreakdown, computeLeakGrouped, isPurchaseSql } from '@restomatch/charts';
 import { eq, restaurants, sql, type Database } from '@restomatch/db';
+import { groupBy } from '../lib/batch';
 import { decimalToScaled } from '../orders/document/build';
 import { claimableLines, sumClaims } from '../lib/claims';
-import { consolidatedInvoiceIds, deliveryNoteCoverage, type DeliveryNoteCoverage } from './coverage';
+import { consolidatedInvoiceIds, deliveryNoteCoverage, deliveryNoteCoverages, type DeliveryNoteCoverage } from './coverage';
 import { ledgerMonths, monthKeyOf, type LedgerMonth } from './months';
 
 const DEFAULT_TZ = 'Asia/Jerusalem';
@@ -318,31 +319,35 @@ export async function computeLedgerGrid(
   const consolidatedIds = await consolidatedInvoiceIds(db, restaurantId, invoices.map((i) => i.id));
   const currentKey = months[0]!.key;
 
-  const suppliers = (
-    await Promise.all(
-      supplierRows.map(async (s) => {
-        const notes = await deliveryNoteCoverage(db, restaurantId, s.id, from, to);
-        const perInvoice = notesPerInvoice(notes);
-        const cells = months.map((m, idx) => {
-          const mNotes = notes.filter((n) => monthKeyOf(new Date(n.receivedAt), tz) === m.key).map(toMonthNote);
-          const mInv = invoices.filter(
-            (i) => i.supplier_id === s.id && i.invoice_date && monthKeyOf(new Date(i.invoice_date), tz) === m.key,
-          );
-          const leak = Math.round((leaks[idx]!.find((r) => r.key === s.id)?.leakIls ?? 0) * 100);
-          const row = buildMonth(m, m.key === currentKey, mNotes, mInv, perInvoice, consolidatedIds, leak, 0);
-          return {
-            month: m.key,
-            notesAgorot: row.notes.agorot,
-            invoicedExclVatAgorot: row.invoices.regular.exclVatAgorot + row.invoices.consolidated.exclVatAgorot,
-            leakAgorot: row.leakAgorot,
-            openBalanceAgorot: row.openBalanceAgorot,
-            status: row.status,
-          };
-        });
-        return { supplierId: s.id, name: s.name, nameEn: s.name_en, cells };
-      }),
-    )
-  ).filter((s) => s.cells.some((c) => c.status.kind !== 'empty'));
+  const notesOf = await deliveryNoteCoverages(db, restaurantId, supplierRows.map((s) => s.id), from, to);
+  const invoicesOf = groupBy(
+    invoices.filter((i) => i.invoice_date),
+    (i) => `${i.supplier_id} ${monthKeyOf(new Date(i.invoice_date!), tz)}`,
+  );
+  const leakOf = leaks.map((rows) => new Map(rows.map((r) => [r.key, r.leakIls])));
+
+  const suppliers = supplierRows
+    .map((s) => {
+      const notes = notesOf.get(s.id) ?? [];
+      const perInvoice = notesPerInvoice(notes);
+      const notesIn = groupBy(notes, (n) => monthKeyOf(new Date(n.receivedAt), tz));
+      const cells = months.map((m, idx) => {
+        const mNotes = (notesIn.get(m.key) ?? []).map(toMonthNote);
+        const mInv = invoicesOf.get(`${s.id} ${m.key}`) ?? [];
+        const leak = Math.round((leakOf[idx]!.get(s.id) ?? 0) * 100);
+        const row = buildMonth(m, m.key === currentKey, mNotes, mInv, perInvoice, consolidatedIds, leak, 0);
+        return {
+          month: m.key,
+          notesAgorot: row.notes.agorot,
+          invoicedExclVatAgorot: row.invoices.regular.exclVatAgorot + row.invoices.consolidated.exclVatAgorot,
+          leakAgorot: row.leakAgorot,
+          openBalanceAgorot: row.openBalanceAgorot,
+          status: row.status,
+        };
+      });
+      return { supplierId: s.id, name: s.name, nameEn: s.name_en, cells };
+    })
+    .filter((s) => s.cells.some((c) => c.status.kind !== 'empty'));
   return {
     timezone: tz,
     months: months.map((m) => ({ key: m.key, from: m.from, to: m.to, current: m.key === currentKey })),

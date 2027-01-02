@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { and, eq, inArray, invoices, restaurants, suppliers, type Database, type UserRole } from '@restomatch/db';
-import { featureEnabled } from '../lib/features';
+import { and, eq, inArray, invoices, suppliers, type Database, type UserRole } from '@restomatch/db';
+import { isFeatureOn } from '../lib/featureGate';
 import { bookkeeperProcedure, financeProcedure, router } from '../trpc';
 import {
   allocationRequestDraft,
@@ -38,8 +38,7 @@ const readProcedure = financeProcedure;
 const writeProcedure = bookkeeperProcedure;
 
 async function flagOn(db: Database, restaurantId: string): Promise<boolean> {
-  const [r] = await db.select({ settings: restaurants.settings }).from(restaurants).where(eq(restaurants.id, restaurantId)).limit(1);
-  return featureEnabled(r?.settings, 'vatAtRisk');
+  return isFeatureOn(db, restaurantId, 'vatAtRisk');
 }
 
 const notFound = () => new TRPCError({ code: 'NOT_FOUND', message: 'not found' });

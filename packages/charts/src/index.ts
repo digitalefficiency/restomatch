@@ -34,6 +34,7 @@ export {
 } from './leak-hero';
 export {
   computeLeakReport,
+  computeLeakReportWithPartition,
   parseReportMonth,
   type LeakReport,
   type LeakReportPriceCreepRow,
@@ -46,6 +47,7 @@ export {
   computeLeakSummary,
   computeLeakTrend,
   computeViewOptions,
+  viewInvoicesSql,
   LEAK_SEVERITIES,
   RESOLUTION_STATUSES,
   VIEW_COMPARES,

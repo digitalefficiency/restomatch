@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { eq, restaurants, type Database } from '@restomatch/db';
+import type { Database } from '@restomatch/db';
 import { financeProcedure, invoiceReaderProcedure, managerProcedure, router } from '../trpc';
 import { assertInvoiceOwned } from '../tenant';
 import { appError } from '../errors';
-import { featureEnabled } from '../lib/features';
+import { isFeatureOn } from '../lib/featureGate';
 import { withIdempotency } from '../lib/idempotency';
 import { seesNoMoney } from '../lib/staffMoney';
 import {
@@ -29,12 +29,7 @@ import { WAIVE_REASON_CODES } from './approvals';
  * finance roles; coverage for invoice readers (not the chef, like the invoice page).
  */
 async function enabled(db: Parameters<typeof consolidatedProposal>[0], restaurantId: string): Promise<boolean> {
-  const [r] = await db
-    .select({ settings: restaurants.settings })
-    .from(restaurants)
-    .where(eq(restaurants.id, restaurantId))
-    .limit(1);
-  return featureEnabled(r?.settings, 'consolidatedMatch');
+  return isFeatureOn(db, restaurantId, 'consolidatedMatch');
 }
 
 /** The two presses of AU-09 refuse while the flag is off (the reads answer null). */

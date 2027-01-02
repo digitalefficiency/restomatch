@@ -24,26 +24,43 @@ interface LocalParts {
 }
 
 /**
+ * One formatter per zone. Building one reads the zone's tables and costs about as much as a small
+ * query; using it costs next to nothing. It holds no data of a restaurant: a zone name and its rules.
+ */
+function perZone(options: Intl.DateTimeFormatOptions, locale: string): (tz: string) => Intl.DateTimeFormat {
+  const known = new Map<string, Intl.DateTimeFormat>();
+  return (tz) => {
+    let fmt = known.get(tz);
+    if (!fmt) known.set(tz, (fmt = new Intl.DateTimeFormat(locale, { ...options, timeZone: tz })));
+    return fmt;
+  };
+}
+
+const clockFormat = perZone(
+  { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' },
+  'en-US',
+);
+
+/** Formats an instant as its local calendar date 'YYYY-MM-DD' (en-CA writes dates so). */
+export const dayFormat = perZone({ year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA');
+
+/** The same few instants (the edges of days and months) are asked for again and again. */
+const partsOf = new Map<string, Readonly<LocalParts>>();
+
+/**
  * Decompose a UTC instant into the wall-clock fields shown in `tz`.
  * Uses the 24-hour `en-CA`-style formatting so parts are unambiguous.
  */
 function getLocalParts(instant: Date, tz: string): LocalParts {
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
-  const parts = fmt.formatToParts(instant);
+  const at = `${instant.getTime()} ${tz}`;
+  const known = partsOf.get(at);
+  if (known) return known;
+  const parts = clockFormat(tz).formatToParts(instant);
   const grab = (type: Intl.DateTimeFormatPartTypes): number => {
     const p = parts.find((x) => x.type === type);
     return p ? Number(p.value) : 0;
   };
-  return {
+  const local: LocalParts = {
     year: grab('year'),
     month: grab('month'),
     day: grab('day'),
@@ -51,6 +68,9 @@ function getLocalParts(instant: Date, tz: string): LocalParts {
     minute: grab('minute'),
     second: grab('second'),
   };
+  if (partsOf.size >= 5000) partsOf.clear();
+  partsOf.set(at, local);
+  return local;
 }
 
 /**

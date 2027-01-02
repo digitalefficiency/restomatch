@@ -1,22 +1,4 @@
-import {
-  and,
-  asc,
-  eq,
-  goodsReceipts,
-  grLines,
-  inArray,
-  invoiceLines,
-  invoices,
-  isNull,
-  or,
-  poLines,
-  products,
-  purchaseOrders,
-  restaurants,
-  sql,
-  suppliers,
-  type Database,
-} from '@restomatch/db';
+import type { Database } from '@restomatch/db';
 import { isLeakType } from '@restomatch/charts';
 import {
   resolveTolerances,
@@ -30,20 +12,17 @@ import {
   toAgorot,
 } from '@restomatch/matching';
 import { claimableLines, sumClaims, vatBasisOf, type VatBasis } from '../lib/claims';
-import { addCalendarDaysInTz, startOfDayInTz } from '../lib/time';
+import { addCalendarDaysInTz, dayFormat, startOfDayInTz } from '../lib/time';
+import { unique } from '../lib/batch';
 import { buildMatchInputForInvoice, firstVatRate, readChargeLineIds } from './buildMatchInput';
 import { compareNoteSums, goodsOnly, listedSums, printedNotesOf, withNoteSums, type NoteSum, type PrintedNotes } from './consolidatedNoteSums';
 import { noteValueAgorot } from './consolidatedPropose';
+import { consolidatedReads, datedAround, type ConsolidatedReads, type LoadedNote } from './consolidatedReads';
 import { normalizeLinkName } from '@restomatch/catalog';
-import { chargeKeyCovers } from '../catalog/linkQuestions';
 import { localDateKey } from '../contracts/core';
-import { contractPricesByDelivery } from '../contracts/load';
 import {
-  closedReceiptSql,
-  countedLineSql,
   deliveryNoteNumberIn,
   deliveryNoteNumbersIn,
-  deliveryNoteNumberSql,
   normalizeDeliveryNoteNumber,
 } from './receiptTruth';
 
@@ -926,10 +905,7 @@ export function buildConsolidatedProposal(args: {
 
 /** The local calendar month of `at` in `tz`, widened by CONSOLIDATED_EDGE_DAYS on both sides: [start, end). */
 export function consolidatedPeriod(at: Date, tz: string = DEFAULT_TZ): { start: Date; end: Date; monthStart: Date; monthEnd: Date } {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(at);
-  const y = Number(parts.find((p) => p.type === 'year')!.value);
-  const m = Number(parts.find((p) => p.type === 'month')!.value);
-  const d = Number(parts.find((p) => p.type === 'day')!.value);
+  const [y, m, d] = localDateKey(at, tz).split('-').map(Number) as [number, number, number];
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const monthStart = startOfDayInTz(addCalendarDaysInTz(at, -(d - 1), tz), tz);
   const monthEnd = startOfDayInTz(addCalendarDaysInTz(monthStart, daysInMonth, tz), tz);
@@ -1014,7 +990,7 @@ export const LISTED_NOTE_SLACK_DAYS = 7;
 export function candidatePeriods(at: Date, raw: ConsolidatedRaw | null, tz: string = DEFAULT_TZ): Array<{ start: Date; end: Date }> {
   const own = periodOfInvoice(at, raw, tz);
   if (raw?.periodStart && raw.periodEnd) return [own];
-  const day = Number(new Intl.DateTimeFormat('en-CA', { timeZone: tz, day: 'numeric' }).format(at));
+  const day = Number(localDateKey(at, tz).slice(8));
   if (day > EARLY_MONTH_DAYS) return [own];
   const prev = consolidatedPeriod(addCalendarDaysInTz(at, -day, tz), tz);
   return [own, { start: prev.start, end: prev.end }];
@@ -1038,7 +1014,7 @@ const statesPeriod = (raw: ConsolidatedRaw | null): raw is ConsolidatedRaw & { p
 
 /** `periodOfInvoice` and `monthOfInvoice` for many invoices: the time-zone work is done once per month they come to. */
 export function billingCalendar(tz: string) {
-  const days = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const days = dayFormat(tz);
   const once = (work: typeof periodOfInvoice) => {
     const known = new Map<string, { start: Date; end: Date }>();
     return (at: Date, raw: ConsolidatedRaw | null) => {
@@ -1074,262 +1050,24 @@ export function betterFit(a: ConsolidatedProposal, b: ConsolidatedProposal): Con
   return a;
 }
 
-/** The delivery-note number on a goods receipt (`ת.מ. <n>` in its notes), normalised (receiptTruth). */
-const noteNumberSql = sql<string | null>`${deliveryNoteNumberSql(goodsReceipts.notes)}`;
-
-// The correlated subqueries below spell their outer columns out ("goods_receipts"."id",
-// "invoices"."id"): a bare `${table.col}` in a one-table SELECT field renders
-// unqualified, and inside a subquery it would bind to the inner table.
-
-/**
- * "Covered by another invoice": a match run of a different invoice used THIS receipt
- * (gr_id) — unless both name their products and none overlaps (an unrelated
- * invoice paired to the PO by discovery does not bill this note). Unmapped lines
- * can't tell, so they still count.
- */
-const coveredByOther = (restaurantId: string, invoiceId: string | null) => sql`EXISTS (
-  SELECT 1 FROM match_runs mr
-  WHERE mr.restaurant_id = ${restaurantId}
-    ${invoiceId ? sql`AND mr.invoice_id <> ${invoiceId}` : sql``}
-    AND mr.gr_id = "goods_receipts"."id"
-    -- …unless both sides name their products and none overlaps: an unrelated
-    -- invoice paired to the note's PO by discovery bills something else.
-    AND NOT (
-      EXISTS (SELECT 1 FROM invoice_lines il WHERE il.invoice_id = mr.invoice_id AND il.product_id IS NOT NULL)
-      AND EXISTS (
-        SELECT 1 FROM gr_lines gl LEFT JOIN po_lines pl ON pl.id = gl.po_line_id
-        WHERE gl.gr_id = "goods_receipts"."id" AND COALESCE(gl.product_id, pl.product_id) IS NOT NULL
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM invoice_lines il
-        JOIN gr_lines gl ON gl.gr_id = "goods_receipts"."id"
-        LEFT JOIN po_lines pl ON pl.id = gl.po_line_id
-        WHERE il.invoice_id = mr.invoice_id AND il.product_id = COALESCE(gl.product_id, pl.product_id)
-      )
-    )
-)`;
-
-type LoadedNote = DeliveryNoteData & { coveredByInvoiceId: string | null };
-
-/**
- * Load a supplier's delivery notes with their lines (PO price, names) received in
- * [from, to) — with `numbers`, only those carrying one of these delivery-note
- * numbers, or with one of these ids (a supplier's numbering wraps over years: the window keeps it local).
- */
-export async function loadDeliveryNotes(
-  db: Database,
-  restaurantId: string,
-  supplierId: string,
-  scope: { from: Date; to: Date; numbers?: string[]; grIds?: string[] },
-  opts: { excludeCoveredExcept?: string | null; onlyUncovered?: boolean } = {},
-): Promise<LoadedNote[]> {
-  if (scope.numbers && scope.numbers.length + (scope.grIds?.length ?? 0) === 0) return [];
-  const grs = await db
-    .select({
-      id: goodsReceipts.id,
-      poId: goodsReceipts.poId,
-      number: noteNumberSql,
-      receivedAt: goodsReceipts.receivedAt,
-      sourceRef: purchaseOrders.sourceRef,
-      customerRef: purchaseOrders.customerRef,
-      coveredBy: sql<string | null>`(
-        SELECT mr.invoice_id FROM match_runs mr
-        WHERE mr.restaurant_id = ${restaurantId}
-          ${opts.excludeCoveredExcept ? sql`AND mr.invoice_id <> ${opts.excludeCoveredExcept}` : sql``}
-          AND mr.gr_id = "goods_receipts"."id"
-          AND NOT (
-            EXISTS (SELECT 1 FROM invoice_lines il WHERE il.invoice_id = mr.invoice_id AND il.product_id IS NOT NULL)
-            AND EXISTS (
-              SELECT 1 FROM gr_lines gl LEFT JOIN po_lines pl ON pl.id = gl.po_line_id
-              WHERE gl.gr_id = "goods_receipts"."id" AND COALESCE(gl.product_id, pl.product_id) IS NOT NULL
-            )
-            AND NOT EXISTS (
-              SELECT 1 FROM invoice_lines il
-              JOIN gr_lines gl ON gl.gr_id = "goods_receipts"."id"
-              LEFT JOIN po_lines pl ON pl.id = gl.po_line_id
-              WHERE il.invoice_id = mr.invoice_id AND il.product_id = COALESCE(gl.product_id, pl.product_id)
-            )
-          )
-        ORDER BY mr.run_at DESC LIMIT 1
-      )`,
-    })
-    .from(goodsReceipts)
-    .innerJoin(
-      purchaseOrders,
-      and(eq(purchaseOrders.id, goodsReceipts.poId), eq(purchaseOrders.restaurantId, restaurantId)),
-    )
-    .where(
-      and(
-        eq(goodsReceipts.restaurantId, restaurantId),
-        eq(purchaseOrders.supplierId, supplierId),
-        ...(scope.numbers ? [or(inArray(noteNumberSql, scope.numbers), ...(scope.grIds?.length ? [inArray(goodsReceipts.id, scope.grIds)] : []))] : []),
-        sql`${goodsReceipts.receivedAt} >= ${scope.from.toISOString()}::timestamptz`,
-        sql`${goodsReceipts.receivedAt} < ${scope.to.toISOString()}::timestamptz`,
-        // Receipt truth: only CLOSED receipts are delivery notes (a pending one is a
-        // receiver still counting — its note is "not received yet", never "received 0").
-        closedReceiptSql(),
-        ...(opts.onlyUncovered ? [sql`NOT ${coveredByOther(restaurantId, opts.excludeCoveredExcept ?? null)}`] : []),
-      ),
-    )
-    .orderBy(asc(goodsReceipts.receivedAt));
-  if (grs.length === 0) return [];
-
-  const lines = await db
-    .select({
-      grId: grLines.grId,
-      grLineId: grLines.id,
-      poLineId: grLines.poLineId,
-      productId: sql<string | null>`COALESCE(${grLines.productId}, ${poLines.productId})`,
-      supplierSku: poLines.supplierSku,
-      unit: poLines.unit,
-      qtyOrdered: poLines.qtyOrdered,
-      qtyReceived: grLines.qtyReceived,
-      poPrice: poLines.unitPriceExpected,
-      name: products.canonicalName,
-      nameEn: products.nameEn,
-      rawDescription: poLines.rawDescription,
-      rawDescriptionEn: poLines.rawDescriptionEn,
-    })
-    .from(grLines)
-    .leftJoin(poLines, eq(poLines.id, grLines.poLineId))
-    .leftJoin(
-      products,
-      and(
-        eq(products.id, sql`COALESCE(${grLines.productId}, ${poLines.productId})`),
-        eq(products.restaurantId, restaurantId),
-      ),
-    )
-    .where(
-      and(
-        inArray(
-          grLines.grId,
-          grs.map((g) => g.id),
-        ),
-        // …and only their COUNTED lines: an untouched 0/0 line is unknown, not 0.
-        countedLineSql(),
-      ),
-    );
-  const cameAt = new Map(grs.map((g) => [g.id, g.receivedAt]));
-  const prices = await contractPricesByDelivery(
-    db,
-    restaurantId,
-    supplierId,
-    lines.map((l) => ({ productId: l.productId, unit: l.unit ?? '', price: l.poPrice == null ? null : Number(l.poPrice), receivedAt: cameAt.get(l.grId)! })),
-  );
-  const byGr = new Map<string, DeliveryNoteLineData[]>();
-  for (const [i, l] of lines.entries()) {
-    const list = byGr.get(l.grId) ?? [];
-    const own = l.poPrice == null ? null : Number(l.poPrice);
-    list.push({
-      grLineId: l.grLineId,
-      poLineId: l.poLineId,
-      productId: l.productId,
-      supplierSku: l.supplierSku ?? null,
-      name: l.name ?? l.rawDescription ?? null,
-      nameEn: l.nameEn ?? l.rawDescriptionEn ?? null,
-      unit: l.unit ?? '',
-      qtyOrdered: l.qtyOrdered == null ? 0 : Number(l.qtyOrdered),
-      qtyReceived: Number(l.qtyReceived),
-      poPrice: prices[i]!,
-      ...(prices[i] !== own ? { orderPrice: own } : {}),
-    });
-    byGr.set(l.grId, list);
-  }
-  return grs.map((g) => ({
-    grId: g.id,
-    poId: g.poId,
-    number: g.number ?? null,
-    poRef: g.sourceRef ?? g.customerRef ?? null,
-    receivedAt: g.receivedAt,
-    lines: byGr.get(g.id) ?? [],
-    coveredByInvoiceId: g.coveredBy ?? null,
-  }));
-}
-
-/**
- * Every goods receipt of the supplier in [from, to) that carries one of these
- * delivery-note numbers, with its status and date — the facts §9 and the pending
- * rule read: no receipt at all (note_not_in_system), only open ones (not received
- * yet), or a closed one (cross-matched; note_other_month when outside the period).
- */
-async function noteReceipts(
-  db: Database,
-  restaurantId: string,
-  supplierId: string,
-  numbers: string[],
-  scope: { from: Date; to: Date },
-): Promise<Array<{ number: string; closed: boolean; status: string; receivedAt: Date }>> {
-  if (numbers.length === 0) return [];
-  const rows = await db
-    .select({ number: noteNumberSql, closed: closedReceiptSql(), status: goodsReceipts.status, receivedAt: goodsReceipts.receivedAt })
-    .from(goodsReceipts)
-    .innerJoin(
-      purchaseOrders,
-      and(eq(purchaseOrders.id, goodsReceipts.poId), eq(purchaseOrders.restaurantId, restaurantId)),
-    )
-    .where(
-      and(
-        eq(goodsReceipts.restaurantId, restaurantId),
-        eq(purchaseOrders.supplierId, supplierId),
-        inArray(noteNumberSql, numbers),
-        sql`${goodsReceipts.receivedAt} >= ${scope.from.toISOString()}::timestamptz`,
-        sql`${goodsReceipts.receivedAt} < ${scope.to.toISOString()}::timestamptz`,
-      ),
-    );
-  return rows
-    .filter((r): r is typeof r & { number: string } => !!r.number)
-    .map((r) => ({ number: r.number, closed: !!r.closed, status: r.status, receivedAt: r.receivedAt }));
-}
-
 /** Whole days between two local dates 'YYYY-MM-DD' (b − a). */
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
 /** A held duplicate, superseded or credited invoice asks for no money. */
 export const isVoid = (raw: { duplicateOf?: unknown; supersededBy?: unknown; credited?: unknown }) => !!raw.duplicateOf || !!raw.supersededBy || !!raw.credited;
 
-/** What of a payload is read of the supplier's other invoices, without the whole text of the scan. */
-export const INVOICE_PAYLOAD = sql<{ raw: Record<string, unknown>; chargeLineIds?: unknown } | null>`jsonb_build_object(
-  'chargeLineIds', ${invoices.ocrPayload} -> 'chargeLineIds',
-  'raw', (SELECT jsonb_object_agg(k, p.raw -> k)
-            FROM (SELECT ${invoices.ocrPayload} -> 'raw' AS raw OFFSET 0) p, unnest(ARRAY['kind','periodStart','periodEnd','deliveryNotes','duplicateOf','supersededBy','credited','paidWith','scanGrId','heldForReceipts']) k))`;
-/** Invoices dated (or, with no date, read in) further than this from what an invoice bills say nothing about it. */
-const OTHER_INVOICE_DAYS = 100;
-export function datedAround(periods: ReadonlyArray<{ start: Date; end: Date }>) {
-  const day = 86_400_000;
-  const from = new Date(Math.min(...periods.map((p) => p.start.getTime())) - OTHER_INVOICE_DAYS * day).toISOString();
-  const to = new Date(Math.max(...periods.map((p) => p.end.getTime())) + OTHER_INVOICE_DAYS * day).toISOString();
-  return sql`COALESCE(${invoices.invoiceDate}, ${invoices.createdAt}) BETWEEN ${from}::timestamptz AND ${to}::timestamptz`;
+/** A delivery-note number matches another invoice's only within this many days (numbering wraps). */
+export const NUMBER_MATCH_DAYS = 30;
+/** Pure: do two periods lie within NUMBER_MATCH_DAYS of each other? */
+export function periodsNear(a: { start: Date; end: Date }, b: { start: Date; end: Date }, days = NUMBER_MATCH_DAYS): boolean {
+  const slack = days * 86_400_000;
+  return a.start.getTime() - slack < b.end.getTime() && b.start.getTime() - slack < a.end.getTime();
 }
 
-/** The consolidated invoices of a supplier (payload kind 'consolidated'), with what they list. `near`: this invoice, and those dated around these periods. */
-async function consolidatedInvoicesOf(
-  db: Database,
-  restaurantId: string,
-  supplierId: string,
-  tz: string,
-  near?: { invoiceId: string; periods: ReadonlyArray<{ start: Date; end: Date }> },
-) {
-  const rows = await db
-    .select({
-      id: invoices.id,
-      number: invoices.invoiceNumber,
-      status: invoices.status,
-      invoiceDate: invoices.invoiceDate,
-      createdAt: invoices.createdAt,
-      payload: INVOICE_PAYLOAD,
-    })
-    .from(invoices)
-    .where(
-      and(
-        eq(invoices.restaurantId, restaurantId),
-        eq(invoices.supplierId, supplierId),
-        sql`${invoices.ocrPayload} -> 'raw' ->> 'kind' = 'consolidated'`,
-        ...(near ? [or(eq(invoices.id, near.invoiceId), datedAround(near.periods))] : []),
-      ),
-    )
-    .orderBy(asc(invoices.createdAt));
-  const { periodOf } = billingCalendar(tz);
-  return rows.map((r) => {
+/** A supplier's consolidated invoices (payload kind 'consolidated'), with what they list. `near`: this invoice, and those dated around these periods. */
+async function consolidatedInvoicesOf(reads: ConsolidatedReads, supplierId: string, tz: string, near?: { invoiceId: string; periods: ReadonlyArray<{ start: Date; end: Date }> }) {
+  const { periodOf } = reads.calendar(tz);
+  return (await reads.consolidatedInvoices({ supplierId, near: near ? { invoiceId: near.invoiceId, around: datedAround(near.periods) } : null })).map((r) => {
     const raw = readConsolidatedRaw(r.payload)!;
     const flags = (r.payload?.raw ?? {}) as { duplicateOf?: unknown; supersededBy?: unknown; credited?: unknown };
     return {
@@ -1347,43 +1085,16 @@ async function consolidatedInvoicesOf(
   });
 }
 
-/** A delivery-note number matches another invoice's only within this many days (numbering wraps). */
-export const NUMBER_MATCH_DAYS = 30;
-/** Pure: do two periods lie within NUMBER_MATCH_DAYS of each other? */
-export function periodsNear(a: { start: Date; end: Date }, b: { start: Date; end: Date }, days = NUMBER_MATCH_DAYS): boolean {
-  const slack = days * 86_400_000;
-  return a.start.getTime() - slack < b.end.getTime() && b.start.getTime() - slack < a.end.getTime();
-}
-
-async function invoiceNumbersOf(db: Database, restaurantId: string, ids: ReadonlyArray<string | null | undefined>) {
-  const wanted = [...new Set(ids.filter((x): x is string => !!x))];
-  if (wanted.length === 0) return new Map<string, string | null>();
-  const rows = await db
-    .select({ id: invoices.id, number: invoices.invoiceNumber })
-    .from(invoices)
-    .where(and(eq(invoices.restaurantId, restaurantId), inArray(invoices.id, wanted)));
-  return new Map(rows.map((r) => [r.id, r.number]));
-}
+const invoiceNumbersOf = async (reads: ConsolidatedReads, ids: ReadonlyArray<string | null | undefined>) =>
+  new Map(await Promise.all(unique(ids.filter((x): x is string => !!x)).map(async (id) => [id, await reads.invoiceNumber(id)] as const)));
 
 /** The rate this supplier bills at, else the restaurant's, else the default; and the restaurant's tolerances. */
-async function billingRulesOf(db: Database, restaurantId: string, supplierId: string): Promise<Pick<MatchInput, 'vatRate' | 'tolerances'>> {
-  const [r] = await db
-    .select({ own: restaurants.vatRate, supplier: suppliers.vatRate, settings: restaurants.settings })
-    .from(restaurants)
-    .leftJoin(suppliers, and(eq(suppliers.restaurantId, restaurants.id), eq(suppliers.id, supplierId)))
-    .where(eq(restaurants.id, restaurantId))
-    .limit(1);
-  return { vatRate: firstVatRate(null, r?.supplier ?? null, r?.own ?? null), tolerances: resolveTolerances(r?.settings?.tolerances) };
+async function billingRulesOf(reads: ConsolidatedReads, supplierId: string): Promise<Pick<MatchInput, 'vatRate' | 'tolerances'>> {
+  const [restaurant, supplier] = await Promise.all([reads.restaurant(), reads.supplierVatRate(supplierId)]);
+  return { vatRate: firstVatRate(null, supplier, restaurant?.vatRate ?? null), tolerances: resolveTolerances(restaurant?.settings?.tolerances) };
 }
 
-async function timezoneOf(db: Database, restaurantId: string) {
-  const [restaurant] = await db
-    .select({ timezone: restaurants.timezone })
-    .from(restaurants)
-    .where(eq(restaurants.id, restaurantId))
-    .limit(1);
-  return restaurant?.timezone ?? DEFAULT_TZ;
-}
+const timezoneOf = async (reads: ConsolidatedReads) => (await reads.restaurant())?.timezone ?? DEFAULT_TZ;
 
 /**
  * The cross-match proposal for a consolidated invoice. Null when the invoice
@@ -1488,26 +1199,15 @@ export const ROUNDING_AGOROT = 5;
 
 /** The words of a fee on an order: a delivery, a deposit. */
 const FEE_TEXT = /משלוח|הובלה|פי?קדון|(?<![א-ת])דמי(?![א-ת])|\b(?:delivery|shipping|freight|deposit)\b/i;
-async function orderFeesOf(db: Database, restaurantId: string, supplierId: string, poIds: string[]): Promise<Map<string, OrderFee[]>> {
+async function orderFeesOf(reads: ConsolidatedReads, poIds: string[]): Promise<Map<string, OrderFee[]>> {
   const of = new Map<string, OrderFee[]>();
-  if (poIds.length === 0) return of;
-  const rows = await db
-    .select({
-      id: poLines.id,
-      poId: poLines.poId,
-      text: poLines.rawDescription,
-      sku: poLines.supplierSku,
-      qty: poLines.qtyOrdered,
-      price: poLines.unitPriceExpected,
-      learned: sql<boolean>`${chargeKeyCovers(restaurantId, sql`${supplierId}::uuid`, sql.raw('"po_lines"."supplier_sku"'), sql.raw('"po_lines"."raw_description"'))}`,
-    })
-    .from(poLines)
-    .innerJoin(purchaseOrders, and(eq(purchaseOrders.id, poLines.poId), eq(purchaseOrders.restaurantId, restaurantId)))
-    .where(and(inArray(poLines.poId, poIds), isNull(poLines.productId)));
-  for (const r of rows) {
-    if (r.price == null || !r.text?.trim()) continue;
-    const fee = { poLineId: r.id, name: normalizeLinkName(r.text), sku: r.sku, agorot: Math.round((p4Of(Number(r.price)) * Number(r.qty)) / 100), charge: r.learned || FEE_TEXT.test(r.text) };
-    of.set(r.poId, [...(of.get(r.poId) ?? []), fee]);
+  for (const [poId, rows] of await Promise.all(poIds.map(async (id) => [id, await reads.orderLinesWithoutProduct(id)] as const))) {
+    const fees = rows.flatMap((r) =>
+      r.price == null || !r.text?.trim()
+        ? []
+        : [{ poLineId: r.id, name: normalizeLinkName(r.text), sku: r.sku, agorot: Math.round((p4Of(Number(r.price)) * Number(r.qty)) / 100), charge: r.learned || FEE_TEXT.test(r.text) }],
+    );
+    if (fees.length > 0) of.set(poId, fees);
   }
   return of;
 }
@@ -1535,49 +1235,26 @@ export async function loadConsolidatedContext(
   db: Database,
   restaurantId: string,
   invoiceId: string,
+  /** Shared by the invoices that are compared side by side. */
+  reads: ConsolidatedReads = consolidatedReads(db, restaurantId),
 ): Promise<ConsolidatedContext | null> {
-  const [inv] = await db
-    .select({
-      supplierId: invoices.supplierId,
-      status: invoices.status,
-      invoiceDate: invoices.invoiceDate,
-      createdAt: invoices.createdAt,
-      ocrPayload: invoices.ocrPayload,
-      totalExclVat: invoices.totalExclVat,
-      vatAmount: invoices.vatAmount,
-      totalInclVat: invoices.totalInclVat,
-    })
-    .from(invoices)
-    .where(and(eq(invoices.id, invoiceId), eq(invoices.restaurantId, restaurantId)))
-    .limit(1);
+  const inv = await reads.invoice(invoiceId);
   if (!inv?.supplierId) return null;
   const raw = readConsolidatedRaw(inv.ocrPayload);
   if (!raw) return null;
+  await Promise.all([reads.lines(invoiceId), reads.restaurant(), reads.supplierVatRate(inv.supplierId)]); // asked together, read below
   // Null for an invoice with no lines: one that lists its notes is compared by them all the same.
-  const built = await buildMatchInputForInvoice(db, restaurantId, invoiceId, { skipPoDiscovery: true });
+  const built = await buildMatchInputForInvoice(db, restaurantId, invoiceId, { skipPoDiscovery: true, reads });
   if (!built && (listedSums(inv.ocrPayload).size === 0 || (inv.ocrPayload?.raw as { paidWith?: unknown } | null | undefined)?.paidWith)) return null;
 
-  const tz = await timezoneOf(db, restaurantId);
+  const tz = await timezoneOf(reads);
   const at = inv.invoiceDate ?? inv.createdAt;
   const periods = candidatePeriods(at, raw, tz);
-  const ofSupplier = await consolidatedInvoicesOf(db, restaurantId, inv.supplierId, tz, { invoiceId, periods });
+  const ofSupplier = await consolidatedInvoicesOf(reads, inv.supplierId, tz, { invoiceId, periods });
   const others = ofSupplier.filter((c) => c.id !== invoiceId);
 
   // Which delivery note each invoice line bills (`ת.מ. <n>` / `DN <n>` in its description).
-  const lineRows = await db
-    .select({
-      id: invoiceLines.id,
-      d: invoiceLines.rawDescription,
-      dEn: invoiceLines.rawDescriptionEn,
-      productId: invoiceLines.productId,
-      supplierSku: invoiceLines.supplierSku,
-      qtyBilled: invoiceLines.qtyBilled,
-      unit: invoiceLines.unit,
-      unitPriceBilled: invoiceLines.unitPriceBilled,
-      lineTotal: invoiceLines.lineTotal,
-    })
-    .from(invoiceLines)
-    .where(eq(invoiceLines.invoiceId, invoiceId));
+  const lineRows = (await reads.lines(invoiceId)).map(({ rawDescription: d, rawDescriptionEn: dEn, ...l }) => ({ ...l, d, dEn }));
   const invoiceLineNotes = new Map<string, string>();
   for (const l of lineRows) {
     const n = deliveryNoteNumberIn(l.d) ?? deliveryNoteNumberIn(l.dEn);
@@ -1590,7 +1267,7 @@ export async function loadConsolidatedContext(
   const listedNotes = listedSums(inv.ocrPayload);
   const headerAg = exclAg ?? (inclAg != null && vatAg != null ? inclAg - vatAg : sumOf([...listedNotes.values()].map((p) => p.agorot ?? 0)));
   const subtotalAg = headerAg - sumOf(lineRows.filter((l) => marked.has(l.id)).map((l) => agOf(l.lineTotal)!));
-  const rules = built?.input ?? (await billingRulesOf(db, restaurantId, inv.supplierId));
+  const rules = built?.input ?? (await billingRulesOf(reads, inv.supplierId));
   const headerInclAg = inclAg ?? headerAg + (vatAg ?? 0);
   const oneRate = Math.abs(headerInclAg - headerAg - Math.round(headerAg * rules.vatRate)) <= 2 * ROUNDING_AGOROT;
   const printed = printedNotesOf({
@@ -1634,10 +1311,31 @@ export async function loadConsolidatedContext(
   const alsoNamed = [
     ...new Set([...listedNumbersIn(inv.ocrPayload), ...lineRows.flatMap((l) => [l.d, l.dEn].flatMap((t) => deliveryNoteNumbersIn(t).numbers))]),
   ].filter((n) => !listed.includes(n));
-  const receipts = await noteReceipts(db, restaurantId, inv.supplierId, [...listed, ...alsoNamed], {
-    from: addCalendarDaysInTz(new Date(Math.min(...periods.map((p) => p.start.getTime()))), -NUMBER_MATCH_DAYS, tz),
-    to: addCalendarDaysInTz(new Date(Math.max(...periods.map((p) => p.end.getTime()))), NUMBER_MATCH_DAYS, tz),
-  });
+  // Its own list; on a paper of notes alone, the notes its lines name are the list.
+  const listedNumbers = raw.deliveryNoteNumbers.length > 0 || (bySum && goods.length === 0) ? [...new Set([...raw.deliveryNoteNumbers, ...printed.notes.keys()])] : [];
+  const supplierId = inv.supplierId;
+  // Its list is looked up around its period; without one, the supplier's notes in its period that no
+  // other invoice covers.
+  const notesIn = (p: { start: Date; end: Date }) =>
+    reads.deliveryNotes({
+      supplierId,
+      exceptInvoiceId: invoiceId,
+      ...(listedNumbers.length > 0
+        ? { numbers: listedNumbers, from: addCalendarDaysInTz(p.start, -LISTED_NOTE_SLACK_DAYS, tz), to: addCalendarDaysInTz(p.end, LISTED_NOTE_SLACK_DAYS, tz) }
+        : { from: p.start, to: p.end, onlyUncovered: true }),
+    });
+  const [receipts, notesInPeriods, names] = await Promise.all([
+    reads.noteReceipts({
+      supplierId,
+      numbers: [...listed, ...alsoNamed],
+      from: addCalendarDaysInTz(new Date(Math.min(...periods.map((p) => p.start.getTime()))), -NUMBER_MATCH_DAYS, tz),
+      to: addCalendarDaysInTz(new Date(Math.max(...periods.map((p) => p.end.getTime()))), NUMBER_MATCH_DAYS, tz),
+    }),
+    Promise.all(periods.map(notesIn)),
+    // Names for products billed but on no delivery note.
+    Promise.all([...new Set(goods.flatMap((l) => l.productId ?? []))].map((id) => reads.productName(id))),
+  ]);
+  const productNames = new Map(names.flatMap((p) => (p ? [[p.id, { name: p.name, nameEn: p.nameEn ?? null }] as const] : [])));
   const missingNoteNumbers = new Set<string>();
   const pendingNoteNumbers = new Set<string>();
   const otherMonthNotes: Array<{ number: string; receivedOn: string; daysOutside: number }> = [];
@@ -1685,14 +1383,12 @@ export async function loadConsolidatedContext(
   );
   const monthTotalOverlaps: Array<{ otherInvoice: OtherInvoice; amountIls: number }> = [];
   if (myMonthLines.length > 0 && samePeriodEarlier.length > 0) {
-    const otherLines = await db
-      .select({ invoiceId: invoiceLines.invoiceId, d: invoiceLines.rawDescription, dEn: invoiceLines.rawDescriptionEn, productId: invoiceLines.productId, lineTotal: invoiceLines.lineTotal })
-      .from(invoiceLines)
-      .where(inArray(invoiceLines.invoiceId, samePeriodEarlier.map((o) => o.id)));
+    const linesOf = new Map(await Promise.all(samePeriodEarlier.map(async (o) => [o.id, await reads.lines(o.id)] as const)));
     for (const o of samePeriodEarlier) {
-      const pool = otherLines
-        .filter((l) => l.invoiceId === o.id && !deliveryNoteNumberIn(l.d) && !deliveryNoteNumberIn(l.dEn))
-        .map((l) => ({ key: lineKey(l), ag: toAgorot(Number(l.lineTotal)) }));
+      const pool = linesOf
+        .get(o.id)!
+        .filter((l) => !deliveryNoteNumberIn(l.rawDescription) && !deliveryNoteNumberIn(l.rawDescriptionEn))
+        .map((l) => ({ key: lineKey({ productId: l.productId, d: l.rawDescription }), ag: toAgorot(Number(l.lineTotal)) }));
       let overlapAg = 0;
       for (const l of myMonthLines) {
         const ag = toAgorot(Number(l.lineTotal));
@@ -1706,18 +1402,6 @@ export async function loadConsolidatedContext(
     }
   }
 
-  // Names for products billed but on no delivery note.
-  const invoiceProductIds = [
-    ...new Set(goods.map((l) => l.productId).filter((p): p is string => !!p)),
-  ];
-  const productNames = new Map<string, { name: string | null; nameEn: string | null }>();
-  if (invoiceProductIds.length > 0) {
-    const rows = await db
-      .select({ id: products.id, name: products.canonicalName, nameEn: products.nameEn })
-      .from(products)
-      .where(and(eq(products.restaurantId, restaurantId), inArray(products.id, invoiceProductIds)));
-    for (const r of rows) productNames.set(r.id, { name: r.name, nameEn: r.nameEn ?? null });
-  }
   const outsideNotes = new Map<string, OutsideNote>();
   let orderFees: ReadonlyMap<string, OrderFee[]> = new Map();
   const withoutPrinted = (numbers: Iterable<string>) => new Set([...numbers].filter((n) => !printed.notes.has(n)));
@@ -1768,7 +1452,6 @@ export async function loadConsolidatedContext(
     return { ...bySums, ...mark };
   };
 
-  const supplierId = inv.supplierId;
   const fees: Fee[] = lineRows
     .filter((l) => marked.has(l.id) && Number(l.lineTotal) !== 0)
     .map((l) => ({ name: normalizeLinkName(l.d ?? l.dEn ?? ''), sku: l.supplierSku, agorot: toAgorot(Number(l.lineTotal)) }));
@@ -1780,14 +1463,14 @@ export async function loadConsolidatedContext(
     if (numbers.length === 0) return;
     const from = Math.min(...periods.map((p) => p.start.getTime()));
     const to = Math.max(...periods.map((p) => p.end.getTime()));
-    const found = await loadDeliveryNotes(
-      db,
-      restaurantId,
+    const found = await reads.deliveryNotes({
       supplierId,
-      { numbers, from: addCalendarDaysInTz(new Date(from), -NUMBER_MATCH_DAYS, tz), to: addCalendarDaysInTz(new Date(to), NUMBER_MATCH_DAYS, tz) },
-      { excludeCoveredExcept: invoiceId },
-    );
-    const numberOf = await invoiceNumbersOf(db, restaurantId, found.map((n) => n.coveredByInvoiceId));
+      numbers,
+      from: addCalendarDaysInTz(new Date(from), -NUMBER_MATCH_DAYS, tz),
+      to: addCalendarDaysInTz(new Date(to), NUMBER_MATCH_DAYS, tz),
+      exceptInvoiceId: invoiceId,
+    });
+    const numberOf = await invoiceNumbersOf(reads, found.map((n) => n.coveredByInvoiceId));
     for (const n of found) {
       const lister = others.find((o) => o.active && o.raw.deliveryNoteNumbers.includes(n.number!) && periodsNear(o.period, { start: n.receivedAt, end: n.receivedAt }));
       const otherInvoice = n.coveredByInvoiceId
@@ -1801,12 +1484,10 @@ export async function loadConsolidatedContext(
       else if (!inPeriod) outsideNotes.set(n.number!, { why: 'otherMonth', otherInvoice: null, receivedOn });
     }
   };
-  // Its own list; on a paper of notes alone, the notes its lines name are the list.
-  const listedNumbers = raw.deliveryNoteNumbers.length > 0 || (bySum && goods.length === 0) ? [...new Set([...raw.deliveryNoteNumbers, ...printed.notes.keys()])] : [];
   const contextOf = async (windows: ConsolidatedContext['windows']): Promise<ConsolidatedContext> => {
     await findOutside(windows);
     const poIds = [...new Set(windows.flatMap((w) => w.notes.flatMap((n) => n.poId ?? [])))];
-    if (fees.length > 0 || bySum) orderFees = await orderFeesOf(db, restaurantId, supplierId, poIds);
+    if (fees.length > 0 || bySum) orderFees = await orderFeesOf(reads, poIds);
     const values = new Map(windows.flatMap((w) => [...sumsOf(w.notes).values]));
     return {
       invoiceId,
@@ -1846,18 +1527,8 @@ export async function loadConsolidatedContext(
     // invoice's match run used the very receipt.
     let period = periodOfInvoice(at, raw, tz);
     let loaded: LoadedNote[] = [];
-    for (const p of periods) {
-      const found = await loadDeliveryNotes(
-        db,
-        restaurantId,
-        inv.supplierId,
-        {
-          numbers: listedNumbers,
-          from: addCalendarDaysInTz(p.start, -LISTED_NOTE_SLACK_DAYS, tz),
-          to: addCalendarDaysInTz(p.end, LISTED_NOTE_SLACK_DAYS, tz),
-        },
-        { excludeCoveredExcept: invoiceId },
-      );
+    for (const [i, p] of periods.entries()) {
+      const found = notesInPeriods[i]!;
       if (found.length > loaded.length) {
         period = p;
         loaded = found;
@@ -1870,7 +1541,7 @@ export async function loadConsolidatedContext(
     for (const c of earlier) {
       for (const n of c.raw.deliveryNoteNumbers) if (!listedBy.has(n)) listedBy.set(n, { invoiceId: c.id, invoiceNumber: c.number });
     }
-    const numberOf = await invoiceNumbersOf(db, restaurantId, loaded.map((n) => n.coveredByInvoiceId));
+    const numberOf = await invoiceNumbersOf(reads, loaded.map((n) => n.coveredByInvoiceId));
     const notes = loaded.map((n) => ({
       ...n,
       alreadyBilledOn:
@@ -1884,17 +1555,12 @@ export async function loadConsolidatedContext(
   // match run, or by listing them) — for an early-month invoice without a stated
   // period, its own month and the one before, whichever fits better.
   const windows: ConsolidatedContext['windows'] = [];
-  for (const period of periods) {
+  for (const [i, period] of periods.entries()) {
     // Notes another active ריכוז near this period lists are its, not this one's.
     const listedElsewhere = new Set(
       others.filter((c) => c.active && periodsNear(c.period, period)).flatMap((c) => c.raw.deliveryNoteNumbers),
     );
-    const notes = (
-      await loadDeliveryNotes(db, restaurantId, inv.supplierId, { from: period.start, to: period.end }, {
-        excludeCoveredExcept: invoiceId,
-        onlyUncovered: true,
-      })
-    ).filter((n) => !n.number || !listedElsewhere.has(n.number));
+    const notes = notesInPeriods[i]!.filter((n) => !n.number || !listedElsewhere.has(n.number));
     windows.push({ ...period, notes });
   }
   return contextOf(windows);
@@ -1939,12 +1605,14 @@ export async function deliveryNoteCoverage(
   supplierId: string,
   from: Date,
   to: Date,
+  /** Shared by the suppliers that are read side by side. */
+  reads: ConsolidatedReads = consolidatedReads(db, restaurantId),
 ): Promise<DeliveryNoteCoverage[]> {
-  const notes = await loadDeliveryNotes(db, restaurantId, supplierId, { from, to });
+  const notes = await reads.deliveryNotes({ supplierId, from, to });
   if (notes.length === 0) return [];
 
-  const tz = await timezoneOf(db, restaurantId);
-  const consolidated = await consolidatedInvoicesOf(db, restaurantId, supplierId, tz);
+  const tz = await timezoneOf(reads);
+  const consolidated = await consolidatedInvoicesOf(reads, supplierId, tz);
   const consolidatedIds = new Set(consolidated.map((c) => c.id));
   // A ריכוז lists a note by number — but numbering wraps, so only one whose period
   // lies within NUMBER_MATCH_DAYS of the note's date lists THIS note.
@@ -1963,7 +1631,7 @@ export async function deliveryNoteCoverage(
     .filter((c) => c.raw.deliveryNoteNumbers.length === 0)
     .map((c) => ({ id: c.id, number: c.number, settled: SETTLED_STATUSES.has(c.status), consolidated: true, period: c.period }));
 
-  const numberOf = await invoiceNumbersOf(db, restaurantId, notes.map((n) => n.coveredByInvoiceId));
+  const numberOf = await invoiceNumbersOf(reads, notes.map((n) => n.coveredByInvoiceId));
 
   return notes.map((n) => {
     const valueAg = n.lines.reduce((s, l) => s + (l.poPrice == null ? 0 : Math.round((p4Of(l.poPrice) * l.qtyReceived) / 100)), 0);

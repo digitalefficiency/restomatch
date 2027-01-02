@@ -1,3 +1,5 @@
+import { dayFormat } from '../lib/time';
+
 /** Calendar months on the restaurant's wall clock (the ledger's buckets). */
 export interface LedgerMonth {
   /** 'YYYY-MM' */
@@ -11,8 +13,8 @@ export interface LedgerMonth {
 }
 
 function localYmd(now: Date, tz: string): [number, number] {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit' }).formatToParts(now);
-  return [Number(parts.find((p) => p.type === 'year')!.value), Number(parts.find((p) => p.type === 'month')!.value)];
+  const [y, m] = dayFormat(tz).format(now).split('-').map(Number) as [number, number];
+  return [y, m];
 }
 
 /** The instant of local midnight on y-m-d in `tz`. */

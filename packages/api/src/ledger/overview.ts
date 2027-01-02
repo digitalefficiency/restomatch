@@ -1,4 +1,4 @@
-import { computeLeakGrouped, computeLeakSummary, computeLeakTrend, type LeakGroupRow, type ViewSpec } from '@restomatch/charts';
+import { computeLeakGrouped, computeLeakTrend, viewInvoicesSql, type LeakGroupRow, type ViewSpec } from '@restomatch/charts';
 import { and, asc, eq, restaurants, sql, suppliers, type Database } from '@restomatch/db';
 import type { OrderSchedule } from '@restomatch/types';
 import { deriveExpectedDelivery } from '../lib/deriveDelivery';
@@ -328,21 +328,18 @@ export async function computeSupplierTable(
     computeLeakGrouped(db, restaurantId, leakSpec(window, undefined, true), 'supplier', 'off', 1000),
     restaurantTz(db, restaurantId),
   ]);
-  // Spend per supplier with the leak views' own definition (one summary per
-  // supplier, in parallel, on the server).
+  // Spend per supplier with the leak views' own definition (computeLeakSummary's spend, by supplier).
   const [spends, due] = await Promise.all([
-    Promise.all(
-      list.map((s) =>
-        computeLeakSummary(db, restaurantId, { period: 'this_month', filters: { supplierIds: [s.id] }, now }).then(
-          (h) => [s.id, toAgorot(h.spendIls)] as const,
-        ),
-      ),
-    ),
+    db.execute(sql`
+      WITH ${viewInvoicesSql(restaurantId, { period: 'this_month', now })}
+      SELECT supplier_id, COALESCE(SUM(total_excl) FILTER (WHERE NOT pending_link AND NOT dup_copy), 0)::text AS spend
+      FROM per GROUP BY supplier_id
+    `) as unknown as Promise<Array<{ supplier_id: string | null; spend: string }>>,
     openOrdersDue(db, restaurantId, now, tz),
   ]);
   const leakBy = byKey(leak);
   const openBy = byKey(open);
-  const spendBy = new Map(spends);
+  const spendBy = new Map(spends.map((r) => [r.supplier_id, toAgorot(Number(r.spend))]));
   const rows: SupplierTableRow[] = list.map((s) => {
     const next = nextDelivery(
       due.get(s.id) ?? null,
