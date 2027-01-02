@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { ReceiptText } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
-import { LinkButton, SectionHeader } from '@/lib/components';
+import { LinkButton, SectionHeader, cn } from '@/lib/components';
 import { ViewToolbar, hasFilters, localDay, parseView } from '@/lib/components/views';
 import { viewDefaults } from '@/lib/components/views/defaults';
 import { enabledFeatures } from '@/lib/ingest/features';
@@ -13,9 +13,10 @@ import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
 import { ApprovalsList, FiltersDisclosure, type QueueFilters } from './list';
 import { ClearFilterButton, InvoiceFilter } from './invoice-filter';
 import { FILTER_KEYS, filteredTitleKey } from './filter-href';
+import { PAGE_TOP, TITLE_ROW } from './phone-head';
 import { ApprovalsSkeleton } from './skeleton';
 import { whoDecidesData } from './who-decides-data';
-import { BranchStrip, readsBranches } from '../chain/branch-strip';
+import { BranchFold, BranchStrip, readsBranches } from '../chain/branch-strip';
 import { discrepancyLabel, displayName, severityLabel } from './vocab';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -100,9 +101,15 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
 
   return (
     // ≥1280: the desk fills the window below the shell's header (both panes scroll inside it, spec §4.1).
-    <div className="xl:flex xl:h-[calc(100dvh-var(--rm-header-h,var(--chrome-header-h))-var(--rm-shell-pad-y,6rem)-var(--consent-h,0px))] xl:min-h-[36rem] xl:flex-col">
+    <div
+      className={cn(
+        'xl:flex xl:h-[calc(100dvh-var(--rm-header-h,var(--chrome-header-h))-var(--rm-shell-pad-y,6rem)-var(--consent-h,0px))] xl:min-h-[36rem] xl:flex-col',
+        PAGE_TOP,
+      )}
+    >
       <SectionHeader
         level={1}
+        className={TITLE_ROW}
         title={t('title')}
         action={
           showPayRun ? (
@@ -120,8 +127,13 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         }
       />
 
-      {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). */}
-      {readsBranches(viewerRole) ? <BranchStrip kind="approvals" then="/dashboard/approvals" /> : null}
+      {/* W3-01: the per-branch strip (chain owners / bookkeepers with 2+ branches only). Under 1024 px the same list is
+          one line below the gap (UI-13: `branches` of the list), so the gap stands first. */}
+      {readsBranches(viewerRole) ? (
+        <div className="max-lg:hidden">
+          <BranchStrip kind="approvals" then="/dashboard/approvals" />
+        </div>
+      ) : null}
 
       {/* INV-04 (SPEC §5.5): the desk opened on one invoice says so and clears in one press. Always mounted (it renders
           nothing without `?invoice=`), so it hands focus over after a clear (invoice-filter.tsx). */}
@@ -187,6 +199,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         viewerRole={viewerRole}
         // #418: the server's clock for this render — the deadline days hydrate unchanged.
         nowMs={Date.now()}
+        branches={readsBranches(viewerRole) ? <BranchFold then="/dashboard/approvals" /> : null}
       />
     </div>
   );

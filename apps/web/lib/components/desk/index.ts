@@ -11,3 +11,6 @@ export type { UndoToastProps } from './UndoToast';
 export { MatchTable } from './MatchTable';
 export type { MatchTableProps, MatchCellView, MatchRow, MatchColumn } from './MatchTable';
 export { useActionBarHeight } from './useActionBarHeight';
+// UI-13 · a name cut between its words, never inside a number
+export { CutName } from './CutName';
+export type { CutNameProps } from './CutName';

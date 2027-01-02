@@ -18,6 +18,7 @@ import type { he as approvalsHe } from '@/lib/i18n/messages/approvals/he';
 import type { Translator } from '@/lib/i18n/translate';
 import { Button } from '@/lib/components/Button';
 import { cn } from '@/lib/components/cn';
+import { CutName } from '@/lib/components/desk/CutName';
 import { StatusDot } from '@/lib/components/feedback/StatusChip';
 import { Money } from '@/lib/components/money/Money';
 import { ddmmyyyyHHmm } from '@/lib/invoices/state';
@@ -161,7 +162,7 @@ function DecidedRow({ v, c }: { v: DecidedRowView; c: DeskController }) {
       >
         <StatusDot tone="neutral" size="md" className="mt-1.5 forced-color-adjust-none" />
         <span className="min-w-0">
-          <span className="block truncate text-row-title font-normal text-fg-secondary">{rowTitle(t, locale, row)}</span>
+          <CutName name={rowTitle(t, locale, row)} lines={2} whole={current} className="text-row-title font-normal text-fg-secondary" />
           <RowSub row={row} className="text-fg-tertiary" />
           <span data-testid="decided-result" className="block truncate text-row-sub text-fg-secondary">
             {decidedLine(t, row, locale)}

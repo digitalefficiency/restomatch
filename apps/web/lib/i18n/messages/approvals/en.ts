@@ -117,6 +117,10 @@ export const en: Shape<typeof he> = {
     ev: {
       invoiceOn: 'invoice {number} of {date}',
     },
+    about: {
+      amount: 'Gap {amount} {basis}',
+      noAmount: 'Gap',
+    },
     aria: {
       prev: 'Previous gap',
       next: 'Next gap',

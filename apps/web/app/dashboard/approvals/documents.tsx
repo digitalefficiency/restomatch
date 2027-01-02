@@ -7,6 +7,7 @@ import { approvals } from '@/lib/i18n/messages/approvals';
 import { Button } from '@/lib/components/Button';
 import { Skeleton } from '@/lib/components/Skeleton';
 import { cn } from '@/lib/components/cn';
+import { CutName } from '@/lib/components/desk/CutName';
 import { Icon, ReceiptGlyph } from '@/lib/components/icon';
 import { DateTime } from '@/lib/components/money/DateTime';
 import { Money } from '@/lib/components/money/Money';
@@ -167,9 +168,9 @@ function PaperCard({
                   aria-current={slot.line.hit ? 'true' : undefined}
                   className={slot.line.hit ? cn('font-medium text-fg', HIT_TINT[tone], FC_OUTLINE) : undefined}
                 >
-                  <td className={cn(CELL, 'truncate')}>
+                  <td className={CELL}>
                     {slot.line.hit ? <span className="sr-only">{t('desk.sr.hitLine')}</span> : null}
-                    <bdi>{slot.line.hit ? slot.line.name || itemName(locale, g) : slot.line.name}</bdi>
+                    <CutName name={(slot.line.hit ? slot.line.name || itemName(locale, g) : slot.line.name) ?? ''} lines={1} />
                   </td>
                   <td className={NUM_CELL}>{slot.line.qty4 != null ? qtyText(locale, slot.line.qty4, slot.line.unit) : null}</td>
                   <td className={NUM_CELL}>

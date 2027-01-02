@@ -223,6 +223,8 @@ export interface DeskViewProps {
   viewerRole: string | null;
   /** INV-04 slice 8: the card "מי מחליט על מה", opened from the who line (none without it). */
   whoDecides?: WhoDecidesData | null;
+  /** UI-13: a chain's branch list folded to one line, below the gap (none on the landing and in one restaurant). */
+  branches?: React.ReactNode;
 }
 
 /** INV-04: the reasons row's draft — "אחר" open, and its words. A host with no queue keeps it in its store, so a view of

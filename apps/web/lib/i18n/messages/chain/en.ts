@@ -185,6 +185,8 @@ export const en: Shape<typeof he> = {
     title: 'By branch',
     active: 'Active branch',
     approvals: '{count} to decide · {amount}',
+    elsewhere: '{count} to decide in the other branches',
+    elsewhereOne: '{count} to decide in the other branch',
     payRun: 'Can pay {pay} · on hold {hold}',
     off: 'The pay run is off in this branch',
     error: 'Not loaded right now',

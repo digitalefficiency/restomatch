@@ -42,6 +42,15 @@ function primaryOf(root: HTMLElement): HTMLElement | null {
   return first ?? null;
 }
 
+/** UI-13 · under 1024 px the bar is fixed over the page: does it stand on the gap's name or its item? */
+function nameUnderBar(root: HTMLElement): boolean {
+  const bar = root.querySelector('[data-pane="decision"]');
+  const name = root.querySelector('[data-desk-heading]');
+  if (!bar || !name || getComputedStyle(bar).position !== 'fixed') return false;
+  const item = name.nextElementSibling?.matches('p') ? name.nextElementSibling : name;
+  return item.getBoundingClientRect().bottom > bar.getBoundingClientRect().top;
+}
+
 interface ResolveCtx {
   root: HTMLElement;
   wide: boolean;
@@ -126,6 +135,7 @@ export function DeskView({
   clearAction,
   viewerRole,
   whoDecides = null,
+  branches = null,
 }: DeskViewProps) {
   const t = useT(approvals);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -144,12 +154,14 @@ export function DeskView({
       const target = resolve(focus, { root, wide, mode, currentId, active: document.activeElement });
       if (target && target !== document.activeElement) {
         // On narrow the evidence top comes back into view after a decision (instant, §5.3); the desk's panes
-        // scroll the focused row in by themselves.
+        // scroll the focused row in by themselves. UI-13: also when the bar, taller by the undo message, stands on the
+        // next gap's name (a short phone).
         const narrow = !wide || mode === 'single';
         target.focus({ preventScroll: narrow });
         if (narrow) {
           const top = root.querySelector('[data-desk-evidence]');
-          if (top instanceof HTMLElement && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: 'start' });
+          const hidden = top != null && (top.getBoundingClientRect().top < 0 || (focus.to === 'row' && nameUnderBar(root)));
+          if (top instanceof HTMLElement && hidden) top.scrollIntoView({ block: 'start' });
         }
       }
     }
@@ -186,6 +198,7 @@ export function DeskView({
           onEvidenceKeyDown={onEvidenceKeyDown}
           viewerRole={viewerRole}
           whoDecides={whoDecides}
+          branches={branches}
         />
       </div>
       {/* Outside both regions: a dialog's keys never reach the desk handlers (§4.2). */}

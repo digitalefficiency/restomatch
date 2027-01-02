@@ -4,19 +4,23 @@ import { useRef } from 'react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { Button } from '@/lib/components/Button';
+import { cn } from '@/lib/components/cn';
 import { Money } from '@/lib/components/money/Money';
+import { CutName } from '@/lib/components/desk/CutName';
 import { UndoToast } from '@/lib/components/desk/UndoToast';
 import { useActionBarHeight } from '@/lib/components/desk/useActionBarHeight';
+import { basisText } from '@/lib/invoices/words';
 import { DecidedBarContent } from './decided';
 import { barKindOf, batchBasisBlock, claimNoteOf, decisionBlockOf } from './desk-facts';
-import { hintText, ilsText } from './desk-text';
+import { decisionAmount, hintText, ilsText, itemName } from './desk-text';
 import type { DeskController, DeskMode, How, QueueItem } from './desk-types';
 import type { GapDecision } from './gap-decision/view';
 import { GapActions, GapNotes, GapReasons, variantOf, type DecisionBlockText } from './gap-decision/views';
 import { BULK_CAP_AGOROT, groupByInvoice, groupPrimary } from './groups';
+import { BAR_FOOT } from './phone-head';
 import { Template } from './rich-message';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
-import { canEscalate } from './vocab';
+import { canEscalate, displayName } from './vocab';
 
 export type { DecisionBlockText };
 
@@ -41,6 +45,8 @@ export interface DecisionBarProps {
    *  LinkButton replaces claim + pay; the quiet escalate stays (#190's server refuses every decision except an
    *  escalation during a page question, P13). */
   blocked?: DecisionBlockText | null;
+  /** UI-13: which gap the buttons act on (`BarItemLine`), said right above them where the bar stands over the page. */
+  about?: React.ReactNode;
 }
 
 /** Two literal class maps (§4.0): the desk switches at xl; the landing ('single') is the narrow view, unprefixed. */
@@ -105,7 +111,7 @@ export function gapDecisionOf(c: DeskController, viewerRole: string | null): Gap
   };
 }
 
-export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = null }: DecisionBarProps) {
+export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = null, about = null }: DecisionBarProps) {
   const t = useT(approvals);
   const barRef = useRef<HTMLDivElement>(null);
   // At the desk (≥1280) the toast lives in the queue column; below 1280 and on the landing it is the bar's first child.
@@ -129,7 +135,7 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
       data-testid="decision-bar"
       data-pane="decision"
       data-variant={variant ?? (decided ? 'decided' : undefined)}
-      className={BAR[mode]}
+      className={about ? cn(BAR[mode], BAR_FOOT) : BAR[mode]}
     >
       {placement === 'bar' && c.undo ? (
         <UndoToast
@@ -150,6 +156,8 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
       ) : null}
       {decided ? <DecidedBarContent row={decided} timeZone={c.summary.timeZone} /> : null}
       {d ? <GapNotes d={d} /> : null}
+      {/* Only above buttons that decide: not on another role's gap, a page question or a gap decided elsewhere. */}
+      {variant === 'claim' || variant === 'duplicate' || variant === 'review' || variant === 'link' ? about : null}
       {d == null ? null : asking ? (
         <GapReasons d={d} layout={mode} singleKeys={singleKeys} />
       ) : (
@@ -171,6 +179,36 @@ export function DecisionBar({ c, mode, singleKeys, wide, viewerRole, blocked = n
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * UI-13 · "הפער 38.70 ₪ לפני מע״מ · עגבניות שרי": the gap the bar's buttons act on, in one line above them. Only under
+ * 1024 px, where the bar is fixed and the gap scrolls behind it. The amount is the row's own; a name too long is cut at
+ * a word. An invoice-level gap has no item: its invoice, else its supplier.
+ */
+export function BarItemLine({ g }: { g: QueueItem }) {
+  const t = useT(approvals);
+  const locale = useLocale();
+  const amount = decisionAmount(g, 'delta');
+  const name =
+    itemName(locale, g) ||
+    (g.invoiceNumber ? t('card.invoice', { number: g.invoiceNumber }) : displayName(locale, g.supplierName, g.supplierNameEn));
+  return (
+    <p data-testid="desk-item-line" className="flex w-full flex-wrap items-baseline gap-x-1 text-body-sm text-fg-secondary lg:hidden">
+      <span className="whitespace-nowrap">
+        {amount ? (
+          <Template
+            text={t('desk.about.amount')}
+            values={{ amount: <Money agorot={Number(amount.agorot)} context="line" />, basis: <>{basisText(amount.basis, locale)}</> }}
+          />
+        ) : (
+          t('desk.about.noAmount')
+        )}
+        {' ·'}
+      </span>
+      <CutName name={name} lines={1} className="min-w-0 flex-1 basis-24 font-medium text-fg" />
+    </p>
   );
 }
 

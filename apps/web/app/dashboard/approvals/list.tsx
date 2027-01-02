@@ -41,6 +41,8 @@ interface ApprovalsListProps {
   landing?: boolean;
   /** The server's clock for this render (#418): server HTML and hydration count days from ONE instant. */
   nowMs?: number;
+  /** UI-13: a chain's branch list folded to one line, below the gap (`BranchFold`, drawn by the server). */
+  branches?: React.ReactNode;
 }
 
 export function ApprovalsList(props: ApprovalsListProps) {
@@ -64,6 +66,7 @@ function ApprovalsDesk({
   density = 'comfortable',
   viewerRole = null,
   landing = false,
+  branches = null,
 }: ApprovalsListProps) {
   // The two-pane desk from 1280 px (SPEC §10.2); below it, one gap at a time. Server render: wide (as before).
   const wide = useMediaQuery('(min-width: 1280px)', true);
@@ -87,6 +90,7 @@ function ApprovalsDesk({
       clearAction={clearAction}
       viewerRole={viewerRole}
       whoDecides={whoDecides}
+      branches={branches}
     />
   );
 }

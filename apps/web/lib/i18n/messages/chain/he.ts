@@ -186,6 +186,8 @@ export const he = {
     title: 'לפי סניף',
     active: 'הסניף הפעיל',
     approvals: '{count} להחלטה · {amount}',
+    elsewhere: '{count} להחלטה בסניפים האחרים',
+    elsewhereOne: '{count} להחלטה בסניף השני',
     payRun: 'ניתן לשלם {pay} · בהמתנה {hold}',
     off: 'ריצת התשלומים כבויה בסניף הזה',
     error: 'לא נטען כרגע',

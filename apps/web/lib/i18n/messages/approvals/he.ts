@@ -120,6 +120,11 @@ export const he = {
     ev: {
       invoiceOn: 'חשבונית {number} מיום {date}',
     },
+    /** UI-13: the line above the buttons where the bar stands over the page; then " · " and the item's name. */
+    about: {
+      amount: 'הפער {amount} {basis}',
+      noAmount: 'הפער',
+    },
     aria: {
       prev: 'הפער הקודם',
       next: 'הפער הבא',

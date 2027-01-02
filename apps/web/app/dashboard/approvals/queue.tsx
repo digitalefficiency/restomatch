@@ -33,6 +33,7 @@ import { IconButton } from '@/lib/components/Button';
 import { Kbd } from '@/lib/components/Kbd';
 import { LoadMore } from '@/lib/components/LoadMore';
 import { cn } from '@/lib/components/cn';
+import { CutName } from '@/lib/components/desk/CutName';
 import { UndoToast } from '@/lib/components/desk/UndoToast';
 import { StatusDot } from '@/lib/components/feedback/StatusChip';
 import { Money } from '@/lib/components/money/Money';
@@ -42,6 +43,7 @@ import { batchBasisBlock, deltaAgorot, tierOf } from './desk-facts';
 import { serverOpenTotal } from './desk-groups';
 import { keysAllowed, keysAskingSrText, keysSrText, midSentence, rowKind, rowTitle, sentenceCase, type KeysAllowed } from './desk-text';
 import type { DeskController, DeskGroupView, DeskMode, How, QueueItem, QueueRowView } from './desk-types';
+import { HEAD_LINES } from './phone-head';
 import { Template } from './rich-message';
 import { RowSub } from './row-sub';
 import { UNDO_FAILED_MS, UNDO_VISIBLE_MS } from './undo-window';
@@ -260,7 +262,7 @@ export function QueueHead({ c, mode }: { c: DeskController; mode: DeskMode }) {
     ) : null;
   const invoices = summary.invoices;
   return (
-    <div data-testid="approvals-summary" className={HEAD[mode]}>
+    <div data-testid="approvals-summary" className={cn(HEAD[mode], HEAD_LINES)}>
       <p
         data-testid="approvals-summary-line"
         data-count={Math.max(0, Math.trunc(summary.count))}
@@ -471,9 +473,8 @@ export function QueueRow({ v, c, selectable }: { v: QueueRowView; c: DeskControl
       >
         <StatusDot tone={dotTone} size="md" className="mt-1.5 forced-color-adjust-none" />
         <span className="min-w-0">
-          <span className={cn('block truncate text-row-title', open ? 'font-medium text-fg' : 'font-normal text-fg-secondary')}>
-            {title}
-          </span>
+          {/* Two lines at most; the picked row, by a touch as by the mouse or the keys, says the whole name (UI-13). */}
+          <CutName name={title} lines={2} whole={current} className={cn('text-row-title', open ? 'font-medium text-fg' : 'font-normal text-fg-secondary')} />
           <RowSub row={row} className={open ? 'text-fg-secondary' : 'text-fg-tertiary'} />
         </span>
         {/* Under the amount column too: a phrase that needs the width takes it, and a longer one wraps. */}

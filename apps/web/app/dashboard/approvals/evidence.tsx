@@ -14,6 +14,7 @@ import { DirIcon, Icon } from '@/lib/components/icon';
 import { Money } from '@/lib/components/money/Money';
 import { formatDay } from '@/lib/components/money/format';
 import { MatchTable, type MatchCellView } from '@/lib/components/desk/MatchTable';
+import { useMediaQuery } from '@/lib/components/desk/useMediaQuery';
 import { CalcCard, FactCard } from './calc-line';
 import { blockText } from './gap-decision/words';
 import { gapLine, gapOfQueueRow, mayDecideTooText, resultText, roleWord, waitDays, waitText } from '@/lib/invoices/words';
@@ -22,7 +23,7 @@ import { gapRoleOf, serverOpenTotal } from './desk-groups';
 import { GapClaimNote } from './gap-decision/views';
 import { WhoDecidesLink } from './who-decides-card';
 import type { WhoDecidesData } from './who-decides';
-import { DecisionBar, GroupApprove, claimNoteShown } from './decision-bar';
+import { BarItemLine, DecisionBar, GroupApprove, claimNoteShown } from './decision-bar';
 import {
   decisionBlockOf,
   effectOf,
@@ -39,6 +40,7 @@ import { DocumentsBlock } from './documents';
 import { DecidedLink } from './decided';
 import { DeskEmpty } from './empty';
 import { HistoryDisclosure } from './history';
+import { NAME } from './phone-head';
 import { useRenderNow } from './queue';
 import { Template } from './rich-message';
 import { discrepancyLabel, displayName, resolutionLabel, severityLabel } from './vocab';
@@ -107,6 +109,8 @@ export interface EvidencePanelProps {
   viewerRole: string | null;
   /** INV-04 slice 8: the card "מי מחליט על מה", opened from the who line. */
   whoDecides?: WhoDecidesData | null;
+  /** UI-13: the branch list folded to one line, below the gap (drawn only under 1024 px: `BranchFold`). */
+  branches?: React.ReactNode;
 }
 
 /**
@@ -130,6 +134,7 @@ export function EvidencePanel({
   onEvidenceKeyDown,
   viewerRole,
   whoDecides = null,
+  branches = null,
 }: EvidencePanelProps) {
   const t = useT(approvals);
   const today = useRenderNow();
@@ -139,6 +144,22 @@ export function EvidencePanel({
   const g: EvidenceRow | null = cur ?? decided;
   const compact = density === 'compact' && mode === 'desk';
   const blocked = cur ? blockText(decisionBlockOf(cur), t) : null;
+  // UI-13. Under 1024 px the bar stands over the page, so the proof comes right after the gap's name and who decides
+  // after the proof. The server draws one markup for every width and CSS gives the order from the first paint; the
+  // reading and Tab order follow as soon as the window's width is known.
+  const overPage = !useMediaQuery('(min-width: 1024px)', true);
+  const who = cur ? (
+    <div key="who" className="max-lg:order-last">
+      <WhoLine g={cur} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} whoDecides={whoDecides} />
+      <PassedOnLines g={cur} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
+    </div>
+  ) : null;
+  const proof = g ? (
+    <div key="proof">
+      <Proof g={g} doc={doc} mode={mode} compact={compact} decided={decided != null} />
+      {cur ? <ClaimNote g={cur} /> : null}
+    </div>
+  ) : null;
   return (
     <section
       aria-label={t('desk.aria.evidence')}
@@ -159,20 +180,7 @@ export function EvidencePanel({
             className={cn(BODY[mode], '[container-type:inline-size]', MOTION[c.motion ?? 'none'])}
           >
             <EvidenceTitle g={g} />
-            {cur ? (
-              <WhoLine
-                g={cur}
-                viewerRole={viewerRole}
-                open={c.currentState === 'open'}
-                timeZone={c.summary.timeZone}
-                whoDecides={whoDecides}
-              />
-            ) : null}
-            {cur ? (
-              <PassedOnLines g={cur} viewerRole={viewerRole} open={c.currentState === 'open'} timeZone={c.summary.timeZone} />
-            ) : null}
-            <Proof g={g} doc={doc} mode={mode} compact={compact} decided={decided != null} />
-            {cur ? <ClaimNote g={cur} /> : null}
+            <div className="max-lg:flex max-lg:flex-col">{overPage ? [proof, who] : [who, proof]}</div>
             <div data-pane="document">
               <DocumentsBlock g={g} doc={doc} mode={mode} decided={decided != null} />
             </div>
@@ -201,7 +209,16 @@ export function EvidencePanel({
           }
         />
       )}
-      <DecisionBar c={c} mode={mode} singleKeys={singleKeys} wide={wide} viewerRole={viewerRole} blocked={blocked} />
+      {branches}
+      <DecisionBar
+        c={c}
+        mode={mode}
+        singleKeys={singleKeys}
+        wide={wide}
+        viewerRole={viewerRole}
+        blocked={blocked}
+        about={cur ? <BarItemLine g={cur} /> : null}
+      />
       {/* Below 1024 px the bar is fixed: keep its height free so the last line is never under it. */}
       <div aria-hidden="true" className="h-[var(--rm-actionbar-h,0px)] lg:hidden" />
     </section>
@@ -355,7 +372,7 @@ function WhoLine({
   const line = gapLine(input, today ?? new Date(), locale, timeZone);
   const also = viewerRole === 'owner' && g.waitingOn !== 'owner' && g.canAct !== false;
   return (
-    <p data-testid="desk-who" className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-sm text-fg-secondary">
+    <p data-testid="desk-who" className="mt-1 max-lg:mt-3 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-body-sm text-fg-secondary">
       <Users className="h-4 w-4 shrink-0 text-fg-tertiary" aria-hidden="true" />
       <span data-testid="desk-who-line">{line}</span>
       {also ? (
@@ -430,7 +447,7 @@ function EvidenceTitle({ g }: { g: EvidenceRow }) {
   }
   return (
     <>
-      <h2 tabIndex={-1} data-desk-heading="" className="mt-2.5 text-title-md text-fg xl:group-data-[density=compact]/desk:mt-1.5">
+      <h2 tabIndex={-1} data-desk-heading="" className={cn('mt-2.5 text-title-md text-fg xl:group-data-[density=compact]/desk:mt-1.5', NAME)}>
         {discrepancyLabel(t, g.type)}
       </h2>
       {parts.length > 0 ? (

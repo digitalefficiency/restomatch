@@ -1,11 +1,12 @@
 import { notFound } from 'next/navigation';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
-import { LinkButton, SectionHeader } from '@/lib/components';
+import { LinkButton, SectionHeader, cn } from '@/lib/components';
 import { enabledFeatures } from '@/lib/ingest/features';
 import { getT } from '@/lib/i18n/server';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { ApprovalsList } from '../list';
+import { PAGE_TOP, TITLE_ROW } from '../phone-head';
 import { WalkInReview } from '../../receiving/walk-in-review';
 import { whoDecidesData } from '../who-decides-data';
 
@@ -39,9 +40,10 @@ export default async function ApprovalInvoicePage({ params }: { params: Promise<
   // The goods of this invoice came without an order (owner decision 21): the answer comes before the invoice's own.
   const walkIn = viewerRole === 'owner' || viewerRole === 'manager' ? await caller.walkIn.forInvoice({ invoiceId }).catch(() => null) : null;
   return (
-    <div className="mx-auto max-w-xl">
+    <div className={cn('mx-auto max-w-xl', PAGE_TOP)}>
       <SectionHeader
         level={1}
+        className={TITLE_ROW}
         title={t('desk.landingTitle')}
         action={
           <LinkButton href="/dashboard/approvals" variant="secondary" size="sm" className="touch-target">
