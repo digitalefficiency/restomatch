@@ -128,13 +128,14 @@ test.describe('owner', () => {
         await expect(page).toHaveURL(/\/dashboard\/suppliers$/);
         await expect(row).not.toHaveAttribute('data-active', 'true');
 
-        // By mouse or finger, and with the keyboard: one page more in the history, so one Back returns.
+        // By mouse or finger, and with the keyboard: one step in the history, so one Back returns.
+        const step = () => page.evaluate(() => (window as unknown as { navigation: { currentEntry: { index: number } } }).navigation.currentEntry.index);
         for (const press of [() => (on.touch ? name.tap() : name.click()), () => name.press('Enter')]) {
-          const pages = await page.evaluate(() => window.history.length);
+          const before = await step();
           await press();
           await expect(page).toHaveURL(opened);
           await expect(page.getByTestId('supplier-overview')).toBeVisible();
-          expect(await page.evaluate(() => window.history.length)).toBe(pages + 1);
+          expect(await step()).toBe(before + 1);
           await page.goBack();
           await expect(row).toHaveAttribute('data-active', 'true');
         }

@@ -468,7 +468,7 @@ export function ContractsPanel({
                                 </div>
                               ) : null}
                             </td>
-                            <td className="p-3 text-right font-semibold text-ink">
+                            <td className="p-3 text-right font-medium text-ink">
                               <Money value={Number(r.contractPrice)} context="unit" />
                             </td>
                             <td className="p-3 text-muted">

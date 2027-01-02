@@ -227,6 +227,9 @@ describe('the cards of a DataTable', () => {
     expect(tableOf(linked)).toContain(links[0]);
     expect(links[0]).toContain('href="/suppliers/1"');
     expect(links[0]).toContain('data-row-link=""');
+    // With values under the name its 44 px start at the name: above it lies the table's header.
+    const folded = html(h(DataTable, { id: 't', caption: 'x', rows: [row], rowKey: (x: R) => x.id, href: () => '/x', columns: cols.map((c) => ({ ...c, fold: !c.identity })) }));
+    expect(tableOf(folded)).toContain('data-row-link="first-line"');
     expect(openTag(cardsOf(linked))).toMatch(/^<button/);
     expect(out({})).not.toContain('<a ');
   });

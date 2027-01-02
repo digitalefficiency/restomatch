@@ -45,8 +45,6 @@ async function readPriceList(page: Page) {
 
 /** Too low today, and not of a table: the way back in the page's head. The trail takes its place. Only shrinks. */
 const KNOWN_SMALL = ['all branches · small target · חזרה לסקירת הרשת'];
-/** The desk's table of agreed prices draws itself and still has its name and its price in bold. Only shrinks. */
-const KNOWN_BOLD = ['contract prices'];
 
 const SCREENS: Screen[] = [
   { name: 'suppliers', path: () => '/dashboard/suppliers', rows: true },
@@ -238,7 +236,7 @@ function readScreen(onlyWidths = false) {
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       const el = n.parentElement!;
       const text = n.textContent!.trim();
-      if (text && Number(getComputedStyle(el).fontWeight) >= 600 && !name?.contains(el) && shown(el)) found.push(text);
+      if (text && Number(getComputedStyle(el).fontWeight) >= 600 && !name?.contains(el) && !el.closest('h2, h3, h4') && shown(el)) found.push(text);
     }
     return found;
   });
@@ -304,7 +302,7 @@ for (const [device, size] of [
       await test.step(s.name, async () => {
         const read = await visit(page, s);
         wrong.push(...read.wide.map((x) => `${s.name} · wider than its box · ${x}`), ...read.small.map((x) => `${s.name} · small target · ${x}`));
-        if (device === 'phone' || !KNOWN_BOLD.includes(s.name)) wrong.push(...tooBold(s, read));
+        wrong.push(...tooBold(s, read));
         if (read.sideways > 0) wrong.push(`${s.name} · the page scrolls sideways by ${read.sideways} px`);
         if (read.empty > 1) wrong.push(`${s.name} · ${read.empty} px of nothing below the content`);
         if (device === 'phone') return;
@@ -357,7 +355,7 @@ test('a phone has the rows of the desk: the same ones, in the same order, with e
   for (const s of SCREENS.filter((x) => x.rows)) {
     await test.step(s.name, async () => {
       const [table, cards] = [await visit(desk, s), await visit(phone, s, true)];
-      if (!KNOWN_BOLD.includes(s.name)) wrong.push(...tooBold(s, table));
+      wrong.push(...tooBold(s, table));
       const order = (read: typeof table) => read.rows.map((r) => r.id).join(', ');
       if (table.rows.length === 0) wrong.push(`${s.name} · no rows at a desk`);
       if (order(cards) !== order(table)) {
@@ -401,7 +399,7 @@ test('a long list of names starts with ten rows on a phone, and nothing in it is
       // A desk has them all, and so has a sheet of paper, also from a phone.
       await desk.goto(list.path);
       await expect(desk.locator(list.atADesk).filter({ visible: true })).toHaveCount(all);
-      await expect(desk.getByText(list.says)).toBeHidden();
+      await expect(desk.getByText('לפי א״ב')).toBeHidden();
       await phone.emulateMedia({ media: 'print' });
       await expect(shown).toHaveCount(all);
       await phone.emulateMedia({ media: 'screen' });

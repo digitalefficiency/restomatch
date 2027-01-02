@@ -782,7 +782,7 @@ function PriceCheck({
               kind: 'money',
               mobile: 'primary',
               cell: (r) => (
-                <span className="font-semibold" data-testid="imported-price">
+                <span className="font-medium" data-testid="imported-price">
                   {imported(r)}
                   {r.basis ? (
                     <span className="block text-xs font-normal text-subtle" data-testid="unit-basis">
@@ -805,7 +805,7 @@ function PriceCheck({
               header: t('import.check.note'),
               cell: (r) =>
                 r.flag ? (
-                  <span className="font-semibold md:text-xs">{t(`import.check.flags.${r.flag}`)}</span>
+                  <span className="font-medium md:text-xs">{t(`import.check.flags.${r.flag}`)}</span>
                 ) : null,
             },
           ]}

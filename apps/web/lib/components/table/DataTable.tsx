@@ -444,7 +444,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
             ) : (
               <Link
                 href={to}
-                data-row-link={under.length > 0 ? 'inline' : ''}
+                data-row-link={under.length > 0 ? 'first-line' : ''}
                 // The press of the row leaves links alone, so the link marks the row itself: the way back finds it marked.
                 onClick={(e) => {
                   if (!(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) update({ sel: rowKey(row) });
