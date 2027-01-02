@@ -136,7 +136,7 @@ export function consolidatedReads(db: Database, restaurantId: string) {
         status: goodsReceipts.status,
         receivedAt: goodsReceipts.receivedAt,
         place: sql<number>`row_number() OVER (ORDER BY "goods_receipts".ctid)`.mapWith(Number),
-        sourceRef: purchaseOrders.sourceRef,
+        sourceRef: sql<string | null>`CASE WHEN ${purchaseOrders.kind} <> 'walk_in' THEN ${purchaseOrders.sourceRef} END`,
         customerRef: purchaseOrders.customerRef,
         usedBy: sql<Array<string | null> | null>`(
           SELECT jsonb_agg(mr.invoice_id ORDER BY mr.run_at DESC) FROM match_runs mr

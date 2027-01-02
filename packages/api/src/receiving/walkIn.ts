@@ -26,7 +26,7 @@ import { PO_MATCH_WINDOW_DAYS, readChargeLineIds } from '../match/buildMatchInpu
 import { countedLineSql } from '../match/receiptTruth';
 import { HELD_FOR_RECEIPTS_KEY } from '@restomatch/charts';
 import { lockReceipt } from './matchTriggers';
-import { atOwnerLimit, notWalkInSql, ownerLimitOf, walkInRef } from './walkInRules';
+import { atOwnerLimit, notWalkInSql, ownerConfirmedSql, ownerLimitOf, walkInRef } from './walkInRules';
 
 /**
  * Goods that arrived with no order (owner decision 21; the "Walk-in" item of W2-05).
@@ -244,8 +244,9 @@ async function openWalkIn(db: Database, restaurantId: string, receiptId: string)
   return row;
 }
 
+type SqlFragment = ReturnType<typeof sql>;
 /** "This invoice was photographed on this receipt" (the stamp, or a hold for it alone). Alias i. */
-const scannedOnSql = (receiptId: string) => sql`coalesce(i.ocr_payload -> 'raw' ->> 'scanGrId' = ${receiptId}
+const scannedOnSql = (receiptId: string | SqlFragment) => sql`coalesce(i.ocr_payload -> 'raw' ->> 'scanGrId' = ${receiptId}
   OR i.ocr_payload -> 'raw' -> ${sql.raw(`'${HELD_FOR_RECEIPTS_KEY}'`)} = jsonb_build_array(${receiptId}::text), false)`;
 
 /** Opened by mistake: an empty delivery goes away. One with a count or an invoice stays. */
@@ -418,27 +419,30 @@ export interface WalkInInvoice {
 }
 
 /**
- * The invoices that may belong to the delivery, the surest first: already matched to it,
+ * The invoices (alias i, its last run r) that may belong to a delivery: already matched to it,
  * photographed on it, or an arrival with no order of the same supplier within the match's own days.
  * Never a copy, a consolidated invoice, or one already released for payment.
  */
+const mayBelongSql = (w: Record<'restaurantId' | 'supplierId' | 'receiptId' | 'poId' | 'receivedAt', SqlFragment>) => sql`invoices i
+        LEFT JOIN LATERAL (SELECT mr.id, mr.po_id FROM match_runs mr
+                            WHERE mr.invoice_id = i.id AND mr.restaurant_id = i.restaurant_id
+                            ORDER BY mr.run_at DESC, mr.id DESC LIMIT 1) r ON true
+       WHERE i.restaurant_id = ${w.restaurantId} AND i.supplier_id = ${w.supplierId}
+         AND NOT ${invoiceRematchLockedSql(sql`i.status`)}
+         AND NOT coalesce((i.ocr_payload -> 'raw') ?| array['duplicateOf', 'paidWith'], false)
+         AND coalesce(i.ocr_payload -> 'raw' ->> 'kind', '') NOT IN ('consolidated', 'delivery_note')
+         AND (${scannedOnSql(w.receiptId)} OR r.po_id = ${w.poId}
+           OR (r.id IS NOT NULL AND r.po_id IS NULL AND (i.ocr_payload -> 'raw' ->> 'scanGrId') IS NULL
+               AND abs(extract(epoch FROM (coalesce(i.invoice_date, i.created_at) - ${w.receivedAt}))) <= ${PO_MATCH_WINDOW_DAYS * 86_400}))`;
+
+/** Those invoices of one delivery, the surest first. */
 async function invoicesOf(db: Database, restaurantId: string, w: WalkInRow): Promise<WalkInInvoice[]> {
   const at = w.receivedAt.toISOString();
   const rows = rowsOf<{ id: string; number: string | null; total: string | null; scanned: boolean }>(
     await db.execute(sql`
       SELECT i.id, i.invoice_number AS number, i.total_incl_vat::text AS total,
              (${scannedOnSql(w.receiptId)} OR coalesce(r.po_id = ${w.poId}::uuid, false)) AS scanned
-        FROM invoices i
-        LEFT JOIN LATERAL (SELECT mr.id, mr.po_id FROM match_runs mr
-                            WHERE mr.invoice_id = i.id AND mr.restaurant_id = i.restaurant_id
-                            ORDER BY mr.run_at DESC, mr.id DESC LIMIT 1) r ON true
-       WHERE i.restaurant_id = ${restaurantId}::uuid AND i.supplier_id = ${w.supplierId}::uuid
-         AND NOT ${invoiceRematchLockedSql(sql`i.status`)}
-         AND NOT coalesce((i.ocr_payload -> 'raw') ?| array['duplicateOf', 'paidWith'], false)
-         AND coalesce(i.ocr_payload -> 'raw' ->> 'kind', '') NOT IN ('consolidated', 'delivery_note')
-         AND (${scannedOnSql(w.receiptId)} OR r.po_id = ${w.poId}::uuid
-           OR (r.id IS NOT NULL AND r.po_id IS NULL AND (i.ocr_payload -> 'raw' ->> 'scanGrId') IS NULL
-               AND abs(extract(epoch FROM (coalesce(i.invoice_date, i.created_at) - ${at}::timestamptz))) <= ${PO_MATCH_WINDOW_DAYS * 86_400}))
+        FROM ${mayBelongSql({ restaurantId: sql`${restaurantId}::uuid`, supplierId: sql`${w.supplierId}::uuid`, receiptId: sql`${w.receiptId}::text`, poId: sql`${w.poId}::uuid`, receivedAt: sql`${at}::timestamptz` })}
        ORDER BY coalesce(r.po_id = ${w.poId}::uuid, false) DESC, ${scannedOnSql(w.receiptId)} DESC,
                 abs(extract(epoch FROM (coalesce(i.invoice_date, i.created_at) - ${at}::timestamptz))), i.created_at DESC, i.id
        LIMIT 20`),
@@ -589,7 +593,7 @@ async function load(db: Database, session: WalkInSession, by: { receiptId: strin
   const [rest] = await db.select({ settings: restaurants.settings }).from(restaurants).where(eq(restaurants.id, restaurantId)).limit(1);
   const settings = (rest?.settings ?? null) as RestaurantSettings | null;
   const candidates = await invoicesOf(db, restaurantId, w);
-  const invoice = (invoiceId ? candidates.find((i) => i.id === invoiceId) : candidates[0]) ?? null;
+  const invoice = invoiceOfAnswer(candidates, invoiceId);
   const confirmed = w.poStatus !== 'draft' && w.poStatus !== 'cancelled';
   const [answer, confirmation] = [await lastAnswer(db, restaurantId, w.receiptId), confirmed ? await lastAnswer(db, restaurantId, w.receiptId, 'receipt.walk_in_confirmed') : null];
   const raw = await countedLines(db, restaurantId, w, confirmed ? null : (invoice?.id ?? null));
@@ -646,16 +650,26 @@ export async function walkInReview(
   };
 }
 
-/** The deliveries waiting for an answer, the oldest first: counted ones, and those the owner must confirm too. */
+/**
+ * The deliveries waiting for an answer, the oldest first: counted ones, and those management confirmed
+ * while an invoice at the owner's limit may be theirs. Decided in SQL, and the newest 50 are kept: this
+ * runs with every page, and a delivery whose invoice never came must not take the place of today's.
+ */
 export async function walkInsWaiting(db: Database, session: WalkInSession): Promise<WalkInReview[]> {
+  const [rest] = await db.select({ settings: restaurants.settings }).from(restaurants).where(eq(restaurants.id, session.restaurantId)).limit(1);
+  const limitAgorot = Math.round(ownerLimitOf(rest?.settings as RestaurantSettings | null) * 100);
   const rows = rowsOf<{ id: string }>(
     await db.execute(sql`
-      SELECT gr.id FROM goods_receipts gr
-        JOIN purchase_orders po ON po.id = gr.po_id AND po.restaurant_id = gr.restaurant_id
-       WHERE gr.restaurant_id = ${session.restaurantId}::uuid AND po.kind = 'walk_in' AND gr.status <> 'pending'
-         AND (po.status = 'draft' OR (po.status = 'closed' AND gr.received_at > now() - interval '60 days'
-              AND NOT EXISTS (SELECT 1 FROM match_runs mr WHERE mr.po_id = po.id AND mr.restaurant_id = po.restaurant_id)))
-       ORDER BY gr.received_at, gr.id LIMIT 50`),
+      SELECT w.id FROM (
+        SELECT gr.id, gr.received_at FROM goods_receipts gr
+          JOIN purchase_orders po ON po.id = gr.po_id AND po.restaurant_id = gr.restaurant_id
+         WHERE gr.restaurant_id = ${session.restaurantId}::uuid AND po.kind = 'walk_in' AND gr.status <> 'pending'
+           AND (po.status = 'draft' OR (po.status = 'closed'
+                AND EXISTS (SELECT 1 FROM ${mayBelongSql({ restaurantId: sql`gr.restaurant_id`, supplierId: sql`po.supplier_id`, receiptId: sql`gr.id::text`, poId: sql`po.id`, receivedAt: sql`gr.received_at` })}
+                              AND round(i.total_incl_vat * 100) >= ${limitAgorot})
+                AND NOT ${ownerConfirmedSql('po')}))
+         ORDER BY (po.status = 'draft') DESC, gr.received_at DESC, gr.id LIMIT 50) w
+       ORDER BY w.received_at, w.id`),
   );
   const out: WalkInReview[] = [];
   for (const r of rows) {
@@ -691,12 +705,25 @@ const ownerOnly = (settings: RestaurantSettings | null) =>
   appError('FORBIDDEN', 'walkIn.ownerOnly', 'בסכום הזה רק הבעלים מאשרים', { limit: ownerLimitOf(settings) });
 const stale = () => appError('CONFLICT', 'walkIn.stale', 'הקבלה השתנתה בינתיים, בדקו שוב');
 
-/** Both locks an answer needs: the receipt (a close in flight), then the order row (a match that reads it). */
-async function lockForAnswer(db: Database, session: WalkInSession, receiptId: string) {
+/**
+ * The locks an answer needs, in the repository's order: the invoice rows it will write, then the receipt
+ * (a close in flight), then the order row (a match that reads it). `of` names the invoices; what is
+ * read again under the locks may name others, and then the answer is refused as out of date.
+ */
+async function lockForAnswer(db: Database, session: WalkInSession, receiptId: string, of?: (w: WalkInRow) => Promise<string[]>): Promise<Set<string>> {
   const w = await walkInOf(db, session.restaurantId, { receiptId });
+  const ids = of ? await of(w) : [];
+  if (ids.length > 0) {
+    await db.execute(sql`SELECT 1 FROM invoices WHERE restaurant_id = ${session.restaurantId}::uuid AND id IN (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})
+      ORDER BY id FOR NO KEY UPDATE`);
+  }
   await lockReceipt(db, receiptId);
   await db.execute(sql`SELECT 1 FROM purchase_orders WHERE id = ${w.poId}::uuid AND restaurant_id = ${session.restaurantId}::uuid FOR UPDATE`);
+  return new Set(ids);
 }
+
+/** The invoice an answer is about: the one whose screen was answered, else the surest. */
+const invoiceOfAnswer = (candidates: readonly WalkInInvoice[], invoiceId?: string) => (invoiceId ? candidates.find((i) => i.id === invoiceId) : candidates[0]) ?? null;
 
 export interface WalkInAnswer {
   receiptId: string;
@@ -714,9 +741,12 @@ export interface WalkInAnswer {
  */
 export async function confirmWalkIn(db: Database, session: WalkInSession, input: WalkInAnswer): Promise<{ poId: string; invoiceId: string | null }> {
   const { restaurantId, userId, role } = session;
-  await lockForAnswer(db, session, input.receiptId);
+  const locked = await lockForAnswer(db, session, input.receiptId, async (w) => {
+    const invoice = invoiceOfAnswer(await invoicesOf(db, restaurantId, w), input.invoiceId);
+    return invoice ? [invoice.id] : [];
+  });
   const d = await load(db, session, { receiptId: input.receiptId }, input.invoiceId);
-  if (d.version !== input.version || (d.state !== 'waiting' && d.state !== 'owner')) throw stale();
+  if (d.version !== input.version || (d.state !== 'waiting' && d.state !== 'owner') || (d.invoice && !locked.has(d.invoice.id))) throw stale();
   if (!d.may) throw ownerOnly(d.settings);
 
   if (!d.confirmed) {
@@ -797,17 +827,8 @@ export async function rejectWalkIn(db: Database, session: WalkInSession, input: 
  */
 export async function undoWalkIn(db: Database, session: WalkInSession, receiptId: string): Promise<{ poId: string; rematch: string[] }> {
   const { restaurantId } = session;
-  await lockForAnswer(db, session, receiptId);
-  const w = await walkInOf(db, restaurantId, { receiptId });
-  const answer = await lastAnswer(db, restaurantId, receiptId);
-  const tooLate = () => appError('CONFLICT', 'walkIn.undoTooLate', 'כבר אי אפשר לבטל את התשובה');
-  if (!answer || answer.action === 'receipt.walk_in_undone' || answer.userId !== session.userId) throw tooLate();
-  if (Date.now() - answer.at.getTime() > WALK_IN_UNDO_MS) throw tooLate();
-
-  const standing = answer.action === 'receipt.walk_in_confirmed' ? (answer.before?.role ?? null) : null;
-  let rematch: string[] = [];
-  if (answer.action === 'receipt.walk_in_confirmed') {
-    const used = rowsOf<{ id: string; decided: boolean }>(
+  const usedBy = async (w: WalkInRow) =>
+    rowsOf<{ id: string; decided: boolean }>(
       await db.execute(sql`
         SELECT i.id, (${invoiceRematchLockedSql(sql`i.status`)} OR EXISTS (
                  SELECT 1 FROM discrepancies d JOIN match_runs mr ON mr.id = d.match_run_id AND mr.po_id = ${w.poId}::uuid
@@ -818,7 +839,19 @@ export async function undoWalkIn(db: Database, session: WalkInSession, receiptId
              OR EXISTS (SELECT 1 FROM match_runs mr WHERE mr.invoice_id = i.id AND mr.restaurant_id = i.restaurant_id AND mr.po_id = ${w.poId}::uuid))
          ORDER BY i.id`),
     );
+  const locked = await lockForAnswer(db, session, receiptId, async (w) => (await usedBy(w)).map((u) => u.id));
+  const w = await walkInOf(db, restaurantId, { receiptId });
+  const answer = await lastAnswer(db, restaurantId, receiptId);
+  const tooLate = () => appError('CONFLICT', 'walkIn.undoTooLate', 'כבר אי אפשר לבטל את התשובה');
+  if (!answer || answer.action === 'receipt.walk_in_undone' || answer.userId !== session.userId) throw tooLate();
+  if (Date.now() - answer.at.getTime() > WALK_IN_UNDO_MS) throw tooLate();
+
+  const standing = answer.action === 'receipt.walk_in_confirmed' ? (answer.before?.role ?? null) : null;
+  let rematch: string[] = [];
+  if (answer.action === 'receipt.walk_in_confirmed') {
+    const used = await usedBy(w);
     if (used.some((u) => u.decided)) throw tooLate();
+    if (used.some((u) => !locked.has(u.id))) throw stale();
     rematch = used.map((u) => u.id);
     if ((answer.before?.role ?? null) === null) {
       await db.execute(sql`UPDATE invoices SET ocr_payload = ocr_payload - 'linkPinPoId'

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { and, asc, auditLog, createDb, eq, goodsReceipts, grLines, invoiceLines, invoices, matchRuns, poLines, purchaseOrders, restaurants, testDbUrl } from '@restomatch/db';
+import { and, asc, auditLog, createDb, eq, goodsReceipts, grLines, invoiceLines, invoices, matchRuns, poLines, purchaseOrders, restaurants, testDbUrl, sql } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext, Session } from '../context';
 import { deliveryNoteCoverage } from '../ledger/coverage';
@@ -26,7 +26,7 @@ const scan = (n: string) => `https://example.com/scans/${n}.jpg`;
 /** A delivery of the supplier, as the product saves it: no number. */
 async function delivery(day: number, received = 10, o: { status?: 'completed' | 'pending'; t?: Tenant; notes?: string } = {}) {
   const t = o.t ?? A;
-  const [po] = await db.insert(purchaseOrders).values({ restaurantId: t.restaurantId, supplierId: t.supplierId, expectedDeliveryAt: at(day), status: 'closed', source: 'manual', sourceRef: `PO-${day}` }).returning();
+  const [po] = await db.insert(purchaseOrders).values({ restaurantId: t.restaurantId, supplierId: t.supplierId, expectedDeliveryAt: at(day), status: 'closed', source: 'manual', sourceRef: `au:A16:${day}`, customerRef: `PO-${day}` }).returning();
   const [gr] = await db.insert(goodsReceipts).values({ restaurantId: t.restaurantId, poId: po!.id, receivedAt: at(day), status: o.status ?? 'completed', notes: o.notes ?? null }).returning();
   const [pl] = await db.insert(poLines).values({ poId: po!.id, productId: t.productId, qtyOrdered: '10', unit: 'kg', unitPriceExpected: '8.50' }).returning();
   await db.insert(grLines).values({ grId: gr!.id, poLineId: pl!.id, productId: t.productId, qtyReceived: String(received), qtyRejected: '0' });
@@ -148,6 +148,17 @@ describe('a month invoice that lists its notes (the measured case: two kilos nev
     await as('owner').deliveryNote.set({ receiptId: r, number: '61036' });
     await expect(as('bookkeeper').consolidated.unlinkNote({ invoiceId: id, receiptId: r, number: '61036' })).rejects.toMatchObject(code('deliveryNote.stale'));
   });
+});
+
+it("a receipt offered for a missing note shows the supplier's order number, never an internal key", async () => {
+  const [typed, captured, synced] = [await delivery(5), await delivery(6), await delivery(7)];
+  const order = (id: string, set: Partial<typeof purchaseOrders.$inferInsert>) =>
+    db.update(purchaseOrders).set(set).where(sql`id = (select po_id from goods_receipts where id = ${id}::uuid)`);
+  await order(typed, { customerRef: '1041' });
+  await order(captured, { sourceRef: 'capture:abc', customerRef: null });
+  await order(synced, { sourceRef: '7788', sourcePlatform: 'marketman', customerRef: null });
+  const view = await as('bookkeeper').consolidated.missingNotes({ invoiceId: await monthInvoice([{ number: '61036' }]) });
+  expect(view!.receipts.map((r) => r.orderRef)).toEqual(['1041', null, '7788']);
 });
 
 describe('the one writer', () => {

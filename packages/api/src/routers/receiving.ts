@@ -465,7 +465,7 @@ export const receivingRouter = router({
           receivedAt: goodsReceipts.receivedAt,
           receivedBy: goodsReceipts.receivedBy,
           poId: purchaseOrders.id,
-          poRef: purchaseOrders.sourceRef,
+          poRef: sql<string | null>`CASE WHEN ${purchaseOrders.kind} <> 'walk_in' THEN ${purchaseOrders.sourceRef} END`,
           supplierName: suppliers.name,
           supplierNameEn: suppliers.nameEn,
           supplierWhatsapp: suppliers.contactWhatsapp,

@@ -295,7 +295,7 @@ export async function missingNotesOf(db: Database, restaurantId: string, invoice
   const receipts = rowsOf<{ id: string; day: string; ref: string | null; walk_in: boolean; items: number }>(
     await db.execute(sql`
       SELECT gr.id, to_char(gr.received_at AT TIME ZONE ${tz}, 'YYYY-MM-DD') AS day, po.kind = 'walk_in' AS walk_in,
-             CASE WHEN po.kind = 'walk_in' THEN NULL ELSE COALESCE(po.source_ref, po.customer_ref) END AS ref,
+             COALESCE(CASE WHEN po.source_platform IS NOT NULL THEN po.source_ref END, po.customer_ref) AS ref,
              (SELECT count(*)::int FROM gr_lines gl WHERE gl.gr_id = gr.id AND gl.qty_received > 0) AS items
         FROM ${ofSupplier} AND ${span(LISTED_NOTE_SLACK_DAYS)} AND ${closedReceiptSql('gr')} AND ${receiptCountsSql('po')} AND ${number} IS NULL
        ORDER BY gr.received_at, gr.id`),

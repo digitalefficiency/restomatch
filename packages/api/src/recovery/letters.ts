@@ -84,7 +84,7 @@ export async function buildClaimLetters(db: Database, restaurantId: string, opts
            d.type, d.severity, d.expected_value, d.actual_value, d.delta_amount,
            p.canonical_name AS product_name, p.name_en AS product_name_en,
            il.raw_description AS line_description, il.raw_description_en AS line_description_en,
-           COALESCE(po.customer_ref, po.source_ref) AS po_ref,
+           COALESCE(po.customer_ref, CASE WHEN po.kind <> 'walk_in' THEN po.source_ref END) AS po_ref,
            gr.id AS gr_id, gr.received_at, (jsonb_array_length(COALESCE(gr.photos, '[]'::jsonb)) > 0) AS has_photo
     FROM recovery_claims c
     JOIN discrepancies d ON d.id = c.discrepancy_id AND d.restaurant_id = ${restaurantId}

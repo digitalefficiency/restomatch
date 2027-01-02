@@ -58,7 +58,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     supplier = (await sql<{ id: string }[]>`insert into suppliers (restaurant_id, name) values (${rid}, 'ירקות השדה') returning id`)[0]!.id;
     const product = (await sql<{ id: string }[]>`insert into products (restaurant_id, supplier_id, canonical_name, default_unit) values (${rid}, ${supplier}, 'עגבניות שרי', 'ק״ג') returning id`)[0]!.id;
     for (const [key, ref, at, got, status] of [['open', '1041', now, 10, 'pending'], ['second', '1038', now - 2 * DAY, 8, 'completed']] as const) {
-      order[key] = (await sql<{ id: string }[]>`insert into purchase_orders (restaurant_id, supplier_id, status, source, source_ref, expected_delivery_at) values (${rid}, ${supplier}, 'sent', 'manual', ${ref}, ${iso(at)}) returning id`)[0]!.id;
+      order[key] = (await sql<{ id: string }[]>`insert into purchase_orders (restaurant_id, supplier_id, status, source, customer_ref, expected_delivery_at) values (${rid}, ${supplier}, 'sent', 'manual', ${ref}, ${iso(at)}) returning id`)[0]!.id;
       receipt[key] = (await sql<{ id: string }[]>`insert into goods_receipts (restaurant_id, po_id, received_at, status) values (${rid}, ${order[key]}, ${iso(at)}, ${status}) returning id`)[0]!.id;
       const line = (await sql<{ id: string }[]>`insert into po_lines (po_id, product_id, raw_description, qty_ordered, unit, unit_price_expected) values (${order[key]}, ${product}, 'עגבניות שרי', 10, 'ק״ג', 8.5) returning id`)[0]!.id;
       await sql`insert into gr_lines (gr_id, po_line_id, product_id, qty_received, qty_rejected) values (${receipt[key]}, ${line}, ${product}, ${got}, 0)`;
