@@ -6,7 +6,7 @@ import { collectPageErrors, e2eSql } from './helpers';
  * W2-11 · the supplier page opens on "what now, in ₪":
  *   - the header's 90-day ₪ equals the leak card's ₪ (one definition);
  *   - old ?tab= links resolve into the 5 tabs;
- *   - the owner's vendor table: totals line = Σ rows;
+ *   - the owner's vendor table: totals line = Σ rows, and a press on a supplier opens the supplier;
  *   - the receiver gets no supplier ledger (page and procedure).
  */
 const PASSWORD = 'RestoMatch-Demo-2026!';
@@ -83,6 +83,36 @@ test.describe('owner', () => {
     expect(totals.monthSpendAgorot).toBe(rows.reduce((s, r) => s + r.monthSpendAgorot, 0));
     expect(errors).toEqual([]);
   });
+
+  /** A press only marked the row: without a keyboard (Enter) no supplier opened from this table. */
+  for (const on of [
+    { name: 'with a mouse at 1440', touch: false, viewport: { width: 1440, height: 900 } },
+    { name: 'by a tap on a tablet at 820', touch: true, viewport: { width: 820, height: 1180 } },
+  ]) {
+    test.describe(on.name, () => {
+      test.use({ viewport: on.viewport, hasTouch: on.touch });
+
+      test('a press on a supplier opens the supplier, and the way back marks it', async ({ page }) => {
+        const errors = collectPageErrors(page);
+        await page.goto('/dashboard/suppliers');
+        const row = page.getByTestId('vendor-table').locator('tr[data-row-id]').nth(1);
+        const id = (await row.getAttribute('data-row-id'))!;
+        const amount = row.locator('td').nth(2);
+        const opened = new RegExp(`/dashboard/suppliers/${id}(\\?|$)`);
+        // Before the page is ready a press does nothing, so it is repeated until the address changes.
+        await expect(async () => {
+          if (!opened.test(page.url())) await (on.touch ? amount.tap({ timeout: 2_000 }) : amount.click({ timeout: 2_000 }));
+          await expect(page).toHaveURL(opened, { timeout: 10_000 });
+        }).toPass();
+        await expect(page.getByTestId('supplier-overview')).toBeVisible();
+
+        await page.goBack();
+        await expect(row).toHaveAttribute('data-row-id', id);
+        await expect(row).toHaveAttribute('data-active', 'true');
+        expect(errors).toEqual([]);
+      });
+    });
+  }
 });
 
 async function signIn(context: BrowserContext, page: Page, email: string): Promise<void> {
