@@ -13,7 +13,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import { components } from '@/lib/i18n/messages/components';
 import { supplierPack } from '@/lib/i18n/messages/supplierPack';
 import { trpc } from '@/lib/trpc/client';
-import { dayText, MONTHS, pdfHref, SHARED, type Months, type Pack, type Section } from './model';
+import { beforeVatOnly, dayText, MONTHS, pdfHref, SHARED, type Months, type Pack, type Section } from './model';
 import { ReplySheet, type Draft } from './reply-sheet';
 
 const CARD = 'rounded-card border border-line-rule bg-surface shadow-e1';
@@ -115,7 +115,7 @@ export function PackView({ pack }: { pack: Pack }) {
         <Figure name={t('facts.agreed')} note={agreed ? [t('lines', { count: agreed.lines }), t('beforeVat'), ...(agreed.lines > 0 ? [t('facts.agreedNote')] : [])].join(' · ') : undefined} testId="fact-agreed" none={agreed?.items.length === 0 ? t('agreed.none') : undefined}>
           {agreed && agreed.items.length > 0 ? <Money agorot={agreed.overAgorot} context="tile" /> : null}
         </Figure>
-        <Figure name={t('facts.leak')} note={`${t('gaps', { count: record.leakCount })} · ${t('beforeVat')}`} testId="fact-leak" agorot={record.leakAgorot}>
+        <Figure name={t('facts.leak')} note={[t('gaps', { count: record.leakCount }), ...(beforeVatOnly(record.byType) ? [t('beforeVat')] : [])].join(' · ')} testId="fact-leak" agorot={record.leakAgorot}>
           {record.leakAgorot === null ? null : <Money agorot={record.leakAgorot} context="tile" />}
         </Figure>
         <Figure name={t('facts.full')} note={t('facts.fullNote', { full: deliveries.full, lines: deliveries.lines })} testId="fact-full">
