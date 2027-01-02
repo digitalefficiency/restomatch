@@ -77,7 +77,7 @@ describe('a full sweep with an import diff record', () => {
     expect(await rows()).toEqual(before);
     const [mail] = await digestMail(A);
     expect(P(mail!.subject)).toBe(`מחירון חדש מ${A.supplierName}`);
-    expect(P(mail!.body)).toContain(`מחירון חדש מ${A.supplierName} (12.11.2026): מחיר אחד עלה · ממוצע +3% · הגבוהים: חלב 3% ${M(590, 'he', 2)} → ${M(608, 'he', 2)}`);
+    expect(P(mail!.body)).toContain(`מחירון חדש מ${A.supplierName} (12.11.2026): מחיר אחד עלה · ממוצע +3% · הגבוהים: חלב 3% ${M(590, 'he', 2)} ← ${M(608, 'he', 2)}`);
     expect(P(mail!.body)).not.toMatch(/בחודש/);
     expect((await runPriceAlertSweep(db, A.restaurantId, { now: new Date(now.getTime() + 86_400_000), notify: true })).enqueued).toBe(0);
     const off = { priceCreepDigest: true, contractExpiry: true, priceListDiff: false };

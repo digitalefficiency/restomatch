@@ -211,7 +211,7 @@ export const he = {
     lowConfidence: 'זוהה בביטחון נמוך, בדקו מול המסמך',
     editMode: 'ערכו נתוני סריקה',
     exitEdit: 'סיימו עריכה',
-    rematched: 'הותאמה מחדש · פער {before} → {after}',
+    rematched: 'הותאמה מחדש · פער {before} ← {after}',
     rematchFailed: 'השמירה הצליחה אבל ההתאמה מחדש נכשלה, נסו שוב',
     duplicate: 'ייתכן תשלום כפול: מספר {number} כבר קיים אצל הספק הזה.',
     loadError: 'חלק מהנתונים לא נטען.',

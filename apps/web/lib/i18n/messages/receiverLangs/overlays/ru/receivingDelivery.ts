@@ -145,6 +145,12 @@ export const receivingDelivery: Shape<typeof he> = {
         docNone: 'Ещё не сфотографирован',
         hint: 'Запишите расхождения и в накладной',
       },
+      notClosed: {
+        title: 'Нет связи, приёмка ещё не закрыта',
+        count: 'Подсчёт',
+        kept: '{items}, сохранено в телефоне',
+        next: 'Когда связь вернётся, закройте её на этом экране',
+      },
       done: {
         titleQueued: 'Приёмка закрыта в телефоне',
         sum: '{items}, {rest}',

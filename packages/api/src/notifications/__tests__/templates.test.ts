@@ -101,6 +101,13 @@ describe('email templates', () => {
     expect(html).toContain('₪1,240');
   });
 
+  it('approvalNeededEmail: one gap "was found", two "were found"', () => {
+    const body = (discrepancyCount: number) => approvalNeededEmail({ supplierName: 'תנובה', discrepancyCount, atRiskIls: '₪1,240' });
+    for (const s of [body(1).html, body(1).text]) expect(s).toMatch(/נמצא פער אחד בחשבונית/);
+    expect(body(2).text).toMatch(/נמצאו שני פערים בחשבונית/);
+    expect(body(3).text).toMatch(/נמצאו 3 פערים בחשבונית/);
+  });
+
   it('approvalNeededEmail for a review-only match names no ₪ (money review E)', () => {
     const { subject, html, text } = approvalNeededEmail({ supplierName: 'תנובה', discrepancyCount: 2, atRiskIls: null });
     // W2-13: ICU plural with the Hebrew dual ("2 פערים" → "שני פערים").

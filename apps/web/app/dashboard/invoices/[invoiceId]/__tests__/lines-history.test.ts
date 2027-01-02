@@ -129,6 +129,12 @@ describe('historyItems: a role beside every act, never a name', () => {
       'ההחלטה בוטלה',
     ]);
   });
+
+  it('how the invoice came in: an uploaded file is not one that was typed', () => {
+    const read = (source: string, by: string) => historyItems([{ ...base, kind: 'invoice_read', source, by }] as HistoryEvent[], 'he', 'Asia/Jerusalem')[0]!;
+    expect(read('upload', 'bookkeeper')).toMatchObject({ text: 'החשבונית הועלתה כקובץ', by: 'הנהלת חשבונות' });
+    expect(read('manual', 'bookkeeper')).toMatchObject({ text: 'החשבונית הוקלדה ביד', by: 'הנהלת חשבונות' });
+  });
 });
 
 describe('chainOf: the phone\'s documents', () => {

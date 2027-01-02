@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft, ChefHat } from 'lucide-react';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Card } from '@/lib/components';
+import { BeforeAfter } from '@/lib/components/BeforeAfter';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { recipes as recipesNs } from '@/lib/i18n/messages/recipes';
 import { originalProps } from '@/lib/i18n/original';
@@ -87,13 +88,9 @@ export async function RecipesOverviewCard() {
               </Link>
               <span className="flex items-center gap-4 text-muted">
                 {r.beforeFoodCostBp != null ? (
-                  <bdi dir="ltr" className="tabular-nums">
-                    <bdi>{pct(r.beforeFoodCostBp, locale)}</bdi> → <bdi>{pct(r.afterFoodCostBp, locale)}</bdi>
-                  </bdi>
+                  <BeforeAfter from={pct(r.beforeFoodCostBp, locale)} to={pct(r.afterFoodCostBp, locale)} />
                 ) : (
-                  <bdi dir="ltr" className="tabular-nums">
-                    <bdi>{ils(r.beforeCostAgorot, locale)}</bdi> → <bdi>{ils(r.afterCostAgorot, locale)}</bdi>
-                  </bdi>
+                  <BeforeAfter from={ils(r.beforeCostAgorot, locale)} to={ils(r.afterCostAgorot, locale)} />
                 )}
                 {/* The amount is in ink; only a dish that CROSSED its target gets the T2 badge below. */}
                 <span className="font-semibold text-ink">

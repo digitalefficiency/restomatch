@@ -77,7 +77,7 @@ describe('one message per person', () => {
     expect((await to('owner'))[0]!.body).toMatch(/מחכים להחלטה שלכם: 2 פערים[\s\S]*פערים שעוד אין להם אחראי: 1/);
     expect((await to('manager'))[0]!.body).toMatch(/מחכים להחלטה שלכם: פער אחד/);
     expect((await to('bookkeeper'))[0]!.body).toMatch(/מחכים להחלטה שלכם: פער אחד/);
-    expect((await to('bookkeeper'))[0]!.body).not.toMatch(/אין להם אחראי|נמצאו היום/);
+    expect((await to('bookkeeper'))[0]!.body).not.toMatch(/אין להם אחראי|נמצאו? היום/);
     expect([...(await to('receiver')), ...(await to('chef'))]).toEqual([]);
     expect((await run(MON)).sent).toBe(0);
     expect(await mail()).toHaveLength(3);
@@ -87,7 +87,7 @@ describe('one message per person', () => {
     await gap('M1', 'manager', '2026-11-09T08:00:00Z');
     const body = (await run(MON), await to('owner'))[0]!.body;
     expect(body).toMatch(/מחכים להחלטה שלכם: פער אחד · .*39.* לפני מע״מ/);
-    expect(body).toMatch(/נמצאו היום: פער אחד · .*39.* לפני מע״מ/);
+    expect(body).toMatch(/נמצא היום: פער אחד · .*39.* לפני מע״מ/);
     expect(body).toContain('/dashboard/go?');
   });
 });

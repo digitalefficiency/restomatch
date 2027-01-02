@@ -186,7 +186,7 @@ const HE: Copy = {
     `מחירון חדש מ${n(s.supplierName)} (${day(s.importedOn)}): ${s.risesCount === 1 ? 'מחיר אחד עלה' : `${s.risesCount} מחירים עלו`} · ` +
     `ממוצע ${pctBp(s.avgRiseBp, true)} · הגבוהים: ` +
     s.top
-      .map((t) => `${n(t.name)} ${pctBp(t.changeBp)} ${unitPrice(t.oldListPrice, loc)} → ${unitPrice(t.newListPrice, loc)}`)
+      .map((t) => `${n(t.name)} ${pctBp(t.changeBp)} ${unitPrice(t.oldListPrice, loc)} ← ${unitPrice(t.newListPrice, loc)}`)
       .join(' · '),
   toCatalog: 'למחירון',
   footer: 'ההערכה החודשית מחושבת לפי הכמויות שנקנו לפי החשבוניות ב-90 הימים האחרונים, בהנחה שהמחיר החדש נשאר. זו הערכה בלבד, לא כסף שאבד.',

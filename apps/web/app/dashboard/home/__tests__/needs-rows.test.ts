@@ -87,4 +87,10 @@ describe('"מחכה לך" rows from tasks (W2-08 §5.2)', () => {
     expect(line).toBe('אצלכם הכול מטופל · 4 ממתינים אצל הבעלים · ₪296');
     expect(othersLine([task({})], t, 'he', () => '')).toBeNull();
   });
+
+  it('the bell prints that line under my open tasks too: there it says only who else is waited on', () => {
+    const others = task({ type: 'waiting_on_others', scope: 'others', withRole: 'owner', count: 4, ilsAgorot: 29_600 });
+    expect(othersLine([task({}), others], t, 'he', (a) => `₪${a / 100}`)).toBe('4 ממתינים אצל הבעלים · ₪296');
+    expect(othersLine([task({}), { ...others, count: 1, ilsAgorot: null }], t, 'he', () => '')).toBe('1 ממתין אצל הבעלים');
+  });
 });
