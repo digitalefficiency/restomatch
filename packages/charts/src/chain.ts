@@ -1,7 +1,8 @@
 import { sql, type Database } from '@restomatch/db';
 import { computeClaimedIls, computeLeakHero } from './leak-hero';
 import { parseReportMonth } from './leak-report';
-import { LEAK_FILTER, computeLeakSummary, viewInvoicesSql, type ViewCompare, type ViewSpec } from './leak-views';
+import { readLeakSummary } from './leak-month';
+import { LEAK_FILTER, viewInvoicesSql, type ViewCompare, type ViewSpec } from './leak-views';
 import { computeOwnerKpis } from './owner-kpis';
 
 /**
@@ -125,8 +126,8 @@ export async function computeBranchSnapshot(
   const trendMonths = Math.min(Math.max(options.trendMonths ?? 6, 1), 12);
   const compare = options.compare ?? 'off';
   const spec: ViewSpec = { period: options.spec.period, from: options.spec.from, to: options.spec.to, now: options.spec.now };
-  const current = await computeLeakSummary(db, restaurantId, spec);
-  const previous = compare === 'off' ? null : await computeLeakSummary(db, restaurantId, spec, compare);
+  const current = await readLeakSummary(db, restaurantId, spec);
+  const previous = compare === 'off' ? null : await readLeakSummary(db, restaurantId, spec, compare);
   const kpis = await computeOwnerKpis(db, restaurantId);
 
   const [supplierRes, openRes] = await Promise.all([

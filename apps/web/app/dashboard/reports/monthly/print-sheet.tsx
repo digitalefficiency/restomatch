@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ListChecks, TrendingDown, TrendingUp } from 'lucide-react';
 import { Badge, Card, cn } from '@/lib/components';
@@ -10,7 +11,8 @@ import { overview as overviewNs } from '@/lib/i18n/messages/overview';
 import { reports as reportsNs } from '@/lib/i18n/messages/reports';
 import type { SameDaysChange } from '../../home/same-days';
 import type { createServerCaller } from '@/lib/trpc/server';
-import { openHintKey, type Delta, type NextStep, type ReportStatus, type pctState } from './logic';
+import type { Delta, NextStep, ReportStatus, pctState } from './logic';
+import { Corrections } from './corrections';
 import { rich } from './rich';
 
 /**
@@ -27,16 +29,12 @@ export async function PrintCover({
   coverMonth,
   coverRestaurant,
   status,
-  month,
-  now,
   locale,
 }: {
   kicker: string;
   coverMonth: string;
   coverRestaurant: string;
   status: ReportStatus;
-  month: string;
-  now: Date;
   locale: Locale;
 }) {
   const t = await getT(reportsNs);
@@ -53,13 +51,11 @@ export async function PrintCover({
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Badge tone="neutral">
               <span>
-                {status.state === 'closed'
-                  ? t('status.closed', { date: day(status.closedOn) })
-                  : t('status.open', { date: day(status.asOf) })}
+                {t(`status.${status.state}`, { date: status.date ? day(status.date) : '' })}
               </span>
             </Badge>
             <span className="text-xs text-muted">
-              {status.state === 'closed' ? t('status.closedHint') : t(openHintKey(month, now))}
+              {t(`status.${status.state}Hint`)}
             </span>
           </div>
         </div>
@@ -70,6 +66,7 @@ export async function PrintCover({
 
 export async function PrintProof(p: {
   data: ReportData;
+  closed: ComponentProps<typeof Corrections>['close'] | null;
   month: string;
   offset: number;
   locale: Locale;
@@ -83,6 +80,7 @@ export async function PrintProof(p: {
 }) {
   const {
     data,
+    closed,
     month,
     offset,
     locale,
@@ -189,19 +187,26 @@ export async function PrintProof(p: {
         ) : null}
       </Card>
 
-      {/* T4 — pending invoices: neutral, never an alarm. */}
-      <Card padding="lg" className="bg-surface-2">
-        <p className="text-sm font-semibold text-ink">{t('proof.pendingTitle')}</p>
-        <p className="mt-1 text-sm text-muted">
-          {data.pendingLinkCount > 0
-            ? t('proof.pending', { count: data.pendingLinkCount })
-            : t('proof.pendingNone')}
-        </p>
-      </Card>
+      {closed ? (
+        <Corrections close={closed} locale={locale} print />
+      ) : (
+        /* T4 — pending invoices: neutral, never an alarm. */
+        <Card padding="lg" className="bg-surface-2">
+          <p className="text-sm font-semibold text-ink">{t('proof.pendingTitle')}</p>
+          <p className="mt-1 text-sm text-muted">
+            {data.pendingLinkCount > 0
+              ? t('proof.pending', { count: data.pendingLinkCount })
+              : t('proof.pendingNone')}
+          </p>
+        </Card>
+      )}
 
       {/* What happened to the money: green only for what came back; asked for is ink, still open is neutral. */}
       <section>
-        <p className="mb-3 text-base font-semibold text-ink">{t('proof.moneyTitle')}</p>
+        <p className="mb-3 text-base font-semibold text-ink">
+          {t('proof.moneyTitle')}
+          {closed ? <span className="ms-2 text-xs font-normal text-muted">{t('path.asOf', { date: formatDate(data.generatedAt, locale) })}</span> : null}
+        </p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <MetricTile
             label={t('proof.claimed')}

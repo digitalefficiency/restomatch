@@ -16,7 +16,8 @@ import { THIS_MONTH, sameDaysChange } from '../../home/same-days';
 import { discrepancyLabel, displayName } from '../../approvals/vocab';
 import { HomeSection, Suspense, forcedFailures } from '../../home/section';
 import { MonthPicker } from './month-picker';
-import { pathParts } from './path';
+import { Corrections } from './corrections';
+import { closedPathParts, pathParts, type ClosedPathPart } from './path';
 import { PrintCover, PrintProof } from './print-sheet';
 import { PathSkeleton, ReportSkeleton } from './skeleton';
 import {
@@ -34,6 +35,7 @@ import {
   pctState,
   previousMonth,
   reportHref,
+  sentLine,
   statusOf,
   toAgorot,
   totalsOf,
@@ -51,11 +53,10 @@ const textLink =
  * המספר וההוכחה · לפי ספק וסוג · כך זה נשלח — replacing the proof sheet, the
  * leak report, the monthly cards and the e-mail digest as separate pages.
  *
- * The number is the report's own (`monthlyReport.preview`: the frozen snapshot
- * once the month closed, else live), shown once. The by-supplier/type rows are
- * the live breakdown (`monthlyReport.breakdown`) and must add up to it; when a closed
- * month's live rows no longer do, a neutral note says so (the number never
- * restates). Owner, manager and bookkeeper (I3: she reads, read-only), flag `monthlyReport`. Read-only: nothing is sent.
+ * The number is the report's own (`monthlyReport.preview`), shown once, and the
+ * by-supplier/type rows (`monthlyReport.breakdown`) add up to it. A month closes once: from
+ * then on both are as they were at the closing, and what changed since is listed beside them
+ * (`corrections.tsx`), never in them. What the e-mail said is only in "כך זה נשלח". Owner, manager and bookkeeper (I3: she reads, read-only), flag `monthlyReport`. Read-only: nothing is sent.
  *
  * DS3-08: one head row, one band with the number, then the money's path in parts that add up to it. The flag is read before
  * anything is streamed (a real 404); the report streams behind its skeleton on the first load only. The printed page is
@@ -100,9 +101,10 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
   // The e-mail / WhatsApp text in the viewer's language (the snapshot data is the same).
   const sentLocale = tab === 'sent' ? locale : 'he';
   const sentPreview = sentLocale !== 'he' ? await caller.monthlyReport.preview({ month, locale: sentLocale }) : preview;
-  const { data, frozen } = preview;
+  const { data, close } = preview;
+  const closed = close.state === 'closed' ? close : null;
 
-  const status = statusOf({ frozen, generatedAt: data.generatedAt }, now);
+  const status = statusOf(close);
   const monthName = formatDate(`${month}-15T12:00:00Z`, locale, { month: 'long', year: 'numeric' });
   const day = (iso: string) => formatDate(iso, locale);
   const num = (n: number) => formatNumber(n, locale);
@@ -124,7 +126,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
         {coverText([t('printHeader', { month: coverMonth!, restaurant: coverRestaurant! })])[0]}
       </p>
 
-      <PrintCover kicker={kicker!} coverMonth={coverMonth!} coverRestaurant={coverRestaurant!} status={status} month={month} now={now} locale={locale} />
+      <PrintCover kicker={kicker!} coverMonth={coverMonth!} coverRestaurant={coverRestaurant!} status={status} locale={locale} />
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 print:hidden" data-testid="report-cover">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -133,7 +135,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
           </h1>
           <Badge tone="neutral">
             <span data-testid="report-status" data-state={status.state}>
-              {status.state === 'closed' ? t('status.closed', { date: day(status.closedOn) }) : t('status.open', { date: day(status.asOf) })}
+              {t(`status.${status.state}`, { date: status.date ? day(status.date) : '' })}
             </span>
           </Badge>
         </div>
@@ -149,6 +151,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
           />
           <PrintButton label={t('print')} />
         </div>
+        {status.state === 'updating' ? <p className="w-full text-body-sm text-fg-secondary">{t('status.updatingHint')}</p> : null}
       </div>
 
       <nav aria-label={t('tabsLabel')} className="flex gap-1 overflow-x-auto border-b border-line-rule px-1" data-testid="report-tabs">
@@ -193,7 +196,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
       !open && prevOffset >= -24 ? caller.owner.leakHero({ monthOffset: prevOffset }).catch(() => null) : Promise.resolve(null),
       named,
     ]);
-    const delta = deltaOf(data.leakAgorot, prevHero && prevHero.leakIls !== null ? toAgorot(prevHero.leakIls) : null);
+    const delta = deltaOf(data.leakAgorot, prevHero);
     const current = pair ? heroWithMoney(pair.current) : null;
     const sameDays = current ? sameDaysChange(current, pair?.previous ? heroWithMoney(pair.previous) : null, tHome, locale) : null;
     const prevName = formatDate(`${previousMonth(month)}-15T12:00:00Z`, locale, { month: 'long' });
@@ -214,6 +217,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
         <PrintProof
           {...{
             data,
+            closed,
             month,
             offset,
             locale,
@@ -290,9 +294,14 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
               ) : null}
               <p>{t('proof.number', { withLeak: data.invoicesWithLeak, total: data.invoiceCount })}</p>
               {share === 'thin' ? <p data-testid="report-thin">{tHome('hero.thinBase', { count: data.checkedInvoiceCount ?? 0 })}</p> : null}
-              <p data-testid="report-pending">{data.pendingLinkCount > 0 ? t('proof.pending', { count: data.pendingLinkCount }) : t('proof.pendingNone')}</p>
+              {/* Of a closed month this is no longer true: linked later, it is a correction, not spend to come. */}
+              {closed ? null : (
+                <p data-testid="report-pending">{data.pendingLinkCount > 0 ? t('proof.pending', { count: data.pendingLinkCount }) : t('proof.pendingNone')}</p>
+              )}
             </div>
           </section>
+
+          {closed ? <Corrections close={closed} locale={locale} /> : null}
 
           <HomeSection name="report-path" fallback={<PathSkeleton />} forceFail={fail.has('path')}>
             <MoneyPath live={live} />
@@ -324,13 +333,15 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
     );
   }
 
-  /** Where the month's leak stands today: parts that add up to it, each one leading to its list. */
+  /** Where the month's leak stands (a closed month: stood at the closing, and today beside it): parts that add up to it, each leading to its list. */
   async function MoneyPath({ live }: { live: ReturnType<typeof caller.monthlyReport.breakdown> }) {
-    const { path } = await live;
+    const { path, pathToday } = await live;
     const tracked = data.recoveryTracked !== false;
-    const parts = pathParts(path, { tracked: flags.recovery });
-    const gap = path.heroAgorot - data.leakAgorot;
-    const back = parts.find((p) => p.key === 'returned')?.agorot ?? 0;
+    const track = { tracked: flags.recovery };
+    const parts: ClosedPathPart[] = pathToday ? closedPathParts(path, pathToday, track) : pathParts(path, track).map((p) => ({ ...p, todayAgorot: null }));
+    const returned = parts.find((p) => p.key === 'returned');
+    const back = returned?.todayAgorot ?? returned?.agorot ?? 0;
+    const empty = path.heroAgorot === 0 && !pathToday?.heroAgorot;
     const bar = {
       undecided: 'bg-viz-prev',
       decided: 'bg-fg-tertiary',
@@ -350,9 +361,9 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
           <h2 id="report-money" className="text-title-sm text-fg">
             {t('proof.moneyTitle')}
           </h2>
-          {frozen && path.heroAgorot > 0 ? <p className="text-caption text-fg-tertiary">{t('path.asOf', { date: day(now.toISOString()) })}</p> : null}
+          {closed && !empty ? <p className="text-caption text-fg-tertiary">{t('path.atClosing')}</p> : null}
         </div>
-        {path.heroAgorot === 0 ? (
+        {empty ? (
           <p className="mt-1 pb-1 text-body-sm text-fg-secondary">{t('by.none')}</p>
         ) : (
           <>
@@ -371,9 +382,18 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                     <span className={cn('text-metric-md tabular-nums', p.agorot === 0 ? 'text-fg-tertiary' : p.key === 'returned' ? 'text-gold' : 'text-fg')}>
                       <Money agorot={p.agorot} context="inline" decimals={2} locale={locale} />
                     </span>
+                    {p.todayAgorot !== null ? (
+                      <span
+                        className={cn('text-caption max-sm:w-full', p.key === 'returned' && p.todayAgorot > 0 ? 'text-gold' : 'text-fg-secondary')}
+                        data-testid="report-path-today"
+                        data-agorot={p.todayAgorot}
+                      >
+                        {rich(t('path.today', { amount: '{amount}' }), { amount: <Money agorot={p.todayAgorot} context="inline" decimals={2} locale={locale} /> })}
+                      </span>
+                    ) : null}
                   </>
                 );
-                const box = '-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-control px-2 py-1.5 sm:flex-col sm:items-start sm:justify-start sm:gap-0.5';
+                const box = '-mx-2 flex min-h-11 flex-wrap items-center justify-between gap-x-2 rounded-control px-2 py-1.5 sm:flex-col sm:flex-nowrap sm:items-start sm:justify-start sm:gap-0.5';
                 return (
                   <li key={p.key} data-testid="report-path-part" data-part={p.key} data-agorot={p.agorot} className="border-b border-line-rule last:border-0 sm:border-0">
                     {p.href ? (
@@ -389,14 +409,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
             </ol>
           </>
         )}
-        {gap !== 0 ? (
-          <p className="mt-1 text-caption text-fg-secondary" data-testid="report-path-restated">
-            {rich(t('by.restatedNote', { amount: '{amount}', gap: '{gap}' }), {
-              amount: <Money agorot={data.leakAgorot} context="inline" decimals={2} locale={locale} />,
-              gap: <Money agorot={Math.abs(gap)} context="inline" decimals={2} locale={locale} />,
-            })}
-          </p>
-        ) : null}
+        {pathToday && pathToday.heroAgorot !== path.heroAgorot ? <p className="mt-1 text-caption text-fg-secondary">{t('path.todayHint')}</p> : null}
         {tracked && data.returnedAgorot !== back && data.returnedAgorot > 0 ? (
           <p className="mt-1 text-caption text-fg-secondary" data-testid="report-returned-all" data-agorot={data.returnedAgorot}>
             {rich(t('path.returnedAll', { amount: '{amount}' }), {
@@ -452,22 +465,12 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
       report.byType.map((r) => r.amountIls),
       data.leakAgorot,
     );
-    const liveGap = toAgorot(report.hero.leakIls) - data.leakAgorot;
     const breakdown = `/dashboard/leaks/breakdown${offset ? `?m=${offset}` : ''}`;
     const th = 'py-2 pe-3 font-semibold';
 
     return (
       <div className="space-y-6" data-testid="report-by">
-        {frozen && liveGap !== 0 ? (
-          <Card padding="md" className="bg-surface-2" data-testid="report-restated-note">
-            <p className="text-sm text-muted">
-              {rich(t('by.restatedNote', { amount: '{amount}', gap: '{gap}' }), {
-                amount: <Money agorot={data.leakAgorot} context="inline" decimals={2} locale={locale} />,
-                gap: <Money agorot={Math.abs(liveGap)} context="inline" decimals={2} locale={locale} />,
-              })}
-            </p>
-          </Card>
-        ) : null}
+        {closed ? <p className="text-body-sm text-fg-secondary" data-testid="report-by-closed">{t('by.atClosing', { date: day(closed.closedAt) })}</p> : null}
 
         {bySupplier.length === 0 && report.byType.length === 0 ? (
           <Card padding="lg">
@@ -597,7 +600,7 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                 </tfoot>
               </table>
             </div>
-            {!frozen && typeTotal.gapAgorot > 0 ? (
+            {typeTotal.gapAgorot > 0 ? (
               <p className="mt-2 text-xs text-muted" data-testid="report-cap-note">
                 {rich(t('by.capNote', { amount: '{amount}' }), {
                   amount: <Money agorot={typeTotal.gapAgorot} context="inline" decimals={2} locale={locale} />,
@@ -613,7 +616,8 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
   /* ───────────────────────── כך זה נשלח ───────────────────────── */
   async function SentTab() {
     const digest = flags.monthlyDigestPreview ? await caller.monthlyReport.digest({ month, locale }).catch(() => null) : null;
-    const { email, whatsapp } = sentPreview;
+    const { email, whatsapp, sent } = sentPreview;
+    const line = digest ? sentLine(sent, digest.sendOn, now) : null;
     const pdfLink = 'inline-flex min-h-11 items-center gap-1.5 rounded-control border border-line bg-surface-2 px-3 py-2 text-sm font-semibold text-ink hover:border-primary/40';
 
     return (
@@ -649,13 +653,22 @@ async function MonthReport({ searchParams }: { searchParams: SearchParams }) {
                 <dd className="text-ink" dir="ltr">
                   {digest.to.length ? digest.to.join(', ') : <span dir="auto">{t('sent.noRecipient')}</span>}
                 </dd>
-                <dt className="sr-only">{t('sent.sendOn', { date: '' })}</dt>
-                <dd className="col-span-2 text-muted">
-                  {frozen ? t('sent.sentOn', { date: day(data.generatedAt) }) : t('sent.sendOn', { date: day(`${digest.sendOn}T09:00:00Z`) })}
-                </dd>
+                {line ? (
+                  <>
+                    <dt className="sr-only">{t(line.key, { date: '' })}</dt>
+                    <dd className="col-span-2 text-muted" data-testid="report-sent-line">
+                      {t(line.key, { date: day(line.date) })}
+                    </dd>
+                  </>
+                ) : null}
               </>
             ) : null}
           </dl>
+          {closed && sent && sent.leakAgorot !== data.leakAgorot ? (
+            <p className="mt-2 text-sm text-muted" data-testid="report-sent-differs">
+              {t('sent.differs')}
+            </p>
+          ) : null}
           <iframe
             title={t('sent.emailFrame')}
             srcDoc={email.html}

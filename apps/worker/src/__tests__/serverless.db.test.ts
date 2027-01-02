@@ -412,8 +412,8 @@ describe('(d) scheduled tasks: the job row is the per-slot marker', () => {
 
   it('the cron tick beats the heartbeat, fires what is due and runs it', async () => {
     await qsql`DELETE FROM job_queue`;
-    // 01:30:30 IL: only the every-N schedules are due (no daily slot within its window).
-    const tick = await runServerlessTick({ budgetMs: 60_000, heartbeatHost: 'vercel-cron', sql: qsql, now: at('2026-11-12T23:30:30Z') });
+    // 01:30:30 IL: only the every-N schedules are due (no daily slot within its 6 h, no monthly one within its 3 days).
+    const tick = await runServerlessTick({ budgetMs: 60_000, heartbeatHost: 'vercel-cron', sql: qsql, now: at('2026-11-19T23:30:30Z') });
     expect(tick.ok).toBe(true);
     expect([...tick.scheduled].sort()).toEqual(['ocr-sweep-5m', 'outbox-dispatch-60s']);
     expect(tick.jobs).toMatchObject({ ran: 2, done: 2, failed: 0, byQueue: { 'outbox-dispatch': 1, 'ocr-sweep': 1 } });

@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { and, eq, inArray, invoices, restaurants, sql, type Database } from '@restomatch/db';
-import { creditNoteDocumentSql, creditNoteWaitingSql, heldNonPurchaseSql, recordedDeliveryNoteSql } from '@restomatch/charts';
+import { creditNoteDocumentSql, creditNoteWaitingSql, heldNonPurchaseSql, readLeakMonthClose, recordedDeliveryNoteSql, type LeakMonthClose } from '@restomatch/charts';
 import { invoiceStatesForMonth } from '../invoices/state';
 import { featureEnabled } from '../lib/features';
 import { zonedMidnight } from '../ledger/months';
@@ -56,6 +56,8 @@ export interface CloseChecklist {
    * not recorded yet (the credits desk), and delivery notes, quotes and receipts (the register).
    */
   heldDocuments: { creditNotes: number; other: number };
+  /** Are the month's GAPS closed (the month report's own status, charts leak-month.ts)? Says nothing of the steps above. */
+  gapsClose: LeakMonthClose;
 }
 
 async function settingsOf(db: Database, restaurantId: string) {
@@ -190,10 +192,11 @@ export const closeRouter = router({
       if (monthOffset > 0 || monthOffset < -MAX_BACK) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: `month out of range (last ${MAX_BACK} months, no future)` });
       }
-      const [inv, notes] = await Promise.all([
+      const [inv, notes, gapsClose] = await Promise.all([
         invoiceFigures(ctx.db, rid, monthOffset, now),
         featureEnabled(settings, 'supplierLedger') ? uncoveredNotes(ctx.db, rid, start, end) : Promise.resolve(null),
+        readLeakMonthClose(ctx.db, rid, input.month, now),
       ]);
-      return { month: input.month, timezone: tz, monthOffset, ...inv, deliveryNotes: notes };
+      return { month: input.month, timezone: tz, monthOffset, ...inv, deliveryNotes: notes, gapsClose };
     }),
 });
