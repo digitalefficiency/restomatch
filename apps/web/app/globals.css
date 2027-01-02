@@ -1270,6 +1270,10 @@ dialog,
 :where(dialog.rm-sheet) {
   max-height: none;
 }
+/* Large text enlarges a sheet with the content it stands in, and the screen does not grow with it. */
+.rm-text-zoom dialog.rm-sheet {
+  max-height: calc((100dvh - 0.75rem) / var(--text-zoom, 1));
+}
 dialog.rm-sheet {
   max-width: none;
 }

@@ -61,7 +61,7 @@ export function ShortcutSheet({
         onClose();
       }}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="fixed inset-x-0 top-[12vh] z-sheet m-0 mx-auto w-[min(520px,calc(100vw-2rem))] rounded-overlay border border-line bg-surface p-5 text-ink shadow-e3 backdrop:bg-ink/40"
+      className="fixed inset-x-0 top-[12vh] z-sheet m-0 mx-auto max-h-[calc(88dvh-1rem)] w-[min(520px,calc(100vw-2rem))] rounded-overlay border border-line bg-surface p-5 text-ink shadow-e3 backdrop:bg-ink/40"
     >
       {open ? (
         <>

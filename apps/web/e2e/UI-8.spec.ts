@@ -168,7 +168,7 @@ async function places(page: Page) {
         : width - b.x - b.width > 40
           ? { x: (width + b.x + b.width) / 2, y: height / 2 }
           : null;
-  return { ground, inside: { x: b.x + b.width / 2, y: Math.min(height - 40, b.y + b.height / 2) }, top: b.y };
+  return { ground, inside: { x: b.x + b.width / 2, y: Math.min(height - 40, b.y + b.height / 2) }, top: b.y, below: b.y + b.height - height };
 }
 
 /** Everything a person does that moves a page, and by how much it moved. */
@@ -204,7 +204,9 @@ async function tryToMove(page: Page): Promise<Record<string, number>> {
   }
   await page.keyboard.press('PageDown');
   await look('page down');
-  // A press on plain text takes the focus from the field or the button that had it.
+  // A press on plain text takes the focus from the field or the button that had it. A window without a list of its own scrolls as a whole.
+  const words = windowOf(page).locator('h2').filter({ visible: true }).first();
+  if (await words.count()) await words.evaluate((e) => e.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
   const b = await title(page);
   if (b) {
     await press(page, { x: b.x + b.width - 6, y: b.y + b.height / 2 });
@@ -279,7 +281,7 @@ const CASES: Case[] = [
   { name: '"more"', who: 'owner', path: order, at: [390], open: (page) => press(page, seen(page, MORE)), focus: MORE },
   { name: 'the notifications', who: 'owner', path: order, open: (page) => press(page, seen(page, '[data-testid=bell-trigger]')), ways: ['escape', 'ground'], focus: '[data-testid=bell-trigger]' },
   { name: 'the search', who: 'owner', path: order, open: (page) => page.keyboard.press('Control+KeyK'), ways: ['escape', 'ground'], focus: null },
-  { name: 'the shortcuts', who: 'owner', path: order, at: [1440], open: (page) => page.keyboard.press('Shift+Slash'), ways: ['escape', 'ground'], focus: null },
+  { name: 'the shortcuts', who: 'owner', path: order, at: [1440], open: (page) => page.keyboard.press('Shift+Slash'), focus: null },
   { name: 'the filter of the leaks', who: 'owner', path: () => `/dashboard/leaks?${lately()}`, at: [390], opener: '[data-testid=view-filter]' },
   { name: 'a line of the leaks', who: 'owner', path: () => `/dashboard/leaks?${lately()}`, at: [390], opener: '[data-testid=leak-row] button' },
   { name: 'another supplier for an order', who: 'chef', path: () => `/dashboard/orders/new?supplier=${supplierId}`, opener: '[data-testid=change-supplier]' },
@@ -344,8 +346,9 @@ for (const c of CASES) {
 
       await open();
       expect(await frame(page), 'the page, its head and its bar').toEqual(before);
-      expect((await places(page)).top, 'the top of the window is on the screen').toBeGreaterThanOrEqual(0);
-      const { ground } = await places(page);
+      const { ground, top, below } = await places(page);
+      expect(top, 'the top of the window is on the screen').toBeGreaterThanOrEqual(0);
+      expect(below, 'and so is its bottom').toBeLessThanOrEqual(0.5);
       const head = (await windowOf(page).evaluate((w) => w.matches('.rm-sheet'))) ? await title(page) : null;
       const moved = await tryToMove(page); // a space closes the panel at the side: it is opened again below
       expect(moved).toEqual(nothing(moved));
@@ -415,6 +418,28 @@ test('1100: the menu that lies over the page holds it too', async ({ baseURL }) 
   expect(await scrollY(page)).toBe(from);
   await page.context().close();
 });
+
+for (const width of [390, 1440] as Width[]) {
+  test(`${width}: in large text a tall window ends under the top of the screen too`, async ({ browser, baseURL }) => {
+    const page = await as(browser, baseURL!, 'receiver', width);
+    await page.context().addCookies([{ name: 'rm_text', value: 'large', url: baseURL! }]);
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await seen(page, '[data-testid=walk-in-open]').evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await press(page, seen(page, '[data-testid=walk-in-open]'));
+    await opened(page);
+    const whole = async (which: string) => {
+      const { top, below } = await places(page);
+      expect(top, which).toBeGreaterThanOrEqual(0);
+      expect(below, which).toBeLessThanOrEqual(0.5);
+    };
+    await whole('a window that fills the screen');
+    await page.addStyleTag({ content: 'dialog[open] .overflow-y-auto::after { content: ""; display: block; height: 2000px; }' });
+    expect(await windowOf(page).evaluate((w) => w.classList.replace('h-[92dvh]', 'max-h-[calc(100dvh-0.75rem)]'))).toBe(true);
+    await whole('a window as tall as its content');
+    await page.context().close();
+  });
+}
 
 test('a window over a window: the page stays until the last one is closed', async ({ browser, baseURL }) => {
   const page = await as(browser, baseURL!, 'owner', 390);
