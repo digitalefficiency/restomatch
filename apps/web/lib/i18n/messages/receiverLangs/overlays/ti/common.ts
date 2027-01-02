@@ -140,6 +140,7 @@ export const common: Shape<CommonReceiverSlice> = {
       contracts: 'ውዕላትን ዋጋታትን',
       recipes: 'ዋጋ ምግቢ',
       inventory: 'ቆጸራ ክዝና',
+      close: 'ምዕጻው ወርሒ', // review
       exports: 'ምዕጻው ወርሒን ምውጻእን',
       integrations: 'ምትእስሳራት',
       team: 'ጉጅለ',

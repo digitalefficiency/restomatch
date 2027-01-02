@@ -4,6 +4,7 @@ import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Badge, Card } from '@/lib/components';
+import { BeforeAfter } from '@/lib/components/BeforeAfter';
 import { Money } from '@/lib/components/money';
 import { useT } from '@/lib/i18n/client';
 import { catalog as catalogNs } from '@/lib/i18n/messages/catalog';
@@ -81,8 +82,10 @@ export function WhatChanges({ diff, stale }: { diff: Diff; stale: boolean }) {
                   {l.basisChanged && <span className="ms-1 text-xs text-subtle">{t('import.diff.basisChanged')}</span>}
                 </span>
                 <span className="shrink-0 text-end">
-                  {l.beforeUnits != null && <Money agorot={unitsToAgorot(l.beforeUnits)} />} →{' '}
-                  {l.afterUnits != null && <Money agorot={unitsToAgorot(l.afterUnits)} className="font-semibold" />}
+                  <BeforeAfter
+                    from={l.beforeUnits != null && <Money agorot={unitsToAgorot(l.beforeUnits)} />}
+                    to={l.afterUnits != null && <Money agorot={unitsToAgorot(l.afterUnits)} className="font-semibold" />}
+                  />
                   {l.monthlyImpactAgorot !== 0 && (
                     <span className="ms-2 text-xs text-subtle">
                       ({l.monthlyImpactAgorot > 0 ? '+' : '−'}

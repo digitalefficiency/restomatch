@@ -6,7 +6,8 @@ import type { UserRole } from '@restomatch/db';
 import { auth } from '@/auth';
 import { Card, LinkButton } from '@/lib/components';
 import { RefreshCw } from 'lucide-react';
-import { getLocale, getT } from '@/lib/i18n/server';
+import { baseLocaleOf } from '@/lib/i18n/config';
+import { getAppLocale, getT } from '@/lib/i18n/server';
 import { common } from '@/lib/i18n/messages/common';
 import { originalProps } from '@/lib/i18n/original';
 import { forbiddenFrom, forbiddenOutcome, screenKeyForPath } from '@/lib/net/access';
@@ -44,7 +45,7 @@ export default async function ForbiddenPage({
   if (!session?.user?.id) redirect('/login');
   const [t, locale, memberships] = await Promise.all([
     getT(common),
-    getLocale(),
+    getAppLocale(),
     createServerCaller().then((c) => c.onboarding.myMemberships()),
   ]);
   const from = forbiddenFrom(rawFrom) ?? '/dashboard';
@@ -184,7 +185,7 @@ export default async function ForbiddenPage({
             className="min-h-[44px]"
             data-testid="forbidden-next-step"
           >
-            {lens ? lens.nextStep.label[locale] : t('shell.forbidden.home')}
+            {lens ? lens.nextStep.label[baseLocaleOf(locale)] : t('shell.forbidden.home')}
           </LinkButton>
         </div>
       </Card>

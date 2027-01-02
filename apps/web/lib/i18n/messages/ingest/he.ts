@@ -24,7 +24,7 @@ export const he = {
     filters: { all: 'הכול', needs_review: 'ממתין לבדיקה', errors: 'שגיאות' },
     /** One tab that is empty (UNSLOP-09, item 24): it says what is missing there, no more. */
     emptyView: { needs_review: 'אין מסמכים שממתינים לבדיקה', errors: 'אין שגיאות' },
-    emptyTitle: 'עדיין לא התקבלו חשבוניות',
+    emptyTitle: 'עדיין לא הגיעו חשבוניות בוואטסאפ או במייל',
     emptyDescription: 'הגדירו כתובת מייל או מספר וואטסאפ ב"{settings}", ושלחו אליהם חשבונית לניסיון.',
     from: 'מאת {sender}',
     unknownSender: 'שולח לא מוכר',
