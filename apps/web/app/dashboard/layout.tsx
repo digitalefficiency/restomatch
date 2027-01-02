@@ -4,7 +4,7 @@ import { originalProps } from '@/lib/i18n/original';
 import { auth, signOut } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { ToastProvider } from '@/lib/components';
-import { getLocale, getT } from '@/lib/i18n/server';
+import { getAppLocale, getT } from '@/lib/i18n/server';
 import { PersistingLanguagePicker } from '@/lib/i18n/PersistingLanguagePicker';
 import { LocaleSwitcher } from '@/lib/i18n/LocaleSwitcher';
 import { nav } from '@/lib/i18n/messages/nav';
@@ -69,7 +69,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     caller.onboarding.myMemberships(),
     getT(nav),
     getT(navShell),
-    getLocale(),
+    getAppLocale(),
     isPlatformAdmin(userId).catch(() => false),
     cookies(),
     headers(),

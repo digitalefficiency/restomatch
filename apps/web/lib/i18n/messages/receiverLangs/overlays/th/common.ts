@@ -140,6 +140,7 @@ export const common: Shape<CommonReceiverSlice> = {
       contracts: 'สัญญาและราคา',
       recipes: 'ต้นทุนต่อจาน',
       inventory: 'นับสต็อก',
+      close: 'ปิดเดือน', // review
       exports: 'ปิดเดือนและส่งออก',
       integrations: 'การเชื่อมต่อ',
       team: 'ทีมงาน',

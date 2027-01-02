@@ -59,7 +59,7 @@ import { SUBMIT_RECEIPT_KIND, receiptGroup, type SubmitReceiptPayload } from '@/
 import { enqueue, idbOutboxStore, outboxKey } from '@/lib/pwa/outbox';
 import { ReceiptSummary } from './receipt-summary';
 import { dockGaps, restoredMark } from './_dock';
-import type { DocState } from './dock-close-sheet';
+import { DockNotClosedSheet, type DocState } from './dock-close-sheet';
 import { DeliveryNoteField } from './delivery-note-field';
 import { DockCount } from './dock-count';
 import { DockDone } from './dock-done';
@@ -230,6 +230,8 @@ export function ReceivingWizard({
   const [resumed, setResumed] = useState(false);
   const [closing, setClosing] = useState(false);
   const [footerError, setFooterError] = useState<string | null>(null);
+  /** A close that had no connection to start with: the sheet that says so, until the connection is back. */
+  const [notClosed, setNotClosed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [leaveAsk, setLeaveAsk] = useState<LeaveTarget | null>(null);
   const [next, setNext] = useState<{ poId: string; label: string } | null>(null);
@@ -539,6 +541,8 @@ export function ReceivingWizard({
    * says so by the close; the next action tries again. Resolves to the receipt id, or null.
    */
   const startingRef = useRef<Promise<string | null> | null>(null);
+  /** Was it the connection that kept the receipt from starting last time? */
+  const noSignalRef = useRef(false);
   function startCountReceipt(): Promise<string | null> {
     // Known with its lines: nothing to do. (The photo queue may have started it without them.)
     if (grIdRef.current && Object.keys(grLineIdByKeyRef.current).length > 0) return Promise.resolve(grIdRef.current);
@@ -568,14 +572,17 @@ export function ReceivingWizard({
         }
         writePreCount(null); // the line outbox holds them now
         setFooterError(null);
+        setNotClosed(false);
         return id;
       } catch (err) {
         // Expired session: the re-auth sheet (a start is a mutation: the next tap starts it again,
         // never a replay). No signal: "no connection". Anything else says what the server said.
         const expired = isSessionExpired(err);
         if (expired) requestReauth();
+        noSignalRef.current = !expired && isTransientFailure(err);
+        if (!noSignalRef.current) setNotClosed(false); // it speaks of the connection only
         setFooterError(
-          expired ? td('delivery.count.sessionExpired') : isTransientFailure(err) ? td('delivery.count.offline') : errorText(err, t, locale),
+          expired ? td('delivery.count.sessionExpired') : noSignalRef.current ? td('delivery.count.offline') : errorText(err, t, locale),
         );
         return null;
       } finally {
@@ -1139,8 +1146,12 @@ export function ReceivingWizard({
   async function submit(started: string | null = null) {
     // Count first: the receipt starts on the first action; a close before it exists starts it now.
     if (countFirst && !started && (!grIdRef.current || Object.keys(grLineIdByKeyRef.current).length === 0) && !readOnly && result) {
+      setClosing(true);
       const id = await startCountReceipt();
+      setClosing(false);
       if (id) await submit(id);
+      // Nothing closed. Without a connection a sheet says so and what is kept; anything else the line by the button said.
+      else setNotClosed(noSignalRef.current);
       return;
     }
     const grId = started ?? grIdRef.current;
@@ -1529,6 +1540,14 @@ export function ReceivingWizard({
         </DockDone>
       ) : null}
 
+      <DockNotClosedSheet
+        open={notClosed}
+        items={preCountUnsent}
+        doc={docState}
+        onBack={() => setNotClosed(false)}
+        // The sheet just said what leaving leaves here: no second question.
+        onList={() => leave({ kind: 'href', href: listHref })}
+      />
       <LeaveSheet
         target={leaveAsk}
         count={unsent + preCountUnsent}

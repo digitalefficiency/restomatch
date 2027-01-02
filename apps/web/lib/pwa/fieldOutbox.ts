@@ -31,6 +31,7 @@ import {
   OUTBOX_EVENT,
   enqueue,
   registerStoreMirror,
+  removeSettled,
   type StoreMirror,
   idbOutboxStore,
   outboxKey,
@@ -261,9 +262,8 @@ async function mirrorRows(store: OutboxStore, legacyKey: string, rows: GrLinePay
     }, { idempotencyKey: GR_LINE_KIND.idempotencyKey(row) });
   }
   // Rows this screen no longer holds were acked (or discarded / the receipt closed): drop their mirror.
-  for (const item of await store.list()) {
-    if (item.kind === 'grLine' && item.meta?.legacyKey === legacyKey && !keep.has(item.key)) await store.remove(item.key);
-  }
+  const gone = (await store.list()).filter((i) => i.kind === 'grLine' && i.meta?.legacyKey === legacyKey && !keep.has(i.key));
+  await removeSettled(store, gone.map((i) => i.key));
 }
 
 /**

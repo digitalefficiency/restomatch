@@ -171,13 +171,13 @@ describe('end-of-day report dedupe on the Israel day (DB)', () => {
     expect((await processEndOfDayReport(job({ restaurantId: rid, forDate: SAT_1900 }))).sent).toBe(1);
     const [sat] = await bodies();
     expect(sat!.dedupe_key).toBe(keyOf('2026-11-14'));
-    expect(sat!.body).toContain('נמצאו ביומיים האחרונים: פער אחד');
-    expect(sat!.body).not.toContain('נמצאו היום');
+    expect(sat!.body).toContain('נמצא ביומיים האחרונים: פער אחד');
+    expect(sat!.body).not.toMatch(/נמצאו? היום/);
 
     // A Sunday tells its own day only.
     await sql`delete from notifications_outbox where restaurant_id = ${rid}`;
     await processEndOfDayReport(job({ restaurantId: rid, forDate: SUN_1900 }));
-    expect((await bodies())[0]!.body).not.toMatch(/נמצאו/);
+    expect((await bodies())[0]!.body).not.toMatch(/נמצאו? /);
     await sql`delete from discrepancies where id = ${friday!.id}`;
   });
 });

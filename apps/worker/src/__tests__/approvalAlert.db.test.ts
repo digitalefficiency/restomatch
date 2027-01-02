@@ -309,7 +309,7 @@ describe('R6 (M-2): the 19:00 digest never prints ₪0 and its count matches its
       }
       expect(html).not.toContain(GOLD_RULE);
       expect(r.body).toContain('ממתינות לקישור להזמנה: 1');
-      expect(r.body).toContain(`נמצאו היום: פער אחד · ${f0(2500)} לפני מע״מ`); // the ₪25 caught today is real
+      expect(r.body).toContain(`נמצא היום: פער אחד · ${f0(2500)} לפני מע״מ`); // the ₪25 caught today is real
       expect(r.body).toMatch(/מחכים להחלטה שלכם: 2 פערים · הוותיק מהיום/); // the desk's count, no ₪ beside it
     }
   });
@@ -343,7 +343,7 @@ describe('R6 (M-2): the 19:00 digest never prints ₪0 and its count matches its
       expect(r.subject).toContain(f0(4000));
       expect(r.body).toContain(`מחכים להחלטה שלכם: פער אחד · ${f0(4000)} לפני מע״מ`);
       for (const s of [r.body, html]) {
-        expect(s).not.toContain('נמצאו היום');
+        expect(s).not.toMatch(/נמצאו? היום/);
         expect(s).not.toMatch(/(?<!\d)0 פערים/);
       }
       for (const s of [r.subject ?? '', r.body, html]) noZero(s);
@@ -360,7 +360,7 @@ describe('R6 (M-2): the 19:00 digest never prints ₪0 and its count matches its
     for (const r of rows) {
       expect(r.subject).toContain(cents);
       expect(r.body).toContain(`מחכים להחלטה שלכם: פער אחד · ${cents} לפני מע״מ`);
-      expect(r.body).toContain(`נמצאו היום: פער אחד · ${cents} לפני מע״מ`);
+      expect(r.body).toContain(`נמצא היום: פער אחד · ${cents} לפני מע״מ`);
       for (const s of [r.subject ?? '', r.body, htmlOf(r)]) noZero(s);
     }
   });

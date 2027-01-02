@@ -199,7 +199,7 @@ export const he = {
     invoiceByDate: 'חשבונית מ־{date} (המספר לא נקלט אצלנו)',
     text: {
       greeting: 'שלום {supplier},',
-      intro: 'מצורפת בקשת זיכוי מ{restaurant} על {count, plural, one {שורה אחת} other {# שורות}}, בסך {amount}:',
+      intro: 'זו בקשת זיכוי מ{restaurant} על {count, plural, one {שורה אחת} other {# שורות}}, בסך {amount}:',
       line: '• {invoice} · {item} · {reason} {amount}',
       total: 'סה״כ בקשת הזיכוי: {amount}',
       replyBy: 'נבקש חשבונית זיכוי עד {date}.',

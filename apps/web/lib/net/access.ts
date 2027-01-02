@@ -58,6 +58,7 @@ const SCREENS: ReadonlyArray<readonly [string, ScreenKey]> = [
   ['/dashboard/contracts', 'contracts'],
   ['/dashboard/recipes', 'recipes'],
   ['/dashboard/inventory', 'inventory'],
+  ['/dashboard/close', 'close'],
   ['/dashboard/exports', 'exports'],
   ['/dashboard/integrations', 'integrations'],
   ['/dashboard/team', 'team'],
@@ -88,6 +89,7 @@ export type ScreenKey =
   | 'contracts'
   | 'recipes'
   | 'inventory'
+  | 'close'
   | 'exports'
   | 'integrations'
   | 'team'

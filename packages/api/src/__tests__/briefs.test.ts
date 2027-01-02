@@ -189,6 +189,10 @@ describe('A7 evening digest', () => {
       expect(eveningBrief({ ...found, days, role: 'owner' })!.subject).toBe('לסיום היום · נמצאו היום 2 פערים');
       expect(eveningBrief({ ...withReceipt, days, role: 'owner' })!.text).toContain('• קבלות סחורה פתוחות מהיום: 1');
     }
+    // One gap "was found", in the subject and in the line.
+    const one = eveningBrief({ ...found, caughtToday: { ...found.caughtToday, count: 1 }, role: 'owner' })!;
+    expect(one.subject).toBe('לסיום היום · נמצא היום פער אחד');
+    expect(one.text).toMatch(/• נמצא היום: פער אחד · .*25/);
   });
 
   it('two days old is said in one way', () => {

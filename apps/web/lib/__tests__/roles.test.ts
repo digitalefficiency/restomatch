@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { RECEIVER_LOCALES } from '../i18n/config';
+import { common } from '../i18n/messages/common';
+import { createTranslator } from '../i18n/translate';
 import { ALL_ROLES, ROUTE_ROLES, allowedRolesForPath, canSeeRoute, labelForRole } from '../roles';
 
 /** The role matrix the nav, middleware and page guards all share. */
@@ -65,6 +68,15 @@ describe('roles matrix', () => {
     expect(ALL_ROLES.map((r) => labelForRole(r))).toEqual(['בעלים', 'ניהול', 'קבלת סחורה', 'הנהלת חשבונות', 'מטבח']);
     expect(labelForRole('receiver', 'en')).toBe('Receiver');
     expect(labelForRole('unknown', 'en')).toBe('unknown');
+  });
+
+  it("names every role in the receiver's four languages, never in English", () => {
+    const script = { ar: /^[\u0600-\u06ff ]+$/, ru: /^[\u0400-\u04ff ]+$/, th: /^[\u0e00-\u0e7f ]+$/, ti: /^[\u1200-\u139f\u2d80-\u2ddf ]+$/ };
+    for (const locale of RECEIVER_LOCALES) {
+      for (const role of ALL_ROLES) expect(labelForRole(role, locale), `${locale} ${role}`).toMatch(script[locale]);
+      // The role is the area, so it is called what its screen is called.
+      expect(labelForRole('receiver', locale)).toBe(createTranslator(locale, common)('shell.screens.receiving'));
+    }
   });
 });
 
