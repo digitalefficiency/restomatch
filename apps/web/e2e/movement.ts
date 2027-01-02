@@ -33,7 +33,12 @@ function sampler() {
     const id = el.getAttribute('data-testid') ?? el.id;
     return `${el.tagName.toLowerCase()}${id ? `[${id}]` : ''} "${(el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)}"`;
   };
+  let hadFonts = false;
   const look = () => {
+    // Until its font is there a word is a few pixels narrower, and what stands beside it follows. That is no answer arriving.
+    const fonts = document.fonts.status === 'loaded';
+    const aligned = fonts && hadFonts;
+    hadFonts = fonts;
     const main = document.querySelector('main');
     if (main) {
       const groups = new Map<string, Jump & { top: number }>();
@@ -48,9 +53,8 @@ function sampler() {
         stood.set(el, now);
         if (!was) continue;
         const by = Math.round(now.top - was.top);
-        const aside = Math.round(now.left - was.left);
-        // A word is a few pixels wider once its font is there. A part that is pushed aside goes further.
-        if (Math.abs(by) < 2 && Math.abs(aside) < 8) continue;
+        const aside = aligned ? Math.round(now.left - was.left) : 0;
+        if (Math.abs(by) < 2 && Math.abs(aside) < 2) continue;
         const key = `${by} ${aside}`;
         const group = groups.get(key) ?? { by, aside, count: 0, first: '', top: Infinity };
         group.count += 1;

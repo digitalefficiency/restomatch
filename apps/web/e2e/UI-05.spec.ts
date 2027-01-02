@@ -186,6 +186,30 @@ for (const { name, path, there, back } of SCREENS) {
   });
 }
 
+test('a slow network: nothing moves on the screens with the most late parts', async ({ browser, baseURL }) => {
+  const moved: string[] = [];
+  const page = await screen(browser, baseURL!, 390);
+  const movement = await watchMovement(page);
+  const network = await page.context().newCDPSession(page);
+  const speed = (latency: number, bytes: number) =>
+    network.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: bytes, uploadThroughput: bytes });
+  for (const { name, path, there } of SCREENS.filter((s) => s.back)) {
+    // The code of the screen first (the development server sends ten times what the product does), then the screen itself.
+    await speed(0, -1);
+    await page.goto(path());
+    await there(page);
+    await go(page, '/dashboard/settings');
+    await movement.found();
+    await speed(300, 200_000);
+    await movement.forget();
+    await go(page, path());
+    moved.push(...(await movement.found()).map((m) => `${name}: ${m}`));
+    await there(page);
+  }
+  await page.context().close();
+  expect(moved).toEqual([]);
+});
+
 test('dish cost: the dishes begin in the upper two thirds of the window', async ({ browser, baseURL }) => {
   const page = await screen(browser, baseURL!, 1440);
   await page.goto('/dashboard/recipes');
@@ -200,7 +224,9 @@ test('the files for the bookkeeper: another range leaves the download button whe
   for (const width of [1440, 390] as const) {
     const page = await screen(browser, baseURL!, width);
     const movement = await watchMovement(page);
-    await page.goto('/dashboard/exports');
+    // A range that is none of the quick ones on any day of the year, so both below are asked for the first time.
+    const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
+    await page.goto(`/dashboard/exports?from=${day(75)}&to=${day(45)}`);
     await expect(page.getByTestId('export-summary')).toContainText('₪');
     await movement.found();
     const pick = (range: string) => page.getByRole('group', { name: 'טווחים מהירים' }).getByRole('button', { name: range, exact: true }).click();
@@ -218,7 +244,7 @@ test('the files for the bookkeeper: another range leaves the download button whe
 
     movement.hold(1500, { fails: true });
     await movement.forget();
-    await pick('השנה');
+    await pick('החודש הקודם');
     moved.push(...(await movement.found()).map((m) => `${width}, failed: ${m}`));
     await expect(page.getByTestId('export-summary').getByRole('alert')).toBeVisible();
     await page.context().close();
@@ -232,13 +258,12 @@ test('the actual food cost: one line above the dishes says what its card says, a
   const text = async (path: string) => {
     await page.goto(path);
     const card = page.getByTestId('food-cost-period');
-    await expect(card).not.toHaveAttribute('aria-busy', 'true');
-    await expect(card).toContainText(/ספר|ספיר/);
+    await expect(card).toContainText(/מהמכירות|הזינו את מכירות המזון|מחושבת בין שתי ספירות/);
     return (await card.innerText()).replace(/[\u2066-\u2069\u200e\u200f]/g, '').replace(/\s+/g, ' ');
   };
   const both = async () => ({ line: await text('/dashboard/recipes'), card: await text('/dashboard/inventory') });
   const DATES = /\d{2}\.\d{2}\.\d{4} עד \d{2}\.\d{2}\.\d{4}/;
-  const MONEY = /₪\s?[\d,]+(?:\.\d{2})?/;
+  const MONEY = /[\d,]+(?:\.\d{2})?\s?₪/;
   try {
     const counted = await both();
     const percent = counted.card.match(/[\d.]+%/)![0];

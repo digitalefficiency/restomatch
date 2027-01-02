@@ -262,7 +262,7 @@ export function InboxClient(props: Props) {
             action={
               props.canList ? (
                 <LinkButton href="/dashboard/inbox?view=settings" variant="secondary" size="sm">
-                  {t('inbox.settingsLink')}
+                  {t('inbox.emptyAction')}
                 </LinkButton>
               ) : null
             }

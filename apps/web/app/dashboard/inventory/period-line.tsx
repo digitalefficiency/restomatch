@@ -50,23 +50,25 @@ export function PeriodLine() {
           </p>
         ) : (
           <>
-            <span className="num text-xl font-semibold text-ink" data-testid="food-cost-actual">
-              {p.actualBp != null ? pct(p.actualBp, locale) : <Money agorot={p.actualAgorot} context="tile" />}
-            </span>
+            <p className="whitespace-nowrap">
+              <span className="num text-xl font-semibold text-ink" data-testid="food-cost-actual">
+                {p.actualBp != null ? pct(p.actualBp, locale) : <Money agorot={p.actualAgorot} context="tile" />}
+              </span>{' '}
+              {p.actualBp != null ? t('period.ofSales') : basisText('excl', locale)}
+            </p>
+            {p.actualBp != null ? (
+              <p className="whitespace-nowrap">
+                <Money agorot={p.actualAgorot} context="inline" /> {basisText('excl', locale)}
+              </p>
+            ) : null}
+            <p className="whitespace-nowrap">{range}</p>
+            {/* After the dates: beside the number it would read "41.6% above the desired cost". */}
             {overTarget(p) ? (
-              <span className="inline-flex items-center gap-2 text-ink">
+              <p className="inline-flex items-center gap-2 text-ink">
                 <StatusDot tone="warn" />
                 {tr('list.light.red')}
-              </span>
+              </p>
             ) : null}
-            <p data-testid="food-cost-basis">
-              {p.actualBp != null ? (
-                <>
-                  {t('period.ofSales')} · <Money agorot={p.actualAgorot} context="inline" />{' '}
-                </>
-              ) : null}
-              {basisText('excl', locale)} · {range}
-            </p>
             {p.salesAgorot == null ? <p>{t('period.salesMissing')}</p> : null}
             {[p.opening, p.closing]
               .filter((end) => !end.coverage.complete)

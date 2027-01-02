@@ -42,6 +42,8 @@ export function seeding(caller: Caller, answers: QueryClient): Caller {
  *   What only the page itself needs is read through `caller`, and stays on the server.
  * - Wait for the reads before returning. A read that fails is left out: the part then asks by itself
  *   and shows its own error with its own way to try again.
+ * - `Seeded` goes around every part that asks the same question. One that stands outside and asks
+ *   first leaves the answer unused, and the page comes with its placeholders after all.
  */
 export async function createPageSeed() {
   const caller = await createServerCaller();
