@@ -167,6 +167,22 @@ describe('computeLeakReport', () => {
     expect(rep.bySupplier[0]!.leakIls).toBe(118);
   });
 
+  it('a supplier whose papers all wait for an order stands in the table once a gap of theirs is in the number', async () => {
+    const t = await setup();
+    const noOrder: D = { type: 'UNORDERED_ARRIVAL', severity: 'block', delta: '118' };
+    await t.invoice(t.s1, { exclVat: '200', inclVat: '236', d: [{ type: 'QTY_OVER', severity: 'block', delta: '12' }] });
+    await t.invoice(t.s2, { exclVat: '100', inclVat: '118', d: [noOrder] });
+    const before = await computeLeakReport(db, t.restaurantId, '2026-09');
+    expect(before.bySupplier.map((s) => [s.supplierName, s.leakIls])).toEqual([['קצביית הכרם', 12]]); // it only waits
+    await t.invoice(t.s2, { exclVat: '100', inclVat: '118', d: [noOrder, { type: 'DUPLICATE_INVOICE', severity: 'block', delta: '118' }] });
+    const rep = await computeLeakReport(db, t.restaurantId, '2026-09');
+    expect(rep.hero.leakIls).toBe(130);
+    expect(rep.bySupplier.map((s) => [s.supplierName, s.leakIls, s.invoiceCount, s.spendIls, s.leakPct])).toEqual([
+      ['ירקות השרון', 118, 0, 0, null],
+      ['קצביית הכרם', 12, 1, 200, 0.06],
+    ]);
+  });
+
   it('price creep: month average vs the 90-day median before the month', async () => {
     const t = await setup();
     await t.price(t.s1, BEFORE, '139.0000', '6');

@@ -150,7 +150,8 @@ export default async function LeakBreakdownPage({
             invoice: r.invoiceNumber ?? '',
             date: r.invoiceDate ? localDay(r.invoiceDate) : '',
             total: r.totalInclVat,
-            leak: r.pendingLink ? null : r.leakIls,
+            // A gap of an invoice that still waits for its order is in the total too, so the column adds up to it.
+            leak: r.pendingLink && r.leakIls <= 0 ? null : r.leakIls,
             status: r.pendingLink ? t('breakdown.pendingTitle') : r.status === 'paid' ? t('breakdown.paid') : t('breakdown.unpaid'),
           })),
         }}
