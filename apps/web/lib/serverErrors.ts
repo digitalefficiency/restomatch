@@ -56,6 +56,15 @@ const BY_APP_CODE: Record<AppErrorCode, Key> = {
   'payment.ownerApprovalRequired': 'paymentOwnerApprovalRequired',
   'invoice.unlinkedLines': 'invoiceUnlinkedLines',
   'order.unlinkedLines': 'orderUnlinkedLines',
+  'walkIn.countClosed': 'walkInCountClosed',
+  'walkIn.notEmpty': 'walkInNotEmpty',
+  'walkIn.nothingCounted': 'walkInNothingCounted',
+  'walkIn.stale': 'walkInStale',
+  'walkIn.ownerOnly': 'walkInOwnerOnly',
+  'walkIn.undoTooLate': 'walkInUndoTooLate',
+  'deliveryNote.unreadable': 'deliveryNoteUnreadable',
+  'deliveryNote.receiptClosed': 'deliveryNoteReceiptClosed',
+  'deliveryNote.stale': 'walkInStale',
   // Wave-1 (S15) codes: generic fallbacks here; the owning screens (growth /
   // leakCheck namespaces) show their own specific copy.
   FEATURE_DISABLED: 'forbidden',

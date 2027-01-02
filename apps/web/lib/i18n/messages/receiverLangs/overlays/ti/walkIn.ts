@@ -1,0 +1,60 @@
+// Machine translation — pending native review.
+import type { Shape } from '../../../../translate';
+import type { WalkInReceiverSlice } from '../walkIn';
+
+/** walkIn — ti (Tigrinya) overlay. */
+export const walkIn: Shape<WalkInReceiverSlice> = {
+  door: {
+    cta: 'ብዘይ ትእዛዝ ዝመጸ ኣቕሓ',
+    title: 'ብዘይ ትእዛዝ ዝመጸ ኣቕሓ',
+    pick: 'እቲ ኣቕሓ መን ኣምጺእዎ?',
+    search: 'ኣቕራቢ ድለዩ',
+    recent: 'ኣብ ቀረባ እዋን',
+    all: 'ኩሎም ኣቕረብቲ',
+    none: 'ብዚ ስም ኣቕራቢ ኣይተረኽበን',
+    empty: 'ኣብቲ ዝርዝር ገና ኣቕራቢ የለን',
+    openOrder: 'ክፉት ትእዛዝ ኣሎ',
+    offline: 'ርክብ የለን። ንምጅማር ርክብ የድሊ።',
+    missing: 'እቲ ኣቕራቢ ኣብቲ ዝርዝር የለን?',
+    addSupplier: 'ኣቕራቢ ወስኹ',
+    askToAdd: 'ዋና ወይ ምሕደራ ኣቕራቢ ክውስኹ ይኽእሉ።',
+    photo: 'ነቲ ፋክቱር ስኣልዎ',
+    photoSending: 'ፋክቱር ይለኣኽ ኣሎ',
+    photoSent: 'እቲ ፋክቱር ናብ ዋናን ምሕደራን ተላኢኹ።',
+    photoFailed: 'እቲ ፋክቱር ኣይተላእከን። ደጊምኩም ፈትኑ።',
+    orders: {
+      title: 'እዚ ኣቕራቢ ክፉት ትእዛዝ ኣለዎ',
+      text: 'እዚ ዝተኣዘዘ ኣቕሓ እንተኾይኑ፡ ነቲ ትእዛዝ ክፈትዎ።',
+      due: 'ን{date}',
+      undated: 'ዕለት የብሉን',
+      items: '{count, plural, one {# ዓይነት} other {# ዓይነታት}}',
+      open: 'ነቲ ትእዛዝ ክፈትዎ',
+      other: 'ብዘይ ትእዛዝ ቀጽሉ',
+    },
+  },
+  count: {
+    title: 'ብዘይ ትእዛዝ ዝመጸ ኣቕሓ',
+    add: 'ዓይነት ወስኹ',
+    empty: 'ገና ዓይነት ኣይተወሰኸን',
+    emptyHint: 'ንነፍሲ ወከፍ ዝመጸ ዓይነት ወስኹ፡ ድሕሪኡ ቁጸርዎ።',
+    wait: 'ንነፍሲ ወከፍ ዝወሰኽኩምዎ ቁጸሩ።',
+    remove: 'ነቲ ዓይነት ኣውጽእዎ',
+    discard: 'ነቲ ምቕባል ሰርዝዎ',
+    noInvoice: 'ብዘይ ፋክቱር ቀጽሉ',
+    offline: 'ዓይነት ንምውሳኽ ወይ ንምውጻእ ርክብ የድሊ።',
+    done: 'መልሲ ዋና ወይ ምሕደራ ይጽበ ኣሎ',
+  },
+  items: {
+    title: 'እንታይ መጺኡ?',
+    search: 'ድለዩ ወይ ስም ዓይነት ጽሓፉ',
+    invoice: 'ኣብቲ ፋክቱር ዝተጻሕፈ',
+    usual: 'መብዛሕትኡ ግዜ ዝእዘዝ',
+    list: 'ኩሎም ዓይነታት ናይቲ ኣቕራቢ',
+    reading: 'እቲ ፋክቱር ገና ይንበብ ኣሎ። ክሳብ ሽዑ ዓይነታት ክትውስኹ ትኽእሉ።',
+    added: 'ተወሲኹ',
+    typed: 'ሓድሽ ዓይነት፡ {name}',
+    unit: 'ብኣየናይ መለክዒ ትቖጽሩ?',
+    addTyped: 'ነቲ ዓይነት ወስኽዎ',
+    typeHint: 'ስም እቲ ዓይነት ኣብ ላዕሊ ጽሓፉ።',
+  },
+};

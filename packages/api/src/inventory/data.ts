@@ -22,6 +22,7 @@ type SQL = ReturnType<typeof sql>;
 import { appError } from '../errors';
 import { featureEnabled } from '../lib/features';
 import { addCalendarDaysInTz, startOfDayInTz } from '../lib/time';
+import { receiptCountsSql } from '../receiving/walkInRules';
 import { latestPrices, loadRestaurant, type RestaurantCostContext } from '../recipes/data';
 import type { StorageArea, UnitPrice } from './valuation';
 
@@ -426,6 +427,7 @@ export async function deliveryNoteAccruals(
       left join products p on p.id = coalesce(gl.product_id, pl.product_id) and p.restaurant_id = ${restaurantId}
       where gr.restaurant_id = ${restaurantId}
         and gr.notes ~ '^ת\\.מ\\.'
+        and ${receiptCountsSql('po')}
         and not exists (select 1 from match_runs mr where mr.gr_id = gr.id and mr.restaurant_id = ${restaurantId} and mr.invoice_id is not null)
       group by gr.id, po.supplier_id, gr.received_at, gr.notes
     ),
@@ -539,6 +541,7 @@ export async function receivedBetween(
     from goods_receipts gr
     join gr_lines gl on gl.gr_id = gr.id
     join po_lines pl on pl.id = gl.po_line_id
+    join purchase_orders po on po.id = pl.po_id and ${receiptCountsSql('po')}
     where gr.restaurant_id = ${restaurantId}
       -- Closed receipts only (a half-counted receipt adds nothing yet), and qty_received is
       -- already NET of rejections (_count.ts writes the accepted qty): never subtract qty_rejected again.

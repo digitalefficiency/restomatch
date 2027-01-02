@@ -193,6 +193,27 @@ const BASE_COVERAGE: Record<string, 'attack' | 'isolation' | string> = {
   // po_lines / invoice_lines / products must stay untranslated.
   'receiving.ensureEnglish': 'attack',
   'receiving.dockSlip': 'attack',
+  // Goods that arrived with no order.
+  'walkIn.suppliers': "isolation — receiving-walk-in.attack.test.ts: A lists only A's suppliers and open orders, no ₪; chef and bookkeeper FORBIDDEN",
+  'walkIn.start': "attack — receiving-walk-in.attack.test.ts: B's supplierId → NOT_FOUND and nothing is written",
+  'walkIn.photo': "attack — receiving-walk-in.attack.test.ts: B's storagePath → NOT_FOUND, no invoice is written; chef FORBIDDEN",
+  'walkIn.discard': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND, the receipt stands",
+  'walkIn.items': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND",
+  'walkIn.addLine': "attack — receiving-walk-in.attack.test.ts: B's receiptId or productId → NOT_FOUND, no line is written",
+  'walkIn.removeLine': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND, the line stands",
+  'walkIn.review': "attack — receiving-walk-in.attack.test.ts: B's poId → NOT_FOUND; receiver, chef and bookkeeper FORBIDDEN",
+  'walkIn.forInvoice': "attack — receiving-walk-in.attack.test.ts: B's invoiceId → null; receiver FORBIDDEN",
+  'walkIn.waiting': "isolation — receiving-walk-in.attack.test.ts: A never lists B's delivery; receiver FORBIDDEN",
+  'walkIn.confirm': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND; receiver, chef and bookkeeper FORBIDDEN; a stale screen → CONFLICT",
+  'walkIn.reject': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND; receiver FORBIDDEN",
+  'walkIn.undo': "attack — receiving-walk-in.attack.test.ts: B's receiptId → NOT_FOUND; receiver FORBIDDEN",
+  // The delivery note's number.
+  'deliveryNote.set': "attack — delivery-note.test.ts: B's receiptId → NOT_FOUND, its receipt is unchanged; chef and bookkeeper FORBIDDEN",
+  'deliveryNote.ofPaper': "attack — delivery-note.test.ts: B's invoiceId → NOT_FOUND; chef and bookkeeper FORBIDDEN",
+  'deliveryNote.isInvoice': "attack — delivery-note.test.ts: B's invoiceId → NOT_FOUND, its document is unchanged; receiver FORBIDDEN",
+  'consolidated.missingNotes': "attack — delivery-note.test.ts: B's invoiceId → NOT_FOUND; A never lists B's receipts; receiver FORBIDDEN",
+  'consolidated.linkNote': "attack — delivery-note.test.ts: B's receiptId → CONFLICT and B's invoiceId → NOT_FOUND, its receipt is unchanged; receiver FORBIDDEN",
+  'consolidated.unlinkNote': "attack — delivery-note.test.ts: B's receiptId → CONFLICT and B's invoiceId → NOT_FOUND; receiver FORBIDDEN",
   'scans.upload':
     'memberProcedure write keyed to ctx.session.restaurantId; takes NO client-supplied tenant id or storage prefix (PR1/A.3 — the tenant + object path are derived server-side from the session), so it cannot target another tenant. The actual byte upload + service-role mapping insert are Supabase-network-bound and verified by storage.attack.test (membership gate) + against real Supabase; role denial is implicit in memberProcedure.',
   'admin.listRestaurants': 'admin-denial',

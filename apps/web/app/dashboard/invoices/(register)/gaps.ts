@@ -132,8 +132,8 @@ export interface ListTotals {
   decided: boolean;
 }
 
-/** The invoices among the rows: a recorded credit note is listed, and the month's places do not count it. */
-export const invoiceCount = (rows: readonly RegisterRow[]): number => rows.filter((r) => r.creditNote !== 'recorded').length;
+/** The invoices among the rows: a recorded credit or delivery note is listed, and the month's places do not count it. */
+export const invoiceCount = (rows: readonly RegisterRow[]): number => rows.filter((r) => r.creditNote !== 'recorded' && !r.deliveryNoteRecorded).length;
 
 /** The totals of the given rows: each is the sum of what those rows print. */
 export function listTotals(rows: readonly RegisterRow[]): ListTotals {

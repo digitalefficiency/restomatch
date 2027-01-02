@@ -10,7 +10,7 @@ import { invoiceStateOf } from '../invoices/state';
 import { assertInvoiceOwned } from '../tenant';
 import { buildMatchInputForInvoice } from '../match/buildMatchInput';
 import { readConsolidatedRaw } from '../match/consolidated';
-import { creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
+import { creditNoteDocumentSql, creditNoteRecordedSql, recordedDeliveryNoteSql } from '@restomatch/charts';
 import { isFeatureOn } from '../lib/featureGate';
 import { appError } from '../errors';
 import { pageOnHoldSql } from '../documents/holds';
@@ -29,7 +29,7 @@ export interface RunForInvoiceResult {
   discrepancyCount: number;
   poMatched: boolean;
   /** Why it was held: its receipt is still being counted, or (a possible duplicate) it waits for review. */
-  held?: 'receipt_open' | 'awaiting_review' | 'credit_document';
+  held?: 'receipt_open' | 'awaiting_review' | 'credit_document' | 'delivery_note';
   /**
    * The invoice's gap (G-05 `leakIls`, the register's and hero's figure) before
    * and after this run, integer agorot — the cockpit's "₪ לפני → אחרי" (W2-02).
@@ -69,6 +69,7 @@ export const matchRouter = router({
           status: invoices.status,
           creditWaiting: sql<boolean>`${creditNoteDocumentSql('invoices')}`,
           creditRecorded: sql<boolean>`${creditNoteRecordedSql('invoices')}`,
+          deliveryNote: sql<boolean>`${recordedDeliveryNoteSql('invoices')}`,
         })
         .from(invoices)
         .where(and(eq(invoices.id, input.invoiceId), eq(invoices.restaurantId, restaurantId)))
@@ -87,9 +88,11 @@ export const matchRouter = router({
       // A supplier's credit note is no purchase: a match would make it one, with its leak. A person
       // decides on the credits desk; "a regular invoice" there brings it here. Without the desk
       // (recovery off) a manual match stays the way back, unless its credit is recorded.
-      if (kind?.creditRecorded || (kind?.creditWaiting && (await isFeatureOn(ctx.db, restaurantId, 'recovery')))) {
+      // A delivery note recorded on its receipt is no purchase either: "a regular invoice" is the way back.
+      const credit = kind?.creditRecorded || (kind?.creditWaiting && (await isFeatureOn(ctx.db, restaurantId, 'recovery')));
+      if (credit || kind?.deliveryNote) {
         const now = agorotOf((await invoiceStateOf(ctx.db, restaurantId, input.invoiceId))?.leakIls);
-        return { matchRunId: null, status: 'held', totalDiscrepancyAmount: 0, leakIls: 0, discrepancyCount: 0, poMatched: false, held: 'credit_document', before: now, after: now };
+        return { matchRunId: null, status: 'held', totalDiscrepancyAmount: 0, leakIls: 0, discrepancyCount: 0, poMatched: false, held: credit ? 'credit_document' : 'delivery_note', before: now, after: now };
       }
 
       // G-08 hold: an unlinked line is an open "זה אותו מוצר?" question — the engine
@@ -163,7 +166,7 @@ export const matchRouter = router({
       // still has name-only questions would report a false MISSING + UNORDERED pair:
       // the same rule as the match-invoice job (shared helper).
       if (built && built.poId) {
-        const orderOpen = await orderQuestionCount(ctx.db, restaurantId, built.poId);
+        const orderOpen = (await orderQuestionCount(ctx.db, restaurantId, built.poId)) - (built.namePaired ?? 0);
         if (orderOpen > 0) {
           throw appError('PRECONDITION_FAILED', 'order.unlinkedLines', 'Order lines are not linked to a product yet.', {
             count: orderOpen,

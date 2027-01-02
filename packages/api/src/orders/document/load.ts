@@ -51,7 +51,7 @@ export async function loadOrderDocument(
       supplierId: purchaseOrders.supplierId,
       expectedDeliveryAt: purchaseOrders.expectedDeliveryAt,
       sentAt: purchaseOrders.sentAt,
-      sourceRef: purchaseOrders.sourceRef,
+      sourceRef: sql<string | null>`CASE WHEN ${purchaseOrders.kind} <> 'walk_in' THEN ${purchaseOrders.sourceRef} END`,
       notes: purchaseOrders.notes,
     })
     .from(purchaseOrders)

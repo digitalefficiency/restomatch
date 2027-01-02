@@ -53,6 +53,7 @@ export function ConsolidatedPanel({
   supplierName,
   invoiceNumber,
   set = null,
+  missing = null,
   release = null,
 }: {
   proposal: ConsolidatedProposal;
@@ -62,6 +63,8 @@ export function ConsolidatedPanel({
   invoiceNumber: string | null;
   /** AU-09: which notes the invoice covers (`ConsolidatedSet`). */
   set?: React.ReactNode;
+  /** The notes it lists that no receipt carries (`MissingNotes`). */
+  missing?: React.ReactNode;
   /** The release for payment, last: under the notes and the gap it is about. */
   release?: React.ReactNode;
 }) {
@@ -159,7 +162,7 @@ export function ConsolidatedPanel({
   const reviewOnly =
     proposal.status === 'differences' && exclAsk + inclAsk <= 0 && totals.leakIls <= 0 && (sums.size > 0 || review.some((r) => r.blocksMatched));
   const showDifferences = proposal.status === 'differences' && !reviewOnly;
-  /** One review row, its parts joined: "ת.מ. 9001 · חשבונית A-M-1 · 36.00 ₪". ₪ only when known — never ₪0. */
+  /** One review row, its parts joined: "ת״מ 9001 · חשבונית A-M-1 · 36.00 ₪". ₪ only when known — never ₪0. */
   const reviewParts = (r: ReviewItem) =>
     [
       r.noteNumber ? t('finding.note', { number: r.noteNumber }) : r.flag === 'note_billed_twice' ? t('review.monthTotal') : null,
@@ -207,6 +210,8 @@ export function ConsolidatedPanel({
         </Badge>
         <span>{t(settled ? 'referenceNote' : release ? 'proposalNoteRelease' : 'proposalNote')}</span>
       </p>
+
+      {missing}
 
       {reviewOnly ? (
         // Only review items block "תואמת": calm, no ₪ hero, no letter (G-04 §9).

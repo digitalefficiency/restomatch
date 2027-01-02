@@ -1,12 +1,13 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { and, eq, inArray, invoices, restaurants, sql, type Database } from '@restomatch/db';
-import { creditNoteDocumentSql, creditNoteWaitingSql, heldNonPurchaseSql } from '@restomatch/charts';
+import { creditNoteDocumentSql, creditNoteWaitingSql, heldNonPurchaseSql, recordedDeliveryNoteSql } from '@restomatch/charts';
 import { invoiceStatesForMonth } from '../invoices/state';
 import { featureEnabled } from '../lib/features';
 import { zonedMidnight } from '../ledger/months';
 import { deliveryNoteCoverage, readConsolidatedRaw } from '../match/consolidated';
 import { consolidatedReads } from '../match/consolidatedReads';
+import { receiptCountsSql } from '../receiving/walkInRules';
 import { financeProcedure, router } from '../trpc';
 import { tabOfState } from './invoices';
 
@@ -129,7 +130,7 @@ async function invoiceFigures(db: Database, restaurantId: string, monthOffset: n
   // A held credit note, delivery note, quote or receipt is no purchase to check: counted apart.
   const held = open.length
     ? await db
-        .select({ id: invoices.id, credit: sql<boolean>`${creditNoteDocumentSql('invoices')}`, waiting: sql<boolean>`${creditNoteWaitingSql('invoices')}` })
+        .select({ id: invoices.id, credit: sql<boolean>`${creditNoteDocumentSql('invoices')}`, waiting: sql<boolean>`${creditNoteWaitingSql('invoices')}`, done: sql<boolean>`${recordedDeliveryNoteSql('invoices')}` })
         .from(invoices)
         .where(and(eq(invoices.restaurantId, restaurantId), inArray(invoices.id, open.map((s) => s.invoiceId)), heldNonPurchaseSql('invoices')))
     : [];
@@ -139,7 +140,7 @@ async function invoiceFigures(db: Database, restaurantId: string, monthOffset: n
   const waits = (s: (typeof states)[number]) => tabOfState(s.state) === 'awaiting' || s.state === 'awaiting_count';
   const unchecked = states.filter((s) => waits(s) && !consSet.has(s.invoiceId) && !included.has(s.invoiceId) && !heldIds.has(s.invoiceId));
   return {
-    heldDocuments: { creditNotes: held.filter((h) => h.waiting).length, other: held.filter((h) => !h.credit).length },
+    heldDocuments: { creditNotes: held.filter((h) => h.waiting).length, other: held.filter((h) => !h.credit && !h.done).length },
     unchecked: {
       count: unchecked.length,
       amountIls: unchecked.reduce((t, s) => t + agorot(s.totalInclVat), 0) / 100,
@@ -161,7 +162,7 @@ async function uncoveredNotes(db: Database, restaurantId: string, start: Date, e
     WHERE gr.restaurant_id = ${restaurantId}::uuid
       AND gr.received_at >= ${start.toISOString()}::timestamptz
       AND gr.received_at < ${end.toISOString()}::timestamptz
-      AND po.supplier_id IS NOT NULL
+      AND po.supplier_id IS NOT NULL AND ${receiptCountsSql('po')}
   `)) as unknown as Array<{ id: string }>;
   let count = 0;
   let agorot = 0;

@@ -32,6 +32,7 @@ export interface BasisWords {
 const BASIS_OF: Partial<Record<Task['type'], keyof BasisWords | 'mixed'>> = {
   decision: 'excl',
   payment_due: 'incl',
+  receipt_exception: 'incl',
   allocation_missing: 'vat',
   claim_to_send: 'mixed',
   credit_to_match: 'mixed',

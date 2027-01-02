@@ -243,6 +243,7 @@ export function makeDetail(over: Partial<InvoiceDetail> = {}): InvoiceDetail {
     confirmedCopy: false,
     notPurchase: false,
     creditNote: null,
+    deliveryNote: null,
     ...over,
   };
 }

@@ -70,11 +70,11 @@ describe('ConsolidatedSet', () => {
     const d = data({ result: 'ambiguous', sets, shown: option(['1', '2', '3'], residual({ quantity: -5000 })) });
     const { html, words } = text(d);
     expect(words).toContain('יש 2 אפשרויות שמתאימות לכמויות');
-    expect(words).toContain('ת.מ. 2 · 05.12.2026');
-    expect(words).toContain('ת.מ. 3 · 05.12.2026');
+    expect(words).toContain('ת״מ 2 · 05.12.2026');
+    expect(words).toContain('ת״מ 3 · 05.12.2026');
     // What they share is said once, above them.
-    expect(words.match(/ת\.מ\. 1(?!\d)/g)).toHaveLength(1);
-    expect(words).toMatch(/בכל האפשרויות: ת\.מ\. 1\|/);
+    expect(words.match(/ת״מ 1(?!\d)/g)).toHaveLength(1);
+    expect(words).toMatch(/בכל האפשרויות: ת״מ 1\|/);
     expect(words.indexOf('בכל האפשרויות')).toBeLessThan(words.indexOf('אפשרות 1'));
     expect([...html.matchAll(/data-gr="([^"]+)"/g)].map((m) => m[1])).toEqual(['1,2', '1,3']);
     expect(words.match(/בחרו את האפשרות הזאת/g)).toHaveLength(2);
@@ -91,7 +91,7 @@ describe('ConsolidatedSet', () => {
     const { html, words } = text(data({ result: 'ambiguous', more: true, sets: [option(['1', '2'])], shown: option(['1', '2', '3']) }));
     expect(words).toContain('אפשרות אחת מתאימה לכמויות');
     expect(words).toContain('ייתכן שיש אפשרויות נוספות.');
-    expect(words).toContain('ת.מ. 1 · 05.12.2026');
+    expect(words).toContain('ת״מ 1 · 05.12.2026');
     expect(words).not.toMatch(/מכס|בכל האפשרויות|רק התעודות/);
     expect([...html.matchAll(/data-gr="([^"]+)"/g)].map((m) => m[1])).toEqual(['1,2']);
   });
@@ -131,7 +131,7 @@ describe('ConsolidatedSet', () => {
     const r0 = residual({ billedTwice: 5100 });
     r0.parts.billedTwice.lines = [{ productId: null, name: null, nameEn: null, unit: null, qtyBilled: null, qtyReceived: null, billedPrice: null, orderPrice: null, noteNumber: '9002', agorot: 5100 }];
     const { words } = text(data({ shown: option(['1'], r0) }));
-    expect(words).toContain('|ת.מ. 9002|');
+    expect(words).toContain('|ת״מ 9002|');
     expect(words).not.toContain('מוצר ללא שם');
   });
 
@@ -168,7 +168,7 @@ describe('ConsolidatedSet', () => {
     };
     const d = data({ flags, chosen: { invoiceId: 'inv', invoiceStatus: 'parsed', reviewItems: [twice('9002')] } as never });
     const { words } = text(d);
-    expect(words).toContain('אפשר שחויב פעמיים · ת.מ. 9001 · חשבונית A-7');
+    expect(words).toContain('אפשר שחויב פעמיים · ת״מ 9001 · חשבונית A-7');
     expect(words).toContain('אפשר שחויב פעמיים · התקבלה ב-05.10.2026 · חשבונית A-7');
     expect(words).not.toContain('9002 ·');
     expect(words).toContain('בתקופה הזאת יש עוד חשבונית מרכזת: M-8');
@@ -198,7 +198,7 @@ describe('ConsolidatedSet · an invoice that lists notes and their sums', () => 
 
   it('a row for each note; less is said in words, never with a minus', () => {
     const { words } = text(data({ mode: 'listed', chosen: noteSums, shown: option(['9001', '9002'], rows(['9001', 2000], ['9002', -3000])) }));
-    expect(words).toContain('ת.מ. 9001|');
+    expect(words).toContain('ת״מ 9001|');
     expect(words).toContain(ils(20));
     expect(words).toContain(`פחות ${ils(30)}`);
     expect(words).not.toMatch(/(?<!ב)[-−]\s?₪?\d/); // "ב-10.00" is a word, not a minus

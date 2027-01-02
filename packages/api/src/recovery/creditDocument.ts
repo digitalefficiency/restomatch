@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { creditNoteDocumentSql, creditNoteRecordedSql, creditNoteWaitingSql } from '@restomatch/charts';
 import { and, creditNotes, eq, invoices, matchRuns, sql, type Database } from '@restomatch/db';
-import { recordAudit } from '../audit';
+import { recordAudit, type AuditAction } from '../audit';
 import { invoiceQuestionCount, pruneAnsweredReasons, releaseQuestionHolds } from '../catalog/linkQuestions';
 import { vatBasisOf } from '../lib/claims';
 import { readDuplicateOf } from '../lib/invoiceDedupe';
@@ -268,11 +268,20 @@ export async function creditDocumentIsInvoice(
   input: { invoiceId: string; actorId: string },
 ): Promise<{ matching: boolean }> {
   await lockDocument(db, restaurantId, input.invoiceId);
+  return documentIsInvoice(db, restaurantId, { ...input, kind: 'credit_note', action: 'recovery.credit_document_is_invoice' });
+}
+
+/** What that press does to the document, for each kind a person may rule out. The caller holds the invoice row. */
+export async function documentIsInvoice(
+  db: Database,
+  restaurantId: string,
+  input: { invoiceId: string; actorId: string; kind: 'credit_note' | 'delivery_note'; action: AuditAction },
+): Promise<{ matching: boolean }> {
   const own = and(eq(invoices.id, input.invoiceId), eq(invoices.restaurantId, restaurantId));
   const [inv] = await db.select({ supplierId: invoices.supplierId, ocrPayload: invoices.ocrPayload }).from(invoices).where(own).limit(1);
   const payload = objectOf(inv!.ocrPayload);
   const { reviewReasons, ...raw } = objectOf(payload.raw);
-  const answered = new Set<unknown>(['doc_kind_credit_note', 'document_kind_not_invoice']);
+  const answered = new Set<unknown>([`doc_kind_${input.kind}`, 'document_kind_not_invoice']);
   const left = (Array.isArray(reviewReasons) ? reviewReasons : []).filter((r) => !answered.has(r) && !answered.has(objectOf(r).code));
   await db
     .update(invoices)
@@ -284,10 +293,10 @@ export async function creditDocumentIsInvoice(
   await recordAudit(db, {
     restaurantId,
     userId: input.actorId,
-    action: 'recovery.credit_document_is_invoice',
+    action: input.action,
     entityType: 'invoice',
     entityId: input.invoiceId,
-    before: { kind: 'credit_note' },
+    before: { kind: input.kind },
     after: { kind: 'tax_invoice' },
   });
   await releaseQuestionHolds(db, restaurantId, [input.invoiceId]);

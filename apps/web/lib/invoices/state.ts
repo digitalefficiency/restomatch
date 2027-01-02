@@ -90,14 +90,17 @@ export function stateLook(state: InvoiceState, worstSeverity: GapSeverity | null
  * The word and the look of an invoice. A paper a person ruled a copy (AU-10) keeps the state
  * `held_duplicate`, but it is settled: a quiet "סומנה כעותק", not a question that waits. A supplier's
  * credit note waits for its recording and not for an order, and once recorded it is a quiet word.
+ * A delivery note whose number is on its receipt is a quiet word too.
  */
 export function drawnState(
   state: InvoiceState,
   worstSeverity: GapSeverity | null,
   confirmedCopy = false,
   creditNote: 'waiting' | 'recorded' | null = null,
-): { key: `state.${InvoiceState}` | 'markedCopy' | 'creditWaiting' | 'creditRecorded'; look: StateLook } {
+  deliveryNoteRecorded = false,
+): { key: `state.${InvoiceState}` | 'markedCopy' | 'noteRecorded' | 'creditWaiting' | 'creditRecorded'; look: StateLook } {
   if (confirmedCopy && state === 'held_duplicate') return { key: 'markedCopy', look: { ...QUIET } };
+  if (deliveryNoteRecorded) return { key: 'noteRecorded', look: { ...QUIET } };
   if (creditNote === 'recorded') return { key: 'creditRecorded', look: { ...QUIET } };
   if (creditNote === 'waiting' && state === 'awaiting_link') return { key: 'creditWaiting', look: stateLook(state, worstSeverity) };
   return { key: stateKey(state), look: stateLook(state, worstSeverity) };

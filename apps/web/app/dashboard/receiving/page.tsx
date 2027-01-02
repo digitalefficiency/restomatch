@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { TRPCError } from '@trpc/server';
 import { createServerCaller } from '@/lib/trpc/server';
-import { SectionHeader } from '@/lib/components';
+import { LinkButton, SectionHeader } from '@/lib/components';
 import { PageHeader } from '@/lib/components/PageHeader';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { receiving } from '@/lib/i18n/messages/receiving';
@@ -15,6 +15,8 @@ import { deliveriesHref } from '@/lib/nav/deliveries';
 import { buildBoard } from '../home/board';
 import { ReceivingBoard } from '../home/receiving-board';
 import { ReceiptView } from '../home/receipt-view';
+import { WalkInDoor } from './walk-in-door';
+import { WalkInReview } from './walk-in-review';
 import { ReceiptsList, receiptWords } from './receipts-list';
 
 export const dynamic = 'force-dynamic';
@@ -64,6 +66,8 @@ export default async function ReceivingPage({
   // Who may receive goods (startReceipt's roles) may open a follow-up delivery.
   const role = (memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0])?.role;
   const canReopen = role === 'owner' || role === 'manager' || role === 'receiver';
+  // Goods that came without an order: the owner and management see what was counted, and answer.
+  const walkInAnswer = po?.walkIn && (role === 'owner' || role === 'manager') ? await caller.walkIn.review({ poId: receiptPo! }).catch(notFound) : null;
   const supplierName = po ? (locale === 'en' && po.supplierNameEn ? po.supplierNameEn : po.supplierName) : '';
   const receiver = role === 'receiver';
   // A home-screen icon from when the app started on this address (a phone never learns the new one).
@@ -93,7 +97,14 @@ export default async function ReceivingPage({
         <SectionHeader level={1} title={t('inbox.title')} subtitle={t('inbox.subtitle')} />
       )}
 
-      {receiptPo ? (
+      {receiptPo && walkInAnswer ? (
+        <div className="space-y-4">
+          <LinkButton variant="tertiary" size="sm" className="min-h-11" href="/dashboard/receiving">
+            {to('board.receipt.back')}
+          </LinkButton>
+          <WalkInReview review={walkInAnswer} place="receipt" />
+        </div>
+      ) : receiptPo ? (
         closed && closed.status !== 'pending' ? (
           <ReceiptView
             receipt={closed}
@@ -112,7 +123,12 @@ export default async function ReceivingPage({
       ) : receiver ? (
         <ReceiptsList received={received} t={to} locale={locale} />
       ) : (
-        <ReceivingBoard rows={expectations} t={to} locale={locale} />
+        <ReceivingBoard
+          rows={expectations}
+          t={to}
+          locale={locale}
+          door={(emptyDay) => (canReopen ? <WalkInDoor primary={emptyDay} canAddSupplier /> : null)}
+        />
       )}
     </div>
   );

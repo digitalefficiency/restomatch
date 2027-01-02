@@ -41,6 +41,8 @@ interface Props {
    * The demo-invoice button exists only where there is no real upload (the showcase).
    */
   onNoInvoice?: () => void;
+  /** Its words, where there is no order to receive against. */
+  noInvoiceLabel?: string;
   /** Eyebrow over the title; the showcase shows its step number. */
   eyebrow?: string;
 }
@@ -67,7 +69,7 @@ type UploadState =
  * PDF. A photo gets a sub-second blur/darkness check with a named reason before
  * it is uploaded. No decorative motion (a11y-07, mobile-field-23).
  */
-export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile, backLabel, onNoInvoice, eyebrow }: Props) {
+export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile, backLabel, onNoInvoice, noInvoiceLabel, eyebrow }: Props) {
   const t = useT(receiving);
   const td = useT(receivingDelivery);
   const locale = useLocale();
@@ -308,7 +310,7 @@ export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile
           <>
             {onNoInvoice ? (
               <button type="button" onClick={onNoInvoice} className={SECONDARY_48} data-testid="scan-no-invoice">
-                {td('delivery.scan.noInvoice')}
+                {noInvoiceLabel ?? td('delivery.scan.noInvoice')}
               </button>
             ) : !uploadFile ? (
               // Showcase only: there is no real upload to make (never on a real delivery — RCV-16).

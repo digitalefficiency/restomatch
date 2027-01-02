@@ -157,6 +157,8 @@ export const he = {
     cutoffsValue: '{count, plural, one {ספק אחד} other {# ספקים}}',
     invoiceLines: { label: 'חשבוניות שממתינות לכם', verb: 'לבדיקה' },
     invoiceLinesValue: '{count, plural, one {חשבונית אחת} other {# חשבוניות}}',
+    walkIn: { label: 'סחורה שהגיעה בלי הזמנה', verb: 'לבדיקה' },
+    walkInValue: '{count, plural, one {משלוח אחד} other {# משלוחים}}',
     exportLast: { label: 'ייצוא אחרון להנהלת החשבונות', value: 'עדיין לא נרשם', verb: 'לייצוא' },
     // W2-08 task spine.
     leakLink: 'דליפה החודש',
@@ -216,10 +218,6 @@ export const he = {
     items: '{count, plural, one {פריט אחד} other {# פריטים}}',
     noDate: 'ללא תאריך משלוח',
     closedAt: 'נסגר {time}',
-    noPo: {
-      title: 'חשבונית בלי הזמנה',
-      hint: 'בקשו מהניהול לפתוח הזמנה.',
-    },
     empty: {
       title: 'אין משלוחים צפויים היום',
       hint: 'משלוחים מהזמנות עם תאריך אספקה יופיעו כאן.',

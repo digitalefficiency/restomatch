@@ -38,6 +38,8 @@ export interface ReconciliationLine {
   /** English display name ("Receiver in English"); Hebrew stays the source. */
   productNameEn?: string | null;
   poQty: number | null;
+  /** Goods that came without an order: the line is only counted, compared with nothing (owner decision 21). */
+  noOrder?: boolean;
   poUnit: string | null;
   invoiceQty: number | null;
   invoiceUnit: string | null;

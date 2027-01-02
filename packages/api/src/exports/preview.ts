@@ -1,4 +1,4 @@
-import { creditNoteDocumentSql, creditNoteWaitingSql } from '@restomatch/charts';
+import { creditNoteDocumentSql, creditNoteWaitingSql, recordedDeliveryNoteSql } from '@restomatch/charts';
 import { and, creditNotes, eq, gte, inArray, invoices, lte, not, sql, type Database } from '@restomatch/db';
 import { isFeatureOn } from '../lib/featureGate';
 import { carrierCoverageMany } from '../documents/resolve';
@@ -91,7 +91,7 @@ export async function computeExportPreview(db: Database, restaurantId: string, f
   // G-09 (rounds 15–16): placed by the document's date (a carrier's own, else its earliest
   // dated page), never a page included in a carrier — the file's own rules (fetchInvoices),
   // on plain columns plus a narrow branch for undated carriers (no per-row subquery).
-  const uncheckedWhere = and(not(inArray(invoices.status, exportable)), sql`not ${creditNoteDocumentSql('invoices')}`, notConfirmedCopySql)!;
+  const uncheckedWhere = and(not(inArray(invoices.status, exportable)), sql`not ${creditNoteDocumentSql('invoices')}`, sql`not ${recordedDeliveryNoteSql('invoices')}`, notConfirmedCopySql)!;
   const [notChecked, creditNote, flagged, ruledCopies, undated] = await Promise.all([
     placedInPeriodRows(db, restaurantId, start, end, uncheckedWhere),
     placedInPeriodRows(db, restaurantId, start, end, creditNoteWaitingSql('invoices')),

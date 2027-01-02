@@ -95,6 +95,13 @@ export type AuditAction =
   | 'recovery.credit_document_is_invoice' // a person ruled it a regular invoice
   // Receiving
   | 'receipt.walk_in_confirmed'
+  | 'receipt.walk_in_started'
+  | 'receipt.walk_in_line_removed'
+  | 'receipt.walk_in_discarded'
+  | 'receipt.walk_in_rejected'
+  | 'receipt.walk_in_undone'
+  | 'receipt.delivery_note_number' // the number of the paper that came with the goods: typed, or read from its photo
+  | 'receipt.delivery_note_is_invoice' // a person ruled that the paper is a regular invoice
   // Settings and team (W2-14)
   | 'settings.updated'
   | 'settings.profile_updated'

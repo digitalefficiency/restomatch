@@ -10,7 +10,7 @@ import { InvoiceScan } from '@/app/showcase/receiver/_steps/InvoiceScan';
 import { Reconciliation } from '@/app/showcase/receiver/_steps/Reconciliation';
 import { StepHeader } from '@/app/showcase/receiver/_steps/SupplierSelect';
 import type { QtyTolerance } from '@/app/showcase/receiver/_steps/qtyEntry';
-import type { ReconciliationResult } from '@/app/showcase/receiver/_mock';
+import type { ReconciliationLine, ReconciliationResult } from '@/app/showcase/receiver/_mock';
 import { lineKey, type CapturedImage, type LineMark } from '@/app/showcase/receiver/_state';
 import { trpc } from '@/lib/trpc/client';
 import { useDockPriceLineExtra } from './dock-price-context';
@@ -21,13 +21,16 @@ import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
 import type { Translator } from '@/lib/i18n/translate';
 import { isReceiverLocale } from '@/lib/i18n/config';
 import type { UploadedScan } from '@/lib/supabase/client';
+import { walkIn as walkInNs } from '@/lib/i18n/messages/walkIn';
+import { deliveryNote } from '@/lib/i18n/messages/deliveryNote';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { RECEIVING_PATH } from '@/lib/nav/deliveries';
 import { requestReauth } from '@/lib/net/reauth';
 import { blobToBase64, ensureUploadable } from '@/lib/scanPrep';
 import { isSessionExpired } from '@/lib/pwa/authGate';
 import { SYNCED_EVENT, enqueuePhoto, idbAvailable, isNetworkError, isTransientFailure, type SyncedPhotoDetail } from '@/lib/pwa/offlineQueue';
-import { adaptReconciliation, keepAdjusted, markFromCount, type PoLineRow, type ReceiptLineRow } from './_adapters';
+import { adaptCount, walkInLines } from './_walkIn';
+import { keepAdjusted, markFromCount, type PoLineRow, type ReceiptLineRow } from './_adapters';
 import { QuotaReason } from '@/lib/components/QuotaReason';
 import { failedReadNotice, onRegisterError, type OcrNotice } from './_capture';
 import { fromGrLine } from './_count';
@@ -56,8 +59,10 @@ import { enqueue, idbOutboxStore, outboxKey } from '@/lib/pwa/outbox';
 import { ReceiptSummary } from './receipt-summary';
 import { dockGaps, restoredMark } from './_dock';
 import type { DocState } from './dock-close-sheet';
+import { DeliveryNoteField } from './delivery-note-field';
 import { DockCount } from './dock-count';
 import { DockDone } from './dock-done';
+import { WalkInItems } from './walk-in-items';
 
 // The slip is only needed once there is something to dispute: keep it out of the first load.
 const DockSlip = dynamic(() => import('./dock-slip').then((m) => m.DockSlip), { ssr: false });
@@ -66,7 +71,18 @@ const DockSlip = dynamic(() => import('./dock-slip').then((m) => m.DockSlip), { 
 const BACKGROUND_POLL_MS = 10 * 60_000;
 /** After this long reading, offer "continue with the order" (perf-states-11, NN/g 10 s). */
 export const STILL_READING_AFTER_MS = 10_000;
+/** The number of a delivery note reaches the receipt a moment after the paper is read. */
+const NOTE_SETTLES_MS = 1_500;
 
+
+/** What the screen asks of a photographed paper before anything of it may be shown. */
+interface PaperRead {
+  id: string;
+  status: string;
+  ocrFailed?: boolean;
+  ocrFailureReason?: string | null;
+  deliveryNote: { number: string | null } | null;
+}
 
 interface PoForClient {
   id: string;
@@ -79,6 +95,8 @@ interface PoForClient {
   lines: PoLineRow[];
   /** Per-restaurant feature flags the wizard reads (receiving.getPo). */
   features?: { dockSlip?: boolean };
+  /** Goods that came without an order: the lines are what the receiver added. */
+  walkIn?: boolean;
 }
 
 /** The PO's goods receipt as the page found it (receiving.getReceipt), if one exists. */
@@ -90,6 +108,8 @@ export interface ReceiptForClient {
   version: string | null;
   /** W2-05: lines this receipt was closed with WITHOUT a count (recorded on the close). */
   closedUncounted?: number;
+  /** The delivery note's number on it. */
+  deliveryNoteNumber?: string | null;
   lines: ReceiptLineRow[];
 }
 
@@ -118,6 +138,7 @@ export function ReceivingWizard({
   receiverName = null,
   countFirst = false,
   listHref = RECEIVING_PATH,
+  noteAccess = 'none',
   readOnly = false,
 }: {
   po: PoForClient;
@@ -147,6 +168,8 @@ export function ReceivingWizard({
   countFirst?: boolean;
   /** Where "back to the deliveries" leads (lib/nav/deliveries): a receiver's are on their home. */
   listHref?: string;
+  /** Who may write the delivery note's number: also after the close, only while it is counted, or nobody here. */
+  noteAccess?: 'always' | 'open' | 'none';
   /**
    * View only (IA-03: routeAccess(role, path) === 'read'). Every line, count and
    * invoice comparison stays visible; no photo, no receipt is started, no mark is
@@ -157,6 +180,7 @@ export function ReceivingWizard({
   const t = useT(receiving);
   const td = useT(receivingDelivery);
   const tIngest = useT(ingest);
+  const tw = useT(walkInNs);
   const locale = useLocale();
   const appLocale = useAppLocale();
   const dir = useDir();
@@ -171,7 +195,7 @@ export function ReceivingWizard({
   // receipt yet: it starts on the receiver's first real action (a mark, the photo, the close).
   const [countFirstStart] = useState(() =>
     countFirst && !existingReceipt && !readOnly
-      ? adaptReconciliation({
+      ? adaptCount(po.walkIn, {
           po: { id: po.id, supplierId: po.supplierId, supplierName: po.supplierName, expectedAt: po.expectedAt, status: po.status, totalEstimated: po.totalEstimated },
           poLines: localizePoLines(po.lines, localNames ?? {}),
           receiptLines: [],
@@ -217,6 +241,7 @@ export function ReceivingWizard({
   /** Lines the receiver changed by hand — kept when the review is rebuilt, never reset to the invoice. */
   const adjustedKeysRef = useRef(new Set<string>());
   const [image, setImage] = useState<CapturedImage | null>(null);
+  const [noteNumber, setNoteNumber] = useState<string | null>(existingReceipt?.deliveryNoteNumber ?? null);
   const [result, setResult] = useState<ReconciliationResult | null>(countFirstStart?.result ?? null);
   /** The count as of now (read inside callbacks created before it was built). */
   const resultRef = useRef(result);
@@ -521,7 +546,7 @@ export function ReceivingWizard({
         grIdRef.current = id;
         const receipt = await loadReceipt(id);
         noteVersion(id, receipt.updatedAt);
-        const adapted = adaptReconciliation({
+        const adapted = adaptCount(po.walkIn, {
           po: { id: po.id, supplierId: po.supplierId, supplierName: po.supplierName, expectedAt: po.expectedAt, status: po.status, totalEstimated: po.totalEstimated },
           poLines: localizePoLines(poLines, localNamesRef.current),
           receiptLines: localizeReceiptLines(receipt.lines, localNamesRef.current),
@@ -578,6 +603,7 @@ export function ReceivingWizard({
             if (!activeGrId) throw new Error('no receipt');
             const reg = await registerInvoice.mutateAsync({ grId: activeGrId, imageUrl: captured.publicUrl, supplierId: po.supplierId });
             setInvoiceId(reg.invoiceId);
+            watchInBackground(reg.invoiceId, ++pollTokenRef.current).catch(() => null);
           } else if (offlineQueue && captured.invoiceId?.startsWith('queued-')) {
             setNotice(tIngest('pwa.savedOffline'));
           }
@@ -656,7 +682,9 @@ export function ReceivingWizard({
       isCancelled: () => pollTokenRef.current !== token || skipWaitRef.current,
     });
     if (pollTokenRef.current !== token) return; // retaken meanwhile
-    if (outcome === 'ready' && invoice) {
+    if (outcome === 'ready' && (await asDeliveryNote(invoice, token))) {
+      if (pollTokenRef.current === token) await buildFromPoOnly(activeGrId);
+    } else if (outcome === 'ready' && invoice) {
       await showInvoice(activeGrId, id);
     } else if (outcome === 'failed') {
       setOcrNotice(failedReadNotice(invoice?.ocrFailureReason));
@@ -699,6 +727,30 @@ export function ReceivingWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offlineQueue, po.id, image]);
 
+  /** A blind count asks only whether its paper is a delivery note: never what an invoice says. */
+  const readPaper = (id: string): Promise<PaperRead> =>
+    countFirst ? utils.deliveryNote.ofPaper.fetch({ invoiceId: id }, { staleTime: 0 }) : utils.receiving.getInvoice.fetch({ invoiceId: id });
+
+  /**
+   * The paper is a delivery note: one short sentence and on to the count, nothing of it is compared. It is
+   * not this receipt's invoice, so the invoice can still be photographed. A number that is not there yet
+   * may be a moment behind the read: asked once more before a person is asked to write it.
+   */
+  async function asDeliveryNote(invoice: PaperRead | null | undefined, token = pollTokenRef.current): Promise<boolean> {
+    if (!invoice?.deliveryNote || invoice.ocrFailed) return false;
+    let number = invoice.deliveryNote.number;
+    if (!number) {
+      await new Promise((r) => setTimeout(r, NOTE_SETTLES_MS));
+      number = (await readPaper(invoice.id).catch(() => null))?.deliveryNote?.number ?? null;
+    }
+    if (pollTokenRef.current !== token) return true;
+    setNoteNumber((was) => number ?? was);
+    setOcrNotice(number ? 'note' : 'noteUnread');
+    setInvoiceId(null);
+    setImage(null);
+    return true;
+  }
+
   /** OCR finished: (English names if needed) → build the review from it. */
   async function showInvoice(activeGrId: string, id: string, toStep: Step = 'RECONCILIATION_REVIEW') {
     if (locale === 'en') await ensureEnglishFor({ invoiceId: id });
@@ -710,15 +762,23 @@ export function ReceivingWizard({
     await buildReconciliation(activeGrId, invoice, toStep);
   }
 
+  /** Typed by the receiver: the sentence that asked for it goes. */
+  function onNoteSaved(number: string | null) {
+    setNoteNumber(number);
+    setOcrNotice((was) => (was === 'noteUnread' && number ? 'note' : was === 'note' && !number ? 'noteUnread' : was));
+  }
+
   /** Keep checking after the receiver moved on; flag the result when it lands. */
   async function watchInBackground(id: string, token: number) {
     const { outcome, invoice } = await pollInvoiceUntilRead({
-      fetch: () => utils.receiving.getInvoice.fetch({ invoiceId: id }),
+      fetch: () => readPaper(id),
       maxMs: BACKGROUND_POLL_MS,
       isCancelled: () => pollTokenRef.current !== token,
       sleep: (ms) => new Promise((r) => setTimeout(r, Math.max(ms, 5_000))),
     });
     if (pollTokenRef.current !== token || submittingRef.current) return;
+    if (outcome === 'ready' && (await asDeliveryNote(invoice, token))) return;
+    if (countFirst) return; // the count stays blind: of its paper only this is said
     if (outcome === 'ready') setOcrNotice('ready');
     else if (outcome === 'failed') setOcrNotice(failedReadNotice(invoice?.ocrFailureReason));
   }
@@ -732,7 +792,7 @@ export function ReceivingWizard({
       // Closed, retaken or unmounted while the request was in flight.
       if (pollTokenRef.current !== token || submittingRef.current) return;
       if (inv.ocrFailed) setOcrNotice(failedReadNotice(inv.ocrFailureReason));
-      else if (inv.status !== 'ocr_pending') await showInvoice(grId, invoiceId);
+      else if (inv.status !== 'ocr_pending' && !(await asDeliveryNote(inv, token))) await showInvoice(grId, invoiceId);
     } catch (err) {
       setError(errorText(err, t, locale));
     }
@@ -802,7 +862,7 @@ export function ReceivingWizard({
   async function buildReconciliation(activeGrId: string, invoice: InvoiceSnapshot, toStep: Step = 'RECONCILIATION_REVIEW') {
     const receipt = await loadReceipt(activeGrId);
     noteVersion(activeGrId, receipt.updatedAt);
-    const adapted = adaptReconciliation({
+    const adapted = adaptCount(po.walkIn, {
       po: {
         id: po.id,
         supplierId: po.supplierId,
@@ -827,13 +887,13 @@ export function ReceivingWizard({
   }
 
   /** No invoice (or OCR failed / still reading): straight to the count, against the order (RCV-14/15). */
-  async function buildFromPoOnly(knownGrId: string | null) {
+  async function buildFromPoOnly(knownGrId: string | null, freshLines: PoLineRow[] = poLines) {
     try {
       // Read-only never starts a receipt: the order alone (plus its receipt's counts, if one exists).
       const activeGrId = readOnly ? (knownGrId ?? grId) : await ensureReceipt(knownGrId ?? grId);
       const receipt = activeGrId ? await loadReceipt(activeGrId) : null;
       if (activeGrId && receipt) noteVersion(activeGrId, receipt.updatedAt);
-      const adapted = adaptReconciliation({
+      const adapted = adaptCount(po.walkIn, {
         po: {
           id: po.id,
           supplierId: po.supplierId,
@@ -842,7 +902,7 @@ export function ReceivingWizard({
           status: po.status,
           totalEstimated: po.totalEstimated,
         },
-        poLines: localizePoLines(poLines, localNamesRef.current),
+        poLines: localizePoLines(freshLines, localNamesRef.current),
         receiptLines: localizeReceiptLines(receipt?.lines ?? [], localNamesRef.current),
         invoiceLines: [],
         invoiceMeta: null,
@@ -870,6 +930,56 @@ export function ReceivingWizard({
       setError(expired ? td('delivery.count.sessionExpired') : errorText(err, t, locale));
       setStep('SCAN_INVOICE');
     }
+  }
+
+  /* ── Goods without an order: items come and go one by one (needs a connection) ── */
+  const [itemsOpen, setItemsOpen] = useState(false);
+  const [added, setAdded] = useState<{ key: string; n: number } | null>(null);
+  const changingRef = useRef(false);
+  /** The count again, with the delivery's lines as the server has them; every mark on screen stays. */
+  async function reloadWalkIn() {
+    const fresh = await utils.client.receiving.getPo.query({ poId: po.id });
+    const lines = walkInLines(fresh.lines, localNamesRef.current);
+    setPoLines(lines);
+    await utils.receiving.getReceipt.invalidate();
+    await buildFromPoOnly(grIdRef.current, lines);
+  }
+  async function onItemAdded(poLineId: string) {
+    await reloadWalkIn();
+    setItemsOpen(false);
+    setAdded((was) => ({ key: `po-${poLineId}`, n: (was?.n ?? 0) + 1 }));
+  }
+  /** Remove one item, or (with no item) the whole empty delivery. */
+  async function changeWalkIn(run: (receiptId: string) => Promise<unknown>, after: () => Promise<void> | void) {
+    const id = grIdRef.current;
+    if (!id || changingRef.current || submittingRef.current || readOnly) return;
+    changingRef.current = true;
+    setFooterError(null);
+    try {
+      await run(id);
+      await after();
+    } catch (err) {
+      if (isSessionExpired(err)) requestReauth();
+      setFooterError(isSessionExpired(err) ? td('delivery.count.sessionExpired') : isTransientFailure(err) ? tw('count.offline') : errorText(err, t, locale));
+    } finally {
+      changingRef.current = false;
+    }
+  }
+  function removeWalkInLine(line: ReconciliationLine) {
+    const key = lineKey(line);
+    const grLineId = grLineIdByKeyRef.current[key];
+    if (!grLineId) return;
+    void changeWalkIn(
+      async (receiptId) => {
+        await outbox.flush(); // a count of this item still on its way must not arrive after it is gone
+        await utils.client.walkIn.removeLine.mutate({ receiptId, grLineId });
+      },
+      async () => {
+        adjustedKeysRef.current.delete(key);
+        outbox.discard(grLineId);
+        await reloadWalkIn();
+      },
+    );
   }
 
   // Read-only has no scan step: show the order (and any receipt counts) instead, once.
@@ -926,6 +1036,10 @@ export function ReceivingWizard({
         setInvoiceId(knownInvoice);
         try {
           const inv = await utils.receiving.getInvoice.fetch({ invoiceId: knownInvoice });
+          if (await asDeliveryNote(inv)) {
+            await buildFromPoOnly(existingReceipt.id);
+            return;
+          }
           if (inv.status !== 'ocr_pending' && !inv.ocrFailed) {
             await showInvoice(existingReceipt.id, knownInvoice, 'ADJUST_QUANTITIES');
             return;
@@ -1117,7 +1231,7 @@ export function ReceivingWizard({
   // Read-only view of a receipt that was closed before this visit.
   const closedView = useMemo(() => {
     if (!closedAtOpen) return null;
-    const adapted = adaptReconciliation({
+    const adapted = adaptCount(po.walkIn, {
       po: { id: po.id, supplierId: po.supplierId, supplierName: po.supplierName, expectedAt: po.expectedAt, status: po.status, totalEstimated: po.totalEstimated },
       poLines: po.lines,
       receiptLines: closedAtOpen.lines,
@@ -1174,7 +1288,9 @@ export function ReceivingWizard({
             // The manager sees what was closed without a count (T4, never a false alarm); the receiver doesn't.
             closedUncounted={showMoney ? (closedAtOpen.closedUncounted ?? 0) : 0}
             listHref={listHref}
-          />
+          >
+            <DeliveryNoteField receiptId={closedAtOpen.id} number={noteNumber} canEdit={noteAccess === 'always' && !readOnly} onSaved={setNoteNumber} />
+          </ReceiptSummary>
           {dockSlipOn ? (
             <div className="mx-auto max-w-md">
               <DockSlip
@@ -1212,6 +1328,7 @@ export function ReceivingWizard({
           image={image}
           uploadFile={restaurantId ? authedUpload : undefined}
           onCapture={(img) => void onCapture(img)}
+          noInvoiceLabel={po.walkIn ? tw('count.noInvoice') : undefined}
           onNoInvoice={() => {
             // Count first: back to the count (marks kept), and no close waiting on a photo.
             if (countFirst && result) {
@@ -1339,7 +1456,32 @@ export function ReceivingWizard({
                 : undefined
             }
             readOnly={readOnly}
+            below={grId ? <DeliveryNoteField receiptId={grId} number={noteNumber} canEdit={noteAccess !== 'none' && !readOnly} onSaved={onNoteSaved} /> : null}
+            walkIn={
+              po.walkIn
+                ? {
+                    onAdd: () => setItemsOpen(true),
+                    onRemove: removeWalkInLine,
+                    onDiscard: () =>
+                      void changeWalkIn(
+                        (receiptId) => utils.client.walkIn.discard.mutate({ receiptId }),
+                        () => router.push(listHref),
+                      ),
+                    added,
+                  }
+                : undefined
+            }
           />
+          {po.walkIn && grId && !readOnly ? (
+            <WalkInItems
+              open={itemsOpen}
+              receiptId={grId}
+              photographed={invoiceId !== null || ocrNotice === 'note' || ocrNotice === 'noteUnread'}
+              taken={new Set(poLines.map((l) => `${(l.rawDescription ?? '').trim()}|${l.unit}`))}
+              onClose={() => setItemsOpen(false)}
+              onAdded={onItemAdded}
+            />
+          ) : null}
         </>
       ) : null}
 
@@ -1352,12 +1494,13 @@ export function ReceivingWizard({
           capturedImage={showMoney ? image : null}
           invoiceHref={showMoney && invoiceId ? `/dashboard/invoices/${invoiceId}` : null}
           invoiceNumber={result && !result.invoiceMeta.noInvoice ? result.invoiceMeta.invoiceNumber || null : null}
-          amount={showMoney && exceptions > 0 && !dockSlipOn ? td('delivery.confirmed.amountPending') : null}
+          amount={showMoney && exceptions > 0 && !dockSlipOn && !po.walkIn ? td('delivery.confirmed.amountPending') : null}
           receivedBy={receiverName}
           bulkCount={Object.values(marks).filter((m) => m.touched && m.method === 'bulk_as_ordered').length}
           gaps={dockGaps(result, marks, tolerance)}
           // The invoice or the slip still has something to say: a clean count is not called "all as ordered".
           otherFindings={exceptions > 0 || slipNeeded}
+          waitsFor={po.walkIn ? tw('count.done') : undefined}
           doc={docState}
           countFirst={countFirst}
           closeQueued={closeQueued}
@@ -1467,6 +1610,7 @@ function OcrNoticeBanner({
   dir: 'rtl' | 'ltr';
   onRefresh: () => void;
 }) {
+  const tn = useT(deliveryNote);
   const text =
     notice === 'reading'
       ? t('errors.ocrTimeout')
@@ -1476,7 +1620,9 @@ function OcrNoticeBanner({
           ? t('errors.ocrQuota')
           : notice === 'disabled'
             ? td('delivery.processing.ocrDisabled') // calm: this account doesn't read invoices — not an error
-            : t('errors.ocrFailed');
+            : notice === 'note' || notice === 'noteUnread'
+              ? tn(notice === 'note' ? 'door.recorded' : 'door.unread')
+              : t('errors.ocrFailed');
   const canRefresh = notice === 'reading' || notice === 'ready';
   return (
     <div

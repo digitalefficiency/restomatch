@@ -36,7 +36,7 @@ import {
 import { and, desc, discrepancies, eq, invoices, matchRuns, restaurants, sql, suppliers, type Database, type UserRole } from '@restomatch/db';
 import { enqueueMatchInvoice } from '@restomatch/queue';
 import { sendBrief } from '../lib/briefSend';
-import { computeInvoiceLeak, creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
+import { computeInvoiceLeak, creditNoteDocumentSql, creditNoteRecordedSql, recordedDeliveryNoteSql } from '@restomatch/charts';
 import { runMatch, type MatchOutput } from '@restomatch/matching';
 import { makeWorker, type WorkerJob } from '../queue';
 import { appBaseUrl } from '../lib/notifyHelpers';
@@ -267,7 +267,8 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
   if (data.rematch && rematchHoldReason(inv, Boolean(priorRun), built.grId)) {
     return { result: CLEAN, persisted: null, replaced: false, skipped: 'awaiting_review' };
   }
-  if (data.poId && built.poId !== data.poId && built.input.invoiceLines.length > 0) {
+  // Goods that came without an order, not confirmed yet: no fallback either. The invoice is an arrival with no order.
+  if (data.poId && built.poId !== data.poId && built.input.invoiceLines.length > 0 && !built.walkInWaiting) {
     console.warn(`[match-invoice] invoice=${invoiceId} does not pair with the job's po=${data.poId} — skipping`);
     return { result: CLEAN, persisted: null, replaced: false, skipped: 'po_rejected' };
   }
@@ -287,7 +288,7 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
   // Round 7 HIGH: a RE-match waits too (an undo re-opened an order line): the
   // prior run and its decisions stay until the question is answered — never a
   // run that reads the unlinked order line as MISSING + the invoice line as UNORDERED.
-  if (built.poId && (await orderQuestionCount(db, restaurantId, built.poId)) > 0) {
+  if (built.poId && (await orderQuestionCount(db, restaurantId, built.poId)) > (built.namePaired ?? 0)) {
     if (!priorRun) await holdForOrderQuestions(db, restaurantId, invoiceId, built.poId);
     return { result: CLEAN, persisted: null, replaced: false, skipped: 'awaiting_review' };
   }
@@ -373,7 +374,7 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
                or coalesce(i.ocr_payload -> 'raw' -> 'manualLines' = 'true'::jsonb, false)) as hand_entered,
              coalesce(i.ocr_payload -> 'raw' -> 'reviewReasons', '[]'::jsonb) ?| ${LINK_HOLD_REASONS} as question_reason,
              coalesce((i.ocr_payload -> 'raw') ? 'paidWith', false) as included,
-             (${creditNoteDocumentSql('i')} or ${creditNoteRecordedSql('i')}) as credit_document,
+             (${creditNoteDocumentSql('i')} or ${creditNoteRecordedSql('i')} or ${recordedDeliveryNoteSql('i')}) as credit_document,
              ${groupNowSql}
         from invoices i where i.id = ${invoiceId}::uuid and i.restaurant_id = ${restaurantId}
        for no key update

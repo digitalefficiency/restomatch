@@ -1,3 +1,4 @@
+import { receiptCountsSql } from '../receiving/walkInRules';
 import { sql, type Database } from '@restomatch/db';
 import { normNameSql } from '@restomatch/catalog';
 import { chargeKeyCovers, IL_NOT_CHARGE, poLineIsQuestion } from './linkQuestions';
@@ -33,6 +34,7 @@ export async function loadLinkQueueCandidates(
         from po_lines pl
         join purchase_orders po on po.id = pl.po_id and po.restaurant_id = ${rid}
        where pl.product_id is null
+         and ${receiptCountsSql('po')}
          and (
            (pl.supplier_sku is not null
              and not ${chargeKeyCovers(rid, sql`po.supplier_id`, sql`pl.supplier_sku`, sql`pl.raw_description`)})

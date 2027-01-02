@@ -72,6 +72,16 @@ export function confirmedCopySql(alias: string) {
 }
 
 /**
+ * A delivery note photographed on a receipt, whose number is on that receipt (`raw.deliveryNote`, written
+ * by api/receiving/deliveryNote.ts). It is finished: it waits for nobody. Read again as another kind, or
+ * ruled a regular invoice, it is not this. No sum counts it in any case (NOT_PURCHASE_KINDS). Alias given.
+ */
+export function recordedDeliveryNoteSql(alias: string) {
+  const a = sql.raw(alias);
+  return sql`COALESCE(${a}.status = 'parsed' AND ${a}.ocr_payload -> 'raw' ->> 'kind' = 'delivery_note' AND jsonb_typeof(${a}.ocr_payload -> 'raw' -> 'deliveryNote') = 'object', false)`;
+}
+
+/**
  * The same rule as a filter: this invoice is a purchase. Two conditions side by side, so the planner
  * joins the notes once; NOT over the OR above is a subquery per row (the export's JIT guard).
  */

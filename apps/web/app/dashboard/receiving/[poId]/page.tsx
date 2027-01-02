@@ -98,6 +98,7 @@ export default async function ReceivingPoPage({
         receivedAt: existing.receivedAt ? new Date(existing.receivedAt).toISOString() : null,
         version: existing.updatedAt ? new Date(existing.updatedAt).toISOString() : null,
         closedUncounted: existing.closedUncounted ?? 0,
+        deliveryNoteNumber: existing.deliveryNoteNumber,
         lines: existing.lines.map((l) => ({
           grLineId: l.grLineId,
           poLineId: l.poLineId,
@@ -126,7 +127,9 @@ export default async function ReceivingPoPage({
     expectedAt: po.expectedAt ? new Date(po.expectedAt).toISOString() : null,
     status: po.status,
     totalEstimated: showMoney && po.totalEstimated != null ? Number(po.totalEstimated) : null,
-    features: { dockSlip: po.features.dockSlip },
+    // Goods that came without an order: nothing to compare with at the door, so no slip for the driver.
+    features: { dockSlip: po.features.dockSlip && !po.walkIn },
+    walkIn: po.walkIn,
     lines: localizePoLines(po.lines.map((l) => ({
       id: l.id,
       productId: l.productId ?? null,
@@ -160,7 +163,9 @@ export default async function ReceivingPoPage({
         existingReceipt={existingReceipt}
         showMoney={showMoney}
         receiverName={receiverName}
-        countFirst={countFirst}
+        noteAccess={role === 'owner' || role === 'manager' ? 'always' : role === 'receiver' ? 'open' : 'none'}
+        // With no order the count is always first and blind: the invoice never stands beside it.
+        countFirst={countFirst || po.walkIn}
         listHref={deliveriesHref(role)}
         // The restaurant's own, as the engine and the close read it: the UI never redefines it (AGENTS.md).
         tolerance={po.tolerance}

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, Clock, FileQuestion, PackageCheck, Truck } from 'lucide-react';
+import { ArrowLeft, Clock, PackageCheck, Truck } from 'lucide-react';
 import { Badge, cn } from '@/lib/components';
 import { formatClock, formatDay } from '@/lib/components/money/format';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
@@ -28,12 +28,15 @@ export function ReceivingBoard({
   locale,
   now = new Date(),
   show = 'all',
+  door,
 }: {
   rows: readonly BoardExpectation[];
   t: T;
   locale: Locale;
   now?: Date;
   show?: 'all' | 'open';
+  /** "סחורה בלי הזמנה" for those who receive goods (receiving/walk-in-door.tsx); told whether the day is empty. */
+  door?: (emptyDay: boolean) => React.ReactNode;
 }) {
   const board = buildBoard(rows, now);
   const n = (v: number) => formatNumber(v, locale);
@@ -66,16 +69,8 @@ export function ReceivingBoard({
       <Group id="undated" title={t('board.groups.undated')} items={board.undated} t={t} locale={locale} />
       {show === 'all' ? <Group id="received" title={t('board.groups.received')} items={board.received} t={t} locale={locale} /> : null}
 
-      <div
-        data-testid="board-no-po"
-        className="flex items-start gap-3 rounded-2xl border border-dashed border-line-strong bg-surface-2/50 px-4 py-3"
-      >
-        <FileQuestion className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-        <div>
-          <p className="text-sm font-semibold text-ink">{t('board.noPo.title')}</p>
-          <p className="mt-0.5 text-sm text-muted">{t('board.noPo.hint')}</p>
-        </div>
-      </div>
+      {/* Goods that came with no order: always the last thing on the board; the filled button only on an empty day. */}
+      <div data-testid="board-no-po">{door?.(empty)}</div>
     </div>
   );
 }
