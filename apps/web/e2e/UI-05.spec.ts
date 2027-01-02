@@ -198,6 +198,7 @@ test('a slow network: nothing moves on the screens with the most late parts', as
     await speed(0, -1);
     await page.goto(path());
     await there(page);
+    await movement.found();
     await go(page, '/dashboard/settings');
     await movement.found();
     await speed(300, 200_000);
@@ -221,33 +222,31 @@ test('dish cost: the dishes begin in the upper two thirds of the window', async 
 
 test('the files for the bookkeeper: another range leaves the download button where it is, also when its answer fails', async ({ browser, baseURL }) => {
   const moved: string[] = [];
+  const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
   for (const width of [1440, 390] as const) {
-    const page = await screen(browser, baseURL!, width);
-    const movement = await watchMovement(page);
-    // A range that is none of the quick ones on any day of the year, so both below are asked for the first time.
-    const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
-    await page.goto(`/dashboard/exports?from=${day(75)}&to=${day(45)}`);
-    await expect(page.getByTestId('export-summary')).toContainText('₪');
-    await movement.found();
-    const pick = (range: string) => page.getByRole('group', { name: 'טווחים מהירים' }).getByRole('button', { name: range, exact: true }).click();
+    for (const fails of [false, true]) {
+      const page = await screen(browser, baseURL!, width);
+      const movement = await watchMovement(page);
+      // On the 30th "30 days" is a whole month, and a month is written with its name: for the browser it is the 15th.
+      await page.clock.setFixedTime(new Date(`${new Date().toISOString().slice(0, 8)}15T09:00:00Z`));
+      await page.goto(`/dashboard/exports?from=${day(75)}&to=${day(50)}`);
+      const summary = page.getByTestId('export-summary');
+      await expect(summary).toContainText('₪');
+      await movement.found();
 
-    // While the sums of the other range are on their way, the old ones are gone and their room is still there.
-    movement.hold(1500);
-    await movement.forget();
-    await pick('30 יום');
-    await expect(page.getByTestId('export-summary')).toHaveAttribute('aria-busy', 'true');
-    await expect(page.getByTestId('export-summary').locator('dl')).toBeHidden();
-    await page.waitForTimeout(700);
-    moved.push(...(await movement.soFar()).map((m) => `${width}, waiting: ${m}`));
-    await movement.found();
-    await expect(page.getByTestId('export-summary').locator('dl')).toBeVisible();
-
-    movement.hold(1500, { fails: true });
-    await movement.forget();
-    await pick('החודש הקודם');
-    moved.push(...(await movement.found()).map((m) => `${width}, failed: ${m}`));
-    await expect(page.getByTestId('export-summary').getByRole('alert')).toBeVisible();
-    await page.context().close();
+      // While the sums of the other range are on their way, the old ones are gone and their room is still there.
+      movement.hold(1500, { fails });
+      await movement.forget();
+      await page.getByRole('group', { name: 'טווחים מהירים' }).getByRole('button', { name: '30 יום', exact: true }).click();
+      await expect(summary).toHaveAttribute('aria-busy', 'true');
+      await expect(summary.locator('dl')).toBeHidden();
+      await page.waitForTimeout(700);
+      const waiting = await movement.soFar();
+      const after = await movement.found();
+      await expect(fails ? summary.getByRole('alert') : summary.locator('dl')).toBeVisible();
+      moved.push(...(fails ? after : waiting).map((m) => `${width}, ${fails ? 'failed' : 'waiting'}: ${m}`));
+      await page.context().close();
+    }
   }
   expect(moved).toEqual([]);
 });

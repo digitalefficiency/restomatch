@@ -120,7 +120,7 @@ export function SupplierManager({ canEdit = true }: { canEdit?: boolean } = {}) 
       </div>
     );
   }
-  if (list.isError) {
+  if (list.isLoadingError) {
     return <LateError message={t('manager.loadError')} error={list.error} retry={list.refetch} />;
   }
 

@@ -54,7 +54,8 @@ function sampler() {
         if (!was) continue;
         const by = Math.round(now.top - was.top);
         const aside = aligned ? Math.round(now.left - was.left) : 0;
-        if (Math.abs(by) < 2 && Math.abs(aside) < 2) continue;
+        // A pressed button is two pixels wider than before: its words are a little bolder.
+        if (Math.abs(by) < 2 && Math.abs(aside) < 4) continue;
         const key = `${by} ${aside}`;
         const group = groups.get(key) ?? { by, aside, count: 0, first: '', top: Infinity };
         group.count += 1;
