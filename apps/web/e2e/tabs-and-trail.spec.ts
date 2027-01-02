@@ -246,8 +246,35 @@ for (const locale of ['he', 'en'] as const) {
     await page.waitForTimeout(400);
     expect(await scroller.evaluate((el) => Math.round(Math.abs(el.scrollLeft)))).toBe(0);
 
-    // Another section, opened from the row itself: it is whole again and the page did not move.
+    // With the keyboard every tab is whole as it is reached.
     await page.evaluate(() => window.scrollTo(0, 0));
+    const links = scroller.getByRole('link');
+    await links.first().focus();
+    for (let i = 0, n = await links.count(); i < n; i += 1) {
+      const reached = await page.evaluate(() => {
+        const [t, r] = [document.activeElement!, document.activeElement!.closest('ul')!].map((el) => el.getBoundingClientRect());
+        return { text: document.activeElement!.textContent, cut: Math.round(Math.max(0, r!.left - t!.left, t!.right - r!.right)), pageY: window.scrollY };
+      });
+      expect(reached).toEqual({ text: await links.nth(i).textContent(), cut: 0, pageY: 0 });
+      await page.keyboard.press('Tab');
+    }
+
+    // A press on a tab that is cut in half opens it: the row waits for the click.
+    const press = await scroller.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const t = el.querySelectorAll('a')[3]!.getBoundingClientRect();
+      const rtl = getComputedStyle(el).direction === 'rtl';
+      el.scrollLeft += t.left + t.width / 2 - (rtl ? r.left : r.right);
+      return { x: rtl ? r.left + t.width / 4 : r.right - t.width / 4, y: t.top + t.height / 2, at: el.scrollLeft };
+    });
+    await page.mouse.move(press.x, press.y);
+    await page.mouse.down();
+    expect(await scroller.evaluate((el) => el.scrollLeft)).toBe(press.at);
+    await page.mouse.up();
+    await expect(links.nth(3)).toHaveAttribute('aria-current', 'page');
+    await expect.poll(async () => (await rowsOf(page))[0]).toMatchObject({ cut: 0, pageY: 0 });
+
+    // Another section, opened from the row itself: it is whole again and the page did not move.
     const last = scroller.getByRole('link').last();
     const before = await last.evaluate((el) => el.getAttribute('href'));
     await scroller.getByRole('link').first().click();
