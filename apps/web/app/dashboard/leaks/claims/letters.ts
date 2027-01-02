@@ -271,80 +271,8 @@ export function buildLetters(input: {
   return { letters, sent, undecided };
 }
 
-/**
- * The ₪ basis of one claim line, from the engine's expected / actual (display
- * only — the claimed amount itself is never recomputed). Each wording states only
- * what the engine's shape actually holds:
- *  • PRICE_HIGHER   expected = the reference price (the order's, OR the supplier's
- *                   usual p90 — the line can't tell which), actual = billed price
- *                   → qty = |Δ| ÷ (billed − expected); worded neutrally ("expected price").
- *  • QTY_OVER block expected = received qty, actual = billed qty (billed > received)
- *  • QTY_OVER other expected = ordered qty, actual = received qty (more arrived than ordered)
- *  • VAT_MISMATCH   expected = VAT on the subtotal, actual = VAT on the invoice
- *  • TOTAL_MISMATCH expected = Σ lines, actual = the invoice subtotal
- *  • UNORDERED_ITEM actual = billed qty
- */
-export type LineMath =
-  | { kind: 'price'; qty: number; charged: number; expected: number }
-  | { kind: 'qty'; billed: number; received: number; unitPrice: number }
-  | { kind: 'qtyReceived'; ordered: number; received: number; unitPrice: number }
-  | { kind: 'vat'; charged: number; expected: number }
-  | { kind: 'total'; charged: number; expected: number }
-  | { kind: 'unordered'; qty: number };
-
-const round = (v: number, dp: number) => Math.round(v * 10 ** dp) / 10 ** dp;
-
-export function lineMath(l: Pick<LetterLine, 'type' | 'expected' | 'actual' | 'deltaAmount'> & { severity?: string | null }): LineMath | null {
-  const { expected: e, actual: a } = l;
-  const delta = l.deltaAmount == null ? null : Math.abs(l.deltaAmount);
-  switch (l.type) {
-    case 'PRICE_HIGHER':
-      if (e == null || a == null || delta == null || !(a > e)) return null;
-      return { kind: 'price', qty: round(delta / (a - e), 3), charged: a, expected: e };
-    case 'QTY_OVER':
-      if (e == null || a == null || delta == null || !(a > e)) return null;
-      // Only the block shape is billed-vs-received; unknown severity → no basis line.
-      if (l.severity === 'block') return { kind: 'qty', billed: a, received: e, unitPrice: round(delta / (a - e), 2) };
-      if (l.severity === 'warn' || l.severity === 'info')
-        return { kind: 'qtyReceived', ordered: e, received: a, unitPrice: round(delta / (a - e), 2) };
-      return null;
-    case 'VAT_MISMATCH':
-      return e == null || a == null ? null : { kind: 'vat', charged: a, expected: e };
-    case 'TOTAL_MISMATCH':
-      return e == null || a == null ? null : { kind: 'total', charged: a, expected: e };
-    case 'UNORDERED_ITEM':
-      return a == null ? null : { kind: 'unordered', qty: a };
-    default:
-      return null;
-  }
-}
-
-/** The units a quantity line is about: billed − received, or received − ordered (as shown, 3 dp). */
-export function unitsOver(m: Extract<LineMath, { unitPrice: number }>): number {
-  return m.kind === 'qty' ? round(m.billed - m.received, 3) : round(m.received - m.ordered, 3);
-}
-
-/**
- * Do the numbers printed on the line give the claimed sum, to the agora? Only then may the line say "=".
- * A capped request or a rounded price does not; units with no price beside them give no sum at all.
- */
-export function mathGivesSum(m: LineMath, amount: number): boolean {
-  const agorot = (v: number) => Math.round(v * 100);
-  const times = (qty: number, priceAgorot: number) => Math.round((Math.round(qty * 1000) * priceAgorot) / 1000);
-  const asked = agorot(amount);
-  switch (m.kind) {
-    case 'price':
-      return times(m.qty, agorot(m.charged) - agorot(m.expected)) === asked;
-    case 'qty':
-    case 'qtyReceived':
-      return times(unitsOver(m), agorot(m.unitPrice)) === asked;
-    case 'vat':
-    case 'total':
-      return Math.abs(agorot(m.charged) - agorot(m.expected)) === asked;
-    case 'unordered':
-      return false;
-  }
-}
+/** How a line's ₪ was reached: the API's one rule, which the letter's snapshot and the supplier's page keep too. */
+export { lineMath, mathGivesSum, unitsOver, type LineMath } from '@restomatch/api';
 
 /** Calendar days left until `fromIso + days`, in Israel days (negative = late). */
 export function daysLeft(fromIso: string, days: number, nowIso: string): number {

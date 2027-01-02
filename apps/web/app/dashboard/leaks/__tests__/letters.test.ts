@@ -524,8 +524,8 @@ describe('the subject names the months of the letter’s own lines', () => {
       expect(read(file), file).not.toContain('hero.monthStart');
     }
     // One subject, made from the letter's own lines; the paper and the e-mail both read it.
-    expect(read('letter-view.ts').match(/subject: months \?/g)).toHaveLength(1);
+    expect(read('letter-view.ts').match(/subject = months \?/g)).toHaveLength(1);
     expect(read('letter-document.tsx').match(/\{letter\.subject\}/g)).toHaveLength(1);
-    expect(read('letter-actions.tsx').match(/encodeURIComponent\(letter\.subject\)/g)).toHaveLength(1);
+    expect(read('letter-actions.tsx').match(/mailHref\(.*letter\.subject,/g)).toHaveLength(1);
   });
 });

@@ -430,6 +430,7 @@ export { isAwaitingChase, awaitingChaseSql, CHASE_STATUSES, CHASE_DEFAULTS, type
 export { CAPPED_AWAY_CASES, isCappedAway as isCappedAwayApi, type CappedAwayInput } from './recovery/cappedAway';
 export { supplierReminderDraft, waPhoneE164, type SupplierReminderDraftText } from './recovery/chase';
 export { creditSuggestions, confirmCreditSuggestion, proposeCreditAllocations, type CreditSuggestion } from './recovery/creditSuggest';
+export { letterFacts, lineMath, mathGivesSum, unitsOver, type LetterLineFacts, type LineMath } from './recovery/lineMath';
 export {
   computeMonthlyReport,
   ensureMonthlyReport,

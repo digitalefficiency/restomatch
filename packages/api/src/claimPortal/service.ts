@@ -3,6 +3,7 @@ import { vatBasisOf, type VatBasis } from '../lib/claims';
 import { featureEnabled } from '../lib/features';
 import { printedNumberSql } from '../lib/printedNumber';
 import { canTransition, stampFor } from '../recovery/lifecycle';
+import type { LetterLineFacts } from '../recovery/lineMath';
 import { priceBasesOf, type LetterPriceBasis } from '../recovery/priceBasis';
 import { signClaimToken, verifyClaimToken, type ClaimLinkClaims } from './token';
 
@@ -26,7 +27,8 @@ import { signClaimToken, verifyClaimToken, type ClaimLinkClaims } from './token'
  *    No ₪ is ever written: no amount, no credit, no credit_notes row — a credit
  *    is recorded by the restaurant from the real חשבונית זיכוי.
  *  - The view is a supplier-safe projection: no internal note, no type code, no
- *    status word, nothing about another supplier.
+ *    status word, nothing about another supplier. How a sum was reached is told
+ *    only from the letter's own record (`facts`): the numbers it printed.
  */
 
 export type ClaimLinkError = 'NOT_FOUND' | 'EXPIRED';
@@ -113,6 +115,11 @@ export interface ClaimLetterLine {
   amountAgorot: number;
   /** What that amount is counted in: the letter's own rule. */
   basis: VatBasis;
+  /**
+   * How the letter reached the sum, as it was printed in it; never today's numbers. Null: the letter printed no
+   * calculation, went out before it kept one, or is not named by this link.
+   */
+  facts: LetterLineFacts | null;
 }
 
 export interface ClaimLetterView {
@@ -137,8 +144,8 @@ function scopeSql(link: ClaimLink) {
 }
 
 interface LetterRow {
-  /** What the letter asked on each claim, what was already credited then, and how it named the price. */
-  lines: Map<string, { amountAgorot: number; creditedAgorot: number; priceBasis: LetterPriceBasis | null }>;
+  /** What the letter asked on each claim, what was already credited then, how it named the price and how it reached the sum. */
+  lines: Map<string, { amountAgorot: number; creditedAgorot: number; priceBasis: LetterPriceBasis | null; facts: LetterLineFacts | null }>;
 }
 
 /** The c2 link's letter when it is out (recorded as sent, not taken back), else null. */
@@ -155,10 +162,19 @@ async function loadLetterRow(db: Database, link: ClaimLink, opts: { lock?: boole
     `),
   );
   if (!row) return null;
-  const lines = (Array.isArray(row.lines) ? row.lines : []) as { claimId: string; amountAgorot: number; creditedAgorot: number; priceBasis?: LetterPriceBasis | null }[];
+  const lines = (Array.isArray(row.lines) ? row.lines : []) as {
+    claimId: string;
+    amountAgorot: number;
+    creditedAgorot: number;
+    priceBasis?: LetterPriceBasis | null;
+    facts?: LetterLineFacts | null;
+  }[];
   return {
     lines: new Map(
-      lines.map((l) => [l.claimId, { amountAgorot: Number(l.amountAgorot), creditedAgorot: Number(l.creditedAgorot), priceBasis: l.priceBasis ?? null }]),
+      lines.map((l) => [
+        l.claimId,
+        { amountAgorot: Number(l.amountAgorot), creditedAgorot: Number(l.creditedAgorot), priceBasis: l.priceBasis ?? null, facts: l.facts ?? null },
+      ]),
     ),
   };
 }
@@ -252,6 +268,7 @@ export async function loadClaimLetter(db: Database, link: ClaimLink): Promise<Cl
         reason: reasonOf(String(r.discrepancy_type), String(r.severity), letter?.lines.get(String(r.id))?.priceBasis ?? bases.get(String(r.discrepancy_id)) ?? null),
         amountAgorot: r.asked,
         basis: vatBasisOf(String(r.discrepancy_type)),
+        facts: letter?.lines.get(String(r.id))?.facts ?? null,
       };
     });
   return {

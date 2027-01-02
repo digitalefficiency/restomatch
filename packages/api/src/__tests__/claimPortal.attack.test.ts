@@ -1,16 +1,19 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  claimLetters,
   createDb,
   discrepancies,
   eq,
   recoveryClaims,
   recoveryEvents,
   restaurants,
+  sql,
   testDbUrl,
   withRestaurant,
 } from '@restomatch/db';
 import { loadClaimLetter, mintClaimLink, resolveClaimLink, submitClaimAnswer } from '../claimPortal/service';
 import { signClaimToken } from '../claimPortal/token';
+import { openClaimLetters, sendLetter } from '../recovery/letters';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
 
 /**
@@ -323,5 +326,93 @@ describe('claim portal: mint', () => {
     expect(
       await withRestaurant(db, A.restaurantId, (tx) => mintClaimLink(tx, A.restaurantId, A.supplierId, { now: NOW, env: ENV })),
     ).toBeNull();
+  });
+});
+
+describe('claim portal: how a sum was reached, as the letter told it', () => {
+  const APP = { ...ENV, APP_URL: 'https://app.example' } as NodeJS.ProcessEnv;
+  const PRICE = { type: 'PRICE_HIGHER', severity: 'warn', expectedValue: '138.3100', actualValue: '145.0000', deltaAmount: '53.52' } as const;
+  const gapOf = async (claimId: string) => (await statusOf(claimId)).discrepancyId;
+
+  /** A letter that went out by the real press: one line for each gap. */
+  async function sent(t: Tenant, gaps: Partial<typeof discrepancies.$inferInsert>[]) {
+    for (const gap of gaps) {
+      const id = await claim(t, { status: 'claimed', letterSentAt: null, amountAgorot: Math.round(Number(gap.deltaAmount) * 100) });
+      await db.update(discrepancies).set(gap).where(eq(discrepancies.id, await gapOf(id)));
+    }
+    const [l] = await openClaimLetters(db, t.restaurantId, { supplierId: t.supplierId, env: APP });
+    const { token, letterId, fingerprint } = l!.handoff!;
+    await db.transaction((tx) =>
+      sendLetter(tx as never, t.restaurantId, { supplierId: t.supplierId, claimIds: l!.claimIds, channel: 'whatsapp', token, letterId, fingerprint, text: 'message', actorId: t.ownerUserId, env: APP }),
+    );
+    return { token: token!, letterId };
+  }
+  async function page(token: string) {
+    const r = await resolveClaimLink(db, token, new Date(), ENV);
+    if (!r.ok) throw new Error(`expected a link, got ${r.error}`);
+    return withRestaurant(db, r.link.restaurantId, (tx) => loadClaimLetter(tx, r.link));
+  }
+
+  beforeEach(async () => {
+    for (const t of [A, B]) await db.delete(claimLetters).where(eq(claimLetters.restaurantId, t.restaurantId));
+  });
+
+  it('is what the letter printed, and stays so when the numbers in the database change', async () => {
+    const { token } = await sent(A, [PRICE]);
+    const before = (await page(token))!;
+    expect(before.lines[0]!.facts).toEqual({
+      math: { kind: 'price', qty: 8, charged: 145, expected: 138.31 },
+      priceBasis: expect.stringMatching(/^(order|agreed|usual|ours)$/),
+      poRef: null,
+      orderDate: null,
+    });
+    await db.update(discrepancies).set({ expectedValue: '1.0000', actualValue: '999.0000', severity: 'block' }).where(eq(discrepancies.id, await gapOf(before.lines[0]!.claimId)));
+    expect((await page(token))!.lines).toEqual(before.lines);
+  });
+
+  it('holds the printed numbers and no more: no type code, no raw value, nothing of ours', async () => {
+    const { token } = await sent(A, [PRICE, { type: 'QTY_OVER', severity: 'block', expectedValue: '17', actualValue: '19', deltaAmount: '77.80' }]);
+    const v = (await page(token))!;
+    expect(v.lines.map((l) => l.facts?.math)).toEqual(
+      expect.arrayContaining([
+        { kind: 'price', qty: 8, charged: 145, expected: 138.31 },
+        { kind: 'qty', billed: 19, received: 17, unitPrice: 38.9 },
+      ]),
+    );
+    for (const l of v.lines) {
+      expect(Object.keys(l).sort()).toEqual(['amountAgorot', 'basis', 'claimId', 'facts', 'invoiceDate', 'invoiceNumber', 'item', 'itemEn', 'reason']);
+      expect(Object.keys(l.facts!).sort()).toEqual(['math', 'orderDate', 'poRef', 'priceBasis']);
+    }
+    expect(JSON.stringify(v)).not.toMatch(new RegExp(`PRICE_HIGHER|QTY_OVER|severity|deltaAmount|tolerance|evidence|sentBy|fingerprint|${INTERNAL}`));
+  });
+
+  it('a gap the letter printed no calculation for tells none, whatever the database holds', async () => {
+    const { token } = await sent(A, [{ type: 'DUPLICATE_INVOICE', severity: 'block', expectedValue: '11.0000', actualValue: '22.0000', deltaAmount: '53.52' }]);
+    expect((await page(token))!.lines.map((l) => l.facts)).toEqual([null]);
+  });
+
+  it('a letter that went out before it kept them shows what it showed', async () => {
+    const { token, letterId } = await sent(A, [PRICE]);
+    const now = (await page(token))!;
+    // As every letter until 02.01.2027 was kept: the raw numbers were there already, and the page never told them.
+    await db.execute(sql`
+      UPDATE claim_letters SET content_snapshot = jsonb_set(content_snapshot, '{lines}',
+        (SELECT jsonb_agg(l - 'facts') FROM jsonb_array_elements(content_snapshot -> 'lines') l))
+      WHERE id = ${letterId}::uuid AND restaurant_id = ${A.restaurantId}`);
+    expect(await page(token)).toEqual({ ...now, lines: now.lines.map((l) => ({ ...l, facts: null })) });
+  });
+
+  it('a link that names no letter tells none; another tenant’s and another supplier’s link open nothing', async () => {
+    const { letterId } = await sent(A, [PRICE]);
+    await sent(B, [PRICE]);
+    const bare = signClaimToken({ restaurantId: A.restaurantId, supplierId: A.supplierId, now: new Date() }, ENV).token;
+    expect((await page(bare))!.lines.map((l) => l.facts)).toEqual([null]);
+    for (const pair of [
+      { restaurantId: B.restaurantId, supplierId: B.supplierId },
+      { restaurantId: B.restaurantId, supplierId: A.supplierId },
+      { restaurantId: A.restaurantId, supplierId: B.supplierId },
+    ]) {
+      expect(await page(signClaimToken({ ...pair, letterId, now: new Date() }, ENV).token)).toBeNull();
+    }
   });
 });

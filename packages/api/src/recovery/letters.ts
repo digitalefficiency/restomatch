@@ -5,6 +5,7 @@ import { claimLinkUrl, MAX_LETTER_LINES } from '../claimPortal/service';
 import { claimPortalSecret, signClaimToken, verifyClaimToken } from '../claimPortal/token';
 import { printedNumberSql } from '../lib/printedNumber';
 import { supplierOrderDaySql, supplierOrderRefSql } from '../orders/supplierRef';
+import { letterFacts } from './lineMath';
 import { owedAgorot } from './owed';
 import { priceBasesOf, type LetterPriceBasis } from './priceBasis';
 import { CLAIM_ANSWER_DAYS, vatBasisOf, type VatBasis } from '../lib/claims';
@@ -356,7 +357,8 @@ export async function sendLetter(db: Database, restaurantId: string, input: Send
   );
   const snapshot = {
     supplierName: letter.supplierName,
-    lines: [...letter.beforePayment, ...letter.forCredit].map((l) => ({ ...l, creditedAgorot: creditedOf.get(l.claimId) ?? 0 })),
+    // `facts`: what the letter prints of the calculation, for the page the supplier opens. A letter that went out before 02.01.2027 has none.
+    lines: [...letter.beforePayment, ...letter.forCredit].map((l) => ({ ...l, creditedAgorot: creditedOf.get(l.claimId) ?? 0, facts: letterFacts(l) })),
     beforePaymentAgorot: letter.beforePaymentAgorot,
     forCreditAgorot: letter.forCreditAgorot,
     totalAgorot: letter.totalAgorot,

@@ -3,7 +3,8 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { recovery } from '@/lib/i18n/messages/recovery';
 import { formatIls } from '@/lib/money';
-import { lineMath, mathGivesSum, unitsOver, type LetterLine } from './letters';
+import { mathGivesSum, unitsOver, type LetterLine } from './letters';
+import { mathOf, type MathSource } from './why';
 
 const PRICE_LINE = { order: 'letter.priceOrder', agreed: 'letter.priceAgreed', usual: 'letter.priceUsual', ours: 'letter.priceOurs' } as const;
 
@@ -19,10 +20,10 @@ const PRICE_LINE = { order: 'letter.priceOrder', agreed: 'letter.priceAgreed', u
  * TODO(W2-09b): build from `whySegments` once flags/why.ts lands.
  */
 export function letterLineText(
-  l: Pick<LetterLine, 'type' | 'expected' | 'actual' | 'deltaAmount' | 'amount' | 'priceBasis' | 'poRef' | 'orderDate'> & { severity?: string | null },
+  l: Pick<LetterLine, 'amount' | 'priceBasis' | 'poRef' | 'orderDate'> & MathSource,
   locale: AppLocale,
 ): string | null {
-  const m = lineMath(l);
+  const m = mathOf(l);
   if (!m || (m.kind === 'price' && !l.priceBasis)) return null;
   const t = createTranslator(locale, recovery);
   const base = t.locale;

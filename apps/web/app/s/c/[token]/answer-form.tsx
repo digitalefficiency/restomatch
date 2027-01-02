@@ -13,6 +13,8 @@ export interface ClaimFormLine {
   item: string;
   /** The reason, already in partner wording. */
   reason: string;
+  /** How the letter reached the sum, in the letter's own words; null when it said only the reason. */
+  math: string | null;
   /** ₪, already formatted by formatIls() on the server. */
   amount: string;
   /** "לפני מע״מ", as the letter says it. */
@@ -128,6 +130,7 @@ export function ClaimAnswerForm({
                     </span>
                     <span className="mt-0.5 block text-sm text-muted">{l.invoice}</span>
                     <span className="mt-1 block text-sm text-ink">{l.reason}</span>
+                    {l.math ? <span className="mt-0.5 block text-sm tabular-nums text-muted">{l.math}</span> : null}
                   </legend>
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {(['agree', 'check'] as const).map((opt) => (

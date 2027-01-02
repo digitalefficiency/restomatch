@@ -16,6 +16,8 @@ export function typedPhone(raw: string): string | null {
 }
 
 export const whatsappHref = (phone: string | null, text: string): string => `https://wa.me/${phone ?? ''}?text=${encodeURIComponent(text)}`;
+export const mailHref = (to: string | null, subject: string, text: string): string =>
+  `mailto:${encodeURIComponent(to ?? '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
 
 /** One sent letter as the way back names it. */
 export interface SentLetterNotice {

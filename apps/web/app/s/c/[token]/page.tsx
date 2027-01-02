@@ -9,9 +9,10 @@ import { amountText, basisText } from '@/lib/invoices/words';
 import { formatIls } from '@/lib/money';
 import { claimLetterView } from '@/app/api/claims/data';
 import { AuthShell } from '../../../(auth)/_components/AuthShell';
-import { ClaimAnswerForm, type ClaimFormLine } from './answer-form';
+import { ClaimAnswerForm } from './answer-form';
 import { claimCopy, fill } from './copy';
 import { guardClaimView } from './guard';
+import { formLines } from './lines';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,19 +57,7 @@ export default async function ClaimLetterPage({ params }: { params: Promise<{ to
   const v = res.view;
   const supplier = displayName(v.supplierName ?? "", v.supplierNameEn, locale).primary;
   const ils = (agorot: number) => formatIls(agorot / 100, { locale, maximumFractionDigits: 2 });
-  const invoiceOf = (number: string | null, day: string | null) => {
-    const date = day ? formatDate(day, locale) : null;
-    if (number) return date ? fill(c.invoice, { number, date }) : fill(c.invoiceNoDate, { number });
-    return date ? fill(c.invoiceNoNumber, { date }) : c.invoiceUnknown;
-  };
-  const lines: ClaimFormLine[] = v.lines.map((l) => ({
-    claimId: l.claimId,
-    invoice: invoiceOf(l.invoiceNumber, l.invoiceDate),
-    item: displayName(l.item ?? "", l.itemEn, locale).primary,
-    reason: c.reasons[l.reason],
-    amount: ils(l.amountAgorot),
-    basis: basisText(l.basis, locale),
-  }));
+  const lines = formLines(v.lines, locale);
   // Two VAT bases are never one sum: each has its own amount.
   const amount = v.totals.map((s) => amountText(s.agorot, s.basis, locale)).join(' · ');
 

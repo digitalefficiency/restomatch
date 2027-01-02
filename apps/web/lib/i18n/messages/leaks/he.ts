@@ -201,9 +201,17 @@ export const he = {
       greeting: 'שלום {supplier},',
       intro: 'זו בקשת זיכוי מ{restaurant} על {count, plural, one {שורה אחת} other {# שורות}}, בסך {amount}:',
       line: '• {invoice} · {item} · {reason} {amount}',
+      /** Above the letter's own calculation: with the sum where the calculation does not end with it, without an item where the gap is the invoice's own (its VAT, its total). */
+      item: '• {invoice} · {item}',
+      itemSum: '• {invoice} · {item} · {amount}',
+      invoice: '• {invoice}',
+      invoiceSum: '• {invoice} · {amount}',
       total: 'סה״כ בקשת הזיכוי: {amount}',
       replyBy: 'נבקש חשבונית זיכוי עד {date}.',
       link: 'אפשר לענות לנו כאן:',
+      /** In place of `link`, when the calculations did not fit in the message. */
+      linkMath: 'כאן אפשר לראות את החישוב ולענות לנו:',
+      onRequest: 'את החישוב נשלח לבקשתכם.',
       sign: 'תודה, {signer} · {restaurant}',
     },
     basis: {

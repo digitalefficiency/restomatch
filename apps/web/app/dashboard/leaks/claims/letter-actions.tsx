@@ -9,7 +9,7 @@ import { formatNumber } from '@/lib/i18n/format';
 import { leaks } from '@/lib/i18n/messages/leaks';
 import { recovery } from '@/lib/i18n/messages/recovery';
 import { useSharedDeferred } from '../../recovery/deferred';
-import { typedPhone, whatsappHref } from '../../recovery/handoff';
+import { mailHref, typedPhone, whatsappHref } from '../../recovery/handoff';
 import { useSharedLetterSend } from '../../recovery/letter-send';
 import { ANSWER_DAYS } from '../../recovery/logic';
 import type { LetterView } from './letter-view';
@@ -53,8 +53,8 @@ export function LetterActions({
   const askPhone = handoff != null && handoff.whatsapp == null && sends.canAddPhone && claimIds.length > 0;
   const phone = handoff?.whatsapp ?? (askPhone ? typedPhone(typed) : null);
   // Real links with the text already in them: the browser opens them from the tap itself, with no wait in between.
-  const wa = whatsappHref(phone, letter.message);
-  const mail = `mailto:${encodeURIComponent(handoff?.email ?? '')}?subject=${encodeURIComponent(letter.subject)}&body=${encodeURIComponent(letter.message)}`;
+  const wa = whatsappHref(phone, letter.texts.whatsapp);
+  const mail = mailHref(handoff?.email ?? null, letter.subject, letter.texts.email);
 
   const onSend = (channel: 'whatsapp' | 'email') => (e: MouseEvent) => {
     // A request that is not followed here (no supplier, no claim) only opens.
@@ -72,7 +72,7 @@ export function LetterActions({
       token: handoff.token,
       letterId: handoff.letterId,
       fingerprint: handoff.fingerprint,
-      text: letter.message,
+      text: letter.texts[channel],
       ...(channel === 'whatsapp' && askPhone && phone ? { phone } : {}),
     });
     if (recorded) onMarked?.();

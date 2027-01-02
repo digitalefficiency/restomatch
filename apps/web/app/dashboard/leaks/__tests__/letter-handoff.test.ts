@@ -68,8 +68,8 @@ describe('the link inside the letter', () => {
     expect(view(null).handoff).toMatchObject({ token: null, letterId: 'l1', whatsapp: '972501234567' });
   });
   it('the amount, the lines and the printed document are the same either way', () => {
-    const { message: _a, handoff: _b, ...on } = view(URL_);
-    const { message: _c, handoff: _d, ...off } = view(null);
+    const { message: _a, texts: _at, handoff: _b, ...on } = view(URL_);
+    const { message: _c, texts: _ct, handoff: _d, ...off } = view(null);
     expect(on).toEqual(off);
     const printed = readFileSync(new URL('../claims/letter-document.tsx', import.meta.url), 'utf8');
     expect(printed).not.toMatch(/handoff|replyUrl|token/);

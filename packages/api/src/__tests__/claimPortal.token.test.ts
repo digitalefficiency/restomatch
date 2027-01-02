@@ -133,4 +133,12 @@ describe('claim portal token (H-06ʰ)', () => {
       expect(verifyClaimToken(forged, NOW, ENV).ok).toBe(false);
     }
   });
+
+  it('a link names the letter and never tells what is in it: three ids and a time, byte for byte', () => {
+    const L = '99999999-8888-4777-8666-555555555555';
+    const { token, issuedAt } = signClaimToken({ restaurantId: R, supplierId: S, letterId: L, now: NOW }, ENV);
+    const hex = (id: string) => id.replace(/-/g, '');
+    const time = (issuedAt.getTime() / 1000).toString(16).padStart(8, '0');
+    expect(Buffer.from(token.split('.')[1]!, 'base64url').toString('hex')).toBe(hex(R) + hex(S) + time + hex(L));
+  });
 });

@@ -70,7 +70,7 @@ describe('a price line says what the price was compared with', () => {
     expect(ref({ orderDate: DAY })).toBe('');
     expect(ref({})).toBe('');
   });
-  it('the reason above it says the same, on the page and in the message', () => {
+  it('the reason above it says the same on the page; in the message the calculation itself stands under the line', () => {
     const view = (l: Partial<ServerLetterLine>) =>
       letterView(
         lettersFromServer(
@@ -119,16 +119,19 @@ describe('a price line says what the price was compared with', () => {
       [{ type: 'QTY_OVER', severity: 'info' }, 'התקבלה כמות גדולה מזו שהוזמנה.'],
     ] as const) {
       const v = view({ ...line, invoiceNumber: 'HK-1' });
-      expect(v.sections[0]!.lines[0]!.reason).toBe(reason);
-      expect(read(v.message)).toContain(`• HK-1 · אנטריקוט · ${reason} ${he(100)}`);
+      const [line1] = v.sections[0]!.lines;
+      expect(line1!.reason).toBe(reason);
+      const words = (s: string) => read(s)!.replace(/\u200F/g, '');
+      expect(words(v.message)).toContain(`\n• HK-1 · אנטריקוט\n${words(line1!.math!)}\n`);
+      expect(words(line1!.math!)).toContain(` = ${words(he(100))}`);
     }
     // A number we did not read is ours to say; the day, when it is known, tells the supplier which paper.
     const dated = view({ invoiceDate: DAY });
     expect(dated.sections[0]!.lines[0]).toMatchObject({ invoiceNumber: 'חשבונית שמספרה לא נקלט אצלנו', invoiceDate: '20.12.2026' });
-    expect(read(dated.message)).toContain('• חשבונית מ־20.12.2026 (המספר לא נקלט אצלנו) · אנטריקוט · ');
+    expect(read(dated.message)).toContain('• חשבונית מ־20.12.2026 (המספר לא נקלט אצלנו) · אנטריקוט');
     const undated = view({});
     expect(undated.sections[0]!.lines[0]).toMatchObject({ invoiceNumber: 'חשבונית שמספרה לא נקלט אצלנו', invoiceDate: null });
-    expect(read(undated.message)).toContain('• חשבונית שמספרה לא נקלט אצלנו · אנטריקוט · ');
+    expect(read(undated.message)).toContain('• חשבונית שמספרה לא נקלט אצלנו · אנטריקוט');
   });
 });
 

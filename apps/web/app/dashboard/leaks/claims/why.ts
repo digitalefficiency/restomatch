@@ -3,18 +3,19 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { formatNumber } from '@/lib/i18n/format';
 import { leaks } from '@/lib/i18n/messages/leaks';
 import { formatIls } from '@/lib/money';
-import { lineMath, unitsOver, type LetterLine } from './letters';
+import { lineMath, unitsOver, type LetterLine, type LineMath } from './letters';
+
+/** A line's numbers as the engine left them, or the calculation its letter kept when it went out. */
+export type MathSource = (Pick<LetterLine, 'type' | 'expected' | 'actual' | 'deltaAmount'> & { severity?: string | null }) | { math: LineMath };
+export const mathOf = (l: MathSource): LineMath | null => ('math' in l ? l.math : lineMath(l));
 
 /**
  * A claim line's ₪ basis in words — "חויב 10 × ₪149.00 · מחיר צפוי ₪139.00" —
  * shared by the claim letters and the supplier leak card (display only; the
  * claimed amount is never recomputed). null when the engine left no basis.
  */
-export function lineMathText(
-  l: Pick<LetterLine, 'type' | 'expected' | 'actual' | 'deltaAmount'> & { severity?: string | null },
-  locale: AppLocale,
-): string | null {
-  const m = lineMath(l);
+export function lineMathText(l: MathSource, locale: AppLocale): string | null {
+  const m = mathOf(l);
   if (!m) return null;
   const t = createTranslator(locale, leaks);
   const base = t.locale;
