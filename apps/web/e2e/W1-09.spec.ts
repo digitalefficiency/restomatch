@@ -160,6 +160,10 @@ test.describe('login', () => {
     await eye.click();
     await expect(page.locator('input[name="password"]')).toHaveAttribute('type', 'text');
     await expect(eye.or(page.getByRole('button', { name: 'הסתרת הסיסמה' }))).toHaveAttribute('aria-pressed', 'true');
+    // And a press on the offer itself still asks for the link, with the address from the same field.
+    await page.getByTestId('magic-fallback').click();
+    await expect(page).toHaveURL(/\/login\/check-email/);
+    await expect(page.getByTestId('check-email-body')).toContainText('e2•••@restomatch.test');
   });
 
   for (const script of [true, false]) {
