@@ -453,8 +453,10 @@ test('13 · the rules: controls of one width, and a tag only on a changed field'
         const widths = await page.locator('[data-number-field] > [role="group"]').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
         expect(widths.length, where).toBeGreaterThan(10);
         expect([...new Set(widths)], `${where}: one width`).toHaveLength(1);
-        await expect(page.getByText(sHe.thresholds.default, { exact: true }), `${where}: nothing at its default is tagged`).toHaveCount(0);
-        await expect(page.getByText(sHe.thresholds.custom, { exact: true }), `${where}: the changed field is`).toHaveCount(1);
+        // The rows of the fields only: under them the history may say the same word, for the value before a change.
+        const fields = page.locator('[data-setting-row]');
+        await expect(fields.getByText(sHe.thresholds.default, { exact: true }), `${where}: nothing at its default is tagged`).toHaveCount(0);
+        await expect(fields.getByText(sHe.thresholds.custom, { exact: true }), `${where}: the changed field is`).toHaveCount(1);
         await expect(page.locator('#pricePercent').getByText(sHe.thresholds.custom, { exact: true })).toBeVisible();
         expect(await sideways(page), where).toBe(0);
       });
