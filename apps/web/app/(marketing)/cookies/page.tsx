@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { COOKIE_INVENTORY } from '@/lib/cookieConsent';
 import { marketing } from '@/lib/i18n/messages/marketing';
 import { getT } from '@/lib/i18n/server';
 import { alternatesFor, metadataBase, socialFor } from '../_components/seo';
@@ -21,31 +22,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * Cookie policy (E.3, pilot H-02). The complete list of what the app stores in
- * the browser, each row traced to its source: auth cookies
- * (lib/authCookies.ts), sign-out tombstone (lib/signOutTombstone.ts), locale
- * (lib/i18n/config.ts), consent (lib/cookieConsent.ts), sign-in/reset hints
- * (app/login/hintCodec.ts, app/(auth)/reset/resetHint.ts), nav rail
- * (lib/nav/prefs.ts), display preferences (lib/prefs/schema.ts), and on-device
- * storage (lib/pwa/offlineQueue.ts,
- * lib/pwa/lineOutbox.ts, receiving wizard drafts, lead attribution). Production
- * cookie names carry the `__Secure-` / `__Host-` prefixes shown.
+ * Cookie policy (E.3, pilot H-02). The cookies come from `COOKIE_INVENTORY`
+ * (lib/cookieConsent.ts), the same list that decides whether the consent window
+ * shows; production names carry the `__Secure-` / `__Host-` prefixes shown. Below
+ * them, on-device storage: lib/pwa/offlineQueue.ts, lib/pwa/lineOutbox.ts,
+ * receiving wizard drafts, lead attribution. Two things in these tables are known to
+ * be off and wait for counsel in docs/legal/SITE-PAGES-REVIEW.he.md: how long the
+ * session cookie stays, and the items that the second table lacks.
  * Copy: `marketing.legal.cookies.*`.
  */
-const COOKIES = [
-  { id: 'session', name: '__Secure-authjs.session-token', lifetime: 'session', category: 'essential' },
-  { id: 'callback', name: '__Secure-authjs.callback-url', lifetime: 'browser', category: 'essential' },
-  { id: 'csrf', name: '__Host-authjs.csrf-token', lifetime: 'browser', category: 'essential' },
-  { id: 'signOut', name: 'rm_so', lifetime: 'days30', category: 'essential' },
-  { id: 'loginHint', name: 'rm_login_hint', lifetime: 'min15', category: 'essential' },
-  { id: 'resetHint', name: 'rm_reset_hint', lifetime: 'min15', category: 'essential' },
-  { id: 'consent', name: 'rm_cookie_consent', lifetime: 'days180', category: 'essential' },
-  { id: 'locale', name: 'rm_locale', lifetime: 'year1', category: 'preference' },
-  { id: 'navRail', name: 'rm_nav_rail', lifetime: 'year1', category: 'preference' },
-  { id: 'density', name: 'rm_density', lifetime: 'year1', category: 'preference' },
-  { id: 'textSize', name: 'rm_text', lifetime: 'year1', category: 'preference' },
-] as const;
-
 const STORAGE = [
   { id: 'photoQueue', name: 'restomatch-receiver', where: 'IndexedDB', lifetime: 'untilUploaded' },
   { id: 'receiving', name: 'rm-rcv-draft:* · rm-rcv-lines:* · rm-rcv-unordered:*', where: 'localStorage', lifetime: 'untilDone' },
@@ -66,7 +51,8 @@ export default async function CookiePolicyPage() {
         <LegalClause>{t('legal.cookies.s1.c1')}</LegalClause>
       </LegalSection>
 
-      <LegalSection heading={t('legal.cookies.s2.heading')}>
+      {/* "Cookie settings" in the footer lands here (lib/legal/registry.ts). */}
+      <LegalSection id="cookie-settings" heading={t('legal.cookies.s2.heading')}>
         <LegalClause>{t('legal.cookies.s2.c1')}</LegalClause>
         <div className="overflow-x-auto rounded-xl border border-line bg-surface">
           <table className="w-full text-start text-sm">
@@ -79,7 +65,7 @@ export default async function CookiePolicyPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {COOKIES.map((c) => (
+              {COOKIE_INVENTORY.map((c) => (
                 <tr key={c.id}>
                   <td className="px-4 py-2.5 font-mono text-xs text-ink" dir="ltr">
                     {c.name}

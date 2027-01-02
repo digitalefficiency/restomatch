@@ -25,7 +25,8 @@ against the pilot customer's tenant or the demo tenant. Files: `scripts/pilot-la
   W1-11 (#207) opened chef order writes in train A (4c887688).
 - ₪ amounts are never left-aligned in RTL. Each worker signs in with their own email and password.
 - Terminology: מרכזת / פער / בקשת זיכוי / קבלת סחורה (`TERMINOLOGY` in `support.ts`; בקשת זיכוי replaced דרישת זיכוי, owner 7.11).
-- The cookie banner shows on a fresh visit; `/accessibility` and `/privacy` return 200.
+- No cookie banner shows on a fresh visit (nothing needs consent, UNSLOP-10), and the test cookie
+  `rm_consent_force=1` brings it up; `/accessibility` and `/privacy` return 200.
 - Isolation: one branch (no switcher entries beyond the tenant itself), no demo supplier name on
   any visited screen, and a demo PO id is not-found or forbidden.
 
@@ -111,7 +112,7 @@ apps/web/e2e/pilot/run-prod.sh readonly <EXPECTED_SHA>
   - `/api/healthz?jobs=1` is ok. Until a `jobs` section exists (ops backlog), this is a liveness
     check and the report notes it.
   - `/login`, `/accessibility` and `/privacy` return 200;
-  - the cookie banner is visible.
+  - the cookie banner shows when the test cookie `rm_consent_force=1` switches it on.
 - **readonly** adds, per role with credentials:
   - login lands on `/dashboard`;
   - the session's tenant is "RestoMatch QA (פנימי)" (and `PILOT_TENANT_CONFIRM`, if exported) — on

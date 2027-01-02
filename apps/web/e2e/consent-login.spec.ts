@@ -35,7 +35,11 @@ for (const height of [844, 664]) {
       test('sign-in buttons are never under the unanswered cookie banner', async ({ page }) => {
         const l = LABELS[lang];
         await page.context().clearCookies();
-        await page.context().addCookies([{ name: 'rm_locale', value: lang, url: test.info().project.use.baseURL! }]);
+        const url = test.info().project.use.baseURL!;
+        await page.context().addCookies([
+          { name: 'rm_locale', value: lang, url },
+          { name: 'rm_consent_force', value: '1', url }, // the banner is off while nothing needs consent (UNSLOP-10)
+        ]);
         await page.goto('/login');
         const magic = page.getByRole('button', { name: l.magic });
         const password = page.getByRole('button', { name: l.password, exact: true });

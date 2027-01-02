@@ -77,7 +77,11 @@ async function onTop(page: Page, loc: Locator): Promise<boolean> {
 test.beforeEach(async ({ page }) => {
   const ctx = page.context();
   await ctx.clearCookies({ name: 'rm_cookie_consent' }); // a phone that never answered
-  await ctx.addCookies([{ name: 'rm_locale', value: 'he', url: test.info().project.use.baseURL! }]);
+  const url = test.info().project.use.baseURL!;
+  await ctx.addCookies([
+    { name: 'rm_locale', value: 'he', url },
+    { name: 'rm_consent_force', value: '1', url }, // the banner is off while nothing needs consent (UNSLOP-10)
+  ]);
 });
 
 test('bottom nav stays clickable with the unanswered cookie banner, which sits inline at the top', async ({ page }) => {

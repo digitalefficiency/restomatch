@@ -26,8 +26,9 @@ export async function generateMetadata(): Promise<Metadata> {
  * operator and privacy contact come from `lib/contact.ts` (legal name only, no
  * company number); controller vs holder split; the four sub-processors that
  * actually receive data, with countries (docs/legal/SUBPROCESSORS.md);
- * retention and rights. Copy: `marketing.legal.privacy.*`. Every clause is
- * tagged for counsel; DPA status stays "in review" until signed.
+ * retention and rights. Copy: `marketing.legal.privacy.*`. Every clause is on
+ * counsel's list (docs/legal/SITE-PAGES-REVIEW.he.md); DPA status stays "in
+ * review" until signed.
  */
 const SUBPROCESSORS = [
   { name: 'Supabase', purpose: 'supabase', country: 'japan' },

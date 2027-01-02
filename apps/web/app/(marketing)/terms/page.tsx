@@ -22,8 +22,9 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Terms of service (E.2). Bilingual (Hebrew prevails) skeleton — service
  * description, account responsibility, billing, IP, liability framing,
- * governing law. Copy: `marketing.legal.terms.*`. Every clause tagged for legal
- * review; no warranty, SLA figure, or jurisdiction is asserted as binding fact.
+ * governing law. Copy: `marketing.legal.terms.*`. Every clause is on counsel's
+ * list (docs/legal/SITE-PAGES-REVIEW.he.md); no warranty, SLA figure, or
+ * jurisdiction is asserted as binding fact.
  */
 export default async function TermsPage() {
   const t = await getT(marketing);
