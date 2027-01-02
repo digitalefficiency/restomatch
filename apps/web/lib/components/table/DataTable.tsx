@@ -663,7 +663,8 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         ref={scroller}
         // Rows and cells sit in a scroll container: the global focus outline is drawn inside them (DS3-00 hook).
         data-focus="inset"
-        className="max-h-[min(72dvh,900px)] overflow-auto rounded-card border border-line-rule bg-surface"
+        // `relative`: the screen-reader texts inside are absolute. Unframed, they held the page open far below a long table.
+        className="relative max-h-[min(72dvh,900px)] overflow-auto rounded-card border border-line-rule bg-surface"
         data-table-scroll=""
       >
         <table
