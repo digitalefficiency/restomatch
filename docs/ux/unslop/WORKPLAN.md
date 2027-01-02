@@ -18,8 +18,9 @@ What is left, in this order:
    rows of today (`approvals/who-decides.ts`), not those of the picture in the report: since 1 January an invoice without an order
    is two rows, and a consolidated invoice has its own. All eight decisions are kept, by role. Checked on a finished build of
    `814df978`: 1440, 1024, 768, 390 and 320 px in both languages, the dates on every demo page, the type check, the whole web unit
-   suite (5,832 passed, 1 skipped) and the nine browser test files that open the demo (248 passed; the one failure is
-   `a11y.spec.ts:303`, known). The commit after it changes the opening words of one sentence, in both languages. It joins #443,
+   suite (5,832 passed, 1 skipped) and the nine browser test files that open the demo (248 passed, one failed:
+   `a11y.spec.ts:303`, which fails by chance on `main` too, 5 of 12 runs there and 6 of 12 here, because it measures the menu's
+   badges while they fade in). The commit after it changes the opening words of one sentence, in both languages. It joins #443,
    #415 and the five design branches without a conflict. Pictures: `img/01-demo-approvals-{1440,390}-he.jpg`. Left: GitHub's
    browser job, compared by name, and then the merge.
 2. **The four product pictures (item 5) and the videos (item 2): after the five design branches** `claude/ui-1-small-repairs`,
