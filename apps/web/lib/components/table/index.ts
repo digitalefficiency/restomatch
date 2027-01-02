@@ -7,7 +7,7 @@ export { ColumnsMenu, DensityMenu, ExportMenu } from './menus';
 export { MobileCardList } from './MobileCardList';
 export { PlainTable } from './PlainTable';
 export type { PlainColumn, PlainTableProps } from './PlainTable';
-export { RowCard } from './RowCard';
+export { CardList, RowCard } from './RowCard';
 export type { CardFact, RowCardProps } from './RowCard';
 export { NumCell, NumValue, CellStateView, NUM_ALIGN, formatMoneyFigure, moneyHeader } from './cells';
 export { useTableUrlState, useTableUrlValue, updateTableUrl, useScrollMemory } from './useTableUrlState';

@@ -12,49 +12,54 @@ export function sameName(a: string, b: string): boolean {
   return plain(a) === plain(b);
 }
 
+type Item = { productId: string | null; canonicalName: string | null; supplierNameRaw: string };
+
+/** The supplier calls the item what the product is called here: one name is enough. */
+export const hasOneName = (item: Item) => item.productId !== null && sameName(nameOf(item), item.supplierNameRaw);
+const nameOf = (item: Item) => item.canonicalName ?? item.supplierNameRaw;
+
+function ProductLink({ item, look, inline = false }: { item: Item; look: string; inline?: boolean }) {
+  return (
+    <Link
+      href={`/dashboard/products/${item.productId}`}
+      data-row-link={inline ? 'inline' : ''}
+      className={cn('break-words rounded text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60', look)}
+      lang="he"
+    >
+      {nameOf(item)}
+    </Link>
+  );
+}
+
+/**
+ * Which product an item is, when the supplier calls it something else. The link stands inside a
+ * line of text, so it is underlined: colour alone doesn't tell them apart.
+ */
+export function ItemProduct({ item }: { item: Item }) {
+  const t = useT(catalogNs);
+  return item.productId ? (
+    <span>
+      {t('card.product')}: <ProductLink item={item} look="underline underline-offset-2" inline />
+    </span>
+  ) : (
+    <span>{t('nameEn.noProduct')}</span>
+  );
+}
+
 /**
  * What an item of the price list is called (UNSLOP-06, item 18). A name that is the same at the
  * supplier and here is written once, and carries the link to the product. When the two differ, the
  * supplier's wording stands first, because the list is sorted by it, and the product under it.
- * That link stands inside a line of text, so it is underlined: colour alone doesn't tell them apart.
- * `touch`: on a phone's card the link is 44 px to the finger and only its own text to the eye.
  */
-export function ItemName({
-  item,
-  touch = false,
-}: {
-  item: { productId: string | null; canonicalName: string | null; supplierNameRaw: string };
-  touch?: boolean;
-}) {
-  const t = useT(catalogNs);
-  const name = item.canonicalName ?? item.supplierNameRaw;
-  const link = (look: string, tall: string) => (
-    <Link
-      href={`/dashboard/products/${item.productId}`}
-      className={cn(
-        'break-words rounded text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
-        look,
-        touch && `relative inline-block max-w-full ${tall}`,
-      )}
-      lang="he"
-    >
-      {name}
-    </Link>
-  );
-  if (item.productId && sameName(name, item.supplierNameRaw)) return link('hover:underline', '-my-2.5 py-2.5');
+export function ItemName({ item }: { item: Item }) {
+  if (hasOneName(item)) return <ProductLink item={item} look="hover:underline" />;
   return (
     <>
       <span className="break-words text-ink" lang="he">
         {item.supplierNameRaw}
       </span>
       <span className="block break-words text-xs font-normal text-muted">
-        {item.productId ? (
-          <>
-            {t('card.product')}: {link('underline underline-offset-2', '-my-3.5 py-3.5')}
-          </>
-        ) : (
-          t('nameEn.noProduct')
-        )}
+        <ItemProduct item={item} />
       </span>
     </>
   );

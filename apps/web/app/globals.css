@@ -1121,13 +1121,19 @@ html[lang='ti'] .font-sans {
   }
 
   /* Coarse pointers: row links get the 44 px floor too (a11y-17), and a short name is no
-     narrower than that. Opt-in per row (`data-row-link`): nothing changes under a mouse. */
+     narrower than that. Opt-in per row (`data-row-link`): nothing changes under a mouse.
+     `inline`: a link inside a line of small text. It is as tall to the finger, and the line
+     keeps its height: the margin gives back what the padding takes. */
   @media (pointer: coarse) {
     [data-row-link] {
       min-height: 44px;
       min-width: 44px;
       display: inline-flex;
       align-items: center;
+    }
+    [data-row-link='inline'] {
+      position: relative;
+      margin-block: -14px;
     }
   }
 

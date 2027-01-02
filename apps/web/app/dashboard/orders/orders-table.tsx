@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Archive, Ban, CheckCheck, ChevronRight, ClipboardCheck, FilePen, PackageCheck, PackageMinus, Repeat, Send } from 'lucide-react';
 import { Badge, Card, StatusChip, cn, displayName } from '@/lib/components';
+import { CardList, RowCard } from '@/lib/components/table/RowCard';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate, formatNumber } from '@/lib/i18n/format';
 import { orders as ordersNs } from '@/lib/i18n/messages/orders';
@@ -183,6 +184,7 @@ export function OrdersTable({
                 key={o.id}
                 className="relative border-b border-line/60 last:border-0 focus-within:bg-surface-2/60 hover:bg-surface-2/60"
                 data-testid="order-row"
+                data-row-id={o.id}
               >
                 {!hideSupplier && (
                   <td className="px-3 py-3 first:ps-4 font-medium text-ink">
@@ -250,25 +252,18 @@ export function OrdersTable({
         </table>
       </Card>
 
-      <ul className="space-y-2 md:hidden">
+      <CardList>
         {orders.map((o) => (
-          <li
+          <RowCard
             key={o.id}
             data-testid="order-card"
-            className="relative space-y-1 rounded-2xl border border-line bg-surface p-4 shadow-card focus-within:border-primary"
+            data-row-id={o.id}
+            title={hideSupplier ? date(o.createdAt) : supplier(o)}
+            href={`/dashboard/orders/${o.id}`}
+            openLabel={rowLabel(o)}
+            end={<OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />}
           >
-            {/* The name stays whole; a long status goes to the next line when there is no room. */}
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <Link
-                href={`/dashboard/orders/${o.id}`}
-                aria-label={rowLabel(o)}
-                className="min-w-0 break-words font-semibold text-ink after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary"
-              >
-                {hideSupplier ? date(o.createdAt) : supplier(o)}
-              </Link>
-              <OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
               <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
                 #{poRefOf(o.id)}
               </bdi>
@@ -276,7 +271,7 @@ export function OrdersTable({
               {late(o)}
               <span className="tabular-nums">{o.lineCount === 1 ? t('list.linesOne') : t('list.linesCount', { count: formatNumber(o.lineCount, locale) })}</span>
             </div>
-            <div className="flex items-center justify-between gap-3 text-sm text-muted">
+            <div className="mt-1 flex items-center justify-between gap-3 text-muted">
               <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 {showMoney ? <span className="tabular-nums font-medium text-ink">{total(o.totalEstimated)}</span> : null}
                 {author(o) ? <span>{author(o)}</span> : null}
@@ -288,7 +283,7 @@ export function OrdersTable({
                   href={reorderHref(o)}
                   data-testid="card-reorder"
                   aria-label={t('list.reorderAria', { supplier: supplier(o) })}
-                  className="relative z-10 -my-3 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg font-semibold text-primary underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="-my-3 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg font-semibold text-primary underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Repeat className="h-4 w-4" aria-hidden="true" /> {t('list.reorder')}
                 </Link>
@@ -296,9 +291,9 @@ export function OrdersTable({
                 <ChevronRight className="h-4 w-4 shrink-0 text-subtle rtl:-scale-x-100" aria-hidden="true" />
               )}
             </div>
-          </li>
+          </RowCard>
         ))}
-      </ul>
+      </CardList>
     </>
   );
 }

@@ -237,6 +237,7 @@ export function ProductEditor({
                   <td className="px-4 py-3 text-ink">
                     <Link
                       href={`/dashboard/suppliers/${it.supplierId}?tab=catalog`}
+                      data-row-link=""
                       className="rounded hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                     >
                       {supplierName(it.supplierId, it.supplierName, it.supplierNameEn)}

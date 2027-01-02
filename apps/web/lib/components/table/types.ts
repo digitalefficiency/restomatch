@@ -39,7 +39,10 @@ export interface ColumnDef<Row> {
    * Every other value stands beside its name.
    */
   mobile?: 'primary' | 'secondary' | 'hidden';
-  /** The name of the value where no header row explains it; defaults to `header`. */
+  /**
+   * The name of the value where no header row explains it; defaults to `header`. At the end of a card's first line a value
+   * stands without a name (only a screen reader hears it), unless it has one here.
+   */
   mobileHeader?: string;
   /** The value where it stands beside its name; defaults to `cell`. */
   mobileCell?: (row: Row) => React.ReactNode | CellState;

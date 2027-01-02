@@ -6,7 +6,7 @@ import { Skeleton } from '../Skeleton';
 import { namedValue } from './cells';
 import { deskCopy } from './copy';
 import type { RowAction } from './DataTable';
-import { RowCard } from './RowCard';
+import { BesideName, RowCard } from './RowCard';
 import type { ColumnDef } from './types';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info';
@@ -113,10 +113,9 @@ export function MobileCardList<Row>({
             onOpen={onOpen ? () => onOpen(row) : undefined}
             end={
               first && beside !== null ? (
-                <>
-                  <span className="sr-only">{first.mobileHeader ?? first.header}: </span>
-                  <span className={cn('tabular-nums', isNumber(first) && 'text-base font-semibold text-ink')}>{beside}</span>
-                </>
+                <BesideName name={first.mobileHeader ?? first.header} seen={first.mobileHeader !== undefined} figure={isNumber(first)}>
+                  {beside}
+                </BesideName>
               ) : null
             }
             figures={named(rest.filter(isNumber), row)}

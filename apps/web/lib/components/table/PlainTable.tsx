@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { cn } from '../cn';
 import { NUM_ALIGN, isCellState } from './align';
 import { CellStateView } from './cells';
-import { RowCard, type CardFact, type RowCardProps } from './RowCard';
+import { BesideName, CardList, RowCard, type CardFact, type RowCardProps } from './RowCard';
 import type { CellState, ColumnDef } from './types';
 
 /** A column of a table to read: DataTable's column, with the cell written by the page. */
@@ -94,10 +94,24 @@ export function PlainTable<Row>({
   const place = (c: PlainColumn<Row>) =>
     cn(c.tint ? 'px-0.5 py-1 text-center' : cn(CELL, pad, isNumber(c) && cn(NUM_ALIGN, 'whitespace-nowrap')), c.width, c.fold && WIDE_ONLY);
 
+  /** The columns that have no room, under the name. A state is known by its look: only a screen reader hears its name. */
+  const folded = (value: (c: PlainColumn<Row>) => React.ReactNode) => {
+    const facts = folds.map((c) => ({ c, v: value(c) })).filter((f) => !none(f.v));
+    return facts.length === 0 ? null : (
+      <div className={cn('mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs font-normal tabular-nums text-muted', NARROW_ONLY)}>
+        {facts.map(({ c, v }) => (
+          <span key={c.id} data-fact={c.id}>
+            <span className={cn(c.kind === 'status' && 'sr-only')}>{c.mobileHeader ?? c.header}: </span>
+            <span className="text-ink">{view(v)}</span>
+          </span>
+        ))}
+      </div>
+    );
+  };
+
   const nameCell = (row: Row, edge: string) => {
     const to = href?.(row);
     const small = note?.(row);
-    const facts = folds.map((c) => ({ c, value: (c.mobileCell ?? c.cell)(row) })).filter((f) => !none(f.value));
     return (
       <Name
         key={name.id}
@@ -112,15 +126,7 @@ export function PlainTable<Row>({
           <span className="break-words">{view(name.cell(row))}</span>
         )}
         {none(small) ? null : <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-normal text-muted">{small}</div>}
-        {facts.length > 0 && none(instead?.(row)) ? (
-          <div className={cn('mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs font-normal tabular-nums text-muted', NARROW_ONLY)}>
-            {facts.map(({ c, value }) => (
-              <span key={c.id} data-fact={c.id}>
-                {c.mobileHeader ?? c.header}: <span className="text-ink">{view(value)}</span>
-              </span>
-            ))}
-          </div>
-        ) : null}
+        {none(instead?.(row)) ? folded((c) => (c.mobileCell ?? c.cell)(row)) : null}
       </Name>
     );
   };
@@ -136,7 +142,10 @@ export function PlainTable<Row>({
         key={rowKey(r)}
         {...rowMarks?.(r)}
         data-row-id={rowKey(r)}
-        className={cn('h-[var(--row-h,48px)]', selected?.(r) ? 'bg-surface-selected' : 'bg-surface hover:bg-surface-sunken')}
+        className={cn(
+          'h-[var(--row-h,48px)]',
+          selected?.(r) ? 'bg-surface-selected' : cn('bg-surface', href?.(r) !== undefined && 'hover:bg-surface-sunken'),
+        )}
       >
         {none(message)
           ? columns.map((c) =>
@@ -172,9 +181,9 @@ export function PlainTable<Row>({
     });
   const facts = columns.filter((c) => c !== name && c.mobile !== 'hidden' && !c.quiet);
   const first = facts.find((c) => c.mobile === 'primary');
-  // The figures of the row, then its fields of colour: what the row is about comes first.
-  const numbers = [...facts.filter((c) => c !== first && isNumber(c) && !c.tint), ...facts.filter((c) => c !== first && c.tint)];
+  const numbers = facts.filter((c) => c !== first && isNumber(c) && !c.tint);
   const words = facts.filter((c) => c !== first && !isNumber(c) && !c.tint);
+  const tints = facts.filter((c) => c.tint);
 
   const cardOf = (r: Row) => {
     const value = (c: PlainColumn<Row>) => (c.mobileCell ?? c.cell)(r);
@@ -191,7 +200,13 @@ export function PlainTable<Row>({
         title={view(value(name))}
         href={href?.(r)}
         scroll={scroll}
-        end={told && !none(beside) ? view(beside) : undefined}
+        end={
+          first && told && !none(beside) ? (
+            <BesideName name={first.mobileHeader ?? first.header} seen={first.mobileHeader !== undefined} figure={isNumber(first)}>
+              {view(beside)}
+            </BesideName>
+          ) : undefined
+        }
         note={none(small) ? undefined : small}
         figures={told ? figuresOf(value, numbers) : []}
         perLine={perLine}
@@ -200,6 +215,17 @@ export function PlainTable<Row>({
         className={cn(selected?.(r) && 'bg-surface-selected', own?.className)}
       >
         {told ? null : <div className="mt-3">{message}</div>}
+        {told && tints.length > 0 ? (
+          // The fields of a row stay side by side, and under those of the card above: still a map.
+          <dl className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(2.75rem,1fr))] gap-1 text-center text-xs">
+            {figuresOf(value, tints).map((f) => (
+              <div key={f.id} data-fact={f.id} className="min-w-0">
+                <dt className="mb-0.5 truncate text-muted">{f.name}</dt>
+                <dd>{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
         {none(more) ? null : <div className="mt-3">{more}</div>}
         {own?.children}
       </RowCard>
@@ -212,7 +238,7 @@ export function PlainTable<Row>({
         // The rows stand in a box that can scroll: the focus outline is drawn inside it (DS3-00).
         data-focus="inset"
         className={cn(
-          'relative hidden overflow-x-auto rounded-card border border-line-rule bg-surface text-sm shadow-e1 [container-type:inline-size] md:block print:block',
+          'relative hidden overflow-x-auto rounded-card border border-line-rule bg-surface text-sm text-ink shadow-e1 [container-type:inline-size] md:block print:block',
           className,
         )}
       >
@@ -243,6 +269,7 @@ export function PlainTable<Row>({
                   c === name ? (
                     <th key={c.id} scope="row" className={cn(CELL, 'sticky start-0 z-10 border-b border-line bg-inherit py-1.5 text-start')}>
                       {total.label}
+                      {folded((c) => total.cells[c.id])}
                     </th>
                   ) : (
                     <td key={c.id} className={cn(place(c), 'border-b border-line')} data-testid={total.testId && !none(total.cells[c.id]) ? `${total.testId}-${c.id}` : undefined}>
@@ -256,10 +283,10 @@ export function PlainTable<Row>({
           <tbody>{rows.flatMap(row)}</tbody>
         </table>
       </div>
-      <ul aria-label={caption} data-mobile-cards="" className="space-y-2 md:hidden print:hidden">
+      <CardList caption={caption} className="print:hidden">
         {total ? <RowCard title={total.label} figures={figuresOf((c) => total.cells[c.id], facts)} perLine={perLine} className="bg-surface-2" /> : null}
         {rows.map(cardOf)}
-      </ul>
+      </CardList>
     </>
   );
 }

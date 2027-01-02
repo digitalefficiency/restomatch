@@ -62,11 +62,11 @@ export async function HubStatusBoard({ tiles }: { tiles: HubTileView[] }) {
                     <div className="flex items-center gap-2">
                       <Badge tone={TONE[toneOf(tile.status)]}>{t(`hub.status.${tile.status as HubStatus}` as IntegrationsKey)}</Badge>
                       {contactLink ? (
-                        <a href={contactLink} className="text-xs font-semibold text-primary underline" rel="noopener noreferrer" target="_blank">
+                        <a href={contactLink} data-row-link="" className="text-xs font-semibold text-primary underline" rel="noopener noreferrer" target="_blank">
                           {t('hub.cta.contact')}
                         </a>
                       ) : tile.href ? (
-                        <Link href={tile.href} className="text-xs font-semibold text-primary underline">
+                        <Link href={tile.href} data-row-link="" className="text-xs font-semibold text-primary underline">
                           {tile.key === 'intake' ? t('hub.cta.intake') : t('hub.cta.setUp')}
                         </Link>
                       ) : null}

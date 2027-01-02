@@ -162,6 +162,7 @@ export function AccountingMapping({ canEdit }: { canEdit: boolean }) {
                       ) : (
                         <Link
                           href={`/dashboard/suppliers/${s.id}`}
+                          data-row-link=""
                           className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                         >
                           <StatusChip tone="warn" label={t('accounting.mapping.missingBusinessId')} />

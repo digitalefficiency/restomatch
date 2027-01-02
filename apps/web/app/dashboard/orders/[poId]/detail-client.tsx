@@ -286,6 +286,7 @@ export function OrderDetail({
           {data.supplierName ? (
             <a
               href={`/dashboard/suppliers/${po.supplierId}?tab=orders`}
+              data-row-link=""
               className="text-sm text-primary underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               {t('detail.supplierLink')}

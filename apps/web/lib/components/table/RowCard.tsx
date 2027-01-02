@@ -16,6 +16,8 @@ export interface RowCardProps extends Omit<React.ComponentPropsWithoutRef<'li'>,
   href?: string;
   /** `false`: the page stays where it is, the row opens beside the list. */
   scroll?: boolean;
+  /** `name`: only the name answers a touch, for a card with things of its own to press or fill in. */
+  reach?: 'card' | 'name';
   /** The same for a row that opens in place (a quick view, its details). With neither, the name is plain text. */
   onOpen?: () => void;
   /** For a row whose details open inside the card: are they open now? */
@@ -36,10 +38,35 @@ export interface RowCardProps extends Omit<React.ComponentPropsWithoutRef<'li'>,
   actions?: React.ReactNode;
 }
 
+/**
+ * A value at the end of a card's first line. It is known by its look (the sum, the state), so its name is for a screen
+ * reader; a value that is not, such as a percentage, shows the name it was given.
+ */
+export function BesideName({ name, seen, figure, children }: { name: string; seen?: boolean; figure?: boolean; children: React.ReactNode }) {
+  return (
+    <>
+      <span className={seen ? 'text-xs text-muted' : 'sr-only'}>
+        {name}
+        {seen ? '' : ': '}
+      </span>
+      <span className={cn('tabular-nums', figure && 'text-base font-semibold text-ink')}>{children}</span>
+    </>
+  );
+}
+
 const FIGURE = {
   2: 'basis-[min(10rem,calc((100%-0.75rem)/2))]',
   3: 'basis-[min(6.5rem,calc((100%-1.5rem)/3))]',
 } as const;
+
+/** The list that holds the cards, below 768 px. `caption` names it where the page does not. */
+export function CardList({ caption, className, children }: { caption?: string; className?: string; children: React.ReactNode }) {
+  return (
+    <ul aria-label={caption} data-mobile-cards="" className={cn('space-y-2 md:hidden', className)}>
+      {children}
+    </ul>
+  );
+}
 
 /**
  * A row of a table on a phone (SPEC §4: a white card, 12 px corners). One form for every list: the name, which opens the
@@ -52,6 +79,7 @@ export function RowCard({
   title,
   href,
   scroll,
+  reach = 'card',
   onOpen,
   expanded,
   openLabel,
@@ -68,9 +96,9 @@ export function RowCard({
   const name = <span className="min-w-0 break-words">{title}</span>;
   const nameClass = 'min-w-0 flex-[1_1_9rem] text-start text-base font-semibold text-ink';
   // 44 px to press in the room of one line of text: the margin gives the rest back. `after` carries it over the whole card.
-  const press = cn(nameClass, '-my-2.5 flex min-h-11 items-center py-2.5 after:absolute after:inset-0');
-  return (
-    <li {...rest} data-row-card="" className={cn('relative rounded-card border border-line-rule bg-surface p-4 text-sm shadow-e1', className)}>
+  const press = cn(nameClass, '-my-2.5 flex min-h-11 items-center py-2.5', reach === 'card' && 'after:absolute after:inset-0');
+  const facts = (
+    <>
       {/* A long name wraps; a long state goes to the next line when the name has less than 9rem left. */}
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         {href !== undefined ? (
@@ -85,9 +113,9 @@ export function RowCard({
           <div className={nameClass}>{name}</div>
         )}
         {end != null || expanded !== undefined ? (
-          <div className="flex min-h-6 shrink-0 items-center gap-2">
+          <div className="flex min-h-6 max-w-full items-center gap-2">
             {end}
-            {expanded !== undefined ? <ChevronDown aria-hidden className={cn('h-4 w-4 text-muted transition-transform', expanded && 'rotate-180')} /> : null}
+            {expanded !== undefined ? <ChevronDown aria-hidden className={cn('h-4 w-4 shrink-0 text-muted transition-transform', expanded && 'rotate-180')} /> : null}
           </div>
         ) : null}
       </div>
@@ -111,6 +139,12 @@ export function RowCard({
           ))}
         </dl>
       ) : null}
+    </>
+  );
+  return (
+    <li {...rest} data-row-card="" className={cn('relative rounded-card border border-line-rule bg-surface p-4 text-sm shadow-e1', className)}>
+      {/* Details that opened inside the card are read: a touch on them does not close them again. */}
+      {expanded === undefined ? facts : <div className="relative">{facts}</div>}
       {children}
       {actions}
     </li>

@@ -23,6 +23,7 @@ import {
   friendlyError,
   useToast,
 } from '@/lib/components';
+import { PlainTable } from '@/lib/components/table/PlainTable';
 import { UnitText as UnitTextSafe } from '@/lib/components/UnitText';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDay } from '@/lib/components/money/format';
@@ -244,57 +245,44 @@ function DishesTab({
       {dishes.length === 0 ? (
         <EmptyState icon={<ChefHat className="h-6 w-6" />} title={t('list.empty')} />
       ) : (
-        <Card padding="none" className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-xs text-subtle">
-              <tr className="border-b border-line">
-                <th scope="col" className="px-4 py-3 text-start font-semibold">{t('list.dish')}</th>
-                <th scope="col" className="px-4 py-3 text-end font-semibold">{t('list.cost')}</th>
-                <th scope="col" className="px-4 py-3 text-end font-semibold">{t('list.menuPrice')}</th>
-                <th scope="col" className="px-4 py-3 text-end font-semibold">{t('list.foodCost')}</th>
-                <th scope="col" className="px-4 py-3 text-end font-semibold">{t('list.margin')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dishes.flatMap((r) => {
-                const alert = alerts ? alertById.get(r.id) : undefined;
-                return [
-                  <tr key={r.id} className={cn('hover:bg-surface-2/50', alert ? '' : 'border-b border-line/60 last:border-0')}>
-                    <td className="px-4 py-3">
-                      <Link href={`/dashboard/recipes/${r.id}`} className="touch-target inline-flex items-center font-medium text-ink hover:text-primary">
-                        <Name name={r.name} nameEn={r.nameEn} />
-                      </Link>
-                      <div className="mt-0.5 flex flex-wrap gap-1.5 text-xs text-subtle">
-                        {r.category ? <span {...originalProps(r.category)}>{r.category}</span> : null}
-                        {!r.active ? <Badge>{t('list.inactive')}</Badge> : null}
-                        {!r.complete ? (
-                          <span className="inline-flex items-center gap-1 text-warn">
-                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                            {t('list.incomplete')}
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-end tabular-nums">{ils(r.portionCostAgorot, locale)}</td>
-                    <td className="px-4 py-3 text-end tabular-nums text-muted">{ils(r.menuPriceAgorot, locale)}</td>
-                    <td className="px-4 py-3 text-end">
-                      <LightBadge light={r.light} bp={r.foodCostBp} />
-                    </td>
-                    <td className="px-4 py-3 text-end font-semibold tabular-nums">{ils(r.grossMarginAgorot, locale)}</td>
-                  </tr>,
-                  alert && alerts ? (
-                    // Full-width row: the name column is too narrow on a phone.
-                    <tr key={`${r.id}-alert`} className="border-b border-line/60 last:border-0">
-                      <td colSpan={5} className="px-4 pb-3 pt-0">
-                        <PriceAlertLine alert={alert} targetBp={alerts.targetBp} compact className="sticky start-4 mt-0 max-w-[calc(100vw-4rem)]" />
-                      </td>
-                    </tr>
-                  ) : null,
-                ];
-              })}
-            </tbody>
-          </table>
-        </Card>
+        <PlainTable
+          caption={t('tabs.dishes')}
+          rows={dishes}
+          rowKey={(r) => r.id}
+          href={(r) => `/dashboard/recipes/${r.id}`}
+          columns={[
+            { id: 'dish', header: t('list.dish'), identity: true, cell: (r) => <Name name={r.name} nameEn={r.nameEn} /> },
+            { id: 'cost', header: t('list.cost'), kind: 'money', cell: (r) => ils(r.portionCostAgorot, locale) },
+            { id: 'menuPrice', header: t('list.menuPrice'), kind: 'money', cell: (r) => <span className="text-muted">{ils(r.menuPriceAgorot, locale)}</span> },
+            {
+              id: 'foodCost',
+              header: t('list.foodCost'),
+              kind: 'number',
+              mobile: 'primary',
+              mobileHeader: t('list.foodCost'),
+              cell: (r) => <LightBadge light={r.light} bp={r.foodCostBp} />,
+            },
+            { id: 'margin', header: t('list.margin'), kind: 'money', cell: (r) => <span className="font-semibold">{ils(r.grossMarginAgorot, locale)}</span> },
+          ]}
+          note={(r) =>
+            r.category || !r.active || !r.complete ? (
+              <>
+                {r.category ? <span {...originalProps(r.category)}>{r.category}</span> : null}
+                {!r.active ? <Badge>{t('list.inactive')}</Badge> : null}
+                {!r.complete ? (
+                  <span className="inline-flex items-center gap-1 text-warn">
+                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                    {t('list.incomplete')}
+                  </span>
+                ) : null}
+              </>
+            ) : null
+          }
+          under={(r) => {
+            const alert = alerts ? alertById.get(r.id) : undefined;
+            return alert && alerts ? <PriceAlertLine alert={alert} targetBp={alerts.targetBp} compact className="mt-0" /> : null;
+          }}
+        />
       )}
 
       <div>
@@ -353,7 +341,7 @@ function ChangesTab() {
             <li key={r.recipeId}>
               <Card padding="sm" className="flex flex-wrap items-center gap-x-6 gap-y-2">
                 <div className="min-w-[10rem] flex-1">
-                  <Link href={`/dashboard/recipes/${r.recipeId}`} className="font-semibold text-ink hover:text-primary">
+                  <Link href={`/dashboard/recipes/${r.recipeId}`} data-row-link="" className="font-semibold text-ink hover:text-primary">
                     <Name name={r.name} nameEn={r.nameEn} />
                   </Link>
                   {r.driver ? (
@@ -541,68 +529,64 @@ function PosTab({ targetBp }: { targetBp: number }) {
               tone={d.totals.foodCostBp == null ? 'neutral' : d.totals.foodCostBp <= targetBp ? 'primary' : 'warn'}
             />
           </div>
-          <Card padding="none" className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="pos-table">
-              <thead className="text-xs text-subtle">
-                <tr className="border-b border-line">
-                  <th scope="col" className="px-4 py-3 text-start font-semibold">{t('pos.dish')}</th>
-                  <th scope="col" className="px-4 py-3 text-end font-semibold">{t('pos.sold')}</th>
-                  <th scope="col" className="px-4 py-3 text-end font-semibold">{t('pos.avgPrice')}</th>
-                  <th scope="col" className="px-4 py-3 text-end font-semibold">{t('pos.menuFc')}</th>
-                  <th scope="col" className="px-4 py-3 text-end font-semibold">{t('pos.actualFc')}</th>
-                  <th scope="col" className="px-4 py-3 text-end font-semibold">{t('pos.gap')}</th>
-                  <th scope="col" className="px-4 py-3 text-end font-semibold">{t('pos.cost')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.rows.map((r) => (
-                  <tr key={r.recipeId} className="border-b border-line/60 last:border-0">
-                    <td className="px-4 py-3">
-                      <Link href={`/dashboard/recipes/${r.recipeId}`} className="touch-target inline-flex items-center font-medium text-ink hover:text-primary">
-                        <Name name={r.name} nameEn={r.nameEn} />
-                      </Link>
-                      {r.costIncomplete ? (
-                        <span className="mt-0.5 flex items-center gap-1 text-xs text-warn">
-                          <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                          {t('pos.incomplete')}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 text-end tabular-nums">{formatNumber(r.qtySold, locale)}</td>
-                    <td className="px-4 py-3 text-end tabular-nums">{r.avgNetPriceAgorot == null ? '—' : ils(r.avgNetPriceAgorot, locale)}</td>
-                    <td className="px-4 py-3 text-end tabular-nums text-muted">{pct(r.menuFoodCostBp, locale)}</td>
-                    <td className="px-4 py-3 text-end tabular-nums">
-                      {r.implausible ? (
-                        <span title={t('pos.implausibleHint')}>
-                          <Badge tone="warning">{t('pos.implausible')}</Badge>
-                        </span>
-                      ) : r.actualFoodCostBp == null ? (
-                        t('pos.noSales')
-                      ) : (
-                        pct(r.actualFoodCostBp, locale)
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-end">
-                      {r.gapBp == null ? (
-                        '—'
-                      ) : Math.abs(r.gapBp) < 5 ? (
-                        // Under 0.05 points rounds to "0%": say "≈0" in a neutral tone, not an amber "+0%".
-                        <Badge>≈0</Badge>
-                      ) : (
-                        <Badge tone={r.gapBp > 100 ? 'danger' : r.gapBp > 0 ? 'warning' : 'accent'}>
-                          <bdi dir="ltr" className="tabular-nums">
-                            {r.gapBp > 0 ? '+' : r.gapBp < 0 ? '−' : ''}
-                            {pct(Math.abs(r.gapBp), locale)}
-                          </bdi>
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-end tabular-nums">{ils(r.theoreticalCostAgorot, locale, 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
+          <PlainTable
+            testId="pos-table"
+            caption={t('pos.title')}
+            rows={d.rows}
+            rowKey={(r) => r.recipeId}
+            href={(r) => `/dashboard/recipes/${r.recipeId}`}
+            columns={[
+              { id: 'dish', header: t('pos.dish'), identity: true, cell: (r) => <Name name={r.name} nameEn={r.nameEn} /> },
+              { id: 'sold', header: t('pos.sold'), kind: 'number', cell: (r) => formatNumber(r.qtySold, locale) },
+              { id: 'avgPrice', header: t('pos.avgPrice'), kind: 'money', cell: (r) => (r.avgNetPriceAgorot == null ? '—' : ils(r.avgNetPriceAgorot, locale)) },
+              { id: 'menuFc', header: t('pos.menuFc'), kind: 'number', cell: (r) => <span className="text-muted">{pct(r.menuFoodCostBp, locale)}</span> },
+              {
+                id: 'actualFc',
+                header: t('pos.actualFc'),
+                kind: 'number',
+                cell: (r) =>
+                  r.implausible ? (
+                    <span title={t('pos.implausibleHint')}>
+                      <Badge tone="warning">{t('pos.implausible')}</Badge>
+                    </span>
+                  ) : r.actualFoodCostBp == null ? (
+                    t('pos.noSales')
+                  ) : (
+                    pct(r.actualFoodCostBp, locale)
+                  ),
+              },
+              {
+                id: 'gap',
+                header: t('pos.gap'),
+                kind: 'number',
+                mobile: 'primary',
+                mobileHeader: t('pos.gap'),
+                cell: (r) =>
+                  r.gapBp == null ? (
+                    '—'
+                  ) : Math.abs(r.gapBp) < 5 ? (
+                    // Under 0.05 points rounds to "0%": say "≈0" in a neutral tone, not an amber "+0%".
+                    <Badge>≈0</Badge>
+                  ) : (
+                    <Badge tone={r.gapBp > 100 ? 'danger' : r.gapBp > 0 ? 'warning' : 'accent'}>
+                      <bdi dir="ltr" className="tabular-nums">
+                        {r.gapBp > 0 ? '+' : r.gapBp < 0 ? '−' : ''}
+                        {pct(Math.abs(r.gapBp), locale)}
+                      </bdi>
+                    </Badge>
+                  ),
+              },
+              { id: 'cost', header: t('pos.cost'), kind: 'money', cell: (r) => ils(r.theoreticalCostAgorot, locale, 0) },
+            ]}
+            note={(r) =>
+              r.costIncomplete ? (
+                <span className="flex items-center gap-1 text-warn">
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                  {t('pos.incomplete')}
+                </span>
+              ) : null
+            }
+          />
           {d.unmatchedCount > 0 ? (
             <div className="text-xs text-subtle" data-testid="pos-unmatched">
               <p>{t('pos.unmatched', { count: d.unmatchedCount })}</p>

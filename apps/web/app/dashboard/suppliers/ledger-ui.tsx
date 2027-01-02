@@ -6,6 +6,7 @@ import { ChevronDown, Download } from 'lucide-react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { Badge, Button, cn } from '@/lib/components';
+import { PlainTable, type PlainColumn } from '@/lib/components/table/PlainTable';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDate } from '@/lib/i18n/format';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
@@ -53,140 +54,149 @@ export function LedgerStatusChip({ status, inGrid = false }: { status: Status; i
   }
 }
 
+type LedgerMonth = SupplierLedgerData['months'][number];
+
 /** One supplier's months (newest first), each expandable to its delivery notes → covering invoice. */
 export function SupplierLedgerTable({ data }: { data: SupplierLedgerData }) {
   const t = useT(suppliersNs);
   const locale = useLocale();
   const monthLabel = useMonthLabel();
   const [open, setOpen] = useState<string | null>(data.months.find((m) => m.status.kind !== 'empty')?.month ?? null);
-  const day = (iso: string) => formatDate(iso, locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const toggle = (month: string) => setOpen(open === month ? null : month);
+  const toggleLabel = (month: string) => `${open === month ? t('ledger.hideDetails') : t('ledger.details')}: ${monthLabel(month)}`;
+  const invoiced = (m: LedgerMonth) =>
+    m.invoices.regular.exclVatAgorot === null || m.invoices.consolidated.exclVatAgorot === null
+      ? null
+      : m.invoices.regular.exclVatAgorot + m.invoices.consolidated.exclVatAgorot;
+
+  const columns: PlainColumn<LedgerMonth>[] = [
+    { id: 'month', header: t('ledger.month'), identity: true, cell: (m) => <span className="font-semibold">{monthLabel(m.month)}</span> },
+    { id: 'notes', header: t('ledger.notesValue'), kind: 'money', cell: (m) => ils(m.notes.agorot, locale) },
+    { id: 'invoiced', header: t('ledger.invoicedExcl'), kind: 'money', cell: (m) => ils(invoiced(m), locale) },
+    {
+      id: 'leak',
+      header: t('ledger.leak'),
+      kind: 'money',
+      cell: (m) => <span className={(m.leakAgorot ?? 0) > 0 ? 'font-semibold text-ink' : 'text-subtle'}>{ils(m.leakAgorot, locale)}</span>,
+    },
+    { id: 'credits', header: t('ledger.creditsAsked'), kind: 'money', cell: (m) => ils(m.creditsAskedAgorot, locale) },
+    { id: 'paid', header: t('ledger.paid'), kind: 'money', cell: (m) => ils(m.paidAgorot, locale) },
+    { id: 'open', header: t('ledger.openBalance'), kind: 'money', cell: (m) => ils(m.openBalanceAgorot, locale) },
+    { id: 'status', header: t('ledger.status'), mobile: 'primary', fold: true, cell: (m) => <LedgerStatusChip status={m.status} /> },
+    {
+      id: 'details',
+      header: t('ledger.details'),
+      quiet: true,
+      cell: (m) =>
+        m.status.kind === 'empty' ? null : (
+          <Button size="sm" variant="ghost" aria-expanded={open === m.month} aria-label={toggleLabel(m.month)} onClick={() => toggle(m.month)}>
+            <ChevronDown className={cn('h-4 w-4 transition-transform', open === m.month && 'rotate-180')} aria-hidden="true" />
+          </Button>
+        ),
+    },
+  ];
 
   return (
-    <div className="relative overflow-x-auto rounded-2xl border border-line bg-surface">
-      <table className="w-full min-w-[720px] text-sm" data-testid="supplier-ledger">
-        <caption className="sr-only">{t('ledger.title')}</caption>
-        <thead>
-          <tr className="border-b border-line text-xs text-subtle">
-            <th scope="col" className="px-3 py-2 text-start font-medium">{t('ledger.month')}</th>
-            <th scope="col" className="px-3 py-2 text-end font-medium">{t('ledger.notesValue')}</th>
-            <th scope="col" className="px-3 py-2 text-end font-medium">{t('ledger.invoicedExcl')}</th>
-            <th scope="col" className="px-3 py-2 text-end font-medium">{t('ledger.leak')}</th>
-            <th scope="col" className="px-3 py-2 text-end font-medium">{t('ledger.creditsAsked')}</th>
-            <th scope="col" className="px-3 py-2 text-end font-medium">{t('ledger.paid')}</th>
-            <th scope="col" className="px-3 py-2 text-end font-medium">{t('ledger.openBalance')}</th>
-            <th scope="col" className="px-3 py-2 text-start font-medium">{t('ledger.status')}</th>
-            <th scope="col" className="px-3 py-2"><span className="sr-only">{t('ledger.details')}</span></th>
-          </tr>
-        </thead>
-        {/* One <tbody> per month: its row + the optional drill-down row. */}
-          {data.months.map((m) => {
-            const invoiced =
-              m.invoices.regular.exclVatAgorot === null || m.invoices.consolidated.exclVatAgorot === null
-                ? null
-                : m.invoices.regular.exclVatAgorot + m.invoices.consolidated.exclVatAgorot;
-            const isOpen = open === m.month;
-            const d = data.detail[m.month];
-            return (
-              <tbody key={m.month}>
-                <tr className="border-b border-line align-top" data-month={m.month}>
-                  <th scope="row" className="px-3 py-2 text-start font-semibold text-ink">
-                    {monthLabel(m.month)}
-                    <span className="block text-xs font-normal text-subtle">
-                      {t('ledger.notes')}: {m.notes.count} · {t('ledger.regular')}: {m.invoices.regular.count} · {t('ledger.consolidated')}: {m.invoices.consolidated.count}
-                    </span>
-                  </th>
-                  <td className="px-3 py-2 text-end font-mono tabular-nums text-ink" data-agorot={m.notes.agorot ?? undefined}>{ils(m.notes.agorot, locale)}</td>
-                  <td className="px-3 py-2 text-end font-mono tabular-nums text-ink">{ils(invoiced, locale)}</td>
-                  <td className={cn('px-3 py-2 text-end font-mono tabular-nums', (m.leakAgorot ?? 0) > 0 ? 'font-semibold text-ink' : 'text-subtle')} data-leak-agorot={m.leakAgorot ?? undefined}>
-                    {ils(m.leakAgorot, locale)}
-                  </td>
-                  <td className="px-3 py-2 text-end font-mono tabular-nums text-ink" data-credits-agorot={m.creditsAskedAgorot ?? undefined}>{ils(m.creditsAskedAgorot, locale)}</td>
-                  <td className="px-3 py-2 text-end font-mono tabular-nums text-ink">{ils(m.paidAgorot, locale)}</td>
-                  <td className="px-3 py-2 text-end font-mono tabular-nums text-ink">{ils(m.openBalanceAgorot, locale)}</td>
-                  <td className="px-3 py-2"><LedgerStatusChip status={m.status} /></td>
-                  <td className="px-3 py-2 text-end">
-                    {m.status.kind !== 'empty' && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-expanded={isOpen}
-                        aria-label={`${isOpen ? t('ledger.hideDetails') : t('ledger.details')}: ${monthLabel(m.month)}`}
-                        onClick={() => setOpen(isOpen ? null : m.month)}
-                      >
-                        <ChevronDown className={cn('h-4 w-4 transition-transform', isOpen && 'rotate-180')} aria-hidden="true" />
-                      </Button>
+    <PlainTable
+      testId="supplier-ledger"
+      caption={t('ledger.title')}
+      rows={data.months}
+      rowKey={(m) => m.month}
+      columns={columns}
+      note={(m) => `${t('ledger.notes')}: ${m.notes.count} · ${t('ledger.regular')}: ${m.invoices.regular.count} · ${t('ledger.consolidated')}: ${m.invoices.consolidated.count}`}
+      under={(m) => (open === m.month && data.detail[m.month] ? <MonthDetails month={m} detail={data.detail[m.month]!} /> : null)}
+      card={(m) => (m.status.kind === 'empty' ? {} : { onOpen: () => toggle(m.month), expanded: open === m.month, openLabel: toggleLabel(m.month) })}
+    />
+  );
+}
+
+/** A month from inside: every delivery note with the invoice that covers it, and every invoice with its notes. */
+function MonthDetails({ month: m, detail: d }: { month: LedgerMonth; detail: NonNullable<SupplierLedgerData['detail'][string]> }) {
+  const t = useT(suppliersNs);
+  const locale = useLocale();
+  const day = (iso: string) => formatDate(iso, locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const link = 'text-primary underline underline-offset-2';
+  return (
+    <div className="rounded-lg bg-surface-2 p-3">
+      <div className="grid gap-4 md:grid-cols-2">
+        <section aria-label={t('ledger.notes')}>
+          <h3 className="mb-1 text-xs font-semibold text-muted">{t('ledger.notes')}</h3>
+          {d.notes.length === 0 ? (
+            <p className="text-xs text-subtle">{t('ledger.noActivity')}</p>
+          ) : (
+            <ul className="space-y-1">
+              {d.notes.map((n) => (
+                <li key={n.grId} className="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <span className="text-ink">{t('ledger.noteRow', { date: day(n.receivedAt) })}</span>
+                  <span className="text-xs">
+                    {n.state === 'not_invoiced' || !n.invoiceId ? (
+                      <span className="text-muted">{t('ledger.notBilled')}</span>
+                    ) : (
+                      <Link href={`/dashboard/invoices/${n.invoiceId}`} data-row-link="" className={link}>
+                        {n.state === 'in_consolidated'
+                          ? t('ledger.proposed', { number: n.invoiceNumber ?? '—' })
+                          : n.invoiceNumber
+                            ? t('ledger.coveredBy', { number: n.invoiceNumber })
+                            : t('ledger.coveredByNoNumber')}
+                      </Link>
                     )}
-                  </td>
-                </tr>
-                {isOpen && d && (
-                  <tr className="border-b border-line bg-surface-2">
-                    <td colSpan={9} className="px-3 py-3">
-                      <div className="grid gap-4 md:grid-cols-2">
-                        <section aria-label={t('ledger.notes')}>
-                          <h3 className="mb-1 text-xs font-semibold text-muted">{t('ledger.notes')}</h3>
-                          {d.notes.length === 0 ? (
-                            <p className="text-xs text-subtle">{t('ledger.noActivity')}</p>
-                          ) : (
-                            <ul className="space-y-1">
-                              {d.notes.map((n) => (
-                                <li key={n.grId} className="flex flex-wrap items-baseline justify-between gap-2">
-                                  <span className="text-ink">{t('ledger.noteRow', { date: day(n.receivedAt) })}</span>
-                                  <span className="text-xs">
-                                    {n.state === 'not_invoiced' || !n.invoiceId ? (
-                                      <span className="text-muted">{t('ledger.notBilled')}</span>
-                                    ) : (
-                                      <Link href={`/dashboard/invoices/${n.invoiceId}`} className="text-primary underline underline-offset-2">
-                                        {n.state === 'in_consolidated'
-                                          ? t('ledger.proposed', { number: n.invoiceNumber ?? '—' })
-                                          : n.invoiceNumber
-                                            ? t('ledger.coveredBy', { number: n.invoiceNumber })
-                                            : t('ledger.coveredByNoNumber')}
-                                      </Link>
-                                    )}
-                                  </span>
-                                  <span className="font-mono text-xs tabular-nums text-ink">{ils(n.valueAgorot, locale)}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </section>
-                        <section aria-label={t('ledger.invoices')}>
-                          <h3 className="mb-1 text-xs font-semibold text-muted">{t('ledger.invoices')}</h3>
-                          {d.invoices.length === 0 ? (
-                            <p className="text-xs text-subtle">{t('ledger.noActivity')}</p>
-                          ) : (
-                            <ul className="space-y-1">
-                              {d.invoices.map((i) => (
-                                <li key={i.invoiceId} className="flex flex-wrap items-baseline justify-between gap-2">
-                                  <Link href={`/dashboard/invoices/${i.invoiceId}`} className="text-primary underline underline-offset-2">
-                                    {t('ledger.invoiceRow', { number: i.invoiceNumber ?? '—' })}
-                                  </Link>
-                                  <span className="text-xs text-muted">
-                                    {i.consolidated ? `${t('ledger.consolidatedTag')} · ` : ''}
-                                    {t('ledger.notesCovered', { count: i.deliveryNotes })}
-                                    {i.invoiceDate ? ` · ${day(i.invoiceDate)}` : ''}
-                                  </span>
-                                  <span className="font-mono text-xs tabular-nums text-ink">{ils(i.exclVatAgorot, locale)}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </section>
-                      </div>
-                      {(m.uninvoicedNotes.count > 0 || m.invoicesWithoutNote.count > 0) && (
-                        <p className="mt-3 text-xs text-muted">
-                          {t('ledger.uninvoiced')}: {m.uninvoicedNotes.count} ({ils(m.uninvoicedNotes.agorot, locale)}) · {t('ledger.withoutNote')}:{' '}
-                          {m.invoicesWithoutNote.count} ({ils(m.invoicesWithoutNote.agorot, locale)})
-                        </p>
-                      )}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            );
-          })}
-      </table>
+                  </span>
+                  <span className="text-xs tabular-nums text-ink">{ils(n.valueAgorot, locale)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section aria-label={t('ledger.invoices')}>
+          <h3 className="mb-1 text-xs font-semibold text-muted">{t('ledger.invoices')}</h3>
+          {d.invoices.length === 0 ? (
+            <p className="text-xs text-subtle">{t('ledger.noActivity')}</p>
+          ) : (
+            <ul className="space-y-1">
+              {d.invoices.map((i) => (
+                <li key={i.invoiceId} className="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <Link href={`/dashboard/invoices/${i.invoiceId}`} data-row-link="" className={link}>
+                    {t('ledger.invoiceRow', { number: i.invoiceNumber ?? '—' })}
+                  </Link>
+                  <span className="text-xs text-muted">
+                    {i.consolidated ? `${t('ledger.consolidatedTag')} · ` : ''}
+                    {t('ledger.notesCovered', { count: i.deliveryNotes })}
+                    {i.invoiceDate ? ` · ${day(i.invoiceDate)}` : ''}
+                  </span>
+                  <span className="text-xs tabular-nums text-ink">{ils(i.exclVatAgorot, locale)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+      {(m.uninvoicedNotes.count > 0 || m.invoicesWithoutNote.count > 0) && (
+        <p className="mt-3 text-xs text-muted">
+          {t('ledger.uninvoiced')}: {m.uninvoicedNotes.count} ({ils(m.uninvoicedNotes.agorot, locale)}) · {t('ledger.withoutNote')}:{' '}
+          {m.invoicesWithoutNote.count} ({ils(m.invoicesWithoutNote.agorot, locale)})
+        </p>
+      )}
     </div>
+  );
+}
+
+type GridSupplier = LedgerGridData['suppliers'][number];
+
+/** One supplier in one month: what was billed, the leak when there is one, and the exception when the month has one. */
+function GridCell({ cell: c }: { cell: GridSupplier['cells'][number] }) {
+  const t = useT(suppliersNs);
+  const locale = useLocale();
+  if (c.status.kind === 'empty') return <span className="text-xs font-normal text-subtle">—</span>;
+  return (
+    <span className="block space-y-0.5 text-xs font-normal max-md:text-sm">
+      <span className="block">{ils(c.invoicedExclVatAgorot, locale)}</span>
+      {(c.leakAgorot ?? 0) > 0 && (
+        <span className="block font-semibold">
+          {t('ledger.leak')} {ils(c.leakAgorot, locale)}
+        </span>
+      )}
+      <LedgerStatusChip status={c.status} inGrid />
+    </span>
   );
 }
 
@@ -239,47 +249,29 @@ export function LedgerGridTable({ data }: { data: LedgerGridData }) {
           <Download className="h-4 w-4" aria-hidden="true" /> {t('ledger.csv')}
         </Button>
       </div>
-      <div className="relative overflow-x-auto rounded-2xl border border-line bg-surface">
-        <table className="w-full min-w-[760px] text-sm" data-testid="ledger-grid">
-          <caption className="sr-only">{t('ledger.gridTitle')}</caption>
-          <thead>
-            <tr className="border-b border-line text-xs text-subtle">
-              <th scope="col" className="sticky start-0 bg-surface px-3 py-2 text-start font-medium">{t('ledger.allSuppliers')}</th>
-              {data.months.map((m) => (
-                <th key={m.key} scope="col" className="px-3 py-2 text-start font-medium">{monthLabel(m.key)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.suppliers.map((s) => (
-              <tr key={s.supplierId} className="border-b border-line align-top">
-                <th scope="row" className="sticky start-0 bg-surface px-3 py-2 text-start font-semibold">
-                  <Link href={`/dashboard/suppliers/${s.supplierId}?tab=ledger`} className="text-ink underline underline-offset-2 hover:text-primary">
-                    {name(s)}
-                  </Link>
-                </th>
-                {s.cells.map((c) => (
-                  <td key={c.month} className="px-3 py-2">
-                    {c.status.kind === 'empty' ? (
-                      <span className="text-xs text-subtle">—</span>
-                    ) : (
-                      <div className="space-y-1">
-                        <p className="font-mono text-xs tabular-nums text-ink">{ils(c.invoicedExclVatAgorot, locale)}</p>
-                        {(c.leakAgorot ?? 0) > 0 && (
-                          <p className="font-mono text-xs font-semibold tabular-nums text-ink">
-                            {t('ledger.leak')} {ils(c.leakAgorot, locale)}
-                          </p>
-                        )}
-                        <LedgerStatusChip status={c.status} inGrid />
-                      </div>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <PlainTable
+        testId="ledger-grid"
+        caption={t('ledger.gridTitle')}
+        rows={data.suppliers}
+        rowKey={(s) => s.supplierId}
+        href={(s) => `/dashboard/suppliers/${s.supplierId}?tab=ledger`}
+        align="top"
+        perLine={2}
+        // Six months of full amounts stand side by side on a tablet with the cells of a compact table.
+        className="[--cell-px:10px]"
+        columns={[
+          { id: 'supplier', header: t('ledger.allSuppliers'), identity: true, width: 'min-w-[6rem]', cell: name },
+          ...data.months.map((m): PlainColumn<GridSupplier> => ({
+            id: m.key,
+            header: monthLabel(m.key),
+            kind: 'money',
+            cell: (s) => {
+              const cell = s.cells.find((c) => c.month === m.key);
+              return cell ? <GridCell cell={cell} /> : null;
+            },
+          })),
+        ]}
+      />
     </div>
   );
 }

@@ -243,10 +243,11 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
                           setLeaveTo(`/dashboard/products/${r.id}`);
                         }
                       }}
-                      className="inline-flex min-h-[44px] min-w-0 items-center rounded font-medium text-ink hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 md:min-h-0"
+                      data-row-link=""
+                      className="inline-flex min-w-[44px] items-center rounded font-medium text-ink hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                       lang="he"
                     >
-                      <span className="truncate">{r.canonicalName}</span>
+                      <span className="min-w-0 break-words">{r.canonicalName}</span>
                     </Link>
                   </div>
                   <Input
