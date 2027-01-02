@@ -121,6 +121,12 @@ async function as(browser: Browser, baseURL: string, who: Role | null, width: Wi
   }
   const context = await (width === 390 ? browser : desk).newContext({ baseURL, locale: 'he-IL', ...(width === 390 ? PHONE : DESK), ...more });
   await context.addCookies([...(who ? cookies.get(who)! : []), ...settings]);
+  // The badge of a development server lies on the last button of the phone's bar.
+  await context.addInitScript(() =>
+    document.addEventListener('DOMContentLoaded', () => {
+      document.head.append(Object.assign(document.createElement('style'), { textContent: 'nextjs-portal { display: none !important; }' }));
+    }),
+  );
   return context.newPage();
 }
 
@@ -521,6 +527,35 @@ test('a window that closes because the page changed leaves the new page at its t
   await expect.poll(() => scrollY(page)).toBe(300);
   await page.context().close();
 });
+
+/** A tablet upright and on its side. From 1024 or from 1280 px up these windows are hidden: what they hold stands on the page itself. */
+const TURNED: { name: string; who: Role | null; path: () => string; opener: string; from: number; to: number }[] = [
+  { name: '"more"', who: 'owner', path: order, opener: MORE, from: 820, to: 1180 },
+  { name: 'the filter of the leaks', who: 'owner', path: () => `/dashboard/leaks?${lately()}`, opener: '[data-testid=view-filter]', from: 820, to: 1180 },
+  { name: 'the menu of the site', who: null, path: () => '/', opener: 'header button[aria-expanded]', from: 820, to: 1180 },
+  { name: 'the screens of the showcase', who: null, path: () => '/showcase', opener: 'header button[aria-haspopup="dialog"]', from: 1024, to: 1366 },
+];
+for (const t of TURNED) {
+  test(`a tablet that is turned while ${t.name} is open does not keep the page held by a window nobody sees`, async ({ browser, baseURL }) => {
+    const page = await as(browser, baseURL!, t.who, 390, { viewport: { width: t.from, height: t.to } });
+    await page.goto(t.path());
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await page.addStyleTag({ content: '@media screen { main { padding-bottom: 1000px !important; } }' });
+    await seen(page, t.opener).tap();
+    await opened(page);
+    await page.setViewportSize({ width: t.to, height: t.from });
+    await closed(page);
+    const from = await scrollY(page);
+    await page.mouse.move(t.to / 2, 500);
+    await expect
+      .poll(async () => {
+        await page.mouse.wheel(0, 120);
+        return scrollY(page);
+      })
+      .toBeGreaterThan(from);
+    await page.context().close();
+  });
+}
 
 test('with a window open every page of the screen is still printed', async ({ browser, baseURL }) => {
   const page = await as(browser, baseURL!, 'owner', 390);

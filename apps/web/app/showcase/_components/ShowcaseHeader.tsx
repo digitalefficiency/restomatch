@@ -8,6 +8,7 @@ import { Check, ChevronDown, Receipt, X } from 'lucide-react';
 import { LocaleSwitcher } from '@/lib/i18n/LocaleSwitcher';
 import { LinkButton } from '@/lib/components/Button';
 import { cn } from '@/lib/components/cn';
+import { useMediaQuery } from '@/lib/components/desk/useMediaQuery';
 
 export type DemoLink = { href: string; label: string };
 
@@ -67,6 +68,11 @@ export function ShowcaseHeader({
     setSheetOpen(false);
     setNoteOpen(false);
   }, [pathname]);
+  // From 1280 px up the screens are tabs and the sheet is hidden: open and unseen it would go on holding the page.
+  const wide = useMediaQuery('(min-width: 1280px)');
+  useEffect(() => {
+    if (wide) setSheetOpen(false);
+  }, [wide]);
 
   const closeSheet = useCallback((returnFocus: boolean) => {
     setSheetOpen(false);

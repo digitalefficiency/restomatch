@@ -42,6 +42,10 @@ function tagAround(code: string, at: number): string {
 }
 const tags = (code: string, what: RegExp) => [...code.matchAll(what)].map((m) => tagAround(code, m.index!));
 const dialogs = [...FILES].flatMap(([file, code]) => tags(code, /<dialog(?=[\s>])/g).map((tag) => ({ file, code, tag })));
+/** What covers the whole screen, and can be pressed. */
+const grounds = [...FILES].flatMap(([file, code]) =>
+  tags(code, /(?<!pointer-events-none )\bfixed inset-0\b(?![^"'`]*pointer-events-none)/g).map((tag) => ({ file, code, tag })),
+);
 /** The classes of a dialog, also when they stand in a constant of the file (`className={cn(DIALOG, …)}`). */
 const classesOf = ({ code, tag }: { code: string; tag: string }) =>
   tag + [...tag.matchAll(/\b[A-Z][A-Z_]{2,}\b/g)].map(([name]) => new RegExp(`const ${name} =\\s*(['"\`])([\\s\\S]*?)\\1`).exec(code)?.[2] ?? '').join(' ');
@@ -106,11 +110,17 @@ describe('every window holds the page behind it', () => {
     /** What covers the whole screen and is no window over it. */
     const NO_WINDOW = ['lib/components/views/TvMode.tsx']; // the screen itself is drawn in it: nothing stands behind
     const known = (code: string, tag: string) => tag.startsWith('<dialog') || /\sdata-window=/.test(tag) || /\saria-modal="true"/.test(code);
-    const grounds = [...FILES].flatMap(([file, code]) =>
-      tags(code, /(?<!pointer-events-none )\bfixed inset-0\b(?![^"'`]*pointer-events-none)/g).map((tag) => ({ file, code, tag })),
-    );
     expect(grounds.length).toBeGreaterThan(4);
     expect(grounds.filter((g) => !known(g.code, g.tag)).map((g) => g.file)).toEqual(NO_WINDOW);
+  });
+
+  it('a window that is hidden from some width up closes there: open and unseen it would go on holding the page', () => {
+    const FROM = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 } as const;
+    const hidden = [...dialogs, ...grounds].flatMap(({ file, code, tag }) =>
+      [...tag.matchAll(/(?<![\w-])(sm|md|lg|xl|2xl):hidden(?![\w-])/g)].map(([, at]) => ({ file, closes: code.includes(`(min-width: ${FROM[at as keyof typeof FROM]}px)`) })),
+    );
+    expect(hidden.length).toBeGreaterThan(3);
+    expect(hidden.filter((w) => !w.closes).map((w) => w.file)).toEqual([]);
   });
 
   it("the end of a window's own list is the end: a finger that goes on does not reach the page", () => {

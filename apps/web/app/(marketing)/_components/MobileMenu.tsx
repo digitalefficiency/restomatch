@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, MessageCircle, X } from 'lucide-react';
+import { useMediaQuery } from '@/lib/components/desk/useMediaQuery';
 
 export type MenuLink = { href: string; label: string };
 
@@ -49,10 +50,12 @@ export function MobileMenu({
     if (returnFocus) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   }, []);
 
-  // A route change (link to another page) closes the sheet.
+  // A route change (link to another page) closes the sheet. So does a tablet turned past 1024 px, where the sheet is hidden:
+  // open and unseen it would go on holding the page.
+  const wide = useMediaQuery('(min-width: 1024px)');
   useEffect(() => {
     setOpen(false);
-  }, [pathname]);
+  }, [pathname, wide]);
 
   useEffect(() => {
     if (!open) return;
