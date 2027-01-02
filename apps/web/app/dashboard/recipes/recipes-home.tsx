@@ -14,7 +14,6 @@ import {
   Field,
   Input,
   LinkButton,
-  PanelTabs,
   Select,
   Spinner,
   StatCard,
@@ -24,6 +23,7 @@ import {
   friendlyError,
   useToast,
 } from '@/lib/components';
+import { PanelTabs } from '@/lib/components/form';
 import { UnitText as UnitTextSafe } from '@/lib/components/UnitText';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { formatDay } from '@/lib/components/money/format';
