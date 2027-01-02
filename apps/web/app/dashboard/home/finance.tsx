@@ -235,12 +235,14 @@ async function Hero(ctx: Ctx) {
 
   // T4 (grey, a clock; never a warning): what waits and is in neither the leak nor the spend yet.
   // In the calculation for a leak month; under "—" while only waiting invoices are known.
-  const notes = [
+  const waitsForOrder =
     current.pendingLinkCount > 0 ? (
       <HeroNote key="pending" testId="hero-pending-link">
         {t('hero.pending', { count: current.pendingLinkCount, amount: ils(current.pendingLinkIls) })}
       </HeroNote>
-    ) : null,
+    ) : null;
+  const notes = [
+    waitsForOrder,
     current.awaitingQuestionCount > 0 ? (
       <HeroNote key="question" testId="hero-awaiting-question">
         {t('hero.awaitingQuestion', { count: current.awaitingQuestionCount, amount: ils(current.awaitingQuestionIls) })}
@@ -340,7 +342,9 @@ async function Hero(ctx: Ctx) {
       parts={parts}
       completeness={leaked ? { text: t('hero.checkedLine', { total: current.matchedInvoiceCount, withLeak: current.invoicesWithLeak }) } : null}
       cleanSentence={t('hero.clean', { count: current.matchedInvoiceCount })}
-      pending={state === 'pendingOnly' && notes.length > 0 ? notes : undefined}
+      // Nothing counted yet: everything that waits. A clean month has no calculation to open, so the invoices
+      // that wait for their order are named under "אין דליפה": the count there leaves them out.
+      pending={state === 'pendingOnly' && notes.length > 0 ? notes : state === 'clean' ? waitsForOrder : undefined}
       noData={{
         title: t('hero.noData.title', { month: monthOf(current.monthStart) }),
         hint: t('hero.noData.hint'),

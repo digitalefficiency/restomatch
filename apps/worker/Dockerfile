@@ -28,6 +28,8 @@ RUN --mount=type=secret,id=ca,required=false \
 # 2) Download every package from the lockfile alone — this layer is cached until
 #    pnpm-lock.yaml changes, so code-only changes rebuild in seconds.
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc* ./
+# The lockfile names the patched libraries, so the fetch needs their patches too.
+COPY patches ./patches
 RUN --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi; \
     pnpm fetch --frozen-lockfile
